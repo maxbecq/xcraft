@@ -2912,6 +2912,11 @@ def rock_texture(objs, name):
     rocky = ROCKY[name]
     is_rock = lambda m: m.name.split(".")[0] in rocky
     for o in objs:
+        # One UV set only: a body joined from primitives carries theirs, and the first set is the one exported first
+        # (TEXCOORD_0, the one the game reads).
+        for layer in list(o.data.uv_layers):
+            o.data.uv_layers.remove(layer)
+        o.data.uv_layers.new(name="UVMap")
         bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o
         bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.01)
