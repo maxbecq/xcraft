@@ -1,10 +1,10 @@
 /**
- * Windowed play: the pointer is held inside the game (Pointer Lock), so it cannot slip off the window while
+ * Windowed and fullscreen play: the pointer is held inside the game (Pointer Lock), so it cannot slip off the window while
  * scrolling by the edge. Locked, the browser hides its cursor and reports only movements: we keep a position of our
  * own, draw the cursor of whatever lies under it, and replay the mouse events there, so the game and its interface
  * work as before. The browser's Escape frees it (so does pausing); the next click in the map takes it again.
  */
-export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, speed: () => number): { release(): void } {
+export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, speed: () => number): { release(): void; take(): void } {
   const cursor = document.createElement('div');
   cursor.className = 'vcursor';
   cursor.hidden = true;
@@ -42,10 +42,10 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
   let settling = 0;
   const locked = () => document.pointerLockElement === canvas;
 
-  canvas.addEventListener('pointerdown', (e) => {
-    if (!e.isTrusted || e.pointerType !== 'mouse' || failures >= 3 || performance.now() < retryAt || locked() || document.fullscreenElement || !wanted()) return;
-    x = e.clientX;
-    y = e.clientY;
+  // Fullscreen too (the user's report of 2026-11-28): unheld, the system cursor slid onto a second screen at the right
+  // edge, or brought up the Dock at the bottom, where the map must scroll with the cursor pressed against the edge.
+  const can = () => failures < 3 && performance.now() >= retryAt && !locked() && wanted();
+  const ask = () => {
     // Never awaited: the game goes on with the plain cursor until the lock comes, if it does. Older Safari returns
     // nothing, some browsers throw instead of rejecting.
     retryAt = Infinity; // one request at a time
@@ -56,6 +56,12 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
     } catch {
       failed();
     }
+  };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!e.isTrusted || e.pointerType !== 'mouse' || !can()) return;
+    x = e.clientX;
+    y = e.clientY;
+    ask();
   });
   document.addEventListener('pointerlockerror', failed);
   // A held pointer does not move the browser's :hover: the element under our cursor and its parents wear .vhover
@@ -196,7 +202,17 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
   for (const type of ['pointermove', 'pointerdown', 'pointerup', 'mousemove', 'mousedown', 'mouseup', 'click', 'wheel']) {
     window.addEventListener(type, replay, { capture: true, passive: false });
   }
-  return { release: () => locked() && document.exitPointerLock() };
+  return {
+    release: () => locked() && document.exitPointerLock(),
+    // Play resumed by a press (a click or a key, which may ask for the lock): held again where the cursor last was.
+    take: () => {
+      // Not on a press that cannot ask (Escape): refused, it would count towards giving up the lock for the page.
+      const act = (navigator as Navigator & { userActivation?: { isActive: boolean } }).userActivation;
+      if (!can() || act?.isActive === false) return;
+      if (lastX === lastX) [x, y] = [lastX, lastY];
+      ask();
+    },
+  };
 }
 
 /**

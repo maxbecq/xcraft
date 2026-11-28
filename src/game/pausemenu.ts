@@ -63,7 +63,7 @@ export function controlFields(inMatch: boolean): string {
       ${range('coast', 'Inertie', 0.05, ' s')}
     </fieldset>
     <fieldset class="options"><legend>Souris</legend>
-      ${check('lock', 'Garder la souris dans la fenêtre (hors plein écran)')}
+      ${check('lock', 'Garder la souris dans la fenêtre ou l’écran')}
       ${range('mouse', 'Vitesse du curseur gardé', 0.05, '×')}
     </fieldset>
     <fieldset class="options"><legend>Interface</legend>

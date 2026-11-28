@@ -254,7 +254,7 @@ const input = new Input(world, map, PLAYER, {
     cancel: () => marking.close(),
   },
 }, renderer.domElement, SPECTATE);
-/** Windowed: the pointer stays in the game (Pointer Lock), so edge scrolling never loses it off the window. */
+/** The pointer stays in the game (Pointer Lock), windowed or fullscreen, so edge scrolling never loses it off the edge. */
 /** When the first click asked for fullscreen: no lock in the same gesture (Safari stalls on both at once). */
 let fullscreenAsked = -Infinity;
 const pointer = holdPointer(
@@ -410,6 +410,7 @@ const helpText = pause.querySelector<HTMLElement>('.help')!;
 const setPaused = (on: boolean) => {
   paused = on;
   if (on) pointer.release(); // the menu wants the real cursor
+  else pointer.take();
   pause.hidden = !on;
   if (!on) helpText.hidden = pauseOptions.hidden = true;
 };
