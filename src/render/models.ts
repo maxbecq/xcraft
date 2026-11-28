@@ -409,12 +409,14 @@ function risingMotes(origin: Vector3, radius: number, height: number, n: number,
  * vat mask (on the boosted paint) barely caught. Molten or alchemical light breathing, a shimmer rising up the glass and
  * bubbles climbing it, capped, so the bloom haloes without whitening; sparks or vapour rise over it (vatMotes).
  */
-interface Vat { box: { min: [number, number, number]; max: [number, number, number] }; mask: string; light: string; motes: string; size: number; speed: number }
+// gain: the light's strength (and its cap); dim: how dark the glass goes between shimmers; n, size, speed: the motes.
+interface Vat { box: { min: [number, number, number]; max: [number, number, number] }; mask: string; light: string; gain: number; dim: number; motes: string; n: number; size: number; speed: number }
 const VATS: Record<string, Vat> = {
-  // lifeGlow's warm glass
-  forge: { box: { min: [-1.05, -0.95, 0.35], max: [-0.3, 0.05, 0.9] }, mask: 'smoothstep(0.12, 0.25, paint.r - paint.b) * smoothstep(0.45, 0.6, paint.r) * step(paint.g, paint.r * 0.85)', light: 'vec3(1.0, 0.62, 0.18)', motes: 'vec3(1.0, 0.6, 0.18)', size: 0.045, speed: 0.35 },
+  // lifeGlow's warm glass; strong (the user: at 1, not perceptible at the game's distance), its sparks large and many
+  forge: { box: { min: [-1.05, -0.95, 0.35], max: [-0.3, 0.05, 0.9] }, mask: 'smoothstep(0.12, 0.25, paint.r - paint.b) * smoothstep(0.45, 0.6, paint.r) * step(paint.g, paint.r * 0.85)', light: 'vec3(1.0, 0.62, 0.18)', gain: 2.0, dim: 0.55, motes: 'vec3(1.0, 0.72, 0.3)', n: 18, size: 0.09, speed: 0.45 },
   // a green looser than lifeGlow's: the vat's glass is dark and little saturated
-  caserne: { box: { min: [-0.05, 0.5, -0.55], max: [0.55, 0.95, 0.0] }, mask: 'smoothstep(0.02, 0.08, paint.g - max(paint.r, paint.b)) * smoothstep(0.15, 0.3, paint.g)', light: 'vec3(0.35, 1.0, 0.4)', motes: 'vec3(0.6, 1.0, 0.6)', size: 0.05, speed: 0.15 },
+  // its top under the lid (0.75 up; the user: the light ran over it): the green glass reaches 0.72
+  caserne: { box: { min: [-0.05, 0.5, -0.55], max: [0.55, 0.74, 0.0] }, mask: 'smoothstep(0.02, 0.08, paint.g - max(paint.r, paint.b)) * smoothstep(0.15, 0.3, paint.g)', light: 'vec3(0.35, 1.0, 0.4)', gain: 1.0, dim: 0.25, motes: 'vec3(0.6, 1.0, 0.6)', n: 10, size: 0.05, speed: 0.15 },
 };
 function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
   if (m.userData.vat) return;
@@ -434,8 +436,8 @@ function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
       float vatBubble = (1.0 - smoothstep(0.15, 0.3, length(fract(vatQ) - 0.5))) * step(0.6, lifeHash(vec3(floor(vatQ), 3.0)));
       float vatShimmer = pow(0.5 + 0.5 * sin(veinTime * 3.0 - vatH * 14.0), 3.0);
       float vatBreath = 0.5 + 0.5 * sin(veinTime * 1.3);
-      totalEmissiveRadiance += ${vat.light} * vat * min(0.15 + 0.2 * vatBreath + 0.35 * vatShimmer + 0.6 * vatBubble, 0.9);
-      diffuseColor.rgb *= 1.0 - 0.25 * vat * (1.0 - vatShimmer);`);
+      totalEmissiveRadiance += ${vat.light} * vat * min((0.15 + 0.2 * vatBreath + 0.35 * vatShimmer + 0.6 * vatBubble) * ${vat.gain.toFixed(2)}, ${(0.9 * Math.min(vat.gain, 1.8)).toFixed(2)});
+      diffuseColor.rgb *= 1.0 - ${vat.dim.toFixed(2)} * vat * (1.0 - vatShimmer);`);
   };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `vat-${key()}`;
@@ -449,7 +451,7 @@ function vatMotes(scene: Object3D, vat: Vat): void {
   scene.updateMatrixWorld(true);
   const box = new Box3(new Vector3(...vat.box.min), new Vector3(...vat.box.max)).applyMatrix4(mesh.matrixWorld);
   const c = box.getCenter(new Vector3());
-  scene.add(risingMotes(new Vector3(c.x, box.max.y, c.z), box.getSize(new Vector3()).x * 0.35, 0.7, 10, vat.size, vat.speed, vat.motes));
+  scene.add(risingMotes(new Vector3(c.x, box.max.y, c.z), box.getSize(new Vector3()).x * 0.35, 0.7, vat.n, vat.size, vat.speed, vat.motes));
 }
 
 /**
