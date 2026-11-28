@@ -1,9 +1,20 @@
 /** The game's files kept on this device: the service worker (public/sw.js), durable storage, the Options' summary. */
 
-/** Installs the service worker once the page has loaded (built game only: the dev server serves fresh files). */
+/** Installs the service worker once the page has loaded (built game only: the dev server serves fresh files).
+ * Kill switch: public/sw.json with "off": true removes the worker and its caches instead (see public/sw.js). */
 export function registerWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
-  const go = () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL, updateViaCache: 'none' }).catch(() => {});
+  const base = import.meta.env.BASE_URL;
+  const go = async () => {
+    const off = await fetch(`${base}sw.json`, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((j: { off?: boolean }) => j.off === true)
+      .catch(() => false);
+    if (!off) return void navigator.serviceWorker.register(`${base}sw.js`, { scope: base, updateViaCache: 'none' }).catch(() => {});
+    // Done by the page too, in case the worker itself is broken.
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    for (const k of await caches.keys()) if (k.startsWith('xcraft-')) await caches.delete(k);
+  };
   if (document.readyState === 'complete') go();
   else addEventListener('load', go, { once: true });
 }

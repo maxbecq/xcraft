@@ -8,14 +8,22 @@
  *   So a new version fetches again only the files that changed.
  * - A file is kept only if its content matches the hash (a CDN still serving the old copy is not kept as the new one).
  * - Files the current manifest no longer lists are dropped.
+ *
+ * Kill switch, for a bad worker already on players' devices: set "off": true in public/sw.json and push.
+ * On the next page load the worker empties every xcraft-* cache, unregisters itself and lets the page come from
+ * the network; the page does the same itself (src/storage.ts) in case the worker is broken. Set it back to false
+ * (and push) to turn the worker on again. sw.json is read from the network only, never kept.
  */
 const BASE = new URL(self.registration.scope).pathname; // '/xcraft/'
 const ASSETS = 'xcraft-assets';
 const PAGES = 'xcraft-pages';
 const MANIFEST = BASE + 'asset-manifest.json';
+const SWITCH = BASE + 'sw.json';
 
 /** { files: { 'models/x.glb': '<hash>' } } of the build last loaded. */
 let manifest = null;
+/** The kill switch was thrown: this worker only passes requests through until its pages close. */
+let killed = false;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
@@ -23,19 +31,23 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith(BASE)) return;
+  if (killed || req.method !== 'GET' || url.origin !== location.origin || !url.pathname.startsWith(BASE)) return;
   if (req.mode === 'navigate') return e.respondWith(page(req));
   // Media asking for a part of a file, files with a query: straight to the network.
   if (req.headers.has('range') || url.search) return;
   const path = url.pathname.slice(BASE.length);
-  if (path === 'sw.js' || path === 'asset-manifest.json') return;
+  if (path === 'sw.js' || path === 'sw.json' || path === 'asset-manifest.json') return;
   e.respondWith(asset(req, path, e));
 });
 
 /** A page: the network's (with the build's manifest), or the last one kept when offline. */
 async function page(req) {
   try {
-    const [res, man] = await Promise.all([fetch(req.url, { cache: 'no-cache' }), fetch(MANIFEST, { cache: 'no-store' })]);
+    const [res, man, off] = await Promise.all([fetch(req.url, { cache: 'no-cache' }), fetch(MANIFEST, { cache: 'no-store' }), switchedOff()]);
+    if (off) {
+      await kill();
+      return res.redirected ? Response.redirect(res.url, 302) : res;
+    }
     if (man.ok) await setManifest(await man.json());
     // A folder without its slash (/xcraft/editeur): the browser must follow the redirect itself.
     if (res.redirected) return Response.redirect(res.url, 302);
@@ -46,6 +58,20 @@ async function page(req) {
     return kept ?? fetch(req);
   }
 }
+/** sw.json says "off": true. Unreachable or unreadable (offline, missing) counts as on. */
+const switchedOff = () =>
+  fetch(SWITCH, { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : {}))
+    .then((j) => j.off === true)
+    .catch(() => false);
+
+async function kill() {
+  killed = true;
+  manifest = null;
+  for (const k of await caches.keys()) if (k.startsWith('xcraft-')) await caches.delete(k);
+  await self.registration.unregister();
+}
+
 /** A page's address without its query (a match's settings): one copy per page. */
 const url0 = (u) => u.split(/[?#]/)[0];
 

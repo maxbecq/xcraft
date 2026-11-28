@@ -25,7 +25,7 @@ const assetManifest = (): Plugin => ({
       for (const e of readdirSync(d, { withFileTypes: true })) {
         const p = join(d, e.name);
         if (e.isDirectory()) walk(p);
-        else if (!/\.html$|^sw\.js$|^asset-manifest\.json$/.test(e.name))
+        else if (!/\.html$|^sw\.js(on)?$|^asset-manifest\.json$/.test(e.name))
           files[relative(dir, p).split(sep).join('/')] = createHash('sha256').update(readFileSync(p)).digest('hex').slice(0, 16);
       }
     };

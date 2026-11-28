@@ -16,6 +16,7 @@ import { CameraRig } from '../camera';
 import { type GameMap, heightAt, rotateFootprint, rotateTile } from '../map';
 import { CORNERS } from '../maps';
 import { BIOMES } from '../render/biome';
+import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
 import { Decor } from '../render/decor';
 import { addDeposits } from '../render/deposits';
@@ -64,6 +65,7 @@ scene.add(layer);
 // Placed scenery: the game's doodads file, cloned by name.
 let doodads: Object3D | null = null;
 export const doodadNames: string[] = [];
+registerWorker();
 new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/doodads.glb`).then((g) => {
   doodads = g.scene;
   doodadNames.push(...g.scene.children.map((c) => c.name).filter((n) => DECOR.includes(n)).sort());
