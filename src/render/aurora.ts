@@ -44,11 +44,13 @@ export function openings(id: number): Opening[] {
 const SEGMENTS = 8;
 const SPARKLES = 3;
 const WELL_SPARKLES = 14;
+/** Segments along each drapery over a well: enough for smooth folds. */
+const RIBBON = 48;
 
 /**
  * Over the mineral fields, an aurora: from the hollow of each geode a thin veil of amber light rises, flaring and
  * rippling as if the light escaped from the stone, with now and then a spark drifting up and twinkling out. Over
- * each energy well the same in violet: a tall veil from its pool and small ones from the fissures round it. One
+ * each energy well, in violet, draperies of an aurora over its basin and small veils from the fissures round it. One
  * additive mesh and one draw call for the whole map, animated on the graphics card from the clock. Shown only where
  * the player has sight (a well also only while known and free as last seen), the veils fading as a field runs dry
  * and going out with each small geode as it is mined away.
@@ -94,9 +96,11 @@ export class Aurora {
       const c = centre(map, world.entities.get(id)!);
       const t = texel(this.fields.length + w);
       const seed = ((id * 31) % 101) / 101;
-      // Two straight curtains, one inside the other, finer than the geodes' veils so the column reads from afar.
-      light.veil(c, new Vector3(0, 0.1, 0), up, s1, s2, seed, 3, [0.34, 3.0, 0, t], 16);
-      light.veil(c, new Vector3(0, 0.1, 0), up, s1, s2, (seed + 0.5) % 1, 3, [0.2, 3.4, 0, t], 16);
+      // Three aurora draperies over the basin: upright ribbons whose path on the ground folds and unfolds, at
+      // different radii, heights and phases. [radius, arc, start angle, fold depth, bottom, height]
+      for (const [i, [r, arc, a0, fold, bottom, height]] of ([[0.55, 4.4, 0.3, 0.16, 0.15, 2.7], [0.9, 3.6, 2.6, 0.2, 0.5, 2.2], [0.32, 3.0, 4.4, 0.1, 0.9, 2.9]] as const).entries()) {
+        light.ribbon(c, (seed + i * 0.31) % 1, r, arc, a0, fold, bottom, height, t);
+      }
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.47;
         light.veil(c, new Vector3(Math.cos(a) * 0.85, 0.05, -Math.sin(a) * 0.85), up, s1, s2, (seed + i * 0.13) % 1, 3, [0.09, 1.0, 0, t]);
@@ -167,6 +171,16 @@ class Shape {
     }
   }
 
+  /** An aurora drapery over a well (kind 5): an upright ribbon of RIBBON segments along an arc of radius `r` and
+   * angle `arc` from `a0`, folding by `fold`, from `bottom` up `height` (the shader lays it out). */
+  ribbon(c: Vector3, seed: number, r: number, arc: number, a0: number, fold: number, bottom: number, height: number, texel: number): void {
+    const first = this.count;
+    for (let k = 0; k <= RIBBON; k++) {
+      for (const v of [0, 1]) this.vertex(c, new Vector3(0, bottom, 0), new Vector3(r, arc, a0), new Vector3(fold, 0, 0), [k / RIBBON, v, seed, 5], [0, height, 0, texel]);
+      if (k) this.quad(first + k * 2 - 2, first + k * 2 - 1, first + k * 2, first + k * 2 + 1);
+    }
+  }
+
   /** A camera-facing square, its corners in the side attribute: a spark, kind 1 amber or 4 violet. */
   billboard(c: Vector3, at: Vector3, axis: Vector3, [seed, kind]: number[], size: number[]): void {
     const i = this.count;
@@ -204,7 +218,17 @@ const VERTEX = `
     vec3 p;
     vec2 corner = vec2(0.0);
     float t = 0.0;
-    if (kind < 0.5) {
+    if (look.w > 4.5) {
+      // A drapery: upright, its path on the ground an arc that folds in and out, the folds travelling along it and
+      // slowly growing and shrinking; its top edge rises and falls a little.
+      float u = look.x, v = look.y;
+      float a = axis.z + (u - 0.5) * axis.y + sin(time * 0.04 + seed * 6.0) * 0.5;
+      float breathe = 0.6 + 0.4 * sin(time * 0.23 + seed * 11.0);
+      float f = side.x * breathe * (sin(u * 15.0 - time * 0.55 + seed * 20.0) + 0.5 * sin(u * 31.0 + time * 0.37 + seed * 7.0));
+      float h = size.y * (0.85 + 0.15 * sin(u * 9.0 + time * 0.3 + seed * 4.0));
+      p = position + vec3(cos(a), 0.0, -sin(a)) * (axis.x + f) + vec3(0.0, offset.y + v * h, 0.0);
+      vGlow = smoothstep(0.6, 0.95, seen) * amount;
+    } else if (kind < 0.5) {
       // A veil: from the hollow (a little below the cut face) up along the opening's axis, flaring, rippling and
       // swaying; each side of the ring a little taller or shorter in turn, so it reads as flickering curtains.
       float u = look.x * 6.2832, v = look.y;
@@ -237,7 +261,18 @@ const FRAGMENT = `
   void main() {
     float kind = mod(vLook.w, 3.0);
     bool violet = vLook.w > 2.5;
-    if (kind < 0.5) {
+    if (vLook.w > 4.5) {
+      // An aurora curtain: a bright violet hem fading upwards through lavender to pale pink, shimmering vertical
+      // rays drifting along it, slow pulses of brightness, soft at both ends.
+      float u = vLook.x, v = vLook.y;
+      float hem = (0.35 + 0.65 * exp(-v * 5.0)) * smoothstep(0.0, 0.06, v) * (1.0 - smoothstep(0.55, 1.0, v));
+      float rays = 0.45 + 0.55 * pow(0.5 + 0.5 * sin(u * 90.0 + time * 0.5 + vLook.z * 40.0) * sin(u * 37.0 - time * 0.33), 2.0);
+      float pulse = 0.8 + 0.2 * sin(time * 0.6 + u * 6.0 + vLook.z * 9.0);
+      float ends = smoothstep(0.0, 0.12, u) * smoothstep(1.0, 0.88, u);
+      vec3 colour = mix(vec3(0.55, 0.22, 1.0), vec3(0.82, 0.68, 1.0), smoothstep(0.0, 0.45, v));
+      colour = mix(colour, vec3(1.0, 0.72, 0.9), smoothstep(0.45, 0.95, v));
+      gl_FragColor = vec4(colour * (0.42 * hem * rays * pulse * ends * vGlow), 1.0);
+    } else if (kind < 0.5) {
       float u = vLook.x * 6.2832, v = vLook.y;
       // Brighter just above the hollow, gone at the top; slow rays round the ring.
       float hem = smoothstep(0.0, 0.1, v) * pow(1.0 - v, 1.8);

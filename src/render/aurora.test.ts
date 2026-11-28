@@ -24,7 +24,7 @@ describe('aurora over mineral fields', () => {
     const a = new Aurora(w.map, w, new DataTexture(new Uint8Array(w.map.width * w.map.height), w.map.width, w.map.height));
     expect(a.root.children.length).toBe(1);
     const geodes = fields.reduce((n, e) => n + openings(e.id).length, 0);
-    expect((a.root.children[0] as Mesh).geometry.index!.count).toBe((geodes * (8 + 3) + wells.length * (16 * 2 + 7 * 8 + 14)) * 6);
+    expect((a.root.children[0] as Mesh).geometry.index!.count).toBe((geodes * (8 + 3) + wells.length * (48 * 3 + 7 * 8 + 14)) * 6);
     const left = () => ((a.root.children[0] as Mesh).material as ShaderMaterial).uniforms.left.value.image.data as Uint8Array;
     a.update(0.1, () => true);
     expect(left()[0]).toBe(255);
