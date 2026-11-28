@@ -1147,12 +1147,16 @@ function mergeGeodes(scene: Group): Group {
  * mesh: each material's colour multiplied into its vertex colours, its roughness and glow carried by its vertices, so
  * every pixel is worked out as before. Slot by slot (main cluster, then each small geode), all materials together, so
  * mining still shortens what is drawn (`geodeCounts`). One draw call a pass instead of four, 30 to 60 fields on a map.
- * Undefined when the materials differ in more than that: one mesh per material, as before.
+ * The stone's rock texture (a colour map and a normal map, one per model, on the shell's material only) is shared:
+ * every other face's UVs sit on a white, flat corner of it. Undefined when the materials differ in more than that:
+ * one mesh per material, as before.
  */
-function oneGeode(parts: Map<Material, BufferGeometry[][]>): Mesh | undefined {
+export function oneGeode(parts: Map<Material, BufferGeometry[][]>): Mesh | undefined {
   const mats = [...parts.keys()] as MeshStandardMaterial[];
   const same = (k: keyof MeshStandardMaterial) => mats.every((m) => m[k] === mats[0][k]);
-  if (!mats.every((m) => m instanceof MeshStandardMaterial && !m.map && !m.emissiveMap && !m.roughnessMap && !m.normalMap && !m.aoMap)) return undefined;
+  const textured = mats.find((m) => m.map);
+  const shared = (k: 'map' | 'normalMap') => mats.every((m) => !m[k] || m[k]!.source === textured?.[k]?.source);
+  if (!mats.every((m) => m instanceof MeshStandardMaterial && !m.emissiveMap && !m.roughnessMap && !m.aoMap) || !shared('map') || !shared('normalMap')) return undefined;
   if (!(['metalness', 'side', 'flatShading', 'transparent', 'opacity', 'envMapIntensity', 'alphaTest', 'onBeforeCompile'] as const).every(same)) return undefined;
   const ordered: BufferGeometry[] = [];
   const counts = [0, 0, 0, 0];
@@ -1181,7 +1185,7 @@ function oneGeode(parts: Map<Material, BufferGeometry[][]>): Mesh | undefined {
   for (const g of ordered) for (const name of Object.keys(g.attributes)) if (!ordered.every((h) => h.getAttribute(name))) g.deleteAttribute(name);
   const geo = mergeGeometries(ordered);
   if (!geo) return undefined;
-  const material = mats[0].clone();
+  const material = (textured ?? mats[0]).clone();
   material.name = 'geode';
   material.color.set(0xffffff);
   material.emissive.set(0);
