@@ -57,6 +57,11 @@ export const TICK_GAP = 0.2;
 /** The dial's outer radius round a ring of radius r: its ticks start TICK_GAP outside the ring, on a small unit as on
  * the widened Conseil (they straddled its ring when the dial sat a fixed 0.42 out, the user's report of 2026-11-28). */
 export const dialRadius = (r: number) => (r + TICK_GAP) / TICK_IN;
+/** The ticks end this share of the dial's outer radius out (122 of 128 px). */
+export const TICK_OUT = 122 / 128;
+/** The halo round a ring of radius r: from the ring's line out to the ticks' end, so it spans the tick band at every
+ * size (it was a fixed r + 0.3, the user's report of 2026-11-28). */
+export const haloBand = (r: number): [number, number] => [r + RING_LINE, dialRadius(r) * TICK_OUT];
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1);
 /** Graduation ticks around the selection ring (a compass dial), turning slowly. */
@@ -77,7 +82,7 @@ function dialMaterial(core: MeshBasicMaterial): MeshBasicMaterial {
       const r0 = long ? TICK_IN * 128 : 108;
       g.beginPath();
       g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0);
-      g.lineTo(128 + Math.cos(a) * 122, 128 + Math.sin(a) * 122);
+      g.lineTo(128 + Math.cos(a) * TICK_OUT * 128, 128 + Math.sin(a) * TICK_OUT * 128);
       g.stroke();
     }
     tickTexture = new CanvasTexture(c);
@@ -1894,7 +1899,7 @@ export class EntityRenderer {
     const lift = e.def.kind === 'building' ? 0.3 : 0.12;
     // Flat on the ground (rotation baked in), so its vertices can follow the terrain (see drape).
     // Own copies of the materials: the halo fades and the ring dims after selection (see sync).
-    for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [r + RING_LINE, r + 0.3, halo, 'halo']] as const) {
+    for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [...haloBand(r), halo, 'halo']] as const) {
       const mesh = new Mesh(new RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), owned(m.clone()));
       mesh.userData.lift = lift;
       mesh.renderOrder = 2;
