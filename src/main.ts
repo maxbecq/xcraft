@@ -16,6 +16,7 @@ import { Post } from './render/post';
 import { Paving } from './render/paving';
 import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
+import { OrderMarks } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { loadSprites } from './render/sprites';
@@ -230,9 +231,17 @@ const input = new Input(world, map, PLAYER, {
   click: (button, ground, shift, target) => hud.click(button, ground, shift, target),
   grab: (x, y) => hud.grab(x, y),
   drag: (ground) => hud.drag(ground),
-  ordered: (x, z, target, rally) => {
-    overlay.mark(PLAYER, x, z, target, rally);
-    audio.play(target && target.owner >= 0 && world.hostile(PLAYER, target.owner) ? 'target' : 'order');
+  ordered: (x, z, target, rally, attack) => {
+    const foe = !!target && target.owner >= 0 && world.hostile(PLAYER, target.owner);
+    overlay.mark(target);
+    // Its mark on the ground, round what was clicked (wider when zoomed out, to stay readable), and that thing lit.
+    const d = target?.def as { kind: string; size?: number; radius?: number } | undefined;
+    const reach = !d ? 0 : d.kind === 'unit' ? (d.radius ?? 0.4) : (d.size ?? 1) * 0.5;
+    const kind = rally ? 'rally' : d?.kind === 'resource' ? 'gather' : attack || foe ? 'attack' : 'move';
+    const [mx, mz] = target ? [target.x / FP, target.y / FP] : [x, z];
+    orderMarks.show(kind, mx, mz, (reach + 0.6) * Math.max(1, rig.viewHeight / 24), performance.now());
+    if (target) units.flashTarget(target.id, performance.now());
+    audio.play(attack || foe ? 'target' : 'order');
     answer('go');
   },
   pan: (dx, dy) => rig.panPixels(dx, dy),
@@ -337,13 +346,14 @@ effects.density = GFX.particles;
 effects.eye = rig.camera;
 setFxLite(GFX.particles < 1);
 const overlay = new Overlay(map);
+const orderMarks = new OrderMarks(scene, map);
 const marks = new Marks(scene, map, FX_STYLE);
 overlay.top = (id, built) => units.top(id, built);
 hud.top = overlay.top;
 hud.alt = input.alt = SCROLL.alt && !TOUCH;
 input.rattack = SCROLL.rattack;
 input.army = TOUCH ? SCROLL.armytap : SCROLL.alt && SCROLL.army;
-overlay.hostile = (a, b) => world.hostile(a, b);
+overlay.player = SPECTATE ? -1 : PLAYER;
 const power = new PowerNet(scene, map, fog);
 const paving = new Paving(scene, map, fog, QUALITY_LEVEL !== 'basse');
 const footprints = new Footprints(scene, map, biome.id, QUALITY_LEVEL !== 'basse');
@@ -843,6 +853,7 @@ function start(): void {
     effects.lasting(world, sees, acc / TICK, dt);
     effects.update(dt);
     marks.update(world, sees, seenAt, acc / TICK, dt);
+    orderMarks.update(performance.now());
     lap('fx');
     overlay.showAll = keys.has('Alt');
     overlay.showQueue = keys.has('Shift');

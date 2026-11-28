@@ -17,11 +17,10 @@ const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
 const MARK_GLYPHS: Record<string, string> = { ...GLYPHS, ...Z_GLYPHS, ...HUMAINS_GLYPHS, ...ISDARIS_GLYPHS, ...DIEUX_GLYPHS, invuln: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z' };
 const paths = new Map<string, Path2D>();
 
-/** 2D layer over the 3D view: health bars of selected and wounded entities, order feedback. */
-/** A rally point's arrows dive this long (ms), then its ring opens and fades for RALLY_RING. */
-const RALLY_DIVE = 450;
-const RALLY_RING = 520;
+/** A rally point's colour: the line to it. */
+const RALLY_COLOR = '#7fe8ff';
 
+/** 2D layer over the 3D view: health bars of selected and wounded entities, order paths, a resource's amount. */
 export class Overlay {
   readonly canvas = document.createElement('canvas');
   private readonly ctx: CanvasRenderingContext2D;
@@ -30,7 +29,7 @@ export class Overlay {
   private readonly a = new Vector3();
   private readonly b = new Vector3();
   /** Order feedback: where the last right-clicks / taps landed, fading out. */
-  private marks: { x: number; z: number; color: string; label: string; t0: number; rally?: boolean; reach?: number }[] = [];
+  private marks: { x: number; z: number; label: string; t0: number }[] = [];
 
   constructor(private readonly map: GameMap) {
     this.canvas.className = 'overlay';
@@ -172,6 +171,7 @@ export class Overlay {
       }
     }
     if (GOD_STATE_ON) this.godStates(world, camera, sees, alpha, w, h);
+    this.drawRallies(world, camera, selected, w, h);
     if (this.showQueue) this.drawQueue(world, camera, selected, w, h);
     this.drawMarks(camera, w, h);
   }
@@ -196,36 +196,14 @@ export class Overlay {
     }
   }
 
-  /** Whether two players are at war; set by the game (teams). */
-  hostile = (a: number, b: number) => a >= 0 && b >= 0 && a !== b;
+  /** Whose buildings show their rally line; set by the game (none when watching). */
+  player = -1;
 
-  /**
-   * Shows that an order was taken: a ring that tightens on the spot (green: move, gold: harvest,
-   * red: attack) and, on a resource, how much is left in it. A rally point set for buildings shows instead four
-   * arrows diving onto the spot from above, then a brief ring there: on a clicked unit, building or field, onto the
-   * thing itself, round its middle and as wide as it.
-   */
-  mark(player: number, x: number, z: number, target?: Entity, rally = false): void {
-    let color = '#8dff8a';
-    let label = '';
-    if (target?.def.kind === 'resource') {
-      color = '#ffd860';
-      label = Number.isFinite(target.amount) ? `${target.def.name} : ${target.amount}` : `${target.def.name} : inépuisable`;
-      x = target.x / FP;
-      z = target.y / FP;
-    } else if (target && this.hostile(target.owner, player)) {
-      color = '#ff6a4a';
-      x = target.x / FP;
-      z = target.y / FP;
-    } else if (target) {
-      x = target.x / FP;
-      z = target.y / FP;
-    }
-    if (rally) color = '#7fe8ff';
-    // How far from the middle the arrows strike: the thing's own edge, or the very spot on open ground.
-    const d = target?.def as { kind: string; size?: number; radius?: number } | undefined;
-    const reach = !d ? 0 : d.kind === 'unit' ? (d.radius ?? 0.4) : (d.size ?? 1) * 0.5;
-    this.marks.push({ x, z, color, label, t0: performance.now(), rally, reach });
+  /** An order onto a resource: how much is left in it, rising over it a moment (its mark on the ground: ordermarks.ts). */
+  mark(target?: Entity): void {
+    if (target?.def.kind !== 'resource') return;
+    const label = Number.isFinite(target.amount) ? `${target.def.name} : ${target.amount}` : `${target.def.name} : inépuisable`;
+    this.marks.push({ x: target.x / FP, z: target.y / FP, label, t0: performance.now() });
     if (this.marks.length > 6) this.marks.shift();
   }
 
@@ -245,36 +223,61 @@ export class Overlay {
     }
   }
 
+  /** A ground point (tiles) on screen. */
+  private screen(camera: Camera, w: number, h: number, x: number, z: number): [number, number] {
+    this.v.set(x, heightAt(this.map, x, z) + 0.05, z).project(camera);
+    return [((this.v.x + 1) / 2) * w, ((1 - this.v.y) / 2) * h];
+  }
+
+  /** One leg of a dotted path, with a dot where it ends. */
+  private leg(px: number, py: number, sx: number, sy: number, color: string): void {
+    const ctx = this.ctx;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.75;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(sx, sy);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   /** The selected units' current and queued orders: a dotted path from each unit through its waypoints. */
   private drawQueue(world: World, camera: Camera, selected: ReadonlySet<number>, w: number, h: number): void {
     const ctx = this.ctx;
-    const screen = (x: number, z: number): [number, number] => {
-      this.v.set(x, heightAt(this.map, x, z) + 0.05, z).project(camera);
-      return [((this.v.x + 1) / 2) * w, ((1 - this.v.y) / 2) * h];
-    };
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 5]);
     for (const id of selected) {
       const e = world.entities.get(id);
       if (!e || e.def.kind !== 'unit' || !e.order) continue;
-      let [px, py] = screen(e.x / FP, e.y / FP);
+      let [px, py] = this.screen(camera, w, h, e.x / FP, e.y / FP);
       for (const o of [e.order, ...e.next]) {
         const p = this.orderPoint(world, o);
         if (!p) continue;
-        const [sx, sy] = screen(p[0], p[1]);
-        ctx.strokeStyle = p[2];
-        ctx.globalAlpha = 0.75;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(sx, sy);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = p[2];
-        ctx.beginPath();
-        ctx.arc(sx, sy, 4, 0, Math.PI * 2);
-        ctx.fill();
+        const [sx, sy] = this.screen(camera, w, h, p[0], p[1]);
+        this.leg(px, py, sx, sy, p[2]);
         [px, py] = [sx, sy];
       }
+    }
+    ctx.setLineDash([]);
+  }
+
+  /** Each selected producer of ours with a rally point: a dotted cyan line to it, onto the unit or resource it is on
+   * if any (the user's choice of 2026-11-28), for as long as it stays selected. */
+  private drawRallies(world: World, camera: Camera, selected: ReadonlySet<number>, w: number, h: number): void {
+    const ctx = this.ctx;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    for (const id of selected) {
+      const e = world.entities.get(id);
+      if (!e?.rally || e.owner !== this.player) continue;
+      const on = e.rallyTarget ? world.entities.get(e.rallyTarget) : undefined;
+      const [px, py] = this.screen(camera, w, h, e.x / FP, e.y / FP);
+      const [sx, sy] = on ? this.screen(camera, w, h, on.x / FP, on.y / FP) : this.screen(camera, w, h, e.rally.x / FP, e.rally.y / FP);
+      this.leg(px, py, sx, sy, RALLY_COLOR);
     }
     ctx.setLineDash([]);
   }
@@ -284,109 +287,20 @@ export class Overlay {
     const now = performance.now();
     this.marks = this.marks.filter((m) => now - m.t0 < 1200);
     for (const m of this.marks) {
-      if (m.rally) {
-        this.drawRally(m, now - m.t0, camera, w, h);
-        continue;
-      }
       const k = (now - m.t0) / 1200; // 0 → 1
       const y = heightAt(this.map, m.x, m.z) + 0.05;
-      const r = 0.9 * (1 - k * 0.6);
       ctx.globalAlpha = 1 - k;
-      ctx.strokeStyle = m.color;
-      ctx.lineWidth = 3.5;
-      ctx.shadowColor = m.color;
-      ctx.shadowBlur = 8;
-      ctx.beginPath();
-      for (let i = 0; i <= 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
-        this.v.set(m.x + Math.cos(a) * r, y, m.z + Math.sin(a) * r).project(camera);
-        const sx = ((this.v.x + 1) / 2) * w;
-        const sy = ((1 - this.v.y) / 2) * h;
-        if (i === 0) ctx.moveTo(sx, sy);
-        else ctx.lineTo(sx, sy);
-      }
-      ctx.stroke();
-      if (m.label) {
-        this.v.set(m.x, y + 1.4 + k * 0.4, m.z).project(camera);
-        ctx.font = '700 17px Rajdhani, system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
-        ctx.shadowBlur = 0;
-        const sx = ((this.v.x + 1) / 2) * w;
-        const sy = ((1 - this.v.y) / 2) * h;
-        ctx.strokeText(m.label, sx, sy);
-        ctx.fillStyle = m.color;
-        ctx.fillText(m.label, sx, sy);
-      }
-      ctx.shadowBlur = 0;
+      this.v.set(m.x, y + 1.4 + k * 0.4, m.z).project(camera);
+      ctx.font = '700 17px Rajdhani, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+      const sx = ((this.v.x + 1) / 2) * w;
+      const sy = ((1 - this.v.y) / 2) * h;
+      ctx.strokeText(m.label, sx, sy);
+      ctx.fillStyle = '#ffd860';
+      ctx.fillText(m.label, sx, sy);
       ctx.globalAlpha = 1;
     }
-  }
-
-  /**
-   * A rally point being set: four small arrows swoop down in a curve, one from each diagonal of the ground, and strike
-   * the edge of what was clicked (its middle on open ground), faster as they fall (RALLY_DIVE ms); then a ring opens
-   * and fades there. Drawn from 3D points, so they follow the camera.
-   */
-  private drawRally(m: { x: number; z: number; color: string; reach?: number }, t: number, camera: Camera, w: number, h: number): void {
-    const ctx = this.ctx;
-    const ground = heightAt(this.map, m.x, m.z) + 0.05;
-    const reach = m.reach ?? 0;
-    const at = (dx: number, dy: number, dz: number): [number, number] => {
-      this.v.set(m.x + dx, ground + dy, m.z + dz).project(camera);
-      return [((this.v.x + 1) / 2) * w, ((1 - this.v.y) / 2) * h];
-    };
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    if (t < RALLY_DIVE) {
-      const p = t / RALLY_DIVE;
-      // Along a quadratic curve: out wide and high, over the thing's edge, down onto it; the arrows wheel a quarter
-      // turn on the way, so they swoop rather than slide.
-      const path = (q: number, a0: number): [number, number] => {
-        const e = q * q;
-        const r = (reach + 1.4) * (1 - e) ** 2 + 2 * (1 - e) * e * (reach + 0.5) + e * e * (reach + 0.05);
-        const y = 1.6 * (1 - e) ** 2 + 2 * (1 - e) * e * 1.5 + e * e * 0.05;
-        const a = a0 + (1 - e) * 0.9;
-        return at(Math.cos(a) * r, y, Math.sin(a) * r);
-      };
-      for (let k = 0; k < 4; k++) {
-        const a0 = Math.PI / 4 + (k * Math.PI) / 2;
-        const trail: [number, number][] = [];
-        for (let i = 0; i <= 6; i++) trail.push(path(Math.max(0, p - 0.22 + (0.22 * i) / 6), a0));
-        const tip = trail[6];
-        const prev = trail[5];
-        const a = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]);
-        for (const [color, width] of [['rgba(0, 0, 0, 0.6)', 5], [m.color, 2.5]] as const) {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = width;
-          ctx.beginPath();
-          trail.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-          ctx.moveTo(tip[0] - Math.cos(a - 0.6) * 7, tip[1] - Math.sin(a - 0.6) * 7);
-          ctx.lineTo(...tip);
-          ctx.lineTo(tip[0] - Math.cos(a + 0.6) * 7, tip[1] - Math.sin(a + 0.6) * 7);
-          ctx.stroke();
-        }
-      }
-      return;
-    }
-    const k = (t - RALLY_DIVE) / RALLY_RING;
-    if (k >= 1) return;
-    ctx.globalAlpha = 1 - k;
-    ctx.strokeStyle = m.color;
-    ctx.shadowColor = m.color;
-    ctx.shadowBlur = 10;
-    ctx.lineWidth = 3 * (1 - k) + 1.2;
-    const r = reach + 0.2 + 0.45 * k;
-    ctx.beginPath();
-    for (let i = 0; i <= 32; i++) {
-      const a = (i / 32) * Math.PI * 2;
-      const [sx, sy] = at(Math.cos(a) * r, 0, Math.sin(a) * r);
-      if (i === 0) ctx.moveTo(sx, sy);
-      else ctx.lineTo(sx, sy);
-    }
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.globalAlpha = 1;
   }
 }

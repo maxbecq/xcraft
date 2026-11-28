@@ -26,7 +26,7 @@ export interface InputHooks {
   /** Lets the HUD take a click first (e.g. to place a building); true if consumed. */
   click?: (button: number, ground: Vector3 | null, shift: boolean, target?: Entity) => boolean;
   /** An order was given at a ground point (tiles), maybe on an entity: show it. `rally`: it set buildings' rally point. */
-  ordered?: (x: number, z: number, target?: Entity, rally?: boolean) => void;
+  ordered?: (x: number, z: number, target?: Entity, rally?: boolean, attack?: boolean) => void;
   /** Touch: move the camera by a finger drag (pixels) and zoom by a pinch factor. */
   pan: (dx: number, dy: number) => void;
   /** A finger let go of a drag at this speed (pixels per second); 0, 0 when a finger touches down. */
@@ -584,8 +584,13 @@ export class Input {
     const b = target?.def as BuildingDef | undefined;
     if (target && own.some((e) => (e.def as UnitDef).worker) && (target.def.kind === 'resource' || (target.owner === this.player && (b?.energyRate || (b?.dropoff && own.some((e) => e.carry > 0)))))) this.harvests++;
     // Buildings alone: only those that train something take a rally point; the others take no order at all.
-    if (!own.every((e) => e.def.kind === 'building')) return this.hooks.ordered?.(x, z, target);
+    if (!own.every((e) => e.def.kind === 'building')) return this.hooks.ordered?.(x, z, target, false, attack.length > 0);
     if (own.some((e) => (e.def as BuildingDef).trains?.length)) this.hooks.ordered?.(x, z, target, true);
+  }
+
+  /** An attack ordered from the card (Attaquer, then a click): shown as one. */
+  showAttack(x: number, z: number, target?: Entity): void {
+    this.hooks.ordered?.(x, z, target, false, true);
   }
 
   /** The rally point of the selected producers (buildings, Dieux gods), from the card's button: shown with its arrows. */

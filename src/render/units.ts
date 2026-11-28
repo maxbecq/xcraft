@@ -47,6 +47,8 @@ const RING_LINE = 0.054;
 const HOVER_RING = [0.4, 0.1];
 /** The selection's opening (dial, halo, flash) replayed when the mouse comes onto a selected one: this strong. */
 const REPLAY = 0.45;
+/** How long the ring of an order's target stays lit (ms). */
+const TARGET_FLASH_MS = 400;
 /** Graduation ticks around the selection ring (a compass dial), turning slowly. */
 let tickTexture: CanvasTexture | null = null;
 const tickMaterials = new Map<MeshBasicMaterial, MeshBasicMaterial>();
@@ -244,6 +246,15 @@ export class EntityRenderer {
   /** What lies under the mouse (none on a touch screen): its ring shows, faint, and a selected one replays its opening
    * as the mouse comes onto it (see sync; it replaced the buildings' hover halo, the user's choice of 2026-11-28). */
   hoverId: number | null = null;
+  /** Targets of an order just given (id → when): their ring lights up a moment, in its usual colour (red on a foe,
+   * gold on a resource, green on our own), and fades (the user's choice of 2026-11-28). */
+  private readonly targeted = new Map<number, number>();
+
+  /** An order just given onto this unit, building or resource. */
+  flashTarget(id: number, now: number): void {
+    for (const [k, at] of this.targeted) if (now - at >= TARGET_FLASH_MS) this.targeted.delete(k); // gone ones too
+    this.targeted.set(id, now);
+  }
   private readonly views = new Map<number, View>();
   private dying: { v: View; age: number; side: number }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
@@ -890,7 +901,10 @@ export class EntityRenderer {
       else if (picked && hover && !u.hover) (u.since = now), (u.replay = true);
       u.picked = picked;
       u.hover = hover;
-      v.ring.visible = picked || hover;
+      const shot = this.targeted.get(e.id);
+      if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
+      const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
+      v.ring.visible = picked || hover || lit > 0;
       if (v.ring.visible) {
         // The dial ticks flash on selection, turning, then fade out quickly: only the ring stays.
         const dialMat = (v.ring.userData.dial as Mesh).material as MeshBasicMaterial;
@@ -909,8 +923,8 @@ export class EntityRenderer {
         const k2 = u.replay ? REPLAY : 1;
         dialMat.opacity = picked ? 0.6 * fresh * k2 : 0;
         // The halo goes with the ticks; the ring itself settles a little dimmer. Hovered only: faint, still.
-        (v.ring.userData.halo as MeshBasicMaterial).opacity = picked ? (0.22 * fresh + 0.45 * flash) * k2 : HOVER_RING[1];
-        (v.ring.userData.core as MeshBasicMaterial).opacity = picked ? 0.55 + (0.4 * fresh + 0.6 * flash) * k2 : HOVER_RING[0];
+        (v.ring.userData.halo as MeshBasicMaterial).opacity = picked ? (0.22 * fresh + 0.45 * flash) * k2 : Math.max(hover ? HOVER_RING[1] : 0, 0.4 * lit);
+        (v.ring.userData.core as MeshBasicMaterial).opacity = picked ? 0.55 + (0.4 * fresh + 0.6 * flash) * k2 : Math.max(hover ? HOVER_RING[0] : 0, lit);
         (v.ring.userData.dial as Mesh).visible = dialMat.opacity > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
