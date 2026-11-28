@@ -50,6 +50,15 @@ const HOVER_CORE = 0.4;
 const REPLAY = 0.45;
 /** How long the ring of an order's target stays lit (ms). */
 const TARGET_FLASH_MS = 400;
+/** The dial's long ticks start this share of its outer radius out (its texture: 100 of 128 px from the middle). */
+export const TICK_IN = 100 / 128;
+/** How far outside the ring's own radius the ticks start (tiles), at every size. */
+export const TICK_GAP = 0.2;
+/** The dial's outer radius round a ring of radius r: its ticks start TICK_GAP outside the ring, on a small unit as on
+ * the widened Conseil (they straddled its ring when the dial sat a fixed 0.42 out, the user's report of 2026-11-28). */
+export const dialRadius = (r: number) => (r + TICK_GAP) / TICK_IN;
+/** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
+export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1);
 /** Graduation ticks around the selection ring (a compass dial), turning slowly. */
 let tickTexture: CanvasTexture | null = null;
 const tickMaterials = new Map<MeshBasicMaterial, MeshBasicMaterial>();
@@ -65,7 +74,7 @@ function dialMaterial(core: MeshBasicMaterial): MeshBasicMaterial {
       const long = i % 6 === 0;
       g.lineWidth = long ? 5 : 3;
       g.globalAlpha = long ? 1 : 0.7;
-      const r0 = long ? 100 : 108;
+      const r0 = long ? TICK_IN * 128 : 108;
       g.beginPath();
       g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0);
       g.lineTo(128 + Math.cos(a) * 122, 128 + Math.sin(a) * 122);
@@ -900,6 +909,8 @@ export class EntityRenderer {
       // Selected: the opening plays; the mouse coming onto it again plays it once more, fainter.
       if (picked && !u.picked) (u.since = now), (u.replay = false);
       else if (picked && hover && !u.hover) (u.since = now), (u.replay = true);
+      // The replay holds while the mouse stays on it (its ticks shown), and fades once it leaves.
+      else if (picked && hover && u.replay) u.since = now;
       u.picked = picked;
       u.hover = hover;
       const shot = this.targeted.get(e.id);
@@ -1863,7 +1874,7 @@ export class EntityRenderer {
       });
     root.add(pivot);
     // Selection: a bright ring with a soft halo outside it.
-    const r = RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1);
+    const r = ringRadius(e);
     if ((e.def as { worker?: boolean }).worker && !pivot.getObjectByName('cargo')) {
       const cargo = new Mesh(new SphereGeometry(0.11, 6, 4), ore);
       cargo.name = 'cargo';
@@ -1898,7 +1909,7 @@ export class EntityRenderer {
     dialMat.map = owned(dialMat.map!.clone());
     dialMat.map.center.set(0.5, 0.5);
     dialMat.map.needsUpdate = true;
-    const dial = new Mesh(new RingGeometry((r + 0.42) * 0.74, r + 0.42, 64).rotateX(-Math.PI / 2), dialMat);
+    const dial = new Mesh(new RingGeometry(dialRadius(r) * 0.74, dialRadius(r), 64).rotateX(-Math.PI / 2), dialMat);
     dial.userData.lift = lift + 0.01;
     dial.renderOrder = 2;
     ring.add(dial);
