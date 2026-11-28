@@ -8,6 +8,11 @@ import { SCROLL } from './settings';
 /** Its width grows with the screen: 12 % of its short side, never under 120 px (130 px on a 1080p screen), times the setting. */
 const edgeBand = () => Math.round(SCROLL.band * Math.max(120, 0.12 * Math.min(window.innerWidth, window.innerHeight)));
 
+/** Where the bottom edge's band ends: the console's top, or the screen's bottom without one. The alternative
+ * interface keeps its console as a see-through layer over the whole screen (style.css body.alt .console: inset 0),
+ * whose top is the screen's top: taken as is, the bottom band vanished (the user's report of 2026-11-28). */
+export const edgeBottom = (alt: boolean, consoleTop: number | undefined, height: number): number => (alt ? height : consoleTop ?? height);
+
 /** The camera's own controls: what scrolls it (arrow keys, screen edges, Space held), the wheel's zoom, saved views. */
 export interface CameraControls {
   /** The keys held down (also read for Alt and Shift). */
@@ -135,12 +140,15 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
       };
       let ex = mouse.x < EDGE_PX ? -depth(mouse.x) : mouse.x > window.innerWidth - EDGE_PX ? depth(window.innerWidth - mouse.x) : 0;
       // The bottom band sits just above the console, so its buttons never scroll the map.
-      const bottom = document.querySelector('.console')?.getBoundingClientRect().top ?? window.innerHeight;
+      const alt = document.body.classList.contains('alt');
+      const bottom = edgeBottom(alt, document.querySelector('.console')?.getBoundingClientRect().top, window.innerHeight);
       if (ex && calmEdge(ex < 0 ? 'l' : 'r', mouse.y, EDGE_PX, bottom)) ex = 0;
       edgeGlow.style.setProperty('--edge-bottom', `${window.innerHeight - bottom}px`);
       const floor = mouse.y >= window.innerHeight - 1 - EDGE_TOUCH_PX || (mouse.y >= bottom && mouse.y < bottom + EDGE_LINE_PX);
       let ey = mouse.y < EDGE_PX ? depth(mouse.y) : mouse.y > bottom - EDGE_PX && mouse.y < bottom ? -depth(bottom - mouse.y) : floor ? -1 : 0;
-      if (ey && calmEdge(ey > 0 ? 't' : 'b', mouse.x, EDGE_PX, bottom)) ey = 0;
+      // The alternative interface's panels float over the map along the whole bottom edge: the screen's very edge
+      // under them still scrolls (as in StarCraft II), or nothing there would.
+      if (ey && !(alt && floor) && calmEdge(ey > 0 ? 't' : 'b', mouse.x, EDGE_PX, bottom)) ey = 0;
       // Near a corner along an edge (the outer fifth): scroll diagonally, as fast as along the edge.
       const cornerX = window.innerWidth * 0.2;
       const cornerY = bottom * 0.2;
