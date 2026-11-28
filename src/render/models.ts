@@ -947,6 +947,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       if (meshy && character) {
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          await hdSkin(type, gltf.scene);
           const size = new Box3().setFromObject(gltf.scene).getSize(new Vector3());
           gltf.scene.scale.setScalar(character.height / size.y);
           centerHips(gltf.scene, gltf.animations);
@@ -956,6 +957,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           });
           if (skin && character.weapon) {
             const weapon = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.weapon}-meshy.glb`)).scene;
+            await hdSkin(character.weapon, weapon);
             weapon.traverse((o) => o instanceof Mesh && litProp(o.material as MeshStandardMaterial));
             if (isHuman(type)) weapon.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.multiplyScalar(1.4));
             arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle');
@@ -964,6 +966,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           let shield: MeshStandardMaterial | undefined;
           if (skin && character.shield) {
             const board = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.shield}-meshy.glb`)).scene;
+            await hdSkin(character.shield, board);
             board.traverse((o) => {
               if (!(o instanceof Mesh)) return;
               shield = o.material as MeshStandardMaterial;

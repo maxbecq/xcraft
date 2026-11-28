@@ -1,9 +1,9 @@
-"""Builds the trial HD pack (public/hd/<type>.ktx2): the 2K base colour of the Humans' buildings, from the
+"""Builds the trial HD pack (public/hd/<type>.ktx2): the 2K base colour of the Humans' models, from the
 generation sources kept outside the repository (tools/meshy/out, recherches-visuelles: gitignored, so in the main
 checkout only), encoded to KTX2 with Basis Universal (`basisu`, brew install basis_universal, 2.50).
 
 Each source was checked to be the shipped texture before compression (same image downscaled: mean difference
-below 6 on 255), so the 2K image fits the shipped model's UVs.
+below 7.5 on 255), so the 2K image fits the shipped model's UVs.
 
 ETC1S by default: 7.5 MB for the 10 buildings, about +4 dB over the shipped 512/1024 textures, and the
 GPU reads it as BC1/ETC (4 bits a pixel, about what the shipped textures take today). UASTC reads near the
@@ -13,17 +13,38 @@ Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|e
 """
 import argparse, io, json, os, struct, subprocess, tempfile
 
+R = 'recherches-visuelles/humains/refonte/'
 SOURCES = {
-    'alchimisterie': 'recherches-visuelles/humains/refonte/bat/alchimisterie/3d/rewired.glb',
+    # buildings
+    'alchimisterie': R + 'bat/alchimisterie/3d/rewired.glb',
     'caserne': 'tools/meshy/out/caserne-img.glb',
-    'creaturium': 'recherches-visuelles/humains/refonte/bat/creaturium/3d/rewired.glb',
+    'creaturium': R + 'bat/creaturium/3d/rewired.glb',
+    'cuve': R + 'bat/cuve/3d/rewired.glb',
     'forge': 'tools/meshy/out/forge-img.glb',
-    'fortin': 'recherches-visuelles/humains/refonte/bat/fortin/3d/rewired.glb',
-    'grandealchimisterie': 'recherches-visuelles/humains/refonte/bat/grandealchimisterie/3d/rewired.glb',
+    'fortin': R + 'bat/fortin/3d/rewired.glb',
+    'grandealchimisterie': R + 'bat/grandealchimisterie/3d/rewired.glb',
     'grenier': 'tools/meshy/out/grenier-img.glb',
     'metallurgie': 'tools/meshy/out/metallurgie-img.glb',
     'mine': 'tools/meshy/out/mine-img.glb',
-    'tour': 'recherches-visuelles/humains/refonte/bat/tour/3d/rewired.glb',
+    'tour': R + 'bat/tour/3d/rewired.glb',
+    # units, and the staff and shield they carry
+    'alchimiste': R + 'p12/alchimiste-die.glb',
+    'allosaure': R + 'bat/allosaure/3d/rewired.glb',
+    'ankylosaure': R + 'bat/ankylosaure/3d/rewired.glb',
+    'auxiliaire': R + 'p9/auxiliaire-fire.glb',
+    'belluaire': R + 'p17/belluaire-walk.glb',
+    'bourdon': 'tools/meshy/out/bourdon-img.glb',
+    'legionnaire': R + 'p9/legionnaire-die.glb',
+    'minealchimique': R + 'bat/minealchimique/3d/rewired.glb',
+    'minechimique': R + 'bat/minechimique/3d/rodin.glb',
+    'pegase': R + 'bat/pegase/3d/rewired.glb',
+    'phalangiste': R + 'p14/phalangiste-walk.glb',
+    'plesiosaure': 'tools/meshy/out/plesiosaure-img.glb',
+    'scarabee': R + 'bat/scarabee/3d/rewired.glb',
+    'serf': R + '3d/prod/serf-idle.glb',
+    'soigneur': R + 'p12/soigneur-die.glb',
+    'cristal': R + 'p12/baton-cristal.glb',
+    'scutum': R + 'p9/scutum.glb',
 }
 
 

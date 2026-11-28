@@ -1,5 +1,5 @@
 /**
- * « Graphismes HD (essai, Humains) »: 2K textures for the Humans' buildings, in KTX2 (Basis), swapped onto the
+ * « Graphismes HD (essai, Humains) »: 2K textures for the Humans' models, in KTX2 (Basis), swapped onto the
  * normal models when the option is ticked. Files in public/hd/ (made by tools/hd/build.py), fetched only when
  * the option is on, kept by the service worker in its own cache (xcraft-hd). Any failure keeps the normal texture.
  */
@@ -7,8 +7,13 @@ import { SRGBColorSpace, type Material, type MeshStandardMaterial, Mesh, type Ob
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 export const HD_KEY = 'xcraft.hd';
-/** The buildings with a 2K source checked against the shipped texture (same image, same UVs). */
-export const HD_TYPES = ['alchimisterie', 'caserne', 'creaturium', 'forge', 'fortin', 'grandealchimisterie', 'grenier', 'metallurgie', 'mine', 'tour'];
+/** The Humans' models (and their units' staff and shield) with a 2K source checked against the shipped texture
+ * (same image, same UVs): tools/hd/build.py. Each has a single texture, the base colour. */
+export const HD_TYPES = [
+  'alchimisterie', 'caserne', 'creaturium', 'cuve', 'forge', 'fortin', 'grandealchimisterie', 'grenier', 'metallurgie', 'mine', 'tour',
+  'alchimiste', 'allosaure', 'ankylosaure', 'auxiliaire', 'belluaire', 'bourdon', 'legionnaire', 'minealchimique', 'minechimique', 'pegase',
+  'phalangiste', 'plesiosaure', 'scarabee', 'serf', 'soigneur', 'cristal', 'scutum',
+];
 
 export function wantsHd(): boolean {
   try {
@@ -34,7 +39,7 @@ export function initHd(renderer: WebGLRenderer): void {
   }
 }
 
-/** Puts the 2K texture on a building's Meshy material (before its team copies are made). */
+/** Puts the 2K texture on a model's textured material (before its team copies are made). */
 export async function hdSkin(type: string, scene: Object3D): Promise<void> {
   if (!loader || !HD_TYPES.includes(type)) return;
   let tex: Texture;
@@ -46,7 +51,7 @@ export async function hdSkin(type: string, scene: Object3D): Promise<void> {
   tex.colorSpace = SRGBColorSpace;
   scene.traverse((o) => {
     const m = o instanceof Mesh ? (o.material as Material & Partial<MeshStandardMaterial>) : null;
-    if (!m || m.name !== 'meshy' || !m.map) return;
+    if (!m?.map || m.map === tex) return; // a material shared by several parts: once
     tex.wrapS = m.map.wrapS;
     tex.wrapT = m.map.wrapT;
     tex.channel = m.map.channel;
