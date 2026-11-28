@@ -1,4 +1,5 @@
 import { Color, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
+import { hdSkin } from './hd';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
@@ -200,6 +201,11 @@ export class Decor {
   async load(scene: Scene, fog: (m: Material) => void): Promise<void> {
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/doodads.glb`).catch(() => null);
     if (!gltf) return;
+    // The stones' 2K rock texture (« Graphismes HD »), before their materials are copied below.
+    for (const t of STONES) {
+      const n = gltf.scene.getObjectByName(t);
+      if (n) await hdSkin(t, n);
+    }
     gltf.scene.updateMatrixWorld(true);
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);

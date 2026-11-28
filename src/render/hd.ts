@@ -15,6 +15,8 @@ export const HD_TYPES = [
   'phalangiste', 'plesiosaure', 'scarabee', 'serf', 'soigneur', 'cristal', 'scutum',
   // neutral: the mineral fields' and energy wells' rock (Blender bakes, tools/blender/models.py rock_texture)
   'minerai', 'minerai_1', 'minerai_2', 'minerai_3', 'puits',
+  // neutral scenery: the stones of doodads.glb (render/decor.ts)
+  'rocks_a', 'rocks_b', 'pebbles',
 ];
 
 export function wantsHd(): boolean {
