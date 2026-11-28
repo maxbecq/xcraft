@@ -17,7 +17,7 @@ const SEGMENTS = 12;
  * Drawn on the square from its centre (p, -1..1), at t (0..1) of its life:
  * move: a ring closing in, three chevrons converging on the point;
  * attack: four brackets closing round the point with a short turn that stops, a thin ring locked in the middle;
- * gather: a golden wave spreading out from the resource, two rings and sparks;
+ * gather: a golden wave spreading out from the resource, two thin rings and four small sparks, discreet;
  * rally: the move's mark in cyan, with four chevrons.
  */
 const fragment = /* glsl */ `
@@ -52,12 +52,14 @@ void main() {
     float w = band(q.x - b, 0.06) * step(b - 0.28, q.y) * step(q.y, b + 0.03);
     v = max(max(h, w), band(r - 0.28, 0.04) * snap);
   } else {
-    v = band(r - mix(0.2, 1.0, e), 0.09) + 0.6 * band(r - mix(0.1, 0.75, max(0.0, e - 0.25) / 0.75), 0.07) * step(0.25, t);
-    for (int i = 0; i < 6; i++) {
-      float a = float(i) * 1.047 + 0.4 * sin(float(i) * 7.1);
+    // Thin and discreet (the user's choice of 2026-11-28): about half the peak of the other marks.
+    v = band(r - mix(0.2, 1.0, e), 0.045) + 0.6 * band(r - mix(0.1, 0.75, max(0.0, e - 0.25) / 0.75), 0.035) * step(0.25, t);
+    for (int i = 0; i < 4; i++) {
+      float a = float(i) * 1.571 + 0.4 * sin(float(i) * 7.1);
       vec2 s = vec2(cos(a), sin(a)) * mix(0.25, 0.95, e);
-      v += smoothstep(0.07, 0.0, length(p - s));
+      v += smoothstep(0.04, 0.0, length(p - s));
     }
+    v = min(v, 1.0) * 0.55;
   }
   float fade = smoothstep(0.0, 0.08, t) * (1.0 - t * t);
   gl_FragColor = vec4(color * min(v, 1.0) * fade * 0.85, 1.0);

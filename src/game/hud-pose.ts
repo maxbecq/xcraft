@@ -11,11 +11,13 @@ import type { World } from '../sim/world';
 /** A square frame one unit wide, its border this share of the side. */
 const FRAME = (() => {
   const s = new Shape().moveTo(-0.5, -0.5).lineTo(0.5, -0.5).lineTo(0.5, 0.5).lineTo(-0.5, 0.5).lineTo(-0.5, -0.5);
-  const i = 0.5 - 0.06;
+  const i = 0.5 - 0.02; // a thin line, a third of the first one's (the user's choice of 2026-11-28)
   s.holes.push(new Shape().moveTo(-i, -i).lineTo(-i, i).lineTo(i, i).lineTo(i, -i).lineTo(-i, -i));
   return new ShapeGeometry(s);
 })();
 const WAVES = 3;
+/** A wave's opacity as it starts out: discreet (was 0.95). */
+const WAVE_OPACITY = 0.5;
 const GAP_MS = 140;
 const LIFE_MS = 700;
 /** The outline that stays: how faint, how fast it comes in and goes, and how long a worker may take to get the order. */
@@ -83,7 +85,7 @@ export class PoseConfirm {
         continue;
       }
       s.mesh.scale.setScalar(s.size * (1 + 0.6 * Math.max(0, k)));
-      mat.opacity = k < 0 ? 0 : 0.95 * (1 - k);
+      mat.opacity = k < 0 ? 0 : WAVE_OPACITY * (1 - k);
     }
     for (let i = this.sites.length - 1; i >= 0; i--) {
       const s = this.sites[i];
