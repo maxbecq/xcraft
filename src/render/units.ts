@@ -914,7 +914,8 @@ export class EntityRenderer {
         // The ring is there at full strength in the very frame of the click (a fade-in read as lag), then gives a
         // short flash of light: bright round a building, soft round a unit.
         const [flashWidth, flashPower] = e.def.kind === 'building' ? [170, 1] : [110, 0.4];
-        const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
+        // Only on a real selection: the opening replayed as the mouse comes onto a selected one has no flash.
+        const flash = u.replay ? 0 : flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
         // Round a human building site it widens to take in the scaffolding while it stands.
         const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
