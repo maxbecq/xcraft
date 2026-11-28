@@ -481,6 +481,18 @@ function domeLight(m: MeshStandardMaterial, part: DomePart, box: Box3): void {
   m.customProgramCacheKey = () => `dome-${part}`;
 }
 
+/** The Human buildings' lift of saturation and light (teamSkin's `vivid`) and their rim, without the team colour. */
+function humanSkin(m: MeshStandardMaterial): void {
+  if (m.userData.human) return;
+  m.userData.human = true;
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      diffuseColor.rgb = min(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 1.35) * 1.3 + 0.01, 1.0);`);
+  };
+  m.customProgramCacheKey = () => 'human-skin';
+  rimLight(m, 0.22);
+}
+
 /**
  * The Grand Conseil's dome dressed (the user: its bare cyan tube): its parts animated (domeLight; the column and the
  * rings get their own copies of the cyan they share with the door), a soft sheath of light round the column with the
@@ -492,6 +504,12 @@ function grandDome(scene: Object3D): void {
   const local = (o: Mesh) => (o.geometry.computeBoundingBox(), o.geometry.boundingBox!);
   const column = part('fx_cyan_colonne'), rings = part('fx_cyan_anneaux'), glass = part('fx_verre'), door = part('fx_cyan_porte');
   if (!column || !rings || !glass) return;
+  // Its roof is on a material of its own (`ardoise`): the Humans' skin, as the Conseil's slate on `meshy` gets it from
+  // teamSkin (the same lift of saturation and light, the buildings' rim), so the two roofs read alike in game (the user:
+  // the Grand Conseil's was a dull dark grey-green beside the Conseil's blue-grey). Not the team colour: the slate stays slate.
+  scene.traverse((o) => o instanceof Mesh && o.material.name === 'ardoise' && humanSkin(o.material as MeshStandardMaterial));
+  // Its glass casts no shadow: three casts a see-through material's as solid, and the dome's darkened the whole roof.
+  glass.userData.noShadow = true;
   for (const [o, kind] of [[column, 'column'], [rings, 'rings']] as const) {
     o.material = (o.material as MeshStandardMaterial).clone();
     domeLight(o.material as MeshStandardMaterial, kind, local(o));
