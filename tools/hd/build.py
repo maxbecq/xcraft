@@ -1,9 +1,13 @@
 """Builds the trial HD pack (public/hd/<type>.ktx2): the 2K base colour of the Humans' buildings, from the
 generation sources kept outside the repository (tools/meshy/out, recherches-visuelles: gitignored, so in the main
-checkout only), encoded to KTX2 with Basis Universal (`basisu`, brew install basis_universal).
+checkout only), encoded to KTX2 with Basis Universal (`basisu`, brew install basis_universal, 2.50).
 
 Each source was checked to be the shipped texture before compression (same image downscaled: mean difference
 below 6 on 255), so the 2K image fits the shipped model's UVs.
+
+ETC1S by default: 7.5 MB for the 10 buildings, about +4 dB over the shipped 512/1024 textures, and the
+GPU reads it as BC1/ETC (4 bits a pixel, about what the shipped textures take today). UASTC reads near the
+source (+15 dB) but weighs 49 MB and twice the GPU memory.
 
 Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|etc1s]
 """
@@ -40,7 +44,7 @@ def main():
     repo = os.path.dirname(os.path.dirname(here))
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default=repo, help='checkout holding the sources')
-    ap.add_argument('--mode', default='uastc', choices=['uastc', 'etc1s'])
+    ap.add_argument('--mode', default='etc1s', choices=['etc1s', 'uastc'])
     a = ap.parse_args()
     out = os.path.join(repo, 'public', 'hd')
     os.makedirs(out, exist_ok=True)
@@ -50,7 +54,7 @@ def main():
             src = os.path.join(tmp, name + ('.jpg' if 'jpeg' in mime else '.png'))
             open(src, 'wb').write(data)
             dst = os.path.join(out, name + '.ktx2')
-            mode = ['-uastc', '-uastc_level', '2', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' else ['-q', '255']
+            mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' else ['-etc1s', '-q', '255']
             subprocess.run(['basisu', '-ktx2', '-mipmap', *mode, '-file', src, '-output_file', dst], check=True, cwd=tmp, stdout=subprocess.DEVNULL)
             print(f'{name}: {os.path.getsize(dst) / 1e6:.2f} Mo')
 
