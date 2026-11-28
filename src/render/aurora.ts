@@ -93,10 +93,10 @@ export class Aurora {
       const c = centre(map, world.entities.get(id)!);
       const t = texel(this.fields.length + w);
       const seed = ((id * 31) % 101) / 101;
-      light.veil(c, new Vector3(0, 0.1, 0), up, s1, s2, seed, 3, [0.34, 2.4, 0, t]);
+      light.veil(c, new Vector3(0, 0.1, 0), up, s1, s2, seed, 3, [0.34, 3.0, 0, t]);
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.47;
-        light.veil(c, new Vector3(Math.cos(a) * 0.85, 0.05, -Math.sin(a) * 0.85), up, s1, s2, (seed + i * 0.13) % 1, 3, [0.09, 0.8, 0, t]);
+        light.veil(c, new Vector3(Math.cos(a) * 0.85, 0.05, -Math.sin(a) * 0.85), up, s1, s2, (seed + i * 0.13) % 1, 3, [0.09, 1.0, 0, t]);
       }
       for (let k = 0; k < 8; k++) light.billboard(c, new Vector3(0, 0.1, 0), up, [(seed + k * 0.29) % 1, 4], [0.5, 2.2, 0, t]);
     });
@@ -206,8 +206,10 @@ const VERTEX = `
       // swaying; each side of the ring a little taller or shorter in turn, so it reads as flickering curtains.
       float u = look.x * 6.2832, v = look.y;
       float h = size.y * k * (0.75 + 0.25 * sin(u * 2.0 + time * 0.9 + seed * 20.0));
-      float r = size.x * k * (1.0 + v * 1.4) * (1.0 + 0.15 * sin(u * 3.0 + time * 0.7 + seed * 9.0));
-      vec3 sway = vec3(sin(time * 0.37 + seed * 6.0), 0.0, cos(time * 0.29 + seed * 4.0)) * 0.12 * v * v;
+      // A well's veils stand straight: no flare, no sway, only the shimmer of their height.
+      bool well = look.w > 2.5;
+      float r = size.x * k * (well ? 1.0 : (1.0 + v * 1.4) * (1.0 + 0.15 * sin(u * 3.0 + time * 0.7 + seed * 9.0)));
+      vec3 sway = well ? vec3(0.0) : vec3(sin(time * 0.37 + seed * 6.0), 0.0, cos(time * 0.29 + seed * 4.0)) * 0.12 * v * v;
       p = o - axis * size.x * 0.25 + side * r + axis * h * v + sway;
       vGlow = smoothstep(0.6, 0.95, seen) * (0.3 + 0.7 * amount) * step(size.z + 0.004, amount);
     } else {
@@ -238,7 +240,7 @@ const FRAGMENT = `
       float hem = smoothstep(0.0, 0.1, v) * pow(1.0 - v, 1.8);
       float rays = 0.5 + 0.5 * sin(u * 3.0 + time * 0.8 + vLook.z * 30.0) * sin(u * 5.0 - time * 0.55);
       vec3 colour = violet ? mix(vec3(0.62, 0.28, 1.0), vec3(0.85, 0.7, 1.0), v) : mix(vec3(1.0, 0.55, 0.16), vec3(1.0, 0.82, 0.45), v);
-      gl_FragColor = vec4(colour * (0.2 * hem * rays * vGlow), 1.0);
+      gl_FragColor = vec4(colour * ((violet ? 0.3 : 0.2) * hem * rays * vGlow), 1.0);
     } else {
       // A four-pointed glint.
       vec2 c = vLook.xy;
