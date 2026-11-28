@@ -18,7 +18,7 @@ import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { lobLaunch, seeThrough } from './effects';
-import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse, HALO_FADE, smooth, type Halo, makeHalo, dropHalo } from './views';
+import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, thrusterFx, wellFx, rallyFlag, animateRally } from './unitfx';
 
@@ -41,6 +41,71 @@ const RINGS = {
   ally: [ring(0x5ad8ff, 0.95), ring(0x5ad8ff, 0.22)],
   neutral: [ring(0xffe27a, 0.95), ring(0xffe27a, 0.22)],
 };
+/** The selection ring's bright line (tiles): 60 % of the first one's 0.09 (the user's choice of 2026-11-28). */
+const RING_LINE = 0.054;
+/** Over a unit or building under the mouse but not selected: its ring's line alone, faint (no halo, the user's choice
+ * of 2026-11-28). */
+const HOVER_CORE = 0.4;
+/** The selection's opening (its dial) replayed when the mouse comes onto a selected one, without halo or flash: this strong. */
+const REPLAY = 0.45;
+/** How long the ring of an order's target stays lit (ms). */
+const TARGET_FLASH_MS = 400;
+/** The dial's long ticks start this share of its outer radius out (its texture: 100 of 128 px from the middle). */
+export const TICK_IN = 100 / 128;
+/** How far outside the ring's own radius the ticks start (tiles), at every size. */
+export const TICK_GAP = 0.2;
+/** The dial's outer radius round a ring of radius r: its ticks start TICK_GAP outside the ring, on a small unit as on
+ * the widened Conseil (they straddled its ring when the dial sat a fixed 0.42 out, the user's report of 2026-11-28). */
+export const dialRadius = (r: number) => (r + TICK_GAP) / TICK_IN;
+/** The ticks end this share of the dial's outer radius out (122 of 128 px). */
+export const TICK_OUT = 122 / 128;
+/** The halo round a ring of radius r: from the ring's line out to the ticks' end, so it spans the tick band at every
+ * size (it was a fixed r + 0.3, the user's report of 2026-11-28). */
+export const haloBand = (r: number): [number, number] => [r + RING_LINE, dialRadius(r) * TICK_OUT];
+/** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
+export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1);
+/** How long a selection's opening lasts (ms): its dial and halo fading out. */
+const OPEN_MS = 1200;
+/** A ring's life between frames (render/units.ts sync). */
+export interface RingState {
+  picked?: boolean;
+  hover?: boolean;
+  /** When it was selected: its opening (dial, halo, flash) runs from then, whatever the mouse does. */
+  since?: number;
+  /** The mouse left it once its opening was over: coming back replays the dial. */
+  armed?: boolean;
+  /** The dial replayed over a selected one: from when (held while the mouse stays), and whether it still is. */
+  ticksAt?: number;
+  replaying?: boolean;
+}
+/**
+ * A ring's opacities this frame (dial, halo, core), its state moved on. Selected: the opening plays on its own clock,
+ * which the mouse never touches. The mouse leaving once that is over, then coming back, replays the dial alone, faint,
+ * on top, held while it stays (the user's report of 2026-11-28: a press's jitter cleared the hover, the release set it
+ * again, and that re-entry restarted the clock without halo or flash, so the halo went out). Not selected: under the
+ * mouse its line alone, faint; an order's target lights it a moment (`lit`).
+ */
+export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: number, now: number, building: boolean): { dial: number; halo: number; core: number } {
+  if (picked && !u.picked) (u.since = now), (u.armed = false), (u.replaying = false);
+  if (!picked) (u.armed = false), (u.replaying = false);
+  else if (!hover) {
+    if (now - (u.since ?? 0) >= OPEN_MS) u.armed = true;
+    u.replaying = false;
+  } else if (!u.hover && u.armed) (u.armed = false), (u.replaying = true), (u.ticksAt = now);
+  if (picked && hover && u.replaying) u.ticksAt = now;
+  u.picked = picked;
+  u.hover = hover;
+  if (!picked) return { dial: 0, halo: 0.4 * lit, core: Math.max(hover ? HOVER_CORE : 0, lit) };
+  const age = now - (u.since ?? now);
+  const fresh = Math.max(0, 1 - age / OPEN_MS);
+  // The ring is there at full strength in the very frame of the click (a fade-in read as lag), then gives a short
+  // flash of light: bright round a building, soft round a unit.
+  const [flashWidth, flashPower] = building ? [170, 1] : [110, 0.4];
+  const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
+  const replay = u.ticksAt === undefined ? 0 : Math.max(0, 1 - (now - u.ticksAt) / OPEN_MS);
+  // The halo goes with the ticks; the ring itself settles a little dimmer.
+  return { dial: 0.6 * Math.max(fresh, REPLAY * replay), halo: 0.22 * fresh + 0.45 * flash, core: 0.55 + 0.4 * fresh + 0.6 * flash };
+}
 /** Graduation ticks around the selection ring (a compass dial), turning slowly. */
 let tickTexture: CanvasTexture | null = null;
 const tickMaterials = new Map<MeshBasicMaterial, MeshBasicMaterial>();
@@ -56,10 +121,10 @@ function dialMaterial(core: MeshBasicMaterial): MeshBasicMaterial {
       const long = i % 6 === 0;
       g.lineWidth = long ? 5 : 3;
       g.globalAlpha = long ? 1 : 0.7;
-      const r0 = long ? 100 : 108;
+      const r0 = long ? TICK_IN * 128 : 108;
       g.beginPath();
       g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0);
-      g.lineTo(128 + Math.cos(a) * 122, 128 + Math.sin(a) * 122);
+      g.lineTo(128 + Math.cos(a) * TICK_OUT * 128, 128 + Math.sin(a) * TICK_OUT * 128);
       g.stroke();
     }
     tickTexture = new CanvasTexture(c);
@@ -80,7 +145,11 @@ function dialMaterial(core: MeshBasicMaterial): MeshBasicMaterial {
 // footprint's corners instead (the user's remark 105, 2026-11-24). The Conseil des échevins below it is the same
 // model, 4.1 by 3.8 across (corners 2.8 out), over its whole 4-tile footprint: the same ring (remark 120, 2026-11-26).
 // The Fable Obélisque's terrace (4.7 across, corners 3.3 out) hid the usual one (2.2) all but entirely (QA B2, 2026-11-27).
-const RING_RADIUS: Record<string, number> = { reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4 };
+// Models wider than their footprint's usual ring (1.1 × half the footprint), measured from their files and their
+// LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
+// or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
+// Intelligence suprême 4.4 across, × 1.1.
+const RING_RADIUS: Record<string, number> = { reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 2.9 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -235,10 +304,18 @@ export class EntityRenderer {
    * map, seen or not, cost a share of the frame and the most garbage left (about 10 MB a second in a fight).
    */
   inView: (x: number, z: number) => boolean = () => true;
-  /** The building wearing the hover halo, and the one whose halo is fading out (see glow). */
-  private halo: Halo | null = null;
-  private fading: Halo | null = null;
-  private glowAt = 0;
+  /** What lies under the mouse (none on a touch screen): its ring shows, faint, and a selected one replays its opening
+   * as the mouse comes onto it (see sync; it replaced the buildings' hover halo, the user's choice of 2026-11-28). */
+  hoverId: number | null = null;
+  /** Targets of an order just given (id → when): their ring lights up a moment, in its usual colour (red on a foe,
+   * gold on a resource, green on our own), and fades (the user's choice of 2026-11-28). */
+  private readonly targeted = new Map<number, number>();
+
+  /** An order just given onto this unit, building or resource. */
+  flashTarget(id: number, now: number): void {
+    for (const [k, at] of this.targeted) if (now - at >= TARGET_FLASH_MS) this.targeted.delete(k); // gone ones too
+    this.targeted.set(id, now);
+  }
   private readonly views = new Map<number, View>();
   private dying: { v: View; age: number; side: number }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
@@ -608,40 +685,6 @@ export class EntityRenderer {
     return [...this.views.values()].map((v) => v.root);
   }
 
-  /** The hover halo on this building (null: none); its pulse follows the clock. It fades in and out over HALO_FADE,
-   * so moving from one building to the next fades the old one out while the new one comes in: two at most. */
-  glow(id: number | null, now: number): void {
-    const dt = Math.min(0.1, Math.max(0, (now - this.glowAt) / 1000));
-    this.glowAt = now;
-    const v = id === null ? undefined : this.views.get(id);
-    const same = (h: Halo | null) => !!h && h.id === id && h.model === v?.model;
-    if (this.halo && !same(this.halo)) {
-      if (this.fading) dropHalo(this.fading);
-      this.fading = this.halo;
-      this.halo = null;
-    }
-    if (v && !this.halo) {
-      // Back onto the one fading out: it comes back from where it was.
-      if (same(this.fading)) [this.halo, this.fading] = [this.fading, null];
-      else this.halo = makeHalo(id!, v.model);
-    }
-    // Gentle: between 0.7 and 1.3 of its strength, once a second.
-    const pulse = 0.3 * (1 + 0.3 * Math.sin(now / 1000 * Math.PI * 2));
-    const step = dt / HALO_FADE;
-    if (this.halo) {
-      this.halo.level = Math.min(1, this.halo.level + step);
-      this.halo.strength.value = pulse * smooth(this.halo.level);
-    }
-    if (this.fading) {
-      this.fading.level -= step;
-      this.fading.strength.value = pulse * smooth(Math.max(0, this.fading.level));
-      if (this.fading.level <= 0) {
-        dropHalo(this.fading);
-        this.fading = null;
-      }
-    }
-  }
-
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
     skinClock.frame++;
     const now = performance.now();
@@ -912,27 +955,26 @@ export class EntityRenderer {
         if (k >= 1) v.emerge = undefined;
       }
       const picked = selected.has(e.id);
-      if (picked && !v.ring.visible) v.ring.userData.since = performance.now();
-      v.ring.visible = picked;
+      const hover = this.hoverId === e.id;
+      const u = v.ring.userData as RingState;
+      const shot = this.targeted.get(e.id);
+      if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
+      const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
+      v.ring.visible = picked || hover || lit > 0;
+      if (!v.ring.visible) ringLook(u, false, false, 0, now, false); // its state follows while hidden too
       if (v.ring.visible) {
         // The dial ticks flash on selection, turning, then fade out quickly: only the ring stays.
         const dialMat = (v.ring.userData.dial as Mesh).material as MeshBasicMaterial;
         dialMat.map!.rotation += dt * (e.owner === player ? 2.2 : -2.2);
-        const age = performance.now() - v.ring.userData.since;
-        const fresh = Math.max(0, 1 - age / 1200);
-        // The ring is there at full strength in the very frame of the click (a fade-in read as lag), then gives a
-        // short flash of light: bright round a building, soft round a unit.
-        const [flashWidth, flashPower] = e.def.kind === 'building' ? [170, 1] : [110, 0.4];
-        const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
         // Round a human building site it widens to take in the scaffolding while it stands.
         const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
-        dialMat.opacity = 0.6 * fresh;
-        // The halo goes with the ticks; the ring itself settles a little dimmer.
-        (v.ring.userData.halo as MeshBasicMaterial).opacity = 0.22 * fresh + 0.45 * flash;
-        (v.ring.userData.core as MeshBasicMaterial).opacity = 0.55 + 0.4 * fresh + 0.6 * flash;
+        const look = ringLook(u, picked, hover, lit, now, e.def.kind === 'building');
+        dialMat.opacity = look.dial;
+        (v.ring.userData.halo as MeshBasicMaterial).opacity = look.halo;
+        (v.ring.userData.core as MeshBasicMaterial).opacity = look.core;
         (v.ring.userData.dial as Mesh).visible = dialMat.opacity > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
@@ -1869,7 +1911,7 @@ export class EntityRenderer {
       });
     root.add(pivot);
     // Selection: a bright ring with a soft halo outside it.
-    const r = RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1);
+    const r = ringRadius(e);
     if ((e.def as { worker?: boolean }).worker && !pivot.getObjectByName('cargo')) {
       const cargo = new Mesh(new SphereGeometry(0.11, 6, 4), ore);
       cargo.name = 'cargo';
@@ -1889,7 +1931,7 @@ export class EntityRenderer {
     const lift = e.def.kind === 'building' ? 0.3 : 0.12;
     // Flat on the ground (rotation baked in), so its vertices can follow the terrain (see drape).
     // Own copies of the materials: the halo fades and the ring dims after selection (see sync).
-    for (const [inner, outer, m, role] of [[r, r + 0.09, core, 'core'], [r + 0.09, r + 0.3, halo, 'halo']] as const) {
+    for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [...haloBand(r), halo, 'halo']] as const) {
       const mesh = new Mesh(new RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), owned(m.clone()));
       mesh.userData.lift = lift;
       mesh.renderOrder = 2;
@@ -1904,7 +1946,7 @@ export class EntityRenderer {
     dialMat.map = owned(dialMat.map!.clone());
     dialMat.map.center.set(0.5, 0.5);
     dialMat.map.needsUpdate = true;
-    const dial = new Mesh(new RingGeometry((r + 0.42) * 0.74, r + 0.42, 64).rotateX(-Math.PI / 2), dialMat);
+    const dial = new Mesh(new RingGeometry(dialRadius(r) * 0.74, dialRadius(r), 64).rotateX(-Math.PI / 2), dialMat);
     dial.userData.lift = lift + 0.01;
     dial.renderOrder = 2;
     ring.add(dial);

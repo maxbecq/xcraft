@@ -86,3 +86,14 @@ describe("a god's spell button", () => {
     expect(passives('tour')).toEqual(['Détecteur (passif)']);
   });
 });
+
+describe('the build trees', () => {
+  // The alternative interface's tree shows a side's whole build list at once: no two buildings on one key (the user's
+  // choice of 2026-11-28: Métallurgie L, Créaturium E, Artefacterie T).
+  it('give every building its own key', () => {
+    for (const [f, side] of Object.entries(FACTIONS)) {
+      const keys = side.buildable.map((t) => (DEFS[t] as BuildingDef).hotkey);
+      expect(keys.filter((k, i) => keys.indexOf(k) !== i), f).toEqual([]);
+    }
+  });
+});

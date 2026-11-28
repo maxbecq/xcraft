@@ -15,7 +15,7 @@ import { makePinUi, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
-import { type Button, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
+import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
 const TUCK_MS = 2800;
@@ -251,8 +251,7 @@ export class Hud {
     );
     this.card.addEventListener('pointerdown', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
-      // By its label too: two abilities of a mixed selection may share a key (Peau de roc and Réanimation, R).
-      const b = this.buttons.find((x) => x.key === el?.dataset.key && x.label === el?.getAttribute('aria-label')) ?? this.buttons.find((x) => x.key === el?.dataset.key);
+      const b = buttonOf(this, el);
       if (!b || !el) return;
       if (e.pointerType !== 'touch') return pressButton(this, b);
       hold(el, () => pressButton(this, b));
@@ -426,8 +425,10 @@ export class Hud {
     const ids = this.input.own().map((e) => e.id);
     // Any unit or building clicked, our own and our allies' too (Attaquer, then a click on it); not a resource.
     const enemy = target && target.owner >= 0 ? target.id : undefined;
-    this.audio.play('target');
     this.issue({ player: this.player, kind: 'attack', ids, x: Math.round(x * FP), y: Math.round(z * FP), target: enemy, queue });
+    // Its mark on the ground, its sound and the units' answer, as for a right click.
+    if (ids.length) this.input.showAttack(x, z, target);
+    else this.audio.play('target');
   }
 
   private aim(x: number, z: number, target?: Entity, queue = false): void {

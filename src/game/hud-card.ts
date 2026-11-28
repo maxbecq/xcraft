@@ -5,7 +5,7 @@ import { ticks } from '../sim/fixed';
 import { type Command, cdOf, type Entity } from '../sim/world';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
-import { aboardTiles, ultimatePct } from './hud-panel';
+import { aboardTiles, insideLabel, ultimatePct } from './hud-panel';
 import { SCROLL } from './settings';
 
 export interface Button {
@@ -57,10 +57,20 @@ function keyLabel(h: Hud, b: Button): string {
   return h.gridKeys && b.key !== 'Escape' && i >= 0 && i < GRID_CODES.length ? gridLabel[GRID_CODES[i]] : (KEY_LABEL[b.key] ?? b.key);
 }
 
+/** The command an element of the card stands for: by its key and label, as two may share a key (Peau de roc and
+ * Réanimation, R; in a build tree, the Humains' Mine and Métallurgie, M), else by its key alone. */
+export function buttonOf(h: Hud, el: HTMLElement | null | undefined): Button | undefined {
+  const key = el?.dataset.key;
+  if (key === undefined) return undefined;
+  return h.buttons.find((x) => x.key === key && x.label === el!.getAttribute('aria-label')) ?? h.buttons.find((x) => x.key === key);
+}
+
 /** A command button pressed, by click or hotkey: it sinks with a tick, or shakes and says why it is locked. */
 export function pressButton(h: Hud, b: Button): void {
   h.touchedAt = performance.now();
-  const el = h.card.querySelector<HTMLElement>(`[data-key="${CSS.escape(b.key)}"]`);
+  const el =
+    h.card.querySelector<HTMLElement>(`[data-key="${CSS.escape(b.key)}"][aria-label="${CSS.escape(b.label)}"]`) ??
+    h.card.querySelector<HTMLElement>(`[data-key="${CSS.escape(b.key)}"]`);
   const anim = (name: string) => {
     h.pressed = { key: b.key, anim: name, at: performance.now() };
     if (!el) return;
@@ -399,7 +409,7 @@ function groupedHtml(h: Hud): string {
   // Who is inside (a Mine's serfs, a Fortin's soldiers…): their pictures, a click lets one out, as in the panel.
   const b = bubbleOf(h);
   const aboard = b ? [...h.world.entities.values()].filter((u) => u.inside === b.id) : [];
-  if (b && aboard.length) html.push(`<div class="cmd-group aboard"><em>À bord</em><div>${aboardTiles(h, b, aboard)}</div></div>`);
+  if (b && aboard.length) html.push(`<div class="cmd-group aboard"><em>${insideLabel(b.def)}</em><div>${aboardTiles(h, b, aboard)}</div></div>`);
   return html.join('');
 }
 
@@ -563,7 +573,7 @@ export function pressMenu(h: Hud, b: Button): void {
 /** Fills and places the tooltip above a command button (or another button, `given` saying what it does). */
 export function showTip(h: Hud, button: HTMLElement, given?: Button): void {
   // A command, or a weapon in the socle's menu.
-  const b = given ?? (button.dataset.wkey ? h.menuItems.find((x) => x.key === button.dataset.wkey) : h.buttons.find((x) => x.key === button.dataset.key));
+  const b = given ?? (button.dataset.wkey ? h.menuItems.find((x) => x.key === button.dataset.wkey) : buttonOf(h, button));
   if (!b) return;
   const d = DEFS[b.type ?? b.icon ?? ''] as UnitDef | BuildingDef | UpgradeDef | undefined;
   const p = h.world.players[h.player];
@@ -592,10 +602,21 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button): void {
   h.tip.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
   h.tip.hidden = false;
   const r = button.getBoundingClientRect();
-  const w = h.tip.offsetWidth;
-  h.tip.style.left = `${Math.max(6, Math.min(window.innerWidth - w - 6, r.left + r.width / 2 - w / 2))}px`;
-  const top = r.top - h.tip.offsetHeight - 8;
-  h.tip.style.top = `${top < 6 ? r.bottom + 8 : top}px`; // under it when there is no room above (the queues' column)
+  // A node of a build tree: above the whole tree, so the tooltip hides neither the node nor its neighbours.
+  const tree = button.closest('.hud-card.tree')?.getBoundingClientRect();
+  const pos = tipPlace(r, tree, h.tip.offsetWidth, h.tip.offsetHeight, window.innerWidth, window.innerHeight);
+  h.tip.style.left = `${pos.left}px`;
+  h.tip.style.top = `${pos.top}px`;
+}
+
+type Box = { left: number; top: number; bottom: number; width: number };
+/** Where a tooltip `w` × `ht` goes for a button at `r`: centred over it, inside the screen; over a build tree, above
+ * the tree itself; under the button when there is no room above (the queues' column at the top). */
+export function tipPlace(r: Box, tree: Box | undefined, w: number, ht: number, sw: number, sh: number): { left: number; top: number } {
+  const left = Math.max(6, Math.min(sw - w - 6, r.left + r.width / 2 - w / 2));
+  const over = tree ?? r;
+  const top = over.top - ht - 8;
+  return { left, top: Math.max(6, Math.min(sh - ht - 6, top < 6 ? r.bottom + 8 : top)) };
 }
 
 function afford(p: { minerals: number; energy: number }, c: Cost): boolean {

@@ -268,7 +268,27 @@ export function wellFx(body: Object3D, seed: number): { group: Group; update(dt:
     },
   };
 }
-const RALLY = 0x4dff6a;
+/** The rally point's colour: cyan, as its line (render/overlay.ts) and its order mark (render/ordermarks.ts). */
+const RALLY = 0x7fe8ff;
+/** A soft round glow, white (tinted by its material): bright in the middle, fading smoothly, with a faint brighter
+ * rim when `rim`. Made once each. */
+const glows = new Map<boolean, CanvasTexture>();
+function glowTexture(rim: boolean): CanvasTexture {
+  let t = glows.get(rim);
+  if (t) return t;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  const stops: [number, number][] = rim ? [[0, 0.7], [0.25, 0.4], [0.62, 0.12], [0.82, 0.3], [0.9, 0.12], [1, 0]] : [[0, 1], [0.3, 0.45], [0.65, 0.12], [1, 0]];
+  for (const [at, a] of stops) grad.addColorStop(at, `rgba(255,255,255,${a})`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  glows.set(rim, t);
+  return t;
+}
 /**
  * Rally point marker: a slim beacon planted in the ground. A dark steel needle on a small hexagonal foot inlaid
  * with light, a lamp on top that flashes softly, a small holographic blade turning round the mast and a thin
@@ -293,28 +313,38 @@ export function rallyFlag(): Group {
   collar.position.y = 0.88;
   const lamp = new Mesh(new SphereGeometry(0.05, 10, 8), new MeshBasicMaterial({ color: RALLY }));
   lamp.position.y = 1.08;
-  const halo = new Mesh(new SphereGeometry(0.12, 12, 10), light(0.3));
+  // The lamp's glow: a soft light round it, facing the camera, with no hard edge (it was a see-through ball).
+  const halo = new Sprite(new SpriteMaterial({ map: glowTexture(false), color: RALLY, transparent: true, depthWrite: false, blending: AdditiveBlending }));
   halo.position.y = 1.08;
+  // At its foot, a halo on the ground: brightest by the stake, fading out to a faint rim (the user's choice of
+  // 2026-11-28). Blended over the ground, not added: added cyan vanishes on the pale ground of the Lune or the Désert.
+  const glow = new Mesh(new PlaneGeometry(1.3, 1.3), new MeshBasicMaterial({ map: glowTexture(true), color: RALLY, transparent: true, depthWrite: false }));
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.y = 0.015;
   // A small blade of light, hinged on the mast, turning slowly.
   const blade = new Group();
   blade.position.y = 0.72;
   blade.add(new Mesh(new BufferGeometry().setFromPoints([new Vector3(0.03, 0.07, 0), new Vector3(0.24, 0, 0), new Vector3(0.09, 0, 0), new Vector3(0.09, 0, 0), new Vector3(0.24, 0, 0), new Vector3(0.03, -0.07, 0)]), light(0.75)));
   const ring = flat(0.27, 0.295, 0.45, 0.02);
   const wave = flat(0.27, 0.29, 0.4, 0.02);
-  flag.add(foot, inlay, mast, collar, lamp, halo, blade, ring, wave);
-  flag.userData.rally = { lamp, halo, blade, wave };
+  flag.add(glow, foot, inlay, mast, collar, lamp, halo, blade, ring, wave);
+  flag.userData.rally = { lamp, halo, blade, wave, glow };
   flag.traverse((o) => (o.userData.noPick = true));
   return flag;
 }
 
 /** The beacon's life: a soft flash of the lamp every 1.6 s, the blade turning, a ring breathing out and fading. */
 export function animateRally(flag: Group, now: number, phase: number): void {
-  const { lamp, halo, blade, wave } = flag.userData.rally as Record<'lamp' | 'halo' | 'blade' | 'wave', Mesh>;
+  const { lamp, halo, blade, wave, glow } = flag.userData.rally as Record<'lamp' | 'halo' | 'blade' | 'wave' | 'glow', Mesh>;
   const t = now / 1000 + phase;
   const flash = Math.exp(-((t % 1.6) * 6)); // 1 at the flash, fading quickly
   (lamp.material as MeshBasicMaterial).color.setHex(RALLY).lerp(WHITE, flash);
-  (halo.material as MeshBasicMaterial).opacity = 0.12 + 0.45 * flash;
-  halo.scale.setScalar(0.8 + 0.6 * flash);
+  (halo.material as SpriteMaterial).opacity = 0.35 + 0.5 * flash;
+  halo.scale.setScalar(0.32 + 0.22 * flash);
+  // The ground halo breathes slowly (every 3 s), never quite out.
+  const breath = 0.5 + 0.5 * Math.sin(t * ((Math.PI * 2) / 3));
+  (glow.material as MeshBasicMaterial).opacity = 0.5 + 0.25 * breath;
+  glow.scale.setScalar(0.95 + 0.1 * breath);
   blade.rotation.y = t * 1.2;
   const k = (t / 2) % 1;
   wave.scale.setScalar(1 + 1.4 * k);

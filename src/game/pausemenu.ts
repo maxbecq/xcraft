@@ -58,12 +58,12 @@ export function controlFields(inMatch: boolean): string {
     </fieldset>`;
   return `${sound}<fieldset class="options"><legend>Défilement par les bords</legend>
       ${range('speed', 'Vitesse', 0.1, '×')}
-      ${range('band', 'Largeur des bords', 0.1, '×')}
+      ${range('band', 'Largeur des bords (fenêtré, souris libre ; en plein écran ou souris gardée, le curseur doit buter sur le bord)', 0.1, '×')}
       ${range('ramp', 'Accélération', 0.1, '×')}
       ${range('coast', 'Inertie', 0.05, ' s')}
     </fieldset>
     <fieldset class="options"><legend>Souris</legend>
-      ${check('lock', 'Garder la souris dans la fenêtre (hors plein écran)')}
+      ${check('lock', 'Garder la souris dans la fenêtre ou l’écran')}
       ${range('mouse', 'Vitesse du curseur gardé', 0.05, '×')}
     </fieldset>
     <fieldset class="options"><legend>Interface</legend>

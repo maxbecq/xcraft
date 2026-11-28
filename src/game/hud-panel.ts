@@ -89,7 +89,7 @@ export function updatePanel(h: Hud): void {
   const aboard = [...h.world.entities.values()].filter((u) => u.inside === e.id);
   if (aboard.length) {
     const out = e.owner === h.player && !h.spectator ? ' (clic : débarquer)' : '';
-    html += `<div class="prod cargo"><div class="info">À bord : ${aboard.length}</div><div class="grid">${aboardTiles(h, e, aboard, out)}</div></div>`;
+    html += `<div class="prod cargo"><div class="info">${insideLabel(e.def)} : ${aboard.length}</div><div class="grid">${aboardTiles(h, e, aboard, out)}</div></div>`;
   }
   if ((e.def as UnitDef).weapons) {
     const arm = e.kit ? WEAPONS[e.kit].name : e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'Mitrailleuse' : 'aucune';
@@ -167,6 +167,13 @@ function auras(h: Hud, e: Entity): number {
 
 function progress(label: string, f: number): string {
   return `<div class="info">${label}</div><div class="bar"><div style="width:${Math.round(100 * f)}%"></div></div>`;
+}
+
+/** What the units inside are called, by what holds them (the user's choice of 2026-11-28): workers drawing energy
+ * inside a building (energyRate: the Mine, Récepteur, Assimilateur, Puits) are « Mineurs », any other building's
+ * occupants (Fortin, Conseil) its « Garnison », a carrier's (Scarabée, Dirigeable, Barge) « À bord ». */
+export function insideLabel(def: { kind: string }): string {
+  return def.kind === 'unit' ? 'À bord' : (def as BuildingDef).energyRate ? 'Mineurs' : 'Garnison';
 }
 
 /** Who is inside a carrier or a bunker, a tile each with its health; a click lets one out (hud.ts). The selection
