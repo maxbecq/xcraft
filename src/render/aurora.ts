@@ -43,6 +43,7 @@ export function openings(id: number): Opening[] {
 /** Segments round each veil, sparkles per geode. */
 const SEGMENTS = 8;
 const SPARKLES = 3;
+const WELL_SPARKLES = 14;
 
 /**
  * Over the mineral fields, an aurora: from the hollow of each geode a thin veil of amber light rises, flaring and
@@ -93,12 +94,14 @@ export class Aurora {
       const c = centre(map, world.entities.get(id)!);
       const t = texel(this.fields.length + w);
       const seed = ((id * 31) % 101) / 101;
-      light.veil(c, new Vector3(0, 0.1, 0), up, s1, s2, seed, 3, [0.34, 3.0, 0, t]);
+      // Two straight curtains, one inside the other, finer than the geodes' veils so the column reads from afar.
+      light.veil(c, new Vector3(0, 0.1, 0), up, s1, s2, seed, 3, [0.34, 3.0, 0, t], 16);
+      light.veil(c, new Vector3(0, 0.1, 0), up, s1, s2, (seed + 0.5) % 1, 3, [0.2, 3.4, 0, t], 16);
       for (let i = 0; i < 7; i++) {
         const a = (i / 7) * Math.PI * 2 + 0.47;
         light.veil(c, new Vector3(Math.cos(a) * 0.85, 0.05, -Math.sin(a) * 0.85), up, s1, s2, (seed + i * 0.13) % 1, 3, [0.09, 1.0, 0, t]);
       }
-      for (let k = 0; k < 8; k++) light.billboard(c, new Vector3(0, 0.1, 0), up, [(seed + k * 0.29) % 1, 4], [0.5, 2.2, 0, t]);
+      for (let k = 0; k < WELL_SPARKLES; k++) light.billboard(c, new Vector3(0, 0.1, 0), up, [(seed + k * 0.29) % 1, 4], [0.5, 2.6, 0, t]);
     });
     if (light.count) this.root.add(light.mesh(uniforms));
     this.root.userData.noPick = true;
@@ -153,13 +156,13 @@ class Shape {
     this.index.push(a, b, c, b, d, c);
   }
 
-  /** A ring of SEGMENTS rising along `axis` (sides s1, s2 across it): a veil, kind 0 amber or 3 violet. */
-  veil(c: Vector3, at: Vector3, axis: Vector3, s1: Vector3, s2: Vector3, seed: number, kind: number, size: number[]): void {
+  /** A ring of `segments` rising along `axis` (sides s1, s2 across it): a veil, kind 0 amber or 3 violet. */
+  veil(c: Vector3, at: Vector3, axis: Vector3, s1: Vector3, s2: Vector3, seed: number, kind: number, size: number[], segments = SEGMENTS): void {
     const first = this.count;
-    for (let k = 0; k <= SEGMENTS; k++) {
-      const a = (k / SEGMENTS) * Math.PI * 2;
+    for (let k = 0; k <= segments; k++) {
+      const a = (k / segments) * Math.PI * 2;
       const d = s1.clone().multiplyScalar(Math.cos(a)).addScaledVector(s2, Math.sin(a));
-      for (const v of [0, 1]) this.vertex(c, at, axis, d, [k / SEGMENTS, v, seed, kind], size);
+      for (const v of [0, 1]) this.vertex(c, at, axis, d, [k / segments, v, seed, kind], size);
       if (k) this.quad(first + k * 2 - 2, first + k * 2 - 1, first + k * 2, first + k * 2 + 1);
     }
   }
@@ -239,8 +242,13 @@ const FRAGMENT = `
       // Brighter just above the hollow, gone at the top; slow rays round the ring.
       float hem = smoothstep(0.0, 0.1, v) * pow(1.0 - v, 1.8);
       float rays = 0.5 + 0.5 * sin(u * 3.0 + time * 0.8 + vLook.z * 30.0) * sin(u * 5.0 - time * 0.55);
+      if (violet) {
+        // A well's column: a lower, longer hem (its peak kept down, the bloom of wellFx is under it) and sharper rays.
+        hem = smoothstep(0.0, 0.25, v) * (1.0 - v) * 0.8;
+        rays = 1.3 * rays * rays;
+      }
       vec3 colour = violet ? mix(vec3(0.62, 0.28, 1.0), vec3(0.85, 0.7, 1.0), v) : mix(vec3(1.0, 0.55, 0.16), vec3(1.0, 0.82, 0.45), v);
-      gl_FragColor = vec4(colour * ((violet ? 0.3 : 0.2) * hem * rays * vGlow), 1.0);
+      gl_FragColor = vec4(colour * ((violet ? 0.5 : 0.2) * hem * rays * vGlow), 1.0);
     } else {
       // A four-pointed glint.
       vec2 c = vLook.xy;
