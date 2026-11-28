@@ -56,6 +56,7 @@ import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { initHd } from './render/hd';
+import { offerHd } from './game/hdoffer';
 
 /** The game just played has been kept as the last game. */
 let saved = false;
@@ -637,7 +638,10 @@ if (!ATTRACT) {
   initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField: () => rec.field() });
   const friend = readRoom(params.get('ami') ?? '');
   if (friend) showLobby(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), friend, params.has('hote'));
-  else showHome();
+  else {
+    showHome();
+    void offerHd(QUALITY_LEVEL, TOUCH); // over the home menu, once a week at most
+  }
   loading?.classList.add('mini'); // the menu does not wait for the scene behind it
 }
 

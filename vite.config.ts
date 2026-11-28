@@ -21,16 +21,21 @@ const assetManifest = (): Plugin => ({
   apply: 'build',
   writeBundle({ dir = 'dist' }) {
     const files: Record<string, string> = {};
+    let hdBytes = 0; // the HD pack's download, offered at launch (game/hdoffer.ts)
     const walk = (d: string): void => {
       for (const e of readdirSync(d, { withFileTypes: true })) {
         const p = join(d, e.name);
         if (e.isDirectory()) walk(p);
-        else if (!/\.html$|^sw\.js(on)?$|^asset-manifest\.json$/.test(e.name))
-          files[relative(dir, p).split(sep).join('/')] = createHash('sha256').update(readFileSync(p)).digest('hex').slice(0, 16);
+        else if (!/\.html$|^sw\.js(on)?$|^asset-manifest\.json$/.test(e.name)) {
+          const path = relative(dir, p).split(sep).join('/');
+          const bytes = readFileSync(p);
+          files[path] = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+          if (path.startsWith('hd/')) hdBytes += bytes.length;
+        }
       }
     };
     walk(dir);
-    writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ version, commit, files }));
+    writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ version, commit, hdBytes, files }));
   },
 });
 
