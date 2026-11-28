@@ -146,13 +146,35 @@ export class Overlay {
         for (let i = 0; i < e.lvl; i++) ctx.fillRect(sx + bw / 2 + 2 + O + i * 4, sy - O, 2, bh + 2 * O);
       }
       const mana = selected.has(e.id) ? world.manaOf(e) : undefined;
+      /** Where the next bar under the hp bar starts (its fill's top). */
+      let under = sy + bh + 2 * O;
       if (mana) {
         // A selected caster's own energy (fiches 2010): a violet bar under the hp bar, as in SC2.
         const mh = Math.max(2, bh - 1);
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(sx - bw / 2 - O, sy + bh + O, bw + 2 * O, mh + 2 * O);
+        ctx.fillRect(sx - bw / 2 - O, under - O, bw + 2 * O, mh + 2 * O);
         ctx.fillStyle = '#b07cff';
-        ctx.fillRect(sx - bw / 2, sy + bh + 2 * O, (bw * e.mana) / (mana[0] * FP), mh);
+        ctx.fillRect(sx - bw / 2, under, (bw * e.mana) / (mana[0] * FP), mh);
+        under += mh + O;
+      }
+      if (e.def.kind === 'building' && e.owner === this.player && e.buildLeft === 0 && e.queue.length) {
+        // Our building at work (a unit or a research): how far the first in its queue has come, in amber, and how
+        // many wait behind it (the user's choice of 2026-11-28); read as the panel reads it.
+        const ph = 2;
+        const done = Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, world.trainTime(e, e.queue[0]))));
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        ctx.fillRect(sx - bw / 2 - O, under - O, bw + 2 * O, ph + 2 * O);
+        ctx.fillStyle = '#ffb43a';
+        ctx.fillRect(sx - bw / 2, under, bw * done, ph);
+        if (e.queue.length > 1) {
+          ctx.font = '700 10px system-ui, sans-serif';
+          ctx.textAlign = 'left';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+          ctx.strokeText(`+${e.queue.length - 1}`, sx + bw / 2 + O + 3, under + 4);
+          ctx.fillStyle = '#ffe7b0';
+          ctx.fillText(`+${e.queue.length - 1}`, sx + bw / 2 + O + 3, under + 4);
+        }
       }
       if (off) {
         ctx.font = `600 ${Math.round(Math.max(11, Math.min(15, bw / 7)))}px system-ui, sans-serif`;
