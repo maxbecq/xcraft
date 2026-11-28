@@ -13,6 +13,13 @@ const edgeBand = () => Math.round(SCROLL.band * Math.max(120, 0.12 * Math.min(wi
  * whose top is the screen's top: taken as is, the bottom band vanished (the user's report of 2026-11-28). */
 export const edgeBottom = (alt: boolean, consoleTop: number | undefined, height: number): number => (alt ? height : consoleTop ?? height);
 
+/** Fullscreen, or the pointer held in the window: the cursor cannot leave, so it scrolls only pressed against the edge
+ * (within `touch` px), at full speed, diagonally in a corner, along panels too: no band (the user's rule of 2026-11-28,
+ * as in StarCraft II). The push (-1..1 per axis, y up) for a cursor at x, y on a w × h screen. */
+export function pressedEdge(x: number, y: number, w: number, h: number, touch: number): [number, number] {
+  return [x <= touch ? -1 : x >= w - 1 - touch ? 1 : 0, y <= touch ? 1 : y >= h - 1 - touch ? -1 : 0];
+}
+
 /** The camera's own controls: what scrolls it (arrow keys, screen edges, Space held), the wheel's zoom, saved views. */
 export interface CameraControls {
   /** The keys held down (also read for Alt and Shift). */
@@ -130,7 +137,16 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
     let edge = '';
     // Space held drags the map with the mouse: the edges would scroll it too, against the drag.
     if (!mouse || spaceDrag) edgeSince = 0;
-    if (mouse && !spaceDrag && !mouse.onButton && !paused() && !ATTRACT) {
+    // Fullscreen or held: the edge itself, wherever it runs (the console's or a panel's last pixel too).
+    const pinned = !!(document.fullscreenElement || document.pointerLockElement);
+    if (pinned && mouse && !spaceDrag && !paused() && !ATTRACT) {
+      const [ex0, ey0] = pressedEdge(mouse.x, mouse.y, window.innerWidth, window.innerHeight, EDGE_TOUCH_PX);
+      edgeGlow.style.setProperty('--edge-bottom', '0px');
+      edgeGlow.style.opacity = '1';
+      if (ex0) dx = ex0;
+      if (ey0) dy = ey0;
+      edge = (ey0 > 0 ? 'n' : ey0 < 0 ? 's' : '') + (ex0 > 0 ? 'e' : ex0 < 0 ? 'w' : '');
+    } else if (mouse && !spaceDrag && !mouse.onButton && !paused() && !ATTRACT) {
       // Speed grows the deeper the pointer goes into the band, along an S: barely moving as it enters, then faster and
       // faster, and level again at the screen's edge.
       const EDGE_PX = edgeBand();
