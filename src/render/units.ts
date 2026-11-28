@@ -298,6 +298,18 @@ function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
 /** Scratch vectors for a drilling Serf's hands and tool (holdBit). */
 const [HAND_R, HAND_L, HAND_S, HAND_P] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
 
+/** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
+const SITE_SIZES = new Map<string, Vector3>();
+function siteSize(type: string): Vector3 {
+  let size = SITE_SIZES.get(type);
+  if (!size) {
+    const t = templates.get(LOOKS[type] ?? type);
+    size = t ? new Box3().setFromObject(t).getSize(new Vector3()).multiplyScalar(LOOK_SCALE[type] ?? 1) : new Vector3(2, 2, 2);
+    SITE_SIZES.set(type, size);
+  }
+  return size;
+}
+
 export class EntityRenderer {
   /**
    * Whether a ground point (tiles) is in view or near it: off screen, skeletons wait. Animating every unit of the
@@ -664,6 +676,42 @@ export class EntityRenderer {
     v.weapon = { name, o, arm, saw, reach, mod, tip, sawR: sawW, rings: rings.length ? rings : undefined };
   }
 
+  /**
+   * A Human building evolving (the user's wish, 0.9.188: Conseil to Grand Conseil, Grenier to Silo, Alchimisterie to
+   * Grande Alchimisterie…): while a morph heads its queue, a building site's scaffolding, sized to the larger of the two
+   * models, goes up round it storey by storey; done, it comes down from the top round the new model (sync carries it
+   * over); cancelled, it goes at once.
+   */
+  private morphSite(v: View, e: Entity, dt: number): void {
+    const to = e.queue[0];
+    const morphing = !!to && !!(e.def as BuildingDef).morphs?.includes(to);
+    if (morphing && !v.morph) {
+      const a = siteSize(e.type), b = siteSize(to);
+      // Across, held to the footprint (less its poles' margin): the Silo's depth, its walkways and poles round it, spilled
+      // well past the Grenier's two cells (the user: out of proportion with both). Up, the taller of the two.
+      const fp = (e.def as BuildingDef).size - 0.1;
+      const made = buildingSite((e.def as BuildingDef).size, new Vector3(Math.min(fp, Math.max(a.x, b.x)), Math.max(a.y, b.y), Math.min(fp, Math.max(a.z, b.z))));
+      for (const s of made.storeys) {
+        s.visible = false;
+        s.traverse((o) => (o.userData.noPick = true));
+      }
+      v.root.add(...made.storeys);
+      v.morph = { storeys: made.storeys, t: 0, down: false };
+    }
+    const m = v.morph;
+    if (!m) return;
+    const STOREY_S = 0.35;
+    const n = m.storeys.length;
+    if (!morphing && !m.down) m.t = Infinity; // cancelled: gone at once
+    m.t += dt;
+    if (m.down ? m.t > n * STOREY_S + 0.1 : m.t === Infinity) {
+      for (const s of m.storeys) s.removeFromParent();
+      v.morph = undefined;
+      return;
+    }
+    m.storeys.forEach((s, i) => (s.visible = m.down ? m.t < (n - i) * STOREY_S : m.t >= i * STOREY_S));
+  }
+
   private release(v: View): void {
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
   }
@@ -827,7 +875,13 @@ export class EntityRenderer {
     for (const e of world.entities.values()) if (e.def.kind === 'building' && spriteOf(e.type)) covered.add(e.tx * 4096 + e.ty);
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
+      let carried: View['morph'];
       if (old && (old.type !== e.type || old.owner !== e.owner)) {
+        // A Human morph done: its scaffolding passes to the new model, to come down from the top.
+        if (old.morph && !old.ghost && old.owner === e.owner) {
+          carried = old.morph;
+          for (const s of carried.storeys) s.removeFromParent();
+        }
         if (old.ghost) this.ghosts.push(old);
         else {
           this.scene.remove(old.root);
@@ -836,6 +890,10 @@ export class EntityRenderer {
         this.views.delete(e.id);
       }
       const v = this.views.get(e.id) ?? this.create(e, player);
+      if (carried) {
+        v.root.add(...carried.storeys);
+        v.morph = { storeys: carried.storeys, t: 0, down: true };
+      }
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
       if (old && old !== v && old.rotors && v.rotors) v.rotors.spin = old.rotors.spin;
       // It keeps the way it faced: taking off, as the building stood; setting down, as it flew, turned back as it sinks.
@@ -1136,6 +1194,7 @@ export class EntityRenderer {
           v.model.scale.y = e.buildLeft > 0 ? 0.15 + 0.85 * p : 1;
         }
         if (v.scaffold) v.scaffold.visible = e.buildLeft > 0;
+        if (e.buildLeft === 0 && (v.morph || (e.def as { faction?: string }).faction === 'humains')) this.morphSite(v, e, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
         if (e.exts.length || v.extMarks) this.extensionMarks(v, e);
         // The Plate-forme builds on its deck, with its robot arms when its model has them (the Blender one did).

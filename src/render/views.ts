@@ -80,6 +80,8 @@ export interface View {
   scaffold?: Object3D;
   /** Human building site: the footing, and the scaffolding storeys from the ground up. */
   site?: { footing: Object3D; storeys: Object3D[] };
+  /** Human building evolving (a morph in its queue): scaffolding storeys going up round it, then down from the top. */
+  morph?: { storeys: Object3D[]; t: number; down: boolean };
   /** Z building being fabricated: a ring of cyan light at the height being laid. */
   seam?: Mesh;
   /** Z building being fabricated: its own materials cut by a plane rising from `bottom` to `top`. */

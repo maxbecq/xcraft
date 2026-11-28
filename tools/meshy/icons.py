@@ -10,19 +10,25 @@ import bpy
 from mathutils import Vector
 
 models, out, *types = sys.argv[sys.argv.index("--") + 1:]
+# Characters whose idle is not a standing pose, drawn from another clip's frame: the Légionnaire crouches behind its
+# scutum in its idle (the user: crouched, head down); its death's first frame stands upright, head up. The Auxiliaire,
+# Phalangiste and Belluaire hold in their idle a weapon the model does not carry (the game adds it): an arm reached
+# into the void, a leg raised; an early frame of their walk stands upright, arms down.
+POSE = {"legionnaire": ("die", 0), "auxiliaire": ("walk", 3), "phalangiste": ("walk", 3), "belluaire": ("walk", 3)}
 
 for name in types:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(models, f"{name}-meshy.glb"))
     scene = bpy.context.scene
     arm = next((o for o in scene.objects if o.type == "ARMATURE"), None)
-    idle = bpy.data.actions.get("idle")
+    clip, frame = POSE.get(name, ("idle", 5))
+    idle = bpy.data.actions.get(clip)
     if arm and idle:
         arm.animation_data_create()
         arm.animation_data.action = idle
         if idle.slots:
             arm.animation_data.action_slot = idle.slots[0]
-        scene.frame_set(int(idle.frame_range[0]) + 5)
+        scene.frame_set(int(idle.frame_range[0]) + frame)
     bpy.context.view_layer.update()
     meshes = [o for o in scene.objects if o.type == "MESH"]
     # Rigged exports carry a helper sphere: frame and show the skinned body only.

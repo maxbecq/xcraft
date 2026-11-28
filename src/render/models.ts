@@ -1,7 +1,7 @@
 import {
   Sprite, SpriteMaterial, TextureLoader, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
+  ShaderMaterial, ShaderChunk, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -230,7 +230,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // larger), the Marché as a small Baltard pavilion (the Conseil itself is in the first row)
   'silo', 'marche',
   // the Grand Conseil, built by Fable in Blender on the Conseil (tools/meshy/grandconseil.mjs): gold-ribbed glass dome
-  // round a light column, flamboyant windows, corner spires; its dome breathes (domeBreath)
+  // round a light column, flamboyant windows, corner spires; the light under its dome moves (grandDome)
   'grandconseil',
   // Isdaris buildings modelled in Blender by Fable from their chosen boards (tools/meshy/fable.mjs): see fableLights
   'trone', 'emetteur', 'deflecteur', 'reservepsy', 'pylonesanglant', 'orbecommandement',
@@ -323,8 +323,21 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
 }
 
 /**
+ * The light under the Conseil's and Grand Conseil's domes, one clock and one phase for both (veinTime): the breath
+ * (about seven seconds), a ring of light rising every 2.5 s, bands climbing a column, three lobes turning round the glass.
+ * h is a height from 0 at the dome's foot to 1 at its top, a an angle about its axis.
+ */
+const DOME_GLSL = `float dlBreath(float t) { return 0.5 + 0.5 * sin(t * 0.9); }
+float dlRing(float h, float t) { return exp(-pow((h - fract(t * 0.4)) * 6.0, 2.0)); }
+float dlRise(float h, float t) { return pow(0.5 + 0.5 * sin(t * 5.0 - h * 18.0), 3.0); }
+float dlSweep(float a, float t) { return pow(0.5 + 0.5 * sin(a * 3.0 - t), 3.0); }`;
+
+/**
  * The Conseil's glass dome (an annotation on its board): its cyan glass and light column, above `low` (a fraction of
- * the model's height, over the cyan lines on its piers), brighten and dim slowly, a breath of about seven seconds.
+ * the model's height, over the cyan lines on its piers), breathe with the Grand Conseil's (DOME_GLSL, about
+ * seven seconds), and the light moves (the user, 0.9.188: the breath alone did not read as animated): a ring of light
+ * rises up the dome, bands climb the column (its texels saturate, the glass's stay under 0.8) and three lobes of light
+ * turn round the glass. The glass's own painted light is dimmed so the motion carries it; capped at 1.3 of the texel.
  */
 function domeGlow(m: MeshStandardMaterial, min: number, max: number, low: number): void {
   if (m.userData.dome) return; // the model's mesh comes in parts, each wearing the skin
@@ -333,29 +346,212 @@ function domeGlow(m: MeshStandardMaterial, min: number, max: number, low: number
   m.onBeforeCompile = (shader, r) => {
     compile.call(m, shader, r);
     // veinTime is already declared and bound by teamSkin's living Human skin.
-    shader.vertexShader = `varying float vDome;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vDome = (position.y - ${min.toFixed(4)}) / ${(max - min).toFixed(4)};`);
-    shader.fragmentShader = `varying float vDome;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float domeCyan = smoothstep(0.05, 0.2, paint.g - paint.r) * smoothstep(0.05, 0.2, paint.b - paint.r) * smoothstep(0.35, 0.5, paint.g) * step(${low.toFixed(2)}, vDome);
-      totalEmissiveRadiance += vec3(0.25, 0.95, 1.0) * domeCyan * paint.g * (0.05 + 0.75 * (0.5 + 0.5 * sin(veinTime * 0.9)));`);
+    shader.vertexShader = `varying float vDome;\nvarying float vDomeA;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vDome = (position.y - ${min.toFixed(4)}) / ${(max - min).toFixed(4)};
+      vDomeA = atan(position.z, position.x);`);
+    shader.fragmentShader = `varying float vDome;\nvarying float vDomeA;\n${DOME_GLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      // The glass was darkened in its texture (tools/meshy/conseildome.py, x0.6): taken from a dim cyan up, not only the column.
+      float domeCyan = smoothstep(0.02, 0.1, paint.g - paint.r) * smoothstep(0.02, 0.1, paint.b - paint.r) * smoothstep(0.12, 0.25, paint.g) * step(${low.toFixed(2)}, vDome);
+      // The glass's own painted light kept low, so the moving light below reads (lit as painted, it drowned the motion).
+      diffuseColor.rgb *= 1.0 - 0.75 * domeCyan;
+      float domeColumn = smoothstep(0.85, 0.97, paint.g);
+      float domeH = clamp((vDome - ${low.toFixed(2)}) / ${(1 - low).toFixed(2)}, 0.0, 1.0);
+      float domeMotion = 0.1 + 0.2 * dlBreath(veinTime) + 1.0 * dlRing(domeH, veinTime) + mix(0.8 * dlSweep(vDomeA, veinTime), 0.9 * dlRise(domeH, veinTime), domeColumn);
+      totalEmissiveRadiance += vec3(0.25, 0.95, 1.0) * domeCyan * (0.35 + 0.65 * paint.g) * min(domeMotion, 1.4);`);
   };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `dome-${key()}`;
 }
 
 /**
- * The Grand Conseil's dome breathing with the Conseil's (domeGlow's phase): its own emission between 0.4 and 1.2 times
- * Fable's, so the glass (emission 0.15) never washes out and the column and rings pulse.
+ * Small glows rising from `origin` (the model's own space), spiralling round its axis within `radius` and drawn in toward
+ * it as they climb `height`, fading in and out: one draw for all, placed by its shader on the shared clock.
  */
-function domeBreath(m: MeshStandardMaterial): void {
-  if (m.userData.dome) return; // shared by the column, the rings and the door
-  m.userData.dome = true;
+function risingMotes(origin: Vector3, radius: number, height: number, n: number, size: number, speed: number, color: string): Mesh {
+  const f = (x: number) => x.toFixed(4);
+  const geo = new InstancedBufferGeometry().copy(new IcosahedronGeometry(size, 1) as unknown as InstancedBufferGeometry);
+  geo.instanceCount = n;
+  const seeds = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) seeds.set([i / n, (i * 2.39996) % (Math.PI * 2), ((i * 7) % n) / n], i * 3);
+  geo.setAttribute('seed', new InstancedBufferAttribute(seeds, 3));
+  const motes = new Mesh(
+    geo,
+    new ShaderMaterial({
+      uniforms: { veinTime },
+      vertexShader: `attribute vec3 seed;
+        uniform float veinTime;
+        varying float vFade;
+        void main() {
+          float f = fract(seed.x + veinTime * ${f(speed)});
+          float a = seed.y + veinTime * (0.3 + 0.3 * seed.z);
+          float r = ${f(radius)} * (0.25 + 0.6 * seed.z) * (1.0 - 0.6 * f);
+          vec3 p = vec3(${f(origin.x)}, ${f(origin.y)}, ${f(origin.z)}) + vec3(cos(a) * r, f * ${f(height)}, sin(a) * r) + position;
+          vFade = sin(f * 3.14159);
+          gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: `varying float vFade;
+        void main() { gl_FragColor = vec4(${color}, vFade); }`,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    }),
+  );
+  motes.frustumCulled = false; // placed by its shader
+  motes.userData.noPick = true;
+  motes.userData.noShadow = true;
+  return motes;
+}
+
+/**
+ * The Human vats (the user: they did not move), each in a box of its Meshy model's own quantised space found from its
+ * texels (other glass of the same colour on the building lies outside it): the Forge's yellow one, the amber glass at
+ * its front left corner, which lifeGlow only lit as a lamp; the Caserne's green one on its roof, which lifeGlow's green
+ * vat mask (on the boosted paint) barely caught. Molten or alchemical light breathing, a shimmer rising up the glass and
+ * bubbles climbing it, capped, so the bloom haloes without whitening; sparks or vapour rise over it (vatMotes).
+ */
+// gain: the light's strength (and its cap); dim: how dark the glass goes between shimmers; n, size, speed: the motes.
+interface Vat { box: { min: [number, number, number]; max: [number, number, number] }; mask: string; light: string; gain: number; dim: number; motes: string; n: number; size: number; speed: number }
+const VATS: Record<string, Vat> = {
+  // lifeGlow's warm glass; strong (the user: at 1, not perceptible at the game's distance), its sparks large and many
+  forge: { box: { min: [-1.05, -0.95, 0.35], max: [-0.3, 0.05, 0.9] }, mask: 'smoothstep(0.12, 0.25, paint.r - paint.b) * smoothstep(0.45, 0.6, paint.r) * step(paint.g, paint.r * 0.85)', light: 'vec3(1.0, 0.62, 0.18)', gain: 2.0, dim: 0.55, motes: 'vec3(1.0, 0.72, 0.3)', n: 18, size: 0.09, speed: 0.45 },
+  // a green looser than lifeGlow's: the vat's glass is dark and little saturated
+  // its top under the lid (0.75 up; the user: the light ran over it): the green glass reaches 0.72
+  caserne: { box: { min: [-0.05, 0.5, -0.55], max: [0.55, 0.74, 0.0] }, mask: 'smoothstep(0.02, 0.08, paint.g - max(paint.r, paint.b)) * smoothstep(0.15, 0.3, paint.g)', light: 'vec3(0.35, 1.0, 0.4)', gain: 1.0, dim: 0.25, motes: 'vec3(0.6, 1.0, 0.6)', n: 10, size: 0.05, speed: 0.15 },
+};
+function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
+  if (m.userData.vat) return;
+  m.userData.vat = true;
+  const [x0, y0, z0] = vat.box.min, [x1, y1, z1] = vat.box.max;
+  const compile = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    compile.call(m, shader, r);
+    // veinTime and lifeHash are already declared by teamSkin's living Human skin.
+    shader.vertexShader = `varying vec3 vVat;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vVat = position;`);
+    shader.fragmentShader = `varying vec3 vVat;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec3 vatIn = step(vec3(${x0}, ${y0}, ${z0}), vVat) * step(vVat, vec3(${x1}, ${y1}, ${z1}));
+      float vat = vatIn.x * vatIn.y * vatIn.z * ${vat.mask};
+      float vatH = (vVat.y - ${y0}) / ${(y1 - y0).toFixed(2)};
+      vec2 vatQ = vec2(atan(vVat.z - ${((z0 + z1) / 2).toFixed(3)}, vVat.x - ${((x0 + x1) / 2).toFixed(3)}) * 3.0, vatH * 9.0 - veinTime * 1.8);
+      float vatBubble = (1.0 - smoothstep(0.15, 0.3, length(fract(vatQ) - 0.5))) * step(0.6, lifeHash(vec3(floor(vatQ), 3.0)));
+      float vatShimmer = pow(0.5 + 0.5 * sin(veinTime * 3.0 - vatH * 14.0), 3.0);
+      float vatBreath = 0.5 + 0.5 * sin(veinTime * 1.3);
+      totalEmissiveRadiance += ${vat.light} * vat * min((0.15 + 0.2 * vatBreath + 0.35 * vatShimmer + 0.6 * vatBubble) * ${vat.gain.toFixed(2)}, ${(0.9 * Math.min(vat.gain, 1.8)).toFixed(2)});
+      diffuseColor.rgb *= 1.0 - ${vat.dim.toFixed(2)} * vat * (1.0 - vatShimmer);`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `vat-${key()}`;
+}
+
+/** Sparks or vapour rising over a vat, from the top of its box as placed in the model (the mesh's own transform). */
+function vatMotes(scene: Object3D, vat: Vat): void {
+  let mesh: Mesh | undefined;
+  scene.traverse((o) => o instanceof Mesh && o.material.name === 'meshy' && (mesh ??= o));
+  if (!mesh) return;
+  scene.updateMatrixWorld(true);
+  const box = new Box3(new Vector3(...vat.box.min), new Vector3(...vat.box.max)).applyMatrix4(mesh.matrixWorld);
+  const c = box.getCenter(new Vector3());
+  scene.add(risingMotes(new Vector3(c.x, box.max.y, c.z), box.getSize(new Vector3()).x * 0.35, 0.7, vat.n, vat.size, vat.speed, vat.motes));
+}
+
+/**
+ * The light under the Grand Conseil's dome (Fable's model: materials of its own), the Conseil's family of motion
+ * (DOME_GLSL) on each part: bands and a ring climbing the light column, the floor rings pulsing outward one after the
+ * other, a ring rising and three lobes turning in the glass, the door's band only breathing. Each part's own emission
+ * is scaled (capped at 1.4 of Fable's), so nothing washes out. h and the angle are taken from each part's own box.
+ */
+type DomePart = 'door' | 'column' | 'rings' | 'glass';
+function domeLight(m: MeshStandardMaterial, part: DomePart, box: Box3): void {
+  const c = box.getCenter(new Vector3()), s = box.getSize(new Vector3()), r = Math.max(s.x, s.z) / 2 || 1;
+  const f = (x: number) => x.toFixed(4);
+  const glsl: Record<DomePart, string> = {
+    door: 'totalEmissiveRadiance *= 0.5 + 0.5 * dlBreath(veinTime);',
+    column: 'totalEmissiveRadiance *= min(0.3 + 0.25 * dlBreath(veinTime) + 0.6 * dlRing(vDl.y, veinTime) + 0.9 * dlRise(vDl.y, veinTime), 1.4);',
+    rings: 'totalEmissiveRadiance *= 0.25 + 0.2 * dlBreath(veinTime) + 1.0 * pow(0.5 + 0.5 * sin(veinTime * 3.0 - length(vDl.xz) * 9.0), 4.0);',
+    glass: `totalEmissiveRadiance *= 0.6 + 0.6 * dlBreath(veinTime);
+      totalEmissiveRadiance += vec3(0.25, 0.95, 1.0) * 0.45 * (dlRing(vDl.y, veinTime) + 0.6 * dlSweep(atan(vDl.z, vDl.x), veinTime));`,
+  };
   m.onBeforeCompile = (shader) => {
     shader.uniforms.veinTime = veinTime;
-    shader.fragmentShader = `uniform float veinTime;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance *= 0.4 + 0.8 * (0.5 + 0.5 * sin(veinTime * 0.9));`);
+    shader.vertexShader = `varying vec3 vDl;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vDl = vec3((position.x - ${f(c.x)}) / ${f(r)}, (position.y - ${f(box.min.y)}) / ${f(s.y || 1)}, (position.z - ${f(c.z)}) / ${f(r)});`);
+    shader.fragmentShader = `varying vec3 vDl;\nuniform float veinTime;\n${DOME_GLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      ${glsl[part]}`);
   };
-  m.customProgramCacheKey = () => 'dome-breath';
+  m.customProgramCacheKey = () => `dome-${part}`;
+}
+
+/** The Human buildings' lift of saturation and light (teamSkin's `vivid`) and their rim, without the team colour. */
+function humanSkin(m: MeshStandardMaterial): void {
+  if (m.userData.human) return;
+  m.userData.human = true;
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      diffuseColor.rgb = min(mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))), diffuseColor.rgb, 1.35) * 1.3 + 0.01, 1.0);`);
+  };
+  m.customProgramCacheKey = () => 'human-skin';
+  rimLight(m, 0.22);
+}
+
+/**
+ * The Grand Conseil's dome dressed (the user: its bare cyan tube): its parts animated (domeLight; the column and the
+ * rings get their own copies of the cyan they share with the door), a soft sheath of light round the column with the
+ * column's bands, and motes rising round it under the glass. The added light is see-through to clicks and casts no shadow.
+ */
+function grandDome(scene: Object3D): void {
+  scene.updateMatrixWorld(true);
+  const part = (name: string) => scene.getObjectByName(name) as Mesh | undefined;
+  const local = (o: Mesh) => (o.geometry.computeBoundingBox(), o.geometry.boundingBox!);
+  const column = part('fx_cyan_colonne'), rings = part('fx_cyan_anneaux'), glass = part('fx_verre'), door = part('fx_cyan_porte');
+  if (!column || !rings || !glass) return;
+  // Its roof is on a material of its own (`ardoise`): the Humans' skin, as the Conseil's slate on `meshy` gets it from
+  // teamSkin (the same lift of saturation and light, the buildings' rim), so the two roofs read alike in game (the user:
+  // the Grand Conseil's was a dull dark grey-green beside the Conseil's blue-grey). Not the team colour: the slate stays slate.
+  scene.traverse((o) => o instanceof Mesh && o.material.name === 'ardoise' && humanSkin(o.material as MeshStandardMaterial));
+  // Its glass casts no shadow: three casts a see-through material's as solid, and the dome's darkened the whole roof.
+  glass.userData.noShadow = true;
+  for (const [o, kind] of [[column, 'column'], [rings, 'rings']] as const) {
+    o.material = (o.material as MeshStandardMaterial).clone();
+    domeLight(o.material as MeshStandardMaterial, kind, local(o));
+  }
+  domeLight(glass.material as MeshStandardMaterial, 'glass', local(glass));
+  if (door) domeLight(door.material as MeshStandardMaterial, 'door', local(door));
+  const col = new Box3().setFromObject(column), floor = new Box3().setFromObject(rings), dome = new Box3().setFromObject(glass);
+  const c = col.getCenter(new Vector3()), cs = col.getSize(new Vector3()), domeR = dome.getSize(new Vector3()).x / 2;
+  const sheath = new Mesh(
+    new CylinderGeometry(Math.max(cs.x, cs.z) * 1.4, Math.max(cs.x, cs.z) * 1.4, cs.y, 20, 1, true).translate(c.x, c.y, c.z),
+    new ShaderMaterial({
+      uniforms: { veinTime },
+      vertexShader: `varying float vEdge;
+        varying float vH;
+        void main() {
+          vH = uv.y;
+          vec4 world = modelMatrix * vec4(position, 1.0);
+          vEdge = abs(dot(normalize(mat3(modelMatrix) * normal), normalize(cameraPosition - world.xyz)));
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }`,
+      fragmentShader: `uniform float veinTime;
+        varying float vEdge;
+        varying float vH;
+        ${DOME_GLSL}
+        void main() {
+          // Thickest along the tube, fading at its ends; the column's bands running up it.
+          float a = pow(vEdge, 1.5) * smoothstep(0.0, 0.15, vH) * smoothstep(1.0, 0.85, vH) * (0.25 + 0.15 * dlBreath(veinTime) + 0.6 * dlRise(vH, veinTime));
+          gl_FragColor = vec4(vec3(0.3, 1.0, 1.0), a);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+    }),
+  );
+  // Motes: small glows climbing round the column and drawn in toward it as they rise, fading in and out.
+  const motes = risingMotes(new Vector3(c.x, floor.max.y + 0.05, c.z), domeR * 0.7, dome.max.y - floor.max.y - 0.4, 18, 0.055, 0.1, 'vec3(0.55, 1.0, 1.0)');
+  sheath.userData.noPick = true;
+  sheath.userData.noShadow = true;
+  for (const o of [sheath, motes]) {
+    o.renderOrder = 2; // after the glass (0.86 opaque, it hid them): light seen through it
+    scene.add(o);
+  }
 }
 
 /**
@@ -717,12 +913,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c) => teamSkin(o.material as MeshStandardMaterial, FIXED_TEAM[type] ?? c, DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type))));
+            if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
             }
-            // The Grand Conseil's dome (Fable's) has materials of its own: its light column, rings and door, and its glass.
-            if (type === 'grandconseil' && o instanceof Mesh && (o.material.name === 'cyan' || o.material.name === 'dome_verre')) domeBreath(o.material);
           });
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
@@ -735,6 +930,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           else if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
+          if (type === 'grandconseil') grandDome(gltf.scene);
+          if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
