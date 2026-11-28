@@ -64,6 +64,48 @@ export const TICK_OUT = 122 / 128;
 export const haloBand = (r: number): [number, number] => [r + RING_LINE, dialRadius(r) * TICK_OUT];
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1);
+/** How long a selection's opening lasts (ms): its dial and halo fading out. */
+const OPEN_MS = 1200;
+/** A ring's life between frames (render/units.ts sync). */
+export interface RingState {
+  picked?: boolean;
+  hover?: boolean;
+  /** When it was selected: its opening (dial, halo, flash) runs from then, whatever the mouse does. */
+  since?: number;
+  /** The mouse left it once its opening was over: coming back replays the dial. */
+  armed?: boolean;
+  /** The dial replayed over a selected one: from when (held while the mouse stays), and whether it still is. */
+  ticksAt?: number;
+  replaying?: boolean;
+}
+/**
+ * A ring's opacities this frame (dial, halo, core), its state moved on. Selected: the opening plays on its own clock,
+ * which the mouse never touches. The mouse leaving once that is over, then coming back, replays the dial alone, faint,
+ * on top, held while it stays (the user's report of 2026-11-28: a press's jitter cleared the hover, the release set it
+ * again, and that re-entry restarted the clock without halo or flash, so the halo went out). Not selected: under the
+ * mouse its line alone, faint; an order's target lights it a moment (`lit`).
+ */
+export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: number, now: number, building: boolean): { dial: number; halo: number; core: number } {
+  if (picked && !u.picked) (u.since = now), (u.armed = false), (u.replaying = false);
+  if (!picked) (u.armed = false), (u.replaying = false);
+  else if (!hover) {
+    if (now - (u.since ?? 0) >= OPEN_MS) u.armed = true;
+    u.replaying = false;
+  } else if (!u.hover && u.armed) (u.armed = false), (u.replaying = true), (u.ticksAt = now);
+  if (picked && hover && u.replaying) u.ticksAt = now;
+  u.picked = picked;
+  u.hover = hover;
+  if (!picked) return { dial: 0, halo: 0.4 * lit, core: Math.max(hover ? HOVER_CORE : 0, lit) };
+  const age = now - (u.since ?? now);
+  const fresh = Math.max(0, 1 - age / OPEN_MS);
+  // The ring is there at full strength in the very frame of the click (a fade-in read as lag), then gives a short
+  // flash of light: bright round a building, soft round a unit.
+  const [flashWidth, flashPower] = building ? [170, 1] : [110, 0.4];
+  const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
+  const replay = u.ticksAt === undefined ? 0 : Math.max(0, 1 - (now - u.ticksAt) / OPEN_MS);
+  // The halo goes with the ticks; the ring itself settles a little dimmer.
+  return { dial: 0.6 * Math.max(fresh, REPLAY * replay), halo: 0.22 * fresh + 0.45 * flash, core: 0.55 + 0.4 * fresh + 0.6 * flash };
+}
 /** Graduation ticks around the selection ring (a compass dial), turning slowly. */
 let tickTexture: CanvasTexture | null = null;
 const tickMaterials = new Map<MeshBasicMaterial, MeshBasicMaterial>();
@@ -910,39 +952,25 @@ export class EntityRenderer {
       }
       const picked = selected.has(e.id);
       const hover = this.hoverId === e.id;
-      const u = v.ring.userData;
-      // Selected: the opening plays; the mouse coming onto it again plays it once more, fainter.
-      if (picked && !u.picked) (u.since = now), (u.replay = false);
-      else if (picked && hover && !u.hover) (u.since = now), (u.replay = true);
-      // The replay holds while the mouse stays on it (its ticks shown), and fades once it leaves.
-      else if (picked && hover && u.replay) u.since = now;
-      u.picked = picked;
-      u.hover = hover;
+      const u = v.ring.userData as RingState;
       const shot = this.targeted.get(e.id);
       if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
       const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
       v.ring.visible = picked || hover || lit > 0;
+      if (!v.ring.visible) ringLook(u, false, false, 0, now, false); // its state follows while hidden too
       if (v.ring.visible) {
         // The dial ticks flash on selection, turning, then fade out quickly: only the ring stays.
         const dialMat = (v.ring.userData.dial as Mesh).material as MeshBasicMaterial;
         dialMat.map!.rotation += dt * (e.owner === player ? 2.2 : -2.2);
-        const age = performance.now() - v.ring.userData.since;
-        const fresh = Math.max(0, 1 - age / 1200);
-        // The ring is there at full strength in the very frame of the click (a fade-in read as lag), then gives a
-        // short flash of light: bright round a building, soft round a unit.
-        const [flashWidth, flashPower] = e.def.kind === 'building' ? [170, 1] : [110, 0.4];
-        // Only on a real selection: the opening replayed as the mouse comes onto a selected one has no flash.
-        const flash = u.replay ? 0 : flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
         // Round a human building site it widens to take in the scaffolding while it stands.
         const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
-        const k2 = u.replay ? REPLAY : 1;
-        dialMat.opacity = picked ? 0.6 * fresh * k2 : 0;
-        // The halo goes with the ticks; the ring itself settles a little dimmer. Hovered only: faint, still.
-        (v.ring.userData.halo as MeshBasicMaterial).opacity = picked && !u.replay ? 0.22 * fresh + 0.45 * flash : picked ? 0 : 0.4 * lit;
-        (v.ring.userData.core as MeshBasicMaterial).opacity = picked ? 0.55 + (0.4 * fresh + 0.6 * flash) * k2 : Math.max(hover ? HOVER_CORE : 0, lit);
+        const look = ringLook(u, picked, hover, lit, now, e.def.kind === 'building');
+        dialMat.opacity = look.dial;
+        (v.ring.userData.halo as MeshBasicMaterial).opacity = look.halo;
+        (v.ring.userData.core as MeshBasicMaterial).opacity = look.core;
         (v.ring.userData.dial as Mesh).visible = dialMat.opacity > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
