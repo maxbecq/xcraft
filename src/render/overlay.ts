@@ -19,6 +19,8 @@ const paths = new Map<string, Path2D>();
 
 /** A rally point's colour: the line to it. */
 const RALLY_COLOR = '#7fe8ff';
+/** How fast the rally line's dashes march towards the point (tiles a second). */
+const RALLY_MARCH = 1;
 
 /** 2D layer over the 3D view: health bars of selected and wounded entities, order paths, a resource's amount. */
 export class Overlay {
@@ -229,8 +231,8 @@ export class Overlay {
     return [((this.v.x + 1) / 2) * w, ((1 - this.v.y) / 2) * h];
   }
 
-  /** One leg of a dotted path, with a dot where it ends. */
-  private leg(px: number, py: number, sx: number, sy: number, color: string): void {
+  /** One leg of a dotted path, with a dot where it ends unless told not. */
+  private leg(px: number, py: number, sx: number, sy: number, color: string, dot = true): void {
     const ctx = this.ctx;
     ctx.strokeStyle = color;
     ctx.globalAlpha = 0.75;
@@ -239,6 +241,7 @@ export class Overlay {
     ctx.lineTo(sx, sy);
     ctx.stroke();
     ctx.globalAlpha = 1;
+    if (!dot) return;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(sx, sy, 4, 0, Math.PI * 2);
@@ -269,16 +272,23 @@ export class Overlay {
    * if any (the user's choice of 2026-11-28), for as long as it stays selected. */
   private drawRallies(world: World, camera: Camera, selected: ReadonlySet<number>, w: number, h: number): void {
     const ctx = this.ctx;
+    const now = performance.now();
     ctx.lineWidth = 2;
     ctx.setLineDash([6, 5]);
     for (const id of selected) {
       const e = world.entities.get(id);
       if (!e?.rally || e.owner !== this.player) continue;
       const on = e.rallyTarget ? world.entities.get(e.rallyTarget) : undefined;
-      const [px, py] = this.screen(camera, w, h, e.x / FP, e.y / FP);
-      const [sx, sy] = on ? this.screen(camera, w, h, on.x / FP, on.y / FP) : this.screen(camera, w, h, e.rally.x / FP, e.rally.y / FP);
-      this.leg(px, py, sx, sy, RALLY_COLOR);
+      const [fx, fz] = [e.x / FP, e.y / FP];
+      const [tx, tz] = on ? [on.x / FP, on.y / FP] : [e.rally.x / FP, e.rally.y / FP];
+      const [px, py] = this.screen(camera, w, h, fx, fz);
+      const [sx, sy] = this.screen(camera, w, h, tx, tz);
+      // The dashes march towards the point, a tile a second; no dot at its end (its flag stands there).
+      const perTile = Math.hypot(sx - px, sy - py) / Math.max(0.01, Math.hypot(tx - fx, tz - fz));
+      ctx.lineDashOffset = -((now / 1000) * RALLY_MARCH * perTile) % 11;
+      this.leg(px, py, sx, sy, RALLY_COLOR, false);
     }
+    ctx.lineDashOffset = 0;
     ctx.setLineDash([]);
   }
 

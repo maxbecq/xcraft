@@ -43,9 +43,10 @@ const RINGS = {
 };
 /** The selection ring's bright line (tiles): 60 % of the first one's 0.09 (the user's choice of 2026-11-28). */
 const RING_LINE = 0.054;
-/** Over a unit or building under the mouse but not selected: its ring, faint (core and halo opacity). */
-const HOVER_RING = [0.4, 0.1];
-/** The selection's opening (dial, halo, flash) replayed when the mouse comes onto a selected one: this strong. */
+/** Over a unit or building under the mouse but not selected: its ring's line alone, faint (no halo, the user's choice
+ * of 2026-11-28). */
+const HOVER_CORE = 0.4;
+/** The selection's opening (its dial) replayed when the mouse comes onto a selected one, without halo or flash: this strong. */
 const REPLAY = 0.45;
 /** How long the ring of an order's target stays lit (ms). */
 const TARGET_FLASH_MS = 400;
@@ -924,8 +925,8 @@ export class EntityRenderer {
         const k2 = u.replay ? REPLAY : 1;
         dialMat.opacity = picked ? 0.6 * fresh * k2 : 0;
         // The halo goes with the ticks; the ring itself settles a little dimmer. Hovered only: faint, still.
-        (v.ring.userData.halo as MeshBasicMaterial).opacity = picked ? (0.22 * fresh + 0.45 * flash) * k2 : Math.max(hover ? HOVER_RING[1] : 0, 0.4 * lit);
-        (v.ring.userData.core as MeshBasicMaterial).opacity = picked ? 0.55 + (0.4 * fresh + 0.6 * flash) * k2 : Math.max(hover ? HOVER_RING[0] : 0, lit);
+        (v.ring.userData.halo as MeshBasicMaterial).opacity = picked && !u.replay ? 0.22 * fresh + 0.45 * flash : picked ? 0 : 0.4 * lit;
+        (v.ring.userData.core as MeshBasicMaterial).opacity = picked ? 0.55 + (0.4 * fresh + 0.6 * flash) * k2 : Math.max(hover ? HOVER_CORE : 0, lit);
         (v.ring.userData.dial as Mesh).visible = dialMat.opacity > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
