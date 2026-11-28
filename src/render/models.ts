@@ -1,3 +1,4 @@
+import { hdSkin } from './hd';
 import {
   Sprite, SpriteMaterial, TextureLoader, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
@@ -909,6 +910,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       if (meshy && STATIC_MESHY.includes(type)) {
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          await hdSkin(type, gltf.scene);
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
@@ -945,6 +947,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       if (meshy && character) {
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          await hdSkin(type, gltf.scene);
           const size = new Box3().setFromObject(gltf.scene).getSize(new Vector3());
           gltf.scene.scale.setScalar(character.height / size.y);
           centerHips(gltf.scene, gltf.animations);
@@ -954,6 +957,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           });
           if (skin && character.weapon) {
             const weapon = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.weapon}-meshy.glb`)).scene;
+            await hdSkin(character.weapon, weapon);
             weapon.traverse((o) => o instanceof Mesh && litProp(o.material as MeshStandardMaterial));
             if (isHuman(type)) weapon.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).color.multiplyScalar(1.4));
             arm(gltf.scene, gltf.animations, weapon, character.grip ?? 'rifle');
@@ -962,6 +966,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           let shield: MeshStandardMaterial | undefined;
           if (skin && character.shield) {
             const board = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.shield}-meshy.glb`)).scene;
+            await hdSkin(character.shield, board);
             board.traverse((o) => {
               if (!(o instanceof Mesh)) return;
               shield = o.material as MeshStandardMaterial;
@@ -1012,6 +1017,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (!type.startsWith('minerai')) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, d?.kind === 'unit' ? 0.45 : 0.22));
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
         if (RIGS[type] && d?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+        await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {
         // keep the placeholder
