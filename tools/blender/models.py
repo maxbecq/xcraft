@@ -2867,9 +2867,11 @@ def build(name, fn):
     return [body, *parts, *tags]
 
 
-# Stone that gets a baked rock texture (grain, colour drift, cracks, and their relief), by model: the materials it
-# applies to. Everything else in the model keeps its flat colour and points at a white, flat corner of the texture.
+# Models baked with a texture in Blender (Cycles): the stone gets rock (grain, colour drift, cracks, and their relief),
+# the insides their own detail (geodes: crystal facets and points, agate bands; wells: a swirling, rippling energy
+# surface, glowing veins in the floor). By model: which materials are stone.
 ROCKY = {"minerai": {"rock_geode"}, "minerai_1": {"rock_geode"}, "minerai_2": {"rock_geode"}, "minerai_3": {"rock_geode"}, "puits": {"rock", "boulder"}}
+INSIDE = {"geode_lining", "geode_core", "geode_band", "purple_glow", "purple_deep"}
 #: Texture shipped in the .glb, and the HD one (public/hd/<name>.ktx2, with `basisu` installed).
 ROCK_SIZE, ROCK_HD = 512, 2048
 
@@ -2905,12 +2907,92 @@ def rock_detail(nt):
     return col.outputs[2], h.outputs[0]
 
 
+def _node(nt, kind, **inputs):
+    x = nt.nodes.new(kind)
+    for k, v in inputs.items():
+        if k.startswith("_"):
+            setattr(x, k[1:], v)
+        else:
+            x.inputs[k].default_value = v
+    return x
+
+
+def _range(nt, src, a, b, lo=0.0, hi=1.0):
+    r = _node(nt, "ShaderNodeMapRange")
+    r.inputs["From Min"].default_value, r.inputs["From Max"].default_value = lo, hi
+    r.inputs["To Min"].default_value, r.inputs["To Max"].default_value = a, b
+    nt.links.new(src, r.inputs["Value"])
+    return r.outputs["Result"]
+
+
+def _math(nt, op, *args):
+    x = _node(nt, "ShaderNodeMath", _operation=op)
+    for i, a in enumerate(args):
+        if isinstance(a, (int, float)):
+            x.inputs[i].default_value = a
+        else:
+            nt.links.new(a, x.inputs[i])
+    return x.outputs[0]
+
+
+def inside_detail(nt, name):
+    """An inside's detail as shader nodes: (colour multiplier, height, glow multiplier or None)."""
+    L = nt.links.new
+    co = nt.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    if name in ("geode_lining", "geode_core"):
+        # Crystal facets: voronoi cells, each its own brightness, raised to a point at its seed; tiny bright points.
+        s = 20 if name == "geode_lining" else 14
+        cells = _node(nt, "ShaderNodeTexVoronoi", Scale=s, Randomness=0.9); L(co, cells.inputs["Vector"])
+        points = _node(nt, "ShaderNodeTexVoronoi", Scale=s * 3.2); L(co, points.inputs["Vector"])
+        alb = _math(nt, "MULTIPLY", _range(nt, cells.outputs["Color"], 0.5, 1.5), _range(nt, points.outputs["Distance"], 2.4, 1.0, 0.0, 0.1))
+        return alb, _math(nt, "MULTIPLY_ADD", cells.outputs["Distance"], -1.0, 1.0), None
+    if name == "geode_band":
+        # Agate: fine layered bands along the height, warped.
+        w = _node(nt, "ShaderNodeTexWave", Scale=70, Distortion=6, Detail=3, _bands_direction="Z"); L(co, w.inputs["Vector"])
+        return _range(nt, w.outputs["Fac"], 0.6, 1.2), w.outputs["Fac"], None
+    # A well's energy: a domain-warped swirl, rings rippling out from its centre, finer on the crystals.
+    warp = _node(nt, "ShaderNodeTexNoise", Scale=3.5, Detail=4); L(co, warp.inputs["Vector"])
+    v = _node(nt, "ShaderNodeVectorMath", _operation="MULTIPLY_ADD"); v.inputs[1].default_value = (0.5, 0.5, 0.5)
+    L(warp.outputs["Color"], v.inputs[0]); L(co, v.inputs[2])
+    swirl = _node(nt, "ShaderNodeTexNoise", Scale=7, Detail=6, Distortion=2.5); L(v.outputs[0], swirl.inputs["Vector"])
+    rings = _node(nt, "ShaderNodeTexWave", Scale=4.5, Distortion=3, _wave_type="RINGS", _rings_direction="SPHERICAL"); L(v.outputs[0], rings.inputs["Vector"])
+    mix = _math(nt, "MULTIPLY_ADD", rings.outputs["Fac"], 0.4, _math(nt, "MULTIPLY", swirl.outputs["Fac"], 0.6))
+    glow = _range(nt, mix, 0.55, 1.45, 0.3, 0.75)
+    return glow, rings.outputs["Fac"], glow
+
+
+def floor_veins(nt):
+    """Violet veins wandering through a well's stone floor: an emission mask."""
+    co = nt.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    warp = _node(nt, "ShaderNodeTexNoise", Scale=9); nt.links.new(co, warp.inputs["Vector"])
+    v = _node(nt, "ShaderNodeVectorMath", _operation="MULTIPLY_ADD"); v.inputs[1].default_value = (0.08, 0.08, 0.08)
+    nt.links.new(warp.outputs["Color"], v.inputs[0]); nt.links.new(co, v.inputs[2])
+    vor = _node(nt, "ShaderNodeTexVoronoi", Scale=4, _feature="DISTANCE_TO_EDGE"); nt.links.new(v.outputs[0], vor.inputs["Vector"])
+    return _range(nt, vor.outputs["Distance"], 1.0, 0.0, 0.0, 0.025)
+
+
+def _jpeg(img, name, chroma):
+    """The image as a JPEG of quality 85 (full-resolution colour when `chroma`: normal and glow maps carry their detail
+    in it; the exporter's own JPEGs halve it), loaded back packed. Without cjpeg, the image itself."""
+    if not shutil.which("cjpeg"):
+        return img
+    png = os.path.join(bpy.app.tempdir, name + ".png")
+    jpg = os.path.join(bpy.app.tempdir, name + ".jpg")
+    img.filepath_raw = png; img.file_format = "PNG"; img.save()
+    subprocess.run(["cjpeg", "-quality", "85", *(["-sample", "1x1"] if chroma else []), "-outfile", jpg, png], check=True)
+    out = bpy.data.images.load(jpg, check_existing=False)
+    out.colorspace_settings.name = img.colorspace_settings.name
+    out.pack()
+    return out
+
+
 def rock_texture(objs, name):
-    """UVs for the model, then its stone's colour (material colour times rock detail) and relief baked with Cycles,
-    put on the stone's materials as base colour and normal map. The other faces' UVs sit on a corner left white and
-    flat, so a mesh merging all the materials (the game's mineral fields) can share the texture."""
+    """UVs for the whole model, then baked with Cycles: a colour map (the stone: its rock detail, times the material's
+    own colour as glTF's factor, as in the approved trial; the insides: their colour times their detail), a normal map
+    and, for a well, a glow map. The game merges a field's materials into one mesh (models.ts, oneGeode): they share
+    the maps."""
     rocky = ROCKY[name]
-    is_rock = lambda m: m.name.split(".")[0] in rocky
+    kind_of = lambda m: "rock" if m.name.split(".")[0] in rocky else "inside" if m.name.split(".")[0] in INSIDE else ""
     for o in objs:
         # One UV set only: a body joined from primitives carries theirs, and the first set is the one exported first
         # (TEXCOORD_0, the one the game reads).
@@ -2928,78 +3010,114 @@ def rock_texture(objs, name):
     bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.uv.pack_islands(margin=0.004)
     bpy.ops.object.mode_set(mode="OBJECT")
-    for o in objs:
-        uvl = o.data.uv_layers.active.data
-        for p in o.data.polygons:
-            rock = is_rock(o.material_slots[p.material_index].material)
-            for li in p.loop_indices:
-                uvl[li].uv = uvl[li].uv * 0.97 if rock else (0.995, 0.995)
-    col = bpy.data.images.new(name + "_rock", ROCK_HD, ROCK_HD, alpha=False)
-    nrm = bpy.data.images.new(name + "_rock_n", ROCK_HD, ROCK_HD, alpha=False)
-    col.generated_color = (1, 1, 1, 1)
-    nrm.generated_color = (0.5, 0.5, 1, 1)
+    glowing = name == "puits"
+    images = {}
+    for key, colour in (("albedo", (1, 1, 1, 1)), ("normal", (0.5, 0.5, 1, 1)), ("glow", (0, 0, 0, 1))):
+        if key != "glow" or glowing:
+            images[key] = bpy.data.images.new(f"{name}_{key}", ROCK_HD, ROCK_HD, alpha=False)
+            images[key].generated_color = colour
     mats = {s.material for o in objs for s in o.material_slots}
     saved = {}
     for m in mats:
         nt = m.node_tree
+        pb = nt.nodes["Principled BSDF"]
         out = next(x for x in nt.nodes if x.type == "OUTPUT_MATERIAL")
         saved[m] = out.inputs["Surface"].links[0].from_socket
-        em = nt.nodes.new("ShaderNodeEmission")
-        diffuse = nt.nodes.new("ShaderNodeBsdfDiffuse")
-        if is_rock(m):
+        alb, emi, diffuse = (nt.nodes.new(k) for k in ("ShaderNodeEmission", "ShaderNodeEmission", "ShaderNodeBsdfDiffuse"))
+        a = _node(nt, "ShaderNodeMix", _data_type="RGBA", _blend_type="MULTIPLY", Factor=1.0)
+        e = _node(nt, "ShaderNodeMix", _data_type="RGBA", _blend_type="MULTIPLY", Factor=1.0)
+        a.inputs[6].default_value = (1, 1, 1, 1) if kind_of(m) == "rock" else pb.inputs["Base Color"].default_value
+        e.inputs[6].default_value = pb.inputs["Emission Color"].default_value
+        a.inputs[7].default_value = e.inputs[7].default_value = (1, 1, 1, 1)
+        nt.links.new(a.outputs[2], alb.inputs["Color"]); nt.links.new(e.outputs[2], emi.inputs["Color"])
+        height, glow, strength = None, None, 0.6
+        if kind_of(m) == "rock":
+            # The stone as in the approved trial: the detail alone, its colour from the material (glTF's factor).
             detail, height = rock_detail(nt)
-            tint = nt.nodes.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.blend_type = "MULTIPLY"; tint.inputs["Factor"].default_value = 1
-            tint.inputs[6].default_value = nt.nodes["Principled BSDF"].inputs["Base Color"].default_value
-            nt.links.new(detail, tint.inputs[7]); nt.links.new(tint.outputs[2], em.inputs["Color"])
-            bump = nt.nodes.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.6; bump.inputs["Distance"].default_value = 0.02
-            nt.links.new(height, bump.inputs["Height"]); nt.links.new(bump.outputs["Normal"], diffuse.inputs["Normal"])
+            nt.links.new(detail, a.inputs[7])
+            if glowing and m.name.split(".")[0] == "rock":
+                glow = floor_veins(nt)
+                e.inputs[6].default_value = (*linear(0x7A30FF), 1)
+        elif kind_of(m) == "inside":
+            detail, height, glow = inside_detail(nt, m.name.split(".")[0])
+            nt.links.new(detail, a.inputs[7])
+            strength = 1.0
+        if glow is not None:
+            nt.links.new(glow, e.inputs[7])
         else:
-            em.inputs["Color"].default_value = (1, 1, 1, 1)
+            e.inputs[6].default_value = (0, 0, 0, 1)  # only the well's glow is mapped; the rest keep their own
+        if height is not None:
+            bump = _node(nt, "ShaderNodeBump", Strength=strength, Distance=0.02)
+            nt.links.new(height, bump.inputs["Height"]); nt.links.new(bump.outputs["Normal"], diffuse.inputs["Normal"])
         target = nt.nodes.new("ShaderNodeTexImage")
-        nt.nodes.active = target
-        m["_bake"] = (em.name, diffuse.name, target.name, out.name)
+        m["_bake"] = (alb.name, emi.name, diffuse.name, target.name, out.name)
+        m["_glow"] = glow is not None
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 8
     scene.cycles.device = "CPU"
-    for kind, img in (("EMIT", col), ("NORMAL", nrm)):
+    for key, img in images.items():
         for m in mats:
-            em, diffuse, target, out = (m.node_tree.nodes[k] for k in m["_bake"])
+            alb, emi, diffuse, target, out = (m.node_tree.nodes[k] for k in m["_bake"])
             target.image = img
             m.node_tree.nodes.active = target
-            m.node_tree.links.new((em if kind == "EMIT" else diffuse).outputs[0], out.inputs["Surface"])
-        bpy.ops.object.bake(type=kind, normal_space="TANGENT", margin=4, use_clear=False)
-    # HD source, then the shipped size.
+            m.node_tree.links.new({"albedo": alb, "glow": emi, "normal": diffuse}[key].outputs[0], out.inputs["Surface"])
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in objs:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.bake(type="NORMAL" if key == "normal" else "EMIT", normal_space="TANGENT", margin=4, use_clear=False)
+    # Each bake to a file first (a generated image is regenerated, blank, when its settings change), then the HD
+    # colour map, then the shipped size.
+    for key, img in images.items():
+        path = os.path.join(bpy.app.tempdir, f"{name}_{key}_hd.png")
+        img.filepath_raw = path; img.file_format = "PNG"; img.save()
+        images[key] = bpy.data.images.load(path, check_existing=False)
+        if key == "normal":
+            images[key].colorspace_settings.name = "Non-Color"
     hd = shutil.which("basisu") and os.path.abspath(os.environ.get("ROCK_HD_OUT", "public/hd"))
     if hd:
         os.makedirs(hd, exist_ok=True)
-        src = os.path.join(bpy.app.tempdir, name + ".png")
-        col.filepath_raw = src; col.file_format = "PNG"; col.save()
+        src = os.path.join(bpy.app.tempdir, f"{name}_albedo_hd.png")
         subprocess.run(["basisu", "-ktx2", "-mipmap", "-etc1s", "-q", "255", "-file", src, "-output_file", os.path.join(hd, name + ".ktx2")], check=True, stdout=subprocess.DEVNULL, cwd=bpy.app.tempdir)
-    for img in (col, nrm):
+    for key in list(images):
+        img = images[key]
         img.scale(ROCK_SIZE, ROCK_SIZE)
-        img.pack()
-    nrm.colorspace_settings.name = "Non-Color"
+        images[key] = _jpeg(img, f"{name}_{key}", key != "albedo")
+        if images[key] is img:
+            img.pack()
     for m in mats:
         nt = m.node_tree
-        em, diffuse, target, out = (nt.nodes[k] for k in m["_bake"])
-        for x in (em, diffuse, target):
+        alb, emi, diffuse, target, out = (nt.nodes[k] for k in m["_bake"])
+        for x in (alb, emi, diffuse, target):
             nt.nodes.remove(x)
         nt.links.new(saved[m], out.inputs["Surface"])
-        del m["_bake"]
-        if is_rock(m):
-            pb = nt.nodes["Principled BSDF"]
-            t = nt.nodes.new("ShaderNodeTexImage"); t.image = col
+        glow = m["_glow"]
+        del m["_bake"], m["_glow"]
+        if not kind_of(m):
+            continue
+        pb = nt.nodes["Principled BSDF"]
+        t = nt.nodes.new("ShaderNodeTexImage"); t.image = images["albedo"]
+        if kind_of(m) == "rock":
+            # Factor times texture: the exporter writes the colour as baseColorFactor.
+            f = _node(nt, "ShaderNodeMix", _data_type="RGBA", _blend_type="MULTIPLY", Factor=1.0)
+            f.inputs[6].default_value = pb.inputs["Base Color"].default_value
+            nt.links.new(t.outputs["Color"], f.inputs[7]); nt.links.new(f.outputs[2], pb.inputs["Base Color"])
+        else:
             nt.links.new(t.outputs["Color"], pb.inputs["Base Color"])
-            tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = nrm
-            nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tn.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], pb.inputs["Normal"])
+        tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = images["normal"]
+        nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tn.outputs["Color"], nm.inputs["Color"]); nt.links.new(nm.outputs["Normal"], pb.inputs["Normal"])
+        if glow:
+            te = nt.nodes.new("ShaderNodeTexImage"); te.image = images["glow"]
+            nt.links.new(te.outputs["Color"], pb.inputs["Emission Color"])
+            pb.inputs["Emission Strength"].default_value = 1.5
 
 
-def export(objs, path):
+def export(objs, path, images="JPEG"):
     bpy.ops.object.select_all(action="DESELECT")
     for o in objs:
         o.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_vertex_color="ACTIVE", export_image_format="JPEG", export_jpeg_quality=85)
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_vertex_color="ACTIVE", export_image_format=images, export_jpeg_quality=85)
 
 
 def icon(objs, path):
@@ -3070,7 +3188,8 @@ for name, fn in MODELS.items():
     objs = build(name, fn)
     if name in ROCKY:
         rock_texture(objs, name)
-    export(objs, os.path.join(OUT, f"{name}.glb"))
+    # Baked textures are JPEGs already (rock_texture): kept as they are.
+    export(objs, os.path.join(OUT, f"{name}.glb"), "AUTO" if name in ROCKY and shutil.which("cjpeg") else "JPEG")
     icon(objs, os.path.join(ICONS, f"{name}.png"))
     print(f"MODEL {name}: {sum(len(o.data.polygons) for o in objs)} faces, parts {[o.name for o in objs[1:]]}")
 for name, fn in DRESS.items():
