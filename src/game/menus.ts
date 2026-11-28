@@ -10,6 +10,7 @@ import { type Quality, QUALITY_KEY, QUALITY_NAMES } from '../quality';
 import { BIOMES } from '../render/biome';
 import { TEAM_COLORS } from '../render/models';
 import { SKIPPED } from '../stats';
+import { fillStorage, storageField } from '../storage';
 import { openReplayFile, playReplay, readReplay, REPLAY_KEY } from './replay';
 import { encodeSeats } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
@@ -143,8 +144,10 @@ function showOptions(menu: HTMLElement): void {
     </fieldset>
     ${controlFields(false)}
     ${perf.field(recField())}
+    ${storageField()}
     <p class="stats-note" style="margin:0;font:12px var(--ui);letter-spacing:0;text-transform:none;opacity:.55">Statistiques anonymes de fréquentation (GoatCounter, sans cookie)</p>
     <div class="row"><button data-m="back">Retour</button></div>`;
+  void fillStorage(menu);
   menu.oninput = (e) => controlChange(e.target as HTMLInputElement);
   menu.onchange = (e) => {
     const field = e.target as HTMLSelectElement | HTMLInputElement;

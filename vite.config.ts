@@ -1,7 +1,9 @@
 /// <reference types="vitest/config" />
 import { execSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+import { defineConfig, type Plugin } from 'vite';
 
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version as string;
 const commit = (() => {
@@ -12,9 +14,30 @@ const commit = (() => {
   }
 })();
 
+/** Every file of the build with a hash of its content, for the service worker (public/sw.js): a new version
+ * fetches again only the files whose hash changed. Pages and the worker itself always come from the network. */
+const assetManifest = (): Plugin => ({
+  name: 'asset-manifest',
+  apply: 'build',
+  writeBundle({ dir = 'dist' }) {
+    const files: Record<string, string> = {};
+    const walk = (d: string): void => {
+      for (const e of readdirSync(d, { withFileTypes: true })) {
+        const p = join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (!/\.html$|^sw\.js$|^asset-manifest\.json$/.test(e.name))
+          files[relative(dir, p).split(sep).join('/')] = createHash('sha256').update(readFileSync(p)).digest('hex').slice(0, 16);
+      }
+    };
+    walk(dir);
+    writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ version, commit, files }));
+  },
+});
+
 // GitHub Pages serves the site under /xcraft/
 export default defineConfig({
   base: '/xcraft/',
+  plugins: [assetManifest()],
   // Shown on the title screen: version, commit and when this build was made.
   define: {
     __VERSION__: JSON.stringify(version),

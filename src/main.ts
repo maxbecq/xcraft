@@ -54,6 +54,7 @@ import { NetGame } from './game/netui';
 import { controlFields, PAUSE_HTML, sandboxFields, skinField, TOOLS_HTML } from './game/pausemenu';
 import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
+import { askPersist, registerWorker } from './storage';
 
 /** The game just played has been kept as the last game. */
 let saved = false;
@@ -95,6 +96,7 @@ const rec = new PerfRecorder(renderer, {
   quality: QUALITY_LEVEL,
   touch: TOUCH,
 });
+registerWorker();
 // Title screen: a still scene, not a running match (no simulation, no AI, so no fights and no sound).
 if (ATTRACT) stageAttract(world);
 document.body.classList.toggle('isdaris', factions[PLAYER] === 'isdaris'); // spectating shows the first side's interface
@@ -485,6 +487,7 @@ document.addEventListener('click', (e) => {
     }
     // From the end banner, its other buttons come along to the analysis' bar.
     const more = button.closest('.hud-banner') ? [...button.parentElement!.querySelectorAll<HTMLElement>('button[data-p]')].filter((b) => b !== button) : [];
+    void askPersist(); // a calm moment, on a click: keep the game's files on this device
     showRecap(recap, world, world.players.map((q) => FACTIONS[q.faction].name), () => button.click(), more);
   }
   else if (p === 'quit' || p === 'restart') {
