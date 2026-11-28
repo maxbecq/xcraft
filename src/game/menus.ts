@@ -8,6 +8,7 @@ import { carteParts, Confirm, GUEST_WAITS_MS, HOST_LEAVES_MS, newRoom, openLobby
 import type { PerfHud } from '../perf';
 import { type Quality, QUALITY_KEY, QUALITY_NAMES } from '../quality';
 import { BIOMES } from '../render/biome';
+import { HD_KEY, wantsHd } from '../render/hd';
 import { TEAM_COLORS } from '../render/models';
 import { SKIPPED } from '../stats';
 import { fillStorage, storageField } from '../storage';
@@ -133,6 +134,7 @@ function storedQuality(): string {
 /** Settings kept for this computer (its browser): graphics for now. A change reloads the page on the way back. */
 function showOptions(menu: HTMLElement): void {
   const before = storedQuality();
+  const hdBefore = wantsHd();
   const options = { ...QUALITY_NAMES, auto: `Auto (${QUALITY_NAMES[DETECTED].toLowerCase()} pour cet ordinateur)` };
   menu.className = 'menu setup';
   menu.innerHTML = `<h2>Options</h2>
@@ -140,6 +142,7 @@ function showOptions(menu: HTMLElement): void {
       <label>Graphismes <select data-k="quality">${Object.entries(options)
         .map(([v, label]) => `<option value="${v}"${v === before ? ' selected' : ''}>${label}</option>`)
         .join('')}</select></label>
+      <label><input type="checkbox" data-k="hd"${wantsHd() ? ' checked' : ''}> Graphismes HD (essai, Humains)</label>
       ${document.fullscreenEnabled ? `<label><input type="checkbox" data-k="fullscreen"${wantsFullscreen() ? ' checked' : ''}> Jouer en plein écran</label>` : ''}
     </fieldset>
     ${controlFields(false)}
@@ -162,6 +165,16 @@ function showOptions(menu: HTMLElement): void {
       if ((field as HTMLInputElement).checked !== !!document.fullscreenElement) toggleFullscreen();
       return;
     }
+    if (field.dataset.k === 'hd') {
+      const on = (field as HTMLInputElement).checked;
+      try {
+        localStorage.setItem(HD_KEY, on ? '1' : '0');
+      } catch {
+        // private browsing: stays off
+      }
+      if (!on && 'caches' in window) void caches.delete('xcraft-hd'); // gives the space back
+      return;
+    }
     const v = field.value;
     try {
       if (v === 'auto') localStorage.removeItem(QUALITY_KEY);
@@ -173,7 +186,7 @@ function showOptions(menu: HTMLElement): void {
   menu.onclick = (e) => {
     if ((e.target as HTMLElement).closest('button')?.dataset.m !== 'back') return;
     // The renderer is set up once per page: a new level needs a reload.
-    if (storedQuality() !== before) location.reload();
+    if (storedQuality() !== before || wantsHd() !== hdBefore) location.reload();
     else showHome();
   };
 }

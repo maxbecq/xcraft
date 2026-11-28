@@ -44,12 +44,13 @@ export async function fillStorage(box: HTMLElement): Promise<void> {
     return;
   }
   try {
-    const [{ usage = 0, quota = 0 }, persisted, files] = await Promise.all([
+    const [{ usage = 0, quota = 0 }, persisted, files, hd] = await Promise.all([
       navigator.storage.estimate(),
       navigator.storage.persisted?.() ?? false,
       'caches' in window ? caches.open('xcraft-assets').then((c) => c.keys()).then((k) => k.length) : 0,
+      'caches' in window ? caches.open('xcraft-hd').then((c) => c.keys()).then((k) => k.length) : 0,
     ]);
-    out.innerHTML = `Fichiers du jeu gardés sur cet appareil : ${files}<br>Espace utilisé : ${mb(usage)} sur ${mb(quota)} permis<br>${
+    out.innerHTML = `Fichiers du jeu gardés sur cet appareil : ${files}${hd ? ` (+ ${hd} du pack HD)` : ''}<br>Espace utilisé : ${mb(usage)} sur ${mb(quota)} permis<br>${
       persisted ? 'Conservation durable : accordée' : 'Conservation durable : non accordée (le navigateur peut effacer les fichiers s’il manque de place)'
     }${persisted || !navigator.storage.persist ? '' : ' <button type="button" data-persist>Garder les fichiers</button>'}`;
     out.querySelector('[data-persist]')?.addEventListener('click', () => askPersist().then(() => fillStorage(box)));

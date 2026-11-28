@@ -17,6 +17,8 @@
 const BASE = new URL(self.registration.scope).pathname; // '/xcraft/'
 const ASSETS = 'xcraft-assets';
 const PAGES = 'xcraft-pages';
+/** The optional HD pack (public/hd/), fetched only when the player ticks it, emptied when unticked. */
+const HD = 'xcraft-hd';
 const MANIFEST = BASE + 'asset-manifest.json';
 const SWITCH = BASE + 'sw.json';
 
@@ -101,7 +103,7 @@ const keyOf = (path, hash) => `${location.origin}${BASE}${path}?v=${hash}`;
 async function asset(req, path, e) {
   const hash = (await getManifest()).files[path];
   if (!hash) return fetch(req);
-  const cache = await caches.open(ASSETS);
+  const cache = await caches.open(path.startsWith('hd/') ? HD : ASSETS);
   const kept = await cache.match(keyOf(path, hash));
   if (kept) return kept;
   // Asked again of the server (not the browser's own cache, which may hold the previous version).
@@ -123,9 +125,11 @@ async function sha(buf) {
 
 /** Drops the files the build no longer lists, or lists with another hash. */
 async function prune(m) {
-  const cache = await caches.open(ASSETS);
-  for (const req of await cache.keys()) {
-    const u = new URL(req.url);
-    if (m.files[u.pathname.slice(BASE.length)] !== u.searchParams.get('v')) await cache.delete(req);
+  for (const name of [ASSETS, HD]) {
+    const cache = await caches.open(name);
+    for (const req of await cache.keys()) {
+      const u = new URL(req.url);
+      if (m.files[u.pathname.slice(BASE.length)] !== u.searchParams.get('v')) await cache.delete(req);
+    }
   }
 }

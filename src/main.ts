@@ -55,11 +55,13 @@ import { controlFields, PAUSE_HTML, sandboxFields, skinField, TOOLS_HTML } from 
 import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
+import { initHd } from './render/hd';
 
 /** The game just played has been kept as the last game. */
 let saved = false;
 
 const renderer = new WebGLRenderer({ antialias: true });
+initHd(renderer);
 const perf = new PerfHud(renderer);
 renderer.localClippingEnabled = true; // Z buildings are fabricated layer by layer (render/units.ts)
 /** Graphics quality, from the URL, the menu's choice or the graphics chip (src/quality.ts). */
