@@ -610,7 +610,10 @@ export class EntityRenderer {
     const morphing = !!to && !!(e.def as BuildingDef).morphs?.includes(to);
     if (morphing && !v.morph) {
       const a = siteSize(e.type), b = siteSize(to);
-      const made = buildingSite((e.def as BuildingDef).size, new Vector3(Math.max(a.x, b.x), Math.max(a.y, b.y), Math.max(a.z, b.z)));
+      // Across, held to the footprint (less its poles' margin): the Silo's depth, its walkways and poles round it, spilled
+      // well past the Grenier's two cells (the user: out of proportion with both). Up, the taller of the two.
+      const fp = (e.def as BuildingDef).size - 0.1;
+      const made = buildingSite((e.def as BuildingDef).size, new Vector3(Math.min(fp, Math.max(a.x, b.x)), Math.max(a.y, b.y), Math.min(fp, Math.max(a.z, b.z))));
       for (const s of made.storeys) {
         s.visible = false;
         s.traverse((o) => (o.userData.noPick = true));
