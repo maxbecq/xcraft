@@ -4,7 +4,8 @@
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 // Usage: node tools/meshy/grandconseil.mjs <blender-fable>/grandconseil.glb public/models/grandconseil-meshy.glb
-// then SIZE=1024 bash tools/meshy/compress.sh public/models/grandconseil-meshy.glb.
+// then node tools/meshy/banneroutline.mjs (its banners' black edging, dark texel 0.4043 0.9551) and SIZE=1024 bash
+// tools/meshy/compress.sh public/models/grandconseil-meshy.glb.
 const [src, dst] = process.argv.slice(2);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 const doc = await io.read(src);
