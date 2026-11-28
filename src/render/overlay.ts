@@ -132,23 +132,26 @@ export class Overlay {
       }
       const bh = size ? Math.max(3, Math.min(6, bw / 30)) : 3; // thicker on the big ones
       const f = Math.max(0, e.hp / e.maxHp);
+      // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
+      // choice of 2026-11-28). Stacked bars share their outline's edge.
+      const O = 2;
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
-      ctx.fillRect(sx - bw / 2 - 1, sy - 1, bw + 2, bh + 2);
+      ctx.fillRect(sx - bw / 2 - O, sy - O, bw + 2 * O, bh + 2 * O);
       ctx.fillStyle = f > 0.6 ? '#5fd35f' : f > 0.3 ? '#e0c04f' : '#e0503f';
       ctx.fillRect(sx - bw / 2, sy, bw * f, bh);
       if ((e.def as UnitDef).levels) {
         // A god's level: as many gold notches after the bar.
         ctx.fillStyle = '#f2c14e';
-        for (let i = 0; i < e.lvl; i++) ctx.fillRect(sx + bw / 2 + 3 + i * 4, sy - 1, 2, bh + 2);
+        for (let i = 0; i < e.lvl; i++) ctx.fillRect(sx + bw / 2 + 2 + O + i * 4, sy - O, 2, bh + 2 * O);
       }
       const mana = selected.has(e.id) ? world.manaOf(e) : undefined;
       if (mana) {
         // A selected caster's own energy (fiches 2010): a violet bar under the hp bar, as in SC2.
         const mh = Math.max(2, bh - 1);
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(sx - bw / 2 - 1, sy + bh + 1, bw + 2, mh + 2);
+        ctx.fillRect(sx - bw / 2 - O, sy + bh + O, bw + 2 * O, mh + 2 * O);
         ctx.fillStyle = '#b07cff';
-        ctx.fillRect(sx - bw / 2, sy + bh + 2, (bw * e.mana) / (mana[0] * FP), mh);
+        ctx.fillRect(sx - bw / 2, sy + bh + 2 * O, (bw * e.mana) / (mana[0] * FP), mh);
       }
       if (off) {
         ctx.font = `600 ${Math.round(Math.max(11, Math.min(15, bw / 7)))}px system-ui, sans-serif`;
@@ -163,9 +166,9 @@ export class Overlay {
         // Psychic shield: a blue bar above the hp bar.
         const sh = Math.max(2, bh - 1);
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(sx - bw / 2 - 1, sy - sh - 3, bw + 2, sh + 2);
+        ctx.fillRect(sx - bw / 2 - O, sy - sh - 3 * O, bw + 2 * O, sh + 2 * O);
         ctx.fillStyle = '#6ac8ff';
-        ctx.fillRect(sx - bw / 2, sy - sh - 2, (bw * e.shield) / e.maxShield, sh);
+        ctx.fillRect(sx - bw / 2, sy - sh - 2 * O, (bw * e.shield) / e.maxShield, sh);
       }
     }
     if (GOD_STATE_ON) this.godStates(world, camera, sees, alpha, w, h);

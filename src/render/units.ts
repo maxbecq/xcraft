@@ -18,7 +18,7 @@ import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { lobLaunch, seeThrough } from './effects';
-import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse, HALO_FADE, smooth, type Halo, makeHalo, dropHalo } from './views';
+import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, thrusterFx, wellFx, rallyFlag, animateRally } from './unitfx';
 
@@ -41,6 +41,12 @@ const RINGS = {
   ally: [ring(0x5ad8ff, 0.95), ring(0x5ad8ff, 0.22)],
   neutral: [ring(0xffe27a, 0.95), ring(0xffe27a, 0.22)],
 };
+/** The selection ring's bright line (tiles): 60 % of the first one's 0.09 (the user's choice of 2026-11-28). */
+const RING_LINE = 0.054;
+/** Over a unit or building under the mouse but not selected: its ring, faint (core and halo opacity). */
+const HOVER_RING = [0.4, 0.1];
+/** The selection's opening (dial, halo, flash) replayed when the mouse comes onto a selected one: this strong. */
+const REPLAY = 0.45;
 /** Graduation ticks around the selection ring (a compass dial), turning slowly. */
 let tickTexture: CanvasTexture | null = null;
 const tickMaterials = new Map<MeshBasicMaterial, MeshBasicMaterial>();
@@ -235,10 +241,9 @@ export class EntityRenderer {
    * map, seen or not, cost a share of the frame and the most garbage left (about 10 MB a second in a fight).
    */
   inView: (x: number, z: number) => boolean = () => true;
-  /** The building wearing the hover halo, and the one whose halo is fading out (see glow). */
-  private halo: Halo | null = null;
-  private fading: Halo | null = null;
-  private glowAt = 0;
+  /** What lies under the mouse (none on a touch screen): its ring shows, faint, and a selected one replays its opening
+   * as the mouse comes onto it (see sync; it replaced the buildings' hover halo, the user's choice of 2026-11-28). */
+  hoverId: number | null = null;
   private readonly views = new Map<number, View>();
   private dying: { v: View; age: number; side: number }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
@@ -608,40 +613,6 @@ export class EntityRenderer {
     return [...this.views.values()].map((v) => v.root);
   }
 
-  /** The hover halo on this building (null: none); its pulse follows the clock. It fades in and out over HALO_FADE,
-   * so moving from one building to the next fades the old one out while the new one comes in: two at most. */
-  glow(id: number | null, now: number): void {
-    const dt = Math.min(0.1, Math.max(0, (now - this.glowAt) / 1000));
-    this.glowAt = now;
-    const v = id === null ? undefined : this.views.get(id);
-    const same = (h: Halo | null) => !!h && h.id === id && h.model === v?.model;
-    if (this.halo && !same(this.halo)) {
-      if (this.fading) dropHalo(this.fading);
-      this.fading = this.halo;
-      this.halo = null;
-    }
-    if (v && !this.halo) {
-      // Back onto the one fading out: it comes back from where it was.
-      if (same(this.fading)) [this.halo, this.fading] = [this.fading, null];
-      else this.halo = makeHalo(id!, v.model);
-    }
-    // Gentle: between 0.7 and 1.3 of its strength, once a second.
-    const pulse = 0.3 * (1 + 0.3 * Math.sin(now / 1000 * Math.PI * 2));
-    const step = dt / HALO_FADE;
-    if (this.halo) {
-      this.halo.level = Math.min(1, this.halo.level + step);
-      this.halo.strength.value = pulse * smooth(this.halo.level);
-    }
-    if (this.fading) {
-      this.fading.level -= step;
-      this.fading.strength.value = pulse * smooth(Math.max(0, this.fading.level));
-      if (this.fading.level <= 0) {
-        dropHalo(this.fading);
-        this.fading = null;
-      }
-    }
-  }
-
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
     skinClock.frame++;
     const now = performance.now();
@@ -912,8 +883,14 @@ export class EntityRenderer {
         if (k >= 1) v.emerge = undefined;
       }
       const picked = selected.has(e.id);
-      if (picked && !v.ring.visible) v.ring.userData.since = performance.now();
-      v.ring.visible = picked;
+      const hover = this.hoverId === e.id;
+      const u = v.ring.userData;
+      // Selected: the opening plays; the mouse coming onto it again plays it once more, fainter.
+      if (picked && !u.picked) (u.since = now), (u.replay = false);
+      else if (picked && hover && !u.hover) (u.since = now), (u.replay = true);
+      u.picked = picked;
+      u.hover = hover;
+      v.ring.visible = picked || hover;
       if (v.ring.visible) {
         // The dial ticks flash on selection, turning, then fade out quickly: only the ring stays.
         const dialMat = (v.ring.userData.dial as Mesh).material as MeshBasicMaterial;
@@ -929,10 +906,11 @@ export class EntityRenderer {
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
-        dialMat.opacity = 0.6 * fresh;
-        // The halo goes with the ticks; the ring itself settles a little dimmer.
-        (v.ring.userData.halo as MeshBasicMaterial).opacity = 0.22 * fresh + 0.45 * flash;
-        (v.ring.userData.core as MeshBasicMaterial).opacity = 0.55 + 0.4 * fresh + 0.6 * flash;
+        const k2 = u.replay ? REPLAY : 1;
+        dialMat.opacity = picked ? 0.6 * fresh * k2 : 0;
+        // The halo goes with the ticks; the ring itself settles a little dimmer. Hovered only: faint, still.
+        (v.ring.userData.halo as MeshBasicMaterial).opacity = picked ? (0.22 * fresh + 0.45 * flash) * k2 : HOVER_RING[1];
+        (v.ring.userData.core as MeshBasicMaterial).opacity = picked ? 0.55 + (0.4 * fresh + 0.6 * flash) * k2 : HOVER_RING[0];
         (v.ring.userData.dial as Mesh).visible = dialMat.opacity > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
@@ -1889,7 +1867,7 @@ export class EntityRenderer {
     const lift = e.def.kind === 'building' ? 0.3 : 0.12;
     // Flat on the ground (rotation baked in), so its vertices can follow the terrain (see drape).
     // Own copies of the materials: the halo fades and the ring dims after selection (see sync).
-    for (const [inner, outer, m, role] of [[r, r + 0.09, core, 'core'], [r + 0.09, r + 0.3, halo, 'halo']] as const) {
+    for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [r + RING_LINE, r + 0.3, halo, 'halo']] as const) {
       const mesh = new Mesh(new RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), owned(m.clone()));
       mesh.userData.lift = lift;
       mesh.renderOrder = 2;

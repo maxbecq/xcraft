@@ -831,12 +831,11 @@ function start(): void {
     const [z0, z1] = [Math.min(...seen.map((p) => p.z)) - 4, Math.max(...seen.map((p) => p.z)) + 4];
     units.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
     lap('select');
+    const hovered = input.hovered;
+    units.hoverId = !TOUCH && !ATTRACT && hovered && world.entities.has(hovered.id) && sees(hovered) ? hovered.id : null;
     units.sync(world, acc / TICK, input.selected, PLAYER, sees, seenAt);
     lap('units');
     footprints.update(world, sees, performance.now());
-    // The hover halo: a building in sight under the mouse, not already selected (none on a touch screen, which has no hover).
-    const hovered = input.hovered;
-    units.glow(!TOUCH && !ATTRACT && hovered?.def.kind === 'building' && !input.selected.has(hovered.id) && world.entities.has(hovered.id) && sees(hovered) ? hovered.id : null, performance.now());
     lap('footprints');
     hud.update();
     lap('hud');

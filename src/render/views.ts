@@ -1,9 +1,9 @@
 import type { Rig } from './godrig';
 import {
-  Quaternion, SpriteMaterial, AdditiveBlending, BackSide, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
-  SkinnedMesh, ShaderMaterial, type Material, PointsMaterial,
+  Quaternion, SpriteMaterial, AdditiveBlending, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
+  ShaderMaterial, type Material, PointsMaterial,
 } from 'three';
-import { owned, haloShape } from './models';
+import { owned } from './models';
 import type { InsectLeg } from './gait';
 import type { Materialising } from './materialise';
 
@@ -318,76 +318,4 @@ export function dropCorpse(root: Object3D): void {
     if (!(o instanceof Mesh)) return;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.userData.corpse) m.dispose();
   });
-}
-/**
- * The hover halo: a soft warm glow spilling out round the building under the cursor, swelling and ebbing once a
- * second, to tell it can be picked. Drawn as a shell: the building's own meshes again, pushed out along smoothed
- * normals and seen from inside (back faces), so only a fringe past the silhouette shows, brightest at the edge and
- * fading outwards. No outline or full-screen pass; added on top, never writing depth.
- */
-const HALO_PUSH = 0.22; // world units the shell stands out from the walls
-const haloMaterial = new ShaderMaterial({
-  uniforms: { strength: { value: 0 }, color: { value: new Color(0xffd9a0) } },
-  vertexShader: `#include <clipping_planes_pars_vertex>
-varying vec3 vNormal;
-void main() {
-  vec4 world = modelMatrix * vec4(position, 1.0);
-  vec3 n = normalize(mat3(modelMatrix) * normal);
-  world.xyz += n * ${HALO_PUSH.toFixed(2)};
-  vec4 mvPosition = viewMatrix * world;
-  vNormal = normalize((viewMatrix * vec4(n, 0.0)).xyz);
-  gl_Position = projectionMatrix * mvPosition;
-  #include <clipping_planes_vertex>
-}`,
-  // The camera is orthographic, looking along -z in view space: the shell is side-on (z near 0) at the silhouette.
-  fragmentShader: `#include <clipping_planes_pars_fragment>
-uniform float strength;
-uniform vec3 color;
-varying vec3 vNormal;
-void main() {
-  #include <clipping_planes_fragment>
-  float edge = pow(1.0 - abs(normalize(vNormal).z), 2.0);
-  gl_FragColor = vec4(color * strength * edge, 1.0);
-}`,
-  side: BackSide,
-  transparent: true,
-  depthWrite: false,
-  blending: AdditiveBlending,
-  clipping: true,
-});
-
-export const HALO_FADE = 0.13; // seconds to fade a hover halo in or out
-export const smooth = (t: number) => t * t * (3 - 2 * t);
-
-/** One building's hover halo: its shell meshes, their own material (its own strength), and how far it has faded in. */
-export type Halo = { id: number; model: Object3D; meshes: Mesh[]; strength: { value: number }; level: number };
-
-export function makeHalo(id: number, model: Object3D): Halo {
-  const strength = { value: 0 };
-  const base = haloMaterial.clone();
-  base.uniforms.strength = strength;
-  base.uniforms.color = haloMaterial.uniforms.color;
-  const pairs: [Mesh, Mesh][] = [];
-  model.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh || (m as SkinnedMesh).isSkinnedMesh || m.userData.noPick || !m.geometry.attributes.position) return;
-    // A building being fabricated (Z) is cut by a plane: the halo is cut with it.
-    const planes = (Array.isArray(m.material) ? m.material[0] : m.material)?.clippingPlanes;
-    const material = planes?.length ? Object.assign(base.clone(), { clippingPlanes: planes }) : base;
-    if (material !== base) Object.assign(material.uniforms, { strength, color: base.uniforms.color });
-    const halo = new Mesh(haloShape(m.geometry), material);
-    halo.userData.noPick = true;
-    halo.renderOrder = 2;
-    halo.layers.mask = m.layers.mask;
-    pairs.push([m, halo]);
-  });
-  // Children of their mesh, so they follow it and hide with it; added after the walk, which they would join.
-  for (const [m, halo] of pairs) m.add(halo);
-  return { id, model, meshes: pairs.map(([, h]) => h), strength, level: 0 };
-}
-
-export function dropHalo(h: Halo): void {
-  const materials = new Set(h.meshes.map((m) => m.material as Material));
-  for (const m of h.meshes) m.removeFromParent();
-  for (const m of materials) m.dispose();
 }
