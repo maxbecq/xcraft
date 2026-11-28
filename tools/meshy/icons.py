@@ -11,8 +11,10 @@ from mathutils import Vector
 
 models, out, *types = sys.argv[sys.argv.index("--") + 1:]
 # Characters whose idle is not a standing pose, drawn from another clip's frame: the Légionnaire crouches behind its
-# scutum in its idle (the user: crouched, head down); its death's first frame stands upright, head up.
-POSE = {"legionnaire": ("die", 0)}
+# scutum in its idle (the user: crouched, head down); its death's first frame stands upright, head up. The Auxiliaire,
+# Phalangiste and Belluaire hold in their idle a weapon the model does not carry (the game adds it): an arm reached
+# into the void, a leg raised; an early frame of their walk stands upright, arms down.
+POSE = {"legionnaire": ("die", 0), "auxiliaire": ("walk", 3), "phalangiste": ("walk", 3), "belluaire": ("walk", 3)}
 
 for name in types:
     bpy.ops.wm.read_factory_settings(use_empty=True)
