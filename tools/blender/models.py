@@ -969,20 +969,43 @@ def boulder(p, seed, size, loc=(0, 0, 0), squash=0.8):
     return _finish(o, p["boulder"], "rock")
 
 
+def eroded(p, seed, size, loc=(0, 0, 0), squash=0.7, subdiv=2):
+    """A weathered rock for the scenery: a sphere worn by broad lumps and hollows, its sides stepped by soft strata,
+    a flat underside, shaded smooth; its grain and cracks come from the baked rock texture (rock_texture)."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=subdiv, radius=1.0, location=(0, 0, 0))
+    o = bpy.context.active_object
+    off = Vector((seed * 3.7, seed * 1.3, seed * 2.9))
+    for v in o.data.vertices:
+        c = v.co.copy()
+        k = 1 + 0.36 * noise.fractal(c * 1.3 + off, 0.6, 2.0, 3) + 0.1 * noise.noise(c * 3.3 + off)
+        c *= k
+        c.z *= squash
+        # Soft strata: the sides pulled a little toward level steps, as worn rock splits along its beds.
+        step = 0.16
+        c.z += (round(c.z / step) * step - c.z) * 0.55
+        if c.z < -0.3 * squash:
+            c.z = -0.3 * squash  # flat underside, sitting in the ground
+        v.co = c * size
+    for poly in o.data.polygons:
+        poly.use_smooth = True
+    o.location = loc
+    return _finish(o, p["boulder"], "rock")
+
+
 def rocks_a(p):
-    rock_mesh(p, 1, 0.5, (0, 0, 0.15))
-    rock_mesh(p, 2, 0.28, (0.45, 0.2, 0.05))
+    eroded(p, 1, 0.5, (0, 0, 0.15))
+    eroded(p, 2, 0.28, (0.45, 0.2, 0.05), subdiv=1)
 
 
 def rocks_b(p):
-    rock_mesh(p, 3, 0.8, (0, 0, 0.25), squash=0.55)
-    rock_mesh(p, 4, 0.35, (-0.6, -0.3, 0.05))
-    rock_mesh(p, 5, 0.22, (0.5, -0.5, 0.0))
+    eroded(p, 3, 0.8, (0, 0, 0.25), squash=0.55)
+    eroded(p, 4, 0.35, (-0.6, -0.3, 0.05), subdiv=1)
+    eroded(p, 5, 0.22, (0.5, -0.5, 0.0), subdiv=1)
 
 
 def pebbles(p):
     for i, (x, y) in enumerate(((0, 0), (0.3, 0.15), (-0.25, 0.2), (0.1, -0.3), (-0.3, -0.2))):
-        rock_mesh(p, 10 + i, 0.09 + (i % 3) * 0.04, (x, y, 0.02))
+        eroded(p, 10 + i, 0.09 + (i % 3) * 0.04, (x, y, 0.02), subdiv=1)
 
 
 def dead_tree(p):
@@ -2870,17 +2893,24 @@ def build(name, fn):
 # Models baked with a texture in Blender (Cycles): the stone gets rock (grain, colour drift, cracks, and their relief),
 # the insides their own detail (geodes: crystal facets and points, agate bands; wells: a swirling, rippling energy
 # surface, glowing veins in the floor). By model: which materials are stone.
-ROCKY = {"minerai": {"rock_geode"}, "minerai_1": {"rock_geode"}, "minerai_2": {"rock_geode"}, "minerai_3": {"rock_geode"}, "puits": {"rock", "boulder"}}
+ROCKY = {"minerai": {"rock_geode"}, "minerai_1": {"rock_geode"}, "minerai_2": {"rock_geode"}, "minerai_3": {"rock_geode"}, "puits": {"rock", "boulder"},
+         "rocks_a": {"boulder"}, "rocks_b": {"boulder"}, "pebbles": {"boulder"}}
 INSIDE = {"geode_lining", "geode_core", "geode_band", "purple_glow", "purple_deep"}
 #: Texture shipped in the .glb, and the HD one (public/hd/<name>.ktx2, with `basisu` installed).
 ROCK_SIZE, ROCK_HD = 512, 2048
+#: The scenery's big stones: larger plates and grain than the geodes' small shells.
+ROCK_SCALE = {"rocks_a": 0.6, "rocks_b": 0.6, "pebbles": 0.8}
 
 
-def rock_detail(nt):
-    """Procedural rock as shader nodes: (colour multiplier around 1, height)."""
+def rock_detail(nt, scale=1.0):
+    """Procedural rock as shader nodes: (colour multiplier around 1, height). `scale` below 1: larger plates and grain."""
     n = nt.nodes.new
     L = nt.links.new
     tc = n("ShaderNodeTexCoord")
+    if scale != 1.0:
+        sm = n("ShaderNodeVectorMath"); sm.operation = "SCALE"; sm.inputs["Scale"].default_value = scale
+        L(tc.outputs["Object"], sm.inputs[0])
+        tc = type("Coords", (), {"outputs": {"Object": sm.outputs[0]}})()
     grain = n("ShaderNodeTexNoise"); grain.inputs["Scale"].default_value = 60; grain.inputs["Detail"].default_value = 6
     drift = n("ShaderNodeTexNoise"); drift.inputs["Scale"].default_value = 6; drift.inputs["Detail"].default_value = 3
     warp = n("ShaderNodeTexNoise"); warp.inputs["Scale"].default_value = 14
@@ -3033,7 +3063,7 @@ def rock_texture(objs, name):
         height, glow, strength = None, None, 0.6
         if kind_of(m) == "rock":
             # The stone as in the approved trial: the detail alone, its colour from the material (glTF's factor).
-            detail, height = rock_detail(nt)
+            detail, height = rock_detail(nt, ROCK_SCALE.get(name, 1.0))
             nt.links.new(detail, a.inputs[7])
             if glowing and m.name.split(".")[0] == "rock":
                 glow = floor_veins(nt)
@@ -3075,6 +3105,8 @@ def rock_texture(objs, name):
         images[key] = bpy.data.images.load(path, check_existing=False)
         if key == "normal":
             images[key].colorspace_settings.name = "Non-Color"
+    if os.environ.get("ROCK_KEEP"):
+        shutil.copy(os.path.join(bpy.app.tempdir, f"{name}_albedo_hd.png"), os.path.join(os.environ["ROCK_KEEP"], f"{name}_albedo_2048.png"))
     hd = shutil.which("basisu") and os.path.abspath(os.environ.get("ROCK_HD_OUT", "public/hd"))
     if hd:
         os.makedirs(hd, exist_ok=True)
@@ -3173,6 +3205,13 @@ def export_doodads(path):
         o.data.name = name
         # The joined object takes the active part's transform: bake it, or a rotated first part tips the prop over.
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        if name in ROCKY:
+            # Weathered stone: shaded smooth, its own copy of the stone material, then its rock texture baked.
+            for slot in o.material_slots:
+                slot.material = slot.material.copy()
+            paint(o)
+            rock_texture([o], name)
+            continue
         bpy.ops.object.shade_flat()
         paint(o)
     bpy.ops.object.select_all(action="SELECT")
