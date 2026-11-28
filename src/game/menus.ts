@@ -136,8 +136,9 @@ function showOptions(menu: HTMLElement): void {
   const before = storedQuality();
   const hdBefore = wantsHd();
   const options = { ...QUALITY_NAMES, auto: `Auto (${QUALITY_NAMES[DETECTED].toLowerCase()} pour cet ordinateur)` };
-  menu.className = 'menu setup';
-  menu.innerHTML = `<h2>Options</h2>
+  // The settings scroll; Retour stays in a bar at the foot of the screen, as on the new-game screen.
+  menu.className = 'menu setup barred';
+  menu.innerHTML = `<div class="setup-body"><h2>Options</h2>
     <fieldset class="options"><legend>Affichage</legend>
       <label>Graphismes <select data-k="quality">${Object.entries(options)
         .map(([v, label]) => `<option value="${v}"${v === before ? ' selected' : ''}>${label}</option>`)
@@ -148,8 +149,8 @@ function showOptions(menu: HTMLElement): void {
     ${controlFields(false)}
     ${perf.field(recField())}
     ${storageField()}
-    <p class="stats-note" style="margin:0;font:12px var(--ui);letter-spacing:0;text-transform:none;opacity:.55">Statistiques anonymes de fréquentation (GoatCounter, sans cookie)</p>
-    <div class="row"><button data-m="back">Retour</button></div>`;
+    <p class="stats-note" style="margin:0;font:12px var(--ui);letter-spacing:0;text-transform:none;opacity:.55">Statistiques anonymes de fréquentation (GoatCounter, sans cookie)</p></div>
+    <div class="row setup-bar"><button data-m="back">Retour</button></div>`;
   void fillStorage(menu);
   menu.oninput = (e) => controlChange(e.target as HTMLInputElement);
   menu.onchange = (e) => {
