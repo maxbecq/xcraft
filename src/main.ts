@@ -29,6 +29,7 @@ import { compileScene } from './render/prewarm';
 import { setFxLite } from './render/unitfx';
 import { ambientEffects } from './render/ambient';
 import { Space } from './render/space';
+import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
 import { PaintedCity, Rain } from './render/painted';
 import { PerfRecorder } from './perfrec';
@@ -179,6 +180,9 @@ const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALIT
 if (embers) scene.add(embers.root);
 if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map));
+// Over the mineral fields, slow veils of amber light (none at the basse level).
+const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
+if (aurora) scene.add(aurora.mesh);
 
 // Warm low sun from the north-west, cool sky fill: long readable shadows like SC2.
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
@@ -816,6 +820,7 @@ function start(): void {
     rig.update(window.innerWidth / window.innerHeight);
     space?.update(rig.target);
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
+    aurora?.update(dt);
     rain?.update(renderer.domElement.width, renderer.domElement.height);
     painted?.update(rig, window.innerWidth / window.innerHeight, renderer.domElement.height / rig.viewHeight, renderer);
     lavaTime.value += dt;
