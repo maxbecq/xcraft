@@ -5,7 +5,7 @@ import { ticks } from '../sim/fixed';
 import { type Command, cdOf, type Entity } from '../sim/world';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
-import { aboardTiles, ultimatePct } from './hud-panel';
+import { aboardTiles, insideLabel, ultimatePct } from './hud-panel';
 import { SCROLL } from './settings';
 
 export interface Button {
@@ -409,7 +409,7 @@ function groupedHtml(h: Hud): string {
   // Who is inside (a Mine's serfs, a Fortin's soldiers…): their pictures, a click lets one out, as in the panel.
   const b = bubbleOf(h);
   const aboard = b ? [...h.world.entities.values()].filter((u) => u.inside === b.id) : [];
-  if (b && aboard.length) html.push(`<div class="cmd-group aboard"><em>À bord</em><div>${aboardTiles(h, b, aboard)}</div></div>`);
+  if (b && aboard.length) html.push(`<div class="cmd-group aboard"><em>${insideLabel(b.def)}</em><div>${aboardTiles(h, b, aboard)}</div></div>`);
   return html.join('');
 }
 
