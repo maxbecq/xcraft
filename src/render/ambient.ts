@@ -15,8 +15,8 @@ const VENTS: Record<string, [number, number, number, boolean]> = {
 };
 
 /** This frame's sparks, smoke and fires given off by what stands on the map: serfs and drones at work, decks
- * welding, vents, burning buildings. */
-export function ambientEffects(world: World, units: EntityRenderer, effects: Effects, sees: (e: Entity) => boolean, dt: number): void {
+ * welding, free wells, vents, burning buildings. */
+export function ambientEffects(world: World, units: EntityRenderer, effects: Effects, sees: (e: Entity) => boolean, dt: number, taken: (well: Entity) => boolean): void {
   const map = world.map;
   for (const e of world.entities.values()) {
     // A Caserne volante taking off or landing: its rotors blow the ground's dust out from under it, hardest near the
@@ -69,7 +69,10 @@ export function ambientEffects(world: World, units: EntityRenderer, effects: Eff
       effects.sparks(weld, dt);
       effects.sparks(weld, dt); // twice a jackhammer's rate: a weld crackles
     }
-    if (e.type === 'puits') continue; // its mist: aurora.ts
+    if (e.type === 'puits') {
+      if (!taken(e)) effects.ambient(new Vector3(e.x / FP, heightAt(map, e.x / FP, e.y / FP) + 0.2, e.y / FP), dt, false);
+      continue;
+    }
     if (e.def.kind !== 'building' || e.buildLeft > 0 || !sees(e)) continue;
     const vent = VENTS[e.type];
     if (vent) {
