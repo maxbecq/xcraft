@@ -145,7 +145,11 @@ function dialMaterial(core: MeshBasicMaterial): MeshBasicMaterial {
 // footprint's corners instead (the user's remark 105, 2026-11-24). The Conseil des échevins below it is the same
 // model, 4.1 by 3.8 across (corners 2.8 out), over its whole 4-tile footprint: the same ring (remark 120, 2026-11-26).
 // The Fable Obélisque's terrace (4.7 across, corners 3.3 out) hid the usual one (2.2) all but entirely (QA B2, 2026-11-27).
-const RING_RADIUS: Record<string, number> = { reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4 };
+// Models wider than their footprint's usual ring (1.1 × half the footprint), measured from their files and their
+// LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
+// or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
+// Intelligence suprême 4.4 across, × 1.1.
+const RING_RADIUS: Record<string, number> = { reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 2.9 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
