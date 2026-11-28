@@ -325,9 +325,9 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
 /**
  * The Conseil's glass dome (an annotation on its board): its cyan glass and light column, above `low` (a fraction of
  * the model's height, over the cyan lines on its piers), breathe with the Grand Conseil's (domeBreath's phase, about
- * seven seconds), and the light moves (the user, 0.9.188: the breath alone did not read as animated): bands climb the
- * column (its texels saturate, the glass's stay under 0.8) and three slow lobes of light turn round the glass. Its
- * peak stays near the breath's former one (0.85 against 0.8 of the texel), so the dome does not wash out in the bloom.
+ * seven seconds), and the light moves (the user, 0.9.188: the breath alone did not read as animated): a ring of light
+ * rises up the dome, bands climb the column (its texels saturate, the glass's stay under 0.8) and three lobes of light
+ * turn round the glass. The glass's own painted light is dimmed so the motion carries it; capped at 1.3 of the texel.
  */
 function domeGlow(m: MeshStandardMaterial, min: number, max: number, low: number): void {
   if (m.userData.dome) return; // the model's mesh comes in parts, each wearing the skin
@@ -340,13 +340,20 @@ function domeGlow(m: MeshStandardMaterial, min: number, max: number, low: number
       vDome = (position.y - ${min.toFixed(4)}) / ${(max - min).toFixed(4)};
       vDomeA = atan(position.z, position.x);`);
     shader.fragmentShader = `varying float vDome;\nvarying float vDomeA;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      float domeCyan = smoothstep(0.05, 0.2, paint.g - paint.r) * smoothstep(0.05, 0.2, paint.b - paint.r) * smoothstep(0.35, 0.5, paint.g) * step(${low.toFixed(2)}, vDome);
+      // The glass was darkened in its texture (tools/meshy/conseildome.py, x0.6): taken from a dim cyan up, not only the column.
+      float domeCyan = smoothstep(0.02, 0.1, paint.g - paint.r) * smoothstep(0.02, 0.1, paint.b - paint.r) * smoothstep(0.12, 0.25, paint.g) * step(${low.toFixed(2)}, vDome);
+      // The glass's own painted light kept low, so the moving light below reads (lit as painted, it drowned the motion).
+      diffuseColor.rgb *= 1.0 - 0.75 * domeCyan;
       float domeColumn = smoothstep(0.85, 0.97, paint.g);
+      float domeH = clamp((vDome - ${low.toFixed(2)}) / ${(1 - low).toFixed(2)}, 0.0, 1.0);
       float domeBreath = 0.5 + 0.5 * sin(veinTime * 0.9);
-      float domeRise = 0.5 + 0.5 * sin(veinTime * 2.4 - vDome * 55.0);
-      float domeSweep = 0.5 + 0.5 * sin(vDomeA * 3.0 - veinTime * 0.6);
-      float domeMotion = mix(0.3 + 0.7 * domeSweep * domeSweep, 0.25 + 0.75 * domeRise, domeColumn);
-      totalEmissiveRadiance += vec3(0.25, 0.95, 1.0) * domeCyan * paint.g * (0.25 + 0.6 * domeBreath) * domeMotion;`);
+      // A ring of light rising up the dome every 2.5 s, and bands climbing the column twice as fast.
+      float domeRing = exp(-pow((domeH - fract(veinTime * 0.4)) * 6.0, 2.0));
+      float domeRise = pow(0.5 + 0.5 * sin(veinTime * 5.0 - domeH * 18.0), 3.0);
+      // Three lobes of light turning round the glass, one passing a given pane every 6 s.
+      float domeSweep = pow(0.5 + 0.5 * sin(vDomeA * 3.0 - veinTime * 1.0), 3.0);
+      float domeMotion = 0.1 + 0.2 * domeBreath + 1.0 * domeRing + mix(0.8 * domeSweep, 0.9 * domeRise, domeColumn);
+      totalEmissiveRadiance += vec3(0.25, 0.95, 1.0) * domeCyan * (0.35 + 0.65 * paint.g) * min(domeMotion, 1.4);`);
   };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `dome-${key()}`;
