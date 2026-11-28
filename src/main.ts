@@ -30,6 +30,7 @@ import { compileScene } from './render/prewarm';
 import { setFxLite } from './render/unitfx';
 import { ambientEffects } from './render/ambient';
 import { Space } from './render/space';
+import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
 import { PaintedCity, Rain } from './render/painted';
 import { PerfRecorder } from './perfrec';
@@ -180,6 +181,9 @@ const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALIT
 if (embers) scene.add(embers.root);
 if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map));
+// Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
+const aurora = QUALITY_LEVEL !== 'basse' ? new Aurora(map, world, fog) : null;
+if (aurora) scene.add(aurora.root);
 
 // Warm low sun from the north-west, cool sky fill: long readable shadows like SC2.
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
@@ -298,6 +302,7 @@ function measuresOnce(): void {
   saveMeasures();
 }
 const hud = new Hud(world, map, PLAYER, input, scene, issue, audio, SPECTATE);
+const wellFree = (w: Entity) => freeAsSeen(hud, w);
 hud.online = !!NET_ROLE;
 const marking = new Marking(hud);
 hud.gridKeys = SCROLL.grid && !TOUCH && !SCROLL.alt;
@@ -827,6 +832,7 @@ function start(): void {
     rig.update(window.innerWidth / window.innerHeight);
     space?.update(rig.target);
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
+    aurora?.update(dt, wellFree); // a well's light: found, and free as last seen
     rain?.update(renderer.domElement.width, renderer.domElement.height);
     painted?.update(rig, window.innerWidth / window.innerHeight, renderer.domElement.height / rig.viewHeight, renderer);
     lavaTime.value += dt;
