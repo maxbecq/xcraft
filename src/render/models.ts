@@ -1017,6 +1017,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (!type.startsWith('minerai')) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, d?.kind === 'unit' ? 0.45 : 0.22));
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
         if (RIGS[type] && d?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+        await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {
         // keep the placeholder

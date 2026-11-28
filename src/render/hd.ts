@@ -7,12 +7,14 @@ import { SRGBColorSpace, type Material, type MeshStandardMaterial, Mesh, type Ob
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 
 export const HD_KEY = 'xcraft.hd';
-/** The Humans' models (and their units' staff and shield) with a 2K source checked against the shipped texture
+/** The Humans' models (and their units' staff and shield), and the neutral minerals and wells, with a 2K source checked against the shipped texture
  * (same image, same UVs): tools/hd/build.py. Each has a single texture, the base colour. */
 export const HD_TYPES = [
   'alchimisterie', 'caserne', 'creaturium', 'cuve', 'forge', 'fortin', 'grandealchimisterie', 'grenier', 'metallurgie', 'mine', 'tour',
   'alchimiste', 'allosaure', 'ankylosaure', 'auxiliaire', 'belluaire', 'bourdon', 'legionnaire', 'minealchimique', 'minechimique', 'pegase',
   'phalangiste', 'plesiosaure', 'scarabee', 'serf', 'soigneur', 'cristal', 'scutum',
+  // neutral: the mineral fields' and energy wells' rock (Blender bakes, tools/blender/models.py rock_texture)
+  'minerai', 'minerai_1', 'minerai_2', 'minerai_3', 'puits',
 ];
 
 export function wantsHd(): boolean {
