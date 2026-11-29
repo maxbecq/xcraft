@@ -35,8 +35,19 @@ describe('the selection ring', () => {
     expect(inside.dial).toBe(before.dial);
     expect(after.crown).toBeCloseTo(0, 5); // gone once it left
   });
-  it('no crowns on the click that selected it', () => {
+  it('the mouse kept on the one just clicked: no crowns during the opening, lit as soon as it is over', () => {
     const { looks } = run([[false, true, 100], [true, true, 2000]]);
-    expect(looks[looks.length - 1].crown).toBeCloseTo(0, 5);
+    const sel = looks.slice(Math.round(100 / 16));
+    expect(sel.filter((l) => l.at - sel[0].at < 1200).every((l) => l.crown === 0)).toBe(true);
+    expect(sel.filter((l) => l.at - sel[0].at >= 1216).every((l) => l.crown === 1)).toBe(true);
+  });
+  it('a press jittering during the click: the opening runs on, the crowns light once it is over', () => {
+    const { looks } = run([[false, true, 200], [true, true, 48], [true, false, 32], [true, true, 16], [true, false, 16], [true, true, 2000]]);
+    const sel = looks.slice(Math.round(200 / 16));
+    // The halo follows the opening's own clock: the jitter neither restarts nor cuts it.
+    const still = run([[false, true, 200], [true, true, 2112]]).looks.slice(Math.round(200 / 16));
+    expect(sel.map((l) => [l.halo, l.dial])).toEqual(still.map((l) => [l.halo, l.dial]));
+    expect(sel.filter((l) => l.at - sel[0].at < 1200).every((l) => l.crown === 0)).toBe(true);
+    expect(looks[looks.length - 1].crown).toBe(1);
   });
 });
