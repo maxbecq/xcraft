@@ -1,10 +1,10 @@
 import { FACTIONS } from '../data';
 import { MAPS } from '../maps';
 import { FORFEIT_MS, readRoom } from '../net';
-import { connectGroup, Hub, keyOk, Spoke, takeKeys, type GroupStatus } from '../netmulti';
+import { connectGroup, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
-import { factions, MAP, page, params, PLAYER, slots } from './config';
+import { factions, GROUP_KEYS, MAP, page, params, PLAYER, slots } from './config';
 import { downloadReplay, type Replay } from './replay';
 
 /**
@@ -33,7 +33,7 @@ export class GroupGame {
     const room = readRoom(params.get('room') ?? '');
     const humans = slots.flatMap((s, i) => (s.control === 'net' ? [i] : []));
     // The seats' keys from the waiting room: the host has every guest's, a guest its own.
-    const keys = room ? takeKeys(room) : [];
+    const keys = GROUP_KEYS;
     const keysOk = humans.every((s) => s === 0 || (PLAYER !== 0 && s !== PLAYER) || keyOk(keys[s]));
     // The page's own seat played from here, the host's seat 0 too, the map one this build has and takes so many on.
     const why = !room ? "Ce lien ne contient pas de code de partie valide."
@@ -75,6 +75,7 @@ export class GroupGame {
     }
     if (status === 'ended')
       return detail === 'host-left' ? this.endNet('Partie interrompue', "L'hôte a quitté la partie.")
+        : detail === 'left' ? this.endNet('Partie terminée pour vous', 'Vous avez quitté la partie : une IA joue votre place.')
         : detail === 'desync' ? this.endNet('Partie terminée pour vous', "Votre partie ne correspondait plus à celle de l'hôte : une IA a pris votre place.")
         : this.endNet('Partie terminée pour vous', 'Votre connexion était trop lente ou coupée : une IA a pris votre place.');
     // Turned away once the match ran (a page reloaded, a seat already handed over): over for this page, said plainly.

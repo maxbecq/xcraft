@@ -112,7 +112,8 @@ export function takeKeys(room: string): string[] {
   }
   const hash = /^#k=([a-z0-9,]*)$/.exec(location.hash)?.[1];
   if (hash !== undefined) history.replaceState(null, '', location.pathname + location.search);
-  return (kept ?? hash ?? '').split(',');
+  // The address's own, when there is one: the latest launch's (an older one may still be kept, the new one not written).
+  return (hash ?? kept ?? '').split(',');
 }
 
 /** A seat's own orders, shaped as the host checks them and posted to the ticks they run at (net.ts Lockstep does the same). */
@@ -557,7 +558,10 @@ export function connectGroup(
   const began = performance.now();
   /** The host page met first, on a guest: the match is with it alone (none yet: still looking for it). */
   let hostPage = '';
+  /** A guest's call that found nobody: closed, and called again soon (set below). */
+  let unavailable = () => {};
   peer.on('error', (e) => {
+    if (e.type === 'peer-unavailable') unavailable();
     if (e.type === 'unavailable-id') set('error', 'Ce code de partie est déjà pris.');
     else if (e.type === 'invalid-id') set('error', 'Code de partie invalide : vérifiez le lien.');
     else if (e.type === 'browser-incompatible') set('error', 'Ce navigateur ne permet pas le jeu en ligne.');
@@ -582,8 +586,12 @@ export function connectGroup(
       setTimeout(() => c?.close(), 500); // its `out` goes first
     };
     const seatOf = (c: DataConnection) => [...conns].find(([, x]) => x === c)?.[0];
+    /** Each seat's latest channel asking for it (by its number): an older one finishing its proof late takes nothing. */
+    const latest = new Map<number, number>();
+    let channels = 0;
     peer.on('open', () => set('connected'));
     peer.on('connection', (c) => {
+      const number = ++channels;
       // A channel that never proves its seat goes.
       const lapse = setTimeout(() => seatOf(c) === undefined && c.close(), 8000);
       /** The seat this channel asks for, its page, and our challenge to it. */
@@ -599,16 +607,24 @@ export function connectGroup(
         if ('hi' in d && !asked) {
           if (d.v !== VERSION) return refuse('version');
           if (typeof d.hi !== 'string' || !/^[a-z0-9]{1,40}$/.test(d.hi) || !nonceOk(d.n) || !int(d.seat) || !keyOk(keys[d.seat])) return refuse('seat');
-          // A seat let go: why, so its page can say it (the `out` may have been lost in a cut).
-          if (!hub.has(d.seat)) return refuse(hub.outWhy(d.seat) ?? 'seat');
-          if (pages.has(d.seat) && pages.get(d.seat) !== d.hi) return refuse('taken');
           const ch = nonce();
-          asked = { seat: d.seat, page: d.hi, ch };
-          // We prove we hold the seat's key (a page squatting the code cannot), then the guest proves it.
-          void proof(keys[d.seat], d.n as string, 'h').then((pf) => sendOn(c, { ch, pf } satisfies GroupMessage));
+          const want = d.seat;
+          asked = { seat: want, page: d.hi, ch };
+          latest.set(want, number);
+          // We prove we hold the seat's key first (a page squatting the code cannot): the guest believes nothing else
+          // from this channel before. Then a seat let go says why (its `out` may have been lost), one held by another
+          // page says so, and otherwise the guest proves the key in turn.
+          const page = d.hi;
+          void proof(keys[want], d.n as string, 'h').then((pf) => {
+            sendOn(c, { ch, pf } satisfies GroupMessage);
+            if (!hub.has(want)) refuse(hub.outWhy(want) ?? 'seat');
+            else if (pages.has(want) && pages.get(want) !== page) refuse('taken');
+          });
         } else if ('pr' in d && asked && typeof d.pr === 'string') {
           const a = asked;
           void proof(keys[a.seat], a.ch, 'g').then((want) => {
+            // Only an open channel, and the latest to ask for this seat: a late proof never displaces a newer channel.
+            if (!c.open || latest.get(a.seat) !== number) return c.close();
             if (d.pr !== want || !hub.has(a.seat) || (pages.has(a.seat) && pages.get(a.seat) !== a.page)) return refuse('seat');
             clearTimeout(lapse);
             pages.set(a.seat, a.page);
@@ -655,6 +671,10 @@ export function connectGroup(
   let dialed = -Infinity;
   let pending = false;
   const key = keys[seat] ?? '';
+  unavailable = () => {
+    pending = false;
+    if (calling && calling !== conn) calling.close();
+  };
   const spoke = new Spoke(seat, seats, humans, (m) => sendOn(conn, m));
   const drop = (c: DataConnection) => {
     if (c === calling) pending = false;
@@ -678,19 +698,28 @@ export function connectGroup(
     const c = (calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' }));
     /** Our challenge to the host: it answers with the key's proof before ours goes (the key itself never does). */
     const n = nonce();
+    /** The other end proved the seat's key on this channel: only then is it our host, and its word believed. */
+    let proven = false;
     c.on('open', () => sendOn(c, { hi: me, seat, n, v: VERSION } satisfies GroupMessage));
+    // One message after the other, the proof's check (asynchronous) included: what follows it is read once it is known.
+    let queue = Promise.resolve();
     c.on('data', (d) => {
+      queue = queue.then(() => read(d)).catch(() => c.close());
+    });
+    const read = async (d: unknown) => {
       if (!fits(d)) return;
       if ('ch' in d) {
-        if (!nonceOk(d.ch) || typeof d.pf !== 'string') return;
-        const ch = d.ch;
-        const pf = d.pf;
-        void proof(key, n, 'h').then(async (want) => {
-          // Not the seat's key: a page squatting the code, not our host. Nothing of ours goes to it.
-          if (pf !== want) return c.close();
-          sendOn(c, { pr: await proof(key, ch, 'g') } satisfies GroupMessage);
-        });
-      } else if ('ok' in d) {
+        if (proven || !nonceOk(d.ch) || typeof d.pf !== 'string') return;
+        // Not the seat's key: a page squatting the code, not our host. Nothing of ours goes to it.
+        if (d.pf !== (await proof(key, n, 'h'))) return c.close();
+        proven = true;
+        sendOn(c, { pr: await proof(key, d.ch, 'g') } satisfies GroupMessage);
+      } else if ('no' in d && !proven) {
+        // Unproven: believed only before the match (another build, a bad link); in the match, a stranger's word.
+        c.close();
+        if (!hostPage) set('error', d.no === 'version' ? NO.version : NO.seat);
+      } else if (!proven) return c.close();
+      else if ('ok' in d) {
         if (typeof d.ok !== 'string' || !nonceOk(d.ok)) return c.close();
         if (hostPage && d.ok !== hostPage) {
           // Another host page under the same code (the host's page reloaded): not the match this page plays.
@@ -712,7 +741,7 @@ export function connectGroup(
         spoke.receive(d);
         if (spoke.ended) set('ended', spoke.ended);
       }
-    });
+    };
     c.on('close', () => drop(c));
     c.on('error', () => drop(c));
   };

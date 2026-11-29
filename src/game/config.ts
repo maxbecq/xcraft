@@ -2,6 +2,7 @@ import { type Faction } from '../data';
 import { DEFAULT_MAP, mapFile } from '../maps';
 import { seatsOf } from '../mappicker';
 import { readReplay, versionNote } from './replay';
+import { takeKeys } from '../netmulti';
 import { decodeSeats, seatOf } from './seats';
 import { asFaction, SCROLL, stored } from './settings';
 
@@ -15,6 +16,8 @@ export const page = { leaving: false };
 export const NET_ROLE = params.get('net');
 /** `?net=multi&room=…&seat=…&p=…&seed=…`: a game of 2 to 4 seats over the network (netmulti.ts), the host on seat 0. */
 export const MULTI = NET_ROLE === 'multi';
+/** A group game's seat keys (netmulti.ts), taken first thing: an address holding them (`#k=`) is cleaned before anything loads. */
+export const GROUP_KEYS = MULTI ? takeKeys(params.get('room') ?? '') : [];
 /** `?sandbox&camp=…&map=…&biome=…`: Bac à sable, one player alone on the map, no opponent, with test switches. */
 export const SANDBOX = params.has('sandbox') && !params.has('replay') && !NET_ROLE;
 export const ATTRACT = !params.has('spectate') && !params.has('play') && !params.has('replay') && !NET_ROLE && !SANDBOX;

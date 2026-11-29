@@ -92,7 +92,7 @@ describe('group game connections', () => {
     mock.net.hidden.clear();
   });
 
-  it('a page squatting the code never gets the seat’s key, nor any proof made with it', async () => {
+  it('a page squatting the code never gets the seat’s key, nor any proof made with it, nor is taken for the host', async () => {
     const key = newKey();
     const got: string[] = [];
     const squat = new mock.default('xcraft-groupe-PQRSTU');
@@ -110,6 +110,8 @@ describe('group game connections', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(got.length).toBeGreaterThan(0);
     expect(got.some((m) => m.includes(key) || m.includes('"pr"'))).toBe(false);
+    // Its `ok`, unproven, is not taken: no match with it.
+    expect(seen).not.toContain('connected');
     guest.leave();
     squat.destroy();
   });
