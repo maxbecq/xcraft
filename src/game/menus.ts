@@ -233,7 +233,7 @@ function importMap(file: File | undefined, s: Setup, done: () => void): void {
   );
 }
 
-function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' = 'map', sandbox = false): void {
+export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' = 'map', sandbox = false): void {
   const select = (key: string, options: Record<string, string>, now: string) =>
     `<select data-k="${key}">${Object.entries(options)
       .map(([v, label]) => `<option value="${v}"${v === now ? ' selected' : ''}>${label}</option>`)
@@ -283,10 +283,15 @@ function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' = 'map',
     menu.innerHTML = `<div class="setup-body"><h2>${title}</h2>
     ${compact ? '' : maps}
     ${seats}
-    <fieldset class="options"><legend>Partie</legend>
+    ${
+      // Only when it holds something (on a computer outside a watched game it was an empty frame, the legend alone).
+      compact || watching
+        ? `<fieldset class="options"><legend>Partie</legend>
       ${compact ? `<label>Carte <button type="button" data-m="maps" class="map-change">${chosen.name}</button></label>` : ''}
       ${watching ? `<label>Vitesse ${select('speed', { 1: '×1', 2: '×2', 4: '×4' }, String(s.speed))}</label>` : ''}
-    </fieldset>
+    </fieldset>`
+        : ''
+    }
     ${sandbox ? `<fieldset class="options"><legend>Options du bac à sable</legend>${Object.entries(SANDBOX_TOOLS).map(([k, label]) => `<label><input type="checkbox" data-sandbox="${k}"${sandboxPicked.has(k) ? ' checked' : ''}> ${label}</label>`).join('')}</fieldset>` : ''}</div>
     <div class="row setup-bar"><button data-m="back">Retour</button><button data-m="go" class="go">${watching ? 'Regarder' : 'Jouer'}</button></div>`;
   wireMaps(menu.querySelector<HTMLElement>('.maps'));

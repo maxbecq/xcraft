@@ -622,7 +622,7 @@ describe('AI Isdaris blind spots', () => {
   it('the Couloir temporel sends the reinforcements gathered by the Espion at home through to the one with the wave', () => {
     const w = createMatch(['isdaris', 'humains']);
     const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
-    w.players[0].upgrades.couloir = 1;
+    // No research asked for: the Couloir is the Espion's own power, and no building researches « couloir » (QA 0.9.196).
     // No robot near the rally point (the corridor would take it too).
     for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type === 'moissonneur') w.remove(e);
     w.tick = thinkTick(20);
@@ -654,6 +654,28 @@ describe('AI Isdaris blind spots', () => {
     // Through: by the far Espion's side of the map in 8 s, a walk of minutes (they then join the wave's attack).
     expect(w.tunnelOf(gate)?.crossed).toBeGreaterThanOrEqual(4);
     expect(crowd.filter((u) => u.hp > 0 && dist(u.x, u.y, scout.x, scout.y) < 20 * FP).length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('the Couloir temporel takes a Baliste and four Créatures (8 of supply, 5 crossings), not three', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
+    w.players[0].upgrades.couloir = 1;
+    for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type === 'moissonneur') w.remove(e);
+    w.tick = thinkTick(20);
+    const ai = new AI(w, 0);
+    const rally = (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(ob);
+    const gate = w.spawn('espion', 0, rally.x, rally.y);
+    gate.mana = 1e9;
+    // All five within its radius (ABILITIES.couloir.radius, on a ring round it).
+    const crowd = [0, 1, 2, 3, 4].map((i) => w.spawn(i ? 'creature' : 'baliste', 0, rally.x + Math.round(FP * Math.cos((i * 2 * Math.PI) / 5)), rally.y + Math.round(FP * Math.sin((i * 2 * Math.PI) / 5))));
+    const foe = [...w.entities.values()].find((e) => e.owner === 1 && e.type === 'conseil')!;
+    const scout = w.spawn('espion', 0, foe.x - 10 * FP, foe.y - 10 * FP);
+    const state = ai as unknown as { wave: Set<number>; waves: number; couloirRun: { ids: number[] } | null };
+    state.wave.add(scout.id);
+    for (let i = 0; i < 3; i++) state.wave.add(w.spawn('creature', 0, foe.x - (11 + i) * FP, foe.y - 11 * FP).id);
+    state.waves = 1;
+    expect(ai.think()).toContainEqual(expect.objectContaining({ kind: 'ability', name: 'couloir', target: scout.id }));
+    expect(state.couloirRun?.ids.sort()).toEqual(crowd.map((u) => u.id).sort());
   });
 
   it('the Rappel comes from the Obélisque, whatever other building has a power of its own', () => {

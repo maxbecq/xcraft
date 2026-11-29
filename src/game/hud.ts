@@ -29,6 +29,13 @@ const TUCK_MS = 2800;
 const DOUBLE_TAP_MS = 350;
 
 /** Resource bar, selection panel, command card, messages and building placement. */
+/**
+ * A HUD control has the keyboard's focus (a god's portrait, a button reached by Tab): Tab then moves it on instead of
+ * cycling a mixed selection (Codex 29/11: the selection cycled and the focus stayed put). A control just clicked with
+ * the mouse has no visible focus, and Tab still cycles.
+ */
+export const keyboardFocus = (t: EventTarget | null): boolean => t instanceof HTMLElement && t !== document.body && t.matches(':focus-visible');
+
 export class Hud {
   readonly bar = el('div', 'hud-bar');
   /** Bottom console: minimap slot, selection panel, command card. */
@@ -323,7 +330,7 @@ export class Hud {
       // Delete (Shift+Backspace on keyboards without it): the selected units' last queued order taken out.
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (!typing && !this.spectator && (e.key === 'Delete' || (e.key === 'Backspace' && e.shiftKey)) && unqueueLast(this)) return e.preventDefault();
-      const types = e.key === 'Tab' ? [...new Set(this.input.own().map((o) => o.type))] : [];
+      const types = e.key === 'Tab' && !keyboardFocus(e.target) ? [...new Set(this.input.own().map((o) => o.type))] : [];
       if (types.length > 1) {
         // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production; orders still go to
         // everyone, as in SC2);
