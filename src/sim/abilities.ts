@@ -328,8 +328,11 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     }
     if (!any) return false;
   } else if (name === 'couloir') {
-    // Couloir temporel (équilibreur 24/11): to another Espion of ours, any distance, for 30 s.
-    const other = [...this.entities.values()].find((o) => o !== e && o.owner === e.owner && o.type === 'espion' && o.hp > 0 && dist(o.x, o.y, x, y) <= o.radius + toFp(ab.radius!));
+    // Couloir temporel (équilibreur 24/11): to another Espion of ours, any distance, for 30 s. The one nearest the
+    // point, anywhere on the map (équilibreur 28/11: a flyer drawn above the ground was missed by a click on it).
+    const other = [...this.entities.values()]
+      .filter((o) => o !== e && o.owner === e.owner && o.type === 'espion' && o.hp > 0 && !o.inside)
+      .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!other) {
       this.say(e.owner, 'Visez un autre de vos Espions.');
       return true;

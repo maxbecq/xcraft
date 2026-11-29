@@ -591,8 +591,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // Attaque de singularité (équilibreur 24/11): the Druide's blow drains as much energy as it takes hit points (not
   // shield, Codex 26/11).
   if (e.type === 'druide' && t.mana > 0) t.mana = Math.max(0, t.mana - toFp(hp0 - Math.max(0, t.hp)));
-  // Disque tournoyant (équilibreur 24/11, after its research): 15 % of what the target took to the enemies round it.
-  if (e.type === 'discobole' && e.owner >= 0 && this.level(e.owner, 'disque')) {
+  // Disque tournoyant (équilibreur 24/11; built in, no research since 28/11): 15 % of what the target took to the enemies round it.
+  if (e.type === 'discobole' && e.owner >= 0) {
     const D = ABILITIES.disquetournoyant;
     const share = idiv(dealt * D.damage!, 100);
     if (share > 0)

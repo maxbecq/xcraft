@@ -200,3 +200,14 @@ Chaque dieu (et Gaïa) a son mana, sauf Thor (`none`, équilibreur 22/11/2026) :
 - Artefacterie : comme le Centre K, l'amélioration est donnée tout de suite au dieu visé, l'Artefacterie se reposant 10 s entre deux (XC.doc : « disponible 10 secondes après sa commande »).
 - Pluie de feu : dégâts aux bâtiments 25 / 34 / 50 % (`abilities.pluiedefeu.levels.building`, « -75 / -66 / -50 % »).
 
+
+## Réponse de l'équilibreur du 28/11/2026
+
+- Gaz : 2 puits d'énergie par base, départs et expansions, sur toutes les cartes (`wells` dans `src/maps/*.json`, et dans `tools/maps/asteroides.py` et `ville-nuit.py`). Le second puits est posé au bout du champ de minerai opposé au premier, sur le niveau du QG, hors du chemin QG–minerai. Carrefour : le puits unique de la principale, sur la diagonale, devient une paire symétrique (`[18, 11]`, `[11, 18]`), la carte devant rester symétrique par sa diagonale ; son centre partagé reste sans puits. Le centre d'Astéroïdes, qui n'en avait pas, en reçoit 2.
+- IA : les quatre camps prennent le second puits de leur principale tôt, sans attendre l'expansion (un extracteur par base d'abord, les autres dès le deuxième bâtiment de production, jamais sous une attaque de la base). Les puits de la naturelle sans QG ne sont pas encore pris : essayé, les Humains rasaient les Isdaris à 6 min 30 sur Origine et les Dieux sortaient moins de troupes à 9 min ; en attente des commentaires de l'équilibreur sur l'IA.
+- Créature : attaque 12, type « normal » : `vs` [12, 9, 9, 6, 3, 6] (BL, BA, M, MM, S, H). La classe H n'est pas donnée : 6, comme les autres attaques normales (Auxiliaire, Légionnaire, Drone de combat : H = MM).
+- Trône d'Altar Sargon : chaque capacité a sa propre recharge.
+- Mur d'énergie : gratuit (`energy` 0), recharge 150 s.
+- Couloir temporel : portée illimitée ; l'Espion visé est l'Espion à soi le plus proche du point, n'importe où sur la carte.
+- Espion isdaris : 200 minerais, 100 d'énergie.
+- Disque tournoyant : recherche supprimée ; le Chasseur discobole a la compétence d'office.

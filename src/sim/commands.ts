@@ -316,7 +316,7 @@ export function apply(this: World, c: Command): void {
       }
       // A building's power behind an extension (notice: the Orbe's Observatoire, the Trône's): one that carries it first.
       const unlocked = (b: Entity, name: string) => !this.needs(c.player, ABILITIES[name]?.research, b);
-      const ready = (b: Entity, name: string) => abilitiesOf(b.def as BuildingDef).includes(name) && cdOf(b, name) === 0;
+      const ready = (b: Entity, name: string) => abilitiesOf(b.def as BuildingDef).includes(name) && cdOf(b, name, this.tick) === 0;
       const named = c.name && (buildings.find((b) => ready(b, c.name!) && unlocked(b, c.name!)) ?? buildings.find((b) => ready(b, c.name!)));
       if (c.name && !named) {
         // A named unit ability: aimed ones by the ready caster nearest the point, the others by every ready caster.
@@ -333,7 +333,11 @@ export function apply(this: World, c: Command): void {
         if (ab.target !== 'point') return void casters.forEach((e) => this.cast(e, c.name));
         if (c.x === undefined || c.y === undefined || !casters.length) return;
         const [x, y] = onMap(this.map, c.x, c.y);
-        const e = casters.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+        casters.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
+        // Couloir temporel: the Espion clicked is the far end, not the caster (both picked, the nearest was the one aimed
+        // at, which found no other Espion there).
+        const aimed = c.name === 'couloir' ? [...this.entities.values()].filter((o) => o.owner === c.player && o.type === 'espion' && o.hp > 0 && !o.inside).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0] : undefined;
+        const e = casters.find((o) => o !== aimed) ?? casters[0];
         if (e.inside) {
           // From inside it cannot walk up: within reach of the shelter's edge, or not at all.
           const shelter = this.entities.get(e.inside)!;
@@ -433,7 +437,8 @@ export function apply(this: World, c: Command): void {
       }
       this.casts.push({ kind: kind === 'canonorbital' ? 'canonorbitalvise' : kind, x: ax, y: ay });
       this.players[c.player].energy -= ab.energy!;
-      b.abilityCd = ticks(ab.cooldown);
+      if (b.type === 'trone') b.spellCd[kind] = this.tick + ticks(ab.cooldown);
+      else b.abilityCd = ticks(ab.cooldown);
       return;
     }
   }

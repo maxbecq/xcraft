@@ -213,14 +213,14 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     expect(f0 - far.hp).toBe(10);
   });
 
-  it('Disque tournoyant: after its research, 15 % of the blow to the enemies round the target', () => {
+  it('Disque tournoyant: built in, no research (équilibreur 28/11), 15 % of the blow to the enemies round the target', () => {
     const w = isd();
     const disc = w.spawn('discobole', 0, 40 * FP, 40 * FP);
     const t = w.spawn('legionnaire', 1, 45 * FP, 40 * FP);
     const by = w.spawn('legionnaire', 1, 46 * FP, 40 * FP);
-    w.hit(disc, t, w.weapon(disc)!);
-    expect(by.hp).toBe(by.maxHp);
-    w.players[0].upgrades.disque = 1;
+    expect(w.players[0].upgrades.disque ?? 0).toBe(0);
+    expect(DEFS.disque).toBeUndefined();
+    expect((DEFS.nanoassembleur as BuildingDef).researches).not.toContain('disque');
     const before = t.hp;
     w.hit(disc, t, w.weapon(disc)!);
     expect(by.maxHp - by.hp).toBe(Math.max(1, Math.floor(((before - t.hp) * 15) / 100) - (DEFS.legionnaire as UnitDef).armor));
