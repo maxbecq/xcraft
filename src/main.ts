@@ -9,6 +9,7 @@ import { stageAttract } from './game/attract';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
 import { Input } from './game/input';
+import { interrupting } from './game/gods-interrupt';
 import { Minimap } from './minimap';
 import { Effects, FX_STYLE } from './render/effects';
 import { Marks } from './render/marks';
@@ -229,7 +230,7 @@ const units = new EntityRenderer(scene, map);
 units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as { size: number }).size);
 // Spectating (or a replay): every side is played by the computer, nobody else gives orders.
 const issue = (c: Command) => {
-  if (!SPECTATE) pending.push(c);
+  if (!SPECTATE) pending.push(interrupting(c, world, SCROLL.interrupt));
 };
 const input = new Input(world, map, PLAYER, {
   camera: () => rig.camera,
@@ -720,7 +721,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   }
   const k = field.dataset.k as keyof Controls | undefined;
   if (!k || !(k in SCROLL_BASE)) return false;
-  if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'mute') {
+  if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'mute' || k === 'interrupt') {
     SCROLL[k] = (field as HTMLInputElement).checked;
     document.body.classList.toggle('lcd', SCROLL.lcd && !(SCROLL.alt && !TOUCH));
     document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);

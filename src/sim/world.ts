@@ -262,17 +262,18 @@ export interface Player {
   forbid?: readonly string[];
 }
 
+/** `interrupt` (move, smart, patrol, attack): a busy god named gives up its queue, refunded, and obeys (Options). */
 export type Command =
-  | { player: number; kind: 'move'; ids: number[]; x: number; y: number; queue?: boolean }
+  | { player: number; kind: 'move'; ids: number[]; x: number; y: number; queue?: boolean; interrupt?: boolean }
   /** Right-click: move, gather, construct, return cargo or set a rally point, depending on the target. */
-  | { player: number; kind: 'smart'; ids: number[]; x: number; y: number; target?: number; queue?: boolean }
+  | { player: number; kind: 'smart'; ids: number[]; x: number; y: number; target?: number; queue?: boolean; interrupt?: boolean }
   /** The rally point of the selected producers (buildings, and Dieux gods, whose right click moves them), as `smart`'s. */
   | { player: number; kind: 'rally'; ids: number[]; x: number; y: number; target?: number }
   | { player: number; kind: 'stop'; ids: number[] }
   /** Hold position: stop, and from then on only shoot what comes within reach, never step out to chase. */
   | { player: number; kind: 'hold'; ids: number[] }
   /** Patrol between where each unit stands and (x, y), fighting what comes into sight on the way. */
-  | { player: number; kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
+  | { player: number; kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean; interrupt?: boolean }
   | { player: number; kind: 'build'; ids: number[]; type: string; tx: number; ty: number; queue?: boolean }
   | { player: number; kind: 'train'; ids: number[]; type: string; weapon?: string; slot?: number }
   /** Z: buys a weapon for each selected Tourelle or Assimilateur without one (Z.doc: « arme adaptable »). */
@@ -292,7 +293,7 @@ export type Command =
   /** Marché: sells some of one resource for some of the other. */
   | { player: number; kind: 'trade'; ids: number[]; sell: 'minerals' | 'energy' }
   /** Attack a target, or attack-move to a point when there is none. */
-  | { player: number; kind: 'attack'; ids: number[]; x: number; y: number; target?: number; queue?: boolean }
+  | { player: number; kind: 'attack'; ids: number[]; x: number; y: number; target?: number; queue?: boolean; interrupt?: boolean }
   /** Bac à sable only (a match with one player): one of its options turned on or off. Orders like any other, so a
    * replay plays them back. */
   | { player: number; kind: 'sandbox'; ids: number[]; tool: SandboxTool; on: boolean }

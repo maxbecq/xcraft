@@ -56,6 +56,30 @@ export function busy(this: World, e: Entity): boolean {
   return false;
 }
 
+/** What a busy god is doing, for the message. */
+export function busyWith(this: World, e: Entity): string {
+  return e.queue[0] === 'niveau' ? 'monte de niveau' : ARTEFACTS.includes(e.queue[0]) ? 'reçoit un artefact' : e.queue.length ? 'invoque' : 'élève un bâtiment';
+}
+
+/**
+ * An order that makes a unit walk or fight, given to busy gods (never silently dropped): with `interrupt` (Options),
+ * each gives up its queue, every item refunded as by Échap, and obeys; a building it raises still holds it. Otherwise,
+ * or still busy, one message names the first of them.
+ */
+export function busyGods(this: World, c: Command, units: Entity[], interrupt: boolean): void {
+  const gods = units.filter((e) => this.busy(e));
+  if (!gods.length) return;
+  if (interrupt) {
+    for (const g of gods) {
+      if (!g.queue.length) continue;
+      while (g.queue.length) this.apply({ player: c.player, kind: 'cancel', ids: [g.id] });
+      this.say(c.player, `${g.def.name} : file annulée et remboursée.`, 'done');
+    }
+  }
+  const still = gods.filter((e) => this.busy(e));
+  if (still.length) this.say(c.player, `${still[0].def.name} ${this.busyWith(still[0])} : ordre ignoré.${still[0].queue.length ? ' Échap pour annuler.' : ''}`);
+}
+
 export function apply(this: World, c: Command): void {
   // The same check as for the other side's orders and a replay's (sim/validate.ts): none accepts what another drops.
   if (!commandOk(c, true, true)) return;
@@ -65,6 +89,7 @@ export function apply(this: World, c: Command): void {
   if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'build' || c.kind === 'hold') {
     for (const e of units) e.stand = c.kind === 'hold';
   }
+  if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol') this.busyGods(c, units, !!c.interrupt);
   switch (c.kind) {
     case 'sandbox': {
       // Never in a real match: only a match with one player has these tools.
