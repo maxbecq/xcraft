@@ -25,6 +25,8 @@ export const HD_TYPES = [
   'archer', 'assassin', 'chimere', 'creature', 'druide', 'moissonneur', 'baton', 'rayon', 'marbre-isdaris',
   // Z: the three with a source above the shipped texture (1024 px, twice the 512 shipped)
   'barge', 'tourelle', 'zespion',
+  // Z buildings repainted from their painted picture: the 2048 px image the shipped 1024 one was cut from
+  'intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup',
 ];
 
 export function wantsHd(): boolean {

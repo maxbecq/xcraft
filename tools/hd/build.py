@@ -65,15 +65,28 @@ SOURCES = {
     'tourelle': '~/xcraft-3d/queue/done/z-tourelle-tour-v2.glb',
     'zespion': '~/Library/Application Support/Claude/side-session-notes/local_e63aee6d-4ca1-4eb8-a8b4-d79235446a7b/concepts-z/3d/espion-v2.glb',
 }
+# Z buildings repainted from their painted picture (the picture cast back onto the model from the game's camera, at
+# 2048 px; the shipped texture is that image at 1024): the image itself.
+Z = 'recherches-visuelles/isdaris-batiments/3d/blender-fable/z/textures/'
+SOURCES.update({'intelligence': Z + 'intelligence-v2.png', 'supreme': Z + 'supreme-v2.png', 'plateforme': Z + 'plateforme-v2.png',
+                'assimilateur': Z + 'assimilateur-v3.png', 'podsup': Z + 'podsup-v3.png'})
 
 
 def base_colour(path):
-    """The first embedded image of a .glb (Meshy and Rodin models carry the base colour only)."""
+    """The base colour image embedded in a .glb: the first textured material's (the shipped models also carry a
+    normal and a roughness map, often before it), else the first image."""
     b = open(path, 'rb').read()
     n = struct.unpack('<I', b[12:16])[0]
     j = json.loads(b[20:20 + n])
     start = 20 + n + 8
-    im = j['images'][0]
+    k = 0
+    for m in j.get('materials', []):
+        t = m.get('pbrMetallicRoughness', {}).get('baseColorTexture')
+        if t:
+            tex = j['textures'][t['index']]
+            k = tex.get('source', tex.get('extensions', {}).get('EXT_texture_webp', {}).get('source', 0))
+            break
+    im = j['images'][k]
     v = j['bufferViews'][im['bufferView']]
     o = start + v.get('byteOffset', 0)
     return b[o:o + v['byteLength']], im.get('mimeType', 'image/png')
@@ -96,6 +109,8 @@ def main():
             if rel.endswith('.py'):  # a recipe: Blender draws it at 2048 px
                 src = os.path.join(tmp, name + '.png')
                 subprocess.run([os.environ.get('BLENDER', '/Applications/Blender.app/Contents/MacOS/Blender'), '-b', '--factory-startup', '-P', os.path.join(repo, rel), '--', '2048', src], check=True, stdout=subprocess.DEVNULL)
+            elif rel.endswith('.png'):  # the 2048 px image itself
+                src = os.path.join(a.root, rel)
             else:
                 data, mime = base_colour(os.path.join(a.root, os.path.expanduser(rel)))
                 src = os.path.join(tmp, name + ('.jpg' if 'jpeg' in mime else '.png'))
