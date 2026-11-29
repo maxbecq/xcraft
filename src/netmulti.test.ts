@@ -277,7 +277,7 @@ describe('group lockstep, a host and its guests', () => {
   });
 
   it('a host asleep half a minute gives its guests ten seconds to call again; a seat really gone is still let go (Fable 29/11)', () => {
-    const back = (after: number | null) => {
+    const back = (after: number | null, other: number | null = null) => {
       let now = 0;
       const hub = new Hub([1, 2], 3, () => {}, () => now);
       for (let t = 0; t < START; t++) hub.step(t, []);
@@ -289,16 +289,18 @@ describe('group lockstep, a host and its guests', () => {
       now += LAG_MS + 1000; // asleep: nothing waits to be read, the guests cut and call again
       const woke = now;
       for (; now < woke + 15_000; now += 250) {
-        if (after !== null && now - woke === after) {
-          hub.reconnected(1);
-          hub.receive(1, { t: START + 1, c: [], a: START });
-        }
+        for (const [seat, at] of [[1, after], [2, other]] as const)
+          if (at !== null && now - woke === at) {
+            hub.reconnected(seat);
+            hub.receive(seat, { t: START + 1, c: [], a: START });
+          }
         hub.ready(START + 1);
         hub.poll();
       }
       return [hub.has(1), hub.has(2)];
     };
     expect(back(4000)).toEqual([true, false]); // seat 1 back after 4 s keeps its seat; seat 2 never back, let go
+    expect(back(2000, 4000)).toEqual([true, true]); // both call again within 2 to 4 s: nobody let go
     expect(back(null)).toEqual([false, false]);
   });
 
