@@ -74,7 +74,9 @@ const CROWN_SPACING = 0.22;
 const RIM_SPEED = 1;
 /** The dial once the selection's opening is over: held, fainter (the user's choice of 2026-11-29). */
 const DIAL_HELD = 0.5;
-/** How long the hover's crowns take to go out once the mouse leaves (ms). */
+/** How long the hover's crowns take to come in (no pop at the opening's end, the user's request of 2026-11-29) and to go
+ * out once the mouse leaves (ms). */
+const CROWN_IN_MS = 200;
 const CROWN_FADE_MS = 250;
 /** The halo round a ring of radius r: from the ring's line out to the ticks' end, so it spans the tick band at every
  * size (it was a fixed r + 0.3, the user's report of 2026-11-28). */
@@ -91,9 +93,10 @@ export interface RingState {
   hover?: boolean;
   /** When it was selected: its opening (dial, halo, flash) runs from then, whatever the mouse does. */
   since?: number;
-  /** The hover's crowns over a selected one: lit last when (held while the mouse stays), and whether they still are. */
-  ticksAt?: number;
+  /** The hover's crowns over a selected one: whether they are wanted, how lit (0 to 1), as of when. */
   replaying?: boolean;
+  crown?: number;
+  crownAt?: number;
 }
 /**
  * A ring's opacities this frame (dial, halo, core, crowns), its state moved on. Selected: the opening plays on its own
@@ -106,11 +109,13 @@ export interface RingState {
 const LOOK = { dial: 0, halo: 0, core: 0, crown: 0 };
 const setLook = (dial: number, halo: number, core: number, crown = 0) => ((LOOK.dial = dial), (LOOK.halo = halo), (LOOK.core = core), (LOOK.crown = crown), LOOK);
 export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: number, now: number, building: boolean): Readonly<typeof LOOK> {
-  if (picked && !u.picked) u.since = now;
+  if (picked && !u.picked) (u.since = now), (u.crown = 0);
   // Under the mouse once the opening is over, even if it never left after the click (the user's report of
   // 2026-11-29); a press's jitter falls inside the opening, whose clock the mouse never touches.
   u.replaying = picked && hover && now - (u.since ?? now) >= OPEN_MS;
-  if (u.replaying) u.ticksAt = now;
+  const dt = Math.min(50, now - (u.crownAt ?? now)); // a frame's worth at most: a ring hidden a while does not jump
+  u.crown = u.replaying ? Math.min(1, (u.crown ?? 0) + dt / CROWN_IN_MS) : Math.max(0, (u.crown ?? 0) - dt / CROWN_FADE_MS);
+  u.crownAt = now;
   u.picked = picked;
   u.hover = hover;
   if (!picked) return setLook(0, 0.4 * lit, Math.max(hover ? HOVER_CORE : 0, lit));
@@ -120,9 +125,8 @@ export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: num
   // flash of light: bright round a building, soft round a unit.
   const [flashWidth, flashPower] = building ? [170, 1] : [110, 0.4];
   const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
-  const crown = u.ticksAt === undefined ? 0 : Math.max(0, 1 - (now - u.ticksAt) / CROWN_FADE_MS);
   // The halo goes with the opening; the dial stays, fainter, and the ring itself settles a little dimmer.
-  return setLook(Math.max(0.6 * fresh, DIAL_HELD), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash, crown);
+  return setLook(Math.max(0.6 * fresh, DIAL_HELD), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash, u.crown);
 }
 /** Ticks closer than this many screen pixels along the rim fade out (they would shimmer), gone at the first. */
 const TICK_FADE: [number, number] = [2, 4];
@@ -1126,7 +1130,7 @@ export class EntityRenderer {
       if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
       const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
       v.ring.visible = picked || hover || lit > 0;
-      if (!v.ring.visible) (u.picked = u.hover = u.replaying = false); // its state follows while hidden too
+      if (!v.ring.visible) (u.picked = u.hover = u.replaying = false), (u.crown = 0); // its state follows while hidden too
       if (v.ring.visible) {
         const dial = v.ring.userData.dial as Mesh;
         const dialMat = dial.material as ShaderMaterial;

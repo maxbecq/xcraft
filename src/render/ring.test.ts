@@ -31,15 +31,26 @@ describe('the selection ring', () => {
     const after = looks[looks.length - 1];
     expect(before.crown).toBeCloseTo(0, 5);
     expect(inside.crown).toBeCloseTo(1, 5); // held while the mouse stays
+    // It came in over about 200 ms, not at once.
+    const entering = looks.filter((l) => l.at - looks[0].at >= 1400 && l.at - looks[0].at < 1600).map((l) => l.crown);
+    expect(entering[0]).toBeLessThan(0.15);
+    expect(entering.every((c, i) => i === 0 || c >= entering[i - 1])).toBe(true);
+    expect(entering[Math.round(100 / 16)]).toBeGreaterThan(0.3);
+    expect(entering[Math.round(100 / 16)]).toBeLessThan(0.7);
     expect(inside.halo).toBe(before.halo);
     expect(inside.dial).toBe(before.dial);
     expect(after.crown).toBeCloseTo(0, 5); // gone once it left
   });
-  it('the mouse kept on the one just clicked: no crowns during the opening, lit as soon as it is over', () => {
+  it('the mouse kept on the one just clicked: no crowns during the opening, fading in once it is over', () => {
     const { looks } = run([[false, true, 100], [true, true, 2000]]);
     const sel = looks.slice(Math.round(100 / 16));
+    const at = (ms: number) => sel[Math.round(ms / 16)].crown;
     expect(sel.filter((l) => l.at - sel[0].at < 1200).every((l) => l.crown === 0)).toBe(true);
-    expect(sel.filter((l) => l.at - sel[0].at >= 1216).every((l) => l.crown === 1)).toBe(true);
+    expect(at(1216)).toBeGreaterThan(0);
+    expect(at(1216)).toBeLessThan(0.2); // no pop at the opening's end
+    expect(at(1312)).toBeGreaterThan(0.3);
+    expect(at(1312)).toBeLessThan(0.7);
+    expect(sel.filter((l) => l.at - sel[0].at >= 1424).every((l) => l.crown === 1)).toBe(true);
   });
   it('a press jittering during the click: the opening runs on, the crowns light once it is over', () => {
     const { looks } = run([[false, true, 200], [true, true, 48], [true, false, 32], [true, true, 16], [true, false, 16], [true, true, 2000]]);
