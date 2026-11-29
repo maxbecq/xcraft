@@ -163,6 +163,45 @@ describe('service worker, two builds about', () => {
     expect(await sw.get('B', 'models/puits.glb')).toBe('puits v2');
   });
 
+  it('a page whose manifest came late is the one kept for offline, once its manifest is had', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    await sw.get('A', 'models/puits.glb');
+    d.tabs.delete('A');
+    d.deploy(N2, false); // the page is build 2, asset-manifest.json still build 1
+    await sw.open('B');
+    // Offline now: its manifest was never had, so build 1's page and files still go together.
+    d.site.down = true;
+    expect(await sw.open('C')).toContain(N1.id);
+    d.tabs.delete('C');
+    // Back online, the manifest comes at last, through a file of B's.
+    d.site.down = false;
+    d.deploy(N2);
+    d.clock.now += 11_000;
+    expect(await sw.get('B', 'models/puits.glb')).toBe('puits v2');
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(N2.id);
+    expect(await sw.get('D', 'models/puits.glb')).toBe('puits v2');
+  });
+
+  it('a page waiting for its manifest is not promoted over a newer one of the same address', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.deploy(N2, false);
+    await sw.open('B'); // build 2, waiting for its manifest
+    d.deploy(N1); // a rollback: build 1 again, with its manifest
+    await sw.open('A');
+    d.site.manifest = N2; // build 2's manifest shows up late all the same
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    d.site.down = true;
+    expect(await sw.open('E')).toContain(N1.id);
+  });
+
   it('remembers each tab’s build when the browser restarts the worker', async () => {
     const d = device();
     let sw = d.start();

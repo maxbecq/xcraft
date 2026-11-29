@@ -58,16 +58,17 @@ const switchedOff = () =>
 /** A worker the browser starts again has forgotten the kill switch: read once, before anything is written. */
 const checked = switchedOff().then((off) => (off ? kill() : undefined)).catch(() => {});
 
-/** { current: the build last loaded, clients: { <tab's id>: { build, at } } }, as kept on the disk. */
+/** { current: the build last loaded, clients: { <tab's id>: { build, at } }, waiting: { <page's address>: build } },
+ * as kept on the disk. `waiting`: the latest page of an address, kept aside until its build's manifest is had. */
 const state = (async () => {
   try {
     const kept = await caches.match(INDEX, { cacheName: META });
     const s = kept && (await kept.json());
-    if (s && s.clients && typeof s.clients === 'object') return s;
+    if (s && s.clients && typeof s.clients === 'object') return { waiting: {}, ...s };
   } catch {
     // unreadable: every tab is unknown again, served by the network until its page says its build
   }
-  return { current: '', clients: {} };
+  return { current: '', clients: {}, waiting: {} };
 })();
 
 /** One write after another, each with the state as it is then. */
@@ -99,7 +100,7 @@ self.addEventListener('message', (e) => {
   const id = e.source && e.source.id;
   if (killed || !id || typeof build !== 'string' || !/^[0-9a-f]{12}$/.test(build)) return;
   // Its manifest had now (and kept): the next visit may be offline.
-  e.waitUntil(state.then((s) => (assign(s, id, build), Promise.all([save(s), manifestFor(build)]))));
+  e.waitUntil(state.then((s) => (assign(s, id, build), Promise.all([save(s), manifestFor(build).then(() => promoting)]))));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -140,10 +141,17 @@ async function page(req, e) {
   const answer = res.redirected ? Response.redirect(res.url, 302) : res;
   if (plan === 'pass' || res.redirected) return answer;
   assign(s, tab, build);
+  const key = url0(req.url);
+  // This page is the latest of its address: one waiting for its manifest before it is dropped.
+  delete s.waiting[key];
   if (plan === 'adopt') {
     s.current = build;
     await learn(m);
-    e.waitUntil(keepPage(url0(req.url), res.clone(), build).then(prune));
+    e.waitUntil(keepPage(key, res.clone(), build).then(prune));
+  } else if (build && html) {
+    // Its manifest not had yet (a CDN still giving the previous one): kept aside, the one for offline once it is.
+    s.waiting[key] = build;
+    e.waitUntil(keepPage(waitingKey(key, build), res.clone(), build));
   }
   e.waitUntil(save(s));
   return answer;
@@ -158,6 +166,37 @@ async function kill() {
 
 /** A page's address without its query (a match's settings): one copy per page. */
 const url0 = (u) => u.split(/[?#]/)[0];
+
+/** The latest promotion, which the request that brought the manifest keeps the worker alive for. */
+let promoting = Promise.resolve();
+
+/** Where a page waiting for its build's manifest is kept meanwhile. */
+const waitingKey = (url, build) => `${url}?waiting=${build}`;
+
+/** `build`'s manifest is had at last: the pages kept aside for it, still the latest of their address, become the
+ * ones served offline, and it the build last loaded. */
+async function promote(build) {
+  const s = await state;
+  const urls = Object.keys(s.waiting).filter((u) => s.waiting[u] === build);
+  if (!urls.length) return;
+  await checked;
+  if (killed) return;
+  try {
+    const pages = await caches.open(PAGES);
+    for (const url of urls) {
+      const kept = await pages.match(waitingKey(url, build));
+      if (kept && s.waiting[url] === build) await pages.put(url, kept);
+      if (s.waiting[url] === build) delete s.waiting[url];
+      await pages.delete(waitingKey(url, build));
+    }
+  } catch {
+    // storage full: the previous page stays the one for offline
+    return;
+  }
+  s.current = build;
+  await save(s);
+  await prune();
+}
 
 const manifestKey = (build) => `${MANIFEST}?build=${build}`;
 
@@ -194,6 +233,7 @@ function manifestFor(build) {
       const m = await json(await fetch(MANIFEST, { cache: 'no-store' }));
       if (m && m.files && m.build === build) {
         await learn(m);
+        promoting = promote(build).catch(() => {});
         return m;
       }
     } catch {
@@ -226,6 +266,7 @@ async function asset(path, req, e) {
   // The manifest of the build this tab's page belongs to.
   const tab = s.clients[e.clientId];
   const hash = (await manifestFor(tab && tab.build)).files[path];
+  e.waitUntil(promoting);
   // Not listed, or no manifest to trust: from the server (revalidated, never the browser's possibly older copy).
   if (!hash || killed) {
     const net = fetch(req.url, { cache: 'no-cache' });
@@ -295,5 +336,7 @@ async function prune() {
   const pages = await caches.open(PAGES);
   const kept = [];
   for (const r of await pages.keys()) kept.push({ url: r.url, build: (await pages.match(r))?.headers.get(BUILD) });
-  for (const url of stalePages(s.current, kept)) await pages.delete(url);
+  // The pages waiting for their manifest stay, while still the latest of their address.
+  const waiting = Object.keys(s.waiting).map((u) => waitingKey(u, s.waiting[u]));
+  for (const url of stalePages(s.current, kept)) if (!waiting.includes(url)) await pages.delete(url);
 }
