@@ -1529,6 +1529,9 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
   body.touch.z.lcd.gaucher:not(.alt) .tools { direction: ltr; }
   body.touch.z.lcd:not(.alt) .tools > * { direction: ltr; }
   body.touch.z.lcd:not(.alt) .tools .groups { display: contents; }
+  /* The production panel clear of both columns (in the zoomed panel's pixels: about 150 px on screen). */
+  body.touch.z.lcd:not(.alt) .prod-panel { max-width: calc(100 * var(--vw) - 160px); }
+  body.touch.z.lcd.gaucher:not(.alt) .prod-panel { left: 126px; }
   body.touch:not(.alt) .tools .tool[data-t="menu"] { position: static; min-width: 44px; min-height: 44px; padding: 2px 6px; font-size: 26px; }
   body.touch:not(.alt) .tools::-webkit-scrollbar { display: none; }
   body.touch:not(.alt) .tools .groups { flex-direction: column; gap: 4px; }
