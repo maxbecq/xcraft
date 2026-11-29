@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { type BuildingDef, DEFS, HQ_TYPES } from '../data';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
-import type { Command, Entity } from '../sim/world';
-import { ALERTS_KEPT, AlertLog, Cycler, cycleList, idleWorker, reachOf, subgroups, toSubgroup, whyNot } from './ergo';
+import type { Entity } from '../sim/world';
+import { ALERTS_KEPT, AlertLog, Cycler, cycleList, idleWorker, reachOf, subgroups, whyNot } from './ergo';
 
 const fake = (id: number) => ({ id }) as Entity;
 
@@ -84,18 +84,11 @@ describe('placement: reach and reason', () => {
   });
 });
 
-describe('Tab: the active kind’s orders', () => {
-  it('orders go to the active kind only; abilities, builds and rallies are left as they are', () => {
+describe('Tab: the selection’s kinds', () => {
+  it('each kind once with its count, in the selection’s order', () => {
     const w = createMatch(['humains', 'z']);
     const a = w.spawn('legionnaire', 0, 30 * FP, 30 * FP);
     const b = w.spawn('serf', 0, 31 * FP, 30 * FP);
-    const move: Command = { player: 0, kind: 'smart', ids: [a.id, b.id], x: 0, y: 0 };
-    expect(toSubgroup(move, null, w)).toBe(move);
-    expect(toSubgroup(move, 'legionnaire', w)).toEqual({ ...move, ids: [a.id] });
-    // The fighters' half of a right click (option « Clic droit = attaque ») when the workers are the active kind: dropped.
-    expect(toSubgroup({ player: 0, kind: 'attack', ids: [a.id], x: 0, y: 0 }, 'serf', w)).toBeNull();
-    const rally: Command = { player: 0, kind: 'rally', ids: [a.id, b.id], x: 0, y: 0 };
-    expect(toSubgroup(rally, 'legionnaire', w)).toBe(rally);
     expect(subgroups([a, b, w.spawn('serf', 0, 32 * FP, 30 * FP)])).toEqual([['legionnaire', 1], ['serf', 2]]);
   });
 });

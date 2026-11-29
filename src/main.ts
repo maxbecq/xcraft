@@ -8,7 +8,6 @@ import { CameraRig, MAX_VIEW } from './camera';
 import { stageAttract } from './game/attract';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
-import { toSubgroup } from './game/ergo';
 import { Input } from './game/input';
 import { Minimap } from './minimap';
 import { Effects, FX_STYLE } from './render/effects';
@@ -229,12 +228,8 @@ const minimap = new Minimap(map, rig, factions[PLAYER] === 'z' ? 210 : 164);
 const units = new EntityRenderer(scene, map);
 units.onBuilding = (e) => decor.hideUnder(e.tx, e.ty, (e.def as { size: number }).size);
 // Spectating (or a replay): every side is played by the computer, nobody else gives orders.
-// Tab picked a kind in a mixed selection: its orders go to that kind alone (ergo.ts).
 const issue = (c: Command) => {
-  // (Only while that kind is still in the selection: the card forgets it a frame later.)
-  const active = input.own().some((o) => o.type === hud.activeType) ? hud.activeType : null;
-  const sub = SPECTATE ? null : toSubgroup(c, active, world);
-  if (sub) pending.push(sub);
+  if (!SPECTATE) pending.push(c);
 };
 const input = new Input(world, map, PLAYER, {
   camera: () => rig.camera,

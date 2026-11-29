@@ -1,11 +1,11 @@
 /**
  * Ergonomics (study of 2026-11-29, points chosen by the user): the pure logic behind the base cycle, the alert history,
- * the placement's reason and reach, the sub-group orders and the idle workers. The interface's wiring is in hud-ergo.ts.
+ * the placement's reason and reach, the sub-group tabs and the idle workers. The interface's wiring is in hud-ergo.ts.
  * Nothing here changes the simulation: it only reads the world.
  */
 import { type BuildingDef, DEFS, HQ_TYPES, type UnitDef } from '../data';
 import { FP, dist } from '../sim/fixed';
-import type { Command, Entity, World } from '../sim/world';
+import type { Entity, World } from '../sim/world';
 
 /** Two presses this close are one double press (as for groups and units). */
 export const DOUBLE_MS = 350;
@@ -104,18 +104,8 @@ export function whyNot(world: World, type: string, tx: number, ty: number, playe
 
 // ---------------------------------------------------------------- sub-group orders (Tab)
 
-/** Orders that go to the active kind only once Tab picked one (abilities already do, hud-card.ts). */
-const SUB_ORDERS = new Set<Command['kind']>(['move', 'smart', 'stop', 'hold', 'patrol', 'attack']);
-
-/**
- * An order to the selection, kept to the active kind's units; null when none of them is in it (the option « Clic droit
- * = attaque » splits a right click in two, the fighters' attack and the others' move: only the active kind's goes).
- */
-export function toSubgroup(c: Command, active: string | null, world: World): Command | null {
-  if (!active || !SUB_ORDERS.has(c.kind)) return c;
-  const ids = c.ids.filter((id) => world.entities.get(id)?.type === active);
-  return !ids.length ? null : ids.length < c.ids.length ? { ...c, ids } : c;
-}
+// Orders (right click, move, attack, stop, hold, patrol) go to the whole selection whatever the tab, as in SC2: only
+// the abilities and the command card follow the active kind (hud-card.ts).
 
 /** The kinds of a selection with how many of each, in the order Tab goes through them. */
 export function subgroups(sel: readonly Entity[]): [string, number][] {

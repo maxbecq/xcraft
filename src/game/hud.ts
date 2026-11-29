@@ -319,7 +319,8 @@ export class Hud {
       if (!typing && !this.spectator && (e.key === 'Delete' || (e.key === 'Backspace' && e.shiftKey)) && unqueueLast(this)) return e.preventDefault();
       const types = e.key === 'Tab' ? [...new Set(this.input.own().map((o) => o.type))] : [];
       if (types.length > 1) {
-        // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production, its orders);
+        // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production; orders still go to
+        // everyone, as in SC2);
         // Shift + Tab, the one before.
         e.preventDefault();
         // After the last kind, back to everyone's commands together.
