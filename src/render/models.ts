@@ -990,7 +990,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
-              gltf.scene.add((await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-dress.glb`)).scene);
+              const dress = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-dress.glb`)).scene;
+              mergePlain(dress);
+              gltf.scene.add(dress);
             } catch {
               // not built yet: the bare Meshy model
             }
@@ -1071,8 +1073,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (type.startsWith('zw_')) {
           // A Z weapon module: the light wear of the Z machines it sits on, and only a faint rim (a strong warm one read as a
           // pale yellow outline round every module).
-          gltf.scene.traverse((o) => o instanceof Mesh && (weather(o.material as Material, 0.05), rimLight(o.material as Material, 0.1)));
           if (WEAPON_DISCS[type]) trimDisc(gltf.scene, WEAPON_DISCS[type]);
+          // Its plain parts as one mesh (the Mitrailleuse's seven materials, on every Drone de combat: two draws); the
+          // moving or looked-up parts (arm, saw, tools, lit rings) stay apart.
+          mergePlain(gltf.scene, /^(zw_(arm|saw|tool)|zring|zlens)/, 'zw', (m) => (weather(m, 0.05), rimLight(m, 0.1)));
+          gltf.scene.traverse((o) => o instanceof Mesh && (weather(o.material as Material, 0.05), rimLight(o.material as Material, 0.1)));
           templates.set(type, share(gltf.scene));
           return;
         }
@@ -1429,10 +1434,24 @@ function backBasket(character: Group, clips: AnimationClip[]): void {
     ];
     straps.add(new Mesh(new TubeGeometry(new CatmullRomCurve3(pts), 12, 0.006 * k, 4), leather));
   }
-  mergeByMaterial(carrier);
   mergeByMaterial(cargo);
-  mergeByMaterial(straps);
+  // The carrier and its straps (steel, brass, the cell's glow, leather) as one mesh in the carrier's space: one draw a
+  // pass instead of four, 20 to 40 Serfs a side. The load stays apart (shown only while it carries).
+  carrier.updateMatrixWorld(true);
+  straps.updateMatrixWorld(true);
+  const into = carrier.matrixWorld.clone().invert();
+  const pieces = carrier.children.filter((o): o is Mesh => o instanceof Mesh);
+  const one = oneSurface([...pieces.map((o): [Mesh, Matrix4] => [o, o.matrix]), ...straps.children.map((o): [Mesh, Matrix4] => [o as Mesh, into.clone().multiply(o.matrixWorld)])]);
+  if (one) {
+    carrier.remove(...pieces);
+    carrier.add(one);
+    straps.clear();
+  } else {
+    mergeByMaterial(carrier);
+    mergeByMaterial(straps);
+  }
   for (const part of [carrier, straps]) {
+    if (!part.children.length) continue;
     part.traverse((o) => {
       if (o instanceof Mesh) o.castShadow = true;
     });
@@ -1462,6 +1481,98 @@ function mergeByMaterial(group: Object3D): void {
     group.remove(...list);
     group.add(merged);
   }
+}
+
+const surfaceMaterials = new Map<string, MeshStandardMaterial>();
+/**
+ * A copy of the material keeps its shader and program key: a clone drops them, and a building site's cut copies
+ * (units.ts, prewarm.ts) then lost each vertex's colour, roughness, metalness and glow. Copies of copies too.
+ */
+function carryShader<M extends Material>(m: M): M {
+  const clone = m.clone.bind(m);
+  m.clone = () => carryShader(Object.assign(clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey }));
+  return m;
+}
+/**
+ * Parts of plain materials (a colour, roughness, metalness and glow each; no texture, no shader of their own) as one
+ * mesh: each part's colour carried by its vertices, its roughness, metalness and glow by an attribute, so every pixel
+ * is worked out as before in one draw a pass. Each part comes with the matrix that puts it in the merged mesh's space.
+ * A flat-shaded part keeps its facets (its normals baked flat); a double-sided one makes the whole mesh double-sided.
+ * The material's own emissive stays added on top, so a hit's flash (views.ts hitTint) still lights it.
+ * Undefined when a part's material is more than that: the caller keeps its meshes. `key` names a family of merged
+ * models sharing one material, which `dress` gives its shader hooks (weathering, rim) once.
+ */
+export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshStandardMaterial) => void): Mesh | undefined {
+  const plain = (m: Material | Material[]): m is MeshStandardMaterial =>
+    m instanceof MeshStandardMaterial && !m.map && !m.normalMap && !m.emissiveMap && !m.roughnessMap && !m.metalnessMap && !m.aoMap && !m.alphaMap && !m.transparent && m.visible && !Object.hasOwn(m, 'onBeforeCompile');
+  if (parts.length < 2 || !parts.every(([o]) => !(o instanceof SkinnedMesh) && plain(o.material))) return undefined;
+  const geos = parts.map(([o, matrix]) => {
+    const m = o.material as MeshStandardMaterial;
+    let g = o.geometry.clone().applyMatrix4(matrix);
+    g = g.index ? g.toNonIndexed() : g;
+    if (m.flatShading) g.computeVertexNormals(); // unindexed: each face's own normal
+    const n = g.getAttribute('position').count;
+    const vc = m.vertexColors ? (g.getAttribute('color') as BufferAttribute | undefined) : undefined;
+    const color = new Float32Array(n * 3);
+    const surface = new Float32Array(n * 4);
+    const glow = m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray();
+    for (let i = 0; i < n; i++) {
+      color.set([m.color.r * (vc ? vc.getX(i) : 1), m.color.g * (vc ? vc.getY(i) : 1), m.color.b * (vc ? vc.getZ(i) : 1)], i * 3);
+      surface.set([m.roughness, m.metalness, 0, 0], i * 4);
+    }
+    const out = new BufferGeometry();
+    out.setAttribute('position', g.getAttribute('position'));
+    out.setAttribute('normal', g.getAttribute('normal'));
+    out.setAttribute('color', new BufferAttribute(color, 3));
+    out.setAttribute('aSurface', new BufferAttribute(surface, 4));
+    out.setAttribute('aGlow', new BufferAttribute(new Float32Array(n * 3).map((_, i) => glow[i % 3]), 3));
+    return out;
+  });
+  const geo = mergeGeometries(geos);
+  if (!geo) return undefined;
+  const side = parts.some(([o]) => (o.material as Material).side === DoubleSide) ? DoubleSide : (parts[0][0].material as Material).side;
+  // One material per family and side: one program.
+  let material = surfaceMaterials.get(`${key}${side}`);
+  if (!material) {
+    // Its own roughness and metalness are unused: its shader reads each vertex's.
+    material = new MeshStandardMaterial({ vertexColors: true, side, roughness: 0.6, metalness: 0.4 });
+    material.name = 'surface';
+    dress?.(material);
+    const prev = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : undefined;
+    const prevKey = material.customProgramCacheKey.bind(material);
+    material.onBeforeCompile = (sh, r) => {
+      prev?.call(material, sh, r);
+      sh.vertexShader = `attribute vec4 aSurface;\nattribute vec3 aGlow;\nvarying vec4 vSurface;\nvarying vec3 vGlow;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = aSurface;\nvGlow = aGlow;')}`;
+      sh.fragmentShader = `varying vec4 vSurface;\nvarying vec3 vGlow;\n${sh.fragmentShader
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;')
+        // The glow times the material's colour (white): a corpse's grey copy (views.ts toCorpse) dims it with the rest.
+        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vGlow * diffuse;')}`;
+    };
+    material.customProgramCacheKey = () => `surface-${prevKey()}`;
+    surfaceMaterials.set(`${key}${side}`, carryShader(material));
+  }
+  const mesh = new Mesh(geo, material);
+  mesh.castShadow = parts.some(([o]) => o.castShadow);
+  mesh.receiveShadow = parts.some(([o]) => o.receiveShadow);
+  return mesh;
+}
+
+/**
+ * A static group's parts of plain materials (oneSurface) as one mesh at the group's origin; the team's parts
+ * (team, team_glow, team_canvas: model() swaps their materials), the textured ones and those under a node named by
+ * `keep` (parts that move or are looked up by name) stay apart.
+ */
+function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: MeshStandardMaterial) => void): void {
+  group.updateMatrixWorld(true);
+  const into = group.matrixWorld.clone().invert();
+  const kept = (o: Object3D | null): boolean => !!o && o !== group && (!!keep?.test(o.name) || kept(o.parent));
+  const meshes: Mesh[] = [];
+  group.traverse((o) => o instanceof Mesh && !(o instanceof SkinnedMesh) && !Array.isArray(o.material) && !o.children.length && !kept(o) && !/^team|^tag$|^meshy$/.test(o.material.name) && meshes.push(o));
+  const one = oneSurface(meshes.map((o) => [o, into.clone().multiply(o.matrixWorld)]), key, dress);
+  if (!one) return;
+  for (const o of meshes) o.removeFromParent();
+  group.add(one);
 }
 
 /**
