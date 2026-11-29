@@ -1500,6 +1500,8 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
     gap: 4px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
   }
   body.touch.gaucher:not(.alt) .tools { left: calc(6px + env(safe-area-inset-left)); right: auto; }
+  /* The Machines' LCD console stands taller than the others (sheet and minimap, commands below): stop above its tallest. */
+  body.touch.z.lcd:not(.alt) .tools { bottom: calc(30 * var(--vh) + 172px + env(safe-area-inset-bottom)); }
   body.touch:not(.alt) .tools .tool[data-t="menu"] { position: static; min-width: 44px; min-height: 44px; padding: 2px 6px; font-size: 26px; }
   body.touch:not(.alt) .tools::-webkit-scrollbar { display: none; }
   body.touch:not(.alt) .tools .groups { flex-direction: column; gap: 4px; }
