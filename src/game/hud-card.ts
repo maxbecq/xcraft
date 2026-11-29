@@ -89,7 +89,11 @@ export function pressButton(h: Hud, b: Button): void {
   }
   h.audio.play('click');
   anim(el?.classList.contains('off') ? 'denied' : 'pressed');
+  const bar = h.alt && !bubbleOf(h);
+  const menus = `${h.buildMenu}|${h.weaponMenu}|${h.subMenu?.kind}`;
   b.action();
+  // The alternative interface's bottom panel sinks once a choice is made in it; a list opened, Retour or Annuler is none.
+  if (bar) h.altGone = b.cmd !== 'annuler' && menus === `${h.buildMenu}|${h.weaponMenu}|${h.subMenu?.kind}`;
 }
 
 export function buttonsFor(h: Hud): Button[] {

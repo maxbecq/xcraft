@@ -28,7 +28,47 @@ let on = false;
 let altPicks = 0;
 let altHarvests = 0;
 
-/** Once a frame, before the card is drawn. */
+/** The selection and whether the bottom panel showed, last frame (slideAlt). */
+let slidSel = '';
+let slidShown = false;
+let slidGone = false;
+
+/**
+ * Once a frame, before the card is redrawn (it still holds last frame's buttons): the panel at the bottom and the
+ * bubble rise from the bottom of the screen and sink back there (the user's choice of 2026-11-29: they came from the
+ * middle and hid the view). They sink when another selection is made; the bottom panel also once a choice is made in
+ * it (a building to place, an order: hud-card.ts pressButton sets `altGone`), till the selection is clicked again.
+ * Without movement (prefers-reduced-motion) they only show and hide.
+ */
+export function slideAlt(h: Hud): void {
+  if (h.selKey !== slidSel || h.input.picks !== altPicks) h.altGone = false;
+  const gone = h.altGone && !bubbleOf(h);
+  const card = h.card;
+  const shown = !gone && card.childElementCount > 0;
+  const moved = h.selKey !== slidSel;
+  if (slidShown && (moved || gone) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // A copy of the panel as it was sinks away; the panel itself takes the new selection at once.
+    const ghost = card.cloneNode(true) as HTMLElement;
+    ghost.classList.remove('enter');
+    ghost.classList.add('leaving');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
+    setTimeout(() => ghost.remove(), 1000); // in case the animation never runs (a hidden tab)
+    card.after(ghost);
+  }
+  card.classList.toggle('gone', gone);
+  if (!gone && (moved || slidGone)) {
+    card.classList.remove('enter');
+    void card.offsetWidth; // restarts the animation
+    card.classList.add('enter');
+  }
+  slidSel = h.selKey;
+  slidShown = shown;
+  slidGone = gone;
+}
+
+/** Once a frame, after the card is drawn. */
 export function updateAlt(h: Hud): void {
   on = true;
   if (!h.spectator) h.prod.hidden = false; // the queues' column stays (none when watching, as before)
@@ -82,7 +122,9 @@ export function updateAlt(h: Hud): void {
 export function leaveAlt(h: Hud): void {
   if (!on) return;
   on = false;
-  h.card.classList.remove('bubble', 'below');
+  h.card.classList.remove('bubble', 'below', 'gone', 'enter');
+  h.altGone = false;
+  slidShown = slidGone = false;
   if (tail) tail.hidden = true;
   h.altSel = '';
   // The production panel as the player left it (F3).

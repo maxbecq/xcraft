@@ -1189,6 +1189,11 @@ body.z.lcd .hud-card .cmd:is(:hover, .vhover) :is(kbd, small) { color: #04120a; 
   body.z.lcd .hud-card { max-height: calc(34 * var(--vh)); min-width: 0; }
   body.z.lcd .console > .slot:not(.map-slot) { border-width: 7px; }
 }
+/* A phone on its side: the row of commands under the resources, not over them (QA 0.9.198: the clock and the
+   minerals hidden behind the groups). */
+@media (orientation: landscape) and (max-height: 560px) {
+  body.touch.z.lcd:not(.alt) .tools { top: calc(42px + env(safe-area-inset-top)); }
+}
 @media (orientation: portrait) and (max-width: 820px) {
   body.z.lcd .console { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto auto; align-items: end; }
   body.z.lcd .hud-card { grid-column: 1 / -1; width: auto; max-width: none; max-height: calc(30 * var(--vh)); }
@@ -1359,6 +1364,19 @@ body.alt .hud-card .cmd-group .cmd { flex: none; width: 56px; height: 52px; }
 /* The bubble's point, down to the building (an element of its own: the camps' skins clip the card's edges). */
 .bubble-tail.below { border: 10px solid transparent; border-top: 0; border-bottom-color: var(--amber); }
 body.alt .console > .hud-card.bubble.below { translate: -50% 0 !important; }
+/* The panel at the bottom and the bubble rise from the bottom of the screen and sink back there (game/hud-alt.ts
+   slideAlt; the user's choice of 2026-11-29: they came from the middle of the screen). A choice made in the bottom
+   panel sends it down till the selection is clicked again; `.leaving` is the copy of the last panel sinking away. */
+body.alt .console > .hud-card { transition: none; --sink: calc(100% + 24px); }
+body.alt .console > .hud-card.bubble { --sink: calc(calc(100 * var(--vh)) - var(--by, 0px) + 100%); }
+body.alt .console > .hud-card.gone:not(.bubble) { display: none !important; }
+body.alt .console > .hud-card.enter { animation: alt-rise 0.28s ease-out; }
+body.alt .console > .hud-card.leaving { pointer-events: none !important; animation: alt-sink 0.24s ease-in forwards; }
+@keyframes alt-rise { from { transform: translateY(var(--sink)); } }
+@keyframes alt-sink { to { transform: translateY(var(--sink)); } }
+@media (prefers-reduced-motion: reduce) { body.alt .console > .hud-card.enter { animation: none; } body.alt .console > .hud-card.leaving { display: none !important; } }
+/* No columns round the floating panels of the Dieux (backlog 137): they frame the console only. */
+body.alt.dieux .console > .hud-card::before { display: none; }
 .bubble-tail { position: fixed; z-index: 5; width: 0; height: 0; margin-left: -10px; border: 10px solid transparent; border-bottom: 0; border-top-color: var(--amber); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
 /* The build tree, as the Machines' LCD console draws it, in each camp's colours. */
 body.alt .console > .hud-card.tree { display: grid !important; justify-content: start; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; max-height: calc(46 * var(--vh)) !important; overflow: auto; padding: 10px 12px; }
@@ -1502,6 +1520,18 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
   body.touch.gaucher:not(.alt) .tools { left: calc(6px + env(safe-area-inset-left)); right: auto; }
   /* The Machines' LCD console stands taller than the others (sheet and minimap, commands below): stop above its tallest. */
   body.touch.z.lcd:not(.alt) .tools { bottom: calc(30 * var(--vh) + 172px + env(safe-area-inset-bottom)); }
+  /* Too short there for the 6 buttons in one column (QA 0.9.198 B1: the 2nd group cut, ≡ only by scrolling): a grid
+     that fills a second column, on the screen's side (rtl puts it at the left of the right edge's column). */
+  body.touch.z.lcd:not(.alt) .tools {
+    display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 44px); grid-auto-columns: max-content;
+    justify-items: center; align-content: start; direction: rtl; overflow: visible;
+  }
+  body.touch.z.lcd.gaucher:not(.alt) .tools { direction: ltr; }
+  body.touch.z.lcd:not(.alt) .tools > * { direction: ltr; }
+  body.touch.z.lcd:not(.alt) .tools .groups { display: contents; }
+  /* The production panel clear of both columns (in the zoomed panel's pixels: about 150 px on screen). */
+  body.touch.z.lcd:not(.alt) .prod-panel { max-width: calc(100 * var(--vw) - 160px); }
+  body.touch.z.lcd.gaucher:not(.alt) .prod-panel { left: 126px; }
   body.touch:not(.alt) .tools .tool[data-t="menu"] { position: static; min-width: 44px; min-height: 44px; padding: 2px 6px; font-size: 26px; }
   body.touch:not(.alt) .tools::-webkit-scrollbar { display: none; }
   body.touch:not(.alt) .tools .groups { flex-direction: column; gap: 4px; }
