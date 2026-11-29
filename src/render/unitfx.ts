@@ -144,7 +144,7 @@ function bubbles(): CanvasTexture {
 export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
   group.userData.noPick = true;
-  const [r, h, y] = [0.47, 0.39, 2.265]; // the tank's glass, a hair outside it
+  const [r, h, y] = [0.47, 0.64, 2.14]; // the tank's glass (from 1.82 to 2.46 up the model), a hair outside it
   const w = 2 * Math.PI * r;
   const tex = owned(bubbles().clone());
   tex.needsUpdate = true;
