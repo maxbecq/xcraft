@@ -55,7 +55,9 @@ Règle de l'arbre (dessin de la notice) : Gaïa → les trois dieux de rang 1 ; 
 
 Toutes ont la **Détection**.
 
-La notice fait bâtir le Temple de vénération par Thor, la Fontaine par Osiris et l'Artefacterie par Frigg. Depuis la réponse de l'équilibreur du 22 novembre 2026, c'est Gaïa qui bâtit le Temple de vénération, dès que Thor, Seth ou Apollon est là ; la Fontaine et l'Artefacterie restent à Osiris et Frigg. Le Temple primordial est dans la liste de Gaïa, sans menu « Avancé ».
+La notice fait bâtir le Temple de vénération par Thor, la Fontaine par Osiris et l'Artefacterie par Frigg. Depuis la réponse de l'équilibreur du 22 novembre 2026, c'est Gaïa qui bâtit le Temple de vénération, dès que Thor, Seth ou Apollon est là ; Depuis son mail du 28 novembre 2026, la Fontaine et l'Artefacterie passent aussi chez Gaïa, seule divinité constructrice. Le Temple primordial est dans la liste de Gaïa, sans menu « Avancé ».
+
+Même mail : un dieu qui invoque reste immobile et ne frappe pas, mais un ordre explicite de déplacement ou d'attaque met sa file en pause, sans perte (progression et prix gardés). Le bouton « Reprise de la production » la relance à tout moment. Sinon, elle reprend seule quand le dieu n'a plus d'ordre (déplacement fini, combat terminé) et qu'aucun ennemi n'est en vue autour de lui.
 
 | Dieu | Rang | Rôle | Invoque / construit | Capacités (notice) |
 |---|---|---|---|---|
@@ -66,9 +68,9 @@ La notice fait bâtir le Temple de vénération par Thor, la Fontaine par Osiris
 | **Odin** | 2 | commandant de mêlée | Nain, Corbeau, Drake | Aura de guerre (les troupes proches frappent plus fort), Foudre puissante (dégâts + étourdissement) |
 | **Athéna** | 2 | mêlée en armure d'or, soutien | Minotaure, Esprit (arbre) — Minotaure, Élémentaire (texte) | Aura de protection (dégâts subis réduits autour d'elle), Chouette (révèle une zone), Cri de guerre (dégâts des troupes très augmentés un moment) |
 | **Isis** | 2 | soigneuse, attaque symbolique, très endurante | Sphinx, Prêtresse | Soins divins (soin de groupe), Résurrection |
-| **Frigg** | 3 | mentaliste ; ignore le terrain (falaises, eau) | Nain, Walkyrie ; bâtit l’Artefacterie | Soumission divine (contrôle temporaire d'une unité ennemie), Voile de nuage (elle et les troupes proches invisibles longtemps) |
+| **Frigg** | 3 | mentaliste ; ignore le terrain (falaises, eau) | Nain, Walkyrie | Soumission divine (contrôle temporaire d'une unité ennemie), Voile de nuage (elle et les troupes proches invisibles longtemps) |
 | **Hadès** | 3 | attaque à distance très puissante | Minotaure, Titan | Rayon de mort (frappe toutes les unités ennemies en vue), Voyage souterrain (téléportation), Armée des enfers (fantômes invincibles temporaires) |
-| **Osiris** | 3 | mêlée lente, dévastatrice contre l'organique | Sphinx, Immortel ; bâtit la Fontaine d’eau du Nil | Aura putride (dégâts aux organiques proches), Nuée nauséabonde (essaim autour de lui, rend de la vie) |
+| **Osiris** | 3 | mêlée lente, dévastatrice contre l'organique | Sphinx, Immortel | Aura putride (dégâts aux organiques proches), Nuée nauséabonde (essaim autour de lui, rend de la vie) |
 
 ### 3.2 Unités invoquées
 
@@ -97,8 +99,8 @@ La notice fait bâtir le Temple de vénération par Thor, la Fontaine par Osiris
 | **Puits** | Gaïa | extraction d'énergie sur un gisement (comme la Mine) |
 | **Branche d'Yggdrasill** | Gaïa | population + attaque de mêlée ; évolue (ci-dessous) |
 | **Temple de vénération** | Thor | toutes les recherches (la notice l'appelle aussi « Autel », voir questions) |
-| **Fontaine d’eau du Nil** | Osiris | régénération rapide des organiques alliés proches (Aura de soin) |
-| **Artefacterie** (unique) | Frigg | améliorations des dieux, où qu'ils soient : Force, Résistance, Agilité, Vitesse ; 4 au total par dieu, cumulables |
+| **Fontaine d’eau du Nil** | Gaïa (Osiris requis) | régénération rapide des organiques alliés proches (Aura de soin) |
+| **Artefacterie** (unique) | Gaïa (Frigg requise) | améliorations des dieux, où qu'ils soient : Force, Résistance, Agilité, Vitesse ; 4 au total par dieu, cumulables |
 | **Temple primordial** (unique) | Gaïa | charge les sorts ultimes |
 
 **Branche d'Yggdrasill**, trois formes (flèches vertes de l'arbre) :

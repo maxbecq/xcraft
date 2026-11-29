@@ -12,12 +12,12 @@ const int = (v: unknown): v is number => Number.isSafeInteger(v) && Math.abs(v a
 const word = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 40;
 /** Each order's fields by kind (mirrors `Command` in sim/world.ts): n a whole number, s a short string, b a flag, ? optional. */
 const FIELDS: Record<string, Record<string, string>> = {
-  move: { x: 'n', y: 'n', queue: 'b?', interrupt: 'b?' },
-  smart: { x: 'n', y: 'n', target: 'n?', queue: 'b?', interrupt: 'b?' },
+  move: { x: 'n', y: 'n', queue: 'b?' },
+  smart: { x: 'n', y: 'n', target: 'n?', queue: 'b?' },
   rally: { x: 'n', y: 'n', target: 'n?' },
   stop: {},
   hold: {},
-  patrol: { x: 'n', y: 'n', queue: 'b?', interrupt: 'b?' },
+  patrol: { x: 'n', y: 'n', queue: 'b?' },
   build: { type: 's', tx: 'n', ty: 'n', queue: 'b?' },
   train: { type: 's', weapon: 's?', slot: 'n?' },
   arm: { weapon: 's' },
@@ -27,7 +27,8 @@ const FIELDS: Record<string, Record<string, string>> = {
   unload: { unit: 'n?' },
   ability: { x: 'n?', y: 'n?', name: 's?' },
   trade: { sell: 's' },
-  attack: { x: 'n', y: 'n', target: 'n?', queue: 'b?', interrupt: 'b?' },
+  attack: { x: 'n', y: 'n', target: 'n?', queue: 'b?' },
+  resume: {},
 };
 /** The Bac à sable's switches: one-player matches (and their replays) only, never online. */
 const SANDBOX_FIELDS = { tool: 's', on: 'b' };

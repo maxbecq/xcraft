@@ -617,7 +617,7 @@ export class AI {
       return !!b && !!(b.def as BuildingDef).energyRate;
     };
     const serfs = mine.filter((e) => e.type === f.worker && !works(e));
-    // Dieux: Gaïa places the buildings, Thor, Osiris and Frigg one each (notice); the gods stay home, out of the army.
+    // Dieux: Gaïa places every building (balance designer, mail of 2026-11-28); the gods stay home, out of the army.
     const builders = f.builder ? mine.filter((e) => e.type === f.builder || (e.def as UnitDef).builds) : serfs;
     const gods = mine.filter((e) => f.gods?.includes(e.type));
     // Invisible units (Isdaris Assassins) do not join waves: they raid the enemy workers on their own.
@@ -1470,8 +1470,9 @@ export class AI {
   }
 
   /**
-   * Doctrine: a god whose army fights, or whose base is raided, within `godsFight` tiles drops its queue (refunded: a god
-   * summoning cannot move) and joins the fight; it summons again once `godsCalm` seconds have passed without one.
+   * Doctrine: a god whose army fights, or whose base is raided, within `godsFight` tiles joins the fight: the attack
+   * pauses its queue, progress and price kept (balance designer, mail of 2026-11-28), and the simulation takes it up
+   * again once the fight is over (World.mayResume); it queues nothing more till `godsCalm` seconds have passed without one.
    * In AI against AI the gods spent most of their time summoning, rooted to the spot, while their army fought by them.
    */
   private godsJoin(ctx: Turn): void {
@@ -1489,7 +1490,6 @@ export class AI {
       const since = this.calmSince.get(g.id);
       if (since === undefined || w.tick - since >= ticks(d.godsCalm)) continue;
       this.fighting.add(g.id);
-      for (let i = 0; i < g.queue.length; i++) ctx.out.push({ player: this.player, kind: 'cancel', ids: [g.id] });
       // Not one badly hurt (tactics sends it home), nor one fighting already.
       if (!fights || g.hp * 2 <= g.maxHp || g.order?.kind === 'attack' || g.order?.kind === 'attackMove' || g.order?.kind === 'cast' || g.order?.kind === 'heal') continue;
       const e = near.reduce((a, b) => (dist(b.x, b.y, g.x, g.y) < dist(a.x, a.y, g.x, g.y) ? b : a));

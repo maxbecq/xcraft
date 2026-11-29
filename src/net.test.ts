@@ -27,6 +27,8 @@ describe('friend codes', () => {
 
 import { AI } from './ai/ai';
 import { blamesNetwork, commandOk, versionLapsed, Confirm, FORFEIT_MS, greeting, GUEST_WAITS_MS, Lockstep, START, type Message, waitVerdict } from './net';
+import type { Faction } from './data';
+import { FP } from './sim/fixed';
 import { fingerprint } from './sim/fingerprint';
 import { createMatch } from './sim/setup';
 import type { Command, World } from './sim/world';
@@ -48,11 +50,12 @@ interface Link {
  * draws a frame every 16 ms (a background one every 50 ms) and steps its simulation as the lockstep allows.
  * Returns both worlds and every tick's orders as each side carried them out.
  */
-function play(ticks: number, link: Link, orders?: (world: World, player: number) => Command[]) {
+function play(ticks: number, link: Link, orders?: (world: World, player: number) => Command[], factions: Faction[] = ['humains', 'isdaris'], setup?: (world: World) => void) {
   let now = 0;
   const queue: { at: number; to: number; m: Message }[] = [];
   const sides = [0, 1].map((player) => {
-    const world = createMatch(['humains', 'isdaris']);
+    const world = createMatch(factions);
+    setup?.(world);
     const lock: Lockstep = new Lockstep(player, (m) => {
       if (link.cut && now >= link.cut[0] && now < link.cut[1]) return;
       // Copied, as the wire would: the other side never shares our objects.
@@ -91,8 +94,9 @@ function play(ticks: number, link: Link, orders?: (world: World, player: number)
 }
 
 /** The same orders on a world of its own, with no network: what both sides should have reached. */
-function replay(log: [number, Command[]][], ticks: number) {
-  const world = createMatch(['humains', 'isdaris']);
+function replay(log: [number, Command[]][], ticks: number, factions: Faction[] = ['humains', 'isdaris'], setup?: (world: World) => void) {
+  const world = createMatch(factions);
+  setup?.(world);
   const at = new Map(log);
   while (world.tick < ticks) world.step(at.get(world.tick) ?? []);
   return world;
@@ -317,6 +321,37 @@ describe('lockstep between two browsers', () => {
     warn.mockRestore();
   });
 
+  it('keeps both games identical while gods pause and take up their summoning (balance designer, 2026-11-28)', () => {
+    // Each side's Thor summons, is sent off (paused), told to resume, sent to attack, and left to resume by itself.
+    const setup = (w: World) => {
+      for (const p of [0, 1]) {
+        const hq = [...w.entities.values()].find((e) => e.owner === p && e.type === 'asgaard')!;
+        w.players[p].minerals = 5000;
+        w.spawn('thor', p, hq.x + 6 * FP, hq.y);
+      }
+    };
+    const orders = (w: World, p: number): Command[] => {
+      const thor = [...w.entities.values()].find((e) => e.owner === p && e.type === 'thor');
+      if (!thor) return [];
+      const t = w.tick;
+      if (t === 10 || t === 12) return [{ player: p, kind: 'train', ids: [thor.id], type: 'nain' }];
+      if (t === 100 || t === 400) return [{ player: p, kind: 'move', ids: [thor.id], x: thor.x + 5 * FP, y: thor.y }];
+      if (t === 200) return [{ player: p, kind: 'resume', ids: [thor.id] }];
+      if (t === 300) return [{ player: p, kind: 'attack', ids: [thor.id], x: thor.x - 4 * FP, y: thor.y }];
+      return [];
+    };
+    const r = rng(13);
+    const factions: Faction[] = ['dieux', 'dieux'];
+    const [a, b] = play(800, { latency: () => 30 + r() * 120, lost: () => r() < 0.1 }, orders, factions, setup);
+    const given = a.log.flatMap(([, cmds]) => cmds);
+    for (const kind of ['move', 'resume', 'attack']) expect(given.some((c) => c.kind === kind), kind).toBe(true);
+    expect(a.log).toEqual(b.log);
+    expect(fingerprint(a.world)).toBe(fingerprint(b.world));
+    expect(fingerprint(replay(a.log, 800, factions, setup))).toBe(fingerprint(a.world));
+    expect(a.lock.desync).toBeNull();
+    expect(b.lock.desync).toBeNull();
+  });
+
   it('lets every kind of order a player gives through, and nothing malformed', () => {
     const ok = [
       { player: 0, kind: 'smart', ids: [1, 2], x: 1024, y: 2048, target: 7, queue: true },
@@ -335,6 +370,7 @@ describe('lockstep between two browsers', () => {
       { player: 0, kind: 'hold', ids: [1] },
       { player: 0, kind: 'unqueue', ids: [1, 2], slot: 1 },
       { player: 0, kind: 'unqueue', ids: [1], slot: -1 },
+      { player: 0, kind: 'resume', ids: [1] },
     ];
     for (const c of ok) expect(commandOk(JSON.parse(JSON.stringify(c))), c.kind).toBe(true);
     // As the HUD, the input and the AI build them, before any JSON: optional fields left undefined, Shift as a flag.

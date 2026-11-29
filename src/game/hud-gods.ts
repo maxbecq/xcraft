@@ -1,7 +1,7 @@
 /**
  * The gods' bar (Dieux, audit E1 of 2026-11-29): a row of portraits at the top of the screen, one per god of ours,
- * with its health, mana and level, what holds it (busy, fighting, idle, dead, coming back), a dot per spell (gold when
- * ready) and its mythology's ultimate charge. Pressed: the god is picked; pressed twice: the view goes to it. The same
+ * with its health, mana and level, what holds it (busy, paused, fighting, idle, dead, coming back), its summoning queue
+ * (balance designer, mail of 2026-11-28), a dot per spell (gold when ready) and its mythology's ultimate charge. Pressed: the god is picked; pressed twice: the view goes to it. The same
  * in the console, the experimental interface and on phones (smaller there, style.css .god-bar).
  */
 import { ABILITIES, DEFS, MYTHS, type Mythology, type UnitDef } from '../data';
@@ -24,10 +24,13 @@ export interface GodView {
   mana?: number;
   lvl: number;
   /** Shown under the portrait. */
-  state: 'busy' | 'fight' | 'idle' | 'move' | 'dead' | 'back';
+  state: 'busy' | 'paused' | 'fight' | 'idle' | 'move' | 'dead' | 'back';
   label: string;
   /** Each spell: its name and whether it can go now. */
   spells: { name: string; ready: boolean }[];
+  /** What it summons, in order, and how far along the first is (0 to 1). */
+  queue: string[];
+  done: number;
   /** The mythology's ultimate charge in %, none for Gaïa. */
   ult?: number;
 }
@@ -51,19 +54,21 @@ export function godViews(w: World, player: number, seen: Set<string>, pct: (m: M
     if (!e) {
       const back = w.respawns.find((r) => r.owner === player && r.type === type);
       const s = back ? Math.max(0, Math.ceil((back.at - w.tick) / ticks(1))) : 0;
-      return { type, id: 0, hp: 0, lvl: 1, state: back ? 'back' : 'dead', label: back ? `retour ${s} s` : 'mort', spells: [], ult };
+      return { type, id: 0, hp: 0, lvl: 1, state: back ? 'back' : 'dead', label: back ? `retour ${s} s` : 'mort', spells: [], ult, queue: [], done: 0 };
     }
     const mana = w.manaOf(e);
     const busy = w.busy(e);
     const k = e.order?.kind;
-    const state = busy ? 'busy' : k === 'attack' || k === 'attackMove' || k === 'cast' || e.cooldown > 0 ? 'fight' : !k && !e.queue.length ? 'idle' : 'move';
-    const label = busy ? w.busyWith(e) : state === 'fight' ? 'combat' : state === 'idle' ? 'inactif' : '';
+    const paused = e.paused && e.queue.length > 0;
+    const state = busy ? 'busy' : paused && !k ? 'paused' : k === 'attack' || k === 'attackMove' || k === 'cast' || e.cooldown > 0 ? 'fight' : !k && !e.queue.length ? 'idle' : 'move';
+    const label = busy ? w.busyWith(e) : state === 'fight' ? 'combat' : state === 'idle' ? 'inactif' : paused ? 'en pause' : '';
     const spells = w.abilitiesFor(e).filter((ab) => ab !== 'autosoin').map((ab) => {
       const a = ABILITIES[ab];
       const ready = w.ready(e, ab) && !w.needs(player, a.research) && (!a.ultimate || w.ultimateReady(player, a.ultimate));
       return { name: a.name, ready };
     });
-    return { type, id: e.id, hp: e.hp / e.maxHp, mana: mana ? e.mana / (mana[0] * FP) : undefined, lvl: e.lvl, state, label, spells, ult };
+    const done = e.queue.length ? 1 - e.trainLeft / w.trainTime(e, e.queue[0]) : 0;
+    return { type, id: e.id, hp: e.hp / e.maxHp, mana: mana ? e.mana / (mana[0] * FP) : undefined, lvl: e.lvl, state, label, spells, ult, queue: [...e.queue], done };
   });
 }
 
@@ -101,7 +106,7 @@ export function updateGods(h: Hud): void {
   const views = godViews(h.world, h.player, seen, (m) => ultimatePct(h, m));
   bar.hidden = !views.length;
   const pct = (v: number) => Math.round(v * 100);
-  const key = views.map((v) => `${v.type}${v.id}${pct(v.hp)}/${v.mana === undefined ? '' : pct(v.mana)}/${v.lvl}${v.state}${v.label}${v.spells.map((s) => +s.ready).join('')}/${v.ult ?? ''}${h.input.selected.has(v.id)}`).join('|');
+  const key = views.map((v) => `${v.type}${v.id}${pct(v.hp)}/${v.mana === undefined ? '' : pct(v.mana)}/${v.lvl}${v.state}${v.label}${v.spells.map((s) => +s.ready).join('')}/${v.ult ?? ''}${v.queue.join()}${pct(v.done)}${h.input.selected.has(v.id)}`).join('|');
   if (key === lastKey) return;
   lastKey = key;
   bar.innerHTML = views
@@ -115,6 +120,7 @@ export function updateGods(h: Hud): void {
         <span class="pic">${img(v.type, name)}<b class="lvl">${v.id ? v.lvl : ''}</b></span>
         <span class="bars"><span class="hp"><i style="width:${pct(v.hp)}%"></i></span>${v.mana === undefined ? '' : `<span class="mana"><i style="width:${pct(v.mana)}%"></i></span>`}${v.ult === undefined ? '' : `<span class="ult${v.ult >= 100 ? ' full' : ''}"><i style="width:${Math.min(100, v.ult)}%"></i></span>`}</span>
         <span class="spells">${dots}</span>
+        ${v.queue.length ? `<span class="queue${v.state === 'paused' || v.label === 'en pause' ? ' paused' : ''}">${v.queue.map((t, i) => `<span title="${DEFS[t].name}">${img(t, DEFS[t].name)}${i ? '' : `<i style="width:${pct(v.done)}%"></i>`}</span>`).join('')}</span>` : ''}
         <em>${v.label}</em>
       </button>`;
     })

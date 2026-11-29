@@ -58,14 +58,17 @@ export function updatePanel(h: Hud): void {
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
     html += `<div class="info">${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
   }
-  if (e.def.kind === 'building') {
+  // A god's summoning too (balance designer, mail of 2026-11-28: « faire apparaître la file de production »).
+  if (e.def.kind === 'building' || e.queue.length) {
     const def = e.def as BuildingDef;
     // Construction or production: a block of its own, set beside the rest on wide screens.
-    if (e.buildLeft > 0) {
+    if (e.def.kind === 'building' && e.buildLeft > 0) {
       html += `<div class="prod">${progress('Construction', 1 - e.buildLeft / ticks(def.buildTime))}</div>`;
     } else if (e.queue.length) {
       const first = DEFS[e.queue[0]] as UnitDef | UpgradeDef;
-      html += `<div class="prod">${progress(first.name, 1 - e.trainLeft / ticks(first.buildTime))}`;
+      // A god's time is its level's (World.trainTime); paused, it says so.
+      const total = e.def.kind === 'unit' ? h.world.trainTime(e, e.queue[0]) : ticks(first.buildTime);
+      html += `<div class="prod">${progress(`${first.name}${e.paused ? ' (en pause)' : ''}`, 1 - e.trainLeft / total)}`;
       // Miniportail: the second line, on the unit second in the queue.
       if (e.trainLeft2) html += progress(DEFS[e.queue[1]].name, 1 - e.trainLeft2 / h.world.trainTime(e, e.queue[1]));
       // Each one in the queue: a click (or a tap) takes it out, refunded.

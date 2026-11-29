@@ -54,7 +54,6 @@ export function controlFields(inMatch: boolean): string {
   if (TOUCH) return `${sound}<fieldset class="options"><legend>Interface</legend>
       <label><input type="checkbox" data-k="armytap"${SCROLL.armytap ? ' checked' : ''}> Tap sur une unité de combat : toute l’armée à l’écran ; double tap : cette unité seule</label>
       <label><input type="checkbox" data-k="tactile"${SCROLL.tactile ? ' checked' : ''}> Essai : menu en étoile à l'appui long sur une unité ou un bâtiment, actions rapides en bas</label>
-      <label><input type="checkbox" data-k="interrupt"${SCROLL.interrupt ? ' checked' : ''}> Dieux : un ordre de déplacement ou d’attaque à un dieu qui invoque annule sa file (remboursée) et il obéit</label>
       <label><input type="checkbox" data-k="tuck"${SCROLL.tuck ? ' checked' : ''}> Replier les panneaux : la fiche et les commandes glissent vers le bas après quelques secondes, la languette ▲ les rappelle</label>
     </fieldset>`;
   return `${sound}<fieldset class="options"><legend>Défilement par les bords</legend>
@@ -71,7 +70,6 @@ export function controlFields(inMatch: boolean): string {
       <label><span class="switch"><input type="checkbox" data-k="alt"${SCROLL.alt ? ' checked' : ''}><span></span></span> Gameplay expérimental : sans console, commandes au-dessus du bâtiment, files de production à gauche</label>
       ${check('grid', `Raccourcis en grille : la place du bouton (${navigator.language?.startsWith('fr') ? 'A Z E R / Q S D F / W X C V' : 'Q W E R / A S D F / Z X C V'}) plutôt que la lettre de son nom`, ` data-classic${SCROLL.alt ? ' hidden' : ''}`)}
       ${check('army', 'Clic sur une unité de combat : toute l’armée à l’écran ; double clic : cette unité seule', ` data-experimental${SCROLL.alt ? '' : ' hidden'}`)}
-      <label><input type="checkbox" data-k="interrupt"${SCROLL.interrupt ? ' checked' : ''}> Dieux : un ordre de déplacement ou d’attaque à un dieu qui invoque annule sa file (remboursée) et il obéit</label>
       ${check('rattack', 'Clic droit = attaque : les unités de combat (pas les ouvriers) attaquent en chemin, ou attaquent l’unité visée')}
       ${check('rapid', 'Lancer rapide : la touche d’une capacité la lance tout de suite sous le curseur, sans second clic ; maintenue, elle enchaîne sur les lanceurs suivants')}
     </fieldset>

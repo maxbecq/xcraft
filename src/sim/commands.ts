@@ -31,7 +31,10 @@ export function artefacts(this: World, g: Entity): number {
 export function enqueue(this: World, b: Entity, type: string, kit = ''): void {
   b.queue.push(type);
   b.kits.push(kit);
-  if (b.queue.length === 1) b.trainLeft = this.trainTime(b, type);
+  if (b.queue.length === 1) {
+    b.trainLeft = this.trainTime(b, type);
+    b.paused = false; // a new queue: not the one paused before
+  }
   // A god summoning or going up a level stops where it stands.
   if (this.busy(b) && b.order && STILL.has(b.order.kind)) this.setOrder(b, null);
 }
@@ -49,35 +52,30 @@ const STILL = new Set(['move', 'attack', 'attackMove', 'follow', 'enter', 'build
 export function busy(this: World, e: Entity): boolean {
   const d = e.def as UnitDef;
   if (!d.unique || d.faction !== 'dieux' || !d.levels || e.type === 'gaia') return false;
-  if (e.queue.length) return true;
+  if (e.queue.length) return !e.paused;
   const b = e.raising ? this.entities.get(e.raising) : undefined;
   if (b && b.hp > 0 && b.buildLeft > 0) return true;
   e.raising = 0;
   return false;
 }
 
+/**
+ * A paused god takes its summoning up again by itself (balance designer, mail of 2026-11-28: « dès que la divinité a
+ * terminé son déplacement ET/OU que plus aucun ennemi n'est visible »): once it has no order left (its move done, its
+ * fight over) and no enemy it sees stands within its sight. With enemies in sight it stays free, to fight them.
+ */
+export function mayResume(this: World, e: Entity): void {
+  if (!e.queue.length) return void (e.paused = false);
+  if (e.order || e.next.length) return;
+  const sight = (e.def as UnitDef).sight * FP;
+  for (const t of this.around(e.x, e.y, sight))
+    if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && dist(t.x, t.y, e.x, e.y) <= sight && this.sees(e.owner, t)) return;
+  e.paused = false;
+}
+
 /** What a busy god is doing, for the message. */
 export function busyWith(this: World, e: Entity): string {
   return e.queue[0] === 'niveau' ? 'monte de niveau' : ARTEFACTS.includes(e.queue[0]) ? 'reçoit un artefact' : e.queue.length ? 'invoque' : 'élève un bâtiment';
-}
-
-/**
- * An order that makes a unit walk or fight, given to busy gods (never silently dropped): with `interrupt` (Options),
- * each gives up its queue, every item refunded as by Échap, and obeys; a building it raises still holds it. Otherwise,
- * or still busy, one message names the first of them.
- */
-export function busyGods(this: World, c: Command, units: Entity[], interrupt: boolean): void {
-  const gods = units.filter((e) => this.busy(e));
-  if (!gods.length) return;
-  if (interrupt) {
-    for (const g of gods) {
-      if (!g.queue.length) continue;
-      while (g.queue.length) this.apply({ player: c.player, kind: 'cancel', ids: [g.id] });
-      this.say(c.player, `${g.def.name} : file annulée et remboursée.`, 'done');
-    }
-  }
-  const still = gods.filter((e) => this.busy(e));
-  if (still.length) this.say(c.player, `${still[0].def.name} ${this.busyWith(still[0])} : ordre ignoré.${still[0].queue.length ? ' Échap pour annuler.' : ''}`);
 }
 
 export function apply(this: World, c: Command): void {
@@ -89,7 +87,9 @@ export function apply(this: World, c: Command): void {
   if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'build' || c.kind === 'hold') {
     for (const e of units) e.stand = c.kind === 'hold';
   }
-  if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol') this.busyGods(c, units, !!c.interrupt);
+  // An explicit move or attack (balance designer, mail of 2026-11-28): a god summoning stops, its queue paused, progress
+  // and price kept; it walks or fights, then takes the summoning up again (mayResume) or at « Reprise de la production ».
+  if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol') for (const e of units) if (e.queue.length && this.busy(e)) e.paused = true;
   switch (c.kind) {
     case 'sandbox': {
       // Never in a real match: only a match with one player has these tools.
@@ -279,6 +279,15 @@ export function apply(this: World, c: Command): void {
       else if (lacking) this.say(c.player, lacking);
       return;
     }
+    case 'resume':
+      // « Reprise de la production »: it stops where it stands and summons again.
+      for (const e of units)
+        if (e.paused) {
+          e.paused = false;
+          e.next = [];
+          if (e.order && STILL.has(e.order.kind)) this.setOrder(e, null);
+        }
+      return;
     case 'cancel':
       for (const b of mine) {
         if (b.def.kind !== 'building' && !(b.def as UnitDef).trains) continue;
@@ -381,6 +390,8 @@ export function apply(this: World, c: Command): void {
           if (!this.castAt(e, c.name, x, y)) this.say(c.player, `${ab.name} : rien à viser ici.`);
           return;
         }
+        // A god summoning casts nothing (balance designer 2026-11-22): said, not dropped silently.
+        if (this.busy(e)) return void this.say(c.player, `${e.def.name} ${this.busyWith(e)} : déplacez-le d'abord pour lancer un sort.`);
         return void this.setOrder(e, { kind: 'cast', ability: c.name, x, y });
       }
       for (const e of units) this.cast(e);

@@ -126,6 +126,11 @@ export interface Entity {
   trainLeft2: number;
   /** A god: the building it is raising (balance designer 2026-11-22: it stands still till the building is up). */
   raising: number;
+  /**
+   * A god whose summoning is paused (balance designer, mail of 2026-11-28): an explicit move or attack interrupts it,
+   * progress and price kept; « Reprise de la production » or the end of its move with no enemy in sight resumes it.
+   */
+  paused: boolean;
   /** A healer whose automatic Soin is switched off (it heals only when told). */
   autoOff: boolean;
   rally: { x: number; y: number } | null;
@@ -262,18 +267,17 @@ export interface Player {
   forbid?: readonly string[];
 }
 
-/** `interrupt` (move, smart, patrol, attack): a busy god named gives up its queue, refunded, and obeys (Options). */
 export type Command =
-  | { player: number; kind: 'move'; ids: number[]; x: number; y: number; queue?: boolean; interrupt?: boolean }
+  | { player: number; kind: 'move'; ids: number[]; x: number; y: number; queue?: boolean }
   /** Right-click: move, gather, construct, return cargo or set a rally point, depending on the target. */
-  | { player: number; kind: 'smart'; ids: number[]; x: number; y: number; target?: number; queue?: boolean; interrupt?: boolean }
+  | { player: number; kind: 'smart'; ids: number[]; x: number; y: number; target?: number; queue?: boolean }
   /** The rally point of the selected producers (buildings, and Dieux gods, whose right click moves them), as `smart`'s. */
   | { player: number; kind: 'rally'; ids: number[]; x: number; y: number; target?: number }
   | { player: number; kind: 'stop'; ids: number[] }
   /** Hold position: stop, and from then on only shoot what comes within reach, never step out to chase. */
   | { player: number; kind: 'hold'; ids: number[] }
   /** Patrol between where each unit stands and (x, y), fighting what comes into sight on the way. */
-  | { player: number; kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean; interrupt?: boolean }
+  | { player: number; kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
   | { player: number; kind: 'build'; ids: number[]; type: string; tx: number; ty: number; queue?: boolean }
   | { player: number; kind: 'train'; ids: number[]; type: string; weapon?: string; slot?: number }
   /** Z: buys a weapon for each selected Tourelle or Assimilateur without one (Z.doc: « arme adaptable »). */
@@ -293,13 +297,15 @@ export type Command =
   /** Marché: sells some of one resource for some of the other. */
   | { player: number; kind: 'trade'; ids: number[]; sell: 'minerals' | 'energy' }
   /** Attack a target, or attack-move to a point when there is none. */
-  | { player: number; kind: 'attack'; ids: number[]; x: number; y: number; target?: number; queue?: boolean; interrupt?: boolean }
+  | { player: number; kind: 'attack'; ids: number[]; x: number; y: number; target?: number; queue?: boolean }
   /** Bac à sable only (a match with one player): one of its options turned on or off. Orders like any other, so a
    * replay plays them back. */
   | { player: number; kind: 'sandbox'; ids: number[]; tool: SandboxTool; on: boolean }
   /** An ability used on its own or not (Soin, Réanimation), for the units named that have it. */
   /** The player gives up. Only the AI sends it; a network game refuses it (net.ts has no fields for it). */
-  | { player: number; kind: 'resign'; ids: number[] };
+  | { player: number; kind: 'resign'; ids: number[] }
+  /** Dieux: « Reprise de la production », each god named whose summoning is paused takes it up again, where it stands. */
+  | { player: number; kind: 'resume'; ids: number[] };
 
 export type SandboxTool = 'unlimited' | 'instant' | 'reveal';
 
@@ -449,7 +455,7 @@ export class World {
       speed: def.kind === 'unit' ? speedPerTick(def.speed) : 0, vel: 0, movedTick: -1, next: [],
       hp: 'hp' in def ? def.hp : 0, maxHp: 'hp' in def ? def.hp : 0,
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
-      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
+      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
       shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
@@ -998,7 +1004,8 @@ export class World {
     if (e.inside) return this.shelter(e);
     // A god summons only while it stands still (even pushed onto a blocked tile, which it steps off without a goal);
     // Gaïa's Esprits come out as she walks (balance designer, 2026-11-22).
-    if (e.queue.length && (!e.goal || e.type === 'gaia') && e.held === 0) this.produce(e);
+    if (e.paused) this.mayResume(e);
+    if (e.queue.length && (!e.goal || e.type === 'gaia') && e.held === 0 && !e.paused) this.produce(e);
     // Caught under a new building (with or without orders): walk out first.
     if (!soars(e) && this.caught(e)) return this.evict(e);
     if (e.held > 0) return;
@@ -1247,6 +1254,7 @@ export class World {
       for (const x of e.exts) mix(x.length * 53 + x.charCodeAt(0) * 59); // Isdaris extensions, only when built
       // Mixed only when set, like the level: hashes of games without them stay as they were.
       if (e.illusion) mix(7919);
+      if (e.paused) mix(6151);
       if (e.trainLeft2) mix(e.trainLeft2 * 37);
       if (e.order?.kind === 'gather' && e.order.skip?.length) {
         mix(e.order.skipped! * 41);

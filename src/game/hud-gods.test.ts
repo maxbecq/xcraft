@@ -21,6 +21,11 @@ describe('the gods bar (E1)', () => {
     expect(a.mana).toBeGreaterThan(0);
     expect(a.spells.length).toBeGreaterThan(0);
     expect(gaia.ult).toBeUndefined();
+    expect(t.queue).toEqual(['nain']);
+    // Sent off: its queue paused (balance designer, 2026-11-28), still shown.
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 50 * FP, y: 30 * FP }]);
+    const moving = godViews(w, 0, seen, () => 40).find((v) => v.type === 'thor')!;
+    expect(moving).toMatchObject({ label: 'en pause', queue: ['nain'] });
     // Apollon falls: he stays in the bar, dead; Gaïa falls: she is coming back.
     w.remove(apollon);
     const g = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'gaia')!;
