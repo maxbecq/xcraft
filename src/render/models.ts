@@ -441,7 +441,8 @@ function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
       diffuseColor.rgb *= 1.0 - ${vat.dim.toFixed(2)} * vat * (1.0 - vatShimmer);`);
   };
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `vat-${key()}`;
+  // Its box in the key: the vats' shaders differ by it, and a shared program drew every vat in the first one's box.
+  m.customProgramCacheKey = () => `vat-${vat.box.min.join()}-${key()}`;
 }
 
 /** Sparks or vapour rising over a vat, from the top of its box as placed in the model (the mesh's own transform). */

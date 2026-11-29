@@ -303,7 +303,8 @@ const SITE_SIZES = new Map<string, Vector3>();
 function siteSize(type: string): Vector3 {
   let size = SITE_SIZES.get(type);
   if (!size) {
-    const t = templates.get(LOOKS[type] ?? type);
+    // Its own model first, as model() draws it: LOOKS still points the Grand Conseil at the Conseil's.
+    const t = templates.get(type) ?? templates.get(LOOKS[type] ?? type);
     size = t ? new Box3().setFromObject(t).getSize(new Vector3()).multiplyScalar(LOOK_SCALE[type] ?? 1) : new Vector3(2, 2, 2);
     SITE_SIZES.set(type, size);
   }
