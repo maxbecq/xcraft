@@ -634,8 +634,9 @@ export function connectGroup(
     else if (e.type === 'browser-incompatible') set('error', 'Ce navigateur ne permet pas le jeu en ligne.');
     // Never found: given up after a while. Once in the match, a host not answering is a cut: watched by the match (netgroupui).
     // (Not while a call is open, proving itself: the word may be an older call's, come late.)
-    else if (e.type === 'peer-unavailable' && !hostPage && !linking() && performance.now() - began > FIND_MS) set('error', "L'hôte de la partie est introuvable.");
-    else if (e.type === 'peer-unavailable' && !hostPage && !linking()) set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
+    // A guest's calls only: the host's own « no such page » are about guests it asks for (Absence), never about itself.
+    else if (e.type === 'peer-unavailable' && !host && !hostPage && !linking() && performance.now() - began > FIND_MS) set('error', "L'hôte de la partie est introuvable.");
+    else if (e.type === 'peer-unavailable' && !host && !hostPage && !linking()) set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
     // Said only while looking for the match: later, the link's own state (cut, back) tells what matters.
     else if (status === 'connecting' && ['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) set('connecting', NO_SERVER);
   });
