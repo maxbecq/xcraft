@@ -1,5 +1,6 @@
 import { AdditiveBlending, Color, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
 import { type GameMap, heightAt } from '../map';
+import { orderColor } from '../access';
 
 /** What an order was: each has its own mark on the ground (the user's choice of 2026-11-28, « A et B ensemble »). */
 export type OrderKind = 'move' | 'attack' | 'gather' | 'rally';
@@ -118,7 +119,7 @@ export class OrderMarks {
     for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(this.map, x + pos.getX(i) * radius, z + pos.getZ(i) * radius) + 0.06);
     pos.needsUpdate = true;
     mesh.material.uniforms.kind.value = KIND[kind];
-    mesh.material.uniforms.color.value.setHex(COLOR[kind]);
+    mesh.material.uniforms.color.value.setHex(orderColor(kind, COLOR[kind])); // or the colour-blind palette's
     mesh.visible = true;
     m.t0 = now;
   }

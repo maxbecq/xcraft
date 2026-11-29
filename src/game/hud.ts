@@ -15,6 +15,12 @@ import { makePinUi, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
+import { castUnderCursor, rapid, unqueueAt, unqueueLast } from './hud-orders';
+import { AlertLog } from './ergo';
+import { idleChip, showAlertRank, wireErgo } from './hud-ergo';
+import { updateGods } from './hud-gods';
+import { AimPreview } from './aim-preview';
+import { uiScale } from '../access';
 import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
@@ -34,8 +40,9 @@ export class Hud {
   readonly portrait = new Portrait();
   readonly card = el('div', 'hud-card');
   readonly toasts = el('div', 'hud-toasts');
-  /** Where the last attack alert happened (tiles): Space or a click on its message goes there. */
-  alertAt: { x: number; y: number } | null = null;
+  /** Where the last attack alerts happened (tiles), up to 8: Space goes to the newest, pressed again to the one before;
+   * a click on its message goes to that one. */
+  readonly alerts = new AlertLog();
   /** Set by the game: marks an alert on the minimap, and moves the view. */
   ping: (x: number, y: number) => void = () => {};
   focus: (x: number, y: number) => void = () => {};
@@ -118,6 +125,8 @@ export class Hud {
   /** Set by the game: a building model's top (world units), for the bubble above it. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
   readonly grid: PlaceGrid;
+  /** A spell's reach and area while it is aimed (game/aim-preview.ts). */
+  readonly aimView: AimPreview;
   /** What the grid's tiles were last drawn for: they are redrawn only when the cursor changes tile (or each second). */
   gridKey = '';
 
@@ -145,8 +154,8 @@ export class Hud {
     this.console.addEventListener('scroll', touched, true);
     this.banner.hidden = true;
     this.idle.hidden = true;
-    this.idle.title = 'Ouvriers inactifs : les sélectionner';
-    this.idle.addEventListener('click', () => this.input.selectIdleWorkers(this.shown));
+    this.idle.title = 'Ouvriers inactifs : clic, le suivant ; double clic, tous';
+    this.idle.addEventListener('click', () => idleChip(this));
     this.idleProd.title = 'Production à l’arrêt : passer les bâtiments en revue';
     this.idleProd.hidden = true;
     this.idleProd.addEventListener('click', () => this.input.selectIdleProducer(this.shown));
@@ -200,7 +209,9 @@ export class Hud {
     scene.add(this.ghost);
     this.pose = new PoseConfirm(scene, map);
     this.grid = new PlaceGrid(scene, map);
+    this.aimView = new AimPreview(scene, map);
     makePinUi(this);
+    wireErgo(this, this.panel);
 
     // Tooltip: shown almost at once (80 ms) over a command, with its cost, what it is and what it still needs.
     this.tip.hidden = true;
@@ -309,13 +320,18 @@ export class Hud {
     );
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Delete (Shift+Backspace on keyboards without it): the selected units' last queued order taken out.
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (!typing && !this.spectator && (e.key === 'Delete' || (e.key === 'Backspace' && e.shiftKey)) && unqueueLast(this)) return e.preventDefault();
       const types = e.key === 'Tab' ? [...new Set(this.input.own().map((o) => o.type))] : [];
       if (types.length > 1) {
-        // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production).
+        // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production; orders still go to
+        // everyone, as in SC2);
+        // Shift + Tab, the one before.
         e.preventDefault();
         // After the last kind, back to everyone's commands together.
         const cycle: (string | null)[] = [null, ...types];
-        this.activeType = cycle[(cycle.indexOf(this.activeType) + 1) % cycle.length];
+        this.activeType = cycle[(cycle.indexOf(this.activeType) + (e.shiftKey ? cycle.length - 1 : 1)) % cycle.length];
         return;
       }
       const key = e.key === 'Escape' ? 'Escape' : e.key.toUpperCase();
@@ -335,7 +351,14 @@ export class Hud {
       const b = slot >= 0 ? this.buttons[slot] : this.buttons.find((x, i) => x.key === key && (!this.gridKeys || key === 'Escape' || i >= GRID_CODES.length));
       if (b) {
         e.preventDefault();
-        if (!e.repeat) pressButton(this, b);
+        // Lancer rapide (option): a key casts at once, and held, again on the next caster as the cursor moves.
+        this.keyed = e.repeat ? 'repeat' : 'press';
+        if (!e.repeat) {
+          this.rapidCast = false;
+          pressButton(this, b);
+          this.rapidKey = this.rapidCast ? b.key : null;
+        } else if (this.rapidKey === b.key && !b.reason) b.action();
+        this.keyed = null;
       }
     });
   }
@@ -350,6 +373,8 @@ export class Hud {
       if (!shift || button === 2) this.setTargeting(false);
       return true;
     }
+    // Shift-click on a waypoint of the queues shown: that order taken out.
+    if (!this.placing && !this.spectator && shift && button === 0 && ground && !target && unqueueAt(this, ground)) return true;
     if (!this.placing) return false;
     if (button === 2) {
       this.placing = null;
@@ -444,21 +469,35 @@ export class Hud {
     this.issue({ player: this.player, kind: 'ability', ids, x: Math.round(x * FP), y: Math.round(z * FP), name: this.aimed });
   }
 
+  /** A command key being handled ('repeat': held down), the last press cast at once, and its key. */
+  private keyed: 'press' | 'repeat' | null = null;
+  private rapidCast = false;
+  private rapidKey: string | null = null;
+
   setTargeting(on: boolean, scan = false, ability?: string): void {
+    if (on && scan && this.keyed && rapid(ability) && castUnderCursor(this, ability!, this.keyed === 'repeat')) {
+      this.rapidCast = true;
+      on = false;
+    }
     this.targeting = on;
     this.scanning = on && scan;
     this.aimed = on ? ability : undefined;
     document.body.classList.toggle('targeting', on);
     document.body.classList.toggle('scanning', on && scan);
+    // Setting a rally point: a flag for a cursor (style.css), the line following it (main.ts, overlay).
+    document.body.classList.toggle('rallying', on && ability === 'rally');
   }
 
   notify(events: GameEvent[]): void {
     showEvents(this, events);
   }
 
-  /** Space: the view goes to the last attack. */
+  /** Space: the view goes to the last attack; pressed again, to the one before (up to 8). */
   toAlert(): void {
-    if (this.alertAt) this.focus(this.alertAt.x, this.alertAt.y);
+    const a = this.alerts.next(performance.now());
+    if (!a) return;
+    this.focus(a.x, a.y);
+    if (a.count > 1) showAlertRank(a.rank, a.count);
   }
 
   /** The tick the interface last showed: what only the simulation changes (resources, supply, idle workers, queues,
@@ -482,6 +521,7 @@ export class Hud {
       updateIdleProd(this);
     }
     updatePanel(this);
+    if (fresh || picked) updateGods(this);
     if (fresh || !this.prodKey) updateProd(this);
     if (fresh || this.input.groupSet.time !== this.groupsAt) {
       this.groupsAt = this.input.groupSet.time;
@@ -491,6 +531,7 @@ export class Hud {
     if (this.alt) updateAlt(this);
     else leaveAlt(this);
     updateGhost(this);
+    this.aimView.update(this);
     showEnd(this);
     this.tuck();
   }
@@ -511,7 +552,7 @@ export class Hud {
     const tucked = document.body.classList.contains('tuck') && (now - this.touchedAt > TUCK_MS || this.ringAt >= this.touchedAt);
     if (tucked === this.console.classList.contains('tucked')) return;
     // The minimap drops to the bottom too, where the commands were (upright phones: they sit below it).
-    if (tucked) this.console.style.setProperty('--drop', `${Math.max(0, this.card.getBoundingClientRect().bottom - this.mapSlot.getBoundingClientRect().bottom)}px`);
+    if (tucked) this.console.style.setProperty('--drop', `${Math.max(0, this.card.getBoundingClientRect().bottom - this.mapSlot.getBoundingClientRect().bottom) / uiScale()}px`);
     this.console.classList.toggle('tucked', tucked);
     this.tab.hidden = !tucked;
   }

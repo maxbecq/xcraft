@@ -7,6 +7,7 @@ import { fan } from './fan';
 import { el } from './glyphs';
 import type { Hud } from './hud';
 import { type Button, buttonHtml, buttonsFor, pressButton, pressMenu, showTip } from './hud-card';
+import { unqueueLast } from './hud-orders';
 
 /** How close the finger must come to a button to pick it (px). */
 const PICK_PX = 34;
@@ -60,7 +61,9 @@ export class Marking {
     h.buildMenu = false;
     h.weaponMenu = null;
     h.placing = null;
-    return this.show(x, y, buttonsFor(h), false);
+    // No Shift on a touch screen to take a waypoint out: the last queued order, from the ring.
+    const unqueue: Button[] = target.owner === h.player && target.next.length ? [{ label: 'Retirer le dernier ordre de la file', cmd: 'annuler', key: 'Delete', action: () => unqueueLast(h) }] : [];
+    return this.show(x, y, [...buttonsFor(h), ...unqueue], false);
   }
 
   /** The finger moved: the button under it lights up and shows its details. */

@@ -54,6 +54,8 @@ export function showEvents(h: Hud, events: GameEvent[]): void {
     // The same message again: its line counts up (×2, ×3…) and stays on, instead of piling up.
     const same = [...h.toasts.children].find((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('gone') && c.dataset.kind === ev.kind && c.dataset.text === ev.text);
     if (same) {
+      // The same words from somewhere else: the place still joins the alerts Space walks through.
+      if (at) h.alerts.push(at.x, at.y);
       const n = Number(same.dataset.n) + 1;
       same.dataset.n = String(n);
       same.querySelector('.times')!.textContent = `×${n}`;
@@ -73,7 +75,7 @@ export function showEvents(h: Hud, events: GameEvent[]): void {
     Object.assign(t.dataset, { kind: ev.kind, text: ev.text, n: '1', sound: String(performance.now()) });
     if (at) {
       const to = at;
-      h.alertAt = to;
+      h.alerts.push(to.x, to.y);
       h.ping(to.x, to.y);
       t.title = 'Aller voir (Espace ou Entrée)';
       t.addEventListener('click', () => h.focus(to.x, to.y));

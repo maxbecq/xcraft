@@ -54,11 +54,10 @@ describe('Dieux', () => {
     expect(thor).toBeDefined();
     w.step([{ player: 0, kind: 'train', ids: [thor.id], type: 'nain' }, { player: 0, kind: 'train', ids: [thor.id], type: 'minotaure' }]);
     expect(thor.queue).toEqual(['nain']); // only his own troops
-    // Summoning, he cannot walk away (balance designer 2026-11-22): the summons goes on.
-    const [x, left] = [thor.x, thor.trainLeft];
-    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 40 * FP, y: 40 * FP }]);
+    // Summoning, he stands still (balance designer 2026-11-22): the summons goes on.
+    const left = thor.trainLeft;
     run(w, 2);
-    expect(thor.x).toBe(x);
+    expect(w.busy(thor)).toBe(true);
     expect(thor.trainLeft).toBeLessThan(left);
     run(w, (DEFS.nain as UnitDef).buildTime + 1);
     const [nain] = of(w, 0, 'nain');
@@ -508,8 +507,8 @@ describe('Dieux', () => {
   }, 60_000);
 });
 
-describe('Dieux builders (notice)', () => {
-  it('Thor raises the Temple de vénération, Osiris the Fontaine, Frigg the Artefacterie; Gaïa none of them', () => {
+describe('Dieux builders (balance designer, mail of 2026-11-28)', () => {
+  it('Gaïa alone raises the Temple de vénération, the Fontaine du Nil and the Artefacterie; the other gods none', () => {
     const w = createMatch(['dieux', 'humains']);
     const p = w.players[0];
     p.minerals = 99999;
@@ -519,11 +518,12 @@ describe('Dieux builders (notice)', () => {
       const g = w.spawn(god, 0, gaia.x + 4 * FP, gaia.y);
       let spot: [number, number] | undefined;
       for (let r = 4; r < 30 && !spot; r++) for (let dx = -r; dx <= r && !spot; dx++) for (const dy of [-r, r]) if (!spot && w.canPlace(type, Math.floor(gaia.x / FP) + dx, Math.floor(gaia.y / FP) + dy, 0)) spot = [Math.floor(gaia.x / FP) + dx, Math.floor(gaia.y / FP) + dy];
-      w.step([{ player: 0, kind: 'build', ids: [gaia.id], type, tx: spot![0], ty: spot![1] }]);
-      expect(gaia.order?.kind).not.toBe('build');
-      // With both selected, the god takes the order (it may raise it at once, standing close enough).
+      expect((g.def as UnitDef).builds).toBeUndefined();
+      w.step([{ player: 0, kind: 'build', ids: [g.id], type, tx: spot![0], ty: spot![1] }]);
+      expect(g.order?.kind).not.toBe('build');
+      expect((DEFS.gaia as UnitDef).builds).toContain(type);
       w.step([{ player: 0, kind: 'build', ids: [g.id, gaia.id], type, tx: spot![0], ty: spot![1] }]);
-      expect(gaia.order?.kind).not.toBe('build');
+      expect(g.order?.kind).not.toBe('build');
       for (let i = 0; i < ticks(40) && ![...w.entities.values()].some((e) => e.type === type && e.owner === 0); i++) w.step([]);
       expect([...w.entities.values()].some((e) => e.type === type && e.owner === 0)).toBe(true);
     }
@@ -573,7 +573,7 @@ describe('Golem (notice: « dégâts aberrants aux bâtiments »)', () => {
 });
 
 describe('a busy god (balance designer, 2026-11-22)', () => {
-  it('stands still and does not fight while it summons or goes up a level; Gaïa walks on', () => {
+  it('stands still and does not fight while it summons or goes up a level, but for an explicit order (2026-11-28); Gaïa walks on', () => {
     const w = createMatch(['dieux', 'humains']);
     w.players[0].minerals = 5000;
     w.players[0].energy = 5000;
@@ -582,11 +582,11 @@ describe('a busy god (balance designer, 2026-11-22)', () => {
     w.step([{ player: 0, kind: 'train', ids: [thor.id], type: 'nain' }]);
     expect(thor.queue.length).toBe(1);
     expect(w.busy(thor)).toBe(true);
-    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 40 * FP, y: 30 * FP }]);
     run(w, 2);
     expect(thor.x).toBe(30 * FP);
+    // Not a fight on its own: a foe by it, it summons on (no explicit order).
     const foe = w.spawn('legionnaire', 1, 31 * FP, 30 * FP);
-    w.step([{ player: 0, kind: 'attack', ids: [thor.id], x: foe.x, y: foe.y, target: foe.id }]);
+    w.step([]);
     expect(thor.order).toBeNull();
     w.remove(foe);
     run(w, (DEFS.nain as UnitDef).buildTime + 2);

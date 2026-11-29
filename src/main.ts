@@ -18,6 +18,7 @@ import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
 import { OrderMarks, orderKind } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
+import { accessChange } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { setLite } from './render/textures';
 import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
@@ -321,6 +322,8 @@ bigBox.hidden = true;
 bigBox.append(bigMap.canvas);
 document.body.append(bigBox);
 bigMap.onOrder = (x, y) => input.orderAt(x, y);
+// Shapes by side on the minimaps (Options): seen from our seat, none when watching.
+minimap.player = bigMap.player = SPECTATE ? -1 : PLAYER;
 bigMap.intercept = (x, y) => hud.minimapClick(x, y);
 // Closes once the left button is let go (it may drag the view about first).
 bigMap.canvas.addEventListener('pointerup', (e) => e.button === 0 && (bigBox.hidden = true));
@@ -689,6 +692,7 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
 
 /** A control field changed: kept, and live in the match. False for any other field. */
 function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
+  if (accessChange(field)) return true;
   const tool = field.dataset.sandbox as SandboxTool | undefined;
   if (tool && tool in SANDBOX_TOOLS) {
     if (field.type === 'checkbox') {
@@ -718,7 +722,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   }
   const k = field.dataset.k as keyof Controls | undefined;
   if (!k || !(k in SCROLL_BASE)) return false;
-  if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'mute') {
+  if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'mute') {
     SCROLL[k] = (field as HTMLInputElement).checked;
     document.body.classList.toggle('lcd', SCROLL.lcd && !(SCROLL.alt && !TOUCH));
     document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
@@ -872,6 +876,8 @@ function start(): void {
     lap('fx');
     overlay.showAll = keys.has('Alt');
     overlay.showQueue = keys.has('Shift');
+    // Setting a rally point (its button, Y): the line follows the cursor before the click.
+    overlay.rallyTo = hud.targeting && hud.aimed === 'rally' ? input.aim() : null;
     overlay.draw(world, rig.camera, input.selected, sees, acc / TICK);
     lap('overlay');
     const placed = hud.placingType && (DEFS[hud.placingType] as BuildingDef).warp;

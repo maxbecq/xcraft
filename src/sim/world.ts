@@ -126,6 +126,11 @@ export interface Entity {
   trainLeft2: number;
   /** A god: the building it is raising (balance designer 2026-11-22: it stands still till the building is up). */
   raising: number;
+  /**
+   * A god whose summoning is paused (balance designer, mail of 2026-11-28): an explicit move or attack interrupts it,
+   * progress and price kept; « Reprise de la production » or the end of its move with no enemy in sight resumes it.
+   */
+  paused: boolean;
   /** A healer whose automatic Soin is switched off (it heals only when told). */
   autoOff: boolean;
   rally: { x: number; y: number } | null;
@@ -281,6 +286,9 @@ export type Command =
   | { player: number; kind: 'evolve'; ids: number[] }
   /** Without `slot`, the last in the queue (or a site being raised); with it, that place in the queue. */
   | { player: number; kind: 'cancel'; ids: number[]; slot?: number }
+  /** Takes one order out of each unit's list: `slot` counts from the one under way (0), then the queued ones; below 0,
+   * the last. The rest of the list stays. */
+  | { player: number; kind: 'unqueue'; ids: number[]; slot: number }
   /** Every unit in the given bunkers walks out. */
   /** Everyone out of the carriers or bunkers named, or only `unit` (a click on its portrait). */
   | { player: number; kind: 'unload'; ids: number[]; unit?: number }
@@ -295,7 +303,9 @@ export type Command =
   | { player: number; kind: 'sandbox'; ids: number[]; tool: SandboxTool; on: boolean }
   /** An ability used on its own or not (Soin, Réanimation), for the units named that have it. */
   /** The player gives up. Only the AI sends it; a network game refuses it (net.ts has no fields for it). */
-  | { player: number; kind: 'resign'; ids: number[] };
+  | { player: number; kind: 'resign'; ids: number[] }
+  /** Dieux: « Reprise de la production », each god named whose summoning is paused takes it up again, where it stands. */
+  | { player: number; kind: 'resume'; ids: number[] };
 
 export type SandboxTool = 'unlimited' | 'instant' | 'reveal';
 
@@ -415,7 +425,8 @@ export class World {
    * alike, buildings at `building` percent. */
   rains: { owner: number; x: number; y: number; r: number; damage: number; building: number; hits: number; next: number; gap: number }[] = [];
   /** Units coming back by themselves at their side's headquarters (Gaïa), at a tick. */
-  private respawns: { owner: number; type: string; at: number }[] = [];
+  /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). */
+  respawns: { owner: number; type: string; at: number }[] = [];
   /** Units hidden this tick by a Déflecteur's aura. */
   shrouded = new Set<number>();
   /** Winning player once the game is over. */
@@ -444,7 +455,7 @@ export class World {
       speed: def.kind === 'unit' ? speedPerTick(def.speed) : 0, vel: 0, movedTick: -1, next: [],
       hp: 'hp' in def ? def.hp : 0, maxHp: 'hp' in def ? def.hp : 0,
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
-      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
+      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
       shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
@@ -993,7 +1004,8 @@ export class World {
     if (e.inside) return this.shelter(e);
     // A god summons only while it stands still (even pushed onto a blocked tile, which it steps off without a goal);
     // Gaïa's Esprits come out as she walks (balance designer, 2026-11-22).
-    if (e.queue.length && (!e.goal || e.type === 'gaia') && e.held === 0) this.produce(e);
+    if (e.paused) this.mayResume(e);
+    if (e.queue.length && (!e.goal || e.type === 'gaia') && e.held === 0 && !e.paused) this.produce(e);
     // Caught under a new building (with or without orders): walk out first.
     if (!soars(e) && this.caught(e)) return this.evict(e);
     if (e.held > 0) return;
@@ -1242,6 +1254,7 @@ export class World {
       for (const x of e.exts) mix(x.length * 53 + x.charCodeAt(0) * 59); // Isdaris extensions, only when built
       // Mixed only when set, like the level: hashes of games without them stay as they were.
       if (e.illusion) mix(7919);
+      if (e.paused) mix(6151);
       if (e.trainLeft2) mix(e.trainLeft2 * 37);
       if (e.order?.kind === 'gather' && e.order.skip?.length) {
         mix(e.order.skipped! * 41);

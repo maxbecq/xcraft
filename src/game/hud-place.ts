@@ -9,6 +9,8 @@ import { UNSEEN } from '../sim/vision';
 import { GRID_REACH } from '../render/placegrid';
 import type { Entity } from '../sim/world';
 import type { Hud } from './hud';
+import { whyNot } from './ergo';
+import { placeHint } from './hud-ergo';
 
 /** The building being placed, ordered at `ground` (Shift: and kept armed for the next). */
 export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
@@ -197,7 +199,7 @@ export function updateGhost(h: Hud): void {
   const host = addonHost(h);
   h.grid.slots(host && h.placing ? addonSlots(host.tx, host.ty, (host.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).map(([tx, ty]) => ({ tx, ty, size: (DEFS[h.placing!] as BuildingDef).size, ok: h.world.canPlace(h.placing!, tx, ty, h.player) })) : null);
   if (!spot) h.grid.noFootprint();
-  if (!spot || !placing) return;
+  if (!spot || !placing) return placeHint(h, null, null, '');
   const def = DEFS[placing] as BuildingDef;
   const size = def.size;
   const room = addonRoom(h, placing, spot);
@@ -212,6 +214,8 @@ export function updateGhost(h: Hud): void {
     addon = { tx, ty, size: big, ok: room !== null };
   }
   h.grid.footprint(spot[0], spot[1], size, ok, addon);
+  const reason = ok ? '' : well ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player);
+  placeHint(h, placing, spot, reason);
   (h.ghost.material as MeshBasicMaterial).color.set(ok ? 0x55ff66 : 0xff4444);
   h.ghost.scale.set(size, 1, size);
   const cx = spot[0] + size / 2;

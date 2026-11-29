@@ -11,6 +11,7 @@ import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { type GameMap, heightAt } from '../map';
 import { FP, GAME_SPEED, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
+import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig } from './godrig';
 import { GAUGE } from './footprints';
@@ -33,12 +34,24 @@ function turnToward(from: number, to: number, max: number): number {
 }
 const UNIT_SCALE = 1.65;
 
-const ring = (color: number, opacity: number) => new MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending });
+/** Ring colours by role (ours green, an enemy's red, an ally's cyan, a neutral's yellow, or the colour-blind palette's:
+ * access.ts), one Color each shared by every ring and dial of that role, so a new palette recolours them all at once. */
+const ROLE_COLORS = { own: new Color(), enemy: new Color(), ally: new Color(), neutral: new Color() };
+const paintRoles = () => {
+  for (const k of Object.keys(ROLE_COLORS) as (keyof typeof ROLE_COLORS)[]) ROLE_COLORS[k].setHex(palette()[k]);
+};
+paintRoles();
+onPalette(paintRoles);
+const ring = (role: keyof typeof ROLE_COLORS, opacity: number) => {
+  const m = new MeshBasicMaterial({ transparent: true, opacity, depthWrite: false, blending: AdditiveBlending });
+  m.color = ROLE_COLORS[role];
+  return m;
+};
 const RINGS = {
-  own: [ring(0x4dff6a, 0.95), ring(0x4dff6a, 0.22)],
-  enemy: [ring(0xff4a3a, 0.95), ring(0xff4a3a, 0.22)],
-  ally: [ring(0x5ad8ff, 0.95), ring(0x5ad8ff, 0.22)],
-  neutral: [ring(0xffe27a, 0.95), ring(0xffe27a, 0.22)],
+  own: [ring('own', 0.95), ring('own', 0.22)],
+  enemy: [ring('enemy', 0.95), ring('enemy', 0.22)],
+  ally: [ring('ally', 0.95), ring('ally', 0.22)],
+  neutral: [ring('neutral', 0.95), ring('neutral', 0.22)],
 };
 /** The selection ring's bright line (tiles): 60 % of the first one's 0.09 (the user's choice of 2026-11-28). */
 const RING_LINE = 0.054;
@@ -2052,7 +2065,9 @@ export class EntityRenderer {
     // Flat on the ground (rotation baked in), so its vertices can follow the terrain (see drape).
     // Own copies of the materials: the halo fades and the ring dims after selection (see sync).
     for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [...haloBand(r), halo, 'halo']] as const) {
-      const mesh = new Mesh(new RingGeometry(inner, outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(m.clone()));
+      const own = m.clone();
+      own.color = m.color; // the role's shared colour (a new palette reaches it)
+      const mesh = new Mesh(new RingGeometry(inner, outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(own));
       mesh.userData.lift = lift;
       mesh.renderOrder = 2;
       ring.add(mesh);

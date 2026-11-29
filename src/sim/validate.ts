@@ -23,10 +23,12 @@ const FIELDS: Record<string, Record<string, string>> = {
   arm: { weapon: 's' },
   evolve: {},
   cancel: { slot: 'n?' },
+  unqueue: { slot: 'n' },
   unload: { unit: 'n?' },
   ability: { x: 'n?', y: 'n?', name: 's?' },
   trade: { sell: 's' },
   attack: { x: 'n', y: 'n', target: 'n?', queue: 'b?' },
+  resume: {},
 };
 /** The Bac à sable's switches: one-player matches (and their replays) only, never online. */
 const SANDBOX_FIELDS = { tool: 's', on: 'b' };

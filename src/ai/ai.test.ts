@@ -661,7 +661,7 @@ describe('AI Isdaris blind spots', () => {
     expect(cmds).toContainEqual(expect.objectContaining({ kind: 'ability', ids: [ob2.id] }));
   });
 
-  it('a Dieux god drops its summons and joins its army fighting by it, then summons again once calm', () => {
+  it('a Dieux god pauses its summons and joins its army fighting by it, then summons again once calm', () => {
     const w = createMatch(['dieux', 'humains']);
     const [cx, cy] = [(w.map.width / 2) * FP, (w.map.height / 2) * FP];
     const thor = w.spawn('thor', 0, cx, cy);
@@ -675,17 +675,24 @@ describe('AI Isdaris blind spots', () => {
     w.tick = thinkTick(10);
     const ai = new AI(w, 0);
     const cmds = ai.think();
-    expect(cmds).toContainEqual(expect.objectContaining({ kind: 'cancel', ids: [thor.id] }));
+    // Its queue paused by the attack, not cancelled (balance designer, mail of 2026-11-28).
+    expect(cmds.some((c) => c.kind === 'cancel')).toBe(false);
     expect(cmds).toContainEqual(expect.objectContaining({ kind: 'attack', ids: [thor.id] }));
+    w.step(cmds);
+    expect(thor.paused).toBe(true);
+    expect(thor.queue.length).toBe(1);
     expect(cmds.some((c) => c.kind === 'train' && c.ids.includes(thor.id))).toBe(false);
-    // The fight over: summoning again once calm.
+    // The fight over: the summoning taken up again (World.mayResume), and more queued once calm.
     for (const f of foes) w.remove(f);
     let trained = false;
-    for (let t = 0; t < ticks(20) && !trained; t++) {
+    let resumed = false;
+    for (let t = 0; t < ticks(30) && !(trained && resumed); t++) {
       const out = ai.think();
-      trained = out.some((c) => c.kind === 'train' && c.ids.includes(thor.id));
+      trained ||= out.some((c) => c.kind === 'train' && c.ids.includes(thor.id));
       w.step(out);
+      resumed ||= !thor.paused;
     }
+    expect(resumed).toBe(true);
     expect(trained).toBe(true);
   });
 });

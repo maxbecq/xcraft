@@ -10,6 +10,7 @@ import type { BuildingDef } from '../data';
 import { heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Hud } from './hud';
+import { uiScale } from '../access';
 import { bubbleOf } from './hud-card';
 
 /** Room kept clear around the bubble: the top bar above, the queues' column at the left, the sheet at the right
@@ -56,8 +57,9 @@ export function updateAlt(h: Hud): void {
   // Above the building's health bar (render/overlay.ts puts it a quarter tile over the model's top).
   const top = h.top(b.id, b.buildLeft === 0) ?? heightAt(h.map, x, z) + 1.2 + size * 0.45;
   const s = h.input.toScreen(at.set(x, top + 0.6, z));
-  const w = h.card.offsetWidth;
-  const hh = h.card.offsetHeight;
+  // As drawn: the console is zoomed by the interface's size (Options), which also scales --bx and --by below.
+  const k = uiScale();
+  const { width: w, height: hh } = h.card.getBoundingClientRect();
   // No room above (the building at the top of the screen): under its footprint instead, pointing up at it.
   const below = s.y - hh < TOP;
   let y = s.y;
@@ -69,8 +71,8 @@ export function updateAlt(h: Hud): void {
   const by = Math.round(below ? Math.max(TOP, Math.min(innerHeight - EDGE - hh, y)) : Math.min(innerHeight - EDGE, y));
   h.card.classList.toggle('below', below);
   tail.classList.toggle('below', below);
-  h.card.style.setProperty('--bx', `${bx}px`);
-  h.card.style.setProperty('--by', `${by}px`);
+  h.card.style.setProperty('--bx', `${bx / k}px`);
+  h.card.style.setProperty('--by', `${by / k}px`);
   // Between the bubble and the building (kept on the bubble when the building is off to the side).
   tail.style.left = `${Math.round(Math.min(bx + w / 2 - 16, Math.max(bx - w / 2 + 16, s.x)))}px`;
   tail.style.top = `${below ? by - 10 : by - 1}px`;

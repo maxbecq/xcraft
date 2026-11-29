@@ -7,6 +7,7 @@ import { FX_STYLE } from './effects';
 import { marksOf } from './marks';
 import { GOD_STATE_ON, drawGodState, godState } from './godstate';
 import { GLYPHS, Z_GLYPHS } from '../game/glyphs';
+import { css, orderColor, palette } from '../access';
 import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-camps';
 
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
@@ -24,6 +25,40 @@ export function rallyEnd(e: Entity, world: World, sees: (e: Entity) => boolean):
   const on = e.rallyTarget ? world.entities.get(e.rallyTarget) : undefined;
   return on && sees(on) ? [on.x / FP, on.y / FP] : [e.rally.x / FP, e.rally.y / FP];
 }
+
+/** A queued order's kind, for its colour and the shape of its waypoint. */
+export type StopKind = 'move' | 'attack' | 'patrol' | 'build' | 'cast' | 'gather';
+/** Each kind its colour and shape, so neither alone tells them apart: green to go, red to fight, blue to patrol,
+ * orange to build or repair, violet for an ability, gold to gather. */
+export const STOP_STYLE: Record<StopKind, { color: string; shape: 'dot' | 'diamond' | 'ring' | 'square' | 'star' }> = {
+  move: { color: '#4dff6a', shape: 'dot' },
+  attack: { color: '#ff6a4a', shape: 'diamond' },
+  patrol: { color: '#5ab4ff', shape: 'ring' },
+  build: { color: '#ffa040', shape: 'square' },
+  cast: { color: '#c890ff', shape: 'star' },
+  gather: { color: '#ffd860', shape: 'dot' },
+};
+
+/** Where an order leads (tiles) and its kind; null when its target is gone. */
+export function orderStop(world: World, o: Order): { x: number; z: number; kind: StopKind } | null {
+  const at = (id: number, kind: StopKind) => {
+    const t = world.entities.get(id);
+    return t ? { x: t.x / FP, z: t.y / FP, kind } : null;
+  };
+  switch (o.kind) {
+    case 'move': return { x: o.x / FP, z: o.y / FP, kind: 'move' };
+    case 'attackMove': return { x: o.x / FP, z: o.y / FP, kind: o.back ? 'patrol' : 'attack' };
+    case 'cast': return { x: o.x / FP, z: o.y / FP, kind: 'cast' };
+    case 'build': return { x: o.tx + 0.5, z: o.ty + 0.5, kind: 'build' };
+    case 'attack': return at(o.target, 'attack');
+    case 'construct': case 'repair': return at(o.target, 'build');
+    case 'gather': return at(o.target, 'gather');
+    case 'enter': case 'heal': case 'follow': return at(o.target, 'move');
+  }
+}
+
+/** A unit's orders in turn, the one under way first: index = the `slot` an `unqueue` command takes. */
+export const orderStops = (world: World, e: Entity) => (e.order ? [e.order, ...e.next] : e.next).map((o) => orderStop(world, o));
 
 /** A rally point's colour: the line to it. */
 const RALLY_COLOR = '#7fe8ff';
@@ -50,6 +85,8 @@ export class Overlay {
   showAll = false;
   /** Shift held: the selected units' orders show as a path of waypoints. */
   showQueue = false;
+  /** Setting a rally point: where the cursor is (tiles), which the selected producers' lines go to instead. */
+  rallyTo: { x: number; z: number } | null = null;
 
   /** Where a building's model tops out in the world (set by the game from the entity renderer); undefined: not drawn yet. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
@@ -146,7 +183,8 @@ export class Overlay {
       const O = 2;
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
       ctx.fillRect(sx - bw / 2 - O, sy - O, bw + 2 * O, bh + 2 * O);
-      ctx.fillStyle = f > 0.6 ? '#5fd35f' : f > 0.3 ? '#e0c04f' : '#e0503f';
+      const hp = palette().hp; // green, yellow, red, or the colour-blind palette's (access.ts)
+      ctx.fillStyle = css(f > 0.6 ? hp[0] : f > 0.3 ? hp[1] : hp[2]);
       ctx.fillRect(sx - bw / 2, sy, bw * f, bh);
       if ((e.def as UnitDef).levels) {
         // A god's level: as many gold notches after the bar.
@@ -239,30 +277,14 @@ export class Overlay {
     if (this.marks.length > 6) this.marks.shift();
   }
 
-  /** Where an order leads (tiles) and its colour: green to go or work, red to fight, gold to cast. */
-  private orderPoint(world: World, o: Order): [number, number, string] | null {
-    const at = (id: number): [number, number] | null => {
-      const t = world.entities.get(id);
-      return t ? [t.x / FP, t.y / FP] : null;
-    };
-    switch (o.kind) {
-      case 'move': return [o.x / FP, o.y / FP, '#4dff6a'];
-      case 'attackMove': return [o.x / FP, o.y / FP, '#ff6a4a'];
-      case 'cast': return [o.x / FP, o.y / FP, '#ffd860'];
-      case 'build': return [o.tx + 0.5, o.ty + 0.5, '#4dff6a'];
-      case 'attack': { const p = at(o.target); return p && [...p, '#ff6a4a']; }
-      case 'gather': case 'construct': case 'enter': case 'heal': case 'repair': case 'follow': { const p = at(o.target); return p && [...p, '#4dff6a']; }
-    }
-  }
-
   /** A ground point (tiles) on screen. */
   private screen(camera: Camera, w: number, h: number, x: number, z: number): [number, number] {
     this.v.set(x, heightAt(this.map, x, z) + 0.05, z).project(camera);
     return [((this.v.x + 1) / 2) * w, ((1 - this.v.y) / 2) * h];
   }
 
-  /** One leg of a dotted path, with a dot where it ends unless told not. */
-  private leg(px: number, py: number, sx: number, sy: number, color: string, dot = true): void {
+  /** One leg of a dotted path, with a dot where it ends unless told not (or the waypoint's own shape). */
+  private leg(px: number, py: number, sx: number, sy: number, color: string, dot: boolean | StopKind = true): void {
     const ctx = this.ctx;
     ctx.strokeStyle = color;
     ctx.globalAlpha = 0.75;
@@ -272,10 +294,21 @@ export class Overlay {
     ctx.stroke();
     ctx.globalAlpha = 1;
     if (!dot) return;
+    const shape = dot === true ? 'dot' : STOP_STYLE[dot].shape;
     ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.arc(sx, sy, 4, 0, Math.PI * 2);
-    ctx.fill();
+    if (shape === 'diamond') [[0, -6], [6, 0], [0, 6], [-6, 0]].forEach(([x, y], i) => (i ? ctx.lineTo(sx + x, sy + y) : ctx.moveTo(sx + x, sy + y)));
+    else if (shape === 'square') ctx.rect(sx - 4.5, sy - 4.5, 9, 9);
+    else if (shape === 'star') for (let i = 0; i < 8; i++) ctx[i ? 'lineTo' : 'moveTo'](sx + Math.sin((i * Math.PI) / 4) * (i % 2 ? 2.5 : 7), sy - Math.cos((i * Math.PI) / 4) * (i % 2 ? 2.5 : 7));
+    else ctx.arc(sx, sy, shape === 'ring' ? 5 : 4, 0, Math.PI * 2);
+    if (shape === 'ring') {
+      ctx.setLineDash([]);
+      ctx.stroke();
+      ctx.setLineDash([6, 5]);
+    } else {
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 
   /** The selected units' current and queued orders: a dotted path from each unit through its waypoints. */
@@ -287,11 +320,10 @@ export class Overlay {
       const e = world.entities.get(id);
       if (!e || e.def.kind !== 'unit' || !e.order) continue;
       let [px, py] = this.screen(camera, w, h, e.x / FP, e.y / FP);
-      for (const o of [e.order, ...e.next]) {
-        const p = this.orderPoint(world, o);
+      for (const p of orderStops(world, e)) {
         if (!p) continue;
-        const [sx, sy] = this.screen(camera, w, h, p[0], p[1]);
-        this.leg(px, py, sx, sy, p[2]);
+        const [sx, sy] = this.screen(camera, w, h, p.x, p.z);
+        this.leg(px, py, sx, sy, css(orderColor(p.kind, parseInt(STOP_STYLE[p.kind].color.slice(1), 16))), p.kind);
         [px, py] = [sx, sy];
       }
     }
@@ -307,9 +339,10 @@ export class Overlay {
     ctx.setLineDash([6, 5]);
     for (const id of selected) {
       const e = world.entities.get(id);
-      if (!e?.rally || e.owner !== this.player) continue;
-      const [fx, fz] = [e.x / FP, e.y / FP];
-      const [tx, tz] = rallyEnd(e, world, sees)!;
+      const preview = this.rallyTo && e?.owner === this.player && !!(e.def as UnitDef).trains?.length;
+      if (!preview && (!e?.rally || e.owner !== this.player)) continue;
+      const [fx, fz] = [e!.x / FP, e!.y / FP];
+      const [tx, tz] = preview ? [this.rallyTo!.x, this.rallyTo!.z] : rallyEnd(e!, world, sees)!;
       const [px, py] = this.screen(camera, w, h, fx, fz);
       const [sx, sy] = this.screen(camera, w, h, tx, tz);
       // The dashes march towards the point, a tile a second; no dot at its end (its flag stands there).
