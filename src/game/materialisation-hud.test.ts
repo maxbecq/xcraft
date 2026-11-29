@@ -7,7 +7,7 @@ import type { Entity, World } from '../sim/world';
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonsFor, rechargeText } = await import('./hud-card');
+const { buttonsFor, rechargeText, secondsLeft } = await import('./hud-card');
 const { materialisationReady } = await import('./hud-toasts');
 
 const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false) =>
@@ -26,11 +26,11 @@ describe('Matérialisation : sa recharge à l’écran', () => {
   it('le bouton dit les secondes restantes de l’Obélisque prêt le plus tôt', () => {
     const { w, obs } = world();
     expect(label(w, obs)).toBe('Matérialiser');
-    obs[0].spellCd.materialisation = w.tick + 42 * ticks(1);
+    obs[0].spellCd.materialisation = w.tick + ticks(42);
     expect(label(w, [obs[0]])).toBe('Matérialiser (recharge 42 s)');
     // One of the selection ready: no rest to show.
     expect(label(w, obs)).toBe('Matérialiser');
-    obs[1].spellCd.materialisation = w.tick + 10 * ticks(1) - 3;
+    obs[1].spellCd.materialisation = w.tick + ticks(10) - 3;
     expect(label(w, obs)).toBe('Matérialiser (recharge 10 s)');
   });
 
@@ -62,5 +62,11 @@ describe('Matérialisation : sa recharge à l’écran', () => {
       }
     }
     expect(said).toEqual([5, 12]);
+  });
+
+  // The game's seconds are TICK_RATE / GAME_SPEED ticks, not ticks(1) (14): a 42 s rest showed 43 s.
+  it('compte les secondes du jeu : une recharge de 42 s affiche 42 s', () => {
+    for (const s of [1, 10, 12.5, 30, 42, 60]) expect(secondsLeft(ticks(s)), String(s)).toBe(Math.ceil(s));
+    expect(secondsLeft(1)).toBe(1);
   });
 });
