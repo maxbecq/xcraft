@@ -99,6 +99,21 @@ describe('règles de carte : partie (createMatch)', () => {
     expect([...w.entities.values()].some((e) => e.type === 'legionnaire')).toBe(false);
   });
 
+  // 115a: a placed Tour alchimistique « never fired » in the editor's tests. It is anti-air (balance: ground false),
+  // and a neutral one (owner -1) is hostile to no one: both as designed.
+  it('une Tour alchimistique posée tire sur les volants, pas au sol ; neutre, elle ne tire pas', () => {
+    const shots = (owner: number) => {
+      const units = [{ type: 'tour', owner, at: [32, 32] }, { type: 'chimere', owner: 1, at: [36, 33] }, { type: 'archer', owner: 1, at: [36, 31] }];
+      const w = createMatch(['humains', 'isdaris'], undefined, rules({ seats: undefined, units }) as MapFile);
+      for (let i = 0; i < ticks(3); i++) w.step([]);
+      const [flyer, walker] = [of(w, 1, 'chimere')[0], of(w, 1, 'archer')[0]];
+      expect(walker.hp + walker.shield).toBe(walker.maxHp + walker.maxShield);
+      return flyer.maxHp + flyer.maxShield - flyer.hp - flyer.shield;
+    };
+    expect(shots(0)).toBeGreaterThan(0);
+    expect(shots(-1)).toBe(0);
+  });
+
   it('interdit ce que la carte interdit : construire, produire, rechercher', () => {
     const w = createMatch(['humains', 'humains'], undefined, map());
     expect(w.lacks(0, 'tourelle')).toBe('Interdit sur cette carte.');
