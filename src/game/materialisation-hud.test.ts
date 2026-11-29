@@ -7,7 +7,8 @@ import type { Entity, World } from '../sim/world';
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonsFor, rechargeText, secondsLeft } = await import('./hud-card');
+const { buttonsFor, rechargeText } = await import('./hud-card');
+const { secondsLeft } = await import('./hud-panel');
 const { materialisationReady } = await import('./hud-toasts');
 
 const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false) =>

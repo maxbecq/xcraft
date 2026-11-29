@@ -1,11 +1,10 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, FACTIONS, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
-import { GAME_SPEED, TICK_RATE } from '../sim/fixed';
 import { type Command, cdOf, type Entity, type World } from '../sim/world';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
-import { aboardTiles, insideLabel, ultimatePct } from './hud-panel';
+import { aboardTiles, insideLabel, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
 import { SCROLL } from './settings';
 
@@ -341,9 +340,6 @@ export function materialiseRest(w: World, player: number, type: string): number 
   return rest === undefined ? undefined : w.level(player, 'cercle') ? rest / 2 : rest;
 }
 
-/** Ticks left, in whole seconds of the game's clock (the data's: TICK_RATE / GAME_SPEED ticks each, not ticks(1),
- * rounded to 14, which showed a 42 s rest as 43 s), rounded up; half a tick off, as ticks() may round a rest up by it. */
-export const secondsLeft = (t: number) => Math.max(1, Math.ceil(((t - 0.5) * GAME_SPEED) / TICK_RATE));
 
 /**
  * The Psycho-assembleur's card (équilibreur 24/11: too many buttons): its units under « Unités », its research (not
