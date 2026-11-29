@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { Absence, commandOk, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
+import { Absence, commandOk, watchAway, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -80,6 +80,7 @@ export type GroupMessage =
   | { p: number; a: number }
   | { q: number }
   | { bye: 1 }
+  | { away: 0 | 1 }
   | { out: OutWhy }
   | { hi: string; seat: number; n: string; v: string }
   | { ch: string; pf: string }
@@ -204,6 +205,8 @@ interface Guest {
   /** Its match runs (its first orders came). */
   started: boolean;
   heard: number;
+  /** Its page said it went to the background (it may be suspended a while). */
+  away: boolean;
   /** Its fingerprints, by tick. */
   fp: Map<number, number>;
 }
@@ -249,7 +252,7 @@ export class Hub {
     private readonly send: (seat: number, m: GroupMessage) => void,
     private readonly now: () => number = () => performance.now(),
   ) {
-    for (const s of humans) if (s > 0 && s < seats) this.guests.set(s, { theirs: new Map(), missing: START, acked: START, sent: new Map(), started: false, heard: now(), fp: new Map() });
+    for (const s of humans) if (s > 0 && s < seats) this.guests.set(s, { theirs: new Map(), missing: START, acked: START, sent: new Map(), started: false, heard: now(), away: false, fp: new Map() });
     this.out = new Outbox(0, (t, c) => this.ours.set(t, c), this.r.reject);
   }
 
@@ -266,6 +269,13 @@ export class Hub {
   /** Whether `seat` is still played from another page. */
   has(seat: number): boolean {
     return this.guests.has(seat);
+  }
+  awayOf(seat: number): boolean {
+    return !!this.guests.get(seat)?.away;
+  }
+  /** Every guest is told when the host's page goes to the background or comes back. */
+  away(away: 0 | 1): void {
+    for (const seat of this.guests.keys()) this.send(seat, { away });
   }
   heardOf(seat: number): number {
     return this.guests.get(seat)?.heard ?? -Infinity;
@@ -297,7 +307,8 @@ export class Hub {
       this.send(seat, { q: m.p });
     } else if (m.bye === 1) {
       return this.drop(seat, 'left');
-    } else return this.r.reject('unknown kind', m);
+    } else if (m.away === 0 || m.away === 1) g.away = m.away === 1;
+    else return this.r.reject('unknown kind', m);
     g.heard = this.now();
     if (int(m.a) && m.a <= this.sealed && m.a > g.acked) {
       g.acked = m.a;
@@ -458,6 +469,8 @@ export class Spoke {
   /** When the host was last heard from. */
   heard: number;
   delay = START;
+  /** The host said its page went to the background (it may be suspended a while). */
+  away = false;
   /** The host compares the games; a guest whose game differs is let go (`ended` says so), the match goes on. */
   readonly desync: number | null = null;
   /** The host ended the match for this page: it left, or handed this seat to an AI. */
@@ -522,6 +535,7 @@ export class Spoke {
         this.delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil(Math.max(...this.trips) / 50) + 1));
       }
     } else if (m.bye === 1) this.ended ??= 'host-left';
+    else if (m.away === 0 || m.away === 1) this.away = m.away === 1;
     else if (m.out === 'left' || m.out === 'late' || m.out === 'desync') this.ended ??= m.out;
     else return this.r.reject('unknown kind', m);
     this.heard = this.now();
@@ -662,12 +676,13 @@ export function connectGroup(
      */
     const addresses = new Map<number, string>();
     const absent = new Map<number, Absence>();
+    const unwatchHost = watchAway((away) => hub.away(away));
     let probed = -Infinity;
     unavailable = (message) => {
       for (const [s, id] of addresses)
         if (message.includes(id) && hub.has(s) && !conns.has(s)) {
           if (!absent.has(s)) absent.set(s, new Absence());
-          if (absent.get(s)!.missing(performance.now())) hub.drop(s, 'left');
+          if (absent.get(s)!.missing(performance.now(), hub.awayOf(s))) hub.drop(s, 'left');
         }
     };
     /** The number of each seat's channel in use (channels are numbered as they come): an older one never displaces it. */
@@ -766,6 +781,7 @@ export function connectGroup(
       lost: () => {},
       leave: () => {
         hub.bye();
+        unwatchHost();
         stop();
         farewell(conns.values(), peer); // the goodbyes go out first
       },
@@ -783,7 +799,7 @@ export function connectGroup(
   const hostAbsent = new Absence();
   unavailable = () => {
     if (!calling?.open) pending = false; // an open call (proving itself) is not the one that found nobody
-    if (hostPage && !conn && !calling?.open && hostAbsent.missing(performance.now())) set('ended', 'host-left');
+    if (hostPage && !conn && !calling?.open && hostAbsent.missing(performance.now(), spoke.away)) set('ended', 'host-left');
   };
   linking = () => !!calling?.open;
   const spoke = new Spoke(seat, seats, humans, (m) => sendOn(conn, m));
@@ -875,6 +891,7 @@ export function connectGroup(
   };
   peer.on('open', dial);
   const quiet = new Quiet();
+  const unwatch = watchAway((away) => sendOn(conn, { away } satisfies GroupMessage));
   stop = every(250, () => {
     if (status === 'ended' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
@@ -891,6 +908,7 @@ export function connectGroup(
     lost: () => {},
     leave: () => {
       if (status !== 'ended') sendOn(conn, { bye: 1 } satisfies GroupMessage);
+      unwatch();
       stop();
       farewell([conn], peer);
     },

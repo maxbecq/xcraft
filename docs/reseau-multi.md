@@ -48,7 +48,8 @@ is not its match. Imported maps are not offered in this mode (yet).
 - A page killed says nothing at all. Once a channel is lost, the page is asked for at the introduction server
   every 3 s: a closed page is no longer known there (its link to the server closed with it), a page that only lost
   the network still is. « No such page », again 20 s or more after the first: it left (20 s, so a page only suspended a moment, a
-  phone locked, can be back). This is what gives the duel
+  phone locked, can be back). A page going to the background says so (`away`, on visibilitychange): it may then be
+  suspended, so its absence counts only past the whole minute a cut is given. This is what gives the duel
   its win by forfeit when the other tab is simply closed.
 - A guest's page reloaded: its old page said goodbye, so the seat is already an AI's; the new page is told so.
 - A host still linked that sends no bundle for 90 s (it waits on another seat 60 s at most): the match ends for
