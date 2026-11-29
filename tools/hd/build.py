@@ -9,7 +9,7 @@ ETC1S by default: 7.5 MB for the 10 buildings, about +4 dB over the shipped 512/
 GPU reads it as BC1/ETC (4 bits a pixel, about what the shipped textures take today). UASTC reads near the
 source (+15 dB) but weighs 49 MB and twice the GPU memory.
 
-Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|etc1s]
+Usage: python3 tools/hd/build.py [--root /path/to/main/checkout] [--mode uastc|etc1s] [--only a,b]
 """
 import argparse, io, json, os, struct, subprocess, tempfile
 
@@ -45,6 +45,25 @@ SOURCES = {
     'soigneur': R + 'p12/soigneur-die.glb',
     'cristal': R + 'p12/baton-cristal.glb',
     'scutum': R + 'p9/scutum.glb',
+    'fusil': R + 'p9/carabine.glb',
+    'piqueur': R + '3d/prod/outil.glb',
+    'scie': R + 'p9/glaive.glb',
+    # Isdaris: the units (and the staff and rifle they carry), and the marble of every building and unit, made again
+    # at 2048 px from its own recipe (tools/hd/marbre_a.py, run in Blender)
+    'archer': 'tools/meshy/out/archer-walk.glb',
+    'assassin': 'tools/meshy/out/assassin-walk.glb',
+    'chimere': 'tools/meshy/out/chimere-img.glb',
+    'creature': 'tools/meshy/out/creature-img.glb',
+    'druide': 'tools/meshy/out/druide-attack.glb',
+    'moissonneur': 'tools/meshy/out/moissonneur-img.glb',
+    'baton': 'tools/meshy/out/baton.glb',
+    'rayon': 'tools/meshy/out/rayon.glb',
+    'marbre-isdaris': 'tools/hd/marbre_a.py',
+    # Z: the three models redone with TRELLIS.2 on this Mac, whose sources are 1024 px (twice the shipped 512); the
+    # others have no source above what ships.
+    'barge': '~/Library/Application Support/Claude/side-session-notes/local_e63aee6d-4ca1-4eb8-a8b4-d79235446a7b/concepts-z/3d/barge-v2.glb',
+    'tourelle': '~/xcraft-3d/queue/done/z-tourelle-tour-v2.glb',
+    'zespion': '~/Library/Application Support/Claude/side-session-notes/local_e63aee6d-4ca1-4eb8-a8b4-d79235446a7b/concepts-z/3d/espion-v2.glb',
 }
 
 
@@ -66,14 +85,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--root', default=repo, help='checkout holding the sources')
     ap.add_argument('--mode', default='etc1s', choices=['etc1s', 'uastc'])
+    ap.add_argument('--only', help='comma-separated names: rebuild these alone')
     a = ap.parse_args()
     out = os.path.join(repo, 'public', 'hd')
     os.makedirs(out, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         for name, rel in SOURCES.items():
-            data, mime = base_colour(os.path.join(a.root, rel))
-            src = os.path.join(tmp, name + ('.jpg' if 'jpeg' in mime else '.png'))
-            open(src, 'wb').write(data)
+            if a.only and name not in a.only.split(','):
+                continue
+            if rel.endswith('.py'):  # a recipe: Blender draws it at 2048 px
+                src = os.path.join(tmp, name + '.png')
+                subprocess.run([os.environ.get('BLENDER', '/Applications/Blender.app/Contents/MacOS/Blender'), '-b', '--factory-startup', '-P', os.path.join(repo, rel), '--', '2048', src], check=True, stdout=subprocess.DEVNULL)
+            else:
+                data, mime = base_colour(os.path.join(a.root, os.path.expanduser(rel)))
+                src = os.path.join(tmp, name + ('.jpg' if 'jpeg' in mime else '.png'))
+                open(src, 'wb').write(data)
             dst = os.path.join(out, name + '.ktx2')
             mode = ['-uastc', '-uastc_rdo_l', '1.0'] if a.mode == 'uastc' else ['-etc1s', '-q', '255']
             subprocess.run(['basisu', '-ktx2', '-mipmap', *mode, '-file', src, '-output_file', dst], check=True, cwd=tmp, stdout=subprocess.DEVNULL)

@@ -53,7 +53,7 @@ export async function offerHd(level: Quality, touch: boolean): Promise<void> {
   menu.setAttribute('role', 'dialog');
   menu.setAttribute('aria-labelledby', 'hd-offer-title');
   menu.innerHTML = `<h2 id="hd-offer-title">Graphismes HD</h2>
-    <div style="${note}">Votre ordinateur tourne en qualité haute : le jeu peut afficher des textures quatre fois plus fines (Humains pour l’instant).
+    <div style="${note}">Votre ordinateur tourne en qualité haute : le jeu peut afficher des textures quatre fois plus fines (Humains, Isdaris et décor pour l’instant).
       Téléchargement : ${mb ? `environ ${mb} Mo` : 'quelques dizaines de Mo'}, une seule fois.</div>
     <div style="${note};opacity:.75">Les fichiers du jeu seront gardés sur cet appareil : les parties suivantes se chargent sans les retélécharger, et le navigateur ne les efface pas s’il manque de place${safari && !installed ? '. Safari peut tout de même les effacer après 7 jours sans visite, sauf si le jeu est installé (Partager → Sur l’écran d’accueil, ou Fichier → Ajouter au Dock)' : ''}.</div>
     <div class="row">
