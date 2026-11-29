@@ -403,6 +403,47 @@ function risingMotes(origin: Vector3, radius: number, height: number, n: number,
   return motes;
 }
 
+/** Smooth value noise in 3D, 0 to 1 (its own hash: declared ahead of the skin's lifeHash). */
+const NOISE_GLSL = `float vatHash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float vatNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(vatHash(i), vatHash(i + vec3(1, 0, 0)), f.x), mix(vatHash(i + vec3(0, 1, 0)), vatHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(vatHash(i + vec3(0, 0, 1)), vatHash(i + vec3(1, 0, 1)), f.x), mix(vatHash(i + vec3(0, 1, 1)), vatHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`;
+
+/**
+ * The Créaturium's eggs, in their gold cage at its middle (the user, 29/11: as if translucent, now and then a slight
+ * movement within): their pale blue texels (the team colour's, so they wear it) inside EGG_R of the axis, above EGG_Y, in
+ * the Meshy model's own quantised space. A soft light from within, strongest where they face the eye and swelling
+ * slowly, each egg its own pace; and a dark shape drifting inside that shows only now and then, a few seconds at a time.
+ */
+const EGG_R = 0.36, EGG_Y = -0.32;
+function eggGlow(m: MeshStandardMaterial): void {
+  if (m.userData.eggs) return;
+  m.userData.eggs = true;
+  const compile = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    compile.call(m, shader, r);
+    shader.vertexShader = `varying vec3 vEgg;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vEgg = position;`);
+    shader.fragmentShader = `varying vec3 vEgg;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float egg = step(length(vEgg.xz), ${EGG_R}) * step(${EGG_Y}, vEgg.y) * smoothstep(0.12, 0.25, paint.b - paint.r) * smoothstep(0.45, 0.6, paint.b);
+      // each egg its own pace: the cell of the axis-plane it sits in
+      float eggSeed = vatHash(floor(vEgg * 4.0));
+      float eggFace = abs(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0)));
+      float eggSwell = 0.5 + 0.5 * sin(veinTime * (0.9 + 0.6 * eggSeed) + eggSeed * 6.28);
+      // the shape within: a blob of noise drifting slowly, shown a few seconds now and then
+      float eggStir = smoothstep(0.2, 0.8, sin(veinTime * 0.9 + eggSeed * 6.28));
+      float eggShape = smoothstep(0.45, 0.65, vatNoise(vEgg * 7.0 + vec3(sin(veinTime * 0.8 + eggSeed * 9.0), veinTime * 0.4, cos(veinTime * 0.7)) * 1.2)) * eggStir;
+      float eggLight = (0.2 + 0.9 * eggSwell) * (0.4 + 0.6 * eggFace) * (1.0 - 0.9 * eggShape);
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, totalEmissiveRadiance * (1.0 - 0.8 * eggShape) + diffuseColor.rgb * eggLight * 2.6, egg);
+      diffuseColor.rgb *= 1.0 - egg * (0.6 + 0.35 * eggShape);`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `eggs-${key()}`;
+}
+
 /**
  * The Human vats (the user: they did not move), each in a box of its Meshy model's own quantised space found from its
  * texels (other glass of the same colour on the building lies outside it): the Forge's yellow one, the amber glass at
@@ -410,11 +451,16 @@ function risingMotes(origin: Vector3, radius: number, height: number, n: number,
  * vat mask (on the boosted paint) barely caught. Molten or alchemical light breathing, a shimmer rising up the glass and
  * bubbles climbing it, capped, so the bloom haloes without whitening; sparks or vapour rise over it (vatMotes).
  */
-// gain: the light's strength (and its cap); dim: how dark the glass goes between shimmers; n, size, speed: the motes.
-interface Vat { box: { min: [number, number, number]; max: [number, number, number] }; mask: string; light: string; gain: number; dim: number; motes: string; n: number; size: number; speed: number }
+// gain: the light's strength (and its cap); dim: how dark the glass goes between shimmers; n, size, speed: the motes;
+// flow: the liquid itself alive (the user, 29/11, on the Forge and the Métallurgie: not rounds rising over the vat, its
+// content moving, varying in light), molten patterns drifting and swirling slowly, hot and dull patches across the glass.
+const WARM_GLASS = 'smoothstep(0.12, 0.25, paint.r - paint.b) * smoothstep(0.45, 0.6, paint.r) * step(paint.g, paint.r * 0.85)';
+interface Vat { box: { min: [number, number, number]; max: [number, number, number] }; mask: string; light: string; gain: number; dim: number; motes: string; n: number; size: number; speed: number; flow?: boolean }
 const VATS: Record<string, Vat> = {
   // lifeGlow's warm glass; strong (the user: at 1, not perceptible at the game's distance), its sparks large and many
-  forge: { box: { min: [-1.05, -0.95, 0.35], max: [-0.3, 0.05, 0.9] }, mask: 'smoothstep(0.12, 0.25, paint.r - paint.b) * smoothstep(0.45, 0.6, paint.r) * step(paint.g, paint.r * 0.85)', light: 'vec3(1.0, 0.62, 0.18)', gain: 2.0, dim: 0.55, motes: 'vec3(1.0, 0.72, 0.3)', n: 18, size: 0.09, speed: 0.45 },
+  forge: { box: { min: [-1.05, -0.95, 0.35], max: [-0.3, 0.05, 0.9] }, mask: WARM_GLASS, light: 'vec3(1.0, 0.62, 0.18)', gain: 1.3, dim: 0.75, motes: '', n: 0, size: 0, speed: 0, flow: true },
+  // its copper vat with its amber window, at its right end
+  metallurgie: { box: { min: [0.3, -0.35, -0.55], max: [1.05, 0.7, 0.3] }, mask: WARM_GLASS, light: 'vec3(1.0, 0.58, 0.16)', gain: 1.3, dim: 0.75, motes: '', n: 0, size: 0, speed: 0, flow: true },
   // a green looser than lifeGlow's: the vat's glass is dark and little saturated
   // its top under the lid (0.75 up; the user: the light ran over it): the green glass reaches 0.72
   caserne: { box: { min: [-0.05, 0.5, -0.55], max: [0.55, 0.74, 0.0] }, mask: 'smoothstep(0.02, 0.08, paint.g - max(paint.r, paint.b)) * smoothstep(0.15, 0.3, paint.g)', light: 'vec3(0.35, 1.0, 0.4)', gain: 1.0, dim: 0.25, motes: 'vec3(0.6, 1.0, 0.6)', n: 10, size: 0.05, speed: 0.15 },
@@ -437,8 +483,16 @@ function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
       float vatBubble = (1.0 - smoothstep(0.15, 0.3, length(fract(vatQ) - 0.5))) * step(0.6, lifeHash(vec3(floor(vatQ), 3.0)));
       float vatShimmer = pow(0.5 + 0.5 * sin(veinTime * 3.0 - vatH * 14.0), 3.0);
       float vatBreath = 0.5 + 0.5 * sin(veinTime * 1.3);
-      totalEmissiveRadiance += ${vat.light} * vat * min((0.15 + 0.2 * vatBreath + 0.35 * vatShimmer + 0.6 * vatBubble) * ${vat.gain.toFixed(2)}, ${(0.9 * Math.min(vat.gain, 1.8)).toFixed(2)});
+      ${vat.flow ? `// Molten patterns: two layers of noise drifting up and across, the first warped by slow swirls.
+      vec3 vatP = vVat * 6.0;
+      vec3 vatSwirl = vec3(sin(veinTime * 0.31 + vatP.y * 0.9), 0.0, cos(veinTime * 0.27 + vatP.x * 0.9)) * 0.8;
+      float vatFlow = 0.65 * vatNoise(vatP + vatSwirl + vec3(0.0, -veinTime * 0.35, 0.0)) + 0.35 * vatNoise(vatP * 2.1 + vec3(veinTime * 0.2, -veinTime * 0.55, veinTime * 0.1));
+      float vatHot = smoothstep(0.35, 0.75, vatFlow);
+      vatShimmer = vatHot;
+      totalEmissiveRadiance += ${vat.light} * vat * (0.08 + 1.0 * vatHot) * (0.8 + 0.2 * sin(veinTime * 0.7)) * ${vat.gain.toFixed(2)};`
+      : `totalEmissiveRadiance += ${vat.light} * vat * min((0.15 + 0.2 * vatBreath + 0.35 * vatShimmer + 0.6 * vatBubble) * ${vat.gain.toFixed(2)}, ${(0.9 * Math.min(vat.gain, 1.8)).toFixed(2)});`}
       diffuseColor.rgb *= 1.0 - ${vat.dim.toFixed(2)} * vat * (1.0 - vatShimmer);`);
+    shader.fragmentShader = `${NOISE_GLSL}\n${shader.fragmentShader}`;
   };
   const key = m.customProgramCacheKey.bind(m);
   // Its box in the key: the vats' shaders differ by it, and a shared program drew every vat in the first one's box.
@@ -447,6 +501,7 @@ function vatGlow(m: MeshStandardMaterial, vat: Vat): void {
 
 /** Sparks or vapour rising over a vat, from the top of its box as placed in the model (the mesh's own transform). */
 function vatMotes(scene: Object3D, vat: Vat): void {
+  if (!vat.n) return;
   let mesh: Mesh | undefined;
   scene.traverse((o) => o instanceof Mesh && o.material.name === 'meshy' && (mesh ??= o));
   if (!mesh) return;
@@ -926,6 +981,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             // Drone's bin floor, made it the whole model's skin).
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c) => teamSkin(o.material as MeshStandardMaterial, FIXED_TEAM[type] ?? c, DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
+            if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
