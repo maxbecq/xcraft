@@ -112,6 +112,7 @@ document.body.classList.toggle('lcd', SCROLL.lcd && !(SCROLL.alt && !TOUCH));
 document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
 document.body.classList.toggle('tactile', TOUCH && SCROLL.tactile);
 document.body.classList.toggle('tuck', TOUCH && SCROLL.tuck);
+document.body.classList.toggle('gaucher', TOUCH && SCROLL.gaucher);
 /** What the local player can see (everything when spectating). Rendering only: the simulation never uses it. */
 /** No fog: spectating, or the Bac à sable's « Carte révélée ». */
 const revealed = () => SPECTATE || !!world.players[PLAYER].reveal;
@@ -722,7 +723,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   }
   const k = field.dataset.k as keyof Controls | undefined;
   if (!k || !(k in SCROLL_BASE)) return false;
-  if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'mute') {
+  if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'gaucher' || k === 'mute') {
     SCROLL[k] = (field as HTMLInputElement).checked;
     document.body.classList.toggle('lcd', SCROLL.lcd && !(SCROLL.alt && !TOUCH));
     document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
@@ -734,6 +735,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
     for (const g of document.querySelectorAll<HTMLElement>('[data-experimental]')) g.hidden = !SCROLL.alt;
     document.body.classList.toggle('tactile', TOUCH && SCROLL.tactile);
     document.body.classList.toggle('tuck', TOUCH && SCROLL.tuck);
+    document.body.classList.toggle('gaucher', TOUCH && SCROLL.gaucher);
     hud.buttonsKey = ''; // the card redrawn in its new form
     hud.gridKeys = SCROLL.grid && !TOUCH && !SCROLL.alt;
     if (!SCROLL.lock) pointer.release();

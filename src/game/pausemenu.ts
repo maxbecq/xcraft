@@ -56,6 +56,7 @@ export function controlFields(inMatch: boolean): string {
       <label><input type="checkbox" data-k="armytap"${SCROLL.armytap ? ' checked' : ''}> Tap sur une unité de combat : toute l’armée à l’écran ; double tap : cette unité seule</label>
       <label><input type="checkbox" data-k="tactile"${SCROLL.tactile ? ' checked' : ''}> Essai : menu en étoile à l'appui long sur une unité ou un bâtiment, actions rapides en bas</label>
       <label><input type="checkbox" data-k="tuck"${SCROLL.tuck ? ' checked' : ''}> Replier les panneaux : la fiche et les commandes glissent vers le bas après quelques secondes, la languette ▲ les rappelle</label>
+      <label><input type="checkbox" data-k="gaucher"${SCROLL.gaucher ? ' checked' : ''}> Gaucher : les boutons de commande (menu, armée, base, ouvriers, groupes) à gauche de l'écran</label>
     </fieldset>`;
   return `${sound}<fieldset class="options"><legend>Défilement par les bords</legend>
       ${range('speed', 'Vitesse', 0.1, '×')}
