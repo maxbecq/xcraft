@@ -33,7 +33,7 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
  * asked for; `go`: the host's room for it, once both asked; `went`: the guest's answer; `goOk`: the host has that answer
  * and goes, so the guest goes too (never on silence alone: a cut would leave the two on different pages).
  */
-export type Message = { t: number; c: Command[]; a: number } | { h: number; v: number } | { p: number; a: number } | { q: number } | { hi: string; v?: string } | { bye: 1 } | { again: 1 } | { go: string } | { went: 1 } | { againOk: 1 } | { nogo: 1 } | { goOk: 1 };
+export type Message = { t: number; c: Command[]; a: number } | { h: number; v: number } | { p: number; a: number } | { q: number } | { hi: string; v?: string } | { bye: 1 } | { away: 0 | 1 } | { again: 1 } | { go: string } | { went: 1 } | { againOk: 1 } | { nogo: 1 } | { goOk: 1 };
 
 export class Lockstep {
   /** The other side's orders, by tick. */
@@ -63,6 +63,8 @@ export class Lockstep {
   desync: number | null = null;
   /** The other side left the match on purpose. */
   left = false;
+  /** The other side said its page went to the background (a phone locked, another app): it may be suspended a while. */
+  away = false;
 
   /** `player`: 0 hosts the room, 1 joins it. */
   constructor(
@@ -115,6 +117,7 @@ export class Lockstep {
         this.delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil(Math.max(...this.trips) / 50) + 1));
       }
     } else if (m.bye === 1) this.left = true;
+    else if (m.away === 0 || m.away === 1) this.away = m.away === 1;
     else return this.reject('unknown kind', m);
     // Only a message that checked out counts as a sign of life, and frees what it acknowledges: never past what we
     // have sent, so a wild value cannot empty what is still owed.
@@ -429,6 +432,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         theirId = c.peer;
         absent.back();
         lock.reconnected();
+        sendOn(c, { away: awayNow() } satisfies Message);
         set('connected');
       } else if (c !== conn) return;
       else if ('again' in m) {
@@ -470,7 +474,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
     }
     // In the match, the channel lost, and the server no longer knows the other page: closed, not cut off (Absence).
-    else if (e.type === 'peer-unavailable' && !conn && absent.missing(performance.now())) set('left', "L'adversaire a fermé la partie.");
+    else if (e.type === 'peer-unavailable' && !conn && absent.missing(performance.now(), lock.away)) set('left', "L'adversaire a fermé la partie.");
     // Anything else (the introduction server unreachable, a call that failed): the watch below tries again.
   });
   if (player === 0) peer.on('connection', attach);
@@ -481,6 +485,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     onStatus('go', taken);
   };
   const quiet = new Quiet();
+  const unwatch = watchAway((away) => sendOn(conn, { away } satisfies Message));
   const stop = every(250, () => {
     // The guest: no go-ahead in time, the host has given up (its `nogo` lost): no rematch, we stay.
     if (taken && !gone && performance.now() - takenAt > GUEST_WAITS_MS) {
@@ -524,6 +529,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     leave: () => {
       // Not to a side that has already gone: its channel is closing.
       if (status !== 'left') sendOn(conn, { bye: 1 } satisfies Message);
+      unwatch();
       stop();
       farewell([conn], peer);
     },
@@ -602,13 +608,30 @@ export const MAX_PINGS = 64;
 // Long enough for a page only suspended a moment (a phone locked, another app in front) whose link to the server
 // closed with it, to be back: a tab really closed is still found gone well within the minute a cut is given.
 export const ABSENT_MS = 20_000;
+/**
+ * A page that said it went to the background (`away`) may be suspended, its link to the server closed with it: it is
+ * given the whole minute a cut is given before its absence counts as leaving.
+ */
+export const AWAY_MS = 60_000;
+/**
+ * Tells the other side(s) when this page goes to the background or comes back (`send`): a phone locked or another app
+ * in front may suspend the page, which then says nothing. Returns the stop.
+ */
+/** Whether this page is in the background now (said again on each new link: a word sent while it was cut is lost). */
+export const awayNow = (): 0 | 1 => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 1 : 0);
+export function watchAway(send: (away: 0 | 1) => void): () => void {
+  if (typeof document === 'undefined') return () => {};
+  const tell = () => send(awayNow());
+  document.addEventListener('visibilitychange', tell);
+  return () => document.removeEventListener('visibilitychange', tell);
+}
 export const PROBE_MS = 3000;
 export class Absence {
   private since = 0;
   /** The server says the page is not there: true once it has said so for long enough. */
-  missing(now: number): boolean {
+  missing(now: number, away = false): boolean {
     this.since ||= now;
-    return now - this.since >= ABSENT_MS;
+    return now - this.since >= (away ? AWAY_MS : ABSENT_MS);
   }
   /** The page is back (or its channel is). */
   back(): void {

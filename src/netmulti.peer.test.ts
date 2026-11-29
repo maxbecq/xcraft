@@ -295,6 +295,93 @@ describe('group game connections', () => {
     for (const x of [host, guest]) x.leave();
   });
 
+  /** A page's visibility, as the browser tells it (both pages here share it, as two tabs of one window would not). */
+  const withDocument = async (body: (hide: (hidden: boolean) => void) => Promise<void>) => {
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+    (globalThis as { document?: unknown }).document = doc;
+    try {
+      await body((hidden) => {
+        doc.visibilityState = hidden ? 'hidden' : 'visible';
+        doc.dispatchEvent(new Event('visibilitychange'));
+      });
+    } finally {
+      delete (globalThis as { document?: unknown }).document;
+    }
+  };
+
+  it('duel: pages gone to the background, then suspended (links to the server dropped) do not lose within the minute (fil principal 29/11)', async () => {
+    await withDocument(async (hide) => {
+      const seen: string[] = [];
+      const host = connect(0, 'UVWXY8', (s, d) => seen.push(d ? `${s}:${d}` : s));
+      const guest = connect(1, 'UVWXY8', (s, d) => seen.push(d ? `${s}:${d}` : s));
+      await run(2000);
+      hide(true); // a phone locked: the page says it goes to the background
+      await run(1000);
+      // Suspended: nothing passes any more, and the server no longer knows either page.
+      for (const p of mock.all.values()) for (const c of p.conns) c.close();
+      for (const id of ['xcraft-game-UVWXY8', ...[...mock.all.keys()]]) mock.net.hidden.add(id);
+      await run(45_000);
+      expect(seen.some((s) => s.startsWith('left'))).toBe(false);
+      hide(false); // back
+      mock.net.hidden.clear();
+      await run(15_000);
+      expect(seen.some((s) => s.startsWith('left'))).toBe(false);
+      expect(seen.filter((s) => s === 'connected').length).toBeGreaterThanOrEqual(3);
+      for (const x of [host, guest]) x.leave();
+    });
+  });
+
+  it('a page back to the front while its link was cut says so again once linked (Fable 29/11)', async () => {
+    await withDocument(async (hide) => {
+      const host = connect(0, 'XYZ345', () => {});
+      const guest = connect(1, 'XYZ345', () => {});
+      await run(2000);
+      hide(true);
+      await run(1000);
+      expect(host.lock.away).toBe(true);
+      // Cut: the word that it is back is lost.
+      for (const p of mock.all.values()) for (const c of p.conns) c.close();
+      mock.net.hidden.add('xcraft-game-XYZ345');
+      hide(false);
+      await run(4000);
+      mock.net.hidden.clear();
+      await run(10_000); // linked again
+      expect(host.lock.away).toBe(false);
+      for (const x of [host, guest]) x.leave();
+    });
+  });
+
+  it('group: a guest gone to the background and suspended keeps its seat well past twenty seconds', async () => {
+    await withDocument(async (hide) => {
+      const keys = ['', newKey()];
+      const host = connectGroup(0, 'VWXYZ9', [0, 1], 2, keys, () => {});
+      const before = new Set(mock.all.keys());
+      const guest = connectGroup(1, 'VWXYZ9', [0, 1], 2, keys, () => {});
+      await run(2000);
+      const hub = host.lock as unknown as { has: (s: number) => boolean; awayOf: (s: number) => boolean };
+      hide(true);
+      await run(1000);
+      expect(hub.awayOf(1)).toBe(true);
+      const guestId = [...mock.all.keys()].find((id) => !before.has(id))!; // this test's guest page
+      // Suspended: the server no longer knows the guest's page, and its calls get nowhere.
+      mock.net.hidden.add(guestId);
+      mock.net.hidden.add('xcraft-groupe-VWXYZ9');
+      for (const c of mock.all.get('xcraft-groupe-VWXYZ9')!.conns) c.close();
+      await run(40_000);
+      expect(hub.has(1)).toBe(true); // not handed to an AI at the twenty seconds a closed tab gets
+      mock.net.hidden.delete('xcraft-groupe-VWXYZ9');
+      // The system kills the suspended page: never back. The minute given, then an AI.
+      mock.all.get(guestId)!.vanish();
+      await run(10_000);
+      expect(hub.has(1)).toBe(true); // 53 s into the suspension: still within the minute
+      await run(40_000);
+      expect(hub.has(1)).toBe(false); // the minute past: an AI plays it
+      mock.net.hidden.clear();
+      hide(false);
+      for (const x of [host, guest]) x.leave();
+    });
+  });
+
   it('duel: a channel closed from the other side, then back within ten seconds, is no leaving', async () => {
     const seen: string[] = [];
     const host = connect(0, 'MNPQR9', (s, d) => seen.push(d ? `${s}:${d}` : s));
