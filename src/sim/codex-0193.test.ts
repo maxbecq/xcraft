@@ -70,6 +70,9 @@ describe('unqueue names the order by its number (Codex 0.9.193, 1)', () => {
     expect(commandOk({ player: 0, kind: 'unqueue', ids: [1], slot: 0, oid: 3 })).toBe(false);
     expect(commandOk({ player: 0, kind: 'unqueue', ids: [1] })).toBe(false);
     expect(commandOk({ player: 0, kind: 'unqueue', ids: [1], slot: -1 })).toBe(true);
+    // A number from 1 up only (Codex 29/11).
+    for (const oid of [0, -1, 1.5]) expect(commandOk({ player: 0, kind: 'unqueue', ids: [1], oid }), String(oid)).toBe(false);
+    expect(commandOk({ player: 0, kind: 'unqueue', ids: [1], oid: 1 })).toBe(true);
   });
 });
 
@@ -181,6 +184,23 @@ describe('a paused god and what holds it (Codex 0.9.193, 3 and weak 1)', () => {
       expect(w.firing(tour), how).toBeUndefined();
       expect(thor.paused, how).toBe(false);
     }
+  });
+
+  it('a Fortin whose garrison shoots holds it (Codex 29/11)', () => {
+    const { w, thor } = pausedThor();
+    const fortin = w.spawn('fortin', 1, 40 * FP, 30 * FP);
+    fortin.buildLeft = 0;
+    const soldier = w.spawn('auxiliaire', 1, 40 * FP, 34 * FP);
+    soldier.inside = fortin.id;
+    expect(w.garrisonShoots(fortin)).toBe(true);
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 33 * FP, y: 30 * FP }]);
+    for (let t = 0; t < ticks(6) && thor.order?.kind === 'move'; t++) w.step([]);
+    run(w, 1);
+    expect(w.sees(0, fortin)).toBe(true);
+    expect(thor.paused).toBe(true);
+    // Emptied, it shoots no more.
+    w.remove(soldier);
+    expect(w.garrisonShoots(fortin)).toBe(false);
   });
 
   it('« Reprise » in the tick its last summons is cancelled leaves its moves alone', () => {

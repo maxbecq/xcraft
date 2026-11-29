@@ -351,6 +351,13 @@ export function firing(this: World, b: Entity): ReturnType<World['weapon']> {
   return off && !off.shoots ? undefined : this.weapon(b);
 }
 
+/** Whether soldiers inside a building shoot out of it (a Fortin's garrison, as in the passengers' tick below). */
+export function garrisonShoots(this: World, b: Entity): boolean {
+  if (flies(b)) return false;
+  for (const u of this.entities.values()) if (u.inside === b.id && u.hp > 0 && !(u.def as UnitDef).worker && this.weapon(u)) return true;
+  return false;
+}
+
 /** Training, research and morphing through the queue of a building, or of a god (Dieux). */
 export function produce(this: World, b: Entity): void {
   // A rally point on a thing moves with it while it is seen, so its last known place is where it was last seen.

@@ -28,24 +28,32 @@ export function unqueueAt(h: Hud, ground: Vector3): boolean {
       if (!p) continue;
       const s = screen(p.x, p.z);
       const d = Math.hypot(s.x - click.x, s.y - click.y);
-      if (d <= HIT_PX && (!best || d < best.d)) best = { x: p.x, z: p.z, d };
+      // Equals: the later one, drawn over the others (render/overlay.ts draws the list in order; Codex 29/11).
+      if (d <= HIT_PX && (!best || d <= best.d)) best = { x: p.x, z: p.z, d };
     }
   if (!best) return false;
-  // Each unit's own waypoint nearest that one, if close enough (the first of equals, as it is drawn on top): by order.
+  // Each unit's own waypoint nearest that one, if close enough (the later of equals, drawn on top): by order.
   const byOid = new Map<number, number[]>();
   for (const e of own) {
-    let slot = -1;
-    let near = SHARED_TILES;
-    orderStops(h.world, e).forEach((p, i) => {
-      const d = p ? Math.hypot(p.x - best.x, p.z - best.z) : Infinity;
-      if (d < near || (d === near && slot < 0)) [slot, near] = [i, d];
-    });
+    const slot = nearestStop(orderStops(h.world, e), best.x, best.z);
     const oid = slot < 0 ? undefined : (e.order ? [e.order, ...e.next] : e.next)[slot].oid;
     if (oid !== undefined) byOid.set(oid, [...(byOid.get(oid) ?? []), e.id]);
   }
   for (const [oid, ids] of byOid) h.issue({ player: h.player, kind: 'unqueue', ids, oid });
   h.audio.play('click');
   return true;
+}
+
+/** The place in a unit's list of its waypoint nearest (x, z) within SHARED_TILES, the later of equals (the one drawn on
+ * top: a move and an attack at one spot, twin trips), or -1. */
+export function nearestStop(stops: ({ x: number; z: number } | null)[], x: number, z: number): number {
+  let slot = -1;
+  let near = SHARED_TILES;
+  stops.forEach((p, i) => {
+    const d = p ? Math.hypot(p.x - x, p.z - z) : Infinity;
+    if (d <= near) [slot, near] = [i, d];
+  });
+  return slot;
 }
 
 /** Delete (or Shift+Backspace): the last order of each selected unit's list taken out. */

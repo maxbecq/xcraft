@@ -52,7 +52,7 @@ import { cameraControls } from './game/scroll';
 import { Marking } from './game/radial';
 import { NetGame } from './game/netui';
 import { controlFields, PAUSE_HTML, sandboxFields, skinField, TOOLS_HTML } from './game/pausemenu';
-import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
+import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, initHd } from './render/hd';
@@ -125,7 +125,7 @@ const ais = REPLAY || NET_ROLE || ATTRACT ? [] : slots.flatMap((s, i) => (s.cont
 if (!REPLAY && !NET_ROLE) slots.forEach((s, i) => (world.players[i].handicap = DIFFICULTY[s.control] ?? 100));
 if (REPLAY) REPLAY.handicap.forEach((h, i) => (world.players[i].handicap = h));
 /** Every command the simulation took, by tick: the whole game, since it is deterministic. */
-const record: Replay = { v: 1, version: GAME_VERSION, map: MAP.id, factions, teams: slots.map((s) => s.team), biome: biome.id, handicap: world.players.map((p) => p.handicap), ticks: [], seed: AI_SEED };
+const record: Replay = { v: 1, version: GAME_VERSION, rules: REPLAY_RULES, map: MAP.id, factions, teams: slots.map((s) => s.team), biome: biome.id, handicap: world.players.map((p) => p.handicap), ticks: [], seed: AI_SEED };
 if (isImported(MAP)) record.carte = MAP; // the replay carries the imported map: it plays on another browser too
 const replayed = new Map(REPLAY?.ticks ?? []);
 let replayEnded = false;

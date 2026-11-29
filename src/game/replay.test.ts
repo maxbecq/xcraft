@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AI } from '../ai/ai';
 import { MAPS, mapFile } from '../maps';
 import { commandOk } from '../net';
 import { createMatch } from '../sim/setup';
-import { GAME_VERSION, measuresFile, parseReplay, type Replay, REPLAY_MAX_BYTES, replaySource, versionNote, withReplayBiome } from './replay';
+import { GAME_VERSION, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
 
 const good = { v: 1, map: 'origine', factions: ['humains', 'z'], teams: [0, 1], biome: 'glace', handicap: [100, 100], ticks: [[3, [{ player: 0, kind: 'stop', ids: [1] }]], [9, [{ player: 1, kind: 'stop', ids: [2] }]]] };
 const text = (r: object) => JSON.stringify(r);
@@ -109,10 +109,22 @@ describe('replays read from storage or a file', () => {
 
   it('says when a replay comes from another version of the game, whose rules may differ', () => {
     const r = (version?: unknown) => parseReplay(text({ ...good, version })) as Replay;
-    expect(versionNote(r(GAME_VERSION))).toBe(null);
+    expect(versionNote(r(GAME_VERSION))).toContain('version différente'); // same number, older rules (0.9.192 and before)
+    expect(versionNote(parseReplay(text({ ...good, version: GAME_VERSION, rules: REPLAY_RULES })) as Replay)).toBe(null);
     expect(versionNote(r('0.9.10'))).toContain('0.9.10');
     expect(versionNote(r())).toContain('antérieure');
     expect(r('<b>x</b>').version).toBeUndefined(); // shown on screen: never markup
+  });
+
+  it('never wipes the last game kept for one it cannot read (Codex 29/11)', () => {
+    const store = new Map<string, string>([[REPLAY_KEY, '{"v":1,"ticks":"cassé"}']]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) });
+    try {
+      expect(readReplay('last')).toBeNull();
+      expect(store.get(REPLAY_KEY)).toBe('{"v":1,"ticks":"cassé"}');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("plays on the replay's own planet, whatever the address or the settings say", () => {

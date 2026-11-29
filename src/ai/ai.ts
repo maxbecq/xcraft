@@ -181,6 +181,8 @@ export class AI {
   private airSeen = 0;
   /** Soldiers sent in the current attack wave. */
   private wave = new Set<number>();
+  /** Isdaris: a Couloir temporel asked for, the reinforcements to send through once it is open (until `until`). */
+  private couloirRun: { gate: number; ids: number[]; until: number } | null = null;
   /** Enemy fighters and armed buildings we have seen: hp and shields, damage per second, as last seen. */
   private foes = new Map<number, [number, number]>();
   /**
@@ -1898,6 +1900,19 @@ export class AI {
     // Isdaris Couloir temporel: one Espion stays at the rally point, the other goes with the wave; the reinforcements
     // gathered round the first go through to the second (it was never cast: one Espion only, no rule for it).
     const spies = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir'));
+    // The corridor open: the reinforcements walk into it (an `enter` on the near Espion, as a right click on it), and
+    // join the wave once through (Codex 29/11: they were put in the wave at once and sent off on foot).
+    const run = this.couloirRun;
+    if (run) {
+      const g = w.entities.get(run.gate);
+      if (!g || g.hp <= 0 || w.tick > run.until) this.couloirRun = null;
+      else if (w.tunnelOf(g)) {
+        const go = run.ids.map((id) => w.entities.get(id)).filter((u): u is Entity => !!u && u.hp > 0 && !u.inside);
+        if (go.length) ctx.out.push({ player: this.player, kind: 'smart', ids: go.map((u) => u.id), x: g.x, y: g.y, target: g.id });
+        for (const u of go) this.wave.add(u.id);
+        this.couloirRun = null;
+      }
+    }
     if (spies.length >= 2 && !this.easy && w.level(this.player, 'couloir')) {
       const gate = spies.find((u) => !this.wave.has(u.id));
       // With the wave's armed front still round it (left alone when the wave fell back, it drew packets to their death).
@@ -1909,18 +1924,20 @@ export class AI {
       // Never while the base is under attack: it sent the defenders holding a raid off to the front. Nor with a worker
       // within reach: the corridor takes every unit of ours on the ground round it, robots first.
       const robots = gate ? ctx.serfs.some((u) => dist(u.x, u.y, gate.x, gate.y) <= r) : true;
-      if (gate && far && waiting.length >= 4 && w.ready(gate, 'couloir') && !this.homeThreat && !robots) {
+      if (gate && far && waiting.length >= 4 && w.ready(gate, 'couloir') && !this.homeThreat && !robots && !this.couloirRun) {
         // To the Espion out with the wave, named (Codex 29/11: sent with neither point nor target, it opened nothing).
         ctx.out.push({ player: this.player, kind: 'ability', ids: [gate.id], name: 'couloir', target: far.id });
-        // Those sent through join the wave (outside it, they had no orders at the front): those that fit, in the
-        // order the simulation takes them (ABILITIES.couloir.max of supply).
+        // Those to send through once it opens (above): those that fit, in the order the simulation takes them
+        // (ABILITIES.couloir.max of supply).
         let room = ABILITIES.couloir.max ?? 8;
+        const ids: number[] = [];
         for (const u of waiting) {
           const sup = (u.def as UnitDef).supply;
           if (sup > room) continue;
           room -= sup;
-          this.wave.add(u.id);
+          ids.push(u.id);
         }
+        this.couloirRun = { gate: gate.id, ids, until: w.tick + ticks(6) };
       }
     }
     // Dieux: two Élémentaires waiting at home fuse into a Golem, late on; apart, one walks to the other.

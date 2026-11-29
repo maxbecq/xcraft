@@ -50,6 +50,8 @@ export function commandOk(c: unknown, sandbox = false, replay = false): boolean 
   if (c.kind === 'sandbox' && !SANDBOX_TOOLS.includes(c.tool as string)) return false;
   // An order taken out of a list is named one way only: its place or its number (Codex 29/11).
   if (c.kind === 'unqueue' && (c.slot === undefined) === (c.oid === undefined)) return false;
+  // An order's number: from 1 up (World.setOrder counts them so).
+  if (c.kind === 'unqueue' && c.oid !== undefined && !(int(c.oid) && (c.oid as number) >= 1)) return false;
   // Both coordinates or neither (an aimed power).
   if ((c.x === undefined) !== (c.y === undefined)) return false;
   // Nothing more than the kind declares: a `queue` on an order without one would be read all the same (World.step).

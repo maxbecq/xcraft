@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FP, ticks } from '../sim/fixed';
+import { dist, FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Command, Entity, World } from '../sim/world';
 import { DEFS, FACTIONS } from '../data';
@@ -640,10 +640,20 @@ describe('AI Isdaris blind spots', () => {
     state.waves = 1;
     const cmds = ai.think();
     expect(cmds).toContainEqual(expect.objectContaining({ kind: 'ability', ids: [gate.id], name: 'couloir', target: scout.id }));
-    // The tunnel opens to the Espion out with the wave (Codex 29/11: none opened before).
-    w.step(cmds.filter((c) => c.kind === 'ability'));
-    for (let i = 0; i < 5; i++) w.step([]);
-    expect(w.tunnelOf(gate)).toMatchObject({ a: gate.id, b: scout.id });
+    // The tunnel opens to the Espion out with the wave (Codex 29/11: none opened before), and the reinforcements go
+    // through it, by an order to enter, not on foot.
+    const crowd = [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'creature' && dist(e.x, e.y, rally.x, rally.y) < 4 * FP);
+    w.step(cmds);
+    let entered = false;
+    for (let i = 0; i < 160; i++) {
+      const out = ai.think();
+      entered ||= out.some((c) => c.kind === 'smart' && c.target === gate.id && crowd.some((u) => c.ids.includes(u.id)));
+      w.step(out);
+    }
+    expect(entered).toBe(true);
+    // Through: by the far Espion's side of the map in 8 s, a walk of minutes (they then join the wave's attack).
+    expect(w.tunnelOf(gate)?.crossed).toBeGreaterThanOrEqual(4);
+    expect(crowd.filter((u) => u.hp > 0 && dist(u.x, u.y, scout.x, scout.y) < 20 * FP).length).toBeGreaterThanOrEqual(4);
   });
 
   it('the Rappel comes from the Obélisque, whatever other building has a power of its own', () => {

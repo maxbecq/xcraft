@@ -369,7 +369,9 @@ export class Hud {
   /** Mouse clicks on the map while placing a building or choosing an attack target. */
   click(button: number, ground: Vector3 | null, shift: boolean, target?: Entity): boolean {
     if (this.targeting) {
-      if (button === 0 && ground) this.aim(ground.x, ground.z, target, shift);
+      // An Espion aimed by the Couloir is taken by its model, even with no ground under it (over the void; Codex 29/11).
+      const spy = this.aimed === 'couloir' && target?.type === 'espion' ? target : undefined;
+      if (button === 0 && (ground || spy)) this.aim(ground?.x ?? spy!.x / FP, ground?.z ?? spy!.y / FP, target, shift);
       if (!shift || button === 2) this.setTargeting(false);
       return true;
     }

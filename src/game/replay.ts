@@ -13,6 +13,8 @@ export interface Replay {
   v: 1;
   /** The game's version that played it (the simulation's rules change with it); missing in older replays. */
   version?: string;
+  /** The simulation's rules it was played under (REPLAY_RULES); missing before 0.9.193 (1). */
+  rules?: number;
   /** Map id; missing in replays from before map files (the original map). */
   map?: string;
   /** An imported map, carried whole so the replay plays anywhere (checked again on reading, as any outside map). */
@@ -96,18 +98,27 @@ export function parseReplay(text: string): Replay | string {
   // A Bac à sable game is one side alone, on any map (Codex, 2026-11-26: refused for an imported one).
   if (r.carte && n > 1 && !r.carte.players.includes(n)) return `${bad} (la carte jointe ne se joue pas à ${n}).`;
   if (r.version !== undefined && (typeof r.version !== 'string' || !/^[\w.-]{1,24}$/.test(r.version))) delete r.version;
+  if (r.rules !== undefined && !Number.isSafeInteger(r.rules)) delete r.rules;
   if (typeof r.biome !== 'string' || !/^[a-z-]{1,24}$/.test(r.biome)) r.biome = 'desert';
   delete (r as { perf?: unknown }).perf; // a measures file (measuresFile) carries its telemetry beside the replay
   // The page's maps stay as they are: the replay plays on its own copy (config.ts MAP), never one of the player's.
   return r;
 }
 
+/**
+ * The simulation's rules a replay is played under, raised when they change for every game (0.9.193: wells, orders'
+ * numbers, the Couloir aimed at an Espion): a replay of other rules is announced, even from the same version number,
+ * rather than drifting silently (Codex 29/11).
+ */
+export const REPLAY_RULES = 2;
+
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
 
 /** What to say before playing a replay from another version (its rules may differ: it may not follow the game), or null. */
 export function versionNote(r: Replay): string | null {
-  if (r.version === GAME_VERSION) return null;
+  if (r.version === GAME_VERSION && (r.rules ?? 1) === REPLAY_RULES) return null;
+  if (r.version === GAME_VERSION) return `Replay enregistré avec d’autres règles de jeu (version différente) : la partie rejouée peut s’écarter de l’originale.`;
   const which = r.version ? `de la version ${r.version}` : 'd’une version antérieure';
   return `Replay ${which} (jeu en ${GAME_VERSION}) : les règles ont pu changer depuis, la partie rejouée peut s’écarter de l’originale.`;
 }
@@ -127,14 +138,14 @@ export type ReplaySource = 'last' | 'file';
 let opened: string | null = null;
 
 /** The replay to play from `source` (an address from before the two were told apart, `?replay`, means the last game).
- * One that does not check out is dropped, so it does not stay in the way. */
+ * One that does not check out is not played, but the last game kept is never wiped for it: a newer build may read it
+ * (Codex 29/11). */
 export function readReplay(source: ReplaySource): Replay | null {
   try {
     const text = source === 'file' ? opened : localStorage.getItem(REPLAY_KEY);
     if (!text) return null;
     const r = parseReplay(text);
     if (typeof r !== 'string') return r;
-    if (source === 'last') localStorage.removeItem(REPLAY_KEY);
   } catch {
     // storage unavailable
   }
