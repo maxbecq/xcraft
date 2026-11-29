@@ -1,7 +1,7 @@
 import { FACTIONS } from '../data';
 import { MAPS } from '../maps';
 import { FORFEIT_MS, readRoom } from '../net';
-import { connectGroup, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
+import { connectGroup, Hub, keyOk, Spoke, takeKeys, type GroupStatus } from '../netmulti';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, MAP, page, params, PLAYER, slots } from './config';
@@ -33,7 +33,7 @@ export class GroupGame {
     const room = readRoom(params.get('room') ?? '');
     const humans = slots.flatMap((s, i) => (s.control === 'net' ? [i] : []));
     // The seats' keys from the waiting room: the host has every guest's, a guest its own.
-    const keys = PLAYER === 0 ? (params.get('keys') ?? '').split(',') : slots.map((_, i) => (i === PLAYER ? (params.get('key') ?? '') : ''));
+    const keys = room ? takeKeys(room) : [];
     const keysOk = humans.every((s) => s === 0 || (PLAYER !== 0 && s !== PLAYER) || keyOk(keys[s]));
     // The page's own seat played from here, the host's seat 0 too, the map one this build has and takes so many on.
     const why = !room ? "Ce lien ne contient pas de code de partie valide."

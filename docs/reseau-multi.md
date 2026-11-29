@@ -27,9 +27,10 @@ guest, and a single place that decides the order of everything.
 The host has seat 1 and sets each other seat: player online, AI (easy, normal, hard) or closed; the factions of the AIs,
 every seat's team, and the map (only maps taking that many players). A guest coming in takes the first free « online »
 seat and picks its own faction. « Lancer » is possible once every online seat is taken; each page then loads the match
-(`?net=multi&room=…&seat=…&p=…&seed=…&map=…`). Each guest also gets a key of its own for its seat (`&key=`; the
-host's address holds them all, `&keys=`): in the match, a page takes a seat only with its key, so a stranger with the
-code cannot take a seat. A guest stays with the host page it first met: another page opened later under the same code
+(`?net=multi&room=…&seat=…&p=…&seed=…&map=…`). Each guest also gets a key of its own for its seat (the host
+holds them all), kept for the tab (sessionStorage, else after `#`), never in an address that could be copied or logged.
+In the match each side proves it holds the seat's key on the other's challenge (SHA-256), without sending it: a
+stranger with the code cannot take a seat, and a page squatting the code learns nothing. A guest stays with the host page it first met: another page opened later under the same code
 is not its match. Imported maps are not offered in this mode (yet).
 
 ## A player leaving

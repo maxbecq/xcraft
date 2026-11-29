@@ -46,7 +46,7 @@ function play(ticks: number, o: Options) {
   };
   const pages = o.humans.map((seat) => {
     const world = createMatch(o.factions);
-    const lock: Hub | Spoke = seat === 0 ? new Hub(o.humans.filter((s) => s !== 0), seats, (to, m) => wire(0, to, m), () => now) : new Spoke(seat, seats, (m) => wire(seat, 0, m), () => now);
+    const lock: Hub | Spoke = seat === 0 ? new Hub(o.humans.filter((s) => s !== 0), seats, (to, m) => wire(0, to, m), () => now) : new Spoke(seat, seats, o.humans, (m) => wire(seat, 0, m), () => now);
     const ais = o.factions.flatMap((_, s) => (o.humans.includes(s) ? [] : [new AI(world, s, undefined, 'normal', { seed: 42 })]));
     lock.onAi = (s) => {
       ais.push(new AI(world, s, undefined, 'normal', { seed: 42 }));
@@ -151,14 +151,14 @@ describe('group lockstep, a host and its guests', () => {
     expect(hub.has(1)).toBe(true);
     expect(hub.has(2)).toBe(false);
     expect(sent.filter(([, m]) => 'out' in m)).toEqual([[2, { out: 'desync' }]]);
-    const spoke = new Spoke(2, 3, () => {}, () => 0);
+    const spoke = new Spoke(2, 3, [0, 1, 2], () => {}, () => 0);
     spoke.receive({ out: 'desync' });
     expect(spoke.ended).toBe('desync');
   });
 
   it('sends its last fingerprints again on a new channel', () => {
     const sent: GroupMessage[] = [];
-    const spoke = new Spoke(1, 2, (m) => sent.push(m), () => 0);
+    const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => 0);
     spoke.check(100, 7);
     sent.length = 0;
     spoke.reconnected();
@@ -167,7 +167,7 @@ describe('group lockstep, a host and its guests', () => {
 
   it('a guest makes an AI once per seat, and never for the host', () => {
     const made: number[] = [];
-    const spoke = new Spoke(1, 3, () => {}, () => 0);
+    const spoke = new Spoke(1, 3, [0, 1, 2], () => {}, () => 0);
     spoke.onAi = (s) => made.push(s);
     spoke.receive({ T: START, c: [], ai: [0], a: START });
     spoke.receive({ T: START, c: [], ai: [2, 2], a: START });
@@ -178,13 +178,19 @@ describe('group lockstep, a host and its guests', () => {
     expect(made).toEqual([2]);
   });
 
+  it('a guest refuses a hand-over of a seat that was never a human one', () => {
+    const spoke = new Spoke(1, 3, [0, 1], () => {}, () => 0);
+    spoke.receive({ T: START, c: [], ai: [2], a: START });
+    expect(spoke.rejected).toBe(1);
+  });
+
   it('refuses messages too big or not quite of their kind', () => {
     const hub = new Hub([1], 2, () => {}, () => 0);
     hub.receive(1, { bye: 'yes' });
     hub.receive(1, { p: 1, pad: 'x'.repeat(20_000) });
     expect(hub.rejected).toBe(2);
     expect(hub.has(1)).toBe(true);
-    const spoke = new Spoke(1, 2, () => {}, () => 0);
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => 0);
     spoke.receive({ T: START, c: [], ai: [], a: START, pad: 'x'.repeat(20_000) });
     expect(spoke.ready(START)).toBe(false);
   });
@@ -270,7 +276,7 @@ describe('group lockstep, a host and its guests', () => {
   });
 
   it('a guest refuses a bundle naming a seat outside the match', () => {
-    const spoke = new Spoke(1, 2, () => {}, () => 0);
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => 0);
     spoke.receive({ T: START, c: [{ player: 3, kind: 'stop', ids: [1] }], ai: [], a: START });
     spoke.receive({ T: START, c: [], ai: [5], a: START });
     expect(spoke.rejected).toBe(2);

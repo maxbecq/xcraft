@@ -3,7 +3,7 @@ import { type Faction, FACTIONS } from '../data';
 import { DEFAULT_MAP, isImported, MAPS, mapFile } from '../maps';
 import { mapCards, wireMaps } from '../mappicker';
 import { Confirm, HOST_LEAVES_MS, newRoom } from '../net';
-import { type GroupGo, type GroupSetup, MAX_SEATS, newKey, openGroupLobby } from '../netmulti';
+import { type GroupGo, type GroupSetup, keepKeys, MAX_SEATS, newKey, openGroupLobby } from '../netmulti';
 import { TEAM_COLORS } from '../render/models';
 import { encodeSeats } from './seats';
 import { asFaction, stored } from './settings';
@@ -101,8 +101,16 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     status = !playable() ? `Cette carte ne se joue pas à ${count()} : choisissez-en une autre.` : waiting ? `En attente de ${waiting} joueur${waiting > 1 ? 's' : ''}…` : 'Tout le monde est là : lancez la partie.';
     refresh();
   };
-  /** The match's address: a guest's carries its own key, the host's every guest's (by seat), to check who comes. */
-  const address = (go: Omit<GroupGo, 'key'>, keys: string) => `?net=multi&room=${room}&seat=${go.seat}&p=${go.p}&seed=${go.seed}&map=${go.map}&${keys}`;
+  /**
+   * Into the match: the seats' keys (a guest's own, the host's every guest's, by seat) go with the page but never in
+   * its address, which may be copied or logged: kept for this tab (sessionStorage), else in the part after `#`, which
+   * never leaves the browser (and the match takes off the address at once).
+   */
+  const go = (g: Omit<GroupGo, 'key'>, keys: string[]) => {
+    const search = `?net=multi&room=${room}&seat=${g.seat}&p=${g.p}&seed=${g.seed}&map=${g.map}`;
+    if (keepKeys(room, keys)) location.search = search;
+    else location.href = `${location.pathname}${search}#k=${keys.join(',')}`;
+  };
   let leaving = false;
   const lobby = openGroupLobby(room, host, {
     status: (s, detail) => {
@@ -151,7 +159,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
         }
         setTimeout(() => {
           lobby.close();
-          location.search = address(m.go, `key=${m.go.key}`);
+          go(m.go, Array.from({ length: m.go.seat + 1 }, (_, i) => (i === m.go.seat ? m.go.key : '')));
         }, HOST_LEAVES_MS);
       } else if ('go' in m) lobby.send('host', { went: m.id });
       refresh();
@@ -173,9 +181,9 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     const keys = kept.map(() => '');
     for (const [page, r] of rows) {
       if (r < 0) continue;
-      const go: GroupGo = { p, map: setup.map, seed, seat: kept.indexOf(r), key: newKey() };
-      keys[go.seat] = go.key;
-      const c = new Confirm(() => lobby.send(page, { go, id }));
+      const g: GroupGo = { p, map: setup.map, seed, seat: kept.indexOf(r), key: newKey() };
+      keys[g.seat] = g.key;
+      const c = new Confirm(() => lobby.send(page, { go: g, id }));
       asked.set(page, c);
       c.start();
     }
@@ -194,7 +202,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       clearInterval(watch);
       setTimeout(() => {
         lobby.close();
-        location.search = address({ p, map: setup.map, seed, seat: 0 }, `keys=${keys.join(',')}`);
+        go({ p, map: setup.map, seed, seat: 0 }, keys);
       }, HOST_LEAVES_MS);
     }, 100);
   };
