@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { commandOk, DIRECT_MS, every, int, MAX_PINGS, MAX_UNACKED, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
+import { commandOk, DIRECT_MS, every, int, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -228,6 +228,8 @@ export class Hub {
   private readonly blocked = new Map<number, number>();
   private readonly overdue = new Map<number, Twice>();
   private polled = NaN;
+  /** When this page last came back from an absence (a poll late by more than 1.5 s). */
+  private backAt = -Infinity;
   /** Our fingerprints, by tick. */
   private readonly mine = new Map<number, number>();
   /** The host's orders run this many ticks after being given (it has no network between it and itself). */
@@ -383,8 +385,10 @@ export class Hub {
     }
     // This page away a while (asleep, held up): its guests cut the link meanwhile and need some seconds to call
     // again and send their orders, so a deadline first found passed on coming back is confirmed later.
-    const confirm = now - this.polled > 1500 ? BACK_MS : undefined;
+    // Counted from the coming back itself: a deadline that falls just after it has what is left of those seconds.
+    if (now - this.polled > 1500) this.backAt = now;
     this.polled = now;
+    const confirm = Math.max(CONFIRM_MS, BACK_MS - (now - this.backAt));
     for (const seat of this.overdue.keys()) if (!this.blocked.has(seat)) this.overdue.delete(seat);
     for (const [seat, since] of this.blocked) {
       const g = this.guests.get(seat);

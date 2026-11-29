@@ -277,7 +277,7 @@ describe('group lockstep, a host and its guests', () => {
   });
 
   it('a host asleep half a minute gives its guests ten seconds to call again; a seat really gone is still let go (Fable 29/11)', () => {
-    const back = (after: number | null, other: number | null = null) => {
+    const back = (after: number | null, other: number | null = null, asleep = LAG_MS + 1000) => {
       let now = 0;
       const hub = new Hub([1, 2], 3, () => {}, () => now);
       for (let t = 0; t < START; t++) hub.step(t, []);
@@ -286,7 +286,7 @@ describe('group lockstep, a host and its guests', () => {
       hub.step(START, []);
       for (; now < 1000; now += 250) hub.poll();
       hub.ready(START + 1);
-      now += LAG_MS + 1000; // asleep: nothing waits to be read, the guests cut and call again
+      now += asleep; // asleep: nothing waits to be read, the guests cut and call again
       const woke = now;
       for (; now < woke + 15_000; now += 250) {
         for (const [seat, at] of [[1, after], [2, other]] as const)
@@ -302,6 +302,9 @@ describe('group lockstep, a host and its guests', () => {
     expect(back(4000)).toEqual([true, false]); // seat 1 back after 4 s keeps its seat; seat 2 never back, let go
     expect(back(2000, 4000)).toEqual([true, true]); // both call again within 2 to 4 s: nobody let go
     expect(back(null)).toEqual([false, false]);
+    // Awake just before the deadline, which a poll on time then notes: still ten seconds from the waking.
+    expect(back(4000, 8000, LAG_MS - 500)).toEqual([true, true]);
+    expect(back(4000, null, LAG_MS - 500)).toEqual([true, false]);
   });
 
   it('a slow poll stretches no deadline: a seat gone is let go two polls past it (Codex 29/11)', () => {
