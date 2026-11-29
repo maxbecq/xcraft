@@ -554,6 +554,8 @@ describe('lockstep between two browsers', () => {
     expect(waitVerdict(false, 1000, 0, 10_000)).toEqual({ say: 'waiting', left: 51 });
     expect(waitVerdict(false, 1000, 0, 1000 + FORFEIT_MS).say).toBe('cut-over');
     expect(waitVerdict(true, 0, 1000, 1000 + FORFEIT_MS).say).toBe('forfeit');
+    // A cut found while a wait was already said: still said (the notice does not blink off for two seconds).
+    expect(waitVerdict(true, 9000, 1000, 9500)).toEqual({ say: 'waiting', left: 60 });
   });
 
   it('turns away a page of another version alone, once the other side is known', () => {

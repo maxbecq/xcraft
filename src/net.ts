@@ -319,7 +319,9 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
   if (!started && !cutSince) return { say: 'loading', left: 0 };
   const since = cutSince || stalledSince;
   const waited = since ? now - since : 0;
-  if (waited < QUIET_MS) return { say: 'nothing', left: 0 };
+  // Unsaid only while the whole trouble is short: a cut found after a wait already said goes on being said.
+  const first = Math.min(cutSince || Infinity, stalledSince || Infinity);
+  if (now - first < QUIET_MS || !since) return { say: 'nothing', left: 0 };
   const left = Math.ceil((FORFEIT_MS - waited) / 1000);
   return { say: left > 0 ? 'waiting' : cutSince ? 'cut-over' : 'forfeit', left };
 }
@@ -386,10 +388,22 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (calling && calling !== conn) calling.close();
     attach((calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' })));
   };
-  const drop = (c: DataConnection) => {
+  /**
+   * The channel in use is gone. `theirs`: closed from the other side (its page closed, or it cut us off itself), not
+   * by our own watch on its silence: if it is not back within GONE_MS, it has left (a goodbye lost with its page).
+   */
+  let closedAt = 0;
+  /** The other page's address at the introduction server, and what the server says of it once the channel is lost. */
+  let theirId = '';
+  const absent = new Absence();
+  let probed = -Infinity;
+  const drop = (c: DataConnection, theirs = false) => {
     if (c !== conn) return;
     conn = null;
     c.close();
+    // The guest answered the host's rematch room and the channel went: the host has left for it (its go-ahead lost).
+    if (taken && !gone) return goNow();
+    if (theirs) closedAt ||= performance.now();
     set('reconnecting');
   };
   const attach = (c: DataConnection) => {
@@ -398,7 +412,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     const rate = new Rate();
     c.on('data', (d) => {
       // A flood: the channel goes (an honest page sends a few dozen messages a second).
-      if (rate.over(performance.now())) return c.close(); // its closing drops it, linked or not yet
+      if (rate.over(performance.now())) return c === conn ? drop(c) : c.close();
       if (!isRecord(d)) return;
       const m = d;
       if ('hi' in m) {
@@ -416,6 +430,9 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         them = m.hi as string;
         if (conn && conn !== c) conn.close();
         conn = c;
+        closedAt = 0;
+        theirId = c.peer;
+        absent.back();
         lock.reconnected();
         set('connected');
       } else if (c !== conn) return;
@@ -445,8 +462,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         if (lock.left && !gone) set('left', "L'adversaire a quitté la partie.");
       }
     });
-    c.on('close', () => drop(c));
-    c.on('error', () => drop(c));
+    c.on('close', () => drop(c, true));
+    c.on('error', () => drop(c, true));
   };
   peer.on('error', (e) => {
     if (e.type === 'unavailable-id') set('error', 'Ce code de partie est déjà pris.');
@@ -457,6 +474,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       missingAt = performance.now();
       set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
     }
+    // In the match, the channel lost, and the server no longer knows the other page: closed, not cut off (Absence).
+    else if (e.type === 'peer-unavailable' && !conn && absent.missing(performance.now())) set('left', "L'adversaire a fermé la partie.");
     // Anything else (the introduction server unreachable, a call that failed): the watch below tries again.
   });
   if (player === 0) peer.on('connection', attach);
@@ -477,7 +496,13 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (status === 'left' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
     if (conn && quiet.cut(lock.heard, performance.now())) drop(conn);
+    if (gonefor(closedAt, !!conn, performance.now()) && them !== null) set('left', "L'adversaire a fermé la partie.");
     if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
+    // The host has nobody to call: it asks for the guest's page (the guest's own calls ask for the host's).
+    if (!conn && player === 0 && theirId && performance.now() - probed > PROBE_MS) {
+      probed = performance.now();
+      probe(peer, theirId, () => absent.back());
+    }
     // Never connected after a while of calling, or of a guest knocking: the network is in the way.
     if (them === null && !blamed && ((player === 1 && peer.open && blamesNetwork(performance.now(), began, missingAt)) || (player === 0 && knocked && performance.now() - knocked > DIRECT_MS))) {
       blamed = true;
@@ -506,7 +531,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       // Not to a side that has already gone: its channel is closing.
       if (status !== 'left') sendOn(conn, { bye: 1 } satisfies Message);
       stop();
-      peer.destroy();
+      farewell([conn], peer);
     },
   };
 }
@@ -573,6 +598,60 @@ const WINDOW = 8 * MAX_DELAY;
 export const MAX_UNACKED = 2 * WINDOW;
 /** Our pings remembered, for their echoes: a minute's worth (an echo older than that is not taken anyway). */
 export const MAX_PINGS = 64;
+
+/**
+ * A page closed (or killed) says nothing: its goodbye rarely gets out. What tells it from a network cut is the
+ * introduction server: a closed page's link to it closes at once, so the server no longer knows it, while a page that
+ * only lost the network is still listed for a while and comes back. Once our channel is lost, the page is asked for
+ * (`probe`); the server's « no such page », again ABSENT_MS or more after its first, and the page not back: it left.
+ */
+export const ABSENT_MS = 5000;
+export const PROBE_MS = 3000;
+export class Absence {
+  private since = 0;
+  /** The server says the page is not there: true once it has said so for long enough. */
+  missing(now: number): boolean {
+    this.since ||= now;
+    return now - this.since >= ABSENT_MS;
+  }
+  /** The page is back (or its channel is). */
+  back(): void {
+    this.since = 0;
+  }
+}
+/** Asks the introduction server for a page: a call that, should it open (the page is there after all), is closed at once. */
+export function probe(peer: Peer, id: string, there: () => void): void {
+  if (!peer.open || peer.destroyed) return;
+  const p = peer.connect(id, { reliable: true, serialization: 'json' });
+  p.on('open', () => {
+    there();
+    p.close();
+  });
+  setTimeout(() => p.close(), 8000);
+}
+
+/** A side whose channel was closed from its end, and not back after this long, has left. */
+export const GONE_MS = 10_000;
+/** Whether a channel closed from the other side at `closedAt` (0: none) counts as its leaving: not back, and long enough. */
+export const gonefor = (closedAt: number, linked: boolean, now: number) => !!closedAt && !linked && now - closedAt > GONE_MS;
+/**
+ * Leaving: the goodbye just sent must get out, though the page may be closing. Three ways, any one is enough: the
+ * goodbye itself; the channel closed the gentle way (what is waiting goes first, and the other side sees the closing);
+ * and a word through the introduction server (PeerJS's own LEAVE, which closes the channel on the other side). The
+ * rest goes a moment later: destroying everything at once often took the goodbye with it.
+ */
+export function farewell(channels: Iterable<DataConnection | null>, peer: Peer): void {
+  for (const c of channels) {
+    if (!c) continue;
+    try {
+      (peer as unknown as { socket?: { send: (m: unknown) => void } }).socket?.send({ type: 'LEAVE', dst: c.peer });
+      c.dataChannel?.close();
+    } catch {
+      // already closing
+    }
+  }
+  setTimeout(() => peer.destroy(), 200);
+}
 
 /** Messages one side may send in a second: far above an honest page's (a few dozen). */
 const MAX_RATE = 400;

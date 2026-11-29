@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { commandOk, DIRECT_MS, every, int, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
+import { Absence, commandOk, DIRECT_MS, every, farewell, gonefor, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -619,13 +619,13 @@ export function connectGroup(
   /** The host page met first, on a guest: the match is with it alone (none yet: still looking for it). */
   let hostPage = '';
   /** A guest's call that found nobody: closed, and called again soon (set below). */
-  let unavailable = () => {};
+  let unavailable: (message: string) => void = () => {};
   /** A guest's call is open (set below). */
   let linking = () => false;
   /** The host's name was got at the introduction server. */
   let opened = false;
   peer.on('error', (e) => {
-    if (e.type === 'peer-unavailable') unavailable();
+    if (e.type === 'peer-unavailable') unavailable(String((e as { message?: unknown }).message ?? ''));
     // The host's name taken while it was away from the introduction server, the match under way: its channels are
     // its guests' still, the match goes on (no new guest call can come in meanwhile).
     if (e.type === 'unavailable-id' && opened) return;
@@ -655,6 +655,22 @@ export function connectGroup(
       setTimeout(() => c?.close(), 500); // its `out` goes first
     };
     const seatOf = (c: DataConnection) => [...conns].find(([, x]) => x === c)?.[0];
+    /** The seats whose channel was closed from their side, and when. */
+    const closed = new Map<number, number>();
+    /**
+     * Each seat's page address at the introduction server; and, once its channel is lost, what the server says of it
+     * (net.ts Absence: a page closed, which says nothing, is no longer known there; one cut off still is).
+     */
+    const addresses = new Map<number, string>();
+    const absent = new Map<number, Absence>();
+    let probed = -Infinity;
+    unavailable = (message) => {
+      for (const [s, id] of addresses)
+        if (message.includes(id) && hub.has(s) && !conns.has(s)) {
+          if (!absent.has(s)) absent.set(s, new Absence());
+          if (absent.get(s)!.missing(performance.now())) hub.drop(s, 'left');
+        }
+    };
     /** The number of each seat's channel in use (channels are numbered as they come): an older one never displaces it. */
     const bound = new Map<number, number>();
     let channels = 0;
@@ -709,6 +725,8 @@ export function connectGroup(
             pages.set(a.seat, a.page);
             bound.set(a.seat, number);
             conns.set(a.seat, c);
+            addresses.set(a.seat, c.peer);
+            absent.delete(a.seat);
             if (old && old !== c) old.close();
             sendOn(c, { ok: me } satisfies GroupMessage);
             hub.reconnected(a.seat);
@@ -718,16 +736,30 @@ export function connectGroup(
       const gone = () => {
         clearTimeout(lapse);
         const s = seatOf(c);
-        if (s !== undefined && conns.get(s) === c) conns.delete(s);
+        // Closed from the guest's side (our own closings take the channel off the seat first): its page closed, or
+        // it cut us off. Not back within GONE_MS, it has left.
+        if (s !== undefined && conns.get(s) === c) {
+          conns.delete(s);
+          if (!closed.has(s)) closed.set(s, performance.now());
+        }
       };
       c.on('close', gone);
       c.on('error', gone);
     });
     /** Each linked seat's silence watch (net.ts Quiet), new with each channel. */
+    // (and each seat whose channel was closed from its side: when)
     const quiets = new Map<DataConnection, Quiet>();
     stop = every(250, () => {
       if (peer.disconnected && !peer.destroyed) peer.reconnect();
       for (const c of quiets.keys()) if (![...conns.values()].includes(c)) quiets.delete(c);
+      if (performance.now() - probed > PROBE_MS) {
+        probed = performance.now();
+        for (const [s, id] of addresses) if (hub.has(s) && !conns.has(s)) probe(peer, id, () => absent.delete(s));
+      }
+      for (const [s, at] of closed) {
+        if (conns.has(s) || !hub.has(s)) closed.delete(s);
+        else if (gonefor(at, false, performance.now())) hub.drop(s, 'left');
+      }
       // A guest silent for a while: its channel is taken as cut (it calls again; the wait for its orders goes on).
       for (const [s, c] of conns) {
         if (!quiets.has(c)) quiets.set(c, new Quiet());
@@ -745,7 +777,7 @@ export function connectGroup(
       leave: () => {
         hub.bye();
         stop();
-        setTimeout(() => peer.destroy(), 200); // the goodbyes go out first
+        farewell(conns.values(), peer); // the goodbyes go out first
       },
     };
   }
@@ -757,16 +789,22 @@ export function connectGroup(
   const key = keys[seat] ?? '';
   // Which call it was is not said (and the word may come late, a newer call under way): the call is only no longer
   // given its long wait, so the next one goes 3 s after it was made.
+  /** In the match, the channel lost: what the introduction server says of the host's page (net.ts Absence). */
+  const hostAbsent = new Absence();
   unavailable = () => {
     if (!calling?.open) pending = false; // an open call (proving itself) is not the one that found nobody
+    if (hostPage && !conn && !calling?.open && hostAbsent.missing(performance.now())) set('ended', 'host-left');
   };
   linking = () => !!calling?.open;
   const spoke = new Spoke(seat, seats, humans, (m) => sendOn(conn, m));
-  const drop = (c: DataConnection) => {
+  /** When the host closed our channel from its side (0: not): not back within GONE_MS, its page is gone. */
+  let closedAt = 0;
+  const drop = (c: DataConnection, theirs = false) => {
     if (c === calling) pending = false;
     if (c !== conn) return;
     conn = null;
     c.close();
+    if (theirs) closedAt ||= performance.now();
     set('reconnecting');
   };
   const NO: Record<NoWhy, string> = {
@@ -827,6 +865,8 @@ export function connectGroup(
         hostPage = d.ok;
         if (conn && conn !== c) conn.close();
         conn = c;
+        closedAt = 0;
+        hostAbsent.back();
         pending = false;
         spoke.reconnected();
         set('connected');
@@ -842,7 +882,7 @@ export function connectGroup(
     };
     const gone = () => {
       dead = true;
-      drop(c);
+      drop(c, true);
     };
     c.on('close', gone);
     c.on('error', gone);
@@ -858,6 +898,7 @@ export function connectGroup(
     if (!conn && !hostPage && performance.now() - began > DIRECT_MS && status === 'connecting') set('connecting', NO_DIRECT);
     if (conn) spoke.poll();
     if (spoke.ended) set('ended', spoke.ended);
+    if (gonefor(closedAt, !!conn, performance.now()) && hostPage) set('ended', 'host-left');
   });
   return {
     lock: spoke,
@@ -866,7 +907,7 @@ export function connectGroup(
     leave: () => {
       if (status !== 'ended') sendOn(conn, { bye: 1 } satisfies GroupMessage);
       stop();
-      setTimeout(() => peer.destroy(), 200);
+      farewell([conn], peer);
     },
   };
 }
