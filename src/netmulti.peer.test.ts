@@ -307,6 +307,23 @@ describe('group game connections', () => {
     for (const x of [host, guest]) x.leave();
   });
 
+  it('group: the host asking for a guest gone, past its first minute, never takes it for itself being lost (real test 29/11)', async () => {
+    const keys = ['', newKey(), newKey()];
+    const seen: string[] = [];
+    const host = connectGroup(0, 'WXYZ23', [0, 1, 2], 3, keys, (s, d) => seen.push(d ? `${s}:${d}` : s));
+    const before = new Set(mock.all.keys());
+    connectGroup(1, 'WXYZ23', [0, 1, 2], 3, keys, () => {});
+    const stays = connectGroup(2, 'WXYZ23', [0, 1, 2], 3, keys, () => {});
+    await run(65_000); // past the host page's first minute
+    const gone = [...mock.all.keys()].filter((id) => !before.has(id))[0];
+    mock.all.get(gone)!.vanish(); // guest 1's page killed: the host asks for it, again and again
+    await run(30_000);
+    expect(seen.filter((s) => s.startsWith('error') || s.startsWith('ended'))).toEqual([]);
+    const hub = host.lock as unknown as { has: (s: number) => boolean };
+    expect(hub.has(2)).toBe(true);
+    for (const x of [host, stays]) x.leave();
+  });
+
   it('group: a guest whose page closes without a goodbye is handed to an AI once the server no longer knows it', async () => {
     const keys = ['', newKey()];
     const host = connectGroup(0, 'NPQRS2', [0, 1], 2, keys, () => {});
