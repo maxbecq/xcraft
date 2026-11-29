@@ -1,9 +1,10 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, type Scene, Vector3 } from 'three';
+import { type Scene, Vector3 } from 'three';
 import { type BuildingDef, DEFS, type UnitDef } from '../data';
 import { el, noIcon } from './glyphs';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import { PlaceGrid } from '../render/placegrid';
+import { PlaceGhost } from '../render/place-ghost';
 import type { Command, Entity, GameEvent, World } from '../sim/world';
 import type { Audio } from '../audio';
 import type { Input } from './input';
@@ -123,7 +124,7 @@ export class Hud {
   /** When the ring was last open, or gave its order: the panels stay folded until touched or a new pick after it. */
   ringAt = -1;
   private tuckSel = '';
-  readonly ghost: Mesh;
+  readonly ghost: PlaceGhost;
   /** A building just ordered, shown where it will rise. */
   readonly pose: PoseConfirm;
   /** The alternative desktop interface (game/hud-alt.ts), and the selection it last opened the build tree for. */
@@ -211,9 +212,7 @@ export class Hud {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
       if (k) this.input.recallGroup(k);
     });
-    this.ghost = new Mesh(new BoxGeometry(1, 0.3, 1), new MeshBasicMaterial({ color: 0x55ff66, transparent: true, opacity: 0.45, depthWrite: false }));
-    this.ghost.visible = false;
-    scene.add(this.ghost);
+    this.ghost = new PlaceGhost(scene);
     this.pose = new PoseConfirm(scene, map);
     this.grid = new PlaceGrid(scene, map);
     this.aimView = new AimPreview(scene, map);
