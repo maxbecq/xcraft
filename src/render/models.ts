@@ -1485,6 +1485,15 @@ function mergeByMaterial(group: Object3D): void {
 
 const surfaceMaterials = new Map<string, MeshStandardMaterial>();
 /**
+ * A copy of the material keeps its shader and program key: a clone drops them, and a building site's cut copies
+ * (units.ts, prewarm.ts) then lost each vertex's colour, roughness, metalness and glow. Copies of copies too.
+ */
+function carryShader<M extends Material>(m: M): M {
+  const clone = m.clone.bind(m);
+  m.clone = () => carryShader(Object.assign(clone(), { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey }));
+  return m;
+}
+/**
  * Parts of plain materials (a colour, roughness, metalness and glow each; no texture, no shader of their own) as one
  * mesh: each part's colour carried by its vertices, its roughness, metalness and glow by an attribute, so every pixel
  * is worked out as before in one draw a pass. Each part comes with the matrix that puts it in the merged mesh's space.
@@ -1525,7 +1534,7 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
   // One material per family and side: one program.
   let material = surfaceMaterials.get(`${key}${side}`);
   if (!material) {
-    // Its own roughness and metalness, unused by its shader, are what a plain copy shows (a building site's cut copies).
+    // Its own roughness and metalness are unused: its shader reads each vertex's.
     material = new MeshStandardMaterial({ vertexColors: true, side, roughness: 0.6, metalness: 0.4 });
     material.name = 'surface';
     dress?.(material);
@@ -1541,7 +1550,7 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
         .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vGlow * diffuse;')}`;
     };
     material.customProgramCacheKey = () => `surface-${prevKey()}`;
-    surfaceMaterials.set(`${key}${side}`, material);
+    surfaceMaterials.set(`${key}${side}`, carryShader(material));
   }
   const mesh = new Mesh(geo, material);
   mesh.castShadow = parts.some(([o]) => o.castShadow);
