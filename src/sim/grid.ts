@@ -112,10 +112,15 @@ export class Grid {
     return f;
   }
 
-  /** A tile between two cliff feet facing each other: no ground unit's body fits there, so no path goes through it. */
+  /**
+   * A tile between two cliff feet facing each other: no ground unit's body fits there, so no path goes through it. Two
+   * opposite corners' feet too (Codex, 2026-11-30: two plateaux touching it diagonally): from its middle each is under
+   * 0.71 tile away, and each holds a body FOOT and at least 0.3 tile off (the narrowest walker), so the path went in and
+   * the order was given up there, at a tick that turned with the map.
+   */
   private narrow(x: number, y: number): boolean {
     const f = this.inside(x, y) ? this.feet[y * this.width + x] : 0;
-    return (f & 5) === 5 || (f & 10) === 10;
+    return (f & 5) === 5 || (f & 10) === 10 || (f & 80) === 80 || (f & 160) === 160;
   }
 
   /**
@@ -207,12 +212,21 @@ export class Grid {
       }
       if (pushes) {
         pushes.sort((p, q) => q[0] - p[0] || p[1] - q[1]);
-        for (const [, k, cx, cy] of pushes) {
-          const m = this.corner(i, k, c);
-          const d = isqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-          if (d >= m) continue;
-          if (d === 0) [x, y] = [cx - CORNERS[k][0] * m, cy - CORNERS[k][1] * m];
-          else [x, y] = [cx + idiv((x - cx) * m, d), cy + idiv((y - cy) * m, d)];
+        // As deep, together: each from the same point, the moves added (Codex, 2026-11-30: the corners' order settled
+        // two pushes alike, and a body between two opposite corners was sent to one with the turn).
+        for (let a = 0; a < pushes.length; ) {
+          let b = a + 1;
+          while (b < pushes.length && pushes[b][0] === pushes[a][0]) b++;
+          let [mx, my] = [0, 0];
+          for (const [, k, cx, cy] of pushes.slice(a, b)) {
+            const m = this.corner(i, k, c);
+            const d = isqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+            if (d >= m) continue;
+            const [px, py] = d === 0 ? [cx - CORNERS[k][0] * m, cy - CORNERS[k][1] * m] : [cx + idiv((x - cx) * m, d), cy + idiv((y - cy) * m, d)];
+            [mx, my] = [mx + px - x, my + py - y];
+          }
+          [x, y] = [x + mx, y + my];
+          a = b;
         }
         x = axis(x, x0, oW, oE, (f & 8) !== 0, (f & 2) !== 0);
         y = axis(y, y0, oN, oS, (f & 1) !== 0, (f & 4) !== 0);

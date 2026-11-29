@@ -544,3 +544,14 @@ describe('a lent road joined from a corner (Fable 122a review 6)', () => {
     for (const p of paths.slice(1)) expect(p).toEqual(paths[0]);
   });
 });
+
+describe('a tile between two plateaux touching it diagonally (Codex, 2026-11-30)', () => {
+  // Their feet at its opposite corners leave no body room there: the path went in, keepOff settled the two pushes by
+  // the corners' order, and the Serf gave its order up three tiles short, at tick 25 or 37 with the turn.
+  it('is walked round, and the goal reached alike from the four quarter turns', () => {
+    const tracks = moveTurned(20, (x, y) => (x === 10 && y === 6) || (x === 8 && y === 8), [7, 7], [11, 9.5], 5);
+    for (const t of tracks.slice(1)) expect(t).toEqual(tracks[0]);
+    const [x, y] = tracks[0][tracks[0].length - 1];
+    expect(Math.hypot(x - 11 * FP, y - 9.5 * FP)).toBeLessThan(FP / 8);
+  });
+});
