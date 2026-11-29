@@ -16,13 +16,15 @@ const WALL = ['walldoor', 'wallpanel', 'wallpipe', 'shopfront'];
 const URBAN = [...KERB, ...WALL, 'streetlamp', 'hovercar'];
 /** Doodads that are plain stone. */
 const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
+/** The Mars desert's pieces (Biome.decorAdd): one shared rock atlas, « mars » in the HD pack. */
+const MARS = ['yardang', 'hoodoos', 'mesa', 'fossil', 'pillars'];
 const CLIFF_FOOT: [string, number][] = [['rocks_a', 0.22], ['rocks_b', 0.1], ['pebbles', 0.18]];
 /** Rocks along the top edge of cliffs, as on SC maps. */
 const CLIFF_TOP: [string, number][] = [['rocks_a', 0.14], ['pebbles', 0.16], ['rocks_b', 0.04]];
-const BORDER: [string, number][] = [['rocks_b', 0.12], ['dead_tree', 0.06], ['wreck', 0.03], ['rocks_a', 0.08]];
+// No car hulks, scrap, barrels nor tyres: the planets are not a junkyard (the user, 2026-11-29).
+const BORDER: [string, number][] = [['rocks_b', 0.12], ['dead_tree', 0.06], ['rocks_a', 0.08]];
 const OPEN: [string, number][] = [
-  ['pebbles', 0.08], ['dry_bush', 0.06], ['bones', 0.008], ['tire_pile', 0.006], ['barrels', 0.006],
-  ['scrap_pile', 0.01], ['dead_tree', 0.008], ['wreck', 0.003], ['rocks_a', 0.01],
+  ['pebbles', 0.08], ['dry_bush', 0.06], ['bones', 0.008], ['dead_tree', 0.008], ['rocks_a', 0.01],
 ];
 
 function rand(x: number, y: number, k: number): number {
@@ -38,15 +40,19 @@ interface Placed {
   matrix: Matrix4;
 }
 
-/** Rocks, wrecks and dead plants. Pure decoration: the simulation never sees them. */
+/** Rocks, dead plants, bones and the city's street furniture. Pure decoration: the simulation never sees them. */
 export class Decor {
   private readonly placed: Placed[] = [];
   private readonly meshes = new Map<string, InstancedMesh[]>();
   readonly root = new Object3D();
   private readonly city: boolean;
 
-  /** `skip`: scenery this planet leaves out (Biome.decorSkip). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
-  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = []) {
+  private readonly border: [string, number][];
+
+  /** `skip`: scenery this planet leaves out (Biome.decorSkip); `add`: its own (Biome.decorAdd). `clearOfVoid`: floating rocks over space (Astéroïdes): nothing within 2 tiles of the void, nor on an arch. */
+  constructor(private readonly map: GameMap, world: World, private readonly tint = new Color(1, 1, 1), private readonly greyStones = false, streets?: [number, number][][], clearOfVoid = false, private readonly skip: string[] = [], add: { open?: [string, number][]; border?: [string, number][] } = {}) {
+    this.border = [...BORDER, ...(add.border ?? [])];
+    const open = [...OPEN, ...(add.open ?? [])];
     this.city = !!streets;
     const keepClear = new Set<number>();
     const clear = (cx: number, cy: number, r: number) => {
@@ -84,7 +90,7 @@ export class Decor {
             }
           }
         }
-        const table = higher ? CLIFF_FOOT : lower ? CLIFF_TOP : border ? BORDER : OPEN;
+        const table = higher ? CLIFF_FOOT : lower ? CLIFF_TOP : border ? this.border : open;
         let r = rand(x, y, 1);
         for (const [type, p] of table) {
           if (r < p) {
@@ -106,10 +112,13 @@ export class Decor {
       for (let x = -R; x < W + R; x += 2) {
         if (x >= -1 && y >= -1 && x <= W && y <= H) continue;
         const r = rand(x + 500, y + 500, 31);
-        if (r > 0.16) continue;
+        // The planet's own border pieces (Mars: mesas, ridges) out there too, a little more often.
+        const own = this.border.slice(BORDER.length);
+        if (r > (own.length ? 0.22 : 0.16)) continue;
         const px = x + rand(x + 500, y + 500, 33) * 2;
         const pz = y + rand(x + 500, y + 500, 35) * 2;
-        this.place(r < 0.07 ? 'rocks_b' : r < 0.12 ? 'rocks_a' : 'dead_tree', x, y, px, pz, undefined, outskirtHeight(this.map, px, pz));
+        const type = r < 0.07 ? 'rocks_b' : r < 0.12 ? 'rocks_a' : r < 0.16 ? 'dead_tree' : own[Math.floor(rand(x + 500, y + 500, 37) * own.length)][0];
+        this.place(type, x, y, px, pz, undefined, outskirtHeight(this.map, px, pz));
       }
     }
   }
@@ -201,17 +210,20 @@ export class Decor {
   async load(scene: Scene, fog: (m: Material) => void): Promise<void> {
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/doodads.glb`).catch(() => null);
     if (!gltf) return;
-    // The stones' 2K rock texture (« Graphismes HD »), before their materials are copied below.
-    for (const t of STONES) {
+    // The 2K rock textures (« Graphismes HD »), before the materials are copied below: the stones' and the alien
+    // tree's each their own; the Mars pieces share one atlas, so one texture for all of them.
+    for (const t of [...STONES, 'dead_tree']) {
       const n = gltf.scene.getObjectByName(t);
       if (n) await hdSkin(t, n);
     }
+    const mars = MARS.map((t) => gltf.scene.getObjectByName(t)).filter((n) => n !== undefined);
+    if (mars.length) await hdSkin('mars', { traverse: (f: (o: Object3D) => void) => mars.forEach((n) => n.traverse(f)) } as Object3D);
     gltf.scene.updateMatrixWorld(true);
     const byType = new Map<string, Placed[]>();
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
       const node = gltf.scene.getObjectByName(type);
-      // The Moon (grey stones): nothing but stones, no plants, wrecks or scrap.
+      // The Moon (grey stones): nothing but stones, no plants nor bones.
       if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));
@@ -232,6 +244,13 @@ export class Decor {
               const v = grey(c.getX(i), c.getY(i), c.getZ(i));
               c.setXYZ(i, v, v, v);
             }
+          }
+          // The stones' rock texture carries a little warm and cool drift: grey it as it is read.
+          if (m.map) {
+            m.onBeforeCompile = (sh) => {
+              sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));');
+            };
+            m.customProgramCacheKey = () => 'grey-stone';
           }
         } else weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);

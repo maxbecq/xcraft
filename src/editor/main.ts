@@ -273,7 +273,7 @@ function rebuildThings(full: boolean): void {
   times.rest = Math.round(performance.now() - t);
   units = new EntityRenderer(layer, map);
   if (full && !shown.has('decorSeeded')) {
-    const decor = new Decor(map, world, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip);
+    const decor = new Decor(map, world, b.decorTint, !!b.greyStones, undefined, !!b.space, b.decorSkip, b.decorAdd);
     void decor.load(layer, noFog);
   }
   // Scenery placed by hand.

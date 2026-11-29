@@ -28,10 +28,10 @@ const ICONS = `${import.meta.env.BASE_URL}icons/`;
 const icon = (type: string) => `<img src="${ICONS}${iconOf(type)}.png" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:${esc(JSON.stringify((DEFS[type]?.name ?? type).slice(0, 2)))}}))">`;
 /** Names shown for the doodads file's pieces. */
 export const DECOR_NAMES: Record<string, string> = {
-  barrels: 'Barils', barrier: 'Barrière', billboard: 'Panneau', bones: 'Ossements', cables: 'Câbles', crates: 'Caisses', dead_tree: 'Arbre mort', dry_bush: 'Buisson sec',
-  hovercar: 'Glisseur', pebbles: 'Cailloux', rocks_a: 'Rochers', rocks_b: 'Rochers (2)', rubble: 'Gravats', scrap_pile: 'Ferraille', shopfront: 'Devanture',
-  streetlamp: 'Lampadaire', techbox: 'Boîtier', terminal: 'Terminal', tire_pile: 'Pneus', trash: 'Détritus', vending: 'Distributeur', vent: 'Aération',
-  walldoor: 'Mur (porte)', wallpanel: 'Mur (panneau)', wallpipe: 'Mur (tuyau)', wreck: 'Épave',
+  barrier: 'Barrière', billboard: 'Panneau', bones: 'Ossements', cables: 'Câbles', crates: 'Caisses', dead_tree: 'Arbre extraterrestre', dry_bush: 'Buisson sec',
+  fossil: 'Squelette fossile', hoodoos: 'Cheminées de fée', hovercar: 'Glisseur', mesa: 'Mesa', pebbles: 'Cailloux', pillars: 'Piliers érodés',
+  rocks_a: 'Rochers', rocks_b: 'Rochers (2)', rubble: 'Gravats', shopfront: 'Devanture', streetlamp: 'Lampadaire', techbox: 'Boîtier', terminal: 'Terminal',
+  trash: 'Détritus', vending: 'Distributeur', vent: 'Aération', walldoor: 'Mur (porte)', wallpanel: 'Mur (panneau)', wallpipe: 'Mur (tuyau)', yardang: 'Yardang',
 };
 const DIR_NAMES: Record<Dir, string> = { N: 'N', E: 'E', S: 'S', W: 'O' };
 

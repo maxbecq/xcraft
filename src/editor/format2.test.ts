@@ -69,7 +69,9 @@ describe('format 2', () => {
     expect(with_((f) => f.units.push({ type: 'dragonrouge', owner: 0, at: [5, 5] }))).toThrow(/units/);
     expect(with_((f) => f.units.push({ type: 'constructor', owner: 0, at: [5, 5] }))).toThrow(/units/);
     expect(with_((f) => f.units.push({ type: 'minerai', owner: 0, at: [5, 5] }))).toThrow(/units/);
-    expect(with_((f) => f.decor.push({ type: 'licorne', at: [5, 5] }))).toThrow(/decor/);
+    // An unknown piece (one the game no longer has, as a car hulk) is left out, the rest of the map loads.
+    expect(with_((f) => f.decor.push({ type: 'wreck', at: [5, 5] }, { type: 'rocks_a', at: [6, 6] }))().decor.map((d) => d.type)).toEqual(['rocks_a']);
+    expect(with_((f) => f.decor.push({ type: 7 as unknown as string, at: [5, 5] }))).toThrow(/decor/);
     expect(with_((f) => f.decor.push({ type: 'rocks_a', at: [5, 5], yaw: 1e9 }))).toThrow(/decor/);
     expect(with_((f) => f.decor.push({ type: 'rocks_a', at: [5, 5], yaw: '1' as unknown as number }))).toThrow(/decor/);
     expect(with_((f) => (f.players[0].forbid = ['nimporte']))).toThrow(/players/);
