@@ -91,6 +91,12 @@ function device() {
         tabs.add(tab);
         return res.text();
       },
+      /** Opens a page at another address (the editor's). */
+      openAt: async (tab: string, path: string) => {
+        const res = await ask(tab, path, true);
+        tabs.add(tab);
+        return res.text();
+      },
       /** A file asked by a tab's page. */
       get: async (tab: string, path: string) => (await ask(tab, path, false)).text(),
       /** The page tells the worker its build (src/storage.ts). */
@@ -200,6 +206,52 @@ describe('service worker, two builds about', () => {
     await sw.get('B', 'models/puits.glb');
     d.site.down = true;
     expect(await sw.open('E')).toContain(N1.id);
+  });
+
+  it('a late manifest does not take the place of a build loaded since at another address', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    await sw.openAt('Ed', 'editeur/');
+    d.deploy(N2, false);
+    await sw.open('B'); // the game's page, build 2, waiting for its manifest
+    d.deploy(N1); // a rollback: the editor loads build 1, with its manifest
+    await sw.openAt('Ed', 'editeur/');
+    d.site.manifest = N2; // build 2's manifest shows up late all the same, through a file of B's
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    d.site.down = true;
+    expect(await sw.openAt('Ed2', 'editeur/')).toContain(N1.id);
+    expect(await sw.open('C')).toContain(N1.id);
+  });
+
+  it('a page waiting for its manifest is served offline once another page loads that build with it', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.deploy(N2, false);
+    await sw.open('B'); // the game's page, build 2, waiting for its manifest
+    d.deploy(N2);
+    await sw.openAt('Ed', 'editeur/'); // the editor, build 2 with its manifest
+    d.site.down = true;
+    expect(await sw.open('C')).toContain(N2.id);
+    expect(await sw.openAt('Ed2', 'editeur/')).toContain(N2.id);
+    expect(d.kept('xcraft-pages').filter((k) => k.includes('waiting='))).toEqual([]);
+  });
+
+  it('a page waiting for its manifest, replaced by a newer one of its address, leaves no copy behind', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.deploy(N2, false);
+    await sw.open('B');
+    expect(d.kept('xcraft-pages').filter((k) => k.includes('waiting='))).toHaveLength(1);
+    d.deploy(N2);
+    await sw.open('B');
+    expect(d.kept('xcraft-pages').filter((k) => k.includes('waiting='))).toEqual([]);
   });
 
   it('remembers each tab’s build when the browser restarts the worker', async () => {
