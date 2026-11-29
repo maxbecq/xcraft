@@ -169,7 +169,7 @@ describe('the Couloir temporel on a tile edge', () => {
       w.players[0].upgrades.couloir = 1;
       const a = Object.assign(w.spawn('espion', 0, ...turn(20 * FP, 20 * FP, q)), { mana: 1 << 30 });
       const b = w.spawn('espion', 0, ...turn(20 * FP, 40 * FP, q));
-      w.castAt(a, 'couloir', b.x, b.y);
+      w.castAt(a, 'couloir', b.x, b.y, b.id);
       const u = w.spawn('discobole', 0, ...turn(22 * FP, 18 * FP, q));
       w.step([{ player: 0, kind: 'smart', ids: [u.id], x: a.x, y: a.y, target: a.id }]);
       while (w.tick < ticks(4) && w.tunnelOf(a)?.crossed !== 1) w.step([]);

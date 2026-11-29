@@ -43,6 +43,8 @@ export function cameraControls(canvas: HTMLCanvasElement, rig: CameraRig, hud: H
   let spaceDrag: { x: number; y: number; moved: boolean } | null = null;
   window.addEventListener('keydown', (e) => {
     if ((e.target as HTMLElement).closest?.('input, textarea, select')) return;
+    // A portrait of the gods' bar under the keyboard's focus: Espace and Entrée press it, they move no view (Codex 29/11).
+    if ((e.code === 'Space' || e.key === 'Enter') && (e.target as HTMLElement).closest?.('.god-bar button')) return;
     if (e.key === 'Alt') e.preventDefault(); // held to show every health bar, not to open the browser's menu
     // The arrows scroll the map: with Alt (or Cmd) held, not the browser's « previous page », which left the match.
     if (e.key.startsWith('Arrow')) e.preventDefault();

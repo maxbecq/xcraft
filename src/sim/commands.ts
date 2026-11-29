@@ -4,7 +4,6 @@ import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction
 import { onMap } from './abilities';
 import { healable } from './combat';
 import { commandOk } from './validate';
-import { orderAim } from './orderkey';
 import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
 import { type Order, cdOf, flies, repairs, type Entity, type Command, type World } from './world';
 
@@ -63,15 +62,15 @@ export function busy(this: World, e: Entity): boolean {
 /**
  * A paused god takes its summoning up again by itself (balance designer, mail of 2026-11-28: « dès que la divinité a
  * terminé son déplacement ET/OU que plus aucun ennemi n'est visible »): once it has no order left (its move done, its
- * fight over) and no enemy it sees stands within its sight: a unit, or a finished building that shoots (a Tourelle;
- * Codex 29/11). With enemies in sight it stays free, to fight them.
+ * fight over) and no enemy it sees stands within its sight: a unit, or a building that can shoot now (a Tourelle, not
+ * one frozen or off its creep; Codex 29/11). With enemies in sight it stays free, to fight them.
  */
 export function mayResume(this: World, e: Entity): void {
   if (!e.queue.length) return void (e.paused = false);
   if (e.order || e.next.length) return;
   const sight = (e.def as UnitDef).sight * FP;
   for (const t of this.around(e.x, e.y, sight)) {
-    const threat = t.def.kind === 'unit' ? !t.inside : t.def.kind === 'building' && t.buildLeft === 0 && !!this.weapon(t);
+    const threat = t.def.kind === 'unit' ? !t.inside : t.def.kind === 'building' && !!this.firing(t);
     if (threat && t.hp > 0 && this.hostile(t.owner, e.owner) && this.gap(e, t) + e.radius <= sight && this.sees(e.owner, t)) return;
   }
   e.paused = false;
@@ -129,11 +128,7 @@ export function apply(this: World, c: Command): void {
       for (const e of units) {
         const now = e.order ? 1 : 0;
         const list = e.order ? [e.order, ...e.next] : e.next;
-        const aims = (o: Order) => {
-          const a = orderAim(o);
-          return c.target !== undefined ? 'target' in a && a.target === c.target : 'x' in a && a.x === c.x && a.y === c.y;
-        };
-        const i = c.target !== undefined || c.x !== undefined ? list.findIndex(aims) : c.slot === undefined ? -1 : c.slot < 0 ? list.length - 1 : c.slot;
+        const i = c.oid !== undefined ? list.findIndex((o) => o.oid === c.oid) : c.slot === undefined ? -1 : c.slot < 0 ? list.length - 1 : c.slot;
         if (i < 0 || i >= list.length) continue;
         if (i < now) this.setOrder(e, null);
         else e.next.splice(i - now, 1);
@@ -390,26 +385,27 @@ export function apply(this: World, c: Command): void {
         // Casters with energy of their own (fiches 2010): none with enough of it.
         if (!casters.length && able.some((e) => this.manaOf(e) && e.abilityCd === 0 && (e.spellCd[c.name!] ?? 0) <= this.tick)) return void this.say(c.player, "Pas assez d'énergie.");
         if (ab.target !== 'point') return void casters.forEach((e) => this.cast(e, c.name));
-        if (c.x === undefined || c.y === undefined || !casters.length) return;
-        const [x, y] = onMap(this.map, c.x, c.y);
+        // Couloir temporel: aimed at an Espion named by the command (`target`, the one clicked, its model too), cast from
+        // where it is; none of ours alive, or the caster itself: nothing spent, no neighbour taken instead (Codex 29/11).
+        const aimed = c.name === 'couloir' ? this.entities.get(c.target ?? -1) : undefined;
+        if (c.name === 'couloir' && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Espions.');
+        const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
+        if (!point || !casters.length) return;
+        const [x, y] = onMap(this.map, point[0], point[1]);
         casters.sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id);
-        // Couloir temporel: the Espion clicked is the far end, not the caster (both picked, the nearest was the one aimed
-        // at, which found no other Espion there).
-        const aimed = c.name === 'couloir' ? [...this.entities.values()].filter((o) => o.owner === c.player && o.type === 'espion' && o.hp > 0 && !o.inside).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0] : undefined;
         const e = casters.find((o) => o !== aimed) ?? casters[0];
-        // Only an Espion of ours aimed at, other than the caster: else nothing is spent (Codex 29/11).
-        if (c.name === 'couloir' && !this.couloirEnd(e, x, y)) return void this.say(c.player, 'Visez un autre de vos Espions.');
+        const target = aimed?.id;
         if (e.inside) {
           // From inside it cannot walk up: within reach of the shelter's edge, or not at all.
           const shelter = this.entities.get(e.inside)!;
           const edge = shelter.def.kind === 'building' ? ((shelter.def as BuildingDef).size * FP) / 2 : shelter.radius;
           if (dist(e.x, e.y, x, y) > toFp(spell(c.name, e.lvl).range ?? 0) + edge) return void this.say(c.player, `${ab.name} : hors de portée de l'abri.`);
-          if (!this.castAt(e, c.name, x, y)) this.say(c.player, `${ab.name} : rien à viser ici.`);
+          if (!this.castAt(e, c.name, x, y, target)) this.say(c.player, `${ab.name} : rien à viser ici.`);
           return;
         }
         // A god summoning casts nothing (balance designer 2026-11-22): said, not dropped silently.
         if (this.busy(e)) return void this.say(c.player, `${e.def.name} ${this.busyWith(e)} : déplacez-le d'abord pour lancer un sort.`);
-        return void this.setOrder(e, { kind: 'cast', ability: c.name, x, y });
+        return void this.setOrder(e, { kind: 'cast', ability: c.name, x, y, target });
       }
       for (const e of units) this.cast(e);
       const own = (b: Entity) => (b.def as BuildingDef).ability && b.abilityCd === 0;
@@ -611,6 +607,8 @@ export function formation(this: World, units: Entity[], to?: [number, number]): 
 
 export function setOrder(this: World, e: Entity, order: Order | null): void {
   if (order && STILL.has(order.kind) && this.busy(e)) return;
+  // Its number for good, kept as it waits in the list, turns round (a patrol) or moves up (unqueue names it).
+  if (order && order.oid === undefined) order.oid = ++e.orderSeq;
   const c = this.commanding;
   if (c && e.owner === c.player && Array.isArray(c.ids) && c.ids.includes(e.id)) e.next.splice(0);
   if (order && this.queueing && (e.order || e.next.length)) {

@@ -2,7 +2,6 @@ import { Vector3 } from 'three';
 import { heightAt } from '../map';
 import { orderStops } from '../render/overlay';
 import { FP } from '../sim/fixed';
-import { orderAim } from '../sim/orderkey';
 import type { Hud } from './hud';
 import { SCROLL } from './settings';
 
@@ -13,9 +12,9 @@ const SHARED_TILES = 3;
 
 /**
  * Shift-click on a waypoint of the selected units' queues (drawn while Shift is held, render/overlay.ts): that order is
- * taken out, for every unit whose list has one there. One `unqueue` command per order aimed at, named by its point or
- * its target (sim/orderkey.ts), not its place in the list: that place moves if the order under way ends before the
- * command is carried out (Codex 29/11), and the simulation then finds it all the same, or drops it if it is done.
+ * taken out, for every unit whose list has one there. One `unqueue` command per order, named by its number (Order.oid),
+ * not its place in the list nor its point: the place moves if the order under way ends before the command is carried
+ * out, a point may be shared by two trips or turned round by a patrol (Codex 29/11); gone, the order is left alone.
  */
 export function unqueueAt(h: Hud, ground: Vector3): boolean {
   const own = h.input.own().filter((e) => e.def.kind === 'unit');
@@ -32,22 +31,19 @@ export function unqueueAt(h: Hud, ground: Vector3): boolean {
       if (d <= HIT_PX && (!best || d < best.d)) best = { x: p.x, z: p.z, d };
     }
   if (!best) return false;
-  // Each unit's own waypoint nearest that one, if close enough: grouped by what that order aims at.
-  const byAim = new Map<string, { aim: ReturnType<typeof orderAim>; ids: number[] }>();
+  // Each unit's own waypoint nearest that one, if close enough (the first of equals, as it is drawn on top): by order.
+  const byOid = new Map<number, number[]>();
   for (const e of own) {
     let slot = -1;
     let near = SHARED_TILES;
     orderStops(h.world, e).forEach((p, i) => {
       const d = p ? Math.hypot(p.x - best.x, p.z - best.z) : Infinity;
-      if (d <= near) [slot, near] = [i, d];
+      if (d < near || (d === near && slot < 0)) [slot, near] = [i, d];
     });
-    if (slot < 0) continue;
-    const aim = orderAim((e.order ? [e.order, ...e.next] : e.next)[slot]);
-    const key = 'target' in aim ? `t${aim.target}` : `${aim.x},${aim.y}`;
-    const group = byAim.get(key) ?? byAim.set(key, { aim, ids: [] }).get(key)!;
-    group.ids.push(e.id);
+    const oid = slot < 0 ? undefined : (e.order ? [e.order, ...e.next] : e.next)[slot].oid;
+    if (oid !== undefined) byOid.set(oid, [...(byOid.get(oid) ?? []), e.id]);
   }
-  for (const { aim, ids } of byAim.values()) h.issue({ player: h.player, kind: 'unqueue', ids, ...aim });
+  for (const [oid, ids] of byOid) h.issue({ player: h.player, kind: 'unqueue', ids, oid });
   h.audio.play('click');
   return true;
 }
@@ -62,7 +58,7 @@ export function unqueueLast(h: Hud): boolean {
 }
 
 /** Aims that are not a spell at a spot: never cast at once under the cursor (a rally point, a patrol, a landing). */
-const NOT_RAPID = new Set(['rally', 'patrol', 'atterrissage']);
+const NOT_RAPID = new Set(['rally', 'patrol', 'atterrissage', 'couloir']); // Couloir: an Espion clicked, not a point
 /** Where the last rapid cast went (tiles): a held key casts again only once the cursor has moved off it. */
 let lastCast: { x: number; z: number } | null = null;
 /** Tiles the cursor must move, the key held, before the next caster casts. */
@@ -77,8 +73,9 @@ export const rapid = (ability: string | undefined): boolean => SCROLL.rapid && !
  */
 export function castUnderCursor(h: Hud, ability: string, repeat: boolean): boolean {
   // The ground under the cursor now: the view may have scrolled since the mouse last moved (Codex 29/11).
+  // No ground under it now (the view moved past the map's edge): nothing cast, not the old point (Codex 29/11).
   const p = h.input.pointerAt;
-  const at = (p && h.input.groundAt(p.x, p.y)) ?? h.input.hover;
+  const at = p ? h.input.groundAt(p.x, p.y) : h.input.hover;
   if (!at) return false;
   if (repeat && lastCast && Math.hypot(at.x - lastCast.x, at.z - lastCast.z) < REPEAT_TILES) return true;
   lastCast = { x: at.x, z: at.z };

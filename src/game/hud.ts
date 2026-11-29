@@ -374,7 +374,8 @@ export class Hud {
       return true;
     }
     // Shift-click on a waypoint of the queues shown: that order taken out.
-    if (!this.placing && !this.spectator && shift && button === 0 && ground && !target && unqueueAt(this, ground)) return true;
+    // On a waypoint, even one drawn over its target's model (an attack): the waypoint first (Codex 29/11).
+    if (!this.placing && !this.spectator && shift && button === 0 && ground && unqueueAt(this, ground)) return true;
     if (!this.placing) return false;
     if (button === 2) {
       this.placing = null;
@@ -466,8 +467,9 @@ export class Hud {
     }
     if (!this.scanning) return this.attack(x, z, target, queue);
     const ids = this.input.own().map((e) => e.id);
-    // Couloir temporel: an Espion clicked is aimed where it is, not at the ground under its drawing (it flies).
-    if (this.aimed === 'couloir' && target?.type === 'espion' && target.owner === this.player) [x, z] = [target.x / FP, target.y / FP];
+    // Couloir temporel: the Espion clicked (its model, drawn above the ground) is named; the simulation takes it or
+    // nothing, never another near the point (Codex 29/11).
+    if (this.aimed === 'couloir') return this.issue({ player: this.player, kind: 'ability', ids, name: this.aimed, target: target?.type === 'espion' ? target.id : undefined });
     this.issue({ player: this.player, kind: 'ability', ids, x: Math.round(x * FP), y: Math.round(z * FP), name: this.aimed });
   }
 

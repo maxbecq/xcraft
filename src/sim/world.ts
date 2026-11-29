@@ -19,7 +19,8 @@ const MORPHED_FROM: Record<string, string> = Object.fromEntries(
 );
 // The floating Orbe plasma is still an Orbe plasma in the tree (équilibreur 26/11).
 MORPHED_FROM.orbemob = 'orbe';
-export type Order =
+/** `oid`: the order's number among its unit's, given by the simulation as it is set or queued (setOrder): `unqueue` names it. */
+export type Order = (
   | { kind: 'move'; x: number; y: number; arrive: number }
   /** `skip`: fields this trip gave up on, no way into them, since tick `skipped` (economy.ts gather). */
   | { kind: 'gather'; target: number; phase: 'go' | 'mine' | 'return'; timer: number; skip?: number[]; skipped?: number; home?: number; fallback?: boolean }
@@ -36,8 +37,9 @@ export type Order =
   | { kind: 'follow'; target: number; lx: number; ly: number }
   /** Walk into a bunker (Fortin) and take cover there. */
   | { kind: 'enter'; target: number }
-  /** Walk within range of (x, y), then use an aimed ability there. */
-  | { kind: 'cast'; ability: string; x: number; y: number };
+  /** Walk within range of (x, y), then use an aimed ability there; `target`, the thing it aims at (Couloir: the Espion). */
+  | { kind: 'cast'; ability: string; x: number; y: number; target?: number }
+) & { oid?: number };
 
 /** Flying units go straight over cliffs and buildings. */
 export const flies = (e: Entity): boolean => !!(e.def as UnitDef).flying || e.airborne;
@@ -135,6 +137,9 @@ export interface Entity {
    * progress and price kept; « Reprise de la production » or the end of its move with no enemy in sight resumes it.
    */
   paused: boolean;
+  /** The last number given to one of its orders (Order.oid): its own count, so that two players' orders carried out in
+   * either order within a tick number theirs alike. */
+  orderSeq: number;
   /** A healer whose automatic Soin is switched off (it heals only when told). */
   autoOff: boolean;
   rally: { x: number; y: number } | null;
@@ -290,15 +295,15 @@ export type Command =
   | { player: number; kind: 'evolve'; ids: number[] }
   /** Without `slot`, the last in the queue (or a site being raised); with it, that place in the queue. */
   | { player: number; kind: 'cancel'; ids: number[]; slot?: number }
-  /** Takes one order out of each unit's list, the rest staying: the first aiming at `target`, or else at (x, y) exactly
-   * (sim/orderkey.ts), none if it is gone (Codex 29/11: a place in the list moved as the order under way ended in the
-   * lockstep's delay); or, given neither, `slot`, below 0 the last (0 the one under way, then the queued ones). */
-  | { player: number; kind: 'unqueue'; ids: number[]; slot?: number; x?: number; y?: number; target?: number }
+  /** Takes one order out of each unit's list, the rest staying: the one numbered `oid` (Order.oid), none if it is gone
+   * (Codex 29/11: a place in the list moves as the order under way ends in the lockstep's delay, a point is shared by
+   * two trips or turned round by a patrol); or `slot`, below 0 the last (0 the one under way, then the queued ones). */
+  | { player: number; kind: 'unqueue'; ids: number[]; slot?: number; oid?: number }
   /** Every unit in the given bunkers walks out. */
   /** Everyone out of the carriers or bunkers named, or only `unit` (a click on its portrait). */
   | { player: number; kind: 'unload'; ids: number[]; unit?: number }
   /** Each selected unit uses its active ability, if ready; a building's ability (one building per command) aims at (x, y). */
-  | { player: number; kind: 'ability'; ids: number[]; x?: number; y?: number; name?: string }
+  | { player: number; kind: 'ability'; ids: number[]; x?: number; y?: number; name?: string; target?: number }
   /** Marché: sells some of one resource for some of the other. */
   | { player: number; kind: 'trade'; ids: number[]; sell: 'minerals' | 'energy' }
   /** Attack a target, or attack-move to a point when there is none. */
@@ -460,7 +465,7 @@ export class World {
       speed: def.kind === 'unit' ? speedPerTick(def.speed) : 0, vel: 0, movedTick: -1, next: [],
       hp: 'hp' in def ? def.hp : 0, maxHp: 'hp' in def ? def.hp : 0,
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
-      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
+      tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
       shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
@@ -1053,7 +1058,7 @@ export class World {
           if (this.goTo(e, o.x, o.y)) this.setOrder(e, null);
           return;
         }
-        if (!this.castAt(e, o.ability, o.x, o.y)) this.say(e.owner, `${ab.name} : rien à viser ici.`);
+        if (!this.castAt(e, o.ability, o.x, o.y, o.target)) this.say(e.owner, `${ab.name} : rien à viser ici.`);
         return this.setOrder(e, null);
       }
       case 'attack':

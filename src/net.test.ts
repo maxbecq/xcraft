@@ -125,6 +125,92 @@ describe('lockstep between two browsers', () => {
       expect(b.lock.desync).toBeNull();
     });
 
+  it('takes out the very order a Shift-click named, across the lockstep delay: twin trips, a patrol turning round (Codex 29/11)', () => {
+    const ticks = 80 // short of the first trip to 20;
+    const units = (w: World, p: number) => [...w.entities.values()].filter((e) => e.owner === p && e.type === 'auxiliaire').sort((a, b) => a.id - b.id);
+    const setup = (w: World) => {
+      for (const e of [...w.entities.values()]) if (e.def.kind === 'unit') w.remove(e);
+      for (const p of [0, 1]) {
+        const hq = [...w.entities.values()].find((e) => e.owner === p && e.def.kind === 'building')!;
+        w.spawn('auxiliaire', p, hq.x, hq.y + 5 * FP);
+        w.spawn('auxiliaire', p, hq.x + 3 * FP, hq.y + 5 * FP);
+      }
+    };
+    // Tiles out from the base, towards the middle of the map.
+    const out = (w: World, p: number, k: number) => {
+      const hq = [...w.entities.values()].find((e) => e.owner === p && e.def.kind === 'building')!;
+      const sx = hq.x < (w.map.width * FP) / 2 ? 1 : -1;
+      return { x: hq.x + sx * k * FP, y: hq.y + 5 * FP };
+    };
+    const xs = (w: World, id: number) => {
+      const u = w.entities.get(id)!;
+      return (u.order ? [u.order, ...u.next] : u.next).map((o) => o.kind);
+    };
+    const named: Record<number, number[]> = { 0: [], 1: [] };
+    const orders = (w: World, p: number): Command[] => {
+      const [u, v] = units(w, p);
+      const t = w.tick;
+      // A short trip under way, then 20, 24, 20 again, 28 tiles out.
+      if (t === 10) return [{ player: p, kind: 'move', ids: [u.id], ...out(w, p, 1) }, { player: p, kind: 'patrol', ids: [v.id], ...out(w, p, 0.5) }];
+      if (t >= 11 && t <= 14) return [{ player: p, kind: 'move', ids: [u.id], ...out(w, p, [20, 24, 20, 28][t - 11]), queue: true }];
+      if (t === 15) return [{ player: p, kind: 'move', ids: [v.id], ...out(w, p, 10), queue: true }];
+      const twins = u.order ? [u.order, ...u.next].filter((o) => o.kind === 'move' && Math.abs(o.x - out(w, p, 20).x) < FP) : [];
+      if (!named[p].length && twins.length === 2 && u.next.at(-1)?.kind === 'move' && Math.abs((u.next.at(-1) as { x: number }).x - out(w, p, 28).x) < FP && v.order?.kind === 'attackMove' && v.next.length) {
+        // Once all is queued: the second trip to 20, and the patrol, named by their numbers as the HUD sends them.
+        const twin = twins[1];
+        named[p] = [twin.oid!, v.order!.oid!];
+        return [{ player: p, kind: 'unqueue', ids: [u.id], oid: twin.oid! }, { player: p, kind: 'unqueue', ids: [v.id], oid: v.order!.oid! }];
+      }
+      return [];
+    };
+    const [a, b] = play(ticks, { latency: () => 120, lost: () => false }, orders, ['humains', 'humains'], setup);
+    expect(a.log.flatMap(([, c]) => c).filter((c) => c.kind === 'unqueue')).toHaveLength(4);
+    expect(a.log).toEqual(b.log);
+    expect(fingerprint(a.world)).toBe(fingerprint(b.world));
+    expect(fingerprint(replay(a.log, ticks, ['humains', 'humains'], setup))).toBe(fingerprint(a.world));
+    expect(a.lock.desync).toBeNull();
+    for (const side of [a, b])
+      for (const p of [0, 1]) {
+        const [u, v] = units(side.world, p);
+        const left = (u.order ? [u.order, ...u.next] : u.next).map((o) => ('x' in o ? Math.round(Math.abs(o.x - out(side.world, p, 0).x) / FP) : -1));
+        // The first trip to 20 kept, the second gone: 20, 24, 28 (the short one ended meanwhile).
+        expect(left.slice(-3)).toEqual([20, 24, 28]);
+        expect(xs(side.world, v.id)).not.toContain('attackMove');
+        expect([u.order, ...u.next, v.order, ...v.next].some((o) => o && named[p].includes(o.oid!))).toBe(false);
+      }
+  });
+
+  it('opens a Couloir to the Espion named only, on both sides (Codex 29/11)', () => {
+    const ticks = 80;
+    const spies = (w: World, p: number) => [...w.entities.values()].filter((e) => e.owner === p && e.type === 'espion').sort((a, b) => a.id - b.id);
+    const setup = (w: World) => {
+      for (const p of [0, 1]) {
+        w.players[p].upgrades.couloir = 1;
+        const hq = [...w.entities.values()].find((e) => e.owner === p && e.def.kind === 'building')!;
+        for (const k of [0, 1, 2]) w.spawn('espion', p, hq.x + k * 4 * FP, hq.y + 6 * FP).mana = 500 * FP;
+      }
+    };
+    const orders = (w: World, p: number): Command[] => {
+      const [a1, , c1] = spies(w, p);
+      const foe = spies(w, 1 - p)[0];
+      if (w.tick === 10) return [{ player: p, kind: 'ability', ids: [a1.id], name: 'couloir', target: foe.id }];
+      if (w.tick === 11) return [{ player: p, kind: 'ability', ids: [a1.id], name: 'couloir', target: a1.id }];
+      if (w.tick === 30) return [{ player: p, kind: 'ability', ids: [a1.id], name: 'couloir', target: c1.id }];
+      return [];
+    };
+    const factions: Faction[] = ['isdaris', 'isdaris'];
+    const [a, b] = play(ticks, { latency: () => 80, lost: () => false }, orders, factions, setup);
+    expect(a.log).toEqual(b.log);
+    expect(fingerprint(a.world)).toBe(fingerprint(b.world));
+    expect(fingerprint(replay(a.log, ticks, factions, setup))).toBe(fingerprint(a.world));
+    for (const side of [a, b])
+      for (const p of [0, 1]) {
+        const [a1, b1, c1] = spies(side.world, p);
+        expect(side.world.tunnelOf(a1)).toMatchObject({ a: a1.id, b: c1.id });
+        expect(side.world.tunnelOf(b1)).toBeUndefined();
+      }
+  });
+
   it('keeps both games identical when orders are queued with Shift and taken out one by one, past the queue limit', () => {
     const ticks = 400;
     const orders = (world: World, player: number): Command[] => {
@@ -370,8 +456,8 @@ describe('lockstep between two browsers', () => {
       { player: 0, kind: 'hold', ids: [1] },
       { player: 0, kind: 'unqueue', ids: [1, 2], slot: 1 },
       { player: 0, kind: 'unqueue', ids: [1], slot: -1 },
-      { player: 0, kind: 'unqueue', ids: [1, 2], x: 1024, y: 2048 },
-      { player: 0, kind: 'unqueue', ids: [1], target: 7 },
+      { player: 0, kind: 'unqueue', ids: [1, 2], oid: 41 },
+      { player: 0, kind: 'ability', ids: [4], name: 'couloir', target: 9 },
       { player: 0, kind: 'resume', ids: [1] },
     ];
     for (const c of ok) expect(commandOk(JSON.parse(JSON.stringify(c))), c.kind).toBe(true);
@@ -402,6 +488,9 @@ describe('lockstep between two browsers', () => {
       { kind: 'ability', ids: [1], x: 1, y: 2, name: 'pluiedefeu', queue: true },
       { kind: 'stop', ids: [1], extra: 1 },
       { kind: 'unqueue', ids: [1] },
+      // One way of naming the order only (Codex 29/11).
+      { kind: 'unqueue', ids: [1], slot: 0, oid: 4 },
+      { kind: 'unqueue', ids: [1], x: 1, y: 2 },
       { kind: 'unqueue', ids: [1], slot: 0.5 },
       { kind: 'unqueue', ids: [1], slot: 1, queue: true },
     ];

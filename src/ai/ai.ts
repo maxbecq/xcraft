@@ -1910,7 +1910,8 @@ export class AI {
       // within reach: the corridor takes every unit of ours on the ground round it, robots first.
       const robots = gate ? ctx.serfs.some((u) => dist(u.x, u.y, gate.x, gate.y) <= r) : true;
       if (gate && far && waiting.length >= 4 && w.ready(gate, 'couloir') && !this.homeThreat && !robots) {
-        ctx.out.push({ player: this.player, kind: 'ability', ids: [gate.id], name: 'couloir' });
+        // To the Espion out with the wave, named (Codex 29/11: sent with neither point nor target, it opened nothing).
+        ctx.out.push({ player: this.player, kind: 'ability', ids: [gate.id], name: 'couloir', target: far.id });
         // Those sent through join the wave (outside it, they had no orders at the front): those that fit, in the
         // order the simulation takes them (ABILITIES.couloir.max of supply).
         let room = ABILITIES.couloir.max ?? 8;

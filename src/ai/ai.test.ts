@@ -639,7 +639,11 @@ describe('AI Isdaris blind spots', () => {
     for (let i = 0; i < 3; i++) state.wave.add(w.spawn('creature', 0, foe.x - (11 + i) * FP, foe.y - 11 * FP).id);
     state.waves = 1;
     const cmds = ai.think();
-    expect(cmds).toContainEqual(expect.objectContaining({ kind: 'ability', ids: [gate.id], name: 'couloir' }));
+    expect(cmds).toContainEqual(expect.objectContaining({ kind: 'ability', ids: [gate.id], name: 'couloir', target: scout.id }));
+    // The tunnel opens to the Espion out with the wave (Codex 29/11: none opened before).
+    w.step(cmds.filter((c) => c.kind === 'ability'));
+    for (let i = 0; i < 5; i++) w.step([]);
+    expect(w.tunnelOf(gate)).toMatchObject({ a: gate.id, b: scout.id });
   });
 
   it('the Rappel comes from the Obélisque, whatever other building has a power of its own', () => {

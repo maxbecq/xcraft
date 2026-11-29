@@ -51,8 +51,8 @@ describe('équilibreur 28/11, Isdaris', () => {
     const w = createMatch(['isdaris', 'humains']);
     const a = Object.assign(w.spawn('espion', 0, 4 * FP, 4 * FP), { mana: 1 << 30 });
     const b = Object.assign(w.spawn('espion', 0, 90 * FP, 90 * FP), { mana: 1 << 30 });
-    // The click lands on the ground under its drawing, a little off the flyer itself.
-    w.step([{ player: 0, kind: 'ability', ids: [a.id, b.id], name: 'couloir', x: b.x + 2 * FP, y: b.y + 2 * FP }]);
+    // A click on its drawing names it (Codex 29/11), wherever the ground under it lies.
+    w.step([{ player: 0, kind: 'ability', ids: [a.id, b.id], name: 'couloir', target: b.id }]);
     run(w, 0.5);
     expect(w.tunnelOf(a)).toBeDefined();
     expect(w.tunnelOf(b)).toBe(w.tunnelOf(a));

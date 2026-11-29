@@ -240,7 +240,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     w.players[0].upgrades.couloir = 1;
     const a = Object.assign(w.spawn('espion', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const b = w.spawn('espion', 0, 80 * FP, 80 * FP);
-    w.castAt(a, 'couloir', b.x, b.y);
+    w.castAt(a, 'couloir', b.x, b.y, b.id);
     expect(w.tunnelOf(a)).toBeDefined();
     const u = w.spawn('creature', 0, 31 * FP, 30 * FP);
     for (let k = 0; k < 5; k++) {
@@ -264,7 +264,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
       w.players[0].upgrades.couloir = 1;
       const a = Object.assign(w.spawn('espion', 0, ...at(11 * FP + FP / 2, S - 20 * FP)), { mana: 1 << 30 });
       const b = w.spawn('espion', 0, ...at(11 * FP + FP / 2, S - FP / 2));
-      w.castAt(a, 'couloir', b.x, b.y);
+      w.castAt(a, 'couloir', b.x, b.y, b.id);
       const u = w.spawn('dragon', 0, ...at(12 * FP, S - 20 * FP));
       w.step([{ player: 0, kind: 'smart', ids: [u.id], x: a.x, y: a.y, target: a.id }]);
       run(w, 2);
@@ -347,7 +347,7 @@ describe('revue Codex du 26/11', () => {
     w.players[0].upgrades.couloir = 1;
     const a = Object.assign(w.spawn('espion', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const b = w.spawn('espion', 0, 70 * FP, 70 * FP);
-    w.castAt(a, 'couloir', b.x, b.y);
+    w.castAt(a, 'couloir', b.x, b.y, b.id);
     const [one, two] = [w.spawn('behemoth', 0, 31 * FP, 30 * FP), w.spawn('behemoth', 0, 30 * FP, 31 * FP)];
     w.step([{ player: 0, kind: 'smart', ids: [one.id], x: a.x, y: a.y, target: a.id }]);
     run(w, 2);

@@ -340,6 +340,17 @@ export function operate(this: World, b: Entity): void {
   if (!(off && !off.produces)) this.produce(b);
 }
 
+/**
+ * The weapon a finished building fires now: none while frozen, phased or silenced, nor for a Z one off its creep that
+ * the rules stop from shooting (as in the building's tick below). A paused god waits on these only (Codex 29/11).
+ */
+export function firing(this: World, b: Entity): ReturnType<World['weapon']> {
+  if (b.buildLeft > 0 || b.frozen > 0 || b.phased > 0 || b.muted > 0) return undefined;
+  const def = b.def as BuildingDef;
+  const off = def.faction === 'z' && (def.needsPower || def.addon) && !this.onCreep(b) ? BALANCE.rules.z.offCreep : undefined;
+  return off && !off.shoots ? undefined : this.weapon(b);
+}
+
 /** Training, research and morphing through the queue of a building, or of a god (Dieux). */
 export function produce(this: World, b: Entity): void {
   // A rally point on a thing moves with it while it is seen, so its last known place is where it was last seen.
