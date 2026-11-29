@@ -85,7 +85,10 @@ export interface RingState {
  * again, and that re-entry restarted the clock without halo or flash, so the halo went out). Not selected: under the
  * mouse its line alone, faint; an order's target lights it a moment (`lit`).
  */
-export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: number, now: number, building: boolean): { dial: number; halo: number; core: number } {
+/** ringLook's answer, one object filled again each call (read it before the next): nothing made per ring per frame. */
+const LOOK = { dial: 0, halo: 0, core: 0 };
+const setLook = (dial: number, halo: number, core: number) => ((LOOK.dial = dial), (LOOK.halo = halo), (LOOK.core = core), LOOK);
+export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: number, now: number, building: boolean): Readonly<typeof LOOK> {
   if (picked && !u.picked) (u.since = now), (u.armed = false), (u.replaying = false);
   if (!picked) (u.armed = false), (u.replaying = false);
   else if (!hover) {
@@ -95,7 +98,7 @@ export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: num
   if (picked && hover && u.replaying) u.ticksAt = now;
   u.picked = picked;
   u.hover = hover;
-  if (!picked) return { dial: 0, halo: 0.4 * lit, core: Math.max(hover ? HOVER_CORE : 0, lit) };
+  if (!picked) return setLook(0, 0.4 * lit, Math.max(hover ? HOVER_CORE : 0, lit));
   const age = now - (u.since ?? now);
   const fresh = Math.max(0, 1 - age / OPEN_MS);
   // The ring is there at full strength in the very frame of the click (a fade-in read as lag), then gives a short
@@ -104,7 +107,7 @@ export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: num
   const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
   const replay = u.ticksAt === undefined ? 0 : Math.max(0, 1 - (now - u.ticksAt) / OPEN_MS);
   // The halo goes with the ticks; the ring itself settles a little dimmer.
-  return { dial: 0.6 * Math.max(fresh, REPLAY * replay), halo: 0.22 * fresh + 0.45 * flash, core: 0.55 + 0.4 * fresh + 0.6 * flash };
+  return setLook(0.6 * Math.max(fresh, REPLAY * replay), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash);
 }
 /** Graduation ticks around the selection ring (a compass dial), turning slowly. */
 let tickTexture: CanvasTexture | null = null;
@@ -1019,7 +1022,7 @@ export class EntityRenderer {
       if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
       const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
       v.ring.visible = picked || hover || lit > 0;
-      if (!v.ring.visible) ringLook(u, false, false, 0, now, false); // its state follows while hidden too
+      if (!v.ring.visible) (u.picked = u.hover = u.armed = u.replaying = false); // its state follows while hidden too
       if (v.ring.visible) {
         // The dial ticks flash on selection, turning, then fade out quickly: only the ring stays.
         const dialMat = (v.ring.userData.dial as Mesh).material as MeshBasicMaterial;

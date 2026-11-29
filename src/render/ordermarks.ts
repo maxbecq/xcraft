@@ -4,6 +4,12 @@ import { type GameMap, heightAt } from '../map';
 /** What an order was: each has its own mark on the ground (the user's choice of 2026-11-28, « A et B ensemble »). */
 export type OrderKind = 'move' | 'attack' | 'gather' | 'rally';
 
+/** Which mark an order leaves: an attack first (an attack-move onto a field is an attack, Codex 2026-11-29), then a
+ * resource gathered, else a move; a rally point keeps its own. */
+export function orderKind(rally: boolean, attack: boolean, resource: boolean): OrderKind {
+  return rally ? 'rally' : attack ? 'attack' : resource ? 'gather' : 'move';
+}
+
 const COLOR: Record<OrderKind, number> = { move: 0x8dff8a, attack: 0xff5a3a, gather: 0xffd860, rally: 0x7fe8ff };
 const KIND: Record<OrderKind, number> = { move: 0, attack: 1, gather: 2, rally: 3 };
 /** How long a mark lasts (s). */
