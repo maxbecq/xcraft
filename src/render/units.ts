@@ -67,17 +67,16 @@ export const TICK_GAP = 0.2;
 export const TICK_SPACING = 0.2;
 export const TICK_LONG = 0.2;
 const TICK_SHORT = 0.11;
-/** Where the hover's outer crown runs (tiles outside the ticks' end), its ticks' spacing, the inner dashes' radius
- * (tiles inside the ring) and length. */
+/** Where the hover's outer crown runs (tiles outside the ticks' end) and its ticks' spacing. */
 const CROWN_OUT = 0.12;
 const CROWN_SPACING = 0.22;
-const DASH_IN = 0.12;
-const DASH_SPACING = 0.35;
 /** How fast a dial's rim goes round (tiles a second), whatever its size: a wide one no longer races. */
 const RIM_SPEED = 1;
 /** The dial once the selection's opening is over: held, fainter (the user's choice of 2026-11-29). */
 const DIAL_HELD = 0.5;
-/** How long the hover's crowns take to go out once the mouse leaves (ms). */
+/** How long the hover's crowns take to come in (no pop at the opening's end, the user's request of 2026-11-29) and to go
+ * out once the mouse leaves (ms). */
+const CROWN_IN_MS = 200;
 const CROWN_FADE_MS = 250;
 /** The halo round a ring of radius r: from the ring's line out to the ticks' end, so it spans the tick band at every
  * size (it was a fixed r + 0.3, the user's report of 2026-11-28). */
@@ -94,16 +93,15 @@ export interface RingState {
   hover?: boolean;
   /** When it was selected: its opening (dial, halo, flash) runs from then, whatever the mouse does. */
   since?: number;
-  /** The mouse left it once its opening was over: coming back replays the dial. */
-  armed?: boolean;
-  /** The dial replayed over a selected one: from when (held while the mouse stays), and whether it still is. */
-  ticksAt?: number;
+  /** The hover's crowns over a selected one: whether they are wanted, how lit (0 to 1), as of when. */
   replaying?: boolean;
+  crown?: number;
+  crownAt?: number;
 }
 /**
  * A ring's opacities this frame (dial, halo, core, crowns), its state moved on. Selected: the opening plays on its own
- * clock, which the mouse never touches, and the dial stays after it, fainter. The mouse leaving once that is over, then
- * coming back, lights the hover's crowns on top, held while it stays (the user's report of 2026-11-28: a press's jitter cleared the hover, the release set it
+ * clock, which the mouse never touches, and the dial stays after it, fainter. Under the mouse once that is over (still
+ * there since the click, or back), the hover's crowns light on top, held while it stays (the user's report of 2026-11-28: a press's jitter cleared the hover, the release set it
  * again, and that re-entry restarted the clock without halo or flash, so the halo went out). Not selected: under the
  * mouse its line alone, faint; an order's target lights it a moment (`lit`).
  */
@@ -111,13 +109,13 @@ export interface RingState {
 const LOOK = { dial: 0, halo: 0, core: 0, crown: 0 };
 const setLook = (dial: number, halo: number, core: number, crown = 0) => ((LOOK.dial = dial), (LOOK.halo = halo), (LOOK.core = core), (LOOK.crown = crown), LOOK);
 export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: number, now: number, building: boolean): Readonly<typeof LOOK> {
-  if (picked && !u.picked) (u.since = now), (u.armed = false), (u.replaying = false);
-  if (!picked) (u.armed = false), (u.replaying = false);
-  else if (!hover) {
-    if (now - (u.since ?? 0) >= OPEN_MS) u.armed = true;
-    u.replaying = false;
-  } else if (!u.hover && u.armed) (u.armed = false), (u.replaying = true), (u.ticksAt = now);
-  if (picked && hover && u.replaying) u.ticksAt = now;
+  if (picked && !u.picked) (u.since = now), (u.crown = 0);
+  // Under the mouse once the opening is over, even if it never left after the click (the user's report of
+  // 2026-11-29); a press's jitter falls inside the opening, whose clock the mouse never touches.
+  u.replaying = picked && hover && now - (u.since ?? now) >= OPEN_MS;
+  const dt = Math.min(50, now - (u.crownAt ?? now)); // a frame's worth at most: a ring hidden a while does not jump
+  u.crown = u.replaying ? Math.min(1, (u.crown ?? 0) + dt / CROWN_IN_MS) : Math.max(0, (u.crown ?? 0) - dt / CROWN_FADE_MS);
+  u.crownAt = now;
   u.picked = picked;
   u.hover = hover;
   if (!picked) return setLook(0, 0.4 * lit, Math.max(hover ? HOVER_CORE : 0, lit));
@@ -127,9 +125,8 @@ export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: num
   // flash of light: bright round a building, soft round a unit.
   const [flashWidth, flashPower] = building ? [170, 1] : [110, 0.4];
   const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
-  const crown = u.ticksAt === undefined ? 0 : Math.max(0, 1 - (now - u.ticksAt) / CROWN_FADE_MS);
   // The halo goes with the opening; the dial stays, fainter, and the ring itself settles a little dimmer.
-  return setLook(Math.max(0.6 * fresh, DIAL_HELD), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash, crown);
+  return setLook(Math.max(0.6 * fresh, DIAL_HELD), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash, u.crown);
 }
 /** Ticks closer than this many screen pixels along the rim fade out (they would shimmer), gone at the first. */
 const TICK_FADE: [number, number] = [2, 4];
@@ -167,7 +164,7 @@ export const tickFade = (gap: number) => {
 /**
  * The selection's dial, all of it in one pass round a selected one (no draw added per unit): the ring's line, the
  * halo, fine ticks turning (a pixel or two wide at every size and zoom, as many as the rim needs, the rim going round
- * at one speed) and, over a selected one under the mouse again, two crowns turning against each other (the user's
+ * at one speed) and, over a selected one under the mouse, two crowns turning against each other (the user's
  * choices of 2026-11-29). Drawn from the ring geometry's planar UVs; `uR` is the ring's radius.
  */
 const DIAL_SHADER = {
@@ -179,7 +176,7 @@ const DIAL_SHADER = {
     }`,
   fragmentShader: /* glsl */ `
     uniform vec3 uColor;
-    uniform float uR, uOuter, uN, uNc, uNd, uRot, uRot2, uDial, uCore, uHalo, uCrown, uRatio;
+    uniform float uR, uOuter, uN, uNc, uRot, uRot2, uDial, uCore, uHalo, uCrown, uRatio;
     varying vec2 vUv;
     const float TAU = 6.2831853;
     // One screen pixel in tiles along the ground direction v (pixelsAlong): along the rim for the ticks' width and
@@ -227,9 +224,7 @@ const DIAL_SHADER = {
       if (uCrown > 0.0) {
         float rc = r0 + ${(TICK_LONG + CROWN_OUT).toFixed(3)};
         float crown = 0.4 * cover(abs(d - rc), max(0.5 * pr, thick * hw * cr), pr) + ticks(a, d, uNc, uRot2, 4.0, rc, 0.2, 0.12, pt, pr, thick * hw, thick * len, ct, cr);
-        float rd = uR - ${DASH_IN.toFixed(3)};
-        float dash = step(0.5, fract((a - uRot) / TAU * uNd)) * cover(abs(d - rd), max(0.7 * pr, thick * hw * cr), pr);
-        k += uCrown * 0.8 * (crown + 0.7 * dash);
+        k += uCrown * 0.8 * crown; // no inner dashes (the user's request of 2026-11-29)
       }
       gl_FragColor = vec4(uColor, k);
       #include <tonemapping_fragment>
@@ -247,7 +242,7 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
     ...DIAL_SHADER,
     uniforms: {
       uColor: u(color), uR: u(r), uOuter: u(outer), uN: u(tickCount(r0, TICK_SPACING, 5)), uNc: u(tickCount(rc, CROWN_SPACING, 4)),
-      uNd: u(tickCount(Math.max(0.1, r - DASH_IN), DASH_SPACING, 1)), uRot: u(0), uRot2: u(0), uDial: u(0), uCore: u(0), uHalo: u(0), uCrown: u(0), uRatio: DIAL_RATIO,
+      uRot: u(0), uRot2: u(0), uDial: u(0), uCore: u(0), uHalo: u(0), uCrown: u(0), uRatio: DIAL_RATIO,
     },
     transparent: true,
     depthWrite: false,
@@ -1135,7 +1130,7 @@ export class EntityRenderer {
       if (shot !== undefined && now - shot >= TARGET_FLASH_MS) this.targeted.delete(e.id);
       const lit = shot === undefined ? 0 : Math.max(0, 1 - (now - shot) / TARGET_FLASH_MS);
       v.ring.visible = picked || hover || lit > 0;
-      if (!v.ring.visible) (u.picked = u.hover = u.armed = u.replaying = false); // its state follows while hidden too
+      if (!v.ring.visible) (u.picked = u.hover = u.replaying = false), (u.crown = 0); // its state follows while hidden too
       if (v.ring.visible) {
         const dial = v.ring.userData.dial as Mesh;
         const dialMat = dial.material as ShaderMaterial;
@@ -2130,7 +2125,7 @@ export class EntityRenderer {
     // A ring, not a square: a flat quad shows up in the ambient occlusion and ink passes as a pale rectangle.
     // It turns by its uniforms, so the mesh itself can follow the terrain too.
     const outer = r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
-    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - DASH_IN - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(dialMaterial(core.color, r, outer)));
+    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(dialMaterial(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;
     dial.onBeforeRender = (renderer) => (DIAL_RATIO.value = renderer.getPixelRatio());
     dial.renderOrder = 2;
