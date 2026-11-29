@@ -17,6 +17,8 @@ export const HD_TYPES = [
   'minerai', 'minerai_1', 'minerai_2', 'minerai_3', 'puits',
   // neutral scenery: the stones of doodads.glb (render/decor.ts)
   'rocks_a', 'rocks_b', 'pebbles',
+  // the Martian desert's pieces (one shared atlas) and the alien tree (render/decor.ts)
+  'mars', 'dead_tree',
   // the Humans' weapons
   'fusil', 'piqueur', 'scie',
   // Isdaris: units, their staff and rifle, and the marble of every building and unit (models.ts marble())
