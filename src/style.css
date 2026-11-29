@@ -1242,6 +1242,15 @@ body.z.lcd .hud-toasts { right: auto; left: 50%; translate: -50% 0; bottom: 214p
 .marking .cmd { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; pointer-events: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); }
 .marking::before { content: ''; position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: rgba(255, 255, 255, 0.35); box-shadow: 0 0 12px rgba(255, 255, 255, 0.5); }
 .marking .cmd.lit { scale: 1.2; outline: 2px solid currentColor; outline-offset: 1px; }
+/* The thing's picture fills the tile, its cost on a band across the bottom; no key on a touch screen. Greyed and dimmed
+   when it cannot be had, so a locked one never reads as available. */
+.marking .cmd { overflow: hidden; padding: 0; }
+.marking .cmd kbd { display: none; }
+body[class] .marking .cmd img[data-icon] { position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px); object-fit: contain; }
+body[class] .marking .cmd img.ico-cmd { width: 36px; height: 36px; }
+.marking .cmd small { left: 0; right: 0; bottom: 0; padding: 1px 0 2px; text-align: center; background: rgba(0, 0, 0, 0.62); }
+body .marking .cmd.off { opacity: 0.55; }
+body .marking .cmd.off img { filter: grayscale(1) brightness(0.5) !important; }
 body.z .marking .cmd { background: var(--screen), #061014; } /* the LCD cells are see-through on the console, not over the map */
 /* Trial touch controls, phones (not with the Machines' LCD console, which lays itself out): a thin bar across the top
    for resources and supply, the menu button at its left; the quick actions (army, base, idle workers and producers,

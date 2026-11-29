@@ -31,10 +31,22 @@ export class Marking {
     this.root.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       if (!this.sticky) return;
-      const node = (e.target as HTMLElement).closest<HTMLElement>('.cmd');
-      const item = this.items.find((i) => i.node === node);
-      if (item) this.give(item.b);
-      else this.close();
+      // A list left open works as the ring: holding or sliding onto a tile shows its details, letting go on it gives
+      // it, letting go elsewhere closes.
+      const id = e.pointerId;
+      this.move(e.clientX, e.clientY);
+      const slide = (m: PointerEvent) => m.pointerId === id && this.move(m.clientX, m.clientY);
+      const lift = (u: PointerEvent) => {
+        if (u.pointerId !== id) return;
+        removeEventListener('pointermove', slide);
+        removeEventListener('pointerup', lift);
+        removeEventListener('pointercancel', lift);
+        if (u.type === 'pointerup') this.end(u.clientX, u.clientY);
+        else this.close();
+      };
+      addEventListener('pointermove', slide);
+      addEventListener('pointerup', lift);
+      addEventListener('pointercancel', lift);
     });
     // A list left open: a tap anywhere else only closes it (no order on the map).
     window.addEventListener(
@@ -74,7 +86,11 @@ export class Marking {
     this.over = near;
     if (near) {
       near.classList.add('lit');
-      showTip(this.h, near);
+      // Above the whole fan, so the details hide none of its tiles.
+      const r = this.items.map((i) => i.node.getBoundingClientRect());
+      const top = Math.min(...r.map((b) => b.top));
+      const left = Math.min(...r.map((b) => b.left));
+      showTip(this.h, near, undefined, { left, top, bottom: Math.max(...r.map((b) => b.bottom)), width: Math.max(...r.map((b) => b.right)) - left });
     } else this.h.tip.hidden = true;
   }
 
@@ -141,6 +157,7 @@ export class Marking {
         node.dataset.wkey = b.key;
         delete node.dataset.key;
       }
+      node.classList.remove('pressed', 'denied'); // their animation's transform would pull the tile to the centre
       node.style.transform = `translate(${dx}px, ${dy}px)`;
       return { b, node, x: this.cx + dx, y: this.cy + dy };
     });
