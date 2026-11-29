@@ -136,35 +136,39 @@ function bubbles(): CanvasTexture {
 }
 
 /**
- * The Z Assimilateur at work: bubbles rising in the blue liquid of its tank (a strip scrolling up over the glass, a
+ * The Z Assimilateur at work: bubbles rising in the green liquid of its tank (a strip scrolling up round the glass, a
  * few loose ones in front), the liquid lit from within, and a wide halo round the tank that swells and fades in a slow,
- * deep pulse, both kept dim enough not to flare under the bloom. The tank is where Rodin painted it on the model, in
- * the body's frame; nothing shows while the building is still being printed.
+ * deep pulse, both kept dim enough not to flare under the bloom. The tank is the glass cylinder on top of the model,
+ * in the body's frame; nothing shows while the building is still being printed.
  */
 export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
   group.userData.noPick = true;
-  const [w, h, y, z] = [0.5, 0.38, 0.65, 0.475]; // the tank's face
+  const [r, h, y] = [0.47, 0.39, 2.265]; // the tank's glass, a hair outside it
+  const w = 2 * Math.PI * r;
   const tex = owned(bubbles().clone());
   tex.needsUpdate = true;
-  tex.repeat.set(1, h / w / 2);
-  const rising = new Mesh(new PlaneGeometry(w, h), owned(new MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, color: 0xa8ffc8 })));
-  rising.position.set(0, y, z);
+  tex.repeat.set(4, (h / w) * 2);
+  const glass = () => new CylinderGeometry(r, r, h, 16, 1, true);
+  const rising = new Mesh(glass(), owned(new MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, color: 0xa8ffc8 })));
+  rising.position.set(0, y, 0);
   // The liquid's own light, under the bubbles.
-  const liquid = new Mesh(new PlaneGeometry(w, h), owned(new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, blending: AdditiveBlending, color: 0x2fe070 })));
-  liquid.position.set(0, y, z - 0.005);
-  const glow = new Mesh(new PlaneGeometry(w * 1.5, h * 1.6), owned(new MeshBasicMaterial({ map: spark(), transparent: true, opacity: 0.3, depthWrite: false, blending: AdditiveBlending, color: 0x48ff90 })));
-  glow.position.set(0, y, z + 0.01);
-  // The halo: facing the camera, so it reads from the game's view whatever the side the tank is on.
+  const liquid = new Mesh(glass(), owned(new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, blending: AdditiveBlending, color: 0x2fe070 })));
+  liquid.position.set(0, y, 0);
+  liquid.scale.setScalar(0.995);
+  // The halo: facing the camera, so it reads from the game's view whatever the side.
   const halo = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, opacity: 0.4, depthWrite: false, blending: AdditiveBlending, color: 0x40f088 })));
-  halo.scale.set(w * 3.4, h * 3.6, 1);
-  halo.position.set(0, y, z + 0.12);
-  group.add(liquid, rising, glow, halo);
+  halo.position.set(0, y, 0);
+  group.add(liquid, rising, halo);
   const n = 10;
   const pos = new Float32Array(n * 3);
-  let r = e.id * 9301 + 49297;
-  const rand = () => (r = (r * 9301 + 49297) % 233280) / 233280;
-  const reset = (i: number, any?: boolean) => pos.set([(rand() - 0.5) * w * 0.85, y - h / 2 + (any ? rand() * h : 0), z + 0.02], i * 3);
+  let seed = e.id * 9301 + 49297;
+  const rand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  // Loose bubbles: on the glass, all round.
+  const reset = (i: number, any?: boolean) => {
+    const a = rand() * Math.PI * 2;
+    pos.set([Math.sin(a) * (r + 0.02), y - h / 2 + (any ? rand() * h : 0), Math.cos(a) * (r + 0.02)], i * 3);
+  };
   for (let i = 0; i < n; i++) reset(i, true);
   const geom = new BufferGeometry();
   geom.setAttribute('position', new BufferAttribute(pos, 3));
@@ -181,15 +185,13 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
       tex.offset.y -= dt * 0.18;
       // About 3.7 s a beat, eased so it lingers bright and dark.
       const pulse = smoothstep(0.5 + 0.5 * Math.sin(t * 1.7 + e.id));
-      (liquid.material as MeshBasicMaterial).opacity = 0.35 + 0.35 * pulse;
-      (glow.material as MeshBasicMaterial).opacity = 0.2 + 0.4 * pulse;
+      (liquid.material as MeshBasicMaterial).opacity = 0.2 + 0.25 * pulse;
       (halo.material as SpriteMaterial).opacity = 0.1 + 0.5 * pulse;
-      halo.scale.set(w * (3 + 0.8 * pulse), h * (3.2 + 0.9 * pulse), 1);
+      halo.scale.set(r * (6 + 1.6 * pulse), h * (3.2 + 0.9 * pulse), 1);
       (rising.material as MeshBasicMaterial).opacity = 0.5 + 0.2 * pulse;
       for (let i = 0; i < n; i++) {
         const j = i * 3;
         pos[j + 1] += dt * (0.12 + (i % 3) * 0.04);
-        pos[j] += Math.sin(t * 3 + i) * dt * 0.02; // a little wobble
         if (pos[j + 1] > y + h / 2) reset(i);
       }
       geom.getAttribute('position').needsUpdate = true;
