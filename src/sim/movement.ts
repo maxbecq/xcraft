@@ -38,7 +38,9 @@ export function goNear(this: World, e: Entity, tx: number, ty: number, size: num
     const [ox, oy] = [out(nx, tx * FP, (tx + size) * FP), out(ny, ty * FP, (ty + size) * FP)];
     // ...and only if that tile is at the rectangle's level: below a cliff, the rectangle is reached from the top.
     // A region found shut off from it this tick skips the path that would flood it again (see doorstep).
-    const shut = this.shutAt === this.tick && !!this.shut.get((ty * this.grid.width + tx) * 8 + size)?.has(tileOf(e.y) * this.grid.width + tileOf(e.x));
+    const closed = this.shutAt === this.tick ? this.shut.get((ty * this.grid.width + tx) * 8 + size) : undefined;
+    // From every tile the body touches, as doorstep adds them.
+    const shut = !!closed && startTiles(this.grid, e).every((t) => closed.has(t));
     if (!(!shut && this.grid.open(tileOf(ox), tileOf(oy)) && this.grid.canStep(tileOf(ox), tileOf(oy), ...rectTile(tx, ty, size, ox, oy), true) && this.planned(e, ox, oy))) this.doorstep(e, tx, ty, size, nx, ny);
   }
   if (!this.follow(e)) return;
@@ -161,14 +163,18 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
       // onto it, past a corner that hides them (Codex 122a reviews 4 and 5): nearest first, of two as near the one on the
       // left of the way onto that first tile, unchanged by a turn.
       const [ax, ay] = centre(lent[0]);
-      const near = (x: number, y: number) => (t: number) => {
-        const [cx, cy] = centre(t);
-        const cross = (ax - x) * (cy - y) - (ay - y) * (cx - x);
-        return ((cx - x) ** 2 + (cy - y) ** 2) * 2 + (cross < 0 ? 1 : 0);
-      };
+      // Never two alike: as far, on the same side and as far along are one tile (Codex 122a review 6: the touched tiles'
+      // order settled what was left).
       const order = (ts: number[], x: number, y: number) => {
-        const k = near(x, y);
-        return [...ts].sort((a, b) => k(a) - k(b));
+        const k = (t: number) => {
+          const [cx, cy] = centre(t);
+          const cross = (ax - x) * (cy - y) - (ay - y) * (cx - x);
+          return [(cx - x) ** 2 + (cy - y) ** 2, cross < 0 ? 1 : 0, -((ax - x) * (cx - x) + (ay - y) * (cy - y))];
+        };
+        return [...ts].sort((a, b) => {
+          const [ka, kb] = [k(a), k(b)];
+          return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2];
+        });
       };
       const own = e.x % FP === 0 || e.y % FP === 0 ? order(startTiles(g, e).filter((t) => t !== lent[0]), e.x, e.y) : [];
       let way: number[] | null = null;
@@ -189,11 +195,15 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
     const [lx, ly] = [2 * (last % w) + 1, 2 * Math.floor(last / w) + 1];
     const key = (t: number) => {
       const [ox, oy] = [2 * (t % w) + 1 - lx, 2 * Math.floor(t / w) + 1 - ly];
-      return (ox * ox + oy * oy) * 2 + ((tx - lx) * oy - (ty - ly) * ox < 0 ? 1 : 0);
+      return [ox * ox + oy * oy, (tx - lx) * oy - (ty - ly) * ox < 0 ? 1 : 0, -((tx - lx) * ox + (ty - ly) * oy)];
     };
-    // To the goal's very point too, which plan puts in that tile's middle's place (Codex 122a review 5: past a Forge's
-    // corner, the line to the middle was clear and the one to the point was not).
-    const goal = [...goals].sort((a, b) => key(a) - key(b)).find((t) => g.lineWalkable(...centre(last), ...centre(t)) && (!at || goals.length < 2 || g.lineWalkable(...centre(last), ...at)));
+    const first = (a: number, b: number) => {
+      const [ka, kb] = [key(a), key(b)];
+      return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2];
+    };
+    // To the goal's very point too, which plan puts in that tile's middle's place (Codex 122a reviews 5 and 6: past a
+    // Forge's corner, the line to the middle was clear and the one to the point was not), for one goal tile or two.
+    const goal = [...goals].sort(first).find((t) => g.lineWalkable(...centre(last), ...centre(t)) && (!at || g.lineWalkable(...centre(last), ...at)));
     if (goal === undefined) continue;
     return [...lent, goal];
   }

@@ -433,6 +433,7 @@ export class Grid {
    */
   findPathFrom(starts: number[], goals: number[], ox: number, oy: number, tx: number, ty: number, climb = false): number[] {
     const w = this.width;
+    if (!starts.length) return [];
     for (const s of starts)
       if (goals.includes(s)) {
         this.pathStart = s;
@@ -462,7 +463,14 @@ export class Grid {
       const dy = Math.abs(Math.floor(i / w) - Math.floor(goal / w));
       return 10 * (dx + dy) - 6 * Math.min(dx, dy); // octile, costs 10 and 14
     };
-    const h = goals.length === 1 ? (i: number) => octile(i, goals[0]) : (i: number) => Math.min(...goals.map((t) => octile(i, t)));
+    const h =
+      goals.length === 1
+        ? (i: number) => octile(i, goals[0])
+        : (i: number) => {
+            let m = octile(i, goals[0]);
+            for (let k = 1; k < goals.length; k++) m = Math.min(m, octile(i, goals[k]));
+            return m;
+          };
     let best = -1;
     let bestH = 0;
     for (const s of starts) {

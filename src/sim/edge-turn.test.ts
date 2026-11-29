@@ -477,6 +477,10 @@ describe('roads lent from a tile edge (Codex 122a review 5)', () => {
     ['round a Forge hiding its first tiles', 36, ['forge', 13, 12], [[17, 13], [17, 10.5], [15, 15]], [[31, 30]], [2, 1, 1, 2]],
     // Two tiles shorter from the cheaper side of a corner: still long enough to lend.
     ['two tiles shorter from a corner', 36, ['conseil', 3, 15], [[7, 15], [8, 14.5]], [[7, 30], [8, 29.5]], [2, 2, 1, 2]],
+    // Review 6. Off an edge: borrowed on to a goal on one tile, the line to its point cut a Forge's corner at two turns.
+    ['on to a point on one tile', 40, ['forge', 19, 25], [[19.9375, 6.875], [17.4375, 9]], [[23.5625, 27.25], [21.0625, 28.03125]], [2, 2, 2, 2]],
+    // Two tiles to join a lent road by, as far and on the same side: the touched tiles' order picked.
+    ['joined by one of two tiles as near', 36, ['forge', 9, 13], [[13.125, 12.125], [11, 12.875]], [[23.59375, 31.28125], [21.46875, 32.03125]], [2, 2, 2, 2]],
   ] as const)('%s: the same from the four quarter turns, searches as on origin/main', (_, n, [type, bx, by], from, to, main) => {
     const runs = [0, 1, 2, 3].map((q) => {
       const { w, u, find, back } = staged(q, n, [[type, 1, bx, by]], from.map(([x, y]): Placed => ['serf', 0, x, y]));
@@ -497,5 +501,25 @@ describe('roads lent from a tile edge (Codex 122a review 5)', () => {
     });
     for (const r of runs.slice(1)) expect([r.ends, r.done]).toEqual([runs[0].ends, runs[0].done]);
     runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
+  });
+});
+
+describe('a lent road joined from a corner (Fable 122a review 6)', () => {
+  // Two touched tiles as far and on the same side: the order they came in picked, which does not turn with the map.
+  it('gives the second Serf the same waypoints from the four quarter turns', () => {
+    const paths = [0, 1, 2, 3].map((q) => {
+      const w = new World(turnedMap(q, () => false, 40), 2);
+      for (const [x, y] of [[10, 6], [11, 6], [9, 9], [10, 9], [8, 7], [8, 8]]) {
+        const [tx, ty] = turnTile(x, y, q, 40);
+        w.grid.blocked[ty * 40 + tx] = 1;
+      }
+      const u = [[10, 7], [8, 7]].map(([x, y]) => w.spawn('serf', 0, ...turnPoint(x * FP, y * FP, q, 40)));
+      const [gx, gy] = turnPoint(Math.round(31.75 * FP), Math.round(6.5 * FP), q, 40);
+      w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: gx, y: gy }]);
+      const out: [number, number][] = [];
+      for (let k = 0; k < u[1].path.length; k += 2) out.push(turnPoint(u[1].path[k], u[1].path[k + 1], (4 - q) % 4, 40));
+      return out;
+    });
+    for (const p of paths.slice(1)) expect(p).toEqual(paths[0]);
   });
 });
