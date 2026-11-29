@@ -120,7 +120,7 @@ body[class] .cmd:not(.has-icon) small { white-space: nowrap; font-size: 10px; le
 
 /* Messages stack over the command card, at the right, newest at the bottom, each with a sign of its kind:
    refused (amber), done (green), under attack (red, a click goes there). The centre stays on the fight. */
-.hud-toasts { position: fixed; right: 16px; bottom: calc(196px - var(--trim-top, -9px) + 46px); max-width: min(460px, 60vw); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; text-align: right; }
+.hud-toasts { position: fixed; right: 16px; bottom: calc(196px - var(--trim-top, -9px) + 46px); max-width: min(460px, calc(60 * var(--vw))); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; text-align: right; }
 .hud-toast { display: flex; align-items: center; gap: 7px; }
 .hud-toast .sign { flex: none; width: 1.15em; height: 1.15em; filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 4px rgba(0, 0, 0, 0.8)); }
 .hud-toast.error .sign { color: #ffb347; }
@@ -170,7 +170,7 @@ body .hud-toasts .hud-toast.bump { animation: toast-bump 0.25s ease-out; }
 .tool { min-width: 0; padding: 5px 12px; font-size: 18px; }
 .pause { position: fixed; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(0, 0, 0, 0.55); }
 .pause-box {
-  display: flex; flex-direction: column; align-items: center; gap: 10px; max-height: 86vh; overflow: auto; padding: 22px 30px; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; max-height: calc(86 * var(--vh)); overflow: auto; padding: 22px 30px; box-sizing: border-box;
   background: var(--rivets), var(--plate); border: 2px solid var(--edge); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.7);
 }
 .pause-box h2 { margin: 0 0 6px; font: 600 54px/1 var(--title); letter-spacing: 0.1em; color: var(--amber); text-transform: uppercase; }
@@ -215,7 +215,7 @@ canvas { touch-action: none; }
 body.touch { -webkit-tap-highlight-color: transparent; }
 
 @media (max-height: 560px), (max-width: 820px) {
-  .console { height: 94px; grid-template-columns: 90px minmax(110px, 1fr) minmax(200px, 36vw); gap: 6px; padding: 8px 8px calc(4px + env(safe-area-inset-bottom)); }
+  .console { height: 94px; grid-template-columns: 90px minmax(110px, 1fr) minmax(200px, calc(36 * var(--vw))); gap: 6px; padding: 8px 8px calc(4px + env(safe-area-inset-bottom)); }
   .minimap { width: 80px; height: 80px; }
   .hud-panel { padding: 6px 8px; font-size: 12px; }
   .hud-panel .portrait { width: 64px; height: 64px; margin: 0 8px 0 0; } /* small, but there: phones on their side too */
@@ -230,7 +230,7 @@ body.touch { -webkit-tap-highlight-color: transparent; }
   body[class] .hud-toasts > .hud-toast[class] { font-size: 14px; } /* over each faction's lettering, alerts too */
   .tool { font-size: 15px; padding: 4px 9px; }
   .help { font-size: 12px; }
-  .pause-box { padding: 14px 16px; max-width: 94vw; }
+  .pause-box { padding: 14px 16px; max-width: calc(94 * var(--vw)); }
   .pause-box h2 { font-size: 40px; }
   .menu h1 { font-size: 72px; }
   .menu button { min-width: 220px; font-size: 18px; padding: 8px 18px; }
@@ -249,7 +249,7 @@ body.touch { -webkit-tap-highlight-color: transparent; }
   .map-slot { align-self: start; height: 84px; }
   .hud-card { grid-column: 1 / -1; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 40px; }
   .cmd img { width: 28px; height: 28px; }
-  .hud-toasts { bottom: calc(222px + env(safe-area-inset-bottom)); max-width: 80vw; }
+  .hud-toasts { bottom: calc(222px + env(safe-area-inset-bottom)); max-width: calc(80 * var(--vw)); }
   body[class] .hud-toasts > .hud-toast[class] { font-size: 13px; } /* over each faction's lettering, alerts too */
   /* Watching the AI: no commands, so no row for them. */
   body.spectate .console { grid-template-rows: 84px; }
@@ -745,7 +745,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
   .menu.setup.barred > .setup-body { row-gap: 12px; padding-top: max(14px, env(safe-area-inset-top)); }
   .menu.setup.barred > .setup-bar { padding-top: 8px; }
 }
-.menu fieldset { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 8px 14px 12px; width: min(640px, 92vw); box-sizing: border-box; border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.35); }
+.menu fieldset { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0; padding: 8px 14px 12px; width: min(640px, calc(100 * var(--vw) - 56px)); min-width: 0; box-sizing: border-box; border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.35); }
 .menu legend { padding: 0 8px; font: 600 18px var(--title); letter-spacing: 0.2em; text-transform: uppercase; color: #c9b896; }
 .menu .pick { display: flex; flex-wrap: wrap; justify-content: center; }
 .menu .pick button { min-width: 0; padding: 6px 14px; font-size: 17px; border-radius: 0; opacity: 0.6; }
@@ -766,15 +766,18 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .menu { --ink: #efe6cf; }
 .menu option { color: #efe6cf; background: #0a0e16; }
 .menu .options { gap: 18px; align-items: center; }
-.menu .options label { display: flex; align-items: center; gap: 8px; font: 15px var(--ui); color: #c9b896; }
-.menu .options select { width: auto; min-width: 180px; }
+.menu .options label { display: flex; align-items: center; gap: 8px; max-width: 100%; font: 15px var(--ui); color: #c9b896; }
+:is(.menu .options, .pause-options) label > input { flex: none; } /* a long name wraps beside its box, never squeezes it */
+.menu .options label:has(select, input[type='range']) { flex-wrap: wrap; } /* a box or slider under its name when too narrow */
+.menu .options select { width: auto; min-width: min(180px, 100%); max-width: 100%; }
 .options output { min-width: 3.2em; font: 13px var(--ui); color: #ffd58a; }
 /* The control settings in the pause menu: the title's options, in the narrower box. */
 .pause-options { display: flex; flex-direction: column; gap: 10px; }
-.pause-options fieldset { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 6px 12px 10px; border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.35); }
+.pause-options fieldset { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 0; padding: 6px 12px 10px; border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.35); }
 .pause-options legend { font: 600 13px var(--ui); color: #ffd58a; letter-spacing: 0.06em; }
 .pause-options label { display: flex; align-items: center; gap: 8px; font: 14px var(--ui); color: #c9b896; }
-.pause-options input[type='range'] { flex: 1; min-width: 120px; }
+.pause-options label:has(select, input[type='range']) { flex-wrap: wrap; }
+.pause-options input[type='range'] { flex: 1; min-width: min(120px, 100%); }
 /* Option sliders drawn alike in every engine (WebKit's own has no visible rail on these panels). */
 :is(.options, .pause-options) input[type='range'] { appearance: none; -webkit-appearance: none; height: 18px; margin: 0; background: transparent; cursor: pointer; }
 :is(.options, .pause-options) input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(217, 164, 32, 0.6); }
@@ -859,8 +862,9 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .hud-banner.won h1 { color: #e9f6ff; text-shadow: 0 0 24px rgba(95, 184, 255, 0.7), 0 4px 14px #000; }
 .hud-banner .row button { min-width: 0; padding: 10px 18px; }
 @media (max-width: 820px) {
-  .menu h1 { font-size: 46px; }
+  .menu h1 { font-size: min(46px, calc(14 * var(--vw))); }
   .menu p { font-size: 11px; letter-spacing: 0.45em; }
+  .menu > p { max-width: calc(90 * var(--vw)); text-align: center; }
   .menu button { min-width: 220px; font-size: 13px; }
   .menu.setup h2 { font-size: 22px; }
   .menu .pick button, .menu .pick button:first-child, .menu .pick button:last-child { font-size: 10px; padding: 6px 8px; }
@@ -888,7 +892,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .net-banner h2 { margin: 0; font: 700 28px/1.2 var(--space-font); letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 0 14px rgba(95, 184, 255, 0.5); }
 .net-banner p { margin: 0; font: 600 16px var(--ui); color: var(--space-dim); }
 .net-link, .net-input {
-  width: min(560px, 86vw); padding: 9px 12px; box-sizing: border-box; font: 600 15px var(--ui); color: var(--space-ink);
+  width: min(560px, calc(86 * var(--vw))); padding: 9px 12px; box-sizing: border-box; font: 600 15px var(--ui); color: var(--space-ink);
   background: rgba(6, 12, 26, 0.8); border: 1px solid rgba(111, 211, 255, 0.45); border-radius: 0; outline: none; user-select: text;
 }
 .net-input { width: 260px; text-align: center; font: 700 26px var(--space-font); letter-spacing: 0.18em; text-transform: uppercase; }
@@ -903,7 +907,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 
 /* Command tooltip: name and hotkey, cost, what it is, what it still needs. */
 .cmd-tip {
-  position: fixed; z-index: 13; max-width: 300px; padding: 7px 10px; pointer-events: none; /* over the weapon menu (12) */
+  position: fixed; z-index: 13; max-width: min(300px, calc(100 * var(--vw) - 16px)); padding: 7px 10px; pointer-events: none; /* over the weapon menu (12) */
   font: 600 13px/1.35 var(--ui); color: #e8f6ff; background: rgba(6, 12, 21, 0.94); border: 1px solid #c9a94a; border-radius: 4px;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
 }
@@ -945,7 +949,7 @@ body .hud-toasts .hud-toast.gone { animation: toast-out 0.3s ease-in forwards; }
 .chip.prod-toggle b { right: auto; left: 3px; top: 2px; bottom: auto; }
 .chip.prod-toggle.on { border-color: #ffd970; box-shadow: inset 0 0 6px rgba(0, 0, 0, 0.8), 0 0 8px rgba(255, 217, 112, 0.6); }
 /* The production panel: one row per producer under the top-left buttons, busy ones first. */
-.prod-panel { position: fixed; top: 56px; left: 12px; z-index: 6; display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 260px); overflow-y: auto; padding: 5px; background: rgba(8, 11, 16, 0.78); border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 5px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); color: #cfd6de; font: 12px system-ui, sans-serif; }
+.prod-panel { position: fixed; top: 56px; left: 12px; z-index: 6; display: flex; flex-direction: column; gap: 3px; max-height: calc(calc(100 * var(--vh)) - 260px); overflow-y: auto; padding: 5px; background: rgba(8, 11, 16, 0.78); border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 5px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); color: #cfd6de; font: 12px system-ui, sans-serif; }
 .prod-panel .prod-close { align-self: flex-end; width: 28px; height: 28px; margin: -2px -2px 0 0; padding: 0; background: none; border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; color: #cfd6de; font: 700 18px/1 system-ui, sans-serif; cursor: pointer; }
 .prod-panel .prod-close:is(:hover, .vhover) { border-color: #ffd970; color: #fff; }
 .prod-list { display: flex; flex-direction: column; gap: 3px; }
@@ -1008,7 +1012,7 @@ body:has(.prod-panel:not([hidden])) .perf { display: none; }
   .tools { flex-wrap: wrap; width: 96px; row-gap: 4px; }
   .tools .groups { flex: none; }
   /* The production panel opens beside those buttons, not over its own. */
-  .prod-panel { left: 108px; top: calc(48px + env(safe-area-inset-top)); max-width: calc(100vw - 116px); }
+  .prod-panel { left: 108px; top: calc(48px + env(safe-area-inset-top)); max-width: calc(calc(100 * var(--vw)) - 116px); }
 }
 /* The menu's three bars and the army's crossed swords, drawn (≡ and ⚔ are hairlines in the factions' lettering). */
 .tool .burger { width: 0.85em; height: 0.7em; vertical-align: -0.05em; }
@@ -1162,9 +1166,9 @@ body.z.lcd .console > .slot:not(.map-slot) {
   background: url('/hud/z/circuit.svg') 0 0 / 480px 280px padding-box, var(--screen) padding-box, var(--lcd-frame);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7), inset 0 0 22px rgba(0, 0, 0, 0.95);
 }
-body.z.lcd .console > .hud-panel { margin-top: 0; width: min(600px, 42vw); min-width: 160px; flex: 0 1 auto; height: auto; min-height: 132px; max-height: 40vh; }
+body.z.lcd .console > .hud-panel { margin-top: 0; width: min(600px, calc(42 * var(--vw))); min-width: 160px; flex: 0 1 auto; height: auto; min-height: 132px; max-height: calc(40 * var(--vh)); }
 /* Commands: one row each (key, picture, name, cost), the list only as tall as it needs, scrolling past 46 % of the screen. */
-body.z.lcd .hud-card { display: flex; flex: none; flex-direction: column; gap: 2px; width: max-content; min-width: 250px; max-width: 360px; max-height: 46vh; overflow-y: auto; padding: 6px; }
+body.z.lcd .hud-card { display: flex; flex: none; flex-direction: column; gap: 2px; width: max-content; min-width: 250px; max-width: 360px; max-height: calc(46 * var(--vh)); overflow-y: auto; padding: 6px; }
 body.z.lcd .hud-card .cmd { flex-direction: row; justify-content: flex-start; gap: 8px; height: 30px; padding: 2px 8px; }
 body.z.lcd .hud-card .cmd kbd { position: static; min-width: 3.2em; text-align: left; color: #ffb43a; text-shadow: 0 0 4px rgba(255, 180, 58, 0.6); }
 body.z.lcd .hud-card .cmd :is(img, svg) { width: 20px; height: 20px; flex: none; }
@@ -1182,16 +1186,16 @@ body.z.lcd .hud-card .cmd:is(:hover, .vhover) :is(kbd, small) { color: #04120a; 
   body.z.lcd .console { gap: 6px; padding: 0 6px calc(4px + env(safe-area-inset-bottom)); }
   body.z.lcd .console > .map-slot { flex: none; }
   body.z.lcd .console > .hud-panel { flex: 1; width: auto; min-width: 0; min-height: 0; height: 104px; }
-  body.z.lcd .hud-card { max-height: 34vh; min-width: 0; }
+  body.z.lcd .hud-card { max-height: calc(34 * var(--vh)); min-width: 0; }
   body.z.lcd .console > .slot:not(.map-slot) { border-width: 7px; }
 }
 @media (orientation: portrait) and (max-width: 820px) {
   body.z.lcd .console { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto auto; align-items: end; }
-  body.z.lcd .hud-card { grid-column: 1 / -1; width: auto; max-width: none; max-height: 30vh; }
+  body.z.lcd .hud-card { grid-column: 1 / -1; width: auto; max-width: none; max-height: calc(30 * var(--vh)); }
 }
 /* LCD console, Construire: the build list as a tech tree, a column per step of requirements, amber links under the
    nodes (drawn by hud-card.ts once laid out), locked buildings dim with what they lack, built ones ticked. */
-body.z.lcd .hud-card.tree { display: grid; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; position: relative; flex: none; max-width: min(940px, calc(100vw - 560px)); max-height: 52vh; overflow: auto; padding: 10px 12px; }
+body.z.lcd .hud-card.tree { display: grid; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; position: relative; flex: none; max-width: min(940px, calc(calc(100 * var(--vw)) - 560px)); max-height: calc(52 * var(--vh)); overflow: auto; padding: 10px 12px; }
 /* Wider or taller than its room (narrow screens, phones): it scrolls, and says so with phosphor scrollbars that stay
    drawn (not the system's overlay ones, hidden until used) and, while more lies to the right, a fading right edge. */
 body.z.lcd .hud-card::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -1217,18 +1221,18 @@ body.z.lcd .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-i
 body.z.lcd .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; filter: drop-shadow(0 0 2px rgba(255, 180, 58, 0.7)); }
 body.z.lcd .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; filter: none; opacity: 0.8; }
 @media (max-height: 560px), (max-width: 820px) {
-  body.z.lcd .hud-card.tree { max-width: none; max-height: 40vh; gap: 6px 22px; }
+  body.z.lcd .hud-card.tree { max-width: none; max-height: calc(40 * var(--vh)); gap: 6px 22px; }
   body.z.lcd .hud-card.tree > .node { width: 170px; }
 }
 /* Messages: the LCD commands grow upwards with their content, so the messages leave the right edge for the middle,
    above the selection sheet (upright phones: above the commands, as tall as they may get). */
 body.z.lcd .hud-toasts { right: auto; left: 50%; translate: -50% 0; bottom: 214px; align-items: center; text-align: center; }
 @media (max-height: 560px), (max-width: 820px) { body.z.lcd .hud-toasts { bottom: 136px; } }
-@media (orientation: portrait) and (max-width: 820px) { body.z.lcd .hud-toasts { bottom: calc(30vh + 150px + env(safe-area-inset-bottom)); } }
+@media (orientation: portrait) and (max-width: 820px) { body.z.lcd .hud-toasts { bottom: calc(calc(30 * var(--vh)) + 150px + env(safe-area-inset-bottom)); } }
 /* Phones on their side: little height, so the sheet keeps to its name and bars and the list scrolls sooner. */
 @media (max-height: 560px) and (orientation: landscape) {
   body.z.lcd .console > .hud-panel { height: 72px; }
-  body.z.lcd .hud-card { max-height: 26vh; }
+  body.z.lcd .hud-card { max-height: calc(26 * var(--vh)); }
   body.z.lcd .hud-toasts { bottom: 110px; }
 }
 
@@ -1256,11 +1260,11 @@ body.z .marking .cmd { background: var(--screen), #061014; } /* the LCD cells ar
   }
   body.tactile:not(.lcd) .tools .tool[data-t="menu"] span { display: none; }
   body.tactile:not(.lcd) .hud-toasts { bottom: calc(250px + env(safe-area-inset-bottom)); }
-  body.tactile:not(.lcd) .prod-panel { left: 8px; top: calc(30px + env(safe-area-inset-top)); max-width: calc(100vw - 16px); }
+  body.tactile:not(.lcd) .prod-panel { left: 8px; top: calc(30px + env(safe-area-inset-top)); max-width: calc(calc(100 * var(--vw)) - 16px); }
 }
 /* On its side, the console is one row: the actions sit lower. */
 @media (max-height: 560px) and (orientation: landscape) {
-  body.tactile:not(.lcd) .tools { bottom: calc(100px + env(safe-area-inset-bottom)); right: auto; max-width: calc(100vw - 16px); }
+  body.tactile:not(.lcd) .tools { bottom: calc(100px + env(safe-area-inset-bottom)); right: auto; max-width: calc(calc(100 * var(--vw)) - 16px); }
   body.tactile:not(.lcd) .hud-toasts { bottom: calc(150px + env(safe-area-inset-bottom)); }
 }
 /* Trial touch controls: the selection panel says each thing once: no « 75 / 75 » under a health bar that shows it. */
@@ -1268,10 +1272,10 @@ body.tactile .hud-panel .hp + .info { display: none; }
 /* Phones on their side: the commands in rows of four that add columns sideways (scrolling past 64 % of the width), so
    every command shows (a fifth, Construire, no longer hides below the list's edge); the tree takes the sheet's room. */
 @media (max-height: 560px) and (orientation: landscape) {
-  body.z.lcd .hud-card:not(.tree) { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-template-rows: repeat(4, 26px); grid-auto-columns: minmax(180px, max-content); gap: 2px 4px; max-width: 64vw; max-height: none; overflow: auto hidden; }
+  body.z.lcd .hud-card:not(.tree) { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-template-rows: repeat(4, 26px); grid-auto-columns: minmax(180px, max-content); gap: 2px 4px; max-width: calc(64 * var(--vw)); max-height: none; overflow: auto hidden; }
   body.z.lcd .hud-card:not(.tree) .cmd { height: 26px; }
   body.z.lcd .console:has(.hud-card.tree) > .hud-panel { display: none; }
-  body.z.lcd .hud-card.tree { max-width: calc(100vw - 150px); }
+  body.z.lcd .hud-card.tree { max-width: calc(calc(100 * var(--vw)) - 150px); }
 }
 
 /* Option « Replier les panneaux » (touch screens): idle, the selection sheet and the commands slide down out of sight,
@@ -1279,7 +1283,7 @@ body.tactile .hud-panel .hp + .info { display: none; }
 .console > :is(.hud-panel, .hud-card, .map-slot) { transition: translate 0.3s ease, opacity 0.3s ease; }
 body[class] .console.tucked { background: none; border-color: transparent; box-shadow: none; pointer-events: none; }
 body[class] .console.tucked::before, body[class] .console.tucked::after { display: none; }
-:is(.console.tucked, .console.ringed) > :is(.hud-panel, .hud-card) { translate: 0 60vh; opacity: 0; pointer-events: none; }
+:is(.console.tucked, .console.ringed) > :is(.hud-panel, .hud-card) { translate: 0 calc(60 * var(--vh)); opacity: 0; pointer-events: none; }
 .console.tucked > .map-slot { translate: 0 var(--drop, 0px); pointer-events: auto; }
 .console-tab {
   position: fixed; z-index: 3; left: 50%; bottom: calc(4px + env(safe-area-inset-bottom)); translate: -50% 0;
@@ -1291,7 +1295,7 @@ body.z .console-tab { border-color: var(--phos, #6ff4ff); color: var(--phos, #6f
 /* Phones on their side, the build tree compact: small nodes in small print, and all the height above the minimap, so
    the whole tree (Assimilateur, the Centres, Retour) shows in the 390 px instead of its first two rows. */
 @media (max-height: 560px) and (orientation: landscape) {
-  body.z.lcd .hud-card.tree { max-height: calc(100vh - 92px - env(safe-area-inset-top)); gap: 4px 14px; padding: 6px 8px; }
+  body.z.lcd .hud-card.tree { max-height: calc(calc(100 * var(--vh)) - 92px - env(safe-area-inset-top)); gap: 4px 14px; padding: 6px 8px; }
   body.z.lcd .hud-card.tree > :is(.node, .ghost) { width: 124px; min-height: 0; padding: 2px 5px; gap: 3px; }
   body.z.lcd .hud-card.tree > .node span, body.z.lcd .hud-card.tree > .ghost span { font-size: 10px; line-height: 1.05; }
   body.z.lcd .hud-card.tree > :is(.node, .ghost) :is(small, em) { font-size: 9px; line-height: 1.05; }
@@ -1308,7 +1312,7 @@ body:has(.hud-banner:not([hidden])) :is(.hud-toasts, .console-tab) { display: no
     place-content: safe center; overflow-y: auto; gap: 10px; background: rgba(0, 0, 0, 0.8);
     padding: calc(40px + env(safe-area-inset-top)) 12px calc(10px + env(safe-area-inset-bottom));
   }
-  .hud-banner h1 { font-size: 44px; }
+  .hud-banner h1 { font-size: min(44px, calc(12 * var(--vw))); } /* « Défaite… » within the screen at any interface size */
   .hud-banner .row .measures { font-size: 13px; }
 }
 
@@ -1326,7 +1330,7 @@ body.alt .console > .map-slot { position: absolute !important; left: 16px !impor
 /* The map fills its round slot, 10 px in all round (its diamond's corners touch the canvas's edges); clicks and drags
    scale with it (minimap.ts). Over every camp's own size, small windows included. */
 body.alt .console > .map-slot > .minimap { width: 200px !important; height: 200px !important; }
-body.alt .console > .hud-panel { position: absolute !important; left: auto !important; right: 16px !important; top: 50% !important; bottom: auto !important; translate: 0 -50% !important; width: 200px !important; height: auto !important; max-height: calc(100vh - 128px); overflow: auto; margin: 0 !important; }
+body.alt .console > .hud-panel { position: absolute !important; left: auto !important; right: 16px !important; top: 50% !important; bottom: auto !important; translate: 0 -50% !important; width: 200px !important; height: auto !important; max-height: calc(calc(100 * var(--vh)) - 128px); overflow: auto; margin: 0 !important; }
 /* Tall and narrow (the user's choice of 2026-11-24): the portrait on top, all the rest stacked under it. */
 body.alt .hud-panel .portrait { float: none; display: block; width: 128px !important; height: 128px !important; margin: 0 auto 8px !important; }
 body.alt .hud-panel .stats { flex-direction: column; gap: 1px; }
@@ -1334,7 +1338,7 @@ body.alt .console > .hud-panel:not(:has(.details > *)) { display: none; }
 body.alt .hud-panel .details > :not(.prod) { margin-right: 0 !important; }
 body.alt .hud-panel .details > .prod { display: none; }
 body.alt .hud-panel .name { font-size: 19px; white-space: normal; }
-body.alt .console > .hud-card { position: absolute !important; left: 50% !important; right: auto !important; top: auto !important; bottom: 16px !important; translate: -50% 0 !important; width: auto !important; height: auto !important; max-width: calc(100vw - 520px) !important; max-height: none !important; margin: 0 !important; display: flex !important; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 7px; border-radius: 10px; }
+body.alt .console > .hud-card { position: absolute !important; left: 50% !important; right: auto !important; top: auto !important; bottom: 16px !important; translate: -50% 0 !important; width: auto !important; height: auto !important; max-width: calc(calc(100 * var(--vw)) - 520px) !important; max-height: none !important; margin: 0 !important; display: flex !important; flex-wrap: wrap; justify-content: center; gap: 5px; padding: 7px; border-radius: 10px; }
 body.alt .console > .hud-card:empty { display: none !important; }
 body.alt .console > .hud-card > .cmd { flex: none; width: 56px; height: 52px; }
 body.alt .console > .hud-card.bubble { left: var(--bx) !important; top: var(--by) !important; bottom: auto !important; translate: -50% -100% !important; max-width: none !important; flex-wrap: nowrap; overflow: visible; border-radius: 14px; }
@@ -1348,7 +1352,7 @@ body.alt .hud-card .cmd-group .cmd { flex: none; width: 56px; height: 52px; }
 body.alt .console > .hud-card.bubble.below { translate: -50% 0 !important; }
 .bubble-tail { position: fixed; z-index: 5; width: 0; height: 0; margin-left: -10px; border: 10px solid transparent; border-bottom: 0; border-top-color: var(--amber); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
 /* The build tree, as the Machines' LCD console draws it, in each camp's colours. */
-body.alt .console > .hud-card.tree { display: grid !important; justify-content: start; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; max-height: 46vh !important; overflow: auto; padding: 10px 12px; }
+body.alt .console > .hud-card.tree { display: grid !important; justify-content: start; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; max-height: calc(46 * var(--vh)) !important; overflow: auto; padding: 10px 12px; }
 body.alt .hud-card.tree > .node { position: relative; z-index: 1; display: flex; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 0 6px; width: 196px !important; height: auto !important; min-height: 36px; padding: 3px 7px; text-align: left; }
 body.alt .hud-card.tree > .node :is(img, svg) { width: 28px; height: 28px; }
 body.alt .hud-card.tree > .node span { display: inline !important; flex: 1; font-size: 12.5px; letter-spacing: 0; text-transform: none; white-space: normal; }
@@ -1370,7 +1374,7 @@ body.alt .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharra
 /* The top left: the menu, the army and base buttons, the groups; the queues' column below them, down to the minimap. */
 body.alt .tools { top: 8px !important; bottom: auto !important; left: 12px !important; }
 body.alt .tools .tool[data-t="menu"] { position: static !important; }
-body.alt .prod-panel { top: 56px; left: 16px; max-height: calc(100vh - 56px - 252px); width: 230px; }
+body.alt .prod-panel { top: 56px; left: 16px; max-height: calc(calc(100 * var(--vh)) - 56px - 252px); width: 230px; }
 body.alt :is(.prod-panel .prod-close, .chip.prod-toggle) { display: none; }
 .prod-row .left { display: none; }
 body.alt .prod-row .left { display: inline; margin-left: auto; padding-left: 6px; font: 600 11px system-ui, sans-serif; color: #ffe7b0; }
@@ -1417,5 +1421,54 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
 /* ---------------------------------------------------------------- interface size (Options, access.ts)
    The HUD's panels, menus and tooltips zoomed together by --ui-scale (80 to 150 %, larger by default on touch screens).
    What is placed at a screen point inside them divides its coordinates by it (uiScale). The finger's ring of commands
-   and the placement pins stay as they are: already finger-sized, and laid out in screen pixels. */
-:is(.hud-bar, .console, .console-tab, .hud-toasts, .hud-banner, .prod-panel, .tools, .pause-box, .menu, .recap, .net-banner, .cmd-tip, .cmd-menu, .god-bar, .alert-rank, .place-why) { zoom: var(--ui-scale, 1); }
+   and the placement pins stay as they are: already finger-sized, and laid out in screen pixels.
+   Zoom multiplies vw and vh too, so a menu sized to the screen would overflow it: what sits inside these panels
+   measures the screen in var(--vw) and var(--vh), the screen's hundredth undone by the scale (1vw and 1vh elsewhere). */
+:root { --vw: 1vw; --vh: 1vh; }
+:is(.hud-bar, .console, .console-tab, .hud-toasts, .hud-banner, .prod-panel, .tools, .pause-box, .menu, .recap, .net-banner, .cmd-tip, .cmd-menu, .god-bar, .alert-rank, .place-why) {
+  zoom: var(--ui-scale, 1); --vw: calc(1vw / var(--ui-scale, 1)); --vh: calc(1vh / var(--ui-scale, 1));
+}
+/* The pause and end-of-match buttons' fixed widths, scaled up, would pass a phone's edge: they shrink to the screen there. */
+@media (max-width: 820px) {
+  body[class] .pause-box button { min-width: min(280px, calc(94 * var(--vw) - 36px)); padding-inline: 10px; }
+  .hud-banner button { min-width: min(300px, calc(90 * var(--vw))); }
+}
+
+/* ---------------------------------------------------------------- screens that may be taller or wider than the phone
+   Centred by two growing spacers rather than by alignment: an overflow then always runs downward, inside the scroll,
+   never off the top or the left edge where no finger can reach it (iOS Safari ignores 'safe' in place-content).
+   The pause veil scrolls, not its box: its bottom button clears the home bar (safe area) at any interface size. */
+:is(.menu:not(.barred), .menu.setup.barred > .setup-body, .hud-banner, .net-banner, .pause) {
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: center; align-items: safe center;
+  overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+:is(.menu:not(.barred), .menu.setup.barred > .setup-body, .hud-banner, .net-banner, .pause) > * { flex: none; max-width: 100%; }
+:is(.menu:not(.barred), .menu.setup.barred > .setup-body, .hud-banner, .net-banner, .pause)::before,
+:is(.menu:not(.barred), .menu.setup.barred > .setup-body, .hud-banner, .net-banner, .pause)::after { content: ''; flex: 1 0 0; }
+.pause { padding: max(12px, env(safe-area-inset-top)) 8px max(12px, env(safe-area-inset-bottom)); box-sizing: border-box; }
+.pause-box { max-height: none; overflow: visible; }
+.menu:not(.barred) { padding-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom)); box-sizing: border-box; }
+
+/* ---------------------------------------------------------------- the top bar on phones
+   Its lettering, icons and gaps in em, the size taken from the room left beside the buttons (about 17 em of text for
+   clock, two resources and supply), so long counts or a large interface shrink it rather than slide it under ☰ and ⚔.
+   Laid from its start with an auto margin, never centred past its edge; anything still too wide is cut, never on top. */
+@media (orientation: portrait) and (max-width: 820px) {
+  body[class]:not(.lcd) .hud-bar {
+    left: 104px; right: 6px; justify-content: flex-start; overflow: hidden; white-space: nowrap; gap: 0.7em;
+    font-size: min(15px, calc((100 * var(--vw) - 126px) / 17));
+  }
+  body[class]:not(.lcd) .hud-bar > :first-child { margin-left: auto; }
+}
+@media (max-height: 560px), (max-width: 820px) {
+  body.tactile:not(.lcd) .hud-bar {
+    --menu: 48px; /* clear of ☰, wider in the Machines' framed lettering */
+    left: 0; right: 0; justify-content: flex-start; overflow: hidden; white-space: nowrap; gap: 0.7em; padding-left: var(--menu);
+    font-size: min(14px, calc((100 * var(--vw) - var(--menu) - 12px) / 17));
+  }
+  body.z.tactile:not(.lcd) .hud-bar { --menu: 64px; }
+  body.tactile:not(.lcd) .hud-bar > :first-child { margin-left: auto; }
+  body.tactile:not(.lcd) .hud-bar > :last-child { margin-right: auto; }
+  body[class]:not(.lcd) .hud-bar .res { gap: 0.35em; }
+  body[class]:not(.lcd) .hud-bar .res i { flex: none; width: 0.85em; height: 0.85em; }
+}
