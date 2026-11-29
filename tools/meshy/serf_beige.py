@@ -90,8 +90,10 @@ def skin_of(img, face):
     cloth = smooth(gr, 0.66, 0.70) * (1 - smooth(hsv[..., 2], 0.32, 0.38)) * smooth(hsv[..., 0] * 360, 20, 24)
     # Skin round the face: orange and lit enough (the dark there is the hood's inside: kept, it left dark spots).
     lit = smooth(hsv[..., 2], 0.2, 0.26) * smooth(hsv[..., 1], 0.3, 0.38) * (1 - smooth(hsv[..., 0] * 360, 30, 36))
-    # The face itself whole (its dark beard is the cloth's very colour); round it, its skin only.
-    face = (face == 2) | ((face == 1) & (cloth < 0.5) & (lit > 0.5))
+    # The face itself whole (its dark beard is the cloth's very colour); round it, its skin only, and only joined to the
+    # face (alone, the ring's skin-coloured specks on the hood stayed dark: the user, 29/11).
+    core = face == 2
+    face = reconstruct(erode(core, 2), core | ((face == 1) & (cloth < 0.5) & (lit > 0.5)))
     f = face.astype(np.float64)
     for _ in range(2):
         f = (f + np.roll(f, 1, 0) + np.roll(f, -1, 0) + np.roll(f, 1, 1) + np.roll(f, -1, 1)) / 5
@@ -102,26 +104,42 @@ def skin_of(img, face):
 # model (its front, +Z): the coiled rope on the right thigh, the tool hung on the left one.
 ROPE = ((-0.09, -0.04, 0.2), 0.1)
 TOOL = ((0.16, 0.15, 0.18), 0.09)
+# The lock of hair out of the hood on the forehead: kept as it was, like the face (the user, 29/11).
+LOCK = ((0.0, 0.93, 0.11), 0.03)
 
 
 def pieces(img, isl, where, size):
-    """The rope's islands (dark: navy, green-black; the team mask turned them blue in spots) and the tool's (grey)."""
+    """The rope's islands (dark: navy, green-black; the team mask turned them blue in spots), the tool's (grey) and the
+    lock of hair's."""
     hsv = np.asarray(img.convert('HSV'), dtype=np.float64) / 255
     s, v = hsv[..., 1], hsv[..., 2]
     rope = np.zeros(isl.shape, bool)
     tool = np.zeros(isl.shape, bool)
+    lock = np.zeros(isl.shape, bool)
     for n, p in where.items():
         m = isl == n
         if not m.any():
             continue
-        if np.linalg.norm(p - ROPE[0]) < ROPE[1] and m.sum() < 700 * (size / 512) ** 2 and np.median(v[m]) < 0.17:
+        if np.linalg.norm(p - LOCK[0]) < LOCK[1]:
+            lock |= m
+        elif np.linalg.norm(p - ROPE[0]) < ROPE[1] and m.sum() < 700 * (size / 512) ** 2 and np.median(v[m]) < 0.17:
             rope |= m
         elif np.linalg.norm(p - TOOL[0]) < TOOL[1] and np.median(s[m]) < 0.12:
             tool |= m
-    return rope, tool
+    return rope, tool, lock
 
 
-def clothes(img, lab, face, isl, rope, tool):
+def reconstruct(seed, mask):
+    """The parts of `mask` joined to `seed` (a geodesic dilation, 1 px a step, until it stops growing)."""
+    out = seed & mask
+    while True:
+        grown = dilate(out, 1) & mask
+        if (grown == out).all():
+            return out
+        out = grown
+
+
+def clothes(img, lab, face, isl, rope, tool, lock):
     """The clothes' weight per pixel, 0 to 1. On the clothed islands everything is cloth (the dark seams, pores, stains
     and the hood's dark inside were left in spots by a colour test: the user, 29/11) but the face, lit grey metal, the
     rope and the tool, and the team's colour where it is most of its island (the sleeves; elsewhere its specks are cloth).
@@ -133,18 +151,25 @@ def clothes(img, lab, face, isl, rope, tool):
     brown = smooth(h, 8, 14) * (1 - smooth(h, 46, 54)) * smooth(s, 0.18, 0.28) * smooth(v, 0.07, 0.11) * (1 - smooth(v, 0.42, 0.5))
     # The sleeves' islands (a fifth of them in the team's colour or more): only their brown goes beige (the shoulder
     # pieces), their blue and its navy shading stay (else beige patches came into the sleeves).
+    # The sleeves' blue: the team's and its navy shading (a blue hue), with a pixel round it; their brown, black or
+    # grey-violet specks are cloth (left dark, they spotted the shoulders).
+    blue = team | ((h > 190) & (h < 260) & (s > 0.2))
     sleeves = np.zeros(team.shape, bool)
     for n in np.unique(isl[team]):
         m = isl == n
         if n and team[m].mean() > 0.2:
-            sleeves |= m & ~(erode(dilate((brown > 0.5) & m, 2), 2) & ~team)
+            sleeves |= m & dilate(blue & m, 1) & ~(erode(dilate((brown > 0.5) & m, 2), 2) & ~team)
     skin = skin_of(img, face)
     metal = (s < 0.12) & (v > 0.3)
-    w = 1.0 * ((lab == 1) & ~sleeves & ~metal & ~rope & ~tool)
+    keep = sleeves | metal | rope | tool | lock
+    # What else stays off the cloth on its islands, in specks under 5 px across, is cloth too.
+    rest = (lab == 1) & (sleeves | metal)
+    keep &= ~(rest & ~reconstruct(erode(rest, 2), rest))
+    w = 1.0 * ((lab == 1) & ~keep)
     core = (brown > 0.5) & (w > 0) & (skin < 0.5)
     # The islands' outer edge texels, which the UV raster misses by half a pixel, darkened by the original's
     # antialiasing: beside the cloth, cloth too (kept dark, they drew seams across the beige).
-    edge = (lab == 0) & dilate(w > 0, 2) & ~dilate(lab == 2, 1) & ~dilate(rope | tool, 1)
+    edge = (lab == 0) & dilate(w > 0, 2) & ~dilate(lab == 2, 1) & ~dilate(rope | tool | lock, 1)
     w = np.maximum(w, 1.0 * edge)
     w = w * (1 - smooth(skin, 0.15, 0.4))
     return w, core
@@ -250,15 +275,15 @@ def main():
     img = img.convert('RGB')
     size = img.size[0]
     lab, face, isl, where = islands(a.uv, size)
-    rope, tool = pieces(img, isl, where, size)
-    w, core = clothes(img, lab, face, isl, rope, tool)
+    rope, tool, lock = pieces(img, isl, where, size)
+    w, core = clothes(img, lab, face, isl, rope, tool, lock)
     out = repaint(img, w, core, [int(c) for c in a.beige.split(',')])
     scale = max(1, size // 512)
     # The rope in plain hemp, its strands kept faintly; the tool in clean steel, its shape kept.
     out = solid(out, rope, (172, 146, 104), 0.35, 0.8, 1.1, scale)
     out = solid(out, tool, (186, 190, 198), 0.7, 0.6, 1.2, scale)
     # Nor is the skin lightened: kept exactly as it was, face and hands.
-    out, g = lighten(out, a.rest_gain, a.gamma, keep=(w > 0) | (skin_of(img, face) > 0.05) | rope | tool)
+    out, g = lighten(out, a.rest_gain, a.gamma, keep=(w > 0) | (skin_of(img, face) > 0.05) | rope | tool | lock)
     out = fill_gutters(out, lab, max(4, size // 64), img)
     if a.mask:
         rgb = np.asarray(img, dtype=np.float64)
