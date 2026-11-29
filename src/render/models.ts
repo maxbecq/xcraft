@@ -1539,9 +1539,10 @@ function carryShader<M extends Material>(m: M): M {
  * A flat-shaded part keeps its facets (its normals baked flat); a double-sided one makes the whole mesh double-sided.
  * The material's own emissive stays added on top, so a hit's flash (views.ts hitTint) still lights it.
  * Undefined when a part's material is more than that: the caller keeps its meshes. `key` names a family of merged
- * models sharing one material, which `dress` gives its shader hooks (weathering, rim) once.
+ * models sharing one material, which `dress` gives its shader hooks (weathering, rim) once. `litBare`: the glowing
+ * parts go without the family's weathering, as weather() leaves a lit material alone.
  */
-export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshStandardMaterial) => void): Mesh | undefined {
+export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshStandardMaterial) => void, litBare = false): Mesh | undefined {
   // Skins merge only bound to one skeleton (a god's made-up one, godrig.ts procRig): its bones move each vertex as before.
   const skeleton = parts[0]?.[0] instanceof SkinnedMesh ? parts[0][0].skeleton : undefined;
   if (parts.length < 2 || !parts.every(([o]) => plain(o.material) && (o instanceof SkinnedMesh ? o.skeleton === skeleton : !skeleton))) return undefined;
@@ -1555,7 +1556,7 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
     const color = new Float32Array(n * 3);
     const surface = new Float32Array(n * 4);
     const glow = m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray();
-    const weathers = m.emissive.getHex() === 0 ? 1 : 0; // weather() leaves a lit material alone
+    const weathers = litBare && m.emissive.getHex() !== 0 ? 0 : 1; // weather() leaves a lit material alone
     for (let i = 0; i < n; i++) {
       color.set([m.color.r * (vc ? vc.getX(i) : 1), m.color.g * (vc ? vc.getY(i) : 1), m.color.b * (vc ? vc.getZ(i) : 1)], i * 3);
       surface.set([m.roughness, m.metalness, weathers, 0], i * 4);
@@ -1578,19 +1579,24 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
     // Its own roughness and metalness are unused: its shader reads each vertex's.
     material = new MeshStandardMaterial({ vertexColors: true, side, roughness: 0.6, metalness: 0.4 });
     material.name = 'surface';
+    material.userData.surface = true; // views.ts stoneOf: a statue's copy drops the vertices' colours
     dress?.(material);
     const prev = Object.hasOwn(material, 'onBeforeCompile') ? material.onBeforeCompile : undefined;
     const prevKey = material.customProgramCacheKey.bind(material);
     material.onBeforeCompile = (sh, r) => {
       prev?.call(material, sh, r);
+      sh.uniforms.surfaceGrey = { value: 0 }; // 1 on a corpse's copy (views.ts toCorpse)
+      sh.uniforms.surfaceGlow = { value: 1 }; // 0 on a corpse's and on a hit flash's (views.ts hitTint)
       sh.vertexShader = `attribute vec4 aSurface;\nattribute vec3 aGlow;\nvarying vec4 vSurface;\nvarying vec3 vGlow;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurface = aSurface;\nvGlow = aGlow;')}`;
-      sh.fragmentShader = `varying vec4 vSurface;\nvarying vec3 vGlow;\n${sh.fragmentShader
+      sh.fragmentShader = `varying vec4 vSurface;\nvarying vec3 vGlow;\nuniform float surfaceGrey;\nuniform float surfaceGlow;\n${sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;')
-        // The family's weathering (dress) only on the parts it would have worn it on.
+        // The family's weathering (dress) only on the parts it would have worn it on (`litBare`; else on them all).
         .replace(/\* weatherAmount\b/g, '* weatherAmount * vSurface.z')
         // The glow times the material's colour (white): a corpse's grey copy (views.ts toCorpse) dims it with the rest.
-        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vGlow * diffuse;')}`;
+        .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vGlow * diffuse * surfaceGlow;')
+        // A corpse: each part in the grey of its own colour and its glow out, as its parts' dulled copies were.
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, diffuse * dot(vColor.rgb, vec3(0.3, 0.59, 0.11)), surfaceGrey);')}`;
     };
     material.customProgramCacheKey = () => `surface-${prevKey()}`;
     surfaceMaterials.set(`${key}${side}`, carryShader(material));
@@ -1640,10 +1646,15 @@ function mergeBlender(scene: Object3D, kind: string, amount: number, rim: number
   const into = scene.matrixWorld.clone().invert();
   const meshes: Mesh[] = [];
   scene.traverse((o) => o instanceof Mesh && !o.children.length && plain(o.material) && !/^team|^tag$|^meshy$/.test(o.material.name) && meshes.push(o));
-  const one = oneSurface(meshes.map((o) => [o, into.clone().multiply(o.matrixWorld)]), `blender-${kind}`, (m) => (weather(m, amount), rimLight(m, rim)));
-  if (!one) return;
-  for (const o of meshes) o.removeFromParent();
-  scene.add(one);
+  // One mesh per side: merged with single-sided parts, a double-sided one showed their back faces through a
+  // see-through unit (a god under a Manteau).
+  for (const side of new Set(meshes.map((o) => (o.material as Material).side))) {
+    const part = meshes.filter((o) => (o.material as Material).side === side);
+    const one = oneSurface(part.map((o) => [o, into.clone().multiply(o.matrixWorld)]), `blender-${kind}`, (m) => ((m.userData.asParts = true), weather(m, amount), rimLight(m, rim)), true);
+    if (!one) continue;
+    for (const o of part) o.removeFromParent();
+    scene.add(one);
+  }
 }
 
 /**

@@ -37,9 +37,11 @@ describe('plain parts as one mesh', () => {
     expect(oneSurface([a, b])).toBeUndefined();
   });
 
-  it('marks which parts wear the weathering: the dull ones, not the lit', () => {
-    const z = oneSurface(parts())!.geometry.getAttribute('aSurface');
+  it('marks which parts wear the weathering: with litBare the dull ones, not the lit', () => {
+    const z = oneSurface(parts(), 'bare', undefined, true)!.geometry.getAttribute('aSurface');
     expect([z.getZ(0), z.getZ(z.count - 1)]).toEqual([1, 0]);
+    const all = oneSurface(parts())!.geometry.getAttribute('aSurface'); // a Z weapon module: weathered whole
+    expect([all.getZ(0), all.getZ(all.count - 1)]).toEqual([1, 1]);
   });
 
   it("merges a god's skins on their one skeleton, and no skin with a plain mesh", () => {
