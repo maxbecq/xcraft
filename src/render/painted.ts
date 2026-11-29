@@ -164,6 +164,16 @@ export class PaintedCity {
     // A render target only to have its layers' memory set aside empty, for pictures to be copied in as they come.
     const target = new WebGLArrayRenderTarget(manifest.size, manifest.size, this.count, { depthBuffer: false, colorSpace: SRGBColorSpace, minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false });
     renderer.initRenderTarget(target);
+    // The layers live in the graphics memory alone: after a lost context (an iPhone's tab back from the background)
+    // they come back empty, while the grid still named them: black ground until each layer's turn to be replaced.
+    // Set aside again, every picture forgotten: the camera asks for those it shows (the browser's cache has them).
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      renderer.initRenderTarget(target);
+      this.held.length = 0;
+      this.layerOf.clear();
+      (this.where.image.data as Uint8Array).fill(0);
+      this.where.needsUpdate = true;
+    });
     this.layers = target.texture as DataArrayTexture;
     this.where = new Data(new Uint8Array(manifest.cols * manifest.rows * 2), manifest.cols, manifest.rows, RGFormat, UnsignedByteType);
     this.where.minFilter = this.where.magFilter = NearestFilter;
