@@ -209,11 +209,13 @@ def clothes(img, lab, face, isl, rope, tool, lock):
     for n in np.unique(isl[team]):
         m = isl == n
         if n and team[m].mean() > 0.2:
-            sleeves |= m & dilate(blue & m, 1) & ~(erode(dilate((brown > 0.5) & m, 2), 2) & ~team)
+            sleeves |= m & (dilate(blue & m, 1) | erode(dilate(blue & m, 3), 3)) & ~(erode(dilate((brown > 0.5) & m, 2), 2) & ~team)
     skin = skin_of(img, face)
     metal = (s < 0.12) & (v > 0.3)
-    # The cyan of the flask and the vials: never cloth (one went beige).
+    # The cyan of the flask and the vials: never cloth (one went beige), nor sleeve (repainted in the team's navy, the
+    # flask turned red).
     cyan = dilate((h > 160) & (h < 205) & (s > 0.35) & (v > 0.3), 2)
+    sleeves &= ~cyan
     keep = sleeves | metal | rope | tool | lock | cyan
     # What else stays off the cloth on its islands, in specks under 5 px across, is cloth too.
     rest = (lab == 1) & (sleeves | metal)
@@ -225,7 +227,7 @@ def clothes(img, lab, face, isl, rope, tool, lock):
     edge = (lab == 0) & dilate(w > 0, 2) & ~dilate(lab == 2, 1) & ~dilate(rope | tool | lock, 1)
     w = np.maximum(w, 1.0 * edge)
     w = w * (1 - smooth(skin, 0.15, 0.4))
-    return w, core
+    return w, core, sleeves
 
 
 def bilateral(lum, mask, r=3, sigma_s=2.0, sigma_r=0.06):
@@ -323,18 +325,20 @@ def team_fix(img, keep):
 
 def seam_fix(img, w, keep):
     """The kept texels touching the cloth that are dark (a leather piece, a hand's edge packed against a cloth island in
-    the atlas) take the cloth's colour, 1 px deep: sampled across the seam, they dotted the beige (the user, 29/11)."""
+    the atlas) take the cloth's colour, 2 px deep: sampled across the seam, they dotted the beige (the user, 29/11)."""
     rgb = np.asarray(img, dtype=np.float64)
     cloth = w > 0.5
     lum = rgb @ [0.299, 0.587, 0.114] / 255
-    ring = dilate(cloth, 1) & ~cloth & (lum < 0.3) & ~keep
-    acc = np.zeros_like(rgb)
-    cnt = np.zeros(cloth.shape)
-    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
-        ok = np.roll(np.roll(cloth, dy, 0), dx, 1)
-        acc += np.roll(np.roll(rgb, dy, 0), dx, 1) * ok[..., None]
-        cnt += ok
-    rgb[ring] = acc[ring] / np.maximum(cnt[ring], 1)[:, None]
+    for _ in range(2):  # 2 px deep: the mipmaps sample that far across (a hand's edge still dotted the hood)
+        ring = dilate(cloth, 1) & ~cloth & (lum < 0.35) & ~keep
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros(cloth.shape)
+        for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+            ok = np.roll(np.roll(cloth, dy, 0), dx, 1)
+            acc += np.roll(np.roll(rgb, dy, 0), dx, 1) * ok[..., None]
+            cnt += ok
+        rgb[ring] = acc[ring] / np.maximum(cnt[ring], 1)[:, None]
+        cloth = cloth | ring
     return Image.fromarray(np.round(rgb).astype(np.uint8))
 
 
@@ -374,16 +378,25 @@ def main():
     size = img.size[0]
     lab, face, isl, where = islands(a.uv, size)
     rope, tool, lock = pieces(img, isl, where, size)
-    # The hair on the forehead under the hood (the user, 29/11: a lock of it went beige): dark olive-brown (hue
-    # 38-75°), there only (elsewhere that colour is the hood's stains).
+    # The hair on the forehead under the hood (the user, 29/11: a lock of it went beige, white under the hood's
+    # edge), there only (elsewhere that colour is the hood's stains).
     pos, nrm = surface(a.uv, size)
     px, py, pz = (np.nan_to_num(pos[..., i], nan=-9) for i in range(3))
     hsv = np.asarray(img.convert('HSV'), dtype=np.float64) / 255
     hair = (np.abs(px) < 0.09) & (py > 0.83) & (py < 0.93) & (pz > 0.06)
-    hair &= (hsv[..., 0] * 360 > 38) & (hsv[..., 0] * 360 < 75) & (hsv[..., 2] < 0.4) & (hsv[..., 1] > 0.4)
-    lock = lock | dilate(hair, 1)
-    w, core = clothes(img, lab, face, isl, rope, tool, lock)
+    hh, hs, hv = hsv[..., 0] * 360, hsv[..., 1], hsv[..., 2]
+    # Olive (hue 45-90°, saturated) or a dark grey (under 0.2: the hood's greyed brown there is lighter); not the black
+    # gutters.
+    hair &= (lab == 1) & (hv > 0.08) & (((hh > 45) & (hh < 90) & (hs > 0.4) & (hv < 0.3)) | ((hs < 0.3) & (hv < 0.2)))
+    lock = lock | (dilate(hair, 1) & (lab == 1))
+    w, core, sleeves = clothes(img, lab, face, isl, rope, tool, lock)
     out = repaint(img, w, Image.open(a.ao), [int(c) for c in a.beige.split(',')])
+    # The sleeves one plain navy shaded by the same occlusion, whole in teamSkin's mask: their light seams and
+    # grey-blue highlights showed white and blue on a red team (the user, 29/11).
+    shade = np.asarray(repaint(Image.new('RGB', img.size), np.ones(img.size[::-1]), Image.open(a.ao), (255, 255, 255)), dtype=np.float64)[..., 0] / 255
+    rgb = np.asarray(out, dtype=np.float64) / 255
+    rgb[sleeves] = np.clip((0.21 * shade[sleeves])[:, None] * np.array([0.45, 0.97, 2.59]), 0, 1)
+    out = Image.fromarray(np.round(rgb * 255).astype(np.uint8))
     scale = max(1, size // 512)
     # The rope in plain hemp, its strands kept faintly; the tool in clean steel, its shape kept.
     out = solid(out, rope, (172, 146, 104), 0.35, 0.8, 1.1, scale)
@@ -403,7 +416,19 @@ def main():
     out, g = lighten(out, a.rest_gain, a.gamma, keep=(w > 0) | (skin_of(img, face) > 0.05) | rope | tool | lock)
     protected = skin_of(img, face) > 0.05
     out = team_fix(out, protected | (w > 0.5))
-    out = seam_fix(out, w, protected | rope | tool | lock)
+    out = seam_fix(out, w, protected | rope | tool | lock | sleeves)
+    # The gutters along the sleeves take their navy first, 2 px (filled with the beige beside them, they drew pale
+    # lines along the sleeves' seams).
+    rgb = np.asarray(out, dtype=np.float64)
+    grown = sleeves.copy()
+    for _ in range(2):
+        ring = dilate(grown, 1) & ~grown & (lab == 0) & ~(w > 0.5)
+        acc = sum(np.roll(np.roll(rgb * grown[..., None], dy, 0), dx, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+        cnt = sum(np.roll(np.roll(grown, dy, 0), dx, 1) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+        rgb[ring] = acc[ring] / np.maximum(cnt[ring], 1)[:, None]
+        grown |= ring
+    out = Image.fromarray(np.round(rgb).astype(np.uint8))
+    lab = np.where(grown & (lab == 0), 2, lab)  # done: the gutters' fill leaves them
     out = fill_gutters(out, lab, max(4, size // 64), img)
     if a.mask:
         rgb = np.asarray(img, dtype=np.float64)
