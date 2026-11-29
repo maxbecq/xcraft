@@ -204,6 +204,27 @@ describe('a move from a tile edge, Codex\'s scenes (122a)', () => {
   });
 });
 
+/**
+ * The rule kept for 122a (2026-11-29): a side taken alike from every turn cannot search no more than origin/main from
+ * each one, where floor happened on the cheaper side at two turns of four. Over the four turns then: the whole lot
+ * searches no more than origin/main did, and no scene twice as much (one replan more on a single search is that much;
+ * anything past it is a body searching again and again, not a side taken).
+ */
+describe('searches from a tile edge over the four quarter turns (122a)', () => {
+  it('are no more than origin/main over the whole lot, and never twice as many in a scene', () => {
+    let [ours, theirs] = [0, 0];
+    for (const [name, scene, main] of SCENES) {
+      const got = [0, 1, 2, 3].reduce((n, q) => n + play(scene, q).total, 0);
+      // The corner's scene keeps its own bound by turn above: origin/main's counts here.
+      const was = (main === SNAG ? [[1, 1], [1, 1], [1, 2], [1, 2]] : main).reduce((n, m) => n + m[1], 0);
+      expect(got, name).toBeLessThanOrEqual(2 * was);
+      ours += got;
+      theirs += was;
+    }
+    expect(ours).toBeLessThanOrEqual(theirs);
+  });
+});
+
 describe('a plan whose goal is the blocked tile its start was taken on (Codex 122a review 1)', () => {
   it('heads for the same open tile from the four quarter turns', () => {
     const ends = [0, 1, 2, 3].map((q) => {
