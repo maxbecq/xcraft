@@ -2,7 +2,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFS, LOOK_SCALE } from '../data';
 import { FP } from '../sim/fixed';
-import { haloBand, ringRadius, TICK_GAP, TICK_LONG } from './units';
+import { dialThickening, haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -22,6 +22,33 @@ describe('the selection dial', () => {
     expect(inner).toBeGreaterThan(r);
     expect(inner).toBeLessThan(r + TICK_GAP);
     expect(outer).toBeCloseTo(r + TICK_GAP + TICK_LONG, 6);
+  });
+  // A phone held sideways at the starting zoom: about 34 pixels a tile across the screen, depth squeezed by the 35°
+  // tilt. Its ticks faded out there with one pixel size for every direction (the user's report of 2026-11-29).
+  it('keeps its ticks on a phone at the starting zoom, all round', () => {
+    const tile = 34;
+    const dx: [number, number] = [1 / tile, 0];
+    const dy: [number, number] = [0, 1 / (tile * Math.sin((35 * Math.PI) / 180))];
+    expect(pixelsAlong(dx, dy, [1, 0])).toBeCloseTo(tile, 6);
+    for (const v of [[1, 0], [0, 1], [Math.SQRT1_2, Math.SQRT1_2]] as [number, number][]) expect(tickFade(TICK_SPACING * pixelsAlong(dx, dy, v))).toBeGreaterThan(0.9);
+    // The old size, one for every direction (the length of fwidth), and the old fade (3 to 6 pixels) hid them.
+    const gap = TICK_SPACING / Math.hypot(dx[0] + dy[0], dx[1] + dy[1]);
+    const t = Math.min(1, Math.max(0, (gap - 3) / 3));
+    expect(t * t * (3 - 2 * t)).toBeLessThan(0.1);
+  });
+  it('fades its ticks where they would crowd, zoomed far out', () => expect(tickFade(1.5)).toBe(0));
+  // Thicker as it shows smaller (the user's request of 2026-11-29), in CSS pixels a tile: the fine dial kept zoomed in
+  // on a large screen, all of the thickening on a phone or zoomed right out.
+  it('thickens as it shows smaller on screen', () => {
+    const desktopNear = 1080 / 12; // a 1080-pixel-high window at the closest zoom
+    const desktopStart = 768 / 17;
+    const desktopFar = 768 / 40;
+    const phone = 844 / 26; // an upright phone's starting zoom
+    expect(dialThickening(desktopNear)).toBe(0);
+    expect(dialThickening(desktopStart)).toBeGreaterThan(0);
+    expect(dialThickening(phone)).toBeGreaterThan(dialThickening(desktopStart));
+    expect(dialThickening(desktopFar)).toBe(1);
+    for (let s = 10; s < 100; s += 5) expect(dialThickening(s + 5)).toBeLessThanOrEqual(dialThickening(s));
   });
 });
 

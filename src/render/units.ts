@@ -131,6 +131,39 @@ export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: num
   // The halo goes with the opening; the dial stays, fainter, and the ring itself settles a little dimmer.
   return setLook(Math.max(0.6 * fresh, DIAL_HELD), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash, crown);
 }
+/** Ticks closer than this many screen pixels along the rim fade out (they would shimmer), gone at the first. */
+const TICK_FADE: [number, number] = [2, 4];
+/** The dial's thickening (the user's request of 2026-11-29: almost gone zoomed out or on a phone): from none at this
+ * many CSS pixels a tile and above (zoomed in on a large screen, the fine dial kept) to all of it at this many and
+ * below (zoomed right out, or a phone). */
+const THICK_AT: [number, number] = [60, 20];
+/** Thickened, its lines and ticks are at least this half-wide (CSS pixels, plus the thickening's share of the second),
+ * its ticks this long (CSS pixels, plus their share), short ones this much of it; a short tick drops out where they
+ * stand closer than this many of their own widths apart, the long ones (one in five) stay. */
+const THICK_HALF: [number, number] = [0.5, 0.8];
+const THICK_LONG: [number, number] = [4, 4];
+const THICK_SHORT = 0.6;
+const THICK_GAP: [number, number] = [2.5, 4];
+/** How far thickened (0 to 1) a dial shown at `cssPerTile` CSS pixels a tile is (the shader's `thick`). */
+export const dialThickening = (cssPerTile: number) => {
+  const t = Math.min(1, Math.max(0, (THICK_AT[0] - cssPerTile) / (THICK_AT[0] - THICK_AT[1])));
+  return t * t * (3 - 2 * t);
+};
+/** Every dial's renderer pixels per CSS pixel (set as it draws): its thickening is reckoned in CSS pixels. */
+const DIAL_RATIO = { value: 1 };
+/**
+ * Screen pixels a tile spans along the ground direction v, from the pixel's footprint on the ground (dx, dy: the tiles
+ * one pixel right and one down covers). The view's tilt squeezes depth: one footprint for every direction (the length
+ * of fwidth) made each pixel about twice too wide, so on a phone the ticks faded out entirely (the user's report of
+ * 2026-11-29). The dial's shader does the same sum (DIAL_SHADER `along`); this copy is its test's.
+ */
+export const pixelsAlong = (dx: [number, number], dy: [number, number], v: [number, number]) =>
+  Math.hypot(dy[1] * v[0] - dy[0] * v[1], dx[0] * v[1] - dx[1] * v[0]) / Math.abs(dx[0] * dy[1] - dy[0] * dx[1]);
+/** How much of the ticks shows when they stand `gap` screen pixels apart along the rim. */
+export const tickFade = (gap: number) => {
+  const t = Math.min(1, Math.max(0, (gap - TICK_FADE[0]) / (TICK_FADE[1] - TICK_FADE[0])));
+  return t * t * (3 - 2 * t);
+};
 /**
  * The selection's dial, all of it in one pass round a selected one (no draw added per unit): the ring's line, the
  * halo, fine ticks turning (a pixel or two wide at every size and zoom, as many as the rim needs, the rim going round
@@ -146,37 +179,56 @@ const DIAL_SHADER = {
     }`,
   fragmentShader: /* glsl */ `
     uniform vec3 uColor;
-    uniform float uR, uOuter, uN, uNc, uNd, uRot, uRot2, uDial, uCore, uHalo, uCrown;
+    uniform float uR, uOuter, uN, uNc, uNd, uRot, uRot2, uDial, uCore, uHalo, uCrown, uRatio;
     varying vec2 vUv;
     const float TAU = 6.2831853;
+    // One screen pixel in tiles along the ground direction v (pixelsAlong): along the rim for the ticks' width and
+    // spacing, across it for the lines' and ticks' lengths.
+    float along(vec2 dx, vec2 dy, vec2 v) {
+      return abs(dx.x * dy.y - dy.x * dx.y) / max(length(vec2(dy.y * v.x - dy.x * v.y, dx.x * v.y - dx.y * v.x)), 1e-6);
+    }
     // How much of a line \`hw\` tiles half-wide covers at distance \`d\`, smoothed over one pixel \`px\`.
     float cover(float d, float hw, float px) { return 1.0 - smoothstep(hw - 0.5 * px, hw + 0.5 * px, d); }
     // From radius r0 out to r1, edges smoothed over a pixel.
     float span(float d, float r0, float r1, float px) { return smoothstep(r0 - 0.5 * px, r0 + 0.5 * px, d) * (1.0 - smoothstep(r1 - 0.5 * px, r1 + 0.5 * px, d)); }
-    // n ticks round the circle turned by rot, a long one every \`every\`, from r0 out; faded out where they would crowd
-    // under a few pixels apart (zoomed far out), so they never shimmer.
-    float ticks(float a, float d, float n, float rot, float every, float r0, float lenLong, float lenShort, float px) {
+    // n ticks round the circle turned by rot, a long one every \`every\`, from r0 out. Thickened (\`th\`: CSS pixels
+    // half-wide \`hw\`, long \`len\`, \`ct\`/\`cr\` a CSS pixel in tiles along and across the rim), the short ones drop out
+    // where they would crowd and the long ones stay; never under a few pixels apart, so they never shimmer.
+    float ticks(float a, float d, float n, float rot, float every, float r0, float lenLong, float lenShort, float pt, float pr, float hw, float len, float ct, float cr) {
       float u = (a + rot) / TAU * n;
       float k = floor(u + 0.5);
       bool big = mod(k, every) < 0.5;
       float x = abs(u - k) * TAU * d / n;
-      float on = cover(x, (big ? 1.0 : 0.7) * px, px) * span(d, r0, r0 + (big ? lenLong : lenShort), px);
-      return on * (big ? 1.0 : 0.65) * smoothstep(3.0, 6.0, TAU * d / n / px);
+      float w = (big ? 1.0 : 0.7) * max(pt, hw * ct);
+      float l = big ? max(lenLong, len * cr) : max(lenShort, ${THICK_SHORT.toFixed(2)} * len * cr);
+      float on = cover(x, w, pt) * span(d, r0, r0 + l, pr);
+      float gap = TAU * d / n / pt;
+      float room = big ? 1.0 : smoothstep(${THICK_GAP[0].toFixed(1)}, ${THICK_GAP[1].toFixed(1)}, TAU * d / n / (2.0 * w));
+      return on * (big ? 1.0 : 0.65) * room * smoothstep(${TICK_FADE[0].toFixed(1)}, ${TICK_FADE[1].toFixed(1)}, big ? gap * every : gap);
     }
     void main() {
       vec2 p = (vUv * 2.0 - 1.0) * uOuter;
       float d = length(p);
-      float px = max(length(fwidth(p)), 1e-4); // one screen pixel, in tiles
+      vec2 dx = dFdx(p), dy = dFdy(p);
+      vec2 n = p / max(d, 1e-4);
+      float pt = max(along(dx, dy, vec2(-n.y, n.x)), 1e-4); // one screen pixel along the rim, in tiles
+      float pr = max(along(dx, dy, n), 1e-4); // and across it
+      // Thickened as the dial shows smaller (dialThickening): screen x is never squeezed by the tilt.
+      float ratio = max(uRatio, 0.1);
+      float thick = 1.0 - smoothstep(${THICK_AT[1].toFixed(1)}, ${THICK_AT[0].toFixed(1)}, 1.0 / (max(length(dx), 1e-6) * ratio));
+      float hw = ${THICK_HALF[0].toFixed(2)} + ${THICK_HALF[1].toFixed(2)} * thick;
+      float len = ${THICK_LONG[0].toFixed(1)} + ${THICK_LONG[1].toFixed(1)} * thick;
+      float ct = pt * ratio, cr = pr * ratio; // a CSS pixel in tiles, along and across the rim
       float a = atan(p.y, p.x);
       float r0 = uR + ${TICK_GAP.toFixed(3)};
-      float core = cover(abs(d - uR - ${(RING_LINE / 2).toFixed(4)}), max(${(RING_LINE / 2).toFixed(4)}, 0.6 * px), px);
+      float core = cover(abs(d - uR - ${(RING_LINE / 2).toFixed(4)}), max(max(${(RING_LINE / 2).toFixed(4)}, 0.6 * pr), thick * hw * cr), pr);
       float halo = smoothstep(uR, uR + ${(RING_LINE + 0.03).toFixed(3)}, d) * (1.0 - smoothstep(r0 + ${(TICK_LONG * 0.6).toFixed(3)}, r0 + ${(TICK_LONG * 1.2).toFixed(3)}, d));
-      float k = uCore * core + uHalo * halo + uDial * ticks(a, d, uN, uRot, 5.0, r0, ${TICK_LONG.toFixed(3)}, ${TICK_SHORT.toFixed(3)}, px);
+      float k = uCore * core + uHalo * halo + uDial * ticks(a, d, uN, uRot, 5.0, r0, ${TICK_LONG.toFixed(3)}, ${TICK_SHORT.toFixed(3)}, pt, pr, thick * hw, thick * len, ct, cr);
       if (uCrown > 0.0) {
         float rc = r0 + ${(TICK_LONG + CROWN_OUT).toFixed(3)};
-        float crown = 0.4 * cover(abs(d - rc), 0.5 * px, px) + ticks(a, d, uNc, uRot2, 4.0, rc, 0.2, 0.12, px);
+        float crown = 0.4 * cover(abs(d - rc), max(0.5 * pr, thick * hw * cr), pr) + ticks(a, d, uNc, uRot2, 4.0, rc, 0.2, 0.12, pt, pr, thick * hw, thick * len, ct, cr);
         float rd = uR - ${DASH_IN.toFixed(3)};
-        float dash = step(0.5, fract((a - uRot) / TAU * uNd)) * cover(abs(d - rd), 0.7 * px, px);
+        float dash = step(0.5, fract((a - uRot) / TAU * uNd)) * cover(abs(d - rd), max(0.7 * pr, thick * hw * cr), pr);
         k += uCrown * 0.8 * (crown + 0.7 * dash);
       }
       gl_FragColor = vec4(uColor, k);
@@ -195,7 +247,7 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
     ...DIAL_SHADER,
     uniforms: {
       uColor: u(color), uR: u(r), uOuter: u(outer), uN: u(tickCount(r0, TICK_SPACING, 5)), uNc: u(tickCount(rc, CROWN_SPACING, 4)),
-      uNd: u(tickCount(Math.max(0.1, r - DASH_IN), DASH_SPACING, 1)), uRot: u(0), uRot2: u(0), uDial: u(0), uCore: u(0), uHalo: u(0), uCrown: u(0),
+      uNd: u(tickCount(Math.max(0.1, r - DASH_IN), DASH_SPACING, 1)), uRot: u(0), uRot2: u(0), uDial: u(0), uCore: u(0), uHalo: u(0), uCrown: u(0), uRatio: DIAL_RATIO,
     },
     transparent: true,
     depthWrite: false,
@@ -2080,6 +2132,7 @@ export class EntityRenderer {
     const outer = r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
     const dial = new Mesh(new RingGeometry(Math.max(0.02, r - DASH_IN - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(dialMaterial(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;
+    dial.onBeforeRender = (renderer) => (DIAL_RATIO.value = renderer.getPixelRatio());
     dial.renderOrder = 2;
     ring.add(dial);
     ring.userData.dial = dial;
