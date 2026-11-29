@@ -1,4 +1,5 @@
 import { hdSkin, hdTexture } from './hd';
+import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
@@ -13,8 +14,8 @@ import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
 import { procRig, RIGS } from './godrig';
 
-/** Player colours: blue, red, green, purple. */
-export const TEAM_COLORS = [0x3a7bd5, 0xc8402f, 0x38b04c, 0x9a52d8];
+/** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
+export { TEAM_COLORS };
 /** Blender models for mineral fields; the renderer picks one per field. */
 export const MINERAL_VARIANTS = ['minerai', 'minerai_1', 'minerai_2', 'minerai_3'];
 
@@ -84,6 +85,26 @@ const veinHalo = TEAM_COLORS.map(
     }),
 );
 const teamCanvas = new Map<Texture, MeshStandardMaterial[]>();
+const cloths: MeshStandardMaterial[][] = [];
+/** Team colours of the Meshy and rigged skins, by seat: recoloured with the palette. */
+const skinColors: Color[][] = TEAM_COLORS.map(() => []);
+function follow(seat: number, team: boolean, m: MeshStandardMaterial): MeshStandardMaterial {
+  if (team) skinColors[seat]?.push(m.userData.teamColor as Color);
+  return m;
+}
+/** A new palette (Options): every team material made so far takes its seat's new colour, nothing rebuilt. */
+onPalette(() =>
+  TEAM_COLORS.forEach((c, i) => {
+    teamMaterials[i].color.setHex(c);
+    teamPainted[i].color.setHex(c);
+    teamPainted[i].emissive.setHex(c).multiplyScalar(0.18);
+    teamGlow[i].color.setHex(c);
+    teamGlow[i].emissive.setHex(c);
+    (veinHalo[i].uniforms.color.value as Color).setHex(c);
+    for (const set of cloths) set[i].color.setHex(c), set[i].emissive.setHex(c).multiplyScalar(0.12);
+    for (const k of skinColors[i]) k.setHex(c);
+  }),
+);
 /** Team colour over a woven texture (`team_canvas`: the market's awning), with its hand-painted vertex colours. */
 function teamCloth(map: Texture, team: number): MeshStandardMaterial {
   let set = teamCanvas.get(map);
@@ -94,6 +115,7 @@ function teamCloth(map: Texture, team: number): MeshStandardMaterial {
       return m;
     });
     teamCanvas.set(map, set);
+    cloths.push(set);
   }
   return set[team] ?? set[0];
 }
@@ -259,6 +281,7 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
 function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false): MeshStandardMaterial {
   const m = source.clone();
   const team = new Color(color);
+  m.userData.teamColor = team;
   const living = vivid && !unit;
   const shiny = unit && !ivory && !matte; // the Z's rusted steel stays matte
   m.onBeforeCompile = (shader) => {
@@ -979,7 +1002,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
-            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c) => teamSkin(o.material as MeshStandardMaterial, FIXED_TEAM[type] ?? c, DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type))));
+            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, FIXED_TEAM[type] === undefined, teamSkin(o.material as MeshStandardMaterial, FIXED_TEAM[type] ?? c, DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
@@ -1053,9 +1076,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             rigged.set(type, {
               scene: share(gltf.scene),
               clips: gltf.animations,
-              skins: TEAM_COLORS.map((c) => teamSkin(skin!, c, 0.45, false, true, !isHuman(type), false, isHuman(type))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type), false, isHuman(type)))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
-              shields: shield && TEAM_COLORS.map((c) => teamSkin(shield!, c, 0)),
+              shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
             return;
           }

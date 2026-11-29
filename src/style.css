@@ -1413,3 +1413,9 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
 .alert-rank { position: fixed; right: 16px; bottom: calc(196px - var(--trim-top, -9px) + 20px); z-index: 6; padding: 2px 8px; pointer-events: none; opacity: 0; background: rgba(40, 6, 4, 0.8); border: 1px solid #ff6a4a; border-radius: 3px; color: #ffe0d8; font: 700 12px/1.3 system-ui, sans-serif; }
 .alert-rank.show { animation: alert-rank 1.6s ease-out; }
 @keyframes alert-rank { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------------------------------------------------------------- interface size (Options, access.ts)
+   The HUD's panels, menus and tooltips zoomed together by --ui-scale (80 to 150 %, larger by default on touch screens).
+   What is placed at a screen point inside them divides its coordinates by it (uiScale). The finger's ring of commands
+   and the placement pins stay as they are: already finger-sized, and laid out in screen pixels. */
+:is(.hud-bar, .console, .console-tab, .hud-toasts, .hud-banner, .prod-panel, .tools, .pause-box, .menu, .recap, .net-banner, .cmd-tip, .cmd-menu) { zoom: var(--ui-scale, 1); }

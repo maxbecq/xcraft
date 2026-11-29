@@ -1,6 +1,7 @@
 import type { SandboxTool, World } from '../sim/world';
 import { PLAYER, SANDBOX, SOLO, TOUCH } from './config';
 import { fmt, SANDBOX_TOOLS, SCROLL, SCROLL_RANGE } from './settings';
+import { accessFields } from '../access';
 
 /** The tool buttons over the map: menu, whole army, back to the main base. */
 export const TOOLS_HTML = '<button class="tool" data-t="menu" title="Menu"><svg class="burger" viewBox="0 0 20 16" aria-hidden="true"><path d="M2 2h16M2 8h16M2 14h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span> Menu</span></button><button class="tool" data-t="army" title="Toute l\'armée"><svg class="swords" viewBox="0 0 20 20" aria-hidden="true"><g stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M3 3l11 11M17 3L6 14"/><path d="M11.5 16.5l5-5M3.5 11.5l5 5" stroke-width="2"/><path d="M15.5 15.5l2 2M4.5 15.5l-2 2"/></g></svg><span> Armée</span></button><button class="tool" data-t="home" title="Retour à la base principale"><svg class="keep" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 18V8h3V5h2v3h4V5h2v3h3v10zM8.5 18v-4a1.5 1.5 0 0 1 3 0v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span> Base</span></button>';
@@ -49,7 +50,7 @@ export function controlFields(inMatch: boolean): string {
   const range = (k: keyof typeof SCROLL_RANGE, label: string, step: number, unit = '') =>
     `<label>${label} <input type="range" data-k="${k}" data-unit="${unit}" min="${SCROLL_RANGE[k][0]}" max="${SCROLL_RANGE[k][1]}" step="${step}" value="${SCROLL[k]}"><output>${fmt(Number(SCROLL[k]), unit)}</output></label>`;
   const check = (k: 'lock' | 'grid' | 'mute' | 'rattack' | 'army' | 'rapid', label: string, attr = '') => `<label${attr}><input type="checkbox" data-k="${k}"${SCROLL[k] ? ' checked' : ''}> ${label}</label>`;
-  const sound = `<fieldset class="options"><legend>Son</legend>${range('volume', 'Volume', 0.05, '%')}${check('mute', 'Couper le son')}</fieldset>`;
+  const sound = `<fieldset class="options"><legend>Son</legend>${range('volume', 'Volume', 0.05, '%')}${check('mute', 'Couper le son')}</fieldset>${accessFields()}`;
   // A touch screen: the sound and the trial touch controls only (off by default, the usual ones untouched then).
   if (TOUCH) return `${sound}<fieldset class="options"><legend>Interface</legend>
       <label><input type="checkbox" data-k="armytap"${SCROLL.armytap ? ' checked' : ''}> Tap sur une unité de combat : toute l’armée à l’écran ; double tap : cette unité seule</label>

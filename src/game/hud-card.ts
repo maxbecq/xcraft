@@ -6,6 +6,7 @@ import { type Command, cdOf, type Entity } from '../sim/world';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { aboardTiles, insideLabel, ultimatePct } from './hud-panel';
+import { uiScale } from '../access';
 import { SCROLL } from './settings';
 
 export interface Button {
@@ -523,6 +524,7 @@ function drawLinks(card: HTMLElement): void {
   card.dataset.size = `${card.clientWidth}x${card.clientHeight}`;
   moreRight(card);
   const box = card.getBoundingClientRect();
+  const k = uiScale();
   const rect = new Map([...card.querySelectorAll<HTMLElement>('[data-t]')].map((n) => [n.dataset.t!, n]));
   const paths = { open: '', lock: '' };
   for (const n of rect.values()) {
@@ -530,10 +532,11 @@ function drawLinks(card: HTMLElement): void {
     for (const r of (n.dataset.req ?? '').split(' ').filter(Boolean)) {
       const a = rect.get(r)?.getBoundingClientRect();
       if (!a) continue;
-      const x1 = a.right - box.left + card.scrollLeft;
-      const y1 = a.top + a.height / 2 - box.top + card.scrollTop;
-      const x2 = b.left - box.left + card.scrollLeft;
-      const y2 = b.top + b.height / 2 - box.top + card.scrollTop;
+      // Screen distances back to the card's own pixels: the console is zoomed by the interface's size (Options).
+      const x1 = (a.right - box.left) / k + card.scrollLeft;
+      const y1 = (a.top + a.height / 2 - box.top) / k + card.scrollTop;
+      const x2 = (b.left - box.left) / k + card.scrollLeft;
+      const y2 = (b.top + b.height / 2 - box.top) / k + card.scrollTop;
       // The bend just before the node's own column: a link that skips a column runs along its row, not down through its nodes.
       const mx = Math.round(Math.max(x1 + 6, x2 - 11));
       paths[n.classList.contains('off') ? 'lock' : 'open'] += `M${Math.round(x1)} ${Math.round(y1)}H${mx}V${Math.round(y2)}H${Math.round(x2)}`;
@@ -556,11 +559,13 @@ function placeMenu(h: Hud): void {
   }
   const card = h.card.getBoundingClientRect();
   const r = at.getBoundingClientRect();
-  h.menu.style.left = `${card.left}px`;
-  h.menu.style.width = `${card.width}px`;
-  h.menu.style.top = `${Math.max(4, card.top - h.menu.offsetHeight - 4)}px`;
+  // In screen pixels, set in the menu's own: it is zoomed by the interface's size (Options).
+  const k = uiScale();
+  h.menu.style.left = `${card.left / k}px`;
+  h.menu.style.width = `${card.width / k}px`;
+  h.menu.style.top = `${Math.max(4, card.top - h.menu.getBoundingClientRect().height - 4) / k}px`;
   if (!opening) return;
-  h.menu.style.transformOrigin = `${r.left + r.width / 2 - card.left}px 100%`;
+  h.menu.style.transformOrigin = `${(r.left + r.width / 2 - card.left) / k}px 100%`;
   h.menu.classList.remove('unfold');
   void h.menu.offsetWidth; // restarts the animation
   h.menu.classList.add('unfold');
@@ -607,9 +612,12 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button): void {
   const r = button.getBoundingClientRect();
   // A node of a build tree: above the whole tree, so the tooltip hides neither the node nor its neighbours.
   const tree = button.closest('.hud-card.tree')?.getBoundingClientRect();
-  const pos = tipPlace(r, tree, h.tip.offsetWidth, h.tip.offsetHeight, window.innerWidth, window.innerHeight);
-  h.tip.style.left = `${pos.left}px`;
-  h.tip.style.top = `${pos.top}px`;
+  // Placed as drawn, set in its own pixels: the tooltip is zoomed by the interface's size (Options).
+  const k = uiScale();
+  const drawn = h.tip.getBoundingClientRect();
+  const pos = tipPlace(r, tree, drawn.width, drawn.height, window.innerWidth, window.innerHeight);
+  h.tip.style.left = `${pos.left / k}px`;
+  h.tip.style.top = `${pos.top / k}px`;
 }
 
 type Box = { left: number; top: number; bottom: number; width: number };

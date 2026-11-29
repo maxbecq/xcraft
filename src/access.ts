@@ -1,0 +1,118 @@
+/**
+ * Accessibility settings for this computer (Options, title screen and pause menu): the interface's size and the
+ * colour palette for colour-blind players (the ergonomics study of 2026-11-29, §3.10, proposal 10). Both take effect
+ * at once, no reload: the size through the CSS variable `--ui-scale` (style.css zooms the HUD's panels by it), the
+ * palette by changing the colours below in place and telling the renderers (onPalette).
+ */
+
+export type PaletteId = 'standard' | 'deuteranopie' | 'protanopie' | 'tritanopie';
+/** Colours by role: our own, an enemy's, an ally's, a neutral's (hover lens, selection rings), and the health bars
+ * from full to low. */
+export type Palette = { name: string; team: number[]; own: number; enemy: number; ally: number; neutral: number; hp: [number, number, number] };
+
+/** Red-green (deuteranopia and protanopia, one palette tested for both): blue, red, yellow, teal; we go blue, an ally
+ * white, the health bar blue → yellow → red. Blue-yellow (tritanopia): blue, red, cyan, yellow; we go cyan, an ally
+ * violet, the bar cyan → white → red. Each kept at least 20 ΔE (CIELAB) apart once seen through the deficiency
+ * (Machado 2009, full severity), and 30 for normal sight: access.test.ts. */
+const RED_GREEN: Omit<Palette, 'name'> = { team: [0x2f7fe0, 0xe03a2f, 0xf0e442, 0x1fb5a8], own: 0x3fa9ff, enemy: 0xff4a3a, ally: 0xf2f2f2, neutral: 0xffe27a, hp: [0x3fa9ff, 0xf0e442, 0xe03a2f] };
+export const PALETTES: Record<PaletteId, Palette> = {
+  standard: { name: 'Standard', team: [0x3a7bd5, 0xc8402f, 0x38b04c, 0x9a52d8], own: 0x4dff6a, enemy: 0xff4a3a, ally: 0x5ad8ff, neutral: 0xffe27a, hp: [0x5fd35f, 0xe0c04f, 0xe0503f] },
+  deuteranopie: { name: 'Deutéranopie (rouge-vert)', ...RED_GREEN },
+  protanopie: { name: 'Protanopie (rouge-vert)', ...RED_GREEN },
+  tritanopie: { name: 'Tritanopie (bleu-jaune)', team: [0x3a5ad5, 0xe03a2f, 0x30e0f0, 0xf0e442], own: 0x30e0f0, enemy: 0xff4a3a, ally: 0xb070ff, neutral: 0xffe27a, hp: [0x30e0f0, 0xf2f2f2, 0xff4a3a] },
+};
+
+/** The interface's size, as a fraction (Options' slider). Touch screens start larger: some texts there were 9 px. */
+export const UI_RANGE = [0.8, 1.5] as const;
+const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+export const UI_DEFAULT = TOUCH ? 1.25 : 1;
+
+const KEY = 'xcraft.access';
+const kept = (() => {
+  try {
+    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { scale?: unknown; palette?: unknown; shapes?: unknown };
+  } catch {
+    return {};
+  }
+})();
+const clampScale = (v: number) => Math.min(UI_RANGE[1], Math.max(UI_RANGE[0], v));
+export const ACCESS = {
+  scale: typeof kept.scale === 'number' && Number.isFinite(kept.scale) ? clampScale(kept.scale) : UI_DEFAULT,
+  palette: (typeof kept.palette === 'string' && kept.palette in PALETTES ? kept.palette : 'standard') as PaletteId,
+  /** Minimap marks shaped by side and kind (minimap.ts shapes), not by colour alone: on unless unticked. */
+  shapes: kept.shapes !== false,
+};
+function save(): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(ACCESS));
+  } catch {
+    // private browsing: for this page only
+  }
+}
+
+/** Player colours by seat, changed in place with the palette (render/models.ts re-exports it as TEAM_COLORS). */
+export const TEAM_COLORS = [...PALETTES[ACCESS.palette].team];
+/** The palette in use. */
+export const palette = () => PALETTES[ACCESS.palette];
+export const css = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
+/** The role colour of an owner seen by `player` (`hostile` as World.hostile): hover lens, rings. */
+export function roleOf(owner: number, player: number, hostile: (a: number, b: number) => boolean): 'own' | 'enemy' | 'ally' | 'neutral' {
+  return owner === player ? 'own' : owner < 0 ? 'neutral' : hostile(owner, player) ? 'enemy' : 'ally';
+}
+
+const listeners: (() => void)[] = [];
+/** `f` called after each change of palette (materials made once, at load, recoloured in place). */
+export function onPalette(f: () => void): void {
+  listeners.push(f);
+}
+export function setPalette(id: PaletteId): void {
+  if (!(id in PALETTES)) return;
+  ACCESS.palette = id;
+  TEAM_COLORS.splice(0, TEAM_COLORS.length, ...PALETTES[id].team);
+  save();
+  for (const f of listeners) f();
+}
+
+/** The interface's size now (1 = as designed). Elements placed in screen pixels inside a zoomed panel divide by it. */
+export const uiScale = () => ACCESS.scale;
+export function applyScale(): void {
+  if (typeof document !== 'undefined') document.documentElement.style.setProperty('--ui-scale', String(ACCESS.scale));
+}
+export function setScale(v: number): void {
+  if (!Number.isFinite(v)) return;
+  ACCESS.scale = clampScale(v);
+  save();
+  applyScale();
+}
+applyScale();
+
+/** Options' fields (title screen and pause menu, touch screens too). */
+export function accessFields(): string {
+  const pct = Math.round(ACCESS.scale * 100);
+  return `<fieldset class="options"><legend>Accessibilité</legend>
+      <label>Taille de l’interface <input type="range" data-k="uiscale" min="${UI_RANGE[0]}" max="${UI_RANGE[1]}" step="0.05" value="${ACCESS.scale}"><output>${pct} %</output></label>
+      <label>Couleurs <select data-k="palette">${Object.entries(PALETTES)
+        .map(([id, p]) => `<option value="${id}"${id === ACCESS.palette ? ' selected' : ''}>${p.name}</option>`)
+        .join('')}</select></label>
+      <label><input type="checkbox" data-k="shapes"${ACCESS.shapes ? ' checked' : ''}> Formes sur la minicarte : carré à vous, rond allié, losange ennemi ; bâtiments plus gros et cerclés de noir</label>
+    </fieldset>`;
+}
+/** One of accessFields' fields changed: applied and kept. False for any other field. */
+export function accessChange(field: HTMLInputElement | HTMLSelectElement): boolean {
+  if (field.dataset.k === 'uiscale') {
+    setScale(Number(field.value));
+    const out = field.nextElementSibling;
+    if (out) out.textContent = `${Math.round(ACCESS.scale * 100)} %`;
+    return true;
+  }
+  if (field.dataset.k === 'shapes') {
+    ACCESS.shapes = (field as HTMLInputElement).checked;
+    save();
+    return true;
+  }
+  if (field.dataset.k === 'palette') {
+    setPalette(field.value as PaletteId);
+    return true;
+  }
+  return false;
+}

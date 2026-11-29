@@ -6,6 +6,7 @@ import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
 import { type Catch, nearestCatch, pickAt } from './pick';
 import { silhouetted } from '../render/xray';
 import { idleWorker } from './ergo';
+import { css, palette, roleOf } from '../access';
 
 const DRAG_PX = 5;
 /** A unit is caught this far outside the box its model fills on screen, so a click need not land on a thin limb. */
@@ -695,7 +696,8 @@ export class Input {
       this.lastHoverPick = performance.now();
       const e = this.dragStart || this.grab ? undefined : this.entityAt(this.hoverAt.x, this.hoverAt.y);
       this.hovered = e;
-      const color = !e ? '' : e.owner === this.player ? '#4dff6a' : e.owner < 0 ? '#ffe27a' : this.world.hostile(e.owner, this.player) ? '#ff4a3a' : '#5ad8ff';
+      // Ours green, an enemy's red, a neutral's yellow, an ally's cyan, or the colour-blind palette's (access.ts).
+      const color = !e ? '' : css(palette()[roleOf(e.owner, this.player, (a, b) => this.world.hostile(a, b))]);
       if (color === this.hoverColor) return;
       this.hoverColor = color;
       this.animateCursor();

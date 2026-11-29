@@ -1,6 +1,7 @@
 import { type Camera, DepthTexture, MeshBasicMaterial, type Object3D, type Material, type Mesh, type Scene, Vector2, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { TEAM_COLORS } from './models';
+import { onPalette } from '../access';
 
 /**
  * Units seen through the buildings that hide them (SC2's silhouettes): a unit behind a building shows as a flat shape
@@ -29,6 +30,7 @@ const makeMaterials = () => TEAM_COLORS.map((color) => {
   };
   return m;
 });
+onPalette(() => materials?.forEach((m, i) => m.color.setHex(TEAM_COLORS[i])));
 
 /** Puts a building's meshes on the layer the silhouettes are cut against. */
 export function occluder(model: Object3D): void {

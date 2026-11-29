@@ -20,6 +20,7 @@ import { AlertLog } from './ergo';
 import { idleChip, showAlertRank, wireErgo } from './hud-ergo';
 import { updateGods } from './hud-gods';
 import { AimPreview } from './aim-preview';
+import { uiScale } from '../access';
 import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
@@ -551,7 +552,7 @@ export class Hud {
     const tucked = document.body.classList.contains('tuck') && (now - this.touchedAt > TUCK_MS || this.ringAt >= this.touchedAt);
     if (tucked === this.console.classList.contains('tucked')) return;
     // The minimap drops to the bottom too, where the commands were (upright phones: they sit below it).
-    if (tucked) this.console.style.setProperty('--drop', `${Math.max(0, this.card.getBoundingClientRect().bottom - this.mapSlot.getBoundingClientRect().bottom)}px`);
+    if (tucked) this.console.style.setProperty('--drop', `${Math.max(0, this.card.getBoundingClientRect().bottom - this.mapSlot.getBoundingClientRect().bottom) / uiScale()}px`);
     this.console.classList.toggle('tucked', tucked);
     this.tab.hidden = !tucked;
   }

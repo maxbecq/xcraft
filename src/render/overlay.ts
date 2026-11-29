@@ -7,6 +7,7 @@ import { FX_STYLE } from './effects';
 import { marksOf } from './marks';
 import { GOD_STATE_ON, drawGodState, godState } from './godstate';
 import { GLYPHS, Z_GLYPHS } from '../game/glyphs';
+import { css, palette } from '../access';
 import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-camps';
 
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
@@ -182,7 +183,8 @@ export class Overlay {
       const O = 2;
       ctx.fillStyle = 'rgba(0,0,0,0.7)';
       ctx.fillRect(sx - bw / 2 - O, sy - O, bw + 2 * O, bh + 2 * O);
-      ctx.fillStyle = f > 0.6 ? '#5fd35f' : f > 0.3 ? '#e0c04f' : '#e0503f';
+      const hp = palette().hp; // green, yellow, red, or the colour-blind palette's (access.ts)
+      ctx.fillStyle = css(f > 0.6 ? hp[0] : f > 0.3 ? hp[1] : hp[2]);
       ctx.fillRect(sx - bw / 2, sy, bw * f, bh);
       if ((e.def as UnitDef).levels) {
         // A god's level: as many gold notches after the bar.

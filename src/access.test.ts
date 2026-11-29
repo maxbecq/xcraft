@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { ACCESS, onPalette, PALETTES, type PaletteId, setPalette, setScale, TEAM_COLORS, UI_RANGE } from './access';
+
+/** Colour-vision deficiencies at full severity, in linear RGB (Machado, Oliveira and Fernandes 2009). */
+const CVD = {
+  deuteranopie: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.01182, 0.04294, 0.968881]],
+  protanopie: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  tritanopie: [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.3039]],
+  normal: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+};
+const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/** CIELAB (D65) of a colour as seen through matrix `m`. */
+function lab(hex: number, m: number[][]): number[] {
+  const c = [lin((hex >> 16) & 255), lin((hex >> 8) & 255), lin(hex & 255)];
+  const [r, g, b] = m.map((row) => Math.min(1, Math.max(0, row[0] * c[0] + row[1] * c[1] + row[2] * c[2])));
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const [x, y, z] = [(0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047, 0.2126 * r + 0.7152 * g + 0.0722 * b, (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883].map(f);
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+}
+/** The closest two colours of a set, in ΔE (CIE76), as seen through `m`. */
+function closest(colors: number[], m: number[][]): number {
+  let min = Infinity;
+  for (let i = 0; i < colors.length; i++)
+    for (let j = i + 1; j < colors.length; j++) {
+      const [a, b] = [lab(colors[i], m), lab(colors[j], m)];
+      min = Math.min(min, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]));
+    }
+  return min;
+}
+const sets = (id: PaletteId) => {
+  const p = PALETTES[id];
+  return { team: p.team, roles: [p.own, p.enemy, p.ally, p.neutral], hp: p.hp };
+};
+
+describe('colour-blind palettes', () => {
+  for (const id of ['deuteranopie', 'protanopie', 'tritanopie'] as const)
+    for (const [what, colors] of Object.entries(sets(id)))
+      it(`${id}: ${what} told apart through the deficiency, and with normal sight`, () => {
+        expect(closest(colors, CVD[id])).toBeGreaterThan(20);
+        expect(closest(colors, CVD.normal)).toBeGreaterThan(30);
+      });
+
+  it('the standard palette is the one they replace: red and green merge for a deuteranope', () => {
+    expect(closest(PALETTES.standard.team, CVD.deuteranopie)).toBeLessThan(5);
+  });
+
+  it('a new palette changes the team colours in place and tells the renderers', () => {
+    const seen = TEAM_COLORS;
+    let told = 0;
+    onPalette(() => told++);
+    setPalette('tritanopie');
+    expect(TEAM_COLORS).toBe(seen);
+    expect(TEAM_COLORS).toEqual(PALETTES.tritanopie.team);
+    expect(told).toBe(1);
+    setPalette('standard');
+    expect(TEAM_COLORS).toEqual(PALETTES.standard.team);
+  });
+});
+
+describe('interface size', () => {
+  it('stays within its slider', () => {
+    setScale(9);
+    expect(ACCESS.scale).toBe(UI_RANGE[1]);
+    setScale(0.1);
+    expect(ACCESS.scale).toBe(UI_RANGE[0]);
+    setScale(Number.NaN);
+    expect(ACCESS.scale).toBe(UI_RANGE[0]);
+    setScale(1);
+  });
+});

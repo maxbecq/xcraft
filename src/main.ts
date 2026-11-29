@@ -18,6 +18,7 @@ import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
 import { OrderMarks, orderKind } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
+import { accessChange } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { loadSprites } from './render/sprites';
 import { setLite } from './render/textures';
@@ -322,6 +323,8 @@ bigBox.hidden = true;
 bigBox.append(bigMap.canvas);
 document.body.append(bigBox);
 bigMap.onOrder = (x, y) => input.orderAt(x, y);
+// Shapes by side on the minimaps (Options): seen from our seat, none when watching.
+minimap.player = bigMap.player = SPECTATE ? -1 : PLAYER;
 bigMap.intercept = (x, y) => hud.minimapClick(x, y);
 // Closes once the left button is let go (it may drag the view about first).
 bigMap.canvas.addEventListener('pointerup', (e) => e.button === 0 && (bigBox.hidden = true));
@@ -691,6 +694,7 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
 
 /** A control field changed: kept, and live in the match. False for any other field. */
 function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
+  if (accessChange(field)) return true;
   const tool = field.dataset.sandbox as SandboxTool | undefined;
   if (tool && tool in SANDBOX_TOOLS) {
     if (field.type === 'checkbox') {

@@ -4,8 +4,11 @@ import { FP } from './sim/fixed';
 import type { Entity, World } from './sim/world';
 import type { GameMap } from './map';
 import { tileColor } from './terrain';
+import { ACCESS, roleOf } from './access';
 
 const PING_MS = 3000;
+/** The entities to mark with shapes this frame (one array for every minimap, emptied each draw). */
+const marks: Entity[] = [];
 
 /** Top-down map, turned 45° to match the camera, showing the view and moving it on click. */
 export class Minimap {
@@ -63,7 +66,11 @@ export class Minimap {
     this.toMap = this.toCanvas.inverse();
 
     // The canvas may be drawn smaller than its pixel size (phones): scale the click back.
-    const point = (e: PointerEvent) => this.toMap.transformPoint(new DOMPoint((e.offsetX * this.canvas.width) / this.canvas.clientWidth, (e.offsetY * this.canvas.height) / this.canvas.clientHeight));
+    // From the client box (as drawn), not offsetX: the HUD's zoom (Options, interface size) scales it.
+    const point = (e: PointerEvent) => {
+      const r = this.canvas.getBoundingClientRect();
+      return this.toMap.transformPoint(new DOMPoint(((e.clientX - r.left) * this.canvas.width) / r.width, ((e.clientY - r.top) * this.canvas.height) / r.height));
+    };
     const move = (e: PointerEvent) => {
       const p = point(e);
       this.rig.lookAt(p.x, p.y);
@@ -121,6 +128,42 @@ export class Minimap {
     this.pings.push({ x, y, t: performance.now() });
   }
 
+  /**
+   * Units and buildings told apart without their colour (Options, « Formes sur la minicarte »; the ergonomics study of
+   * 2026-11-29, §3.10): squares ours, circles an ally's, diamonds an enemy's, upright on the screen; a building larger
+   * and outlined in black, a unit a plain mark. Watching (no player of our own), squares for all.
+   */
+  private shapes(world: World): void {
+    const ctx = this.ctx;
+    const m = this.toCanvas;
+    ctx.resetTransform();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = '#000';
+    for (const e of marks) {
+      const x = e.x / FP;
+      const y = e.y / FP;
+      const px = m.a * x + m.c * y + m.e;
+      const py = m.b * x + m.d * y + m.f;
+      const building = e.def.kind === 'building';
+      const s = Math.max(building ? 6 : 4, ((e.radius * 2) / FP) * this.scale);
+      const role = this.player < 0 ? 'own' : roleOf(e.owner, this.player, (a, b) => world.hostile(a, b));
+      ctx.fillStyle = `#${TEAM_COLORS[e.owner].toString(16).padStart(6, '0')}`;
+      ctx.beginPath();
+      if (role === 'enemy') {
+        const h = s * 0.72; // a diamond as heavy as the square
+        ctx.moveTo(px, py - h), ctx.lineTo(px + h, py), ctx.lineTo(px, py + h), ctx.lineTo(px - h, py), ctx.closePath();
+      } else if (role === 'ally') ctx.arc(px, py, s * 0.58, 0, Math.PI * 2);
+      else ctx.rect(px - s / 2, py - s / 2, s, s);
+      ctx.fill();
+      if (building) ctx.stroke();
+    }
+    marks.length = 0;
+    ctx.setTransform(this.toCanvas);
+  }
+
+  /** Whose eyes the shapes take (render: ours, allies, enemies); -1 when watching. */
+  player = -1;
+
   draw(world: World, sees: (e: Entity) => boolean): void {
     const ctx = this.ctx;
     ctx.resetTransform();
@@ -144,8 +187,10 @@ export class Minimap {
       ctx.fillStyle = `#${TEAM_COLORS[e.owner].toString(16).padStart(6, '0')}`;
       // At least 3 pixels across, whatever the map's size: small units were lost (the user's request, 2026-11-24).
       const s = Math.max(3 / this.scale, (e.radius * 2) / FP);
-      ctx.fillRect(e.x / FP - s / 2, e.y / FP - s / 2, s, s);
+      if (ACCESS.shapes) marks.push(e);
+      else ctx.fillRect(e.x / FP - s / 2, e.y / FP - s / 2, s, s);
     }
+    if (marks.length) this.shapes(world);
 
     const now = performance.now();
     this.pings = this.pings.filter((p) => now - p.t < PING_MS);
