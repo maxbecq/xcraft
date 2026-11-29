@@ -5,6 +5,13 @@
 export function registerWorker(): void {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   const base = import.meta.env.BASE_URL;
+  // The worker serves each tab the files of its own page's build, and may not have seen this page load (a first
+  // visit, a worker just updated, a page back from the browser's back-forward cache): the page says its build.
+  const build = document.querySelector<HTMLMetaElement>('meta[name="xcraft-build"]')?.content;
+  const tell = () => navigator.serviceWorker.controller?.postMessage({ xcraftBuild: build });
+  tell();
+  navigator.serviceWorker.addEventListener('controllerchange', tell);
+  addEventListener('pageshow', tell);
   const go = async () => {
     const off = await fetch(`${base}sw.json`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : {}))

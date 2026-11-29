@@ -14,8 +14,12 @@ const commit = (() => {
   }
 })();
 
+/** Where each page carries the build id (index.html, editeur/index.html), and what the service worker reads there. */
+const BUILD_META = '<meta name="xcraft-build" content="dev" />';
+
 /** Every file of the build with a hash of its content, for the service worker (public/sw.js): a new version
- * fetches again only the files whose hash changed. Pages and the worker itself always come from the network. */
+ * fetches again only the files whose hash changed. Pages and the worker itself always come from the network.
+ * The build id goes in the manifest and in each page: the worker serves a tab from its own page's manifest only. */
 const assetManifest = (): Plugin => ({
   name: 'asset-manifest',
   apply: 'build',
@@ -24,12 +28,16 @@ const assetManifest = (): Plugin => ({
     /** The build id: every file's content, the pages' too, so a page kept offline is known to belong to it. */
     const build = createHash('sha256');
     let hdBytes = 0; // the HD pack's download, offered at launch (game/hdoffer.ts)
+    const pages: string[] = [];
     const walk = (d: string): void => {
       for (const e of readdirSync(d, { withFileTypes: true })) {
         const p = join(d, e.name);
         if (e.isDirectory()) walk(p);
-        else if (e.name.endsWith('.html')) build.update(readFileSync(p));
-        else if (!/^sw(\.js|\.json|-lib\.js)$|^asset-manifest\.json$/.test(e.name)) {
+        else if (e.name.endsWith('.html')) {
+          // Hashed as built, before the id is written in it.
+          build.update(readFileSync(p));
+          pages.push(p);
+        } else if (!/^sw(\.js|\.json|-lib\.js)$|^asset-manifest\.json$/.test(e.name)) {
           const path = relative(dir, p).split(sep).join('/');
           const bytes = readFileSync(p);
           files[path] = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
@@ -39,7 +47,14 @@ const assetManifest = (): Plugin => ({
       }
     };
     walk(dir);
-    writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ version, commit, build: build.digest('hex').slice(0, 12), hdBytes, files }));
+    const id = build.digest('hex').slice(0, 12);
+    for (const p of pages) {
+      const html = readFileSync(p, 'utf8');
+      // Without it the worker would know no tab's build, and keep nothing: no silent loss of the cache.
+      if (!html.includes(BUILD_META)) throw new Error(`${p}: no ${BUILD_META} to write the build id in`);
+      writeFileSync(p, html.replace(BUILD_META, BUILD_META.replace('dev', id)));
+    }
+    writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ version, commit, build: id, hdBytes, files }));
   },
 });
 
