@@ -2,6 +2,7 @@ import { Vector3 } from 'three';
 import { heightAt } from '../map';
 import { orderStops } from '../render/overlay';
 import { FP } from '../sim/fixed';
+import { orderAim } from '../sim/orderkey';
 import type { Hud } from './hud';
 import { SCROLL } from './settings';
 
@@ -12,8 +13,9 @@ const SHARED_TILES = 3;
 
 /**
  * Shift-click on a waypoint of the selected units' queues (drawn while Shift is held, render/overlay.ts): that order is
- * taken out, for every unit whose list has one there. One `unqueue` command per place in the list, since a unit
- * further along its list has the same waypoint at another place.
+ * taken out, for every unit whose list has one there. One `unqueue` command per order aimed at, named by its point or
+ * its target (sim/orderkey.ts), not its place in the list: that place moves if the order under way ends before the
+ * command is carried out (Codex 29/11), and the simulation then finds it all the same, or drops it if it is done.
  */
 export function unqueueAt(h: Hud, ground: Vector3): boolean {
   const own = h.input.own().filter((e) => e.def.kind === 'unit');
@@ -30,8 +32,8 @@ export function unqueueAt(h: Hud, ground: Vector3): boolean {
       if (d <= HIT_PX && (!best || d < best.d)) best = { x: p.x, z: p.z, d };
     }
   if (!best) return false;
-  // Each unit's own waypoint nearest that one, if close enough: grouped by its place in the list.
-  const bySlot = new Map<number, number[]>();
+  // Each unit's own waypoint nearest that one, if close enough: grouped by what that order aims at.
+  const byAim = new Map<string, { aim: ReturnType<typeof orderAim>; ids: number[] }>();
   for (const e of own) {
     let slot = -1;
     let near = SHARED_TILES;
@@ -39,9 +41,13 @@ export function unqueueAt(h: Hud, ground: Vector3): boolean {
       const d = p ? Math.hypot(p.x - best.x, p.z - best.z) : Infinity;
       if (d <= near) [slot, near] = [i, d];
     });
-    if (slot >= 0) bySlot.set(slot, [...(bySlot.get(slot) ?? []), e.id]);
+    if (slot < 0) continue;
+    const aim = orderAim((e.order ? [e.order, ...e.next] : e.next)[slot]);
+    const key = 'target' in aim ? `t${aim.target}` : `${aim.x},${aim.y}`;
+    const group = byAim.get(key) ?? byAim.set(key, { aim, ids: [] }).get(key)!;
+    group.ids.push(e.id);
   }
-  for (const [slot, ids] of bySlot) h.issue({ player: h.player, kind: 'unqueue', ids, slot });
+  for (const { aim, ids } of byAim.values()) h.issue({ player: h.player, kind: 'unqueue', ids, ...aim });
   h.audio.play('click');
   return true;
 }
@@ -70,7 +76,9 @@ export const rapid = (ability: string | undefined): boolean => SCROLL.rapid && !
  * again each time the cursor moves on, and the simulation gives each cast to the nearest ready caster.
  */
 export function castUnderCursor(h: Hud, ability: string, repeat: boolean): boolean {
-  const at = h.input.hover;
+  // The ground under the cursor now: the view may have scrolled since the mouse last moved (Codex 29/11).
+  const p = h.input.pointerAt;
+  const at = (p && h.input.groundAt(p.x, p.y)) ?? h.input.hover;
   if (!at) return false;
   if (repeat && lastCast && Math.hypot(at.x - lastCast.x, at.z - lastCast.z) < REPEAT_TILES) return true;
   lastCast = { x: at.x, z: at.z };

@@ -290,9 +290,10 @@ export type Command =
   | { player: number; kind: 'evolve'; ids: number[] }
   /** Without `slot`, the last in the queue (or a site being raised); with it, that place in the queue. */
   | { player: number; kind: 'cancel'; ids: number[]; slot?: number }
-  /** Takes one order out of each unit's list: `slot` counts from the one under way (0), then the queued ones; below 0,
-   * the last. The rest of the list stays. */
-  | { player: number; kind: 'unqueue'; ids: number[]; slot: number }
+  /** Takes one order out of each unit's list, the rest staying: the first aiming at `target`, or else at (x, y) exactly
+   * (sim/orderkey.ts), none if it is gone (Codex 29/11: a place in the list moved as the order under way ended in the
+   * lockstep's delay); or, given neither, `slot`, below 0 the last (0 the one under way, then the queued ones). */
+  | { player: number; kind: 'unqueue'; ids: number[]; slot?: number; x?: number; y?: number; target?: number }
   /** Every unit in the given bunkers walks out. */
   /** Everyone out of the carriers or bunkers named, or only `unit` (a click on its portrait). */
   | { player: number; kind: 'unload'; ids: number[]; unit?: number }

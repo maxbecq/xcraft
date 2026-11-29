@@ -370,6 +370,8 @@ describe('lockstep between two browsers', () => {
       { player: 0, kind: 'hold', ids: [1] },
       { player: 0, kind: 'unqueue', ids: [1, 2], slot: 1 },
       { player: 0, kind: 'unqueue', ids: [1], slot: -1 },
+      { player: 0, kind: 'unqueue', ids: [1, 2], x: 1024, y: 2048 },
+      { player: 0, kind: 'unqueue', ids: [1], target: 7 },
       { player: 0, kind: 'resume', ids: [1] },
     ];
     for (const c of ok) expect(commandOk(JSON.parse(JSON.stringify(c))), c.kind).toBe(true);

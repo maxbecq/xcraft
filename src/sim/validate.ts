@@ -23,7 +23,7 @@ const FIELDS: Record<string, Record<string, string>> = {
   arm: { weapon: 's' },
   evolve: {},
   cancel: { slot: 'n?' },
-  unqueue: { slot: 'n' },
+  unqueue: { slot: 'n?', x: 'n?', y: 'n?', target: 'n?' },
   unload: { unit: 'n?' },
   ability: { x: 'n?', y: 'n?', name: 's?' },
   trade: { sell: 's' },
@@ -48,6 +48,8 @@ export function commandOk(c: unknown, sandbox = false, replay = false): boolean 
   // One of a Pod's 8 places (addonSlots), and only for an add-on: the simulation checks that.
   if (c.kind === 'train' && c.slot !== undefined && !(int(c.slot) && c.slot >= 0 && c.slot < 8)) return false;
   if (c.kind === 'sandbox' && !SANDBOX_TOOLS.includes(c.tool as string)) return false;
+  // An order taken out of a list is named somehow: its place, its point or its target.
+  if (c.kind === 'unqueue' && c.slot === undefined && c.x === undefined && c.target === undefined) return false;
   // Both coordinates or neither (an aimed power).
   if ((c.x === undefined) !== (c.y === undefined)) return false;
   // Nothing more than the kind declares: a `queue` on an order without one would be read all the same (World.step).

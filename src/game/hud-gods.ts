@@ -90,17 +90,22 @@ export function updateGods(h: Hud): void {
   if (!bar) {
     bar = el('div', 'god-bar');
     document.body.append(bar);
-    bar.addEventListener('pointerdown', (ev) => {
+    // Pressed (pointer), or Entrée / Espace on the focused portrait (a click with no pointer: detail 0; Codex 29/11).
+    const act = (ev: Event) => {
       const id = Number((ev.target as HTMLElement).closest<HTMLElement>('[data-god]')?.dataset.god);
       const g = id ? h.world.entities.get(id) : undefined;
       if (!g || g.owner !== h.player) return;
-      ev.preventDefault();
+      if (ev.type === 'pointerdown') ev.preventDefault();
       const now = performance.now();
       if (press.id === id && now - press.at < DOUBLE_MS) h.focus(g.x / FP, g.y / FP);
       press = { id, at: now };
       h.audio.play('click');
       h.input.selected.clear();
       h.input.selected.add(id);
+    };
+    bar.addEventListener('pointerdown', act);
+    bar.addEventListener('click', (ev) => {
+      if ((ev as MouseEvent).detail === 0) act(ev);
     });
   }
   const views = godViews(h.world, h.player, seen, (m) => ultimatePct(h, m));
@@ -109,6 +114,9 @@ export function updateGods(h: Hud): void {
   const key = views.map((v) => `${v.type}${v.id}${pct(v.hp)}/${v.mana === undefined ? '' : pct(v.mana)}/${v.lvl}${v.state}${v.label}${v.spells.map((s) => +s.ready).join('')}/${v.ult ?? ''}${v.queue.join()}${pct(v.done)}${h.input.selected.has(v.id)}`).join('|');
   if (key === lastKey) return;
   lastKey = key;
+  // The bar is drawn again each tick: the portrait under the keyboard's focus keeps it.
+  const focused = (document.activeElement as HTMLElement | null)?.closest?.('.god-bar [data-god]') as HTMLElement | null;
+  const focusId = focused?.dataset.god;
   bar.innerHTML = views
     .map((v) => {
       const name = DEFS[v.type].name;
@@ -125,4 +133,5 @@ export function updateGods(h: Hud): void {
       </button>`;
     })
     .join('');
+  if (focusId) bar.querySelector<HTMLElement>(`[data-god="${focusId}"]`)?.focus();
 }

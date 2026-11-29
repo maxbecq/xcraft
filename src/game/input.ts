@@ -175,8 +175,10 @@ type TouchMode = 'pending' | 'pan' | 'box' | 'pinch' | 'held' | 'marking';
 /** Mouse and keyboard: selection, control groups and right-click orders for the local player. */
 export class Input {
   readonly selected = new Set<number>();
-  /** Ground point under the cursor, in world units. */
+  /** Ground point under the cursor, in world units (as at the cursor's last move: the view may have moved since). */
   hover: Vector3 | null = null;
+  /** The cursor's last place on the map (screen pixels), to find the ground under it again once the view moved. */
+  pointerAt: { x: number; y: number } | null = null;
   /** A finger was the last to touch the map, and where (screen pixels): it has no hover to aim with. */
   private touchy = false;
   get touching(): boolean {
@@ -259,6 +261,7 @@ export class Input {
       }
     });
     canvas.addEventListener('pointermove', (e) => {
+      this.pointerAt = { x: e.clientX, y: e.clientY };
       this.hover = this.groundAt(e.clientX, e.clientY);
       this.touchy = e.pointerType === 'touch';
       if (this.touchy) this.touchAt = { x: e.clientX, y: e.clientY };

@@ -232,6 +232,23 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
   return [Math.min(map.width * FP - FP / 2, Math.max(FP / 2, x)), Math.min(map.height * FP - FP / 2, Math.max(FP / 2, y))];
 }
 
+/** How far from an Espion (tiles, past its radius) a click still aims at it: the flyer is drawn above the ground (équilibreur 28/11). */
+const COULOIR_AIM = 3;
+
+/**
+ * The Couloir temporel's far end: the Espion nearest the point, of any side, within COULOIR_AIM of it, if it is one of
+ * the caster's own, alive, outside, and not the caster itself. The caster, an enemy Espion or an empty spot (an Espion
+ * dead since) aims at nothing (Codex 29/11: the nearest of ours anywhere on the map was taken instead).
+ */
+export function couloirEnd(this: World, e: Entity, x: number, y: number): Entity | undefined {
+  let best: Entity | undefined;
+  for (const o of this.entities.values()) {
+    if (o.type !== 'espion' || o.hp <= 0 || o.inside || dist(o.x, o.y, x, y) > o.radius + COULOIR_AIM * FP) continue;
+    if (!best || dist(o.x, o.y, x, y) < dist(best.x, best.y, x, y) || (dist(o.x, o.y, x, y) === dist(best.x, best.y, x, y) && o.id < best.id)) best = o;
+  }
+  return best && best !== e && best.owner === e.owner ? best : undefined;
+}
+
 export function castAt(this: World, e: Entity, name: string, x: number, y: number): boolean {
   [x, y] = onMap(this.map, x, y);
   const ab = spell(name, e.lvl);
@@ -328,15 +345,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     }
     if (!any) return false;
   } else if (name === 'couloir') {
-    // Couloir temporel (équilibreur 24/11): to another Espion of ours, any distance, for 30 s. The one nearest the
-    // point, anywhere on the map (équilibreur 28/11: a flyer drawn above the ground was missed by a click on it).
-    const other = [...this.entities.values()]
-      .filter((o) => o !== e && o.owner === e.owner && o.type === 'espion' && o.hp > 0 && !o.inside)
-      .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
-    if (!other) {
-      this.say(e.owner, 'Visez un autre de vos Espions.');
-      return true;
-    }
+    // Couloir temporel (équilibreur 24/11): to another Espion of ours, any distance, for 30 s; the one aimed at only
+    // (couloirEnd), else nothing is spent and no tunnel is touched (Codex 29/11).
+    const other = this.couloirEnd(e, x, y);
+    if (!other) return false;
     this.tunnels = this.tunnels.filter((t) => t.a !== e.id && t.b !== e.id && t.a !== other.id && t.b !== other.id);
     this.tunnels.push({ owner: e.owner, a: e.id, b: other.id, left: ticks(ab.duration), crossed: 0, supply: 0 });
   } else if (name === 'deflagration') {
