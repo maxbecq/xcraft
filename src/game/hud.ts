@@ -19,6 +19,7 @@ import { castUnderCursor, rapid, unqueueAt, unqueueLast } from './hud-orders';
 import { AlertLog } from './ergo';
 import { idleChip, showAlertRank, wireErgo } from './hud-ergo';
 import { updateGods } from './hud-gods';
+import { AimPreview } from './aim-preview';
 import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
@@ -123,6 +124,8 @@ export class Hud {
   /** Set by the game: a building model's top (world units), for the bubble above it. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
   readonly grid: PlaceGrid;
+  /** A spell's reach and area while it is aimed (game/aim-preview.ts). */
+  readonly aimView: AimPreview;
   /** What the grid's tiles were last drawn for: they are redrawn only when the cursor changes tile (or each second). */
   gridKey = '';
 
@@ -205,6 +208,7 @@ export class Hud {
     scene.add(this.ghost);
     this.pose = new PoseConfirm(scene, map);
     this.grid = new PlaceGrid(scene, map);
+    this.aimView = new AimPreview(scene, map);
     makePinUi(this);
     wireErgo(this, this.panel);
 
@@ -526,6 +530,7 @@ export class Hud {
     if (this.alt) updateAlt(this);
     else leaveAlt(this);
     updateGhost(this);
+    this.aimView.update(this);
     showEnd(this);
     this.tuck();
   }
