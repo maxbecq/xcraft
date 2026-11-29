@@ -423,7 +423,7 @@ export class Grid {
     return this.findPathFrom([sy * w + sx], [gy * w + gx], 2 * sx + 1, 2 * sy + 1, 2 * gx + 1, 2 * gy + 1, climb);
   }
 
-  /** The start tile the last findPathFrom's path leaves from (one of its `starts`). */
+  /** The start tile the last findPathFrom's path leaves from (one of its `starts`); -1 once a caller lends a path. */
   pathStart = 0;
 
   /**
@@ -507,18 +507,18 @@ export class Grid {
   }
 
   /**
-   * Breadth-first from a tile, over the steps findPath takes: the tiles `door` accepts among those the fewest steps
+   * Breadth-first from tiles (all a body on an edge touches), over the steps findPath takes: the tiles `door` accepts among those the fewest steps
    * away, or [] when it reaches none; `flood` then holds every tile it reached (the start's whole region). One search
    * whatever the doors: aiming a path at each in turn flooded that region once per door out of reach.
    */
-  nearestDoors(sx: number, sy: number, door: (i: number) => boolean, flood?: number[]): number[] {
+  nearestDoors(starts: number[], door: (i: number) => boolean, flood?: number[]): number[] {
     const w = this.width;
     const n = w * this.height;
     if (this.seen.length !== n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(n), new Int32Array(n), new Int32Array(n), new Int32Array(n)];
     const run = ++this.search;
     const { seen, steps, blocked } = this;
-    let layer = [sy * w + sx];
-    seen[layer[0]] = run;
+    let layer = [...starts];
+    for (const s of layer) seen[s] = run;
     while (layer.length) {
       const found = layer.filter(door);
       if (found.length) return found;

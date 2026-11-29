@@ -372,3 +372,72 @@ describe('a group teleported onto a cliff edge', () => {
     expect([a.x, a.y]).toEqual([b.x, b.y]);
   });
 });
+
+/**
+ * Codex 122a review 3 (2026-11-29): scenes with buildings, turned with their footprints, from the four quarter turns:
+ * the same outcome turned back, never more searches than origin/main (counts measured there, by rotation).
+ */
+type Placed = [type: string, owner: number, x: number, y: number];
+function staged(q: number, n: number, buildings: Placed[], units: Placed[]) {
+  const w = new World(turnedMap(q, () => false, n), 2);
+  const b = buildings.map(([type, owner, x, y]) => {
+    const [tx, ty] = rotateFootprint(n, x, y, (DEFS[type] as BuildingDef).size, q);
+    return w.spawn(type, owner, tx * FP, ty * FP);
+  });
+  const u = units.map(([type, owner, x, y]) => w.spawn(type, owner, ...turnPoint(Math.round(x * FP), Math.round(y * FP), q, n)));
+  const find = vi.spyOn(w.grid, 'findPathFrom' in w.grid ? ('findPathFrom' as 'findPath') : 'findPath');
+  return { w, b, u, find, back: (x: number, y: number) => turnPoint(x, y, (4 - q) % 4, n) };
+}
+describe('a move from a tile edge among buildings (Codex 122a review 3)', () => {
+  it('lets a Légionnaire on a Conseil\'s side strike a Forge from the four quarter turns', () => {
+    const MAIN = [1, 1, 1, 22];
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, b, u, find } = staged(q, 24, [['conseil', 0, 8, 8], ['forge', 1, 6, 11]], [['legionnaire', 0, 11, 12]]);
+      w.step([{ player: 0, kind: 'smart', ids: [u[0].id], x: b[1].x, y: b[1].y, target: b[1].id }]);
+      let first = -1;
+      while (w.tick < 240 && first < 0) {
+        w.step([]);
+        if (w.shots.some((s) => s.id === u[0].id && s.x2 === b[1].x && s.y2 === b[1].y)) first = w.tick;
+      }
+      return { first, calls: find.mock.calls.length };
+    });
+    for (const r of runs) expect(r.first).toBeGreaterThan(0);
+    for (const r of runs.slice(1)) expect(r.first).toBe(runs[0].first);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(MAIN[q]));
+  });
+
+  it.each([
+    // A path of 15 tiles from the cheaper side, one of the two touched tiles under a Forge: still lent.
+    ['by a Forge', [20, 19], [[20, 20.5], [19.5, 19.5]], [4.5, 20.5], [1, 1, 2, 2]],
+    // Lent from an edge to a Serf two and a half tiles off: by every turn, not by floor's two.
+    ['to a Serf off the edge', [22, 15], [[15, 15.5], [17.5, 17.5]], [32.5, 12.5], [2, 2, 2, 2]],
+  ] as const)('lends two Serfs one road %s from the four quarter turns', (_, forge, from, to, main) => {
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find, back } = staged(q, 40, [['forge', 1, forge[0], forge[1]]], from.map(([x, y]): Placed => ['serf', 0, x, y]));
+      const [gx, gy] = turnPoint(Math.round(to[0] * FP), Math.round(to[1] * FP), q, 40);
+      w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: gx, y: gy }]);
+      const track: [number, number][] = [];
+      while (w.tick < ticks(10)) {
+        w.step([]);
+        if (w.tick % ticks(0.5) === 0) for (const e of u) track.push(back(e.x, e.y));
+      }
+      return { track, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect(r.track).toEqual(runs[0].track);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
+  });
+
+  it('sends a Serf round a Forge to its field the same way from the four quarter turns', () => {
+    const MAIN = [1, 2, 2, 1];
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find } = staged(q, 24, [['forge', 0, 8, 8]], [['serf', 0, 10.5, 11]]);
+      const [fx, fy] = turnTile(8, 7, q, 24);
+      const field = w.spawn('minerai', -1, fx * FP, fy * FP);
+      w.step([{ player: 0, kind: 'smart', ids: [u[0].id], x: field.x, y: field.y, target: field.id }]);
+      while (w.tick < 120 && (u[0].order as { phase?: string } | null)?.phase !== 'mine') w.step([]);
+      return { at: w.tick, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect(r.at).toBe(runs[0].at);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(MAIN[q]));
+  });
+});
