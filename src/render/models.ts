@@ -1111,11 +1111,19 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
         const isdaris = !!d && 'faction' in d && d.faction !== 'humains'; // Isdaris and Z
         const amount = type.startsWith('minerai') || type === 'puits' ? 0 : (d?.kind === 'unit' ? 0.35 : 1) * (isdaris ? 0.15 : 1);
+        const rim = d?.kind === 'unit' ? 0.45 : 0.22;
+        // The Dieux's and the Isdaris units' plain parts merged before their materials get their shader hooks (a god
+        // once rigged).
+        const dieux = !!d && 'faction' in d && d.faction === 'dieux';
+        if (dieux || (isdaris && d.faction === 'isdaris' && d.kind === 'unit')) {
+          if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+          mergeBlender(gltf.scene, d.kind, amount, rim);
+        }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
         // Bright silhouette edges on everything but mineral fields, stronger on units.
-        if (!type.startsWith('minerai')) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, d?.kind === 'unit' ? 0.45 : 0.22));
+        if (!type.startsWith('minerai')) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, rim));
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
-        if (RIGS[type] && d?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+        if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
         await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {
@@ -1512,6 +1520,9 @@ function mergeByMaterial(group: Object3D): void {
 }
 
 const surfaceMaterials = new Map<string, MeshStandardMaterial>();
+/** A material oneSurface can carry in vertex attributes: a colour, roughness, metalness and glow, nothing more. */
+const plain = (m: Material | Material[]): m is MeshStandardMaterial =>
+  m instanceof MeshStandardMaterial && !m.map && !m.normalMap && !m.emissiveMap && !m.roughnessMap && !m.metalnessMap && !m.aoMap && !m.alphaMap && !m.transparent && m.visible && !Object.hasOwn(m, 'onBeforeCompile');
 /**
  * A copy of the material keeps its shader and program key: a clone drops them, and a building site's cut copies
  * (units.ts, prewarm.ts) then lost each vertex's colour, roughness, metalness and glow. Copies of copies too.
@@ -1531,9 +1542,9 @@ function carryShader<M extends Material>(m: M): M {
  * models sharing one material, which `dress` gives its shader hooks (weathering, rim) once.
  */
 export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshStandardMaterial) => void): Mesh | undefined {
-  const plain = (m: Material | Material[]): m is MeshStandardMaterial =>
-    m instanceof MeshStandardMaterial && !m.map && !m.normalMap && !m.emissiveMap && !m.roughnessMap && !m.metalnessMap && !m.aoMap && !m.alphaMap && !m.transparent && m.visible && !Object.hasOwn(m, 'onBeforeCompile');
-  if (parts.length < 2 || !parts.every(([o]) => !(o instanceof SkinnedMesh) && plain(o.material))) return undefined;
+  // Skins merge only bound to one skeleton (a god's made-up one, godrig.ts procRig): its bones move each vertex as before.
+  const skeleton = parts[0]?.[0] instanceof SkinnedMesh ? parts[0][0].skeleton : undefined;
+  if (parts.length < 2 || !parts.every(([o]) => plain(o.material) && (o instanceof SkinnedMesh ? o.skeleton === skeleton : !skeleton))) return undefined;
   const geos = parts.map(([o, matrix]) => {
     const m = o.material as MeshStandardMaterial;
     let g = o.geometry.clone().applyMatrix4(matrix);
@@ -1544,9 +1555,10 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
     const color = new Float32Array(n * 3);
     const surface = new Float32Array(n * 4);
     const glow = m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray();
+    const weathers = m.emissive.getHex() === 0 ? 1 : 0; // weather() leaves a lit material alone
     for (let i = 0; i < n; i++) {
       color.set([m.color.r * (vc ? vc.getX(i) : 1), m.color.g * (vc ? vc.getY(i) : 1), m.color.b * (vc ? vc.getZ(i) : 1)], i * 3);
-      surface.set([m.roughness, m.metalness, 0, 0], i * 4);
+      surface.set([m.roughness, m.metalness, weathers, 0], i * 4);
     }
     const out = new BufferGeometry();
     out.setAttribute('position', g.getAttribute('position'));
@@ -1554,6 +1566,7 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
     out.setAttribute('color', new BufferAttribute(color, 3));
     out.setAttribute('aSurface', new BufferAttribute(surface, 4));
     out.setAttribute('aGlow', new BufferAttribute(new Float32Array(n * 3).map((_, i) => glow[i % 3]), 3));
+    if (skeleton) for (const name of ['skinIndex', 'skinWeight']) out.setAttribute(name, g.getAttribute(name));
     return out;
   });
   const geo = mergeGeometries(geos);
@@ -1574,13 +1587,26 @@ export function oneSurface(parts: [Mesh, Matrix4][], key = '', dress?: (m: MeshS
       sh.fragmentShader = `varying vec4 vSurface;\nvarying vec3 vGlow;\n${sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vSurface.x;')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurface.y;')
+        // The family's weathering (dress) only on the parts it would have worn it on.
+        .replace(/\* weatherAmount\b/g, '* weatherAmount * vSurface.z')
         // The glow times the material's colour (white): a corpse's grey copy (views.ts toCorpse) dims it with the rest.
         .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive + vGlow * diffuse;')}`;
     };
     material.customProgramCacheKey = () => `surface-${prevKey()}`;
     surfaceMaterials.set(`${key}${side}`, carryShader(material));
   }
-  const mesh = new Mesh(geo, material);
+  let mesh: Mesh;
+  if (skeleton) {
+    const first = parts[0][0] as SkinnedMesh;
+    const skin = new SkinnedMesh(geo, material);
+    skin.bindMode = first.bindMode;
+    skin.bind(skeleton, first.bindMatrix);
+    Object.assign(skin.userData, first.userData);
+    skin.computeBoundingBox();
+    skin.computeBoundingSphere();
+    skin.boundingSphere!.radius *= 1.3; // limbs swing out of the rest pose, as procRig widens its skins
+    mesh = skin;
+  } else mesh = new Mesh(geo, material);
   mesh.castShadow = parts.some(([o]) => o.castShadow);
   mesh.receiveShadow = parts.some(([o]) => o.receiveShadow);
   return mesh;
@@ -1601,6 +1627,23 @@ function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: Me
   if (!one) return;
   for (const o of meshes) o.removeFromParent();
   group.add(one);
+}
+
+/**
+ * A Blender Dieux model's or Isdaris unit's plain parts (oneSurface) as one mesh at its origin, weathered and rimmed as
+ * the loader did each material (the glowing parts unweathered, as weather() left them). A god's skins, after procRig,
+ * merge on its skeleton: the Nain's 31 parts, Thor's 17 materials, a Protecteur's 12, a Béhémoth's 6 come to a few
+ * draws. The team's parts, the textured and the see-through ones stay apart.
+ */
+function mergeBlender(scene: Object3D, kind: string, amount: number, rim: number): void {
+  scene.updateMatrixWorld(true);
+  const into = scene.matrixWorld.clone().invert();
+  const meshes: Mesh[] = [];
+  scene.traverse((o) => o instanceof Mesh && !o.children.length && plain(o.material) && !/^team|^tag$|^meshy$/.test(o.material.name) && meshes.push(o));
+  const one = oneSurface(meshes.map((o) => [o, into.clone().multiply(o.matrixWorld)]), `blender-${kind}`, (m) => (weather(m, amount), rimLight(m, rim)));
+  if (!one) return;
+  for (const o of meshes) o.removeFromParent();
+  scene.add(one);
 }
 
 /**
