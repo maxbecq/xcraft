@@ -1,4 +1,4 @@
-import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, CLASSES, DEFS, FACTIONS, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
 import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
@@ -76,22 +76,20 @@ const NATURAL_RESERVE = 400;
  */
 const SCOUT: 'none' | 'worker' | 'spy' = 'worker';
 const SCOUT_FIRST = 1.5;
-/** The wave's power against its peak: it holds below WAVE_SCARED, fights on again above WAVE_BRAVE; from minute WAVE_TO_THE_END it fights to the end. */
-const WAVE_SCARED = 0.75;
-const WAVE_BRAVE = 0.9;
-const WAVE_TO_THE_END = 15;
-/** After a wave beaten (result below 0.8): the next one only 1.33 times as strong, for twice WAVE_REST seconds. */
-const WAVE_REST = 120;
 /** Minutes the read the army's shares follow is kept (scout). */
 const COUNTER_LOCK = 8;
 /** Research costs at most half the bank, or this much (research). */
 const TECH_FLOOR = 600;
 const SCOUT_EVERY = 2.5;
+/** Workers mining far from every base before soldiers guard them, and soldiers at most for it. */
+const REMOTE_MINERS = 3;
+const ESCORTS = 4;
 const SCOUT_STOP = 60;
 /** Spies that tour in the 'spy' variant. */
 const SPIES = ['zespion', 'espion', 'corbeau'];
 /** Each team's target base (building id, by team), shared by its AIs (by world). */
-const focuses = new WeakMap<World, Map<number, number>>();
+// Global key: two copies of this module (a frozen AI against a candidate in the measures) share their team's target.
+const focuses: WeakMap<World, Map<number, number>> = ((globalThis as Record<symbol, unknown>)[Symbol.for('xcraft.ai.focus')] ??= new WeakMap()) as WeakMap<World, Map<number, number>>;
 export const teamFocus = (w: World) => focuses.get(w) ?? focuses.set(w, new Map()).get(w)!;
 /**
  * Extra cost of an enemy another team already targets (free-for-all), worth 30 tiles of road: without it, the
@@ -99,6 +97,19 @@ export const teamFocus = (w: World) => focuses.get(w) ?? focuses.set(w, new Map(
  * and the two others are left alone.
  */
 const GANG_UP = (30 * FP) / 20;
+/**
+ * The AI's own settings the local search plays with (scripts/arena.test.ts, ARENA_SET), by camp: none is a balance
+ * number.
+ * - waveScared, waveBrave, waveToTheEnd: the wave's power against its peak: it holds below waveScared, fights on again
+ *   above waveBrave; from minute waveToTheEnd it fights to the end (watch).
+ * - waveRest: after a wave beaten (result below 0.8), the next one only 1.33 times as strong, for twice as many seconds.
+ * - rejoin: reinforcements for a wave out leave home this many at a time (fewer only when nothing more will come).
+ * - stray: wave members farther than this from the wave's body, and behind it, join the body before the target (tiles).
+ * - gangUp: GANG_UP's share (1: as it is).
+ */
+export interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number }
+const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15, waveRest: 120, rejoin: 4, stray: 12, gangUp: 1 };
+export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS } };
 /**
  * Isdaris extensions the AI researches, in order: ground vehicles, druides, then flyers. Each waits for its host,
  * so the Laboratoire (Portail) comes first until the Psycho-assembleur stands, whose vehicles then go first.
@@ -180,7 +191,10 @@ export class AI {
   /** When an armed enemy flyer was last seen. */
   private airSeen = 0;
   /** Soldiers sent in the current attack wave. */
+  private readonly k: Knobs;
   private wave = new Set<number>();
+  /** Soldiers guarding the workers that mine far from every base (escort). */
+  private guards = new Set<number>();
   /** The enemy gun between our idle workers and the fields left (backlog 136), the waves' target until it falls. */
   private blocker: number | undefined;
   /** Isdaris: a Couloir temporel asked for, the reinforcements to send through once it is open (until `until`). */
@@ -280,6 +294,7 @@ export class AI {
    */
   constructor(private readonly world: World, readonly player: number, private plan: Plan = BIOBALL, level = 'normal', opts: { seed?: number; strategy?: string; strategies?: boolean; legacy?: boolean; doctrine?: Doctrine } = {}) {
     this.faction = FACTIONS[world.players[player].faction];
+    this.k = KNOBS[world.players[player].faction];
     const faction = world.players[player].faction;
     const seed = opts.seed ?? hash(world.players.map((p) => p.faction).join(','), world.map.width, world.map.height);
     const legacy = opts.legacy ?? !(opts.strategies || opts.strategy || ON_BY_DEFAULT.includes(faction));
@@ -436,6 +451,8 @@ export class AI {
     this.godsJoin(ctx);
     this.summon(ctx);
     this.watch(ctx);
+    // Before muster: the escorts are kept out of the waves (danger: as muster found it last turn).
+    this.escort(ctx);
     this.muster(ctx);
     this.cast(ctx);
     this.withdraw(ctx);
@@ -1649,7 +1666,8 @@ export class AI {
       for (const g of home1) this.wave.delete(g.id);
       if (home1.length) ctx.out.push({ player: this.player, kind: 'move', ids: home1.map((g) => g.id), x: ctx.rally.x, y: ctx.rally.y });
     }
-    let atHome = army.filter((u) => !this.wave.has(u.id));
+    // Not the escorts of workers mining far from every base (escort calls them home when a raid outmatches the base).
+    let atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
     // Our base first; else a teammate's base under attack, which the army at home goes to help.
     const allied = [...w.entities.values()].filter((b) => b.def.kind === 'building' && b.owner !== this.player && b.owner >= 0 && !w.hostile(b.owner, this.player));
     // Dieux: their esprits at work count as the base too (raids killed them by waves, up to 33 in a game, while the
@@ -1807,6 +1825,38 @@ export class AI {
   }
 
   /**
+   * Workers mining far from every base (their bases mined out, backlog 136) get a few soldiers from home to guard their
+   * fields: alone on the road, raids killed them. Called home when a raid outmatches the base or the miners are back.
+   */
+  private escort(ctx: Turn): void {
+    const { w, serfs, buildings, army } = ctx;
+    for (const id of this.guards) if (!w.entities.get(id) || this.wave.has(id)) this.guards.delete(id);
+    const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
+    const fields = this.easy || this.danger || !bases.length ? [] : serfs.flatMap((s) => {
+      const f = s.order?.kind === 'gather' ? w.entities.get(s.order.target) : undefined;
+      return f && !this.byBase(f, bases) ? [f] : [];
+    });
+    if (fields.length < REMOTE_MINERS) {
+      const home = [...this.guards].map((id) => w.entities.get(id)!).filter((u) => dist(u.x, u.y, ctx.rally.x, ctx.rally.y) > 6 * FP);
+      if (home.length) ctx.out.push({ player: this.player, kind: 'move', ids: home.map((u) => u.id), x: ctx.rally.x, y: ctx.rally.y });
+      this.guards.clear();
+      return;
+    }
+    // The field with the most others mined round it: the guard's post.
+    let post = fields[0];
+    let most = 0;
+    for (const f of fields) {
+      const n = fields.filter((o) => dist(o.x, o.y, f.x, f.y) <= 8 * FP).length;
+      if (n > most) [post, most] = [f, n];
+    }
+    const need = Math.min(ESCORTS, Math.ceil(fields.length / 4));
+    const free = army.filter((u) => !!w.weapon(u) && !this.wave.has(u.id) && !this.guards.has(u.id) && u.order?.kind !== 'attack').sort((a, b) => dist(a.x, a.y, post.x, post.y) - dist(b.x, b.y, post.x, post.y) || a.id - b.id);
+    for (const u of free.slice(0, Math.max(0, need - this.guards.size))) this.guards.add(u.id);
+    const go = [...this.guards].map((id) => w.entities.get(id)!).filter((u) => dist(u.x, u.y, post.x, post.y) > 4 * FP && u.order?.kind !== 'attack' && !(u.order?.kind === 'attackMove' && (!!u.order.target || dist(u.order.x, u.order.y, post.x, post.y) < 3 * FP)));
+    if (go.length) ctx.out.push({ player: this.player, kind: 'attack', ids: go.map((u) => u.id), x: post.x, y: post.y });
+  }
+
+  /**
    * Doctrine, for the soldiers at home ready to go: no wave before the strategy's minute, a new wave only when its
    * power is `engage` times the enemy army known, reinforcements for a wave out only `regroup` at a time. Not when
    * nothing more will come (no income, nothing to pay, supply full): then whatever is left goes.
@@ -1819,11 +1869,14 @@ export class AI {
     if ((d === LEGACY && !humans) || this.easy) return true;
     if (humans) this.knowFoes();
     const last = ctx.supply.used >= 190 || (this.starved(ctx.buildings, ctx.p.minerals) && !this.affordable(ctx));
-    if (last || ctx.minute >= 25) return true;
-    if (this.wave.size > 0) return atHome.length >= d.regroup;
+    if (last) return true;
+    // Reinforcements for a wave out go REJOIN at a time, at any minute (backlog 136: late in the game, from minute 25,
+    // each soldier out of production went alone and died one by one under the enemy's Orbes plasma).
+    if (this.wave.size > 0) return atHome.length >= Math.max(this.k.rejoin, d.regroup);
+    if (ctx.minute >= 25) return true;
     // Beaten (watch): 1.33 times its power, for twice the rest (then whatever the army is: it may never get there).
     const ready = atHome.filter((u) => !!this.world.weapon(u));
-    if (this.lastResult < 0.8 && this.lastPower > 0 && this.world.tick - this.waveOver < ticks(2 * WAVE_REST) && this.power(ready.map((u) => [u.hp + u.shield, this.dps(u)])) < 1.33 * this.lastPower) return false;
+    if (this.lastResult < 0.8 && this.lastPower > 0 && this.world.tick - this.waveOver < ticks(2 * this.k.waveRest) && this.power(ready.map((u) => [u.hp + u.shield, this.dps(u)])) < 1.33 * this.lastPower) return false;
     // Before the strategy's minute, only to strike back at a raid just beaten off (« Siège » waited for minute 11 while
     // the Humans' raids wore its army down one socle at a time, and the wave never left).
     if (ctx.minute < (this.strategy.attackMinute ?? 0) && this.world.tick - this.repelled >= ticks(60)) return false;
@@ -2106,7 +2159,7 @@ export class AI {
     this.peak = Math.max(this.peak, now);
     // Late (minute WAVE_TO_THE_END, or supply full): the waves fight to the end (called back at 70 %, four AIs went to
     // and fro for 50 minutes).
-    if (ctx.minute >= WAVE_TO_THE_END || ctx.supply.used >= 190) {
+    if (ctx.minute >= this.k.waveToTheEnd || ctx.supply.used >= 190) {
       this.scared = false;
       return;
     }
@@ -2114,7 +2167,7 @@ export class AI {
     const ids = units.map((u) => u.id);
     // No call-back of the whole wave below 70 % (the groups badly outmatched fall back on their own, withdraw): the
     // games of the slow tests went from 210 to 243 minutes in all, AIs going to and fro.
-    if (!this.scared && ratio < WAVE_SCARED) {
+    if (!this.scared && ratio < this.k.waveScared) {
       // A few tiles back toward home, fighting what follows.
       this.scared = true;
       this.scaredAt = w.tick;
@@ -2124,10 +2177,10 @@ export class AI {
       const cy = Math.trunc(units.reduce((a, u) => a + u.y, 0) / units.length - hy) + hy;
       const d = dist(cx, cy, ctx.home.x, ctx.home.y) || 1;
       ctx.out.push({ player: this.player, kind: 'attack', ids, x: Math.trunc(cx - hx + ((ctx.home.x - cx) * 5 * FP) / d) + hx, y: Math.trunc(cy - hy + ((ctx.home.y - cy) * 5 * FP) / d) + hy });
-    } else if (this.scared && ratio > WAVE_BRAVE) this.scared = false;
+    } else if (this.scared && ratio > this.k.waveBrave) this.scared = false;
     // Scared for WAVE_REST / 4 seconds with no reinforcement to lift it: on again, at what it has (held for good, the
     // game never ended).
-    else if (this.scared && w.tick - this.scaredAt >= ticks(WAVE_REST / 4)) {
+    else if (this.scared && w.tick - this.scaredAt >= ticks(this.k.waveRest / 4)) {
       this.scared = false;
       this.peak = now;
     }
@@ -2187,9 +2240,21 @@ export class AI {
       if (dist(cx, cy, this.via.x, this.via.y) < VIA_REACHED) this.via = null;
     }
     const goal = this.via ?? target;
+    // Stragglers (reinforcements, the slow) far behind the wave's body join it first, fighting on the way, instead of
+    // walking alone to the target (backlog 136: one by one under the enemy's Orbes plasma).
+    const strays = new Set<number>();
+    const body = this.body(front.filter((u) => !!w.weapon(u)));
+    if (goal && body) {
+      const toGoal = dist(body.x, body.y, goal.x, goal.y);
+      const lost = front.filter((u) => !kiters.has(u.id) && !!w.weapon(u) && dist(u.x, u.y, body.x, body.y) > this.k.stray * FP && dist(u.x, u.y, goal.x, goal.y) > toGoal);
+      for (const u of lost) strays.add(u.id);
+      // Not one fighting (a new order would reset its fight), nor one already on its way to the body.
+      const send = lost.filter((u) => u.order?.kind !== 'attack' && !(u.order?.kind === 'attackMove' && (!!u.order.target || dist(u.order.x, u.order.y, body.x, body.y) < 5 * FP)));
+      if (send.length) ctx.out.push({ player: this.player, kind: 'attack', ids: send.map((u) => u.id), x: body.x, y: body.y });
+    }
     // Also those still walking to an old target's spot, which may never be reached (below a cliff): the target moved on.
     const stale = (u: Entity) => !!goal && u.order?.kind === 'attackMove' && !u.order.target && dist(u.order.x, u.order.y, goal.x, goal.y) > 10 * FP;
-    const waiting = waveUnits.filter((u) => !kiters.has(u.id) && !!w.weapon(u) && (!u.order || u.order.kind === 'move' || stale(u)));
+    const waiting = waveUnits.filter((u) => !kiters.has(u.id) && !strays.has(u.id) && !!w.weapon(u) && (!u.order || u.order.kind === 'move' || stale(u)));
     if (goal && target && waiting.length) ctx.out.push({ player: this.player, kind: 'attack', ids: waiting.map((u) => u.id), x: goal.x, y: goal.y });
     // Unarmed members (the Z Espion, socles with the Réparateur or the Accumulateur) are left home by an attack order
     // (the simulation gives it to armed units only): they follow the armed front, its Balise and kits with it.
@@ -2203,6 +2268,18 @@ export class AI {
     }
   }
 
+
+  /** The wave's body: the armed member with the most others within 6 tiles, and the centre of those (at least REJOIN). */
+  private body(armed: Entity[]): { x: number; y: number } | undefined {
+    let best: Entity[] = [];
+    for (const u of armed) {
+      const near = armed.filter((o) => dist(o.x, o.y, u.x, u.y) <= 6 * FP);
+      if (near.length > best.length) best = near;
+    }
+    if (best.length < this.k.rejoin) return undefined;
+    const [hx, hy] = [(this.world.map.width * FP) / 2, (this.world.map.height * FP) / 2];
+    return { x: Math.trunc(best.reduce((s, u) => s + u.x, 0) / best.length - hx) + hx, y: Math.trunc(best.reduce((s, u) => s + u.y, 0) / best.length - hy) + hy };
+  }
 
   /**
    * Centre of a group of our wave, far from home, whose hp and shields are less than a third of those of the
@@ -2314,7 +2391,7 @@ export class AI {
     // Fewer than a wave against enemies we know of: never.
     const armed = atHome.filter((u) => !!this.world.weapon(u));
     const ours = this.power(armed.map((u) => [u.hp + u.shield, this.dps(u)]));
-    if (known === 0) return this.waves > 0 && (this.wave.size > 0 || armed.length * 2 >= this.plan.wave) && ours > 0 && ours >= 3 * this.power(this.enemySoldiers().map((e) => [e.hp + e.shield, this.dps(e)]));
+    if (known === 0) return this.waves > 0 && (this.wave.size > 0 ? armed.length >= this.k.rejoin : armed.length * 2 >= this.plan.wave) && ours > 0 && ours >= 3 * this.power(this.enemySoldiers().map((e) => [e.hp + e.shield, this.dps(e)]));
     return atHome.length >= this.plan.wave && ours >= 3 * known;
   }
 
@@ -3367,7 +3444,7 @@ export class AI {
       if (kin(b, FACTIONS[w.players[b.owner].faction].hq)) defence /= 2;
       let targeted = 0;
       for (const [t, id] of focus) if (t !== team && w.entities.get(id)?.owner === b.owner) targeted++;
-      const cost = defence + dist(b.x, b.y, home.x, home.y) / 20 + targeted * GANG_UP;
+      const cost = defence + dist(b.x, b.y, home.x, home.y) / 20 + targeted * GANG_UP * this.k.gangUp;
       if (cost < best) [pick, best] = [b, cost];
     }
     if (pick) focus.set(team, pick.id);

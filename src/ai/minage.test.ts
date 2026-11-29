@@ -28,6 +28,21 @@ describe('AI, bases mined out (backlog 136)', () => {
     }
   }, 60_000);
 
+  it('sends a few soldiers to guard the workers mining far from every base', () => {
+    const w = createMatch(['humains', 'humains'], undefined, 'carrefour');
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.humains.hq)!;
+    mineOut(w, [[home.tx, home.ty]]);
+    const ai = new AI(w, 0);
+    // The soldiers come once the workers are on their way to the far fields.
+    while (w.tick < ticks(10)) w.step(ai.think());
+    for (let i = 0; i < 6; i++) w.spawn('phalangiste', 0, home.x + (6 + (i % 3)) * FP, home.y + 6 * FP + Math.floor(i / 3) * FP);
+    while (w.tick < ticks(75)) w.step(ai.think());
+    const fields = [...w.entities.values()].filter((e) => e.owner === 0 && e.order?.kind === 'gather').map((e) => w.entities.get((e.order as { target: number }).target)!).filter(Boolean);
+    expect(fields.length).toBeGreaterThanOrEqual(3);
+    const soldiers = [...w.entities.values()].filter((e) => e.owner === 0 && e.type === 'phalangiste');
+    expect(soldiers.some((u) => fields.some((f) => dist(u.x, u.y, f.x, f.y) < 8 * FP))).toBe(true);
+  }, 60_000);
+
   it('expands to a site outside its own list once every listed site is mined out', () => {
     const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
     const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.humains.hq)!;
