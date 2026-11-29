@@ -1,5 +1,5 @@
 /** Building placement: the ghost and the grid under the cursor, and on a touch screen the pinned footprint with ✓ and ✕. */
-import { type MeshBasicMaterial, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, DEFS, OBSERVATION, raises, spell, type UnitDef } from '../data';
 import { heightAt } from '../map';
@@ -178,7 +178,7 @@ export function updateGhost(h: Hud): void {
   else if (touch && !h.pin) h.pin = h.input.aim()?.clone() ?? null;
   const g = placing ? (touch ? h.pin : h.input.aim()) : h.input.hover;
   const spot = placing && g ? spotAt(h, placing, g) : null;
-  h.ghost.visible = !!spot;
+  if (!spot) h.ghost.hide();
   h.pinUi.hidden = !(touch && spot);
   if (touch && spot && h.placing) {
     // Just below the footprint's corner nearest the camera (it looks from +x +y), kept on screen.
@@ -216,11 +216,9 @@ export function updateGhost(h: Hud): void {
   h.grid.footprint(spot[0], spot[1], size, ok, addon);
   const reason = ok ? '' : well ? 'Puits d’énergie déjà pris' : room === null ? 'Pas de place pour l’extension du Pod' : whyNot(h.world, placing, spot[0], spot[1], h.player);
   placeHint(h, placing, spot, reason);
-  (h.ghost.material as MeshBasicMaterial).color.set(ok ? 0x55ff66 : 0xff4444);
-  h.ghost.scale.set(size, 1, size);
   const cx = spot[0] + size / 2;
   const cz = spot[1] + size / 2;
-  h.ghost.position.set(cx, heightAt(h.map, cx, cz) + 0.15, cz);
+  h.ghost.show(placing, cx, heightAt(h.map, cx, cz), cz, ok, performance.now());
 }
 
 /** An aimed spell's cursor: its zone's size and shape under it (the balancer, 2026-11-22), a circle of its radius. */
