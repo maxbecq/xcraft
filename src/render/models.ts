@@ -222,9 +222,11 @@ export function owned<T extends { userData: Record<string, unknown> }>(x: T): T 
 /** How a held prop sits: a gun at the hip (rifle), a staff upright (pole), a jackhammer (drill), or a pole arm held in
  * both hands, the right one back on the shaft and the left one forward (hast: the Belluaire's trident). */
 type Grip = 'rifle' | 'pole' | 'drill' | 'hast';
-export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string }> = {
+export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number }> = {
   auxiliaire: { height: 0.86, weapon: 'fusil', grip: 'rifle' },
-  serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true }, // puny next to the soldiers; a wicker basket on its back
+  // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
+  // the team's colour.
+  serf: { height: 0.72, weapon: 'piqueur', grip: 'drill', basket: true, rim: 0 }, // puny next to the soldiers; a wicker basket on its back
   legionnaire: { height: 0.95, weapon: 'scie', grip: 'pole', shield: 'scutum' }, // a scutum on the left arm, in the team's colour
   soigneur: { height: 0.86, weapon: 'cristal', grip: 'pole' }, // a monk's staff, its cyan crystal up
   alchimiste: { height: 0.86 }, // empty-handed: it throws its flasks from the right hand
@@ -278,7 +280,7 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
  * Repaints the texture's blue team stripes in the team colour, with a faint glow. `vivid` lifts
  * dull rust-and-dust textures (Human buildings): more saturation and light, so they read on the ground.
  */
-function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false): MeshStandardMaterial {
+function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number): MeshStandardMaterial {
   const m = source.clone();
   const team = new Color(color);
   m.userData.teamColor = team;
@@ -341,7 +343,10 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
   // Units glow in their team colour along the silhouette, so sides read at a glance in a melee. Human soldiers
   // are at 0.3: at 1.0 a bright blue outline ran round every figure and vehicle, which read as dirty from afar.
   // The Dieux keep 1.0: on their white marble (the Minotaure) it is most of their team colour.
-  if (unit) rimLight(m, shiny ? (human ? 0.3 : 1.0) : 0.5, team.toArray());
+  if (unit) {
+    const strength = unitRim ?? (shiny ? (human ? 0.3 : 1.0) : 0.5);
+    if (strength > 0) rimLight(m, strength, team.toArray());
+  }
   else rimLight(m, rim);
   return m;
 }
@@ -1078,7 +1083,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             rigged.set(type, {
               scene: share(gltf.scene),
               clips: gltf.animations,
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type), false, isHuman(type)))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type), false, isHuman(type), character.rim))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
