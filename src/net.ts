@@ -599,11 +599,17 @@ export class Rate {
 export const CONFIRM_MS = 1000;
 export class Twice {
   private noted = NaN;
-  /** Called at each watch: `due`, the deadline is passed as things stand. True once that is confirmed. */
-  sure(due: boolean, now: number): boolean {
+  private wait = CONFIRM_MS;
+  /**
+   * Called at each watch: `due`, the deadline is passed as things stand. True once that is confirmed, `confirm` ms
+   * (as asked by the watch that noted it) or more later.
+   */
+  sure(due: boolean, now: number, confirm = CONFIRM_MS): boolean {
     if (!due) this.noted = NaN;
-    else if (Number.isNaN(this.noted)) this.noted = now;
-    else return now - this.noted >= CONFIRM_MS;
+    else if (Number.isNaN(this.noted)) {
+      this.noted = now;
+      this.wait = confirm;
+    } else return now - this.noted >= this.wait;
     return false;
   }
 }

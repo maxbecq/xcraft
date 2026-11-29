@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import type { Faction } from './data';
 import { START } from './net';
-import { groupLobbyOk, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
+import { BACK_MS, groupLobbyOk, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
 import { createMatch } from './sim/setup';
 import type { Command } from './sim/world';
@@ -276,6 +276,32 @@ describe('group lockstep, a host and its guests', () => {
     expect(hub.has(2)).toBe(false);
   });
 
+  it('a host asleep half a minute gives its guests ten seconds to call again; a seat really gone is still let go (Fable 29/11)', () => {
+    const back = (after: number | null) => {
+      let now = 0;
+      const hub = new Hub([1, 2], 3, () => {}, () => now);
+      for (let t = 0; t < START; t++) hub.step(t, []);
+      for (const s of [1, 2]) hub.receive(s, { t: START, c: [], a: START });
+      hub.ready(START);
+      hub.step(START, []);
+      for (; now < 1000; now += 250) hub.poll();
+      hub.ready(START + 1);
+      now += LAG_MS + 1000; // asleep: nothing waits to be read, the guests cut and call again
+      const woke = now;
+      for (; now < woke + 15_000; now += 250) {
+        if (after !== null && now - woke === after) {
+          hub.reconnected(1);
+          hub.receive(1, { t: START + 1, c: [], a: START });
+        }
+        hub.ready(START + 1);
+        hub.poll();
+      }
+      return [hub.has(1), hub.has(2)];
+    };
+    expect(back(4000)).toEqual([true, false]); // seat 1 back after 4 s keeps its seat; seat 2 never back, let go
+    expect(back(null)).toEqual([false, false]);
+  });
+
   it('a slow poll stretches no deadline: a seat gone is let go two polls past it (Codex 29/11)', () => {
     const goneAt = (every: number) => {
       let now = 0;
@@ -289,7 +315,8 @@ describe('group lockstep, a host and its guests', () => {
       return now - every;
     };
     expect(goneAt(250)).toBeLessThanOrEqual(LAG_MS + 1500);
-    expect(goneAt(2000)).toBeLessThanOrEqual(LAG_MS + 4000);
+    // A poll that slow counts as coming back from an absence: ten seconds more, once, never without bound.
+    expect(goneAt(2000)).toBeLessThanOrEqual(LAG_MS + 4000 + BACK_MS);
     expect(goneAt(10_000)).toBeLessThanOrEqual(LAG_MS + 20_000);
   });
 

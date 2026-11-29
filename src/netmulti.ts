@@ -30,6 +30,8 @@ const WINDOW = 8 * MAX_DELAY;
  */
 export const LAG_MS = 30_000;
 export const JOIN_MS = 60_000;
+/** A host back from an absence gives its guests this long to be back too before letting go of their seats. */
+export const BACK_MS = 10_000;
 /** Waits shorter than this go unsaid. */
 const QUIET_MS = 2000;
 /**
@@ -225,6 +227,7 @@ export class Hub {
    */
   private readonly blocked = new Map<number, number>();
   private readonly overdue = new Map<number, Twice>();
+  private polled = NaN;
   /** Our fingerprints, by tick. */
   private readonly mine = new Map<number, number>();
   /** The host's orders run this many ticks after being given (it has no network between it and itself). */
@@ -378,6 +381,10 @@ export class Hub {
         }
       }
     }
+    // This page away a while (asleep, held up): its guests cut the link meanwhile and need some seconds to call
+    // again and send their orders, so a deadline first found passed on coming back is confirmed later.
+    const confirm = now - this.polled > 1500 ? BACK_MS : undefined;
+    this.polled = now;
     for (const seat of this.overdue.keys()) if (!this.blocked.has(seat)) this.overdue.delete(seat);
     for (const [seat, since] of this.blocked) {
       const g = this.guests.get(seat);
@@ -388,7 +395,7 @@ export class Hub {
         continue;
       }
       if (!this.overdue.has(seat)) this.overdue.set(seat, new Twice());
-      if (this.overdue.get(seat)!.sure(now - since > (g.started ? LAG_MS : JOIN_MS), now)) this.drop(seat, 'late');
+      if (this.overdue.get(seat)!.sure(now - since > (g.started ? LAG_MS : JOIN_MS), now, confirm)) this.drop(seat, 'late');
     }
     // A guest that keeps sending orders but never confirms the bundles: they would pile up here.
     for (const [seat, g] of this.guests) if (this.sealed - g.acked > 2 * WINDOW) this.drop(seat, 'late');
