@@ -20,7 +20,6 @@ import { OrderMarks, orderKind } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
 import { accessChange } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
-import { loadSprites } from './render/sprites';
 import { setLite } from './render/textures';
 import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
@@ -542,7 +541,6 @@ const loaded = Promise.all([
     loading?.style.setProperty('--p', String(0.9 * (done / total)));
   }),
   decor.load(scene, (m) => fogMaterial(m, fog, map)),
-  loadSprites(shown),
   painted?.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`))),
 ]);
 void loaded.finally(doneHd).catch(() => {}); // the HD transcoder is not needed once everything is in

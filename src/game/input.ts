@@ -110,10 +110,26 @@ const cursorCache = new Map<string, string[]>();
 const steady = new Map<string, string>();
 const cached = (key: string, make: () => string[]) => cursorCache.get(key) ?? cursorCache.set(key, make()).get(key)!;
 
-/** Over something selectable (SC1 lens): corner brackets turning slowly on the ground round a flat ring, a quarter turn in 12 frames. */
-const HOVER_FRAMES = 12;
-const hoverLayers = (color: string): Layer[] =>
-  Array.from({ length: HOVER_FRAMES }, (_, f) => ({ color, shape: `${isoCorners(HOVER_W, (f / HOVER_FRAMES) * (Math.PI / 2))}<ellipse cx='16' cy='16' rx='4.5' ry='2.25'/>` }));
+/**
+ * Over something selectable (SC1 lens), "orbit": corner brackets turning slowly on the ground (a quarter turn a loop)
+ * round a faint flat orbit, two satellites going round it with comet tails, a dot in the middle.
+ */
+const HOVER_FRAMES = 32;
+const ORBIT_R = 12;
+/** Point on the ground ellipse of radius `r` at angle `a`, on the 32-unit grid. */
+const onGround = (r: number, a: number) => `${(16 + r * Math.cos(a)).toFixed(2)} ${(16 + (r / 2) * Math.sin(a)).toFixed(2)}`;
+function orbitShape(f: number): string {
+  const th = (f / HOVER_FRAMES) * 2 * Math.PI;
+  let s = `${isoCorners(HOVER_W, (f / HOVER_FRAMES) * (Math.PI / 2))}<ellipse cx='16' cy='16' rx='${ORBIT_R}' ry='${ORBIT_R / 2}' opacity='.35'/><circle cx='16' cy='16' r='.5'/>`;
+  for (const [off, r] of [[0, 0.7], [Math.PI, 0.4]]) {
+    const a = th + off;
+    for (let i = 0; i < 10; i++) s += `<path opacity='${((1 - i / 10) ** 1.5).toFixed(2)}' d='M${onGround(ORBIT_R, a - 0.11 * (i + 1))}L${onGround(ORBIT_R, a - 0.11 * i)}'/>`;
+    const [x, y] = onGround(ORBIT_R, a).split(' ');
+    s += `<circle cx='${x}' cy='${y}' r='${r}'/>`;
+  }
+  return s;
+}
+const hoverLayers = (color: string): Layer[] => Array.from({ length: HOVER_FRAMES }, (_, f) => ({ color, shape: orbitShape(f) }));
 /** Hover brackets: their half-width, and the cursor box that holds them (wider than the usual 32 px). */
 const HOVER_W = 20;
 const HOVER_BOX = 48;

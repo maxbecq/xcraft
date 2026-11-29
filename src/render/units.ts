@@ -1,11 +1,10 @@
 import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion,
-  AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, CanvasTexture, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
 } from 'three';
 import { stableShadowDepth } from './shadowdepth';
-import { dressSprite, spriteOf } from './sprites';
 import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
@@ -13,7 +12,7 @@ import { type GameMap, heightAt } from '../map';
 import { FP, GAME_SPEED, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { TEAM_COLORS, MINERAL_VARIANTS, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
+import { MINERAL_VARIANTS, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig } from './godrig';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
@@ -59,22 +58,32 @@ const RING_LINE = 0.054;
 /** Over a unit or building under the mouse but not selected: its ring's line alone, faint (no halo, the user's choice
  * of 2026-11-28). */
 const HOVER_CORE = 0.4;
-/** The selection's opening (its dial) replayed when the mouse comes onto a selected one, without halo or flash: this strong. */
-const REPLAY = 0.45;
 /** How long the ring of an order's target stays lit (ms). */
 const TARGET_FLASH_MS = 400;
-/** The dial's long ticks start this share of its outer radius out (its texture: 100 of 128 px from the middle). */
-export const TICK_IN = 100 / 128;
-/** How far outside the ring's own radius the ticks start (tiles), at every size. */
+/** How far outside the ring's own radius the ticks start (tiles), at every size (they straddled the widened Conseil's
+ * ring when the dial sat a fixed 0.42 out, the user's report of 2026-11-28). */
 export const TICK_GAP = 0.2;
-/** The dial's outer radius round a ring of radius r: its ticks start TICK_GAP outside the ring, on a small unit as on
- * the widened Conseil (they straddled its ring when the dial sat a fixed 0.42 out, the user's report of 2026-11-28). */
-export const dialRadius = (r: number) => (r + TICK_GAP) / TICK_IN;
-/** The ticks end this share of the dial's outer radius out (122 of 128 px). */
-export const TICK_OUT = 122 / 128;
+/** The dial's ticks, in tiles at every size: their spacing along the rim, a long one every fifth, and their lengths. */
+export const TICK_SPACING = 0.2;
+export const TICK_LONG = 0.2;
+const TICK_SHORT = 0.11;
+/** Where the hover's outer crown runs (tiles outside the ticks' end), its ticks' spacing, the inner dashes' radius
+ * (tiles inside the ring) and length. */
+const CROWN_OUT = 0.12;
+const CROWN_SPACING = 0.22;
+const DASH_IN = 0.12;
+const DASH_SPACING = 0.35;
+/** How fast a dial's rim goes round (tiles a second), whatever its size: a wide one no longer races. */
+const RIM_SPEED = 1;
+/** The dial once the selection's opening is over: held, fainter (the user's choice of 2026-11-29). */
+const DIAL_HELD = 0.5;
+/** How long the hover's crowns take to go out once the mouse leaves (ms). */
+const CROWN_FADE_MS = 250;
 /** The halo round a ring of radius r: from the ring's line out to the ticks' end, so it spans the tick band at every
  * size (it was a fixed r + 0.3, the user's report of 2026-11-28). */
-export const haloBand = (r: number): [number, number] => [r + RING_LINE, dialRadius(r) * TICK_OUT];
+export const haloBand = (r: number): [number, number] => [r + RING_LINE, r + TICK_GAP + TICK_LONG];
+/** Sides of a ring round radius r: enough that a wide one stays round (48 on any unit, about 24 a tile beyond). */
+const ringSides = (r: number) => Math.max(48, Math.ceil(r * 24));
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1);
 /** How long a selection's opening lasts (ms): its dial and halo fading out. */
@@ -92,15 +101,15 @@ export interface RingState {
   replaying?: boolean;
 }
 /**
- * A ring's opacities this frame (dial, halo, core), its state moved on. Selected: the opening plays on its own clock,
- * which the mouse never touches. The mouse leaving once that is over, then coming back, replays the dial alone, faint,
- * on top, held while it stays (the user's report of 2026-11-28: a press's jitter cleared the hover, the release set it
+ * A ring's opacities this frame (dial, halo, core, crowns), its state moved on. Selected: the opening plays on its own
+ * clock, which the mouse never touches, and the dial stays after it, fainter. The mouse leaving once that is over, then
+ * coming back, lights the hover's crowns on top, held while it stays (the user's report of 2026-11-28: a press's jitter cleared the hover, the release set it
  * again, and that re-entry restarted the clock without halo or flash, so the halo went out). Not selected: under the
  * mouse its line alone, faint; an order's target lights it a moment (`lit`).
  */
 /** ringLook's answer, one object filled again each call (read it before the next): nothing made per ring per frame. */
-const LOOK = { dial: 0, halo: 0, core: 0 };
-const setLook = (dial: number, halo: number, core: number) => ((LOOK.dial = dial), (LOOK.halo = halo), (LOOK.core = core), LOOK);
+const LOOK = { dial: 0, halo: 0, core: 0, crown: 0 };
+const setLook = (dial: number, halo: number, core: number, crown = 0) => ((LOOK.dial = dial), (LOOK.halo = halo), (LOOK.core = core), (LOOK.crown = crown), LOOK);
 export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: number, now: number, building: boolean): Readonly<typeof LOOK> {
   if (picked && !u.picked) (u.since = now), (u.armed = false), (u.replaying = false);
   if (!picked) (u.armed = false), (u.replaying = false);
@@ -118,39 +127,80 @@ export function ringLook(u: RingState, picked: boolean, hover: boolean, lit: num
   // flash of light: bright round a building, soft round a unit.
   const [flashWidth, flashPower] = building ? [170, 1] : [110, 0.4];
   const flash = flashPower * Math.max(0, 1 - Math.abs(age - flashWidth) / flashWidth) ** 1.5;
-  const replay = u.ticksAt === undefined ? 0 : Math.max(0, 1 - (now - u.ticksAt) / OPEN_MS);
-  // The halo goes with the ticks; the ring itself settles a little dimmer.
-  return setLook(0.6 * Math.max(fresh, REPLAY * replay), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash);
+  const crown = u.ticksAt === undefined ? 0 : Math.max(0, 1 - (now - u.ticksAt) / CROWN_FADE_MS);
+  // The halo goes with the opening; the dial stays, fainter, and the ring itself settles a little dimmer.
+  return setLook(Math.max(0.6 * fresh, DIAL_HELD), 0.22 * fresh + 0.45 * flash, 0.55 + 0.4 * fresh + 0.6 * flash, crown);
 }
-/** Graduation ticks around the selection ring (a compass dial), turning slowly. */
-let tickTexture: CanvasTexture | null = null;
-const tickMaterials = new Map<MeshBasicMaterial, MeshBasicMaterial>();
-function dialMaterial(core: MeshBasicMaterial): MeshBasicMaterial {
-  if (!tickTexture) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 256;
-    const g = c.getContext('2d')!;
-    g.strokeStyle = '#fff';
-    g.lineCap = 'round';
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2;
-      const long = i % 6 === 0;
-      g.lineWidth = long ? 5 : 3;
-      g.globalAlpha = long ? 1 : 0.7;
-      const r0 = long ? TICK_IN * 128 : 108;
-      g.beginPath();
-      g.moveTo(128 + Math.cos(a) * r0, 128 + Math.sin(a) * r0);
-      g.lineTo(128 + Math.cos(a) * TICK_OUT * 128, 128 + Math.sin(a) * TICK_OUT * 128);
-      g.stroke();
+/**
+ * The selection's dial, all of it in one pass round a selected one (no draw added per unit): the ring's line, the
+ * halo, fine ticks turning (a pixel or two wide at every size and zoom, as many as the rim needs, the rim going round
+ * at one speed) and, over a selected one under the mouse again, two crowns turning against each other (the user's
+ * choices of 2026-11-29). Drawn from the ring geometry's planar UVs; `uR` is the ring's radius.
+ */
+const DIAL_SHADER = {
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uColor;
+    uniform float uR, uOuter, uN, uNc, uNd, uRot, uRot2, uDial, uCore, uHalo, uCrown;
+    varying vec2 vUv;
+    const float TAU = 6.2831853;
+    // How much of a line \`hw\` tiles half-wide covers at distance \`d\`, smoothed over one pixel \`px\`.
+    float cover(float d, float hw, float px) { return 1.0 - smoothstep(hw - 0.5 * px, hw + 0.5 * px, d); }
+    // From radius r0 out to r1, edges smoothed over a pixel.
+    float span(float d, float r0, float r1, float px) { return smoothstep(r0 - 0.5 * px, r0 + 0.5 * px, d) * (1.0 - smoothstep(r1 - 0.5 * px, r1 + 0.5 * px, d)); }
+    // n ticks round the circle turned by rot, a long one every \`every\`, from r0 out; faded out where they would crowd
+    // under a few pixels apart (zoomed far out), so they never shimmer.
+    float ticks(float a, float d, float n, float rot, float every, float r0, float lenLong, float lenShort, float px) {
+      float u = (a + rot) / TAU * n;
+      float k = floor(u + 0.5);
+      bool big = mod(k, every) < 0.5;
+      float x = abs(u - k) * TAU * d / n;
+      float on = cover(x, (big ? 1.0 : 0.7) * px, px) * span(d, r0, r0 + (big ? lenLong : lenShort), px);
+      return on * (big ? 1.0 : 0.65) * smoothstep(3.0, 6.0, TAU * d / n / px);
     }
-    tickTexture = new CanvasTexture(c);
-  }
-  let m = tickMaterials.get(core);
-  if (!m) {
-    m = new MeshBasicMaterial({ map: tickTexture, color: core.color, transparent: true, opacity: 0.5, depthWrite: false, blending: AdditiveBlending });
-    tickMaterials.set(core, m);
-  }
-  return m;
+    void main() {
+      vec2 p = (vUv * 2.0 - 1.0) * uOuter;
+      float d = length(p);
+      float px = max(length(fwidth(p)), 1e-4); // one screen pixel, in tiles
+      float a = atan(p.y, p.x);
+      float r0 = uR + ${TICK_GAP.toFixed(3)};
+      float core = cover(abs(d - uR - ${(RING_LINE / 2).toFixed(4)}), max(${(RING_LINE / 2).toFixed(4)}, 0.6 * px), px);
+      float halo = smoothstep(uR, uR + ${(RING_LINE + 0.03).toFixed(3)}, d) * (1.0 - smoothstep(r0 + ${(TICK_LONG * 0.6).toFixed(3)}, r0 + ${(TICK_LONG * 1.2).toFixed(3)}, d));
+      float k = uCore * core + uHalo * halo + uDial * ticks(a, d, uN, uRot, 5.0, r0, ${TICK_LONG.toFixed(3)}, ${TICK_SHORT.toFixed(3)}, px);
+      if (uCrown > 0.0) {
+        float rc = r0 + ${(TICK_LONG + CROWN_OUT).toFixed(3)};
+        float crown = 0.4 * cover(abs(d - rc), 0.5 * px, px) + ticks(a, d, uNc, uRot2, 4.0, rc, 0.2, 0.12, px);
+        float rd = uR - ${DASH_IN.toFixed(3)};
+        float dash = step(0.5, fract((a - uRot) / TAU * uNd)) * cover(abs(d - rd), 0.7 * px, px);
+        k += uCrown * 0.8 * (crown + 0.7 * dash);
+      }
+      gl_FragColor = vec4(uColor, k);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+};
+/** Ticks round a circle of radius `at`, `spacing` tiles apart along it, a multiple of `every` (at least four of those). */
+const tickCount = (at: number, spacing: number, every: number) => Math.max(every * 4, Math.round((2 * Math.PI * at) / spacing / every) * every);
+/** The selection dial round a ring of radius r, in its owner's colour: its mesh's material (own uniforms). */
+function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
+  const r0 = r + TICK_GAP;
+  const rc = r0 + TICK_LONG + CROWN_OUT;
+  const u = (value: unknown) => ({ value });
+  return new ShaderMaterial({
+    ...DIAL_SHADER,
+    uniforms: {
+      uColor: u(color), uR: u(r), uOuter: u(outer), uN: u(tickCount(r0, TICK_SPACING, 5)), uNc: u(tickCount(rc, CROWN_SPACING, 4)),
+      uNd: u(tickCount(Math.max(0.1, r - DASH_IN), DASH_SPACING, 1)), uRot: u(0), uRot2: u(0), uDial: u(0), uCore: u(0), uHalo: u(0), uCrown: u(0),
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  });
 }
 
 /**
@@ -887,9 +937,6 @@ export class EntityRenderer {
     this.hostile = (a, b) => world.hostile(a, b);
     const hosted = new Map<number, Entity[]>(); // Z Pod id -> its add-ons
     for (const e of world.entities.values()) if (e.host) hosted.set(e.host, [...(hosted.get(e.host) ?? []), e]);
-    // Energy wells under a building drawn as a picture: their rocks go, the picture's own base takes their place.
-    const covered = new Set<number>();
-    for (const e of world.entities.values()) if (e.def.kind === 'building' && spriteOf(e.type)) covered.add(e.tx * 4096 + e.ty);
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
@@ -1038,19 +1085,31 @@ export class EntityRenderer {
       v.ring.visible = picked || hover || lit > 0;
       if (!v.ring.visible) (u.picked = u.hover = u.armed = u.replaying = false); // its state follows while hidden too
       if (v.ring.visible) {
-        // The dial ticks flash on selection, turning, then fade out quickly: only the ring stays.
-        const dialMat = (v.ring.userData.dial as Mesh).material as MeshBasicMaterial;
-        dialMat.map!.rotation += dt * (e.owner === player ? 2.2 : -2.2);
+        const dial = v.ring.userData.dial as Mesh;
+        const dialMat = dial.material as ShaderMaterial;
+        const d = dialMat.uniforms;
+        // The rims go round at one speed whatever their size: the ticks one way, the hover's crown the other.
+        const turn = dt * RIM_SPEED * (e.owner === player ? 1 : -1);
+        d.uRot.value += turn / (d.uR.value + TICK_GAP);
+        d.uRot2.value -= (0.7 * turn) / (d.uR.value + TICK_GAP + TICK_LONG + CROWN_OUT);
         // Round a human building site it widens to take in the scaffolding while it stands.
         const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
         const look = ringLook(u, picked, hover, lit, now, e.def.kind === 'building');
-        dialMat.opacity = look.dial;
-        (v.ring.userData.halo as MeshBasicMaterial).opacity = look.halo;
-        (v.ring.userData.core as MeshBasicMaterial).opacity = look.core;
-        (v.ring.userData.dial as Mesh).visible = dialMat.opacity > 0;
+        const coreMat = v.ring.userData.core as MeshBasicMaterial;
+        const haloMat = v.ring.userData.halo as MeshBasicMaterial;
+        coreMat.opacity = look.core;
+        haloMat.opacity = look.halo;
+        // Selected: the dial alone, one draw. Else the ring's line (and an order's target's halo) on their own.
+        dial.visible = picked;
+        d.uDial.value = look.dial;
+        d.uCore.value = look.core;
+        d.uHalo.value = look.halo;
+        d.uCrown.value = look.crown;
+        (v.ring.userData.coreMesh as Mesh).visible = !picked && look.core > 0;
+        (v.ring.userData.haloMesh as Mesh).visible = !picked && look.halo > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
         if (air) {
@@ -1139,7 +1198,6 @@ export class EntityRenderer {
           bendDock(arm, Math.max(0.01, Math.min(DOCK_MAX, gap - end - from) * grown), rise * grown);
         });
       }
-      if (e.type === 'puits') v.model.visible = !covered.has(e.tx * 4096 + e.ty);
       if (e.type === 'minerai') {
         // Fields shrink as they are mined out, and their small geodes go one by one.
         const body = v.model.children[0];
@@ -1963,7 +2021,6 @@ export class EntityRenderer {
     // Mineral fields use one of several geode clusters, turned and sized at random (stable per field).
     const variant = e.type === 'minerai' ? MINERAL_VARIANTS[e.id % MINERAL_VARIANTS.length] : e.type;
     const body = model(variant, teamMaterials[e.owner] ?? neutral, e.id);
-    dressSprite(body, variant, TEAM_COLORS[e.owner] ?? 0x9a8f7a); // `?sprites=1` prototype
     body.scale.multiplyScalar(LOOK_SCALE[e.type] ?? 1);
     if (e.type === 'minerai') {
       body.rotation.y = ((e.id * 2654435761) % 1000) / 1000 * Math.PI * 2;
@@ -2010,22 +2067,18 @@ export class EntityRenderer {
     for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [...haloBand(r), halo, 'halo']] as const) {
       const own = m.clone();
       own.color = m.color; // the role's shared colour (a new palette reaches it)
-      const mesh = new Mesh(new RingGeometry(inner, outer, 48).rotateX(-Math.PI / 2), owned(own));
+      const mesh = new Mesh(new RingGeometry(inner, outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(own));
       mesh.userData.lift = lift;
       mesh.renderOrder = 2;
       ring.add(mesh);
       ring.userData[role] = mesh.material;
+      ring.userData[`${role}Mesh`] = mesh;
     }
-    // Ticks just outside the ring, turning (see sync).
+    // Selected: the dial draws the ring's line, halo, ticks and crowns in one pass, in place of the two above (see sync).
     // A ring, not a square: a flat quad shows up in the ambient occlusion and ink passes as a pale rectangle.
-    // RingGeometry's planar UVs line the round tick texture up with it.
-    // It turns by turning its texture, so the mesh itself can follow the terrain too.
-    const dialMat = owned(dialMaterial(core).clone());
-    dialMat.color = core.color; // the role's shared colour (a new palette reaches it)
-    dialMat.map = owned(dialMat.map!.clone());
-    dialMat.map.center.set(0.5, 0.5);
-    dialMat.map.needsUpdate = true;
-    const dial = new Mesh(new RingGeometry(dialRadius(r) * 0.74, dialRadius(r), 64).rotateX(-Math.PI / 2), dialMat);
+    // It turns by its uniforms, so the mesh itself can follow the terrain too.
+    const outer = r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
+    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - DASH_IN - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(dialMaterial(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;
     dial.renderOrder = 2;
     ring.add(dial);

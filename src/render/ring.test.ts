@@ -5,7 +5,7 @@ import { ringLook, type RingState } from './units';
 function run(steps: [boolean, boolean, number][]) {
   const u: RingState = {};
   let now = 1000;
-  const looks: { at: number; halo: number; dial: number }[] = [];
+  const looks: { at: number; halo: number; dial: number; crown: number }[] = [];
   for (const [picked, hover, ms] of steps)
     for (let t = 0; t < ms; t += 16, now += 16) looks.push({ at: now, ...ringLook(u, picked, hover, 0, now, true) });
   return { u, looks };
@@ -19,18 +19,24 @@ describe('the selection ring', () => {
     // Its halo fades along the opening's own clock, never cut to 0 in the first 400 ms.
     expect(sel.slice(0, 25).every((l) => l.halo > 0.1)).toBe(true);
   });
-  it('hover out and back in after the opening: the dial replays, faint, the halo untouched', () => {
+  it('the dial stays once the opening is over, fainter', () => {
+    const { looks } = run([[true, false, 3000]]);
+    expect(looks[2].dial).toBeGreaterThan(looks[looks.length - 1].dial);
+    expect(looks[looks.length - 1].dial).toBeGreaterThan(0.1);
+  });
+  it('hover out and back in after the opening: the crowns light, held while it stays, the rest untouched', () => {
     const { looks } = run([[true, false, 1400], [true, true, 600], [true, false, 1400]]);
     const before = looks[Math.round(1350 / 16)];
     const inside = looks[Math.round(1900 / 16)];
     const after = looks[looks.length - 1];
-    expect(before.dial).toBeCloseTo(0, 5);
-    expect(inside.dial).toBeGreaterThan(0.2); // held while the mouse stays
+    expect(before.crown).toBeCloseTo(0, 5);
+    expect(inside.crown).toBeCloseTo(1, 5); // held while the mouse stays
     expect(inside.halo).toBe(before.halo);
-    expect(after.dial).toBeCloseTo(0, 5); // faded once it left
+    expect(inside.dial).toBe(before.dial);
+    expect(after.crown).toBeCloseTo(0, 5); // gone once it left
   });
-  it('no replay on the click that selected it', () => {
+  it('no crowns on the click that selected it', () => {
     const { looks } = run([[false, true, 100], [true, true, 2000]]);
-    expect(looks[looks.length - 1].dial).toBeCloseTo(0, 5);
+    expect(looks[looks.length - 1].crown).toBeCloseTo(0, 5);
   });
 });
