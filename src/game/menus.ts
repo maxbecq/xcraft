@@ -351,7 +351,7 @@ function showJoin(menu: HTMLElement, group = false): void {
   const error = menu.querySelector<HTMLElement>('.net-error')!;
   field.focus();
   const go = () => {
-    const room = readRoom(field.value);
+    const room = readRoom(field.value, group ? 'GROUPE' : 'AMI');
     if (room) return group ? showGroupLobby(menu, room, false, () => showNetwork(menu)) : showLobby(menu, room, false);
     error.hidden = false;
     error.textContent = 'Code invalide : six caractères, comme K7QX3M (ou collez le lien).';

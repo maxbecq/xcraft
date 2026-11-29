@@ -32,6 +32,10 @@ export const LAG_MS = 30_000;
 export const JOIN_MS = 60_000;
 /** Waits shorter than this go unsaid. */
 const QUIET_MS = 2000;
+/** PeerJS refuses a JSON message this big or bigger: nothing honest comes in larger. */
+const MAX_MESSAGE = 16_300;
+/** A guest's own orders waiting for a free tick, at most (more is a flood: refused). */
+const MAX_HELD = 8 * 32;
 
 const encoder = new TextEncoder();
 const bytes = (v: unknown) => encoder.encode(JSON.stringify(v)).length;
@@ -45,8 +49,9 @@ export interface Bundle {
 /**
  * Guest to host: `t` its orders for tick t (`a`: the first bundle it still misses), `h`/`v` a fingerprint, `p` a ping,
  * `bye` leaving. Host to guest: `T` the bundle of tick T (`a`: the first tick of that guest's orders the host misses),
- * `q` a ping's echo, `d` the tick where the games were found to differ, `bye` the host left, `out` the seat was handed to
- * an AI. Connection: `hi` (guest: its page, seat and build), `ok` (host: taken in), `no` (host: turned away, why).
+ * `q` a ping's echo, `bye` the host left, `out` the seat was handed to an AI (why: too late, or its game no longer the
+ * host's). Connection: `hi` (guest: its page, seat, the seat's key from the waiting room, build), `ok` (host: taken in,
+ * with the host page's own id), `no` (host: turned away, why).
  */
 export type GroupMessage =
   | { t: number; c: Command[]; a: number }
@@ -54,12 +59,19 @@ export type GroupMessage =
   | { h: number; v: number }
   | { p: number; a: number }
   | { q: number }
-  | { d: number }
   | { bye: 1 }
-  | { out: 1 }
-  | { hi: string; seat: number; v: string }
-  | { ok: 1 }
+  | { out: OutWhy }
+  | { hi: string; seat: number; key: string; v: string }
+  | { ok: string }
   | { no: 'version' | 'seat' | 'taken' };
+/** Why a seat was handed to an AI: it left, it was waited on too long, or its game was not the host's any more. */
+export type OutWhy = 'left' | 'late' | 'desync';
+
+/** A seat's key, given by the waiting room to that seat's page alone: only it may take the seat in the match. */
+export function newKey(): string {
+  return [...crypto.getRandomValues(new Uint8Array(12))].map((b) => (b % 36).toString(36)).join('');
+}
+export const keyOk = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]{12}$/.test(v);
 
 /** A seat's own orders, shaped as the host checks them and posted to the ticks they run at (net.ts Lockstep does the same). */
 class Outbox {
@@ -79,7 +91,8 @@ class Outbox {
         const half = Math.ceil(part.ids.length / 2);
         keep({ ...part, ids: part.ids.slice(0, half) });
         keep({ ...part, ids: part.ids.slice(half) });
-      } else this.held.push(part);
+      } else if (this.held.length < MAX_HELD) this.held.push(part);
+      else this.reject('too many orders waiting', part);
     };
     for (const c of given) {
       const wire = JSON.parse(JSON.stringify({ ...c, player: this.seat }));
@@ -147,7 +160,8 @@ export class Hub {
   private readonly mine = new Map<number, number>();
   /** The host's orders run this many ticks after being given (it has no network between it and itself). */
   readonly delay = MIN_DELAY;
-  desync: number | null = null;
+  /** The host's game is the reference: a guest that differs is let go (compare), the match never stops for it. */
+  readonly desync: number | null = null;
   /** A seat is played by an AI from this tick on: called while stepping that tick, before its orders are returned. */
   onAi?: (seat: number) => void;
   /** A seat was let go (left, or waited for too long): its channel can close. */
@@ -182,7 +196,7 @@ export class Hub {
   receive(seat: number, raw: unknown): void {
     const g = this.guests.get(seat);
     if (!g) return; // let go: nothing it says counts any more
-    if (!isRecord(raw)) return this.r.reject('not an object', raw);
+    if (!isRecord(raw) || bytes(raw) >= MAX_MESSAGE) return this.r.reject('not an object, or too big', raw);
     const m = raw;
     if ('t' in m) {
       const t = m.t;
@@ -201,8 +215,8 @@ export class Hub {
     } else if ('p' in m) {
       if (typeof m.p !== 'number' || !Number.isFinite(m.p)) return this.r.reject('malformed ping', m);
       this.send(seat, { q: m.p });
-    } else if ('bye' in m) {
-      return this.drop(seat);
+    } else if (m.bye === 1) {
+      return this.drop(seat, 'left');
     } else return this.r.reject('unknown kind', m);
     g.heard = this.now();
     if (int(m.a) && m.a <= this.sealed && m.a > g.acked) {
@@ -270,9 +284,9 @@ export class Hub {
     const b = g.fp.get(t);
     if (a === undefined || b === undefined) return;
     g.fp.delete(t);
-    if (a === b || this.desync !== null) return;
-    this.desync = t;
-    for (const s of this.guests.keys()) this.send(s, { d: t });
+    // The host's game is the match: a guest whose game is not the same any more (or who says so falsely) leaves it
+    // alone, its seat to an AI; the others play on.
+    if (a !== b) this.drop(seat, 'desync');
   }
 
   /** Called often (a few times a second): sends again what seems lost, lets go of a seat waited on for too long. */
@@ -289,7 +303,14 @@ export class Hub {
         }
       }
     }
-    for (const [seat, since] of this.blocked) if (now - since > (this.guests.get(seat)?.started ? LAG_MS : JOIN_MS)) this.drop(seat);
+    for (const [seat, since] of this.blocked) {
+      const g = this.guests.get(seat);
+      // Its orders came since the last try to seal: not waited on any more.
+      if (!g || g.theirs.has(this.sealed)) this.blocked.delete(seat);
+      else if (now - since > (g.started ? LAG_MS : JOIN_MS)) this.drop(seat, 'late');
+    }
+    // A guest that keeps sending orders but never confirms the bundles: they would pile up here.
+    for (const [seat, g] of this.guests) if (this.sealed - g.acked > 2 * WINDOW) this.drop(seat, 'late');
   }
 
   /** The seats holding the match for a while (each with the seconds left before an AI takes over). */
@@ -313,11 +334,12 @@ export class Hub {
   }
 
   /** The seat is let go: an AI plays it from the next bundle on, and its page is told. */
-  drop(seat: number): void {
-    if (!this.guests.delete(seat)) return;
+  drop(seat: number, why: OutWhy): void {
+    if (!this.guests.has(seat)) return;
+    this.send(seat, { out: why });
+    this.guests.delete(seat);
     this.blocked.delete(seat);
     this.toAi.push(seat);
-    this.send(seat, { out: 1 });
     this.prune();
     this.onDrop?.(seat);
   }
@@ -341,10 +363,15 @@ export class Spoke {
   /** When the host was last heard from. */
   heard: number;
   delay = START;
-  desync: number | null = null;
+  /** The host compares the games; a guest whose game differs is let go (`ended` says so), the match goes on. */
+  readonly desync: number | null = null;
   /** The host ended the match for this page: it left, or handed this seat to an AI. */
-  ended: 'host-left' | 'out' | null = null;
+  ended: 'host-left' | OutWhy | null = null;
   onAi?: (seat: number) => void;
+  /** The seats already handed to an AI here: never twice. */
+  private readonly handed = new Set<number>();
+  /** Our last fingerprints, sent again on a new channel (one lost in a cut would go unchecked). */
+  private readonly prints: { h: number; v: number }[] = [];
   private readonly r = rejecter();
 
   constructor(
@@ -370,7 +397,7 @@ export class Spoke {
 
   /** Trust boundary: the host's messages are checked for shape too (a modified page may send anything). */
   receive(raw: unknown): void {
-    if (!isRecord(raw)) return this.r.reject('not an object', raw);
+    if (!isRecord(raw) || bytes(raw) >= MAX_MESSAGE) return this.r.reject('not an object, or too big', raw);
     const m = raw;
     const seatOk = (s: unknown) => int(s) && s >= 0 && s < this.seats;
     if ('T' in m) {
@@ -380,7 +407,8 @@ export class Spoke {
         const c = m.c;
         const ai = m.ai;
         if (!Array.isArray(c) || c.length > MAX_ORDERS * this.seats || !c.every((x) => commandOk(x) && seatOk((x as Command).player))) return this.r.reject('malformed bundle', m);
-        if (!Array.isArray(ai) || ai.length > this.seats || !ai.every(seatOk)) return this.r.reject('malformed bundle', m);
+        // Seats handed to an AI: guests' seats (never the host's), each once.
+        if (!Array.isArray(ai) || ai.length >= this.seats || !ai.every((s) => seatOk(s) && s > 0) || new Set(ai).size !== ai.length) return this.r.reject('malformed bundle', m);
         this.bundles.set(t, { c: c as Command[], ai: ai as number[] });
         while (this.bundles.has(this.missing)) this.missing++;
       }
@@ -393,11 +421,8 @@ export class Spoke {
         // Our orders must reach the host before it seals their tick: a round trip at worst, plus a tick.
         this.delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil(Math.max(...this.trips) / 50) + 1));
       }
-    } else if ('d' in m) {
-      if (!int(m.d)) return this.r.reject('malformed desync', m);
-      this.desync ??= m.d;
-    } else if ('bye' in m) this.ended ??= 'host-left';
-    else if ('out' in m) this.ended ??= 'out';
+    } else if (m.bye === 1) this.ended ??= 'host-left';
+    else if (m.out === 'left' || m.out === 'late' || m.out === 'desync') this.ended ??= m.out;
     else return this.r.reject('unknown kind', m);
     this.heard = this.now();
     if (int(m.a) && m.a <= this.out.next) for (const t of this.unacked.keys()) if (t < m.a) this.unacked.delete(t);
@@ -412,12 +437,18 @@ export class Spoke {
     const b = this.bundles.get(t);
     this.bundles.delete(t);
     if (!b) return [];
-    for (const s of b.ai) this.onAi?.(s);
+    for (const s of b.ai)
+      if (!this.handed.has(s)) {
+        this.handed.add(s);
+        this.onAi?.(s);
+      }
     return b.c;
   }
 
   /** Our fingerprint goes to the host, which compares it with its own. */
   check(t: number, sum: number): void {
+    this.prints.push({ h: t, v: sum });
+    if (this.prints.length > 4) this.prints.shift();
     this.send({ h: t, v: sum });
   }
 
@@ -436,6 +467,7 @@ export class Spoke {
     const now = this.now();
     this.heard = now;
     for (const [t, u] of this.unacked) this.resend(t, u, now);
+    for (const p of this.prints) this.send(p);
   }
 
   private resend(t: number, u: { c: Command[]; at: number }, now: number): void {
@@ -452,13 +484,16 @@ const peerId = (room: string) => `xcraft-groupe-${room}`;
 
 /**
  * Plays `seat` in the group match of `room` over PeerJS: seat 0 hosts it (`humans`: the seats played from other
- * pages), the others join. A guest cut off calls again; the host takes the same page back on its seat.
+ * pages), the others join. `keys`: each seat's key from the waiting room (a guest knows only its own): a page takes a
+ * seat only with its key, and only the first page that came with it is taken back after a cut. A guest stays with the
+ * host page it first met: another page opened under the same code later is not its match.
  */
 export function connectGroup(
   seat: number,
   room: string,
   humans: number[],
   seats: number,
+  keys: string[],
   onStatus: (s: GroupStatus, detail?: string) => void,
 ): { lock: Hub | Spoke; leave: () => void; again: () => void; lost: () => void } {
   let status: GroupStatus = 'connecting';
@@ -479,6 +514,8 @@ export function connectGroup(
     else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) set(status, NO_SERVER);
   });
   let stop: () => void;
+  /** This page: the host's, which its guests stay with; a guest's, which the host takes back on its seat. */
+  const me = Math.random().toString(36).slice(2);
   if (host) {
     const conns = new Map<number, DataConnection>();
     /** Each seat's page, once it came: only that page is taken back on the seat. */
@@ -504,14 +541,14 @@ export function connectGroup(
           setTimeout(() => c.close(), 500);
         };
         if (d.v !== VERSION) return refuse('version');
-        if (typeof d.hi !== 'string' || d.hi.length > 40 || !int(d.seat) || !hub.has(d.seat)) return refuse('seat');
+        if (typeof d.hi !== 'string' || !/^[a-z0-9]{1,40}$/.test(d.hi) || !int(d.seat) || !hub.has(d.seat) || !keyOk(keys[d.seat]) || d.key !== keys[d.seat]) return refuse('seat');
         if (pages.has(d.seat) && pages.get(d.seat) !== d.hi) return refuse('taken');
         clearTimeout(lapse);
         pages.set(d.seat, d.hi);
         const old = conns.get(d.seat);
         conns.set(d.seat, c);
         if (old && old !== c) old.close();
-        sendOn(c, { ok: 1 } satisfies GroupMessage);
+        sendOn(c, { ok: me } satisfies GroupMessage);
         hub.reconnected(d.seat);
       });
       const gone = () => {
@@ -546,8 +583,8 @@ export function connectGroup(
   let conn: DataConnection | null = null;
   let calling: DataConnection | null = null;
   let dialed = -Infinity;
-  /** This page: the host takes only it back on this seat. */
-  const me = Math.random().toString(36).slice(2);
+  /** The host page met first: the match is with it alone. */
+  let hostPage = '';
   const spoke = new Spoke(seat, seats, (m) => sendOn(conn, m));
   const drop = (c: DataConnection) => {
     if (c !== conn) return;
@@ -559,17 +596,23 @@ export function connectGroup(
     dialed = performance.now();
     if (calling && calling !== conn) calling.close();
     const c = (calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' }));
-    c.on('open', () => sendOn(c, { hi: me, seat, v: VERSION } satisfies GroupMessage));
+    c.on('open', () => sendOn(c, { hi: me, seat, key: keys[seat] ?? '', v: VERSION } satisfies GroupMessage));
     c.on('data', (d) => {
       if (!isRecord(d)) return;
       if ('ok' in d) {
+        if (typeof d.ok !== 'string' || (hostPage && d.ok !== hostPage)) {
+          // Another host page under the same code (the host's page reloaded): not the match this page plays.
+          c.close();
+          return set('ended', 'host-left');
+        }
+        hostPage = d.ok;
         if (conn && conn !== c) conn.close();
         conn = c;
         spoke.reconnected();
         set('connected');
       } else if ('no' in d) {
         c.close();
-        set('error', d.no === 'version' ? OTHER_VERSION : d.no === 'taken' ? 'Votre place est déjà prise par une autre page.' : "Cette place n'est plus dans la partie.");
+        set('error', d.no === 'version' ? OTHER_VERSION : d.no === 'taken' ? 'Cette page a été rechargée : la partie ne peut pas y reprendre (une IA prend votre place).' : "Cette place n'est plus dans la partie (une IA la joue).");
       } else if (c === conn) {
         spoke.receive(d);
         if (spoke.ended) set('ended', spoke.ended);
@@ -611,12 +654,13 @@ export interface GroupSetup {
   seats: GroupSeat[];
   map: string;
 }
-/** What a guest's page loads, from the host: the seats (`p`, seats.ts), the map, the AIs' seed, its own seat. */
+/** What a guest's page loads, from the host: the seats (`p`, seats.ts), the map, the AIs' seed, its own seat and its key. */
 export interface GroupGo {
   p: string;
   map: string;
   seed: number;
   seat: number;
+  key: string;
 }
 export const SEAT_CONTROLS = ['host', 'net', 'easy', 'normal', 'hard', 'none'];
 /** Host to guest: `v` its build, `setup` with `you` (the guest's seat, -1: none free), `go` the match, `full` no room. Guest to host: `hi`, `camp`, `went`. */
@@ -629,10 +673,10 @@ export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage
   if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
   if ('go' in m) {
     const g = m.go;
-    return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,3}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && int(m.id);
+    return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,3}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && keyOk(g.key) && int(m.id);
   }
   if ('full' in m) return m.full === 1;
-  if ('hi' in m) return typeof m.hi === 'string' && m.hi.length <= 40 && typeof m.v === 'string';
+  if ('hi' in m) return typeof m.hi === 'string' && /^[a-z0-9]{1,40}$/.test(m.hi) && typeof m.v === 'string';
   if ('camp' in m) return id(m.camp);
   if ('went' in m) return int(m.went);
   if ('v' in m) return typeof m.v === 'string';

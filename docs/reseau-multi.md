@@ -17,8 +17,9 @@ guest, and a single place that decides the order of everything.
   only once its bundle is in. Orders and bundles are numbered, acknowledged and sent again after a loss or a cut.
 - AI seats are computed on every page, from the same seed (in the match's address), after the bundle's orders:
   `orders(t) = bundle(t) ++ AIs' orders in seat order`. They never cross the network.
-- Every 100 ticks each guest sends a fingerprint of its world; the host compares it with its own. A difference ends the
-  match on every page (« Désynchronisation »).
+- Every 100 ticks each guest sends a fingerprint of its world; the host compares it with its own. The host's game is
+  the match: a guest whose fingerprint differs (a real difference, or a false one sent on purpose) is handed to an AI,
+  and the others play on. One guest can never stop the match of all.
 
 ## Joining
 
@@ -26,13 +27,17 @@ guest, and a single place that decides the order of everything.
 The host has seat 1 and sets each other seat: player online, AI (easy, normal, hard) or closed; the factions of the AIs,
 every seat's team, and the map (only maps taking that many players). A guest coming in takes the first free « online »
 seat and picks its own faction. « Lancer » is possible once every online seat is taken; each page then loads the match
-(`?net=multi&room=…&seat=…&p=…&seed=…&map=…`). Imported maps are not offered in this mode (yet).
+(`?net=multi&room=…&seat=…&p=…&seed=…&map=…`). Each guest also gets a key of its own for its seat (`&key=`; the
+host's address holds them all, `&keys=`): in the match, a page takes a seat only with its key, so a stranger with the
+code cannot take a seat. A guest stays with the host page it first met: another page opened later under the same code
+is not its match. Imported maps are not offered in this mode (yet).
 
 ## A player leaving
 
 - A guest leaving on purpose (its page tells the host), or silent for 30 s, or never arrived 60 s after the host's
   start: the host writes into the next bundle that the seat is now played by an AI (normal level). Every page then
   creates that AI at the same tick, so the match goes on identically.
+- A guest's page reloaded: its old page said goodbye, so the seat is already an AI's; the new page is told so.
 - The host leaving: the hub is gone, the match ends on the guests' pages with no winner (« Partie interrompue »).
   No host migration (would need every page to keep every channel; left for later).
 

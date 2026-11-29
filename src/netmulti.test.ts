@@ -142,20 +142,77 @@ describe('group lockstep, a host and its guests', () => {
       expect(guest.ais.map((a) => a.player)).toEqual([2]);
     });
 
-  it('finds two pages that differ, and tells the guests', () => {
-    const sent: GroupMessage[] = [];
-    let now = 0;
-    const hub = new Hub([1, 2], 3, (_s, m) => sent.push(m), () => now);
+  it('lets go of a guest whose game differs from the host (or who says so falsely): the others play on', () => {
+    const sent: [number, GroupMessage][] = [];
+    const hub = new Hub([1, 2], 3, (s, m) => sent.push([s, m]), () => 0);
     hub.check(100, 1234);
     hub.receive(1, { h: 100, v: 1234 });
-    expect(hub.desync).toBeNull();
     hub.receive(2, { h: 100, v: 999 });
-    expect(hub.desync).toBe(100);
-    expect(sent.filter((m) => 'd' in m)).toEqual([{ d: 100 }, { d: 100 }]);
-    const spoke = new Spoke(1, 3, () => {}, () => now);
-    spoke.receive({ d: 100 });
-    expect(spoke.desync).toBe(100);
-    now++;
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(false);
+    expect(sent.filter(([, m]) => 'out' in m)).toEqual([[2, { out: 'desync' }]]);
+    const spoke = new Spoke(2, 3, () => {}, () => 0);
+    spoke.receive({ out: 'desync' });
+    expect(spoke.ended).toBe('desync');
+  });
+
+  it('sends its last fingerprints again on a new channel', () => {
+    const sent: GroupMessage[] = [];
+    const spoke = new Spoke(1, 2, (m) => sent.push(m), () => 0);
+    spoke.check(100, 7);
+    sent.length = 0;
+    spoke.reconnected();
+    expect(sent).toEqual([{ h: 100, v: 7 }]);
+  });
+
+  it('a guest makes an AI once per seat, and never for the host', () => {
+    const made: number[] = [];
+    const spoke = new Spoke(1, 3, () => {}, () => 0);
+    spoke.onAi = (s) => made.push(s);
+    spoke.receive({ T: START, c: [], ai: [0], a: START });
+    spoke.receive({ T: START, c: [], ai: [2, 2], a: START });
+    expect(spoke.rejected).toBe(2);
+    spoke.receive({ T: START, c: [], ai: [2], a: START });
+    spoke.receive({ T: START + 1, c: [], ai: [2], a: START });
+    for (let t = 0; t <= START + 1; t++) spoke.step(t, []);
+    expect(made).toEqual([2]);
+  });
+
+  it('refuses messages too big or not quite of their kind', () => {
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    hub.receive(1, { bye: 'yes' });
+    hub.receive(1, { p: 1, pad: 'x'.repeat(20_000) });
+    expect(hub.rejected).toBe(2);
+    expect(hub.has(1)).toBe(true);
+    const spoke = new Spoke(1, 2, () => {}, () => 0);
+    spoke.receive({ T: START, c: [], ai: [], a: START, pad: 'x'.repeat(20_000) });
+    expect(spoke.ready(START)).toBe(false);
+  });
+
+  it('lets go of a guest that never confirms the bundles (they would pile up)', () => {
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    let t = 0;
+    for (; t < START; t++) hub.step(t, []);
+    for (; t < START + 300; t++) {
+      hub.receive(1, { t, c: [], a: START });
+      if (!hub.ready(t)) break;
+      hub.step(t, []);
+    }
+    expect(hub.has(1)).toBe(true);
+    hub.poll();
+    expect(hub.has(1)).toBe(false);
+  });
+
+  it('does not let go, at the deadline, of a seat whose orders came since the last try to seal', () => {
+    let now = 0;
+    const hub = new Hub([1, 2], 3, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    expect(hub.ready(START)).toBe(false); // both missing
+    hub.receive(1, { t: START, c: [], a: START });
+    now = LAG_MS * 3;
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(false);
   });
 
   it('waits longer for a page still loading than for one gone quiet, then hands it over', () => {
@@ -232,9 +289,11 @@ describe('group waiting room messages', () => {
     expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 1 })).toBe(true);
     expect(groupLobbyOk({ setup: { seats: seats.slice(0, 3), map: 'origine' }, you: 1 })).toBe(false);
     expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 3), { control: 'evil', faction: 'z', team: 0 }], map: 'origine' }, you: 1 })).toBe(false);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.2', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(true);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1&x=1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1 }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.2', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1&x=1', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
+    expect(groupLobbyOk({ hi: '', v: 'x' })).toBe(false); // a page with no id would hold a seat for nobody
     expect(groupLobbyOk({ camp: 'z' })).toBe(true);
     expect(groupLobbyOk({ camp: '<b>' })).toBe(false);
     expect(groupLobbyOk({ nothing: 1 })).toBe(false);

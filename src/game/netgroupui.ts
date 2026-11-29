@@ -1,7 +1,7 @@
 import { FACTIONS } from '../data';
 import { MAPS } from '../maps';
 import { FORFEIT_MS, readRoom } from '../net';
-import { connectGroup, Hub, Spoke, type GroupStatus } from '../netmulti';
+import { connectGroup, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, MAP, page, params, PLAYER, slots } from './config';
@@ -32,12 +32,15 @@ export class GroupGame {
     document.body.append(this.banner);
     const room = readRoom(params.get('room') ?? '');
     const humans = slots.flatMap((s, i) => (s.control === 'net' ? [i] : []));
+    // The seats' keys from the waiting room: the host has every guest's, a guest its own.
+    const keys = PLAYER === 0 ? (params.get('keys') ?? '').split(',') : slots.map((_, i) => (i === PLAYER ? (params.get('key') ?? '') : ''));
+    const keysOk = humans.every((s) => s === 0 || (PLAYER !== 0 && s !== PLAYER) || keyOk(keys[s]));
     // The page's own seat played from here, the host's seat 0 too, the map one this build has and takes so many on.
     const why = !room ? "Ce lien ne contient pas de code de partie valide."
       : !Object.hasOwn(MAPS, params.get('map') ?? '') || !MAP.players.includes(slots.length) ? 'Carte inconnue de cette version du jeu, ou pas pour autant de joueurs : rechargez la page (tous).'
-      : !humans.includes(PLAYER) || !humans.includes(0) || String(PLAYER) !== params.get('seat') || !params.has('seed') ? 'Lien de partie incomplet : repassez par le salon.'
+      : !humans.includes(PLAYER) || !humans.includes(0) || String(PLAYER) !== params.get('seat') || !params.has('seed') || !keysOk ? 'Lien de partie incomplet : repassez par le salon.'
       : null;
-    this.link = why ? null : connectGroup(PLAYER, room!, humans, slots.length, (s, detail) => this.show(s, detail));
+    this.link = why ? null : connectGroup(PLAYER, room!, humans, slots.length, keys, (s, detail) => this.show(s, detail));
     this.net = this.link?.lock ?? null;
     if (this.net) this.net.onAi = onAi;
     this.banner.addEventListener('click', (e) => {
@@ -64,11 +67,18 @@ export class GroupGame {
       this.warned = '';
       return;
     }
+    // Calling the host again after a cut: watchNet counts it down.
+    if (status === 'connecting' && this.netStarted) return;
     if (status === 'reconnecting') {
       this.cutSince = performance.now();
       return; // watchNet says it once the cut lasts
     }
-    if (status === 'ended') return detail === 'out' ? this.endNet('Partie terminée pour vous', 'Votre connexion était trop lente ou coupée : une IA a pris votre place.') : this.endNet('Partie interrompue', "L'hôte a quitté la partie.");
+    if (status === 'ended')
+      return detail === 'host-left' ? this.endNet('Partie interrompue', "L'hôte a quitté la partie.")
+        : detail === 'desync' ? this.endNet('Partie terminée pour vous', "Votre partie ne correspondait plus à celle de l'hôte : une IA a pris votre place.")
+        : this.endNet('Partie terminée pour vous', 'Votre connexion était trop lente ou coupée : une IA a pris votre place.');
+    // Turned away once the match ran (a page reloaded, a seat already handed over): over for this page, said plainly.
+    if (status === 'error' && this.netStarted) return this.endNet('Partie terminée pour vous', detail ?? 'Connexion impossible.');
     this.banner.hidden = false;
     this.banner.innerHTML = status === 'connecting'
       ? `<h2>Connexion à la partie…</h2>${detail ? `<p>${detail}</p>` : ''}<button data-n="quit">Annuler</button>`

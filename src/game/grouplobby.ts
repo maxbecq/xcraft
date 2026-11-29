@@ -3,7 +3,7 @@ import { type Faction, FACTIONS } from '../data';
 import { DEFAULT_MAP, isImported, MAPS, mapFile } from '../maps';
 import { mapCards, wireMaps } from '../mappicker';
 import { Confirm, HOST_LEAVES_MS, newRoom } from '../net';
-import { type GroupGo, type GroupSetup, MAX_SEATS, openGroupLobby } from '../netmulti';
+import { type GroupGo, type GroupSetup, MAX_SEATS, newKey, openGroupLobby } from '../netmulti';
 import { TEAM_COLORS } from '../render/models';
 import { encodeSeats } from './seats';
 import { asFaction, stored } from './settings';
@@ -101,7 +101,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     status = !playable() ? `Cette carte ne se joue pas à ${count()} : choisissez-en une autre.` : waiting ? `En attente de ${waiting} joueur${waiting > 1 ? 's' : ''}…` : 'Tout le monde est là : lancez la partie.';
     refresh();
   };
-  const address = (go: GroupGo) => `?net=multi&room=${room}&seat=${go.seat}&p=${go.p}&seed=${go.seed}&map=${go.map}`;
+  /** The match's address: a guest's carries its own key, the host's every guest's (by seat), to check who comes. */
+  const address = (go: Omit<GroupGo, 'key'>, keys: string) => `?net=multi&room=${room}&seat=${go.seat}&p=${go.p}&seed=${go.seed}&map=${go.map}&${keys}`;
   let leaving = false;
   const lobby = openGroupLobby(room, host, {
     status: (s, detail) => {
@@ -150,7 +151,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
         }
         setTimeout(() => {
           lobby.close();
-          location.search = address(m.go);
+          location.search = address(m.go, `key=${m.go.key}`);
         }, HOST_LEAVES_MS);
       } else if ('go' in m) lobby.send('host', { went: m.id });
       refresh();
@@ -169,9 +170,11 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     const p = encodeSeats(kept.map((r) => ({ control: r === 0 || setup.seats[r].control === 'net' ? 'net' : setup.seats[r].control, faction: setup.seats[r].faction as Faction, team: setup.seats[r].team })));
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
     const id = ++launchId;
+    const keys = kept.map(() => '');
     for (const [page, r] of rows) {
       if (r < 0) continue;
-      const go: GroupGo = { p, map: setup.map, seed, seat: kept.indexOf(r) };
+      const go: GroupGo = { p, map: setup.map, seed, seat: kept.indexOf(r), key: newKey() };
+      keys[go.seat] = go.key;
       const c = new Confirm(() => lobby.send(page, { go, id }));
       asked.set(page, c);
       c.start();
@@ -186,11 +189,12 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     refresh();
     // A guest that never answered is waited for in the match a while, then played by an AI (netmulti.ts JOIN_MS).
     const watch = setInterval(() => {
-      if ([...asked.values()].some((c) => c.poll() === 'waiting')) return;
+      // Every guest's polled (each one sends again when due), not only up to the first still waiting.
+      if ([...asked.values()].map((c) => c.poll()).includes('waiting')) return;
       clearInterval(watch);
       setTimeout(() => {
         lobby.close();
-        location.search = address({ p, map: setup.map, seed, seat: 0 });
+        location.search = address({ p, map: setup.map, seed, seat: 0 }, `keys=${keys.join(',')}`);
       }, HOST_LEAVES_MS);
     }, 100);
   };

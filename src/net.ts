@@ -610,10 +610,10 @@ export function newRoom(): string {
   return code;
 }
 
-/** A room code read from what the friend sent: the code itself, or the whole link. Null if neither. */
-export function readRoom(text: string): string | null {
+/** A room code read from what the friend sent: the code itself, or the whole link (a duel's `ami=`, or a group game's `groupe=`). Null if neither. */
+export function readRoom(text: string, kind: 'AMI' | 'GROUPE' = 'AMI'): string | null {
   const t = text.trim().toUpperCase();
-  const m = /[?&](?:AMI|GROUPE)=([A-Z0-9]{6})\b/.exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
+  const m = new RegExp(`[?&]${kind}=([A-Z0-9]{6})\\b`).exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
   return m && [...m[1]].every((c) => ALPHABET.includes(c)) ? m[1] : null;
 }
 
