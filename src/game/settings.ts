@@ -13,8 +13,8 @@ export const SCROLL_KEY = 'xcraft.scroll';
  * `rattack`: a right click sends our fighters (not the workers) to attack rather than move (game/input.ts orderAt).
  * `rapid`: « Lancer rapide », an ability's key casts it at once under the cursor (game/hud-orders.ts).
  * `volume`, `mute`: the sound's level (0 to 1) and whether it is cut.
- * `interrupt`: an order to a busy god (Dieux) cancels its queue, refunded, and it obeys (on unless unticked). */
-export const SCROLL_BASE = { speed: 1, band: 1, ramp: 1, coast: 0.4, mouse: 1, lock: false, grid: false, lcd: false, tactile: false, tuck: true, alt: false, rattack: false, army: true, armytap: false, rapid: false, game: 1, volume: 0.5, mute: false, interrupt: true };
+ * `interrupt`: an order to a busy god (Dieux) cancels its queue, refunded, and it obeys (off unless ticked: the user's choice of 2026-11-29, for the balancer). */
+export const SCROLL_BASE = { speed: 1, band: 1, ramp: 1, coast: 0.4, mouse: 1, lock: false, grid: false, lcd: false, tactile: false, tuck: true, alt: false, rattack: false, army: true, armytap: false, rapid: false, game: 1, volume: 0.5, mute: false, interrupt: false };
 export type Controls = typeof SCROLL_BASE;
 /** The sliders' ends (pause menu, Options): a stored value outside them (an old or edited one) is brought back in,
  * so a game speed of 0 cannot freeze a match, nor a huge one hang the page catching up. */
@@ -26,7 +26,7 @@ export const SCROLL: Controls = (() => {
     const stored = JSON.parse(localStorage.getItem(SCROLL_KEY) ?? '{}');
     for (const k of Object.keys(SCROLL_RANGE) as (keyof typeof SCROLL_RANGE)[])
       if (typeof stored[k] === 'number' && Number.isFinite(stored[k])) base[k] = Math.min(SCROLL_RANGE[k][1], Math.max(SCROLL_RANGE[k][0], stored[k]));
-    return { ...base, lock: stored.lock2 === true, grid: stored.grid === true, lcd: stored.lcd === true, tactile: stored.tactile === true, tuck: stored.tuck !== false, alt: stored.alt === true, rattack: stored.rattack === true, army: stored.army !== false, armytap: stored.armytap === true, rapid: stored.rapid === true, mute: stored.mute === true, interrupt: stored.interrupt !== false };
+    return { ...base, lock: stored.lock2 === true, grid: stored.grid === true, lcd: stored.lcd === true, tactile: stored.tactile === true, tuck: stored.tuck !== false, alt: stored.alt === true, rattack: stored.rattack === true, army: stored.army !== false, armytap: stored.armytap === true, rapid: stored.rapid === true, mute: stored.mute === true, interrupt: stored.interrupt === true };
   } catch {
     return base;
   }

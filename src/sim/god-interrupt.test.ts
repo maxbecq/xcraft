@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type UnitDef, DEFS } from '../data';
 import { interrupting } from '../game/gods-interrupt';
+import { SCROLL, SCROLL_BASE } from '../game/settings';
 import { FP, ticks } from './fixed';
 import { fingerprint } from './fingerprint';
 import { createMatch } from './setup';
@@ -76,6 +77,11 @@ describe('an order to a busy god (E3)', () => {
     const { w, thor } = busyThor();
     for (let t = 0; t < ticks(20); t++) w.step(t === ticks(4) ? [{ player: 0, kind: 'attack', ids: [thor.id], x: 45 * FP, y: 32 * FP }] : []);
     expect(fingerprint(w)).not.toBe(fingerprint(a.w));
+  });
+
+  it('the option is off unless ticked (the user, 2026-11-29: for the balancer to decide)', () => {
+    expect(SCROLL_BASE.interrupt).toBe(false);
+    expect(SCROLL.interrupt).toBe(false);
   });
 
   it('the option flags only an order naming a busy god of the player', () => {
