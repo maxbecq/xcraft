@@ -578,8 +578,9 @@ export function pressMenu(h: Hud, b: Button): void {
   b.action();
 }
 
-/** Fills and places the tooltip above a command button (or another button, `given` saying what it does). */
-export function showTip(h: Hud, button: HTMLElement, given?: Button): void {
+/** Fills and places the tooltip above a command button (or another button, `given` saying what it does); `fan`: above
+ * (else under) that whole box instead, the touch ring's. */
+export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box): void {
   // A command, or a weapon in the socle's menu.
   const b = given ?? (button.dataset.wkey ? h.menuItems.find((x) => x.key === button.dataset.wkey) : buttonOf(h, button));
   if (!b) return;
@@ -615,7 +616,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button): void {
   // Placed as drawn, set in its own pixels: the tooltip is zoomed by the interface's size (Options).
   const k = uiScale();
   const drawn = h.tip.getBoundingClientRect();
-  const pos = tipPlace(r, tree, drawn.width, drawn.height, window.innerWidth, window.innerHeight);
+  const pos = fan ? tipPlace(fan, undefined, drawn.width, drawn.height, innerWidth, innerHeight) : tipPlace(r, tree, drawn.width, drawn.height, window.innerWidth, window.innerHeight);
   h.tip.style.left = `${pos.left / k}px`;
   h.tip.style.top = `${pos.top / k}px`;
 }
