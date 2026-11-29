@@ -18,10 +18,10 @@ export { commandOk };
 /** The first ticks carry nobody's orders: both sides start them at once. */
 export const START = 4;
 /** The input delay, in ticks, stays within these; it follows the measured round trip. */
-const MIN_DELAY = 2;
-const MAX_DELAY = 15;
+export const MIN_DELAY = 2;
+export const MAX_DELAY = 15;
 /** This page's build: two different ones may not simulate alike, so they never play together. */
-const VERSION = typeof __COMMIT__ === 'string' ? __COMMIT__ : 'dev';
+export const VERSION = typeof __COMMIT__ === 'string' ? __COMMIT__ : 'dev';
 const OTHER_VERSION = 'Votre ami a une autre version du jeu : rechargez la page (tous les deux).';
 /** Room codes avoid letters that read alike (0/O, 1/I/L). */
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -313,7 +313,7 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
 /** 'again': the other side wants a rematch; 'go': both do, the detail is the new room. */
 export type NetStatus = 'waiting' | 'connecting' | 'connected' | 'reconnecting' | 'left' | 'error' | 'again' | 'go';
 /** Silence after which the link is taken as cut (each side pings every second, even from a background tab). */
-const SILENCE_MS = 5000;
+export const SILENCE_MS = 5000;
 /** A first connection to a room nobody has opened is tried again for this long. */
 const FIND_MS = 60_000;
 
@@ -576,8 +576,8 @@ export function carteParts(text: string): { carte: string; part: number; parts: 
   return pieces.map((carte, part) => ({ carte, part, parts: pieces.length }));
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const int = (v: unknown): v is number => Number.isSafeInteger(v);
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const int = (v: unknown): v is number => Number.isSafeInteger(v);
 /** A waiting room's message: factions, maps and planets are plain ids (they go into the match's address). */
 export function lobbyOk(m: Record<string, unknown>): m is LobbyMessage {
   const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
@@ -588,7 +588,7 @@ export function lobbyOk(m: Record<string, unknown>): m is LobbyMessage {
 }
 
 /** Sends only on a channel still open: some browsers (Safari) throw, uncaught, on one closing. */
-function sendOn(c: DataConnection | null, m: unknown): void {
+export function sendOn(c: DataConnection | null, m: unknown): void {
   if (!c?.open || c.dataChannel?.readyState !== 'open') return;
   try {
     c.send(m);
@@ -613,7 +613,7 @@ export function newRoom(): string {
 /** A room code read from what the friend sent: the code itself, or the whole link. Null if neither. */
 export function readRoom(text: string): string | null {
   const t = text.trim().toUpperCase();
-  const m = /[?&]AMI=([A-Z0-9]{6})\b/.exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
+  const m = /[?&](?:AMI|GROUPE)=([A-Z0-9]{6})\b/.exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
   return m && [...m[1]].every((c) => ALPHABET.includes(c)) ? m[1] : null;
 }
 
@@ -634,7 +634,7 @@ export type LobbyStatus = 'waiting' | 'here' | 'gone' | 'trouble' | 'error';
  * networks (a strict firewall, a box that will not loop back) never let that through, and the browser just keeps
  * checking without ever failing: said after this long.
  */
-const DIRECT_MS = 15_000;
+export const DIRECT_MS = 15_000;
 export const NO_DIRECT = "La connexion directe entre vos deux navigateurs n'aboutit pas : un réseau ou un pare-feu la bloque sans doute. Essayez un autre réseau (le partage de connexion d'un téléphone, par exemple), puis Réessayer.";
 /** A guest calling a room nobody has opened (yet): most often a code mistyped, never the network. */
 const NO_ROOM_YET = 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code (ou attendez que votre ami ouvre le sien). Nouvel essai…';
@@ -643,7 +643,7 @@ const NO_ROOM_YET = 'Aucun salon ouvert avec ce code pour l’instant : vérifie
 export function blamesNetwork(now: number, began: number, missingAt: number): boolean {
   return now - Math.max(began, missingAt) > DIRECT_MS;
 }
-const NO_SERVER = 'Serveur de mise en relation injoignable, nouvel essai…';
+export const NO_SERVER = 'Serveur de mise en relation injoignable, nouvel essai…';
 
 /**
  * The waiting room, on the title screen: the host opens it, the guest comes in by the link or the code. The guest

@@ -1,0 +1,750 @@
+import Peer, { type DataConnection } from 'peerjs';
+import { MAX_MAP_ID } from './mapcheck';
+import { commandOk, DIRECT_MS, every, int, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, SILENCE_MS, START, VERSION } from './net';
+import { MAX_IDS } from './sim/validate';
+import type { Command } from './sim/world';
+
+/**
+ * Network games of 2 to 4 seats, humans and AIs mixed (docs/reseau-multi.md). The host's page is the hub: every guest
+ * sends it its orders for each tick; once it holds every human seat's orders for a tick, it seals them into that tick's
+ * bundle, runs it and sends it to every guest, which runs the tick only once the bundle is in. AI seats are computed on
+ * every page, after the bundle's orders, from the same seed; a seat left (on purpose, or too long silent) is handed to
+ * an AI by a mark in the next bundle, so every page makes that AI at the same tick.
+ *
+ * `Hub` (the host) and `Spoke` (a guest) are the protocol alone, testable over a fake link; `connectGroup` plugs them
+ * into PeerJS. The two-player mode (net.ts) is untouched.
+ */
+
+/** Seats in a group game. */
+export const MAX_SEATS = 4;
+/** Each seat's orders for one tick, and one order, within these (bytes): a bundle of four stays under PeerJS's 16 300. */
+const BATCH_BYTES = 3_000;
+const ORDER_BYTES = 1_000;
+/** Orders in one seat's tick: well above anything a player can give. */
+const MAX_ORDERS = 32;
+/** How far ahead of the first missing tick orders may be: a delay, plus what loss may leave out. */
+const WINDOW = 8 * MAX_DELAY;
+/**
+ * The host waits this long on a seat whose orders hold the match before handing it to an AI: longer while that seat's
+ * match has not started (its page may still be loading, or never came).
+ */
+export const LAG_MS = 30_000;
+export const JOIN_MS = 60_000;
+/** Waits shorter than this go unsaid. */
+const QUIET_MS = 2000;
+
+const encoder = new TextEncoder();
+const bytes = (v: unknown) => encoder.encode(JSON.stringify(v)).length;
+
+/** One tick's orders as the host sealed them, and the seats handed to an AI from that tick on. */
+export interface Bundle {
+  c: Command[];
+  ai: number[];
+}
+
+/**
+ * Guest to host: `t` its orders for tick t (`a`: the first bundle it still misses), `h`/`v` a fingerprint, `p` a ping,
+ * `bye` leaving. Host to guest: `T` the bundle of tick T (`a`: the first tick of that guest's orders the host misses),
+ * `q` a ping's echo, `d` the tick where the games were found to differ, `bye` the host left, `out` the seat was handed to
+ * an AI. Connection: `hi` (guest: its page, seat and build), `ok` (host: taken in), `no` (host: turned away, why).
+ */
+export type GroupMessage =
+  | { t: number; c: Command[]; a: number }
+  | { T: number; c: Command[]; ai: number[]; a: number }
+  | { h: number; v: number }
+  | { p: number; a: number }
+  | { q: number }
+  | { d: number }
+  | { bye: 1 }
+  | { out: 1 }
+  | { hi: string; seat: number; v: string }
+  | { ok: 1 }
+  | { no: 'version' | 'seat' | 'taken' };
+
+/** A seat's own orders, shaped as the host checks them and posted to the ticks they run at (net.ts Lockstep does the same). */
+class Outbox {
+  private held: Command[] = [];
+  /** The next tick our orders go to. */
+  next = START;
+  constructor(
+    private readonly seat: number,
+    private readonly post: (t: number, c: Command[]) => void,
+    private readonly reject: (why: string, m: unknown) => void,
+  ) {}
+
+  give(t: number, delay: number, given: Command[]): void {
+    const keep = (part: Command) => {
+      if (!commandOk(part)) return this.reject('own order the host would refuse', part);
+      if (part.ids.length > 1 && bytes(part) > ORDER_BYTES) {
+        const half = Math.ceil(part.ids.length / 2);
+        keep({ ...part, ids: part.ids.slice(0, half) });
+        keep({ ...part, ids: part.ids.slice(half) });
+      } else this.held.push(part);
+    };
+    for (const c of given) {
+      const wire = JSON.parse(JSON.stringify({ ...c, player: this.seat }));
+      if (!Array.isArray(wire.ids)) keep(wire);
+      else for (let i = 0; i === 0 || i < wire.ids.length; i += MAX_IDS) keep({ ...wire, ids: wire.ids.slice(i, i + MAX_IDS) });
+    }
+    // A shorter delay than the ticks already filled: the orders wait for the next free tick, so none runs early.
+    if (t + delay < this.next) return;
+    const at = Math.max(this.next, t + delay);
+    for (; this.next < at; this.next++) this.post(this.next, []);
+    let n = 0;
+    for (let size = 0; n < this.held.length && n < MAX_ORDERS && size + bytes(this.held[n]) <= BATCH_BYTES; n++) size += bytes(this.held[n]) + 1;
+    this.post(this.next++, this.held.slice(0, n));
+    this.held = this.held.slice(n);
+  }
+}
+
+/** Logs only the first few refused messages, so a flood cannot fill the console. */
+function rejecter(): { count: number; reject: (why: string, m: unknown) => void } {
+  const r = {
+    count: 0,
+    reject: (why: string, m: unknown) => {
+      if (++r.count <= 5) console.warn(`Message ignoré (${why}) :`, JSON.stringify(m)?.slice(0, 200));
+    },
+  };
+  return r;
+}
+
+/** A guest's orders as the host takes them: checked, within a seat's share of a bundle, forced to its seat. */
+function ordersOk(c: unknown): c is Command[] {
+  return Array.isArray(c) && c.length <= MAX_ORDERS && c.every((x) => commandOk(x)) && bytes(c) <= BATCH_BYTES + 2;
+}
+
+interface Guest {
+  /** Its orders, by tick. */
+  theirs: Map<number, Command[]>;
+  /** The first tick of its orders not received yet. */
+  missing: number;
+  /** The first bundle it has not confirmed; when each unconfirmed one was last sent. */
+  acked: number;
+  sent: Map<number, number>;
+  /** Its match runs (its first orders came). */
+  started: boolean;
+  heard: number;
+  /** Its fingerprints, by tick. */
+  fp: Map<number, number>;
+}
+
+/** The host's side: takes the guests' orders, seals each tick's bundle, hands a seat left to an AI. The host is seat 0. */
+export class Hub {
+  readonly seat = 0;
+  private readonly guests = new Map<number, Guest>();
+  private readonly bundles = new Map<number, Bundle>();
+  /** Our own orders, by the tick they will run at. */
+  private readonly ours = new Map<number, Command[]>();
+  private readonly out: Outbox;
+  /** The next tick to seal; the next tick to run here. */
+  private sealed = START;
+  private ran = 0;
+  /** Seats left, to be handed to an AI by the next bundle. */
+  private readonly toAi: number[] = [];
+  /** Since when each seat whose orders are missing holds the next bundle. */
+  private readonly blocked = new Map<number, number>();
+  /** Our fingerprints, by tick. */
+  private readonly mine = new Map<number, number>();
+  /** The host's orders run this many ticks after being given (it has no network between it and itself). */
+  readonly delay = MIN_DELAY;
+  desync: number | null = null;
+  /** A seat is played by an AI from this tick on: called while stepping that tick, before its orders are returned. */
+  onAi?: (seat: number) => void;
+  /** A seat was let go (left, or waited for too long): its channel can close. */
+  onDrop?: (seat: number) => void;
+  private readonly r = rejecter();
+
+  /** `humans`: the seats played from another page (never 0); `seats`: how many in the match. */
+  constructor(
+    humans: number[],
+    readonly seats: number,
+    private readonly send: (seat: number, m: GroupMessage) => void,
+    private readonly now: () => number = () => performance.now(),
+  ) {
+    for (const s of humans) if (s > 0 && s < seats) this.guests.set(s, { theirs: new Map(), missing: START, acked: START, sent: new Map(), started: false, heard: now(), fp: new Map() });
+    this.out = new Outbox(0, (t, c) => this.ours.set(t, c), this.r.reject);
+  }
+
+  get rejected(): number {
+    return this.r.count;
+  }
+  /** The host's match runs at once (it waits on the guests' orders tick by tick). */
+  readonly started = true;
+  /** Whether `seat` is still played from another page. */
+  has(seat: number): boolean {
+    return this.guests.has(seat);
+  }
+  heardOf(seat: number): number {
+    return this.guests.get(seat)?.heard ?? -Infinity;
+  }
+
+  /** Trust boundary: everything a guest sends is checked before it is used; a message that fails is ignored. */
+  receive(seat: number, raw: unknown): void {
+    const g = this.guests.get(seat);
+    if (!g) return; // let go: nothing it says counts any more
+    if (!isRecord(raw)) return this.r.reject('not an object', raw);
+    const m = raw;
+    if ('t' in m) {
+      const t = m.t;
+      if (!int(t) || t > this.sealed + WINDOW) return this.r.reject('tick out of reach', m);
+      if (t >= g.missing && !g.theirs.has(t)) {
+        if (!ordersOk(m.c)) return this.r.reject('malformed orders', m);
+        g.theirs.set(t, m.c.map((cmd) => ({ ...cmd, player: seat })));
+        while (g.theirs.has(g.missing)) g.missing++;
+        g.started = true;
+      }
+    } else if ('h' in m) {
+      if (!int(m.h) || !int(m.v) || Math.abs(m.h - this.sealed) > 1000) return this.r.reject('malformed fingerprint', m);
+      g.fp.set(m.h, m.v);
+      if (g.fp.size > 16) g.fp.delete(g.fp.keys().next().value!);
+      this.compare(seat, m.h);
+    } else if ('p' in m) {
+      if (typeof m.p !== 'number' || !Number.isFinite(m.p)) return this.r.reject('malformed ping', m);
+      this.send(seat, { q: m.p });
+    } else if ('bye' in m) {
+      return this.drop(seat);
+    } else return this.r.reject('unknown kind', m);
+    g.heard = this.now();
+    if (int(m.a) && m.a <= this.sealed && m.a > g.acked) {
+      g.acked = m.a;
+      for (const t of g.sent.keys()) if (t < m.a) g.sent.delete(t);
+    }
+  }
+
+  /** Whether tick `t` can run here: seals its bundle once every seat's orders for it are in, and sends it. */
+  ready(t: number): boolean {
+    if (t < START || this.bundles.has(t)) return true;
+    if (t !== this.sealed) return false;
+    let missing = !this.ours.has(t);
+    const now = this.now();
+    // Only the seats missing now: one that was late a moment (its orders since came) is not waited on, nor let go.
+    for (const [seat, g] of this.guests)
+      if (g.theirs.has(t)) this.blocked.delete(seat);
+      else {
+        missing = true;
+        if (!this.blocked.has(seat)) this.blocked.set(seat, now);
+      }
+    if (missing) return false;
+    this.blocked.clear();
+    // Seat by seat: the host's, then each guest's, so every page carries them out in the same order.
+    const c = [...this.ours.get(t)!, ...[...this.guests.keys()].sort((a, b) => a - b).flatMap((s) => this.guests.get(s)!.theirs.get(t)!)];
+    const bundle = { c, ai: this.toAi.splice(0) };
+    this.bundles.set(t, bundle);
+    this.ours.delete(t);
+    for (const [seat, g] of this.guests) {
+      g.theirs.delete(t);
+      g.sent.set(t, now);
+      this.send(seat, { T: t, ...bundle, a: g.missing });
+    }
+    this.sealed++;
+    return true;
+  }
+
+  /** Runs at tick `t`: posts the orders given since the last tick, returns the bundle's orders (all seats', in order). */
+  step(t: number, given: Command[]): Command[] {
+    this.out.give(t, this.delay, given);
+    const b = this.bundles.get(t);
+    this.ran = t + 1;
+    this.prune();
+    if (!b) return [];
+    for (const s of b.ai) this.onAi?.(s);
+    return b.c;
+  }
+
+  /** Bundles run here and confirmed by every guest are no longer needed. */
+  private prune(): void {
+    const low = Math.min(this.ran, ...[...this.guests.values()].map((g) => g.acked));
+    for (const t of this.bundles.keys()) if (t < low) this.bundles.delete(t);
+  }
+
+  /** Our fingerprint of tick `t`, against the guests' (they send theirs). */
+  check(t: number, sum: number): void {
+    this.mine.set(t, sum);
+    if (this.mine.size > 16) this.mine.delete(this.mine.keys().next().value!);
+    for (const seat of this.guests.keys()) this.compare(seat, t);
+  }
+
+  private compare(seat: number, t: number): void {
+    const a = this.mine.get(t);
+    const g = this.guests.get(seat)!;
+    const b = g.fp.get(t);
+    if (a === undefined || b === undefined) return;
+    g.fp.delete(t);
+    if (a === b || this.desync !== null) return;
+    this.desync = t;
+    for (const s of this.guests.keys()) this.send(s, { d: t });
+  }
+
+  /** Called often (a few times a second): sends again what seems lost, lets go of a seat waited on for too long. */
+  poll(): void {
+    const now = this.now();
+    for (const [seat, g] of this.guests) {
+      let n = 0;
+      for (let t = g.acked; t < this.sealed && n < 64; t++) {
+        const b = this.bundles.get(t);
+        if (b && now - (g.sent.get(t) ?? -Infinity) > 400) {
+          n++;
+          g.sent.set(t, now);
+          this.send(seat, { T: t, ...b, a: g.missing });
+        }
+      }
+    }
+    for (const [seat, since] of this.blocked) if (now - since > (this.guests.get(seat)?.started ? LAG_MS : JOIN_MS)) this.drop(seat);
+  }
+
+  /** The seats holding the match for a while (each with the seconds left before an AI takes over). */
+  waiting(): { seat: number; left: number; started: boolean }[] {
+    const now = this.now();
+    return [...this.blocked]
+      .filter(([, since]) => now - since >= QUIET_MS)
+      .map(([seat, since]) => {
+        const started = !!this.guests.get(seat)?.started;
+        return { seat, started, left: Math.max(0, Math.ceil(((started ? LAG_MS : JOIN_MS) - (now - since)) / 1000)) };
+      });
+  }
+
+  /** A guest's page is back on a new channel: every bundle it has not confirmed goes again at once. */
+  reconnected(seat: number): void {
+    const g = this.guests.get(seat);
+    if (!g) return;
+    g.heard = this.now();
+    g.sent.clear();
+    this.poll();
+  }
+
+  /** The seat is let go: an AI plays it from the next bundle on, and its page is told. */
+  drop(seat: number): void {
+    if (!this.guests.delete(seat)) return;
+    this.blocked.delete(seat);
+    this.toAi.push(seat);
+    this.send(seat, { out: 1 });
+    this.prune();
+    this.onDrop?.(seat);
+  }
+
+  /** Every guest's page is told the host is leaving. */
+  bye(): void {
+    for (const seat of this.guests.keys()) this.send(seat, { bye: 1 });
+  }
+}
+
+/** A guest's side: sends its orders to the host, runs each tick once the host's bundle for it is in. */
+export class Spoke {
+  private readonly bundles = new Map<number, Bundle>();
+  /** Our orders the host has not confirmed yet, with when they were last sent. */
+  private readonly unacked = new Map<number, { c: Command[]; at: number }>();
+  /** The first bundle not received yet. */
+  private missing = START;
+  private readonly out: Outbox;
+  private readonly trips: number[] = [];
+  private pinged = -Infinity;
+  /** When the host was last heard from. */
+  heard: number;
+  delay = START;
+  desync: number | null = null;
+  /** The host ended the match for this page: it left, or handed this seat to an AI. */
+  ended: 'host-left' | 'out' | null = null;
+  onAi?: (seat: number) => void;
+  private readonly r = rejecter();
+
+  constructor(
+    readonly seat: number,
+    readonly seats: number,
+    private readonly send: (m: GroupMessage) => void,
+    private readonly now: () => number = () => performance.now(),
+  ) {
+    this.heard = now();
+    this.out = new Outbox(seat, (t, c) => {
+      this.unacked.set(t, { c, at: this.now() });
+      this.send({ t, c, a: this.missing });
+    }, this.r.reject);
+  }
+
+  get rejected(): number {
+    return this.r.count;
+  }
+  /** The host's match runs: its first bundle came. */
+  get started(): boolean {
+    return this.missing > START || this.bundles.size > 0;
+  }
+
+  /** Trust boundary: the host's messages are checked for shape too (a modified page may send anything). */
+  receive(raw: unknown): void {
+    if (!isRecord(raw)) return this.r.reject('not an object', raw);
+    const m = raw;
+    const seatOk = (s: unknown) => int(s) && s >= 0 && s < this.seats;
+    if ('T' in m) {
+      const t = m.T;
+      if (!int(t) || t > this.out.next + WINDOW) return this.r.reject('tick out of reach', m);
+      if (t >= this.missing && !this.bundles.has(t)) {
+        const c = m.c;
+        const ai = m.ai;
+        if (!Array.isArray(c) || c.length > MAX_ORDERS * this.seats || !c.every((x) => commandOk(x) && seatOk((x as Command).player))) return this.r.reject('malformed bundle', m);
+        if (!Array.isArray(ai) || ai.length > this.seats || !ai.every(seatOk)) return this.r.reject('malformed bundle', m);
+        this.bundles.set(t, { c: c as Command[], ai: ai as number[] });
+        while (this.bundles.has(this.missing)) this.missing++;
+      }
+    } else if ('q' in m) {
+      if (typeof m.q !== 'number') return this.r.reject('malformed echo', m);
+      const trip = this.now() - m.q;
+      if (trip >= 0 && trip < 60_000) {
+        this.trips.push(trip);
+        if (this.trips.length > 8) this.trips.shift();
+        // Our orders must reach the host before it seals their tick: a round trip at worst, plus a tick.
+        this.delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil(Math.max(...this.trips) / 50) + 1));
+      }
+    } else if ('d' in m) {
+      if (!int(m.d)) return this.r.reject('malformed desync', m);
+      this.desync ??= m.d;
+    } else if ('bye' in m) this.ended ??= 'host-left';
+    else if ('out' in m) this.ended ??= 'out';
+    else return this.r.reject('unknown kind', m);
+    this.heard = this.now();
+    if (int(m.a) && m.a <= this.out.next) for (const t of this.unacked.keys()) if (t < m.a) this.unacked.delete(t);
+  }
+
+  ready(t: number): boolean {
+    return t < START || this.bundles.has(t);
+  }
+
+  step(t: number, given: Command[]): Command[] {
+    this.out.give(t, this.delay, given);
+    const b = this.bundles.get(t);
+    this.bundles.delete(t);
+    if (!b) return [];
+    for (const s of b.ai) this.onAi?.(s);
+    return b.c;
+  }
+
+  /** Our fingerprint goes to the host, which compares it with its own. */
+  check(t: number, sum: number): void {
+    this.send({ h: t, v: sum });
+  }
+
+  /** Called often: pings every second, sends again what seems lost. */
+  poll(): void {
+    const now = this.now();
+    if (now - this.pinged >= 1000) {
+      this.pinged = now;
+      this.send({ p: now, a: this.missing });
+    }
+    const late = Math.max(250, 1.5 * Math.max(0, ...this.trips));
+    for (const [t, u] of this.unacked) if (now - u.at > late) this.resend(t, u, now);
+  }
+
+  reconnected(): void {
+    const now = this.now();
+    this.heard = now;
+    for (const [t, u] of this.unacked) this.resend(t, u, now);
+  }
+
+  private resend(t: number, u: { c: Command[]; at: number }, now: number): void {
+    u.at = now;
+    this.send({ t, c: u.c, a: this.missing });
+  }
+}
+
+export type GroupStatus = 'connecting' | 'connected' | 'reconnecting' | 'ended' | 'error';
+const OTHER_VERSION = "L'hôte a une autre version du jeu : rechargez la page (tous).";
+/** A first connection to a host not there yet is tried again for this long. */
+const FIND_MS = 60_000;
+const peerId = (room: string) => `xcraft-groupe-${room}`;
+
+/**
+ * Plays `seat` in the group match of `room` over PeerJS: seat 0 hosts it (`humans`: the seats played from other
+ * pages), the others join. A guest cut off calls again; the host takes the same page back on its seat.
+ */
+export function connectGroup(
+  seat: number,
+  room: string,
+  humans: number[],
+  seats: number,
+  onStatus: (s: GroupStatus, detail?: string) => void,
+): { lock: Hub | Spoke; leave: () => void; again: () => void; lost: () => void } {
+  let status: GroupStatus = 'connecting';
+  const set = (s: GroupStatus, detail?: string) => {
+    if (status === 'ended' || status === 'error' || (s === status && !detail)) return;
+    status = s;
+    onStatus(s, detail);
+  };
+  const host = seat === 0;
+  const peer = host ? new Peer(peerId(room)) : new Peer();
+  const began = performance.now();
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id') set('error', 'Ce code de partie est déjà pris.');
+    else if (e.type === 'invalid-id') set('error', 'Code de partie invalide : vérifiez le lien.');
+    else if (e.type === 'browser-incompatible') set('error', 'Ce navigateur ne permet pas le jeu en ligne.');
+    else if (e.type === 'peer-unavailable' && performance.now() - began > FIND_MS) set('error', "L'hôte de la partie est introuvable.");
+    else if (e.type === 'peer-unavailable') set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
+    else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) set(status, NO_SERVER);
+  });
+  let stop: () => void;
+  if (host) {
+    const conns = new Map<number, DataConnection>();
+    /** Each seat's page, once it came: only that page is taken back on the seat. */
+    const pages = new Map<number, string>();
+    const hub = new Hub(humans, seats, (s, m) => sendOn(conns.get(s) ?? null, m));
+    hub.onDrop = (s) => {
+      const c = conns.get(s);
+      conns.delete(s);
+      setTimeout(() => c?.close(), 500); // its `out` goes first
+    };
+    const seatOf = (c: DataConnection) => [...conns].find(([, x]) => x === c)?.[0];
+    peer.on('open', () => set('connected'));
+    peer.on('connection', (c) => {
+      // A channel that never says who it is goes.
+      const lapse = setTimeout(() => seatOf(c) === undefined && c.close(), 8000);
+      c.on('data', (d) => {
+        if (!isRecord(d)) return;
+        const s = seatOf(c);
+        if (s !== undefined) return hub.receive(s, d);
+        if (!('hi' in d)) return;
+        const refuse = (no: 'version' | 'seat' | 'taken') => {
+          sendOn(c, { no } satisfies GroupMessage);
+          setTimeout(() => c.close(), 500);
+        };
+        if (d.v !== VERSION) return refuse('version');
+        if (typeof d.hi !== 'string' || d.hi.length > 40 || !int(d.seat) || !hub.has(d.seat)) return refuse('seat');
+        if (pages.has(d.seat) && pages.get(d.seat) !== d.hi) return refuse('taken');
+        clearTimeout(lapse);
+        pages.set(d.seat, d.hi);
+        const old = conns.get(d.seat);
+        conns.set(d.seat, c);
+        if (old && old !== c) old.close();
+        sendOn(c, { ok: 1 } satisfies GroupMessage);
+        hub.reconnected(d.seat);
+      });
+      const gone = () => {
+        clearTimeout(lapse);
+        const s = seatOf(c);
+        if (s !== undefined) conns.delete(s);
+      };
+      c.on('close', gone);
+      c.on('error', gone);
+    });
+    stop = every(250, () => {
+      if (peer.disconnected && !peer.destroyed) peer.reconnect();
+      // A guest silent for a while: its channel is taken as cut (it calls again; the wait for its orders goes on).
+      for (const [s, c] of conns)
+        if (performance.now() - hub.heardOf(s) > SILENCE_MS) {
+          conns.delete(s);
+          c.close();
+        }
+      hub.poll();
+    });
+    return {
+      lock: hub,
+      again: () => {},
+      lost: () => {},
+      leave: () => {
+        hub.bye();
+        stop();
+        setTimeout(() => peer.destroy(), 200); // the goodbyes go out first
+      },
+    };
+  }
+  let conn: DataConnection | null = null;
+  let calling: DataConnection | null = null;
+  let dialed = -Infinity;
+  /** This page: the host takes only it back on this seat. */
+  const me = Math.random().toString(36).slice(2);
+  const spoke = new Spoke(seat, seats, (m) => sendOn(conn, m));
+  const drop = (c: DataConnection) => {
+    if (c !== conn) return;
+    conn = null;
+    c.close();
+    set('reconnecting');
+  };
+  const dial = () => {
+    dialed = performance.now();
+    if (calling && calling !== conn) calling.close();
+    const c = (calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' }));
+    c.on('open', () => sendOn(c, { hi: me, seat, v: VERSION } satisfies GroupMessage));
+    c.on('data', (d) => {
+      if (!isRecord(d)) return;
+      if ('ok' in d) {
+        if (conn && conn !== c) conn.close();
+        conn = c;
+        spoke.reconnected();
+        set('connected');
+      } else if ('no' in d) {
+        c.close();
+        set('error', d.no === 'version' ? OTHER_VERSION : d.no === 'taken' ? 'Votre place est déjà prise par une autre page.' : "Cette place n'est plus dans la partie.");
+      } else if (c === conn) {
+        spoke.receive(d);
+        if (spoke.ended) set('ended', spoke.ended);
+      }
+    });
+    c.on('close', () => drop(c));
+    c.on('error', () => drop(c));
+  };
+  peer.on('open', dial);
+  stop = every(250, () => {
+    if (status === 'ended' || status === 'error') return stop();
+    if (peer.disconnected && !peer.destroyed) peer.reconnect();
+    if (conn && performance.now() - spoke.heard > SILENCE_MS) drop(conn);
+    if (!conn && peer.open && performance.now() - dialed > 3000) dial();
+    if (!conn && performance.now() - began > DIRECT_MS && status === 'connecting') set('connecting', NO_DIRECT);
+    if (conn) spoke.poll();
+  });
+  return {
+    lock: spoke,
+    again: () => {},
+    lost: () => {},
+    leave: () => {
+      if (status !== 'ended') sendOn(conn, { bye: 1 } satisfies GroupMessage);
+      stop();
+      setTimeout(() => peer.destroy(), 200);
+    },
+  };
+}
+
+/* ---------------------------------------------------------------- the waiting room */
+
+/** One seat of the waiting room: who plays it ('host', 'net': a player online, an AI level, 'none': closed). */
+export interface GroupSeat {
+  control: string;
+  faction: string;
+  team: number;
+}
+export interface GroupSetup {
+  seats: GroupSeat[];
+  map: string;
+}
+/** What a guest's page loads, from the host: the seats (`p`, seats.ts), the map, the AIs' seed, its own seat. */
+export interface GroupGo {
+  p: string;
+  map: string;
+  seed: number;
+  seat: number;
+}
+export const SEAT_CONTROLS = ['host', 'net', 'easy', 'normal', 'hard', 'none'];
+/** Host to guest: `v` its build, `setup` with `you` (the guest's seat, -1: none free), `go` the match, `full` no room. Guest to host: `hi`, `camp`, `went`. */
+export type GroupLobbyMessage = { v: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string } | { camp: string } | { went: number };
+
+const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
+/** A waiting room's message, checked for shape (either way). */
+export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage {
+  const seatOk = (s: unknown) => isRecord(s) && typeof s.control === 'string' && SEAT_CONTROLS.includes(s.control) && id(s.faction) && int(s.team) && s.team >= 0 && s.team < MAX_SEATS;
+  if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
+  if ('go' in m) {
+    const g = m.go;
+    return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,3}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && int(m.id);
+  }
+  if ('full' in m) return m.full === 1;
+  if ('hi' in m) return typeof m.hi === 'string' && m.hi.length <= 40 && typeof m.v === 'string';
+  if ('camp' in m) return id(m.camp);
+  if ('went' in m) return int(m.went);
+  if ('v' in m) return typeof m.v === 'string';
+  return false;
+}
+
+/**
+ * The waiting room's links: the host takes in up to `MAX_SEATS - 1` pages (`join`/`leave` tell who comes and goes,
+ * each by its page id); a guest calls the host and keeps calling after a cut. Messages are checked (groupLobbyOk) before
+ * `message` hears them; a guest only hears the host once it said the same build.
+ */
+export function openGroupLobby(
+  room: string,
+  host: boolean,
+  on: {
+    status: (s: 'waiting' | 'here' | 'gone' | 'trouble' | 'error', detail?: string) => void;
+    join?: (page: string) => void;
+    leave?: (page: string) => void;
+    message: (page: string, m: GroupLobbyMessage) => void;
+  },
+): { send: (page: string, m: GroupLobbyMessage) => void; close: () => void } {
+  const lobbyId = `xcraft-glob-${room}`;
+  const peer = host ? new Peer(lobbyId) : new Peer();
+  const began = performance.now();
+  const conns = new Map<string, DataConnection>();
+  peer.on('error', (e) => {
+    if (e.type === 'unavailable-id') on.status('error', 'Ce code de partie est encore pris (une ancienne page ?) : Réessayer en ouvre un autre.');
+    else if (e.type === 'browser-incompatible') on.status('error', 'Ce navigateur ne permet pas le jeu en ligne.');
+    else if (e.type === 'peer-unavailable' && performance.now() - began > 60_000) on.status('error', 'Partie introuvable : vérifiez le lien ou le code.');
+    else if (e.type === 'peer-unavailable') {
+      on.status('trouble', 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code. Nouvel essai…');
+      setTimeout(dial, 2000);
+    } else if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
+  });
+  const me = Math.random().toString(36).slice(2);
+  let conn: DataConnection | null = null;
+  let calledAt = 0;
+  const dial = () => {
+    if (conn?.open || peer.destroyed || !peer.open) return;
+    conn?.close();
+    calledAt = performance.now();
+    const c = (conn = peer.connect(lobbyId, { reliable: true, serialization: 'json' }));
+    let checked = false;
+    c.on('open', () => sendOn(c, { hi: me, v: VERSION } satisfies GroupLobbyMessage));
+    c.on('data', (d) => {
+      if (c !== conn || !isRecord(d) || !groupLobbyOk(d)) return;
+      if ('v' in d && !('hi' in d)) {
+        if (d.v !== VERSION) {
+          conn = null;
+          c.close();
+          return on.status('error', OTHER_VERSION);
+        }
+        checked = true;
+        return on.status('here');
+      }
+      if (checked) on.message('host', d);
+    });
+    const gone = () => {
+      if (c !== conn) return;
+      conn = null;
+      on.status('gone');
+      setTimeout(dial, 2000);
+    };
+    c.on('close', gone);
+    c.on('error', gone);
+  };
+  if (host) {
+    peer.on('open', () => on.status('waiting'));
+    peer.on('connection', (c) => {
+      let page = '';
+      const lapse = setTimeout(() => !page && c.close(), 8000);
+      c.on('data', (d) => {
+        if (!isRecord(d) || !groupLobbyOk(d)) return;
+        if (!page) {
+          if (!('hi' in d)) return;
+          sendOn(c, { v: VERSION } satisfies GroupLobbyMessage);
+          if (d.v !== VERSION) return void setTimeout(() => c.close(), 500);
+          if (conns.has(d.hi) || conns.size >= MAX_SEATS - 1) {
+            sendOn(c, { full: 1 } satisfies GroupLobbyMessage);
+            return void setTimeout(() => c.close(), 500);
+          }
+          clearTimeout(lapse);
+          page = d.hi;
+          conns.set(page, c);
+          return on.join?.(page);
+        }
+        on.message(page, d);
+      });
+      const gone = () => {
+        clearTimeout(lapse);
+        if (!page || conns.get(page) !== c) return;
+        conns.delete(page);
+        on.leave?.(page);
+      };
+      c.on('close', gone);
+      c.on('error', gone);
+    });
+  } else peer.on('open', dial);
+  const watch = setInterval(() => {
+    if (peer.destroyed) return;
+    if (peer.disconnected) peer.reconnect();
+    if (!host && !conn?.open && conn && performance.now() - calledAt > 8000) {
+      conn.close();
+      conn = null;
+      dial();
+    }
+  }, 1000);
+  return {
+    send: (page, m) => sendOn(host ? (conns.get(page) ?? null) : conn, m),
+    close: () => {
+      clearInterval(watch);
+      peer.destroy();
+    },
+  };
+}

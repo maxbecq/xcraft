@@ -47,13 +47,14 @@ import { every, readRoom } from './net';
 import { fingerprint } from './sim/fingerprint';
 import { countMatch, countTitle } from './stats';
 import { SANDBOX_TOOLS, type Controls, fmt, rememberSandbox, saveControls, SCROLL, SCROLL_BASE, toggleFullscreen, wantsFullscreen } from './game/settings';
-import { initMenus, showHome, showLobby } from './game/menus';
+import { initMenus, showGroup, showHome, showLobby } from './game/menus';
 import { cameraControls } from './game/scroll';
 import { Marking } from './game/radial';
 import { NetGame } from './game/netui';
+import { GroupGame } from './game/netgroupui';
 import { controlFields, PAUSE_HTML, sandboxFields, skinField, TOOLS_HTML } from './game/pausemenu';
 import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
-import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
+import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, initHd } from './render/hd';
 import { offerHd } from './game/hdoffer';
@@ -123,9 +124,11 @@ const seenAt = (x: number, y: number) => revealed() || world.vision[PLAYER].visi
 // Every player not played by someone is an AI, its difficulty a harvesting handicap.
 // The AIs' strategies are drawn from a seed of the game's own (kept in the replay), not from the sides and the map alone:
 // every game of the same sides on the same map played the same strategies.
-const AI_SEED = REPLAY?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0];
-const ais = REPLAY || NET_ROLE || ATTRACT ? [] : slots.flatMap((s, i) => (s.control === 'you' && !SPECTATE ? [] : [new AI(world, i, undefined, s.control, { seed: AI_SEED })]));
-if (!REPLAY && !NET_ROLE) slots.forEach((s, i) => (world.players[i].handicap = DIFFICULTY[s.control] ?? 100));
+// A group game online: the host's seed, the same on every page (its AIs must play alike everywhere).
+const AI_SEED = REPLAY?.seed ?? (MULTI ? Number(params.get('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0]);
+// A group game online: its AI seats are computed on every page, after the network's orders (its humans' seats are 'net').
+const ais = REPLAY || (NET_ROLE && !MULTI) || ATTRACT ? [] : slots.flatMap((s, i) => ((s.control === 'you' || s.control === 'net') && !SPECTATE ? [] : [new AI(world, i, undefined, s.control, { seed: AI_SEED })]));
+if (!REPLAY && (!NET_ROLE || MULTI)) slots.forEach((s, i) => (world.players[i].handicap = DIFFICULTY[s.control] ?? 100));
 if (REPLAY) REPLAY.handicap.forEach((h, i) => (world.players[i].handicap = h));
 /** Every command the simulation took, by tick: the whole game, since it is deterministic. */
 const record: Replay = { v: 1, version: GAME_VERSION, rules: REPLAY_RULES, map: MAP.id, factions, teams: slots.map((s) => s.team), biome: biome.id, handicap: world.players.map((p) => p.handicap), ticks: [], seed: AI_SEED };
@@ -209,11 +212,19 @@ let pending: Command[] = [];
 // Bac à sable: the options picked before the match (`&outils=unlimited,instant,reveal`), turned on at its first tick.
 if (SANDBOX) for (const tool of params.get('outils')?.split(',') ?? []) if (tool in SANDBOX_TOOLS) pending.push({ player: PLAYER, kind: 'sandbox', ids: [], tool: tool as SandboxTool, on: true });
 
-const netGame = new NetGame(world, record, biome, () => {
+const keepNetGame = () => {
   keepGame(false, 'network');
   measuresOnce();
   return saved;
-});
+};
+const netGame = MULTI
+  ? new GroupGame(world, record, keepNetGame, (seat) => {
+      // A seat left: an AI plays it from this tick on, on every page, its orders after the others' as for every AI.
+      ais.push(new AI(world, seat, undefined, 'normal', { seed: AI_SEED }));
+      ais.sort((a, b) => a.player - b.player);
+      hud.notify([{ player: PLAYER, kind: 'alert', text: `Joueur ${seat + 1} a quitté la partie : une IA le remplace.` }]);
+    })
+  : new NetGame(world, record, biome, keepNetGame);
 const { link, net } = netGame;
 
 
@@ -311,7 +322,7 @@ function measuresOnce(): void {
 }
 const hud = new Hud(world, map, PLAYER, input, scene, issue, audio, SPECTATE);
 const wellFree = (w: Entity) => freeAsSeen(hud, w);
-hud.online = !!NET_ROLE;
+hud.online = MULTI ? 'group' : !!NET_ROLE;
 const marking = new Marking(hud);
 hud.gridKeys = SCROLL.grid && !TOUCH && !SCROLL.alt;
 hud.mapSlot.append(minimap.canvas);
@@ -642,7 +653,9 @@ if (!ATTRACT) {
   ready.then(() => renderer.compileAsync(scene, rig.camera)).catch(() => {}).then(start);
   initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField: () => rec.field() });
   const friend = readRoom(params.get('ami') ?? '');
-  if (friend) showLobby(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), friend, params.has('hote'));
+  const group = readRoom(params.get('groupe') ?? '');
+  if (group) showGroup(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), group, params.has('hote'));
+  else if (friend) showLobby(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), friend, params.has('hote'));
   else {
     showHome();
     void offerHd(QUALITY_LEVEL, TOUCH); // over the home menu, once a week at most
@@ -796,7 +809,9 @@ function start(): void {
         replayEnded = true;
         break;
       }
-      const cmds = REPLAY ? (replayed.get(world.tick) ?? []) : net ? net.step(world.tick, pending) : [...pending, ...ais.flatMap((ai) => ai.think())];
+      // Online, the network's orders first (a group game's may hand a seat to an AI at this very tick), then its AIs'.
+      const online = net && !REPLAY ? net.step(world.tick, pending) : null;
+      const cmds = REPLAY ? (replayed.get(world.tick) ?? []) : online ? [...online, ...ais.flatMap((ai) => ai.think())] : [...pending, ...ais.flatMap((ai) => ai.think())];
       if (net && world.tick % 100 === 0) net.check(world.tick, fingerprint(world));
       if (cmds.length && !ATTRACT && !REPLAY) record.ticks.push([world.tick, cmds]);
       world.step(cmds);
@@ -814,7 +829,7 @@ function start(): void {
       if (drawn) effects.collect(world, seenAt);
       if (drawn && world.tick % 4 === 1) updateFog();
       acc -= TICK;
-      if (net?.desync != null) netGame.endNet('Désynchronisation', `Les deux parties ne sont plus identiques (tick ${net.desync}) : elle ne peut pas continuer.`);
+      if (net?.desync != null) netGame.endNet('Désynchronisation', `${MULTI ? 'Les parties des joueurs' : 'Les deux parties'} ne sont plus identiques (tick ${net.desync}) : elle ne peut pas continuer.`);
     }
   };
   // Network game: a background tab draws nothing (the browser stops or slows its frames), but its side of the match

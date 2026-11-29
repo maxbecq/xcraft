@@ -13,6 +13,8 @@ export const page = { leaving: false };
 /** Title screen: an AI-versus-AI match plays behind the menu, under a drifting camera. */
 /** `?net=host|join&room=ABCD`: a two-player game over the network (the host is player 0). */
 export const NET_ROLE = params.get('net');
+/** `?net=multi&room=…&seat=…&p=…&seed=…`: a game of 2 to 4 seats over the network (netmulti.ts), the host on seat 0. */
+export const MULTI = NET_ROLE === 'multi';
 /** `?sandbox&camp=…&map=…&biome=…`: Bac à sable, one player alone on the map, no opponent, with test switches. */
 export const SANDBOX = params.has('sandbox') && !params.has('replay') && !NET_ROLE;
 export const ATTRACT = !params.has('spectate') && !params.has('play') && !params.has('replay') && !NET_ROLE && !SANDBOX;
@@ -75,6 +77,6 @@ for (const [i, s] of slots.entries()) {
   s.team = MAP.seats?.[i]?.team ?? s.team;
 }
 /** The local player's seat, among the seats kept (a guest online is player 1). */
-export const PLAYER = seatOf(slots, NET_ROLE === 'join');
+export const PLAYER = MULTI ? Math.min(slots.length - 1, Math.max(0, Math.trunc(Number(params.get('seat'))) || 0)) : seatOf(slots, NET_ROLE === 'join');
 export const factions = slots.map((s) => s.faction);
 export const [myFaction, foeFaction = asFaction(stored('xcraft.adversaire'))] = factions; // a Bac à sable has no opponent

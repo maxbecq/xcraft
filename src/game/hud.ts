@@ -112,8 +112,8 @@ export class Hud {
   endShownAt = 0;
   /** More buttons for the end-of-game banner (the telemetry's). */
   endButtons = '';
-  /** A match against a friend online: the end offers a rematch instead of a new game. */
-  online = false;
+  /** A match against a friend online: the end offers a rematch instead of a new game; a group game online offers neither. */
+  online: boolean | 'group' = false;
   readonly tip = el('div', 'cmd-tip');
   /** Option « Replier les panneaux » (touch screens): the sheet and the commands slide down this long after the last
    * touch on them, a new selection or a command; the tab left at the bottom brings them back. */
