@@ -121,6 +121,30 @@ describe('lockstep between two browsers', () => {
       expect(b.lock.desync).toBeNull();
     });
 
+  it('keeps both games identical when orders are queued with Shift and taken out one by one, past the queue limit', () => {
+    const ticks = 400;
+    const orders = (world: World, player: number): Command[] => {
+      const ids = [...world.entities.values()].filter((e) => e.owner === player && e.def.kind === 'unit').map((e) => e.id).sort((p, q) => p - q);
+      const hq = [...world.entities.values()].find((e) => e.owner === player && e.def.kind === 'building')!;
+      const t = world.tick;
+      // A line of moves queued (more than the list holds), then waypoints taken out: one in the middle, the last, the
+      // one under way.
+      if (t >= 10 && t < 40) return [{ player, kind: 'move', ids, x: hq.x + ((t % 7) - 3) * 1024, y: hq.y + ((t % 5) - 2) * 1024, queue: t > 10 }];
+      if (t === 60) return [{ player, kind: 'unqueue', ids, slot: 3 }];
+      if (t === 61) return [{ player, kind: 'unqueue', ids: ids.slice(0, 2), slot: -1 }];
+      if (t === 62) return [{ player, kind: 'unqueue', ids, slot: 0 }];
+      return [];
+    };
+    const [a, b] = play(ticks, { latency: () => 60, lost: () => false }, orders);
+    const given = a.log.flatMap(([, cmds]) => cmds);
+    for (const player of [0, 1]) expect(given.filter((c) => c.player === player && c.kind === 'unqueue')).toHaveLength(3);
+    expect(a.log).toEqual(b.log);
+    expect(fingerprint(a.world)).toBe(fingerprint(b.world));
+    expect(fingerprint(replay(a.log, ticks))).toBe(fingerprint(a.world));
+    expect(a.lock.desync).toBeNull();
+    expect(b.lock.desync).toBeNull();
+  });
+
   it('never stalls on a batch the other side would refuse: split to its limits, and bad orders dropped on both sides', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const big = (world: World, player: number): Command[] => {
@@ -309,6 +333,8 @@ describe('lockstep between two browsers', () => {
       { player: 0, kind: 'patrol', ids: [4], x: 1, y: 2 },
       { player: 0, kind: 'stop', ids: [] },
       { player: 0, kind: 'hold', ids: [1] },
+      { player: 0, kind: 'unqueue', ids: [1, 2], slot: 1 },
+      { player: 0, kind: 'unqueue', ids: [1], slot: -1 },
     ];
     for (const c of ok) expect(commandOk(JSON.parse(JSON.stringify(c))), c.kind).toBe(true);
     // As the HUD, the input and the AI build them, before any JSON: optional fields left undefined, Shift as a flag.
@@ -337,6 +363,9 @@ describe('lockstep between two browsers', () => {
       // Fields the kind does not declare: a Shift `queue` on an aimed power, anything else (Codex review, 2026-11-23).
       { kind: 'ability', ids: [1], x: 1, y: 2, name: 'pluiedefeu', queue: true },
       { kind: 'stop', ids: [1], extra: 1 },
+      { kind: 'unqueue', ids: [1] },
+      { kind: 'unqueue', ids: [1], slot: 0.5 },
+      { kind: 'unqueue', ids: [1], slot: 1, queue: true },
     ];
     for (const c of bad) expect(commandOk(c), JSON.stringify(c).slice(0, 40)).toBe(false);
   });

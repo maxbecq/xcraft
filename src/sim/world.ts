@@ -281,6 +281,9 @@ export type Command =
   | { player: number; kind: 'evolve'; ids: number[] }
   /** Without `slot`, the last in the queue (or a site being raised); with it, that place in the queue. */
   | { player: number; kind: 'cancel'; ids: number[]; slot?: number }
+  /** Takes one order out of each unit's list: `slot` counts from the one under way (0), then the queued ones; below 0,
+   * the last. The rest of the list stays. */
+  | { player: number; kind: 'unqueue'; ids: number[]; slot: number }
   /** Every unit in the given bunkers walks out. */
   /** Everyone out of the carriers or bunkers named, or only `unit` (a click on its portrait). */
   | { player: number; kind: 'unload'; ids: number[]; unit?: number }

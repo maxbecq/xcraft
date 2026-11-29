@@ -15,6 +15,7 @@ import { makePinUi, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
+import { castUnderCursor, rapid, unqueueAt, unqueueLast } from './hud-orders';
 import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
@@ -309,6 +310,9 @@ export class Hud {
     );
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Delete (Shift+Backspace on keyboards without it): the selected units' last queued order taken out.
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (!typing && !this.spectator && (e.key === 'Delete' || (e.key === 'Backspace' && e.shiftKey)) && unqueueLast(this)) return e.preventDefault();
       const types = e.key === 'Tab' ? [...new Set(this.input.own().map((o) => o.type))] : [];
       if (types.length > 1) {
         // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production).
@@ -335,7 +339,14 @@ export class Hud {
       const b = slot >= 0 ? this.buttons[slot] : this.buttons.find((x, i) => x.key === key && (!this.gridKeys || key === 'Escape' || i >= GRID_CODES.length));
       if (b) {
         e.preventDefault();
-        if (!e.repeat) pressButton(this, b);
+        // Lancer rapide (option): a key casts at once, and held, again on the next caster as the cursor moves.
+        this.keyed = e.repeat ? 'repeat' : 'press';
+        if (!e.repeat) {
+          this.rapidCast = false;
+          pressButton(this, b);
+          this.rapidKey = this.rapidCast ? b.key : null;
+        } else if (this.rapidKey === b.key && !b.reason) b.action();
+        this.keyed = null;
       }
     });
   }
@@ -350,6 +361,8 @@ export class Hud {
       if (!shift || button === 2) this.setTargeting(false);
       return true;
     }
+    // Shift-click on a waypoint of the queues shown: that order taken out.
+    if (!this.placing && !this.spectator && shift && button === 0 && ground && !target && unqueueAt(this, ground)) return true;
     if (!this.placing) return false;
     if (button === 2) {
       this.placing = null;
@@ -444,7 +457,16 @@ export class Hud {
     this.issue({ player: this.player, kind: 'ability', ids, x: Math.round(x * FP), y: Math.round(z * FP), name: this.aimed });
   }
 
+  /** A command key being handled ('repeat': held down), the last press cast at once, and its key. */
+  private keyed: 'press' | 'repeat' | null = null;
+  private rapidCast = false;
+  private rapidKey: string | null = null;
+
   setTargeting(on: boolean, scan = false, ability?: string): void {
+    if (on && scan && this.keyed && rapid(ability) && castUnderCursor(this, ability!, this.keyed === 'repeat')) {
+      this.rapidCast = true;
+      on = false;
+    }
     this.targeting = on;
     this.scanning = on && scan;
     this.aimed = on ? ability : undefined;

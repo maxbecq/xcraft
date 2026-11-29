@@ -37,6 +37,9 @@ export function enqueue(this: World, b: Entity, type: string, kit = ''): void {
 }
 
 /** What a god that is busy may not do: walk or fight. */
+/** Orders a unit keeps queued behind the one under way (Shift). */
+export const MAX_QUEUED = 20;
+export const QUEUE_FULL = `File d'ordres pleine (${MAX_QUEUED + 1} ordres).`;
 const STILL = new Set(['move', 'attack', 'attackMove', 'follow', 'enter', 'build', 'cast']);
 
 /**
@@ -91,6 +94,17 @@ export function apply(this: World, c: Command): void {
       for (const [i, e] of fighters.entries()) this.setOrder(e, { kind: 'attackMove', x: c.x + ox[i], y: c.y + oy[i], target: 0, back: [e.x, e.y] });
       return;
     }
+    case 'unqueue':
+      // Not a new order: the lists stay but for the one taken out (setOrder drops them for the command being applied).
+      this.commanding = null;
+      for (const e of units) {
+        const now = e.order ? 1 : 0;
+        const i = c.slot < 0 ? now + e.next.length - 1 : c.slot;
+        if (i < 0 || i >= now + e.next.length) continue;
+        if (i < now) this.setOrder(e, null);
+        else e.next.splice(i - now, 1);
+      }
+      return;
     case 'unload':
       for (const b of [...buildings, ...units]) for (const u of [...this.entities.values()]) if (u.inside === b.id && (c.unit === undefined || u.id === c.unit)) this.leave(u);
       return;
@@ -546,6 +560,11 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   const c = this.commanding;
   if (c && e.owner === c.player && Array.isArray(c.ids) && c.ids.includes(e.id)) e.next.splice(0);
   if (order && this.queueing && (e.order || e.next.length)) {
+    // A full list keeps what it has and says so, once a tick, rather than letting the order go unseen.
+    if (e.next.length >= MAX_QUEUED) {
+      if (!this.events.some((v) => v.player === e.owner && v.text === QUEUE_FULL)) this.say(e.owner, QUEUE_FULL);
+      return;
+    }
     e.next.push(order);
     return;
   }

@@ -48,7 +48,7 @@ export function skinField(faction: string): string {
 export function controlFields(inMatch: boolean): string {
   const range = (k: keyof typeof SCROLL_RANGE, label: string, step: number, unit = '') =>
     `<label>${label} <input type="range" data-k="${k}" data-unit="${unit}" min="${SCROLL_RANGE[k][0]}" max="${SCROLL_RANGE[k][1]}" step="${step}" value="${SCROLL[k]}"><output>${fmt(Number(SCROLL[k]), unit)}</output></label>`;
-  const check = (k: 'lock' | 'grid' | 'mute' | 'rattack' | 'army', label: string, attr = '') => `<label${attr}><input type="checkbox" data-k="${k}"${SCROLL[k] ? ' checked' : ''}> ${label}</label>`;
+  const check = (k: 'lock' | 'grid' | 'mute' | 'rattack' | 'army' | 'rapid', label: string, attr = '') => `<label${attr}><input type="checkbox" data-k="${k}"${SCROLL[k] ? ' checked' : ''}> ${label}</label>`;
   const sound = `<fieldset class="options"><legend>Son</legend>${range('volume', 'Volume', 0.05, '%')}${check('mute', 'Couper le son')}</fieldset>`;
   // A touch screen: the sound and the trial touch controls only (off by default, the usual ones untouched then).
   if (TOUCH) return `${sound}<fieldset class="options"><legend>Interface</legend>
@@ -71,6 +71,7 @@ export function controlFields(inMatch: boolean): string {
       ${check('grid', `Raccourcis en grille : la place du bouton (${navigator.language?.startsWith('fr') ? 'A Z E R / Q S D F / W X C V' : 'Q W E R / A S D F / Z X C V'}) plutôt que la lettre de son nom`, ` data-classic${SCROLL.alt ? ' hidden' : ''}`)}
       ${check('army', 'Clic sur une unité de combat : toute l’armée à l’écran ; double clic : cette unité seule', ` data-experimental${SCROLL.alt ? '' : ' hidden'}`)}
       ${check('rattack', 'Clic droit = attaque : les unités de combat (pas les ouvriers) attaquent en chemin, ou attaquent l’unité visée')}
+      ${check('rapid', 'Lancer rapide : la touche d’une capacité la lance tout de suite sous le curseur, sans second clic ; maintenue, elle enchaîne sur les lanceurs suivants')}
     </fieldset>
     ${inMatch && SOLO ? `<fieldset class="options"><legend>Partie contre l'IA</legend>${range('game', 'Vitesse du jeu', 0.25, '×')}</fieldset>` : ''}`;
 }

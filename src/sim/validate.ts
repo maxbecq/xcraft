@@ -23,6 +23,7 @@ const FIELDS: Record<string, Record<string, string>> = {
   arm: { weapon: 's' },
   evolve: {},
   cancel: { slot: 'n?' },
+  unqueue: { slot: 'n' },
   unload: { unit: 'n?' },
   ability: { x: 'n?', y: 'n?', name: 's?' },
   trade: { sell: 's' },
