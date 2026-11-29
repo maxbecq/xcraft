@@ -96,7 +96,7 @@ const CSS = `
 .recap h2{margin:0 0 4px;font-size:20px}.recap h3{margin:16px 0 6px;font-size:15px}.recap .sub{opacity:.7;margin-bottom:10px}
 .recap .close:not(.end){position:sticky;top:0;float:right;font-size:22px;background:#333;color:#fff;border:0;border-radius:6px;padding:2px 12px}
 .recap .card{background:rgba(255,255,255,.05);border-radius:8px;padding:8px}
-.recap canvas{width:100%;height:min(48vh,360px);display:block}
+.recap canvas{width:100%;height:min(calc(48 * var(--vh)),360px);display:block}
 .recap .legend span{margin-right:14px}.recap .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
 .recap .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.recap .tabs button{background:#2a2e36;color:#ddd;border:0;border-radius:14px;padding:6px 12px;font:inherit}
 .recap .tabs button.on{background:#e8c060;color:#111}

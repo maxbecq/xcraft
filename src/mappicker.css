@@ -1,7 +1,7 @@
 /* Map picker on the new-game screen: a list that scrolls on the left, a fixed panel on the right showing the map hovered,
    focused or chosen in large (mappicker.ts mapCards). */
 .menu .maps {
-  display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); align-items: start; gap: 12px; width: min(900px, 94vw);
+  display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); align-items: start; gap: 12px; width: min(900px, calc(94 * var(--vw)));
   /* A fieldset will not shrink below its content (min-width: min-content) unless told. */
   min-width: 0;
 }
@@ -39,7 +39,7 @@
 .menu .maps .map-view .map-desc { margin: 0; font: 13px/1.4 var(--ui); letter-spacing: 0; text-transform: none; color: #c9b896; }
 .menu .map-tools { margin: -4px 0 0; }
 .menu .map-tools button { min-width: 0; padding: 6px 14px; font-size: 13px; }
-.menu .map-import-note { margin: 0; font: 13px var(--ui); letter-spacing: 0; color: #e0b34f; text-align: center; max-width: min(900px, 94vw); }
+.menu .map-import-note { margin: 0; font: 13px var(--ui); letter-spacing: 0; color: #e0b34f; text-align: center; max-width: min(900px, calc(94 * var(--vw))); }
 .menu .options .map-change { min-width: 0; padding: 6px 14px; font-size: 14px; letter-spacing: 0.06em; }
 /* Middle widths: the details under the picture. */
 @media (max-width: 1000px) {
@@ -47,19 +47,20 @@
   .menu .maps .map-view img { width: 240px; height: 240px; }
 }
 /* Small screens (the maps' own step): the panel on top, picture and details side by side, the list under it. */
-.menu.compact .maps { grid-template-columns: minmax(0, 1fr); width: min(640px, 94vw); padding: 8px 10px 10px; }
-.menu.compact .maps .map-view { order: -1; flex-direction: row; gap: 10px; }
-.menu.compact .maps .map-view img { width: min(150px, 40vw); height: auto; aspect-ratio: 1; }
+.menu.compact .maps { grid-template-columns: minmax(0, 1fr); width: min(640px, calc(100 * var(--vw) - 56px)); padding: 8px 10px 10px; }
+.menu.compact .maps .map-view { order: -1; flex-direction: row; flex-wrap: wrap; gap: 10px; }
+.menu.compact .maps .map-view-text { flex: 1 1 90px; } /* under the picture when too narrow beside it (large interface) */
+.menu.compact .maps .map-view img { width: min(150px, calc(40 * var(--vw))); height: auto; aspect-ratio: 1; }
 .menu.compact .maps .map-view .map-name { font-size: 18px; }
 .menu.compact .maps .map-view .map-desc { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.menu.compact .maps .map-list { max-height: min(42vh, 360px); }
+.menu.compact .maps .map-list { max-height: min(calc(42 * var(--vh)), 360px); }
 .menu.compact .maps .map-card { padding-block: 6px; }
 /* Phones: the list is names only, the panel above already shows the picture. */
 .menu.compact .maps .map-card { grid-template-columns: 1fr auto; padding-left: 8px; }
 .menu.compact .maps .map-card img { display: none; }
 /* Phones held sideways: little height, so the list and the panel side by side again. */
 @media (max-height: 600px) and (orientation: landscape) {
-  .menu.compact .maps { grid-template-columns: minmax(200px, 1fr) minmax(0, 1.2fr); width: min(900px, 96vw); }
+  .menu.compact .maps { grid-template-columns: minmax(200px, 1fr) minmax(0, 1.2fr); width: min(900px, calc(96 * var(--vw))); }
   .menu.compact .maps .map-view { order: 0; }
-  .menu.compact .maps .map-list { max-height: 58vh; }
+  .menu.compact .maps .map-list { max-height: calc(58 * var(--vh)); }
 }

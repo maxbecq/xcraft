@@ -88,3 +88,12 @@ export function toggleFullscreen(): void {
 }
 
 export const fmt = (v: number, unit: string) => (unit === '×' ? `×${+v.toFixed(2)}` : unit === '%' ? `${Math.round(v * 100)} %` : `${+v.toFixed(2)}${unit}`);
+
+/** A resource as the top bar shows it: whole up to 9999, then shortened, rounded down (99999: « 99,9k »), so the
+ * bar keeps its width on a phone with the sandbox's unlimited resources. */
+export function shortCount(n: number): string {
+  if (n < 10_000) return String(n);
+  const [d, unit] = n < 1_000_000 ? [1_000, 'k'] : [1_000_000, 'M'];
+  const v = n / d;
+  return `${v < 100 ? (Math.floor(v * 10) / 10).toLocaleString('fr-FR') : Math.floor(v)}${unit}`;
+}

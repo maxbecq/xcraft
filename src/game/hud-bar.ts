@@ -1,4 +1,5 @@
 /** The top bar (resources, idle workers and production, control groups) and the production panel it opens. */
+import { shortCount } from './settings';
 import { type BuildingDef, DEFS, FACTIONS } from '../data';
 import { ticks } from '../sim/fixed';
 import { img } from './glyphs';
@@ -139,9 +140,10 @@ export function updateIdleProd(h: Hud): void {
 /** Sets a resource's count; it flashes as it goes up (income) or down (spending). */
 function count(span: HTMLElement, value: number): void {
   const text = span.lastChild!;
-  const before = Number(text.textContent);
+  const before = span.dataset.v === undefined ? Number.NaN : Number(span.dataset.v);
   if (before === value) return;
-  text.textContent = String(value);
+  span.dataset.v = String(value);
+  text.textContent = shortCount(value);
   if (Number.isNaN(before)) return;
   const dir = value > before ? 'gain' : 'spend';
   span.classList.remove('gain', 'spend');
