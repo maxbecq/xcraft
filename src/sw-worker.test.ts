@@ -73,20 +73,21 @@ function device() {
     Object.assign(context, { importScripts: (f: string) => runInNewContext(readFileSync(`public/${f}`, 'utf8'), context) });
     runInNewContext(readFileSync('public/sw.js', 'utf8'), context);
     /** One request of a tab, answered by the worker (or by the network when it lets it through). */
-    const ask = async (tab: string, path: string, navigate: boolean): Promise<Response> => {
+    const ask = async (tab: string, path: string, navigate: boolean, anonymous = false): Promise<Response> => {
       const pending: Promise<unknown>[] = [];
       let answer: Promise<Response> | undefined;
       const request = { url: ORIGIN + BASE + path, method: 'GET', mode: navigate ? 'navigate' : 'cors', headers: new Headers() };
-      const event = { request, clientId: navigate ? '' : tab, resultingClientId: navigate ? tab : '', respondWith: (p: Promise<Response>) => void (answer = Promise.resolve(p)), waitUntil: (p: Promise<unknown>) => void pending.push(p) };
+      const event = { request, clientId: navigate ? '' : tab, resultingClientId: navigate && !anonymous ? tab : '', respondWith: (p: Promise<Response>) => void (answer = Promise.resolve(p)), waitUntil: (p: Promise<unknown>) => void pending.push(p) };
       on.fetch(event as never);
       const res = await (answer ?? fetch(request.url));
       await Promise.all(pending);
       return res;
     };
     return {
-      /** Opens (or reloads) the page in a tab; resolves to its HTML. */
-      open: async (tab: string, path = '') => {
-        const res = await ask(tab, path, true);
+      /** Opens (or reloads) the page in a tab; resolves to its HTML. `anonymous`: a browser that does not say
+       * which tab a page is for (no resultingClientId: Safari before 16). */
+      open: async (tab: string, anonymous = false) => {
+        const res = await ask(tab, '', true, anonymous);
         tabs.add(tab);
         return res.text();
       },
@@ -236,6 +237,60 @@ describe('service worker, two builds about', () => {
     expect(d.kept('xcraft-assets')).toHaveLength(0);
     d.site.down = true;
     expect(await sw.get('A', 'hd/mur.webp')).toBe('mur hd');
+  });
+
+  it('taking over from the previous worker, offline: its kept page still finds its files', async () => {
+    const d = device();
+    // What the previous worker left: one manifest under its bare address, the page stamped with its build, a file.
+    const m = await manifestOf(N1);
+    d.stores.set('xcraft-meta', new Map([[`${ORIGIN}${BASE}asset-manifest.json`, Response.json(m)]]));
+    d.stores.set('xcraft-pages', new Map([[`${ORIGIN}${BASE}`, new Response(pageOf(N1), { headers: { 'content-type': 'text/html', 'x-xcraft-build': N1.id } })]]));
+    d.stores.set('xcraft-assets', new Map([[`${ORIGIN}${BASE}models/puits.glb?v=${m.files['models/puits.glb']}`, new Response('puits v1')]]));
+    d.deploy(N1);
+    d.site.down = true;
+    const sw = d.start();
+    expect(await sw.open('A')).toContain(N1.id);
+    expect(await sw.get('A', 'models/puits.glb')).toBe('puits v1');
+  });
+
+  it('a page that says its build has its manifest kept at once, for a next visit offline', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    d.tabs.add('C'); // loaded before the worker took over
+    await sw.tell('C', N1.id);
+    expect(d.kept('xcraft-meta').some((k) => k.endsWith(`asset-manifest.json?build=${N1.id}`))).toBe(true);
+  });
+
+  it('a browser that does not say which tab a page is for: offline, the files of the build last loaded', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A', true);
+    // Online, unknown until its page says its build: the server's.
+    expect(await sw.get('A', 'models/puits.glb')).toBe('puits v1');
+    await sw.tell('A', N1.id);
+    await sw.get('A', 'models/puits.glb'); // kept now
+    d.tabs.delete('A');
+    d.site.down = true;
+    // Offline: the kept page, and its script, style and models before the page has said anything.
+    expect(await sw.open('B', true)).toContain(N1.id);
+    expect(await sw.get('B', 'models/puits.glb')).toBe('puits v1');
+    await expect(sw.get('B', 'models/tour.glb')).rejects.toThrow(); // never loaded: not on the disk
+  });
+
+  it('the kill switch still holds for a worker the browser starts again', async () => {
+    const d = device();
+    let sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.site.off = true;
+    await sw.open('A');
+    expect([...d.stores.keys()]).toEqual([]);
+    sw = d.start(); // it remembers nothing of the switch
+    await sw.tell('A', N1.id);
+    expect(await sw.get('A', 'models/puits.glb')).toBe('puits v1');
+    expect([...d.stores.keys()]).toEqual([]);
   });
 
   it('the kill switch empties everything at once and nothing is kept after it', async () => {

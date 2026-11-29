@@ -41,11 +41,22 @@ const GRACE = 60_000;
 /** A manifest asked for and not had is not asked again at each file. */
 const RETRY = 10_000;
 
+const json = (res) => (res && res.ok ? res.json().catch(() => null) : null);
+
 /** The kill switch was thrown: this worker only passes requests through until its pages close. */
 let killed = false;
 const NONE = { files: {} };
 /** Build id → { p: its manifest being had, ok: had (false: not had), at: when asked }. */
 const asked = new Map();
+
+/** sw.json says "off": true. Unreachable or unreadable (offline, missing) counts as on. */
+const switchedOff = () =>
+  fetch(SWITCH, { cache: 'no-store' })
+    .then(json, () => null)
+    .then((j) => !!j && j.off === true);
+
+/** A worker the browser starts again has forgotten the kill switch: read once, before anything is written. */
+const checked = switchedOff().then((off) => (off ? kill() : undefined)).catch(() => {});
 
 /** { current: the build last loaded, clients: { <tab's id>: { build, at } } }, as kept on the disk. */
 const state = (async () => {
@@ -63,6 +74,7 @@ const state = (async () => {
 let saving = Promise.resolve();
 const save = (s) =>
   (saving = saving.then(async () => {
+    await checked;
     if (killed) return;
     try {
       await (await caches.open(META)).put(INDEX, new Response(JSON.stringify(s), { headers: { 'content-type': 'application/json' } }));
@@ -86,7 +98,8 @@ self.addEventListener('message', (e) => {
   const build = e.data && e.data.xcraftBuild;
   const id = e.source && e.source.id;
   if (killed || !id || typeof build !== 'string' || !/^[0-9a-f]{12}$/.test(build)) return;
-  e.waitUntil(state.then((s) => (assign(s, id, build), save(s))));
+  // Its manifest had now (and kept): the next visit may be offline.
+  e.waitUntil(state.then((s) => (assign(s, id, build), Promise.all([save(s), manifestFor(build)]))));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -100,8 +113,6 @@ self.addEventListener('fetch', (e) => {
   if (path === 'sw.js' || path === 'sw-lib.js' || path === 'sw.json' || path === 'asset-manifest.json') return;
   e.respondWith(asset(path, req, e));
 });
-
-const json = (res) => (res && res.ok ? res.json().catch(() => null) : null);
 
 /** A page: the network's (with the build's manifest), or the last one kept when offline. */
 async function page(req, e) {
@@ -138,12 +149,6 @@ async function page(req, e) {
   return answer;
 }
 
-/** sw.json says "off": true. Unreachable or unreadable (offline, missing) counts as on. */
-const switchedOff = () =>
-  fetch(SWITCH, { cache: 'no-store' })
-    .then(json, () => null)
-    .then((j) => !!j && j.off === true);
-
 async function kill() {
   killed = true;
   asked.clear();
@@ -159,6 +164,7 @@ const manifestKey = (build) => `${MANIFEST}?build=${build}`;
 /** A build's manifest, had from the server: in use, and kept for the worker's next start. */
 async function learn(m) {
   asked.set(m.build, { p: Promise.resolve(m), ok: true, at: Date.now() });
+  await checked;
   if (killed) return;
   try {
     await (await caches.open(META)).put(manifestKey(m.build), new Response(JSON.stringify(m), { headers: { 'content-type': 'application/json' } }));
@@ -178,6 +184,13 @@ function manifestFor(build) {
       const kept = await caches.match(manifestKey(build), { cacheName: META });
       const had = kept && (await kept.json());
       if (had && had.files) return had;
+      // The one manifest the previous worker kept, if it is this build's: its files and page are on the disk.
+      const old = await caches.match(MANIFEST, { cacheName: META });
+      const was = old && (await old.json());
+      if (was && was.files && was.build === build) {
+        await learn(was);
+        return was;
+      }
       const m = await json(await fetch(MANIFEST, { cache: 'no-store' }));
       if (m && m.files && m.build === build) {
         await learn(m);
@@ -197,6 +210,7 @@ async function keepPage(key, res, build) {
     const headers = new Headers(res.headers);
     headers.set(BUILD, build);
     const body = await res.arrayBuffer();
+    await checked;
     if (killed) return;
     await (await caches.open(PAGES)).put(key, new Response(body, { status: res.status, statusText: res.statusText, headers }));
   } catch {
@@ -208,24 +222,42 @@ async function keepPage(key, res, build) {
 const keyOf = (path, hash) => `${location.origin}${BASE}${path}?v=${hash}`;
 
 async function asset(path, req, e) {
+  const s = await state;
   // The manifest of the build this tab's page belongs to.
-  const hash = (await manifestFor((await state).clients[e.clientId]?.build)).files[path];
+  const tab = s.clients[e.clientId];
+  const hash = (await manifestFor(tab && tab.build)).files[path];
   // Not listed, or no manifest to trust: from the server (revalidated, never the browser's possibly older copy).
-  if (!hash || killed) return fetch(req.url, { cache: 'no-cache' });
-  const cache = await caches.open(path.startsWith('hd/') ? HD : ASSETS);
-  const kept = await cache.match(keyOf(path, hash));
+  if (!hash || killed) {
+    const net = fetch(req.url, { cache: 'no-cache' });
+    if (tab || killed) return net;
+    // A tab not known yet (no id given at its navigation, its page has not said its build), and no network: the
+    // file of the build last loaded, which is the page kept for offline.
+    return net.catch(async (err) => {
+      const last = (await manifestFor(s.current)).files[path];
+      const kept = last && (await caches.match(keyOf(path, last), { cacheName: store(path) }));
+      if (kept) return kept;
+      throw err;
+    });
+  }
+  // Looked up without opening the cache: nothing is created once the kill switch is thrown.
+  const kept = await caches.match(keyOf(path, hash), { cacheName: store(path) });
   if (kept) return kept;
   // Asked again of the server (not the browser's own cache, which may hold the previous version).
   const res = await fetch(req.url, { cache: 'no-cache' });
-  if (res.ok && res.status === 200) e.waitUntil(keep(cache, path, hash, res.clone()));
+  if (res.ok && res.status === 200) e.waitUntil(keep(path, hash, res.clone()));
   return res;
 }
 
-async function keep(cache, path, hash, res) {
+/** The cache a file is kept in. */
+const store = (path) => (path.startsWith('hd/') ? HD : ASSETS);
+
+async function keep(path, hash, res) {
   try {
     const body = await res.arrayBuffer();
-    if ((await sha(body)) !== hash || killed) return;
-    await cache.put(keyOf(path, hash), new Response(body, { headers: res.headers }));
+    const same = (await sha(body)) === hash;
+    await checked;
+    if (!same || killed) return;
+    await (await caches.open(store(path))).put(keyOf(path, hash), new Response(body, { headers: res.headers }));
   } catch {
     // storage full: served, not kept
   }
@@ -239,6 +271,7 @@ async function sha(buf) {
 /** Forgets the tabs closed, then drops what no build still of use lists: files, manifests, and the pages kept
  * from another build than the last loaded. */
 async function prune() {
+  await checked;
   if (killed) return;
   const s = await state;
   const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).map((c) => c.id);
@@ -248,17 +281,17 @@ async function prune() {
   const lists = [];
   for (const b of builds) lists.push((await manifestFor(b)).files);
   for (const name of [ASSETS, HD]) {
-    if (!(await caches.has(name))) continue;
+    if (!(await caches.has(name)) || killed) continue;
     const cache = await caches.open(name);
     for (const k of staleAssets(lists, (await cache.keys()).map((r) => r.url), BASE)) await cache.delete(k);
   }
-  if (await caches.has(META)) {
+  if ((await caches.has(META)) && !killed) {
     const meta = await caches.open(META);
     const wanted = [INDEX, ...builds.map(manifestKey)].map((k) => location.origin + k);
     for (const r of await meta.keys()) if (!wanted.includes(r.url)) await meta.delete(r);
   }
   for (const b of asked.keys()) if (!builds.includes(b)) asked.delete(b);
-  if (!(await caches.has(PAGES))) return;
+  if (!(await caches.has(PAGES)) || killed) return;
   const pages = await caches.open(PAGES);
   const kept = [];
   for (const r of await pages.keys()) kept.push({ url: r.url, build: (await pages.match(r))?.headers.get(BUILD) });
