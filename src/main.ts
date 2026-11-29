@@ -429,6 +429,28 @@ const setPaused = (on: boolean) => {
   pause.hidden = !on;
   if (!on) helpText.hidden = pauseOptions.hidden = true;
 };
+// The graphics context lost (an iPhone under memory pressure, a driver reset): nothing is drawn any more while the
+// match went on unseen. Alone, the match pauses (its menu is there when the picture is back); online it cannot (the
+// other side plays on, and this side's steps must go on for it): a message only. three takes the context back by
+// itself; should it not come back, the page is offered again.
+const lostBanner = document.createElement('div');
+lostBanner.className = 'net-banner ctx-lost';
+lostBanner.hidden = true;
+lostBanner.innerHTML = `<h2>Affichage perdu</h2><p>${net ? 'La partie continue : l’image revient dès que possible.' : 'La partie est en pause : l’image revient dès que possible.'}</p><button hidden>Recharger la page</button>`;
+lostBanner.querySelector('button')!.onclick = () => location.reload();
+document.body.append(lostBanner);
+let lostTimer = 0;
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  if (ATTRACT) return; // the title screen: a backdrop only
+  if (!net && !paused) setPaused(true);
+  lostBanner.hidden = false;
+  lostTimer = window.setTimeout(() => (lostBanner.querySelector('button')!.hidden = false), 3000);
+});
+renderer.domElement.addEventListener('webglcontextrestored', () => {
+  clearTimeout(lostTimer);
+  lostBanner.hidden = true;
+  lostBanner.querySelector('button')!.hidden = true;
+});
 const pauseOptions = pause.querySelector<HTMLElement>('.pause-options')!;
 // Sliders follow the hand (input); boxes and lists take their change once (both events fire for them: a Bac à
 // sable box sent its order twice).
