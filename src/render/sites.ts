@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RingGeometry, BufferGeometry, SphereGeometry, type Material, type Texture,
+  MeshStandardMaterial, Object3D, RingGeometry, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { owned, SHARED } from './models';
@@ -264,8 +264,7 @@ export function pool(radius: number, color: number): Mesh {
   return m;
 }
 let contactMaterial: MeshBasicMaterial | undefined;
-/** A soft dark disc under a building's foot, `size` tiles across, so its base meets the ground. */
-export function contactShadow(size: number): Mesh {
+function contactMat(): MeshBasicMaterial {
   if (!contactMaterial) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -278,13 +277,98 @@ export function contactShadow(size: number): Mesh {
     g.fillRect(0, 0, 128, 128);
     contactMaterial = new MeshBasicMaterial({ map: new CanvasTexture(c), transparent: true, depthWrite: false });
   }
-  const geo = new PlaneGeometry(size * 1.25, size * 1.25).rotateX(-Math.PI / 2);
-  const m = new Mesh(geo, contactMaterial); // shared material; the geometry goes with the view
+  return contactMaterial;
+}
+/**
+ * A soft dark disc under a building's foot, `size` tiles across, so its base meets the ground. Only a marker: every
+ * disc of a scene is drawn by its ContactShadows in one draw (a Quadripode alone had five, one a foot and its body's).
+ */
+export function contactShadow(size: number): Object3D {
+  const m = new Object3D();
   m.position.y = 0.03;
-  m.renderOrder = -1;
+  m.userData.contact = size * 1.25;
   m.userData.noPick = true;
   return m;
 }
+
+const _disc = new Matrix4();
+/**
+ * The contact discs (contactShadow) of the views added, drawn as one instanced mesh: each frame, right after the
+ * scene's matrices are worked out, each disc seen (its view and every parent shown) takes its marker's place. A view
+ * taken off the scene drops its discs.
+ */
+export class ContactShadows {
+  private readonly discs = new Set<Object3D>();
+  private mesh: InstancedMesh;
+  private readonly prev: Scene['onBeforeRender'];
+  private readonly hook: Scene['onBeforeRender'];
+
+  constructor(private readonly scene: Scene) {
+    this.mesh = this.make(256);
+    const prev = (this.prev = scene.onBeforeRender);
+    scene.onBeforeRender = this.hook = (...a) => {
+      prev.apply(scene, a);
+      this.update();
+    };
+  }
+
+  /** Off the scene for good (the warm-up's throwaway views, made on the match's own scene). */
+  dispose(): void {
+    if (this.scene.onBeforeRender === this.hook) this.scene.onBeforeRender = this.prev;
+    else this.update = () => {}; // another hook wraps this one: left in place, doing nothing
+    this.discs.clear();
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.dispose();
+  }
+
+  private make(size: number): InstancedMesh {
+    const m = new InstancedMesh(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2), contactMat(), size);
+    m.renderOrder = -1;
+    m.frustumCulled = false; // the discs are spread over the map: their box would have to follow them
+    m.userData.noPick = true;
+    m.count = 0;
+    this.scene.add(m);
+    return m;
+  }
+
+  /** The discs under a view's root. */
+  add(root: Object3D): void {
+    root.traverse((o) => void (o.userData.contact && this.discs.add(o)));
+  }
+
+  private update = (): void => {
+    let n = 0;
+    for (const d of this.discs) {
+      let shown = true;
+      let top: Object3D = d;
+      for (let o: Object3D | null = d; o; o = o.parent) {
+        shown &&= o.visible;
+        top = o;
+      }
+      if (top !== this.scene) {
+        // Not yet on the scene, or taken off for good.
+        if (d.userData.onScene) this.discs.delete(d);
+        continue;
+      }
+      d.userData.onScene = true;
+      if (!shown) continue;
+      if (n === this.mesh.instanceMatrix.count) {
+        const bigger = this.make(n * 2);
+        bigger.instanceMatrix.array.set(this.mesh.instanceMatrix.array);
+        this.mesh.removeFromParent();
+        this.mesh.geometry.dispose();
+        this.mesh.dispose();
+        this.mesh = bigger;
+      }
+      const s = d.userData.contact as number;
+      this.mesh.setMatrixAt(n++, _disc.copy(d.matrixWorld).multiply(_scale.makeScale(s, s, s)));
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+  };
+}
+const _scale = new Matrix4();
 const DOCK_STEEL = new MeshStandardMaterial({ color: 0x5a4636, metalness: 0.6, roughness: 0.55 });
 const DOCK_CYAN = new MeshBasicMaterial({ color: 0x5ff3ff });
 /** The dock arm's gunmetal, as on its sketch. */
@@ -354,8 +438,12 @@ export function dockArm(y: number): Object3D {
   plate.add(new Mesh(new BoxGeometry(0.05, 0.42, 0.42), ARM_STEEL), ring);
   plate.visible = false;
   const parts = { a: segment(), b: segment(), from: collar(), to: collar(), elbow, plate };
-  arm.add(parts.a, parts.b, parts.from, parts.to, parts.elbow, plate);
+  // The parts move only while the arm unfolds: once still, bendDock shows them as one mesh per material (`baked`).
+  const live = new Group();
+  live.add(parts.a, parts.b, parts.from, parts.to, parts.elbow, plate);
+  arm.add(live);
   arm.userData.parts = parts;
+  arm.userData.live = live;
   arm.position.y = y;
   arm.visible = false;
   arm.traverse((m) => (m.userData.noPick = true));
@@ -381,4 +469,48 @@ export function bendDock(arm: Object3D, length: number, rise: number): void {
     c.position.copy(at);
     c.quaternion.setFromUnitVectors(up, toward.clone().sub(at).normalize());
   }
+  bakeDock(arm, `${length}|${rise}|${(arm.userData.parts as { plate: Object3D }).plate.visible}|${(arm.userData.parts as { plate: Object3D }).plate.rotation.y}`);
 }
+
+/**
+ * An arm laid out as on the frame before is drawn as one mesh per material, its parts hidden: two draws instead of
+ * eight to ten, a Pod holding up to four. Any change (unfolding, the flange shown) shows the parts again.
+ */
+function bakeDock(arm: Object3D, key: string): void {
+  const live = arm.userData.live as Object3D;
+  let baked = arm.userData.baked as Object3D | undefined;
+  if (key !== arm.userData.key) {
+    arm.userData.key = key;
+    if (baked) {
+      baked.traverse((o) => (o as Mesh).geometry?.dispose());
+      baked.removeFromParent();
+      arm.userData.baked = undefined;
+    }
+    live.visible = true;
+    return;
+  }
+  if (baked) return;
+  const byMaterial = new Map<Material, BufferGeometry[]>();
+  for (const part of live.children) {
+    if (!part.visible) continue;
+    part.updateMatrix();
+    for (const o of part.children) {
+      if (!(o instanceof Mesh) || !o.visible) continue;
+      o.updateMatrix();
+      const g = o.geometry.clone().applyMatrix4(_bake.multiplyMatrices(part.matrix, o.matrix));
+      (byMaterial.get(o.material) ?? byMaterial.set(o.material, []).get(o.material)!).push(g.index ? g.toNonIndexed() : g);
+    }
+  }
+  baked = new Group();
+  baked.userData.noPick = true;
+  for (const [material, list] of byMaterial) {
+    const mesh = new Mesh(mergeGeometries(list), material);
+    mesh.userData.noPick = true;
+    baked.add(mesh);
+    list.forEach((g) => g.dispose());
+  }
+  arm.add(baked);
+  arm.userData.baked = baked;
+  live.visible = false;
+}
+const _bake = new Matrix4();
