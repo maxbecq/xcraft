@@ -54,6 +54,7 @@ describe('an order to a large group', () => {
     }
     expect(after).toBeGreaterThan(0);
     expect(after).toBeLessThan(20);
+    for (const e of u) expect(e.waited).toBe(0);
     const spread = w.grid.searches;
     // All at once, as before: each unit's way planned in the tick of the order.
     const all = walled(n, 0, WALLS);
@@ -74,6 +75,19 @@ describe('an order to a large group', () => {
     ]);
     expect(a.some((e) => !e.goal)).toBe(true);
     for (const e of b) expect(e.goal).not.toBeNull();
+  });
+
+  it('gets every unit going under an order given again every other tick (Fable review 1)', () => {
+    const n = 96;
+    const w = walled(n, 0, []);
+    const u = block(w, 0, 200, 10, 10, 20, 0, n);
+    const start = u.map((e) => [e.x, e.y]);
+    // Five seconds of clicks a tile or two apart: each order sent the group back to wait its turn, the first units
+    // of the list served again before the last had set out once (21 of 200 never did).
+    while (w.tick < 100) w.step(w.tick % 2 === 0 ? [{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: (60 + (w.tick % 3)) * FP, y: (20 + (w.tick % 2)) * FP }] : []);
+    const walked = u.map((e, i) => Math.hypot(e.x - start[i][0], e.y - start[i][1]) / FP);
+    // 16.7 tiles with every way planned at once.
+    expect(Math.min(...walked)).toBeGreaterThan(14);
   });
 
   it('walks the same from the four quarter turns, the units that wait their turn too', () => {

@@ -626,8 +626,13 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);
   e.order = order;
-  e.goal = null;
-  e.path = [];
+  // From one walk to the next, the way it had is kept until goTo plans the new one (it may have to wait its turn, and
+  // stood still meanwhile: a group ordered again and again never got going).
+  const walk = (o: Order | null) => o?.kind === 'move' || o?.kind === 'attackMove';
+  if (!(walk(old) && walk(order))) {
+    e.goal = null;
+    e.path = [];
+  }
   e.blockedTicks = 0;
   e.stuck = 0;
 }
