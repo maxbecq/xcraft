@@ -300,14 +300,26 @@ const _disc = new Matrix4();
 export class ContactShadows {
   private readonly discs = new Set<Object3D>();
   private mesh: InstancedMesh;
+  private readonly prev: Scene['onBeforeRender'];
+  private readonly hook: Scene['onBeforeRender'];
 
   constructor(private readonly scene: Scene) {
     this.mesh = this.make(256);
-    const prev = scene.onBeforeRender;
-    scene.onBeforeRender = (...a) => {
+    const prev = (this.prev = scene.onBeforeRender);
+    scene.onBeforeRender = this.hook = (...a) => {
       prev.apply(scene, a);
       this.update();
     };
+  }
+
+  /** Off the scene for good (the warm-up's throwaway views, made on the match's own scene). */
+  dispose(): void {
+    if (this.scene.onBeforeRender === this.hook) this.scene.onBeforeRender = this.prev;
+    else this.update = () => {}; // another hook wraps this one: left in place, doing nothing
+    this.discs.clear();
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.mesh.dispose();
   }
 
   private make(size: number): InstancedMesh {
@@ -325,7 +337,7 @@ export class ContactShadows {
     root.traverse((o) => void (o.userData.contact && this.discs.add(o)));
   }
 
-  private update(): void {
+  private update = (): void => {
     let n = 0;
     for (const d of this.discs) {
       let shown = true;
@@ -354,7 +366,7 @@ export class ContactShadows {
     }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
-  }
+  };
 }
 const _scale = new Matrix4();
 const DOCK_STEEL = new MeshStandardMaterial({ color: 0x5a4636, metalness: 0.6, roughness: 0.55 });

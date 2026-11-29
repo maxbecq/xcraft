@@ -47,4 +47,21 @@ describe('contact discs as one instanced mesh', () => {
     expect(frame(scene).count).toBe(300);
     expect(scene.children.filter((o) => o instanceof InstancedMesh)).toHaveLength(1);
   });
+
+  it('a second one on the same scene (the warm-up) leaves nothing behind once disposed', () => {
+    const scene = new Scene();
+    const first = new ContactShadows(scene);
+    const root = new Group();
+    root.add(contactShadow(1));
+    scene.add(root);
+    first.add(root);
+    const hook = scene.onBeforeRender;
+    const warm = new ContactShadows(scene);
+    warm.add(root);
+    expect(scene.children.filter((o) => o instanceof InstancedMesh)).toHaveLength(2);
+    warm.dispose();
+    expect(scene.onBeforeRender).toBe(hook);
+    expect(scene.children.filter((o) => o instanceof InstancedMesh)).toHaveLength(1);
+    expect(frame(scene).count).toBe(1);
+  });
 });

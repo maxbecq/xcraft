@@ -594,6 +594,7 @@ export class EntityRenderer {
       });
     }
     this.views.clear();
+    this.contacts.dispose();
   }
 
   /**
