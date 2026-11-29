@@ -5,11 +5,11 @@
  * in the console, the experimental interface and on phones (smaller there, style.css .god-bar).
  */
 import { ABILITIES, DEFS, MYTHS, type Mythology, type UnitDef } from '../data';
-import { FP, ticks } from '../sim/fixed';
+import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { el, img } from './glyphs';
 import type { Hud } from './hud';
-import { ultimatePct } from './hud-panel';
+import { secondsLeft, ultimatePct } from './hud-panel';
 import './hud-gods.css';
 
 /** Two presses this close (ms) on one portrait: the view goes there. */
@@ -53,7 +53,7 @@ export function godViews(w: World, player: number, seen: Set<string>, pct: (m: M
     const ult = m ? pct(m) : undefined;
     if (!e) {
       const back = w.respawns.find((r) => r.owner === player && r.type === type);
-      const s = back ? Math.max(0, Math.ceil((back.at - w.tick) / ticks(1))) : 0;
+      const s = back ? secondsLeft(back.at - w.tick) : 0;
       return { type, id: 0, hp: 0, lvl: 1, state: back ? 'back' : 'dead', label: back ? `retour ${s} s` : 'mort', spells: [], ult, queue: [], done: 0 };
     }
     const mana = w.manaOf(e);

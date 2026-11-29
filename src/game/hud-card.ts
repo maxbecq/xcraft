@@ -1,11 +1,10 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, FACTIONS, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
-import { ticks } from '../sim/fixed';
-import { type Command, cdOf, type Entity } from '../sim/world';
+import { type Command, cdOf, type Entity, type World } from '../sim/world';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
-import { aboardTiles, insideLabel, ultimatePct } from './hud-panel';
+import { aboardTiles, insideLabel, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
 import { SCROLL } from './settings';
 
@@ -27,6 +26,8 @@ export interface Button {
   ability?: string;
   /** The Z weapon it is about (fitted, bought or researched): its pictogram stands for its icon (WEAPON_GLYPHS). */
   weapon?: string;
+  /** Isdaris: the Obélisque's rest (seconds) once it has materialised this building, for the tooltip. */
+  recharge?: number;
   /** A switch for an ability going on its own (autosoin, autoreanimation): whether it is on, a gold light round it. */
   auto?: boolean;
   action: () => void;
@@ -108,7 +109,8 @@ export function buttonsFor(h: Hud): Button[] {
         const d = DEFS[t] as BuildingDef;
         // An Isdaris robot beams it down on itself for a third more (fiche 2010); the Obélisque at its price.
         const beacon = d.faction === 'isdaris' && !h.workers().some((w) => w.def.kind === 'building');
-        return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => (h.placing = t) };
+        const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(h.world, h.player, t) : undefined;
+        return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, recharge, action: () => (h.placing = t) };
       }),
       { label: 'Retour', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) },
     ];
@@ -238,8 +240,9 @@ export function buttonsFor(h: Hud): Button[] {
   });
   // Isdaris Obélisque (fiche 2010, mod): its buildings, materialised from it.
   if ((b.def as BuildingDef).builds && b.owner === h.player) {
-    const rest = Math.max(...same.map((o) => o.spellCd.materialisation ?? 0)) > h.world.tick && same.every((o) => (o.spellCd.materialisation ?? 0) > h.world.tick);
-    list.push({ label: `Matérialiser${rest ? ' (recharge)' : ''}`, cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
+    // At rest while every one selected is; the time left is the soonest ready's (as for abilities).
+    const soonest = Math.min(...same.map((o) => o.spellCd.materialisation ?? 0));
+    list.push({ label: `Matérialiser${soonest > h.world.tick ? ` (recharge ${secondsLeft(soonest - h.world.tick)} s)` : ''}`, cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
   }
   if (b.def.bunker) {
     const ids = same.map((o) => o.id);
@@ -331,8 +334,12 @@ export function buttonsFor(h: Hud): Button[] {
   return b.type === 'nanoassembleur' ? folded(h, b, list) : list;
 }
 
-/** Ticks left, in whole seconds of the game's clock, rounded up. */
-const secondsLeft = (t: number) => Math.max(1, Math.ceil(t / ticks(1)));
+/** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it (halved by the Cercle). */
+export function materialiseRest(w: World, player: number, type: string): number | undefined {
+  const rest = (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
+  return rest === undefined ? undefined : w.level(player, 'cercle') ? rest / 2 : rest;
+}
+
 
 /**
  * The Psycho-assembleur's card (équilibreur 24/11: too many buttons): its units under « Unités », its research (not
@@ -578,6 +585,9 @@ export function pressMenu(h: Hud, b: Button): void {
   b.action();
 }
 
+/** A build's rest for the Obélisque, in the tooltip's cost line: « recharge 17,5 s ». */
+export const rechargeText = (s: number) => `↻ recharge ${String(s).replace('.', ',')} s`;
+
 /** Fills and places the tooltip above a command button (or another button, `given` saying what it does); `fan`: above
  * (else under) that whole box instead, the touch ring's. */
 export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box): void {
@@ -591,6 +601,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
     const parts = [b.cost.minerals ? `◆ ${b.cost.minerals} minerai` : '', b.cost.energy ? `⚡ ${b.cost.energy} énergie` : ''];
     if (d?.kind === 'unit') parts.push(`⌂ ${d.supply} logistique`);
     if (d && 'buildTime' in d) parts.push(`⏱ ${b.seconds ?? d.buildTime} s`);
+    if (b.recharge !== undefined) parts.push(rechargeText(b.recharge));
     lines.push(parts.filter(Boolean).join(' · '));
   }
   if (d?.kind === 'unit' || d?.kind === 'building') {

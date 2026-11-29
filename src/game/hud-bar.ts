@@ -7,6 +7,7 @@ import { updateAltProd } from './hud-altprod';
 import { TEAM_COLORS } from '../render/models';
 import type { Hud } from './hud';
 import { followed } from './hud-side';
+import { secondsLeft } from './hud-panel';
 
 /** The resource bar: the clock, both resources and the supply; a spectator's says whose. */
 export function updateBar(h: Hud): void {
@@ -84,7 +85,7 @@ export function updateProd(h: Hud): void {
     fill.style.width = `${Math.round(100 * (1 - e.trainLeft / h.world.trainTime(e, e.queue[0])))}%`;
     // Seconds left on the one under way (shown by the alternative interface's column).
     const left = bar.querySelector<HTMLElement>('.left');
-    if (left) left.textContent = `${Math.ceil(e.trainLeft / ticks(1))} s`;
+    if (left) left.textContent = `${secondsLeft(e.trainLeft)} s`;
     // Miniportail: the second line's progress, on the second slot.
     if (second) second.style.width = e.trainLeft2 ? `${Math.round(100 * (1 - e.trainLeft2 / h.world.trainTime(e, e.queue[1])))}%` : '0';
   }

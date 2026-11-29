@@ -1,7 +1,7 @@
 /** The selection panel: the live portrait's text beside it, a group's tiles, a queue, the cargo and the fighting stats. */
 import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, KIT, MYTHS, type Mythology, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
-import { FP, TICK_RATE, ticks } from '../sim/fixed';
+import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity } from '../sim/world';
 import { img } from './glyphs';
@@ -21,6 +21,10 @@ function setDetails(h: Hud, html: string): void {
     if (widths[i]) el.style.width = widths[i].slice(6);
   });
 }
+
+/** Ticks left, in whole seconds of the game's clock (the data's: TICK_RATE / GAME_SPEED ticks each, not ticks(1),
+ * rounded to 14, which showed a 42 s rest as 43 s), rounded up; half a tick off, as ticks() may round a rest up by it. */
+export const secondsLeft = (t: number) => Math.max(1, Math.ceil(((t - 0.5) * GAME_SPEED) / TICK_RATE));
 
 export function updatePanel(h: Hud): void {
   // Nothing it shows moves between two ticks but the portrait, which paces itself: the sheet was written out whole

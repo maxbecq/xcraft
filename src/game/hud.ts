@@ -9,7 +9,7 @@ import type { Command, Entity, GameEvent, World } from '../sim/world';
 import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
-import { showEnd, showEvents } from './hud-toasts';
+import { materialisationReady, showEnd, showEvents } from './hud-toasts';
 import { updatePanel } from './hud-panel';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
 import { makePinUi, place, spotAt, updateGhost } from './hud-place';
@@ -501,8 +501,14 @@ export class Hud {
   }
 
   notify(events: GameEvent[]): void {
-    showEvents(this, events);
+    // Once a tick: notify is called again off the tick (a replay not kept), which must not say it twice.
+    const ready = this.world.tick !== this.readyTick ? materialisationReady(this.world, this.player) : [];
+    this.readyTick = this.world.tick;
+    showEvents(this, ready.length ? [...events, ...ready] : events);
   }
+
+  /** The tick notify last looked for an Obélisque come off its rest. */
+  private readyTick = -1;
 
   /** Space: the view goes to the last attack; pressed again, to the one before (up to 8). */
   toAlert(): void {

@@ -191,6 +191,8 @@ export class Analyzer {
   private engaged: ({ x: number; y: number; start: number; seen: number; judged: boolean } | undefined)[] = [];
   private groups: { player: number; tick: number; ids: number[]; worth: number; x: number; y: number }[] = [];
   private keys: { id: number; fault: Fault; until: number }[] = [];
+  /** Units of a fight judged, held while it goes on: their deaths are that fight's, not a group wiped out (wipedOut). */
+  private held: { player: number; tick: number; seen: number; ids: number[] }[] = [];
   private researched: (number | null)[];
   /** When each player stopped playing (beaten or resigned). */
   private gone: (number | undefined)[] = [];
@@ -344,6 +346,7 @@ export class Analyzer {
     const w = this.world;
     const hit = army.filter((e) => w.tick - e.lastHit < TICK_RATE && e.lastHit > 0);
     if (!hit.length) return;
+    for (const h of this.held) if (h.player === p && hit.some((e) => h.ids.includes(e.id))) h.seen = w.tick;
     const ready = (key: string, gap: number) => w.tick - (this.lastNoted.get(key) ?? -Infinity) >= sec(gap);
     // Key units alone under fire.
     for (const e of hit) {
@@ -383,6 +386,7 @@ export class Analyzer {
     const [x, y] = [Math.round(tiles(e.x)), Math.round(tiles(e.y))];
     this.note({ player: p, kind: 'combat-en-inferiorite', tick: w.tick, x, y, detail: `${Math.round(f.own)} contre ${Math.round(f.enemy)} (${Math.round((100 * f.own) / f.enemy)} %)` });
     this.groups.push({ player: p, tick: w.tick, ids: f.ids, worth: f.own, x, y });
+    this.held.push({ player: p, tick: w.tick, seen: w.tick, ids: f.ids });
   }
 
   /**
@@ -397,9 +401,11 @@ export class Analyzer {
     // A fight judged lately (within `wipeTime`, while its losses are still weighed, see review) holds its own dead:
     // left out before they are grouped, so neither their worth nor their place counts (Codex final 2, 2026-11-27: one
     // of them anchored the group 8 tiles from two reinforcements killed, and a Créature by it counted as a survivor).
-    // 123b : suivi des identifiants expiré pendant un combat long (Codex final 5, 2026-11-27: two Créatures judged
-    // outnumbered at 6 s, killed together at 40 s on the same spot, reported a second time as wiped out at once).
-    const judged = (p: number, id: number) => this.groups.some((g) => g.player === p && w.tick - g.tick <= sec(T.wipeTime) && g.ids.includes(id));
+    // Held `wipeTime` after the judgement, and on while any of them is hit within `fightEnd` (129, Codex final 5,
+    // 2026-11-27: two Créatures judged outnumbered at 6 s, killed together at 40 s on the same spot, were reported a
+    // second time as wiped out at once once the judgement was 30 s old).
+    this.held = this.held.filter((h) => w.tick - h.tick <= sec(T.wipeTime) || w.tick - h.seen <= sec(T.fightEnd));
+    const judged = (p: number, id: number) => this.held.some((h) => h.player === p && h.ids.includes(id));
     for (const d of w.deaths) {
       const def = DEFS[d.type] as UnitDef | undefined;
       if (d.owner < 0 || def?.kind !== 'unit' || def.worker || !(def.attack || def.heal || def.weapons)) continue;

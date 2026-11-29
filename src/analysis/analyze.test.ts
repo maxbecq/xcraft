@@ -174,6 +174,25 @@ describe('analyse de partie', () => {
     expect(fights.filter((f) => f.detail.includes('tous tués'))).toHaveLength(1);
   });
 
+  // 129 (Codex final 5, 2026-11-27): two Créatures judged outnumbered at 5 s, killed together at 40 s on the same spot,
+  // were reported a second time as « tous tués d'emblée »: their ids were held only `wipeTime` after the judgement.
+  it('ne rejuge pas comme tués d’emblée les derniers d’un long combat déjà jugé', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const [cx, cy] = [(w.map.width / 2 - 20) * FP, (w.map.height / 2) * FP];
+    // Both sides hold out the whole fight (hit points enough, worth unchanged).
+    for (let i = 0; i < 12; i++) Object.assign(w.spawn('auxiliaire', 1, cx - 6 * FP + (i % 4) * FP, cy + Math.floor(i / 4) * FP), { hp: 1e7, maxHp: 1e7 });
+    const held = [0, 1].map((k) => Object.assign(w.spawn('creature', 0, cx, cy + k * FP), { hp: 1e7, maxHp: 1e7 }));
+    const a = new Analyzer(w);
+    run(w, 45, a, (w) => {
+      if (w.tick === 40 * TICK_RATE) for (const c of held) w.hurt(c, 1e8);
+      return [];
+    });
+    expect(held.some((c) => w.entities.has(c.id))).toBe(false);
+    const fights = a.finish().faults.filter((f) => f.player === 0 && f.kind === 'combat-en-inferiorite');
+    expect(fights).toHaveLength(1);
+    expect(fights[0].detail).not.toContain('tous tués');
+  });
+
   // Codex final 2, 2026-11-27: the dead of the fight judged, left out of the worth, still anchored the group by its
   // place, 8 tiles from the reinforcements killed: a Créature alive 8 tiles the other way counted as a survivor.
   it('relève deux renforts tués entiers, un mort d’un combat déjà jugé tombé à 8 cases d’eux', () => {
