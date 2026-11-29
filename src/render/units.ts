@@ -429,6 +429,10 @@ function siteSize(type: string): Vector3 {
   return size;
 }
 
+/** Z buildings whose texture is their painted picture, cast onto the model from the game's camera: it reads true from
+ * that one side, so they are not turned to the map's centre. */
+const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
+
 export class EntityRenderer {
   /**
    * Whether a ground point (tiles) is in view or near it: off screen, skeletons wait. Animating every unit of the
@@ -2219,7 +2223,7 @@ export class EntityRenderer {
     }
     this.scene.add(root);
     // Buildings and new units face the map centre.
-    const facing = Math.atan2(this.map.width / 2 - e.x / FP, this.map.height / 2 - e.y / FP);
+    const facing = PAINTED_VIEW.has(e.type) ? 0 : Math.atan2(this.map.width / 2 - e.x / FP, this.map.height / 2 - e.y / FP);
     let fx: View['fx'];
     if (e.type === 'puits') {
       const well = wellFx(body, e.id);
