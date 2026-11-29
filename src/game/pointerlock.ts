@@ -71,6 +71,14 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
     for (let el = target; el && el !== document.body; el = el.parentElement) el.classList.add('vhover');
   };
   document.addEventListener('pointerlockchange', () => {
+    // A request still pending when the game no longer wants the lock (paused meanwhile) lands now: let it go at once,
+    // or the pause menu would sit under the drawn cursor with the mouse swallowed (Codex, 2026-11-29).
+    if (locked() && !wanted()) {
+      clearTimeout(waiting);
+      retryAt = 0;
+      document.exitPointerLock();
+      return;
+    }
     cursor.hidden = !locked();
     if (locked()) {
       clearTimeout(waiting);

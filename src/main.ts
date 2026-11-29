@@ -16,7 +16,7 @@ import { Post } from './render/post';
 import { Paving } from './render/paving';
 import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
-import { OrderMarks } from './render/ordermarks';
+import { OrderMarks, orderKind } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { loadSprites } from './render/sprites';
@@ -246,7 +246,7 @@ const input = new Input(world, map, PLAYER, {
     // Its mark on the ground, round what was clicked (wider when zoomed out, to stay readable), and that thing lit.
     const d = target?.def as { kind: string; size?: number; radius?: number } | undefined;
     const reach = !d ? 0 : d.kind === 'unit' ? (d.radius ?? 0.4) : (d.size ?? 1) * 0.5;
-    const kind = rally ? 'rally' : d?.kind === 'resource' ? 'gather' : attack || foe ? 'attack' : 'move';
+    const kind = orderKind(!!rally, !!attack || foe, d?.kind === 'resource');
     const [mx, mz] = target ? [target.x / FP, target.y / FP] : [x, z];
     orderMarks.show(kind, mx, mz, (reach + 0.6) * Math.max(1, rig.viewHeight / 24), performance.now());
     if (target) units.flashTarget(target.id, performance.now());

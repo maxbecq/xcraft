@@ -17,6 +17,14 @@ const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
 const MARK_GLYPHS: Record<string, string> = { ...GLYPHS, ...Z_GLYPHS, ...HUMAINS_GLYPHS, ...ISDARIS_GLYPHS, ...DIEUX_GLYPHS, invuln: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z' };
 const paths = new Map<string, Path2D>();
 
+/** Where a producer's rally line ends (tiles): on the thing its rally follows while we see it; under the fog, on the
+ * point it was set on, as its flag (Codex, 2026-11-29: the line gave away a hidden foe). None without a rally point. */
+export function rallyEnd(e: Entity, world: World, sees: (e: Entity) => boolean): [number, number] | undefined {
+  if (!e.rally) return undefined;
+  const on = e.rallyTarget ? world.entities.get(e.rallyTarget) : undefined;
+  return on && sees(on) ? [on.x / FP, on.y / FP] : [e.rally.x / FP, e.rally.y / FP];
+}
+
 /** A rally point's colour: the line to it. */
 const RALLY_COLOR = '#7fe8ff';
 /** How fast the rally line's dashes march towards the point (tiles a second). */
@@ -195,7 +203,7 @@ export class Overlay {
       }
     }
     if (GOD_STATE_ON) this.godStates(world, camera, sees, alpha, w, h);
-    this.drawRallies(world, camera, selected, w, h);
+    this.drawRallies(world, camera, selected, sees, w, h);
     if (this.showQueue) this.drawQueue(world, camera, selected, w, h);
     this.drawMarks(camera, w, h);
   }
@@ -292,7 +300,7 @@ export class Overlay {
 
   /** Each selected producer of ours with a rally point: a dotted cyan line to it, onto the unit or resource it is on
    * if any (the user's choice of 2026-11-28), for as long as it stays selected. */
-  private drawRallies(world: World, camera: Camera, selected: ReadonlySet<number>, w: number, h: number): void {
+  private drawRallies(world: World, camera: Camera, selected: ReadonlySet<number>, sees: (e: Entity) => boolean, w: number, h: number): void {
     const ctx = this.ctx;
     const now = performance.now();
     ctx.lineWidth = 2;
@@ -300,9 +308,8 @@ export class Overlay {
     for (const id of selected) {
       const e = world.entities.get(id);
       if (!e?.rally || e.owner !== this.player) continue;
-      const on = e.rallyTarget ? world.entities.get(e.rallyTarget) : undefined;
       const [fx, fz] = [e.x / FP, e.y / FP];
-      const [tx, tz] = on ? [on.x / FP, on.y / FP] : [e.rally.x / FP, e.rally.y / FP];
+      const [tx, tz] = rallyEnd(e, world, sees)!;
       const [px, py] = this.screen(camera, w, h, fx, fz);
       const [sx, sy] = this.screen(camera, w, h, tx, tz);
       // The dashes march towards the point, a tile a second; no dot at its end (its flag stands there).
