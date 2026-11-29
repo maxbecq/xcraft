@@ -16,6 +16,8 @@ import { leaveAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
 import { castUnderCursor, rapid, unqueueAt, unqueueLast } from './hud-orders';
+import { AlertLog } from './ergo';
+import { idleChip, showAlertRank, wireErgo } from './hud-ergo';
 import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
@@ -35,8 +37,9 @@ export class Hud {
   readonly portrait = new Portrait();
   readonly card = el('div', 'hud-card');
   readonly toasts = el('div', 'hud-toasts');
-  /** Where the last attack alert happened (tiles): Space or a click on its message goes there. */
-  alertAt: { x: number; y: number } | null = null;
+  /** Where the last attack alerts happened (tiles), up to 8: Space goes to the newest, pressed again to the one before;
+   * a click on its message goes to that one. */
+  readonly alerts = new AlertLog();
   /** Set by the game: marks an alert on the minimap, and moves the view. */
   ping: (x: number, y: number) => void = () => {};
   focus: (x: number, y: number) => void = () => {};
@@ -146,8 +149,8 @@ export class Hud {
     this.console.addEventListener('scroll', touched, true);
     this.banner.hidden = true;
     this.idle.hidden = true;
-    this.idle.title = 'Ouvriers inactifs : les sélectionner';
-    this.idle.addEventListener('click', () => this.input.selectIdleWorkers(this.shown));
+    this.idle.title = 'Ouvriers inactifs : clic, le suivant ; double clic, tous';
+    this.idle.addEventListener('click', () => idleChip(this));
     this.idleProd.title = 'Production à l’arrêt : passer les bâtiments en revue';
     this.idleProd.hidden = true;
     this.idleProd.addEventListener('click', () => this.input.selectIdleProducer(this.shown));
@@ -202,6 +205,7 @@ export class Hud {
     this.pose = new PoseConfirm(scene, map);
     this.grid = new PlaceGrid(scene, map);
     makePinUi(this);
+    wireErgo(this, this.panel);
 
     // Tooltip: shown almost at once (80 ms) over a command, with its cost, what it is and what it still needs.
     this.tip.hidden = true;
@@ -315,11 +319,12 @@ export class Hud {
       if (!typing && !this.spectator && (e.key === 'Delete' || (e.key === 'Backspace' && e.shiftKey)) && unqueueLast(this)) return e.preventDefault();
       const types = e.key === 'Tab' ? [...new Set(this.input.own().map((o) => o.type))] : [];
       if (types.length > 1) {
-        // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production).
+        // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production, its orders);
+        // Shift + Tab, the one before.
         e.preventDefault();
         // After the last kind, back to everyone's commands together.
         const cycle: (string | null)[] = [null, ...types];
-        this.activeType = cycle[(cycle.indexOf(this.activeType) + 1) % cycle.length];
+        this.activeType = cycle[(cycle.indexOf(this.activeType) + (e.shiftKey ? cycle.length - 1 : 1)) % cycle.length];
         return;
       }
       const key = e.key === 'Escape' ? 'Escape' : e.key.toUpperCase();
@@ -472,15 +477,20 @@ export class Hud {
     this.aimed = on ? ability : undefined;
     document.body.classList.toggle('targeting', on);
     document.body.classList.toggle('scanning', on && scan);
+    // Setting a rally point: a flag for a cursor (style.css), the line following it (main.ts, overlay).
+    document.body.classList.toggle('rallying', on && ability === 'rally');
   }
 
   notify(events: GameEvent[]): void {
     showEvents(this, events);
   }
 
-  /** Space: the view goes to the last attack. */
+  /** Space: the view goes to the last attack; pressed again, to the one before (up to 8). */
   toAlert(): void {
-    if (this.alertAt) this.focus(this.alertAt.x, this.alertAt.y);
+    const a = this.alerts.next(performance.now());
+    if (!a) return;
+    this.focus(a.x, a.y);
+    if (a.count > 1) showAlertRank(a.rank, a.count);
   }
 
   /** The tick the interface last showed: what only the simulation changes (resources, supply, idle workers, queues,

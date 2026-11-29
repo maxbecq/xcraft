@@ -6,6 +6,7 @@ import { clsOf } from '../sim/combat';
 import type { Entity } from '../sim/world';
 import { img } from './glyphs';
 import type { Hud } from './hud';
+import { subTabs } from './hud-ergo';
 
 function setDetails(h: Hud, html: string): void {
   const bars = /width:[\d.e+-]+%/g;
@@ -38,7 +39,7 @@ export function updatePanel(h: Hud): void {
     return;
   }
   if (sel.length > 1) {
-    setDetails(h, `<div class="grid">${sel
+    setDetails(h, `${subTabs(h, sel)}<div class="grid">${sel
       .slice(0, 24)
       .map((e) => `<div class="tile${e.type === h.activeType ? ' active' : ''}${performance.now() - (h.hitAt.get(e.id) ?? -1e9) < 500 ? ' hurt' : ''}" data-id="${e.id}" style="--hp:${e.hp / e.maxHp}">${img(e.type, e.def.name)}</div>`)
       .join('')}</div>`);

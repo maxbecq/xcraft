@@ -84,6 +84,8 @@ export class Overlay {
   showAll = false;
   /** Shift held: the selected units' orders show as a path of waypoints. */
   showQueue = false;
+  /** Setting a rally point: where the cursor is (tiles), which the selected producers' lines go to instead. */
+  rallyTo: { x: number; z: number } | null = null;
 
   /** Where a building's model tops out in the world (set by the game from the entity renderer); undefined: not drawn yet. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
@@ -335,9 +337,10 @@ export class Overlay {
     ctx.setLineDash([6, 5]);
     for (const id of selected) {
       const e = world.entities.get(id);
-      if (!e?.rally || e.owner !== this.player) continue;
-      const [fx, fz] = [e.x / FP, e.y / FP];
-      const [tx, tz] = rallyEnd(e, world, sees)!;
+      const preview = this.rallyTo && e?.owner === this.player && !!(e.def as UnitDef).trains?.length;
+      if (!preview && (!e?.rally || e.owner !== this.player)) continue;
+      const [fx, fz] = [e!.x / FP, e!.y / FP];
+      const [tx, tz] = preview ? [this.rallyTo!.x, this.rallyTo!.z] : rallyEnd(e!, world, sees)!;
       const [px, py] = this.screen(camera, w, h, fx, fz);
       const [sx, sy] = this.screen(camera, w, h, tx, tz);
       // The dashes march towards the point, a tile a second; no dot at its end (its flag stands there).

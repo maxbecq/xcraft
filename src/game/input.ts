@@ -5,6 +5,7 @@ import { type Command, type Entity, type World, soars } from '../sim/world';
 import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
 import { type Catch, nearestCatch, pickAt } from './pick';
 import { silhouetted } from '../render/xray';
+import { idleWorker } from './ergo';
 
 const DRAG_PX = 5;
 /** A unit is caught this far outside the box its model fills on screen, so a click need not land on a thin limb. */
@@ -326,7 +327,7 @@ export class Input {
     const all = !!kind && (ctrl || (kind === this.lastClick.type && now - this.lastClick.time < DOUBLE_TAP_MS));
     this.lastClick = { time: all ? 0 : now, type: kind };
     if (!shift) this.selected.clear();
-    for (const id of all ? this.sameOnScreen(kind) : [hit.id]) {
+    for (const id of all ? this.sameOnScreen(kind, ctrl ? undefined : hit) : [hit.id]) {
       if (shift && !all && this.selected.has(id)) this.selected.delete(id);
       else this.selected.add(id);
     }
@@ -482,7 +483,7 @@ export class Input {
     if (target && target.owner === this.player) {
       this.pickedAt = now;
       if (this.lastTap.type === target.type && now - this.lastTap.time < DOUBLE_TAP_MS) {
-        this.sameOnScreen(target.type).forEach((id) => this.selected.add(id));
+        this.sameOnScreen(target.type, target).forEach((id) => this.selected.add(id));
       } else {
         this.selected.clear();
         this.selected.add(target.id);
@@ -508,9 +509,10 @@ export class Input {
     return { time: again ? 0 : now, type: `#${hit.id}` };
   }
 
-  /** Our things of a kind in view. */
-  private sameOnScreen(type: string): number[] {
-    return [...this.world.entities.values()].filter((e) => e.owner === this.player && e.type === type && this.onScreen(e)).map((e) => e.id);
+  /** Our things of a kind in view; picked from an idle worker (`of`, a double click), the idle ones only. */
+  private sameOnScreen(type: string, of?: Entity): number[] {
+    const idle = !!of && idleWorker(of, this.player);
+    return [...this.world.entities.values()].filter((e) => e.owner === this.player && e.type === type && (!idle || idleWorker(e, this.player)) && this.onScreen(e)).map((e) => e.id);
   }
 
   private onScreen(e: Entity): boolean {
@@ -528,7 +530,7 @@ export class Input {
 
   /** Workers with nothing to do, ours (or the watched side's) (those sheltering in a bunker are busy). */
   idleWorkers(owner = this.player): Entity[] {
-    return [...this.world.entities.values()].filter((e) => e.owner === owner && (e.def as { worker?: boolean }).worker && !e.order && !e.inside);
+    return [...this.world.entities.values()].filter((e) => idleWorker(e, owner));
   }
 
   private idleTurn = 0;
