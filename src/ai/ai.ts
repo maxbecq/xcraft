@@ -862,7 +862,7 @@ export class AI {
     // Yggdrasill protecteurs) and into bases, sooner.
     const rich = !!f.gods && p.minerals > 800;
     const defenses = f.defense ? (minute > 6 || this.braced ? 1 : 0) + (minute > 11 ? 1 : 0) + antiAir + (rich ? Math.min(3, Math.floor(minute / 4) + Math.floor(p.minerals / 800)) : 0) : 0;
-    if (f.detector && count(f.detector) < detectors && !building(f.detector)) wants.push(f.detector);
+    if (f.detector && count(f.detector) < detectors && !building(f.detector) && !w.lacks(this.player, f.detector)) wants.push(f.detector);
     // The second production building, for heavier units, only with resources to spare: its units cost
     // more for their strength than the gateway's (an early one cost the Isdaris AI most of its games).
     // Humans: the Créaturium mid-game (energy is kept for it), its saurians outlasting the Isdaris infantry.
@@ -879,9 +879,12 @@ export class AI {
     this.fielded ||= !!techDef && mine.some((u) => techDef.trains!.includes(u.type));
     // Its first unit unlocked: the tech building trains it before researching anything else (the Balise held it a minute).
     const firstTech = f === FACTIONS.isdaris && unlocked.length > 0 && !this.fielded;
-    const nextExtension = EXTENSIONS.find((x) => buildings.some((b) => (b.def as BuildingDef).researches?.includes(x) && b.buildLeft === 0 && w.researchable(this.player, x, b)) && !w.hasExt(this.player, x) && !buildings.some((b) => b.queue.includes(x)) && !(firstTech && techDef!.researches?.includes(x)));
+    // With two bases, the Balise first on the Psycho-assembleur: its Espions open the Couloir temporel to the front (QA
+    // 0.9.196: after the Assembleur, the second Espion came at 25 minutes or never, and no corridor in 15 games).
+    const extensions = bases >= 2 ? ['balise', ...EXTENSIONS.filter((x) => x !== 'balise')] : EXTENSIONS;
+    const nextExtension = extensions.find((x) => buildings.some((b) => (b.def as BuildingDef).researches?.includes(x) && b.buildLeft === 0 && w.researchable(this.player, x, b)) && !w.hasExt(this.player, x) && !buildings.some((b) => b.queue.includes(x)) && !(firstTech && techDef!.researches?.includes(x)));
     // Z: a Tourelle needs a Pod too, so only with minerals to spare.
-    if (f.defense && count(f.defense) < defenses && !building(f.defense) && !(f === FACTIONS.z && ctx.minerals < 500)) wants.push(f.defense);
+    if (f.defense && count(f.defense) < defenses && !building(f.defense) && !w.lacks(this.player, f.defense) && !(f === FACTIONS.z && ctx.minerals < 500)) wants.push(f.defense);
     // Late buildings (Marché, Alchimisterie, Orbe de commandement), one each, once their time has come.
     // One that needs the tech building waits for its first unit (the Orbe de commandement took all the energy of the first Discobole).
     for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= from && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
@@ -1304,15 +1307,17 @@ export class AI {
       // (Scarabée, Isdaris Espion and Voyageur).
       const own = (u: string) => mine.filter((o) => o.type === u).length;
       // The Isdaris Drone protecteur (its aura takes 2 from every blow within 4) one for every eight soldiers.
-      const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && w.level(this.player, 'couloir') ? 2 : 1);
+      const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length >= 2 ? 2 : 1);
       const trains = ((t.def as BuildingDef).trains ?? []).filter((u) => !w.lacks(this.player, u, undefined, t) && ((DEFS[u] as UnitDef).attack || own(u) < unarmed(u)) && (t.type === f.tech || own(u) < 3));
+      // Its two Espions first once a second base stands (the Couloir temporel, above).
+      const corridor = (u: string) => abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && own(u) < unarmed(u);
       const antiAirTrains = trains.filter((u) => (DEFS[u] as UnitDef).attack && reaches((DEFS[u] as UnitDef).attack!, true));
       const pays = (u: string) => ctx.minerals - ctx.keep >= (DEFS[u] as UnitDef).cost.minerals && ctx.energy >= (DEFS[u] as UnitDef).cost.energy && (DEFS[u] as UnitDef).supply <= this.room(ctx);
       // Against flyers, what shoots them if one can be paid, else what can (the last Créaturium waited for an
       // Ankylosaure it could not pay, its Plésiosaure left out).
       // (while minerals come in, it waits for the anti-air unit, as before).
       // Not for supply: minerals coming in free none.
-      const order = (this.enemyAir && antiAirTrains.length && (antiAirTrains.some(pays) || (w.tick - this.lastIncome < ticks(60) && antiAirTrains.some((u) => (DEFS[u] as UnitDef).supply <= this.room(ctx)))) ? antiAirTrains : trains).slice().sort((a, b) => own(a) - own(b));
+      const order = (this.enemyAir && antiAirTrains.length && (antiAirTrains.some(pays) || (w.tick - this.lastIncome < ticks(60) && antiAirTrains.some((u) => (DEFS[u] as UnitDef).supply <= this.room(ctx)))) ? antiAirTrains : trains).slice().sort((a, b) => Number(corridor(b)) - Number(corridor(a)) || own(a) - own(b));
       // The tech building waits for the energy of a unit it has none of, its minerals there, rather than train another
       // of the cheaper ones (the Ankylosaure, 390, never came: a Plésiosaure, 225, left each time the energy got there).
       const first = order.find((u) => (DEFS[u] as UnitDef).attack);
@@ -1370,7 +1375,9 @@ export class AI {
         if (weapon) this.trained++;
         continue;
       }
-      ctx.out.push({ player: this.player, kind: 'train', ids: [c.id], type, weapon });
+      // A unit its building cannot train yet (a Soigneur before the Alchimisterie) is not asked for: the simulation refused
+      // it every think (QA 0.9.196: 1 116 « Requiert : Alchimisterie »). The turn goes on as before, its budget kept for it.
+      if (!w.lacks(this.player, type, undefined, c)) ctx.out.push({ player: this.player, kind: 'train', ids: [c.id], type, weapon });
       ctx.minerals -= cost.minerals;
       ctx.energy -= cost.energy;
       this.trained++;
@@ -1755,7 +1762,7 @@ export class AI {
       const cap = this.easy ? LEVELS.easy.maxWave : Infinity;
       // Not the Barge, which ferries the waves on its own (barge).
       // With the Couloir temporel, one Espion stays home as its gate (cast).
-      const corridor = w.level(this.player, 'couloir') > 0 && army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir')).length >= 2;
+      const corridor = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir')).length >= 2;
       let gateKept = corridor && army.some((u) => abilitiesOf(u.def as UnitDef).includes('couloir') && !atHome.includes(u) && !this.wave.has(u.id));
       for (const u of atHome) {
         if (corridor && !gateKept && abilitiesOf(u.def as UnitDef).includes('couloir')) {
@@ -1874,7 +1881,8 @@ export class AI {
     // Abilities: stimulant and charge when engaging, Peau de roc while healing in a fight.
     const casters = army.filter((u) => {
       const ab = (u.def as UnitDef).ability;
-      if (!ab || !w.ready(u, ab) || !SIMPLE.includes(ab)) return false;
+      // Not a decoy nor a god levelling up or summoning: the simulation refuses them (Athéna's Cri de guerre, QA 0.9.196).
+      if (!ab || !w.ready(u, ab) || !SIMPLE.includes(ab) || u.illusion || w.busy(u)) return false;
       const d = this.engaged(u);
       return d !== undefined && (ab === 'stimulant' ? u.hp > 50 : d > 2 * FP);
     });
@@ -1913,7 +1921,7 @@ export class AI {
         this.couloirRun = null;
       }
     }
-    if (spies.length >= 2 && !this.easy && w.level(this.player, 'couloir')) {
+    if (spies.length >= 2 && !this.easy) {
       const gate = spies.find((u) => !this.wave.has(u.id));
       // With the wave's armed front still round it (left alone when the wave fell back, it drew packets to their death).
       const far = spies.find((u) => this.wave.has(u.id) && dist(u.x, u.y, home.x, home.y) > 25 * FP && army.filter((o) => this.wave.has(o.id) && !!w.weapon(o) && dist(o.x, o.y, u.x, u.y) < 10 * FP).length >= 3);
@@ -1981,7 +1989,7 @@ export class AI {
     // Scouts light up the wave's target: the Z Espion's Balise once close to it, Athéna's Chouette from afar.
     const goal = this.wave.size ? this.enemyTarget(home) : undefined;
     for (const [type, name] of [['zespion', 'balisez'], ['athena', 'chouette']]) {
-      const u = goal && [...army, ...gods].find((e) => e.type === type && w.ready(e, name) && dist(e.x, e.y, goal.x, goal.y) <= ((ABILITIES[name].range ?? 0) + 4) * FP);
+      const u = goal && [...army, ...gods].find((e) => e.type === type && w.ready(e, name) && !w.busy(e) && dist(e.x, e.y, goal.x, goal.y) <= ((ABILITIES[name].range ?? 0) + 4) * FP);
       if (u && goal) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name, x: goal.x, y: goal.y });
     }
   }
@@ -2343,7 +2351,9 @@ export class AI {
     const at = (u: Entity, name: string, t: Entity): Command => ({ player: this.player, kind: 'ability', ids: [u.id], name, x: t.x, y: t.y });
     const self = (u: Entity, name: string): Command => ({ player: this.player, kind: 'ability', ids: [u.id], name });
     for (const u of army) {
-      if (u.abilityCd > 0 || u.held) continue;
+      // Not a Double's decoy (it casts nothing) nor a god levelling up or summoning: the simulation refuses both, and the
+      // order came back every think (QA 0.9.196: 2 475 « Double énergétique : rien à viser ici. » in 28 games).
+      if (u.abilityCd > 0 || u.held || u.illusion || w.busy(u)) continue;
       const near = around(foes, u.x, u.y, 9 * FP);
       // The Cuve's acid and the Accumulateur's Gel are for buildings, enemy soldiers around or not.
       if (!near.length && !w.abilitiesFor(u).some((n) => n === 'acidedissolvant' || n === 'gel')) continue;
@@ -2373,7 +2383,8 @@ export class AI {
           if (best && best[1] >= (name === 'jormungand' ? 2 : 5)) cmd = at(u, name, best[0]);
         } else if (CROWD[name]) {
           // Silence only where enemy casters stand.
-          const pool = name === 'silence' ? inReach.filter((f) => abilitiesOf(f.def as UnitDef).length) : inReach.filter((f) => !flies(f));
+          // The Lumière ardente only takes living foes, not machines (the simulation found nothing to aim at: QA 0.9.196).
+          const pool = name === 'silence' ? inReach.filter((f) => abilitiesOf(f.def as UnitDef).length) : inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical));
           // The Pluie de feu burns its own side too: not where as many of ours stand.
           const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
           if (best && best[1] >= CROWD[name]) cmd = at(u, name, best[0]);
@@ -2407,7 +2418,7 @@ export class AI {
           }
         } else if (name === 'renvoi' || name === 'double') {
           // The biggest ally under fire (Renvoi), or simply the biggest one in the fight (Double).
-          const pick = allies.filter((a) => a !== u && a.type !== 'cadavre' && (name === 'double' || w.tick - a.lastHit < ticks(2))).sort((a, b) => b.maxHp + b.maxShield - (a.maxHp + a.maxShield) || a.id - b.id)[0];
+          const pick = allies.filter((a) => a !== u && a.type !== 'cadavre' && (name === 'double' ? !(a.def as UnitDef).worker && !a.inside : w.tick - a.lastHit < ticks(2))).sort((a, b) => b.maxHp + b.maxShield - (a.maxHp + a.maxShield) || a.id - b.id)[0];
           if (pick) cmd = at(u, name, pick);
         } else if (name === 'coupcirculaire' || name === 'feucirculaire') {
           if (around(near, u.x, u.y, radius + u.radius).filter((f) => !flies(f)).length >= (name === 'feucirculaire' ? 3 : 2)) cmd = self(u, name);

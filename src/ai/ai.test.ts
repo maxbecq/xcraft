@@ -622,7 +622,7 @@ describe('AI Isdaris blind spots', () => {
   it('the Couloir temporel sends the reinforcements gathered by the Espion at home through to the one with the wave', () => {
     const w = createMatch(['isdaris', 'humains']);
     const ob = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
-    w.players[0].upgrades.couloir = 1;
+    // No research asked for: the Couloir is the Espion's own power, and no building researches « couloir » (QA 0.9.196).
     // No robot near the rally point (the corridor would take it too).
     for (const e of [...w.entities.values()]) if (e.owner === 0 && e.type === 'moissonneur') w.remove(e);
     w.tick = thinkTick(20);

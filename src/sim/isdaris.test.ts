@@ -215,6 +215,20 @@ describe('Isdaris', () => {
     expect(made()).toBe(true);
   }, 60_000);
 
+  it("the AI casts nothing from a Double's decoy, nor the Double on a robot (QA 0.9.196: refused every think)", () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const ai = new AI(w, 0);
+    const druide = w.spawn('druide', 0, ...at(60, 60));
+    const decoy = w.spawn('druide', 0, ...at(61, 60));
+    decoy.illusion = true;
+    const robot = w.spawn('moissonneur', 0, ...at(60, 61));
+    for (let i = 0; i < 3; i++) w.spawn('legionnaire', 1, ...at(64, 59 + i));
+    w.step([]); // vision updated
+    const casts = (ai['tactics']([druide, decoy, robot]) as Command[]).filter((c) => c.kind === 'ability');
+    expect(casts.some((c) => c.ids.includes(decoy.id))).toBe(false);
+    expect(casts.filter((c) => c.name === 'double').every((c) => c.x !== robot.x || c.y !== robot.y)).toBe(true);
+  });
+
   it('the AI teleports a battered Porte-disques out of the fight', () => {
     const w = createMatch(['isdaris', 'humains']);
     const ai = new AI(w, 0);
