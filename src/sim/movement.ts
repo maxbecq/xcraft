@@ -1,6 +1,7 @@
 /** Movement: paths, following them, pace, stepping aside, separation. */
 import { KIT, type UnitDef } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, isqrt, tileOf } from './fixed';
+import { KEEP_OFF } from './grid';
 import { startSite } from './setup';
 import { soars, type Entity, type World } from './world';
 
@@ -295,11 +296,20 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   const pts: number[] = [];
   // From an edge, the tile the search left from first, dropped by the smoothing below when a line skips it (Codex 122a
   // review 3: a path of one tile, its middle turned into the goal's point, ran along a Conseil's side, pressed on it).
-  if (tiles.length && g.pathStart >= 0 && (e.x % FP === 0 || e.y % FP === 0)) pts.push((g.pathStart % w) * FP + FP / 2, Math.floor(g.pathStart / w) * FP + FP / 2);
-  for (const t of tiles) pts.push((t % g.width) * FP + FP / 2, Math.floor(t / g.width) * FP + FP / 2);
+  // Each waypoint's tile, when it is that tile's middle (kept off the cliffs below), for the lines kept (lineKept).
+  const of: number[] = [];
+  if (tiles.length && g.pathStart >= 0 && (e.x % FP === 0 || e.y % FP === 0)) {
+    pts.push((g.pathStart % w) * FP + FP / 2, Math.floor(g.pathStart / w) * FP + FP / 2);
+    of.push(g.pathStart);
+  }
+  for (const t of tiles) {
+    pts.push((t % g.width) * FP + FP / 2, Math.floor(t / g.width) * FP + FP / 2);
+    of.push(t);
+  }
   const end = reached;
   if (exact && end === gy * g.width + gx) {
     pts.splice(-2, 2, x, y); // on an empty path too: it then holds just the point
+    of.splice(-1, 1, -1);
   }
   // Every waypoint, the goal too, where the body may stand: out of a cliff's foot (Grid.keepOff).
   if (!climbs(e)) {
@@ -328,12 +338,36 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   let ax = e.x;
   let ay = e.y;
   let i = 0;
+  // The tile whose (kept off) middle the line starts from; none for the body's own point.
+  let at = -1;
+  const clear = Math.min(e.radius, KEEP_OFF);
+  const sees = (k: number) => (at >= 0 && of[k >> 1] >= 0 && !climbs(e) ? g.lineKept(at, of[k >> 1], clear, ax, ay, pts[k], pts[k + 1]) : g.lineWalkable(ax, ay, pts[k], pts[k + 1], climbs(e)));
   while (i < pts.length) {
+    // The last waypoint if in a straight line, else back from it by 1, 2, 4... waypoints to one that is, then halving
+    // between it and the last one found hidden. Every waypoint tried in turn from the far end took as many lines as the
+    // path has tiles, each as long as the way to the first wall, for every unit of a group: an order to 200 units held
+    // a tick 45 to 160 ms, 800 units 0.7 s (audit 29/11, point 1). By indices alone: unchanged by a turn of the map.
     let j = pts.length - 2;
-    while (j > i && !g.lineWalkable(ax, ay, pts[j], pts[j + 1], climbs(e))) j -= 2;
+    if (j > i && !sees(j)) {
+      let hidden = j;
+      j = i;
+      for (let back = 2; hidden - back > i; back *= 2) {
+        if (sees(pts.length - 2 - back)) {
+          j = pts.length - 2 - back;
+          break;
+        }
+        hidden = pts.length - 2 - back;
+      }
+      while (hidden - j > 2) {
+        const mid = j + (((hidden - j) >> 2) << 1);
+        if (sees(mid)) j = mid;
+        else hidden = mid;
+      }
+    }
     smooth.push(pts[j], pts[j + 1]);
     ax = pts[j];
     ay = pts[j + 1];
+    at = of[j >> 1] ?? -1;
     i = j + 2;
   }
   e.path = smooth;

@@ -361,6 +361,22 @@ export class Grid {
     if (ok === undefined) this.lines.set(key, (ok = this.line(ax, ay, bx, by)));
     return ok;
   }
+  /**
+   * lineWalkable between two waypoints of a path, each its tile's middle kept off the cliffs for a body of clearance
+   * `c` (keepOff, settled by the terrain alone): kept as between two middles. Near a cliff one waypoint in five is
+   * moved so, and every unit of a group asked for its lines anew (audit 29/11, point 1).
+   */
+  lineKept(ta: number, tb: number, c: number, ax: number, ay: number, bx: number, by: number): boolean {
+    if (this.linesAt !== this.changes || this.lines.size > 400_000) {
+      this.linesAt = this.changes;
+      this.lines.clear();
+    }
+    const n = this.width * this.height;
+    const key = ((c + 1) * n + ta) * n + tb;
+    let ok = this.lines.get(key);
+    if (ok === undefined) this.lines.set(key, (ok = this.line(ax, ay, bx, by)));
+    return ok;
+  }
   private readonly lines = new Map<number, boolean>();
   private linesAt = -1;
 
@@ -593,7 +609,7 @@ export class Grid {
 }
 
 /** Most a body is kept off a cliff (keepOff), just under half a tile. */
-const KEEP_OFF = Math.trunc((FP * 45) / 100);
+export const KEEP_OFF = Math.trunc((FP * 45) / 100);
 /** keepOff's rounds of corner pushes at most. */
 const ROUNDS = 8;
 /** sqrt(2) in 1/1024: how far along each axis a point lies from a tile's diagonal, for its distance to it. */
