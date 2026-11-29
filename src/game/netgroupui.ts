@@ -119,7 +119,7 @@ export class GroupGame {
       const left = Math.ceil((FORFEIT_MS - (now - this.cutSince)) / 1000);
       // Decided twice (net.ts Twice), as the host's own deadlines: a page held up reads what came meanwhile first.
       if (this.over.sure(left <= 0, now)) return this.endNet('Partie interrompue', "La connexion avec l'hôte n'a pas pu être rétablie.");
-      return say(`<h2>Connexion à l'hôte coupée</h2><p>Reconnexion… Partie interrompue dans ${Math.max(0, left)} s.</p><button data-n="quit">Quitter la partie</button>`);
+      return say(`<h2>Connexion à l'hôte coupée</h2><p>Reconnexion… Sans retour de l'hôte, la partie se termine au plus tard dans ${Math.max(0, left)} s.</p><button data-n="quit">Quitter la partie</button>`);
     }
     // Linked to the host, yet no bundle comes: it waits on another seat a while at most, so past that it runs the match no more.
     const since = this.stalledSince || (this.net.started ? 0 : (this.linkedAt ||= now));
