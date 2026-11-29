@@ -181,6 +181,8 @@ export class AI {
   private airSeen = 0;
   /** Soldiers sent in the current attack wave. */
   private wave = new Set<number>();
+  /** The enemy gun between our idle workers and the fields left (backlog 136), the waves' target until it falls. */
+  private blocker: number | undefined;
   /** Isdaris: a Couloir temporel asked for, the reinforcements to send through once it is open (until `until`). */
   private couloirRun: { gate: number; ids: number[]; until: number } | null = null;
   /** Enemy fighters and armed buildings we have seen: hp and shields, damage per second, as last seen. */
@@ -693,7 +695,12 @@ export class AI {
         continue;
       }
       if (s.order) continue;
-      const f = this.closestField(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s));
+      // None left by a base: the nearest safe one anywhere, mined from afar until a base rises by it (backlog 136:
+      // 24 to 39 workers idle while 90 fields stood elsewhere on the map, no income for the next base).
+      const open = (e: Entity) => e.amount > 0 && !this.failed.get(s.id)?.has(e.id);
+      const f = this.closestField(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s)) ?? this.closestField(s, [], (e) => open(e) && !guarded(e, s));
+      // Every field left behind a gun: the waves go for the gun nearest home first, to open a road (enemyTarget).
+      if (!f && this.blocker === undefined && w0.listed().fields.some((e) => e.amount > 0)) this.blocker = this.nearestGun(ctx.home);
       if (f) ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: f.x, y: f.y, target: f.id });
     }
 
@@ -930,6 +937,11 @@ export class AI {
     const workersFor = this.strategy.family ? OPENING_WORKERS[this.strategy.family] : Infinity;
     const left = this.mineralsLeft(buildings);
     const low = councils >= 2 && !this.easy && this.doctrine !== LEGACY && left < RESERVE_LOW * pace;
+    // The bases running dry, past the opening, whatever the doctrine and the bases held (a natural lost counts too): the
+    // next base comes first and is saved for (the Humains held one base, its last fields going, and put their minerals
+    // into units and a tower ahead of the Conseil until it was dry, 34 workers idle: backlog 136).
+    // A base standing only: none at all is a headquarters to raise again (noHq), not an expansion.
+    const dry = !this.easy && minute >= firstAt + NATURAL_SAVING && left < RESERVE_LOW * pace && buildings.some((b) => this.isBase(b) && b.buildLeft === 0);
     // The Humains' old AI (LEGACY) keeps its ways here and in the rules below (flyers guessed, detection, workers moved,
     // research cap, reserves, natural's reserve and workers): with them it won 39 to 42 games in 96 against the 0.9.147
     // AI, 47 without.
@@ -937,12 +949,19 @@ export class AI {
     // With fewer workers than planned too once the bases are mined out (raided, supply full: none could come, and
     // the last fields were at the expansion).
     // The natural at its minute whatever the workers (an opening); the bases after it with the plan's workers.
-    const expand = allowed(outpost) && councils < MAX_BASES && (councils < 2 || serfs.length >= this.plan.serfs || rich || this.fieldsNear(buildings) < 3) && due && !!this.spot(outpost, home);
+    // Bases mined out leave the count (the four of a long game, all dry, kept it from a fifth while 90 fields stood
+    // elsewhere on the map: backlog 136).
+    const spent = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0 && this.fieldsLeft(b) === 0).length;
+    const wanted = allowed(outpost) && councils - spent < MAX_BASES && (councils < 2 || serfs.length >= this.plan.serfs || rich || this.fieldsNear(buildings) < 3) && due;
+    const expand = wanted && !!this.spot(outpost, home);
+    // Due but no site out of the enemy's guns (a Z Assimilateur on the natural's well: the Humains held one base, 34
+    // workers, until it was dry, backlog 136): the waves go for the gun nearest home first (enemyTarget).
+    if (wanted && !expand && !this.easy && this.doctrine !== LEGACY && this.blocker === undefined) this.blocker = this.nearestGun(home);
     // Humans with energy unspent (up to 966 in the games of 23/11, no Soigneur): the Alchimisterie now, for them.
     if (f === FACTIONS.humains && !this.easy && p.energy >= 400 && count('alchimisterie') === 0 && !building('alchimisterie') && !w.lacks(this.player, 'alchimisterie')) wants.push('alchimisterie');
     // In its opening's window, the natural comes before the other buildings, supply short aside (the Humains' casernes
     // and Greniers took the bank first: their Conseil came at 7:01, the window's end).
-    if (expand) wants.splice((councils < 2 && minute < firstAt + NATURAL_SAVING) || low ? (supplyShort ? wants.indexOf(f.supply) + 1 : 0) : wants.length, 0, outpost);
+    if (expand) wants.splice((councils < 2 && minute < firstAt + NATURAL_SAVING) || low || dry ? (supplyShort ? wants.indexOf(f.supply) + 1 : 0) : wants.length, 0, outpost);
     // Save up for the expansion once the base is defended.
     // Only while minerals come in: with none, the units stayed home for an expansion it could never pay.
     // No base at all, a worker to raise it or a site rising by itself (a Conseil's site with its last serf killed never
@@ -959,12 +978,13 @@ export class AI {
     // In the opening's window, from six soldiers at home (out of a raid).
     // Not the Isdaris: their natural, 1 330 by robot, held the Portails at six Créatures from 3:00, and the Humains' first
     // raid at 3:30 (a dozen Auxiliaires and Légionnaires) razed them on Origine désert, 1 win in 16; training on, 15.
-    const saving = (expand && army.filter((u) => !this.wave.has(u.id)).length >= (opened && !this.homeThreat ? (f === FACTIONS.isdaris ? Infinity : 6) : 8) && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (noHq && allowed(f.hq) && ctx.minerals < (DEFS[f.hq] as BuildingDef).cost.minerals && w.tick - this.lastIncome < ticks(60) && this.fieldsNear(buildings) > 0) || (allowed(f.hq) && !this.settled(home) && (this.raisers > 0 || buildings.some((b) => kin(b, f.hq) && b.buildLeft > 0 && ((b.def as BuildingDef).absorbs || (b.def as BuildingDef).warp))) && (building(f.hq) || (this.rebuildable && !!this.spot(f.hq, home))));
+    // The bases running dry: saved for while minerals still come in, whatever the army at home.
+    const saving = (expand && dry && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (expand && army.filter((u) => !this.wave.has(u.id)).length >= (opened && !this.homeThreat ? (f === FACTIONS.isdaris ? Infinity : 6) : 8) && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (noHq && allowed(f.hq) && ctx.minerals < (DEFS[f.hq] as BuildingDef).cost.minerals && w.tick - this.lastIncome < ticks(60) && this.fieldsNear(buildings) > 0) || (allowed(f.hq) && !this.settled(home) && (this.raisers > 0 || buildings.some((b) => kin(b, f.hq) && b.buildLeft > 0 && ((b.def as BuildingDef).absorbs || (b.def as BuildingDef).warp))) && (building(f.hq) || (this.rebuildable && !!this.spot(f.hq, home))));
     // Saving for the expansion: no production building for floating minerals (the Isdaris spent 1 150 on a fifth Portail
     // at 7:17, their natural, 1 330 by robot, never came and their main ran dry at 8:00, the game lost).
     // Not the Z: their third Plate-forme so held, they fell from 53 to 45 wins in 96 against the 0.9.147 AI.
     if (saving && expand && floatBarracks && f !== FACTIONS.z && wants.includes(f.barracks)) wants.splice(wants.indexOf(f.barracks), 1);
-    return { wants, supplyShort, building, moreEnergy, techWanted, techDef, techUp, unlocked, firstTech, nextExtension, outpost, saving, opening: expand && opened };
+    return { wants, supplyShort, building, moreEnergy, techWanted, techDef, techUp, unlocked, firstTech, nextExtension, outpost, saving, opening: expand && (opened || dry) };
   }
 
   /** Energy (and minerals) kept back from cheaper spending for the tech, its units and the next research. */
@@ -2908,7 +2928,12 @@ export class AI {
       // there once the other sites were taken).
       const lost = type === this.faction.hq && ![...w.entities.values()].some((e) => e.owner === this.player && kin(e, this.faction.hq));
       const start = lost ? startSite(w, this.player) : undefined;
-      const site = [...(start ? [start] : []), ...expansions(w, this.player)].map(([tx, ty]): [number, number] => [tx + inset(tx, w.map.width), ty + inset(ty, w.map.height)]);
+      // Then every other site of the map, the nearest first: those of a quarter whose player is gone, or nearer another
+      // start (left out of the expansions; once ours were mined out, the AI stood with its workers idle while their
+      // fields stayed whole, backlog 136). A site still held or under guns is skipped below (canPlace, underFire).
+      const listed = expansions(w, this.player);
+      const rest = (w.map.sites ?? []).filter((t) => !listed.some(([x, y]) => x === t.hq[0] && y === t.hq[1]) && !(start && start[0] === t.hq[0] && start[1] === t.hq[1])).map((t) => t.hq).sort((a, b) => Math.abs(a[0] - home.tx) + Math.abs(a[1] - home.ty) - Math.abs(b[0] - home.tx) - Math.abs(b[1] - home.ty) || a[0] - b[0] || a[1] - b[1]);
+      const site = [...(start ? [start] : []), ...listed, ...rest].map(([tx, ty]): [number, number] => [tx + inset(tx, w.map.width), ty + inset(ty, w.map.height)]);
       // An expansion with a field left round it (a site mined out, its base lost, was taken again for its last 800).
       const mined = (tx: number, ty: number) => {
         const [cx, cy] = [(tx + def.size / 2) * FP, (ty + def.size / 2) * FP];
@@ -3219,6 +3244,12 @@ export class AI {
     return this.guns.list.some(([g, r]) => dist(g.x, g.y, e.x, e.y) < (r + 3) * FP);
   }
 
+  /** The enemy's armed building nearest home, by the straight line (the blocker's pick, backlog 136). */
+  private nearestGun(home: Entity): number | undefined {
+    this.underFire(home); // fills this tick's guns
+    return this.guns.list.map(([g]) => g).sort((a, b) => dist(a.x, a.y, home.x, home.y) - dist(b.x, b.y, home.x, home.y) || a.id - b.id)[0]?.id;
+  }
+
   /** Minerals left in the fields by our finished bases (the reserves SC2's late game expands by). */
   private mineralsLeft(buildings: Entity[]): number {
     const hqs = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
@@ -3317,6 +3348,10 @@ export class AI {
     // Teammates hit the same base: the first to choose sets the team's focus, the others follow while it stands.
     const team = w.players[this.player].team;
     const focus = teamFocus(w);
+    // A gun that keeps our workers from every field left (tend), until it falls.
+    const blocker = this.blocker !== undefined ? w.entities.get(this.blocker) : undefined;
+    if (blocker && blocker.hp > 0 && w.hostile(blocker.owner, this.player)) return blocker;
+    this.blocker = undefined;
     const held = w.entities.get(focus.get(team) ?? 0);
     if (held && held.hp > 0 && w.hostile(held.owner, this.player)) return held;
     // The enemy building that costs least to reach and take: its defences (armed buildings and soldiers we know of
