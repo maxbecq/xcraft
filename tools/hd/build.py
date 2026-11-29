@@ -68,7 +68,7 @@ SOURCES = {
 # Z buildings repainted from their painted picture (the picture cast back onto the model from the game's camera, at
 # 2048 px; the shipped texture is that image at 1024): the image itself.
 Z = 'recherches-visuelles/isdaris-batiments/3d/blender-fable/z/textures/'
-SOURCES.update({'intelligence': Z + 'intelligence-v4.png', 'supreme': Z + 'supreme-v4.png', 'plateforme': Z + 'plateforme-v4.png',
+SOURCES.update({'intelligence': Z + 'intelligence-v5.png', 'supreme': Z + 'supreme-v4.png', 'plateforme': Z + 'plateforme-v4.png',
                 'assimilateur': Z + 'assimilateur-v3.png', 'podsup': Z + 'podsup-v3.png'})
 
 
