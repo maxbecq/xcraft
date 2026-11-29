@@ -212,7 +212,9 @@ def clothes(img, lab, face, isl, rope, tool, lock):
             sleeves |= m & dilate(blue & m, 1) & ~(erode(dilate((brown > 0.5) & m, 2), 2) & ~team)
     skin = skin_of(img, face)
     metal = (s < 0.12) & (v > 0.3)
-    keep = sleeves | metal | rope | tool | lock
+    # The cyan of the flask and the vials: never cloth (one went beige).
+    cyan = dilate((h > 160) & (h < 205) & (s > 0.35) & (v > 0.3), 2)
+    keep = sleeves | metal | rope | tool | lock | cyan
     # What else stays off the cloth on its islands, in specks under 5 px across, is cloth too.
     rest = (lab == 1) & (sleeves | metal)
     keep &= ~(rest & ~reconstruct(erode(rest, 2), rest))
@@ -300,6 +302,42 @@ def solid(img, mask, colour, power, lo, hi, scale):
     return Image.fromarray(np.round(out * 255).astype(np.uint8))
 
 
+def team_fix(img, keep):
+    """The kept colours against teamSkin's mask (render/models.ts): every blue (hue 195-265°) taken in whole, at its own
+    luminance (the sleeves' navy shading half in it came out as blue streaks on a red team); the cyan held out of it
+    (the flask turned red at its edges). `keep`: left as it was (the face)."""
+    rgb = np.asarray(img, dtype=np.float64) / 255
+    hsv = np.asarray(img.convert('HSV'), dtype=np.float64) / 255
+    h, s, v = hsv[..., 0] * 360, hsv[..., 1], hsv[..., 2]
+    mask = team_zone(rgb)[0]
+    lum = rgb @ [0.299, 0.587, 0.114]
+    # Greyer blues too (s from 0.08) round the team's own areas: the sleeves' pale highlights stayed grey-blue there.
+    near = dilate(mask > 0.5, 3)
+    blue = (h > 195) & (h < 265) & ((s > 0.2) | ((s > 0.08) & near)) & (v > 0.06) & (mask < 0.99) & ~keep
+    # A navy of the same luminance, well inside the mask: b - max(1.5 r, g) = 1.62 L.
+    rgb[blue] = np.clip(lum[blue][:, None] * np.array([0.45, 0.97, 2.59]), 0, 1)
+    cyan = (h > 165) & (h <= 200) & (s > 0.35) & (v > 0.35) & (mask > 0) & ~keep
+    rgb[cyan, 2] = np.minimum(rgb[cyan, 2], rgb[cyan, 1] + 0.02)
+    return Image.fromarray(np.round(rgb * 255).astype(np.uint8))
+
+
+def seam_fix(img, w, keep):
+    """The kept texels touching the cloth that are dark (a leather piece, a hand's edge packed against a cloth island in
+    the atlas) take the cloth's colour, 1 px deep: sampled across the seam, they dotted the beige (the user, 29/11)."""
+    rgb = np.asarray(img, dtype=np.float64)
+    cloth = w > 0.5
+    lum = rgb @ [0.299, 0.587, 0.114] / 255
+    ring = dilate(cloth, 1) & ~cloth & (lum < 0.3) & ~keep
+    acc = np.zeros_like(rgb)
+    cnt = np.zeros(cloth.shape)
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
+        ok = np.roll(np.roll(cloth, dy, 0), dx, 1)
+        acc += np.roll(np.roll(rgb, dy, 0), dx, 1) * ok[..., None]
+        cnt += ok
+    rgb[ring] = acc[ring] / np.maximum(cnt[ring], 1)[:, None]
+    return Image.fromarray(np.round(rgb).astype(np.uint8))
+
+
 def fill_gutters(img, lab, steps, src):
     """Each gutter pixel takes the mean of its painted neighbours, ring by ring outward from the islands."""
     rgb = np.asarray(img, dtype=np.float64)
@@ -336,6 +374,14 @@ def main():
     size = img.size[0]
     lab, face, isl, where = islands(a.uv, size)
     rope, tool, lock = pieces(img, isl, where, size)
+    # The hair on the forehead under the hood (the user, 29/11: a lock of it went beige): dark olive-brown (hue
+    # 38-75°), there only (elsewhere that colour is the hood's stains).
+    pos, nrm = surface(a.uv, size)
+    px, py, pz = (np.nan_to_num(pos[..., i], nan=-9) for i in range(3))
+    hsv = np.asarray(img.convert('HSV'), dtype=np.float64) / 255
+    hair = (np.abs(px) < 0.09) & (py > 0.83) & (py < 0.93) & (pz > 0.06)
+    hair &= (hsv[..., 0] * 360 > 38) & (hsv[..., 0] * 360 < 75) & (hsv[..., 2] < 0.4) & (hsv[..., 1] > 0.4)
+    lock = lock | dilate(hair, 1)
     w, core = clothes(img, lab, face, isl, rope, tool, lock)
     out = repaint(img, w, Image.open(a.ao), [int(c) for c in a.beige.split(',')])
     scale = max(1, size // 512)
@@ -344,7 +390,7 @@ def main():
     out = solid(out, tool, (186, 190, 198), 0.7, 0.6, 1.2, scale)
     # The plastron over the cloth: its inside in a blue the team mask takes whole (teamSkin paints it the team's
     # colour, as the sleeves), its edge a lighter beige; both with the cloth's folds.
-    inner, border = plastron(*surface(a.uv, size))
+    inner, border = plastron(pos, nrm)
     inner &= w > 0.5
     border &= w > 0.5
     rgb = np.asarray(out, dtype=np.float64) / 255
@@ -355,6 +401,9 @@ def main():
     w = np.where(inner | border, 1.0, w)
     # Nor is the skin lightened: kept exactly as it was, face and hands.
     out, g = lighten(out, a.rest_gain, a.gamma, keep=(w > 0) | (skin_of(img, face) > 0.05) | rope | tool | lock)
+    protected = skin_of(img, face) > 0.05
+    out = team_fix(out, protected | (w > 0.5))
+    out = seam_fix(out, w, protected | rope | tool | lock)
     out = fill_gutters(out, lab, max(4, size // 64), img)
     if a.mask:
         rgb = np.asarray(img, dtype=np.float64)
