@@ -432,6 +432,10 @@ export class Grid {
   private seen = new Int32Array(0);
   private done = new Int32Array(0);
   private search = 0;
+  /** Searches run so far (findPathFrom, those that had to look). */
+  get searches(): number {
+    return this.search;
+  }
   private readonly heap = new Heap();
 
   findPath(sx: number, sy: number, gx: number, gy: number, climb = false): number[] {

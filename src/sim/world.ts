@@ -991,11 +991,12 @@ export class World {
   }
 
   queueing = false;
-  /** Long paths searched this tick (movement.ts pathFor). */
-  searched: { px: number; py: number; tx: number; ty: number; tiles: number[]; from: number[] }[] = [];
+  /** Long paths searched of late (movement.ts pathFor), with the tick and the grid's state (Grid.changes) they were found in. Lasting: in the fingerprint. */
+  searched: { px: number; py: number; tx: number; ty: number; tiles: number[]; from: number[]; at: number; changes: number }[] = [];
+  /** This tick's ways planned for units setting out (movement.ts goTo): for all, and by player (owner + 1). */
+  planning: { at: number; all: number; own: number[] } = { at: -1, all: 0, own: [] };
   /** Set by tryMove: its step was refused by a cliff's limit alone (Grid.keepOff), not by the terrain or a building. Read at once by follow; not part of the game's state. */
   heldOff = false;
-  searchedAt = -1;
   /** Per rectangle (movement.ts doorstep), the regions this tick's searches found no way into it from. */
   shut = new Map<number, Set<number>>(); // every region found shut off, merged
   shutAt = -1;

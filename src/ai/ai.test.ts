@@ -170,7 +170,9 @@ describe('AI', () => {
   it('Isdaris fall back into the recharge zone of a Réserve psy', () => {
     const w = createMatch(['humains', 'isdaris']);
     const ais = [new AI(w, 0), new AI(w, 1)];
-    play(w, ais, 8);
+    // Five minutes: two Réserves psy stand. By the eighth the Isdaris have no unit left, and the game was over 5 s
+    // short of it once the units' ways changed (the AI, its game lost, gave no order).
+    play(w, ais, 5);
     const ai = ais[1] as unknown as { wave: Set<number> };
     // No Human army raiding the Isdaris base, or the group would go and defend it instead.
     for (const e of [...w.entities.values()]) if (e.owner === 0 && e.def.kind === 'unit' && !e.def.worker) w.entities.delete(e.id);
