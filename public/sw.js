@@ -1,17 +1,21 @@
 /*
  * Xcraft's service worker: keeps the game's files (models, textures, icons, scripts) on the player's disk.
  *
- * The build writes asset-manifest.json: every file of the site with a hash of its content, and a build id
- * (vite.config.ts).
- * - Pages are always asked of the network (the copy kept only when offline), together with the manifest:
- *   a page and the files it loads then belong to the same build, never a stale one after a push. A fresh page
- *   whose manifest cannot be had (a 503 during a deploy) drops the manifest and pages kept: its files come from the
- *   network until a manifest is had again, never the previous build's (sw-lib.js navigationPlan).
+ * The build writes asset-manifest.json: every file of the site with a hash of its content, and a build id, which
+ * it writes in each page too (vite.config.ts).
+ * - Pages are always asked of the network (the copy kept only when offline), together with the manifest.
+ * - Each tab is served from the manifest of its own page's build, never another's: two tabs across a deploy each
+ *   keep their files, and a fresh page whose manifest cannot be had yet (a 503 during a deploy, a CDN still giving
+ *   the previous one) takes its files from the network until it can (sw-lib.js navigationPlan). Which tab is on
+ *   which build is kept on the disk: the browser stops and restarts this worker at will. A tab it knows nothing
+ *   of (loaded before it took over) is served by the network until its page says its build (src/storage.ts).
  * - A file in the manifest is kept under its hash: the same hash comes from the disk, a new one from the network.
  *   So a new version fetches again only the files that changed.
- * - A file is kept only if its content matches the hash (a CDN still serving the old copy is not kept as the new one).
- * - Files the current manifest no longer lists are dropped, and so are pages kept from another build (the editor
- *   kept at version N while the game moved to N+1 would load N's scripts, gone).
+ * - A file is kept only if its content matches the hash (a CDN still serving the old copy is not kept as the new
+ *   one; nor the new build's file under the hash a tab still on the previous build expects: that tab gets the
+ *   server's file, as it would without a worker).
+ * - Files are dropped once no build still of use lists them: the build last loaded and those of the tabs still
+ *   open. Pages are kept for the build last loaded only.
  *
  * Kill switch, for a bad worker already on players' devices: set "off": true in public/sw.json and push.
  * On the next page load the worker empties every xcraft-* cache, unregisters itself and lets the page come from
@@ -19,29 +23,71 @@
  * broken. Set it back to false (and push) to turn the worker on again. sw.json is read from the network only.
  */
 importScripts('sw-lib.js');
-const { navigationPlan, staleAssets, stalePages, keepsPage } = self.XcraftSW;
+const { pageBuild, navigationPlan, liveBuilds, goneClients, staleAssets, stalePages, keepsPage } = self.XcraftSW;
 
 const BASE = new URL(self.registration.scope).pathname; // '/xcraft/'
 const ASSETS = 'xcraft-assets';
 const PAGES = 'xcraft-pages';
-/** The manifest the kept pages and files belong to. */
+/** Each build's manifest, and which tab is on which build. */
 const META = 'xcraft-meta';
 /** The optional HD pack (public/hd/), fetched only when the player ticks it, emptied when unticked. */
 const HD = 'xcraft-hd';
 const MANIFEST = BASE + 'asset-manifest.json';
 const SWITCH = BASE + 'sw.json';
+const INDEX = BASE + 'sw-clients.json';
 const BUILD = 'x-xcraft-build';
+/** A tab being loaded is not among the open ones yet: its build is kept that long without it. */
+const GRACE = 60_000;
+/** A manifest asked for and not had is not asked again at each file. */
+const RETRY = 10_000;
 
-/** { build, files: { 'models/x.glb': '<hash>' } } of the build last loaded, or null: none trusted. */
-let manifest = null;
 /** The kill switch was thrown: this worker only passes requests through until its pages close. */
 let killed = false;
-/** When a manifest was last asked for and not had: files go to the network meanwhile, without asking at each one. */
-let missedAt = -Infinity;
 const NONE = { files: {} };
+/** Build id → { p: its manifest being had, ok: had (false: not had), at: when asked }. */
+const asked = new Map();
+
+/** { current: the build last loaded, clients: { <tab's id>: { build, at } } }, as kept on the disk. */
+const state = (async () => {
+  try {
+    const kept = await caches.match(INDEX, { cacheName: META });
+    const s = kept && (await kept.json());
+    if (s && s.clients && typeof s.clients === 'object') return s;
+  } catch {
+    // unreadable: every tab is unknown again, served by the network until its page says its build
+  }
+  return { current: '', clients: {} };
+})();
+
+/** One write after another, each with the state as it is then. */
+let saving = Promise.resolve();
+const save = (s) =>
+  (saving = saving.then(async () => {
+    if (killed) return;
+    try {
+      await (await caches.open(META)).put(INDEX, new Response(JSON.stringify(s), { headers: { 'content-type': 'application/json' } }));
+    } catch {
+      // storage full: known until this worker stops
+    }
+  }));
+
+/** The tab `id` is on `build` (none: unknown again). */
+function assign(s, id, build) {
+  if (!id) return;
+  if (build) s.clients[id] = { build, at: Date.now() };
+  else delete s.clients[id];
+}
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+// A page says which build it is: a tab this worker never saw load (first visit, a worker update, an id not given).
+self.addEventListener('message', (e) => {
+  const build = e.data && e.data.xcraftBuild;
+  const id = e.source && e.source.id;
+  if (killed || !id || typeof build !== 'string' || !/^[0-9a-f]{12}$/.test(build)) return;
+  e.waitUntil(state.then((s) => (assign(s, id, build), save(s))));
+});
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -52,7 +98,7 @@ self.addEventListener('fetch', (e) => {
   if (req.headers.has('range') || url.search) return;
   const path = url.pathname.slice(BASE.length);
   if (path === 'sw.js' || path === 'sw-lib.js' || path === 'sw.json' || path === 'asset-manifest.json') return;
-  e.respondWith(asset(req, path, e));
+  e.respondWith(asset(path, req, e));
 });
 
 const json = (res) => (res && res.ok ? res.json().catch(() => null) : null);
@@ -60,28 +106,35 @@ const json = (res) => (res && res.ok ? res.json().catch(() => null) : null);
 /** A page: the network's (with the build's manifest), or the last one kept when offline. */
 async function page(req, e) {
   // Each request on its own: the kill switch does not wait on the manifest, nor fail with it.
-  const pageP = fetch(req.url, { cache: 'no-cache' });
+  const pageP = fetch(req.url, { cache: 'no-cache' }).catch(() => null);
   const manP = fetch(MANIFEST, { cache: 'no-store' }).then(json, () => null);
   const off = await switchedOff();
-  const res = await pageP.catch(() => null);
+  if (off) await kill();
+  const res = await pageP;
+  if (off) return res ? (res.redirected ? Response.redirect(res.url, 302) : res) : fetch(req);
+  const s = await state;
+  const tab = e.resultingClientId;
+  // A folder without its slash (/xcraft/editeur): the browser follows the redirect itself, and asks again.
+  const html = res && res.status === 200 && !res.redirected && keepsPage(res.headers.get('content-type'));
+  const build = html ? pageBuild(await res.clone().text()) : '';
   const m = await manP;
-  const plan = navigationPlan({ off, page: res ? res.status : 'error', manifest: m });
-  if (plan === 'kill') {
-    await kill();
-    return res ? (res.redirected ? Response.redirect(res.url, 302) : res) : fetch(req);
+  const plan = navigationPlan({ off, page: res ? res.status : 'error', manifest: m, build });
+  if (plan === 'offline') {
+    const kept = await caches.match(url0(req.url), { cacheName: PAGES });
+    if (!kept) return Response.error();
+    assign(s, tab, kept.headers.get(BUILD));
+    e.waitUntil(save(s));
+    return kept;
   }
-  if (plan === 'offline') return (await caches.match(url0(req.url), { cacheName: PAGES })) ?? Response.error();
-  // A folder without its slash (/xcraft/editeur): the browser must follow the redirect itself.
   const answer = res.redirected ? Response.redirect(res.url, 302) : res;
-  if (plan === 'pass') return answer;
-  if (plan === 'forget') {
-    manifest = null;
-    missedAt = Date.now();
-    await forgetKept();
-    return answer;
+  if (plan === 'pass' || res.redirected) return answer;
+  assign(s, tab, build);
+  if (plan === 'adopt') {
+    s.current = build;
+    await learn(m);
+    e.waitUntil(keepPage(url0(req.url), res.clone(), build).then(prune));
   }
-  await adopt(m);
-  if (!res.redirected && keepsPage(res.headers.get('content-type'))) e.waitUntil(keepPage(url0(req.url), res.clone(), m.build));
+  e.waitUntil(save(s));
   return answer;
 }
 
@@ -93,7 +146,7 @@ const switchedOff = () =>
 
 async function kill() {
   killed = true;
-  manifest = null;
+  asked.clear();
   for (const k of await caches.keys()) if (k.startsWith('xcraft-')) await caches.delete(k).catch(() => {});
   await self.registration.unregister();
 }
@@ -101,25 +154,42 @@ async function kill() {
 /** A page's address without its query (a match's settings): one copy per page. */
 const url0 = (u) => u.split(/[?#]/)[0];
 
-/** Nothing kept can be matched to a build any more: the manifest and the pages go (the files stay, under their hash). */
-async function forgetKept() {
-  await caches.delete(META).catch(() => {});
-  await caches.delete(PAGES).catch(() => {});
+const manifestKey = (build) => `${MANIFEST}?build=${build}`;
+
+/** A build's manifest, had from the server: in use, and kept for the worker's next start. */
+async function learn(m) {
+  asked.set(m.build, { p: Promise.resolve(m), ok: true, at: Date.now() });
+  if (killed) return;
+  try {
+    await (await caches.open(META)).put(manifestKey(m.build), new Response(JSON.stringify(m), { headers: { 'content-type': 'application/json' } }));
+  } catch {
+    // storage full: known until this worker stops, asked again of the server after
+  }
 }
 
-/** The build's manifest, in use and kept; then the files and pages of other builds dropped. */
-async function adopt(m) {
-  manifest = m;
-  missedAt = -Infinity;
-  try {
-    const meta = await caches.open(META);
-    await meta.put(MANIFEST, new Response(JSON.stringify(m), { headers: { 'content-type': 'application/json' } }));
-  } catch {
-    // Storage full: the manifest kept would be the previous build's, which a restarted worker would trust.
-    await forgetKept();
-    return;
-  }
-  prune(m).catch(() => {});
+/** The manifest of `build`: known, kept, or the server's if it is that build's now. NONE when it cannot be had. */
+function manifestFor(build) {
+  if (!build) return Promise.resolve(NONE);
+  const a = asked.get(build);
+  if (a && (a.ok !== false || Date.now() - a.at < RETRY)) return a.p;
+  const entry = { ok: undefined, at: Date.now() };
+  entry.p = (async () => {
+    try {
+      const kept = await caches.match(manifestKey(build), { cacheName: META });
+      const had = kept && (await kept.json());
+      if (had && had.files) return had;
+      const m = await json(await fetch(MANIFEST, { cache: 'no-store' }));
+      if (m && m.files && m.build === build) {
+        await learn(m);
+        return m;
+      }
+    } catch {
+      // offline and nothing kept
+    }
+    return NONE;
+  })().then((m) => ((entry.ok = m !== NONE), m));
+  asked.set(build, entry);
+  return entry.p;
 }
 
 async function keepPage(key, res, build) {
@@ -127,37 +197,21 @@ async function keepPage(key, res, build) {
     const headers = new Headers(res.headers);
     headers.set(BUILD, build);
     const body = await res.arrayBuffer();
+    if (killed) return;
     await (await caches.open(PAGES)).put(key, new Response(body, { status: res.status, statusText: res.statusText, headers }));
   } catch {
     // storage full: this page is not kept for offline
   }
 }
 
-async function getManifest() {
-  if (manifest) return manifest;
-  try {
-    const kept = await caches.match(MANIFEST, { cacheName: META });
-    if (kept) return (manifest = await kept.json());
-    if (Date.now() - missedAt < 10_000) return NONE;
-    const m = await json(await fetch(MANIFEST, { cache: 'no-store' }));
-    if (m && m.files) {
-      await adopt(m);
-      return m;
-    }
-  } catch {
-    // offline and nothing kept
-  }
-  missedAt = Date.now();
-  return NONE;
-}
-
 /** The key a file is kept under: its address with its hash. */
 const keyOf = (path, hash) => `${location.origin}${BASE}${path}?v=${hash}`;
 
-async function asset(req, path, e) {
-  const hash = (await getManifest()).files[path];
+async function asset(path, req, e) {
+  // The manifest of the build this tab's page belongs to.
+  const hash = (await manifestFor((await state).clients[e.clientId]?.build)).files[path];
   // Not listed, or no manifest to trust: from the server (revalidated, never the browser's possibly older copy).
-  if (!hash) return fetch(req.url, { cache: 'no-cache' });
+  if (!hash || killed) return fetch(req.url, { cache: 'no-cache' });
   const cache = await caches.open(path.startsWith('hd/') ? HD : ASSETS);
   const kept = await cache.match(keyOf(path, hash));
   if (kept) return kept;
@@ -170,7 +224,7 @@ async function asset(req, path, e) {
 async function keep(cache, path, hash, res) {
   try {
     const body = await res.arrayBuffer();
-    if ((await sha(body)) !== hash) return;
+    if ((await sha(body)) !== hash || killed) return;
     await cache.put(keyOf(path, hash), new Response(body, { headers: res.headers }));
   } catch {
     // storage full: served, not kept
@@ -182,16 +236,31 @@ async function sha(buf) {
   return Array.from(d.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Drops the files the build no longer lists (or lists with another hash), and the pages kept from another build. */
-async function prune(m) {
+/** Forgets the tabs closed, then drops what no build still of use lists: files, manifests, and the pages kept
+ * from another build than the last loaded. */
+async function prune() {
+  if (killed) return;
+  const s = await state;
+  const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).map((c) => c.id);
+  for (const id of goneClients(s.clients, open, Date.now(), GRACE)) delete s.clients[id];
+  await save(s);
+  const builds = liveBuilds(s);
+  const lists = [];
+  for (const b of builds) lists.push((await manifestFor(b)).files);
   for (const name of [ASSETS, HD]) {
     if (!(await caches.has(name))) continue;
     const cache = await caches.open(name);
-    for (const k of staleAssets(m.files, (await cache.keys()).map((r) => r.url), BASE)) await cache.delete(k);
+    for (const k of staleAssets(lists, (await cache.keys()).map((r) => r.url), BASE)) await cache.delete(k);
   }
+  if (await caches.has(META)) {
+    const meta = await caches.open(META);
+    const wanted = [INDEX, ...builds.map(manifestKey)].map((k) => location.origin + k);
+    for (const r of await meta.keys()) if (!wanted.includes(r.url)) await meta.delete(r);
+  }
+  for (const b of asked.keys()) if (!builds.includes(b)) asked.delete(b);
   if (!(await caches.has(PAGES))) return;
   const pages = await caches.open(PAGES);
   const kept = [];
   for (const r of await pages.keys()) kept.push({ url: r.url, build: (await pages.match(r))?.headers.get(BUILD) });
-  for (const url of stalePages(m.build, kept)) await pages.delete(url);
+  for (const url of stalePages(s.current, kept)) await pages.delete(url);
 }
