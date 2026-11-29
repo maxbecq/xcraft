@@ -43,12 +43,12 @@ is not its match. Imported maps are not offered in this mode (yet).
   start: the host writes into the next bundle that the seat is now played by an AI (normal level). Every page then
   creates that AI at the same tick, so the match goes on identically.
 - A page closing says so three ways (its goodbye, its channel closed the gentle way, PeerJS's LEAVE through the
-  introduction server). A channel closed from the other side with no goodbye, and not back within 10 s, counts as that
-  side leaving: the seat goes to an AI (or, for the host, the match ends); in the duel, a win by forfeit. A plain
-  silence is a cut: the other side has its full time to come back.
+  introduction server): the seat goes to an AI (or, for the host, the match ends); in the duel, a win by forfeit. A
+  channel closing alone proves nothing (our own silence watch closes channels too): a plain cut has its full time.
 - A page killed says nothing at all. Once a channel is lost, the page is asked for at the introduction server
   every 3 s: a closed page is no longer known there (its link to the server closed with it), a page that only lost
-  the network still is. « No such page », again 5 s or more after the first: it left. This is what gives the duel
+  the network still is. « No such page », again 20 s or more after the first: it left (20 s, so a page only suspended a moment, a
+  phone locked, can be back). This is what gives the duel
   its win by forfeit when the other tab is simply closed.
 - A guest's page reloaded: its old page said goodbye, so the seat is already an AI's; the new page is told so.
 - A host still linked that sends no bundle for 90 s (it waits on another seat 60 s at most): the match ends for

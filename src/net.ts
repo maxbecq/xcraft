@@ -388,22 +388,18 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (calling && calling !== conn) calling.close();
     attach((calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' })));
   };
-  /**
-   * The channel in use is gone. `theirs`: closed from the other side (its page closed, or it cut us off itself), not
-   * by our own watch on its silence: if it is not back within GONE_MS, it has left (a goodbye lost with its page).
-   */
-  let closedAt = 0;
   /** The other page's address at the introduction server, and what the server says of it once the channel is lost. */
   let theirId = '';
   const absent = new Absence();
   let probed = -Infinity;
-  const drop = (c: DataConnection, theirs = false) => {
+  // A channel closing proves nothing of who closed it (our own silence watch does too): only the goodbye, PeerJS's LEAVE
+  // and the server's word on the other page (Absence) tell a leaving.
+  const drop = (c: DataConnection) => {
     if (c !== conn) return;
     conn = null;
     c.close();
     // The guest answered the host's rematch room and the channel went: the host has left for it (its go-ahead lost).
     if (taken && !gone) return goNow();
-    if (theirs) closedAt ||= performance.now();
     set('reconnecting');
   };
   const attach = (c: DataConnection) => {
@@ -430,7 +426,6 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         them = m.hi as string;
         if (conn && conn !== c) conn.close();
         conn = c;
-        closedAt = 0;
         theirId = c.peer;
         absent.back();
         lock.reconnected();
@@ -462,8 +457,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         if (lock.left && !gone) set('left', "L'adversaire a quitté la partie.");
       }
     });
-    c.on('close', () => drop(c, true));
-    c.on('error', () => drop(c, true));
+    c.on('close', () => drop(c));
+    c.on('error', () => drop(c));
   };
   peer.on('error', (e) => {
     if (e.type === 'unavailable-id') set('error', 'Ce code de partie est déjà pris.');
@@ -496,7 +491,6 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (status === 'left' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
     if (conn && quiet.cut(lock.heard, performance.now())) drop(conn);
-    if (gonefor(closedAt, !!conn, performance.now()) && them !== null) set('left', "L'adversaire a fermé la partie.");
     if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
     // The host has nobody to call: it asks for the guest's page (the guest's own calls ask for the host's).
     if (!conn && player === 0 && theirId && performance.now() - probed > PROBE_MS) {
@@ -605,7 +599,9 @@ export const MAX_PINGS = 64;
  * only lost the network is still listed for a while and comes back. Once our channel is lost, the page is asked for
  * (`probe`); the server's « no such page », again ABSENT_MS or more after its first, and the page not back: it left.
  */
-export const ABSENT_MS = 5000;
+// Long enough for a page only suspended a moment (a phone locked, another app in front) whose link to the server
+// closed with it, to be back: a tab really closed is still found gone well within the minute a cut is given.
+export const ABSENT_MS = 20_000;
 export const PROBE_MS = 3000;
 export class Absence {
   private since = 0;
@@ -630,10 +626,6 @@ export function probe(peer: Peer, id: string, there: () => void): void {
   setTimeout(() => p.close(), 8000);
 }
 
-/** A side whose channel was closed from its end, and not back after this long, has left. */
-export const GONE_MS = 10_000;
-/** Whether a channel closed from the other side at `closedAt` (0: none) counts as its leaving: not back, and long enough. */
-export const gonefor = (closedAt: number, linked: boolean, now: number) => !!closedAt && !linked && now - closedAt > GONE_MS;
 /**
  * Leaving: the goodbye just sent must get out, though the page may be closing. Three ways, any one is enough: the
  * goodbye itself; the channel closed the gentle way (what is waiting goes first, and the other side sees the closing);

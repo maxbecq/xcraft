@@ -216,7 +216,7 @@ describe('group game connections', () => {
     for (const x of [other, back, byCode]) x.close();
   });
 
-  it('duel: a side whose page closes without its goodbye getting out has left, ten seconds on (backlog 142)', async () => {
+  it('duel: a side whose page closes without its goodbye getting out has left, once the server no longer knows it (backlog 142)', async () => {
     const seen: string[] = [];
     const host = connect(0, 'KMNPQ8', (s, d) => seen.push(d ? `${s}:${d}` : s));
     const guest = connect(1, 'KMNPQ8', () => {});
@@ -225,10 +225,10 @@ describe('group game connections', () => {
     // The guest's page goes: its channel closes, nothing more comes from it.
     for (const c of mock.all.get('xcraft-game-KMNPQ8')!.conns) c.close();
     guest.leave();
-    await run(5000);
-    expect(seen.some((s) => s.startsWith('left'))).toBe(false); // it may still be coming back
-    await run(7000);
-    expect(seen.some((s) => s.startsWith('left'))).toBe(true);
+    await run(12_000);
+    expect(seen.some((s) => s.startsWith('left'))).toBe(false); // a page only suspended may still be coming back
+    await run(15_000);
+    expect(seen.some((s) => s.startsWith('left'))).toBe(true); // within the minute a cut is given
     host.leave();
   });
 
@@ -276,9 +276,23 @@ describe('group game connections', () => {
     const hub = host.lock as unknown as { has: (s: number) => boolean };
     expect(hub.has(1)).toBe(true);
     killOthers('xcraft-groupe-TUVWX7');
-    await run(20_000);
+    await run(34_000); // silence cut (~6 s), then the server's word twice, 20 s apart
     expect(hub.has(1)).toBe(false);
     host.leave();
+  });
+
+  it('duel: our own side closing the channel (its silence watch) is no leaving of the other, still there (Fable 29/11)', async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'PQRST7', () => {});
+    const guest = connect(1, 'PQRST7', (s, d) => seen.push(d ? `${s}:${d}` : s));
+    await run(2000);
+    // The guest's channel closes on its side (as its own watch does): the host's page is still there.
+    for (const c of mock.all.get('xcraft-game-PQRST7')!.conns) c.close();
+    mock.net.hidden.add('xcraft-game-PQRST7'); // and it cannot call the host again for a while
+    await run(15_000);
+    expect(seen.some((s) => s.startsWith('left'))).toBe(false);
+    mock.net.hidden.clear();
+    for (const x of [host, guest]) x.leave();
   });
 
   it('duel: a channel closed from the other side, then back within ten seconds, is no leaving', async () => {
@@ -293,7 +307,7 @@ describe('group game connections', () => {
     for (const x of [host, guest]) x.leave();
   });
 
-  it('group: a guest whose page closes without a goodbye is handed to an AI ten seconds on, not thirty', async () => {
+  it('group: a guest whose page closes without a goodbye is handed to an AI once the server no longer knows it', async () => {
     const keys = ['', newKey()];
     const host = connectGroup(0, 'NPQRS2', [0, 1], 2, keys, () => {});
     const guest = connectGroup(1, 'NPQRS2', [0, 1], 2, keys, () => {});
@@ -302,9 +316,9 @@ describe('group game connections', () => {
     expect(hub.has(1)).toBe(true);
     for (const c of mock.all.get('xcraft-groupe-NPQRS2')!.conns) c.close();
     guest.leave();
-    await run(5000);
+    await run(12_000);
     expect(hub.has(1)).toBe(true);
-    await run(7000);
+    await run(15_000);
     expect(hub.has(1)).toBe(false);
     host.leave();
   });
