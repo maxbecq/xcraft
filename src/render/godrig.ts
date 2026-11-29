@@ -37,6 +37,10 @@ export interface RigSpec {
   ring?: boolean;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
   depth?: number;
+  /** Held things bound whole to an arm, by the start of their mesh's name: a shield or a hammer stays rigid. */
+  props?: Record<string, number>;
+  /** A short, stocky walker: the body bobs deeper on each step and the shoulders roll against the hips. */
+  stocky?: boolean;
 }
 
 /**
@@ -59,7 +63,9 @@ export const RIGS: Record<string, RigSpec> = {
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   gaia: { kind: 'float', hip: 1.0, arms: [0.55, 1.9] },
   // Their troops.
-  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.55, arms: [0.22, 0.55] },
+  // The marble and gold Nain (2026-11-29, recherches-visuelles/dieux/concepts/nain-marbre): shield on arm 0 (+x),
+  // hammer on arm 1.
+  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.5, arms: [0.36, 1.3], armSwing: 0.25 },
   titan: { kind: 'walk', hip: 0.32, blend: 0.08, swing: 0.4, arms: [0.2, 1.3], heavy: true },
   immortel: { kind: 'walk', hip: 0.25, blend: 0.08, swing: 0.45, arms: [0.27, 1.05] },
@@ -175,6 +181,12 @@ export function procRig(scene: Group, spec: RigSpec): void {
         left -= q;
       });
       if (!best.length) skinWeight[i * 4] = 255; // the root
+    }
+    const prop = Object.entries(spec.props ?? {}).find(([p]) => mesh.name.startsWith(p) || !!mesh.parent?.name.startsWith(p));
+    if (prop && arms[prop[1]]) {
+      skinIndex.fill(0);
+      skinWeight.fill(0);
+      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(arms[prop[1]]), 255];
     }
     mesh.parent!.remove(mesh);
     g.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
@@ -328,6 +340,12 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     ease(torso, 'y', -Math.sin(ph) * 0.14 * k);
     ease(torso, 'x', (heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0) + breathe * 0.012 * (1 - k));
     ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k);
+    if (s.stocky) {
+      lift(hips, r.rest[0], (pass - 0.6) * s.hip * 0.2 * k + breathe * s.hip * 0.008 * (1 - k));
+      ease(hips, 'z', Math.sin(ph) * 0.1 * k);
+      ease(torso, 'z', -Math.sin(ph) * 0.14 * k);
+      ease(torso, 'y', -Math.sin(ph) * 0.22 * k);
+    }
     if (s.plant) {
       // On the ground for `stance` of the cycle, the foot goes from reach ahead to reach behind at the body's pace
       // (the leg's angle is that of the foot under a fixed hip); then swung back ahead, eased. Four legs step in
