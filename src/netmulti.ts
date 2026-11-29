@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { Absence, awayNow, commandOk, watchAway, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
+import { Absence, AWAY_MS, awayNow, commandOk, watchAway, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -19,7 +19,9 @@ import type { Command } from './sim/world';
 export const MAX_SEATS = 4;
 /** Each seat's orders for one tick, and one order, within these (bytes): a bundle of four stays under PeerJS's 16 300. */
 const BATCH_BYTES = 3_000;
-const ORDER_BYTES = 1_000;
+// One order goes whole as long as it fits a seat's share: cut, its parts would each lay out their own formation
+// (200 units moved as two orders of 100 crowd together), unlike the same order in a duel.
+const ORDER_BYTES = BATCH_BYTES;
 /** Orders in one seat's tick: well above anything a player can give. */
 const MAX_ORDERS = 32;
 /** How far ahead of the first missing tick orders may be: a delay, plus what loss may leave out. */
@@ -410,10 +412,18 @@ export class Hub {
         continue;
       }
       if (!this.overdue.has(seat)) this.overdue.set(seat, new Twice());
-      if (this.overdue.get(seat)!.sure(now - since > (g.started ? LAG_MS : JOIN_MS), now, confirm)) this.drop(seat, 'late');
+      if (this.overdue.get(seat)!.sure(now - since > this.patience(g), now, confirm)) this.drop(seat, 'late');
     }
     // A guest that keeps sending orders but never confirms the bundles: they would pile up here.
     for (const [seat, g] of this.guests) if (this.sealed - g.acked > 2 * WINDOW) this.drop(seat, 'late');
+  }
+
+  /**
+   * How long a seat holding the match is waited for: longer while its match has not started, and the whole minute
+   * once its page said it went to the background (it may be suspended: the same minute its absence is given).
+   */
+  private patience(g: Guest): number {
+    return g.away ? Math.max(AWAY_MS, g.started ? LAG_MS : JOIN_MS) : g.started ? LAG_MS : JOIN_MS;
   }
 
   /** The seats holding the match for a while (each with the seconds left before an AI takes over). */
@@ -422,8 +432,8 @@ export class Hub {
     return [...this.blocked]
       .filter(([, since]) => now - since >= QUIET_MS)
       .map(([seat, since]) => {
-        const started = !!this.guests.get(seat)?.started;
-        return { seat, started, left: Math.max(0, Math.ceil(((started ? LAG_MS : JOIN_MS) - (now - since)) / 1000)) };
+        const g = this.guests.get(seat);
+        return { seat, started: !!g?.started, left: Math.max(0, Math.ceil(((g ? this.patience(g) : LAG_MS) - (now - since)) / 1000)) };
       });
   }
 

@@ -240,6 +240,32 @@ describe('group lockstep, a host and its guests', () => {
     expect(sent.filter((m) => 't' in m).length).toBe(64);
   });
 
+  it('a guest gone to the background is waited for the whole minute before an AI takes its seat (Codex 30/11)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.receive(1, { away: 1 });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    for (; now < 40_000; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(true); // past the thirty seconds a guest is otherwise given
+    expect(hub.waiting()[0].left).toBe(20);
+    for (; now < 63_000; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(false);
+  });
+
+  it('two hundred units moved go as one order, as in a duel: one formation, not two crowded halves (Codex 30/11)', () => {
+    const sent: GroupMessage[] = [];
+    const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => 0);
+    const ids = Array.from({ length: 200 }, (_, i) => 1000 + i);
+    spoke.step(0, [{ player: 1, kind: 'move', ids, x: 5000, y: 5000 } as Command]);
+    const orders = sent.flatMap((m) => ('t' in m ? m.c : []));
+    expect(orders).toHaveLength(1);
+    expect(orders[0].ids).toHaveLength(200);
+  });
+
   it('refuses messages too big or not quite of their kind', () => {
     const hub = new Hub([1], 2, () => {}, () => 0);
     hub.receive(1, { bye: 'yes' });
