@@ -30,7 +30,9 @@ export const UI_DEFAULT = TOUCH ? 1.25 : 1;
 const KEY = 'xcraft.access';
 const kept = (() => {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '{}') as { scale?: unknown; palette?: unknown; shapes?: unknown };
+    const v: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    // A stored null, number or array must not stop the game before its menu.
+    return (v && typeof v === 'object' && !Array.isArray(v) ? v : {}) as { scale?: unknown; palette?: unknown; shapes?: unknown };
   } catch {
     return {};
   }
@@ -38,7 +40,7 @@ const kept = (() => {
 const clampScale = (v: number) => Math.min(UI_RANGE[1], Math.max(UI_RANGE[0], v));
 export const ACCESS = {
   scale: typeof kept.scale === 'number' && Number.isFinite(kept.scale) ? clampScale(kept.scale) : UI_DEFAULT,
-  palette: (typeof kept.palette === 'string' && kept.palette in PALETTES ? kept.palette : 'standard') as PaletteId,
+  palette: (typeof kept.palette === 'string' && Object.hasOwn(PALETTES, kept.palette) ? kept.palette : 'standard') as PaletteId,
   /** Minimap marks shaped by side and kind (minimap.ts shapes), not by colour alone: on unless unticked. */
   shapes: kept.shapes !== false,
 };
@@ -73,7 +75,7 @@ export function onPalette(f: () => void): void {
   listeners.push(f);
 }
 export function setPalette(id: PaletteId): void {
-  if (!(id in PALETTES)) return;
+  if (!Object.hasOwn(PALETTES, id)) return;
   ACCESS.palette = id;
   TEAM_COLORS.splice(0, TEAM_COLORS.length, ...PALETTES[id].team);
   save();
