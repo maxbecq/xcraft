@@ -331,6 +331,26 @@ describe('group game connections', () => {
     });
   });
 
+  it('a page back to the front while its link was cut says so again once linked (Fable 29/11)', async () => {
+    await withDocument(async (hide) => {
+      const host = connect(0, 'XYZ345', () => {});
+      const guest = connect(1, 'XYZ345', () => {});
+      await run(2000);
+      hide(true);
+      await run(1000);
+      expect(host.lock.away).toBe(true);
+      // Cut: the word that it is back is lost.
+      for (const p of mock.all.values()) for (const c of p.conns) c.close();
+      mock.net.hidden.add('xcraft-game-XYZ345');
+      hide(false);
+      await run(4000);
+      mock.net.hidden.clear();
+      await run(10_000); // linked again
+      expect(host.lock.away).toBe(false);
+      for (const x of [host, guest]) x.leave();
+    });
+  });
+
   it('group: a guest gone to the background and suspended keeps its seat well past twenty seconds', async () => {
     await withDocument(async (hide) => {
       const keys = ['', newKey()];

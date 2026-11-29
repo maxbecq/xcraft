@@ -432,6 +432,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         theirId = c.peer;
         absent.back();
         lock.reconnected();
+        sendOn(c, { away: awayNow() } satisfies Message);
         set('connected');
       } else if (c !== conn) return;
       else if ('again' in m) {
@@ -616,9 +617,11 @@ export const AWAY_MS = 60_000;
  * Tells the other side(s) when this page goes to the background or comes back (`send`): a phone locked or another app
  * in front may suspend the page, which then says nothing. Returns the stop.
  */
+/** Whether this page is in the background now (said again on each new link: a word sent while it was cut is lost). */
+export const awayNow = (): 0 | 1 => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 1 : 0);
 export function watchAway(send: (away: 0 | 1) => void): () => void {
   if (typeof document === 'undefined') return () => {};
-  const tell = () => send(document.visibilityState === 'hidden' ? 1 : 0);
+  const tell = () => send(awayNow());
   document.addEventListener('visibilitychange', tell);
   return () => document.removeEventListener('visibilitychange', tell);
 }

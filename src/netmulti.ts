@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { Absence, commandOk, watchAway, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
+import { Absence, awayNow, commandOk, watchAway, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -744,6 +744,7 @@ export function connectGroup(
             if (old && old !== c) old.close();
             sendOn(c, { ok: me } satisfies GroupMessage);
             hub.reconnected(a.seat);
+            sendOn(c, { away: awayNow() } satisfies GroupMessage);
           });
         }
       });
@@ -871,6 +872,7 @@ export function connectGroup(
         hostAbsent.back();
         pending = false;
         spoke.reconnected();
+        sendOn(c, { away: awayNow() } satisfies GroupMessage);
         set('connected');
       } else if ('no' in d) {
         c.close();
