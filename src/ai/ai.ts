@@ -1928,11 +1928,13 @@ export class AI {
         // To the Espion out with the wave, named (Codex 29/11: sent with neither point nor target, it opened nothing).
         ctx.out.push({ player: this.player, kind: 'ability', ids: [gate.id], name: 'couloir', target: far.id });
         // Those to send through once it opens (above): those that fit, in the order the simulation takes them
-        // (ABILITIES.couloir.max of supply).
-        let room = ABILITIES.couloir.max ?? 8;
+        // (ABILITIES.couloir.supply of supply, ABILITIES.couloir.max crossings; Codex 29/11: the 5 crossings were taken
+        // for the supply, one Créature short).
+        let room = ABILITIES.couloir.supply ?? 8;
         const ids: number[] = [];
         for (const u of waiting) {
           const sup = (u.def as UnitDef).supply;
+          if (ids.length >= (ABILITIES.couloir.max ?? 5)) break;
           if (sup > room) continue;
           room -= sup;
           ids.push(u.id);
