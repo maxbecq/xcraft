@@ -1,6 +1,6 @@
 import { BIOMES, type Biome } from '../render/biome';
 import { MAPS } from '../maps';
-import { connect, NO_DIRECT, readRoom, waitVerdict, type NetStatus } from '../net';
+import { connect, NO_DIRECT, readRoom, Twice, waitVerdict, type NetStatus } from '../net';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, MAP, NET_ROLE, page, params, PLAYER } from './config';
@@ -30,6 +30,7 @@ export class NetGame {
   /** The network game's own clock (it steps the match in a background tab and watches the other side), stopped at the end. */
   stopNetClock: (() => void) | undefined;
   private warned = '';
+  private readonly over = new Twice();
 
   constructor(private readonly world: World, private readonly record: Replay, private readonly biome: Biome, private readonly keepGame: () => boolean) {
     this.banner.className = 'net-banner';
@@ -135,6 +136,9 @@ export class NetGame {
       this.banner.innerHTML = text;
     };
     const v = waitVerdict(this.net.started, this.cutSince, this.stalledSince, performance.now());
+    // The end decided twice (net.ts Twice): a page held up itself reads what came meanwhile before giving up.
+    const ending = v.say === 'cut-over' || v.say === 'forfeit';
+    const sure = this.over.sure(ending, performance.now());
     if (v.say === 'loading') return say('<h2>En attente de votre ami…</h2><p>Sa partie se charge.</p><button data-n="quit">Annuler</button>');
     if (v.say === 'nothing') {
       if (this.warned) this.banner.hidden = true;
@@ -142,6 +146,7 @@ export class NetGame {
       return;
     }
     const left = v.left;
+    if (ending && !sure) return;
     if (v.say === 'cut-over') return this.endNet('Partie interrompue', 'La connexion avec votre adversaire n\'a pas pu être rétablie. Aucun vainqueur.');
     if (v.say === 'forfeit') return this.endNet('Victoire par abandon', "L'adversaire ne répond plus.");
     say(`<h2>L'adversaire ne répond plus</h2><p>${this.cutSince ? 'Connexion coupée, reconnexion…' : 'En attente de ses ordres…'}</p><p>${this.cutSince ? 'Partie interrompue' : 'Victoire par abandon'} dans ${left} s.</p><button data-n="quit">Quitter la partie</button>`);

@@ -271,9 +271,26 @@ describe('group lockstep, a host and its guests', () => {
     for (let t = 0; t < START; t++) hub.step(t, []);
     expect(hub.ready(START)).toBe(false); // both missing
     hub.receive(1, { t: START, c: [], a: START });
-    for (hub.poll(); now < LAG_MS * 3; now += 250) hub.poll();
+    for (; now < LAG_MS * 3; now += 250) hub.poll();
     expect(hub.has(1)).toBe(true);
     expect(hub.has(2)).toBe(false);
+  });
+
+  it('a slow poll stretches no deadline: a seat gone is let go two polls past it (Codex 29/11)', () => {
+    const goneAt = (every: number) => {
+      let now = 0;
+      const hub = new Hub([1], 2, () => {}, () => now);
+      for (let t = 0; t < START; t++) hub.step(t, []);
+      hub.receive(1, { t: START, c: [], a: START });
+      hub.ready(START);
+      hub.step(START, []);
+      hub.ready(START + 1);
+      for (; hub.has(1); now += every) hub.poll();
+      return now - every;
+    };
+    expect(goneAt(250)).toBeLessThanOrEqual(LAG_MS + 1500);
+    expect(goneAt(2000)).toBeLessThanOrEqual(LAG_MS + 4000);
+    expect(goneAt(10_000)).toBeLessThanOrEqual(LAG_MS + 20_000);
   });
 
   it('a host held up itself for half a minute lets go of nobody: the orders waiting are read first (Fable 29/11)', () => {
@@ -285,7 +302,12 @@ describe('group lockstep, a host and its guests', () => {
     hub.step(START, []);
     hub.poll();
     expect(hub.ready(START + 1)).toBe(false);
-    now += LAG_MS + 1000; // the page frozen; its first poll back comes before the messages are read
+    now += LAG_MS + 1000; // the page frozen; its first polls back (piled up) come before the messages are read
+    for (let i = 0; i < 5; i++) hub.poll();
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(true);
+    for (const s of [1, 2]) hub.receive(s, { t: START + 1, c: [], a: START });
+    now += 2000;
     hub.poll();
     expect(hub.has(1)).toBe(true);
     expect(hub.has(2)).toBe(true);
@@ -296,16 +318,15 @@ describe('group lockstep, a host and its guests', () => {
     const hub = new Hub([1], 2, () => {}, () => now);
     for (let t = 0; t < START; t++) hub.step(t, []);
     expect(hub.ready(START)).toBe(false);
-    const pass = (until: number) => {
-      for (; now < until; now += 250) hub.poll();
+    const pass = (until: number, every = 250) => {
+      for (; now < until; now += every) hub.poll();
     };
-    hub.poll();
-    pass(LAG_MS + 1000);
+    pass(LAG_MS + 2000);
     expect(hub.has(1)).toBe(true); // never started: up to JOIN_MS
-    const [w] = hub.waiting();
-    expect(w).toMatchObject({ seat: 1, started: false });
-    expect(Math.abs(w.left - (JOIN_MS - LAG_MS - 1000) / 1000)).toBeLessThanOrEqual(1);
+    expect(hub.waiting()).toEqual([{ seat: 1, started: false, left: (JOIN_MS - LAG_MS - 2000) / 1000 }]);
     pass(JOIN_MS + 1000);
+    expect(hub.has(1)).toBe(true); // noted at the deadline, decided a second later
+    pass(JOIN_MS + 2000);
     expect(hub.has(1)).toBe(false);
     expect(hub.ready(START)).toBe(true);
     const handed: number[] = [];
@@ -324,9 +345,8 @@ describe('group lockstep, a host and its guests', () => {
     // Tick START+1: both late at first; seat 1's orders then come, seat 2's never.
     expect(hub.ready(START + 1)).toBe(false);
     hub.receive(1, { t: START + 1, c: [], a: START });
-    for (hub.poll(); now < 3000; now += 250) hub.poll();
+    for (; now < 3000; now += 250) hub.poll();
     expect(hub.ready(START + 1)).toBe(false);
-    hub.poll();
     expect(hub.waiting().map((w) => w.seat)).toEqual([2]);
     for (; now < LAG_MS + 2000; now += 250) hub.poll();
     expect(hub.has(1)).toBe(true);
@@ -375,7 +395,7 @@ describe('group waiting room messages', () => {
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
     expect(groupLobbyOk({ hi: '', v: 'x' })).toBe(false); // a page with no id would hold a seat for nobody
     expect(readPrint('https://x/?groupe=ABCDEF&h=0123456789abcdef')).toBe('0123456789abcdef');
-    expect(readPrint('https://x/?groupe=ABCDEF&h=0123')).toBeNull();
+    expect(readPrint('https://x/?groupe=ABCDEF&h=0123')).toBe('?'); // cut short: no print the host can prove, never « none »
     expect(readPrint('ABCDEF')).toBeNull();
     expect(groupLobbyOk({ camp: 'z' })).toBe(true);
     expect(groupLobbyOk({ camp: '<b>' })).toBe(false);

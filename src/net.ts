@@ -398,7 +398,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     const rate = new Rate();
     c.on('data', (d) => {
       // A flood: the channel goes (an honest page sends a few dozen messages a second).
-      if (rate.over(performance.now())) return drop(c);
+      if (rate.over(performance.now())) return c.close(); // its closing drops it, linked or not yet
       if (!isRecord(d)) return;
       const m = d;
       if ('hi' in m) {
@@ -590,24 +590,29 @@ export class Rate {
 }
 
 /**
- * The watch on the other side's silence. A link is cut after SILENCE_MS of silence this page was there to see: each
- * watch counts the time since the one before, a second at most (`seen`). A page held up itself (a loaded machine, a
- * hidden tab) finds what came meanwhile only once it runs again: its one late watch counts a second, watches piled up
- * and run in a row count nothing, and a real silence is still cut, if later, when the watch only comes round slowly.
+ * A deadline on the other side, decided twice. Time is counted as it passes (a slow watch stretches nothing), but a
+ * page held up itself (a loaded machine, a frozen tab) finds what came meanwhile only once it runs again, and its
+ * watches piled up meanwhile may run in a row before any message is read. So the watch that first finds the deadline
+ * passed only notes it; one coming CONFIRM_MS later or more, the deadline still passed, decides. In between, the
+ * messages waiting are read, and call it off.
  */
-export const seen = (last: number, now: number) => Math.min(Math.max(0, now - last), 1000) || 0;
+export const CONFIRM_MS = 1000;
+export class Twice {
+  private noted = NaN;
+  /** Called at each watch: `due`, the deadline is passed as things stand. True once that is confirmed. */
+  sure(due: boolean, now: number): boolean {
+    if (!due) this.noted = NaN;
+    else if (Number.isNaN(this.noted)) this.noted = now;
+    else return now - this.noted >= CONFIRM_MS;
+    return false;
+  }
+}
+/** The watch on the other side's silence: a link is cut after SILENCE_MS without a word, decided twice. */
 export class Quiet {
-  private last = NaN;
-  private at = NaN;
-  private silent = 0;
+  private readonly twice = new Twice();
   /** Called at each watch, with when the other side was last heard. */
   cut(heard: number, now: number): boolean {
-    if (heard !== this.last) {
-      this.last = heard;
-      this.silent = 0;
-    } else this.silent += seen(this.at, now);
-    this.at = now;
-    return this.silent > SILENCE_MS;
+    return this.twice.sure(now - heard > SILENCE_MS, now);
   }
 }
 /** Orders in one tick: well above anything a player can give. */
