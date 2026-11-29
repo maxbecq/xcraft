@@ -81,7 +81,7 @@ vi.mock('peerjs', () => {
   return { default: Peer, net, all };
 });
 
-const { connectGroup, newKey } = await import('./netmulti');
+const { connectGroup, newKey, openGroupLobby } = await import('./netmulti');
 const mock = (await import('peerjs')) as unknown as { default: new (id?: string) => { on: (e: string, f: (...a: unknown[]) => void) => void; destroy: () => void }; net: { delay: number; hidden: Set<string> }; all: Map<string, { conns: { close: () => void }[] }> };
 
 describe('group game connections', () => {
@@ -114,6 +114,38 @@ describe('group game connections', () => {
     expect(seen).not.toContain('connected');
     guest.leave();
     squat.destroy();
+  });
+
+  it('an unproven refusal before the match is said, never final: the calls go on and the real host is found', async () => {
+    const key = newKey();
+    const squat = new mock.default('xcraft-groupe-JKMNP4');
+    squat.on('connection', (c) => {
+      const ch = c as { on: (e: string, f: (d: unknown) => void) => void; send: (m: unknown) => void };
+      ch.on('data', () => ch.send({ no: 'version' }));
+    });
+    const seen: string[] = [];
+    const guest = connectGroup(1, 'JKMNP4', [0, 1], 2, ['', key], (s) => seen.push(s));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(seen).not.toContain('error');
+    squat.destroy();
+    const host = connectGroup(0, 'JKMNP4', [0, 1], 2, ['', key], () => {});
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(seen).toContain('connected');
+    for (const x of [host, guest]) x.leave();
+  });
+
+  it('a guest of a waiting room does not follow another page opening the same code', async () => {
+    const first = openGroupLobby('QRSTU5', true, { status: () => {}, message: () => {} });
+    const seen: string[] = [];
+    const guest = openGroupLobby('QRSTU5', false, { status: (s) => seen.push(s), message: () => {} });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(seen).toContain('here');
+    first.close();
+    await vi.advanceTimersByTimeAsync(500);
+    const second = openGroupLobby('QRSTU5', true, { status: () => {}, message: () => {} });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(seen.at(-1)).toBe('error');
+    for (const x of [second, guest]) x.close();
   });
 
   it('waits for a slow call rather than calling again over it', async () => {

@@ -39,6 +39,13 @@ const QUIET_MS = 2000;
 const MAX_MESSAGE = 16_300;
 /** A guest's own orders waiting for a free tick, at most (more is a flood: refused). */
 const MAX_HELD = 8 * 32;
+/** Messages of one channel waiting to be read, at most (a resend after a cut is a few dozen). */
+const MAX_WAITING = 512;
+/**
+ * A guest in the match, linked to the host, gets no bundle for this long (the host waits on another seat for
+ * JOIN_MS at most, then goes on): the host no longer runs the match, which ends for this page.
+ */
+export const HOST_STALL_MS = 90_000;
 
 const encoder = new TextEncoder();
 const bytes = (v: unknown) => encoder.encode(JSON.stringify(v)).length;
@@ -236,6 +243,12 @@ export class Hub {
   has(seat: number): boolean {
     return this.guests.has(seat);
   }
+  /** This page was held up a while: nobody's silence nor wait is counted from before. */
+  grace(): void {
+    const now = this.now();
+    for (const g of this.guests.values()) g.heard = now;
+    for (const seat of this.blocked.keys()) this.blocked.set(seat, now);
+  }
   heardOf(seat: number): number {
     return this.guests.get(seat)?.heard ?? -Infinity;
   }
@@ -249,8 +262,9 @@ export class Hub {
     if ('t' in m) {
       const t = m.t;
       if (!int(t) || t > this.sealed + WINDOW) return this.r.reject('tick out of reach', m);
+      // Checked even for a tick already here (a resend): only a well-formed message is a sign of life.
+      if (!ordersOk(m.c)) return this.r.reject('malformed orders', m);
       if (t >= g.missing && !g.theirs.has(t)) {
-        if (!ordersOk(m.c)) return this.r.reject('malformed orders', m);
         g.theirs.set(t, m.c.map((cmd) => ({ ...cmd, player: seat })));
         while (g.theirs.has(g.missing)) g.missing++;
         g.started = true;
@@ -409,6 +423,8 @@ export class Spoke {
   private readonly out: Outbox;
   private readonly trips: number[] = [];
   private pinged = -Infinity;
+  /** Our last pings (their times), the only echoes taken. */
+  private readonly pings: number[] = [];
   /** When the host was last heard from. */
   heard: number;
   delay = START;
@@ -454,17 +470,20 @@ export class Spoke {
     if ('T' in m) {
       const t = m.T;
       if (!int(t) || t > this.out.next + WINDOW) return this.r.reject('tick out of reach', m);
+      const c = m.c;
+      const ai = m.ai;
+      // Checked even for a bundle already here (a resend): only a well-formed message is a sign of life.
+      if (!Array.isArray(c) || c.length > MAX_ORDERS * this.seats || !c.every((x) => commandOk(x) && seatOk((x as Command).player))) return this.r.reject('malformed bundle', m);
+      // Seats handed to an AI: guests' seats (never the host's), each once.
+      if (!Array.isArray(ai) || ai.length >= this.seats || !ai.every((s) => seatOk(s) && s > 0 && this.humans.includes(s)) || new Set(ai).size !== ai.length) return this.r.reject('malformed bundle', m);
       if (t >= this.missing && !this.bundles.has(t)) {
-        const c = m.c;
-        const ai = m.ai;
-        if (!Array.isArray(c) || c.length > MAX_ORDERS * this.seats || !c.every((x) => commandOk(x) && seatOk((x as Command).player))) return this.r.reject('malformed bundle', m);
-        // Seats handed to an AI: guests' seats (never the host's), each once.
-        if (!Array.isArray(ai) || ai.length >= this.seats || !ai.every((s) => seatOk(s) && s > 0 && this.humans.includes(s)) || new Set(ai).size !== ai.length) return this.r.reject('malformed bundle', m);
         this.bundles.set(t, { c: c as Command[], ai: ai as number[] });
         while (this.bundles.has(this.missing)) this.missing++;
       }
     } else if ('q' in m) {
-      if (typeof m.q !== 'number') return this.r.reject('malformed echo', m);
+      // Only the echo of a ping of ours counts: a made-up one would set our orders' delay at will.
+      if (typeof m.q !== 'number' || !this.pings.includes(m.q)) return this.r.reject('not an echo of ours', m);
+      this.pings.splice(this.pings.indexOf(m.q), 1);
       const trip = this.now() - m.q;
       if (trip >= 0 && trip < 60_000) {
         this.trips.push(trip);
@@ -508,7 +527,14 @@ export class Spoke {
     const now = this.now();
     if (now - this.pinged >= 1000) {
       this.pinged = now;
+      this.pings.push(now);
+      if (this.pings.length > 8) this.pings.shift();
       this.send({ p: now, a: this.missing });
+    }
+    // A host that never confirms our orders (an honest one does within its delay): the match with it is over.
+    if (this.unacked.size > 2 * WINDOW) {
+      this.ended ??= 'host-left';
+      return;
     }
     const late = Math.max(250, 1.5 * Math.max(0, ...this.trips));
     for (const [t, u] of this.unacked) if (now - u.at > late) this.resend(t, u, now);
@@ -526,6 +552,9 @@ export class Spoke {
     this.send({ t, c: u.c, a: this.missing });
   }
 }
+
+/** Whether the watch (every 250 ms) came so late that this page was held up meanwhile. */
+export const stalled = (last: number, now: number) => now - last > 1500;
 
 export type GroupStatus = 'connecting' | 'connected' | 'reconnecting' | 'ended' | 'error';
 const OTHER_VERSION = "L'hôte a une autre version du jeu : rechargez la page (tous).";
@@ -586,8 +615,8 @@ export function connectGroup(
       setTimeout(() => c?.close(), 500); // its `out` goes first
     };
     const seatOf = (c: DataConnection) => [...conns].find(([, x]) => x === c)?.[0];
-    /** Each seat's latest channel asking for it (by its number): an older one finishing its proof late takes nothing. */
-    const latest = new Map<number, number>();
+    /** The number of each seat's channel in use (channels are numbered as they come): an older one never displaces it. */
+    const bound = new Map<number, number>();
     let channels = 0;
     peer.on('open', () => set('connected'));
     peer.on('connection', (c) => {
@@ -610,7 +639,6 @@ export function connectGroup(
           const ch = nonce();
           const want = d.seat;
           asked = { seat: want, page: d.hi, ch };
-          latest.set(want, number);
           // We prove we hold the seat's key first (a page squatting the code cannot): the guest believes nothing else
           // from this channel before. Then a seat let go says why (its `out` may have been lost), one held by another
           // page says so, and otherwise the guest proves the key in turn.
@@ -623,12 +651,14 @@ export function connectGroup(
         } else if ('pr' in d && asked && typeof d.pr === 'string') {
           const a = asked;
           void proof(keys[a.seat], a.ch, 'g').then((want) => {
-            // Only an open channel, and the latest to ask for this seat: a late proof never displaces a newer channel.
-            if (!c.open || latest.get(a.seat) !== number) return c.close();
+            if (!c.open) return;
             if (d.pr !== want || !hub.has(a.seat) || (pages.has(a.seat) && pages.get(a.seat) !== a.page)) return refuse('seat');
+            // Proven. An older channel finishing late never displaces a newer one in use for the seat.
+            const old = conns.get(a.seat);
+            if (old?.open && (bound.get(a.seat) ?? 0) > number) return c.close();
             clearTimeout(lapse);
             pages.set(a.seat, a.page);
-            const old = conns.get(a.seat);
+            bound.set(a.seat, number);
             conns.set(a.seat, c);
             if (old && old !== c) old.close();
             sendOn(c, { ok: me } satisfies GroupMessage);
@@ -644,8 +674,11 @@ export function connectGroup(
       c.on('close', gone);
       c.on('error', gone);
     });
+    let ticked = performance.now();
     stop = every(250, () => {
       if (peer.disconnected && !peer.destroyed) peer.reconnect();
+      // This page itself was held up: the guests' messages are still to be read, their silence counts from now.
+      if (stalled(ticked, (ticked = performance.now()))) hub.grace();
       // A guest silent for a while: its channel is taken as cut (it calls again; the wait for its orders goes on).
       for (const [s, c] of conns)
         if (performance.now() - hub.heardOf(s) > SILENCE_MS) {
@@ -671,9 +704,10 @@ export function connectGroup(
   let dialed = -Infinity;
   let pending = false;
   const key = keys[seat] ?? '';
+  // Which call it was is not said (and the word may come late, a newer call under way): the call is only no longer
+  // given its long wait, so the next one goes 3 s after it was made.
   unavailable = () => {
     pending = false;
-    if (calling && calling !== conn) calling.close();
   };
   const spoke = new Spoke(seat, seats, humans, (m) => sendOn(conn, m));
   const drop = (c: DataConnection) => {
@@ -703,21 +737,28 @@ export function connectGroup(
     c.on('open', () => sendOn(c, { hi: me, seat, n, v: VERSION } satisfies GroupMessage));
     // One message after the other, the proof's check (asynchronous) included: what follows it is read once it is known.
     let queue = Promise.resolve();
+    /** Messages waiting to be read (a burst during a slow check is cut off); the channel closed: nothing more is read. */
+    let waiting = 0;
+    let dead = false;
     c.on('data', (d) => {
-      queue = queue.then(() => read(d)).catch(() => c.close());
+      if (dead || !fits(d)) return;
+      if (++waiting > MAX_WAITING) return c.close();
+      queue = queue.then(() => read(d)).catch(() => c.close()).finally(() => waiting--);
     });
-    const read = async (d: unknown) => {
-      if (!fits(d)) return;
+    const read = async (d: Record<string, unknown>) => {
+      if (dead) return;
       if ('ch' in d) {
         if (proven || !nonceOk(d.ch) || typeof d.pf !== 'string') return;
         // Not the seat's key: a page squatting the code, not our host. Nothing of ours goes to it.
         if (d.pf !== (await proof(key, n, 'h'))) return c.close();
+        const pr = await proof(key, d.ch, 'g');
+        if (dead) return;
         proven = true;
-        sendOn(c, { pr: await proof(key, d.ch, 'g') } satisfies GroupMessage);
+        sendOn(c, { pr } satisfies GroupMessage);
       } else if ('no' in d && !proven) {
-        // Unproven: believed only before the match (another build, a bad link); in the match, a stranger's word.
+        // Unproven: anybody's word. Said (another build, most likely), never final: the calls go on.
         c.close();
-        if (!hostPage) set('error', d.no === 'version' ? NO.version : NO.seat);
+        if (!hostPage) set('connecting', d.no === 'version' ? NO.version : "L'hôte ne répond pas comme attendu, nouvel essai…");
       } else if (!proven) return c.close();
       else if ('ok' in d) {
         if (typeof d.ok !== 'string' || !nonceOk(d.ok)) return c.close();
@@ -726,6 +767,8 @@ export function connectGroup(
           c.close();
           return set('ended', 'host-left');
         }
+        // Only the call under way, still open: one closed meanwhile is nobody's channel.
+        if (c !== calling || !c.open) return c.close();
         hostPage = d.ok;
         if (conn && conn !== c) conn.close();
         conn = c;
@@ -742,18 +785,27 @@ export function connectGroup(
         if (spoke.ended) set('ended', spoke.ended);
       }
     };
-    c.on('close', () => drop(c));
-    c.on('error', () => drop(c));
+    const gone = () => {
+      dead = true;
+      drop(c);
+    };
+    c.on('close', gone);
+    c.on('error', gone);
   };
   peer.on('open', dial);
+  let ticked = performance.now();
   stop = every(250, () => {
     if (status === 'ended' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
+    // This page itself was held up (a loaded machine, a frozen tab): what came meanwhile is still to be read, so
+    // the silence is counted from now, not held against the host.
+    if (stalled(ticked, (ticked = performance.now()))) spoke.heard = ticked;
     if (conn && performance.now() - spoke.heard > SILENCE_MS) drop(conn);
     // Called again a while after a call failed; one still under way is given longer (a slow network takes seconds).
     if (!conn && peer.open && performance.now() - dialed > (pending ? 12_000 : 3000)) dial();
     if (!conn && !hostPage && performance.now() - began > DIRECT_MS && status === 'connecting') set('connecting', NO_DIRECT);
     if (conn) spoke.poll();
+    if (spoke.ended) set('ended', spoke.ended);
   });
   return {
     lock: spoke,
@@ -789,7 +841,7 @@ export interface GroupGo {
 }
 export const SEAT_CONTROLS = ['host', 'net', 'easy', 'normal', 'hard', 'none'];
 /** Host to guest: `v` its build, `setup` with `you` (the guest's seat, -1: none free), `go` the match, `full` no room. Guest to host: `hi`, `camp`, `went`. */
-export type GroupLobbyMessage = { v: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string } | { camp: string } | { went: number };
+export type GroupLobbyMessage = { v: string; host?: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string } | { camp: string } | { went: number };
 
 const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
 /** A waiting room's message, checked for shape (either way). */
@@ -804,7 +856,7 @@ export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage
   if ('hi' in m) return typeof m.hi === 'string' && /^[a-z0-9]{1,40}$/.test(m.hi) && typeof m.v === 'string';
   if ('camp' in m) return id(m.camp);
   if ('went' in m) return int(m.went);
-  if ('v' in m) return typeof m.v === 'string';
+  if ('v' in m) return typeof m.v === 'string' && (m.host === undefined || nonceOk(m.host));
   return false;
 }
 
@@ -836,9 +888,12 @@ export function openGroupLobby(
       setTimeout(dial, 2000);
     } else if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
   });
-  const me = Math.random().toString(36).slice(2);
+  const me = nonce();
   let conn: DataConnection | null = null;
   let calledAt = 0;
+  /** The host page this guest first met in the room: another page opening the same code later is not its room. */
+  let hostPage = '';
+  const OTHER_ROOM = "Ce salon a été rouvert par une autre page que celle de votre hôte : demandez-lui le lien à nouveau, puis Réessayer.";
   const dial = () => {
     if (conn?.open || peer.destroyed || !peer.open) return;
     conn?.close();
@@ -854,6 +909,12 @@ export function openGroupLobby(
           c.close();
           return on.status('error', OTHER_VERSION);
         }
+        if (!d.host || (hostPage && d.host !== hostPage)) {
+          conn = null;
+          c.close();
+          return on.status('error', OTHER_ROOM);
+        }
+        hostPage = d.host;
         checked = true;
         return on.status('here');
       }
@@ -877,7 +938,7 @@ export function openGroupLobby(
         if (!isRecord(d) || bytes(d) >= MAX_MESSAGE || !groupLobbyOk(d)) return;
         if (!page) {
           if (!('hi' in d)) return;
-          sendOn(c, { v: VERSION } satisfies GroupLobbyMessage);
+          sendOn(c, { v: VERSION, host: me } satisfies GroupLobbyMessage);
           if (d.v !== VERSION) return void setTimeout(() => c.close(), 500);
           if (conns.has(d.hi) || conns.size >= MAX_SEATS - 1) {
             sendOn(c, { full: 1 } satisfies GroupLobbyMessage);

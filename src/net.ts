@@ -53,6 +53,8 @@ export class Lockstep {
   /** Recent round trips, ms. */
   private readonly trips: number[] = [];
   private pinged = -Infinity;
+  /** Our last pings (their times), the only echoes taken. */
+  private readonly pings: number[] = [];
   /** When the other side was last heard from (any message). */
   heard: number;
   /** Ticks between giving an order and carrying it out. */
@@ -84,8 +86,9 @@ export class Lockstep {
       // Never past what our own orders allow: the other side cannot run a tick before ours for it arrived, so an honest
       // one stays within its delay of `next`; the store is bounded by how far this side has played, not by what came.
       if (!int(t) || t > this.next + WINDOW) return this.reject('tick out of reach', m);
+      // Checked even for a tick already here (a resend): only a well-formed message is a sign of life.
+      if (!Array.isArray(m.c) || m.c.length > MAX_ORDERS || !m.c.every((c) => commandOk(c))) return this.reject('malformed orders', m);
       if (t >= this.missing && !this.theirs.has(t)) {
-        if (!Array.isArray(m.c) || m.c.length > MAX_ORDERS || !m.c.every((c) => commandOk(c))) return this.reject('malformed orders', m);
         // The other side only ever orders its own units.
         this.theirs.set(t, (m.c as Command[]).map((cmd) => ({ ...cmd, player: 1 - this.player })));
         while (this.theirs.has(this.missing)) this.missing++;
@@ -100,7 +103,9 @@ export class Lockstep {
       if (typeof m.p !== 'number' || !Number.isFinite(m.p)) return this.reject('malformed ping', m);
       this.send({ q: m.p });
     } else if ('q' in m) {
-      if (typeof m.q !== 'number') return this.reject('malformed echo', m);
+      // Only the echo of a ping of ours counts: a made-up one would set our orders' delay at will.
+      if (typeof m.q !== 'number' || !this.pings.includes(m.q)) return this.reject('not an echo of ours', m);
+      this.pings.splice(this.pings.indexOf(m.q), 1);
       const trip = this.now() - m.q;
       if (trip >= 0 && trip < 60_000) {
         // Only our own pings come back; a stale one still says the other side is there.
@@ -109,7 +114,7 @@ export class Lockstep {
         // The orders must arrive before their tick comes, a full round trip later at worst: the slowest recent one, plus a tick.
         this.delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil(Math.max(...this.trips) / 50) + 1));
       }
-    } else if ('bye' in m) this.left = true;
+    } else if (m.bye === 1) this.left = true;
     else return this.reject('unknown kind', m);
     // Only a message that checked out counts as a sign of life, and frees what it acknowledges: never past what we
     // have sent, so a wild value cannot empty what is still owed.
@@ -200,7 +205,15 @@ export class Lockstep {
     const now = this.now();
     if (now - this.pinged >= 1000) {
       this.pinged = now;
+      this.pings.push(now);
+      if (this.pings.length > 8) this.pings.shift();
       this.send({ p: now, a: this.missing });
+    }
+    // An honest other side confirms our orders within its delay (it cannot play on without them): this many
+    // unconfirmed is a page that never confirms, and resending them all would grow without end. It is taken as gone.
+    if (this.unacked.size > MAX_UNACKED) {
+      this.left = true;
+      return;
     }
     const late = Math.max(250, 1.5 * Math.max(0, ...this.trips));
     for (const [t, u] of this.unacked) if (now - u.at > late) this.resend(t, u, now);
@@ -449,6 +462,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     gone = true;
     onStatus('go', taken);
   };
+  let ticked = performance.now();
   const stop = every(250, () => {
     // The guest: no go-ahead in time, the host has given up (its `nogo` lost): no rematch, we stay.
     if (taken && !gone && performance.now() - takenAt > GUEST_WAITS_MS) {
@@ -458,6 +472,10 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     }
     if (status === 'left' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
+    // This page itself was held up (a loaded machine): what came meanwhile is still to be read, the silence counts from now.
+    const tick = performance.now();
+    if (tick - ticked > 1500) lock.heard = tick;
+    ticked = tick;
     if (conn && performance.now() - lock.heard > SILENCE_MS) drop(conn);
     if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
     // Never connected after a while of calling, or of a guest knocking: the network is in the way.
@@ -466,6 +484,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       set(player === 0 ? 'waiting' : 'connecting', NO_DIRECT);
     }
     if (conn) lock.poll();
+    if (lock.left && !gone) set('left', "L'adversaire ne répond plus correctement.");
     askSent.poll();
     // The guest never said it was on its way: no rematch (it is taken as gone), and it is told, should it come back.
     if (goSent.poll() === 'expired') {
@@ -550,6 +569,8 @@ const peerId = (room: string) => `xcraft-game-${room}`;
 
 /** How far ahead of the first missing tick the other side's orders may be: its delay, plus what loss may leave out. */
 const WINDOW = 8 * MAX_DELAY;
+/** Our orders left unconfirmed past this many ticks' worth: the other side is not playing honestly (Lockstep.poll). */
+export const MAX_UNACKED = 2 * WINDOW;
 /** Orders in one tick: well above anything a player can give. */
 const MAX_ORDERS = 64;
 

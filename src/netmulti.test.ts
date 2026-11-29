@@ -184,6 +184,41 @@ describe('group lockstep, a host and its guests', () => {
     expect(spoke.rejected).toBe(1);
   });
 
+  it('a guest takes only the echoes of its own pings, and ends with a host that never confirms its orders', () => {
+    let now = 0;
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => now);
+    const before = spoke.delay;
+    spoke.receive({ q: -700 });
+    expect(spoke.delay).toBe(before);
+    expect(spoke.rejected).toBe(1);
+    for (let t = 0; t < 400 && !spoke.ended; t++) {
+      if (t >= START) spoke.receive({ T: t, c: [], ai: [], a: START });
+      if (spoke.ready(t)) spoke.step(t, []);
+      now += 50;
+      spoke.poll();
+    }
+    expect(spoke.ended).toBe('host-left');
+  });
+
+  it('checks a resend like a first copy: a malformed one is no sign of life', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    hub.receive(1, { t: START, c: [], a: START });
+    now = 500;
+    hub.receive(1, { t: START, c: 'junk', a: START });
+    expect(hub.rejected).toBe(1);
+    expect(hub.heardOf(1)).toBe(0);
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => now);
+    now = 0;
+    spoke.receive({ T: START, c: [], ai: [], a: START });
+    now = 500;
+    spoke.receive({ T: START, c: [{ player: 9, kind: 'stop', ids: [] }], ai: [], a: START });
+    spoke.receive({ bye: 'now' });
+    expect(spoke.rejected).toBe(2);
+    expect(spoke.heard).toBe(0);
+    expect(spoke.ended).toBeNull();
+  });
+
   it('refuses messages too big or not quite of their kind', () => {
     const hub = new Hub([1], 2, () => {}, () => 0);
     hub.receive(1, { bye: 'yes' });

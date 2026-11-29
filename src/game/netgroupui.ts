@@ -1,7 +1,7 @@
 import { FACTIONS } from '../data';
 import { MAPS } from '../maps';
 import { FORFEIT_MS, readRoom } from '../net';
-import { connectGroup, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
+import { connectGroup, HOST_STALL_MS, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, GROUP_KEYS, MAP, page, params, PLAYER, slots } from './config';
@@ -24,6 +24,8 @@ export class GroupGame {
   rematchAsked = true;
   stopNetClock: (() => void) | undefined;
   private warned = '';
+  /** A guest: since when it is linked to a host whose match has not started (0: not counting). */
+  private linkedAt = 0;
 
   /** `onAi`: a seat is now played by an AI, from this very tick, on every page. */
   constructor(private readonly world: World, private readonly record: Replay, private readonly keepGame: () => boolean, onAi: (seat: number) => void) {
@@ -62,7 +64,7 @@ export class GroupGame {
     if (status === 'connected') {
       if (!this.netStarted) countMatch('en-ligne', MAP.id, factions[PLAYER]);
       this.netStarted = true;
-      this.cutSince = 0;
+      this.cutSince = this.stalledSince = 0; // the wait for the host's bundles counts from the new link
       this.banner.hidden = true;
       this.warned = '';
       return;
@@ -71,6 +73,7 @@ export class GroupGame {
     if (status === 'connecting' && this.netStarted) return;
     if (status === 'reconnecting') {
       this.cutSince = performance.now();
+      this.linkedAt = 0;
       return; // watchNet says it once the cut lasts
     }
     if (status === 'ended')
@@ -116,6 +119,9 @@ export class GroupGame {
       if (left <= 0) return this.endNet('Partie interrompue', "La connexion avec l'hôte n'a pas pu être rétablie.");
       return say(`<h2>Connexion à l'hôte coupée</h2><p>Reconnexion… Partie interrompue dans ${left} s.</p><button data-n="quit">Quitter la partie</button>`);
     }
+    // Linked to the host, yet no bundle comes: it waits on another seat a while at most, so past that it runs the match no more.
+    const since = this.stalledSince || (this.net.started ? 0 : (this.linkedAt ||= now));
+    if (since && now - since > HOST_STALL_MS) return this.endNet('Partie interrompue', "L'hôte ne fait plus avancer la partie.");
     if (!this.net.started) return say(`<h2>En attente de l'hôte…</h2><p>Sa partie se charge.</p><button data-n="quit">Annuler</button>`);
     say(this.stalledSince && now - this.stalledSince > 2000 ? '<h2>En attente des autres joueurs…</h2><button data-n="quit">Quitter la partie</button>' : '');
   }

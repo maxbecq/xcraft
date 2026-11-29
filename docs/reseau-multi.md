@@ -39,6 +39,9 @@ is not its match. Imported maps are not offered in this mode (yet).
   start: the host writes into the next bundle that the seat is now played by an AI (normal level). Every page then
   creates that AI at the same tick, so the match goes on identically.
 - A guest's page reloaded: its old page said goodbye, so the seat is already an AI's; the new page is told so.
+- A host still linked that sends no bundle for 90 s (it waits on another seat 60 s at most): the match ends for
+  that guest (« L'hôte ne fait plus avancer la partie »). A side that never confirms the orders sent to it is taken
+  as gone (240 ticks' worth unconfirmed), in the duel too.
 - The host leaving: the hub is gone, the match ends on the guests' pages with no winner (« Partie interrompue »).
   No host migration (would need every page to keep every channel; left for later).
 

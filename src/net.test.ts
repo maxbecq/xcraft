@@ -616,3 +616,50 @@ describe('the guest of a launch or rematch', () => {
     expect(c.poll()).toBe('expired');
   });
 });
+
+describe('a modified page on the other side (audit 29/11)', () => {
+  it('cannot set our orders’ delay with made-up echoes; ours still count', () => {
+    let now = 0;
+    const lock = new Lockstep(0, () => {}, () => now);
+    const before = lock.delay;
+    lock.receive({ q: -700 }); // a ping we never sent, 750 ms ago
+    expect(lock.delay).toBe(before);
+    expect(lock.rejected).toBe(1);
+    lock.poll(); // our ping at 0
+    now = 120;
+    lock.receive({ q: 0 });
+    expect(lock.delay).toBe(Math.ceil(120 / 50) + 1);
+    lock.receive({ q: 0 }); // the same echo again: taken once
+    expect(lock.rejected).toBe(2);
+  });
+
+  it('a side that never confirms our orders is taken as gone, without piling up resends', () => {
+    let now = 0;
+    let sent = 0;
+    const lock = new Lockstep(0, () => sent++, () => now);
+    for (let t = 0; t < 400 && !lock.left; t++) {
+      if (t >= START) lock.receive({ t, c: [], a: START }); // its orders come, our own never confirmed
+      if (lock.ready(t)) lock.step(t, []);
+      now += 50;
+      lock.poll();
+    }
+    expect(lock.left).toBe(true);
+    expect(sent).toBeLessThan(400 * 400);
+  });
+});
+
+describe('messages checked whatever their tick (audit 29/11)', () => {
+  it('a malformed resend of a tick already here, or a goodbye not quite one, is refused and no sign of life', () => {
+    let now = 0;
+    const lock = new Lockstep(0, () => {}, () => now);
+    lock.receive({ t: START, c: [], a: START });
+    now = 500;
+    lock.receive({ t: START, c: 'junk', a: START });
+    lock.receive({ bye: 'yes' });
+    expect(lock.rejected).toBe(2);
+    expect(lock.heard).toBe(0);
+    expect(lock.left).toBe(false);
+    lock.receive({ bye: 1 });
+    expect(lock.left).toBe(true);
+  });
+});
