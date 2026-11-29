@@ -1,4 +1,4 @@
-import { hdSkin } from './hd';
+import { hdSkin, hdTexture } from './hd';
 import {
   Sprite, SpriteMaterial, TextureLoader, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
@@ -903,6 +903,15 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   const count = <T,>(p: Promise<T>, total: number) => p.finally(() => onProgress?.(++done, total));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
   const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
+  // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
+  if (!marbleMap && todo.some(isIsdaris)) {
+    const hd = await hdTexture('marbre-isdaris');
+    if (hd) {
+      hd.wrapS = hd.wrapT = RepeatWrapping;
+      hd.anisotropy = 4;
+      marbleMap = hd;
+    }
+  }
   await Promise.all(
     todo.map((type) => count((async () => {
       const character = CHARACTERS[type];

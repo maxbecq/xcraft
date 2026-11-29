@@ -12,7 +12,9 @@ export function registerWorker(): void {
       .catch(() => false);
     if (!off) return void navigator.serviceWorker.register(`${base}sw.js`, { scope: base, updateViaCache: 'none' }).catch(() => {});
     // Done by the page too, in case the worker itself is broken.
-    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    // Only Xcraft's: another app on the same site keeps its own.
+    const scope = new URL(base, location.href).href;
+    for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === scope) await r.unregister();
     for (const k of await caches.keys()) if (k.startsWith('xcraft-')) await caches.delete(k);
   };
   if (document.readyState === 'complete') go();
@@ -36,6 +38,9 @@ export function storageField(): string {
   return `<fieldset class="options storage"><legend>Stockage</legend><p data-storage style="margin:0;font:13px var(--ui);letter-spacing:0;text-transform:none;opacity:.8">…</p></fieldset>`;
 }
 
+/** How many files a cache holds, without creating it by looking (the HD one stays gone once unticked). */
+const kept = async (name: string) => ('caches' in window && (await caches.has(name)) ? (await (await caches.open(name)).keys()).length : 0);
+
 export async function fillStorage(box: HTMLElement): Promise<void> {
   const out = box.querySelector<HTMLElement>('[data-storage]');
   if (!out) return;
@@ -47,8 +52,8 @@ export async function fillStorage(box: HTMLElement): Promise<void> {
     const [{ usage = 0, quota = 0 }, persisted, files, hd] = await Promise.all([
       navigator.storage.estimate(),
       navigator.storage.persisted?.() ?? false,
-      'caches' in window ? caches.open('xcraft-assets').then((c) => c.keys()).then((k) => k.length) : 0,
-      'caches' in window ? caches.open('xcraft-hd').then((c) => c.keys()).then((k) => k.length) : 0,
+      kept('xcraft-assets'),
+      kept('xcraft-hd'),
     ]);
     out.innerHTML = `Fichiers du jeu gardés sur cet appareil : ${files}${hd ? ` (+ ${hd} du pack HD)` : ''}<br>Espace utilisé : ${mb(usage)} sur ${mb(quota)} permis<br>${
       persisted ? 'Conservation durable : accordée' : 'Conservation durable : non accordée (le navigateur peut effacer les fichiers s’il manque de place)'

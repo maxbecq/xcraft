@@ -1,5 +1,5 @@
 /**
- * « Graphismes HD (essai, Humains) »: 2K textures for the Humans' models, in KTX2 (Basis), swapped onto the
+ * « Graphismes HD »: 2K textures for the models, in KTX2 (Basis), swapped onto the
  * normal models when the option is ticked. Files in public/hd/ (made by tools/hd/build.py), fetched only when
  * the option is on, kept by the service worker in its own cache (xcraft-hd). Any failure keeps the normal texture.
  */
@@ -17,6 +17,14 @@ export const HD_TYPES = [
   'minerai', 'minerai_1', 'minerai_2', 'minerai_3', 'puits',
   // neutral scenery: the stones of doodads.glb (render/decor.ts)
   'rocks_a', 'rocks_b', 'pebbles',
+  // the Martian desert's pieces (one shared atlas) and the alien tree (render/decor.ts)
+  'mars', 'dead_tree',
+  // the Humans' weapons
+  'fusil', 'piqueur', 'scie',
+  // Isdaris: units, their staff and rifle, and the marble of every building and unit (models.ts marble())
+  'archer', 'assassin', 'chimere', 'creature', 'druide', 'moissonneur', 'baton', 'rayon', 'marbre-isdaris',
+  // Z: the three with a source above the shipped texture (1024 px, twice the 512 shipped)
+  'barge', 'tourelle', 'zespion',
 ];
 
 export function wantsHd(): boolean {
@@ -43,25 +51,41 @@ export function initHd(renderer: WebGLRenderer): void {
   }
 }
 
+/** Once the match's models are loaded: the transcoder's workers and memory let go (the textures stay). */
+export function doneHd(): void {
+  loader?.dispose();
+  loader = null;
+}
+
+/** The 2K texture `name` of the pack (sRGB), or null: HD off, not in the pack, or not downloaded. */
+export async function hdTexture(name: string): Promise<Texture | null> {
+  if (!loader || !HD_TYPES.includes(name)) return null;
+  try {
+    const tex = await loader.loadAsync(`${import.meta.env.BASE_URL}hd/${name}.ktx2`);
+    tex.colorSpace = SRGBColorSpace;
+    return tex;
+  } catch {
+    return null; // not downloaded: the normal texture
+  }
+}
+
 /** Puts the 2K texture on a model's textured material (before its team copies are made). */
 export async function hdSkin(type: string, scene: Object3D): Promise<void> {
-  if (!loader || !HD_TYPES.includes(type)) return;
-  let tex: Texture;
-  try {
-    tex = await loader.loadAsync(`${import.meta.env.BASE_URL}hd/${type}.ktx2`);
-  } catch {
-    return; // not downloaded: the normal texture
-  }
-  tex.colorSpace = SRGBColorSpace;
+  const tex = await hdTexture(type);
+  if (!tex) return;
   scene.traverse((o) => {
     const m = o instanceof Mesh ? (o.material as Material & Partial<MeshStandardMaterial>) : null;
-    if (!m?.map || m.map === tex) return; // a material shared by several parts: once
-    tex.wrapS = m.map.wrapS;
-    tex.wrapT = m.map.wrapT;
-    tex.channel = m.map.channel;
-    tex.anisotropy = m.map.anisotropy;
-    m.map.dispose();
-    m.map = tex;
+    // The colour map; on a prop that has only a glow map (the soigneur's crystal, the scutum: litProp() turns it
+    // into their colour later), that one.
+    const slot = m?.map ? 'map' : m?.emissiveMap ? 'emissiveMap' : null;
+    const old = slot && m![slot];
+    if (!m || !slot || !old || old === tex) return; // a material shared by several parts: once
+    tex.wrapS = old.wrapS;
+    tex.wrapT = old.wrapT;
+    tex.channel = old.channel;
+    tex.anisotropy = old.anisotropy;
+    old.dispose();
+    m[slot] = tex;
     m.needsUpdate = true;
   });
 }
