@@ -72,7 +72,7 @@ export class GroupGame {
     // Calling the host again after a cut: watchNet counts it down.
     if (status === 'connecting' && this.netStarted) return;
     if (status === 'reconnecting') {
-      this.cutSince = performance.now();
+      this.cutSince ||= performance.now();
       this.linkedAt = 0;
       return; // watchNet says it once the cut lasts
     }

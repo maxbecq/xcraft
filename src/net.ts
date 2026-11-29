@@ -206,7 +206,7 @@ export class Lockstep {
     if (now - this.pinged >= 1000) {
       this.pinged = now;
       this.pings.push(now);
-      if (this.pings.length > 8) this.pings.shift();
+      if (this.pings.length > MAX_PINGS) this.pings.shift();
       this.send({ p: now, a: this.missing });
     }
     // An honest other side confirms our orders within its delay (it cannot play on without them): this many
@@ -223,6 +223,7 @@ export class Lockstep {
   reconnected(): void {
     const now = this.now();
     this.heard = now;
+    if (this.unacked.size > MAX_UNACKED) return void (this.left = true); // as in poll: never resent in bulk
     for (const [t, u] of this.unacked) this.resend(t, u, now);
   }
 
@@ -394,7 +395,10 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
   const attach = (c: DataConnection) => {
     if (player === 0 && them === null) knocked ||= performance.now();
     c.on('open', () => sendOn(c, { hi: me, v: VERSION } satisfies Message));
+    const rate = new Rate();
     c.on('data', (d) => {
+      // A flood: the channel goes (an honest page sends a few dozen messages a second).
+      if (rate.over(performance.now())) return drop(c);
       if (!isRecord(d)) return;
       const m = d;
       if ('hi' in m) {
@@ -462,7 +466,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     gone = true;
     onStatus('go', taken);
   };
-  let ticked = performance.now();
+  const quiet = new Quiet();
   const stop = every(250, () => {
     // The guest: no go-ahead in time, the host has given up (its `nogo` lost): no rematch, we stay.
     if (taken && !gone && performance.now() - takenAt > GUEST_WAITS_MS) {
@@ -472,11 +476,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     }
     if (status === 'left' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
-    // This page itself was held up (a loaded machine): what came meanwhile is still to be read, the silence counts from now.
-    const tick = performance.now();
-    if (tick - ticked > 1500) lock.heard = tick;
-    ticked = tick;
-    if (conn && performance.now() - lock.heard > SILENCE_MS) drop(conn);
+    if (conn && quiet.cut(lock.heard, performance.now())) drop(conn);
     if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
     // Never connected after a while of calling, or of a guest knocking: the network is in the way.
     if (them === null && !blamed && ((player === 1 && peer.open && blamesNetwork(performance.now(), began, missingAt)) || (player === 0 && knocked && performance.now() - knocked > DIRECT_MS))) {
@@ -571,6 +571,41 @@ const peerId = (room: string) => `xcraft-game-${room}`;
 const WINDOW = 8 * MAX_DELAY;
 /** Our orders left unconfirmed past this many ticks' worth: the other side is not playing honestly (Lockstep.poll). */
 export const MAX_UNACKED = 2 * WINDOW;
+/** Our pings remembered, for their echoes: a minute's worth (an echo older than that is not taken anyway). */
+export const MAX_PINGS = 64;
+
+/**
+ * The watch on the other side's silence. A link is cut when nothing came for SILENCE_MS, seen on a few watches in
+ * a row: a page held up itself (a loaded machine, a hidden tab) finds what came meanwhile only once it runs again,
+ * so one late watch alone never cuts; a real silence still does, however slowly the watch comes round.
+ */
+/** Messages one side may send in a second: far above an honest page's (a few dozen). */
+const MAX_RATE = 400;
+/** Counts a channel's messages by the second: true once it floods. */
+export class Rate {
+  private since = -Infinity;
+  private n = 0;
+  over(now: number): boolean {
+    if (now - this.since >= 1000) {
+      this.since = now;
+      this.n = 0;
+    }
+    return ++this.n > MAX_RATE;
+  }
+}
+
+export class Quiet {
+  private last = NaN;
+  private same = 0;
+  /** Called at each watch, with when the other side was last heard. */
+  cut(heard: number, now: number): boolean {
+    if (heard !== this.last) {
+      this.last = heard;
+      this.same = 0;
+    } else this.same++;
+    return now - heard > SILENCE_MS && this.same >= 3;
+  }
+}
 /** Orders in one tick: well above anything a player can give. */
 const MAX_ORDERS = 64;
 

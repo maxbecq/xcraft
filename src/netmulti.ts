@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { commandOk, DIRECT_MS, every, int, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, SILENCE_MS, START, VERSION } from './net';
+import { commandOk, DIRECT_MS, every, int, MAX_PINGS, MAX_UNACKED, Quiet, Rate, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -48,7 +48,14 @@ const MAX_WAITING = 512;
 export const HOST_STALL_MS = 90_000;
 
 const encoder = new TextEncoder();
-const bytes = (v: unknown) => encoder.encode(JSON.stringify(v)).length;
+/** A value's size as JSON; one that cannot be written out (nested too deep) counts as too big for anything. */
+const bytes = (v: unknown) => {
+  try {
+    return encoder.encode(JSON.stringify(v)).length;
+  } catch {
+    return Infinity;
+  }
+};
 
 /** One tick's orders as the host sealed them, and the seats handed to an AI from that tick on. */
 export interface Bundle {
@@ -89,8 +96,9 @@ const nonceOk = (v: unknown): v is string => typeof v === 'string' && /^[a-z0-9]
  * Proof of a seat's key for a challenge, without the key: each side proves it holds it on the other's challenge (`side`
  * keeps the two proofs apart), so neither a page squatting the code nor a stranger ever learns it.
  */
-export async function proof(key: string, challenge: string, side: 'h' | 'g'): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', encoder.encode(`xcraft-groupe:${side}:${key}:${challenge}`));
+export async function proof(key: string, challenge: string, side: 'h' | 'g', guest: string): Promise<string> {
+  // With the guest's own address at the introduction server: a proof passed on by a page in between is for another address.
+  const d = await crypto.subtle.digest('SHA-256', encoder.encode(`xcraft-groupe:${side}:${key}:${challenge}:${guest}`));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -165,7 +173,14 @@ function rejecter(): { count: number; reject: (why: string, m: unknown) => void 
   const r = {
     count: 0,
     reject: (why: string, m: unknown) => {
-      if (++r.count <= 5) console.warn(`Message ignoré (${why}) :`, JSON.stringify(m)?.slice(0, 200));
+      if (++r.count > 5) return;
+      let text = '(illisible)';
+      try {
+        text = JSON.stringify(m)?.slice(0, 200);
+      } catch {
+        // nested too deep to be written out
+      }
+      console.warn(`Message ignoré (${why}) :`, text);
     },
   };
   return r;
@@ -242,12 +257,6 @@ export class Hub {
   /** Whether `seat` is still played from another page. */
   has(seat: number): boolean {
     return this.guests.has(seat);
-  }
-  /** This page was held up a while: nobody's silence nor wait is counted from before. */
-  grace(): void {
-    const now = this.now();
-    for (const g of this.guests.values()) g.heard = now;
-    for (const seat of this.blocked.keys()) this.blocked.set(seat, now);
   }
   heardOf(seat: number): number {
     return this.guests.get(seat)?.heard ?? -Infinity;
@@ -528,22 +537,26 @@ export class Spoke {
     if (now - this.pinged >= 1000) {
       this.pinged = now;
       this.pings.push(now);
-      if (this.pings.length > 8) this.pings.shift();
+      if (this.pings.length > MAX_PINGS) this.pings.shift();
       this.send({ p: now, a: this.missing });
     }
     // A host that never confirms our orders (an honest one does within its delay): the match with it is over.
-    if (this.unacked.size > 2 * WINDOW) {
+    if (this.unacked.size > MAX_UNACKED) {
       this.ended ??= 'host-left';
       return;
     }
     const late = Math.max(250, 1.5 * Math.max(0, ...this.trips));
-    for (const [t, u] of this.unacked) if (now - u.at > late) this.resend(t, u, now);
+    // A few dozen a pass (as the host does): the rest on the next ones.
+    let n = 0;
+    for (const [t, u] of this.unacked) if (now - u.at > late && n++ < 64) this.resend(t, u, now);
   }
 
   reconnected(): void {
     const now = this.now();
     this.heard = now;
-    for (const [t, u] of this.unacked) this.resend(t, u, now);
+    if (this.unacked.size > MAX_UNACKED) return void (this.ended ??= 'host-left'); // as in poll: never resent in bulk
+    for (const u of this.unacked.values()) u.at = -Infinity; // all due: poll sends them, a few dozen a pass
+    this.poll();
     for (const p of this.prints) this.send(p);
   }
 
@@ -552,9 +565,6 @@ export class Spoke {
     this.send({ t, c: u.c, a: this.missing });
   }
 }
-
-/** Whether the watch (every 250 ms) came so late that this page was held up meanwhile. */
-export const stalled = (last: number, now: number) => now - last > 1500;
 
 export type GroupStatus = 'connecting' | 'connected' | 'reconnecting' | 'ended' | 'error';
 const OTHER_VERSION = "L'hôte a une autre version du jeu : rechargez la page (tous).";
@@ -589,15 +599,24 @@ export function connectGroup(
   let hostPage = '';
   /** A guest's call that found nobody: closed, and called again soon (set below). */
   let unavailable = () => {};
+  /** A guest's call is open (set below). */
+  let linking = () => false;
+  /** The host's name was got at the introduction server. */
+  let opened = false;
   peer.on('error', (e) => {
     if (e.type === 'peer-unavailable') unavailable();
+    // The host's name taken while it was away from the introduction server, the match under way: its channels are
+    // its guests' still, the match goes on (no new guest call can come in meanwhile).
+    if (e.type === 'unavailable-id' && opened) return;
     if (e.type === 'unavailable-id') set('error', 'Ce code de partie est déjà pris.');
     else if (e.type === 'invalid-id') set('error', 'Code de partie invalide : vérifiez le lien.');
     else if (e.type === 'browser-incompatible') set('error', 'Ce navigateur ne permet pas le jeu en ligne.');
     // Never found: given up after a while. Once in the match, a host not answering is a cut: watched by the match (netgroupui).
-    else if (e.type === 'peer-unavailable' && !hostPage && performance.now() - began > FIND_MS) set('error', "L'hôte de la partie est introuvable.");
-    else if (e.type === 'peer-unavailable' && !hostPage) set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
-    else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) set(status, NO_SERVER);
+    // (Not while a call is open, proving itself: the word may be an older call's, come late.)
+    else if (e.type === 'peer-unavailable' && !hostPage && !linking() && performance.now() - began > FIND_MS) set('error', "L'hôte de la partie est introuvable.");
+    else if (e.type === 'peer-unavailable' && !hostPage && !linking()) set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
+    // Said only while looking for the match: later, the link's own state (cut, back) tells what matters.
+    else if (status === 'connecting' && ['network', 'server-error', 'socket-error', 'socket-closed'].includes(e.type)) set('connecting', NO_SERVER);
   });
   let stop: () => void;
   /** This page: the host's, which its guests stay with; a guest's, which the host takes back on its seat. */
@@ -618,11 +637,17 @@ export function connectGroup(
     /** The number of each seat's channel in use (channels are numbered as they come): an older one never displaces it. */
     const bound = new Map<number, number>();
     let channels = 0;
-    peer.on('open', () => set('connected'));
+    peer.on('open', () => {
+      opened = true;
+      set('connected');
+    });
     peer.on('connection', (c) => {
       const number = ++channels;
       // A channel that never proves its seat goes.
       const lapse = setTimeout(() => seatOf(c) === undefined && c.close(), 8000);
+      const rate = new Rate();
+      /** The guest's proof was read (one a channel). */
+      let answered = false;
       /** The seat this channel asks for, its page, and our challenge to it. */
       let asked: { seat: number; page: string; ch: string } | null = null;
       const refuse = (no: NoWhy) => {
@@ -632,7 +657,8 @@ export function connectGroup(
       c.on('data', (d) => {
         if (!fits(d)) return;
         const s = seatOf(c);
-        if (s !== undefined) return hub.receive(s, d);
+        // A flood from a seat taken in: the seat is let go.
+        if (s !== undefined) return rate.over(performance.now()) ? hub.drop(s, 'late') : hub.receive(s, d);
         if ('hi' in d && !asked) {
           if (d.v !== VERSION) return refuse('version');
           if (typeof d.hi !== 'string' || !/^[a-z0-9]{1,40}$/.test(d.hi) || !nonceOk(d.n) || !int(d.seat) || !keyOk(keys[d.seat])) return refuse('seat');
@@ -643,14 +669,15 @@ export function connectGroup(
           // from this channel before. Then a seat let go says why (its `out` may have been lost), one held by another
           // page says so, and otherwise the guest proves the key in turn.
           const page = d.hi;
-          void proof(keys[want], d.n as string, 'h').then((pf) => {
+          void proof(keys[want], d.n as string, 'h', c.peer).then((pf) => {
             sendOn(c, { ch, pf } satisfies GroupMessage);
             if (!hub.has(want)) refuse(hub.outWhy(want) ?? 'seat');
             else if (pages.has(want) && pages.get(want) !== page) refuse('taken');
           });
-        } else if ('pr' in d && asked && typeof d.pr === 'string') {
+        } else if ('pr' in d && asked && !answered && typeof d.pr === 'string') {
           const a = asked;
-          void proof(keys[a.seat], a.ch, 'g').then((want) => {
+          answered = true;
+          void proof(keys[a.seat], a.ch, 'g', c.peer).then((want) => {
             if (!c.open) return;
             if (d.pr !== want || !hub.has(a.seat) || (pages.has(a.seat) && pages.get(a.seat) !== a.page)) return refuse('seat');
             // Proven. An older channel finishing late never displaces a newer one in use for the seat.
@@ -674,17 +701,19 @@ export function connectGroup(
       c.on('close', gone);
       c.on('error', gone);
     });
-    let ticked = performance.now();
+    /** Each linked seat's silence watch (net.ts Quiet), new with each channel. */
+    const quiets = new Map<DataConnection, Quiet>();
     stop = every(250, () => {
       if (peer.disconnected && !peer.destroyed) peer.reconnect();
-      // This page itself was held up: the guests' messages are still to be read, their silence counts from now.
-      if (stalled(ticked, (ticked = performance.now()))) hub.grace();
+      for (const c of quiets.keys()) if (![...conns.values()].includes(c)) quiets.delete(c);
       // A guest silent for a while: its channel is taken as cut (it calls again; the wait for its orders goes on).
-      for (const [s, c] of conns)
-        if (performance.now() - hub.heardOf(s) > SILENCE_MS) {
+      for (const [s, c] of conns) {
+        if (!quiets.has(c)) quiets.set(c, new Quiet());
+        if (quiets.get(c)!.cut(hub.heardOf(s), performance.now())) {
           conns.delete(s);
           c.close();
         }
+      }
       hub.poll();
     });
     return {
@@ -709,6 +738,7 @@ export function connectGroup(
   unavailable = () => {
     pending = false;
   };
+  linking = () => !!calling?.open;
   const spoke = new Spoke(seat, seats, humans, (m) => sendOn(conn, m));
   const drop = (c: DataConnection) => {
     if (c === calling) pending = false;
@@ -740,8 +770,10 @@ export function connectGroup(
     /** Messages waiting to be read (a burst during a slow check is cut off); the channel closed: nothing more is read. */
     let waiting = 0;
     let dead = false;
+    const rate = new Rate();
     c.on('data', (d) => {
       if (dead || !fits(d)) return;
+      if (rate.over(performance.now())) return c.close();
       if (++waiting > MAX_WAITING) return c.close();
       queue = queue.then(() => read(d)).catch(() => c.close()).finally(() => waiting--);
     });
@@ -750,8 +782,8 @@ export function connectGroup(
       if ('ch' in d) {
         if (proven || !nonceOk(d.ch) || typeof d.pf !== 'string') return;
         // Not the seat's key: a page squatting the code, not our host. Nothing of ours goes to it.
-        if (d.pf !== (await proof(key, n, 'h'))) return c.close();
-        const pr = await proof(key, d.ch, 'g');
+        if (d.pf !== (await proof(key, n, 'h', peer.id))) return c.close();
+        const pr = await proof(key, d.ch, 'g', peer.id);
         if (dead) return;
         proven = true;
         sendOn(c, { pr } satisfies GroupMessage);
@@ -793,14 +825,11 @@ export function connectGroup(
     c.on('error', gone);
   };
   peer.on('open', dial);
-  let ticked = performance.now();
+  const quiet = new Quiet();
   stop = every(250, () => {
     if (status === 'ended' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
-    // This page itself was held up (a loaded machine, a frozen tab): what came meanwhile is still to be read, so
-    // the silence is counted from now, not held against the host.
-    if (stalled(ticked, (ticked = performance.now()))) spoke.heard = ticked;
-    if (conn && performance.now() - spoke.heard > SILENCE_MS) drop(conn);
+    if (conn && quiet.cut(spoke.heard, performance.now())) drop(conn);
     // Called again a while after a call failed; one still under way is given longer (a slow network takes seconds).
     if (!conn && peer.open && performance.now() - dialed > (pending ? 12_000 : 3000)) dial();
     if (!conn && !hostPage && performance.now() - began > DIRECT_MS && status === 'connecting') set('connecting', NO_DIRECT);
@@ -841,7 +870,7 @@ export interface GroupGo {
 }
 export const SEAT_CONTROLS = ['host', 'net', 'easy', 'normal', 'hard', 'none'];
 /** Host to guest: `v` its build, `setup` with `you` (the guest's seat, -1: none free), `go` the match, `full` no room. Guest to host: `hi`, `camp`, `went`. */
-export type GroupLobbyMessage = { v: string; host?: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string } | { camp: string } | { went: number };
+export type GroupLobbyMessage = { v: string; host?: string; pub?: string; sig?: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string; n?: string } | { camp: string } | { went: number };
 
 const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
 /** A waiting room's message, checked for shape (either way). */
@@ -853,10 +882,11 @@ export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage
     return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,3}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && keyOk(g.key) && int(m.id);
   }
   if ('full' in m) return m.full === 1;
-  if ('hi' in m) return typeof m.hi === 'string' && /^[a-z0-9]{1,40}$/.test(m.hi) && typeof m.v === 'string';
+  if ('hi' in m) return typeof m.hi === 'string' && /^[a-z0-9]{1,40}$/.test(m.hi) && typeof m.v === 'string' && (m.n === undefined || nonceOk(m.n));
   if ('camp' in m) return id(m.camp);
   if ('went' in m) return int(m.went);
-  if ('v' in m) return typeof m.v === 'string' && (m.host === undefined || nonceOk(m.host));
+  const b64 = (v: unknown) => v === undefined || (typeof v === 'string' && v.length <= 200 && /^[A-Za-z0-9+/=]*$/.test(v));
+  if ('v' in m) return typeof m.v === 'string' && (m.host === undefined || nonceOk(m.host)) && b64(m.pub) && b64(m.sig);
   return false;
 }
 
@@ -865,6 +895,59 @@ export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage
  * each by its page id); a guest calls the host and keeps calling after a cut. Messages are checked (groupLobbyOk) before
  * `message` hears them; a guest only hears the host once it said the same build.
  */
+/** Each room's host page as this page first met it: kept across a « Réessayer », until this page is reloaded. */
+const roomHosts = new Map<string, string>();
+
+/*
+ * The host's print. A room's code alone names no one: any page may open it. The host's page has a key pair of its own
+ * (ECDSA P-256); the invitation link carries the print of its public key (`&h=`), and the host signs each guest's
+ * challenge: a guest come by the link takes as its host only the page holding that key. A code typed by hand has no
+ * print: the guest is told its host is not checked.
+ */
+const ALG = { name: 'ECDSA', namedCurve: 'P-256' } as const;
+const SIG = { name: 'ECDSA', hash: 'SHA-256' } as const;
+const toB64 = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b)));
+const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const printOf = async (pub: BufferSource) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', pub))].slice(0, 8).map((b) => b.toString(16).padStart(2, '0')).join('');
+const signed = (room: string, n: string, guest: string) => encoder.encode(`xcraft-salon:${room}:${n}:${guest}`);
+/** A print read from a link (`&h=…`), or null. */
+export function readPrint(text: string): string | null {
+  return /[?&]h=([0-9a-f]{16})(?![0-9a-f])/i.exec(text)?.[1].toLowerCase() ?? null;
+}
+/** The host page's key pair for `room`, kept for the tab (a reload of the waiting room keeps its link good). */
+async function hostIdentity(room: string): Promise<{ pub: string; print: string; sign: (n: string, guest: string) => Promise<string> }> {
+  const at = `xcraft.groupe.hote.${room}`;
+  let pair: CryptoKeyPair | null = null;
+  try {
+    const kept = JSON.parse(sessionStorage.getItem(at) ?? 'null');
+    if (kept) pair = { privateKey: await crypto.subtle.importKey('jwk', kept.d, ALG, true, ['sign']), publicKey: await crypto.subtle.importKey('jwk', kept.q, ALG, true, ['verify']) };
+  } catch {
+    // none kept, or unreadable: a new one
+  }
+  if (!pair) {
+    pair = await crypto.subtle.generateKey(ALG, true, ['sign', 'verify']);
+    try {
+      sessionStorage.setItem(at, JSON.stringify({ d: await crypto.subtle.exportKey('jwk', pair.privateKey), q: await crypto.subtle.exportKey('jwk', pair.publicKey) }));
+    } catch {
+      // not kept: a reload of the waiting room makes a new link
+    }
+  }
+  const raw = await crypto.subtle.exportKey('raw', pair.publicKey);
+  const key = pair.privateKey;
+  return { pub: toB64(raw), print: await printOf(raw), sign: async (n, guest) => toB64(await crypto.subtle.sign(SIG, key, signed(room, n, guest))) };
+}
+/** Whether `pub` is the key of `print`, and `sig` its signature of this guest's challenge. */
+export async function hostProven(print: string, room: string, n: string, guest: string, pub: unknown, sig: unknown): Promise<boolean> {
+  try {
+    if (typeof pub !== 'string' || typeof sig !== 'string') return false;
+    const raw = fromB64(pub);
+    if ((await printOf(raw)) !== print) return false;
+    return await crypto.subtle.verify(SIG, await crypto.subtle.importKey('raw', raw, ALG, false, ['verify']), fromB64(sig), signed(room, n, guest));
+  } catch {
+    return false;
+  }
+}
+
 export function openGroupLobby(
   room: string,
   host: boolean,
@@ -874,8 +957,11 @@ export function openGroupLobby(
     leave?: (page: string) => void;
     message: (page: string, m: GroupLobbyMessage) => void;
   },
-): { send: (page: string, m: GroupLobbyMessage) => void; close: () => void } {
+  /** A guest's: the host's print from the invitation link (none: a code typed by hand, the host is not checked). */
+  print: string | null = null,
+): { send: (page: string, m: GroupLobbyMessage) => void; close: () => void; print: Promise<string> } {
   const lobbyId = `xcraft-glob-${room}`;
+  const identity = host ? hostIdentity(room) : null;
   const peer = host ? new Peer(lobbyId) : new Peer();
   const began = performance.now();
   const conns = new Map<string, DataConnection>();
@@ -892,34 +978,50 @@ export function openGroupLobby(
   let conn: DataConnection | null = null;
   let calledAt = 0;
   /** The host page this guest first met in the room: another page opening the same code later is not its room. */
-  let hostPage = '';
-  const OTHER_ROOM = "Ce salon a été rouvert par une autre page que celle de votre hôte : demandez-lui le lien à nouveau, puis Réessayer.";
+  let hostPage = roomHosts.get(room) ?? '';
+  const NOT_HOST = "La page qui tient ce salon n'est pas celle de votre hôte (son lien ne correspond pas) : demandez-lui un nouveau lien.";
+  const OTHER_ROOM = "Ce salon a été rouvert par une autre page que celle de votre hôte. Si c'est bien lui (sa page rechargée), rechargez la vôtre pour le rejoindre.";
   const dial = () => {
     if (conn?.open || peer.destroyed || !peer.open) return;
     conn?.close();
     calledAt = performance.now();
     const c = (conn = peer.connect(lobbyId, { reliable: true, serialization: 'json' }));
     let checked = false;
-    c.on('open', () => sendOn(c, { hi: me, v: VERSION } satisfies GroupLobbyMessage));
+    /** Our challenge to the host, signed by it when we hold its print. */
+    const n = nonce();
+    c.on('open', () => {
+      sendOn(c, { hi: me, v: VERSION, n } satisfies GroupLobbyMessage);
+      // A host page that never says its build (stuck, or not a game page): called again.
+      setTimeout(() => !checked && c === conn && c.close(), 8000);
+    });
+    // One message after the other, the signature's check (asynchronous) included.
+    let queue = Promise.resolve();
+    let waiting = 0;
     c.on('data', (d) => {
       if (c !== conn || !isRecord(d) || bytes(d) >= MAX_MESSAGE || !groupLobbyOk(d)) return;
+      if (++waiting > 64) return c.close();
+      queue = queue.then(() => read(d)).catch(() => c.close()).finally(() => waiting--);
+    });
+    const read = async (d: GroupLobbyMessage) => {
+      if (c !== conn) return;
       if ('v' in d && !('hi' in d)) {
-        if (d.v !== VERSION) {
+        if (checked) return;
+        const refuse = (why: string) => {
+          if (c !== conn) return;
           conn = null;
           c.close();
-          return on.status('error', OTHER_VERSION);
-        }
-        if (!d.host || (hostPage && d.host !== hostPage)) {
-          conn = null;
-          c.close();
-          return on.status('error', OTHER_ROOM);
-        }
-        hostPage = d.host;
+          on.status('error', why);
+        };
+        if (d.v !== VERSION) return refuse(OTHER_VERSION);
+        // Come by the link: only the page holding the key of its print. By the code alone: the first page met.
+        if (print ? !(await hostProven(print, room, n, peer.id, d.pub, d.sig)) : !d.host || (hostPage && d.host !== hostPage)) return refuse(print ? NOT_HOST : OTHER_ROOM);
+        if (c !== conn) return;
+        if (!print) roomHosts.set(room, (hostPage = d.host!));
         checked = true;
-        return on.status('here');
+        return on.status('here', print ? undefined : 'unchecked');
       }
       if (checked) on.message('host', d);
-    });
+    };
     const gone = () => {
       if (c !== conn) return;
       conn = null;
@@ -933,12 +1035,19 @@ export function openGroupLobby(
     peer.on('open', () => on.status('waiting'));
     peer.on('connection', (c) => {
       let page = '';
+      /** Its hello was read (one a channel: each costs a signature). */
+      let greeted = false;
       const lapse = setTimeout(() => !page && c.close(), 8000);
       c.on('data', (d) => {
         if (!isRecord(d) || bytes(d) >= MAX_MESSAGE || !groupLobbyOk(d)) return;
-        if (!page) {
-          if (!('hi' in d)) return;
-          sendOn(c, { v: VERSION, host: me } satisfies GroupLobbyMessage);
+        if (page) return on.message(page, d);
+        if (greeted || !('hi' in d)) return;
+        greeted = true;
+        void identity!.then(async (id) => {
+          // Our build, and our signature of its challenge (a guest come by the link checks it against the link's print).
+          const sig = d.n ? await id.sign(d.n, c.peer) : undefined;
+          if (!c.open) return;
+          sendOn(c, { v: VERSION, host: me, pub: id.pub, sig } satisfies GroupLobbyMessage);
           if (d.v !== VERSION) return void setTimeout(() => c.close(), 500);
           if (conns.has(d.hi) || conns.size >= MAX_SEATS - 1) {
             sendOn(c, { full: 1 } satisfies GroupLobbyMessage);
@@ -947,9 +1056,8 @@ export function openGroupLobby(
           clearTimeout(lapse);
           page = d.hi;
           conns.set(page, c);
-          return on.join?.(page);
-        }
-        on.message(page, d);
+          on.join?.(page);
+        });
       });
       const gone = () => {
         clearTimeout(lapse);
@@ -972,6 +1080,8 @@ export function openGroupLobby(
   }, 1000);
   return {
     send: (page, m) => sendOn(host ? (conns.get(page) ?? null) : conn, m),
+    /** The host's print, for its invitation link ('' on a guest's page). */
+    print: identity ? identity.then((id) => id.print) : Promise.resolve(''),
     close: () => {
       clearInterval(watch);
       peer.destroy();

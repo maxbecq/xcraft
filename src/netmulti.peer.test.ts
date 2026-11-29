@@ -14,6 +14,7 @@ vi.mock('peerjs', () => {
   }
   class Conn extends Emitter {
     open = false;
+    peer = '';
     dataChannel = { readyState: 'connecting' };
     other!: Conn;
     send(m: unknown) {
@@ -55,6 +56,8 @@ vi.mock('peerjs', () => {
       const b = new Conn();
       a.other = b;
       b.other = a;
+      a.peer = id;
+      b.peer = this.id;
       setTimeout(() => {
         const p = all.get(id);
         if (!p || p.destroyed || net.hidden.has(id)) return this.emit('error', { type: 'peer-unavailable' });
@@ -84,6 +87,15 @@ vi.mock('peerjs', () => {
 const { connectGroup, newKey, openGroupLobby } = await import('./netmulti');
 const mock = (await import('peerjs')) as unknown as { default: new (id?: string) => { on: (e: string, f: (...a: unknown[]) => void) => void; destroy: () => void }; net: { delay: number; hidden: Set<string> }; all: Map<string, { conns: { close: () => void }[] }> };
 
+const realTimeout = setTimeout; // taken before the clock is faked
+/** The clock on `ms`, letting real work off the main thread (key pairs, signatures) come back in between. */
+async function run(ms: number): Promise<void> {
+  for (let t = 0; t < ms; t += 100) {
+    await vi.advanceTimersByTimeAsync(100);
+    await new Promise((r) => realTimeout(r, 0));
+  }
+}
+
 describe('group game connections', () => {
   beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] }));
   afterEach(() => {
@@ -107,7 +119,7 @@ describe('group game connections', () => {
     });
     const seen: string[] = [];
     const guest = connectGroup(1, 'PQRSTU', [0, 1], 2, ['', key], (s) => seen.push(s));
-    await vi.advanceTimersByTimeAsync(3000);
+    await run(3000);
     expect(got.length).toBeGreaterThan(0);
     expect(got.some((m) => m.includes(key) || m.includes('"pr"'))).toBe(false);
     // Its `ok`, unproven, is not taken: no match with it.
@@ -125,11 +137,11 @@ describe('group game connections', () => {
     });
     const seen: string[] = [];
     const guest = connectGroup(1, 'JKMNP4', [0, 1], 2, ['', key], (s) => seen.push(s));
-    await vi.advanceTimersByTimeAsync(4000);
+    await run(4000);
     expect(seen).not.toContain('error');
     squat.destroy();
     const host = connectGroup(0, 'JKMNP4', [0, 1], 2, ['', key], () => {});
-    await vi.advanceTimersByTimeAsync(8000);
+    await run(8000);
     expect(seen).toContain('connected');
     for (const x of [host, guest]) x.leave();
   });
@@ -138,14 +150,58 @@ describe('group game connections', () => {
     const first = openGroupLobby('QRSTU5', true, { status: () => {}, message: () => {} });
     const seen: string[] = [];
     const guest = openGroupLobby('QRSTU5', false, { status: (s) => seen.push(s), message: () => {} });
-    await vi.advanceTimersByTimeAsync(2000);
+    await run(2000);
     expect(seen).toContain('here');
     first.close();
-    await vi.advanceTimersByTimeAsync(500);
+    await run(500);
     const second = openGroupLobby('QRSTU5', true, { status: () => {}, message: () => {} });
-    await vi.advanceTimersByTimeAsync(6000);
+    await run(6000);
     expect(seen.at(-1)).toBe('error');
-    for (const x of [second, guest]) x.close();
+    // « Réessayer » opens the room again on the guest's page: still not its host's.
+    guest.close();
+    const again: string[] = [];
+    const retry = openGroupLobby('QRSTU5', false, { status: (s) => again.push(s), message: () => {} });
+    await run(3000);
+    expect(again).not.toContain('here');
+    expect(again).toContain('error');
+    for (const x of [second, retry]) x.close();
+  });
+
+  it('a waiting room whose host page never says its build is called again, not waited on for ever', async () => {
+    let calls = 0;
+    const mute = new mock.default('xcraft-glob-VWXYZ6');
+    mute.on('connection', () => calls++);
+    const guest = openGroupLobby('VWXYZ6', false, { status: () => {}, message: () => {} });
+    await run(25_000);
+    expect(calls).toBeGreaterThanOrEqual(2);
+    guest.close();
+    mute.destroy();
+  });
+
+  it('a guest come by the link takes as host only the page holding the key of the link’s print', async () => {
+    const host = openGroupLobby('BCDEF7', true, { status: () => {}, message: () => {} });
+    const print = await host.print;
+    expect(print).toMatch(/^[0-9a-f]{16}$/);
+    const seen: string[] = [];
+    const guest = openGroupLobby('BCDEF7', false, { status: (s, d) => seen.push(d ? `${s}:${d}` : s), message: () => {} }, print);
+    await run(2000);
+    expect(seen).toContain('here');
+    guest.close();
+    host.close();
+    await run(500);
+    // Another page opens the same code: it has another key, the link's print is not its own.
+    const other = openGroupLobby('BCDEF7', true, { status: () => {}, message: () => {} });
+    const again: string[] = [];
+    const back = openGroupLobby('BCDEF7', false, { status: (s) => again.push(s), message: () => {} }, print);
+    await run(3000);
+    expect(again).not.toContain('here');
+    expect(again).toContain('error');
+    // By the code alone, the same page is taken, and the guest told its host is not checked.
+    const typed: string[] = [];
+    const byCode = openGroupLobby('BCDEF7', false, { status: (s, d) => typed.push(d ? `${s}:${d}` : s), message: () => {} });
+    await run(3000);
+    expect(typed).toContain('here:unchecked');
+    for (const x of [other, back, byCode]) x.close();
   });
 
   it('waits for a slow call rather than calling again over it', async () => {
@@ -154,7 +210,7 @@ describe('group game connections', () => {
     const host = connectGroup(0, 'VWXYZ2', [0, 1], 2, keys, () => {});
     const seen: string[] = [];
     const guest = connectGroup(1, 'VWXYZ2', [0, 1], 2, keys, (s) => seen.push(s));
-    await vi.advanceTimersByTimeAsync(20_000);
+    await run(20_000);
     expect(seen).toContain('connected');
     for (const x of [host, guest]) x.leave();
   });
@@ -164,13 +220,13 @@ describe('group game connections', () => {
     const host = connectGroup(0, 'ABC234', [0, 1], 2, keys, () => {});
     const seen: string[] = [];
     const guest = connectGroup(1, 'ABC234', [0, 1], 2, keys, (s, d) => seen.push(d ? `${s}:${d}` : s));
-    await vi.advanceTimersByTimeAsync(62_000);
+    await run(62_000);
     // The channel cut, and the introduction server not finding the host for a few seconds.
     mock.net.hidden.add('xcraft-groupe-ABC234');
     for (const c of mock.all.get('xcraft-groupe-ABC234')!.conns) c.close();
-    await vi.advanceTimersByTimeAsync(8000);
+    await run(8000);
     mock.net.hidden.clear();
-    await vi.advanceTimersByTimeAsync(20_000);
+    await run(20_000);
     expect(seen.some((s) => s.startsWith('error'))).toBe(false);
     expect(seen.filter((s) => s === 'connected').length).toBeGreaterThanOrEqual(2);
     for (const x of [host, guest]) x.leave();
@@ -179,11 +235,11 @@ describe('group game connections', () => {
   it('tells a page coming back to a seat let go why it was', async () => {
     const keys = ['', newKey()];
     const host = connectGroup(0, 'DEFGH5', [0, 1], 2, keys, () => {});
-    await vi.advanceTimersByTimeAsync(100);
+    await run(100);
     (host.lock as unknown as { drop: (s: number, w: string) => void }).drop(1, 'desync');
     const seen: string[] = [];
     const guest = connectGroup(1, 'DEFGH5', [0, 1], 2, keys, (s, d) => seen.push(d ? `${s}:${d}` : s));
-    await vi.advanceTimersByTimeAsync(3000);
+    await run(3000);
     expect(seen).toContain('ended:desync');
     for (const x of [host, guest]) x.leave();
   });
@@ -194,11 +250,11 @@ describe('group game connections', () => {
     const seen: string[] = [];
     // With another seat's key: its proof does not check out, it is never let in.
     const intruder = connectGroup(2, 'ABCDEF', [0, 1, 2], 3, ['', '', keys[1]], (s) => seen.push(s));
-    await vi.advanceTimersByTimeAsync(2000);
+    await run(2000);
     expect(seen).not.toContain('connected');
     const ok: string[] = [];
     const guest = connectGroup(2, 'ABCDEF', [0, 1, 2], 3, keys.map((k, i) => (i === 2 ? k : '')), (s) => ok.push(s));
-    await vi.advanceTimersByTimeAsync(2000);
+    await run(2000);
     expect(ok).toContain('connected');
     for (const x of [host, intruder, guest]) x.leave();
   });
@@ -208,14 +264,14 @@ describe('group game connections', () => {
     const first = connectGroup(0, 'GHJKMN', [0, 1], 2, keys, () => {});
     const seen: string[] = [];
     const guest = connectGroup(1, 'GHJKMN', [0, 1], 2, keys, (s, d) => seen.push(d ? `${s}:${d}` : s));
-    await vi.advanceTimersByTimeAsync(2000);
+    await run(2000);
     expect(seen).toContain('connected');
     // The host's page goes without a word (a crash), and the same address is opened again.
     (first.lock as unknown as { bye: () => void }).bye = () => {};
     first.leave();
-    await vi.advanceTimersByTimeAsync(500);
+    await run(500);
     const second = connectGroup(0, 'GHJKMN', [0, 1], 2, keys, () => {});
-    await vi.advanceTimersByTimeAsync(10_000);
+    await run(10_000);
     expect(seen).toContain('ended:host-left');
     for (const x of [second, guest]) x.leave();
   });

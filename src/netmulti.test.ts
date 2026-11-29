@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import type { Faction } from './data';
 import { START } from './net';
-import { groupLobbyOk, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
+import { groupLobbyOk, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
 import { createMatch } from './sim/setup';
 import type { Command } from './sim/world';
@@ -162,7 +162,7 @@ describe('group lockstep, a host and its guests', () => {
     spoke.check(100, 7);
     sent.length = 0;
     spoke.reconnected();
-    expect(sent).toEqual([{ h: 100, v: 7 }]);
+    expect(sent.filter((m) => 'h' in m)).toEqual([{ h: 100, v: 7 }]);
   });
 
   it('a guest makes an AI once per seat, and never for the host', () => {
@@ -217,6 +217,27 @@ describe('group lockstep, a host and its guests', () => {
     expect(spoke.rejected).toBe(2);
     expect(spoke.heard).toBe(0);
     expect(spoke.ended).toBeNull();
+  });
+
+  it('a message nested too deep to be written out is refused, not thrown on', () => {
+    let deep: unknown = 1;
+    for (let i = 0; i < 120_000; i++) deep = [deep];
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    expect(() => hub.receive(1, { p: 1, deep })).not.toThrow();
+    expect(hub.rejected).toBe(1);
+  });
+
+  it('a guest back on a new channel sends its unconfirmed orders a few dozen at a time', () => {
+    let now = 0;
+    const sent: GroupMessage[] = [];
+    const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => now);
+    for (let t = 0; t < 200; t++) {
+      if (t >= START) spoke.receive({ T: t, c: [], ai: [], a: START });
+      if (spoke.ready(t)) spoke.step(t, []);
+    }
+    sent.length = 0;
+    spoke.reconnected();
+    expect(sent.filter((m) => 't' in m).length).toBe(64);
   });
 
   it('refuses messages too big or not quite of their kind', () => {
@@ -335,6 +356,9 @@ describe('group waiting room messages', () => {
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
     expect(groupLobbyOk({ hi: '', v: 'x' })).toBe(false); // a page with no id would hold a seat for nobody
+    expect(readPrint('https://x/?groupe=ABCDEF&h=0123456789abcdef')).toBe('0123456789abcdef');
+    expect(readPrint('https://x/?groupe=ABCDEF&h=0123')).toBeNull();
+    expect(readPrint('ABCDEF')).toBeNull();
     expect(groupLobbyOk({ camp: 'z' })).toBe(true);
     expect(groupLobbyOk({ camp: '<b>' })).toBe(false);
     expect(groupLobbyOk({ nothing: 1 })).toBe(false);

@@ -16,8 +16,9 @@ const esc = (s: string) => s.replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
  * in on the first free « online » seat and picks its own faction. « Lancer » sends each guest its seat, then every page
  * loads the match. `back`: the way out (the Partie réseau menu).
  */
-export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, back: () => void): void {
-  history.replaceState(null, '', `${location.pathname}?groupe=${room}${host ? '&hote' : ''}`); // a reload comes back here
+export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, back: () => void, print: string | null = null): void {
+  // A reload comes back here (a guest's with its host's print, from the link it came by).
+  history.replaceState(null, '', `${location.pathname}?groupe=${room}${host ? '&hote' : print ? `&h=${print}` : ''}`);
   const last = mapFile(stored('xcraft.map') ?? DEFAULT_MAP);
   const start = last.players.includes(3) && !isImported(last) ? last : mapFile(DEFAULT_MAP);
   const setup: GroupSetup = {
@@ -36,7 +37,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   let status = host ? 'Ouverture du salon…' : 'Connexion au salon…';
   let stuck = false;
   let launching = false;
-  const link = `${location.origin}${location.pathname}?groupe=${room}`;
+  /** The invitation: the room's code and, once made, the print of this host's key (netmulti.ts): only this page is the host to who comes by it. */
+  let link = `${location.origin}${location.pathname}?groupe=${room}`;
   const names: Record<string, string> = Object.fromEntries(Object.entries(FACTIONS).map(([f, d]) => [f, d.name]));
   const options = (all: Record<string, string>, now: string) => Object.entries(all).map(([v, n]) => `<option value="${v}"${v === now ? ' selected' : ''}>${esc(n)}</option>`).join('');
   const count = () => setup.seats.filter((s) => s.control !== 'none').length;
@@ -112,6 +114,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     else location.href = `${location.pathname}${search}#k=${keys.join(',')}`;
   };
   let leaving = false;
+  /** Said to a guest come by the code alone: nothing tells its host's page from another opening the same code. */
+  const UNCHECKED = " (Code saisi sans le lien : l'identité de l'hôte n'est pas vérifiée. Avec son lien complet, elle l'est.)";
   const lobby = openGroupLobby(room, host, {
     status: (s, detail) => {
       stuck = s === 'trouble' || s === 'error';
@@ -119,7 +123,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
         if (s === 'waiting') return share();
         status = detail ?? 'Connexion impossible.';
       } else
-        status = s === 'here' ? "Vous êtes dans le salon. L'hôte lance la partie." : s === 'gone' ? "L'hôte est parti, reconnexion…" : (detail ?? 'Connexion impossible.');
+        status = s === 'here' ? `Vous êtes dans le salon. L'hôte lance la partie.${detail === 'unchecked' ? UNCHECKED : ''}` : s === 'gone' ? "L'hôte est parti, reconnexion…" : (detail ?? 'Connexion impossible.');
       refresh();
     },
     join: (page) => {
@@ -146,7 +150,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
         Object.assign(setup, m.setup);
         you = m.you;
         if (mine && you >= 0) setup.seats[you].faction = mine;
-        status = you < 0 ? 'Plus de place libre pour vous : attendez que l’hôte en ouvre une.' : "Vous êtes dans le salon. L'hôte lance la partie.";
+        status = you < 0 ? 'Plus de place libre pour vous : attendez que l’hôte en ouvre une.' : `Vous êtes dans le salon. L'hôte lance la partie.${print ? '' : UNCHECKED}`;
       } else if ('go' in m && !leaving) {
         // Said back (each resend too, an answer may be lost), then the page goes: the match is the host's from here.
         if (!Object.hasOwn(MAPS, m.go.map)) return void (status = "L'hôte a choisi une carte que votre version du jeu n'a pas : rechargez la page (tous).");
@@ -164,7 +168,14 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       } else if ('go' in m) lobby.send('host', { went: m.id });
       refresh();
     },
-  });
+  }, print);
+
+  if (host)
+    void lobby.print.then((p) => {
+      link += `&h=${p}`;
+      const field = menu.querySelector<HTMLInputElement>('.net-link');
+      if (field) field.value = link;
+    });
 
   /** The host's launch: each guest told its seat until it answers; the host goes once all did (or after a while). */
   const asked = new Map<string, Confirm>();
@@ -238,7 +249,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     else if (launching) return;
     else if (m === 'retry') {
       lobby.close();
-      showGroupLobby(menu, host ? newRoom() : room, host, back);
+      showGroupLobby(menu, host ? newRoom() : room, host, back, print);
     } else if (m === 'back') {
       lobby.close();
       history.replaceState(null, '', location.pathname);

@@ -44,6 +44,7 @@ import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome 
 import { Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
 import { every, readRoom } from './net';
+import { readPrint } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
 import { countMatch, countTitle } from './stats';
 import { SANDBOX_TOOLS, type Controls, fmt, rememberSandbox, saveControls, SCROLL, SCROLL_BASE, toggleFullscreen, wantsFullscreen } from './game/settings';
@@ -654,7 +655,7 @@ if (!ATTRACT) {
   initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField: () => rec.field() });
   const friend = readRoom(params.get('ami') ?? '');
   const group = readRoom(params.get('groupe') ?? '');
-  if (group) showGroup(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), group, params.has('hote'));
+  if (group) showGroup(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), group, params.has('hote'), readPrint(location.search));
   else if (friend) showLobby(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), friend, params.has('hote'));
   else {
     showHome();

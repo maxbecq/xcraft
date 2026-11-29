@@ -23,7 +23,11 @@ guest, and a single place that decides the order of everything.
 
 ## Joining
 
-« Partie réseau » → « Héberger une partie à plusieurs » opens a waiting room with a code and a link (`?groupe=CODE`).
+« Partie réseau » → « Héberger une partie à plusieurs » opens a waiting room with a code and a link
+(`?groupe=CODE&h=PRINT`). `PRINT` is the print of the host page's own key (ECDSA P-256, made for the room): the host
+signs each guest's challenge, and a guest come by the link takes as its host only the page holding that key, never
+another page opening the same code. A code typed by hand has no print: it works, and the guest is told its host is
+not checked.
 The host has seat 1 and sets each other seat: player online, AI (easy, normal, hard) or closed; the factions of the AIs,
 every seat's team, and the map (only maps taking that many players). A guest coming in takes the first free « online »
 seat and picks its own faction. « Lancer » is possible once every online seat is taken; each page then loads the match

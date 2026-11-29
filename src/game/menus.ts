@@ -13,6 +13,7 @@ import { TEAM_COLORS } from '../render/models';
 import { SKIPPED } from '../stats';
 import { fillStorage, storageField } from '../storage';
 import { openReplayFile, playReplay, readReplay, REPLAY_KEY } from './replay';
+import { readPrint } from '../netmulti';
 import { showGroupLobby } from './grouplobby';
 import { encodeSeats } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
@@ -352,7 +353,7 @@ function showJoin(menu: HTMLElement, group = false): void {
   field.focus();
   const go = () => {
     const room = readRoom(field.value, group ? 'GROUPE' : 'AMI');
-    if (room) return group ? showGroupLobby(menu, room, false, () => showNetwork(menu)) : showLobby(menu, room, false);
+    if (room) return group ? showGroupLobby(menu, room, false, () => showNetwork(menu), readPrint(field.value)) : showLobby(menu, room, false);
     error.hidden = false;
     error.textContent = 'Code invalide : six caractères, comme K7QX3M (ou collez le lien).';
   };
@@ -372,8 +373,8 @@ function showJoin(menu: HTMLElement, group = false): void {
  * too. Each picks its own faction, the host the map (it gives the planet); the host starts, and both pages load the match.
  */
 /** A group game's waiting room, from its link (`?groupe=`). */
-export function showGroup(menu: HTMLElement, room: string, host: boolean): void {
-  showGroupLobby(menu, room, host, () => showNetwork(menu));
+export function showGroup(menu: HTMLElement, room: string, host: boolean, print: string | null): void {
+  showGroupLobby(menu, room, host, () => showNetwork(menu), print);
 }
 
 export function showLobby(menu: HTMLElement, room: string, host: boolean): void {
