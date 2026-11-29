@@ -468,3 +468,34 @@ describe('a road lent to a Serf from a tile edge (Codex 122a review 4)', () => {
     runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
   });
 });
+
+describe('roads lent from a tile edge (Codex 122a review 5)', () => {
+  it.each([
+    // Borrowed on to a goal on two tiles: the line to the goal's point checked too, not only to its tile's middle.
+    ['on to a point past a Forge\'s corner', 40, ['forge', 18, 24], [[17.5, 5.5], [20, 7.5]], [[22.5, 26.5], [20, 27.125]], [2, 2, 2, 2]],
+    // A Forge hiding both the lent road's first tile and the tile its search left from: by another the lender touched.
+    ['round a Forge hiding its first tiles', 36, ['forge', 13, 12], [[17, 13], [17, 10.5], [15, 15]], [[31, 30]], [2, 1, 1, 2]],
+    // Two tiles shorter from the cheaper side of a corner: still long enough to lend.
+    ['two tiles shorter from a corner', 36, ['conseil', 3, 15], [[7, 15], [8, 14.5]], [[7, 30], [8, 29.5]], [2, 2, 1, 2]],
+  ] as const)('%s: the same from the four quarter turns, searches as on origin/main', (_, n, [type, bx, by], from, to, main) => {
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find, back } = staged(q, n, [[type, 1, bx, by]], from.map(([x, y]): Placed => ['serf', 0, x, y]));
+      w.step(
+        to.map(([x, y], k) => {
+          const [gx, gy] = turnPoint(Math.round(x * FP), Math.round(y * FP), q, n);
+          return { player: 0, kind: 'move' as const, ids: to.length === 1 ? u.map((e) => e.id) : [u[k].id], x: gx, y: gy };
+        }),
+      );
+      const done = u.map(() => -1);
+      while (w.tick < ticks(20) && done.includes(-1)) {
+        w.step([]);
+        u.forEach((e, k) => {
+          if (done[k] < 0 && !e.order) done[k] = w.tick;
+        });
+      }
+      return { ends: u.map((e) => back(e.x, e.y)), done, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect([r.ends, r.done]).toEqual([runs[0].ends, runs[0].done]);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
+  });
+});

@@ -134,9 +134,10 @@ const STILL = TICK_RATE;
  * in one tick as it has units (18 of them on le-col held a tick 27 to 37 ms): a unit standing within 2 tiles of where
  * a long path searched this tick starts, headed within 3 tiles of where it ends, takes that path instead, when it can
  * walk straight onto its first tile and from its last to its own goal (cliffs and buildings checked as for any step).
- * `goals`: the tiles that will do (a point on a tile's edge, both), (tx, ty) in half tiles the point that settles ties.
+ * `goals`: the tiles that will do (a point on a tile's edge, both), (tx, ty) in half tiles the point that settles ties,
+ * `at` the goal's very point.
  */
-export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = [gy * this.grid.width + gx], tx = 2 * gx + 1, ty = 2 * gy + 1): number[] {
+export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = [gy * this.grid.width + gx], tx = 2 * gx + 1, ty = 2 * gy + 1, at?: readonly [number, number]): number[] {
   const g = this.grid;
   const w = g.width;
   // From every tile the body's point touches, at once (point 122a): on a tile's edge, floor took the one after it, so a
@@ -156,9 +157,30 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
     if (Math.abs(s.px - px) > 5 || Math.abs(s.py - py) > 5 || Math.abs(s.tx - tx) > 7 || Math.abs(s.ty - ty) > 7) continue;
     let lent = s.tiles;
     if (!g.lineWalkable(e.x, e.y, ...centre(lent[0]))) {
-      // Lent from an edge: by the tile its search left from too, past a corner its first tile hides (Codex 122a review 4).
-      if (s.from < 0 || !g.lineWalkable(e.x, e.y, ...centre(s.from))) continue;
-      lent = [s.from, ...lent];
+      // From an edge, by a tile the borrower touches, onto the road's first tile or one the lender touched that steps
+      // onto it, past a corner that hides them (Codex 122a reviews 4 and 5): nearest first, of two as near the one on the
+      // left of the way onto that first tile, unchanged by a turn.
+      const [ax, ay] = centre(lent[0]);
+      const near = (x: number, y: number) => (t: number) => {
+        const [cx, cy] = centre(t);
+        const cross = (ax - x) * (cy - y) - (ay - y) * (cx - x);
+        return ((cx - x) ** 2 + (cy - y) ** 2) * 2 + (cross < 0 ? 1 : 0);
+      };
+      const order = (ts: number[], x: number, y: number) => {
+        const k = near(x, y);
+        return [...ts].sort((a, b) => k(a) - k(b));
+      };
+      const own = e.x % FP === 0 || e.y % FP === 0 ? order(startTiles(g, e).filter((t) => t !== lent[0]), e.x, e.y) : [];
+      let way: number[] | null = null;
+      for (const a of [-1, ...own]) {
+        const [x, y] = a < 0 ? [e.x, e.y] : centre(a);
+        const onto = [lent[0], ...order(s.from, x, y)].find((t) => g.lineWalkable(x, y, ...centre(t)));
+        if (onto === undefined) continue;
+        way = [...(a < 0 ? [] : [a]), ...(onto === lent[0] ? [] : [onto])];
+        break;
+      }
+      if (!way) continue;
+      lent = [...way, ...lent];
     }
     const last = lent[lent.length - 1];
     if (goals.includes(last)) return lent.slice();
@@ -169,16 +191,22 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
       const [ox, oy] = [2 * (t % w) + 1 - lx, 2 * Math.floor(t / w) + 1 - ly];
       return (ox * ox + oy * oy) * 2 + ((tx - lx) * oy - (ty - ly) * ox < 0 ? 1 : 0);
     };
-    const goal = [...goals].sort((a, b) => key(a) - key(b)).find((t) => g.lineWalkable(...centre(last), ...centre(t)));
+    // To the goal's very point too, which plan puts in that tile's middle's place (Codex 122a review 5: past a Forge's
+    // corner, the line to the middle was clear and the one to the point was not).
+    const goal = [...goals].sort((a, b) => key(a) - key(b)).find((t) => g.lineWalkable(...centre(last), ...centre(t)) && (!at || goals.length < 2 || g.lineWalkable(...centre(last), ...at)));
     if (goal === undefined) continue;
     return [...lent, goal];
   }
   const tiles = search();
   // Only a path that reached its goal is lent: one that fell short ended on the nearest tile it could. Counted from
-  // floor's tile, as before: on an edge, from the cheaper side, it may be a tile shorter (Codex 122a reviews 2 and 3).
+  // floor's tile, as before: on an edge, from the cheaper side, it may be shorter (Codex 122a reviews 2, 3 and 5).
   const edge = e.x % FP === 0 || e.y % FP === 0;
-  const long = tiles.length + (edge ? 1 : 0) >= SHARED_MIN;
-  if (long && goals.includes(tiles[tiles.length - 1])) this.searched.push({ px, py, tx, ty, tiles, from: edge ? g.pathStart : -1 });
+  // Two: of 10 and 14 a step, as dear a way may take two steps fewer (Codex 122a review 5: 14 tiles where floor's 16).
+  const long = tiles.length + (edge ? 2 : 0) >= SHARED_MIN;
+  const first = tiles[0];
+  const steps = (t: number) => Math.abs((t % w) - (first % w)) <= 1 && Math.abs(Math.floor(t / w) - Math.floor(first / w)) <= 1 && t !== first;
+  const from = edge && tiles.length ? starts.filter((t) => steps(t) && g.canStep(t % w, Math.floor(t / w), first % w, Math.floor(first / w))) : [];
+  if (long && goals.includes(tiles[tiles.length - 1])) this.searched.push({ px, py, tx, ty, tiles, from });
   return tiles;
 }
 
@@ -250,7 +278,7 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   else [gx, gy] = g.nearestOpen(gx, gy, g.level(gx, gy), [tileOf(e.x), tileOf(e.y)]);
   // Equal costs settled toward the goal tile's middle, or the very point when it lies on both tiles of an axis.
   const aim = (v: number, ts: number[], t: number) => (ts.length > 1 ? (2 * v) / FP : 2 * t + 1);
-  const tiles = exact ? this.pathFor(e, gx, gy, goals, aim(x, goalTiles(x, e.x, w), gx), aim(y, goalTiles(y, e.y, g.height), gy)) : this.pathFor(e, gx, gy);
+  const tiles = exact ? this.pathFor(e, gx, gy, goals, aim(x, goalTiles(x, e.x, w), gx), aim(y, goalTiles(y, e.y, g.height), gy), [x, y]) : this.pathFor(e, gx, gy);
   const reached = tiles.length ? tiles[tiles.length - 1] : g.pathStart;
   // The goal tile the path got to, when it did.
   if (exact && goals.includes(reached)) [gx, gy] = [reached % w, Math.floor(reached / w)];
