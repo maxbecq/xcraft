@@ -31,6 +31,9 @@ export async function offerHd(level: Quality, touch: boolean): Promise<void> {
   if (level !== 'haute' || touch || wantsHd()) return;
   const before = asked();
   if (before === 'never' || before === 'done' || (before && Date.now() - Number(before) < WEEK)) return;
+  // The home menu as it is now: if the player has moved on (a match being set up) by the time the manifest comes, no offer.
+  const home = document.querySelector<HTMLElement>('.menu [data-m="new"]');
+  if (!home) return;
   let manifest: { hdBytes?: number; files?: Record<string, string> };
   try {
     manifest = await (await fetch(`${import.meta.env.BASE_URL}asset-manifest.json`, { cache: 'no-store' })).json();
@@ -39,8 +42,8 @@ export async function offerHd(level: Quality, touch: boolean): Promise<void> {
   }
   const pack = Object.keys(manifest.files ?? {}).filter((f) => f.startsWith('hd/'));
   if (!pack.length) return;
-  const menu = document.querySelector<HTMLElement>('.menu');
-  if (!menu || document.body.classList.contains('hd-offer')) return;
+  const menu = home.closest<HTMLElement>('.menu');
+  if (!home.isConnected || !menu || document.body.classList.contains('hd-offer')) return;
   const mb = Math.round((manifest.hdBytes ?? 0) / 1e6);
   // Safari (macOS and iOS) clears a site's storage after 7 days without a visit, unless the game is installed.
   const safari = /^((?!chrome|chromium|android|crios|fxios|edg).)*safari/i.test(navigator.userAgent);
@@ -74,8 +77,13 @@ export async function offerHd(level: Quality, touch: boolean): Promise<void> {
       void askPersist();
       // The pack fetched now, one file after another, so the first HD match does not wait for it (the service
       // worker keeps it); it takes effect from the next match.
+      // Unticked meanwhile (Options): it stops, and what was kept goes.
       void (async () => {
-        for (const f of pack) await fetch(`${import.meta.env.BASE_URL}${f}`).catch(() => {});
+        for (const f of pack) {
+          if (!wantsHd()) break;
+          await fetch(`${import.meta.env.BASE_URL}${f}`).catch(() => {});
+        }
+        if (!wantsHd() && 'caches' in window) await caches.delete('xcraft-hd').catch(() => false);
       })();
     } else remember(choice === 'no' ? 'never' : String(Date.now()));
     showHome();

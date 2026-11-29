@@ -21,21 +21,25 @@ const assetManifest = (): Plugin => ({
   apply: 'build',
   writeBundle({ dir = 'dist' }) {
     const files: Record<string, string> = {};
+    /** The build id: every file's content, the pages' too, so a page kept offline is known to belong to it. */
+    const build = createHash('sha256');
     let hdBytes = 0; // the HD pack's download, offered at launch (game/hdoffer.ts)
     const walk = (d: string): void => {
       for (const e of readdirSync(d, { withFileTypes: true })) {
         const p = join(d, e.name);
         if (e.isDirectory()) walk(p);
-        else if (!/\.html$|^sw\.js(on)?$|^asset-manifest\.json$/.test(e.name)) {
+        else if (e.name.endsWith('.html')) build.update(readFileSync(p));
+        else if (!/^sw(\.js|\.json|-lib\.js)$|^asset-manifest\.json$/.test(e.name)) {
           const path = relative(dir, p).split(sep).join('/');
           const bytes = readFileSync(p);
           files[path] = createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+          build.update(path + files[path]);
           if (path.startsWith('hd/')) hdBytes += bytes.length;
         }
       }
     };
     walk(dir);
-    writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ version, commit, hdBytes, files }));
+    writeFileSync(join(dir, 'asset-manifest.json'), JSON.stringify({ version, commit, build: build.digest('hex').slice(0, 12), hdBytes, files }));
   },
 });
 

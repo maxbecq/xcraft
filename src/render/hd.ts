@@ -43,6 +43,12 @@ export function initHd(renderer: WebGLRenderer): void {
   }
 }
 
+/** Once the match's models are loaded: the transcoder's workers and memory let go (the textures stay). */
+export function doneHd(): void {
+  loader?.dispose();
+  loader = null;
+}
+
 /** Puts the 2K texture on a model's textured material (before its team copies are made). */
 export async function hdSkin(type: string, scene: Object3D): Promise<void> {
   if (!loader || !HD_TYPES.includes(type)) return;
@@ -55,13 +61,17 @@ export async function hdSkin(type: string, scene: Object3D): Promise<void> {
   tex.colorSpace = SRGBColorSpace;
   scene.traverse((o) => {
     const m = o instanceof Mesh ? (o.material as Material & Partial<MeshStandardMaterial>) : null;
-    if (!m?.map || m.map === tex) return; // a material shared by several parts: once
-    tex.wrapS = m.map.wrapS;
-    tex.wrapT = m.map.wrapT;
-    tex.channel = m.map.channel;
-    tex.anisotropy = m.map.anisotropy;
-    m.map.dispose();
-    m.map = tex;
+    // The colour map; on a prop that has only a glow map (the soigneur's crystal, the scutum: litProp() turns it
+    // into their colour later), that one.
+    const slot = m?.map ? 'map' : m?.emissiveMap ? 'emissiveMap' : null;
+    const old = slot && m![slot];
+    if (!m || !slot || !old || old === tex) return; // a material shared by several parts: once
+    tex.wrapS = old.wrapS;
+    tex.wrapT = old.wrapT;
+    tex.channel = old.channel;
+    tex.anisotropy = old.anisotropy;
+    old.dispose();
+    m[slot] = tex;
     m.needsUpdate = true;
   });
 }

@@ -55,7 +55,7 @@ import { controlFields, PAUSE_HTML, sandboxFields, skinField, TOOLS_HTML } from 
 import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
-import { initHd } from './render/hd';
+import { doneHd, initHd } from './render/hd';
 import { offerHd } from './game/hdoffer';
 
 /** The game just played has been kept as the last game. */
@@ -542,6 +542,7 @@ const loaded = Promise.all([
   loadSprites(shown),
   painted?.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`))),
 ]);
+void loaded.finally(doneHd).catch(() => {}); // the HD transcoder is not needed once everything is in
 const STALL_MS = 30_000;
 /** A match's files, given up on a failure or a stall: said with the file at fault, « Réessayer » and « Menu principal ».
  * (The title screen does not wait: its menus work without the scene behind them.) */
