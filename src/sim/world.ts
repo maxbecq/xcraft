@@ -43,8 +43,12 @@ export type Order =
 export const flies = (e: Entity): boolean => !!(e.def as UnitDef).flying || e.airborne;
 /** Moves over cliffs, water and buildings: the flyers, and the units that hover but are hit as ground units. */
 export const soars = (e: Entity): boolean => flies(e) || !!(e.def as UnitDef).hover;
-/** A building ability's cooldown: the Canon IEM and the Bouclier de plasma keep their own, apart from the building's other ability. */
-export const cdOf = (b: Entity, name: string): number => (name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'transfertgroupe' ? 0 : b.abilityCd);
+/**
+ * A building ability's cooldown left, in ticks: the Canon IEM and the Bouclier de plasma keep their own, apart from the
+ * building's other ability; the Trône's powers each their own too (équilibreur 28/11), till the tick in `spellCd`.
+ */
+export const cdOf = (b: Entity, name: string, tick: number): number =>
+  name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'transfertgroupe' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
 /** Workers that repair, by type: hp a second, share of the worth a full repair costs, machines as well as buildings. */
 export const REPAIR: Record<string, { hp: number; percent: number; units: boolean }> = BALANCE.rules.repair;
 /** Can a worker of this type repair that (own, finished, wounded) thing? */
@@ -1043,7 +1047,8 @@ export class World {
         if (!this.ready(e, o.ability)) return this.setOrder(e, null);
         // Aimed at a building: its edge is near enough (a big one's middle may be out of reach).
         const on = [...this.entities.values()].find((b) => b.def.kind === 'building' && Math.abs(b.x - o.x) * 2 <= (b.def as BuildingDef).size * FP && Math.abs(b.y - o.y) * 2 <= (b.def as BuildingDef).size * FP);
-        if ((on ? this.gap(e, on) : dist(e.x, e.y, o.x, o.y)) > toFp(ab.range ?? 0)) {
+        // The Couloir temporel reaches anywhere on the map (équilibreur 28/11).
+        if (o.ability !== 'couloir' && (on ? this.gap(e, on) : dist(e.x, e.y, o.x, o.y)) > toFp(ab.range ?? 0)) {
           if (this.goTo(e, o.x, o.y)) this.setOrder(e, null);
           return;
         }

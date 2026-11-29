@@ -55,7 +55,6 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   autorecharge: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM13 7l-3 5h4l-3 5',
   singularite: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M12 3c5 0 9 4 9 9M12 21c-5 0-9-4-9-9M5 5l3 3M19 19l-3-3',
   disquetournoyant: 'M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9M21 12l-2-2M3 12l2 2',
-  disque: 'M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 3a9 9 0 0 1 9 9M12 21a9 9 0 0 1-9-9M21 12l-2-2M3 12l2 2',
   protection: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM9 12h6',
   dansesoldat: 'M12 4a2 2 0 1 0 0 .01M12 7v6l-4 7M12 13l4 7M7 9l5-2 5 2',
   voiledeflecteur: 'M3 12c3-5 6-7 9-7s6 2 9 7M3 12c3 5 6 7 9 7s6-2 9-7M4 20L20 4',

@@ -80,7 +80,12 @@ for b in BASES:
     bases.append(o)
 # The rich centre holds two bases, one on each player's side of it (a 112-tile map has no single middle spot under a
 # half turn, and the AI never takes a base nearer the enemy's start than its own).
-bases.append({'name': 'centre', 'hq': [50, 49], 'minerals': [[46, 48], [46, 50], [46, 52], [48, 46], [50, 45]], 'wells': []})
+bases.append({'name': 'centre', 'hq': [50, 49], 'minerals': [[46, 48], [46, 50], [46, 52], [48, 46], [50, 45]], 'wells': [[53, 43], [45, 54]]})
+# The balancer, 2026-11-28: two gas wells a base. The second one, on the map's tiles, at the other end of the fields.
+SECOND_WELL = {'départ': [7, 19], 'naturelle': [13, 44], 'troisième': [46, 13], 'avant-poste': [16, 92]}
+for b in bases:
+    if b['name'] in SECOND_WELL:
+        b['wells'].append(SECOND_WELL[b['name']])
 
 
 def ten(minerals, hq, n=10):

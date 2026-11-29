@@ -3,7 +3,7 @@ import BALANCE from '../balance.json';
 import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
 import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, EXPAND_MINUTE, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
-import { type Command, type Entity, type World, REPAIR, flies } from '../sim/world';
+import { type Command, type Entity, type World, REPAIR, cdOf, flies } from '../sim/world';
 
 /** How the AI plays; numbers are counts unless noted. */
 export interface Plan {
@@ -826,15 +826,19 @@ export class AI {
     if (supplyShort) wants.push(f.supply);
     // Isdaris: an extra emitter whenever production grows, to widen the power field.
     if (f.pylon && count(f.pylon) < 1 + Math.floor(count(f.barracks) / 2) && !building(f.pylon)) wants.push(f.pylon);
-    // One extractor per base: the main's well, then the expansion's (energy is the Isdaris bottleneck).
-    const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length;
+    // Every free well by a base (energy is the Isdaris bottleneck; équilibreur 28/11: two wells a base, the second taken
+    // early, not with the expansion as in StarCraft).
     const firstExtractor = count(f.extractor) === 0;
     if (producers >= this.plan.mineAfter && firstExtractor && !building(f.extractor)) wants.push(f.extractor);
-    // The second one, later and only with a free well by a base: never ahead of supply or production, except for the
-    // Isdaris, whose research and advanced units starve without it.
-    const moreEnergy = !firstExtractor && count(f.extractor) < bases && !building(f.extractor) && !!this.spot(f.extractor, home);
+    // The next ones, one at a time, while a well is free: never ahead of supply or production, except for the Isdaris,
+    // whose research and advanced units starve without it.
+    // One a base at once; the others with a second production building (a Mine of 200 and its 4 workers before it let a
+    // Human rush raze the Isdaris by 6:30 on Origine).
+    const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length;
+    const moreEnergy = !firstExtractor && (count(f.extractor) < bases || producers >= 2) && !building(f.extractor) && !this.homeThreat && !!this.spot(f.extractor, home);
     // Humans too: with one Mine, the Créaturium's units took every point of energy and no research came in 35 min.
-    if (moreEnergy && (f === FACTIONS.isdaris || f.gods || f === FACTIONS.humains)) wants.push(f.extractor);
+    // The Z too since the second well of each base (équilibreur 28/11: taken early).
+    if (moreEnergy) wants.push(f.extractor);
     let casernesWanted = this.plan.casernes.filter(([at]) => serfs.length >= at).reduce((m, [, n]) => Math.max(m, n), 0);
     // Z: a Plate-forme takes a Pod of its own (and the drone each building absorbs): two by plan, a third only with
     // minerals to spare (below), or the bank went into Pods instead of socles.
@@ -955,7 +959,6 @@ export class AI {
     // at 7:17, their natural, 1 330 by robot, never came and their main ran dry at 8:00, the game lost).
     // Not the Z: their third Plate-forme so held, they fell from 53 to 45 wins in 96 against the 0.9.147 AI.
     if (saving && expand && floatBarracks && f !== FACTIONS.z && wants.includes(f.barracks)) wants.splice(wants.indexOf(f.barracks), 1);
-    if (moreEnergy && f !== FACTIONS.isdaris && ctx.minerals >= (DEFS[f.extractor] as BuildingDef).cost.minerals + 200) wants.push(f.extractor);
     return { wants, supplyShort, building, moreEnergy, techWanted, techDef, techUp, unlocked, firstTech, nextExtension, outpost, saving, opening: expand && opened };
   }
 
@@ -1971,7 +1974,7 @@ export class AI {
   private altar(ctx: Turn): Command[] {
     const { w, p, home, buildings, army } = ctx;
     const out: Command[] = [];
-    const ready = (b: Entity | undefined, name: string) => !!b && b.buildLeft === 0 && b.abilityCd === 0 && !w.needs(this.player, ABILITIES[name].research, b) && p.energy >= (ABILITIES[name].energy ?? 0);
+    const ready = (b: Entity | undefined, name: string) => !!b && b.buildLeft === 0 && cdOf(b, name, w.tick) === 0 && !w.needs(this.player, ABILITIES[name].research, b) && p.energy >= (ABILITIES[name].energy ?? 0);
     const use = (b: Entity, name: string, at: { x: number; y: number }) => out.push({ player: this.player, kind: 'ability', ids: [b.id], name, x: at.x, y: at.y });
     const orbe = buildings.find((b) => b.type === 'orbecommandement' && b.exts.includes('observatoire')) ?? buildings.find((b) => b.type === 'orbecommandement');
     const target = this.wave.size ? this.enemyTarget(home) : undefined;
@@ -2846,6 +2849,9 @@ export class AI {
     const def = DEFS[type] as BuildingDef;
     if (def.energyRate) {
       // The free well nearest one of our bases.
+      // shortcut: not yet the natural's wells before its headquarters (équilibreur 28/11: a well needs none). Taken from
+      // the natural's spot, Humans razed the Isdaris by 6:30 on Origine and the Dieux fielded fewer troops by 9:00
+      // (ai.test, dieux.test): wait for the balancer's detailed comments on the AI.
       const bases = [...w.entities.values()].filter((b) => b.owner === this.player && this.isBase(b) && b.buildLeft === 0);
       let best: Entity | undefined;
       let bestD = 14 * FP;

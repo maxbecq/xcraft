@@ -466,6 +466,8 @@ export class Hud {
     }
     if (!this.scanning) return this.attack(x, z, target, queue);
     const ids = this.input.own().map((e) => e.id);
+    // Couloir temporel: an Espion clicked is aimed where it is, not at the ground under its drawing (it flies).
+    if (this.aimed === 'couloir' && target?.type === 'espion' && target.owner === this.player) [x, z] = [target.x / FP, target.y / FP];
     this.issue({ player: this.player, kind: 'ability', ids, x: Math.round(x * FP), y: Math.round(z * FP), name: this.aimed });
   }
 

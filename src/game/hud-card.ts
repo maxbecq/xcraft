@@ -255,10 +255,10 @@ export function buttonsFor(h: Hud): Button[] {
     if (!able.length) continue;
     // The Trône's group transfer only once a group is phased (équilibreur 24/11).
     if (name === 'transfertgroupe' && !h.world.phaseGroups.some((g) => g.owner === h.player)) continue;
-    const ready = able.some((o) => cdOf(o, name) === 0);
+    const ready = able.some((o) => cdOf(o, name, h.world.tick) === 0);
     const go = a.target === 'self' ? () => cmd({ kind: 'ability', ids: able.map((o) => o.id), name }) : () => h.setTargeting(true, true, name);
     // How long before it is back (équilibreur 24/11).
-    const wait = ready ? '' : ` (recharge ${secondsLeft(Math.min(...able.map((o) => cdOf(o, name))))} s)`;
+    const wait = ready ? '' : ` (recharge ${secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))))} s)`;
     // Its own switch, as the Soin's (équilibreur 24/11: Recharge de bouclier on by default).
     const auto = name === 'autorecharge' ? able.some((o) => !o.autoOff) : undefined;
     list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name });
