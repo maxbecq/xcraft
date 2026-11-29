@@ -1450,7 +1450,9 @@ export class AI {
 
     // Z Centre K: kits on socles of the army (Détection against invisible enemies, Auto-réparateur on evolved socles,
     // one Balise offensive), and the Canon IEM at the costliest enemy machine in sight.
-    const centrek = buildings.find((b) => b.type === 'centrek' && b.buildLeft === 0);
+    // Off its creep (its Pod or Intelligence lost), it fits no kit (the simulation refuses: 380 refusals in a game, QA
+    // 0.9.202 B1).
+    const centrek = buildings.find((b) => b.type === 'centrek' && b.buildLeft === 0 && (BALANCE.rules.z.offCreep.produces || w.onCreep(b)));
     if (centrek) {
       const socles = army.filter((u) => (u.def as UnitDef).weaponLevel && u.hp > 0);
       const kit = (name: string, who: Entity | undefined) => {

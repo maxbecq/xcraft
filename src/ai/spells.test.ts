@@ -204,3 +204,22 @@ describe('AI spells, each in a scene made for it', () => {
     expect(wall!.x!).toBeLessThan(druide.x + 7 * FP);
   });
 });
+
+describe('AI, Z Centre K off its creep (QA 0.9.202 B1)', () => {
+  it('asks it for no kit: the simulation would refuse each one', () => {
+    const w = createMatch(['z', 'humains']);
+    const p = w.players[0];
+    p.minerals = p.energy = 5000;
+    const k = w.spawn('centrek', 0, 60 * FP, 60 * FP);
+    w.spawn('quadripode', 0, 62 * FP, 62 * FP);
+    expect(w.onCreep(k)).toBe(false);
+    const ai = new AI(w, 0);
+    let asked = 0;
+    while (w.tick < ticks(20)) {
+      const c = ai.think();
+      asked += c.filter((x) => x.kind === 'ability' && x.ids.includes(k.id)).length;
+      w.step(c);
+    }
+    expect(asked).toBe(0);
+  });
+});
