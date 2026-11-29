@@ -7,12 +7,13 @@ bones (trunk, shoulders and upper arms, hips, legs, head: uvbones.mjs) and brown
 value 0.06-0.45). Hands, forearms, feet stay out (gloves, boots), and so does whatever is lighter or not brown. Skin is
 kept exactly as it was (the user, 29/11: the light beige had whitened the face): the face's place on the atlas (the
 front of the head and neck) is left whole, skin, beard and brows.
-The cloth's shading is smoothed (a bilateral filter on its luminance: the stains and noise of the original, amplified
-by the beige, read as dirty close up), and the islands' edges, darkened by the original's antialiasing, take the
-cloth's shading from their neighbours. The gutters between the UV islands are then filled with the islands' edge
+The cloth keeps nothing of the original's values (its luminance carried stains, left after four passes: the user,
+29/11): plain beige shaded by the geometry's ambient occlusion baked in the atlas (bake_ao.py), with a faint canvas
+grain. The gutters between the UV islands are then filled with the islands' edge
 colours (else the mipmaps blend the islands' edges with the black gutters: dark seams far off).
 
-Usage: python3 tools/meshy/serf_beige.py SRC(.glb|.png) UV.json DST --beige 196,174,136 --rest-gain 0.25 [--gamma G]
+Usage: python3 tools/meshy/serf_beige.py SRC(.glb|.png) UV.json DST --ao AO.png --beige 210,196,164 --rest-gain 0.15 [--gamma G]
+AO.png: blender -b --factory-startup -P tools/meshy/bake_ao.py -- UV.json 512 AO.png.
 UV.json: node tools/meshy/uvbones.mjs public/models/serf-meshy.glb UV.json. Needs numpy and Pillow.
 """
 import argparse, json, os, sys
@@ -72,6 +73,56 @@ def islands(uv_json, size):
             if z > 0.04 and abs(x) < 0.12 and 0.68 < y < 0.92 and any(bone[i] in ('Head', 'neck') for i in tri):
                 df.polygon(pts, fill=2 if z > 0.08 and abs(x) < 0.085 and 0.70 < y < 0.88 else 1)
     return np.array(lab), np.array(face), np.array(isl), {n: np.mean(p, axis=0) for n, p in where.items()}
+
+
+def surface(uv_json, size):
+    """Per atlas pixel: the model's point it paints (bind pose, interpolated in its triangle) and that triangle's normal;
+    NaN in the gutters."""
+    pos = np.full((size, size, 3), np.nan)
+    nrm = np.full((size, size, 3), np.nan)
+    for part in json.load(open(uv_json)):
+        uv = np.array(part['uv']) * size - 0.5
+        p3 = np.array(part['pos'])
+        for tri in np.array(part['idx']).reshape(-1, 3):
+            (ax, ay), (bx, by), (cx, cy) = uv[tri]
+            x0, x1 = max(0, int(np.floor(min(ax, bx, cx)))), min(size - 1, int(np.ceil(max(ax, bx, cx))))
+            y0, y1 = max(0, int(np.floor(min(ay, by, cy)))), min(size - 1, int(np.ceil(max(ay, by, cy))))
+            d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(d) < 1e-9 or x1 < x0 or y1 < y0:
+                continue
+            X, Y = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1))
+            l1 = ((by - cy) * (X - cx) + (cx - bx) * (Y - cy)) / d
+            l2 = ((cy - ay) * (X - cx) + (ax - cx) * (Y - cy)) / d
+            l3 = 1 - l1 - l2
+            inside = (l1 >= -0.02) & (l2 >= -0.02) & (l3 >= -0.02)
+            a, b, c = p3[tri]
+            n = np.cross(b - a, c - a)
+            n = n / (np.linalg.norm(n) + 1e-12)
+            pt = l1[..., None] * a + l2[..., None] * b + l3[..., None] * c
+            sub = pos[y0:y1 + 1, x0:x1 + 1]
+            sub[inside] = pt[inside]
+            nsub = nrm[y0:y1 + 1, x0:x1 + 1]
+            nsub[inside] = n
+    return pos, nrm
+
+
+# The plastron (the user, 29/11: a small chest piece in the team's colour, in place of the team rim): a panel on the
+# chest, front and back (a tabard: the Serf turns), in the model's frame (it faces +Z; head 0.66-1.0 high).
+PLASTRON = {'x': 0.12, 'y': (0.26, 0.54), 'corner': 0.035, 'border': 0.018}
+
+
+def plastron(pos, nrm):
+    """Its pixels (the inside in the team's colour, the border a beige edge): chest surfaces facing front or back."""
+    x, y, z = pos[..., 0], pos[..., 1], pos[..., 2]
+    facing = np.abs(np.nan_to_num(nrm[..., 2])) > 0.35
+    p = PLASTRON
+    cy = (p['y'][0] + p['y'][1]) / 2
+    hx, hy, r = p['x'], (p['y'][1] - p['y'][0]) / 2, p['corner']
+    # Signed distance to a rounded rectangle in x-y (negative inside).
+    qx, qy = np.abs(np.nan_to_num(x, nan=9)) - (hx - r), np.abs(np.nan_to_num(y, nan=9) - cy) - (hy - r)
+    dist = np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - r
+    on = facing & (dist < 0) & (np.abs(np.nan_to_num(z)) > 0.08)
+    return on & (dist < -p['border']), on & (dist >= -p['border'])
 
 
 def smooth(x, lo, hi):
@@ -215,17 +266,25 @@ def erode(m, r):
     return ~dilate(~m, r)
 
 
-def repaint(img, weight, core, beige):
-    """Beige with the cloth's own shading: its luminance against the clothes' median, flattened (power 0.5) and held
-    within 0.75-1.1 (at 0.8 and unheld, the folds' lights went white; lower, its stains read as dirty)."""
+def repaint(img, weight, ao, beige):
+    """Plain beige, nothing of the original's values kept (its luminance carried the stains: the user, 29/11, fourth
+    pass): the shading is the geometry's ambient occlusion (bake_ao.py), smoothed over 2 px and held within 0.72-1.04
+    (folds and the hood's inside darker, never black), with a faint even canvas grain."""
     rgb = np.asarray(img.convert('RGB'), dtype=np.float64) / 255
-    scale = max(1, img.size[0] // 512)  # the filters' reach in pixels of the 512 atlas
-    # The folds only: the cloth's own brown smoothed wide (a bilateral of 4 px, weak in luminance), spread over the
-    # pixels that were not of it (seams, stains, the hood's dark inside), shading held within 0.75-1.1.
-    lum = spread(bilateral(rgb @ [0.299, 0.587, 0.114], core, r=4 * scale, sigma_s=3.0 * scale, sigma_r=0.15), core, 6 * scale)
-    mid = np.median(lum[core])
-    shade = np.clip((np.maximum(lum, 1e-4) / mid) ** 0.5, 0.75, 1.1)
-    out = np.clip(np.array(beige) / 255 * shade[..., None], 0, 1)
+    size = img.size[0]
+    scale = size / 512
+    a = np.asarray(ao.convert('L').resize((size, size), Image.BILINEAR), dtype=np.float64) / 255
+    k = max(1, round(2 * scale))
+    for _ in range(2):  # a small box blur, twice: the bake's sampling noise and its facets softened
+        a = sum(np.roll(np.roll(a, dy, 0), dx, 1) for dy in range(-k, k + 1) for dx in range(-k, k + 1)) / (2 * k + 1) ** 2
+    shade = 0.72 + 0.32 * smooth(a, 0.15, 0.95)
+    # Canvas: a fine weave (period 2.5 px of the 512 atlas) and a little noise, fixed by its seed.
+    y, x = np.mgrid[0:size, 0:size] / scale
+    weave = np.sin(x * 2 * np.pi / 2.5) * np.sin(y * 2 * np.pi / 2.5)
+    noise = np.random.default_rng(7).normal(0, 1, (512, 512))
+    noise = np.asarray(Image.fromarray(((noise + 4) * 32).clip(0, 255).astype(np.uint8)).resize((size, size), Image.BILINEAR), dtype=np.float64) / 32 - 4
+    grain = 1 + 0.018 * weave + 0.012 * noise
+    out = np.clip(np.array(beige) / 255 * (shade * grain)[..., None], 0, 1)
     return Image.fromarray(np.round((rgb * (1 - weight[..., None]) + out * weight[..., None]) * 255).astype(np.uint8))
 
 
@@ -269,6 +328,7 @@ def main():
     ap.add_argument('--rest-gain', type=float, default=0.25)
     ap.add_argument('--gamma', type=float, help="the rest's gamma, found before (the 2K HD source gets the 512 one's)")
     ap.add_argument('--quality', type=int, default=80)
+    ap.add_argument('--ao', required=True, help='the ambient occlusion baked in the atlas (tools/meshy/bake_ao.py)')
     ap.add_argument('--mask', help='also write the clothes mask over the atlas here, to check it')
     a = ap.parse_args()
     img = read_glb_image(a.src)[0] if a.src.endswith('.glb') else Image.open(a.src)
@@ -277,11 +337,22 @@ def main():
     lab, face, isl, where = islands(a.uv, size)
     rope, tool, lock = pieces(img, isl, where, size)
     w, core = clothes(img, lab, face, isl, rope, tool, lock)
-    out = repaint(img, w, core, [int(c) for c in a.beige.split(',')])
+    out = repaint(img, w, Image.open(a.ao), [int(c) for c in a.beige.split(',')])
     scale = max(1, size // 512)
     # The rope in plain hemp, its strands kept faintly; the tool in clean steel, its shape kept.
     out = solid(out, rope, (172, 146, 104), 0.35, 0.8, 1.1, scale)
     out = solid(out, tool, (186, 190, 198), 0.7, 0.6, 1.2, scale)
+    # The plastron over the cloth: its inside in a blue the team mask takes whole (teamSkin paints it the team's
+    # colour, as the sleeves), its edge a lighter beige; both with the cloth's folds.
+    inner, border = plastron(*surface(a.uv, size))
+    inner &= w > 0.5
+    border &= w > 0.5
+    rgb = np.asarray(out, dtype=np.float64) / 255
+    fold = np.clip((rgb @ [0.299, 0.587, 0.114]) / np.median((rgb @ [0.299, 0.587, 0.114])[w > 0.5]), 0.8, 1.1)
+    rgb[inner] = np.array([34, 70, 170]) / 255 * fold[inner][:, None]
+    rgb[border] = np.clip(np.array([232, 220, 190]) / 255 * fold[border][:, None], 0, 1)
+    out = Image.fromarray(np.round(rgb * 255).astype(np.uint8))
+    w = np.where(inner | border, 1.0, w)
     # Nor is the skin lightened: kept exactly as it was, face and hands.
     out, g = lighten(out, a.rest_gain, a.gamma, keep=(w > 0) | (skin_of(img, face) > 0.05) | rope | tool | lock)
     out = fill_gutters(out, lab, max(4, size // 64), img)
