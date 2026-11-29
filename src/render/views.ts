@@ -136,6 +136,14 @@ export function hitTint(m: Material): Material {
       // A clone drops the shader patches (team paint, rims): the flash showed without them, and compiled a program
       // of its own mid-fight. The same patches, so the same program (but for an emissive map taken off).
       c.onBeforeCompile = s.onBeforeCompile;
+      // A merged Dieux or Isdaris mesh (models.ts mergeBlender): its parts' own glow out under the flash, as the
+      // flash took the place of each lit part's emissive.
+      if (s.userData.asParts) {
+        c.onBeforeCompile = (shader, r) => {
+          s.onBeforeCompile.call(c, shader, r);
+          if (shader.uniforms.surfaceGlow) shader.uniforms.surfaceGlow.value = 0;
+        };
+      }
       c.customProgramCacheKey = s.customProgramCacheKey;
       c.emissive.setHex(0xfff0e0);
       c.emissiveMap = null;
@@ -169,6 +177,11 @@ export function toCorpse(root: Object3D): void {
         m.onBeforeCompile.call(c, shader, r);
         if (shader.uniforms.teamColor) shader.uniforms.teamColor.value = CORPSE_TEAM;
         if (shader.uniforms.rimColor) shader.uniforms.rimColor.value = NO_RIM;
+        // A merged Dieux or Isdaris mesh (models.ts mergeBlender): grey part by part, its glowing parts out.
+        if (m.userData.asParts && shader.uniforms.surfaceGrey) {
+          shader.uniforms.surfaceGrey.value = 1;
+          shader.uniforms.surfaceGlow.value = 0;
+        }
       };
       c.customProgramCacheKey = () => m.customProgramCacheKey(); // the living unit's key, whatever it is made of
       const k = c as MeshStandardMaterial;
@@ -250,6 +263,15 @@ function cloakOf(m: Material): Material {
     c.transparent = true;
     c.opacity = 0.28;
     c.depthWrite = false;
+    if (m.userData.asParts) {
+      // A merged Dieux or Isdaris mesh (models.ts mergeBlender): its copy keeps its shader, for the vertices' colours.
+      // Its rim off, as the plain copies of its parts had none: lit on see-through layers, it whitened the unit.
+      const hooks = c.onBeforeCompile;
+      c.onBeforeCompile = (shader, r) => {
+        hooks.call(c, shader, r);
+        if (shader.uniforms.rimColor) shader.uniforms.rimColor.value = NO_RIM;
+      };
+    }
     cloaked.set(m, c);
   }
   return c;
@@ -286,6 +308,15 @@ function stoneOf(m: Material): Material {
     if ('roughness' in sm) sm.roughness = 1;
     if ('metalness' in sm) sm.metalness = 0;
     sm.emissive?.setRGB(0, 0, 0);
+    if (m.userData.surface) {
+      // A merged mesh (models.ts oneSurface): its copy keeps the shader that reads each vertex's colour, roughness and
+      // glow. Stone is one grey: a plain material again.
+      c.vertexColors = false;
+      const own = c as Partial<Material>; // the copy's own hooks off: the class's plain ones again
+      delete own.onBeforeCompile;
+      delete own.customProgramCacheKey;
+      delete own.clone;
+    }
     c.needsUpdate = true;
     stoned.set(m, c);
   }
