@@ -13,6 +13,8 @@ import { TEAM_COLORS } from '../render/models';
 import { SKIPPED } from '../stats';
 import { fillStorage, storageField } from '../storage';
 import { openReplayFile, playReplay, readReplay, REPLAY_KEY } from './replay';
+import { readPrint } from '../netmulti';
+import { showGroupLobby } from './grouplobby';
 import { encodeSeats } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
@@ -106,18 +108,21 @@ export function showHome(): void {
   };
 }
 
-/** Partie réseau: every way to play with others over the network; a server for more than two to come. */
+/** Partie réseau: every way to play with others over the network, a friend alone or a group with AIs. */
 function showNetwork(menu: HTMLElement): void {
   menu.className = 'menu';
   menu.innerHTML = `<h2>Partie réseau</h2>
     <button data-m="friend">Héberger : jouer avec un ami</button>
     <button data-m="join">Rejoindre un ami</button>
-    <button disabled title="Bientôt">Serveur de parties à plus de deux joueurs (bientôt)</button>
+    <button data-m="group">Héberger une partie à plusieurs (2 à 4, avec des IA)</button>
+    <button data-m="group-join">Rejoindre une partie à plusieurs</button>
     <div class="row"><button data-m="back">Retour</button></div>`;
   menu.onclick = (e) => {
     const m = (e.target as HTMLElement).dataset.m;
     if (m === 'friend') showLobby(menu, newRoom(), true);
     else if (m === 'join') showJoin(menu);
+    else if (m === 'group') showGroupLobby(menu, newRoom(), true, () => showNetwork(menu));
+    else if (m === 'group-join') showJoin(menu, true);
     else if (m === 'back') showHome();
   };
 }
@@ -337,9 +342,9 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
 }
 
 /** Joining a friend's match with the code (or the link) they sent. */
-function showJoin(menu: HTMLElement): void {
+function showJoin(menu: HTMLElement, group = false): void {
   menu.className = 'menu setup';
-  menu.innerHTML = `<h2>Rejoindre un ami</h2>
+  menu.innerHTML = `<h2>${group ? 'Rejoindre une partie à plusieurs' : 'Rejoindre un ami'}</h2>
     <fieldset><legend>Code de la partie</legend><input class="net-input" maxlength="80" placeholder="K7QX3M" autocomplete="off" spellcheck="false"></fieldset>
     <p class="net-error" hidden></p>
     <div class="row"><button data-m="back">Retour</button><button data-m="go" class="go">Rejoindre</button></div>`;
@@ -347,8 +352,8 @@ function showJoin(menu: HTMLElement): void {
   const error = menu.querySelector<HTMLElement>('.net-error')!;
   field.focus();
   const go = () => {
-    const room = readRoom(field.value);
-    if (room) return showLobby(menu, room, false);
+    const room = readRoom(field.value, group ? 'GROUPE' : 'AMI');
+    if (room) return group ? showGroupLobby(menu, room, false, () => showNetwork(menu), readPrint(field.value)) : showLobby(menu, room, false);
     error.hidden = false;
     error.textContent = 'Code invalide : six caractères, comme K7QX3M (ou collez le lien).';
   };
@@ -367,6 +372,11 @@ function showJoin(menu: HTMLElement): void {
  * The waiting room of a match between two friends: the host gets a link to send; the friend opening it lands here
  * too. Each picks its own faction, the host the map (it gives the planet); the host starts, and both pages load the match.
  */
+/** A group game's waiting room, from its link (`?groupe=`). */
+export function showGroup(menu: HTMLElement, room: string, host: boolean, print: string | null): void {
+  showGroupLobby(menu, room, host, () => showNetwork(menu), print);
+}
+
 export function showLobby(menu: HTMLElement, room: string, host: boolean): void {
   history.replaceState(null, '', `${location.pathname}?ami=${room}${host ? '&hote' : ''}`); // a reload comes back to the room, on the same side
   const duel = MAP.players.includes(2) ? MAP : mapFile(DEFAULT_MAP); // the last map picked, if it takes two

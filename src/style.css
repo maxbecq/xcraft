@@ -1070,6 +1070,10 @@ body.humains { --trim-top: -34px; }
 .menu.lobby .lobby-seat .chip { width: 14px; height: 14px; border-radius: 3px; box-shadow: 0 0 6px currentColor; }
 .menu.lobby .lobby-seat .who { font: 600 15px var(--title); letter-spacing: 0.08em; text-transform: uppercase; color: #c9b896; }
 .menu.lobby .lobby-other { font: 15px var(--ui); color: var(--ink); }
+/* The group waiting room: up to five things a seat (its colour, who, faction, team), wrapping on a narrow screen. */
+.menu.lobby .group-seats { display: grid; gap: 8px; }
+.menu.lobby .group-seats .lobby-seat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.menu.lobby .group-seats .lobby-seat .who { min-width: 110px; }
 .menu.lobby .maps.fixed .map-card:not(.chosen) { opacity: 0.35; }
 .menu.lobby .maps.fixed .map-card { cursor: default; }
 /* Fingers: the buttons along the bottom of the setup screens (lobby, joining, new game) and the lobby's lists at

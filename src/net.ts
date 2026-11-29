@@ -18,10 +18,10 @@ export { commandOk };
 /** The first ticks carry nobody's orders: both sides start them at once. */
 export const START = 4;
 /** The input delay, in ticks, stays within these; it follows the measured round trip. */
-const MIN_DELAY = 2;
-const MAX_DELAY = 15;
+export const MIN_DELAY = 2;
+export const MAX_DELAY = 15;
 /** This page's build: two different ones may not simulate alike, so they never play together. */
-const VERSION = typeof __COMMIT__ === 'string' ? __COMMIT__ : 'dev';
+export const VERSION = typeof __COMMIT__ === 'string' ? __COMMIT__ : 'dev';
 const OTHER_VERSION = 'Votre ami a une autre version du jeu : rechargez la page (tous les deux).';
 /** Room codes avoid letters that read alike (0/O, 1/I/L). */
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -53,6 +53,8 @@ export class Lockstep {
   /** Recent round trips, ms. */
   private readonly trips: number[] = [];
   private pinged = -Infinity;
+  /** Our last pings (their times), the only echoes taken. */
+  private readonly pings: number[] = [];
   /** When the other side was last heard from (any message). */
   heard: number;
   /** Ticks between giving an order and carrying it out. */
@@ -84,8 +86,9 @@ export class Lockstep {
       // Never past what our own orders allow: the other side cannot run a tick before ours for it arrived, so an honest
       // one stays within its delay of `next`; the store is bounded by how far this side has played, not by what came.
       if (!int(t) || t > this.next + WINDOW) return this.reject('tick out of reach', m);
+      // Checked even for a tick already here (a resend): only a well-formed message is a sign of life.
+      if (!Array.isArray(m.c) || m.c.length > MAX_ORDERS || !m.c.every((c) => commandOk(c))) return this.reject('malformed orders', m);
       if (t >= this.missing && !this.theirs.has(t)) {
-        if (!Array.isArray(m.c) || m.c.length > MAX_ORDERS || !m.c.every((c) => commandOk(c))) return this.reject('malformed orders', m);
         // The other side only ever orders its own units.
         this.theirs.set(t, (m.c as Command[]).map((cmd) => ({ ...cmd, player: 1 - this.player })));
         while (this.theirs.has(this.missing)) this.missing++;
@@ -100,7 +103,9 @@ export class Lockstep {
       if (typeof m.p !== 'number' || !Number.isFinite(m.p)) return this.reject('malformed ping', m);
       this.send({ q: m.p });
     } else if ('q' in m) {
-      if (typeof m.q !== 'number') return this.reject('malformed echo', m);
+      // Only the echo of a ping of ours counts: a made-up one would set our orders' delay at will.
+      if (typeof m.q !== 'number' || !this.pings.includes(m.q)) return this.reject('not an echo of ours', m);
+      this.pings.splice(this.pings.indexOf(m.q), 1);
       const trip = this.now() - m.q;
       if (trip >= 0 && trip < 60_000) {
         // Only our own pings come back; a stale one still says the other side is there.
@@ -109,7 +114,7 @@ export class Lockstep {
         // The orders must arrive before their tick comes, a full round trip later at worst: the slowest recent one, plus a tick.
         this.delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil(Math.max(...this.trips) / 50) + 1));
       }
-    } else if ('bye' in m) this.left = true;
+    } else if (m.bye === 1) this.left = true;
     else return this.reject('unknown kind', m);
     // Only a message that checked out counts as a sign of life, and frees what it acknowledges: never past what we
     // have sent, so a wild value cannot empty what is still owed.
@@ -200,7 +205,15 @@ export class Lockstep {
     const now = this.now();
     if (now - this.pinged >= 1000) {
       this.pinged = now;
+      this.pings.push(now);
+      if (this.pings.length > MAX_PINGS) this.pings.shift();
       this.send({ p: now, a: this.missing });
+    }
+    // An honest other side confirms our orders within its delay (it cannot play on without them): this many
+    // unconfirmed is a page that never confirms, and resending them all would grow without end. It is taken as gone.
+    if (this.unacked.size > MAX_UNACKED) {
+      this.left = true;
+      return;
     }
     const late = Math.max(250, 1.5 * Math.max(0, ...this.trips));
     for (const [t, u] of this.unacked) if (now - u.at > late) this.resend(t, u, now);
@@ -210,6 +223,7 @@ export class Lockstep {
   reconnected(): void {
     const now = this.now();
     this.heard = now;
+    if (this.unacked.size > MAX_UNACKED) return void (this.left = true); // as in poll: never resent in bulk
     for (const [t, u] of this.unacked) this.resend(t, u, now);
   }
 
@@ -313,7 +327,7 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
 /** 'again': the other side wants a rematch; 'go': both do, the detail is the new room. */
 export type NetStatus = 'waiting' | 'connecting' | 'connected' | 'reconnecting' | 'left' | 'error' | 'again' | 'go';
 /** Silence after which the link is taken as cut (each side pings every second, even from a background tab). */
-const SILENCE_MS = 5000;
+export const SILENCE_MS = 5000;
 /** A first connection to a room nobody has opened is tried again for this long. */
 const FIND_MS = 60_000;
 
@@ -381,7 +395,10 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
   const attach = (c: DataConnection) => {
     if (player === 0 && them === null) knocked ||= performance.now();
     c.on('open', () => sendOn(c, { hi: me, v: VERSION } satisfies Message));
+    const rate = new Rate();
     c.on('data', (d) => {
+      // A flood: the channel goes (an honest page sends a few dozen messages a second).
+      if (rate.over(performance.now())) return drop(c);
       if (!isRecord(d)) return;
       const m = d;
       if ('hi' in m) {
@@ -449,6 +466,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     gone = true;
     onStatus('go', taken);
   };
+  const quiet = new Quiet();
   const stop = every(250, () => {
     // The guest: no go-ahead in time, the host has given up (its `nogo` lost): no rematch, we stay.
     if (taken && !gone && performance.now() - takenAt > GUEST_WAITS_MS) {
@@ -458,7 +476,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     }
     if (status === 'left' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
-    if (conn && performance.now() - lock.heard > SILENCE_MS) drop(conn);
+    if (conn && quiet.cut(lock.heard, performance.now())) drop(conn);
     if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
     // Never connected after a while of calling, or of a guest knocking: the network is in the way.
     if (them === null && !blamed && ((player === 1 && peer.open && blamesNetwork(performance.now(), began, missingAt)) || (player === 0 && knocked && performance.now() - knocked > DIRECT_MS))) {
@@ -466,6 +484,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       set(player === 0 ? 'waiting' : 'connecting', NO_DIRECT);
     }
     if (conn) lock.poll();
+    if (lock.left && !gone) set('left', "L'adversaire ne répond plus correctement.");
     askSent.poll();
     // The guest never said it was on its way: no rematch (it is taken as gone), and it is told, should it come back.
     if (goSent.poll() === 'expired') {
@@ -550,6 +569,47 @@ const peerId = (room: string) => `xcraft-game-${room}`;
 
 /** How far ahead of the first missing tick the other side's orders may be: its delay, plus what loss may leave out. */
 const WINDOW = 8 * MAX_DELAY;
+/** Our orders left unconfirmed past this many ticks' worth: the other side is not playing honestly (Lockstep.poll). */
+export const MAX_UNACKED = 2 * WINDOW;
+/** Our pings remembered, for their echoes: a minute's worth (an echo older than that is not taken anyway). */
+export const MAX_PINGS = 64;
+
+/** Messages one side may send in a second: far above an honest page's (a few dozen). */
+const MAX_RATE = 400;
+/** Counts a channel's messages by the second: true once it floods. */
+export class Rate {
+  private since = -Infinity;
+  private n = 0;
+  over(now: number): boolean {
+    if (now - this.since >= 1000) {
+      this.since = now;
+      this.n = 0;
+    }
+    return ++this.n > MAX_RATE;
+  }
+}
+
+/**
+ * The watch on the other side's silence. A link is cut after SILENCE_MS of silence this page was there to see: each
+ * watch counts the time since the one before, a second at most (`seen`). A page held up itself (a loaded machine, a
+ * hidden tab) finds what came meanwhile only once it runs again: its one late watch counts a second, watches piled up
+ * and run in a row count nothing, and a real silence is still cut, if later, when the watch only comes round slowly.
+ */
+export const seen = (last: number, now: number) => Math.min(Math.max(0, now - last), 1000) || 0;
+export class Quiet {
+  private last = NaN;
+  private at = NaN;
+  private silent = 0;
+  /** Called at each watch, with when the other side was last heard. */
+  cut(heard: number, now: number): boolean {
+    if (heard !== this.last) {
+      this.last = heard;
+      this.silent = 0;
+    } else this.silent += seen(this.at, now);
+    this.at = now;
+    return this.silent > SILENCE_MS;
+  }
+}
 /** Orders in one tick: well above anything a player can give. */
 const MAX_ORDERS = 64;
 
@@ -576,8 +636,8 @@ export function carteParts(text: string): { carte: string; part: number; parts: 
   return pieces.map((carte, part) => ({ carte, part, parts: pieces.length }));
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const int = (v: unknown): v is number => Number.isSafeInteger(v);
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const int = (v: unknown): v is number => Number.isSafeInteger(v);
 /** A waiting room's message: factions, maps and planets are plain ids (they go into the match's address). */
 export function lobbyOk(m: Record<string, unknown>): m is LobbyMessage {
   const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
@@ -588,7 +648,7 @@ export function lobbyOk(m: Record<string, unknown>): m is LobbyMessage {
 }
 
 /** Sends only on a channel still open: some browsers (Safari) throw, uncaught, on one closing. */
-function sendOn(c: DataConnection | null, m: unknown): void {
+export function sendOn(c: DataConnection | null, m: unknown): void {
   if (!c?.open || c.dataChannel?.readyState !== 'open') return;
   try {
     c.send(m);
@@ -610,10 +670,10 @@ export function newRoom(): string {
   return code;
 }
 
-/** A room code read from what the friend sent: the code itself, or the whole link. Null if neither. */
-export function readRoom(text: string): string | null {
+/** A room code read from what the friend sent: the code itself, or the whole link (a duel's `ami=`, or a group game's `groupe=`). Null if neither. */
+export function readRoom(text: string, kind: 'AMI' | 'GROUPE' = 'AMI'): string | null {
   const t = text.trim().toUpperCase();
-  const m = /[?&]AMI=([A-Z0-9]{6})\b/.exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
+  const m = new RegExp(`[?&]${kind}=([A-Z0-9]{6})\\b`).exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
   return m && [...m[1]].every((c) => ALPHABET.includes(c)) ? m[1] : null;
 }
 
@@ -634,7 +694,7 @@ export type LobbyStatus = 'waiting' | 'here' | 'gone' | 'trouble' | 'error';
  * networks (a strict firewall, a box that will not loop back) never let that through, and the browser just keeps
  * checking without ever failing: said after this long.
  */
-const DIRECT_MS = 15_000;
+export const DIRECT_MS = 15_000;
 export const NO_DIRECT = "La connexion directe entre vos deux navigateurs n'aboutit pas : un réseau ou un pare-feu la bloque sans doute. Essayez un autre réseau (le partage de connexion d'un téléphone, par exemple), puis Réessayer.";
 /** A guest calling a room nobody has opened (yet): most often a code mistyped, never the network. */
 const NO_ROOM_YET = 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code (ou attendez que votre ami ouvre le sien). Nouvel essai…';
@@ -643,7 +703,7 @@ const NO_ROOM_YET = 'Aucun salon ouvert avec ce code pour l’instant : vérifie
 export function blamesNetwork(now: number, began: number, missingAt: number): boolean {
   return now - Math.max(began, missingAt) > DIRECT_MS;
 }
-const NO_SERVER = 'Serveur de mise en relation injoignable, nouvel essai…';
+export const NO_SERVER = 'Serveur de mise en relation injoignable, nouvel essai…';
 
 /**
  * The waiting room, on the title screen: the host opens it, the guest comes in by the link or the code. The guest

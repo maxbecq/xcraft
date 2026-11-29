@@ -1,0 +1,384 @@
+import { describe, expect, it } from 'vitest';
+import { AI } from './ai/ai';
+import type { Faction } from './data';
+import { START } from './net';
+import { groupLobbyOk, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
+import { fingerprint } from './sim/fingerprint';
+import { createMatch } from './sim/setup';
+import type { Command } from './sim/world';
+
+/** A seeded random number, so a failing case plays the same again. */
+const rng = (seed: number) => () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32);
+
+interface Link {
+  latency: () => number;
+  lost: () => boolean;
+  /** Cut between these times (ms) for this guest: nothing passes; it is back on a new channel when the cut ends. */
+  cut?: [number, number];
+}
+interface Options {
+  /** The seats played from a page: 0 is the host; the others are AI seats, computed on every page. */
+  humans: number[];
+  factions: Faction[];
+  link: (seat: number) => Link;
+  /** A guest's page closes at this time (ms): silently, or saying goodbye. */
+  closes?: { seat: number; at: number; bye: boolean };
+}
+
+/**
+ * One page per human seat, each with its world, joined to the host's by a link of its own, on a shared clock. Each human
+ * seat is played by an AI on its own page (the player's orders); AI seats by an AI on every page, after the bundle's
+ * orders, as main.ts does; a seat handed over gets its AI on every page at the bundle's tick.
+ */
+function play(ticks: number, o: Options) {
+  let now = 0;
+  const seats = o.factions.length;
+  const queue: { at: number; to: number; from: number; m: GroupMessage }[] = [];
+  const cutNow = (seat: number) => {
+    const c = o.link(seat).cut;
+    return !!c && now >= c[0] && now < c[1];
+  };
+  const closed = (seat: number) => !!o.closes && o.closes.seat === seat && now >= o.closes.at;
+  const wire = (from: number, to: number, m: GroupMessage) => {
+    const guest = from === 0 ? to : from;
+    if (cutNow(guest) || closed(guest)) return;
+    if (!o.link(guest).lost()) queue.push({ at: now + o.link(guest).latency(), to, from, m: JSON.parse(JSON.stringify(m)) });
+  };
+  const pages = o.humans.map((seat) => {
+    const world = createMatch(o.factions);
+    const lock: Hub | Spoke = seat === 0 ? new Hub(o.humans.filter((s) => s !== 0), seats, (to, m) => wire(0, to, m), () => now) : new Spoke(seat, seats, o.humans, (m) => wire(seat, 0, m), () => now);
+    const ais = o.factions.flatMap((_, s) => (o.humans.includes(s) ? [] : [new AI(world, s, undefined, 'normal', { seed: 42 })]));
+    lock.onAi = (s) => {
+      ais.push(new AI(world, s, undefined, 'normal', { seed: 42 }));
+      ais.sort((a, b) => a.player - b.player);
+    };
+    return { seat, world, lock, me: new AI(world, seat, undefined, 'normal', { seed: 7 + seat }), ais, log: [] as [number, Command[]][], acc: 0, last: 0, period: seat === 0 ? 16 : 30 + 10 * seat };
+  });
+  const back = new Set<number>();
+  const alive = (p: (typeof pages)[number]) => !closed(p.seat);
+  while (pages.some((p) => alive(p) && p.world.tick < ticks && !(p.lock instanceof Spoke && p.lock.ended)) && now < ticks * 50 * 20) {
+    now += 1;
+    for (const s of o.humans) {
+      const c = o.link(s).cut;
+      if (c && !back.has(s) && now >= c[1]) {
+        back.add(s);
+        const host = pages[0].lock as Hub;
+        host.reconnected(s);
+        (pages.find((p) => p.seat === s)!.lock as Spoke).reconnected();
+      }
+    }
+    if (o.closes?.bye && now === o.closes.at) (pages[0].lock as Hub).receive(o.closes.seat, { bye: 1 });
+    queue.sort((a, b) => a.at - b.at);
+    while (queue.length && queue[0].at <= now) {
+      const { to, from, m } = queue.shift()!;
+      const page = pages.find((p) => p.seat === to)!;
+      if (!alive(page)) continue;
+      if (page.lock instanceof Hub) page.lock.receive(from, m);
+      else page.lock.receive(m);
+    }
+    for (const p of pages) {
+      if (!alive(p) || now - p.last < p.period) continue;
+      p.acc += now - p.last;
+      p.last = now;
+      p.lock.poll();
+      while (p.acc >= 50 && p.world.tick < ticks && p.lock.ready(p.world.tick)) {
+        // The bundle first (it may hand a seat to an AI at this tick), then every AI, in seat order.
+        const net = p.lock.step(p.world.tick, p.me.think());
+        const cmds = [...net, ...p.ais.flatMap((ai) => ai.think())];
+        if (p.world.tick % 100 === 0) p.lock.check(p.world.tick, fingerprint(p.world));
+        if (cmds.length) p.log.push([p.world.tick, cmds]);
+        p.world.step(cmds);
+        p.acc -= 50;
+      }
+      p.acc = Math.min(p.acc, 50);
+    }
+  }
+  return pages;
+}
+
+const steady: Link = { latency: () => 30, lost: () => false };
+
+describe('group lockstep, a host and its guests', () => {
+  const ticks = 1200; // a minute of play
+  it('keeps three pages identical, with an AI seat computed on each, over links that jitter, lose and get cut', () => {
+    const r = rng(5);
+    const links: Record<number, Link> = {
+      1: { latency: () => 60 + r() * 200, lost: () => r() < 0.15 },
+      2: { latency: () => 40, lost: () => false, cut: [12_000, 19_000] },
+    };
+    const pages = play(ticks, { humans: [0, 1, 2], factions: ['humains', 'isdaris', 'z', 'dieux'], link: (s) => links[s] ?? steady });
+    for (const p of pages) expect(p.world.tick).toBe(ticks);
+    const [a, ...rest] = pages;
+    for (const p of rest) expect(p.log).toEqual(a.log);
+    for (const p of rest) expect(fingerprint(p.world)).toBe(fingerprint(a.world));
+    // Every seat did play: the three humans through the network, the fourth as an AI on every page.
+    const given = a.log.flatMap(([, cmds]) => cmds);
+    for (const seat of [0, 1, 2, 3]) expect(given.some((c) => c.player === seat && c.kind === 'train'), `seat ${seat}`).toBe(true);
+    expect((a.lock as Hub).desync).toBeNull();
+    for (const p of rest) expect((p.lock as Spoke).desync).toBeNull();
+  });
+
+  it('two humans and two AIs, four seats, on a steady link', () => {
+    const pages = play(600, { humans: [0, 3], factions: ['z', 'humains', 'dieux', 'isdaris'], link: () => steady });
+    expect(pages[1].log).toEqual(pages[0].log);
+    expect(fingerprint(pages[1].world)).toBe(fingerprint(pages[0].world));
+  });
+
+  for (const bye of [true, false])
+    it(`hands a guest that ${bye ? 'leaves' : 'falls silent'} to an AI on every page, at the same tick`, () => {
+      const at = 20_000;
+      const pages = play(ticks, { humans: [0, 1, 2], factions: ['humains', 'isdaris', 'z'], link: () => steady, closes: { seat: 2, at, bye } });
+      const [host, guest] = pages;
+      expect(host.world.tick).toBe(ticks);
+      expect(guest.world.tick).toBe(ticks);
+      expect(guest.log).toEqual(host.log);
+      expect(fingerprint(guest.world)).toBe(fingerprint(host.world));
+      expect((host.lock as Hub).has(2)).toBe(false);
+      // Played on after the handover, by the AI now in its seat: orders of seat 2 well past the time it left.
+      const ticksOf = (seat: number) => host.log.filter(([, c]) => c.some((x) => x.player === seat)).map(([t]) => t);
+      const after = (at + (bye ? 0 : LAG_MS)) / 50;
+      expect(ticksOf(2).some((t) => t > after + 100)).toBe(true);
+      expect(host.ais.map((a) => a.player)).toEqual([2]);
+      expect(guest.ais.map((a) => a.player)).toEqual([2]);
+    });
+
+  it('lets go of a guest whose game differs from the host (or who says so falsely): the others play on', () => {
+    const sent: [number, GroupMessage][] = [];
+    const hub = new Hub([1, 2], 3, (s, m) => sent.push([s, m]), () => 0);
+    hub.check(100, 1234);
+    hub.receive(1, { h: 100, v: 1234 });
+    hub.receive(2, { h: 100, v: 999 });
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(false);
+    expect(sent.filter(([, m]) => 'out' in m)).toEqual([[2, { out: 'desync' }]]);
+    const spoke = new Spoke(2, 3, [0, 1, 2], () => {}, () => 0);
+    spoke.receive({ out: 'desync' });
+    expect(spoke.ended).toBe('desync');
+  });
+
+  it('sends its last fingerprints again on a new channel', () => {
+    const sent: GroupMessage[] = [];
+    const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => 0);
+    spoke.check(100, 7);
+    sent.length = 0;
+    spoke.reconnected();
+    expect(sent.filter((m) => 'h' in m)).toEqual([{ h: 100, v: 7 }]);
+  });
+
+  it('a guest makes an AI once per seat, and never for the host', () => {
+    const made: number[] = [];
+    const spoke = new Spoke(1, 3, [0, 1, 2], () => {}, () => 0);
+    spoke.onAi = (s) => made.push(s);
+    spoke.receive({ T: START, c: [], ai: [0], a: START });
+    spoke.receive({ T: START, c: [], ai: [2, 2], a: START });
+    expect(spoke.rejected).toBe(2);
+    spoke.receive({ T: START, c: [], ai: [2], a: START });
+    spoke.receive({ T: START + 1, c: [], ai: [2], a: START });
+    for (let t = 0; t <= START + 1; t++) spoke.step(t, []);
+    expect(made).toEqual([2]);
+  });
+
+  it('a guest refuses a hand-over of a seat that was never a human one', () => {
+    const spoke = new Spoke(1, 3, [0, 1], () => {}, () => 0);
+    spoke.receive({ T: START, c: [], ai: [2], a: START });
+    expect(spoke.rejected).toBe(1);
+  });
+
+  it('a guest takes only the echoes of its own pings, and ends with a host that never confirms its orders', () => {
+    let now = 0;
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => now);
+    const before = spoke.delay;
+    spoke.receive({ q: -700 });
+    expect(spoke.delay).toBe(before);
+    expect(spoke.rejected).toBe(1);
+    for (let t = 0; t < 400 && !spoke.ended; t++) {
+      if (t >= START) spoke.receive({ T: t, c: [], ai: [], a: START });
+      if (spoke.ready(t)) spoke.step(t, []);
+      now += 50;
+      spoke.poll();
+    }
+    expect(spoke.ended).toBe('host-left');
+  });
+
+  it('checks a resend like a first copy: a malformed one is no sign of life', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    hub.receive(1, { t: START, c: [], a: START });
+    now = 500;
+    hub.receive(1, { t: START, c: 'junk', a: START });
+    expect(hub.rejected).toBe(1);
+    expect(hub.heardOf(1)).toBe(0);
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => now);
+    now = 0;
+    spoke.receive({ T: START, c: [], ai: [], a: START });
+    now = 500;
+    spoke.receive({ T: START, c: [{ player: 9, kind: 'stop', ids: [] }], ai: [], a: START });
+    spoke.receive({ bye: 'now' });
+    expect(spoke.rejected).toBe(2);
+    expect(spoke.heard).toBe(0);
+    expect(spoke.ended).toBeNull();
+  });
+
+  it('a message nested too deep to be written out is refused, not thrown on', () => {
+    let deep: unknown = 1;
+    for (let i = 0; i < 120_000; i++) deep = [deep];
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    expect(() => hub.receive(1, { p: 1, deep })).not.toThrow();
+    expect(hub.rejected).toBe(1);
+  });
+
+  it('a guest back on a new channel sends its unconfirmed orders a few dozen at a time', () => {
+    let now = 0;
+    const sent: GroupMessage[] = [];
+    const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => now);
+    for (let t = 0; t < 200; t++) {
+      if (t >= START) spoke.receive({ T: t, c: [], ai: [], a: START });
+      if (spoke.ready(t)) spoke.step(t, []);
+    }
+    sent.length = 0;
+    spoke.reconnected();
+    expect(sent.filter((m) => 't' in m).length).toBe(64);
+  });
+
+  it('refuses messages too big or not quite of their kind', () => {
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    hub.receive(1, { bye: 'yes' });
+    hub.receive(1, { p: 1, pad: 'x'.repeat(20_000) });
+    expect(hub.rejected).toBe(2);
+    expect(hub.has(1)).toBe(true);
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => 0);
+    spoke.receive({ T: START, c: [], ai: [], a: START, pad: 'x'.repeat(20_000) });
+    expect(spoke.ready(START)).toBe(false);
+  });
+
+  it('lets go of a guest that never confirms the bundles (they would pile up)', () => {
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    let t = 0;
+    for (; t < START; t++) hub.step(t, []);
+    for (; t < START + 300; t++) {
+      hub.receive(1, { t, c: [], a: START });
+      if (!hub.ready(t)) break;
+      hub.step(t, []);
+    }
+    expect(hub.has(1)).toBe(true);
+    hub.poll();
+    expect(hub.has(1)).toBe(false);
+  });
+
+  it('does not let go, at the deadline, of a seat whose orders came since the last try to seal', () => {
+    let now = 0;
+    const hub = new Hub([1, 2], 3, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    expect(hub.ready(START)).toBe(false); // both missing
+    hub.receive(1, { t: START, c: [], a: START });
+    for (hub.poll(); now < LAG_MS * 3; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(false);
+  });
+
+  it('a host held up itself for half a minute lets go of nobody: the orders waiting are read first (Fable 29/11)', () => {
+    let now = 0;
+    const hub = new Hub([1, 2], 3, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    for (const s of [1, 2]) hub.receive(s, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.poll();
+    expect(hub.ready(START + 1)).toBe(false);
+    now += LAG_MS + 1000; // the page frozen; its first poll back comes before the messages are read
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(true);
+  });
+
+  it('waits longer for a page still loading than for one gone quiet, then hands it over', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    expect(hub.ready(START)).toBe(false);
+    const pass = (until: number) => {
+      for (; now < until; now += 250) hub.poll();
+    };
+    hub.poll();
+    pass(LAG_MS + 1000);
+    expect(hub.has(1)).toBe(true); // never started: up to JOIN_MS
+    const [w] = hub.waiting();
+    expect(w).toMatchObject({ seat: 1, started: false });
+    expect(Math.abs(w.left - (JOIN_MS - LAG_MS - 1000) / 1000)).toBeLessThanOrEqual(1);
+    pass(JOIN_MS + 1000);
+    expect(hub.has(1)).toBe(false);
+    expect(hub.ready(START)).toBe(true);
+    const handed: number[] = [];
+    hub.onAi = (s) => handed.push(s);
+    hub.step(START, []);
+    expect(handed).toEqual([1]);
+  });
+
+  it('lets go only of the seat still missing, not one that was late a moment while the match waited', () => {
+    let now = 0;
+    const hub = new Hub([1, 2], 3, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    for (const s of [1, 2]) hub.receive(s, { t: START, c: [], a: START });
+    expect(hub.ready(START)).toBe(true);
+    hub.step(START, []);
+    // Tick START+1: both late at first; seat 1's orders then come, seat 2's never.
+    expect(hub.ready(START + 1)).toBe(false);
+    hub.receive(1, { t: START + 1, c: [], a: START });
+    for (hub.poll(); now < 3000; now += 250) hub.poll();
+    expect(hub.ready(START + 1)).toBe(false);
+    hub.poll();
+    expect(hub.waiting().map((w) => w.seat)).toEqual([2]);
+    for (; now < LAG_MS + 2000; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(false);
+    expect(hub.ready(START + 1)).toBe(true);
+  });
+
+  it('takes from a guest only orders for its own seat, within bounds', () => {
+    const sent: [number, GroupMessage][] = [];
+    const hub = new Hub([1], 2, (s, m) => sent.push([s, m]), () => 0);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    // An order for another seat is taken as its own; a huge or malformed batch is refused.
+    hub.receive(1, { t: START, c: [{ player: 0, kind: 'stop', ids: [5] }], a: START });
+    hub.receive(1, { t: START + 1, c: Array.from({ length: 40 }, () => ({ player: 1, kind: 'stop', ids: [5] })), a: START });
+    hub.receive(1, { t: START + 1, c: [{ player: 1, kind: 'nuke', ids: [] }], a: START });
+    hub.receive(1, { t: 1e9, c: [], a: START });
+    expect(hub.rejected).toBe(3);
+    expect(hub.ready(START)).toBe(true);
+    expect(hub.step(START, [])).toEqual([{ player: 1, kind: 'stop', ids: [5] }]);
+    expect(sent.some(([s, m]) => s === 1 && 'T' in m && m.T === START)).toBe(true);
+  });
+
+  it('a guest refuses a bundle naming a seat outside the match', () => {
+    const spoke = new Spoke(1, 2, [0, 1], () => {}, () => 0);
+    spoke.receive({ T: START, c: [{ player: 3, kind: 'stop', ids: [1] }], ai: [], a: START });
+    spoke.receive({ T: START, c: [], ai: [5], a: START });
+    expect(spoke.rejected).toBe(2);
+    expect(spoke.ready(START)).toBe(false);
+  });
+});
+
+describe('group waiting room messages', () => {
+  const seats = [
+    { control: 'host', faction: 'humains', team: 0 },
+    { control: 'net', faction: 'z', team: 1 },
+    { control: 'hard', faction: 'dieux', team: 2 },
+    { control: 'none', faction: 'isdaris', team: 3 },
+  ];
+  it('are checked for shape', () => {
+    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 1 })).toBe(true);
+    expect(groupLobbyOk({ setup: { seats: seats.slice(0, 3), map: 'origine' }, you: 1 })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 3), { control: 'evil', faction: 'z', team: 0 }], map: 'origine' }, you: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.2', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1&x=1', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
+    expect(groupLobbyOk({ hi: '', v: 'x' })).toBe(false); // a page with no id would hold a seat for nobody
+    expect(readPrint('https://x/?groupe=ABCDEF&h=0123456789abcdef')).toBe('0123456789abcdef');
+    expect(readPrint('https://x/?groupe=ABCDEF&h=0123')).toBeNull();
+    expect(readPrint('ABCDEF')).toBeNull();
+    expect(groupLobbyOk({ camp: 'z' })).toBe(true);
+    expect(groupLobbyOk({ camp: '<b>' })).toBe(false);
+    expect(groupLobbyOk({ nothing: 1 })).toBe(false);
+  });
+});
