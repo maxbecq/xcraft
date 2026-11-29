@@ -19,10 +19,10 @@ const STONES = ['rocks_a', 'rocks_b', 'pebbles'];
 const CLIFF_FOOT: [string, number][] = [['rocks_a', 0.22], ['rocks_b', 0.1], ['pebbles', 0.18]];
 /** Rocks along the top edge of cliffs, as on SC maps. */
 const CLIFF_TOP: [string, number][] = [['rocks_a', 0.14], ['pebbles', 0.16], ['rocks_b', 0.04]];
-const BORDER: [string, number][] = [['rocks_b', 0.12], ['dead_tree', 0.06], ['wreck', 0.03], ['rocks_a', 0.08]];
+// No car hulks, scrap, barrels nor tyres: the planets are not a junkyard (the user, 2026-11-29).
+const BORDER: [string, number][] = [['rocks_b', 0.12], ['dead_tree', 0.06], ['rocks_a', 0.08]];
 const OPEN: [string, number][] = [
-  ['pebbles', 0.08], ['dry_bush', 0.06], ['bones', 0.008], ['tire_pile', 0.006], ['barrels', 0.006],
-  ['scrap_pile', 0.01], ['dead_tree', 0.008], ['wreck', 0.003], ['rocks_a', 0.01],
+  ['pebbles', 0.08], ['dry_bush', 0.06], ['bones', 0.008], ['dead_tree', 0.008], ['rocks_a', 0.01],
 ];
 
 function rand(x: number, y: number, k: number): number {
@@ -38,7 +38,7 @@ interface Placed {
   matrix: Matrix4;
 }
 
-/** Rocks, wrecks and dead plants. Pure decoration: the simulation never sees them. */
+/** Rocks, dead plants, bones and the city's street furniture. Pure decoration: the simulation never sees them. */
 export class Decor {
   private readonly placed: Placed[] = [];
   private readonly meshes = new Map<string, InstancedMesh[]>();
@@ -211,7 +211,7 @@ export class Decor {
     for (const p of this.placed) byType.set(p.type, [...(byType.get(p.type) ?? []), p]);
     for (const [type, list] of byType) {
       const node = gltf.scene.getObjectByName(type);
-      // The Moon (grey stones): nothing but stones, no plants, wrecks or scrap.
+      // The Moon (grey stones): nothing but stones, no plants nor bones.
       if (!node || this.skip.includes(type) || (this.greyStones && !STONES.includes(type)) || (this.city && !URBAN.includes(type))) continue;
       const parts: Mesh[] = [];
       node.traverse((o) => o instanceof Mesh && parts.push(o));

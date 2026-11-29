@@ -68,7 +68,6 @@ export const BIOMES: Record<string, Biome> = {
     background: 0x0d0f12,
     exposure: 1.05,
     decorTint: new Color(1, 1, 1),
-    decorSkip: ['wreck'], // no car hulks in the desert
     // A shallow crevasse: a short drop of rock onto dark, stony sand.
     chasm: { depth: 1.4, floor: new Color(0x5a4028) },
   },
