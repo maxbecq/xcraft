@@ -1173,6 +1173,7 @@ export class EntityRenderer {
         v.model.rotation.y = v.heading;
         this.animate(v, e, dt);
         if (e.type === 'thor') this.hammer(v, e, world, dt);
+        else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -1899,6 +1900,47 @@ export class EntityRenderer {
     v.model.rotation.x = k < 0 || k > 1 ? 0 : k < 0.4 ? -0.18 * (k / 0.4) : k < 0.55 ? -0.18 + 0.58 * ((k - 0.4) / 0.15) : 0.4 * (1 - (k - 0.55) / 0.45);
   }
 
+  /**
+   * The Nain's blow (the user, 2026-11-29): at each hit he turns side on, the hammer going up over his head, then it
+   * comes down fast with the whole body behind it, knees bent, holds on the impact and eases back. Render only.
+   */
+  private dwarfBlow(v: View, e: Entity, world: World, dt: number): void {
+    const r = v.rig;
+    if (!r) return;
+    const since = ((v.model.userData.blow as number | undefined) ?? 1e9) + dt * 1000;
+    v.model.userData.blow = since;
+    for (const s of world.shots) if (s.id === e.id && s.kind === 'melee') v.model.userData.blow = 0;
+    const k = (v.model.userData.blow as number) / DWARF_BLOW_MS;
+    const arm = r.arms[1]; // the hammer's (render/godrig.ts RIGS.nain)
+    if (k > 1) {
+      if (arm) arm.rotation.z *= 0.85;
+      return;
+    }
+    const out = (x: number) => 1 - (1 - x) * (1 - x);
+    let armX: number, lean: number, drop: number, twist: number;
+    if (k < 0.45) {
+      const u = out(k / 0.45);
+      [armX, lean, drop, twist] = [-0.25 - 2.05 * u, -0.16 * u, 0, -0.55 * u];
+    } else if (k < 0.53) {
+      const u = (k - 0.45) / 0.08;
+      [armX, lean, drop, twist] = [-2.3 + 2.9 * u * u, -0.16 + 0.46 * u, u, -0.55 + 0.8 * u];
+    } else if (k < 0.7) [armX, lean, drop, twist] = [0.6, 0.3, 1, 0.25];
+    else {
+      const u = (k - 0.7) / 0.3;
+      [armX, lean, drop, twist] = [0.6 - 0.85 * u, 0.3 * (1 - u), 1 - u, 0.25 * (1 - u)];
+    }
+    if (arm) {
+      arm.rotation.x = armX;
+      arm.rotation.z = 0.35; // the arm in, close to the body
+    }
+    r.torso.rotation.x = lean;
+    r.torso.rotation.y = twist;
+    r.hips.rotation.y = twist * 0.4;
+    r.hips.position.y = r.rest[0] - drop * r.spec.hip * 0.18;
+    // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
+    r.root.updateMatrixWorld(true);
+  }
+
   /** Whether Thor's hammer is down at his last blow (past the slam, 55 % of HAMMER_MS on his own clock); true with no blow. */
   slammed(id: number): boolean {
     const blow = this.views.get(id)?.model.userData.blow as number | undefined;
@@ -2347,3 +2389,5 @@ function edgesOf(g: BufferGeometry): EdgesGeometry {
 const TOP = new Box3();
 /** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */
 export const HAMMER_MS = 600;
+/** The Nain's blow, wind-up to rest: within its second between hits. */
+const DWARF_BLOW_MS = 900;

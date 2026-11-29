@@ -211,8 +211,12 @@ def icon(objs, path):
     bpy.ops.render.render(write_still=True)
 
 
+#: Models now made another way, left alone unless named: the Nain is the Meshy marble and gold one with Blender
+#: weapons (recherches-visuelles/dieux/concepts/nain-marbre/tools/nain_armes.py, 2026-11-29).
+ELSEWHERE = {"nain"}
+
 for typ, (fn, scale, limit) in TYPES.items():
-    if ONLY and typ not in ONLY:
+    if (ONLY and typ not in ONLY) or (not ONLY and typ in ELSEWHERE):
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     kit.MATS.clear()
