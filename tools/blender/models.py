@@ -265,6 +265,11 @@ def palette():
         "deadwood": mat("deadwood", 0x5E4A3A, rough=0.95),
         "drygrass": mat("drygrass", 0xB59A5C, rough=1.0),
         "bone": mat("bone", 0xB8AC92, rough=0.95),
+        "rock_mars": mat("rock_mars", 0x9A5A3C, rough=0.95),
+        "rock_mars_pale": mat("rock_mars_pale", 0xC08A60, rough=0.95),
+        "rock_mars_dark": mat("rock_mars_dark", 0x6A3A28, rough=0.95),
+        "alien_bark": mat("alien_bark", 0x4A5560, rough=0.8),
+        "alien_glass": mat("alien_glass", 0xBFEFEA, emission=0x0E3A38, rough=0.15),
         "carbon": mat("carbon", 0x22262C, metallic=0.5, rough=0.3),
         "graphite": mat("graphite", 0x4A505A, metallic=0.8, rough=0.35),
         "pink_glow": mat("pink_glow", 0xFF5AC8, emission=0xFF20A0),
@@ -1008,12 +1013,146 @@ def pebbles(p):
         eroded(p, 10 + i, 0.09 + (i % 3) * 0.04, (x, y, 0.02), subdiv=1)
 
 
+def limb(m, pts, r0, r1, sides=5):
+    """A tapering tube along `pts` (a curve with a bevel), turned into a mesh: branches and trunks."""
+    cu = bpy.data.curves.new("limb", "CURVE")
+    cu.dimensions = "3D"
+    cu.bevel_depth = 1.0
+    cu.bevel_resolution = 0
+    cu.resolution_u = 2
+    cu.use_fill_caps = True
+    sp = cu.splines.new("POLY")
+    sp.points.add(len(pts) - 1)
+    for i, (pt, q) in enumerate(zip(sp.points, pts)):
+        pt.co = (*q, 1)
+        pt.radius = r0 + (r1 - r0) * i / (len(pts) - 1)
+    o = bpy.data.objects.new("limb", cu)
+    bpy.context.collection.objects.link(o)
+    bpy.ops.object.select_all(action="DESELECT")
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.convert(target="MESH")
+    o = bpy.context.active_object
+    o.data.materials.clear()
+    o.data.materials.append(m)
+    for poly in o.data.polygons:
+        poly.use_smooth = True
+    return o
+
+
 def dead_tree(p):
-    cyl(p["deadwood"], 0.09, 1.4, (0, 0, 0.7), verts=6, r2=0.05)
-    for k, (rx, rz, h) in enumerate(((0.6, 0.3, 0.9), (-0.7, 1.9, 1.1), (0.5, 3.6, 0.7))):
-        b = cyl(p["deadwood"], 0.04, 0.6, (0, 0, 0), verts=5, r2=0.015)
-        b.rotation_euler = (rx, 0, rz)
-        b.location = (math.sin(rz) * 0.2, -math.cos(rz) * 0.2, h + 0.15)
+    """An alien tree: a slate-blue trunk twisting up like a spiral of coral, its branches forking and curling up,
+    each tip a cluster of pale glassy buds. Nothing of an Earth tree but its height."""
+    bark, glass = p["alien_bark"], p["alien_glass"]
+    at = lambda z: Vector((0.13 * math.sin(z * 4.2), 0.13 * math.cos(z * 3.1) - 0.13, z))
+    limb(bark, [tuple(at(z)) for z in (0, 0.3, 0.6, 0.9, 1.2, 1.45)], 0.11, 0.04)
+
+    def buds(tip, n, r):
+        for b in range(n):
+            ball(glass, r * (1 - 0.18 * b), (tip.x + r * 0.9 * math.cos(b * 2.1), tip.y + r * 0.9 * math.sin(b * 2.1), tip.z + r * 0.6 * b), seg=5, rings=3)
+
+    for k in range(6):
+        a = k * 2.4 + 0.3
+        base = at(0.5 + 0.15 * k)
+        d = Vector((math.cos(a), math.sin(a), 0))
+        mid = base + d * 0.22 + Vector((0, 0, 0.12))
+        tip = mid + d * 0.18 + Vector((-d.y, d.x, 0)) * 0.08 + Vector((0, 0, 0.2))
+        limb(bark, [tuple(base), tuple(mid), tuple(tip)], 0.035, 0.014)
+        buds(tip, 2, 0.06)
+        # A fork from the middle, curling the other way.
+        fork = mid + d * 0.12 + Vector((d.y, -d.x, 0)) * 0.12 + Vector((0, 0, 0.14))
+        limb(bark, [tuple(mid), tuple(fork)], 0.02, 0.01)
+        buds(fork, 1, 0.045)
+    buds(at(1.45) + Vector((0, 0, 0.04)), 3, 0.075)
+
+
+def lathe(m, profile, loc, seed, sides=8, wobble=0.12):
+    """A worn column: a surface of revolution through (radius, height) rings, each vertex pushed in or out a little."""
+    bm = bmesh.new()
+    rings = []
+    for i, (r, z) in enumerate(profile):
+        ring = []
+        for k in range(sides):
+            a = k / sides * math.tau
+            w = 1 + wobble * noise.noise(Vector((math.cos(a) * 1.5, math.sin(a) * 1.5, z * 3 + seed)))
+            ring.append(bm.verts.new((math.cos(a) * r * w, math.sin(a) * r * w, z)))
+        rings.append(ring)
+    for lo, hi in zip(rings, rings[1:]):
+        for k in range(sides):
+            bm.faces.new((lo[k], lo[(k + 1) % sides], hi[(k + 1) % sides], hi[k]))
+    bm.faces.new(rings[-1])
+    me = bpy.data.meshes.new("lathe")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("lathe", me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(m)
+    for poly in me.polygons:
+        poly.use_smooth = True
+    o.location = loc
+    return o
+
+
+def yardang(p):
+    """A wind-carved ridge: blunt upwind, tapering downwind, low and grooved along the wind."""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=1.0)
+    o = bpy.context.active_object
+    for v in o.data.vertices:
+        c = v.co.copy()
+        t = (c.x + 1) / 2
+        c.y *= 0.45 * (1 - 0.6 * t)
+        c.z *= 0.55 * (1 - 0.55 * t)
+        c.z += 0.04 * math.sin(c.y * 30) * max(c.z, 0)
+        c.x *= 1.5
+        c *= 1 + 0.08 * noise.noise(c * 3)
+        c.z = max(c.z, -0.05)
+        v.co = c
+    for poly in o.data.polygons:
+        poly.use_smooth = True
+    o.location = (0, 0, 0.04)
+    _finish(o, p["rock_mars"], "rock")
+
+
+def hoodoos(p):
+    """Fairy chimneys: soft pillars pinched at the waist, each under a harder, darker cap stone."""
+    for i, (x, y, h) in enumerate(((0, 0, 1.2), (0.5, 0.3, 0.85), (-0.38, 0.4, 0.6))):
+        k = (h / 1.2) ** 0.4
+        lathe(p["rock_mars_pale"], [(0.24 * k, 0), (0.2 * k, h * 0.3), (0.13 * k, h * 0.65), (0.16 * k, h * 0.92)], (x, y, 0), seed=i, sides=7)
+        cap = eroded(p, 60 + i, 0.27 * k, (x, y, h * 0.95), squash=0.35, subdiv=1)
+        cap.data.materials[0] = p["rock_mars_dark"]
+
+
+def mesa(p):
+    """A small layered mesa: stacked beds of red, ochre and pale rock, flat-topped, the sides stepped."""
+    z = 0.0
+    for i, m in enumerate(("rock_mars_dark", "rock_mars", "rock_mars_pale", "rock_mars", "rock_mars_pale")):
+        h = 0.13 + 0.04 * (i % 2)
+        r = 0.8 - i * 0.085
+        lathe(p[m], [(r, 0), (r * 0.94, h)], (0, 0, z), seed=i * 3, sides=10, wobble=0.14)
+        z += h
+    eroded(p, 70, 0.22, (0.72, -0.42, 0.04), subdiv=1).data.materials[0] = p["rock_mars"]
+
+
+def fossil(p):
+    """The fossil of a giant beast: a spine of vertebrae and curved ribs rising out of the sand, sun-bleached."""
+    bone = p["bone"]
+    for i in range(6):
+        x = -0.8 + i * 0.3
+        box(bone, (0.15, 0.18, 0.12), (x, 0, 0.07), rot=(0, 0, 0.12 * i))
+        h = 0.8 - abs(i - 2.5) * 0.14
+        for side in (-1, 1):
+            pts = [(x, side * (0.08 + 0.45 * math.sin(t / 4 * math.pi * 0.9)), 0.04 + h * math.sin(t / 4 * math.pi)) for t in range(5)]
+            limb(bone, pts, 0.032, 0.014, sides=4)
+    ball(bone, 0.24, (1.1, 0, 0.15), scale=(1.4, 0.9, 0.8), seg=8, rings=5)
+
+
+def pillars(p):
+    """Dust-scoured pillars: tall, lean columns worn into knobs and waists by the sand-laden wind."""
+    for i, (x, y, h) in enumerate(((0, 0, 1.5), (0.42, -0.3, 1.05), (-0.32, 0.34, 0.75))):
+        n = 6
+        prof = [(0.14 + 0.05 * math.sin(k * 1.9 + i), h * k / n) for k in range(n + 1)]
+        prof[0] = (0.2, 0)
+        lathe(p["rock_mars"], prof, (x, y, 0), seed=10 + i, sides=7, wobble=0.18)
 
 
 def dry_bush(p):
@@ -1024,41 +1163,11 @@ def dry_bush(p):
         b.location = (math.sin(a) * 0.08, -math.cos(a) * 0.08, 0.15)
 
 
-def tire_pile(p):
-    for k, (x, y, z, rx) in enumerate(((0, 0, 0.1, 0), (0.15, 0.1, 0.25, 0.3), (-0.3, 0.25, 0.08, 1.4))):
-        t = cyl(p["rubber"], 0.28, 0.14, (x, y, z), rot=(rx, 0, 0), verts=12)
-
-
-def barrels(p):
-    cyl(p["rust"], 0.17, 0.5, (0, 0, 0.25), verts=10)
-    cyl(p["hazard"], 0.17, 0.5, (0.36, 0.05, 0.25), verts=10)
-    cyl(p["rust"], 0.17, 0.5, (0.15, 0.32, 0.17), rot=(math.radians(90), 0, 0.4), verts=10)
-
-
-def wreck(p):
-    """A burnt-out car hulk."""
-    box(p["rust"], (1.6, 0.8, 0.35), (0, 0, 0.3))
-    box(p["rust"], (0.8, 0.72, 0.3), (-0.1, 0, 0.62))
-    box(p["dark_glass"], (0.75, 0.74, 0.18), (-0.1, 0, 0.62))
-    for x, y in ((-0.55, -0.42), (0.55, -0.42), (0.55, 0.42)):
-        cyl(p["rubber"], 0.2, 0.12, (x, y, 0.18), rot=(math.radians(90), 0, 0), verts=10)
-    box(p["scrap"], (0.3, 0.1, 0.05), (0.7, 0.45, 0.05), rot=(0, 0, 0.6))
-
-
 def bones(p):
     ball(p["bone"], 0.16, (0, 0, 0.1), scale=(1.3, 1, 0.8), seg=8, rings=5)  # skull
     for k in range(4):
         cyl(p["bone"], 0.03, 0.5, (0.3, -0.2 + k * 0.13, 0.04), rot=(0, math.radians(90), 0.3 * k), verts=5)
 
-
-def scrap_pile(p):
-    box(p["scrap"], (0.7, 0.5, 0.25), (0, 0, 0.12), rot=(0.1, 0.05, 0.3))
-    box(p["rust"], (0.5, 0.06, 0.4), (0.15, 0.1, 0.3), rot=(0.4, 0.3, 0.8))
-    cyl(p["scrap"], 0.06, 0.8, (-0.2, 0.1, 0.25), rot=(0.2, 1.3, 0.4), verts=6)
-    box(p["hazard"], (0.3, 0.3, 0.05), (-0.25, -0.2, 0.28), rot=(0.5, 0.2, 0.1))
-
-
-# ---- Street clutter of the dead megacity (city biome).
 
 def crates(p):
     """Two stacked cargo crates and a third knocked over, hazard-striped."""
@@ -1276,7 +1385,7 @@ def shopfront(p):
 
 DOODADS = {
     "rocks_a": rocks_a, "rocks_b": rocks_b, "pebbles": pebbles, "dead_tree": dead_tree, "dry_bush": dry_bush,
-    "tire_pile": tire_pile, "barrels": barrels, "wreck": wreck, "bones": bones, "scrap_pile": scrap_pile,
+    "bones": bones, "yardang": yardang, "hoodoos": hoodoos, "mesa": mesa, "fossil": fossil, "pillars": pillars,
     "crates": crates, "barrier": barrier, "vending": vending, "trash": trash, "vent": vent, "terminal": terminal,
     "cables": cables, "rubble": rubble, "streetlamp": streetlamp, "techbox": techbox, "billboard": billboard,
     "hovercar": hovercar, "walldoor": walldoor, "wallpanel": wallpanel, "wallpipe": wallpipe, "shopfront": shopfront,
@@ -2894,12 +3003,16 @@ def build(name, fn):
 # the insides their own detail (geodes: crystal facets and points, agate bands; wells: a swirling, rippling energy
 # surface, glowing veins in the floor). By model: which materials are stone.
 ROCKY = {"minerai": {"rock_geode"}, "minerai_1": {"rock_geode"}, "minerai_2": {"rock_geode"}, "minerai_3": {"rock_geode"}, "puits": {"rock", "boulder"},
-         "rocks_a": {"boulder"}, "rocks_b": {"boulder"}, "pebbles": {"boulder"}}
+         "rocks_a": {"boulder"}, "rocks_b": {"boulder"}, "pebbles": {"boulder"},
+         # Mars desert scenery: one atlas for its five pieces; the alien tree's bark.
+         "mars": {"rock_mars", "rock_mars_pale", "rock_mars_dark", "bone"}, "dead_tree": {"alien_bark"}}
+#: Doodads baked together into the shared "mars" atlas (and its HD file, public/hd/mars.ktx2).
+MARS = ("yardang", "hoodoos", "mesa", "fossil", "pillars")
 INSIDE = {"geode_lining", "geode_core", "geode_band", "purple_glow", "purple_deep"}
 #: Texture shipped in the .glb, and the HD one (public/hd/<name>.ktx2, with `basisu` installed).
 ROCK_SIZE, ROCK_HD = 512, 2048
 #: The scenery's big stones: larger plates and grain than the geodes' small shells.
-ROCK_SCALE = {"rocks_a": 0.6, "rocks_b": 0.6, "pebbles": 0.8}
+ROCK_SCALE = {"rocks_a": 0.6, "rocks_b": 0.6, "pebbles": 0.8, "mars": 0.7, "dead_tree": 1.6}
 
 
 def rock_detail(nt, scale=1.0):
@@ -3191,6 +3304,7 @@ def export_doodads(path):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     MATS.clear()
     p = palette()
+    mars = []
     for i, (name, fn) in enumerate(DOODADS.items()):
         before = set(bpy.context.scene.objects)
         fn(p)
@@ -3205,6 +3319,10 @@ def export_doodads(path):
         o.data.name = name
         # The joined object takes the active part's transform: bake it, or a rotated first part tips the prop over.
         bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+        if name in MARS:
+            paint(o)
+            mars.append(o)
+            continue
         if name in ROCKY:
             # Weathered stone: shaded smooth, its own copy of the stone material, then its rock texture baked.
             for slot in o.material_slots:
@@ -3214,6 +3332,13 @@ def export_doodads(path):
             continue
         bpy.ops.object.shade_flat()
         paint(o)
+    # The Mars pieces: their own copies of the materials (the bones keep theirs), one shared atlas.
+    copies = {}
+    for o in mars:
+        for slot in o.material_slots:
+            slot.material = copies.setdefault(slot.material.name, slot.material.copy())
+    if mars:
+        rock_texture(mars, "mars")
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True, export_yup=True, export_vertex_color="ACTIVE")
     print(f"DOODADS {len(DOODADS)}")

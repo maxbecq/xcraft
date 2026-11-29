@@ -69,7 +69,7 @@ export interface Player2 {
 
 export const RACES = Object.keys(FACTIONS) as Faction[];
 /** The scenery one may place: the pieces of public/models/doodads.glb (a test keeps the two lists the same). */
-export const DECOR = ['barrels', 'barrier', 'billboard', 'bones', 'cables', 'crates', 'dead_tree', 'dry_bush', 'hovercar', 'pebbles', 'rocks_a', 'rocks_b', 'rubble', 'scrap_pile', 'shopfront', 'streetlamp', 'techbox', 'terminal', 'tire_pile', 'trash', 'vending', 'vent', 'walldoor', 'wallpanel', 'wallpipe', 'wreck'];
+export const DECOR = ['barrier', 'billboard', 'bones', 'cables', 'crates', 'dead_tree', 'dry_bush', 'fossil', 'hoodoos', 'hovercar', 'mesa', 'pebbles', 'pillars', 'rocks_a', 'rocks_b', 'rubble', 'shopfront', 'streetlamp', 'techbox', 'terminal', 'trash', 'vending', 'vent', 'walldoor', 'wallpanel', 'wallpipe', 'yardang'];
 /** Starting minerals or energy, as the game takes (mapcheck.ts). */
 const MAX_START = 100_000;
 const known = (t: unknown, kinds: string[]) => typeof t === 'string' && Object.hasOwn(DEFS, t) && kinds.includes(DEFS[t].kind);
@@ -222,6 +222,14 @@ const badCounts = (): never => {
   throw new Error('« counts » : des nombres de joueurs parmi 2, 3 et 4.');
 };
 
+/** A map's scenery without the pieces the game no longer has (car hulks, scrap, barrels, tyres: 2026-11-29): left out
+ * with a warning, the rest of the map loads. */
+export function knownDecor(decor: MapFile2['decor']): MapFile2['decor'] {
+  const kept = decor.filter((d) => DECOR.includes(d.type));
+  if (kept.length < decor.length) console.warn(`Décor : ${decor.length - kept.length} objet(s) inconnu(s) ignoré(s) (${[...new Set(decor.filter((d) => !DECOR.includes(d.type)).map((d) => d.type))].join(', ')}).`);
+  return kept;
+}
+
 export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): MapFile2 {
   const f = json as Omit<Partial<MapFile2>, 'format'> & { format?: number };
   if (!f || typeof f !== 'object') throw new Error('Fichier illisible : pas un objet JSON.');
@@ -259,7 +267,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     wells: list<[number, number]>(f.wells, pt, 'wells'),
     bases: list<[number, number]>(f.bases, pt, 'bases'),
     players,
-    decor: list<MapFile2['decor'][number]>(f.decor, (d) => DECOR.includes(d?.type) && pt(d.at) && (d.yaw === undefined || (typeof d.yaw === 'number' && Number.isFinite(d.yaw) && Math.abs(d.yaw) <= 7)), 'decor'),
+    decor: knownDecor(list<MapFile2['decor'][number]>(f.decor, (d) => typeof d?.type === 'string' && pt(d.at) && (d.yaw === undefined || (typeof d.yaw === 'number' && Number.isFinite(d.yaw) && Math.abs(d.yaw) <= 7)), 'decor')),
     units: list<MapFile2['units'][number]>(f.units, (u) => known(u?.type, ['unit', 'building']) && Number.isInteger(u.owner) && u.owner >= -1 && u.owner < players.length && pt(u.at), 'units'),
     ...(f.triggers === undefined ? {} : { triggers: readTriggers(f.triggers, size, players.length) }),
     ...(f.counts === undefined ? {} : { counts: Array.isArray(f.counts) && f.counts.length >= 1 && f.counts.length <= 3 && f.counts.every((c) => [2, 3, 4].includes(c)) ? [...new Set(f.counts)] : badCounts() }),
