@@ -108,7 +108,9 @@ document.body.classList.toggle('dieux', factions[PLAYER] === 'dieux');
 document.body.classList.toggle('humains', factions[PLAYER] === 'humains');
 document.body.classList.toggle('spectate', SPECTATE);
 // The alternative interface has no console: the Machines' LCD one gives way to it (its build tree stays).
-document.body.classList.toggle('lcd', SCROLL.lcd && !(SCROLL.alt && !TOUCH));
+// Only while playing the Machines: the choice is kept for every match, and a stray `lcd` class on another side's
+// match would turn off the phone layouts written `:not(.lcd)` (top bar, buttons).
+document.body.classList.toggle('lcd', SCROLL.lcd && factions[PLAYER] === 'z' && !(SCROLL.alt && !TOUCH));
 document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
 document.body.classList.toggle('tactile', TOUCH && SCROLL.tactile);
 document.body.classList.toggle('tuck', TOUCH && SCROLL.tuck);
@@ -725,7 +727,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   if (!k || !(k in SCROLL_BASE)) return false;
   if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'gaucher' || k === 'mute') {
     SCROLL[k] = (field as HTMLInputElement).checked;
-    document.body.classList.toggle('lcd', SCROLL.lcd && !(SCROLL.alt && !TOUCH));
+    document.body.classList.toggle('lcd', SCROLL.lcd && factions[PLAYER] === 'z' && !(SCROLL.alt && !TOUCH));
     document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
     hud.alt = input.alt = SCROLL.alt && !TOUCH;
     input.rattack = SCROLL.rattack;
