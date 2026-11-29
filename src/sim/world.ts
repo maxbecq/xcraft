@@ -419,7 +419,8 @@ export class World {
    * alike, buildings at `building` percent. */
   rains: { owner: number; x: number; y: number; r: number; damage: number; building: number; hits: number; next: number; gap: number }[] = [];
   /** Units coming back by themselves at their side's headquarters (Gaïa), at a tick. */
-  private respawns: { owner: number; type: string; at: number }[] = [];
+  /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). */
+  respawns: { owner: number; type: string; at: number }[] = [];
   /** Units hidden this tick by a Déflecteur's aura. */
   shrouded = new Set<number>();
   /** Winning player once the game is over. */

@@ -18,6 +18,7 @@ import { PoseConfirm } from './hud-pose';
 import { castUnderCursor, rapid, unqueueAt, unqueueLast } from './hud-orders';
 import { AlertLog } from './ergo';
 import { idleChip, showAlertRank, wireErgo } from './hud-ergo';
+import { updateGods } from './hud-gods';
 import { type Button, buttonOf, GRID_CODES, pressButton, pressMenu, showTip, updateCard } from './hud-card';
 
 /** The sheet and the commands stay this long after the last touch, press or new selection (the user's choice, 2026-11-24). */
@@ -515,6 +516,7 @@ export class Hud {
       updateIdleProd(this);
     }
     updatePanel(this);
+    if (fresh || picked) updateGods(this);
     if (fresh || !this.prodKey) updateProd(this);
     if (fresh || this.input.groupSet.time !== this.groupsAt) {
       this.groupsAt = this.input.groupSet.time;
