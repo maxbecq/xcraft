@@ -13,7 +13,7 @@ import { showEnd, showEvents } from './hud-toasts';
 import { updatePanel } from './hud-panel';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
 import { makePinUi, place, spotAt, updateGhost } from './hud-place';
-import { leaveAlt, updateAlt } from './hud-alt';
+import { leaveAlt, slideAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
 import { castUnderCursor, rapid, unqueueAt, unqueueLast } from './hud-orders';
@@ -130,6 +130,8 @@ export class Hud {
   /** The alternative desktop interface (game/hud-alt.ts), and the selection it last opened the build tree for. */
   alt = false;
   altSel = '';
+  /** The alternative interface: a choice was made in the bottom panel, which stays down till the selection is clicked again. */
+  altGone = false;
   /** Set by the game: a building model's top (world units), for the bubble above it. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
   readonly grid: PlaceGrid;
@@ -379,6 +381,7 @@ export class Hud {
       const spy = this.aimed === 'couloir' && target?.type === 'espion' ? target : undefined;
       if (button === 0 && (ground || spy)) this.aim(ground?.x ?? spy!.x / FP, ground?.z ?? spy!.y / FP, target, shift);
       if (!shift || button === 2) this.setTargeting(false);
+      if (button === 2) this.altGone = false; // cancelled: no choice made, the panel back
       return true;
     }
     // Shift-click on a waypoint of the queues shown: that order taken out.
@@ -387,6 +390,7 @@ export class Hud {
     if (!this.placing) return false;
     if (button === 2) {
       this.placing = null;
+      this.altGone = false; // cancelled: no choice made, the panel back
       return true;
     }
     // A finger does not place at the first tap: it moves the footprint there; ✓ or a second tap there places it.
@@ -539,6 +543,7 @@ export class Hud {
       this.groupsAt = this.input.groupSet.time;
       updateGroups(this);
     }
+    if (this.alt) slideAlt(this);
     updateCard(this);
     if (this.alt) updateAlt(this);
     else leaveAlt(this);

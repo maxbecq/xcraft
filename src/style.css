@@ -1359,6 +1359,19 @@ body.alt .hud-card .cmd-group .cmd { flex: none; width: 56px; height: 52px; }
 /* The bubble's point, down to the building (an element of its own: the camps' skins clip the card's edges). */
 .bubble-tail.below { border: 10px solid transparent; border-top: 0; border-bottom-color: var(--amber); }
 body.alt .console > .hud-card.bubble.below { translate: -50% 0 !important; }
+/* The panel at the bottom and the bubble rise from the bottom of the screen and sink back there (game/hud-alt.ts
+   slideAlt; the user's choice of 2026-11-29: they came from the middle of the screen). A choice made in the bottom
+   panel sends it down till the selection is clicked again; `.leaving` is the copy of the last panel sinking away. */
+body.alt .console > .hud-card { transition: none; --sink: calc(100% + 24px); }
+body.alt .console > .hud-card.bubble { --sink: calc(calc(100 * var(--vh)) - var(--by, 0px) + 100%); }
+body.alt .console > .hud-card.gone:not(.bubble) { display: none !important; }
+body.alt .console > .hud-card.enter { animation: alt-rise 0.28s ease-out; }
+body.alt .console > .hud-card.leaving { pointer-events: none !important; animation: alt-sink 0.24s ease-in forwards; }
+@keyframes alt-rise { from { transform: translateY(var(--sink)); } }
+@keyframes alt-sink { to { transform: translateY(var(--sink)); } }
+@media (prefers-reduced-motion: reduce) { body.alt .console > .hud-card.enter { animation: none; } body.alt .console > .hud-card.leaving { display: none !important; } }
+/* No columns round the floating panels of the Dieux (backlog 137): they frame the console only. */
+body.alt.dieux .console > .hud-card::before { display: none; }
 .bubble-tail { position: fixed; z-index: 5; width: 0; height: 0; margin-left: -10px; border: 10px solid transparent; border-bottom: 0; border-top-color: var(--amber); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
 /* The build tree, as the Machines' LCD console draws it, in each camp's colours. */
 body.alt .console > .hud-card.tree { display: grid !important; justify-content: start; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; max-height: calc(46 * var(--vh)) !important; overflow: auto; padding: 10px 12px; }
