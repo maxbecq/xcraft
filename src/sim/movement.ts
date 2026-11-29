@@ -133,30 +133,45 @@ const STILL = TICK_RATE;
  * in one tick as it has units (18 of them on le-col held a tick 27 to 37 ms): a unit standing within 2 tiles of where
  * a long path searched this tick starts, headed within 3 tiles of where it ends, takes that path instead, when it can
  * walk straight onto its first tile and from its last to its own goal (cliffs and buildings checked as for any step).
+ * `goals`: the tiles that will do (a point on a tile's edge, both), (tx, ty) in half tiles the point that settles ties.
  */
-export function pathFor(this: World, e: Entity, gx: number, gy: number): number[] {
+export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = [gy * this.grid.width + gx], tx = 2 * gx + 1, ty = 2 * gy + 1): number[] {
   const g = this.grid;
   const w = g.width;
+  // Lent and borrowed by the tile floor gives, as before 122a, whatever side the path leaves from.
   const sx = tileOf(e.x);
   const sy = tileOf(e.y);
+  // From every tile the body's point touches, at once (point 122a): on a tile's edge, floor took the one after it, so a
+  // scene and its turn started from either side, on a cliff's edge one on top and one at the foot. One search still;
+  // the cheaper side wins, equal ones settled by the way from the very point (findPathFrom), both unchanged by a turn.
+  // Only the open ones, when there are: from a blocked one (a building's corner), the path went through it.
+  const touched = standsOn(e.x, e.y).filter(([x, y]) => g.inside(x, y));
+  const free = touched.filter(([x, y]) => g.open(x, y));
+  const starts = (free.length ? free : touched).map(([x, y]) => y * w + x);
+  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb);
   // A climber (Patte ultramécanique) takes its own road over the cliffs, neither lent nor borrowed.
-  if (climbs(e)) return g.findPath(sx, sy, gx, gy, true);
+  if (climbs(e)) return search(true);
   if (this.searchedAt !== this.tick) [this.searched, this.searchedAt] = [[], this.tick];
   const centre = (t: number) => [(t % w) * FP + FP / 2, Math.floor(t / w) * FP + FP / 2] as const;
   for (const s of this.searched) {
     if (Math.abs(s.sx - sx) > 2 || Math.abs(s.sy - sy) > 2 || Math.abs(s.gx - gx) > 3 || Math.abs(s.gy - gy) > 3) continue;
     const last = s.tiles[s.tiles.length - 1];
     if (!g.lineWalkable(e.x, e.y, ...centre(s.tiles[0]))) continue;
+    if (goals.includes(last)) return s.tiles.slice();
     const goal = gy * w + gx;
-    if (goal === last) return s.tiles.slice();
     if (!g.lineWalkable(...centre(last), ...centre(goal))) continue;
     return [...s.tiles, goal];
   }
-  const tiles = g.findPath(sx, sy, gx, gy);
-  // Only a path that reached its goal is lent: one that fell short ended on the nearest tile it could.
-  if (tiles.length >= SHARED_MIN && tiles[tiles.length - 1] === gy * w + gx) this.searched.push({ sx, sy, gx, gy, tiles });
+  const tiles = search();
+  // Only a path that reached its goal is lent: one that fell short ended on the nearest tile it could. Counted from
+  // floor's tile, as before: from the cheaper side of an edge it may be a tile shorter (Codex 122a review 2).
+  const long = tiles.length + (starts.length > 1 ? 1 : 0) >= SHARED_MIN;
+  if (long && goals.includes(tiles[tiles.length - 1])) this.searched.push({ sx, sy, gx, gy, tiles });
   return tiles;
 }
+
+/** A coordinate in half tiles, for findPathFrom's ties: an edge itself, else its tile's middle (as findPath had it). */
+const half = (v: number) => (v % FP === 0 ? (2 * v) / FP : 2 * tileOf(v) + 1);
 
 /** Builds a smoothed waypoint path from the entity to a point. */
 export function plan(this: World, e: Entity, x: number, y: number): void {
@@ -167,17 +182,59 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
     e.path = [Math.max(0, Math.min(g.width * FP - 1, x)), Math.max(0, Math.min(g.height * FP - 1, y))];
     return;
   }
+  const w = g.width;
   // A goal right on a tile's edge (an even-sized building's middle) is in the tile on the unit's side of it: always the
-  // one after it (floor) gave a scene and its mirror goal tiles a tile apart.
-  const goalTile = (v: number, from: number) => (v % FP === 0 && from < v ? v / FP - 1 : tileOf(v));
-  let gx = Math.min(g.width - 1, Math.max(0, goalTile(x, e.x)));
-  let gy = Math.min(g.height - 1, Math.max(0, goalTile(y, e.y)));
-  const exact = g.open(gx, gy);
-  if (!exact) [gx, gy] = g.nearestOpen(gx, gy, g.level(gx, gy), [tileOf(e.x), tileOf(e.y)]);
-  const tiles = this.pathFor(e, gx, gy);
+  // one after it (floor) gave a scene and its mirror goal tiles a tile apart. On the very edge the unit stands on too,
+  // both (point 122a): the search takes the nearer (pathFor).
+  const goalTiles = (v: number, from: number, n: number) => {
+    const ts = v % FP !== 0 ? [tileOf(v)] : from < v ? [v / FP - 1] : from > v ? [v / FP] : [v / FP - 1, v / FP];
+    return [...new Set(ts.map((t) => Math.min(n - 1, Math.max(0, t))))];
+  };
+  const cands = goalTiles(y, e.y, g.height).flatMap((ty) => goalTiles(x, e.x, w).map((tx) => ty * w + tx));
+  let goals = cands.filter((t) => g.open(t % w, Math.floor(t / w)));
+  // Of several tiles as good (the body's own on an edge, the open tiles a blocked goal's ones lead to): nearest the goal,
+  // then the body, the lower, on the right of the way, away from the map's middle, then toward its owner's start; all
+  // unchanged by the map turned round (Codex 122a reviews 1 and 2: the scan's or the start's order picked).
+  const pick = (ts: number[]) => {
+    const C = [(w * FP) / 2, (g.height * FP) / 2];
+    const site = startSite(this, e.owner);
+    const home = site ? [site[0] * FP + 2 * FP, site[1] * FP + 2 * FP] : C;
+    const key = (t: number) => {
+      const [cx, cy] = [(t % w) * FP + FP / 2, Math.floor(t / w) * FP + FP / 2];
+      const [ox, oy, lx, ly, mx, my, hx, hy] = [cx - e.x, cy - e.y, x - e.x, y - e.y, e.x - C[0], e.y - C[1], home[0] - e.x, home[1] - e.y];
+      return [(cx - x) ** 2 + (cy - y) ** 2, ox * ox + oy * oy, g.level(t % w, Math.floor(t / w)), lx * oy - ly * ox < 0 ? 1 : 0, -(mx * ox + my * oy), mx * oy - my * ox < 0 ? 1 : 0, -(hx * ox + hy * oy), hx * oy - hy * ox < 0 ? 1 : 0];
+    };
+    let [best, bk] = [ts[0], key(ts[0])];
+    for (const t of ts.slice(1)) {
+      const k = key(t);
+      const i = k.findIndex((v, n) => v !== bk[n]);
+      if (i >= 0 && k[i] < bk[i]) [best, bk] = [t, k];
+    }
+    return best;
+  };
+  const own = goals.filter((t) => standsOn(e.x, e.y).some(([sx, sy]) => sy * w + sx === t));
+  if (own.length > 1) goals = [pick(own)];
+  const exact = goals.length > 0;
+  let [gx, gy] = [cands[0] % w, Math.floor(cands[0] / w)];
+  // A goal on several tiles: the lending keyed by the one nearest the point's lower corner, as floor's would be.
+  if (exact) [gx, gy] = [goals[goals.length - 1] % w, Math.floor(goals[goals.length - 1] / w)];
+  // None open: the nearest open tile, ties to the body's own point then the goal's (Codex 122a review 1: from floor's
+  // tile, itself the goal, a whole ring tied and the scan's order picked); from each tile the goal touches.
+  else if (cands.length > 1) {
+    const near = pick(cands.map((c) => g.nearestOpen(c % w, Math.floor(c / w), g.level(c % w, Math.floor(c / w)), [e.x / FP - 0.5, e.y / FP - 0.5], [x / FP - 0.5, y / FP - 0.5])).map(([ax, ay]) => ay * w + ax));
+    [gx, gy] = [near % w, Math.floor(near / w)];
+  } else if (e.x % FP === 0 || e.y % FP === 0) [gx, gy] = g.nearestOpen(gx, gy, g.level(gx, gy), [e.x / FP - 0.5, e.y / FP - 0.5], [x / FP - 0.5, y / FP - 0.5]);
+  // Off an edge, from its tile as before.
+  else [gx, gy] = g.nearestOpen(gx, gy, g.level(gx, gy), [tileOf(e.x), tileOf(e.y)]);
+  // Equal costs settled toward the goal tile's middle, or the very point when it lies on both tiles of an axis.
+  const aim = (v: number, ts: number[], t: number) => (ts.length > 1 ? (2 * v) / FP : 2 * t + 1);
+  const tiles = exact ? this.pathFor(e, gx, gy, goals, aim(x, goalTiles(x, e.x, w), gx), aim(y, goalTiles(y, e.y, g.height), gy)) : this.pathFor(e, gx, gy);
+  const reached = tiles.length ? tiles[tiles.length - 1] : g.pathStart;
+  // The goal tile the path got to, when it did.
+  if (exact && goals.includes(reached)) [gx, gy] = [reached % w, Math.floor(reached / w)];
   const pts: number[] = [];
   for (const t of tiles) pts.push((t % g.width) * FP + FP / 2, Math.floor(t / g.width) * FP + FP / 2);
-  const end = tiles.length ? tiles[tiles.length - 1] : tileOf(e.y) * g.width + tileOf(e.x);
+  const end = reached;
   if (exact && end === gy * g.width + gx) {
     pts.splice(-2, 2, x, y); // on an empty path too: it then holds just the point
   }
