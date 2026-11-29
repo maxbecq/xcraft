@@ -43,6 +43,8 @@ export function openings(id: number): Opening[] {
 /** Segments round each veil, sparkles per geode. */
 const SEGMENTS = 8;
 const SPARKLES = 3;
+/** A full field's (or a free well's) texel: 240 makes the small geodes' thresholds (0.25, 0.5, 0.75) whole steps. */
+const FULL = 240;
 const WELL_SPARKLES = 14;
 /** Segments along each drapery over a well: enough for smooth folds. */
 const RIBBON = 48;
@@ -58,7 +60,8 @@ const RIBBON = 48;
 export class Aurora {
   readonly root = new Group();
   private readonly time = { value: 0 };
-  /** One texel per field (amount left, 0..255) then per well (255 free, 0 taken or unknown). */
+  /** One texel per field (amount left in FULL steps, rounded up: above a small geode's threshold exactly when units.ts
+   * still shows it) then per well (FULL free, 0 taken or unknown). */
   private readonly left: Data;
   private readonly fields: number[] = [];
   private readonly wells: number[] = [];
@@ -116,18 +119,14 @@ export class Aurora {
     this.time.value += dt;
     const data = this.left.image.data as Uint8Array;
     let changed = false;
-    const set = (i: number, k: number) => {
-      if (data[i] === k) return;
-      data[i] = k;
-      changed = true;
-    };
-    for (let i = 0; i < this.fields.length; i++) {
-      const e = this.world.entities.get(this.fields[i]);
-      set(i, e ? Math.round(255 * Math.min(1, e.amount / (e.def as { amount: number }).amount)) : 0);
-    }
-    for (let i = 0; i < this.wells.length; i++) {
-      const e = this.world.entities.get(this.wells[i]);
-      set(this.fields.length + i, e && free(e) ? 255 : 0);
+    for (let i = 0; i < this.fields.length + this.wells.length; i++) {
+      const field = i < this.fields.length;
+      const e = this.world.entities.get(field ? this.fields[i] : this.wells[i - this.fields.length]);
+      const k = !e ? 0 : field ? Math.ceil(FULL * Math.min(1, e.amount / (e.def as { amount: number }).amount)) : free(e) ? FULL : 0;
+      if (data[i] !== k) {
+        data[i] = k;
+        changed = true;
+      }
     }
     if (changed) this.left.needsUpdate = true;
   }
@@ -210,7 +209,9 @@ const VERTEX = `
   varying float vGlow;
   void main() {
     float seed = look.z, kind = mod(look.w, 3.0); // 3 and up: a well's, violet
-    float amount = texture2D(left, vec2(size.w, 0.5)).r;
+    float q = texture2D(left, vec2(size.w, 0.5)).r * 255.0; // steps of 240 (FULL)
+    float amount = q / 240.0;
+    float shown = step(size.z * 240.0 + 0.5, q); // left above the part's threshold, as units.ts shows it
     float seen = texture2D(fogMap, position.xz / mapSize).r;
     // The field shrinks as it is mined (as units.ts scales the model), and the veils with it.
     float k = look.w > 2.5 ? 1.0 : 0.7 + 0.3 * amount;
@@ -238,7 +239,7 @@ const VERTEX = `
       float r = size.x * k * (well ? 1.0 : (1.0 + v * 1.4) * (1.0 + 0.15 * sin(u * 3.0 + time * 0.7 + seed * 9.0)));
       vec3 sway = well ? vec3(0.0) : vec3(sin(time * 0.37 + seed * 6.0), 0.0, cos(time * 0.29 + seed * 4.0)) * 0.12 * v * v;
       p = o - axis * size.x * 0.25 + side * r + axis * h * v + sway;
-      vGlow = smoothstep(0.6, 0.95, seen) * (0.3 + 0.7 * amount) * step(size.z + 0.004, amount);
+      vGlow = smoothstep(0.6, 0.95, seen) * (0.3 + 0.7 * amount) * shown;
     } else {
       // A spark: drifts up out of the hollow, wobbling, and twinkles now and then.
       t = fract(time * (0.12 + seed * 0.1) + seed * 7.0);
@@ -246,7 +247,7 @@ const VERTEX = `
       p = o + axis * t * size.y * k + wob;
       corner = side.xy * 0.045;
       float tw = pow(max(0.0, sin(time * (2.0 + seed * 3.0) + seed * 50.0)), 6.0);
-      vGlow = smoothstep(0.6, 0.95, seen) * step(size.z + 0.004, amount) * tw * sin(t * 3.1416);
+      vGlow = smoothstep(0.6, 0.95, seen) * shown * tw * sin(t * 3.1416);
     }
     vLook = look;
     vec4 mv = modelViewMatrix * vec4(p, 1.0);

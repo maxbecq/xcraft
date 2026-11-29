@@ -233,6 +233,13 @@ export class Decor {
               c.setXYZ(i, v, v, v);
             }
           }
+          // The stones' rock texture carries a little warm and cool drift: grey it as it is read.
+          if (m.map) {
+            m.onBeforeCompile = (sh) => {
+              sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));');
+            };
+            m.customProgramCacheKey = () => 'grey-stone';
+          }
         } else weather(m, this.city ? 1.8 : 1); // the dead city: filthier
         fog(m);
         const im = new InstancedMesh(part.geometry, part.material, list.length);

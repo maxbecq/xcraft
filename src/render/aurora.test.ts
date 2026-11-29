@@ -27,15 +27,24 @@ describe('aurora over mineral fields', () => {
     expect((a.root.children[0] as Mesh).geometry.index!.count).toBe((geodes * (8 + 3) + wells.length * (48 * 3 + 7 * 8 + 14)) * 6);
     const left = () => ((a.root.children[0] as Mesh).material as ShaderMaterial).uniforms.left.value.image.data as Uint8Array;
     a.update(0.1, () => true);
-    expect(left()[0]).toBe(255);
+    expect(left()[0]).toBe(240);
     fields[0].amount = Math.round((fields[0].def as { amount: number }).amount / 2);
     w.entities.delete(fields[1].id);
     a.update(0.1, () => false);
-    expect(left()[0]).toBeGreaterThan(120);
-    expect(left()[0]).toBeLessThan(135);
+    expect(left()[0]).toBe(120);
     expect(left()[1]).toBe(0);
+    // A field just above a small geode's threshold (as units.ts shows it) stays above it once quantised.
+    const def = (fields[0].def as { amount: number }).amount;
+    for (const t of [0.25, 0.5, 0.75]) {
+      fields[0].amount = Math.floor(def * t) + 1;
+      a.update(0.1, () => false);
+      expect(left()[0]).toBeGreaterThan(t * 240);
+      fields[0].amount = Math.floor(def * t);
+      a.update(0.1, () => false);
+      expect(left()[0]).toBeLessThanOrEqual(t * 240);
+    }
     if (wells.length) expect(left()[fields.length]).toBe(0); // a taken or unknown well: no light
     a.update(0.1, () => true);
-    if (wells.length) expect(left()[fields.length]).toBe(255);
+    if (wells.length) expect(left()[fields.length]).toBe(240);
   });
 });
