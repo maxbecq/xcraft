@@ -441,3 +441,30 @@ describe('a move from a tile edge among buildings (Codex 122a review 3)', () => 
     runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(MAIN[q]));
   });
 });
+
+describe('a road lent to a Serf from a tile edge (Codex 122a review 4)', () => {
+  it.each([
+    // The first Serf's road ends a row short of the second's goal, on two tiles: borrowed and walked on to one.
+    ['on to a goal on two tiles', 40, [14, 17], [[19.5, 5.5], [20, 7.5]], [[19.5, 29.5], [20, 30.5]], [1, 1, 1, 1]],
+    // Lent from an edge by a Forge's corner: borrowed by the tile the search left from.
+    ['past a Forge\'s corner', 32, [8, 12], [[8, 11.5], [10, 10]], [[8, 26.5]], [1, 1, 2, 2]],
+  ] as const)('is borrowed %s from the four quarter turns', (_, n, forge, from, to, main) => {
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find, back } = staged(q, n, [['forge', 1, forge[0], forge[1]]], from.map(([x, y]): Placed => ['serf', 0, x, y]));
+      // One order for all, or one each in the same tick.
+      const orders = to.map(([x, y], k) => {
+        const [gx, gy] = turnPoint(Math.round(x * FP), Math.round(y * FP), q, n);
+        return { player: 0, kind: 'move' as const, ids: to.length === 1 ? u.map((e) => e.id) : [u[k].id], x: gx, y: gy };
+      });
+      w.step(orders);
+      const track: [number, number][] = [];
+      while (w.tick < ticks(10)) {
+        w.step([]);
+        if (w.tick % ticks(0.5) === 0) for (const e of u) track.push(back(e.x, e.y));
+      }
+      return { track, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect(r.track).toEqual(runs[0].track);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
+  });
+});

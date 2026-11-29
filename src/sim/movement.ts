@@ -154,20 +154,31 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   g.pathStart = -1; // a lent path: no start of its own
   for (const s of this.searched) {
     if (Math.abs(s.px - px) > 5 || Math.abs(s.py - py) > 5 || Math.abs(s.tx - tx) > 7 || Math.abs(s.ty - ty) > 7) continue;
-    const last = s.tiles[s.tiles.length - 1];
-    if (!g.lineWalkable(e.x, e.y, ...centre(s.tiles[0]))) continue;
-    if (goals.includes(last)) return s.tiles.slice();
-    // A goal on two tiles: only a path that ends on one (which to walk on to would be the turn's).
-    if (goals.length > 1) continue;
-    const goal = gy * w + gx;
-    if (!g.lineWalkable(...centre(last), ...centre(goal))) continue;
-    return [...s.tiles, goal];
+    let lent = s.tiles;
+    if (!g.lineWalkable(e.x, e.y, ...centre(lent[0]))) {
+      // Lent from an edge: by the tile its search left from too, past a corner its first tile hides (Codex 122a review 4).
+      if (s.from < 0 || !g.lineWalkable(e.x, e.y, ...centre(s.from))) continue;
+      lent = [s.from, ...lent];
+    }
+    const last = lent[lent.length - 1];
+    if (goals.includes(last)) return lent.slice();
+    // On to the goal tile nearest its end, of two as near the one on the left of the way on to the goal's point:
+    // unchanged by a turn (Codex 122a review 4: a goal on two tiles borrowed nothing).
+    const [lx, ly] = [2 * (last % w) + 1, 2 * Math.floor(last / w) + 1];
+    const key = (t: number) => {
+      const [ox, oy] = [2 * (t % w) + 1 - lx, 2 * Math.floor(t / w) + 1 - ly];
+      return (ox * ox + oy * oy) * 2 + ((tx - lx) * oy - (ty - ly) * ox < 0 ? 1 : 0);
+    };
+    const goal = [...goals].sort((a, b) => key(a) - key(b)).find((t) => g.lineWalkable(...centre(last), ...centre(t)));
+    if (goal === undefined) continue;
+    return [...lent, goal];
   }
   const tiles = search();
   // Only a path that reached its goal is lent: one that fell short ended on the nearest tile it could. Counted from
   // floor's tile, as before: on an edge, from the cheaper side, it may be a tile shorter (Codex 122a reviews 2 and 3).
-  const long = tiles.length + (e.x % FP === 0 || e.y % FP === 0 ? 1 : 0) >= SHARED_MIN;
-  if (long && goals.includes(tiles[tiles.length - 1])) this.searched.push({ px, py, tx, ty, tiles });
+  const edge = e.x % FP === 0 || e.y % FP === 0;
+  const long = tiles.length + (edge ? 1 : 0) >= SHARED_MIN;
+  if (long && goals.includes(tiles[tiles.length - 1])) this.searched.push({ px, py, tx, ty, tiles, from: edge ? g.pathStart : -1 });
   return tiles;
 }
 
