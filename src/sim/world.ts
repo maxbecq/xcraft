@@ -84,6 +84,8 @@ export interface Entity {
   wn: number;
   wd: number;
   still: number;
+  /** Ticks it has waited its turn to plan a way (movement.ts goTo); a new order does not start the count again. */
+  waited: number;
   /** The bunker (Fortin) this unit shelters in, or 0. */
   inside: number;
   /** A target found out of reach (under a cliff, say), left alone until `ignoreUntil`. */
@@ -464,7 +466,7 @@ export class World {
       radius: def.kind === 'unit' ? toFp(def.radius) : (size * FP) / 2,
       speed: def.kind === 'unit' ? speedPerTick(def.speed) : 0, vel: 0, movedTick: -1, next: [],
       hp: 'hp' in def ? def.hp : 0, maxHp: 'hp' in def ? def.hp : 0,
-      order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
+      order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
       shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
@@ -991,11 +993,16 @@ export class World {
   }
 
   queueing = false;
-  /** Long paths searched this tick (movement.ts pathFor). */
-  searched: { px: number; py: number; tx: number; ty: number; tiles: number[]; from: number[] }[] = [];
+  /** Long paths searched of late (movement.ts pathFor), with the tick and the grid's state (Grid.changes) they were found in. Lasting: in the fingerprint. */
+  searched: { px: number; py: number; tx: number; ty: number; tiles: number[]; from: number[]; at: number; changes: number }[] = [];
+  /**
+   * The ways goTo planned this tick (movement.ts): for all, by player (owner + 1), for the units that waited longest
+   * (`late`); the wait that makes one of those (`bar`) and the longest wait met (`most`), which sets the next tick's
+   * bar. Lasting from a tick to the next: in the fingerprint.
+   */
+  planning: { at: number; all: number; own: number[]; late: number; bar: number; most: number } = { at: -1, all: 0, own: [], late: 0, bar: 0, most: 0 };
   /** Set by tryMove: its step was refused by a cliff's limit alone (Grid.keepOff), not by the terrain or a building. Read at once by follow; not part of the game's state. */
   heldOff = false;
-  searchedAt = -1;
   /** Per rectangle (movement.ts doorstep), the regions this tick's searches found no way into it from. */
   shut = new Map<number, Set<number>>(); // every region found shut off, merged
   shutAt = -1;

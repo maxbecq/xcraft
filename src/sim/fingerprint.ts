@@ -86,6 +86,10 @@ export function fingerprint(world: World): number {
   // Private to the World but lasting: units coming back (Gaïa), and the next id (an entity made on one side only).
   const inside = world as unknown as { respawns: unknown; nextId: number };
   value(inside.respawns, 3);
+  // The paths still lent (movement.ts pathFor): they settle the way of the units that plan next.
+  value(world.searched, 3);
+  // goTo's count of the tick, whose longest wait sets the next tick's turn.
+  value(world.planning, 2);
   mix(inside.nextId);
   // A map's triggers: their variables and what they remember (a match without any has none, its print unchanged).
   if (world.scenario) value(world.scenario.state(), 4);
