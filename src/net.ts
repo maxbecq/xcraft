@@ -319,7 +319,9 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
   if (!started && !cutSince) return { say: 'loading', left: 0 };
   const since = cutSince || stalledSince;
   const waited = since ? now - since : 0;
-  if (waited < QUIET_MS) return { say: 'nothing', left: 0 };
+  // Unsaid only while the whole trouble is short: a cut found after a wait already said goes on being said.
+  const first = Math.min(cutSince || Infinity, stalledSince || Infinity);
+  if (now - first < QUIET_MS || !since) return { say: 'nothing', left: 0 };
   const left = Math.ceil((FORFEIT_MS - waited) / 1000);
   return { say: left > 0 ? 'waiting' : cutSince ? 'cut-over' : 'forfeit', left };
 }
@@ -386,10 +388,18 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (calling && calling !== conn) calling.close();
     attach((calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' })));
   };
+  /** The other page's address at the introduction server, and what the server says of it once the channel is lost. */
+  let theirId = '';
+  const absent = new Absence();
+  let probed = -Infinity;
+  // A channel closing proves nothing of who closed it (our own silence watch does too): only the goodbye, PeerJS's LEAVE
+  // and the server's word on the other page (Absence) tell a leaving.
   const drop = (c: DataConnection) => {
     if (c !== conn) return;
     conn = null;
     c.close();
+    // The guest answered the host's rematch room and the channel went: the host has left for it (its go-ahead lost).
+    if (taken && !gone) return goNow();
     set('reconnecting');
   };
   const attach = (c: DataConnection) => {
@@ -398,7 +408,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     const rate = new Rate();
     c.on('data', (d) => {
       // A flood: the channel goes (an honest page sends a few dozen messages a second).
-      if (rate.over(performance.now())) return drop(c);
+      if (rate.over(performance.now())) return c === conn ? drop(c) : c.close();
       if (!isRecord(d)) return;
       const m = d;
       if ('hi' in m) {
@@ -416,6 +426,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         them = m.hi as string;
         if (conn && conn !== c) conn.close();
         conn = c;
+        theirId = c.peer;
+        absent.back();
         lock.reconnected();
         set('connected');
       } else if (c !== conn) return;
@@ -457,6 +469,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       missingAt = performance.now();
       set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
     }
+    // In the match, the channel lost, and the server no longer knows the other page: closed, not cut off (Absence).
+    else if (e.type === 'peer-unavailable' && !conn && absent.missing(performance.now())) set('left', "L'adversaire a fermé la partie.");
     // Anything else (the introduction server unreachable, a call that failed): the watch below tries again.
   });
   if (player === 0) peer.on('connection', attach);
@@ -478,6 +492,11 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
     if (conn && quiet.cut(lock.heard, performance.now())) drop(conn);
     if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
+    // The host has nobody to call: it asks for the guest's page (the guest's own calls ask for the host's).
+    if (!conn && player === 0 && theirId && performance.now() - probed > PROBE_MS) {
+      probed = performance.now();
+      probe(peer, theirId, () => absent.back());
+    }
     // Never connected after a while of calling, or of a guest knocking: the network is in the way.
     if (them === null && !blamed && ((player === 1 && peer.open && blamesNetwork(performance.now(), began, missingAt)) || (player === 0 && knocked && performance.now() - knocked > DIRECT_MS))) {
       blamed = true;
@@ -506,7 +525,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       // Not to a side that has already gone: its channel is closing.
       if (status !== 'left') sendOn(conn, { bye: 1 } satisfies Message);
       stop();
-      peer.destroy();
+      farewell([conn], peer);
     },
   };
 }
@@ -574,6 +593,58 @@ export const MAX_UNACKED = 2 * WINDOW;
 /** Our pings remembered, for their echoes: a minute's worth (an echo older than that is not taken anyway). */
 export const MAX_PINGS = 64;
 
+/**
+ * A page closed (or killed) says nothing: its goodbye rarely gets out. What tells it from a network cut is the
+ * introduction server: a closed page's link to it closes at once, so the server no longer knows it, while a page that
+ * only lost the network is still listed for a while and comes back. Once our channel is lost, the page is asked for
+ * (`probe`); the server's « no such page », again ABSENT_MS or more after its first, and the page not back: it left.
+ */
+// Long enough for a page only suspended a moment (a phone locked, another app in front) whose link to the server
+// closed with it, to be back: a tab really closed is still found gone well within the minute a cut is given.
+export const ABSENT_MS = 20_000;
+export const PROBE_MS = 3000;
+export class Absence {
+  private since = 0;
+  /** The server says the page is not there: true once it has said so for long enough. */
+  missing(now: number): boolean {
+    this.since ||= now;
+    return now - this.since >= ABSENT_MS;
+  }
+  /** The page is back (or its channel is). */
+  back(): void {
+    this.since = 0;
+  }
+}
+/** Asks the introduction server for a page: a call that, should it open (the page is there after all), is closed at once. */
+export function probe(peer: Peer, id: string, there: () => void): void {
+  if (!peer.open || peer.destroyed) return;
+  const p = peer.connect(id, { reliable: true, serialization: 'json' });
+  p.on('open', () => {
+    there();
+    p.close();
+  });
+  setTimeout(() => p.close(), 8000);
+}
+
+/**
+ * Leaving: the goodbye just sent must get out, though the page may be closing. Three ways, any one is enough: the
+ * goodbye itself; the channel closed the gentle way (what is waiting goes first, and the other side sees the closing);
+ * and a word through the introduction server (PeerJS's own LEAVE, which closes the channel on the other side). The
+ * rest goes a moment later: destroying everything at once often took the goodbye with it.
+ */
+export function farewell(channels: Iterable<DataConnection | null>, peer: Peer): void {
+  for (const c of channels) {
+    if (!c) continue;
+    try {
+      (peer as unknown as { socket?: { send: (m: unknown) => void } }).socket?.send({ type: 'LEAVE', dst: c.peer });
+      c.dataChannel?.close();
+    } catch {
+      // already closing
+    }
+  }
+  setTimeout(() => peer.destroy(), 200);
+}
+
 /** Messages one side may send in a second: far above an honest page's (a few dozen). */
 const MAX_RATE = 400;
 /** Counts a channel's messages by the second: true once it floods. */
@@ -590,24 +661,35 @@ export class Rate {
 }
 
 /**
- * The watch on the other side's silence. A link is cut after SILENCE_MS of silence this page was there to see: each
- * watch counts the time since the one before, a second at most (`seen`). A page held up itself (a loaded machine, a
- * hidden tab) finds what came meanwhile only once it runs again: its one late watch counts a second, watches piled up
- * and run in a row count nothing, and a real silence is still cut, if later, when the watch only comes round slowly.
+ * A deadline on the other side, decided twice. Time is counted as it passes (a slow watch stretches nothing), but a
+ * page held up itself (a loaded machine, a frozen tab) finds what came meanwhile only once it runs again, and its
+ * watches piled up meanwhile may run in a row before any message is read. So the watch that first finds the deadline
+ * passed only notes it; one coming CONFIRM_MS later or more, the deadline still passed, decides. In between, the
+ * messages waiting are read, and call it off.
  */
-export const seen = (last: number, now: number) => Math.min(Math.max(0, now - last), 1000) || 0;
+export const CONFIRM_MS = 1000;
+export class Twice {
+  private noted = NaN;
+  private wait = CONFIRM_MS;
+  /**
+   * Called at each watch: `due`, the deadline is passed as things stand. True once that is confirmed, `confirm` ms
+   * (as asked by the watch that noted it) or more later.
+   */
+  sure(due: boolean, now: number, confirm = CONFIRM_MS): boolean {
+    if (!due) this.noted = NaN;
+    else if (Number.isNaN(this.noted)) {
+      this.noted = now;
+      this.wait = confirm;
+    } else return now - this.noted >= this.wait;
+    return false;
+  }
+}
+/** The watch on the other side's silence: a link is cut after SILENCE_MS without a word, decided twice. */
 export class Quiet {
-  private last = NaN;
-  private at = NaN;
-  private silent = 0;
+  private readonly twice = new Twice();
   /** Called at each watch, with when the other side was last heard. */
   cut(heard: number, now: number): boolean {
-    if (heard !== this.last) {
-      this.last = heard;
-      this.silent = 0;
-    } else this.silent += seen(this.at, now);
-    this.at = now;
-    return this.silent > SILENCE_MS;
+    return this.twice.sure(now - heard > SILENCE_MS, now);
   }
 }
 /** Orders in one tick: well above anything a player can give. */

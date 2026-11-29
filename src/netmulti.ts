@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { commandOk, DIRECT_MS, every, int, MAX_PINGS, MAX_UNACKED, Quiet, Rate, seen, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
+import { Absence, commandOk, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -30,6 +30,8 @@ const WINDOW = 8 * MAX_DELAY;
  */
 export const LAG_MS = 30_000;
 export const JOIN_MS = 60_000;
+/** A host back from an absence gives its guests this long to be back too before letting go of their seats. */
+export const BACK_MS = 10_000;
 /** Waits shorter than this go unsaid. */
 const QUIET_MS = 2000;
 /**
@@ -220,11 +222,14 @@ export class Hub {
   /** Seats left, to be handed to an AI by the next bundle. */
   private readonly toAi: number[] = [];
   /**
-   * How long each seat whose orders are missing has held the next bundle: time this page was there to see (net.ts
-   * `seen`, counted at each poll), so a host held up itself does not let go of seats whose orders wait to be read.
+   * Since when each seat whose orders are missing holds the next bundle, and its deadline's watch (net.ts Twice: a
+   * host held up itself does not let go, at its first poll back, of seats whose orders wait to be read).
    */
   private readonly blocked = new Map<number, number>();
+  private readonly overdue = new Map<number, Twice>();
   private polled = NaN;
+  /** When this page last came back from an absence (a poll late by more than 1.5 s). */
+  private backAt = -Infinity;
   /** Our fingerprints, by tick. */
   private readonly mine = new Map<number, number>();
   /** The host's orders run this many ticks after being given (it has no network between it and itself). */
@@ -311,7 +316,7 @@ export class Hub {
       if (g.theirs.has(t)) this.blocked.delete(seat);
       else {
         missing = true;
-        if (!this.blocked.has(seat)) this.blocked.set(seat, 0);
+        if (!this.blocked.has(seat)) this.blocked.set(seat, now);
       }
     if (missing) return false;
     this.blocked.clear();
@@ -378,14 +383,23 @@ export class Hub {
         }
       }
     }
-    const dt = seen(this.polled, now);
+    // This page away a while (asleep, held up): its guests cut the link meanwhile and need some seconds to call
+    // again and send their orders, so a deadline first found passed on coming back is confirmed later.
+    // Counted from the coming back itself: a deadline that falls just after it has what is left of those seconds.
+    if (now - this.polled > 1500) this.backAt = now;
     this.polled = now;
-    for (const [seat, waited] of this.blocked) {
+    const confirm = Math.max(CONFIRM_MS, BACK_MS - (now - this.backAt));
+    for (const seat of this.overdue.keys()) if (!this.blocked.has(seat)) this.overdue.delete(seat);
+    for (const [seat, since] of this.blocked) {
       const g = this.guests.get(seat);
       // Its orders came since the last try to seal: not waited on any more.
-      if (!g || g.theirs.has(this.sealed)) this.blocked.delete(seat);
-      else if (waited + dt > (g.started ? LAG_MS : JOIN_MS)) this.drop(seat, 'late');
-      else this.blocked.set(seat, waited + dt);
+      if (!g || g.theirs.has(this.sealed)) {
+        this.blocked.delete(seat);
+        this.overdue.delete(seat);
+        continue;
+      }
+      if (!this.overdue.has(seat)) this.overdue.set(seat, new Twice());
+      if (this.overdue.get(seat)!.sure(now - since > (g.started ? LAG_MS : JOIN_MS), now, confirm)) this.drop(seat, 'late');
     }
     // A guest that keeps sending orders but never confirms the bundles: they would pile up here.
     for (const [seat, g] of this.guests) if (this.sealed - g.acked > 2 * WINDOW) this.drop(seat, 'late');
@@ -393,11 +407,12 @@ export class Hub {
 
   /** The seats holding the match for a while (each with the seconds left before an AI takes over). */
   waiting(): { seat: number; left: number; started: boolean }[] {
+    const now = this.now();
     return [...this.blocked]
-      .filter(([, waited]) => waited >= QUIET_MS)
-      .map(([seat, waited]) => {
+      .filter(([, since]) => now - since >= QUIET_MS)
+      .map(([seat, since]) => {
         const started = !!this.guests.get(seat)?.started;
-        return { seat, started, left: Math.max(0, Math.ceil(((started ? LAG_MS : JOIN_MS) - waited) / 1000)) };
+        return { seat, started, left: Math.max(0, Math.ceil(((started ? LAG_MS : JOIN_MS) - (now - since)) / 1000)) };
       });
   }
 
@@ -604,13 +619,13 @@ export function connectGroup(
   /** The host page met first, on a guest: the match is with it alone (none yet: still looking for it). */
   let hostPage = '';
   /** A guest's call that found nobody: closed, and called again soon (set below). */
-  let unavailable = () => {};
+  let unavailable: (message: string) => void = () => {};
   /** A guest's call is open (set below). */
   let linking = () => false;
   /** The host's name was got at the introduction server. */
   let opened = false;
   peer.on('error', (e) => {
-    if (e.type === 'peer-unavailable') unavailable();
+    if (e.type === 'peer-unavailable') unavailable(String((e as { message?: unknown }).message ?? ''));
     // The host's name taken while it was away from the introduction server, the match under way: its channels are
     // its guests' still, the match goes on (no new guest call can come in meanwhile).
     if (e.type === 'unavailable-id' && opened) return;
@@ -640,6 +655,20 @@ export function connectGroup(
       setTimeout(() => c?.close(), 500); // its `out` goes first
     };
     const seatOf = (c: DataConnection) => [...conns].find(([, x]) => x === c)?.[0];
+    /**
+     * Each seat's page address at the introduction server; and, once its channel is lost, what the server says of it
+     * (net.ts Absence: a page closed, which says nothing, is no longer known there; one cut off still is).
+     */
+    const addresses = new Map<number, string>();
+    const absent = new Map<number, Absence>();
+    let probed = -Infinity;
+    unavailable = (message) => {
+      for (const [s, id] of addresses)
+        if (message.includes(id) && hub.has(s) && !conns.has(s)) {
+          if (!absent.has(s)) absent.set(s, new Absence());
+          if (absent.get(s)!.missing(performance.now())) hub.drop(s, 'left');
+        }
+    };
     /** The number of each seat's channel in use (channels are numbered as they come): an older one never displaces it. */
     const bound = new Map<number, number>();
     let channels = 0;
@@ -694,6 +723,8 @@ export function connectGroup(
             pages.set(a.seat, a.page);
             bound.set(a.seat, number);
             conns.set(a.seat, c);
+            addresses.set(a.seat, c.peer);
+            absent.delete(a.seat);
             if (old && old !== c) old.close();
             sendOn(c, { ok: me } satisfies GroupMessage);
             hub.reconnected(a.seat);
@@ -709,10 +740,15 @@ export function connectGroup(
       c.on('error', gone);
     });
     /** Each linked seat's silence watch (net.ts Quiet), new with each channel. */
+    // (and each seat whose channel was closed from its side: when)
     const quiets = new Map<DataConnection, Quiet>();
     stop = every(250, () => {
       if (peer.disconnected && !peer.destroyed) peer.reconnect();
       for (const c of quiets.keys()) if (![...conns.values()].includes(c)) quiets.delete(c);
+      if (performance.now() - probed > PROBE_MS) {
+        probed = performance.now();
+        for (const [s, id] of addresses) if (hub.has(s) && !conns.has(s)) probe(peer, id, () => absent.delete(s));
+      }
       // A guest silent for a while: its channel is taken as cut (it calls again; the wait for its orders goes on).
       for (const [s, c] of conns) {
         if (!quiets.has(c)) quiets.set(c, new Quiet());
@@ -730,7 +766,7 @@ export function connectGroup(
       leave: () => {
         hub.bye();
         stop();
-        setTimeout(() => peer.destroy(), 200); // the goodbyes go out first
+        farewell(conns.values(), peer); // the goodbyes go out first
       },
     };
   }
@@ -742,8 +778,11 @@ export function connectGroup(
   const key = keys[seat] ?? '';
   // Which call it was is not said (and the word may come late, a newer call under way): the call is only no longer
   // given its long wait, so the next one goes 3 s after it was made.
+  /** In the match, the channel lost: what the introduction server says of the host's page (net.ts Absence). */
+  const hostAbsent = new Absence();
   unavailable = () => {
-    pending = false;
+    if (!calling?.open) pending = false; // an open call (proving itself) is not the one that found nobody
+    if (hostPage && !conn && !calling?.open && hostAbsent.missing(performance.now())) set('ended', 'host-left');
   };
   linking = () => !!calling?.open;
   const spoke = new Spoke(seat, seats, humans, (m) => sendOn(conn, m));
@@ -812,6 +851,7 @@ export function connectGroup(
         hostPage = d.ok;
         if (conn && conn !== c) conn.close();
         conn = c;
+        hostAbsent.back();
         pending = false;
         spoke.reconnected();
         set('connected');
@@ -851,7 +891,7 @@ export function connectGroup(
     leave: () => {
       if (status !== 'ended') sendOn(conn, { bye: 1 } satisfies GroupMessage);
       stop();
-      setTimeout(() => peer.destroy(), 200);
+      farewell([conn], peer);
     },
   };
 }
@@ -920,7 +960,9 @@ const printOf = async (pub: BufferSource) => [...new Uint8Array(await crypto.sub
 const signed = (room: string, n: string, guest: string) => encoder.encode(`xcraft-salon:${room}:${n}:${guest}`);
 /** A print read from a link (`&h=…`), or null. */
 export function readPrint(text: string): string | null {
-  return /[?&]h=([0-9a-f]{16})(?![0-9a-f])/i.exec(text)?.[1].toLowerCase() ?? null;
+  const h = /[?&]h=([^&#\s]*)/i.exec(text)?.[1];
+  // A print cut short or mangled is no print the host can prove: refused, never taken as « none ».
+  return h === undefined ? null : /^[0-9a-f]{16}$/i.test(h) ? h.toLowerCase() : '?';
 }
 /** The host page's key pair for `room`, kept for the tab (a reload of the waiting room keeps its link good). */
 async function hostIdentity(room: string): Promise<{ pub: string; print: string; sign: (n: string, guest: string) => Promise<string> }> {
@@ -968,6 +1010,11 @@ export function openGroupLobby(
   /** A guest's: the host's print from the invitation link (none: a code typed by hand, the host is not checked). */
   print: string | null = null,
 ): { send: (page: string, m: GroupLobbyMessage) => void; close: () => void; print: Promise<string> } {
+  // No Web Crypto (a page not served securely): neither the host's print nor the match's proofs can be made.
+  if (!globalThis.crypto?.subtle) {
+    setTimeout(() => on.status('error', 'Ce navigateur (ou cette adresse non sécurisée) ne permet pas le jeu à plusieurs.'));
+    return { send: () => {}, close: () => {}, print: Promise.resolve('') };
+  }
   const lobbyId = `xcraft-glob-${room}`;
   const identity = host ? hostIdentity(room) : null;
   const peer = host ? new Peer(lobbyId) : new Peer();

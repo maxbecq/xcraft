@@ -480,6 +480,12 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
   };
   const lobby = openLobby(room, host, {
     status: (s, detail) => {
+      // The guest answered « Lancer » and the room's channel went: the host has left for the match (its go-ahead lost).
+      if (!host && s === 'gone' && going && answered) {
+        const final = answered.setup;
+        unlaunch();
+        return play(final);
+      }
       here = s === 'here';
       stuck = s === 'trouble' || s === 'error';
       status = s === 'here' ? (host ? 'Votre ami est là. Lancez la partie quand vous êtes prêts.' : 'Vous êtes dans le salon. Votre ami lance la partie.')

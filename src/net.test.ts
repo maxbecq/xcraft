@@ -554,6 +554,8 @@ describe('lockstep between two browsers', () => {
     expect(waitVerdict(false, 1000, 0, 10_000)).toEqual({ say: 'waiting', left: 51 });
     expect(waitVerdict(false, 1000, 0, 1000 + FORFEIT_MS).say).toBe('cut-over');
     expect(waitVerdict(true, 0, 1000, 1000 + FORFEIT_MS).say).toBe('forfeit');
+    // A cut found while a wait was already said: still said (the notice does not blink off for two seconds).
+    expect(waitVerdict(true, 9000, 1000, 9500)).toEqual({ say: 'waiting', left: 60 });
   });
 
   it('turns away a page of another version alone, once the other side is known', () => {
@@ -669,25 +671,22 @@ describe('the silence watch (Codex 29/11)', () => {
     const q = new Quiet();
     expect(q.cut(0, 250)).toBe(false);
     expect(q.cut(0, 30_000)).toBe(false); // held up 30 s: the first watch back
+    for (let i = 0; i < 24; i++) expect(q.cut(0, 30_000 + i)).toBe(false); // the watches piled up meanwhile, in a row
     expect(q.cut(30_010, 30_250)).toBe(false); // the messages waiting were read
   });
-  it('watches piled up while the page was busy, then run in a row, do not cut (Fable 29/11)', () => {
+  it('pings alone, one a second, never cut', () => {
     const q = new Quiet();
-    let now = 0;
-    q.cut(0, now);
-    // Pings alone, one a second, watches every 250 ms: never cut.
-    for (let i = 1; i <= 80; i++) expect(q.cut(Math.floor((now = i * 250) / 1000) * 1000, now)).toBe(false);
-    // Held up 6 s, then the watches that piled up all at once, before the messages are read.
-    const heard = 20_000;
-    now += 6000;
-    for (let i = 0; i < 24; i++) expect(q.cut(heard, now)).toBe(false);
+    for (let now = 0; now <= 30_000; now += 250) expect(q.cut(Math.floor(now / 1000) * 1000, now)).toBe(false);
   });
-  it('a real silence cuts, even when the watch only comes every 2 s (a hidden tab)', () => {
-    const q = new Quiet();
-    let cut = 0;
-    for (let now = 0; now <= 20_000 && !cut; now += 2000) if (q.cut(0, now)) cut = now;
-    expect(cut).toBeGreaterThan(5000);
-    expect(cut).toBeLessThanOrEqual(14_000); // half the time counted: later, never missed
+  it('a real silence is cut two watches past 5 s, however slowly the watch comes round (Codex 29/11)', () => {
+    const cutAt = (every: number) => {
+      const q = new Quiet();
+      for (let now = 0; ; now += every) if (q.cut(0, now)) return now;
+    };
+    expect(cutAt(250)).toBe(6250);
+    expect(cutAt(2000)).toBe(8000);
+    expect(cutAt(10_000)).toBe(20_000);
+    expect(cutAt(60_000)).toBe(120_000);
   });
   it('a side back on a new channel with too much never confirmed is taken as gone, nothing resent in bulk', () => {
     let now = 0;

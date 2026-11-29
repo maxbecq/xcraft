@@ -1,6 +1,6 @@
 import { FACTIONS } from '../data';
 import { MAPS } from '../maps';
-import { FORFEIT_MS, readRoom } from '../net';
+import { FORFEIT_MS, readRoom, Twice } from '../net';
 import { connectGroup, HOST_STALL_MS, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
@@ -24,6 +24,7 @@ export class GroupGame {
   rematchAsked = true;
   stopNetClock: (() => void) | undefined;
   private warned = '';
+  private readonly over = new Twice();
   /** A guest: since when it is linked to a host whose match has not started (0: not counting). */
   private linkedAt = 0;
 
@@ -116,12 +117,13 @@ export class GroupGame {
     }
     if (this.cutSince) {
       const left = Math.ceil((FORFEIT_MS - (now - this.cutSince)) / 1000);
-      if (left <= 0) return this.endNet('Partie interrompue', "La connexion avec l'hôte n'a pas pu être rétablie.");
-      return say(`<h2>Connexion à l'hôte coupée</h2><p>Reconnexion… Partie interrompue dans ${left} s.</p><button data-n="quit">Quitter la partie</button>`);
+      // Decided twice (net.ts Twice), as the host's own deadlines: a page held up reads what came meanwhile first.
+      if (this.over.sure(left <= 0, now)) return this.endNet('Partie interrompue', "La connexion avec l'hôte n'a pas pu être rétablie.");
+      return say(`<h2>Connexion à l'hôte coupée</h2><p>Reconnexion… Partie interrompue dans ${Math.max(0, left)} s.</p><button data-n="quit">Quitter la partie</button>`);
     }
     // Linked to the host, yet no bundle comes: it waits on another seat a while at most, so past that it runs the match no more.
     const since = this.stalledSince || (this.net.started ? 0 : (this.linkedAt ||= now));
-    if (since && now - since > HOST_STALL_MS) return this.endNet('Partie interrompue', "L'hôte ne fait plus avancer la partie.");
+    if (this.over.sure(!!since && now - since > HOST_STALL_MS, now)) return this.endNet('Partie interrompue', "L'hôte ne fait plus avancer la partie.");
     if (!this.net.started) return say(`<h2>En attente de l'hôte…</h2><p>Sa partie se charge.</p><button data-n="quit">Annuler</button>`);
     say(this.stalledSince && now - this.stalledSince > 2000 ? '<h2>En attente des autres joueurs…</h2><button data-n="quit">Quitter la partie</button>' : '');
   }

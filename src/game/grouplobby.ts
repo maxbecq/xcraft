@@ -49,8 +49,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   menu.innerHTML = `<h2>Partie à plusieurs</h2>
     ${host ? `<fieldset class="lobby-invite"><legend>Invitez vos amis</legend>
       <p class="lobby-note">Envoyez-leur ce lien : en l'ouvrant, ils arrivent ici.</p>
-      <input class="net-link" readonly value="${link}">
-      <div class="row"><button data-m="copy">Copier le lien</button>${'share' in navigator ? '<button data-m="share">Partager…</button>' : ''}</div>
+      <input class="net-link" readonly value="" placeholder="Préparation du lien…">
+      <div class="row"><button data-m="copy" disabled>Copier le lien</button>${'share' in navigator ? '<button data-m="share" disabled>Partager…</button>' : ''}</div>
       <p class="lobby-note">ou le code <b>${room}</b> (menu « Rejoindre une partie à plusieurs »)</p></fieldset>` : ''}
     <p class="lobby-note lobby-status"></p>
     <fieldset class="seats"><legend>Joueurs</legend><div class="group-seats"></div></fieldset>
@@ -171,10 +171,13 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   }, print);
 
   if (host)
+    // The link is given out only whole, with the print: one copied before would bring guests in unchecked.
     void lobby.print.then((p) => {
+      if (!p) return;
       link += `&h=${p}`;
       const field = menu.querySelector<HTMLInputElement>('.net-link');
       if (field) field.value = link;
+      for (const b of menu.querySelectorAll<HTMLButtonElement>('[data-m="copy"], [data-m="share"]')) b.disabled = false;
     });
 
   /** The host's launch: each guest told its seat until it answers; the host goes once all did (or after a while). */
