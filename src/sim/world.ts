@@ -992,7 +992,7 @@ export class World {
 
   queueing = false;
   /** Long paths searched this tick (movement.ts pathFor). */
-  searched: { sx: number; sy: number; gx: number; gy: number; tiles: number[] }[] = [];
+  searched: { px: number; py: number; tx: number; ty: number; tiles: number[]; from: number[] }[] = [];
   /** Set by tryMove: its step was refused by a cliff's limit alone (Grid.keepOff), not by the terrain or a building. Read at once by follow; not part of the game's state. */
   heldOff = false;
   searchedAt = -1;

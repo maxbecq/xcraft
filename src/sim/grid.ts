@@ -367,7 +367,14 @@ export class Grid {
   private line(ax: number, ay: number, bx: number, by: number, climb = false): boolean {
     // A start on a tile edge lies in the tile ahead along that axis, or, not moving along it, in both (both must do).
     const starts = (a: number, b: number) => (a % FP !== 0 ? [tileOf(a)] : b > a ? [a / FP] : b < a ? [a / FP - 1] : [a / FP - 1, a / FP]);
-    for (const tx of starts(ax, bx)) for (const ty of starts(ay, by)) if (!this.walkLine(ax, ay, bx, by, tx, ty, climb)) return false;
+    // On an edge, the tile ahead is walked into at once: a building's there stops the line (point 122a: from a building's
+    // corner, smoothing sent a body straight into it, pressed there a second before replanning).
+    const edge = ax % FP === 0 || ay % FP === 0;
+    for (const tx of starts(ax, bx))
+      for (const ty of starts(ay, by)) {
+        if (edge && this.inside(tx, ty) && this.blocked[ty * this.width + tx] !== 0) return false;
+        if (!this.walkLine(ax, ay, bx, by, tx, ty, climb)) return false;
+      }
     return true;
   }
 
@@ -413,9 +420,25 @@ export class Grid {
 
   findPath(sx: number, sy: number, gx: number, gy: number, climb = false): number[] {
     const w = this.width;
-    const start = sy * w + sx;
-    const goal = gy * w + gx;
-    if (start === goal) return [];
+    return this.findPathFrom([sy * w + sx], [gy * w + gx], 2 * sx + 1, 2 * sy + 1, 2 * gx + 1, 2 * gy + 1, climb);
+  }
+
+  /** The start tile the last findPathFrom's path leaves from (one of its `starts`); -1 once a caller lends a path. */
+  pathStart = 0;
+
+  /**
+   * findPath from any of `starts` (all at cost 0) to the first of `goals` reached, or toward the nearest of them: the
+   * two or four tiles a point on a tile's edge or corner touches, searched at once (point 122a). The way from
+   * (ox, oy) to (tx, ty), in half tiles, settles equal costs; the start it leaves from is then `pathStart`.
+   */
+  findPathFrom(starts: number[], goals: number[], ox: number, oy: number, tx: number, ty: number, climb = false): number[] {
+    const w = this.width;
+    if (!starts.length) return [];
+    for (const s of starts)
+      if (goals.includes(s)) {
+        this.pathStart = s;
+        return [];
+      }
     // Buffers kept between searches: a tile's cost counts only if it was set in this search (stamp).
     const n = w * this.height;
     if (this.cost.length !== n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(n), new Int32Array(n), new Int32Array(n), new Int32Array(n)];
@@ -428,33 +451,44 @@ export class Grid {
     // Equal costs are settled by the tiles' place relative to the line from start to goal (nearest it, then on its
     // left, then furthest along): the same for a map turned round, where the order of the eight directions was not,
     // and a unit took another road from the mirror of its spot.
-    const [lx, ly] = [gx - sx, gy - sy];
+    const [lx, ly] = [tx - ox, ty - oy];
     const tie = (i: number) => {
-      const rx = (i % w) - sx;
-      const ry = Math.floor(i / w) - sy;
+      const rx = 2 * (i % w) + 1 - ox;
+      const ry = 2 * Math.floor(i / w) + 1 - oy;
       const cross = lx * ry - ly * rx;
       return (Math.abs(cross) * 2 + (cross < 0 ? 1 : 0)) * 2 ** 26 + (2 ** 25 - (lx * rx + ly * ry));
     };
-    const h = (i: number) => {
-      const dx = Math.abs((i % w) - gx);
-      const dy = Math.abs(Math.floor(i / w) - gy);
+    const octile = (i: number, goal: number) => {
+      const dx = Math.abs((i % w) - (goal % w));
+      const dy = Math.abs(Math.floor(i / w) - Math.floor(goal / w));
       return 10 * (dx + dy) - 6 * Math.min(dx, dy); // octile, costs 10 and 14
     };
-    g[start] = 0;
-    seen[start] = run;
-    heap.push(h(start), start, tie(start));
-    let best = start;
-    let bestH = h(start);
+    const h =
+      goals.length === 1
+        ? (i: number) => octile(i, goals[0])
+        : (i: number) => {
+            let m = octile(i, goals[0]);
+            for (let k = 1; k < goals.length; k++) m = Math.min(m, octile(i, goals[k]));
+            return m;
+          };
+    let best = -1;
+    let bestH = 0;
+    for (const s of starts) {
+      g[s] = 0;
+      seen[s] = run;
+      from[s] = -1;
+      heap.push(h(s), s, tie(s));
+    }
     while (heap.size > 0) {
       const cur = heap.pop();
       if (done[cur] === run) continue;
       done[cur] = run;
       const hc = h(cur);
-      if (hc < bestH) {
+      if (best < 0 || hc < bestH) {
         best = cur;
         bestH = hc;
       }
-      if (cur === goal) break;
+      if (hc === 0 && goals.includes(cur)) break;
       const cx = cur % w;
       const cy = Math.floor(cur / w);
       const open = steps[cur];
@@ -474,23 +508,25 @@ export class Grid {
       }
     }
     const path: number[] = [];
-    for (let i = best; i !== start; i = from[i]) path.push(i);
+    let i = best;
+    for (; from[i] !== -1; i = from[i]) path.push(i);
+    this.pathStart = i;
     return path.reverse();
   }
 
   /**
-   * Breadth-first from a tile, over the steps findPath takes: the tiles `door` accepts among those the fewest steps
+   * Breadth-first from tiles (all a body on an edge touches), over the steps findPath takes: the tiles `door` accepts among those the fewest steps
    * away, or [] when it reaches none; `flood` then holds every tile it reached (the start's whole region). One search
    * whatever the doors: aiming a path at each in turn flooded that region once per door out of reach.
    */
-  nearestDoors(sx: number, sy: number, door: (i: number) => boolean, flood?: number[]): number[] {
+  nearestDoors(starts: number[], door: (i: number) => boolean, flood?: number[]): number[] {
     const w = this.width;
     const n = w * this.height;
     if (this.seen.length !== n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(n), new Int32Array(n), new Int32Array(n), new Int32Array(n)];
     const run = ++this.search;
     const { seen, steps, blocked } = this;
-    let layer = [sy * w + sx];
-    seen[layer[0]] = run;
+    let layer = [...starts];
+    for (const s of layer) seen[s] = run;
     while (layer.length) {
       const found = layer.filter(door);
       if (found.length) return found;

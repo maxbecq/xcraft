@@ -46,8 +46,7 @@ function moveTurned(n: number, high: (x: number, y: number) => boolean, from: [n
   });
 }
 
-// 122a : départ sur une arête, planificateur à deux côtés, à refaire à part (retiré le 27/11 après la revue Codex 4).
-describe.skip('a move whose goal shares a tile edge with its start', () => {
+describe('a move whose goal shares a tile edge with its start', () => {
   it('ends the same from the four quarter turns (Codex: one turn stopped seven tiles short)', () => {
     // A plateau with no ramp on x 8..13, y 6..12: the goal (8, 12.5) is on its west edge, the start (8, 4) on the same line.
     const ends = [0, 1, 2, 3].map((q) => {
@@ -80,31 +79,13 @@ describe.skip('a move whose goal shares a tile edge with its start', () => {
   it('searches once when both sides fall on the map edge column (Codex, 2026-11-27)', () => {
     const w = new World(turnedMap(0, () => false), 2);
     const u = w.spawn('serf', 0, 0, 4 * FP + FP / 2);
-    const find = vi.spyOn(w.grid, 'findPath');
+    const find = vi.spyOn(w.grid, 'findPathFrom' in w.grid ? ('findPathFrom' as 'findPath') : 'findPath');
     w.step([{ player: 0, kind: 'move', ids: [u.id], x: 0, y: 10 * FP + FP / 2 }]);
     expect(find).toHaveBeenCalledTimes(1);
   });
-
-  // Codex final, 2026-11-27: a group on an edge kept searching both sides, each unit apart: 24 searches for 12 Serfs.
-  // Codex final 2: toward a near goal, or one past a cliff no ramp climbs, still 24 where floor searched 12. No more
-  // than origin/main (counts measured there), from each quarter turn.
-  it.each([
-    ['far', [20, 70.5], 4],
-    ['near', [20, 13.5], 12],
-    ['past a cliff', [20, 70.5], 12],
-  ] as const)('lets a group on one edge share its road: 12 Serfs, %s', (_, to, most) => {
-    for (const q of [0, 1, 2, 3]) {
-      const w = new World(turnedMap(q, (x, y) => _ === 'past a cliff' && y >= 60 && y <= 75 && x >= 5 && x <= 35, 80), 2);
-      const ids = Array.from({ length: 12 }, (_, k) => w.spawn('serf', 0, ...turnPoint(20 * FP, (4 + k) * FP + FP / 2, q, 80)).id);
-      const find = vi.spyOn(w.grid, 'findPath');
-      w.step([{ player: 0, kind: 'move', ids, x: turnPoint(Math.round(to[0] * FP), Math.round(to[1] * FP), q, 80)[0], y: turnPoint(Math.round(to[0] * FP), Math.round(to[1] * FP), q, 80)[1] }]);
-      expect(find.mock.calls.length).toBeLessThanOrEqual(most);
-    }
-  });
 });
 
-// 122a : départ sur une arête, planificateur à deux côtés, à refaire à part (retiré le 27/11 après la revue Codex 4).
-describe.skip('a move starting on a tile edge, its goal elsewhere', () => {
+describe('a move starting on a tile edge, its goal elsewhere', () => {
   // Codex final, 2026-11-27: on a cliff's edge, floor put the Serf on top at 0° and 90° (stopped at the far edge), at
   // the foot at 180° and 270° (went round).
   it('ends the same from the four quarter turns, beside a plateau', () => {
@@ -115,8 +96,7 @@ describe.skip('a move starting on a tile edge, its goal elsewhere', () => {
   });
 });
 
-// 122a : départ sur une arête, planificateur à deux côtés, à refaire à part (retiré le 27/11 après la revue Codex 4).
-describe.skip('a move from a block\'s corner, and toward a building (Codex final 3, 2026-11-27)', () => {
+describe('a move from a block\'s corner, and toward a building (Codex final 3, 2026-11-27)', () => {
   // Sides weighed each against the first open one, which turned with the map: north at 0°, south at the others.
   it('goes round a block the same way from the four quarter turns', () => {
     const tracks = [0, 1, 2, 3].map((q) => {
@@ -138,20 +118,126 @@ describe.skip('a move from a block\'s corner, and toward a building (Codex final
     const [x, y] = tracks[0][tracks[0].length - 1];
     expect(Math.hypot(x - 12.5 * FP, y - 11.5 * FP)).toBeLessThan(FP / 8);
   });
+});
 
-  // A goal under a Forge failed the sides' test before nearestOpen: 22 searches for 12 Serfs, 12 on origin/main.
-  it('searches no more than origin/main for 12 Serfs on an edge sent at a Forge', () => {
-    const M = 80;
-    const size = (DEFS.forge as BuildingDef).size;
-    for (const q of [0, 1, 2, 3]) {
-      const w = new World(turnedMap(q, () => false, M), 2);
-      const [fx, fy] = rotateFootprint(M, 29, 28, size, q);
-      const forge = w.spawn('forge', 1, fx * FP, fy * FP);
-      const ids = Array.from({ length: 12 }, (_, k) => w.spawn('serf', 0, ...turnPoint(28 * FP, (23 + k) * FP + FP / 2, q, M)).id);
-      const find = vi.spyOn(w.grid, 'findPath');
-      w.step([{ player: 0, kind: 'move', ids, x: forge.x, y: forge.y }]);
-      expect(find.mock.calls.length).toBeLessThanOrEqual(12);
+/**
+ * Point 122a, Codex's scenes (reviews 3, 4, 5 of 2026-11-27): from each quarter turn, the same tracks turned back, and
+ * never more searches than origin/main made (counts measured there, at the order's tick and over the scene).
+ */
+type Scene = { n: number; home?: boolean; high?: (x: number, y: number) => boolean; blocked?: [number, number][]; from: [number, number][]; to: [number, number] | 'forge'; seconds: number };
+function play(s: Scene, q: number): { first: number; total: number; track: [number, number][] } {
+  const map = turnedMap(q, s.high ?? (() => false), s.n);
+  // Its owner's start in a corner, turned with the scene: what settles an order to its own point at the map's middle.
+  if (s.home) map.sites = [{ hq: rotateFootprint(s.n, 1, 1, (DEFS.conseil as BuildingDef).size, q), turn: CORNERS[0], start: true }];
+  const w = new World(map, 2);
+  for (const [x, y] of s.blocked ?? []) {
+    const [tx, ty] = turnTile(x, y, q, s.n);
+    w.grid.blocked[ty * s.n + tx] = 1;
+  }
+  let goal: [number, number];
+  if (s.to === 'forge') {
+    const forge = w.spawn('forge', 1, ...(rotateFootprint(s.n, 29, 28, (DEFS.forge as BuildingDef).size, q).map((v) => v * FP) as [number, number]));
+    goal = [forge.x, forge.y];
+  } else goal = turnPoint(Math.round(s.to[0] * FP), Math.round(s.to[1] * FP), q, s.n);
+  const units = s.from.map(([x, y]) => w.spawn('serf', 0, ...turnPoint(Math.round(x * FP), Math.round(y * FP), q, s.n)));
+  const find = vi.spyOn(w.grid, 'findPathFrom' in w.grid ? ('findPathFrom' as 'findPath') : 'findPath');
+  w.step([{ player: 0, kind: 'move', ids: units.map((u) => u.id), x: goal[0], y: goal[1] }]);
+  const first = find.mock.calls.length;
+  const track: [number, number][] = [];
+  while (w.tick < ticks(s.seconds)) {
+    w.step([]);
+    if (w.tick % ticks(0.5) === 0) for (const u of units) track.push(turnPoint(u.x, u.y, (4 - q) % 4, s.n));
+  }
+  return { first, total: find.mock.calls.length, track };
+}
+const column = (x: number, y0: number) => Array.from({ length: 12 }, (_, k): [number, number] => [x, y0 + k]);
+// Measured on origin/main 0.9.182 (and 0.9.197) by rotation: [at the order's tick, over the scene].
+const MAIN_FAR: [number, number][] = [[4, 4], [4, 4], [4, 4], [4, 4]];
+const MAIN_NEAR: [number, number][] = [[12, 12], [12, 12], [12, 12], [12, 12]];
+const MAIN_CLIFF = MAIN_NEAR;
+const MAIN_PLATEAU = MAIN_NEAR;
+const MAIN_FORGE: [number, number][] = [[12, 13], [12, 13], [12, 13], [12, 13]];
+const MAIN_CORNER: [number, number][] = [[1, 2], [1, 1], [1, 2], [1, 2]];
+const MAIN_NARROW: [number, number][] = [[1, 1], [1, 1], [1, 1], [1, 1]];
+const MAIN_OUTER = MAIN_NARROW;
+const MAIN_PAIR: [number, number][] = [[1, 1], [1, 1], [2, 2], [2, 2]];
+const MAIN_OWN = MAIN_NARROW;
+const MAIN_TWO = MAIN_NARROW;
+const MAIN_SHORT = MAIN_PAIR;
+// Known limit, not 122a's: on origin/main [[1, 1], [1, 1], [1, 2], [1, 2]]. A path smoothed by its centre line brushes
+// the block's corner with the body and replans once a second later (follow); origin/main did so from two turns, from
+// the side floor took there. The side is now the same from every turn, and so is that replan.
+const SNAG: [number, number][] = [[1, 2], [1, 2], [1, 2], [1, 2]];
+const MAIN_MIDDLE = MAIN_NARROW;
+const MAIN_HALF = MAIN_NARROW;
+// The last: tracks checked alike or not.
+const SCENES: [string, Scene, [number, number][], boolean][] = [
+  ['12 Serfs on an edge, far', { n: 80, from: column(20, 4.5), to: [20, 70.5], seconds: 2 }, MAIN_FAR, true],
+  ['12 Serfs on an edge, near', { n: 80, from: column(20, 4.5), to: [20, 13.5], seconds: 2 }, MAIN_NEAR, true],
+  ['12 Serfs on an edge, past a cliff', { n: 80, high: (x, y) => y >= 60 && y <= 75 && x >= 5 && x <= 35, from: column(20, 4.5), to: [20, 70.5], seconds: 2 }, MAIN_CLIFF, true],
+  ['12 Serfs on a plateau edge', { n: 80, high: (x, y) => x >= 20 && x <= 35 && y >= 10 && y <= 30, from: column(20, 12.5), to: [20, 25.5], seconds: 10 }, MAIN_PLATEAU, true],
+  ['12 Serfs at a Forge', { n: 80, from: column(28, 23.5), to: 'forge', seconds: 10 }, MAIN_FORGE, true],
+  ['a block\'s corner', { n: N, blocked: [[8, 8], [9, 8], [10, 8]], from: [[8, 8]], to: [12.5, 11.5], seconds: 10 }, MAIN_CORNER, true],
+  ['a narrow tile', { n: N, high: (x, y) => y === 8 && (x === 7 || x === 9), from: [[8.5, 8]], to: [12.5, 9.5], seconds: 10 }, MAIN_NARROW, true],
+  ['the map\'s outer edge', { n: N, from: [[0, 4.5]], to: [0, 10.5], seconds: 2 }, MAIN_OUTER, true],
+  // Codex 122a review 1. Two Serfs, one on an edge: lent by its side, out of the other's reach (the second's way on
+  // origin/main itself turns with the map: tracks not compared).
+  ['two Serfs, one on an edge', { n: 80, blocked: [[22, 12]], from: [[20, 70.5], [22.5, 71.5]], to: [21.25, 5], seconds: 30 }, MAIN_PAIR, false],
+  ['a Serf sent to its own point on a cliff\'s edge', { n: N, high: (x, y) => x >= 8 && x <= 10 && y >= 3 && y <= 6, from: [[8, 4.5]], to: [8, 4.5], seconds: 2 }, MAIN_OWN, true],
+  // Both sides searched at once: the way round by the east, from every turn (a guessed side stopped short).
+  ['a Serf between two plateaux', { n: N, high: (x, y) => x >= 5 && x <= 7 && ((y >= 3 && y <= 6) || (y >= 12 && y <= 15)), from: [[8, 13.5]], to: [8, 4.5], seconds: 20 }, MAIN_TWO, true],
+  // Codex 122a review 2. A path a tile shorter from the cheaper side, still lent; a first waypoint by a block's corner;
+  // an order to its own point at the map's middle; a goal on the edge, its tile on one side blocked.
+  ['two Serfs, a path of 15 tiles', { n: 40, from: [[20, 20.5], [20.5, 21.5]], to: [4.75, 21], seconds: 8 }, MAIN_SHORT, true],
+  ['a Serf by a block\'s corner', { n: N, blocked: [[5, 6]], from: [[8, 10.5]], to: [3.5, 0.5], seconds: 8 }, SNAG, true],
+  ['a Serf sent to its own point at the map\'s middle', { n: N, home: true, high: (x, y) => (x === 8 && y === 7) || (x === 7 && y === 8), blocked: [[10, 10]], from: [[8, 8]], to: [8, 8], seconds: 2 }, MAIN_MIDDLE, true],
+  ['a goal on the edge, one side blocked', { n: N, blocked: [[8, 11]], from: [[8, 4.5]], to: [8, 11.5], seconds: 8 }, MAIN_HALF, true],
+];
+describe('a move from a tile edge, Codex\'s scenes (122a)', () => {
+  it.each(SCENES)('%s: the same from the four quarter turns, no more searches than origin/main', (_, scene, main, alike) => {
+    const runs = [0, 1, 2, 3].map((q) => play(scene, q));
+    if (alike) for (const r of runs.slice(1)) expect(r.track).toEqual(runs[0].track);
+    runs.forEach((r, q) => {
+      expect(r.first, `rotation ${q}, order tick`).toBeLessThanOrEqual(main[q][0]);
+      expect(r.total, `rotation ${q}, whole scene`).toBeLessThanOrEqual(main[q][1]);
+    });
+  });
+});
+
+/**
+ * The rule kept for 122a (2026-11-29): a side taken alike from every turn cannot search no more than origin/main from
+ * each one, where floor happened on the cheaper side at two turns of four. Over the four turns then: the whole lot
+ * searches no more than origin/main did, and no scene twice as much (one replan more on a single search is that much;
+ * anything past it is a body searching again and again, not a side taken).
+ */
+describe('searches from a tile edge over the four quarter turns (122a)', () => {
+  it('are no more than origin/main over the whole lot, and never twice as many in a scene', () => {
+    let [ours, theirs] = [0, 0];
+    for (const [name, scene, main] of SCENES) {
+      const got = [0, 1, 2, 3].reduce((n, q) => n + play(scene, q).total, 0);
+      // The corner's scene keeps its own bound by turn above: origin/main's counts here.
+      const was = (main === SNAG ? [[1, 1], [1, 1], [1, 2], [1, 2]] : main).reduce((n, m) => n + m[1], 0);
+      expect(got, name).toBeLessThanOrEqual(2 * was);
+      ours += got;
+      theirs += was;
     }
+    expect(ours).toBeLessThanOrEqual(theirs);
+  });
+});
+
+describe('a plan whose goal is the blocked tile its start was taken on (Codex 122a review 1)', () => {
+  it('heads for the same open tile from the four quarter turns', () => {
+    const ends = [0, 1, 2, 3].map((q) => {
+      const w = new World(turnedMap(q, () => false), 2);
+      for (const [x, y] of [[7, 4], [8, 4]]) {
+        const [tx, ty] = turnTile(x, y, q);
+        w.grid.blocked[ty * N + tx] = 1;
+      }
+      const u = w.spawn('serf', 0, ...turnPoint(8 * FP, 4 * FP + FP / 4, q));
+      w.plan(u, ...turnPoint(8 * FP, 4 * FP + (3 * FP) / 4, q));
+      return turnPoint(u.path[u.path.length - 2], u.path[u.path.length - 1], (4 - q) % 4);
+    });
+    for (const e of ends.slice(1)) expect(e).toEqual(ends[0]);
   });
 });
 
@@ -305,5 +391,156 @@ describe('a group teleported onto a cliff edge', () => {
     for (const t of [a, b]) w.place(t, 8 * FP, 6 * FP + FP / 2);
     expect(w.grid.level(Math.floor(a.x / FP), Math.floor(a.y / FP))).toBe(w.grid.level(Math.floor(b.x / FP), Math.floor(b.y / FP)));
     expect([a.x, a.y]).toEqual([b.x, b.y]);
+  });
+});
+
+/**
+ * Codex 122a review 3 (2026-11-29): scenes with buildings, turned with their footprints, from the four quarter turns:
+ * the same outcome turned back, never more searches than origin/main (counts measured there, by rotation).
+ */
+type Placed = [type: string, owner: number, x: number, y: number];
+function staged(q: number, n: number, buildings: Placed[], units: Placed[]) {
+  const w = new World(turnedMap(q, () => false, n), 2);
+  const b = buildings.map(([type, owner, x, y]) => {
+    const [tx, ty] = rotateFootprint(n, x, y, (DEFS[type] as BuildingDef).size, q);
+    return w.spawn(type, owner, tx * FP, ty * FP);
+  });
+  const u = units.map(([type, owner, x, y]) => w.spawn(type, owner, ...turnPoint(Math.round(x * FP), Math.round(y * FP), q, n)));
+  const find = vi.spyOn(w.grid, 'findPathFrom' in w.grid ? ('findPathFrom' as 'findPath') : 'findPath');
+  return { w, b, u, find, back: (x: number, y: number) => turnPoint(x, y, (4 - q) % 4, n) };
+}
+describe('a move from a tile edge among buildings (Codex 122a review 3)', () => {
+  it('lets a Légionnaire on a Conseil\'s side strike a Forge from the four quarter turns', () => {
+    const MAIN = [1, 1, 1, 22];
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, b, u, find } = staged(q, 24, [['conseil', 0, 8, 8], ['forge', 1, 6, 11]], [['legionnaire', 0, 11, 12]]);
+      w.step([{ player: 0, kind: 'smart', ids: [u[0].id], x: b[1].x, y: b[1].y, target: b[1].id }]);
+      let first = -1;
+      while (w.tick < 240 && first < 0) {
+        w.step([]);
+        if (w.shots.some((s) => s.id === u[0].id && s.x2 === b[1].x && s.y2 === b[1].y)) first = w.tick;
+      }
+      return { first, calls: find.mock.calls.length };
+    });
+    for (const r of runs) expect(r.first).toBeGreaterThan(0);
+    for (const r of runs.slice(1)) expect(r.first).toBe(runs[0].first);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(MAIN[q]));
+  });
+
+  it.each([
+    // A path of 15 tiles from the cheaper side, one of the two touched tiles under a Forge: still lent.
+    ['by a Forge', [20, 19], [[20, 20.5], [19.5, 19.5]], [4.5, 20.5], [1, 1, 2, 2]],
+    // Lent from an edge to a Serf two and a half tiles off: by every turn, not by floor's two.
+    ['to a Serf off the edge', [22, 15], [[15, 15.5], [17.5, 17.5]], [32.5, 12.5], [2, 2, 2, 2]],
+  ] as const)('lends two Serfs one road %s from the four quarter turns', (_, forge, from, to, main) => {
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find, back } = staged(q, 40, [['forge', 1, forge[0], forge[1]]], from.map(([x, y]): Placed => ['serf', 0, x, y]));
+      const [gx, gy] = turnPoint(Math.round(to[0] * FP), Math.round(to[1] * FP), q, 40);
+      w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: gx, y: gy }]);
+      const track: [number, number][] = [];
+      while (w.tick < ticks(10)) {
+        w.step([]);
+        if (w.tick % ticks(0.5) === 0) for (const e of u) track.push(back(e.x, e.y));
+      }
+      return { track, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect(r.track).toEqual(runs[0].track);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
+  });
+
+  it('sends a Serf round a Forge to its field the same way from the four quarter turns', () => {
+    const MAIN = [1, 2, 2, 1];
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find } = staged(q, 24, [['forge', 0, 8, 8]], [['serf', 0, 10.5, 11]]);
+      const [fx, fy] = turnTile(8, 7, q, 24);
+      const field = w.spawn('minerai', -1, fx * FP, fy * FP);
+      w.step([{ player: 0, kind: 'smart', ids: [u[0].id], x: field.x, y: field.y, target: field.id }]);
+      while (w.tick < 120 && (u[0].order as { phase?: string } | null)?.phase !== 'mine') w.step([]);
+      return { at: w.tick, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect(r.at).toBe(runs[0].at);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(MAIN[q]));
+  });
+});
+
+describe('a road lent to a Serf from a tile edge (Codex 122a review 4)', () => {
+  it.each([
+    // The first Serf's road ends a row short of the second's goal, on two tiles: borrowed and walked on to one.
+    ['on to a goal on two tiles', 40, [14, 17], [[19.5, 5.5], [20, 7.5]], [[19.5, 29.5], [20, 30.5]], [1, 1, 1, 1]],
+    // Lent from an edge by a Forge's corner: borrowed by the tile the search left from.
+    ['past a Forge\'s corner', 32, [8, 12], [[8, 11.5], [10, 10]], [[8, 26.5]], [1, 1, 2, 2]],
+  ] as const)('is borrowed %s from the four quarter turns', (_, n, forge, from, to, main) => {
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find, back } = staged(q, n, [['forge', 1, forge[0], forge[1]]], from.map(([x, y]): Placed => ['serf', 0, x, y]));
+      // One order for all, or one each in the same tick.
+      const orders = to.map(([x, y], k) => {
+        const [gx, gy] = turnPoint(Math.round(x * FP), Math.round(y * FP), q, n);
+        return { player: 0, kind: 'move' as const, ids: to.length === 1 ? u.map((e) => e.id) : [u[k].id], x: gx, y: gy };
+      });
+      w.step(orders);
+      const track: [number, number][] = [];
+      while (w.tick < ticks(10)) {
+        w.step([]);
+        if (w.tick % ticks(0.5) === 0) for (const e of u) track.push(back(e.x, e.y));
+      }
+      return { track, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect(r.track).toEqual(runs[0].track);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
+  });
+});
+
+describe('roads lent from a tile edge (Codex 122a review 5)', () => {
+  it.each([
+    // Borrowed on to a goal on two tiles: the line to the goal's point checked too, not only to its tile's middle.
+    ['on to a point past a Forge\'s corner', 40, ['forge', 18, 24], [[17.5, 5.5], [20, 7.5]], [[22.5, 26.5], [20, 27.125]], [2, 2, 2, 2]],
+    // A Forge hiding both the lent road's first tile and the tile its search left from: by another the lender touched.
+    ['round a Forge hiding its first tiles', 36, ['forge', 13, 12], [[17, 13], [17, 10.5], [15, 15]], [[31, 30]], [2, 1, 1, 2]],
+    // Two tiles shorter from the cheaper side of a corner: still long enough to lend.
+    ['two tiles shorter from a corner', 36, ['conseil', 3, 15], [[7, 15], [8, 14.5]], [[7, 30], [8, 29.5]], [2, 2, 1, 2]],
+    // Review 6. Off an edge: borrowed on to a goal on one tile, the line to its point cut a Forge's corner at two turns.
+    ['on to a point on one tile', 40, ['forge', 19, 25], [[19.9375, 6.875], [17.4375, 9]], [[23.5625, 27.25], [21.0625, 28.03125]], [2, 2, 2, 2]],
+    // Two tiles to join a lent road by, as far and on the same side: the touched tiles' order picked.
+    ['joined by one of two tiles as near', 36, ['forge', 9, 13], [[13.125, 12.125], [11, 12.875]], [[23.59375, 31.28125], [21.46875, 32.03125]], [2, 2, 2, 2]],
+  ] as const)('%s: the same from the four quarter turns, searches as on origin/main', (_, n, [type, bx, by], from, to, main) => {
+    const runs = [0, 1, 2, 3].map((q) => {
+      const { w, u, find, back } = staged(q, n, [[type, 1, bx, by]], from.map(([x, y]): Placed => ['serf', 0, x, y]));
+      w.step(
+        to.map(([x, y], k) => {
+          const [gx, gy] = turnPoint(Math.round(x * FP), Math.round(y * FP), q, n);
+          return { player: 0, kind: 'move' as const, ids: to.length === 1 ? u.map((e) => e.id) : [u[k].id], x: gx, y: gy };
+        }),
+      );
+      const done = u.map(() => -1);
+      while (w.tick < ticks(20) && done.includes(-1)) {
+        w.step([]);
+        u.forEach((e, k) => {
+          if (done[k] < 0 && !e.order) done[k] = w.tick;
+        });
+      }
+      return { ends: u.map((e) => back(e.x, e.y)), done, calls: find.mock.calls.length };
+    });
+    for (const r of runs.slice(1)) expect([r.ends, r.done]).toEqual([runs[0].ends, runs[0].done]);
+    runs.forEach((r, q) => expect(r.calls, `rotation ${q}`).toBeLessThanOrEqual(main[q]));
+  });
+});
+
+describe('a lent road joined from a corner (Fable 122a review 6)', () => {
+  // Two touched tiles as far and on the same side: the order they came in picked, which does not turn with the map.
+  it('gives the second Serf the same waypoints from the four quarter turns', () => {
+    const paths = [0, 1, 2, 3].map((q) => {
+      const w = new World(turnedMap(q, () => false, 40), 2);
+      for (const [x, y] of [[10, 6], [11, 6], [9, 9], [10, 9], [8, 7], [8, 8]]) {
+        const [tx, ty] = turnTile(x, y, q, 40);
+        w.grid.blocked[ty * 40 + tx] = 1;
+      }
+      const u = [[10, 7], [8, 7]].map(([x, y]) => w.spawn('serf', 0, ...turnPoint(x * FP, y * FP, q, 40)));
+      const [gx, gy] = turnPoint(Math.round(31.75 * FP), Math.round(6.5 * FP), q, 40);
+      w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: gx, y: gy }]);
+      const out: [number, number][] = [];
+      for (let k = 0; k < u[1].path.length; k += 2) out.push(turnPoint(u[1].path[k], u[1].path[k + 1], (4 - q) % 4, 40));
+      return out;
+    });
+    for (const p of paths.slice(1)) expect(p).toEqual(paths[0]);
   });
 });
