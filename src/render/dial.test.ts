@@ -2,7 +2,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFS, LOOK_SCALE } from '../data';
 import { FP } from '../sim/fixed';
-import { haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './units';
+import { dialThickening, haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -37,6 +37,19 @@ describe('the selection dial', () => {
     expect(t * t * (3 - 2 * t)).toBeLessThan(0.1);
   });
   it('fades its ticks where they would crowd, zoomed far out', () => expect(tickFade(1.5)).toBe(0));
+  // Thicker as it shows smaller (the user's request of 2026-11-29), in CSS pixels a tile: the fine dial kept zoomed in
+  // on a large screen, all of the thickening on a phone or zoomed right out.
+  it('thickens as it shows smaller on screen', () => {
+    const desktopNear = 1080 / 12; // a 1080-pixel-high window at the closest zoom
+    const desktopStart = 768 / 17;
+    const desktopFar = 768 / 40;
+    const phone = 844 / 26; // an upright phone's starting zoom
+    expect(dialThickening(desktopNear)).toBe(0);
+    expect(dialThickening(desktopStart)).toBeGreaterThan(0);
+    expect(dialThickening(phone)).toBeGreaterThan(dialThickening(desktopStart));
+    expect(dialThickening(desktopFar)).toBe(1);
+    for (let s = 10; s < 100; s += 5) expect(dialThickening(s + 5)).toBeLessThanOrEqual(dialThickening(s));
+  });
 });
 
 /** A model file's bounds (its nodes' transforms and its positions' own min and max, normalised ones scaled back). */
