@@ -240,7 +240,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 const NO_TEAM_RIM = new Set(['mastodonte']);
-/** Models whose team-colour mask takes one fixed colour instead: the Assimilateur's tank is living green, as its picture. */
+/** Models whose team-colour mask takes one fixed colour instead: the Assimilateur's tank is living green, as on its chosen sketch. */
 const FIXED_TEAM: Record<string, number> = { assimilateur: 0x2cff50 };
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.

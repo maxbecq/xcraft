@@ -5,14 +5,13 @@ import {
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
 } from 'three';
 import { stableShadowDepth } from './shadowdepth';
-import { dressSprite, spriteOf } from './sprites';
 import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { type GameMap, heightAt } from '../map';
 import { FP, GAME_SPEED, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
-import { TEAM_COLORS, MINERAL_VARIANTS, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
+import { MINERAL_VARIANTS, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig } from './godrig';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
@@ -925,9 +924,6 @@ export class EntityRenderer {
     this.hostile = (a, b) => world.hostile(a, b);
     const hosted = new Map<number, Entity[]>(); // Z Pod id -> its add-ons
     for (const e of world.entities.values()) if (e.host) hosted.set(e.host, [...(hosted.get(e.host) ?? []), e]);
-    // Energy wells under a building drawn as a picture: their rocks go, the picture's own base takes their place.
-    const covered = new Set<number>();
-    for (const e of world.entities.values()) if (e.def.kind === 'building' && spriteOf(e.type)) covered.add(e.tx * 4096 + e.ty);
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
@@ -1189,7 +1185,6 @@ export class EntityRenderer {
           bendDock(arm, Math.max(0.01, Math.min(DOCK_MAX, gap - end - from) * grown), rise * grown);
         });
       }
-      if (e.type === 'puits') v.model.visible = !covered.has(e.tx * 4096 + e.ty);
       if (e.type === 'minerai') {
         // Fields shrink as they are mined out, and their small geodes go one by one.
         const body = v.model.children[0];
@@ -2013,7 +2008,6 @@ export class EntityRenderer {
     // Mineral fields use one of several geode clusters, turned and sized at random (stable per field).
     const variant = e.type === 'minerai' ? MINERAL_VARIANTS[e.id % MINERAL_VARIANTS.length] : e.type;
     const body = model(variant, teamMaterials[e.owner] ?? neutral, e.id);
-    dressSprite(body, variant, TEAM_COLORS[e.owner] ?? 0x9a8f7a); // `?sprites=1` prototype
     body.scale.multiplyScalar(LOOK_SCALE[e.type] ?? 1);
     if (e.type === 'minerai') {
       body.rotation.y = ((e.id * 2654435761) % 1000) / 1000 * Math.PI * 2;
