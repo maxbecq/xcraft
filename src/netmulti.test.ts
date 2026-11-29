@@ -271,10 +271,24 @@ describe('group lockstep, a host and its guests', () => {
     for (let t = 0; t < START; t++) hub.step(t, []);
     expect(hub.ready(START)).toBe(false); // both missing
     hub.receive(1, { t: START, c: [], a: START });
-    now = LAG_MS * 3;
-    hub.poll();
+    for (hub.poll(); now < LAG_MS * 3; now += 250) hub.poll();
     expect(hub.has(1)).toBe(true);
     expect(hub.has(2)).toBe(false);
+  });
+
+  it('a host held up itself for half a minute lets go of nobody: the orders waiting are read first (Fable 29/11)', () => {
+    let now = 0;
+    const hub = new Hub([1, 2], 3, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    for (const s of [1, 2]) hub.receive(s, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.poll();
+    expect(hub.ready(START + 1)).toBe(false);
+    now += LAG_MS + 1000; // the page frozen; its first poll back comes before the messages are read
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+    expect(hub.has(2)).toBe(true);
   });
 
   it('waits longer for a page still loading than for one gone quiet, then hands it over', () => {
@@ -282,12 +296,16 @@ describe('group lockstep, a host and its guests', () => {
     const hub = new Hub([1], 2, () => {}, () => now);
     for (let t = 0; t < START; t++) hub.step(t, []);
     expect(hub.ready(START)).toBe(false);
-    now = LAG_MS + 1;
+    const pass = (until: number) => {
+      for (; now < until; now += 250) hub.poll();
+    };
     hub.poll();
+    pass(LAG_MS + 1000);
     expect(hub.has(1)).toBe(true); // never started: up to JOIN_MS
-    expect(hub.waiting()).toEqual([{ seat: 1, started: false, left: Math.ceil((JOIN_MS - LAG_MS - 1) / 1000) }]);
-    now = JOIN_MS + 1;
-    hub.poll();
+    const [w] = hub.waiting();
+    expect(w).toMatchObject({ seat: 1, started: false });
+    expect(Math.abs(w.left - (JOIN_MS - LAG_MS - 1000) / 1000)).toBeLessThanOrEqual(1);
+    pass(JOIN_MS + 1000);
     expect(hub.has(1)).toBe(false);
     expect(hub.ready(START)).toBe(true);
     const handed: number[] = [];
@@ -306,11 +324,11 @@ describe('group lockstep, a host and its guests', () => {
     // Tick START+1: both late at first; seat 1's orders then come, seat 2's never.
     expect(hub.ready(START + 1)).toBe(false);
     hub.receive(1, { t: START + 1, c: [], a: START });
-    now = 3000;
+    for (hub.poll(); now < 3000; now += 250) hub.poll();
     expect(hub.ready(START + 1)).toBe(false);
-    expect(hub.waiting().map((w) => w.seat)).toEqual([2]);
-    now = LAG_MS + 2000;
     hub.poll();
+    expect(hub.waiting().map((w) => w.seat)).toEqual([2]);
+    for (; now < LAG_MS + 2000; now += 250) hub.poll();
     expect(hub.has(1)).toBe(true);
     expect(hub.has(2)).toBe(false);
     expect(hub.ready(START + 1)).toBe(true);

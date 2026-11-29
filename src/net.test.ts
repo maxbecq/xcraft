@@ -671,12 +671,23 @@ describe('the silence watch (Codex 29/11)', () => {
     expect(q.cut(0, 30_000)).toBe(false); // held up 30 s: the first watch back
     expect(q.cut(30_010, 30_250)).toBe(false); // the messages waiting were read
   });
+  it('watches piled up while the page was busy, then run in a row, do not cut (Fable 29/11)', () => {
+    const q = new Quiet();
+    let now = 0;
+    q.cut(0, now);
+    // Pings alone, one a second, watches every 250 ms: never cut.
+    for (let i = 1; i <= 80; i++) expect(q.cut(Math.floor((now = i * 250) / 1000) * 1000, now)).toBe(false);
+    // Held up 6 s, then the watches that piled up all at once, before the messages are read.
+    const heard = 20_000;
+    now += 6000;
+    for (let i = 0; i < 24; i++) expect(q.cut(heard, now)).toBe(false);
+  });
   it('a real silence cuts, even when the watch only comes every 2 s (a hidden tab)', () => {
     const q = new Quiet();
     let cut = 0;
     for (let now = 0; now <= 20_000 && !cut; now += 2000) if (q.cut(0, now)) cut = now;
     expect(cut).toBeGreaterThan(5000);
-    expect(cut).toBeLessThanOrEqual(8000);
+    expect(cut).toBeLessThanOrEqual(14_000); // half the time counted: later, never missed
   });
   it('a side back on a new channel with too much never confirmed is taken as gone, nothing resent in bulk', () => {
     let now = 0;

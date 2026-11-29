@@ -574,11 +574,6 @@ export const MAX_UNACKED = 2 * WINDOW;
 /** Our pings remembered, for their echoes: a minute's worth (an echo older than that is not taken anyway). */
 export const MAX_PINGS = 64;
 
-/**
- * The watch on the other side's silence. A link is cut when nothing came for SILENCE_MS, seen on a few watches in
- * a row: a page held up itself (a loaded machine, a hidden tab) finds what came meanwhile only once it runs again,
- * so one late watch alone never cuts; a real silence still does, however slowly the watch comes round.
- */
 /** Messages one side may send in a second: far above an honest page's (a few dozen). */
 const MAX_RATE = 400;
 /** Counts a channel's messages by the second: true once it floods. */
@@ -594,16 +589,25 @@ export class Rate {
   }
 }
 
+/**
+ * The watch on the other side's silence. A link is cut after SILENCE_MS of silence this page was there to see: each
+ * watch counts the time since the one before, a second at most (`seen`). A page held up itself (a loaded machine, a
+ * hidden tab) finds what came meanwhile only once it runs again: its one late watch counts a second, watches piled up
+ * and run in a row count nothing, and a real silence is still cut, if later, when the watch only comes round slowly.
+ */
+export const seen = (last: number, now: number) => Math.min(Math.max(0, now - last), 1000) || 0;
 export class Quiet {
   private last = NaN;
-  private same = 0;
+  private at = NaN;
+  private silent = 0;
   /** Called at each watch, with when the other side was last heard. */
   cut(heard: number, now: number): boolean {
     if (heard !== this.last) {
       this.last = heard;
-      this.same = 0;
-    } else this.same++;
-    return now - heard > SILENCE_MS && this.same >= 3;
+      this.silent = 0;
+    } else this.silent += seen(this.at, now);
+    this.at = now;
+    return this.silent > SILENCE_MS;
   }
 }
 /** Orders in one tick: well above anything a player can give. */

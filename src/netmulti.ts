@@ -1,6 +1,6 @@
 import Peer, { type DataConnection } from 'peerjs';
 import { MAX_MAP_ID } from './mapcheck';
-import { commandOk, DIRECT_MS, every, int, MAX_PINGS, MAX_UNACKED, Quiet, Rate, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
+import { commandOk, DIRECT_MS, every, int, MAX_PINGS, MAX_UNACKED, Quiet, Rate, seen, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
@@ -219,8 +219,12 @@ export class Hub {
   private ran = 0;
   /** Seats left, to be handed to an AI by the next bundle. */
   private readonly toAi: number[] = [];
-  /** Since when each seat whose orders are missing holds the next bundle. */
+  /**
+   * How long each seat whose orders are missing has held the next bundle: time this page was there to see (net.ts
+   * `seen`, counted at each poll), so a host held up itself does not let go of seats whose orders wait to be read.
+   */
   private readonly blocked = new Map<number, number>();
+  private polled = NaN;
   /** Our fingerprints, by tick. */
   private readonly mine = new Map<number, number>();
   /** The host's orders run this many ticks after being given (it has no network between it and itself). */
@@ -307,7 +311,7 @@ export class Hub {
       if (g.theirs.has(t)) this.blocked.delete(seat);
       else {
         missing = true;
-        if (!this.blocked.has(seat)) this.blocked.set(seat, now);
+        if (!this.blocked.has(seat)) this.blocked.set(seat, 0);
       }
     if (missing) return false;
     this.blocked.clear();
@@ -374,11 +378,14 @@ export class Hub {
         }
       }
     }
-    for (const [seat, since] of this.blocked) {
+    const dt = seen(this.polled, now);
+    this.polled = now;
+    for (const [seat, waited] of this.blocked) {
       const g = this.guests.get(seat);
       // Its orders came since the last try to seal: not waited on any more.
       if (!g || g.theirs.has(this.sealed)) this.blocked.delete(seat);
-      else if (now - since > (g.started ? LAG_MS : JOIN_MS)) this.drop(seat, 'late');
+      else if (waited + dt > (g.started ? LAG_MS : JOIN_MS)) this.drop(seat, 'late');
+      else this.blocked.set(seat, waited + dt);
     }
     // A guest that keeps sending orders but never confirms the bundles: they would pile up here.
     for (const [seat, g] of this.guests) if (this.sealed - g.acked > 2 * WINDOW) this.drop(seat, 'late');
@@ -386,12 +393,11 @@ export class Hub {
 
   /** The seats holding the match for a while (each with the seconds left before an AI takes over). */
   waiting(): { seat: number; left: number; started: boolean }[] {
-    const now = this.now();
     return [...this.blocked]
-      .filter(([, since]) => now - since >= QUIET_MS)
-      .map(([seat, since]) => {
+      .filter(([, waited]) => waited >= QUIET_MS)
+      .map(([seat, waited]) => {
         const started = !!this.guests.get(seat)?.started;
-        return { seat, started, left: Math.max(0, Math.ceil(((started ? LAG_MS : JOIN_MS) - (now - since)) / 1000)) };
+        return { seat, started, left: Math.max(0, Math.ceil(((started ? LAG_MS : JOIN_MS) - waited) / 1000)) };
       });
   }
 
@@ -655,10 +661,11 @@ export function connectGroup(
         setTimeout(() => c.close(), 500);
       };
       c.on('data', (d) => {
-        if (!fits(d)) return;
         const s = seatOf(c);
-        // A flood from a seat taken in: the seat is let go.
-        if (s !== undefined) return rate.over(performance.now()) ? hub.drop(s, 'late') : hub.receive(s, d);
+        // A flood (counted before anything is read): a seat taken in is let go, a channel without one closed.
+        if (rate.over(performance.now())) return s !== undefined ? hub.drop(s, 'late') : c.close();
+        if (!fits(d)) return;
+        if (s !== undefined) return hub.receive(s, d);
         if ('hi' in d && !asked) {
           if (d.v !== VERSION) return refuse('version');
           if (typeof d.hi !== 'string' || !/^[a-z0-9]{1,40}$/.test(d.hi) || !nonceOk(d.n) || !int(d.seat) || !keyOk(keys[d.seat])) return refuse('seat');
@@ -772,8 +779,9 @@ export function connectGroup(
     let dead = false;
     const rate = new Rate();
     c.on('data', (d) => {
-      if (dead || !fits(d)) return;
+      if (dead) return;
       if (rate.over(performance.now())) return c.close();
+      if (!fits(d)) return;
       if (++waiting > MAX_WAITING) return c.close();
       queue = queue.then(() => read(d)).catch(() => c.close()).finally(() => waiting--);
     });
