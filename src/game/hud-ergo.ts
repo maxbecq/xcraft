@@ -11,6 +11,7 @@ import { FP } from '../sim/fixed';
 import type { Entity } from '../sim/world';
 import { Cycler, DOUBLE_MS, cycleList, reachOf, subgroups } from './ergo';
 import { el, img } from './glyphs';
+import { uiScale } from '../access';
 import type { Hud } from './hud';
 
 // The rally cursor: a cyan flag, its foot at the point (the overlay's rally colour).
@@ -130,6 +131,8 @@ export function placeHint(h: Hud, type: string | null, spot: [number, number] | 
   // Below the footprint's corner nearest the camera (it looks from +x +y); lower on a touch screen, under ✓ and ✕.
   const [x, z] = [spot[0] + def.size, spot[1] + def.size];
   const s = h.input.toScreen(at.set(x, heightAt(h.map, x, z), z));
-  why.style.left = `${Math.min(innerWidth - 120, Math.max(120, s.x))}px`;
-  why.style.top = `${Math.min(innerHeight - 40, Math.max(8, s.y + (h.input.touching ? 64 : 14)))}px`;
+  // In screen pixels, set in its own: it is zoomed by the interface's size (Options).
+  const k = uiScale();
+  why.style.left = `${Math.min(innerWidth - 120, Math.max(120, s.x)) / k}px`;
+  why.style.top = `${Math.min(innerHeight - 40, Math.max(8, s.y + (h.input.touching ? 64 : 14))) / k}px`;
 }

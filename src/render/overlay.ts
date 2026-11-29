@@ -7,7 +7,7 @@ import { FX_STYLE } from './effects';
 import { marksOf } from './marks';
 import { GOD_STATE_ON, drawGodState, godState } from './godstate';
 import { GLYPHS, Z_GLYPHS } from '../game/glyphs';
-import { css, palette } from '../access';
+import { css, orderColor, palette } from '../access';
 import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-camps';
 
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
@@ -323,7 +323,7 @@ export class Overlay {
       for (const p of orderStops(world, e)) {
         if (!p) continue;
         const [sx, sy] = this.screen(camera, w, h, p.x, p.z);
-        this.leg(px, py, sx, sy, STOP_STYLE[p.kind].color, p.kind);
+        this.leg(px, py, sx, sy, css(orderColor(p.kind, parseInt(STOP_STYLE[p.kind].color.slice(1), 16))), p.kind);
         [px, py] = [sx, sy];
       }
     }

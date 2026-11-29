@@ -60,6 +60,13 @@ export function roleOf(owner: number, player: number, hostile: (a: number, b: nu
   return owner === player ? 'own' : owner < 0 ? 'neutral' : hostile(owner, player) ? 'enemy' : 'ally';
 }
 
+/** An order's colour (queued legs, ground marks): to go and to fight take our own and the enemy's colour once a
+ * colour-blind palette is chosen (green and red merge for most); `usual` otherwise, and for every other kind. */
+export function orderColor(kind: string, usual: number): number {
+  if (ACCESS.palette === 'standard') return usual;
+  return kind === 'move' ? palette().own : kind === 'attack' ? palette().enemy : usual;
+}
+
 const listeners: (() => void)[] = [];
 /** `f` called after each change of palette (materials made once, at load, recoloured in place). */
 export function onPalette(f: () => void): void {
