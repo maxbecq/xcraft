@@ -195,6 +195,8 @@ export class AI {
   private wave = new Set<number>();
   /** Soldiers guarding the workers that mine far from every base (escort). */
   private guards = new Set<number>();
+  /** Armed foes raiding the base last turn (a scout alone is none): no escort goes out meanwhile. */
+  private raided = false;
   /** The enemy gun between our idle workers and the fields left (backlog 136), the waves' target until it falls. */
   private blocker: number | undefined;
   /** Isdaris: a Couloir temporel asked for, the reinforcements to send through once it is open (until `until`). */
@@ -1683,8 +1685,10 @@ export class AI {
     // the next wave back (sends).
     if (this.homeThreat && !raid && atHome.length) this.repelled = w.tick;
     this.homeThreat = !!raid;
+    this.raided = !!raid?.armed.length;
     // Not the escorts either: out at the far fields, they defend nothing at home (counted, the danger was missed).
-    this.danger = threat && army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
+    // Nor a scout alone (its strength 1 against a home left empty called the escorts back and raised the Mur d'énergie).
+    this.danger = threat && threat.armed.length && army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
     // The Z's Intelligence only: the Humains' Conseil has a Refuge too (the balancer, 2026-11-22), left to the player for now.
     const shelters = buildings.filter((b) => b.buildLeft === 0 && (b.def as BuildingDef).dropoff && (b.def as BuildingDef).bunker && (b.def as BuildingDef).faction === 'z');
     // The danger gone, the sheltered drones come out (back to work as idle workers).
@@ -1835,9 +1839,9 @@ export class AI {
     const { w, serfs, buildings, army } = ctx;
     for (const id of this.guards) if (!w.entities.get(id) || this.wave.has(id)) this.guards.delete(id);
     const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
-    // Not while the base is raided either (homeThreat, not only danger): back home, the escorts made the danger fall,
-    // and were sent out again under the same raid (review of 0.9.205).
-    const fields = this.easy || this.danger || this.homeThreat || !bases.length ? [] : serfs.flatMap((s) => {
+    // Not while armed foes raid the base either (not only danger): back home, the escorts made the danger fall, and
+    // were sent out again under the same raid (review of 0.9.205).
+    const fields = this.easy || this.danger || this.raided || !bases.length ? [] : serfs.flatMap((s) => {
       const f = s.order?.kind === 'gather' ? w.entities.get(s.order.target) : undefined;
       return f && !this.byBase(f, bases) ? [f] : [];
     });

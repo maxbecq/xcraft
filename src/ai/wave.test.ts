@@ -89,4 +89,21 @@ describe('AI, the escorts of far miners and the defence at home', () => {
     expect(sentOut.length).toBeGreaterThan(0);
     expect(sentOut.every((n) => n === 0)).toBe(true);
   }, 60_000);
+
+  it('keeps its escorts out for a lone scout by the base (no armed raid)', () => {
+    const { w, ai, home } = duel();
+    for (const e of [...w.entities.values()].filter((e) => e.type === 'minerai' && dist(e.x, e.y, home.x, home.y) < 14 * FP)) w.remove(e);
+    while (w.tick < ticks(10)) w.step(ai.think());
+    for (let i = 0; i < 6; i++) w.spawn('phalangiste', 0, home.x + (6 + (i % 3)) * FP, home.y + 6 * FP + Math.floor(i / 3) * FP);
+    while (w.tick < ticks(75)) w.step(ai.think());
+    expect(inner(ai).guards.size).toBeGreaterThan(0);
+    const scout = w.spawn('serf', 1, home.x - 3 * FP, home.y - 3 * FP);
+    const kept: number[] = [];
+    while (w.tick < ticks(80) && w.entities.has(scout.id)) {
+      w.step(ai.think());
+      kept.push(inner(ai).guards.size);
+    }
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.every((n) => n > 0)).toBe(true);
+  }, 60_000);
 });
