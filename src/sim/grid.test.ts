@@ -116,11 +116,23 @@ it('lineWalkable answers as when it asked canStep at each step', () => {
       const len = Math.floor(Math.sqrt((bx - ax) ** 2 + (by - ay) ** 2));
       const n = Math.max(1, Math.ceil(len / 256));
       let [tx, ty] = [Math.floor(ax / 1024), Math.floor(ay / 1024)];
+      const [x0, y0] = [tx, ty];
+      // A pinched tile (two opposite corners' feet) is left by the half it was come into by: north-east and south-west
+      // feet, the halves split by dx + dy; north-west and south-east ones, by dx - dy; all four, none.
+      const pinch = (g as unknown as { pinch: Uint8Array }).pinch;
+      const half = (t: number, dx: number, dy: number) => (pinch[t] === 3 ? -1 : Math.sign(pinch[t] === 1 ? dx + dy : dx - dy));
+      let into = 0;
       for (let i = 1; i <= n; i++) {
-        const nx = Math.floor((ax + Math.trunc(((bx - ax) * i) / n)) / 1024);
-        const ny = Math.floor((ay + Math.trunc(((by - ay) * i) / n)) / 1024);
+        // A sample right on a tile's edge stays in the tile it comes from, as lineWalkable has it (Codex keepOff review 2).
+        const [sx, sy] = [ax + Math.trunc(((bx - ax) * i) / n), ay + Math.trunc(((by - ay) * i) / n)];
+        const nx = sx % 1024 === 0 ? tx : Math.floor(sx / 1024);
+        const ny = sy % 1024 === 0 ? ty : Math.floor(sy / 1024);
         if (nx === tx && ny === ty) continue;
-        if (Math.abs(nx - tx) > 1 || Math.abs(ny - ty) > 1 || !g.canStep(tx, ty, nx, ny)) return false;
+        if (Math.abs(nx - tx) > 1 || Math.abs(ny - ty) > 1) return false;
+        const [dx, dy] = [nx - tx, ny - ty];
+        if ((tx !== x0 || ty !== y0) && g.inside(tx, ty) && pinch[ty * g.width + tx] && half(ty * g.width + tx, dx, dy) !== into) return false;
+        if (g.inside(nx, ny) && pinch[ny * g.width + nx] && (into = half(ny * g.width + nx, -dx, -dy)) === 0) return false;
+        if (!g.canStep(tx, ty, nx, ny)) return false;
         [tx, ty] = [nx, ny];
       }
       return true;
