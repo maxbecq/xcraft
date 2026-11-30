@@ -1683,7 +1683,8 @@ export class AI {
     // the next wave back (sends).
     if (this.homeThreat && !raid && atHome.length) this.repelled = w.tick;
     this.homeThreat = !!raid;
-    this.danger = threat && army.filter((u) => !this.wave.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
+    // Not the escorts either: out at the far fields, they defend nothing at home (counted, the danger was missed).
+    this.danger = threat && army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
     // The Z's Intelligence only: the Humains' Conseil has a Refuge too (the balancer, 2026-11-22), left to the player for now.
     const shelters = buildings.filter((b) => b.buildLeft === 0 && (b.def as BuildingDef).dropoff && (b.def as BuildingDef).bunker && (b.def as BuildingDef).faction === 'z');
     // The danger gone, the sheltered drones come out (back to work as idle workers).
@@ -1719,7 +1720,7 @@ export class AI {
           back.push(id);
         }
         if (back.length) ctx.out.push({ player: this.player, kind: 'move', ids: back, x: ctx.rally.x, y: ctx.rally.y });
-        atHome = army.filter((u) => !this.wave.has(u.id));
+        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
       }
       // Every defender not already fighting near the threat goes there.
       // Only those whose weapon reaches it (Légionnaires sent under a Drake they could not hit), when the raid is all
@@ -3139,7 +3140,8 @@ export class AI {
     const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     const path = g.findPath(sx, sy, tx, ty);
     if ((path.length ? path[path.length - 1] : sy * g.width + sx) !== ty * g.width + tx) return false;
-    return path.length <= Math.hypot(tx - sx, ty - sy) * 3 + 20;
+    // Math.sqrt, not Math.hypot: hypot's last bit differs between engines, and every page runs the AIs of a group game.
+    return path.length <= Math.sqrt((tx - sx) ** 2 + (ty - sy) ** 2) * 3 + 20;
   }
 
   /** Would a new power field centred on (x, y) tiles mostly overlap one of ours? */
@@ -3147,7 +3149,7 @@ export class AI {
     for (const b of this.world.entities.values()) {
       const p = (b.def as BuildingDef).power;
       if (b.owner !== this.player || !p) continue;
-      if (Math.hypot(b.x / FP - x, b.y / FP - y) < Math.max(p, radius) * 0.9) return true;
+      if (Math.sqrt((b.x / FP - x) ** 2 + (b.y / FP - y) ** 2) < Math.max(p, radius) * 0.9) return true;
     }
     return false;
   }
@@ -3290,7 +3292,7 @@ export class AI {
   /** From a point to a building's footprint (its nearest edge or corner), as the simulation measures a shot. */
   private toEdge(e: { x: number; y: number }, b: Entity): number {
     const half = (((b.def as BuildingDef).size ?? 0) * FP) / 2;
-    return Math.hypot(Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half));
+    return Math.sqrt(Math.max(0, Math.abs(e.x - b.x) - half) ** 2 + Math.max(0, Math.abs(e.y - b.y) - half) ** 2);
   }
 
   /** Minerals a Marché would add for the energy over `keepEnergy`, at the trade's real rate (give energy, get minerals). */
