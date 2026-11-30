@@ -116,11 +116,16 @@ it('lineWalkable answers as when it asked canStep at each step', () => {
       const len = Math.floor(Math.sqrt((bx - ax) ** 2 + (by - ay) ** 2));
       const n = Math.max(1, Math.ceil(len / 256));
       let [tx, ty] = [Math.floor(ax / 1024), Math.floor(ay / 1024)];
+      const [x0, y0] = [tx, ty];
+      // A pinched tile (two opposite corners' feet) entered on the way is never left: no line goes across one.
+      const pinch = (g as unknown as { pinch: Uint8Array }).pinch;
       for (let i = 1; i <= n; i++) {
         const nx = Math.floor((ax + Math.trunc(((bx - ax) * i) / n)) / 1024);
         const ny = Math.floor((ay + Math.trunc(((by - ay) * i) / n)) / 1024);
         if (nx === tx && ny === ty) continue;
-        if (Math.abs(nx - tx) > 1 || Math.abs(ny - ty) > 1 || !g.canStep(tx, ty, nx, ny)) return false;
+        if (Math.abs(nx - tx) > 1 || Math.abs(ny - ty) > 1) return false;
+        if ((tx !== x0 || ty !== y0) && g.inside(tx, ty) && pinch[ty * g.width + tx]) return false;
+        if (!g.canStep(tx, ty, nx, ny)) return false;
         [tx, ty] = [nx, ny];
       }
       return true;

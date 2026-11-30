@@ -32,6 +32,14 @@ export class Grid {
    */
   private readonly feet: Uint8Array;
   /**
+   * Tiles with two opposite corners' feet (two plateaux touching them diagonally): a body may stand in either half,
+   * but none crosses between the two feet (each holds it FOOT and at least 0.3 tile off, the corners 1.41 tile apart).
+   * Entered and left by the same half only: no path or straight line goes through one (Codex, 2026-11-30: a Serf's path
+   * went across, keepOff held it, its order was given up three tiles short, at a tick that turned with the map). Not
+   * closed like `narrow`: stepping in, standing, mining or building beside it as before.
+   */
+  private readonly pinch: Uint8Array;
+  /**
    * The same for a socle with the Patte ultramécanique (équilibreur 22/11), which climbs cliffs up or down like a
    * Colossus: any step onto a tile of the map that is not a chasm, whatever the levels.
    */
@@ -56,6 +64,11 @@ export class Grid {
     for (let i = 0; i < this.lowest.length; i++) this.lowest[i] = Math.min(this.corners[i * 4], this.corners[i * 4 + 1], this.corners[i * 4 + 2], this.corners[i * 4 + 3]);
     this.feet = new Uint8Array(map.width * map.height);
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) this.feet[y * map.width + x] = this.footOf(x, y);
+    this.pinch = new Uint8Array(map.width * map.height);
+    for (let i = 0; i < this.pinch.length; i++) {
+      const f = this.feet[i];
+      this.pinch[i] = (f & 80) === 80 || (f & 160) === 160 ? 1 : 0;
+    }
     this.sides = new Uint8Array(map.width * map.height);
     for (let y = 0; y < map.height; y++)
       for (let x = 0; x < map.width; x++)
@@ -112,15 +125,10 @@ export class Grid {
     return f;
   }
 
-  /**
-   * A tile between two cliff feet facing each other: no ground unit's body fits there, so no path goes through it. Two
-   * opposite corners' feet too (Codex, 2026-11-30: two plateaux touching it diagonally): from its middle each is under
-   * 0.71 tile away, and each holds a body FOOT and at least 0.3 tile off (the narrowest walker), so the path went in and
-   * the order was given up there, at a tick that turned with the map.
-   */
+  /** A tile between two cliff feet facing each other: no ground unit's body fits there, so no path goes through it. */
   private narrow(x: number, y: number): boolean {
     const f = this.inside(x, y) ? this.feet[y * this.width + x] : 0;
-    return (f & 5) === 5 || (f & 10) === 10 || (f & 80) === 80 || (f & 160) === 160;
+    return (f & 5) === 5 || (f & 10) === 10;
   }
 
   /**
@@ -417,6 +425,7 @@ export class Grid {
     const n = Math.max(1, Math.ceil(len / (FP / 4)));
     const [ddx, ddy, w] = [bx - ax, by - ay, this.width];
     const mask = climb ? this.climbs : this.steps;
+    const [x0, y0] = [tx, ty];
     // tileOf and idiv written out, and each step tested as findPath does (terrain mask, then buildings): this runs
     // four times a tile along every line a path is smoothed with.
     for (let i = 1; i <= n; i++) {
@@ -428,6 +437,8 @@ export class Grid {
       const dx = nx - tx;
       const dy = ny - ty;
       if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return false;
+      // Out of a pinched tile it went into: across it (see pinch).
+      if (!climb && (tx !== x0 || ty !== y0) && this.inside(tx, ty) && this.pinch[ty * w + tx]) return false;
       if (tx < 0 || ty < 0 || tx >= w || ty >= this.height) {
         if (!this.canStep(tx, ty, nx, ny, false, climb)) return false;
       } else if (!(mask[ty * w + tx] & (1 << DIR[(dy + 1) * 3 + dx + 1])) || this.blocked[ny * w + nx] !== 0 || (dx !== 0 && dy !== 0 && (this.blocked[ty * w + nx] !== 0 || this.blocked[ny * w + tx] !== 0))) return false;
@@ -523,6 +534,8 @@ export class Grid {
         bestH = hc;
       }
       if (hc === 0 && goals.includes(cur)) break;
+      // Through a pinched tile, never: reached as an end, or left as a start.
+      if (!climb && this.pinch[cur] && from[cur] !== -1) continue;
       const cx = cur % w;
       const cy = Math.floor(cur / w);
       const open = steps[cur];
@@ -567,6 +580,8 @@ export class Grid {
       if (flood) for (const i of layer) flood.push(i);
       const next: number[] = [];
       for (const cur of layer) {
+        // A pinched tile, a door or a start, never a way through (as findPathFrom).
+        if (this.pinch[cur] && !starts.includes(cur)) continue;
         const cx = cur % w;
         const cy = Math.floor(cur / w);
         for (let d = 0; d < 8; d++) {
