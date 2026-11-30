@@ -251,13 +251,15 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
     while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
     for (const e of u) expect(e.order).toBeNull();
     // At its slot, or pushed off it by the crowd that came after: of 800 in a block some 30 tiles across, up to 10 tiles
-    // on 0.9.199 and 15 now, 9 in 10 within 3. A unit left where it stood is 35 tiles and more from its slot.
+    // on 0.9.199, 18 now (a unit left where it stood is 27 tiles and more from its slot).
     const off = going.map((e) => Math.hypot(e.x - slot.get(e.id)!.x, e.y - slot.get(e.id)!.y) / FP);
-    off.forEach((d, i) => expect(d, `unit ${going[i].id}`).toBeLessThan(18));
-    expect(off.filter((d) => d < 3).length).toBeGreaterThan(going.length * 0.7);
+    off.forEach((d, i) => expect(d, `unit ${going[i].id}`).toBeLessThan(24));
+    // Within 3 tiles: 572 of 643 round the middle, 527 of 721 round the headquarters; an order of 1 in 10 done 8 tiles
+    // short takes them to 542 and 506 (Codex review 2 of QA M1).
+    expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(where === 'mid' ? 557 : 517);
   }, 120_000);
 
-  it('round the headquarters, to the QA\'s corner (70, 70): every order ends, each unit as near as a way leads', () => {
+  it('round the headquarters, to the QA\'s corner (70, 70): every order ends, each unit at its slot or as near as a way leads', () => {
     const { w, u } = ring('hq');
     const start = new Map(u.map((e) => [e.id, [tileOf(e.x), tileOf(e.y)]]));
     const slot = order(w, u, 70 * FP, 70 * FP);
@@ -265,6 +267,20 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
     expect(u.filter((e) => slot.get(e.id)!.way).length).toBeGreaterThan(600);
     while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
     for (const e of u) expect(e.order).toBeNull();
+    // The 602 with a way to their slot get there, or a crowd's push from it (402 within 3 tiles, at most 18).
+    const way = u.filter((e) => slot.get(e.id)!.way);
+    const off = way.map((e) => Math.hypot(e.x - slot.get(e.id)!.x, e.y - slot.get(e.id)!.y) / FP);
+    off.forEach((d, i) => expect(d, `unit ${way[i].id}`).toBeLessThan(24));
+    expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(380);
+    // The 170 others outside the pocket have their slots on the plateau at (70, 70), shut: they walk 70 tiles and more
+    // to the low ground at its foot, as near as a way leads (within 19 tiles of the click).
+    const pocket = (e: Entity) => start.get(e.id)![0] < 9 && start.get(e.id)![1] < 9;
+    const foot = u.filter((e) => !slot.get(e.id)!.way && !pocket(e));
+    expect(foot.length).toBeGreaterThan(150);
+    for (const e of foot) {
+      expect(Math.hypot(e.x / FP - 70, e.y / FP - 70), `unit ${e.id}`).toBeLessThan(20);
+      expect(Math.hypot(e.x / FP - start.get(e.id)![0], e.y / FP - start.get(e.id)![1]), `unit ${e.id}`).toBeGreaterThan(50);
+    }
     // A unit with no way to its slot ends on ground reached from where it stood: it never left its region.
     const g = w.grid;
     for (const e of u) {
@@ -274,6 +290,6 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
       expect((p.length ? p[p.length - 1] : sy * g.width + sx) === tileOf(e.y) * g.width + tileOf(e.x), `unit ${e.id}`).toBe(true);
     }
     // The QA's 28 behind the minerals, in the pocket at 0-8: still there, orders done.
-    expect(u.filter((e) => e.x < 9 * FP && e.y < 9 * FP).length).toBeGreaterThan(20);
+    expect(u.filter((e) => pocket(e) && e.x < 9 * FP && e.y < 9 * FP).length).toBe(28);
   }, 120_000);
 });

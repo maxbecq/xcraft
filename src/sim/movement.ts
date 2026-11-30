@@ -123,10 +123,15 @@ export function doorstep(this: World, e: Entity, tx: number, ty: number, size: n
 
 /** Walks to a point; true once arrived. */
 export function goTo(this: World, e: Entity, x: number, y: number): boolean {
-  if ((!e.goal || e.goal.x !== x || e.goal.y !== y) && !this.planTurn(e, x, y)) {
-    // Meanwhile it walks on the way it had (setOrder keeps it from one walk to the next).
-    if (e.goal && e.path.length) this.follow(e);
-    return false;
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) {
+    if (!this.planTurn(e, x, y)) {
+      // Meanwhile it walks on the way it had (setOrder keeps it from one walk to the next), never replanning that one:
+      // a held unit's old way took the turn its new order waited for (Codex review 2 of QA M1: the last of 800 took
+      // the new way after 340 ticks, 68 before).
+      if (e.goal && e.path.length) this.follow(e, false);
+      return false;
+    }
+    e.still = 0;
   }
   return this.follow(e);
 }
@@ -294,6 +299,9 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   const g = this.grid;
   e.goal = { x, y };
   e.blockedTicks = 0;
+  // A new way: its progress counted afresh (follow). Of as many waypoints as the old one (a patrol turned round), it
+  // went on from the old one's last distance, and a unit walking on was taken for one held still.
+  e.wn = -1;
   if (soars(e)) {
     e.path = [Math.max(0, Math.min(g.width * FP - 1, x)), Math.max(0, Math.min(g.height * FP - 1, y))];
     return;
@@ -433,8 +441,8 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   e.path = smooth;
 }
 
-/** Advances along the path; true once it is exhausted. */
-export function follow(this: World, e: Entity): boolean {
+/** Advances along the path; true once it is exhausted. `replan`: a unit held still or blocked may plan anew. */
+export function follow(this: World, e: Entity, replan = true): boolean {
   if (e.path.length === 0) return true;
   // Two units heading for the same waypoint from either side of it (a group following one path, QA B1): tryMove never
   // fails, separate pushes them back as far as they step, so blockedTicks never rose and they stood there for good. A
@@ -450,7 +458,7 @@ export function follow(this: World, e: Entity): boolean {
     e.wn = e.path.length;
     e.wd = near;
     e.still = 0;
-  } else if (++e.still > STILL && e.goal) {
+  } else if (++e.still > STILL && e.goal && replan) {
     // On its last waypoint and a body or so from it: the crowd round the point is all that holds it (units each sent to
     // the same point pushed one another off it for good, one search a second each, their orders never done: Fable
     // review 122a-6). No other way leads nearer: there.
@@ -477,9 +485,14 @@ export function follow(this: World, e: Entity): boolean {
     // Refused by a wall it was pushed against (not a cliff's limit): along it.
     if (!this.heldOff && this.slide(e, nx, ny)) return false;
     e.vel = 0;
-    if (++e.blockedTicks > 10 && e.goal) {
+    if (++e.blockedTicks > 10 && e.goal && replan) {
       const [wx, wy] = [e.path[0], e.path[1]];
-      this.plan(e, e.goal.x, e.goal.y); // replan around the obstacle
+      // Round the obstacle, its turn come; else again at the next tick (Codex review 2 of QA M1: a pass shut before 80
+      // units, 80 searches in one tick, 85 ms).
+      if (!this.planTurn(e, e.goal.x, e.goal.y)) {
+        e.blockedTicks = 10;
+        return false;
+      }
       // The same way again, held back by a cliff's limit (not by a step the terrain or a building refuses, which a
       // crowd's pushes may yet undo): no body gets there (a ledge a cliff's foot closes, which the
       // path, found tile by tile, takes for open). As near as it goes: the path is done, not pressed at for good.
