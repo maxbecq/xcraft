@@ -998,6 +998,11 @@ export class World {
   /** Long paths searched of late (movement.ts pathFor), with the tick and the grid's state (Grid.changes) they were found in. Lasting: in the fingerprint. */
   searched: { px: number; py: number; tx: number; ty: number; tiles: number[]; from: number[]; at: number; changes: number }[] = [];
   /**
+   * Regions a search of late found no way out of to its goal (movement.ts pathFor): their tiles, those of their edge,
+   * with the tick they last served and the grid's state. Lasting: in the fingerprint.
+   */
+  regions: { tiles: Set<number>; edge: number[]; at: number; changes: number }[] = [];
+  /**
    * The ways goTo planned this tick (movement.ts): for all, by player (owner + 1), for the units that waited longest
    * (`late`); the wait that makes one of those (`bar`) and the longest wait met (`most`), which sets the next tick's
    * bar. Lasting from a tick to the next: in the fingerprint.

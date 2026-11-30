@@ -628,7 +628,9 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   e.order = order;
   // From one walk to the next, the way it had is kept until goTo plans the new one (it may have to wait its turn, and
   // stood still meanwhile: a group ordered again and again never got going).
-  const walk = (o: Order | null) => o?.kind === 'move' || o?.kind === 'attackMove';
+  // Not an attack-move's chase: its way leads to the foe, and a retreat kept waiting walked on toward it (night review
+  // 01/12, point 7).
+  const walk = (o: Order | null) => o?.kind === 'move' || (o?.kind === 'attackMove' && !o.target);
   if (!(walk(old) && walk(order))) {
     e.goal = null;
     e.path = [];

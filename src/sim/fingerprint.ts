@@ -88,6 +88,8 @@ export function fingerprint(world: World): number {
   value(inside.respawns, 3);
   // The paths still lent (movement.ts pathFor): they settle the way of the units that plan next.
   value(world.searched, 3);
+  // The regions no way led out of of late (movement.ts pathFor): they settle where the units sent out next plan to.
+  value(world.regions, 3);
   // goTo's count of the tick, whose longest wait sets the next tick's turn.
   value(world.planning, 2);
   mix(inside.nextId);
