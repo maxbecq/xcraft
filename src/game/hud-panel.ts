@@ -4,7 +4,7 @@ import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, KIT, MYTH
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity } from '../sim/world';
-import { img } from './glyphs';
+import { img, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { subTabs } from './hud-ergo';
 
@@ -51,6 +51,10 @@ export function updatePanel(h: Hud): void {
   }
   const e = sel[0];
   let html = `<div class="name" title="${e.def.name}">${e.def.name}${(e.def as UnitDef).levels ? ` <small>niveau ${e.lvl}</small>` : ''}</div>`;
+  // The Machines' console: a socle's tier under its name, its health named, its weapon in a box of its own.
+  const z = zConsole(h) && (e.def.kind === 'unit' || e.def.kind === 'building');
+  const socle = z && !!(e.def as UnitDef).weapons;
+  if (socle && e.def.kind === 'unit') html += `<div class="sub">Socle T${e.tier}${e.evolving ? ' · évolution en cours' : ''}${e.seizedLeft ? ' · capturé' : ''}</div>`;
   if (e.def.kind === 'resource') {
     html += `<div class="info">${Number.isFinite(e.amount) ? `${e.amount} restants` : 'Inépuisable'}</div>`;
   } else {
@@ -60,7 +64,7 @@ export function updatePanel(h: Hud): void {
     // points on the health's line, so the sheet keeps to the console's height.
     const mana = h.world.manaOf(e);
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
-    html += `<div class="info">${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
+    html += `<div class="info">${z ? (e.def.kind === 'unit' ? 'Intégrité ' : 'Structure ') : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
   }
   // A god's summoning too (balance designer, mail of 2026-11-28: « faire apparaître la file de production »).
   if (e.def.kind === 'building' || e.queue.length) {
@@ -99,7 +103,10 @@ export function updatePanel(h: Hud): void {
     const out = e.owner === h.player && !h.spectator ? ' (clic : débarquer)' : '';
     html += `<div class="prod cargo"><div class="info">${insideLabel(e.def)} : ${aboard.length}</div><div class="grid">${aboardTiles(h, e, aboard, out)}</div></div>`;
   }
-  if ((e.def as UnitDef).weapons) {
+  if (socle) {
+    const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
+    if (kits.length) html += `<div class="info">Kits : ${kits.join(', ')}</div>`;
+  } else if ((e.def as UnitDef).weapons) {
     const arm = e.kit ? WEAPONS[e.kit].name : e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'Mitrailleuse' : 'aucune';
     const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
     html += `<div class="info">${e.def.kind === 'unit' ? `T${e.tier}${e.evolving ? ' (évolution en cours)' : ''} · ` : ''}Arme : ${arm}${kits.length ? ` · Kits : ${kits.join(', ')}` : ''}${e.seizedLeft ? ' · Capturé (Canon IEM)' : ''}</div>`;
@@ -107,6 +114,7 @@ export function updatePanel(h: Hud): void {
   // Équilibreur 22/11: a Z building off its creep stands idle, and says why.
   if (e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).faction === 'z' && !h.world.onCreep(e)) html += `<div class="info off-creep" title="Hors du creep, ce bâtiment ne tire pas, ne produit pas, ne recherche pas et ne fournit pas d’énergie.">Hors creep : à l'arrêt</div>`;
   if (e.def.kind !== 'resource') html += stats(h, e);
+  if (socle) html += moduleHtml(h, e);
   setDetails(h, html);
   h.portrait.render();
 }
@@ -194,4 +202,18 @@ export function aboardTiles(h: Hud, e: Entity, aboard: Entity[], out = e.owner =
       return `<div class="tile" data-unload="${u.id}" data-of="${e.id}"${pick ? ' data-pick="1"' : ''} style="--hp:${u.hp / u.maxHp}" title="${u.def.name}${pick && out ? ' (clic : ses pouvoirs)' : out}">${img(u.type, u.def.name)}</div>`;
     })
     .join('');
+}
+
+/** The Machines' console is the local player's when they play the Z (any interface). */
+export const zConsole = (h: Hud): boolean => h.world.players[h.player]?.faction === 'z';
+
+/** A Z socle's (or defence's) weapon on its sheet: « Module monté », its pictogram, name and numbers. */
+export function moduleHtml(h: Hud, e: Entity): string {
+  const k = e.kit ?? (e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'mitrailleuse' : undefined);
+  if (!k) return '';
+  const a = h.world.weapon(e);
+  const name = WEAPONS[k]?.name ?? 'Mitrailleuse';
+  const reach = a ? (a.air && a.ground === false ? 'AIR' : a.air ? 'AIR/SOL' : 'SOL') : '';
+  const nums = a ? `${a.damage} DÉGÂTS · PORTÉE ${String(Math.round(a.range * 10) / 10).replace('.', ',')} · ${reach}` : '';
+  return `<div class="zmod-h">Module monté</div><div class="zmod">${weaponIcon(k)}<div><b>${name}</b><small>${nums}</small></div></div>`;
 }

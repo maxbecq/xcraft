@@ -6,7 +6,7 @@ import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { aboardTiles, insideLabel, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
-import { SCROLL } from './settings';
+import { lacking, lockWord, zBuildingTree, zConsole, zTitle } from './hud-z';
 
 export interface Button {
   label: string;
@@ -64,6 +64,8 @@ function keyLabel(h: Hud, b: Button): string {
 export function buttonOf(h: Hud, el: HTMLElement | null | undefined): Button | undefined {
   const key = el?.dataset.key;
   if (key === undefined) return undefined;
+  // A line of the Machines' tree the card has no command for (done, under way, locked behind a research): its tooltip.
+  if (el!.dataset.tid) return h.treeItems[Number(el!.dataset.tid)];
   return h.buttons.find((x) => x.key === key && x.label === el!.getAttribute('aria-label')) ?? h.buttons.find((x) => x.key === key);
 }
 
@@ -372,8 +374,18 @@ export function updateCard(h: Hud): void {
   // The LCD tree ticks what is built: a building finished while it is open must redraw it, though no button changed.
   const ticks = lcdTree(h) && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
   const bubble = !!bubbleOf(h);
-  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '');
-  if (key === h.cardKey) return placeMenu(h);
+  // A Z building's tree (its research and production, the Machines' console): drawn whole when more than its progress moved.
+  const zTree = zConsole(h) && !h.buildMenu && !bubble ? zBuildingTree(h) : '';
+  const progress = /\d+ %|width:\d+%/g;
+  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '') + zTree.replace(progress, '');
+  // The Machines' console: a unit, or a building with nothing to develop, has its orders beside its sheet in one frame;
+  // nothing selected, no frames at all.
+  h.card.parentElement?.classList.toggle('zsolo', zConsole(h) && !zTree && !(h.buildMenu && h.workers().length));
+  h.card.parentElement?.classList.toggle('zempty', h.input.selected.size === 0);
+  if (key === h.cardKey) {
+    if (zTree) patchProgress(h, zTree);
+    return placeMenu(h);
+  }
   h.cardKey = key;
   h.menu.innerHTML = h.menuItems
     .map((b) => {
@@ -383,12 +395,34 @@ export function updateCard(h: Hud): void {
     })
     .join('');
   h.tip.hidden = true; // its button may be gone
-  const tree = lcdTree(h) && !!h.buildMenu && h.workers().length > 0;
+  const tree = (lcdTree(h) && !!h.buildMenu && h.workers().length > 0) || !!zTree;
   h.card.classList.toggle('tree', tree);
+  h.card.classList.toggle('ztree', !!zTree);
   if (!tree) h.card.classList.remove('more');
-  h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
+  const z = zConsole(h);
+  // The Machines' console: a locked order says what it lacks under its name.
+  const plain = (b: Button) => buttonHtml(h, b, z && b.reason && b.key ? `<em>${lacking(b.reason)}</em>` : '');
+  h.card.innerHTML = zTree || (tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map(plain).join(''));
+  // Its title (hud-z.css): what the tree develops, or the orders beside a unit's sheet.
+  const title = !z || bubble ? '' : zTree ? zTitle(h) : tree ? 'Construire' : h.buttons.length ? 'Ordres' : '';
+  if (title) h.card.dataset.title = title;
+  else delete h.card.dataset.title;
   if (tree) drawLinks(h.card), relinkOnResize(h.card);
   placeMenu(h);
+}
+
+/** The Machines' tree under way: its progress moved, nothing else; the bars and percentages set in place, so a
+ * tooltip over it stays. */
+function patchProgress(h: Hud, html: string): void {
+  const fresh = document.createElement('div');
+  fresh.innerHTML = html;
+  const now = fresh.querySelectorAll<HTMLElement>('.z-run');
+  h.card.querySelectorAll<HTMLElement>('.z-run').forEach((n, i) => {
+    const f = now[i];
+    if (!f) return;
+    n.querySelector('.rt')!.textContent = f.querySelector('.rt')!.textContent;
+    n.querySelector<HTMLElement>('.zbar > i')!.style.width = f.querySelector<HTMLElement>('.zbar > i')!.style.width;
+  });
 }
 
 /** The alternative interface: the building whose commands float in a bubble above it (only buildings of ours picked). */
@@ -433,9 +467,15 @@ function onlyOwn(h: Hud): boolean {
   return h.workers().every((w) => (w.def as UnitDef).builds && !(w.def as UnitDef).builder);
 }
 
-/** The Machines' LCD console (option) draws its build list as a tech tree; so does the alternative interface, any side. */
+/** The Machines' console draws its build list as a tech tree; so does the alternative interface, any side. */
 function lcdTree(h: Hud): boolean {
-  return (SCROLL.lcd && h.world.players[h.player].faction === 'z') || h.alt;
+  return zConsole(h) || h.alt;
+}
+
+/** A command's picture: what it makes, its weapon, its order's pictogram (the player's side's) or its research's. */
+export function picture(h: Hud, b: Button): string {
+  const glyph = GLYPHS[(b.ability ?? b.type ?? '').replace(/\d+$/, '')];
+  return b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${h.world.players[h.player].faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
 }
 
 /** One command button; `extra` goes inside it, after the cost, and `style` on it (a tree node's place). */
@@ -443,8 +483,7 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
   const p = h.world.players[h.player];
   const cost = b.cost ? `<small${b.cost.minerals && b.cost.energy ? ' class="two"' : ''}>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '';
   const off = b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
-  const glyph = GLYPHS[(b.ability ?? b.type ?? '').replace(/\d+$/, '')];
-  const pic = b.icon ? img(b.icon, '') : b.weapon ? weaponIcon(b.weapon) : b.cmd ? `<img class="ico-cmd" src="${import.meta.env.BASE_URL}icons/cmd/${p.faction}/${b.cmd}.svg" alt="">` : glyph ? pictogram(glyph) : '';
+  const pic = picture(h, b);
   const anim = b.key === h.pressed.key && performance.now() - h.pressed.at < 150 ? ` ${h.pressed.anim}` : '';
   const open = h.weaponMenu && b.icon === h.weaponMenu ? ' open' : '';
   return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}><kbd>${keyLabel(h, b)}</kbd>${pic}<span>${b.label}</span>${cost}${extra}</button>`;
@@ -487,7 +526,8 @@ function treeHtml(h: Hud): string {
   const html = nodes.map((t) => {
     const tick = has(t) ? ' have' : '';
     const b = btn.get(t);
-    if (b) return buttonHtml(h, b, b.reason ? `<em>${b.reason}</em>` : '', ` node${tick}`, at(t));
+    // The Machines' console: one amber word for what it lacks (the whole in the tooltip).
+    if (b) return buttonHtml(h, b, !b.reason ? '' : zConsole(h) ? `<b class="rt"><span class="lk">${lockWord(b.reason)}</span></b>` : `<em>${b.reason}</em>`, ` node${tick}`, at(t));
     const src = from(t);
     const why = h.world.lacks(h.player, t, built(h));
     return `<div class="node ghost${tick}${why && !tick ? ' off' : ''}"${at(t)}>${img(t, '')}<span>${DEFS[t].name}</span><em>${src ? `évolution : ${DEFS[src].name}` : 'à obtenir'}</em></div>`;
@@ -621,7 +661,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   }
   if (d?.kind === 'upgrade' && d.effect) lines.push(d.effect);
   if (b.ability && ABILITIES[b.ability].effect) lines.push(ABILITIES[b.ability].effect!);
-  if (b.reason) lines.push(`<span class="need">${b.reason}</span>`);
+  if (b.reason) lines.push(`<span class="need">${zConsole(h) ? lacking(b.reason) : b.reason}</span>`);
   else if (b.cost && !afford(p, b.cost)) lines.push('<span class="need">Ressources insuffisantes</span>');
   h.tip.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
   h.tip.hidden = false;

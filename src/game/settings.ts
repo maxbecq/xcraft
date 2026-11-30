@@ -5,7 +5,7 @@ import type { Faction } from '../data';
  * designed), speed-up while held (0 = none) and coasting on letting go (s); the held cursor's speed (one to one with the system cursor at 1)
  * (game/pointerlock.ts); the pointer held in the window; grid hotkeys; the game's speed against the AI. */
 export const SCROLL_KEY = 'xcraft.scroll';
-/** `lcd`: the Machines' console as three floating LCD screens, with the build list drawn as a tech tree (Z only).
+/** `lcd`: no longer read (the Machines always have their console since 2026-11-30, game/hud-z.css).
  * `tactile`: the trial touch controls (phones and tablets): a marking menu on a long press, quick actions at the bottom.
  * `tuck`: touch screens, the selection sheet and the commands slide away a moment after the last touch (on unless unticked).
  * `alt`: the alternative desktop interface (game/hud-alt.ts), « Gameplay expérimental »: no console; off on touch screens.
