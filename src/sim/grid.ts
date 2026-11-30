@@ -41,6 +41,8 @@ export class Grid {
    */
   private readonly pinch: Uint8Array;
 
+  private anyPinch = false;
+
   /** The half of pinched tile `t` a step (dx, dy) out of it leaves by (see pinch): 0 or 1, -1 none. */
   private half(t: number, dx: number, dy: number): number {
     const p = this.pinch[t];
@@ -82,6 +84,7 @@ export class Grid {
     for (let i = 0; i < this.pinch.length; i++) {
       const f = this.feet[i];
       this.pinch[i] = ((f & 160) === 160 ? 1 : 0) | ((f & 80) === 80 ? 2 : 0);
+      if (this.pinch[i]) this.anyPinch = true;
     }
     this.sides = new Uint8Array(map.width * map.height);
     for (let y = 0; y < map.height; y++)
@@ -509,6 +512,8 @@ export class Grid {
     if (this.cost.length !== 2 * n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n)];
     const run = ++this.search;
     const { cost: g, from, seen, done, pinch } = this;
+    // Most maps have a few pinched tiles, some none: their checks skipped then, and for a climber.
+    const pinched = this.anyPinch && !climb;
     const heap = this.heap;
     heap.clear();
     const { blocked } = this;
@@ -518,14 +523,14 @@ export class Grid {
     // and a unit took another road from the mirror of its spot.
     const [lx, ly] = [tx - ox, ty - oy];
     const tie = (i: number) => {
-      i %= n;
+      if (i >= n) i -= n;
       const rx = 2 * (i % w) + 1 - ox;
       const ry = 2 * Math.floor(i / w) + 1 - oy;
       const cross = lx * ry - ly * rx;
       return (Math.abs(cross) * 2 + (cross < 0 ? 1 : 0)) * 2 ** 26 + (2 ** 25 - (lx * rx + ly * ry));
     };
     const octile = (i: number, goal: number) => {
-      i %= n;
+      if (i >= n) i -= n;
       const dx = Math.abs((i % w) - (goal % w));
       const dy = Math.abs(Math.floor(i / w) - Math.floor(goal / w));
       return 10 * (dx + dy) - 6 * Math.min(dx, dy); // octile, costs 10 and 14
@@ -542,7 +547,7 @@ export class Grid {
     let bestH = 0;
     // A pinched start from the half the body stands in (`at`), both when it is on the line between or not given.
     const halves = (s: number): number[] => {
-      if (!pinch[s] || climb) return [s];
+      if (!pinched || !pinch[s]) return [s];
       if (!at || pinch[s] === 3) return [s, s + n];
       const [rx, ry] = [at[0] - (s % w) * FP, at[1] - Math.floor(s / w) * FP];
       const v = pinch[s] === 1 ? rx + ry - FP : rx - ry;
@@ -564,21 +569,22 @@ export class Grid {
         best = cur;
         bestH = hc;
       }
-      const ct = cur % n;
+      const ct = cur >= n ? cur - n : cur;
       if (hc === 0 && goals.includes(ct)) break;
       const cx = ct % w;
       const cy = Math.floor(ct / w);
       const open = steps[ct];
+      // Out of a pinched tile by the half it came in by only.
+      const out = pinched && pinch[ct] ? (cur >= n ? 1 : 0) : -1;
       for (let d = 0; d < 8; d++) {
         if (!(open & (1 << d))) continue;
-        // Out of a pinched tile by the half it came in by only.
-        if (!climb && pinch[ct] && this.half(ct, DX[d], DY[d]) !== (cur >= n ? 1 : 0)) continue;
+        if (out >= 0 && this.half(ct, DX[d], DY[d]) !== out) continue;
         const nx = cx + DX[d];
         const ny = cy + DY[d];
         let ni = ny * w + nx;
         // canStep's buildings: the tile stepped onto, and for a diagonal the two it passes between.
         if (blocked[ni] !== 0 || (d >= 4 && (blocked[cy * w + nx] !== 0 || blocked[ny * w + cx] !== 0))) continue;
-        if (!climb && pinch[ni]) {
+        if (pinched && pinch[ni]) {
           const v = this.half(ni, -DX[d], -DY[d]);
           if (v < 0) continue;
           ni += v * n;
