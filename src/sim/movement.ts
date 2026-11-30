@@ -123,39 +123,47 @@ export function doorstep(this: World, e: Entity, tx: number, ty: number, size: n
 
 /** Walks to a point; true once arrived. */
 export function goTo(this: World, e: Entity, x: number, y: number): boolean {
-  if (!e.goal || e.goal.x !== x || e.goal.y !== y) {
-    // On foot: only so many ways planned a tick, the others wait and ask again at the next one. Every unit of a large
-    // group planned in the tick of its order, 200 of them 45 to 160 ms and both players of a network game held together
-    // (audit 29/11, point 1). Counted, never timed: the same units wait on every machine, in the entities' order,
-    // which a turn of the map leaves as it is.
-    const walks = !soars(e);
-    const p = this.planning;
-    // The turn of those kept waiting longest comes first: as long as the longest wait of the tick before (WAIT at least).
-    if (p.at !== this.tick) [p.at, p.all, p.own, p.late, p.bar, p.most] = [this.tick, 0, [], 0, Math.max(WAIT, p.at === this.tick - 1 ? p.most : 0), 0];
-    // A share of its own for each player: one who orders a crowd about at every tick holds up nobody else's units.
-    // And one for the units that waited longest, whatever the orders given since: an order given again every other
-    // tick sent the whole group back to the end of the line, the last of 200 never setting out (Fable review 1).
-    const late = e.waited >= p.bar && p.late < LATE_PLANS;
-    if (walks && p.all >= PLANS && (p.own[e.owner + 1] ?? 0) >= OWN_PLANS && !late) {
-      p.most = Math.max(p.most, ++e.waited);
-      // Meanwhile it walks on the way it had (setOrder keeps it from one walk to the next).
-      if (e.goal && e.path.length) this.follow(e);
-      return false;
-    }
-    const waited = walks && p.all >= PLANS && (p.own[e.owner + 1] ?? 0) >= OWN_PLANS;
-    e.waited = 0;
-    const before = this.grid.searches;
-    this.plan(e, x, y);
-    if (walks) {
-      const cost = 1 + (this.grid.searches - before) * SEARCH_COST;
-      if (waited) p.late += cost;
-      else {
-        p.all += cost;
-        p.own[e.owner + 1] = (p.own[e.owner + 1] ?? 0) + cost;
-      }
-    }
+  if ((!e.goal || e.goal.x !== x || e.goal.y !== y) && !this.planTurn(e, x, y)) {
+    // Meanwhile it walks on the way it had (setOrder keeps it from one walk to the next).
+    if (e.goal && e.path.length) this.follow(e);
+    return false;
   }
   return this.follow(e);
+}
+
+/**
+ * Plans a way to (x, y) if this tick's count allows it (else false: the unit asks again at the next one). On foot, only
+ * so many ways a tick: every unit of a large group planned in the tick of its order, 200 of them 45 to 160 ms and both
+ * players of a network game held together (audit 29/11, point 1); a crowd jammed on its way replanned one search a
+ * second each, outside any count (Codex review of QA M1: up to 761 for an order to 800). Counted, never timed: the same
+ * units wait on every machine, in the entities' order, which a turn of the map leaves as it is.
+ */
+export function planTurn(this: World, e: Entity, x: number, y: number): boolean {
+  const walks = !soars(e);
+  const p = this.planning;
+  // The turn of those kept waiting longest comes first: as long as the longest wait of the tick before (WAIT at least).
+  if (p.at !== this.tick) [p.at, p.all, p.own, p.late, p.bar, p.most] = [this.tick, 0, [], 0, Math.max(WAIT, p.at === this.tick - 1 ? p.most : 0), 0];
+  // A share of its own for each player: one who orders a crowd about at every tick holds up nobody else's units.
+  // And one for the units that waited longest, whatever the orders given since: an order given again every other
+  // tick sent the whole group back to the end of the line, the last of 200 never setting out (Fable review 1).
+  const late = e.waited >= p.bar && p.late < LATE_PLANS;
+  const spent = walks && p.all >= PLANS && (p.own[e.owner + 1] ?? 0) >= OWN_PLANS;
+  if (spent && !late) {
+    p.most = Math.max(p.most, ++e.waited);
+    return false;
+  }
+  e.waited = 0;
+  const before = this.grid.searches;
+  this.plan(e, x, y);
+  if (walks) {
+    const cost = 1 + (this.grid.searches - before) * SEARCH_COST;
+    if (spent) p.late += cost;
+    else {
+      p.all += cost;
+      p.own[e.owner + 1] = (p.own[e.owner + 1] ?? 0) + cost;
+    }
+  }
+  return true;
 }
 
 /**
@@ -443,7 +451,6 @@ export function follow(this: World, e: Entity): boolean {
     e.wd = near;
     e.still = 0;
   } else if (++e.still > STILL && e.goal) {
-    e.still = 0;
     // On its last waypoint and a body or so from it: the crowd round the point is all that holds it (units each sent to
     // the same point pushed one another off it for good, one search a second each, their orders never done: Fable
     // review 122a-6). No other way leads nearer: there.
@@ -451,8 +458,11 @@ export function follow(this: World, e: Entity): boolean {
       e.path = [];
       return true;
     }
-    this.plan(e, e.goal.x, e.goal.y);
-    if (e.path.length === 0) return true;
+    // Its turn come, again in a second; else at the next tick, on the way it has meanwhile.
+    if (this.planTurn(e, e.goal.x, e.goal.y)) {
+      e.still = 0;
+      if (e.path.length === 0) return true;
+    } else e.still = STILL;
   }
   // Intermediate waypoints count as reached within half a tile, so a crowd never circles one point.
   // Only skip when the next waypoint is in straight reach, so corners around cliffs are still respected.
