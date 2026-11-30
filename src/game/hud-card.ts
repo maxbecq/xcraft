@@ -6,7 +6,7 @@ import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { aboardTiles, insideLabel, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
-import { lacking, lockWord, zBuildingTree, zConsole, zTitle } from './hud-z';
+import { lacking, lockWord, zConsole } from './hud-z';
 
 export interface Button {
   label: string;
@@ -66,8 +66,6 @@ function keyLabel(h: Hud, b: Button): string {
 export function buttonOf(h: Hud, el: HTMLElement | null | undefined): Button | undefined {
   const key = el?.dataset.key;
   if (key === undefined) return undefined;
-  // A line of the Machines' tree the card has no command for (done, under way, locked behind a research): its tooltip.
-  if (el!.dataset.tid) return h.treeItems[Number(el!.dataset.tid)];
   return h.buttons.find((x) => x.key === key && x.label === el!.getAttribute('aria-label')) ?? h.buttons.find((x) => x.key === key);
 }
 
@@ -394,18 +392,8 @@ export function updateCard(h: Hud): void {
   // The LCD tree ticks what is built: a building finished while it is open must redraw it, though no button changed.
   const ticks = (lcdTree(h) || obeliskOnly(h)) && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
   const bubble = !!bubbleOf(h);
-  // A Z building's tree (its research and production, the Machines' console): drawn whole when more than its progress moved.
-  const zTree = zConsole(h) && !h.buildMenu && !bubble ? zBuildingTree(h) : '';
-  const progress = /\d+ %|width:\d+%/g;
-  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '') + zTree.replace(progress, '');
-  // The Machines' console: a unit, or a building with nothing to develop, has its orders beside its sheet in one frame;
-  // nothing selected, no frames at all.
-  h.card.parentElement?.classList.toggle('zsolo', zConsole(h) && !zTree && !(h.buildMenu && h.workers().length));
-  h.card.parentElement?.classList.toggle('zempty', h.input.selected.size === 0);
-  if (key === h.cardKey) {
-    if (zTree) patchProgress(h, zTree);
-    return placeMenu(h);
-  }
+  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '');
+  if (key === h.cardKey) return placeMenu(h);
   h.cardKey = key;
   h.menu.innerHTML = h.menuItems
     .map((b) => {
@@ -415,34 +403,12 @@ export function updateCard(h: Hud): void {
     })
     .join('');
   h.tip.hidden = true; // its button may be gone
-  const tree = ((lcdTree(h) || obeliskOnly(h)) && !!h.buildMenu && h.workers().length > 0) || !!zTree;
+  const tree = (lcdTree(h) || obeliskOnly(h)) && !!h.buildMenu && h.workers().length > 0;
   h.card.classList.toggle('tree', tree);
-  h.card.classList.toggle('ztree', !!zTree);
   if (!tree) h.card.classList.remove('more');
-  const z = zConsole(h);
-  // The Machines' console: a locked order says what it lacks under its name.
-  const plain = (b: Button) => buttonHtml(h, b, z && b.reason && b.key ? `<em>${lacking(b.reason)}</em>` : '');
-  h.card.innerHTML = zTree || (tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map(plain).join(''));
-  // Its title (hud-z.css): what the tree develops, or the orders beside a unit's sheet.
-  const title = !z || bubble ? '' : zTree ? zTitle(h) : tree ? 'Construire' : h.buttons.length ? 'Ordres' : '';
-  if (title) h.card.dataset.title = title;
-  else delete h.card.dataset.title;
+  h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
   if (tree) drawLinks(h.card), relinkOnResize(h.card);
   placeMenu(h);
-}
-
-/** The Machines' tree under way: its progress moved, nothing else; the bars and percentages set in place, so a
- * tooltip over it stays. */
-function patchProgress(h: Hud, html: string): void {
-  const fresh = document.createElement('div');
-  fresh.innerHTML = html;
-  const now = fresh.querySelectorAll<HTMLElement>('.z-run');
-  h.card.querySelectorAll<HTMLElement>('.z-run').forEach((n, i) => {
-    const f = now[i];
-    if (!f) return;
-    n.querySelector('.rt')!.textContent = f.querySelector('.rt')!.textContent;
-    n.querySelector<HTMLElement>('.zbar > i')!.style.width = f.querySelector<HTMLElement>('.zbar > i')!.style.width;
-  });
 }
 
 /** The alternative interface: the building whose commands float in a bubble above it (only buildings of ours picked). */
@@ -487,9 +453,10 @@ function onlyOwn(h: Hud): boolean {
   return h.workers().every((w) => (w.def as UnitDef).builds && !(w.def as UnitDef).builder);
 }
 
-/** The Machines' console draws its build list as a tech tree; so does the alternative interface, any side. */
+/** The alternative interface draws its build list as a tech tree, any side (the classic one a list of buttons, the
+ * Machines' too since 2026-11-30: the user's choice). */
 function lcdTree(h: Hud): boolean {
-  return zConsole(h) || h.alt;
+  return h.alt;
 }
 
 /** A command's picture: what it makes, its weapon, its order's pictogram (the player's side's) or its research's. */
