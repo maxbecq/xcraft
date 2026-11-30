@@ -544,3 +544,36 @@ describe('a lent road joined from a corner (Fable 122a review 6)', () => {
     for (const p of paths.slice(1)) expect(p).toEqual(paths[0]);
   });
 });
+
+describe('a tile between two plateaux touching it diagonally (Codex, 2026-11-30)', () => {
+  // Their feet at its opposite corners leave no body room there: the path went in, keepOff settled the two pushes by
+  // the corners' order, and the Serf gave its order up three tiles short, at tick 25 or 37 with the turn.
+  it('is walked round, and the goal reached alike from the four quarter turns', () => {
+    const tracks = moveTurned(20, (x, y) => (x === 10 && y === 6) || (x === 8 && y === 8), [7, 7], [11, 9.5], 5);
+    for (const t of tracks.slice(1)) expect(t).toEqual(tracks[0]);
+    const [x, y] = tracks[0][tracks[0].length - 1];
+    expect(Math.hypot(x - 11 * FP, y - 9.5 * FP)).toBeLessThan(FP / 8);
+  });
+});
+
+describe('a road lent by a pinched tile (Codex keepOff review 2)', () => {
+  // Between level-1 tiles (10, 6) and (8, 8), tile (9, 7) is pinched: no road crosses it, and a lent one is neither
+  // joined by it nor walked on past it (its half would not be the lender's).
+  it.each([
+    ['joined at the start', [[9.5, 7], [8.5, 7.5]], [[29.5, 7.5], [29.5, 7.5]], 138],
+    ['walked on past its end', [[26.5, 5.5], [26.5, 5.5]], [[9.95, 7.95], [6.5, 6.5]], 122],
+  ] as const)('is not %s: the borrower gets there alike from the four quarter turns', (_, from, to, at) => {
+    for (const q of [0, 1, 2, 3]) {
+      const w = new World(turnedMap(q, (x, y) => (x === 10 && y === 6) || (x === 8 && y === 8), 40), 2);
+      const u = from.map(([x, y]) => w.spawn('serf', 0, ...turnPoint(Math.round(x * FP), Math.round(y * FP), q, 40)));
+      w.step(to.map(([x, y], k) => {
+        const [gx, gy] = turnPoint(Math.round(x * FP), Math.round(y * FP), q, 40);
+        return { player: 0, kind: 'move' as const, ids: [u[k].id], x: gx, y: gy };
+      }));
+      while (w.tick < 300 && u[1].order) w.step([]);
+      expect(w.tick, `rotation ${q}`).toBe(at);
+      const [x, y] = turnPoint(u[1].x, u[1].y, (4 - q) % 4, 40);
+      expect(Math.hypot(x - to[1][0] * FP, y - to[1][1] * FP)).toBeLessThan(FP / 8);
+    }
+  });
+});

@@ -197,7 +197,7 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   // Lent and borrowed by the points in half tiles: within 2 tiles of the start, 3 of the goal, as by tiles before, and
   // half a tile more from an edge (Codex 122a review 3: floor's tile lent at two turns of four).
   const [px, py] = [half(e.x), half(e.y)];
-  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb);
+  const search = (climb = false) => g.findPathFrom(starts, goals, half(e.x), half(e.y), tx, ty, climb, [e.x, e.y]);
   // A climber (Patte ultramécanique) takes its own road over the cliffs, neither lent nor borrowed.
   if (climbs(e)) return search(true);
   if (this.searched.some((s) => s.changes !== g.changes || this.tick - s.at > LENT)) this.searched = this.searched.filter((s) => s.changes === g.changes && this.tick - s.at <= LENT);
@@ -206,6 +206,9 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   for (const s of this.searched) {
     if (Math.abs(s.px - px) > 5 || Math.abs(s.py - py) > 5 || Math.abs(s.tx - tx) > 7 || Math.abs(s.ty - ty) > 7) continue;
     let lent = s.tiles;
+    // A pinched tile never joins a lent road (Codex keepOff review 2): come into by another half than the lender's,
+    // the road would cross it (Grid.pinch).
+    if (g.pinched(lent[0])) continue;
     if (!g.lineWalkable(e.x, e.y, ...centre(lent[0]))) {
       // From an edge, by a tile the borrower touches, onto the road's first tile or one the lender touched that steps
       // onto it, past a corner that hides them (Codex 122a reviews 4 and 5): nearest first, of two as near the one on the
@@ -224,11 +227,11 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
           return ka[0] - kb[0] || ka[1] - kb[1] || ka[2] - kb[2];
         });
       };
-      const own = e.x % FP === 0 || e.y % FP === 0 ? order(startTiles(g, e).filter((t) => t !== lent[0]), e.x, e.y) : [];
+      const own = e.x % FP === 0 || e.y % FP === 0 ? order(startTiles(g, e).filter((t) => t !== lent[0] && !g.pinched(t)), e.x, e.y) : [];
       let way: number[] | null = null;
       for (const a of [-1, ...own]) {
         const [x, y] = a < 0 ? [e.x, e.y] : centre(a);
-        const onto = [lent[0], ...order(s.from, x, y)].find((t) => g.lineWalkable(x, y, ...centre(t)));
+        const onto = [lent[0], ...order(s.from.filter((t) => !g.pinched(t)), x, y)].find((t) => g.lineWalkable(x, y, ...centre(t)));
         if (onto === undefined) continue;
         way = [...(a < 0 ? [] : [a]), ...(onto === lent[0] ? [] : [onto])];
         break;
@@ -238,6 +241,7 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
     }
     const last = lent[lent.length - 1];
     if (goals.includes(last)) return lent.slice();
+    if (g.pinched(last)) continue;
     // On to the goal tile nearest its end, of two as near the one on the left of the way on to the goal's point:
     // unchanged by a turn (Codex 122a review 4: a goal on two tiles borrowed nothing).
     const [lx, ly] = [2 * (last % w) + 1, 2 * Math.floor(last / w) + 1];
