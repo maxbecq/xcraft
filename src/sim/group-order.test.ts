@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFS, type BuildingDef } from '../data';
 import { type Dir, type GameMap, rotateFootprint } from '../map';
-import { FP, ticks } from './fixed';
-import { World } from './world';
+import { FP, ticks, tileOf } from './fixed';
+import { createMatch } from './setup';
+import { type Entity, World } from './world';
 
 /**
  * Orders to large groups, and what held units on their way for good (audit 29/11 point 1, Fable review 122a-6, Codex
@@ -192,4 +193,40 @@ describe('a body pushed against the corner its way grazes', () => {
       expect(r.done[1]).toBeLessThan(125);
     }
   });
+});
+
+describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
+  // The QA's probe set them in rings round the map's middle and round a headquarters: some on a plateau with no ramp
+  // (31-41, 31-41) and its two ledges, some in the low pocket behind the minerals (0-8, 0-8). Those have no way out,
+  // on 0.9.199 as now: they go as near as they can. Every unit with a way arrives.
+  it.each([
+    ['round the middle', 'mid'],
+    ['round the headquarters', 'hq'],
+  ] as const)('%s: every unit with a way gets there', (_, where) => {
+    const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+    const g = w.grid;
+    const W = g.width;
+    const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
+    const [cx, cy] = where === 'mid' ? [Math.floor(W * 0.32), Math.floor(g.height * 0.32)] : [Math.floor(hq.x / FP), Math.floor(hq.y / FP)];
+    const u: Entity[] = [];
+    for (let r = 4; u.length < 800 && r < 40; r++)
+      for (let dx = -r; dx <= r && u.length < 800; dx++)
+        for (let dy = -r; dy <= r && u.length < 800; dy++) {
+          const [x, y] = [cx + dx, cy + dy];
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 1 || y < 1 || x >= W - 1 || y >= g.height - 1 || g.blocked[y * W + x]) continue;
+          u.push(w.spawn('legionnaire', 0, x * FP + FP / 2, y * FP + FP / 2));
+        }
+    const [gx, gy] = [64, 48];
+    const way = (e: Entity) => {
+      const p = g.findPath(tileOf(e.x), tileOf(e.y), gx, gy);
+      return p.length > 0 && p[p.length - 1] === gy * W + gx;
+    };
+    const going = u.filter(way);
+    expect(going.length).toBeGreaterThan(600);
+    w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: gx * FP + FP / 2, y: gy * FP + FP / 2 }]);
+    while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
+    for (const e of u) expect(e.order).toBeNull();
+    // A block of 800 is some 30 tiles across.
+    for (const e of going) expect(Math.hypot(e.x / FP - gx - 0.5, e.y / FP - gy - 0.5)).toBeLessThan(24);
+  }, 120_000);
 });
