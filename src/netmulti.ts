@@ -95,11 +95,13 @@ class Joiner {
   join(parts: Part[]): Command[] {
     const out: Command[] = [];
     for (const { more, ...c } of parts) {
-      const key = JSON.stringify({ ...c, ids: 0 });
+      // Its fields but the units, in a set order (the same order is the same, however its fields were written).
+      const key = JSON.stringify(Object.entries(c).filter(([k]) => k !== 'ids').sort(([a], [b]) => (a < b ? -1 : 1)));
       const prior = this.open.get(c.player);
       this.open.delete(c.player);
       const follows = !!prior && prior.key === key;
-      const bad = follows && (prior.bad || prior.c.ids.length + c.ids.length > MAX_IDS);
+      // A chain under way that the next order does not follow is broken: both dropped, never run apart.
+      const bad = !!prior && (!follows || prior.bad || prior.c.ids.length + c.ids.length > MAX_IDS);
       const whole = follows && !bad ? { ...prior.c, ids: [...prior.c.ids, ...c.ids] } : (c as Command);
       if (more) this.open.set(c.player, { key, c: whole, bad });
       else if (!bad) out.push(whole);
@@ -359,7 +361,10 @@ export class Hub {
       g.away = m.away === 1;
       // The wait under way keeps the minute once given: back in the foreground, its orders are still on their way.
       const w = this.blocked.get(seat);
-      if (w && g.away) w.away = true;
+      if (w && g.away && !w.away) {
+        w.away = true;
+        this.overdue.delete(seat); // a passing of the shorter deadline already seen is not confirmed against the longer
+      }
     }
     else return this.r.reject('unknown kind', m);
     g.heard = this.now();
@@ -1007,7 +1012,8 @@ const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^
 /** A waiting room's message, checked for shape (either way). */
 export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage {
   // One kind per message: a greeting hidden in a setup would be checked as a setup, then read as a greeting.
-  if (['setup', 'go', 'full', 'hi', 'camp', 'went'].filter((k) => k in m).length > 1) return false;
+  // `v` alone is the host's word on its build; with `hi`, part of a guest's greeting (read so on each side).
+  if (['setup', 'go', 'full', 'hi', 'camp', 'went', ...('hi' in m ? [] : ['v'])].filter((k) => k in m).length > 1) return false;
   const seatOk = (s: unknown) => isRecord(s) && typeof s.control === 'string' && SEAT_CONTROLS.includes(s.control) && id(s.faction) && int(s.team) && s.team >= 0 && s.team < MAX_SEATS;
   if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
   if ('go' in m) {
