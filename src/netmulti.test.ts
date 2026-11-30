@@ -256,6 +256,52 @@ describe('group lockstep, a host and its guests', () => {
     expect(hub.has(1)).toBe(false);
   });
 
+  it('a guest back from the background keeps the minute of the wait under way (Codex 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.receive(1, { away: 1 });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    for (; now < 45_000; now += 250) hub.poll();
+    hub.receive(1, { away: 0 });
+    for (; now < 50_000; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(true); // back in the foreground, its orders on their way: not let go at once
+    hub.receive(1, { t: START + 1, c: [], a: START });
+    expect(hub.ready(START + 1)).toBe(true);
+    // The next wait is a foreground one: thirty seconds.
+    hub.step(START + 1, []);
+    hub.ready(START + 2);
+    const from = now;
+    for (; now < from + LAG_MS + 2_000; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(false);
+  });
+
+  it('eight hundred units moved: cut to cross, joined again into one order on every page (Codex 01/12)', () => {
+    let now = 0;
+    const toGuest: GroupMessage[] = [];
+    const toHost: GroupMessage[] = [];
+    const hub = new Hub([1], 2, (_, m) => toGuest.push(m), () => now);
+    const spoke = new Spoke(1, 2, [0, 1], (m) => toHost.push(m), () => now);
+    const ids = Array.from({ length: 800 }, (_, i) => 100 + i);
+    const ran: Command[][] = [];
+    const guestRan: Command[][] = [];
+    for (let t = 0; t < START + 20; t++, now += 50) {
+      const given = t === 2 ? [{ player: 1, kind: 'move', ids, x: 5000, y: 5000 } as Command] : [];
+      for (const m of toHost.splice(0)) hub.receive(1, m);
+      if (hub.ready(t)) ran.push(hub.step(t, []));
+      for (const m of toGuest.splice(0)) spoke.receive(m);
+      if (spoke.ready(t)) guestRan.push(spoke.step(t, given));
+      else spoke.step(t, given);
+    }
+    const orders = ran.flat();
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toEqual({ player: 1, kind: 'move', ids, x: 5000, y: 5000 });
+    expect(guestRan.flat()).toEqual(orders);
+  });
+
   it('two hundred units moved go as one order, as in a duel: one formation, not two crowded halves (Codex 30/11)', () => {
     const sent: GroupMessage[] = [];
     const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => 0);
