@@ -143,7 +143,8 @@ async function page(req, e) {
   assign(s, tab, build);
   const key = url0(req.url);
   // This page is the latest of its address: one waiting for its manifest before it is dropped.
-  e.waitUntil(unwait(s, key));
+  const unwaited = unwait(s, key);
+  e.waitUntil(unwaited);
   if (plan === 'adopt') {
     s.current = build;
     await learn(m);
@@ -154,7 +155,8 @@ async function page(req, e) {
   } else if (build && html) {
     // Its manifest not had yet (a CDN still giving the previous one): kept aside, the one for offline once it is.
     s.waiting[key] = build;
-    e.waitUntil(keepPage(waitingKey(key, build), res.clone(), build));
+    // After the previous copy is dropped: the same build's, reloaded, would otherwise be dropped after this one.
+    e.waitUntil(unwaited.then(() => keepPage(waitingKey(key, build), res.clone(), build)));
   }
   e.waitUntil(save(s));
   return answer;
