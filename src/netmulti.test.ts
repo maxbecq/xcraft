@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import type { Faction } from './data';
 import { START } from './net';
-import { BACK_MS, groupLobbyOk, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
+import { BACK_MS, groupLobbyOk, hostStalled, HOST_STALL_MS, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
 import { createMatch } from './sim/setup';
 import type { Command } from './sim/world';
@@ -256,6 +256,41 @@ describe('group lockstep, a host and its guests', () => {
     expect(hub.has(1)).toBe(false);
   });
 
+  it('a guest waits for a slow host to load and wait on a seat that never comes, before giving up (qualité 01/12)', () => {
+    // Linked at 0, the host's page loads 35 s, then waits 60 s on a seat, then a few seconds to be sure.
+    expect(hostStalled(100_000, 0, false)).toBe(false);
+    expect(hostStalled(JOIN_MS + HOST_STALL_MS + 1, 0, false)).toBe(true);
+    // Its match under way: the usual wait.
+    expect(hostStalled(HOST_STALL_MS + 1, 0, true)).toBe(true);
+    expect(hostStalled(HOST_STALL_MS - 1, 0, true)).toBe(false);
+  });
+
+  it('an order cut in parts goes whole or not at all: the next one never passes for its rest (Codex 01/12)', () => {
+    const sent: GroupMessage[] = [];
+    const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => 0);
+    const stops = Array.from({ length: 255 }, () => ({ player: 1, kind: 'stop', ids: [1] }) as Command);
+    spoke.step(0, [...stops, { player: 1, kind: 'move', ids: Array.from({ length: 800 }, (_, i) => 100 + i), x: 5000, y: 5000 } as Command]);
+    const parts = sent.flatMap((m) => ('t' in m ? m.c : []));
+    expect(parts.some((c) => c.kind === 'move')).toBe(false);
+    expect(spoke.rejected).toBe(1);
+  });
+
+  it('parts grown past the units of one order are dropped whole, never run by their tail alone (Codex 01/12)', () => {
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    const part = (from: number, n: number, more?: 1) => ({ player: 1, kind: 'move', ids: Array.from({ length: n }, (_, i) => from + i), x: 5, y: 5, ...(more ? { more } : {}) });
+    hub.receive(1, { t: START, c: [part(0, 300, 1)], a: START });
+    hub.receive(1, { t: START + 1, c: [part(300, 300, 1)], a: START });
+    hub.receive(1, { t: START + 2, c: [part(600, 300, 1)], a: START });
+    hub.receive(1, { t: START + 3, c: [part(900, 300)], a: START });
+    const ran: Command[] = [];
+    for (let t = START; t < START + 4; t++) {
+      expect(hub.ready(t)).toBe(true);
+      ran.push(...hub.step(t, []));
+    }
+    expect(ran).toEqual([]);
+  });
+
   it('a guest back from the background keeps the minute of the wait under way (Codex 01/12)', () => {
     let now = 0;
     const hub = new Hub([1], 2, () => {}, () => now);
@@ -269,6 +304,7 @@ describe('group lockstep, a host and its guests', () => {
     hub.receive(1, { away: 0 });
     for (; now < 50_000; now += 250) hub.poll();
     expect(hub.has(1)).toBe(true); // back in the foreground, its orders on their way: not let go at once
+    expect(hub.awayOf(1)).toBe(true); // the absence watch gives it the same minute
     hub.receive(1, { t: START + 1, c: [], a: START });
     expect(hub.ready(START + 1)).toBe(true);
     // The next wait is a foreground one: thirty seconds.
@@ -498,6 +534,9 @@ describe('group waiting room messages', () => {
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
     expect(groupLobbyOk({ hi: '', v: 'x' })).toBe(false); // a page with no id would hold a seat for nobody
+    // A greeting hidden in another kind: checked as that kind, then read as a greeting (qualité 01/12).
+    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 0, hi: '', v: 'x' })).toBe(false);
+    expect(groupLobbyOk({ camp: 'z', hi: '', v: 'x' })).toBe(false);
     expect(readPrint('https://x/?groupe=ABCDEF&h=0123456789abcdef')).toBe('0123456789abcdef');
     expect(readPrint('https://x/?groupe=ABCDEF&h=0123')).toBe('?'); // cut short: no print the host can prove, never « none »
     expect(readPrint('ABCDEF')).toBeNull();

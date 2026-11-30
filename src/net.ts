@@ -128,7 +128,14 @@ export class Lockstep {
   /** Messages refused so far; only the first few are logged, so a flood cannot fill the console. */
   rejected = 0;
   private reject(why: string, m: unknown): void {
-    if (++this.rejected <= 5) console.warn(`Message ignoré (${why}) :`, JSON.stringify(m)?.slice(0, 200));
+    if (++this.rejected > 5) return;
+    let text = '(illisible)';
+    try {
+      text = JSON.stringify(m)?.slice(0, 200);
+    } catch {
+      // nested too deep to be written out
+    }
+    console.warn(`Message ignoré (${why}) :`, text);
   }
 
   /** The other side's match runs: its first orders came (before, its page may still be loading). */

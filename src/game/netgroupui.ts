@@ -1,7 +1,7 @@
 import { FACTIONS } from '../data';
 import { MAPS } from '../maps';
 import { FORFEIT_MS, readRoom, Twice } from '../net';
-import { connectGroup, HOST_STALL_MS, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
+import { connectGroup, hostStalled, Hub, keyOk, Spoke, type GroupStatus } from '../netmulti';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, GROUP_KEYS, MAP, page, params, PLAYER, slots } from './config';
@@ -123,7 +123,7 @@ export class GroupGame {
     }
     // Linked to the host, yet no bundle comes: it waits on another seat a while at most, so past that it runs the match no more.
     const since = this.stalledSince || (this.net.started ? 0 : (this.linkedAt ||= now));
-    if (this.over.sure(!!since && now - since > HOST_STALL_MS, now)) return this.endNet('Partie interrompue', "L'hôte ne fait plus avancer la partie.");
+    if (this.over.sure(!!since && hostStalled(now, since, this.net.started), now)) return this.endNet('Partie interrompue', "L'hôte ne fait plus avancer la partie.");
     if (!this.net.started) return say(`<h2>En attente de l'hôte…</h2><p>Sa partie se charge.</p><button data-n="quit">Annuler</button>`);
     say(this.stalledSince && now - this.stalledSince > 2000 ? '<h2>En attente des autres joueurs…</h2><button data-n="quit">Quitter la partie</button>' : '');
   }

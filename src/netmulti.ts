@@ -51,6 +51,14 @@ const MAX_WAITING = 512;
  */
 export const HOST_STALL_MS = 90_000;
 
+/**
+ * Whether a guest linked to the host since `since` (getting no bundle) is to stop waiting: before the host's match
+ * starts, its page may still be loading, then waits JOIN_MS on a seat that never comes, so that much longer.
+ */
+export function hostStalled(now: number, since: number, started: boolean): boolean {
+  return now - since > (started ? HOST_STALL_MS : JOIN_MS + HOST_STALL_MS);
+}
+
 const encoder = new TextEncoder();
 /** A value's size as JSON; one that cannot be written out (nested too deep) counts as too big for anything. */
 const bytes = (v: unknown) => {
@@ -82,16 +90,19 @@ function partOk(x: unknown): x is Part {
  * cross runs whole, at the tick of its last part. A part that does not follow its seat's last one starts again.
  */
 class Joiner {
-  private readonly open = new Map<number, { key: string; c: Command }>();
+  /** Each seat's order being joined; `bad`: grown past MAX_IDS, dropped whole (never its tail alone). */
+  private readonly open = new Map<number, { key: string; c: Command; bad: boolean }>();
   join(parts: Part[]): Command[] {
     const out: Command[] = [];
     for (const { more, ...c } of parts) {
       const key = JSON.stringify({ ...c, ids: 0 });
       const prior = this.open.get(c.player);
       this.open.delete(c.player);
-      const whole = prior && prior.key === key && prior.c.ids.length + c.ids.length <= MAX_IDS ? { ...prior.c, ids: [...prior.c.ids, ...c.ids] } : (c as Command);
-      if (more) this.open.set(c.player, { key, c: whole });
-      else out.push(whole);
+      const follows = !!prior && prior.key === key;
+      const bad = follows && (prior.bad || prior.c.ids.length + c.ids.length > MAX_IDS);
+      const whole = follows && !bad ? { ...prior.c, ids: [...prior.c.ids, ...c.ids] } : (c as Command);
+      if (more) this.open.set(c.player, { key, c: whole, bad });
+      else if (!bad) out.push(whole);
     }
     return out;
   }
@@ -178,14 +189,17 @@ class Outbox {
   ) {}
 
   give(t: number, delay: number, given: Command[]): void {
-    const keep = (part: Part) => {
-      if (!partOk(part)) return this.reject('own order the host would refuse', part);
-      if (part.ids.length > 1 && bytes(part) > ORDER_BYTES) {
-        const half = Math.ceil(part.ids.length / 2);
-        keep({ ...part, ids: part.ids.slice(0, half), more: 1 });
-        keep({ ...part, ids: part.ids.slice(half) });
-      } else if (this.held.length < MAX_HELD) this.held.push(part);
-      else this.reject('too many orders waiting', part);
+    const cut = (part: Part): Part[] => {
+      if (part.ids.length <= 1 || bytes(part) <= ORDER_BYTES) return [part];
+      const half = Math.ceil(part.ids.length / 2);
+      return [...cut({ ...part, ids: part.ids.slice(0, half), more: 1 }), ...cut({ ...part, ids: part.ids.slice(half) })];
+    };
+    // An order goes whole or not at all: a part left out would let the next order pass for the rest of it (Joiner).
+    const keep = (order: Part) => {
+      if (!partOk(order)) return this.reject('own order the host would refuse', order);
+      const parts = cut(order);
+      if (this.held.length + parts.length <= MAX_HELD) this.held.push(...parts);
+      else this.reject('too many orders waiting', order);
     };
     for (const c of given) {
       const wire = JSON.parse(JSON.stringify({ ...c, player: this.seat }));
@@ -304,7 +318,8 @@ export class Hub {
     return this.guests.has(seat);
   }
   awayOf(seat: number): boolean {
-    return !!this.guests.get(seat)?.away;
+    // A wait under way that was given the minute keeps it for the absence watch too.
+    return !!this.guests.get(seat)?.away || !!this.blocked.get(seat)?.away;
   }
   /** Every guest is told when the host's page goes to the background or comes back. */
   away(away: 0 | 1): void {
@@ -991,6 +1006,8 @@ export type GroupLobbyMessage = { v: string; host?: string; pub?: string; sig?: 
 const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
 /** A waiting room's message, checked for shape (either way). */
 export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage {
+  // One kind per message: a greeting hidden in a setup would be checked as a setup, then read as a greeting.
+  if (['setup', 'go', 'full', 'hi', 'camp', 'went'].filter((k) => k in m).length > 1) return false;
   const seatOk = (s: unknown) => isRecord(s) && typeof s.control === 'string' && SEAT_CONTROLS.includes(s.control) && id(s.faction) && int(s.team) && s.team >= 0 && s.team < MAX_SEATS;
   if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
   if ('go' in m) {
@@ -1095,7 +1112,7 @@ export function openGroupLobby(
     else if (e.type === 'peer-unavailable') {
       on.status('trouble', 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code. Nouvel essai…');
       setTimeout(dial, 2000);
-    } else if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
+    } else if (!conn?.open && !conns.size && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
   });
   const me = nonce();
   let conn: DataConnection | null = null;
