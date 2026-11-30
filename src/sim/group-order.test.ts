@@ -250,13 +250,16 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
     expect(going.length).toBeGreaterThan(600);
     while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
     for (const e of u) expect(e.order).toBeNull();
-    // At its slot, or pushed off it by the crowd that came after: of 800 in a block some 30 tiles across, up to 10 tiles
-    // on 0.9.199, 18 now (a unit left where it stood is 27 tiles and more from its slot).
+    // All done by tick 465 round the middle, 778 round the headquarters (908 when every replan counted progress afresh,
+    // Codex review 4 of QA M1).
+    expect(w.tick).toBeLessThan(where === 'mid' ? 520 : 820);
+    // At its slot, or pushed off it by the crowd that came after: of 800 in a block some 30 tiles across, up to 10.7
+    // tiles round the middle, 15.1 round the headquarters (18.4 so; a unit left where it stood is 27 tiles and more).
     const off = going.map((e) => Math.hypot(e.x - slot.get(e.id)!.x, e.y - slot.get(e.id)!.y) / FP);
-    off.forEach((d, i) => expect(d, `unit ${going[i].id}`).toBeLessThan(24));
-    // Within 3 tiles: 572 of 643 round the middle, 527 of 721 round the headquarters; an order of 1 in 10 done 8 tiles
-    // short takes them to 542 and 506 (Codex review 2 of QA M1).
-    expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(where === 'mid' ? 557 : 517);
+    off.forEach((d, i) => expect(d, `unit ${going[i].id}`).toBeLessThan(where === 'mid' ? 13 : 16.5));
+    // Within 3 tiles: 568 of 643 round the middle, 541 of 721 round the headquarters; an order of 1 in 10 done 8 tiles
+    // short takes them to 535 and 500, counting progress afresh at every replan to 527 round the headquarters.
+    expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(where === 'mid' ? 552 : 535);
   }, 120_000);
 
   it('round the headquarters, to the QA\'s corner (70, 70): every order ends, each unit at its slot or as near as a way leads', () => {
@@ -298,5 +301,38 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
     const held = u.filter(pocket);
     expect(held.length).toBe(28);
     for (const e of held) expect(e.x < 9 * FP && e.y < 9 * FP, `unit ${e.id}`).toBe(true);
+  }, 120_000);
+
+  it('round the middle, to the QA\'s corner (70, 70): ends the same from a quarter turn of the map', () => {
+    // Carrefour is the same turned a quarter round (symmetry rot90): with its four bases filled, the scene played from
+    // the next corner, by the player whose start that turn brings there, must end turned the same (165 units did not
+    // when every replan counted progress afresh, Codex review 3 of QA M1).
+    const n = 111;
+    const ends = [0, 1].map((q) => {
+      const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
+      const g = w.grid;
+      const hqs = [...w.entities.values()].filter((e) => e.def.kind === 'building' && e.type === 'conseil');
+      const home = hqs.find((e) => e.owner === 0)!;
+      const [hx, hy] = turnPoint(home.x, home.y, q, n);
+      const owner = hqs.find((e) => e.x === hx && e.y === hy)!.owner;
+      const u: Entity[] = [];
+      const [cx, cy] = [Math.floor(n * 0.32), Math.floor(n * 0.32)];
+      for (let r = 4; u.length < 800 && r < 40; r++)
+        for (let dx = -r; dx <= r && u.length < 800; dx++)
+          for (let dy = -r; dy <= r && u.length < 800; dy++) {
+            const [x, y] = [cx + dx, cy + dy];
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+            const [tx, ty] = turnTile(x, y, q, n);
+            if (g.blocked[ty * n + tx]) continue;
+            u.push(w.spawn('legionnaire', owner, ...turnPoint(x * FP + FP / 2, y * FP + FP / 2, q, n)));
+          }
+      expect(u.length).toBe(800);
+      const [gx, gy] = turnPoint(70 * FP, 70 * FP, q, n);
+      w.step([{ player: owner, kind: 'move', ids: u.map((e) => e.id), x: gx, y: gy }]);
+      while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
+      return { tick: w.tick, at: u.map((e) => turnPoint(e.x, e.y, (4 - q) % 4, n)) };
+    });
+    expect(ends[1].tick).toBe(ends[0].tick);
+    expect(ends[1].at).toEqual(ends[0].at);
   }, 120_000);
 });

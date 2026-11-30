@@ -304,6 +304,7 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   if (!e.goal || e.goal.x !== x || e.goal.y !== y) e.wn = -1;
   e.goal = { x, y };
   e.blockedTicks = 0;
+  e.wayAt = g.changes;
   if (soars(e)) {
     e.path = [Math.max(0, Math.min(g.width * FP - 1, x)), Math.max(0, Math.min(g.height * FP - 1, y))];
     return;
@@ -492,13 +493,18 @@ export function follow(this: World, e: Entity, replan = true): boolean {
     if (!this.heldOff && this.slide(e, nx, ny)) return false;
     e.vel = 0;
     if (++e.blockedTicks > 10 && e.goal && replan && !asked) {
-      const [wx, wy] = [e.path[0], e.path[1]];
+      const [wx, wy, at] = [e.path[0], e.path[1], e.wayAt];
       // Round the obstacle, its turn come; else again at the next tick (Codex review 2 of QA M1: a pass shut before 80
       // units, 80 searches in one tick, 85 ms).
       if (!this.planTurn(e, e.goal.x, e.goal.y)) {
         e.blockedTicks = 10;
         return false;
       }
+      // The ground changed since its way was planned (a pass shut) and the new one sets off the other way about: its
+      // progress counted afresh. Of as many waypoints as the way it gave up, it went on from that one's distance, a unit
+      // walking off taken for one held still, one search more (Codex review 4 of QA M1). Not in a crowd's push alone,
+      // whose units kept walking on as they were.
+      if (at !== this.grid.changes && e.path.length && (e.path[0] - e.x) * (wx - e.x) + (e.path[1] - e.y) * (wy - e.y) < 0) e.wn = -1;
       // The same way again, held back by a cliff's limit (not by a step the terrain or a building refuses, which a
       // crowd's pushes may yet undo): no body gets there (a ledge a cliff's foot closes, which the
       // path, found tile by tile, takes for open). As near as it goes: the path is done, not pressed at for good.
