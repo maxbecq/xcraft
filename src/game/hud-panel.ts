@@ -209,7 +209,7 @@ export const zConsole = (h: Hud): boolean => h.world.players[h.player]?.faction 
 
 /** A Z socle's (or defence's) weapon on its sheet: « Module monté », its pictogram, name and numbers. */
 export function moduleHtml(h: Hud, e: Entity): string {
-  const k = e.kit ?? (e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'mitrailleuse' : undefined);
+  const k = e.kit || (e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'mitrailleuse' : undefined);
   if (!k) return '';
   const a = h.world.weapon(e);
   const name = WEAPONS[k]?.name ?? 'Mitrailleuse';
