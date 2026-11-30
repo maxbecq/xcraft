@@ -12,7 +12,7 @@ const { secondsLeft } = await import('./hud-panel');
 const { materialisationReady } = await import('./hud-toasts');
 
 const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false) =>
-  buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {} })) as { label: string; icon?: string; key: string; recharge?: number; reason?: string; side?: boolean }[];
+  buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {} })) as { label: string; icon?: string; type?: string; key: string; recharge?: number; reason?: string; side?: boolean }[];
 const REST = BALANCE.rules.materialisation.cooldown as Record<string, number>;
 
 // Backlog 139: the Obélisque's rest after a materialisation was invisible.
@@ -49,6 +49,9 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     // Rappel on R, the Récepteur moved to G (the user's choice, backlog 146); no key pressed twice.
     expect(side.find((b) => b.label.startsWith('Rappel'))!.key).toBe('R');
     expect(tree.find((b) => b.icon === 'recepteur')!.key).toBe('G');
+    expect(side.find((b) => b.type?.startsWith('cercle'))!.key).toBe('K');
+    // Every command keeps its own key: none taken away by the tree.
+    expect(bs.filter((b) => !b.key).map((b) => b.label)).toEqual([]);
     const keys = bs.map((b) => b.key).filter(Boolean);
     expect(new Set(keys).size).toBe(keys.length);
   });
