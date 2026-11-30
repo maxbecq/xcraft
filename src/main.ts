@@ -38,6 +38,8 @@ import { detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from 
 import { heightAt } from './map';
 import type { Command, Entity, SandboxTool } from './sim/world';
 import './style.css';
+// After style.css: the Machines' retro console outweighs its older Z look.
+import './game/hud-z.css';
 import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
@@ -53,7 +55,7 @@ import { cameraControls } from './game/scroll';
 import { Marking } from './game/radial';
 import { NetGame } from './game/netui';
 import { GroupGame } from './game/netgroupui';
-import { controlFields, PAUSE_HTML, sandboxFields, skinField, TOOLS_HTML } from './game/pausemenu';
+import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
 import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
@@ -109,10 +111,10 @@ document.body.classList.toggle('z', factions[PLAYER] === 'z');
 document.body.classList.toggle('dieux', factions[PLAYER] === 'dieux');
 document.body.classList.toggle('humains', factions[PLAYER] === 'humains');
 document.body.classList.toggle('spectate', SPECTATE);
-// The alternative interface has no console: the Machines' LCD one gives way to it (its build tree stays).
-// Only while playing the Machines: the choice is kept for every match, and a stray `lcd` class on another side's
-// match would turn off the phone layouts written `:not(.lcd)` (top bar, buttons).
-document.body.classList.toggle('lcd', SCROLL.lcd && factions[PLAYER] === 'z' && !(SCROLL.alt && !TOUCH));
+// The alternative interface has no console: the Machines' one gives way to it (its build tree stays).
+// The Machines' console (floating screens, the retro console of 2026-11-30: game/hud-z.css), only while playing them:
+// a stray `lcd` class on another side's match would turn off the phone layouts written `:not(.lcd)` (top bar, buttons).
+document.body.classList.toggle('lcd', factions[PLAYER] === 'z' && !(SCROLL.alt && !TOUCH));
 document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
 document.body.classList.toggle('tactile', TOUCH && SCROLL.tactile);
 document.body.classList.toggle('tuck', TOUCH && SCROLL.tuck);
@@ -497,7 +499,7 @@ document.addEventListener('click', (e) => {
     if (!helpText.hidden) pauseOptions.hidden = true;
   } else if (p === 'options') {
     // Built on opening, so the fields show the values in force.
-    if (pauseOptions.hidden) pauseOptions.innerHTML = sandboxFields(world) + skinField(factions[PLAYER]) + controlFields(true) + perf.field(rec.field());
+    if (pauseOptions.hidden) pauseOptions.innerHTML = sandboxFields(world) + controlFields(true) + perf.field(rec.field());
     pauseOptions.hidden = !pauseOptions.hidden;
     if (!pauseOptions.hidden) helpText.hidden = true;
   }
@@ -763,7 +765,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   if (!k || !(k in SCROLL_BASE)) return false;
   if (k === 'lock' || k === 'grid' || k === 'lcd' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'gaucher' || k === 'mute') {
     SCROLL[k] = (field as HTMLInputElement).checked;
-    document.body.classList.toggle('lcd', SCROLL.lcd && factions[PLAYER] === 'z' && !(SCROLL.alt && !TOUCH));
+    document.body.classList.toggle('lcd', factions[PLAYER] === 'z' && !(SCROLL.alt && !TOUCH));
     document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
     hud.alt = input.alt = SCROLL.alt && !TOUCH;
     input.rattack = SCROLL.rattack;

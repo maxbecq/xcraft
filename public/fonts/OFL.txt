@@ -11,6 +11,7 @@ Copyright 2011 The Poiret One Project Authors (https://github.com/alexeiva/poire
 Copyright (c) 2014, Indian Type Foundry (info@indiantypefoundry.com).
 Copyright (c) 2012, Carrois Type Design, Ralph du Carrois (post@carrois.com www.carrois.com), with Reserved Font Name 'Share'
 Copyright 2023 The Teko Project Authors (https://www.github.com/googlefonts/teko)
+Copyright 2011, The VT323 Project Authors (peter.hull@oikoi.com)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
