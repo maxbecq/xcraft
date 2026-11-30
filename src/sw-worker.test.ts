@@ -208,6 +208,52 @@ describe('service worker, two builds about', () => {
     expect(await sw.open('E')).toContain(N1.id);
   });
 
+  it('a page promoted for offline has its scripts and changed files, though it loaded them before its manifest', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(11, { 'assets/main.js': 'main v1', 'models/puits.glb': 'puits v1', 'models/tour.glb': 'tour', 'models/neuf.glb': 'neuf' });
+    const B2 = build(12, { 'assets/main.js': 'main v2', 'models/puits.glb': 'puits v2', 'models/tour.glb': 'tour', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'assets/main.js');
+    await sw.get('A', 'models/puits.glb');
+    await sw.get('A', 'models/tour.glb');
+    d.tabs.delete('A');
+    d.deploy(B2, false); // the CDN still gives build 1's manifest
+    await sw.open('B');
+    await sw.get('B', 'assets/main.js'); // from the network, unkept: no manifest of its build yet
+    await sw.get('B', 'models/puits.glb');
+    d.deploy(B2);
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb'); // its manifest comes with this one: the page is promoted
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'assets/main.js')).toBe('main v2');
+    expect(await sw.get('D', 'models/puits.glb')).toBe('puits v2');
+    expect(await sw.get('D', 'models/tour.glb')).toBe('tour'); // unchanged: the one kept under the same hash
+  });
+
+  it('a page is not promoted for offline while its scripts cannot be had', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(21, { 'assets/main.js': 'main v1' });
+    const B2 = build(22, { 'assets/main.js': 'main v2', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'assets/main.js');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    d.deploy({ ...B2, files: { 'models/neuf.glb': 'neuf' } }); // its script missing on the server meanwhile
+    d.site.manifest = B2;
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    // The previous build's page, with its own script, rather than a page that cannot start.
+    expect(await sw.open('D')).toContain(B1.id);
+    expect(await sw.get('D', 'assets/main.js')).toBe('main v1');
+  });
+
   it('a late manifest does not take the place of a build loaded since at another address', async () => {
     const d = device();
     const sw = d.start();

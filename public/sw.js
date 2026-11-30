@@ -194,6 +194,8 @@ async function promote(build) {
   if (!Object.values(s.waiting).includes(build)) return false;
   await checked;
   if (killed || !(await caches.has(PAGES))) return false;
+  // Not without its files: a page served offline whose script is not on the disk shows only an error.
+  if (!(await equip(build))) return false;
   const before = s.current;
   let promoted = false;
   try {
@@ -216,6 +218,38 @@ async function promote(build) {
   if (promoted && s.current === before) s.current = build;
   await save(s);
   return promoted;
+}
+
+/**
+ * Keeps the files a page of `build` needs offline and the device does not have in that build's version: its
+ * scripts and styles (assets/), and the files kept in another version. A page loaded before its manifest was had
+ * took them from the network, unkept; the files that did not change are kept already, under the same hash.
+ * True when all of them are on the disk.
+ */
+async function equip(build) {
+  const m = await manifestFor(build);
+  if (m === NONE) return false;
+  const have = new Map();
+  if (await caches.has(ASSETS)) {
+    for (const r of await (await caches.open(ASSETS)).keys()) {
+      const u = new URL(r.url);
+      const path = u.pathname.slice(BASE.length);
+      have.set(path, [...(have.get(path) || []), u.searchParams.get('v')]);
+    }
+  }
+  const missing = Object.keys(m.files).filter((p) => !p.startsWith('hd/') && (p.startsWith('assets/') || have.has(p)) && !(have.get(p) || []).includes(m.files[p]));
+  for (const path of missing) {
+    if (killed) return false;
+    try {
+      const res = await fetch(BASE + path, { cache: 'no-cache' });
+      if (!res.ok || res.status !== 200) return false;
+      await keep(path, m.files[path], res);
+    } catch {
+      return false; // offline again: promoted later, by the next page of that build
+    }
+    if (!(await caches.match(keyOf(path, m.files[path]), { cacheName: ASSETS }))) return false;
+  }
+  return true;
 }
 
 const manifestKey = (build) => `${MANIFEST}?build=${build}`;
