@@ -30,6 +30,8 @@ export interface Button {
   recharge?: number;
   /** A switch for an ability going on its own (autosoin, autoreanimation): whether it is on, a gold light round it. */
   auto?: boolean;
+  /** The Obélisque's own commands, beside its build tree (backlog 146). */
+  side?: boolean;
   action: () => void;
 }
 
@@ -104,20 +106,24 @@ export function buttonsFor(h: Hud): Button[] {
   const cmd = (c: Order) => h.issue({ ...c, player: h.player } as Command);
   if (h.placing) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => (h.placing = null) }];
   if (h.targeting) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => h.setTargeting(false) }];
+  // Obélisques picked alone: their build tree at once, in either interface, their own commands beside it (backlog 146).
+  const obelisks = obeliskOnly(h);
+  if (obelisks) h.buildMenu = 'basic';
   let units = own.filter((e) => e.def.kind === 'unit');
   // The build list: a worker's, Gaïa's or a god's, or the Isdaris Obélisque's (it materialises them).
   if (h.buildMenu && h.workers().length) {
     const f = FACTIONS[h.world.players[h.player].faction];
-    return [
-      ...f.buildable.filter((t) => h.workers().some((w) => raises(w.def as UnitDef, t)) && (lcdTree(h) || onlyOwn(h) || f.advanced.includes(t) === (h.buildMenu === 'advanced'))).map((t) => {
+    const tree: Button[] = f.buildable.filter((t) => h.workers().some((w) => raises(w.def as UnitDef, t)) && (lcdTree(h) || onlyOwn(h) || f.advanced.includes(t) === (h.buildMenu === 'advanced'))).map((t) => {
         const d = DEFS[t] as BuildingDef;
         // An Isdaris robot beams it down on itself for a third more (fiche 2010); the Obélisque at its price.
         const beacon = d.faction === 'isdaris' && !h.workers().some((w) => w.def.kind === 'building');
         const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(h.world, h.player, t) : undefined;
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, recharge, action: () => (h.placing = t) };
-      }),
-      { label: 'Retour', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) },
-    ];
+      });
+    if (!obelisks) return [...tree, { label: 'Retour', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
+    // A key the tree already uses stays the tree's (none today: Rappel R, Récepteur G, Cercle K); the command keeps its button.
+    const keys = new Set(tree.map((b) => b.key));
+    return [...tree, ...buildingButtons(h, own, cmd).map((b) => ({ ...b, key: keys.has(b.key) ? '' : b.key, side: true }))];
   }
   if (units.length) {
     const list: Button[] = [{ label: 'Stop', cmd: 'stop', key: 'S', action: () => cmd({ kind: 'stop', ids }) }];
@@ -202,6 +208,17 @@ export function buttonsFor(h: Hud): Button[] {
     return list;
   }
   h.buildMenu = false;
+  return buildingButtons(h, own, cmd);
+}
+
+/** Only finished buildings of ours that raise others (the Isdaris Obélisques) picked. */
+function obeliskOnly(h: Hud): boolean {
+  const own = h.input.own();
+  return own.length > 0 && own.every((e) => e.def.kind === 'building') && h.workers().length === own.length;
+}
+
+/** The commands of the picked building (the active kind's, else the first's). */
+function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): Button[] {
   const b = own.find((o) => o.type === h.activeType) ?? own[0];
   if (!b || b.def.kind !== 'building') return [];
   const same = own.filter((o) => o.type === b.type);
@@ -246,7 +263,10 @@ export function buttonsFor(h: Hud): Button[] {
   if ((b.def as BuildingDef).builds && b.owner === h.player) {
     // At rest while every one selected is; the time left is the soonest ready's (as for abilities).
     const soonest = Math.min(...same.map((o) => o.spellCd.materialisation ?? 0));
-    list.push({ label: `Matérialiser${soonest > h.world.tick ? ` (recharge ${secondsLeft(soonest - h.world.tick)} s)` : ''}`, cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
+    const rest = soonest > h.world.tick ? ` (recharge ${secondsLeft(soonest - h.world.tick)} s)` : '';
+    // Beside its tree (backlog 146) only the rest is left to say, while it lasts.
+    if (!obeliskOnly(h)) list.push({ label: `Matérialiser${rest}`, cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
+    else if (rest) list.push({ label: `Matérialiser${rest}`, cmd: 'construire', key: '', reason: 'Obélisque en recharge', action: () => {} });
   }
   if (b.def.bunker) {
     const ids = same.map((o) => o.id);
@@ -370,7 +390,7 @@ export function updateCard(h: Hud): void {
   h.buttons = buttonsFor(h);
   const p = h.world.players[h.player];
   // The LCD tree ticks what is built: a building finished while it is open must redraw it, though no button changed.
-  const ticks = lcdTree(h) && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
+  const ticks = (lcdTree(h) || obeliskOnly(h)) && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
   const bubble = !!bubbleOf(h);
   const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '');
   if (key === h.cardKey) return placeMenu(h);
@@ -383,7 +403,7 @@ export function updateCard(h: Hud): void {
     })
     .join('');
   h.tip.hidden = true; // its button may be gone
-  const tree = lcdTree(h) && !!h.buildMenu && h.workers().length > 0;
+  const tree = (lcdTree(h) || obeliskOnly(h)) && !!h.buildMenu && h.workers().length > 0;
   h.card.classList.toggle('tree', tree);
   if (!tree) h.card.classList.remove('more');
   h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
@@ -457,7 +477,7 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
  * are greyed with what they lack (World.lacks); built ones are ticked. Links are drawn once laid out (drawLinks).
  */
 function treeHtml(h: Hud): string {
-  const btn = new Map(h.buttons.filter((b) => b.icon).map((b) => [b.icon!, b]));
+  const btn = new Map(h.buttons.filter((b) => b.icon && !b.side).map((b) => [b.icon!, b]));
   const from = (t: string) => [...btn.keys()].find((s) => (DEFS[s] as BuildingDef).morphs?.includes(t));
   const needs = (t: string): string[] => {
     const r = Object.keys((DEFS[t] as BuildingDef).requires ?? {}).filter((x) => DEFS[x]?.kind === 'building');
@@ -492,8 +512,12 @@ function treeHtml(h: Hud): string {
     const why = h.world.lacks(h.player, t, built(h));
     return `<div class="node ghost${tick}${why && !tick ? ' off' : ''}"${at(t)}>${img(t, '')}<span>${DEFS[t].name}</span><em>${src ? `évolution : ${DEFS[src].name}` : 'à obtenir'}</em></div>`;
   });
-  const back = h.buttons.find((b) => !b.icon);
-  if (back) html.push(buttonHtml(h, back, '', ' node back', ` style="grid-column:1;grid-row:${free.reduce((m, v) => Math.max(m, v ?? 0), 0) + 1}"`));
+  const rows = free.reduce((m, v) => Math.max(m, v ?? 0), 0);
+  const back = h.buttons.find((b) => !b.icon && !b.side);
+  if (back) html.push(buttonHtml(h, back, '', ' node back', ` style="grid-column:1;grid-row:${rows + 1}"`));
+  // The Obélisque's own commands in a column of their own, right of the tree (backlog 146).
+  const side = h.buttons.filter((b) => b.side);
+  if (side.length) html.push(`<div class="side" style="grid-column:${free.length + 1};grid-row:1 / span ${Math.max(rows, 1)}">${side.map((b) => buttonHtml(h, b)).join('')}</div>`);
   return html.join('');
 }
 
