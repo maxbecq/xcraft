@@ -1117,6 +1117,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         const dieux = !!d && 'faction' in d && d.faction === 'dieux';
         if (dieux || (isdaris && d.faction === 'isdaris' && d.kind === 'unit')) {
           if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+          if (dieux && d.kind === 'building') dimGodGlow(gltf.scene);
           mergeBlender(gltf.scene, d.kind, amount, rim);
         }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
@@ -1641,6 +1642,25 @@ function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: Me
  * merge on its skeleton: the Nain's 31 parts, Thor's 17 materials, a Protecteur's 12, a Béhémoth's 6 come to a few
  * draws. The team's parts, the textured and the see-through ones stay apart.
  */
+/**
+ * The Dieux buildings' lights (ether, sun, glowing door and leaves) and their see-through veils, dimmed: under the bloom
+ * they haloed the whole camp and blurred it (the user's remark, 0.9.203). Before mergeBlender, which bakes the glow.
+ */
+const GOD_GLOW = 0.45;
+const GOD_VEIL = 0.4;
+function dimGodGlow(scene: Object3D): void {
+  const done = new Set<Material>();
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    for (const m of [o.material].flat() as MeshStandardMaterial[]) {
+      if (done.has(m) || !m.isMeshStandardMaterial) continue;
+      done.add(m);
+      if (m.emissive.getHex() !== 0) m.emissiveIntensity *= GOD_GLOW;
+      if (m.transparent) m.opacity *= GOD_VEIL;
+    }
+  });
+}
+
 function mergeBlender(scene: Object3D, kind: string, amount: number, rim: number): void {
   scene.updateMatrixWorld(true);
   const into = scene.matrixWorld.clone().invert();
