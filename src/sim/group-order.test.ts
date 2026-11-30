@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DEFS, type BuildingDef } from '../data';
 import { type Dir, type GameMap, rotateFootprint } from '../map';
-import { FP, ticks } from './fixed';
-import { World } from './world';
+import { FP, ticks, tileOf } from './fixed';
+import { createMatch } from './setup';
+import { type Entity, type Order, World } from './world';
 
 /**
  * Orders to large groups, and what held units on their way for good (audit 29/11 point 1, Fable review 122a-6, Codex
@@ -192,4 +193,146 @@ describe('a body pushed against the corner its way grazes', () => {
       expect(r.done[1]).toBeLessThan(125);
     }
   });
+});
+
+describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
+  // The QA's probe set them in rings round the map's middle and round a headquarters. Some stood where no way leads
+  // out on foot (a unit flown in, or made by a flying Caserne, can get there): the plateau with no ramp at 31-41 and the
+  // low pocket behind the minerals at 0-8, both shut by the cliffs, and two ledges beside that plateau, shut by its
+  // mineral fields. The same on 0.9.199. Its click, (70, 70), is the corner of four tiles: one on the plateau opposite,
+  // shut too, the others on low ground.
+  const ring = (where: 'mid' | 'hq') => {
+    const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+    const g = w.grid;
+    const W = g.width;
+    const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.def.kind === 'building')!;
+    const [cx, cy] = where === 'mid' ? [Math.floor(W * 0.32), Math.floor(g.height * 0.32)] : [Math.floor(hq.x / FP), Math.floor(hq.y / FP)];
+    const u: Entity[] = [];
+    for (let r = 4; u.length < 800 && r < 40; r++)
+      for (let dx = -r; dx <= r && u.length < 800; dx++)
+        for (let dy = -r; dy <= r && u.length < 800; dy++) {
+          const [x, y] = [cx + dx, cy + dy];
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 1 || y < 1 || x >= W - 1 || y >= g.height - 1 || g.blocked[y * W + x]) continue;
+          u.push(w.spawn('legionnaire', 0, x * FP + FP / 2, y * FP + FP / 2));
+        }
+    return { w, u };
+  };
+  /**
+   * Orders (x, y) to the group, read each unit's slot in the block (its move's point) as setOrder gives it, and whether
+   * a way leads from where it stands to that slot's tile.
+   */
+  const order = (w: World, u: Entity[], x: number, y: number) => {
+    const g = w.grid;
+    const at = new Map(u.map((e) => [e.id, [tileOf(e.x), tileOf(e.y)]]));
+    const set = vi.spyOn(w, 'setOrder');
+    w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x, y }]);
+    const slot = new Map<number, { x: number; y: number; way: boolean }>();
+    for (const [e, o] of set.mock.calls as [Entity, Order | null][]) {
+      if (o?.kind !== 'move' || slot.has(e.id) || !at.has(e.id)) continue;
+      const [ex, ey] = at.get(e.id)!;
+      const [sx, sy] = [Math.max(0, Math.min(g.width - 1, tileOf(o.x))), Math.max(0, Math.min(g.height - 1, tileOf(o.y)))];
+      const p = g.findPath(ex, ey, sx, sy);
+      const way = (p.length ? p[p.length - 1] : ey * g.width + ex) === sy * g.width + sx;
+      slot.set(e.id, { x: o.x, y: o.y, way });
+    }
+    set.mockRestore();
+    for (const e of u) expect(slot.has(e.id), `unit ${e.id} given the move`).toBe(true);
+    return slot;
+  };
+
+  it.each([
+    ['round the middle', 'mid'],
+    ['round the headquarters', 'hq'],
+  ] as const)('%s, to open ground: every unit with a way gets to its slot', (_, where) => {
+    const { w, u } = ring(where);
+    const slot = order(w, u, 64 * FP + FP / 2, 48 * FP + FP / 2);
+    const going = u.filter((e) => slot.get(e.id)!.way);
+    expect(going.length).toBeGreaterThan(600);
+    while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
+    for (const e of u) expect(e.order).toBeNull();
+    // All done by tick 465 round the middle, 778 round the headquarters (908 when every replan counted progress afresh,
+    // Codex review 4 of QA M1).
+    expect(w.tick).toBeLessThan(where === 'mid' ? 520 : 820);
+    // At its slot, or pushed off it by the crowd that came after: of 800 in a block some 30 tiles across, up to 10.7
+    // tiles round the middle, 15.1 round the headquarters (18.4 so; a unit left where it stood is 27 tiles and more).
+    const off = going.map((e) => Math.hypot(e.x - slot.get(e.id)!.x, e.y - slot.get(e.id)!.y) / FP);
+    off.forEach((d, i) => expect(d, `unit ${going[i].id}`).toBeLessThan(where === 'mid' ? 13 : 16.5));
+    // Within 3 tiles: 568 of 643 round the middle, 541 of 721 round the headquarters; an order of 1 in 10 done 8 tiles
+    // short takes them to 535 and 500, counting progress afresh at every replan to 527 round the headquarters.
+    expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(where === 'mid' ? 552 : 535);
+  }, 120_000);
+
+  it('round the headquarters, to the QA\'s corner (70, 70): every order ends, each unit at its slot or as near as a way leads', () => {
+    const { w, u } = ring('hq');
+    const start = new Map(u.map((e) => [e.id, [tileOf(e.x), tileOf(e.y)]]));
+    const slot = order(w, u, 70 * FP, 70 * FP);
+    // Most have a way: the low ground round the corner.
+    expect(u.filter((e) => slot.get(e.id)!.way).length).toBeGreaterThan(600);
+    while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
+    for (const e of u) expect(e.order).toBeNull();
+    // The 602 with a way to their slot get there, or a crowd's push from it (402 within 3 tiles, at most 18).
+    const way = u.filter((e) => slot.get(e.id)!.way);
+    const off = way.map((e) => Math.hypot(e.x - slot.get(e.id)!.x, e.y - slot.get(e.id)!.y) / FP);
+    off.forEach((d, i) => expect(d, `unit ${way[i].id}`).toBeLessThan(24));
+    expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(380);
+    // The 170 others outside the pocket have their slots on the plateau at (70, 70), shut: they walk 70 tiles and more
+    // to the low ground at its foot, as near as a way leads (within 19 tiles of the click).
+    // The pocket by the ground a way reaches from its tile (4, 4): the square 0-8 holds ground of the plateau too.
+    const pocket = (e: Entity) => {
+      const [sx, sy] = start.get(e.id)!;
+      const p = w.grid.findPath(sx, sy, 4, 4);
+      return (p.length ? p[p.length - 1] : sy * w.grid.width + sx) === 4 * w.grid.width + 4;
+    };
+    const foot = u.filter((e) => !slot.get(e.id)!.way && !pocket(e));
+    expect(foot.length).toBe(170);
+    for (const e of foot) {
+      expect(Math.hypot(e.x / FP - 70, e.y / FP - 70), `unit ${e.id}`).toBeLessThan(20);
+      expect(Math.hypot(e.x / FP - start.get(e.id)![0], e.y / FP - start.get(e.id)![1]), `unit ${e.id}`).toBeGreaterThan(50);
+    }
+    // A unit with no way to its slot ends on ground reached from where it stood: it never left its region.
+    const g = w.grid;
+    for (const e of u) {
+      if (slot.get(e.id)!.way) continue;
+      const [sx, sy] = start.get(e.id)!;
+      const p = g.findPath(sx, sy, tileOf(e.x), tileOf(e.y));
+      expect((p.length ? p[p.length - 1] : sy * g.width + sx) === tileOf(e.y) * g.width + tileOf(e.x), `unit ${e.id}`).toBe(true);
+    }
+    // The QA's 28 behind the minerals, in the pocket at 0-8: still there, orders done.
+    const held = u.filter(pocket);
+    expect(held.length).toBe(28);
+    for (const e of held) expect(e.x < 9 * FP && e.y < 9 * FP, `unit ${e.id}`).toBe(true);
+  }, 120_000);
+
+  it('round the middle, to the QA\'s corner (70, 70): ends the same from a quarter turn of the map', () => {
+    // Carrefour is the same turned a quarter round (symmetry rot90): with its four bases filled, the scene played from
+    // the next corner, by the player whose start that turn brings there, must end turned the same (165 units did not
+    // when every replan counted progress afresh, Codex review 3 of QA M1).
+    const n = 111;
+    const ends = [0, 1].map((q) => {
+      const w = createMatch(['humains', 'humains', 'humains', 'humains'], undefined, 'carrefour');
+      const g = w.grid;
+      const hqs = [...w.entities.values()].filter((e) => e.def.kind === 'building' && e.type === 'conseil');
+      const home = hqs.find((e) => e.owner === 0)!;
+      const [hx, hy] = turnPoint(home.x, home.y, q, n);
+      const owner = hqs.find((e) => e.x === hx && e.y === hy)!.owner;
+      const u: Entity[] = [];
+      const [cx, cy] = [Math.floor(n * 0.32), Math.floor(n * 0.32)];
+      for (let r = 4; u.length < 800 && r < 40; r++)
+        for (let dx = -r; dx <= r && u.length < 800; dx++)
+          for (let dy = -r; dy <= r && u.length < 800; dy++) {
+            const [x, y] = [cx + dx, cy + dy];
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+            const [tx, ty] = turnTile(x, y, q, n);
+            if (g.blocked[ty * n + tx]) continue;
+            u.push(w.spawn('legionnaire', owner, ...turnPoint(x * FP + FP / 2, y * FP + FP / 2, q, n)));
+          }
+      expect(u.length).toBe(800);
+      const [gx, gy] = turnPoint(70 * FP, 70 * FP, q, n);
+      w.step([{ player: owner, kind: 'move', ids: u.map((e) => e.id), x: gx, y: gy }]);
+      while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
+      return { tick: w.tick, at: u.map((e) => turnPoint(e.x, e.y, (4 - q) % 4, n)) };
+    });
+    expect(ends[1].tick).toBe(ends[0].tick);
+    expect(ends[1].at).toEqual(ends[0].at);
+  }, 120_000);
 });
