@@ -297,11 +297,13 @@ const half = (v: number) => (v % FP === 0 ? (2 * v) / FP : 2 * tileOf(v) + 1);
 /** Builds a smoothed waypoint path from the entity to a point. */
 export function plan(this: World, e: Entity, x: number, y: number): void {
   const g = this.grid;
+  // A new goal: its progress counted afresh (follow). Of as many waypoints as the old way (a patrol turned round), it
+  // went on from the old one's last distance, and a unit walking on was taken for one held still. Not on a replan to
+  // the same goal (Codex review 3 of QA M1: 800 units round a headquarters, 130 ticks later, and a scene turned a
+  // quarter round no longer ending the same).
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) e.wn = -1;
   e.goal = { x, y };
   e.blockedTicks = 0;
-  // A new way: its progress counted afresh (follow). Of as many waypoints as the old one (a patrol turned round), it
-  // went on from the old one's last distance, and a unit walking on was taken for one held still.
-  e.wn = -1;
   if (soars(e)) {
     e.path = [Math.max(0, Math.min(g.width * FP - 1, x)), Math.max(0, Math.min(g.height * FP - 1, y))];
     return;
@@ -454,6 +456,9 @@ export function follow(this: World, e: Entity, replan = true): boolean {
   const o = e.order;
   const walk = o?.kind === 'move' || (o?.kind === 'attackMove' && !o.target);
   const near = walk ? dist(e.x, e.y, e.path[0], e.path[1]) : 0;
+  // One turn asked at most a call: held still and blocked past both counts in the same tick asked twice, and the wait
+  // counted twice (Codex review 3 of QA M1).
+  let asked = false;
   if (!walk || e.path.length !== e.wn || near < e.wd) {
     e.wn = e.path.length;
     e.wd = near;
@@ -467,6 +472,7 @@ export function follow(this: World, e: Entity, replan = true): boolean {
       return true;
     }
     // Its turn come, again in a second; else at the next tick, on the way it has meanwhile.
+    asked = true;
     if (this.planTurn(e, e.goal.x, e.goal.y)) {
       e.still = 0;
       if (e.path.length === 0) return true;
@@ -485,7 +491,7 @@ export function follow(this: World, e: Entity, replan = true): boolean {
     // Refused by a wall it was pushed against (not a cliff's limit): along it.
     if (!this.heldOff && this.slide(e, nx, ny)) return false;
     e.vel = 0;
-    if (++e.blockedTicks > 10 && e.goal && replan) {
+    if (++e.blockedTicks > 10 && e.goal && replan && !asked) {
       const [wx, wy] = [e.path[0], e.path[1]];
       // Round the obstacle, its turn come; else again at the next tick (Codex review 2 of QA M1: a pass shut before 80
       // units, 80 searches in one tick, 85 ms).

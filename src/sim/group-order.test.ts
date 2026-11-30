@@ -274,9 +274,14 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
     expect(off.filter((d) => d < 3).length).toBeGreaterThanOrEqual(380);
     // The 170 others outside the pocket have their slots on the plateau at (70, 70), shut: they walk 70 tiles and more
     // to the low ground at its foot, as near as a way leads (within 19 tiles of the click).
-    const pocket = (e: Entity) => start.get(e.id)![0] < 9 && start.get(e.id)![1] < 9;
+    // The pocket by the ground a way reaches from its tile (4, 4): the square 0-8 holds ground of the plateau too.
+    const pocket = (e: Entity) => {
+      const [sx, sy] = start.get(e.id)!;
+      const p = w.grid.findPath(sx, sy, 4, 4);
+      return (p.length ? p[p.length - 1] : sy * w.grid.width + sx) === 4 * w.grid.width + 4;
+    };
     const foot = u.filter((e) => !slot.get(e.id)!.way && !pocket(e));
-    expect(foot.length).toBeGreaterThan(150);
+    expect(foot.length).toBe(170);
     for (const e of foot) {
       expect(Math.hypot(e.x / FP - 70, e.y / FP - 70), `unit ${e.id}`).toBeLessThan(20);
       expect(Math.hypot(e.x / FP - start.get(e.id)![0], e.y / FP - start.get(e.id)![1]), `unit ${e.id}`).toBeGreaterThan(50);
@@ -290,6 +295,8 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
       expect((p.length ? p[p.length - 1] : sy * g.width + sx) === tileOf(e.y) * g.width + tileOf(e.x), `unit ${e.id}`).toBe(true);
     }
     // The QA's 28 behind the minerals, in the pocket at 0-8: still there, orders done.
-    expect(u.filter((e) => pocket(e) && e.x < 9 * FP && e.y < 9 * FP).length).toBe(28);
+    const held = u.filter(pocket);
+    expect(held.length).toBe(28);
+    for (const e of held) expect(e.x < 9 * FP && e.y < 9 * FP, `unit ${e.id}`).toBe(true);
   }, 120_000);
 });
