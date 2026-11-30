@@ -76,7 +76,7 @@ export function updateAlt(h: Hud): void {
   // One worker just picked: its build tree at once (its Retour, or Échap, gives back its usual orders). Several, or
   // with other units: their orders, as for any troop (Construire still opens the tree) (the user's choice of 2026-11-24).
   // A building that raises others (the Isdaris Obélisque) the same: its tree at the bottom, its robots in the queues'
-  // column at the left, its other orders in its bubble behind Retour (2026-11-26).
+  // column at the left, its other orders beside the tree (backlog 146; hud-card.ts buttonsFor keeps it open).
   const builder = own.length === 1 && h.workers().length === 1;
   if (h.selKey !== h.altSel) {
     h.altSel = h.selKey;

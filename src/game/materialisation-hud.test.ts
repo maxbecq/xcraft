@@ -12,7 +12,7 @@ const { secondsLeft } = await import('./hud-panel');
 const { materialisationReady } = await import('./hud-toasts');
 
 const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false) =>
-  buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {} })) as { label: string; icon?: string; recharge?: number }[];
+  buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {} })) as { label: string; icon?: string; key: string; recharge?: number; reason?: string; side?: boolean }[];
 const REST = BALANCE.rules.materialisation.cooldown as Record<string, number>;
 
 // Backlog 139: the Obélisque's rest after a materialisation was invisible.
@@ -22,26 +22,42 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     const obs = [0, 1].map((k) => w.spawn('obelisque', 0, (30 + 8 * k) * FP, 30 * FP));
     return { w, obs };
   };
-  const label = (w: World, sel: Entity[]) => card(w, sel).find((b) => b.label.startsWith('Matérialiser'))!.label;
+  // Beside the tree (backlog 146): the rest alone, greyed, while it lasts.
+  const label = (w: World, sel: Entity[]) => card(w, sel).find((b) => b.label.startsWith('Matérialiser'))?.label;
 
   it('le bouton dit les secondes restantes de l’Obélisque prêt le plus tôt', () => {
     const { w, obs } = world();
-    expect(label(w, obs)).toBe('Matérialiser');
+    expect(label(w, obs)).toBeUndefined();
     obs[0].spellCd.materialisation = w.tick + ticks(42);
     expect(label(w, [obs[0]])).toBe('Matérialiser (recharge 42 s)');
     // One of the selection ready: no rest to show.
-    expect(label(w, obs)).toBe('Matérialiser');
+    expect(label(w, obs)).toBeUndefined();
     obs[1].spellCd.materialisation = w.tick + ticks(10) - 3;
     expect(label(w, obs)).toBe('Matérialiser (recharge 10 s)');
   });
 
+  // Backlog 146: an Obélisque picked shows its build tree at once, its own commands beside it.
+  it('l’Obélisque sélectionné : son arbre tout de suite, ses commandes à côté', () => {
+    const { w, obs } = world();
+    const bs = card(w, [obs[0]]);
+    const tree = bs.filter((b) => !b.side);
+    const side = bs.filter((b) => b.side);
+    expect(tree.map((b) => b.icon)).toContain('portail');
+    expect(tree.some((b) => b.label === 'Retour')).toBe(false);
+    expect(side.map((b) => b.icon)).toContain('moissonneur');
+    expect(side.some((b) => b.label.startsWith('Rappel'))).toBe(true);
+    // A key of the tree's (R, the Récepteur) is not pressed twice.
+    const keys = bs.map((b) => b.key).filter(Boolean);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it('la liste à matérialiser donne la recharge de chaque bâtiment, divisée par deux avec le Cercle', () => {
     const { w, obs } = world();
-    const listed = [...card(w, obs, 'basic'), ...card(w, obs, 'advanced')].filter((b) => b.icon);
+    const listed = [...card(w, obs, 'basic'), ...card(w, obs, 'advanced')].filter((b) => b.icon && !b.side);
     expect(listed.length).toBeGreaterThan(0);
     for (const b of listed) expect(b.recharge, b.icon).toBe(REST[b.icon!]);
     w.players[0].upgrades.cercle = 1;
-    for (const b of card(w, obs, 'basic').filter((b) => b.icon)) expect(b.recharge, b.icon).toBe(REST[b.icon!] / 2);
+    for (const b of card(w, obs, 'basic').filter((b) => b.icon && !b.side)) expect(b.recharge, b.icon).toBe(REST[b.icon!] / 2);
     expect(rechargeText(17.5)).toBe('↻ recharge 17,5 s');
     expect(rechargeText(30)).toBe('↻ recharge 30 s');
   });
