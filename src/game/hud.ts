@@ -80,8 +80,6 @@ export class Hud {
   /** When a group was last set, as the chips last showed. */
   groupsAt = -1;
   buttons: Button[] = [];
-  /** Stand-ins for the Machines' tree lines the card has no command for (hud-z.ts), for their tooltips. */
-  treeItems: Button[] = [];
   /** Hotkeys by place in the card rather than by name (Options). */
   gridKeys = false;
   cardKey = '';
