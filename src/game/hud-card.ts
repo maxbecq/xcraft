@@ -121,7 +121,7 @@ export function buttonsFor(h: Hud): Button[] {
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, recharge, action: () => (h.placing = t) };
       });
     if (!obelisks) return [...tree, { label: 'Retour', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
-    // A key the tree already uses (R: Récepteur and Rappel) stays the tree's; the command keeps its button.
+    // A key the tree already uses (E: Émetteur and Cercle d'énergie) stays the tree's; the command keeps its button.
     const keys = new Set(tree.map((b) => b.key));
     return [...tree, ...buildingButtons(h, own, cmd).map((b) => ({ ...b, key: keys.has(b.key) ? '' : b.key, side: true }))];
   }

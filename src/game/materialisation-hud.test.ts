@@ -46,7 +46,9 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     expect(tree.some((b) => b.label === 'Retour')).toBe(false);
     expect(side.map((b) => b.icon)).toContain('moissonneur');
     expect(side.some((b) => b.label.startsWith('Rappel'))).toBe(true);
-    // A key of the tree's (R, the Récepteur) is not pressed twice.
+    // Rappel on R, the Récepteur moved to G (the user's choice, backlog 146); no key pressed twice.
+    expect(side.find((b) => b.label.startsWith('Rappel'))!.key).toBe('R');
+    expect(tree.find((b) => b.icon === 'recepteur')!.key).toBe('G');
     const keys = bs.map((b) => b.key).filter(Boolean);
     expect(new Set(keys).size).toBe(keys.length);
   });
