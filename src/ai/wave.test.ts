@@ -65,17 +65,28 @@ describe('AI, the escorts of far miners and the defence at home', () => {
     for (const u of [...w.entities.values()]) if (u.owner === 0 && u.type === 'phalangiste' && !guards.includes(u.id)) w.remove(u);
     const away = [0, 1, 2, 3].map((i) => spawnAt(w, 0, enemy.x / FP - 12 + i, enemy.y / FP - 12));
     for (const u of away) inner(ai).wave.add(u.id);
-    for (let i = 0; i < guards.length; i++) w.spawn('phalangiste', 1, home.x + (3 + i) * FP, home.y + 3 * FP);
-    const orders: Command[] = [];
-    while (!inner(ai).danger && w.tick < ticks(80)) {
+    for (let i = 0; i < guards.length; i++) w.spawn('phalangiste', 1, home.x - (3 + i) * FP, home.y - 3 * FP);
+    // The danger seen at once (the escorts not counted), and no escort sent at the raid while still an escort.
+    const raid = { x: home.x - 3 * FP, y: home.y - 3 * FP };
+    const enemies = () => [...w.entities.values()].filter((e) => e.owner === 1 && e.type === 'phalangiste' && dist(e.x, e.y, raid.x, raid.y) < 12 * FP);
+    let seen = false;
+    let seenAt = 0;
+    const atRaid: Command[] = [];
+    const sentOut: number[] = [];
+    while (w.tick < ticks(85) && enemies().length) {
       const cmds = ai.think();
-      orders.push(...cmds);
+      // Still escorts after the turn (one let go by escort() defends like any soldier).
+      const still = new Set(inner(ai).guards);
+      if (!seen && inner(ai).danger) [seen, seenAt] = [true, w.tick];
+      atRaid.push(...cmds.filter((c) => c.kind === 'attack' && 'ids' in c && c.ids.some((id) => still.has(id)) && dist((c as { x: number }).x, (c as { y: number }).y, raid.x, raid.y) < 8 * FP));
+      // While the raid lasts, nobody made an escort again (they went to and fro between the base and the fields).
+      // From the AI's next turn on (escort() runs before muster() sees the raid).
+      if (seen && w.tick > seenAt + 10) sentOut.push(inner(ai).guards.size);
       w.step(cmds);
     }
-    expect(inner(ai).danger).toBeTruthy();
-    // No escort sent at the raid (attack or attack-move on it) while still an escort.
-    const raid = { x: home.x + 3 * FP, y: home.y + 3 * FP };
-    const atRaid = orders.filter((c) => c.kind === 'attack' && 'ids' in c && c.ids.some((id) => guards.includes(id)) && dist((c as { x: number }).x, (c as { y: number }).y, raid.x, raid.y) < 8 * FP);
+    expect(seen).toBe(true);
     expect(atRaid).toEqual([]);
+    expect(sentOut.length).toBeGreaterThan(0);
+    expect(sentOut.every((n) => n === 0)).toBe(true);
   }, 60_000);
 });

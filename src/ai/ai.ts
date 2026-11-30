@@ -1835,7 +1835,9 @@ export class AI {
     const { w, serfs, buildings, army } = ctx;
     for (const id of this.guards) if (!w.entities.get(id) || this.wave.has(id)) this.guards.delete(id);
     const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
-    const fields = this.easy || this.danger || !bases.length ? [] : serfs.flatMap((s) => {
+    // Not while the base is raided either (homeThreat, not only danger): back home, the escorts made the danger fall,
+    // and were sent out again under the same raid (review of 0.9.205).
+    const fields = this.easy || this.danger || this.homeThreat || !bases.length ? [] : serfs.flatMap((s) => {
       const f = s.order?.kind === 'gather' ? w.entities.get(s.order.target) : undefined;
       return f && !this.byBase(f, bases) ? [f] : [];
     });
@@ -3140,8 +3142,9 @@ export class AI {
     const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     const path = g.findPath(sx, sy, tx, ty);
     if ((path.length ? path[path.length - 1] : sy * g.width + sx) !== ty * g.width + tx) return false;
-    // Math.sqrt, not Math.hypot: hypot's last bit differs between engines, and every page runs the AIs of a group game.
-    return path.length <= Math.sqrt((tx - sx) ** 2 + (ty - sy) ** 2) * 3 + 20;
+    // Math.sqrt of products, not Math.hypot nor **: their last bit may differ between engines, and every page runs the
+    // AIs of a group game.
+    return path.length <= Math.sqrt((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy)) * 3 + 20;
   }
 
   /** Would a new power field centred on (x, y) tiles mostly overlap one of ours? */
@@ -3149,7 +3152,8 @@ export class AI {
     for (const b of this.world.entities.values()) {
       const p = (b.def as BuildingDef).power;
       if (b.owner !== this.player || !p) continue;
-      if (Math.sqrt((b.x / FP - x) ** 2 + (b.y / FP - y) ** 2) < Math.max(p, radius) * 0.9) return true;
+      const [dx, dy] = [b.x / FP - x, b.y / FP - y];
+      if (Math.sqrt(dx * dx + dy * dy) < Math.max(p, radius) * 0.9) return true;
     }
     return false;
   }
@@ -3292,7 +3296,8 @@ export class AI {
   /** From a point to a building's footprint (its nearest edge or corner), as the simulation measures a shot. */
   private toEdge(e: { x: number; y: number }, b: Entity): number {
     const half = (((b.def as BuildingDef).size ?? 0) * FP) / 2;
-    return Math.sqrt(Math.max(0, Math.abs(e.x - b.x) - half) ** 2 + Math.max(0, Math.abs(e.y - b.y) - half) ** 2);
+    const [dx, dy] = [Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half)];
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   /** Minerals a Marché would add for the energy over `keepEnergy`, at the trade's real rate (give energy, get minerals). */
