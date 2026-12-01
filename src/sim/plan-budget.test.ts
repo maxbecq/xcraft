@@ -334,5 +334,23 @@ describe('the regions kept (Codex review 1 of night review 01/12)', () => {
     w.plan(e, 95 * FP, 95 * FP);
     expect(w.regions.every((r) => r.list.every((t) => w.grid.open(t % n, Math.floor(t / n))))).toBe(true);
   });
+  it('a region astride a cliff: a worker below shut off from a field on top shuts no worker on top off', () => {
+    const n = 24;
+    const w = new World(map(n, 0, (x) => x >= 12), 2);
+    const field = w.spawn('minerai', -1, 16 * FP + FP / 2, 12 * FP + FP / 2);
+    // Its side facing the worker on top taken: the way in goes by doorstep.
+    w.spawn('minerai', -1, 17 * FP + FP / 2, 12 * FP + FP / 2);
+    const below = w.spawn('serf', 0, 5 * FP + FP / 2, 12 * FP + FP / 2);
+    // As kept from a body astride the cliff's edge, its open tiles on both grounds (Codex review 3).
+    const all = Array.from({ length: n * n }, (_, i) => i).filter((i) => w.grid.open(i % n, Math.floor(i / n)));
+    w.regions.push({ tiles: new Set(all), list: all, edge: [], failed: [], at: 0, changes: w.grid.changes });
+    w.setOrder(below, { kind: 'gather', target: field.id, phase: 'go', timer: 0 });
+    for (let t = 0; t < 4; t++) w.step([]);
+    const top = w.spawn('serf', 0, 20 * FP + FP / 2, 12 * FP + FP / 2);
+    w.setOrder(top, { kind: 'gather', target: field.id, phase: 'go', timer: 0 });
+    const mines = () => top.order?.kind === 'gather' && top.order.phase === 'mine' && top.order.target === field.id;
+    // Before: the field taken for shut off, given up for the next one.
+    for (let t = 0; t < 60 && !mines(); t++) w.step([]);
+    expect(mines()).toBe(true);
+  });
 });
-

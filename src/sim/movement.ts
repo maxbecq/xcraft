@@ -105,7 +105,10 @@ export function doorstep(this: World, e: Entity, tx: number, ty: number, size: n
       doors = g.nearestDoors(starts, (i) => ring(i % w, Math.floor(i / w)) && opens(i % w, Math.floor(i / w)), flood);
       // Kept past the tick too (Codex review 1: 200 units let in over three ticks flooded it three times, and again
       // each time it went unused).
-      const r = doors.length ? undefined : (kept ?? keepRegion(this, flood, starts));
+      // Into the region kept only if this search covered it all: one kept from a body astride a cliff holds two grounds,
+      // and a worker below found shut off would shut it to one on top (Codex review 3).
+      const all = kept && flood.length >= kept.list.length && kept.list.every(new Set(flood).has, new Set(flood));
+      const r = doors.length ? undefined : all ? kept : keepRegion(this, flood, starts);
       if (r) {
         r.at = this.tick;
         r.failed.push(rect);
