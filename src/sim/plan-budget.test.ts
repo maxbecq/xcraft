@@ -279,4 +279,60 @@ describe('the regions kept (Codex review 1 of night review 01/12)', () => {
     expect(serfs.filter((e) => e.order?.kind === 'gather' && e.order.phase === 'mine').length).toBe(80);
     expect(c.floods).toBe(0);
   });
+  // Codex review 2 of night review 01/12.
+  const pen = (x: number, y: number) => (x >= 50 && x <= 70 && y >= 30 && y <= 50 && !(x >= 52 && x <= 68 && y >= 32 && y <= 48)) || (x === 61 && y === 39) || (x === 59 && y === 41);
+
+  it('a chase replanned to the same goal stays a chase, its way dropped by a retreat', () => {
+    const w = new World(map(112, 0), 2);
+    const e = w.spawn('legionnaire', 0, 10 * FP + FP / 2, 10 * FP + FP / 2);
+    w.plan(e, 40 * FP, 10 * FP);
+    e.chases = true;
+    // As follow does when held: the same goal again.
+    w.plan(e, 40 * FP, 10 * FP);
+    expect(e.chases).toBe(true);
+    w.plan(e, 40 * FP, 20 * FP);
+    expect(e.chases).toBe(false);
+  });
+
+  it('an ore field out of reach, a pinched tile in its ring: one region, flooded at the first tick only', () => {
+    const n = 112;
+    const w = new World(map(n, 0, pen), 2);
+    // Tile (61, 41) within the pen, (60, 40) pinched in its ring.
+    const field = w.spawn('minerai', -1, 61 * FP + FP / 2, 41 * FP + FP / 2);
+    const serfs: Entity[] = [];
+    for (let i = 0; i < 40; i++) serfs.push(w.spawn('serf', 0, (10 + (i % 10)) * FP + FP / 2, (40 + Math.floor(i / 10)) * FP + FP / 2));
+    const c = counting(w);
+    for (const e of serfs) w.setOrder(e, { kind: 'gather', target: field.id, phase: 'go', timer: 0 });
+    let most = 0;
+    for (let t = 0; t < 40; t++) {
+      w.step([]);
+      most = Math.max(most, w.regions.length);
+    }
+    // Once short of the field, once for its ring, at the first tick; before: a copy of the region for each search.
+    expect(most).toBe(1);
+    expect(c.floods).toBeLessThanOrEqual(2);
+  });
+
+  it('from a pinched tile, a goal out of reach: no flood for a region that cannot hold it', () => {
+    const n = 112;
+    const w = new World(map(n, 0, (x, y) => pen(x, y) || (x >= 90 && x < 100 && y >= 90 && y < 100)), 2);
+    const e = w.spawn('legionnaire', 0, 60 * FP + FP / 2, 40 * FP + FP / 2);
+    expect(w.grid.pinched(40 * n + 60)).toBe(true);
+    const c = counting(w);
+    w.step([{ player: 0, kind: 'move', ids: [e.id], x: 95 * FP, y: 95 * FP }]);
+    expect(c.short).toBe(1);
+    expect(c.floods).toBe(0);
+  });
+
+  it('from under an ore field, a goal out of reach: no region with a blocked tile in it', () => {
+    const n = 112;
+    const w = new World(map(n, 0, (x, y) => x >= 90 && x < 100 && y >= 90 && y < 100), 2);
+    w.spawn('minerai', -1, 30 * FP, 30 * FP);
+    const e = w.spawn('legionnaire', 0, 28 * FP + FP / 2, 28 * FP + FP / 2);
+    // Under the field, as a unit pushed onto it.
+    [e.x, e.y] = [30 * FP + FP / 2, 30 * FP + FP / 2];
+    w.plan(e, 95 * FP, 95 * FP);
+    expect(w.regions.every((r) => r.list.every((t) => w.grid.open(t % n, Math.floor(t / n))))).toBe(true);
+  });
 });
+

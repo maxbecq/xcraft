@@ -97,12 +97,19 @@ export function doorstep(this: World, e: Entity, tx: number, ty: number, size: n
     // again.
     const kept = regionOf(this, starts);
     let inside = !kept;
-    if (kept) for (let y = ty - 1; y <= ty + size && !inside; y++) for (let x = tx - 1; x <= tx + size && !inside; x++) inside = g.inside(x, y) && ring(x, y) && (kept.tiles.has(y * w + x) || g.pinched(y * w + x)) && opens(x, y);
+    // Nor one found shut off from this rectangle before, a pinched tile of its ring left out of the region (Codex review
+    // 2: 41 floods in 41 ticks, 41 copies of the region).
+    const rect = `d${key}`;
+    if (kept && !kept.failed.includes(rect)) for (let y = ty - 1; y <= ty + size && !inside; y++) for (let x = tx - 1; x <= tx + size && !inside; x++) inside = g.inside(x, y) && ring(x, y) && (kept.tiles.has(y * w + x) || g.pinched(y * w + x)) && opens(x, y);
     if (inside) {
       doors = g.nearestDoors(starts, (i) => ring(i % w, Math.floor(i / w)) && opens(i % w, Math.floor(i / w)), flood);
       // Kept past the tick too (Codex review 1: 200 units let in over three ticks flooded it three times, and again
       // each time it went unused).
-      if (!doors.length) keepRegion(this, flood, starts);
+      const r = doors.length ? undefined : (kept ?? keepRegion(this, flood, starts));
+      if (r) {
+        r.at = this.tick;
+        r.failed.push(rect);
+      }
     } else {
       kept!.at = this.tick;
       flood = kept!.list;
@@ -337,7 +344,9 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   // by. Then on as the next units go, to that edge's tile nearest the goal (above), where the search fell short as near.
   if (!goals.includes(tiles.length ? tiles[tiles.length - 1] : g.pathStart)) {
     let r = within;
-    if (!r) {
+    // From a pinched tile or a blocked one (under an ore field), none: never in a region, and a blocked tile on its edge
+    // would be the next units' end (Codex review 2).
+    if (!r && starts.every((t) => !g.pinched(t) && g.open(t % w, Math.floor(t / w)))) {
       const flood: number[] = [];
       const goal = new Set(goals);
       if (!g.nearestDoors(starts, (t) => goal.has(t), flood).length) r = keepRegion(this, flood, starts);
@@ -365,7 +374,7 @@ function startTiles(g: World['grid'], e: Entity): number[] {
 function keepRegion(w: World, flood: number[], starts: number[]): World['regions'][number] | undefined {
   const g = w.grid;
   const tiles = new Set(flood);
-  if (!flood.length || !starts.every((t) => tiles.has(t))) return undefined;
+  if (!flood.length || !starts.every((t) => tiles.has(t) && g.open(t % g.width, Math.floor(t / g.width)))) return undefined;
   const out = (x: number, y: number) => x < 0 || y < 0 || x >= g.width || y >= g.height || !tiles.has(y * g.width + x);
   const edge = flood.filter((t) => {
     const [x, y] = [t % g.width, Math.floor(t / g.width)];
@@ -393,10 +402,10 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // went on from the old one's last distance, and a unit walking on was taken for one held still. Not on a replan to
   // the same goal (Codex review 3 of QA M1: 800 units round a headquarters, 130 ticks later, and a scene turned a
   // quarter round no longer ending the same).
-  if (!e.goal || e.goal.x !== x || e.goal.y !== y) e.wn = -1;
+  // A chase's mark goes with it: set again by chase when it is its plan, kept by follow's replan to the same goal
+  // (Codex review 2: an ore field on the way replanned it, and a retreat kept that way 178 FP toward the foe).
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases] = [-1, false];
   e.goal = { x, y };
-  // Set again by chase when it is its plan.
-  e.chases = false;
   e.blockedTicks = 0;
   e.wayAt = g.changes;
   if (soars(e)) {
