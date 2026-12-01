@@ -58,17 +58,18 @@ const switchedOff = () =>
 /** A worker the browser starts again has forgotten the kill switch: read once, before anything is written. */
 const checked = switchedOff().then((off) => (off ? kill() : undefined)).catch(() => {});
 
-/** { current: the build last loaded, clients: { <tab's id>: { build, at } }, waiting: { <page's address>: build } },
- * as kept on the disk. `waiting`: the latest page of an address, kept aside until its build's manifest is had. */
+/** { current: the build last loaded, clients: { <tab's id>: { build, at } }, waiting: { <page's address>: build },
+ * early: { <build>: [path] } }, as kept on the disk. `waiting`: the latest page of an address, kept aside until its
+ * build's manifest is had. `early`: the files a tab of such a build asked for meanwhile (fonts, models), kept with it. */
 const state = (async () => {
   try {
     const kept = await caches.match(INDEX, { cacheName: META });
     const s = kept && (await kept.json());
-    if (s && s.clients && typeof s.clients === 'object') return { waiting: {}, ...s };
+    if (s && s.clients && typeof s.clients === 'object') return { waiting: {}, early: {}, ...s };
   } catch {
     // unreadable: every tab is unknown again, served by the network until its page says its build
   }
-  return { current: '', clients: {}, waiting: {} };
+  return { current: '', clients: {}, waiting: {}, early: {} };
 })();
 
 /** One write after another, each with the state as it is then. */
@@ -100,7 +101,8 @@ self.addEventListener('message', (e) => {
   const id = e.source && e.source.id;
   if (killed || !id || typeof build !== 'string' || !/^[0-9a-f]{12}$/.test(build)) return;
   // Its manifest had now (and kept): the next visit may be offline.
-  e.waitUntil(state.then((s) => (assign(s, id, build), Promise.all([save(s), manifestFor(build).then(() => promoting)]))));
+  // A page kept aside for it, not promoted yet (a file missing then, a worker stopped since): tried again.
+  e.waitUntil(state.then((s) => (assign(s, id, build), Promise.all([save(s), manifestFor(build).then((m) => (m !== NONE && (Object.values(s.waiting).includes(build) || s.early[build]) ? promoteOnce(build) : promoting))]))));
 });
 
 self.addEventListener('fetch', (e) => {
@@ -147,16 +149,26 @@ async function page(req, e) {
   e.waitUntil(unwaited);
   if (plan === 'adopt') {
     s.current = build;
-    await learn(m);
-    // The build last loaded now: pages waiting for another build's manifest would not be served with it (an older
-    // one, after a rollback); those waiting for this one are served offline from now on.
+    adoptions++;
+    // The build last loaded now, at once (a promotion under way must not take it back): pages waiting for another
+    // build's manifest would not be served with it (an older one, after a rollback); those waiting for this one are
+    // served offline from now on.
     for (const url of Object.keys(s.waiting)) if (s.waiting[url] !== build) e.waitUntil(unwait(s, url));
-    e.waitUntil(keepPage(key, res.clone(), build).then(() => promote(build)).then(prune));
+    await learn(m);
+    // Then the pages waiting for it, and what a page of it loaded while it waited (a font).
+    e.waitUntil(
+      keepPage(key, res.clone(), build)
+        .then(() => promoteOnce(build))
+        .then(prune),
+    );
   } else if (build && html) {
     // Its manifest not had yet (a CDN still giving the previous one): kept aside, the one for offline once it is.
     s.waiting[key] = build;
+    turns.set(key, (turns.get(key) || 0) + 1);
     // After the previous copy is dropped: the same build's, reloaded, would otherwise be dropped after this one.
-    e.waitUntil(unwaited.then(() => keepPage(waitingKey(key, build), res.clone(), build)));
+    const copy = res.clone();
+    // Its manifest had while the copy was being written (a promotion then found nothing to promote): promoted now.
+    e.waitUntil(unwaited.then(() => keepPage(waitingKey(key, build), copy, build)).then(() => asked.get(build)?.ok && promoteOnce(build)));
   }
   e.waitUntil(save(s));
   return answer;
@@ -175,6 +187,67 @@ const url0 = (u) => u.split(/[?#]/)[0];
 /** The latest promotion, which the request that brought the manifest keeps the worker alive for. */
 let promoting = Promise.resolve();
 
+/** Each address's writes to the pages' cache, one after another: a promotion's copy never lands after a newer page. */
+const lanes = new Map();
+function onPage(url, f) {
+  const p = (lanes.get(url) || Promise.resolve()).then(f).catch(() => {});
+  lanes.set(url, p);
+  p.then(() => lanes.get(url) === p && lanes.delete(url));
+  return p;
+}
+/** How many times the build last loaded was set (a page adopted, or promoted): a promotion tells whether it was meanwhile. */
+let adoptions = 0;
+/** Address → how many pages were set waiting there: a promotion tells the page it read from a reloaded one. */
+const turns = new Map();
+/** Build id → when this worker last tried its promotion (a worker started since a failure tries again at once). */
+const tried = new Map();
+
+/** Build id → the files its pages loaded early being kept (equip earlyOnly). */
+const catchUps = new Map();
+
+/** Keeps, apart from its promotion (a slow texture holds up no page), the files `build`'s pages loaded before its
+ * manifest came: a font, a model, the HD pack's. Tried again at its tabs' next files while some are missing. */
+function catchUp(build) {
+  if (catchUps.has(build) || killed) return;
+  const p = state
+    .then((s) => (s.early[build] ? equip(build, true).then(() => save(s)) : undefined))
+    .catch(() => {})
+    .then(() => catchUps.delete(build));
+  catchUps.set(build, p);
+}
+
+/** Build id → { p: its promotion under way, again: asked again meanwhile }. */
+const promotions = new Map();
+/** The files of a build asked for before its manifest that are kept in mind, at most. */
+const EARLY = 1000;
+
+/** Promotes `build`'s pages, then drops what is no longer of use. Asked again while under way (a file it lacked
+ * just kept, its page just written), it runs once more after: one at a time, however often it is asked. */
+function promoteOnce(build) {
+  const run = promotions.get(build);
+  if (run) {
+    run.again = true;
+    return (promoting = run.p);
+  }
+  const r = { again: false };
+  r.p = (async () => {
+    try {
+      do {
+        r.again = false;
+        tried.set(build, Date.now());
+        if (await promote(build)) await prune();
+      } while (r.again);
+    } catch {
+      // tried again when next asked
+    }
+    promotions.delete(build);
+    // The worker kept alive for it, though not the next promotion.
+    await catchUps.get(build);
+  })();
+  promotions.set(build, r);
+  return (promoting = r.p);
+}
+
 /** Where a page waiting for its build's manifest is kept meanwhile. */
 const waitingKey = (url, build) => `${url}?waiting=${build}`;
 
@@ -183,7 +256,9 @@ async function unwait(s, url) {
   const build = s.waiting[url];
   if (!build) return;
   delete s.waiting[url];
-  if (await caches.has(PAGES)) await (await caches.open(PAGES)).delete(waitingKey(url, build)).catch(() => {});
+  await onPage(url, async () => {
+    if (await caches.has(PAGES)) await (await caches.open(PAGES)).delete(waitingKey(url, build));
+  });
 }
 
 /** `build`'s manifest is had at last: the pages kept aside for it, still the latest of their address, become the
@@ -191,42 +266,63 @@ async function unwait(s, url) {
  * True when a page was promoted. */
 async function promote(build) {
   const s = await state;
-  if (!Object.values(s.waiting).includes(build)) return false;
+  // Before its downloads: a page adopted while they last is the build last loaded, not this one.
+  const before = adoptions;
+  if (!Object.values(s.waiting).includes(build)) {
+    // Adopted since, with files its page loaded early not all kept yet (one missing a moment): kept as can be.
+    catchUp(build);
+    return false;
+  }
   await checked;
   if (killed || !(await caches.has(PAGES))) return false;
   // Not without its files: a page served offline whose script is not on the disk shows only an error.
   if (!(await equip(build))) return false;
-  const before = s.current;
   let promoted = false;
-  try {
-    const pages = await caches.open(PAGES);
-    for (const url of Object.keys(s.waiting)) {
-      if (s.waiting[url] !== build) continue;
+  const pages = await caches.open(PAGES);
+  for (const url of Object.keys(s.waiting)) {
+    if (s.waiting[url] !== build) continue;
+    const turn = turns.get(url);
+    // In its address's turn: after the copy being written, before a newer page.
+    await onPage(url, async () => {
       const kept = await pages.match(waitingKey(url, build));
-      // Looked at again after each wait: a newer page of this address may have come meanwhile.
-      if (s.waiting[url] !== build) continue;
-      delete s.waiting[url];
-      if (kept && !killed) {
-        await pages.put(url, kept);
-        promoted = true;
+      // Looked at again after each wait: a newer page of this address may have come meanwhile. Not written yet:
+      // left waiting, promoted once written.
+      if (s.waiting[url] !== build || !kept || killed) return;
+      const prev = await pages.match(url);
+      // Storage full: it throws, and the page stays waiting.
+      await pages.put(url, kept);
+      // Given up while being written (a build adopted elsewhere, a rollback): the page it took the place of, back.
+      if (s.waiting[url] !== build) {
+        if (prev) await pages.put(url, prev);
+        else await pages.delete(url);
+        return;
       }
+      promoted = true;
+      // Reloaded meanwhile: the newer copy stays waiting, promoted once written.
+      if (turns.get(url) !== turn) return;
+      delete s.waiting[url];
       await pages.delete(waitingKey(url, build));
-    }
-  } catch {
-    // storage full: the previous page stays the one for offline
+    });
   }
-  if (promoted && s.current === before) s.current = build;
+  if (promoted && adoptions === before) {
+    s.current = build;
+    adoptions++;
+    // As at an adoption: the pages waiting for another build's manifest would not be served with this one.
+    for (const url of Object.keys(s.waiting)) if (s.waiting[url] !== build) await unwait(s, url);
+  }
   await save(s);
+  if (promoted) catchUp(build);
   return promoted;
 }
 
 /**
  * Keeps the files a page of `build` needs offline and the device does not have in that build's version: its
- * scripts and styles (assets/), and the files kept in another version. A page loaded before its manifest was had
- * took them from the network, unkept; the files that did not change are kept already, under the same hash.
- * True when all of them are on the disk.
+ * scripts and styles (assets/) and the files kept in another version; `earlyOnly`, those its tabs asked for before
+ * its manifest was had (fonts, models, the HD pack's). A page loaded before its manifest was had took them from the
+ * network, unkept; the files that did not change are kept already, under the same hash.
+ * True when the scripts and kept files are on the disk (`earlyOnly`: always; those missing stay in mind).
  */
-async function equip(build) {
+async function equip(build, earlyOnly = false) {
   const m = await manifestFor(build);
   if (m === NONE) return false;
   const have = new Map();
@@ -237,17 +333,40 @@ async function equip(build) {
       have.set(path, [...(have.get(path) || []), u.searchParams.get('v')]);
     }
   }
-  const missing = Object.keys(m.files).filter((p) => !p.startsWith('hd/') && (p.startsWith('assets/') || have.has(p)) && !(have.get(p) || []).includes(m.files[p]));
+  if (await caches.has(HD)) {
+    for (const r of await (await caches.open(HD)).keys()) {
+      const u = new URL(r.url);
+      const path = u.pathname.slice(BASE.length);
+      have.set(path, [...(have.get(path) || []), u.searchParams.get('v')]);
+    }
+  }
+  const early = (await state).early[build] || [];
+  // A promotion waits for its scripts and the files kept in another version only; those its pages loaded early are
+  // kept after (catchUp): one missing a moment (a sound) holds up no page. The HD pack's last, and only while the
+  // player keeps it (unticked: its cache is gone).
+  const hd = earlyOnly && (await caches.has(HD));
+  const missing = Object.keys(m.files)
+    .filter((p) => (p.startsWith('hd/') ? hd && early.includes(p) : earlyOnly ? early.includes(p) : p.startsWith('assets/') || have.has(p)) && !(have.get(p) || []).includes(m.files[p]))
+    .sort((a, b) => Number(a.startsWith('hd/')) - Number(b.startsWith('hd/')));
+  /** The files asked for early now on the disk (or not in the manifest): no longer kept in mind. */
+  const done = new Set(early.filter((p) => !m.files[p] || (have.get(p) || []).includes(m.files[p])));
   for (const path of missing) {
     if (killed) return false;
     try {
       const res = await fetch(BASE + path, { cache: 'no-cache' });
-      if (!res.ok || res.status !== 200) return false;
-      await keep(path, m.files[path], res);
+      if (res.ok && res.status === 200) await keep(path, m.files[path], res);
     } catch {
-      return false; // offline again: promoted later, by the next page of that build
+      // offline again: tried again at a tab's next file of that build, or when it says its build
     }
-    if (!(await caches.match(keyOf(path, m.files[path]), { cacheName: ASSETS }))) return false;
+    if (await caches.match(keyOf(path, m.files[path]), { cacheName: store(path) })) done.add(path);
+    // A promotion waits for all of them; the files an adopted page loaded early are kept as can be.
+    else if (!earlyOnly) return false;
+  }
+  // Those added meanwhile (a tab still loading) stay in mind.
+  const s = await state;
+  if (s.early[build]) {
+    s.early[build] = s.early[build].filter((p) => !done.has(p));
+    if (!s.early[build].length) delete s.early[build];
   }
   return true;
 }
@@ -287,9 +406,7 @@ function manifestFor(build) {
       const m = await json(await fetch(MANIFEST, { cache: 'no-store' }));
       if (m && m.files && m.build === build) {
         await learn(m);
-        promoting = promote(build)
-          .then((done) => done && prune())
-          .catch(() => {});
+        promoteOnce(build);
         return m;
       }
     } catch {
@@ -308,7 +425,9 @@ async function keepPage(key, res, build) {
     const body = await res.arrayBuffer();
     await checked;
     if (killed) return;
-    await (await caches.open(PAGES)).put(key, new Response(body, { status: res.status, statusText: res.statusText, headers }));
+    await onPage(url0(key), async () => {
+      if (!killed) await (await caches.open(PAGES)).put(key, new Response(body, { status: res.status, statusText: res.statusText, headers }));
+    });
   } catch {
     // storage full: this page is not kept for offline
   }
@@ -321,10 +440,23 @@ async function asset(path, req, e) {
   const s = await state;
   // The manifest of the build this tab's page belongs to.
   const tab = s.clients[e.clientId];
-  const hash = (await manifestFor(tab && tab.build)).files[path];
+  const m = await manifestFor(tab && tab.build);
+  const hash = m.files[path];
   e.waitUntil(promoting);
+  // A page of its build still waiting, its manifest had: its promotion is tried again now and then (a file missing
+  // a moment, a worker started since it failed), whatever the file.
+  const waits = !!tab && Object.values(s.waiting).includes(tab.build);
+  if ((waits || (tab && s.early[tab.build])) && m !== NONE && !killed && !(Date.now() - (tried.get(tab.build) || 0) < RETRY)) e.waitUntil(promoteOnce(tab.build));
   // Not listed, or no manifest to trust: from the server (revalidated, never the browser's possibly older copy).
   if (!hash || killed) {
+    // Its build's manifest not had yet: what its page loaded meanwhile is kept with the page, once it is.
+    if (waits && !killed) {
+      const early = (s.early[tab.build] ||= []);
+      if (!early.includes(path) && early.length < EARLY) {
+        early.push(path);
+        e.waitUntil(save(s));
+      }
+    }
     const net = fetch(req.url, { cache: 'no-cache' });
     if (tab || killed) return net;
     // A tab not known yet (no id given at its navigation, its page has not said its build), and no network: the
@@ -341,7 +473,20 @@ async function asset(path, req, e) {
   if (kept) return kept;
   // Asked again of the server (not the browser's own cache, which may hold the previous version).
   const res = await fetch(req.url, { cache: 'no-cache' });
-  if (res.ok && res.status === 200) e.waitUntil(keep(path, hash, res.clone()));
+  // Missing a moment as its page's manifest came: kept with its page once it can be had.
+  if (waits && !(res.ok && res.status === 200)) {
+    const early = (s.early[tab.build] ||= []);
+    if (!early.includes(path) && early.length < EARLY) {
+      early.push(path);
+      // Tried again at once (its page may have been promoted while this request was on its way).
+      e.waitUntil(save(s).then(() => promoteOnce(tab.build)));
+    }
+  }
+  if (res.ok && res.status === 200) {
+    const kept = keep(path, hash, res.clone());
+    // A page of its build still waiting: its promotion may have lacked this very file (a 404 a moment), tried again.
+    e.waitUntil(waits ? kept.then(() => promoteOnce(tab.build)) : kept);
+  }
   return res;
 }
 
@@ -373,26 +518,45 @@ async function prune() {
   const s = await state;
   const open = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).map((c) => c.id);
   for (const id of goneClients(s.clients, open, Date.now(), GRACE)) delete s.clients[id];
-  await save(s);
   const builds = liveBuilds(s);
+  // Kept in mind while of use (until its files are kept: equip).
+  for (const b of Object.keys(s.early)) if (!builds.includes(b) && !Object.values(s.waiting).includes(b)) delete s.early[b];
+  await save(s);
+  // A page adopted meanwhile (another build in use): this clean-up stops, the adoption makes its own after.
+  const sig = builds.join();
+  const moved = () => killed || liveBuilds(s).join() !== sig;
   const lists = [];
   for (const b of builds) lists.push((await manifestFor(b)).files);
   for (const name of [ASSETS, HD]) {
-    if (!(await caches.has(name)) || killed) continue;
+    if (!(await caches.has(name)) || moved()) continue;
     const cache = await caches.open(name);
-    for (const k of staleAssets(lists, (await cache.keys()).map((r) => r.url), BASE)) await cache.delete(k);
+    for (const k of staleAssets(lists, (await cache.keys()).map((r) => r.url), BASE)) {
+      if (moved()) return;
+      await cache.delete(k);
+    }
   }
-  if ((await caches.has(META)) && !killed) {
+  if ((await caches.has(META)) && !moved()) {
     const meta = await caches.open(META);
     const wanted = [INDEX, ...builds.map(manifestKey)].map((k) => location.origin + k);
-    for (const r of await meta.keys()) if (!wanted.includes(r.url)) await meta.delete(r);
+    for (const r of await meta.keys()) {
+      if (moved()) return;
+      if (!wanted.includes(r.url)) await meta.delete(r);
+    }
   }
   for (const b of asked.keys()) if (!builds.includes(b)) asked.delete(b);
+  for (const b of tried.keys()) if (!builds.includes(b)) tried.delete(b);
+  for (const url of turns.keys()) if (!s.waiting[url]) turns.delete(url);
   if (!(await caches.has(PAGES)) || killed) return;
   const pages = await caches.open(PAGES);
   const kept = [];
   for (const r of await pages.keys()) kept.push({ url: r.url, build: (await pages.match(r))?.headers.get(BUILD) });
-  // The pages waiting for their manifest stay, while still the latest of their address.
-  const waiting = Object.keys(s.waiting).map((u) => waitingKey(u, s.waiting[u]));
-  for (const url of stalePages(s.current, kept)) if (!waiting.includes(url)) await pages.delete(url);
+  for (const url of stalePages(s.current, kept)) {
+    // In its address's turn, looked at again there: a newer page may have been written since the list was made.
+    await onPage(url0(url), async () => {
+      // The pages waiting for their manifest stay, while still the latest of their address.
+      if (Object.keys(s.waiting).some((u) => waitingKey(u, s.waiting[u]) === url)) return;
+      const r = await pages.match(url);
+      if (r && stalePages(s.current, [{ url, build: r.headers.get(BUILD) }]).length) await pages.delete(url);
+    });
+  }
 }

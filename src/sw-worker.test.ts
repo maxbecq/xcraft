@@ -24,7 +24,9 @@ const manifestOf = async (b: Build) => ({ build: b.id, files: Object.fromEntries
 
 /** The site (what GitHub Pages serves now), the device's caches and its open tabs. They outlive a worker. */
 function device() {
-  const site = { live: null as Build | null, manifest: null as Build | null, off: false, down: false, asked: [] as string[] };
+  const site = { live: null as Build | null, manifest: null as Build | null, off: false, down: false, asked: [] as string[], missing: new Set<string>() };
+  /** Holds a write to Cache Storage until it resolves (a slow disk), for the keys it returns a promise for. */
+  const disk = { hold: (_key: string, _op: 'put' | 'delete'): Promise<void> | undefined => undefined };
   const stores = new Map<string, Map<string, Response>>();
   const tabs = new Set<string>();
   const clock = { now: 1_000_000 };
@@ -33,8 +35,14 @@ function device() {
     const key = (k: string | { url: string }) => new URL(typeof k === 'string' ? k : k.url, ORIGIN).href;
     return {
       match: async (k: string | { url: string }) => store.get(key(k))?.clone(),
-      put: async (k: string | { url: string }, res: Response) => void store.set(key(k), res),
-      delete: async (k: string | { url: string }) => store.delete(key(k)),
+      put: async (k: string | { url: string }, res: Response) => {
+        await disk.hold(key(k), 'put');
+        store.set(key(k), res);
+      },
+      delete: async (k: string | { url: string }) => {
+        await disk.hold(key(k), 'delete');
+        return store.delete(key(k));
+      },
       keys: async () => [...store.keys()].map((url) => ({ url })),
     };
   };
@@ -56,7 +64,7 @@ function device() {
     if (path === 'asset-manifest.json') return site.manifest ? Response.json(await manifestOf(site.manifest)) : new Response('', { status: 503 });
     if (path === '' || path.endsWith('/')) return new Response(pageOf(site.live), { headers: { 'content-type': 'text/html; charset=utf-8' } });
     const body = site.live.files[path];
-    return body === undefined ? new Response('', { status: 404 }) : new Response(body);
+    return body === undefined || site.missing.has(path) ? new Response('', { status: 404 }) : new Response(body);
   };
 
   /** A worker started on this device (the browser stops and restarts it at will). */
@@ -115,7 +123,7 @@ function device() {
     if (withManifest) site.manifest = b;
   };
   const kept = (name: string) => [...(stores.get(name)?.keys() ?? [])];
-  return { site, tabs, clock, start, deploy, kept, stores };
+  return { site, disk, tabs, clock, start, deploy, kept, stores };
 }
 
 const N1 = build(1, { 'models/puits.glb': 'puits v1', 'models/tour.glb': 'tour v1' });
@@ -252,6 +260,504 @@ describe('service worker, two builds about', () => {
     // The previous build's page, with its own script, rather than a page that cannot start.
     expect(await sw.open('D')).toContain(B1.id);
     expect(await sw.get('D', 'assets/main.js')).toBe('main v1');
+  });
+
+  it.each([
+    ['after a page of the previous build', true],
+    ['on a device with no page kept yet', false],
+  ])('a page whose manifest comes while it is still being written is promoted once written, %s', async (_, before) => {
+    const d = device();
+    const sw = d.start();
+    if (before) {
+      d.deploy(N1);
+      await sw.open('A');
+      await sw.get('A', 'models/puits.glb');
+      d.tabs.delete('A');
+    }
+    d.deploy(N2, false);
+    // The page kept aside reaches the disk slowly: its manifest comes through a file of its in the meantime.
+    let release = () => {};
+    let held = false;
+    const slow = new Promise<void>((r) => (release = r));
+    d.disk.hold = (key) => (key.includes('?waiting=') ? ((held = true), slow) : undefined);
+    const opening = sw.open('B');
+    for (let i = 0; i < 200 && !held; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(held).toBe(true);
+    d.deploy(N2);
+    d.clock.now += 11_000;
+    const getting = sw.get('B', 'models/puits.glb');
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await Promise.all([opening, getting]);
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(N2.id);
+  });
+
+  it('a page reloaded while its manifest comes is promoted once its copy is written again', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(N2, false);
+    await sw.open('B');
+    let release = () => {};
+    let held = false;
+    const slow = new Promise<void>((r) => (release = r));
+    d.disk.hold = (key) => (key.includes('?waiting=') ? ((held = true), slow) : undefined);
+    const reloading = sw.open('B'); // the copy dropped, written again slowly
+    for (let i = 0; i < 200 && !held; i++) await new Promise((r) => setTimeout(r, 1));
+    d.deploy(N2);
+    d.clock.now += 11_000;
+    const getting = sw.get('B', 'models/puits.glb');
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await Promise.all([reloading, getting]);
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(N2.id);
+  });
+
+  it('a page is promoted once a file that could not be had at its manifest’s coming is had', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(21, { 'assets/main.js': 'main v1', 'models/puits.glb': 'puits v1' });
+    const B2 = build(22, { 'assets/main.js': 'main v2', 'models/puits.glb': 'puits v2' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'assets/main.js');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    d.deploy(B2);
+    d.site.missing.add('assets/main.js'); // a moment's 404 as its manifest comes
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    d.site.missing.clear();
+    expect(await sw.get('B', 'assets/main.js')).toBe('main v2'); // had again, and kept
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'assets/main.js')).toBe('main v2');
+  });
+
+  it('a page is promoted when it says its build again, to a worker started since its promotion failed', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(31, { 'assets/main.js': 'main v1', 'models/puits.glb': 'puits v1' });
+    const B2 = build(32, { 'assets/main.js': 'main v2', 'models/puits.glb': 'puits v2' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'assets/main.js');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    d.deploy(B2);
+    d.site.missing.add('assets/main.js');
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    d.site.missing.clear();
+    const again = d.start(); // the browser stopped the worker meanwhile
+    await again.tell('B', B2.id);
+    d.site.down = true;
+    expect(await again.open('D')).toContain(B2.id);
+    expect(await again.get('D', 'assets/main.js')).toBe('main v2');
+  });
+
+  it('a page is promoted once its tab has the file again, from a worker started since its promotion failed', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(51, { 'assets/main.js': 'main v1', 'models/puits.glb': 'puits v1' });
+    const B2 = build(52, { 'assets/main.js': 'main v2', 'models/puits.glb': 'puits v2' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'assets/main.js');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    d.deploy(B2);
+    d.site.missing.add('assets/main.js');
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    d.site.missing.clear();
+    const again = d.start(); // stopped and started again: no page event, the tab only asks for the file again
+    expect(await again.get('B', 'assets/main.js')).toBe('main v2');
+    d.site.down = true;
+    expect(await again.open('D')).toContain(B2.id);
+  });
+
+  it('the files a page loaded while waiting for its manifest are kept with it, from a worker started since', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(61, { 'assets/main.js': 'main v1' });
+    const B2 = build(62, { 'assets/main.js': 'main v2', 'fonts/vt323.woff2': 'vt323', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'fonts/vt323.woff2');
+    const again = d.start();
+    d.deploy(B2);
+    d.clock.now += 11_000;
+    await again.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    expect(await again.open('D')).toContain(B2.id);
+    expect(await again.get('D', 'fonts/vt323.woff2')).toBe('vt323');
+  });
+
+  it('a page promoted for offline keeps the files it loaded while waiting for its manifest, fonts too', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(41, { 'assets/main.js': 'main v1', 'fonts/fonts.css': 'css' });
+    const B2 = build(42, { 'assets/main.js': 'main v2', 'fonts/fonts.css': 'css', 'fonts/vt323.woff2': 'vt323', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A'); // its page asked for no font: none on the disk
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'assets/main.js');
+    await sw.get('B', 'fonts/fonts.css');
+    await sw.get('B', 'fonts/vt323.woff2');
+    d.deploy(B2);
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'fonts/fonts.css')).toBe('css');
+    expect(await sw.get('D', 'fonts/vt323.woff2')).toBe('vt323');
+  });
+
+  it('a promotion’s copy never lands after a newer page of the same address', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(N2, false);
+    await sw.open('B');
+    let release = () => {};
+    let held = false;
+    const slow = new Promise<void>((r) => (release = r));
+    d.disk.hold = (key) => (key === ORIGIN + BASE && !held ? ((held = true), slow) : undefined);
+    d.deploy(N2);
+    d.clock.now += 11_000;
+    const getting = sw.get('B', 'models/puits.glb'); // its promotion, written slowly
+    for (let i = 0; i < 200 && !held; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(held).toBe(true);
+    const N3 = build(3, { 'models/puits.glb': 'puits v3' });
+    d.deploy(N3);
+    const opening = sw.open('C');
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await Promise.all([getting, opening]);
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(N3.id);
+  });
+
+  it('a page whose promotion could not be written stays waiting, and is promoted later', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(N2, false);
+    await sw.open('B');
+    let full = true;
+    d.disk.hold = (key, op) => (key === ORIGIN + BASE && op === 'put' && full ? Promise.reject(new Error('quota')) : undefined);
+    d.deploy(N2);
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    expect(d.kept('xcraft-pages').some((k) => k.includes('?waiting='))).toBe(true); // still waiting
+    full = false;
+    await sw.tell('B', N2.id); // room again on the disk; the page says its build
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(N2.id);
+  });
+
+  it('a worker started since a promotion failed tries it again at the first file its tab asks for', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(71, { 'assets/main.js': 'main v1' });
+    const B2 = build(72, { 'assets/main.js': 'main v2', 'fonts/vt323.woff2': 'vt323', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'fonts/vt323.woff2');
+    d.deploy(B2);
+    d.site.missing.add('fonts/vt323.woff2');
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.missing.clear();
+    const again = d.start();
+    expect(await again.get('B', 'models/neuf.glb')).toBe('neuf'); // from the disk
+    d.site.down = true;
+    expect(await again.open('D')).toContain(B2.id);
+    expect(await again.get('D', 'fonts/vt323.woff2')).toBe('vt323');
+  });
+
+  it('a page reloaded once its manifest is had keeps what it loaded while it waited', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(81, { 'assets/main.js': 'main v1' });
+    const B2 = build(82, { 'assets/main.js': 'main v2', 'fonts/vt323.woff2': 'vt323' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'fonts/vt323.woff2');
+    d.deploy(B2);
+    await sw.open('B'); // reloaded, with its manifest this time; offline before it asks for the font again
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'fonts/vt323.woff2')).toBe('vt323');
+  });
+
+  it('a page is promoted at a later file from the disk, once the one it lacked is back', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(91, { 'assets/main.js': 'main v1' });
+    const B2 = build(92, { 'assets/main.js': 'main v2', 'fonts/vt323.woff2': 'vt323', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'fonts/vt323.woff2');
+    d.deploy(B2);
+    d.site.missing.add('fonts/vt323.woff2');
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.missing.clear();
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb'); // from the disk, the same worker
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'fonts/vt323.woff2')).toBe('vt323');
+  });
+
+  it('a page adopted keeps the files it loaded early that can be had, though one is missing a moment', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(101, { 'assets/main.js': 'main v1' });
+    const B2 = build(102, { 'assets/main.js': 'main v2', 'fonts/a.woff2': 'a', 'fonts/b.woff2': 'b' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'fonts/a.woff2');
+    await sw.get('B', 'fonts/b.woff2');
+    d.deploy(B2);
+    d.site.missing.add('fonts/a.woff2');
+    await sw.open('B'); // reloaded with its manifest
+    d.site.missing.clear();
+    d.site.down = true;
+    expect(await sw.get('B', 'fonts/b.woff2')).toBe('b');
+  });
+
+  it('a page adopted at another address is not taken back by a late promotion under way', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(N2, false);
+    await sw.open('B'); // waiting at the game's address
+    let release = () => {};
+    let held = false;
+    const slow = new Promise<void>((r) => (release = r));
+    d.disk.hold = (key, op) => (key.includes('asset-manifest.json?build=') && op === 'put' && !held ? ((held = true), slow) : undefined);
+    const N3 = build(3, { 'models/puits.glb': 'puits v3' });
+    d.deploy(N3);
+    const editing = sw.openAt('E', 'editeur/'); // adopted, its manifest written slowly
+    for (let i = 0; i < 200 && !held; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(held).toBe(true);
+    // Meanwhile a CDN edge gives build 2's manifest to a file of B's.
+    d.site.manifest = N2;
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    release();
+    await editing;
+    d.site.down = true;
+    expect(await sw.openAt('F', 'editeur/')).toContain(N3.id);
+  });
+
+  it('a page written since the clean-up listed what to drop is not dropped', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    await sw.openAt('E', 'editeur/');
+    await sw.openAt('C', 'carte/');
+    let release = () => {};
+    let held = false;
+    const slow = new Promise<void>((r) => (release = r));
+    d.disk.hold = (key, op) => (key.endsWith('/editeur/') && op === 'delete' && !held ? ((held = true), slow) : undefined);
+    d.deploy(N2);
+    const opening = sw.open('B'); // its clean-up drops the build 1 pages, slowly
+    for (let i = 0; i < 200 && !held; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(held).toBe(true);
+    const N3 = build(3, { 'models/puits.glb': 'puits v3' });
+    d.deploy(N3);
+    const map = sw.openAt('G', 'carte/');
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    await Promise.all([opening, map]);
+    d.site.down = true;
+    expect(await sw.openAt('H', 'carte/')).toContain(N3.id);
+  });
+
+  it('a promotion given up while being written (a rollback elsewhere) puts the page it replaced back', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(N2, false);
+    await sw.open('B');
+    let release = () => {};
+    let held = false;
+    const slow = new Promise<void>((r) => (release = r));
+    d.disk.hold = (key, op) => (key === ORIGIN + BASE && op === 'put' && !held ? ((held = true), slow) : undefined);
+    d.deploy(N2);
+    d.clock.now += 11_000;
+    const getting = sw.get('B', 'models/puits.glb');
+    for (let i = 0; i < 200 && !held; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(held).toBe(true);
+    d.deploy(N1); // rolled back
+    const editing = sw.openAt('E', 'editeur/');
+    await new Promise((r) => setTimeout(r, 20));
+    release();
+    await Promise.all([getting, editing]);
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(N1.id);
+    expect(await sw.openAt('F', 'editeur/')).toContain(N1.id);
+  });
+
+  it('a page adopted gets a file it loaded early once it can be had again', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(111, { 'assets/main.js': 'main v1' });
+    const B2 = build(112, { 'assets/main.js': 'main v2', 'fonts/a.woff2': 'a', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'fonts/a.woff2');
+    d.deploy(B2);
+    d.site.missing.add('fonts/a.woff2');
+    await sw.open('B'); // reloaded with its manifest, the font missing a moment
+    d.site.missing.clear();
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    expect(await sw.get('B', 'fonts/a.woff2')).toBe('a');
+  });
+
+  it('an HD file loaded while the page waited for its manifest is kept with it', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(121, { 'assets/main.js': 'main v1', 'hd/eau.ktx2': 'eau hd' });
+    const B2 = build(122, { 'assets/main.js': 'main v2', 'hd/eau.ktx2': 'eau hd', 'hd/sol.ktx2': 'sol hd', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'hd/eau.ktx2'); // the HD pack ticked: its cache there
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'hd/sol.ktx2');
+    d.deploy(B2);
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'hd/sol.ktx2')).toBe('sol hd');
+  });
+
+  it('an HD file missing a moment does not keep the page from being promoted', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(141, { 'assets/main.js': 'main v1', 'hd/eau.ktx2': 'eau hd' });
+    const B2 = build(142, { 'assets/main.js': 'main v2', 'hd/eau.ktx2': 'eau hd', 'hd/sol.ktx2': 'sol hd', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'hd/eau.ktx2');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'hd/sol.ktx2');
+    d.deploy(B2);
+    d.site.missing.add('hd/sol.ktx2');
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+  });
+
+  it('a page promoted takes the place of the pages still waiting for another build', async () => {
+    const d = device();
+    const sw = d.start();
+    d.deploy(N1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(N2, false);
+    await sw.open('B'); // the game, waiting for build 2
+    const N3 = build(3, { 'models/puits.glb': 'puits v3' });
+    d.deploy(N3, false);
+    await sw.openAt('E', 'editeur/'); // the editor, waiting for build 3
+    d.deploy(N3);
+    d.clock.now += 11_000;
+    await sw.get('E', 'models/puits.glb'); // build 3's manifest: the editor promoted
+    d.deploy(N2); // another edge gives build 2 to the game's tab, later
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/puits.glb');
+    d.site.down = true;
+    expect(await sw.openAt('F', 'editeur/')).toContain(N3.id);
+  });
+
+  it('a file missing a moment at the very request that brings the manifest is kept with its page once back', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(151, { 'assets/main.js': 'main v1' });
+    const B2 = build(152, { 'assets/main.js': 'main v2', 'models/villenuit.glb': 'ville' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'assets/main.js');
+    d.deploy(B2);
+    d.site.missing.add('models/villenuit.glb');
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/villenuit.glb'); // its manifest comes with it, the file not
+    d.site.missing.clear();
+    d.clock.now += 11_000;
+    await sw.get('B', 'assets/main.js');
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'models/villenuit.glb')).toBe('ville');
+  });
+
+  it('a file loaded early and missing still does not keep the page from being promoted', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(161, { 'assets/main.js': 'main v1' });
+    const B2 = build(162, { 'assets/main.js': 'main v2', 'sfx/menu.mp3': 'son', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    d.site.missing.add('sfx/menu.mp3');
+    await sw.open('B');
+    await sw.get('B', 'sfx/menu.mp3');
+    d.deploy(B2);
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
   });
 
   it('a late manifest does not take the place of a build loaded since at another address', async () => {
