@@ -95,11 +95,13 @@ export function doorstep(this: World, e: Entity, tx: number, ty: number, size: n
     let flood: number[] = [];
     // A region kept (by pathFor, its way to the door just fell short, or here), with no door in it: shut, not flooded
     // again.
-    const kept = regionOf(this, starts);
-    let inside = !kept;
     // Nor one found shut off from this rectangle before, a pinched tile of its ring left out of the region (Codex review
-    // 2: 41 floods in 41 ticks, 41 copies of the region).
+    // 2: 41 floods in 41 ticks, 41 copies of the region): that one first, before one astride a cliff that holds it
+    // (Codex review 4).
     const rect = `d${key}`;
+    const any0 = regionOf(this, starts);
+    const kept = this.regions.find((r) => r.failed.includes(rect) && starts.every((t) => r.tiles.has(t))) ?? any0;
+    let inside = !kept;
     if (kept && !kept.failed.includes(rect)) for (let y = ty - 1; y <= ty + size && !inside; y++) for (let x = tx - 1; x <= tx + size && !inside; x++) inside = g.inside(x, y) && ring(x, y) && (kept.tiles.has(y * w + x) || g.pinched(y * w + x)) && opens(x, y);
     if (inside) {
       doors = g.nearestDoors(starts, (i) => ring(i % w, Math.floor(i / w)) && opens(i % w, Math.floor(i / w)), flood);

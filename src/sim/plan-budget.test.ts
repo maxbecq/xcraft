@@ -344,8 +344,17 @@ describe('the regions kept (Codex review 1 of night review 01/12)', () => {
     // As kept from a body astride the cliff's edge, its open tiles on both grounds (Codex review 3).
     const all = Array.from({ length: n * n }, (_, i) => i).filter((i) => w.grid.open(i % n, Math.floor(i / n)));
     w.regions.push({ tiles: new Set(all), list: all, edge: [], failed: [], at: 0, changes: w.grid.changes });
-    w.setOrder(below, { kind: 'gather', target: field.id, phase: 'go', timer: 0 });
-    for (let t = 0; t < 4; t++) w.step([]);
+    const c = counting(w);
+    let most = 0;
+    // Sent there again at each tick, its way planned afresh each time.
+    for (let t = 0; t < 40; t++) {
+      w.setOrder(below, { kind: 'gather', target: field.id, phase: 'go', timer: 0 });
+      w.step([]);
+      most = Math.max(most, w.regions.length);
+    }
+    // Its own ground marked once and kept to (Codex review 4: the region astride taken each tick, 41 floods in 41).
+    expect(c.floods).toBeLessThanOrEqual(2);
+    expect(most).toBeLessThanOrEqual(2);
     const top = w.spawn('serf', 0, 20 * FP + FP / 2, 12 * FP + FP / 2);
     w.setOrder(top, { kind: 'gather', target: field.id, phase: 'go', timer: 0 });
     const mines = () => top.order?.kind === 'gather' && top.order.phase === 'mine' && top.order.target === field.id;
