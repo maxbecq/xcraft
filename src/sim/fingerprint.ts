@@ -22,6 +22,26 @@ function keyOf(k: string): number {
   }
   return n;
 }
+/** The most shapes kept (entity kinds, orders, tables: a few dozen in a match); past it the cache starts over. */
+const SHAPES_MAX = 512;
+/**
+ * An object's keys sorted, by its keys as it lists them: sorting each entity's hundred keys at every print was most of
+ * its cost. The signature is the keys' JSON, which no other list of keys shares; joined, ['a,b', 'c'] and ['a', 'b,c']
+ * were one, and the first seen gave the other its keys: two games having met them in another order would have
+ * differed on the same state. The lists are never changed; what is kept changes no print (emptied, it fills again).
+ */
+const SHAPES = new Map<string, readonly string[]>();
+function sortedKeys(o: Record<string, unknown>): readonly string[] {
+  const keys = Object.keys(o);
+  const sig = JSON.stringify(keys);
+  let sorted = SHAPES.get(sig);
+  if (!sorted) {
+    if (SHAPES.size >= SHAPES_MAX) SHAPES.clear();
+    SHAPES.set(sig, (sorted = keys.sort()));
+  }
+  return sorted;
+}
+
 export function fingerprint(world: World): number {
   let h = 2166136261;
   const mix = (v: number) => {
@@ -44,7 +64,7 @@ export function fingerprint(world: World): number {
     }
   };
   const fields = (o: Record<string, unknown>, depth: number, skip?: string): void => {
-    const keys = Object.keys(o).sort();
+    const keys = sortedKeys(o);
     mix(keys.length);
     for (const k of keys) {
       if (k === skip) continue;
@@ -66,6 +86,13 @@ export function fingerprint(world: World): number {
   // Private to the World but lasting: units coming back (Gaïa), and the next id (an entity made on one side only).
   const inside = world as unknown as { respawns: unknown; nextId: number };
   value(inside.respawns, 3);
+  // The paths still lent (movement.ts pathFor): they settle the way of the units that plan next.
+  value(world.searched, 3);
+  // The regions no way led out of of late (movement.ts pathFor): they settle where the units sent out next plan to.
+  // Their tiles as found, not the set (whose elements the walk through fields leaves out, Codex review 1).
+  value(world.regions.map((r) => ({ list: r.list, failed: r.failed, at: r.at, changes: r.changes })), 3);
+  // goTo's count of the tick, whose longest wait sets the next tick's turn.
+  value(world.planning, 2);
   mix(inside.nextId);
   // A map's triggers: their variables and what they remember (a match without any has none, its print unchanged).
   if (world.scenario) value(world.scenario.state(), 4);

@@ -1,5 +1,6 @@
-import { BoxGeometry, Matrix4, Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
+import { BoxGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, SkinnedMesh, SphereGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
+import { procRig, RIGS } from './godrig';
 import { oneSurface } from './models';
 
 describe('plain parts as one mesh', () => {
@@ -34,5 +35,26 @@ describe('plain parts as one mesh', () => {
     const [a, b] = parts();
     (b[0].material as MeshStandardMaterial).onBeforeCompile = () => {};
     expect(oneSurface([a, b])).toBeUndefined();
+  });
+
+  it('marks which parts wear the weathering: with litBare the dull ones, not the lit', () => {
+    const z = oneSurface(parts(), 'bare', undefined, true)!.geometry.getAttribute('aSurface');
+    expect([z.getZ(0), z.getZ(z.count - 1)]).toEqual([1, 0]);
+    const all = oneSurface(parts())!.geometry.getAttribute('aSurface'); // a Z weapon module: weathered whole
+    expect([all.getZ(0), all.getZ(all.count - 1)]).toEqual([1, 1]);
+  });
+
+  it("merges a god's skins on their one skeleton, and no skin with a plain mesh", () => {
+    const scene = new Group();
+    for (const [o] of parts()) scene.add(o);
+    procRig(scene, RIGS.nain);
+    const skins = scene.children.filter((o): o is SkinnedMesh => o instanceof SkinnedMesh);
+    expect(skins).toHaveLength(2);
+    const one = oneSurface(skins.map((o) => [o, new Matrix4()])) as SkinnedMesh;
+    expect(one).toBeInstanceOf(SkinnedMesh);
+    expect(one.skeleton).toBe(skins[0].skeleton);
+    expect(one.userData.godRig).toBe(true);
+    expect(one.geometry.getAttribute('skinWeight').count).toBe(36 + 48);
+    expect(oneSurface([[skins[0], new Matrix4()], parts()[0]])).toBeUndefined();
   });
 });

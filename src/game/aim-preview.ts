@@ -8,6 +8,7 @@ import { ABILITIES, type BuildingDef, spell } from '../data';
 import { heightAt, type GameMap } from '../map';
 import { dist, FP, toFp } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
+import { dashedRing, sizeRing } from '../render/placegrid';
 import type { Hud } from './hud';
 
 /** Reaches past this (tiles) are the whole map (Chouette): no ring. */
@@ -47,11 +48,11 @@ export function aimInfo(w: World, player: number, ids: Iterable<number>, name: s
 
 /** The two shapes on the ground, hidden but while a spell is aimed. */
 export class AimPreview {
-  private readonly ringMat = new MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.55, depthTest: false, depthWrite: false });
   private readonly discMat = new MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.22, depthTest: false, depthWrite: false });
   private readonly edgeMat = new MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.8, depthTest: false, depthWrite: false });
+  /** The reach: thin and dashed, as a building's reach while placed (PlaceGrid.zone). */
+  private readonly ring = dashedRing(GOLD, 0.5);
   /** Unit radius, scaled to the tiles. */
-  private readonly ring = new Mesh(new RingGeometry(0.97, 1, 96), this.ringMat);
   private readonly disc = new Mesh(new CircleGeometry(1, 64), this.discMat);
   private readonly edge = new Mesh(new RingGeometry(0.94, 1, 64), this.edgeMat);
 
@@ -60,7 +61,7 @@ export class AimPreview {
     private readonly map: GameMap,
   ) {
     for (const m of [this.ring, this.disc, this.edge]) {
-      m.rotation.x = -Math.PI / 2;
+      if (m !== this.ring) m.rotation.x = -Math.PI / 2; // the ring is laid flat already
       m.renderOrder = 5;
       m.visible = false;
       scene.add(m);
@@ -77,7 +78,7 @@ export class AimPreview {
       const [cx, cz] = [info.caster.x / FP, info.caster.y / FP];
       // The reach is to the point aimed, from the caster's middle (World, cast order).
       this.ring.position.set(cx, heightAt(this.map, cx, cz) + 0.06, cz);
-      this.ring.scale.setScalar(info.range);
+      sizeRing(this.ring, info.range);
     }
     if (info.radius) {
       const color = info.allies ? RED : GOLD;

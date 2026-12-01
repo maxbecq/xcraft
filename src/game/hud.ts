@@ -1,18 +1,19 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, type Scene, Vector3 } from 'three';
+import { type Scene, Vector3 } from 'three';
 import { type BuildingDef, DEFS, type UnitDef } from '../data';
 import { el, noIcon } from './glyphs';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import { PlaceGrid } from '../render/placegrid';
+import { PlaceGhost } from '../render/place-ghost';
 import type { Command, Entity, GameEvent, World } from '../sim/world';
 import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
-import { showEnd, showEvents } from './hud-toasts';
+import { materialisationReady, showEnd, showEvents } from './hud-toasts';
 import { updatePanel } from './hud-panel';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
 import { makePinUi, place, spotAt, updateGhost } from './hud-place';
-import { leaveAlt, updateAlt } from './hud-alt';
+import { leaveAlt, slideAlt, updateAlt } from './hud-alt';
 import { altProdClick, altProdTip, altProdUndo } from './hud-altprod';
 import { PoseConfirm } from './hud-pose';
 import { castUnderCursor, rapid, unqueueAt, unqueueLast } from './hud-orders';
@@ -29,6 +30,13 @@ const TUCK_MS = 2800;
 const DOUBLE_TAP_MS = 350;
 
 /** Resource bar, selection panel, command card, messages and building placement. */
+/**
+ * A HUD control has the keyboard's focus (a god's portrait, a button reached by Tab): Tab then moves it on instead of
+ * cycling a mixed selection (Codex 29/11: the selection cycled and the focus stayed put). A control just clicked with
+ * the mouse has no visible focus, and Tab still cycles.
+ */
+export const keyboardFocus = (t: EventTarget | null): boolean => t instanceof HTMLElement && t !== document.body && t.matches(':focus-visible');
+
 export class Hud {
   readonly bar = el('div', 'hud-bar');
   /** Bottom console: minimap slot, selection panel, command card. */
@@ -104,8 +112,8 @@ export class Hud {
   endShownAt = 0;
   /** More buttons for the end-of-game banner (the telemetry's). */
   endButtons = '';
-  /** A match against a friend online: the end offers a rematch instead of a new game. */
-  online = false;
+  /** A match against a friend online: the end offers a rematch instead of a new game; a group game online offers neither. */
+  online: boolean | 'group' = false;
   readonly tip = el('div', 'cmd-tip');
   /** Option « Replier les panneaux » (touch screens): the sheet and the commands slide down this long after the last
    * touch on them, a new selection or a command; the tab left at the bottom brings them back. */
@@ -116,12 +124,14 @@ export class Hud {
   /** When the ring was last open, or gave its order: the panels stay folded until touched or a new pick after it. */
   ringAt = -1;
   private tuckSel = '';
-  readonly ghost: Mesh;
+  readonly ghost: PlaceGhost;
   /** A building just ordered, shown where it will rise. */
   readonly pose: PoseConfirm;
   /** The alternative desktop interface (game/hud-alt.ts), and the selection it last opened the build tree for. */
   alt = false;
   altSel = '';
+  /** The alternative interface: a choice was made in the bottom panel, which stays down till the selection is clicked again. */
+  altGone = false;
   /** Set by the game: a building model's top (world units), for the bubble above it. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
   readonly grid: PlaceGrid;
@@ -204,9 +214,7 @@ export class Hud {
       const k = (e.target as HTMLElement).closest<HTMLElement>('[data-g]')?.dataset.g;
       if (k) this.input.recallGroup(k);
     });
-    this.ghost = new Mesh(new BoxGeometry(1, 0.3, 1), new MeshBasicMaterial({ color: 0x55ff66, transparent: true, opacity: 0.45, depthWrite: false }));
-    this.ghost.visible = false;
-    scene.add(this.ghost);
+    this.ghost = new PlaceGhost(scene);
     this.pose = new PoseConfirm(scene, map);
     this.grid = new PlaceGrid(scene, map);
     this.aimView = new AimPreview(scene, map);
@@ -323,7 +331,7 @@ export class Hud {
       // Delete (Shift+Backspace on keyboards without it): the selected units' last queued order taken out.
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
       if (!typing && !this.spectator && (e.key === 'Delete' || (e.key === 'Backspace' && e.shiftKey)) && unqueueLast(this)) return e.preventDefault();
-      const types = e.key === 'Tab' ? [...new Set(this.input.own().map((o) => o.type))] : [];
+      const types = e.key === 'Tab' && !keyboardFocus(e.target) ? [...new Set(this.input.own().map((o) => o.type))] : [];
       if (types.length > 1) {
         // Tab: the next kind in a mixed selection becomes the active one (its abilities, its production; orders still go to
         // everyone, as in SC2);
@@ -373,6 +381,7 @@ export class Hud {
       const spy = this.aimed === 'couloir' && target?.type === 'espion' ? target : undefined;
       if (button === 0 && (ground || spy)) this.aim(ground?.x ?? spy!.x / FP, ground?.z ?? spy!.y / FP, target, shift);
       if (!shift || button === 2) this.setTargeting(false);
+      if (button === 2) this.altGone = false; // cancelled: no choice made, the panel back
       return true;
     }
     // Shift-click on a waypoint of the queues shown: that order taken out.
@@ -381,6 +390,7 @@ export class Hud {
     if (!this.placing) return false;
     if (button === 2) {
       this.placing = null;
+      this.altGone = false; // cancelled: no choice made, the panel back
       return true;
     }
     // A finger does not place at the first tap: it moves the footprint there; ✓ or a second tap there places it.
@@ -495,8 +505,14 @@ export class Hud {
   }
 
   notify(events: GameEvent[]): void {
-    showEvents(this, events);
+    // Once a tick: notify is called again off the tick (a replay not kept), which must not say it twice.
+    const ready = this.world.tick !== this.readyTick ? materialisationReady(this.world, this.player) : [];
+    this.readyTick = this.world.tick;
+    showEvents(this, ready.length ? [...events, ...ready] : events);
   }
+
+  /** The tick notify last looked for an Obélisque come off its rest. */
+  private readyTick = -1;
 
   /** Space: the view goes to the last attack; pressed again, to the one before (up to 8). */
   toAlert(): void {
@@ -533,6 +549,7 @@ export class Hud {
       this.groupsAt = this.input.groupSet.time;
       updateGroups(this);
     }
+    if (this.alt) slideAlt(this);
     updateCard(this);
     if (this.alt) updateAlt(this);
     else leaveAlt(this);

@@ -8,7 +8,7 @@
 export const MAX_IDS = 1024;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 /** Every number of an order is a whole one: positions in fixed point, tiles, ids, a place in a queue. */
-const int = (v: unknown): v is number => Number.isSafeInteger(v) && Math.abs(v as number) < 2 ** 31;
+const int = (v: unknown): v is number => Number.isSafeInteger(v) && Math.abs(v as number) < 0x80000000;
 const word = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 40;
 /** Each order's fields by kind (mirrors `Command` in sim/world.ts): n a whole number, s a short string, b a flag, ? optional. */
 const FIELDS: Record<string, Record<string, string>> = {

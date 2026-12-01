@@ -62,7 +62,7 @@ export class Vision {
     const r2 = radius * radius;
     for (let y = Math.max(0, Math.ceil(cy - radius)); y <= Math.min(g.height - 1, cy + radius); y++) {
       for (let x = Math.max(0, Math.ceil(cx - radius)); x <= Math.min(g.width - 1, cx + radius); x++) {
-        if ((x - cx) ** 2 + (y - cy) ** 2 > r2) continue;
+        if ((x - cx) * (x - cx) + (y - cy) * (y - cy) > r2) continue;
         if (g.level(x, y) > eye) continue;
         this.tiles[y * g.width + x] = VISIBLE;
       }
@@ -82,7 +82,7 @@ function rows(radius: number): Int32Array {
     half = new Int32Array(2 * radius + 1);
     for (let dy = -radius; dy <= radius; dy++) {
       let dx = 0;
-      while ((dx + 1) ** 2 + dy ** 2 <= radius * radius) dx++;
+      while ((dx + 1) * (dx + 1) + dy * dy <= radius * radius) dx++;
       half[dy + radius] = dx;
     }
     DISCS.set(radius, half);

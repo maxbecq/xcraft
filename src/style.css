@@ -389,10 +389,7 @@ body.z .hud-panel img, body.z .hud-panel canvas.portrait, body.z .cmd img { filt
 body.z .cmd:is(:hover, .vhover) img { filter: brightness(0.3); }
 body.z .res i { background: var(--phos) !important; }
 
-/* Z console: the rusted, riveted armour plate of their buildings; a faint circuit, on the creep's angles, under the
-   screens' glass; the minimap behind a bolted porthole; command labels small enough to be read whole. */
-body.z .console { background: url('/hud/z/plaques.webp') 0 0 / 300px auto, #4a4038; }
-body.z .slot { background: url('/hud/z/circuit.svg') 0 0 / 480px 280px, var(--screen); }
+/* Z console: command labels small enough to be read whole. */
 body.z .cmd span { max-width: 100%; font-size: 12px; letter-spacing: -0.03em; }
 @media (min-height: 561px) and (min-width: 821px) {
   /* The slot is the minimap's own square (not its grid cell's width), so the porthole round it stays round. The
@@ -401,13 +398,6 @@ body.z .cmd span { max-width: 100%; font-size: 12px; letter-spacing: -0.03em; }
   body.z { --wl: 296px; } /* the left wing as wide as the porthole's ring, so the dip's cut no longer clips its upper right */
   body.z .map-slot { overflow: visible; border-radius: 50%; border: 0; margin: -62px 0 0 34px; justify-self: center; align-self: start; width: max-content; height: max-content; }
   body.z .map-slot canvas { clip-path: circle(50%); }
-  /* hublot.webp is 939×786 with its opening 482 across, centred at (434.5, 377.5): drawn at its own proportions, the
-     opening matching the minimap. */
-  body.z .map-slot::before { content: ''; position: absolute; z-index: 2; left: -45.55%; top: -33.02%; width: 206.5%; height: 172.85%; background: url('/hud/z/hublot.webp') 0 0 / 100% 100% no-repeat; pointer-events: none;
-    /* The opening drawn 6 % wider than the map, so the inner rim never covers its corners; then cut round just past
-       that rim (1.3 times the map across): a thin frame, so the map can be larger (210 px, main.ts) in the same
-       height, the side lugs gone. 34.14 % of this box's mean size is 0.65 map. */
-    clip-path: circle(34.14% at 46.27% 48.03%); }
 }
 
 /* Phones: the console keeps one height whatever is selected. Health shows as its bar, production as
@@ -889,6 +879,8 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
   position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 16px;
   background: radial-gradient(ellipse at center, rgba(4, 8, 20, 0.7), rgba(2, 4, 12, 0.92)); color: var(--space-ink); text-align: center;
 }
+/* The graphics context lost (main.ts): over the pause menu. */
+.ctx-lost { z-index: 40; }
 .net-banner h2 { margin: 0; font: 700 28px/1.2 var(--space-font); letter-spacing: 0.16em; text-transform: uppercase; text-shadow: 0 0 14px rgba(95, 184, 255, 0.5); }
 .net-banner p { margin: 0; font: 600 16px var(--ui); color: var(--space-dim); }
 .net-link, .net-input {
@@ -1068,6 +1060,10 @@ body.humains { --trim-top: -34px; }
 .menu.lobby .lobby-seat .chip { width: 14px; height: 14px; border-radius: 3px; box-shadow: 0 0 6px currentColor; }
 .menu.lobby .lobby-seat .who { font: 600 15px var(--title); letter-spacing: 0.08em; text-transform: uppercase; color: #c9b896; }
 .menu.lobby .lobby-other { font: 15px var(--ui); color: var(--ink); }
+/* The group waiting room: up to five things a seat (its colour, who, faction, team), wrapping on a narrow screen. */
+.menu.lobby .group-seats { display: grid; gap: 8px; }
+.menu.lobby .group-seats .lobby-seat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.menu.lobby .group-seats .lobby-seat .who { min-width: 110px; }
 .menu.lobby .maps.fixed .map-card:not(.chosen) { opacity: 0.35; }
 .menu.lobby .maps.fixed .map-card { cursor: default; }
 /* Fingers: the buttons along the bottom of the setup screens (lobby, joining, new game) and the lobby's lists at
@@ -1146,96 +1142,6 @@ body:not(.z) .ico-weapon { filter: drop-shadow(0 0 2px currentColor); } /* the o
   .cmd-menu-item span { display: none; }
 }
 
-/* ---------------------------------------------------------------- Z, « console LCD » (option) */
-/* Three floating screens instead of the riveted bar: the porthole minimap at the left, the selection sheet in the
-   middle, the commands at the right as a list as long as its content; the battlefield shows between them. Each
-   screen sits in its own rusted, riveted frame. Only with the option on, and only for the Machines. */
-body.z.lcd {
-  --lcd-frame:
-    radial-gradient(circle at 6px 6px, #9a8f80 0 2px, #2a241d 2.4px 3px, transparent 3.2px) 0 0 / 20px 20px border-box,
-    linear-gradient(160deg, #6c5a48, #4a3b2e 40%, #7a4a26 70%, #3e3328) border-box;
-}
-body.z.lcd .console {
-  clip-path: none; background: none; border: 0; box-shadow: none; pointer-events: none;
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; height: auto; padding: 0 16px 14px;
-}
-body.z.lcd .console::before, body.z.lcd .console::after { display: none; }
-body.z.lcd .console > * { pointer-events: auto; }
-body.z.lcd .console > .slot:not(.map-slot) {
-  border: 10px solid transparent; border-radius: 12px;
-  background: url('/hud/z/circuit.svg') 0 0 / 480px 280px padding-box, var(--screen) padding-box, var(--lcd-frame);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7), inset 0 0 22px rgba(0, 0, 0, 0.95);
-}
-body.z.lcd .console > .hud-panel { margin-top: 0; width: min(600px, calc(42 * var(--vw))); min-width: 160px; flex: 0 1 auto; height: auto; min-height: 132px; max-height: calc(40 * var(--vh)); }
-/* Commands: one row each (key, picture, name, cost), the list only as tall as it needs, scrolling past 46 % of the screen. */
-body.z.lcd .hud-card { display: flex; flex: none; flex-direction: column; gap: 2px; width: max-content; min-width: 250px; max-width: 360px; max-height: calc(46 * var(--vh)); overflow-y: auto; padding: 6px; }
-body.z.lcd .hud-card .cmd { flex-direction: row; justify-content: flex-start; gap: 8px; height: 30px; padding: 2px 8px; }
-body.z.lcd .hud-card .cmd kbd { position: static; min-width: 3.2em; text-align: left; color: #ffb43a; text-shadow: 0 0 4px rgba(255, 180, 58, 0.6); }
-body.z.lcd .hud-card .cmd :is(img, svg) { width: 20px; height: 20px; flex: none; }
-body.z.lcd .hud-card .cmd span, body.z.lcd .hud-card .cmd.has-icon span { display: inline; max-width: none; font-size: 13px; letter-spacing: 0; white-space: nowrap; }
-body.z.lcd .hud-card .cmd small { position: static; margin-left: auto; padding-left: 12px; color: #ffb43a; text-shadow: 0 0 4px rgba(255, 180, 58, 0.6); white-space: nowrap; }
-body.z.lcd .hud-card .cmd:is(:hover, .vhover) :is(kbd, small) { color: #04120a; text-shadow: none; }
-@media (min-height: 561px) and (min-width: 821px) {
-  body.z.lcd .map-slot { margin: 0 0 0 34px; align-self: flex-end; }
-  body.z.lcd .tools { top: 8px; bottom: auto; left: 12px; }
-  body.z.lcd .tools .tool[data-t="menu"] { position: static; }
-}
-/* Phones: the same screens, packed. On their side, one row (the sheet takes what is left); upright, the minimap and
-   the sheet side by side, the commands full width below them. */
-@media (max-height: 560px), (max-width: 820px) {
-  body.z.lcd .console { gap: 6px; padding: 0 6px calc(4px + env(safe-area-inset-bottom)); }
-  body.z.lcd .console > .map-slot { flex: none; }
-  body.z.lcd .console > .hud-panel { flex: 1; width: auto; min-width: 0; min-height: 0; height: 104px; }
-  body.z.lcd .hud-card { max-height: calc(34 * var(--vh)); min-width: 0; }
-  body.z.lcd .console > .slot:not(.map-slot) { border-width: 7px; }
-}
-@media (orientation: portrait) and (max-width: 820px) {
-  body.z.lcd .console { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto auto; align-items: end; }
-  body.z.lcd .hud-card { grid-column: 1 / -1; width: auto; max-width: none; max-height: calc(30 * var(--vh)); }
-}
-/* LCD console, Construire: the build list as a tech tree, a column per step of requirements, amber links under the
-   nodes (drawn by hud-card.ts once laid out), locked buildings dim with what they lack, built ones ticked. */
-body.z.lcd .hud-card.tree { display: grid; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; position: relative; flex: none; max-width: min(940px, calc(calc(100 * var(--vw)) - 560px)); max-height: calc(52 * var(--vh)); overflow: auto; padding: 10px 12px; }
-/* Wider or taller than its room (narrow screens, phones): it scrolls, and says so with phosphor scrollbars that stay
-   drawn (not the system's overlay ones, hidden until used) and, while more lies to the right, a fading right edge. */
-body.z.lcd .hud-card::-webkit-scrollbar { width: 6px; height: 6px; }
-body.z.lcd .hud-card::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.45); }
-body.z.lcd .hud-card::-webkit-scrollbar-thumb { background: var(--phos-dim); border-radius: 3px; }
-@supports not selector(::-webkit-scrollbar) { body.z.lcd .hud-card { scrollbar-width: thin; scrollbar-color: var(--phos-dim) rgba(0, 0, 0, 0.45); } }
-body.z.lcd .hud-card.more { mask-image: linear-gradient(to right, #000 calc(100% - 60px), rgba(0, 0, 0, 0.25)); }
-body.z.lcd .hud-card.tree > .node { position: relative; z-index: 1; width: 146px; height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 0; padding: 4px 8px; background: rgba(7, 18, 22, 0.95); }
-body.z.lcd .hud-card.tree > .node.have { border-color: var(--phos); }
-/* Pointed at: inverted like every command (the node's own dark ground would leave its dark text unreadable). */
-body.z.lcd .hud-card.tree > .node:is(:hover, .vhover) { background: var(--phos); }
-body.z.lcd .hud-card.tree > .node:is(:hover, .vhover) em { color: #3a2608; }
-body.z.lcd .hud-card.tree > .node.have > span::after { content: ' ✓'; }
-body.z.lcd .hud-card.tree > .node span { font-size: 12px; white-space: normal; }
-body.z.lcd .hud-card.tree > .node em { flex-basis: 100%; font: 11px/1.15 var(--lcd); font-style: normal; color: #ffb43a; text-shadow: none; opacity: 0.85; white-space: normal; }
-/* Locked: dimmed contents on an opaque node, so the links behind never show through its text. */
-body.z.lcd .hud-card.tree > .node.off { opacity: 1; }
-body.z.lcd .hud-card.tree > .node.off > * { opacity: 0.5; }
-body.z.lcd .hud-card.tree > .ghost { flex-wrap: wrap; row-gap: 0; display: flex; align-items: center; gap: 8px; border: 1px dashed var(--phos-dim); color: var(--phos); font: 13px/1.1 var(--lcd); text-shadow: var(--glow); }
-body.z.lcd .hud-card.tree > .ghost img { width: 20px; height: 20px; filter: brightness(2.4) contrast(1.1) drop-shadow(0 0 2px rgba(111, 244, 255, 0.6)); }
-body.z.lcd .hud-card.tree > .back { width: auto; }
-body.z.lcd .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
-body.z.lcd .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; filter: drop-shadow(0 0 2px rgba(255, 180, 58, 0.7)); }
-body.z.lcd .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; filter: none; opacity: 0.8; }
-@media (max-height: 560px), (max-width: 820px) {
-  body.z.lcd .hud-card.tree { max-width: none; max-height: calc(40 * var(--vh)); gap: 6px 22px; }
-  body.z.lcd .hud-card.tree > .node { width: 170px; }
-}
-/* Messages: the LCD commands grow upwards with their content, so the messages leave the right edge for the middle,
-   above the selection sheet (upright phones: above the commands, as tall as they may get). */
-body.z.lcd .hud-toasts { right: auto; left: 50%; translate: -50% 0; bottom: 214px; align-items: center; text-align: center; }
-@media (max-height: 560px), (max-width: 820px) { body.z.lcd .hud-toasts { bottom: 136px; } }
-@media (orientation: portrait) and (max-width: 820px) { body.z.lcd .hud-toasts { bottom: calc(calc(30 * var(--vh)) + 150px + env(safe-area-inset-bottom)); } }
-/* Phones on their side: little height, so the sheet keeps to its name and bars and the list scrolls sooner. */
-@media (max-height: 560px) and (orientation: landscape) {
-  body.z.lcd .console > .hud-panel { height: 72px; }
-  body.z.lcd .hud-card { max-height: calc(26 * var(--vh)); }
-  body.z.lcd .hud-toasts { bottom: 110px; }
-}
-
 /* Trial touch controls (« Commandes tactiles »): the marking menu, a ring of the side's own command buttons round the
    finger, the one under it lit. */
 .marking { position: fixed; z-index: 11; width: 0; height: 0; pointer-events: none; }
@@ -1278,15 +1184,6 @@ body.z .marking .cmd { background: var(--screen), #061014; } /* the LCD cells ar
 }
 /* Trial touch controls: the selection panel says each thing once: no « 75 / 75 » under a health bar that shows it. */
 body.tactile .hud-panel .hp + .info { display: none; }
-/* Phones on their side: the commands in rows of four that add columns sideways (scrolling past 64 % of the width), so
-   every command shows (a fifth, Construire, no longer hides below the list's edge); the tree takes the sheet's room. */
-@media (max-height: 560px) and (orientation: landscape) {
-  body.z.lcd .hud-card:not(.tree) { display: grid; grid-auto-flow: column; grid-template-columns: none; grid-template-rows: repeat(4, 26px); grid-auto-columns: minmax(180px, max-content); gap: 2px 4px; max-width: calc(64 * var(--vw)); max-height: none; overflow: auto hidden; }
-  body.z.lcd .hud-card:not(.tree) .cmd { height: 26px; }
-  body.z.lcd .console:has(.hud-card.tree) > .hud-panel { display: none; }
-  body.z.lcd .hud-card.tree { max-width: calc(calc(100 * var(--vw)) - 150px); }
-}
-
 /* Option « Replier les panneaux » (touch screens): idle, the selection sheet and the commands slide down out of sight,
    the minimap drops to the bottom and the console's plate goes; a tab at the bottom brings them back. */
 .console > :is(.hud-panel, .hud-card, .map-slot) { transition: translate 0.3s ease, opacity 0.3s ease; }
@@ -1301,17 +1198,6 @@ body[class] .console.tucked::before, body[class] .console.tucked::after { displa
 }
 .console-tab::before { content: '▲'; }
 body.z .console-tab { border-color: var(--phos, #6ff4ff); color: var(--phos, #6ff4ff); }
-/* Phones on their side, the build tree compact: small nodes in small print, and all the height above the minimap, so
-   the whole tree (Assimilateur, the Centres, Retour) shows in the 390 px instead of its first two rows. */
-@media (max-height: 560px) and (orientation: landscape) {
-  body.z.lcd .hud-card.tree { max-height: calc(calc(100 * var(--vh)) - 92px - env(safe-area-inset-top)); gap: 4px 14px; padding: 6px 8px; }
-  body.z.lcd .hud-card.tree > :is(.node, .ghost) { width: 124px; min-height: 0; padding: 2px 5px; gap: 3px; }
-  body.z.lcd .hud-card.tree > .node span, body.z.lcd .hud-card.tree > .ghost span { font-size: 10px; line-height: 1.05; }
-  body.z.lcd .hud-card.tree > :is(.node, .ghost) :is(small, em) { font-size: 9px; line-height: 1.05; }
-  body.z.lcd .hud-card.tree > :is(.node, .ghost) :is(img, svg) { width: 14px; height: 14px; }
-  body.z.lcd .hud-card.tree > .back { width: auto; }
-}
-
 /* End banner: it says why the match ended, so the messages behind it wait (and the panels' tab with them). Phones: it
    fits between the top bar and the bottom (scrolling if it must), over a darker veil so the console beneath does not
    show through its text. */
@@ -1359,6 +1245,19 @@ body.alt .hud-card .cmd-group .cmd { flex: none; width: 56px; height: 52px; }
 /* The bubble's point, down to the building (an element of its own: the camps' skins clip the card's edges). */
 .bubble-tail.below { border: 10px solid transparent; border-top: 0; border-bottom-color: var(--amber); }
 body.alt .console > .hud-card.bubble.below { translate: -50% 0 !important; }
+/* The panel at the bottom and the bubble rise from the bottom of the screen and sink back there (game/hud-alt.ts
+   slideAlt; the user's choice of 2026-11-29: they came from the middle of the screen). A choice made in the bottom
+   panel sends it down till the selection is clicked again; `.leaving` is the copy of the last panel sinking away. */
+body.alt .console > .hud-card { transition: none; --sink: calc(100% + 24px); }
+body.alt .console > .hud-card.bubble { --sink: calc(calc(100 * var(--vh)) - var(--by, 0px) + 100%); }
+body.alt .console > .hud-card.gone:not(.bubble) { display: none !important; }
+body.alt .console > .hud-card.enter { animation: alt-rise 0.28s ease-out; }
+body.alt .console > .hud-card.leaving { pointer-events: none !important; animation: alt-sink 0.24s ease-in forwards; }
+@keyframes alt-rise { from { transform: translateY(var(--sink)); } }
+@keyframes alt-sink { to { transform: translateY(var(--sink)); } }
+@media (prefers-reduced-motion: reduce) { body.alt .console > .hud-card.enter { animation: none; } body.alt .console > .hud-card.leaving { display: none !important; } }
+/* No columns round the floating panels of the Dieux (backlog 137): they frame the console only. */
+body.alt.dieux .console > .hud-card::before { display: none; }
 .bubble-tail { position: fixed; z-index: 5; width: 0; height: 0; margin-left: -10px; border: 10px solid transparent; border-bottom: 0; border-top-color: var(--amber); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
 /* The build tree, as the Machines' LCD console draws it, in each camp's colours. */
 body.alt .console > .hud-card.tree { display: grid !important; justify-content: start; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; max-height: calc(46 * var(--vh)) !important; overflow: auto; padding: 10px 12px; }
@@ -1380,6 +1279,26 @@ body.alt .hud-card.tree > .back kbd { position: static; }
 body.alt .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
 body.alt .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; }
 body.alt .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.8; }
+/* The Obélisque's own commands in a column right of its build tree (backlog 146), either interface. */
+.hud-card.tree > .side { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, 56px); grid-auto-rows: 52px; gap: 5px; align-content: start; padding-left: 14px; border-left: 1px solid rgba(255, 207, 90, 0.35); }
+.hud-card.tree > .side > .cmd { width: 56px; height: 52px; }
+/* The plain console (not the Machines' LCD one): the Obélisque's tree rises above it from the commands' corner, as
+   wide as it needs and scrolling past its room, with the minimap left clear. */
+body:not(.alt):not(.z) .console > .hud-card.tree { position: absolute; right: 16px; bottom: 12px; z-index: 2; display: grid; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; max-width: calc(calc(100 * var(--vw)) - 270px); max-height: calc(60 * var(--vh)); overflow: auto; padding: 10px 12px; box-sizing: border-box; background: var(--glass, var(--plate)); border: 2px solid var(--edge); border-radius: 10px; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.6); }
+body:not(.alt):not(.z) .hud-card.tree > .node { position: relative; z-index: 1; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: 0 6px; width: 196px; min-height: 36px; padding: 3px 7px; text-align: left; }
+body:not(.alt):not(.z) .hud-card.tree > .node :is(img, svg) { width: 28px; height: 28px; }
+body:not(.alt):not(.z) .hud-card.tree > .node span { display: inline; flex: 1; font-size: 12.5px; letter-spacing: 0; text-transform: none; white-space: normal; }
+body:not(.alt):not(.z) .hud-card.tree > .node kbd { position: static; order: -1; }
+body:not(.alt):not(.z) .hud-card.tree > .node small { position: static; font-size: 10.5px; }
+body:not(.alt):not(.z) .hud-card.tree > .node em { order: 5; flex-basis: 100%; font-size: 10.5px; font-style: normal; color: #ffb43a; text-align: left; white-space: normal; }
+body:not(.alt):not(.z) .hud-card.tree > .node.have > span::after { content: ' ✓'; }
+body:not(.alt):not(.z) .hud-card.tree > .node.off { filter: none; opacity: 1; }
+body:not(.alt):not(.z) .hud-card.tree > .node.off > * { opacity: 0.5; }
+body:not(.alt):not(.z) .hud-card.tree > .ghost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 3px 7px; border: 1px dashed #8a6d38; border-radius: 3px; color: var(--amber); font-size: 12px; }
+body:not(.alt):not(.z) .hud-card.tree > .ghost img { width: 24px; height: 24px; }
+body:not(.alt):not(.z) .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+body:not(.alt):not(.z) .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; }
+body:not(.alt):not(.z) .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.8; }
 /* The top left: the menu, the army and base buttons, the groups; the queues' column below them, down to the minimap. */
 body.alt .tools { top: 8px !important; bottom: auto !important; left: 12px !important; }
 body.alt .tools .tool[data-t="menu"] { position: static !important; }
@@ -1507,3 +1426,27 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
   body.touch:not(.alt) .prod-panel { left: 8px; right: auto; max-width: calc(100 * var(--vw) - 88px); }
   body.touch.gaucher:not(.alt) .prod-panel { left: 80px; } /* past the Machines' wider framed buttons */
 }
+
+/* Chat between players online (game/chatbox.ts): lines over the minimap, at the left, a few seconds each; the line to
+   write in below them. */
+.chat { position: fixed; left: 16px; bottom: calc(196px - var(--trim-top, -9px) + 46px); z-index: 30; width: min(440px, calc(70 * var(--vw))); display: flex; flex-direction: column; gap: 4px; pointer-events: none; zoom: var(--ui-scale, 1); --vw: calc(1vw / var(--ui-scale, 1)); }
+.chat-log, .chat-history { display: flex; flex-direction: column; gap: 2px; }
+.chat-line { overflow-wrap: anywhere; font: 600 15px/1.25 var(--ui); color: #f2efe6; text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.9); overflow-wrap: anywhere; transition: opacity 1s ease; }
+.chat-line.fading { opacity: 0; }
+.chat-line .chat-to { color: #9fe39f; }
+.chat-line.chat-note { color: #ffb347; }
+.chat-history { max-height: 40vh; overflow-y: auto; padding: 6px 8px; background: rgba(4, 10, 20, 0.78); border: 1px solid rgba(111, 211, 255, 0.35); border-radius: 4px; pointer-events: auto; }
+.chat.past .chat-log { display: none; }
+.chat-log .chat-line { overflow: hidden; max-height: 7.5em; } /* six lines at most over the map (a stack of accents cut) */
+.chat-form { display: flex; gap: 4px; pointer-events: auto; }
+.chat-form[hidden] { display: none; }
+.chat-input { flex: 1; min-width: 0; font: 600 15px var(--ui); color: #fff; background: rgba(4, 10, 20, 0.85); border: 1px solid rgba(111, 211, 255, 0.6); border-radius: 3px; padding: 4px 8px; }
+.chat.team .chat-input { border-color: #9fe39f; }
+.chat-form button, .chat-open { font: 700 13px var(--ui); color: #d6ecff; background: rgba(4, 10, 20, 0.85); border: 1px solid rgba(111, 211, 255, 0.45); border-radius: 3px; padding: 2px 8px; cursor: pointer; }
+.chat.team .chat-dest { color: #9fe39f; border-color: #9fe39f; }
+.chat-open { align-self: flex-start; pointer-events: auto; opacity: 0.7; min-height: 28px; }
+@media (max-height: 560px), (max-width: 820px) { .chat { left: 8px; bottom: calc(128px + env(safe-area-inset-bottom)); } }
+body.tactile:not(.lcd) .chat { bottom: calc(250px + env(safe-area-inset-bottom)); }
+/* In a waiting room: in the page's flow, always open, the last lines above the line to write in. */
+.chat.chat-inline { position: static; width: auto; pointer-events: auto; zoom: 1; }
+.chat.chat-inline .chat-history { max-height: 140px; min-height: 48px; }

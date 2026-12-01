@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import BALANCE from '../balance.json';
+import { FP, ticks } from '../sim/fixed';
+import { createMatch } from '../sim/setup';
+import type { Entity, World } from '../sim/world';
+
+// hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
+(globalThis as { window?: unknown }).window ??= { addEventListener() {} };
+const { Hud } = await import('./hud');
+const { buttonsFor, rechargeText } = await import('./hud-card');
+const { secondsLeft } = await import('./hud-panel');
+const { materialisationReady } = await import('./hud-toasts');
+
+const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false) =>
+  buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {} })) as { label: string; icon?: string; type?: string; key: string; recharge?: number; reason?: string; side?: boolean }[];
+const REST = BALANCE.rules.materialisation.cooldown as Record<string, number>;
+
+// Backlog 139: the Obélisque's rest after a materialisation was invisible.
+describe('Matérialisation : sa recharge à l’écran', () => {
+  const world = () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const obs = [0, 1].map((k) => w.spawn('obelisque', 0, (30 + 8 * k) * FP, 30 * FP));
+    return { w, obs };
+  };
+  // Beside the tree (backlog 146): the rest alone, greyed, while it lasts.
+  const label = (w: World, sel: Entity[]) => card(w, sel).find((b) => b.label.startsWith('Matérialiser'))?.label;
+
+  it('le bouton dit les secondes restantes de l’Obélisque prêt le plus tôt', () => {
+    const { w, obs } = world();
+    expect(label(w, obs)).toBeUndefined();
+    obs[0].spellCd.materialisation = w.tick + ticks(42);
+    expect(label(w, [obs[0]])).toBe('Matérialiser (recharge 42 s)');
+    // One of the selection ready: no rest to show.
+    expect(label(w, obs)).toBeUndefined();
+    obs[1].spellCd.materialisation = w.tick + ticks(10) - 3;
+    expect(label(w, obs)).toBe('Matérialiser (recharge 10 s)');
+  });
+
+  // Backlog 146: an Obélisque picked shows its build tree at once, its own commands beside it.
+  it('l’Obélisque sélectionné : son arbre tout de suite, ses commandes à côté', () => {
+    const { w, obs } = world();
+    const bs = card(w, [obs[0]]);
+    const tree = bs.filter((b) => !b.side);
+    const side = bs.filter((b) => b.side);
+    expect(tree.map((b) => b.icon)).toContain('portail');
+    expect(tree.some((b) => b.label === 'Retour')).toBe(false);
+    expect(side.map((b) => b.icon)).toContain('moissonneur');
+    expect(side.some((b) => b.label.startsWith('Rappel'))).toBe(true);
+    // Rappel on R, the Récepteur moved to G (the user's choice, backlog 146); no key pressed twice.
+    expect(side.find((b) => b.label.startsWith('Rappel'))!.key).toBe('R');
+    expect(tree.find((b) => b.icon === 'recepteur')!.key).toBe('G');
+    expect(side.find((b) => b.type?.startsWith('cercle'))!.key).toBe('K');
+    // Every command keeps its own key: none taken away by the tree.
+    expect(bs.filter((b) => !b.key).map((b) => b.label)).toEqual([]);
+    const keys = bs.map((b) => b.key).filter(Boolean);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it('la liste à matérialiser donne la recharge de chaque bâtiment, divisée par deux avec le Cercle', () => {
+    const { w, obs } = world();
+    const listed = [...card(w, obs, 'basic'), ...card(w, obs, 'advanced')].filter((b) => b.icon && !b.side);
+    expect(listed.length).toBeGreaterThan(0);
+    for (const b of listed) expect(b.recharge, b.icon).toBe(REST[b.icon!]);
+    w.players[0].upgrades.cercle = 1;
+    for (const b of card(w, obs, 'basic').filter((b) => b.icon && !b.side)) expect(b.recharge, b.icon).toBe(REST[b.icon!] / 2);
+    expect(rechargeText(17.5)).toBe('↻ recharge 17,5 s');
+    expect(rechargeText(30)).toBe('↻ recharge 30 s');
+  });
+
+  it('une seule alerte « Matérialisation prête » par passage à prêt, pour ses Obélisques seulement', () => {
+    const { w, obs } = world();
+    const foe = w.spawn('obelisque', 1, 60 * FP, 60 * FP);
+    // Two ready on the same tick, one later, the enemy's in between.
+    obs[0].spellCd.materialisation = obs[1].spellCd.materialisation = w.tick + 5;
+    foe.spellCd.materialisation = w.tick + 8;
+    const late = w.tick + 12;
+    const said: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      if (w.tick === 6) obs[0].spellCd.materialisation = late;
+      w.step([]);
+      for (const ev of materialisationReady(w, 0)) {
+        expect(ev).toEqual({ player: 0, kind: 'done', text: 'Matérialisation prête.' });
+        said.push(w.tick);
+      }
+    }
+    expect(said).toEqual([5, 12]);
+  });
+
+  // The game's seconds are TICK_RATE / GAME_SPEED ticks, not ticks(1) (14): a 42 s rest showed 43 s.
+  it('compte les secondes du jeu : une recharge de 42 s affiche 42 s', () => {
+    for (const s of [1, 10, 12.5, 30, 42, 60]) expect(secondsLeft(ticks(s)), String(s)).toBe(Math.ceil(s));
+    expect(secondsLeft(1)).toBe(1);
+  });
+});

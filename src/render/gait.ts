@@ -44,7 +44,7 @@ interface LegIK {
   swing: boolean;
   ready: boolean;
   /** A soft dark disc on the ground under the foot (a child of the view's root), smaller as the foot lifts. */
-  shadow?: Mesh;
+  shadow?: Object3D;
 }
 export const smoothstep = (x: number) => {
   const c = Math.min(1, Math.max(0, x));

@@ -1,4 +1,5 @@
 import Peer, { type DataConnection } from 'peerjs';
+import { CHAT_HEAR, ChatRate, type ChatTo, type ChatWire, cleanChat, readChat } from './chat';
 import { MAP_MAX_CHARS, MAX_MAP_ID } from './mapcheck';
 import { commandOk, MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
@@ -18,10 +19,10 @@ export { commandOk };
 /** The first ticks carry nobody's orders: both sides start them at once. */
 export const START = 4;
 /** The input delay, in ticks, stays within these; it follows the measured round trip. */
-const MIN_DELAY = 2;
-const MAX_DELAY = 15;
+export const MIN_DELAY = 2;
+export const MAX_DELAY = 15;
 /** This page's build: two different ones may not simulate alike, so they never play together. */
-const VERSION = typeof __COMMIT__ === 'string' ? __COMMIT__ : 'dev';
+export const VERSION = typeof __COMMIT__ === 'string' ? __COMMIT__ : 'dev';
 const OTHER_VERSION = 'Votre ami a une autre version du jeu : rechargez la page (tous les deux).';
 /** Room codes avoid letters that read alike (0/O, 1/I/L). */
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -31,9 +32,10 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
  * message, so each side forgets what the other has. `h`/`v`: a state fingerprint. `p`/`q`: ping and its echo.
  * `hi`: who this page is and its build, first thing on every connection. `bye`: leaving the match on purpose. `again`: a rematch
  * asked for; `go`: the host's room for it, once both asked; `went`: the guest's answer; `goOk`: the host has that answer
- * and goes, so the guest goes too (never on silence alone: a cut would leave the two on different pages).
+ * and goes, so the guest goes too (never on silence alone: a cut would leave the two on different pages). `say`: a chat
+ * line (chat.ts), read beside the match, never by the Lockstep.
  */
-export type Message = { t: number; c: Command[]; a: number } | { h: number; v: number } | { p: number; a: number } | { q: number } | { hi: string; v?: string } | { bye: 1 } | { again: 1 } | { go: string } | { went: 1 } | { againOk: 1 } | { nogo: 1 } | { goOk: 1 };
+export type Message = { t: number; c: Command[]; a: number } | { h: number; v: number } | { p: number; a: number } | { q: number } | { hi: string; v?: string } | { bye: 1 } | { away: 0 | 1 } | { again: 1 } | { go: string } | { went: 1 } | { againOk: 1 } | { nogo: 1 } | { goOk: 1 } | ChatWire;
 
 export class Lockstep {
   /** The other side's orders, by tick. */
@@ -53,6 +55,8 @@ export class Lockstep {
   /** Recent round trips, ms. */
   private readonly trips: number[] = [];
   private pinged = -Infinity;
+  /** Our last pings (their times), the only echoes taken. */
+  private readonly pings: number[] = [];
   /** When the other side was last heard from (any message). */
   heard: number;
   /** Ticks between giving an order and carrying it out. */
@@ -61,6 +65,8 @@ export class Lockstep {
   desync: number | null = null;
   /** The other side left the match on purpose. */
   left = false;
+  /** The other side said its page went to the background (a phone locked, another app): it may be suspended a while. */
+  away = false;
 
   /** `player`: 0 hosts the room, 1 joins it. */
   constructor(
@@ -84,8 +90,9 @@ export class Lockstep {
       // Never past what our own orders allow: the other side cannot run a tick before ours for it arrived, so an honest
       // one stays within its delay of `next`; the store is bounded by how far this side has played, not by what came.
       if (!int(t) || t > this.next + WINDOW) return this.reject('tick out of reach', m);
+      // Checked even for a tick already here (a resend): only a well-formed message is a sign of life.
+      if (!Array.isArray(m.c) || m.c.length > MAX_ORDERS || !m.c.every((c) => commandOk(c))) return this.reject('malformed orders', m);
       if (t >= this.missing && !this.theirs.has(t)) {
-        if (!Array.isArray(m.c) || m.c.length > MAX_ORDERS || !m.c.every((c) => commandOk(c))) return this.reject('malformed orders', m);
         // The other side only ever orders its own units.
         this.theirs.set(t, (m.c as Command[]).map((cmd) => ({ ...cmd, player: 1 - this.player })));
         while (this.theirs.has(this.missing)) this.missing++;
@@ -100,7 +107,9 @@ export class Lockstep {
       if (typeof m.p !== 'number' || !Number.isFinite(m.p)) return this.reject('malformed ping', m);
       this.send({ q: m.p });
     } else if ('q' in m) {
-      if (typeof m.q !== 'number') return this.reject('malformed echo', m);
+      // Only the echo of a ping of ours counts: a made-up one would set our orders' delay at will.
+      if (typeof m.q !== 'number' || !this.pings.includes(m.q)) return this.reject('not an echo of ours', m);
+      this.pings.splice(this.pings.indexOf(m.q), 1);
       const trip = this.now() - m.q;
       if (trip >= 0 && trip < 60_000) {
         // Only our own pings come back; a stale one still says the other side is there.
@@ -109,7 +118,8 @@ export class Lockstep {
         // The orders must arrive before their tick comes, a full round trip later at worst: the slowest recent one, plus a tick.
         this.delay = Math.min(MAX_DELAY, Math.max(MIN_DELAY, Math.ceil(Math.max(...this.trips) / 50) + 1));
       }
-    } else if ('bye' in m) this.left = true;
+    } else if (m.bye === 1) this.left = true;
+    else if (m.away === 0 || m.away === 1) this.away = m.away === 1;
     else return this.reject('unknown kind', m);
     // Only a message that checked out counts as a sign of life, and frees what it acknowledges: never past what we
     // have sent, so a wild value cannot empty what is still owed.
@@ -120,7 +130,14 @@ export class Lockstep {
   /** Messages refused so far; only the first few are logged, so a flood cannot fill the console. */
   rejected = 0;
   private reject(why: string, m: unknown): void {
-    if (++this.rejected <= 5) console.warn(`Message ignoré (${why}) :`, JSON.stringify(m)?.slice(0, 200));
+    if (++this.rejected > 5) return;
+    let text = '(illisible)';
+    try {
+      text = JSON.stringify(m)?.slice(0, 200);
+    } catch {
+      // nested too deep to be written out
+    }
+    console.warn(`Message ignoré (${why}) :`, text);
   }
 
   /** The other side's match runs: its first orders came (before, its page may still be loading). */
@@ -200,7 +217,15 @@ export class Lockstep {
     const now = this.now();
     if (now - this.pinged >= 1000) {
       this.pinged = now;
+      this.pings.push(now);
+      if (this.pings.length > MAX_PINGS) this.pings.shift();
       this.send({ p: now, a: this.missing });
+    }
+    // An honest other side confirms our orders within its delay (it cannot play on without them): this many
+    // unconfirmed is a page that never confirms, and resending them all would grow without end. It is taken as gone.
+    if (this.unacked.size > MAX_UNACKED) {
+      this.left = true;
+      return;
     }
     const late = Math.max(250, 1.5 * Math.max(0, ...this.trips));
     for (const [t, u] of this.unacked) if (now - u.at > late) this.resend(t, u, now);
@@ -210,6 +235,7 @@ export class Lockstep {
   reconnected(): void {
     const now = this.now();
     this.heard = now;
+    if (this.unacked.size > MAX_UNACKED) return void (this.left = true); // as in poll: never resent in bulk
     for (const [t, u] of this.unacked) this.resend(t, u, now);
   }
 
@@ -305,7 +331,9 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
   if (!started && !cutSince) return { say: 'loading', left: 0 };
   const since = cutSince || stalledSince;
   const waited = since ? now - since : 0;
-  if (waited < QUIET_MS) return { say: 'nothing', left: 0 };
+  // Unsaid only while the whole trouble is short: a cut found after a wait already said goes on being said.
+  const first = Math.min(cutSince || Infinity, stalledSince || Infinity);
+  if (now - first < QUIET_MS || !since) return { say: 'nothing', left: 0 };
   const left = Math.ceil((FORFEIT_MS - waited) / 1000);
   return { say: left > 0 ? 'waiting' : cutSince ? 'cut-over' : 'forfeit', left };
 }
@@ -313,7 +341,7 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
 /** 'again': the other side wants a rematch; 'go': both do, the detail is the new room. */
 export type NetStatus = 'waiting' | 'connecting' | 'connected' | 'reconnecting' | 'left' | 'error' | 'again' | 'go';
 /** Silence after which the link is taken as cut (each side pings every second, even from a background tab). */
-const SILENCE_MS = 5000;
+export const SILENCE_MS = 5000;
 /** A first connection to a room nobody has opened is tried again for this long. */
 const FIND_MS = 60_000;
 
@@ -322,7 +350,7 @@ const FIND_MS = 60_000;
  * takes the same guest back, the guest calls again; the orders lost meanwhile are sent again. `onStatus` hears every
  * change; 'left' (the other side quit, or another page took its place) and 'error' are final.
  */
-export function connect(player: number, room: string, onStatus: (s: NetStatus, detail?: string) => void): { lock: Lockstep; leave: () => void; again: () => void; lost: () => void } {
+export function connect(player: number, room: string, onStatus: (s: NetStatus, detail?: string) => void): { lock: Lockstep; leave: () => void; again: () => void; lost: () => void; say: (text: string, to: ChatTo) => boolean; onSay: (from: number, text: string, to: ChatTo) => void } {
   let conn: DataConnection | null = null;
   const lock = new Lockstep(player, (m) => {
     sendOn(conn, m);
@@ -372,16 +400,29 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     if (calling && calling !== conn) calling.close();
     attach((calling = peer.connect(peerId(room), { reliable: true, serialization: 'json' })));
   };
+  /** The other page's address at the introduction server, and what the server says of it once the channel is lost. */
+  let theirId = '';
+  const absent = new Absence();
+  let probed = -Infinity;
+  /** The other side's chat lines, held to CHAT_HEAR whatever its page sends. */
+  const heard = new ChatRate(CHAT_HEAR);
+  // A channel closing proves nothing of who closed it (our own silence watch does too): only the goodbye, PeerJS's LEAVE
+  // and the server's word on the other page (Absence) tell a leaving.
   const drop = (c: DataConnection) => {
     if (c !== conn) return;
     conn = null;
     c.close();
+    // The guest answered the host's rematch room and the channel went: the host has left for it (its go-ahead lost).
+    if (taken && !gone) return goNow();
     set('reconnecting');
   };
   const attach = (c: DataConnection) => {
     if (player === 0 && them === null) knocked ||= performance.now();
     c.on('open', () => sendOn(c, { hi: me, v: VERSION } satisfies Message));
+    const rate = new Rate();
     c.on('data', (d) => {
+      // A flood: the channel goes (an honest page sends a few dozen messages a second).
+      if (rate.over(performance.now())) return c === conn ? drop(c) : c.close();
       if (!isRecord(d)) return;
       const m = d;
       if ('hi' in m) {
@@ -399,7 +440,10 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         them = m.hi as string;
         if (conn && conn !== c) conn.close();
         conn = c;
+        theirId = c.peer;
+        absent.back();
         lock.reconnected();
+        sendOn(c, { away: awayNow() } satisfies Message);
         set('connected');
       } else if (c !== conn) return;
       else if ('again' in m) {
@@ -423,6 +467,10 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         taken = '';
         again.lost();
         onStatus('left');
+      } else if ('say' in m) {
+        // A duel has no allies: only a line to everybody is shown, from the other side.
+        const line = readChat(m);
+        if (line?.to === 'all' && line.from === undefined && heard.take(performance.now())) out.onSay(1 - player, line.text, 'all');
       } else {
         lock.receive(m);
         if (lock.left && !gone) set('left', "L'adversaire a quitté la partie.");
@@ -440,6 +488,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       missingAt = performance.now();
       set('connecting', "L'hôte n'est pas encore là, nouvel essai…");
     }
+    // In the match, the channel lost, and the server no longer knows the other page: closed, not cut off (Absence).
+    else if (e.type === 'peer-unavailable' && !conn && absent.missing(performance.now(), lock.away)) set('left', "L'adversaire a fermé la partie.");
     // Anything else (the introduction server unreachable, a call that failed): the watch below tries again.
   });
   if (player === 0) peer.on('connection', attach);
@@ -449,6 +499,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     gone = true;
     onStatus('go', taken);
   };
+  const quiet = new Quiet();
+  const unwatch = watchAway((away) => sendOn(conn, { away } satisfies Message));
   const stop = every(250, () => {
     // The guest: no go-ahead in time, the host has given up (its `nogo` lost): no rematch, we stay.
     if (taken && !gone && performance.now() - takenAt > GUEST_WAITS_MS) {
@@ -458,14 +510,20 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     }
     if (status === 'left' || status === 'error') return stop();
     if (peer.disconnected && !peer.destroyed) peer.reconnect();
-    if (conn && performance.now() - lock.heard > SILENCE_MS) drop(conn);
+    if (conn && quiet.cut(lock.heard, performance.now())) drop(conn);
     if (!conn && player === 1 && peer.open && performance.now() - dialed > 3000) dial();
+    // The host has nobody to call: it asks for the guest's page (the guest's own calls ask for the host's).
+    if (!conn && player === 0 && theirId && performance.now() - probed > PROBE_MS) {
+      probed = performance.now();
+      probe(peer, theirId, () => absent.back());
+    }
     // Never connected after a while of calling, or of a guest knocking: the network is in the way.
     if (them === null && !blamed && ((player === 1 && peer.open && blamesNetwork(performance.now(), began, missingAt)) || (player === 0 && knocked && performance.now() - knocked > DIRECT_MS))) {
       blamed = true;
       set(player === 0 ? 'waiting' : 'connecting', NO_DIRECT);
     }
     if (conn) lock.poll();
+    if (lock.left && !gone) set('left', "L'adversaire ne répond plus correctement.");
     askSent.poll();
     // The guest never said it was on its way: no rematch (it is taken as gone), and it is told, should it come back.
     if (goSent.poll() === 'expired') {
@@ -474,8 +532,18 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       onStatus('left');
     }
   });
-  return {
+  const out = {
     lock,
+    /** A chat line to the other side (none to allies: a duel has none). */
+    /** False when nothing went: no link, or to allies. */
+    say: (text: string, to: ChatTo) => {
+      const say = cleanChat(text);
+      if (!say || to !== 'all' || !conn?.open) return false;
+      sendOn(conn, { say, to } satisfies Message);
+      return true;
+    },
+    /** Set by the game: a chat line came. */
+    onSay: (_from: number, _text: string, _to: ChatTo) => {},
     /** Leaving on purpose: the other side is told at once. */
     again: () => {
       askSent.start();
@@ -486,10 +554,12 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     leave: () => {
       // Not to a side that has already gone: its channel is closing.
       if (status !== 'left') sendOn(conn, { bye: 1 } satisfies Message);
+      unwatch();
       stop();
-      peer.destroy();
+      farewell([conn], peer);
     },
   };
+  return out;
 }
 
 /**
@@ -550,6 +620,127 @@ const peerId = (room: string) => `xcraft-game-${room}`;
 
 /** How far ahead of the first missing tick the other side's orders may be: its delay, plus what loss may leave out. */
 const WINDOW = 8 * MAX_DELAY;
+/** Our orders left unconfirmed past this many ticks' worth: the other side is not playing honestly (Lockstep.poll). */
+export const MAX_UNACKED = 2 * WINDOW;
+/** Our pings remembered, for their echoes: a minute's worth (an echo older than that is not taken anyway). */
+export const MAX_PINGS = 64;
+
+/**
+ * A page closed (or killed) says nothing: its goodbye rarely gets out. What tells it from a network cut is the
+ * introduction server: a closed page's link to it closes at once, so the server no longer knows it, while a page that
+ * only lost the network is still listed for a while and comes back. Once our channel is lost, the page is asked for
+ * (`probe`); the server's « no such page », again ABSENT_MS or more after its first, and the page not back: it left.
+ */
+// Long enough for a page only suspended a moment (a phone locked, another app in front) whose link to the server
+// closed with it, to be back: a tab really closed is still found gone well within the minute a cut is given.
+export const ABSENT_MS = 20_000;
+/**
+ * A page that said it went to the background (`away`) may be suspended, its link to the server closed with it: it is
+ * given the whole minute a cut is given before its absence counts as leaving.
+ */
+export const AWAY_MS = 60_000;
+/**
+ * Tells the other side(s) when this page goes to the background or comes back (`send`): a phone locked or another app
+ * in front may suspend the page, which then says nothing. Returns the stop.
+ */
+/** Whether this page is in the background now (said again on each new link: a word sent while it was cut is lost). */
+export const awayNow = (): 0 | 1 => (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 1 : 0);
+export function watchAway(send: (away: 0 | 1) => void): () => void {
+  if (typeof document === 'undefined') return () => {};
+  const tell = () => send(awayNow());
+  document.addEventListener('visibilitychange', tell);
+  return () => document.removeEventListener('visibilitychange', tell);
+}
+export const PROBE_MS = 3000;
+export class Absence {
+  private since = 0;
+  /** The server says the page is not there: true once it has said so for long enough. */
+  missing(now: number, away = false): boolean {
+    this.since ||= now;
+    return now - this.since >= (away ? AWAY_MS : ABSENT_MS);
+  }
+  /** The page is back (or its channel is). */
+  back(): void {
+    this.since = 0;
+  }
+}
+/** Asks the introduction server for a page: a call that, should it open (the page is there after all), is closed at once. */
+export function probe(peer: Peer, id: string, there: () => void): void {
+  if (!peer.open || peer.destroyed) return;
+  const p = peer.connect(id, { reliable: true, serialization: 'json' });
+  p.on('open', () => {
+    there();
+    p.close();
+  });
+  setTimeout(() => p.close(), 8000);
+}
+
+/**
+ * Leaving: the goodbye just sent must get out, though the page may be closing. Three ways, any one is enough: the
+ * goodbye itself; the channel closed the gentle way (what is waiting goes first, and the other side sees the closing);
+ * and a word through the introduction server (PeerJS's own LEAVE, which closes the channel on the other side). The
+ * rest goes a moment later: destroying everything at once often took the goodbye with it.
+ */
+export function farewell(channels: Iterable<DataConnection | null>, peer: Peer): void {
+  for (const c of channels) {
+    if (!c) continue;
+    try {
+      (peer as unknown as { socket?: { send: (m: unknown) => void } }).socket?.send({ type: 'LEAVE', dst: c.peer });
+      c.dataChannel?.close();
+    } catch {
+      // already closing
+    }
+  }
+  setTimeout(() => peer.destroy(), 200);
+}
+
+/** Messages one side may send in a second: far above an honest page's (a few dozen). */
+const MAX_RATE = 400;
+/** Counts a channel's messages by the second: true once it floods. */
+export class Rate {
+  private since = -Infinity;
+  private n = 0;
+  over(now: number): boolean {
+    if (now - this.since >= 1000) {
+      this.since = now;
+      this.n = 0;
+    }
+    return ++this.n > MAX_RATE;
+  }
+}
+
+/**
+ * A deadline on the other side, decided twice. Time is counted as it passes (a slow watch stretches nothing), but a
+ * page held up itself (a loaded machine, a frozen tab) finds what came meanwhile only once it runs again, and its
+ * watches piled up meanwhile may run in a row before any message is read. So the watch that first finds the deadline
+ * passed only notes it; one coming CONFIRM_MS later or more, the deadline still passed, decides. In between, the
+ * messages waiting are read, and call it off.
+ */
+export const CONFIRM_MS = 1000;
+export class Twice {
+  private noted = NaN;
+  private wait = CONFIRM_MS;
+  /**
+   * Called at each watch: `due`, the deadline is passed as things stand. True once that is confirmed, `confirm` ms
+   * (as asked by the watch that noted it) or more later.
+   */
+  sure(due: boolean, now: number, confirm = CONFIRM_MS): boolean {
+    if (!due) this.noted = NaN;
+    else if (Number.isNaN(this.noted)) {
+      this.noted = now;
+      this.wait = confirm;
+    } else return now - this.noted >= this.wait;
+    return false;
+  }
+}
+/** The watch on the other side's silence: a link is cut after SILENCE_MS without a word, decided twice. */
+export class Quiet {
+  private readonly twice = new Twice();
+  /** Called at each watch, with when the other side was last heard. */
+  cut(heard: number, now: number): boolean {
+    return this.twice.sure(now - heard > SILENCE_MS, now);
+  }
+}
 /** Orders in one tick: well above anything a player can give. */
 const MAX_ORDERS = 64;
 
@@ -576,19 +767,20 @@ export function carteParts(text: string): { carte: string; part: number; parts: 
   return pieces.map((carte, part) => ({ carte, part, parts: pieces.length }));
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-const int = (v: unknown): v is number => Number.isSafeInteger(v);
+export const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+export const int = (v: unknown): v is number => Number.isSafeInteger(v);
 /** A waiting room's message: factions, maps and planets are plain ids (they go into the match's address). */
 export function lobbyOk(m: Record<string, unknown>): m is LobbyMessage {
   const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
   const setupOk = (s: unknown) => isRecord(s) && Array.isArray(s.camps) && s.camps.length === 2 && s.camps.every(id) && id(s.map) && id(s.biome) && (s.print === undefined || (typeof s.print === 'string' && /^[0-9a-f]{8}$/.test(s.print)));
   // An imported map's file travels as text, checked by the guest like any map from outside (mapcheck.ts).
   if ('carte' in m) return typeof m.carte === 'string' && m.carte.length <= CARTE_PART && int(m.parts) && m.parts >= 1 && m.parts <= MAX_PARTS && int(m.part) && m.part >= 0 && m.part < m.parts;
+  if ('say' in m) return readChat(m)?.to === 'all' && m.from === undefined;
   return 'setup' in m ? setupOk(m.setup) : 'go' in m ? setupOk(m.go) && int(m.id) : 'camp' in m ? id(m.camp) : 'went' in m ? int(m.went) : 'goOk' in m ? int(m.goOk) : false;
 }
 
 /** Sends only on a channel still open: some browsers (Safari) throw, uncaught, on one closing. */
-function sendOn(c: DataConnection | null, m: unknown): void {
+export function sendOn(c: DataConnection | null, m: unknown): void {
   if (!c?.open || c.dataChannel?.readyState !== 'open') return;
   try {
     c.send(m);
@@ -610,10 +802,10 @@ export function newRoom(): string {
   return code;
 }
 
-/** A room code read from what the friend sent: the code itself, or the whole link. Null if neither. */
-export function readRoom(text: string): string | null {
+/** A room code read from what the friend sent: the code itself, or the whole link (a duel's `ami=`, or a group game's `groupe=`). Null if neither. */
+export function readRoom(text: string, kind: 'AMI' | 'GROUPE' = 'AMI'): string | null {
   const t = text.trim().toUpperCase();
-  const m = /[?&]AMI=([A-Z0-9]{6})\b/.exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
+  const m = new RegExp(`[?&]${kind}=([A-Z0-9]{6})\\b`).exec(t) ?? /^([A-Z0-9]{6})$/.exec(t);
   return m && [...m[1]].every((c) => ALPHABET.includes(c)) ? m[1] : null;
 }
 
@@ -626,7 +818,7 @@ export interface LobbySetup {
   print?: string;
 }
 /** The host owns the setup and sends it whole on every change; the guest only says its faction; `go` starts the match, with the setup both pages load. */
-type LobbyMessage = { setup: LobbySetup } | { carte: string; part: number; parts: number } | { camp: string } | { go: LobbySetup; id: number } | { went: number } | { goOk: number } | { v: string };
+type LobbyMessage = ChatWire | { setup: LobbySetup } | { carte: string; part: number; parts: number } | { camp: string } | { go: LobbySetup; id: number } | { went: number } | { goOk: number } | { v: string };
 /** 'trouble': not working yet but still trying (the detail says why); 'error': given up. */
 export type LobbyStatus = 'waiting' | 'here' | 'gone' | 'trouble' | 'error';
 /**
@@ -634,7 +826,7 @@ export type LobbyStatus = 'waiting' | 'here' | 'gone' | 'trouble' | 'error';
  * networks (a strict firewall, a box that will not loop back) never let that through, and the browser just keeps
  * checking without ever failing: said after this long.
  */
-const DIRECT_MS = 15_000;
+export const DIRECT_MS = 15_000;
 export const NO_DIRECT = "La connexion directe entre vos deux navigateurs n'aboutit pas : un réseau ou un pare-feu la bloque sans doute. Essayez un autre réseau (le partage de connexion d'un téléphone, par exemple), puis Réessayer.";
 /** A guest calling a room nobody has opened (yet): most often a code mistyped, never the network. */
 const NO_ROOM_YET = 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code (ou attendez que votre ami ouvre le sien). Nouvel essai…';
@@ -643,7 +835,7 @@ const NO_ROOM_YET = 'Aucun salon ouvert avec ce code pour l’instant : vérifie
 export function blamesNetwork(now: number, began: number, missingAt: number): boolean {
   return now - Math.max(began, missingAt) > DIRECT_MS;
 }
-const NO_SERVER = 'Serveur de mise en relation injoignable, nouvel essai…';
+export const NO_SERVER = 'Serveur de mise en relation injoignable, nouvel essai…';
 
 /**
  * The waiting room, on the title screen: the host opens it, the guest comes in by the link or the code. The guest

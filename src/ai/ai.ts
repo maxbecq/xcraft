@@ -1,4 +1,4 @@
-import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, CLASSES, DEFS, FACTIONS, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
 import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
@@ -76,22 +76,20 @@ const NATURAL_RESERVE = 400;
  */
 const SCOUT: 'none' | 'worker' | 'spy' = 'worker';
 const SCOUT_FIRST = 1.5;
-/** The wave's power against its peak: it holds below WAVE_SCARED, fights on again above WAVE_BRAVE; from minute WAVE_TO_THE_END it fights to the end. */
-const WAVE_SCARED = 0.75;
-const WAVE_BRAVE = 0.9;
-const WAVE_TO_THE_END = 15;
-/** After a wave beaten (result below 0.8): the next one only 1.33 times as strong, for twice WAVE_REST seconds. */
-const WAVE_REST = 120;
 /** Minutes the read the army's shares follow is kept (scout). */
 const COUNTER_LOCK = 8;
 /** Research costs at most half the bank, or this much (research). */
 const TECH_FLOOR = 600;
 const SCOUT_EVERY = 2.5;
+/** Workers mining far from every base before soldiers guard them, and soldiers at most for it. */
+const REMOTE_MINERS = 3;
+const ESCORTS = 4;
 const SCOUT_STOP = 60;
 /** Spies that tour in the 'spy' variant. */
 const SPIES = ['zespion', 'espion', 'corbeau'];
 /** Each team's target base (building id, by team), shared by its AIs (by world). */
-const focuses = new WeakMap<World, Map<number, number>>();
+// Global key: two copies of this module (a frozen AI against a candidate in the measures) share their team's target.
+const focuses: WeakMap<World, Map<number, number>> = ((globalThis as Record<symbol, unknown>)[Symbol.for('xcraft.ai.focus')] ??= new WeakMap()) as WeakMap<World, Map<number, number>>;
 export const teamFocus = (w: World) => focuses.get(w) ?? focuses.set(w, new Map()).get(w)!;
 /**
  * Extra cost of an enemy another team already targets (free-for-all), worth 30 tiles of road: without it, the
@@ -99,6 +97,19 @@ export const teamFocus = (w: World) => focuses.get(w) ?? focuses.set(w, new Map(
  * and the two others are left alone.
  */
 const GANG_UP = (30 * FP) / 20;
+/**
+ * The AI's own settings the local search plays with (scripts/arena.test.ts, ARENA_SET), by camp: none is a balance
+ * number.
+ * - waveScared, waveBrave, waveToTheEnd: the wave's power against its peak: it holds below waveScared, fights on again
+ *   above waveBrave; from minute waveToTheEnd it fights to the end (watch).
+ * - waveRest: after a wave beaten (result below 0.8), the next one only 1.33 times as strong, for twice as many seconds.
+ * - rejoin: reinforcements for a wave out leave home this many at a time (fewer only when nothing more will come).
+ * - stray: wave members farther than this from the wave's body, and behind it, join the body before the target (tiles).
+ * - gangUp: GANG_UP's share (1: as it is).
+ */
+export interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number }
+const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15, waveRest: 120, rejoin: 4, stray: 12, gangUp: 1 };
+export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS } };
 /**
  * Isdaris extensions the AI researches, in order: ground vehicles, druides, then flyers. Each waits for its host,
  * so the Laboratoire (Portail) comes first until the Psycho-assembleur stands, whose vehicles then go first.
@@ -180,7 +191,14 @@ export class AI {
   /** When an armed enemy flyer was last seen. */
   private airSeen = 0;
   /** Soldiers sent in the current attack wave. */
+  private readonly k: Knobs;
   private wave = new Set<number>();
+  /** Soldiers guarding the workers that mine far from every base (escort). */
+  private guards = new Set<number>();
+  /** Armed foes raiding the base last turn (a scout alone is none): no escort goes out meanwhile. */
+  private raided = false;
+  /** The enemy gun between our idle workers and the fields left (backlog 136), the waves' target until it falls. */
+  private blocker: number | undefined;
   /** Isdaris: a Couloir temporel asked for, the reinforcements to send through once it is open (until `until`). */
   private couloirRun: { gate: number; ids: number[]; until: number } | null = null;
   /** Enemy fighters and armed buildings we have seen: hp and shields, damage per second, as last seen. */
@@ -278,6 +296,7 @@ export class AI {
    */
   constructor(private readonly world: World, readonly player: number, private plan: Plan = BIOBALL, level = 'normal', opts: { seed?: number; strategy?: string; strategies?: boolean; legacy?: boolean; doctrine?: Doctrine } = {}) {
     this.faction = FACTIONS[world.players[player].faction];
+    this.k = KNOBS[world.players[player].faction];
     const faction = world.players[player].faction;
     const seed = opts.seed ?? hash(world.players.map((p) => p.faction).join(','), world.map.width, world.map.height);
     const legacy = opts.legacy ?? !(opts.strategies || opts.strategy || ON_BY_DEFAULT.includes(faction));
@@ -434,6 +453,8 @@ export class AI {
     this.godsJoin(ctx);
     this.summon(ctx);
     this.watch(ctx);
+    // Before muster: the escorts are kept out of the waves (danger: as muster found it last turn).
+    this.escort(ctx);
     this.muster(ctx);
     this.cast(ctx);
     this.withdraw(ctx);
@@ -693,7 +714,12 @@ export class AI {
         continue;
       }
       if (s.order) continue;
-      const f = this.closestField(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s));
+      // None left by a base: the nearest safe one anywhere, mined from afar until a base rises by it (backlog 136:
+      // 24 to 39 workers idle while 90 fields stood elsewhere on the map, no income for the next base).
+      const open = (e: Entity) => e.amount > 0 && !this.failed.get(s.id)?.has(e.id);
+      const f = this.closestField(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s)) ?? this.closestField(s, [], (e) => open(e) && !guarded(e, s));
+      // Every field left behind a gun: the waves go for the gun nearest home first, to open a road (enemyTarget).
+      if (!f && this.blocker === undefined && w0.listed().fields.some((e) => e.amount > 0)) this.blocker = this.nearestGun(ctx.home);
       if (f) ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: f.x, y: f.y, target: f.id });
     }
 
@@ -862,7 +888,7 @@ export class AI {
     // Yggdrasill protecteurs) and into bases, sooner.
     const rich = !!f.gods && p.minerals > 800;
     const defenses = f.defense ? (minute > 6 || this.braced ? 1 : 0) + (minute > 11 ? 1 : 0) + antiAir + (rich ? Math.min(3, Math.floor(minute / 4) + Math.floor(p.minerals / 800)) : 0) : 0;
-    if (f.detector && count(f.detector) < detectors && !building(f.detector)) wants.push(f.detector);
+    if (f.detector && count(f.detector) < detectors && !building(f.detector) && !w.lacks(this.player, f.detector)) wants.push(f.detector);
     // The second production building, for heavier units, only with resources to spare: its units cost
     // more for their strength than the gateway's (an early one cost the Isdaris AI most of its games).
     // Humans: the Créaturium mid-game (energy is kept for it), its saurians outlasting the Isdaris infantry.
@@ -879,9 +905,12 @@ export class AI {
     this.fielded ||= !!techDef && mine.some((u) => techDef.trains!.includes(u.type));
     // Its first unit unlocked: the tech building trains it before researching anything else (the Balise held it a minute).
     const firstTech = f === FACTIONS.isdaris && unlocked.length > 0 && !this.fielded;
-    const nextExtension = EXTENSIONS.find((x) => buildings.some((b) => (b.def as BuildingDef).researches?.includes(x) && b.buildLeft === 0 && w.researchable(this.player, x, b)) && !w.hasExt(this.player, x) && !buildings.some((b) => b.queue.includes(x)) && !(firstTech && techDef!.researches?.includes(x)));
+    // With two bases, the Balise first on the Psycho-assembleur: its Espions open the Couloir temporel to the front (QA
+    // 0.9.196: after the Assembleur, the second Espion came at 25 minutes or never, and no corridor in 15 games).
+    const extensions = bases >= 2 ? ['balise', ...EXTENSIONS.filter((x) => x !== 'balise')] : EXTENSIONS;
+    const nextExtension = extensions.find((x) => buildings.some((b) => (b.def as BuildingDef).researches?.includes(x) && b.buildLeft === 0 && w.researchable(this.player, x, b)) && !w.hasExt(this.player, x) && !buildings.some((b) => b.queue.includes(x)) && !(firstTech && techDef!.researches?.includes(x)));
     // Z: a Tourelle needs a Pod too, so only with minerals to spare.
-    if (f.defense && count(f.defense) < defenses && !building(f.defense) && !(f === FACTIONS.z && ctx.minerals < 500)) wants.push(f.defense);
+    if (f.defense && count(f.defense) < defenses && !building(f.defense) && !w.lacks(this.player, f.defense) && !(f === FACTIONS.z && ctx.minerals < 500)) wants.push(f.defense);
     // Late buildings (Marché, Alchimisterie, Orbe de commandement), one each, once their time has come.
     // One that needs the tech building waits for its first unit (the Orbe de commandement took all the energy of the first Discobole).
     for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= from && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
@@ -927,6 +956,11 @@ export class AI {
     const workersFor = this.strategy.family ? OPENING_WORKERS[this.strategy.family] : Infinity;
     const left = this.mineralsLeft(buildings);
     const low = councils >= 2 && !this.easy && this.doctrine !== LEGACY && left < RESERVE_LOW * pace;
+    // The bases running dry, past the opening, whatever the doctrine and the bases held (a natural lost counts too): the
+    // next base comes first and is saved for (the Humains held one base, its last fields going, and put their minerals
+    // into units and a tower ahead of the Conseil until it was dry, 34 workers idle: backlog 136).
+    // A base standing only: none at all is a headquarters to raise again (noHq), not an expansion.
+    const dry = !this.easy && minute >= firstAt + NATURAL_SAVING && left < RESERVE_LOW * pace && buildings.some((b) => this.isBase(b) && b.buildLeft === 0);
     // The Humains' old AI (LEGACY) keeps its ways here and in the rules below (flyers guessed, detection, workers moved,
     // research cap, reserves, natural's reserve and workers): with them it won 39 to 42 games in 96 against the 0.9.147
     // AI, 47 without.
@@ -934,12 +968,19 @@ export class AI {
     // With fewer workers than planned too once the bases are mined out (raided, supply full: none could come, and
     // the last fields were at the expansion).
     // The natural at its minute whatever the workers (an opening); the bases after it with the plan's workers.
-    const expand = allowed(outpost) && councils < MAX_BASES && (councils < 2 || serfs.length >= this.plan.serfs || rich || this.fieldsNear(buildings) < 3) && due && !!this.spot(outpost, home);
+    // Bases mined out leave the count (the four of a long game, all dry, kept it from a fifth while 90 fields stood
+    // elsewhere on the map: backlog 136).
+    const spent = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0 && this.fieldsLeft(b) === 0).length;
+    const wanted = allowed(outpost) && councils - spent < MAX_BASES && (councils < 2 || serfs.length >= this.plan.serfs || rich || this.fieldsNear(buildings) < 3) && due;
+    const expand = wanted && !!this.spot(outpost, home);
+    // Due but no site out of the enemy's guns (a Z Assimilateur on the natural's well: the Humains held one base, 34
+    // workers, until it was dry, backlog 136): the waves go for the gun nearest home first (enemyTarget).
+    if (wanted && !expand && !this.easy && this.doctrine !== LEGACY && this.blocker === undefined) this.blocker = this.nearestGun(home);
     // Humans with energy unspent (up to 966 in the games of 23/11, no Soigneur): the Alchimisterie now, for them.
     if (f === FACTIONS.humains && !this.easy && p.energy >= 400 && count('alchimisterie') === 0 && !building('alchimisterie') && !w.lacks(this.player, 'alchimisterie')) wants.push('alchimisterie');
     // In its opening's window, the natural comes before the other buildings, supply short aside (the Humains' casernes
     // and Greniers took the bank first: their Conseil came at 7:01, the window's end).
-    if (expand) wants.splice((councils < 2 && minute < firstAt + NATURAL_SAVING) || low ? (supplyShort ? wants.indexOf(f.supply) + 1 : 0) : wants.length, 0, outpost);
+    if (expand) wants.splice((councils < 2 && minute < firstAt + NATURAL_SAVING) || low || dry ? (supplyShort ? wants.indexOf(f.supply) + 1 : 0) : wants.length, 0, outpost);
     // Save up for the expansion once the base is defended.
     // Only while minerals come in: with none, the units stayed home for an expansion it could never pay.
     // No base at all, a worker to raise it or a site rising by itself (a Conseil's site with its last serf killed never
@@ -956,12 +997,13 @@ export class AI {
     // In the opening's window, from six soldiers at home (out of a raid).
     // Not the Isdaris: their natural, 1 330 by robot, held the Portails at six Créatures from 3:00, and the Humains' first
     // raid at 3:30 (a dozen Auxiliaires and Légionnaires) razed them on Origine désert, 1 win in 16; training on, 15.
-    const saving = (expand && army.filter((u) => !this.wave.has(u.id)).length >= (opened && !this.homeThreat ? (f === FACTIONS.isdaris ? Infinity : 6) : 8) && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (noHq && allowed(f.hq) && ctx.minerals < (DEFS[f.hq] as BuildingDef).cost.minerals && w.tick - this.lastIncome < ticks(60) && this.fieldsNear(buildings) > 0) || (allowed(f.hq) && !this.settled(home) && (this.raisers > 0 || buildings.some((b) => kin(b, f.hq) && b.buildLeft > 0 && ((b.def as BuildingDef).absorbs || (b.def as BuildingDef).warp))) && (building(f.hq) || (this.rebuildable && !!this.spot(f.hq, home))));
+    // The bases running dry: saved for while minerals still come in, whatever the army at home.
+    const saving = (expand && dry && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (expand && army.filter((u) => !this.wave.has(u.id)).length >= (opened && !this.homeThreat ? (f === FACTIONS.isdaris ? Infinity : 6) : 8) && ctx.minerals < outpostPrice && w.tick - this.lastIncome < ticks(60)) || (noHq && allowed(f.hq) && ctx.minerals < (DEFS[f.hq] as BuildingDef).cost.minerals && w.tick - this.lastIncome < ticks(60) && this.fieldsNear(buildings) > 0) || (allowed(f.hq) && !this.settled(home) && (this.raisers > 0 || buildings.some((b) => kin(b, f.hq) && b.buildLeft > 0 && ((b.def as BuildingDef).absorbs || (b.def as BuildingDef).warp))) && (building(f.hq) || (this.rebuildable && !!this.spot(f.hq, home))));
     // Saving for the expansion: no production building for floating minerals (the Isdaris spent 1 150 on a fifth Portail
     // at 7:17, their natural, 1 330 by robot, never came and their main ran dry at 8:00, the game lost).
     // Not the Z: their third Plate-forme so held, they fell from 53 to 45 wins in 96 against the 0.9.147 AI.
     if (saving && expand && floatBarracks && f !== FACTIONS.z && wants.includes(f.barracks)) wants.splice(wants.indexOf(f.barracks), 1);
-    return { wants, supplyShort, building, moreEnergy, techWanted, techDef, techUp, unlocked, firstTech, nextExtension, outpost, saving, opening: expand && opened };
+    return { wants, supplyShort, building, moreEnergy, techWanted, techDef, techUp, unlocked, firstTech, nextExtension, outpost, saving, opening: expand && (opened || dry) };
   }
 
   /** Energy (and minerals) kept back from cheaper spending for the tech, its units and the next research. */
@@ -1304,15 +1346,17 @@ export class AI {
       // (Scarabée, Isdaris Espion and Voyageur).
       const own = (u: string) => mine.filter((o) => o.type === u).length;
       // The Isdaris Drone protecteur (its aura takes 2 from every blow within 4) one for every eight soldiers.
-      const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && w.level(this.player, 'couloir') ? 2 : 1);
+      const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length >= 2 ? 2 : 1);
       const trains = ((t.def as BuildingDef).trains ?? []).filter((u) => !w.lacks(this.player, u, undefined, t) && ((DEFS[u] as UnitDef).attack || own(u) < unarmed(u)) && (t.type === f.tech || own(u) < 3));
+      // Its two Espions first once a second base stands (the Couloir temporel, above).
+      const corridor = (u: string) => abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && own(u) < unarmed(u);
       const antiAirTrains = trains.filter((u) => (DEFS[u] as UnitDef).attack && reaches((DEFS[u] as UnitDef).attack!, true));
       const pays = (u: string) => ctx.minerals - ctx.keep >= (DEFS[u] as UnitDef).cost.minerals && ctx.energy >= (DEFS[u] as UnitDef).cost.energy && (DEFS[u] as UnitDef).supply <= this.room(ctx);
       // Against flyers, what shoots them if one can be paid, else what can (the last Créaturium waited for an
       // Ankylosaure it could not pay, its Plésiosaure left out).
       // (while minerals come in, it waits for the anti-air unit, as before).
       // Not for supply: minerals coming in free none.
-      const order = (this.enemyAir && antiAirTrains.length && (antiAirTrains.some(pays) || (w.tick - this.lastIncome < ticks(60) && antiAirTrains.some((u) => (DEFS[u] as UnitDef).supply <= this.room(ctx)))) ? antiAirTrains : trains).slice().sort((a, b) => own(a) - own(b));
+      const order = (this.enemyAir && antiAirTrains.length && (antiAirTrains.some(pays) || (w.tick - this.lastIncome < ticks(60) && antiAirTrains.some((u) => (DEFS[u] as UnitDef).supply <= this.room(ctx)))) ? antiAirTrains : trains).slice().sort((a, b) => Number(corridor(b)) - Number(corridor(a)) || own(a) - own(b));
       // The tech building waits for the energy of a unit it has none of, its minerals there, rather than train another
       // of the cheaper ones (the Ankylosaure, 390, never came: a Plésiosaure, 225, left each time the energy got there).
       const first = order.find((u) => (DEFS[u] as UnitDef).attack);
@@ -1370,7 +1414,9 @@ export class AI {
         if (weapon) this.trained++;
         continue;
       }
-      ctx.out.push({ player: this.player, kind: 'train', ids: [c.id], type, weapon });
+      // A unit its building cannot train yet (a Soigneur before the Alchimisterie) is not asked for: the simulation refused
+      // it every think (QA 0.9.196: 1 116 « Requiert : Alchimisterie »). The turn goes on as before, its budget kept for it.
+      if (!w.lacks(this.player, type, undefined, c)) ctx.out.push({ player: this.player, kind: 'train', ids: [c.id], type, weapon });
       ctx.minerals -= cost.minerals;
       ctx.energy -= cost.energy;
       this.trained++;
@@ -1406,7 +1452,9 @@ export class AI {
 
     // Z Centre K: kits on socles of the army (Détection against invisible enemies, Auto-réparateur on evolved socles,
     // one Balise offensive), and the Canon IEM at the costliest enemy machine in sight.
-    const centrek = buildings.find((b) => b.type === 'centrek' && b.buildLeft === 0);
+    // Off its creep (its Pod or Intelligence lost), it fits no kit (the simulation refuses: 380 refusals in a game, QA
+    // 0.9.202 B1).
+    const centrek = buildings.find((b) => b.type === 'centrek' && b.buildLeft === 0 && (BALANCE.rules.z.offCreep.produces || w.onCreep(b)));
     if (centrek) {
       const socles = army.filter((u) => (u.def as UnitDef).weaponLevel && u.hp > 0);
       const kit = (name: string, who: Entity | undefined) => {
@@ -1622,7 +1670,8 @@ export class AI {
       for (const g of home1) this.wave.delete(g.id);
       if (home1.length) ctx.out.push({ player: this.player, kind: 'move', ids: home1.map((g) => g.id), x: ctx.rally.x, y: ctx.rally.y });
     }
-    let atHome = army.filter((u) => !this.wave.has(u.id));
+    // Not the escorts of workers mining far from every base (escort calls them home when a raid outmatches the base).
+    let atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
     // Our base first; else a teammate's base under attack, which the army at home goes to help.
     const allied = [...w.entities.values()].filter((b) => b.def.kind === 'building' && b.owner !== this.player && b.owner >= 0 && !w.hostile(b.owner, this.player));
     // Dieux: their esprits at work count as the base too (raids killed them by waves, up to 33 in a game, while the
@@ -1636,7 +1685,10 @@ export class AI {
     // the next wave back (sends).
     if (this.homeThreat && !raid && atHome.length) this.repelled = w.tick;
     this.homeThreat = !!raid;
-    this.danger = threat && army.filter((u) => !this.wave.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
+    this.raided = !!raid?.armed.length;
+    // Not the escorts either: out at the far fields, they defend nothing at home (counted, the danger was missed).
+    // Nor a scout alone (its strength 1 against a home left empty called the escorts back and raised the Mur d'énergie).
+    this.danger = threat && threat.armed.length && army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
     // The Z's Intelligence only: the Humains' Conseil has a Refuge too (the balancer, 2026-11-22), left to the player for now.
     const shelters = buildings.filter((b) => b.buildLeft === 0 && (b.def as BuildingDef).dropoff && (b.def as BuildingDef).bunker && (b.def as BuildingDef).faction === 'z');
     // The danger gone, the sheltered drones come out (back to work as idle workers).
@@ -1672,7 +1724,7 @@ export class AI {
           back.push(id);
         }
         if (back.length) ctx.out.push({ player: this.player, kind: 'move', ids: back, x: ctx.rally.x, y: ctx.rally.y });
-        atHome = army.filter((u) => !this.wave.has(u.id));
+        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
       }
       // Every defender not already fighting near the threat goes there.
       // Only those whose weapon reaches it (Légionnaires sent under a Drake they could not hit), when the raid is all
@@ -1755,7 +1807,7 @@ export class AI {
       const cap = this.easy ? LEVELS.easy.maxWave : Infinity;
       // Not the Barge, which ferries the waves on its own (barge).
       // With the Couloir temporel, one Espion stays home as its gate (cast).
-      const corridor = w.level(this.player, 'couloir') > 0 && army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir')).length >= 2;
+      const corridor = army.filter((u) => abilitiesOf(u.def as UnitDef).includes('couloir')).length >= 2;
       let gateKept = corridor && army.some((u) => abilitiesOf(u.def as UnitDef).includes('couloir') && !atHome.includes(u) && !this.wave.has(u.id));
       for (const u of atHome) {
         if (corridor && !gateKept && abilitiesOf(u.def as UnitDef).includes('couloir')) {
@@ -1780,6 +1832,40 @@ export class AI {
   }
 
   /**
+   * Workers mining far from every base (their bases mined out, backlog 136) get a few soldiers from home to guard their
+   * fields: alone on the road, raids killed them. Called home when a raid outmatches the base or the miners are back.
+   */
+  private escort(ctx: Turn): void {
+    const { w, serfs, buildings, army } = ctx;
+    for (const id of this.guards) if (!w.entities.get(id) || this.wave.has(id)) this.guards.delete(id);
+    const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
+    // Not while armed foes raid the base either (not only danger): back home, the escorts made the danger fall, and
+    // were sent out again under the same raid (review of 0.9.205).
+    const fields = this.easy || this.danger || this.raided || !bases.length ? [] : serfs.flatMap((s) => {
+      const f = s.order?.kind === 'gather' ? w.entities.get(s.order.target) : undefined;
+      return f && !this.byBase(f, bases) ? [f] : [];
+    });
+    if (fields.length < REMOTE_MINERS) {
+      const home = [...this.guards].map((id) => w.entities.get(id)!).filter((u) => dist(u.x, u.y, ctx.rally.x, ctx.rally.y) > 6 * FP);
+      if (home.length) ctx.out.push({ player: this.player, kind: 'move', ids: home.map((u) => u.id), x: ctx.rally.x, y: ctx.rally.y });
+      this.guards.clear();
+      return;
+    }
+    // The field with the most others mined round it: the guard's post.
+    let post = fields[0];
+    let most = 0;
+    for (const f of fields) {
+      const n = fields.filter((o) => dist(o.x, o.y, f.x, f.y) <= 8 * FP).length;
+      if (n > most) [post, most] = [f, n];
+    }
+    const need = Math.min(ESCORTS, Math.ceil(fields.length / 4));
+    const free = army.filter((u) => !!w.weapon(u) && !this.wave.has(u.id) && !this.guards.has(u.id) && u.order?.kind !== 'attack').sort((a, b) => dist(a.x, a.y, post.x, post.y) - dist(b.x, b.y, post.x, post.y) || a.id - b.id);
+    for (const u of free.slice(0, Math.max(0, need - this.guards.size))) this.guards.add(u.id);
+    const go = [...this.guards].map((id) => w.entities.get(id)!).filter((u) => dist(u.x, u.y, post.x, post.y) > 4 * FP && u.order?.kind !== 'attack' && !(u.order?.kind === 'attackMove' && (!!u.order.target || dist(u.order.x, u.order.y, post.x, post.y) < 3 * FP)));
+    if (go.length) ctx.out.push({ player: this.player, kind: 'attack', ids: go.map((u) => u.id), x: post.x, y: post.y });
+  }
+
+  /**
    * Doctrine, for the soldiers at home ready to go: no wave before the strategy's minute, a new wave only when its
    * power is `engage` times the enemy army known, reinforcements for a wave out only `regroup` at a time. Not when
    * nothing more will come (no income, nothing to pay, supply full): then whatever is left goes.
@@ -1792,11 +1878,14 @@ export class AI {
     if ((d === LEGACY && !humans) || this.easy) return true;
     if (humans) this.knowFoes();
     const last = ctx.supply.used >= 190 || (this.starved(ctx.buildings, ctx.p.minerals) && !this.affordable(ctx));
-    if (last || ctx.minute >= 25) return true;
-    if (this.wave.size > 0) return atHome.length >= d.regroup;
+    if (last) return true;
+    // Reinforcements for a wave out go REJOIN at a time, at any minute (backlog 136: late in the game, from minute 25,
+    // each soldier out of production went alone and died one by one under the enemy's Orbes plasma).
+    if (this.wave.size > 0) return atHome.length >= Math.max(this.k.rejoin, d.regroup);
+    if (ctx.minute >= 25) return true;
     // Beaten (watch): 1.33 times its power, for twice the rest (then whatever the army is: it may never get there).
     const ready = atHome.filter((u) => !!this.world.weapon(u));
-    if (this.lastResult < 0.8 && this.lastPower > 0 && this.world.tick - this.waveOver < ticks(2 * WAVE_REST) && this.power(ready.map((u) => [u.hp + u.shield, this.dps(u)])) < 1.33 * this.lastPower) return false;
+    if (this.lastResult < 0.8 && this.lastPower > 0 && this.world.tick - this.waveOver < ticks(2 * this.k.waveRest) && this.power(ready.map((u) => [u.hp + u.shield, this.dps(u)])) < 1.33 * this.lastPower) return false;
     // Before the strategy's minute, only to strike back at a raid just beaten off (« Siège » waited for minute 11 while
     // the Humans' raids wore its army down one socle at a time, and the wave never left).
     if (ctx.minute < (this.strategy.attackMinute ?? 0) && this.world.tick - this.repelled >= ticks(60)) return false;
@@ -1874,7 +1963,8 @@ export class AI {
     // Abilities: stimulant and charge when engaging, Peau de roc while healing in a fight.
     const casters = army.filter((u) => {
       const ab = (u.def as UnitDef).ability;
-      if (!ab || !w.ready(u, ab) || !SIMPLE.includes(ab)) return false;
+      // Not a decoy nor a god levelling up or summoning: the simulation refuses them (Athéna's Cri de guerre, QA 0.9.196).
+      if (!ab || !w.ready(u, ab) || !SIMPLE.includes(ab) || u.illusion || w.busy(u)) return false;
       const d = this.engaged(u);
       return d !== undefined && (ab === 'stimulant' ? u.hp > 50 : d > 2 * FP);
     });
@@ -1913,7 +2003,7 @@ export class AI {
         this.couloirRun = null;
       }
     }
-    if (spies.length >= 2 && !this.easy && w.level(this.player, 'couloir')) {
+    if (spies.length >= 2 && !this.easy) {
       const gate = spies.find((u) => !this.wave.has(u.id));
       // With the wave's armed front still round it (left alone when the wave fell back, it drew packets to their death).
       const far = spies.find((u) => this.wave.has(u.id) && dist(u.x, u.y, home.x, home.y) > 25 * FP && army.filter((o) => this.wave.has(o.id) && !!w.weapon(o) && dist(o.x, o.y, u.x, u.y) < 10 * FP).length >= 3);
@@ -1928,11 +2018,13 @@ export class AI {
         // To the Espion out with the wave, named (Codex 29/11: sent with neither point nor target, it opened nothing).
         ctx.out.push({ player: this.player, kind: 'ability', ids: [gate.id], name: 'couloir', target: far.id });
         // Those to send through once it opens (above): those that fit, in the order the simulation takes them
-        // (ABILITIES.couloir.max of supply).
-        let room = ABILITIES.couloir.max ?? 8;
+        // (ABILITIES.couloir.supply of supply, ABILITIES.couloir.max crossings; Codex 29/11: the 5 crossings were taken
+        // for the supply, one Créature short).
+        let room = ABILITIES.couloir.supply ?? 8;
         const ids: number[] = [];
         for (const u of waiting) {
           const sup = (u.def as UnitDef).supply;
+          if (ids.length >= (ABILITIES.couloir.max ?? 5)) break;
           if (sup > room) continue;
           room -= sup;
           ids.push(u.id);
@@ -1979,7 +2071,7 @@ export class AI {
     // Scouts light up the wave's target: the Z Espion's Balise once close to it, Athéna's Chouette from afar.
     const goal = this.wave.size ? this.enemyTarget(home) : undefined;
     for (const [type, name] of [['zespion', 'balisez'], ['athena', 'chouette']]) {
-      const u = goal && [...army, ...gods].find((e) => e.type === type && w.ready(e, name) && dist(e.x, e.y, goal.x, goal.y) <= ((ABILITIES[name].range ?? 0) + 4) * FP);
+      const u = goal && [...army, ...gods].find((e) => e.type === type && w.ready(e, name) && !w.busy(e) && dist(e.x, e.y, goal.x, goal.y) <= ((ABILITIES[name].range ?? 0) + 4) * FP);
       if (u && goal) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name, x: goal.x, y: goal.y });
     }
   }
@@ -2076,7 +2168,7 @@ export class AI {
     this.peak = Math.max(this.peak, now);
     // Late (minute WAVE_TO_THE_END, or supply full): the waves fight to the end (called back at 70 %, four AIs went to
     // and fro for 50 minutes).
-    if (ctx.minute >= WAVE_TO_THE_END || ctx.supply.used >= 190) {
+    if (ctx.minute >= this.k.waveToTheEnd || ctx.supply.used >= 190) {
       this.scared = false;
       return;
     }
@@ -2084,7 +2176,7 @@ export class AI {
     const ids = units.map((u) => u.id);
     // No call-back of the whole wave below 70 % (the groups badly outmatched fall back on their own, withdraw): the
     // games of the slow tests went from 210 to 243 minutes in all, AIs going to and fro.
-    if (!this.scared && ratio < WAVE_SCARED) {
+    if (!this.scared && ratio < this.k.waveScared) {
       // A few tiles back toward home, fighting what follows.
       this.scared = true;
       this.scaredAt = w.tick;
@@ -2094,10 +2186,10 @@ export class AI {
       const cy = Math.trunc(units.reduce((a, u) => a + u.y, 0) / units.length - hy) + hy;
       const d = dist(cx, cy, ctx.home.x, ctx.home.y) || 1;
       ctx.out.push({ player: this.player, kind: 'attack', ids, x: Math.trunc(cx - hx + ((ctx.home.x - cx) * 5 * FP) / d) + hx, y: Math.trunc(cy - hy + ((ctx.home.y - cy) * 5 * FP) / d) + hy });
-    } else if (this.scared && ratio > WAVE_BRAVE) this.scared = false;
+    } else if (this.scared && ratio > this.k.waveBrave) this.scared = false;
     // Scared for WAVE_REST / 4 seconds with no reinforcement to lift it: on again, at what it has (held for good, the
     // game never ended).
-    else if (this.scared && w.tick - this.scaredAt >= ticks(WAVE_REST / 4)) {
+    else if (this.scared && w.tick - this.scaredAt >= ticks(this.k.waveRest / 4)) {
       this.scared = false;
       this.peak = now;
     }
@@ -2157,9 +2249,21 @@ export class AI {
       if (dist(cx, cy, this.via.x, this.via.y) < VIA_REACHED) this.via = null;
     }
     const goal = this.via ?? target;
+    // Stragglers (reinforcements, the slow) far behind the wave's body join it first, fighting on the way, instead of
+    // walking alone to the target (backlog 136: one by one under the enemy's Orbes plasma).
+    const strays = new Set<number>();
+    const body = this.body(front.filter((u) => !!w.weapon(u)));
+    if (goal && body) {
+      const toGoal = dist(body.x, body.y, goal.x, goal.y);
+      const lost = front.filter((u) => !kiters.has(u.id) && !!w.weapon(u) && dist(u.x, u.y, body.x, body.y) > this.k.stray * FP && dist(u.x, u.y, goal.x, goal.y) > toGoal);
+      for (const u of lost) strays.add(u.id);
+      // Not one fighting (a new order would reset its fight), nor one already on its way to the body.
+      const send = lost.filter((u) => u.order?.kind !== 'attack' && !(u.order?.kind === 'attackMove' && (!!u.order.target || dist(u.order.x, u.order.y, body.x, body.y) < 5 * FP)));
+      if (send.length) ctx.out.push({ player: this.player, kind: 'attack', ids: send.map((u) => u.id), x: body.x, y: body.y });
+    }
     // Also those still walking to an old target's spot, which may never be reached (below a cliff): the target moved on.
     const stale = (u: Entity) => !!goal && u.order?.kind === 'attackMove' && !u.order.target && dist(u.order.x, u.order.y, goal.x, goal.y) > 10 * FP;
-    const waiting = waveUnits.filter((u) => !kiters.has(u.id) && !!w.weapon(u) && (!u.order || u.order.kind === 'move' || stale(u)));
+    const waiting = waveUnits.filter((u) => !kiters.has(u.id) && !strays.has(u.id) && !!w.weapon(u) && (!u.order || u.order.kind === 'move' || stale(u)));
     if (goal && target && waiting.length) ctx.out.push({ player: this.player, kind: 'attack', ids: waiting.map((u) => u.id), x: goal.x, y: goal.y });
     // Unarmed members (the Z Espion, socles with the Réparateur or the Accumulateur) are left home by an attack order
     // (the simulation gives it to armed units only): they follow the armed front, its Balise and kits with it.
@@ -2173,6 +2277,18 @@ export class AI {
     }
   }
 
+
+  /** The wave's body: the armed member with the most others within 6 tiles, and the centre of those (at least REJOIN). */
+  private body(armed: Entity[]): { x: number; y: number } | undefined {
+    let best: Entity[] = [];
+    for (const u of armed) {
+      const near = armed.filter((o) => dist(o.x, o.y, u.x, u.y) <= 6 * FP);
+      if (near.length > best.length) best = near;
+    }
+    if (best.length < this.k.rejoin) return undefined;
+    const [hx, hy] = [(this.world.map.width * FP) / 2, (this.world.map.height * FP) / 2];
+    return { x: Math.trunc(best.reduce((s, u) => s + u.x, 0) / best.length - hx) + hx, y: Math.trunc(best.reduce((s, u) => s + u.y, 0) / best.length - hy) + hy };
+  }
 
   /**
    * Centre of a group of our wave, far from home, whose hp and shields are less than a third of those of the
@@ -2284,7 +2400,7 @@ export class AI {
     // Fewer than a wave against enemies we know of: never.
     const armed = atHome.filter((u) => !!this.world.weapon(u));
     const ours = this.power(armed.map((u) => [u.hp + u.shield, this.dps(u)]));
-    if (known === 0) return this.waves > 0 && (this.wave.size > 0 || armed.length * 2 >= this.plan.wave) && ours > 0 && ours >= 3 * this.power(this.enemySoldiers().map((e) => [e.hp + e.shield, this.dps(e)]));
+    if (known === 0) return this.waves > 0 && (this.wave.size > 0 ? armed.length >= this.k.rejoin : armed.length * 2 >= this.plan.wave) && ours > 0 && ours >= 3 * this.power(this.enemySoldiers().map((e) => [e.hp + e.shield, this.dps(e)]));
     return atHome.length >= this.plan.wave && ours >= 3 * known;
   }
 
@@ -2341,7 +2457,9 @@ export class AI {
     const at = (u: Entity, name: string, t: Entity): Command => ({ player: this.player, kind: 'ability', ids: [u.id], name, x: t.x, y: t.y });
     const self = (u: Entity, name: string): Command => ({ player: this.player, kind: 'ability', ids: [u.id], name });
     for (const u of army) {
-      if (u.abilityCd > 0 || u.held) continue;
+      // Not a Double's decoy (it casts nothing) nor a god levelling up or summoning: the simulation refuses both, and the
+      // order came back every think (QA 0.9.196: 2 475 « Double énergétique : rien à viser ici. » in 28 games).
+      if (u.abilityCd > 0 || u.held || u.illusion || w.busy(u)) continue;
       const near = around(foes, u.x, u.y, 9 * FP);
       // The Cuve's acid and the Accumulateur's Gel are for buildings, enemy soldiers around or not.
       if (!near.length && !w.abilitiesFor(u).some((n) => n === 'acidedissolvant' || n === 'gel')) continue;
@@ -2371,7 +2489,8 @@ export class AI {
           if (best && best[1] >= (name === 'jormungand' ? 2 : 5)) cmd = at(u, name, best[0]);
         } else if (CROWD[name]) {
           // Silence only where enemy casters stand.
-          const pool = name === 'silence' ? inReach.filter((f) => abilitiesOf(f.def as UnitDef).length) : inReach.filter((f) => !flies(f));
+          // The Lumière ardente only takes living foes, not machines (the simulation found nothing to aim at: QA 0.9.196).
+          const pool = name === 'silence' ? inReach.filter((f) => abilitiesOf(f.def as UnitDef).length) : inReach.filter((f) => !flies(f) && (name !== 'lumiereardente' || !(f.def as UnitDef).mechanical));
           // The Pluie de feu burns its own side too: not where as many of ours stand.
           const best = pool.map((f) => [f, around(pool, f.x, f.y, radius).length - (name === 'pluiedefeu' ? 2 * around(army, f.x, f.y, radius).length : 0)] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
           if (best && best[1] >= CROWD[name]) cmd = at(u, name, best[0]);
@@ -2405,7 +2524,7 @@ export class AI {
           }
         } else if (name === 'renvoi' || name === 'double') {
           // The biggest ally under fire (Renvoi), or simply the biggest one in the fight (Double).
-          const pick = allies.filter((a) => a !== u && a.type !== 'cadavre' && (name === 'double' || w.tick - a.lastHit < ticks(2))).sort((a, b) => b.maxHp + b.maxShield - (a.maxHp + a.maxShield) || a.id - b.id)[0];
+          const pick = allies.filter((a) => a !== u && a.type !== 'cadavre' && (name === 'double' ? !(a.def as UnitDef).worker && !a.inside : w.tick - a.lastHit < ticks(2))).sort((a, b) => b.maxHp + b.maxShield - (a.maxHp + a.maxShield) || a.id - b.id)[0];
           if (pick) cmd = at(u, name, pick);
         } else if (name === 'coupcirculaire' || name === 'feucirculaire') {
           if (around(near, u.x, u.y, radius + u.radius).filter((f) => !flies(f)).length >= (name === 'feucirculaire' ? 3 : 2)) cmd = self(u, name);
@@ -2796,15 +2915,19 @@ export class AI {
    * straight line (a serf done with a Forge below the main's cliff went to the expansion's minerals, 14 tiles as the crow
    * flies against 15 for the main's, 23 by the road from its Conseil, none built there; replay of 24/11, tick 3820). The
    * road weighed for the few nearest by the straight line. No finished base: the nearest by the straight line, as before.
+   * `ok` (a road out of the guns: a path search) is asked nearest first and only until enough fields pass: asked of
+   * every field, it cost 470 path searches and 420 ms in one tick (Origine, an AI left with no finished base, 01/12).
    */
   private closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean): Entity | undefined {
-    if (!bases.length) return this.nearest(s, (e) => e.type === 'minerai' && ok(e));
     const w = this.world;
+    // The same pick as before: the nearest passing, the first in the entities' order between equals (a stable sort).
+    if (!bases.length) return [...w.entities.values()].filter((e) => e.type === 'minerai').sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y)).find(ok);
     const g = w.grid;
-    const near = [...w.entities.values()]
-      .filter((e) => e.type === 'minerai' && e.amount > 0 && this.byBase(e, bases) && ok(e))
-      .sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y) || a.id - b.id)
-      .slice(0, FIELDS_WEIGHED);
+    const near: Entity[] = [];
+    for (const e of [...w.entities.values()]
+      .filter((e) => e.type === 'minerai' && e.amount > 0 && this.byBase(e, bases))
+      .sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y) || a.id - b.id))
+      if (ok(e) && near.push(e) === FIELDS_WEIGHED) break;
     if (near.length < 2) return near[0];
     const [sx, sy] = g.nearestOpen(Math.floor(s.x / FP), Math.floor(s.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     let best = near[0];
@@ -2895,7 +3018,12 @@ export class AI {
       // there once the other sites were taken).
       const lost = type === this.faction.hq && ![...w.entities.values()].some((e) => e.owner === this.player && kin(e, this.faction.hq));
       const start = lost ? startSite(w, this.player) : undefined;
-      const site = [...(start ? [start] : []), ...expansions(w, this.player)].map(([tx, ty]): [number, number] => [tx + inset(tx, w.map.width), ty + inset(ty, w.map.height)]);
+      // Then every other site of the map, the nearest first: those of a quarter whose player is gone, or nearer another
+      // start (left out of the expansions; once ours were mined out, the AI stood with its workers idle while their
+      // fields stayed whole, backlog 136). A site still held or under guns is skipped below (canPlace, underFire).
+      const listed = expansions(w, this.player);
+      const rest = (w.map.sites ?? []).filter((t) => !listed.some(([x, y]) => x === t.hq[0] && y === t.hq[1]) && !(start && start[0] === t.hq[0] && start[1] === t.hq[1])).map((t) => t.hq).sort((a, b) => Math.abs(a[0] - home.tx) + Math.abs(a[1] - home.ty) - Math.abs(b[0] - home.tx) - Math.abs(b[1] - home.ty) || a[0] - b[0] || a[1] - b[1]);
+      const site = [...(start ? [start] : []), ...listed, ...rest].map(([tx, ty]): [number, number] => [tx + inset(tx, w.map.width), ty + inset(ty, w.map.height)]);
       // An expansion with a field left round it (a site mined out, its base lost, was taken again for its last 800).
       const mined = (tx: number, ty: number) => {
         const [cx, cy] = [(tx + def.size / 2) * FP, (ty + def.size / 2) * FP];
@@ -3022,7 +3150,9 @@ export class AI {
     const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     const path = g.findPath(sx, sy, tx, ty);
     if ((path.length ? path[path.length - 1] : sy * g.width + sx) !== ty * g.width + tx) return false;
-    return path.length <= Math.hypot(tx - sx, ty - sy) * 3 + 20;
+    // length <= 3 * distance + 20, squared in integers: Math.hypot rounds differently from one engine to another.
+    const over = path.length - 20;
+    return over <= 0 || over * over <= 9 * ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy));
   }
 
   /** Would a new power field centred on (x, y) tiles mostly overlap one of ours? */
@@ -3030,7 +3160,8 @@ export class AI {
     for (const b of this.world.entities.values()) {
       const p = (b.def as BuildingDef).power;
       if (b.owner !== this.player || !p) continue;
-      if (Math.hypot(b.x / FP - x, b.y / FP - y) < Math.max(p, radius) * 0.9) return true;
+      const [dx, dy, m] = [b.x - x * FP, b.y - y * FP, Math.max(p, radius) * FP];
+      if (100 * (dx * dx + dy * dy) < 81 * m * m) return true; // closer than 0.9 of the field, squared
     }
     return false;
   }
@@ -3173,7 +3304,8 @@ export class AI {
   /** From a point to a building's footprint (its nearest edge or corner), as the simulation measures a shot. */
   private toEdge(e: { x: number; y: number }, b: Entity): number {
     const half = (((b.def as BuildingDef).size ?? 0) * FP) / 2;
-    return Math.hypot(Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half));
+    const [dx, dy] = [Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half)];
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   /** Minerals a Marché would add for the energy over `keepEnergy`, at the trade's real rate (give energy, get minerals). */
@@ -3204,6 +3336,12 @@ export class AI {
       this.guns = { tick: w.tick, list };
     }
     return this.guns.list.some(([g, r]) => dist(g.x, g.y, e.x, e.y) < (r + 3) * FP);
+  }
+
+  /** The enemy's armed building nearest home, by the straight line (the blocker's pick, backlog 136). */
+  private nearestGun(home: Entity): number | undefined {
+    this.underFire(home); // fills this tick's guns
+    return this.guns.list.map(([g]) => g).sort((a, b) => dist(a.x, a.y, home.x, home.y) - dist(b.x, b.y, home.x, home.y) || a.id - b.id)[0]?.id;
   }
 
   /** Minerals left in the fields by our finished bases (the reserves SC2's late game expands by). */
@@ -3304,6 +3442,10 @@ export class AI {
     // Teammates hit the same base: the first to choose sets the team's focus, the others follow while it stands.
     const team = w.players[this.player].team;
     const focus = teamFocus(w);
+    // A gun that keeps our workers from every field left (tend), until it falls.
+    const blocker = this.blocker !== undefined ? w.entities.get(this.blocker) : undefined;
+    if (blocker && blocker.hp > 0 && w.hostile(blocker.owner, this.player)) return blocker;
+    this.blocker = undefined;
     const held = w.entities.get(focus.get(team) ?? 0);
     if (held && held.hp > 0 && w.hostile(held.owner, this.player)) return held;
     // The enemy building that costs least to reach and take: its defences (armed buildings and soldiers we know of
@@ -3319,7 +3461,7 @@ export class AI {
       if (kin(b, FACTIONS[w.players[b.owner].faction].hq)) defence /= 2;
       let targeted = 0;
       for (const [t, id] of focus) if (t !== team && w.entities.get(id)?.owner === b.owner) targeted++;
-      const cost = defence + dist(b.x, b.y, home.x, home.y) / 20 + targeted * GANG_UP;
+      const cost = defence + dist(b.x, b.y, home.x, home.y) / 20 + targeted * GANG_UP * this.k.gangUp;
       if (cost < best) [pick, best] = [b, cost];
     }
     if (pick) focus.set(team, pick.id);

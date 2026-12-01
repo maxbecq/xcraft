@@ -27,7 +27,7 @@ Clic droit : déplacer, récolter, attaquer, point de ralliement<br>
 Icône d'ouvrier en haut : ouvriers inactifs (clic : les sélectionner)<br>
 Flèches, bords d'écran, minimap, clic molette glissé (ou clic droit glissé sans unité sélectionnée), deux doigts (trackpad) : caméra · molette, pincer : zoom vers le curseur, jusqu'à la carte entière<br>
 <kbd>Tab</kbd> : type actif d'une sélection mixte (ses capacités) · <kbd>Maj</kbd> maintenu : voir les ordres en file<br>
-<kbd>Espace</kbd>, <kbd>Entrée</kbd> ou clic sur l'alerte : aller à la dernière attaque · <kbd>Espace</kbd> maintenu en bougeant la souris : faire glisser la carte · <kbd>Alt</kbd> maintenu : toutes les barres de vie<br>
+<kbd>Espace</kbd>, <kbd>Entrée</kbd> (hors partie en ligne, où elle ouvre le chat) ou clic sur l'alerte : aller à la dernière attaque · <kbd>Espace</kbd> maintenu en bougeant la souris : faire glisser la carte · <kbd>Alt</kbd> maintenu : toutes les barres de vie<br>
 <kbd>Ctrl</kbd>+<kbd>F5</kbd>…<kbd>F8</kbd> : mémoriser la vue, <kbd>F5</kbd>…<kbd>F8</kbd> : y revenir · <kbd>²</kbd> : grande carte<br>
 <kbd>F3</kbd> : panneau de production (toutes les files) · <kbd>F2</kbd> ou ⚔ : toute l'armée · icône de donjon : retour à la base principale · <kbd>F1</kbd>, <kbd>F10</kbd> ou ≡ : menu et pause
 <h3>Écran tactile</h3>
@@ -37,15 +37,8 @@ Glisser : déplacer la vue · pincer : zoomer<br>
 Appui long puis glisser : rectangle de sélection</div></div>`;
 
 /** The control settings' fields (mouse and keyboard; none on a touch screen), in the title's options and the pause
- * menu; the game's speed only in a match alone against the AI. Sliders show their value. */
-/** The Machines' own console skin, offered while playing them (on phones too, unlike the mouse and key settings). */
-export function skinField(faction: string): string {
-  if (faction !== 'z') return '';
-  return `<fieldset class="options"><legend>Console</legend>
-      <label><input type="checkbox" data-k="lcd"${SCROLL.lcd ? ' checked' : ''}> Console LCD : trois écrans flottants, construction en arbre</label>
-    </fieldset>`;
-}
-
+ * menu; the game's speed only in a match alone against the AI. Sliders show their value. The experimental gameplay
+ * only on the title's: switched in a match it broke it (the user's choice of 2026-11-30), a match keeps the one it began with. */
 export function controlFields(inMatch: boolean): string {
   const range = (k: keyof typeof SCROLL_RANGE, label: string, step: number, unit = '') =>
     `<label>${label} <input type="range" data-k="${k}" data-unit="${unit}" min="${SCROLL_RANGE[k][0]}" max="${SCROLL_RANGE[k][1]}" step="${step}" value="${SCROLL[k]}"><output>${fmt(Number(SCROLL[k]), unit)}</output></label>`;
@@ -69,7 +62,7 @@ export function controlFields(inMatch: boolean): string {
       ${range('mouse', 'Vitesse du curseur gardé', 0.05, '×')}
     </fieldset>
     <fieldset class="options"><legend>Interface</legend>
-      <label><span class="switch"><input type="checkbox" data-k="alt"${SCROLL.alt ? ' checked' : ''}><span></span></span> Gameplay expérimental : sans console, commandes au-dessus du bâtiment, files de production à gauche</label>
+      ${inMatch ? '' : `<label><span class="switch"><input type="checkbox" data-k="alt"${SCROLL.alt ? ' checked' : ''}><span></span></span> Gameplay expérimental : sans console, commandes au-dessus du bâtiment, files de production à gauche (pour les parties suivantes)</label>`}
       ${check('grid', `Raccourcis en grille : la place du bouton (${navigator.language?.startsWith('fr') ? 'A Z E R / Q S D F / W X C V' : 'Q W E R / A S D F / Z X C V'}) plutôt que la lettre de son nom`, ` data-classic${SCROLL.alt ? ' hidden' : ''}`)}
       ${check('army', 'Clic sur une unité de combat : toute l’armée à l’écran ; double clic : cette unité seule', ` data-experimental${SCROLL.alt ? '' : ' hidden'}`)}
       ${check('rattack', 'Clic droit = attaque : les unités de combat (pas les ouvriers) attaquent en chemin, ou attaquent l’unité visée')}

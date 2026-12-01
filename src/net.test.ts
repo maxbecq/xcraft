@@ -26,7 +26,7 @@ describe('friend codes', () => {
 });
 
 import { AI } from './ai/ai';
-import { blamesNetwork, commandOk, versionLapsed, Confirm, FORFEIT_MS, greeting, GUEST_WAITS_MS, Lockstep, START, type Message, waitVerdict } from './net';
+import { blamesNetwork, commandOk, versionLapsed, Confirm, FORFEIT_MS, greeting, GUEST_WAITS_MS, Lockstep, Quiet, Rate, START, type Message, waitVerdict } from './net';
 import type { Faction } from './data';
 import { FP } from './sim/fixed';
 import { fingerprint } from './sim/fingerprint';
@@ -339,6 +339,16 @@ describe('lockstep between two browsers', () => {
     expect(b.desync).toBe(200);
   });
 
+  it("has seen the games differ by the time the other side's bye comes, it having seen it first (review of 01/12)", () => {
+    const wires: Lockstep[] = [];
+    const [a, b] = [0, 1].map((p) => (wires[p] = new Lockstep(p, (m) => wires[1 - p].receive(JSON.parse(JSON.stringify(m))), () => 0)));
+    a.check(100, 1);
+    b.check(100, 2); // b sees it second: its fingerprint goes out first, then (its endNet, connect's leave) its bye, on the same ordered channel
+    a.receive({ bye: 1 });
+    expect(a.left).toBe(true);
+    expect(a.desync).toBe(100);
+  });
+
   it('takes anything from the other side without breaking, and keeps every store bounded', () => {
     const r = rng(3);
     const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
@@ -554,6 +564,8 @@ describe('lockstep between two browsers', () => {
     expect(waitVerdict(false, 1000, 0, 10_000)).toEqual({ say: 'waiting', left: 51 });
     expect(waitVerdict(false, 1000, 0, 1000 + FORFEIT_MS).say).toBe('cut-over');
     expect(waitVerdict(true, 0, 1000, 1000 + FORFEIT_MS).say).toBe('forfeit');
+    // A cut found while a wait was already said: still said (the notice does not blink off for two seconds).
+    expect(waitVerdict(true, 9000, 1000, 9500)).toEqual({ say: 'waiting', left: 60 });
   });
 
   it('turns away a page of another version alone, once the other side is known', () => {
@@ -614,5 +626,100 @@ describe('the guest of a launch or rematch', () => {
     c.start();
     now.t = GUEST_WAITS_MS - 1000; // the guest still waits, a margin for the last message in flight
     expect(c.poll()).toBe('expired');
+  });
+});
+
+describe('a modified page on the other side (audit 29/11)', () => {
+  it('cannot set our orders’ delay with made-up echoes; ours still count', () => {
+    let now = 0;
+    const lock = new Lockstep(0, () => {}, () => now);
+    const before = lock.delay;
+    lock.receive({ q: -700 }); // a ping we never sent, 750 ms ago
+    expect(lock.delay).toBe(before);
+    expect(lock.rejected).toBe(1);
+    lock.poll(); // our ping at 0
+    now = 120;
+    lock.receive({ q: 0 });
+    expect(lock.delay).toBe(Math.ceil(120 / 50) + 1);
+    lock.receive({ q: 0 }); // the same echo again: taken once
+    expect(lock.rejected).toBe(2);
+  });
+
+  it('a side that never confirms our orders is taken as gone, without piling up resends', () => {
+    let now = 0;
+    let sent = 0;
+    const lock = new Lockstep(0, () => sent++, () => now);
+    for (let t = 0; t < 400 && !lock.left; t++) {
+      if (t >= START) lock.receive({ t, c: [], a: START }); // its orders come, our own never confirmed
+      if (lock.ready(t)) lock.step(t, []);
+      now += 50;
+      lock.poll();
+    }
+    expect(lock.left).toBe(true);
+    expect(sent).toBeLessThan(400 * 400);
+  });
+});
+
+describe('messages checked whatever their tick (audit 29/11)', () => {
+  it('a malformed resend of a tick already here, or a goodbye not quite one, is refused and no sign of life', () => {
+    let now = 0;
+    const lock = new Lockstep(0, () => {}, () => now);
+    lock.receive({ t: START, c: [], a: START });
+    now = 500;
+    lock.receive({ t: START, c: 'junk', a: START });
+    lock.receive({ bye: 'yes' });
+    expect(lock.rejected).toBe(2);
+    expect(lock.heard).toBe(0);
+    expect(lock.left).toBe(false);
+    lock.receive({ bye: 1 });
+    expect(lock.left).toBe(true);
+  });
+});
+
+describe('the silence watch (Codex 29/11)', () => {
+  it('one late watch after the page was held up never cuts; what came meanwhile is read first', () => {
+    const q = new Quiet();
+    expect(q.cut(0, 250)).toBe(false);
+    expect(q.cut(0, 30_000)).toBe(false); // held up 30 s: the first watch back
+    for (let i = 0; i < 24; i++) expect(q.cut(0, 30_000 + i)).toBe(false); // the watches piled up meanwhile, in a row
+    expect(q.cut(30_010, 30_250)).toBe(false); // the messages waiting were read
+  });
+  it('pings alone, one a second, never cut', () => {
+    const q = new Quiet();
+    for (let now = 0; now <= 30_000; now += 250) expect(q.cut(Math.floor(now / 1000) * 1000, now)).toBe(false);
+  });
+  it('a real silence is cut two watches past 5 s, however slowly the watch comes round (Codex 29/11)', () => {
+    const cutAt = (every: number) => {
+      const q = new Quiet();
+      for (let now = 0; ; now += every) if (q.cut(0, now)) return now;
+    };
+    expect(cutAt(250)).toBe(6250);
+    expect(cutAt(2000)).toBe(8000);
+    expect(cutAt(10_000)).toBe(20_000);
+    expect(cutAt(60_000)).toBe(120_000);
+  });
+  it('a side back on a new channel with too much never confirmed is taken as gone, nothing resent in bulk', () => {
+    let now = 0;
+    let sent = 0;
+    const lock = new Lockstep(0, () => sent++, () => now);
+    for (let t = 0; t < 300; t++) {
+      if (t >= START) lock.receive({ t, c: [], a: START });
+      if (lock.ready(t)) lock.step(t, []);
+    }
+    sent = 0;
+    lock.reconnected();
+    expect(lock.left).toBe(true);
+    expect(sent).toBe(0);
+  });
+});
+
+describe('a channel that floods', () => {
+  it('is over the rate past a few hundred messages in a second, not for an honest page', () => {
+    const r = new Rate();
+    let over = false;
+    for (let i = 0; i < 60; i++) over ||= r.over(i * 16);
+    expect(over).toBe(false);
+    for (let i = 0; i < 500; i++) over ||= r.over(2000);
+    expect(over).toBe(true);
   });
 });

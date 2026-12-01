@@ -1,6 +1,6 @@
 import { BIOMES, type Biome } from '../render/biome';
 import { MAPS } from '../maps';
-import { connect, NO_DIRECT, readRoom, waitVerdict, type NetStatus } from '../net';
+import { connect, NO_DIRECT, readRoom, Twice, waitVerdict, type NetStatus } from '../net';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, MAP, NET_ROLE, page, params, PLAYER } from './config';
@@ -30,6 +30,7 @@ export class NetGame {
   /** The network game's own clock (it steps the match in a background tab and watches the other side), stopped at the end. */
   stopNetClock: (() => void) | undefined;
   private warned = '';
+  private readonly over = new Twice();
 
   constructor(private readonly world: World, private readonly record: Replay, private readonly biome: Biome, private readonly keepGame: () => boolean) {
     this.banner.className = 'net-banner';
@@ -75,6 +76,9 @@ export class NetGame {
       this.cutSince = performance.now();
       return; // watchNet tells, once the cut lasts
     }
+    // Gone after seeing the two games differ (its endNet said bye): this side knew too (its fingerprint came before the
+    // bye), but says it only after a step it is still waiting for. Not a forfeit, nor a win (review of 01/12).
+    if (status === 'left' && this.net?.desync != null) return this.endDesync();
     if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) return this.rematch(status, detail);
     // Gone before any of its orders came (its match did not load, or its page closed): no match was played, so no win.
     if (status === 'left' && !this.net?.started) return this.endNet('Partie annulée', "Votre ami est parti avant le début de la partie (sa partie n'a pas pu se charger, ou sa page s'est fermée).");
@@ -100,6 +104,11 @@ export class NetGame {
     }
   }
 
+  /** The two games seen to differ (by the fingerprints), whatever came after: a bye, a silence, a win on one side. */
+  private endDesync(): void {
+    this.endNet('Désynchronisation', `Les deux parties ne sont plus identiques (tick ${this.net?.desync}) : elle ne peut pas continuer.`);
+  }
+
   /** The match is over for the network: said, kept as a replay, and the other side told. */
   endNet(title: string, detail: string): void {
     if (this.netOver) return;
@@ -119,6 +128,8 @@ export class NetGame {
    */
   watchNet(): void {
     if (!this.netStarted || this.netOver || !this.net) return;
+    // Known while waiting for the other side's orders (main says it after a step): said now, not as a cut or a forfeit.
+    if (this.net.desync != null) return this.endDesync();
     if (this.world.winner !== null) {
       // A side that closed its page without a word (a crash, a lost network) is only seen as a cut that lasts.
       if (this.cutSince && !this.gone && performance.now() - this.cutSince > GONE_AFTER_END_MS) {
@@ -135,6 +146,9 @@ export class NetGame {
       this.banner.innerHTML = text;
     };
     const v = waitVerdict(this.net.started, this.cutSince, this.stalledSince, performance.now());
+    // The end decided twice (net.ts Twice): a page held up itself reads what came meanwhile before giving up.
+    const ending = v.say === 'cut-over' || v.say === 'forfeit';
+    const sure = this.over.sure(ending, performance.now());
     if (v.say === 'loading') return say('<h2>En attente de votre ami…</h2><p>Sa partie se charge.</p><button data-n="quit">Annuler</button>');
     if (v.say === 'nothing') {
       if (this.warned) this.banner.hidden = true;
@@ -142,8 +156,9 @@ export class NetGame {
       return;
     }
     const left = v.left;
+    if (ending && !sure) return;
     if (v.say === 'cut-over') return this.endNet('Partie interrompue', 'La connexion avec votre adversaire n\'a pas pu être rétablie. Aucun vainqueur.');
     if (v.say === 'forfeit') return this.endNet('Victoire par abandon', "L'adversaire ne répond plus.");
-    say(`<h2>L'adversaire ne répond plus</h2><p>${this.cutSince ? 'Connexion coupée, reconnexion…' : 'En attente de ses ordres…'}</p><p>${this.cutSince ? 'Partie interrompue' : 'Victoire par abandon'} dans ${left} s.</p><button data-n="quit">Quitter la partie</button>`);
+    say(`<h2>L'adversaire ne répond plus</h2><p>${this.cutSince ? 'Connexion coupée, reconnexion…' : 'En attente de ses ordres…'}</p><p>${this.cutSince ? `Sans retour de sa part, la partie se termine au plus tard dans ${left} s.` : `Victoire par abandon dans ${left} s.`}</p><button data-n="quit">Quitter la partie</button>`);
   }
 }

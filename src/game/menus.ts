@@ -13,6 +13,10 @@ import { TEAM_COLORS } from '../render/models';
 import { SKIPPED } from '../stats';
 import { fillStorage, storageField } from '../storage';
 import { openReplayFile, playReplay, readReplay, REPLAY_KEY } from './replay';
+import { readPrint } from '../netmulti';
+import { CHAT_HEAR, ChatRate, readChat } from '../chat';
+import { ChatBox, cssColor } from './chatbox';
+import { showGroupLobby } from './grouplobby';
 import { encodeSeats } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
@@ -106,18 +110,21 @@ export function showHome(): void {
   };
 }
 
-/** Partie réseau: every way to play with others over the network; a server for more than two to come. */
+/** Partie réseau: every way to play with others over the network, a friend alone or a group with AIs. */
 function showNetwork(menu: HTMLElement): void {
   menu.className = 'menu';
   menu.innerHTML = `<h2>Partie réseau</h2>
     <button data-m="friend">Héberger : jouer avec un ami</button>
     <button data-m="join">Rejoindre un ami</button>
-    <button disabled title="Bientôt">Serveur de parties à plus de deux joueurs (bientôt)</button>
+    <button data-m="group">Héberger une partie à plusieurs (2 à 4, avec des IA)</button>
+    <button data-m="group-join">Rejoindre une partie à plusieurs</button>
     <div class="row"><button data-m="back">Retour</button></div>`;
   menu.onclick = (e) => {
     const m = (e.target as HTMLElement).dataset.m;
     if (m === 'friend') showLobby(menu, newRoom(), true);
     else if (m === 'join') showJoin(menu);
+    else if (m === 'group') showGroupLobby(menu, newRoom(), true, () => showNetwork(menu));
+    else if (m === 'group-join') showJoin(menu, true);
     else if (m === 'back') showHome();
   };
 }
@@ -233,7 +240,7 @@ function importMap(file: File | undefined, s: Setup, done: () => void): void {
   );
 }
 
-function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' = 'map', sandbox = false): void {
+export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' = 'map', sandbox = false): void {
   const select = (key: string, options: Record<string, string>, now: string) =>
     `<select data-k="${key}">${Object.entries(options)
       .map(([v, label]) => `<option value="${v}"${v === now ? ' selected' : ''}>${label}</option>`)
@@ -283,10 +290,15 @@ function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' = 'map',
     menu.innerHTML = `<div class="setup-body"><h2>${title}</h2>
     ${compact ? '' : maps}
     ${seats}
-    <fieldset class="options"><legend>Partie</legend>
+    ${
+      // Only when it holds something (on a computer outside a watched game it was an empty frame, the legend alone).
+      compact || watching
+        ? `<fieldset class="options"><legend>Partie</legend>
       ${compact ? `<label>Carte <button type="button" data-m="maps" class="map-change">${chosen.name}</button></label>` : ''}
       ${watching ? `<label>Vitesse ${select('speed', { 1: '×1', 2: '×2', 4: '×4' }, String(s.speed))}</label>` : ''}
-    </fieldset>
+    </fieldset>`
+        : ''
+    }
     ${sandbox ? `<fieldset class="options"><legend>Options du bac à sable</legend>${Object.entries(SANDBOX_TOOLS).map(([k, label]) => `<label><input type="checkbox" data-sandbox="${k}"${sandboxPicked.has(k) ? ' checked' : ''}> ${label}</label>`).join('')}</fieldset>` : ''}</div>
     <div class="row setup-bar"><button data-m="back">Retour</button><button data-m="go" class="go">${watching ? 'Regarder' : 'Jouer'}</button></div>`;
   wireMaps(menu.querySelector<HTMLElement>('.maps'));
@@ -332,9 +344,9 @@ function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' = 'map',
 }
 
 /** Joining a friend's match with the code (or the link) they sent. */
-function showJoin(menu: HTMLElement): void {
+function showJoin(menu: HTMLElement, group = false): void {
   menu.className = 'menu setup';
-  menu.innerHTML = `<h2>Rejoindre un ami</h2>
+  menu.innerHTML = `<h2>${group ? 'Rejoindre une partie à plusieurs' : 'Rejoindre un ami'}</h2>
     <fieldset><legend>Code de la partie</legend><input class="net-input" maxlength="80" placeholder="K7QX3M" autocomplete="off" spellcheck="false"></fieldset>
     <p class="net-error" hidden></p>
     <div class="row"><button data-m="back">Retour</button><button data-m="go" class="go">Rejoindre</button></div>`;
@@ -342,8 +354,8 @@ function showJoin(menu: HTMLElement): void {
   const error = menu.querySelector<HTMLElement>('.net-error')!;
   field.focus();
   const go = () => {
-    const room = readRoom(field.value);
-    if (room) return showLobby(menu, room, false);
+    const room = readRoom(field.value, group ? 'GROUPE' : 'AMI');
+    if (room) return group ? showGroupLobby(menu, room, false, () => showNetwork(menu), readPrint(field.value)) : showLobby(menu, room, false);
     error.hidden = false;
     error.textContent = 'Code invalide : six caractères, comme K7QX3M (ou collez le lien).';
   };
@@ -362,6 +374,11 @@ function showJoin(menu: HTMLElement): void {
  * The waiting room of a match between two friends: the host gets a link to send; the friend opening it lands here
  * too. Each picks its own faction, the host the map (it gives the planet); the host starts, and both pages load the match.
  */
+/** A group game's waiting room, from its link (`?groupe=`). */
+export function showGroup(menu: HTMLElement, room: string, host: boolean, print: string | null): void {
+  showGroupLobby(menu, room, host, () => showNetwork(menu), print);
+}
+
 export function showLobby(menu: HTMLElement, room: string, host: boolean): void {
   history.replaceState(null, '', `${location.pathname}?ami=${room}${host ? '&hote' : ''}`); // a reload comes back to the room, on the same side
   const duel = MAP.players.includes(2) ? MAP : mapFile(DEFAULT_MAP); // the last map picked, if it takes two
@@ -389,9 +406,14 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
       <p class="lobby-note">ou le code <b>${room}</b> (menu « Rejoindre un ami »)</p></fieldset>` : ''}
     <p class="lobby-note lobby-status"></p>
     <fieldset class="seats"><legend>Joueurs</legend>${seat(0)}${seat(1)}</fieldset>
+    <fieldset class="lobby-chat"><legend>Discussion</legend></fieldset>
     <fieldset class="maps${host ? '' : ' fixed'}"></fieldset>
     <div class="row"><button data-m="back">Retour</button><button data-m="retry" hidden>Réessayer</button>${host ? '<button data-m="go" class="go" disabled>Lancer la partie</button>' : ''}</div>`;
   const $ = <T extends HTMLElement>(q: string) => menu.querySelector<T>(q);
+  // Chat (chat.ts): the friend's lines held to CHAT_HEAR, whatever its page sends.
+  const chat = new ChatBox({ send: (say) => (lobby.send({ say, to: 'all' }), here), me: { name: 'Vous', color: cssColor(TEAM_COLORS[me]) }, allies: false, inline: true });
+  $('.lobby-chat')!.append(chat.root);
+  const heard = new ChatRate(CHAT_HEAR);
   /** The guest has answered « Lancer » and waits for the host's go-ahead (this timer: the wait given up). */
   let going = 0;
   /** The launch the guest answered, and its setup: the host's go-ahead names it. */
@@ -465,6 +487,12 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
   };
   const lobby = openLobby(room, host, {
     status: (s, detail) => {
+      // The guest answered « Lancer » and the room's channel went: the host has left for the match (its go-ahead lost).
+      if (!host && s === 'gone' && going && answered) {
+        const final = answered.setup;
+        unlaunch();
+        return play(final);
+      }
       here = s === 'here';
       stuck = s === 'trouble' || s === 'error';
       status = s === 'here' ? (host ? 'Votre ami est là. Lancez la partie quand vous êtes prêts.' : 'Vous êtes dans le salon. Votre ami lance la partie.')
@@ -476,6 +504,11 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
       refresh();
     },
     message: (m) => {
+      if ('say' in m) {
+        const line = readChat(m);
+        if (line && heard.take(performance.now())) chat.add({ name: 'Votre ami', color: cssColor(TEAM_COLORS[1 - me]), text: line.text, to: 'all' });
+        return;
+      }
       if ('carte' in m && !host) {
         // The file comes in parts, in order (the channel keeps it): gathered until the last one.
         if (m.part === 0) pieces = [];

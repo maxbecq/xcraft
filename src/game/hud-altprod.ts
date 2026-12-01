@@ -7,11 +7,12 @@
  * picks its producers.
  */
 import { type BuildingDef, type Cost, DEFS, type UnitDef } from '../data';
-import { FP, ticks } from '../sim/fixed';
+import { FP } from '../sim/fixed';
 import type { Entity } from '../sim/world';
 import { img } from './glyphs';
 import type { Hud } from './hud';
 import { showTip } from './hud-card';
+import { secondsLeft } from './hud-panel';
 
 const KEY = 'alt:';
 const afford = (p: { minerals: number; energy: number }, c: Cost) => p.minerals >= c.minerals && p.energy >= c.energy;
@@ -69,7 +70,7 @@ export function updateAltProd(h: Hud): void {
     if (!left) continue;
     const ids = (k.querySelector<HTMLElement>('.kind')!.dataset.ids ?? '').split(',').map(Number);
     const busy = ids.map((id) => h.world.entities.get(id)).filter((e): e is Entity => !!e?.queue.length);
-    if (busy.length) left.textContent = `${Math.ceil(Math.min(...busy.map((e) => e.trainLeft)) / ticks(1))} s`;
+    if (busy.length) left.textContent = `${secondsLeft(Math.min(...busy.map((e) => e.trainLeft)))} s`;
   }
 }
 

@@ -32,6 +32,30 @@ export class Grid {
    */
   private readonly feet: Uint8Array;
   /**
+   * Tiles with two opposite corners' feet (two plateaux touching them diagonally): 1 the north-east and south-west
+   * ones, 2 the north-west and south-east ones, 3 all four. A body may stand in either half the two feet leave, but
+   * none crosses between them (each holds it FOOT and at least 0.3 tile off, the corners 1.41 tile apart): a path or a
+   * straight line leaves one by the half it came in by (Codex, 2026-11-30: a Serf's path went across, keepOff held it,
+   * its order was given up three tiles short, at a tick that turned with the map). Not closed like `narrow`: stepping
+   * in, standing, mining or building beside it as before.
+   */
+  private readonly pinch: Uint8Array;
+
+  private anyPinch = false;
+
+  /** The half of pinched tile `t` a step (dx, dy) out of it leaves by (see pinch): 0 or 1, -1 none. */
+  private half(t: number, dx: number, dy: number): number {
+    const p = this.pinch[t];
+    if (p === 3) return -1;
+    const v = p === 1 ? dx + dy : dx - dy;
+    return v < 0 ? 0 : v > 0 ? 1 : -1;
+  }
+
+  /** A tile two plateaux touch diagonally (see pinch). */
+  pinched(t: number): boolean {
+    return this.pinch[t] !== 0;
+  }
+  /**
    * The same for a socle with the Patte ultramécanique (équilibreur 22/11), which climbs cliffs up or down like a
    * Colossus: any step onto a tile of the map that is not a chasm, whatever the levels.
    */
@@ -56,6 +80,12 @@ export class Grid {
     for (let i = 0; i < this.lowest.length; i++) this.lowest[i] = Math.min(this.corners[i * 4], this.corners[i * 4 + 1], this.corners[i * 4 + 2], this.corners[i * 4 + 3]);
     this.feet = new Uint8Array(map.width * map.height);
     for (let y = 0; y < map.height; y++) for (let x = 0; x < map.width; x++) this.feet[y * map.width + x] = this.footOf(x, y);
+    this.pinch = new Uint8Array(map.width * map.height);
+    for (let i = 0; i < this.pinch.length; i++) {
+      const f = this.feet[i];
+      this.pinch[i] = ((f & 160) === 160 ? 1 : 0) | ((f & 80) === 80 ? 2 : 0);
+      if (this.pinch[i]) this.anyPinch = true;
+    }
     this.sides = new Uint8Array(map.width * map.height);
     for (let y = 0; y < map.height; y++)
       for (let x = 0; x < map.width; x++)
@@ -207,12 +237,21 @@ export class Grid {
       }
       if (pushes) {
         pushes.sort((p, q) => q[0] - p[0] || p[1] - q[1]);
-        for (const [, k, cx, cy] of pushes) {
-          const m = this.corner(i, k, c);
-          const d = isqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-          if (d >= m) continue;
-          if (d === 0) [x, y] = [cx - CORNERS[k][0] * m, cy - CORNERS[k][1] * m];
-          else [x, y] = [cx + idiv((x - cx) * m, d), cy + idiv((y - cy) * m, d)];
+        // As deep, together: each from the same point, the moves added (Codex, 2026-11-30: the corners' order settled
+        // two pushes alike, and a body between two opposite corners was sent to one with the turn).
+        for (let a = 0; a < pushes.length; ) {
+          let b = a + 1;
+          while (b < pushes.length && pushes[b][0] === pushes[a][0]) b++;
+          let [mx, my] = [0, 0];
+          for (const [, k, cx, cy] of pushes.slice(a, b)) {
+            const m = this.corner(i, k, c);
+            const d = isqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+            if (d >= m) continue;
+            const [px, py] = d === 0 ? [cx - CORNERS[k][0] * m, cy - CORNERS[k][1] * m] : [cx + idiv((x - cx) * m, d), cy + idiv((y - cy) * m, d)];
+            [mx, my] = [mx + px - x, my + py - y];
+          }
+          [x, y] = [x + mx, y + my];
+          a = b;
         }
         x = axis(x, x0, oW, oE, (f & 8) !== 0, (f & 2) !== 0);
         y = axis(y, y0, oN, oS, (f & 1) !== 0, (f & 4) !== 0);
@@ -361,13 +400,36 @@ export class Grid {
     if (ok === undefined) this.lines.set(key, (ok = this.line(ax, ay, bx, by)));
     return ok;
   }
+  /**
+   * lineWalkable between two waypoints of a path, each its tile's middle kept off the cliffs for a body of clearance
+   * `c` (keepOff, settled by the terrain alone): kept as between two middles. Near a cliff one waypoint in five is
+   * moved so, and every unit of a group asked for its lines anew (audit 29/11, point 1).
+   */
+  lineKept(ta: number, tb: number, c: number, ax: number, ay: number, bx: number, by: number): boolean {
+    if (this.linesAt !== this.changes || this.lines.size > 400_000) {
+      this.linesAt = this.changes;
+      this.lines.clear();
+    }
+    const n = this.width * this.height;
+    const key = ((c + 1) * n + ta) * n + tb;
+    let ok = this.lines.get(key);
+    if (ok === undefined) this.lines.set(key, (ok = this.line(ax, ay, bx, by)));
+    return ok;
+  }
   private readonly lines = new Map<number, boolean>();
   private linesAt = -1;
 
   private line(ax: number, ay: number, bx: number, by: number, climb = false): boolean {
     // A start on a tile edge lies in the tile ahead along that axis, or, not moving along it, in both (both must do).
     const starts = (a: number, b: number) => (a % FP !== 0 ? [tileOf(a)] : b > a ? [a / FP] : b < a ? [a / FP - 1] : [a / FP - 1, a / FP]);
-    for (const tx of starts(ax, bx)) for (const ty of starts(ay, by)) if (!this.walkLine(ax, ay, bx, by, tx, ty, climb)) return false;
+    // On an edge, the tile ahead is walked into at once: a building's there stops the line (point 122a: from a building's
+    // corner, smoothing sent a body straight into it, pressed there a second before replanning).
+    const edge = ax % FP === 0 || ay % FP === 0;
+    for (const tx of starts(ax, bx))
+      for (const ty of starts(ay, by)) {
+        if (edge && this.inside(tx, ty) && this.blocked[ty * this.width + tx] !== 0) return false;
+        if (!this.walkLine(ax, ay, bx, by, tx, ty, climb)) return false;
+      }
     return true;
   }
 
@@ -376,10 +438,13 @@ export class Grid {
    * on one side of the map and short of it on the other, and a line and its mirror were judged differently.
    */
   private walkLine(ax: number, ay: number, bx: number, by: number, tx: number, ty: number, climb = false): boolean {
-    const len = isqrt((bx - ax) ** 2 + (by - ay) ** 2);
+    const len = isqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
     const n = Math.max(1, Math.ceil(len / (FP / 4)));
     const [ddx, ddy, w] = [bx - ax, by - ay, this.width];
     const mask = climb ? this.climbs : this.steps;
+    const [x0, y0] = [tx, ty];
+    // The half of a pinched tile the line came into it by (see pinch).
+    let into = -1;
     // tileOf and idiv written out, and each step tested as findPath does (terrain mask, then buildings): this runs
     // four times a tile along every line a path is smoothed with.
     for (let i = 1; i <= n; i++) {
@@ -391,6 +456,11 @@ export class Grid {
       const dx = nx - tx;
       const dy = ny - ty;
       if (dx < -1 || dx > 1 || dy < -1 || dy > 1) return false;
+      if (!climb) {
+        // Out of a pinched tile by the half it came in by only; into one by a half (see pinch).
+        if ((tx !== x0 || ty !== y0) && this.inside(tx, ty) && this.pinch[ty * w + tx] && this.half(ty * w + tx, dx, dy) !== into) return false;
+        if (this.inside(nx, ny) && this.pinch[ny * w + nx] && (into = this.half(ny * w + nx, -dx, -dy)) < 0) return false;
+      }
       if (tx < 0 || ty < 0 || tx >= w || ty >= this.height) {
         if (!this.canStep(tx, ty, nx, ny, false, climb)) return false;
       } else if (!(mask[ty * w + tx] & (1 << DIR[(dy + 1) * 3 + dx + 1])) || this.blocked[ny * w + nx] !== 0 || (dx !== 0 && dy !== 0 && (this.blocked[ty * w + nx] !== 0 || this.blocked[ny * w + tx] !== 0))) return false;
@@ -409,18 +479,41 @@ export class Grid {
   private seen = new Int32Array(0);
   private done = new Int32Array(0);
   private search = 0;
+  /** Searches run so far (findPathFrom, those that had to look). */
+  get searches(): number {
+    return this.search;
+  }
   private readonly heap = new Heap();
 
   findPath(sx: number, sy: number, gx: number, gy: number, climb = false): number[] {
     const w = this.width;
-    const start = sy * w + sx;
-    const goal = gy * w + gx;
-    if (start === goal) return [];
+    return this.findPathFrom([sy * w + sx], [gy * w + gx], 2 * sx + 1, 2 * sy + 1, 2 * gx + 1, 2 * gy + 1, climb);
+  }
+
+  /** The start tile the last findPathFrom's path leaves from (one of its `starts`); -1 once a caller lends a path. */
+  pathStart = 0;
+
+  /**
+   * findPath from any of `starts` (all at cost 0) to the first of `goals` reached, or toward the nearest of them: the
+   * two or four tiles a point on a tile's edge or corner touches, searched at once (point 122a). The way from
+   * (ox, oy) to (tx, ty), in half tiles, settles equal costs; the start it leaves from is then `pathStart`.
+   */
+  findPathFrom(starts: number[], goals: number[], ox: number, oy: number, tx: number, ty: number, climb = false, at?: readonly [number, number]): number[] {
+    const w = this.width;
+    if (!starts.length) return [];
+    for (const s of starts)
+      if (goals.includes(s)) {
+        this.pathStart = s;
+        return [];
+      }
     // Buffers kept between searches: a tile's cost counts only if it was set in this search (stamp).
     const n = w * this.height;
-    if (this.cost.length !== n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(n), new Int32Array(n), new Int32Array(n), new Int32Array(n)];
+    // A node a tile, or its second half for a pinched one (n more): the half it was come into by (see pinch).
+    if (this.cost.length !== 2 * n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n)];
     const run = ++this.search;
-    const { cost: g, from, seen, done } = this;
+    const { cost: g, from, seen, done, pinch } = this;
+    // Most maps have a few pinched tiles, some none: their checks skipped then, and for a climber.
+    const pinched = this.anyPinch && !climb;
     const heap = this.heap;
     heap.clear();
     const { blocked } = this;
@@ -428,43 +521,74 @@ export class Grid {
     // Equal costs are settled by the tiles' place relative to the line from start to goal (nearest it, then on its
     // left, then furthest along): the same for a map turned round, where the order of the eight directions was not,
     // and a unit took another road from the mirror of its spot.
-    const [lx, ly] = [gx - sx, gy - sy];
+    const [lx, ly] = [tx - ox, ty - oy];
     const tie = (i: number) => {
-      const rx = (i % w) - sx;
-      const ry = Math.floor(i / w) - sy;
+      if (i >= n) i -= n;
+      const rx = 2 * (i % w) + 1 - ox;
+      const ry = 2 * Math.floor(i / w) + 1 - oy;
       const cross = lx * ry - ly * rx;
-      return (Math.abs(cross) * 2 + (cross < 0 ? 1 : 0)) * 2 ** 26 + (2 ** 25 - (lx * rx + ly * ry));
+      return (Math.abs(cross) * 2 + (cross < 0 ? 1 : 0)) * 0x4000000 + (0x2000000 - (lx * rx + ly * ry));
     };
-    const h = (i: number) => {
-      const dx = Math.abs((i % w) - gx);
-      const dy = Math.abs(Math.floor(i / w) - gy);
+    const octile = (i: number, goal: number) => {
+      if (i >= n) i -= n;
+      const dx = Math.abs((i % w) - (goal % w));
+      const dy = Math.abs(Math.floor(i / w) - Math.floor(goal / w));
       return 10 * (dx + dy) - 6 * Math.min(dx, dy); // octile, costs 10 and 14
     };
-    g[start] = 0;
-    seen[start] = run;
-    heap.push(h(start), start, tie(start));
-    let best = start;
-    let bestH = h(start);
+    const h =
+      goals.length === 1
+        ? (i: number) => octile(i, goals[0])
+        : (i: number) => {
+            let m = octile(i, goals[0]);
+            for (let k = 1; k < goals.length; k++) m = Math.min(m, octile(i, goals[k]));
+            return m;
+          };
+    let best = -1;
+    let bestH = 0;
+    // A pinched start from the half the body stands in (`at`), both when it is on the line between or not given.
+    const halves = (s: number): number[] => {
+      if (!pinched || !pinch[s]) return [s];
+      if (!at || pinch[s] === 3) return [s, s + n];
+      const [rx, ry] = [at[0] - (s % w) * FP, at[1] - Math.floor(s / w) * FP];
+      const v = pinch[s] === 1 ? rx + ry - FP : rx - ry;
+      return v < 0 ? [s] : v > 0 ? [s + n] : [s, s + n];
+    };
+    for (const s of starts)
+      for (const v of halves(s)) {
+        g[v] = 0;
+        seen[v] = run;
+        from[v] = -1;
+        heap.push(h(v), v, tie(v));
+      }
     while (heap.size > 0) {
       const cur = heap.pop();
       if (done[cur] === run) continue;
       done[cur] = run;
       const hc = h(cur);
-      if (hc < bestH) {
+      if (best < 0 || hc < bestH) {
         best = cur;
         bestH = hc;
       }
-      if (cur === goal) break;
-      const cx = cur % w;
-      const cy = Math.floor(cur / w);
-      const open = steps[cur];
+      const ct = cur >= n ? cur - n : cur;
+      if (hc === 0 && goals.includes(ct)) break;
+      const cx = ct % w;
+      const cy = Math.floor(ct / w);
+      const open = steps[ct];
+      // Out of a pinched tile by the half it came in by only.
+      const out = pinched && pinch[ct] ? (cur >= n ? 1 : 0) : -1;
       for (let d = 0; d < 8; d++) {
         if (!(open & (1 << d))) continue;
+        if (out >= 0 && this.half(ct, DX[d], DY[d]) !== out) continue;
         const nx = cx + DX[d];
         const ny = cy + DY[d];
-        const ni = ny * w + nx;
+        let ni = ny * w + nx;
         // canStep's buildings: the tile stepped onto, and for a diagonal the two it passes between.
         if (blocked[ni] !== 0 || (d >= 4 && (blocked[cy * w + nx] !== 0 || blocked[ny * w + cx] !== 0))) continue;
+        if (pinched && pinch[ni]) {
+          const v = this.half(ni, -DX[d], -DY[d]);
+          if (v < 0) continue;
+          ni += v * n;
+        }
         const ng = g[cur] + (d < 4 ? 10 : 14);
         if (seen[ni] === run && ng >= g[ni]) continue;
         seen[ni] = run;
@@ -474,37 +598,50 @@ export class Grid {
       }
     }
     const path: number[] = [];
-    for (let i = best; i !== start; i = from[i]) path.push(i);
+    let i = best;
+    for (; from[i] !== -1; i = from[i]) path.push(i % n);
+    this.pathStart = i % n;
     return path.reverse();
   }
 
   /**
-   * Breadth-first from a tile, over the steps findPath takes: the tiles `door` accepts among those the fewest steps
+   * Breadth-first from tiles (all a body on an edge touches), over the steps findPath takes: the tiles `door` accepts among those the fewest steps
    * away, or [] when it reaches none; `flood` then holds every tile it reached (the start's whole region). One search
    * whatever the doors: aiming a path at each in turn flooded that region once per door out of reach.
    */
-  nearestDoors(sx: number, sy: number, door: (i: number) => boolean, flood?: number[]): number[] {
+  nearestDoors(starts: number[], door: (i: number) => boolean, flood?: number[]): number[] {
     const w = this.width;
     const n = w * this.height;
-    if (this.seen.length !== n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(n), new Int32Array(n), new Int32Array(n), new Int32Array(n)];
+    if (this.seen.length !== 2 * n) [this.cost, this.from, this.seen, this.done] = [new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n), new Int32Array(2 * n)];
     const run = ++this.search;
-    const { seen, steps, blocked } = this;
-    let layer = [sy * w + sx];
-    seen[layer[0]] = run;
+    const { seen, steps, blocked, pinch } = this;
+    // Nodes as findPathFrom's: a pinched tile's second half n more, left by the half it was come into by.
+    let layer = starts.flatMap((s) => (pinch[s] ? [s, s + n] : [s]));
+    for (const s of layer) seen[s] = run;
     while (layer.length) {
-      const found = layer.filter(door);
+      const found = [...new Set(layer.map((v) => v % n))].filter(door);
       if (found.length) return found;
-      if (flood) for (const i of layer) flood.push(i);
+      // A pinched tile is no one's region alone: kept out of `flood` (World.shut), a unit in its other half still
+      // searches (Codex keepOff review 2).
+      if (flood) for (const v of layer) if (!pinch[v % n]) flood.push(v);
       const next: number[] = [];
       for (const cur of layer) {
-        const cx = cur % w;
-        const cy = Math.floor(cur / w);
+        const ct = cur % n;
+        const cx = ct % w;
+        const cy = Math.floor(ct / w);
         for (let d = 0; d < 8; d++) {
-          if (!(steps[cur] & (1 << d))) continue;
+          if (!(steps[ct] & (1 << d))) continue;
+          if (pinch[ct] && this.half(ct, DX[d], DY[d]) !== (cur >= n ? 1 : 0)) continue;
           const nx = cx + DX[d];
           const ny = cy + DY[d];
-          const ni = ny * w + nx;
-          if (seen[ni] === run || blocked[ni] !== 0 || (d >= 4 && (blocked[cy * w + nx] !== 0 || blocked[ny * w + cx] !== 0))) continue;
+          let ni = ny * w + nx;
+          if (blocked[ni] !== 0 || (d >= 4 && (blocked[cy * w + nx] !== 0 || blocked[ny * w + cx] !== 0))) continue;
+          if (pinch[ni]) {
+            const v = this.half(ni, -DX[d], -DY[d]);
+            if (v < 0) continue;
+            ni += v * n;
+          }
+          if (seen[ni] === run) continue;
           seen[ni] = run;
           next.push(ni);
         }
@@ -531,7 +668,7 @@ export class Grid {
         const cross = lx * ry - ly * rx;
         // Nearest `tie`, then on the left of the line from `from` to it (a start on the diagonal leaves two at once).
         const [tx, ty] = tie ? [tie[0] - from[0], tie[1] - from[1]] : [0, 0];
-        const near = tie ? (px - tie[0]) ** 2 + (py - tie[1]) ** 2 : 0;
+        const near = tie ? (px - tie[0]) * (px - tie[0]) + (py - tie[1]) * (py - tie[1]) : 0;
         return [rx * rx + ry * ry, cross < 0 ? 1 : 0, -(lx * rx + ly * ry), Math.abs(cross), near, tx * ry - ty * rx < 0 ? 0 : 1];
       };
       const [ka, kb] = [key(a), key(b)];
@@ -557,7 +694,7 @@ export class Grid {
 }
 
 /** Most a body is kept off a cliff (keepOff), just under half a tile. */
-const KEEP_OFF = Math.trunc((FP * 45) / 100);
+export const KEEP_OFF = Math.trunc((FP * 45) / 100);
 /** keepOff's rounds of corner pushes at most. */
 const ROUNDS = 8;
 /** sqrt(2) in 1/1024: how far along each axis a point lies from a tile's diagonal, for its distance to it. */

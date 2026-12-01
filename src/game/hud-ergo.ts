@@ -124,7 +124,7 @@ export function placeHint(h: Hud, type: string | null, spot: [number, number] | 
   }
   const c = [spot[0] + def.size / 2, spot[1] + def.size / 2];
   const r = h.placing ? reachOf(h.placing) : undefined;
-  if (r) h.grid.zone(c[0], c[1], r);
+  if (r) h.grid.zone(c[0], c[1], r, true);
   why.hidden = !reason;
   if (!reason) return;
   why.textContent = reason;

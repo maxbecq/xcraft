@@ -1,6 +1,6 @@
 /** The HUD's messages (toasts) and the end-of-game banner. */
-import type { Entity, GameEvent } from '../sim/world';
-import { DEFS, FACTIONS } from '../data';
+import type { Entity, GameEvent, World } from '../sim/world';
+import { type BuildingDef, DEFS, FACTIONS } from '../data';
 import { FP } from '../sim/fixed';
 import { el } from './glyphs';
 import type { Hud } from './hud';
@@ -12,6 +12,13 @@ const SIGNS: Record<GameEvent['kind'], string> = {
   info: '<svg class="sign" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h14v9H8l-4 3.5v-3.5H3z" fill="currentColor"/></svg>',
   alert: '<svg class="sign" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5l7 2.6v5.2c0 4.4-3 7.6-7 9.2-4-1.6-7-4.8-7-9.2V4.1z" fill="currentColor"/><path d="M10 5.5v5.5M10 13.5v1.4" stroke="#1a0604" stroke-width="2.4" stroke-linecap="round"/></svg>',
 };
+
+/** Isdaris: « Matérialisation prête » the tick one of the player's Obélisques comes off its rest, once for all of
+ * them ready that tick (the simulation says nothing then). */
+export function materialisationReady(w: World, player: number): GameEvent[] {
+  const ready = [...w.entities.values()].some((e) => e.owner === player && e.def.kind === 'building' && (e.def as BuildingDef).builds && e.spellCd.materialisation === w.tick);
+  return ready ? [{ player, kind: 'done', text: 'Matérialisation prête.' }] : [];
+}
 
 export function showEvents(h: Hud, events: GameEvent[]): void {
   // The world's alert says only "attacked": the place is the last of ours that lost health this tick.
@@ -111,7 +118,7 @@ export function showEnd(h: Hud): void {
     // Won because the other side gave up (an AI that had lost), not by razing its last building.
     const quit = !draw && h.world.players.some((p) => p.resigned && p.team !== team[0].team);
     const note = !quit ? '' : `<p>${h.spectator ? 'Le camp vaincu abandonne.' : won ? "L'adversaire abandonne." : 'Votre équipe abandonne.'}</p>`;
-    h.banner.innerHTML = `<h1>${title}</h1>${note}<div class="row"><button data-p="quit">Terminer la partie</button><button data-p="restart">${h.online ? 'Revanche' : 'Rejouer'}</button><button data-p="replay">Enregistrer le replay</button>${h.endButtons}</div>`;
+    h.banner.innerHTML = `<h1>${title}</h1>${note}<div class="row"><button data-p="quit">Terminer la partie</button>${h.online === 'group' ? '' : `<button data-p="restart">${h.online ? 'Revanche' : 'Rejouer'}</button>`}<button data-p="replay">Enregistrer le replay</button>${h.endButtons}</div>`;
     h.banner.classList.toggle('won', won || h.spectator);
     h.banner.hidden = false;
     h.endShownAt = performance.now();
