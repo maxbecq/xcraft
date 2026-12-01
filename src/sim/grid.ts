@@ -438,7 +438,7 @@ export class Grid {
    * on one side of the map and short of it on the other, and a line and its mirror were judged differently.
    */
   private walkLine(ax: number, ay: number, bx: number, by: number, tx: number, ty: number, climb = false): boolean {
-    const len = isqrt((bx - ax) ** 2 + (by - ay) ** 2);
+    const len = isqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay));
     const n = Math.max(1, Math.ceil(len / (FP / 4)));
     const [ddx, ddy, w] = [bx - ax, by - ay, this.width];
     const mask = climb ? this.climbs : this.steps;
@@ -527,7 +527,7 @@ export class Grid {
       const rx = 2 * (i % w) + 1 - ox;
       const ry = 2 * Math.floor(i / w) + 1 - oy;
       const cross = lx * ry - ly * rx;
-      return (Math.abs(cross) * 2 + (cross < 0 ? 1 : 0)) * 2 ** 26 + (2 ** 25 - (lx * rx + ly * ry));
+      return (Math.abs(cross) * 2 + (cross < 0 ? 1 : 0)) * 0x4000000 + (0x2000000 - (lx * rx + ly * ry));
     };
     const octile = (i: number, goal: number) => {
       if (i >= n) i -= n;
@@ -668,7 +668,7 @@ export class Grid {
         const cross = lx * ry - ly * rx;
         // Nearest `tie`, then on the left of the line from `from` to it (a start on the diagonal leaves two at once).
         const [tx, ty] = tie ? [tie[0] - from[0], tie[1] - from[1]] : [0, 0];
-        const near = tie ? (px - tie[0]) ** 2 + (py - tie[1]) ** 2 : 0;
+        const near = tie ? (px - tie[0]) * (px - tie[0]) + (py - tie[1]) * (py - tie[1]) : 0;
         return [rx * rx + ry * ry, cross < 0 ? 1 : 0, -(lx * rx + ly * ry), Math.abs(cross), near, tx * ry - ty * rx < 0 ? 0 : 1];
       };
       const [ka, kb] = [key(a), key(b)];
