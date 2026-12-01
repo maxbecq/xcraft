@@ -197,16 +197,19 @@ class Outbox {
       return [...cut({ ...part, ids: part.ids.slice(0, half), more: 1 }), ...cut({ ...part, ids: part.ids.slice(half) })];
     };
     // An order goes whole or not at all: a part left out would let the next order pass for the rest of it (Joiner).
-    const keep = (order: Part) => {
-      if (!partOk(order)) return this.reject('own order the host would refuse', order);
-      const parts = cut(order);
-      if (this.held.length + parts.length <= MAX_HELD) this.held.push(...parts);
-      else this.reject('too many orders waiting', order);
-    };
     for (const c of given) {
       const wire = JSON.parse(JSON.stringify({ ...c, player: this.seat }));
-      if (!Array.isArray(wire.ids)) keep(wire);
-      else for (let i = 0; i === 0 || i < wire.ids.length; i += MAX_IDS) keep({ ...wire, ids: wire.ids.slice(i, i + MAX_IDS) });
+      const orders: Part[] = [];
+      if (!Array.isArray(wire.ids)) orders.push(wire);
+      else for (let i = 0; i === 0 || i < wire.ids.length; i += MAX_IDS) orders.push({ ...wire, ids: wire.ids.slice(i, i + MAX_IDS) });
+      const bad = orders.find((o) => !partOk(o));
+      if (bad) {
+        this.reject('own order the host would refuse', bad);
+        continue;
+      }
+      const parts = orders.flatMap(cut);
+      if (this.held.length + parts.length <= MAX_HELD) this.held.push(...parts);
+      else this.reject('too many orders waiting', wire);
     }
     // A shorter delay than the ticks already filled: the orders wait for the next free tick, so none runs early.
     if (t + delay < this.next) return;
@@ -280,6 +283,7 @@ export class Hub {
   private readonly blocked = new Map<number, { since: number; away: boolean }>();
   private readonly overdue = new Map<number, Twice>();
   private polled = NaN;
+  private pollsOnTime = true;
   /** When this page last came back from an absence (a poll late by more than 1.5 s). */
   private backAt = -Infinity;
   /** Our fingerprints, by tick. */
@@ -455,7 +459,13 @@ export class Hub {
     // This page away a while (asleep, held up): its guests cut the link meanwhile and need some seconds to call
     // again and send their orders, so a deadline first found passed on coming back is confirmed later.
     // Counted from the coming back itself: a deadline that falls just after it has what is left of those seconds.
-    if (now - this.polled > 1500) this.backAt = now;
+    if (now - this.polled > 1500) {
+      this.backAt = now;
+      // A passing seen before the absence is seen again, then confirmed with the time to come back: once, on coming
+      // back from polls on time (polls always that slow would otherwise never confirm anything).
+      if (this.pollsOnTime) this.overdue.clear();
+      this.pollsOnTime = false;
+    } else this.pollsOnTime = true;
     this.polled = now;
     const confirm = Math.max(CONFIRM_MS, BACK_MS - (now - this.backAt));
     for (const seat of this.overdue.keys()) if (!this.blocked.has(seat)) this.overdue.delete(seat);
@@ -1114,6 +1124,7 @@ export function openGroupLobby(
   peer.on('error', (e) => {
     if (e.type === 'unavailable-id') on.status('error', 'Ce code de partie est encore pris (une ancienne page ?) : Réessayer en ouvre un autre.');
     else if (e.type === 'browser-incompatible') on.status('error', 'Ce navigateur ne permet pas le jeu en ligne.');
+    else if (e.type === 'peer-unavailable' && conn?.open) return; // a late answer to an older call: this one works
     else if (e.type === 'peer-unavailable' && performance.now() - began > 60_000) on.status('error', 'Partie introuvable : vérifiez le lien ou le code.');
     else if (e.type === 'peer-unavailable') {
       on.status('trouble', 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code. Nouvel essai…');

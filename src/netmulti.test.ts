@@ -307,6 +307,20 @@ describe('group lockstep, a host and its guests', () => {
     expect(ran.map((c) => c.ids.length)).toEqual([700]);
   });
 
+  it('a deadline seen passed before this page froze is confirmed only after the time to come back (Codex 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    for (; now <= LAG_MS + 250; now += 250) hub.poll();
+    now += 5_000; // frozen; its orders wait to be read
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+  });
+
   it('a deadline passed once is not confirmed against the minute given since (Codex 01/12)', () => {
     let now = 0;
     const hub = new Hub([1], 2, () => {}, () => now);
