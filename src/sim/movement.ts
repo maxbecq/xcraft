@@ -240,7 +240,8 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
   // sent onto a plateau with no ramp flooded it each, 263 searches on a map 160 wide (night review 01/12, point 2).
   // A pinched tile is no one's region (nearestDoors leaves it out): a goal on one is out of reach only once a search from
   // the region fell short of it (Codex review 1: a foe on one sent each chaser to flood the region, and keep it again).
-  const key = goals.join();
+  // In order: the goal tiles' order follows the map's turn (Devstral review).
+  const key = [...goals].sort((p, q) => p - q).join();
   const outside = (r: World['regions'][number]) => r.edge.length > 0 && !goals.some((t) => r.tiles.has(t)) && (!goals.some((t) => g.pinched(t)) || r.failed.includes(key));
   const edgeWay = (r: World['regions'][number]) => {
     // Kept while it serves, the grid as it was.

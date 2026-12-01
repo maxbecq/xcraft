@@ -634,6 +634,7 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   if (!(walk(old) && walk(order) && !e.chases)) {
     e.goal = null;
     e.path = [];
+    e.chases = false;
   }
   e.blockedTicks = 0;
   e.stuck = 0;
