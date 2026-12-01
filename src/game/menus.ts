@@ -14,6 +14,8 @@ import { SKIPPED } from '../stats';
 import { fillStorage, storageField } from '../storage';
 import { openReplayFile, playReplay, readReplay, REPLAY_KEY } from './replay';
 import { readPrint } from '../netmulti';
+import { CHAT_HEAR, ChatRate, readChat } from '../chat';
+import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { encodeSeats } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
@@ -404,9 +406,14 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
       <p class="lobby-note">ou le code <b>${room}</b> (menu « Rejoindre un ami »)</p></fieldset>` : ''}
     <p class="lobby-note lobby-status"></p>
     <fieldset class="seats"><legend>Joueurs</legend>${seat(0)}${seat(1)}</fieldset>
+    <fieldset class="lobby-chat"><legend>Discussion</legend></fieldset>
     <fieldset class="maps${host ? '' : ' fixed'}"></fieldset>
     <div class="row"><button data-m="back">Retour</button><button data-m="retry" hidden>Réessayer</button>${host ? '<button data-m="go" class="go" disabled>Lancer la partie</button>' : ''}</div>`;
   const $ = <T extends HTMLElement>(q: string) => menu.querySelector<T>(q);
+  // Chat (chat.ts): the friend's lines held to CHAT_HEAR, whatever its page sends.
+  const chat = new ChatBox({ send: (say) => (lobby.send({ say, to: 'all' }), here), me: { name: 'Vous', color: cssColor(TEAM_COLORS[me]) }, allies: false, inline: true });
+  $('.lobby-chat')!.append(chat.root);
+  const heard = new ChatRate(CHAT_HEAR);
   /** The guest has answered « Lancer » and waits for the host's go-ahead (this timer: the wait given up). */
   let going = 0;
   /** The launch the guest answered, and its setup: the host's go-ahead names it. */
@@ -497,6 +504,11 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
       refresh();
     },
     message: (m) => {
+      if ('say' in m) {
+        const line = readChat(m);
+        if (line && heard.take(performance.now())) chat.add({ name: 'Votre ami', color: cssColor(TEAM_COLORS[1 - me]), text: line.text, to: 'all' });
+        return;
+      }
       if ('carte' in m && !host) {
         // The file comes in parts, in order (the channel keeps it): gathered until the last one.
         if (m.part === 0) pieces = [];

@@ -18,7 +18,7 @@ import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
 import { OrderMarks, orderKind } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
-import { accessChange } from './access';
+import { accessChange, TEAM_COLORS } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { setLite } from './render/textures';
 import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
@@ -55,6 +55,7 @@ import { cameraControls } from './game/scroll';
 import { Marking } from './game/radial';
 import { NetGame } from './game/netui';
 import { GroupGame } from './game/netgroupui';
+import { ChatBox, cssColor } from './game/chatbox';
 import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
 import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
@@ -225,6 +226,24 @@ const netGame = MULTI
     })
   : new NetGame(world, record, biome, keepNetGame);
 const { link, net } = netGame;
+// Chat between the players (chat.ts): beside the match, never in its orders. Online, Entrée opens it (Espace still
+// goes to the last attack). Allies: players online on our team (an AI reads nothing).
+let chat: ChatBox | null = null;
+if (link) {
+  const name = (seat: number) => `Joueur ${seat + 1}`;
+  chat = new ChatBox({
+    send: (text, to) => link.say(text, to),
+    me: { name: name(PLAYER), color: cssColor(TEAM_COLORS[PLAYER]) },
+    allies: MULTI && slots.some((s, i) => i !== PLAYER && s.control === 'net' && s.team === slots[PLAYER].team),
+    touch: TOUCH,
+    blocked: () => paused,
+    // The real cursor while typing or reading back (a held one replays clicks the box cannot keep its focus through,
+    // and wheel turns that scroll nothing), as for the menu.
+    opened: (on) => (on ? pointer.release() : !paused && pointer.take()),
+  });
+  document.body.append(chat.root);
+  link.onSay = (from, text, to) => chat?.add({ name: name(from), color: cssColor(TEAM_COLORS[from]), text, to });
+}
 
 
 const rig = new CameraRig(map.width, map.height);
@@ -281,7 +300,7 @@ const input = new Input(world, map, PLAYER, {
 let fullscreenAsked = -Infinity;
 const pointer = holdPointer(
   renderer.domElement,
-  () => SCROLL.lock && !TOUCH && !paused && !ATTRACT && performance.now() - fullscreenAsked > 1500,
+  () => SCROLL.lock && !TOUCH && !paused && !ATTRACT && !chat?.busy && performance.now() - fullscreenAsked > 1500,
   () => SCROLL.mouse,
 );
 const audio = new Audio();
@@ -434,6 +453,7 @@ document.body.append(tools, pause);
 const helpText = pause.querySelector<HTMLElement>('.help')!;
 const setPaused = (on: boolean) => {
   paused = on;
+  if (on) chat?.close(); // the menu takes the keys
   if (on) pointer.release(); // the menu wants the real cursor
   else pointer.take();
   pause.hidden = !on;

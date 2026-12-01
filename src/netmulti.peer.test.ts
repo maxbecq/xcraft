@@ -512,4 +512,64 @@ describe('group game connections', () => {
     expect(seen).toContain('ended:host-left');
     for (const x of [second, guest]) x.leave();
   });
+
+  it('chat: the host passes a line to everybody on, one to allies to the sender’s team alone, never into the match (chat 01/12)', async () => {
+    // Seats 0 and 1 on one team, seat 2 on its own.
+    const keys = ['', newKey(), newKey()];
+    const teams = [0, 0, 1];
+    const heard: string[][] = [[], [], []];
+    const pages = [0, 1, 2].map((seat) => {
+      const p = connectGroup(seat, 'CHATQ3', [0, 1, 2], 3, seat === 0 ? keys : ['', ...keys.slice(1).map((k, i) => (i + 1 === seat ? k : ''))], () => {}, teams);
+      p.onSay = (from, text, to) => heard[seat].push(`${from}:${to}:${text}`);
+      return p;
+    });
+    await run(3000);
+    const hub = pages[0].lock as unknown as { has: (s: number) => boolean; rejected: number };
+    expect(hub.has(1) && hub.has(2)).toBe(true);
+    const before = hub.rejected;
+    pages[1].say('gg  <b>allez</b>', 'team');
+    pages[2].say('à tous', 'all');
+    pages[0].say('de l’hôte', 'team');
+    await run(500);
+    expect(heard[0]).toEqual(['1:team:gg <b>allez</b>', '2:all:à tous']);
+    expect(heard[1].sort()).toEqual(['0:team:de l’hôte', '2:all:à tous']);
+    expect(heard[2]).toEqual([]); // its own line is not sent back, and it is no ally of the others
+    // A guest naming another sender is not believed; nothing of the chat reached the match.
+    for (const c of mock.all.get('xcraft-groupe-CHATQ3')!.conns) (c as unknown as { other: { send: (m: unknown) => void } }).other.send({ say: 'faux', to: 'all', from: 0 });
+    await run(500);
+    expect(heard.flat().some((l) => l.includes('faux'))).toBe(false);
+    expect(hub.rejected).toBe(before);
+    for (const p of pages) p.leave();
+  });
+
+  it('chat: a guest flooding lines is held to a few, the others dropped unseen (chat 01/12)', async () => {
+    const keys = ['', newKey()];
+    const host = connectGroup(0, 'CHATR4', [0, 1], 2, keys, () => {});
+    const heard: string[] = [];
+    host.onSay = (_from, text) => heard.push(text);
+    const guest = connectGroup(1, 'CHATR4', [0, 1], 2, keys, () => {});
+    await run(3000);
+    for (let i = 0; i < 20; i++) guest.say(`l${i}`, 'all');
+    await run(200);
+    expect(heard).toEqual(['l0', 'l1', 'l2', 'l3', 'l4']);
+    guest.leave();
+    await run(8000);
+    expect(host.say('personne', 'all')).toBe(false); // no guest linked: the host is told nobody read it (Fable 01/12)
+    for (const p of [host, guest]) p.leave();
+  });
+
+  it('chat, duel: a line goes to the other side, none to allies (a duel has none) (chat 01/12)', async () => {
+    const host = connect(0, 'CHATS5', () => {});
+    const guest = connect(1, 'CHATS5', () => {});
+    const heard: string[] = [];
+    host.onSay = (from, text, to) => heard.push(`${from}:${to}:${text}`);
+    await run(2000);
+    guest.say('salut', 'all');
+    guest.say('secret', 'team');
+    await run(300);
+    expect(heard).toEqual(['1:all:salut']);
+    expect(guest.say('x', 'team')).toBe(false); // nothing to allies: said so to the sender (Fable 01/12)
+    expect(host.lock.rejected).toBe(0);
+    for (const p of [host, guest]) p.leave();
+  });
 });
