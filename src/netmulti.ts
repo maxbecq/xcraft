@@ -104,7 +104,7 @@ class Joiner {
       // A chain under way that the next order does not follow is broken: both dropped, never run apart.
       const bad = !!prior && (!follows || prior.bad || prior.c.ids.length + c.ids.length > MAX_IDS);
       const whole = follows && !bad ? { ...prior.c, ids: [...prior.c.ids, ...c.ids] } : (c as Command);
-      if (bad) this.reject('broken or oversized chain of parts, dropped whole', c);
+      if (bad && !prior?.bad) this.reject('broken or oversized chain of parts, dropped whole', c);
       if (more) this.open.set(c.player, { key, c: whole, bad });
       else if (!bad) out.push(whole);
     }
@@ -465,11 +465,14 @@ export class Hub {
       this.backAt = now;
       // A passing seen before the absence is seen again, then confirmed with the time to come back: twice per wait
       // at most, so a page often held up (or always slow) still lets go of a seat really gone.
-      for (const [seat, w] of this.blocked)
-        if (w.rearms < 2) {
+      // Spent only on a passing already seen: a deadline still ahead has nothing to rearm. Two more polls at most.
+      for (const [seat, w] of this.blocked) {
+        const g = this.guests.get(seat);
+        if (g && w.rearms < 2 && this.overdue.has(seat) && now - w.since > this.patience(g, w.away)) {
           w.rearms++;
           this.overdue.delete(seat);
         }
+      }
     }
     this.polled = now;
     const confirm = Math.max(CONFIRM_MS, BACK_MS - (now - this.backAt));
@@ -1134,7 +1137,7 @@ export function openGroupLobby(
     else if (e.type === 'peer-unavailable') {
       on.status('trouble', 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code. Nouvel essai…');
       setTimeout(dial, 2000);
-    } else if ((host || !conn?.open) && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
+    } else if (!conn?.open && !conns.size && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
   });
   const me = nonce();
   let conn: DataConnection | null = null;

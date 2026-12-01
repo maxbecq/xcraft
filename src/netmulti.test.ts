@@ -339,6 +339,25 @@ describe('group lockstep, a host and its guests', () => {
     expect(now).toBeLessThan(LAG_MS + 3 * BACK_MS + 10_000);
   });
 
+  it('jolts before the deadline spend none of its rearms: a freeze after it still gives the time to come back (Fable 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    hub.poll();
+    for (let i = 0; i < 2; i++) {
+      now += 2000;
+      hub.poll();
+    }
+    for (; now <= LAG_MS + 250; now += 250) hub.poll();
+    now += 20_000; // frozen; its orders wait to be read
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+  });
+
   it('a deadline passed once is not confirmed against the minute given since (Codex 01/12)', () => {
     let now = 0;
     const hub = new Hub([1], 2, () => {}, () => now);
@@ -494,7 +513,8 @@ describe('group lockstep, a host and its guests', () => {
     expect(goneAt(250)).toBeLessThanOrEqual(LAG_MS + 1500);
     // A poll that slow counts as coming back from an absence: ten seconds more, once, never without bound.
     expect(goneAt(2000)).toBeLessThanOrEqual(LAG_MS + 4000 + BACK_MS);
-    expect(goneAt(10_000)).toBeLessThanOrEqual(LAG_MS + 20_000);
+    // A passing seen is seen again after each of two absences at most (Fable 01/12): two polls more, still bounded.
+    expect(goneAt(10_000)).toBeLessThanOrEqual(LAG_MS + 40_000);
   });
 
   it('a host held up itself for half a minute lets go of nobody: the orders waiting are read first (Fable 29/11)', () => {
