@@ -202,22 +202,43 @@ const turns = new Map();
 /** Build id → when this worker last tried its promotion (a worker started since a failure tries again at once). */
 const tried = new Map();
 
-/** Build id → the files its pages loaded early being kept (equip earlyOnly). */
+/** Build id → { p: the files its pages loaded early being kept (equip earlyOnly), again: asked again meanwhile }. */
 const catchUps = new Map();
 
 /** Keeps, apart from its promotion (a slow texture holds up no page), the files `build`'s pages loaded before its
- * manifest came: a font, a model, the HD pack's. Tried again at its tabs' next files while some are missing. */
+ * manifest came: a font, a model, the HD pack's. Tried again at its tabs' next files while some are missing; asked
+ * while under way (a file missing a moment back since), it runs once more after. */
 function catchUp(build) {
-  if (catchUps.has(build) || killed) return;
-  const p = state
-    .then((s) => (s.early[build] ? equip(build, true).then(() => save(s)) : undefined))
-    .catch(() => {})
-    .then(() => catchUps.delete(build));
-  catchUps.set(build, p);
+  if (killed) return;
+  const run = catchUps.get(build);
+  if (run) {
+    run.again = true;
+    return;
+  }
+  const r = { again: false };
+  r.p = (async () => {
+    do {
+      r.again = false;
+      try {
+        const s = await state;
+        if (s.early[build]) {
+          await equip(build, true);
+          await save(s);
+        }
+      } catch {
+        // tried again at a tab's next file of that build
+      }
+    } while (r.again && !killed);
+    catchUps.delete(build);
+  })();
+  catchUps.set(build, r);
 }
 
 /** Build id → { p: its promotion under way, again: asked again meanwhile }. */
 const promotions = new Map();
+/** Build id → how many times its promotion was tried again on its own; at most RETRIES in a row. */
+const retries = new Map();
+const RETRIES = 3;
 /** The files of a build asked for before its manifest that are kept in mind, at most. */
 const EARLY = 1000;
 
@@ -241,8 +262,19 @@ function promoteOnce(build) {
       // tried again when next asked
     }
     promotions.delete(build);
+    // Still waiting (a file missing a moment): tried again a few times though no tab asks for anything meanwhile.
+    try {
+      const s = await state;
+      if (killed || !Object.values(s.waiting).includes(build)) retries.delete(build);
+      else if ((retries.get(build) || 0) < RETRIES) {
+        retries.set(build, (retries.get(build) || 0) + 1);
+        setTimeout(() => promoteOnce(build), RETRY);
+      }
+    } catch {
+      // tried again when next asked
+    }
     // The worker kept alive for it, though not the next promotion.
-    await catchUps.get(build);
+    await catchUps.get(build)?.p;
   })();
   promotions.set(build, r);
   return (promoting = r.p);
@@ -354,6 +386,8 @@ async function equip(build, earlyOnly = false) {
     if (killed) return false;
     try {
       const res = await fetch(BASE + path, { cache: 'no-cache' });
+      // The HD pack unticked meanwhile: its cache gone, not made again.
+      if (path.startsWith('hd/') && !(await caches.has(HD))) break;
       if (res.ok && res.status === 200) await keep(path, m.files[path], res);
     } catch {
       // offline again: tried again at a tab's next file of that build, or when it says its build

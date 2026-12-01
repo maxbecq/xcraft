@@ -30,6 +30,8 @@ function device() {
   const stores = new Map<string, Map<string, Response>>();
   const tabs = new Set<string>();
   const clock = { now: 1_000_000 };
+  /** The worker's timers: run only when a test says (`timers.run()`). */
+  const timers = { due: [] as (() => void)[], run: () => timers.due.splice(0).forEach((f) => f()) };
   const cacheOf = (name: string) => {
     const store = stores.get(name)!;
     const key = (k: string | { url: string }) => new URL(typeof k === 'string' ? k : k.url, ORIGIN).href;
@@ -77,7 +79,7 @@ function device() {
       registration: { scope: ORIGIN + BASE, unregister: async () => void (unregistered = true) },
       clients: { claim: async () => {}, matchAll: async () => [...tabs].map((id) => ({ id })) },
     };
-    const context = { self, caches, fetch, location: { origin: ORIGIN }, crypto, Response, Headers, URL, Date: { now: () => clock.now }, Uint8Array, Array, Promise, JSON, Object, Set, Map };
+    const context = { self, caches, fetch, location: { origin: ORIGIN }, crypto, Response, Headers, URL, Date: { now: () => clock.now }, setTimeout: (f: () => void) => void timers.due.push(f), Uint8Array, Array, Promise, JSON, Object, Set, Map };
     Object.assign(context, { importScripts: (f: string) => runInNewContext(readFileSync(`public/${f}`, 'utf8'), context) });
     runInNewContext(readFileSync('public/sw.js', 'utf8'), context);
     /** One request of a tab, answered by the worker (or by the network when it lets it through). */
@@ -123,7 +125,7 @@ function device() {
     if (withManifest) site.manifest = b;
   };
   const kept = (name: string) => [...(stores.get(name)?.keys() ?? [])];
-  return { site, disk, tabs, clock, start, deploy, kept, stores };
+  return { site, disk, tabs, clock, timers, start, deploy, kept, stores };
 }
 
 const N1 = build(1, { 'models/puits.glb': 'puits v1', 'models/tour.glb': 'tour v1' });
@@ -537,6 +539,30 @@ describe('service worker, two builds about', () => {
     expect(await sw.get('D', 'fonts/vt323.woff2')).toBe('vt323');
   });
 
+  it('a page whose promotion met a 404 a moment is promoted later, though its tab asks for nothing more', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(161, { 'assets/main.js': 'main v1', 'models/tour.glb': 'tour v1' });
+    const B2 = build(162, { 'assets/main.js': 'main v2', 'models/tour.glb': 'tour v2', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'models/tour.glb'); // kept in build 1: build 2's promotion waits for it
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    d.deploy(B2);
+    d.site.missing.add('models/tour.glb');
+    d.clock.now += 11_000;
+    await sw.get('B', 'models/neuf.glb'); // brings the manifest; the promotion meets the 404
+    d.site.missing.clear();
+    d.clock.now += 11_000;
+    d.timers.run();
+    await new Promise((r) => setTimeout(r, 50));
+    d.site.down = true;
+    expect(await sw.open('D')).toContain(B2.id);
+    expect(await sw.get('D', 'models/tour.glb')).toBe('tour v2');
+  });
+
   it('a page adopted keeps the files it loaded early that can be had, though one is missing a moment', async () => {
     const d = device();
     const sw = d.start();
@@ -653,6 +679,39 @@ describe('service worker, two builds about', () => {
     d.site.missing.clear();
     d.clock.now += 11_000;
     await sw.get('B', 'models/neuf.glb');
+    d.site.down = true;
+    expect(await sw.get('B', 'fonts/a.woff2')).toBe('a');
+  });
+
+  it('a file loaded early missing a moment is kept once back, though asked for while HD files still download', async () => {
+    const d = device();
+    const sw = d.start();
+    const B1 = build(151, { 'assets/main.js': 'main v1', 'hd/eau.ktx2': 'eau hd' });
+    const B2 = build(152, { 'assets/main.js': 'main v2', 'hd/eau.ktx2': 'eau hd', 'hd/sol.ktx2': 'sol hd', 'fonts/a.woff2': 'a', 'models/neuf.glb': 'neuf' });
+    d.deploy(B1);
+    await sw.open('A');
+    await sw.get('A', 'hd/eau.ktx2'); // the HD pack ticked: its cache there
+    d.tabs.delete('A');
+    d.deploy(B2, false);
+    await sw.open('B');
+    await sw.get('B', 'fonts/a.woff2');
+    await sw.get('B', 'hd/sol.ktx2');
+    d.deploy(B2);
+    d.site.missing.add('fonts/a.woff2');
+    let release!: () => void;
+    let held = false;
+    const slow = new Promise<void>((r) => (release = r));
+    d.disk.hold = (key, op) => (key.includes('hd/sol.ktx2') && op === 'put' && !held ? ((held = true), slow) : undefined);
+    const opening = sw.open('B'); // reloaded with its manifest: adopted, the font missing, the HD file slow
+    for (let i = 0; i < 200 && !held; i++) await new Promise((r) => setTimeout(r, 1));
+    expect(held).toBe(true);
+    d.site.missing.clear();
+    d.clock.now += 11_000;
+    const getting = sw.get('B', 'models/neuf.glb'); // the font back, asked again while the HD file is written
+    await new Promise((r) => setTimeout(r, 50));
+    release();
+    await Promise.all([opening, getting]);
+    await new Promise((r) => setTimeout(r, 50));
     d.site.down = true;
     expect(await sw.get('B', 'fonts/a.woff2')).toBe('a');
   });
