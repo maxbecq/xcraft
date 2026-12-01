@@ -3139,7 +3139,9 @@ export class AI {
     const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     const path = g.findPath(sx, sy, tx, ty);
     if ((path.length ? path[path.length - 1] : sy * g.width + sx) !== ty * g.width + tx) return false;
-    return path.length <= Math.hypot(tx - sx, ty - sy) * 3 + 20;
+    // length <= 3 * distance + 20, squared in integers: Math.hypot rounds differently from one engine to another.
+    const over = path.length - 20;
+    return over <= 0 || over * over <= 9 * ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy));
   }
 
   /** Would a new power field centred on (x, y) tiles mostly overlap one of ours? */
@@ -3147,7 +3149,8 @@ export class AI {
     for (const b of this.world.entities.values()) {
       const p = (b.def as BuildingDef).power;
       if (b.owner !== this.player || !p) continue;
-      if (Math.hypot(b.x / FP - x, b.y / FP - y) < Math.max(p, radius) * 0.9) return true;
+      const [dx, dy, m] = [b.x - x * FP, b.y - y * FP, Math.max(p, radius) * FP];
+      if (100 * (dx * dx + dy * dy) < 81 * m * m) return true; // closer than 0.9 of the field, squared
     }
     return false;
   }
@@ -3290,7 +3293,8 @@ export class AI {
   /** From a point to a building's footprint (its nearest edge or corner), as the simulation measures a shot. */
   private toEdge(e: { x: number; y: number }, b: Entity): number {
     const half = (((b.def as BuildingDef).size ?? 0) * FP) / 2;
-    return Math.hypot(Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half));
+    const [dx, dy] = [Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half)];
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   /** Minerals a Marché would add for the energy over `keepEnergy`, at the trade's real rate (give energy, get minerals). */
