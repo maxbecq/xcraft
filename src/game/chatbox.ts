@@ -150,7 +150,8 @@ export class ChatBox {
     // to another window.
     this.root.addEventListener('focusout', () => setTimeout(() => document.hasFocus() && !this.root.contains(document.activeElement) && performance.now() - pressed > 500 && this.close()));
     // Back to the page with the focus elsewhere (it left by Tab to the browser's bar, then a click on the map): closed.
-    window.addEventListener('focus', () => setTimeout(() => this.isOpen && !this.root.contains(document.activeElement) && this.close()));
+    // Back by a press on the box itself (which keeps the focus where it was): the focus goes to the line instead.
+    window.addEventListener('focus', () => setTimeout(() => this.isOpen && !this.root.contains(document.activeElement) && (performance.now() - pressed > 500 ? this.close() : this.input.focus())));
     if (opts.touch) {
       const open = document.createElement('button');
       open.type = 'button';
@@ -158,13 +159,21 @@ export class ChatBox {
       open.textContent = 'Chat';
       open.title = 'Écrire aux joueurs';
       keepFocus(open);
-      open.addEventListener('click', () => (this.form.hidden ? this.open('all') : this.close()));
+      open.addEventListener('click', () => (this.form.hidden ? !opts.blocked?.() && this.open('all') : this.close()));
       this.root.append(open);
     }
     // Whether the keyboard went to the element in focus (Tab), not a click: only then does Entrée press it. (`:focus-visible`
     // turns on for a clicked button too once a key is pressed.)
     let keyboardNav = false;
-    window.addEventListener('pointerdown', () => (keyboardNav = false), true);
+    // A press outside the box also puts away a history shown alone (Alt+M): the game has the cursor back.
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        keyboardNav = false;
+        if (!this.isOpen && !this.root.contains(e.target as Node)) this.showHistory(false);
+      },
+      true,
+    );
     // Only a Tab that moved the focus: the game takes Tab for itself at times (a mixed selection's type), and prevents it.
     window.addEventListener('keydown', (e) => e.key === 'Tab' && setTimeout(() => (keyboardNav = !e.defaultPrevented)), true);
     // Captured first, before the game's own keys.
