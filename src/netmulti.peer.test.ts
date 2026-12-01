@@ -552,6 +552,9 @@ describe('group game connections', () => {
     for (let i = 0; i < 20; i++) guest.say(`l${i}`, 'all');
     await run(200);
     expect(heard).toEqual(['l0', 'l1', 'l2', 'l3', 'l4']);
+    guest.leave();
+    await run(8000);
+    expect(host.say('personne', 'all')).toBe(false); // no guest linked: the host is told nobody read it (Fable 01/12)
     for (const p of [host, guest]) p.leave();
   });
 

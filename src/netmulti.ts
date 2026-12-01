@@ -848,9 +848,16 @@ export function connectGroup(
     });
     /** Each guest's chat lines, held to CHAT_HEAR whatever its page sends, then passed on to the seats they reach. */
     const chatRates = new Map<number, ChatRate>();
+    /** Passes a line on: how many seats it went to. */
     const pass = (from: number, text: string, to: ChatTo) => {
-      for (const [s, c] of conns) if (chatReaches(s, from, to, teams)) sendOn(c, { say: text, to, from } satisfies GroupMessage);
+      let n = 0;
+      for (const [s, c] of conns)
+        if (chatReaches(s, from, to, teams) && c.open) {
+          sendOn(c, { say: text, to, from } satisfies GroupMessage);
+          n++;
+        }
       if (chatReaches(0, from, to, teams)) out.onSay(from, text, to);
+      return n;
     };
     const hear = (from: number, d: Record<string, unknown>) => {
       const line = readChat(d);
@@ -884,8 +891,7 @@ export function connectGroup(
       lost: () => {},
       say: (text: string, to: ChatTo) => {
         const say = cleanChat(text);
-        if (say) pass(0, say, to);
-        return !!say;
+        return !!say && pass(0, say, to) > 0; // false: no guest linked to read it
       },
       onSay: (_from: number, _text: string, _to: ChatTo) => {},
       leave: () => {

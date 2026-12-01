@@ -67,8 +67,10 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   const chatLine = (r: number, text: string) => chat.add({ name: seatName(r), color: cssColor(TEAM_COLORS[r]), text, to: 'all' });
   const chat = new ChatBox({
     send: (say) => {
-      if (!host) return lobby.send('host', { say, to: 'all' });
+      // A guest without a seat is not heard by the host; a host with nobody in has nobody to tell.
+      if (!host) return linked && you >= 0 && (lobby.send('host', { say, to: 'all' }), true);
       for (const page of rows.keys()) lobby.send(page, { say, to: 'all', from: 0 });
+      return rows.size > 0;
     },
     me: {
       name: 'Vous',
@@ -81,6 +83,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   });
   $('.lobby-chat').append(chat.root);
   const heard = new Map<number, ChatRate>();
+  /** A guest: in the host's room (its build checked). */
+  let linked = false;
   const hears = (who: number) => {
     if (!heard.has(who)) heard.set(who, new ChatRate(CHAT_HEAR));
     return heard.get(who)!.take(performance.now());
@@ -146,6 +150,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
   const UNCHECKED = " (Code saisi sans le lien : l'identité de l'hôte n'est pas vérifiée. Avec son lien complet, elle l'est.)";
   const lobby = openGroupLobby(room, host, {
     status: (s, detail) => {
+      linked = s === 'here';
       stuck = s === 'trouble' || s === 'error';
       if (host) {
         if (s === 'waiting') return share();

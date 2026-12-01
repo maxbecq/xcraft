@@ -44,6 +44,7 @@ describe('chat (chat 01/12)', () => {
     expect(cleanChat('  a\n\tb\u0000c  ')).toBe('a b c');
     expect(cleanChat('abc‮def⁦')).toBe('abc def');
     expect(cleanChat('\u200b\u2060\ufeff')).toBeNull(); // invisible only: nothing to show (Fable 01/12)
+    expect(cleanChat('\u3164\u115f\u1160\uffa0\u2800')).toBeNull(); // fillers that draw nothing (Fable 01/12)
     expect(cleanChat('👨\u200d👩')).toBe('👨\u200d👩'); // the emoji joiner stays
     expect(cleanChat('<b>&amp;</b>')).toBe('<b>&amp;</b>'); // kept as typed: shown as text
     expect(cleanChat('x'.repeat(500))).toHaveLength(CHAT_MAX);
@@ -65,6 +66,8 @@ describe('chat (chat 01/12)', () => {
     expect([0, 10, 20, 30].map((t) => r.take(t))).toEqual([true, true, true, false]);
     expect(r.take(30 + CHAT_SEND.every)).toBe(true);
     expect(r.take(40 + CHAT_SEND.every)).toBe(false);
+    r.giveBack(); // a line that did not go counts for nothing (Fable 01/12)
+    expect(r.take(50 + CHAT_SEND.every)).toBe(true);
     // The receiving end is looser than the sending one: an honest page is never cut short by it.
     expect(CHAT_HEAR.burst).toBeGreaterThan(CHAT_SEND.burst);
     expect(CHAT_HEAR.every).toBeLessThan(CHAT_SEND.every);

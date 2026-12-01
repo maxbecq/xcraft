@@ -18,8 +18,9 @@ export type ChatWire = { say: string; to: ChatTo; from?: number };
 export function cleanChat(v: unknown): string | null {
   // Far longer than anything typed in the box: refused before any work.
   if (typeof v !== 'string' || v.length > CHAT_MAX * 8) return null;
-  // Format characters (the marks turning text around, invisible spaces) out, but for the joiner emoji are made with.
-  const text = v.replace(/(?!\u200d)[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim();
+  // Format characters (the marks turning text around, invisible spaces) out, but for the joiner emoji are made with;
+  // so are the fillers that draw nothing (Hangul's, the blank Braille cell).
+  const text = v.replace(/(?!\u200d)[\p{Cc}\p{Cf}\u2028\u2029\u115f\u1160\u2800\u3164\uffa0]/gu, ' ').replace(/\s+/g, ' ').trim();
   const cut = Array.from(text).slice(0, CHAT_MAX).join('').trim();
   return cut || null;
 }
@@ -53,6 +54,10 @@ export class ChatRate {
     if (this.tokens < 1) return false;
     this.tokens--;
     return true;
+  }
+  /** The last line taken did not go after all. */
+  giveBack(): void {
+    this.tokens = Math.min(this.rule.burst, this.tokens + 1);
   }
 }
 

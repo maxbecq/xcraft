@@ -237,6 +237,8 @@ if (link) {
     allies: MULTI && slots.some((s, i) => i !== PLAYER && s.control === 'net' && s.team === slots[PLAYER].team),
     touch: TOUCH,
     blocked: () => paused,
+    // The real cursor while typing (a held one replays clicks the box cannot keep its focus through), as for the menu.
+    opened: (on) => (on ? pointer.release() : !paused && pointer.take()),
   });
   document.body.append(chat.root);
   link.onSay = (from, text, to) => chat?.add({ name: name(from), color: cssColor(TEAM_COLORS[from]), text, to });

@@ -1431,12 +1431,13 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
    write in below them. */
 .chat { position: fixed; left: 16px; bottom: calc(196px - var(--trim-top, -9px) + 46px); z-index: 30; width: min(440px, calc(70 * var(--vw))); display: flex; flex-direction: column; gap: 4px; pointer-events: none; zoom: var(--ui-scale, 1); --vw: calc(1vw / var(--ui-scale, 1)); }
 .chat-log, .chat-history { display: flex; flex-direction: column; gap: 2px; }
-.chat-line { overflow: hidden; max-height: 4em; font: 600 15px/1.25 var(--ui); color: #f2efe6; text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.9); overflow-wrap: anywhere; transition: opacity 1s ease; }
+.chat-line { overflow-wrap: anywhere; font: 600 15px/1.25 var(--ui); color: #f2efe6; text-shadow: 0 0 3px #000, 0 0 6px rgba(0, 0, 0, 0.9); overflow-wrap: anywhere; transition: opacity 1s ease; }
 .chat-line.fading { opacity: 0; }
 .chat-line .chat-to { color: #9fe39f; }
 .chat-line.chat-note { color: #ffb347; }
 .chat-history { max-height: 40vh; overflow-y: auto; padding: 6px 8px; background: rgba(4, 10, 20, 0.78); border: 1px solid rgba(111, 211, 255, 0.35); border-radius: 4px; pointer-events: auto; }
-.chat.open .chat-log { display: none; }
+.chat.past .chat-log { display: none; }
+.chat-log .chat-line { overflow: hidden; max-height: 5em; } /* four lines at most over the map (a stack of accents cut) */
 .chat-form { display: flex; gap: 4px; pointer-events: auto; }
 .chat-form[hidden] { display: none; }
 .chat-input { flex: 1; min-width: 0; font: 600 15px var(--ui); color: #fff; background: rgba(4, 10, 20, 0.85); border: 1px solid rgba(111, 211, 255, 0.6); border-radius: 3px; padding: 4px 8px; }

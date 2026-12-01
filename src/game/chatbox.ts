@@ -32,8 +32,9 @@ export function chatLine(doc: Pick<Document, 'createElement'>, line: ChatLine): 
   return el;
 }
 
-/** Alt+M, whatever the keyboard (on an AZERTY one, M is the key of « ; » on a QWERTY one). */
-const historyKey = (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyM' || e.code === 'Semicolon' || e.key.toLowerCase() === 'm');
+/** Alt+M, whatever the keyboard. */
+// By what it types, never by where the key sits: on a Mac, Option+M types « µ », and Option on another key types its own sign.
+const historyKey = (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey && (e.key.toLowerCase() === 'm' || e.key === 'µ');
 
 /** How long a line stays over the minimap; lines kept for the history. */
 const SHOWN_MS = 8000;
@@ -69,6 +70,8 @@ export class ChatBox {
       touch?: boolean;
       /** The line cannot open now (the pause menu is up). */
       blocked?: () => boolean;
+      /** The line opens or closes (the game gives the real cursor back while it is open). */
+      opened?: (on: boolean) => void;
     },
   ) {
     const inline = !!opts.inline;
@@ -100,6 +103,9 @@ export class ChatBox {
     // A click in the history (its scroll bar) keeps the focus in the box: the line stays open.
     this.history.tabIndex = -1;
     const keepFocus = (b: HTMLElement) => b.addEventListener('pointerdown', (e) => e.preventDefault());
+    // A press in the box, whatever the browser does with the focus then (Safari on a phone), never closes it.
+    let pressed = -Infinity;
+    this.root.addEventListener('pointerdown', () => (pressed = performance.now()), true);
     // A press on the box's buttons leaves the focus in the line (Safari would take it away, and close it).
     for (const b of [this.toButton, historyButton]) keepFocus(b);
     this.setTo('all');
@@ -134,7 +140,7 @@ export class ChatBox {
     this.input.addEventListener('change', (e) => e.stopPropagation());
     if (inline) return;
     // Lost focus to the page (a click on the map): the line closes, what was typed is dropped. Not to another window.
-    this.input.addEventListener('blur', () => setTimeout(() => document.hasFocus() && !this.root.contains(document.activeElement) && this.close()));
+    this.input.addEventListener('blur', () => setTimeout(() => document.hasFocus() && !this.root.contains(document.activeElement) && performance.now() - pressed > 500 && this.close()));
     if (opts.touch) {
       const open = document.createElement('button');
       open.type = 'button';
@@ -150,8 +156,9 @@ export class ChatBox {
       'keydown',
       (e) => {
         const t = e.target as HTMLElement;
-        // A field, or a button under the keyboard's focus (Entrée presses it), keeps its keys; so does the pause menu.
-        if (this.root.contains(t) || t.closest?.('input, textarea, select, button, a, [tabindex]') || opts.blocked?.()) return;
+        // A field keeps its keys, and a button the keyboard went to (Tab: Entrée presses it), not one a click left the
+        // focus on; so does the pause menu.
+        if (this.root.contains(t) || t.closest?.('input, textarea, select') || (t.closest?.('button, a, [tabindex]') && t.matches?.(':focus-visible')) || opts.blocked?.()) return;
         if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -174,23 +181,28 @@ export class ChatBox {
 
   open(to: ChatTo): void {
     this.setTo(to);
+    const was = !this.form.hidden;
     this.form.hidden = false;
     this.root.classList.add('open');
+    if (!was) this.opts.opened?.(true);
     this.input.focus();
   }
 
   close(): void {
     if (this.opts.inline) return;
     this.input.value = '';
+    const was = !this.form.hidden;
     this.form.hidden = true;
     this.root.classList.remove('open');
     this.showHistory(false);
+    if (was) this.opts.opened?.(false);
     if (document.activeElement === this.input) this.input.blur();
   }
 
   private showHistory(on: boolean): void {
     if (this.opts.inline) return;
     this.history.hidden = !on;
+    this.root.classList.toggle('past', on); // the history in place of the lines going by
     if (on) {
       this.history.replaceChildren(...this.lines.map((l) => chatLine(document, l)));
       this.history.scrollTop = this.history.scrollHeight;
@@ -201,7 +213,10 @@ export class ChatBox {
     const text = cleanChat(this.input.value);
     if (!text) return this.close();
     if (!this.rate.take(performance.now())) return this.note('Trop de messages : patientez un instant.');
-    if (this.opts.send(text, this.to) === false) return this.note('Message non envoyé : la connexion est coupée.');
+    if (this.opts.send(text, this.to) === false) {
+      this.rate.giveBack(); // nothing went: no count against the next try
+      return this.note('Message non envoyé : personne n’est relié pour le lire.');
+    }
     this.add({ ...this.opts.me, text, to: this.to });
     this.input.value = '';
     this.close();
