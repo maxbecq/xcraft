@@ -3,6 +3,7 @@ import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, ConeGeometry, 
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
+import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
 import { DEFS, FLY_HEIGHT, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
@@ -316,7 +317,7 @@ export class Effects {
     stain.position.copy(at);
     mark.position.copy(at);
     bit.position.copy(at);
-    return [sprite, streak, stain, mark, bit, Prisms.sample()];
+    return [sprite, streak, stain, mark, bit, Prisms.sample(), glassSample()];
   }
 
   /** Collects the effects of the tick that just ran. */
@@ -505,7 +506,7 @@ export class Effects {
         for (let i = 0; i < 14; i++) this.spawn(this.tex.glow, 0xd83030, p.clone().setY(p.y + 0.4), rnd(1.8).setY(1.5 + Math.random() * 1.5), 0.7, 0.22, 0.1, 1, 9, true);
         this.decal(p.clone().setY(p.y - 0.07), 1.2, 0x4a0c0c, 20);
         break;
-      case 'bouclierplasma': // the bubble rises (bubble keeps it while it lasts)
+      case 'bouclierplasma': // a ring as the case of glass closes round it (render/glass.ts)
         this.ring(p, 0x6ae8ff, 2.5, 1);
         break;
       case 'jetdesable': // sand thrown into the vehicle's works
@@ -702,7 +703,7 @@ export class Effects {
   /**
    * The Isdaris lasting spells drawn their own way (the user's picks, 2026-11-23): a violet spiral round a head the Choc
    * mental holds, a golden sphere round a unit under the Sphère de renvoi, sparkles on a phased unit (its see-through
-   * body, with the Double's, the Manteau's and the Assassin's: render/units.ts), rings of light turning round a building
+   * body, with the Double's, the Manteau's and the Assassin's: render/units.ts), a case of glass round a building
    * under the Bouclier de plasma, a dome of cold light with a marked edge over a Silence des ions, lines of field along
    * a Mur d'énergie, a low prism of energy over a Concentration énergétique, a red target closing in where the Canon orbital aims, sparkles over an Observatoire's zone.
    * A mound of earth over a buried Créature. Render only.
@@ -737,8 +738,7 @@ export class Effects {
       }
       // Déphasage, a unit: cyan sparkles over its see-through body.
       if (e.phased > 0 && !building && chance(16)) this.spawn(this.tex.glow, 0x9af0ff, onBody(Math.random() * 6.28, Math.random()), new Vector3(), 0.3, 0.16, 0.03, 1, 0, true);
-      // Bouclier de plasma, a building: rings of light turning round it.
-      if (e.phased > 0 && building) for (let k = 0; k < 3; k++) for (let i = 0; i < 20; i++) this.hold(this.tex.glow, 0x6ae8ff, onBody((i / 20) * 6.28 + t * (k % 2 ? -0.8 : 0.8), 0.2 + k * 0.4, r * 0.5), 0.08, 0.8, dt, true);
+      // Bouclier de plasma, a building: a case of glass of its shape (render/glass.ts, set in render/units.ts).
       // Enfouissement: a mound of earth over the buried Créature (it sinks under it: render/units.ts), a little dust.
       if (e.burrowed) {
         for (let i = 0; i < 14; i++) {

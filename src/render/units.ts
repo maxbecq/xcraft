@@ -9,13 +9,14 @@ import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, type UnitDe
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { type GameMap, heightAt } from '../map';
-import { FP, GAME_SPEED, ticks } from '../sim/fixed';
+import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig } from './godrig';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
+import { setGlass } from './glass';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { lobLaunch, seeThrough } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
@@ -1116,6 +1117,13 @@ export class EntityRenderer {
       setCloak(v, seeThrough(e));
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
+      // Bouclier de plasma (the user's ask, 2026-12-01): the building shut in a case of glass while it lasts, in over
+      // 0.3 s, its rim whitening in its last 0.6 s and gone in 0.5 s.
+      if (e.def.kind === 'building' && (e.phased > 0 || v.model.userData.glass)) {
+        const k = Math.max(0, Math.min(1, ((v.model.userData.glassK as number | undefined) ?? 0) + (e.phased > 0 ? dt / 0.3 : -dt / 0.5)));
+        v.model.userData.glassK = k;
+        setGlass(v.model, k, e.phased > 0 ? Math.max(0, 1 - e.phased / TICK_RATE / 0.6) : 1, performance.now() / 1000);
+      }
       // Enfouissement (the user's pick, 2026-11-23): a buried Créature sinks into the ground, and comes back up out of it.
       if (e.type === 'creature') {
         const k = (v.model.userData.burrow ??= 0) as number;
