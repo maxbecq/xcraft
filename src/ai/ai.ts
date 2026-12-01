@@ -2915,15 +2915,19 @@ export class AI {
    * straight line (a serf done with a Forge below the main's cliff went to the expansion's minerals, 14 tiles as the crow
    * flies against 15 for the main's, 23 by the road from its Conseil, none built there; replay of 24/11, tick 3820). The
    * road weighed for the few nearest by the straight line. No finished base: the nearest by the straight line, as before.
+   * `ok` (a road out of the guns: a path search) is asked nearest first and only until enough fields pass: asked of
+   * every field, it cost 470 path searches and 420 ms in one tick (Origine, an AI left with no finished base, 01/12).
    */
   private closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean): Entity | undefined {
-    if (!bases.length) return this.nearest(s, (e) => e.type === 'minerai' && ok(e));
     const w = this.world;
+    // The same pick as before: the nearest passing, the first in the entities' order between equals (a stable sort).
+    if (!bases.length) return [...w.entities.values()].filter((e) => e.type === 'minerai').sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y)).find(ok);
     const g = w.grid;
-    const near = [...w.entities.values()]
-      .filter((e) => e.type === 'minerai' && e.amount > 0 && this.byBase(e, bases) && ok(e))
-      .sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y) || a.id - b.id)
-      .slice(0, FIELDS_WEIGHED);
+    const near: Entity[] = [];
+    for (const e of [...w.entities.values()]
+      .filter((e) => e.type === 'minerai' && e.amount > 0 && this.byBase(e, bases))
+      .sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y) || a.id - b.id))
+      if (ok(e) && near.push(e) === FIELDS_WEIGHED) break;
     if (near.length < 2) return near[0];
     const [sx, sy] = g.nearestOpen(Math.floor(s.x / FP), Math.floor(s.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     let best = near[0];
