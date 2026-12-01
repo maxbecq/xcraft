@@ -90,6 +90,7 @@ function partOk(x: unknown): x is Part {
  * cross runs whole, at the tick of its last part. A part that does not follow its seat's last one starts again.
  */
 class Joiner {
+  constructor(private readonly reject: (why: string, m: unknown) => void) {}
   /** Each seat's order being joined; `bad`: grown past MAX_IDS, dropped whole (never its tail alone). */
   private readonly open = new Map<number, { key: string; c: Command; bad: boolean }>();
   join(parts: Part[]): Command[] {
@@ -103,6 +104,7 @@ class Joiner {
       // A chain under way that the next order does not follow is broken: both dropped, never run apart.
       const bad = !!prior && (!follows || prior.bad || prior.c.ids.length + c.ids.length > MAX_IDS);
       const whole = follows && !bad ? { ...prior.c, ids: [...prior.c.ids, ...c.ids] } : (c as Command);
+      if (bad) this.reject('broken or oversized chain of parts, dropped whole', c);
       if (more) this.open.set(c.player, { key, c: whole, bad });
       else if (!bad) out.push(whole);
     }
@@ -269,7 +271,7 @@ export class Hub {
   private readonly bundles = new Map<number, Bundle>();
   /** Our own orders, by the tick they will run at. */
   private readonly ours = new Map<number, Part[]>();
-  private readonly joiner = new Joiner();
+  private readonly joiner = new Joiner((why, m) => this.r.reject(why, m));
   private readonly out: Outbox;
   /** The next tick to seal; the next tick to run here. */
   private sealed = START;
@@ -280,10 +282,10 @@ export class Hub {
    * Since when each seat whose orders are missing holds the next bundle, and its deadline's watch (net.ts Twice: a
    * host held up itself does not let go, at its first poll back, of seats whose orders wait to be read).
    */
-  private readonly blocked = new Map<number, { since: number; away: boolean }>();
+  /** `rearms`: how many times this wait's deadline check was started again on coming back from an absence. */
+  private readonly blocked = new Map<number, { since: number; away: boolean; rearms: number }>();
   private readonly overdue = new Map<number, Twice>();
   private polled = NaN;
-  private pollsOnTime = true;
   /** When this page last came back from an absence (a poll late by more than 1.5 s). */
   private backAt = -Infinity;
   /** Our fingerprints, by tick. */
@@ -389,7 +391,7 @@ export class Hub {
       if (g.theirs.has(t)) this.blocked.delete(seat);
       else {
         missing = true;
-        if (!this.blocked.has(seat)) this.blocked.set(seat, { since: now, away: g.away });
+        if (!this.blocked.has(seat)) this.blocked.set(seat, { since: now, away: g.away, rearms: 0 });
       }
     if (missing) return false;
     this.blocked.clear();
@@ -461,11 +463,14 @@ export class Hub {
     // Counted from the coming back itself: a deadline that falls just after it has what is left of those seconds.
     if (now - this.polled > 1500) {
       this.backAt = now;
-      // A passing seen before the absence is seen again, then confirmed with the time to come back: once, on coming
-      // back from polls on time (polls always that slow would otherwise never confirm anything).
-      if (this.pollsOnTime) this.overdue.clear();
-      this.pollsOnTime = false;
-    } else this.pollsOnTime = true;
+      // A passing seen before the absence is seen again, then confirmed with the time to come back: twice per wait
+      // at most, so a page often held up (or always slow) still lets go of a seat really gone.
+      for (const [seat, w] of this.blocked)
+        if (w.rearms < 2) {
+          w.rearms++;
+          this.overdue.delete(seat);
+        }
+    }
     this.polled = now;
     const confirm = Math.max(CONFIRM_MS, BACK_MS - (now - this.backAt));
     for (const seat of this.overdue.keys()) if (!this.blocked.has(seat)) this.overdue.delete(seat);
@@ -535,7 +540,7 @@ export class Spoke {
   private readonly bundles = new Map<number, Bundle>();
   /** Our orders the host has not confirmed yet, with when they were last sent. */
   private readonly unacked = new Map<number, { c: Part[]; at: number }>();
-  private readonly joiner = new Joiner();
+  private readonly joiner = new Joiner((why, m) => this.r.reject(why, m));
   /** The first bundle not received yet. */
   private missing = START;
   private readonly out: Outbox;
@@ -1129,7 +1134,7 @@ export function openGroupLobby(
     else if (e.type === 'peer-unavailable') {
       on.status('trouble', 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code. Nouvel essai…');
       setTimeout(dial, 2000);
-    } else if (!conn?.open && !conns.size && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
+    } else if ((host || !conn?.open) && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
   });
   const me = nonce();
   let conn: DataConnection | null = null;
