@@ -70,7 +70,7 @@ export class ChatBox {
       touch?: boolean;
       /** The line cannot open now (the pause menu is up). */
       blocked?: () => boolean;
-      /** The line opens or closes (the game gives the real cursor back while it is open). */
+      /** The line or the history comes up or goes (the game gives the real cursor back meanwhile). */
       opened?: (on: boolean) => void;
     },
   ) {
@@ -136,7 +136,8 @@ export class ChatBox {
       } else if (historyKey(k)) {
         k.preventDefault();
         this.showHistory(!!this.history.hidden);
-      } else if (k.key === 'Escape') {
+      } else if (k.key === 'Escape' && !k.isComposing && k.keyCode !== 229) {
+        // (Échap calling off a word of an input method is the method's.)
         k.preventDefault();
         if (inline) this.input.value = '';
         else this.close();
@@ -148,6 +149,8 @@ export class ChatBox {
     // The focus gone out of the box to the page (a click on the map): the line closes, what was typed is dropped. Not
     // to another window.
     this.root.addEventListener('focusout', () => setTimeout(() => document.hasFocus() && !this.root.contains(document.activeElement) && performance.now() - pressed > 500 && this.close()));
+    // Back to the page with the focus elsewhere (it left by Tab to the browser's bar, then a click on the map): closed.
+    window.addEventListener('focus', () => setTimeout(() => this.isOpen && !this.root.contains(document.activeElement) && this.close()));
     if (opts.touch) {
       const open = document.createElement('button');
       open.type = 'button';
@@ -162,7 +165,8 @@ export class ChatBox {
     // turns on for a clicked button too once a key is pressed.)
     let keyboardNav = false;
     window.addEventListener('pointerdown', () => (keyboardNav = false), true);
-    window.addEventListener('keydown', (e) => e.key === 'Tab' && (keyboardNav = true), true);
+    // Only a Tab that moved the focus: the game takes Tab for itself at times (a mixed selection's type), and prevents it.
+    window.addEventListener('keydown', (e) => e.key === 'Tab' && setTimeout(() => (keyboardNav = !e.defaultPrevented)), true);
     // Captured first, before the game's own keys.
     window.addEventListener(
       'keydown',
@@ -196,23 +200,32 @@ export class ChatBox {
     return !this.opts.inline && !this.form.hidden;
   }
 
+  /** The line or the history is up: the box wants the real cursor (a held one's replayed wheel scrolls nothing). */
+  get busy(): boolean {
+    return this.isOpen || (!this.opts.inline && !this.history.hidden);
+  }
+  private wasBusy = false;
+  private changed(): void {
+    if (this.busy === this.wasBusy) return;
+    this.wasBusy = this.busy;
+    this.opts.opened?.(this.busy);
+  }
+
   open(to: ChatTo): void {
     this.setTo(to);
-    const was = !this.form.hidden;
     this.form.hidden = false;
     this.root.classList.add('open');
-    if (!was) this.opts.opened?.(true);
+    this.changed();
     this.input.focus();
   }
 
   close(): void {
     if (this.opts.inline) return;
     this.input.value = '';
-    const was = !this.form.hidden;
     this.form.hidden = true;
     this.root.classList.remove('open');
     this.showHistory(false);
-    if (was) this.opts.opened?.(false);
+    this.changed();
     if (document.activeElement === this.input) this.input.blur();
   }
 
@@ -224,6 +237,7 @@ export class ChatBox {
       this.history.replaceChildren(...this.lines.map((l) => chatLine(document, l)));
       this.history.scrollTop = this.history.scrollHeight;
     }
+    this.changed();
   }
 
   private submit(): void {

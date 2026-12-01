@@ -237,7 +237,8 @@ if (link) {
     allies: MULTI && slots.some((s, i) => i !== PLAYER && s.control === 'net' && s.team === slots[PLAYER].team),
     touch: TOUCH,
     blocked: () => paused,
-    // The real cursor while typing (a held one replays clicks the box cannot keep its focus through), as for the menu.
+    // The real cursor while typing or reading back (a held one replays clicks the box cannot keep its focus through,
+    // and wheel turns that scroll nothing), as for the menu.
     opened: (on) => (on ? pointer.release() : !paused && pointer.take()),
   });
   document.body.append(chat.root);
@@ -299,7 +300,7 @@ const input = new Input(world, map, PLAYER, {
 let fullscreenAsked = -Infinity;
 const pointer = holdPointer(
   renderer.domElement,
-  () => SCROLL.lock && !TOUCH && !paused && !ATTRACT && !chat?.isOpen && performance.now() - fullscreenAsked > 1500,
+  () => SCROLL.lock && !TOUCH && !paused && !ATTRACT && !chat?.busy && performance.now() - fullscreenAsked > 1500,
   () => SCROLL.mouse,
 );
 const audio = new Audio();
