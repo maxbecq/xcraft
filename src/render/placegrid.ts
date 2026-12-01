@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, ShaderMaterial } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Group, Mesh, PlaneGeometry, RingGeometry, type Scene, ShaderMaterial } from 'three';
 import { type GameMap, heightAt } from '../map';
 
 /** Tiles round the cursor the grid can reach (it covers about the screen at the usual zoom; more costs for little). */
@@ -30,7 +30,7 @@ export class PlaceGrid {
   private readonly heights = new Float32Array((N + 1) * (N + 1));
 
   /** An aimed spell's zone under the cursor: a ring its radius (the balancer, 2026-11-22: zones are radii). */
-  private readonly zoneRing = new Mesh(new RingGeometry(0.94, 1, 72).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false }));
+  private readonly zoneRing = dashedRing(0xffd76a, 0.6);
 
   constructor(scene: Scene, private readonly map: GameMap) {
     this.zoneRing.visible = false;
@@ -61,7 +61,7 @@ export class PlaceGrid {
   zone(x: number, z: number, r: number): void {
     this.zoneRing.visible = true;
     this.zoneRing.position.set(x, heightAt(this.map, x, z) + 0.1, z);
-    this.zoneRing.scale.set(r, 1, r);
+    sizeRing(this.zoneRing, r);
   }
 
   noZone(): void {
@@ -141,6 +141,57 @@ export class PlaceGrid {
     if (addon) place(this.addon, this.map, addon.tx, addon.ty, addon.size, addon.ok, 0.7);
     this.group.visible = true;
   }
+}
+
+/** The dashed rings' line, in tiles: the same on a reach of 2 tiles as of 30 (the user's remark of 2026-12-01). */
+const RING_LINE = 0.08;
+/** One dash and its gap, in tiles along the rim: short and still, told apart from the ghost's sight (1 tile, turning). */
+const RING_DASH = 0.5;
+
+/**
+ * A thin gold ring cut in still dashes, flat on the ground, radius 1 until sizeRing: the line keeps its width in tiles
+ * (never under a pixel) and the dashes their length whatever the radius. For a building's reach and a spell's zone.
+ */
+export function dashedRing(color: number, opacity: number): Mesh<RingGeometry, ShaderMaterial> {
+  const m = new Mesh(
+    // Only the rim's band is drawn: wide enough for the line down to a radius of about half a tile.
+    new RingGeometry(0.8, 1, 128).rotateX(-Math.PI / 2),
+    new ShaderMaterial({
+      uniforms: { color: { value: new Color(color) }, opacity: { value: opacity }, radius: { value: 1 } },
+      vertexShader: `
+        varying vec2 vP;
+        void main() {
+          vP = position.xz;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        uniform vec3 color;
+        uniform float opacity;
+        uniform float radius;
+        varying vec2 vP;
+        void main() {
+          float fromRim = (1.0 - length(vP)) * radius;
+          float aa = fwidth(fromRim);
+          float line = 1.0 - smoothstep(max(${RING_LINE.toFixed(2)}, aa), max(${RING_LINE.toFixed(2)}, aa) + aa, fromRim);
+          // A whole number of dashes round the rim, so none is cut where the angle wraps.
+          float n = max(8.0, floor(6.2832 * radius / ${RING_DASH.toFixed(2)} + 0.5));
+          float dash = step(0.4, fract(atan(vP.y, vP.x) / 6.2832 * n));
+          if (line * dash < 0.01) discard;
+          gl_FragColor = vec4(color, opacity * line * dash);
+        }`,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  m.frustumCulled = false;
+  return m;
+}
+
+/** Sizes a dashedRing to `r` tiles. */
+export function sizeRing(m: Mesh<RingGeometry, ShaderMaterial>, r: number): void {
+  m.scale.set(r, 1, r);
+  m.material.uniforms.radius.value = r;
 }
 
 const PAD = 1.2;
