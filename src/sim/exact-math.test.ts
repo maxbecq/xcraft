@@ -13,7 +13,9 @@ const NAMES = new Set(['pow', 'hypot']);
 
 type Node = { type: string; start: number; [key: string]: unknown };
 const isNode = (v: unknown): v is Node => !!v && typeof v === 'object' && typeof (v as Node).type === 'string';
-const isMath = (v: unknown) => isNode(v) && v.type === 'Identifier' && v.name === 'Math';
+// Math through any wrapper that leaves it Math once compiled: Math!, (Math), Math as X, <X>Math, Math satisfies X.
+const WRAPS = new Set(['TSNonNullExpression', 'ParenthesizedExpression', 'TSAsExpression', 'TSTypeAssertion', 'TSSatisfiesExpression', 'TSInstantiationExpression']);
+const isMath = (v: unknown): boolean => isNode(v) && ((v.type === 'Identifier' && v.name === 'Math') || (WRAPS.has(v.type) && isMath(v.expression)));
 
 function inexact(file: string, text: string): string[] {
   const found: string[] = [];
@@ -48,6 +50,7 @@ describe('the simulation and the AI stay exact across engines', () => {
     expect(caught('Math /* c */ . pow(2, 3);')).toBe(1);
     expect(caught('Math.hypot(3, 4);')).toBe(1);
     expect(caught('Math["hypot"](3, 4);')).toBe(1);
+    expect(caught('Math!["hypot"](3, 4); (Math as typeof Math).pow(2, 3); (Math satisfies object).pow(2, 3);')).toBe(3);
     expect(caught('const s = "**"; const r = /[**]/; // x ** 2\n/* Math.pow(2, 3) */')).toBe(0);
   });
 });
