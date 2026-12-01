@@ -76,6 +76,9 @@ export class NetGame {
       this.cutSince = performance.now();
       return; // watchNet tells, once the cut lasts
     }
+    // Gone after seeing the two games differ (its endNet said bye): this side knew too (its fingerprint came before the
+    // bye), but says it only after a step it is still waiting for. Not a forfeit, nor a win (review of 01/12).
+    if (status === 'left' && this.net?.desync != null) return this.endDesync();
     if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) return this.rematch(status, detail);
     // Gone before any of its orders came (its match did not load, or its page closed): no match was played, so no win.
     if (status === 'left' && !this.net?.started) return this.endNet('Partie annulée', "Votre ami est parti avant le début de la partie (sa partie n'a pas pu se charger, ou sa page s'est fermée).");
@@ -101,6 +104,11 @@ export class NetGame {
     }
   }
 
+  /** The two games seen to differ (by the fingerprints), whatever came after: a bye, a silence, a win on one side. */
+  private endDesync(): void {
+    this.endNet('Désynchronisation', `Les deux parties ne sont plus identiques (tick ${this.net?.desync}) : elle ne peut pas continuer.`);
+  }
+
   /** The match is over for the network: said, kept as a replay, and the other side told. */
   endNet(title: string, detail: string): void {
     if (this.netOver) return;
@@ -120,6 +128,8 @@ export class NetGame {
    */
   watchNet(): void {
     if (!this.netStarted || this.netOver || !this.net) return;
+    // Known while waiting for the other side's orders (main says it after a step): said now, not as a cut or a forfeit.
+    if (this.net.desync != null) return this.endDesync();
     if (this.world.winner !== null) {
       // A side that closed its page without a word (a crash, a lost network) is only seen as a cut that lasts.
       if (this.cutSince && !this.gone && performance.now() - this.cutSince > GONE_AFTER_END_MS) {

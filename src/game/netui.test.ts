@@ -1,0 +1,55 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { World } from '../sim/world';
+
+// Review of 01/12: two games that differ. The side that saw it second ends (endNet) and says bye; the other had seen it
+// too (lock.desync), but only tells after a step it waits for. Its bye came first, and read as a forfeit: « Victoire
+// par abandon », the desync hidden.
+const banner = () => ({ hidden: true, innerHTML: '', className: '', addEventListener: () => {}, querySelector: () => null });
+let NetGame: typeof import('./netui').NetGame;
+beforeAll(async () => {
+  vi.stubGlobal('location', { search: '', hostname: 'localhost' });
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {} });
+  vi.stubGlobal('document', { createElement: banner, body: { append: () => {} }, documentElement: { style: { setProperty: () => {} } }, addEventListener: () => {} });
+  vi.stubGlobal('window', { addEventListener: () => {} });
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  await import('../terrain'); // biome.ts and terrain.ts import each other: terrain first, as the game loads them
+  ({ NetGame } = await import('./netui'));
+});
+
+const game = (desync: number | null) => {
+  const g = new NetGame({ winner: null } as unknown as World, {} as never, { id: 'x' } as never, () => true);
+  (g as unknown as { net: unknown }).net = { started: true, desync };
+  return g;
+};
+
+describe('a network game whose other side leaves', () => {
+  it('after both games were seen to differ: a desync, not a win by forfeit', () => {
+    const g = game(100);
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.netOver).toBe(true);
+    expect(g.banner.innerHTML).toContain('Désynchronisation');
+    expect(g.banner.innerHTML).toContain('tick 100');
+    expect(g.banner.innerHTML).not.toContain('abandon');
+  });
+
+  it('after both games were seen to differ and this side won meanwhile: a desync, not a win', () => {
+    const g = game(100);
+    (g as unknown as { world: { winner: number } }).world.winner = 0;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Désynchronisation');
+  });
+
+  it('a desync known while waiting for the other side: said by the watch, not as a cut or a forfeit', () => {
+    const g = game(100);
+    g.netStarted = true;
+    g.watchNet();
+    expect(g.netOver).toBe(true);
+    expect(g.banner.innerHTML).toContain('Désynchronisation');
+  });
+
+  it('with the games alike: still a win by forfeit', () => {
+    const g = game(null);
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Victoire par abandon');
+  });
+});
