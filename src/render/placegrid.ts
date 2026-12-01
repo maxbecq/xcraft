@@ -58,10 +58,12 @@ export class PlaceGrid {
   }
 
   /** The ring of a spell's zone of radius `r` round (x, z), or none. */
-  zone(x: number, z: number, r: number): void {
+  zone(x: number, z: number, r: number, turning = false): void {
     this.zoneRing.visible = true;
     this.zoneRing.position.set(x, heightAt(this.map, x, z) + 0.1, z);
     sizeRing(this.zoneRing, r);
+    // A building's reach turns slowly (the user's remark on 0.9.208), the other way from the ghost's sight and slower.
+    this.zoneRing.material.uniforms.shift.value = turning ? -RING_TURN * (performance.now() / 1000) : 0;
   }
 
   noZone(): void {
@@ -147,9 +149,11 @@ export class PlaceGrid {
 const RING_LINE = 0.08;
 /** One dash and its gap, in tiles along the rim: short and still, told apart from the ghost's sight (1 tile, turning). */
 const RING_DASH = 0.5;
+/** Tiles a second the reach's dashes go along the rim while a building is placed (the sight's: 0.5, the other way). */
+const RING_TURN = 0.35;
 
 /**
- * A thin gold ring cut in still dashes, flat on the ground, radius 1 until sizeRing: the line keeps its width in tiles
+ * A thin gold ring cut in dashes (still, but for a building's reach: PlaceGrid.zone), flat on the ground, radius 1 until sizeRing: the line keeps its width in tiles
  * (never under a pixel) and the dashes their length whatever the radius. For a building's reach and a spell's zone.
  */
 export function dashedRing(color: number, opacity: number): Mesh<RingGeometry, ShaderMaterial> {
@@ -157,7 +161,7 @@ export function dashedRing(color: number, opacity: number): Mesh<RingGeometry, S
     // Only the rim's band is drawn: wide enough for the line down to a radius of about half a tile.
     new RingGeometry(0.8, 1, 128).rotateX(-Math.PI / 2),
     new ShaderMaterial({
-      uniforms: { color: { value: new Color(color) }, opacity: { value: opacity }, radius: { value: 1 } },
+      uniforms: { color: { value: new Color(color) }, opacity: { value: opacity }, radius: { value: 1 }, shift: { value: 0 } },
       vertexShader: `
         varying vec2 vP;
         void main() {
@@ -168,6 +172,7 @@ export function dashedRing(color: number, opacity: number): Mesh<RingGeometry, S
         uniform vec3 color;
         uniform float opacity;
         uniform float radius;
+        uniform float shift;
         varying vec2 vP;
         void main() {
           float fromRim = (1.0 - length(vP)) * radius;
@@ -175,7 +180,8 @@ export function dashedRing(color: number, opacity: number): Mesh<RingGeometry, S
           float line = 1.0 - smoothstep(max(${RING_LINE.toFixed(2)}, aa), max(${RING_LINE.toFixed(2)}, aa) + aa, fromRim);
           // A whole number of dashes round the rim, so none is cut where the angle wraps.
           float n = max(8.0, floor(6.2832 * radius / ${RING_DASH.toFixed(2)} + 0.5));
-          float dash = step(0.4, fract(atan(vP.y, vP.x) / 6.2832 * n));
+          // shift: tiles along the rim the dashes have moved.
+          float dash = step(0.4, fract((atan(vP.y, vP.x) + shift / radius) / 6.2832 * n));
           if (line * dash < 0.01) discard;
           gl_FragColor = vec4(color, opacity * line * dash);
         }`,
