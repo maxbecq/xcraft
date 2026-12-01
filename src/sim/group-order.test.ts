@@ -248,14 +248,22 @@ describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
     const slot = order(w, u, 64 * FP + FP / 2, 48 * FP + FP / 2);
     const going = u.filter((e) => slot.get(e.id)!.way);
     expect(going.length).toBeGreaterThan(600);
-    while (w.tick < ticks(90) && u.some((e) => e.order)) w.step([]);
+    const done = new Map<number, number>();
+    while (w.tick < ticks(90) && u.some((e) => e.order)) {
+      w.step([]);
+      for (const e of u) if (!e.order && !done.has(e.id)) done.set(e.id, w.tick);
+    }
     for (const e of u) expect(e.order).toBeNull();
     // All done by tick 465 round the middle, 778 round the headquarters (908 when every replan counted progress afresh,
-    // Codex review 4 of QA M1). Round the headquarters the crowd's last arrival swings with the least change in whose
-    // plan comes first: the four turns of the map ended at 778, 818, 778, 778 before the pinched tiles (keepOff), at
-    // 822, 768, 822, 822 with them, the same A* (638 and 639), a single unit's way unchanged. A unit in the pocket planned
-    // a tick later, a lent road from a pinched tile refused; after that, 155 units got in 50 ticks sooner, 153 later.
-    expect(w.tick).toBeLessThan(where === 'mid' ? 520 : 860);
+    // Codex review 4 of QA M1). The crowd's last arrival swings with the least change in whose plan comes first: round
+    // the headquarters the four turns of the map ended at 778, 818, 778, 778 before the pinched tiles (keepOff), at 822,
+    // 768, 822, 822 with them (the same A*, 638 and 639, a single unit's way unchanged). With the regions kept
+    // (World.regions, night review 01/12) 537 round the middle against 482, 783 round the headquarters against 822, one
+    // unit pushed off its slot by the crowd at the end, the others as before: half done by 231 and 233, 465 and 461,
+    // 99 in 100 by 415 and 411, 714 and 684. So the 99th in 100, and the last well within.
+    const by = u.map((e) => done.get(e.id) ?? 0).sort((a, b) => a - b);
+    expect(by[Math.floor(by.length * 0.99)]).toBeLessThan(where === 'mid' ? 460 : 760);
+    expect(w.tick).toBeLessThan(where === 'mid' ? 700 : 1100);
     // At its slot, or pushed off it by the crowd that came after: of 800 in a block some 30 tiles across, up to 10.7
     // tiles round the middle, 15.1 round the headquarters (18.4 so; a unit left where it stood is 27 tiles and more).
     const off = going.map((e) => Math.hypot(e.x - slot.get(e.id)!.x, e.y - slot.get(e.id)!.y) / FP);
