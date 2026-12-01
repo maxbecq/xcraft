@@ -1,4 +1,5 @@
 import Peer, { type DataConnection } from 'peerjs';
+import { CHAT_HEAR, ChatRate, type ChatTo, type ChatWire, cleanChat, readChat } from './chat';
 import { MAP_MAX_CHARS, MAX_MAP_ID } from './mapcheck';
 import { commandOk, MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
@@ -31,9 +32,10 @@ const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
  * message, so each side forgets what the other has. `h`/`v`: a state fingerprint. `p`/`q`: ping and its echo.
  * `hi`: who this page is and its build, first thing on every connection. `bye`: leaving the match on purpose. `again`: a rematch
  * asked for; `go`: the host's room for it, once both asked; `went`: the guest's answer; `goOk`: the host has that answer
- * and goes, so the guest goes too (never on silence alone: a cut would leave the two on different pages).
+ * and goes, so the guest goes too (never on silence alone: a cut would leave the two on different pages). `say`: a chat
+ * line (chat.ts), read beside the match, never by the Lockstep.
  */
-export type Message = { t: number; c: Command[]; a: number } | { h: number; v: number } | { p: number; a: number } | { q: number } | { hi: string; v?: string } | { bye: 1 } | { away: 0 | 1 } | { again: 1 } | { go: string } | { went: 1 } | { againOk: 1 } | { nogo: 1 } | { goOk: 1 };
+export type Message = { t: number; c: Command[]; a: number } | { h: number; v: number } | { p: number; a: number } | { q: number } | { hi: string; v?: string } | { bye: 1 } | { away: 0 | 1 } | { again: 1 } | { go: string } | { went: 1 } | { againOk: 1 } | { nogo: 1 } | { goOk: 1 } | ChatWire;
 
 export class Lockstep {
   /** The other side's orders, by tick. */
@@ -348,7 +350,7 @@ const FIND_MS = 60_000;
  * takes the same guest back, the guest calls again; the orders lost meanwhile are sent again. `onStatus` hears every
  * change; 'left' (the other side quit, or another page took its place) and 'error' are final.
  */
-export function connect(player: number, room: string, onStatus: (s: NetStatus, detail?: string) => void): { lock: Lockstep; leave: () => void; again: () => void; lost: () => void } {
+export function connect(player: number, room: string, onStatus: (s: NetStatus, detail?: string) => void): { lock: Lockstep; leave: () => void; again: () => void; lost: () => void; say: (text: string, to: ChatTo) => void; onSay: (from: number, text: string, to: ChatTo) => void } {
   let conn: DataConnection | null = null;
   const lock = new Lockstep(player, (m) => {
     sendOn(conn, m);
@@ -402,6 +404,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
   let theirId = '';
   const absent = new Absence();
   let probed = -Infinity;
+  /** The other side's chat lines, held to CHAT_HEAR whatever its page sends. */
+  const heard = new ChatRate(CHAT_HEAR);
   // A channel closing proves nothing of who closed it (our own silence watch does too): only the goodbye, PeerJS's LEAVE
   // and the server's word on the other page (Absence) tell a leaving.
   const drop = (c: DataConnection) => {
@@ -463,6 +467,10 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
         taken = '';
         again.lost();
         onStatus('left');
+      } else if ('say' in m) {
+        // A duel has no allies: only a line to everybody is shown, from the other side.
+        const line = readChat(m);
+        if (line?.to === 'all' && line.from === undefined && heard.take(performance.now())) out.onSay(1 - player, line.text, 'all');
       } else {
         lock.receive(m);
         if (lock.left && !gone) set('left', "L'adversaire a quitté la partie.");
@@ -524,8 +532,15 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       onStatus('left');
     }
   });
-  return {
+  const out = {
     lock,
+    /** A chat line to the other side (none to allies: a duel has none). */
+    say: (text: string, to: ChatTo) => {
+      const say = cleanChat(text);
+      if (say && to === 'all') sendOn(conn, { say, to } satisfies Message);
+    },
+    /** Set by the game: a chat line came. */
+    onSay: (_from: number, _text: string, _to: ChatTo) => {},
     /** Leaving on purpose: the other side is told at once. */
     again: () => {
       askSent.start();
@@ -541,6 +556,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       farewell([conn], peer);
     },
   };
+  return out;
 }
 
 /**
@@ -756,6 +772,7 @@ export function lobbyOk(m: Record<string, unknown>): m is LobbyMessage {
   const setupOk = (s: unknown) => isRecord(s) && Array.isArray(s.camps) && s.camps.length === 2 && s.camps.every(id) && id(s.map) && id(s.biome) && (s.print === undefined || (typeof s.print === 'string' && /^[0-9a-f]{8}$/.test(s.print)));
   // An imported map's file travels as text, checked by the guest like any map from outside (mapcheck.ts).
   if ('carte' in m) return typeof m.carte === 'string' && m.carte.length <= CARTE_PART && int(m.parts) && m.parts >= 1 && m.parts <= MAX_PARTS && int(m.part) && m.part >= 0 && m.part < m.parts;
+  if ('say' in m) return readChat(m)?.to === 'all' && m.from === undefined;
   return 'setup' in m ? setupOk(m.setup) : 'go' in m ? setupOk(m.go) && int(m.id) : 'camp' in m ? id(m.camp) : 'went' in m ? int(m.went) : 'goOk' in m ? int(m.goOk) : false;
 }
 
@@ -798,7 +815,7 @@ export interface LobbySetup {
   print?: string;
 }
 /** The host owns the setup and sends it whole on every change; the guest only says its faction; `go` starts the match, with the setup both pages load. */
-type LobbyMessage = { setup: LobbySetup } | { carte: string; part: number; parts: number } | { camp: string } | { go: LobbySetup; id: number } | { went: number } | { goOk: number } | { v: string };
+type LobbyMessage = ChatWire | { setup: LobbySetup } | { carte: string; part: number; parts: number } | { camp: string } | { go: LobbySetup; id: number } | { went: number } | { goOk: number } | { v: string };
 /** 'trouble': not working yet but still trying (the detail says why); 'error': given up. */
 export type LobbyStatus = 'waiting' | 'here' | 'gone' | 'trouble' | 'error';
 /**

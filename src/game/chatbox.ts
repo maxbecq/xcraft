@@ -1,0 +1,232 @@
+import { CHAT_MAX, CHAT_SEND, ChatRate, cleanChat, type ChatTo } from '../chat';
+
+/** One chat line to show: who (in its colour), to whom, what. */
+export interface ChatLine {
+  name: string;
+  color: string;
+  text: string;
+  to: ChatTo;
+}
+
+/** A seat's colour (TEAM_COLORS) as CSS. */
+export const cssColor = (c: number | undefined) => `#${(c ?? 0xffffff).toString(16).padStart(6, '0')}`;
+
+/** A line as an element: every word of it (the name too) as plain text, never read as HTML. */
+export function chatLine(doc: Pick<Document, 'createElement'>, line: ChatLine): HTMLElement {
+  const el = doc.createElement('div');
+  el.className = 'chat-line';
+  if (line.to === 'team') {
+    const to = doc.createElement('span');
+    to.className = 'chat-to';
+    to.textContent = '[Alliés] ';
+    el.append(to);
+  }
+  const who = doc.createElement('span');
+  who.className = 'chat-who';
+  who.style.color = line.color;
+  who.textContent = `${line.name} : `;
+  const text = doc.createElement('span');
+  text.className = 'chat-text';
+  text.textContent = line.text;
+  el.append(who, text);
+  return el;
+}
+
+/** How long a line stays over the minimap; lines kept for the history. */
+const SHOWN_MS = 8000;
+const KEPT = 100;
+
+/**
+ * The chat box of a network match (or of its waiting room, `inline`): Entrée opens the line (Maj+Entrée: to allies),
+ * Entrée sends, Échap closes; the game's keys are off while it is open. Lines show a few seconds over the minimap;
+ * Alt+M (or the box's « Historique ») shows the last ones again. On a touch screen, a small button opens it.
+ */
+export class ChatBox {
+  readonly root = document.createElement('div');
+  private readonly log = document.createElement('div');
+  private readonly history = document.createElement('div');
+  private readonly form = document.createElement('div');
+  private readonly toButton = document.createElement('button');
+  private readonly input = document.createElement('input');
+  private to: ChatTo = 'all';
+  private readonly rate = new ChatRate(CHAT_SEND);
+  private readonly lines: ChatLine[] = [];
+
+  constructor(
+    private readonly opts: {
+      /** Sends a line (already cleaned). */
+      send: (text: string, to: ChatTo) => void;
+      /** This page's player, for its own lines. */
+      me: { name: string; color: string };
+      /** Whether this match has allies to write to. */
+      allies: boolean;
+      /** In a waiting room: always open, in the page's flow. */
+      inline?: boolean;
+      /** A touch screen: a button opens the line. */
+      touch?: boolean;
+    },
+  ) {
+    const inline = !!opts.inline;
+    this.root.className = inline ? 'chat chat-inline' : 'chat';
+    this.log.className = 'chat-log';
+    this.history.className = 'chat-history';
+    this.form.className = 'chat-form';
+    this.form.hidden = !inline;
+    this.toButton.type = 'button';
+    this.toButton.className = 'chat-dest';
+    this.toButton.hidden = !opts.allies;
+    this.toButton.title = 'Destinataires (Maj+Entrée : alliés)';
+    this.input.type = 'text';
+    this.input.maxLength = CHAT_MAX;
+    this.input.className = 'chat-input';
+    this.input.placeholder = inline ? 'Message au salon (Entrée)' : 'Message (Entrée : envoyer, Échap : annuler)';
+    this.input.autocomplete = 'off';
+    this.input.enterKeyHint = 'send';
+    const historyButton = document.createElement('button');
+    historyButton.type = 'button';
+    historyButton.className = 'chat-past';
+    historyButton.textContent = 'Historique';
+    historyButton.title = 'Historique (Alt+M)';
+    historyButton.hidden = inline;
+    this.form.append(this.toButton, this.input, historyButton);
+    if (inline) this.root.append(this.history, this.form);
+    else this.root.append(this.log, this.history, this.form);
+    this.history.hidden = !inline;
+    // A press on the box's buttons leaves the focus in the line (Safari would take it away, and close it).
+    for (const b of [this.toButton, historyButton]) b.addEventListener('pointerdown', (e) => e.preventDefault());
+    this.setTo('all');
+    this.toButton.addEventListener('click', () => {
+      this.setTo(this.to === 'all' ? 'team' : 'all');
+      this.input.focus();
+    });
+    historyButton.addEventListener('click', () => {
+      this.showHistory(!!this.history.hidden);
+      this.input.focus();
+    });
+    // While typing, the game hears no key: the line's own keys stop here.
+    for (const type of ['keydown', 'keyup', 'keypress'] as const)
+      this.input.addEventListener(type, (e) => {
+        e.stopPropagation();
+        if (type !== 'keydown') return;
+        const k = e as KeyboardEvent;
+        if (k.key === 'Enter' && !k.isComposing) {
+          k.preventDefault();
+          this.submit();
+        } else if (k.key === 'Escape') {
+          k.preventDefault();
+          if (inline) this.input.value = '';
+          else this.close();
+        }
+      });
+    // Its changes are no one else's (a waiting room reads its form's).
+    this.input.addEventListener('change', (e) => e.stopPropagation());
+    if (inline) return;
+    // Lost focus to the page (a click on the map): the line closes, what was typed is dropped. Not to another window.
+    this.input.addEventListener('blur', () => setTimeout(() => document.hasFocus() && !this.root.contains(document.activeElement) && this.close()));
+    if (opts.touch) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'chat-open';
+      open.textContent = 'Chat';
+      open.title = 'Écrire aux joueurs';
+      open.addEventListener('click', () => (this.form.hidden ? this.open('all') : this.close()));
+      this.root.append(open);
+    }
+    // Captured first, before the game's own keys.
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        const t = e.target as HTMLElement;
+        if (this.root.contains(t) || t.closest?.('input, textarea, select')) return;
+        if (e.key === 'Enter' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.open(e.shiftKey && opts.allies ? 'team' : 'all');
+        } else if (e.code === 'KeyM' && e.altKey && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.showHistory(!!this.history.hidden);
+        }
+      },
+      true,
+    );
+  }
+
+  private setTo(to: ChatTo): void {
+    this.to = to === 'team' && this.opts.allies ? 'team' : 'all';
+    this.toButton.textContent = this.to === 'team' ? 'Alliés' : 'Tous';
+    this.root.classList.toggle('team', this.to === 'team');
+  }
+
+  open(to: ChatTo): void {
+    this.setTo(to);
+    this.form.hidden = false;
+    this.root.classList.add('open');
+    this.input.focus();
+  }
+
+  close(): void {
+    if (this.opts.inline) return;
+    this.input.value = '';
+    this.form.hidden = true;
+    this.root.classList.remove('open');
+    this.showHistory(false);
+    if (document.activeElement === this.input) this.input.blur();
+  }
+
+  private showHistory(on: boolean): void {
+    if (this.opts.inline) return;
+    this.history.hidden = !on;
+    if (on) {
+      this.history.replaceChildren(...this.lines.map((l) => chatLine(document, l)));
+      this.history.scrollTop = this.history.scrollHeight;
+    }
+  }
+
+  private submit(): void {
+    const text = cleanChat(this.input.value);
+    if (!text) return this.close();
+    if (!this.rate.take(performance.now())) return this.note('Trop de messages : patientez un instant.');
+    this.opts.send(text, this.to);
+    this.add({ ...this.opts.me, text, to: this.to });
+    this.input.value = '';
+    this.close();
+  }
+
+  /** A word of the box itself, shown to this page alone. */
+  private note(text: string): void {
+    const el = document.createElement('div');
+    el.className = 'chat-line chat-note';
+    el.textContent = text;
+    this.show(el);
+  }
+
+  /** A line come in (or sent from here). */
+  add(line: ChatLine): void {
+    this.lines.push(line);
+    if (this.lines.length > KEPT) this.lines.shift();
+    const el = chatLine(document, line);
+    if (this.opts.inline) {
+      this.history.append(el);
+      while (this.history.childElementCount > KEPT) this.history.firstElementChild!.remove();
+      this.history.scrollTop = this.history.scrollHeight;
+      return;
+    }
+    if (!this.history.hidden) {
+      this.history.append(chatLine(document, line));
+      this.history.scrollTop = this.history.scrollHeight;
+    }
+    this.show(el);
+  }
+
+  private show(el: HTMLElement): void {
+    if (this.opts.inline) {
+      this.history.append(el);
+      return;
+    }
+    this.log.append(el);
+    while (this.log.childElementCount > 8) this.log.firstElementChild!.remove();
+    setTimeout(() => el.classList.add('fading'), SHOWN_MS - 1000);
+    setTimeout(() => el.remove(), SHOWN_MS);
+  }
+}

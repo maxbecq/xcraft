@@ -64,3 +64,13 @@ is not its match. Imported maps are not offered in this mode (yet).
 ## Left out
 
 Rematch (the end screen offers the menu only), imported maps, a TURN relay for strict networks (as in the 1v1).
+
+## Chat entre joueurs
+
+Un message à part sur le canal, `{ say, to, from? }` (src/chat.ts), lu avant le lockstep et jamais transmis au Hub, au Spoke ou au Lockstep : il n'entre ni dans les ordres, ni dans l'empreinte, ni dans le replay.
+
+- `to` : `all` (tous) ou `team` (alliés). En duel, il n'y a pas d'alliés : rien ne part pour `team`, et une ligne `team` reçue est ignorée.
+- En partie à plusieurs, l'invité envoie à l'hôte. L'hôte ajoute `from` (le siège de l'invité) et transmet aux sièges concernés : tous, ou l'équipe de l'expéditeur. Un `from` venu d'un invité est refusé.
+- Texte brut affiché avec `textContent`. Il est nettoyé à chaque bout : caractères de contrôle et marques bidirectionnelles retirés, 120 caractères au plus.
+- Contre l'inondation : l'expéditeur s'en tient à 3 lignes d'affilée, puis une toutes les 2 s. Chaque récepteur (et l'hôte qui transmet) accepte 5 lignes d'affilée, puis une toutes les 1,5 s, par expéditeur. Le surplus est jeté sans affichage.
+- Les salons d'avant-partie ont le même message, vers tous seulement. Dans le salon à plusieurs, l'hôte transmet les lignes des invités ; un invité sans siège n'est pas entendu.

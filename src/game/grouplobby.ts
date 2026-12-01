@@ -5,6 +5,8 @@ import { mapCards, wireMaps } from '../mappicker';
 import { Confirm, HOST_LEAVES_MS, newRoom } from '../net';
 import { type GroupGo, type GroupSetup, keepKeys, MAX_SEATS, newKey, openGroupLobby } from '../netmulti';
 import { TEAM_COLORS } from '../render/models';
+import { CHAT_HEAR, ChatRate, readChat } from '../chat';
+import { ChatBox, cssColor } from './chatbox';
 import { encodeSeats } from './seats';
 import { asFaction, stored } from './settings';
 
@@ -54,9 +56,34 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       <p class="lobby-note">ou le code <b>${room}</b> (menu « Rejoindre une partie à plusieurs »)</p></fieldset>` : ''}
     <p class="lobby-note lobby-status"></p>
     <fieldset class="seats"><legend>Joueurs</legend><div class="group-seats"></div></fieldset>
+    <fieldset class="lobby-chat"><legend>Discussion</legend></fieldset>
     <fieldset class="maps${host ? '' : ' fixed'}"></fieldset>
     <div class="row"><button data-m="back">Retour</button><button data-m="retry" hidden>Réessayer</button>${host ? '<button data-m="go" class="go" disabled>Lancer la partie</button>' : ''}</div>`;
   const $ = <T extends HTMLElement>(q: string) => menu.querySelector<T>(q)!;
+  // Chat (chat.ts): a guest's lines go to the host, which passes them on to the others with the guest's seat. Each
+  // sender held to CHAT_HEAR, whatever its page sends; a guest without a seat is not heard.
+  const seatName = (r: number) => (r === 0 ? 'Hôte' : `Joueur ${r + 1}`);
+  const chatLine = (r: number, text: string) => chat.add({ name: seatName(r), color: cssColor(TEAM_COLORS[r]), text, to: 'all' });
+  const chat = new ChatBox({
+    send: (say) => {
+      if (!host) return lobby.send('host', { say, to: 'all' });
+      for (const page of rows.keys()) lobby.send(page, { say, to: 'all', from: 0 });
+    },
+    me: {
+      name: 'Vous',
+      get color() {
+        return cssColor(TEAM_COLORS[host ? 0 : Math.max(0, you)]); // a guest's seat comes later
+      },
+    },
+    allies: false,
+    inline: true,
+  });
+  $('.lobby-chat').append(chat.root);
+  const heard = new Map<string | number, ChatRate>();
+  const hears = (who: string | number) => {
+    if (!heard.has(who)) heard.set(who, new ChatRate(CHAT_HEAR));
+    return heard.get(who)!.take(performance.now());
+  };
 
   const seatRow = (r: number) => {
     const s = setup.seats[r];
@@ -135,6 +162,17 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       share();
     },
     message: (page, m) => {
+      if ('say' in m) {
+        const line = readChat(m, MAX_SEATS);
+        if (!line) return;
+        if (host) {
+          const r = rows.get(page) ?? -1;
+          if (r < 0 || line.from !== undefined || !hears(page)) return;
+          chatLine(r, line.text);
+          for (const other of rows.keys()) if (other !== page) lobby.send(other, { say: line.text, to: 'all', from: r });
+        } else if (line.from !== undefined && line.from !== you && hears(line.from)) chatLine(line.from, line.text);
+        return;
+      }
       if (host) {
         const r = rows.get(page) ?? -1;
         if ('camp' in m && r >= 0 && !launching) {

@@ -1,4 +1,5 @@
 import Peer, { type DataConnection } from 'peerjs';
+import { CHAT_HEAR, ChatRate, chatReaches, type ChatTo, type ChatWire, cleanChat, readChat } from './chat';
 import { MAX_MAP_ID } from './mapcheck';
 import { Absence, AWAY_MS, awayNow, commandOk, watchAway, DIRECT_MS, every, farewell, int, probe, PROBE_MS, MAX_PINGS, MAX_UNACKED, CONFIRM_MS, Quiet, Rate, Twice, isRecord, MAX_DELAY, MIN_DELAY, NO_DIRECT, NO_SERVER, sendOn, START, VERSION } from './net';
 import { MAX_IDS } from './sim/validate';
@@ -118,9 +119,11 @@ class Joiner {
  * `q` a ping's echo, `bye` the host left, `out` the seat was handed to an AI (why: too late, or its game no longer the
  * host's). Connection: `hi` (guest: its page, seat, a challenge, build); `ch`/`pf` (host: its challenge, and its proof of
  * the seat's key on the guest's); `pr` (guest: its proof on the host's); `ok` (host: taken in, with the host page's own
- * id); `no` (host: turned away, why).
+ * id); `no` (host: turned away, why). `say`: a chat line (chat.ts), read beside the match, never by the Hub or the
+ * Spoke; the host passes a guest's on to those it reaches, with its seat as `from`.
  */
 export type GroupMessage =
+  | ChatWire
   | { t: number; c: Command[]; a: number }
   | { T: number; c: Command[]; ai: number[]; a: number }
   | { h: number; v: number }
@@ -705,7 +708,9 @@ export function connectGroup(
   seats: number,
   keys: string[],
   onStatus: (s: GroupStatus, detail?: string) => void,
-): { lock: Hub | Spoke; leave: () => void; again: () => void; lost: () => void } {
+  /** Each seat's team: who a line to allies reaches. */
+  teams: readonly number[] = [],
+): { lock: Hub | Spoke; leave: () => void; again: () => void; lost: () => void; say: (text: string, to: ChatTo) => void; onSay: (from: number, text: string, to: ChatTo) => void } {
   let status: GroupStatus = 'connecting';
   const set = (s: GroupStatus, detail?: string) => {
     if (status === 'ended' || status === 'error' || (s === status && !detail)) return;
@@ -795,7 +800,7 @@ export function connectGroup(
         // A flood (counted before anything is read): a seat taken in is let go, a channel without one closed.
         if (rate.over(performance.now())) return s !== undefined ? hub.drop(s, 'late') : c.close();
         if (!fits(d)) return;
-        if (s !== undefined) return hub.receive(s, d);
+        if (s !== undefined) return 'say' in d ? hear(s, d) : hub.receive(s, d);
         if ('hi' in d && !asked) {
           if (d.v !== VERSION) return refuse('version');
           if (typeof d.hi !== 'string' || !/^[a-z0-9]{1,40}$/.test(d.hi) || !nonceOk(d.n) || !int(d.seat) || !keyOk(keys[d.seat])) return refuse('seat');
@@ -841,6 +846,18 @@ export function connectGroup(
       c.on('close', gone);
       c.on('error', gone);
     });
+    /** Each guest's chat lines, held to CHAT_HEAR whatever its page sends, then passed on to the seats they reach. */
+    const chatRates = new Map<number, ChatRate>();
+    const pass = (from: number, text: string, to: ChatTo) => {
+      for (const [s, c] of conns) if (chatReaches(s, from, to, teams)) sendOn(c, { say: text, to, from } satisfies GroupMessage);
+      if (chatReaches(0, from, to, teams)) out.onSay(from, text, to);
+    };
+    const hear = (from: number, d: Record<string, unknown>) => {
+      const line = readChat(d);
+      if (!line || line.from !== undefined) return; // a guest never says who sends: the host does
+      if (!chatRates.has(from)) chatRates.set(from, new ChatRate(CHAT_HEAR));
+      if (chatRates.get(from)!.take(performance.now())) pass(from, line.text, line.to);
+    };
     /** Each linked seat's silence watch (net.ts Quiet), new with each channel. */
     // (and each seat whose channel was closed from its side: when)
     const quiets = new Map<DataConnection, Quiet>();
@@ -861,10 +878,15 @@ export function connectGroup(
       }
       hub.poll();
     });
-    return {
+    const out = {
       lock: hub,
       again: () => {},
       lost: () => {},
+      say: (text: string, to: ChatTo) => {
+        const say = cleanChat(text);
+        if (say) pass(0, say, to);
+      },
+      onSay: (_from: number, _text: string, _to: ChatTo) => {},
       leave: () => {
         hub.bye();
         unwatchHost();
@@ -872,6 +894,7 @@ export function connectGroup(
         farewell(conns.values(), peer); // the goodbyes go out first
       },
     };
+    return out;
   }
   let conn: DataConnection | null = null;
   let calling: DataConnection | null = null;
@@ -889,6 +912,8 @@ export function connectGroup(
   };
   linking = () => !!calling?.open;
   const spoke = new Spoke(seat, seats, humans, (m) => sendOn(conn, m));
+  /** Each sender's chat lines, as the host passes them on. */
+  const chatRates = new Map<number, ChatRate>();
   const drop = (c: DataConnection) => {
     if (c === calling) pending = false;
     if (c !== conn) return;
@@ -964,6 +989,12 @@ export function connectGroup(
         const why = typeof d.no === 'string' && Object.hasOwn(NO, d.no) ? (d.no as NoWhy) : 'seat';
         if (why === 'left' || why === 'late' || why === 'desync') return set('ended', why);
         set('error', NO[why]);
+      } else if (c === conn && 'say' in d) {
+        // Passed on by the host, which says who sent it (never this page itself), each sender held to CHAT_HEAR.
+        const line = readChat(d, seats);
+        if (!line || line.from === undefined || line.from === seat) return;
+        if (!chatRates.has(line.from)) chatRates.set(line.from, new ChatRate(CHAT_HEAR));
+        if (chatRates.get(line.from)!.take(performance.now())) out.onSay(line.from, line.text, line.to);
       } else if (c === conn) {
         spoke.receive(d);
         if (spoke.ended) set('ended', spoke.ended);
@@ -989,10 +1020,16 @@ export function connectGroup(
     if (conn) spoke.poll();
     if (spoke.ended) set('ended', spoke.ended);
   });
-  return {
+  const out = {
     lock: spoke,
     again: () => {},
     lost: () => {},
+    /** To the host, which passes it on (to allies only, for `team`). */
+    say: (text: string, to: ChatTo) => {
+      const say = cleanChat(text);
+      if (say) sendOn(conn, { say, to } satisfies GroupMessage);
+    },
+    onSay: (_from: number, _text: string, _to: ChatTo) => {},
     leave: () => {
       if (status !== 'ended') sendOn(conn, { bye: 1 } satisfies GroupMessage);
       unwatch();
@@ -1000,6 +1037,7 @@ export function connectGroup(
       farewell([conn], peer);
     },
   };
+  return out;
 }
 
 /* ---------------------------------------------------------------- the waiting room */
@@ -1023,15 +1061,19 @@ export interface GroupGo {
   key: string;
 }
 export const SEAT_CONTROLS = ['host', 'net', 'easy', 'normal', 'hard', 'none'];
-/** Host to guest: `v` its build, `setup` with `you` (the guest's seat, -1: none free), `go` the match, `full` no room. Guest to host: `hi`, `camp`, `went`. */
-export type GroupLobbyMessage = { v: string; host?: string; pub?: string; sig?: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string; n?: string } | { camp: string } | { went: number };
+/**
+ * Host to guest: `v` its build, `setup` with `you` (the guest's seat, -1: none free), `go` the match, `full` no room.
+ * Guest to host: `hi`, `camp`, `went`. Either way `say`, a chat line to everybody (chat.ts), passed on by the host with `from`.
+ */
+export type GroupLobbyMessage = ChatWire | { v: string; host?: string; pub?: string; sig?: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string; n?: string } | { camp: string } | { went: number };
 
 const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
 /** A waiting room's message, checked for shape (either way). */
 export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage {
   // One kind per message: a greeting hidden in a setup would be checked as a setup, then read as a greeting.
   // `v` alone is the host's word on its build; with `hi`, part of a guest's greeting (read so on each side).
-  if (['setup', 'go', 'full', 'hi', 'camp', 'went', ...('hi' in m ? [] : ['v'])].filter((k) => k in m).length > 1) return false;
+  if (['setup', 'go', 'full', 'hi', 'camp', 'went', 'say', ...('hi' in m ? [] : ['v'])].filter((k) => k in m).length > 1) return false;
+  if ('say' in m) return readChat(m, MAX_SEATS)?.to === 'all';
   const seatOk = (s: unknown) => isRecord(s) && typeof s.control === 'string' && SEAT_CONTROLS.includes(s.control) && id(s.faction) && int(s.team) && s.team >= 0 && s.team < MAX_SEATS;
   if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
   if ('go' in m) {

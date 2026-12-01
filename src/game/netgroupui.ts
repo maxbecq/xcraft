@@ -43,7 +43,7 @@ export class GroupGame {
       : !Object.hasOwn(MAPS, params.get('map') ?? '') || !MAP.players.includes(slots.length) ? 'Carte inconnue de cette version du jeu, ou pas pour autant de joueurs : rechargez la page (tous).'
       : !humans.includes(PLAYER) || !humans.includes(0) || String(PLAYER) !== params.get('seat') || !params.has('seed') || !keysOk ? 'Lien de partie incomplet : repassez par le salon.'
       : null;
-    this.link = why ? null : connectGroup(PLAYER, room!, humans, slots.length, keys, (s, detail) => this.show(s, detail));
+    this.link = why ? null : connectGroup(PLAYER, room!, humans, slots.length, keys, (s, detail) => this.show(s, detail), slots.map((s) => s.team));
     this.net = this.link?.lock ?? null;
     if (this.net) this.net.onAi = onAi;
     this.banner.addEventListener('click', (e) => {
