@@ -73,4 +73,5 @@ Un message à part sur le canal, `{ say, to, from? }` (src/chat.ts), lu avant le
 - En partie à plusieurs, l'invité envoie à l'hôte. L'hôte ajoute `from` (le siège de l'invité) et transmet aux sièges concernés : tous, ou l'équipe de l'expéditeur. Un `from` venu d'un invité est refusé.
 - Texte brut affiché avec `textContent`. Il est nettoyé à chaque bout : caractères de contrôle et marques bidirectionnelles retirés, 120 caractères au plus.
 - Contre l'inondation : l'expéditeur s'en tient à 3 lignes d'affilée, puis une toutes les 2 s. Chaque récepteur (et l'hôte qui transmet) accepte 5 lignes d'affilée, puis une toutes les 1,5 s, par expéditeur. Le surplus est jeté sans affichage.
+- L'hôte d'une partie à plusieurs voit passer toutes les lignes, y compris celles « Alliés » de l'autre équipe : c'est inhérent à l'étoile (une page d'hôte modifiée peut les lire). Un invité croit l'hôte sur le destinataire.
 - Les salons d'avant-partie ont le même message, vers tous seulement. Dans le salon à plusieurs, l'hôte transmet les lignes des invités ; un invité sans siège n'est pas entendu.

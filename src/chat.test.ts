@@ -43,6 +43,8 @@ describe('chat (chat 01/12)', () => {
   it('cleans a line: controls and reversing marks out, spaces run together, cut to the limit, never in a character', () => {
     expect(cleanChat('  a\n\tb\u0000c  ')).toBe('a b c');
     expect(cleanChat('abc‮def⁦')).toBe('abc def');
+    expect(cleanChat('\u200b\u2060\ufeff')).toBeNull(); // invisible only: nothing to show (Fable 01/12)
+    expect(cleanChat('👨\u200d👩')).toBe('👨\u200d👩'); // the emoji joiner stays
     expect(cleanChat('<b>&amp;</b>')).toBe('<b>&amp;</b>'); // kept as typed: shown as text
     expect(cleanChat('x'.repeat(500))).toHaveLength(CHAT_MAX);
     const emoji = '😀'.repeat(200);

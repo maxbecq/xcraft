@@ -32,6 +32,9 @@ export function chatLine(doc: Pick<Document, 'createElement'>, line: ChatLine): 
   return el;
 }
 
+/** Alt+M, whatever the keyboard (on an AZERTY one, M is the key of « ; » on a QWERTY one). */
+const historyKey = (e: KeyboardEvent) => e.altKey && !e.ctrlKey && !e.metaKey && (e.code === 'KeyM' || e.code === 'Semicolon' || e.key.toLowerCase() === 'm');
+
 /** How long a line stays over the minimap; lines kept for the history. */
 const SHOWN_MS = 8000;
 const KEPT = 100;
@@ -54,8 +57,8 @@ export class ChatBox {
 
   constructor(
     private readonly opts: {
-      /** Sends a line (already cleaned). */
-      send: (text: string, to: ChatTo) => void;
+      /** Sends a line (already cleaned): false when nobody is linked to hear it. */
+      send: (text: string, to: ChatTo) => boolean | void;
       /** This page's player, for its own lines. */
       me: { name: string; color: string };
       /** Whether this match has allies to write to. */
@@ -64,6 +67,8 @@ export class ChatBox {
       inline?: boolean;
       /** A touch screen: a button opens the line. */
       touch?: boolean;
+      /** The line cannot open now (the pause menu is up). */
+      blocked?: () => boolean;
     },
   ) {
     const inline = !!opts.inline;
@@ -92,8 +97,11 @@ export class ChatBox {
     if (inline) this.root.append(this.history, this.form);
     else this.root.append(this.log, this.history, this.form);
     this.history.hidden = !inline;
+    // A click in the history (its scroll bar) keeps the focus in the box: the line stays open.
+    this.history.tabIndex = -1;
+    const keepFocus = (b: HTMLElement) => b.addEventListener('pointerdown', (e) => e.preventDefault());
     // A press on the box's buttons leaves the focus in the line (Safari would take it away, and close it).
-    for (const b of [this.toButton, historyButton]) b.addEventListener('pointerdown', (e) => e.preventDefault());
+    for (const b of [this.toButton, historyButton]) keepFocus(b);
     this.setTo('all');
     this.toButton.addEventListener('click', () => {
       this.setTo(this.to === 'all' ? 'team' : 'all');
@@ -103,15 +111,19 @@ export class ChatBox {
       this.showHistory(!!this.history.hidden);
       this.input.focus();
     });
-    // While typing, the game hears no key: the line's own keys stop here.
-    for (const type of ['keydown', 'keyup', 'keypress'] as const)
+    // While typing, the game hears no key press: the line's own stop here. Not their release: the game's only let go
+    // of what was held (an arrow, Maj, Espace), which would stay held otherwise.
+    for (const type of ['keydown', 'keypress'] as const)
       this.input.addEventListener(type, (e) => {
         e.stopPropagation();
         if (type !== 'keydown') return;
         const k = e as KeyboardEvent;
         if (k.key === 'Enter' && !k.isComposing) {
           k.preventDefault();
-          this.submit();
+          if (!k.repeat) this.submit(); // Entrée held: one line, not an empty one closing the box
+        } else if (historyKey(k)) {
+          k.preventDefault();
+          this.showHistory(!!this.history.hidden);
         } else if (k.key === 'Escape') {
           k.preventDefault();
           if (inline) this.input.value = '';
@@ -129,6 +141,7 @@ export class ChatBox {
       open.className = 'chat-open';
       open.textContent = 'Chat';
       open.title = 'Écrire aux joueurs';
+      keepFocus(open);
       open.addEventListener('click', () => (this.form.hidden ? this.open('all') : this.close()));
       this.root.append(open);
     }
@@ -137,12 +150,13 @@ export class ChatBox {
       'keydown',
       (e) => {
         const t = e.target as HTMLElement;
-        if (this.root.contains(t) || t.closest?.('input, textarea, select')) return;
-        if (e.key === 'Enter' && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        // A field, or a button under the keyboard's focus (Entrée presses it), keeps its keys; so does the pause menu.
+        if (this.root.contains(t) || t.closest?.('input, textarea, select, button, a, [tabindex]') || opts.blocked?.()) return;
+        if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           e.stopImmediatePropagation();
-          this.open(e.shiftKey && opts.allies ? 'team' : 'all');
-        } else if (e.code === 'KeyM' && e.altKey && !e.ctrlKey && !e.metaKey) {
+          if (!e.repeat) this.open(e.shiftKey && opts.allies ? 'team' : 'all');
+        } else if (historyKey(e)) {
           e.preventDefault();
           e.stopImmediatePropagation();
           this.showHistory(!!this.history.hidden);
@@ -187,7 +201,7 @@ export class ChatBox {
     const text = cleanChat(this.input.value);
     if (!text) return this.close();
     if (!this.rate.take(performance.now())) return this.note('Trop de messages : patientez un instant.');
-    this.opts.send(text, this.to);
+    if (this.opts.send(text, this.to) === false) return this.note('Message non envoyé : la connexion est coupée.');
     this.add({ ...this.opts.me, text, to: this.to });
     this.input.value = '';
     this.close();

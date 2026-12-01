@@ -18,7 +18,8 @@ export type ChatWire = { say: string; to: ChatTo; from?: number };
 export function cleanChat(v: unknown): string | null {
   // Far longer than anything typed in the box: refused before any work.
   if (typeof v !== 'string' || v.length > CHAT_MAX * 8) return null;
-  const text = v.replace(/[\p{Cc}\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, ' ').replace(/\s+/g, ' ').trim();
+  // Format characters (the marks turning text around, invisible spaces) out, but for the joiner emoji are made with.
+  const text = v.replace(/(?!\u200d)[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ').replace(/\s+/g, ' ').trim();
   const cut = Array.from(text).slice(0, CHAT_MAX).join('').trim();
   return cut || null;
 }

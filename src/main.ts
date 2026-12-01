@@ -226,17 +226,20 @@ const netGame = MULTI
     })
   : new NetGame(world, record, biome, keepNetGame);
 const { link, net } = netGame;
-// Chat between the players (chat.ts): beside the match, never in its orders.
+// Chat between the players (chat.ts): beside the match, never in its orders. Online, Entrée opens it (Espace still
+// goes to the last attack). Allies: players online on our team (an AI reads nothing).
+let chat: ChatBox | null = null;
 if (link) {
   const name = (seat: number) => `Joueur ${seat + 1}`;
-  const chat = new ChatBox({
+  chat = new ChatBox({
     send: (text, to) => link.say(text, to),
     me: { name: name(PLAYER), color: cssColor(TEAM_COLORS[PLAYER]) },
-    allies: MULTI && slots.some((s, i) => i !== PLAYER && s.team === slots[PLAYER].team),
+    allies: MULTI && slots.some((s, i) => i !== PLAYER && s.control === 'net' && s.team === slots[PLAYER].team),
     touch: TOUCH,
+    blocked: () => paused,
   });
   document.body.append(chat.root);
-  link.onSay = (from, text, to) => chat.add({ name: name(from), color: cssColor(TEAM_COLORS[from]), text, to });
+  link.onSay = (from, text, to) => chat?.add({ name: name(from), color: cssColor(TEAM_COLORS[from]), text, to });
 }
 
 
@@ -447,6 +450,7 @@ document.body.append(tools, pause);
 const helpText = pause.querySelector<HTMLElement>('.help')!;
 const setPaused = (on: boolean) => {
   paused = on;
+  if (on) chat?.close(); // the menu takes the keys
   if (on) pointer.release(); // the menu wants the real cursor
   else pointer.take();
   pause.hidden = !on;

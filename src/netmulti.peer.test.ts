@@ -565,6 +565,7 @@ describe('group game connections', () => {
     guest.say('secret', 'team');
     await run(300);
     expect(heard).toEqual(['1:all:salut']);
+    expect(guest.say('x', 'team')).toBe(false); // nothing to allies: said so to the sender (Fable 01/12)
     expect(host.lock.rejected).toBe(0);
     for (const p of [host, guest]) p.leave();
   });

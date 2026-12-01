@@ -710,7 +710,7 @@ export function connectGroup(
   onStatus: (s: GroupStatus, detail?: string) => void,
   /** Each seat's team: who a line to allies reaches. */
   teams: readonly number[] = [],
-): { lock: Hub | Spoke; leave: () => void; again: () => void; lost: () => void; say: (text: string, to: ChatTo) => void; onSay: (from: number, text: string, to: ChatTo) => void } {
+): { lock: Hub | Spoke; leave: () => void; again: () => void; lost: () => void; say: (text: string, to: ChatTo) => boolean; onSay: (from: number, text: string, to: ChatTo) => void } {
   let status: GroupStatus = 'connecting';
   const set = (s: GroupStatus, detail?: string) => {
     if (status === 'ended' || status === 'error' || (s === status && !detail)) return;
@@ -885,6 +885,7 @@ export function connectGroup(
       say: (text: string, to: ChatTo) => {
         const say = cleanChat(text);
         if (say) pass(0, say, to);
+        return !!say;
       },
       onSay: (_from: number, _text: string, _to: ChatTo) => {},
       leave: () => {
@@ -1025,9 +1026,12 @@ export function connectGroup(
     again: () => {},
     lost: () => {},
     /** To the host, which passes it on (to allies only, for `team`). */
+    /** False when nothing went: the link to the host is cut. */
     say: (text: string, to: ChatTo) => {
       const say = cleanChat(text);
-      if (say) sendOn(conn, { say, to } satisfies GroupMessage);
+      if (!say || !conn?.open) return false;
+      sendOn(conn, { say, to } satisfies GroupMessage);
+      return true;
     },
     onSay: (_from: number, _text: string, _to: ChatTo) => {},
     leave: () => {

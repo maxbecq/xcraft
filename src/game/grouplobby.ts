@@ -61,7 +61,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     <div class="row"><button data-m="back">Retour</button><button data-m="retry" hidden>Réessayer</button>${host ? '<button data-m="go" class="go" disabled>Lancer la partie</button>' : ''}</div>`;
   const $ = <T extends HTMLElement>(q: string) => menu.querySelector<T>(q)!;
   // Chat (chat.ts): a guest's lines go to the host, which passes them on to the others with the guest's seat. Each
-  // sender held to CHAT_HEAR, whatever its page sends; a guest without a seat is not heard.
+  // sender's seat held to CHAT_HEAR, whatever its page sends (a page coming back on it gets no fresh run); a guest
+  // without a seat is not heard.
   const seatName = (r: number) => (r === 0 ? 'Hôte' : `Joueur ${r + 1}`);
   const chatLine = (r: number, text: string) => chat.add({ name: seatName(r), color: cssColor(TEAM_COLORS[r]), text, to: 'all' });
   const chat = new ChatBox({
@@ -79,8 +80,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     inline: true,
   });
   $('.lobby-chat').append(chat.root);
-  const heard = new Map<string | number, ChatRate>();
-  const hears = (who: string | number) => {
+  const heard = new Map<number, ChatRate>();
+  const hears = (who: number) => {
     if (!heard.has(who)) heard.set(who, new ChatRate(CHAT_HEAR));
     return heard.get(who)!.take(performance.now());
   };
@@ -167,7 +168,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
         if (!line) return;
         if (host) {
           const r = rows.get(page) ?? -1;
-          if (r < 0 || line.from !== undefined || !hears(page)) return;
+          if (r < 0 || line.from !== undefined || !hears(r)) return;
           chatLine(r, line.text);
           for (const other of rows.keys()) if (other !== page) lobby.send(other, { say: line.text, to: 'all', from: r });
         } else if (line.from !== undefined && line.from !== you && hears(line.from)) chatLine(line.from, line.text);
