@@ -113,7 +113,7 @@ export function buttonsFor(h: Hud): Button[] {
   // The build list: a worker's, Gaïa's or a god's, or the Isdaris Obélisque's (it materialises them).
   if (h.buildMenu && h.workers().length) {
     const f = FACTIONS[h.world.players[h.player].faction];
-    const tree: Button[] = f.buildable.filter((t) => h.workers().some((w) => raises(w.def as UnitDef, t)) && (lcdTree(h) || onlyOwn(h) || f.advanced.includes(t) === (h.buildMenu === 'advanced'))).map((t) => {
+    const tree: Button[] = f.buildable.filter((t) => h.workers().some((w) => raises(w.def as UnitDef, t)) && (h.alt || onlyOwn(h) || f.advanced.includes(t) === (h.buildMenu === 'advanced'))).map((t) => {
         const d = DEFS[t] as BuildingDef;
         // An Isdaris robot beams it down on itself for a third more (fiche 2010); the Obélisque at its price.
         const beacon = d.faction === 'isdaris' && !h.workers().some((w) => w.def.kind === 'building');
@@ -150,8 +150,8 @@ export function buttonsFor(h: Hud): Button[] {
     }
     if (h.workers().length) {
       list.push({ label: 'Construire', cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
-      // The LCD console shows every building at once, as a tree: no second, « advanced » list.
-      if (!lcdTree(h) && !onlyOwn(h) && FACTIONS[h.world.players[h.player].faction].advanced.length) list.push({ label: 'Avancé', cmd: 'avance', key: 'V', action: () => (h.buildMenu = 'advanced') });
+      // The alternative interface shows every building at once, as a tree: no second, « advanced » list.
+      if (!h.alt && !onlyOwn(h) && FACTIONS[h.world.players[h.player].faction].advanced.length) list.push({ label: 'Avancé', cmd: 'avance', key: 'V', action: () => (h.buildMenu = 'advanced') });
     }
     // One button per active ability among the selected units; each ready unit uses it.
     for (const ab of new Set(units.flatMap((u) => h.world.abilitiesFor(u)))) {
@@ -389,8 +389,8 @@ export function updateCard(h: Hud): void {
   h.buttonsKey = bk;
   h.buttons = buttonsFor(h);
   const p = h.world.players[h.player];
-  // The LCD tree ticks what is built: a building finished while it is open must redraw it, though no button changed.
-  const ticks = (lcdTree(h) || obeliskOnly(h)) && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
+  // The tech tree ticks what is built: a building finished while it is open must redraw it, though no button changed.
+  const ticks = (h.alt || obeliskOnly(h)) && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
   const bubble = !!bubbleOf(h);
   const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '');
   if (key === h.cardKey) return placeMenu(h);
@@ -403,7 +403,7 @@ export function updateCard(h: Hud): void {
     })
     .join('');
   h.tip.hidden = true; // its button may be gone
-  const tree = (lcdTree(h) || obeliskOnly(h)) && !!h.buildMenu && h.workers().length > 0;
+  const tree = (h.alt || obeliskOnly(h)) && !!h.buildMenu && h.workers().length > 0;
   h.card.classList.toggle('tree', tree);
   if (!tree) h.card.classList.remove('more');
   h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
@@ -451,12 +451,6 @@ function groupedHtml(h: Hud): string {
 /** Builders of one building or so (Thor, Osiris, Frigg): theirs in a single list, no « advanced » one. */
 function onlyOwn(h: Hud): boolean {
   return h.workers().every((w) => (w.def as UnitDef).builds && !(w.def as UnitDef).builder);
-}
-
-/** The alternative interface draws its build list as a tech tree, any side (the classic one a list of buttons, the
- * Machines' too since 2026-11-30: the user's choice). */
-function lcdTree(h: Hud): boolean {
-  return h.alt;
 }
 
 /** A command's picture: what it makes, its weapon, its order's pictogram (the player's side's) or its research's. */
