@@ -3146,9 +3146,9 @@ export class AI {
     const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     const path = g.findPath(sx, sy, tx, ty);
     if ((path.length ? path[path.length - 1] : sy * g.width + sx) !== ty * g.width + tx) return false;
-    // Math.sqrt of products, not Math.hypot nor **: their last bit may differ between engines, and every page runs the
-    // AIs of a group game.
-    return path.length <= Math.sqrt((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy)) * 3 + 20;
+    // length <= 3 * distance + 20, squared in integers: Math.hypot rounds differently from one engine to another.
+    const over = path.length - 20;
+    return over <= 0 || over * over <= 9 * ((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy));
   }
 
   /** Would a new power field centred on (x, y) tiles mostly overlap one of ours? */
@@ -3156,8 +3156,8 @@ export class AI {
     for (const b of this.world.entities.values()) {
       const p = (b.def as BuildingDef).power;
       if (b.owner !== this.player || !p) continue;
-      const [dx, dy] = [b.x / FP - x, b.y / FP - y];
-      if (Math.sqrt(dx * dx + dy * dy) < Math.max(p, radius) * 0.9) return true;
+      const [dx, dy, m] = [b.x - x * FP, b.y - y * FP, Math.max(p, radius) * FP];
+      if (100 * (dx * dx + dy * dy) < 81 * m * m) return true; // closer than 0.9 of the field, squared
     }
     return false;
   }

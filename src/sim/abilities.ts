@@ -51,7 +51,7 @@ export function land(this: World, r: World['recalls'][number]): void {
   const key = (i: number) => {
     const [cx, cy] = [2 * ring[i] + 1, 2 * ring[i + 1] + 1];
     const cross = (mx - ox) * (cy - oy) - (my - oy) * (cx - ox);
-    return [(cx - mx) ** 2 + (cy - my) ** 2, cross < 0 ? 0 : 1, Math.abs(cross)];
+    return [(cx - mx) * (cx - mx) + (cy - my) * (cy - my), cross < 0 ? 0 : 1, Math.abs(cross)];
   };
   const order = ring.map((_, i) => i).filter((i) => i % 2 === 0).sort((i, j) => {
     const [a, c] = [key(i), key(j)];

@@ -138,7 +138,7 @@ export function addonSpotAt(this: World, type: string, tx: number, ty: number, o
   const [mx, my, px, py] = [this.map.width, this.map.height, 2 * tx + own, 2 * ty + own];
   const key = ([x, y]: [number, number]) => {
     const [cx, cy] = [2 * x + size, 2 * y + size];
-    return (cx - mx) ** 2 + (cy - my) ** 2 + ((mx - px) * (cy - py) - (my - py) * (cx - px) < 0 ? 0 : 0.5);
+    return (cx - mx) * (cx - mx) + (cy - my) * (cy - my) + ((mx - px) * (cy - py) - (my - py) * (cx - px) < 0 ? 0 : 0.5);
   };
   const best = (list: [number, number][]) => list.sort((a, b) => key(a) - key(b)).find(([x, y]) => this.canPlace(type, x, y, player));
   return best(sides) ?? best(corners);

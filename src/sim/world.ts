@@ -1231,7 +1231,9 @@ export class World {
         const crew = [...this.entities.values()].filter((w) => w.order?.kind === 'construct' && w.order.target === b.id && this.reachRect(w, b.tx, b.ty, (b.def as BuildingDef).size));
         if (crew.some((w) => w.id < e.id)) return;
         const n = Math.min(crew.length, 10);
-        b.buildFrac += idiv(1000 * 10 ** (n - 1), 9 ** (n - 1));
+        let num = 1000, den = 1;
+        for (let k = 1; k < n; k++) { num *= 10; den *= 9; }
+        b.buildFrac += idiv(num, den);
         const total = ticks((b.def as BuildingDef).buildTime);
         for (; b.buildFrac >= 1000 && b.buildLeft > 0; b.buildFrac -= 1000) {
           b.buildLeft--;

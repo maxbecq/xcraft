@@ -295,7 +295,7 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
         const k = (t: number) => {
           const [cx, cy] = centre(t);
           const cross = (ax - x) * (cy - y) - (ay - y) * (cx - x);
-          return [(cx - x) ** 2 + (cy - y) ** 2, cross < 0 ? 1 : 0, -((ax - x) * (cx - x) + (ay - y) * (cy - y))];
+          return [(cx - x) * (cx - x) + (cy - y) * (cy - y), cross < 0 ? 1 : 0, -((ax - x) * (cx - x) + (ay - y) * (cy - y))];
         };
         return [...ts].sort((a, b) => {
           const [ka, kb] = [k(a), k(b)];
@@ -441,7 +441,7 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
     const key = (t: number) => {
       const [cx, cy] = [(t % w) * FP + FP / 2, Math.floor(t / w) * FP + FP / 2];
       const [ox, oy, lx, ly, mx, my, hx, hy] = [cx - e.x, cy - e.y, x - e.x, y - e.y, e.x - C[0], e.y - C[1], home[0] - e.x, home[1] - e.y];
-      return [(cx - x) ** 2 + (cy - y) ** 2, ox * ox + oy * oy, g.level(t % w, Math.floor(t / w)), lx * oy - ly * ox < 0 ? 1 : 0, -(mx * ox + my * oy), mx * oy - my * ox < 0 ? 1 : 0, -(hx * ox + hy * oy), hx * oy - hy * ox < 0 ? 1 : 0];
+      return [(cx - x) * (cx - x) + (cy - y) * (cy - y), ox * ox + oy * oy, g.level(t % w, Math.floor(t / w)), lx * oy - ly * ox < 0 ? 1 : 0, -(mx * ox + my * oy), mx * oy - my * ox < 0 ? 1 : 0, -(hx * ox + hy * oy), hx * oy - hy * ox < 0 ? 1 : 0];
     };
     let [best, bk] = [ts[0], key(ts[0])];
     for (const t of ts.slice(1)) {
@@ -695,7 +695,7 @@ export function evict(this: World, e: Entity): void {
     // Last, of two as near the start (one either side of the line from the centre to it), the one on its left: the
     // body on the centre leaves `cross` nothing to tell (Codex, 2026-11-27).
     const side = (hx - C) * (py - C) - (hy - C) * (px - C);
-    return [(px - e.x) ** 2 + (py - e.y) ** 2, (px - C) ** 2 + (py - C) ** 2, (px - hx) ** 2 + (py - hy) ** 2, Math.sign(cross), side < 0 ? 0 : 1];
+    return [(px - e.x) * (px - e.x) + (py - e.y) * (py - e.y), (px - C) * (px - C) + (py - C) * (py - C), (px - hx) * (px - hx) + (py - hy) * (py - hy), Math.sign(cross), side < 0 ? 0 : 1];
   };
   let best: [number, number] | null = null;
   let bk: number[] = [];
