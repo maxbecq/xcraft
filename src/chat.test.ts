@@ -45,6 +45,8 @@ describe('chat (chat 01/12)', () => {
     expect(cleanChat('abc‮def⁦')).toBe('abc def');
     expect(cleanChat('\u200b\u2060\ufeff')).toBeNull(); // invisible only: nothing to show (Fable 01/12)
     expect(cleanChat('\u3164\u115f\u1160\uffa0\u2800')).toBeNull(); // fillers that draw nothing (Fable 01/12)
+    expect(cleanChat('\u0301\ufe0f\u034f\u17b4')).toBeNull(); // marks alone draw nothing either (Fable 01/12)
+    expect(cleanChat('é❤\ufe0f')).toBe('é❤\ufe0f');
     expect(cleanChat('👨\u200d👩')).toBe('👨\u200d👩'); // the emoji joiner stays
     expect(cleanChat('<b>&amp;</b>')).toBe('<b>&amp;</b>'); // kept as typed: shown as text
     expect(cleanChat('x'.repeat(500))).toHaveLength(CHAT_MAX);

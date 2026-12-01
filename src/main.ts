@@ -299,7 +299,7 @@ const input = new Input(world, map, PLAYER, {
 let fullscreenAsked = -Infinity;
 const pointer = holdPointer(
   renderer.domElement,
-  () => SCROLL.lock && !TOUCH && !paused && !ATTRACT && performance.now() - fullscreenAsked > 1500,
+  () => SCROLL.lock && !TOUCH && !paused && !ATTRACT && !chat?.isOpen && performance.now() - fullscreenAsked > 1500,
   () => SCROLL.mouse,
 );
 const audio = new Audio();

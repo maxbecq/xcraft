@@ -22,7 +22,8 @@ export function cleanChat(v: unknown): string | null {
   // so are the fillers that draw nothing (Hangul's, the blank Braille cell).
   const text = v.replace(/(?!\u200d)[\p{Cc}\p{Cf}\u2028\u2029\u115f\u1160\u2800\u3164\uffa0]/gu, ' ').replace(/\s+/g, ' ').trim();
   const cut = Array.from(text).slice(0, CHAT_MAX).join('').trim();
-  return cut || null;
+  // Nothing that draws on its own (marks alone, variation selectors, blank Khmer vowels): no line.
+  return /[^\p{M}\p{Cf}\s\u034f\u17b4\u17b5]/u.test(cut) ? cut : null;
 }
 
 /** A chat message off the wire, checked for shape: its text cleaned, or null. `seats`: a sender's seat is checked when given. */

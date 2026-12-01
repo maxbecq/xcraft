@@ -1437,7 +1437,7 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
 .chat-line.chat-note { color: #ffb347; }
 .chat-history { max-height: 40vh; overflow-y: auto; padding: 6px 8px; background: rgba(4, 10, 20, 0.78); border: 1px solid rgba(111, 211, 255, 0.35); border-radius: 4px; pointer-events: auto; }
 .chat.past .chat-log { display: none; }
-.chat-log .chat-line { overflow: hidden; max-height: 5em; } /* four lines at most over the map (a stack of accents cut) */
+.chat-log .chat-line { overflow: hidden; max-height: 7.5em; } /* six lines at most over the map (a stack of accents cut) */
 .chat-form { display: flex; gap: 4px; pointer-events: auto; }
 .chat-form[hidden] { display: none; }
 .chat-input { flex: 1; min-width: 0; font: 600 15px var(--ui); color: #fff; background: rgba(4, 10, 20, 0.85); border: 1px solid rgba(111, 211, 255, 0.6); border-radius: 3px; padding: 4px 8px; }

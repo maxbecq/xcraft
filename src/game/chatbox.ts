@@ -100,14 +100,14 @@ export class ChatBox {
     if (inline) this.root.append(this.history, this.form);
     else this.root.append(this.log, this.history, this.form);
     this.history.hidden = !inline;
-    // A click in the history (its scroll bar) keeps the focus in the box: the line stays open.
-    this.history.tabIndex = -1;
     const keepFocus = (b: HTMLElement) => b.addEventListener('pointerdown', (e) => e.preventDefault());
-    // A press in the box, whatever the browser does with the focus then (Safari on a phone), never closes it.
+    // A press in the box, whatever the browser does with the focus then (Safari on a phone, where it moves once the
+    // finger is lifted), never closes it.
     let pressed = -Infinity;
-    this.root.addEventListener('pointerdown', () => (pressed = performance.now()), true);
-    // A press on the box's buttons leaves the focus in the line (Safari would take it away, and close it).
+    for (const type of ['pointerdown', 'pointerup']) this.root.addEventListener(type, () => (pressed = performance.now()), true);
+    // A press on the box's buttons, or in its history (to scroll it), leaves the focus in the line.
     for (const b of [this.toButton, historyButton]) keepFocus(b);
+    if (!inline) keepFocus(this.history);
     this.setTo('all');
     this.toButton.addEventListener('click', () => {
       this.setTo(this.to === 'all' ? 'team' : 'all');
@@ -117,30 +117,37 @@ export class ChatBox {
       this.showHistory(!!this.history.hidden);
       this.input.focus();
     });
-    // While typing, the game hears no key press: the line's own stop here. Not their release: the game's only let go
-    // of what was held (an arrow, Maj, Espace), which would stay held otherwise.
+    // While the focus is in the box (the line, or one of its buttons reached by Tab), the game hears no key press: they
+    // stop here. Not their release: the game's only let go of what was held (an arrow, Maj, Espace), which would stay
+    // held otherwise.
     for (const type of ['keydown', 'keypress'] as const)
-      this.input.addEventListener(type, (e) => {
+      this.root.addEventListener(type, (e) => {
         e.stopPropagation();
-        if (type !== 'keydown') return;
-        const k = e as KeyboardEvent;
-        if (k.key === 'Enter' && !k.isComposing) {
-          k.preventDefault();
-          if (!k.repeat) this.submit(); // Entrée held: one line, not an empty one closing the box
-        } else if (historyKey(k)) {
-          k.preventDefault();
-          this.showHistory(!!this.history.hidden);
-        } else if (k.key === 'Escape') {
-          k.preventDefault();
-          if (inline) this.input.value = '';
-          else this.close();
+        if (type === 'keydown' && (e as KeyboardEvent).key === 'Escape' && e.target !== this.input) {
+          e.preventDefault();
+          this.close();
         }
       });
+    this.input.addEventListener('keydown', (k) => {
+      // Entrée ending a word typed through an input method (Safari says so only by keyCode 229) is not a send.
+      if (k.key === 'Enter' && !k.isComposing && k.keyCode !== 229) {
+        k.preventDefault();
+        if (!k.repeat) this.submit(); // Entrée held: one line, not an empty one closing the box
+      } else if (historyKey(k)) {
+        k.preventDefault();
+        this.showHistory(!!this.history.hidden);
+      } else if (k.key === 'Escape') {
+        k.preventDefault();
+        if (inline) this.input.value = '';
+        else this.close();
+      }
+    });
     // Its changes are no one else's (a waiting room reads its form's).
     this.input.addEventListener('change', (e) => e.stopPropagation());
     if (inline) return;
-    // Lost focus to the page (a click on the map): the line closes, what was typed is dropped. Not to another window.
-    this.input.addEventListener('blur', () => setTimeout(() => document.hasFocus() && !this.root.contains(document.activeElement) && performance.now() - pressed > 500 && this.close()));
+    // The focus gone out of the box to the page (a click on the map): the line closes, what was typed is dropped. Not
+    // to another window.
+    this.root.addEventListener('focusout', () => setTimeout(() => document.hasFocus() && !this.root.contains(document.activeElement) && performance.now() - pressed > 500 && this.close()));
     if (opts.touch) {
       const open = document.createElement('button');
       open.type = 'button';
@@ -151,6 +158,11 @@ export class ChatBox {
       open.addEventListener('click', () => (this.form.hidden ? this.open('all') : this.close()));
       this.root.append(open);
     }
+    // Whether the keyboard went to the element in focus (Tab), not a click: only then does Entrée press it. (`:focus-visible`
+    // turns on for a clicked button too once a key is pressed.)
+    let keyboardNav = false;
+    window.addEventListener('pointerdown', () => (keyboardNav = false), true);
+    window.addEventListener('keydown', (e) => e.key === 'Tab' && (keyboardNav = true), true);
     // Captured first, before the game's own keys.
     window.addEventListener(
       'keydown',
@@ -158,7 +170,7 @@ export class ChatBox {
         const t = e.target as HTMLElement;
         // A field keeps its keys, and a button the keyboard went to (Tab: Entrée presses it), not one a click left the
         // focus on; so does the pause menu.
-        if (this.root.contains(t) || t.closest?.('input, textarea, select') || (t.closest?.('button, a, [tabindex]') && t.matches?.(':focus-visible')) || opts.blocked?.()) return;
+        if (this.root.contains(t) || t.closest?.('input, textarea, select') || (keyboardNav && !!t.closest?.('button, a, [tabindex]')) || opts.blocked?.()) return;
         if (e.key === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -177,6 +189,11 @@ export class ChatBox {
     this.to = to === 'team' && this.opts.allies ? 'team' : 'all';
     this.toButton.textContent = this.to === 'team' ? 'Alliés' : 'Tous';
     this.root.classList.toggle('team', this.to === 'team');
+  }
+
+  /** The line is open (typing). */
+  get isOpen(): boolean {
+    return !this.opts.inline && !this.form.hidden;
   }
 
   open(to: ChatTo): void {
@@ -228,6 +245,11 @@ export class ChatBox {
     el.className = 'chat-line chat-note';
     el.textContent = text;
     this.show(el);
+    // Said in the history too while it is shown (it hides the lines going by).
+    if (!this.opts.inline && !this.history.hidden) {
+      this.history.append(el.cloneNode(true));
+      this.history.scrollTop = this.history.scrollHeight;
+    }
   }
 
   /** A line come in (or sent from here). */
@@ -251,6 +273,7 @@ export class ChatBox {
   private show(el: HTMLElement): void {
     if (this.opts.inline) {
       this.history.append(el);
+      this.history.scrollTop = this.history.scrollHeight;
       return;
     }
     this.log.append(el);
