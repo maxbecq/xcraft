@@ -264,7 +264,7 @@ export function pathFor(this: World, e: Entity, gx: number, gy: number, goals = 
     const k = (t: number) => {
       const [cx, cy] = [2 * (t % w) + 1, 2 * Math.floor(t / w) + 1];
       const cross = (tx - ux) * (cy - uy) - (ty - uy) * (cx - ux);
-      return [(cx - tx) ** 2 + (cy - ty) ** 2, (cx - ux) ** 2 + (cy - uy) ** 2, cross < 0 ? 1 : 0, -((tx - ux) * (cx - ux) + (ty - uy) * (cy - uy))];
+      return [(cx - tx) * (cx - tx) + (cy - ty) * (cy - ty), (cx - ux) * (cx - ux) + (cy - uy) * (cy - uy), cross < 0 ? 1 : 0, -((tx - ux) * (cx - ux) + (ty - uy) * (cy - uy))];
     };
     let [to, kt] = [r.edge[0], k(r.edge[0])];
     for (const t of r.edge) {
