@@ -160,6 +160,8 @@ describe('a retreat ordered in a fight (night review 01/12, point 7)', () => {
     run(w, 1000, () => u.filter((e) => e.order?.kind === 'attackMove' && e.order.target && e.path.length).length >= 200);
     const chasing = u.filter((e) => e.order?.kind === 'attackMove' && e.order.target && e.path.length);
     expect(chasing.length).toBeGreaterThanOrEqual(200);
+    // Half of them have just given their target up (out of reach, chase): their way still leads to it (Codex review 1).
+    for (const e of chasing.slice(0, 100)) if (e.order?.kind === 'attackMove') e.order.target = 0;
     w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: 5 * FP, y: 40 * FP }]);
     // From the tick the order is in force, none walks toward the foe: its way to it dropped, it waits its turn where
     // it stands, the crowd aside (before: some 0.4 s on to the foe).
@@ -190,5 +192,91 @@ describe('the count of searches is the same on every machine', () => {
       return prints;
     };
     expect(play()).toEqual(play());
+  });
+});
+
+describe('the regions kept (Codex review 1 of night review 01/12)', () => {
+  const counting = (w: World) => {
+    const n = { short: 0, floods: 0 };
+    const find = w.grid.findPathFrom.bind(w.grid);
+    w.grid.findPathFrom = (starts, goals, ...rest) => {
+      const p = find(starts, goals, ...rest);
+      if (!goals.includes(p.length ? p[p.length - 1] : w.grid.pathStart)) n.short++;
+      return p;
+    };
+    const doors = w.grid.nearestDoors.bind(w.grid);
+    w.grid.nearestDoors = (...a) => (n.floods++, doors(...a));
+    return n;
+  };
+
+  it('are in the fingerprint, tile by tile', () => {
+    const n = 160;
+    const w = new World(map(n, 0, (x, y) => x >= 110 && x < 130 && y >= 60 && y < 80), 2);
+    const u = block(w, n, 0);
+    w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: 120 * FP, y: 70 * FP }]);
+    expect(w.regions.length).toBe(1);
+    const before = fingerprint(w);
+    const r = w.regions[0];
+    const t = r.list.find((i) => !r.edge.includes(i))!;
+    r.tiles.delete(t);
+    r.list.splice(r.list.indexOf(t), 1);
+    expect(fingerprint(w)).not.toBe(before);
+  });
+
+  it('a target on a pinched tile out of reach: one region, a few searches short of it', () => {
+    const n = 112;
+    // A pen walled by a plateau with no ramp (x 50..70, y 30..50, its inside 52..68, 32..48 low), and in it a tile
+    // two plateaux touch diagonally (60, 40): pinched, out of reach from the low ground outside.
+    const wall = (x: number, y: number) => (x >= 50 && x <= 70 && y >= 30 && y <= 50 && !(x >= 52 && x <= 68 && y >= 32 && y <= 48)) || (x === 61 && y === 39) || (x === 59 && y === 41);
+    const w = new World(map(n, 0, wall), 2);
+    expect(w.grid.pinched(40 * n + 60)).toBe(true);
+    const foe = w.spawn('legionnaire', 0, 60 * FP + FP / 2, 40 * FP + FP / 2);
+    const u: Entity[] = [];
+    for (let i = 0; i < 80; i++) u.push(w.spawn('legionnaire', 0, (10 + (i % 10)) * FP + FP / 2, (40 + Math.floor(i / 10)) * FP + FP / 2));
+    const c = counting(w);
+    w.step([{ player: 0, kind: 'attack', ids: u.map((e) => e.id), x: foe.x, y: foe.y, target: foe.id }]);
+    let most = 0;
+    for (let t = 0; t < 40; t++) {
+      w.step([]);
+      most = Math.max(most, w.regions.length);
+    }
+    // Before: 160 searches, 80 copies of the region.
+    expect(most).toBe(1);
+    expect(c.short).toBeLessThanOrEqual(2);
+  });
+
+  it('a Conseil at a plateau\'s edge, out of reach: its region flooded once, however long the attack', () => {
+    const n = 160;
+    const w = new World(map(n, 0, (x, y) => x >= 110 && x < 130 && y >= 60 && y < 80), 2);
+    const u = block(w, n, 0);
+    const foe = w.spawn('conseil', 1, 110 * FP, 68 * FP);
+    // Seen from the plateau itself (from below, a cliff hides it).
+    w.spawn('serf', 0, 116 * FP + FP / 2, 73 * FP + FP / 2);
+    // Vision is seen to every 4 ticks.
+    for (let t = 0; t < 4; t++) w.step([]);
+    const c = counting(w);
+    w.step([{ player: 0, kind: 'attack', ids: u.map((e) => e.id), x: foe.x, y: foe.y, target: foe.id }]);
+    for (let t = 0; t < 80; t++) w.step([]);
+    // Before: once at each of the ticks units were let in, and again each time the region went unused.
+    expect(c.floods).toBeLessThanOrEqual(1);
+  });
+
+  it('workers beside their fields set to mining at once, no search short', () => {
+    const n = 112;
+    const w = new World(map(n, 0), 2);
+    const serfs: Entity[] = [];
+    const fields: Entity[] = [];
+    for (let i = 0; i < 80; i++) {
+      const [x, y] = [10 + 3 * (i % 20), 10 + 4 * Math.floor(i / 20)];
+      fields.push(w.spawn('minerai', -1, x * FP, y * FP));
+      serfs.push(w.spawn('serf', 0, x * FP - (7 * FP) / 8, y * FP + FP / 2));
+    }
+    const c = counting(w);
+    for (const [i, e] of serfs.entries()) w.setOrder(e, { kind: 'gather', target: fields[i].id, phase: 'go', timer: 0 });
+    for (let t = 0; t < 4; t++) w.step([]);
+    // Before: an empty way from the tile beside the field taken for one short of it, the region flooded for each, 8 let in
+    // a tick, 16 mining after 4 ticks (all by tick 10).
+    expect(serfs.filter((e) => e.order?.kind === 'gather' && e.order.phase === 'mine').length).toBe(80);
+    expect(c.floods).toBe(0);
   });
 });

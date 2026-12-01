@@ -682,12 +682,21 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
 }
 
 export function chase(this: World, e: Entity, t: Entity): void {
-  if (t.def.kind === 'building') return this.goNear(e, t.tx, t.ty, (t.def as BuildingDef).size);
+  if (t.def.kind === 'building') {
+    const fresh = !e.goal;
+    this.goNear(e, t.tx, t.ty, (t.def as BuildingDef).size);
+    // Its way planned now leads to the building.
+    if (fresh && e.goal) e.chases = true;
+    return;
+  }
   // In the tick's turn, as goTo's (night review 01/12, point 1: 200 units told to attack planned all in one tick, and
   // every chaser of a fight each time its target moved a tile). Kept waiting, it walks on toward where it saw it.
-  if ((!e.goal || dist(e.goal.x, e.goal.y, t.x, t.y) > FP) && !this.planTurn(e, t.x, t.y)) {
-    if (e.goal && e.path.length) this.follow(e, false);
-    return void (e.shortTicks = 0);
+  if (!e.goal || dist(e.goal.x, e.goal.y, t.x, t.y) > FP) {
+    if (!this.planTurn(e, t.x, t.y)) {
+      if (e.goal && e.path.length) this.follow(e, false);
+      return void (e.shortTicks = 0);
+    }
+    e.chases = true;
   }
   if (!this.follow(e) || flies(e)) return void (e.shortTicks = 0);
   // At the end of its path and still out of reach (the target stands below a cliff): after two seconds,
