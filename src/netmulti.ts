@@ -19,8 +19,8 @@ import type { Command } from './sim/world';
 export const MAX_SEATS = 4;
 /** Each seat's orders for one tick, and one order, within these (bytes): a bundle of four stays under PeerJS's 16 300. */
 const BATCH_BYTES = 3_000;
-// One order goes whole as long as it fits a seat's share: cut, its parts would each lay out their own formation
-// (200 units moved as two orders of 100 crowd together), unlike the same order in a duel.
+// One order goes whole as long as it fits a seat's share; a bigger one crosses in parts (`more`: another follows), joined
+// again into one order on every page before it runs (Joiner): cut, each part would lay out its own formation.
 const ORDER_BYTES = BATCH_BYTES;
 /** Orders in one seat's tick: well above anything a player can give. */
 const MAX_ORDERS = 32;
@@ -51,6 +51,14 @@ const MAX_WAITING = 512;
  */
 export const HOST_STALL_MS = 90_000;
 
+/**
+ * Whether a guest linked to the host since `since` (getting no bundle) is to stop waiting: before the host's match
+ * starts, its page may still be loading, then waits JOIN_MS on a seat that never comes, so that much longer.
+ */
+export function hostStalled(now: number, since: number, started: boolean): boolean {
+  return now - since > (started ? HOST_STALL_MS : JOIN_MS + HOST_STALL_MS);
+}
+
 const encoder = new TextEncoder();
 /** A value's size as JSON; one that cannot be written out (nested too deep) counts as too big for anything. */
 const bytes = (v: unknown) => {
@@ -63,8 +71,45 @@ const bytes = (v: unknown) => {
 
 /** One tick's orders as the host sealed them, and the seats handed to an AI from that tick on. */
 export interface Bundle {
-  c: Command[];
+  c: Part[];
   ai: number[];
+}
+
+/** An order as it crosses the network: whole, or one part of it (`more`: the next part of the same order follows). */
+export type Part = Command & { more?: 1 };
+
+/** An order or part well formed: the order's own check, and `more` only as a flag. */
+function partOk(x: unknown): x is Part {
+  if (!isRecord(x) || (x.more !== undefined && x.more !== 1)) return false;
+  const { more: _, ...c } = x;
+  return commandOk(c);
+}
+
+/**
+ * Joins the parts of each seat's orders again, the same way on every page (the bundles are the same): an order cut to
+ * cross runs whole, at the tick of its last part. A part that does not follow its seat's last one starts again.
+ */
+class Joiner {
+  constructor(private readonly reject: (why: string, m: unknown) => void) {}
+  /** Each seat's order being joined; `bad`: grown past MAX_IDS, dropped whole (never its tail alone). */
+  private readonly open = new Map<number, { key: string; c: Command; bad: boolean }>();
+  join(parts: Part[]): Command[] {
+    const out: Command[] = [];
+    for (const { more, ...c } of parts) {
+      // Its fields but the units, in a set order (the same order is the same, however its fields were written).
+      const key = JSON.stringify(Object.entries(c).filter(([k]) => k !== 'ids').sort(([a], [b]) => (a < b ? -1 : 1)));
+      const prior = this.open.get(c.player);
+      this.open.delete(c.player);
+      const follows = !!prior && prior.key === key;
+      // A chain under way that the next order does not follow is broken: both dropped, never run apart.
+      const bad = !!prior && (!follows || prior.bad || prior.c.ids.length + c.ids.length > MAX_IDS);
+      const whole = follows && !bad ? { ...prior.c, ids: [...prior.c.ids, ...c.ids] } : (c as Command);
+      if (bad && !prior?.bad) this.reject('broken or oversized chain of parts, dropped whole', c);
+      if (more) this.open.set(c.player, { key, c: whole, bad });
+      else if (!bad) out.push(whole);
+    }
+    return out;
+  }
 }
 
 /**
@@ -138,29 +183,35 @@ export function takeKeys(room: string): string[] {
 
 /** A seat's own orders, shaped as the host checks them and posted to the ticks they run at (net.ts Lockstep does the same). */
 class Outbox {
-  private held: Command[] = [];
+  private held: Part[] = [];
   /** The next tick our orders go to. */
   next = START;
   constructor(
     private readonly seat: number,
-    private readonly post: (t: number, c: Command[]) => void,
+    private readonly post: (t: number, c: Part[]) => void,
     private readonly reject: (why: string, m: unknown) => void,
   ) {}
 
   give(t: number, delay: number, given: Command[]): void {
-    const keep = (part: Command) => {
-      if (!commandOk(part)) return this.reject('own order the host would refuse', part);
-      if (part.ids.length > 1 && bytes(part) > ORDER_BYTES) {
-        const half = Math.ceil(part.ids.length / 2);
-        keep({ ...part, ids: part.ids.slice(0, half) });
-        keep({ ...part, ids: part.ids.slice(half) });
-      } else if (this.held.length < MAX_HELD) this.held.push(part);
-      else this.reject('too many orders waiting', part);
+    const cut = (part: Part): Part[] => {
+      if (part.ids.length <= 1 || bytes(part) <= ORDER_BYTES) return [part];
+      const half = Math.ceil(part.ids.length / 2);
+      return [...cut({ ...part, ids: part.ids.slice(0, half), more: 1 }), ...cut({ ...part, ids: part.ids.slice(half) })];
     };
+    // An order goes whole or not at all: a part left out would let the next order pass for the rest of it (Joiner).
     for (const c of given) {
       const wire = JSON.parse(JSON.stringify({ ...c, player: this.seat }));
-      if (!Array.isArray(wire.ids)) keep(wire);
-      else for (let i = 0; i === 0 || i < wire.ids.length; i += MAX_IDS) keep({ ...wire, ids: wire.ids.slice(i, i + MAX_IDS) });
+      const orders: Part[] = [];
+      if (!Array.isArray(wire.ids)) orders.push(wire);
+      else for (let i = 0; i === 0 || i < wire.ids.length; i += MAX_IDS) orders.push({ ...wire, ids: wire.ids.slice(i, i + MAX_IDS) });
+      const bad = orders.find((o) => !partOk(o));
+      if (bad) {
+        this.reject('own order the host would refuse', bad);
+        continue;
+      }
+      const parts = orders.flatMap(cut);
+      if (this.held.length + parts.length <= MAX_HELD) this.held.push(...parts);
+      else this.reject('too many orders waiting', wire);
     }
     // A shorter delay than the ticks already filled: the orders wait for the next free tick, so none runs early.
     if (t + delay < this.next) return;
@@ -192,13 +243,13 @@ function rejecter(): { count: number; reject: (why: string, m: unknown) => void 
 }
 
 /** A guest's orders as the host takes them: checked, within a seat's share of a bundle, forced to its seat. */
-function ordersOk(c: unknown): c is Command[] {
-  return Array.isArray(c) && c.length <= MAX_ORDERS && c.every((x) => commandOk(x)) && bytes(c) <= BATCH_BYTES + 2;
+function ordersOk(c: unknown): c is Part[] {
+  return Array.isArray(c) && c.length <= MAX_ORDERS && c.every((x) => partOk(x)) && bytes(c) <= BATCH_BYTES + 2;
 }
 
 interface Guest {
   /** Its orders, by tick. */
-  theirs: Map<number, Command[]>;
+  theirs: Map<number, Part[]>;
   /** The first tick of its orders not received yet. */
   missing: number;
   /** The first bundle it has not confirmed; when each unconfirmed one was last sent. */
@@ -219,7 +270,8 @@ export class Hub {
   private readonly guests = new Map<number, Guest>();
   private readonly bundles = new Map<number, Bundle>();
   /** Our own orders, by the tick they will run at. */
-  private readonly ours = new Map<number, Command[]>();
+  private readonly ours = new Map<number, Part[]>();
+  private readonly joiner = new Joiner((why, m) => this.r.reject(why, m));
   private readonly out: Outbox;
   /** The next tick to seal; the next tick to run here. */
   private sealed = START;
@@ -230,7 +282,8 @@ export class Hub {
    * Since when each seat whose orders are missing holds the next bundle, and its deadline's watch (net.ts Twice: a
    * host held up itself does not let go, at its first poll back, of seats whose orders wait to be read).
    */
-  private readonly blocked = new Map<number, number>();
+  /** `rearms`: how many times this wait's deadline check was started again on coming back from an absence. */
+  private readonly blocked = new Map<number, { since: number; away: boolean; rearms: number }>();
   private readonly overdue = new Map<number, Twice>();
   private polled = NaN;
   /** When this page last came back from an absence (a poll late by more than 1.5 s). */
@@ -273,7 +326,8 @@ export class Hub {
     return this.guests.has(seat);
   }
   awayOf(seat: number): boolean {
-    return !!this.guests.get(seat)?.away;
+    // A wait under way that was given the minute keeps it for the absence watch too.
+    return !!this.guests.get(seat)?.away || !!this.blocked.get(seat)?.away;
   }
   /** Every guest is told when the host's page goes to the background or comes back. */
   away(away: 0 | 1): void {
@@ -309,7 +363,15 @@ export class Hub {
       this.send(seat, { q: m.p });
     } else if (m.bye === 1) {
       return this.drop(seat, 'left');
-    } else if (m.away === 0 || m.away === 1) g.away = m.away === 1;
+    } else if (m.away === 0 || m.away === 1) {
+      g.away = m.away === 1;
+      // The wait under way keeps the minute once given: back in the foreground, its orders are still on their way.
+      const w = this.blocked.get(seat);
+      if (w && g.away && !w.away) {
+        w.away = true;
+        this.overdue.delete(seat); // a passing of the shorter deadline already seen is not confirmed against the longer
+      }
+    }
     else return this.r.reject('unknown kind', m);
     g.heard = this.now();
     if (int(m.a) && m.a <= this.sealed && m.a > g.acked) {
@@ -329,7 +391,7 @@ export class Hub {
       if (g.theirs.has(t)) this.blocked.delete(seat);
       else {
         missing = true;
-        if (!this.blocked.has(seat)) this.blocked.set(seat, now);
+        if (!this.blocked.has(seat)) this.blocked.set(seat, { since: now, away: g.away, rearms: 0 });
       }
     if (missing) return false;
     this.blocked.clear();
@@ -355,7 +417,7 @@ export class Hub {
     this.prune();
     if (!b) return [];
     for (const s of b.ai) this.onAi?.(s);
-    return b.c;
+    return this.joiner.join(b.c);
   }
 
   /** Bundles run here and confirmed by every guest are no longer needed. */
@@ -399,11 +461,23 @@ export class Hub {
     // This page away a while (asleep, held up): its guests cut the link meanwhile and need some seconds to call
     // again and send their orders, so a deadline first found passed on coming back is confirmed later.
     // Counted from the coming back itself: a deadline that falls just after it has what is left of those seconds.
-    if (now - this.polled > 1500) this.backAt = now;
+    if (now - this.polled > 1500) {
+      this.backAt = now;
+      // A passing seen before the absence is seen again, then confirmed with the time to come back: twice per wait
+      // at most, so a page often held up (or always slow) still lets go of a seat really gone.
+      // Spent only on a passing already seen: a deadline still ahead has nothing to rearm. Two more polls at most.
+      for (const [seat, w] of this.blocked) {
+        const g = this.guests.get(seat);
+        if (g && w.rearms < 2 && this.overdue.has(seat) && now - w.since > this.patience(g, w.away)) {
+          w.rearms++;
+          this.overdue.delete(seat);
+        }
+      }
+    }
     this.polled = now;
     const confirm = Math.max(CONFIRM_MS, BACK_MS - (now - this.backAt));
     for (const seat of this.overdue.keys()) if (!this.blocked.has(seat)) this.overdue.delete(seat);
-    for (const [seat, since] of this.blocked) {
+    for (const [seat, w] of this.blocked) {
       const g = this.guests.get(seat);
       // Its orders came since the last try to seal: not waited on any more.
       if (!g || g.theirs.has(this.sealed)) {
@@ -412,7 +486,7 @@ export class Hub {
         continue;
       }
       if (!this.overdue.has(seat)) this.overdue.set(seat, new Twice());
-      if (this.overdue.get(seat)!.sure(now - since > this.patience(g), now, confirm)) this.drop(seat, 'late');
+      if (this.overdue.get(seat)!.sure(now - w.since > this.patience(g, w.away), now, confirm)) this.drop(seat, 'late');
     }
     // A guest that keeps sending orders but never confirms the bundles: they would pile up here.
     for (const [seat, g] of this.guests) if (this.sealed - g.acked > 2 * WINDOW) this.drop(seat, 'late');
@@ -422,18 +496,18 @@ export class Hub {
    * How long a seat holding the match is waited for: longer while its match has not started, and the whole minute
    * once its page said it went to the background (it may be suspended: the same minute its absence is given).
    */
-  private patience(g: Guest): number {
-    return g.away ? Math.max(AWAY_MS, g.started ? LAG_MS : JOIN_MS) : g.started ? LAG_MS : JOIN_MS;
+  private patience(g: Guest, away: boolean): number {
+    return g.away || away ? Math.max(AWAY_MS, g.started ? LAG_MS : JOIN_MS) : g.started ? LAG_MS : JOIN_MS;
   }
 
   /** The seats holding the match for a while (each with the seconds left before an AI takes over). */
   waiting(): { seat: number; left: number; started: boolean }[] {
     const now = this.now();
     return [...this.blocked]
-      .filter(([, since]) => now - since >= QUIET_MS)
-      .map(([seat, since]) => {
+      .filter(([, w]) => now - w.since >= QUIET_MS)
+      .map(([seat, w]) => {
         const g = this.guests.get(seat);
-        return { seat, started: !!g?.started, left: Math.max(0, Math.ceil(((g ? this.patience(g) : LAG_MS) - (now - since)) / 1000)) };
+        return { seat, started: !!g?.started, left: Math.max(0, Math.ceil(((g ? this.patience(g, w.away) : LAG_MS) - (now - w.since)) / 1000)) };
       });
   }
 
@@ -468,7 +542,8 @@ export class Hub {
 export class Spoke {
   private readonly bundles = new Map<number, Bundle>();
   /** Our orders the host has not confirmed yet, with when they were last sent. */
-  private readonly unacked = new Map<number, { c: Command[]; at: number }>();
+  private readonly unacked = new Map<number, { c: Part[]; at: number }>();
+  private readonly joiner = new Joiner((why, m) => this.r.reject(why, m));
   /** The first bundle not received yet. */
   private missing = START;
   private readonly out: Outbox;
@@ -526,11 +601,11 @@ export class Spoke {
       const c = m.c;
       const ai = m.ai;
       // Checked even for a bundle already here (a resend): only a well-formed message is a sign of life.
-      if (!Array.isArray(c) || c.length > MAX_ORDERS * this.seats || !c.every((x) => commandOk(x) && seatOk((x as Command).player))) return this.r.reject('malformed bundle', m);
+      if (!Array.isArray(c) || c.length > MAX_ORDERS * this.seats || !c.every((x) => partOk(x) && seatOk(x.player))) return this.r.reject('malformed bundle', m);
       // Seats handed to an AI: guests' seats (never the host's), each once.
       if (!Array.isArray(ai) || ai.length >= this.seats || !ai.every((s) => seatOk(s) && s > 0 && this.humans.includes(s)) || new Set(ai).size !== ai.length) return this.r.reject('malformed bundle', m);
       if (t >= this.missing && !this.bundles.has(t)) {
-        this.bundles.set(t, { c: c as Command[], ai: ai as number[] });
+        this.bundles.set(t, { c: c as Part[], ai: ai as number[] });
         while (this.bundles.has(this.missing)) this.missing++;
       }
     } else if ('q' in m) {
@@ -566,7 +641,7 @@ export class Spoke {
         this.handed.add(s);
         this.onAi?.(s);
       }
-    return b.c;
+    return this.joiner.join(b.c);
   }
 
   /** Our fingerprint goes to the host, which compares it with its own. */
@@ -605,7 +680,7 @@ export class Spoke {
     for (const p of this.prints) this.send(p);
   }
 
-  private resend(t: number, u: { c: Command[]; at: number }, now: number): void {
+  private resend(t: number, u: { c: Part[]; at: number }, now: number): void {
     u.at = now;
     this.send({ t, c: u.c, a: this.missing });
   }
@@ -954,6 +1029,9 @@ export type GroupLobbyMessage = { v: string; host?: string; pub?: string; sig?: 
 const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
 /** A waiting room's message, checked for shape (either way). */
 export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage {
+  // One kind per message: a greeting hidden in a setup would be checked as a setup, then read as a greeting.
+  // `v` alone is the host's word on its build; with `hi`, part of a guest's greeting (read so on each side).
+  if (['setup', 'go', 'full', 'hi', 'camp', 'went', ...('hi' in m ? [] : ['v'])].filter((k) => k in m).length > 1) return false;
   const seatOk = (s: unknown) => isRecord(s) && typeof s.control === 'string' && SEAT_CONTROLS.includes(s.control) && id(s.faction) && int(s.team) && s.team >= 0 && s.team < MAX_SEATS;
   if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
   if ('go' in m) {
@@ -1054,11 +1132,12 @@ export function openGroupLobby(
   peer.on('error', (e) => {
     if (e.type === 'unavailable-id') on.status('error', 'Ce code de partie est encore pris (une ancienne page ?) : Réessayer en ouvre un autre.');
     else if (e.type === 'browser-incompatible') on.status('error', 'Ce navigateur ne permet pas le jeu en ligne.');
+    else if (e.type === 'peer-unavailable' && conn?.open) return; // a late answer to an older call: this one works
     else if (e.type === 'peer-unavailable' && performance.now() - began > 60_000) on.status('error', 'Partie introuvable : vérifiez le lien ou le code.');
     else if (e.type === 'peer-unavailable') {
       on.status('trouble', 'Aucun salon ouvert avec ce code pour l’instant : vérifiez le code. Nouvel essai…');
       setTimeout(dial, 2000);
-    } else if (['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
+    } else if (!conn?.open && !conns.size && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected'].includes(e.type)) on.status('trouble', NO_SERVER);
   });
   const me = nonce();
   let conn: DataConnection | null = null;

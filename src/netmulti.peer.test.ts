@@ -179,6 +179,20 @@ describe('group game connections', () => {
     for (const x of [second, retry]) x.close();
   });
 
+  it('a guest of a waiting room linked to its host does not say the introduction server is out of reach (qualité 01/12)', async () => {
+    const host = openGroupLobby('GHJKM8', true, { status: () => {}, message: () => {} });
+    await run(500);
+    const before = new Set(mock.all.keys());
+    const seen: string[] = [];
+    const guest = openGroupLobby('GHJKM8', false, { status: (s) => seen.push(s), message: () => {} });
+    await run(2000);
+    expect(seen).toContain('here');
+    const page = [...mock.all.keys()].find((id) => !before.has(id))!;
+    (mock.all.get(page) as unknown as { emit: (e: string, a: unknown) => void }).emit('error', { type: 'network' });
+    expect(seen.at(-1)).not.toBe('trouble');
+    for (const x of [host, guest]) x.close();
+  });
+
   it('a waiting room whose host page never says its build is called again, not waited on for ever', async () => {
     let calls = 0;
     const mute = new mock.default('xcraft-glob-VWXYZ6');

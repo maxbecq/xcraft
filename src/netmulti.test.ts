@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import type { Faction } from './data';
 import { START } from './net';
-import { BACK_MS, groupLobbyOk, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
+import { BACK_MS, groupLobbyOk, hostStalled, HOST_STALL_MS, readPrint, Hub, JOIN_MS, LAG_MS, Spoke, type GroupMessage } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
 import { createMatch } from './sim/setup';
 import type { Command } from './sim/world';
@@ -256,6 +256,171 @@ describe('group lockstep, a host and its guests', () => {
     expect(hub.has(1)).toBe(false);
   });
 
+  it('a guest waits for a slow host to load and wait on a seat that never comes, before giving up (qualité 01/12)', () => {
+    // Linked at 0, the host's page loads 35 s, then waits 60 s on a seat, then a few seconds to be sure.
+    expect(hostStalled(100_000, 0, false)).toBe(false);
+    expect(hostStalled(JOIN_MS + HOST_STALL_MS + 1, 0, false)).toBe(true);
+    // Its match under way: the usual wait.
+    expect(hostStalled(HOST_STALL_MS + 1, 0, true)).toBe(true);
+    expect(hostStalled(HOST_STALL_MS - 1, 0, true)).toBe(false);
+  });
+
+  it('an order cut in parts goes whole or not at all: the next one never passes for its rest (Codex 01/12)', () => {
+    const sent: GroupMessage[] = [];
+    const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => 0);
+    const stops = Array.from({ length: 255 }, () => ({ player: 1, kind: 'stop', ids: [1] }) as Command);
+    spoke.step(0, [...stops, { player: 1, kind: 'move', ids: Array.from({ length: 800 }, (_, i) => 100 + i), x: 5000, y: 5000 } as Command]);
+    const parts = sent.flatMap((m) => ('t' in m ? m.c : []));
+    expect(parts.some((c) => c.kind === 'move')).toBe(false);
+    expect(spoke.rejected).toBe(1);
+  });
+
+  it('parts grown past the units of one order are dropped whole, never run by their tail alone (Codex 01/12)', () => {
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    const part = (from: number, n: number, more?: 1) => ({ player: 1, kind: 'move', ids: Array.from({ length: n }, (_, i) => from + i), x: 5, y: 5, ...(more ? { more } : {}) });
+    hub.receive(1, { t: START, c: [part(0, 300, 1)], a: START });
+    hub.receive(1, { t: START + 1, c: [part(300, 300, 1)], a: START });
+    hub.receive(1, { t: START + 2, c: [part(600, 300, 1)], a: START });
+    hub.receive(1, { t: START + 3, c: [part(900, 300)], a: START });
+    const ran: Command[] = [];
+    for (let t = START; t < START + 4; t++) {
+      expect(hub.ready(t)).toBe(true);
+      ran.push(...hub.step(t, []));
+    }
+    expect(ran).toEqual([]);
+  });
+
+  it('parts are joined by their fields whatever their order, and a broken chain runs no part of it (Codex 01/12)', () => {
+    const hub = new Hub([1], 2, () => {}, () => 0);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    const ids = (from: number) => Array.from({ length: 350 }, (_, i) => from + i);
+    hub.receive(1, { t: START, c: [{ player: 1, kind: 'move', ids: ids(0), x: 5, y: 5, more: 1 }], a: START });
+    hub.receive(1, { t: START + 1, c: [{ player: 1, kind: 'move', ids: ids(350), y: 5, x: 5 }], a: START });
+    hub.receive(1, { t: START + 2, c: [{ player: 1, kind: 'move', ids: ids(700), x: 5, y: 5, more: 1 }], a: START });
+    hub.receive(1, { t: START + 3, c: [{ player: 1, kind: 'move', ids: ids(1050), x: 9, y: 9 }], a: START });
+    const ran: Command[] = [];
+    for (let t = START; t < START + 4; t++) {
+      expect(hub.ready(t)).toBe(true);
+      ran.push(...hub.step(t, []));
+    }
+    expect(ran.map((c) => c.ids.length)).toEqual([700]);
+    expect(hub.rejected).toBeGreaterThan(0); // dropped, and said so
+  });
+
+  it('a deadline seen passed before this page froze is confirmed only after the time to come back (Codex 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    for (; now <= LAG_MS + 250; now += 250) hub.poll();
+    now += 5_000; // frozen; its orders wait to be read
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+  });
+
+  it('a host held up again and again still lets go of a seat really gone (Fable 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    // A jolt of 2 s every 8 s, polls on time between.
+    for (let i = 0; hub.has(1) && now < 300_000; i++) {
+      now += i % 32 === 31 ? 2000 : 250;
+      hub.poll();
+    }
+    expect(hub.has(1)).toBe(false);
+    expect(now).toBeLessThan(LAG_MS + 3 * BACK_MS + 10_000);
+  });
+
+  it('jolts before the deadline spend none of its rearms: a freeze after it still gives the time to come back (Fable 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    hub.poll();
+    for (let i = 0; i < 2; i++) {
+      now += 2000;
+      hub.poll();
+    }
+    for (; now <= LAG_MS + 250; now += 250) hub.poll();
+    now += 20_000; // frozen; its orders wait to be read
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+  });
+
+  it('a deadline passed once is not confirmed against the minute given since (Codex 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    for (; now <= 30_250; now += 250) hub.poll();
+    hub.receive(1, { away: 1 });
+    hub.receive(1, { away: 0 });
+    now = 60_250; // this page suspended meanwhile
+    hub.poll();
+    expect(hub.has(1)).toBe(true);
+  });
+
+  it('a guest back from the background keeps the minute of the wait under way (Codex 01/12)', () => {
+    let now = 0;
+    const hub = new Hub([1], 2, () => {}, () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    hub.receive(1, { t: START, c: [], a: START });
+    hub.receive(1, { away: 1 });
+    hub.ready(START);
+    hub.step(START, []);
+    hub.ready(START + 1);
+    for (; now < 45_000; now += 250) hub.poll();
+    hub.receive(1, { away: 0 });
+    for (; now < 50_000; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(true); // back in the foreground, its orders on their way: not let go at once
+    expect(hub.awayOf(1)).toBe(true); // the absence watch gives it the same minute
+    hub.receive(1, { t: START + 1, c: [], a: START });
+    expect(hub.ready(START + 1)).toBe(true);
+    // The next wait is a foreground one: thirty seconds.
+    hub.step(START + 1, []);
+    hub.ready(START + 2);
+    const from = now;
+    for (; now < from + LAG_MS + 2_000; now += 250) hub.poll();
+    expect(hub.has(1)).toBe(false);
+  });
+
+  it('eight hundred units moved: cut to cross, joined again into one order on every page (Codex 01/12)', () => {
+    let now = 0;
+    const toGuest: GroupMessage[] = [];
+    const toHost: GroupMessage[] = [];
+    const hub = new Hub([1], 2, (_, m) => toGuest.push(m), () => now);
+    const spoke = new Spoke(1, 2, [0, 1], (m) => toHost.push(m), () => now);
+    const ids = Array.from({ length: 800 }, (_, i) => 100 + i);
+    const ran: Command[][] = [];
+    const guestRan: Command[][] = [];
+    for (let t = 0; t < START + 20; t++, now += 50) {
+      const given = t === 2 ? [{ player: 1, kind: 'move', ids, x: 5000, y: 5000 } as Command] : [];
+      for (const m of toHost.splice(0)) hub.receive(1, m);
+      if (hub.ready(t)) ran.push(hub.step(t, []));
+      for (const m of toGuest.splice(0)) spoke.receive(m);
+      if (spoke.ready(t)) guestRan.push(spoke.step(t, given));
+      else spoke.step(t, given);
+    }
+    const orders = ran.flat();
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toEqual({ player: 1, kind: 'move', ids, x: 5000, y: 5000 });
+    expect(guestRan.flat()).toEqual(orders);
+  });
+
   it('two hundred units moved go as one order, as in a duel: one formation, not two crowded halves (Codex 30/11)', () => {
     const sent: GroupMessage[] = [];
     const spoke = new Spoke(1, 2, [0, 1], (m) => sent.push(m), () => 0);
@@ -348,7 +513,8 @@ describe('group lockstep, a host and its guests', () => {
     expect(goneAt(250)).toBeLessThanOrEqual(LAG_MS + 1500);
     // A poll that slow counts as coming back from an absence: ten seconds more, once, never without bound.
     expect(goneAt(2000)).toBeLessThanOrEqual(LAG_MS + 4000 + BACK_MS);
-    expect(goneAt(10_000)).toBeLessThanOrEqual(LAG_MS + 20_000);
+    // A passing seen is seen again after each of two absences at most (Fable 01/12): two polls more, still bounded.
+    expect(goneAt(10_000)).toBeLessThanOrEqual(LAG_MS + 40_000);
   });
 
   it('a host held up itself for half a minute lets go of nobody: the orders waiting are read first (Fable 29/11)', () => {
@@ -452,6 +618,12 @@ describe('group waiting room messages', () => {
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1 }, id: 1 })).toBe(false); // no key
     expect(groupLobbyOk({ hi: '', v: 'x' })).toBe(false); // a page with no id would hold a seat for nobody
+    // A greeting hidden in another kind: checked as that kind, then read as a greeting (qualité 01/12).
+    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 0, hi: '', v: 'x' })).toBe(false);
+    expect(groupLobbyOk({ camp: 'z', hi: '', v: 'x' })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1, v: 'x' })).toBe(false);
+    expect(groupLobbyOk({ hi: 'abc', v: 'x' })).toBe(true);
+    expect(groupLobbyOk({ v: 'x' })).toBe(true);
     expect(readPrint('https://x/?groupe=ABCDEF&h=0123456789abcdef')).toBe('0123456789abcdef');
     expect(readPrint('https://x/?groupe=ABCDEF&h=0123')).toBe('?'); // cut short: no print the host can prove, never « none »
     expect(readPrint('ABCDEF')).toBeNull();
