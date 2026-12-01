@@ -5,8 +5,7 @@ import type { Faction } from '../data';
  * designed), speed-up while held (0 = none) and coasting on letting go (s); the held cursor's speed (one to one with the system cursor at 1)
  * (game/pointerlock.ts); the pointer held in the window; grid hotkeys; the game's speed against the AI. */
 export const SCROLL_KEY = 'xcraft.scroll';
-/** `lcd`: no longer read (the Machines always have their console since 2026-11-30, game/hud-z.css).
- * `tactile`: the trial touch controls (phones and tablets): a marking menu on a long press, quick actions at the bottom.
+/** `tactile`: the trial touch controls (phones and tablets): a marking menu on a long press, quick actions at the bottom.
  * `tuck`: touch screens, the selection sheet and the commands slide away a moment after the last touch (on unless unticked).
  * `alt`: the alternative desktop interface (game/hud-alt.ts), « Gameplay expérimental »: no console; off on touch screens.
  * `army` (computers, experimental gameplay), `armytap` (touch screens): a click on a fighter picks the army on screen.
@@ -14,7 +13,7 @@ export const SCROLL_KEY = 'xcraft.scroll';
  * `rapid`: « Lancer rapide », an ability's key casts it at once under the cursor (game/hud-orders.ts).
  * `gaucher`: touch screens, the command buttons on the left of the screen (on the right otherwise), for the other thumb.
  * `volume`, `mute`: the sound's level (0 to 1) and whether it is cut. */
-export const SCROLL_BASE = { speed: 1, band: 1, ramp: 1, coast: 0.4, mouse: 1, lock: false, grid: false, lcd: false, tactile: false, tuck: true, alt: false, rattack: false, army: true, armytap: false, rapid: false, gaucher: false, game: 1, volume: 0.5, mute: false };
+export const SCROLL_BASE = { speed: 1, band: 1, ramp: 1, coast: 0.4, mouse: 1, lock: false, grid: false, tactile: false, tuck: true, alt: false, rattack: false, army: true, armytap: false, rapid: false, gaucher: false, game: 1, volume: 0.5, mute: false };
 export type Controls = typeof SCROLL_BASE;
 /** The sliders' ends (pause menu, Options): a stored value outside them (an old or edited one) is brought back in,
  * so a game speed of 0 cannot freeze a match, nor a huge one hang the page catching up. */
@@ -26,7 +25,7 @@ export const SCROLL: Controls = (() => {
     const stored = JSON.parse(localStorage.getItem(SCROLL_KEY) ?? '{}');
     for (const k of Object.keys(SCROLL_RANGE) as (keyof typeof SCROLL_RANGE)[])
       if (typeof stored[k] === 'number' && Number.isFinite(stored[k])) base[k] = Math.min(SCROLL_RANGE[k][1], Math.max(SCROLL_RANGE[k][0], stored[k]));
-    return { ...base, lock: stored.lock2 === true, grid: stored.grid === true, lcd: stored.lcd === true, tactile: stored.tactile === true, tuck: stored.tuck !== false, alt: stored.alt === true, rattack: stored.rattack === true, army: stored.army !== false, armytap: stored.armytap === true, rapid: stored.rapid === true, gaucher: stored.gaucher === true, mute: stored.mute === true };
+    return { ...base, lock: stored.lock2 === true, grid: stored.grid === true, tactile: stored.tactile === true, tuck: stored.tuck !== false, alt: stored.alt === true, rattack: stored.rattack === true, army: stored.army !== false, armytap: stored.armytap === true, rapid: stored.rapid === true, gaucher: stored.gaucher === true, mute: stored.mute === true };
   } catch {
     return base;
   }

@@ -11,6 +11,9 @@ import { FP, TICK_RATE } from '../sim/fixed';
 import { type Entity, type Shot, type World, soars } from '../sim/world';
 
 const MAX_PARTICLES = 1200;
+/** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
+const MAX_DECALS = 200;
+const MAX_DEBRIS = 300;
 const MAX_STREAKS = 1500;
 /** Peau de roc's stone scales, 16 a unit. */
 const MAX_ROCKS = 480;
@@ -1498,6 +1501,7 @@ export class Effects {
       this.spawn(this.tex.smoke, 0x2c2622, p.clone().add(rnd(size * 0.4)), rnd(0.6).setY(0.8 + Math.random()), 2 + Math.random() * 1.5, size * 0.3, size * 0.9, 0.75, -0.1, false);
     }
     for (let i = 0; i < 8 + size * 3; i++) {
+      if (this.debris.length >= MAX_DEBRIS) this.scene.remove(this.debris.shift()!.mesh);
       const mesh = new Mesh(this.debrisGeo, this.debrisMat);
       mesh.position.copy(p).add(rnd(size * 0.3));
       mesh.scale.setScalar(0.6 + Math.random() * 1.6);
@@ -1509,6 +1513,11 @@ export class Effects {
 
   /** A dark scorch mark on the ground that fades away. */
   private decal(p: Vector3, size: number, color: number, life: number, alphaMap: CanvasTexture | null = null): void {
+    if (this.decals.length >= MAX_DECALS) {
+      const old = this.decals.shift()!;
+      this.scene.remove(old.mesh);
+      (old.mesh.material as MeshBasicMaterial).dispose();
+    }
     const mesh = new Mesh(this.decalGeo, new MeshBasicMaterial({ color, alphaMap, transparent: true, opacity: 0.6, depthWrite: false }));
     mesh.rotation.x = -Math.PI / 2;
     mesh.rotation.z = Math.random() * Math.PI;

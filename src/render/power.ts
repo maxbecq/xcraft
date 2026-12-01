@@ -418,6 +418,9 @@ export class PowerNet {
   private readonly beamFoe = this.beamMaterial.clone();
   private readonly glowFoe = this.glowMaterial.clone();
   private key = '';
+  /** The sim tick, and the time, the network was last looked for at. */
+  private tick = -1;
+  private lookedAt = -Infinity;
   /** Materialising buildings: a big pulsing beam from the nearest Obelisk to each, by building id. */
   private readonly warps = new Map<number, Group>();
   private readonly warpCore = softLight(0xfff6d8);
@@ -494,13 +497,20 @@ export class PowerNet {
    * viewer's enemy, whose creep and wires show only where the viewer sees now. */
   update(world: World, sees: (e: Entity) => boolean, highlight: 'placing' | 'selected' | false, foe: (owner: number) => boolean = () => false): void {
     this.foe = foe;
-    // Only the linked network powers anything; a cut-off emitter shows no zone and no beam.
-    const nodes = world.players.flatMap((p) => world.powerNetwork(p.id)).filter(sees);
-    // Z buildings outside the network's nodes get a powered link too, so they join the key.
-    const fed = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && !(e.def as BuildingDef).power && world.players[e.owner]?.faction === 'z' && sees(e));
-    const key = [...nodes, ...fed].map((e) => e.id).join(',');
-    if (key !== this.key) this.rebuild(nodes, world, fed, key);
     const t = performance.now() / 1000;
+    // The network and the shafts change only with the sim (20 ticks/s): looked for again at a new tick, and every
+    // half second besides (the fog revealed while paused); the frames between only animate them.
+    const fresh = world.tick !== this.tick || t - this.lookedAt > 0.5;
+    if (fresh) {
+      this.tick = world.tick;
+      this.lookedAt = t;
+      // Only the linked network powers anything; a cut-off emitter shows no zone and no beam.
+      const nodes = world.players.flatMap((p) => world.powerNetwork(p.id)).filter(sees);
+      // Z buildings outside the network's nodes get a powered link too, so they join the key.
+      const fed = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && !(e.def as BuildingDef).power && world.players[e.owner]?.faction === 'z' && sees(e));
+      const key = [...nodes, ...fed].map((e) => e.id).join(',');
+      if (key !== this.key) this.rebuild(nodes, world, fed, key);
+    }
     // Selected, a little fainter than while placing (0.95): the ring was too strong on its own (the user's remark, 0.9.177).
     this.fieldMaterial.opacity = this.fieldFoe.opacity = highlight === 'placing' ? 0.95 : highlight ? 0.6 : 0.2;
     this.creepMaterial.opacity = this.creepFoe.opacity = highlight ? 1 : 0.75;
@@ -509,10 +519,14 @@ export class PowerNet {
     this.beamMaterial.opacity = this.beamFoe.opacity = highlight ? 0.55 + 0.25 * Math.sin(t * 3.1) : 0.16 + 0.05 * Math.sin(t * 3.1);
     this.glowMaterial.opacity = this.glowFoe.opacity = highlight ? 0.18 : 0.05;
     this.creepTime.value = t;
-    this.updateWarps(world, sees, t);
+    if (fresh) this.updateWarps(world, sees);
+    // Light enough to see the units around and behind it.
+    // A third fainter than it was (0.38, 0.2): with the materialisation's own lights it haloed the site (0.9.182).
+    this.warpCore.uniforms.opacity.value = 0.27 + 0.08 * Math.sin(t * 9);
+    this.warpGlow.uniforms.opacity.value = 0.14 + 0.05 * Math.sin(t * 5.3);
   }
 
-  private updateWarps(world: World, sees: (e: Entity) => boolean, t: number): void {
+  private updateWarps(world: World, sees: (e: Entity) => boolean): void {
     const at = (e: Entity, up: number) => new Vector3(e.x / FP, heightAt(this.map, e.x / FP, e.y / FP) + up, e.y / FP);
     const live = new Set<number>();
     for (const b of world.entities.values()) {
@@ -555,10 +569,6 @@ export class PowerNet {
       g.removeFromParent();
       this.warps.delete(id);
     }
-    // Light enough to see the units around and behind it.
-    // A third fainter than it was (0.38, 0.2): with the materialisation's own lights it haloed the site (0.9.182).
-    this.warpCore.uniforms.opacity.value = 0.27 + 0.08 * Math.sin(t * 9);
-    this.warpGlow.uniforms.opacity.value = 0.14 + 0.05 * Math.sin(t * 5.3);
   }
 
   private rebuild(nodes: Entity[], world: World, fed: Entity[], key: string): void {
