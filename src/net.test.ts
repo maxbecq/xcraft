@@ -339,6 +339,16 @@ describe('lockstep between two browsers', () => {
     expect(b.desync).toBe(200);
   });
 
+  it("has seen the games differ by the time the other side's bye comes, it having seen it first (review of 01/12)", () => {
+    const wires: Lockstep[] = [];
+    const [a, b] = [0, 1].map((p) => (wires[p] = new Lockstep(p, (m) => wires[1 - p].receive(JSON.parse(JSON.stringify(m))), () => 0)));
+    a.check(100, 1);
+    b.check(100, 2); // b sees it second: its fingerprint goes out first, then (its endNet, connect's leave) its bye, on the same ordered channel
+    a.receive({ bye: 1 });
+    expect(a.left).toBe(true);
+    expect(a.desync).toBe(100);
+  });
+
   it('takes anything from the other side without breaking, and keeps every store bounded', () => {
     const r = rng(3);
     const pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)];
