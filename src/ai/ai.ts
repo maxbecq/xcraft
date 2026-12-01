@@ -195,6 +195,8 @@ export class AI {
   private wave = new Set<number>();
   /** Soldiers guarding the workers that mine far from every base (escort). */
   private guards = new Set<number>();
+  /** Armed foes raiding the base last turn (a scout alone is none): no escort goes out meanwhile. */
+  private raided = false;
   /** The enemy gun between our idle workers and the fields left (backlog 136), the waves' target until it falls. */
   private blocker: number | undefined;
   /** Isdaris: a Couloir temporel asked for, the reinforcements to send through once it is open (until `until`). */
@@ -1683,7 +1685,10 @@ export class AI {
     // the next wave back (sends).
     if (this.homeThreat && !raid && atHome.length) this.repelled = w.tick;
     this.homeThreat = !!raid;
-    this.danger = threat && army.filter((u) => !this.wave.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
+    this.raided = !!raid?.armed.length;
+    // Not the escorts either: out at the far fields, they defend nothing at home (counted, the danger was missed).
+    // Nor a scout alone (its strength 1 against a home left empty called the escorts back and raised the Mur d'énergie).
+    this.danger = threat && threat.armed.length && army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id)).reduce((s, u) => s + u.hp + u.shield, 0) < threat.strength ? threat : undefined;
     // The Z's Intelligence only: the Humains' Conseil has a Refuge too (the balancer, 2026-11-22), left to the player for now.
     const shelters = buildings.filter((b) => b.buildLeft === 0 && (b.def as BuildingDef).dropoff && (b.def as BuildingDef).bunker && (b.def as BuildingDef).faction === 'z');
     // The danger gone, the sheltered drones come out (back to work as idle workers).
@@ -1719,7 +1724,7 @@ export class AI {
           back.push(id);
         }
         if (back.length) ctx.out.push({ player: this.player, kind: 'move', ids: back, x: ctx.rally.x, y: ctx.rally.y });
-        atHome = army.filter((u) => !this.wave.has(u.id));
+        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
       }
       // Every defender not already fighting near the threat goes there.
       // Only those whose weapon reaches it (Légionnaires sent under a Drake they could not hit), when the raid is all
@@ -1834,7 +1839,9 @@ export class AI {
     const { w, serfs, buildings, army } = ctx;
     for (const id of this.guards) if (!w.entities.get(id) || this.wave.has(id)) this.guards.delete(id);
     const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
-    const fields = this.easy || this.danger || !bases.length ? [] : serfs.flatMap((s) => {
+    // Not while armed foes raid the base either (not only danger): back home, the escorts made the danger fall, and
+    // were sent out again under the same raid (review of 0.9.205).
+    const fields = this.easy || this.danger || this.raided || !bases.length ? [] : serfs.flatMap((s) => {
       const f = s.order?.kind === 'gather' ? w.entities.get(s.order.target) : undefined;
       return f && !this.byBase(f, bases) ? [f] : [];
     });
@@ -3139,7 +3146,9 @@ export class AI {
     const [sx, sy] = g.nearestOpen(Math.floor(home.x / FP), Math.floor(home.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
     const path = g.findPath(sx, sy, tx, ty);
     if ((path.length ? path[path.length - 1] : sy * g.width + sx) !== ty * g.width + tx) return false;
-    return path.length <= Math.hypot(tx - sx, ty - sy) * 3 + 20;
+    // Math.sqrt of products, not Math.hypot nor **: their last bit may differ between engines, and every page runs the
+    // AIs of a group game.
+    return path.length <= Math.sqrt((tx - sx) * (tx - sx) + (ty - sy) * (ty - sy)) * 3 + 20;
   }
 
   /** Would a new power field centred on (x, y) tiles mostly overlap one of ours? */
@@ -3147,7 +3156,8 @@ export class AI {
     for (const b of this.world.entities.values()) {
       const p = (b.def as BuildingDef).power;
       if (b.owner !== this.player || !p) continue;
-      if (Math.hypot(b.x / FP - x, b.y / FP - y) < Math.max(p, radius) * 0.9) return true;
+      const [dx, dy] = [b.x / FP - x, b.y / FP - y];
+      if (Math.sqrt(dx * dx + dy * dy) < Math.max(p, radius) * 0.9) return true;
     }
     return false;
   }
@@ -3290,7 +3300,8 @@ export class AI {
   /** From a point to a building's footprint (its nearest edge or corner), as the simulation measures a shot. */
   private toEdge(e: { x: number; y: number }, b: Entity): number {
     const half = (((b.def as BuildingDef).size ?? 0) * FP) / 2;
-    return Math.hypot(Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half));
+    const [dx, dy] = [Math.max(0, Math.abs(e.x - b.x) - half), Math.max(0, Math.abs(e.y - b.y) - half)];
+    return Math.sqrt(dx * dx + dy * dy);
   }
 
   /** Minerals a Marché would add for the energy over `keepEnergy`, at the trade's real rate (give energy, get minerals). */
