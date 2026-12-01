@@ -926,6 +926,7 @@ function start(): void {
     footprints.update(world, sees, performance.now());
     lap('footprints');
     hud.update();
+    chat?.stayAbove(hud.mapSlot);
     lap('hud');
     ambientEffects(world, units, effects, sees, dt, (w) => !freeAsSeen(hud, w)); // a well's mist: found, and free as last seen
     effects.lasting(world, sees, acc / TICK, dt);
