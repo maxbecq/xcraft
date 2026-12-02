@@ -262,8 +262,8 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // Models wider than their footprint's usual ring (1.1 × half the footprint), measured from their files and their
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
 // or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
-// Intelligence suprême 4.4 across, × 1.1.
-const RING_RADIUS: Record<string, number> = { reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 2.9 };
+// Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
+const RING_RADIUS: Record<string, number> = { reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -424,6 +424,10 @@ function siteSize(type: string): Vector3 {
   }
   return size;
 }
+
+/** Z buildings whose texture is their painted picture, cast onto the model from the game's camera: it reads true from
+ * that one side, so they are not turned to the map's centre. */
+const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
 
 export class EntityRenderer {
   /**
@@ -2270,7 +2274,7 @@ export class EntityRenderer {
     }
     this.scene.add(root);
     // Buildings and new units face the map centre.
-    const facing = Math.atan2(this.map.width / 2 - e.x / FP, this.map.height / 2 - e.y / FP);
+    const facing = PAINTED_VIEW.has(e.type) ? 0 : Math.atan2(this.map.width / 2 - e.x / FP, this.map.height / 2 - e.y / FP);
     let fx: View['fx'];
     if (e.type === 'puits') {
       const well = wellFx(body, e.id);

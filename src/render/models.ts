@@ -264,8 +264,12 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 const NO_TEAM_RIM = new Set(['mastodonte']);
-/** Models whose team-colour mask takes one fixed colour instead: the Assimilateur's tank is living green, as on its chosen sketch. */
-const FIXED_TEAM: Record<string, number> = { assimilateur: 0x2cff50 };
+/** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
+ * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
+const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
+/** Models that keep their own paint, with no team colour: the Assimilateur's tank is painted its living green, and its
+ * blue windows and lens stay blue (a fixed green over every blue part turned them green too). */
+const OWN_PAINT = new Set(['assimilateur']);
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.
@@ -1007,7 +1011,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
-            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, FIXED_TEAM[type] === undefined, teamSkin(o.material as MeshStandardMaterial, FIXED_TEAM[type] ?? c, DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
+            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, NO_RIM.has(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
@@ -1122,7 +1126,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
         // Bright silhouette edges on everything but mineral fields, stronger on units.
-        if (!type.startsWith('minerai')) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, rim));
+        if (!type.startsWith('minerai') && !NO_RIM.has(type)) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, rim));
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
         if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
         await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
