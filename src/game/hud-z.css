@@ -87,9 +87,12 @@
 }
 :root body.z.z.touch .console > .map-slot::before { content: 'Carte'; }
 :root body.z.z .console > .map-slot canvas { clip-path: none; border: 1px solid var(--gdim); filter: saturate(0.75) contrast(1.05); }
-/* The classic console: raised over the map above as the porthole was, its foot on the screen's bottom edge. */
+/* The classic console: raised over the map above as the porthole was, its foot on the screen's bottom edge. Kept
+   within its column (the user's remark on 0.9.213: it covered the sheet's left edge, 234 px wide in a column of 220,
+   moved 34 px right), and without the hazard stripes: on a console with no plate they edged nothing. */
 @media (min-height: 561px) and (min-width: 821px) {
-  :root body.z.z:not(.alt) .console > .map-slot { margin: -76px 0 0 34px; width: max-content; height: max-content; }
+  :root body.z.z:not(.alt) .console > .map-slot { margin: -76px 0 0; padding-inline: 3px; width: max-content; height: max-content; }
+  :root body.z.z:not(.alt) .console::before, :root body.z.z:not(.alt) .console::after { display: none; }
 }
 /* The experimental gameplay: its map's square (200 px, style.css) under the title. */
 :root body.z.z.alt .console > .map-slot { border-radius: 0 !important; width: 226px !important; height: 246px !important; }
