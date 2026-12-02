@@ -177,7 +177,8 @@ export function buttonsFor(h: Hud): Button[] {
       list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason, action, ability: ab, auto });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
-    for (const p of new Set(units.flatMap((u) => (u.def as UnitDef).passives ?? []))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', ability: p, action: () => {} });
+    // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon.
+    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);
     if (evolvers.length) {
@@ -304,8 +305,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   // Z Pods: up to three add-ons each, raised beside it (Plate-forme, Tourelle).
   for (const t of (b.def as BuildingDef).addons ?? []) {
     const d = DEFS[t] as BuildingDef;
-    const free = same.find((o) => h.world.addonsOf(o) < BALANCE.rules.z.podAddons);
-    const reason = h.world.lacks(h.player, t, built(h)) || (free ? undefined : 'Add-ons au complet');
+    const room = same.filter((o) => h.world.addonsOf(o) < BALANCE.rules.z.podAddons);
+    const free = room.find((o) => !h.world.raisingAddon(o));
+    const reason = h.world.lacks(h.player, t, built(h)) || (free ? undefined : room.length ? 'Construction en cours' : 'Add-ons au complet');
     // Équilibreur 22/11: the player picks one of the 8 places round the Pod, as a building is placed.
     const pick = () => {
       if (!free) return;

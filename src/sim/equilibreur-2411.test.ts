@@ -54,7 +54,7 @@ describe('équilibreur 23-24/11, Z', () => {
     octo.tier = 2;
     expect(kitLevel(octo)).toBe(5);
     octo.kit = 'laserlourd';
-    expect(w.weapon(octo)!.damage).toBe(101);
+    expect(w.weapon(octo)!.damage).toBe(73); // équilibreur 01/12: 53 + 4 × 5
     expect(w.weapon(octo)!.range).toBe(8);
     octo.kit = 'reparateur';
     expect(w.healRate(octo)).toBe(16);

@@ -876,5 +876,8 @@ export function spendMana(this: World, e: Entity, name: string): boolean {
 
 export function abilitiesFor(this: World, e: Entity): string[] {
   const own = abilitiesOf(e.def as UnitDef);
-  return e.kit && WEAPON_ABILITIES[e.kit] ? [...own, ...WEAPON_ABILITIES[e.kit]] : own;
+  if (!e.kit || !WEAPON_ABILITIES[e.kit]) return own;
+  // Équilibreur 01/12: only the spells the socle's energy at its level can pay; a level more shows the next one.
+  const max = this.manaOf(e)?.[0] ?? 0;
+  return [...own, ...WEAPON_ABILITIES[e.kit].filter((a) => (ABILITIES[a].mana ?? 0) <= max)];
 }

@@ -1082,7 +1082,7 @@ export class AI {
     // A spot where one of our buildings stands was reached: it may be tried again once that building is gone.
     for (const b of buildings) this.tried.delete(spotKey(b.tx, b.ty, (b.def as BuildingDef).size));
     // Z: add-ons (Plate-forme, Tourelle) come out of a Pod with room for one (the emptiest first); without one, a Pod first.
-    const hosts = buildings.filter((b) => (b.def as BuildingDef).addons && b.buildLeft === 0 && w.addonsOf(b) < BALANCE.rules.z.podAddons).sort((a, b) => w.addonsOf(a) - w.addonsOf(b) || a.id - b.id);
+    const hosts = buildings.filter((b) => (b.def as BuildingDef).addons && b.buildLeft === 0 && w.addonsOf(b) < BALANCE.rules.z.podAddons && !w.raisingAddon(b)).sort((a, b) => w.addonsOf(a) - w.addonsOf(b) || a.id - b.id);
     // A lost headquarters' site, looked for once this turn.
     const hqSpot = !this.settled(home) && !building(f.hq) && this.rebuildable ? this.spot(f.hq, home) : null;
     // No add-on while a lost headquarters is to be raised again: they took the next drone's price kept with it.
@@ -2737,7 +2737,7 @@ export class AI {
   private kitAllowed(def: UnitDef, k: string): boolean {
     const kit = WEAPONS[k];
     // The Déchiqueteur reaches flyers on a flying socle.
-    return !!def.weapons?.includes(k) && !(kit.research && !this.world.level(this.player, kit.research)) && (!this.enemyAir || !kit.attack || reaches(weaponAt(k, 1, !!def.flying) ?? kit.attack, true));
+    return !!def.weapons?.includes(k) && !(kit.research && !this.world.level(this.player, kit.research)) && (!this.enemyAir || !kit.attack || reaches(weaponAt(k, 1) ?? kit.attack, true));
   }
 
   /** Z: this socle can be paid with one of the weapons it may get (with none of them: the machine gun). */

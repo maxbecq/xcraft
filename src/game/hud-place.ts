@@ -1,6 +1,5 @@
 /** Building placement: the ghost and the grid under the cursor, and on a touch screen the pinned footprint with ✓ and ✕. */
 import { Vector3 } from 'three';
-import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, DEFS, OBSERVATION, raises, spell, type UnitDef } from '../data';
 import { heightAt } from '../map';
 import { addonSlots } from '../sim/buildings';
@@ -23,7 +22,8 @@ export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
     const slot = addonSlots(pod.tx, pod.ty, (pod.def as BuildingDef).size, (DEFS[h.placing] as BuildingDef).size).findIndex(([x, y]) => x === spot[0] && y === spot[1]);
     if (!h.world.canPlace(h.placing, spot[0], spot[1], h.player)) return void h.notify([{ player: h.player, kind: 'error', text: 'Emplacement occupé.' }]);
     h.issue({ player: h.player, kind: 'train', ids: [pod.id], type: h.placing, slot });
-    if (!shift || h.world.addonsOf(pod) + 1 >= BALANCE.rules.z.podAddons) h.placing = null;
+    // Équilibreur 01/12: one add-on at a time, so nothing more to place on this Pod.
+    h.placing = null;
     return;
   }
   const worker = h.workers().find((w) => raises(w.def as UnitDef, h.placing!));

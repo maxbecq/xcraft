@@ -14,8 +14,9 @@ export interface Cost {
 
 /** Every Z weapon a socle can be built with; the ones that fight, for the Tourelle and the Assimilateur. */
 const SOCLE_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsonique', 'laserlourd', 'arc', 'canonx04', 'reparateur', 'accumulateur'];
-// Flying socles: no Canon X-04, nor the Lance-flammes (notice: « uniquement terrestre »).
-const FLYER_WEAPONS = SOCLE_WEAPONS.filter((k) => k !== 'canonx04' && k !== 'flammes');
+// Flying socles: no Canon X-04, nor the Lance-flammes (notice: « uniquement terrestre »), nor the Déchiqueteur
+// (équilibreur 01/12, question 2: D).
+const FLYER_WEAPONS = SOCLE_WEAPONS.filter((k) => k !== 'canonx04' && k !== 'flammes' && k !== 'dechiqueteur');
 const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsonique', 'laserlourd', 'arc', 'canonx04'];
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
@@ -351,7 +352,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Forge (notice): its telescope reveals a zone and detects invisible units there, for 50 energy. */
   /** Z Espion (Z.doc): a beacon that gives sight of a zone for 50 s; units of a small zone held 5 s; invisible 20 s. */
   balisez: { name: 'Balise de révélation', effect: 'Pose une balise qui révèle une zone de la carte pendant un long moment.', hotkey: 'B', ...(BALANCE.abilities.balisez as object) } as AbilityDef,
-  impulsion: { name: 'Impulsion magnétique', effect: 'Les unités d\'une petite zone sont immobilisées quelques secondes.', hotkey: 'I', research: 'impulsion', ...(BALANCE.abilities.impulsion as object) } as AbilityDef,
+  impulsion: { name: 'Impulsion magnétique', effect: 'Les unités d\'une petite zone sont immobilisées quelques secondes.', hotkey: 'I', research: 'megaespion', ...(BALANCE.abilities.impulsion as object) } as AbilityDef,
   /** Z Accumulateur (Z.doc): an enemy building frozen 20 s (no attack, no production, unhurt); a beacon that deafens
    * living units; allies round the caster unhurt. Energy costs (55, 130, 170) become cooldowns. */
   gel: { name: 'Gel électronique', effect: 'Gèle un bâtiment ennemi : il ne tire plus et ne produit plus pendant un moment.', hotkey: 'G', ...(BALANCE.abilities.gel as object) } as AbilityDef,
@@ -374,6 +375,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // The Humains' three (the balancer, 2026-11-22), on the building each comes from.
   presenceechevins: { name: 'Présence des Échevins', effect: `Effet permanent : vos troupes à ${BALANCE.rules.upgrades.conseilAura.radius} cases du Conseil gagnent +${BALANCE.rules.upgrades.conseilAura.damage} d'attaque.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : tant qu'un Grand Conseil tient, toutes vos unités sauf les serfs sont produites ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  // Équilibreur 01/12: the Optimisation perfectionnée, no longer a research: the Centre d'optimisation's own, from the
+  // moment it stands, on every socle wherever it is.
+  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : tant qu'un Centre d'optimisation tient, vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite, où qu'ils soient.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  focus: { name: 'Focus', effect: `Effet permanent : chaque coup du Laser lourd sur la même cible fait ${BALANCE.rules.z.focusPct} % de dégâts en plus que le premier, à chaque coup de suite (propre à chaque unité).`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraprotection: { name: 'Aura défensive', effect: 'Effet permanent : les troupes autour d\'Athéna gagnent de l\'armure, +1 / +2 / +3 à 4 / 8 / 16 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -780,9 +785,9 @@ const BASE: Record<string, object> = {
   },
   centrerecherche: {
     kind: 'building', name: 'Centre de recherche', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
-    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'titane', 'deploiement', 'sonderobuste', 'podsuperieur', 'impulsion', 'invistemp', 'megaespion'],
+    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'titane', 'deploiement', 'podsuperieur', 'invistemp', 'megaespion'],
   },
-  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, researches: ['optimisationp'], faction: 'z', hotkey: 'O' },
+  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, passives: ['optimisationp'], faction: 'z', hotkey: 'O' },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
   centrek: {
     kind: 'building', name: 'Centre K', size: 3, absorbs: true, unique: true, needsPower: true, requires: { optimisation: 1 }, faction: 'z', hotkey: 'K',
@@ -802,28 +807,26 @@ const BASE: Record<string, object> = {
   rhexapode2: tier('rhexapode', 'Hexapode', 2, 'H'),
   rcoleoptere2: tier('rcoleoptere', 'Coléoptère', 2, 'L'),
   rcoleoptere3: tier('rcoleoptere', 'Coléoptère', 3, 'L'),
-  optimisationp: research('Optimisation perfectionnée', 'P', 'Les socles évoluent 50 % plus vite.', undefined, 'z'),
   ...upgrades('zproxi', 'Attaque de proximité', 'P', undefined, 'z'),
   ...upgrades('zdist', 'Attaque à distance', 'D', undefined, 'z'),
   ...upgrades('zblindage', 'Blindage des socles', 'B', undefined, 'z'),
   titane: research('Blindage de titane', 'T', 'Blindage des bâtiments +2.', undefined, 'z'),
   deploiement: research('Déploiement rapide', 'R', 'Les bâtiments se construisent 20 % plus vite.', undefined, 'z'),
-  sonderobuste: research('Sonde robuste', 'S', 'Points de vie des drones et des drones de combat +25.', { supreme: 1 }, 'z'),
-  impulsion: research('Impulsion magnétique', 'I', "L'Espion immobilise les unités d'une petite zone 5 s.", undefined, 'z'),
   // Équilibreur (22/11): once researched, every Espion is invisible for good (was a 20 s ability).
   invistemp: research('Invisibilité du métal', 'N', "L'Espion devient invisible en permanence.", { supreme: 1 }, 'z'),
-  megaespion: research('Mega-Espion', 'M', "L'Espion gagne 60 PV, 1 de vision et de la vitesse.", undefined, 'z'),
+  // Équilibreur 01/12: the Impulsion magnétique merged into it (one research, 300/200, 45 s); the Sonde robuste gone.
+  megaespion: research('Mega Espion', 'M', "L'Espion gagne 60 PV, 1 de vision, de la vitesse et l'Impulsion magnétique (immobilise les unités d'une petite zone 5 s).", undefined, 'z'),
   podsuperieur: research('Pod supérieur', 'U', 'Les Pods peuvent évoluer en Pods supérieurs.', undefined, 'z'),
   laser: research('Laser', 'L', 'Arme laser pour les socles, choisie à leur construction.', undefined, 'z'),
   lanceflammes: research('Lance-flammes', 'F', 'Lance-flammes pour les socles, choisi à leur construction.', undefined, 'z'),
-  rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles (contre les volants sur un socle volant).', undefined, 'z'),
+  rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
   rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris.', { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', 'Rayon lourd et lent, air et sol.', { supreme: 1 }, 'z'),
   rarc: research('Arc électrique', 'A', 'Frappe trois cibles à la fois devant le socle.', { supreme: 1 }, 'z'),
   rreparateur: research('Réparateur', 'P', 'Nanites qui réparent les machines alliées proches.', { supreme: 1 }, 'z'),
-  raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1, optimisation: 1 }, 'z'),
-  rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1, optimisation: 1 }, 'z'),
+  raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
+  rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1 }, 'z'),
   // Z Accumulateur: the Balise de vacarme, a small invulnerable-free beacon that deafens living units around it.
   vacarme: { kind: 'building', name: 'Balise de vacarme', size: 1, faction: 'z', hotkey: 'V', morphOnly: true },
   lanceroquettes: research('Lance-roquettes', 'R', 'Lance-roquettes pour les socles, contre les machines et les bâtiments.', undefined, 'z'),
@@ -988,15 +991,15 @@ export interface WeaponDef {
   research?: string;
 }
 interface WeaponStats {
-  /** Z.doc, levels 1 to 4: the damage against each class (BL, BA, M, MM, S, H). */
-  levels: number[][];
+  /** Level 1's damage against each class (BL, BA, M, MM, S); the socle's higher levels follow `socleLevel`. */
+  vs?: number[];
+  /** How many socle levels the weapon has (4, the Laser lourd 5). */
+  maxLevel?: number;
   range?: number;
   /** Range by level, when it grows with it (Lance-roquettes). */
   ranges?: number[];
   cooldown: number;
   air?: boolean;
-  /** Déchiqueteur: a melee weapon that hits flyers instead when a flying socle carries it. */
-  airIfFlying?: boolean;
   splash?: number;
   line?: boolean;
   flame?: boolean;
@@ -1008,17 +1011,15 @@ interface WeaponStats {
   cost: Cost;
 }
 const WEAPON_STATS = BALANCE.weapons as unknown as Record<string, WeaponStats>;
-/** A Z weapon at a level (1 to 4: the socle's), with Z.doc's damage against each class. */
-export function weaponAt(key: string, level: number, flying = false): Attack | undefined {
+/** Équilibreur 01/12: each Z socle level above 1 adds 10 % of the level-1 damage, truncated, at least 1 (66: +6). */
+export const socleLevel = (base: number, level: number) => base + (level - 1) * (base > 0 ? Math.max(1, Math.trunc(base / 10)) : 0);
+/** A Z weapon at a level (1 to 4: the socle's), with its damage against each class. */
+export function weaponAt(key: string, level: number): Attack | undefined {
   const w = WEAPON_STATS[key];
-  if (!w.levels.length) return undefined;
-  const vs = w.levels[Math.min(w.levels.length, Math.max(1, level)) - 1];
+  if (!w.vs) return undefined;
+  const vs = w.vs.map((d) => socleLevel(d, Math.min(w.maxLevel!, Math.max(1, level))));
   const a: Attack = { damage: vs[0], vs, range: w.ranges ? w.ranges[Math.min(w.ranges.length, Math.max(1, level)) - 1] : w.range!, cooldown: w.cooldown };
   if (w.air !== undefined) a.air = w.air;
-  if (w.airIfFlying && flying) {
-    a.air = true;
-    a.ground = false;
-  }
   if (w.splash) a.splash = w.splash;
   if (w.line) a.line = true;
   if (w.flame) a.flame = true;

@@ -135,7 +135,8 @@ describe('AI spells, each in a scene made for it', () => {
 
   /** A Z socle with the Accumulateur. */
   const accumulateur = (at: (type: string, owner: number, dx: number, dy: number) => Entity) => {
-    const s = at('quadripode', 0, 0, 0);
+    // An Octopode: level 4, energy enough to show every spell (équilibreur 01/12).
+    const s = at('octopode', 0, 0, 0);
     s.kit = 'accumulateur';
     return s;
   };

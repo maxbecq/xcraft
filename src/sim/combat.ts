@@ -123,7 +123,7 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   // Z socles: the weapon chosen at the Plate-forme, or the machine gun, as strong as the socle's level.
   // Z Tourelle and Assimilateur: the weapon bought for them, or the Tourelle's machine gun, at their level.
   const level = (e.def as UnitDef | BuildingDef).weaponLevel;
-  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1, e.def.kind === 'unit' && flies(e));
+  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1);
   if (level) return undefined;
   if (e.type === 'scarabee') return this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeAttack : undefined;
   const a = (e.def as UnitDef | BuildingDef).attack;
@@ -224,9 +224,9 @@ export function grows(this: World, u: Entity): boolean {
 
 /** Raises a unit's hp by the Croissance économique bonus, keeping its wounds. */
 export function fortify(this: World, u: Entity): void {
-  // Sonde robuste (Z): a flat 25 hp for drones; Mega-Espion: 60 hp and some speed; Croissance économique: a flat 5 hp for Humans (2010 sheet, mod).
+  // Mega-Espion: 60 hp and some speed; Croissance économique: a flat 5 hp for Humans (2010 sheet, mod).
   if (u.type === 'zespion') u.speed = this.baseSpeed(u);
-  const extra = u.type === 'drone' || u.type === 'dronecombat' ? BALANCE.rules.z.sondeRobusteHp : u.type === 'zespion' ? BALANCE.rules.z.megaEspion.hp : BALANCE.rules.upgrades.croissanceHp;
+  const extra = u.type === 'zespion' ? BALANCE.rules.z.megaEspion.hp : BALANCE.rules.upgrades.croissanceHp;
   u.maxHp += extra;
   u.hp += extra;
 }
@@ -566,6 +566,12 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   if (e.type === 'minotaure' && this.level(e.owner, 'coupuissant') && (Math.imul(this.tick + 1, 2654435761) ^ e.id) % 4 === 0) damage *= 2;
   // Seth (notice: he hits the weakest soldiers hard, to finish them cruelly): more against a unit under half its health.
   damage = this.boost(e, damage, true);
+  // Z Laser lourd's Focus (équilibreur 01/12): +10 % a blow on the same target in a row, each socle its own count.
+  if (e.kit === 'laserlourd') {
+    e.focusBlows = e.focusOn === t.id ? e.focusBlows + 1 : 0;
+    e.focusOn = t.id;
+    damage += idiv(damage * e.focusBlows * BALANCE.rules.z.focusPct, 100);
+  }
   // Courroux du marteau: the charged blow.
   if (e.charged > 0 && a.range < 1) {
     damage *= U.courroux;

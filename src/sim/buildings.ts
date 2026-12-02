@@ -82,6 +82,12 @@ export function addonsOf(this: World, pod: Entity): number {
   return n;
 }
 
+/** Équilibreur 01/12: a Pod raises one add-on at a time; this one is still rising. */
+export function raisingAddon(this: World, pod: Entity): boolean {
+  for (const a of this.entities.values()) if (a.host === pod.id && a.buildLeft > 0) return true;
+  return false;
+}
+
 /**
  * The 8 places round a Pod for an add-on (équilibreur 22/11: the Pod in the middle of a noughts-and-crosses grid):
  * north-west, north, north-east, west, east, south-west, south, south-east. A side place is centred on that side
@@ -414,7 +420,6 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       this.say(b.owner, `Recherche terminée : ${up.name}.`, 'done');
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
-      if (type === 'sonderobuste') for (const u of this.entities.values()) if (u.owner === b.owner && (u.type === 'drone' || u.type === 'dronecombat')) this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);
       if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
       return;

@@ -158,7 +158,7 @@ function stats(h: Hud, e: Entity): string {
   }
   const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
   if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}</span>`);
-  if ('sight' in e.def) parts.push(`<span>Vue ${e.def.sight}</span>`);
+  if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : e.def.sight}</span>`);
   // Isdaris: the extensions built onto this building, its own.
   if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';

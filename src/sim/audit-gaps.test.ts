@@ -4,7 +4,7 @@ import BALANCE from '../balance.json';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World, flies, soars } from './world';
-import { reaches } from '../data';
+import { type BuildingDef, DEFS, reaches } from '../data';
 import { noRegen } from './noregen';
 
 const of = (w: World, owner: number, type: string): Entity[] => [...w.entities.values()].filter((e) => e.owner === owner && e.type === type);
@@ -163,7 +163,7 @@ describe('audit gaps', () => {
   it('the Accumulateur\'s Gravité alourdie slows the enemies of a vast zone round it while they stay in it', () => {
     const w = createMatch(['z', 'humains']);
     w.players[0].upgrades.raccumulateur = 1;
-    const acc = w.spawn('quadripode', 0, 30 * FP, 30 * FP);
+    const acc = w.spawn('octopode', 0, 30 * FP, 30 * FP); // level 4: the Gravité shown (équilibreur 01/12)
     acc.kit = 'accumulateur';
     acc.mana = 1 << 30; // plenty of its own energy (fiches 2010), the spell under test aside
     const foe = w.spawn('auxiliaire', 1, 40 * FP, 30 * FP);
@@ -180,13 +180,9 @@ describe('audit gaps', () => {
     expect(foe.speed).toBe(speed);
   });
 
-  it('Sonde robuste also strengthens the Drone de combat (Z.doc)', () => {
-    const w = createMatch(['z', 'humains']);
-    const before = w.spawn('dronecombat', 0, 30 * FP, 30 * FP);
-    const hp = before.maxHp;
-    w.players[0].upgrades.sonderobuste = 1;
-    const after = w.spawn('dronecombat', 0, 32 * FP, 30 * FP);
-    expect(after.maxHp).toBe(hp + BALANCE.rules.z.sondeRobusteHp);
+  it('no Sonde robuste any more (équilibreur 01/12)', () => {
+    expect(DEFS.sonderobuste).toBeUndefined();
+    expect((DEFS.centrerecherche as BuildingDef).researches).not.toContain('sonderobuste');
   });
 
   it('Apollon\'s Lumière ardente halves the pace of the enemy infantry of a zone, longer at higher levels', () => {
@@ -353,7 +349,7 @@ describe('audit gaps', () => {
     const g = BALANCE.abilities.gravite;
     const jet = BALANCE.abilities.jetdesable;
     w.players[0].upgrades.raccumulateur = 1;
-    const acc = w.spawn('quadripode', 0, 30 * FP, 30 * FP);
+    const acc = w.spawn('octopode', 0, 30 * FP, 30 * FP); // level 4: the Gravité shown (équilibreur 01/12)
     acc.kit = 'accumulateur';
     acc.mana = 1 << 30; // plenty of its own energy (fiches 2010), the spell under test aside
     const tank = w.spawn('pegase', 1, 36 * FP, 30 * FP);
