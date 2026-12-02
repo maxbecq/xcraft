@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.9.215",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Cette fenêtre : à chaque nouvelle version, le jeu vous montre ce qui a changé. Elle se rouvre depuis le lien « Nouveautés » du menu."
+        ]
+      },
+      {
+        "title": "Dieux",
+        "lines": [
+          "Le Nain marche à grandes foulées, sans glisser, et se balance légèrement en avançant.",
+          "Le Nain n'a plus de liseré blanc autour de lui.",
+          "La Porte d'Asgard est plus sobre : marbre moins éclatant, beaucoup moins de halos lumineux."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.214",
     "date": "2026-12-02",
     "sections": [
