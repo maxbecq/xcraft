@@ -1,3 +1,4 @@
+import { uiScale } from '../access';
 import { CHAT_MAX, CHAT_SEND, ChatRate, cleanChat, type ChatTo } from '../chat';
 
 /** One chat line to show: who (in its colour), to whom, what. */
@@ -212,6 +213,25 @@ export class ChatBox {
   /** The line or the history is up: the box wants the real cursor (a held one's replayed wheel scrolls nothing). */
   get busy(): boolean {
     return this.isOpen || (!this.opts.inline && !this.history.hidden);
+  }
+  private lift = -1;
+  /**
+   * Keeps the box above `frame` (the minimap's slot) when the frame sits under its column: its bottom edge then goes
+   * over the frame's top, the drawing a camp raises above the slot (its `::before`) included, whatever the camp, the
+   * layout or the console's slide. Called each frame; it measures only while something is shown.
+   */
+  stayAbove(frame: HTMLElement): void {
+    if (this.opts.inline || (!this.log.childElementCount && this.form.hidden && this.history.hidden)) return;
+    const r = frame.getBoundingClientRect();
+    let lift = 0;
+    if (r.height && r.left < this.root.getBoundingClientRect().right) {
+      const deco = getComputedStyle(frame, '::before');
+      const rise = deco.position === 'absolute' && deco.content !== 'none' ? Math.max(0, -parseFloat(deco.top) || 0) : 0;
+      lift = Math.ceil((document.documentElement.clientHeight - r.top) / uiScale() + rise + 8);
+    }
+    if (lift === this.lift) return;
+    this.lift = lift;
+    this.root.style.setProperty('--over-map', `${lift}px`);
   }
   private wasBusy = false;
   private changed(): void {
