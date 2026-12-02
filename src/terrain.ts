@@ -87,6 +87,18 @@ function terrainPictures(): Texture[] {
   return p;
 }
 
+/** The drawn levels of the four tiles around a tile corner (the map's edge counts as more of the same). */
+function levelsAround(map: GameMap, vx: number, vz: number): number[] {
+  const at = (x: number, y: number) => drawnLevel(map, Math.min(map.width - 1, Math.max(0, x)), Math.min(map.height - 1, Math.max(0, y)));
+  return [at(vx, vz), at(vx - 1, vz), at(vx, vz - 1), at(vx - 1, vz - 1)];
+}
+
+/** Small bumps of the ground at a tile corner, none along cliffs. The skirt and the outskirts follow them too. */
+function bumpAt(map: GameMap, vx: number, vz: number): number {
+  const ls = levelsAround(map, vx, vz);
+  return Math.min(...ls) !== Math.max(...ls) ? 0 : (noise(vx, vz, 3, 7) - 0.5) * 0.14;
+}
+
 /** `roads`: streets to paint on the ground, a texture over the whole map (see cityRoads). */
 export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = {}): Group {
   const [x0, y0, x1, y1] = part.area ?? [0, 0, map.width, map.height];
@@ -98,14 +110,12 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   const up = new Vector3(0, 1, 0);
 
   // Ground vertices: tinted by level and noise, darkened along cliff edges, gently bumped away from them.
-  const levelAt = (x: number, y: number) => drawnLevel(map, Math.min(map.width - 1, Math.max(0, x)), Math.min(map.height - 1, Math.max(0, y)));
-  const around = (vx: number, vz: number) => [levelAt(vx, vz), levelAt(vx - 1, vz), levelAt(vx, vz - 1), levelAt(vx - 1, vz - 1)];
   const groundVertex = (vx: number, h: number, vz: number, level: number): [Vector3, Color] => {
-    const ls = around(vx, vz);
+    const ls = levelsAround(map, vx, vz);
     const edge = Math.min(...ls) !== Math.max(...ls);
     // Painted cliffs: a light rim along the top, a dark band at the foot.
     const rim = edge ? (level >= Math.max(...ls) ? 1.18 : 0.72) : 1;
-    const bump = edge ? 0 : (noise(vx, vz, 3, 7) - 0.5) * 0.14;
+    const bump = bumpAt(map, vx, vz);
     const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8);
     c.multiplyScalar(rim * (0.94 + noise(vx, vz, 2, 5) * 0.12));
     // Dune crests a little paler than the hollows.
@@ -186,7 +196,9 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         if (ta <= ba + 0.01 && tb <= bb + 0.01) continue;
         const p0 = new Vector2(x + CORNER_POS[c[0]][0], y + CORNER_POS[c[0]][1]);
         const p1 = new Vector2(x + CORNER_POS[c[1]][0], y + CORNER_POS[c[1]][1]);
-        cliffWall(cliffs, p0, p1, ta, tb, Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy));
+        // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
+        const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
+        cliffWall(cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy));
       }
     }
   }
@@ -629,32 +641,49 @@ const smooth01 = (t: number) => {
 /** Distance from a point to the map's rectangle (0 inside). */
 const outDist = (map: GameMap, x: number, z: number) => Math.hypot(Math.max(0, -x, x - map.width), Math.max(0, -z, z - map.height));
 
+/** The ground's height as drawn at a tile corner on the map's edge (the lower ground, where a cliff ends there). */
+function edgeHeight(map: GameMap, vx: number, vz: number): number {
+  let h = Infinity;
+  // The tiles that have this corner as their nw, ne, se, sw corner (see CORNER_POS).
+  [[0, 0], [-1, 0], [-1, -1], [0, -1]].forEach(([dx, dy], i) => {
+    if (tileAt(map, vx + dx, vz + dy)) h = Math.min(h, cornerHeights(map, vx + dx, vz + dy)[i]);
+  });
+  return h + bumpAt(map, vx, vz) + reliefAt(map, vx, vz);
+}
+
 /**
- * Ground height outside the map (rendering only): the nearest edge tile's level at first, then rolling land.
- * Just under the map's own edge, whose skirt hides the seam.
+ * Ground height outside the map (rendering only): the map's own edge carried on, dunes and all, then rolling land.
+ * On the edge itself it is the ground's height, so the two meet with no step.
  */
 export function outskirtHeight(map: GameMap, x: number, z: number): number {
   const d = outDist(map, x, z);
-  const edge = tileAt(map, Math.min(map.width - 1, Math.max(0, Math.floor(x))), Math.min(map.height - 1, Math.max(0, Math.floor(z))))!.level * LEVEL_HEIGHT;
+  const cx = Math.min(map.width, Math.max(0, x));
+  const cz = Math.min(map.height, Math.max(0, z));
+  const [ix, iz] = [Math.min(map.width - 1, Math.floor(cx)), Math.min(map.height - 1, Math.floor(cz))];
+  const [u, v] = [cx - ix, cz - iz];
+  const edge =
+    (edgeHeight(map, ix, iz) * (1 - u) + edgeHeight(map, ix + 1, iz) * u) * (1 - v) + (edgeHeight(map, ix, iz + 1) * (1 - u) + edgeHeight(map, ix + 1, iz + 1) * u) * v;
   const t = smooth01(d / 9);
   const far = (noise(x, z, 9, 81) * 2.4 - 0.75) * LEVEL_HEIGHT + (noise(x, z, 3, 83) - 0.5) * 0.5;
-  return edge * (1 - t) + far * t - 0.08;
+  return edge * (1 - t) + far * t;
 }
 
 /** A short band of land beyond the map's edges, under the edge's fog, fading to black (see fogMaterial). Not playable. */
 function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture): Group {
   const b = new Builder();
   const up = new Vector3(0, 1, 0);
-  const STEP = 3; // coarse: gentle land, soon in the dark
+  const STEP = 1; // the map's own step, so each vertex on the edge is one of the ground's
   const cache = new Map<number, [Vector3, Color]>();
   const vert = (x: number, z: number): [Vector3, Color] => {
     const key = (z + OUT_R) * 4096 + x + OUT_R;
     const hit = cache.get(key);
     if (hit) return hit;
     const h = outskirtHeight(map, x, z);
-    const lv = Math.min(2, Math.max(0, Math.round(h / LEVEL_HEIGHT)));
+    // The edge's dunes carry on (their paler crests too), fading as the height does.
+    const dune = reliefAt(map, x, z) * (1 - smooth01(outDist(map, x, z) / 9));
+    const lv = Math.min(2, Math.max(0, Math.round((h - dune) / LEVEL_HEIGHT)));
     const c = B.levels[lv].clone().lerp(B.patch, Math.max(0, noise(x, z, 9, 3) - 0.3) * 1.6 * (1 - smooth01(outDist(map, x, z) / 20) * 0.6)).lerp(B.sand, Math.max(0, noise(x, z, 14, 9) - 0.55) * 1.8);
-    c.multiplyScalar(0.94 + noise(x, z, 2, 5) * 0.12);
+    c.multiplyScalar((0.94 + noise(x, z, 2, 5) * 0.12) * (1 + (dune / (B.dunes ?? 1)) * 0.25));
     const v: [Vector3, Color] = [new Vector3(x, h, z), c];
     cache.set(key, v);
     return v;
@@ -666,8 +695,9 @@ function outskirts(map: GameMap, gMap: Texture, gNormal: Texture, rMap: Texture)
       b.quad(v.map((p) => p[0]), v.map((p) => p[1]), up);
     }
   }
-  const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(0.8, 0.8), roughness: 0.95 });
-  untile(mat, rMap, B.rock.clone().lerp(new Color(0x86888d), 0.55), false, undefined, map);
+  // The ground's own look (see buildTerrain), or the edge would show as a change of grain.
+  const mat = new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(B.ground ? 1.5 : 0.8, B.ground ? 1.5 : 0.8), roughness: 0.95 });
+  untile(mat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), false, undefined, map);
   const g = new Group();
   const land = b.mesh(mat);
   land.userData.noPick = true;

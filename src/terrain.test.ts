@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Mesh } from 'three';
 import { cutCorner, LEVEL_HEIGHT } from './map';
-import { buildTerrain } from './terrain';
-import './render/biome';
+import { buildTerrain, setBiome } from './terrain';
+import { BIOMES } from './render/biome';
 
 // Codex, 2026-11-26: the limit that eases a cliff's foot under the band also moved the wall's top row, which hangs
 // from the plateau's edge: where the edge is pushed well out (an inner corner), the two meshes parted along that line
@@ -54,5 +54,40 @@ describe('a cliff\'s wall', () => {
     }
     // WALL_SEGMENTS + 1 points a side.
     expect(least).toBe(8);
+  });
+});
+
+// Backlog 145: the ground at the map's edge has bumps and dunes, but the skirt under it and the land beyond were laid at
+// the tile's flat height: a step where the ground stood higher, the skirt showing as a dark slit where it lay lower.
+describe('the map\'s edge', () => {
+  it('meets the land beyond with no step, and its skirt stays under the ground', () => {
+    setBiome(BIOMES.lune); // dunes
+    const N = 24;
+    const level = new Uint8Array(N * N);
+    for (let y = 0; y < 8; y++) for (let x = 10; x < 16; x++) level[y * N + x] = 1; // a plateau that ends on the edge
+    const map = { width: N, height: N, level, ramp: new Array(N * N).fill(null), rampStep: new Uint8Array(N * N) };
+    const ctx: object = new Proxy({}, { get: (_, k) => (k === 'createImageData' ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ctx) });
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) });
+    const [groundMesh, cliffMesh, out] = buildTerrain(map).children;
+    const points = (m: Mesh) => {
+      const p = m.geometry.getAttribute('position');
+      return Array.from({ length: p.count }, (_, i) => [p.getX(i), p.getY(i), p.getZ(i)]);
+    };
+    const onEdge = ([x, , z]: number[]) => (x === 0 || x === N || z === 0 || z === N) && Number.isInteger(x) && Number.isInteger(z);
+    // Per corner of the edge: the heights of the ground, of the land beyond, of the skirt.
+    const at = (m: Mesh) => {
+      const by = new Map<string, number[]>();
+      for (const p of points(m).filter(onEdge)) by.set(`${p[0]},${p[2]}`, [...(by.get(`${p[0]},${p[2]}`) ?? []), p[1]]);
+      return by;
+    };
+    const [ground, walls, land] = [at(groundMesh as Mesh), at(cliffMesh as Mesh), at(out.children[0] as Mesh)];
+    expect(ground.size).toBe(4 * N);
+    let uneven = 0;
+    for (const [k, hs] of ground) {
+      expect(Math.abs(Math.min(...hs) - land.get(k)![0]), `land at ${k}`).toBeLessThan(1e-4);
+      expect(Math.max(...(walls.get(k) ?? [-9])), `skirt at ${k}`).toBeLessThan(Math.max(...hs) + 1e-4);
+      if (Math.abs(hs[0] - Math.round(hs[0] / LEVEL_HEIGHT) * LEVEL_HEIGHT) > 0.1) uneven++;
+    }
+    expect(uneven).toBeGreaterThan(20); // the edge does roll
   });
 });
