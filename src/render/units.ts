@@ -1360,13 +1360,17 @@ export class EntityRenderer {
       m.geometry.dispose();
       (m.material as Material).dispose();
     }
+    // Its world matrix brought up to date first: a building seen for the first time already carrying its extensions
+    // (coming into sight, a loaded game) still stands at the origin until the next render.
+    v.model.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(v.model);
     const [lo, hi] = [v.model.worldToLocal(box.min.clone()), v.model.worldToLocal(box.max.clone())];
     v.extMarks = e.exts.map((type, i) => {
       const [shape, color] = EXT_LOOKS[type] ?? [0, 0x5ae0ff];
-      const geo = shape === 0 ? new OctahedronGeometry(0.16) : shape === 1 ? new TetrahedronGeometry(0.17) : new SphereGeometry(0.12, 10, 8);
+      const geo = shape === 0 ? new OctahedronGeometry(0.3) : shape === 1 ? new TetrahedronGeometry(0.32) : new SphereGeometry(0.22, 12, 8);
       const m = new Mesh(geo, new MeshBasicMaterial({ color, blending: AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false }));
-      m.position.set(lo.x + ((hi.x - lo.x) * (i + 1)) / (e.exts.length + 1), hi.y + 0.12, (lo.z + hi.z) / 2);
+      // In a row over the top's middle, close together: spread along the whole width, the outer ones hung in the air.
+      m.position.set((lo.x + hi.x) / 2 + (i - (e.exts.length - 1) / 2) * 0.7, hi.y + 0.4, (lo.z + hi.z) / 2);
       m.userData.noPick = true;
       v.model.add(m);
       return m;

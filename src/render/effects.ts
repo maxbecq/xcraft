@@ -8,8 +8,8 @@ import type { Audio, Sfx } from '../audio';
 import { ABILITIES, DEFS, FLY_HEIGHT, KIT, MINOTAURE_ROI, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
-import { FP, TICK_RATE } from '../sim/fixed';
-import { type Entity, type Shot, type World, soars } from '../sim/world';
+import { FP, TICK_RATE, toFp } from '../sim/fixed';
+import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 
 const MAX_PARTICLES = 1200;
 /** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
@@ -130,6 +130,16 @@ export function deathChain(casts: readonly { kind: string; x: number; y: number 
   return chain;
 }
 
+/**
+ * Shots whose missile flies long enough to land well after its blow, which the simulation deals at the shot's tick:
+ * seconds of flight. Launched ahead instead, when the shooter's cooldown has as many ticks left as the flight lasts,
+ * at the target it will pick, following that target, so they land on the very tick of the blow (the user's report,
+ * 2026-12-02: the Yggdrasill protecteur's thorns struck after their damage). Render only.
+ */
+const AHEAD: Record<string, number> = { branche: 0.3, protecteur: 0.3, furieux: 0.5, elementaire: 0.3, golem: 0.6 };
+/** A missile in flight, as the lobs and the burrowing roots both are. */
+type Flying = { age: number; flight: number; to: Vector3; solid?: Object3D };
+
 /** Fire colours: Human scrap burns orange with black smoke, Isdaris plasma blue with pale smoke. */
 const FIRE = {
   human: { body: [0xff6a10, 0xff8c1a], core: 0xffd27a, tips: 0xc8261a, embers: [0xffb347, 0xff7a2a], smoke: [0x2a2522, 0x3d3631], glow: 0xff6a1f },
@@ -239,6 +249,12 @@ export class Effects {
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
   private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number }[] = [];
+  /** Volleys launched ahead (AHEAD), by shooter: its target, the tick of the blow, where the target stood last tick. */
+  private readonly ahead = new Map<number, { target: number; due: number; at: Vector3; items: Flying[] }>();
+  /** Seconds a tick lasts on screen (game speed included), measured; ticks since the last frame, and that frame's time. */
+  private tickLen = 1 / TICK_RATE;
+  private ticksSince = 0;
+  private sinceTick = 0;
   private roots: { obj: Object3D; age: number }[] = [];
   private readonly thornGeo = new ConeGeometry(0.1, 0.9, 5).rotateX(Math.PI / 2);
   private readonly thornMat = new MeshStandardMaterial({ color: 0x8a9a3a, emissive: 0x2a3a08, roughness: 0.7 });
@@ -337,6 +353,7 @@ export class Effects {
 
   /** Collects the effects of the tick that just ran. */
   collect(world: World, seen: (x: number, y: number) => boolean): void {
+    this.ticksSince++;
     const chain = deathChain(world.casts, world.shots);
     for (const s of world.shots) {
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
@@ -363,8 +380,10 @@ export class Effects {
         this.jets.set(s.id!, jet);
         continue;
       }
-      this.shot(s, world);
+      if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && FX_STYLE !== 'avant') this.shotAhead(s, world);
+      else this.shot(s, world);
     }
+    this.launchAhead(world, seen);
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
@@ -879,8 +898,9 @@ export class Effects {
       const seed = e.id * 7.31;
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
       const lvl = Math.max(0, Math.min(2, e.lvl - 1));
-      // Minotaure Roi (équilibreur 01/12): a crown of gold motes turning over its head (its body grown: render/units.ts).
-      if (roi) for (let i = 0; i < 7; i++) this.hold(this.tex.glow, i % 2 ? 0xffd860 : 0xfff4c0, onBody(t * 0.9 + (i / 7) * 6.28, 1.08, -r * 0.55), 0.12, 1, dt, true);
+      // Minotaure Roi (équilibreur 01/12): a crown of gold motes turning over its head (its body grown: render/units.ts),
+      // at 3.3, between its brow and its horn tips (the model stands 3.7 tall at the Roi's 1.18 scale).
+      if (roi) for (let i = 0; i < 8; i++) this.hold(this.tex.glow, i % 2 ? 0xffb020 : 0xffe060, onBody(t * 0.9 + (i / 8) * 6.28, 3.3 / tall, 0.05), 0.24, 1, dt, true);
       // Odin's war aura and Athéna's protection: runes of light turning slowly at their reach.
       if (runes && e.buildLeft === 0) {
         const R = e.type === 'odin' ? U.auraguerre.radius[lvl] : U.auraprotection.radius[lvl];
@@ -994,6 +1014,80 @@ export class Effects {
     const wx = x / FP;
     const wz = y / FP;
     return new Vector3(wx, heightAt(this.map, wx, wz) + lift, wz);
+  }
+
+  /** The missiles a shot's drawing puts in flight. */
+  private flying(draw: () => void): Flying[] {
+    const [l, b] = [this.lobs.length, this.burrows.length];
+    draw();
+    return [...this.lobs.slice(l), ...this.burrows.slice(b)];
+  }
+
+  /** Takes missiles out of the air. */
+  private ground(items: Flying[]): void {
+    const gone = new Set<Flying>(items);
+    this.lobs = this.lobs.filter((l) => !gone.has(l));
+    this.burrows = this.burrows.filter((b) => !gone.has(b));
+    for (const f of items) f.solid?.removeFromParent();
+  }
+
+  /**
+   * AHEAD: a shooter whose blow is a few ticks off launches its volley now, at the target the simulation will pick then
+   * (a defence: the one it was told to shoot, else the nearest enemy unit, as buildings.ts picks; a unit: its order's),
+   * timed to land on that tick; each tick the volleys follow their target, and one whose blow never came is taken away.
+   */
+  private launchAhead(world: World, seen: (x: number, y: number) => boolean): void {
+    for (const [id, p] of this.ahead) {
+      const t = world.entities.get(p.target);
+      if (world.tick > p.due + 1 || !t || t.hp <= 0) {
+        this.ground(p.items);
+        this.ahead.delete(id);
+        continue;
+      }
+      const at = this.at(t.x, t.y, 0.5 + (flies(t) ? FLY_HEIGHT : 0));
+      const shift = at.clone().sub(p.at);
+      for (const f of p.items) f.to.add(shift);
+      p.at = at;
+    }
+    for (const e of world.entities.values()) {
+      const lead = AHEAD[e.type];
+      if (lead === undefined || e.hp <= 0 || e.inside || e.buildLeft > 0 || e.cooldown <= 0 || this.ahead.has(e.id)) continue;
+      if (e.cooldown > Math.max(1, Math.round(lead / this.tickLen))) continue;
+      const a = world.weapon(e);
+      if (!a) continue;
+      const ok = (f?: Entity) => !!f && f.hp > 0 && !f.inside && world.gap(e, f) <= toFp(a.range);
+      let t: Entity | undefined;
+      if (e.def.kind === 'building') {
+        const f = e.focus ? world.entities.get(e.focus) : undefined;
+        t = ok(f) && world.sees(e.owner, f!) ? f : world.enemyNear(e, toFp(a.range), true);
+      } else {
+        const o = e.order;
+        const f = o && (o.kind === 'attack' || o.kind === 'attackMove') && o.target ? world.entities.get(o.target) : undefined;
+        t = ok(f) ? f : undefined;
+      }
+      if (!t || (!seen(e.x, e.y) && !seen(t.x, t.y))) continue;
+      const s: Shot = { x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) };
+      const items = this.flying(() => this.shot(s, world));
+      if (!items.length) continue;
+      // The last of the volley (a thorn waits its turn: age below 0) lands as the cooldown runs out.
+      const k = (e.cooldown * this.tickLen) / Math.max(...items.map((f) => f.flight - Math.min(0, f.age)));
+      for (const f of items) [f.age, f.flight] = [f.age * k, f.flight * k];
+      this.ahead.set(e.id, { target: t.id, due: world.tick + e.cooldown, at: this.at(t.x, t.y, 0.5 + (flies(t) ? FLY_HEIGHT : 0)), items });
+    }
+  }
+
+  /** The blow of an AHEAD shooter: its volley lands now if it flew at this target, else a quick one flies (unforeseen). */
+  private shotAhead(s: Shot, world: World): void {
+    const p = this.ahead.get(s.id!);
+    this.ahead.delete(s.id!);
+    const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0));
+    if (p && p.at.distanceTo(to) < 1.5) {
+      for (const f of p.items) [f.age, f.flight] = [Math.max(0, f.age), Math.max(1e-3, Math.min(f.flight, Math.max(0, f.age)))];
+      return;
+    }
+    if (p) this.ground(p.items);
+    // Unforeseen (a defence that waited for a foe to come in reach): its damage is dealt, so the volley is quick.
+    for (const f of this.flying(() => this.shot(s, world))) [f.age, f.flight] = [0, Math.min(f.flight, 0.12)];
   }
 
   private shot(s: Shot, world?: World): void {
@@ -1373,7 +1467,7 @@ export class Effects {
     for (let i = 0; i <= 8; i++) {
       const a = a0 + ((i / 8) - 0.5) * (Math.PI / 6);
       const tip = p.clone().add(new Vector3(Math.cos(a) * reach, 0, Math.sin(a) * reach));
-      this.streaks.spawn(i % 2 ? 0x8aff4a : 0xd8ffb0, p.clone().lerp(tip, 0.35), tip, 0.08, 0.15, 0.5, 0.07, 0.9);
+      this.streaks.spawn(i % 2 ? 0x8aff4a : 0xd8ffb0, p.clone().lerp(tip, 0.15), tip, 0, 0.35, 0, i % 2 ? 0.16 : 0.1, 0.85);
       if (i % 2) this.spawn(this.tex.glow, 0x6ae030, tip, new Vector3(0, -0.6, 0), 0.4, 0.12, 0.04, 0.9, 0, true);
     }
   }
@@ -1751,6 +1845,11 @@ export class Effects {
   }
 
   update(dt: number): void {
+    this.sinceTick += dt;
+    if (this.ticksSince) {
+      this.tickLen += (Math.min(0.25, this.sinceTick / this.ticksSince) - this.tickLen) * 0.1;
+      [this.sinceTick, this.ticksSince] = [0, 0];
+    }
     for (const jet of this.jets.values()) {
       jet.left -= dt;
       if (jet.left <= 0) this.jets.delete(jet.id);
