@@ -365,7 +365,8 @@ def artefacterie(p):
         cyl(p[m], 0.12, 0.04, (x, -0.86, 1.15), rot=(math.pi / 2, 0, 0), v=20)
     for k in range(3):
         box(p["gold"], (0.06, 0.02, 0.4), (-0.3 + k * 0.3, -0.72, 1.35), (0, math.radians(-20 + 20 * k), 0))
-    sheet(p["team"], 1, 1, lambda u, t: ((u - 0.5) * 0.6, -0.76, 1.95 - 0.5 * t), cuts=6, thick=0.02)
+    # narrower than the roof: its edges in the roof's gable flickered (z-fighting)
+    sheet(p["team"], 1, 1, lambda u, t: ((u - 0.5) * 0.58, -0.76, 1.95 - 0.5 * t), cuts=6, thick=0.02)
 
 
 def _elemental(p, core, flames, glow, z=0.6, h=1.0):

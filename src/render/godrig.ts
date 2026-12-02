@@ -33,6 +33,8 @@ export interface RigSpec {
   heavy?: boolean;
   /** Feet seen below the hem: a planted foot sweeps back exactly the ground covered, instead of a swing. */
   plant?: boolean;
+  /** A planted leg's widest angle off the vertical (rad, 0.45 by default): wider, longer steps at a slower pace. */
+  reach?: number;
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
@@ -65,7 +67,8 @@ export const RIGS: Record<string, RigSpec> = {
   // Their troops.
   // The marble and gold Nain (2026-11-29, recherches-visuelles/dieux/concepts/nain-marbre): shield on arm 0 (+x),
   // hammer on arm 1.
-  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
+  // Its feet planted (the user, 2026-11-29: it slid, its legs too slow for the ground it covered), stepping wide.
+  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.7, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.5, arms: [0.36, 1.3], armSwing: 0.25 },
   titan: { kind: 'walk', hip: 0.32, blend: 0.08, swing: 0.4, arms: [0.2, 1.3], heavy: true },
   immortel: { kind: 'walk', hip: 0.25, blend: 0.08, swing: 0.45, arms: [0.27, 1.05] },
@@ -315,9 +318,9 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   // A full cycle covers at most the model's stride, and turns at least once in 1.25 s (a slow god still steps).
   const stride = (s.stride ?? s.hip * (s.heavy ? 2.2 : 2.6)) * r.scale;
   let cycle = Math.min(stride, Math.max(0.05, r.speed) * (s.heavy ? 1.6 : 1.25));
-  // A planted foot sweeps STANCE * cycle / 2 each way: no further than a 0.45 rad leg, so a fast one steps quicker.
+  // A planted foot sweeps STANCE * cycle / 2 each way: no further than the leg's reach (0.45 rad by default), so a fast one steps quicker.
   const stance = s.kind === 'quad' ? 0.7 : STANCE;
-  if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(0.45)) / stance);
+  if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(s.reach ?? 0.45)) / stance);
   if (moved < 1) r.phase += (moved / cycle) * Math.PI * 2;
   const ph = r.phase;
   const swing = s.swing ?? 0.4;

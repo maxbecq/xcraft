@@ -171,7 +171,8 @@ def thor(p):
     box(p["granite"], (0.58, 0.33, 0.33), (hx, hy, top), bevel=0.22)
     for dx in (-0.31, 0.31):
         box(p["iron"], (0.05, 0.31, 0.31), (hx + dx, hy, top), bevel=0.35)
-        torus(p["gold"], 0.13, 0.012, (hx + dx * 1.05, hy, top), (0, math.pi / 2, 0))
+        # half out of the iron cap: barely proud of it, the ring's face flickered against the cap's (z-fighting)
+        torus(p["gold"], 0.13, 0.012, (hx + dx * 1.08, hy, top), (0, math.pi / 2, 0))
     for dx in (-0.2, 0.2):
         box(p["iron"], (0.05, 0.345, 0.345), (hx + dx, hy, top), bevel=0.4)
         for zz in (-0.13, 0.13):
