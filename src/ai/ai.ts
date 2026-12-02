@@ -697,7 +697,14 @@ export class AI {
     const dropAt = (e: Entity) => bases.reduce((a, b) => (dist(b.x, b.y, e.x, e.y) < dist(a.x, a.y, e.x, e.y) ? b : a), bases[0] ?? ctx.home);
     // The road the workers really take, not a straight line (a Fortin over the only ramp, off the line's middle).
     // From the worker too, when far from that base (sent from the main across a pass to the expansion's fields).
-    const guarded = (e: Entity, from?: Entity) => this.underFire(e) || this.exposedRoad(dropAt(e), e) || (!!from && dist(from.x, from.y, e.x, e.y) > 12 * FP && this.exposedRoad(from, e));
+    // The field's own share (under a gun, or its road from its base) is the same for every worker: asked once a thought,
+    // not once a worker and a field (backlog 152). The worker's share, its own road when far, is asked each time.
+    const held = new Map<number, boolean>();
+    const guarded = (e: Entity, from?: Entity) => {
+      let own = held.get(e.id);
+      if (own === undefined) held.set(e.id, (own = this.underFire(e) || this.exposedRoad(dropAt(e), e)));
+      return own || (!!from && dist(from.x, from.y, e.x, e.y) > 12 * FP && this.exposedRoad(from, e));
+    };
     for (const s of serfs) {
       // One mining a field under fire (the simulation moved it on to the next field when its own ran out) goes to a
       // safe one, if any.
@@ -2943,12 +2950,10 @@ export class AI {
   private closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean): Entity | undefined {
     const w = this.world;
     // The same pick as before: the nearest passing, the first in the entities' order between equals (a stable sort).
-    if (!bases.length) return [...w.entities.values()].filter((e) => e.type === 'minerai').sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y)).find(ok);
+    if (!bases.length) return [...w.listed().fields].sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y)).find(ok);
     const g = w.grid;
     const near: Entity[] = [];
-    for (const e of [...w.entities.values()]
-      .filter((e) => e.type === 'minerai' && e.amount > 0 && this.byBase(e, bases))
-      .sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y) || a.id - b.id))
+    for (const e of [...this.fieldsBy(bases)].sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y) || a.id - b.id))
       if (ok(e) && near.push(e) === FIELDS_WEIGHED) break;
     if (near.length < 2) return near[0];
     const [sx, sy] = g.nearestOpen(Math.floor(s.x / FP), Math.floor(s.y / FP), -1, [(g.width - 1) / 2, (g.height - 1) / 2]);
@@ -2956,13 +2961,49 @@ export class AI {
     let bestD = Infinity;
     for (const e of near) {
       const [fx, fy] = g.nearestOpen(Math.floor(e.x / FP), Math.floor(e.y / FP), -1, [sx, sy]);
-      const path = sx === fx && sy === fy ? [] : g.findPath(sx, sy, fx, fy);
-      // A road that ends short of the field (no way there) counts as none.
-      const d = sx === fx && sy === fy ? 0 : path.length && path[path.length - 1] === fy * g.width + fx ? path.length : Infinity;
+      const d = this.wayLength(sx, sy, fx, fy);
       if (d < bestD) [best, bestD] = [e, d];
     }
     return best;
   }
+
+  /**
+   * The fields with minerals left by one of these finished bases, in the entities' order: the same for every worker of
+   * a thought (the world does not move while the AI thinks), so listed once for it, not once a worker (backlog 152).
+   * `bases`: the very list, as tend hands it to each worker in turn.
+   */
+  private fieldsBy(bases: Entity[]): Entity[] {
+    if (this.byBases.tick !== this.world.tick || this.byBases.bases !== bases) this.byBases = { tick: this.world.tick, bases, fields: this.world.listed().fields.filter((e) => e.amount > 0 && this.byBase(e, bases)) };
+    return this.byBases.fields;
+  }
+  private byBases: { tick: number; bases: Entity[] | null; fields: Entity[] } = { tick: -1, bases: null, fields: [] };
+
+  /**
+   * How long the road is from a tile to another, in tiles; none (it ends short: no way there) is Infinity. Kept while
+   * the grid stays as it was (Grid.changes), as the roads to a building's site are (walkable): a worker standing idle
+   * asked for the same roads again at every thought, and a field out of reach cost a search over its whole region each
+   * time (3 ms, backlog 152). The answer is the one a new search would give.
+   */
+  private wayLength(sx: number, sy: number, fx: number, fy: number): number {
+    if (sx === fx && sy === fy) return 0;
+    const g = this.world.grid;
+    if (this.waysAt !== g.changes || this.ways.size > 50_000) {
+      this.waysAt = g.changes;
+      this.ways.clear();
+    }
+    const n = g.width * g.height;
+    const key = (sy * g.width + sx) * n + fy * g.width + fx;
+    let d = this.ways.get(key);
+    if (d === undefined) {
+      const path = g.findPath(sx, sy, fx, fy);
+      // A road that ends short of the field (no way there) counts as none.
+      d = path.length && path[path.length - 1] === fy * g.width + fx ? path.length : Infinity;
+      this.ways.set(key, d);
+    }
+    return d;
+  }
+  private readonly ways = new Map<number, number>();
+  private waysAt = -1;
 
   private nearest(from: Entity, test: (e: Entity) => boolean): Entity | undefined {
     let best: Entity | undefined;
