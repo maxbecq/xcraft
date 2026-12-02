@@ -35,6 +35,8 @@ export interface RigSpec {
   plant?: boolean;
   /** A planted leg's widest angle off the vertical (rad, 0.45 by default): wider, longer steps at a slower pace. */
   reach?: number;
+  /** A planted gait's share of the cycle a foot stays on the ground (0.6 by default): less, a run with both feet up between steps, its strides longer. */
+  stance?: number;
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
@@ -68,7 +70,10 @@ export const RIGS: Record<string, RigSpec> = {
   // The marble and gold Nain (2026-11-29, recherches-visuelles/dieux/concepts/nain-marbre): shield on arm 0 (+x),
   // hammer on arm 1.
   // Its feet planted (the user, 2026-11-29: it slid, its legs too slow for the ground it covered), stepping wide.
-  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.7, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
+  // Its short legs at 2.8 tiles/s stepped six times a second, tiny steps (the user, 2026-12-03: still sliding): it
+  // runs, both feet up between steps, each stride as long as the ground it covers. Then half that pace (the user,
+  // 2026-12-03), strides twice as long: each foot down a fifth of the cycle, bounding.
+  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.6, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.5, arms: [0.36, 1.3], armSwing: 0.25 },
   titan: { kind: 'walk', hip: 0.32, blend: 0.08, swing: 0.4, arms: [0.2, 1.3], heavy: true },
   immortel: { kind: 'walk', hip: 0.25, blend: 0.08, swing: 0.45, arms: [0.27, 1.05] },
@@ -319,7 +324,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   const stride = (s.stride ?? s.hip * (s.heavy ? 2.2 : 2.6)) * r.scale;
   let cycle = Math.min(stride, Math.max(0.05, r.speed) * (s.heavy ? 1.6 : 1.25));
   // A planted foot sweeps STANCE * cycle / 2 each way: no further than the leg's reach (0.45 rad by default), so a fast one steps quicker.
-  const stance = s.kind === 'quad' ? 0.7 : STANCE;
+  const stance = s.stance ?? (s.kind === 'quad' ? 0.7 : STANCE);
   if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(s.reach ?? 0.45)) / stance);
   if (moved < 1) r.phase += (moved / cycle) * Math.PI * 2;
   const ph = r.phase;
@@ -355,12 +360,35 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       // a walk's order: hind left, fore left, hind right, fore right.
       const reach = (stance * cycle) / 2 / (s.hip * r.scale);
       const order = s.kind === 'quad' ? [0.25, 0.75, 0, 0.5] : [0, 0.5];
+      // A run (its own `stance`): the hips drop as the planted leg leans, so that foot stays on the ground, and rise
+      // between steps; the swinging foot is lifted clear of the ground instead of grazing it.
+      let drop = 0;
+      let off = 1;
+      const lean: number[] = [];
       r.legs.forEach((l, i) => {
         const u = (((ph / (Math.PI * 2) + order[i]) % 1) + 1) % 1;
         const w = (u - stance) / (1 - stance);
         const f = u < stance ? 1 - (2 * u) / stance : -1 + 2 * w * w * (3 - 2 * w);
-        l.rotation.x = -Math.asin(Math.max(-1, Math.min(1, f * reach))) * k;
+        const a = Math.asin(Math.max(-1, Math.min(1, f * reach)));
+        l.rotation.x = -a * k;
+        lean.push(a);
+        if (!s.stance) return;
+        if (u < stance) drop = Math.max(drop, s.hip * (1 - Math.cos(a)));
+        else off = Math.min(off, w);
+        l.position.y = u < stance ? 0 : Math.sin(Math.PI * w) * s.hip * 0.3 * k;
       });
+      if (s.stance) {
+        const edge = s.hip * (1 - Math.sqrt(1 - reach * reach));
+        // Both feet up for (0.5 - stance) of the cycle: a hop, from the last foot's push-off to the next landing.
+        const hop = drop ? 0 : Math.sin((Math.PI * off * (1 - stance)) / (0.5 - stance)) * s.hip * 0.1;
+        lift(hips, r.rest[0], (drop ? -drop : -edge + hop) * k + breathe * s.hip * 0.008 * (1 - k));
+        // A sway in time with the steps: 1 with leg 0 (+x) halfway through its stance, -1 with leg 1. The chest leans
+        // over the planted foot, the hips tilt a little the other way, and the shoulders turn against the forward leg.
+        const side = Math.cos(ph - Math.PI * stance);
+        hips.rotation.z = side * 0.03 * k + bank * 0.3 * k;
+        torso.rotation.z = -side * 0.08 * k;
+        torso.rotation.y = ((lean[0] - lean[1]) / (2 * Math.asin(Math.min(1, reach)))) * 0.14 * k;
+      }
     } else if (s.kind === 'walk') {
       ease(r.legs[0], 'x', Math.sin(ph) * swing * k, 18);
       ease(r.legs[1], 'x', -Math.sin(ph) * swing * k, 18);
