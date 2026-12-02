@@ -54,8 +54,8 @@ export const Z_GLYPHS: Record<string, string> = {
   titane: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 8l4 2.3v4.6L12 17l-4-2.1v-4.6z',
   deploiement: 'M3 6l6 6-6 6M11 6l6 6-6 6M19 6v12',
   podsuperieur: 'M3 19h18M5 19v-4a7 7 0 0 1 14 0v4M12 2v6M9 5l3-3 3 3',
-  // Focus of the Laser lourd (équilibreur 01/12): three beams meeting on one target.
-  focus: 'M2 5l13 7M2 19l13-7M2 12h13M18 12a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  // Focus of the Laser lourd (équilibreur 01/12): parallel rays through a lens, drawn together onto one sharp point.
+  focus: 'M2 7h8M2 12h8M2 17h8M11 4c2 2.5 2 13.5 0 16-2-2.5-2-13.5 0-16zM12 7l8 5M12 17l8-5M12 12h8M20 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4',
   optimisationp: 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   rquadripode: 'M7 8h10v5H7zM7 13l-3 6M17 13l3 6M10 13l-1 6M14 13l1 6',
   rhexapode: 'M7 8h10v5H7zM7 13l-3 6M17 13l3 6M10 13l-1 6M14 13l1 6M7 10H2M17 10h5',
