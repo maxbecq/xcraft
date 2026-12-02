@@ -49,6 +49,8 @@ describe('Z, by Z.doc', () => {
     const serf = w.spawn('serf', 1, 33 * FP, 30 * FP);
     const hp = god.hp;
     w.hit(hexa, serf, a);
-    expect(hp - god.hp).toBe(a.vs![4] - (DEFS.thor as UnitDef).armor);
+    // Armour blocks 5 % a point, at least its value (équilibreur 01/12).
+    const armor = (DEFS.thor as UnitDef).armor;
+    expect(hp - god.hp).toBe(a.vs![4] - Math.max(armor, Math.floor((a.vs![4] * armor * 5) / 100)));
   });
 });
