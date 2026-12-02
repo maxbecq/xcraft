@@ -73,33 +73,59 @@ describe('what the ray under the cursor skips', () => {
 });
 
 describe('a god under the cursor', () => {
-  it('is caught by the unseen column over its body, not by its own meshes (0.9.213: no god could be clicked)', async () => {
-    const { godPick } = await import('../render/models');
+  // A god in the frame of render/models.ts: its body 1 wide and 3 tall, a wing out to x 1.75, its circle of ether on
+  // the ground 6 across; a camera looking down -z.
+  const scene = async (dwarfZ?: number) => {
+    const { godPick, silhouette } = await import('../render/models');
     const god = { id: 7, def: { kind: 'unit' } } as unknown as Entity;
+    const dwarf = { id: 8, def: { kind: 'unit' } } as unknown as Entity;
+    const body = new Group();
+    const torso = new Mesh(new BoxGeometry(1, 3, 1).translate(0, 1.5, 0), new MeshBasicMaterial({ name: 'gold' }));
+    const wing = new Mesh(new BoxGeometry(1, 0.5, 0.2).translate(1.25, 2, 0), new MeshBasicMaterial({ name: 'turq' }));
+    const circle = new Mesh(new BoxGeometry(6, 0.05, 6), new MeshBasicMaterial({ name: 'ether' }));
+    body.add(torso, wing, circle);
+    const box = silhouette(body);
     const root = new Group();
     root.userData.id = 7;
-    const body = new Group();
-    const cape = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
-    cape.position.x = 3;
-    body.add(cape);
     root.add(body);
-    godPick(body, 6, 4);
-    root.updateMatrixWorld(true);
+    godPick(body, box);
+    const roots = [root];
+    if (dwarfZ !== undefined) {
+      const d = new Group();
+      d.userData.id = 8;
+      d.add(new Mesh(new BoxGeometry(0.3, 0.6, 0.3).translate(0.3, 0.5, dwarfZ), new MeshBasicMaterial()));
+      roots.push(d);
+    }
+    for (const r of roots) r.updateMatrixWorld(true);
     const camera = new OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
-    camera.position.set(0, 1, 10);
+    camera.position.set(0, 0, 10);
     camera.updateMatrixWorld(true);
-    let at = new Vector2(0, 0);
     const input = bare({
       raycaster: new Raycaster(),
-      hooks: { camera: () => camera, roots: () => [root] },
-      world: { entities: new Map([[7, god]]) },
+      hooks: { camera: () => camera, roots: () => roots },
+      world: { entities: new Map([[7, god], [8, dwarf]]) },
       map: { width: 8 },
-      ndc: () => at,
       sees: () => true,
       caughtAt: () => undefined,
     });
-    expect(input.entityAt(0, 0)).toBe(god);
-    at = new Vector2(0.6, 0);
-    expect(input.entityAt(0, 0)).toBeUndefined();
+    const at = (x: number, y: number) => {
+      input.ndc = () => new Vector2(x / 5, y / 5);
+      return input.entityAt(0, 0);
+    };
+    return { box, at, god, dwarf };
+  };
+
+  it('is caught over its whole figure, wings included, not over its circle on the ground (0.9.213)', async () => {
+    const { box, at, god } = await scene();
+    expect(box.max.x).toBeCloseTo(1.75);
+    expect(box.min.x).toBeCloseTo(-0.5);
+    expect(at(0, 2)).toBe(god);
+    expect(at(1.6, 2)).toBe(god);
+    expect(at(2.5, 0.01)).toBeUndefined();
+  });
+
+  it('gives way to a smaller unit standing inside its box, not to one behind it', async () => {
+    expect((await scene(0.2)).at(0.3, 0.5)).toMatchObject({ id: 8 });
+    expect((await scene(-3)).at(0.3, 0.5)).toMatchObject({ id: 7 });
   });
 });
