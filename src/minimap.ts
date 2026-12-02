@@ -28,6 +28,11 @@ export class Minimap {
   /** Left-click hook (e.g. attack-move); return true to keep the camera still. */
   intercept: (x: number, y: number) => boolean = () => false;
 
+  /** Touch: called when a finger held still on this map opens the big one (true), and when it lifts (false). While
+   * open, the finger drags the view frame at `relay`'s scale, from where it was. */
+  onHold: ((open: boolean) => void) | null = null;
+  relay: Minimap | null = null;
+
   /** The player's fog of war as last drawn (0 never explored, 1 explored, 2 in sight). */
   private known?: Uint8Array;
 
@@ -78,8 +83,20 @@ export class Minimap {
     // Only a press that moved the camera drags it on: one that gave an order (right button, or a command armed) leaves
     // it where it is, however the pointer shakes before the release (a finger always does).
     let dragging = false;
+    // A finger held still this long (ms, within a few pixels) opens the big map; it then drags the view frame there.
+    const HOLD_MS = 400;
+    let hold = 0;
+    let held: { x: number; y: number; tx: number; tz: number } | null = null;
+    let down = { x: 0, y: 0 };
+    const release = () => {
+      clearTimeout(hold);
+      hold = 0;
+      if (held) this.onHold?.(false);
+      held = null;
+    };
     this.canvas.addEventListener('pointerdown', (e) => {
       dragging = false;
+      release();
       const p = point(e);
       if (e.button === 2) return this.onOrder(p.x, p.y);
       if (e.button !== 0 || this.intercept(p.x, p.y)) return;
@@ -90,11 +107,32 @@ export class Minimap {
       }
       dragging = true;
       move(e);
+      if (e.pointerType !== 'touch' || !this.onHold || !this.relay) return;
+      down = { x: e.clientX, y: e.clientY };
+      hold = window.setTimeout(() => {
+        hold = 0;
+        held = { x: e.clientX, y: e.clientY, tx: this.rig.target.x, tz: this.rig.target.z };
+        this.onHold?.(true);
+      }, HOLD_MS);
     });
     this.canvas.addEventListener('pointermove', (e) => {
-      if (dragging && e.buttons & 1) move(e);
+      if (hold && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) {
+        clearTimeout(hold); // it moved: a plain drag on this map
+        hold = 0;
+      }
+      if (!(dragging && e.buttons & 1)) return;
+      if (!held || !this.relay) return move(e);
+      // The finger's travel since the hold, as the same travel on the big map (as drawn), turned into tiles.
+      const big = this.relay;
+      const r = big.canvas.getBoundingClientRect();
+      const k = big.canvas.width / r.width;
+      const d = big.toMap.transformPoint(new DOMPoint((e.clientX - held.x) * k, (e.clientY - held.y) * k, 0, 0));
+      this.rig.lookAt(held.tx + d.x, held.tz + d.y);
     });
-    for (const type of ['pointerup', 'pointercancel']) this.canvas.addEventListener(type, () => (dragging = false));
+    for (const type of ['pointerup', 'pointercancel']) this.canvas.addEventListener(type, () => {
+      dragging = false;
+      release();
+    });
   }
 
   /** Redraws the ground darkened by the player's fog of war. */
