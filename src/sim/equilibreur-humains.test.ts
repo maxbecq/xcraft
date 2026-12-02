@@ -5,6 +5,9 @@ import { createMatch } from './setup';
 import type { World } from './world';
 import { noRegen } from './noregen';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 // The balancer's answer of 2026-11-22, section « 1. Humains »: followed to the letter.
 const humans = () => {
   const w = createMatch(['humains', 'z']);
@@ -168,7 +171,8 @@ describe('the balancer, Humains', () => {
     expect(foe.hp).toBe(foe.maxHp);
     for (let i = 0; i < 4; i++) w.step([]);
     expect(foe.hp).toBeLessThan(foe.maxHp);
-    expect(foe.maxHp - foe.hp).toBe(80 + w.researched(mine, { damage: 80, range: 99, cooldown: 0 }, 80) - (DEFS.legionnaire as UnitDef).armor); // 80 to the living (équilibreur 23/11)
+    const blow = 80 + w.researched(mine, { damage: 80, range: 99, cooldown: 0 }, 80);
+    expect(foe.maxHp - foe.hp).toBe(blow - blocked(blow, (DEFS.legionnaire as UnitDef).armor)); // 80 to the living (équilibreur 23/11)
     expect(far.hp).toBe(far.maxHp);
     expect(w.entities.has(mine.id)).toBe(false);
   });

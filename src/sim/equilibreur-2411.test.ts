@@ -7,6 +7,9 @@ import { FP, dist, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World } from './world';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 export const run = (w: World, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
 };
@@ -196,7 +199,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     foe.shield = 0;
     const hp = foe.hp;
     w.hurt(foe, 100);
-    expect(hp - foe.hp).toBe(110 - (DEFS.legionnaire as UnitDef).armor);
+    expect(hp - foe.hp).toBe(110 - blocked(110, (DEFS.legionnaire as UnitDef).armor));
   });
 
   it('a Drone protecteur takes 2 off every blow to its allies round it, itself too', () => {

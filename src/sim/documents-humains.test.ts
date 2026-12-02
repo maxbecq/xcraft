@@ -5,6 +5,9 @@ import { FP, ticks } from './fixed';
 import { World } from './world';
 import { noRegen } from './noregen';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 // The Humans' numbers as the 2010 sheet (and the mod, where it agrees) gives them.
 const at = (tx: number, ty: number) => [tx * FP + FP / 2, ty * FP + FP / 2] as const;
 const run = (w: World, s: number) => {
@@ -93,6 +96,6 @@ describe('Humans, by the 2010 sheet', () => {
     const [near, side] = [w.spawn('legionnaire', 1, ...at(40, 60)), w.spawn('legionnaire', 1, ...at(41, 61))];
     for (const t of [near, side]) Object.assign(t, { hp: 1000, maxHp: 1000 });
     w.mineTrigger(m);
-    expect([1000 - near.hp, 1000 - side.hp]).toEqual([160, 160].map((n) => n - d('legionnaire').armor)); // its armour since 01/12
+    expect([1000 - near.hp, 1000 - side.hp]).toEqual([160, 160].map((n) => n - blocked(n, d('legionnaire').armor))); // its armour since 01/12
   });
 });
