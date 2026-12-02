@@ -1653,10 +1653,15 @@ function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: Me
 const GOD_GLOW = 0.45;
 const GOD_VEIL = 0.4;
 /**
- * The Porte d'Asgaard, dimmer still (the user, 03/12: too showy, too many haloes): its ether at 0.4 more, its veils at
- * 0.35 more, its braziers' veils of flame gone (one draw less). Its shape untouched.
+ * The Porte d'Asgaard, dimmer still (the user, 03/12: too showy, too many haloes): its ether at 0.25 more, its veils at
+ * 0.35 more, its braziers' veils of flame gone (one draw less). Its near-white marble (0.81) in the sun passed the
+ * bloom's threshold (post.ts, 0.9) and haloed the whole Porte (the user, 03/12, v2): toned down and matte, as the
+ * Isdaris marble (0.9.173), and its gold's glint dulled. Its shape untouched.
  */
-const SOBER: Record<string, { glow: number; veil: number; drop: RegExp }> = { asgaard: { glow: 0.4, veil: 0.35, drop: /^sun_veil$/ } };
+type Sober = { glow: number; veil: number; drop: RegExp; tone: Record<string, [scale: number, roughness: number]> };
+const SOBER: Record<string, Sober> = {
+  asgaard: { glow: 0.25, veil: 0.35, drop: /^sun_veil$/, tone: { marble: [0.6, 0.9], marble2: [0.75, 0.9], gold: [0.8, 0.65] } },
+};
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
   const done = new Set<Material>();
@@ -1669,6 +1674,8 @@ function dimGodGlow(scene: Object3D, type: string): void {
       done.add(m);
       if (m.emissive.getHex() !== 0) m.emissiveIntensity *= GOD_GLOW * (sober?.glow ?? 1);
       if (m.transparent) m.opacity *= GOD_VEIL * (sober?.veil ?? 1);
+      const tone = sober?.tone[m.name];
+      if (tone) m.color.multiplyScalar(tone[0]), (m.roughness = tone[1]);
     }
   });
   for (const o of dropped) o.removeFromParent();
