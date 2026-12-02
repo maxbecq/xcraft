@@ -1445,14 +1445,24 @@ body.targeting.rallying canvas { cursor: var(--rally-cursor) !important; }
   body.touch:not(.alt) .prod-panel { left: 8px; right: auto; max-width: calc(100 * var(--vw) - 88px); }
   body.touch.gaucher:not(.alt) .prod-panel { left: 80px; } /* past the Machines' wider framed buttons */
 }
-/* Phones on their side (iPhone in landscape): the same column down the right edge, under the thumb, clear of the
-   screen's curve and the camera's island; the console is one row there, so the column runs lower. Icons only. */
+/* Phones on their side (iPhone in landscape): the same column down the right edge, under the thumb; the console is
+   one row there, so the column runs lower. Icons only, large: 52 px cells, 32 px drawn icons and the chips' pictures
+   filling theirs, above every camp's own lettering size (:root, as the Machines' LCD rules). iOS gives a safe area at
+   both sides on its side: only the camera island's side keeps it (main.ts sets island-left / island-right from the
+   screen's angle), so the column sits against the edge away from the island, and clear of it with « Gaucher ». */
+body.touch { --inset-l: env(safe-area-inset-left); --inset-r: env(safe-area-inset-right); }
+body.touch.island-left { --inset-r: 0px; }
+body.touch.island-right { --inset-l: 0px; }
 @media (orientation: landscape) and (max-height: 560px) {
-  body.touch:not(.alt) .tools { bottom: calc(104px + env(safe-area-inset-bottom)); }
-  body.touch:not(.alt) .tools .tool { display: inline-flex; align-items: center; justify-content: center; padding: 2px 6px; font-size: 26px; line-height: 1; }
+  body.touch:not(.alt) .tools { right: calc(4px + var(--inset-r)); bottom: calc(104px + env(safe-area-inset-bottom)); }
+  body.touch.gaucher:not(.alt) .tools { left: calc(4px + var(--inset-l)); right: auto; }
+  :root body.touch:not(.alt) .tools .tool { display: inline-flex; align-items: center; justify-content: center; padding: 2px; font-size: 32px; line-height: 1; }
+  :root body.touch:not(.alt) .tools :is(.tool, .chip) { width: 52px; height: 52px; min-width: 52px; min-height: 52px; }
+  :root body.touch:not(.alt) .tools .tool svg { width: 32px; height: 32px; }
+  :root body.touch:not(.alt) .tools .chip { font-size: 14px; }
   body.touch:not(.alt) .tools .tool span { display: none; }
-  body.touch:not(.alt) .prod-panel { left: calc(8px + env(safe-area-inset-left)); max-width: calc(100 * var(--vw) - 88px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
-  body.touch.gaucher:not(.alt) .prod-panel { left: calc(80px + env(safe-area-inset-left)); }
+  body.touch:not(.alt) .prod-panel { left: calc(8px + var(--inset-l)); max-width: calc(100 * var(--vw) - 96px - var(--inset-l) - var(--inset-r)); }
+  body.touch.gaucher:not(.alt) .prod-panel { left: calc(88px + var(--inset-l)); }
 }
 
 /* Chat between players online (game/chatbox.ts): lines over the minimap, at the left, a few seconds each; the line to
