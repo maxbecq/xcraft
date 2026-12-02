@@ -266,7 +266,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
 const NO_TEAM_RIM = new Set(['mastodonte']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
-const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
+// The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
+// 2026-12-03; with no rim, no line and no veil left, the room's reflections and the bloom alone showing nothing).
+const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain']);
 /** Models that keep their own paint, with no team colour: the Assimilateur's tank is painted its living green, and its
  * blue windows and lens stay blue (a fixed green over every blue part turned them green too). */
 const OWN_PAINT = new Set(['assimilateur']);
@@ -1115,7 +1117,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
         const isdaris = !!d && 'faction' in d && d.faction !== 'humains'; // Isdaris and Z
         const amount = type.startsWith('minerai') || type === 'puits' ? 0 : (d?.kind === 'unit' ? 0.35 : 1) * (isdaris ? 0.15 : 1);
-        const rim = d?.kind === 'unit' ? 0.45 : 0.22;
+        const rim = NO_RIM.has(type) ? 0 : d?.kind === 'unit' ? 0.45 : 0.22;
         // The Dieux's and the Isdaris units' plain parts merged before their materials get their shader hooks (a god
         // once rigged).
         const dieux = !!d && 'faction' in d && d.faction === 'dieux';
@@ -1674,7 +1676,8 @@ function mergeBlender(scene: Object3D, kind: string, amount: number, rim: number
   // see-through unit (a god under a Manteau).
   for (const side of new Set(meshes.map((o) => (o.material as Material).side))) {
     const part = meshes.filter((o) => (o.material as Material).side === side);
-    const one = oneSurface(part.map((o) => [o, into.clone().multiply(o.matrixWorld)]), `blender-${kind}`, (m) => ((m.userData.asParts = true), weather(m, amount), rimLight(m, rim)), true);
+    // Without a rim, a material of its own: the family's is shared, and lit at its edge.
+    const one = oneSurface(part.map((o) => [o, into.clone().multiply(o.matrixWorld)]), `blender-${kind}${rim ? '' : '-norim'}`, (m) => ((m.userData.asParts = true), weather(m, amount), rim && rimLight(m, rim)), true);
     if (!one) continue;
     for (const o of part) o.removeFromParent();
     scene.add(one);
