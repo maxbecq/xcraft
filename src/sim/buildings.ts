@@ -428,7 +428,7 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);
-      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
+      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride', 'coupuissant'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
       return;
     }
     this.deliver(b, type, kit);

@@ -146,13 +146,23 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
   } else if (name === 'voile') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
   } else if (name === 'rayonmort') {
-    // Every enemy unit Hadès sees, within his sight.
-    const seen = [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, e.x, e.y) <= toFp((e.def as UnitDef).sight));
-    if (!seen.length) return;
-    for (const t of seen) {
-      this.hit(e, t, { damage: ab.damage!, range: 99, cooldown: 0 });
-      this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
+    // A chain (équilibreur 01/12): the enemy unit nearest Hadès within his sight, then each time the one nearest the last
+    // victim within that victim's sight, none twice, up to 4, 6 or 8 by his level; it ends when there is none.
+    const hit = new Set<number>();
+    let from: Entity = e;
+    while (hit.size < ab.max!) {
+      const reach = toFp((from.def as UnitDef).sight);
+      const [fx, fy] = [from.x, from.y];
+      const next = [...this.entities.values()]
+        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, fx, fy) <= reach)
+        .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
+      if (!next) break;
+      hit.add(next.id);
+      this.hit(e, next, { damage: ab.damage!, range: 99, cooldown: 0 });
+      this.shots.push({ x1: fx, y1: fy, x2: next.x, y2: next.y, kind: 'ranged' });
+      from = next;
     }
+    if (!hit.size) return;
   } else if (name!.startsWith('forme')) {
     // Mutation: another form, its wounds kept; a flyer only lands on open ground.
     const into = FORMS[name!];

@@ -1,6 +1,6 @@
 /** Combat: weapons and their upgrades, target search, attacks, damage, regeneration. */
 import BALANCE from '../balance.json';
-import { type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
+import { type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { type Order, flies, type Entity, type World } from './world';
 
@@ -58,6 +58,11 @@ export function empower(this: World, u: Entity, type: string): void {
     u.maxHp += extra;
     u.hp += extra;
     if (type === 'auraputride' && u.boost === 0) u.speed = this.baseSpeed(u);
+  } else if (type === 'coupuissant' && u.type === 'minotaure' && u.def !== MINOTAURE_ROI) {
+    // Minotaure Roi (équilibreur 01/12): heavy infantry, +130 hp (the wounds kept), a harder blow.
+    u.def = MINOTAURE_ROI;
+    u.maxHp += U.minotaureRoi.hp;
+    u.hp += U.minotaureRoi.hp;
   } else if (type === 'boostgenetique' && u.type === 'creature') {
     u.maxHp += U.boost.hp;
     u.hp += U.boost.hp;
@@ -132,11 +137,14 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   return a && e.airborne ? aloft(a) : a;
 }
 
-/** A god's attack at a higher level: the same, harder (one object per attack and damage, not one per call). */
+/**
+ * A god's attack at a higher level: the same, harder (one object per attack and damage, not one per call). Its values by
+ * class (équilibreur 01/12, given at level 1) grow as its damage does, rounded down.
+ */
 const LEVELLED = new Map<Attack, Map<number, Attack>>();
 function levelled(a: Attack, damage: number): Attack {
   const by = LEVELLED.get(a) ?? LEVELLED.set(a, new Map()).get(a)!;
-  return by.get(damage) ?? by.set(damage, { ...a, damage }).get(damage)!;
+  return by.get(damage) ?? by.set(damage, { ...a, damage, vs: a.vs?.map((v) => Math.floor((v * damage) / a.damage)) }).get(damage)!;
 }
 
 /** Walking speed per tick out of any boost: a god's that of its level. */
@@ -571,10 +579,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   const U = BALANCE.rules.upgrades;
   const machine = t.def.kind === 'building' || !!(t.def as UnitDef).mechanical;
   const value = this.blow(e, t, a);
-  // Cri de guerre first, then Coup puissant and Seth, the Artefacterie's Force last (their rounding in this order).
+  // Cri de guerre first, then Seth, the Artefacterie's Force last (their rounding in this order).
   let damage = this.boost(e, value, false);
-  // Coup puissant: one blow in four, by a fixed draw on the tick and the attacker (the simulation has no randomness).
-  if (e.type === 'minotaure' && this.level(e.owner, 'coupuissant') && (Math.imul(this.tick + 1, 2654435761) ^ e.id) % 4 === 0) damage *= 2;
   // Seth (notice: he hits the weakest soldiers hard, to finish them cruelly): more against a unit under half its health.
   damage = this.boost(e, damage, true);
   // Z Laser lourd's Focus (équilibreur 01/12): +10 % a blow on the same target in a row, each socle its own count.
@@ -680,11 +686,12 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // level (the Tour shoots flyers).
   const chemical = CHEMICAL.includes(e.type) && this.level(e.owner, 'armeschimiques') > 0;
   const splash = chemical ? Math.max(a.splash ?? 0, U.chemicalSplash) : a.splash;
+  // The Baliste plasma's and the Drake's (équilibreur 01/12) hurt allies too, as the chemical weapons do.
+  const allies = chemical || a.allies;
   if (splash) {
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside) continue;
-      // The Baliste plasma's too (équilibreur 01/12).
-      if (chemical || a.allies ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
+      if (allies ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
       if (dist(o.x, o.y, t.x, t.y) <= toFp(splash)) this.hurt(o, idiv(this.aside(e, o, a), 2));
     }
   }

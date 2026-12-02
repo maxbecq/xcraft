@@ -43,7 +43,7 @@ export interface Attack {
   ground?: boolean;
   /** Area weapon: half damage to the enemy ground units within this radius (tiles) of the target. */
   splash?: number;
-  /** Its splash hurts allies too (the Baliste plasma, équilibreur 01/12). */
+  /** Its splash hurts allies too (the Baliste plasma and the Drake, équilibreur 01/12). */
   allies?: boolean;
   /** Z Jet sonique: also hurts every unit, friend or foe, between the shooter and its target. */
   line?: boolean;
@@ -500,7 +500,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Frigg (notice): she and the troops round her vanish from sight, long. */
   voile: { name: 'Voile de nuage', effect: 'Frigg et les troupes autour deviennent invisibles un long moment, même en s\'éloignant d\'elle.', hotkey: 'V', target: 'self', ...BALANCE.abilities.voile },
   /** Hadès (notice): a ray that splits to strike every enemy unit he sees. */
-  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon qui se divise et frappe chaque ennemi que voit Hadès.', hotkey: 'R', target: 'self', ...BALANCE.abilities.rayonmort },
+  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon qui rebondit d’ennemi en ennemi : 4, 6 ou 8 cibles selon le niveau de Hadès.', hotkey: 'R', target: 'self', ...BALANCE.abilities.rayonmort },
   /** Hadès (notice): travels under ground to the point. */
   voyage: { name: 'Voyage souterrain', effect: 'Hadès voyage sous terre jusqu\'au point visé.', hotkey: 'V', target: 'point', ...BALANCE.abilities.voyage },
   /** Hadès (notice): ghosts that cannot be hurt rise round him, for a while. */
@@ -860,8 +860,8 @@ const BASE: Record<string, object> = {
   /** Notice: summoned « faible et chétive », then turned into one of the four forms (XC.doc 2008: its figures). */
   elembase: { kind: 'unit', name: 'Élémentaire', radius: 0.35, abilities: ['formefeu', 'formeeau', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
   elementaire: { kind: 'unit', name: 'Élémentaire de feu', radius: 0.45, abilities: ['formeeau', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
-  /** Water form: an icy shot from afar. */
-  elemeau: { kind: 'unit', name: 'Élémentaire d’eau', radius: 0.45, abilities: ['formefeu', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
+  /** Water form: an icy shot from afar; flies, shoots only what is on the ground (équilibreur 01/12). */
+  elemeau: { kind: 'unit', name: 'Élémentaire d’eau', radius: 0.45, flying: true, abilities: ['formefeu', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
   /** Earth form: very slow, very hardy, blades against infantry. */
   elemterre: { kind: 'unit', name: 'Élémentaire de terre', radius: 0.5, abilities: ['formefeu', 'formeeau', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
   /** Air form: flies, very fast, strikes flyers only. */
@@ -917,8 +917,8 @@ const BASE: Record<string, object> = {
   ...upgrades('armor', 'Amélioration armure', 'A', undefined, 'dieux', 3, 'darmor'),
   celerite: research('Célérité naine', 'N', 'Les Nains bondissent sur un ennemi proche.', undefined, 'dieux'),
   // The rest of the Temple de vénération's research (notice); XC.doc: the god of the mythology needed.
-  coupuissant: { ...research('Coup puissant', 'U', 'Minotaures : un coup sur quatre fait double dégâts.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
-  peauroc: { ...research('Peau de roc', 'R', 'Sphinx : Forme de statue, lent et tirant moins vite, mais très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
+  coupuissant: { ...research('Minotaure Roi', 'U', 'Minotaures : infanterie lourde, +130 PV et une attaque plus forte.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
+  peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, lent et tirant moins vite, mais très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
   prescience: research("Prescience d'Yggdrasill", 'Y', 'Les Yggdrasill détectent les unités camouflées.', undefined, 'dieux'),
   drakegeant: research('Drake géant', 'G', 'Drakes : plus de vie, et ils transportent des unités dans leur gueule.', { odin: 1 }, 'dieux'),
   deracinement: research('Déracinement', 'E', 'Les Yggdrasill peuvent se déraciner et marcher ; ils ne combattent qu’une fois enracinés.', undefined, 'dieux'),
@@ -1065,6 +1065,12 @@ for (const [type, d] of Object.entries(DEFS)) {
   if (d.kind === 'unit' && !u.mechanical && u.regen === undefined && typeof R[u.faction] === 'number' && !(R.not as string[]).includes(type)) u.regen = R[u.faction] as number;
 }
 (DEFS.pod as BuildingDef).power =BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS.pod as BuildingDef).size / 2 : 0);
+/** Minotaure Roi (équilibreur 01/12): the Minotaure once researched, heavy infantry, more hit points, a harder blow. */
+export const MINOTAURE_ROI: UnitDef = (() => {
+  const d = DEFS.minotaure as UnitDef;
+  const K = BALANCE.rules.upgrades.minotaureRoi;
+  return { ...d, cls: 'BA', hp: d.hp + K.hp, attack: { ...d.attack!, damage: K.vs[0], vs: K.vs } };
+})();
 
 /** What a unit costs with its weapon (Z socles), or alone. */
 export function withKit(def: { cost: Cost }, weapon?: string): Cost {
@@ -1081,7 +1087,7 @@ export const HQ_MINERAL_GAP = 3;
 
 export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod' };
 /** Size of those stand-in models against the original's. */
-export const LOOK_SCALE: Record<string, number> = { belluaire: 1.3, ankylosaure: 1.35, creaturium: 1.3, elembase: 0.7, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15 };
+export const LOOK_SCALE: Record<string, number> = { belluaire: 1.3, ankylosaure: 1.35, creaturium: 1.3, elembase: 0.7, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15, minotaure: 0.85 };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;

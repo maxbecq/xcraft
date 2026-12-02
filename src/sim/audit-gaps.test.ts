@@ -236,12 +236,13 @@ describe('audit gaps', () => {
     expect(ghost.dealt).toBeGreaterThanOrEqual(BALANCE.rules.upgrades.fantomeDamage);
   });
 
-  it('Frigg and the Élémentaire d\'eau walk on the ground (équilibreur 2026-11-22) and are hit as ground units', () => {
+  it('Frigg walks on the ground (équilibreur 2026-11-22) and is hit as a ground unit; the Élémentaire d\'eau flies since 01/12', () => {
     const w = createMatch(['dieux', 'humains']);
     const frigg = w.spawn('frigg', 0, 30 * FP, 30 * FP);
     const eau = w.spawn('elemeau', 0, 32 * FP, 30 * FP);
     const brute = w.spawn('legionnaire', 1, 31 * FP, 31 * FP);
-    for (const u of [frigg, eau]) {
+    expect(flies(eau)).toBe(true);
+    for (const u of [frigg]) {
       expect(soars(u)).toBe(false);
       expect(flies(u)).toBe(false);
       expect(reaches(w.weapon(brute)!, flies(u))).toBe(true);

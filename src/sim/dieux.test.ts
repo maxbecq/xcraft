@@ -308,7 +308,7 @@ describe('Dieux', () => {
     const dummy = w.spawn('grenier', 1, 60 * FP, 62 * FP);
     const before = dummy.hp;
     w.hit(thor, dummy, (DEFS.thor as UnitDef).attack!);
-    const plain = (DEFS.thor as UnitDef).attack!.damage;
+    const plain = (DEFS.thor as UnitDef).attack!.vs![4]; // against a building (S)
     const blow = plain + Math.trunc((plain * 2 * BALANCE.rules.upgrades.artefacts.force) / 100);
     expect(before - dummy.hp).toBe(blow - blocked(blow, (DEFS.grenier as BuildingDef).armor));
   });
@@ -354,7 +354,7 @@ describe('Dieux', () => {
     up.peauroc = 1;
     w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
     expect(w.armorBonus(sphinx)).toBe(bare + BALANCE.rules.upgrades.statue.armor);
-    // Coup puissant: some blows double.
+    // Minotaure Roi (ex Coup puissant, équilibreur 01/12): no blow doubles any more.
     up.coupuissant = 1;
     const mino = w.spawn('minotaure', 0, 50 * FP, 30 * FP);
     const dummy = w.spawn('grenier', 1, 50 * FP, 32 * FP);
@@ -365,7 +365,7 @@ describe('Dieux', () => {
       blows.add(before - dummy.hp);
       w.step([]);
     }
-    expect(blows.size).toBe(2);
+    expect(blows.size).toBe(1);
     // Drake géant and Aura putride, on those standing and to come.
     const drake = w.spawn('drake', 0, 60 * FP, 50 * FP);
     up.drakegeant = 1;
@@ -452,7 +452,7 @@ describe('Dieux', () => {
     expect(thor.charged).toBeGreaterThan(0);
     w.step([{ player: 0, kind: 'attack', ids: [thor.id], x: dummy.x, y: dummy.y, target: dummy.id }]);
     run(w, 3);
-    expect(before - dummy.hp).toBeGreaterThanOrEqual(2 * (DEFS.thor as UnitDef).attack!.damage - 10);
+    expect(before - dummy.hp).toBeGreaterThanOrEqual(2 * (DEFS.thor as UnitDef).attack!.vs![4] - 10); // against a building (S)
     expect(thor.charged).toBe(0);
 
     const seth = Object.assign(w.spawn('seth', 0, 50 * FP, 50 * FP), { mana: 1 << 30 });
@@ -542,7 +542,8 @@ describe('Élémentaire (notice: « faible et chétive »)', () => {
     const base = w.spawn('elembase', 0, 50 * FP, 30 * FP);
     // XC.doc 2008: 200 PV, 12 in melee, weaker than any of its forms.
     expect(base.maxHp).toBe(200);
-    for (const f of ['elementaire', 'elemeau', 'elemterre']) expect((DEFS[f] as UnitDef).attack!.damage).toBeGreaterThanOrEqual(12);
+    for (const f of ['elemeau', 'elemterre']) expect((DEFS[f] as UnitDef).attack!.damage).toBeGreaterThanOrEqual(12);
+    expect((DEFS.elementaire as UnitDef).attack!.damage).toBe(11); // the fire form, from afar (équilibreur 01/12)
     w.step([{ player: 0, kind: 'ability', ids: [base.id], name: 'formeair' }]);
     expect(base.type).toBe('elemair');
     const a = w.spawn('elembase', 0, 60 * FP, 30 * FP);
