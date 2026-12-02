@@ -2,8 +2,9 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial, ConeGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
@@ -556,6 +557,9 @@ export class EntityRenderer {
     // A turret (the Char Pégase's, tools/meshy/pegaseparts.py): its cannon's mouth.
     const turret = v?.model.getObjectByName('zturret');
     if (turret && Array.isArray(turret.userData.tip)) return turret.localToWorld(new Vector3().fromArray(turret.userData.tip as number[]));
+    // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye.
+    const tip = v && STAFF_TIPS[v.type];
+    if (tip) return v.model.localToWorld(new Vector3(...tip));
     const held = v?.model.getObjectByName('held');
     if (held && typeof held.userData.tip === 'number') return held.localToWorld(new Vector3(0, 0, held.userData.tip));
     return v?.mixer ? v.model.getObjectByName('RightHand')?.getWorldPosition(new Vector3()) : undefined;
@@ -1122,7 +1126,21 @@ export class EntityRenderer {
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
       // Minotaure Roi (équilibreur 01/12): a heavier body, grown a size over its kin.
-      if (e.type === 'minotaure') v.root.scale.setScalar(e.def === MINOTAURE_ROI ? 1.18 : 1);
+      if (e.type === 'minotaure') {
+        const roi = e.def === MINOTAURE_ROI;
+        v.root.scale.setScalar(roi ? 1.18 : 1);
+        // And a crown of gold on its head (the user's ask, 2026-12-02: a real crown, not a garland of lights).
+        let crown = v.model.getObjectByName('crown');
+        if (roi && !crown) {
+          crown = new Mesh(CROWN, CROWN_GOLD);
+          crown.name = 'crown';
+          crown.position.set(...CROWN_AT);
+          crown.scale.setScalar(1.4);
+          crown.userData.noPick = true;
+          v.model.add(crown);
+        }
+        if (crown) crown.visible = roi;
+      }
       // Bouclier de plasma (the user's ask, 2026-12-01): the building shut in a case of glass while it lasts, in over
       // 0.3 s, its rim whitening in its last 0.6 s and gone in 0.5 s.
       if (e.def.kind === 'building' && (e.phased > 0 || v.model.userData.glass)) {
@@ -2424,6 +2442,28 @@ const EXT_LOOKS: Record<string, [number, number]> = {
   autel: [1, 0xff7ab8], pyramide: [0, 0xffd060], observatoire: [2, 0x5ae0ff],
   relais: [1, 0xff5a5a], porte: [2, 0xc08aff], concentrateur: [0, 0x5ae0ff],
 };
+
+/** Staff heads in a static model's own frame: Hadès's, his Rayon de mort leaves it (the user's ask, 2026-12-02). */
+const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [1.12, 5.3, 0.43] };
+
+/**
+ * The Minotaure Roi's crown, one mesh: a gold band, seven points round its rim each with a bead on top, and a jewel
+ * before; where it sits on the model's head, between the horns (its own frame).
+ */
+const CROWN = (() => {
+  const parts: BufferGeometry[] = [new CylinderGeometry(0.3, 0.27, 0.16, 16, 1, true)];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2;
+    const [x, z] = [Math.cos(a) * 0.29, Math.sin(a) * 0.29];
+    parts.push(new ConeGeometry(0.065, 0.24, 4).translate(x, 0.2, z));
+    parts.push(new SphereGeometry(0.04, 6, 4).translate(x, 0.34, z));
+  }
+  parts.push(new OctahedronGeometry(0.07).translate(0, 0, 0.3));
+  // Merged with the same attributes: the band's and the beads' uvs dropped where some lack them.
+  return mergeGeometries(parts.map((g) => (g.deleteAttribute('uv'), g.index ? g.toNonIndexed() : g)));
+})();
+const CROWN_GOLD = new MeshStandardMaterial({ color: 0xffc23a, emissive: 0x6a4000, metalness: 0.85, roughness: 0.3, side: DoubleSide });
+const CROWN_AT: [number, number, number] = [0.05, 2.9, 0];
 
 const TOP = new Box3();
 /** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */

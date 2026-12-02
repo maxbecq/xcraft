@@ -1,4 +1,4 @@
-import { AdditiveBlending, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type Scene, ShaderMaterial, Color } from 'three';
+import { AdditiveBlending, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type Scene, ShaderMaterial, Color, SphereGeometry } from 'three';
 import BALANCE from '../balance.json';
 import { ABILITIES, FLY_HEIGHT } from '../data';
 import { type GameMap, heightAt } from '../map';
@@ -33,21 +33,34 @@ export function marksOf(e: Entity): Mark[] {
 }
 
 /** Zones that last on the ground: their centre, reach (tiles) and colour. */
-function zones(world: World, seen: (x: number, y: number) => boolean, alpha: number, put: (x: number, z: number, r: number, color: number) => void): void {
+function zones(world: World, seen: (x: number, y: number) => boolean, put: (x: number, z: number, r: number, color: number) => void): void {
   for (const z of world.clouds) if (z.hits > 0 && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.r / FP, 0x8aff4a);
   // Zones revealed for a while (Observation céleste, balises, Observatoire…): their reach in tiles, the Forge's by default.
   for (const z of world.scans) if (z.left > 0 && world.players[z.owner]?.faction !== 'isdaris' && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.radius ?? BALANCE.rules.observation.radius, 0xfff0c0);
   for (const e of world.entities.values()) {
     if (e.hp <= 0 || !seen(e.x, e.y)) continue;
     if (e.gravity > 0) put(e.x / FP, e.y / FP, BALANCE.abilities.gravite.radius, 0xa07aff);
-    if (e.inside) continue;
-    // Équilibreur 01/12, seen by all: the Drone protecteur's zone, and the Feu circulaire's round a Baliste plasma or a
-    // Chasseur Discobole (1.5 from its edge, as the sim measures it); their motes are Effects.isSpells'.
-    const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
-    if (e.type === 'droneprotecteur') put(x, z, ABILITIES.protection.radius!, 0x8fd8ff);
-    else if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0) put(x, z, e.radius / FP + ABILITIES.feucirculaire.radius!, 0xff6a20);
   }
 }
+
+/**
+ * Équilibreur 01/12, seen by all: the Drone protecteur's zone (a dome of hologram, the user's pick 2026-12-02), and the
+ * Feu circulaire's round a Baliste plasma or a Chasseur Discobole (1.5 from its edge, as the sim measures it: a crown of
+ * flames, the same day); their centre and reach (tiles).
+ */
+function auras(world: World, seen: (x: number, y: number) => boolean, alpha: number, dome: (x: number, z: number, r: number) => void, fire: (x: number, z: number, r: number, seed: number) => void): void {
+  for (const e of world.entities.values()) {
+    if (e.hp <= 0 || e.inside || !seen(e.x, e.y)) continue;
+    const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
+    if (e.type === 'droneprotecteur') dome(x, z, ABILITIES.protection.radius!);
+    else if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0) fire(x, z, e.radius / FP + ABILITIES.feucirculaire.radius!, e.id);
+  }
+}
+
+const MAX_FLAMES = 1500;
+/** Flames round a Feu circulaire: one every this many tiles of its rim. */
+const FLAME_GAP = 0.5;
+const MAX_DOMES = 60;
 
 const MAX_RINGS = 600;
 const MAX_SHELLS = 300;
@@ -65,6 +78,9 @@ export class Marks {
   private readonly ringLook: InstancedBufferAttribute;
   private readonly ringShape: InstancedBufferAttribute;
   private readonly shellLook: InstancedBufferAttribute;
+  private readonly flames: InstancedMesh;
+  private readonly flameLook: InstancedBufferAttribute;
+  private readonly domes: InstancedMesh;
   private readonly m = new Matrix4();
   private readonly c = new Color();
   private readonly time = { value: 0 };
@@ -155,7 +171,109 @@ export class Marks {
       }),
       MAX_SHELLS,
     );
-    for (const mesh of [this.rings, this.shells]) {
+    // Flames: upright quads turned to the camera, each a tongue of fire drawn in the shader (rising noise in a teardrop),
+    // flickering on its own seed. One draw call for all of them.
+    const quad = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
+    this.flameLook = new InstancedBufferAttribute(new Float32Array(MAX_FLAMES * 4), 4).setUsage(DynamicDrawUsage);
+    quad.setAttribute('aFlame', this.flameLook);
+    this.flames = new InstancedMesh(
+      quad,
+      new ShaderMaterial({
+        uniforms: { time: this.time },
+        transparent: true,
+        depthWrite: false,
+        vertexShader: /* glsl */ `
+          uniform float time;
+          attribute vec4 aFlame; // seed, height, width, strength
+          varying vec2 vUv;
+          varying vec2 vSeed;
+          void main() {
+            vUv = vec2(position.x, position.y);
+            vSeed = aFlame.xw;
+            vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+            vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
+            float h = aFlame.y * (0.8 + 0.25 * sin(time * 7.0 + aFlame.x * 13.0) + 0.12 * sin(time * 11.3 + aFlame.x * 5.0));
+            // The tip sways: more the higher on the tongue.
+            float sway = 0.12 * position.y * position.y * sin(time * 4.0 + aFlame.x * 9.0);
+            vec3 p = base + right * (position.x * aFlame.z + sway) + vec3(0.0, position.y * h, 0.0);
+            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float time;
+          varying vec2 vUv;
+          varying vec2 vSeed;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
+          void main() {
+            float y = vUv.y;
+            // Noise rising through the tongue, two octaves.
+            vec2 q = vec2(vUv.x * 3.0 + vSeed.x * 7.0, y * 2.2 - time * 2.6 + vSeed.x * 3.0);
+            float n = noise(q) * 0.65 + noise(q * 2.3 + 4.0) * 0.35;
+            // A teardrop, narrowing to the tip, its edge eaten by the noise more as it rises.
+            float width = 0.5 * (1.0 - y) * (0.55 + 0.45 * smoothstep(0.0, 0.25, y));
+            float body = width - abs(vUv.x) - (n - 0.5) * 0.35 * (0.3 + y);
+            float k = smoothstep(0.0, 0.12, body) * smoothstep(1.0, 0.55, y + (n - 0.5) * 0.3);
+            if (k <= 0.001) discard;
+            // White-yellow at the heart and foot, orange, red at the edges and the tips.
+            float heat = clamp(body * 2.2 + (1.0 - y) * 0.25, 0.0, 1.0);
+            vec3 col = mix(vec3(0.75, 0.1, 0.02), vec3(1.0, 0.42, 0.04), smoothstep(0.05, 0.45, heat));
+            col = mix(col, vec3(1.0, 0.78, 0.3), smoothstep(0.65, 1.0, heat));
+            // Drawn over the ground, not added to it: the sand would wash it pale.
+            gl_FragColor = vec4(col * 1.25, k * vSeed.y);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+      MAX_FLAMES,
+    );
+    // The Drone protecteur's dome: a half sphere of hologram, a bright rim where it turns away (fresnel), scan lines
+    // climbing it, a band sweeping up, a light flicker. One draw call for all of them.
+    const half = new SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+    this.domes = new InstancedMesh(
+      half,
+      new ShaderMaterial({
+        uniforms: { time: this.time },
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        blending: AdditiveBlending,
+        vertexShader: /* glsl */ `
+          varying vec3 vN;
+          varying float vH;
+          varying float vY;
+          void main() {
+            vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+            vN = normalize((viewMatrix * modelMatrix * instanceMatrix * vec4(normal, 0.0)).xyz);
+            vH = position.y;
+            vY = world.y;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float time;
+          varying vec3 vN;
+          varying float vH;
+          varying float vY;
+          void main() {
+            vec3 n = normalize(vN);
+            float rim = pow(1.0 - abs(n.z), 2.2);
+            float lines = smoothstep(0.75, 1.0, sin(vY * 22.0 - time * 3.0) * 0.5 + 0.5) * 0.25;
+            float sweep = exp(-pow((vH - fract(time * 0.35)) * 9.0, 2.0)) * 0.45;
+            float foot = smoothstep(0.12, 0.0, vH) * 0.5;
+            float flicker = 0.88 + 0.12 * sin(time * 31.0) * sin(time * 7.3);
+            float back = gl_FrontFacing ? 1.0 : 0.45;
+            float k = (0.04 + 0.55 * rim + lines + sweep + foot) * flicker * back * 0.55;
+            gl_FragColor = vec4(vec3(0.3, 0.8, 1.0) * k, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+      MAX_DOMES,
+    );
+    for (const mesh of [this.rings, this.shells, this.flames, this.domes]) {
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.renderOrder = 2;
@@ -178,7 +296,36 @@ export class Marks {
       this.ringShape.setXYZW(rings, edge, fill, dashes, phase);
       rings++;
     };
-    zones(world, seen, alpha, (x, z, r, color) => ring(x, heightAt(this.map, x, z) + 0.06, z, r, color, 0.9, Math.min(0.5, 0.18 / r), 0.12, Math.round(r * 3), 0));
+    zones(world, seen, (x, z, r, color) => ring(x, heightAt(this.map, x, z) + 0.06, z, r, color, 0.9, Math.min(0.5, 0.18 / r), 0.12, Math.round(r * 3), 0));
+    let flames = 0;
+    let domes = 0;
+    auras(
+      world,
+      seen,
+      alpha,
+      (x, z, r) => {
+        if (domes >= MAX_DOMES) return;
+        // Low, so the fight inside stays in sight; a thin ring at its foot, read from straight above.
+        this.m.makeScale(r, r * 0.55, r).setPosition(x, heightAt(this.map, x, z), z);
+        this.domes.setMatrixAt(domes++, this.m);
+        ring(x, heightAt(this.map, x, z) + 0.06, z, r, 0x8fd8ff, 0.6, Math.min(0.5, 0.12 / r), 0.05, 0, 0);
+      },
+      (x, z, r, seed) => {
+        const n = Math.max(8, Math.round((Math.PI * 2 * r) / FLAME_GAP));
+        for (let i = 0; i < n && flames < MAX_FLAMES; i++) {
+          const a = (i / n) * Math.PI * 2 + seed;
+          const [fx, fz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
+          const s = (seed * 7.13 + i * 1.618) % 1;
+          this.m.makeTranslation(fx, heightAt(this.map, fx, fz) - 0.02, fz);
+          this.flames.setMatrixAt(flames, this.m);
+          this.flameLook.setXYZW(flames++, s, 0.8 + 0.45 * ((i * 0.37) % 1), 0.7, 0.9);
+        }
+      },
+    );
+    this.flames.count = flames;
+    this.domes.count = domes;
+    if (flames) this.flameLook.needsUpdate = this.flames.instanceMatrix.needsUpdate = true;
+    if (domes) this.domes.instanceMatrix.needsUpdate = true;
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || e.inside || e.hp <= 0) continue;
       // Canon IEM: a translucent green shell round what it took, while it holds it (the user's pick, 2026-11-23).
