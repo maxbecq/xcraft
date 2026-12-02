@@ -108,6 +108,7 @@ export function evolved(this: World, e: Entity): void {
 export function rangeBonus(this: World, e: Entity, t?: Entity): number {
   if (e.type === 'ankylosaure' && t?.def.kind === 'building' && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetRange;
   if (e.type === 'baliste' && this.level(e.owner, 'canonlourd')) return BALANCE.rules.upgrades.canonlourdRange;
+  if (e.type === 'archer' && this.level(e.owner, 'archerscomposites')) return BALANCE.rules.upgrades.archersComposites.range;
   return e.type === 'auxiliaire' ? this.level(e.owner, 'canonsscies') : 0;
 }
 
@@ -148,11 +149,13 @@ export function baseSpeed(this: World, e: Entity): number {
   const assault = e.type === 'scarabee' && e.owner >= 0 && this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeSpeed : 0;
   // Boost génétique: the Créature at 3.1 (équilibreur 24/11).
   const genetic = e.type === 'creature' && e.owner >= 0 && this.level(e.owner, 'boostgenetique') ? BALANCE.rules.upgrades.boost.speed : e.type === 'immortel' && e.owner >= 0 && this.level(e.owner, 'auraputride') ? BALANCE.rules.upgrades.auraputride.speed : 0;
+  // Archers composites (équilibreur 01/12): +0.2.
+  const composite = e.type === 'archer' && e.owner >= 0 && this.level(e.owner, 'archerscomposites') ? BALANCE.rules.upgrades.archersComposites.speed : 0;
   const fast = e.arts.filter((a) => a === 'artvitesse').length * BALANCE.rules.upgrades.artefacts.vitesse;
   const stone = (e.statue > 0 ? BALANCE.rules.upgrades.statue.speed : 100) * (e.chill > 0 ? 100 - BALANCE.rules.upgrades.glace.slow : 100) * this.paceOf(e)[0] / 10000;
   // The Char Pégase in the air (the balancer, 2026-11-22): 2.4.
   const air = e.airborne && e.type === 'pegase' ? BALANCE.rules.upgrades.pegaseAir.speed : 0;
-  return speedPerTick(((mega ? d.speed + BALANCE.rules.z.megaEspion.speed : air ? air : d.levels ? d.levels.speed[e.lvl - 1] : e.tier > 1 ? d.tiers![e.tier - 2].speed : d.speed + assault + genetic) * (100 + fast) * stone) / 10000);
+  return speedPerTick(((mega ? d.speed + BALANCE.rules.z.megaEspion.speed : air ? air : d.levels ? d.levels.speed[e.lvl - 1] : e.tier > 1 ? d.tiers![e.tier - 2].speed : d.speed + assault + genetic + composite) * (100 + fast) * stone) / 10000);
 }
 
 /** A god goes up a level: more hp (its wounds kept), armour, damage and speed (armour and damage are read at their use). */
@@ -200,6 +203,11 @@ export function pulse(this: World, e: Entity): void {
       taken += before - Math.max(0, t.hp);
     }
     e.hp = Math.min(e.maxHp, e.hp + taken);
+  }
+  // Feu circulaire (équilibreur 01/12): a lasting zone round the Baliste plasma and the Chasseur Discobole.
+  if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && this.level(e.owner, 'feucirculaire')) {
+    const F = ABILITIES.feucirculaire;
+    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && this.gap(e, t) <= toFp(F.radius!)) this.hurt(t, F.damage!);
   }
   if (e.statue > 0) e.hp = Math.min(e.maxHp, e.hp + U.statue.regen);
   if (e.type === 'jormungandr' && e.abilityCd === 0) {
@@ -292,14 +300,16 @@ export function regenerate(this: World, e: Entity): void {
  */
 export function rechargeShields(this: World, e: Entity): void {
   const ab = ABILITIES.rechargebouclier;
+  // The Voyageur's reach is its own (équilibreur 01/12), the Réserve psy's the ability's.
+  const range = e.type === 'voyageur' ? BALANCE.abilities.rechargebouclier.voyageurRange : ab.range!;
   // Switched off by its button (équilibreur 24/11: on by default).
   if (!(e.def as BuildingDef).shieldCharge || e.autoOff || e.hp <= 0 || e.buildLeft > 0 || e.inside || e.mana < toFp(ab.mana!) || (e.spellCd.rechargebouclier ?? 0) > this.tick) return;
   let best: Entity | undefined;
   // Outside the units' turn there is no index of who is where (it is made after this): only what carries a shield is
   // gone through, not every entity, once a tick for each Réserve psy and Voyageur ready to give. The pick does not
   // depend on the order they come in (the most drained, the oldest of two as drained).
-  for (const t of this.cells ? this.around(e.x, e.y, toFp(ab.range! + 3)) : this.listed().shielded) {
-    if (t === e || t.owner !== e.owner || t.hp <= 0 || t.inside || t.shield >= t.maxShield || this.gap(e, t) > toFp(ab.range!)) continue;
+  for (const t of this.cells ? this.around(e.x, e.y, toFp(range + 3)) : this.listed().shielded) {
+    if (t === e || t.owner !== e.owner || t.hp <= 0 || t.inside || t.shield >= t.maxShield || this.gap(e, t) > toFp(range)) continue;
     if (t.def.kind === 'building' && t.buildLeft > 0) continue;
     if (!best || t.maxShield - t.shield > best.maxShield - best.shield || (t.maxShield - t.shield === best.maxShield - best.shield && t.id < best.id)) best = t;
   }
@@ -659,7 +669,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   if (splash) {
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside) continue;
-      if (chemical ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
+      // The Baliste plasma's too (équilibreur 01/12).
+      if (chemical || a.allies ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
       if (dist(o.x, o.y, t.x, t.y) <= toFp(splash)) this.hurt(o, idiv(this.aside(e, o, a), 2));
     }
   }

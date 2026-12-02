@@ -16,7 +16,7 @@ const SIGNS: Record<GameEvent['kind'], string> = {
 /** Isdaris: « Matérialisation prête » the tick one of the player's Obélisques comes off its rest, once for all of
  * them ready that tick (the simulation says nothing then). */
 export function materialisationReady(w: World, player: number): GameEvent[] {
-  const ready = [...w.entities.values()].some((e) => e.owner === player && e.def.kind === 'building' && (e.def as BuildingDef).builds && e.spellCd.materialisation === w.tick);
+  const ready = [...w.entities.values()].some((e) => e.owner === player && e.def.kind === 'building' && (e.def as BuildingDef).builds && w.matSlots(e).some((k) => e.spellCd[k] === w.tick));
   return ready ? [{ player, kind: 'done', text: 'Matérialisation prête.' }] : [];
 }
 

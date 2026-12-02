@@ -13,7 +13,8 @@ const banned = (w: World, owner: number, type: string) => !!w.players[owner]?.fo
 
 export function recall(this: World, b: Entity, x: number, y: number): boolean {
   const ids = [...this.entities.values()]
-    .filter((e) => e.owner === b.owner && e.def.kind === 'unit' && !e.def.worker && e.held === 0 && dist(e.x, e.y, x, y) <= RAPPEL.radius * FP)
+    // Any unit but the Robots moissonneurs (workers) and the Créatures (équilibreur 01/12).
+    .filter((e) => e.owner === b.owner && e.def.kind === 'unit' && !e.def.worker && e.type !== 'creature' && e.held === 0 && dist(e.x, e.y, x, y) <= RAPPEL.radius * FP)
     .sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)
     .slice(0, RAPPEL.max)
     .map((e) => e.id);
@@ -98,8 +99,6 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
   } else if (name === 'enfouissement') {
     e.burrowed = !e.burrowed;
     this.setOrder(e, null);
-  } else if (name === 'feucirculaire') {
-    for (const t of around(ab.radius!, (t) => this.hostile(t.owner, e.owner))) this.hit(e, t, { damage: ab.damage!, range: 1, cooldown: 0 });
   } else if (name === 'manteau') {
     // An aura round the Voyageur while it lasts, not the Voyageur itself (équilibreur 24/11): World.shrouded.
     e.veil = ticks(ab.duration);

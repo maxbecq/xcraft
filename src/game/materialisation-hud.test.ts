@@ -56,15 +56,37 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
-  it('la liste à matérialiser donne la recharge de chaque bâtiment, divisée par deux avec le Cercle', () => {
+  it('la liste à matérialiser donne la recharge de chaque bâtiment, la même avec le Cercle (01/12)', () => {
     const { w, obs } = world();
     const listed = [...card(w, obs, 'basic'), ...card(w, obs, 'advanced')].filter((b) => b.icon && !b.side);
     expect(listed.length).toBeGreaterThan(0);
     for (const b of listed) expect(b.recharge, b.icon).toBe(REST[b.icon!]);
     w.players[0].upgrades.cercle = 1;
-    for (const b of card(w, obs, 'basic').filter((b) => b.icon && !b.side)) expect(b.recharge, b.icon).toBe(REST[b.icon!] / 2);
+    for (const b of card(w, obs, 'basic').filter((b) => b.icon && !b.side)) expect(b.recharge, b.icon).toBe(REST[b.icon!]);
     expect(rechargeText(17.5)).toBe('↻ recharge 17,5 s');
     expect(rechargeText(30)).toBe('↻ recharge 30 s');
+  });
+
+  it('avec le Cercle (01/12) : combien de matérialisations sont prêtes, la recharge quand aucune', () => {
+    const { w, obs } = world();
+    w.players[0].upgrades.cercle = 1;
+    obs[0].spellCd.materialisation = w.tick + ticks(20);
+    expect(label(w, [obs[0]])).toBe('Matérialiser : 1/2 prêtes');
+    obs[0].spellCd.materialisation2 = w.tick + ticks(8);
+    expect(label(w, [obs[0]])).toBe('Matérialiser : 0/2 prêtes (recharge 8 s)');
+  });
+
+  it('le Portail (01/12) : ses unités sous « Unités », ses recherches sous « Recherches », comme le Psycho-assembleur', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const portail = w.spawn('portail', 0, 30 * FP, 30 * FP);
+    expect(card(w, [portail]).map((b) => b.label)).toContain('Unités');
+    portail.exts.push('laboratoire'); // its research behind its Laboratoire
+    const bs = card(w, [portail]);
+    expect(bs.slice(0, 2).map((b) => [b.label, b.key])).toEqual([['Unités', 'U'], ['Recherches', 'R']]);
+    expect(bs.some((b) => b.icon === 'archer' && b.label === 'Archer')).toBe(false);
+    expect(bs.some((b) => b.type?.startsWith('portailatk') && b.label !== 'Recherches')).toBe(false);
+    const keys = bs.map((b) => b.key).filter(Boolean);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it('une seule alerte « Matérialisation prête » par passage à prêt, pour ses Obélisques seulement', () => {

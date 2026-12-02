@@ -126,8 +126,8 @@ describe('audit gaps', () => {
     const [h3, h4] = [before(assassin), before(archer)];
     w.hit(brute, assassin, m);
     w.hit(brute, archer, m);
-    // Blows too: two thirds of the Légionnaire's value against the Assassin's class (BA 15), in full on the Archer (BL 20).
-    expect(h3 - before(assassin)).toBe(Math.floor((m.vs![1] * 67) / 100));
+    // Blows too: two thirds of the Légionnaire's value against the Assassin's class (BL 20 since 01/12), in full on the Archer (BL 20).
+    expect(h3 - before(assassin)).toBe(Math.floor((m.vs![0] * 67) / 100));
     expect(h4 - before(archer)).toBe(m.vs![0]); // its shield takes it, armour aside
   });
 

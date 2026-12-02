@@ -5,7 +5,7 @@ import { Streaks } from './streaks';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
-import { DEFS, FLY_HEIGHT, KIT, type UnitDef } from '../data';
+import { ABILITIES, DEFS, FLY_HEIGHT, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { FP, TICK_RATE } from '../sim/fixed';
@@ -712,7 +712,10 @@ export class Effects {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
     for (const e of world.entities.values()) {
-      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.burrowed;
+      // Équilibreur 01/12: the Drone protecteur's zone and the Feu circulaire's, drawn for every player who sees the unit.
+      const guard = e.type === 'droneprotecteur';
+      const fire = (e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
+      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.burrowed || guard || fire;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -722,6 +725,18 @@ export class Effects {
       const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
       const seed = e.id * 7.31;
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
+      // Bouclier protecteur: a slow ring of pale blue motes on the ground at the drone's reach (its centre's distance).
+      // Feu circulaire: a flickering ring of embers at 1.5 from the machine's edge (World.gap), as the sim measures it.
+      if (guard || fire) {
+        const R = guard ? ABILITIES.protection.radius! : r + ABILITIES.feucirculaire.radius!;
+        const p = foot.clone().setY(heightAt(this.map, x, z) + 0.1);
+        const n = Math.round(R * 9);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * 6.28 + t * (guard ? 0.12 : -0.4);
+          const lit = guard ? (i % 4 ? 0.22 : 0.36) : 0.22 + 0.14 * Math.sin(t * 9 + i * 1.7);
+          this.hold(this.tex.glow, guard ? (i % 4 ? 0x8fd8ff : 0xffffff) : i % 3 ? 0xff6a20 : 0xffc040, p.clone().add(new Vector3(Math.cos(a) * R, 0, Math.sin(a) * R)), lit, 1, dt, true);
+        }
+      }
       // Choc mental: a violet spiral round its head.
       if (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) for (let i = 0; i < 10; i++) this.hold(this.tex.glow, 0xc08aff, onBody(t * 4 + i * 0.6, 0.75 + i * 0.04, -r * 0.4 + i * 0.03), 0.07, 1, dt, true);
       // Sphère de renvoi: a golden sphere of light round the unit, a glint running over it.

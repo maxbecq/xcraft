@@ -410,14 +410,21 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
     const up = DEFS[type];
     if (up.kind === 'building') return this.morph(b, type);
     if (up.kind === 'upgrade' && up.host) {
-      // An Isdaris extension: onto this building, its own.
+      // An Isdaris extension: onto this building, its own; it adds to the building's hit points and shield (équilibreur 01/12).
       b.exts.push(type);
+      const X = BALANCE.rules.upgrades.extension;
+      b.maxHp += X.hp;
+      b.hp += X.hp;
+      b.maxShield += X.shield;
+      b.shield += X.shield;
+      this.unlist(); // the lists of what carries a shield (World.listed)
       this.say(b.owner, `${b.def.name} : ${up.name}.`, 'done');
       return;
     }
     if (up.kind === 'upgrade') {
       this.players[b.owner].upgrades[up.line] = up.level;
       this.say(b.owner, `Recherche terminée : ${up.name}.`, 'done');
+      if (type === 'archerscomposites') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'archer' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);

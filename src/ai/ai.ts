@@ -1130,7 +1130,7 @@ export class AI {
       // Out of the construction zone, no Obélisque raises it: a robot does (Codex 26/11: the AI asked the Obélisque again
       // and again for a natural out of its zone).
       const zoned = !spot || w.materialisable(this.player, type, spot[0], spot[1]);
-      const obelisk = zoned ? buildings.find((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0 && (b.spellCd.materialisation ?? 0) <= w.tick && !beamed.has(b.id)) : undefined;
+      const obelisk = zoned ? buildings.find((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0 && !!w.matSlot(b) && !beamed.has(b.id)) : undefined;
       // Its middle seen: any of its middle tiles (one tile, or four for an even size: the one below and right of the
       // middle alone was another tile from the other corners, and the same game went otherwise there).
       const lo = (def.size - 1) >> 1;
@@ -2526,8 +2526,8 @@ export class AI {
           // The biggest ally under fire (Renvoi), or simply the biggest one in the fight (Double).
           const pick = allies.filter((a) => a !== u && a.type !== 'cadavre' && (name === 'double' ? !(a.def as UnitDef).worker && !a.inside : w.tick - a.lastHit < ticks(2))).sort((a, b) => b.maxHp + b.maxShield - (a.maxHp + a.maxShield) || a.id - b.id)[0];
           if (pick) cmd = at(u, name, pick);
-        } else if (name === 'coupcirculaire' || name === 'feucirculaire') {
-          if (around(near, u.x, u.y, radius + u.radius).filter((f) => !flies(f)).length >= (name === 'feucirculaire' ? 3 : 2)) cmd = self(u, name);
+        } else if (name === 'coupcirculaire') {
+          if (around(near, u.x, u.y, radius + u.radius).filter((f) => !flies(f)).length >= 2) cmd = self(u, name);
         } else if (name === 'camouflage' || name === 'camouflagewalkyrie' || name === 'dephasage') {
           if (u.hp * 100 < u.maxHp * (name === 'dephasage' ? 35 : 50)) cmd = self(u, name);
         } else if (name === 'manteau') {

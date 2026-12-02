@@ -48,12 +48,12 @@ describe('Isdaris, by the 2010 sheet', () => {
     expect(c.speed).toBe(speedPerTick((DEFS.creature as UnitDef).speed + 0.35));
   });
 
-  it('the Robots améliorés give the Robot moissonneur +2 armour', () => {
+  it('the Robots améliorés give the Robot moissonneur +3 armour (équilibreur 01/12)', () => {
     const w = new World(createMap());
     const r = w.spawn('moissonneur', 0, ...at(30, 30));
     expect(r.maxShield).toBe(25);
     w.players[0].upgrades.robots = 1;
-    expect(w.armorBonus(r)).toBe(2);
+    expect(w.armorBonus(r)).toBe(3);
   });
 
   it('the sheet wins over the mod: Récepteur 200 and no supply, Obélisque armour 6, Trône 400/600, Assassin 1 supply', () => {
