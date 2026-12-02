@@ -1,7 +1,7 @@
 import { type Camera, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, type Texture, Vector3 } from 'three';
 
-/** The particles' pictures, side by side in one texture: which third a particle reads. */
-export type Picture = 0 | 1 | 2;
+/** The particles' pictures, side by side in one texture: which third a particle reads; 3 plays `fire`'s 4×4 flipbook over its life. */
+export type Picture = 0 | 1 | 2 | 3;
 
 /**
  * Every effect particle in one draw call: camera-facing squares, each with its own place, size, colour, opacity and
@@ -35,7 +35,7 @@ export class Particles {
   private readonly dir = new Vector3();
 
   /** `pictures`: three square canvases of the same size (glow, smoke, flame). */
-  constructor(pictures: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement], private readonly capacity: number) {
+  constructor(pictures: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement], private readonly capacity: number, fire?: Texture) {
     this.active = new Uint8Array(capacity);
     this.motion = new Float32Array(capacity * 6);
     this.course = new Float32Array(capacity * 6);
@@ -49,7 +49,7 @@ export class Particles {
     geometry.setAttribute('uv', quad.getAttribute('uv'));
     this.center = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
     this.color = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
-    this.info = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3).setUsage(DynamicDrawUsage);
+    this.info = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage);
     geometry.setAttribute('aCenter', this.center);
     geometry.setAttribute('aColor', this.color);
     geometry.setAttribute('aInfo', this.info);
@@ -57,7 +57,7 @@ export class Particles {
     this.mesh = new Mesh(
       geometry,
       new ShaderMaterial({
-        uniforms: { atlas: { value: atlas(pictures) } },
+        uniforms: { atlas: { value: atlas(pictures) }, fire: { value: fire ?? null } },
         transparent: true,
         // No depth test: the post pass does not keep scene depth. Effects are short-lived and drawn over the scene.
         depthTest: false,
@@ -66,12 +66,16 @@ export class Particles {
         vertexShader: /* glsl */ `
           attribute vec3 aCenter;
           attribute vec4 aColor;
-          attribute vec3 aInfo; // size, picture, additive
+          attribute vec4 aInfo; // size, picture, additive, share of its life gone
           varying vec2 vUv;
           varying vec4 vColor;
           varying float vAdd;
+          varying float vBook;
           void main() {
-            vUv = vec2((uv.x + aInfo.y) / 3.0, uv.y);
+            vBook = aInfo.y > 2.5 ? 1.0 : 0.0;
+            // The flipbook: 16 frames, read left to right from the top row, one per 16th of its life.
+            float k = min(floor(aInfo.w * 16.0), 15.0);
+            vUv = vBook > 0.5 ? vec2((mod(k, 4.0) + uv.x) / 4.0, (3.0 - floor(k / 4.0) + uv.y) / 4.0) : vec2((uv.x + aInfo.y) / 3.0, uv.y);
             vColor = aColor;
             vAdd = aInfo.z;
             vec4 mv = modelViewMatrix * vec4(aCenter, 1.0);
@@ -80,11 +84,13 @@ export class Particles {
           }`,
         fragmentShader: /* glsl */ `
           uniform sampler2D atlas;
+          uniform sampler2D fire;
           varying vec2 vUv;
           varying vec4 vColor;
           varying float vAdd;
+          varying float vBook;
           void main() {
-            gl_FragColor = vColor * texture2D(atlas, vUv);
+            gl_FragColor = vColor * (vBook > 0.5 ? texture2D(fire, vUv) : texture2D(atlas, vUv));
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
             // One blend for both kinds: a glow leaves no opacity, so it only adds its light.
@@ -148,10 +154,12 @@ export class Particles {
       color[n * 4] = look[i * 5];
       color[n * 4 + 1] = look[i * 5 + 1];
       color[n * 4 + 2] = look[i * 5 + 2];
-      color[n * 4 + 3] = this.steady[i] ? c[i * 6 + 4] : c[i * 6 + 4] * (1 - f) * Math.min(1, f * 8 + 0.3);
-      info[n * 3] = c[i * 6 + 2] + (c[i * 6 + 3] - c[i * 6 + 2]) * f;
-      info[n * 3 + 1] = look[i * 5 + 3];
-      info[n * 3 + 2] = look[i * 5 + 4];
+      // A flipbook fades out in its own frames: only its first frames come in.
+      color[n * 4 + 3] = this.steady[i] ? c[i * 6 + 4] : look[i * 5 + 3] === 3 ? c[i * 6 + 4] * Math.min(1, f * 10 + 0.4) : c[i * 6 + 4] * (1 - f) * Math.min(1, f * 8 + 0.3);
+      info[n * 4] = c[i * 6 + 2] + (c[i * 6 + 3] - c[i * 6 + 2]) * f;
+      info[n * 4 + 1] = look[i * 5 + 3];
+      info[n * 4 + 2] = look[i * 5 + 4];
+      info[n * 4 + 3] = f;
     }
     const n = order.length;
     this.mesh.geometry.instanceCount = n;

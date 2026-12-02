@@ -4,6 +4,7 @@ import { ABILITIES, FLY_HEIGHT } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
+import { picture } from './textures';
 
 /** A lasting effect on a unit, as shown: its key (an ability's, for its pictogram), colour, and whether it helps. */
 export interface Mark {
@@ -171,59 +172,50 @@ export class Marks {
       }),
       MAX_SHELLS,
     );
-    // Flames: upright quads turned to the camera, each a tongue of fire drawn in the shader (rising noise in a teardrop),
-    // flickering on its own seed. One draw call for all of them.
+    // Flames: upright squares turned to the camera, each playing a looping flipbook of a real tongue of fire
+    // (public/textures/fx-flamme.png, Meshy gpt-image-2: 16 frames, 4×4), from its own frame on its seed so neighbours
+    // never burn in step, two frames blended for a smooth flicker. One draw call for all of them.
     const quad = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
     this.flameLook = new InstancedBufferAttribute(new Float32Array(MAX_FLAMES * 4), 4).setUsage(DynamicDrawUsage);
     quad.setAttribute('aFlame', this.flameLook);
+    const book = picture('fx-flamme', true, 1, 'png');
     this.flames = new InstancedMesh(
       quad,
       new ShaderMaterial({
-        uniforms: { time: this.time },
+        uniforms: { time: this.time, book: { value: book } },
         transparent: true,
         depthWrite: false,
         vertexShader: /* glsl */ `
           uniform float time;
-          attribute vec4 aFlame; // seed, height, width, strength
+          attribute vec4 aFlame; // seed, height, width (share of its height), strength
           varying vec2 vUv;
           varying vec2 vSeed;
           void main() {
-            vUv = vec2(position.x, position.y);
+            vUv = vec2(position.x + 0.5, position.y);
             vSeed = aFlame.xw;
             vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
             vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-            float h = aFlame.y * (0.8 + 0.25 * sin(time * 7.0 + aFlame.x * 13.0) + 0.12 * sin(time * 11.3 + aFlame.x * 5.0));
-            // The tip sways: more the higher on the tongue.
-            float sway = 0.12 * position.y * position.y * sin(time * 4.0 + aFlame.x * 9.0);
-            vec3 p = base + right * (position.x * aFlame.z + sway) + vec3(0.0, position.y * h, 0.0);
+            float h = aFlame.y * (0.92 + 0.08 * sin(time * 5.0 + aFlame.x * 13.0));
+            vec3 p = base + right * (position.x * h * aFlame.z) + vec3(0.0, position.y * h, 0.0);
             gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
           }`,
         fragmentShader: /* glsl */ `
           uniform float time;
+          uniform sampler2D book;
           varying vec2 vUv;
           varying vec2 vSeed;
-          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float noise(vec2 p) {
-            vec2 i = floor(p), f = fract(p);
-            f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+          // A frame's cell, read left to right from the top row; the tongue's foot sits 6 % above its cell's bottom.
+          vec4 frame(float k) {
+            vec2 cell = vec2(mod(k, 4.0), 3.0 - floor(k / 4.0));
+            return texture2D(book, (cell + vec2(vUv.x, 0.06 + vUv.y * 0.92)) / 4.0);
           }
           void main() {
-            float y = vUv.y;
-            // Noise rising through the tongue, two octaves.
-            vec2 q = vec2(vUv.x * 3.0 + vSeed.x * 7.0, y * 2.2 - time * 2.6 + vSeed.x * 3.0);
-            float n = noise(q) * 0.65 + noise(q * 2.3 + 4.0) * 0.35;
-            // A teardrop, narrowing to the tip, its edge eaten by the noise more as it rises.
-            float width = 0.5 * (1.0 - y) * (0.55 + 0.45 * smoothstep(0.0, 0.25, y));
-            float body = width - abs(vUv.x) - (n - 0.5) * 0.35 * (0.3 + y);
-            float k = smoothstep(0.0, 0.12, body) * smoothstep(1.0, 0.55, y + (n - 0.5) * 0.3);
-            if (k <= 0.001) discard;
-            // White-yellow at the heart and foot, orange, red at the edges and the tips.
-            float heat = clamp(body * 2.2 + (1.0 - y) * 0.25, 0.0, 1.0);
-            vec3 col = mix(vec3(0.75, 0.1, 0.02), vec3(1.0, 0.42, 0.04), smoothstep(0.05, 0.45, heat));
-            col = mix(col, vec3(1.0, 0.78, 0.3), smoothstep(0.65, 1.0, heat));
+            float t = time * 14.0 + vSeed.x * 16.0;
+            float k = mod(floor(t), 16.0);
+            vec4 c = mix(frame(k), frame(mod(k + 1.0, 16.0)), fract(t));
+            if (c.a <= 0.01) discard;
             // Drawn over the ground, not added to it: the sand would wash it pale.
-            gl_FragColor = vec4(col * 1.25, k * vSeed.y);
+            gl_FragColor = vec4(c.rgb * 1.15, c.a * vSeed.y);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }`,
@@ -318,7 +310,7 @@ export class Marks {
           const s = (seed * 7.13 + i * 1.618) % 1;
           this.m.makeTranslation(fx, heightAt(this.map, fx, fz) - 0.02, fz);
           this.flames.setMatrixAt(flames, this.m);
-          this.flameLook.setXYZW(flames++, s, 0.8 + 0.45 * ((i * 0.37) % 1), 0.7, 0.9);
+          this.flameLook.setXYZW(flames++, s, 1.1 + 0.5 * ((i * 0.37) % 1), 0.75, 1);
         }
       },
     );

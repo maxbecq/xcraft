@@ -2,9 +2,10 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial, ConeGeometry,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
@@ -1129,15 +1130,32 @@ export class EntityRenderer {
       if (e.type === 'minotaure') {
         const roi = e.def === MINOTAURE_ROI;
         v.root.scale.setScalar(roi ? 1.18 : 1);
-        // And a crown of gold on its head (the user's ask, 2026-12-02: a real crown, not a garland of lights).
+        // And a diadem on its head (the user's ask, 2026-12-02: a diadem in its colours, following its head).
         let crown = v.model.getObjectByName('crown');
-        if (roi && !crown) {
-          crown = new Mesh(CROWN, CROWN_GOLD);
+        const made = roi && !crown ? crownMesh() : undefined;
+        if (made) {
+          crown = made;
           crown.name = 'crown';
           crown.position.set(...CROWN_AT);
-          crown.scale.setScalar(1.4);
+          crown.scale.setScalar(CROWN_SIZE);
+          crown.rotation.y = CROWN_TURN;
           crown.userData.noPick = true;
           v.model.add(crown);
+          // Worn on the rig's torso bone, which carries the head (render/godrig.ts has no head bone): its offset from
+          // the bone at rest, the bone's pose applied each frame after stepRig (crownOnRig).
+          // Bones live in the skinned scene's frame, itself scaled inside the model.
+          let skin: Object3D | undefined;
+          v.model.traverse((o) => void (!skin && (o as SkinnedMesh).isSkinnedMesh && (skin = o)));
+          const frame = skin?.parent;
+          if (v.rig && frame) {
+            frame.updateMatrix();
+            const k = 1 / frame.scale.y;
+            const at = new Vector3(...CROWN_AT).applyMatrix4(frame.matrix.clone().invert());
+            crown.userData.offset = new Matrix4().makeTranslation(at.x, at.y - v.rig.rest[0] - v.rig.rest[1], at.z).multiply(new Matrix4().makeRotationY(CROWN_TURN)).scale(new Vector3(CROWN_SIZE * k, CROWN_SIZE * k, CROWN_SIZE * k));
+            crown.userData.frame = frame;
+            crown.matrixAutoUpdate = false;
+          }
+          v.model.userData.crown = crown;
         }
         if (crown) crown.visible = roi;
       }
@@ -1896,7 +1914,12 @@ export class EntityRenderer {
     const kick = fighting && !melee && fired > 0.8 ? (fired - 0.8) * 0.3 : 0;
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
-    if (v.rig && this.inView(v.root.position.x, v.root.position.z)) stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+    if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
+      stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+      const crown = v.model.userData.crown as Object3D | undefined;
+      // The Minotaure Roi's crown follows its head (the user, 2026-12-02): the torso bone's pose (model frame) times its offset.
+      if (crown?.visible && crown.userData.offset) crown.matrix.multiplyMatrices((crown.userData.frame as Object3D).matrix, v.rig.torso.matrixWorld).multiply(crown.userData.offset as Matrix4);
+    }
   }
 
   /**
@@ -2447,23 +2470,37 @@ const EXT_LOOKS: Record<string, [number, number]> = {
 const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [1.12, 5.3, 0.43] };
 
 /**
- * The Minotaure Roi's crown, one mesh: a gold band, seven points round its rim each with a bead on top, and a jewel
- * before; where it sits on the model's head, between the horns (its own frame).
+ * The Minotaure Roi's diadem (the user's ask, 2026-12-02: a diadem in the Minotaure's colours): a bronze-gold circlet
+ * rising to a marble peak with an amber gem, drawn by gpt-image-2 from the Minotaure and made 3D by Meshy
+ * (public/models/diademe-meshy.glb). Loaded the first time a Roi is seen; worn from the next frame.
  */
-const CROWN = (() => {
-  const parts: BufferGeometry[] = [new CylinderGeometry(0.3, 0.27, 0.16, 16, 1, true)];
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2;
-    const [x, z] = [Math.cos(a) * 0.29, Math.sin(a) * 0.29];
-    parts.push(new ConeGeometry(0.065, 0.24, 4).translate(x, 0.2, z));
-    parts.push(new SphereGeometry(0.04, 6, 4).translate(x, 0.34, z));
+let diadem: Mesh | undefined;
+let diademAsked = false;
+function crownMesh(): Mesh | undefined {
+  if (!diademAsked) {
+    diademAsked = true;
+    new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync(`${import.meta.env.BASE_URL}models/diademe-meshy.glb`)
+      .then((g) => {
+        g.scene.updateMatrixWorld(true);
+        g.scene.traverse((o) => {
+          if (diadem || !(o as Mesh).isMesh) return;
+          const m = o as Mesh;
+          const mat = m.material as MeshStandardMaterial;
+          mat.metalness = 0.55;
+          mat.roughness = 0.4;
+          diadem = new Mesh(m.geometry.clone().applyMatrix4(m.matrixWorld), mat);
+        });
+      })
+      .catch(() => undefined); // no diadem then: the Roi is still told by its size
   }
-  parts.push(new OctahedronGeometry(0.07).translate(0, 0, 0.3));
-  // Merged with the same attributes: the band's and the beads' uvs dropped where some lack them.
-  return mergeGeometries(parts.map((g) => (g.deleteAttribute('uv'), g.index ? g.toNonIndexed() : g)));
-})();
-const CROWN_GOLD = new MeshStandardMaterial({ color: 0xffc23a, emissive: 0x6a4000, metalness: 0.85, roughness: 0.3, side: DoubleSide });
-const CROWN_AT: [number, number, number] = [0.05, 2.9, 0];
+  return diadem && new Mesh(diadem.geometry, diadem.material);
+}
+/** Where the diadem sits on the Minotaure's head (the model's frame), how big, and its turn to bring its peak over the brow. */
+const CROWN_AT: [number, number, number] = [-0.2, 2.95, -0.2];
+const CROWN_SIZE = 0.6;
+const CROWN_TURN = Math.PI / 4;
 
 const TOP = new Box3();
 /** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */

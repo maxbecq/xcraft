@@ -2,6 +2,7 @@ import { TEAM_COLORS } from './models';
 import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
+import { picture } from './textures';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
@@ -268,7 +269,7 @@ export class Effects {
   slammed: (id: number) => boolean = () => true;
   /** Rounds on their way: where they land, in what colour, in how long. */
   private hits: { at: Vector3; color: number; left: number }[] = [];
-  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame()], MAX_PARTICLES);
+  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame()], MAX_PARTICLES, picture('fx-boule', true, 1, 'png'));
   /** Particles flying now (for the telemetry). */
   get live(): number {
     return this.particles.live;
@@ -280,7 +281,7 @@ export class Effects {
   private readonly decalGeo = new CircleGeometry(0.5, 20);
   private readonly stain = stainTexture();
   /** The particles' pictures, by their place in the particles' texture. */
-  private readonly tex = { glow: 0, smoke: 1, flame: 2 } as const;
+  private readonly tex = { glow: 0, smoke: 1, flame: 2, book: 3 } as const;
   private readonly debrisGeo = new BoxGeometry(0.12, 0.12, 0.12);
   /** Stone scales on the units under a Peau de roc: one instanced mesh, laid out every frame. */
   private readonly rocks = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x5e5a56, roughness: 1, flatShading: true }), MAX_ROCKS);
@@ -1839,9 +1840,10 @@ export class Effects {
   }
 
   /**
-   * The Drake's breath (the user's ask, 2026-12-02: a fire more real): a roaring cone of flame from its jaws, thin and
-   * white-hot at the mouth, swelling as it goes, its tongues rising and curling, reddening and turning to smoke at its
-   * end; where it strikes it spreads over the ground its splash's width (1), and a glow pulses at the mouth.
+   * The Drake's breath (the user's ask, 2026-12-02: a fire more real, from a picture): puffs of fire played from a
+   * flipbook (public/textures/fx-boule.png, Meshy gpt-image-2), each born a white-hot ball at the jaws and swelling into
+   * a rolling orange cloud that reddens and breaks into wisps as it reaches the target; where it strikes it spreads
+   * over the ground its splash's width (1), smoke rolls up and a glow pulses at the mouth.
    */
   private breath(jet: { id: number; from: Vector3; to: Vector3; left: number; spill: number }, dt: number): void {
     const from = jet.from;
@@ -1851,25 +1853,21 @@ export class Effects {
     const side = new Vector3(-dir.z, 0, dir.x).normalize();
     // Strongest at first, dying away over its last tenths.
     const strength = Math.min(1, jet.left / 0.25);
-    jet.spill += dt * 380 * strength * Math.min(1, 4 / this.jets.size);
+    jet.spill += dt * 70 * strength * Math.min(1, 4 / this.jets.size);
     for (; jet.spill >= 1; jet.spill--) {
-      const u = Math.pow(Math.random(), 0.8);
-      const spread = 0.08 + 0.5 * u * Math.min(reach, 3);
-      const at = from.clone().addScaledVector(dir, u * reach).addScaledVector(side, (Math.random() - 0.5) * spread * 2).add(new Vector3(0, (Math.random() - 0.5) * spread, 0));
-      const left = 0.32 * (1 - u) + 0.12;
-      const v = dir.clone().multiplyScalar((reach * (1 - u)) / left * 0.9).addScaledVector(side, (Math.random() - 0.5) * 1.2).add(new Vector3(0, 0.6 + Math.random() * 0.8, 0));
-      const w = 0.22 + 0.85 * u;
-      const f = Math.random();
-      const color = u < 0.2 ? (f < 0.7 ? 0xfff4c8 : 0xffd060) : u < 0.55 ? (f < 0.5 ? 0xffb030 : 0xff8a1a) : u < 0.85 ? (f < 0.5 ? 0xff6010 : 0xe8400c) : 0xb02808;
-      this.spawn(f < 0.2 ? this.tex.glow : this.tex.flame, color, at, v, left, w, w * 1.7, 0.95, -1.4, f < 0.2 || u < 0.5);
+      const life = 0.5 + Math.random() * 0.15;
+      // Flying the whole way over its life (a little past, as fire spills on), fanning out as it goes.
+      const v = dir.clone().multiplyScalar((reach * (1.05 + Math.random() * 0.15)) / life).addScaledVector(side, (Math.random() - 0.5) * 1.6).add(new Vector3(0, (Math.random() - 0.3) * 0.8, 0));
+      const big = 1.1 + Math.min(reach, 3) * 0.3;
+      this.spawn(this.tex.book, 0xffffff, from.clone().add(rnd(0.05)), v, life, 0.35, big * (0.85 + Math.random() * 0.3), 1, -1.2, false);
     }
     // At its end: fire spreading over the ground round the target, and smoke rolling up.
     const ground = jet.to.clone().setY(heightAt(this.map, jet.to.x, jet.to.z) + 0.15);
-    for (let i = Math.floor(dt * 70 * strength + Math.random()); i > 0; i--) {
+    for (let i = Math.floor(dt * 24 * strength + Math.random()); i > 0; i--) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random());
-      const at = ground.clone().add(new Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
-      this.spawn(this.tex.flame, Math.random() < 0.5 ? 0xff7a1a : 0xff4a10, at, new Vector3(Math.cos(a) * 0.6, 1.2 + Math.random(), Math.sin(a) * 0.6), 0.35, 0.3, 0.55, 0.9, -0.8, true);
+      const at = ground.clone().add(new Vector3(Math.cos(a) * r, 0.1, Math.sin(a) * r));
+      this.spawn(this.tex.book, 0xffffff, at, new Vector3(Math.cos(a) * 0.4, 1 + Math.random() * 0.6, Math.sin(a) * 0.4), 0.55, 0.35, 1, 0.95, -0.6, false);
     }
     if (Math.random() < dt * 12) this.spawn(this.tex.smoke, 0x2c2420, ground.clone().add(rnd(0.5)), rnd(0.3).setY(1 + Math.random() * 0.6), 1.4, 0.4, 1.2, 0.55, -0.1, false);
     if (Math.random() < dt * 30) this.spawn(this.tex.glow, 0xffb040, from.clone(), new Vector3(), 0.08, 0.5, 0.7, strength, 0, true);
