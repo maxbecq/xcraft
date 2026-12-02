@@ -1245,16 +1245,15 @@ body.alt .hud-card .cmd-group .cmd { flex: none; width: 56px; height: 52px; }
 /* The bubble's point, down to the building (an element of its own: the camps' skins clip the card's edges). */
 .bubble-tail.below { border: 10px solid transparent; border-top: 0; border-bottom-color: var(--amber); }
 body.alt .console > .hud-card.bubble.below { translate: -50% 0 !important; }
-/* The panel at the bottom and the bubble rise from the bottom of the screen and sink back there (game/hud-alt.ts
-   slideAlt; the user's choice of 2026-11-29: they came from the middle of the screen). A choice made in the bottom
-   panel sends it down till the selection is clicked again; `.leaving` is the copy of the last panel sinking away. */
-body.alt .console > .hud-card { transition: none; --sink: calc(100% + 24px); }
-body.alt .console > .hud-card.bubble { --sink: calc(calc(100 * var(--vh)) - var(--by, 0px) + 100%); }
+/* The panel at the bottom and the bubble fade in and out where they stand, briefly (game/hud-alt.ts slideAlt; the
+   user's choice on 0.9.212: no more rising from the bottom of the screen). A choice made in the bottom panel hides it
+   till the selection is clicked again; `.leaving` is the copy of the last panel fading away. */
+body.alt .console > .hud-card { transition: none; }
 body.alt .console > .hud-card.gone:not(.bubble) { display: none !important; }
-body.alt .console > .hud-card.enter { animation: alt-rise 0.28s ease-out; }
-body.alt .console > .hud-card.leaving { pointer-events: none !important; animation: alt-sink 0.24s ease-in forwards; }
-@keyframes alt-rise { from { transform: translateY(var(--sink)); } }
-@keyframes alt-sink { to { transform: translateY(var(--sink)); } }
+body.alt .console > .hud-card.enter { animation: alt-fade-in 0.12s ease-out; }
+body.alt .console > .hud-card.leaving { pointer-events: none !important; animation: alt-fade-out 0.12s ease-in forwards; }
+@keyframes alt-fade-in { from { opacity: 0; } }
+@keyframes alt-fade-out { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { body.alt .console > .hud-card.enter { animation: none; } body.alt .console > .hud-card.leaving { display: none !important; } }
 /* No columns round the floating panels of the Dieux (backlog 137): they frame the console only. */
 body.alt.dieux .console > .hud-card::before { display: none; }

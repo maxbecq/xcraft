@@ -43,7 +43,7 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     const tree = bs.filter((b) => !b.side);
     const side = bs.filter((b) => b.side);
     expect(tree.map((b) => b.icon)).toContain('portail');
-    expect(tree.some((b) => b.label === 'Retour')).toBe(false);
+    expect(tree.some((b) => b.label === 'Autres commandes')).toBe(false);
     expect(side.map((b) => b.icon)).toContain('moissonneur');
     expect(side.some((b) => b.label.startsWith('Rappel'))).toBe(true);
     // Rappel on R, the Récepteur moved to G (the user's choice, backlog 146); no key pressed twice.

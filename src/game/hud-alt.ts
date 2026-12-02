@@ -35,10 +35,10 @@ let slidGone = false;
 
 /**
  * Once a frame, before the card is redrawn (it still holds last frame's buttons): the panel at the bottom and the
- * bubble rise from the bottom of the screen and sink back there (the user's choice of 2026-11-29: they came from the
- * middle and hid the view). They sink when another selection is made; the bottom panel also once a choice is made in
- * it (a building to place, an order: hud-card.ts pressButton sets `altGone`), till the selection is clicked again.
- * Without movement (prefers-reduced-motion) they only show and hide.
+ * bubble fade in and out where they stand, briefly (the user's choice on 0.9.212: rising from the bottom of the screen,
+ * the choice of 2026-11-29, was too much). They fade out when another selection is made; the bottom panel also once a
+ * choice is made in it (a building to place, an order: hud-card.ts pressButton sets `altGone`), till the selection is
+ * clicked again. Without movement (prefers-reduced-motion) they only show and hide.
  */
 export function slideAlt(h: Hud): void {
   if (h.selKey !== slidSel || h.input.picks !== altPicks) h.altGone = false;
@@ -47,7 +47,7 @@ export function slideAlt(h: Hud): void {
   const shown = !gone && card.childElementCount > 0;
   const moved = h.selKey !== slidSel;
   if (slidShown && (moved || gone) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    // A copy of the panel as it was sinks away; the panel itself takes the new selection at once.
+    // A copy of the panel as it was fades away; the panel itself takes the new selection at once.
     const ghost = card.cloneNode(true) as HTMLElement;
     ghost.classList.remove('enter');
     ghost.classList.add('leaving');
@@ -73,7 +73,7 @@ export function updateAlt(h: Hud): void {
   on = true;
   if (!h.spectator) h.prod.hidden = false; // the queues' column stays (none when watching, as before)
   const own = h.input.own();
-  // One worker just picked: its build tree at once (its Retour, or Échap, gives back its usual orders). Several, or
+  // One worker just picked: its build tree at once (its Autres commandes, or Échap, gives back its usual orders). Several, or
   // with other units: their orders, as for any troop (Construire still opens the tree) (the user's choice of 2026-11-24).
   // A building that raises others (the Isdaris Obélisque) the same: its tree at the bottom, its robots in the queues'
   // column at the left, its other orders beside the tree (backlog 146; hud-card.ts buttonsFor keeps it open).

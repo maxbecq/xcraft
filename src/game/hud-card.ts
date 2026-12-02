@@ -120,7 +120,8 @@ export function buttonsFor(h: Hud): Button[] {
         const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(h.world, h.player, t) : undefined;
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, recharge, action: () => (h.placing = t) };
       });
-    if (!obelisks) return [...tree, { label: 'Retour', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
+    // « Autres commandes » (the user's remark on 0.9.212: « Retour » said nothing of where it went): the worker's orders.
+    if (!obelisks) return [...tree, { label: 'Autres commandes', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
     // A key the tree already uses stays the tree's (none today: Rappel R, Récepteur G, Cercle K); the command keeps its button.
     const keys = new Set(tree.map((b) => b.key));
     return [...tree, ...buildingButtons(h, own, cmd).map((b) => ({ ...b, key: keys.has(b.key) ? '' : b.key, side: true }))];
@@ -141,6 +142,9 @@ export function buttonsFor(h: Hud): Button[] {
       list.push({ label: 'Maintenir', cmd: 'maintenir', key: 'H', action: () => cmd({ kind: 'hold', ids }) });
       list.push({ label: 'Patrouille', cmd: 'patrouiller', key: 'P', action: () => h.setTargeting(true, false, 'patrol') });
     }
+    // The alternative interface: a plain move too, aimed as Attaquer (the user's remark on 0.9.212: no way to move from
+    // the card). M as in SC2, unless an ability of the selection has it (Choc mental, Manteau…): then no key.
+    if (h.alt && all.some((u) => (u.def as UnitDef).speed > 0)) list.unshift({ label: 'Bouger', cmd: 'bouger', key: 'M', action: () => h.setTargeting(true, false, 'move') });
     // Carriers (Scarabée, Bourdon with Chargement): let everyone out.
     const carriers = units.filter((u) => h.world.room(u));
     if (carriers.length) {
@@ -205,6 +209,8 @@ export function buttonsFor(h: Hud): Button[] {
     // A god's summoning paused by a move or an attack: taken up again at once, where it stands (balance designer, 2026-11-28).
     const paused = units.filter((u) => u.paused && u.queue.length);
     if (paused.length) list.push({ label: 'Reprise de la production', key: 'Z', action: () => cmd({ kind: 'resume', ids: paused.map((u) => u.id) }) });
+    const move = list.find((b) => b.cmd === 'bouger');
+    if (move && list.some((b) => b !== move && b.key === 'M')) move.key = '';
     return list;
   }
   h.buildMenu = false;
