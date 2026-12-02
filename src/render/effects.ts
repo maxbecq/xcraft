@@ -5,7 +5,7 @@ import { Streaks } from './streaks';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, DEFS, FLY_HEIGHT, KIT, type UnitDef } from '../data';
+import { ABILITIES, DEFS, FLY_HEIGHT, KIT, MINOTAURE_ROI, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { FP, TICK_RATE } from '../sim/fixed';
@@ -113,6 +113,21 @@ function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanva
     }
   }
   return c;
+}
+
+/** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
+export function deathChain(casts: readonly { kind: string; x: number; y: number }[], shots: readonly Shot[]): Set<Shot> {
+  const chain = new Set<Shot>();
+  for (const c of casts) {
+    if (c.kind !== 'rayonmort') continue;
+    let [fx, fy] = [c.x, c.y];
+    for (const s of shots) {
+      if (s.type || s.kind !== 'ranged' || chain.has(s) || s.x1 !== fx || s.y1 !== fy) continue;
+      chain.add(s);
+      [fx, fy] = [s.x2, s.y2];
+    }
+  }
+  return chain;
 }
 
 /** Fire colours: Human scrap burns orange with black smoke, Isdaris plasma blue with pale smoke. */
@@ -322,8 +337,13 @@ export class Effects {
 
   /** Collects the effects of the tick that just ran. */
   collect(world: World, seen: (x: number, y: number) => boolean): void {
+    const chain = deathChain(world.casts, world.shots);
     for (const s of world.shots) {
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
+      if (chain.has(s)) {
+        this.deathRay(this.at(s.x1, s.y1, 0.6), this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0)));
+        continue;
+      }
       // Isdaris shoot light; the Orbe throws plasma.
       const faction = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction;
       this.audio.play(s.type === 'orbe' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
@@ -847,7 +867,8 @@ export class Effects {
     let ice = 0;
     for (const e of world.entities.values()) {
       const runes = e.type === 'odin' || e.type === 'athena';
-      const any = runes || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const roi = e.def === MINOTAURE_ROI;
+      const any = roi || runes || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -858,6 +879,8 @@ export class Effects {
       const seed = e.id * 7.31;
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
       const lvl = Math.max(0, Math.min(2, e.lvl - 1));
+      // Minotaure Roi (équilibreur 01/12): a crown of gold motes turning over its head (its body grown: render/units.ts).
+      if (roi) for (let i = 0; i < 7; i++) this.hold(this.tex.glow, i % 2 ? 0xffd860 : 0xfff4c0, onBody(t * 0.9 + (i / 7) * 6.28, 1.08, -r * 0.55), 0.12, 1, dt, true);
       // Odin's war aura and Athéna's protection: runes of light turning slowly at their reach.
       if (runes && e.buildLeft === 0) {
         const R = e.type === 'odin' ? U.auraguerre.radius[lvl] : U.auraprotection.radius[lvl];
@@ -993,13 +1016,16 @@ export class Effects {
     // A passenger shooting out of a Scarabée has no model shown: its hidden hand was where it boarded, the rounds fell
     // from there (équilibreur 01/12); they leave the carrier.
     const aboard = s.id !== undefined && !!world?.entities.get(s.id)?.inside;
+    // Lames empoisonnées (équilibreur 01/12): the poisoned blade sweeps a 30° fan before the Belluaire, green drops on it.
+    const bell = s.type === 'belluaire' && s.kind === 'melee' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
+    if (bell && world!.level(bell.owner, 'lamesempoisonnees')) this.fan(from, to, (bell.radius / FP) + 1.2);
     if (ammo && this.munition(ammo, s, (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id)) || from, to, world)) return;
     const z = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'z' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     const isd = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
     if (isd && this.isShot(s.type!, s, from, to)) return;
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to)) return;
-    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to)) return;
+    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, z.focusBlows)) return;
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
       this.spawn(this.tex.glow, 0xfff4d8, to.clone(), new Vector3(), 0.12, 0.25, 0.55, 1, 0, true);
@@ -1066,7 +1092,7 @@ export class Effects {
    * A Z weapon's own look, by its kit (Z.doc): machine gun bursts, laser beam, rockets, shredder, sonic jet along its line,
    * electric arc, X-04 shell, repair beam. The Z's green runs through them all. False: not one it draws.
    */
-  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3): boolean {
+  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3, focus = 0): boolean {
     const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
     const dist = muzzle.distanceTo(to);
     if (s.kind === 'heal' || kit === 'reparateur') {
@@ -1081,7 +1107,7 @@ export class Effects {
       return true;
     }
     if (kit === 'laserlourd') {
-      this.heavyBeam(muzzle, to);
+      this.heavyBeam(muzzle, to, focus);
       return true;
     }
     this.flash(muzzle, Z_GREEN, kit === 'canonx04' ? 2 : 1);
@@ -1188,8 +1214,9 @@ export class Effects {
         this.streaks.spawn(0xfff0b0, from, to, 0, 0.25, 0, 0.08, 1);
         this.hits.push({ at: to, color: GOLD, left: 0 });
         return true;
-      case 'drake': // a burst of fire breath
+      case 'drake': // a burst of fire breath, and its splash of 1 burning round the target (équilibreur 01/12)
         if (s.id !== undefined) this.jets.set(s.id, { id: s.id, from: from.clone(), to: to.clone(), left: 0.5, spill: 0 });
+        this.ring(to.clone().setY(heightAt(this.map, to.x, to.z) + 0.1), 0xff7a2a, 1, 0.45);
         return true;
       case 'elementaire': // a big fireball, lobbed low, flames streaming behind it
         this.lobs.push({ ammo: 'feu', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.25, dist * 0.08), arc: Math.max(0.25, dist * 0.08), chem: false, spill: 0 });
@@ -1339,12 +1366,43 @@ export class Effects {
    * core lingers half a second and narrows as it fades; the air along it glows in motes drifting off; a big flare at the
    * muzzle, and where it lands a white burst, a blue flare and a spray of short white-blue sparks.
    */
-  private heavyBeam(muzzle: Vector3, to: Vector3): void {
+  /** A blade's sweep: a fan of 30° from `from` toward `to`, `reach` long, poison green. */
+  private fan(from: Vector3, to: Vector3, reach: number): void {
+    const p = from.clone().setY(heightAt(this.map, from.x, from.z) + 0.35);
+    const a0 = Math.atan2(to.z - from.z, to.x - from.x);
+    for (let i = 0; i <= 8; i++) {
+      const a = a0 + ((i / 8) - 0.5) * (Math.PI / 6);
+      const tip = p.clone().add(new Vector3(Math.cos(a) * reach, 0, Math.sin(a) * reach));
+      this.streaks.spawn(i % 2 ? 0x8aff4a : 0xd8ffb0, p.clone().lerp(tip, 0.35), tip, 0.08, 0.15, 0.5, 0.07, 0.9);
+      if (i % 2) this.spawn(this.tex.glow, 0x6ae030, tip, new Vector3(0, -0.6, 0), 0.4, 0.12, 0.04, 0.9, 0, true);
+    }
+  }
+
+  /** Rayon de mort, one hop of its chain: a jagged bolt of violet darkness, a dark puff on the one it strikes. */
+  private deathRay(from: Vector3, to: Vector3): void {
+    const way = to.clone().sub(from);
+    const side = new Vector3(-way.z, 0, way.x).normalize();
+    let a = from;
+    for (let k = 1; k <= 4; k++) {
+      const b = k === 4 ? to : from.clone().addScaledVector(way, k / 4).addScaledVector(side, (Math.random() - 0.5) * 0.7).setY(from.y + way.y * (k / 4) + (Math.random() - 0.5) * 0.4);
+      this.streaks.spawn(0x8a3aff, a, b, 0, 0.5, 0, 0.26, 0.9);
+      this.streaks.spawn(0xe8d0ff, a, b, 0, 0.3, 0, 0.07, 1);
+      a = b;
+    }
+    this.flash(to, 0x8a3aff, 1.6);
+    for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0x1a1020, to.clone().add(rnd(0.25)), rnd(0.4).setY(0.6), 1.2, 0.35, 0.9, 0.75, 0, false);
+  }
+
+  /** The Laser lourd's beam; `focus`, its blows in a row on the same target (équilibreur 01/12): wider and whiter each. */
+  private heavyBeam(muzzle: Vector3, to: Vector3, focus = 0): void {
     const BLUE = 0x3ac8ff;
-    this.flash(muzzle, BLUE, 2.2);
-    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34, 0.75);
-    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16, 1);
-    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07, 1);
+    const k = 1 + 0.2 * Math.min(focus, 6);
+    this.flash(muzzle, BLUE, 2.2 * k);
+    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34 * k, 0.75);
+    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16 * k, 1);
+    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07 * k * k, 1);
+    // A ring of light tightening round the target, one more each blow, so the Focus reads from above.
+    for (let i = 0; i < Math.min(focus, 6); i++) this.ring(to.clone().setY(heightAt(this.map, to.x, to.z)), i % 2 ? 0xffffff : BLUE, 0.35 + 0.12 * i, 0.25);
     const along = to.clone().sub(muzzle);
     for (let k = 1; k <= 10; k++) this.spawn(this.tex.glow, k % 2 ? 0xc8f4ff : BLUE, muzzle.clone().addScaledVector(along, k / 11).add(rnd(0.06)), rnd(0.5).setY(0.25), 0.5 + Math.random() * 0.3, 0.12, 0.05, 0.7, 0, true);
     this.flash(to, BLUE, 2.4);

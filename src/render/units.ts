@@ -2,10 +2,10 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
 } from 'three';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { type GameMap, heightAt } from '../map';
@@ -1121,6 +1121,8 @@ export class EntityRenderer {
       setCloak(v, seeThrough(e));
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
+      // Minotaure Roi (équilibreur 01/12): a heavier body, grown a size over its kin.
+      if (e.type === 'minotaure') v.root.scale.setScalar(e.def === MINOTAURE_ROI ? 1.18 : 1);
       // Bouclier de plasma (the user's ask, 2026-12-01): the building shut in a case of glass while it lasts, in over
       // 0.3 s, its rim whitening in its last 0.6 s and gone in 0.5 s.
       if (e.def.kind === 'building' && (e.phased > 0 || v.model.userData.glass)) {
@@ -1347,8 +1349,9 @@ export class EntityRenderer {
   }
 
   /**
-   * Isdaris extensions (notice): a small cyan light along the top of the building for each one it carries, so the
-   * building that bears them reads apart from its twins. Render only; no model of their own yet (Isdaris art paused).
+   * Isdaris extensions (notice): a small light along the top of the building for each one it carries, so the building
+   * that bears them reads apart from its twins; each kind its own shape and colour (équilibreur 01/12: they show, and
+   * one from another). Render only; no model of their own yet.
    */
   private extensionMarks(v: View, e: Entity): void {
     if ((v.extMarks?.length ?? 0) === e.exts.length) return;
@@ -1359,8 +1362,10 @@ export class EntityRenderer {
     }
     const box = new Box3().setFromObject(v.model);
     const [lo, hi] = [v.model.worldToLocal(box.min.clone()), v.model.worldToLocal(box.max.clone())];
-    v.extMarks = e.exts.map((_, i) => {
-      const m = new Mesh(new SphereGeometry(0.09, 10, 8), new MeshBasicMaterial({ color: 0x5ae0ff, blending: AdditiveBlending, transparent: true, opacity: 0.9, depthWrite: false }));
+    v.extMarks = e.exts.map((type, i) => {
+      const [shape, color] = EXT_LOOKS[type] ?? [0, 0x5ae0ff];
+      const geo = shape === 0 ? new OctahedronGeometry(0.16) : shape === 1 ? new TetrahedronGeometry(0.17) : new SphereGeometry(0.12, 10, 8);
+      const m = new Mesh(geo, new MeshBasicMaterial({ color, blending: AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false }));
       m.position.set(lo.x + ((hi.x - lo.x) * (i + 1)) / (e.exts.length + 1), hi.y + 0.12, (lo.z + hi.z) / 2);
       m.userData.noPick = true;
       v.model.add(m);
@@ -2406,6 +2411,15 @@ function edgesOf(g: BufferGeometry): EdgesGeometry {
   }
   return edges;
 }
+
+/** Isdaris extensions' marks (render/units.ts extensionMarks): a shape (0 octahedron, 1 tetrahedron, 2 sphere) and a colour,
+ * the three a building can carry each apart. */
+const EXT_LOOKS: Record<string, [number, number]> = {
+  miniportail: [0, 0x5ae0ff], cuvegenetique: [2, 0x8aff7a], laboratoire: [1, 0xc08aff],
+  assembleur: [0, 0x5ae0ff], balise: [1, 0xffd060], totem: [2, 0xc08aff],
+  autel: [1, 0xff7ab8], pyramide: [0, 0xffd060], observatoire: [2, 0x5ae0ff],
+  relais: [1, 0xff5a5a], porte: [2, 0xc08aff], concentrateur: [0, 0x5ae0ff],
+};
 
 const TOP = new Box3();
 /** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */

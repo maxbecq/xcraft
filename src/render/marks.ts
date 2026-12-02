@@ -1,6 +1,6 @@
 import { AdditiveBlending, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type Scene, ShaderMaterial, Color } from 'three';
 import BALANCE from '../balance.json';
-import { FLY_HEIGHT } from '../data';
+import { ABILITIES, FLY_HEIGHT } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
@@ -33,13 +33,19 @@ export function marksOf(e: Entity): Mark[] {
 }
 
 /** Zones that last on the ground: their centre, reach (tiles) and colour. */
-function zones(world: World, seen: (x: number, y: number) => boolean, put: (x: number, z: number, r: number, color: number) => void): void {
+function zones(world: World, seen: (x: number, y: number) => boolean, alpha: number, put: (x: number, z: number, r: number, color: number) => void): void {
   for (const z of world.clouds) if (z.hits > 0 && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.r / FP, 0x8aff4a);
   // Zones revealed for a while (Observation céleste, balises, Observatoire…): their reach in tiles, the Forge's by default.
   for (const z of world.scans) if (z.left > 0 && world.players[z.owner]?.faction !== 'isdaris' && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.radius ?? BALANCE.rules.observation.radius, 0xfff0c0);
   for (const e of world.entities.values()) {
     if (e.hp <= 0 || !seen(e.x, e.y)) continue;
     if (e.gravity > 0) put(e.x / FP, e.y / FP, BALANCE.abilities.gravite.radius, 0xa07aff);
+    if (e.inside) continue;
+    // Équilibreur 01/12, seen by all: the Drone protecteur's zone, and the Feu circulaire's round a Baliste plasma or a
+    // Chasseur Discobole (1.5 from its edge, as the sim measures it); their motes are Effects.isSpells'.
+    const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
+    if (e.type === 'droneprotecteur') put(x, z, ABILITIES.protection.radius!, 0x8fd8ff);
+    else if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0) put(x, z, e.radius / FP + ABILITIES.feucirculaire.radius!, 0xff6a20);
   }
 }
 
@@ -172,7 +178,7 @@ export class Marks {
       this.ringShape.setXYZW(rings, edge, fill, dashes, phase);
       rings++;
     };
-    zones(world, seen, (x, z, r, color) => ring(x, heightAt(this.map, x, z) + 0.06, z, r, color, 0.9, Math.min(0.5, 0.18 / r), 0.12, Math.round(r * 3), 0));
+    zones(world, seen, alpha, (x, z, r, color) => ring(x, heightAt(this.map, x, z) + 0.06, z, r, color, 0.9, Math.min(0.5, 0.18 / r), 0.12, Math.round(r * 3), 0));
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || e.inside || e.hp <= 0) continue;
       // Canon IEM: a translucent green shell round what it took, while it holds it (the user's pick, 2026-11-23).
