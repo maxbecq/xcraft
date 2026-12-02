@@ -146,6 +146,37 @@ const FIRE = {
   isdaris: { body: [0x2a7cff, 0x4fa8ff], core: 0xd8f4ff, tips: 0x6a40ff, embers: [0x9fdcff, 0x5ab8ff], smoke: [0x4a5260, 0x5d6573], glow: 0x3f8cff },
 };
 
+/** A painted tongue of fire (public/textures/fx-langue.png, Meshy nano-banana-pro, white on black): its light becomes its
+ * opacity, so the game's fire colours tint it. The drawn flame stands in until it has loaded; `loaded` then lays the
+ * atlas out again. */
+function tongue(loaded: () => void): HTMLCanvasElement {
+  const c = flame();
+  const img = new Image();
+  img.onload = () => {
+    const ctx = c.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); // flame() leaves its own on
+    // A margin all round, or its tip would touch the next picture in the atlas and be cut square.
+    const m = c.width * 0.04;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, c.width, c.height);
+    // Blurred a little: its painted rim reads as a hard disc at the particles' size.
+    ctx.filter = `blur(${c.width / 24}px)`;
+    ctx.drawImage(img, m, m, c.width - 2 * m, c.height - 2 * m);
+    ctx.filter = 'none';
+    const px = ctx.getImageData(0, 0, c.width, c.height);
+    // Light to opacity, falling off fast: a solid core would read as a cut-out disc once many overlap.
+    for (let i = 0; i < px.data.length; i += 4) {
+      // Darker towards its edges and its licks, so a tinted particle keeps the painted flame's shading.
+      const l = px.data[i] / 255;
+      [px.data[i], px.data[i + 1], px.data[i + 2], px.data[i + 3]] = [110 + 145 * l, 110 + 145 * l, 110 + 145 * l, Math.min(255, 330 * Math.pow(l, 1.4))];
+    }
+    ctx.putImageData(px, 0, 0);
+    loaded();
+  };
+  img.src = `${import.meta.env.BASE_URL}textures/fx-langue.png`;
+  return c;
+}
+
 /** A tongue of flame: bright at the bottom, tapering upwards, soft edged. */
 function flame(size = 64): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -268,7 +299,7 @@ export class Effects {
   slammed: (id: number) => boolean = () => true;
   /** Rounds on their way: where they land, in what colour, in how long. */
   private hits: { at: Vector3; color: number; left: number }[] = [];
-  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame()], MAX_PARTICLES);
+  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame(), tongue(() => this.particles.redraw())], MAX_PARTICLES);
   /** Particles flying now (for the telemetry). */
   get live(): number {
     return this.particles.live;
@@ -280,7 +311,7 @@ export class Effects {
   private readonly decalGeo = new CircleGeometry(0.5, 20);
   private readonly stain = stainTexture();
   /** The particles' pictures, by their place in the particles' texture. */
-  private readonly tex = { glow: 0, smoke: 1, flame: 2 } as const;
+  private readonly tex = { glow: 0, smoke: 1, flame: 2, tongue: 3 } as const;
   private readonly debrisGeo = new BoxGeometry(0.12, 0.12, 0.12);
   /** Stone scales on the units under a Peau de roc: one instanced mesh, laid out every frame. */
   private readonly rocks = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x5e5a56, roughness: 1, flatShading: true }), MAX_ROCKS);
@@ -1865,7 +1896,8 @@ export class Effects {
       const w = 0.25 + 0.75 * u;
       const f = Math.random();
       if (u < 0.25 && f < 0.5) this.spawn(this.tex.flame, c.core, at, v, left * 0.8, w * 0.8, w * 0.4, 0.8, -0.8, true);
-      else this.spawn(this.tex.flame, u > 0.75 && f < 0.4 ? c.tips : f < 0.5 ? c.body[0] : c.body[1], at, v, left, w, w * 1.5, 0.9, -1.2, false);
+      // The painted tongue fills only the middle of its square: drawn larger than the drawn flame was.
+      else this.spawn(this.tex.tongue, u > 0.75 && f < 0.4 ? c.tips : f < 0.5 ? c.body[0] : c.body[1], at, v, left, w * 1.6, w * 2.4, 0.95, -1.2, false);
     }
     // Dark smoke rolling off its far half, as off a burning building.
     if (Math.random() < dt * 20 * strength) {
@@ -1878,7 +1910,7 @@ export class Effects {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random());
       const at = ground.clone().add(new Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
-      this.spawn(this.tex.flame, Math.random() < 0.5 ? c.body[0] : c.body[1], at, new Vector3(Math.cos(a) * 0.4, 1.1 + Math.random() * 0.6, Math.sin(a) * 0.4), 0.45, 0.35, 0.1, 0.9, -0.6, false);
+      this.spawn(this.tex.tongue, Math.random() < 0.5 ? c.body[0] : c.body[1], at, new Vector3(Math.cos(a) * 0.4, 1.1 + Math.random() * 0.6, Math.sin(a) * 0.4), 0.45, 0.6, 0.2, 0.95, -0.6, false);
     }
     if (Math.random() < dt * 14) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], ground.clone().add(rnd(0.5)), rnd(0.3).setY(1 + Math.random() * 0.6), 2, 0.45, 1.6, 0.55, -0.05, false);
     // Soft warm glows, as the fires' (FIRE.human.glow), not white flashes.

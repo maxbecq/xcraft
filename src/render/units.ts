@@ -1148,9 +1148,8 @@ export class EntityRenderer {
           const frame = skin?.parent;
           if (v.rig && frame) {
             frame.updateMatrix();
-            const k = 1 / frame.scale.y;
             const at = new Vector3(...CROWN_AT).applyMatrix4(frame.matrix.clone().invert());
-            crown.userData.offset = new Matrix4().makeTranslation(at.x, at.y - v.rig.rest[0] - v.rig.rest[1], at.z).scale(new Vector3(CROWN_SIZE * k, CROWN_SIZE * k, CROWN_SIZE * k));
+            crown.userData.offset = new Matrix4().makeTranslation(at.x, at.y - v.rig.rest[0] - v.rig.rest[1], at.z);
             crown.userData.frame = frame;
             crown.matrixAutoUpdate = false;
           }
@@ -1916,8 +1915,12 @@ export class EntityRenderer {
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       const crown = v.model.userData.crown as Object3D | undefined;
-      // The Minotaure Roi's crown follows its head (the user, 2026-12-02): the torso bone's pose (model frame) times its offset.
-      if (crown?.visible && crown.userData.offset) crown.matrix.multiplyMatrices((crown.userData.frame as Object3D).matrix, v.rig.torso.matrixWorld).multiply(crown.userData.offset as Matrix4);
+      // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
+      // frame). Only where: it stays level on the skull, as the bone's lean stood it on end when the Roi walked or struck.
+      if (crown?.visible && crown.userData.offset) {
+        CROWN_M.multiplyMatrices((crown.userData.frame as Object3D).matrix, v.rig.torso.matrixWorld).multiply(crown.userData.offset as Matrix4);
+        crown.matrix.compose(CROWN_P.setFromMatrixPosition(CROWN_M), CROWN_LEVEL, CROWN_SCALE);
+      }
     }
   }
 
@@ -2499,9 +2502,15 @@ function crownMesh(): Mesh | undefined {
   return diadem && new Mesh(diadem.geometry, diadem.material);
 }
 /** Where the diadem sits on the Minotaure's lowered head (the model's frame), its peak over the brow, and how big
- * (the user, 2026-12-02: on top of the skull, not behind it, and big enough to read from the usual height). */
-const CROWN_AT: [number, number, number] = [-0.3, 2.82, 0.1];
-const CROWN_SIZE = 1;
+ * (the user, 2026-12-02: on top of the skull and centred on it, checked from the front and the side, walking and
+ * striking; big enough to read from the usual height). */
+const CROWN_AT: [number, number, number] = [0, 3.02, 0.2];
+const CROWN_SIZE = 1.2;
+/** Level in the model's frame, whatever the bone's lean. */
+const CROWN_LEVEL = new Quaternion();
+const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
+const CROWN_M = new Matrix4();
+const CROWN_P = new Vector3();
 
 const TOP = new Box3();
 /** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */

@@ -1,7 +1,7 @@
-import { type Camera, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, type Texture, Vector3 } from 'three';
+import { type Camera, CanvasTexture, Color, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 
-/** The particles' pictures, side by side in one texture: which third a particle reads. */
-export type Picture = 0 | 1 | 2;
+/** The particles' pictures, side by side in one texture: which quarter a particle reads. */
+export type Picture = 0 | 1 | 2 | 3;
 
 /**
  * Every effect particle in one draw call: camera-facing squares, each with its own place, size, colour, opacity and
@@ -34,8 +34,10 @@ export class Particles {
   private readonly tint = new Color();
   private readonly dir = new Vector3();
 
-  /** `pictures`: three square canvases of the same size (glow, smoke, flame). */
-  constructor(pictures: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement], private readonly capacity: number) {
+  private readonly atlas: CanvasTexture;
+
+  /** `pictures`: four square canvases of the same size (glow, smoke, flame, tongue of fire). */
+  constructor(private readonly pictures: [HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement, HTMLCanvasElement], private readonly capacity: number) {
     this.active = new Uint8Array(capacity);
     this.motion = new Float32Array(capacity * 6);
     this.course = new Float32Array(capacity * 6);
@@ -54,10 +56,11 @@ export class Particles {
     geometry.setAttribute('aColor', this.color);
     geometry.setAttribute('aInfo', this.info);
     geometry.instanceCount = 0;
+    this.atlas = atlas(pictures);
     this.mesh = new Mesh(
       geometry,
       new ShaderMaterial({
-        uniforms: { atlas: { value: atlas(pictures) } },
+        uniforms: { atlas: { value: this.atlas } },
         transparent: true,
         // No depth test: the post pass does not keep scene depth. Effects are short-lived and drawn over the scene.
         depthTest: false,
@@ -71,7 +74,7 @@ export class Particles {
           varying vec4 vColor;
           varying float vAdd;
           void main() {
-            vUv = vec2((uv.x + aInfo.y) / 3.0, uv.y);
+            vUv = vec2((uv.x + aInfo.y) / 4.0, uv.y);
             vColor = aColor;
             vAdd = aInfo.z;
             vec4 mv = modelViewMatrix * vec4(aCenter, 1.0);
@@ -95,6 +98,12 @@ export class Particles {
     );
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
+  }
+
+  /** Lays the pictures out again, once one of them has been redrawn (a picture loaded after start). */
+  redraw(): void {
+    draw(this.atlas.image as HTMLCanvasElement, this.pictures);
+    this.atlas.needsUpdate = true;
   }
 
   /** One more particle, unless `limit` are already flying (a share of the capacity, by the graphics level). `steady`: no
@@ -164,13 +173,18 @@ export class Particles {
   }
 }
 
-/** The three pictures side by side (each fades out towards its edges, so none bleeds into its neighbour). */
-function atlas(pictures: HTMLCanvasElement[]): Texture {
-  const size = pictures[0].width;
+/** The pictures side by side (each fades out towards its edges, so none bleeds into its neighbour). */
+function atlas(pictures: HTMLCanvasElement[]): CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = size * pictures.length;
-  c.height = size;
-  const ctx = c.getContext('2d')!;
-  pictures.forEach((p, i) => ctx.drawImage(p, i * size, 0, size, size));
+  c.width = pictures[0].width * pictures.length;
+  c.height = pictures[0].width;
+  draw(c, pictures);
   return new CanvasTexture(c);
+}
+
+function draw(c: HTMLCanvasElement, pictures: HTMLCanvasElement[]): void {
+  const size = c.height;
+  const ctx = c.getContext('2d')!;
+  ctx.clearRect(0, 0, c.width, size);
+  pictures.forEach((p, i) => ctx.drawImage(p, i * size, 0, size, size));
 }
