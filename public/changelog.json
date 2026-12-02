@@ -1,0 +1,127 @@
+[
+  {
+    "version": "0.9.214",
+    "date": "2026-12-02",
+    "sections": [
+      { "title": "Effets", "lines": [
+        "Nouveaux effets : Rayon de mort plus marqué, Feu circulaire en flammes bleues, vrai souffle de feu du Drake, demi-dôme du Drone protecteur.",
+        "Le Minotaure Roi porte un diadème.",
+        "Le Nain change de tenue (casque, cuir, marteau forgé) et ne glisse plus en marchant."
+      ] },
+      { "title": "Jeu", "lines": [
+        "Les dieux se sélectionnent de nouveau, en cliquant n'importe où sur leur silhouette.",
+        "Un petit raid sur sa base (un éclaireur, un ou deux soldats) ne fait plus revenir toute l'armée de l'IA.",
+        "Plus de marche ni de fente au bord de la carte.",
+        "En spectateur, la sélection au cadre prend les unités de tous les camps."
+      ] },
+      { "title": "Interface", "lines": [
+        "Z en gameplay classique : la minimap reprend sa place, les bandes jaune et noir disparaissent ; téléphones en paysage : icônes plus grandes."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.213",
+    "date": "2026-12-02",
+    "sections": [
+      { "title": "Règles", "lines": [
+        "Armure : chaque point bloque 5 % d'un coup, au moins 1 dégât passe toujours. Chaque amélioration d'attaque ajoute 10 % (au moins 1).",
+        "Plus de classe héroïque : chaque attaque a cinq valeurs (I, IL, M, MM, S).",
+        "Un transport volant abattu tue ses passagers ; un transport au sol les laisse sortir."
+      ] },
+      { "title": "Camps", "lines": [
+        "Rééquilibrage des quatre camps : prix, dégâts, portées et vitesses revus.",
+        "Dieux : Coup puissant devient le Minotaure Roi, l'Élémentaire d'eau vole, le Rayon de mort saute de cible en cible.",
+        "Z : le Mega Espion apporte l'Impulsion magnétique, le Laser lourd gagne le Focus."
+      ] },
+      { "title": "Interface", "lines": [
+        "Gameplay expérimental : commande « Bouger » dans le panneau, bouton « Autres commandes », fondu plus court.",
+        "iPhone en paysage : menus et boutons dégagés de l'encoche."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.212",
+    "date": "2026-12-02",
+    "sections": [
+      { "title": "Z", "lines": [
+        "Cinq bâtiments Z repeints d'après leurs illustrations : Intelligence centrale, Intelligence suprême, Assimilateur, Pod supérieur, Plate-forme."
+      ] },
+      { "title": "Interface", "lines": [
+        "Chat du salon en pleine largeur, messages au-dessus de la minimap, nom de carte lisible chez les Z."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.211",
+    "date": "2026-12-01",
+    "sections": [
+      { "title": "En ligne", "lines": [
+        "Chat écrit entre joueurs pendant les parties en ligne, au clavier comme sur écran tactile."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.210",
+    "date": "2026-12-01",
+    "sections": [
+      { "title": "Interface", "lines": [
+        "L'anneau de portée tourne doucement pendant la pose d'un bâtiment."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.209",
+    "date": "2026-12-01",
+    "sections": [
+      { "title": "Isdaris", "lines": [
+        "Nouveau modèle du Psycho-assembleur, refait d'après son illustration."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.208",
+    "date": "2026-12-01",
+    "sections": [
+      { "title": "Interface", "lines": [
+        "L'anneau de portée devient un fin cercle en pointillés, plus discret."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.207",
+    "date": "2026-12-01",
+    "sections": [
+      { "title": "", "lines": [
+        "En ligne, une désynchronisation n'est plus comptée comme une victoire par abandon.",
+        "L'IA choisit mieux où s'étendre."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.206",
+    "date": "2026-12-01",
+    "sections": [
+      { "title": "Z", "lines": [
+        "Console Z redessinée, barre du haut et menus allégés.",
+        "Le Bouclier de plasma enferme le bâtiment dans une coque de verre à sa forme.",
+        "La mitrailleuse de série s'affiche quand le socle n'a pas d'arme."
+      ] },
+      { "title": "Jeu", "lines": [
+        "Parties en ligne plus solides : un hôte lent est attendu, les grosses commandes passent en entier.",
+        "Les unités trouvent mieux leur chemin près des falaises quand elles poursuivent ou attaquent un bâtiment.",
+        "L'IA ne s'affole plus pour un éclaireur isolé et garde ses escortes près de la base.",
+        "Débris et traces limités : les grandes batailles restent fluides."
+      ] }
+    ]
+  },
+  {
+    "version": "0.9.205",
+    "date": "2026-11-30",
+    "sections": [
+      { "title": "Interface", "lines": [
+        "Les Z ont leur propre console en gameplay classique.",
+        "Le gameplay expérimental se choisit avant la partie."
+      ] }
+    ]
+  }
+]

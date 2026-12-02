@@ -709,6 +709,24 @@ body.dieux .cmd-tip b { font: 400 16px var(--antique); letter-spacing: 0.08em; c
 /* Spectating: the AI plays both sides, so no command buttons. */
 body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, not a bare patch of console */
 
+/* ---------------------------------------------------------------- nouveautés (src/game/news.ts) */
+
+.menu.news h2 { margin: 0; font: 600 44px/1 var(--title); letter-spacing: 0.1em; color: #ffd58a; text-transform: uppercase; filter: drop-shadow(0 4px 10px #000); }
+.menu.news .news-intro { max-width: min(440px, calc(100vw - 32px)); font: 15px/1.45 var(--ui); color: #e6dcc6; text-align: center; }
+.menu.news .news-list {
+  box-sizing: border-box; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 170px); max-height: calc(100dvh - 170px); overflow-y: auto;
+  padding: 4px 16px 10px; font: 14px/1.45 var(--ui); color: #e6dcc6; text-align: left;
+  border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.5); overscroll-behavior: contain;
+}
+.menu.news h3 { margin: 12px 0 2px; font: 600 19px var(--title); letter-spacing: 0.06em; color: #ffd58a; }
+.menu.news h3 small { font: 13px var(--ui); color: #c9b896; letter-spacing: 0; }
+.menu.news h4 { margin: 6px 0 0; font: 600 13px var(--ui); color: #c9b896; text-transform: uppercase; letter-spacing: 0.08em; }
+.menu.news ul { margin: 2px 0; padding-left: 20px; }
+@media (max-height: 560px) {
+  .menu.news h2 { font-size: 28px; }
+  .menu.news .news-list { max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); }
+}
+
 /* ---------------------------------------------------------------- match setup */
 
 .menu.setup { gap: 16px; }

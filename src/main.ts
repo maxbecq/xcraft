@@ -62,6 +62,7 @@ import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_RO
 import { askPersist, registerWorker } from './storage';
 import { doneHd, initHd } from './render/hd';
 import { offerHd } from './game/hdoffer';
+import { offerNews } from './game/news';
 
 /** The game just played has been kept as the last game. */
 let saved = false;
@@ -720,7 +721,8 @@ if (!ATTRACT) {
   else if (friend) showLobby(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), friend, params.has('hote'));
   else {
     showHome();
-    void offerHd(QUALITY_LEVEL, TOUCH); // over the home menu, once a week at most
+    // Over the home menu: what changed since the last visit, else the HD offer (once a week at most).
+    void offerNews(showHome).then((shown) => { if (!shown) void offerHd(QUALITY_LEVEL, TOUCH); });
   }
   loading?.classList.add('mini'); // the menu does not wait for the scene behind it
 }

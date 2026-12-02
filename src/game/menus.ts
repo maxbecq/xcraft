@@ -17,6 +17,7 @@ import { readPrint } from '../netmulti';
 import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
+import { openNews } from './news';
 import { encodeSeats } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
@@ -87,6 +88,7 @@ export function showHome(): void {
     <div class="row">
       ${stored(REPLAY_KEY) ? '<button data-m="last-replay">Revoir la dernière partie</button>' : ''}
       <button data-m="open-replay">Ouvrir un replay…</button>
+      <button data-m="news">Nouveautés</button>
     </div>
     <div class="build">v${__VERSION__} · ${__COMMIT__} · ${new Date(__BUILT__).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' })}${SKIPPED ? ' · vos visites ne sont pas comptées' : ''}</div>`;
   (menu as HTMLElement).onclick = (e) => {
@@ -107,6 +109,7 @@ export function showHome(): void {
       }
     }
     else if (m === 'open-replay') openReplayFile();
+    else if (m === 'news') void openNews(menu as HTMLElement, showHome);
   };
 }
 
