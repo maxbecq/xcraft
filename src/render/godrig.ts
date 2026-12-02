@@ -364,12 +364,14 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       // between steps; the swinging foot is lifted clear of the ground instead of grazing it.
       let drop = 0;
       let off = 1;
+      const lean: number[] = [];
       r.legs.forEach((l, i) => {
         const u = (((ph / (Math.PI * 2) + order[i]) % 1) + 1) % 1;
         const w = (u - stance) / (1 - stance);
         const f = u < stance ? 1 - (2 * u) / stance : -1 + 2 * w * w * (3 - 2 * w);
         const a = Math.asin(Math.max(-1, Math.min(1, f * reach)));
         l.rotation.x = -a * k;
+        lean.push(a);
         if (!s.stance) return;
         if (u < stance) drop = Math.max(drop, s.hip * (1 - Math.cos(a)));
         else off = Math.min(off, w);
@@ -380,6 +382,12 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         // Both feet up for (0.5 - stance) of the cycle: a hop, from the last foot's push-off to the next landing.
         const hop = drop ? 0 : Math.sin((Math.PI * off * (1 - stance)) / (0.5 - stance)) * s.hip * 0.1;
         lift(hips, r.rest[0], (drop ? -drop : -edge + hop) * k + breathe * s.hip * 0.008 * (1 - k));
+        // A sway in time with the steps: 1 with leg 0 (+x) halfway through its stance, -1 with leg 1. The chest leans
+        // over the planted foot, the hips tilt a little the other way, and the shoulders turn against the forward leg.
+        const side = Math.cos(ph - Math.PI * stance);
+        hips.rotation.z = side * 0.03 * k + bank * 0.3 * k;
+        torso.rotation.z = -side * 0.08 * k;
+        torso.rotation.y = ((lean[0] - lean[1]) / (2 * Math.asin(Math.min(1, reach)))) * 0.14 * k;
       }
     } else if (s.kind === 'walk') {
       ease(r.legs[0], 'x', Math.sin(ph) * swing * k, 18);
