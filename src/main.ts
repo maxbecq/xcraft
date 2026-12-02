@@ -85,6 +85,16 @@ const pixelRatio = () => (Number(params.get('pr')) ? Math.min(Number(params.get(
 renderer.setPixelRatio(pixelRatio());
 setLite(GFX.lite); // before any ground or model material is made
 document.body.classList.toggle('touch', TOUCH);
+// A phone on its side: the side its camera island is on (the top of the phone), for the CSS to keep the safe area
+// there only (iOS gives one at both sides). Turned left (90°) it is on the left; turned right (270°, or -90), on the right.
+const island = () => {
+  const a = screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 0;
+  document.body.classList.toggle('island-left', a === 90);
+  document.body.classList.toggle('island-right', a === 270 || a === -90);
+};
+island();
+screen.orientation?.addEventListener('change', island);
+window.addEventListener('orientationchange', island);
 renderer.toneMapping = ACESFilmicToneMapping;
 const biome = pickBiome(withReplayBiome(params, REPLAY), MAP);
 renderer.toneMappingExposure = biome.exposure;
