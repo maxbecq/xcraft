@@ -82,6 +82,12 @@ export function addonsOf(this: World, pod: Entity): number {
   return n;
 }
 
+/** Équilibreur 01/12: a Pod raises one add-on at a time; this one is still rising. */
+export function raisingAddon(this: World, pod: Entity): boolean {
+  for (const a of this.entities.values()) if (a.host === pod.id && a.buildLeft > 0) return true;
+  return false;
+}
+
 /**
  * The 8 places round a Pod for an add-on (équilibreur 22/11: the Pod in the middle of a noughts-and-crosses grid):
  * north-west, north, north-east, west, east, south-west, south, south-east. A side place is centred on that side
@@ -404,19 +410,25 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
     const up = DEFS[type];
     if (up.kind === 'building') return this.morph(b, type);
     if (up.kind === 'upgrade' && up.host) {
-      // An Isdaris extension: onto this building, its own.
+      // An Isdaris extension: onto this building, its own; it adds to the building's hit points and shield (équilibreur 01/12).
       b.exts.push(type);
+      const X = BALANCE.rules.upgrades.extension;
+      b.maxHp += X.hp;
+      b.hp += X.hp;
+      b.maxShield += X.shield;
+      b.shield += X.shield;
+      this.unlist(); // the lists of what carries a shield (World.listed)
       this.say(b.owner, `${b.def.name} : ${up.name}.`, 'done');
       return;
     }
     if (up.kind === 'upgrade') {
       this.players[b.owner].upgrades[up.line] = up.level;
       this.say(b.owner, `Recherche terminée : ${up.name}.`, 'done');
+      if (type === 'archerscomposites') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'archer' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
-      if (type === 'sonderobuste') for (const u of this.entities.values()) if (u.owner === b.owner && (u.type === 'drone' || u.type === 'dronecombat')) this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);
-      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
+      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride', 'coupuissant'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
       return;
     }
     this.deliver(b, type, kit);
@@ -451,6 +463,8 @@ export function deliver(this: World, b: Entity, type: string, kit: string): void
  */
 export function shelter(this: World, e: Entity): void {
   const b = this.entities.get(e.inside);
+  // Shot down in the air, its passengers die with it (équilibreur 01/12); out of a ground one, they step out.
+  if (b && b.hp <= 0 && b.def.kind === 'unit' && flies(b)) return void (e.hp = 0);
   if (!b || b.hp <= 0) return this.leave(e);
   // Carried along; nobody shoots out of a flying transport.
   e.x = e.px = b.x;

@@ -48,9 +48,12 @@ export function gather(this: World, e: Entity, o: Extract<Order, { kind: 'gather
     e.goal = null;
   }
   let field = this.entities.get(o.target);
-  if (!field || field.amount <= 0 || (field.miner && field.miner !== e.id && this.near(e, field, 3))) {
-    // Depleted or busy: switch to the closest free field.
-    const other = this.nearestField(e, field, !!field && field.amount > 0, o.skip);
+  if (!field || field.amount <= 0 || (!o.waits && field.miner && field.miner !== e.id && this.near(e, field, 3))) {
+    // Depleted, or busy on arrival: the closest free field no other worker of ours is bound for; with none, the worker
+    // waits its turn here (équilibreur 01/12: a third worker on two fields went back and forth, hardly mining).
+    const busy = !!field && field.amount > 0;
+    const other = this.nearestField(e, field, busy, o.skip, busy ? this.boundFor(e) : undefined);
+    if (busy && !other) o.waits = true;
     if (other) {
       if (field) this.release(e, field.id);
       field = other;
@@ -84,6 +87,7 @@ export function gather(this: World, e: Entity, o: Extract<Order, { kind: 'gather
     if (field.miner && field.miner !== e.id) return; // wait for the field
     e.stuck = 0;
     delete o.skip;
+    delete o.waits;
     field.miner = e.id;
     o.phase = 'mine';
     o.timer = ticks(HARVEST.seconds);
@@ -108,12 +112,19 @@ export function near(this: World, e: Entity, f: Entity, tiles: number): boolean 
   return dist(e.x, e.y, f.x, f.y) <= tiles * FP;
 }
 
-/** Closest mineral field; with `freeOnly`, only fields nobody is mining; never one in `skip`. */
-export function nearestField(this: World, e: Entity, except?: Entity, freeOnly = false, skip?: number[]): Entity | undefined {
+/** The fields our other workers are bound for (to mine them, or carrying back from them). */
+export function boundFor(this: World, e: Entity): Set<number> {
+  const bound = new Set<number>();
+  for (const u of this.entities.values()) if (u !== e && u.owner === e.owner && u.order?.kind === 'gather') bound.add(u.order.target);
+  return bound;
+}
+
+/** Closest mineral field; with `freeOnly`, only fields nobody is mining; never one in `skip` or `taken`. */
+export function nearestField(this: World, e: Entity, except?: Entity, freeOnly = false, skip?: number[], taken?: Set<number>): Entity | undefined {
   let best: Entity | undefined;
   let bestD = 12 * FP;
   for (const f of this.listed().fields) {
-    if (f === except || f.amount <= 0 || (freeOnly && f.miner) || skip?.includes(f.id)) continue;
+    if (f === except || f.amount <= 0 || (freeOnly && f.miner) || skip?.includes(f.id) || taken?.has(f.id)) continue;
     const d = dist(e.x, e.y, f.x, f.y) + (f.miner ? 3 * FP : 0);
     if (d < bestD) [best, bestD] = [f, d];
   }

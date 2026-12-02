@@ -78,13 +78,13 @@ describe('Human research (notice 1.2-1)', () => {
 });
 
 describe('Scarabée amélioré (fiche 2010)', () => {
-  it('gives the Scarabée 0.1 more speed and a turret with the six values of the sheet', () => {
+  it('gives the Scarabée 0.1 more speed and a turret with the five values of the sheet', () => {
     const w = new World(createMap());
     const s = w.spawn('scarabee', 0, ...at(40, 60));
     const before = s.speed;
     w.players[0].upgrades.scarabeassaut = 1;
     expect(w.baseSpeed(s)).toBeGreaterThan(before);
-    expect(w.weapon(s)!.vs).toEqual([15, 11, 11, 8, 4, 8]);
+    expect(w.weapon(s)!.vs).toEqual([15, 11, 11, 8, 4]);
     // One born after the research has it too.
     const late = w.spawn('scarabee', 0, ...at(44, 60));
     expect(late.speed).toBe(w.baseSpeed(late));
@@ -93,14 +93,14 @@ describe('Scarabée amélioré (fiche 2010)', () => {
 });
 
 describe('Scarabée (fiche 2010)', () => {
-  it('takes 3 soldiers, the fourth is told it is full', () => {
+  it('takes 4 soldiers (équilibreur 01/12), the fifth is told it is full', () => {
     const w = new World(createMap());
     const s = w.spawn('scarabee', 0, ...at(40, 60));
-    expect(w.room(s)).toBe(3);
-    const men = [0, 1, 2, 3].map((i) => w.spawn('auxiliaire', 0, ...at(42, 58 + i)));
+    expect(w.room(s)).toBe(4);
+    const men = [0, 1, 2, 3, 4].map((i) => w.spawn('auxiliaire', 0, ...at(42, 58 + i)));
     w.step([{ player: 0, kind: 'smart', ids: men.map((m) => m.id), x: s.x, y: s.y, target: s.id }]);
     for (let i = 0; i < ticks(8); i++) w.step([]);
-    expect(men.filter((m) => m.inside === s.id)).toHaveLength(3);
+    expect(men.filter((m) => m.inside === s.id)).toHaveLength(4);
   });
 });
 

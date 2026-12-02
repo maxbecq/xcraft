@@ -14,14 +14,15 @@ export interface Cost {
 
 /** Every Z weapon a socle can be built with; the ones that fight, for the Tourelle and the Assimilateur. */
 const SOCLE_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsonique', 'laserlourd', 'arc', 'canonx04', 'reparateur', 'accumulateur'];
-// Flying socles: no Canon X-04, nor the Lance-flammes (notice: « uniquement terrestre »).
-const FLYER_WEAPONS = SOCLE_WEAPONS.filter((k) => k !== 'canonx04' && k !== 'flammes');
+// Flying socles: no Canon X-04, nor the Lance-flammes (notice: « uniquement terrestre »), nor the Déchiqueteur
+// (équilibreur 01/12, question 2: D).
+const FLYER_WEAPONS = SOCLE_WEAPONS.filter((k) => k !== 'canonx04' && k !== 'flammes' && k !== 'dechiqueteur');
 const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsonique', 'laserlourd', 'arc', 'canonx04'];
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
 
-/** The six target classes of the 2010 sheets: light and armoured biological, mechanical, massive mechanical, structure, heroic. */
-export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S', 'H'] as const;
+/** The five target classes: light and armoured biological, mechanical, massive mechanical, structure (no heroic one since the équilibreur's 01/12). */
+export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S'] as const;
 export type DamageClass = (typeof CLASSES)[number];
 
 export interface Attack {
@@ -42,6 +43,8 @@ export interface Attack {
   ground?: boolean;
   /** Area weapon: half damage to the enemy ground units within this radius (tiles) of the target. */
   splash?: number;
+  /** Its splash hurts allies too (the Baliste plasma and the Drake, équilibreur 01/12). */
+  allies?: boolean;
   /** Z Jet sonique: also hurts every unit, friend or foe, between the shooter and its target. */
   line?: boolean;
   /** Z Lance-flammes (équilibreur 22/11): a jet along the line of its range, burning every enemy on the ground on it,
@@ -351,7 +354,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Forge (notice): its telescope reveals a zone and detects invisible units there, for 50 energy. */
   /** Z Espion (Z.doc): a beacon that gives sight of a zone for 50 s; units of a small zone held 5 s; invisible 20 s. */
   balisez: { name: 'Balise de révélation', effect: 'Pose une balise qui révèle une zone de la carte pendant un long moment.', hotkey: 'B', ...(BALANCE.abilities.balisez as object) } as AbilityDef,
-  impulsion: { name: 'Impulsion magnétique', effect: 'Les unités d\'une petite zone sont immobilisées quelques secondes.', hotkey: 'I', research: 'impulsion', ...(BALANCE.abilities.impulsion as object) } as AbilityDef,
+  impulsion: { name: 'Impulsion magnétique', effect: 'Les unités d\'une petite zone sont immobilisées quelques secondes.', hotkey: 'I', research: 'megaespion', ...(BALANCE.abilities.impulsion as object) } as AbilityDef,
   /** Z Accumulateur (Z.doc): an enemy building frozen 20 s (no attack, no production, unhurt); a beacon that deafens
    * living units; allies round the caster unhurt. Energy costs (55, 130, 170) become cooldowns. */
   gel: { name: 'Gel électronique', effect: 'Gèle un bâtiment ennemi : il ne tire plus et ne produit plus pendant un moment.', hotkey: 'G', ...(BALANCE.abilities.gel as object) } as AbilityDef,
@@ -374,6 +377,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // The Humains' three (the balancer, 2026-11-22), on the building each comes from.
   presenceechevins: { name: 'Présence des Échevins', effect: `Effet permanent : vos troupes à ${BALANCE.rules.upgrades.conseilAura.radius} cases du Conseil gagnent +${BALANCE.rules.upgrades.conseilAura.damage} d'attaque.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   planificationindustrielle: { name: 'Planification industrielle', effect: `Effet permanent : tant qu'un Grand Conseil tient, toutes vos unités sauf les serfs sont produites ${BALANCE.rules.upgrades.grandConseilSpeedup} % plus vite.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  // Équilibreur 01/12: the Optimisation perfectionnée, no longer a research: the Centre d'optimisation's own, from the
+  // moment it stands, on every socle wherever it is.
+  optimisationp: { name: 'Optimisation perfectionnée', effect: `Effet permanent : tant qu'un Centre d'optimisation tient, vos socles évoluent ${BALANCE.rules.z.optimisationSpeedup} % plus vite, où qu'ils soient.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  focus: { name: 'Focus', effect: `Effet permanent : chaque coup du Laser lourd sur la même cible fait ${BALANCE.rules.z.focusPct} % de dégâts en plus que le premier, à chaque coup de suite (propre à chaque unité).`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurtour: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.tour.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraprotection: { name: 'Aura défensive', effect: 'Effet permanent : les troupes autour d\'Athéna gagnent de l\'armure, +1 / +2 / +3 à 4 / 8 / 16 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -387,10 +394,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   observation: { name: 'Observation céleste', effect: 'Le télescope révèle une zone et y détecte les unités invisibles.', hotkey: 'O', research: 'observation', ...BALANCE.abilities.observation },
   /**
    * Obélisque (mod « Rappel », a Prisme ability): after a 4 s channel, up to 8 army units within 5 tiles of
-   * the target point appear around the Obélisque, then stay dazed 4 s. 100 energy as in the mod; the cooldown
-   * is ours (the Prisme took 100 s to regain its 100 energy). `duration` is the channel.
+   * the target point appear around the Obélisque, then stay dazed 4 s. Équilibreur 01/12: free, 50 s of rest, any
+   * Isdaris unit but the Robots moissonneurs and the Créatures. `duration` is the channel.
    */
-  rappel: { name: 'Rappel', effect: 'Après une courte canalisation, ramène près de l\'Obélisque les unités de combat proches du point visé.', hotkey: 'R', ...BALANCE.abilities.rappel },
+  rappel: { name: 'Rappel', effect: 'Après une courte canalisation, ramène près de l\'Obélisque les unités proches du point visé (ni Robots moissonneurs ni Créatures).', hotkey: 'R', ...BALANCE.abilities.rappel },
   /** Belluaire (notice): a sweeping blow that hits every enemy on the ground around it. */
   coupcirculaire: { name: 'Coup circulaire', effect: 'Un coup tournoyant qui frappe tous les ennemis au sol autour.', hotkey: 'C', ...BALANCE.abilities.coupcirculaire },
   /** Belluaire (notice): blends into the surroundings, unseen by enemies without detection, for a while. */
@@ -402,7 +409,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Alchimiste (notice): the ally nearest the point cannot be hurt for a while, then the toxins nearly kill it (1 hp). */
   /** Char Pégase (notice, 2010 sheet, mod): invisible chemical mines, 5 in stock, one more every 12 s, 160 damage. */
   // The balancer (2026-11-22): the Bourdon drops a mine, in sight, that goes off 3 s later on its own.
-  minealchimique: { name: 'Larguer une mine alchimique', effect: 'Largue au sol une mine visible qui explose 3 s plus tard dans un rayon de 1,75 : 80 dégâts aux unités, 160 aux mécaniques massifs et aux bâtiments. Coûte 50 minerais et 15 énergie.', hotkey: 'M', ...BALANCE.abilities.minealchimique },
+  minealchimique: { name: 'Larguer une mine alchimique', effect: 'Largue au sol une mine visible qui explose 3 s plus tard dans un rayon de 1,75 : 80 dégâts aux unités, 160 aux mécaniques massifs et aux bâtiments, alliés compris. Coûte 50 minerais et 15 énergie.', hotkey: 'M', ...BALANCE.abilities.minealchimique },
   posermine: { name: 'Mine chimique', effect: 'Pose sous le char une mine invisible qui explose au passage des troupes ennemies (5 en réserve ; le char en refait une toutes les 12 s, pour 35 minerais et 20 énergie prélevés d\'office).', hotkey: 'M', ...(BALANCE.abilities.posermine as object) } as AbilityDef,
   /** Isdaris major buildings (notice: Obélisque, Portail, Psycho-assembleur, Orbe de commandement, Trône): a plasma shield
    * that makes it unhurt for a while, unable to shoot or produce (sheet and mod « Déphasage »; the mod's 10 s, cooldown 90). */
@@ -415,7 +422,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   gazeuphorisants: { name: 'Gaz euphorisants', effect: 'Les alliés vivants de la zone attaquent et se déplacent plus vite un moment, au prix d\'un dixième de leur vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
   acidedissolvant: { name: 'Acide dissolvant', effect: 'Un torrent d\'acide sur un bâtiment ennemi : de très lourds dégâts.', hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,
   explosioncuve: { name: 'Explosion suicidaire', effect: 'La cuve explose : toutes les unités au sol autour et les bâtiments ennemis sont gravement touchés.', hotkey: 'X', ...(BALANCE.abilities.explosioncuve as object) } as AbilityDef,
-  regenerant: { name: 'Régénérant', effect: 'Les alliés de la zone ne peuvent plus être blessés un moment, puis les toxines les laissent à 1 PV.', hotkey: 'G', target: 'point', research: 'regenerant', ...BALANCE.abilities.regenerant },
+  // Équilibreur 01/12: one ally, not a zone, and no research any more.
+  regenerant: { name: 'Régénérant', effect: "L'allié visé ne peut plus être blessé un moment, puis les toxines le laissent à 1 PV.", hotkey: 'G', target: 'point', ...BALANCE.abilities.regenerant },
   /** Alchimiste (notice): a living unit fallen near the point rises and fights for a while as a Cadavre réanimé. */
   reanimation: { name: 'Réanimation', effect: 'Une unité vivante tombée près du point se relève et combat un moment pour vous.', hotkey: 'R', target: 'point', ...BALANCE.abilities.reanimation },
   /** Phalangiste (notice): a napalm charge on a vehicle near the point: an enemy one is burnt and stopped, an ally one repaired. */
@@ -445,8 +453,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   silence: { name: 'Silence des ions', effect: 'Plus aucune capacité ne peut être utilisée dans la zone, un moment.', hotkey: 'I', target: 'point', research: 'silence', ...BALANCE.abilities.silence },
   /** Porte-disques, Chimère, Dragon (notice): a short-range teleport. */
   teleport: { name: 'Téléportation', effect: 'Une courte téléportation au point visé.', hotkey: 'T', target: 'point', ...BALANCE.abilities.teleport },
-  /** Baliste plasma (notice): the cannon spins, firing at every enemy around. */
-  feucirculaire: { name: 'Feu circulaire', effect: 'Le canon tourne sur lui-même et tire sur tous les ennemis autour.', hotkey: 'F', research: 'feucirculaire', ...BALANCE.abilities.feucirculaire },
+  /** Baliste plasma and Chasseur Discobole (équilibreur 01/12): once researched, a lasting zone round them, seen by all. */
+  feucirculaire: { name: 'Feu circulaire', effect: `Effet permanent : les unités ennemies à ${BALANCE.abilities.feucirculaire.radius} cases subissent ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde.`, hotkey: '', research: 'feucirculaire', ...BALANCE.abilities.feucirculaire },
   /** Espion (notice): with another Espion, a time corridor: the units round this one appear by the other. */
   couloir: { name: 'Couloir temporel', effect: 'Relie cet Espion à un autre des vôtres pendant 30 s : un clic droit sur l\'un fait passer l\'unité près de l\'autre ; le couloir se ferme après 5 passages ou 8 de ravitaillement.', hotkey: 'C', target: 'point', ...BALANCE.abilities.couloir },
   /** Voyageur (notice): a cloak of negative energy over itself and the allies round it. */
@@ -492,7 +500,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Frigg (notice): she and the troops round her vanish from sight, long. */
   voile: { name: 'Voile de nuage', effect: 'Frigg et les troupes autour deviennent invisibles un long moment, même en s\'éloignant d\'elle.', hotkey: 'V', target: 'self', ...BALANCE.abilities.voile },
   /** Hadès (notice): a ray that splits to strike every enemy unit he sees. */
-  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon qui se divise et frappe chaque ennemi que voit Hadès.', hotkey: 'R', target: 'self', ...BALANCE.abilities.rayonmort },
+  rayonmort: { name: 'Rayon de mort', effect: 'Un rayon qui rebondit d’ennemi en ennemi : 4, 6 ou 8 cibles selon le niveau de Hadès.', hotkey: 'R', target: 'self', ...BALANCE.abilities.rayonmort },
   /** Hadès (notice): travels under ground to the point. */
   voyage: { name: 'Voyage souterrain', effect: 'Hadès voyage sous terre jusqu\'au point visé.', hotkey: 'V', target: 'point', ...BALANCE.abilities.voyage },
   /** Hadès (notice): ghosts that cannot be hurt rise round him, for a while. */
@@ -569,7 +577,7 @@ const BASE: Record<string, object> = {
   // Mod: « Guilde métallurgique » (the notice's Forge).
   forge: {
     kind: 'building', name: 'Forge', size: 3, requires: { caserne: 1 }, ability: 'observation', faction: 'humains', hotkey: 'F',
-    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'cuirasse', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'observation'],
+    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'observation'],
   },
   // Notice: « Marché », trade one resource for the other at a poor rate, and economic research (mod: « Guilde des dresseurs-marchands »).
   marche: { kind: 'building', name: 'Marché', size: 3, requires: { grandconseil: 1 }, researches: ['croissance', 'pillage'], faction: 'humains', hotkey: 'R' },
@@ -590,12 +598,12 @@ const BASE: Record<string, object> = {
   // Notice: « Char Pégase », a massive tank whose « Incineratus » cannon wrecks vehicles and buildings (mod « Pegasus », ground mode).
   pegase: { kind: 'unit', name: 'Char Pégase', radius: 0.9, mechanical: true, ability: 'decollage', faction: 'humains', hotkey: 'P' },
   // Notice: « Alchimisterie », the alchemy tier: Alchimistes (mod: needs the Guilde alchimistique, here the Forge).
-  alchimisterie: { kind: 'building', name: 'Alchimisterie', size: 3, requires: { caserne: 1 }, trains: ['alchimiste'], researches: ['armeschimiques', 'cocktail', 'regenerant', 'scientisme'], morphs: ['grandealchimisterie'], queuesMorph: true, faction: 'humains', hotkey: 'A' },
+  alchimisterie: { kind: 'building', name: 'Alchimisterie', size: 3, requires: { caserne: 1 }, trains: ['alchimiste'], researches: ['armeschimiques', 'cocktail', 'scientisme'], morphs: ['grandealchimisterie'], queuesMorph: true, faction: 'humains', hotkey: 'A' },
   // Notice: « Alchimiste », a fragile support that detects hidden units; mod: cocktail instable, 15 (+5 against living targets).
   alchimiste: { kind: 'unit', name: 'Alchimiste', radius: 0.375, abilities: ['explosiftoxique', 'regenerant', 'reanimation', 'autoreanimation'], faction: 'humains', hotkey: 'A' },
   // Notice: « Grande Alchimisterie », where the Réservoirs de substances are deployed.
   grandealchimisterie: {
-    kind: 'building', name: 'Grande Alchimisterie', size: 3, trains: ['alchimiste', 'cuve'], researches: ['armeschimiques', 'cocktail', 'regenerant', 'acide', 'scientisme'], morphOnly: true, requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'G',
+    kind: 'building', name: 'Grande Alchimisterie', size: 3, trains: ['alchimiste', 'cuve'], researches: ['armeschimiques', 'cocktail', 'acide', 'scientisme'], morphOnly: true, requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'G',
   },
   // Notice: « Réservoir de substances », a heavy vat carried by serfs, its master alchemist throwing area bombs (mod « Cuve à efférents »).
   /** Laid by a Char Pégase, never trained. */
@@ -624,9 +632,10 @@ const BASE: Record<string, object> = {
   // One-off research from the notice (costs and times in balance.json; the mod's where it has them). No longer offered
   // (the balancer, 2026-11-22), kept for old replays: Entraînement groupé (the Marché's « production groupée »), Œil perçant.
   canonsscies: research('Canons sciés', 'N', 'Auxiliaires : +1 de portée.', { caserne: 1 }),
+  // No longer offered (équilibreur 01/12: the Légionnaire has its point of armour from the start); kept for old replays.
   cuirasse: research('Cuirasse', 'U', 'Légionnaires-scieurs : +1 d\'armure.', { caserne: 1 }),
   scieassaut: research("Scie d'assaut", 'S', 'Légionnaires-scieurs : +15 dégâts contre les bâtiments et les véhicules massifs.', { caserne: 1 }),
-  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent les unités organiques.', { creaturium: 1 }),
+  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent les unités organiques et frappent aussi les ennemis au contact devant eux (30°).', { creaturium: 1 }),
   observation: research('Observation céleste', 'B', 'Les Forges peuvent observer une zone de la carte.'),
   croissance: research('Croissance économique', 'C', 'Serfs et unités de la Caserne : +5 points de vie.'),
   pillage: research('Pillage', 'P', 'Chaque bâtiment ennemi détruit rapporte une part de son coût.'),
@@ -638,6 +647,7 @@ const BASE: Record<string, object> = {
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
   charlourd: research('Char lourd', 'L', 'Chars Pégase : au sol, 29 dégâts aux fantassins, 58 aux machines lourdes, 87 aux machines et bâtiments ; +1 armure.'),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
+  // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),
   acide: research('Acide anti-structure', 'Q', 'Les Réservoirs de substances peuvent dissoudre un bâtiment ennemi sous l\'acide.'),
   chargenapalm: research('Charge de napalm', 'H', 'Les Phalangistes lancent la Charge de napalm sur les véhicules.'),
@@ -645,7 +655,7 @@ const BASE: Record<string, object> = {
   // No longer offered (the balancer, 2026-11-22: the Dirigeable carries on its own); kept for old replays.
   chargement: research('Chargement', 'C', "Les Bourdons embarquent jusqu'à quatre fantassins, ou un véhicule (Scarabée, Char Pégase)."),
   scarabeassaut: research("Scarabée d'assaut", 'A', 'Les Scarabées reçoivent un canon et vont un peu plus vite.'),
-  trebuchet: research('Trébuchet intégré', 'T', 'Les Ankylosaures bombardent les bâtiments de loin.'),
+  trebuchet: research('Trébuchet intégré', 'T', 'Les Ankylosaures bombardent les bâtiments de loin : 88 dégâts aux bâtiments au lieu de 11.'),
 
   // ---------------------------------------------------------------- Isdaris
   moissonneur: { kind: 'unit', name: 'Robot moissonneur', radius: 0.375, builds: ['obelisque', 'recepteur'], worker: true, mechanical: true, faction: 'isdaris', hotkey: 'S' },
@@ -665,7 +675,7 @@ const BASE: Record<string, object> = {
   reservepsy: { kind: 'building', name: 'Réserve psy', size: 2, warp: true, needsPower: true, abilities: ['autorecharge'], faction: 'isdaris', hotkey: 'P' },
   portail: {
     kind: 'building', name: 'Portail', size: 3, trains: ['archer', 'creature', 'druide', 'assassin'], warp: true, needsPower: true, faction: 'isdaris', hotkey: 'T',
-    researches: ['miniportail', 'cuvegenetique', 'laboratoire', 'portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence'],
+    researches: ['miniportail', 'cuvegenetique', 'laboratoire', 'portailatk1', 'portailatk2', 'portailatk3', 'portailarmor1', 'portailarmor2', 'portailarmor3', 'enfouissement', 'silence', 'archerscomposites'],
   },
   recepteur: { kind: 'building', name: 'Récepteur', size: 3, warp: true, morphs: ['recepteurarme'], faction: 'isdaris', hotkey: 'G' },
   // Mod: « Récepteur armé », the Récepteur with a plasma arc (as the Orbe's), still drawing energy.
@@ -693,7 +703,7 @@ const BASE: Record<string, object> = {
   // Mod: disque de plasma, 40 (30 against massive targets and buildings).
   discobole: { kind: 'unit', name: 'Chasseur Discobole', radius: 0.5, mechanical: true, requires: { assembleur: 1 }, ability: 'teleport', passives: ['disquetournoyant'], faction: 'isdaris', hotkey: 'D' },
   // Notice: « Baliste plasma », a levitating ion cannon, slower but tougher than the Porte-disques (mod « Baliste »).
-  baliste: { kind: 'unit', name: 'Baliste plasma', radius: 0.6, mechanical: true, requires: { assembleur: 1 }, ability: 'feucirculaire', faction: 'isdaris', hotkey: 'B' },
+  baliste: { kind: 'unit', name: 'Baliste plasma', radius: 0.6, mechanical: true, requires: { assembleur: 1 }, faction: 'isdaris', hotkey: 'B' },
   // Notice: « Espion », an unarmed scout that detects hidden units and opens time corridors (mod « Prisme »).
   espion: { kind: 'unit', name: 'Espion', radius: 0.4, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'couloir', abilities: ['ciblage'], faction: 'isdaris', hotkey: 'E' },
   // Notice: « Dragon », the Chimère made for space battles: plasma concentrators against flyers only, long range.
@@ -709,13 +719,14 @@ const BASE: Record<string, object> = {
   chimere: { kind: 'unit', name: 'Chimère', radius: 0.45, flying: true, mechanical: true, requires: { balise: 1 }, ability: 'teleport', faction: 'isdaris', hotkey: 'C' },
   // Isdaris research (notice). Extensions: built onto one host building each (notice: three per major building).
   miniportail: extension('Miniportail', 'M', 'Le Portail forme deux unités à la fois.', 'portail'),
-  cuvegenetique: extension('Cuve génétique', 'U', 'Les Créatures arrivent par deux.', 'portail'),
+  cuvegenetique: extension('Cuve génétique', 'G', 'Les Créatures arrivent par deux.', 'portail'),
   laboratoire: extension('Laboratoire', 'L', 'Druides, et recherches de combat de l\'infanterie.', 'portail'),
   ...upgrades('portailatk', 'Attaque portail', 'K', { laboratoire: 1 }, 'isdaris'),
   ...upgrades('portailarmor', 'Blindage portail', 'J', { laboratoire: 1 }, 'isdaris'),
   enfouissement: isd('Enfouissement', 'F', "Les Créatures s'enfouissent, invisibles, et jaillissent quand un ennemi approche.", { laboratoire: 1 }),
   deflagration: isd('Déflagration', 'G', 'Les Druides lancent un éclair de plasma dévastateur.', { laboratoire: 1 }),
   silence: isd('Silence des ions', 'I', "Les Druides empêchent l'usage des capacités dans une zone.", { laboratoire: 1 }),
+  archerscomposites: isd('Archers composites', 'H', `Archers : portée +${BALANCE.rules.upgrades.archersComposites.range}, vitesse +${BALANCE.rules.upgrades.archersComposites.speed}.`, { laboratoire: 1 }), // équilibreur 01/12
   assembleur: extension('Assembleur inférieur', 'A', 'Véhicules terrestres : Porte-disques, Baliste plasma.', 'nanoassembleur'),
   balise: extension('Balise', 'L', 'Unités aériennes : Espion, Chimère, Dragon, Béhémoth.', 'nanoassembleur'),
   totem: extension('Totem', 'T', 'Voyageurs, et recherches de combat des véhicules.', 'nanoassembleur'),
@@ -723,13 +734,13 @@ const BASE: Record<string, object> = {
   ...upgrades('assembleurarmor', 'Blindage assembleur', 'J', { totem: 1 }, 'isdaris'),
   teleportation: isd('Téléportation', 'P', 'Le Voyageur téléporte un groupe auprès d\'un bâtiment ami.', { totem: 1 }),
   manteau: isd('Manteau', 'O', "Le Voyageur rend invisibles les unités qui l'entourent.", { totem: 1 }),
-  feucirculaire: isd('Feu circulaire', 'F', 'La Baliste plasma tire sur tous les ennemis autour d\'elle.', { totem: 1 }),
+  feucirculaire: isd('Feu circulaire', 'F', `Baliste plasma et Chasseur Discobole : une zone de ${BALANCE.abilities.feucirculaire.radius} cases autour d\'eux, visible de tous, inflige ${BALANCE.abilities.feucirculaire.damage} dégâts par seconde aux unités ennemies.`, { totem: 1 }),
   couloir: isd('Couloir temporel', 'C', "Deux Espions font passer des unités de l'un à l'autre.", { totem: 1 }),
   autel: extension('Autel', 'A', 'Assassins au Portail, et recherches avancées.', 'orbecommandement'),
   pyramide: extension('Pyramide', 'Y', 'Dragons au Psycho-assembleur, et recherches avancées.', 'orbecommandement'),
   observatoire: extension('Observatoire', 'O', "L'Orbe révèle une très large zone.", 'orbecommandement'),
   ...upgrades('bouclier', 'Bouclier psychique', 'B', undefined, 'isdaris'),
-  robots: isd('Robots améliorés', 'R', 'Robots moissonneurs : +2 attaque, +2 armure.'),
+  robots: isd('Robots améliorés', 'R', `Robots moissonneurs : +${BALANCE.rules.upgrades.robots} attaque, +${BALANCE.rules.upgrades.robots} armure.`),
   ...upgrades('cercle', "Cercle d'énergie", 'K', undefined, 'isdaris', 2),
   chocmental: isd('Choc mental', 'M', "L'Assassin tétanise un ennemi.", { pyramide: 1 }),
   boostgenetique: isd('Boost génétique', 'G', 'Créatures : plus de PV, de cadence et de vitesse.', { pyramide: 1 }),
@@ -780,9 +791,9 @@ const BASE: Record<string, object> = {
   },
   centrerecherche: {
     kind: 'building', name: 'Centre de recherche', size: 3, absorbs: true, needsPower: true, requires: { pod: 1 }, faction: 'z', hotkey: 'C',
-    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'titane', 'deploiement', 'sonderobuste', 'podsuperieur', 'impulsion', 'invistemp', 'megaespion'],
+    researches: ['zproxi1', 'zproxi2', 'zproxi3', 'zdist1', 'zdist2', 'zdist3', 'zblindage1', 'zblindage2', 'zblindage3', 'titane', 'deploiement', 'podsuperieur', 'invistemp', 'megaespion'],
   },
-  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, researches: ['optimisationp'], faction: 'z', hotkey: 'O' },
+  optimisation: { kind: 'building', name: "Centre d'optimisation", size: 3, absorbs: true, needsPower: true, requires: { supreme: 1 }, passives: ['optimisationp'], faction: 'z', hotkey: 'O' },
   // Z.doc: sells support kits anywhere on the battlefield; one per player (its Canon IEM gone, équilibreur 22/11).
   centrek: {
     kind: 'building', name: 'Centre K', size: 3, absorbs: true, unique: true, needsPower: true, requires: { optimisation: 1 }, faction: 'z', hotkey: 'K',
@@ -802,28 +813,26 @@ const BASE: Record<string, object> = {
   rhexapode2: tier('rhexapode', 'Hexapode', 2, 'H'),
   rcoleoptere2: tier('rcoleoptere', 'Coléoptère', 2, 'L'),
   rcoleoptere3: tier('rcoleoptere', 'Coléoptère', 3, 'L'),
-  optimisationp: research('Optimisation perfectionnée', 'P', 'Les socles évoluent 50 % plus vite.', undefined, 'z'),
   ...upgrades('zproxi', 'Attaque de proximité', 'P', undefined, 'z'),
   ...upgrades('zdist', 'Attaque à distance', 'D', undefined, 'z'),
   ...upgrades('zblindage', 'Blindage des socles', 'B', undefined, 'z'),
   titane: research('Blindage de titane', 'T', 'Blindage des bâtiments +2.', undefined, 'z'),
   deploiement: research('Déploiement rapide', 'R', 'Les bâtiments se construisent 20 % plus vite.', undefined, 'z'),
-  sonderobuste: research('Sonde robuste', 'S', 'Points de vie des drones et des drones de combat +25.', { supreme: 1 }, 'z'),
-  impulsion: research('Impulsion magnétique', 'I', "L'Espion immobilise les unités d'une petite zone 5 s.", undefined, 'z'),
   // Équilibreur (22/11): once researched, every Espion is invisible for good (was a 20 s ability).
   invistemp: research('Invisibilité du métal', 'N', "L'Espion devient invisible en permanence.", { supreme: 1 }, 'z'),
-  megaespion: research('Mega-Espion', 'M', "L'Espion gagne 60 PV, 1 de vision et de la vitesse.", undefined, 'z'),
+  // Équilibreur 01/12: the Impulsion magnétique merged into it (one research, 300/200, 45 s); the Sonde robuste gone.
+  megaespion: research('Mega Espion', 'M', "L'Espion gagne 60 PV, 1 de vision, de la vitesse et l'Impulsion magnétique (immobilise les unités d'une petite zone 5 s).", undefined, 'z'),
   podsuperieur: research('Pod supérieur', 'U', 'Les Pods peuvent évoluer en Pods supérieurs.', undefined, 'z'),
   laser: research('Laser', 'L', 'Arme laser pour les socles, choisie à leur construction.', undefined, 'z'),
   lanceflammes: research('Lance-flammes', 'F', 'Lance-flammes pour les socles, choisi à leur construction.', undefined, 'z'),
-  rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles (contre les volants sur un socle volant).', undefined, 'z'),
+  rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
   rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris.', { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', 'Rayon lourd et lent, air et sol.', { supreme: 1 }, 'z'),
   rarc: research('Arc électrique', 'A', 'Frappe trois cibles à la fois devant le socle.', { supreme: 1 }, 'z'),
   rreparateur: research('Réparateur', 'P', 'Nanites qui réparent les machines alliées proches.', { supreme: 1 }, 'z'),
-  raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1, optimisation: 1 }, 'z'),
-  rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1, optimisation: 1 }, 'z'),
+  raccumulateur: research('Accumulateur', 'C', 'Gel électronique, Balise de vacarme, Nuage de nanites, Gravité alourdie.', { supreme: 1 }, 'z'),
+  rcanonx04: research('Canon X-04', 'X', 'Artillerie de zone à longue portée pour les socles terrestres.', { supreme: 1 }, 'z'),
   // Z Accumulateur: the Balise de vacarme, a small invulnerable-free beacon that deafens living units around it.
   vacarme: { kind: 'building', name: 'Balise de vacarme', size: 1, faction: 'z', hotkey: 'V', morphOnly: true },
   lanceroquettes: research('Lance-roquettes', 'R', 'Lance-roquettes pour les socles, contre les machines et les bâtiments.', undefined, 'z'),
@@ -851,8 +860,8 @@ const BASE: Record<string, object> = {
   /** Notice: summoned « faible et chétive », then turned into one of the four forms (XC.doc 2008: its figures). */
   elembase: { kind: 'unit', name: 'Élémentaire', radius: 0.35, abilities: ['formefeu', 'formeeau', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
   elementaire: { kind: 'unit', name: 'Élémentaire de feu', radius: 0.45, abilities: ['formeeau', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
-  /** Water form: an icy shot from afar. */
-  elemeau: { kind: 'unit', name: 'Élémentaire d’eau', radius: 0.45, abilities: ['formefeu', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
+  /** Water form: an icy shot from afar; flies, shoots only what is on the ground (équilibreur 01/12). */
+  elemeau: { kind: 'unit', name: 'Élémentaire d’eau', radius: 0.45, flying: true, abilities: ['formefeu', 'formeterre', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
   /** Earth form: very slow, very hardy, blades against infantry. */
   elemterre: { kind: 'unit', name: 'Élémentaire de terre', radius: 0.5, abilities: ['formefeu', 'formeeau', 'formeair', 'fusion'], faction: 'dieux', hotkey: 'E' },
   /** Air form: flies, very fast, strikes flyers only. */
@@ -908,8 +917,8 @@ const BASE: Record<string, object> = {
   ...upgrades('armor', 'Amélioration armure', 'A', undefined, 'dieux', 3, 'darmor'),
   celerite: research('Célérité naine', 'N', 'Les Nains bondissent sur un ennemi proche.', undefined, 'dieux'),
   // The rest of the Temple de vénération's research (notice); XC.doc: the god of the mythology needed.
-  coupuissant: { ...research('Coup puissant', 'U', 'Minotaures : un coup sur quatre fait double dégâts.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
-  peauroc: { ...research('Peau de roc', 'R', 'Sphinx : Forme de statue, lent et tirant moins vite, mais très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
+  coupuissant: { ...research('Minotaure Roi', 'U', 'Minotaures : infanterie lourde, +130 PV et une attaque plus forte.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
+  peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, lent et tirant moins vite, mais très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
   prescience: research("Prescience d'Yggdrasill", 'Y', 'Les Yggdrasill détectent les unités camouflées.', undefined, 'dieux'),
   drakegeant: research('Drake géant', 'G', 'Drakes : plus de vie, et ils transportent des unités dans leur gueule.', { odin: 1 }, 'dieux'),
   deracinement: research('Déracinement', 'E', 'Les Yggdrasill peuvent se déraciner et marcher ; ils ne combattent qu’une fois enracinés.', undefined, 'dieux'),
@@ -988,15 +997,15 @@ export interface WeaponDef {
   research?: string;
 }
 interface WeaponStats {
-  /** Z.doc, levels 1 to 4: the damage against each class (BL, BA, M, MM, S, H). */
-  levels: number[][];
+  /** Level 1's damage against each class (BL, BA, M, MM, S); the socle's higher levels follow `socleLevel`. */
+  vs?: number[];
+  /** How many socle levels the weapon has (4, the Laser lourd 5). */
+  maxLevel?: number;
   range?: number;
   /** Range by level, when it grows with it (Lance-roquettes). */
   ranges?: number[];
   cooldown: number;
   air?: boolean;
-  /** Déchiqueteur: a melee weapon that hits flyers instead when a flying socle carries it. */
-  airIfFlying?: boolean;
   splash?: number;
   line?: boolean;
   flame?: boolean;
@@ -1008,17 +1017,15 @@ interface WeaponStats {
   cost: Cost;
 }
 const WEAPON_STATS = BALANCE.weapons as unknown as Record<string, WeaponStats>;
-/** A Z weapon at a level (1 to 4: the socle's), with Z.doc's damage against each class. */
-export function weaponAt(key: string, level: number, flying = false): Attack | undefined {
+/** Équilibreur 01/12: each Z socle level above 1 adds 10 % of the level-1 damage, truncated, at least 1 (66: +6). */
+export const socleLevel = (base: number, level: number) => base + (level - 1) * (base > 0 ? Math.max(1, Math.trunc(base / 10)) : 0);
+/** A Z weapon at a level (1 to 4: the socle's), with its damage against each class. */
+export function weaponAt(key: string, level: number): Attack | undefined {
   const w = WEAPON_STATS[key];
-  if (!w.levels.length) return undefined;
-  const vs = w.levels[Math.min(w.levels.length, Math.max(1, level)) - 1];
+  if (!w.vs) return undefined;
+  const vs = w.vs.map((d) => socleLevel(d, Math.min(w.maxLevel!, Math.max(1, level))));
   const a: Attack = { damage: vs[0], vs, range: w.ranges ? w.ranges[Math.min(w.ranges.length, Math.max(1, level)) - 1] : w.range!, cooldown: w.cooldown };
   if (w.air !== undefined) a.air = w.air;
-  if (w.airIfFlying && flying) {
-    a.air = true;
-    a.ground = false;
-  }
   if (w.splash) a.splash = w.splash;
   if (w.line) a.line = true;
   if (w.flame) a.flame = true;
@@ -1058,6 +1065,12 @@ for (const [type, d] of Object.entries(DEFS)) {
   if (d.kind === 'unit' && !u.mechanical && u.regen === undefined && typeof R[u.faction] === 'number' && !(R.not as string[]).includes(type)) u.regen = R[u.faction] as number;
 }
 (DEFS.pod as BuildingDef).power =BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS.pod as BuildingDef).size / 2 : 0);
+/** Minotaure Roi (équilibreur 01/12): the Minotaure once researched, heavy infantry, more hit points, a harder blow. */
+export const MINOTAURE_ROI: UnitDef = (() => {
+  const d = DEFS.minotaure as UnitDef;
+  const K = BALANCE.rules.upgrades.minotaureRoi;
+  return { ...d, cls: 'BA', hp: d.hp + K.hp, attack: { ...d.attack!, damage: K.vs[0], vs: K.vs } };
+})();
 
 /** What a unit costs with its weapon (Z socles), or alone. */
 export function withKit(def: { cost: Cost }, weapon?: string): Cost {
@@ -1074,7 +1087,7 @@ export const HQ_MINERAL_GAP = 3;
 
 export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod' };
 /** Size of those stand-in models against the original's. */
-export const LOOK_SCALE: Record<string, number> = { belluaire: 1.3, ankylosaure: 1.35, creaturium: 1.3, elembase: 0.7, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15 };
+export const LOOK_SCALE: Record<string, number> = { belluaire: 1.3, ankylosaure: 1.35, creaturium: 1.3, elembase: 0.7, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15, minotaure: 0.85 };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;

@@ -14,9 +14,9 @@ describe('Z, by Z.doc', () => {
       w.hit(turret, serf, w.weapon(turret)!);
       return serf.maxHp - serf.hp;
     };
-    expect(lost()).toBe(17); // Mitrailleuse N2 against BL
+    expect(lost()).toBe(15); // Mitrailleuse N2 against BL (équilibreur 01/12: 14 + 1)
     w.players[0].upgrades.zdist = 2;
-    expect(lost()).toBe(17 + 2 * 2);
+    expect(lost()).toBe(15 + 2 * 1); // 10 % of 15, truncated (équilibreur 01/12)
   });
 
   it('the Sonde gains Attaque de proximité', () => {
@@ -49,6 +49,8 @@ describe('Z, by Z.doc', () => {
     const serf = w.spawn('serf', 1, 33 * FP, 30 * FP);
     const hp = god.hp;
     w.hit(hexa, serf, a);
-    expect(hp - god.hp).toBe(a.vs![4] - (DEFS.thor as UnitDef).armor);
+    // Armour blocks 5 % a point, at least its value (équilibreur 01/12).
+    const armor = (DEFS.thor as UnitDef).armor;
+    expect(hp - god.hp).toBe(a.vs![4] - Math.max(armor, Math.floor((a.vs![4] * armor * 5) / 100)));
   });
 });

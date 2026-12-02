@@ -141,7 +141,15 @@ function stats(h: Hud, e: Entity): string {
     const extra = e.owner >= 0 ? auras(h, e) : 0;
     const up = (v: number) => (e.owner >= 0 ? h.world.researched(e, a, v) : 0) + extra;
     const light = h.world.classValue(e, a, 0);
-    const table = CLASSES.map((c, i) => `${CLASS_NAMES[c]} : ${h.world.classValue(e, a, i) + up(h.world.classValue(e, a, i))}`).join('&#10;');
+    // The Trébuchet's 88 is for buildings only (équilibreur 01/12): a god, of class S too, takes the plain value.
+    const trebuchet = e.type === 'ankylosaure' && a.vs && h.world.classValue(e, a, CLASSES.indexOf('S')) !== a.vs[CLASSES.indexOf('S')];
+    const row = (c: (typeof CLASSES)[number], i: number) => {
+      const v = h.world.classValue(e, a, i);
+      if (!trebuchet || c !== 'S') return `${CLASS_NAMES[c]} : ${v + up(v)}`;
+      const plain = a.vs![i];
+      return `${CLASS_NAMES[c]} : ${plain + up(plain)} (bâtiments : ${v + up(v)})`;
+    };
+    const table = CLASSES.map(row).join('&#10;');
     parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}">Attaque ${light}${plus(up(light))}</span>`);
     // With its research (Canons sciés: the balancer, 2026-11-22, wants it shown on the Auxiliaire).
     const reach = e.owner >= 0 ? h.world.rangeBonus(e) : 0;
@@ -154,17 +162,17 @@ function stats(h: Hud, e: Entity): string {
   if ('armor' in e.def) {
     // The world's own armour research, read rather than copied (its cases are many).
     const bonus = e.owner >= 0 && (e.def.kind === 'unit' || (e.def.kind === 'building' && h.world.players[e.owner].faction === 'z')) ? h.world.armorBonus(e) : 0;
-    parts.push(`<span title="Retirée de chaque coup reçu">Armure ${e.def.armor}${plus(bonus)}</span>`);
+    parts.push(`<span title="Chaque point bloque 5 % de chaque coup reçu, au moins sa valeur ; 1 point passe toujours">Armure ${e.def.armor}${plus(bonus)}</span>`);
   }
   const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
   if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}</span>`);
-  if ('sight' in e.def) parts.push(`<span>Vue ${e.def.sight}</span>`);
+  if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : e.def.sight}</span>`);
   // Isdaris: the extensions built onto this building, its own.
   if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';
 }
 
-const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment', H: 'Héros' };
+const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment' };
 
 /** Attack bonuses that are not research: Présence des Échevins, Odin's war aura, the Robot moissonneur's upgrade. */
 function auras(h: Hud, e: Entity): number {

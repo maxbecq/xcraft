@@ -7,6 +7,9 @@ import { FP, dist, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World } from './world';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 export const run = (w: World, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
 };
@@ -54,7 +57,7 @@ describe('équilibreur 23-24/11, Z', () => {
     octo.tier = 2;
     expect(kitLevel(octo)).toBe(5);
     octo.kit = 'laserlourd';
-    expect(w.weapon(octo)!.damage).toBe(101);
+    expect(w.weapon(octo)!.damage).toBe(73); // équilibreur 01/12: 53 + 4 × 5
     expect(w.weapon(octo)!.range).toBe(8);
     octo.kit = 'reparateur';
     expect(w.healRate(octo)).toBe(16);
@@ -101,10 +104,10 @@ describe('équilibreur 23-24/11, Humains', () => {
 describe('équilibreur 24/11, Isdaris numbers and tree', () => {
   it('the units as he set them', () => {
     const u = (t: string) => DEFS[t] as UnitDef;
-    expect([u('creature').attack!.cooldown, u('archer').attack!.cooldown, u('druide').attack!.cooldown, u('assassin').attack!.cooldown, u('chimere').attack!.cooldown]).toEqual([1.1, 1.3, 2.2, 2.1, 1.4]);
+    expect([u('creature').attack!.cooldown, u('archer').attack!.cooldown, u('druide').attack!.cooldown, u('assassin').attack!.cooldown, u('chimere').attack!.cooldown]).toEqual([1.1, 1.4, 2.2, 2.1, 1.4]); // the Archer 1.4 since 01/12
     expect([u('archer').buildTime, u('archer').requires]).toEqual([30, { miniportail: 1 }]);
     expect([u('discobole').attack!.cooldown, u('discobole').attack!.range, u('discobole').attack!.air]).toEqual([2.5, 7, false]);
-    expect([u('dragon').speed, u('dragon').attack!.cooldown, u('dragon').attack!.range, u('dragon').ability]).toEqual([2.4, 2.7, 10, undefined]);
+    expect([u('dragon').speed, u('dragon').attack!.cooldown, u('dragon').attack!.range, u('dragon').ability]).toEqual([1.8, 2.2, 10, undefined]); // 01/12
     expect([u('behemoth').sight, u('behemoth').attack!.range, u('behemoth').speed, u('behemoth').attack!.cooldown]).toEqual([11, 6, 1.9, 2]);
     expect(u('voyageur').mana![0]).toBe(250);
     expect((DEFS.miniportail as UnitDef).cost).toEqual({ minerals: 250, energy: 0 });
@@ -196,7 +199,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     foe.shield = 0;
     const hp = foe.hp;
     w.hurt(foe, 100);
-    expect(hp - foe.hp).toBe(110 - (DEFS.legionnaire as UnitDef).armor);
+    expect(hp - foe.hp).toBe(110 - blocked(110, (DEFS.legionnaire as UnitDef).armor));
   });
 
   it('a Drone protecteur takes 2 off every blow to its allies round it, itself too', () => {

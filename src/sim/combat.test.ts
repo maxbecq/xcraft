@@ -46,7 +46,7 @@ describe('combat', () => {
     const squad = army(w, 0, 'legionnaire', 40, 60, 6);
     const target = w.spawn('grenier', 1, 60 * FP, 60 * FP);
     w.step([{ player: 0, kind: 'attack', ids: squad.map((e) => e.id), x: 61 * FP, y: 61 * FP }]);
-    run(w, 60);
+    run(w, 120); // 5 a blow on a building since 01/12, no longer 10
     expect(w.entities.has(target.id)).toBe(false);
   });
 

@@ -135,7 +135,13 @@ export function apply(this: World, c: Command): void {
       }
       return;
     case 'unload':
-      for (const b of [...buildings, ...units]) for (const u of [...this.entities.values()]) if (u.inside === b.id && (c.unit === undefined || u.id === c.unit)) this.leave(u);
+      for (const b of [...buildings, ...units])
+        for (const u of [...this.entities.values()]) {
+          if (u.inside !== b.id || (c.unit !== undefined && u.id !== c.unit)) continue;
+          this.leave(u);
+          // Équilibreur 01/12: serfs let out of the Conseil des Échevins go by its rally point, as those it trains.
+          if (b.type === 'conseil' || b.type === 'grandconseil') this.rallyOn(u, b);
+        }
       return;
     case 'move':
       this.moveGroup(units, c.x, c.y);
@@ -173,11 +179,11 @@ export function apply(this: World, c: Command): void {
       const worker = units.find((e) => raises(e.def as UnitDef, c.type));
       const bdef = DEFS[c.type];
       // Isdaris (fiche 2010, mod): the Obélisque materialises it at once, wherever its side sees in the transfer zone,
-      // then waits half the building's time (the mod's figure) before the next.
+      // then that slot waits half the building's time (the mod's figure) before the next.
       const obelisk = worker ? undefined : buildings.find((b) => raises(b.def as BuildingDef, c.type) && b.buildLeft === 0);
       if (obelisk && bdef?.kind === 'building') {
-        if ((obelisk.spellCd.materialisation ?? 0) > this.tick) {
-          const ready = buildings.find((b) => b.type === obelisk.type && b.buildLeft === 0 && (b.spellCd.materialisation ?? 0) <= this.tick);
+        if (!this.matSlot(obelisk)) {
+          const ready = buildings.find((b) => b.type === obelisk.type && b.buildLeft === 0 && this.matSlot(b));
           if (!ready) return void this.say(c.player, 'Matérialisation en recharge.');
           return this.materialise(ready, c.type, c.tx, c.ty);
         }
@@ -245,6 +251,11 @@ export function apply(this: World, c: Command): void {
         if (def.addons?.includes(c.type)) {
           // Z: a Pod raises add-ons beside it (notice: up to 3), which assemble themselves; no drone is spent.
           if (b.buildLeft > 0 || this.addonsOf(b) >= BALANCE.rules.z.podAddons) continue;
+          // One at a time; another Pod may take it (Fable 02/12).
+          if (this.raisingAddon(b)) {
+            lacking = 'Le Pod construit déjà.';
+            continue;
+          }
           const lack = this.lacks(c.player, c.type);
           if (lack) return void this.say(c.player, lack);
           const spot = this.addonSpot(b, c.type, c.slot);
@@ -338,7 +349,8 @@ export function apply(this: World, c: Command): void {
       return;
     }
     case 'evolve': {
-      // Z.doc: in the field, for a reduced price, standing still a few seconds; Optimisation perfectionnée speeds it up.
+      // Z.doc: in the field, for a reduced price, standing still a few seconds; a standing Centre d'optimisation speeds
+      // it up (équilibreur 01/12: its Optimisation perfectionnée, no research, any range).
       for (const e of units) {
         const next = this.nextTier(e);
         if (!next || e.evolving) continue;
@@ -348,7 +360,7 @@ export function apply(this: World, c: Command): void {
         }
         if (!this.pay(c.player, next)) return;
         const t = ticks(next.buildTime);
-        e.evolving = this.level(c.player, 'optimisationp') ? idiv(t * 100, 100 + BALANCE.rules.z.optimisationSpeedup) : t;
+        e.evolving = this.builtCounts(c.player).get('optimisation') ? idiv(t * 100, 100 + BALANCE.rules.z.optimisationSpeedup) : t;
         e.held = e.evolving;
         this.setOrder(e, null);
       }
@@ -652,9 +664,25 @@ export function materialise(this: World, o: Entity, type: string, tx: number, ty
   // alone was another tile from the other corners: the same site was seen from one corner, not from the other.
   const [lo, hi] = [(def.size - 1) >> 1, def.size >> 1];
   if (![lo, hi].some((dx) => [lo, hi].some((dy) => this.vision[o.owner].visible(tx + dx, ty + dy)))) return void this.say(o.owner, 'Il faut voir l’emplacement.');
+  const slot = this.matSlot(o);
+  if (!slot) return void this.say(o.owner, 'Matérialisation en recharge.');
   if (!this.pay(o.owner, def)) return;
   this.site(type, o.owner, tx, ty);
-  // The rest is half the building's time (the mod's figure); with the Cercle d'énergie, a quarter (fiche 2010).
+  // The rest is half the building's time (the mod's figure), for this slot alone.
   const rest = (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
-  o.spellCd.materialisation = this.tick + ticks(this.level(o.owner, 'cercle') ? rest / 2 : rest);
+  o.spellCd[slot] = this.tick + ticks(rest);
 }
+
+/** The Obélisque's materialisation slots (spellCd keys): one, and one more a level of Cercle d'énergie (équilibreur 01/12). */
+export function matSlots(this: World, o: Entity): string[] {
+  return MAT_SLOTS.slice(0, 1 + this.level(o.owner, 'cercle'));
+}
+
+/** A slot of the Obélisque's at rest, if any: it may materialise a building now. */
+export function matSlot(this: World, o: Entity): string | undefined {
+  return this.matSlots(o).find((k) => (o.spellCd[k] ?? 0) <= this.tick);
+}
+
+/** Cercle d'énergie (équilibreur 01/12): two buildings at once after its first level, three after its second, each slot
+ * with its own rest; the rest itself no longer shortened. */
+const MAT_SLOTS = ['materialisation', 'materialisation2', 'materialisation3'];

@@ -34,7 +34,9 @@ describe('moves turned with the map', () => {
           const [x, y] = turn(S, hq.x + 4 * FP + FP / 2 + (k % 4) * 700, hq.y + 4 * FP + FP / 2 + Math.floor(k / 4) * 700, q);
           ids.push(w.spawn(k % 2 ? 'minotaure' : 'auxiliaire', owner, x, y).id);
         }
+        // Weakened so the group razes it in time (the Minotaure hits buildings for 10 since the équilibreur's 01/12).
         const [tx, ty] = turn(S, far.x, far.y, q);
+        [...w.entities.values()].find((e) => e.type === 'conseil' && e.x === tx && e.y === ty)!.hp = 1000;
         w.step([{ player: owner, kind: 'move', ids, x: tx, y: ty }]);
         const track: string[] = [];
         for (let t = 0; t < 2400; t++) {

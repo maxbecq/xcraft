@@ -4,7 +4,7 @@ import BALANCE from '../balance.json';
 import { FP, ticks } from './fixed';
 import { createMatch } from './setup';
 import { type Entity, World, flies, soars } from './world';
-import { reaches } from '../data';
+import { type BuildingDef, DEFS, reaches } from '../data';
 import { noRegen } from './noregen';
 
 const of = (w: World, owner: number, type: string): Entity[] => [...w.entities.values()].filter((e) => e.owner === owner && e.type === type);
@@ -81,16 +81,15 @@ describe('audit gaps', () => {
     expect(far.hp + far.shield).toBe(farHp);
   });
 
-  it('the Régénérant covers every living ally of its zone', () => {
+  it('the Régénérant covers the ally aimed at only (équilibreur 01/12: no zone any more)', () => {
     const w = createMatch(['humains', 'isdaris']);
-    w.players[0].upgrades.regenerant = 1;
     const alch = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const a = w.spawn('auxiliaire', 0, 33 * FP, 30 * FP);
     const b = w.spawn('auxiliaire', 0, 33 * FP, 31 * FP);
-    w.step([{ player: 0, kind: 'ability', ids: [alch.id], name: 'regenerant', x: a.x, y: (a.y + b.y) / 2 }]);
+    w.step([{ player: 0, kind: 'ability', ids: [alch.id], name: 'regenerant', x: a.x, y: a.y }]);
     run(w, 1);
     expect(a.ferveur).toBeGreaterThan(0);
-    expect(b.ferveur).toBeGreaterThan(0);
+    expect(b.ferveur).toBe(0);
   });
 
   it('the Allosaure feasts on a fresh body it is aimed at (notice): +75 HP, then 1.5 s still (the balancer, 2026-11-22)', () => {
@@ -126,8 +125,8 @@ describe('audit gaps', () => {
     const [h3, h4] = [before(assassin), before(archer)];
     w.hit(brute, assassin, m);
     w.hit(brute, archer, m);
-    // Blows too: two thirds of the Légionnaire's value against the Assassin's class (BA 15), in full on the Archer (BL 20).
-    expect(h3 - before(assassin)).toBe(Math.floor((m.vs![1] * 67) / 100));
+    // Blows too: two thirds of the Légionnaire's value against the Assassin's class (BL 20 since 01/12), in full on the Archer (BL 20).
+    expect(h3 - before(assassin)).toBe(Math.floor((m.vs![0] * 67) / 100));
     expect(h4 - before(archer)).toBe(m.vs![0]); // its shield takes it, armour aside
   });
 
@@ -163,7 +162,7 @@ describe('audit gaps', () => {
   it('the Accumulateur\'s Gravité alourdie slows the enemies of a vast zone round it while they stay in it', () => {
     const w = createMatch(['z', 'humains']);
     w.players[0].upgrades.raccumulateur = 1;
-    const acc = w.spawn('quadripode', 0, 30 * FP, 30 * FP);
+    const acc = w.spawn('octopode', 0, 30 * FP, 30 * FP); // level 4: the Gravité shown (équilibreur 01/12)
     acc.kit = 'accumulateur';
     acc.mana = 1 << 30; // plenty of its own energy (fiches 2010), the spell under test aside
     const foe = w.spawn('auxiliaire', 1, 40 * FP, 30 * FP);
@@ -180,13 +179,9 @@ describe('audit gaps', () => {
     expect(foe.speed).toBe(speed);
   });
 
-  it('Sonde robuste also strengthens the Drone de combat (Z.doc)', () => {
-    const w = createMatch(['z', 'humains']);
-    const before = w.spawn('dronecombat', 0, 30 * FP, 30 * FP);
-    const hp = before.maxHp;
-    w.players[0].upgrades.sonderobuste = 1;
-    const after = w.spawn('dronecombat', 0, 32 * FP, 30 * FP);
-    expect(after.maxHp).toBe(hp + BALANCE.rules.z.sondeRobusteHp);
+  it('no Sonde robuste any more (équilibreur 01/12)', () => {
+    expect(DEFS.sonderobuste).toBeUndefined();
+    expect((DEFS.centrerecherche as BuildingDef).researches).not.toContain('sonderobuste');
   });
 
   it('Apollon\'s Lumière ardente halves the pace of the enemy infantry of a zone, longer at higher levels', () => {
@@ -241,12 +236,13 @@ describe('audit gaps', () => {
     expect(ghost.dealt).toBeGreaterThanOrEqual(BALANCE.rules.upgrades.fantomeDamage);
   });
 
-  it('Frigg and the Élémentaire d\'eau walk on the ground (équilibreur 2026-11-22) and are hit as ground units', () => {
+  it('Frigg walks on the ground (équilibreur 2026-11-22) and is hit as a ground unit; the Élémentaire d\'eau flies since 01/12', () => {
     const w = createMatch(['dieux', 'humains']);
     const frigg = w.spawn('frigg', 0, 30 * FP, 30 * FP);
     const eau = w.spawn('elemeau', 0, 32 * FP, 30 * FP);
     const brute = w.spawn('legionnaire', 1, 31 * FP, 31 * FP);
-    for (const u of [frigg, eau]) {
+    expect(flies(eau)).toBe(true);
+    for (const u of [frigg]) {
       expect(soars(u)).toBe(false);
       expect(flies(u)).toBe(false);
       expect(reaches(w.weapon(brute)!, flies(u))).toBe(true);
@@ -353,7 +349,7 @@ describe('audit gaps', () => {
     const g = BALANCE.abilities.gravite;
     const jet = BALANCE.abilities.jetdesable;
     w.players[0].upgrades.raccumulateur = 1;
-    const acc = w.spawn('quadripode', 0, 30 * FP, 30 * FP);
+    const acc = w.spawn('octopode', 0, 30 * FP, 30 * FP); // level 4: the Gravité shown (équilibreur 01/12)
     acc.kit = 'accumulateur';
     acc.mana = 1 << 30; // plenty of its own energy (fiches 2010), the spell under test aside
     const tank = w.spawn('pegase', 1, 36 * FP, 30 * FP);

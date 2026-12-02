@@ -117,16 +117,17 @@ describe('Isdaris', () => {
     const [ob] = of(w, 0, 'obelisque');
     const p = w.players[0];
     p.energy = 250;
-    const army = [w.spawn('archer', 0, ...at(40, 60)), w.spawn('druide', 0, ...at(41, 61)), w.spawn('creature', 0, ...at(44, 60))];
+    const army = [w.spawn('archer', 0, ...at(40, 60)), w.spawn('druide', 0, ...at(41, 61)), w.spawn('archer', 0, ...at(44, 60))];
     const far = w.spawn('archer', 0, ...at(50, 60)); // beyond the 5-tile radius
     const robot = w.spawn('moissonneur', 0, ...at(40, 61)); // workers stay
+    const creature = w.spawn('creature', 0, ...at(42, 60)); // Créatures too (équilibreur 01/12)
     w.step([{ player: 0, kind: 'ability', ids: [ob.id], x: army[0].x, y: army[0].y }]);
-    expect(p.energy).toBe(150);
+    expect(p.energy).toBe(250); // free (équilibreur 01/12)
     expect(w.teleports).toEqual([expect.objectContaining({ phase: 'start', owner: 0, ids: army.map((e) => e.id) })]);
     // Channelling: they cannot move nor take orders.
     w.step([{ player: 0, kind: 'move', ids: [army[0].id], x: 60 * FP, y: 60 * FP }]);
     w.step([{ player: 0, kind: 'ability', ids: [ob.id], x: far.x, y: far.y }]); // recharging
-    expect(p.energy).toBe(150);
+    expect(w.recalls).toHaveLength(1);
     run(w, 3.5);
     expect(army[0].x).toBe(at(40, 60)[0]);
     let ended = false;
@@ -140,6 +141,7 @@ describe('Isdaris', () => {
     expect(new Set(army.map((e) => `${e.x},${e.y}`)).size).toBe(3); // spread on different tiles
     expect(beside(far)).toBe(false);
     expect(beside(robot)).toBe(false);
+    expect(beside(creature)).toBe(false);
     // Dazed a moment, then free.
     w.step([{ player: 0, kind: 'move', ids: [army[0].id], x: 30 * FP, y: 30 * FP }]);
     expect(army[0].order).toBeNull();
@@ -148,18 +150,17 @@ describe('Isdaris', () => {
     expect(army[0].order?.kind).toBe('move');
   });
 
-  it('Rappel costs nothing without units in the zone, and needs 100 energy', () => {
+  it('Rappel does nothing without units in the zone, and needs no energy (équilibreur 01/12)', () => {
     const w = createMatch(['isdaris', 'humains']);
     const [ob] = of(w, 0, 'obelisque');
     const archer = w.spawn('archer', 0, ...at(40, 60));
-    w.players[0].energy = 99;
-    w.step([{ player: 0, kind: 'ability', ids: [ob.id], x: archer.x, y: archer.y }]);
-    expect(w.recalls).toHaveLength(0);
-    w.players[0].energy = 100;
+    w.players[0].energy = 0;
     w.step([{ player: 0, kind: 'ability', ids: [ob.id], x: 70 * FP, y: 70 * FP }]);
     expect(w.recalls).toHaveLength(0);
-    expect(w.players[0].energy).toBe(100);
     expect(ob.abilityCd).toBe(0);
+    w.step([{ player: 0, kind: 'ability', ids: [ob.id], x: archer.x, y: archer.y }]);
+    expect(w.recalls).toHaveLength(1);
+    expect(w.players[0].energy).toBe(0);
   });
 
   it('the AI recalls a wave that is losing far from home', () => {
@@ -250,8 +251,8 @@ describe('Isdaris', () => {
   }, 30_000);
 });
 
-describe('Cercle d\'énergie (fiche 2010)', () => {
-  it("brings the Obélisque's rest down to a quarter of the building's time", () => {
+describe('Cercle d\'énergie (équilibreur 01/12)', () => {
+  it("no longer shortens the Obélisque's rest (it adds a slot instead)", () => {
     const rest = (cercle: number) => {
       const w = createMatch(['isdaris', 'humains']);
       w.players[0].minerals = 5000;
@@ -261,7 +262,6 @@ describe('Cercle d\'énergie (fiche 2010)', () => {
       return ob.spellCd.materialisation - w.tick;
     };
     expect(rest(0)).toBeGreaterThan(ticks(29));
-    expect(rest(1)).toBeLessThan(ticks(15) + 2);
-    expect(rest(1)).toBeGreaterThan(ticks(14));
+    expect(rest(1)).toBe(rest(0));
   });
 });

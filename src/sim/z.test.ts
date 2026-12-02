@@ -8,6 +8,9 @@ import { createMatch } from './setup';
 import { type Entity, World } from './world';
 import { noRegen } from './noregen';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 const of = (w: World, owner: number, type: string): Entity[] => [...w.entities.values()].filter((e) => e.owner === owner && e.type === type);
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
@@ -103,12 +106,12 @@ describe('Z', () => {
     expect(quad.tier).toBe(2);
     expect(quad.maxHp).toBe(180);
     expect(quad.hp).toBeGreaterThanOrEqual(140); // its 40 hp of wounds kept (and some repair)
-    expect(w.weapon(quad)!.damage).toBe(17); // machine gun N2
+    expect(w.weapon(quad)!.damage).toBe(15); // machine gun N2: 14 + 10 % (équilibreur 01/12)
     evolve();
     expect(quad.evolving).toBe(0); // T3 not researched
-    // Optimisation perfectionnée: 50 % faster.
+    // Optimisation perfectionnée: 50 % faster, a standing Centre d'optimisation's own (équilibreur 01/12).
     p.upgrades.rquadripode = 3;
-    p.upgrades.optimisationp = 1;
+    w.spawn('optimisation', 0, 60 * FP, 60 * FP);
     evolve();
     expect(quad.evolving).toBe(Math.floor((ticks(10) * 100) / 150) - 1); // counted down once in the step
     run(w, 7);
@@ -121,7 +124,7 @@ describe('Z', () => {
     run(w, 8);
     expect(hexa.tier).toBe(2);
     expect(w.armorBonus(hexa)).toBe(1); // armour 1 -> 2
-    expect(w.weapon(hexa)!.damage).toBe(19); // N3
+    expect(w.weapon(hexa)!.damage).toBe(16); // N3: 14 + 2 × 1
   });
 
   it('the Tourelle and the Assimilateur take a weapon bought for them, at level 2', () => {
@@ -130,14 +133,14 @@ describe('Z', () => {
     p.minerals = 1000;
     const turret = w.spawn('tourelle', 0, 30 * FP, 30 * FP);
     const assim = w.spawn('assimilateur', 0, 34 * FP, 30 * FP);
-    expect(w.weapon(turret)).toEqual({ damage: 17, vs: [17, 13, 13, 9, 4, 9], range: 4, cooldown: 1 }); // machine gun N2
+    expect(w.weapon(turret)).toEqual({ damage: 15, vs: [15, 12, 12, 8, 5], range: 4, cooldown: 1 }); // machine gun N2
     expect(w.weapon(assim)).toBeUndefined();
     w.step([{ player: 0, kind: 'arm', ids: [assim.id], weapon: 'laser' }]);
     expect(assim.kit).toBe(''); // not researched
     p.upgrades.laser = 1;
     w.step([{ player: 0, kind: 'arm', ids: [assim.id, turret.id], weapon: 'laser' }]);
     expect(assim.kit).toBe('laser');
-    expect(w.weapon(assim)!.damage).toBe(23); // Laser N2
+    expect(w.weapon(assim)!.damage).toBe(22); // Laser N2: 20 + 2
     expect(p.minerals).toBe(1000 - 2 * 70);
     w.step([{ player: 0, kind: 'arm', ids: [turret.id], weapon: 'roquettes' }]);
     expect(turret.kit).toBe('laser'); // once
@@ -208,7 +211,7 @@ describe('Z', () => {
     w.step([{ player: 0, kind: 'ability', ids: [spy.id], name: 'impulsion', x: foe.x, y: foe.y }]);
     run(w, 1);
     expect(foe.held).toBe(0); // not researched
-    p.upgrades.impulsion = 1;
+    p.upgrades.megaespion = 1; // équilibreur 01/12: the Impulsion comes with Mega Espion
     w.step([{ player: 0, kind: 'ability', ids: [spy.id], name: 'impulsion', x: foe.x, y: foe.y }]);
     run(w, 1);
     expect(foe.held).toBeGreaterThan(0);
@@ -232,9 +235,8 @@ describe('Z', () => {
       u.mana = 1 << 30; // plenty of its own energy (fiches 2010), the spell under test aside
       return u;
     };
-    // Déchiqueteur: melee, against flyers when a flyer carries it.
+    // Déchiqueteur: melee, on ground socles only (équilibreur 01/12).
     expect(w.weapon(at('quadripode', 0, 20, 20, 'dechiqueteur'))).toMatchObject({ damage: 48, range: 0.1, air: false });
-    expect(w.weapon(at('coleoptere', 0, 20, 22, 'dechiqueteur'))).toMatchObject({ air: true, ground: false });
     // Jet sonique: the auxiliaire between the shooter and its target is hit too.
     const jet = at('hexapode', 0, 30, 30, 'jetsonique');
     const between = at('auxiliaire', 1, 31.5, 30);
@@ -266,7 +268,9 @@ describe('Z', () => {
     expect(hurt.hp).toBeGreaterThanOrEqual(103);
     // Accumulateur: Nuage de nanites (équilibreur 22/11): allied machines within 6 of the caster take half the damage,
     // living allies none of it off; two clouds over the same spot do not add up.
-    const acc = at('quadripode', 0, 70, 70, 'accumulateur');
+    // Équilibreur 01/12: only the spells its energy can pay, so an Octopode (level 4) for all four.
+    expect(w.abilitiesFor(at('quadripode', 0, 60, 70, 'accumulateur'))).toEqual(['gel']);
+    const acc = at('octopode', 0, 70, 70, 'accumulateur');
     expect(w.abilitiesFor(acc)).toEqual(['gel', 'vacarme', 'cone', 'gravite']);
     const guarded = at('hexapode', 0, 75, 70);
     const bare = at('hexapode', 0, 90, 90);
@@ -279,10 +283,10 @@ describe('Z', () => {
       return u.maxHp - u.hp;
     };
     const armor = (DEFS.hexapode as UnitDef).armor + w.armorBonus(bare);
-    expect(loss(bare)).toBe(60 - armor);
-    expect(loss(guarded)).toBe(30 - armor);
+    expect(loss(bare)).toBe(60 - blocked(60, armor));
+    expect(loss(guarded)).toBe(30 - blocked(30, armor));
     expect(loss(living)).toBe(loss(lone));
-    const acc2 = at('quadripode', 0, 72, 70, 'accumulateur');
+    const acc2 = at('octopode', 0, 72, 72, 'accumulateur');
     acc2.mana = 1 << 30;
     w.step([{ player: 0, kind: 'ability', ids: [acc2.id], name: 'cone' }]);
     expect(w.cones).toBe(2);
@@ -303,12 +307,12 @@ describe('Z', () => {
     p.minerals = 5000;
     p.energy = 5000;
     const octo = w.spawn('octopode', 0, 20 * FP, 20 * FP);
-    expect(w.weapon(octo)!.damage).toBe(22); // machine gun N4
+    expect(w.weapon(octo)!.damage).toBe(17); // machine gun N4: 14 + 3 × 1
     p.upgrades.roctopode = 2;
     w.step([{ player: 0, kind: 'evolve', ids: [octo.id] }]);
     run(w, 18);
     expect(octo.tier).toBe(2);
-    expect(w.weapon(octo)!.damage).toBe(22); // socle level 5: the machine gun's table stops at N4
+    expect(w.weapon(octo)!.damage).toBe(17); // socle level 5: the machine gun's table stops at N4
     expect((DEFS.mastodonte as UnitDef).weapons).not.toContain('canonx04');
     const barge = w.spawn('barge', 0, 30 * FP, 30 * FP);
     expect(w.weapon(barge)).toBeUndefined();
@@ -352,8 +356,6 @@ describe('Z', () => {
     expect(w.buildTicks(pod)).toBe(ticks(40));
     p.upgrades.deploiement = 1;
     expect(w.buildTicks(pod)).toBe(Math.floor((ticks(40) * 100) / 120));
-    p.upgrades.sonderobuste = 1;
-    expect(w.spawn('drone', 0, 20 * FP, 20 * FP).maxHp).toBe(100);
   });
 
   it("chooses a socle's weapon when it is queued: paid on top, researched first, for good", () => {
@@ -395,10 +397,10 @@ describe('Z', () => {
     const w = createMatch(['z', 'humains']);
     const quad = w.spawn('quadripode', 0, 20 * FP, 20 * FP);
     const hexa = w.spawn('hexapode', 0, 22 * FP, 20 * FP);
-    expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 11, 7, 4, 7], range: 4, cooldown: 1 }); // machine gun N1
-    expect(w.weapon(hexa)!.damage).toBe(17); // N2
+    expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 11, 7, 4], range: 4, cooldown: 1 }); // machine gun N1
+    expect(w.weapon(hexa)!.damage).toBe(15); // N2
     hexa.kit = 'roquettes';
-    expect(w.weapon(hexa)).toEqual({ damage: 11, vs: [11, 22, 43, 65, 65, 22], range: 5, cooldown: 2 }); // N2, range 5
+    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46], range: 5, cooldown: 2 }); // N2, range 5
     quad.kit = 'laser';
     expect(w.weapon(quad)!.damage).toBe(20); // N1
   });
@@ -626,6 +628,8 @@ describe('Z Pod: 8 places for its add-ons, and the creep (équilibreur 22/11)', 
     w.spawn('armement', 0, (x + 1.5) * FP, (y + 1.5) * FP);
     w.step([{ player: 0, kind: 'train', ids: [pod.id], type: 'plateforme', slot: 6 }]);
     expect(w.addonsOf(pod)).toBe(1);
+    // One add-on at a time (équilibreur 01/12): the next once the Tourelle stands.
+    t.buildLeft = 0;
     w.step([{ player: 0, kind: 'train', ids: [pod.id], type: 'plateforme', slot: 1 }]);
     expect(w.addonsOf(pod)).toBe(2);
   });
@@ -809,7 +813,7 @@ describe('Z, revue du 23/11', () => {
   it('the Nuage de nanites guards a teammate\'s machines too, never an enemy\'s', () => {
     const w = createMatch(['z', 'z', 'humains']);
     w.setTeams([0, 0, 1]);
-    const acc = Object.assign(w.spawn('quadripode', 0, 70 * FP, 70 * FP), { kit: 'accumulateur', mana: 1 << 30 });
+    const acc = Object.assign(w.spawn('octopode', 0, 70 * FP, 70 * FP), { kit: 'accumulateur', mana: 1 << 30 });
     const mate = w.spawn('hexapode', 1, 73 * FP, 70 * FP);
     const foe = w.spawn('hexapode', 2, 70 * FP, 73 * FP);
     w.step([{ player: 0, kind: 'ability', ids: [acc.id], name: 'cone' }]);

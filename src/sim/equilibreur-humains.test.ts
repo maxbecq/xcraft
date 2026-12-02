@@ -5,6 +5,9 @@ import { createMatch } from './setup';
 import type { World } from './world';
 import { noRegen } from './noregen';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 // The balancer's answer of 2026-11-22, section « 1. Humains »: followed to the letter.
 const humans = () => {
   const w = createMatch(['humains', 'z']);
@@ -134,7 +137,7 @@ describe('the balancer, Humains', () => {
     expect(w.boards(tank, d) && w.load(d, tank) <= w.room(d)).toBe(true);
     expect(w.boards(w.spawn('serf', 0, d.x, d.y), d)).toBe(true);
     const b = (DEFS.bourdon as UnitDef).attack!;
-    expect([b.range, b.ground]).toEqual([5, false]);
+    expect([b.range, b.ground]).toEqual([6, false]); // range 6 since 01/12
     expect((DEFS.bourdon as UnitDef).detector).toBeGreaterThan(0);
   });
 
@@ -168,7 +171,8 @@ describe('the balancer, Humains', () => {
     expect(foe.hp).toBe(foe.maxHp);
     for (let i = 0; i < 4; i++) w.step([]);
     expect(foe.hp).toBeLessThan(foe.maxHp);
-    expect(foe.maxHp - foe.hp).toBe(80 + w.researched(mine, { damage: 80, range: 99, cooldown: 0 }, 80) - (DEFS.legionnaire as UnitDef).armor); // 80 to the living (équilibreur 23/11)
+    const blow = 80 + w.researched(mine, { damage: 80, range: 99, cooldown: 0 }, 80);
+    expect(foe.maxHp - foe.hp).toBe(blow - blocked(blow, (DEFS.legionnaire as UnitDef).armor)); // 80 to the living (équilibreur 23/11)
     expect(far.hp).toBe(far.maxHp);
     expect(w.entities.has(mine.id)).toBe(false);
   });
@@ -176,8 +180,7 @@ describe('the balancer, Humains', () => {
   it('Régénérant: 5 % of the damage taken for 7 s, then 1 HP left', () => {
     const w = humans();
     const a = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 40 * FP), { mana: 1 << 30 });
-    w.players[0].upgrades.regenerant = 1;
-    const ally = w.spawn('legionnaire', 0, 32 * FP, 40 * FP);
+    const ally = w.spawn('auxiliaire', 0, 32 * FP, 40 * FP); // no armour (the Légionnaire has 1 since 01/12)
     expect(w.castAt(a, 'regenerant', ally.x, ally.y)).toBe(true);
     expect(w.hurt(ally, 100)).toBe(5);
     for (let i = 0; i < ticks(7) + 1; i++) w.step([]);

@@ -13,7 +13,8 @@ const banned = (w: World, owner: number, type: string) => !!w.players[owner]?.fo
 
 export function recall(this: World, b: Entity, x: number, y: number): boolean {
   const ids = [...this.entities.values()]
-    .filter((e) => e.owner === b.owner && e.def.kind === 'unit' && !e.def.worker && e.held === 0 && dist(e.x, e.y, x, y) <= RAPPEL.radius * FP)
+    // Any unit but the Robots moissonneurs (workers) and the Créatures (équilibreur 01/12).
+    .filter((e) => e.owner === b.owner && e.def.kind === 'unit' && !e.def.worker && e.type !== 'creature' && e.held === 0 && dist(e.x, e.y, x, y) <= RAPPEL.radius * FP)
     .sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)
     .slice(0, RAPPEL.max)
     .map((e) => e.id);
@@ -98,8 +99,6 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
   } else if (name === 'enfouissement') {
     e.burrowed = !e.burrowed;
     this.setOrder(e, null);
-  } else if (name === 'feucirculaire') {
-    for (const t of around(ab.radius!, (t) => this.hostile(t.owner, e.owner))) this.hit(e, t, { damage: ab.damage!, range: 1, cooldown: 0 });
   } else if (name === 'manteau') {
     // An aura round the Voyageur while it lasts, not the Voyageur itself (équilibreur 24/11): World.shrouded.
     e.veil = ticks(ab.duration);
@@ -147,13 +146,23 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
   } else if (name === 'voile') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
   } else if (name === 'rayonmort') {
-    // Every enemy unit Hadès sees, within his sight.
-    const seen = [...this.entities.values()].filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, e.x, e.y) <= toFp((e.def as UnitDef).sight));
-    if (!seen.length) return;
-    for (const t of seen) {
-      this.hit(e, t, { damage: ab.damage!, range: 99, cooldown: 0 });
-      this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
+    // A chain (équilibreur 01/12): the enemy unit nearest Hadès within his sight, then each time the one nearest the last
+    // victim within that victim's sight, none twice, up to 4, 6 or 8 by his level; it ends when there is none.
+    const hit = new Set<number>();
+    let from: Entity = e;
+    while (hit.size < ab.max!) {
+      const reach = toFp((from.def as UnitDef).sight);
+      const [fx, fy] = [from.x, from.y];
+      const next = [...this.entities.values()]
+        .filter((t) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !hit.has(t.id) && this.hostile(t.owner, e.owner) && this.sees(e.owner, t) && dist(t.x, t.y, fx, fy) <= reach)
+        .sort((a, b) => dist(a.x, a.y, fx, fy) - dist(b.x, b.y, fx, fy) || a.id - b.id)[0];
+      if (!next) break;
+      hit.add(next.id);
+      this.hit(e, next, { damage: ab.damage!, range: 99, cooldown: 0 });
+      this.shots.push({ x1: fx, y1: fy, x2: next.x, y2: next.y, kind: 'ranged' });
+      from = next;
     }
+    if (!hit.size) return;
   } else if (name!.startsWith('forme')) {
     // Mutation: another form, its wounds kept; a flyer only lands on open ground.
     const into = FORMS[name!];
@@ -474,10 +483,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.hurt(b, ab.damage!);
     this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
   } else if (name === 'regenerant') {
-    // Every living ally of the zone (notice « ses troupes », 2010 sheet and mod: an area).
-    const allies = near((t) => t.owner === e.owner && !(t.def as UnitDef).mechanical);
-    if (!allies.length) return false;
-    for (const t of allies) t.ferveur = ticks(ab.duration);
+    // One living ally, the one under the spot (équilibreur 01/12: a single target, no zone any more).
+    const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    if (!t) return false;
+    t.ferveur = ticks(ab.duration);
   } else if (name === 'peauderoc') {
     // The ally aimed at (the balancer, 2026-11-22: a unit of one's choice), itself included: the one under the spot.
     const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
@@ -554,7 +563,9 @@ export function mineBlast(this: World, m: Entity): void {
   const r = toFp(ab.radius!);
   const blast = { damage: ab.damage!, vs: ab.vs, range: 99, cooldown: 0 };
   for (const t of [...this.entities.values()]) {
-    if (t.hp <= 0 || !this.hostile(t.owner, m.owner)) continue;
+    // Équilibreur 01/12: allies too.
+    // Not another mine of its side: it would die without going off (Fable 02/12).
+    if (t === m || t.hp <= 0 || (!this.hostile(t.owner, m.owner) && (t.type === 'minealchimique' || t.type === 'minechimique'))) continue;
     if (t.def.kind === 'building' ? this.gap(m, t) <= r : t.def.kind === 'unit' && !t.inside && !flies(t) && dist(t.x, t.y, m.x, m.y) <= r + t.radius) this.hit(m, t, blast);
   }
   this.casts.push({ kind: 'minechimique', x: m.x, y: m.y });
@@ -876,5 +887,8 @@ export function spendMana(this: World, e: Entity, name: string): boolean {
 
 export function abilitiesFor(this: World, e: Entity): string[] {
   const own = abilitiesOf(e.def as UnitDef);
-  return e.kit && WEAPON_ABILITIES[e.kit] ? [...own, ...WEAPON_ABILITIES[e.kit]] : own;
+  if (!e.kit || !WEAPON_ABILITIES[e.kit]) return own;
+  // Équilibreur 01/12: only the spells the socle's energy at its level can pay; a level more shows the next one.
+  const max = this.manaOf(e)?.[0] ?? 0;
+  return [...own, ...WEAPON_ABILITIES[e.kit].filter((a) => (ABILITIES[a].mana ?? 0) <= max)];
 }

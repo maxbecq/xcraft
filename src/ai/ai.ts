@@ -1082,7 +1082,7 @@ export class AI {
     // A spot where one of our buildings stands was reached: it may be tried again once that building is gone.
     for (const b of buildings) this.tried.delete(spotKey(b.tx, b.ty, (b.def as BuildingDef).size));
     // Z: add-ons (Plate-forme, Tourelle) come out of a Pod with room for one (the emptiest first); without one, a Pod first.
-    const hosts = buildings.filter((b) => (b.def as BuildingDef).addons && b.buildLeft === 0 && w.addonsOf(b) < BALANCE.rules.z.podAddons).sort((a, b) => w.addonsOf(a) - w.addonsOf(b) || a.id - b.id);
+    const hosts = buildings.filter((b) => (b.def as BuildingDef).addons && b.buildLeft === 0 && w.addonsOf(b) < BALANCE.rules.z.podAddons && !w.raisingAddon(b)).sort((a, b) => w.addonsOf(a) - w.addonsOf(b) || a.id - b.id);
     // A lost headquarters' site, looked for once this turn.
     const hqSpot = !this.settled(home) && !building(f.hq) && this.rebuildable ? this.spot(f.hq, home) : null;
     // No add-on while a lost headquarters is to be raised again: they took the next drone's price kept with it.
@@ -1130,7 +1130,7 @@ export class AI {
       // Out of the construction zone, no Obélisque raises it: a robot does (Codex 26/11: the AI asked the Obélisque again
       // and again for a natural out of its zone).
       const zoned = !spot || w.materialisable(this.player, type, spot[0], spot[1]);
-      const obelisk = zoned ? buildings.find((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0 && (b.spellCd.materialisation ?? 0) <= w.tick && !beamed.has(b.id)) : undefined;
+      const obelisk = zoned ? buildings.find((b) => raises(b.def as BuildingDef, type) && b.buildLeft === 0 && !!w.matSlot(b) && !beamed.has(b.id)) : undefined;
       // Its middle seen: any of its middle tiles (one tile, or four for an even size: the one below and right of the
       // middle alone was another tile from the other corners, and the same game went otherwise there).
       const lo = (def.size - 1) >> 1;
@@ -2508,9 +2508,10 @@ export class AI {
           const pick = inReach.filter((f) => !(f.def as UnitDef).worker).sort((a, b) => Number(name === 'chocmental' && !!abilitiesOf(b.def as UnitDef).length) - Number(name === 'chocmental' && !!abilitiesOf(a.def as UnitDef).length) || b.hp + b.shield - (a.hp + a.shield) || a.id - b.id)[0];
           if (pick && pick.maxHp + pick.maxShield >= 100) cmd = at(u, name, pick);
         } else if (name === 'regenerant') {
-          const hurt = allies.filter((a) => a.hp * 10 < a.maxHp * 7 && !flies(a));
-          const best = hurt.map((a) => [a, around(hurt, a.x, a.y, radius).length] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
-          if (best && best[1] >= 3) cmd = at(u, name, best[0]);
+          // One ally (équilibreur 01/12): the worst hurt.
+          // Under 30 % and hit in the last 2 s: it leaves its target at 1 hp after 7 s (Fable 02/12).
+          const best = allies.filter((a) => a.hp * 10 < a.maxHp * 3 && w.tick - a.lastHit < ticks(2) && a.ferveur === 0 && !flies(a) && !(a.def as UnitDef).mechanical).sort((a, b) => a.hp * b.maxHp - b.hp * a.maxHp || a.id - b.id)[0];
+          if (best) cmd = at(u, name, best);
         } else if (name === 'concentration') {
           // Druide, in defence: three enemy fighters on foot coming for it in melee get a wall of energy across their way,
           // between them and it (nobody walks through for 15 s; the shots of ours go by).
@@ -2526,8 +2527,8 @@ export class AI {
           // The biggest ally under fire (Renvoi), or simply the biggest one in the fight (Double).
           const pick = allies.filter((a) => a !== u && a.type !== 'cadavre' && (name === 'double' ? !(a.def as UnitDef).worker && !a.inside : w.tick - a.lastHit < ticks(2))).sort((a, b) => b.maxHp + b.maxShield - (a.maxHp + a.maxShield) || a.id - b.id)[0];
           if (pick) cmd = at(u, name, pick);
-        } else if (name === 'coupcirculaire' || name === 'feucirculaire') {
-          if (around(near, u.x, u.y, radius + u.radius).filter((f) => !flies(f)).length >= (name === 'feucirculaire' ? 3 : 2)) cmd = self(u, name);
+        } else if (name === 'coupcirculaire') {
+          if (around(near, u.x, u.y, radius + u.radius).filter((f) => !flies(f)).length >= 2) cmd = self(u, name);
         } else if (name === 'camouflage' || name === 'camouflagewalkyrie' || name === 'dephasage') {
           if (u.hp * 100 < u.maxHp * (name === 'dephasage' ? 35 : 50)) cmd = self(u, name);
         } else if (name === 'manteau') {
@@ -2737,7 +2738,7 @@ export class AI {
   private kitAllowed(def: UnitDef, k: string): boolean {
     const kit = WEAPONS[k];
     // The Déchiqueteur reaches flyers on a flying socle.
-    return !!def.weapons?.includes(k) && !(kit.research && !this.world.level(this.player, kit.research)) && (!this.enemyAir || !kit.attack || reaches(weaponAt(k, 1, !!def.flying) ?? kit.attack, true));
+    return !!def.weapons?.includes(k) && !(kit.research && !this.world.level(this.player, kit.research)) && (!this.enemyAir || !kit.attack || reaches(weaponAt(k, 1) ?? kit.attack, true));
   }
 
   /** Z: this socle can be paid with one of the weapons it may get (with none of them: the machine gun). */

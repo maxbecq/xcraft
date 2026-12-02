@@ -177,7 +177,9 @@ export function buttonsFor(h: Hud): Button[] {
       list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason, action, ability: ab, auto });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
-    for (const p of new Set(units.flatMap((u) => (u.def as UnitDef).passives ?? []))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', ability: p, action: () => {} });
+    // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon; the Feu circulaire with its research.
+    const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
+    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);
     if (evolvers.length) {
@@ -261,12 +263,15 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   });
   // Isdaris Obélisque (fiche 2010, mod): its buildings, materialised from it.
   if ((b.def as BuildingDef).builds && b.owner === h.player) {
-    // At rest while every one selected is; the time left is the soonest ready's (as for abilities).
-    const soonest = Math.min(...same.map((o) => o.spellCd.materialisation ?? 0));
-    const rest = soonest > h.world.tick ? ` (recharge ${secondsLeft(soonest - h.world.tick)} s)` : '';
-    // Beside its tree (backlog 146) only the rest is left to say, while it lasts.
-    if (!obeliskOnly(h)) list.push({ label: `Matérialiser${rest}`, cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
-    else if (rest) list.push({ label: `Matérialiser${rest}`, cmd: 'construire', key: '', reason: 'Obélisque en recharge', action: () => {} });
+    // Its slots (one, and one a level of Cercle d'énergie, équilibreur 01/12): how many are ready; when none, the time
+    // left is the soonest's (as for abilities).
+    const slots = same.flatMap((o) => h.world.matSlots(o).map((k) => o.spellCd[k] ?? 0));
+    const ready = slots.filter((t) => t <= h.world.tick).length;
+    const rest = ready ? '' : ` (recharge ${secondsLeft(Math.min(...slots) - h.world.tick)} s)`;
+    const count = slots.length > same.length ? ` : ${ready}/${slots.length} prêtes` : '';
+    // Beside its tree (backlog 146) only what is left to say: the rest while it lasts, the slots ready with the Cercle.
+    if (!obeliskOnly(h)) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
+    else if (rest || count) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: '', reason: ready ? 'Matérialisations simultanées (Cercle d’énergie)' : 'Obélisque en recharge', action: () => {} });
   }
   if (b.def.bunker) {
     const ids = same.map((o) => o.id);
@@ -304,8 +309,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   // Z Pods: up to three add-ons each, raised beside it (Plate-forme, Tourelle).
   for (const t of (b.def as BuildingDef).addons ?? []) {
     const d = DEFS[t] as BuildingDef;
-    const free = same.find((o) => h.world.addonsOf(o) < BALANCE.rules.z.podAddons);
-    const reason = h.world.lacks(h.player, t, built(h)) || (free ? undefined : 'Add-ons au complet');
+    const room = same.filter((o) => h.world.addonsOf(o) < BALANCE.rules.z.podAddons);
+    const free = room.find((o) => !h.world.raisingAddon(o));
+    const reason = h.world.lacks(h.player, t, built(h)) || (free ? undefined : room.length ? 'Construction en cours' : 'Add-ons au complet');
     // Équilibreur 22/11: the player picks one of the 8 places round the Pod, as a building is placed.
     const pick = () => {
       if (!free) return;
@@ -355,21 +361,27 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   if (same.some((o) => o.queue.length)) {
     list.push({ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => cmd({ kind: 'cancel', ids: [same.find((o) => o.queue.length)!.id] }) });
   }
-  return b.type === 'nanoassembleur' ? folded(h, b, list) : list;
+  return FOLDED[b.type] ? folded(h, b, list, FOLDED[b.type]) : list;
 }
 
-/** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it (halved by the Cercle). */
-export function materialiseRest(w: World, player: number, type: string): number | undefined {
-  const rest = (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
-  return rest === undefined ? undefined : w.level(player, 'cercle') ? rest / 2 : rest;
+/** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it (the Cercle d'énergie adds
+ * slots, équilibreur 01/12, the rest stays). */
+export function materialiseRest(_w: World, _player: number, type: string): number | undefined {
+  return (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
 }
+
+/** The buildings whose card folds its units and research into sub-menus, with the pictures of those two buttons. */
+const FOLDED: Record<string, { unit: string; research: string }> = {
+  nanoassembleur: { unit: 'discobole', research: 'assembleuratk1' },
+  portail: { unit: 'archer', research: 'portailatk1' }, // équilibreur 01/12
+};
 
 
 /**
- * The Psycho-assembleur's card (équilibreur 24/11: too many buttons): its units under « Unités », its research (not
- * its extensions) under « Recherches », each a sub-menu with a way back; the rest as it was.
+ * The Psycho-assembleur's card (équilibreur 24/11: too many buttons), the Portail's too (01/12): its units under
+ * « Unités », its research (not its extensions) under « Recherches », each a sub-menu with a way back; the rest as it was.
  */
-function folded(h: Hud, b: Entity, list: Button[]): Button[] {
+function folded(h: Hud, b: Entity, list: Button[], pics: { unit: string; research: string }): Button[] {
   const unit = (x: Button) => !!x.icon && !!(b.def as BuildingDef).trains?.includes(x.icon);
   const research = (x: Button) => !!x.type && DEFS[x.type]?.kind === 'upgrade' && !(DEFS[x.type] as UpgradeDef).host;
   const open = h.subMenu && h.subMenu.sel === h.selKey ? h.subMenu.kind : null;
@@ -378,8 +390,8 @@ function folded(h: Hud, b: Entity, list: Button[]): Button[] {
   if (open === 'research') return [...list.filter(research), back];
   const rest = list.filter((x) => !unit(x) && !research(x));
   const sub = (kind: 'units' | 'research') => () => (h.subMenu = { sel: h.selKey, kind });
-  const lead: Button[] = [{ label: 'Unités', icon: 'discobole', key: 'U', action: sub('units') }];
-  if (list.some(research)) lead.push({ label: 'Recherches', type: 'assembleuratk1', key: 'R', action: sub('research') });
+  const lead: Button[] = [{ label: 'Unités', icon: pics.unit, key: 'U', action: sub('units') }];
+  if (list.some(research)) lead.push({ label: 'Recherches', type: pics.research, key: 'R', action: sub('research') });
   return [...lead, ...rest];
 }
 

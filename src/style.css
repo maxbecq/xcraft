@@ -1279,9 +1279,16 @@ body.alt .hud-card.tree > .back kbd { position: static; }
 body.alt .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
 body.alt .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; }
 body.alt .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.8; }
-/* The Obélisque's own commands in a column right of its build tree (backlog 146), either interface. */
-.hud-card.tree > .side { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(2, 56px); grid-auto-rows: 52px; gap: 5px; align-content: start; padding-left: 14px; border-left: 1px solid rgba(255, 207, 90, 0.35); }
-.hud-card.tree > .side > .cmd { width: 56px; height: 52px; }
+/* The Obélisque's own commands in a column right of its build tree (backlog 146), either interface. Équilibreur 01/12
+   (« illisible »): they were 56 px squares, their names hidden behind their pictures and two-resource prices spilling
+   over the next one; now one row each like the tree's nodes: key, picture, whole name (and its countdown), price. */
+.hud-card.tree > .side { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 5px; align-self: start; padding-left: 14px; border-left: 1px solid rgba(255, 207, 90, 0.35); }
+.hud-card.tree > .side::before { content: 'Obélisque'; font: 700 11px var(--ui); letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.75; }
+.hud-card.tree > .side > .cmd { flex-direction: row; justify-content: flex-start; align-items: center; gap: 0 6px; width: 210px !important; height: auto !important; min-height: 36px; padding: 3px 7px; text-align: left; }
+.hud-card.tree > .side > .cmd :is(img, svg) { flex: none; width: 26px; height: 26px; }
+.hud-card.tree > .side > .cmd kbd { position: static; order: -1; min-width: 1em; }
+.hud-card.tree > .side > .cmd span { display: block !important; flex: 1; font-size: 12px; line-height: 1.15; letter-spacing: 0; text-transform: none; text-align: left; -webkit-line-clamp: 3; line-clamp: 3; }
+.hud-card.tree > .side > .cmd small { position: static; flex: none; white-space: nowrap; font-size: 10.5px; }
 /* The plain console (not the Machines' LCD one): the Obélisque's tree rises above it from the commands' corner, as
    wide as it needs and scrolling past its room, with the minimap left clear. */
 body:not(.alt):not(.z) .console > .hud-card.tree { position: absolute; right: 16px; bottom: 12px; z-index: 2; display: grid; grid-template-columns: none; grid-auto-columns: max-content; grid-auto-rows: max-content; gap: 8px 22px; max-width: calc(calc(100 * var(--vw)) - 270px); max-height: calc(60 * var(--vh)); overflow: auto; padding: 10px 12px; box-sizing: border-box; background: var(--glass, var(--plate)); border: 2px solid var(--edge); border-radius: 10px; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.6); }
