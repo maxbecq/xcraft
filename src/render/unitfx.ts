@@ -187,7 +187,9 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
       const pulse = smoothstep(0.5 + 0.5 * Math.sin(t * 1.7 + e.id));
       (liquid.material as MeshBasicMaterial).opacity = 0.2 + 0.25 * pulse;
       (halo.material as SpriteMaterial).opacity = 0.1 + 0.5 * pulse;
-      halo.scale.set(r * (6 + 1.6 * pulse), h * (3.2 + 0.9 * pulse), 1);
+      // A thin aura round the glass. At six radii across it lay over the drum's top as a wide green shell (the tank
+      // hides the middle of the sprite, so only what spills past the glass shows).
+      halo.scale.set(r * (2.7 + 0.4 * pulse), h * (1.3 + 0.2 * pulse), 1);
       (rising.material as MeshBasicMaterial).opacity = 0.5 + 0.2 * pulse;
       for (let i = 0; i < n; i++) {
         const j = i * 3;

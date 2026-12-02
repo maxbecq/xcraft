@@ -1220,7 +1220,9 @@ export class EntityRenderer {
       if (dock) {
         const addons = hosted.get(e.id) ?? [];
         const ready = e.buildLeft <= 0;
-        dock.ports.visible = ready && !addons.length;
+        // The Pod supérieur's painted model has its own four feet and portholes: the open ports stood on them as
+        // square blocks. Its arms still come out for an add-on.
+        dock.ports.visible = ready && !addons.length && e.type !== 'podsup';
         dock.glow.opacity = 0.45 + 0.4 * Math.sin(now / 300);
         // One arm per add-on, made the first time a Pod has that many (its own meshes, the dock's materials).
         while (dock.arms.length < addons.length) {
