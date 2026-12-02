@@ -1841,13 +1841,10 @@ export function model(type: string, team: Material, seed = 0): Group {
   }
   const d = DEFS[type];
   if (d && 'faction' in d && d.faction === 'dieux' && d.kind === 'unit' && d.unique) {
-    // Only the body selects a god (balance designer 2026-11-22): its circle, halo and aura were caught too, a click
-    // well off its figure took it. Its own meshes go see-through for clicks, an unseen column over the body instead.
-    g.traverse((o) => (o.userData.noPick = true));
     godAura(g, t);
     // The Blender gods stand in a cyan circle of their own; the image-to-3D ones get it here.
     if (STATIC_MESHY.includes(type)) godRing(g, (d as UnitDef).radius);
-    godPick(g, godWidth.get(t)!, godTop.get(t)!);
+    godPick(g, silhouette(t));
   }
   return g;
 }
@@ -1858,17 +1855,58 @@ export function model(type: string, team: Material, seed = 0): Group {
  */
 const godTop = new WeakMap<Object3D, number>();
 let auraTexture: CanvasTexture | undefined;
-const godWidth = new WeakMap<Object3D, number>();
+const godBody = new WeakMap<Object3D, Box3>();
 let pickMaterial: MeshBasicMaterial | undefined;
+
 /**
- * An unseen column over a god's body, what a click or a box catches it by: a sixth of its model's width (its circle on
- * the ground included) across, up to its shoulders.
+ * What a god's figure fills, in its model's own frame: its meshes above a sixth of its height, wings, staff and weapon
+ * included, its circle on the ground, its runes and its ether (the circle's light, rising round it) left out.
  */
-function godPick(g: Object3D, width: number, top: number): void {
-  pickMaterial ??= new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
-  const [r, h] = [width / 6, top * 0.8];
-  const column = new Mesh(new CylinderGeometry(r, r, h, 12).translate(0, h / 2, 0), pickMaterial);
+export function silhouette(t: Object3D): Box3 {
+  let box = godBody.get(t);
+  if (box) return box;
+  t.updateMatrixWorld(true);
+  const inv = t.matrixWorld.clone().invert();
+  const m = new Matrix4();
+  const v = new Vector3();
+  const meshes: Mesh[] = [];
+  t.traverse((o) => {
+    const mesh = o as Mesh;
+    if (mesh.isMesh && !o.userData.noPick && !([] as { name: string }[]).concat(mesh.material).some((x) => x.name.startsWith('ether'))) meshes.push(mesh);
+  });
+  const each = (f: (p: Vector3) => void) => {
+    for (const o of meshes) {
+      m.multiplyMatrices(inv, o.matrixWorld);
+      const pos = o.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) f(v.fromBufferAttribute(pos, i).applyMatrix4(m));
+    }
+  };
+  let top = 0;
+  each((p) => (top = Math.max(top, p.y)));
+  box = new Box3();
+  each((p) => p.y > top * 0.15 && box!.expandByPoint(p));
+  if (box.isEmpty()) box.setFromObject(t);
+  box.min.y = 0;
+  godBody.set(t, box);
+  return box;
+}
+
+/**
+ * An unseen box over a god's figure (`body`, see silhouette), what a click catches it by. Seen from both sides, so the
+ * ray's way out of it is known too: a smaller unit standing inside it is clicked before the god (see pickAt, `proxy`).
+ */
+export function godPick(g: Object3D, body: Box3): void {
+  // Only the body selects a god (balance designer 2026-11-22): its circle, halo and aura were caught too, a click
+  // well off its figure took it. Its own meshes go see-through for clicks, an unseen column over the body instead.
+  // Its children only: a click walks up past no group marked noPick, and the column hangs from `g` (0.9.213: no god
+  // could be clicked).
+  for (const c of g.children) c.traverse((o) => (o.userData.noPick = true));
+  pickMaterial ??= new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, side: DoubleSide });
+  const size = body.getSize(new Vector3());
+  const middle = body.getCenter(new Vector3());
+  const column = new Mesh(new BoxGeometry(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z), pickMaterial);
   column.castShadow = false;
+  column.userData.proxy = true;
   g.add(column);
 }
 
@@ -1890,7 +1928,6 @@ function godAura(g: Object3D, template: Object3D): void {
   if (top === undefined) {
     const box = new Box3().setFromObject(template);
     godTop.set(template, (top = box.max.y));
-    godWidth.set(template, Math.max(box.max.x - box.min.x, box.max.z - box.min.z));
   }
   if (!auraTexture) {
     const c = document.createElement('canvas');

@@ -790,7 +790,7 @@ export class Input {
    */
   private entityAt(x: number, y: number, harvest = false): Entity | undefined {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
-    const hits: { e: Entity; seen: boolean; xray: boolean }[] = [];
+    const hits: { e: Entity; seen: boolean; xray: boolean; proxy: boolean }[] = [];
     for (const hit of this.raycaster.intersectObjects(this.hooks.roots(), true)) {
       // Scaffolding, selection rings and light pools are see-through for clicks, and so is all within a group marked so
       // (a well's sparks, inside its effects group).
@@ -800,7 +800,7 @@ export class Input {
       const e = this.world.entities.get(o.userData.id);
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
-      hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object) });
+      hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy: !!hit.object.userData.proxy });
     }
     const occupant = this.wellOccupants();
     // No resource caught off its stones (a well's veins and glow, the ground round a field): see caughtAt.

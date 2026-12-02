@@ -40,9 +40,10 @@ export function nearestCatch(x: number, y: number, catches: Catch[]): Entity | u
  * the ray meets nothing do the wider catch zones of units and resources decide (`caught`), then the nearest resource
  * (`near`). A harvest order (`harvest`: the resource whose catch zone holds the cursor) keeps the resource the ray meets
  * first, whatever unit stands behind it, and between a field's geodes takes the resource before any unit's zone.
+ * A god is met by an unseen box round its figure (`proxy`): a unit whose own model the ray meets inside that box wins.
  */
 export function pickAt(
-  hits: { e: Entity; seen: boolean; xray?: boolean }[],
+  hits: { e: Entity; seen: boolean; xray?: boolean; proxy?: boolean }[],
   caught: () => Entity | undefined,
   near: () => Entity | undefined,
   occupant: (well: Entity) => Entity | undefined = () => undefined,
@@ -54,6 +55,13 @@ export function pickAt(
   // A well an extractor stands on is that extractor (its rocks and glow reach past the building's model).
   const first = occupant(hits[i].e) ?? hits[i].e;
   if (first.def.kind === 'resource') return harvest ? first : hits.slice(i + 1).find(({ e, seen }) => e.def.kind === 'unit' && seen)?.e ?? unit() ?? first;
+  if (hits[i].proxy) {
+    // A god's unseen box (render/models.ts godPick): a smaller unit's own model met inside it, before the ray leaves
+    // it, is clicked rather than the god; one behind the god is not.
+    const out = hits.findIndex((h, k) => k > i && h.e === first && h.proxy);
+    const inside = hits.slice(i + 1, out < 0 ? undefined : out).find(({ e, seen, proxy }) => e.def.kind === 'unit' && seen && !proxy);
+    if (inside) return inside.e;
+  }
   if (first.def.kind !== 'building') return first;
   return hits.slice(i + 1).find(({ e, seen, xray }) => e.def.kind === 'unit' && seen && xray)?.e ?? first;
 }
