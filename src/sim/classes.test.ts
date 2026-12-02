@@ -8,7 +8,7 @@ const at = (tx: number, ty: number) => [tx * FP + FP / 2, ty * FP + FP / 2] as c
 
 /** The six target classes of the 2010 sheets: each attack has a value against each. */
 describe('damage classes (fiches 2010)', () => {
-  it('a Légionnaire deals 20 to light biological targets, 15 to armoured ones and machines, 10 to buildings', () => {
+  it('a Légionnaire deals 20 to light biological targets, 15 to armoured ones and machines, 5 to buildings (équilibreur 01/12)', () => {
     const w = new World(createMap());
     const leg = w.spawn('legionnaire', 0, ...at(40, 60));
     const a = w.weapon(leg)!;
@@ -23,7 +23,7 @@ describe('damage classes (fiches 2010)', () => {
     expect(loss('serf')).toBe(20);
     expect(loss('phalangiste')).toBe(15);
     expect(loss('bourdon')).toBe(15);
-    expect(loss('caserne')).toBe(10);
+    expect(loss('caserne')).toBe(5);
   });
 
   it("a Z weapon's five values follow its level, scaled as the socles' were", () => {

@@ -135,7 +135,13 @@ export function apply(this: World, c: Command): void {
       }
       return;
     case 'unload':
-      for (const b of [...buildings, ...units]) for (const u of [...this.entities.values()]) if (u.inside === b.id && (c.unit === undefined || u.id === c.unit)) this.leave(u);
+      for (const b of [...buildings, ...units])
+        for (const u of [...this.entities.values()]) {
+          if (u.inside !== b.id || (c.unit !== undefined && u.id !== c.unit)) continue;
+          this.leave(u);
+          // Équilibreur 01/12: serfs let out of the Conseil des Échevins go by its rally point, as those it trains.
+          if (b.type === 'conseil' || b.type === 'grandconseil') this.rallyOn(u, b);
+        }
       return;
     case 'move':
       this.moveGroup(units, c.x, c.y);

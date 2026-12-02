@@ -990,7 +990,10 @@ export class Effects {
     }
     const ammo = s.type ? AMMO[s.type] : undefined;
     // A Human's round leaves the point of what it holds (a barrel, a staff's orb), when its model holds one.
-    if (ammo && this.munition(ammo, s, (s.id !== undefined && ammo !== 'flamme' && this.muzzle(s.id)) || from, to, world)) return;
+    // A passenger shooting out of a Scarabée has no model shown: its hidden hand was where it boarded, the rounds fell
+    // from there (équilibreur 01/12); they leave the carrier.
+    const aboard = s.id !== undefined && !!world?.entities.get(s.id)?.inside;
+    if (ammo && this.munition(ammo, s, (s.id !== undefined && ammo !== 'flamme' && !aboard && this.muzzle(s.id)) || from, to, world)) return;
     const z = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'z' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     const isd = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'isdaris';
     if (isd && this.isShot(s.type!, s, from, to)) return;

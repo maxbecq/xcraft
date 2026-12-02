@@ -2508,9 +2508,9 @@ export class AI {
           const pick = inReach.filter((f) => !(f.def as UnitDef).worker).sort((a, b) => Number(name === 'chocmental' && !!abilitiesOf(b.def as UnitDef).length) - Number(name === 'chocmental' && !!abilitiesOf(a.def as UnitDef).length) || b.hp + b.shield - (a.hp + a.shield) || a.id - b.id)[0];
           if (pick && pick.maxHp + pick.maxShield >= 100) cmd = at(u, name, pick);
         } else if (name === 'regenerant') {
-          const hurt = allies.filter((a) => a.hp * 10 < a.maxHp * 7 && !flies(a));
-          const best = hurt.map((a) => [a, around(hurt, a.x, a.y, radius).length] as const).sort((a, b) => b[1] - a[1] || a[0].id - b[0].id)[0];
-          if (best && best[1] >= 3) cmd = at(u, name, best[0]);
+          // One ally (équilibreur 01/12): the worst hurt.
+          const best = allies.filter((a) => a.hp * 10 < a.maxHp * 7 && !flies(a) && !(a.def as UnitDef).mechanical).sort((a, b) => a.hp * b.maxHp - b.hp * a.maxHp || a.id - b.id)[0];
+          if (best) cmd = at(u, name, best);
         } else if (name === 'concentration') {
           // Druide, in defence: three enemy fighters on foot coming for it in melee get a wall of energy across their way,
           // between them and it (nobody walks through for 15 s; the shots of ours go by).

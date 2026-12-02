@@ -45,7 +45,7 @@ describe('analyse de partie', () => {
     const w = createMatch(['dieux', 'humains']);
     const [cx, cy] = [(w.map.width / 2) * FP, (w.map.height / 2) * FP];
     const god = w.spawn(FACTIONS.dieux.gods![0], 0, cx, cy);
-    const foes = Array.from({ length: 16 }, (_, i) => w.spawn('legionnaire', 1, cx + (2 + (i % 3)) * FP, cy + ((i % 4) - 2) * FP));
+    const foes = Array.from({ length: 16 }, (_, i) => w.spawn('phalangiste', 1, cx + (2 + (i % 3)) * FP, cy + ((i % 4) - 2) * FP)); // Phalangistes: the Légionnaire hits a structure-class god for 5 only since 01/12
     const a = new Analyzer(w);
     let sent = false;
     run(w, 40, a, () => (sent ? [] : ((sent = true), [{ player: 1, kind: 'attack', ids: foes.map((e) => e.id), x: god.x, y: god.y, target: god.id }])));

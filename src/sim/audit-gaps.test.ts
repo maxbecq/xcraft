@@ -81,16 +81,15 @@ describe('audit gaps', () => {
     expect(far.hp + far.shield).toBe(farHp);
   });
 
-  it('the Régénérant covers every living ally of its zone', () => {
+  it('the Régénérant covers the ally aimed at only (équilibreur 01/12: no zone any more)', () => {
     const w = createMatch(['humains', 'isdaris']);
-    w.players[0].upgrades.regenerant = 1;
     const alch = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const a = w.spawn('auxiliaire', 0, 33 * FP, 30 * FP);
     const b = w.spawn('auxiliaire', 0, 33 * FP, 31 * FP);
-    w.step([{ player: 0, kind: 'ability', ids: [alch.id], name: 'regenerant', x: a.x, y: (a.y + b.y) / 2 }]);
+    w.step([{ player: 0, kind: 'ability', ids: [alch.id], name: 'regenerant', x: a.x, y: a.y }]);
     run(w, 1);
     expect(a.ferveur).toBeGreaterThan(0);
-    expect(b.ferveur).toBeGreaterThan(0);
+    expect(b.ferveur).toBe(0);
   });
 
   it('the Allosaure feasts on a fresh body it is aimed at (notice): +75 HP, then 1.5 s still (the balancer, 2026-11-22)', () => {

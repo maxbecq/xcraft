@@ -473,10 +473,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.hurt(b, ab.damage!);
     this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
   } else if (name === 'regenerant') {
-    // Every living ally of the zone (notice « ses troupes », 2010 sheet and mod: an area).
-    const allies = near((t) => t.owner === e.owner && !(t.def as UnitDef).mechanical);
-    if (!allies.length) return false;
-    for (const t of allies) t.ferveur = ticks(ab.duration);
+    // One living ally, the one under the spot (équilibreur 01/12: a single target, no zone any more).
+    const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    if (!t) return false;
+    t.ferveur = ticks(ab.duration);
   } else if (name === 'peauderoc') {
     // The ally aimed at (the balancer, 2026-11-22: a unit of one's choice), itself included: the one under the spot.
     const t = [...this.entities.values()].filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
@@ -553,7 +553,8 @@ export function mineBlast(this: World, m: Entity): void {
   const r = toFp(ab.radius!);
   const blast = { damage: ab.damage!, vs: ab.vs, range: 99, cooldown: 0 };
   for (const t of [...this.entities.values()]) {
-    if (t.hp <= 0 || !this.hostile(t.owner, m.owner)) continue;
+    // Équilibreur 01/12: allies too.
+    if (t === m || t.hp <= 0) continue;
     if (t.def.kind === 'building' ? this.gap(m, t) <= r : t.def.kind === 'unit' && !t.inside && !flies(t) && dist(t.x, t.y, m.x, m.y) <= r + t.radius) this.hit(m, t, blast);
   }
   this.casts.push({ kind: 'minechimique', x: m.x, y: m.y });

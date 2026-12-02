@@ -71,7 +71,6 @@ export function armorBonus(this: World, t: Entity): number {
   const faction = this.players[t.owner].faction;
   let bonus = faction === 'z' ? (t.def.kind === 'building' ? this.level(t.owner, 'titane') * BALANCE.rules.z.titaneArmor : this.level(t.owner, 'zblindage')) : faction === 'dieux' ? (d.levels ? 0 : this.level(t.owner, 'armor')) : faction === 'isdaris' ? this.level(t.owner, d.mechanical ? 'assembleurarmor' : 'portailarmor') : this.level(t.owner, d.mechanical ? 'vehicles' : d.beast ? 'skin' : 'armor');
   if (t.type === 'moissonneur') bonus += this.level(t.owner, 'robots') * BALANCE.rules.upgrades.robots;
-  if (t.type === 'legionnaire') bonus += this.level(t.owner, 'cuirasse');
   // Peau de roc (the balancer, 2026-11-22): +5 armour, shown with the rest.
   if (t.skin > 0) bonus += SKIN_REDUCTION;
   if (t.type === 'pegase' && this.level(t.owner, 'charlourd')) bonus += BALANCE.rules.upgrades.charlourd.armor;
@@ -532,6 +531,8 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
 /** An attack's base value against a class (index in CLASSES); Char lourd (2010 sheet): the Pégase on the ground 29/29/87/58/87/29. */
 export function classValue(this: World, e: Entity, a: Attack, cls: number): number {
   if (e.type === 'pegase' && !e.airborne && e.owner >= 0 && this.level(e.owner, 'charlourd')) return BALANCE.rules.upgrades.charlourd.vs[cls];
+  // Trébuchet (équilibreur 01/12): the Ankylosaure's blow on a structure, 11 without it, 88 with it.
+  if (e.type === 'ankylosaure' && CLASSES[cls] === 'S' && e.owner >= 0 && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetStructure;
   return a.vs ? a.vs[cls] : a.damage;
 }
 
@@ -660,7 +661,20 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   t.lastAttacker = e.id;
   t.lastHitBy = e.owner;
   // Lames empoisonnées: a Belluaire's blade poisons living units.
-  if (e.type === 'belluaire' && t.def.kind === 'unit' && !machine && this.level(e.owner, 'lamesempoisonnees')) t.poison = ticks(U.poison.seconds);
+  if (e.type === 'belluaire' && this.level(e.owner, 'lamesempoisonnees')) {
+    if (t.def.kind === 'unit' && !machine) t.poison = ticks(U.poison.seconds);
+    // Équilibreur 01/12: the poisoned blade also strikes every enemy in melee reach in front of it, within 30° (15° a side).
+    const [fx, fy] = [t.x - e.x, t.y - e.y];
+    const flen = dist(e.x, e.y, t.x, t.y);
+    for (const o of [...this.entities.values()]) {
+      if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || flies(o) || !this.hostile(o.owner, e.owner) || this.gap(e, o) > toFp(a.range) + FP / 8) continue;
+      const dot = (o.x - e.x) * fx + (o.y - e.y) * fy;
+      // cos 15° = 0.966, in whole numbers.
+      if (dot <= 0 || dot * 1000 < 966 * flen * dist(e.x, e.y, o.x, o.y)) continue;
+      this.hurt(o, this.aside(e, o, a));
+      if (!(o.def as UnitDef).mechanical) o.poison = ticks(U.poison.seconds);
+    }
+  }
   // Area weapons splash, half damage, on the ground units round the target. Armes chimiques (the balancer, 2026-11-22):
   // the Alchimiste, the Réservoir and the Tour alchimistique hit a zone of radius 1, allies too, on the target's own
   // level (the Tour shoots flyers).
@@ -680,7 +694,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     this.lastAlert[t.owner] = this.tick;
     this.say(t.owner, t.def.kind === 'building' ? 'Votre base est attaquée !' : 'Vos troupes sont attaquées !', 'alert');
   }
-  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: a.range < 1 ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
+  // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
+  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: a.range + this.rangeBonus(e, t) < 1 ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
   if (own) return;
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;
