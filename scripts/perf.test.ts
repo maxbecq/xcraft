@@ -1,3 +1,4 @@
+import { Session } from 'node:inspector';
 import { it } from 'vitest';
 import { AI } from '../src/ai/ai';
 import type { Faction } from '../src/data';
@@ -6,76 +7,106 @@ import { createMatch } from '../src/sim/setup';
 import { World } from '../src/sim/world';
 import { Grid } from '../src/sim/grid';
 // CPU cost of the simulation and the AI, and a fingerprint of the end state (it must not change when optimising).
+// Each game is played RUNS times (3) and every tick keeps its shortest time: the games are the same tick for tick, and
+// one run alone says little (a busy machine gave 41 ticks over 50 ms on a game that had none the next time).
 // Run: PERF=1 npx vitest run scripts/perf.test.ts
+//   GAME=carrefour:humains,isdaris,z,dieux:1070   that game alone (map, sides, seconds) instead of the usual ones
+//   PROFILE=1   where the time goes, sampled by V8's own profiler during the last run (AT=16940: that tick alone)
+// Not a timer round every method: two clock readings a call, on thousands of calls of small methods, made a tick of
+// 7 ms read 45 (backlog 152).
 const fingerprint = (w: World) => {
   let h = w.tick;
   for (const e of w.entities.values()) h = (Math.imul(h, 31) + e.id * 7 + e.x * 3 + e.y * 5 + e.hp) | 0;
   for (const p of w.players) h = (Math.imul(h, 31) + p.minerals + p.energy * 3) | 0;
   return h;
 };
+type Node = { id: number; callFrame: { functionName: string; url: string; lineNumber: number }; children?: number[] };
+type Profile = { nodes: Node[]; samples: number[]; timeDeltas: number[] };
 it.skipIf(!process.env.PERF)('perf', () => {
-  // PROFILE=1: time spent in each World method (self time not separated: nested calls count in both).
-  const spent = new Map<string, number>();
+  const RUNS = Number(process.env.RUNS ?? 3);
+  const AT = process.env.AT ? Number(process.env.AT) : -1;
+  // Path searches are counted, not timed (the profile times them).
   let paths = 0;
-  let pathMs = 0;
-  let slow = 0;
-  if (process.env.PROFILE) {
-    const gp = Grid.prototype as unknown as { findPath: (...a: number[]) => number[] };
-    const find = gp.findPath;
-    gp.findPath = function (this: Grid, ...a: number[]) {
-      const t0 = performance.now();
-      const r = find.apply(this, a);
-      const d = performance.now() - t0;
-      if (d > 10) process.stdout.write(`\nSLOWPATH ${d.toFixed(1)}ms ${a.join(',')} len ${r.length}\n`);
-      paths++;
-      pathMs += d;
-      if (d > 1) slow++;
-      return r;
-    };
-    const proto = World.prototype as unknown as Record<string, unknown>;
-    for (const name of Object.getOwnPropertyNames(proto)) {
-      const f = proto[name];
-      if (name === 'constructor' || typeof f !== 'function') continue;
-      proto[name] = function (this: { tick: number }, ...args: unknown[]) {
-        if (process.env.AT && this.tick !== Number(process.env.AT)) return (f as (...x: unknown[]) => unknown).apply(this, args);
-        const a = performance.now();
-        try {
-          return (f as (...x: unknown[]) => unknown).apply(this, args);
-        } finally {
-          spent.set(name, (spent.get(name) ?? 0) + performance.now() - a);
-        }
-      };
-    }
-  }
-  const run = (label: string, w: World, seconds: number) => {
-    const ais = w.players.map((p) => new AI(w, p.id));
-    let sim = 0;
-    let ai = 0;
-    let peak = 0;
-    let peakAt = 0;
-    let peakAi = 0;
-    const n = ticks(seconds);
-    for (let t = 0; t < n && w.winner === null; t++) {
-      const a = performance.now();
-      const cmds = ais.flatMap((x) => x.think());
-      const b = performance.now();
-      w.step(cmds);
-      const c = performance.now();
-      ai += b - a;
-      sim += c - b;
-      if (c - a > peak) [peak, peakAt, peakAi] = [c - a, w.tick, b - a];
-    }
-    const units = [...w.entities.values()].filter((e) => e.def.kind === 'unit').length;
-    process.stdout.write(`\nPERF ${label}: sim ${((sim * 1000) / w.tick).toFixed(0)} µs/tick, ai ${((ai * 1000) / w.tick).toFixed(0)} µs/tick, peak ${peak.toFixed(1)} ms (tick ${peakAt}, ai ${peakAi.toFixed(1)} ms), units ${units}, ticks ${w.tick}, fp ${fingerprint(w)}\n`);
+  const gp = Grid.prototype as unknown as { findPath: (...a: number[]) => number[] };
+  const find = gp.findPath;
+  gp.findPath = function (this: Grid, ...a: number[]) {
+    paths++;
+    return find.apply(this, a);
   };
-  if (!process.env.BATTLE) for (const pair of [['humains', 'isdaris'], ['z', 'humains']] as [Faction, Faction][]) run(`game ${pair.join('-')} 12 min`, createMatch(pair), 12 * 60);
-  // A big fight in the middle of the map: 100 soldiers a side.
-  const w = createMatch(['humains', 'isdaris']);
-  for (let i = 0; i < 100; i++) {
-    w.spawn('auxiliaire', 0, (44 + (i % 10)) * FP, (52 + Math.floor(i / 10)) * FP);
-    w.spawn(i % 2 ? 'creature' : 'archer', 1, (56 + (i % 10)) * FP, (52 + Math.floor(i / 10)) * FP);
+  // The sampled profile: microseconds by function, its own and with what it calls.
+  const session = process.env.PROFILE ? new Session() : null;
+  session?.connect();
+  session?.post('Profiler.enable');
+  session?.post('Profiler.setSamplingInterval', { interval: 100 });
+  const own = new Map<string, number>();
+  const whole = new Map<string, number>();
+  const add = (p: Profile) => {
+    const self = new Map<number, number>();
+    p.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + p.timeDeltas[i]));
+    const kids = new Map(p.nodes.map((n) => [n.id, n.children ?? []]));
+    const incl = (id: number): number => (self.get(id) ?? 0) + (kids.get(id) ?? []).reduce((a, c) => a + incl(c), 0);
+    for (const n of p.nodes) {
+      const file = n.callFrame.url.split('/').slice(-1)[0].split('?')[0];
+      if (!n.callFrame.url.includes('/src/')) continue; // the game's own code
+      const k = `${n.callFrame.functionName || '(anonymous)'} ${file}:${n.callFrame.lineNumber + 1}`;
+      own.set(k, (own.get(k) ?? 0) + (self.get(n.id) ?? 0));
+      whole.set(k, (whole.get(k) ?? 0) + incl(n.id)); // a function that calls itself counts twice
+    }
+  };
+  const sampled = (on: boolean, f: () => void) => {
+    if (!session || !on) return f();
+    session.post('Profiler.start');
+    f();
+    session.post('Profiler.stop', (_e: unknown, r: unknown) => add((r as unknown as { profile: Profile }).profile));
+  };
+  const run = (label: string, make: () => World, seconds: number) => {
+    const n = ticks(seconds);
+    let [aiMin, simMin]: [number[], number[]] = [[], []];
+    let w = make();
+    let print = 0;
+    for (let r = 0; r < RUNS; r++) {
+      w = make();
+      const ais = w.players.map((p) => new AI(w, p.id));
+      const last = r === RUNS - 1;
+      for (let t = 0; t < n && w.winner === null; t++) {
+        const on = last && (AT < 0 || w.tick === AT);
+        const a = performance.now();
+        let cmds: ReturnType<AI['think']> = [];
+        sampled(on, () => (cmds = ais.flatMap((x) => x.think())));
+        const b = performance.now();
+        sampled(on, () => w.step(cmds));
+        const c = performance.now();
+        aiMin[t] = Math.min(aiMin[t] ?? Infinity, b - a);
+        simMin[t] = Math.min(simMin[t] ?? Infinity, c - b);
+      }
+      // The same game each time, or the shortest times mean nothing.
+      if (r && fingerprint(w) !== print) throw new Error(`${label}: run ${r + 1} ended differently`);
+      print = fingerprint(w);
+      [aiMin, simMin] = [aiMin.slice(0, w.tick), simMin.slice(0, w.tick)];
+    }
+    const total = aiMin.map((x, t) => x + simMin[t]);
+    const sum = (xs: number[]) => xs.reduce((a, x) => a + x, 0);
+    const sorted = [...total].sort((a, b) => a - b);
+    const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(1);
+    const peakAt = total.indexOf(sorted[sorted.length - 1]);
+    const units = [...w.entities.values()].filter((e) => e.def.kind === 'unit').length;
+    process.stdout.write(`\nPERF ${label} (shortest of ${RUNS}): sim ${((sum(simMin) * 1000) / w.tick).toFixed(0)} µs/tick, ai ${((sum(aiMin) * 1000) / w.tick).toFixed(0)} µs/tick, p99 ${q(0.99)} ms, peak ${sorted[sorted.length - 1].toFixed(1)} ms (tick ${peakAt}, ai ${aiMin[peakAt].toFixed(1)} ms), worst ai ${Math.max(...aiMin).toFixed(1)} ms (tick ${aiMin.indexOf(Math.max(...aiMin))}), over 16 ms ${total.filter((x) => x > 16).length}, units ${units}, ticks ${w.tick}, fp ${print}\n`);
+  };
+  const game = process.env.GAME?.split(':');
+  if (game) run(`game ${game[1]} on ${game[0]}`, () => createMatch(game[1].split(',') as Faction[], undefined, game[0]), Number(game[2] ?? 12 * 60));
+  else {
+    if (!process.env.BATTLE) for (const pair of [['humains', 'isdaris'], ['z', 'humains']] as [Faction, Faction][]) run(`game ${pair.join('-')} 12 min`, () => createMatch(pair), 12 * 60);
+    // A big fight in the middle of the map: 100 soldiers a side.
+    run('battle 200 units 40 s', () => {
+      const w = createMatch(['humains', 'isdaris']);
+      for (let i = 0; i < 100; i++) {
+        w.spawn('auxiliaire', 0, (44 + (i % 10)) * FP, (52 + Math.floor(i / 10)) * FP);
+        w.spawn(i % 2 ? 'creature' : 'archer', 1, (56 + (i % 10)) * FP, (52 + Math.floor(i / 10)) * FP);
+      }
+      return w;
+    }, 40);
   }
-  run('battle 200 units 40 s', w, 40);
-  if (paths) process.stdout.write(`\nPATHS ${paths} searches, ${pathMs.toFixed(0)} ms, ${slow} over 1 ms\n`);
-  if (spent.size) process.stdout.write(`\nPROFILE ${[...spent].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${v.toFixed(0)}ms`).join(' | ')}\n`);
-}, 600_000);
+  process.stdout.write(`\nPATHS ${paths} searches (all runs)\n`);
+  const top = (m: Map<string, number>) => [...m].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, us]) => `${k} ${(us / 1000).toFixed(1)}ms`).join(' | ');
+  if (own.size) process.stdout.write(`\nPROFILE own time: ${top(own)}\nPROFILE with callees: ${top(whole)}\n`);
+}, 1_800_000);

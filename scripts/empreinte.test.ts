@@ -24,6 +24,9 @@ const GAMES: [Faction[], string][] = [
   [['dieux', 'humains'], 'les-ponts'],
   [['isdaris', 'humains'], 'carrefour'],
   [['z', 'dieux'], 'origine'],
+  // Four sides: more idle workers at once, bases lost and fields far from every base (the AI's field picks, backlog 152).
+  [['humains', 'isdaris', 'z', 'dieux'], 'carrefour'],
+  [['dieux', 'z', 'isdaris', 'humains'], 'origine'],
 ];
 const LIMIT = ticks(25 * 60);
 
