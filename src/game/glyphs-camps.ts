@@ -3,6 +3,8 @@
 
 /** Humains: the Forge, Caserne, Atelier and Observatoire researches, and the soldiers' and machines' abilities. */
 export const HUMAINS_GLYPHS: Record<string, string> = {
+  // Scientisme: an open book of learning, a spark of mana over it.
+  scientisme: 'M2 8c3-1 7-1 10 1 3-2 7-2 10-1v12c-3-1-7-1-10 1-3-2-7-2-10-1zM12 9v12M17 1l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9z',
   stimulant: 'M14 4l6 6M17 7l-9 9-3 1 1-3 9-9M9 11l2 2M11 9l2 2M3 21l3-3',
   charge: 'M2 8h6M2 12h8M2 16h6M12 6l9 6-9 6z',
   peauderoc: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM9 9l3 3-2 3M12 12l3-1',
@@ -48,6 +50,8 @@ export const HUMAINS_GLYPHS: Record<string, string> = {
 
 /** Isdaris: the Portail, Psycho-assembleur and Orbe researches, and their units' and buildings' powers. */
 export const ISDARIS_GLYPHS: Record<string, string> = {
+  // Archers composites (équilibreur 01/12): a recurved bow drawn, its arrow, the reach it gains.
+  archerscomposites: 'M7 3c5 3 5 15 0 18M7 3l-3 1M7 21l-3-1M7 3v18M7 12h12M16 9l3 3-3 3M21 9v6',
   canonorbital: 'M9 3h6v4H9zM4 5h5M15 5h5M12 7v10M8 17h8l-4 4z',
   // Équilibreur 24/11: the Druide's block, the Espion's mark, the shields' switch, and the passives' icons.
   concentration: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M3 12h2M19 12h2',
@@ -65,7 +69,8 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   dephasage: 'M8 7a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M5 21c0-5 3-8 7-8s7 3 7 8M2 7h2M20 7h2M2 15h2M20 15h2',
   double: 'M6 7a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M3 21c0-4 2.5-7 6-7s6 3 6 7M16 4a3 3 0 0 1 0 6M18 14c2 1 3 3.5 3 7',
   enfouissement: 'M4 14h16M6 18h12M9 21h6M12 3v8M9 8l3 3 3-3',
-  feucirculaire: 'M9 10h6v6H9zM12 10V7M12 3v1M12 20v1M3 13h1M20 13h1M5.5 6.5l1 1M18.5 6.5l-1 1M5.5 19.5l1-1M18.5 19.5l-1-1',
+  // Feu circulaire (équilibreur 01/12, a lasting zone): the unit in a ring of flames.
+  feucirculaire: 'M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14M10.7 5.1L14.5 1.8L13.3 5.1M16.0 6.2L21.0 6.6L17.8 8.0M18.9 10.7L22.2 14.5L18.9 13.3M17.8 16.0L17.4 21.0L16.0 17.8M13.3 18.9L9.5 22.2L10.7 18.9M8.0 17.8L3.0 17.4L6.2 16.0M5.1 13.3L1.8 9.5L5.1 10.7M6.2 8.0L6.6 3.0L8.0 6.2',
   manteau: 'M12 3l7 6-2 12H7L5 9zM12 3v18M8 9h8',
   murenergie: 'M3 21h18M4 21V9h16v12M4 13h16M4 17h16M10 9v4M14 13v4M8 17v4M16 17v4M12 3v3M9 5l3-2 3 2',
   portedephasage: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 15a3 3 0 1 0-3-3M12 12h.01',
@@ -120,14 +125,16 @@ export const DIEUX_GLYPHS: Record<string, string> = {
   auraprotection: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM12 7v10M8 11h8',
   auraputride: 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3.6 3.6M14.8 14.8l3.6 3.6M18.4 5.6l-3.6 3.6M9.2 14.8l-3.6 3.6',
   celerite: 'M3 19c3-10 12-12 17-8M20 11l-1 4M20 11l-4-1M3 21h4',
-  coupuissant: 'M4 5c0 4 3 7 8 7s8-3 8-7M8 18l4-6 4 6M5 21h14',
+  // Minotaure Roi (équilibreur 01/12, Coup puissant renamed): a crowned bull's head.
+  coupuissant: 'M3 9c0 3 2 5 5 5M21 9c0 3-2 5-5 5M8 13c0 5 2 8 4 8s4-3 4-8zM8 9l1-5 3 3 3-3 1 5z',
   darmor: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM9 10l3 3 3-3',
   dmelee: 'M4 20L16 8l3-5-5 3L2 18zM6 14l4 4M2 22l2-2',
   dranged: 'M6 3c8 4 8 14 0 18M6 3v18M3 12h17M17 9l3 3-3 3',
   deracinement: 'M8 8a4 4 0 1 1 8 0 4 4 0 0 1-8 0M12 12l-3 4-2 5M12 12l3 4 2 5',
   drakegeant: 'M12 21V9M12 9C9 5 5 4 2 5c2 2 4 4 10 7 6-3 8-5 10-7-3-1-7 0-10 4M10 6l2-3 2 3',
   offrandes: 'M5 14h14l-2 5H7zM12 11c-2-2 1-3 0-6M9 11c-1-1 0-2 0-3M15 11c-1-1 0-2 0-3M4 21h16',
-  peauroc: 'M3 18l3-8 6-4 6 4 3 8zM8 12l4 2 4-2M12 14v4',
+  // Forme de statue (équilibreur 01/12, Peau de roc renamed): the research shows the statue it unlocks.
+  peauroc: 'M9.5 5a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0M8 16v-4a4 4 0 0 1 8 0v4M5 16h14v3H5zM3 21h18',
   prescience: 'M12 21v-6M5 10a7 7 0 0 1 14 0c0 3-3 5-7 5s-7-2-7-5zM10 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
   artforce: 'M3 19L13 9l3-5-5 3L1 17zM19 14v6M16 17h6',
   artresistance: 'M10 3l6 2.5v5c0 4-2.5 6.5-6 8-3.5-1.5-6-4-6-8v-5zM19 14v6M16 17h6',

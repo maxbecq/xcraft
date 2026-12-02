@@ -40,11 +40,11 @@ export const Z_GLYPHS: Record<string, string> = {
   impulsion: 'M6 4v8a6 6 0 0 0 12 0V4M10 4v8a2 2 0 0 0 4 0V4M6 4h4M14 4h4M4 21l3-3M20 21l-3-3',
   invistemp: `${EYE}M4 20L20 4`,
   kitinvisibilite: `${EYE}M4 20L20 4`,
-  megaespion: `${EYE}M12 1v2M4 3l1.5 1.5M20 3l-1.5 1.5`,
+  // Mega Espion (équilibreur 01/12, the Impulsion merged into it): the eye over the magnet.
+  megaespion: 'M3 8c2.5-3.5 5.5-4.5 9-4.5s6.5 1 9 4.5c-2.5 3.5-5.5 4.5-9 4.5S5.5 11.5 3 8zM12 6a2 2 0 1 0 0 4 2 2 0 1 0 0-4M7 15.5v1.5a5 5 0 0 0 10 0v-1.5M7 15.5h3M14 15.5h3',
   kitdetection: 'M12 4a8 8 0 1 0 0 16 8 8 0 1 0 0-16M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M12 12l6-6',
   kitreparateur: WEAPON_GLYPHS.reparateur,
   kitpatte: 'M4 20l4-6 3 2 4-8 3 2 2-4M4 20h4M14 10l-2 6',
-  canoniem: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M13 6l-4 7h4l-2 5',
   gel: 'M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9 4l3 2 3-2M9 20l3-2 3 2',
   vacarme: 'M2 8.5v3M2 10h12M14 9.5c3 0 5-2 8-4.5v10c-3-2.5-5-4.5-8-4.5M7 10V6M10 10V6M13 10V6M6 6h2M9 6h2M12 6h2M5 10v4a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-3.5',
   cone: 'M12 3L4 17M12 3l8 14M4 17a8 3 0 0 0 16 0M12 3v17',
@@ -54,7 +54,8 @@ export const Z_GLYPHS: Record<string, string> = {
   titane: 'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 8l4 2.3v4.6L12 17l-4-2.1v-4.6z',
   deploiement: 'M3 6l6 6-6 6M11 6l6 6-6 6M19 6v12',
   podsuperieur: 'M3 19h18M5 19v-4a7 7 0 0 1 14 0v4M12 2v6M9 5l3-3 3 3',
-  focus: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10M12 11a1 1 0 1 0 0 2 1 1 0 1 0 0-2',
+  // Focus of the Laser lourd (équilibreur 01/12): parallel rays through a lens, drawn together onto one sharp point.
+  focus: 'M2 7h8M2 12h8M2 17h8M11 4c2 2.5 2 13.5 0 16-2-2.5-2-13.5 0-16zM12 7l8 5M12 17l8-5M12 12h8M20 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4',
   optimisationp: 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
   rquadripode: 'M7 8h10v5H7zM7 13l-3 6M17 13l3 6M10 13l-1 6M14 13l1 6',
   rhexapode: 'M7 8h10v5H7zM7 13l-3 6M17 13l3 6M10 13l-1 6M14 13l1 6M7 10H2M17 10h5',
