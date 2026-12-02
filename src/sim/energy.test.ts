@@ -5,6 +5,9 @@ import { FP, ticks } from './fixed';
 import { World } from './world';
 import { noRegen } from './noregen';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 const at = (tx: number, ty: number) => [tx * FP + FP / 2, ty * FP + FP / 2] as const;
 const run = (w: World, s: number) => {
   for (let i = 0; i < ticks(s); i++) w.step([]);
@@ -135,7 +138,7 @@ describe('Sphère de renvoi (fiche 2010, mod)', () => {
     const [h0, s0] = [ally.hp + ally.shield, foe.hp];
     w.hit(foe, ally, { damage: 60, range: 0.1, cooldown: 1 });
     expect(h0 - (ally.hp + ally.shield)).toBe(30);
-    expect(s0 - foe.hp).toBe(30 - (foe.def as { armor: number }).armor);
+    expect(s0 - foe.hp).toBe(30 - blocked(30, (foe.def as { armor: number }).armor));
     // The cap: once 300 have gone back, the Sphère is spent.
     for (let i = 0; i < 10 && ally.reflect > 0; i++) {
       ally.hp = ally.maxHp;

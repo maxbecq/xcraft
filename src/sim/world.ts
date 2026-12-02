@@ -23,7 +23,7 @@ MORPHED_FROM.orbemob = 'orbe';
 export type Order = (
   | { kind: 'move'; x: number; y: number; arrive: number }
   /** `skip`: fields this trip gave up on, no way into them, since tick `skipped` (economy.ts gather). */
-  | { kind: 'gather'; target: number; phase: 'go' | 'mine' | 'return'; timer: number; skip?: number[]; skipped?: number; home?: number; fallback?: boolean }
+  | { kind: 'gather'; target: number; phase: 'go' | 'mine' | 'return'; timer: number; skip?: number[]; skipped?: number; home?: number; fallback?: boolean; waits?: boolean }
   | { kind: 'build'; type: string; tx: number; ty: number }
   | { kind: 'construct'; target: number }
   /** Z drone (Z.doc): repairs an own machine or building, paying as it goes; `owed` in thousandths of a resource. */
@@ -706,6 +706,11 @@ export class World {
 
   private bury(): void {
     this.corpses = this.corpses.filter((c) => this.tick - c.tick < ticks(20));
+    // A flying transport shot down takes its passengers with it; a ground one lets them out (équilibreur 01/12).
+    for (const t of this.entities.values()) {
+      if (t.hp > 0 || t.def.kind !== 'unit' || !flies(t)) continue;
+      for (const u of this.entities.values()) if (u.inside === t.id && u.hp > 0) u.hp = 0;
+    }
     // No copy: only the entity at hand leaves the map, which a Map's iteration allows.
     for (const e of this.entities.values()) {
       if (e.hp > 0 || e.def.kind === 'resource') continue;

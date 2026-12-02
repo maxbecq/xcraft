@@ -8,6 +8,9 @@ import { createMatch } from './setup';
 import { type Entity, World } from './world';
 import { noRegen } from './noregen';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 const of = (w: World, owner: number, type: string): Entity[] => [...w.entities.values()].filter((e) => e.owner === owner && e.type === type);
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
@@ -279,8 +282,8 @@ describe('Z', () => {
       return u.maxHp - u.hp;
     };
     const armor = (DEFS.hexapode as UnitDef).armor + w.armorBonus(bare);
-    expect(loss(bare)).toBe(60 - armor);
-    expect(loss(guarded)).toBe(30 - armor);
+    expect(loss(bare)).toBe(60 - blocked(60, armor));
+    expect(loss(guarded)).toBe(30 - blocked(30, armor));
     expect(loss(living)).toBe(loss(lone));
     const acc2 = at('quadripode', 0, 72, 70, 'accumulateur');
     acc2.mana = 1 << 30;

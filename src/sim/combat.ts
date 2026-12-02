@@ -252,7 +252,9 @@ export function hurt(this: World, t: Entity, damage: number): number {
   if (damage > absorbed) {
     // Z buildings too: Blindage de titane (+2, équilibreur 22/11; it was neither applied nor shown before).
     const armor = ('armor' in t.def ? t.def.armor : 0) + (t.owner >= 0 && (t.def.kind === 'unit' || (t.def.kind === 'building' && this.players[t.owner].faction === 'z')) ? this.armorBonus(t) : 0);
-    const lost = Math.max(1, damage - absorbed - (absorbed > 0 ? 0 : armor));
+    // Each armour point blocks 5 % of the blow, at least the armour's value, rounded down; 1 point always gets through (équilibreur 01/12).
+    const blocked = absorbed > 0 || armor <= 0 ? 0 : Math.max(armor, idiv(damage * armor * 5, 100));
+    const lost = Math.max(1, damage - absorbed - blocked);
     const had = Math.max(0, t.hp);
     t.hp -= lost;
     return absorbed + Math.min(lost, had);
@@ -529,7 +531,8 @@ export function researched(this: World, e: Entity, a: Attack, value: number): nu
   const armed = e.def.kind === 'unit' ? e.type !== 'moissonneur' && !(e.def as UnitDef).levels : this.players[e.owner]?.faction === 'z';
   if (!armed) return 0;
   // The Auxiliaire: +1 a level, not 10 % of its 15 (the balancer, 2026-11-22).
-  const step = e.type === 'auxiliaire' ? BALANCE.rules.upgrades.auxiliaireRanged : Math.max(1, Math.round(value / 10));
+  // 10 % truncated, at least 1 (équilibreur 01/12: 66 gives +6, 15 gives +1).
+  const step = e.type === 'auxiliaire' ? BALANCE.rules.upgrades.auxiliaireRanged : Math.max(1, idiv(value, 10));
   return this.level(e.owner, this.attackLine(e, a)) * step;
 }
 

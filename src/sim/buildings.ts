@@ -451,6 +451,8 @@ export function deliver(this: World, b: Entity, type: string, kit: string): void
  */
 export function shelter(this: World, e: Entity): void {
   const b = this.entities.get(e.inside);
+  // Shot down in the air, its passengers die with it (équilibreur 01/12); out of a ground one, they step out.
+  if (b && b.hp <= 0 && b.def.kind === 'unit' && flies(b)) return void (e.hp = 0);
   if (!b || b.hp <= 0) return this.leave(e);
   // Carried along; nobody shoots out of a flying transport.
   e.x = e.px = b.x;

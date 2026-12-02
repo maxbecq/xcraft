@@ -16,7 +16,7 @@ describe('Z, by Z.doc', () => {
     };
     expect(lost()).toBe(17); // Mitrailleuse N2 against BL
     w.players[0].upgrades.zdist = 2;
-    expect(lost()).toBe(17 + 2 * 2);
+    expect(lost()).toBe(17 + 2 * 1); // 10 % of 17, truncated (équilibreur 01/12)
   });
 
   it('the Sonde gains Attaque de proximité', () => {

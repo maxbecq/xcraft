@@ -154,7 +154,7 @@ function stats(h: Hud, e: Entity): string {
   if ('armor' in e.def) {
     // The world's own armour research, read rather than copied (its cases are many).
     const bonus = e.owner >= 0 && (e.def.kind === 'unit' || (e.def.kind === 'building' && h.world.players[e.owner].faction === 'z')) ? h.world.armorBonus(e) : 0;
-    parts.push(`<span title="Retirée de chaque coup reçu">Armure ${e.def.armor}${plus(bonus)}</span>`);
+    parts.push(`<span title="Chaque point bloque 5 % de chaque coup reçu, au moins sa valeur ; 1 point passe toujours">Armure ${e.def.armor}${plus(bonus)}</span>`);
   }
   const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
   if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}</span>`);

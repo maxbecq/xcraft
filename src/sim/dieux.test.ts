@@ -7,6 +7,9 @@ import { createMatch } from './setup';
 import { type Command, type Entity, World } from './world';
 import { noRegen } from './noregen';
 
+/** What armour blocks of a blow (équilibreur 01/12): 5 % a point, at least the armour, rounded down. */
+const blocked = (blow: number, armor: number) => (armor <= 0 ? 0 : Math.max(armor, Math.floor((blow * armor * 5) / 100)));
+
 const of = (w: World, owner: number, type: string): Entity[] => [...w.entities.values()].filter((e) => e.owner === owner && e.type === type);
 const run = (w: World, seconds: number) => {
   for (let i = 0; i < ticks(seconds); i++) w.step([]);
@@ -306,7 +309,8 @@ describe('Dieux', () => {
     const before = dummy.hp;
     w.hit(thor, dummy, (DEFS.thor as UnitDef).attack!);
     const plain = (DEFS.thor as UnitDef).attack!.damage;
-    expect(before - dummy.hp).toBe(plain + Math.trunc((plain * 2 * BALANCE.rules.upgrades.artefacts.force) / 100) - (DEFS.grenier as BuildingDef).armor);
+    const blow = plain + Math.trunc((plain * 2 * BALANCE.rules.upgrades.artefacts.force) / 100);
+    expect(before - dummy.hp).toBe(blow - blocked(blow, (DEFS.grenier as BuildingDef).armor));
   });
 
   it('Chouette shows a zone; Dissipation frees an ally and hurts a summoned enemy; Élémentaires change form and merge', () => {
@@ -565,10 +569,10 @@ describe('Golem (notice: « dégâts aberrants aux bâtiments »)', () => {
       const t = w.spawn(type, 1, 40 * FP, 40 * FP);
       const before = t.hp;
       w.hit(g, t, { ...a, splash: 0 });
-      return before - t.hp + ((t.def as UnitDef).armor ?? 0);
+      return before - t.hp;
     };
-    expect(loss('caserne')).toBe(140);
-    expect(loss('pegase')).toBe(70);
+    expect(loss('caserne')).toBe(140 - blocked(140, (DEFS.caserne as BuildingDef).armor));
+    expect(loss('pegase')).toBe(70 - blocked(70, (DEFS.pegase as UnitDef).armor));
   });
 });
 
