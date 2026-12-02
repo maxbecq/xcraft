@@ -1,9 +1,10 @@
-import { AdditiveBlending, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type Scene, ShaderMaterial, Color } from 'three';
+import { AdditiveBlending, ClampToEdgeWrapping, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type Scene, ShaderMaterial, Color, SphereGeometry } from 'three';
 import BALANCE from '../balance.json';
-import { FLY_HEIGHT } from '../data';
+import { ABILITIES, FLY_HEIGHT } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
+import { picture } from './textures';
 
 /** A lasting effect on a unit, as shown: its key (an ability's, for its pictogram), colour, and whether it helps. */
 export interface Mark {
@@ -43,6 +44,27 @@ function zones(world: World, seen: (x: number, y: number) => boolean, put: (x: n
   }
 }
 
+/**
+ * Équilibreur 01/12, seen by all: the Drone protecteur's zone (a dome of hologram, the user's pick 2026-12-02), and the
+ * Feu circulaire's round a Baliste plasma or a Chasseur Discobole (1.5 from its edge, as the sim measures it: a wall of
+ * fire, the user's pick 2026-12-02); their centre and reach (tiles).
+ */
+function auras(world: World, seen: (x: number, y: number) => boolean, alpha: number, dome: (x: number, z: number, r: number) => void, fire: (x: number, z: number, r: number, seed: number) => void): void {
+  for (const e of world.entities.values()) {
+    if (e.hp <= 0 || e.inside || !seen(e.x, e.y)) continue;
+    const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
+    if (e.type === 'droneprotecteur') dome(x, z, ABILITIES.protection.radius!);
+    else if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0) fire(x, z, e.radius / FP + ABILITIES.feucirculaire.radius!, e.id);
+  }
+}
+
+/** Feu circulaire walls at most, and how high (tiles). */
+const MAX_FLAMES = 120;
+const FIRE_HEIGHT = 1.5;
+/** Tiles of rim one copy of the fire's picture covers. */
+const FIRE_SPAN = 2.6;
+const MAX_DOMES = 60;
+
 const MAX_RINGS = 600;
 const MAX_SHELLS = 300;
 /** Rings drawn under a unit, its marks one inside the other. */
@@ -59,6 +81,9 @@ export class Marks {
   private readonly ringLook: InstancedBufferAttribute;
   private readonly ringShape: InstancedBufferAttribute;
   private readonly shellLook: InstancedBufferAttribute;
+  private readonly flames: InstancedMesh;
+  private readonly flameLook: InstancedBufferAttribute;
+  private readonly domes: InstancedMesh;
   private readonly m = new Matrix4();
   private readonly c = new Color();
   private readonly time = { value: 0 };
@@ -149,7 +174,112 @@ export class Marks {
       }),
       MAX_SHELLS,
     );
-    for (const mesh of [this.rings, this.shells]) {
+    // Feu circulaire: one wall of blue fire round each, an open cylinder (the user, 2026-12-02: one continuous fire,
+    // then blue, from a picture, with a halo). Its picture is a seamless strip of real blue flames (public/textures/
+    // feu-bleu.jpg, OpenAI gpt-image-2), wrapped round the ring a whole number of times; noise rising through it bends
+    // and flickers it, a blurred read of it glows round the flames, and it is added half over the ground, half laid on
+    // it, so it lights the sand. One draw call.
+    const wall = new CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0);
+    this.flameLook = new InstancedBufferAttribute(new Float32Array(MAX_FLAMES * 2), 2).setUsage(DynamicDrawUsage);
+    wall.setAttribute('aFire', this.flameLook);
+    const strip = picture('feu-bleu', true);
+    strip.wrapT = ClampToEdgeWrapping; // round the ring it repeats; up the wall it must not
+    this.flames = new InstancedMesh(
+      wall,
+      new ShaderMaterial({
+        uniforms: { time: this.time, strip: { value: strip } },
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        premultipliedAlpha: true,
+        vertexShader: /* glsl */ `
+          attribute vec2 aFire; // seed, times the picture goes round
+          varying vec2 vUv;
+          varying float vSeed;
+          void main() {
+            vUv = vec2(uv.x * aFire.y, uv.y);
+            vSeed = aFire.x;
+            gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float time;
+          uniform sampler2D strip;
+          varying vec2 vUv;
+          varying float vSeed;
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
+          void main() {
+            float t = time;
+            // Noise rising through the fire bends the flames sideways and up, more at their tips.
+            vec2 q = vec2(vUv.x * 4.0 + vSeed * 9.0, vUv.y * 3.0 - t * 2.2);
+            vec2 bend = (vec2(noise(q), noise(q + 5.2)) - 0.5) * vec2(0.08, 0.12) * (0.3 + vUv.y);
+            // Their height breathes along the ring.
+            float tall = 0.85 + 0.25 * noise(vec2(vUv.x * 2.0 + vSeed * 3.0, t * 0.8));
+            vec2 uv = vec2(vUv.x + bend.x, vUv.y / tall + bend.y);
+            vec3 c = texture2D(strip, uv).rgb;
+            // A second read, drifting the other way, so it never looks still.
+            c = max(c, 0.7 * texture2D(strip, vec2(-vUv.x * 1.3 + vSeed + t * 0.03, uv.y * 1.08)).rgb);
+            // The halo: a blurred read of the flames, glowing round them.
+            vec3 halo = texture2D(strip, vec2(vUv.x, vUv.y / tall * 0.9), 4.0).rgb * 0.8;
+            vec3 col = c * 1.25 + halo;
+            float a = clamp(max(c.r, max(c.g, c.b)) * 1.5, 0.0, 1.0);
+            if (a + halo.b <= 0.01) discard;
+            // Half added (it lights the sand round it), half laid over (it still reads on bright sand).
+            gl_FragColor = vec4(col, a * 0.6);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+      MAX_FLAMES,
+    );
+    // The Drone protecteur's dome: a half sphere of hologram, a bright rim where it turns away (fresnel), scan lines
+    // climbing it, a band sweeping up, a light flicker. One draw call for all of them.
+    const half = new SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
+    this.domes = new InstancedMesh(
+      half,
+      new ShaderMaterial({
+        uniforms: { time: this.time },
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        blending: AdditiveBlending,
+        vertexShader: /* glsl */ `
+          varying vec3 vN;
+          varying float vH;
+          varying float vY;
+          void main() {
+            vec4 world = modelMatrix * instanceMatrix * vec4(position, 1.0);
+            vN = normalize((viewMatrix * modelMatrix * instanceMatrix * vec4(normal, 0.0)).xyz);
+            vH = position.y;
+            vY = world.y;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float time;
+          varying vec3 vN;
+          varying float vH;
+          varying float vY;
+          void main() {
+            vec3 n = normalize(vN);
+            float rim = pow(1.0 - abs(n.z), 2.2);
+            float lines = smoothstep(0.75, 1.0, sin(vY * 22.0 - time * 3.0) * 0.5 + 0.5) * 0.25;
+            float sweep = exp(-pow((vH - fract(time * 0.35)) * 9.0, 2.0)) * 0.45;
+            float foot = smoothstep(0.12, 0.0, vH) * 0.5;
+            float flicker = 0.88 + 0.12 * sin(time * 31.0) * sin(time * 7.3);
+            float back = gl_FrontFacing ? 1.0 : 0.45;
+            float k = (0.04 + 0.55 * rim + lines + sweep + foot) * flicker * back * 0.55;
+            gl_FragColor = vec4(vec3(0.3, 0.8, 1.0) * k, 1.0);
+            #include <tonemapping_fragment>
+            #include <colorspace_fragment>
+          }`,
+      }),
+      MAX_DOMES,
+    );
+    for (const mesh of [this.rings, this.shells, this.flames, this.domes]) {
       mesh.frustumCulled = false;
       mesh.count = 0;
       mesh.renderOrder = 2;
@@ -173,6 +303,33 @@ export class Marks {
       rings++;
     };
     zones(world, seen, (x, z, r, color) => ring(x, heightAt(this.map, x, z) + 0.06, z, r, color, 0.9, Math.min(0.5, 0.18 / r), 0.12, Math.round(r * 3), 0));
+    let flames = 0;
+    let domes = 0;
+    auras(
+      world,
+      seen,
+      alpha,
+      (x, z, r) => {
+        if (domes >= MAX_DOMES) return;
+        // Low, so the fight inside stays in sight; a thin ring at its foot, read from straight above.
+        this.m.makeScale(r, r * 0.55, r).setPosition(x, heightAt(this.map, x, z), z);
+        this.domes.setMatrixAt(domes++, this.m);
+        ring(x, heightAt(this.map, x, z) + 0.06, z, r, 0x8fd8ff, 0.6, Math.min(0.5, 0.12 / r), 0.05, 0, 0);
+      },
+      (x, z, r, seed) => {
+        if (flames >= MAX_FLAMES) return;
+        const y = heightAt(this.map, x, z);
+        this.m.makeScale(r, FIRE_HEIGHT, r).setPosition(x, y - 0.05, z);
+        this.flames.setMatrixAt(flames, this.m);
+        this.flameLook.setXY(flames++, (seed * 0.618) % 1, Math.max(3, Math.round((Math.PI * 2 * r) / FIRE_SPAN)));
+        // Its blue halo on the ground, wide and soft.
+        ring(x, y + 0.06, z, r, 0x3f8cff, 0.55, Math.min(0.6, 0.6 / r), 0.12, 0, 0);
+      },
+    );
+    this.flames.count = flames;
+    this.domes.count = domes;
+    if (flames) this.flameLook.needsUpdate = this.flames.instanceMatrix.needsUpdate = true;
+    if (domes) this.domes.instanceMatrix.needsUpdate = true;
     for (const e of world.entities.values()) {
       if (e.def.kind === 'resource' || e.inside || e.hp <= 0) continue;
       // Canon IEM: a translucent green shell round what it took, while it holds it (the user's pick, 2026-11-23).

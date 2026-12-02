@@ -8,8 +8,8 @@ import type { Audio, Sfx } from '../audio';
 import { ABILITIES, DEFS, FLY_HEIGHT, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
-import { FP, TICK_RATE } from '../sim/fixed';
-import { type Entity, type Shot, type World, soars } from '../sim/world';
+import { FP, TICK_RATE, toFp } from '../sim/fixed';
+import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 
 const MAX_PARTICLES = 1200;
 /** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
@@ -115,11 +115,67 @@ function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanva
   return c;
 }
 
+/** Rayon de mort (équilibreur 01/12): the shots of its hops this tick, from Hadès to his first victim, then victim to victim. */
+export function deathChain(casts: readonly { kind: string; x: number; y: number }[], shots: readonly Shot[]): Set<Shot> {
+  const chain = new Set<Shot>();
+  for (const c of casts) {
+    if (c.kind !== 'rayonmort') continue;
+    let [fx, fy] = [c.x, c.y];
+    for (const s of shots) {
+      if (s.type || s.kind !== 'ranged' || chain.has(s) || s.x1 !== fx || s.y1 !== fy) continue;
+      chain.add(s);
+      [fx, fy] = [s.x2, s.y2];
+    }
+  }
+  return chain;
+}
+
+/**
+ * Shots whose missile flies long enough to land well after its blow, which the simulation deals at the shot's tick:
+ * seconds of flight. Launched ahead instead, when the shooter's cooldown has as many ticks left as the flight lasts,
+ * at the target it will pick, following that target, so they land on the very tick of the blow (the user's report,
+ * 2026-12-02: the Yggdrasill protecteur's thorns struck after their damage). Render only.
+ */
+const AHEAD: Record<string, number> = { branche: 0.3, protecteur: 0.3, furieux: 0.5, elementaire: 0.3, golem: 0.6 };
+/** A missile in flight, as the lobs and the burrowing roots both are. */
+type Flying = { age: number; flight: number; to: Vector3; solid?: Object3D };
+
 /** Fire colours: Human scrap burns orange with black smoke, Isdaris plasma blue with pale smoke. */
 const FIRE = {
   human: { body: [0xff6a10, 0xff8c1a], core: 0xffd27a, tips: 0xc8261a, embers: [0xffb347, 0xff7a2a], smoke: [0x2a2522, 0x3d3631], glow: 0xff6a1f },
   isdaris: { body: [0x2a7cff, 0x4fa8ff], core: 0xd8f4ff, tips: 0x6a40ff, embers: [0x9fdcff, 0x5ab8ff], smoke: [0x4a5260, 0x5d6573], glow: 0x3f8cff },
 };
+
+/** A painted tongue of fire (public/textures/fx-langue.png, Meshy nano-banana-pro, white on black): its light becomes its
+ * opacity, so the game's fire colours tint it. The drawn flame stands in until it has loaded; `loaded` then lays the
+ * atlas out again. */
+function tongue(loaded: () => void): HTMLCanvasElement {
+  const c = flame();
+  const img = new Image();
+  img.onload = () => {
+    const ctx = c.getContext('2d')!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); // flame() leaves its own on
+    // A margin all round, or its tip would touch the next picture in the atlas and be cut square.
+    const m = c.width * 0.04;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, c.width, c.height);
+    // Blurred a little: its painted rim reads as a hard disc at the particles' size.
+    ctx.filter = `blur(${c.width / 24}px)`;
+    ctx.drawImage(img, m, m, c.width - 2 * m, c.height - 2 * m);
+    ctx.filter = 'none';
+    const px = ctx.getImageData(0, 0, c.width, c.height);
+    // Light to opacity, falling off fast: a solid core would read as a cut-out disc once many overlap.
+    for (let i = 0; i < px.data.length; i += 4) {
+      // Darker towards its edges and its licks, so a tinted particle keeps the painted flame's shading.
+      const l = px.data[i] / 255;
+      [px.data[i], px.data[i + 1], px.data[i + 2], px.data[i + 3]] = [110 + 145 * l, 110 + 145 * l, 110 + 145 * l, Math.min(255, 330 * Math.pow(l, 1.4))];
+    }
+    ctx.putImageData(px, 0, 0);
+    loaded();
+  };
+  img.src = `${import.meta.env.BASE_URL}textures/fx-langue.png`;
+  return c;
+}
 
 /** A tongue of flame: bright at the bottom, tapering upwards, soft edged. */
 function flame(size = 64): HTMLCanvasElement {
@@ -224,6 +280,12 @@ export class Effects {
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
   private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number }[] = [];
+  /** Volleys launched ahead (AHEAD), by shooter: its target, the tick of the blow, where the target stood last tick. */
+  private readonly ahead = new Map<number, { target: number; due: number; at: Vector3; items: Flying[] }>();
+  /** Seconds a tick lasts on screen (game speed included), measured; ticks since the last frame, and that frame's time. */
+  private tickLen = 1 / TICK_RATE;
+  private ticksSince = 0;
+  private sinceTick = 0;
   private roots: { obj: Object3D; age: number }[] = [];
   private readonly thornGeo = new ConeGeometry(0.1, 0.9, 5).rotateX(Math.PI / 2);
   private readonly thornMat = new MeshStandardMaterial({ color: 0x8a9a3a, emissive: 0x2a3a08, roughness: 0.7 });
@@ -237,7 +299,7 @@ export class Effects {
   slammed: (id: number) => boolean = () => true;
   /** Rounds on their way: where they land, in what colour, in how long. */
   private hits: { at: Vector3; color: number; left: number }[] = [];
-  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame()], MAX_PARTICLES);
+  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame(), tongue(() => this.particles.redraw())], MAX_PARTICLES);
   /** Particles flying now (for the telemetry). */
   get live(): number {
     return this.particles.live;
@@ -249,7 +311,7 @@ export class Effects {
   private readonly decalGeo = new CircleGeometry(0.5, 20);
   private readonly stain = stainTexture();
   /** The particles' pictures, by their place in the particles' texture. */
-  private readonly tex = { glow: 0, smoke: 1, flame: 2 } as const;
+  private readonly tex = { glow: 0, smoke: 1, flame: 2, tongue: 3 } as const;
   private readonly debrisGeo = new BoxGeometry(0.12, 0.12, 0.12);
   /** Stone scales on the units under a Peau de roc: one instanced mesh, laid out every frame. */
   private readonly rocks = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x5e5a56, roughness: 1, flatShading: true }), MAX_ROCKS);
@@ -272,7 +334,7 @@ export class Effects {
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
    * keeps it going), `spill` the particles owed between frames. */
-  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number }>();
+  private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; breath?: boolean }>();
 
   /** Sprites go to `fx` (drawn after ambient occlusion); debris, which casts shadows, to the main scene. */
   /** Concentrations énergétiques standing, and which of them are in sight (as `collect` last saw it). */
@@ -322,8 +384,19 @@ export class Effects {
 
   /** Collects the effects of the tick that just ran. */
   collect(world: World, seen: (x: number, y: number) => boolean): void {
+    this.ticksSince++;
+    const chain = deathChain(world.casts, world.shots);
     for (const s of world.shots) {
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
+      if (chain.has(s)) {
+        // The first hop leaves the head of Hadès's staff (the cast is where he stands).
+        const hades = world.casts.some((c) => c.kind === 'rayonmort' && c.x === s.x1 && c.y === s.y1)
+          ? [...world.entities.values()].find((e) => e.type === 'hades' && e.x === s.x1 && e.y === s.y1)
+          : undefined;
+        const from = (hades && this.muzzle(hades.id)) || this.at(s.x1, s.y1, 0.6);
+        this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0)), !!hades);
+        continue;
+      }
       // Isdaris shoot light; the Orbe throws plasma.
       const faction = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction;
       this.audio.play(s.type === 'orbe' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
@@ -343,8 +416,10 @@ export class Effects {
         this.jets.set(s.id!, jet);
         continue;
       }
-      this.shot(s, world);
+      if (s.id !== undefined && s.type && AHEAD[s.type] !== undefined && FX_STYLE !== 'avant') this.shotAhead(s, world);
+      else this.shot(s, world);
     }
+    this.launchAhead(world, seen);
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
@@ -973,6 +1048,80 @@ export class Effects {
     return new Vector3(wx, heightAt(this.map, wx, wz) + lift, wz);
   }
 
+  /** The missiles a shot's drawing puts in flight. */
+  private flying(draw: () => void): Flying[] {
+    const [l, b] = [this.lobs.length, this.burrows.length];
+    draw();
+    return [...this.lobs.slice(l), ...this.burrows.slice(b)];
+  }
+
+  /** Takes missiles out of the air. */
+  private ground(items: Flying[]): void {
+    const gone = new Set<Flying>(items);
+    this.lobs = this.lobs.filter((l) => !gone.has(l));
+    this.burrows = this.burrows.filter((b) => !gone.has(b));
+    for (const f of items) f.solid?.removeFromParent();
+  }
+
+  /**
+   * AHEAD: a shooter whose blow is a few ticks off launches its volley now, at the target the simulation will pick then
+   * (a defence: the one it was told to shoot, else the nearest enemy unit, as buildings.ts picks; a unit: its order's),
+   * timed to land on that tick; each tick the volleys follow their target, and one whose blow never came is taken away.
+   */
+  private launchAhead(world: World, seen: (x: number, y: number) => boolean): void {
+    for (const [id, p] of this.ahead) {
+      const t = world.entities.get(p.target);
+      if (world.tick > p.due + 1 || !t || t.hp <= 0) {
+        this.ground(p.items);
+        this.ahead.delete(id);
+        continue;
+      }
+      const at = this.at(t.x, t.y, 0.5 + (flies(t) ? FLY_HEIGHT : 0));
+      const shift = at.clone().sub(p.at);
+      for (const f of p.items) f.to.add(shift);
+      p.at = at;
+    }
+    for (const e of world.entities.values()) {
+      const lead = AHEAD[e.type];
+      if (lead === undefined || e.hp <= 0 || e.inside || e.buildLeft > 0 || e.cooldown <= 0 || this.ahead.has(e.id)) continue;
+      if (e.cooldown > Math.max(1, Math.round(lead / this.tickLen))) continue;
+      const a = world.weapon(e);
+      if (!a) continue;
+      const ok = (f?: Entity) => !!f && f.hp > 0 && !f.inside && world.gap(e, f) <= toFp(a.range);
+      let t: Entity | undefined;
+      if (e.def.kind === 'building') {
+        const f = e.focus ? world.entities.get(e.focus) : undefined;
+        t = ok(f) && world.sees(e.owner, f!) ? f : world.enemyNear(e, toFp(a.range), true);
+      } else {
+        const o = e.order;
+        const f = o && (o.kind === 'attack' || o.kind === 'attackMove') && o.target ? world.entities.get(o.target) : undefined;
+        t = ok(f) ? f : undefined;
+      }
+      if (!t || (!seen(e.x, e.y) && !seen(t.x, t.y))) continue;
+      const s: Shot = { x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) };
+      const items = this.flying(() => this.shot(s, world));
+      if (!items.length) continue;
+      // The last of the volley (a thorn waits its turn: age below 0) lands as the cooldown runs out.
+      const k = (e.cooldown * this.tickLen) / Math.max(...items.map((f) => f.flight - Math.min(0, f.age)));
+      for (const f of items) [f.age, f.flight] = [f.age * k, f.flight * k];
+      this.ahead.set(e.id, { target: t.id, due: world.tick + e.cooldown, at: this.at(t.x, t.y, 0.5 + (flies(t) ? FLY_HEIGHT : 0)), items });
+    }
+  }
+
+  /** The blow of an AHEAD shooter: its volley lands now if it flew at this target, else a quick one flies (unforeseen). */
+  private shotAhead(s: Shot, world: World): void {
+    const p = this.ahead.get(s.id!);
+    this.ahead.delete(s.id!);
+    const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0));
+    if (p && p.at.distanceTo(to) < 1.5) {
+      for (const f of p.items) [f.age, f.flight] = [Math.max(0, f.age), Math.max(1e-3, Math.min(f.flight, Math.max(0, f.age)))];
+      return;
+    }
+    if (p) this.ground(p.items);
+    // Unforeseen (a defence that waited for a foe to come in reach): its damage is dealt, so the volley is quick.
+    for (const f of this.flying(() => this.shot(s, world))) [f.age, f.flight] = [0, Math.min(f.flight, 0.12)];
+  }
+
   private shot(s: Shot, world?: World): void {
     const from = this.at(s.x1, s.y1, 0.55 + (s.air1 ? FLY_HEIGHT : 0));
     const to = this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0));
@@ -999,7 +1148,7 @@ export class Effects {
     if (isd && this.isShot(s.type!, s, from, to)) return;
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to)) return;
-    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to)) return;
+    if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, z.focusBlows)) return;
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
       this.spawn(this.tex.glow, 0xfff4d8, to.clone(), new Vector3(), 0.12, 0.25, 0.55, 1, 0, true);
@@ -1066,7 +1215,7 @@ export class Effects {
    * A Z weapon's own look, by its kit (Z.doc): machine gun bursts, laser beam, rockets, shredder, sonic jet along its line,
    * electric arc, X-04 shell, repair beam. The Z's green runs through them all. False: not one it draws.
    */
-  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3): boolean {
+  private zShot(kit: string, s: Shot, from: Vector3, to: Vector3, focus = 0): boolean {
     const muzzle = (s.id !== undefined && this.muzzle(s.id)) || from;
     const dist = muzzle.distanceTo(to);
     if (s.kind === 'heal' || kit === 'reparateur') {
@@ -1081,7 +1230,7 @@ export class Effects {
       return true;
     }
     if (kit === 'laserlourd') {
-      this.heavyBeam(muzzle, to);
+      this.heavyBeam(muzzle, to, focus);
       return true;
     }
     this.flash(muzzle, Z_GREEN, kit === 'canonx04' ? 2 : 1);
@@ -1188,8 +1337,8 @@ export class Effects {
         this.streaks.spawn(0xfff0b0, from, to, 0, 0.25, 0, 0.08, 1);
         this.hits.push({ at: to, color: GOLD, left: 0 });
         return true;
-      case 'drake': // a burst of fire breath
-        if (s.id !== undefined) this.jets.set(s.id, { id: s.id, from: from.clone(), to: to.clone(), left: 0.5, spill: 0 });
+      case 'drake': // its breath of fire, spreading over the ground its splash's width (Effects.breath)
+        if (s.id !== undefined) this.jets.set(s.id, { id: s.id, from: from.clone(), to: to.clone(), left: 0.55, spill: 0, breath: true });
         return true;
       case 'elementaire': // a big fireball, lobbed low, flames streaming behind it
         this.lobs.push({ ammo: 'feu', from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.25, dist * 0.08), arc: Math.max(0.25, dist * 0.08), chem: false, spill: 0 });
@@ -1335,16 +1484,56 @@ export class Effects {
 
   /** A muzzle's flash: white core, the camp's colour round it. */
   /**
+   * Rayon de mort, one hop of its chain (the user's ask, 2026-12-02: from the staff's head, thicker, more striking): a
+   * jagged bolt in three layers (a wide violet halo, its violet body, a white-hot core), forks of lightning off its
+   * bends, a flare where it leaves, and where it strikes a flash, a shock ring on the ground, violet sparks, dark smoke.
+   * It lingers about a second, nearly twice the first draw (the user, 2026-12-02: a little longer).
+   */
+  private deathRay(from: Vector3, to: Vector3, first: boolean): void {
+    const VIOLET = 0x8a3aff;
+    const way = to.clone().sub(from);
+    const side = new Vector3(-way.z, 0, way.x).normalize();
+    const n = 6;
+    let a = from;
+    for (let k = 1; k <= n; k++) {
+      const jag = k === n ? 0 : (Math.random() - 0.5) * 0.9;
+      const b = k === n ? to : from.clone().addScaledVector(way, k / n).addScaledVector(side, jag).setY(from.y + way.y * (k / n) + (Math.random() - 0.5) * 0.5);
+      this.streaks.spawn(0x5a20c0, a, b, 0, 0.8, 0, 0.75, 0.35);
+      this.streaks.spawn(VIOLET, a, b, 0, 1, 0, 0.32, 1);
+      this.streaks.spawn(0xf4e8ff, a, b, 0, 0.65, 0, 0.1, 1);
+      // A fork off this bend, now and then a second: short, thin, fading fast.
+      if (k < n) {
+        for (let f = Math.random() < 0.4 ? 2 : 1; f > 0; f--) {
+          const tip = b.clone().addScaledVector(way, 0.12 + Math.random() * 0.12).addScaledVector(side, (Math.random() - 0.5) * 1.6).setY(b.y - 0.2 - Math.random() * 0.4);
+          const mid = b.clone().lerp(tip, 0.5).add(rnd(0.15));
+          this.streaks.spawn(VIOLET, b, mid, 0, 0.55, 0, 0.12, 0.9);
+          this.streaks.spawn(VIOLET, mid, tip, 0, 0.45, 0, 0.08, 0.8);
+        }
+      }
+      a = b;
+    }
+    if (first) this.flash(from, VIOLET, 1.8);
+    this.flash(to, 0xc89aff, 2.6);
+    this.ring(to.clone().setY(heightAt(this.map, to.x, to.z) + 0.1), VIOLET, 1.1, 0.4);
+    for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, i % 3 ? VIOLET : 0xffffff, to.clone(), rnd(4).setY(1 + Math.random() * 2.5), 0.4, 0.14, 0.03, 1, 9, true);
+    for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0x1a1020, to.clone().add(rnd(0.25)), rnd(0.4).setY(0.6), 1.2, 0.35, 0.9, 0.75, 0, false);
+  }
+
+  /**
    * The Z Laser lourd: one slow, heavy shot, unlike the Laser's quick green line. A wide ice-blue beam with a white-hot
    * core lingers half a second and narrows as it fades; the air along it glows in motes drifting off; a big flare at the
    * muzzle, and where it lands a white burst, a blue flare and a spray of short white-blue sparks.
+   * `focus`: its blows in a row on the same target (équilibreur 01/12), wider and whiter each.
    */
-  private heavyBeam(muzzle: Vector3, to: Vector3): void {
+  private heavyBeam(muzzle: Vector3, to: Vector3, focus = 0): void {
     const BLUE = 0x3ac8ff;
-    this.flash(muzzle, BLUE, 2.2);
-    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34, 0.75);
-    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16, 1);
-    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07, 1);
+    const k = 1 + 0.2 * Math.min(focus, 6);
+    this.flash(muzzle, BLUE, 2.2 * k);
+    this.streaks.spawn(BLUE, muzzle, to, 0, 0.55, 0, 0.34 * k, 0.75);
+    this.streaks.spawn(0x9ae8ff, muzzle, to, 0, 0.4, 0, 0.16 * k, 1);
+    this.streaks.spawn(0xffffff, muzzle, to, 0, 0.26, 0, 0.07 * k * k, 1);
+    // A ring of light tightening round the target, one more each blow, so the Focus reads from above.
+    for (let i = 0; i < Math.min(focus, 6); i++) this.ring(to.clone().setY(heightAt(this.map, to.x, to.z)), i % 2 ? 0xffffff : BLUE, 0.35 + 0.12 * i, 0.25);
     const along = to.clone().sub(muzzle);
     for (let k = 1; k <= 10; k++) this.spawn(this.tex.glow, k % 2 ? 0xc8f4ff : BLUE, muzzle.clone().addScaledVector(along, k / 11).add(rnd(0.06)), rnd(0.5).setY(0.25), 0.5 + Math.random() * 0.3, 0.12, 0.05, 0.7, 0, true);
     this.flash(to, BLUE, 2.4);
@@ -1681,6 +1870,54 @@ export class Effects {
     }
   }
 
+  /**
+   * The Drake's breath (the user, 2026-12-02: more real, then at one with the game's other fires): a stream of flame
+   * from its jaws to its target in the burning buildings' own language (FIRE.human, the flame and glow sprites): a
+   * small hot core at the mouth, a dull orange body swelling as it goes, deep red tips rising, dark smoke rolling off
+   * its far end; where it strikes it spreads over the ground its splash's width (1), and a warm glow pulses there.
+   */
+  private breath(jet: { id: number; from: Vector3; to: Vector3; left: number; spill: number }, dt: number): void {
+    const c = FIRE.human;
+    const from = jet.from;
+    const dir = jet.to.clone().sub(from);
+    const reach = Math.max(0.3, dir.length());
+    dir.divideScalar(reach);
+    const side = new Vector3(-dir.z, 0, dir.x).normalize();
+    // Strongest at first, dying away over its last tenths.
+    const strength = Math.min(1, jet.left / 0.25);
+    jet.spill += dt * 220 * strength * Math.min(1, 4 / this.jets.size);
+    for (; jet.spill >= 1; jet.spill--) {
+      // Born anywhere along the stream, as if already that far: a continuous jet, widening as it goes.
+      const u = Math.pow(Math.random(), 0.85);
+      const spread = 0.06 + 0.4 * u * Math.min(reach, 3);
+      const at = from.clone().addScaledVector(dir, u * reach).addScaledVector(side, (Math.random() - 0.5) * spread * 2).add(new Vector3(0, (Math.random() - 0.5) * spread, 0));
+      const left = 0.3 * (1 - u) + 0.14;
+      const v = dir.clone().multiplyScalar((reach * (1 - u)) / left * 0.85).addScaledVector(side, (Math.random() - 0.5)).add(new Vector3(0, 0.5 + Math.random() * 0.6, 0));
+      const w = 0.25 + 0.75 * u;
+      const f = Math.random();
+      if (u < 0.25 && f < 0.5) this.spawn(this.tex.flame, c.core, at, v, left * 0.8, w * 0.8, w * 0.4, 0.8, -0.8, true);
+      // The painted tongue fills only the middle of its square: drawn larger than the drawn flame was.
+      else this.spawn(this.tex.tongue, u > 0.75 && f < 0.4 ? c.tips : f < 0.5 ? c.body[0] : c.body[1], at, v, left, w * 1.6, w * 2.4, 0.95, -1.2, false);
+    }
+    // Dark smoke rolling off its far half, as off a burning building.
+    if (Math.random() < dt * 20 * strength) {
+      const at = from.clone().addScaledVector(dir, reach * (0.55 + Math.random() * 0.45)).add(rnd(0.25));
+      this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], at, dir.clone().multiplyScalar(0.6).add(new Vector3(0, 0.9 + Math.random() * 0.5, 0)), 1.6, 0.35, 1.3, 0.5, -0.05, false);
+    }
+    // At its end: fire spreading over the ground round the target, and smoke rolling up.
+    const ground = jet.to.clone().setY(heightAt(this.map, jet.to.x, jet.to.z) + 0.15);
+    for (let i = Math.floor(dt * 40 * strength + Math.random()); i > 0; i--) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random());
+      const at = ground.clone().add(new Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+      this.spawn(this.tex.tongue, Math.random() < 0.5 ? c.body[0] : c.body[1], at, new Vector3(Math.cos(a) * 0.4, 1.1 + Math.random() * 0.6, Math.sin(a) * 0.4), 0.45, 0.6, 0.2, 0.95, -0.6, false);
+    }
+    if (Math.random() < dt * 14) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], ground.clone().add(rnd(0.5)), rnd(0.3).setY(1 + Math.random() * 0.6), 2, 0.45, 1.6, 0.55, -0.05, false);
+    // Soft warm glows, as the fires' (FIRE.human.glow), not white flashes.
+    if (Math.random() < dt * 30) this.spawn(this.tex.glow, c.glow, from.clone(), new Vector3(), 0.08, 0.45, 0.6, 0.45 * strength, 0, true);
+    if (Math.random() < dt * 25) this.spawn(this.tex.glow, c.glow, ground.clone().setY(ground.y + 0.2), new Vector3(0, 0.4, 0), 0.18, 1.1, 1.4, 0.3 * strength, 0, true);
+  }
+
   private spawn(tex: Picture, color: number, pos: Vector3, vel: Vector3, life: number, size0: number, size1: number, alpha: number, gravity: number, additive: boolean): void {
     if (this.density < 1 && Math.random() > this.density) return; // render only: the simulation never sees it
     this.particles.spawn(MAX_PARTICLES * this.density, tex, color, pos, vel, life, size0, size1, alpha, gravity, additive);
@@ -1693,9 +1930,15 @@ export class Effects {
   }
 
   update(dt: number): void {
+    this.sinceTick += dt;
+    if (this.ticksSince) {
+      this.tickLen += (Math.min(0.25, this.sinceTick / this.ticksSince) - this.tickLen) * 0.1;
+      [this.sinceTick, this.ticksSince] = [0, 0];
+    }
     for (const jet of this.jets.values()) {
       jet.left -= dt;
       if (jet.left <= 0) this.jets.delete(jet.id);
+      else if (jet.breath) this.breath(jet, dt);
       else this.flameJet(jet, dt);
     }
     if (this.eye) this.particles.update(dt, this.eye);

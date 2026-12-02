@@ -2,10 +2,12 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { type GameMap, heightAt } from '../map';
@@ -556,6 +558,9 @@ export class EntityRenderer {
     // A turret (the Char Pégase's, tools/meshy/pegaseparts.py): its cannon's mouth.
     const turret = v?.model.getObjectByName('zturret');
     if (turret && Array.isArray(turret.userData.tip)) return turret.localToWorld(new Vector3().fromArray(turret.userData.tip as number[]));
+    // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye.
+    const tip = v && STAFF_TIPS[v.type];
+    if (tip) return v.model.localToWorld(new Vector3(...tip));
     const held = v?.model.getObjectByName('held');
     if (held && typeof held.userData.tip === 'number') return held.localToWorld(new Vector3(0, 0, held.userData.tip));
     return v?.mixer ? v.model.getObjectByName('RightHand')?.getWorldPosition(new Vector3()) : undefined;
@@ -1121,6 +1126,37 @@ export class EntityRenderer {
       setCloak(v, seeThrough(e));
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
+      // Minotaure Roi (équilibreur 01/12): a heavier body, grown a size over its kin.
+      if (e.type === 'minotaure') {
+        const roi = e.def === MINOTAURE_ROI;
+        v.root.scale.setScalar(roi ? 1.18 : 1);
+        // And a diadem on its head (the user's ask, 2026-12-02: a diadem in its colours, following its head).
+        let crown = v.model.getObjectByName('crown');
+        const made = roi && !crown ? crownMesh() : undefined;
+        if (made) {
+          crown = made;
+          crown.name = 'crown';
+          crown.position.set(...CROWN_AT);
+          crown.scale.setScalar(CROWN_SIZE);
+          crown.userData.noPick = true;
+          v.model.add(crown);
+          // Worn on the rig's torso bone, which carries the head (render/godrig.ts has no head bone): its offset from
+          // the bone at rest, the bone's pose applied each frame after stepRig (crownOnRig).
+          // Bones live in the skinned scene's frame, itself scaled inside the model.
+          let skin: Object3D | undefined;
+          v.model.traverse((o) => void (!skin && (o as SkinnedMesh).isSkinnedMesh && (skin = o)));
+          const frame = skin?.parent;
+          if (v.rig && frame) {
+            frame.updateMatrix();
+            const at = new Vector3(...CROWN_AT).applyMatrix4(frame.matrix.clone().invert());
+            crown.userData.offset = new Matrix4().makeTranslation(at.x, at.y - v.rig.rest[0] - v.rig.rest[1], at.z);
+            crown.userData.frame = frame;
+            crown.matrixAutoUpdate = false;
+          }
+          v.model.userData.crown = crown;
+        }
+        if (crown) crown.visible = roi;
+      }
       // Bouclier de plasma (the user's ask, 2026-12-01): the building shut in a case of glass while it lasts, in over
       // 0.3 s, its rim whitening in its last 0.6 s and gone in 0.5 s.
       if (e.def.kind === 'building' && (e.phased > 0 || v.model.userData.glass)) {
@@ -1347,8 +1383,9 @@ export class EntityRenderer {
   }
 
   /**
-   * Isdaris extensions (notice): a small cyan light along the top of the building for each one it carries, so the
-   * building that bears them reads apart from its twins. Render only; no model of their own yet (Isdaris art paused).
+   * Isdaris extensions (notice): a small light along the top of the building for each one it carries, so the building
+   * that bears them reads apart from its twins; each kind its own shape and colour (équilibreur 01/12: they show, and
+   * one from another). Render only; no model of their own yet.
    */
   private extensionMarks(v: View, e: Entity): void {
     if ((v.extMarks?.length ?? 0) === e.exts.length) return;
@@ -1357,11 +1394,17 @@ export class EntityRenderer {
       m.geometry.dispose();
       (m.material as Material).dispose();
     }
+    // Its world matrix brought up to date first: a building seen for the first time already carrying its extensions
+    // (coming into sight, a loaded game) still stands at the origin until the next render.
+    v.model.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(v.model);
     const [lo, hi] = [v.model.worldToLocal(box.min.clone()), v.model.worldToLocal(box.max.clone())];
-    v.extMarks = e.exts.map((_, i) => {
-      const m = new Mesh(new SphereGeometry(0.09, 10, 8), new MeshBasicMaterial({ color: 0x5ae0ff, blending: AdditiveBlending, transparent: true, opacity: 0.9, depthWrite: false }));
-      m.position.set(lo.x + ((hi.x - lo.x) * (i + 1)) / (e.exts.length + 1), hi.y + 0.12, (lo.z + hi.z) / 2);
+    v.extMarks = e.exts.map((type, i) => {
+      const [shape, color] = EXT_LOOKS[type] ?? [0, 0x5ae0ff];
+      const geo = shape === 0 ? new OctahedronGeometry(0.3) : shape === 1 ? new TetrahedronGeometry(0.32) : new SphereGeometry(0.22, 12, 8);
+      const m = new Mesh(geo, new MeshBasicMaterial({ color, blending: AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false }));
+      // In a row over the top's middle, close together: spread along the whole width, the outer ones hung in the air.
+      m.position.set((lo.x + hi.x) / 2 + (i - (e.exts.length - 1) / 2) * 0.7, hi.y + 0.4, (lo.z + hi.z) / 2);
       m.userData.noPick = true;
       v.model.add(m);
       return m;
@@ -1869,7 +1912,16 @@ export class EntityRenderer {
     const kick = fighting && !melee && fired > 0.8 ? (fired - 0.8) * 0.3 : 0;
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
-    if (v.rig && this.inView(v.root.position.x, v.root.position.z)) stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+    if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
+      stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+      const crown = v.model.userData.crown as Object3D | undefined;
+      // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
+      // frame). Only where: it stays level on the skull, as the bone's lean stood it on end when the Roi walked or struck.
+      if (crown?.visible && crown.userData.offset) {
+        CROWN_M.multiplyMatrices((crown.userData.frame as Object3D).matrix, v.rig.torso.matrixWorld).multiply(crown.userData.offset as Matrix4);
+        crown.matrix.compose(CROWN_P.setFromMatrixPosition(CROWN_M), CROWN_LEVEL, CROWN_SCALE);
+      }
+    }
   }
 
   /**
@@ -2406,6 +2458,59 @@ function edgesOf(g: BufferGeometry): EdgesGeometry {
   }
   return edges;
 }
+
+/** Isdaris extensions' marks (render/units.ts extensionMarks): a shape (0 octahedron, 1 tetrahedron, 2 sphere) and a colour,
+ * the three a building can carry each apart. */
+const EXT_LOOKS: Record<string, [number, number]> = {
+  miniportail: [0, 0x5ae0ff], cuvegenetique: [2, 0x8aff7a], laboratoire: [1, 0xc08aff],
+  assembleur: [0, 0x5ae0ff], balise: [1, 0xffd060], totem: [2, 0xc08aff],
+  autel: [1, 0xff7ab8], pyramide: [0, 0xffd060], observatoire: [2, 0x5ae0ff],
+  relais: [1, 0xff5a5a], porte: [2, 0xc08aff], concentrateur: [0, 0x5ae0ff],
+};
+
+/** Staff heads in a static model's own frame: Hadès's, his Rayon de mort leaves it (the user's ask, 2026-12-02). */
+const STAFF_TIPS: Record<string, [number, number, number]> = { hades: [1.12, 5.3, 0.43] };
+
+/**
+ * The Minotaure Roi's diadem (the user's ask, 2026-12-02: a diadem in the Minotaure's colours): a bronze-gold circlet
+ * rising to a marble peak with an amber gem, drawn by gpt-image-2 from the Minotaure and made 3D by Meshy
+ * (public/models/diademe-meshy.glb). Loaded the first time a Roi is seen; worn from the next frame.
+ */
+let diadem: Mesh | undefined;
+let diademAsked = false;
+function crownMesh(): Mesh | undefined {
+  if (!diademAsked) {
+    diademAsked = true;
+    new GLTFLoader()
+      .setMeshoptDecoder(MeshoptDecoder)
+      .loadAsync(`${import.meta.env.BASE_URL}models/diademe-meshy.glb`)
+      .then((g) => {
+        g.scene.updateMatrixWorld(true);
+        g.scene.traverse((o) => {
+          if (diadem || !(o as Mesh).isMesh) return;
+          const m = o as Mesh;
+          const mat = m.material as MeshStandardMaterial;
+          // A brighter bronze, with a faint glow of its own so it reads at a distance.
+          mat.metalness = 0.5;
+          mat.roughness = 0.35;
+          mat.emissive.set(0x4a3410);
+          diadem = new Mesh(m.geometry.clone().applyMatrix4(m.matrixWorld), mat);
+        });
+      })
+      .catch(() => undefined); // no diadem then: the Roi is still told by its size
+  }
+  return diadem && new Mesh(diadem.geometry, diadem.material);
+}
+/** Where the diadem sits on the Minotaure's lowered head (the model's frame), its peak over the brow, and how big
+ * (the user, 2026-12-02: on top of the skull and centred on it, checked from the front and the side, walking and
+ * striking; big enough to read from the usual height). */
+const CROWN_AT: [number, number, number] = [0, 3.02, 0.2];
+const CROWN_SIZE = 1.2;
+/** Level in the model's frame, whatever the bone's lean. */
+const CROWN_LEVEL = new Quaternion();
+const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
+const CROWN_M = new Matrix4();
+const CROWN_P = new Vector3();
 
 const TOP = new Box3();
 /** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */
