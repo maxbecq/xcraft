@@ -129,7 +129,7 @@ Armes de `Z.doc` en plus (recherches au Centre d'armement) : `dechiqueteur` (cor
 
 Socles lourds de `Z.doc` (recherches au Centre de socles) : Octopode (terrestre, niveau d'arme 3 puis 4 en T2) et Mastodonte (volant, idem, sans Canon X-04), après l'Intelligence suprême et le Centre d'optimisation ; Barge (volante, sans arme), après l'Intelligence suprême, qui transporte `transport` de logistique (8 en T1, 12 en T2) d'unités au sol, machines comprises.
 
-Chaque arme a quatre niveaux (`levels`, `Z.doc`) : pour chacun, les dégâts contre les six classes de cible, dans l'ordre BL, BA, M, MM, S, H. Le niveau est celui du socle (`weaponLevel` dans `units` : Quadripode et Coléoptère 1, Hexapode 2). `range` (ou `ranges` par niveau pour le Lance-roquettes), `cooldown`, `air`, `splash` comme pour une attaque. `mitrailleuse` est l'arme gratuite des socles. Les dégâts sont ceux de la fiche, à 100 %. Les améliorations d'attaque suivent l'arme : la Tourelle et l'Assimilateur armés et la Sonde en profitent aussi. Le Lance-flammes touche aussi les ennemis au sol juste derrière sa cible, dans la ligne du jet (`behind`, en cases : 1,5, chiffre provisoire), pour la « double attaque » de la fiche.
+Chaque arme a quatre niveaux (`levels`, `Z.doc`) : pour chacun, les dégâts contre les six classes de cible, dans l'ordre BL, BA, M, MM, S. Le niveau est celui du socle (`weaponLevel` dans `units` : Quadripode et Coléoptère 1, Hexapode 2). `range` (ou `ranges` par niveau pour le Lance-roquettes), `cooldown`, `air`, `splash` comme pour une attaque. `mitrailleuse` est l'arme gratuite des socles. Les dégâts sont ceux de la fiche, à 100 %. Les améliorations d'attaque suivent l'arme : la Tourelle et l'Assimilateur armés et la Sonde en profitent aussi. Le Lance-flammes touche aussi les ennemis au sol juste derrière sa cible, dans la ligne du jet (`behind`, en cases : 1,5, chiffre provisoire), pour la « double attaque » de la fiche.
 
 ## Capacités (`abilities`)
 
@@ -182,7 +182,7 @@ Chaque arme a quatre niveaux (`levels`, `Z.doc`) : pour chacun, les dégâts con
 
 ## Classes de dégâts (fiches 2010)
 
-Chaque unité et chaque bâtiment a une classe de cible (`cls`) : `BL` biologique léger, `BA` biologique en armure, `M` mécanique, `MM` mécanique massif, `S` structure, `H` héroïque. Chaque attaque des Humains, des Isdaris et de Z a six valeurs (`vs`, dans cet ordre) ; `damage` est sa valeur contre `BL`, celle que montrent les cartes et sur laquelle se calculent les améliorations. Une attaque sans `vs` (les Dieux, qui n'ont pas de fiche) garde `damage` et `vsMechanical`.
+Chaque unité et chaque bâtiment a une classe de cible (`cls`) : `BL` biologique léger, `BA` biologique en armure, `M` mécanique, `MM` mécanique massif, `S` structure (la classe `H` héroïque est supprimée, équilibreur 01/12). Chaque attaque a cinq valeurs (`vs`, dans cet ordre) ; `damage` est sa valeur contre `BL`, celle que montrent les cartes et sur laquelle se calculent les améliorations. Une attaque sans `vs` (les Dieux, qui n'ont pas de fiche) garde `damage` et `vsMechanical`.
 
 Valeurs provisoires, à valider par l'équilibreur : la classe de toutes les unités et de tous les bâtiments des Dieux (par analogie avec les types d'armure de `XC.doc` 2008 : dieux `H`, bâtiments `S`, Golem et Titan `MM`, Sphinx `M`) ; la classe des clés propres au jeu (Caserne volante, Grande Alchimisterie, Orbe en mouvement, Vacarme) ; le `MM` de l'Alchimiste (16, la fiche écrit `M` deux fois) ; la Tourelle (la Mitrailleuse N2, la fiche ne lui donne pas d'arme de base).
 

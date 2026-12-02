@@ -564,7 +564,8 @@ export function mineBlast(this: World, m: Entity): void {
   const blast = { damage: ab.damage!, vs: ab.vs, range: 99, cooldown: 0 };
   for (const t of [...this.entities.values()]) {
     // Équilibreur 01/12: allies too.
-    if (t === m || t.hp <= 0) continue;
+    // Not another mine of its side: it would die without going off (Fable 02/12).
+    if (t === m || t.hp <= 0 || (!this.hostile(t.owner, m.owner) && (t.type === 'minealchimique' || t.type === 'minechimique'))) continue;
     if (t.def.kind === 'building' ? this.gap(m, t) <= r : t.def.kind === 'unit' && !t.inside && !flies(t) && dist(t.x, t.y, m.x, m.y) <= r + t.radius) this.hit(m, t, blast);
   }
   this.casts.push({ kind: 'minechimique', x: m.x, y: m.y });

@@ -32,8 +32,10 @@ describe('équilibreur 01/12, Humains', () => {
       const d = Math.round(0.875 * FP);
       const foe = (x: number, y: number) => w.spawn('legionnaire', 1, 40 * FP + x, 40 * FP + y);
       const target = foe(d, 0);
-      const front = foe(Math.round(d * 0.985), Math.round(d * 0.174)); // 10° off
-      const side = foe(Math.round(d * 0.906), Math.round(d * 0.423)); // 25° off
+      // Its body within 15° of the blow's line (centre 25° off, pressed against the target in a crowd).
+      const front = foe(Math.round(0.9 * FP), Math.round(0.42 * FP));
+      // Side by side with the target, not pressed against it: its body 51° off at its centre, well outside.
+      const side = foe(Math.round(0.6 * FP), Math.round(0.75 * FP));
       const behind = foe(-d, 0);
       const ally = w.spawn('legionnaire', 0, 40 * FP + Math.round(d * 0.985), 40 * FP - Math.round(d * 0.174));
       w.hit(b, target, (DEFS.belluaire as UnitDef).attack!);
@@ -58,6 +60,13 @@ describe('équilibreur 01/12, Humains', () => {
     expect(w.classValue(a, atk, CLASSES.indexOf('BL'))).toBe(44);
     w.hit(a, hq, atk);
     expect(w.shots.at(-1)!.kind).toBe('ranged');
+    // Not on a god, though gods are of class S too: its plain 11.
+    const w2 = createMatch(['humains', 'dieux']);
+    w2.players[0].upgrades.trebuchet = 1;
+    const a2 = w2.spawn('ankylosaure', 0, 40 * FP, 40 * FP);
+    const thor = Object.assign(w2.spawn('thor', 1, 41 * FP, 40 * FP), { hp: 5000, maxHp: 5000 });
+    w2.hit(a2, thor, atk);
+    expect(5000 - thor.hp).toBeLessThan(20);
   });
 
   it('the Régénérant: no research, one ally only', () => {
@@ -84,8 +93,10 @@ describe('équilibreur 01/12, Humains', () => {
     const m = w.spawn('minealchimique', 0, 40 * FP, 40 * FP);
     const ally = w.spawn('legionnaire', 0, 41 * FP, 40 * FP);
     const foe = w.spawn('legionnaire', 1, 39 * FP, 40 * FP);
+    const other = w.spawn('minealchimique', 0, 40 * FP, 41 * FP);
     w.mineBlast(m);
     expect(ally.hp).toBeLessThan(ally.maxHp);
+    expect(other.hp).toBe(other.maxHp); // another mine of its side is spared (it would die without going off)
     expect(foe.hp).toBeLessThan(foe.maxHp);
     expect(BALANCE.abilities.observation).toMatchObject({ energy: 0, cooldown: 25 });
   });

@@ -214,7 +214,15 @@ export function pulse(this: World, e: Entity): void {
   // Feu circulaire (équilibreur 01/12): a lasting zone round the Baliste plasma and the Chasseur Discobole.
   if ((e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && this.level(e.owner, 'feucirculaire')) {
     const F = ABILITIES.feucirculaire;
-    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && this.hostile(t.owner, e.owner) && this.gap(e, t) <= toFp(F.radius!)) this.hurt(t, F.damage!);
+    // 4 hp a second as written: shield first, no armour (Fable 02/12); not from inside a transport.
+    if (!e.inside)
+      for (const t of this.entities.values()) {
+        if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || t.invuln > 0 || t.phased > 0 || !this.hostile(t.owner, e.owner) || this.gap(e, t) > toFp(F.radius!)) continue;
+        const s = Math.min(t.shield, F.damage!);
+        t.shield -= s;
+        t.hp -= F.damage! - s;
+        [t.lastHit, t.lastAttacker, t.lastHitBy] = [this.tick, e.id, e.owner];
+      }
   }
   if (e.statue > 0) e.hp = Math.min(e.maxHp, e.hp + U.statue.regen);
   if (e.type === 'jormungandr' && e.abilityCd === 0) {
@@ -515,7 +523,8 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   const machine = t.def.kind === 'building' || !!(t.def as UnitDef).mechanical || t.statue > 0;
   // Fiches 2010: the attack's value against the target's class; else the plain damage, more or less against machines.
   const cls = CLASSES.indexOf(clsOf(t));
-  const base = this.classValue(e, a, cls);
+  // The Trébuchet's 88 is for buildings only, not the gods of class S (Fable 02/12).
+  const base = e.type === 'ankylosaure' && t.def.kind !== 'building' && a.vs ? a.vs[cls] : this.classValue(e, a, cls);
   let bonus = a.vs ? 0 : (machine ? (a.vsMechanical ?? 0) : 0) + (t.def.kind === 'building' ? (a.vsStructure ?? 0) : 0);
   // Scie d'assaut (2010 sheet): +5 against structures and heavy machines.
   if ((CLASSES[cls] === 'S' || CLASSES[cls] === 'MM') && e.type === 'legionnaire' && this.level(e.owner, 'scieassaut')) bonus += U.scieassautBonus;
@@ -675,8 +684,10 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || flies(o) || !this.hostile(o.owner, e.owner) || this.gap(e, o) > toFp(a.range) + FP / 8) continue;
       const dot = (o.x - e.x) * fx + (o.y - e.y) * fy;
-      // cos 15° = 0.966, in whole numbers.
-      if (dot <= 0 || dot * 1000 < 966 * flen * dist(e.x, e.y, o.x, o.y)) continue;
+      // Its body within 15° of the blow's line, not its centre (two bodies side by side are 44° apart; Fable 02/12):
+      // tan 15° = 0.268, in whole numbers.
+      const cross = Math.abs((o.x - e.x) * fy - (o.y - e.y) * fx);
+      if (dot <= 0 || (cross - o.radius * flen) * 1000 > 268 * dot) continue;
       this.hurt(o, this.aside(e, o, a));
       if (!(o.def as UnitDef).mechanical) o.poison = ticks(U.poison.seconds);
     }

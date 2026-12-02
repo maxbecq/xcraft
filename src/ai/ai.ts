@@ -2509,7 +2509,8 @@ export class AI {
           if (pick && pick.maxHp + pick.maxShield >= 100) cmd = at(u, name, pick);
         } else if (name === 'regenerant') {
           // One ally (équilibreur 01/12): the worst hurt.
-          const best = allies.filter((a) => a.hp * 10 < a.maxHp * 7 && !flies(a) && !(a.def as UnitDef).mechanical).sort((a, b) => a.hp * b.maxHp - b.hp * a.maxHp || a.id - b.id)[0];
+          // Under 30 % and hit in the last 2 s: it leaves its target at 1 hp after 7 s (Fable 02/12).
+          const best = allies.filter((a) => a.hp * 10 < a.maxHp * 3 && w.tick - a.lastHit < ticks(2) && a.ferveur === 0 && !flies(a) && !(a.def as UnitDef).mechanical).sort((a, b) => a.hp * b.maxHp - b.hp * a.maxHp || a.id - b.id)[0];
           if (best) cmd = at(u, name, best);
         } else if (name === 'concentration') {
           // Druide, in defence: three enemy fighters on foot coming for it in melee get a wall of energy across their way,

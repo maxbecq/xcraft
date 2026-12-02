@@ -134,7 +134,9 @@ describe('the balancer 01/12, Z', () => {
     const first = blow(a, t);
     const second = blow(a, t);
     const third = blow(a, t);
-    expect(second).toBeGreaterThan(first);
+    // +10 % then +20 % of the first blow, rounded down (the Conseil's armour aside, hence ±1).
+    expect(Math.abs(second - Math.floor(first * 1.1))).toBeLessThanOrEqual(1);
+    expect(Math.abs(third - Math.floor(first * 1.2))).toBeLessThanOrEqual(1);
     expect(third).toBeGreaterThan(second);
     // Not shared: the other socle starts at its first blow.
     expect(blow(b, t)).toBe(first);

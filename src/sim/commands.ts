@@ -251,7 +251,11 @@ export function apply(this: World, c: Command): void {
         if (def.addons?.includes(c.type)) {
           // Z: a Pod raises add-ons beside it (notice: up to 3), which assemble themselves; no drone is spent.
           if (b.buildLeft > 0 || this.addonsOf(b) >= BALANCE.rules.z.podAddons) continue;
-          if (this.raisingAddon(b)) return void this.say(c.player, 'Le Pod construit déjà.');
+          // One at a time; another Pod may take it (Fable 02/12).
+          if (this.raisingAddon(b)) {
+            lacking = 'Le Pod construit déjà.';
+            continue;
+          }
           const lack = this.lacks(c.player, c.type);
           if (lack) return void this.say(c.player, lack);
           const spot = this.addonSpot(b, c.type, c.slot);

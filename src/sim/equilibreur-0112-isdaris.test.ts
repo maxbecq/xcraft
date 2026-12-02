@@ -56,6 +56,11 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
       expect(near.hp, type).toBe(hp - ABILITIES.feucirculaire.damage!);
       expect(away.hp).toBe(away.maxHp);
       expect(life(ally)).toBe(ally.maxHp + ally.maxShield);
+      // As written, whatever the armour: a Légionnaire (armour 1) loses the whole 4 too.
+      const armoured = w.spawn('legionnaire', 1, 20 * FP, 18 * FP + FP / 2);
+      const a0 = armoured.hp;
+      w.pulse(b);
+      expect(armoured.hp).toBe(a0 - ABILITIES.feucirculaire.damage!);
     }
     // No longer an ability to cast.
     expect(unit('baliste').ability).toBeUndefined();
