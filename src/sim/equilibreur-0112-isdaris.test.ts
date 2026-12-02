@@ -61,6 +61,7 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
       const a0 = armoured.hp;
       w.pulse(b);
       expect(armoured.hp).toBe(a0 - ABILITIES.feucirculaire.damage!);
+      expect(armoured.order).toMatchObject({ kind: 'attack', target: b.id }); // an idle soldier answers
     }
     // No longer an ability to cast.
     expect(unit('baliste').ability).toBeUndefined();

@@ -218,10 +218,19 @@ export function pulse(this: World, e: Entity): void {
     if (!e.inside)
       for (const t of this.entities.values()) {
         if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || t.invuln > 0 || t.phased > 0 || !this.hostile(t.owner, e.owner) || this.gap(e, t) > toFp(F.radius!)) continue;
-        const s = Math.min(t.shield, F.damage!);
+        // The Régénérant's host still takes 5 % only, as from any blow.
+        const d = t.ferveur > 0 ? Math.max(1, idiv(F.damage! * BALANCE.rules.upgrades.regenerantTaken, 100)) : F.damage!;
+        const s = Math.min(t.shield, d);
         t.shield -= s;
-        t.hp -= F.damage! - s;
+        t.hp -= d - s;
         [t.lastHit, t.lastAttacker, t.lastHitBy] = [this.tick, e.id, e.owner];
+        // The alarm and the idle soldiers' answer, as for a blow.
+        if (this.tick - (this.lastAlert[t.owner] ?? -Infinity) > ticks(15)) {
+          this.lastAlert[t.owner] = this.tick;
+          this.say(t.owner, 'Vos troupes sont attaquées !', 'alert');
+        }
+        const td = t.def as UnitDef;
+        if (!t.order && !t.held && td.attack && !td.worker && hits(td.attack, e)) this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
       }
   }
   if (e.statue > 0) e.hp = Math.min(e.maxHp, e.hp + U.statue.regen);

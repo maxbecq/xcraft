@@ -32,7 +32,8 @@ describe('équilibreur 01/12, Humains', () => {
       const d = Math.round(0.875 * FP);
       const foe = (x: number, y: number) => w.spawn('legionnaire', 1, 40 * FP + x, 40 * FP + y);
       const target = foe(d, 0);
-      // Its body within 15° of the blow's line (centre 25° off, pressed against the target in a crowd).
+      // Its body within 15° of the blow's line (centre 25° off, pressed against the target in a crowd). With the
+      // Belluaire's reach of 0.1, two bodies merely touching are never both within 30°: question 22 to the balancer.
       const front = foe(Math.round(0.9 * FP), Math.round(0.42 * FP));
       // Side by side with the target, not pressed against it: its body 51° off at its centre, well outside.
       const side = foe(Math.round(0.6 * FP), Math.round(0.75 * FP));
