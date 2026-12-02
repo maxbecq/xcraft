@@ -71,3 +71,35 @@ describe('what the ray under the cursor skips', () => {
     expect(input.entityAt(0, 0)).toBe(well);
   });
 });
+
+describe('a god under the cursor', () => {
+  it('is caught by the unseen column over its body, not by its own meshes (0.9.213: no god could be clicked)', async () => {
+    const { godPick } = await import('../render/models');
+    const god = { id: 7, def: { kind: 'unit' } } as unknown as Entity;
+    const root = new Group();
+    root.userData.id = 7;
+    const body = new Group();
+    const cape = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+    cape.position.x = 3;
+    body.add(cape);
+    root.add(body);
+    godPick(body, 6, 4);
+    root.updateMatrixWorld(true);
+    const camera = new OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+    camera.position.set(0, 1, 10);
+    camera.updateMatrixWorld(true);
+    let at = new Vector2(0, 0);
+    const input = bare({
+      raycaster: new Raycaster(),
+      hooks: { camera: () => camera, roots: () => [root] },
+      world: { entities: new Map([[7, god]]) },
+      map: { width: 8 },
+      ndc: () => at,
+      sees: () => true,
+      caughtAt: () => undefined,
+    });
+    expect(input.entityAt(0, 0)).toBe(god);
+    at = new Vector2(0.6, 0);
+    expect(input.entityAt(0, 0)).toBeUndefined();
+  });
+});

@@ -1841,9 +1841,6 @@ export function model(type: string, team: Material, seed = 0): Group {
   }
   const d = DEFS[type];
   if (d && 'faction' in d && d.faction === 'dieux' && d.kind === 'unit' && d.unique) {
-    // Only the body selects a god (balance designer 2026-11-22): its circle, halo and aura were caught too, a click
-    // well off its figure took it. Its own meshes go see-through for clicks, an unseen column over the body instead.
-    g.traverse((o) => (o.userData.noPick = true));
     godAura(g, t);
     // The Blender gods stand in a cyan circle of their own; the image-to-3D ones get it here.
     if (STATIC_MESHY.includes(type)) godRing(g, (d as UnitDef).radius);
@@ -1864,7 +1861,12 @@ let pickMaterial: MeshBasicMaterial | undefined;
  * An unseen column over a god's body, what a click or a box catches it by: a sixth of its model's width (its circle on
  * the ground included) across, up to its shoulders.
  */
-function godPick(g: Object3D, width: number, top: number): void {
+export function godPick(g: Object3D, width: number, top: number): void {
+  // Only the body selects a god (balance designer 2026-11-22): its circle, halo and aura were caught too, a click
+  // well off its figure took it. Its own meshes go see-through for clicks, an unseen column over the body instead.
+  // Its children only: a click walks up past no group marked noPick, and the column hangs from `g` (0.9.213: no god
+  // could be clicked).
+  for (const c of g.children) c.traverse((o) => (o.userData.noPick = true));
   pickMaterial ??= new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
   const [r, h] = [width / 6, top * 0.8];
   const column = new Mesh(new CylinderGeometry(r, r, h, 12).translate(0, h / 2, 0), pickMaterial);
