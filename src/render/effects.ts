@@ -2,7 +2,6 @@ import { TEAM_COLORS } from './models';
 import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
-import { picture } from './textures';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
@@ -269,7 +268,7 @@ export class Effects {
   slammed: (id: number) => boolean = () => true;
   /** Rounds on their way: where they land, in what colour, in how long. */
   private hits: { at: Vector3; color: number; left: number }[] = [];
-  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame()], MAX_PARTICLES, picture('fx-boule', true, 1, 'png'));
+  private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame()], MAX_PARTICLES);
   /** Particles flying now (for the telemetry). */
   get live(): number {
     return this.particles.live;
@@ -281,7 +280,7 @@ export class Effects {
   private readonly decalGeo = new CircleGeometry(0.5, 20);
   private readonly stain = stainTexture();
   /** The particles' pictures, by their place in the particles' texture. */
-  private readonly tex = { glow: 0, smoke: 1, flame: 2, book: 3 } as const;
+  private readonly tex = { glow: 0, smoke: 1, flame: 2 } as const;
   private readonly debrisGeo = new BoxGeometry(0.12, 0.12, 0.12);
   /** Stone scales on the units under a Peau de roc: one instanced mesh, laid out every frame. */
   private readonly rocks = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x5e5a56, roughness: 1, flatShading: true }), MAX_ROCKS);
@@ -1457,6 +1456,7 @@ export class Effects {
    * Rayon de mort, one hop of its chain (the user's ask, 2026-12-02: from the staff's head, thicker, more striking): a
    * jagged bolt in three layers (a wide violet halo, its violet body, a white-hot core), forks of lightning off its
    * bends, a flare where it leaves, and where it strikes a flash, a shock ring on the ground, violet sparks, dark smoke.
+   * It lingers about a second, nearly twice the first draw (the user, 2026-12-02: a little longer).
    */
   private deathRay(from: Vector3, to: Vector3, first: boolean): void {
     const VIOLET = 0x8a3aff;
@@ -1467,16 +1467,16 @@ export class Effects {
     for (let k = 1; k <= n; k++) {
       const jag = k === n ? 0 : (Math.random() - 0.5) * 0.9;
       const b = k === n ? to : from.clone().addScaledVector(way, k / n).addScaledVector(side, jag).setY(from.y + way.y * (k / n) + (Math.random() - 0.5) * 0.5);
-      this.streaks.spawn(0x5a20c0, a, b, 0, 0.45, 0, 0.75, 0.35);
-      this.streaks.spawn(VIOLET, a, b, 0, 0.55, 0, 0.32, 1);
-      this.streaks.spawn(0xf4e8ff, a, b, 0, 0.35, 0, 0.1, 1);
+      this.streaks.spawn(0x5a20c0, a, b, 0, 0.8, 0, 0.75, 0.35);
+      this.streaks.spawn(VIOLET, a, b, 0, 1, 0, 0.32, 1);
+      this.streaks.spawn(0xf4e8ff, a, b, 0, 0.65, 0, 0.1, 1);
       // A fork off this bend, now and then a second: short, thin, fading fast.
       if (k < n) {
         for (let f = Math.random() < 0.4 ? 2 : 1; f > 0; f--) {
           const tip = b.clone().addScaledVector(way, 0.12 + Math.random() * 0.12).addScaledVector(side, (Math.random() - 0.5) * 1.6).setY(b.y - 0.2 - Math.random() * 0.4);
           const mid = b.clone().lerp(tip, 0.5).add(rnd(0.15));
-          this.streaks.spawn(VIOLET, b, mid, 0, 0.3, 0, 0.12, 0.9);
-          this.streaks.spawn(VIOLET, mid, tip, 0, 0.25, 0, 0.08, 0.8);
+          this.streaks.spawn(VIOLET, b, mid, 0, 0.55, 0, 0.12, 0.9);
+          this.streaks.spawn(VIOLET, mid, tip, 0, 0.45, 0, 0.08, 0.8);
         }
       }
       a = b;
@@ -1840,12 +1840,13 @@ export class Effects {
   }
 
   /**
-   * The Drake's breath (the user's ask, 2026-12-02: a fire more real, from a picture): puffs of fire played from a
-   * flipbook (public/textures/fx-boule.png, Meshy gpt-image-2), each born a white-hot ball at the jaws and swelling into
-   * a rolling orange cloud that reddens and breaks into wisps as it reaches the target; where it strikes it spreads
-   * over the ground its splash's width (1), smoke rolls up and a glow pulses at the mouth.
+   * The Drake's breath (the user, 2026-12-02: more real, then at one with the game's other fires): a stream of flame
+   * from its jaws to its target in the burning buildings' own language (FIRE.human, the flame and glow sprites): a
+   * small hot core at the mouth, a dull orange body swelling as it goes, deep red tips rising, dark smoke rolling off
+   * its far end; where it strikes it spreads over the ground its splash's width (1), and a warm glow pulses there.
    */
   private breath(jet: { id: number; from: Vector3; to: Vector3; left: number; spill: number }, dt: number): void {
+    const c = FIRE.human;
     const from = jet.from;
     const dir = jet.to.clone().sub(from);
     const reach = Math.max(0.3, dir.length());
@@ -1853,25 +1854,36 @@ export class Effects {
     const side = new Vector3(-dir.z, 0, dir.x).normalize();
     // Strongest at first, dying away over its last tenths.
     const strength = Math.min(1, jet.left / 0.25);
-    jet.spill += dt * 70 * strength * Math.min(1, 4 / this.jets.size);
+    jet.spill += dt * 220 * strength * Math.min(1, 4 / this.jets.size);
     for (; jet.spill >= 1; jet.spill--) {
-      const life = 0.5 + Math.random() * 0.15;
-      // Flying the whole way over its life (a little past, as fire spills on), fanning out as it goes.
-      const v = dir.clone().multiplyScalar((reach * (1.05 + Math.random() * 0.15)) / life).addScaledVector(side, (Math.random() - 0.5) * 1.6).add(new Vector3(0, (Math.random() - 0.3) * 0.8, 0));
-      const big = 1.1 + Math.min(reach, 3) * 0.3;
-      this.spawn(this.tex.book, 0xffffff, from.clone().add(rnd(0.05)), v, life, 0.35, big * (0.85 + Math.random() * 0.3), 1, -1.2, false);
+      // Born anywhere along the stream, as if already that far: a continuous jet, widening as it goes.
+      const u = Math.pow(Math.random(), 0.85);
+      const spread = 0.06 + 0.4 * u * Math.min(reach, 3);
+      const at = from.clone().addScaledVector(dir, u * reach).addScaledVector(side, (Math.random() - 0.5) * spread * 2).add(new Vector3(0, (Math.random() - 0.5) * spread, 0));
+      const left = 0.3 * (1 - u) + 0.14;
+      const v = dir.clone().multiplyScalar((reach * (1 - u)) / left * 0.85).addScaledVector(side, (Math.random() - 0.5)).add(new Vector3(0, 0.5 + Math.random() * 0.6, 0));
+      const w = 0.25 + 0.75 * u;
+      const f = Math.random();
+      if (u < 0.25 && f < 0.5) this.spawn(this.tex.flame, c.core, at, v, left * 0.8, w * 0.8, w * 0.4, 0.8, -0.8, true);
+      else this.spawn(this.tex.flame, u > 0.75 && f < 0.4 ? c.tips : f < 0.5 ? c.body[0] : c.body[1], at, v, left, w, w * 1.5, 0.9, -1.2, false);
+    }
+    // Dark smoke rolling off its far half, as off a burning building.
+    if (Math.random() < dt * 20 * strength) {
+      const at = from.clone().addScaledVector(dir, reach * (0.55 + Math.random() * 0.45)).add(rnd(0.25));
+      this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], at, dir.clone().multiplyScalar(0.6).add(new Vector3(0, 0.9 + Math.random() * 0.5, 0)), 1.6, 0.35, 1.3, 0.5, -0.05, false);
     }
     // At its end: fire spreading over the ground round the target, and smoke rolling up.
     const ground = jet.to.clone().setY(heightAt(this.map, jet.to.x, jet.to.z) + 0.15);
-    for (let i = Math.floor(dt * 24 * strength + Math.random()); i > 0; i--) {
+    for (let i = Math.floor(dt * 40 * strength + Math.random()); i > 0; i--) {
       const a = Math.random() * Math.PI * 2;
       const r = Math.sqrt(Math.random());
-      const at = ground.clone().add(new Vector3(Math.cos(a) * r, 0.1, Math.sin(a) * r));
-      this.spawn(this.tex.book, 0xffffff, at, new Vector3(Math.cos(a) * 0.4, 1 + Math.random() * 0.6, Math.sin(a) * 0.4), 0.55, 0.35, 1, 0.95, -0.6, false);
+      const at = ground.clone().add(new Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
+      this.spawn(this.tex.flame, Math.random() < 0.5 ? c.body[0] : c.body[1], at, new Vector3(Math.cos(a) * 0.4, 1.1 + Math.random() * 0.6, Math.sin(a) * 0.4), 0.45, 0.35, 0.1, 0.9, -0.6, false);
     }
-    if (Math.random() < dt * 12) this.spawn(this.tex.smoke, 0x2c2420, ground.clone().add(rnd(0.5)), rnd(0.3).setY(1 + Math.random() * 0.6), 1.4, 0.4, 1.2, 0.55, -0.1, false);
-    if (Math.random() < dt * 30) this.spawn(this.tex.glow, 0xffb040, from.clone(), new Vector3(), 0.08, 0.5, 0.7, strength, 0, true);
-    if (Math.random() < dt * 25) this.spawn(this.tex.glow, 0xff6a10, ground.clone().setY(ground.y + 0.2), new Vector3(0, 0.4, 0), 0.18, 1.2, 1.6, 0.6 * strength, 0, true);
+    if (Math.random() < dt * 14) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], ground.clone().add(rnd(0.5)), rnd(0.3).setY(1 + Math.random() * 0.6), 2, 0.45, 1.6, 0.55, -0.05, false);
+    // Soft warm glows, as the fires' (FIRE.human.glow), not white flashes.
+    if (Math.random() < dt * 30) this.spawn(this.tex.glow, c.glow, from.clone(), new Vector3(), 0.08, 0.45, 0.6, 0.45 * strength, 0, true);
+    if (Math.random() < dt * 25) this.spawn(this.tex.glow, c.glow, ground.clone().setY(ground.y + 0.2), new Vector3(0, 0.4, 0), 0.18, 1.1, 1.4, 0.3 * strength, 0, true);
   }
 
   private spawn(tex: Picture, color: number, pos: Vector3, vel: Vector3, life: number, size0: number, size1: number, alpha: number, gravity: number, additive: boolean): void {

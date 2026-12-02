@@ -4,7 +4,6 @@ import { ABILITIES, FLY_HEIGHT } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
-import { picture } from './textures';
 
 /** A lasting effect on a unit, as shown: its key (an ability's, for its pictogram), colour, and whether it helps. */
 export interface Mark {
@@ -46,8 +45,8 @@ function zones(world: World, seen: (x: number, y: number) => boolean, put: (x: n
 
 /**
  * Équilibreur 01/12, seen by all: the Drone protecteur's zone (a dome of hologram, the user's pick 2026-12-02), and the
- * Feu circulaire's round a Baliste plasma or a Chasseur Discobole (1.5 from its edge, as the sim measures it: a crown of
- * flames, the same day); their centre and reach (tiles).
+ * Feu circulaire's round a Baliste plasma or a Chasseur Discobole (1.5 from its edge, as the sim measures it: a wall of
+ * fire, the user's pick 2026-12-02); their centre and reach (tiles).
  */
 function auras(world: World, seen: (x: number, y: number) => boolean, alpha: number, dome: (x: number, z: number, r: number) => void, fire: (x: number, z: number, r: number, seed: number) => void): void {
   for (const e of world.entities.values()) {
@@ -58,9 +57,9 @@ function auras(world: World, seen: (x: number, y: number) => boolean, alpha: num
   }
 }
 
-const MAX_FLAMES = 1500;
-/** Flames round a Feu circulaire: one every this many tiles of its rim. */
-const FLAME_GAP = 0.5;
+/** Feu circulaire walls at most, and how high (tiles). */
+const MAX_FLAMES = 120;
+const FIRE_HEIGHT = 1.7;
 const MAX_DOMES = 60;
 
 const MAX_RINGS = 600;
@@ -172,50 +171,59 @@ export class Marks {
       }),
       MAX_SHELLS,
     );
-    // Flames: upright squares turned to the camera, each playing a looping flipbook of a real tongue of fire
-    // (public/textures/fx-flamme.png, Meshy gpt-image-2: 16 frames, 4×4), from its own frame on its seed so neighbours
-    // never burn in step, two frames blended for a smooth flicker. One draw call for all of them.
-    const quad = new PlaneGeometry(1, 1).translate(0, 0.5, 0);
-    this.flameLook = new InstancedBufferAttribute(new Float32Array(MAX_FLAMES * 4), 4).setUsage(DynamicDrawUsage);
-    quad.setAttribute('aFlame', this.flameLook);
-    const book = picture('fx-flamme', true, 1, 'png');
+    // Feu circulaire: one wall of fire round each, an open cylinder (the user, 2026-12-02: one continuous fire, not
+    // tongues cut flat). Its shader burns it: noise rising through it, its top edge torn and fading, never cut; the
+    // game's fire colours toned down. Noise is taken round the ring (angle and radius), so it has no seam. One draw call.
+    const wall = new CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0);
+    this.flameLook = new InstancedBufferAttribute(new Float32Array(MAX_FLAMES * 2), 2).setUsage(DynamicDrawUsage);
+    wall.setAttribute('aFire', this.flameLook);
     this.flames = new InstancedMesh(
-      quad,
+      wall,
       new ShaderMaterial({
-        uniforms: { time: this.time, book: { value: book } },
+        uniforms: { time: this.time },
         transparent: true,
         depthWrite: false,
+        side: DoubleSide,
         vertexShader: /* glsl */ `
-          uniform float time;
-          attribute vec4 aFlame; // seed, height, width (share of its height), strength
-          varying vec2 vUv;
-          varying vec2 vSeed;
+          attribute vec2 aFire; // seed, radius (tiles)
+          varying vec3 vRing;
+          varying float vY;
           void main() {
-            vUv = vec2(position.x + 0.5, position.y);
-            vSeed = aFlame.xw;
-            vec3 base = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-            vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-            float h = aFlame.y * (0.92 + 0.08 * sin(time * 5.0 + aFlame.x * 13.0));
-            vec3 p = base + right * (position.x * h * aFlame.z) + vec3(0.0, position.y * h, 0.0);
-            gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+            // Round the ring in tiles (so the flames keep their size on any radius), and the height up the wall.
+            vRing = vec3(position.x * aFire.y, position.z * aFire.y, aFire.x);
+            vY = position.y;
+            gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0);
           }`,
         fragmentShader: /* glsl */ `
           uniform float time;
-          uniform sampler2D book;
-          varying vec2 vUv;
-          varying vec2 vSeed;
-          // A frame's cell, read left to right from the top row; the tongue's foot sits 6 % above its cell's bottom.
-          vec4 frame(float k) {
-            vec2 cell = vec2(mod(k, 4.0), 3.0 - floor(k / 4.0));
-            return texture2D(book, (cell + vec2(vUv.x, 0.06 + vUv.y * 0.92)) / 4.0);
+          varying vec3 vRing;
+          varying float vY;
+          float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+          float noise(vec3 p) {
+            vec3 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(mix(hash(i), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
+              mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
+              f.z);
           }
           void main() {
-            float t = time * 14.0 + vSeed.x * 16.0;
-            float k = mod(floor(t), 16.0);
-            vec4 c = mix(frame(k), frame(mod(k + 1.0, 16.0)), fract(t));
-            if (c.a <= 0.01) discard;
-            // Drawn over the ground, not added to it: the sand would wash it pale.
-            gl_FragColor = vec4(c.rgb * 1.15, c.a * vSeed.y);
+            vec2 q = vRing.xy * 2.2 + vRing.z * 17.0;
+            float t = time;
+            // Tongues: the height the fire reaches along the ring, swelling and sinking.
+            float reach = 0.15 + 0.6 * noise(vec3(q * 1.3, t * 1.1)) + 0.3 * noise(vec3(q * 3.2, t * 2.2));
+            // Noise rising through the fire, two octaves, faster near the top.
+            float n = 0.65 * noise(vec3(q * 1.6, vY * 3.0 - t * 2.4)) + 0.35 * noise(vec3(q * 3.4, vY * 6.0 - t * 3.8));
+            float body = reach - vY + (n - 0.5) * 0.6;
+            // Soft at its torn top, solid at its foot.
+            float k = smoothstep(0.0, 0.22, body) * smoothstep(0.0, 0.04, vY);
+            if (k <= 0.01) discard;
+            float heat = clamp(body * 1.7 + (1.0 - vY) * 0.1, 0.0, 1.0);
+            // The game's fires (render/effects.ts FIRE.human), toned down: deep red tips, dull orange body, a warm core
+            // (linear values: the output turns them to sRGB).
+            vec3 col = mix(vec3(0.15, 0.012, 0.004), vec3(0.66, 0.12, 0.012), smoothstep(0.05, 0.45, heat));
+            col = mix(col, vec3(0.92, 0.42, 0.12), smoothstep(0.75, 1.0, heat));
+            gl_FragColor = vec4(col, k * 0.92);
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }`,
@@ -303,15 +311,13 @@ export class Marks {
         ring(x, heightAt(this.map, x, z) + 0.06, z, r, 0x8fd8ff, 0.6, Math.min(0.5, 0.12 / r), 0.05, 0, 0);
       },
       (x, z, r, seed) => {
-        const n = Math.max(8, Math.round((Math.PI * 2 * r) / FLAME_GAP));
-        for (let i = 0; i < n && flames < MAX_FLAMES; i++) {
-          const a = (i / n) * Math.PI * 2 + seed;
-          const [fx, fz] = [x + Math.cos(a) * r, z + Math.sin(a) * r];
-          const s = (seed * 7.13 + i * 1.618) % 1;
-          this.m.makeTranslation(fx, heightAt(this.map, fx, fz) - 0.02, fz);
-          this.flames.setMatrixAt(flames, this.m);
-          this.flameLook.setXYZW(flames++, s, 1.1 + 0.5 * ((i * 0.37) % 1), 0.75, 1);
-        }
+        if (flames >= MAX_FLAMES) return;
+        const y = heightAt(this.map, x, z);
+        this.m.makeScale(r, FIRE_HEIGHT, r).setPosition(x, y - 0.05, z);
+        this.flames.setMatrixAt(flames, this.m);
+        this.flameLook.setXY(flames++, (seed * 0.618) % 1, r);
+        // Its warm glow on the ground.
+        ring(x, y + 0.06, z, r, 0xd8642a, 0.35, Math.min(0.5, 0.35 / r), 0.08, 0, 0);
       },
     );
     this.flames.count = flames;

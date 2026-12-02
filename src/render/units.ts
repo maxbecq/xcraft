@@ -1138,7 +1138,6 @@ export class EntityRenderer {
           crown.name = 'crown';
           crown.position.set(...CROWN_AT);
           crown.scale.setScalar(CROWN_SIZE);
-          crown.rotation.y = CROWN_TURN;
           crown.userData.noPick = true;
           v.model.add(crown);
           // Worn on the rig's torso bone, which carries the head (render/godrig.ts has no head bone): its offset from
@@ -1151,7 +1150,7 @@ export class EntityRenderer {
             frame.updateMatrix();
             const k = 1 / frame.scale.y;
             const at = new Vector3(...CROWN_AT).applyMatrix4(frame.matrix.clone().invert());
-            crown.userData.offset = new Matrix4().makeTranslation(at.x, at.y - v.rig.rest[0] - v.rig.rest[1], at.z).multiply(new Matrix4().makeRotationY(CROWN_TURN)).scale(new Vector3(CROWN_SIZE * k, CROWN_SIZE * k, CROWN_SIZE * k));
+            crown.userData.offset = new Matrix4().makeTranslation(at.x, at.y - v.rig.rest[0] - v.rig.rest[1], at.z).scale(new Vector3(CROWN_SIZE * k, CROWN_SIZE * k, CROWN_SIZE * k));
             crown.userData.frame = frame;
             crown.matrixAutoUpdate = false;
           }
@@ -2488,8 +2487,10 @@ function crownMesh(): Mesh | undefined {
           if (diadem || !(o as Mesh).isMesh) return;
           const m = o as Mesh;
           const mat = m.material as MeshStandardMaterial;
-          mat.metalness = 0.55;
-          mat.roughness = 0.4;
+          // A brighter bronze, with a faint glow of its own so it reads at a distance.
+          mat.metalness = 0.5;
+          mat.roughness = 0.35;
+          mat.emissive.set(0x4a3410);
           diadem = new Mesh(m.geometry.clone().applyMatrix4(m.matrixWorld), mat);
         });
       })
@@ -2497,10 +2498,10 @@ function crownMesh(): Mesh | undefined {
   }
   return diadem && new Mesh(diadem.geometry, diadem.material);
 }
-/** Where the diadem sits on the Minotaure's head (the model's frame), how big, and its turn to bring its peak over the brow. */
-const CROWN_AT: [number, number, number] = [-0.2, 2.95, -0.2];
-const CROWN_SIZE = 0.6;
-const CROWN_TURN = Math.PI / 4;
+/** Where the diadem sits on the Minotaure's lowered head (the model's frame), its peak over the brow, and how big
+ * (the user, 2026-12-02: on top of the skull, not behind it, and big enough to read from the usual height). */
+const CROWN_AT: [number, number, number] = [-0.3, 2.82, 0.1];
+const CROWN_SIZE = 1;
 
 const TOP = new Box3();
 /** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */
