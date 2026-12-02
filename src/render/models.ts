@@ -1123,7 +1123,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         const dieux = !!d && 'faction' in d && d.faction === 'dieux';
         if (dieux || (isdaris && d.faction === 'isdaris' && d.kind === 'unit')) {
           if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
-          if (dieux && d.kind === 'building') dimGodGlow(gltf.scene);
+          if (dieux && d.kind === 'building') dimGodGlow(gltf.scene, type);
           mergeBlender(gltf.scene, d.kind, amount, rim);
         }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
@@ -1654,17 +1654,33 @@ function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: Me
  */
 const GOD_GLOW = 0.45;
 const GOD_VEIL = 0.4;
-function dimGodGlow(scene: Object3D): void {
+/**
+ * The Porte d'Asgaard, dimmer still (the user, 03/12: too showy, too many haloes): its ether at 0.25 more, its veils at
+ * 0.35 more, its braziers' veils of flame gone (one draw less). Its near-white marble (0.81) in the sun passed the
+ * bloom's threshold (post.ts, 0.9) and haloed the whole Porte (the user, 03/12, v2): toned down and matte, as the
+ * Isdaris marble (0.9.173), and its gold's glint dulled. Its shape untouched.
+ */
+type Sober = { glow: number; veil: number; drop: RegExp; tone: Record<string, [scale: number, roughness: number]> };
+const SOBER: Record<string, Sober> = {
+  asgaard: { glow: 0.25, veil: 0.35, drop: /^sun_veil$/, tone: { marble: [0.6, 0.9], marble2: [0.75, 0.9], gold: [0.8, 0.65] } },
+};
+function dimGodGlow(scene: Object3D, type: string): void {
+  const sober = SOBER[type];
   const done = new Set<Material>();
+  const dropped: Mesh[] = [];
   scene.traverse((o) => {
     if (!(o instanceof Mesh)) return;
+    if (sober && [o.material].flat().some((m) => sober.drop.test(m.name))) return void dropped.push(o);
     for (const m of [o.material].flat() as MeshStandardMaterial[]) {
       if (done.has(m) || !m.isMeshStandardMaterial) continue;
       done.add(m);
-      if (m.emissive.getHex() !== 0) m.emissiveIntensity *= GOD_GLOW;
-      if (m.transparent) m.opacity *= GOD_VEIL;
+      if (m.emissive.getHex() !== 0) m.emissiveIntensity *= GOD_GLOW * (sober?.glow ?? 1);
+      if (m.transparent) m.opacity *= GOD_VEIL * (sober?.veil ?? 1);
+      const tone = sober?.tone[m.name];
+      if (tone) m.color.multiplyScalar(tone[0]), (m.roughness = tone[1]);
     }
   });
+  for (const o of dropped) o.removeFromParent();
 }
 
 function mergeBlender(scene: Object3D, kind: string, amount: number, rim: number): void {
