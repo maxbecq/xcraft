@@ -898,11 +898,11 @@ export class Input {
   /** Own units inside a screen rectangle. */
   /**
    * Ours inside a dragged box: every unit, workers with soldiers (équilibreur 24/11: a mixed box picked only one kind).
-   * A box with no unit at all picks our buildings.
+   * A box with no unit at all picks our buildings. A spectator's box takes any side's, as their click does (not neutrals).
    */
   private inBox(r: { x: number; y: number; w: number; h: number }): number[] {
     const inside = [...this.world.entities.values()].filter((e) => {
-      if (e.owner !== this.player || e.inside || (e.def.kind !== 'unit' && e.def.kind !== 'building')) return false;
+      if ((this.spectator ? e.owner < 0 : e.owner !== this.player) || e.inside || (e.def.kind !== 'unit' && e.def.kind !== 'building')) return false;
       // A god (Dieux) stands as tall as a building: a box round its body takes it, not only one round its feet.
       const lifts = e.def.kind === 'unit' && (e.def as UnitDef).radius >= 1 ? [0.4, 1.5, 3] : [0.4];
       return lifts.some((lift) => {

@@ -129,3 +129,22 @@ describe('a god under the cursor', () => {
     expect((await scene(-3)).at(0.3, 0.5)).toMatchObject({ id: 7 });
   });
 });
+
+describe('a dragged box', () => {
+  const unit = (id: number, owner: number) => ({ id, owner, def: { kind: 'unit', radius: 0.4 } }) as unknown as Entity;
+  const boxing = (spectator: boolean) =>
+    bare({
+      player: 0,
+      spectator,
+      world: { entities: new Map([[1, unit(1, 0)], [2, unit(2, 1)], [3, unit(3, -1)]]) },
+      screenOf: () => ({ x: 5, y: 5 }),
+    }).inBox({ x: 0, y: 0, w: 10, h: 10 });
+
+  it('in a game takes only our units', () => {
+    expect(boxing(false)).toEqual([1]);
+  });
+
+  it('for a spectator takes every side\'s units, not neutrals', () => {
+    expect(boxing(true)).toEqual([1, 2]);
+  });
+});
