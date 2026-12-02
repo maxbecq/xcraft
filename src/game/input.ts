@@ -615,6 +615,11 @@ export class Input {
     this.hooks.ordered?.(x, z, target, false, true);
   }
 
+  /** A move ordered from the card (Bouger, then a click): shown as a right click on the ground. */
+  showMove(x: number, z: number): void {
+    this.hooks.ordered?.(x, z, undefined, false);
+  }
+
   /** The rally point of the selected producers (buildings, Dieux gods), from the card's button: shown with its arrows. */
   rallyAt(x: number, z: number, target?: Entity): void {
     const ids = this.own().filter((e) => (e.def as UnitDef).trains?.length).map((e) => e.id);

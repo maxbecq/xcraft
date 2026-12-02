@@ -472,6 +472,11 @@ export class Hud {
   private aim(x: number, z: number, target?: Entity, queue = false): void {
     // Rally point: of the selected producers, on the ground, a unit or a resource (as a building's right click).
     if (this.aimed === 'rally') return this.input.rallyAt(x, z, target);
+    if (this.aimed === 'move') {
+      // Bouger (the alternative interface's card): a plain move to the point, as a right click on the ground.
+      this.issue({ player: this.player, kind: 'move', ids: this.input.own().map((e) => e.id), x: Math.round(x * FP), y: Math.round(z * FP), queue });
+      return this.input.showMove(x, z);
+    }
     if (this.aimed === 'patrol') {
       // Patrol: between where each unit stands and the point clicked.
       this.audio.play('order');
