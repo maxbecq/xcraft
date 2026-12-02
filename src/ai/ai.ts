@@ -33,6 +33,8 @@ const STUCK_SECONDS = 5;
 /** Tiles within which a stuck worker looks for another field. */
 const STUCK_REACH = 12;
 const DEFEND_RADIUS = 14 * FP;
+/** A raid worth this much or less (minerals and energy of its armed units) is minor: it recalls no wave (backlog 148). */
+const MINOR_RAID = 300;
 /** A wave on its way to the shared road's middle goes on to its target once its front is this close to it. */
 const VIA_REACHED = 6 * FP;
 /** Seconds after which a wave stops making for the shared road's middle. */
@@ -1712,7 +1714,26 @@ export class AI {
       const near = (u: Entity) => dist(u.x, u.y, threat.x, threat.y) < 12 * FP;
       // Outnumbered at home: the wave comes back, unless it is already fighting next to the threat.
       const strength = (us: Entity[]) => us.reduce((s, u) => s + u.hp + u.shield, 0);
-      if (strength(atHome) < threat.strength && this.wave.size) {
+      // A minor raid (a scout, one or two cheap soldiers: MINOR_RAID in resources) recalls no wave: the soldiers of the wave
+      // nearest it, as strong as it, come back alone (one scout called a full wave home from the enemy's gates).
+      const value = threat.armed.reduce((s, e) => s + (e.def as UnitDef).cost.minerals + (e.def as UnitDef).cost.energy, 0);
+      if (strength(atHome) < threat.strength && this.wave.size && value <= MINOR_RAID) {
+        const retreat = this.doctrine === LEGACY ? DOCTRINE.retreat : this.doctrine.retreat;
+        // An unarmed scout alone: nobody (the soldiers at home and the towers deal with it).
+        const pool = !threat.armed.length ? [] : [...this.wave].map((id) => w.entities.get(id)!).filter((u) => army.includes(u) && w.weapon(u) && !(threat.armed.every(flies) && !reaches(w.weapon(u)!, true)));
+        pool.sort((a, b) => dist(a.x, a.y, threat.x, threat.y) - dist(b.x, b.y, threat.x, threat.y) || a.id - b.id);
+        // Weighed by hit points times damage against each other, as the workers' defence below.
+        const power = (us: Entity[], them: Entity[]) => this.power(us.map((u) => [u.hp + u.shield, this.dpsVs(u, them)]));
+        const theirs = power(threat.armed, pool);
+        const sent = atHome.filter((u) => w.weapon(u));
+        for (const u of pool) {
+          // Strong enough in hit points too, or the defence below holds them back (weak, hold) with no order at all.
+          if (power(sent, threat.armed) >= retreat * theirs && strength(sent) * retreat >= threat.strength) break;
+          this.wave.delete(u.id);
+          sent.push(u);
+        }
+        atHome = army.filter((u) => !this.wave.has(u.id) && !this.guards.has(u.id));
+      } else if (strength(atHome) < threat.strength && this.wave.size) {
         const back: number[] = [];
         for (const id of this.wave) {
           const u = w.entities.get(id)!;

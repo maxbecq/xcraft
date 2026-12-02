@@ -151,6 +151,31 @@ describe('AI', () => {
     expect(o && o.x === goal.x && o.y === goal.y).toBeFalsy();
   });
 
+  it('a lone scout at home recalls no wave: the soldiers of the wave nearest it, as strong as it, come back alone', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const hq = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.isdaris.hq)!;
+    const goal = { x: hq.x + 60 * FP, y: hq.y + 60 * FP };
+    const wave = Array.from({ length: 8 }, (_, i) => w.spawn('creature', 0, hq.x + (25 + i) * FP, hq.y + 30 * FP));
+    w.step([{ player: 0, kind: 'attack', ids: wave.map((u) => u.id), x: goal.x, y: goal.y }]);
+    const ai = new AI(w, 0);
+    const state = ai as unknown as { wave: Set<number> };
+    state.wave = new Set(wave.map((u) => u.id));
+    w.spawn('auxiliaire', 1, hq.x + 4 * FP, hq.y + 4 * FP);
+    while (w.tick % 10 !== 0) w.step([]);
+    const cmds = ai.think();
+    // No recall of the wave to the rally point; two Créatures (67 hp each, against 80) go to the scout.
+    expect(cmds.some((c) => c.kind === 'move' && c.ids.some((id) => state.wave.has(id)))).toBe(false);
+    const left = wave.filter((u) => !state.wave.has(u.id));
+    expect(left.map((u) => u.id)).toEqual([wave[0].id, wave[1].id]);
+    expect(cmds).toContainEqual(expect.objectContaining({ kind: 'attack', ids: expect.arrayContaining(left.map((u) => u.id)) }));
+    // A real raid (six Légionnaires, 600 minerals) still calls the wave back.
+    for (let i = 0; i < 6; i++) w.spawn('legionnaire', 1, hq.x + (4 + (i % 3)) * FP, hq.y + (5 + Math.floor(i / 3)) * FP);
+    do w.step([]);
+    while (w.tick % 10 !== 0);
+    ai.think();
+    expect(wave.filter((u) => state.wave.has(u.id))).toEqual([]);
+  });
+
   it('pulls a wave group back from a fight it cannot win, not from one it can', () => {
     const w = createMatch();
     const ai = new AI(w, 0);
