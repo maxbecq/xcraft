@@ -249,6 +249,9 @@ if (link) {
 const rig = new CameraRig(map.width, map.height);
 // Upright phones: zoom out so the narrow view still spans a dozen tiles.
 if (window.innerHeight > window.innerWidth) rig.viewHeight = 26;
+// Phones on their side: closer, the units about 1.4 times larger (12 tiles high, the nearest a pinch goes, not 17 on
+// a screen 390 px high); tablets and computers keep 17.
+else if (TOUCH && window.innerHeight <= 560) rig.viewHeight = 12;
 const home = [...world.entities.values()].find((e) => e.owner === PLAYER && e.type === FACTIONS[factions[PLAYER]].hq)!;
 rig.lookAt(home.x / FP + 2, home.y / FP + 2);
 
@@ -363,6 +366,14 @@ const toggleBigMap = (open = bigBox.hidden) => {
   bigBox.hidden = !open || TOUCH;
   if (!bigBox.hidden) updateFog();
 };
+// Touch: a finger held on the minimap opens the big one while it stays down, dragging the view frame there.
+if (TOUCH) {
+  minimap.relay = bigMap;
+  minimap.onHold = (open) => {
+    bigBox.hidden = !open;
+    if (open) updateFog();
+  };
+}
 minimap.canvas.title = 'Carte (² ou ` : agrandir)';
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).closest?.('input, textarea, select')) return;
