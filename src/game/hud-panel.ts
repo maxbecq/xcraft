@@ -141,7 +141,15 @@ function stats(h: Hud, e: Entity): string {
     const extra = e.owner >= 0 ? auras(h, e) : 0;
     const up = (v: number) => (e.owner >= 0 ? h.world.researched(e, a, v) : 0) + extra;
     const light = h.world.classValue(e, a, 0);
-    const table = CLASSES.map((c, i) => `${CLASS_NAMES[c]} : ${h.world.classValue(e, a, i) + up(h.world.classValue(e, a, i))}`).join('&#10;');
+    // The Trébuchet's 88 is for buildings only (équilibreur 01/12): a god, of class S too, takes the plain value.
+    const trebuchet = e.type === 'ankylosaure' && a.vs && h.world.classValue(e, a, CLASSES.indexOf('S')) !== a.vs[CLASSES.indexOf('S')];
+    const row = (c: (typeof CLASSES)[number], i: number) => {
+      const v = h.world.classValue(e, a, i);
+      if (!trebuchet || c !== 'S') return `${CLASS_NAMES[c]} : ${v + up(v)}`;
+      const plain = a.vs![i];
+      return `${CLASS_NAMES[c]} : ${plain + up(plain)} (bâtiments : ${v + up(v)})`;
+    };
+    const table = CLASSES.map(row).join('&#10;');
     parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}">Attaque ${light}${plus(up(light))}</span>`);
     // With its research (Canons sciés: the balancer, 2026-11-22, wants it shown on the Auxiliaire).
     const reach = e.owner >= 0 ? h.world.rangeBonus(e) : 0;

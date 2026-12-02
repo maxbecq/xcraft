@@ -62,6 +62,12 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
       w.pulse(b);
       expect(armoured.hp).toBe(a0 - ABILITIES.feucirculaire.damage!);
       expect(armoured.order).toMatchObject({ kind: 'attack', target: b.id }); // an idle soldier answers
+      expect(near.order?.kind).not.toBe('attack'); // a worker does not
+      // The Régénérant's host takes 5 % of it, at least 1.
+      const host = Object.assign(w.spawn('legionnaire', 1, 18 * FP + FP / 2, 20 * FP), { ferveur: 100 });
+      const h0 = host.hp;
+      w.pulse(b);
+      expect(h0 - host.hp).toBe(1);
     }
     // No longer an ability to cast.
     expect(unit('baliste').ability).toBeUndefined();
