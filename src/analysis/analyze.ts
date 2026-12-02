@@ -120,7 +120,7 @@ export const THRESHOLDS = {
   raceAway: 0.5,
   raceWindow: 30,
   raceGap: 60,
-  /** A key unit: a god, a unique one, a hero, or one costing this much. */
+  /** A key unit: a god, a unique one, or one costing this much. */
   keyValue: 400,
   /** Alone: own support within this radius under this share of the enemy's, and under `keyAway` of the rest of its army
    * (with the whole army there, it is a lost fight, not a unit left alone). */
@@ -351,7 +351,7 @@ export class Analyzer {
     // Key units alone under fire.
     for (const e of hit) {
       const d = e.def as UnitDef;
-      if (!(isGod(e.type) || d.unique || d.cls === 'H' || value(e) >= T.keyValue)) continue;
+      if (!(isGod(e.type) || d.unique || value(e) >= T.keyValue)) continue;
       const key = `key:${e.id}`;
       if (!ready(key, T.keyGap)) continue;
       const f = this.forces(p, foes, e.x, e.y, T.keyRadius, e);

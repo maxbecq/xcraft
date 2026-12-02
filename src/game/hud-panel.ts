@@ -164,7 +164,7 @@ function stats(h: Hud, e: Entity): string {
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';
 }
 
-const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment', H: 'Héros' };
+const CLASS_NAMES: Record<DamageClass, string> = { BL: 'Infanterie légère', BA: 'Infanterie lourde', M: 'Véhicule', MM: 'Véhicule blindé', S: 'Bâtiment' };
 
 /** Attack bonuses that are not research: Présence des Échevins, Odin's war aura, the Robot moissonneur's upgrade. */
 function auras(h: Hud, e: Entity): number {

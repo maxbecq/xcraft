@@ -20,8 +20,8 @@ const TOWER_WEAPONS = ['laser', 'flammes', 'roquettes', 'dechiqueteur', 'jetsoni
 /** The Tourelle takes the Réparateur too (équilibreur 22/11), the Assimilateur not. */
 const TURRET_WEAPONS = [...TOWER_WEAPONS, 'reparateur'];
 
-/** The six target classes of the 2010 sheets: light and armoured biological, mechanical, massive mechanical, structure, heroic. */
-export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S', 'H'] as const;
+/** The five target classes: light and armoured biological, mechanical, massive mechanical, structure (no heroic one since the équilibreur's 01/12). */
+export const CLASSES = ['BL', 'BA', 'M', 'MM', 'S'] as const;
 export type DamageClass = (typeof CLASSES)[number];
 
 export interface Attack {

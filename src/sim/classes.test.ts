@@ -26,12 +26,12 @@ describe('damage classes (fiches 2010)', () => {
     expect(loss('caserne')).toBe(10);
   });
 
-  it("a Z weapon's six values follow its level, scaled as the socles' were", () => {
+  it("a Z weapon's five values follow its level, scaled as the socles' were", () => {
     const w = new World(createMap());
     const quad = w.spawn('quadripode', 0, ...at(40, 60));
     quad.kit = 'roquettes';
     const a = w.weapon(quad)!;
     // Z.doc Lance-roquettes N1.
-    expect(a.vs).toEqual([9, 18, 37, 56, 56, 18]);
+    expect(a.vs).toEqual([9, 18, 37, 56, 56]);
   });
 });
