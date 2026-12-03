@@ -1982,16 +1982,14 @@ export class EntityRenderer {
     ud.blow = since;
     const r = v.rig;
     if (!r?.grip || !r.haft) return;
-    // Struck, the head lands THOR_AHEAD before him (the blow is as it was, the user 03/12): he stands back as he swings
-    // so it lands short of the foe's near edge, a building's square footprint or a unit's radius (standOff).
+    // Struck, the head lands THOR_AHEAD before him (the blow is as it was, the user 03/12): he stands back (or closer) as
+    // he swings so it comes down on the middle of his foe, a building or a unit (standOff).
     const foe = e.order?.kind === 'attack' || e.order?.kind === 'attackMove' ? world.entities.get(e.order.target ?? -1) : undefined;
     if (foe && since < 0) {
       const ux = (foe.x - e.x) / FP;
       const uz = (foe.y - e.y) / FP;
-      const d = Math.hypot(ux, uz);
-      const edge = d < 1e-3 ? 0 : foe.def.kind === 'building' ? (foe.def as BuildingDef).size / 2 / Math.max(Math.abs(ux), Math.abs(uz)) * d : (foe.def as UnitDef).radius;
       if (ud.thorRest === undefined) this.thorHead(v, r.haft, THOR_HEAD);
-      ud.thorBack = Math.max(0, (THOR_AHEAD + THOR_FRONT) * thorScale(v) + THOR_MARGIN - (d - edge));
+      ud.thorBack = Math.max(-THOR_CLOSER, THOR_AHEAD * thorScale(v) - Math.hypot(ux, uz));
     }
     if (!striking) ud.thorBack = 0;
     // Out of view his rig is not posed afresh (animate): posed on it, the hips would sink frame after frame.
@@ -2180,7 +2178,7 @@ export class EntityRenderer {
   private standOff(v: View, e: Entity, foeView: View | undefined, foe: Entity | undefined, dt: number): void {
     let back = 0;
     const u = new Vector3();
-    // Thor too close for his hammer's nearest blow (hammer): back by what it lacks.
+    // Thor where his blow comes down on his foe's middle (hammer): back, or nearer if negative.
     if (e.type === 'thor' && foeView) {
       back = (v.model.userData.thorBack as number | undefined) ?? 0;
       u.subVectors(foeView.root.position, v.root.position).setY(0);
@@ -2717,11 +2715,9 @@ const THOR_TOP = thorTurn(0, 1, 0.15);
 const THOR_UP = thorTurn(0, -0.3, -1);
 const THOR_DOWN = thorTurn(0, -0.3, 1);
 /** Where the head's face lands, struck, model units ahead of him (measured on the posed rig). */
-const THOR_AHEAD = 4.15;
-/** Kept between the head and the foe's edge, world units: a little air. */
-const THOR_MARGIN = 0.3;
-/** The head, struck, reaches this far past its face (model units, measured): its length lies along the blow. */
-const THOR_FRONT = 0.82;
+const THOR_AHEAD = 4.07;
+/** At most this much nearer his foe than he stands (world units), when it is further than his blow reaches. */
+const THOR_CLOSER = 2;
 const THOR_HEAD = new Vector3();
 const THOR_M = new Matrix4();
 /** Model to world scale of a view's rig. */
