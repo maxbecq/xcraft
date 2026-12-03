@@ -127,8 +127,14 @@ export class Hud {
   readonly ghost: PlaceGhost;
   /** A building just ordered, shown where it will rise. */
   readonly pose: PoseConfirm;
-  /** The alternative desktop interface (game/hud-alt.ts), and the selection it last opened the build tree for. */
+  /** The alternative desktop interface (game/hud-alt.ts), and the selection it last opened the build tree for. Also on
+   * for the touch interface (`mobile`), whose bubble, production list and build tree it shares. */
   alt = false;
+  /** The touch interface (tools/maquettes-mobile/DECISIONS.md): no console, the commands in a bubble above the building
+   * or a sheet at the bottom, the build tree full screen. Touch screens only; computers keep theirs. */
+  mobile = false;
+  /** Set by the game: the view slides down `px` screen pixels, briefly (the bubble's room above a building). */
+  glide: (px: number) => void = () => {};
   altSel = '';
   /** The alternative interface: a choice was made in the bottom panel, which stays down till the selection is clicked again. */
   altGone = false;
@@ -187,7 +193,7 @@ export class Hud {
     // On a touch screen, a tap anywhere else closes it (and does nothing more on the map).
     window.addEventListener('pointerdown', (e) => {
       const t = e.target as Node;
-      if (e.pointerType !== 'touch' || this.prod.hidden || this.prod.contains(t) || this.prodToggle.contains(t)) return;
+      if (e.pointerType !== 'touch' || this.mobile || this.prod.hidden || this.prod.contains(t) || this.prodToggle.contains(t)) return;
       toggleProd(this);
       if (t instanceof HTMLCanvasElement) e.stopPropagation();
     }, { capture: true });

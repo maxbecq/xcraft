@@ -7,6 +7,7 @@ import type { Hud } from './hud';
 import { aboardTiles, insideLabel, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
 import { lacking, lockWord, zConsole } from './hud-z';
+import { techTree, type TreeNode } from './techtree';
 
 export interface Button {
   label: string;
@@ -122,7 +123,8 @@ export function buttonsFor(h: Hud): Button[] {
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, recharge, action: () => (h.placing = t) };
       });
     // « Autres commandes » (the user's remark on 0.9.212: « Retour » said nothing of where it went): the worker's orders.
-    if (!obelisks) return [...tree, { label: 'Autres commandes', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
+    // The touch interface's full screen tree closes on « Fermer », back to the worker's sheet.
+    if (!obelisks) return [...tree, { label: h.mobile ? 'Fermer' : 'Autres commandes', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
     // A key the tree already uses stays the tree's (none today: Rappel R, Récepteur G, Cercle K); the command keeps its button.
     const keys = new Set(tree.map((b) => b.key));
     return [...tree, ...buildingButtons(h, own, cmd).map((b) => ({ ...b, key: keys.has(b.key) ? '' : b.key, side: true }))];
@@ -222,13 +224,15 @@ export function buttonsFor(h: Hud): Button[] {
 
 /** The build list drawn as a tech tree: the experimental interface's only; the classic one keeps its grid. */
 export function showsTree(h: Hud): boolean {
-  return h.alt && !!h.buildMenu && h.workers().length > 0;
+  // Full screen on a touch screen: gone while the building chosen is placed (its Annuler at the bottom then).
+  return h.alt && !!h.buildMenu && h.workers().length > 0 && !(h.mobile && (h.placing || h.targeting));
 }
 
 /** Only finished buildings of ours that raise others (the Isdaris Obélisques) picked, in the experimental interface. */
 function obeliskOnly(h: Hud): boolean {
   const own = h.input.own();
-  return !!h.alt && own.length > 0 && own.every((e) => e.def.kind === 'building') && h.workers().length === own.length;
+  // On a touch screen an Obélisque opens its bubble like any building, Matérialiser bringing its tree.
+  return !!h.alt && !h.mobile && own.length > 0 && own.every((e) => e.def.kind === 'building') && h.workers().length === own.length;
 }
 
 /** The commands of the picked building (the active kind's, else the first's). */
@@ -416,7 +420,9 @@ export function updateCard(h: Hud): void {
   // The tech tree ticks what is built: a building finished while it is open must redraw it, though no button changed.
   const ticks = h.alt && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
   const bubble = !!bubbleOf(h);
-  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '');
+  // The touch interface: the tree turns with the phone; the bubble's tiles show their queues and progress.
+  const touch = h.mobile ? `${upright()}${bubble ? h.buttons.map((b) => queueFacts(h, b)).join('') : ''}` : '';
+  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '') + touch;
   if (key === h.cardKey) return placeMenu(h);
   h.cardKey = key;
   h.menu.innerHTML = h.menuItems
@@ -429,6 +435,7 @@ export function updateCard(h: Hud): void {
   h.tip.hidden = true; // its button may be gone
   const tree = showsTree(h);
   h.card.classList.toggle('tree', tree);
+  if (h.mobile) h.card.classList.toggle('down', tree && upright());
   if (!tree) h.card.classList.remove('more');
   h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
   if (tree) drawLinks(h.card), relinkOnResize(h.card);
@@ -464,12 +471,25 @@ function groupOf(b: Button): string {
 function groupedHtml(h: Hud): string {
   const groups = new Map<string, Button[]>();
   for (const b of h.buttons) groups.set(groupOf(b), [...(groups.get(groupOf(b)) ?? []), b]);
-  const html = [...groups].map(([name, bs]) => `<div class="cmd-group"><em>${name}</em><div>${bs.map((b) => buttonHtml(h, b)).join('')}</div></div>`);
+  const html = [...groups].map(([name, bs]) => `<div class="cmd-group"><em>${name}</em><div>${bs.map((b) => buttonHtml(h, b, h.mobile ? queueFacts(h, b) : '')).join('')}</div></div>`);
   // Who is inside (a Mine's serfs, a Fortin's soldiers…): their pictures, a click lets one out, as in the panel.
   const b = bubbleOf(h);
   const aboard = b ? [...h.world.entities.values()].filter((u) => u.inside === b.id) : [];
   if (b && aboard.length) html.push(`<div class="cmd-group aboard"><em>${insideLabel(b.def)}</em><div>${aboardTiles(h, b, aboard)}</div></div>`);
   return html.join('');
+}
+
+/** A touch bubble tile's queue (DECISIONS.md: how many queued, top right; the one under way's progress, a blue line at
+ * the bottom), over the selected buildings. */
+function queueFacts(h: Hud, b: Button): string {
+  const t = b.icon ?? b.type;
+  if (!t || (DEFS[t]?.kind !== 'unit' && DEFS[t]?.kind !== 'upgrade')) return '';
+  const own = h.input.own();
+  const n = own.reduce((m, e) => m + e.queue.filter((q) => q === t).length, 0);
+  if (!n) return '';
+  const now = own.filter((e) => e.queue[0] === t).map((e) => 1 - e.trainLeft / h.world.trainTime(e, t));
+  const pct = now.length ? Math.round(20 * Math.max(...now)) * 5 : 0;
+  return `<b class="q">${n}</b>${now.length ? `<i class="bar" style="width:${pct}%"></i>` : ''}`;
 }
 
 /** Builders of one building or so (Thor, Osiris, Frigg): theirs in a single list, no « advanced » one. */
@@ -495,55 +515,53 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
 }
 
 /**
- * The build list as a tech tree: a column per step of requirements (DEFS.requires), each building in the row of the
- * first thing it needs, so the links run straight. A requirement that is not built but evolved into (the Intelligence
- * suprême) stands in the tree too, as a node that cannot be clicked, linked to what it evolves from. Locked buildings
- * are greyed with what they lack (World.lacks); built ones are ticked. Links are drawn once laid out (drawLinks).
+ * The build list as a tech tree (techtree.ts, from DEFS): a column per step of requirements, each building in the row
+ * of the first thing it needs, so the links run straight. A requirement that is not built but evolved into (the
+ * Intelligence suprême) stands in the tree too, as a node that cannot be clicked, linked to what it evolves from. Locked
+ * buildings are greyed with what they lack (World.lacks); built ones are ticked. Links are drawn once laid out
+ * (drawLinks). On a touch screen (DECISIONS.md 5b) it fills the screen, prerequisites on top when upright, with a
+ * Pod's add-ons, the « one of » links and the gods a building needs; each card says its time and how many are built.
  */
 function treeHtml(h: Hud): string {
   const btn = new Map(h.buttons.filter((b) => b.icon && !b.side).map((b) => [b.icon!, b]));
-  const from = (t: string) => [...btn.keys()].find((s) => (DEFS[s] as BuildingDef).morphs?.includes(t));
-  const needs = (t: string): string[] => {
-    const r = Object.keys((DEFS[t] as BuildingDef).requires ?? {}).filter((x) => DEFS[x]?.kind === 'building');
-    const src = btn.has(t) ? undefined : from(t);
-    return src ? [src, ...r] : r;
-  };
-  // Every building of the list and every building they need, recursively.
-  const nodes: string[] = [];
-  const add = (t: string) => {
-    if (nodes.includes(t)) return;
-    needs(t).forEach(add);
-    nodes.push(t);
-  };
-  [...btn.keys()].forEach(add);
-  const depth = new Map<string, number>();
-  for (const t of nodes) depth.set(t, Math.max(-1, ...needs(t).map((r) => depth.get(r) ?? 0)) + 1);
-  const row = new Map<string, number>();
-  const free: number[] = [];
-  for (const t of [...nodes].sort((a, b) => depth.get(a)! - depth.get(b)!)) {
-    const c = depth.get(t)!;
-    const r = Math.max(free[c] ?? 0, ...needs(t).map((x) => row.get(x) ?? 0));
-    row.set(t, r);
-    free[c] = r + 1;
-  }
-  const has = (t: string) => (built(h).get(t) ?? 0) > 0;
-  const at = (t: string) => ` style="grid-column:${depth.get(t)! + 1};grid-row:${row.get(t)! + 1}" data-t="${t}" data-req="${needs(t).join(' ')}"`;
-  const html = nodes.map((t) => {
-    const tick = has(t) ? ' have' : '';
+  const ns = techTree([...btn.keys()], h.mobile);
+  const down = h.mobile && upright();
+  const n = (t: string) => built(h).get(t) ?? 0;
+  const at = (x: TreeNode) => ` style="grid-column:${(down ? x.row : x.depth) + 1};grid-row:${(down ? x.depth : x.row) + 1}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
+  const html = ns.map((x) => {
+    const t = x.t;
+    const tick = n(t) > 0 ? ' have' : '';
     const b = btn.get(t);
-    // The Machines' console: one amber word for what it lacks (the whole in the tooltip).
-    if (b) return buttonHtml(h, b, !b.reason ? '' : zConsole(h) ? `<b class="rt"><span class="lk">${lockWord(b.reason)}</span></b>` : `<em>${b.reason}</em>`, ` node${tick}`, at(t));
-    const src = from(t);
+    if (b) {
+      // The Machines' console: one amber word for what it lacks (the whole in the tooltip).
+      const lock = !b.reason ? '' : zConsole(h) && !h.mobile ? `<b class="rt"><span class="lk">${lockWord(b.reason)}</span></b>` : `<em>${b.reason}</em>`;
+      return buttonHtml(h, b, lock + (h.mobile ? cardFacts(t, n(t)) : ''), ` node${tick}`, at(x));
+    }
     const why = h.world.lacks(h.player, t, built(h));
-    return `<div class="node ghost${tick}${why && !tick ? ' off' : ''}"${at(t)}>${img(t, '')}<span>${DEFS[t].name}</span><em>${src ? `évolution : ${DEFS[src].name}` : 'à obtenir'}</em></div>`;
+    const src = x.from && DEFS[x.from].name;
+    const note = !h.mobile ? (src ? `évolution : ${src}` : 'à obtenir') : x.kind === 'addon' ? `ajout du ${src}` : x.kind === 'unit' ? `produit : ${src}` : src ? `évolution : ${src}` : 'à obtenir';
+    return `<div class="node ghost${h.mobile ? ` ${x.kind}` : ''}${tick}${why && !tick ? ' off' : ''}"${at(x)}>${img(t, '')}<span>${DEFS[t].name}</span><em>${note}</em>${h.mobile && n(t) ? `<b class="n">×${n(t)}</b>` : ''}</div>`;
   });
-  const rows = free.reduce((m, v) => Math.max(m, v ?? 0), 0);
+  const rows = ns.reduce((m, x) => Math.max(m, x.row + 1), 0);
+  const cols = ns.reduce((m, x) => Math.max(m, x.depth + 1), 0);
   const back = h.buttons.find((b) => !b.icon && !b.side);
-  if (back) html.push(buttonHtml(h, back, '', ' node back', ` style="grid-column:1;grid-row:${rows + 1}"`));
+  if (back && h.mobile) html.push(`<div class="tree-head"><b>Construire</b><span>Touchez un bâtiment pour le poser. Grisé : il attend ses prérequis.</span>${buttonHtml(h, back, '', ' close')}</div>`);
+  else if (back) html.push(buttonHtml(h, back, '', ' node back', ` style="grid-column:1;grid-row:${rows + 1}"`));
   // The Obélisque's own commands in a column of their own, right of the tree (backlog 146).
   const side = h.buttons.filter((b) => b.side);
-  if (side.length) html.push(`<div class="side" style="grid-column:${free.length + 1};grid-row:1 / span ${Math.max(rows, 1)}">${side.map((b) => buttonHtml(h, b)).join('')}</div>`);
+  if (side.length) html.push(`<div class="side" style="grid-column:${cols + 1};grid-row:1 / span ${Math.max(rows, 1)}">${side.map((b) => buttonHtml(h, b)).join('')}</div>`);
   return html.join('');
+}
+
+/** A touch screen held upright: the tree runs downwards there. */
+function upright(): boolean {
+  return matchMedia('(orientation: portrait)').matches;
+}
+
+/** A touch tree card's time and count built (« ×2 »). */
+function cardFacts(t: string, n: number): string {
+  const d = DEFS[t] as BuildingDef;
+  return `${d.buildTime ? `<i class="s">⏱ ${d.buildTime} s</i>` : ''}${n ? `<b class="n">×${n}</b>` : ''}`;
 }
 
 /** The local player's finished buildings by type, counted once a tick for every requirement check and tick of the card. */
