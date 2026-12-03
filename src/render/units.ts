@@ -1918,7 +1918,7 @@ export class EntityRenderer {
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
-      if (e.type === 'gaia') stepRoots(v.model, v.rig.phase, v.rig.walk);
+      if (e.type === 'gaia') stepRoots(v.model, v.root.position.x, v.root.position.z, v.rig.scale, v.rig.walk);
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
       // frame). Only where: it stays level on the skull, as the bone's lean stood it on end when the Roi walked or struck.
