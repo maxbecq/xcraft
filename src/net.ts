@@ -68,16 +68,17 @@ export class Lockstep {
   left = false;
   /** The other side said its page went to the background (a phone locked, another app): it may be suspended a while. */
   away = false;
-  /** The other side ended the match by forfeit, this side taken as gone: its win, not ours. */
-  beaten = false;
+  /**
+   * The other side ended the match by forfeit, saying it won (this side taken as gone). Never a defeat on its word
+   * alone: it only keeps this side, if it was itself held up as long (a block both ways), from claiming the win too.
+   */
+  claimed = false;
   /** The tick before which our game ended, and the other side's (each says it with its fingerprint then). */
   private end: number | null = null;
   private endSum = 0;
   private theirEnd: number | null = null;
   /** The last tick run. */
   private ran = -1;
-  /** The other side claimed a win by forfeit while ours was waiting on its orders: each held the other up, no winner. */
-  contested = false;
 
   /** `player`: 0 hosts the room, 1 joins it. */
   constructor(
@@ -141,12 +142,7 @@ export class Lockstep {
       }
     } else if (m.bye === 1) {
       this.left = true;
-      // A claim of a win by forfeit holds only when our side was the one held up: its orders for our next tick were
-      // here, ours not run. Waiting on them, it is no win of theirs (a page holding back its orders cannot claim it).
-      if (m.won === 1 && this.ran >= 0) {
-        if (this.ready(this.ran + 1)) this.beaten = true;
-        else this.contested = true;
-      }
+      if (m.won === 1) this.claimed = true;
       // It saw the games differ, maybe alone (our fingerprint to it lost): so do we, at a tick within reach.
       if (int(m.d) && m.d >= 0 && m.d <= this.next + WINDOW) this.desync ??= m.d;
     }

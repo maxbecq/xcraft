@@ -1,6 +1,6 @@
 import { BIOMES, type Biome } from '../render/biome';
 import { MAPS } from '../maps';
-import { connect, NO_DIRECT, readRoom, Twice, waitVerdict, type NetStatus } from '../net';
+import { connect, FORFEIT_MS, NO_DIRECT, readRoom, Twice, waitVerdict, type NetStatus } from '../net';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, MAP, NET_ROLE, page, params, PLAYER } from './config';
@@ -8,6 +8,7 @@ import { downloadReplay, type Replay } from './replay';
 
 /** After the end, a link cut this long: the other side is taken as gone, and no rematch can be agreed. */
 const GONE_AFTER_END_MS = 10_000;
+const BLOCKED = "Les deux parties s'attendaient l'une l'autre. Aucun vainqueur.";
 
 /** A network game's link to the other side, and what it says on screen: waiting, cuts, forfeits, the rematch. */
 export class NetGame {
@@ -31,6 +32,13 @@ export class NetGame {
   private goneFirst = false;
   /** Its leaving is shown on the end banner. */
   private told = false;
+  /** This side ended the match as a win by forfeit. */
+  private forfeitWon = false;
+
+  /** The other side claims a win by forfeit, ours having waited on it half that long or more: a block both ways. */
+  private blockedBoth(): boolean {
+    return !!this.net?.claimed && this.world.winner === null && !!this.stalledSince && performance.now() - this.stalledSince > FORFEIT_MS / 2;
+  }
   /** The network game's own clock (it steps the match in a background tab and watches the other side), stopped at the end. */
   stopNetClock: (() => void) | undefined;
   private warned = '';
@@ -68,7 +76,14 @@ export class NetGame {
   }
 
   showNet(status: NetStatus, detail?: string): void {
-    if (this.netOver) return;
+    if (this.netOver) {
+      // Both sides gave the other up at once, each a win by forfeit: no winner, said on ours too.
+      if (status === 'left' && this.forfeitWon && this.net?.claimed) {
+        this.forfeitWon = false;
+        this.showEnd('Partie interrompue', BLOCKED);
+      }
+      return;
+    }
     if (status === 'connected') {
       if (!this.netStarted) countMatch('en-ligne', MAP.id, factions[PLAYER]);
       this.netStarted = true;
@@ -89,9 +104,9 @@ export class NetGame {
       this.goneFirst = true;
       return void this.link?.lost();
     }
-    // Its page took ours as gone (ours held up a minute, a freeze): its win by forfeit, never ours too.
-    if (status === 'left' && this.net?.beaten && this.world.winner === null) return this.endNet('Défaite par abandon', "Votre partie ne répondait plus : l'adversaire a gagné par abandon.");
-    if (status === 'left' && this.net?.contested && this.world.winner === null) return this.endNet('Partie interrompue', "Les deux parties s'attendaient l'une l'autre. Aucun vainqueur.");
+    // It took ours as gone and claims the win, while ours was held up waiting on it as long: each held the other up, no
+    // winner (never two). Its word alone gives no defeat: a page about to lose could claim it at will.
+    if (status === 'left' && this.blockedBoth()) return this.endNet('Partie interrompue', BLOCKED);
     if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) {
       const shown = this.rematch(status, detail);
       if (status === 'left') this.told = shown;
@@ -135,13 +150,19 @@ export class NetGame {
   /** `forfeit`: this side wins by forfeit, and says so to the other. */
   endNet(title: string, detail: string, forfeit = false): void {
     if (this.netOver) return;
+    this.forfeitWon = forfeit;
     this.netOver = true;
     this.stopNetClock?.();
     this.link?.leave(forfeit);
     // Said only as it is: kept, or not (storage full or blocked, nothing to keep), the download still offered.
-    const kept = this.keepGame() ? ' Le replay est enregistré.' : ' Replay non conservé par le navigateur : « Enregistrer le replay » le télécharge.';
+    this.kept = this.keepGame() ? ' Le replay est enregistré.' : ' Replay non conservé par le navigateur : « Enregistrer le replay » le télécharge.';
+    this.showEnd(title, detail);
+  }
+
+  private kept = '';
+  private showEnd(title: string, detail: string): void {
     this.banner.hidden = false;
-    this.banner.innerHTML = `<h2>${title}</h2><p>${detail}${kept}</p><button data-n="quit">Menu principal</button><button data-n="replay">Enregistrer le replay</button>${this.endButtons}`;
+    this.banner.innerHTML = `<h2>${title}</h2><p>${detail}${this.kept}</p><button data-n="quit">Menu principal</button><button data-n="replay">Enregistrer le replay</button>${this.endButtons}`;
   }
 
   /**

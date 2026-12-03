@@ -794,12 +794,10 @@ describe('fingerprints that must get through (backlog 151)', () => {
     lock.receive({ bye: 1, d: 100 });
     expect(lock.left).toBe(true);
     expect(lock.desync).toBe(100);
-    const beaten = new Lockstep(0, () => {});
-    beaten.step(START, []);
-    beaten.receive({ t: START + 1, c: [], a: START }); // its orders here, ours not run: our side held up
-    beaten.receive({ bye: 1, won: 1 });
-    expect(beaten.beaten).toBe(true);
-    expect(beaten.desync).toBeNull();
+    const claim = new Lockstep(0, () => {});
+    claim.receive({ bye: 1, won: 1 });
+    expect(claim.claimed).toBe(true);
+    expect(claim.desync).toBeNull();
     const plain = new Lockstep(0, () => {});
     plain.receive({ bye: 1, d: -4 });
     expect(plain.left).toBe(true);
@@ -808,25 +806,6 @@ describe('fingerprints that must get through (backlog 151)', () => {
     const far = new Lockstep(0, () => {});
     far.receive({ bye: 1, d: 9_007_199_254_740_991 });
     expect(far.desync).toBeNull();
-  });
-
-  it('a claim of a forfeit holds only when ours was the side held up; waiting on theirs, no winner (Fable 03/12)', () => {
-    // Waiting on its orders (a page holding them back, a cut, a block both ways): no win of theirs.
-    const waiting = new Lockstep(0, () => {});
-    waiting.step(START, []);
-    waiting.receive({ bye: 1, won: 1 });
-    expect(waiting.beaten).toBe(false);
-    expect(waiting.contested).toBe(true);
-    // Its orders for our next tick here, ours not run (our page frozen): its win.
-    const frozen = new Lockstep(0, () => {});
-    frozen.step(START, []);
-    frozen.receive({ t: START + 1, c: [], a: START });
-    frozen.receive({ bye: 1, won: 1 });
-    expect(frozen.beaten).toBe(true);
-    // Before any tick of ours (a host long in its waiting room): neither.
-    const early = new Lockstep(0, () => {});
-    early.receive({ bye: 1, won: 1 });
-    expect(early.beaten || early.contested).toBe(false);
   });
 
   it('a page losing cannot claim a win by forfeit while our side plays on (Fable 03/12)', () => {
@@ -838,6 +817,6 @@ describe('fingerprints that must get through (backlog 151)', () => {
     }
     lock.receive({ bye: 1, won: 1 });
     expect(lock.left).toBe(true);
-    expect(lock.beaten).toBe(false);
+    expect(lock.claimed).toBe(true); // noted only: netui decides, and never a defeat on its word
   });
 });

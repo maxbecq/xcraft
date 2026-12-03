@@ -70,11 +70,30 @@ describe('a forfeit after a freeze (Codex 101-6)', () => {
     vi.restoreAllMocks();
   });
 
-  it('the other side took ours as gone first: a defeat by forfeit here, not a second win', () => {
+  it('the other side claims a win by forfeit while ours played on: no defeat on its word, ours a win by forfeit', () => {
     const g = game(null);
-    (g as unknown as { net: { beaten: boolean } }).net.beaten = true;
+    (g as unknown as { net: { claimed: boolean } }).net.claimed = true;
     g.showNet('left', "L'adversaire a quitté la partie.");
-    expect(g.banner.innerHTML).toContain('Défaite par abandon');
+    expect(g.banner.innerHTML).toContain('Victoire par abandon');
+    expect(g.banner.innerHTML).not.toContain('Défaite');
+  });
+
+  it('it claims the win while ours had waited on it half a minute or more: a block both ways, no winner', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(100_000);
+    const g = game(null);
+    (g as unknown as { net: { claimed: boolean } }).net.claimed = true;
+    g.stalledSince = 100_000 - 40_000;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Partie interrompue');
+    vi.restoreAllMocks();
+  });
+
+  it('both gave the other up at once: our win by forfeit is told again as no winner', () => {
+    const g = game(null);
+    g.endNet('Victoire par abandon', "L'adversaire ne répond plus.", true);
+    (g as unknown as { net: { claimed: boolean } }).net.claimed = true;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Partie interrompue');
     expect(g.banner.innerHTML).not.toContain('Victoire');
   });
 });
@@ -110,11 +129,4 @@ describe('the end banner not drawn yet (a background tab, Fable 03/12)', () => {
     expect(button.disabled).toBe(true);
   });
 
-  it('a forfeit claimed while each side waited on the other: no winner on either', () => {
-    const g = game(null);
-    (g as unknown as { net: { contested: boolean } }).net.contested = true;
-    g.showNet('left', "L'adversaire a quitté la partie.");
-    expect(g.banner.innerHTML).toContain('Partie interrompue');
-    expect(g.banner.innerHTML).not.toContain('Victoire');
-  });
 });
