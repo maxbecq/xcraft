@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import { DEFS, type Faction, FACTIONS, type UnitDef } from '../data';
 import { TICK_RATE } from '../sim/fixed';
@@ -58,7 +59,7 @@ describe('stratégies', () => {
     expect(bent.get('drake')! / bent.get('nain')!).toBeGreaterThan(1 / 4);
   });
 
-  it('les Dieux font sortir les dieux et les unités de leur stratégie', () => {
+  it.skipIf(SLOW_OFF)('les Dieux font sortir les dieux et les unités de leur stratégie', () => {
     for (const s of STRATEGIES.dieux) {
       // Against the Z, whose early waves leave a game long enough to see the arsenal come.
       const w = createMatch(['dieux', 'z']);

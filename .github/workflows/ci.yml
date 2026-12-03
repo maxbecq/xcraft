@@ -23,6 +23,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npx -y npm@11.6.2 ci
+      # Whole AI games skipped here (src/slow-tests.ts); nightly.yml runs them.
       - run: npm test
+        env:
+          CI_FAST: 1
       # npm run build is tsc --noEmit then vite build.
       - run: npm run build

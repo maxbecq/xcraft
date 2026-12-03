@@ -24,7 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npx -y npm@11.6.2 ci
-      - run: npm test
+      # No tests here: ci.yml runs them on the same push, and they are run locally before every push.
       - run: npm run build
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:

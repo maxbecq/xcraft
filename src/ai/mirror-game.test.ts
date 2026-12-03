@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import type { Faction } from '../data';
 import { FP } from '../sim/fixed';
@@ -19,7 +20,7 @@ describe('AI games turned with the map', () => {
     ['z', 'isdaris', 'carrefour', 9000],
   ];
   for (const [a, b, map, ticks] of cases) {
-    it(`${a} against ${b} on ${map}: the same game from the other corners`, () => {
+    it.skipIf(SLOW_OFF)(`${a} against ${b} on ${map}: the same game from the other corners`, () => {
       const saved = [...CORNERS];
       // CORNERS is read while a match is made and while the AI thinks (its expansions): swapped around both.
       const seated = <T>(corners: number[], f: () => T): T => {
