@@ -81,19 +81,22 @@ function rootMaterial(): MeshLambertMaterial {
 /**
  * Walking roots (the user 03/12: not legs; they grow from her and plunge into the ground ahead, hold still and
  * draw her on, and those she leaves behind pull out and come back to her; calm and slow). A few at a time, each grows
- * from low on her robe slanting down like a plant reaching to a spot of ground ahead of her; once in, that spot holds still
- * in the world as she glides on to it and past it; behind her it pulls out and the root draws back up into her. Which
- * side each comes from is drawn afresh at every life, so there is no rhythm of steps.
+ * out of her flank low on her robe, little by little and gently waving, slanting down to a spot of ground ahead of her.
+ * Once in, both its ends hold: its spot in the world, its root on her flank (the user 03/12: the point in the ground does
+ * not move but the root stays attached to her), so it leans from forward to upright to back as she glides on past it;
+ * behind her it pulls out and draws back up into her. Which side each comes from is drawn afresh at every life, so
+ * there is no rhythm of steps.
  */
 const WALKERS = 3, WSEGS = 18, WSIDES = 6, LUMPS = 7;
 /**
  * A walking root's life, as parts of it: growing to the ground (to GROW), planted (to TEAR), drawing back in (to GONE),
- * then hidden. Its spot of ground is AHEAD in front of her centre when it starts to grow and BACK behind it when it
- * tears out (model units), so its life is that way over the growing and planted parts. Rooted low on her robe (LOW
- * high, LRAD out); the user 03/12: short and close to her, slanting down to the ground, no arch out from her body.
+ * then hidden. Its spot of ground is PLANT in front of her centre when it goes in and BACK behind when it tears out
+ * (model units), so the planted part of its life is that way. Rooted on her flank low on her robe (LOW high, LRAD out);
+ * the user 03/12: short and close to her, slanting down to the ground.
  */
-const AHEAD = 2.4, BACK = 0.8, GROW = 0.25, TEAR = 0.75, GONE = 0.95, LOW = 0.9, LRAD = 1.0;
-const life = () => (AHEAD + BACK) / TEAR;
+const PLANT = 1.4, BACK = 1.4, GROW = 0.3, TEAR = 0.75, GONE = 0.97, LOW = 0.9, LRAD = 1.0;
+const life = () => (PLANT + BACK) / (TEAR - GROW);
+const AHEAD = PLANT + GROW * life();
 
 function walkGeometry(hem: number): BufferGeometry {
   const pos: number[] = [], walk: number[] = [], idx: number[] = [];
@@ -161,14 +164,13 @@ function walkMaterial(): MeshLambertMaterial {
         vec3 c; vec3 objectNormal; float r;
         vS = 0.0; vEarth = 0.0;
         if (aWalk.x < 0.5) {
-          // Rooted low on her robe, round toward its spot; slanting almost straight down into the ground.
-          vec2 hz = normalize(vec2(xs, tz));
-          vec3 A = vec3(hz.x * LRAD, LOW, hz.y * LRAD);
+          // Rooted on her flank (moving with her), its tip on its spot (still in the world): it leans as she goes by.
+          vec3 A = vec3(sideSign * LRAD, LOW, 0.1);
           float pull = smoothstep(TEAR, TEAR + 0.08, u);
-          vec3 T = vec3(xs, -0.3 + 0.55 * pull, tz);
-          vec3 C = mix(A, T, 0.5) + vec3(hz.x, 0.0, hz.y) * 0.08;
-          // How much of it is out: growing to its spot, all of it while planted, drawn back in from the tip.
-          float g = smoothstep(0.0, GROW, u) * (1.0 - smoothstep(TEAR + 0.04, GONE, u));
+          vec3 T = vec3(xs, -0.3 + 0.32 * pull, tz);
+          vec3 C = mix(A, T, 0.5) + vec3(sideSign * 0.08, 0.0, 0.0);
+          // How much of it is out: growing out of her little by little, all of it while planted, drawn back in from the tip.
+          float g = pow(smoothstep(0.0, GROW, u), 1.3) * (1.0 - smoothstep(TEAR + 0.04, GONE, u));
           float alive = (u < GONE ? 1.0 : 0.0) * show;
           float s = position.x * g;
           float t1 = 1.0 - s;
@@ -176,9 +178,12 @@ function walkMaterial(): MeshLambertMaterial {
           vec3 fw = normalize(2.0 * t1 * (C - A) + 2.0 * s * (T - C) + vec3(0.0, -1e-4, 0.0));
           vec3 side = normalize(cross(fw, vec3(0.0, 1.0, 0.0)) + vec3(1e-4, 0.0, 0.0));
           vec3 up = cross(side, fw);
-          // A slight twist along it, still (no writhing).
-          c = P + side * sin(s * 9.0 + aWalk.w) * 0.05 * s * (1.0 - s);
-          r = mix(0.11, 0.025, pow(position.x, 0.7)) * alive;
+          // A gentle wave along it, creeping while it grows or draws back in, nearly taut while planted.
+          float planted = smoothstep(GROW - 0.04, GROW + 0.04, u) * (1.0 - pull);
+          float wave = mix(0.1, 0.035, planted);
+          c = P + (side * sin(s * 9.4 + aWalk.w - uDist * 2.0 * (1.0 - planted)) + up * 0.5 * cos(s * 7.0 + aWalk.w)) * wave * sin(3.1416 * s);
+          // Thin as it first comes out of her, its full girth once grown.
+          r = mix(0.11, 0.025, pow(position.x, 0.7)) * alive * mix(0.35, 1.0, smoothstep(0.0, GROW * 0.6, u));
           objectNormal = side * position.y + up * position.z;
           vS = s;
         } else {
