@@ -1996,7 +1996,7 @@ export class EntityRenderer {
       // Both arms on the shaft, his left (+x, arm 0) reaching across to it.
       mix(left0, 'x', -2.25, 1.05);
       mix(left0, 'z', -0.45, -0.4);
-      mix(right1, 'x', -1.5, 1.05);
+      mix(right1, 'x', -1.5, -0.5);
       mix(right1, 'z', 0.9, 0.65);
       mix(r.torso, 'x', 0, 0.42);
       // Down on his right knee: the left leg (leg 0, +x) forward, the right back, the hips dropped.
@@ -2007,11 +2007,15 @@ export class EntityRenderer {
     // The hammer: in the fist, level and head forward at rest and walking (as the Nain carries his, the user 03/12:
     // never dragged), behind his back raised, ahead struck.
     r.root.updateMatrixWorld(true);
-    right1.getWorldQuaternion(THOR_ARM);
     THOR_Q.copy(THOR_REST);
     if (up > 0) THOR_Q.slerp(THOR_UP, up / (up + rest));
     if (down > 0) THOR_Q.slerp(THOR_DOWN, down);
-    r.grip.quaternion.copy(THOR_ARM.invert()).multiply(THOR_Q);
+    // Carried, it turns with his shoulders as he walks (render/godrig.ts sway).
+    if (rest > 0) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
+    // Fist and forearm turn with the shaft (the user, 03/12: the shaft across the closed fingers, as a real hold).
+    const turned = r.grasp ?? r.grip;
+    turned.parent!.getWorldQuaternion(THOR_ARM);
+    turned.quaternion.copy(THOR_ARM.invert()).multiply(THOR_Q);
     // Held near its middle when carried; for the blow, the fist nearer its end so the head reaches the ground.
     r.haft.position.copy(THOR_SHAFT).multiplyScalar(THOR_CARRY * rest + THOR_SWING * (up + down));
     r.root.updateMatrixWorld(true);
@@ -2625,10 +2629,12 @@ function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3
 }
 /** The shaft's way at rest (level, head ahead), raised (head up over his right shoulder, across him) and struck (ahead, low, to his right). */
 const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
-const THOR_REST = thorTurn(0.2, -0.1, 1);
+const THOR_REST = thorTurn(0.2, 0.25, 1);
 const THOR_UP = thorTurn(-0.45, 0.85, -0.35);
 const THOR_DOWN = thorTurn(-0.3, -0.55, 0.8);
 const THOR_Q = new Quaternion();
 const THOR_ARM = new Quaternion();
+const THOR_YAW = new Quaternion();
+const Y_AXIS = new Vector3(0, 1, 0);
 /** The Nain's blow, wind-up to rest: within its second between hits. */
 const DWARF_BLOW_MS = 900;

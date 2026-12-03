@@ -60,8 +60,18 @@ export interface RigSpec {
    * vertices past the elbow, along the shoulder-to-hand line, go to it.
    */
   fore?: { arm: number; elbow: [number, number, number]; hand: [number, number, number] };
+  /**
+   * The props arm's elbow (model frame): its forearm and fist past it go on a bone of their own carrying the grip, so
+   * the view turns fist and forearm with the shaft and the shaft stays across the fist as made (Thor, 03/12).
+   */
+  grasp?: [number, number, number];
   /** A short, stocky walker: the body bobs deeper on each step and the shoulders roll against the hips. */
   stocky?: boolean;
+  /**
+   * A massive walker's weight going from foot to foot (Thor, 03/12), this much: the hips shifted and rolled over the
+   * planted foot, the chest leaning over it, the shoulders turned against the hips, a rise and fall with each step.
+   */
+  sway?: number;
 }
 
 /**
@@ -77,7 +87,7 @@ export const RIGS: Record<string, RigSpec> = {
   // (his right hand, -x, as on the board: units.ts hammer swings arm 1).
   // His fist round the shaft at (-0.78, 2.45, 0.31): the hammer turns there (03/12, held head down at rest, swung
   // overhead with both hands).
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], armBack: -0.25,
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, sway: 1,
     hands: [[1, -0.73, 2.4, 0.22, 0.26], [1, -0.8, 2.45, -0.25, 0.22], [0, 0.8, 1.8, 0.18, 0.2]],
     fore: { arm: 0, elbow: [0.86, 2.35, -0.05], hand: [0.8, 1.8, 0.18] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, arms: [0.48, 2.25], ring: true },
@@ -138,6 +148,8 @@ export interface Rig {
   haft?: Object3D;
   /** The forearm (RigSpec.fore), under its arm. */
   fore?: Object3D;
+  /** The props arm's forearm and fist (RigSpec.grasp), carrying the grip. */
+  grasp?: Object3D;
   /** Rest heights of hips and torso; gait phase; how much it walks (0..1); last place; ground speed; world size of a model unit. */
   rest: [number, number];
   phase: number;
@@ -189,13 +201,16 @@ export function procRig(scene: Group, spec: RigSpec): void {
   }
   // The props' hand, on the arm holding them, and the shaft sliding in it.
   const held = Object.values(spec.props ?? {})[0];
-  const grip = spec.grip && arms[held] ? node('grip', arms[held], ...spec.grip) : undefined;
+  const grasp = spec.grasp && spec.grip && arms[held] ? node('grasp', arms[held], ...spec.grasp) : undefined;
+  const grip = spec.grip && arms[held] ? node('grip', grasp ?? arms[held], ...spec.grip) : undefined;
   const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
   const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
-  bones.push(...legs, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []));
+  bones.push(...legs, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
+  const graspAt = grasp && new Vector3(...spec.grasp!);
+  const graspTo = grasp && new Vector3(...spec.grip!);
   const q = new Vector3();
   const index = (o: Object3D) => bones.indexOf(o);
   const meshes: Mesh[] = [];
@@ -245,6 +260,14 @@ export function procRig(scene: Group, spec: RigSpec): void {
         const g = w[a] * smooth(-0.06, 0.06, q.copy(p).sub(elbow).dot(along));
         w[a] -= g;
         w[index(fore)] += g;
+      }
+      // The props arm's forearm whole, elbow to fist (its inner side, nearer than arms[0], too).
+      if (grasp && graspAt && graspTo && c < 0.5) {
+        const f = 1 - smooth(0.22, 0.3, toSegment(p, graspAt, graspTo));
+        if (f > 0) {
+          for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+          w[index(grasp)] += f;
+        }
       }
       // The four strongest, normalised.
       const best = w.map((v, k) => [v, k] as const).filter(([v]) => v > 1e-3).sort((a, b) => b[0] - a[0]).slice(0, 4);
@@ -381,7 +404,8 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const grip = root.getObjectByName('grig_grip');
   const haft = root.getObjectByName('grig_haft');
   const fore = root.getObjectByName('grig_fore');
-  return { spec, root, hips, torso, grip, haft, fore, legs: all('leg'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  const grasp = root.getObjectByName('grig_grasp');
+  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 /**
@@ -428,6 +452,17 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     ease(torso, 'y', -Math.sin(ph) * 0.14 * k);
     ease(torso, 'x', (heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0) + breathe * 0.012 * (1 - k));
     ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k);
+    if (s.sway && !s.plant && s.kind === 'walk') {
+      // Leg 0 (+x) is planted while cos(ph) > 0 (its foot going back), most loaded at ph = 0.
+      const side = Math.cos(ph) * s.sway * k;
+      const turn = Math.sin(ph) * s.sway * k;
+      lift(hips, r.rest[0], bob * (1 + 0.4 * s.sway) + breathe * s.hip * 0.008 * (1 - k));
+      hips.position.x = side * s.hip * 0.045;
+      ease(hips, 'z', side * 0.05 + bank * 0.3 * k);
+      ease(torso, 'z', -side * 0.1);
+      ease(hips, 'y', turn * 0.1);
+      ease(torso, 'y', -turn * 0.24);
+    } else hips.position.x = 0;
     if (s.stocky) {
       lift(hips, r.rest[0], (pass - 0.6) * s.hip * 0.2 * k + breathe * s.hip * 0.008 * (1 - k));
       ease(hips, 'z', Math.sin(ph) * 0.1 * k);
