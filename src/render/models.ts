@@ -284,7 +284,7 @@ const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'gaia']);
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
 // 2026-12-03; with no rim, no line and no veil left, the room's reflections and the bloom alone showing nothing).
-const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain']);
+const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain', 'gaia']);
 /** Models that keep their own paint, with no team colour: the Assimilateur's tank is painted its living green, and its
  * blue windows and lens stay blue (a fixed green over every blue part turned them green too). */
 const OWN_PAINT = new Set(['assimilateur']);

@@ -55,10 +55,13 @@ function texels(body: Mesh): ((u: number, v: number) => [number, number, number]
 }
 
 /**
- * The forest round her hem (model below 1.1, of 3.5): points on its surface, area-weighted, kept where the texture is
+ * The forest round her hem (model below 1.05 of 3.5, up to BACK_TOP on her back): points on its surface, area-weighted, kept where the texture is
  * a leaf green (not the pale robe), spread at least a clump apart; each a clump pushed a little out of the surface,
  * tinted by its texel, lifted to the Yggdrasill's leaf light.
  */
+/** How high the forest climbs on her back (model units, of 3.5; 1.05 in front). */
+const BACK_TOP = 1.55;
+
 function forestClumps(body: SkinnedMesh): Clump[] {
   const at = texels(body);
   const g = body.geometry;
@@ -75,7 +78,7 @@ function forestClumps(body: SkinnedMesh): Clump[] {
     a.fromBufferAttribute(pos, i);
     b.fromBufferAttribute(pos, j);
     c.fromBufferAttribute(pos, k);
-    if (Math.min(a.y, b.y, c.y) > 1.1) continue;
+    if (Math.min(a.y, b.y, c.y) > BACK_TOP) continue;
     nor.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
     const area = nor.length() / 2;
     nor.normalize();
@@ -85,13 +88,18 @@ function forestClumps(body: SkinnedMesh): Clump[] {
       let r1 = rnd(), r2 = rnd();
       if (r1 + r2 > 1) [r1, r2] = [1 - r1, 1 - r2];
       const p = a.clone().addScaledVector(e1, r1).addScaledVector(e2, r2);
-      if (p.y < 0.06 || p.y > 1.05) continue;
+      // On her back the forest climbs higher (the user 03/12), thinning out towards its top edge.
+      const back = nor.z < -0.3;
+      if (p.y < 0.06 || p.y > (back ? BACK_TOP : 1.05)) continue;
+      const rising = back && p.y > 1.05;
+      if (rising && rnd() > ((BACK_TOP - p.y) / (BACK_TOP - 1.05)) ** 1.5) continue;
       const tu = uv.getX(i) + (uv.getX(j) - uv.getX(i)) * r1 + (uv.getX(k) - uv.getX(i)) * r2;
       const tv = uv.getY(i) + (uv.getY(j) - uv.getY(i)) * r1 + (uv.getY(k) - uv.getY(i)) * r2;
       const t = at ? at(tu, tv) : ([0.2, 0.36, 0.16] as [number, number, number]);
       const mx = Math.max(...t), mn = Math.min(...t);
       // a leaf green: green first, not pale, not the blue sash
-      if (!(t[1] >= t[0] && t[1] >= t[2] && mx < 0.62 && mx - mn > 0.04)) continue;
+      if (!rising && !(t[1] >= t[0] && t[1] >= t[2] && mx < 0.62 && mx - mn > 0.04)) continue;
+      if (rising) t.splice(0, 3, 0.16, 0.3, 0.12); // the forest's own green over the pale cloth
       cand.push({ p, n: nor.clone(), t });
     }
   }
@@ -103,11 +111,12 @@ function forestClumps(body: SkinnedMesh): Clump[] {
   const LEAF = new Color(0x6fb04a);
   for (const q of cand) {
     const r = 0.13 + rnd() * 0.06;
-    const centre = q.p.clone().addScaledVector(q.n, r * 0.45);
+    // close on the cloth, so the outline stays as it is
+    const centre = q.p.clone().addScaledVector(q.n, r * (q.p.y > 1.05 ? 0.15 : 0.45));
     if (out.some((k) => k.c.distanceTo(centre) < (k.r + r) * 0.8)) continue;
     const tint = new Color().setRGB(q.t[0], q.t[1], q.t[2]).lerp(LEAF, 0.55).multiplyScalar(1.15);
     out.push({ c: centre, r, tint });
-    if (out.length >= 140) break;
+    if (out.length >= 180) break;
   }
   return out;
 }
