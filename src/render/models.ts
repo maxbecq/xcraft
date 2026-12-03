@@ -281,7 +281,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
  * The fire, water, air and base Élémentaires a little see-through (the user, 03/12), the earth one opaque: their core
  * at `core` opacity, opaque at the silhouette (a fresnel), their matter glowing faintly from within (`glow`).
  */
-const ETHER: Record<string, [core: number, glow: number]> = { elementaire: [0.8, 0.45], elemeau: [0.7, 0.2], elemair: [0.62, 0.25], elembase: [0.72, 0.2] };
+const ETHER: Record<string, [core: number, glow: number]> = { elementaire: [0.8, 0.45], elemeau: [0.7, 0.2], elemair: [0.62, 0.25], elembase: [0.72, 0] };
 function etherSkin(m: MeshStandardMaterial, [core, glow]: [number, number]): void {
   m.transparent = true;
   m.emissiveMap = m.map;

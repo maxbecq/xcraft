@@ -229,6 +229,14 @@ export function procRig(scene: Group, spec: RigSpec): void {
   for (const mesh of meshes) {
     // The packed attributes as they are (quantised normals): a skinned vertex is drawn in up to four passes a frame.
     const g = (mesh.geometry as BufferGeometry).clone();
+    // Positions quantised (compress.sh: 16-bit, scaled back by the node) as floats first: moved by the node's matrix
+    // in their own packed range, all past ±1 was clipped, and a body ran down to the ground in a column.
+    const packed = g.getAttribute('position');
+    if (packed.normalized || !(packed.array instanceof Float32Array)) {
+      const f = new Float32Array(packed.count * 3);
+      for (let i = 0; i < packed.count; i++) f.set([packed.getX(i), packed.getY(i), packed.getZ(i)], i * 3);
+      g.setAttribute('position', new BufferAttribute(f, 3));
+    }
     if (!mesh.matrixWorld.equals(new Matrix4())) g.applyMatrix4(mesh.matrixWorld);
     const pos = g.getAttribute('position');
     // Marked cloth (tools/meshy/thor-capemask.py): none of it on the arms, which swing in front of it.
