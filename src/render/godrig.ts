@@ -72,8 +72,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Its feet planted (the user, 2026-11-29: it slid, its legs too slow for the ground it covered), stepping wide.
   // Its short legs at 2.8 tiles/s stepped six times a second, tiny steps (the user, 2026-12-03: still sliding): it
   // runs, both feet up between steps, each stride as long as the ground it covers. Then half that pace (the user,
-  // 2026-12-03), strides twice as long: each foot down a fifth of the cycle, bounding.
-  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.6, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
+  // 2026-12-03), strides twice as long: each foot down a fifth of the cycle, bounding. Then a little quicker (the
+  // user, 0.9.215): strides 1.22, not 1.6, so 23 % more steps at the same speed, each still as long as the ground covered.
+  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.22, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.5, arms: [0.36, 1.3], armSwing: 0.25 },
   titan: { kind: 'walk', hip: 0.32, blend: 0.08, swing: 0.4, arms: [0.2, 1.3], heavy: true },
   immortel: { kind: 'walk', hip: 0.25, blend: 0.08, swing: 0.45, arms: [0.27, 1.05] },
