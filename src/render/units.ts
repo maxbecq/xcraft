@@ -468,7 +468,7 @@ export class EntityRenderer {
 
   /** Every view's contact discs, one draw. */
   private readonly contacts: ContactShadows;
-  /** The grass Gaïa sows as she walks, one pool for all. */
+  /** The ivy Gaïa leaves on the ground as she walks, one pool for all. */
   private readonly grass: GaiaGrass;
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
@@ -1119,9 +1119,10 @@ export class EntityRenderer {
       if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash) {
         const saved: [Mesh, Material | Material[]][] = [];
         v.model.traverse((o) => {
-          // Only what is drawn: not the hidden boxes some models carry (a Z machine's material.visible = false hull).
+          // Only what is drawn: not the hidden boxes some models carry (a Z machine's material.visible = false hull), nor
+          // leaf cards (alpha-tested), which the flash's plain white would turn to squares.
           const mats = ([] as Material[]).concat(o instanceof Mesh ? o.material : []);
-          if (o instanceof Mesh && o.visible && mats.every((m) => m.visible && !m.transparent)) {
+          if (o instanceof Mesh && o.visible && mats.every((m) => m.visible && !m.transparent && !m.alphaTest)) {
             saved.push([o, o.material]);
             o.material = Array.isArray(o.material) ? o.material.map(hitTint) : hitTint(o.material);
           }

@@ -9,7 +9,7 @@ const heightAt = (mesh: InstancedMesh, i: number) => {
 };
 
 describe('GaiaGrass', () => {
-  it('sows ahead of a walking Gaïa, then lets it all wither away', () => {
+  it('creeps out under a walking Gaïa, then lets it all dry away', () => {
     const scene = new Scene();
     const grass = new GaiaGrass(scene, () => 0);
     const mesh = scene.getObjectByName('fx_gaiagrass') as InstancedMesh;

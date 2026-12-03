@@ -1,5 +1,6 @@
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, plantedLeaves } from './leaves';
+import { gaiaDress } from './gaia';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
@@ -468,6 +469,30 @@ float vatNoise(vec3 p) {
  * slowly, each egg its own pace; and a dark shape drifting inside that shows only now and then, a few seconds at a time.
  */
 const EGG_R = 0.36, EGG_Y = -0.32;
+/**
+ * Gaïa's pale robe and body seen as if lit through (the user 03/12: "la partie blanche translucide"): where the texture
+ * is pale, above her forest, a share of its own colour given back as light, more towards the outline, and the sun's
+ * shading softened; with the halo round it (gaia.ts) it reads as a veil with light in it.
+ */
+function paleGlow(m: MeshStandardMaterial): void {
+  if (m.userData.pale) return;
+  m.userData.pale = true;
+  const compile = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    compile.call(m, shader, r);
+    shader.vertexShader = `varying float vPaleY;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPaleY = position.y;`);
+    shader.fragmentShader = `varying float vPaleY;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float paleMax = max(paint.r, max(paint.g, paint.b));
+      float pale = smoothstep(0.28, 0.42, paleMax) * smoothstep(0.4, 0.55, min(paint.r, min(paint.g, paint.b)) / max(paleMax, 1e-3)) * smoothstep(1.0, 1.3, vPaleY);
+      float paleRim = 1.0 - abs(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0)));
+      totalEmissiveRadiance += paint * vec3(0.92, 1.0, 0.9) * pale * (0.16 + 0.42 * paleRim * paleRim);
+      diffuseColor.rgb *= 1.0 - 0.18 * pale;`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `pale-${key()}`;
+}
+
 function eggGlow(m: MeshStandardMaterial): void {
   if (m.userData.eggs) return;
   m.userData.eggs = true;
@@ -1099,6 +1124,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, NO_RIM.has(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
+            if (type === 'gaia' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(paleGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
@@ -1122,6 +1148,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           if (type === 'branche') plantedLeaves(gltf.scene); // after fableLights, which would light its leaves
+          if (type === 'gaia') gaiaDress(gltf.scene);
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
           holder.add(gltf.scene);

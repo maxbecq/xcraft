@@ -1,58 +1,70 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, type Scene, Vector3 } from 'three';
 
 /**
- * The grass Gaïa sows as she walks (the user 03/12: grass grows just ahead of her and is gone behind her; then smaller,
- * closer to her, more like real grass). Low tufts of thin blades and a rare flower spring up from the ground just
- * in front of her hem, stand a while as she passes, then wither and draw back into the ground: no lasting trace.
- * Render only, one pool of tufts for every Gaïa (reused oldest first), one draw.
+ * The ivy Gaïa leaves on the ground as she walks (the user 03/12: ivy, not grass, growing on the ground in her wake).
+ * Patches of ivy creep out from under her hem: runners spread flat over the ground, their lobed leaves unfold along
+ * them; the patch stays a while behind her, then dries brown and draws back into the ground: no lasting trace.
+ * Render only, one pool of patches for every Gaïa (reused oldest first), one draw.
  */
 const POOL = 400;
-/** A tuft's life (s): rising, standing, withering back into the ground. */
-const RISE = 0.45, STAND = 1.8, WITHER = 1.1;
-/** Model units: how far ahead of her centre a patch rises, how wide the band is each side, how far apart patches are. */
-const AHEAD = 2.0, HALF = 1.5, STEP = 0.3, PER = 6;
-/** A tuft's height and spread, model units. */
-const SIZE = 0.42;
+/** A patch's life (s): creeping out, staying, drying back into the ground. */
+const RISE = 0.7, STAND = 2.6, WITHER = 1.4;
+/** Model units: how far ahead of her centre a patch starts (under her), how wide the band is each side, how far apart patches are. */
+const AHEAD = 0, HALF = 1.5, STEP = 0.3, PER = 5;
+/** A patch's spread, model units. */
+const SIZE = 0.7;
 
-const GREEN = new Color(0xffffff), DRY = new Color(0x9a8040);
+// under full sun on the flat ground, the leaves' own greens came out lime (03/12): dimmed as a whole
+const GREEN = new Color(0.55, 0.55, 0.55), DRY = new Color(0x5a4426);
+
+/** An ivy leaf's outline: five rounded lobes, a notch at the stalk; radius at angle `a` off the leaf's axis. */
+const lobes = (a: number) => (0.72 + 0.28 * Math.cos(5 * a)) * (1 - 0.45 * Math.exp(-((Math.abs(a) - Math.PI) ** 2) / 0.12));
 
 function tuftGeometry(): BufferGeometry {
   const pos: number[] = [], col: number[] = [];
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const base = new Color(0x26401a);
-  // Several greens, as a real sward: yellow-green, fresh, blue-green, dark.
-  const greens = [0x7da23c, 0x8fb54a, 0x5f8f3a, 0x6c9a52, 0x4f7a2e, 0x9aa85a].map((c) => new Color(c));
+  const stem = new Color(0x5a5a28);
+  // Ivy greens: deep, glossy, a few younger and lighter leaves at the runners' tips.
+  const greens = [0x2f6424, 0x3a6e2a, 0x26561e, 0x447a30, 0x336a28].map((c) => new Color(c)), young = new Color(0x6e9e40);
   const tri = (a: number[], b: number[], c: number[], ca: Color, cb: Color, cc: Color) => {
     pos.push(...a, ...b, ...c);
     col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
   };
-  // Blades: thin, many, mostly short with a few long ones, each bending its own way, some near upright.
-  for (let i = 0; i < 64; i++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.5, h = 0.12 + rnd() ** 1.8 * 0.5, w = 0.012 + rnd() * 0.014;
-    const lean = rnd() * rnd() * 0.45 * (0.5 + h), twist = a + (rnd() - 0.5) * 1.2;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, dx = Math.cos(twist), dz = Math.sin(twist), sx = -dz * w, sz = dx * w;
-    // Bent: most of the lean in its upper half.
-    const mid = [x + dx * lean * 0.25, h * 0.55, z + dz * lean * 0.25], top = [x + dx * lean, h, z + dz * lean];
-    const t = greens[Math.floor(rnd() * greens.length)].clone().multiplyScalar(0.85 + rnd() * 0.3), m = base.clone().lerp(t, 0.6);
-    tri([x - sx, 0, z - sz], [x + sx, 0, z + sz], [mid[0] + sx * 0.7, mid[1], mid[2] + sz * 0.7], base, base, m);
-    tri([x - sx, 0, z - sz], [mid[0] + sx * 0.7, mid[1], mid[2] + sz * 0.7], [mid[0] - sx * 0.7, mid[1], mid[2] - sz * 0.7], base, m, m);
-    tri([mid[0] - sx * 0.7, mid[1], mid[2] - sz * 0.7], [mid[0] + sx * 0.7, mid[1], mid[2] + sz * 0.7], top, m, m, t);
-  }
-  // Two small wild flowers on thin stems, among the blades.
-  const petals = [new Color(0xeeeadc), new Color(0xe8c840)];
-  for (let i = 0; i < 2; i++) {
-    const a = rnd() * Math.PI * 2, r = 0.1 + rnd() * 0.2, h = 0.3 + rnd() * 0.15, c = petals[i], heart = new Color(0xd9a520);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.07;
-    for (let k = 0; k < 5; k++) {
-      const p = (k / 5) * Math.PI * 2, q = ((k + 0.5) / 5) * Math.PI * 2;
-      tri([x, h + 0.01, z], [x + Math.cos(p) * s * 0.35, h, z + Math.sin(p) * s * 0.35], [x + Math.cos(q) * s, h + 0.015, z + Math.sin(q) * s], heart, c, c);
+  const leaf = (x: number, z: number, dir: number, size: number, c: Color) => {
+    // Lying on the ground, its tip a little up; a fan of 20 slices from a lighter heart, the veins' meeting point.
+    const cx = x + Math.cos(dir) * size * 0.6, cz = z + Math.sin(dir) * size * 0.6, y0 = 0.012 + rnd() * 0.01;
+    const heart = c.clone().lerp(young, 0.45), rim = c.clone().multiplyScalar(0.55);
+    const pt = (a: number) => {
+      const r = lobes(a) * size * 0.75;
+      const u = Math.cos(a) * r, w = Math.sin(a) * r;
+      return [cx + Math.cos(dir) * u - Math.sin(dir) * w, y0 + 0.004 + Math.max(0, u) * 0.18, cz + Math.sin(dir) * u + Math.cos(dir) * w];
+    };
+    const n = 20;
+    for (let k = 0; k < n; k++) {
+      const a0 = -Math.PI + (k / n) * 2 * Math.PI, a1 = -Math.PI + ((k + 1) / n) * 2 * Math.PI;
+      tri([cx, y0 + 0.012, cz], pt(a1), pt(a0), heart, rim, rim); // facing up: lit from above
     }
-    tri([x - 0.008, 0, z], [x + 0.008, 0, z], [x, h, z], base, base, base);
+  };
+  // Runners from the patch's heart, curving over the ground, leaves on alternate sides, smaller towards the tip.
+  for (let i = 0; i < 6; i++) {
+    let a = (i / 6) * Math.PI * 2 + rnd() * 0.6, x = (rnd() - 0.5) * 0.08, z = (rnd() - 0.5) * 0.08;
+    const len = 0.3 + rnd() * 0.25, bend = (rnd() - 0.5) * 3, steps = 7;
+    for (let k = 0; k < steps; k++) {
+      const seg = len / steps, nx = x + Math.cos(a) * seg, nz = z + Math.sin(a) * seg, w = 0.007, sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
+      tri([x - sx, 0.01, z - sz], [x + sx, 0.01, z + sz], [nx + sx, 0.01, nz + sz], stem, stem, stem);
+      tri([x - sx, 0.01, z - sz], [nx + sx, 0.01, nz + sz], [nx - sx, 0.01, nz - sz], stem, stem, stem);
+      const tip = k / steps, side = k % 2 ? 1 : -1;
+      const c = greens[Math.floor(rnd() * greens.length)].clone().lerp(young, tip * tip * 0.6);
+      leaf(nx, nz, a + side * (0.9 + rnd() * 0.4), (0.15 - tip * 0.06) * (0.85 + rnd() * 0.3), c);
+      x = nx;
+      z = nz;
+      a += (bend / steps) * (0.6 + rnd() * 0.8);
+    }
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  // Lit as the ground they grow from.
+  // Lit as the ground they grow on.
   const n = new Float32Array(pos.length);
   for (let i = 1; i < n.length; i += 3) n[i] = 1;
   g.setAttribute('normal', new BufferAttribute(n, 3));
@@ -97,7 +109,7 @@ export class GaiaGrass {
 
   /**
    * One Gaïa (`id`) at world x, z facing `heading`, `scale` the world size of her model units, `walk` how much she is
-   * walking (0–1), at time `t` (s): a patch rises ahead of her each STEP of ground she covers.
+   * walking (0–1), at time `t` (s): a patch creeps out from under her hem each STEP of ground she covers.
    */
   sow(id: number, x: number, z: number, heading: number, scale: number, walk: number, t: number): void {
     let s = this.sowers.get(id);
@@ -120,7 +132,7 @@ export class GaiaGrass {
     this.alive += PER;
   }
 
-  /** Every tuft at time `t` (s): rising, standing, withering back in; the dead ones shrunk away. */
+  /** Every patch at time `t` (s): creeping out, staying, drying back in; the dead ones shrunk away. */
   update(t: number): void {
     if (!this.alive) return;
     let alive = 0;
@@ -135,13 +147,13 @@ export class GaiaGrass {
         continue;
       }
       alive++;
-      // Up with a little spring, then down and in, drying as it goes.
-      const up = age < 0 ? 0 : age < RISE ? 1 - (1 - age / RISE) ** 3 * Math.cos((age / RISE) * 2.4) : 1;
+      // Creeps out from its heart, eased; drying, it shrinks back and sinks.
+      const up = age < 0 ? 0 : age < RISE ? 1 - (1 - age / RISE) ** 3 : 1;
       const w = Math.max(0, (age - RISE - STAND) / WITHER);
-      const h = up * (1 - w * w), spread = Math.min(1, up * 1.2) * (1 - 0.4 * w);
+      const spread = up * (1 - 0.5 * w * w);
       Q.setFromAxisAngle(UP, f.yaw);
-      P.set(f.x, f.y - 0.15 * f.size * w, f.z);
-      S.set(f.size * spread, f.size * Math.max(0.001, h), f.size * spread);
+      P.set(f.x, f.y - 0.03 * f.size * w, f.z);
+      S.set(f.size * spread, f.size * Math.max(0.001, up * (1 - w)), f.size * spread);
       this.mesh.setMatrixAt(i, M.compose(P, Q, S));
       this.mesh.setColorAt(i, C.copy(GREEN).lerp(DRY, Math.min(1, w * 1.6)));
     }

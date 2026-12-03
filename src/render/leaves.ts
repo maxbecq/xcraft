@@ -99,7 +99,7 @@ function leafMaterial(name = 'yggleaves'): MeshLambertMaterial {
   return m;
 }
 
-interface Clump { c: Vector3; r: number; tint: Color }
+export interface Clump { c: Vector3; r: number; tint: Color }
 
 /**
  * Takes the round clumps out of `meshes` (parts made of welded triangles whose box is roughly as deep as it is wide,
@@ -160,8 +160,8 @@ export function takeClumps(scene: Object3D, meshes: Mesh[], tint: (m: Mesh) => C
   return out;
 }
 
-/** The cards: per clump three upright planes crossed round it and one lying nearly flat on top. */
-function cards(clumps: Clump[], floor: number, glow: Color): Mesh {
+/** The cards: per clump three upright planes crossed round it and one lying nearly flat on top; `pollen`, the sparkles under them. */
+export function cards(clumps: Clump[], floor: number, glow: Color, pollen = true): Mesh {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [];
   const mid = clumps.reduce((s, k) => s.add(k.c), new Vector3()).divideScalar(clumps.length);
   const reach = Math.max(...clumps.map((k) => k.c.distanceTo(mid) + k.r));
@@ -214,7 +214,7 @@ function cards(clumps: Clump[], floor: number, glow: Color): Mesh {
   mesh.castShadow = true;
   mesh.receiveShadow = false;
   mesh.userData.noAo = true;
-  mesh.add(sparkles(clumps, mid, floor, glow));
+  if (pollen) mesh.add(sparkles(clumps, mid, floor, glow));
   return mesh;
 }
 
