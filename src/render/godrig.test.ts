@@ -21,12 +21,12 @@ function walk(speed: number, seconds: number) {
   const arms = [1, -1].map(() => torso.add(new Object3D()) && torso.children.at(-1)!);
   const r: Rig = { spec, root, hips, torso, legs, arms, wings: [], segs: [], rest: [spec.hip, spec.hip], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
   const dt = 1 / 120;
-  const frames: { z: number; feet: Vector3[]; planted: boolean[] }[] = [];
+  const frames: { z: number; feet: Vector3[]; planted: boolean[]; legX: number[]; armX: number[]; armZ: number[] }[] = [];
   for (let i = 0; i * dt < seconds; i++) {
     const z = speed * i * dt;
     root.position.z = z;
     stepRig(r, 0, z, dt, i * dt, true, 0, false);
-    frames.push({ z, feet: legs.map((l) => l.localToWorld(new Vector3(0, -spec.hip, 0))), planted: legs.map((l) => l.position.y === 0) });
+    frames.push({ z, feet: legs.map((l) => l.localToWorld(new Vector3(0, -spec.hip, 0))), planted: legs.map((l) => l.position.y === 0), legX: legs.map((l) => l.rotation.x), armX: arms.map((a) => a.rotation.x), armZ: arms.map((a) => a.rotation.z) });
   }
   return frames.slice(Math.round(2 / dt)); // past the start, walking at full stride
 }
@@ -59,5 +59,25 @@ describe('the Nain walking (godrig)', () => {
     const before = Math.min(1.6, (2 * RIGS.nain.hip * Math.sin(0.75)) / 0.2);
     expect(before / RIGS.nain.stride!).toBeGreaterThan(1.2);
     expect(before / RIGS.nain.stride!).toBeLessThan(1.25);
+  });
+
+  it('swings each arm against its own side\'s leg, drawn in to the body', () => {
+    for (const i of [0, 1]) {
+      // Correlation of the arm's swing with its leg's over the walk: opposite, a little behind it.
+      const n = frames.length;
+      const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / n;
+      const a = frames.map((f) => f.armX[i]);
+      const l = frames.map((f) => f.legX[i]);
+      const [ma, ml] = [mean(a), mean(l)];
+      const cov = mean(a.map((x, j) => (x - ma) * (l[j] - ml)));
+      const sd = (v: number[], m: number) => Math.sqrt(mean(v.map((x) => (x - m) ** 2)));
+      expect(cov / (sd(a, ma) * sd(l, ml))).toBeLessThan(-0.8);
+      // Arm 0 (+x) turns in by -z, arm 1 (-x) by +z.
+      for (const f of frames) expect(f.armZ[i] * (i ? 1 : -1)).toBeGreaterThan(RIGS.nain.armsIn! * 0.9);
+    }
+  });
+
+  it('leaves the other Dieux\' arms as they were', () => {
+    for (const [type, spec] of Object.entries(RIGS)) if (type !== 'nain') expect(spec.armsIn).toBeUndefined();
   });
 });
