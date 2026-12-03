@@ -72,6 +72,9 @@ export interface RigSpec {
    * planted foot, the chest leaning over it, the shoulders turned against the hips, a rise and fall with each step.
    */
   sway?: number;
+  /** Walking, the arms come this far in towards the body (radians) and swing with the planted legs, each against its
+   * own side's leg: a model posed with its arms held out. */
+  armsIn?: number;
 }
 
 /**
@@ -105,8 +108,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Its feet planted (the user, 2026-11-29: it slid, its legs too slow for the ground it covered), stepping wide.
   // Its short legs at 2.8 tiles/s stepped six times a second, tiny steps (the user, 2026-12-03: still sliding): it
   // runs, both feet up between steps, each stride as long as the ground it covers. Then half that pace (the user,
-  // 2026-12-03), strides twice as long: each foot down a fifth of the cycle, bounding.
-  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.6, armSwing: 0.8, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
+  // 2026-12-03), strides twice as long: each foot down a fifth of the cycle, bounding. Then a little quicker (the
+  // user, 0.9.215): strides 1.22, not 1.6, so 23 % more steps at the same speed, each still as long as the ground covered.
+  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.22, armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.5, arms: [0.36, 1.3], armSwing: 0.25 },
   titan: { kind: 'walk', hip: 0.32, blend: 0.08, swing: 0.4, arms: [0.2, 1.3], heavy: true },
   immortel: { kind: 'walk', hip: 0.25, blend: 0.08, swing: 0.45, arms: [0.27, 1.05] },
@@ -469,6 +473,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       ease(torso, 'z', -Math.sin(ph) * 0.14 * k);
       ease(torso, 'y', -Math.sin(ph) * 0.22 * k);
     }
+    let lean: number[] = [];
     if (s.plant) {
       // On the ground for `stance` of the cycle, the foot goes from reach ahead to reach behind at the body's pace
       // (the leg's angle is that of the foot under a fixed hip); then swung back ahead, eased. Four legs step in
@@ -479,7 +484,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       // between steps; the swinging foot is lifted clear of the ground instead of grazing it.
       let drop = 0;
       let off = 1;
-      const lean: number[] = [];
+      lean = [];
       r.legs.forEach((l, i) => {
         const u = (((ph / (Math.PI * 2) + order[i]) % 1) + 1) % 1;
         const w = (u - stance) / (1 - stance);
@@ -513,7 +518,14 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         const diag = i === 0 || i === 3 ? 0 : Math.PI;
         ease(l, 'x', Math.sin(ph + diag) * swing * k, 18);
       });
-    r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
+    if (s.armsIn && lean.length) {
+      // Each arm back as its side's leg goes forward, as far as the leg leans; drawn in against the body.
+      const full = Math.asin(Math.min(1, (stance * cycle) / 2 / (s.hip * r.scale)));
+      r.arms.forEach((a, i) => {
+        ease(a, 'x', (lean[i] / full) * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 16);
+        ease(a, 'z', (i ? 1 : -1) * s.armsIn! * k, 10);
+      });
+    } else r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
     return;
   }
   if (s.kind === 'float') {
