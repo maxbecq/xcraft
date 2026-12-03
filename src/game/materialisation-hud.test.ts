@@ -7,12 +7,15 @@ import type { Entity, World } from '../sim/world';
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
 const { Hud } = await import('./hud');
-const { buttonsFor, rechargeText } = await import('./hud-card');
+const { buttonsFor, rechargeText, showsTree } = await import('./hud-card');
 const { secondsLeft } = await import('./hud-panel');
 const { materialisationReady } = await import('./hud-toasts');
 
-const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false) =>
-  buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {} })) as { label: string; icon?: string; type?: string; key: string; recharge?: number; reason?: string; side?: boolean }[];
+const hud = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false, alt = true) =>
+  Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {}, alt }) as InstanceType<typeof Hud>;
+// The Obélisque's tree (backlog 146) is the experimental interface's: these cards are read there unless told otherwise.
+const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false, alt = true) =>
+  buttonsFor(hud(w, selected, buildMenu, alt)) as { label: string; icon?: string; type?: string; key: string; recharge?: number; reason?: string; side?: boolean }[];
 const REST = BALANCE.rules.materialisation.cooldown as Record<string, number>;
 
 // Backlog 139: the Obélisque's rest after a materialisation was invisible.
@@ -87,6 +90,31 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     expect(bs.some((b) => b.type?.startsWith('portailatk') && b.label !== 'Recherches')).toBe(false);
     const keys = bs.map((b) => b.key).filter(Boolean);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  // The user's remark on 0.9.214: the tree is the experimental interface's; the classic one keeps its grid, every side.
+  it('en gameplay classique, aucun camp n’affiche l’arbre : la grille, Matérialiser ouvre la liste', () => {
+    const w = createMatch(['isdaris', 'humains', 'z', 'dieux']);
+    const builders = [['obelisque', 0], ['moissonneur', 0], ['serf', 1], ['drone', 2], ['gaia', 3]] as const;
+    for (const [type, owner] of builders) {
+      const e = w.spawn(type, owner, 30 * FP, 30 * FP);
+      for (const menu of [false, 'basic', 'advanced'] as const) {
+        const h = hud(w, [e], menu, false);
+        Object.assign(h, { player: owner });
+        const bs = buttonsFor(h) as { side?: boolean }[];
+        expect(showsTree(h), `${type} ${menu}`).toBe(false);
+        expect(bs.some((b) => b.side), `${type} ${menu}`).toBe(false);
+      }
+    }
+    const obs = w.spawn('obelisque', 0, 50 * FP, 30 * FP);
+    const h = hud(w, [obs], false, false);
+    const mat = (buttonsFor(h) as { label: string; key: string; action: () => void }[]).find((b) => b.label.startsWith('Matérialiser'))!;
+    expect(mat.key).toBe('B');
+    mat.action();
+    expect(h.buildMenu).toBe('basic');
+    expect(showsTree(h)).toBe(false);
+    // The experimental interface keeps its tree.
+    expect(showsTree(hud(w, [obs], 'basic', true))).toBe(true);
   });
 
   it('une seule alerte « Matérialisation prête » par passage à prêt, pour ses Obélisques seulement', () => {

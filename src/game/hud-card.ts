@@ -106,7 +106,8 @@ export function buttonsFor(h: Hud): Button[] {
   const cmd = (c: Order) => h.issue({ ...c, player: h.player } as Command);
   if (h.placing) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => (h.placing = null) }];
   if (h.targeting) return [{ label: 'Annuler', cmd: 'annuler', key: 'Escape', action: () => h.setTargeting(false) }];
-  // Obélisques picked alone: their build tree at once, in either interface, their own commands beside it (backlog 146).
+  // Obélisques picked alone, in the experimental interface: their build tree at once, their own commands beside it
+  // (backlog 146). The classic one keeps its grid, Matérialiser opening the list (the user's remark on 0.9.214).
   const obelisks = obeliskOnly(h);
   if (obelisks) h.buildMenu = 'basic';
   let units = own.filter((e) => e.def.kind === 'unit');
@@ -219,10 +220,15 @@ export function buttonsFor(h: Hud): Button[] {
   return buildingButtons(h, own, cmd);
 }
 
-/** Only finished buildings of ours that raise others (the Isdaris Obélisques) picked. */
+/** The build list drawn as a tech tree: the experimental interface's only; the classic one keeps its grid. */
+export function showsTree(h: Hud): boolean {
+  return h.alt && !!h.buildMenu && h.workers().length > 0;
+}
+
+/** Only finished buildings of ours that raise others (the Isdaris Obélisques) picked, in the experimental interface. */
 function obeliskOnly(h: Hud): boolean {
   const own = h.input.own();
-  return own.length > 0 && own.every((e) => e.def.kind === 'building') && h.workers().length === own.length;
+  return !!h.alt && own.length > 0 && own.every((e) => e.def.kind === 'building') && h.workers().length === own.length;
 }
 
 /** The commands of the picked building (the active kind's, else the first's). */
@@ -408,7 +414,7 @@ export function updateCard(h: Hud): void {
   h.buttons = buttonsFor(h);
   const p = h.world.players[h.player];
   // The tech tree ticks what is built: a building finished while it is open must redraw it, though no button changed.
-  const ticks = (h.alt || obeliskOnly(h)) && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
+  const ticks = h.alt && h.buildMenu ? [...built(h)].map(([t, n]) => t + n).sort().join() : '';
   const bubble = !!bubbleOf(h);
   const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '');
   if (key === h.cardKey) return placeMenu(h);
@@ -421,7 +427,7 @@ export function updateCard(h: Hud): void {
     })
     .join('');
   h.tip.hidden = true; // its button may be gone
-  const tree = (h.alt || obeliskOnly(h)) && !!h.buildMenu && h.workers().length > 0;
+  const tree = showsTree(h);
   h.card.classList.toggle('tree', tree);
   if (!tree) h.card.classList.remove('more');
   h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
