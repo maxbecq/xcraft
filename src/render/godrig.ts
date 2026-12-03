@@ -112,19 +112,25 @@ export const RIGS: Record<string, RigSpec> = {
   // user, 0.9.215): strides 1.22, not 1.6, so 23 % more steps at the same speed, each still as long as the ground covered.
   nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.22, armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.5, arms: [0.36, 1.3], armSwing: 0.25 },
-  titan: { kind: 'walk', hip: 0.32, blend: 0.08, swing: 0.4, arms: [0.2, 1.3], heavy: true },
-  immortel: { kind: 'walk', hip: 0.25, blend: 0.08, swing: 0.45, arms: [0.27, 1.05] },
-  golem: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.35, heavy: true },
-  pretresse: { kind: 'walk', hip: 0.38, blend: 0.12, swing: 0.14, arms: [0.12, 0.62] },
-  sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true },
+  // The fiche unités v11 models (Meshy t2.5, the Golem Rodin; 03/12), measured on them: the Élémentaires are genies,
+  // no legs, their waist at the gold ring, their thick arms hanging beyond the chest.
+  titan: { kind: 'walk', hip: 0.6, blend: 0.1, swing: 0.4, arms: [0.45, 1.35], heavy: true },
+  immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.4, arms: [0.4, 1.3] },
+  golem: { kind: 'walk', hip: 0.75, blend: 0.15, swing: 0.35, arms: [0.5, 1.5], heavy: true },
+  pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, arms: [0.11, 0.7] },
+  // Seated, as its board: its forepaws and its haunches step in place of legs.
+  sphinx: { kind: 'quad', hip: 0.35, blend: 0.12, swing: 0.3, paws: [0.2, 0.35, -0.35], plant: true },
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
-  elementaire: { kind: 'float', hip: 0.35, arms: [0.12, 0.65] },
-  elemeau: { kind: 'float', hip: 0.25, arms: [0.17, 0.45] },
-  elemterre: { kind: 'float', hip: 0.3, arms: [0.24, 0.35], heavy: true },
-  elemair: { kind: 'fly', hip: 0.45, wings: [0.2, 0.6] },
+  fantome: { kind: 'float', hip: 0.3, arms: [0.12, 0.42] },
+  elembase: { kind: 'float', hip: 0.6, arms: [0.3, 0.85] },
+  elementaire: { kind: 'float', hip: 0.6, arms: [0.27, 0.85] },
+  elemeau: { kind: 'float', hip: 0.55, arms: [0.27, 0.8] },
+  elemterre: { kind: 'float', hip: 0.5, arms: [0.3, 0.75], heavy: true },
+  elemair: { kind: 'float', hip: 0.55, arms: [0.28, 0.8] },
   walkyrie: { kind: 'fly', hip: 0.3, wings: [0.17, 0.68], swing: 0.3 },
-  drake: { kind: 'fly', hip: 0.55, wings: [0.32, 0.85] },
-  corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
+  drake: { kind: 'fly', hip: 0.6, wings: [0.25, 0.95] },
+  // Banked, its body set back on x = 0 (its wings unequal): the wings from beside the body.
+  corbeau: { kind: 'fly', hip: 0.3, wings: [0.12, 0.3] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.
   plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true },

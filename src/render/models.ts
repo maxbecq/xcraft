@@ -270,7 +270,33 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // Isdaris buildings modelled in Blender by Fable from their chosen boards (tools/meshy/fable.mjs): see fableLights
   'trone', 'emetteur', 'deflecteur', 'reservepsy', 'pylonesanglant', 'orbecommandement',
   // and two Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts)
-  'discobole', 'droneprotecteur'];
+  'discobole', 'droneprotecteur',
+  // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture), the Golem with
+  // Rodin Low Poly (fal); their red team cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
+  'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'golem', 'pretresse', 'sphinx',
+  'corbeau', 'drake', 'jormungandr', 'fantome'];
+/**
+ * The fire, water, air and base Élémentaires a little see-through (the user, 03/12), the earth one opaque: their core
+ * at `core` opacity, opaque at the silhouette (a fresnel), their matter glowing faintly from within (`glow`).
+ */
+const ETHER: Record<string, [core: number, glow: number]> = { elementaire: [0.8, 0.45], elemeau: [0.7, 0.2], elemair: [0.62, 0.25], elembase: [0.72, 0.2] };
+function etherSkin(m: MeshStandardMaterial, [core, glow]: [number, number]): void {
+  m.transparent = true;
+  m.emissiveMap = m.map;
+  m.emissive.set(0xffffff);
+  m.emissiveIntensity = glow;
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}ether${core}`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        {
+          vec3 eView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          gl_FragColor.a *= mix(${core.toFixed(2)}, 1.0, pow(1.0 - clamp(abs(dot(normalize(vNormal), eView)), 0.0, 1.0), 2.0));
+        }`);
+  };
+}
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Types drawn with their look's Blender model while the look itself has a Meshy one: the uprooted Branche keeps its
@@ -1308,6 +1334,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             // Drone's bin floor, made it the whole model's skin).
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
+            if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
