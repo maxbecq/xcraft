@@ -4,7 +4,7 @@ import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial, type
  * Gaïa's roots (board E2d, the user 03/12: "traîne et racines comme sur la séquence"). Two meshes round her hem, all
  * shaped in the vertex shader, render only:
  * - the hem roots: woody strands spread and planted round her while she stands, drawn in under the hem as she walks;
- * - the walking roots: a few grow from her waist down into the ground ahead, hold still there as she is drawn on, and
+ * - the walking roots: a few grow from low on her robe down into the ground ahead, hold still there as she is drawn on, and
  *   pull out behind her and draw back in (walkMaterial). Driven by the distance she walks (model units), so a planted
  *   tip holds its place on the ground.
  */
@@ -79,9 +79,9 @@ function rootMaterial(): MeshLambertMaterial {
 }
 
 /**
- * Walking roots (the user 03/12: not legs; they grow from high on her and plunge into the ground ahead, hold still and
+ * Walking roots (the user 03/12: not legs; they grow from her and plunge into the ground ahead, hold still and
  * draw her on, and those she leaves behind pull out and come back to her; calm and slow). A few at a time, each grows
- * from her waist out and down like a plant reaching to a spot of ground ahead of her; once in, that spot holds still
+ * from low on her robe slanting down like a plant reaching to a spot of ground ahead of her; once in, that spot holds still
  * in the world as she glides on to it and past it; behind her it pulls out and the root draws back up into her. Which
  * side each comes from is drawn afresh at every life, so there is no rhythm of steps.
  */
@@ -89,10 +89,10 @@ const WALKERS = 3, WSEGS = 18, WSIDES = 6, LUMPS = 7;
 /**
  * A walking root's life, as parts of it: growing to the ground (to GROW), planted (to TEAR), drawing back in (to GONE),
  * then hidden. Its spot of ground is AHEAD in front of her centre when it starts to grow and BACK behind it when it
- * tears out (model units), so its life is that way over the growing and planted parts. Rooted at her waist (WAIST
- * high, WRAD out).
+ * tears out (model units), so its life is that way over the growing and planted parts. Rooted low on her robe (LOW
+ * high, LRAD out); the user 03/12: short and close to her, slanting down to the ground, no arch out from her body.
  */
-const AHEAD = 3.4, BACK = 1.2, GROW = 0.25, TEAR = 0.75, GONE = 0.95, WAIST = 1.9, WRAD = 0.55;
+const AHEAD = 2.4, BACK = 0.8, GROW = 0.25, TEAR = 0.75, GONE = 0.95, LOW = 0.9, LRAD = 1.0;
 const life = () => (AHEAD + BACK) / TEAR;
 
 function walkGeometry(hem: number): BufferGeometry {
@@ -133,7 +133,7 @@ function walkGeometry(hem: number): BufferGeometry {
   g.setAttribute('normal', new BufferAttribute(new Float32Array(pos.length), 3));
   g.setAttribute('aWalk', new BufferAttribute(new Float32Array(walk), 4));
   g.setIndex(idx);
-  g.boundingSphere = new Sphere(new Vector3(0, 1, 0.8), AHEAD + 1.2);
+  g.boundingSphere = new Sphere(new Vector3(0, 0.5, 0.5), AHEAD + 0.8);
   return g;
 }
 
@@ -144,7 +144,7 @@ function walkMaterial(): MeshLambertMaterial {
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, m.userData.uniforms);
     shader.vertexShader = `uniform float uDist;\nuniform float uWalk;\nattribute vec4 aWalk;\nvarying float vS;\nvarying float vEarth;
-      const float AHEAD = ${AHEAD.toFixed(3)}, LIFE = ${life().toFixed(4)}, WAIST = ${WAIST.toFixed(3)}, WRAD = ${WRAD.toFixed(3)};
+      const float AHEAD = ${AHEAD.toFixed(3)}, LIFE = ${life().toFixed(4)}, LOW = ${LOW.toFixed(3)}, LRAD = ${LRAD.toFixed(3)};
       const float GROW = ${GROW}, TEAR = ${TEAR}, GONE = ${GONE};
       float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
       ${shader.vertexShader}`
@@ -155,18 +155,18 @@ function walkMaterial(): MeshLambertMaterial {
         // This life's spot of ground: off to one side or the other, by chance; still in the world (+z ahead).
         float hem = aWalk.y;
         float sideSign = hash(n + aWalk.w) < 0.5 ? -1.0 : 1.0;
-        float xs = sideSign * hem * (1.0 + 0.5 * hash(n * 1.7 + aWalk.w));
+        float xs = sideSign * hem * (0.95 + 0.25 * hash(n * 1.7 + aWalk.w));
         float tz = AHEAD - u * LIFE;
         float show = smoothstep(0.05, 0.6, uWalk);
         vec3 c; vec3 objectNormal; float r;
         vS = 0.0; vEarth = 0.0;
         if (aWalk.x < 0.5) {
-          // Rooted at her waist, round toward its spot; out and over, then down into the ground.
+          // Rooted low on her robe, round toward its spot; slanting almost straight down into the ground.
           vec2 hz = normalize(vec2(xs, tz));
-          vec3 A = vec3(hz.x * WRAD, WAIST, hz.y * WRAD);
+          vec3 A = vec3(hz.x * LRAD, LOW, hz.y * LRAD);
           float pull = smoothstep(TEAR, TEAR + 0.08, u);
           vec3 T = vec3(xs, -0.3 + 0.55 * pull, tz);
-          vec3 C = vec3(T.x * 1.15, A.y + 0.35, mix(A.z, T.z, 0.8));
+          vec3 C = mix(A, T, 0.5) + vec3(hz.x, 0.0, hz.y) * 0.08;
           // How much of it is out: growing to its spot, all of it while planted, drawn back in from the tip.
           float g = smoothstep(0.0, GROW, u) * (1.0 - smoothstep(TEAR + 0.04, GONE, u));
           float alive = (u < GONE ? 1.0 : 0.0) * show;
@@ -178,7 +178,7 @@ function walkMaterial(): MeshLambertMaterial {
           vec3 up = cross(side, fw);
           // A slight twist along it, still (no writhing).
           c = P + side * sin(s * 9.0 + aWalk.w) * 0.05 * s * (1.0 - s);
-          r = mix(0.22, 0.05, pow(position.x, 0.6)) * alive;
+          r = mix(0.11, 0.025, pow(position.x, 0.7)) * alive;
           objectNormal = side * position.y + up * position.z;
           vS = s;
         } else {
@@ -187,11 +187,11 @@ function walkMaterial(): MeshLambertMaterial {
           float bin = clamp((u - GROW + 0.03) / 0.12, 0.0, 1.0), bout = clamp((u - TEAR) / 0.12, 0.0, 1.0);
           float b = u < TEAR - 0.05 ? bin : bout;
           float on = (b > 0.0 && b < 1.0 ? 1.0 : 0.0) * show;
-          float spread = (0.15 + 0.3 * b) * (0.7 + 0.3 * sin(a * 3.0 + aWalk.w));
+          float spread = (0.1 + 0.2 * b) * (0.7 + 0.3 * sin(a * 3.0 + aWalk.w));
           c = vec3(xs, 0.0, tz) + vec3(cos(a) * spread, 0.25 * b * (1.0 - b), sin(a) * spread);
           r = 0.0;
           objectNormal = normalize(position);
-          c += position * 0.1 * (1.0 - 0.6 * b) * on;
+          c += position * 0.07 * (1.0 - 0.6 * b) * on;
           c = on > 0.0 ? c : vec3(0.0);
           vEarth = 1.0;
         }
@@ -202,7 +202,7 @@ function walkMaterial(): MeshLambertMaterial {
       .replace('#include <begin_vertex>', 'vec3 transformed = aWalk.x < 0.5 ? c + objectNormal * r : c;');
     shader.fragmentShader = `varying float vS;\nvarying float vEarth;\n${shader.fragmentShader}`.replace(
       '#include <color_fragment>',
-      // Bark darker at her waist, paler toward the tip; earth a warm brown.
+      // Bark darker where it leaves her, paler toward the tip; earth a warm brown.
       `#include <color_fragment>
       diffuseColor.rgb = vEarth > 0.5 ? vec3(0.26, 0.18, 0.11) : diffuseColor.rgb * (0.75 + 0.4 * vS);`,
     );
