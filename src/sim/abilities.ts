@@ -538,6 +538,7 @@ export function poisonClouds(this: World): void {
       if (t.def.kind === 'unit' ? dist(t.x, t.y, r.x, r.y) <= r.r : dist(t.x, t.y, r.x, r.y) <= r.r + ((t.def as BuildingDef).size * FP) / 2) {
         if (!this.zoneFree(t)) continue;
         this.hurt(t, t.def.kind === 'unit' ? r.damage : idiv(r.damage * r.building, 100));
+        t.lastHitBy = r.owner; // who hurt it (the Soigneur's Peau de roc answers an enemy's only)
       }
     }
     this.casts.push({ kind: 'pluiedefeu', x: r.x, y: r.y });
@@ -548,7 +549,10 @@ export function poisonClouds(this: World): void {
   for (const c of this.clouds) {
     if (c.next > this.tick) continue;
     // Allies and enemies alike (the balancer, 2026-11-22).
-    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) this.hurt(t, c.damage);
+    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) {
+      this.hurt(t, c.damage);
+      t.lastHitBy = c.owner;
+    }
     c.hits--;
     c.next = this.tick + ticks(1);
   }

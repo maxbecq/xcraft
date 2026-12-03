@@ -341,6 +341,13 @@ export class Hud {
       true,
     );
     window.addEventListener('keydown', (e) => {
+      // Alt and a spell's key: its going on its own switched, as its button's right click (équilibreur 03/12).
+      const auto = e.altKey && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) ? this.buttons.find((x) => x.toggle && `Key${x.key}` === e.code) : undefined;
+      if (auto) {
+        e.preventDefault();
+        if (!e.repeat && !this.spectator) auto.toggle!();
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Delete (Shift+Backspace on keyboards without it): the selected units' last queued order taken out.
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFS, HQ_MINERAL_GAP, type UnitDef } from '../data';
-import { clsOf } from './combat';
+import { clsOf, healable } from './combat';
 import { FP, ticks } from './fixed';
 import { noRegen } from './noregen';
 import { MAPS } from '../maps';
@@ -15,7 +15,23 @@ describe('équilibreur 03/12', () => {
     expect(unit('protecteur').attack!.vs).toEqual([70, 70, 53, 53, 53]);
     expect(unit('furieux').attack!.vs).toEqual([140, 140, 105, 105, 105]);
     const w = createMatch(['dieux', 'humains']);
-    expect(clsOf(w.spawn('titan', 0, 30 * FP, 30 * FP))).toBe('BA');
+    const titan = w.spawn('titan', 0, 30 * FP, 30 * FP);
+    expect(clsOf(titan)).toBe('BA');
+    // Still of stone: no Soin mends it (its damage table only changed).
+    expect(healable(titan)).toBe(false);
+  });
+
+  it('a Balise de vacarme and a toxic cloud on the same unit: the hurt of one only, each second', () => {
+    noRegen();
+    const w = createMatch(['z', 'humains']);
+    const v = w.spawn('vacarme', 0, 40 * FP, 40 * FP);
+    const both = Object.assign(w.spawn('legionnaire', 1, v.x, v.y), { hp: 1000, maxHp: 1000, held: ticks(30) });
+    const alone = Object.assign(w.spawn('legionnaire', 1, v.x + 2 * FP, v.y + 2 * FP), { hp: 1000, maxHp: 1000, held: ticks(30) });
+    w.clouds.push({ owner: 0, x: both.x, y: both.y - 2 * FP, r: 2 * FP + FP / 2, damage: 37, hits: 10, next: w.tick });
+    for (let i = 0; i < ticks(5); i++) w.step([]);
+    // The one in both zones lost no more than a full cloud's burn a second (37 less its armour, 1) over 5 s.
+    expect(1000 - both.hp).toBeLessThanOrEqual(6 * 36);
+    expect(1000 - alone.hp).toBeGreaterThan(0);
   });
 
   it('zone spells do not add up: two toxic clouds, or a cloud and a Balise de vacarme, hurt once a second', () => {
@@ -51,11 +67,15 @@ describe('équilibreur 03/12', () => {
     expect(hit.skin).toBeGreaterThan(0);
     expect(calm.skin).toBe(0);
     expect(far.skin).toBe(0); // beyond the spell's reach of 4: the Soigneur does not walk for it
-    // Struck by its own side: no.
+    // Struck by its own side: no; nor in its own side's cloud, though an enemy hit it long ago.
     const own = w.spawn('legionnaire', 0, 40 * FP, 41 * FP);
     Object.assign(own, { lastHit: w.tick, lastHitBy: 0 });
     run();
     expect(own.skin).toBe(0);
+    const old = Object.assign(w.spawn('legionnaire', 0, 39 * FP, 40 * FP), { lastHit: w.tick - ticks(60), lastHitBy: 1 });
+    w.clouds.push({ owner: 0, x: old.x, y: old.y, r: FP / 2, damage: 1, hits: 2, next: w.tick });
+    run();
+    expect(old.skin).toBe(0);
     w.step([{ player: 0, kind: 'ability', ids: [s.id], name: 'autopeauderoc' }]);
     expect(s.autoSkin).toBe(false);
   });

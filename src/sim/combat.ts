@@ -7,8 +7,9 @@ import { type Order, flies, type Entity, type World } from './world';
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
 export const clsOf = (t: Entity): DamageClass => (t.statue > 0 ? 'MM' : ((t.def as UnitDef | BuildingDef).cls ?? 'BL'));
 
-/** A machine for healing: mechanical, or of a machine's class (the Golem, the Titan, a Sphinx turned to stone: MM). */
-export const machineLike = (t: Entity): boolean => !!(t.def as UnitDef).mechanical || clsOf(t) === 'M' || clsOf(t) === 'MM';
+/** A machine for healing: mechanical, or of a machine's class (the Golem, a Sphinx turned to stone: MM); the Titan too,
+ * of stone though heavy infantry since 03/12 (the balancer changed its damage table, not what mends it). */
+export const machineLike = (t: Entity): boolean => !!(t.def as UnitDef).mechanical || clsOf(t) === 'M' || clsOf(t) === 'MM' || t.type === 'titan';
 /** What a Soin heals (healers, Soins divins, the Fontaine): a living unit that is no machine, checked at each pulse. */
 export const healable = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !machineLike(t);
 
@@ -187,7 +188,7 @@ export function pulse(this: World, e: Entity): void {
   const U = BALANCE.rules.upgrades;
   // Peau de roc on its own (équilibreur 03/12): on an ally just attacked by an enemy, in the Soigneur's sight, as a
   // heal would go; never else. It does not walk for it: only one within the spell's reach.
-  if (e.autoSkin && e.hp > 0 && !e.inside && this.ready(e, 'peauderoc')) {
+  if (e.autoSkin && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'peauderoc')) {
     const reach = Math.min(toFp((e.def as UnitDef).sight), toFp(spell('peauderoc', e.lvl).range ?? 0));
     const t = [...this.entities.values()]
       .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
@@ -195,7 +196,7 @@ export function pulse(this: World, e: Entity): void {
     if (t) this.castAt(e, 'peauderoc', t.x, t.y);
   }
   // Biological only (équilibreur 26/11): no machine, nor a Golem, Titan or Sphinx in stone (massive mechanical).
-  const living = (t: Entity) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && clsOf(t) !== 'MM';
+  const living = (t: Entity) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && clsOf(t) !== 'MM' && t.type !== 'titan';
   if (e.type === 'osiris' || (e.type === 'immortel' && this.level(e.owner, 'auraputride'))) {
     const dmg = U.putride.damage[e.type === 'osiris' ? e.lvl - 1 : 0];
     for (const t of this.entities.values()) if (living(t) && !flies(t) && this.hostile(t.owner, e.owner) && this.gap(e, t) <= toFp(U.putride.radius)) this.hurt(t, dmg);
