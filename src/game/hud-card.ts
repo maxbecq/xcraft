@@ -527,7 +527,9 @@ function treeHtml(h: Hud): string {
   const ns = techTree([...btn.keys()], h.mobile);
   const down = h.mobile && upright();
   const n = (t: string) => built(h).get(t) ?? 0;
-  const at = (x: TreeNode) => ` style="grid-column:${(down ? x.row : x.depth) + 1};grid-row:${(down ? x.depth : x.row) + 1}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
+  // On a touch screen the first row holds the heading (Construire, Fermer).
+  const top = h.mobile ? 2 : 1;
+  const at = (x: TreeNode) => ` style="grid-column:${(down ? x.row : x.depth) + 1};grid-row:${(down ? x.depth : x.row) + top}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
   const html = ns.map((x) => {
     const t = x.t;
     const tick = n(t) > 0 ? ' have' : '';
@@ -574,6 +576,13 @@ function built(h: Hud): Map<string, number> {
   return n;
 }
 
+/** Draws the tree's links again (the touch tree pinched to another size). */
+export function relink(card: HTMLElement): void {
+  if (!card.classList.contains('tree')) return;
+  card.querySelector('svg.links')?.remove();
+  drawLinks(card);
+}
+
 /** Redraws the tree's links when the card changes size (a window resized, a phone turned); made on first use (browser only). */
 let linker: ResizeObserver | undefined;
 function relinkOnResize(card: HTMLElement): void {
@@ -589,7 +598,27 @@ function relinkOnResize(card: HTMLElement): void {
   if (!card.dataset.scrolls) {
     card.dataset.scrolls = '1';
     card.addEventListener('scroll', () => moreRight(card), { passive: true });
+    if (document.body.classList.contains('mobile')) pinchable(card);
   }
+}
+
+/** The touch tree: two fingers pinch it bigger or smaller (its cards' scale, --tk, 0.6 to 1.4), the links drawn anew. */
+function pinchable(card: HTMLElement): void {
+  let from = 0;
+  let scale = 1;
+  const spread = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+  card.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2 || !card.classList.contains('tree')) return;
+    from = spread(e);
+    scale = Number(card.style.getPropertyValue('--tk')) || 1;
+  }, { passive: true });
+  card.addEventListener('touchmove', (e) => {
+    if (e.touches.length !== 2 || !from || !card.classList.contains('tree')) return;
+    e.preventDefault(); // the fingers zoom the tree, not the page
+    card.style.setProperty('--tk', Math.max(0.6, Math.min(1.4, (scale * spread(e)) / from)).toFixed(2));
+    relink(card);
+  }, { passive: false });
+  card.addEventListener('touchend', (e) => e.touches.length < 2 && (from = 0), { passive: true });
 }
 
 /** Marks a tree that has more to the right than it shows (its right edge fades), until scrolled to its end. */
@@ -604,12 +633,25 @@ function drawLinks(card: HTMLElement): void {
   const box = card.getBoundingClientRect();
   const k = uiScale();
   const rect = new Map([...card.querySelectorAll<HTMLElement>('[data-t]')].map((n) => [n.dataset.t!, n]));
-  const paths = { open: '', lock: '' };
+  const paths = { open: '', lock: '', any: '' };
+  // The touch tree held upright runs downwards: its links from the bottom of a card to the top of the next.
+  const down = card.classList.contains('down');
   for (const n of rect.values()) {
     const b = n.getBoundingClientRect();
-    for (const r of (n.dataset.req ?? '').split(' ').filter(Boolean)) {
+    const any = (n.dataset.any ?? '').split(' ').filter(Boolean);
+    for (const r of [...(n.dataset.req ?? '').split(' ').filter(Boolean), ...any]) {
       const a = rect.get(r)?.getBoundingClientRect();
       if (!a) continue;
+      const kind = any.includes(r) ? 'any' : n.classList.contains('off') ? 'lock' : 'open';
+      if (down) {
+        const x1 = (a.left + a.width / 2 - box.left) / k + card.scrollLeft;
+        const y1 = (a.bottom - box.top) / k + card.scrollTop;
+        const x2 = (b.left + b.width / 2 - box.left) / k + card.scrollLeft;
+        const y2 = (b.top - box.top) / k + card.scrollTop;
+        const my = Math.round(Math.max(y1 + 6, y2 - 11));
+        paths[kind] += `M${Math.round(x1)} ${Math.round(y1)}V${my}H${Math.round(x2)}V${Math.round(y2)}`;
+        continue;
+      }
       // Screen distances back to the card's own pixels: the console is zoomed by the interface's size (Options).
       const x1 = (a.right - box.left) / k + card.scrollLeft;
       const y1 = (a.top + a.height / 2 - box.top) / k + card.scrollTop;
@@ -617,10 +659,10 @@ function drawLinks(card: HTMLElement): void {
       const y2 = (b.top + b.height / 2 - box.top) / k + card.scrollTop;
       // The bend just before the node's own column: a link that skips a column runs along its row, not down through its nodes.
       const mx = Math.round(Math.max(x1 + 6, x2 - 11));
-      paths[n.classList.contains('off') ? 'lock' : 'open'] += `M${Math.round(x1)} ${Math.round(y1)}H${mx}V${Math.round(y2)}H${Math.round(x2)}`;
+      paths[kind] += `M${Math.round(x1)} ${Math.round(y1)}H${mx}V${Math.round(y2)}H${Math.round(x2)}`;
     }
   }
-  card.insertAdjacentHTML('afterbegin', `<svg class="links" width="${card.scrollWidth}" height="${card.scrollHeight}" aria-hidden="true"><path d="${paths.open}"/><path class="lock" d="${paths.lock}"/></svg>`);
+  card.insertAdjacentHTML('afterbegin', `<svg class="links" width="${card.scrollWidth}" height="${card.scrollHeight}" aria-hidden="true"><path d="${paths.open}"/><path class="lock" d="${paths.lock}"/>${paths.any ? `<path class="any" d="${paths.any}"/>` : ''}</svg>`);
 }
 
 /**

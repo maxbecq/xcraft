@@ -322,6 +322,8 @@ export class Input {
 
   /** The alternative interface (game/hud-alt.ts), set by the game. */
   alt = false;
+  /** The touch interface (DECISIONS.md): a long press on a thing does what a tap does (no ring of commands any more). */
+  mobile = false;
   /** Set by the game from the options: a click (tap) on a fighter picks the whole army on screen, a second that one. */
   army = false;
   /** Option « Clic droit = attaque »: our fighters (not the workers) attack-move to the point, or attack what is hit. */
@@ -381,6 +383,15 @@ export class Input {
         const t = this.touches.get(id);
         if (this.touchMode !== 'pending' || !t) return;
         const hit = this.entityAt(t.sx, t.sy);
+        // The touch interface: held on one of ours, or with only buildings picked, it is a tap (DECISIONS.md, 03/12);
+        // held on the ground otherwise, it still draws a selection box.
+        const own = this.own();
+        if (this.mobile && ((hit && hit.owner === this.player) || (own.length && own.every((b) => b.def.kind === 'building')))) {
+          this.touchMode = null;
+          this.tap(t.sx, t.sy);
+          navigator.vibrate?.(15);
+          return;
+        }
         if (hit && hit.owner === this.player && this.hooks.marking?.start(t.sx, t.sy, hit)) {
           this.touchMode = 'marking';
           navigator.vibrate?.(15);
@@ -388,7 +399,6 @@ export class Input {
         }
         // Producers alone: a long press moves their rally point there (a mere tap lets go of them).
         const ground = this.groundAt(t.sx, t.sy);
-        const own = this.own();
         if (ground && own.length && own.every((b) => b.def.kind === 'building') && own.some((b) => (b.def as BuildingDef).trains?.length)) {
           this.rallyAt(ground.x, ground.z, hit);
           this.touchMode = null;
@@ -495,6 +505,8 @@ export class Input {
       for (const e of this.own()) if ((e.def as UnitDef).worker) this.selected.delete(e.id);
       return;
     }
+    // A tap on one of ours counts as a click for the interface that follows them (hud-alt.ts: its panel back).
+    if (target && target.owner === this.player) this.picks++;
     if (target && this.army && this.fighter(target)) {
       this.pickedAt = now;
       this.lastTap = this.armyPick(target, this.lastTap, now);

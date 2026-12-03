@@ -22,10 +22,12 @@ export function bubbleSpot(x: number, y: number, w: number, h: number, screen: {
   let hi = screen.width - screen.edge;
   for (const r of keepOut) {
     if (r.bottom <= band.top || r.top >= band.bottom) continue; // above or below the bubble: in nobody's way
+    if (r.right - r.left > screen.width / 2) continue; // a bar across the bottom (the sheet upright) is no side
     if ((r.left + r.right) / 2 < screen.width / 2) lo = Math.max(lo, r.right + 4);
     else hi = Math.min(hi, r.left - 4);
   }
-  // Too narrow between them: against the left one rather than off the screen.
+  // Too narrow between them: the whole screen's width rather than off it.
+  if (hi - lo < w) (lo = screen.edge), (hi = screen.width - screen.edge);
   const cx = Math.max(lo + w / 2, Math.min(hi - w / 2, x));
   return { x: Math.round(cx), y: Math.round(bottom + glide), glide };
 }

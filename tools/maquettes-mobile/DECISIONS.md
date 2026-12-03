@@ -12,19 +12,24 @@ Les tailles sont données en px CSS pour un iPhone de 390 × 844 (portrait) et 8
 - **Le menu circulaire** (`radial.ts`, appui long), en portrait comme en paysage. La bulle de commandes le remplace.
 - **La séparation « Construction / Avancé »** des Serfs Humains et de tous les ouvriers : une seule liste.
 
-## À trancher : liste ou arbre
+## Menu de construction : l'arbre (décidé le 03/12)
 
-Le menu de construction plein écran (écran 5) peut ranger les bâtiments de deux façons. Les maquettes 5 et 5b sont
-côte à côte sur la planche récap.
+L'utilisateur a choisi l'**arbre technologique (5b)** pour le menu de construction plein écran (« Pour le gameplay
+mobile, je choisis arbre technologique »). La liste (5) n'est pas retenue.
 
-- **5, liste** : grille de cartes. Le prérequis est écrit en toutes lettres sur chaque carte verrouillée.
-- **5b, arbre** : les mêmes cartes, rangées par prérequis, liens tracés.
+- Les cartes sont rangées par prérequis et les liens sont tracés.
   - Prérequis en haut en portrait, à gauche en paysage.
   - Cartes de 84 × 124 px en portrait, 170 × 60 en paysage.
-  - L'arbre humain tient en portrait. En paysage, il déborde : il défile de côté (barre en bas, fondu au bord) et se
-    pince pour zoomer.
-
-Tant que ce n'est pas tranché, la disparition de l'arbre technologique en tactile n'est pas acquise.
+  - L'arbre défile s'il déborde (fondu au bord) et se pince à deux doigts pour zoomer (de 60 à 140 %).
+- L'arbre est tiré des prérequis de `data.ts` (`src/game/techtree.ts`), sans liste écrite à la main par camp.
+  - **Humains** : le Grand Conseil apparaît comme évolution du Conseil, car le Marché le requiert.
+  - **Z** : le Pod porte ses ajouts (Plate-forme, Tourelle) ; les trois centres requièrent un Pod ; l'Intelligence
+    suprême est l'évolution de l'Intelligence et requiert les trois centres.
+  - **Isdaris** : la lignée Portail, Nano-assembleur, Orbe de commandement, Trône.
+  - **Dieux** : les dieux requis par un bâtiment (Osiris pour la Fontaine, Frigg pour l'Artefacterie, un parmi Thor,
+    Seth, Apollon pour le Temple) apparaissent comme cartes, reliées à l'Asgaard qui les invoque.
+  - Un prérequis « un parmi » (Tour alchimistique, Temple) a des liens pointillés.
+  - Ce qui n'est pas constructible (évolution, ajout, dieu) est une carte en tirets, non cliquable.
 
 ## Ce qui reste tel quel
 
@@ -92,16 +97,15 @@ Tant que ce n'est pas tranché, la disparition de l'arbre technologique en tacti
   (« … mis en file à la Caserne 2, la moins occupée »).
 - **Logique existante** : `hud-altprod.ts` fait déjà ce tri (ordre `train` envoyé à tous les producteurs du type).
 
-### 5. Construction plein écran, translucide (par défaut ; liste ou arbre, à trancher)
+### 5. Construction plein écran, translucide (arbre)
 
 - **Ouverture** : au toucher de « Construire ».
 - **Fond** : voile sombre d'environ 50 % avec un léger flou ; le jeu reste visible au travers. La barre des ressources
   reste au-dessus.
-- **Liste (5)** : une seule. Grilles de cartes : 2 colonnes en portrait, 4 en paysage.
-- **Arbre (5b)** : voir « À trancher » plus haut.
+- **Arbre (5b)** : voir « Menu de construction : l'arbre » plus haut. Une seule liste, sans « Construction / Avancé ».
 - **Carte** : image du bâtiment (64 px en portrait, 54 px en paysage), nom, coût, durée et nombre déjà construit
   (« ×2 »). Ce qui est verrouillé reste visible, grisé, avec « Requiert : … » en clair.
-- **En-tête** : « Construire », une ligne d'aide et un bouton « Fermer ».
+- **En-tête** : « Construire », une ligne d'aide et un bouton « Fermer » (retour au tiroir de l'ouvrier).
 - **Après le choix** : on pose le bâtiment sur la carte.
 
 ### 6. Autres camps

@@ -1,0 +1,252 @@
+/* ---------------------------------------------------------------- the touch interface (body.mobile)
+   tools/maquettes-mobile/DECISIONS.md, validated 03/12/2026: touch screens only, a computer never gets body.mobile.
+   No console: its parts float over the game. The top bar stays; the quick actions (☰, army, base, idle workers, groups)
+   run down the thumb's edge (the right; the left with « Gaucher »); what can be produced stands against them; the minimap
+   sits in the bottom corner across from the thumb, the selection's light sheet beside it (upright) or above it (on its
+   side). A building's commands float in a bubble above it (hud-alt.ts touchBubble), a unit's in a drawer at the bottom,
+   the build tree fills the screen behind a veil. Sizes in CSS px, as on a 390 × 844 iPhone; larger phones and tablets
+   keep them (DECISIONS.md, 03/12). Rules carry !important and a doubled class, over the camps' own console rules. */
+
+/* The console: a see-through layer over the whole screen, its parts placed one by one. */
+:root body.mobile.mobile .console {
+  position: fixed !important; inset: 0 !important; height: auto !important; display: block !important; padding: 0 !important;
+  background: none !important; border: 0 !important; box-shadow: none !important; pointer-events: none; translate: none !important;
+}
+:root body.mobile.mobile .console::before, :root body.mobile.mobile .console::after { display: none !important; }
+:root body.mobile.mobile .console > * { pointer-events: auto; }
+:root body.mobile.mobile :is(.console-tab, .chip.prod-toggle, .prod-panel .prod-close) { display: none !important; }
+
+/* Text 12 px at least everywhere (DECISIONS.md, common rules); no key letters on a touch screen. */
+:root body.mobile.mobile :is(.hud-card, .prod-panel) kbd { display: none !important; }
+
+/* ---------------------------------------------------------------- quick actions: 46 px, down the thumb's edge */
+:root body.mobile.mobile .tools {
+  left: auto !important; right: calc(8px + var(--inset-r)) !important; top: calc(40px + env(safe-area-inset-top)) !important;
+  bottom: auto !important; max-height: calc(100vh - 40px - env(safe-area-inset-top) - 30px - env(safe-area-inset-bottom));
+  width: 46px !important; flex-direction: column !important; flex-wrap: nowrap !important; align-items: center; gap: 4px !important;
+  overflow-y: auto; scrollbar-width: none; z-index: 7;
+}
+:root body.mobile.mobile.gaucher .tools { right: auto !important; left: calc(8px + var(--inset-l)) !important; }
+:root body.mobile.mobile .tools::-webkit-scrollbar { display: none; }
+:root body.mobile.mobile .tools .groups { flex-direction: column !important; gap: 4px !important; }
+:root body.mobile.mobile .tools :is(.tool, .chip) {
+  flex: none; width: 46px !important; height: 46px !important; min-width: 46px !important; min-height: 46px !important; margin: 0 !important;
+  padding: 2px !important; display: inline-flex; align-items: center; justify-content: center; font-size: 26px; line-height: 1;
+}
+:root body.mobile.mobile .tools .tool svg { width: 28px; height: 28px; }
+:root body.mobile.mobile .tools .tool span { display: none; }
+:root body.mobile.mobile .tools .chip { font-size: 12px !important; }
+/* Groups 1 and 2 upright; only 1 on its side, to fit the height. */
+:root body.mobile.mobile .tools .groups .chip:not([data-g="Digit1"], [data-g="Digit2"]) { display: none !important; }
+@media (orientation: landscape) {
+  :root body.mobile.mobile .tools { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100vh - 24px - env(safe-area-inset-bottom)); }
+  :root body.mobile.mobile .tools .groups .chip:not([data-g="Digit1"]) { display: none !important; }
+}
+
+/* ---------------------------------------------------------------- minimap: bottom corner across from the thumb */
+:root body.mobile.mobile .console > .map-slot {
+  position: absolute !important; left: calc(8px + var(--inset-l)) !important; right: auto !important; top: auto !important;
+  bottom: calc(8px + env(safe-area-inset-bottom)) !important; width: 112px !important; height: 112px !important; margin: 0 !important;
+  padding: 0 !important; translate: none !important; border-radius: 6px !important;
+}
+:root body.mobile.mobile .console > .map-slot > .minimap { width: 104px !important; height: 104px !important; }
+:root body.mobile.mobile.gaucher .console > .map-slot { left: auto !important; right: calc(8px + var(--inset-r)) !important; }
+
+/* ---------------------------------------------------------------- the light info sheet (screen 1)
+   Portrait, name, what is under way and the queue; no health in numbers (the bar is over the thing itself). */
+:root body.mobile.mobile .console > .hud-panel {
+  position: absolute !important; top: auto !important; translate: none !important; margin: 0 !important; box-sizing: border-box;
+  left: calc(8px + 112px + 8px + var(--inset-l)) !important; right: calc(8px + var(--inset-r)) !important;
+  bottom: calc(8px + env(safe-area-inset-bottom)) !important; width: auto !important; height: 112px !important;
+  padding: 8px !important; overflow: hidden auto !important; border-radius: 6px !important;
+}
+:root body.mobile.mobile.gaucher .console > .hud-panel { left: calc(8px + var(--inset-l)) !important; right: calc(8px + 112px + 8px + var(--inset-r)) !important; }
+:root body.mobile.mobile .console > .hud-panel:not(:has(.details > *)) { display: none !important; }
+:root body.mobile.mobile .hud-panel .portrait { float: left !important; width: 72px !important; height: 72px !important; margin: 0 10px 0 0 !important; }
+:root body.mobile.mobile .hud-panel :is(.hp, .hpnum, .stats) { display: none !important; }
+:root body.mobile.mobile .hud-panel .name { font-size: 16px !important; margin: 0 0 4px !important; }
+:root body.mobile.mobile .hud-panel :is(.info, .sub) { font-size: 12px !important; }
+:root body.mobile.mobile .hud-panel :is(.queue span, .tile) { width: 32px !important; height: 32px !important; }
+:root body.mobile.mobile .hud-panel :is(.queue img, .tile img) { width: 30px !important; height: 30px !important; }
+:root body.mobile.mobile .hud-panel .bar { height: 5px !important; background: #1b2a36 !important; }
+:root body.mobile.mobile .hud-panel .bar > div { background: linear-gradient(#9fdcff, #2f8fd0) !important; }
+
+@media (orientation: landscape) {
+  :root body.mobile.mobile .console > .map-slot { width: 108px !important; height: 108px !important; }
+  :root body.mobile.mobile .console > .map-slot > .minimap { width: 100px !important; height: 100px !important; }
+  /* A 200 px column above the minimap (left for the right-handed, right for the left-handed). */
+  :root body.mobile.mobile .console > .hud-panel {
+    left: calc(8px + var(--inset-l)) !important; right: auto !important; width: 200px !important; height: auto !important;
+    bottom: calc(8px + 108px + 8px + env(safe-area-inset-bottom)) !important; max-height: calc(100vh - 40px - 108px - 24px - env(safe-area-inset-bottom));
+  }
+  :root body.mobile.mobile.gaucher .console > .hud-panel { left: auto !important; right: calc(8px + var(--inset-r)) !important; }
+  :root body.mobile.mobile .hud-panel .portrait { float: none !important; display: block; width: 88px !important; height: 88px !important; margin: 0 auto 6px !important; }
+}
+
+/* ---------------------------------------------------------------- what can be produced (screen 4)
+   Against the quick actions, by kind of producer (its picture and how many); a tap queues at the least busy one. */
+:root body.mobile.mobile .prod-panel {
+  left: auto !important; right: calc(8px + 46px + 6px + var(--inset-r)) !important; top: calc(40px + env(safe-area-inset-top)) !important;
+  width: auto !important; max-width: none !important; max-height: calc(100vh - 40px - env(safe-area-inset-top) - 112px - 30px - env(safe-area-inset-bottom)) !important;
+  padding: 4px !important; gap: 4px !important; font-size: 12px !important; z-index: 6;
+}
+:root body.mobile.mobile.gaucher .prod-panel { right: auto !important; left: calc(8px + 46px + 6px + var(--inset-l)) !important; }
+:root body.mobile.mobile .prod-panel .prod-list > em { display: none; }
+:root body.mobile.mobile .prod-kind { display: grid !important; grid-template-columns: 56px; gap: 4px !important; padding: 0 0 4px !important; }
+:root body.mobile.mobile .prod-kind .makes { display: contents !important; }
+:root body.mobile.mobile .prod-kind .queue { display: none !important; }
+:root body.mobile.mobile .prod-kind .kind { justify-content: center; gap: 2px !important; height: 32px; font-size: 12px !important; }
+:root body.mobile.mobile .prod-kind .kind :is(b, small) { display: none; }
+:root body.mobile.mobile .prod-kind .kind img { width: 26px !important; height: 26px !important; }
+:root body.mobile.mobile .prod-kind .kind em { opacity: 1 !important; color: #ffe7b0; }
+:root body.mobile.mobile .prod-kind .make { position: relative; width: 56px !important; height: 56px !important; overflow: hidden; }
+:root body.mobile.mobile .prod-kind .make img { width: 52px !important; height: 52px !important; }
+:root body.mobile.mobile .prod-kind .make small {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 0; background: rgba(0, 0, 0, 0.7); color: #9fd8ff;
+  font: 600 12px/1.1 var(--ui); letter-spacing: -0.02em; text-align: center; white-space: nowrap;
+}
+:root body.mobile.mobile :is(.prod-kind .make, .hud-card .cmd) > b.q {
+  position: absolute; top: 1px; right: 2px; min-width: 16px; padding: 0 3px; border-radius: 8px; background: rgba(0, 0, 0, 0.75);
+  color: #fff; font: 700 12px/16px var(--ui); text-align: center;
+}
+:root body.mobile.mobile :is(.prod-kind .make, .hud-card .cmd) > i.bar {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #3ab4ff; box-shadow: 0 0 4px #3ab4ff;
+}
+@media (orientation: landscape) {
+  :root body.mobile.mobile .prod-panel { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100vh - 24px - env(safe-area-inset-bottom)) !important; }
+  /* Two columns of 50 px tiles, the kind's heading in the first cell. */
+  :root body.mobile.mobile .prod-kind { grid-template-columns: 50px 50px; }
+  :root body.mobile.mobile .prod-kind .kind { height: 50px; flex-direction: column; }
+  :root body.mobile.mobile .prod-kind .make { width: 50px !important; height: 50px !important; }
+  :root body.mobile.mobile .prod-kind .make img { width: 46px !important; height: 46px !important; }
+}
+
+/* ---------------------------------------------------------------- commands: the card in its three forms */
+:root body.mobile.mobile .console > .hud-card {
+  position: absolute !important; translate: none !important; margin: 0 !important; max-height: none !important; z-index: 8;
+  display: flex !important; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 8px; box-sizing: border-box; border-radius: 12px;
+}
+:root body.mobile.mobile .console > .hud-card:empty { display: none !important; }
+:root body.mobile.mobile .console > .hud-card.gone:not(.bubble) { display: none !important; }
+:root body.mobile.mobile .console > .hud-card.enter { animation: alt-fade-in 0.12s ease-out; }
+:root body.mobile.mobile .console > .hud-card.leaving { pointer-events: none !important; animation: alt-fade-out 0.12s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  :root body.mobile.mobile .console > .hud-card.enter { animation: none; }
+  :root body.mobile.mobile .console > .hud-card.leaving { display: none !important; }
+}
+:root body.mobile.mobile.dieux .console > .hud-card::before { display: none; }
+:root body.mobile.mobile .hud-card .cmd { flex: none; overflow: hidden; }
+:root body.mobile.mobile .hud-card .cmd small {
+  left: 0; right: 0; bottom: 0; padding: 1px 0; background: rgba(0, 0, 0, 0.7); font-size: 12px !important; line-height: 1.1;
+  text-align: center; white-space: nowrap; letter-spacing: -0.02em;
+}
+:root body.mobile.mobile .hud-card .cmd:not(.has-icon) span { font-size: 12px !important; }
+
+/* The drawer at the bottom (screen 3): a unit's commands, « Construire » first, across the whole width (upright), or
+   between the sheet and the quick actions (on its side). Above the minimap's row, which stays in view. */
+:root body.mobile.mobile .console > .hud-card:not(.bubble, .tree) {
+  left: calc(8px + var(--inset-l)) !important; right: calc(8px + var(--inset-r)) !important; top: auto !important;
+  bottom: calc(8px + 112px + 8px + env(safe-area-inset-bottom)) !important; width: auto !important; height: auto !important;
+  justify-content: flex-start;
+}
+:root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd { width: 52px; height: 52px; }
+:root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd img { width: 40px; height: 40px; }
+:root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd[data-key="B"][aria-label="Construire"] {
+  order: -1; flex: 1 0 100%; height: 56px; flex-direction: row; gap: 10px;
+}
+:root body.mobile.mobile .hud-card .cmd[aria-label="Construire"] span { display: inline !important; font: 700 18px var(--ui) !important; }
+:root body.mobile.mobile .hud-card .cmd[aria-label="Construire"] img { width: 36px; height: 36px; }
+@media (orientation: landscape) {
+  :root body.mobile.mobile .console > .hud-card:not(.bubble, .tree) {
+    left: calc(8px + 200px + 8px + var(--inset-l)) !important; right: calc(8px + 46px + 6px + 112px + 6px + var(--inset-r)) !important;
+    bottom: calc(8px + env(safe-area-inset-bottom)) !important;
+  }
+  :root body.mobile.mobile.gaucher .console > .hud-card:not(.bubble, .tree) {
+    left: calc(8px + 46px + 6px + 112px + 6px + var(--inset-l)) !important; right: calc(8px + 200px + 8px + var(--inset-r)) !important;
+  }
+  :root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd { width: 46px; height: 46px; }
+  :root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd img { width: 36px; height: 36px; }
+  :root body.mobile.mobile .hud-card:not(.bubble, .tree) .cmd[data-key="B"][aria-label="Construire"] { height: 50px; }
+}
+
+/* The bubble (screen 2): above the building, its point at it (hud-alt.ts sets --bx, --by: its bottom's middle). */
+:root body.mobile.mobile .console > .hud-card.bubble {
+  left: var(--bx) !important; top: var(--by) !important; right: auto !important; bottom: auto !important; translate: -50% -100% !important;
+  width: max-content !important; max-width: calc(100vw - 16px) !important; flex-direction: column; flex-wrap: nowrap; gap: 6px; border-radius: 14px;
+}
+:root body.mobile.mobile .hud-card.bubble .cmd-group { display: flex; flex-direction: column; gap: 2px; }
+:root body.mobile.mobile .hud-card.bubble .cmd-group > em {
+  padding-left: 2px; font: 700 12px var(--ui); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber);
+}
+:root body.mobile.mobile .hud-card.bubble .cmd-group > em:empty { display: none; }
+/* Upright: 62 px tiles, four to a row. */
+:root body.mobile.mobile .hud-card.bubble .cmd-group > div { display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(4 * 62px + 3 * 6px); }
+:root body.mobile.mobile .hud-card.bubble .cmd { width: 62px; height: 62px; }
+:root body.mobile.mobile .hud-card.bubble .cmd img { width: 54px; height: 54px; }
+:root body.mobile.mobile .hud-card.bubble .aboard .tile { display: grid; place-items: center; width: 40px; height: 52px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #4a5a62, #161b1f 80%); border: 1px solid #6d5e40; border-radius: 3px; box-shadow: inset 0 -4px 0 hsl(calc(var(--hp) * 120), 70%, 45%); }
+:root body.mobile.mobile .hud-card.bubble .aboard .tile img { width: 36px; height: 36px; }
+/* On its side: one row of 50 px tiles, about 92 px high. */
+@media (orientation: landscape) {
+  :root body.mobile.mobile .console > .hud-card.bubble { flex-direction: row; overflow-x: auto; }
+  :root body.mobile.mobile .hud-card.bubble .cmd-group + .cmd-group { padding-left: 6px; border-left: 1px solid rgba(255, 207, 90, 0.35); }
+  :root body.mobile.mobile .hud-card.bubble .cmd-group > div { flex-wrap: nowrap; max-width: none; }
+  :root body.mobile.mobile .hud-card.bubble .cmd { width: 50px; height: 50px; }
+  :root body.mobile.mobile .hud-card.bubble .cmd img { width: 44px; height: 44px; }
+}
+
+/* The build tree, full screen (screen 5b): a veil of about half with a little blur, the game seen through, the top bar
+   above it. Prerequisites on top (upright, .down) or at the left (on its side); two fingers pinch it (--tk). */
+:root body.mobile.mobile .console > .hud-card.tree {
+  position: fixed !important; inset: calc(36px + env(safe-area-inset-top)) 0 0 0 !important; width: auto !important; height: auto !important;
+  display: grid !important; grid-template-rows: auto; grid-auto-columns: calc(170px * var(--tk, 1)); grid-auto-rows: calc(60px * var(--tk, 1));
+  gap: calc(10px * var(--tk, 1)) calc(34px * var(--tk, 1)); justify-content: start; align-content: start; overflow: auto;
+  padding: 0 calc(12px + var(--inset-r)) calc(18px + env(safe-area-inset-bottom)) calc(12px + var(--inset-l)); z-index: 40;
+  max-width: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0; background: rgba(6, 9, 14, 0.52) !important; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  overscroll-behavior: contain; touch-action: pan-x pan-y;
+}
+:root body.mobile.mobile .console > .hud-card.tree.down {
+  grid-auto-columns: calc(84px * var(--tk, 1)); grid-auto-rows: calc(124px * var(--tk, 1)); gap: calc(26px * var(--tk, 1)) calc(10px * var(--tk, 1));
+}
+:root body.mobile.mobile .hud-card.tree.more { mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
+:root body.mobile.mobile .hud-card.tree > .tree-head {
+  grid-row: 1; grid-column: 1; position: sticky; left: 0; top: 0; z-index: 3; justify-self: start; box-sizing: border-box;
+  width: calc(100vw - 24px - var(--inset-l) - var(--inset-r)); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+  padding: 10px 0 8px; background: linear-gradient(rgba(6, 9, 14, 0.85), rgba(6, 9, 14, 0));
+}
+:root body.mobile.mobile .tree-head > b { font: 700 20px var(--title); letter-spacing: 0.05em; color: var(--amber); text-transform: uppercase; }
+:root body.mobile.mobile .tree-head > span { order: 3; flex-basis: 100%; font: 500 13px/1.25 var(--ui); color: #d7dde3; }
+:root body.mobile.mobile .tree-head > .cmd.close { margin-left: auto; width: auto; height: 44px; padding: 0 16px; flex-direction: row; gap: 8px; }
+:root body.mobile.mobile .tree-head > .cmd.close span { display: inline !important; font: 700 15px var(--ui) !important; }
+:root body.mobile.mobile .tree-head > .cmd.close img { width: 26px; height: 26px; }
+
+/* A card: its picture, name, cost, time and how many are built; locked ones greyed with what they need, never hidden. */
+:root body.mobile.mobile .hud-card.tree > .node {
+  position: relative; z-index: 1; box-sizing: border-box; width: 100% !important; height: 100% !important; min-height: 0; margin: 0;
+  display: grid; grid-template-columns: calc(54px * var(--tk, 1)) 1fr; grid-template-rows: auto auto auto; align-items: center; column-gap: 8px;
+  padding: 3px 6px; text-align: left; overflow: hidden; border-radius: 6px;
+}
+:root body.mobile.mobile .hud-card.tree > .node :is(img, svg) { grid-row: 1 / span 3; width: calc(50px * var(--tk, 1)); height: calc(50px * var(--tk, 1)); }
+:root body.mobile.mobile .hud-card.tree > .node span {
+  display: block !important; font: 700 13px/1.1 var(--ui) !important; letter-spacing: 0 !important; text-transform: none !important;
+  white-space: normal; -webkit-line-clamp: 2; line-clamp: 2;
+}
+:root body.mobile.mobile .hud-card.tree > .node small { position: static !important; background: none !important; padding: 0 !important; text-align: left !important; font-size: 12px !important; }
+:root body.mobile.mobile .hud-card.tree > .node i.s { position: absolute; right: 6px; bottom: 3px; font: 600 12px var(--ui); font-style: normal; color: #c9d4dc; }
+:root body.mobile.mobile .hud-card.tree > .node b.n { position: absolute; right: 5px; top: 3px; font: 700 12px var(--ui); color: #fff; }
+:root body.mobile.mobile .hud-card.tree > .node em { font-size: 12px !important; font-style: normal; line-height: 1.1; color: #ffc27a; white-space: normal; overflow: hidden; }
+:root body.mobile.mobile .hud-card.tree > .node.off > em::before { content: '🔒 '; }
+:root body.mobile.mobile .hud-card.tree > .node.off { opacity: 1; filter: none; }
+:root body.mobile.mobile .hud-card.tree > .node.off > :not(em) { opacity: 0.45; filter: grayscale(0.9); }
+:root body.mobile.mobile .hud-card.tree > .node.have { border-color: var(--amber); }
+:root body.mobile.mobile .hud-card.tree > .ghost { border: 1px dashed #8a6d38; color: var(--amber); background: rgba(20, 16, 10, 0.55); }
+/* Upright: tall cards, the picture on top (84 × 124). */
+:root body.mobile.mobile .hud-card.tree.down > .node { grid-template-columns: 1fr; grid-template-rows: calc(64px * var(--tk, 1)) auto auto auto; justify-items: center; text-align: center; padding: 4px 3px 16px; row-gap: 1px; }
+:root body.mobile.mobile .hud-card.tree.down > .node :is(img, svg) { grid-row: 1; width: calc(60px * var(--tk, 1)); height: calc(60px * var(--tk, 1)); }
+:root body.mobile.mobile .hud-card.tree.down > .node span { text-align: center; font-size: 12px !important; }
+:root body.mobile.mobile .hud-card.tree.down > .node i.s { left: 0; right: 0; text-align: center; }
+:root body.mobile.mobile .hud-card.tree.down > .node em { text-align: center; }
+/* Links: amber; dashed towards a locked building; dotted, lighter, for « one of » (requiresAny). */
+:root body.mobile.mobile .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+:root body.mobile.mobile .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.8; }
+:root body.mobile.mobile .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.85; }
+:root body.mobile.mobile .hud-card.tree > svg.links path.any { stroke: #ffd98a; stroke-dasharray: 1.5 4; stroke-linecap: round; opacity: 0.9; }

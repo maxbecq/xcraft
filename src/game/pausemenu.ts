@@ -44,12 +44,11 @@ export function controlFields(inMatch: boolean): string {
     `<label>${label} <input type="range" data-k="${k}" data-unit="${unit}" min="${SCROLL_RANGE[k][0]}" max="${SCROLL_RANGE[k][1]}" step="${step}" value="${SCROLL[k]}"><output>${fmt(Number(SCROLL[k]), unit)}</output></label>`;
   const check = (k: 'lock' | 'grid' | 'mute' | 'rattack' | 'army' | 'rapid', label: string, attr = '') => `<label${attr}><input type="checkbox" data-k="${k}"${SCROLL[k] ? ' checked' : ''}> ${label}</label>`;
   const sound = `<fieldset class="options"><legend>Son</legend>${range('volume', 'Volume', 0.05, '%')}${check('mute', 'Couper le son')}</fieldset>${accessFields()}`;
-  // A touch screen: the sound and the trial touch controls only (off by default, the usual ones untouched then).
+  // A touch screen: the sound and its interface's own options (the ring of commands and the folding panels gave way to
+  // the touch interface, DECISIONS.md).
   if (TOUCH) return `${sound}<fieldset class="options"><legend>Interface</legend>
       <label><input type="checkbox" data-k="armytap"${SCROLL.armytap ? ' checked' : ''}> Tap sur une unité de combat : toute l’armée à l’écran ; double tap : cette unité seule</label>
-      <label><input type="checkbox" data-k="tactile"${SCROLL.tactile ? ' checked' : ''}> Essai : menu en étoile à l'appui long sur une unité ou un bâtiment, actions rapides en bas</label>
-      <label><input type="checkbox" data-k="tuck"${SCROLL.tuck ? ' checked' : ''}> Replier les panneaux : la fiche et les commandes glissent vers le bas après quelques secondes, la languette ▲ les rappelle</label>
-      <label><input type="checkbox" data-k="gaucher"${SCROLL.gaucher ? ' checked' : ''}> Gaucher : les boutons de commande (menu, armée, base, ouvriers, groupes) à gauche de l'écran</label>
+      <label><input type="checkbox" data-k="gaucher"${SCROLL.gaucher ? ' checked' : ''}> Gaucher : l'interface en miroir (actions rapides et production à gauche, fiche et minicarte à droite)</label>
     </fieldset>`;
   return `${sound}<fieldset class="options"><legend>Défilement par les bords</legend>
       ${range('speed', 'Vitesse', 0.1, '×')}

@@ -13,6 +13,12 @@ describe('command bubble', () => {
     expect(bubbleSpot(370, 400, 120, 80, screen, [tools, panel]).x).toBe(332 - 60);
     expect(bubbleSpot(20, 400, 120, 80, screen, [tools, panel]).x).toBe(8 + 60);
   });
+  it('ignores a bar across the screen and never leaves the screen', () => {
+    const panel = { left: 128, top: 380, right: 382, bottom: 492 };
+    expect(bubbleSpot(200, 400, 120, 80, screen, [panel]).x).toBe(200);
+    const wide = [{ left: 8, top: 0, right: 150, bottom: 800 }, { left: 200, top: 0, right: 382, bottom: 800 }];
+    expect(bubbleSpot(370, 400, 120, 80, screen, wide).x).toBe(382 - 60);
+  });
   it('asks the view to glide down when there is no room above, just enough', () => {
     const s = bubbleSpot(200, 100, 120, 80, screen, []);
     expect(s.glide).toBe(46); // 50 + 80 - (100 - 16)
