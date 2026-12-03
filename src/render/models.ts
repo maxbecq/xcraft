@@ -245,6 +245,12 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'minotaure', 'temple', 'gaia',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
+  // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
+  // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
+  'asgaard',
+  // the planted Branche d'Yggdrasill as the Mistral board v2 (the user, 03/12): Rodin Low Poly (fal), its golden crown
+  // on a marble and lapis ring; the uprooted Branche, the Protecteur and the Furieux keep their Blender trees
+  'branche',
   // Z redone from their chosen boards (concepts-z, TRELLIS.2 on this Mac), sized like the Blender sketches
   'barge', 'zespion', 'centrerecherche', 'pod', 'tourelle',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
@@ -265,6 +271,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'discobole', 'droneprotecteur'];
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
+/** Types drawn with their look's Blender model while the look itself has a Meshy one: the uprooted Branche keeps its
+ * walking tree when the planted Yggdrasill becomes the Mistral board's (the user, 03/12). */
+const BLENDER_LOOK = new Set(['branchemob']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
 const NO_TEAM_RIM = new Set(['mastodonte', 'thor']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
@@ -995,7 +1004,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   let done = 0;
   const count = <T,>(p: Promise<T>, total: number) => p.finally(() => onProgress?.(++done, total));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
-  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
+  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type) || BLENDER_LOOK.has(type));
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
   if (!marbleMap && todo.some(isIsdaris)) {
     const hd = await hdTexture('marbre-isdaris');
@@ -1103,10 +1112,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
       }
       try {
-        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}.glb`);
+        const file = BLENDER_LOOK.has(type) ? LOOKS[type] : type;
+        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb`);
         // Rust, damp and grime: heavy on buildings, light on soldiers, none on mineral fields.
         // Isdaris technology stays almost pristine.
-        const d = DEFS[type];
+        const d = DEFS[file];
         if (type.startsWith('zw_')) {
           // A Z weapon module: the light wear of the Z machines it sits on, and only a faint rim (a strong warm one read as a
           // pale yellow outline round every module).
