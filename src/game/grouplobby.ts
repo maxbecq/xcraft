@@ -53,7 +53,7 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       <p class="lobby-note">Envoyez-leur ce lien : en l'ouvrant, ils arrivent ici.</p>
       <input class="net-link" readonly value="" placeholder="Préparation du lien…">
       <div class="row"><button data-m="copy" disabled>Copier le lien</button>${'share' in navigator ? '<button data-m="share" disabled>Partager…</button>' : ''}</div>
-      <p class="lobby-note">ou le code <b>${room}</b> (menu « Rejoindre une partie à plusieurs »)</p></fieldset>` : ''}
+      <p class="lobby-note">ou le code <b>${room}</b> (Partie réseau, « 2 joueurs et plus », « Rejoindre »)</p></fieldset>` : ''}
     <p class="lobby-note lobby-status"></p>
     <fieldset class="seats"><legend>Joueurs</legend><div class="group-seats"></div></fieldset>
     <fieldset class="lobby-chat"><legend>Discussion</legend></fieldset>

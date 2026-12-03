@@ -117,10 +117,12 @@ export function showHome(): void {
 function showNetwork(menu: HTMLElement): void {
   menu.className = 'menu';
   menu.innerHTML = `<h2>Partie réseau</h2>
-    <button data-m="friend">Héberger : jouer avec un ami</button>
-    <button data-m="join">Rejoindre un ami</button>
-    <button data-m="group">Héberger une partie à plusieurs (2 à 4, avec des IA)</button>
-    <button data-m="group-join">Rejoindre une partie à plusieurs</button>
+    <fieldset><legend>1 contre 1</legend>
+      <button data-m="friend">Héberger</button>
+      <button data-m="join">Rejoindre</button></fieldset>
+    <fieldset><legend>2 joueurs et plus</legend>
+      <button data-m="group">Héberger (jusqu'à 4, avec des IA)</button>
+      <button data-m="group-join">Rejoindre</button></fieldset>
     <div class="row"><button data-m="back">Retour</button></div>`;
   menu.onclick = (e) => {
     const m = (e.target as HTMLElement).dataset.m;
@@ -406,7 +408,7 @@ export function showLobby(menu: HTMLElement, room: string, host: boolean): void 
       <p class="lobby-note">Envoyez-lui ce lien : en l'ouvrant, il arrive ici.</p>
       <input class="net-link" readonly value="${link}">
       <div class="row"><button data-m="copy">Copier le lien</button>${'share' in navigator ? '<button data-m="share">Partager…</button>' : ''}</div>
-      <p class="lobby-note">ou le code <b>${room}</b> (menu « Rejoindre un ami »)</p></fieldset>` : ''}
+      <p class="lobby-note">ou le code <b>${room}</b> (Partie réseau, « 1 contre 1 », « Rejoindre »)</p></fieldset>` : ''}
     <p class="lobby-note lobby-status"></p>
     <fieldset class="seats"><legend>Joueurs</legend>${seat(0)}${seat(1)}</fieldset>
     <fieldset class="lobby-chat"><legend>Discussion</legend></fieldset>
