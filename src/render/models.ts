@@ -286,6 +286,13 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
  * Repaints the texture's blue team stripes in the team colour, with a faint glow. `vivid` lifts
  * dull rust-and-dust textures (Human buildings): more saturation and light, so they read on the ground.
  */
+/** No white rim: NO_RIM, and every Dieux unit (backlog 170, the user, 2026-12-03), its edge lit by a light that is
+ * nowhere in the scene, as on the Nain before them. A Meshy unit's team-coloured rim (teamSkin) stays: it is its side. */
+const noRim = (type: string): boolean => {
+  const d = DEFS[type];
+  return NO_RIM.has(type) || (!!d && d.kind === 'unit' && 'faction' in d && d.faction === 'dieux');
+};
+
 function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number): MeshStandardMaterial {
   const m = source.clone();
   const team = new Color(color);
@@ -1013,7 +1020,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
-            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, NO_RIM.has(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
+            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
@@ -1117,7 +1124,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
         const isdaris = !!d && 'faction' in d && d.faction !== 'humains'; // Isdaris and Z
         const amount = type.startsWith('minerai') || type === 'puits' ? 0 : (d?.kind === 'unit' ? 0.35 : 1) * (isdaris ? 0.15 : 1);
-        const rim = NO_RIM.has(type) ? 0 : d?.kind === 'unit' ? 0.45 : 0.22;
+        const rim = noRim(type) ? 0 : d?.kind === 'unit' ? 0.45 : 0.22;
         // The Dieux's and the Isdaris units' plain parts merged before their materials get their shader hooks (a god
         // once rigged).
         const dieux = !!d && 'faction' in d && d.faction === 'dieux';
@@ -1128,7 +1135,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
         // Bright silhouette edges on everything but mineral fields, stronger on units.
-        if (!type.startsWith('minerai') && !NO_RIM.has(type)) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, rim));
+        if (!type.startsWith('minerai') && !noRim(type)) gltf.scene.traverse((o) => o instanceof Mesh && rimLight(o.material as Material, rim));
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
         if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
         await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
