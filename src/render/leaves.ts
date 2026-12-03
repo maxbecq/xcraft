@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three';
 import { veinTime } from './models';
 
 /**
@@ -164,7 +164,7 @@ export function takeClumps(scene: Object3D, meshes: Mesh[], tint: (m: Mesh) => C
 }
 
 /** The cards: per clump three upright planes crossed round it and one lying nearly flat on top. */
-function cards(clumps: Clump[]): Mesh {
+function cards(clumps: Clump[], floor: number, glow: Color): Mesh {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [];
   const mid = clumps.reduce((s, k) => s.add(k.c), new Vector3()).divideScalar(clumps.length);
   const reach = Math.max(...clumps.map((k) => k.c.distanceTo(mid) + k.r));
@@ -217,32 +217,38 @@ function cards(clumps: Clump[]): Mesh {
   mesh.castShadow = true;
   mesh.receiveShadow = false;
   mesh.userData.noAo = true;
-  mesh.add(sparkles(clumps, mid));
+  mesh.add(sparkles(clumps, mid, floor, glow));
   return mesh;
 }
 
-let sparkle: ShaderMaterial | undefined;
+const SPARKLE = new Map<number, ShaderMaterial>();
 /**
- * The old Yggdrasill's twinkling lights (the user, 03/12: "reprendre les scintillements de l'arbre d'origine"): its
- * ether points, turquoise, now flaring one by one on the crown's outside, a few per clump. Camera-facing quads, added
- * to the light, sized in the world; render only.
+ * The old Yggdrasill's ether lights (the user, 03/12: "reprendre les scintillements de l'arbre d'origine", then: they
+ * fall). Specks come loose from the crown's outside and sink slowly to the ground like glowing pollen, drifting with
+ * the leaves' sway and a wind of their own, fading out near the ground and back in the crown. In the tree's tint.
+ * All in the shader: one mesh of camera-facing quads per tree, each quad's start and pace in its attributes; render
+ * only. Shader effects go dark on a fogged ghost (views.ts toGhost) and stay hidden while it is built (materialise.ts).
  */
-function sparkles(clumps: Clump[], mid: Vector3): Mesh {
-  const pos: number[] = [], corner: number[] = [], phase: number[] = [], idx: number[] = [];
+function sparkles(clumps: Clump[], mid: Vector3, floor: number, glow: Color): Mesh {
+  const pos: number[] = [], corner: number[] = [], life: number[] = [], drift: number[] = [], idx: number[] = [];
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const k of clumps) {
-    const out = k.c.clone().sub(mid).setY(0).normalize().add(new Vector3(0, 0.5, 0)).normalize();
-    for (let n = rnd() < 0.5 ? 1 : 2; n > 0; n--) {
-      // On the clump's outer side, where the eye and the bloom reach it.
+    const out = k.c.clone().sub(mid).setY(0).normalize().add(new Vector3(0, -0.3, 0)).normalize();
+    for (let n = rnd() < 0.4 ? 1 : 2; n > 0; n--) {
+      // Coming loose on the clump's outer, lower side, so they fall clear of the crown.
       const d = new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().add(out).normalize();
-      const q = k.c.clone().addScaledVector(d, k.r * (0.85 + rnd() * 0.3));
-      const ph = rnd() * 6.28, rate = 0.6 + rnd() * 0.9;
+      const q = k.c.clone().addScaledVector(d, k.r * (0.8 + rnd() * 0.3));
+      const seconds = 7 + rnd() * 5; // a fall
+      const offset = rnd(); // where in it this one is at time 0
+      const way = rnd() * Math.PI * 2; // its own wind
+      const reach = 0.15 + rnd() * 0.35; // how far it drifts by the ground, in model units per unit of fall
       const base = pos.length / 3;
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         pos.push(q.x, q.y, q.z);
         corner.push(a, b);
-        phase.push(ph, rate);
+        life.push(seconds, offset);
+        drift.push(Math.cos(way) * reach, Math.sin(way) * reach, rnd() * 6.28);
       }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     }
@@ -250,46 +256,58 @@ function sparkles(clumps: Clump[], mid: Vector3): Mesh {
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   g.setAttribute('aCorner', new BufferAttribute(new Float32Array(corner), 2));
-  g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 2));
+  g.setAttribute('aLife', new BufferAttribute(new Float32Array(life), 2));
+  g.setAttribute('aDrift', new BufferAttribute(new Float32Array(drift), 3));
   g.setIndex(idx);
-  g.computeBoundingSphere();
-  if (g.boundingSphere) g.boundingSphere.radius += 0.2;
-  sparkle ??= new ShaderMaterial({
-    uniforms: { veinTime },
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    toneMapped: false,
-    vertexShader: `uniform float veinTime;
-      attribute vec2 aCorner;
-      attribute vec2 aPhase;
-      varying vec2 vCorner;
-      varying float vGlow;
-      void main() {
-        // Mostly a faint point, flaring for a moment now and then.
-        float s = sin(veinTime * aPhase.y + aPhase.x);
-        vGlow = 0.18 + 1.6 * pow(max(0.0, s), 14.0);
-        vCorner = aCorner;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        float size = length(modelMatrix[0].xyz) * 0.07 * (0.7 + 0.6 * vGlow);
-        mv.xy += aCorner * size;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: `varying vec2 vCorner;
-      varying float vGlow;
-      void main() {
-        float r = length(vCorner);
-        if (r > 1.0) discard;
-        // A hot white core in a turquoise glow, and a faint cross of rays when it flares.
-        float core = exp(-r * r * 18.0);
-        float halo = exp(-r * r * 4.0) * 0.5;
-        float rays = (exp(-abs(vCorner.x) * 22.0) + exp(-abs(vCorner.y) * 22.0)) * (1.0 - r) * smoothstep(0.6, 1.4, vGlow);
-        vec3 c = vec3(0.37, 0.96, 0.89) * (halo + rays * 0.6) + vec3(0.9, 1.0, 1.0) * core;
-        gl_FragColor = vec4(c * vGlow, 1.0);
-      }`,
-  });
-  const mesh = new Mesh(g, sparkle);
+  let m = SPARKLE.get(glow.getHex());
+  if (!m) {
+    m = new ShaderMaterial({
+      uniforms: { veinTime, glow: { value: glow.clone() }, floor: { value: 0 } },
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+      vertexShader: `uniform float veinTime;
+        uniform float floor;
+        attribute vec2 aCorner;
+        attribute vec2 aLife;
+        attribute vec3 aDrift;
+        varying vec2 vCorner;
+        varying float vGlow;
+        void main() {
+          float k = fract(veinTime / aLife.x + aLife.y);
+          float fall = max(0.0, position.y - floor);
+          vec3 p = position;
+          p.y -= fall * k;
+          // Its own wind, growing as it falls, and the leaves' sway (leafMaterial), gentle.
+          p.xz += aDrift.xy * fall * k * k;
+          p.xz += vec2(sin(veinTime * 1.6 + aDrift.z), cos(veinTime * 1.25 + aDrift.z * 1.7)) * 0.12 * smoothstep(0.0, 0.15, k);
+          // Lit as it comes loose, out near the ground; a faint shimmer on the way down.
+          float h = p.y - floor;
+          vGlow = smoothstep(0.0, 0.06, k) * smoothstep(0.0, 0.6, h) * (0.75 + 0.25 * sin(veinTime * 5.0 + aDrift.z * 9.0));
+          vCorner = aCorner;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          mv.xy += aCorner * length(modelMatrix[0].xyz) * 0.08;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `uniform vec3 glow;
+        varying vec2 vCorner;
+        varying float vGlow;
+        void main() {
+          float r = length(vCorner);
+          if (r > 1.0 || vGlow <= 0.0) discard;
+          float core = exp(-r * r * 16.0);
+          float halo = exp(-r * r * 4.0) * 0.55;
+          gl_FragColor = vec4((glow * halo + mix(glow, vec3(1.0), 0.7) * core) * vGlow * 1.9, 1.0);
+        }`,
+    });
+    SPARKLE.set(glow.getHex(), m);
+  }
+  const mesh = new Mesh(g, m);
+  // The ground under this tree, in its own space (uniforms are shared per tint, so set before each draw).
+  mesh.onBeforeRender = () => void (m.uniforms.floor.value = floor);
   mesh.name = 'fx_sparkles';
+  mesh.frustumCulled = false; // placed by its shader, down to the ground
   mesh.userData.noPick = true;
   mesh.userData.noShadow = true;
   mesh.userData.noAo = true;
@@ -313,14 +331,15 @@ export function plantedLeaves(scene: Object3D): void {
     box.max = Math.max(box.max, b.max.y);
   }
   const clumps = takeClumps(scene, meshes, () => GOLD, box.min + (box.max - box.min) * 0.55);
-  if (clumps.length) scene.add(cards(clumps));
+  if (clumps.length) scene.add(cards(clumps, box.min, new Color(0xffc850)));
 }
 
 /** The Blender Branche and Protecteur (tools/blender/dieux/buildings.py tree()): their leaf balls, not the hanging strands. */
 export function blenderLeaves(scene: Object3D): Mesh | undefined {
   const meshes: Mesh[] = [];
   scene.traverse((o) => o instanceof Mesh && TINTS[(o.material as MeshStandardMaterial).name] && meshes.push(o));
+  const floor = new Box3().setFromObject(scene).min.y;
   const clumps = takeClumps(scene, meshes, (o) => TINTS[(o.material as MeshStandardMaterial).name]);
   // Added by the caller once the model's own weathering and rim are on: they would dust the shared leaves pale.
-  return clumps.length ? cards(clumps) : undefined;
+  return clumps.length ? cards(clumps, floor, new Color(0x8ff5d0)) : undefined;
 }
