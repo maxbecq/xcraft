@@ -283,17 +283,48 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
  * (`glow`), their edge brightened in their own colour (`halo`), no white or team line.
  */
 const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.4, 0.25, 0.6], elembase: [0.5, 0, 0.35], fantome: [0.4, 0.15, 0.5] };
-function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number, number]): void {
+/**
+ * Matter that moves within (the user, 03/12): the fire Élémentaire's flames licking up its body and flickering, the
+ * water one's current flowing down through it with light rippling on it, so it no longer reads as the air one. In the
+ * model's own space (its quantized span, about -1..1), on the shared veinTime clock.
+ */
+const ETHER_FLOW: Record<string, string> = {
+  elementaire: `{
+          vec3 p = vEPos;
+          float t = veinTime;
+          float lick = sin(p.y * 9.0 - t * 7.0 + sin(p.x * 6.0 + t * 1.7) * 2.0 + sin(p.z * 5.0 - t * 1.3) * 1.5);
+          float flame = smoothstep(0.35, 1.0, lick) * (0.6 + 0.4 * sin(p.x * 13.0 + p.z * 11.0 + t * 3.0));
+          float flicker = 0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3 + 1.0);
+          gl_FragColor.rgb = gl_FragColor.rgb * flicker + vec3(1.0, 0.55, 0.12) * flame * 0.55;
+          gl_FragColor.a = min(1.0, gl_FragColor.a + flame * 0.25);
+        }`,
+  elemeau: `{
+          vec3 p = vEPos;
+          float t = veinTime;
+          float stream = sin(p.y * 11.0 + t * 3.2 + sin(p.x * 7.0 + p.z * 5.0) * 1.8);
+          float ripple = pow(0.5 + 0.5 * sin(p.y * 16.0 + t * 4.0 + sin(p.x * 9.0 - t * 1.4 + p.z * 6.0) * 2.4), 6.0);
+          gl_FragColor.rgb *= 0.88 + 0.12 * stream;
+          gl_FragColor.rgb += vec3(0.55, 0.85, 1.0) * ripple * 0.45;
+          gl_FragColor.a = min(1.0, gl_FragColor.a + ripple * 0.2);
+        }`,
+};
+function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number, number], flow = ''): void {
   m.transparent = true;
   m.emissiveMap = m.map;
   m.emissive.set(0xffffff);
   m.emissiveIntensity = glow;
   const key = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${key}ether${core}-${halo}`;
+  m.customProgramCacheKey = () => `${key}ether${core}-${halo}${flow ? 'flow' + flow.length : ''}`;
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev.call(m, shader, r);
+    if (flow) {
+      shader.uniforms.veinTime = veinTime;
+      shader.vertexShader = `varying vec3 vEPos;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEPos = position;');
+      shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vEPos;\n${shader.fragmentShader}`;
+    }
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        ${flow}
         {
           vec3 eView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
           float eEdge = pow(1.0 - clamp(abs(dot(normalize(vNormal), eView)), 0.0, 1.0), 2.0);
@@ -1341,7 +1372,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             // Drone's bin floor, made it the whole model's skin).
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
-            if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type]));
+            if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();

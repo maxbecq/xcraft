@@ -2839,11 +2839,16 @@ const LIFT: Record<string, number> = { fantome: 0.25 };
 interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number }
 const STRIKES: Record<string, Strike> = {
   // The double axe in both hands, raised over the head and brought down hard on the foe.
-  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0, out: 0.45 },
+  // both fists closing on the haft (out < 0: the arms in): the axe, whole on arm 1, raised high and brought down
+  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0, out: -0.5 },
   // Great fists, one then the other, the torso swinging behind each.
-  immortel: { arms: [0, 1], up: -1.9, down: 0.35, lean: 0.25, twist: 0.5, alternate: true },
+  // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
+  immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },
   // A clean sword cut, high to low across the body.
   fantome: { arms: [1], up: -2.1, down: 0.6, lean: 0.2, twist: 0.6, out: -0.45 },
+  // straight punches, fists in turn: the arm drawn back, then thrust level at the foe (the user, 03/12)
+  elembase: { arms: [0, 1], up: 0.6, down: -1.5, lean: 0.2, twist: 0.55, alternate: true },
+  elemterre: { arms: [0, 1], up: 0.5, down: -1.4, lean: 0.3, twist: 0.4, alternate: true },
 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
