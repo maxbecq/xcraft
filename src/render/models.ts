@@ -265,7 +265,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'discobole', 'droneprotecteur'];
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
-const NO_TEAM_RIM = new Set(['mastodonte']);
+// Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,

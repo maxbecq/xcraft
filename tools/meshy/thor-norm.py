@@ -27,6 +27,11 @@ for img in bpy.data.images:
     w, h = img.size
     px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
     r, g, b = px[:, 0], px[:, 1], px[:, 2]
+    # The hull's pale blue edge line, kept pale blue but out of teamSkin's mask (b - max(1.5 r, g) at most 0, in linear colour): it took
+    # the team colour (the user, 03/12).
+    edge = (b > 0.45) & (b > r + 0.12) & (b >= g)
+    px[edge, 0], px[edge, 1] = 0.86 * b[edge], 0.92 * b[edge]  # 1.5 r >= b once linear (0.86^2.2 = 0.72)
+    print("edge texels", int(edge.sum()))
     # The hull's dark navy (hammer head and shaft) read as team paint: brought to a neutral dark slate.
     navy = (np.maximum(np.maximum(r, g), b) < 0.4) & (b > r) & (b > g)
     px[navy, 2] = np.maximum(r[navy], g[navy]) * 1.08
@@ -56,7 +61,7 @@ for x in parts:
     cy = sum(ys) / len(ys)
     # Dark and on the hammer's side, not behind (the cape, repainted blue, is dark too but hangs at y > 0.2); or a thin
     # tall part there (the shaft's gold band).
-    if cx < -0.45 and ((cy < 0.25 and lum < 0.3) or (max(xs) - min(xs) < 0.35 and max(zs) - min(zs) > 2)):
+    if cx < -0.45 and ((cy < 0.25 and lum < 0.36) or (max(xs) - min(xs) < 0.35 and max(zs) - min(zs) > 2)):
         ham.append(x); print("  -> hammer", x.name)
 bpy.ops.object.select_all(action="DESELECT")
 body = [x for x in parts if x not in ham]
