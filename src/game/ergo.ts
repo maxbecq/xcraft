@@ -3,7 +3,7 @@
  * the placement's reason and reach, the sub-group tabs and the idle workers. The interface's wiring is in hud-ergo.ts.
  * Nothing here changes the simulation: it only reads the world.
  */
-import { type BuildingDef, DEFS, HQ_TYPES, type UnitDef } from '../data';
+import { type BuildingDef, DEFS, HQ_MINERAL_GAP, HQ_TYPES, type UnitDef } from '../data';
 import { FP, dist } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 
@@ -88,7 +88,7 @@ export function whyNot(world: World, type: string, tx: number, ty: number, playe
   }
   if (def.needsPower && !world.powered(player, cx, cy)) return def.faction === 'z' ? 'Hors du creep' : 'Pas de courant : hors d’un champ d’énergie';
   if (def.power && !def.dropoff && def.faction !== 'z' && !world.powerNetwork(player).some((b) => dist(b.x, b.y, cx, cy) <= (def.power! + (b.def as BuildingDef).power!) * FP)) return 'Trop loin du réseau d’énergie';
-  if (HQ_TYPES.includes(type) && world.nearMinerals(tx, ty, def.size)) return 'Minerai trop proche (3 cases au moins)';
+  if ((HQ_TYPES.includes(type) || def.dropoff) && world.nearMinerals(tx, ty, def.size)) return `Minerai trop proche (${HQ_MINERAL_GAP} cases au moins)`;
   const g = world.grid;
   let level = -2;
   for (let y = ty; y < ty + def.size; y++) {

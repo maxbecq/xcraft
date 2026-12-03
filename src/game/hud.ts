@@ -278,6 +278,14 @@ export class Hud {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
       const b = buttonOf(this, el);
       if (!b || !el) return;
+      // Right click on a spell that can go on its own: on or off (équilibreur 03/12), not cast.
+      if (e.button === 2 && b.toggle) {
+        if (!this.spectator) {
+          this.audio.play('click');
+          b.toggle();
+        }
+        return;
+      }
       if (e.pointerType !== 'touch') return pressButton(this, b);
       hold(el, () => pressButton(this, b));
     });

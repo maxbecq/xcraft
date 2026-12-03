@@ -521,6 +521,13 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   return true;
 }
 
+/** Zone spells do not add up (équilibreur 03/12): what one of them hurt in the last second, no other hurts again. */
+export function zoneFree(this: World, t: Entity): boolean {
+  if (this.tick - t.zoneHit < ticks(1)) return false;
+  t.zoneHit = this.tick;
+  return true;
+}
+
 /** The toxic clouds hurt the units in them, allies too, once a second; a spent cloud goes. A Pluie de feu's waves too. */
 export function poisonClouds(this: World): void {
   for (const r of this.rains) {
@@ -528,7 +535,10 @@ export function poisonClouds(this: World): void {
     for (const t of [...this.entities.values()]) {
       if (t.hp <= 0 || t.inside || t.def.kind === 'resource') continue;
       // A unit by its centre, as the spell always reached (Codex, 2026-11-26), a building by its footprint.
-      if (t.def.kind === 'unit' ? dist(t.x, t.y, r.x, r.y) <= r.r : dist(t.x, t.y, r.x, r.y) <= r.r + ((t.def as BuildingDef).size * FP) / 2) this.hurt(t, t.def.kind === 'unit' ? r.damage : idiv(r.damage * r.building, 100));
+      if (t.def.kind === 'unit' ? dist(t.x, t.y, r.x, r.y) <= r.r : dist(t.x, t.y, r.x, r.y) <= r.r + ((t.def as BuildingDef).size * FP) / 2) {
+        if (!this.zoneFree(t)) continue;
+        this.hurt(t, t.def.kind === 'unit' ? r.damage : idiv(r.damage * r.building, 100));
+      }
     }
     this.casts.push({ kind: 'pluiedefeu', x: r.x, y: r.y });
     r.hits--;
@@ -538,7 +548,7 @@ export function poisonClouds(this: World): void {
   for (const c of this.clouds) {
     if (c.next > this.tick) continue;
     // Allies and enemies alike (the balancer, 2026-11-22).
-    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius) this.hurt(t, c.damage);
+    for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) this.hurt(t, c.damage);
     c.hits--;
     c.next = this.tick + ticks(1);
   }

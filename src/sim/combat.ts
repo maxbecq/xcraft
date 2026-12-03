@@ -185,6 +185,15 @@ export function ascend(this: World, g: Entity): void {
  */
 export function pulse(this: World, e: Entity): void {
   const U = BALANCE.rules.upgrades;
+  // Peau de roc on its own (équilibreur 03/12): on an ally just attacked by an enemy, in the Soigneur's sight, as a
+  // heal would go; never else. It does not walk for it: only one within the spell's reach.
+  if (e.autoSkin && e.hp > 0 && !e.inside && this.ready(e, 'peauderoc')) {
+    const reach = Math.min(toFp((e.def as UnitDef).sight), toFp(spell('peauderoc', e.lvl).range ?? 0));
+    const t = [...this.entities.values()]
+      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
+      .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
+    if (t) this.castAt(e, 'peauderoc', t.x, t.y);
+  }
   // Biological only (équilibreur 26/11): no machine, nor a Golem, Titan or Sphinx in stone (massive mechanical).
   const living = (t: Entity) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && clsOf(t) !== 'MM';
   if (e.type === 'osiris' || (e.type === 'immortel' && this.level(e.owner, 'auraputride'))) {

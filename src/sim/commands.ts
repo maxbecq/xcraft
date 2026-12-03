@@ -372,6 +372,15 @@ export function apply(this: World, c: Command): void {
         for (const e of mine) if ((e.def as BuildingDef).shieldCharge) e.autoOff = !e.autoOff;
         return;
       }
+      // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
+      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation') {
+        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : 'reanimation';
+        const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes(spell));
+        // All on if any is off, else all off (the button shows one state for the group).
+        const on = c.name === 'autopeauderoc' ? able.some((e) => !e.autoSkin) : able.some((e) => !e.autoRaise);
+        for (const e of able) if (c.name === 'autopeauderoc') e.autoSkin = on; else e.autoRaise = on;
+        return;
+      }
       // Replays recorded before the Walkyrie had her own Camouflage: hers under the old name.
       if (c.name === 'camouflage' && mine.some((e) => e.type === 'walkyrie')) {
         const ids = mine.filter((e) => e.type === 'walkyrie').map((e) => e.id);

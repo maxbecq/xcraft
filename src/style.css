@@ -82,6 +82,8 @@ body.touch .minimap { -webkit-touch-callout: none; -webkit-user-select: none; us
 .cmd:is(:hover, .vhover) { background: linear-gradient(#625641, #3a3228); border-color: var(--amber); }
 .cmd:active { transform: translateY(1px); }
 .cmd.off { filter: grayscale(0.9) brightness(0.65); }
+/* A passive effect (équilibreur 03/12): not greyed, its frame a little thicker. */
+.cmd.passive { border-width: 2px; padding: 1px; cursor: help; }
 /* An ability going on its own (autocast, the balancer 2026-11-22): a gold light running round the button, as Warcraft III does. */
 .cmd.autocast::after { content: ''; position: absolute; inset: -2px; padding: 2px; border-radius: inherit; pointer-events: none; background: conic-gradient(from var(--auto-turn, 0deg), #ffe08a 0 14%, transparent 14% 50%, #ffe08a 50% 64%, transparent 64%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: autocast-turn 2.4s linear infinite; }
 @property --auto-turn { syntax: '<angle>'; inherits: false; initial-value: 0deg; }

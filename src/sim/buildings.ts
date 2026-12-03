@@ -26,8 +26,9 @@ export function canPlace(this: World, type: string, tx: number, ty: number, play
   // An emitter must join the network: its zone has to touch the zone of a linked power building.
   // (Not a Z Pod: each creep stands by itself.)
   if (def.power && !def.dropoff && def.faction !== 'z' && player >= 0 && !this.powerNetwork(player).some((b) => dist(b.x, b.y, cx, cy) <= (def.power! + (b.def as BuildingDef).power!) * FP)) return false;
-  // A main building (the balancer, 2026-11-22): not within 3 tiles of a mineral field.
-  if (HQ_TYPES.includes(type) && this.nearMinerals(tx, ty, def.size)) return false;
+  // A main building (the balancer, 2026-11-22), any harvesting one (équilibreur 03/12: the Antre too): not within
+  // HQ_MINERAL_GAP tiles of a mineral field.
+  if ((HQ_TYPES.includes(type) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return false;
   let level = -2;
   for (let y = ty; y < ty + def.size; y++) {
     for (let x = tx; x < tx + def.size; x++) {
@@ -70,7 +71,7 @@ export function underCliff(this: World, tx: number, ty: number, size: number, le
 export function misplaced(this: World, def: BuildingDef, tx: number, ty: number, player: number): string {
   const level = this.grid.flatLevel(tx, ty);
   if (level >= 0 && !def.energyRate && this.underCliff(tx, ty, def.size, level)) return 'Trop près de la falaise.';
-  if (HQ_TYPES.some((t) => DEFS[t] === def) && this.nearMinerals(tx, ty, def.size)) return 'Trop près d’un gisement de minerai (3 cases au moins).';
+  if ((HQ_TYPES.some((t) => DEFS[t] === def) || def.dropoff) && this.nearMinerals(tx, ty, def.size)) return `Trop près d’un gisement de minerai (${HQ_MINERAL_GAP} cases au moins).`;
   if (!def.needsPower || this.powered(player, tx * FP + (def.size * FP) / 2, ty * FP + (def.size * FP) / 2)) return 'Emplacement invalide.';
   return def.faction === 'z' ? 'Hors du creep.' : "Hors d'un champ d'énergie.";
 }
@@ -213,7 +214,8 @@ export function repairOnCreep(this: World): void {
         const ab = ABILITIES.vacarme;
         for (const o of this.entities.values()) {
           if (o.def.kind !== 'unit' || o.hp <= 0 || o.inside || (o.def as UnitDef).mechanical || dist(o.x, o.y, u.x, u.y) > toFp(ab.radius!)) continue;
-          o.hp -= ab.damage!;
+          // Not again under another zone spell this second (équilibreur 03/12); it still cannot attack.
+          if (this.zoneFree(o)) o.hp -= ab.damage!;
           o.frozen = Math.max(o.frozen, ticks(1) + 1);
         }
       }

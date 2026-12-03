@@ -21,7 +21,7 @@ const raw = () => ({
   terrain: [],
   bases: [
     { start: true, hq: [10, 10], minerals: [[6, 6], [7, 6], [8, 6]], wells: [[16, 6]] },
-    { hq: [24, 24], minerals: [[22, 30], [23, 30]], wells: [] },
+    { hq: [24, 23], minerals: [[22, 30], [23, 30]], wells: [] },
   ],
   seats: [
     { race: 'z', minerals: 1000, energy: 300, forbid: ['tourelle', 'centrek'] },

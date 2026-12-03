@@ -17,7 +17,7 @@ function map(t: Partial<Triggers>): MapFile {
     format: 1, id: 'scenario', name: 'Scénario', size: 64, players: [2], symmetry: 'rot180', biome: 'desert', terrain: [],
     bases: [
       { start: true, hq: [10, 10], minerals: [[6, 6], [7, 6], [8, 6]], wells: [[16, 6]] },
-      { hq: [24, 24], minerals: [[22, 30], [23, 30]], wells: [] },
+      { hq: [24, 23], minerals: [[22, 30], [23, 30]], wells: [] },
     ],
     triggers: { regions: [{ id: 'centre', rect: [30, 40, 4, 4] }, { id: 'nid', rect: [40, 20, 3, 3] }], vars: [{ id: 'n', value: 0 }], triggers: [], ...t },
   });
