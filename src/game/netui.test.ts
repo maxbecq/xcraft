@@ -86,5 +86,13 @@ describe('the other side ended and left first (Fable 03/12)', () => {
     g.showNet('left', "L'adversaire a quitté la partie.");
     expect(g.netOver).toBe(false);
     expect(g.banner.innerHTML).not.toContain('abandon');
+    // Ours ends too: the rematch button says the other side is gone.
+    const button = { disabled: false, textContent: '' };
+    vi.stubGlobal('document', { ...document, querySelector: () => button });
+    (g as unknown as { world: { winner: number } }).world.winner = 1;
+    g.netStarted = true;
+    g.watchNet();
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe('Adversaire parti');
   });
 });

@@ -811,6 +811,28 @@ describe('fingerprints that must get through (backlog 151)', () => {
     expect(far.desync).toBeNull();
   });
 
+  it('a page holding back its orders, pinging, cannot claim a win by forfeit; a real freeze of ours still loses (Fable 03/12)', () => {
+    let now = 0;
+    const held = new Lockstep(0, () => {}, () => now);
+    held.step(START, []); // its orders for the next tick never come
+    for (; now <= 40_000; now += 250) held.poll();
+    held.receive({ bye: 1, won: 1 });
+    expect(held.beaten).toBe(false);
+    now = 0;
+    const frozen = new Lockstep(0, () => {}, () => now);
+    frozen.step(START, []);
+    frozen.poll();
+    now = 61_000; // the page held up a minute: the first watch back comes with the goodbye
+    frozen.poll();
+    frozen.receive({ bye: 1, won: 1 });
+    expect(frozen.beaten).toBe(true);
+    // Before any tick of ours (a host long in its waiting room): never believed.
+    const early = new Lockstep(0, () => {}, () => now);
+    now += 61_000;
+    early.receive({ bye: 1, won: 1 });
+    expect(early.beaten).toBe(false);
+  });
+
   it('a page losing cannot claim a win by forfeit while our side plays on (Fable 03/12)', () => {
     let now = 0;
     const lock = new Lockstep(0, () => {}, () => now);

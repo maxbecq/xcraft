@@ -27,6 +27,8 @@ export class NetGame {
   rematchAsked = false;
   /** The other side gone after the end: no rematch. */
   private gone = false;
+  /** It left once its match ended, ours still behind: no rematch once ours ends too. */
+  private goneFirst = false;
   /** The network game's own clock (it steps the match in a background tab and watches the other side), stopped at the end. */
   stopNetClock: (() => void) | undefined;
   private warned = '';
@@ -60,7 +62,7 @@ export class NetGame {
     else if (UNKNOWN) this.showNet('error', 'Carte ou planète inconnue de cette version du jeu : rechargez la page (tous les deux).');
     else if (this.net) this.showNet(PLAYER === 0 ? 'waiting' : 'connecting');
     // Leaving the page tells the other side at once, rather than after the silence timeout.
-    window.addEventListener('pagehide', () => this.link?.leave());
+    window.addEventListener('pagehide', () => this.link?.leave(false, true));
   }
 
   showNet(status: NetStatus, detail?: string): void {
@@ -81,7 +83,10 @@ export class NetGame {
     if (status === 'left' && this.net?.desync != null) return this.endDesync();
     // Its game ended and it left; ours, behind (a background tab), has yet to reach that tick: played up to it, the
     // outcome is ours to see (or the games differ), never a win by forfeit.
-    if (status === 'left' && this.net?.theirEnded && this.world.winner === null) return void this.link?.lost();
+    if (status === 'left' && this.net?.theirEnded && this.world.winner === null) {
+      this.goneFirst = true;
+      return void this.link?.lost();
+    }
     // Its page took ours as gone (ours held up a minute, a freeze): its win by forfeit, never ours too.
     if (status === 'left' && this.net?.beaten && this.world.winner === null) return this.endNet('Défaite par abandon', "Votre partie ne répondait plus : l'adversaire a gagné par abandon.");
     if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) return this.rematch(status, detail);
@@ -137,6 +142,10 @@ export class NetGame {
     // Known while waiting for the other side's orders (main says it after a step): said now, not as a cut or a forfeit.
     if (this.net.desync != null) return this.endDesync();
     if (this.world.winner !== null) {
+      if (this.goneFirst && !this.gone) {
+        this.gone = true;
+        return this.rematch('left');
+      }
       // A side that closed its page without a word (a crash, a lost network) is only seen as a cut that lasts.
       if (this.cutSince && !this.gone && performance.now() - this.cutSince > GONE_AFTER_END_MS) {
         this.gone = true;

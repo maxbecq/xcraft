@@ -74,9 +74,10 @@ export class Lockstep {
   private end: number | null = null;
   private endSum = 0;
   private theirEnd: number | null = null;
-  /** The last tick run, and when. */
+  /** The last tick run, and when (or when we last waited, awake, for the other side's orders: not ours to give). */
   private ran = -1;
   private stepped: number;
+  private polled = -Infinity;
 
   /** `player`: 0 hosts the room, 1 joins it. */
   constructor(
@@ -142,7 +143,7 @@ export class Lockstep {
     } else if (m.bye === 1) {
       this.left = true;
       // Believed only when our side has indeed run nothing for a long while: a page losing cannot claim it at will.
-      if (m.won === 1 && this.now() - this.stepped > FORFEIT_MS / 2) this.beaten = true;
+      if (m.won === 1 && this.ran >= 0 && this.now() - this.stepped > FORFEIT_MS / 2) this.beaten = true;
       // It saw the games differ, maybe alone (our fingerprint to it lost): so do we, at a tick within reach.
       if (int(m.d) && m.d >= 0 && m.d <= this.next + WINDOW) this.desync ??= m.d;
     }
@@ -264,6 +265,10 @@ export class Lockstep {
   /** Called often (a few times a second at least): pings every second, sends again what seems lost. */
   poll(): void {
     const now = this.now();
+    // Awake (no gap since the last watch: never the first one back from a freeze) and waiting on their orders: our
+    // side is not the one holding the match up.
+    if (this.ran >= 0 && !this.ready(this.ran + 1) && now - this.polled < 2000) this.stepped = now;
+    this.polled = now;
     if (now - this.pinged >= 1000) {
       this.pinged = now;
       this.pings.push(now);
@@ -406,7 +411,7 @@ const FIND_MS = 60_000;
  * takes the same guest back, the guest calls again; the orders lost meanwhile are sent again. `onStatus` hears every
  * change; 'left' (the other side quit, or another page took its place) and 'error' are final.
  */
-export function connect(player: number, room: string, onStatus: (s: NetStatus, detail?: string) => void): { lock: Lockstep; leave: (forfeit?: boolean) => void; again: () => void; lost: () => void; say: (text: string, to: ChatTo) => boolean; onSay: (from: number, text: string, to: ChatTo) => void } {
+export function connect(player: number, room: string, onStatus: (s: NetStatus, detail?: string) => void): { lock: Lockstep; leave: (forfeit?: boolean, final?: boolean) => void; again: () => void; lost: () => void; say: (text: string, to: ChatTo) => boolean; onSay: (from: number, text: string, to: ChatTo) => void } {
   let conn: DataConnection | null = null;
   const lock = new Lockstep(player, (m) => {
     sendOn(conn, m);
@@ -630,7 +635,8 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
     /** The other side is gone after the end: whatever comes later starts no rematch. */
     lost: () => again.lost(),
     /** `forfeit`: the other side is taken as gone, this side wins; told so, it does not claim the win too. */
-    leave: (forfeit = false) => {
+    /** `final`: the page is going (pagehide): nothing can be held for later. */
+    leave: (forfeit = false, final = false) => {
       if (going) sendOn(conn, { goOk: 1 } satisfies Message);
       // The host leaving while its room waits for the guest's answer: no rematch, the guest stays (never alone there).
       else if (rematchRoom) sendOn(conn, { nogo: 1 } satisfies Message);
@@ -639,7 +645,7 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       // Not to a side that has already gone: its channel is closing.
       if (status !== 'left') sendOn(conn, bye);
       // A desync must be known on both sides: the link is kept a while, should it have been cut, to say it again.
-      if (lock.desync !== null && status !== 'left' && !owed) {
+      if (lock.desync !== null && status !== 'left' && !owed && !final) {
         owed = bye;
         return void setTimeout(finish, OWED_MS);
       }
