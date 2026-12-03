@@ -26,7 +26,7 @@ h1 { font: 700 38px/1.1 'Cinzel', serif; letter-spacing: 0.06em; margin: 0 0 10p
 </head>
 <body>
 <h1>Refonte de l'interface mobile · maquettes</h1>
-<div class="chapeau"><b>Version 3 (03/12), validée</b> : construction plein écran translucide par défaut ; bulle de commandes au-dessus du bâtiment dans les deux orientations ; plus de menu circulaire ni d'arbre technologique en tactile. Spécification : tools/maquettes-mobile/DECISIONS.md.<br>Base choisie : <b>plus de console en bas.</b> Gardés tels quels : la fine barre du haut (ressources, population), les <b>actions rapides</b> sur le bord, côté pouce (gauche avec l'option Gaucher), la <b>minicarte</b> avec son agrandissement par appui long. Textes de 12 px au moins partout. Camp de l'exemple : Humains ; un écran Z en fin de planche.<br>Fonds : captures réelles du jeu. Icônes, pictogrammes, noms et coûts : ceux du jeu (0.9.218). Le doigt est figuré par un cercle blanc.</div>
+<div class="chapeau"><b>Version 3 (03/12), validée</b> : construction plein écran translucide par défaut ; bulle de commandes au-dessus du bâtiment dans les deux orientations ; plus de menu circulaire. Construction : liste (5) ou arbre (5b), à trancher. Spécification : tools/maquettes-mobile/DECISIONS.md.<br>Base choisie : <b>plus de console en bas.</b> Gardés tels quels : la fine barre du haut (ressources, population), les <b>actions rapides</b> sur le bord, côté pouce (gauche avec l'option Gaucher), la <b>minicarte</b> avec son agrandissement par appui long. Textes de 12 px au moins partout. Camp de l'exemple : Humains ; un écran Z en fin de planche.<br>Fonds : captures réelles du jeu. Icônes, pictogrammes, noms et coûts : ceux du jeu (0.9.218). Le doigt est figuré par un cercle blanc.</div>
 <div id="rangs"></div>
 <script>
 const RANGS = [
@@ -44,7 +44,7 @@ const RANGS = [
     'Un toucher met l\'unité en file ; le jeu choisit le bâtiment le moins occupé et le dit. Chiffre : nombre en file. Trait bleu : progression.'], 'pg'],
   ['construction', 'Construction plein écran, translucide', [
     '<b>Par défaut</b>, au toucher de « Construire ». Le fond est translucide : le jeu reste visible au travers.',
-    'Une seule liste, sans « Construction / Avancé ». Grandes entrées : image, nom, coût, durée, nombre déjà construit ; ce qui est verrouillé reste visible avec son prérequis en clair.']],
+    'Une seule liste, sans « Construction / Avancé ». Grandes entrées : image, nom, coût, durée, nombre déjà construit ; ce qui est verrouillé reste visible avec son prérequis en clair.'], 'arbre'],
 ];
 const vue = (q, cls, tag) => `<div class="vue ${cls}"><div class="tag">${tag}</div><iframe src="maquette.html?${q}" width="${cls === 'p' ? 390 : 844}" height="${cls === 'p' ? 844 : 390}"></iframe></div>`;
 let html = '';
@@ -52,6 +52,12 @@ RANGS.forEach(([e, titre, txt, extra, portraitSeul], i) => {
   html += `<div class="rang"><div class="texte"><h2><span>${i + 1}</span>${titre}</h2>${txt.map((t) => `<p>${t}</p>`).join('')}</div>
     ${vue(`e=${e}&o=p&m=d`, 'p', 'Portrait · droitier')}${extra === 'pg' ? vue(`e=${e}&o=p&m=g`, 'p', 'Portrait · gaucher') : ''}
     ${portraitSeul ? '' : `<div class="pile">${vue(`e=${e}&o=l&m=d`, 'l', 'Paysage · droitier')}${vue(`e=${e}&o=l&m=g`, 'l', 'Paysage · gaucher')}</div>`}</div>`;
+  if (extra === 'arbre') html += `<div class="rang"><div class="texte"><h2><span>5 · 5b</span>Liste ou arbre ? À trancher</h2>
+    <p><b>5 : liste.</b> Plus compacte, se lit d'un coup d'œil ; le prérequis est écrit en toutes lettres sur la carte.</p>
+    <p><b>5b : arbre.</b> Même plein écran translucide ; les cartes rangées par prérequis (en haut en portrait, à gauche en paysage), liens tracés. Constructibles en lumière, verrouillés grisés avec cadenas.</p>
+    <p>Cartes de 84 × 124 px en portrait, 170 × 60 en paysage. L'arbre humain tient en portrait ; en paysage il déborde : il défile de côté (barre en bas, fondu au bord) et se pince pour zoomer.</p></div>
+    ${vue('e=construction&o=p&m=d', 'p', '5 · liste')}${vue('e=arbre&o=p&m=d', 'p', '5b · arbre')}
+    <div class="pile">${vue('e=construction&o=l&m=d', 'l', '5 · liste, paysage')}${vue('e=arbre&o=l&m=d', 'l', '5b · arbre, paysage')}</div></div>`;
   if (extra === 'haut') html += `<div class="rang"><div class="texte"><h2><span>2 bis</span>Bâtiment en haut de l'écran</h2><p>Proposition pour garder la bulle au-dessus en paysage : si elle n'a pas la place, <b>la caméra glisse vers le bas</b>, juste assez (ici 29 px), puis la bulle s'ouvre.</p><p>Le glissement est court et ne se fait qu'au toucher d'un bâtiment collé au haut de l'écran.</p></div>
     <div class="pile" style="flex-direction:row;gap:22px">${vue('e=commande&o=l&m=d&haut=avant', 'l', 'Avant : la bulle sortirait')}${vue('e=commande&o=l&m=d&haut=apres', 'l', 'Après : caméra glissée')}</div></div>`;
 });

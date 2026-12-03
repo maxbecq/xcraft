@@ -2,7 +2,7 @@
 <!--
   Maquettes de la refonte de l'interface mobile (décembre 2026). Hors du jeu : rien ici n'est chargé par le HUD.
   Une page, paramétrée par l'adresse :
-    ?e=selection|commande|ouvrier|production|construction
+    ?e=selection|commande|ouvrier|production|construction|arbre
     &o=p (portrait 390×844) | l (paysage 844×390)
     &m=d (droitier) | g (gaucher)
     &camp=humains | z
@@ -156,6 +156,32 @@ html, body { margin: 0; overflow: hidden; background: #000; }
 .carte.off .ico img { filter: grayscale(1) brightness(0.5); }
 .carte.off .n, .carte.off .c { opacity: 0.55; }
 
+
+/* Construction en arbre (5b) : les mêmes cartes, rangées par prérequis, liens tracés. */
+.arbre5 { position: absolute; z-index: 36; }
+.arbre5 svg { position: absolute; left: 0; top: 0; overflow: visible; }
+.arbre5 svg path { fill: none; stroke: rgba(190, 225, 255, 0.6); stroke-width: 2; }
+.arbre5 svg path.ou { stroke-dasharray: 5 4; }
+.arbre5 svg path.mort { stroke: rgba(190, 225, 255, 0.25); }
+.nc { position: absolute; display: flex; align-items: center; text-align: center; padding: 6px; }
+.p .nc { flex-direction: column; gap: 3px; }
+.l .nc { gap: 8px; text-align: left; }
+.nc img { width: var(--ci); height: var(--ci); object-fit: contain; flex: none; filter: drop-shadow(0 0 4px rgba(160, 215, 255, 0.4)); }
+.nc .n { font: 700 14px/1.05 var(--ui); color: var(--lite); }
+.nc .c { font: 700 13px/1 var(--ui); color: var(--ice); margin-top: 2px; white-space: nowrap; }
+.nc .c i { font-style: normal; color: #ffe08a; }
+.nc .x { position: absolute; top: 4px; right: 6px; font: 700 13px/1 var(--ui); color: #6fe3b0; }
+.nc .ev { font: 600 12px/1 var(--ui); color: var(--warn); }
+.nc.dispo { background: linear-gradient(180deg, rgba(52, 72, 94, 0.92), rgba(16, 26, 38, 0.92)); box-shadow: inset 0 0 0 1px var(--lite), inset 0 0 18px rgba(160, 215, 255, 0.35), 0 0 14px rgba(160, 215, 255, 0.35); }
+.nc.fait { background: linear-gradient(180deg, rgba(38, 46, 56, 0.78), rgba(9, 11, 14, 0.82)); }
+.nc.off { background: rgba(10, 12, 15, 0.72); }
+.nc.off img { filter: grayscale(1) brightness(0.45); }
+.nc.off .n, .nc.off .c { opacity: 0.55; }
+.nc .verrou { position: absolute; top: 5px; left: 6px; width: 18px; height: 18px; fill: var(--warn); filter: drop-shadow(0 0 2px #000); }
+.defile { position: absolute; z-index: 37; height: 4px; border-radius: 2px; background: rgba(190, 225, 255, 0.18); }
+.defile > div { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--lite); }
+.fondu { position: absolute; z-index: 37; top: 0; bottom: 0; width: 60px; background: linear-gradient(90deg, transparent, rgba(4, 6, 9, 0.85)); pointer-events: none; }
+.indice { display: inline-flex; align-items: center; gap: 6px; font: 600 12px/1 var(--ui); color: var(--ice); border: 1px solid rgba(190, 225, 255, 0.35); padding: 5px 8px; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -192,7 +218,7 @@ const U = {
   serf: ['Serf', 100, 0, 20], auxiliaire: ['Auxiliaire', 100, 0, 22], legionnaire: ['Légionnaire-scieur', 100, 0, 22],
   soigneur: ['Soigneur', 125, 100, 30], phalangiste: ['Phalangiste', 225, 150, 35], belluaire: ['Belluaire', 200, 175, 35],
   alchimiste: ['Alchimiste', 250, 250, 40], casernevolante: ['Caserne volante', 150, 150, 40],
-  conseil: ['Conseil des Échevins', 1000, 0, 120], grenier: ['Grenier', 200, 0, 30], mine: ['Mine', 200, 0, 30],
+  conseil: ['Conseil des Échevins', 1000, 0, 120], grandconseil: ['Grand Conseil', 500, 0, 60], grenier: ['Grenier', 200, 0, 30], mine: ['Mine', 200, 0, 30],
   caserne: ['Caserne', 350, 0, 60], forge: ['Forge', 400, 0, 50], alchimisterie: ['Alchimisterie', 300, 150, 60],
   fortin: ['Fortin', 200, 0, 25], tour: ['Tour alchimistique', 200, 0, 25], metallurgie: ['Métallurgie', 500, 300, 60],
   creaturium: ['Créaturium', 400, 400, 60], marche: ['Marché', 250, 250, 45],
@@ -340,6 +366,54 @@ if (E === 'ouvrier') {
   }
 }
 
+if (E === 'arbre') {
+  // 5b : le même plein écran translucide, les bâtiments rangés en arbre (prérequis en haut en portrait, à gauche en
+  // paysage). Constructibles en lumière, verrouillés grisés avec cadenas, construits avec leur nombre.
+  const N = [
+    ['conseil', 0, 'fait', 'x1'], ['grenier', 1, 'dispo', 'x2'], ['mine', 1, 'dispo', 'x1'], ['caserne', 1, 'dispo', 'x2'],
+    ['forge', 2, 'dispo'], ['alchimisterie', 2, 'dispo'], ['fortin', 2, 'dispo'], ['grandconseil', 2, 'off', 'ev'],
+    ['tour', 3, 'off'], ['metallurgie', 3, 'off'], ['creaturium', 3, 'off'], ['marche', 3, 'off'],
+  ];
+  const L = [['conseil', 'grenier'], ['conseil', 'mine'], ['conseil', 'caserne'], ['caserne', 'forge'], ['caserne', 'alchimisterie'], ['caserne', 'fortin'],
+    ['caserne', 'grandconseil', 'ou'], ['forge', 'tour'], ['alchimisterie', 'tour', 'ou'], ['forge', 'metallurgie'], ['alchimisterie', 'creaturium'], ['grandconseil', 'marche', 'mort']];
+  const left = P ? 12 : SAFE.left + 2, right = P ? 12 : SAFE.right + 2;
+  const top = P ? SAFE.top + 92 : SAFE.top + 74;
+  // Portrait : rangées de cartes verticales de 84 × 124 (l'arbre humain tient sans défiler).
+  // Paysage : colonnes de cartes de 170 × 60 ; la quatrième sort de l'écran, l'arbre défile de côté (ou se pince).
+  const cw = P ? 84 : 170, ch = P ? 124 : 60, ci = P ? 50 : 42, gx = P ? 10 : 46, gy = P ? 34 : 10;
+  const pos = {};
+  for (let r = 0; r < 4; r++) {
+    const row = N.filter((n) => n[1] === r);
+    row.forEach((n, i) => {
+      if (P) { const w = row.length * cw + (row.length - 1) * gx; pos[n[0]] = [(W - left - right - w) / 2 + i * (cw + gx), r * (ch + gy)]; }
+      else { const h = row.length * ch + (row.length - 1) * gy; pos[n[0]] = [r * (cw + gx), (H - top - SAFE.bottom - 16 - h) / 2 + i * (ch + gy)]; }
+    });
+  }
+  const tw = P ? W - left - right : 4 * cw + 3 * gx, th = P ? 4 * ch + 3 * gy : H - top - SAFE.bottom - 16;
+  // Deux parents vers la même rangée : leurs liens courent à deux hauteurs, pour qu'on sache lequel mène où.
+  const DEC = { forge: -8, alchimisterie: 8 };
+  const lines = L.map(([a, b, cls]) => {
+    const [ax, ay] = pos[a], [bx, by] = pos[b], d = DEC[a] ?? 0;
+    if (P) { const x1 = ax + cw / 2, x2 = bx + cw / 2, m = by - gy / 2 + d; return `<path class="${cls ?? ''}" d="M${x1} ${ay + ch}V${m}H${x2}V${by}"/>`; }
+    const y1 = ay + ch / 2, y2 = by + ch / 2, m = bx - gx / 2 + d; return `<path class="${cls ?? ''}" d="M${ax + cw} ${y1}H${m}V${y2}H${bx}"/>`;
+  }).join('');
+  const LOCK5 = LOCK.replace('class="verrou"', 'class="verrou"');
+  const cards = N.map(([k, , st, x]) => {
+    const [x0, y0] = pos[k];
+    const c = `${U[k][1]}${U[k][2] ? ` <i>· ${U[k][2]}</i>` : ''}`;
+    const txt = `<div class="n">${U[k][0].replace('Conseil des Échevins', 'Conseil')}</div>${x === 'ev' ? '<div class="ev">Évolution du Conseil</div>' : `<div class="c">${c}</div>`}`;
+    return `<div class="nc plaque ${st}" style="--ci:${ci}px;left:${x0}px;top:${y0}px;width:${cw}px;height:${ch}px">${st === 'off' ? LOCK5 : ''}${x && x[0] === 'x' ? `<span class="x">×${x[1]}</span>` : ''}<img src="${I}${k}.png">${P ? txt : `<div>${txt}</div>`}</div>`;
+  }).join('');
+  const indice = P ? '' : '<span class="indice">↔ glisser · pincer pour zoomer</span>';
+  enteteConstruire(left, right, top - (P ? 52 : 42), indice);
+  add(`<div class="arbre5" style="left:${left}px;top:${top}px;width:${tw}px;height:${th}px"><svg width="${tw}" height="${th}">${lines}</svg>${cards}</div>`);
+  if (!P) { // l'arbre déborde à droite : fondu au bord et barre de défilement
+    const vis = W - left - right;
+    add(`<div class="fondu" style="left:${W - right - 60}px;top:${top}px;bottom:${SAFE.bottom + 12}px"></div>`);
+    add(`<div class="defile" style="left:${left}px;width:${vis}px;bottom:${SAFE.bottom - 2}px"><div style="left:0;width:${vis * vis / tw}px"></div></div>`);
+  }
+}
+
 if (E === 'production') {
   // Rien de choisi : la liste de tout ce qu'on peut produire, sous le pouce, à côté des actions rapides.
   const t = P ? 56 : 50;
@@ -365,6 +439,14 @@ if (E === 'production') {
   if (!z) add(`<div class="doigt" style="left:${xe(EN + R + 8, lw) + (P ? lw / 2 : 6 + t + 6 + t / 2)}px;top:${SAFE.top + (P ? 32 : 30) + 6 + (P ? 24 + 6 + 56 + 6 + 24 + 6 + 56 + 6 + 28 : 56 + 56 + 28)}px"></div>`);
 }
 
+function enteteConstruire(left, right, top, indice = '') {
+  add(`<div class="plein"></div>`);
+  add(`<div class="abs" style="z-index:36;left:${left}px;right:${right}px;top:${top}px;display:flex;align-items:center;gap:10px;direction:ltr">
+    <div class="portrait" style="width:34px;height:40px"><img src="${I}serf.png"></div>
+    <div style="flex:1"><div class="nom" style="font-size:19px">Construire</div><div class="sous">Touchez un bâtiment, puis posez-le sur la carte.</div></div>
+    ${indice}<span class="bouton" style="height:40px">Fermer ✕</span></div>`);
+}
+
 if (E === 'construction') {
   // Menu de construction plein écran, ouvert par « Construire » : une seule liste, grandes entrées, prérequis écrits ;
   // fond translucide, le jeu reste visible au travers.
@@ -375,11 +457,7 @@ if (E === 'construction') {
   const cw = (W - left - right - (cols - 1) * 8) / cols;
   const top = P ? SAFE.top + 92 : SAFE.top + 74;
   const cards = LST.map(([k, s, req]) => `<div class="carte plaque${s === 'r' ? ' off' : ''}" style="--ci:${ci}px;width:${cw}px"><div class="ico"><img src="${I}${k}.png"></div><div style="min-width:0;padding-right:14px"><div class="n">${U[k][0]}</div><div class="c"><span>${MIN}${U[k][1]}</span>${U[k][2] ? `<span>${NRG}${U[k][2]}</span>` : ''}</div>${s === 'r' ? `<div class="r">Requiert : ${req}</div>` : `<div class="t">${U[k][3]} s</div>`}</div>${s && s[0] === 'x' ? `<span class="x">×${s[1]}</span>` : ''}</div>`).join('');
-  add(`<div class="plein"></div>`);
-  add(`<div class="abs" style="z-index:36;left:${left}px;right:${right}px;top:${top - (P ? 52 : 42)}px;display:flex;align-items:center;gap:10px;direction:ltr">
-    <div class="portrait" style="width:34px;height:40px"><img src="${I}serf.png"></div>
-    <div style="flex:1"><div class="nom" style="font-size:19px">Construire</div><div class="sous">Touchez un bâtiment, puis posez-le sur la carte.</div></div>
-    <span class="bouton" style="height:40px">Fermer ✕</span></div>`);
+  enteteConstruire(left, right, top - (P ? 52 : 42));
   add(`<div class="cartes" style="z-index:36;left:${left}px;top:${top}px;grid-template-columns:repeat(${cols},${cw}px)">${cards}</div>`);
 }
 </script>

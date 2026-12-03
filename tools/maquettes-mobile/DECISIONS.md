@@ -10,9 +10,21 @@ Les tailles sont données en px CSS pour un iPhone de 390 × 844 (portrait) et 8
 
 - **La console du bas.**
 - **Le menu circulaire** (`radial.ts`, appui long), en portrait comme en paysage. La bulle de commandes le remplace.
-- **L'arbre technologique** : ni tiroir-arbre en bas, ni arbre de l'Obélisque. Le menu de construction écrit les
-  prérequis sur chaque entrée.
 - **La séparation « Construction / Avancé »** des Serfs Humains et de tous les ouvriers : une seule liste.
+
+## À trancher : liste ou arbre
+
+Le menu de construction plein écran (écran 5) peut ranger les bâtiments de deux façons. Les maquettes 5 et 5b sont
+côte à côte sur la planche récap.
+
+- **5, liste** : grille de cartes. Le prérequis est écrit en toutes lettres sur chaque carte verrouillée.
+- **5b, arbre** : les mêmes cartes, rangées par prérequis, liens tracés.
+  - Prérequis en haut en portrait, à gauche en paysage.
+  - Cartes de 84 × 124 px en portrait, 170 × 60 en paysage.
+  - L'arbre humain tient en portrait. En paysage, il déborde : il défile de côté (barre en bas, fondu au bord) et se
+    pince pour zoomer.
+
+Tant que ce n'est pas tranché, la disparition de l'arbre technologique en tactile n'est pas acquise.
 
 ## Ce qui reste tel quel
 
@@ -80,12 +92,13 @@ Les tailles sont données en px CSS pour un iPhone de 390 × 844 (portrait) et 8
   (« … mis en file à la Caserne 2, la moins occupée »).
 - **Logique existante** : `hud-altprod.ts` fait déjà ce tri (ordre `train` envoyé à tous les producteurs du type).
 
-### 5. Construction plein écran, translucide (par défaut)
+### 5. Construction plein écran, translucide (par défaut ; liste ou arbre, à trancher)
 
 - **Ouverture** : au toucher de « Construire ».
 - **Fond** : voile sombre d'environ 50 % avec un léger flou ; le jeu reste visible au travers. La barre des ressources
   reste au-dessus.
-- **Liste** : une seule. Grilles de cartes : 2 colonnes en portrait, 4 en paysage.
+- **Liste (5)** : une seule. Grilles de cartes : 2 colonnes en portrait, 4 en paysage.
+- **Arbre (5b)** : voir « À trancher » plus haut.
 - **Carte** : image du bâtiment (64 px en portrait, 54 px en paysage), nom, coût, durée et nombre déjà construit
   (« ×2 »). Ce qui est verrouillé reste visible, grisé, avec « Requiert : … » en clair.
 - **En-tête** : « Construire », une ligne d'aide et un bouton « Fermer ».
@@ -95,8 +108,8 @@ Les tailles sont données en px CSS pour un iPhone de 390 × 844 (portrait) et 8
 
 Mêmes règles dans la charte de chaque camp : maquettes Z de la bulle (Plate-forme) et de la production simplifiée.
 
-## À préciser pendant l'implémentation
+## Comportements décidés en plus (03/12)
 
-- L'appui long sur un bâtiment ou une unité n'a plus de rôle propre. Choix proposé : il fait comme un toucher.
-- Les tailles ci-dessus valent pour 390 px de large. Sur les grands téléphones et les tablettes, garder les mêmes
-  tailles de tuiles plutôt que de les agrandir en proportion.
+- **Appui long** : il fait comme un toucher. Il n'a plus de rôle propre depuis la fin du menu circulaire.
+- **Grands téléphones et tablettes** : les tuiles, cartes et boutons gardent les tailles ci-dessus. Ils ne sont pas
+  agrandis en proportion de l'écran.
