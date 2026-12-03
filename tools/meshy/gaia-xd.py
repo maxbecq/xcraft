@@ -2,9 +2,9 @@
 centred, material "meshy". Texture fixes:
 - the grey of the board's background caught on the leaf cards at the hem (white shards in game): repainted dark ivy;
 - the bell's cloth all round (Meshy's blurred tendrils in front, leaf blotches on the back, both refused on 03/12):
-  plain cloth with the sharp ivy of gaia-vines.py climbing it from the forest, front and back alike;
+  plain cloth with the user's ChatGPT ivy (gaia-band.py) climbing it from the forest, front and back alike;
 - the red sash painted the team's blue, the pale cloth and body toned down for the game's light.
-Usage: python3 gaia-vines.py vines.png; Blender -b --factory-startup -P gaia-xd.py -- in.glb out.glb vines.png"""
+Usage: gaia-band.py texture-lierre-lin.png band.png (or gaia-vines.py band.png); Blender -b --factory-startup -P gaia-xd.py -- in.glb out.glb band.png"""
 import sys
 
 import bpy
@@ -14,6 +14,7 @@ src, dst, vines = sys.argv[sys.argv.index("--") + 1:][:3]
 H = 3.5
 BAND_LO, BAND_HI = 0.15, 0.64  # share of the height: the bell from the forest up to above the sash
 FOREST_TOP = 0.32  # below it, the forest Meshy painted on the bell is kept
+V_LO = 0.3  # the band's bottom row: below it the band mirrored, the dense ivy going on down behind the forest's cards
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -153,7 +154,7 @@ nh /= np.linalg.norm(nh, axis=1, keepdims=True) + 1e-9
 out = np.stack([ex / rx, ey / np.where(qy < 0, rf, rb), np.zeros(len(pts))], 1)
 out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
 facing = np.clip(((nh * out).sum(1) - 0.2) / 0.25, 0, 1)
-v = np.clip((pts[:, 2] / H - BAND_LO) / (BAND_HI - BAND_LO), 0, 1)
+v = np.clip(np.abs((pts[:, 2] / H - V_LO) / (BAND_HI - V_LO)), 0, 1)
 col = band[np.clip((v * (vh - 1)).round().astype(int), 0, vh - 1), np.clip((u * (vw - 1)).round().astype(int), 0, vw - 1)]
 al = col[:, 3:4] * facing[:, None]
 # where Meshy's UVs stretch the texels much more one way than the other (the top of her train), the ivy would smear
