@@ -33,8 +33,9 @@ const CYAN = 0x5ae0ff;
 const SHOCK_S = 0.55;
 const GOLD = 0xffd060;
 /** Where a Gods' shooter's shot leaves its model: height (share of the model's), side and ahead (in radii). */
+// The Titan's bolts leave his staff's tip, high on his right (-x, its model measured; the user, 03/12).
 const GRIPS: Record<string, [number, number, number]> = {
-  apollon: [0.82, 0.55, 0.3], isis: [0.5, 0.65, 0.3], frigg: [0.66, 0.7, 0.3], hades: [0.6, 0.6, 0.3], titan: [0.88, 0.6, 0.2],
+  apollon: [0.82, 0.55, 0.3], isis: [0.5, 0.65, 0.3], frigg: [0.66, 0.7, 0.3], hades: [0.6, 0.6, 0.3], titan: [0.86, -1.54, 1.28],
   golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], sphinx: [0.7, 0, 0.9], elementaire: [0.65, 0.3, 0.5],
   elemeau: [0.65, 0.3, 0.5], elemair: [0.65, 0.3, 0.5], protecteur: [0.8, 0, 0.3], unit: [0.55, 0.4, 0.4],
 };

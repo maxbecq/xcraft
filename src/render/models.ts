@@ -278,11 +278,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // pauldrons are already the team paint
   'walkyrie'];
 /**
- * The fire, water, air and base Élémentaires see-through (the user, 03/12: more so, with a slight halo), the earth one
+ * The fire, water, air and base Élémentaires (and the Fantôme, the user, 03/12) see-through (the user, 03/12: more so, with a slight halo), the earth one
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
  * (`glow`), their edge brightened in their own colour (`halo`), no white or team line.
  */
-const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.4, 0.25, 0.6], elembase: [0.5, 0, 0.35] };
+const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.4, 0.25, 0.6], elembase: [0.5, 0, 0.35], fantome: [0.4, 0.15, 0.5] };
 function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number, number]): void {
   m.transparent = true;
   m.emissiveMap = m.map;
@@ -308,9 +308,9 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
  * walking tree when the planted Yggdrasill becomes the Mistral board's (the user, 03/12). */
 const BLENDER_LOOK = new Set(['branchemob']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
-// The Élémentaires (the user, 03/12): no edge at all, team-coloured or white, on their see-through bodies; their side
-// reads from their cloth band in the team colour (teamred.py) and their ring on the ground.
-const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair']);
+// The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
+// their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,

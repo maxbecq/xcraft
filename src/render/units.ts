@@ -1266,6 +1266,7 @@ export class EntityRenderer {
         this.animate(v, e, dt);
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
+        else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -1931,7 +1932,7 @@ export class EntityRenderer {
     // Walkers with knees crouch as they walk, and rise a little on each step.
     const crouch = moving && v.limbs.insect?.[0]?.ik ? -v.gait!.crouch : 0;
     // A made-up skeleton (the Dieux) bobs, sways and leans at its hips, its circle left on the ground.
-    const bob = hover + crouch + (hover || v.rig ? 0 : moving ? (rolling ? Math.abs(Math.sin(t * 31 + e.id)) * 0.006 : Math.abs(Math.sin(phase)) * 0.045) : Math.sin(t * 2 + e.id) * 0.008);
+    const bob = hover + crouch + (LIFT[e.type] ?? 0) + (hover || v.rig ? 0 : moving ? (rolling ? Math.abs(Math.sin(t * 31 + e.id)) * 0.006 : Math.abs(Math.sin(phase)) * 0.045) : Math.sin(t * 2 + e.id) * 0.008);
     // Tracks jolting over the ground: the hull bucks and rocks as it goes.
     const jolt = moving && TRACKED.has(e.type) && !flying ? Math.abs(Math.sin(t * 9 + e.id)) * 0.018 + Math.abs(Math.sin(t * 23 + e.id * 3)) * 0.007 : 0;
     v.model.position.y += (bob + jolt - v.model.position.y) * 0.4;
@@ -2182,6 +2183,47 @@ export class EntityRenderer {
     r.torso.rotation.y = twist;
     r.hips.rotation.y = twist * 0.4;
     r.hips.position.y = r.rest[0] - drop * r.spec.hip * 0.18;
+    // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
+    r.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * A rigged fighter's blow (STRIKES), timed on the sim: the wind-up over the last STRIKE_WIND_MS of its cooldown,
+   * the blow down as the hit lands (its melee shot), held and eased back after. The first hit of a fight lands at
+   * once, before any wind-up: it is struck from where the arms are. Render only.
+   */
+  private rigStrike(v: View, e: Entity, world: World, dt: number, s: Strike): void {
+    const r = v.rig;
+    const a = (e.def as UnitDef).attack;
+    if (!r || !a) return;
+    const ud = v.model.userData;
+    for (const shot of world.shots) if (shot.id === e.id && shot.kind === 'melee') [ud.struck, ud.blows] = [0, ((ud.blows as number | undefined) ?? 0) + 1];
+    const since = (ud.struck = ((ud.struck as number | undefined) ?? 1e9) + dt * 1000);
+    const engaged = e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
+    const wind = Math.min(STRIKE_WIND_MS, a.cooldown * 1000 * 0.45);
+    const left = (e.cooldown / TICK_RATE) * 1000;
+    // 0 at rest, -1 fully wound up, 1 on the impact.
+    let k = 0;
+    if (since < STRIKE_HOLD_MS) {
+      const u = since / STRIKE_HOLD_MS;
+      k = u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
+    } else if (engaged && left < wind) {
+      const u = 1 - left / wind;
+      k = -(1 - (1 - u) * (1 - u));
+    } else return;
+    // This blow's number: the one landed while it follows through, the next one while it winds up.
+    const blow = ((ud.blows as number | undefined) ?? 0) + (since < STRIKE_HOLD_MS ? 0 : 1);
+    // Down fast: the impact pose is reached in the first frames after the hit, from the wind-up.
+    const x = k < 0 ? -k * s.up : k * s.down;
+    s.arms.forEach((i, n) => {
+      const arm = r.arms[i];
+      if (!arm || (s.alternate && n !== blow % s.arms.length)) return;
+      arm.rotation.x = x;
+      if (s.out) arm.rotation.z = (i ? -1 : 1) * s.out * Math.abs(k);
+    });
+    const side = s.alternate && blow % 2 ? -1 : 1;
+    r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
+    r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
   }
@@ -2786,3 +2828,23 @@ const THOR_YAW = new Quaternion();
 const Y_AXIS = new Vector3(0, 1, 0);
 /** The Nain's blow, wind-up to rest: within its second between hits. */
 const DWARF_BLOW_MS = 900;
+/** A floater held higher off the ground (tiles; the Fantôme, the user, 03/12). Render only. */
+const LIFT: Record<string, number> = { fantome: 0.25 };
+/**
+ * Blows of the Dieux's rigged fighters (the user, 03/12): arms `up` (raised, radians about x) as the next hit nears,
+ * brought `down` on it as it lands, eased back after; the torso leans back then into it (`lean`) and turns (`twist`).
+ * `arms`: the rig's arms that strike (0: +x, 1: -x); `alternate`: one at a time, each blow the other; `out`: arms
+ * brought in (+) or out (-) about z as they come down (two hands meeting on one haft).
+ */
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number }
+const STRIKES: Record<string, Strike> = {
+  // The double axe in both hands, raised over the head and brought down hard on the foe.
+  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0, out: 0.45 },
+  // Great fists, one then the other, the torso swinging behind each.
+  immortel: { arms: [0, 1], up: -1.9, down: 0.35, lean: 0.25, twist: 0.5, alternate: true },
+  // A clean sword cut, high to low across the body.
+  fantome: { arms: [1], up: -2.1, down: 0.6, lean: 0.2, twist: 0.6, out: -0.45 },
+};
+/** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
+const STRIKE_WIND_MS = 450;
+const STRIKE_HOLD_MS = 350;
