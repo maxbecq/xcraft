@@ -78,3 +78,13 @@ describe('a forfeit after a freeze (Codex 101-6)', () => {
     expect(g.banner.innerHTML).not.toContain('Victoire');
   });
 });
+
+describe('the other side ended and left first (Fable 03/12)', () => {
+  it('ours, behind, plays up to its end: no win by forfeit, and no rematch', () => {
+    const g = game(null);
+    (g as unknown as { net: { theirEnded: boolean } }).net.theirEnded = true;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.netOver).toBe(false);
+    expect(g.banner.innerHTML).not.toContain('abandon');
+  });
+});

@@ -791,10 +791,13 @@ describe('fingerprints that must get through (backlog 151)', () => {
 
   it('a goodbye says why: the games seen to differ (by the other side alone), or our side taken as gone', () => {
     const lock = new Lockstep(0, () => {});
-    lock.receive({ bye: 1, d: 300 });
+    lock.receive({ bye: 1, d: 100 });
     expect(lock.left).toBe(true);
-    expect(lock.desync).toBe(300);
-    const beaten = new Lockstep(0, () => {});
+    expect(lock.desync).toBe(100);
+    let now = 0;
+    const beaten = new Lockstep(0, () => {}, () => now);
+    beaten.step(START, []);
+    now = FORFEIT_MS; // our side ran nothing for a minute: held up, taken as gone
     beaten.receive({ bye: 1, won: 1 });
     expect(beaten.beaten).toBe(true);
     expect(beaten.desync).toBeNull();
@@ -802,5 +805,21 @@ describe('fingerprints that must get through (backlog 151)', () => {
     plain.receive({ bye: 1, d: -4 });
     expect(plain.left).toBe(true);
     expect(plain.desync).toBeNull();
+    // A tick far past anything played: no desync made up.
+    const far = new Lockstep(0, () => {});
+    far.receive({ bye: 1, d: 9_007_199_254_740_991 });
+    expect(far.desync).toBeNull();
+  });
+
+  it('a page losing cannot claim a win by forfeit while our side plays on (Fable 03/12)', () => {
+    let now = 0;
+    const lock = new Lockstep(0, () => {}, () => now);
+    for (let t = 0; t < 50; t++) {
+      now = t * 50;
+      lock.step(t, []);
+    }
+    lock.receive({ bye: 1, won: 1 });
+    expect(lock.left).toBe(true);
+    expect(lock.beaten).toBe(false);
   });
 });

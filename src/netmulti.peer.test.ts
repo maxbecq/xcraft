@@ -258,7 +258,7 @@ describe('group game connections', () => {
 
   it("duel rematch: the host's go-ahead lost, the host leaving for the room still brings the guest there (backlog 142)", async () => {
     const seen: string[] = [];
-    const host = connect(0, 'MNPQR2', (s, d) => {
+    const host = connect(0, 'MNPQR2', (s) => {
       if (s === 'go') host.leave(); // its page goes, as on the real one (pagehide)
     });
     const guest = connect(1, 'MNPQR2', (s, d) => seen.push(d ? `${s}:${d}` : s));
@@ -293,6 +293,36 @@ describe('group game connections', () => {
     expect(seen.some((s) => s.startsWith('go:'))).toBe(false);
     await run(12_000);
     expect(seen.some((s) => s.startsWith('go:'))).toBe(true);
+    guest.leave();
+  });
+
+  it('duel: a desync seen by one side during a cut is still told to the other once the link is back (Fable 03/12)', async () => {
+    const host = connect(0, 'QRSTV5', () => {});
+    const guest = connect(1, 'QRSTV5', () => {});
+    await run(2000);
+    mock.net.delay = 1e9;
+    for (const p of mock.all.values()) for (const c of p.conns) (c as unknown as { open: boolean }).open = false;
+    await run(7000); // both sides see the cut
+    host.lock.desync = 100;
+    host.leave();
+    mock.net.delay = 2;
+    await run(5000);
+    expect(guest.lock.desync).toBe(100);
+    guest.leave();
+  });
+
+  it('duel rematch: the host leaving while its room waits for the answer leaves the guest where it is', async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'RSTVW6', () => {});
+    const guest = connect(1, 'RSTVW6', (s, d) => seen.push(d ? `${s}:${d}` : s));
+    await run(2000);
+    muffle(guestPage('xcraft-game-RSTVW6'), (m) => 'went' in m);
+    host.again();
+    guest.again();
+    await run(1000);
+    host.leave();
+    await run(12_000);
+    expect(seen.some((s) => s.startsWith('go'))).toBe(false);
     guest.leave();
   });
 

@@ -79,6 +79,9 @@ export class NetGame {
     // Gone after seeing the two games differ (its endNet said bye): this side knew too (its fingerprint came before the
     // bye), but says it only after a step it is still waiting for. Not a forfeit, nor a win (review of 01/12).
     if (status === 'left' && this.net?.desync != null) return this.endDesync();
+    // Its game ended and it left; ours, behind (a background tab), has yet to reach that tick: played up to it, the
+    // outcome is ours to see (or the games differ), never a win by forfeit.
+    if (status === 'left' && this.net?.theirEnded && this.world.winner === null) return void this.link?.lost();
     // Its page took ours as gone (ours held up a minute, a freeze): its win by forfeit, never ours too.
     if (status === 'left' && this.net?.beaten && this.world.winner === null) return this.endNet('Défaite par abandon', "Votre partie ne répondait plus : l'adversaire a gagné par abandon.");
     if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) return this.rematch(status, detail);
