@@ -1321,8 +1321,7 @@ export class Effects {
     if (s.kind === 'melee') {
       if (type === 'thor') {
         // His hammer hits the ground as the blow lands (render/units.ts times his swing to it).
-        // The ground shakes where the hammer's head lands (render/units.ts hammer: ahead of him).
-        this.slam(to, e.charged > 0 ? 2 : 1, this.hand(e.id, 0, 0.2, 3.2, e.radius / FP));
+        this.slam(to, e.charged > 0 ? 2 : 1);
       } else if (type === 'fantome') {
         for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, 0xbfe8ff, to.clone().add(rnd(0.2)), rnd(0.8).setY(0.6), 0.6, 0.18, 0.05, 0.8, 0, true);
       } else if (type === 'jormungandr') {
@@ -1489,14 +1488,22 @@ export class Effects {
   }
 
   /**
-   * Thor's hammer striking the ground (the user, 03/12): a bolt from the sky onto the foe (two under his Courroux), gold
-   * sparks, a shock wave spreading over the ground in a ring, dust thrown up round it and the view shaken a moment.
+   * Thor's hammer striking (the user, 03/12): a bolt from the sky onto the foe (two under his Courroux), gold sparks.
+   * The ground's part comes as the hammer's head meets it (thorImpact).
    */
-  private slam(to: Vector3, bolts: number, land = to as Vector3 | undefined): void {
+  private slam(to: Vector3, bolts: number): void {
     for (let k = 0; k < bolts; k++) this.bolt(to.clone().add(rnd(0.3)).setY(to.y + 5), to, 0xfff0a0, 0.14, 0.25, 0.35);
     this.flash(to, GOLD, 2);
     for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, i % 2 ? GOLD : 0xffffff, to.clone(), rnd(3).setY(1 + Math.random() * 2), 0.35, 0.13, 0.02, 1, 9, true);
-    const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.06);
+  }
+
+  /**
+   * Thor's hammer head meeting the ground (world, render/units.ts hammer, as posed): a shock wave spreading over the
+   * ground in a ring, dust and clods thrown up, the ground itself shaking and cracking (terrain.ts groundQuakes), and
+   * the view shaken a moment when it is on screen (main.ts).
+   */
+  thorImpact(at: Vector3): void {
+    const ground = at.clone().setY(heightAt(this.map, at.x, at.z) + 0.06);
     const mesh = new Mesh(this.shockGeo, new MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false }));
     mesh.position.copy(ground);
     mesh.renderOrder = 2;
@@ -1505,19 +1512,12 @@ export class Effects {
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       const out = new Vector3(Math.cos(a), 0, Math.sin(a));
-      this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.5), out.multiplyScalar(2.2).setY(0.5), 0.9, 0.35, 1.1, 0.55, 0, false);
+      this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.5), out.clone().multiplyScalar(2.2).setY(0.5), 0.9, 0.35, 1.1, 0.55, 0, false);
       // Clods of earth thrown up and falling back.
-      if (i % 2) this.spawn(this.tex.smoke, 0x5a4630, ground.clone().addScaledVector(out, 0.3), out.multiplyScalar(0.6).setY(2.5 + Math.random() * 1.5), 0.7, 0.09, 0, 1, 9, false);
+      if (i % 2) this.spawn(this.tex.smoke, 0x5a4630, ground.clone().addScaledVector(out, 0.3), out.clone().multiplyScalar(0.6).setY(2.5 + Math.random() * 1.5), 0.7, 0.09, 0, 1, 9, false);
     }
-    const hit = (land ?? to).clone();
-    hit.setY(heightAt(this.map, hit.x, hit.z) + 0.06);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2 + Math.random();
-      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
-      this.spawn(this.tex.smoke, 0xc8aa80, hit.clone().addScaledVector(out, 0.3), out.multiplyScalar(3).setY(0.3), 0.8, 0.3, 1.2, 0.5, 0, false);
-    }
-    quakeGround(hit.x, hit.z);
-    this.quakeAt.copy(hit);
+    quakeGround(ground.x, ground.z);
+    this.quakeAt.copy(ground);
     this.quake = 1;
   }
 
