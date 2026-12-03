@@ -450,6 +450,8 @@ export class EntityRenderer {
     this.targeted.set(id, now);
   }
   private readonly views = new Map<number, View>();
+  /** Thor's hammer head striking the ground (world): main.ts lays the impact there (render/effects.ts thorImpact). */
+  onHammer?: (at: Vector3) => void;
   private dying: { v: View; age: number; side: number }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -1980,6 +1982,28 @@ export class EntityRenderer {
     ud.blow = since;
     const r = v.rig;
     if (!r?.grip || !r.haft) return;
+    // How far ahead the blow reaches (the user, 03/12: never into his foe): from the near pose (hammer upright before
+    // his knees) to the far one (the head well ahead), so the head lands short of the foe's near edge, a building's
+    // square footprint or a unit's radius (THOR_AHEAD).
+    const foe = e.order?.kind === 'attack' || e.order?.kind === 'attackMove' ? world.entities.get(e.order.target ?? -1) : undefined;
+    let reach = (ud.reach as number | undefined) ?? 1;
+    if (foe && since < 0) {
+      const ux = (foe.x - e.x) / FP;
+      const uz = (foe.y - e.y) / FP;
+      const d = Math.hypot(ux, uz);
+      const edge = d < 1e-3 ? 0 : foe.def.kind === 'building' ? (foe.def as BuildingDef).size / 2 / Math.max(Math.abs(ux), Math.abs(uz)) * d : (foe.def as UnitDef).radius;
+      if (ud.thorRest === undefined) this.thorHead(v, r.haft, THOR_HEAD);
+      const scale = thorScale(v);
+      // The room before the foe for the whole head, which lies along the blow and ends THOR_FRONT past its face.
+      const room = d - edge - THOR_MARGIN - THOR_FRONT * scale;
+      reach = thorReachFor(room / scale);
+      ud.reach = reach;
+      // Too close even for the nearest blow: he stands back that much as he swings (standOff).
+      ud.thorBack = Math.max(0, THOR_AHEAD[0] * scale - room);
+    }
+    if (!striking) ud.thorBack = 0;
+    // Out of view his rig is not posed afresh (animate): posed on it, the hips would sink frame after frame.
+    if (!this.inView(v.root.position.x, v.root.position.z)) return;
     // Poses: weights of the raised one (overhead) and of the blow (knelt, the head on the ground in front).
     let up = 0;
     let down = 0;
@@ -2008,7 +2032,7 @@ export class EntityRenderer {
       mix(right1, 'x', -1.5, -0.5);
       mix(right1, 'z', 0.9, 0.65);
       // Raised, the back arched a little; struck, the chest well forward over the blow.
-      mix(r.torso, 'x', -0.16, 0.75);
+      mix(r.torso, 'x', -0.16, 0.35 + 0.4 * reach);
       // Down on his right knee: the left leg (leg 0, +x) forward, the right back, the hips dropped.
       mix(r.legs[0], 'x', 0, -0.95);
       mix(r.legs[1], 'x', 0, 1.2);
@@ -2018,16 +2042,23 @@ export class EntityRenderer {
     // never dragged), behind his back raised, ahead struck.
     r.root.updateMatrixWorld(true);
     // Through the top each way: straight from behind his head to the ground ahead would swing it under him.
-    if (arc <= 1) thorArc(THOR_REST, THOR_TOP, THOR_UP, arc);
-    else if (arc <= 2) thorArc(THOR_UP, THOR_TOP, THOR_DOWN, arc - 1);
-    else THOR_Q.copy(THOR_DOWN).slerp(THOR_REST, arc - 2);
+    const struck = THOR_STRUCK.copy(THOR_DOWN_NEAR).slerp(THOR_DOWN, reach);
+    // Fighting, between blows, held upright at his shoulder rather than level ahead (into his foe, the user 03/12),
+    // and brought back up out to his right side, not forwards through it.
+    const guard = (ud.guard = Math.max(0, Math.min(1, ((ud.guard as number | undefined) ?? 0) + (striking ? dt : -dt) * 3)));
+    const base = THOR_BASE.copy(THOR_REST).slerp(THOR_GUARD, guard);
+    if (arc <= 1) thorArc(base, THOR_TOP, THOR_UP, arc);
+    else if (arc <= 2) thorArc(THOR_UP, THOR_TOP, struck, arc - 1);
+    else if (guard > 0.5) thorArc(struck, THOR_SIDE, base, arc - 2);
+    else THOR_Q.copy(struck).slerp(base, arc - 2);
     // Carried, it turns with his shoulders as he walks (render/godrig.ts sway).
     if (rest > 0) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
     // Through the swing the right fist goes to the middle, before his body (the user, 03/12: both hands on the shaft,
     // one above the other): overhead raised, low in front struck.
     if (r.grasp && r.spec.grasp && r.spec.grip && up + down > 0) {
       const [g, q] = [r.spec.grip, r.spec.grasp];
-      const fist = THOR_T.copy(THOR_FIST_UP).multiplyScalar(up).addScaledVector(THOR_FIST_DOWN, down).divideScalar(up + down);
+      const low = THOR_LOW.copy(THOR_FIST_NEAR).lerp(THOR_FIST_DOWN, reach);
+      const fist = THOR_T.copy(THOR_FIST_UP).multiplyScalar(up).addScaledVector(low, down).divideScalar(up + down);
       const elbow = fist.sub(THOR_H.set(g[0] - q[0], g[1] - q[1], g[2] - q[2]).applyQuaternion(THOR_Q));
       thorAim(right1, r.grasp, elbow, up + down);
     }
@@ -2038,6 +2069,27 @@ export class EntityRenderer {
     // Held near its middle when carried; for the blow, the fist nearer its end so the head reaches the ground.
     r.haft.position.copy(THOR_SHAFT).multiplyScalar(THOR_CARRY * rest + THOR_SWING * (up + down));
     r.root.updateMatrixWorld(true);
+    // Struck, the head rests on the ground whatever the reach: the shaft slid in the fists to set it there.
+    if (down > 0 && this.thorHead(v, r.haft, THOR_HEAD, true)) {
+      const dir = THOR_DIR.copy(THOR_SHAFT).applyQuaternion(THOR_Q);
+      if (dir.y < -0.2) {
+        const slide = Math.max(-1.2, Math.min(0.8, (THOR_FLOOR - THOR_HEAD.y) / dir.y));
+        r.haft.position.addScaledVector(THOR_SHAFT, slide * down);
+        r.root.updateMatrixWorld(true);
+      }
+    }
+    // Brought back up, never further ahead than where it landed (into the foe): the shaft drawn back in the fists.
+    if (since >= 0 && this.thorHead(v, r.haft, THOR_HEAD, true)) {
+      if (since < hold) ud.landZ = THOR_HEAD.z;
+      else {
+        const over = THOR_HEAD.z - ((ud.landZ as number | undefined) ?? THOR_HEAD.z);
+        const dir = THOR_DIR.copy(THOR_SHAFT).applyQuaternion(THOR_Q);
+        if (over > 0 && dir.z > 0.2) {
+          r.haft.position.addScaledVector(THOR_SHAFT, -Math.min(1.5, over / dir.z));
+          r.root.updateMatrixWorld(true);
+        }
+      }
+    }
     // Through the swing the left fist holds the shaft under the right: a two-bone reach (arm, forearm) to it.
     const fore = r.spec.fore;
     if (r.fore && fore) {
@@ -2053,6 +2105,45 @@ export class EntityRenderer {
       }
       r.root.updateMatrixWorld(true);
     }
+    // The head meets the ground: the impact goes where it is, as posed (the user, 03/12), once per blow.
+    if (since >= 0 && since < hold) {
+      if (!ud.slammed && this.thorHead(v, r.haft, THOR_HEAD)) this.onHammer?.(THOR_HEAD);
+      ud.slammed = true;
+    } else if (up > 0) ud.slammed = false;
+  }
+
+  /**
+   * Where the striking face of Thor's hammer is now (world, or the model's frame): its rest point (the far end of the hammer's mesh along
+   * the shaft, worked out once) carried by the haft bone as posed. False if his hammer is not drawn.
+   */
+  private thorHead(v: View, haft: Object3D, out: Vector3, model = false): boolean {
+    const ud = v.model.userData;
+    if (ud.thorRest === undefined) {
+      let skin: SkinnedMesh | undefined;
+      v.model.traverse((o) => void (!skin && (o as SkinnedMesh).isSkinnedMesh && o.name.startsWith('marteau') && (skin = o as SkinnedMesh)));
+      const grip = v.rig?.spec.grip;
+      if (!skin || !grip) return false;
+      const pos = skin.geometry.getAttribute('position');
+      const g = new Vector3(...grip);
+      const p = new Vector3();
+      let far = -Infinity;
+      for (let i = 0; i < pos.count; i++) far = Math.max(far, p.fromBufferAttribute(pos, i).sub(g).dot(THOR_SHAFT));
+      // The face's middle: the points within a little of the far end.
+      const face = new Vector3();
+      let n = 0;
+      for (let i = 0; i < pos.count; i++) if (p.fromBufferAttribute(pos, i).clone().sub(g).dot(THOR_SHAFT) > far - 0.08) (face.add(p), n++);
+      ud.thorRest = face.divideScalar(Math.max(1, n));
+      ud.thorSkin = skin;
+      ud.thorBone = skin.skeleton.bones.indexOf(haft as never);
+    }
+    const skin = ud.thorSkin as SkinnedMesh;
+    const bone = ud.thorBone as number;
+    if (bone < 0) return false;
+    // Skinned as the mesh draws it: mesh × bone (the rig's frame) × the bone's bind inverse, the bind matrix identity.
+    THOR_M.multiplyMatrices(haft.matrixWorld, skin.skeleton.boneInverses[bone]);
+    out.copy(ud.thorRest as Vector3).applyMatrix4(THOR_M);
+    if (!model) out.applyMatrix4(skin.matrixWorld);
+    return true;
   }
 
   /**
@@ -2125,7 +2216,13 @@ export class EntityRenderer {
   private standOff(v: View, e: Entity, foeView: View | undefined, foe: Entity | undefined, dt: number): void {
     let back = 0;
     const u = new Vector3();
-    if (v.weapon?.saw && v.weapon.sawR && foe && foeView && e.cooldown > 0) {
+    // Thor too close for his hammer's nearest blow (hammer): back by what it lacks.
+    if (e.type === 'thor' && foeView) {
+      back = (v.model.userData.thorBack as number | undefined) ?? 0;
+      u.subVectors(foeView.root.position, v.root.position).setY(0);
+      if (u.lengthSq() > 1e-6) u.normalize();
+      else back = 0;
+    } else if (v.weapon?.saw && v.weapon.sawR && foe && foeView && e.cooldown > 0) {
       u.subVectors(foeView.root.position, v.root.position).setY(0);
       const d = u.length();
       if (d > 1e-3) {
@@ -2655,9 +2752,38 @@ const THOR_REST = thorTurn(0.2, 0.25, 1);
 const THOR_TOP = thorTurn(0, 1, 0.15);
 const THOR_UP = thorTurn(0, -0.3, -1);
 const THOR_DOWN = thorTurn(0, -0.3, 1);
+/** The blow at its shortest: the shaft near upright, the head just before his knees. */
+const THOR_DOWN_NEAR = thorTurn(0, -1, 0.3);
+const THOR_STRUCK = new Quaternion();
+/** Fighting, between blows: upright by his right shoulder, the head up. */
+const THOR_GUARD = thorTurn(-0.3, 1, 0.15);
+/** On the way back up from a blow, out to his right side. */
+const THOR_SIDE = thorTurn(-1, 0.3, -0.3);
+const THOR_BASE = new Quaternion();
+/** Where the head's face lands, model units ahead of him, at reach 0, ¼, ½, ¾ and 1 (measured on the posed rig). */
+const THOR_AHEAD = [0.68, 1.38, 2.12, 2.96, 4.15];
+/** The reach that lands the head's face `z` model units ahead (the table above read backwards), 0 to 1. */
+function thorReachFor(z: number): number {
+  const t = THOR_AHEAD;
+  if (z <= t[0]) return 0;
+  for (let i = 1; i < t.length; i++) if (z <= t[i]) return (i - 1 + (z - t[i - 1]) / (t[i] - t[i - 1])) / (t.length - 1);
+  return 1;
+}
+/** Kept between the head and the foe's edge, world units: a little air. */
+const THOR_MARGIN = 0.3;
+/** The head, struck, reaches this far past its face (model units, measured): its length lies along the blow. */
+const THOR_FRONT = 0.82;
+/** The head's face, struck, this high in the model's frame (its feet at 0). */
+const THOR_FLOOR = 0.15;
+const THOR_LOW = new Vector3();
+const THOR_HEAD = new Vector3();
+const THOR_M = new Matrix4();
+/** Model to world scale of a view's rig. */
+const thorScale = (v: View) => (v.model.userData.thorSkin as Object3D | undefined)?.matrixWorld.getMaxScaleOnAxis() ?? 1;
 /** Where the right fist goes through the swing (model frame): overhead, arms up; low before him, knelt. */
 const THOR_FIST_UP = new Vector3(-0.1, 5.2, 0.05);
 const THOR_FIST_DOWN = new Vector3(-0.1, 1.35, 1.25);
+const THOR_FIST_NEAR = new Vector3(-0.1, 2.6, 0.75);
 /** Two turns of the shaft one after the other (through `via`), `t` along the pair: into THOR_Q. */
 function thorArc(from: Quaternion, via: Quaternion, to: Quaternion, t: number): void {
   if (t < 0.5) THOR_Q.copy(from).slerp(via, t * 2);
