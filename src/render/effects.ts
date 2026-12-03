@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, type Camera, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, RingGeometry, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
@@ -28,6 +28,8 @@ export const FX_STYLE = PARAMS.get('fx') || 'c';
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
 export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
 const CYAN = 0x5ae0ff;
+/** How long Thor's shock wave takes to spread and fade (s). */
+const SHOCK_S = 0.55;
 const GOLD = 0xffd060;
 /** Where a Gods' shooter's shot leaves its model: height (share of the model's), side and ahead (in radii). */
 const GRIPS: Record<string, [number, number, number]> = {
@@ -293,10 +295,11 @@ export class Effects {
   private readonly rootMat = new MeshStandardMaterial({ color: 0x8a5a30, emissive: 0x2a1408, roughness: 1, flatShading: true });
   /** Frigg's frost bolt on its way: shards and mist to shed along it, and the frost where it lands, in how long. */
   private frost: { at: Vector3; left: number; impact?: boolean }[] = [];
-  /** Thor's blows coming down: where, in how long, how many bolts. */
-  private blows: { at: Vector3; left: number; n: number; id: number; armed?: boolean }[] = [];
-  /** Whether a Thor's hammer has come down yet, by his id (render/units.ts follows his arm); the bolt waits for it. */
-  slammed: (id: number) => boolean = () => true;
+  /** Thor's shock waves on the ground, spreading from where his hammer struck. */
+  private shocks: { mesh: Mesh; age: number }[] = [];
+  private readonly shockGeo = new RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
+  /** How hard the view shakes (1 at a hammer blow, fading): main.ts nudges the camera by it. */
+  quake = 0;
   /** Rounds on their way: where they land, in what colour, in how long. */
   private hits: { at: Vector3; color: number; left: number }[] = [];
   private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame(), tongue(() => this.particles.redraw())], MAX_PARTICLES);
@@ -1314,9 +1317,8 @@ export class Effects {
     const flight = Math.min(0.3, Math.max(0.06, dist / 28));
     if (s.kind === 'melee') {
       if (type === 'thor') {
-        // The hammer comes down (render/units.ts rocks him over it): at the slam, a bolt from the sky onto the foe (two
-        // under his Courroux), gold sparks.
-        this.blows.push({ at: to.clone(), left: 1, n: e.charged > 0 ? 2 : 1, id: e.id });
+        // His hammer hits the ground as the blow lands (render/units.ts times his swing to it).
+        this.slam(to, e.charged > 0 ? 2 : 1);
       } else if (type === 'fantome') {
         for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, 0xbfe8ff, to.clone().add(rnd(0.2)), rnd(0.8).setY(0.6), 0.6, 0.18, 0.05, 0.8, 0, true);
       } else if (type === 'jormungandr') {
@@ -1480,6 +1482,28 @@ export class Effects {
         return true;
     }
     return false;
+  }
+
+  /**
+   * Thor's hammer striking the ground (the user, 03/12): a bolt from the sky onto the foe (two under his Courroux), gold
+   * sparks, a shock wave spreading over the ground in a ring, dust thrown up round it and the view shaken a moment.
+   */
+  private slam(to: Vector3, bolts: number): void {
+    for (let k = 0; k < bolts; k++) this.bolt(to.clone().add(rnd(0.3)).setY(to.y + 5), to, 0xfff0a0, 0.14, 0.25, 0.35);
+    this.flash(to, GOLD, 2);
+    for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, i % 2 ? GOLD : 0xffffff, to.clone(), rnd(3).setY(1 + Math.random() * 2), 0.35, 0.13, 0.02, 1, 9, true);
+    const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.06);
+    const mesh = new Mesh(this.shockGeo, new MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false }));
+    mesh.position.copy(ground);
+    mesh.renderOrder = 2;
+    this.scene.add(mesh);
+    this.shocks.push({ mesh, age: 0 });
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.5), out.multiplyScalar(2.2).setY(0.5), 0.9, 0.35, 1.1, 0.55, 0, false);
+    }
+    this.quake = 1;
   }
 
   /** A muzzle's flash: white core, the camp's colour round it. */
@@ -2035,14 +2059,15 @@ export class Effects {
       }
       return false;
     });
-    this.blows = this.blows.filter((b) => {
-      // Wait for his arm to start this blow (not yet slammed), then for it to come down.
-      const down = this.slammed(b.id);
-      if (!down) b.armed = true;
-      if ((b.left -= dt) > 0 && !(b.armed && down)) return true;
-      for (let k = 0; k < b.n; k++) this.bolt(b.at.clone().add(rnd(0.3)).setY(b.at.y + 5), b.at, 0xfff0a0, 0.14, 0.25, 0.35);
-      this.flash(b.at, GOLD, 2);
-      for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, i % 2 ? GOLD : 0xffffff, b.at.clone(), rnd(3).setY(1 + Math.random() * 2), 0.35, 0.13, 0.02, 1, 9, true);
+    this.quake = Math.max(0, this.quake - dt * 3.5);
+    this.shocks = this.shocks.filter((w) => {
+      w.age += dt;
+      const k = Math.min(1, w.age / SHOCK_S);
+      w.mesh.scale.setScalar(0.3 + 3.4 * (1 - (1 - k) * (1 - k)));
+      (w.mesh.material as MeshBasicMaterial).opacity = 0.75 * (1 - k);
+      if (k < 1) return true;
+      this.scene.remove(w.mesh);
+      (w.mesh.material as MeshBasicMaterial).dispose();
       return false;
     });
     this.hits = this.hits.filter((h) => {

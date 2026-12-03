@@ -19,6 +19,8 @@ export interface RigSpec {
   swing?: number;
   /** Arms: hanging beyond |x| > [0], from the shoulder at height [1], up to [2] (a weapon held up; default just above). */
   arms?: [number, number, number?];
+  /** Arms take nothing behind this z (model frame): a cape hanging past the arms stays with the back. */
+  armBack?: number;
   /** How far arms swing, against the legs' swing (default 0.6): less for a long weapon held low. */
   armSwing?: number;
   /** Wings: beyond |x| > [0], their root at height [1], up to [2] (default just above). */
@@ -43,6 +45,11 @@ export interface RigSpec {
   depth?: number;
   /** Held things bound whole to an arm, by the start of their mesh's name: a shield or a hammer stays rigid. */
   props?: Record<string, number>;
+  /**
+   * The hand holding the props (model frame): they turn about it on a bone of their own, and slide along it (a
+   * `haft` bone under it), so the view can turn and choke up a long weapon in the fist (units.ts thorSwing).
+   */
+  grip?: [number, number, number];
   /** A short, stocky walker: the body bobs deeper on each step and the shoulders roll against the hips. */
   stocky?: boolean;
 }
@@ -58,7 +65,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
   // Thor B3 (Meshy, 03/12): shoulders at 2.85, arms beyond the broad chest; his hammer a part of its own, whole on arm 1
   // (his right hand, -x, as on the board: units.ts hammer swings arm 1).
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, ring: true, heavy: true },
+  // His fist round the shaft at (-0.78, 2.45, 0.31): the hammer turns there (03/12, held head down at rest, swung
+  // overhead with both hands).
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.78, 2.45, 0.31], armBack: -0.25, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, arms: [0.48, 2.25], ring: true },
   apollon: { kind: 'walk', depth: 0.4, hip: 1.1, blend: 0.22, swing: 0.32, arms: [0.5, 2.25], ring: true },
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.4, swing: 0.2, plant: true, arms: [0.55, 2.2], ring: true },
@@ -112,6 +121,9 @@ export interface Rig {
   arms: Object3D[];
   wings: Object3D[];
   segs: Object3D[];
+  /** The props' hand and the shaft in it (RigSpec.grip), at rest at the same place. */
+  grip?: Object3D;
+  haft?: Object3D;
   /** Rest heights of hips and torso; gait phase; how much it walks (0..1); last place; ground speed; world size of a model unit. */
   rest: [number, number];
   phase: number;
@@ -161,7 +173,11 @@ export function procRig(scene: Group, spec: RigSpec): void {
     let parent: Object3D = root;
     for (let i = 0; i < 5; i++) segs.push((parent = node(`seg_${i}`, parent, 0, box.min.y + ((top - box.min.y) * i) / 5)));
   }
-  bones.push(...legs, ...arms, ...wings, ...segs);
+  // The props' hand, on the arm holding them, and the shaft sliding in it.
+  const held = Object.values(spec.props ?? {})[0];
+  const grip = spec.grip && arms[held] ? node('grip', arms[held], ...spec.grip) : undefined;
+  const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
+  bones.push(...legs, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []));
   const index = (o: Object3D) => bones.indexOf(o);
   const meshes: Mesh[] = [];
   scene.traverse((o) => void (o instanceof Mesh && !(o instanceof SkinnedMesh) && meshes.push(o)));
@@ -196,7 +212,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     if (prop && arms[prop[1]]) {
       skinIndex.fill(0);
       skinWeight.fill(0);
-      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(arms[prop[1]]), 255];
+      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(haft ?? arms[prop[1]]), 255];
     }
     mesh.parent!.remove(mesh);
     g.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
@@ -273,7 +289,8 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
     const top = at[2] ?? at[1];
     // A glider's wings reach down to their tips, drooping to the ground (the Plésiosaure's): no cut at the hips.
     const low = spec.glide ? 1 : smooth(hip * 0.9, hip * 1.1, p.y);
-    const out = smooth(at[0], at[0] + b.half * 0.12, Math.abs(p.x)) * (1 - smooth(top, top + fade, p.y)) * low;
+    const back = pair === b.arms && spec.armBack !== undefined ? smooth(spec.armBack - 0.15, spec.armBack, p.z) : 1;
+    const out = smooth(at[0], at[0] + b.half * 0.12, Math.abs(p.x)) * (1 - smooth(top, top + fade, p.y)) * low * back;
     if (out <= 0) return;
     w[b.index(pair[p.x > 0 ? 0 : 1])] = rest * out;
     rest *= 1 - out;
@@ -303,7 +320,9 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   };
   const hips = root.getObjectByName('grig_hips')!;
   const torso = root.getObjectByName('grig_torso')!;
-  return { spec, root, hips, torso, legs: all('leg'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  const grip = root.getObjectByName('grig_grip');
+  const haft = root.getObjectByName('grig_haft');
+  return { spec, root, hips, torso, grip, haft, legs: all('leg'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 /**

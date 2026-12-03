@@ -1945,32 +1945,74 @@ export class EntityRenderer {
   }
 
   /**
-   * Thor brings his hammer down: his hammer arm winds back and slams down at each blow (the whole body
-   * rocks instead on a model with no skeleton); the lightning falls at the slam (Effects.godShot). Render only.
+   * Thor's hammer (the user, 03/12). At rest and on the way it hangs head down, the shaft upright in his fist. Each
+   * blow: he raises it over his head in both hands as his next strike nears, brings it down as the strike lands (the
+   * sim's damage, the shot: render/effects.ts slam), going down on one knee, holds a moment and rises. The blow is
+   * timed by his own cooldown, so the slam meets the damage at any pace. Render only.
    */
   private hammer(v: View, e: Entity, world: World, dt: number): void {
-    // Its own clock (render time, slowed with the game), so the slam meets the lightning.
-    const since = ((v.model.userData.blow as number | undefined) ?? 1e9) + dt * 1000;
-    v.model.userData.blow = since;
-    for (const s of world.shots) if (s.id === e.id && s.kind === 'melee') v.model.userData.blow = 0;
-    const k = (v.model.userData.blow as number) / HAMMER_MS;
-    // The arm holding his hammer (render/godrig.ts RIGS.thor props: the Meshy Thor's right hand, arm 1; the Blender one's, arm 0).
-    const arm = v.rig?.arms[v.rig.spec.props?.marteau ?? 0];
-    if (arm) {
-      // On his skeleton (render/godrig.ts): the arm winds back over 40 %, slams down by 55 %
-      // (+x tips the hammer's head forward), then the rig eases it back on its own (stepRig).
-      if (k >= 0 && k < 0.4) arm.rotation.x = -0.25 - 0.45 * (k / 0.4);
-      else if (k >= 0.4 && k < 0.7) arm.rotation.x = k < 0.55 ? -0.7 + 1.8 * ((k - 0.4) / 0.15) : 1.1;
-      // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
-      v.rig!.root.updateMatrixWorld(true);
-      // And the body leans a little into the blow.
-      v.model.rotation.order = 'YXZ';
-      v.model.rotation.x = k < 0.4 || k > 1 ? 0 : k < 0.55 ? 0.12 * ((k - 0.4) / 0.15) : 0.12 * (1 - (k - 0.55) / 0.45);
-      return;
+    const ud = v.model.userData;
+    let since = ((ud.blow as number | undefined) ?? 1e9) + dt * 1000;
+    const a = (e.def as UnitDef).attack;
+    const left = (e.cooldown * 1000) / TICK_RATE; // ms to his next strike
+    let landed = false;
+    // A tick's shots stay listed over the frames drawn until the next: each blow is taken once.
+    if (ud.blowTick !== world.tick)
+      for (const s of world.shots)
+        if (s.id === e.id && s.kind === 'melee') {
+          ud.blowTick = world.tick;
+          // A blow with no wind-up (the first, as he reaches his foe): the end of the swing, quickly.
+          since = since < 0 ? 0 : -THOR_STRIKE_MS / 2;
+          landed = true;
+          // The time between his blows (his pace may change with his Courroux): the swing fits in it.
+          ud.pace = Math.max(500, left || ud.pace || 1400);
+        }
+    const pace = (ud.pace as number | undefined) ?? (a ? (ticks(a.cooldown) * 1000) / TICK_RATE : 1400);
+    const raise = Math.min(THOR_RAISE_MS, pace * 0.45);
+    const [hold, rise] = [pace * 0.14, pace * 0.3];
+    const striking = !!a && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove') && e.x === e.px && e.y === e.py;
+    // Raising it as the next strike nears (after the last one is over); let down if he turns away first.
+    if (!landed && striking && since > hold + rise && e.cooldown > 0 && left <= raise) since = -left;
+    if (since < 0 && !striking) since = 1e9;
+    ud.blow = since;
+    const r = v.rig;
+    if (!r?.grip || !r.haft) return;
+    // Poses: weights of the raised one (overhead) and of the blow (knelt, the head on the ground in front).
+    const out = (x: number) => 1 - (1 - x) * (1 - x);
+    let up = 0;
+    let down = 0;
+    if (since < -THOR_STRIKE_MS) up = out(Math.min(1, (since + raise) / Math.max(1, raise - THOR_STRIKE_MS)));
+    else if (since < 0) {
+      const k = (since + THOR_STRIKE_MS) / THOR_STRIKE_MS;
+      [up, down] = [1 - k * k, k * k];
+    } else if (since < hold) down = 1;
+    else if (since < hold + rise) down = 1 - smoothstep((since - hold) / rise);
+    const rest = 1 - up - down;
+    // Blended with the walk's pose (stepRig, which eases back from here); the arms' inward turn is the swing's alone.
+    const mix = (o: Object3D, axis: 'x' | 'z', poseUp: number, poseDown: number) => (o.rotation[axis] = (axis === 'z' ? 0 : o.rotation[axis] * rest) + poseUp * up + poseDown * down);
+    const [left0, right1] = r.arms;
+    {
+      // Both arms on the shaft, his left (+x, arm 0) reaching across to it.
+      mix(left0, 'x', -2.75, 1.05);
+      mix(left0, 'z', -0.45, -0.4);
+      mix(right1, 'x', -2.75, 1.05);
+      mix(right1, 'z', 0.2, 0.15);
+      mix(r.torso, 'x', -0.16, 0.42);
+      // Down on his right knee: the left leg (leg 0, +x) forward, the right back, the hips dropped.
+      mix(r.legs[0], 'x', 0, -0.8);
+      mix(r.legs[1], 'x', 0, 1.0);
+      r.hips.position.y -= r.spec.hip * 0.3 * down;
     }
-    v.model.rotation.order = 'YXZ';
-    // No skeleton: the whole body rocks back over 40 %, slams forward by 55 %, then eases back upright.
-    v.model.rotation.x = k < 0 || k > 1 ? 0 : k < 0.4 ? -0.18 * (k / 0.4) : k < 0.55 ? -0.18 + 0.58 * ((k - 0.4) / 0.15) : 0.4 * (1 - (k - 0.55) / 0.45);
+    // The hammer: its shaft along THOR_HEAD from the fist, head down at rest, behind his back raised, ahead struck.
+    r.root.updateMatrixWorld(true);
+    right1.getWorldQuaternion(THOR_ARM);
+    THOR_Q.copy(THOR_REST);
+    if (up > 0) THOR_Q.slerp(THOR_UP, up / (up + rest));
+    if (down > 0) THOR_Q.slerp(THOR_DOWN, down);
+    r.grip.quaternion.copy(THOR_ARM.invert()).multiply(THOR_Q);
+    // Choked up the shaft: the fist nearer its end, so the head reaches the ground.
+    r.haft.position.copy(THOR_SHAFT).multiplyScalar(-THOR_SLIDE);
+    r.root.updateMatrixWorld(true);
   }
 
   /**
@@ -2012,12 +2054,6 @@ export class EntityRenderer {
     r.hips.position.y = r.rest[0] - drop * r.spec.hip * 0.18;
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
-  }
-
-  /** Whether Thor's hammer is down at his last blow (past the slam, 55 % of HAMMER_MS on his own clock); true with no blow. */
-  slammed(id: number): boolean {
-    const blow = this.views.get(id)?.model.userData.blow as number | undefined;
-    return blow === undefined || blow >= 0.55 * HAMMER_MS;
   }
 
   /** A building's Déchiqueteur: its ring turns to its last foe, the saw spins and comes down as it strikes. */
@@ -2514,7 +2550,19 @@ const CROWN_M = new Matrix4();
 const CROWN_P = new Vector3();
 
 const TOP = new Box3();
-/** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */
-export const HAMMER_MS = 600;
+/** Thor raising his hammer before a blow, at most (ms), and bringing it down (the last of it). */
+const THOR_RAISE_MS = 650;
+const THOR_STRIKE_MS = 120;
+/** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thor-norm.py). */
+const THOR_SHAFT = new Vector3(-0.24, 3.35, 1.52).normalize();
+/** How far down the shaft his fist moves from where the model holds it, towards the end (model units). */
+const THOR_SLIDE = -1.5;
+/** The shaft's way at rest (head down, a little out and ahead), raised (head down his back) and struck (ahead, low). */
+const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
+const THOR_REST = thorTurn(-0.3, -0.85, 0.42);
+const THOR_UP = thorTurn(0, 0.9, -0.45);
+const THOR_DOWN = thorTurn(0, -0.55, 0.83);
+const THOR_Q = new Quaternion();
+const THOR_ARM = new Quaternion();
 /** The Nain's blow, wind-up to rest: within its second between hits. */
 const DWARF_BLOW_MS = 900;

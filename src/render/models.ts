@@ -1,7 +1,7 @@
 import { hdSkin, hdTexture } from './hd';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
-  Sprite, SpriteMaterial, TextureLoader, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
+  Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
 } from 'three';
@@ -674,6 +674,47 @@ function marble(): Texture {
   return t;
 }
 
+/**
+ * The Porte d'Asgard's ring opening on another world (the user, 03/12): a swirl of deep blue and white light turning
+ * in it, shimmering, a gold glow at its rim and a bright heart. In the ring's plane, as measured on its Rodin model
+ * (asgaard-meshy.glb: the opening 1.9 wide, 2.7 high, its centre 2.2 up). A shader effect: hidden while it is built.
+ */
+const VORTEX = new ShaderMaterial({
+  uniforms: { veinTime },
+  transparent: true,
+  depthWrite: false,
+  side: DoubleSide,
+  toneMapped: false,
+  vertexShader: `varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `uniform float veinTime;
+    varying vec2 vUv;
+    void main() {
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p);
+      if (r > 1.0) discard;
+      float a = atan(p.y, p.x);
+      float t = veinTime;
+      float arms = 0.5 + 0.5 * sin(3.0 * a + 9.0 * r - t * 2.2);
+      float fine = 0.5 + 0.5 * sin(7.0 * a - 16.0 * r - t * 3.5 + sin(r * 11.0 + t * 1.3) * 0.7);
+      float shimmer = 0.5 + 0.5 * sin(p.x * 23.0 + t * 5.0) * sin(p.y * 19.0 - t * 4.0);
+      vec3 c = mix(vec3(0.03, 0.06, 0.28), vec3(0.1, 0.36, 0.9), arms * smoothstep(0.05, 0.7, r));
+      c = mix(c, vec3(0.85, 0.95, 1.0), pow(fine * arms, 3.0) * 0.6 + shimmer * 0.05);
+      c += vec3(1.0, 0.78, 0.32) * smoothstep(0.72, 1.0, r) * 0.7;
+      c += vec3(0.9, 0.96, 1.0) * exp(-r * 6.0) * (0.5 + 0.2 * sin(t * 3.0));
+      gl_FragColor = vec4(c, smoothstep(1.0, 0.92, r) * 0.93);
+    }`,
+});
+function portalVortex(scene: Object3D): void {
+  const disc = new Mesh(new CircleGeometry(1, 64), VORTEX);
+  disc.name = 'fx_vortex';
+  disc.scale.set(0.95, 1.36, 1);
+  disc.position.set(0.03, 2.2, 0);
+  disc.castShadow = disc.receiveShadow = false;
+  disc.userData.noAo = true;
+  scene.add(disc);
+}
+
 function fableLights(scene: Object3D): void {
   const halos = new Map<Material, ShaderMaterial>();
   const basins = new Map<Material, MeshStandardMaterial>();
@@ -1048,6 +1089,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           else if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
+          if (type === 'asgaard') portalVortex(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           const holder = new Group();
