@@ -1,4 +1,3 @@
-import { stepRoots } from './roots';
 import { GaiaGrass } from './grass';
 import { occluder, unxray, xrayable } from './xray';
 import {
@@ -1925,7 +1924,6 @@ export class EntityRenderer {
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (e.type === 'gaia') {
-        stepRoots(v.model, v.rig.walk);
         this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
       }
       const crown = v.model.userData.crown as Object3D | undefined;
