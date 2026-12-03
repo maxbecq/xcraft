@@ -271,10 +271,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'trone', 'emetteur', 'deflecteur', 'reservepsy', 'pylonesanglant', 'orbecommandement',
   // and two Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts)
   'discobole', 'droneprotecteur',
-  // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture), the Golem with
-  // Rodin Low Poly (fal); their red team cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
-  'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'golem', 'pretresse', 'sphinx',
-  'corbeau', 'drake', 'jormungandr', 'fantome',
+  // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture); their red team
+  // cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
+  'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'pretresse', 'fantome',
   // the violet Walkyrie of the user's ChatGPT boards (03/12), Meshy t2.5 from the three-quarter view: its blue
   // pauldrons are already the team paint
   'walkyrie'];
