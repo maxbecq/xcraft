@@ -106,7 +106,8 @@ export class NetGame {
     }
     // It took ours as gone and claims the win, while ours was held up waiting on it as long: each held the other up, no
     // winner (never two). Its word alone gives no defeat: a page about to lose could claim it at will.
-    if (status === 'left' && this.blockedBoth()) return this.endNet('Partie interrompue', BLOCKED);
+    // Answered as a forfeit of ours, so that the side that claimed it shows no winner either.
+    if (status === 'left' && this.blockedBoth()) return this.endNet('Partie interrompue', BLOCKED, true);
     if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) {
       const shown = this.rematch(status, detail);
       if (status === 'left') this.told = shown;

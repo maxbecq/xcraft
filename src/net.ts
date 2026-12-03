@@ -312,6 +312,8 @@ export const GUEST_WAITS_MS = 8000;
 export const HOST_LEAVES_MS = 250;
 /** After a desync, the link is kept this long for the goodbye that says it (the other side may not know). */
 const OWED_MS = 10_000;
+/** After a win by forfeit, the link is kept this long for the other side's answer (it may have been held up too). */
+const CLAIM_MS = 3000;
 /** A host that pings (every second) yet sent no go-ahead is still there: one silent this long has gone. */
 const HOST_SILENT_MS = 2500;
 
@@ -636,12 +638,15 @@ export function connect(player: number, room: string, onStatus: (s: NetStatus, d
       else if (rematchRoom) sendOn(conn, { nogo: 1 } satisfies Message);
       // Why, when it is not a plain leaving: the games seen to differ (the other side may not know), or a forfeit.
       const bye = { bye: 1, ...(lock.desync !== null ? { d: lock.desync } : forfeit ? { won: 1 as const } : {}) } satisfies Message;
-      // Not to a side that has already gone: its channel is closing.
-      if (status !== 'left') sendOn(conn, bye);
-      // A desync must be known on both sides: the link is kept a while, should it have been cut, to say it again.
-      if (lock.desync !== null && status !== 'left' && !owed && !final) {
+      // Not to a side that has already gone (its channel is closing), but for a forfeit: the answer of a side that was
+      // waiting as long, that the other may know it was no win either.
+      if (status !== 'left' || forfeit) sendOn(conn, bye);
+      // A desync must be known on both sides: the link is kept a while, should it have been cut, to say it again. A
+      // forfeit, a moment: the other side may answer it was held up too.
+      const hold = lock.desync !== null && status !== 'left' ? OWED_MS : forfeit && status !== 'left' ? CLAIM_MS : 0;
+      if (hold && !owed && !final) {
         owed = bye;
-        return void setTimeout(finish, OWED_MS);
+        return void setTimeout(finish, hold);
       }
       finish();
     },

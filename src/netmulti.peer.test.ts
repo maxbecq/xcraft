@@ -326,6 +326,19 @@ describe('group game connections', () => {
     guest.leave();
   });
 
+  it('duel: a forfeit claimed by one side, answered by the other held up as long, is known on both (Fable 03/12)', async () => {
+    const host = connect(0, 'STVWX7', () => {});
+    const guest = connect(1, 'STVWX7', () => {});
+    await run(2000);
+    guest.leave(true); // the guest gives the host up first
+    await run(100);
+    expect(host.lock.claimed).toBe(true);
+    host.leave(true); // the host had waited as long: its answer (netui: no winner)
+    await run(100);
+    expect(guest.lock.claimed).toBe(true);
+    await run(5000);
+  });
+
   it('duel rematch: a host that gave up (its word lost) and is still there keeps the guest where it is', async () => {
     const seen: string[] = [];
     const host = connect(0, 'PQRST4', () => {});
