@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.9.219",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "title": "Mobile",
+        "lines": [
+          "Sur téléphone et tablette, l'interface est refaite : plus de console en bas, un panneau d'infos allégé.",
+          "Les commandes d'un bâtiment s'ouvrent dans une bulle au-dessus de lui, hors de portée du pouce.",
+          "Construire ouvre l'arbre technologique en plein écran, translucide : on le fait glisser et on pince pour zoomer.",
+          "La production se fait depuis une seule liste ; l'unité part au bâtiment le moins occupé."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.218",
     "date": "2026-12-03",
     "sections": [
