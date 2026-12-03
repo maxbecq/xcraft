@@ -2846,9 +2846,10 @@ const STRIKES: Record<string, Strike> = {
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },
   // A clean sword cut, high to low across the body.
   fantome: { arms: [1], up: -2.1, down: 0.6, lean: 0.2, twist: 0.6, out: -0.45 },
-  // straight punches, fists in turn: the arm drawn back, then thrust level at the foe (the user, 03/12)
-  elembase: { arms: [0, 1], up: 0.6, down: -1.5, lean: 0.2, twist: 0.55, alternate: true },
-  elemterre: { arms: [0, 1], up: 0.5, down: -1.4, lean: 0.3, twist: 0.4, alternate: true },
+  // punches, fists in turn: the long arm, hanging to the ground, drawn back, then swung forward from below to the
+  // foe, the fist under the shoulder (the user, 03/12: thrust level, it bent and twisted)
+  elembase: { arms: [0, 1], up: 0.45, down: -1.15, lean: 0.25, twist: 0.5, alternate: true },
+  elemterre: { arms: [0, 1], up: 0.4, down: -1.05, lean: 0.3, twist: 0.4, alternate: true },
 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;

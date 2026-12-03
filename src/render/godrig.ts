@@ -56,7 +56,7 @@ export interface RigSpec {
    */
   hands?: [number, number, number, number, number][];
   /**
-   * Long arms hanging below the hips (the Immortel, 03/12): arm 0's whole length, shoulder [0..2] to fist [3..5],
+   * Long arms hanging below the hips (the Immortel, the base and earth Élémentaires, 03/12): arm 0's whole length, shoulder [0..2] to fist [3..5],
    * within radius [6], goes to its arm (arm 1 mirrored in x); else the fist, below `hip`, went with a leg and the swinging
    * arm stretched between them into a lump.
    */
@@ -138,10 +138,10 @@ export const RIGS: Record<string, RigSpec> = {
   sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true },
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
   fantome: { kind: 'float', hip: 0.3, arms: [0.12, 0.42], inertia: 5 },
-  elembase: { kind: 'float', hip: 0.6, arms: [0.3, 0.85], inertia: 4 },
+  elembase: { kind: 'float', hip: 0.6, arms: [0.3, 0.85], inertia: 4, limb: [0.4, 0.85, 0, 0.39, 0.15, 0, 0.14], cut: true },
   elementaire: { kind: 'float', hip: 0.6, arms: [0.27, 0.85], inertia: 4 },
   elemeau: { kind: 'float', hip: 0.55, arms: [0.27, 0.8], inertia: 4 },
-  elemterre: { kind: 'float', hip: 0.5, arms: [0.3, 0.75], heavy: true, inertia: 3 },
+  elemterre: { kind: 'float', hip: 0.5, arms: [0.3, 0.75], heavy: true, inertia: 3, limb: [0.37, 0.72, 0, 0.37, 0.12, 0, 0.13], cut: true },
   elemair: { kind: 'float', hip: 0.55, arms: [0.28, 0.8], inertia: 4 },
   // The violet Walkyrie (03/12): wings from behind the shoulders, her spear held low stays with the arm.
   walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3 },
