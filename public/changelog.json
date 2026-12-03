@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.9.217",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "Thor a un nouveau modèle : marteau tenu à deux mains, cape aux couleurs de l'équipe, démarche plus lourde.",
+          "Thor lève son marteau et l'abat en posant un genou à terre : le sol se fend et tremble à l'impact, et ses mains ne rentrent plus dans sa cible.",
+          "Porte d'Asgard : nouveau modèle, vortex en profondeur avec lueur et étincelles, bannière aux couleurs de l'équipe.",
+          "Yggdrasil : nouveau modèle, feuillage plus fin et pollen lumineux qui tombe sous la couronne.",
+          "Le Nain marche à pas plus vifs, les bras près du corps ; plus de contour blanc autour des Dieux."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Sur mobile, sur la grande minicarte ouverte par un appui long, le cadre de vue suit le doigt.",
+          "Partie réseau : deux rubriques, « 1 contre 1 » et « 2 joueurs et plus »."
+        ]
+      },
+      {
+        "title": "Réseau",
+        "lines": [
+          "1 contre 1 : une coupure courte ne donne plus la victoire par abandon à tort, et l'IA réfléchit plus vite."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.216",
     "date": "2026-12-03",
     "sections": [
