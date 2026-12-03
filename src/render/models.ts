@@ -243,6 +243,8 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'temple', 'gaia',
+  // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
+  'thor',
   // Z redone from their chosen boards (concepts-z, TRELLIS.2 on this Mac), sized like the Blender sketches
   'barge', 'zespion', 'centrerecherche', 'pod', 'tourelle',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)

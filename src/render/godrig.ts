@@ -56,7 +56,9 @@ const STANCE = 0.6;
 
 export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.4, 2.3, 4.2], armSwing: 0.4, ring: true, heavy: true },
+  // Thor B3 (Meshy, 03/12): shoulders at 2.85, arms beyond the broad chest; his hammer a part of its own, whole on arm 1
+  // (his right hand, -x, as on the board: units.ts hammer swings arm 1).
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, arms: [0.48, 2.25], ring: true },
   apollon: { kind: 'walk', depth: 0.4, hip: 1.1, blend: 0.22, swing: 0.32, arms: [0.5, 2.25], ring: true },
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.4, swing: 0.2, plant: true, arms: [0.55, 2.2], ring: true },

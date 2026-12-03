@@ -1954,9 +1954,10 @@ export class EntityRenderer {
     v.model.userData.blow = since;
     for (const s of world.shots) if (s.id === e.id && s.kind === 'melee') v.model.userData.blow = 0;
     const k = (v.model.userData.blow as number) / HAMMER_MS;
-    const arm = v.rig?.arms[0];
+    // The arm holding his hammer (render/godrig.ts RIGS.thor props: the Meshy Thor's right hand, arm 1; the Blender one's, arm 0).
+    const arm = v.rig?.arms[v.rig.spec.props?.marteau ?? 0];
     if (arm) {
-      // On his skeleton (render/godrig.ts, grig_arm_0 holds the hammer): the arm winds back over 40 %, slams down by 55 %
+      // On his skeleton (render/godrig.ts): the arm winds back over 40 %, slams down by 55 %
       // (+x tips the hammer's head forward), then the rig eases it back on its own (stepRig).
       if (k >= 0 && k < 0.4) arm.rotation.x = -0.25 - 0.45 * (k / 0.4);
       else if (k >= 0.4 && k < 0.7) arm.rotation.x = k < 0.55 ? -0.7 + 1.8 * ((k - 0.4) / 0.15) : 1.1;
