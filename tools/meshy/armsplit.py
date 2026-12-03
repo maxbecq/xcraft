@@ -3,9 +3,10 @@ et pas détachables"). Meshy modelled its arms fused to its flanks from the armp
 the faces within a capsule shoulder to fist (and beyond the chest's half-width) become a mesh `brasa` (+x) or `brasb`
 (-x); the openings left on the body and on each arm are closed, their new faces painted with the colour of the texel
 at the opening's middle. The game then carries each arm whole on its bone (godrig props).
-Usage: Blender -b --factory-startup -P tools/meshy/armsplit.py -- in.glb out.glb SX SY HX HY R INNER [SPREAD]
-(glTF frame: shoulder (±SX, SY), fist (±HX, HY), capsule radius R, faces with |x| < INNER kept on the body;
-SPREAD > 0 moves the arms out by that much, to look at the cut.)
+Usage: Blender -b --factory-startup -P tools/meshy/armsplit.py -- in.glb out.glb SX SY HX HY R INNER [SPREAD [SZ HZ]]
+(glTF frame: shoulder (±SX, SY, SZ), fist (±HX, HY, HZ), capsule radius R, faces with |x| < INNER kept on the body;
+SPREAD > 0 moves the arms out by that much, to look at the cut; SZ HZ 0 by default, a fist held forward over the knee,
+the Immortel's, 04/12.)
 """
 import sys
 
@@ -18,6 +19,7 @@ a = sys.argv[sys.argv.index("--") + 1:]
 src, dst = a[0], a[1]
 SX, SY, HX, HY, R, INNER = map(float, a[2:8])
 SPREAD = float(a[8]) if len(a) > 8 else 0.0
+SZ, HZ = (float(a[9]), float(a[10])) if len(a) > 10 else (0.0, 0.0)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 body = max((o for o in bpy.context.scene.objects if o.type == "MESH"), key=lambda o: len(o.data.vertices))
@@ -34,28 +36,33 @@ def gl(p):  # Blender (z up) to glTF (y up, z forward)
 
 
 def near(c, m):
-    s, h = Vector((m * SX, SY, 0)), Vector((m * HX, HY, 0))
+    s, h = Vector((m * SX, SY, SZ)), Vector((m * HX, HY, HZ))
     q, t = intersect_point_line(c, s, h)
     q = s if t < 0 else h if t > 1 else q
     return (c - q).length < R and c.x * m > INNER
 
 
+img = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
+PX = list(img.pixels[:])
+IW, IH = img.size
+
+
+def light(u):
+    i = (min(IH - 1, max(0, int(u.y * IH))) * IW + min(IW - 1, max(0, int(u.x * IW)))) * 4
+    return PX[i] + PX[i + 1] + PX[i + 2]
+
+
 def close(bm, uv):
-    """Close every opening; the new faces take one UV, the texel under the opening's first corner."""
+    """Close every opening; the new faces take one UV, the lightest texel round the opening (the first one found was
+    often a dark fold: an olive patch on the Immortel's flank, 04/12)."""
     edges = [e for e in bm.edges if e.is_boundary]
     before = set(bm.faces)
     bmesh.ops.holes_fill(bm, edges=edges, sides=0)
     new = [f for f in bm.faces if f not in before]
     for f in new:
-        # a corner's UV from a neighbouring old face
-        u = None
-        for v in f.verts:
-            for l in v.link_loops:
-                if l.face not in new:
-                    u = l[uv].uv.copy()
-                    break
-            if u:
-                break
+        # the lightest corner UV of the neighbouring old faces
+        rim = [l[uv].uv.copy() for v in f.verts for l in v.link_loops if l.face not in new]
+        u = max(rim, key=light) if rim else None
         for l in f.loops:
             if u:
                 l[uv].uv = u
@@ -105,7 +112,7 @@ def shreds(m):
         if len(part) >= 80:
             continue
         c = sum((gl(body.matrix_world @ f.calc_center_median()) for f in part), Vector()) / len(part)
-        s0, h0 = Vector((m * SX, SY, 0)), Vector((m * HX, HY, 0))
+        s0, h0 = Vector((m * SX, SY, SZ)), Vector((m * HX, HY, HZ))
         q, t = intersect_point_line(c, s0, h0)
         q = s0 if t < 0 else h0 if t > 1 else q
         if (c - q).length < R * 1.5 and c.x * m > 0:

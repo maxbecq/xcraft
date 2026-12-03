@@ -3,7 +3,8 @@ camera). The faces painted in the team blue (teamred.py; the game's teamSkin rea
 in a red cloth teamred.py kept (NORED=1), are found by their texels, then every face within R of them (model units,
 the body about 1.2 tall) is painted the same blue at its own light and dark: the band grows on the body round it, along its own surfaces, and nothing else moves.
 Run after teamred.py, before compress.sh.
-Usage: Blender -b --factory-startup -P tools/meshy/teamgrow.py -- in.glb out.glb R
+Usage: Blender -b --factory-startup -P tools/meshy/teamgrow.py -- in.glb out.glb R [CLOSE]
+(CLOSE: texels by which the painted patch is closed, 0 by default)
 """
 import sys
 
@@ -91,6 +92,21 @@ for f in grow:
         l2 = ((c[1] - a[1]) * (p[..., 0] - c[0]) + (a[0] - c[0]) * (p[..., 1] - c[1])) / d
         inside = (l1 > -0.05) & (l2 > -0.05) & (1 - l1 - l2 > -0.05)
         mask[ys[inside], xs[inside]] = True
+# Closed (dilated then eroded a few texels): the texels between two rasterised faces stayed white, a speckled patch on
+# the air Élémentaire's back (the user, 04/12: "un petit glitch de texture à l'arrière").
+CLOSE = int(sys.argv[sys.argv.index("--") + 4]) if len(sys.argv) > sys.argv.index("--") + 4 else 0
+
+
+def grown(m, k):
+    out = m.copy()
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            out |= np.roll(np.roll(m, dy, 0), dx, 1)
+    return out if k <= 1 else grown(out, k - 1)
+
+
+if CLOSE:
+    mask = ~grown(~grown(mask, CLOSE), CLOSE)
 sel = mask & ~team
 # Its own light and dark, lifted a little so a dark fold still reads blue.
 lum = np.clip(rgb.mean(-1, keepdims=True) * 0.8 + 0.12, 0, 1)

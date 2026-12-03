@@ -366,6 +366,49 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
+/** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
+const EVAPORATE = new Set(['elemair']);
+const EVAPORATE_S = 1.4;
+/** Its own materials, see-through, to fade out (the living ones are shared by every unit of a team): each one's last
+ * colour, whatever its own shader made of its alpha (the ether skin sets it anew), times `userData.fade`. */
+function toMist(root: Object3D): Material[] {
+  const out: Material[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const fade = (m: Material): Material => {
+      const c = m.clone();
+      const f = (c.userData.fade = { value: 1 });
+      c.onBeforeCompile = (shader, r) => {
+        m.onBeforeCompile.call(c, shader, r);
+        shader.uniforms.mistFade = f;
+        shader.fragmentShader = `uniform float mistFade;\n${shader.fragmentShader.replace(/}\s*$/, 'gl_FragColor.a *= mistFade;\n}')}`;
+      };
+      c.customProgramCacheKey = () => `${m.customProgramCacheKey()}mist`;
+      c.transparent = true;
+      c.depthWrite = false;
+      out.push(c);
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(fade) : fade(o.material);
+  });
+  return out;
+}
+/**
+ * The Walkyrie throws her spear (the user, 04/12: "elle doit lancer sa lance qui se transforme en projectile"): the
+ * one in her hand (the mesh `lance`, tools/meshy/lineprop.py) goes as the shot leaves, the thrown one flies
+ * (effects.ts), and a spear is back in her hand once it has landed.
+ */
+const SPEAR_GONE_MS = 750;
+function throwSpear(v: View, id: number, world: World, dt: number): void {
+  const ud = v.model.userData;
+  if (ud.lance === undefined) {
+    ud.lance = [];
+    v.model.traverse((o) => o.name.startsWith('lance') && (ud.lance as Object3D[]).push(o));
+  }
+  for (const shot of world.shots) if (shot.id === id) ud.thrown = 0;
+  ud.thrown = ((ud.thrown as number | undefined) ?? 1e9) + dt * 1000;
+  for (const o of ud.lance as Object3D[]) o.visible = ud.thrown >= SPEAR_GONE_MS;
+}
 const FALL_FLAT = new Map([['soigneur', 1], ['alchimiste', 1], ['discobole', 1], ['assassin', 1]]); // which way: +1 face down, -1 on the back
 /** A death burst's material: sparks for a machine, dark drops for the living. */
 function burstMaterial(mechanical: boolean): PointsMaterial {
@@ -488,7 +531,7 @@ export class EntityRenderer {
   private readonly views = new Map<number, View>();
   /** Thor's hammer head striking the ground (world): main.ts lays the impact there (render/effects.ts thorImpact). */
   onHammer?: (at: Vector3) => void;
-  private dying: { v: View; age: number; side: number }[] = [];
+  private dying: { v: View; age: number; side: number; mist?: Material[] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
@@ -940,6 +983,11 @@ export class EntityRenderer {
           }
           unflash(v);
           unxray(v.model);
+          if (EVAPORATE.has(v.type)) {
+            const mist = toMist(v.model);
+            this.dying.push({ v, age: 0, side: 0, mist });
+            continue;
+          }
           toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
@@ -993,6 +1041,19 @@ export class EntityRenderer {
     });
     this.dying = this.dying.filter((d) => {
       d.age += dt;
+      if (d.mist) {
+        // Thinned into mist where it stood: it swells, lifts a little and fades, and nothing is left on the ground.
+        const e = Math.min(1, d.age / EVAPORATE_S);
+        const s0: Vector3 = (d.v.model.userData.s0 ??= d.v.model.scale.clone());
+        d.v.model.scale.copy(s0).multiplyScalar(1 + 0.35 * e).setY(s0.y * (1 + 0.5 * e));
+        d.v.model.position.y = (d.v.model.userData.y0 ??= d.v.model.position.y) + 0.4 * e;
+        d.mist.forEach((m) => (m.userData.fade.value = 1 - e));
+        if (e < 1) return true;
+        this.scene.remove(d.v.root);
+        d.mist.forEach((m) => m.dispose());
+        this.release(d.v);
+        return false;
+      }
       const sink = Math.max(0, d.age - 2.5) * 0.4; // the corpse lies a while, then sinks into the ground
       if (d.v.mixer && d.v.playing === d.v.clips?.get(CLIP.die)) {
         // Animated characters play their own fall, sped up to DIE_S, and settle a little lower, so a clip that
@@ -1135,12 +1196,16 @@ export class EntityRenderer {
         const p = 1 - e.cooldown / ticks((e.def as UnitDef).attack?.cooldown ?? 1); // 0 at the blow, up to 1 before the next
         if (p > 0.5 || p < 0.15) v.target = v.aimAt + CLUB_TURN;
       }
-      else if (e.x !== e.px || e.y !== e.py) v.target = Math.atan2(e.x - e.px, e.y - e.py);
+      // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
+      // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
+      else if (v.aimAt === undefined && (e.x !== e.px || e.y !== e.py)) v.target = Math.atan2(e.x - e.px, e.y - e.py);
       else if ((o?.kind === 'gather' && o.phase === 'mine') || o?.kind === 'construct') {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
-      if (e.def.kind === 'unit' && !v.model.userData.striking) v.heading = turnToward(v.heading, v.target, dt * TURN_SPEED);
+      // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
+      const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
+      if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * TURN_SPEED);
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
@@ -1269,6 +1334,7 @@ export class EntityRenderer {
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
         if (e.type === 'elementaire') fireHalo(v, now);
+        if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -2208,8 +2274,9 @@ export class EntityRenderer {
     let k = 0;
     if (since < STRIKE_HOLD_MS) {
       const u = since / STRIKE_HOLD_MS;
-      // A blade (trail) sweeps from its raised pose through its arc over the first third, so the slash is seen.
-      k = s.trail ? (u < 0.35 ? -1 + (2 * u) / 0.35 : 1 - (u - 0.35) / 0.65) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
+      // A blade (trail) or a throw (`sweep`) goes from its raised pose through its arc over the first part, so it is seen.
+      const w = s.sweep ?? (s.trail ? 0.35 : 0);
+      k = w ? (u < w ? -1 + (2 * u) / w : 1 - (u - w) / (1 - w)) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
     } else if (engaged && left < wind) {
       const u = 1 - left / wind;
       k = -(1 - (1 - u) * (1 - u));
@@ -2966,7 +3033,7 @@ function fireHalo(v: View, now: number): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number }
 const STRIKES: Record<string, Strike> = {
   // The double axe in both hands, raised over the head and brought down hard on the foe.
   // both fists closing on the haft (out < 0: the arms in): the axe, whole on arm 1, raised high and brought down
@@ -2976,9 +3043,9 @@ const STRIKES: Record<string, Strike> = {
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
-  // Throwers (the user, 03/12): fire brings both fists together before its chest as the ball forms, then thrusts
-  // them at the foe; water raises one hand high and hurls. The bolt leaves the fist (`tip`, handAt).
-  elementaire: { arms: [0, 1], up: -1.1, down: -1.55, lean: 0.35, twist: 0, out: -0.45, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a },
+  // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then
+  // swept over it at the foe (`sweep`); water raises one hand high and hurls. The bolt leaves the fist (`tip`, handAt).
+  elementaire: { arms: [0], up: -3.0, down: -1.2, lean: 0.4, twist: 0.5, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a, sweep: 0.25 },
   elemeau: { arms: [0], up: -2.6, down: -1.3, lean: 0.35, twist: 0.5, tip: [0.335, 0.25, 0.022], orb: 0x8fe0ff },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)

@@ -67,6 +67,12 @@ export interface RigSpec {
   /** Below this height each vertex is wholly an arm's or wholly the body's, and triangles joining the two dropped: a
    * fist hanging by the hem no longer drags shards of it when the arm strikes (the base and earth elementals, 03/12). */
   cutArm?: number;
+  /** Below this height only `limb` gives arm weight: a fist hanging by the thigh no longer took the thigh's outer side,
+   * which slid along the ground with the blow (the Minotaure, 04/12). */
+  armLow?: number;
+  /** The arms are props of their own (tools/meshy/armsplit.py): none of the body goes with them, or its flank, where
+   * the arm was cut off, stretched after the swinging arm (the Immortel, 04/12). */
+  bare?: boolean;
   /** A swaggering walk's shoulder roll (rad), against the hips' shift, with the weight (the Titan, 03/12). */
   roll?: number;
   /**
@@ -86,6 +92,8 @@ export interface RigSpec {
    * planted foot, the chest leaning over it, the shoulders turned against the hips, a rise and fall with each step.
    */
   sway?: number;
+  /** A planted walk turned on the foot on the ground, hips and chest about the vertical (rad, each way). */
+  pivot?: number;
   /** Walking, the arms come this far in towards the body (radians) and swing with the planted legs, each against its
    * own side's leg: a model posed with its arms held out. */
   armsIn?: number;
@@ -110,7 +118,7 @@ export const RIGS: Record<string, RigSpec> = {
   // (his right hand, -x, as on the board: units.ts hammer swings arm 1).
   // His fist round the shaft at (-0.78, 2.45, 0.31): the hammer turns there (03/12, held head down at rest, swung
   // overhead with both hands).
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, sway: 1, plant: true, reach: 0.6,
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, pivot: 0.2, plant: true, reach: 0.6,
     hands: [[1, -0.73, 2.4, 0.22, 0.26], [1, -0.8, 2.45, -0.25, 0.22], [0, 0.8, 1.8, 0.18, 0.2]],
     fore: { arm: 0, elbow: [0.86, 2.35, -0.05], hand: [0.8, 1.8, 0.18] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -132,13 +140,13 @@ export const RIGS: Record<string, RigSpec> = {
   // user, 0.9.215): strides 1.22, not 1.6, so 23 % more steps at the same speed, each still as long as the ground covered.
   nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.22, armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   // Longer strides, the torso rolling with them (the user, 03/12).
-  minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.36, 1.3], armSwing: 0.25, props: { hache: 1 } },
+  minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.36, 1.3], armSwing: 0.25, props: { hache: 1 }, limb: [0.56, 1.3, -0.27, 0.57, 0.62, -0.17, 0.15], armLow: 1.0, cut: true, cutArm: 0.95 },
   // The fiche unités v11 models (Meshy t2.5; 03/12), measured on them: the Élémentaires are genies,
   // no legs, their waist at the gold ring, their thick arms hanging beyond the chest.
   // Longer strides, the torso rolling with them (the user, 03/12). Then feet planted (the user, 03/12: they slid, the
   // body going on while a foot was down), the Titan swaying hard from one foot to the other.
   titan: { kind: 'walk', hip: 0.6, blend: 0.1, swing: 0.55, stride: 2.4, plant: true, reach: 0.7, sway: 2.3, roll: 0.12, arms: [0.45, 1.35], heavy: true, props: { baton: 1 } },
-  immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], limb: [0.56, 1.25, 0.1, 0.5, 0.36, 0.24, 0.17], cut: true, cutArm: 0.78 },
+  immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], props: { brasa: 0, brasb: 1 }, bare: true },
   golem: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.35, heavy: true, plant: true, reach: 0.6 },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
   sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true },
@@ -284,6 +292,18 @@ export function procRig(scene: Group, spec: RigSpec): void {
           const a = index(arm);
           w[index(torso)] += w[a] * c;
           w[a] *= 1 - c;
+        }
+      if (spec.armLow !== undefined && p.y < spec.armLow)
+        for (const arm of arms) {
+          const a = index(arm);
+          w[index(hips)] += w[a];
+          w[a] = 0;
+        }
+      if (spec.bare)
+        for (const arm of arms) {
+          const a = index(arm);
+          w[index(torso)] += w[a];
+          w[a] = 0;
         }
       for (const [arm, x, y, z, r] of spec.hands ?? []) {
         const f = 1 - smooth(r * 0.7, r, q.set(x, y, z).distanceTo(p));
@@ -599,6 +619,19 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         r.legs.forEach((l) => (l.rotation.z = keep));
         torso.rotation.z = -side * (s.roll ?? 0.09);
         torso.rotation.y = -Math.sin(ph) * 0.12 * s.sway * k;
+      }
+      if (!s.stance && s.pivot && s.kind === 'walk') {
+        // Turned on the planted foot (Thor, the user, 03/12: no sway, the body turning right and left on the foot on
+        // the ground): hips and chest turn about the vertical, the hips moved so that foot stays where it is.
+        const side = Math.cos(ph - Math.PI * stance);
+        const yaw = side * s.pivot * k;
+        const m = side >= 0 ? 1 : -1;
+        const b = m * (s.blend ?? 0);
+        hips.rotation.y = yaw;
+        hips.position.x = b * (1 - Math.cos(yaw));
+        hips.position.z = b * Math.sin(yaw);
+        r.legs.forEach((l) => (l.rotation.y = -yaw));
+        torso.rotation.y = yaw * 0.6;
       }
     } else if (s.kind === 'walk') {
       ease(r.legs[0], 'x', Math.sin(ph) * swing * k, 18);

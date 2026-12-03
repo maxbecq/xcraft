@@ -268,8 +268,9 @@ export class Effects {
   private readonly boulderMat = new MeshStandardMaterial({ color: 0x7a6e5e, roughness: 1, flatShading: true });
   private readonly shaftGeo = new CylinderGeometry(0.03, 0.03, 1.3, 6).rotateX(Math.PI / 2);
   private readonly tipGeo = new ConeGeometry(0.07, 0.3, 6).rotateX(Math.PI / 2).translate(0, 0, 0.8);
-  private readonly shaftMat = new MeshStandardMaterial({ color: 0x8a5a2a, roughness: 0.8 });
-  private readonly tipMat = new MeshStandardMaterial({ color: 0xffe080, emissive: 0x8a6010, metalness: 0.8, roughness: 0.3 });
+  // The Walkyrie's own spear, the one leaving her hand (render/units.ts throwSpear): pale steel shaft and head.
+  private readonly shaftMat = new MeshStandardMaterial({ color: 0xb8bcc8, metalness: 0.5, roughness: 0.45 });
+  private readonly tipMat = new MeshStandardMaterial({ color: 0xe8ecf4, emissive: 0x30343c, metalness: 0.85, roughness: 0.25 });
   private stuck: { obj: Object3D; left: number }[] = [];
   private spear(): Object3D {
     const g = new Group();
@@ -464,6 +465,10 @@ export class Effects {
       if (size) {
         this.explosion(this.at(d.x, d.y, 0.5), size);
         this.decal(this.at(d.x, d.y, 0.04), size * 1.1, 0x1a1410, 40);
+      } else if (d.type === 'elemair') {
+        // The air elemental thins into mist where it stood (the user, 04/12: no fall, nothing on the ground): pale puffs
+        // swelling and rising, no blast, no debris, no mark.
+        for (let i = 0; i < 14; i++) this.spawn(this.tex.smoke, 0xe6eef8, this.at(d.x, d.y, 0.9 + Math.random() * 1.6).add(rnd(0.4)), rnd(0.5).setY(0.4 + Math.random() * 0.6), 1.4 + Math.random() * 0.6, 0.45, 1.4, 0.55, 0, false);
       } else if (d.air) {
         // A flyer blows up in the air; its wreck falls with the unit's body.
         this.explosion(this.at(d.x, d.y, FLY_HEIGHT), 0.8);
@@ -1411,7 +1416,7 @@ export class Effects {
         return true;
       case 'walkyrie': { // a spear, shaft and golden head, flying to the foe and planted in it a moment
         const sp = this.spear();
-        sp.scale.setScalar(1.2);
+        sp.scale.setScalar(0.85); // the length of the one she held (the user, 04/12: her spear becomes the projectile)
         this.lobs.push({ ammo: 'lance', from: from.clone(), to: to.clone().setY(to.y + 0.1), age: 0, flight: Math.max(0.2, dist * 0.06), arc: Math.max(0.15, dist * 0.06), chem: false, spill: 0, solid: sp });
         return true;
       }
