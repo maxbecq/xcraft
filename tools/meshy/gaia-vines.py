@@ -73,6 +73,21 @@ def tendril(x, y, d, turn, length):
     line(pts, 1.6, STEM)
 
 
+def shoot(x, y, a, length):
+    """A short side shoot off a stem, a few leaves on it: the ivy thicker low down."""
+    pts, leaves = [(x, y)], []
+    for i in range(int(length / 6)):
+        a += random.uniform(-0.12, 0.12)
+        x, y = x + math.cos(a) * 6, y + math.sin(a) * 6
+        pts.append((x, y))
+        if i % 3 == 2:
+            leaves.append((x, y, a + random.choice((-1, 1)) * random.uniform(0.8, 1.2), random.uniform(26, 36)))
+    line(pts, 2.4, STEM)
+    for args in leaves:
+        leaf(*args)
+    leaf(x, y, a, 22)
+
+
 def vine(x, top):
     """A stem from below the band's bottom edge up to `top`, swaying; leaves on alternate sides, tendrils now and then."""
     y, a = H + 20, -math.pi / 2 + random.uniform(-0.25, 0.25)
@@ -85,13 +100,15 @@ def vine(x, top):
         pts.append((x, y))
         since += 6
         rise = (H - y) / (H - top)  # 0 at the bottom, 1 at its top
-        if since > 34 + 20 * rise:
+        if since > 26 + 18 * rise:
             since = 0
             side = -side
             s = (46 - 22 * rise) * random.uniform(0.85, 1.15)
             later.append((leaf, (x, y, a + side * random.uniform(0.9, 1.3), s)))
             if random.random() < 0.22:
                 later.append((tendril, (x, y, a + side * 0.6, -side, random.uniform(50, 90))))
+            elif random.random() < 0.18 * (1 - rise):
+                later.append((shoot, (x, y, a + side * random.uniform(0.5, 0.9), random.uniform(40, 80))))
     width = lambda i: 6.5 - 4.5 * i / max(1, len(pts) - 1)
     for i in range(len(pts) - 1):
         line(pts[i:i + 2], width(i), STEM)
@@ -101,13 +118,14 @@ def vine(x, top):
     tendril(x, y, a + 0.5, random.choice((-1, 1)), 60)
 
 
-# More vines low, fewer reaching up to the sash: the forest climbing her robe and thinning out.
-for i in range(16):
-    x = (i + random.uniform(0.1, 0.9)) * W / 16
-    vine(x, H * random.choice((0.1, 0.25, 0.35, 0.45, 0.55, 0.6, 0.7)))
-# Small sprigs between them, low down.
-for i in range(40):
-    x, y = random.uniform(0, W), H - random.uniform(0, H * 0.45) ** 1.0
+# Thick low down, fewer reaching up to the sash (the band's top 0.08): the forest climbing her robe and thinning out
+# (the user 03/12: fuller, and higher, up towards the sash).
+for i in range(30):
+    x = (i + random.uniform(0.1, 0.9)) * W / 30
+    vine(x, H * random.choice((0.1, 0.11, 0.13, 0.16, 0.2, 0.25, 0.32, 0.42)))
+# Small sprigs between them, more of them low down.
+for i in range(60):
+    x, y = random.uniform(0, W), H - H * 0.75 * random.random() ** 1.6
     leaf(x, y, -math.pi / 2 + random.uniform(-1, 1), random.uniform(20, 32))
 
 img.resize(OUT, Image.LANCZOS).save(sys.argv[1])

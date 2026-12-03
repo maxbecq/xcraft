@@ -55,12 +55,13 @@ function texels(body: Mesh): ((u: number, v: number) => [number, number, number]
 }
 
 /**
- * The forest round her hem (model below 1.05 of 3.5, up to BACK_TOP on her back): points on its surface, area-weighted, kept where the texture is
+ * The forest round her hem (model below 1.05 of 3.5, climbing to FRONT_TOP in front and BACK_TOP behind): points on its surface, area-weighted, kept where the texture is
  * a leaf green (not the pale robe), spread at least a clump apart; each a clump pushed a little out of the surface,
  * tinted by its texel, lifted to the Yggdrasill's leaf light.
  */
-/** How high the forest climbs on her back (model units, of 3.5; 1.05 in front). */
-const BACK_TOP = 1.55;
+/** How high the forest climbs over her robe (model units, of 3.5; Meshy's own stops near 1.05): higher behind, the
+ * sash (2.1) clear in front (the user 03/12: the forest higher, all round). */
+const FRONT_TOP = 1.35, BACK_TOP = 1.75;
 
 function forestClumps(body: SkinnedMesh): Clump[] {
   const at = texels(body);
@@ -88,11 +89,11 @@ function forestClumps(body: SkinnedMesh): Clump[] {
       let r1 = rnd(), r2 = rnd();
       if (r1 + r2 > 1) [r1, r2] = [1 - r1, 1 - r2];
       const p = a.clone().addScaledVector(e1, r1).addScaledVector(e2, r2);
-      // On her back the forest climbs higher (the user 03/12), thinning out towards its top edge.
-      const back = nor.z < -0.3;
-      if (p.y < 0.06 || p.y > (back ? BACK_TOP : 1.05)) continue;
-      const rising = back && p.y > 1.05;
-      if (rising && rnd() > ((BACK_TOP - p.y) / (BACK_TOP - 1.05)) ** 1.5) continue;
+      // The forest climbs over the cloth, higher behind (-z), thinning out towards its top edge.
+      const top = FRONT_TOP + (BACK_TOP - FRONT_TOP) * Math.min(1, Math.max(0, -nor.z));
+      if (p.y < 0.06 || p.y > top) continue;
+      const rising = p.y > 1.05;
+      if (rising && rnd() > ((top - p.y) / (top - 1.05)) ** 1.5) continue;
       const tu = uv.getX(i) + (uv.getX(j) - uv.getX(i)) * r1 + (uv.getX(k) - uv.getX(i)) * r2;
       const tv = uv.getY(i) + (uv.getY(j) - uv.getY(i)) * r1 + (uv.getY(k) - uv.getY(i)) * r2;
       const t = at ? at(tu, tv) : ([0.2, 0.36, 0.16] as [number, number, number]);
@@ -116,7 +117,7 @@ function forestClumps(body: SkinnedMesh): Clump[] {
     if (out.some((k) => k.c.distanceTo(centre) < (k.r + r) * 0.8)) continue;
     const tint = new Color().setRGB(q.t[0], q.t[1], q.t[2]).lerp(LEAF, 0.55).multiplyScalar(1.15);
     out.push({ c: centre, r, tint });
-    if (out.length >= 180) break;
+    if (out.length >= 240) break;
   }
   return out;
 }

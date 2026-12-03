@@ -81,6 +81,8 @@ for f in inband:
         bell.update(piece)
 mask = np.zeros((h, w), bool)
 spot = np.zeros((h, w, 3), np.float32)  # each masked texel's point on the model
+norm = np.zeros((h, w, 3), np.float32)  # and its face's normal
+skew = np.ones((h, w), np.float32)  # how unevenly its face's texels are spread over it (Meshy's UVs)
 for p in me.polygons:
     if p.index not in bell:
         continue
@@ -88,6 +90,11 @@ for p in me.polygons:
     q = np.array([me.vertices[me.loops[l].vertex_index].co[:] for l in p.loop_indices])
     for i in range(1, len(t) - 1):
         a, b, c = t[0], t[i], t[i + 1]
+        # texels per model unit along the triangle's two ways: far apart, a painted leaf comes out stretched
+        e3 = np.stack([q[i] - q[0], q[i + 1] - q[0]])
+        frame = np.linalg.qr(e3.T)[0][:, :2]  # the triangle's plane
+        sv = np.linalg.svd(np.linalg.lstsq(e3 @ frame, np.stack([b - a, c - a]), rcond=None)[0], compute_uv=False)
+        sk = float(sv[0] / max(sv[-1], 1e-6))
         x0, y0 = np.floor(np.minimum(np.minimum(a, b), c)).astype(int) - 1
         x1, y1 = np.ceil(np.maximum(np.maximum(a, b), c)).astype(int) + 1
         x0, y0, x1, y1 = max(x0, 0), max(y0, 0), min(x1, w - 1), min(y1, h - 1)
@@ -99,6 +106,8 @@ for p in me.polygons:
         l2 = ((c[1] - a[1]) * (gx - c[0]) + (a[0] - c[0]) * (gy - c[1])) / d
         inside = (l1 >= -0.02) & (l2 >= -0.02) & (1 - l1 - l2 >= -0.02)
         mask[y0:y1 + 1, x0:x1 + 1] |= inside
+        norm[y0:y1 + 1, x0:x1 + 1][inside] = p.normal[:]
+        skew[y0:y1 + 1, x0:x1 + 1][inside] = sk
         pt = l1[..., None] * q[0] + l2[..., None] * q[i] + (1 - l1 - l2)[..., None] * q[i + 1]
         spot[y0:y1 + 1, x0:x1 + 1][inside] = pt[inside]
 cloth = (rgb[..., 1] > 0.78) & (mx - mn < 0.2)
@@ -120,10 +129,37 @@ vw, vh = vimg.size
 band = np.array(vimg.pixels[:], np.float32).reshape(vh, vw, 4)  # row 0 at the bottom: the forest
 ys, xs = np.nonzero(paint)
 pts = spot[ys, xs]
-u = 0.5 + np.arctan2(pts[:, 0], -pts[:, 1]) / (2 * np.pi)
+# Round her, the angle about her waist's axis, on a smooth ellipse of the bell's half-width and its reach before and
+# behind (front 0.5, back 0 and 1). About the model's own middle it was wrong: the train behind her moves the box's
+# middle back, her waist stood all before it and the angles there ran together in a fan (03/12).
+bz = np.array([me.vertices[vi].co[:] for f in bell for vi in me.polygons[f].vertices])
+top = bz[bz[:, 2] > (BAND_HI - 0.06) * H]
+ay = (top[:, 1].min() + top[:, 1].max()) / 2  # her waist's middle, front to back
+edges = np.linspace(BAND_LO * H, BAND_HI * H, 13)
+mids = (edges[:-1] + edges[1:]) / 2
+rows = [bz[(bz[:, 2] >= a) & (bz[:, 2] < b)] for a, b in zip(edges[:-1], edges[1:])]
+def smooth(vals):  # a gentle curve through each height's reach, not its every step
+    return np.poly1d(np.polyfit(mids, vals, 2))(pts[:, 2])
+rx = smooth([np.abs(r[:, 0]).max() for r in rows])
+rf = smooth([max(ay - r[:, 1].min(), 0.2) for r in rows])  # before her (-y)
+rb = smooth([max(r[:, 1].max() - ay, 0.2) for r in rows])  # behind
+qy = pts[:, 1] - ay
+ex, ey = pts[:, 0] / rx, np.where(qy < 0, qy / rf, qy / rb)
+u = 0.5 + np.arctan2(ex, -ey) / (2 * np.pi)
+# The walls of a fold, side-on to the way out of the bell, would take a leaf stretched: left bare.
+nh = norm[ys, xs].copy()
+nh[:, 2] = 0  # round her only: the bell's slope does not count
+nh /= np.linalg.norm(nh, axis=1, keepdims=True) + 1e-9
+out = np.stack([ex / rx, ey / np.where(qy < 0, rf, rb), np.zeros(len(pts))], 1)
+out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
+facing = np.clip(((nh * out).sum(1) - 0.2) / 0.25, 0, 1)
 v = np.clip((pts[:, 2] / H - BAND_LO) / (BAND_HI - BAND_LO), 0, 1)
 col = band[np.clip((v * (vh - 1)).round().astype(int), 0, vh - 1), np.clip((u * (vw - 1)).round().astype(int), 0, vw - 1)]
-al = col[:, 3:4]
+al = col[:, 3:4] * facing[:, None]
+# where Meshy's UVs stretch the texels much more one way than the other (the top of her train), the ivy would smear
+# into streaks: plain cloth there
+al = al * np.clip((3.5 - skew[ys, xs]) / 1.5, 0, 1)[:, None]
+print("skewed texels", int((skew[ys, xs] > 2.5).sum()), "of", len(ys))
 rgb[ys, xs] = base * (1 - al) + col[:, :3] * al
 print("bell texels", int(mask.sum()), "painted", int(paint.sum()), "cloth", np.round(base * 255).astype(int))
 
