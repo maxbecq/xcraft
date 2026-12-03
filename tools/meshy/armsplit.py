@@ -1,0 +1,145 @@
+"""Arms cut off the body as pieces of their own (the user, 03/12, the earth Élémentaire: "ses bras semblent liés au corps
+et pas détachables"). Meshy modelled its arms fused to its flanks from the armpit down, so no skin weight could part them:
+the faces within a capsule shoulder to fist (and beyond the chest's half-width) become a mesh `brasa` (+x) or `brasb`
+(-x); the openings left on the body and on each arm are closed, their new faces painted with the colour of the texel
+at the opening's middle. The game then carries each arm whole on its bone (godrig props).
+Usage: Blender -b --factory-startup -P tools/meshy/armsplit.py -- in.glb out.glb SX SY HX HY R INNER [SPREAD]
+(glTF frame: shoulder (±SX, SY), fist (±HX, HY), capsule radius R, faces with |x| < INNER kept on the body;
+SPREAD > 0 moves the arms out by that much, to look at the cut.)
+"""
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+from mathutils.geometry import intersect_point_line
+
+a = sys.argv[sys.argv.index("--") + 1:]
+src, dst = a[0], a[1]
+SX, SY, HX, HY, R, INNER = map(float, a[2:8])
+SPREAD = float(a[8]) if len(a) > 8 else 0.0
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+body = max((o for o in bpy.context.scene.objects if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+# Meshy's surface comes in patches split at its UV seams: welded first (UVs stay per corner), an island is a real piece.
+bm = bmesh.new()
+bm.from_mesh(body.data)
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+bm.to_mesh(body.data)
+bm.free()
+
+
+def gl(p):  # Blender (z up) to glTF (y up, z forward)
+    return Vector((p.x, p.z, -p.y))
+
+
+def near(c, m):
+    s, h = Vector((m * SX, SY, 0)), Vector((m * HX, HY, 0))
+    q, t = intersect_point_line(c, s, h)
+    q = s if t < 0 else h if t > 1 else q
+    return (c - q).length < R and c.x * m > INNER
+
+
+def close(bm, uv):
+    """Close every opening; the new faces take one UV, the texel under the opening's first corner."""
+    edges = [e for e in bm.edges if e.is_boundary]
+    before = set(bm.faces)
+    bmesh.ops.holes_fill(bm, edges=edges, sides=0)
+    new = [f for f in bm.faces if f not in before]
+    for f in new:
+        # a corner's UV from a neighbouring old face
+        u = None
+        for v in f.verts:
+            for l in v.link_loops:
+                if l.face not in new:
+                    u = l[uv].uv.copy()
+                    break
+            if u:
+                break
+        for l in f.loops:
+            if u:
+                l[uv].uv = u
+    bmesh.ops.triangulate(bm, faces=new)
+    return len(new)
+
+
+for m, name in ((1, "brasa"), (-1, "brasb")):
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.mode_set(mode="EDIT")
+    bm = bmesh.from_edit_mesh(body.data)
+    bpy.ops.mesh.select_all(action="DESELECT")
+    n = 0
+    for f in bm.faces:
+        if near(gl(body.matrix_world @ f.calc_center_median()), m):
+            f.select = True
+            n += 1
+    bmesh.update_edit_mesh(body.data)
+    bpy.ops.mesh.separate(type="SELECTED")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    arm = next(o for o in bpy.context.selected_objects if o is not body)
+    arm.name = arm.data.name = name
+    print("ARMSPLIT", name, n, "faces")
+# Shreds the capsule left on the body by an arm (its inner side against the hip): small loose islands near either
+# arm go with it.
+def shreds(m):
+    """Faces of the small islands on the body near arm m (by index, as the body is now)."""
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.faces.ensure_lookup_table()
+    seen, out = set(), []
+    for f0 in bm.faces:
+        if f0.index in seen:
+            continue
+        part, stack = [], [f0]
+        seen.add(f0.index)
+        while stack:
+            f = stack.pop()
+            part.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in seen:
+                        seen.add(g.index)
+                        stack.append(g)
+        if len(part) >= 80:
+            continue
+        c = sum((gl(body.matrix_world @ f.calc_center_median()) for f in part), Vector()) / len(part)
+        s0, h0 = Vector((m * SX, SY, 0)), Vector((m * HX, HY, 0))
+        q, t = intersect_point_line(c, s0, h0)
+        q = s0 if t < 0 else h0 if t > 1 else q
+        if (c - q).length < R * 1.5 and c.x * m > 0:
+            out += [f.index for f in part]
+    bm.free()
+    return set(out)
+
+
+for m, name in ((1, "brasa"), (-1, "brasb")):
+    move = shreds(m)
+    if not move:
+        continue
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    for p in body.data.polygons:
+        p.select = p.index in move
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.separate(type="SELECTED")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    shred = next(o for o in bpy.context.selected_objects if o is not body)
+    arm = bpy.data.objects[name]
+    bpy.ops.object.select_all(action="DESELECT")
+    shred.select_set(True)
+    arm.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.join()
+    print("SHREDS", name, len(move), "faces")
+for o in [body] + [o for o in bpy.context.scene.objects if o.name in ("brasa", "brasb")]:
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    print("CLOSED", o.name, close(bm, bm.loops.layers.uv.active), "faces")
+    bm.to_mesh(o.data)
+    bm.free()
+    if SPREAD and o is not body:
+        o.location.x += SPREAD * (1 if o.name == "brasa" else -1)
+bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB")

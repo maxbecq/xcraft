@@ -1162,6 +1162,21 @@ export class Effects {
       for (let i = 0; i < 10; i++) {
         this.spawn(this.tex.glow, 0xffd27a, to.clone(), rnd(3).setY(1 + Math.random() * 2), 0.3, 0.13, 0.03, 1, 9, true);
       }
+      // The base elemental's blow (the user, 03/12): a puff of its pale mist.
+      if (s.type === 'elembase')
+        for (let i = 0; i < 7; i++) this.spawn(this.tex.smoke, 0xdfe4f0, to.clone().add(rnd(0.2)), rnd(1.1).setY(0.3 + Math.random() * 0.5), 0.7, 0.3, 1, 0.6, 0, false);
+      // The earth elemental's crushing blow (the user, 03/12): dust thrown up and a few rock chips.
+      if (s.type === 'elemterre') {
+        for (let i = 0; i < 7; i++) this.spawn(this.tex.smoke, 0x8a7a62, to.clone().add(rnd(0.25)), rnd(1.2).setY(0.4 + Math.random() * 0.5), 0.9, 0.35, 1.1, 0.7, 0, false);
+        for (let i = 0; i < 5; i++) {
+          if (this.debris.length >= MAX_DEBRIS) this.scene.remove(this.debris.shift()!.mesh);
+          const mesh = new Mesh(this.debrisGeo, this.debrisMat);
+          mesh.position.copy(to).add(rnd(0.15));
+          mesh.scale.setScalar(0.4 + Math.random() * 0.5);
+          this.scene.add(mesh);
+          this.debris.push({ mesh, vel: rnd(2.5).setY(2 + Math.random() * 2), spin: rnd(8), age: 0 });
+        }
+      }
       return;
     }
     const faction = s.type ? (DEFS[s.type] as { faction?: string } | undefined)?.faction : undefined;

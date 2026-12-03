@@ -1,6 +1,6 @@
 import { occluder, unxray, xrayable } from './xray';
 import {
-  Quaternion,
+  Quaternion, Sprite, SpriteMaterial, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
 } from 'three';
@@ -527,6 +527,7 @@ export class EntityRenderer {
   handAt(id: number, h: number, side: number, fwd: number, radius: number): Vector3 | undefined {
     const v = this.views.get(id);
     if (!v) return undefined;
+    if (v.model.userData.tip) return (v.model.userData.tip as Vector3).clone(); // a staff's tip, followed (rigStrike)
     v.root.updateWorldMatrix(true, true);
     if (v.model.userData.span === undefined) {
       TOP.setFromObject(v.model, true);
@@ -1139,7 +1140,7 @@ export class EntityRenderer {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
-      if (e.def.kind === 'unit') v.heading = turnToward(v.heading, v.target, dt * TURN_SPEED);
+      if (e.def.kind === 'unit' && !v.model.userData.striking) v.heading = turnToward(v.heading, v.target, dt * TURN_SPEED);
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
@@ -1267,6 +1268,7 @@ export class EntityRenderer {
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
+        if (e.type === 'elementaire') fireHalo(v, now);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -2197,7 +2199,7 @@ export class EntityRenderer {
     const a = (e.def as UnitDef).attack;
     if (!r || !a) return;
     const ud = v.model.userData;
-    for (const shot of world.shots) if (shot.id === e.id && shot.kind === 'melee') [ud.struck, ud.blows] = [0, ((ud.blows as number | undefined) ?? 0) + 1];
+    for (const shot of world.shots) if (shot.id === e.id) [ud.struck, ud.blows] = [0, ((ud.blows as number | undefined) ?? 0) + 1];
     const since = (ud.struck = ((ud.struck as number | undefined) ?? 1e9) + dt * 1000);
     const engaged = e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
     const wind = Math.min(STRIKE_WIND_MS, a.cooldown * 1000 * 0.45);
@@ -2206,11 +2208,18 @@ export class EntityRenderer {
     let k = 0;
     if (since < STRIKE_HOLD_MS) {
       const u = since / STRIKE_HOLD_MS;
-      k = u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
+      // A blade (trail) sweeps from its raised pose through its arc over the first third, so the slash is seen.
+      k = s.trail ? (u < 0.35 ? -1 + (2 * u) / 0.35 : 1 - (u - 0.35) / 0.65) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
     } else if (engaged && left < wind) {
       const u = 1 - left / wind;
       k = -(1 - (1 - u) * (1 - u));
-    } else return;
+    }
+    // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
+    ud.striking = k !== 0;
+    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    if (s.orb !== undefined && !k) chargeOrb(v, 0, s.orb);
+    if (s.trail && !k) bladeTrail(v, 0);
+    if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < STRIKE_HOLD_MS ? 0 : 1);
     // Down fast: the impact pose is reached in the first frames after the hit, from the wind-up.
@@ -2219,13 +2228,28 @@ export class EntityRenderer {
       const arm = r.arms[i];
       if (!arm || (s.alternate && n !== blow % s.arms.length)) return;
       arm.rotation.x = x;
-      if (s.out) arm.rotation.z = (i ? -1 : 1) * s.out * Math.abs(k);
+      const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
+      if (out) arm.rotation.z = (i ? -1 : 1) * out * Math.abs(k);
     });
     const side = s.alternate && blow % 2 ? -1 : 1;
     r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
+    if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
+    if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
+    if (s.orb !== undefined) chargeOrb(v, k, s.orb);
+  }
+
+  /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
+  private followTip(v: View, arm: Object3D | undefined, rest: [number, number, number]): void {
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (skin = o)));
+    const i = skin && arm ? skin.skeleton.bones.indexOf(arm as never) : -1;
+    if (!skin || i < 0) return;
+    const p = new Vector3(...rest).applyMatrix4(skin.skeleton.boneInverses[i]).applyMatrix4(arm!.matrixWorld);
+    v.model.updateWorldMatrix(true, false);
+    v.model.userData.tip = v.model.localToWorld(p);
   }
 
   /** A building's Déchiqueteur: its ring turns to its last foe, the saw spins and comes down as it strikes. */
@@ -2831,25 +2855,146 @@ const DWARF_BLOW_MS = 900;
 /** A floater held higher off the ground (tiles; the Fantôme, the user, 03/12). Render only. */
 const LIFT: Record<string, number> = { fantome: 0.25 };
 /**
+ * The fire Élémentaire's light halo (the user, 03/12): a soft orange glow behind it, at its middle, that its body
+ * hides where it stands in front (depth-tested), so only a faint warm aura shows round it, never a line; it breathes
+ * with the flames' flicker (models.ts ETHER_FLOW).
+ */
+/**
+ * A spectral trail behind a blade's tip (the Fantôme's slash, the user, 03/12): a ribbon from its last places down
+ * towards the hand, pale and fading, drawn while it strikes.
+ */
+const TRAIL = 12;
+let trailMaterial: MeshBasicMaterial | undefined;
+function bladeTrail(v: View, k: number): void {
+  const tip = v.model.userData.tip as Vector3 | undefined;
+  let t = v.model.userData.trail as Mesh | undefined;
+  if (k <= 0.02 || !tip) {
+    // Between blows: hidden, and its old arc forgotten (the next one starts afresh).
+    if (t) [t.visible, (t.userData.points as Vector3[]).length] = [false, 0];
+    return;
+  }
+  if (!t) {
+    trailMaterial ??= new MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: 0.95, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, vertexColors: true });
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3));
+    g.setAttribute('color', new BufferAttribute(new Float32Array(TRAIL * 2 * 3), 3));
+    const index: number[] = [];
+    for (let i = 0; i < TRAIL - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    g.setIndex(index);
+    t = v.model.userData.trail = new Mesh(g, trailMaterial);
+    t.frustumCulled = false;
+    t.userData.points = [] as Vector3[];
+    v.root.add(t); // in the root's frame: freed with the view, carried with it
+  }
+  const pts = t.userData.points as Vector3[];
+  pts.unshift(v.root.worldToLocal(tip.clone()));
+  if (pts.length > TRAIL) pts.pop();
+  const hand = v.root.worldToLocal(v.model.getWorldPosition(new Vector3()));
+  const pos = t.geometry.getAttribute('position') as BufferAttribute;
+  const col = t.geometry.getAttribute('color') as BufferAttribute;
+  for (let i = 0; i < TRAIL; i++) {
+    const p = pts[Math.min(i, pts.length - 1)];
+    // the ribbon's inner edge halfway down to the body's middle
+    const q = p.clone().lerp(hand.setY(p.y - 0.1), 0.55);
+    pos.setXYZ(i * 2, p.x, p.y, p.z);
+    pos.setXYZ(i * 2 + 1, q.x, q.y, q.z);
+    const f = Math.max(0, k) * (1 - i / TRAIL);
+    col.setXYZ(i * 2, f, f, f);
+    col.setXYZ(i * 2 + 1, f * 0.45, f * 0.45, f * 0.45);
+  }
+  pos.needsUpdate = col.needsUpdate = true;
+  t.visible = k > 0.02;
+}
+let haloMaterial: SpriteMaterial | undefined;
+/** A thrower's missile forming in its hands as it winds up (k < 0), gone as it leaves (the user, 03/12). */
+function chargeOrb(v: View, k: number, color: number): void {
+  let o = v.model.userData.orb as Sprite | undefined;
+  if (!o) {
+    glowMap ??= radialGlow();
+    o = v.model.userData.orb = new Sprite(new SpriteMaterial({ map: glowMap, color, transparent: true, blending: AdditiveBlending, depthWrite: false }));
+    SHARED.add(o.geometry);
+    v.root.add(o); // in the root's frame, like the trail: the tip is a world point
+    TOP.setFromObject(v.model, true);
+    o.userData.size = (TOP.max.y - TOP.min.y) * 0.4;
+  }
+  const tip = v.model.userData.tip as Vector3 | undefined;
+  o.visible = k < 0 && !!tip;
+  if (!o.visible) return;
+  o.position.copy(v.root.worldToLocal(tip!.clone()));
+  o.scale.setScalar((o.userData.size as number) * (0.3 + 0.7 * -k));
+  o.material.opacity = 0.9 * -k;
+}
+let glowMap: CanvasTexture | undefined;
+function radialGlow(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.5)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  return new CanvasTexture(c);
+}
+function fireHalo(v: View, now: number): void {
+  let h = v.model.userData.halo as Sprite | undefined;
+  if (!h) {
+    if (!haloMaterial) {
+      glowMap ??= radialGlow();
+      haloMaterial = new SpriteMaterial({ map: glowMap, color: 0xff7a24, transparent: true, blending: AdditiveBlending, depthWrite: false });
+    }
+    h = v.model.userData.halo = new Sprite(haloMaterial);
+    SHARED.add(h.geometry); // three's one sprite quad: freeing a view must not dispose it
+    v.model.add(h);
+    TOP.setFromObject(v.model, true);
+    const tall = TOP.max.y - TOP.min.y;
+    h.position.set(0, (TOP.min.y + TOP.max.y) / 2 - v.model.getWorldPosition(new Vector3()).y, 0);
+    h.userData.size = tall * 1.25;
+  }
+  const t = now / 1000;
+  const flicker = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3 + 1);
+  h.scale.setScalar((h.userData.size as number) * (0.96 + 0.04 * Math.sin(t * 5.1)));
+  h.material.opacity = 0.32 * flicker;
+}
+
+/**
  * Blows of the Dieux's rigged fighters (the user, 03/12): arms `up` (raised, radians about x) as the next hit nears,
  * brought `down` on it as it lands, eased back after; the torso leans back then into it (`lean`) and turns (`twist`).
  * `arms`: the rig's arms that strike (0: +x, 1: -x); `alternate`: one at a time, each blow the other; `out`: arms
- * brought in (+) or out (-) about z as they come down (two hands meeting on one haft).
+ * spread out (+) or brought in (-) about z as they come down (two hands meeting on one haft); `outUp`: the same while they wind up.
  */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number }
+/** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
+ * where the bolts leave: handAt). */
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number }
 const STRIKES: Record<string, Strike> = {
   // The double axe in both hands, raised over the head and brought down hard on the foe.
   // both fists closing on the haft (out < 0: the arms in): the axe, whole on arm 1, raised high and brought down
-  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0, out: -0.5 },
+  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.4, out: -0.5 },
+  // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
+  // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
+  titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
+  // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
+  elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
+  // Throwers (the user, 03/12): fire brings both fists together before its chest as the ball forms, then thrusts
+  // them at the foe; water raises one hand high and hurls. The bolt leaves the fist (`tip`, handAt).
+  elementaire: { arms: [0, 1], up: -1.1, down: -1.55, lean: 0.35, twist: 0, out: -0.45, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a },
+  elemeau: { arms: [0], up: -2.6, down: -1.3, lean: 0.35, twist: 0.5, tip: [0.335, 0.25, 0.022], orb: 0x8fe0ff },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },
   // A clean sword cut, high to low across the body.
-  fantome: { arms: [1], up: -2.1, down: 0.6, lean: 0.2, twist: 0.6, out: -0.45 },
+  // a great slash (the user, 03/12): the sword raised high behind the shoulder, then brought down across, the body
+  // thrown into it; its blade's tip leaves a spectral trail (bladeTrail)
+  fantome: { arms: [1], up: -2.7, down: 0.8, lean: 0.4, twist: 1.0, out: -0.7, tip: [0.127, 0.385, 0.178], trail: true },
   // punches, fists in turn: the long arm, hanging to the ground, drawn back, then swung forward from below to the
   // foe, the fist under the shoulder (the user, 03/12: thrust level, it bent and twisted)
-  elembase: { arms: [0, 1], up: 0.45, down: -1.15, lean: 0.25, twist: 0.5, alternate: true },
-  elemterre: { arms: [0, 1], up: 0.4, down: -1.05, lean: 0.3, twist: 0.4, alternate: true },
+  // More swing (the user, 03/12): drawn further back and out, the chest turned away, then thrown further at the foe
+  // with the body's weight behind it; a puff of its mist where it lands (effects.ts).
+  elembase: { arms: [0, 1], up: 0.7, down: -1.4, lean: 0.45, twist: 0.8, alternate: true, outUp: 0.4, out: -0.2 },
+  // A wide hook (the user, 03/12: more demonstrative, its weight in it): the fist drawn far back and out, the chest
+  // turned away, then swung round and in onto the foe, the body leaning into it; dust and chips where it lands.
+  elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;

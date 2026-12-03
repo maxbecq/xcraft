@@ -29,6 +29,9 @@ teamPainted.forEach((m) => {
   weather(m, 0.8);
   rimLight(m, 0.4);
 });
+/** The same on units, without the rim (the user, 03/12: no edge round any unit). */
+const teamPaintedBare = TEAM_COLORS.map((c) => mat(c, { roughness: 0.5, vertexColors: true, emissive: new Color(c).multiplyScalar(0.18) }));
+teamPaintedBare.forEach((m) => weather(m, 0.8));
 
 /** Team-coloured light (veins, cores): `team_glow` in Blender models. */
 const teamGlow = TEAM_COLORS.map((c) => veinGlow(mat(c, { roughness: 0.35, emissive: c, emissiveIntensity: 1.6 })));
@@ -99,6 +102,8 @@ onPalette(() =>
     teamMaterials[i].color.setHex(c);
     teamPainted[i].color.setHex(c);
     teamPainted[i].emissive.setHex(c).multiplyScalar(0.18);
+    teamPaintedBare[i].color.setHex(c);
+    teamPaintedBare[i].emissive.setHex(c).multiplyScalar(0.18);
     teamGlow[i].color.setHex(c);
     teamGlow[i].emissive.setHex(c);
     (veinHalo[i].uniforms.color.value as Color).setHex(c);
@@ -282,7 +287,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
  * (`glow`), their edge brightened in their own colour (`halo`), no white or team line.
  */
-const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.4, 0.25, 0.6], elembase: [0.5, 0, 0.35], fantome: [0.4, 0.15, 0.5] };
+const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.4, 0.25, 0.6], elembase: [0.42, 0, 0.4], fantome: [0.4, 0.15, 0.5] };
 /**
  * Matter that moves within (the user, 03/12): the fire Élémentaire's flames licking up its body and flickering, the
  * water one's current flowing down through it with light rippling on it, so it no longer reads as the air one. In the
@@ -297,6 +302,30 @@ const ETHER_FLOW: Record<string, string> = {
           float flicker = 0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3 + 1.0);
           gl_FragColor.rgb = gl_FragColor.rgb * flicker + vec3(1.0, 0.55, 0.12) * flame * 0.55;
           gl_FragColor.a = min(1.0, gl_FragColor.a + flame * 0.25);
+        }`,
+  // The air one (the user, 03/12): vague and stringy, its edges frayed by a noise that runs with the wind, pale
+  // streaks of gust streaming back through it; nothing like the water one's ripples.
+  elemair: `{
+          vec3 p = vEPos;
+          float t = veinTime;
+          vec3 eV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float rim = 1.0 - abs(dot(normalize(vNormal), eV));
+          float gust = sin(p.y * 21.0 + p.z * 9.0 + t * 7.0 + sin(p.x * 6.0 - t * 1.9) * 2.2);
+          float fray = 0.5 + 0.5 * sin(p.x * 17.0 + t * 3.1) * sin(p.y * 13.0 - t * 2.3) * sin(p.z * 15.0 + t * 4.2);
+          gl_FragColor.a *= mix(1.0, smoothstep(0.25, 0.85, fray + 0.25 * gust), smoothstep(0.2, 0.85, rim));
+          gl_FragColor.a *= 0.8 + 0.2 * gust;
+          gl_FragColor.rgb += vec3(0.85, 0.95, 1.0) * smoothstep(0.7, 1.0, gust) * 0.3;
+        }`,
+  // Milky ether turning slowly (the user, 03/12: no longer a plain white): cool depth in its folds so its masses read,
+  // pale wisps drifting up through it, thinner where the mist thins.
+  elembase: `{
+          vec3 p = vEPos;
+          float t = veinTime;
+          float mist = sin(p.y * 7.0 - t * 0.9 + sin(p.x * 5.0 + p.z * 4.0 + t * 0.4) * 2.2) * sin(p.x * 6.0 + p.z * 5.0 + t * 0.6);
+          float wisp = pow(0.5 + 0.5 * sin(p.y * 13.0 - t * 1.6 + sin(p.x * 8.0 - p.z * 7.0) * 2.0), 8.0);
+          gl_FragColor.rgb *= vec3(0.8, 0.83, 0.93) + 0.12 * mist;
+          gl_FragColor.rgb += vec3(0.9, 0.95, 1.0) * wisp * 0.3;
+          gl_FragColor.a *= 0.8 + 0.2 * mist;
         }`,
   elemeau: `{
           vec3 p = vEPos;
@@ -323,14 +352,18 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
       shader.vertexShader = `varying vec3 vEPos;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvEPos = position;');
       shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vEPos;\n${shader.fragmentShader}`;
     }
+    // Its band in the team colour (teamSkin's teamMask) stays solid and of its own colour: through the see-through
+    // body and its flow it was lost at the game camera (the user, 03/12).
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        vec4 eBand = gl_FragColor;
         ${flow}
         {
           vec3 eView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
           float eEdge = pow(1.0 - clamp(abs(dot(normalize(vNormal), eView)), 0.0, 1.0), 2.0);
           gl_FragColor.a *= mix(${core.toFixed(2)}, 0.95, eEdge);
           gl_FragColor.rgb += gl_FragColor.rgb * eEdge * ${halo.toFixed(2)};
-        }`);
+        }
+        gl_FragColor = mix(gl_FragColor, vec4(eBand.rgb, 1.0), teamMask);`);
   };
 }
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
@@ -338,6 +371,9 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
 /** Types drawn with their look's Blender model while the look itself has a Meshy one: the uprooted Branche keeps its
  * walking tree when the planted Yggdrasill becomes the Mistral board's (the user, 03/12). */
 const BLENDER_LOOK = new Set(['branchemob']);
+/** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
+ * not a dark hole (the Immortel, the user, 03/12). */
+const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
@@ -364,12 +400,9 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
  * Repaints the texture's blue team stripes in the team colour, with a faint glow. `vivid` lifts
  * dull rust-and-dust textures (Human buildings): more saturation and light, so they read on the ground.
  */
-/** No white rim: NO_RIM, and every Dieux unit (backlog 170, the user, 2026-12-03), its edge lit by a light that is
- * nowhere in the scene, as on the Nain before them. A Meshy unit's team-coloured rim (teamSkin) stays: it is its side. */
-const noRim = (type: string): boolean => {
-  const d = DEFS[type];
-  return NO_RIM.has(type) || (!!d && d.kind === 'unit' && 'faction' in d && d.faction === 'dieux');
-};
+/** No rim: NO_RIM, and every unit of every camp (the user, 03/12: no edge left round any of them, Thor and the gods
+ * too, white or in the team colour; their side reads from their team paint and their ring on the ground). */
+const noRim = (type: string): boolean => NO_RIM.has(type) || DEFS[type]?.kind === 'unit';
 
 function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number): MeshStandardMaterial {
   const m = source.clone();
@@ -1370,8 +1403,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
-            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type)))));
+            if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type), noRim(type) ? 0 : undefined))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
+            if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
@@ -1449,7 +1483,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             rigged.set(type, {
               scene: share(gltf.scene),
               clips: gltf.animations,
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type), false, isHuman(type), character.rim))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
@@ -2203,7 +2237,7 @@ export function model(type: string, team: Material, seed = 0): Group {
     const name = (o.material as Material).name;
     if (name === 'meshy') o.material = meshySkins.get(type)?.[teamMaterials.indexOf(team as MeshStandardMaterial)] ?? o.material;
     const ti = teamMaterials.indexOf(team as MeshStandardMaterial);
-    if (name === 'team') o.material = o.geometry.getAttribute('color') ? (teamPainted[ti] ?? team) : team;
+    if (name === 'team') o.material = o.geometry.getAttribute('color') ? ((noRim(type) ? teamPaintedBare : teamPainted)[ti] ?? team) : team;
     const map = (o.material as MeshStandardMaterial).map;
     if (name === 'team_canvas' && map) o.material = teamCloth(map, ti);
     if (name === 'team_glow' && teamGlow[ti]) {
