@@ -676,38 +676,65 @@ function marble(): Texture {
 }
 
 /**
- * The Porte d'Asgard's ring opening on another world (the user, 03/12): a swirl of deep blue and white light turning
- * in it, shimmering, a gold glow at its rim and a bright heart. In the ring's plane, as measured on its Rodin model
- * (asgaard-meshy.glb: the opening 1.9 wide, 2.7 high, its centre 2.2 up). A shader effect: hidden while it is built.
+ * The Porte d'Asgard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
+ * blue). Fine streams of light, stars between them (public/textures/vortex-flux.jpg: an OpenAI image made seamless),
+ * read round the ring's centre so they spiral slowly in towards it while the whole turns; a breathing heart and a bright
+ * rim on the ring's inner edge. In the ring's plane, as measured on its Rodin model (asgaard-meshy.glb: the opening 1.9
+ * wide, 2.7 high, its centre 2.2 up). A shader effect: hidden while it is built.
  */
-const VORTEX = new ShaderMaterial({
-  uniforms: { veinTime },
-  transparent: true,
-  depthWrite: false,
-  side: DoubleSide,
-  toneMapped: false,
-  vertexShader: `varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `uniform float veinTime;
-    varying vec2 vUv;
-    void main() {
-      vec2 p = vUv * 2.0 - 1.0;
-      float r = length(p);
-      if (r > 1.0) discard;
-      float a = atan(p.y, p.x);
-      float t = veinTime;
-      float arms = 0.5 + 0.5 * sin(3.0 * a + 9.0 * r - t * 2.2);
-      float fine = 0.5 + 0.5 * sin(7.0 * a - 16.0 * r - t * 3.5 + sin(r * 11.0 + t * 1.3) * 0.7);
-      float shimmer = 0.5 + 0.5 * sin(p.x * 23.0 + t * 5.0) * sin(p.y * 19.0 - t * 4.0);
-      vec3 c = mix(vec3(0.03, 0.06, 0.28), vec3(0.1, 0.36, 0.9), arms * smoothstep(0.05, 0.7, r));
-      c = mix(c, vec3(0.85, 0.95, 1.0), pow(fine * arms, 3.0) * 0.6 + shimmer * 0.05);
-      c += vec3(1.0, 0.78, 0.32) * smoothstep(0.72, 1.0, r) * 0.7;
-      c += vec3(0.9, 0.96, 1.0) * exp(-r * 6.0) * (0.5 + 0.2 * sin(t * 3.0));
-      gl_FragColor = vec4(c, smoothstep(1.0, 0.92, r) * 0.93);
-    }`,
-});
+let vortex: ShaderMaterial | undefined;
+function vortexMaterial(): ShaderMaterial {
+  if (vortex) return vortex;
+  const flux = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/vortex-flux.jpg`);
+  flux.colorSpace = SRGBColorSpace;
+  flux.wrapS = flux.wrapT = RepeatWrapping;
+  flux.anisotropy = 8;
+  vortex = new ShaderMaterial({
+    uniforms: { veinTime, flux: { value: flux } },
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+    vertexShader: `varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float veinTime;
+      uniform sampler2D flux;
+      varying vec2 vUv;
+      // Sampled with the gradients of a seamless angle, so the atan's jump leaves no line.
+      vec3 swirl(vec2 p, float turns, float twist, float spin, float sink, float a, float ra) {
+        float r = length(p);
+        float k = log(max(r, 1e-3));
+        vec2 uv = vec2(a * turns / 6.2831853 + twist * k + spin, -k * 0.4 + sink);
+        vec2 alt = vec2(ra * turns / 6.2831853 + twist * k, uv.y);
+        vec2 g = abs(a) < 2.0 ? uv : alt;
+        return textureGrad(flux, uv, dFdx(g), dFdy(g)).rgb;
+      }
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        float t = veinTime;
+        float a = atan(p.y, p.x);
+        float ra = atan(-p.y, -p.x);
+        // Two streams: the broad one turning slowly, the finer faster, both drawn in towards the heart.
+        vec3 c = swirl(p, 2.0, 1.1, t * 0.025, t * 0.06, a, ra);
+        vec3 f = swirl(p, 3.0, 1.6, -t * 0.04, t * 0.11, a, ra);
+        c = c * 0.75 + f * f * 1.1;
+        // Deeper towards the heart, then its light: soft, breathing.
+        float breath = 0.5 + 0.5 * sin(t * 1.6);
+        c *= mix(0.55, 1.0, smoothstep(0.05, 0.6, r));
+        c += vec3(0.75, 0.88, 1.0) * exp(-r * 7.0) * (0.55 + 0.35 * breath);
+        // The inner edge of the ring: a bright thin rim, shimmering with the streams.
+        float rim = smoothstep(0.86, 0.985, r) * (1.0 - smoothstep(0.985, 1.0, r));
+        float lum = dot(f, vec3(0.3, 0.5, 0.2));
+        c += vec3(0.7, 0.86, 1.0) * rim * (0.6 + 1.4 * lum) + vec3(1.0, 0.85, 0.5) * pow(rim, 3.0) * 0.25;
+        gl_FragColor = vec4(c, smoothstep(1.0, 0.97, r));
+      }`,
+  });
+  return vortex;
+}
 function portalVortex(scene: Object3D): void {
-  const disc = new Mesh(new CircleGeometry(1, 64), VORTEX);
+  const disc = new Mesh(new CircleGeometry(1, 96), vortexMaterial());
   disc.name = 'fx_vortex';
   disc.scale.set(0.95, 1.36, 1);
   disc.position.set(0.03, 2.2, 0);
