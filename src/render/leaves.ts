@@ -5,7 +5,8 @@ import { veinTime } from './models';
  * The Yggdrasill's foliage as alpha cards (the user, 03/12: "on tente le plan texturé"): its round leaf clumps, which
  * read as polygon balls, are taken out of the model and each replaced by a few crossed planes painted with leaf
  * clusters. One material for every tree (tint in the vertex colour), alpha-tested so nothing is sorted; a sway in the
- * wind, a soft light from inside the crown and twinkles on top in its shader. Render only.
+ * wind, a soft light from inside the crown in its shader;
+ * glowing pollen falling from under it (sparkles). Render only.
  */
 
 /** Painted leaf clusters, four variants in a 2×2 atlas, white so the vertex colour tints them. */
@@ -88,14 +89,7 @@ function leafMaterial(): MeshLambertMaterial {
       '#include <emissivemap_fragment>',
       `#include <emissivemap_fragment>
       // a soft light from inside the crown
-      totalEmissiveRadiance += diffuseColor.rgb * (0.1 + 0.35 * vInner);
-      // twinkles: a few cells of the atlas flare in turn
-      vec2 tw = vMapUv * 16.0;
-      vec2 cell = floor(tw);
-      float h = fract(sin(dot(cell, vec2(12.9898, 78.233)) + vPhase * 3.1) * 43758.5453);
-      float flare = pow(max(0.0, sin(veinTime * 2.1 + h * 60.0)), 28.0) * step(0.84, h);
-      float d = length(fract(tw) - 0.5);
-      totalEmissiveRadiance += vec3(1.0, 0.96, 0.82) * flare * smoothstep(0.32, 0.0, d) * 3.5;`,
+      totalEmissiveRadiance += diffuseColor.rgb * (0.1 + 0.35 * vInner);`,
     );
   };
   m.customProgramCacheKey = () => 'yggleaves';
@@ -224,8 +218,9 @@ function cards(clumps: Clump[], floor: number, glow: Color): Mesh {
 const SPARKLE = new Map<number, ShaderMaterial>();
 /**
  * The old Yggdrasill's ether lights (the user, 03/12: "reprendre les scintillements de l'arbre d'origine", then: they
- * fall). Specks come loose from the crown's outside and sink slowly to the ground like glowing pollen, drifting with
- * the leaves' sway and a wind of their own, fading out near the ground and back in the crown. In the tree's tint.
+ * fall; then: only under the foliage, never on it). Specks fade in just under the crown's lower edge and sink slowly
+ * to the ground like glowing pollen, drifting with the leaves' sway and a wind of their own, fading out near the
+ * ground. In the tree's tint.
  * All in the shader: one mesh of camera-facing quads per tree, each quad's start and pace in its attributes; render
  * only. Shader effects go dark on a fogged ghost (views.ts toGhost) and stay hidden while it is built (materialise.ts).
  */
@@ -233,12 +228,21 @@ function sparkles(clumps: Clump[], mid: Vector3, floor: number, glow: Color): Me
   const pos: number[] = [], corner: number[] = [], life: number[] = [], drift: number[] = [], idx: number[] = [];
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // The crown's lower edge over a point: the lowest card bottom (cards() makes them 1.3 r below their clump's middle)
+  // among the clumps over it.
+  const under = (x: number, z: number) => {
+    let y = Infinity;
+    for (const k of clumps) if (Math.hypot(x - k.c.x, z - k.c.z) < k.r * 1.3) y = Math.min(y, k.c.y - k.r * 1.3);
+    return y;
+  };
   for (const k of clumps) {
-    const out = k.c.clone().sub(mid).setY(0).normalize().add(new Vector3(0, -0.3, 0)).normalize();
+    const out = k.c.clone().sub(mid).setY(0).normalize();
     for (let n = rnd() < 0.4 ? 1 : 2; n > 0; n--) {
-      // Coming loose on the clump's outer, lower side, so they fall clear of the crown.
-      const d = new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().add(out).normalize();
-      const q = k.c.clone().addScaledVector(d, k.r * (0.8 + rnd() * 0.3));
+      // Under the clump, leaning to the crown's outside so they fall clear of the trunk; born just below the leaves.
+      const a = rnd() * Math.PI * 2, d = k.r * Math.sqrt(rnd()) * 0.9;
+      const q = new Vector3(k.c.x + Math.cos(a) * d + out.x * k.r * 0.4, 0, k.c.z + Math.sin(a) * d + out.z * k.r * 0.4);
+      q.y = Math.min(under(q.x, q.z), k.c.y - k.r * 1.3) - k.r * 0.15;
+      if (q.y <= floor) continue;
       const seconds = 7 + rnd() * 5; // a fall
       const offset = rnd(); // where in it this one is at time 0
       const way = rnd() * Math.PI * 2; // its own wind
