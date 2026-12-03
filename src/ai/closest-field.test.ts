@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import type { Faction } from '../data';
 import { dist, FP } from '../sim/fixed';
@@ -69,7 +70,7 @@ describe('AI, field for a worker (review 01/12)', () => {
     expect(checked).toBeGreaterThan(100);
   });
 
-  it('costs a few path searches, not hundreds, for an AI with no finished base (Origine, tick 16991)', () => {
+  it.skipIf(SLOW_OFF)('costs a few path searches, not hundreds, for an AI with no finished base (Origine, tick 16991)', () => {
     const { w, ais } = play(['z', 'dieux', 'humains', 'isdaris'], 'origine', 16990);
     const g = Grid.prototype as unknown as { findPath: (...a: number[]) => number[] };
     const find = g.findPath;

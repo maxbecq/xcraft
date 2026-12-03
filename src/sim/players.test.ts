@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import { AI } from '../ai/ai';
 import { FACTIONS } from '../data';
@@ -28,7 +29,7 @@ describe('three and four players', () => {
     expect(w.sees(2, foe)).toBe(true); // seen by player 0's soldier, shared with player 2
   });
 
-  it('plays four AIs to the end, free-for-all and two against two', () => {
+  it.skipIf(SLOW_OFF)('plays four AIs to the end, free-for-all and two against two', () => {
     for (const teams of [undefined, [0, 1, 0, 1]]) {
       const w = createMatch(['humains', 'isdaris', 'isdaris', 'humains'], teams);
       const ais = w.players.map((p) => new AI(w, p.id));

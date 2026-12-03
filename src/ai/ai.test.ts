@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import { dist, FP, ticks } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
@@ -67,7 +68,7 @@ describe('AI', () => {
     expect(r.winner).toBe(1);
   }, 60_000);
 
-  it('wins more often with a better difficulty, from either side', () => {
+  it.skipIf(SLOW_OFF)('wins more often with a better difficulty, from either side', () => {
     for (const [weak, strong] of [['easy', 'normal'], ['normal', 'hard']]) {
       for (const side of [0, 1]) {
         // On three maps, most games: one mirror game alone turned on a coin (normal against hard on Origine, the

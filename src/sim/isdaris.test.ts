@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import { AI } from '../ai/ai';
 import { type BuildingDef, DEFS } from '../data';
@@ -183,7 +184,7 @@ describe('Isdaris', () => {
     expect(wave.every((e) => e.held > 0)).toBe(true);
   });
 
-  it('can be played by the AI, and Humans versus Isdaris and Isdaris mirror games end', () => {
+  it.skipIf(SLOW_OFF)('can be played by the AI, and Humans versus Isdaris and Isdaris mirror games end', () => {
     for (const factions of [['isdaris', 'humains'], ['humains', 'isdaris'], ['isdaris', 'isdaris']] as const) {
       const w = createMatch([...factions]);
       // A strict mirror, with buildings placed in mirror too, can stay even to the time limit: one side gathers a little less.
