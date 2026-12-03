@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three';
 import { veinTime } from './models';
 
 /**
@@ -217,6 +217,83 @@ function cards(clumps: Clump[]): Mesh {
   mesh.castShadow = true;
   mesh.receiveShadow = false;
   mesh.userData.noAo = true;
+  mesh.add(sparkles(clumps, mid));
+  return mesh;
+}
+
+let sparkle: ShaderMaterial | undefined;
+/**
+ * The old Yggdrasill's twinkling lights (the user, 03/12: "reprendre les scintillements de l'arbre d'origine"): its
+ * ether points, turquoise, now flaring one by one on the crown's outside, a few per clump. Camera-facing quads, added
+ * to the light, sized in the world; render only.
+ */
+function sparkles(clumps: Clump[], mid: Vector3): Mesh {
+  const pos: number[] = [], corner: number[] = [], phase: number[] = [], idx: number[] = [];
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (const k of clumps) {
+    const out = k.c.clone().sub(mid).setY(0).normalize().add(new Vector3(0, 0.5, 0)).normalize();
+    for (let n = rnd() < 0.5 ? 1 : 2; n > 0; n--) {
+      // On the clump's outer side, where the eye and the bloom reach it.
+      const d = new Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize().add(out).normalize();
+      const q = k.c.clone().addScaledVector(d, k.r * (0.85 + rnd() * 0.3));
+      const ph = rnd() * 6.28, rate = 0.6 + rnd() * 0.9;
+      const base = pos.length / 3;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        pos.push(q.x, q.y, q.z);
+        corner.push(a, b);
+        phase.push(ph, rate);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('aCorner', new BufferAttribute(new Float32Array(corner), 2));
+  g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 2));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  if (g.boundingSphere) g.boundingSphere.radius += 0.2;
+  sparkle ??= new ShaderMaterial({
+    uniforms: { veinTime },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    vertexShader: `uniform float veinTime;
+      attribute vec2 aCorner;
+      attribute vec2 aPhase;
+      varying vec2 vCorner;
+      varying float vGlow;
+      void main() {
+        // Mostly a faint point, flaring for a moment now and then.
+        float s = sin(veinTime * aPhase.y + aPhase.x);
+        vGlow = 0.18 + 1.6 * pow(max(0.0, s), 14.0);
+        vCorner = aCorner;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float size = length(modelMatrix[0].xyz) * 0.07 * (0.7 + 0.6 * vGlow);
+        mv.xy += aCorner * size;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying vec2 vCorner;
+      varying float vGlow;
+      void main() {
+        float r = length(vCorner);
+        if (r > 1.0) discard;
+        // A hot white core in a turquoise glow, and a faint cross of rays when it flares.
+        float core = exp(-r * r * 18.0);
+        float halo = exp(-r * r * 4.0) * 0.5;
+        float rays = (exp(-abs(vCorner.x) * 22.0) + exp(-abs(vCorner.y) * 22.0)) * (1.0 - r) * smoothstep(0.6, 1.4, vGlow);
+        vec3 c = vec3(0.37, 0.96, 0.89) * (halo + rays * 0.6) + vec3(0.9, 1.0, 1.0) * core;
+        gl_FragColor = vec4(c * vGlow, 1.0);
+      }`,
+  });
+  const mesh = new Mesh(g, sparkle);
+  mesh.name = 'fx_sparkles';
+  mesh.userData.noPick = true;
+  mesh.userData.noShadow = true;
+  mesh.userData.noAo = true;
+  mesh.castShadow = false;
   return mesh;
 }
 
