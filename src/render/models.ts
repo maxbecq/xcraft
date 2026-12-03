@@ -1,5 +1,5 @@
 import { hdSkin, hdTexture } from './hd';
-import { blenderLeaves, plantedLeaves, robeLeaves } from './leaves';
+import { blenderLeaves, gaiaFoliage, plantedLeaves } from './leaves';
 import { gaiaRoots } from './roots';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
@@ -1115,8 +1115,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // not built yet: the bare Meshy model
             }
           }
-          // Gaïa's robe as leaf cards, skinned with her body by procRig.
-          if (type === 'gaia') robeLeaves(gltf.scene);
+          // Gaïa's robe as a growth (branches, lianas, leaf clumps), skinned with her body by procRig.
+          if (type === 'gaia') gaiaFoliage(gltf.scene);
           if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           // Her roots after the rig: placed by their shader, not skinned.
           if (type === 'gaia') gaiaRoots(gltf.scene, 1.35);
