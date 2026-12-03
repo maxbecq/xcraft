@@ -117,3 +117,16 @@ Mêmes règles dans la charte de chaque camp : maquettes Z de la bulle (Plate-fo
 - **Appui long** : il fait comme un toucher. Il n'a plus de rôle propre depuis la fin du menu circulaire.
 - **Grands téléphones et tablettes** : les tuiles, cartes et boutons gardent les tailles ci-dessus. Ils ne sont pas
   agrandis en proportion de l'écran.
+
+## Implémentation dans le jeu (03/12)
+
+- **Fichiers** : `src/game/hud-mobile.css` (mise en page, `body.mobile`, posée sur tout écran tactile),
+  `src/game/techtree.ts` (arbre), `src/game/mobile.ts` (bulle, producteur le moins occupé). L'interface tactile
+  reprend la bulle, la production par type et l'arbre de l'interface expérimentale de bureau (`hud-alt.ts`,
+  `hud-altprod.ts`, `hud-card.ts`), sans en changer le comportement sur ordinateur.
+- **Écarts assumés** :
+  - Les dieux qui invoquent (unités qui produisent) gardent leurs commandes dans le tiroir du bas, pas dans une bulle :
+    un toucher ailleurs les ferait bouger.
+  - L'appui long sur la carte, sans rien sous le doigt et avec des unités choisies, trace toujours un cadre de
+    sélection. L'appui long ne place plus le point de ralliement : il est dans la bulle.
+  - Les options tactiles « menu en étoile » et « replier les panneaux » sont retirées.
