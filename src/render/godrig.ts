@@ -98,11 +98,10 @@ export const RIGS: Record<string, RigSpec> = {
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
-  // Gaïa X-D (Blender, tools/blender/dieux/gaia.py, 03/12), 3.5 high, 0.85 of Thor: arms apart from the body past |x|
-  // 0.44, shoulders at 2.8, sash 2.05-2.31. The forest on her robe climbs to 2.03 within reach of her hands, so the arms are
-  // cut above it (hip 2.2) and their forearms and hands taken whole by spheres.
-  gaia: { kind: 'float', hip: 2.2, arms: [0.44, 2.8], armBack: -0.15,
-    hands: [[0, 0.84, 2.03, 0.08, 0.2], [0, 0.78, 2.25, 0.05, 0.2], [1, -0.84, 2.03, 0.08, 0.2], [1, -0.78, 2.25, 0.05, 0.2]] },
+  // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
+  // torso past |x| 0.38; her hands hang low beside the bell, so the arms are cut above it (hip 2.0) and only their upper
+  // part sways.
+  gaia: { kind: 'float', hip: 2.0, arms: [0.38, 2.8], armBack: -0.15 },
   // Their troops.
   // The marble and gold Nain (2026-11-29, recherches-visuelles/dieux/concepts/nain-marbre): shield on arm 0 (+x),
   // hammer on arm 1.
