@@ -1,4 +1,5 @@
 import { stepRoots } from './roots';
+import { GaiaGrass } from './grass';
 import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion,
@@ -468,9 +469,12 @@ export class EntityRenderer {
 
   /** Every view's contact discs, one draw. */
   private readonly contacts: ContactShadows;
+  /** The grass Gaïa sows as she walks, one pool for all. */
+  private readonly grass: GaiaGrass;
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
+    this.grass = new GaiaGrass(scene, (x, z) => heightAt(map, x, z));
   }
 
   /** A view gone for good: what it allocated for itself (not what it shares with the models) is freed. */
@@ -608,6 +612,7 @@ export class EntityRenderer {
     }
     this.views.clear();
     this.contacts.dispose();
+    this.grass.dispose();
   }
 
   /**
@@ -872,6 +877,7 @@ export class EntityRenderer {
     veinTime.value = now / 1000;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    this.grass.update(now / 1000);
     this.syncRallyFlags(world, selected, player, now);
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
@@ -1918,7 +1924,10 @@ export class EntityRenderer {
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
-      if (e.type === 'gaia') stepRoots(v.model, v.root.position.x, v.root.position.z, v.rig.scale, v.rig.walk);
+      if (e.type === 'gaia') {
+        stepRoots(v.model, v.rig.walk);
+        this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
+      }
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
       // frame). Only where: it stays level on the skull, as the bone's lean stood it on end when the Roi walked or struck.
