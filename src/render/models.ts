@@ -248,8 +248,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
-  // the planted Branche d'Yggdrasill as the Mistral board v2 (the user, 03/12): Rodin Low Poly (fal), its golden crown
-  // on a marble and lapis ring; the uprooted Branche, the Protecteur and the Furieux keep their Blender trees
+  // the planted Branche d'Yggdrasill as the Mistral board v2 (the user, 03/12): Rodin Low Poly (fal) base, roots and
+  // trunk, drawn up to about 3 high under a Blender golden canopy (tools/meshy/ygghybrid.py); the uprooted Branche,
+  // the Protecteur and the Furieux keep their Blender trees
   'branche',
   // Z redone from their chosen boards (concepts-z, TRELLIS.2 on this Mac), sized like the Blender sketches
   'barge', 'zespion', 'centrerecherche', 'pod', 'tourelle',
