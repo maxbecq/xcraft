@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- Planche récap des maquettes mobiles : chaque écran en vignette (la maquette elle-même, réduite), légendé. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../public/fonts/fonts.css">
+<style>
+html, body { margin: 0; background: #0b0e12; color: #dff4ff; font: 500 18px/1.4 'Rajdhani', sans-serif; }
+body { width: 1800px; padding: 40px 48px; box-sizing: border-box; }
+h1 { font: 700 38px/1.1 'Cinzel', serif; letter-spacing: 0.06em; margin: 0 0 10px; }
+.chapeau { color: #9fb4c4; font-size: 19px; max-width: 1500px; margin-bottom: 26px; }
+.chapeau b { color: #dff4ff; }
+.rang { display: flex; gap: 22px; align-items: flex-start; padding: 22px 0; border-top: 1px solid rgba(190, 225, 255, 0.25); }
+.texte { width: 330px; flex: none; }
+.texte h2 { font: 700 23px/1.15 'Cinzel', serif; letter-spacing: 0.04em; margin: 0 0 8px; color: #fff; }
+.texte h2 span { color: #8fd0ff; margin-right: 8px; }
+.texte p { margin: 0 0 8px; color: #c9dbe8; }
+.texte .q { color: #ffc27a; }
+.vue { flex: none; position: relative; }
+.vue iframe { border: 0; transform-origin: 0 0; scale: 0.6; position: absolute; left: 0; top: 26px; }
+.vue .tag { font: 700 14px/1 'Rajdhani', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #8fd0ff; }
+.p { width: 234px; height: 532px; }
+.l { width: 506px; height: 260px; }
+.pile { display: flex; flex-direction: column; gap: 12px; }
+</style>
+</head>
+<body>
+<h1>Refonte de l'interface mobile · maquettes</h1>
+<div class="chapeau">Base choisie : <b>plus de console en bas.</b> Gardés tels quels : la fine barre du haut (ressources, population), les <b>actions rapides</b> sur le bord, côté pouce (gauche avec l'option Gaucher), la <b>minicarte</b> avec son agrandissement par appui long. Textes de 12 px au moins partout. Camp de l'exemple : Humains ; un écran Z en fin de planche.<br>Fonds : captures réelles du jeu. Icônes, pictogrammes, noms et coûts : ceux du jeu (0.9.218). Le doigt est figuré par un cercle blanc.</div>
+<div id="rangs"></div>
+<script>
+const RANGS = [
+  ['selection', 'Bâtiment sélectionné', [
+    'Panneau d\'infos allégé : nom, production en cours avec son temps, file d\'attente. Pas de points de vie en chiffres : la barre de vie est déjà au-dessus du bâtiment.',
+    'En bas en portrait, à côté de la minicarte. En paysage : à gauche pour un droitier, à droite pour un gaucher, au-dessus de la minicarte.'], true],
+  ['commande', 'Commandes près du bâtiment', [
+    'Un toucher sur un bâtiment qui produit ouvre ses commandes dans une bulle collée à lui : au-dessus en portrait, en dessous en paysage, faute de place au-dessus.',
+    'Tuiles de 56 à 62 px, icône plein cadre, coût en bandeau. Un cadenas marque ce qui attend un prérequis.']],
+  ['arbre', 'Arbre technologique et autres commandes', [
+    'Un ouvrier choisi : le tiroir sort du bas, comme aujourd\'hui, avec ses autres commandes (Bouger, Stop, Tenir…) et l\'arbre.',
+    'Le prérequis est écrit sous chaque bâtiment verrouillé. Le bouton « Plein écran » ouvre le menu de construction (écran 5).']],
+  ['production', 'Production simplifiée', [
+    'Tout ce qui peut être produit reste en liste sur le côté, sous le pouce, groupé par type de bâtiment (son icône, et leur nombre).',
+    'Un toucher met l\'unité en file ; le jeu choisit le bâtiment le moins occupé et le dit. Chiffre : nombre en file. Trait bleu : progression.'], true],
+  ['construction', 'Menu de construction plein écran', [
+    'À l\'essai. Une seule liste, sans séparation « Construction / Avancé ». Grandes entrées : image, nom, coût, durée, nombre déjà construit.',
+    'Ce qui est verrouillé reste visible, grisé, avec son prérequis en clair. La barre des ressources reste visible au-dessus.']],
+  ['circulaire', 'Menu circulaire, grandes icônes', [
+    'Appui long : l\'éventail s\'ouvre autour du doigt. Tuiles de 64 à 72 px (54 aujourd\'hui) : silhouette de l\'unité ou image de l\'amélioration, coût en bandeau.',
+    'La bulle d\'aide décrit la tuile visée. En paysage, elle prend la place du panneau d\'infos. Portrait : unités de la Caserne ; paysage : recherches d\'une Forge (exemple).']],
+];
+const vue = (q, cls, tag) => `<div class="vue ${cls}"><div class="tag">${tag}</div><iframe src="maquette.html?${q}" width="${cls === 'p' ? 390 : 844}" height="${cls === 'p' ? 844 : 390}"></iframe></div>`;
+let html = '';
+RANGS.forEach(([e, titre, txt, pg], i) => {
+  html += `<div class="rang"><div class="texte"><h2><span>${i + 1}</span>${titre}</h2>${txt.map((t) => `<p>${t}</p>`).join('')}</div>
+    ${vue(`e=${e}&o=p&m=d`, 'p', 'Portrait · droitier')}${pg ? vue(`e=${e}&o=p&m=g`, 'p', 'Portrait · gaucher') : ''}
+    <div class="pile">${vue(`e=${e}&o=l&m=d`, 'l', 'Paysage · droitier')}${vue(`e=${e}&o=l&m=g`, 'l', 'Paysage · gaucher')}</div></div>`;
+});
+html += `<div class="rang"><div class="texte"><h2><span>7</span>Autre camp : Z</h2><p>Les mêmes règles dans la charte des Z : menu circulaire de l'Intelligence centrale (Drone, Espion, évolution en Intelligence suprême, ralliement) et production simplifiée.</p></div>
+  ${vue('e=circulaire&o=p&m=d&camp=z', 'p', 'Menu circulaire')}${vue('e=production&o=p&m=d&camp=z', 'p', 'Production simplifiée')}</div>`;
+document.getElementById('rangs').innerHTML = html;
+</script>
+</body>
+</html>
