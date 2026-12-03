@@ -1907,7 +1907,8 @@ export class EntityRenderer {
     // Flyers bank into their turns instead of swaying.
     const turn = Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading));
     ease(body, 'z', flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
-    ease(body, 'y', melee && fighting && !v.weapon ? (fired - 0.5) * 0.8 : 0, 0.3);
+    // Not Thor: his whole swing is his own (hammer), a twist would carry the hammer's head off where it lands.
+    ease(body, 'y', melee && fighting && !v.weapon && e.type !== 'thor' ? (fired - 0.5) * 0.8 : 0, 0.3);
     // Recoil on each shot; none for a blade (a socle's Déchiqueteur keeps its body still as it cuts).
     const kick = fighting && !melee && fired > 0.8 ? (fired - 0.8) * 0.3 : 0;
     body.position.z += (-kick - body.position.z) * 0.5;
@@ -1945,31 +1946,113 @@ export class EntityRenderer {
   }
 
   /**
-   * Thor brings his hammer down: his hammer arm winds back and slams down at each blow (the whole body
-   * rocks instead on a model with no skeleton); the lightning falls at the slam (Effects.godShot). Render only.
+   * Thor's hammer (the user, 03/12). At rest and on the way it hangs head down, the shaft upright in his fist. Each
+   * blow: he raises it over his head in both hands as his next strike nears, brings it down as the strike lands (the
+   * sim's damage, the shot: render/effects.ts slam), going down on one knee, holds a moment and rises. The blow is
+   * timed by his own cooldown, so the slam meets the damage at any pace. Render only.
    */
   private hammer(v: View, e: Entity, world: World, dt: number): void {
-    // Its own clock (render time, slowed with the game), so the slam meets the lightning.
-    const since = ((v.model.userData.blow as number | undefined) ?? 1e9) + dt * 1000;
-    v.model.userData.blow = since;
-    for (const s of world.shots) if (s.id === e.id && s.kind === 'melee') v.model.userData.blow = 0;
-    const k = (v.model.userData.blow as number) / HAMMER_MS;
-    const arm = v.rig?.arms[0];
-    if (arm) {
-      // On his skeleton (render/godrig.ts, grig_arm_0 holds the hammer): the arm winds back over 40 %, slams down by 55 %
-      // (+x tips the hammer's head forward), then the rig eases it back on its own (stepRig).
-      if (k >= 0 && k < 0.4) arm.rotation.x = -0.25 - 0.45 * (k / 0.4);
-      else if (k >= 0.4 && k < 0.7) arm.rotation.x = k < 0.55 ? -0.7 + 1.8 * ((k - 0.4) / 0.15) : 1.1;
-      // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
-      v.rig!.root.updateMatrixWorld(true);
-      // And the body leans a little into the blow.
-      v.model.rotation.order = 'YXZ';
-      v.model.rotation.x = k < 0.4 || k > 1 ? 0 : k < 0.55 ? 0.12 * ((k - 0.4) / 0.15) : 0.12 * (1 - (k - 0.55) / 0.45);
-      return;
+    const ud = v.model.userData;
+    let since = ((ud.blow as number | undefined) ?? 1e9) + dt * 1000;
+    const a = (e.def as UnitDef).attack;
+    const left = (e.cooldown * 1000) / TICK_RATE; // ms to his next strike
+    let landed = false;
+    // A tick's shots stay listed over the frames drawn until the next: each blow is taken once.
+    if (ud.blowTick !== world.tick)
+      for (const s of world.shots)
+        if (s.id === e.id && s.kind === 'melee') {
+          ud.blowTick = world.tick;
+          // Swung in time: down now (or already, a tick early). A blow with no wind-up (the first, as he reaches his
+          // foe): the end of the swing, quickly.
+          since = since < 0 ? 0 : since < hold0(ud.pace) ? since : -THOR_STRIKE_MS / 2;
+          landed = true;
+          // The time between his blows (his pace may change with his Courroux): the swing fits in it.
+          ud.pace = Math.max(500, left || ud.pace || 1400);
+        }
+    const pace = (ud.pace as number | undefined) ?? (a ? (ticks(a.cooldown) * 1000) / TICK_RATE : 1400);
+    const raise = Math.min(THOR_RAISE_MS, pace * 0.5);
+    const [hold, rise] = [pace * 0.14, pace * 0.3];
+    const striking = !!a && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove') && e.x === e.px && e.y === e.py;
+    // Raising it as the next strike nears (after the last one is over); let down if he turns away first.
+    // A tick early: the shot is seen only once its tick has run, so the hammer is down when the slam shows.
+    if (!landed && striking && since > hold + rise && e.cooldown > 0 && left <= raise) since = TICK_MS - left;
+    if (since < 0 && !striking) since = 1e9;
+    ud.blow = since;
+    const r = v.rig;
+    if (!r?.grip || !r.haft) return;
+    // Poses: weights of the raised one (overhead) and of the blow (knelt, the head on the ground in front).
+    let up = 0;
+    let down = 0;
+    // The swing's way along its arc: rest, overhead and back (raised), overhead, ahead on the ground (struck).
+    let arc = 0;
+    if (since < -THOR_STRIKE_MS) {
+      // Raised slowly, then held a moment at the top before the blow (the user, 03/12: slow up, very fast down).
+      up = smoothstep(Math.min(1, (since + raise) / Math.max(1, (raise - THOR_STRIKE_MS) * 0.72)));
+      arc = up;
+    } else if (since < 0) {
+      const k = (since + THOR_STRIKE_MS) / THOR_STRIKE_MS;
+      [up, down] = [1 - k * k, k * k];
+      arc = 1 + k * k;
+    } else if (since < hold) down = 1;
+    else if (since < hold + rise) down = 1 - smoothstep((since - hold) / rise);
+    const rest = 1 - up - down;
+    if (since >= 0) arc = 2 + rest;
+    // Blended with the walk's pose (stepRig, which eases back from here); the arms' inward turn is the swing's alone.
+    const mix = (o: Object3D, axis: 'x' | 'z', poseUp: number, poseDown: number) => (o.rotation[axis] = (axis === 'z' ? 0 : o.rotation[axis] * rest) + poseUp * up + poseDown * down);
+    const [left0, right1] = r.arms;
+    left0.rotation.y = 0; // the left arm's reach for the shaft (below) is worked out afresh each frame
+    {
+      // Both arms on the shaft, his left (+x, arm 0) reaching across to it.
+      mix(left0, 'x', -2.25, 1.05);
+      mix(left0, 'z', -0.45, -0.4);
+      mix(right1, 'x', -1.5, -0.5);
+      mix(right1, 'z', 0.9, 0.65);
+      // Raised, the back arched a little; struck, the chest well forward over the blow.
+      mix(r.torso, 'x', -0.16, 0.75);
+      // Down on his right knee: the left leg (leg 0, +x) forward, the right back, the hips dropped.
+      mix(r.legs[0], 'x', 0, -0.95);
+      mix(r.legs[1], 'x', 0, 1.2);
+      r.hips.position.y -= r.spec.hip * 0.4 * down;
     }
-    v.model.rotation.order = 'YXZ';
-    // No skeleton: the whole body rocks back over 40 %, slams forward by 55 %, then eases back upright.
-    v.model.rotation.x = k < 0 || k > 1 ? 0 : k < 0.4 ? -0.18 * (k / 0.4) : k < 0.55 ? -0.18 + 0.58 * ((k - 0.4) / 0.15) : 0.4 * (1 - (k - 0.55) / 0.45);
+    // The hammer: in the fist, level and head forward at rest and walking (as the Nain carries his, the user 03/12:
+    // never dragged), behind his back raised, ahead struck.
+    r.root.updateMatrixWorld(true);
+    // Through the top each way: straight from behind his head to the ground ahead would swing it under him.
+    if (arc <= 1) thorArc(THOR_REST, THOR_TOP, THOR_UP, arc);
+    else if (arc <= 2) thorArc(THOR_UP, THOR_TOP, THOR_DOWN, arc - 1);
+    else THOR_Q.copy(THOR_DOWN).slerp(THOR_REST, arc - 2);
+    // Carried, it turns with his shoulders as he walks (render/godrig.ts sway).
+    if (rest > 0) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
+    // Through the swing the right fist goes to the middle, before his body (the user, 03/12: both hands on the shaft,
+    // one above the other): overhead raised, low in front struck.
+    if (r.grasp && r.spec.grasp && r.spec.grip && up + down > 0) {
+      const [g, q] = [r.spec.grip, r.spec.grasp];
+      const fist = THOR_T.copy(THOR_FIST_UP).multiplyScalar(up).addScaledVector(THOR_FIST_DOWN, down).divideScalar(up + down);
+      const elbow = fist.sub(THOR_H.set(g[0] - q[0], g[1] - q[1], g[2] - q[2]).applyQuaternion(THOR_Q));
+      thorAim(right1, r.grasp, elbow, up + down);
+    }
+    // Fist and forearm turn with the shaft (the user, 03/12: the shaft across the closed fingers, as a real hold).
+    const turned = r.grasp ?? r.grip;
+    turned.parent!.getWorldQuaternion(THOR_ARM);
+    turned.quaternion.copy(THOR_ARM.invert()).multiply(THOR_Q);
+    // Held near its middle when carried; for the blow, the fist nearer its end so the head reaches the ground.
+    r.haft.position.copy(THOR_SHAFT).multiplyScalar(THOR_CARRY * rest + THOR_SWING * (up + down));
+    r.root.updateMatrixWorld(true);
+    // Through the swing the left fist holds the shaft under the right: a two-bone reach (arm, forearm) to it.
+    const fore = r.spec.fore;
+    if (r.fore && fore) {
+      r.fore.quaternion.identity();
+      const k = up + down;
+      const hand = THOR_H.set(fore.hand[0] - fore.elbow[0], fore.hand[1] - fore.elbow[1], fore.hand[2] - fore.elbow[2]);
+      if (k > 0) {
+        // Where on the shaft: nearest his left shoulder, but below the right fist (the rig's root is the model's frame).
+        const at = r.grip.getWorldPosition(THOR_T);
+        const dir = THOR_DIR.copy(THOR_SHAFT).normalize().applyQuaternion(THOR_Q);
+        const t = Math.min(-THOR_BELOW[0], Math.max(-THOR_BELOW[1], left0.getWorldPosition(TK_S).sub(at).dot(dir)));
+        thorReach(left0, r.fore, hand, at.addScaledVector(dir, t), k);
+      }
+      r.root.updateMatrixWorld(true);
+    }
   }
 
   /**
@@ -2011,12 +2094,6 @@ export class EntityRenderer {
     r.hips.position.y = r.rest[0] - drop * r.spec.hip * 0.18;
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
-  }
-
-  /** Whether Thor's hammer is down at his last blow (past the slam, 55 % of HAMMER_MS on his own clock); true with no blow. */
-  slammed(id: number): boolean {
-    const blow = this.views.get(id)?.model.userData.blow as number | undefined;
-    return blow === undefined || blow >= 0.55 * HAMMER_MS;
   }
 
   /** A building's Déchiqueteur: its ring turns to its last foe, the saw spins and comes down as it strikes. */
@@ -2513,7 +2590,95 @@ const CROWN_M = new Matrix4();
 const CROWN_P = new Vector3();
 
 const TOP = new Box3();
-/** Thor's blow: its length, ms; the lightning falls at its slam, 55 % in (render/effects.ts). */
-export const HAMMER_MS = 600;
+/** Thor raising his hammer before a blow, at most (ms), and bringing it down (the last of it). */
+const THOR_RAISE_MS = 850;
+const THOR_STRIKE_MS = 120;
+const TICK_MS = 1000 / TICK_RATE;
+/** How long the hammer stays down after a blow, at a pace (see hammer). */
+const hold0 = (pace: unknown) => ((pace as number | undefined) ?? 1400) * 0.14;
+/** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thor-norm.py). */
+const THOR_SHAFT = new Vector3(-0.24, 3.35, 1.52).normalize();
+/** How far the shaft is slid towards its head in the fist (model units): carried near its middle, swung near its end. */
+const THOR_CARRY = 0.8;
+const THOR_SWING = 1.5;
+/** The left fist's place on the shaft, below the right one: at least, at most. */
+const THOR_BELOW = [0.28, 0.55];
+const THOR_T = new Vector3();
+const THOR_H = new Vector3();
+const THOR_DIR = new Vector3();
+const TK_S = new Vector3();
+const TK_E = new Vector3();
+const TK_U = new Vector3();
+const TK_V = new Vector3();
+const TK_Q = new Quaternion();
+const TK_P = new Quaternion();
+const TK_W = new Quaternion();
+/** The left arm reaching across: elbow out, down and back from the shoulder-to-target line. */
+const TK_POLE = new Vector3(1, -0.5, -0.6).normalize();
+/**
+ * Two-bone reach: `arm` and its child `fore` (rest frames as the model's, render/godrig.ts RigSpec.fore) turned so
+ * the hand (`hand`: from the elbow, at rest) reaches `target` (rig space: the model's frame), blended in by `k`.
+ */
+function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3, k: number): void {
+  const a = fore.position.length();
+  const b = hand.length();
+  if (!b) return;
+  arm.getWorldPosition(TK_S);
+  const toT = TK_U.copy(target).sub(TK_S);
+  const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, toT.length()));
+  toT.normalize();
+  TK_V.copy(TK_POLE).addScaledVector(toT, -TK_POLE.dot(toT)).normalize();
+  const cos = (a * a + d * d - b * b) / (2 * a * d);
+  const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+  const elbow = TK_E.copy(TK_S).addScaledVector(toT, a * cos).addScaledVector(TK_V, a * sin);
+  // The upper arm: its rest direction (towards the elbow) turned onto shoulder→elbow.
+  arm.getWorldQuaternion(TK_Q);
+  const now = THOR_DIR.copy(fore.position).normalize().applyQuaternion(TK_Q);
+  TK_W.setFromUnitVectors(now, elbow.sub(TK_S).normalize()).multiply(TK_Q);
+  arm.parent!.getWorldQuaternion(TK_P);
+  const was = arm.quaternion.clone();
+  arm.quaternion.copy(TK_P.invert().multiply(TK_W));
+  arm.quaternion.copy(was.slerp(arm.quaternion, k));
+  arm.updateMatrixWorld(true);
+  // The forearm: elbow→hand onto elbow→target.
+  fore.getWorldPosition(TK_E);
+  fore.getWorldQuaternion(TK_Q);
+  const nowF = THOR_DIR.copy(hand).normalize().applyQuaternion(TK_Q);
+  TK_W.setFromUnitVectors(nowF, TK_U.copy(target).sub(TK_E).normalize()).multiply(TK_Q);
+  arm.getWorldQuaternion(TK_P);
+  fore.quaternion.copy(TK_P.invert().multiply(TK_W));
+  fore.quaternion.copy(new Quaternion().slerp(fore.quaternion, k));
+}
+/** The shaft's way at rest (level, head ahead), raised (head up over his right shoulder, across him) and struck (ahead, low, to his right). */
+const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
+const THOR_REST = thorTurn(0.2, 0.25, 1);
+const THOR_TOP = thorTurn(0, 1, 0.15);
+const THOR_UP = thorTurn(0, -0.3, -1);
+const THOR_DOWN = thorTurn(0, -0.3, 1);
+/** Where the right fist goes through the swing (model frame): overhead, arms up; low before him, knelt. */
+const THOR_FIST_UP = new Vector3(-0.1, 5.2, 0.05);
+const THOR_FIST_DOWN = new Vector3(-0.1, 1.35, 1.25);
+/** Two turns of the shaft one after the other (through `via`), `t` along the pair: into THOR_Q. */
+function thorArc(from: Quaternion, via: Quaternion, to: Quaternion, t: number): void {
+  if (t < 0.5) THOR_Q.copy(from).slerp(via, t * 2);
+  else THOR_Q.copy(via).slerp(to, t * 2 - 1);
+}
+/** `arm` turned about its shoulder so its child `elbow` bone reaches towards `target` (rig space), blended in by `k`. */
+function thorAim(arm: Object3D, elbow: Object3D, target: Vector3, k: number): void {
+  arm.updateMatrixWorld(true);
+  const s = arm.getWorldPosition(TK_S);
+  const now = elbow.getWorldPosition(TK_E).sub(s).normalize();
+  arm.getWorldQuaternion(TK_Q);
+  TK_W.setFromUnitVectors(now, TK_U.copy(target).sub(s).normalize()).multiply(TK_Q);
+  arm.parent!.getWorldQuaternion(TK_P);
+  const was = arm.quaternion.clone();
+  arm.quaternion.copy(TK_P.invert().multiply(TK_W));
+  arm.quaternion.copy(was.slerp(arm.quaternion, k));
+  arm.updateMatrixWorld(true);
+}
+const THOR_Q = new Quaternion();
+const THOR_ARM = new Quaternion();
+const THOR_YAW = new Quaternion();
+const Y_AXIS = new Vector3(0, 1, 0);
 /** The Nain's blow, wind-up to rest: within its second between hits. */
 const DWARF_BLOW_MS = 900;

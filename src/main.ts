@@ -407,7 +407,6 @@ const effects = new Effects(fxScene, scene, map, audio);
 effects.muzzle = (id) => units.muzzle(id);
 effects.top = (id) => units.top(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);
-effects.slammed = (id) => units.slammed(id);
 effects.density = GFX.particles;
 effects.eye = rig.camera;
 setFxLite(GFX.particles < 1);
@@ -924,6 +923,15 @@ function start(): void {
     // A computer can zoom out to the whole map (phones keep the near view, lighter to draw).
     if (!TOUCH) rig.maxView = rig.overview(window.innerWidth / window.innerHeight);
     rig.update(window.innerWidth / window.innerHeight);
+    // Thor's hammer blows shake the view a moment (render/effects.ts slam), less as it is zoomed out.
+    // Only when the blow is on screen (the user, 03/12).
+    const blow = effects.quake > 0 ? effects.quakeAt.clone().project(rig.camera) : null;
+    if (blow && Math.abs(blow.x) < 1 && Math.abs(blow.y) < 1) {
+      const q = effects.quake * effects.quake * 0.09 * Math.min(1, 17 / rig.viewHeight);
+      rig.camera.position.x += (Math.random() - 0.5) * q;
+      rig.camera.position.y += (Math.random() - 0.5) * q;
+      rig.camera.updateMatrixWorld();
+    }
     space?.update(rig.target);
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
     aurora?.update(dt, wellFree); // a well's light: found, and free as last seen

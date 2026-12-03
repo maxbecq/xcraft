@@ -19,6 +19,8 @@ export interface RigSpec {
   swing?: number;
   /** Arms: hanging beyond |x| > [0], from the shoulder at height [1], up to [2] (a weapon held up; default just above). */
   arms?: [number, number, number?];
+  /** Arms take nothing behind this z (model frame): a cape hanging past the arms stays with the back. */
+  armBack?: number;
   /** How far arms swing, against the legs' swing (default 0.6): less for a long weapon held low. */
   armSwing?: number;
   /** Wings: beyond |x| > [0], their root at height [1], up to [2] (default just above). */
@@ -43,8 +45,33 @@ export interface RigSpec {
   depth?: number;
   /** Held things bound whole to an arm, by the start of their mesh's name: a shield or a hammer stays rigid. */
   props?: Record<string, number>;
+  /**
+   * The hand holding the props (model frame): they turn about it on a bone of their own, and slide along it (a
+   * `haft` bone under it), so the view can turn and choke up a long weapon in the fist (units.ts thorSwing).
+   */
+  grip?: [number, number, number];
+  /**
+   * Hands bound whole to their arm (arm index, centre x y z, radius; model frame): a fist held close in, nearer the
+   * body than the arms' line, would else stay with the chest while the arm and the shaft in it move (Thor, 03/12).
+   */
+  hands?: [number, number, number, number, number][];
+  /**
+   * A forearm bone on one arm, for a two-handed hold (units.ts): elbow and hand at rest (model frame); the arm's
+   * vertices past the elbow, along the shoulder-to-hand line, go to it.
+   */
+  fore?: { arm: number; elbow: [number, number, number]; hand: [number, number, number] };
+  /**
+   * The props arm's elbow (model frame): its forearm and fist past it go on a bone of their own carrying the grip, so
+   * the view turns fist and forearm with the shaft and the shaft stays across the fist as made (Thor, 03/12).
+   */
+  grasp?: [number, number, number];
   /** A short, stocky walker: the body bobs deeper on each step and the shoulders roll against the hips. */
   stocky?: boolean;
+  /**
+   * A massive walker's weight going from foot to foot (Thor, 03/12), this much: the hips shifted and rolled over the
+   * planted foot, the chest leaning over it, the shoulders turned against the hips, a rise and fall with each step.
+   */
+  sway?: number;
 }
 
 /**
@@ -56,7 +83,13 @@ const STANCE = 0.6;
 
 export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.4, 2.3, 4.2], armSwing: 0.4, ring: true, heavy: true },
+  // Thor B3 (Meshy, 03/12): shoulders at 2.85, arms beyond the broad chest; his hammer a part of its own, whole on arm 1
+  // (his right hand, -x, as on the board: units.ts hammer swings arm 1).
+  // His fist round the shaft at (-0.78, 2.45, 0.31): the hammer turns there (03/12, held head down at rest, swung
+  // overhead with both hands).
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, sway: 1,
+    hands: [[1, -0.73, 2.4, 0.22, 0.26], [1, -0.8, 2.45, -0.25, 0.22], [0, 0.8, 1.8, 0.18, 0.2]],
+    fore: { arm: 0, elbow: [0.86, 2.35, -0.05], hand: [0.8, 1.8, 0.18] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, arms: [0.48, 2.25], ring: true },
   apollon: { kind: 'walk', depth: 0.4, hip: 1.1, blend: 0.22, swing: 0.32, arms: [0.5, 2.25], ring: true },
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.4, swing: 0.2, plant: true, arms: [0.55, 2.2], ring: true },
@@ -110,6 +143,13 @@ export interface Rig {
   arms: Object3D[];
   wings: Object3D[];
   segs: Object3D[];
+  /** The props' hand and the shaft in it (RigSpec.grip), at rest at the same place. */
+  grip?: Object3D;
+  haft?: Object3D;
+  /** The forearm (RigSpec.fore), under its arm. */
+  fore?: Object3D;
+  /** The props arm's forearm and fist (RigSpec.grasp), carrying the grip. */
+  grasp?: Object3D;
   /** Rest heights of hips and torso; gait phase; how much it walks (0..1); last place; ground speed; world size of a model unit. */
   rest: [number, number];
   phase: number;
@@ -159,7 +199,19 @@ export function procRig(scene: Group, spec: RigSpec): void {
     let parent: Object3D = root;
     for (let i = 0; i < 5; i++) segs.push((parent = node(`seg_${i}`, parent, 0, box.min.y + ((top - box.min.y) * i) / 5)));
   }
-  bones.push(...legs, ...arms, ...wings, ...segs);
+  // The props' hand, on the arm holding them, and the shaft sliding in it.
+  const held = Object.values(spec.props ?? {})[0];
+  const grasp = spec.grasp && spec.grip && arms[held] ? node('grasp', arms[held], ...spec.grasp) : undefined;
+  const grip = spec.grip && arms[held] ? node('grip', grasp ?? arms[held], ...spec.grip) : undefined;
+  const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
+  const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
+  bones.push(...legs, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
+  const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
+  const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
+  const elbow = spec.fore && new Vector3(...spec.fore.elbow);
+  const graspAt = grasp && new Vector3(...spec.grasp!);
+  const graspTo = grasp && new Vector3(...spec.grip!);
+  const q = new Vector3();
   const index = (o: Object3D) => bones.indexOf(o);
   const meshes: Mesh[] = [];
   scene.traverse((o) => void (o instanceof Mesh && !(o instanceof SkinnedMesh) && meshes.push(o)));
@@ -170,6 +222,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
     const g = (mesh.geometry as BufferGeometry).clone();
     if (!mesh.matrixWorld.equals(new Matrix4())) g.applyMatrix4(mesh.matrixWorld);
     const pos = g.getAttribute('position');
+    // Marked cloth (tools/meshy/thor-capemask.py): none of it on the arms, which swing in front of it.
+    const cape = g.getAttribute('_cape');
     const n = pos.count;
     // Bytes: a few bones, weights to 1/255.
     const skinIndex = new Uint8Array(n * 4);
@@ -178,6 +232,43 @@ export function procRig(scene: Group, spec: RigSpec): void {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
       weigh(spec, p, w, { root, hips, torso, legs, arms, wings, segs, index, top, half, blend, low: box.min.y });
+      // Before the hands: the cloth welded to a hand still goes with it.
+      const c = cape ? cape.getX(i) : 0;
+      if (c > 0)
+        for (const arm of arms) {
+          const a = index(arm);
+          w[index(torso)] += w[a] * c;
+          w[a] *= 1 - c;
+        }
+      for (const [arm, x, y, z, r] of spec.hands ?? []) {
+        const f = 1 - smooth(r * 0.7, r, q.set(x, y, z).distanceTo(p));
+        if (f <= 0 || !arms[arm]) continue;
+        for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+        w[index(arms[arm])] += f;
+      }
+      // The reaching arm whole, shoulder to elbow to hand (its cut at |x| > arms[0] leaves the inner side behind).
+      if (fore && shoulder && elbow) {
+        const d = Math.min(toSegment(p, shoulder, elbow), toSegment(p, elbow, q.set(...spec.fore!.hand)));
+        const f = 1 - smooth(0.17, 0.24, d);
+        if (f > 0) {
+          for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+          w[index(arms[spec.fore!.arm])] += f;
+        }
+      }
+      if (fore && along && elbow) {
+        const a = index(arms[spec.fore!.arm]);
+        const g = w[a] * smooth(-0.06, 0.06, q.copy(p).sub(elbow).dot(along));
+        w[a] -= g;
+        w[index(fore)] += g;
+      }
+      // The props arm's forearm whole, elbow to fist (its inner side, nearer than arms[0], too).
+      if (grasp && graspAt && graspTo && c < 0.5) {
+        const f = 1 - smooth(0.22, 0.3, toSegment(p, graspAt, graspTo));
+        if (f > 0) {
+          for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+          w[index(grasp)] += f;
+        }
+      }
       // The four strongest, normalised.
       const best = w.map((v, k) => [v, k] as const).filter(([v]) => v > 1e-3).sort((a, b) => b[0] - a[0]).slice(0, 4);
       const sum = best.reduce((s, [v]) => s + v, 0) || 1;
@@ -194,7 +285,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     if (prop && arms[prop[1]]) {
       skinIndex.fill(0);
       skinWeight.fill(0);
-      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(arms[prop[1]]), 255];
+      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(haft ?? arms[prop[1]]), 255];
     }
     mesh.parent!.remove(mesh);
     g.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
@@ -234,6 +325,14 @@ interface Parts {
 }
 
 /** A vertex's weights on each bone. */
+const SEG = new Vector3();
+/** Distance from `p` to the segment a–b. */
+function toSegment(p: Vector3, a: Vector3, b: Vector3): number {
+  const ab = SEG.copy(b).sub(a);
+  const t = Math.max(0, Math.min(1, (ab.dot(p) - ab.dot(a)) / (ab.lengthSq() || 1)));
+  return SEG.multiplyScalar(t).add(a).distanceTo(p);
+}
+
 function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
   const { hip } = spec;
   if (spec.ring && p.y < 0.08 && Math.hypot(p.x, p.z) > b.half * 0.72) {
@@ -271,7 +370,8 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
     const top = at[2] ?? at[1];
     // A glider's wings reach down to their tips, drooping to the ground (the Plésiosaure's): no cut at the hips.
     const low = spec.glide ? 1 : smooth(hip * 0.9, hip * 1.1, p.y);
-    const out = smooth(at[0], at[0] + b.half * 0.12, Math.abs(p.x)) * (1 - smooth(top, top + fade, p.y)) * low;
+    const back = pair === b.arms && spec.armBack !== undefined ? smooth(spec.armBack - 0.15, spec.armBack, p.z) : 1;
+    const out = smooth(at[0], at[0] + b.half * 0.12, Math.abs(p.x)) * (1 - smooth(top, top + fade, p.y)) * low * back;
     if (out <= 0) return;
     w[b.index(pair[p.x > 0 ? 0 : 1])] = rest * out;
     rest *= 1 - out;
@@ -301,7 +401,11 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   };
   const hips = root.getObjectByName('grig_hips')!;
   const torso = root.getObjectByName('grig_torso')!;
-  return { spec, root, hips, torso, legs: all('leg'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  const grip = root.getObjectByName('grig_grip');
+  const haft = root.getObjectByName('grig_haft');
+  const fore = root.getObjectByName('grig_fore');
+  const grasp = root.getObjectByName('grig_grasp');
+  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 /**
@@ -348,6 +452,17 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     ease(torso, 'y', -Math.sin(ph) * 0.14 * k);
     ease(torso, 'x', (heavy ? 0.06 : 0.04) * k + (fighting ? 0.05 : 0) + breathe * 0.012 * (1 - k));
     ease(torso, 'z', -Math.sin(ph) * (heavy ? 0.04 : 0.02) * k);
+    if (s.sway && !s.plant && s.kind === 'walk') {
+      // Leg 0 (+x) is planted while cos(ph) > 0 (its foot going back), most loaded at ph = 0.
+      const side = Math.cos(ph) * s.sway * k;
+      const turn = Math.sin(ph) * s.sway * k;
+      lift(hips, r.rest[0], bob * (1 + 0.4 * s.sway) + breathe * s.hip * 0.008 * (1 - k));
+      hips.position.x = side * s.hip * 0.045;
+      ease(hips, 'z', side * 0.05 + bank * 0.3 * k);
+      ease(torso, 'z', -side * 0.1);
+      ease(hips, 'y', turn * 0.1);
+      ease(torso, 'y', -turn * 0.24);
+    } else hips.position.x = 0;
     if (s.stocky) {
       lift(hips, r.rest[0], (pass - 0.6) * s.hip * 0.2 * k + breathe * s.hip * 0.008 * (1 - k));
       ease(hips, 'z', Math.sin(ph) * 0.1 * k);

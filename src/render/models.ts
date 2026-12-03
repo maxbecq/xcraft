@@ -1,7 +1,8 @@
 import { hdSkin, hdTexture } from './hd';
+import { blenderLeaves, plantedLeaves } from './leaves';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
-  Sprite, SpriteMaterial, TextureLoader, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
+  Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
 } from 'three';
@@ -243,6 +244,15 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'temple', 'gaia',
+  // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
+  'thor',
+  // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
+  // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
+  'asgaard',
+  // the planted Branche d'Yggdrasill as the Mistral board v2 (the user, 03/12): Rodin Low Poly (fal) base, roots and
+  // trunk, drawn up to about 3 high under a Blender golden canopy (tools/meshy/ygghybrid.py); the uprooted Branche,
+  // the Protecteur and the Furieux keep their Blender trees
+  'branche',
   // Z redone from their chosen boards (concepts-z, TRELLIS.2 on this Mac), sized like the Blender sketches
   'barge', 'zespion', 'centrerecherche', 'pod', 'tourelle',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
@@ -263,7 +273,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'discobole', 'droneprotecteur'];
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
-const NO_TEAM_RIM = new Set(['mastodonte']);
+/** Types drawn with their look's Blender model while the look itself has a Meshy one: the uprooted Branche keeps its
+ * walking tree when the planted Yggdrasill becomes the Mistral board's (the user, 03/12). */
+const BLENDER_LOOK = new Set(['branchemob']);
+// Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -661,6 +675,74 @@ function marble(): Texture {
   return t;
 }
 
+/**
+ * The Porte d'Asgard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
+ * blue). Fine streams of light, stars between them (public/textures/vortex-flux.jpg: an OpenAI image made seamless),
+ * read round the ring's centre so they spiral slowly in towards it while the whole turns; a breathing heart and a bright
+ * rim on the ring's inner edge. In the ring's plane, as measured on its Rodin model (asgaard-meshy.glb: the opening 1.9
+ * wide, 2.7 high, its centre 2.2 up). A shader effect: hidden while it is built.
+ */
+let vortex: ShaderMaterial | undefined;
+function vortexMaterial(): ShaderMaterial {
+  if (vortex) return vortex;
+  const flux = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/vortex-flux.jpg`);
+  flux.colorSpace = SRGBColorSpace;
+  flux.wrapS = flux.wrapT = RepeatWrapping;
+  flux.anisotropy = 8;
+  vortex = new ShaderMaterial({
+    uniforms: { veinTime, flux: { value: flux } },
+    transparent: true,
+    depthWrite: false,
+    side: DoubleSide,
+    toneMapped: false,
+    vertexShader: `varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float veinTime;
+      uniform sampler2D flux;
+      varying vec2 vUv;
+      // Sampled with the gradients of a seamless angle, so the atan's jump leaves no line.
+      vec3 swirl(vec2 p, float turns, float twist, float spin, float sink, float a, float ra) {
+        float r = length(p);
+        float k = log(max(r, 1e-3));
+        vec2 uv = vec2(a * turns / 6.2831853 + twist * k + spin, -k * 0.4 + sink);
+        vec2 alt = vec2(ra * turns / 6.2831853 + twist * k, uv.y);
+        vec2 g = abs(a) < 2.0 ? uv : alt;
+        return textureGrad(flux, uv, dFdx(g), dFdy(g)).rgb;
+      }
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+        float r = length(p);
+        if (r > 1.0) discard;
+        float t = veinTime;
+        float a = atan(p.y, p.x);
+        float ra = atan(-p.y, -p.x);
+        // Two streams: the broad one turning slowly, the finer faster, both drawn in towards the heart.
+        vec3 c = swirl(p, 2.0, 1.1, t * 0.025, t * 0.06, a, ra);
+        vec3 f = swirl(p, 3.0, 1.6, -t * 0.04, t * 0.11, a, ra);
+        c = c * 0.75 + f * f * 1.1;
+        // Deeper towards the heart, then its light: soft, breathing.
+        float breath = 0.5 + 0.5 * sin(t * 1.6);
+        c *= mix(0.55, 1.0, smoothstep(0.05, 0.6, r));
+        c += vec3(0.75, 0.88, 1.0) * exp(-r * 7.0) * (0.55 + 0.35 * breath);
+        // The inner edge of the ring: a bright thin rim, shimmering with the streams.
+        float rim = smoothstep(0.86, 0.985, r) * (1.0 - smoothstep(0.985, 1.0, r));
+        float lum = dot(f, vec3(0.3, 0.5, 0.2));
+        c += vec3(0.7, 0.86, 1.0) * rim * (0.6 + 1.4 * lum) + vec3(1.0, 0.85, 0.5) * pow(rim, 3.0) * 0.25;
+        gl_FragColor = vec4(c, smoothstep(1.0, 0.97, r));
+      }`,
+  });
+  return vortex;
+}
+function portalVortex(scene: Object3D): void {
+  const disc = new Mesh(new CircleGeometry(1, 96), vortexMaterial());
+  disc.name = 'fx_vortex';
+  disc.scale.set(0.95, 1.36, 1);
+  disc.position.set(0.03, 2.2, 0);
+  disc.castShadow = disc.receiveShadow = false;
+  disc.userData.noAo = true;
+  scene.add(disc);
+}
+
 function fableLights(scene: Object3D): void {
   const halos = new Map<Material, ShaderMaterial>();
   const basins = new Map<Material, MeshStandardMaterial>();
@@ -992,7 +1074,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   let done = 0;
   const count = <T,>(p: Promise<T>, total: number) => p.finally(() => onProgress?.(++done, total));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
-  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
+  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type) || BLENDER_LOOK.has(type));
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
   if (!marbleMap && todo.some(isIsdaris)) {
     const hd = await hdTexture('marbre-isdaris');
@@ -1035,8 +1117,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           else if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
+          if (type === 'asgaard') portalVortex(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
+          if (type === 'branche') plantedLeaves(gltf.scene); // after fableLights, which would light its leaves
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
           holder.add(gltf.scene);
@@ -1100,10 +1184,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
       }
       try {
-        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}.glb`);
+        const file = BLENDER_LOOK.has(type) ? LOOKS[type] : type;
+        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb`);
         // Rust, damp and grime: heavy on buildings, light on soldiers, none on mineral fields.
         // Isdaris technology stays almost pristine.
-        const d = DEFS[type];
+        const d = DEFS[file];
         if (type.startsWith('zw_')) {
           // A Z weapon module: the light wear of the Z machines it sits on, and only a faint rim (a strong warm one read as a
           // pale yellow outline round every module).
@@ -1121,8 +1206,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         // The Dieux's and the Isdaris units' plain parts merged before their materials get their shader hooks (a god
         // once rigged).
         const dieux = !!d && 'faction' in d && d.faction === 'dieux';
+        let leaves: Mesh | undefined;
         if (dieux || (isdaris && d.faction === 'isdaris' && d.kind === 'unit')) {
           if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+          if (file === 'branche' || file === 'protecteur') leaves = blenderLeaves(gltf.scene);
           if (dieux && d.kind === 'building') dimGodGlow(gltf.scene, type);
           mergeBlender(gltf.scene, d.kind, amount, rim);
         }
@@ -1132,6 +1219,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
         if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
         await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
+        if (leaves) gltf.scene.add(leaves);
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {
         // keep the placeholder
