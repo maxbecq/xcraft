@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.9.216",
+    "date": "2026-12-03",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris, interface classique : l'Obélisque retrouve son panneau de commandes en grille en bas à droite, sans arbre technologique."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.215",
     "date": "2026-12-03",
     "sections": [
