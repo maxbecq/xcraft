@@ -74,10 +74,10 @@ export class Lockstep {
   private end: number | null = null;
   private endSum = 0;
   private theirEnd: number | null = null;
-  /** The last tick run, and when (or when we last waited, awake, for the other side's orders: not ours to give). */
+  /** The last tick run. */
   private ran = -1;
-  private stepped: number;
-  private polled = -Infinity;
+  /** The other side claimed a win by forfeit while ours was waiting on its orders: each held the other up, no winner. */
+  contested = false;
 
   /** `player`: 0 hosts the room, 1 joins it. */
   constructor(
@@ -86,7 +86,6 @@ export class Lockstep {
     private readonly now: () => number = () => performance.now(),
   ) {
     this.heard = now();
-    this.stepped = now();
   }
 
   /** The other side's game has ended (it said so with its fingerprint): ours must reach that tick too. */
@@ -142,8 +141,12 @@ export class Lockstep {
       }
     } else if (m.bye === 1) {
       this.left = true;
-      // Believed only when our side has indeed run nothing for a long while: a page losing cannot claim it at will.
-      if (m.won === 1 && this.ran >= 0 && this.now() - this.stepped > FORFEIT_MS / 2) this.beaten = true;
+      // A claim of a win by forfeit holds only when our side was the one held up: its orders for our next tick were
+      // here, ours not run. Waiting on them, it is no win of theirs (a page holding back its orders cannot claim it).
+      if (m.won === 1 && this.ran >= 0) {
+        if (this.ready(this.ran + 1)) this.beaten = true;
+        else this.contested = true;
+      }
       // It saw the games differ, maybe alone (our fingerprint to it lost): so do we, at a tick within reach.
       if (int(m.d) && m.d >= 0 && m.d <= this.next + WINDOW) this.desync ??= m.d;
     }
@@ -184,7 +187,6 @@ export class Lockstep {
    */
   step(t: number, given: Command[]): Command[] {
     this.ran = Math.max(this.ran, t);
-    this.stepped = this.now();
     // The other side's game ended before this tick, ours goes on: they differ.
     if (this.theirEnd !== null && this.end === null && t >= this.theirEnd) this.desync ??= this.theirEnd;
     // Shaped as the other side checks it, and as it reads it off the wire (JSON): an order with too many units goes in
@@ -265,10 +267,6 @@ export class Lockstep {
   /** Called often (a few times a second at least): pings every second, sends again what seems lost. */
   poll(): void {
     const now = this.now();
-    // Awake (no gap since the last watch: never the first one back from a freeze) and waiting on their orders: our
-    // side is not the one holding the match up.
-    if (this.ran >= 0 && !this.ready(this.ran + 1) && now - this.polled < 2000) this.stepped = now;
-    this.polled = now;
     if (now - this.pinged >= 1000) {
       this.pinged = now;
       this.pings.push(now);

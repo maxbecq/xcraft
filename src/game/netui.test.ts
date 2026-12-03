@@ -96,3 +96,25 @@ describe('the other side ended and left first (Fable 03/12)', () => {
     expect(button.textContent).toBe('Adversaire parti');
   });
 });
+
+describe('the end banner not drawn yet (a background tab, Fable 03/12)', () => {
+  it('the other side gone is said on the rematch button once the banner is there', () => {
+    const g = game(null);
+    (g as unknown as { world: { winner: number } }).world.winner = 0;
+    g.netStarted = true;
+    let button: { disabled: boolean; textContent: string } | null = null;
+    vi.stubGlobal('document', { ...document, querySelector: () => button });
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    button = { disabled: false, textContent: 'Revanche' };
+    g.watchNet();
+    expect(button.disabled).toBe(true);
+  });
+
+  it('a forfeit claimed while each side waited on the other: no winner on either', () => {
+    const g = game(null);
+    (g as unknown as { net: { contested: boolean } }).net.contested = true;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Partie interrompue');
+    expect(g.banner.innerHTML).not.toContain('Victoire');
+  });
+});

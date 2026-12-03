@@ -794,10 +794,9 @@ describe('fingerprints that must get through (backlog 151)', () => {
     lock.receive({ bye: 1, d: 100 });
     expect(lock.left).toBe(true);
     expect(lock.desync).toBe(100);
-    let now = 0;
-    const beaten = new Lockstep(0, () => {}, () => now);
+    const beaten = new Lockstep(0, () => {});
     beaten.step(START, []);
-    now = FORFEIT_MS; // our side ran nothing for a minute: held up, taken as gone
+    beaten.receive({ t: START + 1, c: [], a: START }); // its orders here, ours not run: our side held up
     beaten.receive({ bye: 1, won: 1 });
     expect(beaten.beaten).toBe(true);
     expect(beaten.desync).toBeNull();
@@ -811,26 +810,23 @@ describe('fingerprints that must get through (backlog 151)', () => {
     expect(far.desync).toBeNull();
   });
 
-  it('a page holding back its orders, pinging, cannot claim a win by forfeit; a real freeze of ours still loses (Fable 03/12)', () => {
-    let now = 0;
-    const held = new Lockstep(0, () => {}, () => now);
-    held.step(START, []); // its orders for the next tick never come
-    for (; now <= 40_000; now += 250) held.poll();
-    held.receive({ bye: 1, won: 1 });
-    expect(held.beaten).toBe(false);
-    now = 0;
-    const frozen = new Lockstep(0, () => {}, () => now);
+  it('a claim of a forfeit holds only when ours was the side held up; waiting on theirs, no winner (Fable 03/12)', () => {
+    // Waiting on its orders (a page holding them back, a cut, a block both ways): no win of theirs.
+    const waiting = new Lockstep(0, () => {});
+    waiting.step(START, []);
+    waiting.receive({ bye: 1, won: 1 });
+    expect(waiting.beaten).toBe(false);
+    expect(waiting.contested).toBe(true);
+    // Its orders for our next tick here, ours not run (our page frozen): its win.
+    const frozen = new Lockstep(0, () => {});
     frozen.step(START, []);
-    frozen.poll();
-    now = 61_000; // the page held up a minute: the first watch back comes with the goodbye
-    frozen.poll();
+    frozen.receive({ t: START + 1, c: [], a: START });
     frozen.receive({ bye: 1, won: 1 });
     expect(frozen.beaten).toBe(true);
-    // Before any tick of ours (a host long in its waiting room): never believed.
-    const early = new Lockstep(0, () => {}, () => now);
-    now += 61_000;
+    // Before any tick of ours (a host long in its waiting room): neither.
+    const early = new Lockstep(0, () => {});
     early.receive({ bye: 1, won: 1 });
-    expect(early.beaten).toBe(false);
+    expect(early.beaten || early.contested).toBe(false);
   });
 
   it('a page losing cannot claim a win by forfeit while our side plays on (Fable 03/12)', () => {

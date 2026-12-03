@@ -29,6 +29,8 @@ export class NetGame {
   private gone = false;
   /** It left once its match ended, ours still behind: no rematch once ours ends too. */
   private goneFirst = false;
+  /** Its leaving is shown on the end banner. */
+  private told = false;
   /** The network game's own clock (it steps the match in a background tab and watches the other side), stopped at the end. */
   stopNetClock: (() => void) | undefined;
   private warned = '';
@@ -89,7 +91,12 @@ export class NetGame {
     }
     // Its page took ours as gone (ours held up a minute, a freeze): its win by forfeit, never ours too.
     if (status === 'left' && this.net?.beaten && this.world.winner === null) return this.endNet('Défaite par abandon', "Votre partie ne répondait plus : l'adversaire a gagné par abandon.");
-    if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) return this.rematch(status, detail);
+    if (status === 'left' && this.net?.contested && this.world.winner === null) return this.endNet('Partie interrompue', "Les deux parties s'attendaient l'une l'autre. Aucun vainqueur.");
+    if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) {
+      const shown = this.rematch(status, detail);
+      if (status === 'left') this.told = shown;
+      return;
+    }
     // Gone before any of its orders came (its match did not load, or its page closed): no match was played, so no win.
     if (status === 'left' && !this.net?.started) return this.endNet('Partie annulée', "Votre ami est parti avant le début de la partie (sa partie n'a pas pu se charger, ou sa page s'est fermée).");
     if (status === 'left') return this.endNet('Victoire par abandon', detail ?? "L'adversaire a quitté la partie.");
@@ -101,8 +108,12 @@ export class NetGame {
     else this.banner.innerHTML = `<h2>Connexion impossible</h2>${detail ? `<p>${detail}</p>` : ''}<button data-n="quit">Menu principal</button>`;
   }
 
-  /** After the end: the other side wants a rematch, both do (`room`: where), or it left and there will be none. */
-  private rematch(status: NetStatus, room?: string): void {
+  /**
+   * After the end: the other side wants a rematch, both do (`room`: where), or it left and there will be none. False
+   * when there is no button to tell yet (the end banner is drawn on the next frame, none in a background tab).
+   */
+  private rematch(status: NetStatus, room?: string): boolean {
+    if (status === 'left') this.gone = true;
     const button = document.querySelector<HTMLButtonElement>('.hud-banner [data-p="restart"]');
     if (status === 'go') {
       // The host goes once the guest said it was on its way; the guest once the host stopped sending the room.
@@ -112,6 +123,7 @@ export class NetGame {
       button.disabled = true;
       button.textContent = 'Adversaire parti';
     }
+    return !!button || status === 'go';
   }
 
   /** The two games seen to differ (by the fingerprints), whatever came after: a bye, a silence, a win on one side. */
@@ -142,16 +154,13 @@ export class NetGame {
     // Known while waiting for the other side's orders (main says it after a step): said now, not as a cut or a forfeit.
     if (this.net.desync != null) return this.endDesync();
     if (this.world.winner !== null) {
-      if (this.goneFirst && !this.gone) {
-        this.gone = true;
-        return this.rematch('left');
-      }
       // A side that closed its page without a word (a crash, a lost network) is only seen as a cut that lasts.
       if (this.cutSince && !this.gone && performance.now() - this.cutSince > GONE_AFTER_END_MS) {
         this.gone = true;
         this.link?.lost();
-        this.rematch('left');
       }
+      // Its leaving said on the end banner once it is drawn.
+      if ((this.gone || this.goneFirst) && !this.told) this.told = this.rematch('left');
       return;
     }
     const say = (text: string) => {
