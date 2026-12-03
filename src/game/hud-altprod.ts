@@ -13,6 +13,8 @@ import { img } from './glyphs';
 import type { Hud } from './hud';
 import { showTip } from './hud-card';
 import { secondsLeft } from './hud-panel';
+import { toast } from './hud-toasts';
+import { leastBusy, queuedText } from './mobile';
 
 const KEY = 'alt:';
 const afford = (p: { minerals: number; energy: number }, c: Cost) => p.minerals >= c.minerals && p.energy >= c.energy;
@@ -47,7 +49,10 @@ export function updateAltProd(h: Hud): void {
               .map((t) => {
                 const d = DEFS[t] as UnitDef;
                 const off = afford(p, d.cost) ? '' : ' off';
-                return `<button class="make${off}" data-train="${t}" data-ids="${ids}">${img(t, d.name)}</button>`;
+                // The touch interface: how many queued (top right) and the one under way's line (DECISIONS.md 4).
+                const n = h.mobile ? es.reduce((m, e) => m + e.queue.filter((q) => q === t).length, 0) : 0;
+                const facts = h.mobile ? `${n ? `<b class="q">${n}</b>` : ''}${es.some((e) => e.queue[0] === t) ? '<i class="bar"></i>' : ''}<small>${d.cost.minerals ? `◆${d.cost.minerals}` : ''}${d.cost.energy ? ` ⚡${d.cost.energy}` : ''}</small>` : '';
+                return `<button class="make${off}" data-train="${t}" data-ids="${ids}">${img(t, d.name)}${facts}</button>`;
               })
               .join('');
             const queue = es
@@ -64,6 +69,11 @@ export function updateAltProd(h: Hud): void {
     const e = h.world.entities.get(Number(s.dataset.of));
     const fill = s.querySelector<HTMLElement>('i');
     if (e?.queue.length && fill) fill.style.width = `${Math.round(100 * (1 - e.trainLeft / h.world.trainTime(e, e.queue[0])))}%`;
+  }
+  for (const m of h.prodList.querySelectorAll<HTMLElement>('.make > i.bar')) {
+    const t = m.parentElement!.dataset.train!;
+    const now = idsOf(m.parentElement!).map((id) => h.world.entities.get(id)).filter((e): e is Entity => e?.queue[0] === t);
+    if (now.length) m.style.width = `${Math.round(100 * Math.max(...now.map((e) => 1 - e.trainLeft / h.world.trainTime(e, t))))}%`;
   }
   for (const k of h.prodList.querySelectorAll<HTMLElement>('.prod-kind')) {
     const left = k.querySelector<HTMLElement>('small.left');
@@ -89,7 +99,14 @@ export function altProdClick(h: Hud, target: HTMLElement): boolean {
   const make = target.closest<HTMLElement>('[data-train]');
   if (make) {
     h.audio.play('click');
-    h.issue({ player: h.player, kind: 'train', ids: idsOf(make), type: make.dataset.train! });
+    const t = make.dataset.train!;
+    const es = idsOf(make).map((id) => h.world.entities.get(id)).filter((e): e is Entity => !!e);
+    // The touch interface says which one took it (DECISIONS.md 4), as the simulation will pick it.
+    const d = DEFS[t] as UnitDef;
+    const room = (s: { used: number; max: number }) => s.used + d.supply <= s.max;
+    const to = h.mobile && afford(h.world.players[h.player], d.cost) && room(h.world.supply(h.player)) ? leastBusy(es, (e) => !!h.world.lacks(h.player, t, undefined, e)) : undefined;
+    h.issue({ player: h.player, kind: 'train', ids: es.map((e) => e.id), type: t });
+    if (to) toast(h, { kind: 'done', text: queuedText(DEFS[t].name, to.def.name, es, to) });
     return true;
   }
   const kind = target.closest<HTMLElement>('.kind');

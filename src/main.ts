@@ -40,6 +40,7 @@ import type { Command, Entity, SandboxTool } from './sim/world';
 import './style.css';
 // After style.css: the Machines' retro console outweighs its older Z look.
 import './game/hud-z.css';
+import './game/hud-mobile.css';
 import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
@@ -124,8 +125,9 @@ document.body.classList.toggle('dieux', factions[PLAYER] === 'dieux');
 document.body.classList.toggle('humains', factions[PLAYER] === 'humains');
 document.body.classList.toggle('spectate', SPECTATE);
 document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
-document.body.classList.toggle('tactile', TOUCH && SCROLL.tactile);
-document.body.classList.toggle('tuck', TOUCH && SCROLL.tuck);
+// Touch screens: the touch interface (tools/maquettes-mobile/DECISIONS.md, game/hud-mobile.css), which took the place
+// of the trial ring of commands (« tactile ») and of the folding panels (« tuck »).
+document.body.classList.toggle('mobile', TOUCH);
 document.body.classList.toggle('gaucher', TOUCH && SCROLL.gaucher);
 /** What the local player can see (everything when spectating). Rendering only: the simulation never uses it. */
 /** No fog: spectating, or the Bac à sable's « Carte révélée ». */
@@ -421,7 +423,22 @@ const orderMarks = new OrderMarks(scene, map);
 const marks = new Marks(scene, map, FX_STYLE);
 overlay.top = (id, built) => units.top(id, built);
 hud.top = overlay.top;
-hud.alt = input.alt = SCROLL.alt && !TOUCH;
+// The touch interface shares the experimental one's bubble, production list and build tree (hud-alt.ts).
+hud.alt = input.alt = SCROLL.alt || TOUCH;
+hud.mobile = input.mobile = TOUCH;
+hud.glide = (px) => {
+  // The view slides down `px` in 0.2 s, easing out (DECISIONS.md 2: room for the bubble above a building).
+  const start = performance.now();
+  let done = 0;
+  const step = (now: number) => {
+    const f = Math.min(1, (now - start) / 200);
+    const want = px * (1 - (1 - f) * (1 - f));
+    rig.panPixels(0, want - done);
+    done = want;
+    if (f < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+};
 input.rattack = SCROLL.rattack;
 input.army = TOUCH ? SCROLL.armytap : SCROLL.alt && SCROLL.army;
 overlay.player = SPECTATE ? -1 : PLAYER;
@@ -810,14 +827,12 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
   if (k === 'lock' || k === 'grid' || k === 'tactile' || k === 'tuck' || k === 'alt' || k === 'rattack' || k === 'army' || k === 'armytap' || k === 'rapid' || k === 'gaucher' || k === 'mute') {
     SCROLL[k] = (field as HTMLInputElement).checked;
     document.body.classList.toggle('alt', SCROLL.alt && !TOUCH);
-    hud.alt = input.alt = SCROLL.alt && !TOUCH;
+    hud.alt = input.alt = SCROLL.alt || TOUCH;
     input.rattack = SCROLL.rattack;
     input.army = TOUCH ? SCROLL.armytap : SCROLL.alt && SCROLL.army;
     // The grid hotkeys belong to the classic gameplay, the army click to the experimental one: each offered with its own.
     for (const g of document.querySelectorAll<HTMLElement>('[data-classic]')) g.hidden = SCROLL.alt;
     for (const g of document.querySelectorAll<HTMLElement>('[data-experimental]')) g.hidden = !SCROLL.alt;
-    document.body.classList.toggle('tactile', TOUCH && SCROLL.tactile);
-    document.body.classList.toggle('tuck', TOUCH && SCROLL.tuck);
     document.body.classList.toggle('gaucher', TOUCH && SCROLL.gaucher);
     hud.buttonsKey = ''; // the card redrawn in its new form
     hud.gridKeys = SCROLL.grid && !TOUCH && !SCROLL.alt;

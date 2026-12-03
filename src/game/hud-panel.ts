@@ -64,7 +64,7 @@ export function updatePanel(h: Hud): void {
     // points on the health's line, so the sheet keeps to the console's height.
     const mana = h.world.manaOf(e);
     if (mana) html += `<div class="hp mana"><div style="width:${(100 * e.mana) / (mana[0] * FP)}%"></div></div>`;
-    html += `<div class="info">${z ? (e.def.kind === 'unit' ? 'Intégrité ' : 'Structure ') : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
+    html += `<div class="info hpnum">${z ? (e.def.kind === 'unit' ? 'Intégrité ' : 'Structure ') : ''}${e.hp} / ${e.maxHp}${e.maxShield ? ` · bouclier ${e.shield} / ${e.maxShield}` : ''}${mana ? ` · énergie ${Math.floor(e.mana / FP)} / ${mana[0]}` : ''}</div>`;
   }
   // A god's summoning too (balance designer, mail of 2026-11-28: « faire apparaître la file de production »).
   if (e.def.kind === 'building' || e.queue.length) {

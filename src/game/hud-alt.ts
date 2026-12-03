@@ -9,9 +9,11 @@ import { Vector3 } from 'three';
 import type { BuildingDef } from '../data';
 import { heightAt } from '../map';
 import { FP } from '../sim/fixed';
+import type { Entity } from '../sim/world';
 import type { Hud } from './hud';
 import { uiScale } from '../access';
 import { bubbleOf } from './hud-card';
+import { bubbleSpot, type Rect } from './mobile';
 
 /** Room kept clear around the bubble: the top bar above, the queues' column at the left, the sheet at the right
  * (style.css: 16 px from the edges, 230 and 200 px wide), the bottom edge. */
@@ -77,11 +79,14 @@ export function updateAlt(h: Hud): void {
   // with other units: their orders, as for any troop (Construire still opens the tree) (the user's choice of 2026-11-24).
   // A building that raises others (the Isdaris Obélisque) the same: its tree at the bottom, its robots in the queues'
   // column at the left, its other orders beside the tree (backlog 146; hud-card.ts buttonsFor keeps it open).
-  const builder = own.length === 1 && h.workers().length === 1;
+  // On a touch screen a worker shows its sheet first; its « Construire » opens the tree (DECISIONS.md 3).
+  const builder = own.length === 1 && h.workers().length === 1 && !h.mobile;
   if (h.selKey !== h.altSel) {
     h.altSel = h.selKey;
     if (!h.placing) h.buildMenu = builder ? 'basic' : false;
   } else if (h.input.picks !== altPicks && !h.placing && builder) h.buildMenu = 'basic';
+  // A touch screen: the worker touched again shows its drawer, not the tree left open.
+  else if (h.input.picks !== altPicks && !h.placing && h.mobile) h.buildMenu = false;
   // The worker sent to a resource (Shift too): the tree shut, till it is clicked again (the user's choice of 2026-11-24).
   if (h.input.harvests !== altHarvests && h.buildMenu === 'basic' && !h.placing && own.every((e) => e.def.kind === 'unit') && h.workers().length === own.length) h.buildMenu = false;
   altPicks = h.input.picks;
@@ -90,7 +95,8 @@ export function updateAlt(h: Hud): void {
   h.card.classList.toggle('bubble', !!b);
   if (!tail) (tail = document.createElement('div')), (tail.className = 'bubble-tail'), document.body.append(tail);
   tail.hidden = !b;
-  if (!b) return;
+  if (!b) return void (glidedFor = '');
+  if (h.mobile) return touchBubble(h, b, tail);
   const size = (b.def as BuildingDef).size;
   const x = b.x / FP;
   const z = b.y / FP;
@@ -116,6 +122,37 @@ export function updateAlt(h: Hud): void {
   // Between the bubble and the building (kept on the bubble when the building is off to the side).
   tail.style.left = `${Math.round(Math.min(bx + w / 2 - 16, Math.max(bx - w / 2 + 16, s.x)))}px`;
   tail.style.top = `${below ? by - 10 : by - 1}px`;
+}
+
+/** The selection the view last slid down for: once per bubble opened. */
+let glidedFor = '';
+
+/**
+ * The touch interface's bubble (DECISIONS.md 2): always above the building, 16 px over its model, kept between the
+ * info panel (or the edge) and the quick actions at that height; no room above, the view slides down just enough,
+ * once, as it opens.
+ */
+function touchBubble(h: Hud, b: Entity, tail: HTMLElement): void {
+  const size = (b.def as BuildingDef).size;
+  const x = b.x / FP;
+  const z = b.y / FP;
+  const top = h.top(b.id, b.buildLeft === 0) ?? heightAt(h.map, x, z) + 1.2 + size * 0.45;
+  const s = h.input.toScreen(at.set(x, top, z));
+  const k = uiScale();
+  const { width: w, height: hh } = h.card.getBoundingClientRect();
+  const bar = document.querySelector('.hud-bar')?.getBoundingClientRect().bottom ?? 0;
+  const keepOut: Rect[] = [...document.querySelectorAll<HTMLElement>('.tools, .prod-panel, .console > .hud-panel, .console > .map-slot')]
+    .filter((e) => !e.hidden && e.offsetParent !== null)
+    .map((e) => e.getBoundingClientRect());
+  const spot = bubbleSpot(s.x, s.y, w, hh, { width: innerWidth, top: bar + 6, edge: EDGE }, keepOut);
+  if (spot.glide > 0 && glidedFor !== h.selKey) h.glide(spot.glide);
+  glidedFor = h.selKey;
+  h.card.classList.remove('below');
+  tail.classList.remove('below');
+  h.card.style.setProperty('--bx', `${spot.x / k}px`);
+  h.card.style.setProperty('--by', `${spot.y / k}px`);
+  tail.style.left = `${Math.round(Math.min(spot.x + w / 2 - 16, Math.max(spot.x - w / 2 + 16, s.x)))}px`;
+  tail.style.top = `${spot.y - 1}px`;
 }
 
 /** The option turned off: the card back in the console, the point gone. */

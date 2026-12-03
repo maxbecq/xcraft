@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- Planche récap des maquettes mobiles : chaque écran en vignette (la maquette elle-même, réduite), légendé. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../public/fonts/fonts.css">
+<style>
+html, body { margin: 0; background: #0b0e12; color: #dff4ff; font: 500 18px/1.4 'Rajdhani', sans-serif; }
+body { width: 1800px; padding: 40px 48px; box-sizing: border-box; }
+h1 { font: 700 38px/1.1 'Cinzel', serif; letter-spacing: 0.06em; margin: 0 0 10px; }
+.chapeau { color: #9fb4c4; font-size: 19px; max-width: 1500px; margin-bottom: 26px; }
+.chapeau b { color: #dff4ff; }
+.rang { display: flex; gap: 22px; align-items: flex-start; padding: 22px 0; border-top: 1px solid rgba(190, 225, 255, 0.25); }
+.texte { width: 330px; flex: none; }
+.texte h2 { font: 700 23px/1.15 'Cinzel', serif; letter-spacing: 0.04em; margin: 0 0 8px; color: #fff; }
+.texte h2 span { color: #8fd0ff; margin-right: 8px; }
+.texte p { margin: 0 0 8px; color: #c9dbe8; }
+.texte .q { color: #ffc27a; }
+.vue { flex: none; position: relative; }
+.vue iframe { border: 0; transform-origin: 0 0; scale: 0.6; position: absolute; left: 0; top: 26px; }
+.vue .tag { font: 700 14px/1 'Rajdhani', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #8fd0ff; }
+.p { width: 234px; height: 532px; }
+.l { width: 506px; height: 260px; }
+.pile { display: flex; flex-direction: column; gap: 12px; }
+</style>
+</head>
+<body>
+<h1>Refonte de l'interface mobile · maquettes</h1>
+<div class="chapeau"><b>Version 3 (03/12), validée</b> : construction plein écran translucide par défaut ; bulle de commandes au-dessus du bâtiment dans les deux orientations ; plus de menu circulaire. Construction : liste (5) ou arbre (5b), à trancher. Spécification : tools/maquettes-mobile/DECISIONS.md.<br>Base choisie : <b>plus de console en bas.</b> Gardés tels quels : la fine barre du haut (ressources, population), les <b>actions rapides</b> sur le bord, côté pouce (gauche avec l'option Gaucher), la <b>minicarte</b> avec son agrandissement par appui long. Textes de 12 px au moins partout. Camp de l'exemple : Humains ; un écran Z en fin de planche.<br>Fonds : captures réelles du jeu. Icônes, pictogrammes, noms et coûts : ceux du jeu (0.9.218). Le doigt est figuré par un cercle blanc.</div>
+<div id="rangs"></div>
+<script>
+const RANGS = [
+  ['selection', 'Bâtiment sélectionné', [
+    'Panneau d\'infos allégé : nom, production en cours avec son temps, file d\'attente. Pas de points de vie en chiffres : la barre de vie est déjà au-dessus du bâtiment.',
+    'En bas en portrait, à côté de la minicarte. En paysage : à gauche pour un droitier, à droite pour un gaucher, au-dessus de la minicarte.'], 'pg'],
+  ['commande', 'Commandes près du bâtiment', [
+    'Un toucher sur un bâtiment qui produit ouvre ses commandes dans une bulle collée à lui, <b>toujours au-dessus</b> : le pouce qui vient de toucher ne la cache pas.',
+    'En paysage, la bulle tient sur une rangée (tuiles de 50 px au lieu de 62) pour être moins haute. Remplace le menu circulaire, en portrait comme en paysage.'], 'haut'],
+  ['ouvrier', 'Ouvrier : autres commandes', [
+    'Un ouvrier choisi : le tiroir sort du bas avec un grand bouton « Construire » et ses autres commandes (Bouger, Stop, Tenir…).',
+    'L\'arbre n\'est plus dans le tiroir : « Construire » ouvre directement le menu plein écran (écran 5).']],
+  ['production', 'Production simplifiée', [
+    'Tout ce qui peut être produit reste en liste sur le côté, sous le pouce, groupé par type de bâtiment (son icône, et leur nombre).',
+    'Un toucher met l\'unité en file ; le jeu choisit le bâtiment le moins occupé et le dit. Chiffre : nombre en file. Trait bleu : progression.'], 'pg'],
+  ['construction', 'Construction plein écran, translucide', [
+    '<b>Par défaut</b>, au toucher de « Construire ». Le fond est translucide : le jeu reste visible au travers.',
+    'Une seule liste, sans « Construction / Avancé ». Grandes entrées : image, nom, coût, durée, nombre déjà construit ; ce qui est verrouillé reste visible avec son prérequis en clair.'], 'arbre'],
+];
+const vue = (q, cls, tag) => `<div class="vue ${cls}"><div class="tag">${tag}</div><iframe src="maquette.html?${q}" width="${cls === 'p' ? 390 : 844}" height="${cls === 'p' ? 844 : 390}"></iframe></div>`;
+let html = '';
+RANGS.forEach(([e, titre, txt, extra, portraitSeul], i) => {
+  html += `<div class="rang"><div class="texte"><h2><span>${i + 1}</span>${titre}</h2>${txt.map((t) => `<p>${t}</p>`).join('')}</div>
+    ${vue(`e=${e}&o=p&m=d`, 'p', 'Portrait · droitier')}${extra === 'pg' ? vue(`e=${e}&o=p&m=g`, 'p', 'Portrait · gaucher') : ''}
+    ${portraitSeul ? '' : `<div class="pile">${vue(`e=${e}&o=l&m=d`, 'l', 'Paysage · droitier')}${vue(`e=${e}&o=l&m=g`, 'l', 'Paysage · gaucher')}</div>`}</div>`;
+  if (extra === 'arbre') html += `<div class="rang"><div class="texte"><h2><span>5 · 5b</span>Liste ou arbre ? À trancher</h2>
+    <p><b>5 : liste.</b> Plus compacte, se lit d'un coup d'œil ; le prérequis est écrit en toutes lettres sur la carte.</p>
+    <p><b>5b : arbre.</b> Même plein écran translucide ; les cartes rangées par prérequis (en haut en portrait, à gauche en paysage), liens tracés. Constructibles en lumière, verrouillés grisés avec cadenas.</p>
+    <p>Cartes de 84 × 124 px en portrait, 170 × 60 en paysage. L'arbre humain tient en portrait ; en paysage il déborde : il défile de côté (barre en bas, fondu au bord) et se pince pour zoomer.</p></div>
+    ${vue('e=construction&o=p&m=d', 'p', '5 · liste')}${vue('e=arbre&o=p&m=d', 'p', '5b · arbre')}
+    <div class="pile">${vue('e=construction&o=l&m=d', 'l', '5 · liste, paysage')}${vue('e=arbre&o=l&m=d', 'l', '5b · arbre, paysage')}</div></div>`;
+  if (extra === 'haut') html += `<div class="rang"><div class="texte"><h2><span>2 bis</span>Bâtiment en haut de l'écran</h2><p>Proposition pour garder la bulle au-dessus en paysage : si elle n'a pas la place, <b>la caméra glisse vers le bas</b>, juste assez (ici 29 px), puis la bulle s'ouvre.</p><p>Le glissement est court et ne se fait qu'au toucher d'un bâtiment collé au haut de l'écran.</p></div>
+    <div class="pile" style="flex-direction:row;gap:22px">${vue('e=commande&o=l&m=d&haut=avant', 'l', 'Avant : la bulle sortirait')}${vue('e=commande&o=l&m=d&haut=apres', 'l', 'Après : caméra glissée')}</div></div>`;
+});
+html += `<div class="rang"><div class="texte"><h2><span>6</span>Autre camp : Z</h2><p>Les mêmes règles dans la charte des Z : bulle de commandes au-dessus d'une Plate-forme (Drone de combat ; Quadripode et Hexapode verrouillés tant que leur socle n'est pas recherché ; ralliement) et production simplifiée.</p></div>
+  ${vue('e=commande&o=p&m=d&camp=z', 'p', 'Commandes près du bâtiment')}${vue('e=production&o=p&m=d&camp=z', 'p', 'Production simplifiée')}</div>`;
+document.getElementById('rangs').innerHTML = html;
+</script>
+</body>
+</html>

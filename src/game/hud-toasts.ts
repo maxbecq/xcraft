@@ -58,41 +58,46 @@ export function showEvents(h: Hud, events: GameEvent[]): void {
       ev = { ...ev, kind: 'alert', text: `${DEFS[site[1]].name} : construction annulée, ${ev.text[0].toLowerCase()}${ev.text.slice(1)}` };
       if (worker) at = { x: worker.x / FP, y: worker.y / FP };
     }
-    // The same message again: its line counts up (×2, ×3…) and stays on, instead of piling up.
-    const same = [...h.toasts.children].find((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('gone') && c.dataset.kind === ev.kind && c.dataset.text === ev.text);
-    if (same) {
-      // The same words from somewhere else: the place still joins the alerts Space walks through.
-      if (at) h.alerts.push(at.x, at.y);
-      const n = Number(same.dataset.n) + 1;
-      same.dataset.n = String(n);
-      same.querySelector('.times')!.textContent = `×${n}`;
-      same.classList.remove('bump');
-      void same.offsetWidth; // restart the bump
-      same.classList.add('bump');
-      h.toasts.append(same); // newest at the bottom
-      expire(same, ev.kind);
-      if (performance.now() - Number(same.dataset.sound) > 400) {
-        h.audio.play(ev.kind === 'info' ? 'done' : ev.kind);
-        same.dataset.sound = String(performance.now());
-      }
-      continue;
-    }
-    const t = el('div', `hud-toast ${ev.kind}`);
-    t.innerHTML = SIGNS[ev.kind];
-    Object.assign(t.dataset, { kind: ev.kind, text: ev.text, n: '1', sound: String(performance.now()) });
-    if (at) {
-      const to = at;
-      h.alerts.push(to.x, to.y);
-      h.ping(to.x, to.y);
-      t.title = 'Aller voir (Espace ou Entrée)';
-      t.addEventListener('click', () => h.focus(to.x, to.y));
-    }
-    h.audio.play(ev.kind === 'info' ? 'done' : ev.kind);
-    t.append(ev.text, el('b', 'times'));
-    h.toasts.append(t);
-    expire(t, ev.kind);
-    while (h.toasts.children.length > 4) h.toasts.firstChild!.remove();
+    toast(h, ev, at);
   }
+}
+
+/** One message shown (or its line counted up when the same is still on), `at` a place a tap on it goes to. */
+export function toast(h: Hud, ev: Pick<GameEvent, 'kind' | 'text'>, at?: { x: number; y: number }): void {
+  // The same message again: its line counts up (×2, ×3…) and stays on, instead of piling up.
+  const same = [...h.toasts.children].find((c): c is HTMLElement => c instanceof HTMLElement && !c.classList.contains('gone') && c.dataset.kind === ev.kind && c.dataset.text === ev.text);
+  if (same) {
+    // The same words from somewhere else: the place still joins the alerts Space walks through.
+    if (at) h.alerts.push(at.x, at.y);
+    const n = Number(same.dataset.n) + 1;
+    same.dataset.n = String(n);
+    same.querySelector('.times')!.textContent = `×${n}`;
+    same.classList.remove('bump');
+    void same.offsetWidth; // restart the bump
+    same.classList.add('bump');
+    h.toasts.append(same); // newest at the bottom
+    expire(same, ev.kind);
+    if (performance.now() - Number(same.dataset.sound) > 400) {
+      h.audio.play(ev.kind === 'info' ? 'done' : ev.kind);
+      same.dataset.sound = String(performance.now());
+    }
+    return;
+  }
+  const t = el('div', `hud-toast ${ev.kind}`);
+  t.innerHTML = SIGNS[ev.kind];
+  Object.assign(t.dataset, { kind: ev.kind, text: ev.text, n: '1', sound: String(performance.now()) });
+  if (at) {
+    const to = at;
+    h.alerts.push(to.x, to.y);
+    h.ping(to.x, to.y);
+    t.title = 'Aller voir (Espace ou Entrée)';
+    t.addEventListener('click', () => h.focus(to.x, to.y));
+  }
+  h.audio.play(ev.kind === 'info' ? 'done' : ev.kind);
+  t.append(ev.text, el('b', 'times'));
+  h.toasts.append(t);
+  expire(t, ev.kind);
+  while (h.toasts.children.length > 4) h.toasts.firstChild!.remove();
 }
 
 /** (Re)starts a message's life: it fades after a while, shorter for a refusal, longer for an attack. */
