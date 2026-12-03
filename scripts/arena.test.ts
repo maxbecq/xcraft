@@ -10,7 +10,7 @@ import { createMatch } from '../src/sim/setup';
 // seat (« base »), then once per faction with the candidate AI in that faction's seats only, the others frozen. A
 // faction's AI is stronger when its seats win more often as candidate than as base, in the same games. Not a
 // balance measure: the factions' own gaps cancel out. Per game and seat, a JSON line: win, idle workers
-// (worker-minutes, all game and after minute 20), commands per minute, faults (analysis).
+// (worker-minutes, all game and after minute 20; the minute of the first one), commands per minute, faults (analysis).
 // Needs a frozen copy of the AI at the same depth as src/ai (ARENA_BASE, by default src/ai-base, not in git).
 // Shards: ARENA_SHARD=2/8 plays every 8th game from the 3rd. ARENA_MODES=ffa,2v2,1v1, ARENA_K variations per setting.
 // Run: ARENA=1 ARENA_OUT=out.jsonl npx vitest run scripts/arena.test.ts
@@ -85,6 +85,8 @@ it.skipIf(!process.env.ARENA)('arena', async () => {
     const delay = s.factions.map((_, p) => ((p * 3 + s.k * 7) % 5) * 10);
     const cmds = s.factions.map(() => 0);
     const idle = s.factions.map(() => [0, 0]);
+    // The minute a worker was first seen idle (sampled every 10 s), null if none ever was.
+    const firstIdle: (number | null)[] = s.factions.map(() => null);
     const a = new Analyzer(w);
     while (w.winner === null && w.tick < minutes * 60 * TICK_RATE) {
       const all = ais.flatMap((ai, p) => {
@@ -100,6 +102,7 @@ it.skipIf(!process.env.ARENA)('arena', async () => {
         for (const e of w.entities.values())
           if (e.owner >= 0 && e.def.kind === 'unit' && (e.def as UnitDef).worker && !e.inside && !e.order) {
             idle[e.owner][0] += 10 / 60;
+            firstIdle[e.owner] ??= +(w.tick / TICK_RATE / 60).toFixed(1);
             if (w.tick > 20 * 60 * TICK_RATE) idle[e.owner][1] += 10 / 60;
           }
     }
@@ -111,7 +114,7 @@ it.skipIf(!process.env.ARENA)('arena', async () => {
       win: w.winner !== null && w.winner >= 0 && team(w.winner) === team(p) ? 1 : 0,
       draw: w.winner === null || w.winner < 0 ? 1 : 0,
       minutes: +(w.tick / TICK_RATE / 60).toFixed(1),
-      idle: +idle[p][0].toFixed(1), idleLate: +idle[p][1].toFixed(1),
+      idle: +idle[p][0].toFixed(1), idleLate: +idle[p][1].toFixed(1), firstIdle: firstIdle[p],
       cpm: +(cmds[p] / Math.max(1, w.tick / TICK_RATE / 60)).toFixed(1),
       faults: Object.fromEntries(Object.entries(r.faults.filter((x) => x.player === p).reduce<Record<string, number>>((m, x) => ((m[x.kind] = (m[x.kind] ?? 0) + 1), m), {}))),
     }));
