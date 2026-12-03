@@ -76,6 +76,13 @@ describe('équilibreur 03/12', () => {
     w.clouds.push({ owner: 0, x: old.x, y: old.y, r: FP / 2, damage: 1, hits: 2, next: w.tick });
     run();
     expect(old.skin).toBe(0);
+    // Held (stunned): it casts nothing either.
+    const struck = w.spawn('legionnaire', 0, 41 * FP, 39 * FP);
+    s.held = ticks(5);
+    Object.assign(struck, { lastHit: w.tick, lastHitBy: 1 });
+    run();
+    expect(struck.skin).toBe(0);
+    s.held = 0;
     w.step([{ player: 0, kind: 'ability', ids: [s.id], name: 'autopeauderoc' }]);
     expect(s.autoSkin).toBe(false);
   });

@@ -342,10 +342,13 @@ export class Hud {
     );
     window.addEventListener('keydown', (e) => {
       // Alt and a spell's key: its going on its own switched, as its button's right click (équilibreur 03/12).
-      const auto = e.altKey && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) ? this.buttons.find((x) => x.toggle && `Key${x.key}` === e.code) : undefined;
+      const auto = e.altKey && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) ? (this.gridKeys && GRID_CODES.includes(e.code) ? [this.buttons[GRID_CODES.indexOf(e.code)]].filter((x) => x?.toggle) : this.buttons.filter((x) => x.toggle && `Key${x.key}` === e.code))[0] : undefined;
       if (auto) {
         e.preventDefault();
-        if (!e.repeat && !this.spectator) auto.toggle!();
+        if (!e.repeat && !this.spectator) {
+          this.audio.play('click');
+          auto.toggle!();
+        }
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;

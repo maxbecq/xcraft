@@ -215,7 +215,10 @@ export function repairOnCreep(this: World): void {
         for (const o of this.entities.values()) {
           if (o.def.kind !== 'unit' || o.hp <= 0 || o.inside || (o.def as UnitDef).mechanical || dist(o.x, o.y, u.x, u.y) > toFp(ab.radius!)) continue;
           // Not again under another zone spell this second (équilibreur 03/12); it still cannot attack.
-          if (this.zoneFree(o)) o.hp -= ab.damage!;
+          if (this.zoneFree(o)) {
+            o.hp -= ab.damage!;
+            [o.lastHit, o.lastHitBy] = [this.tick, p.id];
+          }
           o.frozen = Math.max(o.frozen, ticks(1) + 1);
         }
       }

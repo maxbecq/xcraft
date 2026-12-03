@@ -369,7 +369,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // Everyone under it, allies too, loses a share of its full health: the mightier, the harder hit.
     for (const t of [...this.entities.values()]) {
       if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || dist(t.x, t.y, x, y) > toFp(ab.radius!)) continue;
-      this.hurt(t, Math.max(1, idiv((t.maxHp + t.maxShield) * ab.damage!, 100)));
+      this.hurt(t, Math.max(1, idiv((t.maxHp + t.maxShield) * ab.damage!, 100)), e.owner);
       this.shots.push({ x1: x, y1: y - 8 * FP, x2: t.x, y2: t.y, kind: 'ranged' });
     }
   } else if (name === 'amonra') {
@@ -412,7 +412,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
         t.boost = 0;
         t.speed = this.baseSpeed(t);
       }
-      if (summoned) this.hurt(t, ab.damage!);
+      if (summoned) this.hurt(t, ab.damage!, e.owner);
     }
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
   } else if (name === 'soumission') {
@@ -480,7 +480,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // A torrent of acid on the enemy building nearest the point.
     const b = [...this.entities.values()].filter((t) => t.def.kind === 'building' && this.hostile(t.owner, e.owner) && t.hp > 0 && dist(t.x, t.y, x, y) <= toFp(ab.radius! + (t.def as BuildingDef).size / 2)).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
     if (!b) return false;
-    this.hurt(b, ab.damage!);
+    this.hurt(b, ab.damage!, e.owner);
     this.shots.push({ x1: e.x, y1: e.y, x2: b.x, y2: b.y, kind: 'ranged' });
   } else if (name === 'regenerant') {
     // One living ally, the one under the spot (équilibreur 01/12: a single target, no zone any more).
@@ -537,8 +537,7 @@ export function poisonClouds(this: World): void {
       // A unit by its centre, as the spell always reached (Codex, 2026-11-26), a building by its footprint.
       if (t.def.kind === 'unit' ? dist(t.x, t.y, r.x, r.y) <= r.r : dist(t.x, t.y, r.x, r.y) <= r.r + ((t.def as BuildingDef).size * FP) / 2) {
         if (!this.zoneFree(t)) continue;
-        this.hurt(t, t.def.kind === 'unit' ? r.damage : idiv(r.damage * r.building, 100));
-        t.lastHitBy = r.owner; // who hurt it (the Soigneur's Peau de roc answers an enemy's only)
+        this.hurt(t, t.def.kind === 'unit' ? r.damage : idiv(r.damage * r.building, 100), r.owner);
       }
     }
     this.casts.push({ kind: 'pluiedefeu', x: r.x, y: r.y });
@@ -550,8 +549,7 @@ export function poisonClouds(this: World): void {
     if (c.next > this.tick) continue;
     // Allies and enemies alike (the balancer, 2026-11-22).
     for (const t of this.entities.values()) if (t.def.kind === 'unit' && t.hp > 0 && !t.inside && dist(t.x, t.y, c.x, c.y) <= c.r + t.radius && this.zoneFree(t)) {
-      this.hurt(t, c.damage);
-      t.lastHitBy = c.owner;
+      this.hurt(t, c.damage, c.owner);
     }
     c.hits--;
     c.next = this.tick + ticks(1);
@@ -591,7 +589,7 @@ export function cuveBlast(this: World, e: Entity): void {
   const ab = ABILITIES.explosioncuve;
   for (const t of [...this.entities.values()]) {
     if (t === e || t.def.kind === 'resource' || t.hp <= 0 || t.inside || (t.def.kind === 'unit' ? flies(t) : !this.hostile(t.owner, e.owner))) continue;
-    if (this.gap(e, t) <= toFp(ab.radius!)) this.hurt(t, ab.damage!);
+    if (this.gap(e, t) <= toFp(ab.radius!)) this.hurt(t, ab.damage!, e.owner);
   }
   this.casts.push({ kind: 'explosioncuve', x: e.x, y: e.y });
   e.hp = 0;
@@ -600,7 +598,7 @@ export function cuveBlast(this: World, e: Entity): void {
 /** A Canon orbital shot lands: it spares nothing under it. */
 export function orbitalHit(this: World, s: World['strikes'][number]): void {
   const ab = ABILITIES.canonorbital;
-  for (const t of [...this.entities.values()]) if (t.def.kind !== 'resource' && t.hp > 0 && !t.inside && dist(t.x, t.y, s.x, s.y) <= toFp(ab.radius!)) this.hurt(t, ab.damage!);
+  for (const t of [...this.entities.values()]) if (t.def.kind !== 'resource' && t.hp > 0 && !t.inside && dist(t.x, t.y, s.x, s.y) <= toFp(ab.radius!)) this.hurt(t, ab.damage!, s.owner);
   this.casts.push({ kind: 'canonorbital', x: s.x, y: s.y });
 }
 
