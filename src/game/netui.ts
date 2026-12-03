@@ -79,6 +79,8 @@ export class NetGame {
     // Gone after seeing the two games differ (its endNet said bye): this side knew too (its fingerprint came before the
     // bye), but says it only after a step it is still waiting for. Not a forfeit, nor a win (review of 01/12).
     if (status === 'left' && this.net?.desync != null) return this.endDesync();
+    // Its page took ours as gone (ours held up a minute, a freeze): its win by forfeit, never ours too.
+    if (status === 'left' && this.net?.beaten && this.world.winner === null) return this.endNet('Défaite par abandon', "Votre partie ne répondait plus : l'adversaire a gagné par abandon.");
     if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) return this.rematch(status, detail);
     // Gone before any of its orders came (its match did not load, or its page closed): no match was played, so no win.
     if (status === 'left' && !this.net?.started) return this.endNet('Partie annulée', "Votre ami est parti avant le début de la partie (sa partie n'a pas pu se charger, ou sa page s'est fermée).");
@@ -110,11 +112,12 @@ export class NetGame {
   }
 
   /** The match is over for the network: said, kept as a replay, and the other side told. */
-  endNet(title: string, detail: string): void {
+  /** `forfeit`: this side wins by forfeit, and says so to the other. */
+  endNet(title: string, detail: string, forfeit = false): void {
     if (this.netOver) return;
     this.netOver = true;
     this.stopNetClock?.();
-    this.link?.leave();
+    this.link?.leave(forfeit);
     // Said only as it is: kept, or not (storage full or blocked, nothing to keep), the download still offered.
     const kept = this.keepGame() ? ' Le replay est enregistré.' : ' Replay non conservé par le navigateur : « Enregistrer le replay » le télécharge.';
     this.banner.hidden = false;
@@ -158,7 +161,7 @@ export class NetGame {
     const left = v.left;
     if (ending && !sure) return;
     if (v.say === 'cut-over') return this.endNet('Partie interrompue', 'La connexion avec votre adversaire n\'a pas pu être rétablie. Aucun vainqueur.');
-    if (v.say === 'forfeit') return this.endNet('Victoire par abandon', "L'adversaire ne répond plus.");
+    if (v.say === 'forfeit') return this.endNet('Victoire par abandon', "L'adversaire ne répond plus.", true);
     say(`<h2>L'adversaire ne répond plus</h2><p>${this.cutSince ? 'Connexion coupée, reconnexion…' : 'En attente de ses ordres…'}</p><p>${this.cutSince ? `Sans retour de sa part, la partie se termine au plus tard dans ${left} s.` : `Victoire par abandon dans ${left} s.`}</p><button data-n="quit">Quitter la partie</button>`);
   }
 }

@@ -53,3 +53,28 @@ describe('a network game whose other side leaves', () => {
     expect(g.banner.innerHTML).toContain('Victoire par abandon');
   });
 });
+
+describe('a forfeit after a freeze (Codex 101-6)', () => {
+  it('this page held up a minute while waiting: the first watch back ends nothing, the orders come meanwhile', () => {
+    let now = 100_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const g = game(null);
+    g.netStarted = true;
+    g.stalledSince = now - 61_000;
+    g.watchNet();
+    expect(g.netOver).toBe(false);
+    g.stalledSince = 0; // the other side's orders were read, the game stepped on
+    now += 1500;
+    g.watchNet();
+    expect(g.netOver).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it('the other side took ours as gone first: a defeat by forfeit here, not a second win', () => {
+    const g = game(null);
+    (g as unknown as { net: { beaten: boolean } }).net.beaten = true;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Défaite par abandon');
+    expect(g.banner.innerHTML).not.toContain('Victoire');
+  });
+});

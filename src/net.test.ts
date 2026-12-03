@@ -723,3 +723,84 @@ describe('a channel that floods', () => {
     expect(over).toBe(true);
   });
 });
+
+describe('fingerprints that must get through (backlog 151)', () => {
+  /** Two sides over a link cut while `cut.on`: what is sent meanwhile is lost. */
+  const pair = () => {
+    const cut = { on: false };
+    const wires: Lockstep[] = [];
+    const [a, b] = [0, 1].map((p) => (wires[p] = new Lockstep(p, (m) => cut.on || wires[1 - p].receive(JSON.parse(JSON.stringify(m))), () => 0)));
+    return { a, b, cut };
+  };
+
+  it('a fingerprint lost in a short cut goes again on the new channel: the desync is still found', () => {
+    const { a, b, cut } = pair();
+    cut.on = true;
+    a.check(100, 1);
+    b.check(100, 2);
+    cut.on = false;
+    expect(a.desync).toBeNull();
+    a.reconnected();
+    b.reconnected();
+    expect(a.desync).toBe(100);
+    expect(b.desync).toBe(100);
+  });
+
+  it('two games ending at the same tick, alike: no desync; unlike: found on both sides', () => {
+    const same = pair();
+    same.a.ended(537, 9);
+    same.b.ended(537, 9);
+    expect(same.a.desync).toBeNull();
+    expect(same.b.desync).toBeNull();
+    const other = pair();
+    other.a.ended(537, 9);
+    other.b.ended(537, 8);
+    expect(other.a.desync).toBe(537);
+    expect(other.b.desync).toBe(537);
+  });
+
+  it('a game ended on one side only: the other finds it on running past that tick, whichever comes first', () => {
+    const before = pair();
+    before.a.ended(537, 9);
+    expect(before.b.desync).toBeNull();
+    before.b.step(536, []);
+    expect(before.b.desync).toBeNull();
+    before.b.step(537, []);
+    expect(before.b.desync).toBe(537);
+    const after = pair();
+    for (let t = 530; t < 540; t++) after.b.step(t, []);
+    after.a.ended(537, 9);
+    expect(after.b.desync).toBe(537);
+    // Ended at different ticks: found on both.
+    const apart = pair();
+    apart.a.ended(537, 9);
+    apart.b.ended(540, 9);
+    expect(apart.a.desync).toBe(537);
+    expect(apart.b.desync).toBe(537);
+  });
+
+  it('the end said during a cut goes again on the new channel', () => {
+    const { a, b, cut } = pair();
+    cut.on = true;
+    a.ended(537, 9);
+    cut.on = false;
+    a.reconnected();
+    b.step(537, []);
+    expect(b.desync).toBe(537);
+  });
+
+  it('a goodbye says why: the games seen to differ (by the other side alone), or our side taken as gone', () => {
+    const lock = new Lockstep(0, () => {});
+    lock.receive({ bye: 1, d: 300 });
+    expect(lock.left).toBe(true);
+    expect(lock.desync).toBe(300);
+    const beaten = new Lockstep(0, () => {});
+    beaten.receive({ bye: 1, won: 1 });
+    expect(beaten.beaten).toBe(true);
+    expect(beaten.desync).toBeNull();
+    const plain = new Lockstep(0, () => {});
+    plain.receive({ bye: 1, d: -4 });
+    expect(plain.left).toBe(true);
+    expect(plain.desync).toBeNull();
+  });
+});
