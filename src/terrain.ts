@@ -1,6 +1,6 @@
 import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
-  type Object3D, RedFormat, Vector2, Vector3,
+  type Object3D, RedFormat, Vector2, Vector3, Vector4,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { type Biome, BIOMES } from './render/biome';
@@ -239,6 +239,47 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
 
 /** Seconds of lava flow, advanced each frame by main.ts (rendering only). */
 export const lavaTime = { value: 0 };
+
+/**
+ * The ground's last hammer blows (Thor, the user 03/12: the ground itself shakes): x, z, the lavaTime it fell at, and
+ * 1 while it shows. The ground shader lifts a ring that rolls outward and leaves cracks that fade (rendering only).
+ */
+export const groundQuakes = { value: [0, 1, 2, 3].map(() => new Vector4(0, 0, -99, 0)) };
+
+/** GLSL for both stages of the ground: quakeLift(world xz) = (lift in world units, brightness change). */
+const QUAKE_GLSL = `uniform float lavaTime;
+uniform vec4 groundQuakes[4];
+float qHash(float n) { return fract(sin(n) * 43758.5453); }
+vec2 quakeLift(vec2 p) {
+  vec2 r = vec2(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 q = groundQuakes[i];
+    float a = lavaTime - q.z;
+    if (q.w < 0.5 || a < 0.0 || a > 4.0) continue;
+    vec2 v = p - q.xy;
+    float d = length(v);
+    // A ring of ground rolling outward, 6 per second, gone in 1.2 s; the ground jolts up and down under the blow.
+    float x = d - a * 6.0;
+    float fade = max(0.0, 1.0 - a / 1.2);
+    float ring = exp(-x * x * 1.2) * fade * fade * smoothstep(10.0, 2.0, d);
+    r.x += 0.24 * ring + 0.07 * sin(a * 70.0) * exp(-a * 6.0) * exp(-d * 0.45);
+    r.y += clamp(x * ring * 1.6, -0.45, 0.45);
+    // Cracks: nine jagged lines out from the blow and a dark hollow, fading after two seconds.
+    float last = smoothstep(0.0, 0.08, a) * (1.0 - smoothstep(2.0, 4.0, a)) * smoothstep(3.0, 1.3, d);
+    float s = atan(v.y, v.x) / 6.2832 * 9.0 + qHash(q.z) * 9.0;
+    float t = d * 3.0;
+    float j = mix(qHash(floor(t) + floor(s) * 7.0 + q.z), qHash(floor(t) + 1.0 + floor(s) * 7.0 + q.z), fract(t)) - 0.5;
+    float k = abs(fract(s + j * 0.3) - 0.5) * d * 0.7;
+    r.y -= (1.0 - smoothstep(0.02, 0.06 + d * 0.02, k)) * 0.6 * last + exp(-d * d * 2.0) * 0.35 * last;
+  }
+  return r;
+}`;
+
+/** A hammer blow on the ground at world x, z: takes the oldest of the four slots. */
+export function quakeGround(x: number, z: number): void {
+  const q = groundQuakes.value.reduce((a, b) => (b.z < a.z ? b : a));
+  q.set(x, z, lavaTime.value, 1);
+}
 
 /**
  * Lava that moves, slowly: the crust's cracks drift and swirl (the texture read twice, warped and drifting apart),
@@ -577,13 +618,16 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
     shader.uniforms.roadMap = { value: roads ?? null };
     shader.uniforms.mapSize = { value: new Vector2(map?.width ?? 1, map?.height ?? 1) };
     if (lite) shader.uniforms.noiseMap = { value: noiseTexture() };
+    shader.uniforms.lavaTime = lavaTime;
+    shader.uniforms.groundQuakes = groundQuakes;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
+      .replace('#include <common>', `#include <common>\nvarying vec2 vGround;\n${QUAKE_GLSL}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;\ntransformed.y += quakeLift(position.xz).x;');
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
       `#include <common>
       varying vec2 vGround;
+      ${QUAKE_GLSL}
       uniform sampler2D rockMap;
       uniform vec3 slabColor;
       uniform sampler2D roadMap;
@@ -617,6 +661,9 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         texelColor.rgb = mix(texelColor.rgb, vec3(0.075, 0.08, 0.09) * (0.8 + texelColor.g * 0.5), road.r * 0.9);
         texelColor.rgb = mix(texelColor.rgb, vec3(0.62, 0.62, 0.58), road.g * wear * 0.75);
         texelColor.rgb = mix(texelColor.rgb, vec3(0.7, 0.55, 0.15), road.b * wear * 0.8);` : ''}
+        // Hammer blows: the rolling ring is lit on its near side, shaded behind; fading cracks round the blow.
+        vec2 quake = quakeLift(vGround);
+        texelColor.rgb *= 1.0 + quake.y;
         diffuseColor *= texelColor;
       #endif`,
     ).replace(

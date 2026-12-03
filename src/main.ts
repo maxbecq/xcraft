@@ -924,7 +924,9 @@ function start(): void {
     if (!TOUCH) rig.maxView = rig.overview(window.innerWidth / window.innerHeight);
     rig.update(window.innerWidth / window.innerHeight);
     // Thor's hammer blows shake the view a moment (render/effects.ts slam), less as it is zoomed out.
-    if (effects.quake > 0) {
+    // Only when the blow is on screen (the user, 03/12).
+    const blow = effects.quake > 0 ? effects.quakeAt.clone().project(rig.camera) : null;
+    if (blow && Math.abs(blow.x) < 1 && Math.abs(blow.y) < 1) {
       const q = effects.quake * effects.quake * 0.09 * Math.min(1, 17 / rig.viewHeight);
       rig.camera.position.x += (Math.random() - 0.5) * q;
       rig.camera.position.y += (Math.random() - 0.5) * q;
