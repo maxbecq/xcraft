@@ -1,0 +1,118 @@
+// Team backlog for Discord #backlog: open items from the private memory backlog (titles only, internal notes removed)
+// and recently shipped changes from public/changelog.json, grouped by theme.
+// node scripts/discord-backlog.mjs [--dry-run] [--fichier <backlog.md>]
+// Publishes by editing the same message(s) through DISCORD_WEBHOOK_BACKLOG; their ids live in ~/.config/xcraft-discord/.
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { SITE, call, chunks, readState, webhookFromEnv, writeState } from './discord.mjs';
+
+const DEFAULT_FILE = join(homedir(), '.claude/projects/-Users-keub-Documents-INFORMATIQUE-Xcraft/memory/backlog-remarques.md');
+const STATE = 'backlog-messages.json';
+const RECENT_VERSIONS = 4;
+
+// First match wins, on the title first, then on the body; only the title is published.
+const THEMES = [
+  ['Réseau et multijoueur', /réseau|duel|multi|hors ligne|worker|désynchro/i],
+  ['Interface et ergonomie', /interface|ergonomie|mobile|console|menu|spectateur|sélection|\bui\b/i],
+  ['Déplacements et simulation', /pincée|arête|bloqué|départs?|falaise.*lent|replanifi|\bsim\b/i],
+  ['Performances', /\bperf/i],
+  ['Graphismes et cartes', /biome|sol|falaise|texture|3d|modèle|carte|liseré|rendu|extension/i],
+];
+
+/** Numbered items of the memory backlog: { n, title, body }. */
+export function parseBacklog(md) {
+  const items = [];
+  for (const line of md.replace(/^---[\s\S]*?\n---\n/, '').split('\n')) {
+    const m = /^(\d+)\.\s+\*\*(.+?)\*\*\s*:?\s*(.*)$/.exec(line);
+    if (m) items.push({ n: +m[1], title: m[2], body: m[3] });
+    else if (/^\s+\S/.test(line) && items.length) items[items.length - 1].body += '\n' + line.trim();
+    else if (line.trim() && items.length) items.push(null); // a non-indented line ends the item
+  }
+  return items.filter(Boolean);
+}
+
+/** Public title: no bracketed status notes, dates, branches, paths, hashes or remarks about people. */
+export function cleanTitle(raw) {
+  const inProgress = /\[[^\]]*en cours[^\]]*\]/i.test(raw);
+  let t = raw
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\([^)]*\)/g, '')
+    .replace(/,?\s*branche\s+[^,;]*/gi, '')
+    .replace(/\bRevue \w+ [\w-]+/g, 'Restes d’une revue de code')
+    .replace(/\s+([,.])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s,:;]+|[\s,:;]+$/g, '');
+  return t + (inProgress ? ' — en cours' : '');
+}
+
+const LEAKS = [
+  [/@/, 'adresse'],
+  [/~\/|\/Users|[A-Za-z_.-]\/[A-Za-z]/, 'chemin'],
+  [/\.(md|png|jpe?g|webp|mov|json|ts)\b/i, 'fichier'],
+  [/\b[0-9a-f]{7,40}\b/, 'empreinte git'],
+  [/claude\/|xcraft-revues|session|\bowner\b/i, 'note interne'],
+  [/€|\$|crédit|dollar|payant/i, 'coût'],
+  [/\b[a-z]{2,}-[a-z]{2,}\b/, 'nom de session'],
+  [/utilisateur|\bil\b|\blui\b|billard/i, 'remarque sur une personne'],
+];
+
+/** Throws if a published line still looks internal (the item number only, never the text). */
+export function assertPublic(n, title) {
+  for (const [re, what] of LEAKS) if (re.test(title)) throw new Error(`Point ${n} : ${what} dans le titre publié, à reformuler dans le backlog.`);
+}
+
+export function render(items, changelog, today = new Date()) {
+  const groups = new Map(THEMES.map(([name]) => [name, []]).concat([['Divers', []]]));
+  for (const it of items) {
+    const title = cleanTitle(it.title);
+    assertPublic(it.n, title);
+    const theme = (THEMES.find(([, re]) => re.test(it.title)) ?? THEMES.find(([, re]) => re.test(it.body)))?.[0] ?? 'Divers';
+    groups.get(theme).push(`• ${title}`);
+  }
+  const out = [`# Backlog Xcraft`, `-# Mis à jour le ${today.toLocaleDateString('fr-FR')}`, '', '## À faire'];
+  for (const [name, lines] of groups) if (lines.length) out.push('', `**${name}**`, ...lines);
+  out.push('', '## Fait récemment');
+  for (const e of changelog.slice(0, RECENT_VERSIONS)) {
+    out.push('', `**${e.version}** (${e.date.split('-').reverse().join('/')})`);
+    for (const s of e.sections) for (const l of s.lines) out.push(`• ${s.title} : ${l}`);
+  }
+  out.push('', `Jouer : <${SITE}>`);
+  return out.join('\n');
+}
+
+/** Edits the stored messages in place, posts more if needed, deletes the extra ones; the first one (pinned) stays. */
+async function publish(url, pieces) {
+  const ids = readState(STATE).ids ?? [];
+  const body = (content) => ({ content, allowed_mentions: { parse: [] }, flags: 4 /* no link previews */ });
+  for (let i = 0; i < pieces.length; i++) {
+    if (ids[i]) {
+      try {
+        await call(`${url}/messages/${ids[i]}`, 'PATCH', body(pieces[i]));
+        continue;
+      } catch (e) {
+        if (e.status !== 404) throw e; // deleted by hand: post a new one in its place
+      }
+    }
+    ids[i] = (await call(`${url}?wait=true`, 'POST', { username: 'Backlog Xcraft', ...body(pieces[i]) })).id;
+    writeState(STATE, { ids });
+  }
+  for (const id of ids.splice(pieces.length)) await call(`${url}/messages/${id}`, 'DELETE').catch((e) => { if (e.status !== 404) throw e; });
+  writeState(STATE, { ids });
+  return ids;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const file = args.includes('--fichier') ? args[args.indexOf('--fichier') + 1] : DEFAULT_FILE;
+  const changelog = JSON.parse(readFileSync(new URL('../public/changelog.json', import.meta.url), 'utf8'));
+  const pieces = chunks(render(parseBacklog(readFileSync(file, 'utf8')), changelog));
+  if (args.includes('--dry-run')) {
+    pieces.forEach((p, i) => console.log(`----- message ${i + 1}/${pieces.length} (${p.length} caractères) -----\n${p}`));
+  } else {
+    const url = webhookFromEnv('DISCORD_WEBHOOK_BACKLOG');
+    if (!url) console.log('DISCORD_WEBHOOK_BACKLOG absent : rien publié.');
+    else console.log(`Backlog publié en ${(await publish(url, pieces)).length} message(s).`);
+  }
+}
