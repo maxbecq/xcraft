@@ -211,6 +211,11 @@ if (aurora) scene.add(aurora.root);
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
 const sun = new DirectionalLight(biome.sun.color, biome.sun.intensity);
 const SUN_OFFSET = new Vector3(-22, 40, -12);
+/** A hammer blow's shake of the view at its strongest, as a share of the view's height (Thor, render/effects.ts quake). */
+const SHAKE = 0.012;
+const SHAKE_V = new Vector3();
+/** Players who asked their system for less motion: no shaking view. */
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
 sun.castShadow = GFX.shadows > 0;
 sun.shadow.mapSize.set(GFX.shadows || 1, GFX.shadows || 1);
 sun.shadow.bias = -0.0004;
@@ -924,15 +929,6 @@ function start(): void {
     // A computer can zoom out to the whole map (phones keep the near view, lighter to draw).
     if (!TOUCH) rig.maxView = rig.overview(window.innerWidth / window.innerHeight);
     rig.update(window.innerWidth / window.innerHeight);
-    // Thor's hammer blows shake the view a moment (render/effects.ts slam), less as it is zoomed out.
-    // Only when the blow is on screen (the user, 03/12).
-    const blow = effects.quake > 0 ? effects.quakeAt.clone().project(rig.camera) : null;
-    if (blow && Math.abs(blow.x) < 1 && Math.abs(blow.y) < 1) {
-      const q = effects.quake * effects.quake * 0.09 * Math.min(1, 17 / rig.viewHeight);
-      rig.camera.position.x += (Math.random() - 0.5) * q;
-      rig.camera.position.y += (Math.random() - 0.5) * q;
-      rig.camera.updateMatrixWorld();
-    }
     space?.update(rig.target);
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
     aurora?.update(dt, wellFree); // a well's light: found, and free as last seen
@@ -990,7 +986,24 @@ function start(): void {
       Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far: 140 * reach / 34 });
       sun.shadow.camera.updateProjectionMatrix();
     }
+    // Thor's hammer blows shake the whole view a moment, as in StarCraft II (the user, 03/12): only a blow on screen,
+    // fainter towards its edges, at most one blow's worth however many land, none for players who asked their system
+    // for less motion. Moved only for the drawing: picking, aiming and the view's footprint keep the still camera.
+    const blow = effects.quake > 0 && !CALM.matches ? effects.quakeAt.clone().project(rig.camera) : null;
+    const shook = !!blow && Math.abs(blow.x) < 1 && Math.abs(blow.y) < 1;
+    if (shook) {
+      const near = 1 - 0.6 * Math.max(Math.abs(blow.x), Math.abs(blow.y));
+      const k = Math.min(1, effects.quake) ** 2 * near * rig.viewHeight * SHAKE;
+      const t = performance.now() / 1000;
+      SHAKE_V.set(Math.sin(t * 53) * k, Math.sin(t * 67 + 1.3) * k * 0.8, 0).applyQuaternion(rig.camera.quaternion);
+      rig.camera.position.add(SHAKE_V);
+      rig.camera.updateMatrixWorld();
+    }
     post.render();
+    if (shook) {
+      rig.camera.position.sub(SHAKE_V);
+      rig.camera.updateMatrixWorld();
+    }
     lap('render');
     if (rec.on) rec.end(`${rig.target.x.toFixed(2)},${rig.target.z.toFixed(2)},${rig.viewHeight.toFixed(1)}`, { tick: world.tick, ticks: stepped, events: { ...happened }, entities: world.entities.size, particles: effects.live }, unitsOnScreen);
     if (measuresDue) {
