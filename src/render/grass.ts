@@ -1,18 +1,18 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, type Scene, Vector3 } from 'three';
 
 /**
- * The grass Gaïa sows as she walks (the user 03/12: grass grows just ahead of her and is gone behind her). Tufts of
- * blades and a few flowers spring up from the ground just in front of her, stand a while as she passes, then wither and
- * draw back into the ground: no lasting trace. Render only, one pool of tufts for every Gaïa (reused oldest first), one
- * draw.
+ * The grass Gaïa sows as she walks (the user 03/12: grass grows just ahead of her and is gone behind her; then smaller,
+ * closer to her, more like real grass). Low tufts of thin blades and a rare flower spring up from the ground just
+ * in front of her hem, stand a while as she passes, then wither and draw back into the ground: no lasting trace.
+ * Render only, one pool of tufts for every Gaïa (reused oldest first), one draw.
  */
-const POOL = 180;
+const POOL = 400;
 /** A tuft's life (s): rising, standing, withering back into the ground. */
 const RISE = 0.45, STAND = 1.8, WITHER = 1.1;
 /** Model units: how far ahead of her centre a patch rises, how wide the band is each side, how far apart patches are. */
-const AHEAD = 2.4, HALF = 1.6, STEP = 0.45, PER = 4;
+const AHEAD = 1.55, HALF = 1.1, STEP = 0.3, PER = 6;
 /** A tuft's height and spread, model units. */
-const SIZE = 0.55;
+const SIZE = 0.42;
 
 const GREEN = new Color(0xffffff), DRY = new Color(0x9a8040);
 
@@ -20,31 +20,35 @@ function tuftGeometry(): BufferGeometry {
   const pos: number[] = [], col: number[] = [];
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const base = new Color(0x2c5219), tip = new Color(0x74b23a);
+  const base = new Color(0x26401a);
+  // Several greens, as a real sward: yellow-green, fresh, blue-green, dark.
+  const greens = [0x7da23c, 0x8fb54a, 0x5f8f3a, 0x6c9a52, 0x4f7a2e, 0x9aa85a].map((c) => new Color(c));
   const tri = (a: number[], b: number[], c: number[], ca: Color, cb: Color, cc: Color) => {
     pos.push(...a, ...b, ...c);
     col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
   };
-  // Blades: a tapered, bent strip each, leaning out from the tuft's heart.
-  for (let i = 0; i < 18; i++) {
-    const a = rnd() * Math.PI * 2, r = rnd() * 0.45, h = 0.25 + rnd() * 0.4, w = 0.07 + rnd() * 0.05, lean = 0.2 + rnd() * 0.35;
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, dx = Math.cos(a), dz = Math.sin(a), sx = -dz * w, sz = dx * w;
-    const mid = [x + dx * lean * 0.4, h * 0.55, z + dz * lean * 0.4], top = [x + dx * lean, h, z + dz * lean];
-    const t = tip.clone().lerp(base, rnd() * 0.3), m = base.clone().lerp(t, 0.55);
-    tri([x - sx, 0, z - sz], [x + sx, 0, z + sz], [mid[0] + sx * 0.6, mid[1], mid[2] + sz * 0.6], base, base, m);
-    tri([x - sx, 0, z - sz], [mid[0] + sx * 0.6, mid[1], mid[2] + sz * 0.6], [mid[0] - sx * 0.6, mid[1], mid[2] - sz * 0.6], base, m, m);
-    tri([mid[0] - sx * 0.6, mid[1], mid[2] - sz * 0.6], [mid[0] + sx * 0.6, mid[1], mid[2] + sz * 0.6], top, m, m, t);
+  // Blades: thin, many, mostly short with a few long ones, each bending its own way, some near upright.
+  for (let i = 0; i < 64; i++) {
+    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.5, h = 0.12 + rnd() ** 1.8 * 0.5, w = 0.012 + rnd() * 0.014;
+    const lean = rnd() * rnd() * 0.45 * (0.5 + h), twist = a + (rnd() - 0.5) * 1.2;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, dx = Math.cos(twist), dz = Math.sin(twist), sx = -dz * w, sz = dx * w;
+    // Bent: most of the lean in its upper half.
+    const mid = [x + dx * lean * 0.25, h * 0.55, z + dz * lean * 0.25], top = [x + dx * lean, h, z + dz * lean];
+    const t = greens[Math.floor(rnd() * greens.length)].clone().multiplyScalar(0.85 + rnd() * 0.3), m = base.clone().lerp(t, 0.6);
+    tri([x - sx, 0, z - sz], [x + sx, 0, z + sz], [mid[0] + sx * 0.7, mid[1], mid[2] + sz * 0.7], base, base, m);
+    tri([x - sx, 0, z - sz], [mid[0] + sx * 0.7, mid[1], mid[2] + sz * 0.7], [mid[0] - sx * 0.7, mid[1], mid[2] - sz * 0.7], base, m, m);
+    tri([mid[0] - sx * 0.7, mid[1], mid[2] - sz * 0.7], [mid[0] + sx * 0.7, mid[1], mid[2] + sz * 0.7], top, m, m, t);
   }
-  // Flowers: a small open star on a short stem, bright enough to read from the game camera.
-  const petals = [new Color(0xf4f0e0), new Color(0xf2cf3a), new Color(0xe58fb8)];
-  for (let i = 0; i < 4; i++) {
-    const a = rnd() * Math.PI * 2, r = 0.1 + rnd() * 0.3, h = 0.4 + rnd() * 0.2, c = petals[i % petals.length], heart = new Color(0xe8b020);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.2;
+  // Two small wild flowers on thin stems, among the blades.
+  const petals = [new Color(0xeeeadc), new Color(0xe8c840)];
+  for (let i = 0; i < 2; i++) {
+    const a = rnd() * Math.PI * 2, r = 0.1 + rnd() * 0.2, h = 0.3 + rnd() * 0.15, c = petals[i], heart = new Color(0xd9a520);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.07;
     for (let k = 0; k < 5; k++) {
       const p = (k / 5) * Math.PI * 2, q = ((k + 0.5) / 5) * Math.PI * 2;
-      tri([x, h + 0.02, z], [x + Math.cos(p) * s * 0.35, h, z + Math.sin(p) * s * 0.35], [x + Math.cos(q) * s, h + 0.03, z + Math.sin(q) * s], heart, c, c);
+      tri([x, h + 0.01, z], [x + Math.cos(p) * s * 0.35, h, z + Math.sin(p) * s * 0.35], [x + Math.cos(q) * s, h + 0.015, z + Math.sin(q) * s], heart, c, c);
     }
-    tri([x - 0.015, 0, z], [x + 0.015, 0, z], [x, h, z], base, base, base);
+    tri([x - 0.008, 0, z], [x + 0.008, 0, z], [x, h, z], base, base, base);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
@@ -108,7 +112,7 @@ export class GaiaGrass {
     const fx = Math.sin(heading), fz = Math.cos(heading);
     for (let k = 0; k < PER; k++) {
       // Across the band, a little off from patch to patch so no rows show.
-      const across = ((k + 0.5) / PER - 0.5) * 2 * HALF + (this.rnd() - 0.5) * 0.7, on = AHEAD + (this.rnd() - 0.5) * 0.6;
+      const across = ((k + 0.5) / PER - 0.5) * 2 * HALF + (this.rnd() - 0.5) * 0.45, on = AHEAD + (this.rnd() - 0.5) * 0.4;
       const wx = x + (fx * on + fz * across) * scale, wz = z + (fz * on - fx * across) * scale;
       this.tufts[this.next] = { x: wx, y: this.ground(wx, wz), z: wz, born: t + this.rnd() * 0.12, size: SIZE * scale * (0.7 + this.rnd() * 0.6), yaw: this.rnd() * 6.28 };
       this.next = (this.next + 1) % POOL;
