@@ -29,7 +29,7 @@ export class Minimap {
   intercept: (x: number, y: number) => boolean = () => false;
 
   /** Touch: called when a finger held still on this map opens the big one (true), and when it lifts (false). While
-   * open, the finger drags the view frame at `relay`'s scale, from where it was. */
+   * open, the view frame goes where the finger is on the big map (`relay`); off it, the frame stays. */
   onHold: ((open: boolean) => void) | null = null;
   relay: Minimap | null = null;
 
@@ -86,13 +86,13 @@ export class Minimap {
     // A finger held still this long (ms, within a few pixels) opens the big map; it then drags the view frame there.
     const HOLD_MS = 400;
     let hold = 0;
-    let held: { x: number; y: number; tx: number; tz: number } | null = null;
+    let held = false;
     let down = { x: 0, y: 0 };
     const release = () => {
       clearTimeout(hold);
       hold = 0;
       if (held) this.onHold?.(false);
-      held = null;
+      held = false;
     };
     this.canvas.addEventListener('pointerdown', (e) => {
       dragging = false;
@@ -111,7 +111,7 @@ export class Minimap {
       down = { x: e.clientX, y: e.clientY };
       hold = window.setTimeout(() => {
         hold = 0;
-        held = { x: e.clientX, y: e.clientY, tx: this.rig.target.x, tz: this.rig.target.z };
+        held = true;
         this.onHold?.(true);
       }, HOLD_MS);
     });
@@ -122,12 +122,15 @@ export class Minimap {
       }
       if (!(dragging && e.buttons & 1)) return;
       if (!held || !this.relay) return move(e);
-      // The finger's travel since the hold, as the same travel on the big map (as drawn), turned into tiles.
+      // The frame goes under the finger, only while it is on the big map (as drawn): a hold that began near the
+      // screen's edge must not leave whole directions out of reach.
       const big = this.relay;
       const r = big.canvas.getBoundingClientRect();
-      const k = big.canvas.width / r.width;
-      const d = big.toMap.transformPoint(new DOMPoint((e.clientX - held.x) * k, (e.clientY - held.y) * k, 0, 0));
-      this.rig.lookAt(held.tx + d.x, held.tz + d.y);
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      const p = big.toMap.transformPoint(
+        new DOMPoint(((e.clientX - r.left) * big.canvas.width) / r.width, ((e.clientY - r.top) * big.canvas.height) / r.height),
+      );
+      this.rig.lookAt(p.x, p.y);
     });
     for (const type of ['pointerup', 'pointercancel']) this.canvas.addEventListener(type, () => {
       dragging = false;
