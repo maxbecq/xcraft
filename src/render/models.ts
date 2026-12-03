@@ -274,7 +274,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture), the Golem with
   // Rodin Low Poly (fal); their red team cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
   'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'golem', 'pretresse', 'sphinx',
-  'corbeau', 'drake', 'jormungandr', 'fantome'];
+  'corbeau', 'drake', 'jormungandr', 'fantome',
+  // the violet Walkyrie of the user's ChatGPT boards (03/12), Meshy t2.5 from the three-quarter view: its blue
+  // pauldrons are already the team paint
+  'walkyrie'];
 /**
  * The fire, water, air and base Élémentaires a little see-through (the user, 03/12), the earth one opaque: their core
  * at `core` opacity, opaque at the silhouette (a fresnel), their matter glowing faintly from within (`glow`).

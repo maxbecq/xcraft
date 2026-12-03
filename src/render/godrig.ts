@@ -127,7 +127,8 @@ export const RIGS: Record<string, RigSpec> = {
   elemeau: { kind: 'float', hip: 0.55, arms: [0.27, 0.8] },
   elemterre: { kind: 'float', hip: 0.5, arms: [0.3, 0.75], heavy: true },
   elemair: { kind: 'float', hip: 0.55, arms: [0.28, 0.8] },
-  walkyrie: { kind: 'fly', hip: 0.3, wings: [0.17, 0.68], swing: 0.3 },
+  // The violet Walkyrie (03/12): wings from behind the shoulders, her spear held low stays with the arm.
+  walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3 },
   drake: { kind: 'fly', hip: 0.6, wings: [0.25, 0.95] },
   // Banked, its body set back on x = 0 (its wings unequal): the wings from beside the body.
   corbeau: { kind: 'fly', hip: 0.3, wings: [0.12, 0.3] },
