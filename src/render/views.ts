@@ -23,6 +23,8 @@ export function ghost(body: Object3D): void {
 export interface View {
   /** A Dieux model's made-up skeleton (render/godrig.ts): walks, floats, flies or slithers. */
   rig?: Rig;
+  /** Where a drifting body (RigSpec.inertia) is and how fast it goes, in the world (render only). */
+  drift?: { x: number; z: number; vx: number; vz: number; px: number; pz: number };
   /** Animation time not yet played while the view was off screen (s), caught up when it comes back. */
   idle?: number;
   /** Entity type it was built for: a building turned into another gets a new view. */

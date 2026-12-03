@@ -278,24 +278,27 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // pauldrons are already the team paint
   'walkyrie'];
 /**
- * The fire, water, air and base Élémentaires a little see-through (the user, 03/12), the earth one opaque: their core
- * at `core` opacity, opaque at the silhouette (a fresnel), their matter glowing faintly from within (`glow`).
+ * The fire, water, air and base Élémentaires see-through (the user, 03/12: more so, with a slight halo), the earth one
+ * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
+ * (`glow`), their edge brightened in their own colour (`halo`), no white or team line.
  */
-const ETHER: Record<string, [core: number, glow: number]> = { elementaire: [0.8, 0.45], elemeau: [0.7, 0.2], elemair: [0.62, 0.25], elembase: [0.72, 0] };
-function etherSkin(m: MeshStandardMaterial, [core, glow]: [number, number]): void {
+const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elementaire: [0.55, 0.45, 0.7], elemeau: [0.45, 0.2, 0.6], elemair: [0.4, 0.25, 0.6], elembase: [0.5, 0, 0.35] };
+function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number, number]): void {
   m.transparent = true;
   m.emissiveMap = m.map;
   m.emissive.set(0xffffff);
   m.emissiveIntensity = glow;
   const key = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${key}ether${core}`;
+  m.customProgramCacheKey = () => `${key}ether${core}-${halo}`;
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev.call(m, shader, r);
     shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
         {
           vec3 eView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
-          gl_FragColor.a *= mix(${core.toFixed(2)}, 1.0, pow(1.0 - clamp(abs(dot(normalize(vNormal), eView)), 0.0, 1.0), 2.0));
+          float eEdge = pow(1.0 - clamp(abs(dot(normalize(vNormal), eView)), 0.0, 1.0), 2.0);
+          gl_FragColor.a *= mix(${core.toFixed(2)}, 0.95, eEdge);
+          gl_FragColor.rgb += gl_FragColor.rgb * eEdge * ${halo.toFixed(2)};
         }`);
   };
 }
@@ -305,7 +308,9 @@ function etherSkin(m: MeshStandardMaterial, [core, glow]: [number, number]): voi
  * walking tree when the planted Yggdrasill becomes the Mistral board's (the user, 03/12). */
 const BLENDER_LOOK = new Set(['branchemob']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
-const NO_TEAM_RIM = new Set(['mastodonte', 'thor']);
+// The Élémentaires (the user, 03/12): no edge at all, team-coloured or white, on their see-through bodies; their side
+// reads from their cloth band in the team colour (teamred.py) and their ring on the ground.
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,

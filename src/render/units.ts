@@ -431,6 +431,42 @@ function siteSize(type: string): Vector3 {
  * that one side, so they are not turned to the map's centre. */
 const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
 
+/** How far a drifting body may trail its place (tiles); past DRIFT_SNAP (a recall, a teleport) it is there at once. */
+const DRIFT_MAX = 0.6;
+const DRIFT_SNAP = 3;
+/**
+ * A body with weight (RigSpec.inertia): its model trails the sim's place on a critically damped spring of rate `w`,
+ * so it gathers speed as it sets off and slows to a halt without overshoot. Render only: the entity, its ring and its
+ * picking stay where the sim puts it.
+ */
+function drift(v: View, w: number, dt: number): void {
+  const { x, z } = v.root.position;
+  const d = (v.drift ??= { x, z, vx: 0, vz: 0, px: x, pz: z });
+  if (Math.hypot(d.x - x, d.z - z) > DRIFT_SNAP) Object.assign(d, { x, z, vx: 0, vz: 0 });
+  for (let left = Math.min(dt, 0.25); left > 0; left -= 0.02) {
+    const h = Math.min(left, 0.02);
+    d.vx += (w * w * (x - d.x) - 2 * w * d.vx) * h;
+    d.vz += (w * w * (z - d.z) - 2 * w * d.vz) * h;
+    d.x += d.vx * h;
+    d.z += d.vz * h;
+  }
+  let ox = d.x - x;
+  let oz = d.z - z;
+  const far = Math.hypot(ox, oz);
+  if (far > DRIFT_MAX) {
+    ox *= DRIFT_MAX / far;
+    oz *= DRIFT_MAX / far;
+    d.x = x + ox;
+    d.z = z + oz;
+    // Held at its furthest, it goes the sim's pace: no speed stored up to overshoot when it stops.
+    if (dt > 0) [d.vx, d.vz] = [(x - d.px) / dt, (z - d.pz) / dt];
+  }
+  d.px = x;
+  d.pz = z;
+  v.model.position.x = ox;
+  v.model.position.z = oz;
+}
+
 export class EntityRenderer {
   /**
    * Whether a ground point (tiles) is in view or near it: off screen, skeletons wait. Animating every unit of the
@@ -1916,6 +1952,7 @@ export class EntityRenderer {
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
+      if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model

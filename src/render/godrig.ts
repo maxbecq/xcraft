@@ -75,6 +75,11 @@ export interface RigSpec {
   /** Walking, the arms come this far in towards the body (radians) and swing with the planted legs, each against its
    * own side's leg: a model posed with its arms held out. */
   armsIn?: number;
+  /**
+   * A body with weight (the Élémentaires, the user, 03/12): it gathers speed as it sets off and slows to a halt, its
+   * place trailing the sim's on a damped spring this stiff (units.ts drift), its sway growing with its speed.
+   */
+  inertia?: number;
 }
 
 /**
@@ -121,11 +126,11 @@ export const RIGS: Record<string, RigSpec> = {
   sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true },
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
   fantome: { kind: 'float', hip: 0.3, arms: [0.12, 0.42] },
-  elembase: { kind: 'float', hip: 0.6, arms: [0.3, 0.85] },
-  elementaire: { kind: 'float', hip: 0.6, arms: [0.27, 0.85] },
-  elemeau: { kind: 'float', hip: 0.55, arms: [0.27, 0.8] },
-  elemterre: { kind: 'float', hip: 0.5, arms: [0.3, 0.75], heavy: true },
-  elemair: { kind: 'float', hip: 0.55, arms: [0.28, 0.8] },
+  elembase: { kind: 'float', hip: 0.6, arms: [0.3, 0.85], inertia: 4 },
+  elementaire: { kind: 'float', hip: 0.6, arms: [0.27, 0.85], inertia: 4 },
+  elemeau: { kind: 'float', hip: 0.55, arms: [0.27, 0.8], inertia: 4 },
+  elemterre: { kind: 'float', hip: 0.5, arms: [0.3, 0.75], heavy: true, inertia: 3 },
+  elemair: { kind: 'float', hip: 0.55, arms: [0.28, 0.8], inertia: 4 },
   // The violet Walkyrie (03/12): wings from behind the shoulders, her spear held low stays with the arm.
   walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3 },
   drake: { kind: 'fly', hip: 0.55, wings: [0.32, 0.85] },
@@ -439,7 +444,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   const moved = r.at ? Math.hypot(x - r.at[0], z - r.at[1]) : 0;
   r.at = [x, z];
   if (moved < 1 && dt > 0) r.speed += (moved / dt - r.speed) * Math.min(1, dt * 4);
-  r.walk += ((moving ? 1 : 0) - r.walk) * Math.min(1, dt * 6);
+  r.walk += ((moving ? 1 : 0) - r.walk) * Math.min(1, dt * (s.inertia ? s.inertia * 0.6 : 6));
   const k = r.walk;
   // A full cycle covers at most the model's stride, and turns at least once in 1.25 s (a slow god still steps).
   const stride = (s.stride ?? s.hip * (s.heavy ? 2.2 : 2.6)) * r.scale;
@@ -543,11 +548,13 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
   }
   if (s.kind === 'float') {
     // Drifts up and down, leans into its way, its hem trailing behind; a heavy one (a rock) lurches.
-    const drift = Math.sin(t * (s.heavy ? 3 : 1.6) + r.seed) * s.hip * (s.heavy ? 0.05 : 0.08);
+    // With inertia the drift and sway swell as it goes, a float carried along.
+    const carry = s.inertia ? 1 + k * 0.8 : 1;
+    const drift = Math.sin(t * (s.heavy ? 3 : 1.6) + r.seed) * s.hip * (s.heavy ? 0.05 : 0.08) * carry;
     const lurch = s.heavy ? Math.abs(Math.sin(ph)) * s.hip * 0.12 * k : 0;
     lift(hips, r.rest[0], drift + lurch);
-    ease(hips, 'x', 0.16 * k, 6);
-    ease(hips, 'z', bank * k + Math.sin(t * 1.1 + r.seed) * 0.03, 6);
+    ease(hips, 'x', 0.16 * k, s.inertia ? s.inertia * 0.6 : 6);
+    ease(hips, 'z', bank * k + Math.sin(t * 1.1 + r.seed) * 0.03 * carry, 6);
     ease(torso, 'x', -0.05 * k + breathe * 0.02, 6);
     ease(r.legs[0], 'x', -0.3 * k + Math.sin(t * 2.6 + r.seed) * 0.06, 4);
     ease(r.legs[0], 'z', Math.sin(t * 1.9 + r.seed) * 0.05, 4);
