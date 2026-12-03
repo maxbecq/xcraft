@@ -246,6 +246,114 @@ describe('group game connections', () => {
     host.leave();
   });
 
+  /** Drops what `which` says, on every channel `page` has. */
+  const muffle = (page: string, which: (m: Record<string, unknown>) => boolean) => {
+    for (const c of mock.all.get(page)!.conns as unknown as { send: (m: unknown) => void }[]) {
+      const send = c.send.bind(c);
+      c.send = (m: unknown) => void (which(m as Record<string, unknown>) || send(m));
+    }
+  };
+  /** The page that called `host`: the far end of its channel. */
+  const guestPage = (host: string) => (mock.all.get(host)!.conns as unknown as { peer: string }[]).at(-1)!.peer;
+
+  it("duel rematch: the host's go-ahead lost, the host leaving for the room still brings the guest there (backlog 142)", async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'MNPQR2', (s) => {
+      if (s === 'go') host.leave(); // its page goes, as on the real one (pagehide)
+    });
+    const guest = connect(1, 'MNPQR2', (s, d) => seen.push(d ? `${s}:${d}` : s));
+    await run(2000);
+    expect(seen).toContain('connected');
+    let dropped = 0;
+    muffle('xcraft-game-MNPQR2', (m) => 'goOk' in m && dropped++ === 0); // the first go-ahead only
+    host.again();
+    guest.again();
+    await run(3000);
+    expect(dropped).toBeGreaterThan(0);
+    expect(seen.some((s) => s.startsWith('go:'))).toBe(true);
+    guest.leave();
+  });
+
+  it('duel rematch: the host silent after a late go-ahead, lost (its page killed), is followed to the room', async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'NPQRS3', (s) => {
+      if (s === 'go') mock.all.get('xcraft-game-NPQRS3')!.vanish();
+    });
+    const guest = connect(1, 'NPQRS3', (s, d) => seen.push(d ? `${s}:${d}` : s));
+    await run(2000);
+    // The guest's answers lost for 5 s (the host's go-ahead comes late), then the go-ahead itself.
+    let deaf = true;
+    muffle(guestPage('xcraft-game-NPQRS3'), (m) => 'went' in m && deaf);
+    muffle('xcraft-game-NPQRS3', (m) => 'goOk' in m);
+    host.again();
+    guest.again();
+    await run(5000);
+    deaf = false;
+    await run(500);
+    expect(seen.some((s) => s.startsWith('go:'))).toBe(false);
+    await run(12_000);
+    expect(seen.some((s) => s.startsWith('go:'))).toBe(true);
+    guest.leave();
+  });
+
+  it('duel: a desync seen by one side during a cut is still told to the other once the link is back (Fable 03/12)', async () => {
+    const host = connect(0, 'QRSTV5', () => {});
+    const guest = connect(1, 'QRSTV5', () => {});
+    await run(2000);
+    mock.net.delay = 1e9;
+    for (const p of mock.all.values()) for (const c of p.conns) (c as unknown as { open: boolean }).open = false;
+    await run(7000); // both sides see the cut
+    host.lock.desync = 100;
+    host.leave();
+    mock.net.delay = 2;
+    await run(5000);
+    expect(guest.lock.desync).toBe(100);
+    guest.leave();
+  });
+
+  it('duel rematch: the host leaving while its room waits for the answer leaves the guest where it is', async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'RSTVW6', () => {});
+    const guest = connect(1, 'RSTVW6', (s, d) => seen.push(d ? `${s}:${d}` : s));
+    await run(2000);
+    muffle(guestPage('xcraft-game-RSTVW6'), (m) => 'went' in m);
+    host.again();
+    guest.again();
+    await run(1000);
+    host.leave();
+    await run(12_000);
+    expect(seen.some((s) => s.startsWith('go'))).toBe(false);
+    guest.leave();
+  });
+
+  it('duel: a forfeit claimed by one side, answered by the other held up as long, is known on both (Fable 03/12)', async () => {
+    const host = connect(0, 'STVWX7', () => {});
+    const guest = connect(1, 'STVWX7', () => {});
+    await run(2000);
+    guest.leave(true); // the guest gives the host up first
+    await run(100);
+    expect(host.lock.claimed).toBe(true);
+    host.leave(true); // the host had waited as long: its answer (netui: no winner)
+    await run(100);
+    expect(guest.lock.claimed).toBe(true);
+    await run(5000);
+  });
+
+  it('duel rematch: a host that gave up (its word lost) and is still there keeps the guest where it is', async () => {
+    const seen: string[] = [];
+    const host = connect(0, 'PQRST4', () => {});
+    const guest = connect(1, 'PQRST4', (s, d) => seen.push(d ? `${s}:${d}` : s));
+    await run(2000);
+    muffle(guestPage('xcraft-game-PQRST4'), (m) => 'went' in m); // the host never hears the guest is on its way
+    muffle('xcraft-game-PQRST4', (m) => 'nogo' in m);
+    host.again();
+    guest.again();
+    await run(20_000);
+    expect(seen.some((s) => s.startsWith('go'))).toBe(false);
+    expect(seen).toContain('left');
+    for (const x of [host, guest]) x.leave();
+  });
+
   it('duel: a guest page killed without a word (no goodbye, no closing) is found gone through the server, the host wins', async () => {
     const seen: string[] = [];
     const host = connect(0, 'QRSTU4', (s, d) => seen.push(d ? `${s}:${d}` : s));

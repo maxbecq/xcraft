@@ -1,6 +1,6 @@
 import { BIOMES, type Biome } from '../render/biome';
 import { MAPS } from '../maps';
-import { connect, NO_DIRECT, readRoom, Twice, waitVerdict, type NetStatus } from '../net';
+import { connect, FORFEIT_MS, NO_DIRECT, readRoom, Twice, waitVerdict, type NetStatus } from '../net';
 import type { World } from '../sim/world';
 import { countMatch } from '../stats';
 import { factions, MAP, NET_ROLE, page, params, PLAYER } from './config';
@@ -8,6 +8,7 @@ import { downloadReplay, type Replay } from './replay';
 
 /** After the end, a link cut this long: the other side is taken as gone, and no rematch can be agreed. */
 const GONE_AFTER_END_MS = 10_000;
+const BLOCKED = "Les deux parties s'attendaient l'une l'autre. Aucun vainqueur.";
 
 /** A network game's link to the other side, and what it says on screen: waiting, cuts, forfeits, the rematch. */
 export class NetGame {
@@ -27,6 +28,17 @@ export class NetGame {
   rematchAsked = false;
   /** The other side gone after the end: no rematch. */
   private gone = false;
+  /** It left once its match ended, ours still behind: no rematch once ours ends too. */
+  private goneFirst = false;
+  /** Its leaving is shown on the end banner. */
+  private told = false;
+  /** This side ended the match as a win by forfeit. */
+  private forfeitWon = false;
+
+  /** The other side claims a win by forfeit, ours having waited on it half that long or more: a block both ways. */
+  private blockedBoth(): boolean {
+    return !!this.net?.claimed && this.world.winner === null && !!this.stalledSince && performance.now() - this.stalledSince > FORFEIT_MS / 2;
+  }
   /** The network game's own clock (it steps the match in a background tab and watches the other side), stopped at the end. */
   stopNetClock: (() => void) | undefined;
   private warned = '';
@@ -60,11 +72,18 @@ export class NetGame {
     else if (UNKNOWN) this.showNet('error', 'Carte ou planète inconnue de cette version du jeu : rechargez la page (tous les deux).');
     else if (this.net) this.showNet(PLAYER === 0 ? 'waiting' : 'connecting');
     // Leaving the page tells the other side at once, rather than after the silence timeout.
-    window.addEventListener('pagehide', () => this.link?.leave());
+    window.addEventListener('pagehide', () => this.link?.leave(false, true));
   }
 
   showNet(status: NetStatus, detail?: string): void {
-    if (this.netOver) return;
+    if (this.netOver) {
+      // Both sides gave the other up at once, each a win by forfeit: no winner, said on ours too.
+      if (status === 'left' && this.forfeitWon && this.net?.claimed) {
+        this.forfeitWon = false;
+        this.showEnd('Partie interrompue', BLOCKED);
+      }
+      return;
+    }
     if (status === 'connected') {
       if (!this.netStarted) countMatch('en-ligne', MAP.id, factions[PLAYER]);
       this.netStarted = true;
@@ -79,7 +98,21 @@ export class NetGame {
     // Gone after seeing the two games differ (its endNet said bye): this side knew too (its fingerprint came before the
     // bye), but says it only after a step it is still waiting for. Not a forfeit, nor a win (review of 01/12).
     if (status === 'left' && this.net?.desync != null) return this.endDesync();
-    if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) return this.rematch(status, detail);
+    // Its game ended and it left; ours, behind (a background tab), has yet to reach that tick: played up to it, the
+    // outcome is ours to see (or the games differ), never a win by forfeit.
+    if (status === 'left' && this.net?.theirEnded && this.world.winner === null) {
+      this.goneFirst = true;
+      return void this.link?.lost();
+    }
+    // It took ours as gone and claims the win, while ours was held up waiting on it as long: each held the other up, no
+    // winner (never two). Its word alone gives no defeat: a page about to lose could claim it at will.
+    // Answered as a forfeit of ours, so that the side that claimed it shows no winner either.
+    if (status === 'left' && this.blockedBoth()) return this.endNet('Partie interrompue', BLOCKED, true);
+    if (status === 'again' || status === 'go' || (status === 'left' && this.world.winner !== null)) {
+      const shown = this.rematch(status, detail);
+      if (status === 'left') this.told = shown;
+      return;
+    }
     // Gone before any of its orders came (its match did not load, or its page closed): no match was played, so no win.
     if (status === 'left' && !this.net?.started) return this.endNet('Partie annulée', "Votre ami est parti avant le début de la partie (sa partie n'a pas pu se charger, ou sa page s'est fermée).");
     if (status === 'left') return this.endNet('Victoire par abandon', detail ?? "L'adversaire a quitté la partie.");
@@ -91,8 +124,12 @@ export class NetGame {
     else this.banner.innerHTML = `<h2>Connexion impossible</h2>${detail ? `<p>${detail}</p>` : ''}<button data-n="quit">Menu principal</button>`;
   }
 
-  /** After the end: the other side wants a rematch, both do (`room`: where), or it left and there will be none. */
-  private rematch(status: NetStatus, room?: string): void {
+  /**
+   * After the end: the other side wants a rematch, both do (`room`: where), or it left and there will be none. False
+   * when there is no button to tell yet (the end banner is drawn on the next frame, none in a background tab).
+   */
+  private rematch(status: NetStatus, room?: string): boolean {
+    if (status === 'left') this.gone = true;
     const button = document.querySelector<HTMLButtonElement>('.hud-banner [data-p="restart"]');
     if (status === 'go') {
       // The host goes once the guest said it was on its way; the guest once the host stopped sending the room.
@@ -102,6 +139,7 @@ export class NetGame {
       button.disabled = true;
       button.textContent = 'Adversaire parti';
     }
+    return !!button || status === 'go';
   }
 
   /** The two games seen to differ (by the fingerprints), whatever came after: a bye, a silence, a win on one side. */
@@ -110,15 +148,22 @@ export class NetGame {
   }
 
   /** The match is over for the network: said, kept as a replay, and the other side told. */
-  endNet(title: string, detail: string): void {
+  /** `forfeit`: this side wins by forfeit, and says so to the other. */
+  endNet(title: string, detail: string, forfeit = false): void {
     if (this.netOver) return;
+    this.forfeitWon = forfeit;
     this.netOver = true;
     this.stopNetClock?.();
-    this.link?.leave();
+    this.link?.leave(forfeit);
     // Said only as it is: kept, or not (storage full or blocked, nothing to keep), the download still offered.
-    const kept = this.keepGame() ? ' Le replay est enregistré.' : ' Replay non conservé par le navigateur : « Enregistrer le replay » le télécharge.';
+    this.kept = this.keepGame() ? ' Le replay est enregistré.' : ' Replay non conservé par le navigateur : « Enregistrer le replay » le télécharge.';
+    this.showEnd(title, detail);
+  }
+
+  private kept = '';
+  private showEnd(title: string, detail: string): void {
     this.banner.hidden = false;
-    this.banner.innerHTML = `<h2>${title}</h2><p>${detail}${kept}</p><button data-n="quit">Menu principal</button><button data-n="replay">Enregistrer le replay</button>${this.endButtons}`;
+    this.banner.innerHTML = `<h2>${title}</h2><p>${detail}${this.kept}</p><button data-n="quit">Menu principal</button><button data-n="replay">Enregistrer le replay</button>${this.endButtons}`;
   }
 
   /**
@@ -135,8 +180,9 @@ export class NetGame {
       if (this.cutSince && !this.gone && performance.now() - this.cutSince > GONE_AFTER_END_MS) {
         this.gone = true;
         this.link?.lost();
-        this.rematch('left');
       }
+      // Its leaving said on the end banner once it is drawn.
+      if ((this.gone || this.goneFirst) && !this.told) this.told = this.rematch('left');
       return;
     }
     const say = (text: string) => {
@@ -158,7 +204,7 @@ export class NetGame {
     const left = v.left;
     if (ending && !sure) return;
     if (v.say === 'cut-over') return this.endNet('Partie interrompue', 'La connexion avec votre adversaire n\'a pas pu être rétablie. Aucun vainqueur.');
-    if (v.say === 'forfeit') return this.endNet('Victoire par abandon', "L'adversaire ne répond plus.");
+    if (v.say === 'forfeit') return this.endNet('Victoire par abandon', "L'adversaire ne répond plus.", true);
     say(`<h2>L'adversaire ne répond plus</h2><p>${this.cutSince ? 'Connexion coupée, reconnexion…' : 'En attente de ses ordres…'}</p><p>${this.cutSince ? `Sans retour de sa part, la partie se termine au plus tard dans ${left} s.` : `Victoire par abandon dans ${left} s.`}</p><button data-n="quit">Quitter la partie</button>`);
   }
 }

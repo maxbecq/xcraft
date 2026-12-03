@@ -53,3 +53,80 @@ describe('a network game whose other side leaves', () => {
     expect(g.banner.innerHTML).toContain('Victoire par abandon');
   });
 });
+
+describe('a forfeit after a freeze (Codex 101-6)', () => {
+  it('this page held up a minute while waiting: the first watch back ends nothing, the orders come meanwhile', () => {
+    let now = 100_000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    const g = game(null);
+    g.netStarted = true;
+    g.stalledSince = now - 61_000;
+    g.watchNet();
+    expect(g.netOver).toBe(false);
+    g.stalledSince = 0; // the other side's orders were read, the game stepped on
+    now += 1500;
+    g.watchNet();
+    expect(g.netOver).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it('the other side claims a win by forfeit while ours played on: no defeat on its word, ours a win by forfeit', () => {
+    const g = game(null);
+    (g as unknown as { net: { claimed: boolean } }).net.claimed = true;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Victoire par abandon');
+    expect(g.banner.innerHTML).not.toContain('Défaite');
+  });
+
+  it('it claims the win while ours had waited on it half a minute or more: a block both ways, no winner', () => {
+    vi.spyOn(performance, 'now').mockReturnValue(100_000);
+    const g = game(null);
+    (g as unknown as { net: { claimed: boolean } }).net.claimed = true;
+    g.stalledSince = 100_000 - 40_000;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Partie interrompue');
+    vi.restoreAllMocks();
+  });
+
+  it('both gave the other up at once: our win by forfeit is told again as no winner', () => {
+    const g = game(null);
+    g.endNet('Victoire par abandon', "L'adversaire ne répond plus.", true);
+    (g as unknown as { net: { claimed: boolean } }).net.claimed = true;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.banner.innerHTML).toContain('Partie interrompue');
+    expect(g.banner.innerHTML).not.toContain('Victoire');
+  });
+});
+
+describe('the other side ended and left first (Fable 03/12)', () => {
+  it('ours, behind, plays up to its end: no win by forfeit, and no rematch', () => {
+    const g = game(null);
+    (g as unknown as { net: { theirEnded: boolean } }).net.theirEnded = true;
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    expect(g.netOver).toBe(false);
+    expect(g.banner.innerHTML).not.toContain('abandon');
+    // Ours ends too: the rematch button says the other side is gone.
+    const button = { disabled: false, textContent: '' };
+    vi.stubGlobal('document', { ...document, querySelector: () => button });
+    (g as unknown as { world: { winner: number } }).world.winner = 1;
+    g.netStarted = true;
+    g.watchNet();
+    expect(button.disabled).toBe(true);
+    expect(button.textContent).toBe('Adversaire parti');
+  });
+});
+
+describe('the end banner not drawn yet (a background tab, Fable 03/12)', () => {
+  it('the other side gone is said on the rematch button once the banner is there', () => {
+    const g = game(null);
+    (g as unknown as { world: { winner: number } }).world.winner = 0;
+    g.netStarted = true;
+    let button: { disabled: boolean; textContent: string } | null = null;
+    vi.stubGlobal('document', { ...document, querySelector: () => button });
+    g.showNet('left', "L'adversaire a quitté la partie.");
+    button = { disabled: false, textContent: 'Revanche' };
+    g.watchNet();
+    expect(button.disabled).toBe(true);
+  });
+
+});

@@ -45,7 +45,7 @@ import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
 import { Decor } from './render/decor';
 import { addDeposits } from './render/deposits';
-import { every, readRoom } from './net';
+import { every, Lockstep, readRoom } from './net';
 import { readPrint } from './netmulti';
 import { fingerprint } from './sim/fingerprint';
 import { countMatch, countTitle } from './stats';
@@ -883,6 +883,8 @@ function start(): void {
         for (const ev of world.events) happened[ev.kind] = (happened[ev.kind] ?? 0) + 1;
       }
       if (world.winner !== null) {
+        // The end checked against the other side's (a duel): its last ticks fall between the fingerprints every 100.
+        if (net instanceof Lockstep) net.ended(world.tick, fingerprint(world));
         keepGame();
         measuresDue = true; // saved once this frame is measured (rec.end), so the file holds the winning frame
       }
