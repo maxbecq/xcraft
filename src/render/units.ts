@@ -1991,28 +1991,45 @@ export class EntityRenderer {
     // Blended with the walk's pose (stepRig, which eases back from here); the arms' inward turn is the swing's alone.
     const mix = (o: Object3D, axis: 'x' | 'z', poseUp: number, poseDown: number) => (o.rotation[axis] = (axis === 'z' ? 0 : o.rotation[axis] * rest) + poseUp * up + poseDown * down);
     const [left0, right1] = r.arms;
+    left0.rotation.y = 0; // the left arm's reach for the shaft (below) is worked out afresh each frame
     {
       // Both arms on the shaft, his left (+x, arm 0) reaching across to it.
-      mix(left0, 'x', -2.75, 1.05);
+      mix(left0, 'x', -2.25, 1.05);
       mix(left0, 'z', -0.45, -0.4);
-      mix(right1, 'x', -2.75, 1.05);
-      mix(right1, 'z', 0.2, 0.15);
-      mix(r.torso, 'x', -0.16, 0.42);
+      mix(right1, 'x', -1.5, 1.05);
+      mix(right1, 'z', 0.9, 0.65);
+      mix(r.torso, 'x', 0, 0.42);
       // Down on his right knee: the left leg (leg 0, +x) forward, the right back, the hips dropped.
       mix(r.legs[0], 'x', 0, -0.8);
       mix(r.legs[1], 'x', 0, 1.0);
       r.hips.position.y -= r.spec.hip * 0.3 * down;
     }
-    // The hammer: its shaft along THOR_HEAD from the fist, head down at rest, behind his back raised, ahead struck.
+    // The hammer: in the fist, level and head forward at rest and walking (as the Nain carries his, the user 03/12:
+    // never dragged), behind his back raised, ahead struck.
     r.root.updateMatrixWorld(true);
     right1.getWorldQuaternion(THOR_ARM);
     THOR_Q.copy(THOR_REST);
     if (up > 0) THOR_Q.slerp(THOR_UP, up / (up + rest));
     if (down > 0) THOR_Q.slerp(THOR_DOWN, down);
     r.grip.quaternion.copy(THOR_ARM.invert()).multiply(THOR_Q);
-    // Choked up the shaft: the fist nearer its end, so the head reaches the ground.
-    r.haft.position.copy(THOR_SHAFT).multiplyScalar(-THOR_SLIDE);
+    // Held near its middle when carried; for the blow, the fist nearer its end so the head reaches the ground.
+    r.haft.position.copy(THOR_SHAFT).multiplyScalar(THOR_CARRY * rest + THOR_SWING * (up + down));
     r.root.updateMatrixWorld(true);
+    // Through the swing the left fist holds the shaft under the right: a two-bone reach (arm, forearm) to it.
+    const fore = r.spec.fore;
+    if (r.fore && fore) {
+      r.fore.quaternion.identity();
+      const k = up + down;
+      const hand = THOR_H.set(fore.hand[0] - fore.elbow[0], fore.hand[1] - fore.elbow[1], fore.hand[2] - fore.elbow[2]);
+      if (k > 0) {
+        // Where on the shaft: nearest his left shoulder, but below the right fist (the rig's root is the model's frame).
+        const at = r.grip.getWorldPosition(THOR_T);
+        const dir = THOR_DIR.copy(THOR_SHAFT).normalize().applyQuaternion(THOR_Q);
+        const t = Math.min(-THOR_BELOW[0], Math.max(-THOR_BELOW[1], left0.getWorldPosition(TK_S).sub(at).dot(dir)));
+        thorReach(left0, r.fore, hand, at.addScaledVector(dir, t), k);
+      }
+      r.root.updateMatrixWorld(true);
+    }
   }
 
   /**
@@ -2555,13 +2572,62 @@ const THOR_RAISE_MS = 650;
 const THOR_STRIKE_MS = 120;
 /** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thor-norm.py). */
 const THOR_SHAFT = new Vector3(-0.24, 3.35, 1.52).normalize();
-/** How far down the shaft his fist moves from where the model holds it, towards the end (model units). */
-const THOR_SLIDE = -1.5;
-/** The shaft's way at rest (head down, a little out and ahead), raised (head down his back) and struck (ahead, low). */
+/** How far the shaft is slid towards its head in the fist (model units): carried near its middle, swung near its end. */
+const THOR_CARRY = 0.8;
+const THOR_SWING = 1.5;
+/** The left fist's place on the shaft, below the right one: at least, at most. */
+const THOR_BELOW = [0.3, 0.8];
+const THOR_T = new Vector3();
+const THOR_H = new Vector3();
+const THOR_DIR = new Vector3();
+const TK_S = new Vector3();
+const TK_E = new Vector3();
+const TK_U = new Vector3();
+const TK_V = new Vector3();
+const TK_Q = new Quaternion();
+const TK_P = new Quaternion();
+const TK_W = new Quaternion();
+/** The left arm reaching across: elbow out, down and back from the shoulder-to-target line. */
+const TK_POLE = new Vector3(1, -0.5, -0.6).normalize();
+/**
+ * Two-bone reach: `arm` and its child `fore` (rest frames as the model's, render/godrig.ts RigSpec.fore) turned so
+ * the hand (`hand`: from the elbow, at rest) reaches `target` (rig space: the model's frame), blended in by `k`.
+ */
+function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3, k: number): void {
+  const a = fore.position.length();
+  const b = hand.length();
+  if (!b) return;
+  arm.getWorldPosition(TK_S);
+  const toT = TK_U.copy(target).sub(TK_S);
+  const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, toT.length()));
+  toT.normalize();
+  TK_V.copy(TK_POLE).addScaledVector(toT, -TK_POLE.dot(toT)).normalize();
+  const cos = (a * a + d * d - b * b) / (2 * a * d);
+  const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
+  const elbow = TK_E.copy(TK_S).addScaledVector(toT, a * cos).addScaledVector(TK_V, a * sin);
+  // The upper arm: its rest direction (towards the elbow) turned onto shoulder→elbow.
+  arm.getWorldQuaternion(TK_Q);
+  const now = THOR_DIR.copy(fore.position).normalize().applyQuaternion(TK_Q);
+  TK_W.setFromUnitVectors(now, elbow.sub(TK_S).normalize()).multiply(TK_Q);
+  arm.parent!.getWorldQuaternion(TK_P);
+  const was = arm.quaternion.clone();
+  arm.quaternion.copy(TK_P.invert().multiply(TK_W));
+  arm.quaternion.copy(was.slerp(arm.quaternion, k));
+  arm.updateMatrixWorld(true);
+  // The forearm: elbow→hand onto elbow→target.
+  fore.getWorldPosition(TK_E);
+  fore.getWorldQuaternion(TK_Q);
+  const nowF = THOR_DIR.copy(hand).normalize().applyQuaternion(TK_Q);
+  TK_W.setFromUnitVectors(nowF, TK_U.copy(target).sub(TK_E).normalize()).multiply(TK_Q);
+  arm.getWorldQuaternion(TK_P);
+  fore.quaternion.copy(TK_P.invert().multiply(TK_W));
+  fore.quaternion.copy(new Quaternion().slerp(fore.quaternion, k));
+}
+/** The shaft's way at rest (level, head ahead), raised (head up over his right shoulder, across him) and struck (ahead, low, to his right). */
 const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
-const THOR_REST = thorTurn(-0.3, -0.85, 0.42);
-const THOR_UP = thorTurn(0, 0.9, -0.45);
-const THOR_DOWN = thorTurn(0, -0.55, 0.83);
+const THOR_REST = thorTurn(0.2, -0.1, 1);
+const THOR_UP = thorTurn(-0.45, 0.85, -0.35);
+const THOR_DOWN = thorTurn(-0.3, -0.55, 0.8);
 const THOR_Q = new Quaternion();
 const THOR_ARM = new Quaternion();
 /** The Nain's blow, wind-up to rest: within its second between hits. */
