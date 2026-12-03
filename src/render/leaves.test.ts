@@ -19,3 +19,15 @@ describe('takeClumps', () => {
     expect((scene.children[0] as Mesh).geometry).toBe(strand);
   });
 });
+
+describe('robeGreen', () => {
+  it('keeps the robe leaves, not the glowing face, gold, roots or blue cape', async () => {
+    const { robeGreen } = await import('./leaves');
+    expect(robeGreen(70, 120, 40)).toBe(true); // leaf green
+    expect(robeGreen(30, 60, 25)).toBe(true); // shadowed leaf
+    expect(robeGreen(240, 225, 170)).toBe(false); // the pale face
+    expect(robeGreen(180, 140, 50)).toBe(false); // gold
+    expect(robeGreen(90, 62, 36)).toBe(false); // root brown
+    expect(robeGreen(40, 70, 170)).toBe(false); // the cape
+  });
+});

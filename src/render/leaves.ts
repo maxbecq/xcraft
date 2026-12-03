@@ -59,12 +59,15 @@ function leafAtlas(): CanvasTexture {
   return t;
 }
 
-let material: MeshLambertMaterial | undefined;
-function leafMaterial(): MeshLambertMaterial {
-  if (material) return material;
+const MATERIALS = new Map<string, MeshLambertMaterial>();
+/** The tree's leaves (yggleaves) or Gaïa's robe (gaialeaves, its own atlas and a smaller sway). */
+function leafMaterial(name = 'yggleaves'): MeshLambertMaterial {
+  const had = MATERIALS.get(name);
+  if (had) return had;
+  const robe = name === 'gaialeaves';
   // Lambert: no sheen at grazing angles, which turned the crown's sunlit side a pale grey.
-  const m = new MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
-  m.name = 'yggleaves';
+  const m = new MeshLambertMaterial({ map: robe ? sprigAtlas() : leafAtlas(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
+  m.name = name;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.veinTime = veinTime;
     shader.vertexShader = `uniform float veinTime;\nattribute float aPhase;\nattribute float aInner;\nvarying float vInner;\nvarying float vPhase;\n${shader.vertexShader}`.replace(
@@ -72,7 +75,7 @@ function leafMaterial(): MeshLambertMaterial {
       `#include <begin_vertex>
       vInner = aInner;
       vPhase = aPhase;
-      float sway = 0.035 * (0.4 + uv.y);
+      float sway = ${robe ? '0.012' : '0.035 * (0.4 + uv.y)'};
       transformed += vec3(sin(veinTime * 1.6 + aPhase), 0.0, cos(veinTime * 1.25 + aPhase * 1.7)) * sway;`,
     );
     shader.fragmentShader = `uniform float veinTime;\nvarying float vInner;\nvarying float vPhase;\n${shader.fragmentShader}`.replace(
@@ -92,8 +95,9 @@ function leafMaterial(): MeshLambertMaterial {
       totalEmissiveRadiance += diffuseColor.rgb * (0.1 + 0.35 * vInner);`,
     );
   };
-  m.customProgramCacheKey = () => 'yggleaves';
-  return (material = m);
+  m.customProgramCacheKey = () => name;
+  MATERIALS.set(name, m);
+  return m;
 }
 
 interface Clump { c: Vector3; r: number; tint: Color }
@@ -346,4 +350,206 @@ export function blenderLeaves(scene: Object3D): Mesh | undefined {
   const clumps = takeClumps(scene, meshes, (o) => TINTS[(o.material as MeshStandardMaterial).name]);
   // Added by the caller once the model's own weathering and rim are on: they would dust the shared leaves pale.
   return clumps.length ? cards(clumps, floor, new Color(0x8ff5d0)) : undefined;
+}
+
+/**
+ * Gaïa's robe leaves (the user, 03/12: "la même méthode que l'Yggdrasil"): small sprigs, a stem hanging from the top of
+ * each cell with willow blades (cells 0, 1) or lobed ivy (cells 2, 3) along it, veined; white so the vertex colour tints
+ * them. 2×2 atlas.
+ */
+function sprigAtlas(): CanvasTexture {
+  const S = 512, C = S / 2;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  let seed = 23;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const willow = (len: number) => {
+    const w = len * 0.34;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.quadraticCurveTo(w, len * 0.45, 0, len);
+    g.quadraticCurveTo(-w, len * 0.45, 0, 0);
+  };
+  const ivy = (len: number) => {
+    // Five lobes round the stalk's end: three forward, two at the base.
+    g.beginPath();
+    g.moveTo(0, 0);
+    for (const [a, r] of [[-1.6, 0.45], [-0.8, 0.75], [0, 1], [0.8, 0.75], [1.6, 0.45]] as const) {
+      const x = Math.sin(a) * len * r, y = Math.cos(a) * len * r;
+      g.quadraticCurveTo(Math.sin(a - 0.35) * len * r * 0.55, Math.cos(a - 0.35) * len * r * 0.55, x, y);
+      g.quadraticCurveTo(Math.sin(a + 0.35) * len * r * 0.55, Math.cos(a + 0.35) * len * r * 0.55, 0, len * 0.18);
+    }
+    g.closePath();
+  };
+  for (let cell = 0; cell < 4; cell++) {
+    const ox = (cell % 2) * C, oy = Math.floor(cell / 2) * C;
+    const lobed = cell >= 2;
+    g.save();
+    g.beginPath();
+    g.rect(ox, oy, C, C);
+    g.clip();
+    // Three stems hanging from the top edge, fanning out, leaves on both sides down each.
+    for (let s = 0; s < 3; s++) {
+      const x0 = ox + C * (0.3 + 0.2 * s + (rnd() - 0.5) * 0.08), bend = (s - 1) * C * 0.12;
+      const at = (k: number) => [x0 + bend * k * k, oy + C * (0.02 + 0.92 * k)] as const;
+      g.strokeStyle = 'rgb(150,150,150)';
+      g.lineWidth = 2;
+      g.beginPath();
+      for (let k = 0; k <= 1.001; k += 0.1) g[k ? 'lineTo' : 'moveTo'](...at(k));
+      g.stroke();
+      const n = lobed ? 5 : 7;
+      for (let i = 0; i < n; i++) {
+        const k = (i + 0.5 + rnd() * 0.3) / n, [x, y] = at(k);
+        const side = i % 2 ? 1 : -1, len = C * (lobed ? 0.17 : 0.26) * (0.75 + rnd() * 0.4);
+        // Paler toward the top, as lit from above; each leaf its own shade.
+        const v = Math.round(150 + 90 * (1 - k * 0.5) * (0.8 + rnd() * 0.2));
+        g.save();
+        g.translate(x, y);
+        g.rotate(side * (0.5 + rnd() * 0.5) - 0.1);
+        lobed ? ivy(len) : willow(len);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fill();
+        g.strokeStyle = 'rgba(0,0,0,0.12)';
+        g.lineWidth = 1;
+        g.stroke();
+        // The midrib and a few side veins.
+        g.strokeStyle = 'rgba(0,0,0,0.14)';
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(0, 0);
+        g.lineTo(0, len * (lobed ? 0.85 : 0.95));
+        for (let j = 1; j < 4; j++) {
+          const y1 = len * j * 0.22;
+          g.moveTo(0, y1);
+          g.lineTo(len * 0.12, y1 + len * 0.1);
+          g.moveTo(0, y1);
+          g.lineTo(-len * 0.12, y1 + len * 0.1);
+        }
+        g.stroke();
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+  const t = new CanvasTexture(cv);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+/** Whether a texel (sRGB 0–255) is the robe's leaves: green over red and blue, not the pale face, gold, roots or cape. */
+export const robeGreen = (r: number, g: number, b: number): boolean => g > r * 1.08 && g > b * 1.15 && Math.max(r, g, b) < 200;
+
+/**
+ * Gaïa's robe as leaves (tools/meshy Gaïa F, Meshy t2.5): sprig cards strewn over the textured body where its texture is
+ * green, each hanging from its top edge with its lower edge lifted off like a scale, tinted from the texel under it.
+ * Added to the scene before procRig, which skins them with the body (sleeves with the arms). The cape, in the team
+ * colour, and the glowing face keep the model's own surface. Render only.
+ */
+export function robeLeaves(scene: Object3D, perArea = 10, size = 0.45): Mesh | undefined {
+  let body: Mesh | undefined;
+  scene.traverse((o) => o instanceof Mesh && (o.material as MeshStandardMaterial).name === 'meshy' && (body ??= o));
+  const map = body && (body.material as MeshStandardMaterial).map;
+  const img = map?.image as CanvasImageSource & { width: number; height: number } | undefined;
+  if (!body || !img?.width) return undefined;
+  const W = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = W;
+  const cx = cv.getContext('2d', { willReadFrequently: true })!;
+  cx.drawImage(img, 0, 0, W, W);
+  const px = cx.getImageData(0, 0, W, W).data;
+  const texel = (u: number, v: number) => {
+    // glTF textures are not flipped: v down the image.
+    const x = Math.min(W - 1, Math.max(0, Math.floor(u * W))), y = Math.min(W - 1, Math.max(0, Math.floor(v * W)));
+    const i = (y * W + x) * 4;
+    return [px[i], px[i + 1], px[i + 2]] as const;
+  };
+  scene.updateMatrixWorld(true);
+  const into = scene.matrixWorld.clone().invert().multiply(body.matrixWorld);
+  const geo = body.geometry as BufferGeometry;
+  const P = geo.getAttribute('position'), UV = geo.getAttribute('uv');
+  if (!UV) return undefined;
+  const ix = geo.index ? Array.from(geo.index.array) : Array.from({ length: P.count }, (_, i) => i);
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), n = new Vector3();
+  const tris: { a: Vector3; b: Vector3; c: Vector3; n: Vector3; area: number; t: number[] }[] = [];
+  let total = 0;
+  for (let t = 0; t < ix.length; t += 3) {
+    a.fromBufferAttribute(P, ix[t]).applyMatrix4(into);
+    b.fromBufferAttribute(P, ix[t + 1]).applyMatrix4(into);
+    c.fromBufferAttribute(P, ix[t + 2]).applyMatrix4(into);
+    n.subVectors(b, a).cross(c.clone().sub(a));
+    const area = n.length() / 2;
+    if (area < 1e-6) continue;
+    tris.push({ a: a.clone(), b: b.clone(), c: c.clone(), n: n.normalize().clone(), area, t: [ix[t], ix[t + 1], ix[t + 2]] });
+    total += area;
+  }
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [], idx: number[] = [];
+  const count = Math.min(1200, Math.round(total * perArea));
+  const tint = new Color(), down = new Vector3(), side = new Vector3(), p = new Vector3(), lit = new Vector3();
+  // Area-weighted picks: a sorted running sum, searched.
+  const sums: number[] = [];
+  tris.reduce((s, x) => (sums.push(s + x.area), s + x.area), 0);
+  for (let k = 0; k < count; k++) {
+    const r = rnd() * total;
+    let lo = 0, hi = sums.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (sums[m] < r) lo = m + 1;
+      else hi = m;
+    }
+    const tr = tris[lo];
+    let s1 = rnd(), s2 = rnd();
+    if (s1 + s2 > 1) (s1 = 1 - s1), (s2 = 1 - s2);
+    const u = UV.getX(tr.t[0]) * (1 - s1 - s2) + UV.getX(tr.t[1]) * s1 + UV.getX(tr.t[2]) * s2;
+    const v = UV.getY(tr.t[0]) * (1 - s1 - s2) + UV.getY(tr.t[1]) * s1 + UV.getY(tr.t[2]) * s2;
+    const [R, G, B] = texel(u, v);
+    if (!robeGreen(R, G, B)) continue;
+    p.copy(tr.a).multiplyScalar(1 - s1 - s2).addScaledVector(tr.b, s1).addScaledVector(tr.c, s2);
+    // Hanging down the surface; on a near-flat part (the hem's top), any way along it.
+    down.set(0, -1, 0).addScaledVector(tr.n, tr.n.y);
+    if (down.lengthSq() < 0.05) down.set(rnd() - 0.5, 0, rnd() - 0.5).addScaledVector(tr.n, -0.5);
+    down.normalize();
+    side.crossVectors(tr.n, down).normalize();
+    const h = size * (0.8 + rnd() * 0.45), w = h * (0.85 + rnd() * 0.3);
+    const lift = 0.25 + rnd() * 0.35; // the lower edge off the surface
+    const shade = 1.15 + rnd() * 0.35 - (rnd() < 0.12 ? 0.25 : 0);
+    tint.setRGB((R / 255) * shade, (G / 255) * shade, (B / 255) * shade, SRGBColorSpace);
+    // A few yellowing leaves, as on the board.
+    if (rnd() < 0.06) tint.lerp(new Color(0.55, 0.5, 0.12), 0.5);
+    lit.copy(tr.n).addScaledVector(down, -0.35).normalize();
+    const cell = Math.floor(rnd() * 4), u0 = (cell % 2) * 0.5, v0 = Math.floor(cell / 2) * 0.5;
+    const base = pos.length / 3;
+    const ph = rnd() * 6.28;
+    for (const [x, y] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
+      // y 1 at the top edge (on the surface), -1 at the bottom (lifted)
+      const q = p.clone().addScaledVector(side, (x * w) / 2).addScaledVector(down, (-y * h) / 2).addScaledVector(tr.n, 0.02 + ((1 - y) / 2) * h * lift);
+      pos.push(q.x, q.y, q.z);
+      nor.push(lit.x, lit.y, lit.z);
+      // The atlas cell's top (canvas top, v high) at the card's top edge.
+      uv.push(u0 + ((x + 1) / 2) * 0.5, 1 - v0 - ((1 - y) / 2) * 0.5);
+      col.push(tint.r, tint.g, tint.b);
+      phase.push(ph);
+      inner.push(0);
+    }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  if (!idx.length) return undefined;
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 1));
+  g.setAttribute('aInner', new BufferAttribute(new Float32Array(inner), 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const mesh = new Mesh(g, leafMaterial('gaialeaves'));
+  mesh.name = 'fx_robeleaves';
+  mesh.castShadow = true;
+  mesh.userData.noAo = true;
+  scene.add(mesh);
+  return mesh;
 }

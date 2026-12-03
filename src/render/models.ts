@@ -1,5 +1,6 @@
 import { hdSkin, hdTexture } from './hd';
-import { blenderLeaves, plantedLeaves } from './leaves';
+import { blenderLeaves, plantedLeaves, robeLeaves } from './leaves';
+import { gaiaRoots } from './roots';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
@@ -277,7 +278,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
  * walking tree when the planted Yggdrasill becomes the Mistral board's (the user, 03/12). */
 const BLENDER_LOOK = new Set(['branchemob']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
-const NO_TEAM_RIM = new Set(['mastodonte', 'thor']);
+// Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -1113,7 +1115,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // not built yet: the bare Meshy model
             }
           }
+          // Gaïa's robe as leaf cards, skinned with her body by procRig.
+          if (type === 'gaia') robeLeaves(gltf.scene);
           if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+          // Her roots after the rig: placed by their shader, not skinned.
+          if (type === 'gaia') gaiaRoots(gltf.scene, 1.35);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           else if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);

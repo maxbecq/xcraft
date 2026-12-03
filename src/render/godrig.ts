@@ -98,7 +98,8 @@ export const RIGS: Record<string, RigSpec> = {
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
-  gaia: { kind: 'float', hip: 1.0, arms: [0.55, 1.9] },
+  // Gaïa F (Meshy, 03/12, 4.6 high): shoulders at 3.4, hands at 2.3; the cape's sides, as wide and further back, stay on the body.
+  gaia: { kind: 'float', hip: 1.5, arms: [0.5, 3.4], armBack: -0.15 },
   // Their troops.
   // The marble and gold Nain (2026-11-29, recherches-visuelles/dieux/concepts/nain-marbre): shield on arm 0 (+x),
   // hammer on arm 1.
