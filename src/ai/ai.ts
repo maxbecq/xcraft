@@ -61,6 +61,8 @@ const EXPAND_EVERY = 5;
 const MAX_TRIES = 3;
 /** Fields, the nearest by the straight line, whose road from an idle worker is weighed (closestField). */
 const FIELDS_WEIGHED = 6;
+/** A road to a field longer than this (tiles), or none, is the last one searched in a thought (see `tend`). */
+const LONG_ROAD = 40;
 /** Minutes (game clock) the natural is saved for with the army out, from the strategy's minute (need). */
 const NATURAL_SAVING = 2;
 /** Workers the natural comes at, by opening family (none for a rush: its minute only), after SC2's melee AI. */
@@ -108,9 +110,10 @@ const GANG_UP = (30 * FP) / 20;
  * - rejoin: reinforcements for a wave out leave home this many at a time (fewer only when nothing more will come).
  * - stray: wave members farther than this from the wave's body, and behind it, join the body before the target (tiles).
  * - gangUp: GANG_UP's share (1: as it is).
+ * - fieldRoads: roads to fields searched in one thought, at most (see `tend`).
  */
-export interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number }
-const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15, waveRest: 120, rejoin: 4, stray: 12, gangUp: 1 };
+export interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number; fieldRoads: number }
+const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15, waveRest: 120, rejoin: 4, stray: 12, gangUp: 1, fieldRoads: 12 };
 export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS } };
 /**
  * Isdaris extensions the AI researches, in order: ground vehicles, druides, then flyers. Each waits for its host,
@@ -705,12 +708,24 @@ export class AI {
       if (own === undefined) held.set(e.id, (own = this.underFire(e) || this.exposedRoad(dropAt(e), e)));
       return own || (!!from && dist(from.x, from.y, e.x, e.y) > 12 * FP && this.exposedRoad(from, e));
     };
-    for (const s of serfs) {
+    // The roads to the fields are the cost of this (backlog 152, piste 4): six a worker, 2 to 3 ms each when long or
+    // when there is none (the search floods the region), so one worker alone made a thought of 13 to 18 ms. A thought
+    // searches `fieldRoads` of them at most, and stops at the first long one: the worker being weighed takes the best
+    // road known so far, or waits for the next thought, half a second later, when none is (the roads searched are
+    // remembered, wayLength). The next thought goes on after the one left waiting: one whose roads are never known
+    // (it walks, and no field is in reach) must not keep the others waiting.
+    const counted = this.k.fieldRoads !== Infinity;
+    this.roadsLeft = this.k.fieldRoads;
+    this.short = false;
+    const field = (s: Entity, by: Entity[], ok: (e: Entity) => boolean) => this.closestField(s, by, ok, counted);
+    for (const s of [...serfs.filter((s) => s.id > this.waited), ...serfs.filter((s) => s.id <= this.waited)]) {
+      if (this.short) break;
       // One mining a field under fire (the simulation moved it on to the next field when its own ran out) goes to a
       // safe one, if any.
       const target = s.order?.kind === 'gather' ? w0.entities.get(s.order.target) : undefined;
       if (target && guarded(target, s) && s.carry === 0) {
-        const safe = this.closestField(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s));
+        const safe = field(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s));
+        if (this.short && (this.waited = s.id)) break;
         // None safe left: it stops rather than walk under the guns.
         ctx.out.push(safe ? { player: this.player, kind: 'smart', ids: [s.id], x: safe.x, y: safe.y, target: safe.id } : { player: this.player, kind: 'stop', ids: [s.id] });
         continue;
@@ -718,7 +733,8 @@ export class AI {
       // One going to a field far from every finished base (the simulation's own pick when its field ran out, by the
       // straight line: over the main's cliff to the expansion's minerals, no Conseil there) mines by a base instead.
       if (target && s.order?.kind === 'gather' && s.order.phase === 'go' && s.carry === 0 && bases.length && !this.byBase(target, bases)) {
-        const by = this.closestField(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s));
+        const by = field(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s));
+        if (this.short && (this.waited = s.id)) break;
         if (by) ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: by.x, y: by.y, target: by.id });
         continue;
       }
@@ -726,7 +742,9 @@ export class AI {
       // None left by a base: the nearest safe one anywhere, mined from afar until a base rises by it (backlog 136:
       // 24 to 39 workers idle while 90 fields stood elsewhere on the map, no income for the next base).
       const open = (e: Entity) => e.amount > 0 && !this.failed.get(s.id)?.has(e.id);
-      const f = this.closestField(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s)) ?? this.closestField(s, [], (e) => open(e) && !guarded(e, s));
+      const near = field(s, bases, (e) => !this.failed.get(s.id)?.has(e.id) && !guarded(e, s));
+      if (this.short && (this.waited = s.id)) break;
+      const f = near ?? this.closestField(s, [], (e) => open(e) && !guarded(e, s));
       // Every field left behind a gun: the waves go for the gun nearest home first, to open a road (enemyTarget).
       if (!f && this.blocker === undefined && w0.listed().fields.some((e) => e.amount > 0)) this.blocker = this.nearestGun(ctx.home);
       if (f) ctx.out.push({ player: this.player, kind: 'smart', ids: [s.id], x: f.x, y: f.y, target: f.id });
@@ -752,8 +770,8 @@ export class AI {
       const from = bases.find((b) => room(b) < 0);
       const to = bases.filter((b) => room(b) > 1 && !this.underFire(b)).sort((a, b) => room(b) - room(a) || a.id - b.id)[0];
       const mover = from && to && serfs.find((s) => s.order?.kind === 'gather' && s.order.phase === 'go' && s.carry === 0 && (() => { const f = w0.entities.get((s.order as { target: number }).target); return !!f && baseOf(f) === from; })() && !ctx.out.some((c) => c.ids.includes(s.id)));
-      const field = mover && this.closestField(mover, [to], (e) => !guarded(e, mover));
-      if (mover && field) ctx.out.push({ player: this.player, kind: 'smart', ids: [mover.id], x: field.x, y: field.y, target: field.id });
+      const there = mover && field(mover, [to], (e) => !guarded(e, mover));
+      if (mover && there) ctx.out.push({ player: this.player, kind: 'smart', ids: [mover.id], x: there.x, y: there.y, target: there.id });
     }
 
     // A worker that has not moved for STUCK_SECONDS on its way to a field (it can stand on the field's corner, out of
@@ -2947,7 +2965,7 @@ export class AI {
    * `ok` (a road out of the guns: a path search) is asked nearest first and only until enough fields pass: asked of
    * every field, it cost 470 path searches and 420 ms in one tick (Origine, an AI left with no finished base, 01/12).
    */
-  private closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean): Entity | undefined {
+  private closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean, counted = false): Entity | undefined {
     const w = this.world;
     // The same pick as before: the nearest passing, the first in the entities' order between equals (a stable sort).
     if (!bases.length) return [...w.listed().fields].sort((a, b) => dist(s.x, s.y, a.x, a.y) - dist(s.x, s.y, b.x, b.y)).find(ok);
@@ -2961,7 +2979,14 @@ export class AI {
     let bestD = Infinity;
     for (const e of near) {
       const [fx, fy] = g.nearestOpen(Math.floor(e.x / FP), Math.floor(e.y / FP), -1, [sx, sy]);
-      const d = this.wayLength(sx, sy, fx, fy);
+      const d = this.wayLength(sx, sy, fx, fy, counted);
+      // The thought's roads are spent: the best of those known so far, the others not weighed. None known to lead
+      // there: no pick this time (`short`) rather than a field that may be out of reach.
+      if (Number.isNaN(d)) {
+        if (bestD < Infinity) break;
+        this.short = true;
+        return undefined;
+      }
       if (d < bestD) [best, bestD] = [e, d];
     }
     return best;
@@ -2976,6 +3001,11 @@ export class AI {
     if (this.byBases.tick !== this.world.tick || this.byBases.bases !== bases) this.byBases = { tick: this.world.tick, bases, fields: this.world.listed().fields.filter((e) => e.amount > 0 && this.byBase(e, bases)) };
     return this.byBases.fields;
   }
+  /** Roads to fields this thought may still search (`counted` ones), and whether a pick was left undone for want of them. */
+  private roadsLeft = 0;
+  private short = false;
+  /** The worker the last thought left without a field for want of roads: the next one goes on after it. */
+  private waited = 0;
   private byBases: { tick: number; bases: Entity[] | null; fields: Entity[] } = { tick: -1, bases: null, fields: [] };
 
   /**
@@ -2984,7 +3014,7 @@ export class AI {
    * asked for the same roads again at every thought, and a field out of reach cost a search over its whole region each
    * time (3 ms, backlog 152). The answer is the one a new search would give.
    */
-  private wayLength(sx: number, sy: number, fx: number, fy: number): number {
+  private wayLength(sx: number, sy: number, fx: number, fy: number, counted = false): number {
     if (sx === fx && sy === fy) return 0;
     const g = this.world.grid;
     if (this.waysAt !== g.changes || this.ways.size > 50_000) {
@@ -2995,10 +3025,12 @@ export class AI {
     const key = (sy * g.width + sx) * n + fy * g.width + fx;
     let d = this.ways.get(key);
     if (d === undefined) {
+      if (counted && this.roadsLeft <= 0) return NaN;
       const path = g.findPath(sx, sy, fx, fy);
       // A road that ends short of the field (no way there) counts as none.
       d = path.length && path[path.length - 1] === fy * g.width + fx ? path.length : Infinity;
       this.ways.set(key, d);
+      if (counted) this.roadsLeft = d > LONG_ROAD ? 0 : this.roadsLeft - 1;
     }
     return d;
   }

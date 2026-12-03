@@ -57,3 +57,27 @@ it('the field picked for a worker is the same asked twice in a thought, and the 
     expect(picked?.id).toBe(best?.id);
   }
 });
+
+it('a thought searches no more roads to fields than it may, and a pick with no road known waits', () => {
+  const w = createMatch(['humains', 'z'], undefined, 'carrefour');
+  const ai = new AI(w, 0) as unknown as { roadsLeft: number; short: boolean; closestField(s: Entity, bases: Entity[], ok: (e: Entity) => boolean, counted: boolean): Entity | undefined };
+  const bases = [...w.entities.values()].filter((e) => e.owner === 0 && e.def.kind === 'building');
+  const s = [...w.entities.values()].find((e) => e.owner === 0 && (e.def as { worker?: boolean }).worker)!;
+  const g = w.grid;
+  const searched = (roads: number) => {
+    const before = g.searches;
+    [ai.roadsLeft, ai.short] = [roads, false];
+    const f = ai.closestField(s, bases, () => true, true);
+    return [f, g.searches - before] as const;
+  };
+  // None allowed and none known: no field, the worker waits.
+  expect(searched(0)).toEqual([undefined, 0]);
+  expect(ai.short).toBe(true);
+  // Two allowed: two searched at most, and a field among them.
+  const [f, n] = searched(2);
+  expect(n).toBeLessThanOrEqual(2);
+  expect(f).toBeDefined();
+  expect(ai.short).toBe(false);
+  // None allowed again: the roads known are enough for a pick, nothing searched.
+  expect(searched(0)).toEqual([f, 0]);
+});
