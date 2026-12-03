@@ -2,7 +2,7 @@
 <!--
   Maquettes de la refonte de l'interface mobile (décembre 2026). Hors du jeu : rien ici n'est chargé par le HUD.
   Une page, paramétrée par l'adresse :
-    ?e=selection|commande|arbre|production|construction|circulaire
+    ?e=selection|commande|ouvrier|production|construction|circulaire (circulaire : portrait seulement)
     &o=p (portrait 390×844) | l (paysage 844×390)
     &m=d (droitier) | g (gaucher)
     &camp=humains | z
@@ -140,7 +140,10 @@ html, body { margin: 0; overflow: hidden; background: #000; }
 .toast b { color: #fff; }
 
 /* Menu de construction plein écran. */
-.plein { position: absolute; inset: 0; z-index: 35; background: radial-gradient(ellipse at 50% 30%, rgba(30, 44, 60, 0.9), rgba(5, 7, 10, 0.96) 70%); direction: ltr; }
+.plein { position: absolute; inset: 0; z-index: 35; background: radial-gradient(ellipse at 50% 30%, rgba(20, 32, 46, 0.42), rgba(4, 6, 9, 0.62) 75%); backdrop-filter: blur(1.5px); direction: ltr; }
+.cartes .carte.plaque { background: linear-gradient(180deg, rgba(38, 46, 56, 0.74), rgba(9, 11, 14, 0.8)); }
+.bouton.construire { width: 100%; justify-content: flex-start; gap: 12px; font-size: 17px; background: linear-gradient(180deg, #34465a, #142030); box-shadow: inset 0 0 0 1px var(--lite), inset 0 0 18px rgba(160, 215, 255, 0.35); }
+.bouton.construire img { width: 30px; height: 30px; }
 .cartes { position: absolute; display: grid; gap: 8px; }
 .carte { display: flex; gap: 10px; align-items: center; padding: 8px 10px; position: relative; }
 .carte .ico { width: var(--ci); height: var(--ci); flex: none; background: radial-gradient(circle at 50% 70%, rgba(140, 200, 255, 0.2), transparent 70%); }
@@ -218,10 +221,14 @@ const unite = (k, o = {}) => tuile({ icon: k, small: cost(U[k][1], U[k][2]), ...
 
 /* ---------- Fond et repères de la capture ---------- */
 const FOND = CAMP === 'z' ? 'fonds/z-portrait.jpg' : P ? 'fonds/humains-portrait.jpg' : 'fonds/humains-paysage.jpg';
+// Paysage : la capture dépasse de 29 px vers le haut, cachés, que montre la caméra quand elle glisse (écran 2, cas haut).
+const HAUT = !P && Q.has('haut');
+const GLISSE = HAUT && Q.get('haut') === 'apres' ? 29 : 0;
 // Le bâtiment touché, en px d'écran sur chaque capture : boîte (x0, y0, x1, y1) et pied de l'anneau.
 const CIBLE = CAMP === 'z' ? { box: [119, 121, 269, 275], ring: [194, 262, 196, 70] }
-  : P ? { box: [188, 344, 362, 500], ring: [276, 462, 214, 84] } : { box: [291, 115, 409, 227], ring: [346, 182, 146, 54] };
-add(`<div class="fond" style="background-image:url(${FOND})"></div>`);
+  : P ? { box: [188, 344, 362, 500], ring: [276, 462, 214, 84] }
+  : HAUT ? { box: [610, 100 + GLISSE, 730, 215 + GLISSE], ring: [668, 188 + GLISSE, 150, 56] } : { box: [320, 228, 425, 325], ring: [372, 298, 140, 52] };
+add(`<div class="fond" style="background:url(${FOND}) ${P ? 'center / cover' : `0 ${GLISSE - 29}px / 844px auto`}"></div>`);
 add('<div class="ilot"></div><div class="accueil"></div>');
 
 function selectionner() {
@@ -286,84 +293,54 @@ if (E === 'selection') {
   panneau(infosCaserne());
 }
 
-if (E === 'commande') {
+if (E === 'commande') (() => {
   selectionner();
   panneau(infosCaserne());
   const [x0, y0, x1, y1] = CIBLE.box;
   add(`<div class="doigt" style="left:${(x0 + x1) / 2}px;top:${(y0 + y1) / 2 + 10}px"></div>`);
-  const t = P ? 62 : 56;
+  const t = P ? 62 : 50;
   const items = [
     unite('auxiliaire', { t }), unite('legionnaire', { t, badge: '3' }), unite('soigneur', { t, off: true }), unite('phalangiste', { t, off: true }),
-    unite('belluaire', { t, off: true }), unite('casernevolante', { t, label: 'Évoluer' }), tuile({ t, cmd: 'rally', small: 'Ralliement' }),
+    unite('belluaire', { t, off: true }), unite('casernevolante', { t, label: 'Évoluer' }), tuile({ t, cmd: 'rally', small: t < 56 ? 'Rallier' : 'Ralliement' }),
   ];
+  // Toujours au-dessus du bâtiment, jamais dessous : le pouce qui vient de toucher cacherait la bulle. En paysage, une
+  // seule rangée (moins haute) ; s'il manque encore la place, la caméra glisse pour descendre le bâtiment (voir la planche).
   const cols = P ? 4 : 7, bw = cols * t + (cols - 1) * 8 + 24;
   const rows = Math.ceil(items.length / cols), bh = 10 + 12 + 8 + rows * t + (rows - 1) * 8 + 12;
-  let bx, by, tip;
-  if (P) { // au-dessus du bâtiment, sous le pouce
-    bx = Math.min(Math.max(12, (x0 + x1) / 2 - bw / 2), W - EN - R - 10 - bw);
-    if (G) bx = Math.max(EN + R + 10, Math.min((x0 + x1) / 2 - bw / 2, W - 12 - bw));
-    by = y0 - 18 - bh;
-    tip = `<div class="pointe" style="left:${(x0 + x1) / 2 - 11}px;top:${by + bh}px"></div>`;
-  } else { // en paysage, sous le bâtiment : il n'y a pas la place au-dessus
-    bx = Math.min(Math.max(xs(S, 200) === S ? S + 210 : EN + R + 10, (x0 + x1) / 2 - bw / 2), W - bw - 10);
-    if (!G) bx = Math.max(S + 210, Math.min((x0 + x1) / 2 - bw / 2, W - EN - R - 10 - bw));
-    else bx = Math.max(EN + R + 10, Math.min((x0 + x1) / 2 - bw / 2, W - S - 210 - bw));
-    by = y1 + 12;
-    tip = `<div class="pointe haut" style="left:${(x0 + x1) / 2 - 11}px;top:${by - 13}px"></div>`;
+  // Entre le panneau d'infos et les actions rapides (en portrait, entre le bord et les actions rapides).
+  const lo = P ? (G ? EN + R + 10 : 12) : G ? EN + R + 10 : S + 210;
+  const hi = P ? (G ? W - 12 : W - EN - R - 10) : G ? W - S - 210 : W - EN - R - 10;
+  const bx = Math.max(lo, Math.min((x0 + x1) / 2 - bw / 2, hi - bw));
+  const by = y0 - 16 - bh;
+  const tip = `<div class="pointe" style="left:${(x0 + x1) / 2 - 11}px;top:${by + bh}px"></div>`;
+  if (HAUT && !GLISSE) { // la bulle sortirait par le haut : on la montre en pointillés, avec le sens du glissement
+    add(`<div class="abs" style="z-index:25;left:${bx}px;top:${by}px;width:${bw}px;height:${bh}px;border:2px dashed var(--warn);background:rgba(255,194,122,0.08)"></div>`);
+    add(`<div class="toast plaque" style="left:${bx}px;top:${y1 + 14}px;width:${bw}px">Pas la place au-dessus : la caméra glisse vers le bas, juste assez pour la bulle, puis elle s'ouvre au-dessus de la Caserne.</div>`);
+    return;
   }
   add(`<div class="bulle plaque" style="left:${bx}px;top:${by}px;width:${bw}px"><div class="titre">Caserne · produire</div><div class="grille" style="grid-template-columns:repeat(${cols}, ${t}px)">${items.join('')}</div></div>${tip}`);
-}
+})();
 
-if (E === 'arbre') {
-  // Un Serf choisi : le tiroir sort du bas avec ses autres commandes et l'arbre technologique.
-  const t = P ? 50 : 40, nw = P ? 82 : 80, gap = 10;
+if (E === 'ouvrier') {
+  // Un Serf choisi : le tiroir sort du bas avec ses autres commandes ; « Construire » ouvre le menu plein écran (écran 5).
+  const ct = P ? 52 : 46;
   const cmds = [['bouger', 'Bouger'], ['stop', 'Stop'], ['maintenir', 'Tenir'], ['patrouiller', 'Patrouille'], ['attaquer', 'Attaquer'], ['retour', 'Ramener']]
-    .map(([c, l]) => tuile({ t: P ? 52 : 46, cmd: c, small: l })).join('');
-  const NOEUDS = [
-    ['conseil', 0, 'fait'], ['grenier', 1], ['mine', 1], ['caserne', 1, 'fait'],
-    ['forge', 2], ['alchimisterie', 2], ['fortin', 2],
-    ['tour', 3, 'off', 'Forge ou Alchim.'], ['metallurgie', 3, 'off', 'Forge'], ['creaturium', 3, 'off', 'Alchimisterie'], ['marche', 3, 'off', 'Grand Conseil'],
-  ];
-  const LIENS = [['conseil', 'grenier'], ['conseil', 'mine'], ['conseil', 'caserne'], ['caserne', 'forge'], ['caserne', 'alchimisterie'], ['caserne', 'fortin'],
-    ['forge', 'tour'], ['alchimisterie', 'tour', 'ou'], ['forge', 'metallurgie'], ['alchimisterie', 'creaturium'], ['conseil', 'marche', 'ou']];
-  let tw, th;
-  const pos = {};
+    .map(([c, l]) => tuile({ t: ct, cmd: c, small: l })).join('');
+  const construire = (h) => `<div class="bouton construire" style="height:${h}px"><img src="${I}cmd/humains/construire.svg"><div><div>Construire</div><div class="sous" style="margin:2px 0 0;letter-spacing:0">Grenier, Caserne, Forge…</div></div></div>`;
   if (P) {
-    tw = W - 24 - 24; const rowH = t + 44;
-    th = 4 * rowH;
-    for (let r = 0; r < 4; r++) {
-      const row = NOEUDS.filter((n) => n[1] === r);
-      row.forEach((n, i) => { pos[n[0]] = [tw * (i + 0.5) / row.length - nw / 2, r * rowH]; });
-    }
-  } else {
-    tw = 4 * nw + 3 * gap; const colH = t + 31;
-    th = 4 * colH - 10;
-    for (let c = 0; c < 4; c++) {
-      const col = NOEUDS.filter((n) => n[1] === c);
-      col.forEach((n, i) => { pos[n[0]] = [c * (nw + gap), (th - col.length * colH) / 2 + i * colH]; });
-    }
-  }
-  const nodes = NOEUDS.map(([k, , st, req]) => `<div class="noeud ${st ?? ''}" style="--nw:${nw}px;left:${pos[k][0]}px;top:${pos[k][1]}px">${tuile({ icon: k, t, off: st === 'off', small: st === 'off' ? undefined : st === 'fait' ? '' : cost(U[k][1], U[k][2]) })}<span>${U[k][0].replace('Conseil des Échevins', 'Conseil')}</span>${req ? `<span style="color:var(--warn);font-size:12px">${req}</span>` : ''}</div>`).join('');
-  const lines = LIENS.map(([a, b, ou]) => {
-    const [ax, ay] = pos[a], [bx2, by2] = pos[b];
-    if (P) { const x1 = ax + nw / 2, y1 = ay + t, x2 = bx2 + nw / 2, y2 = by2; const my = (y1 + y2) / 2 + 6; return `<path class="${ou ?? ''}" d="M${x1} ${y1 + 2}V${my}H${x2}V${y2 - 2}"/>`; }
-    const x1 = ax + nw / 2 + t / 2, y1 = ay + t / 2, x2 = bx2 + nw / 2 - t / 2, y2 = by2 + t / 2; const mx = (x1 + x2) / 2; return `<path class="${ou ?? ''}" d="M${x1 + 2} ${y1}H${mx}V${y2}H${x2 - 2}"/>`;
-  }).join('');
-  const tree = `<div class="arbre" style="width:${tw}px;height:${th}px"><svg class="liens" width="${tw}" height="${th}">${lines}</svg>${nodes}</div>`;
-  const plein = '<span class="bouton"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Plein écran</span>';
-  // Le Serf sur la carte et son panneau d'infos.
-  if (P) {
-    const top = H - (12 + 6 + 13 + 34 + 12 + 14 + 8 + 52 + 14 + 14 + 8 + th + 12 + SAFE.bottom);
-    add(`<div class="tiroir plaque" style="left:0;right:0;top:${top}px;bottom:0;clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%,0 14px)"><div class="poignee"></div>
-      <div class="entete"><div class="portrait" style="width:34px;height:40px"><img src="${I}serf.png"></div><div class="nom" style="flex:1">Serf</div>${plein}</div>
-      <div class="titre" style="margin:12px 0 8px">Autres commandes</div><div style="display:flex;justify-content:space-between">${cmds}</div>
-      <div class="titre" style="margin:14px 0 8px">Arbre technologique · construire</div>${tree}</div>`);
+    const h = 6 + 5 + 8 + 40 + 12 + 56 + 14 + 14 + 8 + ct + 12 + SAFE.bottom;
+    add(`<div class="tiroir plaque" style="left:0;right:0;top:${H - h}px;bottom:0;clip-path:polygon(14px 0,calc(100% - 14px) 0,100% 14px,100% 100%,0 100%,0 14px)"><div class="poignee"></div>
+      <div class="entete"><div class="portrait" style="width:34px;height:40px"><img src="${I}serf.png"></div><div><div class="nom">Serf</div><div class="sous">Récolte · minerai</div></div></div>
+      <div style="margin-top:12px">${construire(56)}</div>
+      <div class="titre" style="margin:14px 0 8px">Autres commandes</div><div style="display:flex;justify-content:space-between">${cmds}</div></div>`);
+    add(`<div class="doigt" style="left:${W / 2 + 40}px;top:${H - h + 6 + 5 + 8 + 40 + 12 + 28}px"></div>`);
   } else {
     const left = G ? EN + R + 10 : S + 210, w = W - (S + 210) - (EN + R + 10);
+    const h = 6 + 5 + 8 + 50 + 12 + ct + 14 + SAFE.bottom;
     panneau(`<div class="ligne"><div class="portrait"><img src="${I}serf.png"></div><div><div class="nom">Serf</div><div class="sous">Récolte · minerai</div></div></div>`);
-    add(`<div class="tiroir plaque" style="left:${left}px;width:${w}px;top:${SAFE.top + 28}px;bottom:0"><div class="poignee"></div>
-      <div class="entete"><div class="titre" style="flex:1">Arbre technologique · construire</div>${plein}</div>
-      <div style="display:flex;gap:14px;margin-top:10px"><div><div class="titre" style="margin-bottom:8px">Autres</div><div style="display:grid;grid-template-columns:repeat(2,46px);gap:8px">${cmds}</div></div>${tree}</div></div>`);
+    add(`<div class="tiroir plaque" style="left:${left}px;width:${w}px;top:${H - h}px;bottom:0"><div class="poignee"></div>
+      ${construire(50)}<div style="display:flex;justify-content:space-between;margin-top:12px">${cmds}</div></div>`);
+    add(`<div class="doigt" style="left:${left + w / 2 + 40}px;top:${H - h + 6 + 5 + 8 + 25}px"></div>`);
   }
 }
 
@@ -393,7 +370,8 @@ if (E === 'production') {
 }
 
 if (E === 'construction') {
-  // Menu de construction plein écran : une seule liste, grandes entrées, prérequis écrits.
+  // Menu de construction plein écran, ouvert par « Construire » : une seule liste, grandes entrées, prérequis écrits ;
+  // fond translucide, le jeu reste visible au travers.
   const LST = [['conseil', 'x1'], ['grenier', 'x2'], ['mine', 'x1'], ['caserne', 'x2'], ['forge'], ['alchimisterie'], ['fortin'],
     ['tour', 'r', 'Forge ou Alchimisterie'], ['metallurgie', 'r', 'Forge'], ['creaturium', 'r', 'Alchimisterie'], ['marche', 'r', 'Grand Conseil']];
   const cols = P ? 2 : 4, ci = P ? 64 : 54;
@@ -412,47 +390,35 @@ if (E === 'construction') {
 if (E === 'circulaire') {
   // Appui long : l'éventail autour du doigt, icônes plein cadre nettement plus grandes, bulle d'aide sur la tuile visée.
   const z = CAMP === 'z';
-  const forge = !P && !z;
   const [x0, y0, x1, y1] = CIBLE.box;
-  const fx = (x0 + x1) / 2, fy = P || z ? (y0 + y1) / 2 + 20 : (y0 + y1) / 2 + 30;
-  const t = P ? 72 : 64;
+  const fx = (x0 + x1) / 2, fy = (y0 + y1) / 2 + 20;
+  const t = 72;
   let items, lit, aide;
   if (z) {
     items = [unite('drone', { t }), unite('zespion', { t }), unite('supreme', { t, label: 'Évoluer' }), tuile({ t, cmd: 'rally', small: 'Ralliement' })];
     lit = 0; aide = '<div class="nom">Drone</div><div>100 minerai · 1 de population</div><div style="color:var(--dim)">Relâchez pour le mettre en file.</div>';
-  } else if (forge) {
-    const up = (icon, name, o = {}) => tuile({ icon, t, small: cost(250, 250), ...o });
-    items = [up('melee1'), up('ranged1'), up('armor1'), tuile({ t, glyph: 'vehicles', small: cost(200, 200), off: true }), tuile({ t, glyph: 'skin', small: cost(200, 200), off: true }), tuile({ t, glyph: 'scieassaut' }), tuile({ t, glyph: 'canonsscies' })];
-    lit = 2; aide = '<div class="nom">Armure infanterie 1</div><div>250 minerai · 250 énergie · 80 s</div><div style="color:var(--dim)">Relâchez pour lancer la recherche.</div>';
   } else {
     items = [unite('auxiliaire', { t }), unite('legionnaire', { t }), unite('soigneur', { t, off: true }), unite('phalangiste', { t, off: true }), unite('belluaire', { t, off: true }), unite('casernevolante', { t, label: 'Évoluer' }), tuile({ t, cmd: 'rally', small: 'Ralliement' })];
     lit = 1; aide = '<div class="nom">Légionnaire-scieur</div><div>100 minerai · 22 s</div><div style="color:var(--dim)">Relâchez pour le mettre en file.</div>';
   }
   if (!z) selectionner();
   const n = items.length;
-  const r = P || z ? (n > 4 ? 132 : 118) : 104;
+  const r = n > 4 ? 132 : 118;
   const a0 = n > 4 ? 150 : 195, a1 = n > 4 ? 390 : 345;
   const step = (a1 - a0) / (n - 1);
   // L'éventail reste entier à l'écran : son centre glisse depuis le doigt s'il le faut (comme radial.ts, EDGE).
   const lo = (n > 4 ? 0.5 : Math.sin((a1 - 360) * Math.PI / 180)) * r + t / 2;
-  // En paysage, la bulle d'aide prend la place du panneau d'infos : l'éventail reste à côté.
-  const side = P || z ? 8 : S + 208;
-  const cx0 = G && !P ? Math.max(8 + r + t / 2, Math.min(W - side - r - t / 2, fx)) : Math.max(side + r + t / 2, Math.min(W - 8 - r - t / 2, fx));
-  const cy0 = Math.max(SAFE.top + (P ? 140 : 4) + r + t / 2, Math.min(H - SAFE.bottom - lo - 4, fy));
+  const cx0 = Math.max(8 + r + t / 2, Math.min(W - 8 - r - t / 2, fx));
+  const cy0 = Math.max(SAFE.top + 140 + r + t / 2, Math.min(H - SAFE.bottom - lo - 4, fy));
   add(`<div class="voile" style="--fx:${cx0}px;--fy:${cy0}px"></div>`);
-  const tiles = items.map((h, i) => {
+  add(items.map((h, i) => {
     const a = (a0 + i * step) * Math.PI / 180;
     const cx = cx0 + r * Math.cos(a), cy = cy0 + r * Math.sin(a);
     return `<div class="abs" style="z-index:${i === lit ? 42 : 41};left:${cx - t / 2}px;top:${cy - t / 2}px">${i === lit ? h.replace('class="tuile', 'class="tuile lit') : h}</div>`;
-  }).join('');
-  add(tiles);
+  }).join(''));
   add(`<div class="doigt" style="left:${cx0}px;top:${cy0}px"></div>`);
-  if (P || z) {
-    const aw = 250, atop = cy0 - r - t / 2 - 90;
-    add(`<div class="bulleaide plaque" style="left:${Math.max(12, Math.min(W - aw - 12, cx0 - aw / 2))}px;top:${atop}px;width:${aw}px">${aide}</div>`);
-  } else {
-    add(`<div class="bulleaide plaque" style="left:${xs(S, 200)}px;top:${SAFE.top + 30}px;width:200px">${forge ? '<div class="sous" style="margin:0 0 6px">Forge · recherche</div>' : ''}${aide}</div>`);
-  }
+  const aw = 250;
+  add(`<div class="bulleaide plaque" style="left:${Math.max(12, Math.min(W - aw - 12, cx0 - aw / 2))}px;top:${cy0 - r - t / 2 - 90}px;width:${aw}px">${aide}</div>`);
 }
 </script>
 </body>
