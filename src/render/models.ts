@@ -1119,7 +1119,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'gaia') gaiaFoliage(gltf.scene);
           if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           // Her roots after the rig: placed by their shader, not skinned.
-          if (type === 'gaia') gaiaRoots(gltf.scene, 1.35);
+          if (type === 'gaia') gaiaRoots(gltf.scene, 1.8);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           else if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);

@@ -10,7 +10,7 @@ const POOL = 400;
 /** A tuft's life (s): rising, standing, withering back into the ground. */
 const RISE = 0.45, STAND = 1.8, WITHER = 1.1;
 /** Model units: how far ahead of her centre a patch rises, how wide the band is each side, how far apart patches are. */
-const AHEAD = 1.55, HALF = 1.1, STEP = 0.3, PER = 6;
+const AHEAD = 2.0, HALF = 1.5, STEP = 0.3, PER = 6;
 /** A tuft's height and spread, model units. */
 const SIZE = 0.42;
 

@@ -679,6 +679,8 @@ export function gaiaFoliage(scene: Object3D): Mesh[] {
     if (rnd() < (node.liana ? 0.45 : 0.35)) continue;
     // The glowing face stays clear: nothing on the hood's front round it.
     if (node.p.y > top * 0.78 && node.p.z > 0 && Math.abs(node.p.x) < 0.5) continue;
+    // Gaïa P (03/12): her bust, arms and hood are modelled; leaves only on the robe, so they read as on the board.
+    if (node.p.y > top * 0.6) continue;
     const n = 1 + Math.floor(rnd() * (node.liana ? 2 : 4));
     for (let k = 0; k < n; k++) {
       const kind = node.liana ? (rnd() < 0.7 ? 'ivy' : 'willow') : species(node.p.y < top * 0.25);
