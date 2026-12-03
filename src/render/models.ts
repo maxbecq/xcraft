@@ -4,7 +4,7 @@ import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
-  ShaderMaterial, ShaderChunk, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
+  ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -677,11 +677,29 @@ function marble(): Texture {
 
 /**
  * The Porte d'Asgard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
- * blue). Fine streams of light, stars between them (public/textures/vortex-flux.jpg: an OpenAI image made seamless),
- * read round the ring's centre so they spiral slowly in towards it while the whole turns; a breathing heart and a bright
- * rim on the ring's inner edge. In the ring's plane, as measured on its Rodin model (asgaard-meshy.glb: the opening 1.9
- * wide, 2.7 high, its centre 2.2 up). A shader effect: hidden while it is built.
+ * blue; then « trop 2D »: a tunnel). Fine streams of light, stars between them (public/textures/vortex-flux.jpg: an
+ * OpenAI image made seamless), read round the ring's centre so they spiral slowly in towards it while the whole turns.
+ * Behind that surface, seen with the parallax of the eye's ray: a tunnel narrowing away (a cone, its walls the same
+ * streams flowing deeper, darker), two veils of filaments floating in it, and at its far end the breathing heart; a
+ * bright rim on the ring's inner edge. In the ring's plane, as measured on its Rodin model (asgaard-meshy.glb: the
+ * opening 1.9 wide, 2.7 high, its centre 2.2 up). Shader effects, all of them: hidden while it is built and in the fog.
  */
+const PORTAL = { x: 0.03, y: 2.2, rx: 0.95, ry: 1.36 };
+/** The vortex's heart breathing, shared by the light it spills (halo, marble, ground). */
+const BREATH_GLSL = 'float breath(float t) { return 0.5 + 0.5 * sin(t * 1.6); }';
+/**
+ * Whether the Porte drawing an effect stands built: a Dieux building warps in squashed (its model's scale.y growing to
+ * 1), and its effects wait for it. Set before each of their draws (Fx), so one value serves every Porte.
+ */
+const BUILT = { value: 1 };
+class Fx extends Mesh {
+  override onBeforeRender(_r: unknown, _s: unknown, _c: unknown, _g: unknown, material: Material): void {
+    let k = 1;
+    for (let o = this.parent; o; o = o.parent) k *= o.scale.y / o.scale.x;
+    BUILT.value = Math.abs(k - 1) < 1e-3 ? 1 : 0;
+    (material as ShaderMaterial).uniformsNeedUpdate = true;
+  }
+}
 let vortex: ShaderMaterial | undefined;
 function vortexMaterial(): ShaderMaterial {
   if (vortex) return vortex;
@@ -690,57 +708,243 @@ function vortexMaterial(): ShaderMaterial {
   flux.wrapS = flux.wrapT = RepeatWrapping;
   flux.anisotropy = 8;
   vortex = new ShaderMaterial({
-    uniforms: { veinTime, flux: { value: flux } },
+    uniforms: { veinTime, flux: { value: flux }, built: BUILT },
     transparent: true,
-    depthWrite: false,
+    // Its depth written: else the see-through things drawn after it (the ground's patches, rocks' dust) showed through.
+    depthWrite: true,
     side: DoubleSide,
     toneMapped: false,
-    vertexShader: `varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    // The eye's ray in the disc's own frame (the unit circle, z its depth): linear over the disc, so exact per pixel.
+    vertexShader: `uniform float built;
+      varying vec2 vUv;
+      varying vec3 vRay;
+      void main() {
+        vUv = uv;
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vRay = inverse(mat3(modelMatrix)) * (w.xyz - cameraPosition);
+        gl_Position = projectionMatrix * viewMatrix * w * built;
+      }`,
     fragmentShader: `uniform float veinTime;
       uniform sampler2D flux;
       varying vec2 vUv;
+      varying vec3 vRay;
+      ${BREATH_GLSL}
+      const float NARROW = 0.35; // the tunnel's radius lost per unit of depth
+      const float FAR = 1.6;    // its far end
       // Sampled with the gradients of a seamless angle, so the atan's jump leaves no line.
-      vec3 swirl(vec2 p, float turns, float twist, float spin, float sink, float a, float ra) {
-        float r = length(p);
-        float k = log(max(r, 1e-3));
-        vec2 uv = vec2(a * turns / 6.2831853 + twist * k + spin, -k * 0.4 + sink);
-        vec2 alt = vec2(ra * turns / 6.2831853 + twist * k, uv.y);
-        vec2 g = abs(a) < 2.0 ? uv : alt;
+      vec3 flow(vec2 uv, vec2 alt, bool front) {
+        vec2 g = front ? uv : alt;
         return textureGrad(flux, uv, dFdx(g), dFdy(g)).rgb;
       }
+      vec3 swirl(vec2 p, float turns, float twist, float spin, float sink) {
+        float k = log(max(length(p), 1e-3));
+        float a = atan(p.y, p.x), ra = atan(-p.y, -p.x);
+        vec2 uv = vec2(a * turns / 6.2831853 + twist * k + spin, -k * 0.4 + sink);
+        return flow(uv, vec2(ra * turns / 6.2831853 + twist * k, uv.y), abs(a) < 2.0);
+      }
+      float lum(vec3 c) { return dot(c, vec3(0.3, 0.5, 0.2)); }
       void main() {
         vec2 p = vUv * 2.0 - 1.0;
         float r = length(p);
         if (r > 1.0) discard;
         float t = veinTime;
-        float a = atan(p.y, p.x);
-        float ra = atan(-p.y, -p.x);
-        // Two streams: the broad one turning slowly, the finer faster, both drawn in towards the heart.
-        vec3 c = swirl(p, 2.0, 1.1, t * 0.025, t * 0.06, a, ra);
-        vec3 f = swirl(p, 3.0, 1.6, -t * 0.04, t * 0.11, a, ra);
-        c = c * 0.75 + f * f * 1.1;
-        // Deeper towards the heart, then its light: soft, breathing.
-        float breath = 0.5 + 0.5 * sin(t * 1.6);
-        c *= mix(0.55, 1.0, smoothstep(0.05, 0.6, r));
-        c += vec3(0.75, 0.88, 1.0) * exp(-r * 7.0) * (0.55 + 0.35 * breath);
+        // One unit deeper moves the ray by d across the disc (bounded: at a grazing look the walls fill it anyway).
+        vec2 d = vRay.xy / max(abs(vRay.z), 0.05) * 0.45;
+        d *= min(1.0, 3.0 / max(length(d), 1e-3));
+        // Where the ray meets the tunnel's wall, |p + d z| = 1 - NARROW z: the first root past the surface.
+        float A = dot(d, d) - NARROW * NARROW, B = 2.0 * (dot(p, d) + NARROW), C = dot(p, p) - 1.0;
+        float D = B * B - 4.0 * A * C;
+        float z = abs(A) < 1e-4 ? -C / B : (-B + sqrt(max(D, 0.0))) / (2.0 * A);
+        if (D < 0.0 || z < 0.0) z = 1e3;
+        // The wall: the streams running round it and down it, darker and bluer the deeper.
+        float zw = min(z, FAR);
+        vec2 q = p + d * zw;
+        float qa = atan(q.y, q.x), qr = atan(-q.y, -q.x);
+        vec2 wuv = vec2(qa * 3.0 / 6.2831853 + zw * 0.3 + t * 0.02, zw * 0.55 - t * 0.12);
+        vec3 wall = flow(wuv, vec2(qr * 3.0 / 6.2831853 + zw * 0.3, wuv.y), abs(qa) < 2.0);
+        wall = (vec3(0.01, 0.03, 0.14) + wall * vec3(0.55, 0.78, 1.1) * 1.7) * exp(-zw * 1.5);
+        // The far end, past the walls: its own slow swirl round the heart, which breathes.
+        vec2 e = (p + d * FAR) / (1.0 - NARROW * FAR);
+        float er = length(e);
+        vec3 end = swirl(e, 2.0, 1.4, -t * 0.03, t * 0.08) * vec3(0.5, 0.7, 1.0) * 0.6;
+        end += vec3(0.75, 0.88, 1.0) * exp(-er * 3.5) * (0.8 + 0.6 * breath(t));
+        vec3 c = mix(end, wall, smoothstep(FAR + 0.05, FAR - 0.35, z));
+        // Two veils of filaments floating in it, nearer and brighter, see-through between their threads.
+        for (int i = 0; i < 2; i++) {
+          float zi = i == 0 ? 1.05 : 0.45;
+          vec2 qi = (p + d * zi) / (1.0 - NARROW * zi);
+          vec3 v = swirl(qi, 3.0, 1.6 + float(i) * 0.5, (i == 0 ? 0.03 : -0.05) * t, t * (0.07 + float(i) * 0.04) + float(i) * 0.37);
+          float a = smoothstep(0.25, 0.75, lum(v)) * step(zi, z) * smoothstep(1.0, 0.85, length(qi));
+          c = mix(c, v * 1.3 * exp(-zi * 0.5), a * 0.8);
+        }
+        // The surface: the two streams over it all, the gaps between their threads opening on the tunnel.
+        vec3 s = swirl(p, 2.0, 1.1, t * 0.025, t * 0.06);
+        vec3 f = swirl(p, 3.0, 1.6, -t * 0.04, t * 0.11);
+        s = s * 0.75 + f * f * 1.1;
+        c = mix(c, s, smoothstep(0.25, 0.7, lum(s)) * 0.7 * smoothstep(0.15, 0.6, r));
+        c += vec3(0.75, 0.88, 1.0) * exp(-r * 7.0) * 0.2 * breath(t);
         // The inner edge of the ring: a bright thin rim, shimmering with the streams.
         float rim = smoothstep(0.86, 0.985, r) * (1.0 - smoothstep(0.985, 1.0, r));
-        float lum = dot(f, vec3(0.3, 0.5, 0.2));
-        c += vec3(0.7, 0.86, 1.0) * rim * (0.6 + 1.4 * lum) + vec3(1.0, 0.85, 0.5) * pow(rim, 3.0) * 0.25;
+        c += vec3(0.7, 0.86, 1.0) * rim * (0.6 + 1.4 * lum(f)) + vec3(1.0, 0.85, 0.5) * pow(rim, 3.0) * 0.25;
         gl_FragColor = vec4(c, smoothstep(1.0, 0.97, r));
       }`,
   });
   return vortex;
 }
+
+/**
+ * The light the vortex spills, as one function: from the nearest point of its opening, facing it, falling off with
+ * the distance, breathing with its heart. In the Porte's own frame (the glb's scene).
+ */
+const SPILL_GLSL = `${BREATH_GLSL}
+  vec3 spill(vec3 at, vec3 n, float t) {
+    vec2 o = (at.xy - vec2(${PORTAL.x}, ${PORTAL.y})) / vec2(${PORTAL.rx * 0.95}, ${PORTAL.ry * 0.95});
+    o /= max(1.0, length(o));
+    vec3 l = vec3(${PORTAL.x}, ${PORTAL.y}, 0.0) + vec3(o * vec2(${PORTAL.rx * 0.95}, ${PORTAL.ry * 0.95}), 0.0) - at;
+    float dist = length(l);
+    float facing = max(dot(n, l / max(dist, 1e-3)), 0.0);
+    return vec3(0.3, 0.58, 1.0) * facing * exp(-dist * 0.9) * (0.6 + 0.4 * breath(t));
+  }`;
+
+/** An additive shader effect: no shadow, no click, no ambient occlusion. */
+function spillMesh(geometry: BufferGeometry, material: ShaderMaterial, name: string): Mesh {
+  const m = new Fx(geometry, material);
+  m.name = name;
+  m.castShadow = m.receiveShadow = false;
+  m.userData.noAo = true;
+  m.userData.noPick = true; // kept by its clones, unlike a raycast of its own
+  return m;
+}
+const additive = (vertexShader: string, fragmentShader: string, extra: Record<string, { value: unknown }> = {}) => new ShaderMaterial({
+  uniforms: { veinTime, built: BUILT, ...extra },
+  transparent: true,
+  depthWrite: false,
+  blending: AdditiveBlending,
+  toneMapped: false,
+  vertexShader,
+  fragmentShader,
+});
+
+/**
+ * Its light past the opening (the user, 03/12): a soft halo beyond the ring's edge (on either face), a blue sheen on
+ * the marble round it (the model drawn again over itself, adding only that light), a pool of light on the ground under
+ * and before it breathing with the heart, and sparks drifting out of it towards the front then going out.
+ */
+function portalSpill(scene: Object3D): void {
+  let body: Mesh | undefined;
+  scene.traverse((o) => o instanceof Mesh && o.material.name === 'meshy' && (body ??= o));
+  body?.updateMatrix();
+  // The halo: in the ring's plane, just off both faces, from the opening's edge outwards.
+  const halo = additive(`uniform float built;
+    varying vec2 vP;
+    void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0) * built; }`, `uniform float veinTime;
+    varying vec2 vP;
+    ${BREATH_GLSL}
+    void main() {
+      float r = length(vP);
+      // From the ring's outer edge (about 1.4 opening radii) outwards: over the ring itself it washed its bronze out.
+      float glow = smoothstep(1.2, 1.42, r) * exp(-max(r - 1.42, 0.0) * 4.5) * smoothstep(1.95, 1.6, r);
+      gl_FragColor = vec4(vec3(0.3, 0.58, 1.0) * glow * (0.3 + 0.22 * breath(veinTime)), 1.0);
+    }`);
+  halo.side = DoubleSide;
+  for (const z of [-0.32, 0.32]) {
+    const h = spillMesh(new RingGeometry(1.2, 1.95, 64), halo, 'fx_vortex_halo');
+    h.scale.set(PORTAL.rx, PORTAL.ry, 1);
+    h.position.set(PORTAL.x, PORTAL.y, z);
+    scene.add(h);
+  }
+  // The sheen: the same geometry, drawn again where it already is, its light only.
+  if (body) {
+    const sheen = additive(`uniform mat4 node;
+      uniform float built;
+      varying vec3 vAt;
+      varying vec3 vN;
+      void main() {
+        vAt = (node * vec4(position, 1.0)).xyz;
+        vN = normalize(mat3(node) * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0) * built;
+      }`, `uniform float veinTime;
+      varying vec3 vAt;
+      varying vec3 vN;
+      ${SPILL_GLSL}
+      void main() { gl_FragColor = vec4(spill(vAt, normalize(vN), veinTime) * 0.6, 1.0); }`, { node: { value: body.matrix.clone() } });
+    sheen.depthFunc = LessEqualDepth;
+    sheen.polygonOffset = true;
+    sheen.polygonOffsetFactor = sheen.polygonOffsetUnits = -1;
+    body.add(spillMesh(body.geometry, sheen, 'fx_vortex_sheen'));
+  }
+  // The pool on the ground: under the opening and out before it, softer towards its edges.
+  const pool = additive(`uniform float built;
+    varying vec2 vG;
+    void main() { vG = vec2(position.x, 1.0 - position.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0) * built; }`, `uniform float veinTime;
+    varying vec2 vG;
+    ${BREATH_GLSL}
+    void main() {
+      // Most of it out before the steps, round x across and z out from the ring (the Porte's frame).
+      vec2 o = vec2(vG.x / 2.0, (vG.y - 1.1) / 2.3);
+      gl_FragColor = vec4(vec3(0.25, 0.5, 1.0) * exp(-dot(o, o) * 2.2) * (0.22 + 0.2 * breath(veinTime)), 1.0);
+    }`);
+  const ground = spillMesh(new PlaneGeometry(5, 6), pool, 'fx_vortex_pool');
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(PORTAL.x, 0.03, 1);
+  scene.add(ground);
+  scene.add(portalSparks());
+}
+
+/** Sparks drifting out of the vortex towards the front, fading in then out: one mesh of quads, moved in its shader. */
+function portalSparks(): Mesh {
+  const n = 36;
+  const corner = new Float32Array(n * 4 * 3), seed = new Float32Array(n * 4 * 4), index: number[] = [];
+  let s = 7;
+  const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < n; i++) {
+    const k = [rnd(), rnd(), rnd(), rnd()];
+    for (let j = 0; j < 4; j++) {
+      corner.set([j & 1 ? 1 : -1, j & 2 ? 1 : -1, 0], (i * 4 + j) * 3);
+      seed.set(k, (i * 4 + j) * 4);
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 3, i * 4, i * 4 + 3, i * 4 + 2);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(corner, 3));
+  g.setAttribute('seed', new BufferAttribute(seed, 4));
+  g.setIndex(index);
+  g.boundingSphere = new Sphere(new Vector3(PORTAL.x, PORTAL.y, 1), 3);
+  const m = additive(`uniform float veinTime;
+    uniform float built;
+    attribute vec4 seed;
+    varying vec2 vC;
+    varying float vA;
+    void main() {
+      float k = fract(veinTime * (0.1 + 0.08 * seed.x) + seed.w * 7.0);
+      float a = seed.y * 6.2831853, r = sqrt(seed.z) * 0.8;
+      vec2 from = vec2(cos(a), sin(a)) * r;
+      vec3 at = vec3(vec2(${PORTAL.x}, ${PORTAL.y}) + from * vec2(${PORTAL.rx}, ${PORTAL.ry}) * (1.0 + 0.5 * k), 0.0);
+      at.z = k * (1.3 + 1.2 * seed.x);
+      at.y += sin(k * 5.0 + seed.w * 6.0) * 0.12 + k * 0.25 * (seed.z - 0.4);
+      vA = smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.45, 1.0, k));
+      vC = position.xy;
+      vec4 mv = modelViewMatrix * vec4(at, 1.0);
+      mv.xy += position.xy * (0.025 + 0.025 * seed.y);
+      gl_Position = projectionMatrix * mv * built;
+    }`, `varying vec2 vC;
+    varying float vA;
+    void main() {
+      float d = 1.0 - smoothstep(0.0, 1.0, length(vC));
+      gl_FragColor = vec4(mix(vec3(0.3, 0.6, 1.0), vec3(0.9, 0.97, 1.0), d * d) * d * d * vA * 1.6, 1.0);
+    }`);
+  return spillMesh(g, m, 'fx_vortex_sparks');
+}
+
 function portalVortex(scene: Object3D): void {
-  const disc = new Mesh(new CircleGeometry(1, 96), vortexMaterial());
+  const disc = new Fx(new CircleGeometry(1, 96), vortexMaterial());
   disc.name = 'fx_vortex';
-  disc.scale.set(0.95, 1.36, 1);
-  disc.position.set(0.03, 2.2, 0);
+  disc.scale.set(PORTAL.rx, PORTAL.ry, 1);
+  disc.position.set(PORTAL.x, PORTAL.y, 0);
   disc.castShadow = disc.receiveShadow = false;
   disc.userData.noAo = true;
   scene.add(disc);
+  portalSpill(scene);
 }
 
 function fableLights(scene: Object3D): void {
