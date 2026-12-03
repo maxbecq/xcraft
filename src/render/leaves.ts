@@ -1,0 +1,249 @@
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, SRGBColorSpace, Vector3 } from 'three';
+import { veinTime } from './models';
+
+/**
+ * The Yggdrasill's foliage as alpha cards (the user, 03/12: "on tente le plan texturé"): its round leaf clumps, which
+ * read as polygon balls, are taken out of the model and each replaced by a few crossed planes painted with leaf
+ * clusters. One material for every tree (tint in the vertex colour), alpha-tested so nothing is sorted; a sway in the
+ * wind, a soft light from inside the crown and twinkles on top in its shader. Render only.
+ */
+
+/** Painted leaf clusters, four variants in a 2×2 atlas, white so the vertex colour tints them. */
+function leafAtlas(): CanvasTexture {
+  const S = 512, C = S / 2;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let cell = 0; cell < 4; cell++) {
+    const ox = (cell % 2) * C, oy = Math.floor(cell / 2) * C;
+    g.save();
+    g.beginPath();
+    g.rect(ox, oy, C, C);
+    g.clip();
+    const leaves = [];
+    for (let i = 0; i < 85; i++) {
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * C * 0.4;
+      leaves.push({ x: ox + C / 2 + Math.cos(a) * r, y: oy + C / 2 + Math.sin(a) * r * 0.85, rot: rnd() * Math.PI * 2, len: C * (0.09 + rnd() * 0.07) });
+    }
+    // Lower leaves first, so the ones nearer the top (lit) lie over them.
+    leaves.sort((p, q) => q.y - p.y);
+    for (const l of leaves) {
+      const up = 1 - (l.y - oy) / C; // 1 at the top of the clump
+      const v = Math.round(105 + 125 * Math.min(1, 0.35 + up * 0.75) * (0.8 + rnd() * 0.2));
+      const w = l.len * 0.42;
+      g.save();
+      g.translate(l.x, l.y);
+      g.rotate(l.rot);
+      g.beginPath();
+      g.moveTo(-l.len / 2, 0);
+      g.quadraticCurveTo(0, -w, l.len / 2, 0);
+      g.quadraticCurveTo(0, w, -l.len / 2, 0);
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.fill();
+      g.strokeStyle = `rgba(0,0,0,0.25)`;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.moveTo(-l.len / 2, 0);
+      g.lineTo(l.len / 2, 0);
+      g.stroke();
+      g.restore();
+    }
+    g.restore();
+  }
+  const t = new CanvasTexture(cv);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+let material: MeshLambertMaterial | undefined;
+function leafMaterial(): MeshLambertMaterial {
+  if (material) return material;
+  // Lambert: no sheen at grazing angles, which turned the crown's sunlit side a pale grey.
+  const m = new MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
+  m.name = 'yggleaves';
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.veinTime = veinTime;
+    shader.vertexShader = `uniform float veinTime;\nattribute float aPhase;\nattribute float aInner;\nvarying float vInner;\nvarying float vPhase;\n${shader.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+      vInner = aInner;
+      vPhase = aPhase;
+      float sway = 0.035 * (0.4 + uv.y);
+      transformed += vec3(sin(veinTime * 1.6 + aPhase), 0.0, cos(veinTime * 1.25 + aPhase * 1.7)) * sway;`,
+    );
+    shader.fragmentShader = `uniform float veinTime;\nvarying float vInner;\nvarying float vPhase;\n${shader.fragmentShader}`.replace(
+      '#include <lights_fragment_end>',
+      // full sun took a gold card past white under the tone mapping, a pale grey patch on the crown's sunlit side
+      `#include <lights_fragment_end>
+      reflectedLight.directDiffuse *= 0.55;`,
+    ).replace(
+      '#include <normal_fragment_begin>',
+      // both faces lit as the crown's outside: a back face's turned normal lit it from the pale ground, a cream patch
+      `#include <normal_fragment_begin>
+      normal *= faceDirection;`,
+    ).replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+      // a soft light from inside the crown
+      totalEmissiveRadiance += diffuseColor.rgb * (0.1 + 0.35 * vInner);
+      // twinkles: a few cells of the atlas flare in turn
+      vec2 tw = vMapUv * 16.0;
+      vec2 cell = floor(tw);
+      float h = fract(sin(dot(cell, vec2(12.9898, 78.233)) + vPhase * 3.1) * 43758.5453);
+      float flare = pow(max(0.0, sin(veinTime * 2.1 + h * 60.0)), 28.0) * step(0.84, h);
+      float d = length(fract(tw) - 0.5);
+      totalEmissiveRadiance += vec3(1.0, 0.96, 0.82) * flare * smoothstep(0.32, 0.0, d) * 3.5;`,
+    );
+  };
+  m.customProgramCacheKey = () => 'yggleaves';
+  return (material = m);
+}
+
+interface Clump { c: Vector3; r: number; tint: Color }
+
+/**
+ * Takes the round clumps out of `meshes` (parts made of welded triangles whose box is roughly as deep as it is wide,
+ * the size of a leaf clump), leaving their other parts (hanging strands, trunk) as they were. Positions in `scene`'s
+ * space. `above`: only clumps whose middle is higher than this.
+ */
+export function takeClumps(scene: Object3D, meshes: Mesh[], tint: (m: Mesh) => Color, above = -Infinity): Clump[] {
+  scene.updateMatrixWorld(true);
+  const into = scene.matrixWorld.clone().invert();
+  const out: Clump[] = [];
+  const p = new Vector3();
+  for (const o of meshes) {
+    const geo = o.geometry as BufferGeometry;
+    const pos = geo.getAttribute('position');
+    const n = pos.count;
+    const index = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i);
+    const toScene = into.clone().multiply(o.matrixWorld);
+    const at: Vector3[] = [];
+    for (let i = 0; i < n; i++) at.push(p.fromBufferAttribute(pos, i).applyMatrix4(toScene).clone());
+    // Weld by position (flat-shaded parts have a vertex per face corner), then join each triangle's corners.
+    const key = new Map<string, number>();
+    const parent: number[] = [];
+    const id = at.map((v) => {
+      const k = `${Math.round(v.x * 400)},${Math.round(v.y * 400)},${Math.round(v.z * 400)}`;
+      let x = key.get(k);
+      if (x === undefined) key.set(k, (x = parent.push(parent.length) - 1));
+      return x;
+    });
+    const find = (x: number): number => (parent[x] === x ? x : (parent[x] = find(parent[x])));
+    for (let t = 0; t < index.length; t += 3) {
+      const a = find(id[index[t]]);
+      parent[find(id[index[t + 1]])] = a;
+      parent[find(id[index[t + 2]])] = a;
+    }
+    const boxes = new Map<number, { min: Vector3; max: Vector3; tris: number[] }>();
+    for (let t = 0; t < index.length; t += 3) {
+      const root = find(id[index[t]]);
+      let b = boxes.get(root);
+      if (!b) boxes.set(root, (b = { min: new Vector3(Infinity, Infinity, Infinity), max: new Vector3(-Infinity, -Infinity, -Infinity), tris: [] }));
+      for (let k = 0; k < 3; k++) b.min.min(at[index[t + k]]), b.max.max(at[index[t + k]]);
+      b.tris.push(t);
+    }
+    const drop = new Set<number>();
+    for (const b of boxes.values()) {
+      const e = b.max.clone().sub(b.min);
+      const s = [e.x, e.y, e.z].sort((x, y) => x - y);
+      const c = b.min.clone().add(b.max).multiplyScalar(0.5);
+      if (b.tris.length < 20 || s[0] / s[2] < 0.3 || s[2] < 0.12 || s[2] > 1.4 || c.y < above) continue;
+      out.push({ c, r: (s[0] + s[1] + s[2]) / 6, tint: tint(o) });
+      for (const t of b.tris) drop.add(t);
+    }
+    if (!drop.size) continue;
+    const keep: number[] = [];
+    for (let t = 0; t < index.length; t += 3) if (!drop.has(t)) keep.push(index[t], index[t + 1], index[t + 2]);
+    if (!keep.length) o.removeFromParent();
+    else geo.setIndex(keep);
+  }
+  return out;
+}
+
+/** The cards: per clump three upright planes crossed round it and one lying nearly flat on top. */
+function cards(clumps: Clump[]): Mesh {
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [];
+  const mid = clumps.reduce((s, k) => s.add(k.c), new Vector3()).divideScalar(clumps.length);
+  const reach = Math.max(...clumps.map((k) => k.c.distanceTo(mid) + k.r));
+  const low = Math.min(...clumps.map((k) => k.c.y)), high = Math.max(...clumps.map((k) => k.c.y));
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const idx: number[] = [];
+  for (const k of clumps) {
+    // Lit as part of one round crown, not as flat cards: each card's normal is its clump's way out of the crown, upward.
+    const out = k.c.clone().sub(mid).setY(0).normalize().add(new Vector3(0, 0.6, 0)).normalize();
+    // The light inside glows under the crown, not on its sunlit top.
+    const lift = (1 - Math.min(1, k.c.distanceTo(mid) / reach)) * (1 - 0.8 * (k.c.y - low) / Math.max(1e-3, high - low));
+    const shade = 0.85 + rnd() * 0.25;
+    const ph = rnd() * 6.28;
+    const quad = (u: Vector3, v: Vector3) => {
+      const cell = Math.floor(rnd() * 4);
+      const u0 = (cell % 2) * 0.5, v0 = Math.floor(cell / 2) * 0.5;
+      const base = pos.length / 3;
+      for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const q = k.c.clone().addScaledVector(u, a).addScaledVector(v, b);
+        pos.push(q.x, q.y, q.z);
+        nor.push(out.x, out.y, out.z);
+        uv.push(u0 + (a + 1) * 0.25, v0 + (b + 1) * 0.25);
+        col.push(k.tint.r * shade, k.tint.g * shade, k.tint.b * shade);
+        phase.push(ph);
+        inner.push(lift);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    const w = k.r * 1.55, h = k.r * 1.3;
+    const turn = rnd() * Math.PI;
+    for (let i = 0; i < 3; i++) {
+      const a = turn + (i * Math.PI) / 3;
+      quad(new Vector3(Math.cos(a) * w, 0, Math.sin(a) * w), new Vector3(0, h, 0));
+    }
+    const a = rnd() * Math.PI * 2;
+    quad(new Vector3(Math.cos(a), 0.15, Math.sin(a)).multiplyScalar(w * 1.1), new Vector3(-Math.sin(a), 0.08, Math.cos(a)).multiplyScalar(w * 1.1));
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 1));
+  g.setAttribute('aInner', new BufferAttribute(new Float32Array(inner), 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const mesh = new Mesh(g, leafMaterial());
+  mesh.name = 'fx_leaves';
+  mesh.castShadow = true;
+  mesh.receiveShadow = false;
+  mesh.userData.noAo = true;
+  return mesh;
+}
+
+const GOLD = new Color(0xf0b420);
+const TINTS: Record<string, Color> = { leaf: new Color(0x80c860), leafglow: new Color(0x96e6c0) };
+
+/** The planted Branche (one textured mesh, tools/meshy/ygghybrid.py): its gold crown's clumps, above the trunk. */
+export function plantedLeaves(scene: Object3D): void {
+  const meshes: Mesh[] = [];
+  scene.traverse((o) => o instanceof Mesh && meshes.push(o));
+  const box = { min: Infinity, max: -Infinity };
+  scene.updateMatrixWorld(true);
+  for (const o of meshes) {
+    o.geometry.computeBoundingBox();
+    const b = o.geometry.boundingBox!.clone().applyMatrix4(o.matrixWorld);
+    box.min = Math.min(box.min, b.min.y);
+    box.max = Math.max(box.max, b.max.y);
+  }
+  const clumps = takeClumps(scene, meshes, () => GOLD, box.min + (box.max - box.min) * 0.55);
+  if (clumps.length) scene.add(cards(clumps));
+}
+
+/** The Blender Branche and Protecteur (tools/blender/dieux/buildings.py tree()): their leaf balls, not the hanging strands. */
+export function blenderLeaves(scene: Object3D): Mesh | undefined {
+  const meshes: Mesh[] = [];
+  scene.traverse((o) => o instanceof Mesh && TINTS[(o.material as MeshStandardMaterial).name] && meshes.push(o));
+  const clumps = takeClumps(scene, meshes, (o) => TINTS[(o.material as MeshStandardMaterial).name]);
+  // Added by the caller once the model's own weathering and rim are on: they would dust the shared leaves pale.
+  return clumps.length ? cards(clumps) : undefined;
+}

@@ -1,4 +1,5 @@
 import { hdSkin, hdTexture } from './hd';
+import { blenderLeaves, plantedLeaves } from './leaves';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
@@ -1092,6 +1093,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'asgaard') portalVortex(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
+          if (type === 'branche') plantedLeaves(gltf.scene); // after fableLights, which would light its leaves
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
           holder.add(gltf.scene);
@@ -1177,8 +1179,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         // The Dieux's and the Isdaris units' plain parts merged before their materials get their shader hooks (a god
         // once rigged).
         const dieux = !!d && 'faction' in d && d.faction === 'dieux';
+        let leaves: Mesh | undefined;
         if (dieux || (isdaris && d.faction === 'isdaris' && d.kind === 'unit')) {
           if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+          if (file === 'branche' || file === 'protecteur') leaves = blenderLeaves(gltf.scene);
           if (dieux && d.kind === 'building') dimGodGlow(gltf.scene, type);
           mergeBlender(gltf.scene, d.kind, amount, rim);
         }
@@ -1188,6 +1192,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         if (isdaris && d.faction === 'z' && d.kind === 'unit') rigidSkin(gltf.scene);
         if (RIGS[type] && d?.kind === 'unit' && !dieux) procRig(gltf.scene, RIGS[type]);
         await hdSkin(type, gltf.scene); // the mineral fields' and wells' rock, before a field's parts are merged
+        if (leaves) gltf.scene.add(leaves);
         templates.set(type, share(type.startsWith('minerai') ? mergeGeodes(gltf.scene) : gltf.scene));
       } catch {
         // keep the placeholder
