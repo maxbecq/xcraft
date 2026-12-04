@@ -347,6 +347,9 @@ function weaponModule(e: Entity, _world?: World): string {
 
 /** Buildings seated into the ground (how far they sink, in tiles, and their contact shadow's width, by default their
  * footprint): the Z headquarters looked set down on the sand, the slim Tourelle as if it hovered. */
+// The planted Furieux's trunk leans off its socle's centre (Meshy's model): the model shifted so the trunk under its
+// crown stands over the building's centre, where its selection ring is (the user, 04/12).
+const TRUNK_SHIFT: Record<string, [number, number]> = { furieux: [0.07, -0.3] };
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
@@ -2703,6 +2706,7 @@ export class EntityRenderer {
       body.traverse((o) => {
         if (o instanceof Mesh && !(o instanceof SkinnedMesh) && !o.geometry.getAttribute('aUnit')) o.geometry.setAttribute('aUnit', new BufferAttribute(new Float32Array(o.geometry.getAttribute('position').count).fill(1), 1));
       });
+    if (TRUNK_SHIFT[e.type]) body.position.add(new Vector3(TRUNK_SHIFT[e.type][0], 0, TRUNK_SHIFT[e.type][1]));
     root.add(pivot);
     // Selection: a bright ring with a soft halo outside it.
     const r = ringRadius(e);
