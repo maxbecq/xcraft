@@ -229,6 +229,13 @@ export function owned<T extends { userData: Record<string, unknown> }>(x: T): T 
 /** How a held prop sits: a gun at the hip (rifle), a staff upright (pole), a jackhammer (drill), or a pole arm held in
  * both hands, the right one back on the shaft and the left one forward (hast: the Belluaire's trident). */
 type Grip = 'rifle' | 'pole' | 'drill' | 'hast';
+/**
+ * The Drake (tools/meshy/drakeprep.py): "Dragon flying" by NORBERTO-3D, CC-BY 4.0, a template whose flight is shape
+ * keys: its clips go with each copy.
+ */
+const templateClips = new Map<string, AnimationClip[]>();
+/** One flight loop played for every role: the Drake breathes the game's fire, its wings beating on. */
+const flightClips = (clips: AnimationClip[]): AnimationClip[] => [CLIP.idle, CLIP.walk, CLIP.attack].map((n) => Object.assign(clips[0].clone(), { name: n }));
 export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number }> = {
   auxiliaire: { height: 0.86, weapon: 'fusil', grip: 'rifle' },
   // No team rim: under its hood it lit the face's edge in a blue line round the beard (the user, 29/11); its sleeves keep
@@ -246,6 +253,9 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   belluaire: { height: 0.95, weapon: 'trident', grip: 'hast' }, // a heavy gladiator: its guard is its aim clip, its thrust its attack
   creature: { height: 0.45 }, // four legs, rigged in Blender (tools/meshy/quadruped.py)
   assassin: { height: 0.9 },
+  // The Sphinx of piste F (a lion in a gold nemes, its red sash the team colour; Meshy t2.5 from a Mistral three-quarter
+  // view, the user, 04/12), rigged as a feline in Blender (tools/meshy/lion.py): a stalking walk, sat at rest as on its board.
+  sphinx: { height: 1.05 },
 };
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
@@ -282,7 +292,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'pretresse', 'fantome',
   // the violet Walkyrie of the user's ChatGPT boards (03/12), Meshy t2.5 from the three-quarter view: its blue
   // pauldrons are already the team paint
-  'walkyrie'];
+  'walkyrie',
+  // the red Drake of the fiche unités v11, Meshy t2.5 from a three-quarter view drawn by Mistral (the user, 04/12); it
+  // keeps its red (teamred.py NORED)
+  'drake'];
 /**
  * The fire, water, air and base Élémentaires (and the Fantôme, the user, 03/12) see-through (the user, 03/12: more so, with a slight halo), the earth one
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within
@@ -1418,6 +1431,7 @@ function ripple(m: MeshStandardMaterial, amount: number, scroll = 0): void {
 const isIsdaris = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'isdaris';
 const isZ = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'z';
 const isHuman = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'humains';
+const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'dieux';
 
 /** Loads the Blender models; types without one keep their placeholder. */
 export async function loadModels(types: string[], onProgress?: (done: number, total: number) => void): Promise<void> {
@@ -1443,6 +1457,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
           await hdSkin(type, gltf.scene);
+          if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
@@ -1529,7 +1544,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             rigged.set(type, {
               scene: share(gltf.scene),
               clips: gltf.animations,
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
+              // The ivory tint is the Isdaris armour's; the Sphinx's ivory fur stays ivory, its sash alone in the team colour.
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
@@ -2248,6 +2264,7 @@ export function model(type: string, team: Material, seed = 0): Group {
   const t = templates.get(type);
   if (!t) return placeholder(type, team);
   const g = t.clone(true);
+  if (templateClips.has(type)) g.userData.clips = templateClips.get(type);
   // The Dieux (godrig): a skeleton of its own, its bones cloned out of the scene as the template's.
   if (t.userData.rig) {
     let own: Skeleton | undefined;
@@ -2529,4 +2546,4 @@ function placeholder(type: string, team: Material): Group {
   return g;
 }
 /** Clip roles baked by tools/meshy/pack.py; only idle, walk and die are always there. */
-export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', crouch: 'crouch' };
+export const CLIP = { idle: 'idle', walk: 'walk', attack: 'attack', fire: 'fire', work: 'work', carry: 'carry', die: 'die', drill: 'drill', aim: 'aim', crouch: 'crouch', sit: 'sit', rest: 'rest' };

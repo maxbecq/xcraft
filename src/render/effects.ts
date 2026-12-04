@@ -38,9 +38,10 @@ const SHOCK_S = 0.55;
 const GOLD = 0xffd060;
 /** Where a Gods' shooter's shot leaves its model: height (share of the model's), side and ahead (in radii). */
 // The Titan's bolts leave his staff's tip, high on his right (-x, its model measured; the user, 03/12).
+// The Sphinx breathes with its head thrust down and forward (its attack clip, tools/meshy/lion.py).
 const GRIPS: Record<string, [number, number, number]> = {
   apollon: [0.82, 0.55, 0.3], isis: [0.5, 0.65, 0.3], frigg: [0.66, 0.7, 0.3], hades: [0.6, 0.6, 0.3], titan: [0.86, -1.54, 1.28],
-  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], sphinx: [0.7, 0, 0.9], elementaire: [0.65, 0.3, 0.5],
+  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], sphinx: [0.49, 0, 1.0], elementaire: [0.65, 0.3, 0.5],
   elemeau: [0.65, 0.3, 0.5], elemair: [0.65, 0.3, 0.5], protecteur: [0.8, 0, 0.3], unit: [0.55, 0.4, 0.4],
 };
 /** Drawn see-through (render/units.ts), as its side and an enemy detecting it see it: a Z socle under its invisibility
@@ -283,8 +284,8 @@ export class Effects {
   }
   /** A gust of wind on its way: wisps to blow along its path, now and then a leaf or dust carried off. */
   private gust: { at: Vector3; left: number; leaf: boolean; way: Vector3; prev?: Vector3 }[] = [];
-  /** The Sphinx's streams of sand pouring: from, to, time left, grains owed. */
-  private sands: { from: Vector3; to: Vector3; left: number; spill: number }[] = [];
+  /** The Sphinx's streams of sand pouring: from, to, time left, grains owed, and the way its mouth faced. */
+  private sands: { from: Vector3; to: Vector3; left: number; spill: number; out?: Vector3 }[] = [];
   /** Grinding sparks about to skip off the ground where they land (grind). */
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
@@ -347,6 +348,8 @@ export class Effects {
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
+  /** Which way a unit's mouth faces (world, unit length): render/units.ts mouthDir. */
+  mouthDir: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
    * keeps it going), `spill` the particles owed between frames. */
   private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; breath?: boolean }>();
@@ -1435,7 +1438,7 @@ export class Effects {
         this.hits.push({ at: to, color: GOLD, left: 0 });
         return true;
       case 'sphinx': // a thick, slow stream of sand pouring from the mouth, spreading in a cone, dust falling
-        this.sands.push({ from: from.clone(), to: to.clone(), left: 0.9, spill: 0 });
+        this.sands.push({ from: from.clone(), to: to.clone(), left: 0.9, spill: 0, out: this.mouthDir(e.id) });
         return true;
       case 'branche':
       case 'protecteur': // a volley of wooden thorns from its boughs, stuck in the foe a moment
@@ -2084,17 +2087,19 @@ export class Effects {
     this.lobs = this.lobs.filter((l) => this.flyLob(l, dt));
     this.sands = this.sands.filter((sd) => {
       if ((sd.left -= dt) <= 0) return false;
-      const dir = sd.to.clone().sub(sd.from);
-      const reach = Math.max(0.3, dir.length());
-      dir.divideScalar(reach);
+      const reach = Math.max(0.3, sd.to.distanceTo(sd.from));
+      // The stream leaves the mouth along the head, then bends down onto its foe: a curve through a point ahead of the
+      // mouth (straight to the foe when the mouth is not known).
+      const bend = sd.out ? sd.from.clone().addScaledVector(sd.out, reach * 0.45) : sd.from.clone().lerp(sd.to, 0.5);
       const speed = 6;
       for (sd.spill += dt * 320; sd.spill >= 1; sd.spill--) {
         // Grains of all sizes, ochre to pale beige, spreading as they go: born anywhere along the stream so far.
-        const u = Math.random();
-        const at = sd.from.clone().addScaledVector(dir, u * reach * 0.9).add(rnd(0.06 + 0.35 * u));
+        const u = Math.random() * 0.9;
+        const at = sd.from.clone().multiplyScalar((1 - u) * (1 - u)).addScaledVector(bend, 2 * u * (1 - u)).addScaledVector(sd.to, u * u).add(rnd(0.06 + 0.35 * u));
+        const dir = bend.clone().sub(sd.from).multiplyScalar(1 - u).addScaledVector(sd.to.clone().sub(bend), u).normalize();
         const big = Math.random();
         const c = [0xc8903a, 0xd8b070, 0xe8d0a0, 0xa87a3a][Math.floor(Math.random() * 4)];
-        this.spawn(this.tex.smoke, c, at, dir.clone().multiplyScalar(speed).add(rnd(0.6)), (reach * (1 - u)) / speed + 0.1, 0.1 + big * 0.2, 0.14 + big * 0.26, 1, 2, false);
+        this.spawn(this.tex.smoke, c, at, dir.multiplyScalar(speed).add(rnd(0.6)), (reach * (1 - u)) / speed + 0.1, 0.1 + big * 0.2, 0.14 + big * 0.26, 1, 2, false);
       }
       // A cloud of dust where it lands, settling slowly.
       if (Math.random() < dt * 14) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xd8b880 : 0xc8a060, sd.to.clone().add(rnd(0.3)), rnd(0.8).setY(0.3), 1.6, 0.3, 1, 0.7, 0.3, false);

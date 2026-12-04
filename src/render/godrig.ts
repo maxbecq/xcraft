@@ -42,6 +42,11 @@ export interface RigSpec {
   reach?: number;
   /** A planted gait's share of the cycle a foot stays on the ground (0.6 by default): less, a run with both feet up between steps, its strides longer. */
   stance?: number;
+  /**
+   * fly, a dragon held like a bird in flight (the Drake, the user, 04/12): its fore and hind legs folded back under the
+   * belly, its neck brought forward and its tail held out in line. Each bone's root [y, z] (model frame).
+   */
+  flight?: { neck: [number, number]; tail: [number, number]; fore: [number, number]; hind: [number, number] };
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
@@ -178,7 +183,6 @@ export const RIGS: Record<string, RigSpec> = {
   immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], props: { brasa: 0, brasb: 1 }, bare: true },
   golem: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.35, heavy: true, plant: true, reach: 0.6 },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
-  sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true },
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
   // Its sword a rigid piece on the hand holding it (tools/meshy/heldprop.py), that hand nearer the body than the arms'
   // line, so the whole arm bound to its bone (the user, 03/12: the sword stayed, the shape stretched).
@@ -198,7 +202,7 @@ export const RIGS: Record<string, RigSpec> = {
   // Her spear arm cut off as a piece of its own (armsplit.py ONLY=brasb), the spear in its fist on a haft of its own:
   // she draws it back over her shoulder and hurls it (the user, 04/12: "un vrai mouvement de bras"; units.ts STRIKES).
   walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3, arms: [0.14, 0.55], props: { lance: 1, brasb: 1 }, grip: [-0.25, 0.33, 0.03], bare: true },
-  drake: { kind: 'fly', hip: 0.55, wings: [0.32, 0.85] },
+  // Its fiche v11 model (Meshy, 04/12): wings spread from the shoulders at 0.6, up to their tips at 1.0.
   corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.
@@ -239,6 +243,11 @@ export interface Rig {
   speed: number;
   scale: number;
   seed: number;
+  /** A flyer's tail (RigSpec.flight). */
+  tail?: Object3D;
+  /** A flyer's neck, and its fore and hind legs (RigSpec.flight). */
+  neck?: Object3D;
+  paws?: Object3D[];
   /** A glide flyer's wingbeat: its phase, amplitude and pace, its burst on setting off, and whether it was moving. */
   flap?: { ph: number; amp: number; rate: number; boost: number; was: boolean };
 }
@@ -274,6 +283,10 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const shins = spec.knee ? legs.map((l, i) => node(`shin_${i}`, l, (i ? -1 : 1) * blend, spec.knee!)) : [];
   if (spec.kind === 'float') legs.push(node('leg_0', hips, 0, spec.hip));
   if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
+  const fl = spec.flight;
+  const tail = fl ? node('tail', hips, 0, ...fl.tail) : undefined;
+  const neck = fl ? node('neck', torso, 0, ...fl.neck) : undefined;
+  const paws = fl ? [node('paw_0', hips, 0, ...fl.fore), node('paw_1', hips, 0, ...fl.hind)] : [];
   const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1], spec.armZ)) : [];
   const wings = spec.wings ? [1, -1].map((s, i) => node(`wing_${i}`, torso, s * spec.wings![0], spec.wings![1])) : [];
   const segs: Object3D[] = [];
@@ -287,7 +300,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const grip = spec.grip && arms[held] ? node('grip', grasp ?? arms[held], ...spec.grip) : undefined;
   const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
   const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
-  bones.push(...legs, ...shins, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
+  bones.push(...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -321,7 +334,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
-      weigh(spec, p, w, { root, hips, torso, legs, arms, wings, segs, index, top, half, blend, low: box.min.y });
+      weigh(spec, p, w, { root, hips, torso, tail, neck, paws, legs, arms, wings, segs, index, top, half, blend, low: box.min.y });
       // Before the hands: the cloth welded to a hand still goes with it.
       const c = cape ? cape.getX(i) : 0;
       if (c > 0)
@@ -463,6 +476,9 @@ interface Parts {
   root: Object3D;
   hips: Object3D;
   torso: Object3D;
+  tail?: Object3D;
+  neck?: Object3D;
+  paws: Object3D[];
   legs: Object3D[];
   arms: Object3D[];
   wings: Object3D[];
@@ -528,6 +544,18 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
   };
   limb(b.arms, spec.arms, b.top * 0.08);
   limb(b.wings, spec.wings, b.top * 0.3);
+  const fl = spec.flight;
+  if (fl && b.neck && b.tail) {
+    // Legs below their roots near their z; the tail behind its root; the neck and head before and above its own.
+    const part = (bone: Object3D, f: number) => {
+      const v = rest * f;
+      w[b.index(bone)] += v;
+      rest -= v;
+    };
+    for (const [k, [y, z]] of [fl.fore, fl.hind].entries()) part(b.paws[k], (1 - smooth(y - 0.04, y + 0.04, p.y)) * (1 - smooth(0.16, 0.24, Math.abs(p.z - z))));
+    part(b.tail, smooth(fl.tail[1] - 0.02, fl.tail[1] - 0.12, p.z));
+    part(b.neck, smooth(fl.neck[0] - 0.04, fl.neck[0] + 0.04, p.y) * smooth(fl.neck[1] - 0.04, fl.neck[1] + 0.04, p.z));
+  }
   const chest = smooth(hip, hip + (b.top - hip) * 0.4, p.y);
   w[b.index(b.torso)] += rest * chest;
   w[b.index(b.hips)] += rest * (1 - chest);
@@ -555,7 +583,9 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const haft = root.getObjectByName('grig_haft');
   const fore = root.getObjectByName('grig_fore');
   const grasp = root.getObjectByName('grig_grasp');
-  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  const tail = root.getObjectByName('grig_tail');
+  const neck = root.getObjectByName('grig_neck');
+  return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 const HIPS_Q = new Quaternion();
@@ -826,6 +856,13 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     r.wings.forEach((wg, i) => (wg.rotation.z = (i ? -1 : 1) * (flap + 0.1)));
     lift(hips, r.rest[0], -Math.cos(t * rate + r.seed) * s.hip * 0.06);
     ease(torso, 'x', 0.1 * k, 6);
+    if (s.flight) {
+      // Held like a bird: the body leant forward, the neck out ahead, the tail in line behind, the legs folded back.
+      ease(hips, 'x', 0.3, 6);
+      ease(r.neck, 'x', 0.55, 6);
+      ease(r.tail, 'x', -0.25 + Math.sin(t * rate * 0.5 + r.seed) * 0.05, 4);
+      r.paws?.forEach((p, i) => ease(p, 'x', i ? 1.25 : 1.6, 6));
+    }
     // A throw's arm back to rest after it (units.ts rigStrike poses it, and leaves it where the blow ended).
     r.arms.forEach((a) => (ease(a, 'x', 0, 6), ease(a, 'z', 0, 6)));
     return;
