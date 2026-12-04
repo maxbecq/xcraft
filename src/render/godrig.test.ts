@@ -83,28 +83,33 @@ describe('the Nain walking (godrig)', () => {
 });
 
 describe('the uprooted Yggdrasill crawling (godrig)', () => {
-  it('keeps a root on the ground where it gripped, as a foot, and the trunk still (the user, 04/12)', () => {
-    const spec = RIGS.branchemob;
+  // As it is (a tentacle reaching far, humping as it pulls in), and as in a45b2c13 (short steps, straight roots).
+  it.each([
+    ['tentacle', RIGS.branchemob],
+    ['short steps', { ...RIGS.branchemob, stride: 1.2, arch: 0, curl: 0 }],
+  ])('keeps a root on the ground where it gripped, as a foot, and the trunk still: %s (the user, 04/12)', (_, spec) => {
     const root = new Object3D();
     const hips = new Object3D();
     hips.position.y = spec.hip;
     root.add(hips);
-    const tents = [0, 1, 2, 3, 4, 5, 6].map((i) => {
-      const a = (i / 7) * Math.PI * 2;
+    const angles = [0, 1, 2, 3, 4, 5, 6].map((i) => (i / 7) * Math.PI * 2);
+    const tents = angles.map((a) => {
       let parent = hips;
+      // the joints at a tenth, two fifths and seven tenths of the root, as procRig sets them
       return [0.1, 0.3, 0.3].map((f) => {
-        // the joints at a tenth, two fifths and seven tenths of the root, as procRig sets them
         const b = new Object3D();
         b.position.set(Math.cos(a) * f, -0.2, Math.sin(a) * f);
         parent.add(b);
         return (parent = b);
       });
     });
+    const tipAt = tents.map((c) => c[2].position.clone()); // the tip, one outer joint's length past the last
     const r: Rig = { spec, root, hips, torso: hips, legs: [], shins: [], arms: [], wings: [], segs: [], tents, rest: [spec.hip, spec.hip], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
     const dt = 1 / 120;
     const starts: (Vector3 | undefined)[] = [];
     let worst = 0;
     let gripped = 0;
+    let far = 0;
     for (let i = 0; i * dt < 8; i++) {
       root.position.z = 1.2 * i * dt;
       root.updateMatrixWorld(true);
@@ -112,12 +117,10 @@ describe('the uprooted Yggdrasill crawling (godrig)', () => {
       root.updateMatrixWorld(true);
       if (i * dt < 3) continue; // up to full speed
       tents.forEach((c, k) => {
-        const a0 = (k / 7) * Math.PI * 2;
-        const tip = c[2].localToWorld(new Vector3(Math.cos(a0) * 0.3, 0, Math.sin(a0) * 0.3));
-        // on the ground the middle bone curls down (about the root's tangent, negative), in the air it lifts
-        const a = (k / 7) * Math.PI * 2;
-        const q = c[1].quaternion;
-        if (-q.x * Math.sin(a) + q.z * Math.cos(a) >= 0) starts[k] = undefined;
+        const tip = c[2].localToWorld(tipAt[k].clone());
+        far = Math.max(far, tip.z - root.position.z);
+        const f = ((((r.phase - angles[k]) / (Math.PI * 2)) % 1) + 1) % 1;
+        if (f >= 0.6) starts[k] = undefined; // in the air
         else if (!starts[k]) (starts[k] = tip), gripped++;
         else worst = Math.max(worst, starts[k]!.distanceTo(tip));
       });
@@ -126,5 +129,7 @@ describe('the uprooted Yggdrasill crawling (godrig)', () => {
     expect(hips.quaternion.w).toBe(1);
     expect(hips.position.y).toBe(spec.hip);
     expect(worst).toBeLessThan(0.03);
+    // how far ahead of the trunk a root seizes the ground: past its length at rest (0.7), much further as a tentacle
+    expect(far).toBeGreaterThan(spec.arch ? 1.2 : 0.9);
   });
 });

@@ -15,6 +15,9 @@ export interface RigSpec {
   /** roots: how many roots, each found where the mesh below `hip` is densest round the trunk, on a chain of three bones. */
   /** roots: the trunk's radius at its foot; nearer the axis the mesh stays with the trunk, rigid (the user, 04/12). */
   trunk?: number;
+  /** roots: a tentacle's crawl, how much a root humps up as it pulls in (rad), and curls its tip reaching out (rad). */
+  arch?: number;
+  curl?: number;
   tentacles?: number;
   /** Height of the hips (legs pivot there) or of the waist for a float. */
   hip: number;
@@ -196,15 +199,19 @@ export const RIGS: Record<string, RigSpec> = {
   // shoulders out, at any height, weighted softly into its flanks.
   plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true },
   jormungandr: { kind: 'serpent', hip: 0.2 },
-  // The uprooted Yggdrasills (tools/meshy/ygghybrid.py): the roots below the trunk's foot crawl, the trunk and crown stay.
-  branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 1.2, tentacles: 7 },
-  protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 1.2, tentacles: 8 },
-  furieuxmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 1.2, tentacles: 6 },
+  // The uprooted Yggdrasills (tools/meshy/yggmob.py): the roots below the trunk's foot crawl, the trunk and crown stay.
+  // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.
+  branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7 },
+  protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 8 },
+  furieuxmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 6 },
 };
 
 const TANGENT = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const YAW = new Quaternion();
+const TIP = new Vector3();
+const STEP = new Vector3();
+const BEND = [new Quaternion(), new Quaternion(), new Quaternion()];
 const smooth = (a: number, b: number, x: number) => {
   const c = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return c * c * (3 - 2 * c);
@@ -856,25 +863,67 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       const swing = f > DUTY ? (f - DUTY) / (1 - DUTY) : 0;
       // where the tip is, +z ahead: from half a span ahead to half behind on the ground, back ahead in the air
       const d = span * (swing ? swing - 0.5 : 0.5 - f / DUTY);
-      // The tip, 1.5 × its two outer joints' reach from the root's foot, goes d ahead: the root turns about its foot to
-      // face where the tip is to be and stretches or shrinks to reach it, its two outer joints sliding along it.
-      const reach = Math.hypot(rest[1].x + rest[2].x, rest[1].z + rest[2].z) * 1.5;
-      const to = Math.hypot(reach * ca, reach * sa + d);
-      const along = (to - reach) / 2;
-      chain[1].position.set(rest[1].x + ca * along, rest[1].y, rest[1].z + sa * along);
-      chain[2].position.set(rest[2].x + ca * along, rest[2].y, rest[2].z + sa * along);
-      const swivel = a - Math.atan2(reach * sa + d, reach * ca);
-      const yaw = Math.atan2(Math.sin(swivel), Math.cos(swivel)); // the short way, for a root lying along -x
       const axis = TANGENT.set(-sa, 0, ca);
       const lift = Math.sin(Math.PI * swing) * k;
-      chain.forEach((bone, j) => {
-        // each bone's angle adds to its parent's: the tip ends up at most about 0.6 rad off the ground, curling down to grip
+      // A tentacle (the user, 04/12, spec.arch / spec.curl): pulling in, it humps up in the middle, the hump easing off
+      // as it reaches out again; reaching, it curls its tip down to seize the ground ahead.
+      const hump = (s.arch ?? 0) * k * (swing ? 1 - swing : f / DUTY);
+      const curl = (s.curl ?? 0) * lift;
+      const bend = [0, 1, 2].map((j) => {
+        // each bone's angle adds to its parent's: lifted, the tip ends up at most about 0.6 rad off the ground
         const up = lift * [0.3, 0.18, 0.12][j];
         const grip = swing ? 0 : -[0, 0.06, 0.1][j] * k;
         const stir = Math.sin(t * 1.3 + i * 1.7 + j * 0.8 + r.seed) * 0.05 * (j + 1) * (1 - k);
-        bone.quaternion.setFromAxisAngle(axis, up + grip + stir);
-        if (j === 0) bone.quaternion.premultiply(YAW.setFromAxisAngle(UP, yaw));
+        return up + grip + stir + curl * [0.2, 0.5, -1][j];
       });
+      // Where the tip, one outer joint's length past the last, is to be, from the root's foot: d ahead of where it lies at
+      // rest. The root turns about its foot to face it and stretches or shrinks to reach it, its two outer joints sliding
+      // along it; on the ground, the hump's last bone turns back as much as keeps the tip down where it is. Both found by
+      // a few secant steps.
+      const rx = rest[1].x + 2 * rest[2].x;
+      const rz = rest[1].z + 2 * rest[2].z;
+      const want = Math.hypot(rx, rz + d);
+      const tip = (along: number, humped: number, back: number) => {
+        BEND[0].setFromAxisAngle(axis, bend[0] + humped);
+        BEND[1].setFromAxisAngle(axis, bend[1] - humped);
+        BEND[2].setFromAxisAngle(axis, bend[2] - humped + back);
+        TIP.copy(rest[2]).applyQuaternion(BEND[2]);
+        TIP.add(STEP.set(rest[2].x + ca * along, rest[2].y, rest[2].z + sa * along)).applyQuaternion(BEND[1]);
+        return TIP.add(STEP.set(rest[1].x + ca * along, rest[1].y, rest[1].z + sa * along)).applyQuaternion(BEND[0]);
+      };
+      const solve = (f: (x: number) => number, goal: number, x: number, slope: number) => {
+        let [x0, y0] = [x, f(x)];
+        let x1 = x0 + (goal - y0) / slope;
+        for (let n = 0; n < 6; n++) {
+          const y1 = f(x1);
+          if (Math.abs(y1 - goal) < 1e-4 || y1 === y0) break;
+          // a secant step, no longer than a fifth of a unit (or radian): past a fold it would leap away
+          [x0, y0, x1] = [x1, y1, x1 + Math.max(-0.2, Math.min(0.2, ((goal - y1) * (x1 - x0)) / (y1 - y0)))];
+        }
+        return x1;
+      };
+      const flat = solve((x) => (tip(x, 0, 0), TIP.x * ca + TIP.z * sa), want, 0, 2);
+      let a1 = flat;
+      let back = 0;
+      let humped = hump;
+      const low = tip(flat, 0, 0).y; // the tip as low as without the hump
+      // a hump the last bone cannot bring the tip down from (a root pulled in short) is lowered till it can
+      for (let tries = 0; humped && tries < 4; tries++, humped *= 0.5) {
+        a1 = flat;
+        back = 0;
+        for (let n = 0; n < 3; n++) {
+          back = solve((x) => tip(a1, humped, x).y, low, back, 0.3);
+          a1 = solve((x) => (tip(x, humped, back), TIP.x * ca + TIP.z * sa), want, a1, 2);
+        }
+        if (Math.abs(tip(a1, humped, back).y - low) < 0.005) break;
+      }
+      if (humped < hump / 8) [a1, back, humped] = [flat, 0, 0];
+      tip(a1, humped, back);
+      chain.forEach((bone, j) => bone.quaternion.copy(BEND[j]));
+      chain[1].position.set(rest[1].x + ca * a1, rest[1].y, rest[1].z + sa * a1);
+      chain[2].position.set(rest[2].x + ca * a1, rest[2].y, rest[2].z + sa * a1);
+      const swivel = a - Math.atan2(rz + d, rx);
+      chain[0].quaternion.premultiply(YAW.setFromAxisAngle(UP, Math.atan2(Math.sin(swivel), Math.cos(swivel)))); // the short way
     });
     return;
   }
