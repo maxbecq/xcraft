@@ -310,9 +310,16 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
   };
   m.needsUpdate = true;
 }
+// Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
+// The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25' };
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
-  'minotaure', 'temple', 'gaia',
+  'minotaure', 'gaia',
+  // the Temple « Cercle couronné » (v3 A) and the Extracteur « Serres de marbre » (v2 B), 3 wide on their 3 tiles (the user,
+  // 04/12): the Temple Meshy t2.5 with straight Blender stairs (tools/meshy/templestairs.py), the Extracteur Rodin's talons
+  // round Meshy's geode (tools/meshy/extracteurhybrid.py); the Blender ones stay as temple.glb and puitsdivin.glb
+  'temple', 'puitsdivin',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
@@ -1200,6 +1207,58 @@ function portalVortex(scene: Object3D): void {
   portalSpill(scene);
 }
 
+/**
+ * The Extracteur's crystal alive (the user, 04/12: « une animation du crystal en jeu, avec halo »): its cyan breathing
+ * slowly (the model drawn again over itself, adding light only where its texture is the crystal's cyan) and a soft
+ * cyan halo round it, a card facing the eye. No light of its own: two cheap draws, hidden while it is built (Fx), gone
+ * with the building. In the frame of its model (puitsdivin-meshy.glb: the geode 0.34 to 2.47 up, about 0.9 wide).
+ */
+const GEODE = { y: 1.4, r: 1.5 };
+const GEODE_BREATH = 'float breath(float t) { return 0.5 + 0.5 * sin(t * 1.3); }';
+let geodeHalo: ShaderMaterial | undefined;
+function geodeGlow(scene: Object3D): void {
+  let body: Mesh | undefined;
+  scene.traverse((o) => o instanceof Mesh && o.material.name === 'meshy' && (body ??= o));
+  const map = (body?.material as MeshStandardMaterial | undefined)?.map;
+  if (!body || !map) return;
+  const pulse = additive(`uniform float built;
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0) * built; }`, `uniform float veinTime;
+    uniform sampler2D map;
+    varying vec2 vUv;
+    ${GEODE_BREATH}
+    void main() {
+      vec3 c = texture2D(map, vUv).rgb;
+      // The crystal's cyan only: its green and blue well over its red (the marble, gold and banner stay as they are).
+      float cyan = smoothstep(0.06, 0.2, min(c.g, c.b) - c.r);
+      gl_FragColor = vec4(c * vec3(0.45, 0.95, 1.0) * cyan * (0.08 + 0.55 * breath(veinTime)), 1.0);
+    }`, { map: { value: map } });
+  pulse.depthFunc = LessEqualDepth;
+  pulse.polygonOffset = true;
+  pulse.polygonOffsetFactor = pulse.polygonOffsetUnits = -1;
+  body.add(spillMesh(body.geometry, pulse, 'fx_geode_pulse'));
+  geodeHalo ??= additive(`uniform float built;
+    varying vec2 vP;
+    void main() {
+      vP = position.xy;
+      // A card facing the eye, round the geode's middle.
+      vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      c.z += 0.9; // a little towards the eye: behind the talons it hid
+      gl_Position = projectionMatrix * (c + vec4(position.xy * ${GEODE.r.toFixed(2)}, 0.0, 0.0)) * built;
+    }`, `uniform float veinTime;
+    varying vec2 vP;
+    ${GEODE_BREATH}
+    void main() {
+      float r = length(vP);
+      float glow = exp(-r * r * 4.5) * smoothstep(1.0, 0.7, r);
+      gl_FragColor = vec4(vec3(0.3, 0.85, 1.0) * glow * (0.14 + 0.3 * breath(veinTime)), 1.0);
+    }`);
+  const halo = spillMesh(new PlaneGeometry(2, 2), geodeHalo, 'fx_geode_halo');
+  halo.position.set(0, GEODE.y, 0);
+  halo.frustumCulled = false;
+  scene.add(halo);
+}
+
 function fableLights(scene: Object3D): void {
   const halos = new Map<Material, ShaderMaterial>();
   const basins = new Map<Material, MeshStandardMaterial>();
@@ -1562,7 +1621,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       const meshy = !new URLSearchParams(location.search).has('proc');
       if (meshy && STATIC_MESHY.includes(type)) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
           await hdSkin(type, gltf.scene);
           if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
@@ -1586,6 +1645,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
             }
           });
+          // A Rodin model's marble toned down as a Blender one's (SOBER): its near-white haloed in the bloom.
+          const sober = SOBER[type]?.tone.meshy;
+          if (sober) meshySkins.get(type)?.forEach((m) => (m.color.multiplyScalar(sober[0]), (m.roughness = sober[1])));
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
@@ -1602,6 +1664,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
           if (type === 'asgaard') portalVortex(gltf.scene);
+          if (type === 'puitsdivin') geodeGlow(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           // after fableLights, which would light its leaves
@@ -2239,6 +2302,9 @@ const GOD_VEIL = 0.4;
 type Sober = { glow: number; veil: number; drop: RegExp; tone: Record<string, [scale: number, roughness: number]> };
 const SOBER: Record<string, Sober> = {
   asgaard: { glow: 0.25, veil: 0.35, drop: /^sun_veil$/, tone: { marble: [0.6, 0.9], marble2: [0.75, 0.9], gold: [0.8, 0.65] } },
+  // the Temple and the Extracteur (04/12): their white marble haloed in the bloom as the Porte's did
+  temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9], meshy: [0.58, 0.9] } },
+  puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
