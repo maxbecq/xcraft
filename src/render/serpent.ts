@@ -19,17 +19,23 @@ import { owned } from './models';
  * are the world's less the root's position, and the hit flash and see-through silhouettes still reach its meshes.
  */
 
-/** Rings along the body, sides round each. */
+/** Rings along the body. */
 const N = 60;
-const SIDES = 10;
 /** Body length, its thickest radius, the neck's share of the length, and the trail the neck covers on the ground. */
 /** Its size against the rest (Thor stood a head over it at 1). */
 const K = 1.4;
 const LEN = 9 * K;
-const R0 = 0.34 * K;
+const R0 = 0.28 * K;
 const NECK = 2.2 * K;
 const NECK_GROUND = 1.2 * K;
 const DS = LEN / (N - 1);
+/** The Meshy model (model units): its rigid head's length from the snout, where its jaw hinges and how low it lies;
+ * how much wider than the model it is drawn, and how much longer its head. */
+const HEAD_Z = 0.11;
+const JAW_Z = 0.09;
+const JAW_Y = -0.012;
+const WIDE = 10 * (K / 1.4);
+const HEAD_L = 10 * (K / 1.4);
 const NECK_RINGS = Math.round(NECK / DS);
 /** The head's height when it moves and when it rests (above its ground). */
 const HEAD_MOVE = 1.5 * K;
@@ -118,23 +124,27 @@ interface Particle {
 
 export class Serpent {
   readonly group = new Group();
-  private readonly tube: Mesh;
+  private readonly body: Mesh;
   private readonly pos: BufferAttribute;
   private readonly nrm: BufferAttribute;
-  private readonly col: BufferAttribute;
+  /** The straight model's positions and normals (x, y, z, nx, ny, nz per vertex). */
+  private readonly rest: Float32Array;
+  /** World length per model unit along the body. */
+  private readonly stretch: number;
+  /** The model's top at each ring (model units), where the fins sit. */
+  private readonly top = new Float32Array(N);
   private readonly skin: MeshStandardMaterial;
-  private readonly headSkin: MeshStandardMaterial;
   private readonly head = new Group();
-  private readonly jaw = new Group();
   private readonly tongue = new Group();
   private readonly spines: InstancedMesh;
-  private readonly spots: InstancedMesh;
   private readonly crack: Group;
   private readonly sparks: Points;
   private readonly parts: Particle[] = [];
 
   /** The rings' centres (world) this frame, head to tail. */
   private readonly pts = Array.from({ length: N }, () => new Vector3());
+  /** Each ring's frame this frame: along, side, up. */
+  private readonly frames = [0, 1, 2].map(() => Array.from({ length: N }, () => new Vector3(1, 0, 0)));
   /** The head's ground trail (world x, z pairs), newest first. */
   private trail: number[] = [];
   private travel = 0;
@@ -160,78 +170,57 @@ export class Serpent {
   private tongueAt = 2;
 
   constructor(
+    shape: BufferGeometry,
     materials: Record<string, Material | undefined>,
     private readonly ground: (x: number, z: number) => number,
     seed: number,
     rising: boolean,
     s: SerpentState,
   ) {
-    const jade = (materials.jade as MeshStandardMaterial | undefined) ?? new MeshStandardMaterial({ color: 0x3f8a5c, roughness: 0.5 });
-    // Its own copy: the feast's glow lights this serpent only. Vertex colours paint a pale belly and darker bands.
-    this.skin = owned(jade.clone());
-    this.skin.vertexColors = true;
-    this.skin.emissive = new Color(0x000000);
-    const geo = new BufferGeometry();
-    this.pos = new BufferAttribute(new Float32Array(N * SIDES * 3), 3);
-    this.nrm = new BufferAttribute(new Float32Array(N * SIDES * 3), 3);
-    this.col = new BufferAttribute(new Float32Array(N * SIDES * 3), 3);
-    geo.setAttribute('position', this.pos);
-    geo.setAttribute('normal', this.nrm);
-    geo.setAttribute('color', this.col);
-    geo.setAttribute('aUnit', new BufferAttribute(new Float32Array(N * SIDES).fill(1), 1));
-    const idx: number[] = [];
-    for (let i = 0; i < N - 1; i++)
-      for (let j = 0; j < SIDES; j++) {
-        const a = i * SIDES + j;
-        const b = i * SIDES + ((j + 1) % SIDES);
-        idx.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+    // Its own copy of the jade: the feast's glow lights this serpent only. Vertex colours paint a pale belly and bands.
+    this.skin = owned(new MeshStandardMaterial({ color: 0x3f8a5c, roughness: 0.55, vertexColors: true }));
+    // The body: Meshy's snake straightened along +z (tools: xcraft-revues/dieux/jormungand/meshy/straighten.py), its
+    // snout at z 0; bent along the rings each frame, its head kept rigid.
+    const geo = shape.clone();
+    const rp = shape.getAttribute('position');
+    const rn = shape.getAttribute('normal');
+    const n = rp.count;
+    this.rest = new Float32Array(n * 6);
+    let zmax = 0;
+    for (let i = 0; i < n; i++) {
+      this.rest.set([rp.getX(i), rp.getY(i), rp.getZ(i), rn.getX(i), rn.getY(i), rn.getZ(i)], i * 6);
+      zmax = Math.max(zmax, rp.getZ(i));
+    }
+    this.stretch = LEN / (zmax - HEAD_Z);
+    this.pos = geo.getAttribute('position') as BufferAttribute;
+    this.nrm = geo.getAttribute('normal') as BufferAttribute;
+    const col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = [rp.getX(i), rp.getY(i), rp.getZ(i)];
+      const belly = Math.max(0, -Math.sin(Math.atan2(y - 0.008, x)));
+      const band = z < HEAD_Z ? 1 : 0.82 + 0.18 * Math.cos((z - HEAD_Z) * this.stretch * 4.2);
+      col.set([band + belly * 0.55, band + belly * 0.5, band + belly * 0.15], i * 3);
+      // The top of the body at each ring, for the fins along its back.
+      if (z >= HEAD_Z) {
+        const k = Math.min(N - 1, Math.round(((z - HEAD_Z) * this.stretch) / DS));
+        this.top[k] = Math.max(this.top[k], y);
       }
-    geo.setIndex(idx);
+    }
+    geo.setAttribute('color', new BufferAttribute(col, 3));
+    geo.setAttribute('aUnit', new BufferAttribute(new Float32Array(n).fill(1), 1));
     // Rebuilt each frame: a sphere wide enough for any pose, so it is neither culled nor missed by a click.
     geo.boundingSphere = new Sphere(new Vector3(), LEN + 4);
-    this.tube = new Mesh(geo, this.skin);
-    this.tube.castShadow = true;
-    this.tube.receiveShadow = true;
-    this.tube.frustumCulled = false;
-    this.group.add(this.tube);
+    this.body = new Mesh(geo, this.skin);
+    this.body.castShadow = true;
+    this.body.receiveShadow = true;
+    this.body.frustumCulled = false;
+    this.group.add(this.body);
 
-    // The head, along +z: a long skull, a lower jaw that drops open, amber eyes, two swept horns, a forked tongue.
-    const mark = (m: Mesh) => {
-      m.geometry.setAttribute('aUnit', new BufferAttribute(new Float32Array(m.geometry.getAttribute('position').count).fill(1), 1));
-      m.castShadow = true;
-      return m;
-    };
-    // The head's own copy, without the tube's vertex colours (its spheres carry none: they drew black).
-    this.headSkin = owned(jade.clone());
-    this.headSkin.vertexColors = false;
-    this.headSkin.emissive = this.skin.emissive;
-    const skull = mark(new Mesh(new SphereGeometry(0.3, 16, 10), this.headSkin));
-    skull.scale.set(0.95, 0.62, 1.45);
-    skull.position.set(0, 0.04, 0.12);
-    const brow = mark(new Mesh(new SphereGeometry(0.2, 12, 8), this.headSkin));
-    brow.scale.set(1.25, 0.6, 1);
-    brow.position.set(0, 0.14, 0.02);
-    this.jaw.position.set(0, -0.08, -0.12);
-    const jawBone = mark(new Mesh(new SphereGeometry(0.28, 12, 8), this.headSkin));
-    jawBone.scale.set(0.82, 0.32, 1.35);
-    jawBone.position.set(0, -0.02, 0.3);
-    this.jaw.add(jawBone);
-    const mouth = new Mesh(new SphereGeometry(0.22, 10, 6), owned(new MeshStandardMaterial({ color: 0x5a1016, roughness: 0.7 })));
-    mouth.scale.set(0.8, 0.35, 1.3);
-    mouth.position.set(0, -0.06, 0.2);
-    const amber = (materials.amber as MeshStandardMaterial | undefined) ?? new MeshStandardMaterial({ color: 0xffb020, emissive: 0xff9000, emissiveIntensity: 0.6 });
-    const horn = (materials.horn as MeshStandardMaterial | undefined) ?? new MeshStandardMaterial({ color: 0xd9cfae, roughness: 0.6 });
-    for (const side of [-1, 1]) {
-      const eye = mark(new Mesh(new SphereGeometry(0.065, 8, 6), amber));
-      eye.position.set(side * 0.2, 0.12, 0.28);
-      const h = mark(new Mesh(new ConeGeometry(0.075, 0.6, 7), horn));
-      h.position.set(side * 0.18, 0.2, -0.18);
-      h.rotation.set(-1.15, 0, -side * 0.4);
-      const fang = mark(new Mesh(new ConeGeometry(0.03, 0.14, 5), horn));
-      fang.position.set(side * 0.12, -0.12, 0.42);
-      fang.rotation.x = Math.PI;
-      this.head.add(eye, h, fang);
-    }
+    // In the head's frame (+z forward, from the back of the skull): the inside of the mouth, seen when it opens, and a
+    // forked tongue.
+    const mouth = new Mesh(new SphereGeometry(1, 10, 6), owned(new MeshStandardMaterial({ color: 0x5a1016, roughness: 0.7 })));
+    mouth.scale.set(0.022 * WIDE, 0.012 * WIDE, 0.04 * HEAD_L);
+    mouth.position.set(0, (JAW_Y - 0.004) * WIDE, HEAD_Z * HEAD_L * 0.55);
     const red = owned(new MeshStandardMaterial({ color: 0xc0283a, roughness: 0.5 }));
     for (const side of [-1, 1]) {
       const fork = new Mesh(new ConeGeometry(0.018, 0.3, 4).rotateX(Math.PI / 2).translate(0, 0, 0.15), red);
@@ -241,24 +230,19 @@ export class Serpent {
     }
     const stem = new Mesh(new ConeGeometry(0.03, 0.36, 4).rotateX(-Math.PI / 2).translate(0, 0, 0.18), red);
     this.tongue.add(stem);
-    this.tongue.position.set(0, -0.08, 0.35);
+    this.tongue.position.set(0, JAW_Y * WIDE, HEAD_Z * HEAD_L * 0.8);
     this.tongue.scale.setScalar(0.001);
-    this.head.add(skull, brow, mouth, this.jaw, this.tongue);
+    this.head.add(mouth, this.tongue);
     this.head.rotation.order = 'YXZ';
-    this.head.scale.setScalar(K);
     this.group.add(this.head);
 
-    // Along its back: a ridge of fins in its side's colour, moss-green scales between.
+    // Along its back: a ridge of fins in its side's colour.
     const team = materials.team ?? new MeshStandardMaterial({ color: 0xcc3333 });
-    const moss = materials.moss ?? new MeshStandardMaterial({ color: 0x55733a });
     this.spines = new InstancedMesh(new ConeGeometry(0.09 * K, 0.32 * K, 5).translate(0, 0.16 * K, 0), team, 12);
-    this.spots = new InstancedMesh(new SphereGeometry(0.11 * K, 8, 5).scale(1, 0.45, 1.4), moss, 16);
-    for (const m of [this.spines, this.spots]) {
-      m.castShadow = true;
-      m.frustumCulled = false;
-      m.geometry.setAttribute('aUnit', new BufferAttribute(new Float32Array(m.geometry.getAttribute('position').count).fill(1), 1));
-      this.group.add(m);
-    }
+    this.spines.castShadow = true;
+    this.spines.frustumCulled = false;
+    this.spines.geometry.setAttribute('aUnit', new BufferAttribute(new Float32Array(this.spines.geometry.getAttribute('position').count).fill(1), 1));
+    this.group.add(this.spines);
 
     this.crack = crack(seed);
     this.crack.visible = false;
@@ -557,80 +541,98 @@ export class Serpent {
     this.crack.scale.setScalar(Math.max(0.001, smoothstep(this.open)));
     this.crack.position.copy(this.hole).sub(origin);
 
-    // The tube.
-    const pos = this.pos.array as Float32Array;
-    const nrm = this.nrm.array as Float32Array;
-    const col = this.col.array as Float32Array;
-    const T = new Vector3();
-    const side = new Vector3(1, 0, 0);
-    const up = new Vector3();
-    const r = new Vector3();
+    // Each ring's frame: along the body (head to tail), to its side, and up.
+    const Ts = this.frames[0];
+    const Ss = this.frames[1];
+    const Us = this.frames[2];
     for (let i = 0; i < N; i++) {
-      const a = pts[Math.max(0, i - 1)];
-      const b = pts[Math.min(N - 1, i + 1)];
-      T.subVectors(b, a);
+      const T = Ts[i].subVectors(pts[Math.min(N - 1, i + 1)], pts[Math.max(0, i - 1)]);
       if (T.lengthSq() < 1e-8) T.set(0, 0, 1);
       T.normalize();
-      const s2 = new Vector3().crossVectors(UP, T);
-      if (s2.lengthSq() > 1e-4) side.copy(s2.normalize());
-      up.crossVectors(T, side).normalize();
-      const sd = i * DS;
-      let rad = radius(sd);
-      if (bulge >= 0) rad *= 1 + 0.65 * Math.exp(-(((sd - bulge) / (0.45 * K)) ** 2));
-      const band = 0.82 + 0.18 * Math.cos(sd * 5.2);
-      for (let j = 0; j < SIDES; j++) {
-        const ang = (j / SIDES) * Math.PI * 2;
-        r.copy(side).multiplyScalar(Math.cos(ang)).addScaledVector(up, Math.sin(ang));
-        const k = (i * SIDES + j) * 3;
-        pos[k] = pts[i].x + r.x * rad - origin.x;
-        pos[k + 1] = pts[i].y + r.y * rad - origin.y;
-        pos[k + 2] = pts[i].z + r.z * rad - origin.z;
-        nrm[k] = r.x;
-        nrm[k + 1] = r.y;
-        nrm[k + 2] = r.z;
-        // A pale belly under it, banded darker along its back.
-        const belly = Math.max(0, -Math.sin(ang));
-        col[k] = band + belly * 0.55;
-        col[k + 1] = band + belly * 0.5;
-        col[k + 2] = band + belly * 0.15;
+      const sd = Ss[i].crossVectors(UP, T);
+      if (sd.lengthSq() > 1e-4) sd.normalize();
+      else sd.copy(Ss[Math.max(0, i - 1)]);
+      Us[i].crossVectors(T, sd).normalize();
+    }
+    // The head's frame: its facing, reversed (the model runs snout to tail along +z).
+    const hT = new Vector3().copy(dir).negate();
+    const hS = new Vector3().crossVectors(UP, hT);
+    if (hS.lengthSq() < 1e-4) hS.copy(Ss[0]);
+    hS.normalize();
+    const hU = new Vector3().crossVectors(hT, hS).normalize();
+    const pos = this.pos.array as Float32Array;
+    const nrm = this.nrm.array as Float32Array;
+    const rest = this.rest;
+    const open = 0.75 * jaw;
+    const [co, si] = [Math.cos(open), Math.sin(open)];
+    const P = new Vector3();
+    const T = new Vector3();
+    const S = new Vector3();
+    const U = new Vector3();
+    for (let v = 0, k = 0; v < rest.length; v += 6, k += 3) {
+      let x = rest[v];
+      let y = rest[v + 1];
+      let z = rest[v + 2];
+      let nx = rest[v + 3];
+      let ny = rest[v + 4];
+      let nz = rest[v + 5];
+      let w = WIDE;
+      if (z < HEAD_Z) {
+        // The head, rigid; its lower jaw turns down about its hinge.
+        if (open > 0 && z < JAW_Z && y < JAW_Y) {
+          const u = JAW_Z - z;
+          const t = y - JAW_Y;
+          z = JAW_Z - (u * co + t * si);
+          y = JAW_Y + t * co - u * si;
+          const nu = -nz;
+          [nz, ny] = [-(nu * co + ny * si), ny * co - nu * si];
+        }
+        P.copy(pts[0]).addScaledVector(hT, (z - HEAD_Z) * HEAD_L);
+        T.copy(hT);
+        S.copy(hS);
+        U.copy(hU);
+      } else {
+        const sd = (z - HEAD_Z) * this.stretch;
+        const f = Math.min(N - 1.001, sd / DS);
+        const i = Math.floor(f);
+        const g = f - i;
+        P.lerpVectors(pts[i], pts[i + 1], g);
+        T.lerpVectors(Ts[i], Ts[i + 1], g);
+        S.lerpVectors(Ss[i], Ss[i + 1], g);
+        U.lerpVectors(Us[i], Us[i + 1], g);
+        if (bulge >= 0) w *= 1 + 0.65 * Math.exp(-(((sd - bulge) / (0.45 * K)) ** 2));
       }
+      x *= w;
+      y *= w;
+      pos[k] = P.x + S.x * x + U.x * y - origin.x;
+      pos[k + 1] = P.y + S.y * x + U.y * y - origin.y;
+      pos[k + 2] = P.z + S.z * x + U.z * y - origin.z;
+      nrm[k] = S.x * nx + U.x * ny + T.x * nz;
+      nrm[k + 1] = S.y * nx + U.y * ny + T.y * nz;
+      nrm[k + 2] = S.z * nx + U.z * ny + T.z * nz;
     }
     this.pos.needsUpdate = true;
     this.nrm.needsUpdate = true;
-    this.col.needsUpdate = true;
     this.skin.emissive.setRGB(0.06 * glow, 0.4 * glow, 0.1 * glow);
 
-    // Fins and scales along the back.
+    // Fins along the back.
     const m = new Matrix4();
     const q = new Quaternion();
-    const one = new Vector3(1, 1, 1);
-    const at = new Vector3();
-    for (let n = 0; n < this.spines.count + this.spots.count; n++) {
-      const fin = n < this.spines.count;
-      const i = fin ? 4 + n * 4 : 6 + (n - this.spines.count) * 3;
-      const k = Math.min(N - 2, i);
-      T.subVectors(pts[k + 1], pts[k - 1]).normalize();
-      const s2 = new Vector3().crossVectors(UP, T);
-      if (s2.lengthSq() > 1e-4) side.copy(s2.normalize());
-      up.crossVectors(T, side).normalize();
-      const rad = radius(k * DS);
-      const lean = fin ? 0 : (n % 2 ? 0.9 : -0.9);
-      at.copy(up).multiplyScalar(Math.cos(lean)).addScaledVector(side, Math.sin(lean));
-      const p0 = pts[k].clone().addScaledVector(at, rad * 0.92).sub(origin);
-      m.makeBasis(side, up, T);
+    const peak = this.top[4] || 0.04;
+    for (let n = 0; n < this.spines.count; n++) {
+      const i = Math.min(N - 2, 4 + n * 4);
+      const h = Math.max(0, this.top[i]);
+      const p0 = pts[i].clone().addScaledVector(Us[i], h * WIDE * 0.9).sub(origin);
+      m.makeBasis(Ss[i], Us[i], Ts[i]);
       q.setFromRotationMatrix(m);
-      if (!fin) q.multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), -lean));
-      const sc = Math.max(0.2, rad / R0);
-      m.compose(p0, q, one.clone().multiplyScalar(sc));
-      (fin ? this.spines : this.spots).setMatrixAt(fin ? n : n - this.spines.count, m);
+      m.compose(p0, q, new Vector3().setScalar(Math.max(0.2, Math.min(1.2, h / peak))));
+      this.spines.setMatrixAt(n, m);
     }
     this.spines.instanceMatrix.needsUpdate = true;
-    this.spots.instanceMatrix.needsUpdate = true;
 
     // The head; its tongue flicks out now and then while it rests.
-    this.head.position.copy(head).sub(origin);
+    this.head.position.copy(pts[0]).sub(origin);
     this.head.rotation.set(-Math.asin(Math.max(-1, Math.min(1, dir.y))), Math.atan2(dir.x, dir.z), 0);
-    this.jaw.rotation.x = 0.75 * jaw;
     this.tongueAt -= dt;
     if (this.tongueAt < -0.45) this.tongueAt = 2.5 + Math.random() * 3;
     const flick = jaw < 0.1 && this.tongueAt < 0 ? Math.sin((-this.tongueAt / 0.45) * Math.PI) : 0;

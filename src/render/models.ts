@@ -1420,6 +1420,9 @@ const isZ = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.
 const isHuman = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'humains';
 
 /** Loads the Blender models; types without one keep their placeholder. */
+/** Jörmungand's straight body, loaded with its model. */
+export let serpentShape: BufferGeometry | undefined;
+
 export async function loadModels(types: string[], onProgress?: (done: number, total: number) => void): Promise<void> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // Meshy models are meshopt-compressed
   let done = 0;
@@ -1437,6 +1440,11 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   }
   await Promise.all(
     todo.map((type) => count((async () => {
+      // Jörmungand's body (render/serpent.ts): Meshy's snake, straightened, bent along its rings in the game.
+      if (type === 'jormungandr' && !serpentShape) {
+        const g = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/jormungandr-corps.glb`)).scene;
+        g.traverse((o) => o instanceof Mesh && (serpentShape ??= o.geometry as BufferGeometry));
+      }
       const character = CHARACTERS[type];
       const meshy = !new URLSearchParams(location.search).has('proc');
       if (meshy && STATIC_MESHY.includes(type)) {
