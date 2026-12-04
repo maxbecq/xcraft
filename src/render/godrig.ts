@@ -42,6 +42,11 @@ export interface RigSpec {
   reach?: number;
   /** A planted gait's share of the cycle a foot stays on the ground (0.6 by default): less, a run with both feet up between steps, its strides longer. */
   stance?: number;
+  /**
+   * quad, a lion (the Sphinx, 04/12): sits up at rest as on its board (in stone too), rises hindquarters first, walks
+   * in a lateral sequence, its tail a bone of its own at [z, y] (model frame). `gallop`: a rotary gallop when it charges.
+   */
+  lion?: { tail: [number, number]; gallop?: boolean };
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
@@ -121,6 +126,8 @@ export interface RigSpec {
  */
 /** Share of a planted gait's cycle a foot stays on the ground. */
 const STANCE = 0.6;
+/** The same in a lion's gallop: all four feet up between the fore and the hind pair. */
+const GALLOP = 0.35;
 
 export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
@@ -165,7 +172,8 @@ export const RIGS: Record<string, RigSpec> = {
   immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], props: { brasa: 0, brasb: 1 }, bare: true },
   golem: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.35, heavy: true, plant: true, reach: 0.6 },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
-  sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true },
+  // A lion's gait (the user, 04/12): sits at rest, a lion's walk, a cheetah's gallop only when it charges.
+  sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true, lion: { tail: [-0.66, 0.6], gallop: true } },
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
   // Its sword a rigid piece on the hand holding it (tools/meshy/heldprop.py), that hand nearer the body than the arms'
   // line, so the whole arm bound to its bone (the user, 03/12: the sword stayed, the shape stretched).
@@ -226,6 +234,12 @@ export interface Rig {
   speed: number;
   scale: number;
   seed: number;
+  /** A lion's tail (RigSpec.lion). */
+  tail?: Object3D;
+  /** A lion sitting: hindquarters and shoulders (1 sat, 0 up); seconds it has stood still; how much it gallops (0..1). */
+  sit?: [number, number];
+  idle?: number;
+  run?: number;
   /** A glide flyer's wingbeat: its phase, amplitude and pace, its burst on setting off, and whether it was moving. */
   flap?: { ph: number; amp: number; rate: number; boost: number; was: boolean };
 }
@@ -261,6 +275,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const shins = spec.knee ? legs.map((l, i) => node(`shin_${i}`, l, (i ? -1 : 1) * blend, spec.knee!)) : [];
   if (spec.kind === 'float') legs.push(node('leg_0', hips, 0, spec.hip));
   if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
+  const tail = spec.lion ? node('tail', hips, 0, spec.lion.tail[1], spec.lion.tail[0]) : undefined;
   const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1], spec.armZ)) : [];
   const wings = spec.wings ? [1, -1].map((s, i) => node(`wing_${i}`, torso, s * spec.wings![0], spec.wings![1])) : [];
   const segs: Object3D[] = [];
@@ -274,7 +289,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const grip = spec.grip && arms[held] ? node('grip', grasp ?? arms[held], ...spec.grip) : undefined;
   const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
   const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
-  bones.push(...legs, ...shins, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
+  bones.push(...(tail ? [tail] : []), ...legs, ...shins, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -308,7 +323,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
-      weigh(spec, p, w, { root, hips, torso, legs, arms, wings, segs, index, top, half, blend, low: box.min.y });
+      weigh(spec, p, w, { root, hips, torso, tail, legs, arms, wings, segs, index, top, half, blend, low: box.min.y });
       // Before the hands: the cloth welded to a hand still goes with it.
       const c = cape ? cape.getX(i) : 0;
       if (c > 0)
@@ -450,6 +465,7 @@ interface Parts {
   root: Object3D;
   hips: Object3D;
   torso: Object3D;
+  tail?: Object3D;
   legs: Object3D[];
   arms: Object3D[];
   wings: Object3D[];
@@ -515,6 +531,11 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
   };
   limb(b.arms, spec.arms, b.top * 0.08);
   limb(b.wings, spec.wings, b.top * 0.3);
+  if (b.tail && spec.lion) {
+    const t = rest * smooth(spec.lion.tail[0] + 0.03, spec.lion.tail[0] - 0.08, p.z);
+    w[b.index(b.tail)] += t;
+    rest -= t;
+  }
   const chest = smooth(hip, hip + (b.top - hip) * 0.4, p.y);
   w[b.index(b.torso)] += rest * chest;
   w[b.index(b.hips)] += rest * (1 - chest);
@@ -542,31 +563,37 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const haft = root.getObjectByName('grig_haft');
   const fore = root.getObjectByName('grig_fore');
   const grasp = root.getObjectByName('grig_grasp');
-  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  const tail = root.getObjectByName('grig_tail');
+  return { spec, root, hips, torso, tail, grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 /**
  * Poses a made-up skeleton for this frame. `x`, `z`: where the unit stands (tiles); `turn`: how far it still has to
- * turn (radians, for a lean into the bend); `fighting`: it strikes or casts, standing.
+ * turn (radians, for a lean into the bend); `fighting`: it strikes or casts, standing; `charging`: it runs at a foe;
+ * `stone`: turned to a statue (the Sphinx).
  */
-export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
-  pose(r, x, z, dt, t, moving, turn, fighting);
+export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean, charging = false, stone = false): void {
+  pose(r, x, z, dt, t, moving, turn, fighting, charging, stone);
   r.root.updateMatrixWorld(true); // out of the scene: three does not
 }
 
-function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
+function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean, charging: boolean, stone: boolean): void {
   const s = r.spec;
   const moved = r.at ? Math.hypot(x - r.at[0], z - r.at[1]) : 0;
   r.at = [x, z];
   if (moved < 1 && dt > 0) r.speed += (moved / dt - r.speed) * Math.min(1, dt * 4);
   r.walk += ((moving ? 1 : 0) - r.walk) * Math.min(1, dt * (s.inertia ? s.inertia * 0.6 : 6));
   const k = r.walk;
+  r.run = (r.run ?? 0) + ((charging && moving ? 1 : 0) - (r.run ?? 0)) * Math.min(1, dt * 3);
+  const gallop = !!s.lion?.gallop && r.run > 0.5;
   // A full cycle covers at most the model's stride, and turns at least once in 1.25 s (a slow god still steps).
   const stride = (s.stride ?? s.hip * (s.heavy ? 2.2 : 2.6)) * r.scale;
   let cycle = Math.min(stride, Math.max(0.05, r.speed) * (s.heavy ? 1.6 : 1.25));
   // A planted foot sweeps STANCE * cycle / 2 each way: no further than the leg's reach (0.45 rad by default), so a fast one steps quicker.
-  const stance = s.stance ?? (s.kind === 'quad' ? 0.7 : STANCE);
-  if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(s.reach ?? 0.45)) / stance);
+  const stance = gallop ? GALLOP : (s.stance ?? (s.kind === 'quad' ? 0.7 : STANCE));
+  const running = !!s.stance || gallop;
+  // A gallop's strides long and slow for its pace: a mass of stone, not a cheetah.
+  if (s.plant) cycle = Math.min(cycle, (2 * s.hip * r.scale * Math.sin(gallop ? 0.7 : (s.reach ?? 0.45))) / stance);
   if (moved < 1) r.phase += (moved / cycle) * Math.PI * 2;
   const ph = r.phase;
   const swing = s.swing ?? 0.4;
@@ -612,7 +639,10 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       // (the leg's angle is that of the foot under a fixed hip); then swung back ahead, eased. Four legs step in
       // a walk's order: hind left, fore left, hind right, fore right.
       const reach = (stance * cycle) / 2 / (s.hip * r.scale);
-      const order = s.kind === 'quad' ? [0.25, 0.75, 0, 0.5] : [0, 0.5];
+      // Legs 0..3: fore left (+x), fore right, hind left, hind right; a leg lands at 1 - its offset. A lion walks in a
+      // lateral sequence (hind left, fore left, hind right, fore right) and gallops in a rotary one (hind left, hind
+      // right, fore right, fore left, then all four up).
+      const order = gallop ? [0.43, 0.55, 0, 0.88] : s.lion ? [0.75, 0.25, 0, 0.5] : s.kind === 'quad' ? [0.25, 0.75, 0, 0.5] : [0, 0.5];
       // A run (its own `stance`): the hips drop as the planted leg leans, so that foot stays on the ground, and rise
       // between steps; the swinging foot is lifted clear of the ground instead of grazing it.
       let drop = 0;
@@ -622,7 +652,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         const u = (((ph / (Math.PI * 2) + order[i]) % 1) + 1) % 1;
         const w = (u - stance) / (1 - stance);
         const f = u < stance ? 1 - (2 * u) / stance : -1 + 2 * w * w * (3 - 2 * w);
-        const a = Math.asin(Math.max(-1, Math.min(1, f * reach)));
+        // Galloping, the hind legs reach on past the fore ones.
+        const a = Math.asin(Math.max(-1, Math.min(1, f * reach * (gallop && i > 1 ? 1.3 : 1))));
         l.rotation.x = -a * k;
         lean.push(a);
         if (r.shins[i]) {
@@ -632,12 +663,12 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
           r.shins[i].rotation.x = bend;
           l.rotation.x -= bend * 0.35;
         }
-        if (!s.stance) return;
+        if (!running) return;
         if (u < stance) drop = Math.max(drop, s.hip * (1 - Math.cos(a)));
         else off = Math.min(off, w);
         l.position.y = u < stance ? 0 : Math.sin(Math.PI * w) * s.hip * 0.3 * k;
       });
-      if (s.stance) {
+      if (running) {
         const edge = s.hip * (1 - Math.sqrt(1 - reach * reach));
         // Both feet up for (0.5 - stance) of the cycle: a hop, from the last foot's push-off to the next landing.
         const hop = drop ? 0 : Math.sin((Math.PI * off * (1 - stance)) / (0.5 - stance)) * s.hip * 0.1;
@@ -649,7 +680,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         torso.rotation.z = -side * 0.08 * k;
         torso.rotation.y = ((lean[0] - lean[1]) / (2 * Math.asin(Math.min(1, reach)))) * 0.14 * k;
       }
-      if (!s.stance && s.sway && s.kind === 'walk') {
+      if (!running && s.sway && s.kind === 'walk') {
         // The weight carried over the planted foot (1 with leg 0, +x, halfway through its stance): the hips shift
         // over it and the chest leans with them, the legs turned back in so both feet stay where they are.
         const side = Math.cos(ph - Math.PI * stance) * s.sway * k;
@@ -660,7 +691,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         torso.rotation.z = -side * (s.roll ?? 0.09);
         torso.rotation.y = -Math.sin(ph) * 0.12 * s.sway * k;
       }
-      if (!s.stance && s.pivot && s.kind === 'walk') {
+      if (!running && s.pivot && s.kind === 'walk') {
         // Turned on the planted foot (Thor, the user, 03/12: no sway, the body turning right and left on the foot on
         // the ground): hips and chest turn about the vertical, the hips moved so that foot stays where it is.
         const side = Math.cos(ph - Math.PI * stance);
@@ -690,6 +721,7 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         ease(a, 'z', (i ? 1 : -1) * s.armsIn! * k, 10);
       });
     } else r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
+    if (s.lion) lion(r, ph, k, dt, moving || fighting, stone, gallop ? r.run : 0, turn);
     return;
   }
   if (s.kind === 'float' && s.rooted) {
@@ -760,4 +792,42 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     ease(g, 'z', Math.sin(wave - i * 0.9) * (0.06 + 0.06 * k), 8);
     ease(g, 'y', Math.cos(wave - i * 0.9) * 0.08, 8);
   });
+}
+
+/**
+ * A lion's poses over its gait (the Sphinx, the user, 04/12): sat up as on its board after 3 s still (at once in stone),
+ * hindquarters on the ground, fore legs straight; up again hindquarters first, then the shoulders, in half a second.
+ * Walking, head low and steady, the shoulder blades rolling over the fore legs; galloping, the back bending and
+ * stretching, the head held still; the tail lagging behind the body.
+ */
+function lion(r: Rig, ph: number, k: number, dt: number, busy: boolean, stone: boolean, run: number, turn: number): void {
+  const { hips, torso, legs, tail } = r;
+  r.idle = busy ? 0 : (r.idle ?? 0) + dt;
+  const sit = (r.sit ??= [1, 1]);
+  if (stone || r.idle > 3) {
+    sit[0] = Math.min(1, sit[0] + dt / 0.9);
+    sit[1] = Math.min(1, sit[1] + dt / 0.9);
+  } else {
+    sit[0] = Math.max(0, sit[0] - dt / 0.3);
+    if (sit[0] < 0.6) sit[1] = Math.max(0, sit[1] - dt / 0.3);
+  }
+  const R = smooth(0, 1, sit[0]);
+  const F = smooth(0, 1, sit[1]);
+  // Sat: the body pitched up about the hips and lowered, so the rump rests on the ground and the fore paws still reach
+  // it; the hind legs folded forward under the haunch.
+  const pitch = 0.45 * R;
+  hips.position.y -= 0.2 * R;
+  legs.forEach((l, i) => (l.rotation.x = l.rotation.x * (1 - R) + (i < 2 ? pitch : -0.77 * R)));
+  // Back bending and stretching with each bound (most bent as the hind legs land under it); the chest against it.
+  const flex = Math.sin(ph + 0.6) * 0.14 * run;
+  hips.rotation.x = 0.03 * k - pitch + flex;
+  torso.rotation.x = 0.06 * k * (1 - run) - 0.12 * F - flex;
+  // Shoulder blades rolling over the fore legs, the head kept low and steady.
+  torso.rotation.z = Math.sin(ph + Math.PI / 4) * 0.06 * k * (1 - run);
+  torso.rotation.y = -Math.sin(ph) * 0.04 * k * (1 - run);
+  if (tail) {
+    const ease = (axis: 'x' | 'y', to: number) => (tail.rotation[axis] += (to - tail.rotation[axis]) * Math.min(1, dt * 3));
+    ease('y', Math.sin(ph - 1.2) * 0.3 * k - turn * 0.6);
+    ease('x', -0.5 * R - 0.15 * k * (1 - run) + 0.3 * run);
+  }
 }

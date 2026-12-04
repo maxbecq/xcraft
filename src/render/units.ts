@@ -2034,7 +2034,7 @@ export class EntityRenderer {
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt);
-      stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+      stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting, e.order?.kind === 'attack', e.statue > 0);
       if (e.type === 'gaia') {
         this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
       }
