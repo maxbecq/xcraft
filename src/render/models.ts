@@ -1,5 +1,5 @@
 import { hdSkin, hdTexture } from './hd';
-import { blenderLeaves, plantedLeaves } from './leaves';
+import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
@@ -1474,7 +1474,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'asgaard') portalVortex(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
-          if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux')); // after fableLights, which would light its leaves
+          // after fableLights, which would light its leaves
+          if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type === 'protecteur' ? 'silver' : 'gold');
+          if (type === 'protecteur') runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;

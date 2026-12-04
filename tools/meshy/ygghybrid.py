@@ -4,7 +4,8 @@ The new parts take their colour from texels of Rodin's own texture (gold from it
 material, one draw.
 Usage: Blender -b --factory-startup -P tools/meshy/ygghybrid.py -- ygg-rodin.glb out.glb [variant]
 variant (the user, 03/12: every Yggdrasill on this golden tree, Mistral boards in xcraft-revues/dieux/esquisses-camp):
-  branche (default, the planted tree as validated), protecteur (thicker trunk, a wider flatter crown
+  branche (default, the planted tree as validated), protecteur (planted: a tall slim tower, three tiers of silver-blue
+  leaves, rune stones added in the game; uprooted: thicker trunk, a wider flatter crown
   ringed by a gold hoop), furieux (trunk twisted and leaning forward, a jagged crown tilted forward, two bare claw
   branches); with "mob" after the name, uprooted: no ring, the tree on thick roots. The planted ones wear the team
   colour on their ring's slate rim (the texture gets a swatch of team blue, which the game's team shader repaints).
@@ -70,13 +71,15 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 if mob:  # uprooted: the ring and the flared roots go, new roots come below
     bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.calc_center_median().z < BASE + 0.03], context="FACES")
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+if kind == "protecteur" and not mob:  # the tower: taller (the user, 04/12: taller and narrower than the Branche)
+    STRETCH = 4.2
 for v in bm.verts:
     if v.co.z > BASE:
         v.co.z = BASE + (v.co.z - BASE) * STRETCH
 top = BASE + (CUT - BASE) * STRETCH
 FLOOR = -0.734  # Rodin's ground
 trunk_v = list(bm.verts)
-if kind == "protecteur":
+if kind == "protecteur" and mob:
     for v in trunk_v:
         if v.co.z > BASE - 0.02:
             v.co.x, v.co.y = cx + (v.co.x - cx) * 1.35, cy + (v.co.y - cy) * 1.35
@@ -150,15 +153,18 @@ def lump(c, rx, rz):
 
 
 root = Vector((cx, cy, top - 0.08))
+tower = kind == "protecteur" and not mob
+if tower:  # silver-blue leaves (the user, 04/12: gold the Branche, silver-blue the Protecteur, embers the Furieux)
+    light, dark = [swatch((0.78, 0.85, 0.95))], [swatch((0.5, 0.58, 0.72))]
 # The boughs: five spread out and up from the trunk's top, as on the board, under the canopy.
 ends = []
-for i in range(5):
+for i in range(0 if tower else 5):
     a = 2 * math.pi * i / 5 + 0.4
     r = 0.62 + 0.08 * (i % 2)
     e = Vector((cx + r * math.cos(a), cy + r * math.sin(a), top + 0.36 + 0.05 * (i % 3)))
     bough(root, e, 0.075, 0.03)
     ends.append(e)
-bough(root, Vector((cx, cy, top + 0.6)), 0.08, 0.04)  # the leader, up into the crown's middle
+bough(root, Vector((cx, cy, top + (1.6 if tower else 0.6))), 0.08, 0.04)  # the leader, up into the crown's middle
 
 if kind == "furieux":  # two bare branches out of the crown, forward (glTF +z, Blender -y), hooked like claws
     for side in (-1, 1):
@@ -174,13 +180,20 @@ cz = top + 0.5
 cy0 = cy
 cy += 0.2
 wide, flat = (1.2, 0.85) if kind == "protecteur" else (1, 1)
-for k in range(9):
+if tower:  # three tiers of flat silver discs up the leader, smaller up to the top, readable from afar
+    cy = cy0
+    for z, R, n in ((top + 0.05, 0.78, 8), (top + 0.85, 0.6, 7), (top + 1.55, 0.4, 5)):
+        for k in range(n):
+            a = 2 * math.pi * k / n + z
+            lump(Vector((cx + R * 0.62 * math.cos(a), cy + R * 0.62 * math.sin(a), z)), R * 0.44, 0.12)
+        lump(Vector((cx, cy, z + 0.03)), R * 0.5, 0.13)
+for k in range(0 if tower else 9):
     a = 2 * math.pi * k / 9
     lump(Vector((cx + 0.88 * wide * math.cos(a), cy + 0.88 * wide * math.sin(a), cz - 0.06)), 0.34 * wide, 0.2 * flat)
-for k in range(7):
+for k in range(0 if tower else 7):
     a = 2 * math.pi * k / 7 + 0.3
     lump(Vector((cx + 0.62 * wide * math.cos(a), cy + 0.62 * wide * math.sin(a), cz + 0.1 * flat)), 0.42 * wide, 0.24 * flat)
-for k in range(3):
+for k in range(0 if tower else 3):
     a = 2 * math.pi * k / 3 + 1.0
     lump(Vector((cx + 0.22 * wide * math.cos(a), cy + 0.22 * wide * math.sin(a), cz + 0.2 * flat)), 0.4 * wide, 0.22 * flat)
 
@@ -205,9 +218,8 @@ def box(c, sx, sy, sz, tilt, uvs):
 
 if kind == "protecteur":
     gold_uv = light[len(light) // 2:]
-    # no gold bands round the trunk (the user, 04/12)
-    # the hoop floating round the crown
-    n, m, R, t = 40, 6, 1.3, 0.03
+    # no gold bands round the trunk, no hoop: rune stones turn round the trunk instead, added in the game (leaves.ts runeRing)
+    n, m, R, t = 40 if mob else 0, 6, 1.3, 0.03
     ring = []
     for k in range(n):
         a = 2 * math.pi * k / n

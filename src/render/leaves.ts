@@ -1,4 +1,4 @@
-import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshLambertMaterial, type MeshStandardMaterial, type Object3D, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DodecahedronGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, type Object3D, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three';
 import { veinTime } from './models';
 
 /**
@@ -327,9 +327,12 @@ const TINTS: Record<string, Color> = { leaf: new Color(0x80c860), leafglow: new 
 
 const EMBER = new Color(0xe0702a);
 
-/** The golden Yggdrasills (one textured mesh each, tools/meshy/ygghybrid.py): their gold crown's clumps, above the
- * trunk. `ember`: the Furieux, one clump in five glowing deep orange and orange pollen under its crown. */
-export function plantedLeaves(scene: Object3D, ember = false): void {
+const SILVER = new Color(0xa8c0e8);
+
+/** The Yggdrasills (one textured mesh each, tools/meshy/ygghybrid.py): their crown's clumps, above the trunk. Gold the
+ * Branche; `ember` the Furieux, one clump in five glowing deep orange and orange pollen under its crown; `silver` the
+ * planted Protecteur, its three tiers silver-blue (the user, 04/12: a colour for each rank), the lowest one lower down. */
+export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver' = 'gold'): void {
   const meshes: Mesh[] = [];
   scene.traverse((o) => o instanceof Mesh && meshes.push(o));
   const box = { min: Infinity, max: -Infinity };
@@ -340,9 +343,42 @@ export function plantedLeaves(scene: Object3D, ember = false): void {
     box.min = Math.min(box.min, b.min.y);
     box.max = Math.max(box.max, b.max.y);
   }
-  const clumps = takeClumps(scene, meshes, () => GOLD, box.min + (box.max - box.min) * 0.55);
-  if (ember) clumps.forEach((k, i) => i % 5 === 2 && (k.tint = EMBER));
-  if (clumps.length) scene.add(cards(clumps, box.min, ember ? EMBER : new Color(0xffc850)));
+  const clumps = takeClumps(scene, meshes, () => (tone === 'silver' ? SILVER : GOLD), box.min + (box.max - box.min) * (tone === 'silver' ? 0.4 : 0.55));
+  if (tone === 'ember') clumps.forEach((k, i) => i % 5 === 2 && (k.tint = EMBER));
+  if (clumps.length) scene.add(cards(clumps, box.min, tone === 'ember' ? EMBER : tone === 'silver' ? new Color(0xc8e0ff) : new Color(0xffc850)));
+}
+
+/**
+ * The planted Protecteur's guard runes (the user, 04/12, in place of its gold hoop): four grey stones, each with a pale
+ * blue rune facing out, round the trunk a third of the way up. Named armillary_0, so the game turns the ring slowly
+ * (life.ts armillaries).
+ */
+export function runeRing(scene: Object3D): void {
+  const box = new Box3().setFromObject(scene);
+  const ring = new Group();
+  ring.name = 'armillary_0';
+  const stone = new MeshStandardMaterial({ color: 0x5a5e68, roughness: 0.9, flatShading: true });
+  const glow = new MeshBasicMaterial({ color: 0x9adcff, toneMapped: false });
+  const rock = new DodecahedronGeometry(0.2, 0);
+  rock.scale(0.8, 1.35, 0.5);
+  const stroke = new BoxGeometry(0.045, 0.3, 0.02);
+  const tick = new BoxGeometry(0.14, 0.04, 0.02);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const g = new Group();
+    g.position.set(Math.cos(a) * 0.95, box.min.y + (box.max.y - box.min.y) * 0.27 + (i % 2) * 0.15, Math.sin(a) * 0.95);
+    g.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); // its +z, the rune's face, out from the trunk
+    g.add(new Mesh(rock, stone));
+    const up = new Mesh(stroke, glow);
+    up.position.z = 0.104;
+    const bar = new Mesh(tick, glow);
+    bar.position.set(0.04, 0.06 - (i % 3) * 0.06, 0.104);
+    bar.rotation.z = i % 2 ? 0.6 : -0.6;
+    g.add(up, bar);
+    ring.add(g);
+  }
+  ring.traverse((o) => (o.userData.noPick = true));
+  scene.add(ring);
 }
 
 /** The Blender Branche and Protecteur (tools/blender/dieux/buildings.py tree()): their leaf balls, not the hanging strands. */
