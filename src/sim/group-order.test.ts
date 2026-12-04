@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFS, type BuildingDef } from '../data';
 import { type Dir, type GameMap, rotateFootprint } from '../map';
@@ -195,7 +196,7 @@ describe('a body pushed against the corner its way grazes', () => {
   });
 });
 
-describe('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
+describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)', () => {
   // The QA's probe set them in rings round the map's middle and round a headquarters. Some stood where no way leads
   // out on foot (a unit flown in, or made by a flying Caserne, can get there): the plateau with no ramp at 31-41 and the
   // low pocket behind the minerals at 0-8, both shut by the cliffs, and two ledges beside that plateau, shut by its

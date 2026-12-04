@@ -1,7 +1,11 @@
 name: Deploy to GitHub Pages
 
+# Only after a green CI on a push to main, and on that very commit (a red CI on 04/12 went to production when this
+# ran on push alongside it). workflow_dispatch: by hand, the branch chosen, no CI awaited.
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -14,17 +18,21 @@ concurrency:
 
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # The commit CI checked, not main's tip (a later push may have landed meanwhile).
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
       - run: npx -y npm@11.6.2 ci
-      # No tests here: ci.yml runs them on the same push, and they are run locally before every push.
+      # No tests here: this runs only once ci.yml passed on this commit.
       - run: npm run build
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
