@@ -2278,9 +2278,12 @@ export class EntityRenderer {
     // 0 at rest, -1 fully wound up, 1 on the impact.
     let k = 0;
     // The whole blow run that much after the sim (`lag`): the shot leaves mid-way down the throw, the rest follows.
+    // Before it when negative: the blow and its follow-through begun ahead of the shot (`pre`), for a missile the
+    // effects launch ahead of the sim (render/effects.ts AHEAD).
     const lag = (s.lag ?? 0) * wind;
     const tail = since < lag;
-    const held = since - lag;
+    const pre = engaged && left + lag < 0;
+    const held = pre ? -(left + lag) : since - lag;
     if (tail) {
       const u = 1 - (lag - since) / wind;
       const d = 1 - (s.release ?? 0);
@@ -3068,9 +3071,11 @@ const STRIKES: Record<string, Strike> = {
   // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then
   // swept over it at the foe, before the shot (`release`: the ball leaves the open hand, the user, 04/12; swept after
   // it, the ball left from behind the shoulder); water raises one hand high and hurls. The bolt leaves the fist (`tip`, handAt).
-  // Its ball leaves as the arm comes down over its shoulder, not as it rises after (the user, 04/12): the same throw,
-  // run 0.3 of its wind-up after the shot (`lag`), the arm high and on its way down as the ball leaves.
-  elementaire: { arms: [0], up: -3.0, down: -1.2, lean: 0.4, twist: 0.5, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a, release: 0.35, lag: 0.3 },
+  // Its ball leaves as the arm is brought down, at the bottom of the swing (the user, 04/12, twice): the fireball
+  // leaves 0.3 s before the shot (render/effects.ts AHEAD), from the hand as the last frame left it (effects are
+  // collected before the units move), so the same throw is run 0.6 of its wind-up before it (`lag`): the arm by the
+  // hip (k 0) the tick before the ball leaves.
+  elementaire: { arms: [0], up: -3.0, down: -1.2, lean: 0.4, twist: 0.5, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a, release: 0.35, lag: -0.6 },
   elemeau: { arms: [0], up: -2.6, down: -1.3, lean: 0.35, twist: 0.5, tip: [0.335, 0.25, 0.022], orb: 0x8fe0ff },
   // The Walkyrie hurls her spear (the user, 04/12: "armé puis lancer"): her arm drawn up and back over her shoulder,
   // then whipped forward over the last part of the wind-up (`release`), the arm reaching at the foe as the spear
