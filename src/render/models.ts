@@ -608,30 +608,34 @@ const EGG_R = 0.36, EGG_Y = -0.32;
  * shading softened; with the halo round it (gaia.ts) it reads as a veil with light in it.
  */
 /**
- * A light weave over Gaïa's bodice (the user 04/12: "une légère décoration translucide, comme de petits motifs tissés"):
- * two sets of threads crossing on the diagonal, over and under in turn, a knot in each diamond, as light let through
- * the cloth. Only on the pale bodice between her sash (2.4 of 3.5) and her shoulders, not her arms (|x| past 0.29);
- * WEAVE_N diamonds round her, so the pattern closes at her back; faded out where it would shimmer (seen from afar).
+ * A light country cloth over Gaïa's bodice (the user 04/12: "une légère décoration translucide, comme de petits motifs
+ * tissés"; then: vertical, a little rustic, as a fabric): WEAVE_N columns round her, each a sprig winding down its
+ * middle with small leaves on either side in turn, a running stitch between the columns; as light let through the
+ * cloth. Only on the pale bodice between her sash (2.4 of 3.5) and her shoulders, not her arms (|x| past 0.29); the
+ * columns close at her back; faded out where it would shimmer (seen from afar).
  */
-const WEAVE_N = 44, WEAVE_H = 0.045;
+const WEAVE_N = 20, WEAVE_H = 0.075;
 const WEAVE_GLSL = `
       float wBody = pale * smoothstep(2.4, 2.47, vPale.y) * (1.0 - smoothstep(2.82, 2.9, vPale.y)) * (1.0 - smoothstep(0.25, 0.29, abs(vPale.x)));
+      // x across the columns, y down them, both in column widths
       vec2 wq = vec2(atan(vPale.x, vPale.z) * ${(WEAVE_N / (2 * Math.PI)).toFixed(4)}, vPale.y / ${WEAVE_H.toFixed(3)});
-      wq = vec2(wq.x + wq.y, wq.x - wq.y) * 0.5;
       vec2 wAa = fwidth(wq) * 1.5 + 1e-4;
-      vec2 wd = abs(fract(wq) - 0.5);
-      // a thread along each whole line of the lattice, a knot at each diamond's middle
-      // each thread swells between crossings and thins where it dives under the other, as a woven one
-      float wA = (1.0 - smoothstep(0.0, 0.07 + wAa.x, 0.5 - wd.x)) * (0.6 - 0.4 * cos(6.2832 * wq.y));
-      float wB = (1.0 - smoothstep(0.0, 0.07 + wAa.y, 0.5 - wd.y)) * (0.6 - 0.4 * cos(6.2832 * wq.x));
-      // over and under: at each crossing the thread beneath goes into shade
-      float wOver = mod(floor(wq.x + 0.5) + floor(wq.y + 0.5), 2.0);
-      float wCross = wA * wB;
-      float wThread = max(wA * mix(1.0, 0.35, wCross * wOver), wB * mix(1.0, 0.35, wCross * (1.0 - wOver)));
-      float wKnot = (1.0 - smoothstep(0.035, 0.035 + max(wAa.x, wAa.y), length(wd))) * 0.6;
-      float weave = max(wThread, wKnot) * wBody * (1.0 - smoothstep(0.25, 0.5, max(wAa.x, wAa.y)));
-      totalEmissiveRadiance += vec3(0.85, 1.0, 0.88) * weave * 0.16;
-      diffuseColor.rgb *= 1.0 - 0.05 * wBody * (1.0 - smoothstep(0.25, 0.5, max(wAa.x, wAa.y))) * (1.0 - max(wThread, wKnot));`;
+      float wFar = 1.0 - smoothstep(0.12, 0.25, max(wAa.x, wAa.y));
+      float wX = fract(wq.x) - 0.5;
+      // the sprig's stem, winding gently
+      float wS = wX - 0.06 * sin(wq.y * 3.1416);
+      float wStem = 1.0 - smoothstep(0.02, 0.02 + wAa.x, abs(wS));
+      // a leaf every half column down it, on either side in turn, tilted up and away from the stem
+      float wL = wq.y * 2.0;
+      float wSide = mod(floor(wL), 2.0) * 2.0 - 1.0;
+      vec2 wP = vec2(wS - wSide * 0.11, (fract(wL) - 0.5) * 0.5);
+      wP = vec2(0.8 * wP.x - 0.6 * wSide * wP.y, 0.6 * wSide * wP.x + 0.8 * wP.y) / vec2(0.1, 0.045);
+      float wLeaf = 1.0 - smoothstep(0.75, 1.0 + wAa.x * 12.0, length(wP));
+      // a running stitch between the columns
+      float wSeam = (1.0 - smoothstep(0.012, 0.012 + wAa.x, 0.5 - abs(wX))) * step(0.45, fract(wq.y * 3.0));
+      float wMotif = max(max(wStem * 0.75, wLeaf), wSeam * 0.6);
+      totalEmissiveRadiance += vec3(0.85, 1.0, 0.88) * wMotif * wBody * wFar * 0.16;
+      diffuseColor.rgb *= 1.0 - 0.05 * wBody * wFar * (1.0 - wMotif);`;
 
 function paleGlow(m: MeshStandardMaterial): void {
   if (m.userData.pale) return;
