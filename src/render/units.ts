@@ -2475,7 +2475,7 @@ export class EntityRenderer {
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
-    if (s.lunge && !k) r.hips.position.z = 0; // nothing else sets it on a rig without a pivot
+    if (s.fence) return this.fence(v, k, engaged, dt);
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < lag + STRIKE_HOLD_MS ? 0 : 1);
@@ -2490,23 +2490,58 @@ export class EntityRenderer {
     });
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * Math.min(1, Math.abs(k) * 2);
     const side = s.alternate && blow % 2 ? -1 : 1;
-    r.torso.rotation.x = k < 0 ? k * (s.leanBack ?? s.lean * 0.5) : k * s.lean;
+    r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
-    if (s.hipTwist) r.hips.rotation.y = side * (k < 0 ? -k : -k * 0.6) * s.hipTwist;
-    if (s.lunge) {
-      // Forward on the impact, back a third of it on the wind-up, lowered into the lunge.
-      r.hips.position.z = (k < 0 ? k / 3 : k) * s.lunge;
-      r.hips.position.y -= Math.max(0, k) * s.lunge * 0.3;
-      const stride = Math.max(0, k) * 0.45;
-      r.legs[1]?.rotation.set(-stride, 0, 0);
-      r.legs[0]?.rotation.set(stride * 0.6, 0, 0);
-      if (r.shins[0]) r.shins[0].rotation.x = stride * 0.5;
-    }
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
     if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
+  }
+
+  /**
+   * Seth's thrust, a fencer's (the user, 04/12: "les jambes un peu écartées comme un escrimeur et reculer son bras pour
+   * porter le coup", not leaning back). While he fights, on guard: his right foot ahead, the left behind, both knees a
+   * little bent, the hips lowered and turned, the chest upright and square to the foe (his head on it), the pike held
+   * level at it. Winding up (k to -1) his right arm draws back, the pike sliding back along his side; on the blow (k 1)
+   * the arm thrusts out straight, his weight onto the front leg, the back leg straightened, the chest after the arm;
+   * then back on guard. The pike stays level throughout (its haft turned against the arm).
+   */
+  private fence(v: View, k: number, engaged: boolean, dt: number): void {
+    const r = v.rig!;
+    const ud = v.model.userData;
+    const guard = (ud.guard = ((ud.guard as number | undefined) ?? 0) + ((engaged ? 1 : 0) - ((ud.guard as number | undefined) ?? 0)) * Math.min(1, dt * 5));
+    if (!k && guard < 0.01) {
+      // At rest: the walk has the legs, arms and hips; only what nothing else sets is put back.
+      r.hips.position.z = 0;
+      if (r.haft) r.haft.rotation.x = 0;
+      return;
+    }
+    const ease = (x: number) => x * x * (3 - 2 * x);
+    const g = Math.max(guard, ease(Math.min(1, Math.abs(k) * 2))); // on guard, or as he winds up and strikes
+    const back = k < 0 ? ease(-k) : 0; // the arm drawn back
+    const lunge = k > 0 ? ease(k) : 0; // the blow, the weight forward
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+    // Legs (thigh from the vertical, - ahead; knee bend): on guard, then with the weight on the front one.
+    const front = [lerp(-0.42, -0.55, lunge), lerp(0.2, 0.5, lunge)];
+    const rear = [lerp(0.2, 0.42, lunge), lerp(0.25, 0, lunge)];
+    const { hip, knee = hip * 0.66 } = r.spec;
+    const [l1, l2] = [hip - knee, knee];
+    const reach = ([t, b]: number[]) => l1 * Math.cos(t * g) + l2 * Math.cos((t + b) * g);
+    r.legs[1]?.rotation.set(front[0] * g, 0, 0);
+    r.legs[0]?.rotation.set(rear[0] * g, 0, 0);
+    if (r.shins[1]) r.shins[1].rotation.x = front[1] * g;
+    if (r.shins[0]) r.shins[0].rotation.x = rear[1] * g;
+    r.hips.position.y = r.rest[0] - (hip - Math.max(reach(front), reach(rear)));
+    r.hips.position.z = 0.12 * lunge * g;
+    r.hips.rotation.set(0, 0.35 * g, 0);
+    r.torso.rotation.set(0.12 * lunge, (-0.25 + 0.35 * lunge - 0.1 * back) * g, 0); // square to the foe, the shoulder after the arm on the blow
+    const arm = r.arms[1];
+    if (arm) arm.rotation.set(lerp(lerp(-0.7, 0.45, back), -1.45, lunge) * g, 0, 0);
+    if (r.arms[0]) r.arms[0].rotation.set((0.3 + 0.2 * lunge) * g, 0, 0); // the free arm back, for balance
+    if (r.haft && arm) r.haft.rotation.x = (-1.5 - arm.rotation.x) * g; // the pike level at the foe
+    // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
+    r.root.updateMatrixWorld(true);
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -3324,10 +3359,8 @@ function fireHalo(v: View, now: number): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-/** `lunge`: the hips driven forward this far on the impact (drawn back a third of it on the wind-up), the right leg
- * stepping ahead and the left pushing back; `hipTwist`: the hips turned with the chest, less; `leanBack`: the chest
- * drawn back this much on the wind-up (else half of `lean`). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; lunge?: number; hipTwist?: number; leanBack?: number }
+/** `fence`: a fencer's thrust (units.ts fence). */
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; fence?: boolean }
 const STRIKES: Record<string, Strike> = {
   // The double axe, whole on arm 1, raised over the head and brought down hard on the foe (out < 0: the arm in, the
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
@@ -3336,10 +3369,9 @@ const STRIKES: Record<string, Strike> = {
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
-  // Seth drives his sceptre's fork at the foe from his whole body (the user, 04/12: "Elle doit davantage engager son
-  // corps"): chest and shoulders drawn back and turned away, the pike drawn back with them; then the hips and chest
-  // swung round, a lunge onto the right foot, the pike thrust level at the foe; back after.
-  seth: { arms: [1], up: 0.85, down: -1.5, lean: 0.4, twist: 0.55, lunge: 0.32, hipTwist: 0.28, leanBack: 0.35 },
+  // Seth thrusts his sceptre's fork like a fencer (the user, 04/12): on guard, the arm drawn back, then thrust out
+  // with the weight onto the front foot (fence).
+  seth: { arms: [1], up: 0, down: 0, lean: 0, twist: 0, fence: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
   // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then
