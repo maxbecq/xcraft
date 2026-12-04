@@ -60,6 +60,8 @@ export interface View {
   aimTo?: Vector3;
   /** Until when (performance clock, s) a gunner stays crouched after its last shot. */
   crouchUntil?: number;
+  /** Since when (performance clock, s) a character with a rest clip has stood still (render/units.ts). */
+  stillSince?: number;
   /** Its toe bones, to plant a crouching rigged model's feet (render/units.ts plantFeet). */
   toes?: Object3D[];
   /** A two-handed gunner's left arm, for its IK onto the gun's front grip (render/units.ts leftGrip). */

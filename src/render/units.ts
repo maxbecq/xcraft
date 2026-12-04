@@ -363,8 +363,12 @@ const CLIMB_S = 2;
 export const LAND_S = 1.8;
 /** How far the Ankylosaure turns from its foe to swing its tail club onto it (radians). */
 const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, crosses the foe
-/** The saurians' strides (ground covered by one loop of their walk clip, two steps). */
-const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5 };
+/**
+ * The saurians' and the Sphinx's strides (ground covered by one loop of their walk clip, two steps). The Sphinx's clip
+ * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
+ * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little.
+ */
+const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -1821,6 +1825,7 @@ export class EntityRenderer {
         this.leftGrip(v);
         return;
       }
+      if (moving || attacking) v.stillSince = undefined;
       if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.
         const stride = SAURIAN_STRIDE[e.type];
@@ -1850,6 +1855,8 @@ export class EntityRenderer {
         if (bent) this.holdBit(v);
         return;
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
+      // Sat down as on its board after 3 s still, at once in stone (the Sphinx), held still as a statue.
+      else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) play(v, CLIP.rest, e.statue > 0 ? 0 : 1);
       else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
       v.model.position.y = 0;
       v.model.children[0].rotation.x = 0;
@@ -2034,7 +2041,7 @@ export class EntityRenderer {
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt);
-      stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting, e.order?.kind === 'attack', e.statue > 0);
+      stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (e.type === 'gaia') {
         this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
       }

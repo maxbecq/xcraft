@@ -293,7 +293,8 @@ export function play(v: View, name: string, timeScale = 1): void {
   next.timeScale = timeScale;
   if (v.playing === next) return;
   next.reset().play();
-  if (v.playing) next.crossFadeFrom(v.playing, 0.2, false);
+  // Sitting down or getting up (the Sphinx's rest clip) takes its time; any other change is quick.
+  if (v.playing) next.crossFadeFrom(v.playing, name === 'rest' ? 0.9 : v.playing.getClip().name === 'rest' ? 0.5 : 0.2, false);
   v.playing = next;
 }
 
