@@ -55,6 +55,12 @@ export interface RigSpec {
    * belly, its neck brought forward and its tail held out in line. Each bone's root [y, z] (model frame).
    */
   flight?: { neck: [number, number]; tail: [number, number]; fore: [number, number]; hind: [number, number] };
+  /**
+   * A head on a bone of its own (the `neck`), for a walker that turns its chest away from where it looks (Apollon
+   * drawing his bow, 04/12): the mesh above height [0] within [2] of the axis at z [1] (model frame), not the ornaments
+   * round it.
+   */
+  head?: [number, number, number];
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
@@ -104,6 +110,13 @@ export interface RigSpec {
    * the view turns fist and forearm with the shaft and the shaft stays across the fist as made (Thor, 03/12).
    */
   grasp?: [number, number, number];
+  /**
+   * Both arms bent at the elbow (Apollon v2, 04/12: "les bras doivent plier"): arm 0's elbow and palm at rest (model
+   * frame; arm 1 mirrored in x). Each forearm and hand on a bone of its own (`elbows`), the props' grip on arm 0's.
+   */
+  elbows?: { elbow: [number, number, number]; hand: [number, number, number] };
+  /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike. */
+  armsDown?: number;
   /** A short, stocky walker: the body bobs deeper on each step and the shoulders roll against the hips. */
   stocky?: boolean;
   /**
@@ -162,7 +175,12 @@ export const RIGS: Record<string, RigSpec> = {
     hands: [[1, -0.73, 2.4, 0.22, 0.26], [1, -0.8, 2.45, -0.25, 0.22], [0, 0.8, 1.8, 0.18, 0.2]],
     fore: { arm: 0, elbow: [0.86, 2.35, -0.05], hand: [0.8, 1.8, 0.18] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
-  apollon: { kind: 'walk', depth: 0.4, hip: 1.1, blend: 0.22, swing: 0.32, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
+  // Apollon v2 (Meshy t2.5 + meshy-7 4K, apollon-face-v3.png, 04/12): shoulders at 2.62, arms beyond |x| 0.42 in an
+  // A pose, brought down along his body (armsDown) and bent at the elbows; each arm whole to its fingertips (limb), the
+  // cape behind and the sun disc staying with his back; his bow a part of its own on his left forearm, its grip in his
+  // palm; knees at 1.15 on these long legs.
+  apollon: { kind: 'walk', depth: 0.22, hip: 1.5, blend: 0.2, swing: 0.32, plant: true, reach: 0.6, knee: 1.15, arms: [0.42, 2.62], armBack: -0.03, armSwing: 0.4, armsDown: 0.5,
+    limb: [0.5, 2.55, 0, 0.98, 1.52, 0.1, 0.11], elbows: { elbow: [0.7, 2.13, 0.02], hand: [0.95, 1.7, 0.09] }, props: { arc: 0 }, grip: [0.95, 1.7, 0.09], head: [2.95, 0.03, 0.22], ring: true },
   // Seth of board v5 (Meshy, 04/12): shoulders at 2.3, arms beyond |x| 0.4; his forked sceptre a part of its own, whole
   // on arm 1 (his right hand, -x), the fork on the ground before his right foot at rest.
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
@@ -263,6 +281,8 @@ export interface Rig {
   fore?: Object3D;
   /** The props arm's forearm and fist (RigSpec.grasp), carrying the grip. */
   grasp?: Object3D;
+  /** Each arm's forearm and hand (RigSpec.elbows), under its arm. */
+  elbows?: Object3D[];
   /** Rest heights of hips and torso; gait phase; how much it walks (0..1); last place; ground speed; world size of a model unit. */
   rest: [number, number];
   phase: number;
@@ -313,7 +333,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
   const fl = spec.flight;
   const tail = fl ? node('tail', hips, 0, ...fl.tail) : undefined;
-  const neck = fl ? node('neck', torso, 0, ...fl.neck) : undefined;
+  const neck = fl ? node('neck', torso, 0, ...fl.neck) : spec.head ? node('neck', torso, 0, spec.head[0], spec.head[1]) : undefined;
   const paws = fl ? [node('paw_0', hips, 0, ...fl.fore), node('paw_1', hips, 0, ...fl.hind)] : [];
   const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1], spec.armZ)) : [];
   const wings = spec.wings ? [1, -1].map((s, i) => node(`wing_${i}`, torso, s * spec.wings![0], spec.wings![1])) : [];
@@ -367,10 +387,12 @@ export function procRig(scene: Group, spec: RigSpec): void {
   // The props' hand, on the arm holding them, and the shaft sliding in it.
   const held = Object.values(spec.props ?? {})[0];
   const grasp = spec.grasp && spec.grip && arms[held] ? node('grasp', arms[held], ...spec.grasp) : undefined;
-  const grip = spec.grip && arms[held] ? node('grip', grasp ?? arms[held], ...spec.grip) : undefined;
+  const el = spec.elbows;
+  const elbows = el ? arms.map((a, i) => node(`elbow_${i}`, a, (i ? -1 : 1) * el.elbow[0], el.elbow[1], el.elbow[2])) : [];
+  const grip = spec.grip && arms[held] ? node('grip', grasp ?? elbows[held] ?? arms[held], ...spec.grip) : undefined;
   const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
   const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
-  bones.push(...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
+  bones.push(...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -463,6 +485,16 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[a] -= g;
         w[index(fore)] += g;
       }
+      // Past each elbow, across the arm's line from shoulder to palm, the arm's weight goes to its forearm.
+      elbows.forEach((e, i) => {
+        const m = i ? -1 : 1;
+        const a = index(arms[i]);
+        const at = q.set(m * el!.elbow[0], el!.elbow[1], el!.elbow[2]);
+        const along = new Vector3(m * el!.hand[0], el!.hand[1], el!.hand[2]).sub(arms[i].getWorldPosition(new Vector3())).normalize();
+        const g = w[a] * smooth(-0.05, 0.05, p.clone().sub(at).dot(along));
+        w[a] -= g;
+        w[index(e)] += g;
+      });
       // The props arm's forearm whole, elbow to fist (its inner side, nearer than arms[0], too).
       if (grasp && graspAt && graspTo && c < 0.5) {
         const f = 1 - smooth(0.22, 0.3, toSegment(p, graspAt, graspTo));
@@ -652,6 +684,12 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
     part(b.tail, smooth(fl.tail[1] - 0.02, fl.tail[1] - 0.12, p.z));
     part(b.neck, smooth(fl.neck[0] - 0.04, fl.neck[0] + 0.04, p.y) * smooth(fl.neck[1] - 0.04, fl.neck[1] + 0.04, p.z));
   }
+  if (spec.head && b.neck) {
+    const [y, z, r] = spec.head;
+    const v = rest * smooth(y, y + 0.1, p.y) * (1 - smooth(r, r + 0.05, Math.hypot(p.x, p.z - z)));
+    w[b.index(b.neck)] += v;
+    rest -= v;
+  }
   const chest = smooth(hip, hip + (b.top - hip) * 0.4, p.y);
   w[b.index(b.torso)] += rest * chest;
   w[b.index(b.hips)] += rest * (1 - chest);
@@ -683,7 +721,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const grasp = root.getObjectByName('grig_grasp');
   const tail = root.getObjectByName('grig_tail');
   const neck = root.getObjectByName('grig_neck');
-  return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 const HIPS_Q = new Quaternion();
@@ -909,6 +947,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         ease(a, 'z', (i ? 1 : -1) * (holds ? s.armsIn! * (1.7 - 0.7 * k) : s.armsIn! * k), 10);
       });
     } else r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
+    if (s.armsDown) r.arms.forEach((a, i) => ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
+    r.elbows?.forEach((e) => (ease(e, 'x', -0.2, 10), ease(e, 'y', 0, 10), ease(e, 'z', 0, 10))); // a little bent, at ease
     return;
   }
   if (s.kind === 'float' && s.rooted) {
