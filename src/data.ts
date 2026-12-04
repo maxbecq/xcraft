@@ -1093,6 +1093,12 @@ export const LOOK_SCALE: Record<string, number> = { belluaire: 1.3, ankylosaure:
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;
 
+/** A god of the Dieux (their heroes): one per player, with its levels. Not their summoned units. */
+export function isGod(def: unknown): boolean {
+  const d = def as UnitDef | undefined;
+  return !!d && d.kind === 'unit' && !!d.unique && d.faction === 'dieux' && !!d.levels;
+}
+
 export const unitDef = (type: string) => DEFS[type] as UnitDef;
 export const buildingDef = (type: string) => DEFS[type] as BuildingDef;
 

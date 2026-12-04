@@ -5,11 +5,10 @@ import { Streaks } from './streaks';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, DEFS, FLY_HEIGHT, KIT, type UnitDef } from '../data';
+import { ABILITIES, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { quakeGround } from '../terrain';
-import { isGod } from './godstate';
 import { FP, TICK_RATE, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 
