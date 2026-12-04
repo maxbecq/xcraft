@@ -896,7 +896,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       const full = Math.asin(Math.min(1, (stance * cycle) / 2 / (s.hip * r.scale)));
       r.arms.forEach((a, i) => {
         ease(a, 'x', (lean[i] / full) * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 16);
-        ease(a, 'z', (i ? 1 : -1) * s.armsIn! * k, 10);
+        // The hammer's arm in against the body standing too (the Nain, the user, 04/12: held too high and too far out).
+        ease(a, 'z', (i ? 1 : -1) * (i === s.props?.marteau ? s.armsIn! * (1.7 - 0.7 * k) : s.armsIn! * k), 10);
       });
     } else r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
     return;
