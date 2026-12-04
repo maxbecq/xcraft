@@ -10,7 +10,7 @@ export interface Catch {
 
 /**
  * The screen box of a ring lying on the ground (centre cx, cy, cz; radius r, world units), `project` giving a world
- * point's screen spot: a god's catch zone, its selection circle's box and none of its body above (the user, 04/12).
+ * point's screen spot. A god's catch zone is the ellipse inside it (inEllipse), a ring the size of its feet.
  */
 export function ringRect(project: (x: number, y: number, z: number) => { x: number; y: number }, cx: number, cy: number, cz: number, r: number): Catch['r'] {
   const rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
@@ -22,7 +22,12 @@ export function ringRect(project: (x: number, y: number, z: number) => { x: numb
   return rect;
 }
 
-export const inRect = (x: number, y: number, r: Catch['r']) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+/** Whether (x, y) lies in the ellipse a box holds: a ring on the ground as drawn (the camera never rolls). */
+export function inEllipse(x: number, y: number, r: Catch['r']): boolean {
+  const hx = (r.x1 - r.x0) / 2;
+  const hy = (r.y1 - r.y0) / 2;
+  return hx > 0 && hy > 0 && ((x - r.x0 - hx) / hx) ** 2 + ((y - r.y0 - hy) / hy) ** 2 <= 1;
+}
 
 /**
  * The thing whose catch zone holds (x, y): the one whose outline is nearest the cursor (0 inside it), so a click on a
@@ -56,7 +61,9 @@ export function nearestCatch(x: number, y: number, catches: Catch[]): Entity | u
  * the ray meets nothing do the wider catch zones of units and resources decide (`caught`), then the nearest resource
  * (`near`). A harvest order (`harvest`: the resource whose catch zone holds the cursor) keeps the resource the ray meets
  * first, whatever unit stands behind it, and between a field's geodes takes the resource before any unit's zone.
- * A god is met by an unseen box round its figure (`proxy`): a unit whose own model the ray meets inside that box wins.
+ * A god is met by an unseen box round its figure (`proxy`), and kept only alone under the cursor (the user, 04/12): any
+ * other unit or building the ray meets, before or behind it, or a unit other than a god caught round the cursor
+ * (`mortal`), wins: the Esprits standing in Gaïa's circle.
  */
 export function pickAt(
   hits: { e: Entity; seen: boolean; xray?: boolean; proxy?: boolean }[],
@@ -65,6 +72,7 @@ export function pickAt(
   occupant: (well: Entity) => Entity | undefined = () => undefined,
   unit: () => Entity | undefined = () => undefined,
   harvest?: () => Entity | undefined,
+  mortal: () => Entity | undefined = () => undefined,
 ): Entity | undefined {
   const i = hits.findIndex(({ e, seen }) => e.def.kind !== 'unit' || seen);
   if (i < 0) return harvest?.() ?? caught() ?? near();
@@ -72,11 +80,8 @@ export function pickAt(
   const first = occupant(hits[i].e) ?? hits[i].e;
   if (first.def.kind === 'resource') return harvest ? first : hits.slice(i + 1).find(({ e, seen }) => e.def.kind === 'unit' && seen)?.e ?? unit() ?? first;
   if (hits[i].proxy) {
-    // A god's unseen box (render/models.ts godPick): a smaller unit's own model met inside it, before the ray leaves
-    // it, is clicked rather than the god; one behind the god is not.
-    const out = hits.findIndex((h, k) => k > i && h.e === first && h.proxy);
-    const inside = hits.slice(i + 1, out < 0 ? undefined : out).find(({ e, seen, proxy }) => e.def.kind === 'unit' && seen && !proxy);
-    if (inside) return inside.e;
+    const other = hits.slice(i + 1).find(({ e, seen, proxy }) => e !== first && !proxy && (e.def.kind === 'building' || (e.def.kind === 'unit' && seen)));
+    return other?.e ?? mortal() ?? first;
   }
   if (first.def.kind !== 'building') return first;
   return hits.slice(i + 1).find(({ e, seen, xray }) => e.def.kind === 'unit' && seen && xray)?.e ?? first;

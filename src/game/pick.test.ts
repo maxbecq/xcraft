@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '../sim/world';
-import { type Catch, inRect, nearestCatch, pickAt, ringRect } from './pick';
+import { type Catch, inEllipse, nearestCatch, pickAt, ringRect } from './pick';
 
 const thing = (id: number, kind: 'unit' | 'resource' | 'building') => ({ id, def: { kind } }) as unknown as Entity;
 const unit = (e: Entity, x0: number, y0: number, x1: number, y1: number): Catch => ({ e, r: { x0, y0, x1, y1 }, margin: 10, min: 34 });
@@ -146,8 +146,27 @@ describe("a god's catch zone: the box round its circle on the ground, not its up
     expect(zone.y1).toBeCloseTo(60);
   });
 
-  it('holds a click on its feet, not one on its head', () => {
-    expect(inRect(...Object.values(project(10, 0.4, 10)) as [number, number], zone)).toBe(true);
-    expect(inRect(...Object.values(project(10, 4, 10)) as [number, number], zone)).toBe(false);
+  it("holds a click on its feet, not one on its head nor in the box's corners", () => {
+    expect(inEllipse(...Object.values(project(10, 0.4, 10)) as [number, number], zone)).toBe(true);
+    expect(inEllipse(...Object.values(project(10, 4, 10)) as [number, number], zone)).toBe(false);
+    expect(inEllipse(82, 42, zone)).toBe(false);
+  });
+
+  const gaia = thing(30, 'unit');
+  const esprit = thing(31, 'unit');
+  const portail = thing(32, 'building');
+  const none = () => undefined;
+
+  it('an Esprit in her circle is picked, not Gaïa: met by the ray behind her box, or only caught round the cursor', () => {
+    expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: esprit, seen: true }, { e: gaia, seen: true, proxy: true }], none, none)).toBe(esprit);
+    expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }], none, none, undefined, undefined, undefined, () => esprit)).toBe(esprit);
+  });
+
+  it('a building the ray meets past her is picked too', () => {
+    expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }, { e: portail, seen: true }], none, none)).toBe(portail);
+  });
+
+  it('a click on the feet of a god alone picks the god', () => {
+    expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }], none, none, undefined, none, undefined, none)).toBe(gaia);
   });
 });
