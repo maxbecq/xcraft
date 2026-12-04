@@ -90,7 +90,7 @@ export class Overlay {
 
   /** Where a building's model tops out in the world (set by the game from the entity renderer); undefined: not drawn yet. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
-  /** How far a body stands off its place (Thor striking: units.ts shift): its bar goes with it. */
+  /** How far a body is drawn off its place (units.ts shift): its bars go with it. */
   shift: (id: number) => [number, number] = () => [0, 0];
 
   /** Style c: a row of round badges above each unit under a lasting effect, its pictogram on its colour. */
@@ -101,8 +101,9 @@ export class Overlay {
       if (e.def.kind === 'resource' || e.inside || e.hp <= 0) continue;
       const marks = marksOf(e);
       if (!marks.length || !sees(e)) continue;
-      const x = (e.px + (e.x - e.px) * alpha) / FP;
-      const z = (e.py + (e.y - e.py) * alpha) / FP;
+      const [ox, oz] = this.shift(e.id);
+      const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
+      const z = (e.py + (e.y - e.py) * alpha) / FP + oz;
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;
       this.v.set(x, heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0), z).project(camera);
       const sx = ((this.v.x + 1) / 2) * w;
@@ -259,8 +260,9 @@ export class Overlay {
       if (e.inside) continue;
       const state = godState(world, e);
       if (!state || !sees(e)) continue;
-      const x = (e.px + (e.x - e.px) * alpha) / FP;
-      const z = (e.py + (e.y - e.py) * alpha) / FP;
+      const [ox, oz] = this.shift(e.id);
+      const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
+      const z = (e.py + (e.y - e.py) * alpha) / FP + oz;
       // Above the model's real top (it carries a flyer's height already).
       const top = this.top(e.id, true) ?? heightAt(this.map, x, z) + 2.5 + (soars(e) ? FLY_HEIGHT : 0);
       this.v.set(x, top + 0.6, z).project(camera);

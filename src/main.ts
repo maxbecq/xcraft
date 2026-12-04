@@ -288,6 +288,7 @@ const input = new Input(world, map, PLAYER, {
   camera: () => rig.camera,
   terrain,
   roots: () => units.roots,
+  shift: (id) => units.shift(id),
   issue,
   focus: (x, z) => rig.lookAt(x, z),
   click: (button, ground, shift, target) => hud.click(button, ground, shift, target),
