@@ -688,6 +688,9 @@ const X_AXIS = new Vector3(1, 0, 0);
  * RigSpec.grounded: the legs set against the hips' turn so each leans only by its stride's angle (`lean`), and the hips
  * lowered so the lowest foot is on the ground: the planted foot neither lifts, sinks nor shifts sideways.
  */
+/** The lower of a and b, rounded over a width w where they meet: never above either. */
+const softMin = (a: number, b: number, w: number) => (a === Infinity ? b : (a + b - Math.sqrt((a - b) ** 2 + w * w)) / 2);
+
 function ground(r: Rig, lean: number[], k: number): void {
   const { hips, spec } = r;
   HIPS_Q.copy(hips.quaternion).invert();
@@ -698,30 +701,38 @@ function ground(r: Rig, lean: number[], k: number): void {
     // As the swing set it: back by the stride's angle, the thigh forward with a bent knee.
     LEG_Q.setFromAxisAngle(X_AXIS, -lean[i] * k - bend * 0.35);
     l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
-    if (bend) return;
     // The hips' height that sets this (planted) foot on the ground, the leg straight down from its joint at lean[i].
-    planted.push(i);
+    // A swinging leg counts too, with room to spare that is gone as it lands and as it lifts: the hips come down
+    // ahead of the landing and rise after the push-off, not in one frame (Thor trembled and hopped, 0.9.222).
     JOINT.copy(l.position).applyQuaternion(hips.quaternion);
-    y = Math.min(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k));
+    const room = bend ? spec.hip * 0.12 * (bend / 0.75) ** 2 : 0;
+    y = softMin(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k) + room, spec.hip * 0.015);
+    if (!bend) planted.push(i);
   });
   if (y === Infinity) return;
   hips.position.y += (y - hips.position.y) * k;
   if (!spec.knee) return;
-  // Both feet down, the hips at the lower leg's height: the other knee bends so its foot stays on the ground too.
+  // Both feet down, the hips at the lower leg's height: the other knee bends so its foot stays on the ground too. A
+  // swinging leg eases into that pose as it lands and out of it as it lifts, so the knee does not snap (0.9.222).
   const [l1, l2] = [spec.hip - spec.knee, spec.knee];
-  for (const i of planted) {
-    const l = r.legs[i];
+  r.legs.forEach((l, i) => {
     JOINT.copy(l.position).applyQuaternion(hips.quaternion);
     const v = hips.position.y + JOINT.y - (r.rest[0] + l.position.y - spec.hip);
     const d = spec.hip * Math.sin(lean[i] * k);
-    const reach = Math.hypot(d, v);
-    if (reach >= spec.hip - 1e-6) continue;
-    const knee = Math.acos(Math.max(-1, Math.min(1, (reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2))));
-    const thigh = Math.atan2(d, v) + Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach))));
+    const reach = Math.min(spec.hip, Math.hypot(d, v));
+    let knee = Math.acos(Math.max(-1, Math.min(1, (reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2))));
+    let thigh = Math.atan2(d, v) + Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach))));
+    const bend = r.shins[i].rotation.x;
+    if (!planted.includes(i)) {
+      // 1 at the ends of the swing, 0 halfway through it.
+      const near = (1 - Math.min(1, bend / (0.75 * k))) ** 2;
+      knee = bend + (knee - bend) * near;
+      thigh = lean[i] * k + bend * 0.35 + (thigh - lean[i] * k - bend * 0.35) * near;
+    }
     LEG_Q.setFromAxisAngle(X_AXIS, -thigh);
     l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
     r.shins[i].rotation.x = knee;
-  }
+  });
 }
 
 /**
@@ -885,7 +896,10 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       const full = Math.asin(Math.min(1, (stance * cycle) / 2 / (s.hip * r.scale)));
       r.arms.forEach((a, i) => {
         ease(a, 'x', (lean[i] / full) * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 16);
-        ease(a, 'z', (i ? 1 : -1) * s.armsIn! * k, 10);
+        // The arms that hold something in against the body standing too (the Nain, the user, 04/12: the hammer held
+        // too high and too far out, then the shield likewise).
+        const holds = Object.values(s.props ?? {}).includes(i);
+        ease(a, 'z', (i ? 1 : -1) * (holds ? s.armsIn! * (1.7 - 0.7 * k) : s.armsIn! * k), 10);
       });
     } else r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
     return;

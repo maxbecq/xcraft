@@ -118,14 +118,14 @@ function walkThor(speed: number, seconds: number) {
   const arms = [1, -1].map(() => torso.add(new Object3D()) && torso.children.at(-1)!);
   const r: Rig = { spec, root, hips, torso, legs, shins, arms, wings: [], segs: [], tents: [], rest: [spec.hip, 0], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
   const dt = 1 / 120;
-  const frames: { feet: Vector3[]; planted: boolean[] }[] = [];
+  const frames: { feet: Vector3[]; planted: boolean[]; hips: number; knees: number[] }[] = [];
   for (let i = 0; i * dt < seconds; i++) {
     const z = speed * i * dt;
     root.position.z = z;
     stepRig(r, 0, z, dt, i * dt, true, 0, false);
     // On the ground for the first 0.6 (STANCE) of each leg's cycle, the legs half a cycle apart.
     const u = (o: number) => (((r.phase / (Math.PI * 2) + o) % 1) + 1) % 1;
-    frames.push({ feet: shins.map((sh) => sh.localToWorld(new Vector3(0, -spec.knee!, 0))), planted: [u(0) < 0.6, u(0.5) < 0.6] });
+    frames.push({ feet: shins.map((sh) => sh.localToWorld(new Vector3(0, -spec.knee!, 0))), planted: [u(0) < 0.6, u(0.5) < 0.6], hips: hips.position.y, knees: shins.map((sh) => sh.rotation.x) });
   }
   return frames.slice(Math.round(3 / dt));
 }
@@ -145,6 +145,17 @@ describe('Thor walking (godrig)', () => {
         // Model units; Thor's legs are 1.25 long.
         expect(worst).toBeLessThan(0.025);
       }
+    });
+
+    it(`moves the body smoothly at ${speed} units/s: no drop as a foot lands, no hop as one lifts (0.9.222)`, () => {
+      const frames = walkThor(speed, 8);
+      const ys = frames.map((f) => f.hips);
+      // Nor a knee snapping bent or straight as a foot lands or lifts.
+      for (let i = 1; i < frames.length; i++) for (const leg of [0, 1]) expect(Math.abs(frames[i].knees[leg] - frames[i - 1].knees[leg])).toBeLessThan(0.1);
+      // At 120 frames/s; 0.9.222 dropped 0.07 in one frame as each foot landed.
+      for (let i = 1; i < ys.length; i++) expect(Math.abs(ys[i] - ys[i - 1])).toBeLessThan(0.02);
+      // The rise and fall of straight legs: at his in-game pace (about 0.9 units/s) under 6 % of the legs' length.
+      if (speed < 1) expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.075);
     });
   }
 });
