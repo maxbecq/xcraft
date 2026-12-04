@@ -158,8 +158,10 @@ export class Overlay {
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
-      // A building's bar sits just above its model's real top (a tower is far taller than its footprint says).
-      const top = size ? this.top(e.id, e.buildLeft === 0) : undefined;
+      // A building's bar sits just above its model's real top (a tower is far taller than its footprint says); so does
+      // a unit of the Dieux, whose models stand two to four tiles tall (its bar was in the middle of its body).
+      const tall = !size && (e.def as UnitDef).faction === 'dieux';
+      const top = size ? this.top(e.id, e.buildLeft === 0) : tall ? this.top(e.id, true) : undefined;
       const capped = top !== undefined && BAR_CAP[e.type] !== undefined ? Math.min(top, heightAt(this.map, x, z) + BAR_CAP[e.type]) : top;
       const y = capped !== undefined ? capped + 0.25 : heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0);
       this.v.set(x, y, z).project(camera);
@@ -169,14 +171,15 @@ export class Overlay {
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) continue;
       // A building's bar spans most of its footprint as drawn on screen (a size × size diamond, √2·size wide),
       // so it scales with the building and the zoom; a unit's stays a fixed small bar.
+      // A unit of the Dieux's spans most of its width (twice its radius), never less than the usual small bar.
       let bw = 26;
-      if (size) {
+      if (size || tall) {
         const a = this.a.set(x, 0, z).project(camera);
         const b = this.b.set(x, 0, z).add(this.right).project(camera);
         const perTile = Math.hypot(((b.x - a.x) / 2) * w, ((b.y - a.y) / 2) * h); // pixels per world unit, across
-        bw = Math.max(30, 0.7 * Math.SQRT2 * size * perTile);
+        bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, 0.7 * 2 * (e.def as UnitDef).radius * perTile);
       }
-      const bh = size ? Math.max(3, Math.min(6, bw / 30)) : 3; // thicker on the big ones
+      const bh = size || tall ? Math.max(3, Math.min(6, bw / 30)) : 3; // thicker on the big ones
       const f = Math.max(0, e.hp / e.maxHp);
       // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
       // choice of 2026-11-28). Stacked bars share their outline's edge.
@@ -203,9 +206,9 @@ export class Overlay {
         ctx.fillRect(sx - bw / 2, under, (bw * e.mana) / (mana[0] * FP), mh);
         under += mh + O;
       }
-      if (e.def.kind === 'building' && e.owner === this.player && e.buildLeft === 0 && e.queue.length) {
-        // Our building at work (a unit or a research): how far the first in its queue has come, in amber, and how
-        // many wait behind it (the user's choice of 2026-11-28); read as the panel reads it.
+      if (e.owner === this.player && e.buildLeft === 0 && e.queue.length) {
+        // Our building at work (a unit or a research), or a god summoning: how far the first in its queue has come, in
+        // amber, and how many wait behind it (the user's choice of 2026-11-28); read as the panel reads it.
         const ph = 2;
         const done = Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, world.trainTime(e, e.queue[0]))));
         ctx.fillStyle = 'rgba(0,0,0,0.7)';
