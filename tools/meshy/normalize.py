@@ -2,7 +2,8 @@
 game's forward, scaled to a target height, texture shrunk for the web.
 Usage: Blender -b --factory-startup -P tools/meshy/normalize.py -- in.glb out.glb height [texture_px] [faces]
 With FOOTPRINT=<width> in the environment (buildings), the model is scaled to fit that square footprint,
-and height is only a maximum.
+and height is only a maximum. With SCALE=<factor>, that scale and no other. With AXIS=<lo>,<hi>, centred on the
+vertices between those heights (a trunk) rather than on the box.
 """
 import os
 import sys
@@ -34,11 +35,21 @@ zs = [v.co.z for v in o.data.vertices]
 s = height / (max(zs) - min(zs))
 if os.environ.get("FOOTPRINT"):
     s = min(s, float(os.environ["FOOTPRINT"]) / max(max(xs) - min(xs), max(ys) - min(ys)))
+if os.environ.get("SCALE"):  # a set scale, to match a sibling (the Yggdrasill variants, tools/meshy/ygghybrid.py)
+    s = float(os.environ["SCALE"])
 cx, cy, z0 = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, min(zs)
 for v in o.data.vertices:
     v.co.x = (v.co.x - cx) * s
     v.co.y = (v.co.y - cy) * s
     v.co.z = (v.co.z - z0) * s
+
+if os.environ.get("AXIS"):  # centred on the trunk between these heights, not the box (the uprooted Yggdrasill, its crown leaning)
+    lo, hi = (float(x) for x in os.environ["AXIS"].split(","))
+    band = [v.co for v in o.data.vertices if lo <= v.co.z < hi]
+    ax, ay = sum(c.x for c in band) / len(band), sum(c.y for c in band) / len(band)
+    for v in o.data.vertices:
+        v.co.x -= ax
+        v.co.y -= ay
 
 if faces and len(o.data.polygons) > faces:
     d = o.modifiers.new("decimate", "DECIMATE")
