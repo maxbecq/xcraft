@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.9.223",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "Apollon est refait : nouveau modèle et arc d'or ; il tire en quatre temps et vise le milieu de sa cible, plus bas contre une petite unité proche, plus haut contre une unité volante.",
+          "Seth frappe d'un estoc d'escrimeur visé à la poitrine ; contre une petite unité, le coup s'arrête plus court, la fourche plantée au sol à ses pieds.",
+          "Thor avance sans à-coups et le Nain au repos tient marteau et bouclier contre lui ; un dieu en pause face à des ennemis hors d'atteinte reprend ses invocations au lieu de rester coincé.",
+          "Les Yggdrasill plantés sont centrés sur leur socle, adouci ; le cercle de sélection du Furieux entoure son socle.",
+          "Le corsage de Gaïa porte des guirlandes de lierre brodées, et sa démarche a plus de poids.",
+          "Le Temple et l'Extracteur des Dieux passent en 3D ; le cristal de l'Extracteur respire dans un halo cyan.",
+          "Les barres de vie, d'énergie et de production des dieux sont à leur taille, juste au-dessus de leur tête."
+        ]
+      },
+      {
+        "title": "Z",
+        "lines": [
+          "La Balise de révélation n'éblouit plus : plus de colonne de lumière, des étincelles et un balayage radar plus discrets."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.222",
     "date": "2026-12-04",
     "sections": [
