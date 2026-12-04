@@ -1,18 +1,21 @@
 """Seth (fiche v5, Meshy t2.5): his texture worked in detail, free and local (the user, 04/12).
 The Meshy atlas is cut in many small islands, so every detail is made in 3D (object space) and baked into the atlas
 with Cycles: no seam where an island ends. Baked: ambient occlusion, worn edges (Bevel normal against the true
-normal), hammered facets (Voronoi), fine scratches, linen weave and fur streaks. Each is laid on its own stuff,
-told apart by the texture's colour:
-- the gold armour: hammered, its edges worn bright, grime in its hollows, fine scratches;
-- the white kilt: its folds shaded, a linen weave;
-- the night-blue skin and jackal head: short fur streaks, shading, a cool light on its ridges;
+normal), and the relief of three tileable textures the user painted in ChatGPT (04/12, xcraft-revues/dieux/seth/
+textures: engraved hammered gold, pleated linen, short fur), projected on the three axes (their friezes, pleats and
+fur run level or down the body). Only their relief is kept (luminance over its blur): the colours stay Seth's.
+Each is laid on its own stuff, told apart by the texture's colour:
+- the gold armour: hammered and engraved, its edges worn bright, grime in its hollows (the pale gold shoulder
+  plates engraved more lightly);
+- the white kilt: its folds shaded, fine pleats;
+- the night-blue skin and jackal head: short fur, shading, a cool light on its ridges;
 - the team cloth: its folds shaded only, and kept inside models.ts teamSkin's blue mask;
 - borders: a dark inlay line round every gold part and a bright bevel just inside it.
 No texel leaves or enters the team mask (b - max(1.5 r, g) > 0.02, tools/meshy/teamred.py).
-Usage: Blender -b --factory-startup -P tools/meshy/sethtex.py -- in.glb out.glb
+Usage: Blender -b --factory-startup -P tools/meshy/sethtex.py -- in.glb out.glb TEXTURES_DIR
 The whole chain, from Meshy's model (xcraft-revues/dieux/seth/seth-meshy-brut.glb):
   AXIS=1.6,2.4 blender ... normalize.py -- brut.glb n.glb 3.23 2048; teamred.py n.glb t.glb; sethprep.py t.glb s.glb;
-  sethtex.py s.glb public/models/seth-meshy.glb; SIZE=2048 bash tools/meshy/compress.sh public/models/seth-meshy.glb
+  sethtex.py s.glb public/models/seth-meshy.glb xcraft-revues/dieux/seth/textures; SIZE=2048 bash tools/meshy/compress.sh public/models/seth-meshy.glb
 """
 import sys
 
@@ -20,7 +23,9 @@ import bpy
 import numpy as np
 from bpy_extras.mesh_utils import mesh_linked_uv_islands
 
-src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
+src, dst, tex_dir = sys.argv[sys.argv.index("--") + 1:][:3]
+# Each texture's size on the body (m): a frieze about 10 cm high on the gold, about 3 cm pleats, short fur.
+TILES = {"or": 0.5, "lin": 1.0, "pelage": 0.22}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 sc = bpy.context.scene
@@ -69,30 +74,30 @@ def obj(n, s):
     return mp.outputs[0]
 
 
+def relief(name):
+    """The texture's relief, tiling: its luminance over its own blur (wrapped round, 48 px), about 1."""
+    im = bpy.data.images.load(f"{tex_dir}/seth-{name}.png")
+    w, h = im.size
+    a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., :3] @ np.array([0.3, 0.55, 0.15], dtype=np.float32)
+    fy, fx = np.fft.fftfreq(h)[:, None], np.fft.fftfreq(w)[None, :]
+    low = np.real(np.fft.ifft2(np.fft.fft2(a) * np.exp(-2 * (np.pi * 48) ** 2 * (fx * fx + fy * fy))))
+    k = np.clip(a / np.maximum(low, 1e-3), 0.3, 2.0)
+    out = bpy.data.images.new(f"relief-{name}", w, h, float_buffer=True, alpha=False)
+    out.colorspace_settings.name = "Non-Color"
+    out.pixels[:] = np.dstack([k, k, k, np.ones_like(k)]).ravel()
+    return out
+
+
 def details(n, l):
-    # R: hammered facets (distance to a Voronoi cell's edge); G: fine scratches (thin streaks of a stretched noise,
-    # two directions); B: fur streaks (along the head and limbs, z).
-    vo = n.new("ShaderNodeTexVoronoi")
-    vo.feature = "DISTANCE_TO_EDGE"
-    vo.inputs["Scale"].default_value = 38
-    l.new(obj(n, (1, 1, 1)), vo.inputs["Vector"])
-    sc1, sc2 = n.new("ShaderNodeTexNoise"), n.new("ShaderNodeTexNoise")
-    for s, k in ((sc1, (260, 260, 18)), (sc2, (18, 260, 260))):
-        s.inputs["Scale"].default_value = 1
-        s.inputs["Detail"].default_value = 2
-        l.new(obj(n, k), s.inputs["Vector"])
-    mx = n.new("ShaderNodeMath")
-    mx.operation = "MAXIMUM"
-    l.new(sc1.outputs["Fac"], mx.inputs[0])
-    l.new(sc2.outputs["Fac"], mx.inputs[1])
-    fur = n.new("ShaderNodeTexNoise")
-    fur.inputs["Scale"].default_value = 1
-    fur.inputs["Detail"].default_value = 4
-    l.new(obj(n, (140, 140, 14)), fur.inputs["Vector"])
+    # R, G, B: the relief of the gold, the linen and the fur, each box-projected at its own size.
     cmb = n.new("ShaderNodeCombineColor")
-    l.new(vo.outputs["Distance"], cmb.inputs[0])
-    l.new(mx.outputs[0], cmb.inputs[1])
-    l.new(fur.outputs["Fac"], cmb.inputs[2])
+    for i, name in enumerate(("or", "lin", "pelage")):
+        t = n.new("ShaderNodeTexImage")
+        t.image = relief(name)
+        t.projection = "BOX"
+        t.projection_blend = 0.25
+        l.new(obj(n, (1 / TILES[name],) * 3), t.inputs["Vector"])
+        l.new(t.outputs["Color"], cmb.inputs[i])
     return cmb.outputs[0]
 
 
@@ -168,44 +173,31 @@ def grow_in(m, k):
     return o
 
 
-def blur(a, k):
-    o = np.zeros_like(a)
-    for dy in range(-k, k + 1):
-        for dx in range(-k, k + 1):
-            o += shift(a, dy, dx)
-    return o / (2 * k + 1) ** 2
-
-
 edge = np.clip(shp[..., 0] * 9, 0, 1)
 ao = np.clip(shp[..., 2], 0, 1)
-facet = np.clip(det[..., 0] / 0.06, 0, 1)
-scratch = np.clip((det[..., 1] - 0.66) / 0.08, 0, 1)
-fur = det[..., 2] - 0.5
-lum = c @ np.array([0.3, 0.55, 0.15], dtype=np.float32)
-low = blur(lum, 6)  # broad shading, kept; the fine detail is added over it
+engraved, pleats, fur = det[..., 0], det[..., 1], det[..., 2]
 
 out = c.copy()
-# Gold: hammered facets, edges worn to pale bright gold, grime in the hollows, fine scratches.
+# Gold: hammered and engraved, edges worn to pale bright gold, grime in the hollows.
 G = out[gold]
-G *= (0.86 + 0.14 * facet[gold])[:, None]
+G *= (engraved[gold] ** 0.9)[:, None]
 e = (0.75 * edge[gold])[:, None]
 G = G * (1 - e) + np.array([1.0, 0.9, 0.6]) * np.maximum(G.max(-1, keepdims=True), 0.75) * e
 grime = (0.65 * (1 - ao[gold]) ** 1.3)[:, None]
 G = G * (1 - grime) + G * np.array([0.42, 0.3, 0.16]) * grime
-G += (0.12 * scratch[gold])[:, None] * np.array([1.0, 0.95, 0.8])
 out[gold] = G
-# Kilt: folds shaded warm, a linen weave.
+# Kilt: folds shaded warm, fine pleats.
 K = out[kilt]
 a = ao[kilt][:, None]
 K *= (0.42 + 0.58 * a ** 1.6) * (np.array([1.0, 0.97, 0.9]) * (1 - a) + a)
-K *= (1 + 0.05 * (det[..., 2][kilt] - 0.5) + 0.03 * (scratch[kilt] - 0.3))[:, None]
+K *= (pleats[kilt] ** 0.8)[:, None]
 out[kilt] = K
-# Skin and jackal head: fur streaks, shading, a cool light on the ridges.
+# Skin and jackal head: fur, shading, a cool light on the ridges.
 N = out[navy]
-N *= (0.7 + 0.3 * ao[navy] + 0.3 * fur[navy])[:, None]
+N *= ((0.7 + 0.3 * ao[navy]) * fur[navy] ** 0.5)[:, None]
 N += (0.1 * edge[navy])[:, None] * np.array([0.35, 0.38, 0.6])
 out[navy] = N
-out[rest] *= (0.7 + 0.3 * ao[rest])[:, None]
+out[rest] *= ((0.7 + 0.3 * ao[rest]) * engraved[rest] ** 0.5)[:, None]
 # Team cloth: its folds only.
 out[team] *= (0.78 + 0.22 * ao[team])[:, None]
 # Borders: a dark inlay line round the gold where it meets the skin or the cloth, a bright bevel just inside it.

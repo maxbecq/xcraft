@@ -266,7 +266,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
   // t2.5, his forked sceptre a part of its own (tools/meshy/sethprep.py), as tall as the Blender one; his texture
-  // worked in detail (tools/meshy/sethtex.py: hammered gold, worn edges, inlaid borders, kilt folds, fur), 2048 px as Gaïa's
+  // worked in detail (tools/meshy/sethtex.py: the user's ChatGPT gold, linen and fur reliefs, worn edges, inlaid
+  // borders), 2048 px as Gaïa's
   'seth',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
