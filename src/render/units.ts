@@ -567,6 +567,37 @@ function drift(v: View, w: number, dt: number): void {
   v.model.position.z = oz;
 }
 
+const PART = new Box3();
+const VERT = new Vector3();
+/**
+ * The bounds of a model's solid parts: its meshes only. Its glows and particles (sprites, points) and outlines (lines)
+ * are left out: a god's halo sprite, two tiles over its head, lifted its bars that far (2026-12-04). `precise`: vertex by
+ * vertex, skinned meshes as posed (as Box3.setFromObject does); otherwise each part's own bounds.
+ */
+function solidBounds(model: Object3D, precise: boolean, box: Box3): Box3 {
+  box.makeEmpty();
+  model.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh || !m.geometry) return;
+    const pos = m.geometry.attributes.position;
+    if (precise && pos && !(m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) {
+      for (let i = 0; i < pos.count; i++) box.expandByPoint(m.getVertexPosition(i, VERT).applyMatrix4(m.matrixWorld));
+      return;
+    }
+    // Its own bounds, not its children's (they are counted on their own); an instanced part: all its instances'.
+    const inst = m as unknown as { isInstancedMesh?: boolean; boundingBox: Box3 | null; computeBoundingBox(): void };
+    if (inst.isInstancedMesh) {
+      if (!inst.boundingBox) inst.computeBoundingBox();
+      PART.copy(inst.boundingBox!);
+    } else {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      PART.copy(m.geometry.boundingBox!);
+    }
+    box.union(PART.applyMatrix4(m.matrixWorld));
+  });
+  return box;
+}
+
 export class EntityRenderer {
   /**
    * Whether a ground point (tiles) is in view or near it: off screen, skeletons wait. Animating every unit of the
@@ -743,13 +774,18 @@ export class EntityRenderer {
     const v = this.views.get(id);
     if (!v) return undefined;
     let h = v.model.userData.top as number | undefined;
+    // A unit's pose changes (a god materialising, rising from the ground, was caught at four times its height and its
+    // bar kept up there, 2026-12-04): measured again once a second. A building's, once built, for good.
+    const unit = DEFS[v.type]?.kind === 'unit';
+    const now = performance.now();
+    if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000) h = undefined;
     if (h === undefined) {
       v.root.updateWorldMatrix(true, true);
       // Kept once built only: a building site's model is still rising (kept then, the bar stayed at its foot). Until
       // then it is asked for every frame its bar shows: from each part's bounds, not vertex by vertex (that was most
       // of the overlay's time, 6 ms a frame with a few sites up).
-      h = TOP.setFromObject(v.model, built).max.y - v.root.position.y;
-      if (built) v.model.userData.top = h;
+      h = solidBounds(v.model, built, TOP).max.y - v.root.position.y;
+      if (built) (v.model.userData.top = h), (v.model.userData.topAt = now);
     }
     return v.root.position.y + h;
   }
