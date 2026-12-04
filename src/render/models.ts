@@ -607,20 +607,47 @@ const EGG_R = 0.36, EGG_Y = -0.32;
  * is pale, above her forest, a share of its own colour given back as light, more towards the outline, and the sun's
  * shading softened; with the halo round it (gaia.ts) it reads as a veil with light in it.
  */
+/**
+ * A light weave over Gaïa's bodice (the user 04/12: "une légère décoration translucide, comme de petits motifs tissés"):
+ * two sets of threads crossing on the diagonal, over and under in turn, a knot in each diamond, as light let through
+ * the cloth. Only on the pale bodice between her sash (2.4 of 3.5) and her shoulders, not her arms (|x| past 0.29);
+ * WEAVE_N diamonds round her, so the pattern closes at her back; faded out where it would shimmer (seen from afar).
+ */
+const WEAVE_N = 44, WEAVE_H = 0.045;
+const WEAVE_GLSL = `
+      float wBody = pale * smoothstep(2.4, 2.47, vPale.y) * (1.0 - smoothstep(2.82, 2.9, vPale.y)) * (1.0 - smoothstep(0.25, 0.29, abs(vPale.x)));
+      vec2 wq = vec2(atan(vPale.x, vPale.z) * ${(WEAVE_N / (2 * Math.PI)).toFixed(4)}, vPale.y / ${WEAVE_H.toFixed(3)});
+      wq = vec2(wq.x + wq.y, wq.x - wq.y) * 0.5;
+      vec2 wAa = fwidth(wq) * 1.5 + 1e-4;
+      vec2 wd = abs(fract(wq) - 0.5);
+      // a thread along each whole line of the lattice, a knot at each diamond's middle
+      // each thread swells between crossings and thins where it dives under the other, as a woven one
+      float wA = (1.0 - smoothstep(0.0, 0.07 + wAa.x, 0.5 - wd.x)) * (0.6 - 0.4 * cos(6.2832 * wq.y));
+      float wB = (1.0 - smoothstep(0.0, 0.07 + wAa.y, 0.5 - wd.y)) * (0.6 - 0.4 * cos(6.2832 * wq.x));
+      // over and under: at each crossing the thread beneath goes into shade
+      float wOver = mod(floor(wq.x + 0.5) + floor(wq.y + 0.5), 2.0);
+      float wCross = wA * wB;
+      float wThread = max(wA * mix(1.0, 0.35, wCross * wOver), wB * mix(1.0, 0.35, wCross * (1.0 - wOver)));
+      float wKnot = (1.0 - smoothstep(0.035, 0.035 + max(wAa.x, wAa.y), length(wd))) * 0.6;
+      float weave = max(wThread, wKnot) * wBody * (1.0 - smoothstep(0.25, 0.5, max(wAa.x, wAa.y)));
+      totalEmissiveRadiance += vec3(0.85, 1.0, 0.88) * weave * 0.16;
+      diffuseColor.rgb *= 1.0 - 0.05 * wBody * (1.0 - smoothstep(0.25, 0.5, max(wAa.x, wAa.y))) * (1.0 - max(wThread, wKnot));`;
+
 function paleGlow(m: MeshStandardMaterial): void {
   if (m.userData.pale) return;
   m.userData.pale = true;
   const compile = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     compile.call(m, shader, r);
-    shader.vertexShader = `varying float vPaleY;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vPaleY = position.y;`);
-    shader.fragmentShader = `varying float vPaleY;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    shader.vertexShader = `varying vec3 vPale;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPale = position;`);
+    shader.fragmentShader = `varying vec3 vPale;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       float paleMax = max(paint.r, max(paint.g, paint.b));
-      float pale = smoothstep(0.28, 0.42, paleMax) * smoothstep(0.4, 0.55, min(paint.r, min(paint.g, paint.b)) / max(paleMax, 1e-3)) * smoothstep(1.0, 1.3, vPaleY);
+      float pale = smoothstep(0.28, 0.42, paleMax) * smoothstep(0.4, 0.55, min(paint.r, min(paint.g, paint.b)) / max(paleMax, 1e-3)) * smoothstep(1.0, 1.3, vPale.y);
       float paleRim = 1.0 - abs(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0)));
       totalEmissiveRadiance += paint * vec3(0.92, 1.0, 0.9) * pale * (0.16 + 0.42 * paleRim * paleRim);
-      diffuseColor.rgb *= 1.0 - 0.18 * pale;`);
+      diffuseColor.rgb *= 1.0 - 0.18 * pale;
+      ${WEAVE_GLSL}`);
   };
   const key = m.customProgramCacheKey.bind(m);
   m.customProgramCacheKey = () => `pale-${key()}`;

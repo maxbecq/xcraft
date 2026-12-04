@@ -132,6 +132,11 @@ export interface RigSpec {
    * place trailing the sim's on a damped spring this stiff (units.ts drift), its sway growing with its speed.
    */
   inertia?: number;
+  /** How fast it turns to its way (radians a second; units.ts TURN_SPEED else): a slow one sweeps wide through its turns
+   * (Gaïa, the user 04/12). Render only. */
+  turn?: number;
+  /** How far its body may trail its place (tiles; units.ts DRIFT_MAX else): a big one swings wider. */
+  lag?: number;
   /**
    * float: a skirt that rests on the ground (Gaïa's forest, 03/12): it never dips nor tilts, so its edge stays on the
    * ground; only the body above the waist breathes and leans into its way.
@@ -166,8 +171,8 @@ export const RIGS: Record<string, RigSpec> = {
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
   // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
   // torso past |x| 0.38; her hands hang low beside the bell, so the arms are cut above it (hip 2.0) and only their upper
-  // part sways.
-  gaia: { kind: 'float', hip: 2.0, arms: [0.38, 2.8], armBack: -0.15, rooted: true },
+  // part sways. Weighty (the user 04/12): she gathers way, halts and sweeps through her turns slowly (inertia, turn, lag).
+  gaia: { kind: 'float', hip: 2.0, arms: [0.38, 2.8], armBack: -0.15, rooted: true, inertia: 1.6, turn: 2.2, lag: 1.1 },
   // Their troops.
   // The marble and gold Nain (2026-11-29, recherches-visuelles/dieux/concepts/nain-marbre): shield on arm 0 (+x),
   // hammer on arm 1.
