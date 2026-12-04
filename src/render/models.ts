@@ -1486,6 +1486,13 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'gaia' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(paleGlow);
+            // Seth's sceptre, polished gold (tools/meshy/sethprep.py): the sky's reflections on it, and its own gold lit
+            // a little from within, or bare metal under a dark sky reads brown, not shining (the user, 04/12).
+            if (type === 'seth' && o instanceof Mesh && o.material.name === 'sceptre') {
+              const m = o.material as MeshStandardMaterial;
+              Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveMap: m.map, emissiveIntensity: 0.45 });
+              m.emissive.setRGB(1, 0.85, 0.55);
+            }
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));

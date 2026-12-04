@@ -1488,6 +1488,7 @@ export class EntityRenderer {
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
+        if (e.type === 'seth' && v.rig) sethEyes(v); // after the blow's pose: they follow his head through it
         if (e.type === 'elementaire') fireHalo(v, now);
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
@@ -2197,7 +2198,6 @@ export class EntityRenderer {
       if (e.type === 'gaia') {
         this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
       }
-      if (e.type === 'seth') sethEyes(v);
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
       // frame). Only where: it stays level on the skull, as the bone's lean stood it on end when the Roi walked or struck.
@@ -2475,6 +2475,7 @@ export class EntityRenderer {
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
+    if (s.lunge && !k) r.hips.position.z = 0; // nothing else sets it on a rig without a pivot
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < lag + STRIKE_HOLD_MS ? 0 : 1);
@@ -2489,8 +2490,18 @@ export class EntityRenderer {
     });
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * Math.min(1, Math.abs(k) * 2);
     const side = s.alternate && blow % 2 ? -1 : 1;
-    r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
+    r.torso.rotation.x = k < 0 ? k * (s.leanBack ?? s.lean * 0.5) : k * s.lean;
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
+    if (s.hipTwist) r.hips.rotation.y = side * (k < 0 ? -k : -k * 0.6) * s.hipTwist;
+    if (s.lunge) {
+      // Forward on the impact, back a third of it on the wind-up, lowered into the lunge.
+      r.hips.position.z = (k < 0 ? k / 3 : k) * s.lunge;
+      r.hips.position.y -= Math.max(0, k) * s.lunge * 0.3;
+      const stride = Math.max(0, k) * 0.45;
+      r.legs[1]?.rotation.set(-stride, 0, 0);
+      r.legs[0]?.rotation.set(stride * 0.6, 0, 0);
+      if (r.shins[0]) r.shins[0].rotation.x = stride * 0.5;
+    }
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
     if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
@@ -3025,47 +3036,75 @@ const CROWN_SIZE = 1.2;
 const CROWN_LEVEL = new Quaternion();
 const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
 const CROWN_M = new Matrix4();
-/** Seth's eyes (model frame, at rest; tools/meshy/sethprep.py's model), just out of their sockets. */
-const SETH_EYES: [number, number, number][] = [[0.084, 2.82, 0.327], [0.186, 2.816, 0.213]];
-let eyeMaterial: SpriteMaterial | undefined;
 /**
- * Seth's eyes glow yellow, whatever his side (the user, 04/12): a small sharp glow on each, carried by the bone his head
- * is skinned to, so it follows his head as he walks and strikes.
+ * Seth's eyes (model frame, at rest, on tools/meshy/sethprep.py's model): where each sits on its socket, the way it
+ * faces, and its slit, from the inner corner to the outer one (raised towards the ears, as a jackal's).
+ */
+const SETH_EYES: [number, number, number][][] = [
+  [[-0.0896, 2.82, 0.2617], [-0.4434, -0.191, 0.8758], [-0.8595, 0.3677, -0.355]],
+  [[0.0567, 2.8221, 0.2521], [0.4434, -0.191, 0.8758], [0.8595, 0.3677, -0.355]],
+];
+let eyeGeometry: [BufferGeometry, BufferGeometry] | undefined;
+let eyeMaterials: [MeshBasicMaterial, MeshBasicMaterial] | undefined;
+/** Both eyes' almond, `grow` times its size: a thin lens along each slit, just off the skin. */
+function eyeLens(grow: number, lift: number): BufferGeometry {
+  const pos: number[] = [];
+  const index: number[] = [];
+  const N = 12;
+  const [L, H] = [0.075 * (1 + (grow - 1) * 0.35), 0.009 * grow];
+  for (const [c, n, slit] of SETH_EYES) {
+    const [C, Nn, S] = [new Vector3(...c), new Vector3(...n).normalize(), new Vector3(...slit).normalize()];
+    const up = new Vector3().crossVectors(Nn, S).normalize();
+    if (up.y < 0) up.negate();
+    const base = pos.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const u = (i / N - 0.5) * L;
+      const h = H * Math.pow(Math.max(0, 1 - (2 * u / L) ** 2), 0.8);
+      for (const sign of [1, -1]) {
+        const p = C.clone().addScaledVector(Nn, lift).addScaledVector(S, u).addScaledVector(up, sign * h);
+        pos.push(p.x, p.y, p.z);
+      }
+      if (i < N) index.push(base + 2 * i, base + 2 * i + 1, base + 2 * i + 2, base + 2 * i + 1, base + 2 * i + 3, base + 2 * i + 2);
+    }
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(index);
+  SHARED.add(g);
+  return g;
+}
+/**
+ * Seth's eyes glow yellow, whatever his side (the user, 04/12): a thin almond along each slit, no ball of light over
+ * them; carried whole by the bone his head is skinned to, so they follow it as he walks and strikes.
  */
 function sethEyes(v: View): void {
   const r = v.rig!;
   const bone = r.neck ?? r.torso;
-  let eyes = v.model.userData.eyes as Sprite[] | undefined;
-  let skin: SkinnedMesh | undefined;
-  v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.name === 'seth' && (skin = o)));
-  const i = skin ? skin.skeleton.bones.indexOf(bone as never) : -1;
-  if (!skin || i < 0) return;
+  let eyes = v.model.userData.eyes as Group | undefined;
   if (!eyes) {
-    if (!eyeMaterial) {
-      const c = document.createElement('canvas');
-      c.width = c.height = 32;
-      const g = c.getContext('2d')!;
-      const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-      grad.addColorStop(0, 'rgba(255,250,210,1)');
-      grad.addColorStop(0.3, 'rgba(255,215,60,0.95)');
-      grad.addColorStop(0.6, 'rgba(255,190,20,0.25)');
-      grad.addColorStop(1, 'rgba(255,170,0,0)');
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 32, 32);
-      eyeMaterial = new SpriteMaterial({ map: new CanvasTexture(c), color: 0xffd23a, blending: AdditiveBlending, depthWrite: false, transparent: true });
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.name === 'seth' && (skin = o)));
+    const i = skin ? skin.skeleton.bones.indexOf(bone as never) : -1;
+    if (!skin || i < 0) return;
+    eyeGeometry ??= [eyeLens(1, 0.004), eyeLens(1.8, 0.006)];
+    eyeMaterials ??= [
+      new MeshBasicMaterial({ color: 0xffe066, toneMapped: false, side: DoubleSide }), // the right eye, a mirror, winds the other way
+      new MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide }),
+    ];
+    eyes = v.model.userData.eyes = new Group();
+    eyes.matrixAutoUpdate = false;
+    eyes.userData.inverse = skin.skeleton.boneInverses[i];
+    for (const k of [0, 1]) {
+      const m = new Mesh(eyeGeometry[k], eyeMaterials[k]);
+      m.userData.noPick = true;
+      m.raycast = () => {};
+      eyes.add(m);
     }
-    eyes = v.model.userData.eyes = SETH_EYES.map(() => {
-      const s = new Sprite(eyeMaterial);
-      SHARED.add(s.geometry); // three's one sprite quad: freeing a view must not dispose it
-      s.scale.setScalar(0.13);
-      s.userData.noPick = true;
-      s.raycast = () => {};
-      skin!.add(s);
-      return s;
-    });
+    skin.add(eyes);
   }
-  // In the skinned mesh's frame, where its vertices are (followTip).
-  eyes.forEach((s, k) => s.position.set(...SETH_EYES[k]).applyMatrix4(skin!.skeleton.boneInverses[i]).applyMatrix4(bone.matrixWorld));
+  // In the skinned mesh's frame, where its vertices are: the bone's move from the rest pose (followTip).
+  eyes.matrix.multiplyMatrices(bone.matrixWorld, eyes.userData.inverse as Matrix4);
+  eyes.matrixWorldNeedsUpdate = true;
 }
 const CROWN_P = new Vector3();
 
@@ -3285,7 +3324,10 @@ function fireHalo(v: View, now: number): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number }
+/** `lunge`: the hips driven forward this far on the impact (drawn back a third of it on the wind-up), the right leg
+ * stepping ahead and the left pushing back; `hipTwist`: the hips turned with the chest, less; `leanBack`: the chest
+ * drawn back this much on the wind-up (else half of `lean`). */
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; lunge?: number; hipTwist?: number; leanBack?: number }
 const STRIKES: Record<string, Strike> = {
   // The double axe, whole on arm 1, raised over the head and brought down hard on the foe (out < 0: the arm in, the
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
@@ -3294,8 +3336,10 @@ const STRIKES: Record<string, Strike> = {
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
-  // Seth drives his sceptre's fork at the foe: drawn back, then thrust forward, level, the chest behind it.
-  seth: { arms: [1], up: 0.5, down: -1.4, lean: 0.35, twist: 0.5 },
+  // Seth drives his sceptre's fork at the foe from his whole body (the user, 04/12: "Elle doit davantage engager son
+  // corps"): chest and shoulders drawn back and turned away, the pike drawn back with them; then the hips and chest
+  // swung round, a lunge onto the right foot, the pike thrust level at the foe; back after.
+  seth: { arms: [1], up: 0.85, down: -1.5, lean: 0.4, twist: 0.55, lunge: 0.32, hipTwist: 0.28, leanBack: 0.35 },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
   // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then

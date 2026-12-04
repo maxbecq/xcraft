@@ -31,7 +31,8 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 sc = bpy.context.scene
 objs = [o for o in sc.objects if o.type == "MESH"]
-skin = objs[0].data.materials[0]
+skin = next(m for o in objs for m in o.data.materials if m.name == "meshy")
+own = {o.name: o.data.materials[0] for o in objs}  # the sceptre has its own (sethprep.py)
 img = next(n.image for n in skin.node_tree.nodes if n.type == "TEX_IMAGE")
 W, H = img.size
 sc.render.engine = "CYCLES"
@@ -62,7 +63,7 @@ def bake(build):
     bpy.ops.object.bake(type="EMIT")
     a = np.array(out.pixels[:], dtype=np.float32).reshape(H, W, 4)[..., :3].copy()
     for o in objs:
-        o.data.materials[0] = skin
+        o.data.materials[0] = own[o.name]
     return a
 
 
