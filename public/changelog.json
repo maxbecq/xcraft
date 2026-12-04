@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.9.225",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "On sélectionne un dieu en cliquant à ses pieds : le haut de son corps laisse passer le clic vers le bâtiment derrière, et une unité ou un bâtiment sous le curseur passe avant lui (les Esprits autour de Gaïa se sélectionnent).",
+          "Le cercle de sélection et les barres suivent le corps de Gaïa, du Fantôme et des Élémentaires quand ils glissent, et celui de Thor quand il recule pour frapper.",
+          "Plus d'icône d'état au-dessus de la tête des dieux : la barre de production suffit.",
+          "Les bâtiments Dieux en chantier sortent du sol comme l'Yggdrasill, sans cube en fil de fer ni gonflement.",
+          "Les boutons de la Porte d'Asgard, de la Branche, du Protecteur et du Furieux montrent leurs nouveaux modèles."
+        ]
+      },
+      {
+        "title": "Mobile",
+        "lines": [
+          "Les compteurs de minerai, d'énergie et d'habitation sont de nouveau alignés à droite en haut de l'écran."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.224",
     "date": "2026-12-04",
     "sections": [
