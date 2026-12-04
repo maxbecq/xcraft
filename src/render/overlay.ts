@@ -90,6 +90,8 @@ export class Overlay {
 
   /** Where a building's model tops out in the world (set by the game from the entity renderer); undefined: not drawn yet. */
   top: (id: number, built: boolean) => number | undefined = () => undefined;
+  /** How far a body stands off its place (Thor striking: units.ts shift): its bar goes with it. */
+  shift: (id: number) => [number, number] = () => [0, 0];
 
   /** Style c: a row of round badges above each unit under a lasting effect, its pictogram on its colour. */
   private badges(world: World, camera: Camera, sees: (e: Entity) => boolean, alpha: number, w: number, h: number): void {
@@ -156,8 +158,9 @@ export class Overlay {
       if (!off && !this.showAll && !selected.has(e.id) && e.hp >= e.maxHp && e.shield >= e.maxShield) continue;
       if (!sees(e)) continue;
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;
-      const x = (e.px + (e.x - e.px) * alpha) / FP;
-      const z = (e.py + (e.y - e.py) * alpha) / FP;
+      const [ox, oz] = this.shift(e.id);
+      const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
+      const z = (e.py + (e.y - e.py) * alpha) / FP + oz;
       // A building's bar sits just above its model's real top (a tower is far taller than its footprint says); so does
       // a unit of the Dieux, whose models stand two to four tiles tall (its bar was in the middle of its body).
       const tall = !size && (e.def as UnitDef).faction === 'dieux';

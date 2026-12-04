@@ -425,6 +425,7 @@ const overlay = new Overlay(map);
 const orderMarks = new OrderMarks(scene, map);
 const marks = new Marks(scene, map, FX_STYLE);
 overlay.top = (id, built) => units.top(id, built);
+overlay.shift = (id) => units.shift(id);
 hud.top = overlay.top;
 // The touch interface shares the experimental one's bubble, production list and build tree (hud-alt.ts).
 hud.alt = input.alt = SCROLL.alt || TOUCH;

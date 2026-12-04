@@ -789,6 +789,12 @@ export class EntityRenderer {
     return this.views.get(id)?.model.getObjectByName('zarm_0_weld')?.getWorldPosition(new Vector3());
   }
 
+  /** How far Thor's body stands off his place to strike (standOff, world tiles): his ring and bar go with it. */
+  shift(id: number): [number, number] {
+    const v = this.views.get(id);
+    return v?.type === 'thor' ? [v.model.position.x, v.model.position.z] : [0, 0];
+  }
+
   top(id: number, built = true): number | undefined {
     const v = this.views.get(id);
     if (!v) return undefined;
@@ -1535,7 +1541,13 @@ export class EntityRenderer {
           thread.scale.y = h;
           (thread.material as MeshBasicMaterial).opacity = 0.25 * (v.ring.userData.core as MeshBasicMaterial).opacity;
           (v.ring.userData.spot as Mesh).position.y = 0.06 - h;
-        } else this.drape(v.ring, x, z, v.root.position.y);
+        } else {
+          // Thor's ring goes with him as he stands back to strike (standOff): his body leaves his place, not his blow.
+          const [ox, oz] = this.shift(e.id);
+          v.ring.position.x = ox;
+          v.ring.position.z = oz;
+          this.drape(v.ring, x + ox, z + oz, v.root.position.y);
+        }
       }
       if (e.def.kind === 'unit') {
         v.model.rotation.y = v.heading;
