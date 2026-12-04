@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
+import { isGod } from './godstate';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { type GameMap, heightAt } from '../map';
@@ -397,6 +398,48 @@ function toMist(root: Object3D): Material[] {
   });
   return out;
 }
+
+/** A god's death (the user, 04/12: a light exploding inwards, ~1.5 s): it freezes and whitens to gold over GOD_GOLD_S,
+ * then its body dissolves from its edges in to its chest by GOD_GONE_S; render/effects.ts godFall draws the light that
+ * gathers there, the spark and the shock wave. */
+const GOD_GOLD_S = 0.22;
+const GOD_GONE_S = 1.0;
+type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; reach: number };
+/** Its own materials (the living ones are shared by every unit of a team), turning white-gold by `gold` and cut away
+ * beyond `edge` (world units) of `centre`, the cut ragged and glowing. A material whose shader has no skinning chunk (a
+ * hand-made one) only turns to gold, and goes with the rest at the end. */
+export function toLight(root: Object3D, centre: Vector3, reach: number): GodLight {
+  const light: GodLight = { mats: [], gold: { value: 0 }, edge: { value: reach }, centre: { value: centre }, reach };
+  root.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    o.castShadow = false; // a shadow would stay whole as the body goes
+    const lit = (m: Material): Material => {
+      const c = m.clone();
+      c.onBeforeCompile = (shader, r) => {
+        m.onBeforeCompile.call(c, shader, r);
+        Object.assign(shader.uniforms, { godGold: light.gold, godEdge: light.edge, godCentre: light.centre });
+        const cut = shader.vertexShader.includes('#include <skinning_vertex>');
+        if (cut) {
+          shader.vertexShader = `varying vec3 vGodW;\n${shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvGodW = (modelMatrix * vec4(transformed, 1.0)).xyz;')}`;
+        }
+        shader.fragmentShader = `uniform float godGold;\nuniform float godEdge;\nuniform vec3 godCentre;\n${cut ? 'varying vec3 vGodW;\n' : ''}${shader.fragmentShader.replace(
+          /}\s*$/,
+          `gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.78, 0.4) * (0.75 + 0.5 * dot(gl_FragColor.rgb, vec3(0.33))), godGold * 0.75);
+${cut ? `float godN = fract(sin(dot(floor(vGodW * 9.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+float godD = distance(vGodW, godCentre) + godN * 0.3;
+if (godD > godEdge) discard;
+gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.6, 1.3, 0.7), smoothstep(godEdge - 0.18, godEdge, godD));` : ''}
+}`,
+        )}`;
+      };
+      c.customProgramCacheKey = () => `${m.customProgramCacheKey()}godlight`;
+      light.mats.push(c);
+      return c;
+    };
+    o.material = Array.isArray(o.material) ? o.material.map(lit) : lit(o.material);
+  });
+  return light;
+}
 /**
  * The Walkyrie throws her spear (the user, 04/12: "elle doit lancer sa lance qui se transforme en projectile"): the
  * one in her hand (the mesh `lance`, tools/meshy/lineprop.py) goes as the shot leaves, the thrown one flies
@@ -535,7 +578,9 @@ export class EntityRenderer {
   private readonly views = new Map<number, View>();
   /** Thor's hammer head striking the ground (world): main.ts lays the impact there (render/effects.ts thorImpact). */
   onHammer?: (at: Vector3) => void;
-  private dying: { v: View; age: number; side: number; mist?: Material[] }[] = [];
+  /** A god dying (render/effects.ts godFall): where its chest is, and how tall it stands. */
+  onGodFall?: (chest: Vector3, height: number) => void;
+  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
@@ -945,6 +990,10 @@ export class EntityRenderer {
   rootsOf(faction: string): Object3D[] {
     return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === faction).map((v) => v.root);
   }
+  /** The warm-up's (render/prewarm.ts): the gods' roots, to compile their death's light (toLight) before the match. */
+  godRoots(): Object3D[] {
+    return [...this.views.values()].filter((v) => v.unit && isGod(DEFS[v.type])).map((v) => v.root);
+  }
   ghostAll(): void {
     for (const v of this.views.values()) if (!v.unit && !v.ghost) toGhost(v);
   }
@@ -983,6 +1032,22 @@ export class EntityRenderer {
         } else if (v.unit && v.root.visible) {
           // Out of the fight at once: no ring, a quick fall (a quarter of a second), a dark corpse and a burst.
           v.ring.visible = false;
+          if (isGod(DEFS[v.type])) {
+            // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
+            unflash(v);
+            unxray(v.model);
+            v.root.updateMatrixWorld(true);
+            // Its body only: not the glows round it (the halo behind its head lifted the chest to its brow).
+            const box = new Box3();
+            v.model.traverse((o) => o instanceof Mesh && o.castShadow && box.expandByObject(o));
+            if (box.isEmpty()) box.setFromObject(v.model);
+            const h = box.max.y - box.min.y;
+            const chest = box.getCenter(new Vector3()).setY(box.min.y + h * 0.6);
+            const light = toLight(v.model, chest, Math.max(h, box.max.x - box.min.x, box.max.z - box.min.z) * 0.7);
+            this.onGodFall?.(chest.clone(), h);
+            this.dying.push({ v, age: 0, side: 0, light });
+            continue;
+          }
           const die = v.clips?.get(CLIP.die);
           if (v.mixer && die) {
             v.mixer.stopAllAction();
@@ -1050,6 +1115,17 @@ export class EntityRenderer {
     });
     this.dying = this.dying.filter((d) => {
       d.age += dt;
+      if (d.light) {
+        const l = d.light;
+        l.gold.value = Math.min(1, d.age / GOD_GOLD_S);
+        const k = Math.max(0, Math.min(1, (d.age - GOD_GOLD_S) / (GOD_GONE_S - GOD_GOLD_S)));
+        l.edge.value = l.reach * (1 - k * k) - 0.3 * k; // slow at first, then quicker as it closes on the chest
+        if (d.age < GOD_GONE_S) return true;
+        this.scene.remove(d.v.root);
+        l.mats.forEach((m) => m.dispose());
+        this.release(d.v);
+        return false;
+      }
       if (d.mist) {
         // Thinned into mist where it stood: it swells, lifts a little and fades, and nothing is left on the ground.
         const e = Math.min(1, d.age / EVAPORATE_S);

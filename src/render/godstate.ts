@@ -19,8 +19,7 @@ const CAST_SHOWN = 1.5;
  * (a queue at the god: summoning, a level, or a building it raises), then an attack. Isis's Soin counts as a spell.
  */
 export function godState(world: World, e: Entity): GodState | null {
-  const d = e.def as UnitDef;
-  if (d.kind !== 'unit' || !d.unique || d.faction !== 'dieux' || !d.levels || e.hp <= 0) return null;
+  if (!isGod(e.def) || e.hp <= 0) return null;
   const o = e.order;
   if (o?.kind === 'cast' || o?.kind === 'heal') return 'sort';
   for (const [name, ready] of Object.entries(e.spellCd)) {
@@ -73,4 +72,10 @@ export function drawGodState(ctx: CanvasRenderingContext2D, state: GodState, x: 
     ctx.fill(p);
   }
   ctx.restore();
+}
+
+/** A god of the Dieux (their heroes): one per player, with its levels. Not their summoned units. */
+export function isGod(def: unknown): boolean {
+  const d = def as UnitDef | undefined;
+  return !!d && d.kind === 'unit' && !!d.unique && d.faction === 'dieux' && !!d.levels;
 }

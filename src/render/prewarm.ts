@@ -6,7 +6,10 @@ import { type Entity, World } from '../sim/world';
 import type { Effects } from './effects';
 import type { Post } from './post';
 import { stableShadowDepth } from './shadowdepth';
-import { burstSamples, EntityRenderer } from './units';
+import { burstSamples, EntityRenderer, toLight } from './units';
+
+/** The gods' death-light copies compiled in the warm-up, kept so their programs stay. */
+const GOD_LIGHT_KEEP: Material[] = [];
 import { hitTint } from './views';
 import { drawXray } from './xray';
 
@@ -177,6 +180,22 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
       renderer.shadowMap.needsUpdate = true;
       renderer.render(scene, rig.camera);
       for (const [o, mat] of whole) o.material = mat;
+    }
+    if (m.stop?.()) return;
+    // Once more with every god turned to light, as when one dies (units.ts toLight): its own programs, which the first
+    // god to fall compiled in play, a second's freeze just as its death began. The copies are kept: freeing them would
+    // free their programs.
+    const gods: [Mesh, Material | Material[], boolean][] = [];
+    for (const root of shapes.godRoots())
+      root.traverse((o) => void (o instanceof Mesh && gods.push([o, o.material, o.castShadow])));
+    if (gods.length) {
+      for (const root of shapes.godRoots()) GOD_LIGHT_KEEP.push(...toLight(root, new Vector3(), 1).mats);
+      if (m.stop?.()) return;
+      renderer.render(scene, rig.camera);
+      for (const [o, mat, cast] of gods) {
+        o.material = mat;
+        o.castShadow = cast;
+      }
     }
     if (m.stop?.()) return;
     // And with every building as the grey ghost an enemy's turns into once out of sight (views.ts): compiled when the
