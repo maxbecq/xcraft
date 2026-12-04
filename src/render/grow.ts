@@ -1,4 +1,4 @@
-import { DoubleSide, Vector3, type Material, type Mesh, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { AdditiveBlending, DoubleSide, Vector3, type Material, type Mesh, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { owned } from './models';
 
 /**
@@ -8,6 +8,8 @@ import { owned } from './models';
  * axis, so the trunk comes first and a branch further out comes later; a warm line of sap at the front. The leaves
  * (leaves.ts cards, their `aCentre`) follow with their own front. Any model with leaf cards takes it (Branche,
  * Protecteur, Furieux): the measures come from the model. Materials are this view's own copies, given back at the end.
+ * The other Dieux buildings appear the same way, without leaves, the wood's front taking the whole build (the user,
+ * 04/12: no wireframe cube, no swelling).
  */
 export interface Growing {
   base: { value: Vector3 };
@@ -29,8 +31,11 @@ const OPEN = 0.6;
 
 const ALONG = `float growAlong(vec3 w) { return w.y - uGrowBase.y + ${REACH.toFixed(2)} * length(w.xz - uGrowBase.xz); }`;
 
-/** A model effect (pollen, a halo): hidden until built. */
-const isEffect = (o: Object3D) => !!((o as Mesh).material as { isShaderMaterial?: boolean } | undefined)?.isShaderMaterial;
+/** A model effect (pollen, a halo, a vortex, sparks, a glow card): hidden until built. */
+const isEffect = (o: Object3D) => {
+  const m = (o as Mesh).material as { isShaderMaterial?: boolean; blending?: number } | undefined;
+  return !!m && (!!m.isShaderMaterial || m.blending === AdditiveBlending || !(o as Mesh).isMesh);
+};
 
 /** The wood, cut at the front, with the sap's warm line just under it. */
 function wood(m: Material, g: Growing): Material {
@@ -81,7 +86,7 @@ export function grow(body: Object3D, root: Object3D): Growing {
   const along = (p: Vector3) => p.y - g.base.value.y + REACH * Math.hypot(p.x - g.base.value.x, p.z - g.base.value.z);
   const meshes: Mesh[] = [];
   body.traverse((o) => {
-    if (!(o as Mesh).isMesh) return;
+    if (!(o as Mesh).material) return;
     if (isEffect(o)) {
       if (o.visible) g.hidden.push(o);
     } else meshes.push(o as Mesh);
@@ -111,10 +116,11 @@ export function grow(body: Object3D, root: Object3D): Growing {
 /** One frame at build progress p (0..1). */
 export function growStep(g: Growing, p: number, root: Object3D): void {
   root.getWorldPosition(g.base.value);
-  const w = Math.min(1, p / WOOD);
+  const share = Number.isFinite(g.leafFrom) ? WOOD : 1; // no leaves: the wood takes the whole build
+  const w = Math.min(1, p / share);
   g.wood.value = (g.span + 0.05) * (1 - (1 - w) * (1 - w)); // fast out of the ground, slower as it spreads
   // When the wood's front reaches the nearest clump (inverse of the wood's curve above).
-  const from = WOOD * (1 - Math.sqrt(Math.max(0, 1 - g.leafFrom / (g.span + 0.05))));
+  const from = share * (1 - Math.sqrt(Math.max(0, 1 - g.leafFrom / (g.span + 0.05))));
   const l = Math.max(0, (p - from) / (1 - from));
   g.leaf.value = l > 0 ? g.leafFrom + (g.leafTo + OPEN - g.leafFrom) * l : -1e3;
 }
