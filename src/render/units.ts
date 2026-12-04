@@ -2197,6 +2197,7 @@ export class EntityRenderer {
       if (e.type === 'gaia') {
         this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
       }
+      if (e.type === 'seth') sethEyes(v);
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
       // frame). Only where: it stays level on the skull, as the bone's lean stood it on end when the Roi walked or struck.
@@ -3024,6 +3025,48 @@ const CROWN_SIZE = 1.2;
 const CROWN_LEVEL = new Quaternion();
 const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
 const CROWN_M = new Matrix4();
+/** Seth's eyes (model frame, at rest; tools/meshy/sethprep.py's model), just out of their sockets. */
+const SETH_EYES: [number, number, number][] = [[0.084, 2.82, 0.327], [0.186, 2.816, 0.213]];
+let eyeMaterial: SpriteMaterial | undefined;
+/**
+ * Seth's eyes glow yellow, whatever his side (the user, 04/12): a small sharp glow on each, carried by the bone his head
+ * is skinned to, so it follows his head as he walks and strikes.
+ */
+function sethEyes(v: View): void {
+  const r = v.rig!;
+  const bone = r.neck ?? r.torso;
+  let eyes = v.model.userData.eyes as Sprite[] | undefined;
+  let skin: SkinnedMesh | undefined;
+  v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.name === 'seth' && (skin = o)));
+  const i = skin ? skin.skeleton.bones.indexOf(bone as never) : -1;
+  if (!skin || i < 0) return;
+  if (!eyes) {
+    if (!eyeMaterial) {
+      const c = document.createElement('canvas');
+      c.width = c.height = 32;
+      const g = c.getContext('2d')!;
+      const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      grad.addColorStop(0, 'rgba(255,250,210,1)');
+      grad.addColorStop(0.3, 'rgba(255,215,60,0.95)');
+      grad.addColorStop(0.6, 'rgba(255,190,20,0.25)');
+      grad.addColorStop(1, 'rgba(255,170,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 32, 32);
+      eyeMaterial = new SpriteMaterial({ map: new CanvasTexture(c), color: 0xffd23a, blending: AdditiveBlending, depthWrite: false, transparent: true });
+    }
+    eyes = v.model.userData.eyes = SETH_EYES.map(() => {
+      const s = new Sprite(eyeMaterial);
+      SHARED.add(s.geometry); // three's one sprite quad: freeing a view must not dispose it
+      s.scale.setScalar(0.13);
+      s.userData.noPick = true;
+      s.raycast = () => {};
+      skin!.add(s);
+      return s;
+    });
+  }
+  // In the skinned mesh's frame, where its vertices are (followTip).
+  eyes.forEach((s, k) => s.position.set(...SETH_EYES[k]).applyMatrix4(skin!.skeleton.boneInverses[i]).applyMatrix4(bone.matrixWorld));
+}
 const CROWN_P = new Vector3();
 
 const TOP = new Box3();

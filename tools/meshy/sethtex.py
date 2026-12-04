@@ -10,7 +10,8 @@ Each is laid on its own stuff, told apart by the texture's colour:
 - the white kilt: its folds shaded, fine pleats;
 - the night-blue skin and jackal head: short fur, shading, a cool light on its ridges;
 - the team cloth: its folds shaded only, and kept inside models.ts teamSkin's blue mask;
-- borders: a dark inlay line round every gold part and a bright bevel just inside it.
+- borders: a dark inlay line round every gold part and a bright bevel just inside it;
+- the sceptre: left smooth, as Meshy painted it.
 No texel leaves or enters the team mask (b - max(1.5 r, g) > 0.02, tools/meshy/teamred.py).
 Usage: Blender -b --factory-startup -P tools/meshy/sethtex.py -- in.glb out.glb TEXTURES_DIR
 The whole chain, from Meshy's model (xcraft-revues/dieux/seth/seth-meshy-brut.glb):
@@ -104,10 +105,13 @@ def details(n, l):
 # Each UV island numbered (a face attribute), so the borders below stay inside one island: two islands side by side
 # in the atlas are far apart on the body.
 k = 0
+pike = []  # the sceptre's islands: left as Meshy painted it (the user, 04/12: "Pas de texture sur la pique")
 for o in objs:
     a = o.data.attributes.new("isl", "FLOAT", "FACE")
     for isl in mesh_linked_uv_islands(o.data):
         k += 1
+        if o.name == "sceptre":
+            pike.append(k)
         for f in isl:
             a.data[f].value = k
 
@@ -206,6 +210,8 @@ out[ring] *= 0.45
 rim = gold & grow_in(navy | team, 2)
 out[rim] = np.minimum(out[rim] * 1.18 + 0.03, 1)
 out = np.clip(out, 0, 1)
+smooth = np.isin(np.rint(isl), pike) & valid
+out[smooth] = c[smooth]
 
 # The team mask, exactly as before: nothing new painted in the team colour, no team cloth left out.
 r, g, b = out[..., 0], out[..., 1], out[..., 2]
@@ -218,7 +224,7 @@ g[weak] = np.minimum(g[weak], b[weak] - 0.03)
 assert not (~team & ((b - np.maximum(r * 1.5, g)) > 0.02)).any()
 assert ((b - np.maximum(r * 1.5, g)) > 0.02)[team].all()
 print("SETHTEX gold", round(float(gold.mean()), 3), "kilt", round(float(kilt.mean()), 3), "navy", round(float(navy.mean()), 3),
-      "team", round(float(team.mean()), 3), "inlay", int(ring.sum()))
+      "team", round(float(team.mean()), 3), "inlay", int(ring.sum()), "pike", int(smooth.sum()))
 px[..., :3] = out
 img.pixels[:] = px.ravel()
 img.pack()
