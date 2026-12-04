@@ -73,6 +73,25 @@ describe('a god summoning given an explicit order (E3, balance designer 2026-11-
     expect(thor.paused).toBe(false);
   });
 
+  it('takes it up again among enemies it cannot hit: a melee god under Dragons summons, not stuck for ever (the user, 04/12)', () => {
+    for (const [god, troop] of [['thor', 'nain'], ['odin', 'nain'], ['seth', 'sphinx'], ['athena', 'elembase'], ['osiris', 'immortel']] as const) {
+      const w = createMatch(['dieux', 'humains']);
+      w.players[0].minerals = 9000;
+      w.players[0].energy = 9000;
+      w.spawn('branche', 0, 30 * FP, 14 * FP);
+      const g = w.spawn(god, 0, 30 * FP, 30 * FP);
+      w.enqueue(g, troop);
+      for (let i = 0; i < 6; i++) w.spawn('dragon', 1, 34 * FP + Math.round(Math.cos(i) * 2 * FP), 30 * FP + Math.round(Math.sin(i) * 2 * FP));
+      w.step([{ player: 0, kind: 'move', ids: [g.id], x: 34 * FP, y: 30 * FP }]);
+      expect(g.paused, god).toBe(true);
+      const left = g.trainLeft;
+      for (let t = 0; t < ticks(20) && g.order; t++) w.step([]);
+      run(w, 2);
+      expect(g.paused, god).toBe(false);
+      expect(g.trainLeft, god).toBeLessThan(left);
+    }
+  });
+
   it('« Reprise de la production » stops it where it stands and summons again', () => {
     const { w, thor } = busyThor();
     const left = thor.trainLeft;

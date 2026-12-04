@@ -2,7 +2,7 @@
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { onMap } from './abilities';
-import { healable } from './combat';
+import { healable, hits } from './combat';
 import { commandOk } from './validate';
 import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
 import { type Order, cdOf, flies, repairs, type Entity, type Command, type World } from './world';
@@ -64,13 +64,17 @@ export function busy(this: World, e: Entity): boolean {
  * terminé son déplacement ET/OU que plus aucun ennemi n'est visible »): once it has no order left (its move done, its
  * fight over) and no enemy it sees stands within its sight: a unit, or a building that can shoot now (a Tourelle, not
  * one frozen or off its creep), or whose garrison shoots out of it (a Fortin; Codex 29/11). With enemies in sight it stays free, to fight them.
+ * Only those it can fight: not a flyer out of its weapon's reach (Thor under Dragons), nor one it gave up as out of
+ * reach (below a cliff): kept paused by them, it neither fought nor summoned, for ever (the user, 04/12).
  */
 export function mayResume(this: World, e: Entity): void {
   if (!e.queue.length) return void (e.paused = false);
   if (e.order || e.next.length) return;
   const sight = (e.def as UnitDef).sight * FP;
+  const a = this.weapon(e);
   for (const t of this.around(e.x, e.y, sight)) {
     const threat = t.def.kind === 'unit' ? !t.inside : t.def.kind === 'building' && (!!this.firing(t) || this.garrisonShoots(t));
+    if (a && (!hits(a, t) || (t.id === e.ignore && this.tick < e.ignoreUntil))) continue;
     if (threat && t.hp > 0 && this.hostile(t.owner, e.owner) && this.gap(e, t) + e.radius <= sight && this.sees(e.owner, t)) return;
   }
   e.paused = false;
