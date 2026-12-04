@@ -18,7 +18,7 @@ const open = (): MapFile =>
     terrain: [],
     bases: [
       { start: true, hq: [10, 10], minerals: [[6, 6], [7, 6], [8, 6]], wells: [[16, 6]] },
-      { hq: [24, 24], minerals: [[22, 30], [23, 30]], wells: [] },
+      { hq: [24, 23], minerals: [[22, 30], [23, 30]], wells: [] },
     ],
   }) as MapFile;
 const withBase = (i: number, b: Partial<MapFile['bases'][number]>): MapFile => {
@@ -63,7 +63,7 @@ describe('whether an imported map can be played', () => {
   it('refuses a base cut off from the starts', () => {
     const m = open();
     m.terrain = [{ shape: 'rect', from: [18, 18], to: [36, 36], chasm: true }, { shape: 'rect', from: [21, 21], to: [33, 33], fill: true }];
-    expect(unplayable(m)).toMatch(/base en \(24, 24\) n'est pas reliée/);
+    expect(unplayable(m)).toMatch(/base en \(24, 23\) n'est pas reliée/);
   });
 
   it('refuses a start with no room for its headquarters, or shut in', () => {
@@ -74,8 +74,8 @@ describe('whether an imported map can be played', () => {
 
   it('refuses a free base with no room for a headquarters', () => {
     const m = open();
-    m.terrain = [{ shape: 'rect', from: [24, 24], to: [25, 25], level: 2 }]; // a mound in a corner of the spot, its middle still walked to
-    expect(unplayable(m)).toMatch(/pas la place pour un QG à la base en \(24, 24\)/);
+    m.terrain = [{ shape: 'rect', from: [24, 23], to: [25, 24], level: 2 }]; // a mound in a corner of the spot, its middle still walked to
+    expect(unplayable(m)).toMatch(/pas la place pour un QG à la base en \(24, 23\)/);
   });
 
   it('refuses a mineral far from any base, over the void or on another thing', () => {

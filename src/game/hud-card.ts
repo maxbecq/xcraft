@@ -31,11 +31,18 @@ export interface Button {
   recharge?: number;
   /** A switch for an ability going on its own (autosoin, autoreanimation): whether it is on, a gold light round it. */
   auto?: boolean;
+  /** Right click: the spell on its own or not, on its one button (équilibreur 03/12: Peau de roc, Réanimation). */
+  toggle?: () => void;
+  /** A passive effect: shown plain, not greyed as if locked, a thicker frame (équilibreur 03/12). */
+  passive?: boolean;
   /** The Obélisque's own commands, beside its build tree (backlog 146). */
   side?: boolean;
   action: () => void;
 }
 
+
+/** The spells that go on their own from their one button, right click (équilibreur 03/12), and the command for it. */
+const AUTO_SPELLS: Record<string, string> = { peauderoc: 'autopeauderoc', reanimation: 'autoreanimation' };
 /** A command without its player field. */
 type Order<C = Command> = C extends unknown ? Omit<C, 'player'> : never;
 
@@ -84,6 +91,8 @@ export function pressButton(h: Hud, b: Button): void {
     el.classList.add(name);
     el.addEventListener('animationend', () => el.classList.remove(name), { once: true });
   };
+  // A passive does nothing: its tooltip only, no « denied ».
+  if (b.passive) return void (el && showTip(h, el));
   if (b.reason) {
     h.audio.play('error', 0.4);
     anim('denied');
@@ -175,18 +184,21 @@ export function buttonsFor(h: Hud): Button[] {
       const mana = price !== undefined ? ` · ${price} énergie` : '';
       // On its own or not (the balancer, 2026-11-22): the Soin and the Réanimation switch from a button of their own, a
       // gold light running round it while on (any of the selected casters).
-      const auto = ab === 'autosoin' || ab === 'autorecharge' ? casters.some((u) => !u.autoOff) : ab === 'autoreanimation' ? casters.some((u) => u.autoRaise) : undefined;
-      const on = auto === undefined ? '' : auto ? ' : oui' : ' : non';
+      // Équilibreur 03/12: a spell that can go on its own has that one button, its light on while it does (right click).
+      const self = AUTO_SPELLS[ab];
+      const auto = ab === 'autosoin' || ab === 'autorecharge' ? casters.some((u) => !u.autoOff) : ab === 'reanimation' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : undefined;
+      const toggle = self ? () => cmd({ kind: 'ability', ids: casters.map((u) => u.id), name: self }) : undefined;
+      const on = auto === undefined || self ? '' : auto ? ' : oui' : ' : non';
       // How long before the first caster has it back (équilibreur 24/11).
       // A countdown only while a cooldown runs; else what is missing is energy (Codex 26/11).
       const cd = Math.min(...casters.map((u) => Math.max(u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
       const wait = ready ? '' : cd > 0 ? ` (recharge ${secondsLeft(cd)} s)` : ' (énergie insuffisante)';
-      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason, action, ability: ab, auto });
+      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason, action, ability: ab, auto, toggle });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
     // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon; the Feu circulaire with its research.
     const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
-    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', ability: p, action: () => {} });
+    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);
     if (evolvers.length) {
@@ -312,7 +324,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name });
   }
   // Passive effects (the Humains' Échevins, Planification, Tour's detector): an icon that does nothing, its effect in the tooltip.
-  for (const p of (b.def as BuildingDef).passives ?? []) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', ability: p, action: () => {} });
+  for (const p of (b.def as BuildingDef).passives ?? []) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
   // Z Tourelle and Assimilateur: a weapon bought once, for those that have none yet.
   if ((b.def as BuildingDef).weapons) {
     const bare = same.filter((o) => !o.kit && o.buildLeft === 0);
@@ -507,7 +519,7 @@ export function picture(h: Hud, b: Button): string {
 export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''): string {
   const p = h.world.players[h.player];
   const cost = b.cost ? `<small${b.cost.minerals && b.cost.energy ? ' class="two"' : ''}>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '';
-  const off = b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
+  const off = b.passive ? ' passive' : b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
   const pic = picture(h, b);
   const anim = b.key === h.pressed.key && performance.now() - h.pressed.at < 150 ? ` ${h.pressed.anim}` : '';
   const open = h.weaponMenu && b.icon === h.weaponMenu ? ' open' : '';

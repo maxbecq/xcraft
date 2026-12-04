@@ -278,6 +278,14 @@ export class Hud {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-key]');
       const b = buttonOf(this, el);
       if (!b || !el) return;
+      // Right click on a spell that can go on its own: on or off (équilibreur 03/12), not cast.
+      if (e.button === 2 && b.toggle) {
+        if (!this.spectator) {
+          this.audio.play('click');
+          b.toggle();
+        }
+        return;
+      }
       if (e.pointerType !== 'touch') return pressButton(this, b);
       hold(el, () => pressButton(this, b));
     });
@@ -333,6 +341,16 @@ export class Hud {
       true,
     );
     window.addEventListener('keydown', (e) => {
+      // Alt and a spell's key: its going on its own switched, as its button's right click (équilibreur 03/12).
+      const auto = e.altKey && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) ? (this.gridKeys && GRID_CODES.includes(e.code) ? [this.buttons[GRID_CODES.indexOf(e.code)]].filter((x) => x?.toggle) : this.buttons.filter((x) => x.toggle && `Key${x.key}` === e.code))[0] : undefined;
+      if (auto) {
+        e.preventDefault();
+        if (!e.repeat && !this.spectator) {
+          this.audio.play('click');
+          auto.toggle!();
+        }
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Delete (Shift+Backspace on keyboards without it): the selected units' last queued order taken out.
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;

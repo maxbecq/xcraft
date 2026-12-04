@@ -282,8 +282,8 @@ describe('mineral sites', () => {
     f.players[0].start = [10, 10];
     f.players[1].start = [50, 50];
     f.bases = [[10, 50]];
-    // Player 1: 10 fields 3 tiles east of its headquarters (x 13 is its last column); one 2 tiles south (y 15).
-    for (let y = 8; y < 18; y++) f.minerals.push([16, y]);
+    // Player 1: 10 fields 4 tiles east of its headquarters (x 13 is its last column; 4 since 03/12); one 2 tiles south (y 15).
+    for (let y = 8; y < 18; y++) f.minerals.push([17, y]);
     f.minerals.push([11, 15]);
     // The free base: 2 fields.
     f.minerals.push([5, 52], [5, 53]);

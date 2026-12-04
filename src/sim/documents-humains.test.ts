@@ -31,7 +31,7 @@ describe('Humans, by the 2010 sheet', () => {
     expect(t.maxHp - t.hp).toBe(5 * (Math.floor((ticks(11) - 1) / ticks(1)) + 1));
   });
 
-  it('the Explosif toxique burns 37 a second for 4 s in a zone of 3, and two clouds add up', () => {
+  it('the Explosif toxique burns 37 a second for 4 s in a zone of 3; two clouds do not add up (équilibreur 03/12)', () => {
     noRegen();
     const w = new World(createMap());
     w.players[0].upgrades.cocktail = 1;
@@ -46,7 +46,7 @@ describe('Humans, by the 2010 sheet', () => {
     run(w, 6);
     // Each second's burn less the Légionnaire's point of armour (équilibreur 01/12).
     const burn = 37 - (DEFS.legionnaire as UnitDef).armor;
-    expect(1000 - one.hp).toBe(2 * 4 * burn);
+    expect(1000 - one.hp).toBe(4 * burn);
     expect(1000 - two.hp).toBe(4 * burn);
   });
 

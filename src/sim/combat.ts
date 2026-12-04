@@ -7,8 +7,9 @@ import { type Order, flies, type Entity, type World } from './world';
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
 export const clsOf = (t: Entity): DamageClass => (t.statue > 0 ? 'MM' : ((t.def as UnitDef | BuildingDef).cls ?? 'BL'));
 
-/** A machine for healing: mechanical, or of a machine's class (the Golem, the Titan, a Sphinx turned to stone: MM). */
-export const machineLike = (t: Entity): boolean => !!(t.def as UnitDef).mechanical || clsOf(t) === 'M' || clsOf(t) === 'MM';
+/** A machine for healing: mechanical, or of a machine's class (the Golem, a Sphinx turned to stone: MM); the Titan too,
+ * of stone though heavy infantry since 03/12 (the balancer changed its damage table, not what mends it). */
+export const machineLike = (t: Entity): boolean => !!(t.def as UnitDef).mechanical || clsOf(t) === 'M' || clsOf(t) === 'MM' || t.type === 'titan';
 /** What a Soin heals (healers, Soins divins, the Fontaine): a living unit that is no machine, checked at each pulse. */
 export const healable = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !machineLike(t);
 
@@ -185,11 +186,20 @@ export function ascend(this: World, g: Entity): void {
  */
 export function pulse(this: World, e: Entity): void {
   const U = BALANCE.rules.upgrades;
+  // Peau de roc on its own (équilibreur 03/12): on an ally just attacked by an enemy, in the Soigneur's sight, as a
+  // heal would go; never else. It does not walk for it: only one within the spell's reach.
+  if (e.autoSkin && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'peauderoc')) {
+    const reach = Math.min(toFp((e.def as UnitDef).sight), toFp(spell('peauderoc', e.lvl).range ?? 0));
+    const t = [...this.entities.values()]
+      .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
+      .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
+    if (t) this.castAt(e, 'peauderoc', t.x, t.y);
+  }
   // Biological only (équilibreur 26/11): no machine, nor a Golem, Titan or Sphinx in stone (massive mechanical).
-  const living = (t: Entity) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && clsOf(t) !== 'MM';
+  const living = (t: Entity) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && clsOf(t) !== 'MM' && t.type !== 'titan';
   if (e.type === 'osiris' || (e.type === 'immortel' && this.level(e.owner, 'auraputride'))) {
     const dmg = U.putride.damage[e.type === 'osiris' ? e.lvl - 1 : 0];
-    for (const t of this.entities.values()) if (living(t) && !flies(t) && this.hostile(t.owner, e.owner) && this.gap(e, t) <= toFp(U.putride.radius)) this.hurt(t, dmg);
+    for (const t of this.entities.values()) if (living(t) && !flies(t) && this.hostile(t.owner, e.owner) && this.gap(e, t) <= toFp(U.putride.radius)) this.hurt(t, dmg, e.owner);
   }
   // Gravité alourdie: the enemies in the aura are slowed until a little after the next pulse; out of it, it wears off.
   if (e.gravity > 0) {
@@ -206,7 +216,7 @@ export function pulse(this: World, e: Entity): void {
     for (const t of this.entities.values()) {
       if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || !this.hostile(t.owner, e.owner) || this.gap(e, t) > toFp(ab.radius!)) continue;
       const before = t.hp;
-      this.hurt(t, ab.damage!);
+      this.hurt(t, ab.damage!, e.owner);
       taken += before - Math.max(0, t.hp);
     }
     e.hp = Math.min(e.maxHp, e.hp + taken);
@@ -265,8 +275,11 @@ export function fortify(this: World, u: Entity): void {
 
 /** Damage that goes through shields first; armour only protects hp. */
 /** Damage taken, and what it really took off (shield and hit points), protections and armour counted. */
-export function hurt(this: World, t: Entity, damage: number): number {
+export function hurt(this: World, t: Entity, damage: number, by?: number): number {
   t.lastHit = this.tick;
+  // Who hurt it, when known (a spell's or a splash's owner too, équilibreur 03/12: the Soigneur's Peau de roc answers
+  // an enemy's hurt only, and a kill is credited to its maker).
+  if (by !== undefined) t.lastHitBy = by;
   if (t.invuln > 0 || t.phased > 0) return 0;
   // Z Gel électronique: a frozen building is unhurt. Nuage de nanites (équilibreur 22/11): allied machines round its
   // caster take half the damage; several clouds over the same spot do not add up.
@@ -616,7 +629,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     if (wave > 0) {
       for (const o of [...this.entities.values()]) {
         if (o === t || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || flies(o) || !this.hostile(o.owner, e.owner) || this.gap(t, o) > toFp(wave)) continue;
-        this.hurt(o, a.damage);
+        this.hurt(o, a.damage, e.owner);
       }
     }
   }
@@ -627,7 +640,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   if (t.reflect > 0 && e.def.kind === 'unit' && e.hp > 0) {
     const back = Math.min(t.reflectLeft, idiv(damage * U.renvoiPercent, 100));
     damage -= back;
-    this.hurt(e, back);
+    this.hurt(e, back, t.owner);
     if ((t.reflectLeft -= back) <= 0) t.reflect = 0;
   }
   const hp0 = Math.max(0, t.hp);
@@ -642,7 +655,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     if (share > 0)
       for (const o of [...this.entities.values()]) {
         if (o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || flies(o) || !this.hostile(o.owner, e.owner) || this.gap(t, o) > toFp(D.radius!)) continue;
-        this.hurt(o, share);
+        this.hurt(o, share, e.owner);
       }
   }
   // Armée des enfers (notice): a ghost vanishes once it has dealt its share of damage (or when its time is up).
@@ -656,7 +669,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
       const k = (o.x - e.x) * lx + (o.y - e.y) * ly;
       if (k <= 0 || k >= len2) continue;
       const cross = Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx);
-      if (cross * cross <= (o.radius + FP / 4) * (o.radius + FP / 4) * len2) this.hurt(o, this.aside(e, o, a));
+      if (cross * cross <= (o.radius + FP / 4) * (o.radius + FP / 4) * len2) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Lance-flammes (équilibreur 22/11): a jet the length of its range from the shooter's edge, through the target and
@@ -672,11 +685,11 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
       const k = idiv((o.x - e.x) * lx + (o.y - e.y) * ly, len);
       if (k <= 0 || k - o.radius > end) continue;
       const cross = idiv(Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx), len);
-      if (cross <= o.radius + FP / 4) this.hurt(o, this.aside(e, o, a));
+      if (cross <= o.radius + FP / 4) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Canon X-04: fired at a target in contact, the shooter takes its own blast (Z.doc).
-  if (a.selfHit && this.gap(e, t) <= FP / 2) this.hurt(e, damage);
+  if (a.selfHit && this.gap(e, t) <= FP / 2) this.hurt(e, damage, e.owner);
   // The Élémentaire d'eau's icy shot slows what it hits.
   if (e.type === 'elemeau' && t.def.kind === 'unit') {
     t.chill = ticks(BALANCE.rules.upgrades.glace.seconds);
@@ -697,7 +710,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
       // tan 15° = 0.268, in whole numbers.
       const cross = Math.abs((o.x - e.x) * fy - (o.y - e.y) * fx);
       if (dot <= 0 || (cross - o.radius * flen) * 1000 > 268 * dot) continue;
-      this.hurt(o, this.aside(e, o, a));
+      this.hurt(o, this.aside(e, o, a), e.owner);
       if (!(o.def as UnitDef).mechanical) o.poison = ticks(U.poison.seconds);
     }
   }
@@ -712,7 +725,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     for (const o of [...this.entities.values()]) {
       if (o === t || o === e || o.def.kind !== 'unit' || o.hp <= 0 || o.inside) continue;
       if (allies ? flies(o) !== flies(t) : flies(o) || !this.hostile(o.owner, e.owner)) continue;
-      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash)) this.hurt(o, idiv(this.aside(e, o, a), 2));
+      if (dist(o.x, o.y, t.x, t.y) <= toFp(splash)) this.hurt(o, idiv(this.aside(e, o, a), 2), e.owner);
     }
   }
   // Struck by its own side (an explicit attack order): no alarm, and nobody strikes back.

@@ -350,7 +350,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // first, as it was cast by hand.
   autoreanimation: { name: 'Réanimation automatique', effect: 'Active ou coupe la réanimation automatique des corps tombés à portée.', hotkey: 'W', target: 'self', cooldown: 0, duration: 0 } as AbilityDef,
   // The balancer (2026-11-22): on the ally aimed at, +5 armour, shown.
-  peauderoc: { name: 'Peau de roc', effect: "L'allié visé gagne +5 d'armure un moment.", hotkey: 'R', target: 'point', ...BALANCE.abilities.peauderoc },
+  peauderoc: { name: 'Peau de roc', effect: "L'allié visé gagne +5 d'armure un moment. Clic droit ou Alt + touche : automatique, sur les alliés attaqués à sa portée.", hotkey: 'R', target: 'point', ...BALANCE.abilities.peauderoc },
   /** Forge (notice): its telescope reveals a zone and detects invisible units there, for 50 energy. */
   /** Z Espion (Z.doc): a beacon that gives sight of a zone for 50 s; units of a small zone held 5 s; invisible 20 s. */
   balisez: { name: 'Balise de révélation', effect: 'Pose une balise qui révèle une zone de la carte pendant un long moment.', hotkey: 'B', ...(BALANCE.abilities.balisez as object) } as AbilityDef,
@@ -425,7 +425,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // Équilibreur 01/12: one ally, not a zone, and no research any more.
   regenerant: { name: 'Régénérant', effect: "L'allié visé ne peut plus être blessé un moment, puis les toxines le laissent à 1 PV.", hotkey: 'G', target: 'point', ...BALANCE.abilities.regenerant },
   /** Alchimiste (notice): a living unit fallen near the point rises and fights for a while as a Cadavre réanimé. */
-  reanimation: { name: 'Réanimation', effect: 'Une unité vivante tombée près du point se relève et combat un moment pour vous.', hotkey: 'R', target: 'point', ...BALANCE.abilities.reanimation },
+  reanimation: { name: 'Réanimation', effect: 'Une unité vivante tombée près du point se relève et combat un moment pour vous. Clic droit ou Alt + touche : automatique, sur les corps tombés à portée.', hotkey: 'R', target: 'point', ...BALANCE.abilities.reanimation },
   /** Phalangiste (notice): a napalm charge on a vehicle near the point: an enemy one is burnt and stopped, an ally one repaired. */
   napalm: { name: 'Charge de napalm', effect: 'Sur un véhicule : un ennemi brûle et s\'arrête, un allié est réparé.', hotkey: 'N', target: 'point', research: 'chargenapalm', ...BALANCE.abilities.napalm },
   /** Créature (notice): burrows, unseen, and bursts out when an enemy comes near; again to come out. */
@@ -600,7 +600,7 @@ const BASE: Record<string, object> = {
   // Notice: « Alchimisterie », the alchemy tier: Alchimistes (mod: needs the Guilde alchimistique, here the Forge).
   alchimisterie: { kind: 'building', name: 'Alchimisterie', size: 3, requires: { caserne: 1 }, trains: ['alchimiste'], researches: ['armeschimiques', 'cocktail', 'scientisme'], morphs: ['grandealchimisterie'], queuesMorph: true, faction: 'humains', hotkey: 'A' },
   // Notice: « Alchimiste », a fragile support that detects hidden units; mod: cocktail instable, 15 (+5 against living targets).
-  alchimiste: { kind: 'unit', name: 'Alchimiste', radius: 0.375, abilities: ['explosiftoxique', 'regenerant', 'reanimation', 'autoreanimation'], faction: 'humains', hotkey: 'A' },
+  alchimiste: { kind: 'unit', name: 'Alchimiste', radius: 0.375, abilities: ['explosiftoxique', 'regenerant', 'reanimation'], faction: 'humains', hotkey: 'A' },
   // Notice: « Grande Alchimisterie », where the Réservoirs de substances are deployed.
   grandealchimisterie: {
     kind: 'building', name: 'Grande Alchimisterie', size: 3, trains: ['alchimiste', 'cuve'], researches: ['armeschimiques', 'cocktail', 'acide', 'scientisme'], morphOnly: true, requires: { grandconseil: 1 }, faction: 'humains', hotkey: 'G',
@@ -1083,7 +1083,8 @@ export function withKit(def: { cost: Cost }, weapon?: string): Cost {
 /** The main buildings (the balancer, 2026-11-22: 4x4, not within 3 tiles of a mineral field), their in-place growths
  * too; on the map, each in the 5x5 slot the maps keep for it, at the corner farthest from the minerals. */
 export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence', 'supreme', 'asgaard'];
-export const HQ_MINERAL_GAP = 3;
+// Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
+export const HQ_MINERAL_GAP = 4;
 
 export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod' };
 /** Size of those stand-in models against the original's. */
