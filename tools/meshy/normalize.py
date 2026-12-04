@@ -2,7 +2,7 @@
 game's forward, scaled to a target height, texture shrunk for the web.
 Usage: Blender -b --factory-startup -P tools/meshy/normalize.py -- in.glb out.glb height [texture_px] [faces]
 With FOOTPRINT=<width> in the environment (buildings), the model is scaled to fit that square footprint,
-and height is only a maximum.
+and height is only a maximum. With SCALE=<factor>, that scale and no other.
 """
 import os
 import sys
@@ -34,6 +34,8 @@ zs = [v.co.z for v in o.data.vertices]
 s = height / (max(zs) - min(zs))
 if os.environ.get("FOOTPRINT"):
     s = min(s, float(os.environ["FOOTPRINT"]) / max(max(xs) - min(xs), max(ys) - min(ys)))
+if os.environ.get("SCALE"):  # a set scale, to match a sibling (the Yggdrasill variants, tools/meshy/ygghybrid.py)
+    s = float(os.environ["SCALE"])
 cx, cy, z0 = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, min(zs)
 for v in o.data.vertices:
     v.co.x = (v.co.x - cx) * s

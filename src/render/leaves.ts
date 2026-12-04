@@ -325,8 +325,11 @@ function sparkles(clumps: Clump[], mid: Vector3, floor: number, glow: Color): Me
 const GOLD = new Color(0xf0b420);
 const TINTS: Record<string, Color> = { leaf: new Color(0x80c860), leafglow: new Color(0x96e6c0) };
 
-/** The planted Branche (one textured mesh, tools/meshy/ygghybrid.py): its gold crown's clumps, above the trunk. */
-export function plantedLeaves(scene: Object3D): void {
+const EMBER = new Color(0xe0702a);
+
+/** The golden Yggdrasills (one textured mesh each, tools/meshy/ygghybrid.py): their gold crown's clumps, above the
+ * trunk. `ember`: the Furieux, one clump in five glowing deep orange and orange pollen under its crown. */
+export function plantedLeaves(scene: Object3D, ember = false): void {
   const meshes: Mesh[] = [];
   scene.traverse((o) => o instanceof Mesh && meshes.push(o));
   const box = { min: Infinity, max: -Infinity };
@@ -338,7 +341,8 @@ export function plantedLeaves(scene: Object3D): void {
     box.max = Math.max(box.max, b.max.y);
   }
   const clumps = takeClumps(scene, meshes, () => GOLD, box.min + (box.max - box.min) * 0.55);
-  if (clumps.length) scene.add(cards(clumps, box.min, new Color(0xffc850)));
+  if (ember) clumps.forEach((k, i) => i % 5 === 2 && (k.tint = EMBER));
+  if (clumps.length) scene.add(cards(clumps, box.min, ember ? EMBER : new Color(0xffc850)));
 }
 
 /** The Blender Branche and Protecteur (tools/blender/dieux/buildings.py tree()): their leaf balls, not the hanging strands. */

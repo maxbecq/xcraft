@@ -247,6 +247,8 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   creature: { height: 0.45 }, // four legs, rigged in Blender (tools/meshy/quadruped.py)
   assassin: { height: 0.9 },
 };
+/** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
+const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'temple', 'gaia',
@@ -256,9 +258,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
   // the planted Branche d'Yggdrasill as the Mistral board v2 (the user, 03/12): Rodin Low Poly (fal) base, roots and
-  // trunk, drawn up to about 3 high under a Blender golden canopy (tools/meshy/ygghybrid.py); the uprooted Branche,
-  // the Protecteur and the Furieux keep their Blender trees
-  'branche',
+  // trunk, drawn up to about 3 high under a Blender golden canopy (tools/meshy/ygghybrid.py); the Protecteur, the
+  // Furieux and the uprooted trees on the same golden tree (the user, 03/12), as their Mistral boards
+  ...YGG,
   // Z redone from their chosen boards (concepts-z, TRELLIS.2 on this Mac), sized like the Blender sketches
   'barge', 'zespion', 'centrerecherche', 'pod', 'tourelle',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
@@ -386,9 +388,6 @@ function flatBand(m: MeshStandardMaterial): void {
 }
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
-/** Types drawn with their look's Blender model while the look itself has a Meshy one: the uprooted Branche keeps its
- * walking tree when the planted Yggdrasill becomes the Mistral board's (the user, 03/12). */
-const BLENDER_LOOK = new Set(['branchemob']);
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
  * not a dark hole (the Immortel, the user, 03/12). */
 const TWO_SIDED = new Set(['immortel', 'elemterre']);
@@ -1425,7 +1424,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   let done = 0;
   const count = <T,>(p: Promise<T>, total: number) => p.finally(() => onProgress?.(++done, total));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
-  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type) || BLENDER_LOOK.has(type));
+  const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
   if (!marbleMap && todo.some(isIsdaris)) {
     const hd = await hdTexture('marbre-isdaris');
@@ -1475,7 +1474,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'asgaard') portalVortex(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
-          if (type === 'branche') plantedLeaves(gltf.scene); // after fableLights, which would light its leaves
+          if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux')); // after fableLights, which would light its leaves
           if (type === 'gaia') gaiaDress(gltf.scene);
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
@@ -1540,11 +1539,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         }
       }
       try {
-        const file = BLENDER_LOOK.has(type) ? LOOKS[type] : type;
-        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}.glb`);
+        const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}.glb`);
         // Rust, damp and grime: heavy on buildings, light on soldiers, none on mineral fields.
         // Isdaris technology stays almost pristine.
-        const d = DEFS[file];
+        const d = DEFS[type];
         if (type.startsWith('zw_')) {
           // A Z weapon module: the light wear of the Z machines it sits on, and only a faint rim (a strong warm one read as a
           // pale yellow outline round every module).
@@ -1565,7 +1563,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         let leaves: Mesh | undefined;
         if (dieux || (isdaris && d.faction === 'isdaris' && d.kind === 'unit')) {
           if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
-          if (file === 'branche' || file === 'protecteur') leaves = blenderLeaves(gltf.scene);
+          if (type === 'branche' || type === 'protecteur') leaves = blenderLeaves(gltf.scene);
           if (dieux && d.kind === 'building') dimGodGlow(gltf.scene, type);
           mergeBlender(gltf.scene, d.kind, amount, rim);
         }
