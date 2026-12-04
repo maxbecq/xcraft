@@ -18,7 +18,9 @@ take the rim texel nearest that colour (texture values 0-1), not the piece's usu
 Minotaure's chest as its arm swung, 04/12; RTOP=r: the capsule's radius r along its upper 40 % (the shoulder), its
 deltoid's back left on the body as spikes under the raised arm, 04/12; EARS=n: n passes, before the openings are
 closed, taking off every face with two edges or more on an opening, the spikes of a ragged rim, the knee's bits left
-round the Immortel's fists, 04/12.)
+round the Immortel's fists, 04/12; CUT=x,y,z,r[;...]: the body's faces within those spheres (glTF frame) taken off
+before the openings are closed, a flap of the back left hanging under the Minotaure's raised axe arm, 04/12; ARMCUT:
+the same for the arms' faces, the top of the Minotaure's axe arm sticking out behind as it rose, 04/12.)
 """
 import os
 import sys
@@ -248,6 +250,13 @@ for o in [body] + [o for o in bpy.context.scene.objects if o.name in ("brasa", "
     bm.from_mesh(o.data)
     # An arm cut off by an earlier run comes back split at its UV seams: welded, or its seams read as openings.
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    cut = os.environ.get("CUT" if o is body else "ARMCUT")
+    if cut:
+        for c in cut.split(";"):
+            x, y, z, r = map(float, c.split(","))
+            gone = [f for f in bm.faces if (gl(o.matrix_world @ f.calc_center_median()) - Vector((x, y, z))).length < r]
+            bmesh.ops.delete(bm, geom=gone, context="FACES")
+            print("CUT", len(gone), "faces")
     for _ in range(int(os.environ.get("EARS", 0))):
         ears = [f for f in bm.faces if sum(e.is_boundary for e in f.edges) >= 2]
         if not ears:
