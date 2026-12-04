@@ -1,4 +1,5 @@
 import type { Rig } from './godrig';
+import type { Serpent } from './serpent';
 import {
   Quaternion, SpriteMaterial, AdditiveBlending, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
   ShaderMaterial, type Material, PointsMaterial,
@@ -23,6 +24,8 @@ export function ghost(body: Object3D): void {
 export interface View {
   /** A Dieux model's made-up skeleton (render/godrig.ts): walks, floats, flies or slithers. */
   rig?: Rig;
+  /** Jörmungand's living serpent, drawn in place of its model (render/serpent.ts). */
+  serpent?: Serpent;
   /** Where a drifting body (RigSpec.inertia) is and how fast it goes, in the world (render only). */
   drift?: { x: number; z: number; vx: number; vz: number; px: number; pz: number };
   /** Animation time not yet played while the view was off screen (s), caught up when it comes back. */

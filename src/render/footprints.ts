@@ -128,7 +128,8 @@ export class Footprints {
     let changed = false;
     for (const e of world.entities.values()) {
       const r = e.def.kind === 'unit' ? (e.def as UnitDef).radius : 0;
-      if (r < HEAVY || soars(e) || e.inside || !sees(e)) continue;
+      // Jörmungand crawls: no footprints (the user, 04/12).
+      if (r < HEAVY || soars(e) || e.inside || !sees(e) || e.type === 'jormungandr') continue;
       const x = e.x / FP;
       const z = e.y / FP;
       const tracked = TRACKED.has(e.type);

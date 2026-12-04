@@ -1350,7 +1350,9 @@ export class Effects {
     const from = this.hand(e.id, grip[0], grip[1], grip[2], e.radius / FP) ?? from0;
     const dist = from.distanceTo(to);
     const flight = Math.min(0.3, Math.max(0.06, dist / 28));
-    if (s.kind === 'melee') {
+    // Jörmungand bites (render/serpent.ts lunges at the blow): its reach of 1 makes the sim's shot a ranged one, which
+    // drew a ray (the user, 04/12); only the venom where it bites.
+    if (s.kind === 'melee' || type === 'jormungandr') {
       if (type === 'thor') {
         // His hammer hits the ground as the blow lands (render/units.ts times his swing to it).
         this.slam(to, e.charged > 0 ? 2 : 1);
