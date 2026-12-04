@@ -141,15 +141,14 @@ export interface RigSpec {
    * own side's leg: a model posed with its arms held out. */
   armsIn?: number;
   /**
-   * A body with weight (the Élémentaires, the user, 03/12): it gathers speed as it sets off and slows to a halt, leaning
-   * against its changes of pace on a damped spring this stiff (units.ts drift), its sway growing with its speed. Its
-   * place stays the sim's, with its ring and bars.
+   * A body with weight (the Élémentaires, the user, 03/12): it gathers speed as it sets off and slows to a halt, its
+   * place trailing the sim's on a damped spring this stiff (units.ts drift), its sway growing with its speed.
    */
   inertia?: number;
   /** How fast it turns to its way (radians a second; units.ts TURN_SPEED else): a slow one sweeps wide through its turns
    * (Gaïa, the user 04/12). Render only. */
   turn?: number;
-  /** How far its spring may trail its place (tiles; units.ts DRIFT_MAX else): a big one leans longer into its changes. */
+  /** How far its body may trail its place (tiles; units.ts DRIFT_MAX else): a big one swings wider. */
   lag?: number;
   /**
    * float: a skirt that rests on the ground (Gaïa's forest, 03/12): it never dips nor tilts, so its edge stays on the
@@ -284,8 +283,6 @@ export interface Rig {
   grasp?: Object3D;
   /** Each arm's forearm and hand (RigSpec.elbows), under its arm. */
   elbows?: Object3D[];
-  /** A rooted float's bust lean against its changes of pace (pitch, roll; units.ts drift). */
-  lean?: [number, number];
   /** Rest heights of hips and torso; gait phase; how much it walks (0..1); last place; ground speed; world size of a model unit. */
   rest: [number, number];
   phase: number;
@@ -960,8 +957,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     ease(hips, 'z', 0, 6);
     ease(r.legs[0], 'x', 0, 4);
     ease(r.legs[0], 'z', 0, 4);
-    ease(torso, 'x', 0.12 * k + breathe * 0.02 + (r.lean?.[0] ?? 0), 6);
-    ease(torso, 'z', bank * k * 0.5 + Math.sin(t * 1.1 + r.seed) * 0.02 + (r.lean?.[1] ?? 0), 6);
+    ease(torso, 'x', 0.12 * k + breathe * 0.02, 6);
+    ease(torso, 'z', bank * k * 0.5 + Math.sin(t * 1.1 + r.seed) * 0.02, 6);
     r.arms.forEach((a, i) => {
       ease(a, 'x', 0.2 * k + Math.sin(t * 2 + r.seed + i * 1.4) * 0.08 + (fighting ? -0.4 : 0), 5);
       ease(a, 'z', (i ? -1 : 1) * (0.06 + Math.sin(t * 1.3 + i) * 0.03), 5);
