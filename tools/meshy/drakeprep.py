@@ -5,8 +5,8 @@ made ready for the game (the user's choice of 04/12).
   then: SIZE=1024 bash tools/meshy/compress.sh public/models/drake-meshy.glb
 
 A shape-key flight loop; its rider, his weapons and shields are dropped. Its skin made a warmer, brighter red with
-ember lights on its highlights (no glow). Its saddle and a band down its back in the player's colour (material 'team'),
-the band edged in gold so it reads on a red player's Drake too. The body keeps the name 'meshy' (the game's team rim).
+ember lights on its highlights (no glow). Its saddle and a band down its back plain in the player's colour (material
+'team'; the user, 04/12: no gold edges). The body keeps the name 'meshy' (the game's team rim).
 Wingspan of the former Drake (2.1), facing -Y, the body's middle over the origin.
 """
 import sys
@@ -79,25 +79,21 @@ def plain(name, rgb_):
     return m
 
 
-team, gold = plain('team', (0.2, 0.3, 0.8)), plain('trim', (0.66, 0.36, 0.04))
+team = plain('team', (0.2, 0.3, 0.8))
 # The saddle, whole, in the player's colour.
 saddle.data.materials.clear()
 saddle.data.materials.append(team)
 for p in saddle.data.polygons:
     p.material_index = 0
-# A band down the back, from behind the saddle to the root of the tail: the faces turned up, gold at its edges.
+# A band down the back, from behind the saddle to the root of the tail: the faces turned up.
 body.data.materials.append(team)
-body.data.materials.append(gold)
 M = body.matrix_world
 N = M.to_3x3().inverted().transposed()
 for p in body.data.polygons:
     q = M @ p.center
     up = (N @ p.normal).normalized().z
-    if -0.34 < q.y < 0.06 and up > 0.35 and q.z > 0.25:
-        if abs(q.x) < 0.032:
-            p.material_index = 1
-        elif abs(q.x) < 0.06:
-            p.material_index = 2
+    if -0.34 < q.y < 0.06 and up > 0.35 and q.z > 0.25 and abs(q.x) < 0.06:
+        p.material_index = 1
 lo, hi = bounds()
 print('BOUNDS', [round(x, 3) for x in lo], [round(x, 3) for x in hi], 'band', sum(p.material_index == 1 for p in body.data.polygons))
 bpy.ops.export_scene.gltf(filepath=out, export_format='GLB', export_animations=True, export_morph=True, export_morph_animation=True,
