@@ -9,11 +9,15 @@ import { ABILITIES, DEFS, FLY_HEIGHT, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { quakeGround } from '../terrain';
+import { isGod } from './godstate';
 import { FP, TICK_RATE, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 
 const MAX_PARTICLES = 1200;
 /** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
+/** A god's death (godFall): its light gathering as its body goes (render/units.ts GOD_GONE_S), then its spark hanging. */
+const GOD_GATHER_S = 1.0;
+const GOD_SPARK_S = 0.28;
 const MAX_DECALS = 200;
 const MAX_DEBRIS = 300;
 const MAX_STREAKS = 1500;
@@ -307,6 +311,9 @@ export class Effects {
   readonly quakeAt = new Vector3();
   /** Rounds on their way: where they land, in what colour, in how long. */
   private hits: { at: Vector3; color: number; left: number }[] = [];
+  /** Gods dying (godFall): where the light gathers, how tall they stood, how long since, its rays' next time. */
+  private falls: { at: Vector3; h: number; age: number; ray: number; done?: boolean }[] = [];
+  private fallClock = 0;
   private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame(), tongue(() => this.particles.redraw())], MAX_PARTICLES);
   /** Particles flying now (for the telemetry). */
   get live(): number {
@@ -462,6 +469,7 @@ export class Effects {
       if (!seen(d.x, d.y)) continue;
       const size = BUILDING_SIZES[d.type];
       this.audio.play('death', size ? 1.5 : 0.7);
+      if (isGod(DEFS[d.type])) continue; // its light (godFall, from render/units.ts), no dust and no blot
       if (size) {
         this.explosion(this.at(d.x, d.y, 0.5), size);
         this.decal(this.at(d.x, d.y, 0.04), size * 1.1, 0x1a1410, 40);
@@ -1985,6 +1993,69 @@ export class Effects {
 
   /** A sprite that stays where it is drawn this frame only, at full opacity: laid out again every frame (never thinned
    * by the graphics level, or it would flicker). */
+  /**
+   * A god dying (the user, 04/12: a light exploding inwards, ~1.5 s), at its chest `at`, `h` tall; its body freezes,
+   * turns white-gold and dissolves from its edges in (render/units.ts toLight). Rays and motes of light rush in from
+   * all round to its chest, a core swells there, then shrinks to one very bright spark that hangs a moment
+   * (GOD_SPARK_S), and goes out at once in a last flick of light.
+   */
+  godFall(at: Vector3, h: number): void {
+    this.falls.push({ at, h, age: 0, ray: 0.1 });
+  }
+
+  private godFalls(): void {
+    // On render/units.ts's clock (real time, a hitch cut to a tenth), or the light ran ahead of the body it pours from.
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.fallClock) / 1000);
+    this.fallClock = now;
+    this.falls = this.falls.filter((f) => {
+      f.age += dt;
+      const { at, h } = f;
+      const r0 = Math.max(1.6, h * 0.9);
+      if (f.age < GOD_GATHER_S) {
+        // Motes from anywhere round it, each timed to reach the chest as it fades.
+        for (let n = Math.floor(dt * 110 + Math.random()); n > 0; n--) {
+          const dir = rnd(1).normalize();
+          dir.y = Math.abs(dir.y) * 0.8 - 0.2;
+          const p = at.clone().addScaledVector(dir.normalize(), r0 * (0.6 + Math.random() * 0.5));
+          const life = 0.25 + Math.random() * 0.3;
+          this.spawn(this.tex.glow, Math.random() < 0.4 ? 0xffffff : 0xffd98a, p, at.clone().sub(p).divideScalar(life), life, 0.32, 0.08, 1, 0, true);
+        }
+        // Rays: a dashed streak rushing in along one line, a new one every few hundredths.
+        if ((f.ray -= dt) <= 0) {
+          f.ray = 0.035 + Math.random() * 0.03;
+          const dir = rnd(1).normalize();
+          dir.y = Math.abs(dir.y) * 0.9 - 0.15;
+          dir.normalize();
+          const speed = r0 * 4;
+          for (let i = 0; i < 14; i++) {
+            const d = r0 * (1.1 + i * 0.05);
+            this.spawn(this.tex.glow, i < 4 ? 0xffffff : 0xffd98a, at.clone().addScaledVector(dir, d), dir.clone().multiplyScalar(-speed), d / speed, 0.3 - i * 0.012, 0.1, 1 - i * 0.05, 0, true);
+          }
+        }
+        // The core it all pours into, swelling.
+        const k = f.age / GOD_GATHER_S;
+        this.hold(this.tex.glow, 0xffd98a, at, 0.4 + 1.4 * k, 0.5 + 0.45 * k, dt, true);
+        this.hold(this.tex.glow, 0xffffff, at, 0.2 + 0.4 * k, 0.6 + 0.4 * k, dt, true);
+        return true;
+      }
+      if (f.age < GOD_GATHER_S + GOD_SPARK_S) {
+        // Drawn tight into one spark, very bright, quivering a little.
+        const k = Math.min(1, (f.age - GOD_GATHER_S) / 0.08);
+        const q = 1 + 0.12 * Math.sin(f.age * 90);
+        this.hold(this.tex.glow, 0xffd27a, at, (1.8 - 1.0 * k) * q, 0.85, dt, true);
+        this.hold(this.tex.glow, 0xffffff, at, (0.6 - 0.25 * k) * q, 1, dt, true);
+        return true;
+      }
+      if (!f.done) {
+        // Out, all at once: a last flick of light, nothing on the ground (the user, 04/12: no impact there).
+        f.done = true;
+        this.spawn(this.tex.glow, 0xfff2d0, at, new Vector3(), 0.12, 2.2, 0.4, 0.9, 0, true);
+      }
+      return false;
+    });
+  }
+
   private hold(tex: Picture, color: number, pos: Vector3, size: number, alpha: number, dt: number, additive: boolean): void {
     this.particles.spawn(MAX_PARTICLES, tex, color, pos, new Vector3(), dt * 1.5, size, size, alpha, 0, additive, true);
   }
@@ -1995,6 +2066,7 @@ export class Effects {
       this.tickLen += (Math.min(0.25, this.sinceTick / this.ticksSince) - this.tickLen) * 0.1;
       [this.sinceTick, this.ticksSince] = [0, 0];
     }
+    this.godFalls();
     for (const jet of this.jets.values()) {
       jet.left -= dt;
       if (jet.left <= 0) this.jets.delete(jet.id);

@@ -415,6 +415,7 @@ effects.muzzle = (id) => units.muzzle(id);
 effects.top = (id) => units.top(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);
 units.onHammer = (at) => effects.thorImpact(at);
+units.onGodFall = (chest, h) => effects.godFall(chest, h);
 effects.density = GFX.particles;
 effects.eye = rig.camera;
 setFxLite(GFX.particles < 1);
