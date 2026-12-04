@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.9.221",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Le journal des nouveautés de la 0.9.220 est resserré."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.220",
     "date": "2026-12-04",
     "sections": [
