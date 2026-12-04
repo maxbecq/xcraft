@@ -2,15 +2,22 @@
 bandeau, pas de noeud", "Agrandir le bandeau. Pas de noeud."). On the arm mesh ARM (tools/meshy/armsplit.py), the
 loose pieces mostly in the team colour (the knot, its tails, the old band's shell) go; every team texel of the model
 is painted back to the arm's own colour; then the arm's surface between heights Y0 and Y1 (glTF y up) is painted in
-the team blue, texel by texel at its own place on the arm, so the band's edges run straight round it.
+the team blue, texel by texel at its own place on the arm, so the band's edges run straight round it. The caps armsplit.py closed the arm with (one UV for a whole face, so no
+texel of their own to paint) are cut at Y0 and Y1 and the pieces between take a band texel: the band goes all the way
+round the arm (the user, 04/12: "le bandeau doit faire tout le tour du bras").
 Run on armsplit.py's output, before compress.sh.
 Usage: Blender -b --factory-startup -P tools/meshy/bandring.py -- in.glb out.glb ARM Y0 Y1
+(XMIN=x in the environment: only faces beyond x, glTF, are banded; for an arm not cut off, ARM then the body itself,
+the air Élémentaire's, its knotted sash made a plain armband, 04/12)
 """
 import sys
 
 import bmesh
 import bpy
+import os
+
 import numpy as np
+from mathutils import Vector
 
 a = sys.argv[sys.argv.index("--") + 1:]
 src, dst, ARM, Y0, Y1 = a[0], a[1], a[2], float(a[3]), float(a[4])
@@ -59,6 +66,26 @@ parts.sort(key=len, reverse=True)
 gone = [f for p in parts[1:] if sum(map(blue, p)) * 2 > len(p) for f in p]
 bmesh.ops.delete(bm, geom=gone, context="FACES")
 print("BANDRING knot faces gone", len(gone))
+mw = arm.matrix_world
+
+
+def cap(f):
+    u = f.loops[0][uv].uv
+    return all((l[uv].uv - u).length < 1e-6 for l in f.loops[1:])
+
+
+# The caps cut at the band's edges (planes in the mesh's own frame).
+inv = mw.inverted()
+for y in (Y0, Y1):
+    caps = [f for f in bm.faces if cap(f)]
+    if not caps:
+        break
+    co = inv @ Vector((0, 0, y))
+    no = (inv.to_3x3() @ Vector((0, 0, 1))).normalized()
+    edges = list({e for f in caps for e in f.edges})
+    verts = list({v for f in caps for v in f.verts})
+    bmesh.ops.bisect_plane(bm, geom=caps + edges + verts, plane_co=co, plane_no=no)
+bm.faces.ensure_lookup_table()
 # The arm's own colour: the median of the texels its faces use, team ones aside.
 used = np.zeros((H, W), bool)
 for f in bm.faces:
@@ -68,11 +95,11 @@ skin = np.median(rgb[used & ~team], axis=0)
 lum = np.clip(rgb.mean(-1, keepdims=True) * 0.8 + 0.12, 0, 1)
 rgb[team] = skin
 # The band: each arm face's texels, their place on the arm interpolated, painted where it lies between Y0 and Y1.
-mw = arm.matrix_world
 band = np.zeros((H, W), bool)
+XMIN = float(os.environ.get("XMIN", "-inf"))
 for f in bm.faces:
     ys = [(mw @ l.vert.co).z for l in f.loops]
-    if max(ys) < Y0 or min(ys) > Y1:
+    if max(ys) < Y0 or min(ys) > Y1 or (mw @ f.calc_center_median()).x < XMIN:
         continue
     t = np.array([[l[uv].uv.x * W, l[uv].uv.y * H] for l in f.loops])
     x0, y0 = np.floor(t.min(0)).astype(int) - 1
@@ -92,6 +119,18 @@ for f in bm.faces:
         on = inside & (h >= Y0) & (h <= Y1)
         band[yy[on], xs[on]] = True
 rgb[band] = np.clip((lum * BLUE)[band], 0, 1)
+# The cap pieces between the band's edges: one band texel each, its middle one.
+ys_, xs_ = np.nonzero(band)
+if len(xs_):
+    j = len(xs_) // 2
+    at = Vector(((xs_[j] + 0.5) / W, (ys_[j] + 0.5) / H))
+    n = 0
+    for f in bm.faces:
+        if cap(f) and Y0 <= (mw @ f.calc_center_median()).z <= Y1:
+            for l in f.loops:
+                l[uv].uv = at
+            n += 1
+    print("BANDRING cap faces in the band", n)
 px[..., :3] = rgb
 img.pixels[:] = px.ravel()
 img.pack()

@@ -70,6 +70,9 @@ export interface RigSpec {
   /** Below this height only `limb` gives arm weight: a fist hanging by the thigh no longer took the thigh's outer side,
    * which slid along the ground with the blow (the Minotaure, 04/12). */
   armLow?: number;
+  /** Knee height (model units): each leg's shin below it on a bone of its own, bent as the foot swings through (Thor,
+   * the user, 04/12: "plier les genoux pendant la marche"). */
+  knee?: number;
   /** The arms are props of their own (tools/meshy/armsplit.py): none of the body goes with them, or its flank, where
    * the arm was cut off, stretched after the swinging arm (the Immortel, 04/12). */
   bare?: boolean;
@@ -118,7 +121,7 @@ export const RIGS: Record<string, RigSpec> = {
   // (his right hand, -x, as on the board: units.ts hammer swings arm 1).
   // His fist round the shaft at (-0.78, 2.45, 0.31): the hammer turns there (03/12, held head down at rest, swung
   // overhead with both hands).
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, pivot: 0.2, plant: true, reach: 0.6,
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, pivot: 0.12, plant: true, reach: 0.6, knee: 0.62,
     hands: [[1, -0.73, 2.4, 0.22, 0.26], [1, -0.8, 2.45, -0.25, 0.22], [0, 0.8, 1.8, 0.18, 0.2]],
     fore: { arm: 0, elbow: [0.86, 2.35, -0.05], hand: [0.8, 1.8, 0.18] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -153,17 +156,22 @@ export const RIGS: Record<string, RigSpec> = {
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
   // Its sword a rigid piece on the hand holding it (tools/meshy/heldprop.py), that hand nearer the body than the arms'
   // line, so the whole arm bound to its bone (the user, 03/12: the sword stayed, the shape stretched).
-  fantome: { kind: 'float', hip: 0.3, arms: [0.12, 0.42], inertia: 5, props: { epee: 1 }, limb: [0.14, 0.42, 0, 0.08, 0.24, 0.1, 0.07] },
+  fantome: { kind: 'float', hip: 0.3, arms: [0.12, 0.42], inertia: 5, props: { epee: 1, brasa: 0, brasb: 1 }, bare: true },
   // Its arms cut off as pieces of their own too (armsplit.py; the user, 03/12: its texture still tore at the waist).
   elembase: { kind: 'float', hip: 0.6, arms: [0.3, 0.85], inertia: 4, props: { brasa: 0, brasb: 1 } },
-  elementaire: { kind: 'float', hip: 0.6, arms: [0.27, 0.85], inertia: 4, limb: [0.36, 0.85, 0, 0.35, 0.2, 0, 0.14], cut: true, cutArm: 0.68 },
-  elemeau: { kind: 'float', hip: 0.55, arms: [0.27, 0.8], inertia: 4, limb: [0.36, 0.8, 0, 0.34, 0.24, 0, 0.14], cut: true, cutArm: 0.7 },
+  // Its arms cut off whole (armsplit.py; the user, 04/12: its fist left behind at the hem read as a second leg).
+  elementaire: { kind: 'float', hip: 0.6, arms: [0.27, 0.85], inertia: 4, props: { brasa: 0, brasb: 1 }, bare: true },
+  // Its arms cut off whole too (armsplit.py; the user, 04/12: "le bras droit est divisé en deux"), its spinning-top tail
+  // gone (tipcut.py, a rounded end).
+  elemeau: { kind: 'float', hip: 0.55, arms: [0.27, 0.8], inertia: 4, props: { brasa: 0, brasb: 1 }, bare: true },
   // Its arms cut off its flanks as pieces of their own (tools/meshy/armsplit.py; the user, 03/12: fused to the body,
   // no weight could part them), each carried whole on its bone.
   elemterre: { kind: 'float', hip: 0.5, arms: [0.3, 0.75], heavy: true, inertia: 3, props: { brasa: 0, brasb: 1 } },
   elemair: { kind: 'float', hip: 0.55, arms: [0.28, 0.8], inertia: 4 },
   // The violet Walkyrie (03/12): wings from behind the shoulders, her spear held low stays with the arm.
-  walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3 },
+  // Her spear arm cut off as a piece of its own (armsplit.py ONLY=brasb), the spear in its fist on a haft of its own:
+  // she draws it back over her shoulder and hurls it (the user, 04/12: "un vrai mouvement de bras"; units.ts STRIKES).
+  walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3, arms: [0.14, 0.55], props: { lance: 1, brasb: 1 }, grip: [-0.25, 0.33, 0.03], bare: true },
   drake: { kind: 'fly', hip: 0.55, wings: [0.32, 0.85] },
   corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
@@ -185,6 +193,8 @@ export interface Rig {
   hips: Object3D;
   torso: Object3D;
   legs: Object3D[];
+  /** Each leg's shin (RigSpec.knee), or none. */
+  shins: Object3D[];
   arms: Object3D[];
   wings: Object3D[];
   segs: Object3D[];
@@ -235,6 +245,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const legs: Object3D[] = [];
   const blend = spec.blend ?? half * 0.2;
   if (spec.kind === 'walk') for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * blend, spec.hip));
+  const shins = spec.knee ? legs.map((l, i) => node(`shin_${i}`, l, (i ? -1 : 1) * blend, spec.knee!)) : [];
   if (spec.kind === 'float') legs.push(node('leg_0', hips, 0, spec.hip));
   if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
   const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1])) : [];
@@ -250,7 +261,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const grip = spec.grip && arms[held] ? node('grip', grasp ?? arms[held], ...spec.grip) : undefined;
   const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
   const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
-  bones.push(...legs, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
+  bones.push(...legs, ...shins, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -293,6 +304,13 @@ export function procRig(scene: Group, spec: RigSpec): void {
           w[index(torso)] += w[a] * c;
           w[a] *= 1 - c;
         }
+      // The leg's weight below the knee goes to its shin, eased over a band round it.
+      shins.forEach((sh, i) => {
+        const f = 1 - smooth(spec.knee! - 0.1, spec.knee! + 0.1, p.y);
+        const l = index(legs[i]);
+        w[index(sh)] += w[l] * f;
+        w[l] *= 1 - f;
+      });
       if (spec.armLow !== undefined && p.y < spec.armLow)
         for (const arm of arms) {
           const a = index(arm);
@@ -372,7 +390,9 @@ export function procRig(scene: Group, spec: RigSpec): void {
     if (prop && arms[prop[1]]) {
       skinIndex.fill(0);
       skinWeight.fill(0);
-      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(haft ?? arms[prop[1]]), 255];
+      // The haft carries the held prop (the first) alone: the Walkyrie's arm, a prop too, stays on its arm.
+      const bone = haft && prop[0] === Object.keys(spec.props!)[0] ? haft : arms[prop[1]];
+      for (let i = 0; i < n; i++) [skinIndex[i * 4], skinWeight[i * 4]] = [index(bone), 255];
     }
     const tri = g.getIndex();
     if (spec.cut && tri) {
@@ -509,7 +529,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const haft = root.getObjectByName('grig_haft');
   const fore = root.getObjectByName('grig_fore');
   const grasp = root.getObjectByName('grig_grasp');
-  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 /**
@@ -592,6 +612,13 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         const a = Math.asin(Math.max(-1, Math.min(1, f * reach)));
         l.rotation.x = -a * k;
         lean.push(a);
+        if (r.shins[i]) {
+          // Off the ground the knee bends, most halfway through the swing, the thigh brought forward with it; on the
+          // ground the leg stays straight, so the planted foot does not move.
+          const bend = u < stance ? 0 : Math.sin(Math.PI * w) * 0.75 * k;
+          r.shins[i].rotation.x = bend;
+          l.rotation.x -= bend * 0.35;
+        }
         if (!s.stance) return;
         if (u < stance) drop = Math.max(drop, s.hip * (1 - Math.cos(a)));
         else off = Math.min(off, w);
@@ -695,6 +722,8 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     r.wings.forEach((wg, i) => (wg.rotation.z = (i ? -1 : 1) * (flap + 0.1)));
     lift(hips, r.rest[0], -Math.cos(t * rate + r.seed) * s.hip * 0.06);
     ease(torso, 'x', 0.1 * k, 6);
+    // A throw's arm back to rest after it (units.ts rigStrike poses it, and leaves it where the blow ended).
+    r.arms.forEach((a) => (ease(a, 'x', 0, 6), ease(a, 'z', 0, 6)));
     return;
   }
   // A serpent sways in waves running up its rings, faster as it goes.

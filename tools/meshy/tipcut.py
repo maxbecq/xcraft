@@ -3,11 +3,14 @@
 closed, its new faces painted with the texel of a neighbouring old face, the least team-blue one (the first one
 found was the sash's, a blue disc under the body). Run after teamgrow.py, before compress.sh.
 Usage: Blender -b --factory-startup -P tools/meshy/tipcut.py -- in.glb out.glb YMAX R [CX CZ]
-(the axis through glTF (CX, CZ), 0 0 by default)
+(the axis through glTF (CX, CZ), 0 0 by default; DOME=d in the environment: the opening closed by a low cone, its
+middle d below the cut, a rounded end and not a flat dish, which still read as a spinning top, 04/12)
 """
+import os
 import sys
 
 import bmesh
+import mathutils
 import bpy
 import numpy as np
 
@@ -38,13 +41,27 @@ def blue(u):
 
 
 rim = [l[uv].uv.copy() for f in new for v in f.verts for l in v.link_loops if l.face not in new]
-best = min(rim, key=blue) if rim else None
+def rgb(u):
+    return px[min(H - 1, max(0, int(u.y * H))), min(W - 1, max(0, int(u.x * W)))][:3]
+
+
+# The rim's usual colour (its median, the team's texels aside): the least blue one alone was the belt's gold, 04/12.
+plain = [u for u in rim if blue(u) <= 0.03] or rim
+mid = np.median([rgb(u) for u in plain], axis=0) if plain else None
+best = min(plain, key=lambda u: float(((rgb(u) - mid) ** 2).sum())) if plain else None
 for f in new:
     u = best
     if u:
         for l in f.loops:
             l[uv].uv = u
 bmesh.ops.triangulate(bm, faces=new)
+DOME = float(os.environ.get("DOME", 0))
+if DOME:
+    tri = [f for f in bm.faces if f not in before]
+    mid = bmesh.ops.poke(bm, faces=tri)["verts"]
+    down = mw.inverted().to_3x3() @ mathutils.Vector((0, 0, -DOME))
+    for v in mid:
+        v.co += down
 bm.to_mesh(o.data)
 bm.free()
 print("TIPCUT", len(gone), "verts,", len(new), "faces closing")

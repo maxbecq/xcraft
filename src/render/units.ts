@@ -375,6 +375,9 @@ function toMist(root: Object3D): Material[] {
   const out: Material[] = [];
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
+    // Its shadow does not fade with it: a dark blot left growing on the ground as it swelled (the user, 04/12: "retirer
+    // les projections de débris au sol").
+    o.castShadow = false;
     const fade = (m: Material): Material => {
       const c = m.clone();
       const f = (c.userData.fade = { value: 1 });
@@ -2014,8 +2017,10 @@ export class EntityRenderer {
     // Flyers bank into their turns instead of swaying.
     const turn = Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading));
     ease(body, 'z', flying ? Math.max(-0.5, Math.min(0.5, -turn * 0.8)) + heavy * Math.sin(t * 0.8 + e.id) * 0.035 : moving && !rolling && !v.rig ? Math.sin(phase) * (legged ? 0.035 : 0.05) : 0, flying ? 0.08 : 0.2);
-    // Not Thor: his whole swing is his own (hammer), a twist would carry the hammer's head off where it lands.
-    ease(body, 'y', melee && fighting && !v.weapon && e.type !== 'thor' ? (fired - 0.5) * 0.8 : 0, 0.3);
+    // Not Thor: his whole swing is his own (hammer), a twist would carry the hammer's head off where it lands. Not the
+    // Minotaure either: the whole body turning swung his planted feet round with it (the user, 04/12); his chest turns
+    // alone (STRIKES twist).
+    ease(body, 'y', melee && fighting && !v.weapon && e.type !== 'thor' && e.type !== 'minotaure' ? (fired - 0.5) * 0.8 : 0, 0.3);
     // Recoil on each shot; none for a blade (a socle's Déchiqueteur keeps its body still as it cuts).
     const kick = fighting && !melee && fired > 0.8 ? (fired - 0.8) * 0.3 : 0;
     body.position.z += (-kick - body.position.z) * 0.5;
@@ -2279,13 +2284,16 @@ export class EntityRenderer {
       k = w ? (u < w ? -1 + (2 * u) / w : 1 - (u - w) / (1 - w)) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
     } else if (engaged && left < wind) {
       const u = 1 - left / wind;
-      k = -(1 - (1 - u) * (1 - u));
+      const d = 1 - (s.release ?? 0);
+      // A throw's arm whipped forward before the shot (`release`): the missile leaves the fist as the arm reaches out.
+      k = u < d ? -(1 - (1 - u / d) * (1 - u / d)) : -1 + (2 * (u - d)) / (1 - d);
     }
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
     ud.striking = k !== 0;
     if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
     if (s.orb !== undefined && !k) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
+    if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < STRIKE_HOLD_MS ? 0 : 1);
@@ -2298,6 +2306,7 @@ export class EntityRenderer {
       const out = k < 0 && s.outUp !== undefined ? s.outUp : s.out;
       if (out) arm.rotation.z = (i ? -1 : 1) * out * Math.abs(k);
     });
+    if (s.aim !== undefined && r.haft) r.haft.rotation.x = (s.aim - x) * Math.min(1, Math.abs(k) * 2);
     const side = s.alternate && blow % 2 ? -1 : 1;
     r.torso.rotation.x = k < 0 ? k * s.lean * 0.5 : k * s.lean;
     r.torso.rotation.y = side * (k < 0 ? -k * s.twist : -k * s.twist * 0.6);
@@ -2315,8 +2324,12 @@ export class EntityRenderer {
     const i = skin && arm ? skin.skeleton.bones.indexOf(arm as never) : -1;
     if (!skin || i < 0) return;
     const p = new Vector3(...rest).applyMatrix4(skin.skeleton.boneInverses[i]).applyMatrix4(arm!.matrixWorld);
-    v.model.updateWorldMatrix(true, false);
-    v.model.userData.tip = v.model.localToWorld(p);
+    // In the skinned mesh's own frame, where its vertices are: taken in the model's, the point was off by the model's
+    // inner offset, the fire's ball born at its chest while its hand was up (the user, 04/12). The Titan, validated
+    // with its bolts as they leave now, keeps the old frame.
+    const frame = v.type === 'titan' ? v.model : skin;
+    frame.updateWorldMatrix(true, false);
+    v.model.userData.tip = frame.localToWorld(p);
   }
 
   /** A building's Déchiqueteur: its ring turns to its last foe, the saw spins and comes down as it strikes. */
@@ -2961,8 +2974,9 @@ function bladeTrail(v: View, k: number): void {
   const col = t.geometry.getAttribute('color') as BufferAttribute;
   for (let i = 0; i < TRAIL; i++) {
     const p = pts[Math.min(i, pts.length - 1)];
-    // the ribbon's inner edge halfway down to the body's middle
-    const q = p.clone().lerp(hand.setY(p.y - 0.1), 0.55);
+    // the ribbon's inner edge a little in from the tip, a streak: halfway to the body it drew a pale sheet by the hand
+    // (the user, 04/12: "un rectangle de texture claire près de l'épée")
+    const q = p.clone().lerp(hand.setY(p.y - 0.05), 0.16);
     pos.setXYZ(i * 2, p.x, p.y, p.z);
     pos.setXYZ(i * 2 + 1, q.x, q.y, q.z);
     const f = Math.max(0, k) * (1 - i / TRAIL);
@@ -3033,20 +3047,25 @@ function fireHalo(v: View, now: number): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number }
 const STRIKES: Record<string, Strike> = {
   // The double axe in both hands, raised over the head and brought down hard on the foe.
   // both fists closing on the haft (out < 0: the arms in): the axe, whole on arm 1, raised high and brought down
-  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.4, out: -0.5 },
+  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
   // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then
-  // swept over it at the foe (`sweep`); water raises one hand high and hurls. The bolt leaves the fist (`tip`, handAt).
-  elementaire: { arms: [0], up: -3.0, down: -1.2, lean: 0.4, twist: 0.5, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a, sweep: 0.25 },
+  // swept over it at the foe, before the shot (`release`: the ball leaves the open hand, the user, 04/12; swept after
+  // it, the ball left from behind the shoulder); water raises one hand high and hurls. The bolt leaves the fist (`tip`, handAt).
+  elementaire: { arms: [0], up: -3.0, down: -1.2, lean: 0.4, twist: 0.5, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a, release: 0.35 },
   elemeau: { arms: [0], up: -2.6, down: -1.3, lean: 0.35, twist: 0.5, tip: [0.335, 0.25, 0.022], orb: 0x8fe0ff },
+  // The Walkyrie hurls her spear (the user, 04/12: "armé puis lancer"): her arm drawn up and back over her shoulder,
+  // then whipped forward over the last part of the wind-up (`release`), the arm reaching at the foe as the spear
+  // leaves (throwSpear hides the one in her fist); the spear in it kept level, point first (`aim`, its haft's pitch).
+  walkyrie: { arms: [1], up: -3.3, down: -1.25, lean: 0.35, twist: 0.6, release: 0.4, aim: -0.8 },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },

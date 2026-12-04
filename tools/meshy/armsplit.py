@@ -6,8 +6,10 @@ at the opening's middle. The game then carries each arm whole on its bone (godri
 Usage: Blender -b --factory-startup -P tools/meshy/armsplit.py -- in.glb out.glb SX SY HX HY R INNER [SPREAD [SZ HZ]]
 (glTF frame: shoulder (±SX, SY, SZ), fist (±HX, HY, HZ), capsule radius R, faces with |x| < INNER kept on the body;
 SPREAD > 0 moves the arms out by that much, to look at the cut; SZ HZ 0 by default, a fist held forward over the knee,
-the Immortel's, 04/12.)
+the Immortel's, 04/12; ONLY=brasa or ONLY=brasb in the environment cuts that arm alone, the Walkyrie's spear arm,
+04/12.)
 """
+import os
 import sys
 
 import bmesh
@@ -20,6 +22,7 @@ src, dst = a[0], a[1]
 SX, SY, HX, HY, R, INNER = map(float, a[2:8])
 SPREAD = float(a[8]) if len(a) > 8 else 0.0
 SZ, HZ = (float(a[9]), float(a[10])) if len(a) > 10 else (0.0, 0.0)
+SIDES = [(m, n) for m, n in ((1, "brasa"), (-1, "brasb")) if os.environ.get("ONLY", n) == n]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 body = max((o for o in bpy.context.scene.objects if o.type == "MESH"), key=lambda o: len(o.data.vertices))
@@ -52,17 +55,26 @@ def light(u):
     return PX[i] + PX[i + 1] + PX[i + 2]
 
 
+def rgb(u):
+    i = (min(IH - 1, max(0, int(u.y * IH))) * IW + min(IW - 1, max(0, int(u.x * IW)))) * 4
+    return PX[i], PX[i + 1], PX[i + 2]
+
+
 def close(bm, uv):
-    """Close every opening; the new faces take one UV, the lightest texel round the opening (the first one found was
-    often a dark fold: an olive patch on the Immortel's flank, 04/12)."""
+    """Close every opening; the new faces take one UV, the rim texel nearest the piece's median colour (the first one found
+    was often a dark fold: an olive patch on the Immortel's flank; the lightest, a white sheet showing as the arm
+    swung; the rim's own median, its mossy hem's green, 04/12)."""
     edges = [e for e in bm.edges if e.is_boundary]
     before = set(bm.faces)
     bmesh.ops.holes_fill(bm, edges=edges, sides=0)
     new = [f for f in bm.faces if f not in before]
+    # The piece's usual colour, a little above the median of its faces' corners (the median alone: the shade of its folds).
+    cols = [rgb(l[uv].uv) for f in bm.faces if f not in new for l in f.loops]
+    mid = [sorted(c[k] for c in cols)[len(cols) * 7 // 10] for k in range(3)] if cols else (0, 0, 0)
     for f in new:
         # the lightest corner UV of the neighbouring old faces
         rim = [l[uv].uv.copy() for v in f.verts for l in v.link_loops if l.face not in new]
-        u = max(rim, key=light) if rim else None
+        u = min(rim, key=lambda r: sum((a - b) ** 2 for a, b in zip(rgb(r), mid))) if rim else None
         for l in f.loops:
             if u:
                 l[uv].uv = u
@@ -70,7 +82,7 @@ def close(bm, uv):
     return len(new)
 
 
-for m, name in ((1, "brasa"), (-1, "brasb")):
+for m, name in SIDES:
     bpy.ops.object.select_all(action="DESELECT")
     body.select_set(True)
     bpy.context.view_layer.objects.active = body
@@ -121,7 +133,7 @@ def shreds(m):
     return set(out)
 
 
-for m, name in ((1, "brasa"), (-1, "brasb")):
+for m, name in SIDES:
     move = shreds(m)
     if not move:
         continue
