@@ -16,6 +16,14 @@
 :root body.mobile.mobile .console > * { pointer-events: auto; }
 :root body.mobile.mobile :is(.console-tab, .chip.prod-toggle, .prod-panel .prod-close) { display: none !important; }
 
+/* The top bar's counts against the right edge (the auto margin, not flex-end, so a count too long is cut on the right,
+   never slid off the left). On its side the quick actions' column starts at the top right: the counts stop short of it. */
+:root body.mobile.mobile .hud-bar > :first-child { margin-left: auto !important; }
+:root body.mobile.mobile .hud-bar > :last-child { margin-right: 0 !important; }
+@media (orientation: landscape) {
+  :root body.mobile.mobile:not(.gaucher) .hud-bar { padding-right: calc(8px + 46px + 8px) !important; }
+}
+
 /* Text 12 px at least everywhere (DECISIONS.md, common rules); no key letters on a touch screen. */
 :root body.mobile.mobile :is(.hud-card, .prod-panel) kbd { display: none !important; }
 
