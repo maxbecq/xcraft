@@ -8,6 +8,10 @@ Usage: Blender -b --factory-startup -P tools/meshy/armsplit.py -- in.glb out.glb
 SPREAD > 0 moves the arms out by that much, to look at the cut; SZ HZ 0 by default, a fist held forward over the knee,
 the Immortel's, 04/12; ONLY=brasa or ONLY=brasb in the environment cuts that arm alone, the Walkyrie's spear arm,
 04/12.)
+AWAY=k in the environment: a face within k R of the arm's axis whose normal points away from it goes with the arm too,
+however near the body's middle (the arm's inner side, which the INNER test left on the flank: a sheet hanging under the
+raised arm, and a band that could not go all round it, the user, 04/12, the base and water Élémentaires). DROP=n: loose
+islands of fewer than n faces left on an arm are deleted (the chips beside the earth's arm, 04/12).
 """
 import os
 import sys
@@ -38,11 +42,18 @@ def gl(p):  # Blender (z up) to glTF (y up, z forward)
     return Vector((p.x, p.z, -p.y))
 
 
-def near(c, m):
+AWAY = float(os.environ.get("AWAY", 0))
+
+
+def near(c, m, n=None):
     s, h = Vector((m * SX, SY, SZ)), Vector((m * HX, HY, HZ))
     q, t = intersect_point_line(c, s, h)
     q = s if t < 0 else h if t > 1 else q
-    return (c - q).length < R and c.x * m > INNER
+    if (c - q).length < R and c.x * m > INNER:
+        return True
+    # The arm's inner side: near its axis, facing away from it (the flank under it faces the arm).
+    d = c - q
+    return bool(AWAY and n is not None and c.x * m > 0 and d.length < R * AWAY and n.dot(d) > 0.3 * d.length)
 
 
 img = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
@@ -91,7 +102,7 @@ for m, name in SIDES:
     bpy.ops.mesh.select_all(action="DESELECT")
     n = 0
     for f in bm.faces:
-        if near(gl(body.matrix_world @ f.calc_center_median()), m):
+        if near(gl(body.matrix_world @ f.calc_center_median()), m, gl(body.matrix_world.to_3x3() @ f.normal).normalized()):
             f.select = True
             n += 1
     bmesh.update_edit_mesh(body.data)
@@ -153,9 +164,29 @@ for m, name in SIDES:
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.join()
     print("SHREDS", name, len(move), "faces")
+DROP = int(os.environ.get("DROP", 0))
 for o in [body] + [o for o in bpy.context.scene.objects if o.name in ("brasa", "brasb")]:
     bm = bmesh.new()
     bm.from_mesh(o.data)
+    if DROP and o is not body:
+        seen, gone = set(), []
+        for f0 in bm.faces:
+            if f0 in seen:
+                continue
+            part, stack = [], [f0]
+            seen.add(f0)
+            while stack:
+                f = stack.pop()
+                part.append(f)
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g not in seen:
+                            seen.add(g)
+                            stack.append(g)
+            if len(part) < DROP:
+                gone += part
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
+        print("DROPPED", o.name, len(gone), "faces")
     print("CLOSED", o.name, close(bm, bm.loops.layers.uv.active), "faces")
     bm.to_mesh(o.data)
     bm.free()

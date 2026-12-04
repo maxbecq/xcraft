@@ -2277,13 +2277,21 @@ export class EntityRenderer {
     const left = (e.cooldown / TICK_RATE) * 1000;
     // 0 at rest, -1 fully wound up, 1 on the impact.
     let k = 0;
-    if (since < STRIKE_HOLD_MS) {
-      const u = since / STRIKE_HOLD_MS;
+    // The whole blow run that much after the sim (`lag`): the shot leaves mid-way down the throw, the rest follows.
+    const lag = (s.lag ?? 0) * wind;
+    const tail = since < lag;
+    const held = since - lag;
+    if (tail) {
+      const u = 1 - (lag - since) / wind;
+      const d = 1 - (s.release ?? 0);
+      k = u < d ? -(1 - (1 - u / d) * (1 - u / d)) : -1 + (2 * (u - d)) / (1 - d);
+    } else if (held < STRIKE_HOLD_MS) {
+      const u = held / STRIKE_HOLD_MS;
       // A blade (trail) or a throw (`sweep`) goes from its raised pose through its arc over the first part, so it is seen.
       const w = s.sweep ?? (s.trail ? 0.35 : 0);
       k = w ? (u < w ? -1 + (2 * u) / w : 1 - (u - w) / (1 - w)) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
-    } else if (engaged && left < wind) {
-      const u = 1 - left / wind;
+    } else if (engaged && left + lag < wind) {
+      const u = 1 - (left + lag) / wind;
       const d = 1 - (s.release ?? 0);
       // A throw's arm whipped forward before the shot (`release`): the missile leaves the fist as the arm reaches out.
       k = u < d ? -(1 - (1 - u / d) * (1 - u / d)) : -1 + (2 * (u - d)) / (1 - d);
@@ -2291,12 +2299,12 @@ export class EntityRenderer {
     // While it winds up and strikes, its heading holds: the chest turns, not the whole body over planted feet.
     ud.striking = k !== 0;
     if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
-    if (s.orb !== undefined && !k) chargeOrb(v, 0, s.orb);
+    if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
-    const blow = ((ud.blows as number | undefined) ?? 0) + (since < STRIKE_HOLD_MS ? 0 : 1);
+    const blow = ((ud.blows as number | undefined) ?? 0) + (since < lag + STRIKE_HOLD_MS ? 0 : 1);
     // Down fast: the impact pose is reached in the first frames after the hit, from the wind-up.
     const x = k < 0 ? -k * s.up : k * s.down;
     s.arms.forEach((i, n) => {
@@ -2314,7 +2322,7 @@ export class EntityRenderer {
     r.root.updateMatrixWorld(true);
     if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
-    if (s.orb !== undefined) chargeOrb(v, k, s.orb);
+    if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -3047,7 +3055,7 @@ function fireHalo(v: View, now: number): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number }
 const STRIKES: Record<string, Strike> = {
   // The double axe in both hands, raised over the head and brought down hard on the foe.
   // both fists closing on the haft (out < 0: the arms in): the axe, whole on arm 1, raised high and brought down
@@ -3060,7 +3068,9 @@ const STRIKES: Record<string, Strike> = {
   // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then
   // swept over it at the foe, before the shot (`release`: the ball leaves the open hand, the user, 04/12; swept after
   // it, the ball left from behind the shoulder); water raises one hand high and hurls. The bolt leaves the fist (`tip`, handAt).
-  elementaire: { arms: [0], up: -3.0, down: -1.2, lean: 0.4, twist: 0.5, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a, release: 0.35 },
+  // Its ball leaves as the arm comes down over its shoulder, not as it rises after (the user, 04/12): the same throw,
+  // run 0.3 of its wind-up after the shot (`lag`), the arm high and on its way down as the ball leaves.
+  elementaire: { arms: [0], up: -3.0, down: -1.2, lean: 0.4, twist: 0.5, tip: [0.351, 0.219, -0.033], orb: 0xff8a2a, release: 0.35, lag: 0.3 },
   elemeau: { arms: [0], up: -2.6, down: -1.3, lean: 0.35, twist: 0.5, tip: [0.335, 0.25, 0.022], orb: 0x8fe0ff },
   // The Walkyrie hurls her spear (the user, 04/12: "armé puis lancer"): her arm drawn up and back over her shoulder,
   // then whipped forward over the last part of the wind-up (`release`), the arm reaching at the foe as the spear
