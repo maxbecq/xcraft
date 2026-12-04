@@ -1,6 +1,6 @@
 import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, Points, PointsMaterial, Quaternion, Shape, ShapeGeometry, Sphere, SphereGeometry, SRGBColorSpace, Vector3,
+  MeshStandardMaterial, Object3D, type Texture, Points, PointsMaterial, Quaternion, Shape, ShapeGeometry, Sphere, SphereGeometry, SRGBColorSpace, Vector3,
 } from 'three';
 import { smoothstep } from './gait';
 import { owned } from './models';
@@ -171,14 +171,14 @@ export class Serpent {
 
   constructor(
     shape: BufferGeometry,
-    materials: Record<string, Material | undefined>,
+    materials: { team?: Material; map?: Texture },
     private readonly ground: (x: number, z: number) => number,
     seed: number,
     rising: boolean,
     s: SerpentState,
   ) {
-    // Its own copy of the jade: the feast's glow lights this serpent only. Vertex colours paint a pale belly and bands.
-    this.skin = owned(new MeshStandardMaterial({ color: 0x3f8a5c, roughness: 0.55, vertexColors: true }));
+    // Its own material, Meshy's painted scales: the feast's glow lights this serpent only.
+    this.skin = owned(new MeshStandardMaterial({ map: materials.map, roughness: 0.6 }));
     // The body: Meshy's snake straightened along +z (tools: xcraft-revues/dieux/jormungand/meshy/straighten.py), its
     // snout at z 0; bent along the rings each frame, its head kept rigid.
     const geo = shape.clone();
@@ -194,19 +194,13 @@ export class Serpent {
     this.stretch = LEN / (zmax - HEAD_Z);
     this.pos = geo.getAttribute('position') as BufferAttribute;
     this.nrm = geo.getAttribute('normal') as BufferAttribute;
-    const col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) {
-      const [x, y, z] = [rp.getX(i), rp.getY(i), rp.getZ(i)];
-      const belly = Math.max(0, -Math.sin(Math.atan2(y - 0.008, x)));
-      const band = z < HEAD_Z ? 1 : 0.82 + 0.18 * Math.cos((z - HEAD_Z) * this.stretch * 4.2);
-      col.set([band + belly * 0.55, band + belly * 0.5, band + belly * 0.15], i * 3);
       // The top of the body at each ring, for the fins along its back.
-      if (z >= HEAD_Z) {
-        const k = Math.min(N - 1, Math.round(((z - HEAD_Z) * this.stretch) / DS));
-        this.top[k] = Math.max(this.top[k], y);
-      }
+      const z = rp.getZ(i);
+      if (z < HEAD_Z) continue;
+      const k = Math.min(N - 1, Math.round(((z - HEAD_Z) * this.stretch) / DS));
+      this.top[k] = Math.max(this.top[k], rp.getY(i));
     }
-    geo.setAttribute('color', new BufferAttribute(col, 3));
     geo.setAttribute('aUnit', new BufferAttribute(new Float32Array(n).fill(1), 1));
     // Rebuilt each frame: a sphere wide enough for any pose, so it is neither culled nor missed by a click.
     geo.boundingSphere = new Sphere(new Vector3(), LEN + 4);
@@ -613,7 +607,7 @@ export class Serpent {
     }
     this.pos.needsUpdate = true;
     this.nrm.needsUpdate = true;
-    this.skin.emissive.setRGB(0.06 * glow, 0.4 * glow, 0.1 * glow);
+    this.skin.emissive.setRGB(0.03 * glow, 0.22 * glow, 0.06 * glow);
 
     // Fins along the back.
     const m = new Matrix4();

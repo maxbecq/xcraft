@@ -15,7 +15,7 @@ import { type GameMap, heightAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig } from './godrig';
 import { Serpent, type SerpentState } from './serpent';
 import { GAUGE } from './footprints';
@@ -2781,7 +2781,7 @@ export class EntityRenderer {
     if (e.type === 'jormungandr' && serpentShape) {
       // The Blender coil stays as it is, hidden (it still answers clicks at the unit's place); a living serpent in its
       // colours is drawn instead. Just summoned (its whole lifetime ahead): it rises out of the ground.
-      const materials = { team: teamMaterials[e.owner] ?? teamMaterials[0] };
+      const materials = { team: teamMaterials[e.owner] ?? teamMaterials[0], map: serpentMap };
       body.visible = false;
       const life = (e.def as UnitDef).lifetime ?? 0;
       v.serpent = new Serpent(serpentShape, materials, (x, z) => heightAt(this.map, x, z), e.id, life > 0 && e.ttl >= ticks(life) - 2, this.serpentState(v, e, facing));
