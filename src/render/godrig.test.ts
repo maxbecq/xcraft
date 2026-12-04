@@ -21,12 +21,12 @@ function walk(speed: number, seconds: number) {
   const arms = [1, -1].map(() => torso.add(new Object3D()) && torso.children.at(-1)!);
   const r: Rig = { spec, root, hips, torso, legs, shins: [], arms, wings: [], segs: [], rest: [spec.hip, spec.hip], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
   const dt = 1 / 120;
-  const frames: { z: number; feet: Vector3[]; planted: boolean[]; legX: number[]; armX: number[]; armZ: number[] }[] = [];
+  const frames: { z: number; feet: Vector3[]; planted: boolean[]; legX: number[]; armX: number[]; armZ: number[]; shoe: number[]; hips: number }[] = [];
   for (let i = 0; i * dt < seconds; i++) {
     const z = speed * i * dt;
     root.position.z = z;
     stepRig(r, 0, z, dt, i * dt, true, 0, false);
-    frames.push({ z, feet: legs.map((l) => l.localToWorld(new Vector3(0, -spec.hip, 0))), planted: legs.map((l) => l.position.y === 0), legX: legs.map((l) => l.rotation.x), armX: arms.map((a) => a.rotation.x), armZ: arms.map((a) => a.rotation.z) });
+    frames.push({ z, feet: legs.map((l) => l.localToWorld(new Vector3(0, -spec.hip, 0))), planted: legs.map((l) => l.position.y === 0), legX: legs.map((l) => l.rotation.x), armX: arms.map((a) => a.rotation.x), armZ: arms.map((a) => a.rotation.z), shoe: legs.map((l) => Math.min(...spec.sole!.map((z) => l.localToWorld(new Vector3(0, -spec.hip, z)).y))), hips: hips.position.y });
   }
   return frames.slice(Math.round(2 / dt)); // past the start, walking at full stride
 }
@@ -47,6 +47,18 @@ describe('the Nain walking (godrig)', () => {
       }
       expect(worst).toBeLessThan(0.03);
     }
+  });
+
+  it('sets the shoe on the ground, heel landing, sole flat and toe pushing off at one level, with no hop', () => {
+    for (const f of frames)
+      f.planted.forEach((down, leg) => {
+        // Down: its lowest point (heel, sole or toe) on the ground; up: clear of it.
+        if (down) expect(Math.abs(f.shoe[leg])).toBeLessThan(0.002);
+        else expect(f.shoe[leg]).toBeGreaterThan(-0.002);
+      });
+    // The body rises and falls only as the shoe rolls from heel to toe: under a fifth of the legs' length (0.22).
+    const ys = frames.map((f) => f.hips);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeLessThan(0.04);
   });
 
   it('steps about 23 % more often than in 0.9.215, each step as long as the ground covered', () => {

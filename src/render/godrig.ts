@@ -105,6 +105,12 @@ export interface RigSpec {
    * the hips' lean, roll and turn, and the hips at the height the planted leg reaches the ground from, with no bob.
    */
   grounded?: boolean;
+  /**
+   * The sole's heel and toe (model z, rest pose), for a run (`stance`): the hips set so the shoe's lowest point, heel as
+   * it lands and toe as it pushes off, is on the ground, the same plane as the sole flat; no hop between steps (the Nain,
+   * backlog 171, the user, 04/12: "la semelle à plat doit être au même niveau que le talon lors de la pose du pied").
+   */
+  sole?: [number, number];
   /** Walking, the arms come this far in towards the body (radians) and swing with the planted legs, each against its
    * own side's leg: a model posed with its arms held out. */
   armsIn?: number;
@@ -159,7 +165,7 @@ export const RIGS: Record<string, RigSpec> = {
   // user, 0.9.215): strides 1.22, not 1.6, so 23 % more steps at the same speed, each still as long as the ground covered.
   // Then each foot down longer (backlog 171, 04/12: his feet seemed to slide), a quarter of the cycle instead of a fifth,
   // the leg reaching further to cover it; stride and pace unchanged.
-  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.85, stance: 0.26, stride: 1.22, armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
+  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.85, stance: 0.26, stride: 1.22, sole: [-0.1, 0.13], armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   // Longer strides, the torso rolling with them (the user, 03/12).
   // Its arms cut off whole (tools/meshy/armsplit.py; the user, 04/12: "des bouts restent collés au corps", holes
   // where the runtime cut dropped triangles), turning about their shoulders behind the chest.
@@ -669,6 +675,13 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
       // between steps; the swinging foot is lifted clear of the ground instead of grazing it.
       let drop = 0;
       let off = 1;
+      // How far below its joint a straight leg at `a` reaches: the shoe's lowest point, or the foot's on a sole-less spec.
+      const depth = (a: number) => s.hip * Math.cos(a) - (s.sole ? Math.min(s.sole[0] * Math.sin(a), s.sole[1] * Math.sin(a)) : 0);
+      let foot = -Infinity;
+      // The hips' sideways tilt (below) raises one leg's joint and lowers the other's, and their forward lean adds to
+      // the leg's: the shoe set down with both.
+      const pitch = hips.rotation.x;
+      const tilt = Math.cos(ph - Math.PI * stance) * 0.03 * k + bank * 0.3 * k;
       lean = [];
       r.legs.forEach((l, i) => {
         const u = (((ph / (Math.PI * 2) + order[i]) % 1) + 1) % 1;
@@ -687,17 +700,25 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         if (!s.stance) return;
         if (u < stance) drop = Math.max(drop, s.hip * (1 - Math.cos(a)));
         else off = Math.min(off, w);
-        l.position.y = u < stance ? 0 : Math.sin(Math.PI * w) * s.hip * 0.3 * k;
+        if (u < stance) foot = Math.max(foot, depth(a - pitch) * Math.cos(tilt) - l.position.x * Math.sin(tilt));
+        // No hop to carry it (RigSpec.sole): the foot lifted further, clear of the ground as it swings through.
+        l.position.y = u < stance ? 0 : Math.sin(Math.PI * w) * s.hip * (s.sole ? 0.5 : 0.3) * k;
       });
       if (s.stance) {
         const edge = s.hip * (1 - Math.sqrt(1 - reach * reach));
         // Both feet up for (0.5 - stance) of the cycle: a hop, from the last foot's push-off to the next landing.
         const hop = drop ? 0 : Math.sin((Math.PI * off * (1 - stance)) / (0.5 - stance)) * s.hip * 0.1;
-        lift(hips, r.rest[0], (drop ? -drop : -edge + hop) * k + breathe * s.hip * 0.008 * (1 - k));
+        if (s.sole) {
+          // Between steps, from the toe's push-off to the heel's landing, the hips go straight from one height to the other.
+          const air = Math.min(1, (off * (1 - stance)) / (0.5 - stance));
+          const reached = Math.asin(Math.min(1, reach));
+          const at = foot > -Infinity ? foot : depth(-reached) + (depth(reached) - depth(-reached)) * air;
+          lift(hips, r.rest[0], (at - s.hip) * k + breathe * s.hip * 0.008 * (1 - k));
+        } else lift(hips, r.rest[0], (drop ? -drop : -edge + hop) * k + breathe * s.hip * 0.008 * (1 - k));
         // A sway in time with the steps: 1 with leg 0 (+x) halfway through its stance, -1 with leg 1. The chest leans
         // over the planted foot, the hips tilt a little the other way, and the shoulders turn against the forward leg.
         const side = Math.cos(ph - Math.PI * stance);
-        hips.rotation.z = side * 0.03 * k + bank * 0.3 * k;
+        hips.rotation.z = tilt;
         torso.rotation.z = -side * 0.08 * k;
         // A full turn of the chest each step, the shoulder against the forward foot (the Nain, backlog 171, 04/12: 0.14
         // barely showed); the chest carries no foot, so none slides.
