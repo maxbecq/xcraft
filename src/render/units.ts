@@ -3251,6 +3251,8 @@ const STRIKES: Record<string, Strike> = {
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
+  // Seth drives his sceptre's fork at the foe: drawn back, then thrust forward, level, the chest behind it.
+  seth: { arms: [1], up: 0.5, down: -1.4, lean: 0.35, twist: 0.5 },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
   // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then
