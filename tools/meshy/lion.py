@@ -356,8 +356,8 @@ def die(t):
 
 SIT_PITCH = 0.78
 # Sat as on the board: the rump set down behind the hind paws, which step forward beside the haunch, the chest raised
-# high over the fore paws, which step back under it. The body's shift puts the pelvis at (y 0.28, z 0.18).
-SIT_SHIFT = V(0, 0.094, -0.174)
+# high over the fore paws, which step back under it. The body's shift sets the rump down on the ground (the user, 04/12).
+SIT_SHIFT = V(0, 0.094, -0.27)
 FORE_BACK, HIND_FORTH = 0.3, 0.22
 TAIL_CURL = [(0.0, 0.3, -1.0), (1.0, 0.35, 0.0), (0.6, -1.0, 0.0), (0.15, -1.0, 0.0), (-0.25, -1.0, 0.0)]
 

@@ -414,6 +414,7 @@ const effects = new Effects(fxScene, scene, map, audio);
 effects.muzzle = (id) => units.muzzle(id);
 effects.top = (id) => units.top(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);
+effects.mouthDir = (id) => units.mouthDir(id);
 units.onHammer = (at) => effects.thorImpact(at);
 effects.density = GFX.particles;
 effects.eye = rig.camera;

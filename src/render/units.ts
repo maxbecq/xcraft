@@ -574,6 +574,16 @@ export class EntityRenderer {
   /** Height of the top of a view's model in the world (its full height, measured once, above where it stands);
    * undefined while it has no view yet. The overlay hangs a building's health bar just above it. */
   /** Where a Z Plate-forme's welding torch ends (world), for its sparks; none if its model has no cut-out arm. */
+  /** Which way a unit's mouth faces (world, unit length), along its head: the Sphinx's. None without a mouth bone. */
+  mouthDir(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    const mouth = v?.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
+    const head = mouth?.parent;
+    if (!mouth || !head) return undefined;
+    v!.root.updateWorldMatrix(true, true);
+    return mouth.getWorldPosition(new Vector3()).sub(head.getWorldPosition(new Vector3())).normalize();
+  }
+
   /**
    * A point on a unit's model (world), in its own frame: `h` of its height up from its lowest point, `side` and `fwd` in
    * radii to its right and ahead (a god's hand, say). The model's extent is measured once, at rest. None if not drawn.
@@ -584,8 +594,7 @@ export class EntityRenderer {
     if (v.model.userData.tip) return (v.model.userData.tip as Vector3).clone(); // a staff's tip, followed (rigStrike)
     v.root.updateWorldMatrix(true, true);
     // The Sphinx's sand leaves its open mouth: a bone of its own between its jaws (tools/meshy/lion.py).
-    // The rigged test Drakes' fire, from their mouth (?drake=blender) or head (?drake=prowler).
-    const mouth = v.type === 'sphinx' ? v.model.getObjectByName('mouth') : v.type === 'drake' && v.mixer ? (v.model.getObjectByName('mouth') ?? v.model.getObjectByName('Head_65')) : undefined;
+    const mouth = v.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
     if (mouth) return mouth.getWorldPosition(new Vector3());
     if (v.model.userData.span === undefined) {
       TOP.setFromObject(v.model, true);
@@ -1090,9 +1099,7 @@ export class EntityRenderer {
         d.v.mixer.update(dt);
         const e = Math.min(1, d.age / DIE_S);
         d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.3 * e);
-        // A flyer (a test Drake) drops out of the sky first, as the others below.
-        const alt: number = (d.v.model.userData.alt ??= d.v.model.position.y);
-        d.v.model.position.y = (alt > 0.5 ? Math.max(0, alt - 14 * d.age * d.age) : 0) - sink;
+        d.v.model.position.y = -sink;
       } else {
         // The others give way: they slump, flatten and tilt in a fifth of a second.
         const f = Math.min(1, d.age / 0.2);
@@ -1845,7 +1852,7 @@ export class EntityRenderer {
       }
       if (moving || attacking) v.stillSince = undefined;
       const flying = soars(e);
-      // A flyer with clips (a test Drake): its wing beat, faster on the move, its breath as it attacks.
+      // A flyer with clips (the Drake): its wing beat, faster on the move, its breath as it attacks.
       if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, moving || attacking ? 1.3 : 1);
       else if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.

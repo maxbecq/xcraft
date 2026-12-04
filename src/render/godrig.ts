@@ -190,7 +190,6 @@ export const RIGS: Record<string, RigSpec> = {
   // she draws it back over her shoulder and hurls it (the user, 04/12: "un vrai mouvement de bras"; units.ts STRIKES).
   walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3, arms: [0.14, 0.55], props: { lance: 1, brasb: 1 }, grip: [-0.25, 0.33, 0.03], bare: true },
   // Its fiche v11 model (Meshy, 04/12): wings spread from the shoulders at 0.6, up to their tips at 1.0.
-  drake: { kind: 'fly', hip: 0.45, wings: [0.25, 0.6, 1.0], flight: { neck: [0.55, 0.4], tail: [0.3, -0.08], fore: [0.3, 0.44], hind: [0.22, 0.03] } },
   corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.

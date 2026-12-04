@@ -230,15 +230,11 @@ export function owned<T extends { userData: Record<string, unknown> }>(x: T): T 
  * both hands, the right one back on the shaft and the left one forward (hast: the Belluaire's trident). */
 type Grip = 'rifle' | 'pole' | 'drill' | 'hast';
 /**
- * Test Drakes for the user to compare in the game (?drake=prowler|norberto|blender): two downloaded flying dragons, made
- * ready by tools/meshy/drakeprep.py (CC-BY 4.0: "Prowler Dragon Variant Rig" by DM-913, "Dragon flying" by NORBERTO-3D),
- * and the validated Meshy Drake rigged in Blender (tools/meshy/drakerig.py). The Prowler and the Blender one are rigged
- * (characters); the Norberto's flight is shape keys, a template with its clips.
+ * The Drake (tools/meshy/drakeprep.py): "Dragon flying" by NORBERTO-3D, CC-BY 4.0, a template whose flight is shape
+ * keys: its clips go with each copy.
  */
-const DRAKE = ['prowler', 'norberto', 'blender'].find((k) => k === (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('drake')));
-/** A template's own clips (a test Drake's flight), handed to each copy: an Object3D's userData does not clone them. */
 const templateClips = new Map<string, AnimationClip[]>();
-/** One flight loop played for every role: it breathes the game's fire, its wings beating on. */
+/** One flight loop played for every role: the Drake breathes the game's fire, its wings beating on. */
 const flightClips = (clips: AnimationClip[]): AnimationClip[] => [CLIP.idle, CLIP.walk, CLIP.attack].map((n) => Object.assign(clips[0].clone(), { name: n }));
 export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?: Grip; basket?: boolean; shield?: string; rim?: number }> = {
   auxiliaire: { height: 0.86, weapon: 'fusil', grip: 'rifle' },
@@ -1455,15 +1451,13 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   }
   await Promise.all(
     todo.map((type) => count((async () => {
-      const testDrake = type === 'drake' ? DRAKE : undefined;
-      // The rigged test Drake at its prepared size (height 0: as made).
-      const character = CHARACTERS[type] ?? (testDrake === 'prowler' || testDrake === 'blender' ? { height: 0 } : undefined);
+      const character = CHARACTERS[type];
       const meshy = !new URLSearchParams(location.search).has('proc');
-      if (meshy && STATIC_MESHY.includes(type) && testDrake !== 'prowler' && testDrake !== 'blender') {
+      if (meshy && STATIC_MESHY.includes(type)) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${testDrake ? `drake-${testDrake}` : `${type}-meshy`}.glb`);
-          if (testDrake) templateClips.set(type, flightClips(gltf.animations));
-          else await hdSkin(type, gltf.scene);
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          await hdSkin(type, gltf.scene);
+          if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
             // From the model's own textured material, not whichever part comes first (a plain added part, the
             // Drone's bin floor, made it the whole model's skin).
@@ -1489,7 +1483,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // not built yet: the bare Meshy model
             }
           }
-          if (RIGS[type] && DEFS[type]?.kind === 'unit' && !testDrake) procRig(gltf.scene, RIGS[type]);
+          if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
@@ -1509,11 +1503,10 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       }
       if (meshy && character) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${testDrake ? `drake-${testDrake}` : `${type}-meshy`}.glb`);
-          if (testDrake === 'prowler') gltf.animations = flightClips(gltf.animations);
-          else await hdSkin(type, gltf.scene);
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          await hdSkin(type, gltf.scene);
           const size = new Box3().setFromObject(gltf.scene).getSize(new Vector3());
-          if (character.height) gltf.scene.scale.setScalar(character.height / size.y);
+          gltf.scene.scale.setScalar(character.height / size.y);
           centerHips(gltf.scene, gltf.animations);
           let skin: MeshStandardMaterial | undefined;
           gltf.scene.traverse((o) => {
