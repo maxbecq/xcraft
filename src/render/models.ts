@@ -262,6 +262,9 @@ const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
+  // the Temple « Cercle couronné » (v3 A) and the Extracteur « Serres de marbre » (v2 B), Rodin Low Poly (fal) from their
+  // boards, 3 wide on their 3 tiles (the user, 04/12); the Blender ones stay as temple.glb and puitsdivin.glb
+  'temple', 'puitsdivin',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
@@ -1486,6 +1489,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
             }
           });
+          // A Rodin model's marble toned down as a Blender one's (SOBER): its near-white haloed in the bloom.
+          const sober = SOBER[type]?.tone.meshy;
+          if (sober) meshySkins.get(type)?.forEach((m) => (m.color.multiplyScalar(sober[0]), (m.roughness = sober[1])));
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
@@ -2138,8 +2144,9 @@ const GOD_VEIL = 0.4;
 type Sober = { glow: number; veil: number; drop: RegExp; tone: Record<string, [scale: number, roughness: number]> };
 const SOBER: Record<string, Sober> = {
   asgaard: { glow: 0.25, veil: 0.35, drop: /^sun_veil$/, tone: { marble: [0.6, 0.9], marble2: [0.75, 0.9], gold: [0.8, 0.65] } },
-  // the henge Temple (04/12, tools/blender/dieux/henge.py): its baked white marble haloed in the bloom as the Porte's did
-  temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9] } },
+  // the Temple and the Extracteur (04/12): their white marble haloed in the bloom as the Porte's did
+  temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9], meshy: [0.58, 0.9] } },
+  puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
