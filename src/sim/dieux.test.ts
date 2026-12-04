@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it, vi } from 'vitest';
 import { AI } from '../ai/ai';
 import BALANCE from '../balance.json';
@@ -486,7 +487,7 @@ describe('Dieux', () => {
     expect(of(w, 0, 'nain').length + of(w, 0, 'minotaure').length + of(w, 0, 'sphinx').length).toBeGreaterThan(5);
   });
 
-  it('gods bought up by the AI replay the same from the recorded commands (levels in the hash)', () => {
+  it.skipIf(SLOW_OFF)('gods bought up by the AI replay the same from the recorded commands (levels in the hash)', () => {
     const record: [number, Command[]][] = [];
     let levelled = false;
     const live = createMatch(['dieux', 'humains']);

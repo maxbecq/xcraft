@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it } from 'vitest';
 import { AI } from '../ai/ai';
 import { FACTIONS } from '../data';
@@ -250,7 +251,7 @@ describe('analyse de partie', () => {
     expect(reportMarkdown(cut)).toContain('analyse tronquée');
   }, 120_000);
 
-  it('lit un replay de l’IA jouant jusqu’à la victoire', () => {
+  it.skipIf(SLOW_OFF)('lit un replay de l’IA jouant jusqu’à la victoire', () => {
     // The Z AI against an idle side, ordering to the end: the replay finds the same win on the same tick.
     const live = createMatch(['z', 'humains']);
     const ai = new AI(live, 0);
@@ -267,7 +268,7 @@ describe('analyse de partie', () => {
     expect(again.truncated).toBeUndefined();
   }, 120_000);
 
-  it('rejoue un replay et trouve la même chose que pendant la partie', () => {
+  it.skipIf(SLOW_OFF)('rejoue un replay et trouve la même chose que pendant la partie', () => {
     const factions = ['z', 'isdaris'] as const;
     const live = createMatch([...factions]);
     const ais = [new AI(live, 0), new AI(live, 1)];

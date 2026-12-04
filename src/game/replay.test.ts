@@ -1,3 +1,4 @@
+import { SLOW_OFF } from '../slow-tests';
 import { describe, expect, it, vi } from 'vitest';
 import { AI } from '../ai/ai';
 import { MAPS, mapFile } from '../maps';
@@ -95,7 +96,7 @@ describe('replays read from storage or a file', () => {
     expect(refused('x'.repeat(REPLAY_MAX_BYTES + 1))).toBe(true);
   });
 
-  it('opens the replay of a whole AI match: every order the AIs give passes the check', () => {
+  it.skipIf(SLOW_OFF)('opens the replay of a whole AI match: every order the AIs give passes the check', () => {
     const world = createMatch(['humains', 'z', 'dieux', 'isdaris'], [0, 1, 2, 3], 'origine');
     const ais = world.players.map((p) => new AI(world, p.id));
     const bad: unknown[] = [];
