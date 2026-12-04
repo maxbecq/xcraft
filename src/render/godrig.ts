@@ -699,7 +699,9 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         const side = Math.cos(ph - Math.PI * stance);
         hips.rotation.z = side * 0.03 * k + bank * 0.3 * k;
         torso.rotation.z = -side * 0.08 * k;
-        torso.rotation.y = ((lean[0] - lean[1]) / (2 * Math.asin(Math.min(1, reach)))) * 0.14 * k;
+        // A full turn of the chest each step, the shoulder against the forward foot (the Nain, backlog 171, 04/12: 0.14
+        // barely showed); the chest carries no foot, so none slides.
+        torso.rotation.y = ((lean[0] - lean[1]) / (2 * Math.asin(Math.min(1, reach)))) * 0.42 * k;
       }
       if (!s.stance && s.sway && s.kind === 'walk') {
         // The weight carried over the planted foot (1 with leg 0, +x, halfway through its stance): the hips shift
