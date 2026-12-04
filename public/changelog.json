@@ -7,18 +7,16 @@
         "title": "Dieux",
         "lines": [
           "Gaïa a son modèle 3D : une robe de lierre brodée et une forêt enracinée qui suit ses pas.",
-          "L'Immortel, le Minotaure, le Titan, la Prêtresse, le Fantôme, la Walkyrie et Thor ont de nouveaux modèles 3D et de nouvelles animations.",
-          "Le Minotaure frappe avec le seul bras qui tient la double hache ; la Walkyrie lance sa lance d'un geste du bras.",
+          "L'Immortel, le Minotaure, le Titan, la Prêtresse, le Fantôme, la Walkyrie et Thor ont de nouveaux modèles 3D et de nouvelles animations : le Minotaure frappe du seul bras à la double hache, la Walkyrie lance sa lance d'un geste du bras.",
           "Les cinq élémentaires ont un nouveau modèle : un bandeau aux couleurs de l'équipe fait le tour de leur bras, et la boule de feu part quand le bras s'abat."
         ]
       },
       {
         "title": "Règles",
         "lines": [
-          "Le Titan devient infanterie lourde et reste de pierre : ni Soin ni aura putride sur lui.",
+          "Le Titan devient infanterie lourde et reste de pierre : ni Soin ni aura putride sur lui. Yggdrasill, Protecteur et Furieux prennent les valeurs de l'équilibreur.",
           "Les sorts de zone (Explosif toxique, Balise de vacarme, Pluie de feu) ne se cumulent plus : un seul effet par seconde.",
           "La Peau de roc du Soigneur peut partir seule sur un allié qui vient d'être attaqué ; un clic droit sur le bouton active ou coupe le mode automatique.",
-          "Yggdrasill, Protecteur et Furieux : nouvelles valeurs de l'équilibreur.",
           "Aucun bâtiment de récolte (Antre compris) à moins de 4 cases d'un champ de minerai ; cinq sites d'expansion ont bougé d'une case.",
           "Les replays des versions précédentes sont signalés comme joués avec d'autres règles."
         ]
