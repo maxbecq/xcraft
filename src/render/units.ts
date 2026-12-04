@@ -3049,9 +3049,10 @@ function fireHalo(v: View, now: number): void {
  * where the bolts leave: handAt). */
 interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number }
 const STRIKES: Record<string, Strike> = {
-  // The double axe in both hands, raised over the head and brought down hard on the foe.
-  // both fists closing on the haft (out < 0: the arms in): the axe, whole on arm 1, raised high and brought down
-  minotaure: { arms: [0, 1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
+  // The double axe, whole on arm 1, raised over the head and brought down hard on the foe (out < 0: the arm in, the
+  // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
+  // droit lorsqu'il attaque, celui qui tient la double hache").
+  minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
