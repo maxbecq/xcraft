@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.9.222",
+    "date": "2026-12-04",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "Le Drake est un vrai dragon rouge, avec une selle et une bande sur le dos aux couleurs du joueur.",
+          "Le Sphinx avance comme un fauve, s'assoit au repos et souffle son sable par la gueule.",
+          "Les Yggdrasill déracinés avancent en lançant leurs racines au loin, comme des tentacules ; le Protecteur devient une tour argent bleuté gardée par des pierres runiques.",
+          "L'arbre pousse sans pause, et son socle prend la couleur du joueur.",
+          "Jörmungand surgit d'un trou dans la terre et y replonge, avec des yeux dorés.",
+          "Un dieu qui meurt implose en lumière, sans laisser de trace au sol ; Gaïa laisse une traînée de lianes.",
+          "Thor et le Nain posent les pieds sans glisser.",
+          "Un dieu de l'IA resté seul après un combat rejoint ses soldats."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.221",
     "date": "2026-12-04",
     "sections": [
