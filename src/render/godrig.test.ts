@@ -19,7 +19,7 @@ function walk(speed: number, seconds: number) {
     return l;
   });
   const arms = [1, -1].map(() => torso.add(new Object3D()) && torso.children.at(-1)!);
-  const r: Rig = { spec, root, hips, torso, legs, shins: [], arms, wings: [], segs: [], rest: [spec.hip, spec.hip], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
+  const r: Rig = { spec, root, hips, torso, legs, shins: [], arms, wings: [], segs: [], tents: [], rest: [spec.hip, spec.hip], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
   const dt = 1 / 120;
   const frames: { z: number; feet: Vector3[]; planted: boolean[]; legX: number[]; armX: number[]; armZ: number[] }[] = [];
   for (let i = 0; i * dt < seconds; i++) {

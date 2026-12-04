@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Matrix4, Mesh, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three';
 
 /**
  * The Dieux are drawn as single blocks (one mesh per material, no limbs, no skeleton): they glided over the ground.
@@ -9,8 +9,11 @@ import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Ma
  * Measures are in the model's own units (as loaded, facing +Z, feet at y = 0).
  */
 export interface RigSpec {
-  /** walk: two legs. quad: four. float: no legs, a hem that trails. fly: wings. serpent: a body that sways in rings. */
-  kind: 'walk' | 'quad' | 'float' | 'fly' | 'serpent';
+  /** walk: two legs. quad: four. float: no legs, a hem that trails. fly: wings. serpent: a body that sways in rings.
+   * roots: a tree crawling on its roots like an octopus (the uprooted Yggdrasill, the user, 04/12). */
+  kind: 'walk' | 'quad' | 'float' | 'fly' | 'serpent' | 'roots';
+  /** roots: how many roots, each found where the mesh below `hip` is densest round the trunk, on a chain of three bones. */
+  tentacles?: number;
   /** Height of the hips (legs pivot there) or of the waist for a float. */
   hip: number;
   /** Half-width over which the left leg's weight hands over to the right's: narrow for bare legs, wide for a robe. */
@@ -191,8 +194,15 @@ export const RIGS: Record<string, RigSpec> = {
   // shoulders out, at any height, weighted softly into its flanks.
   plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true },
   jormungandr: { kind: 'serpent', hip: 0.2 },
+  // The uprooted Yggdrasills (tools/meshy/ygghybrid.py): the roots below the trunk's foot crawl, the trunk and crown stay.
+  branchemob: { kind: 'roots', hip: 0.75, tentacles: 7 },
+  protecteurmob: { kind: 'roots', hip: 0.75, tentacles: 8 },
+  furieuxmob: { kind: 'roots', hip: 0.75, tentacles: 6 },
 };
 
+const TANGENT = new Vector3();
+const UP = new Vector3(0, 1, 0);
+const YAW = new Quaternion();
 const smooth = (a: number, b: number, x: number) => {
   const c = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return c * c * (3 - 2 * c);
@@ -211,6 +221,8 @@ export interface Rig {
   arms: Object3D[];
   wings: Object3D[];
   segs: Object3D[];
+  /** roots: each root's chain of bones, trunk to tip. */
+  tents: Object3D[][];
   /** The props' hand and the shaft in it (RigSpec.grip), at rest at the same place. */
   grip?: Object3D;
   haft?: Object3D;
@@ -268,13 +280,55 @@ export function procRig(scene: Group, spec: RigSpec): void {
     let parent: Object3D = root;
     for (let i = 0; i < 5; i++) segs.push((parent = node(`seg_${i}`, parent, 0, box.min.y + ((top - box.min.y) * i) / 5)));
   }
+  const tents: Object3D[][] = [];
+  const angles: number[] = [];
+  let reach = 0;
+  if (spec.kind === 'roots') {
+    // The roots: the directions round the trunk where most of the mesh below the foot lies, far from the axis.
+    const low: Vector3[] = [];
+    const v = new Vector3();
+    scene.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      const a = o.geometry.getAttribute('position');
+      for (let i = 0; i < a.count; i++) {
+        v.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld);
+        if (v.y < spec.hip * 0.8) low.push(v.clone());
+      }
+    });
+    reach = Math.max(...low.map((q) => Math.hypot(q.x, q.z)));
+    const BINS = 72;
+    const hist = new Array<number>(BINS).fill(0);
+    for (const q of low) {
+      const r = Math.hypot(q.x, q.z);
+      if (r > reach * 0.25) hist[Math.floor(((Math.atan2(q.z, q.x) / (Math.PI * 2) + 1) % 1) * BINS) % BINS] += r;
+    }
+    const soft = hist.map((_, i) => [-2, -1, 0, 1, 2].reduce((t, d) => t + hist[(i + d + BINS) % BINS] * (3 - Math.abs(d)), 0));
+    const n = spec.tentacles ?? 8;
+    const gap = Math.round((BINS / n) * 0.6);
+    for (let k = 0; k < n; k++) {
+      const i = soft.reduce((b, x, j) => (x > soft[b] ? j : b), 0);
+      if (soft[i] <= 0) break;
+      angles.push(((i + 0.5) / BINS) * Math.PI * 2);
+      for (let d = -gap; d <= gap; d++) soft[(i + d + BINS) % BINS] = -1;
+    }
+    angles.sort((a, b) => a - b);
+    // Each root's joints at a tenth, two fifths and seven tenths of the reach, as high as the mesh is there.
+    const height = (a: number, r: number) => {
+      const near = low.filter((q) => Math.abs(Math.hypot(q.x, q.z) - r) < reach * 0.12 && Math.abs(Math.atan2(Math.sin(Math.atan2(q.z, q.x) - a), Math.cos(Math.atan2(q.z, q.x) - a))) < Math.PI / n);
+      return near.length ? near.reduce((t, q) => t + q.y, 0) / near.length : spec.hip * (1 - r / reach);
+    };
+    angles.forEach((a, i) => {
+      let parent: Object3D = hips;
+      tents.push([0.1, 0.4, 0.7].map((f, j) => (parent = node(`tent_${i}_${j}`, parent, Math.cos(a) * reach * f, height(a, reach * f), Math.sin(a) * reach * f))));
+    });
+  }
   // The props' hand, on the arm holding them, and the shaft sliding in it.
   const held = Object.values(spec.props ?? {})[0];
   const grasp = spec.grasp && spec.grip && arms[held] ? node('grasp', arms[held], ...spec.grasp) : undefined;
   const grip = spec.grip && arms[held] ? node('grip', grasp ?? arms[held], ...spec.grip) : undefined;
   const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
   const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
-  bones.push(...legs, ...shins, ...arms, ...wings, ...segs, ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
+  bones.push(...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []));
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -308,7 +362,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
-      weigh(spec, p, w, { root, hips, torso, legs, arms, wings, segs, index, top, half, blend, low: box.min.y });
+      weigh(spec, p, w, { root, hips, torso, legs, arms, wings, segs, tents, angles, reach, index, top, half, blend, low: box.min.y });
       // Before the hands: the cloth welded to a hand still goes with it.
       const c = cape ? cape.getX(i) : 0;
       if (c > 0)
@@ -454,6 +508,9 @@ interface Parts {
   arms: Object3D[];
   wings: Object3D[];
   segs: Object3D[];
+  tents: Object3D[][];
+  angles: number[];
+  reach: number;
   index: (o: Object3D) => number;
   top: number;
   half: number;
@@ -474,6 +531,28 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
   const { hip } = spec;
   if (spec.ring && p.y < 0.08 && Math.hypot(p.x, p.z) > b.half * 0.72) {
     w[b.index(b.root)] = 1;
+    return;
+  }
+  if (spec.kind === 'roots') {
+    // Off the trunk's axis and below its foot: the nearest root's (shared with the next one where they meet), along it
+    // from bone to bone; the rest, trunk and crown, the hips'.
+    const r = Math.hypot(p.x, p.z);
+    const root = smooth(b.reach * 0.06, b.reach * 0.16, r) * (1 - smooth(hip * 0.8, hip * 1.05, p.y));
+    if (root > 0 && b.tents.length) {
+      const a = Math.atan2(p.z, p.x);
+      const off = b.angles.map((x) => Math.abs(Math.atan2(Math.sin(a - x), Math.cos(a - x))));
+      const order = off.map((d, i) => [d, i]).sort((x, y) => x[0] - y[0]);
+      const [d1, i1] = order[0];
+      const [d2, i2] = order[1] ?? order[0];
+      const f = 0.5 + 0.5 * smooth(0, 0.35, (d2 - d1) / (d1 + d2 || 1));
+      const u = r / b.reach;
+      const chain = [1 - smooth(0.33, 0.47, u), smooth(0.33, 0.47, u) * (1 - smooth(0.63, 0.77, u)), smooth(0.63, 0.77, u)];
+      for (let j = 0; j < 3; j++) {
+        w[b.index(b.tents[i1][j])] += root * f * chain[j];
+        if (i2 !== i1) w[b.index(b.tents[i2][j])] += root * (1 - f) * chain[j];
+      }
+    }
+    w[b.index(b.hips)] += 1 - root;
     return;
   }
   if (spec.kind === 'serpent') {
@@ -528,6 +607,8 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
     if (!root && (o as SkinnedMesh).isSkinnedMesh && o.userData.godRig) root = (o as SkinnedMesh).skeleton.bones[0];
   });
   if (!spec || !root) return undefined;
+  const tents: Object3D[][] = [];
+  for (let i = 0; root.getObjectByName(`grig_tent_${i}_0`); i++) tents.push([0, 1, 2].map((j) => root!.getObjectByName(`grig_tent_${i}_${j}`)!));
   const all = (prefix: string) => {
     const out: Object3D[] = [];
     for (let i = 0; ; i++) {
@@ -542,7 +623,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const haft = root.getObjectByName('grig_haft');
   const fore = root.getObjectByName('grig_fore');
   const grasp = root.getObjectByName('grig_grasp');
-  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 /**
@@ -751,6 +832,28 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     ease(torso, 'x', 0.1 * k, 6);
     // A throw's arm back to rest after it (units.ts rigStrike poses it, and leaves it where the blow ended).
     r.arms.forEach((a) => (ease(a, 'x', 0, 6), ease(a, 'z', 0, 6)));
+    return;
+  }
+  if (s.kind === 'roots') {
+    // An octopus's crawl (the user, 04/12): a wave runs round the trunk; each root in turn lifts, reaches out ahead, comes
+    // down and grips, then sweeps back under the trunk, pulling it on. Each bone a little after the one before, so the
+    // wave also runs down the root to its tip. At rest the tips stir.
+    r.tents.forEach((chain, i) => {
+      const base = chain[1].position.clone().add(chain[0].position);
+      const a = Math.atan2(base.z, base.x);
+      const axis = TANGENT.set(-Math.sin(a), 0, Math.cos(a));
+      // the sweep: the tip forward (+z) and back, as much as the root lies across the way
+      const yaw = Math.cos(ph - a) * 0.35 * Math.cos(a) * k;
+      chain.forEach((bone, j) => {
+        const u = ph - a - j * 0.7;
+        // each bone's angle adds to its parent's: the tip ends up at most about 0.6 rad off the ground
+        const up = Math.max(0, Math.sin(u)) * [0.3, 0.18, 0.12][j] * k;
+        const grip = -Math.max(0, -Math.sin(u)) * [0, 0.1, 0.15][j] * k;
+        const stir = Math.sin(t * 1.3 + i * 1.7 + j * 0.8 + r.seed) * 0.05 * (j + 1) * (1 - k);
+        bone.quaternion.setFromAxisAngle(axis, up + grip + stir);
+        if (j === 0) bone.quaternion.premultiply(YAW.setFromAxisAngle(UP, yaw));
+      });
+    });
     return;
   }
   // A serpent sways in waves running up its rings, faster as it goes.

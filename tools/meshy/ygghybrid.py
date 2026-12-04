@@ -6,8 +6,8 @@ Usage: Blender -b --factory-startup -P tools/meshy/ygghybrid.py -- ygg-rodin.glb
 variant (the user, 03/12: every Yggdrasill on this golden tree, Mistral boards in xcraft-revues/dieux/esquisses-camp):
   branche (default, the planted tree as validated), protecteur (thicker trunk, two gold bands, a wider flatter crown
   ringed by a gold hoop), furieux (trunk twisted and leaning forward, a jagged crown tilted forward, two bare claw
-  branches); with "mob" after the name, uprooted: no ring, the tree on thick roots. All but the planted Branche wear a
-  sash of team blue (the texture gets a swatch of it, which the game's team shader repaints).
+  branches); with "mob" after the name, uprooted: no ring, the tree on thick roots. The planted ones wear the team
+  colour on their ring's slate rim (the texture gets a swatch of team blue, which the game's team shader repaints).
 """
 import math
 import random
@@ -217,12 +217,14 @@ if kind == "protecteur":
         ring.append([bm.verts.new(o_ + (out * math.cos(2 * math.pi * j / m) + Vector((0, 0, 1)) * math.sin(2 * math.pi * j / m)) * t) for j in range(m)])
     paint([bm.faces.new((ring[k][j], ring[k][(j + 1) % m], ring[(k + 1) % n][(j + 1) % m], ring[(k + 1) % n][j]))
            for k in range(n) for j in range(m)], gold_uv)
-if variant != "branche":  # the sash in team blue, its end hanging in front
-    team = [swatch((0.16, 0.27, 0.86))]
-    zs = BASE + (top - BASE) * (0.3 if kind == "furieux" else 0.45)
-    r = trunk_r(zs + 0.06) * 1.1
-    band(zs, r, 0.13, team)
-    box(Vector((cx + 0.08, cy0 - r - 0.03, zs - 0.18)), 0.13, 0.03, 0.42, -0.25, team)
+team = [swatch((0.16, 0.27, 0.86))]
+if not mob:  # the team colour on the ring's slate rim (the user, 04/12: on the base, not round the trunk)
+    for f in bm.faces:
+        c = f.calc_center_median()
+        if c.z < BASE - 0.05 and math.hypot(c.x - cx, c.y - cy0) > 0.75:
+            (r, g, b), _ = colour(f)
+            if max(r, g, b) < 0.5 and max(r, g, b) - min(r, g, b) < 0.15:
+                paint([f], team)
 
 if mob:  # thick ivory roots for legs, out from the trunk's foot and down to the ground with a knee
     count, spread, thick = {"branche": (7, 0.8, 0.11), "protecteur": (8, 0.9, 0.13), "furieux": (6, 1.05, 0.12)}[kind]
