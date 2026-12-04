@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.9.226",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "L'Immortel, la Walkyrie et les Élémentaires se sélectionnent de nouveau d'un clic ; le Minotaure, le Fantôme et le Nain se prennent par les pieds.",
+          "Un clic droit, un sort ou un ordre au doigt sur un dieu le vise par tout son corps ; la sélection, elle, se fait toujours à ses pieds.",
+          "La zone de clic de Gaïa et de Thor suit leur corps quand il est décalé, comme leur cercle."
+        ]
+      },
+      {
+        "title": "Mise en ligne",
+        "lines": [
+          "Une version n'est mise en ligne qu'une fois tous ses tests réussis."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.225",
     "date": "2026-12-05",
     "sections": [
