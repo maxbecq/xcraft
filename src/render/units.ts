@@ -17,6 +17,7 @@ import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig } from './godrig';
+import { Serpent, type SerpentState } from './serpent';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { setGlass } from './glass';
@@ -932,6 +933,25 @@ export class EntityRenderer {
     m.storeys.forEach((s, i) => (s.visible = m.down ? m.t < (n - i) * STOREY_S : m.t >= i * STOREY_S));
   }
 
+  /** What Jörmungand's serpent (render/serpent.ts) needs of its unit this frame. */
+  private serpentState(v: View, e: Entity, heading: number, world?: World): SerpentState {
+    const x = v.root.position.x || e.x / FP;
+    const z = v.root.position.z || e.y / FP;
+    const a = world?.weapon(e);
+    const fighting = !!a && !!v.aimTo && v.aimAt !== undefined && e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
+    let corpse: Vector3 | undefined;
+    let best = 3 * FP;
+    for (const c of world?.corpses ?? []) {
+      const d = Math.hypot(c.x - e.x, c.y - e.y);
+      if (d <= best) [best, corpse] = [d, new Vector3(c.x / FP, 0, c.y / FP)];
+    }
+    return {
+      x, z, heading, moving: e.x !== e.px || e.y !== e.py,
+      strike: fighting ? { fired: e.cooldown / ticks(a!.cooldown), cycle: ticks(a!.cooldown) / TICK_RATE, at: v.aimTo! } : undefined,
+      feedCd: e.abilityCd, corpse, left: e.ttl > 0 ? e.ttl / TICK_RATE : Infinity,
+    };
+  }
+
   private release(v: View): void {
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
   }
@@ -992,6 +1012,11 @@ export class EntityRenderer {
           }
           unflash(v);
           unxray(v.model);
+          if (v.serpent) {
+            // Jörmungand leaves no body: it dives back into the ground (render/serpent.ts).
+            this.dying.push({ v, age: 0, side: 0 });
+            continue;
+          }
           if (EVAPORATE.has(v.type)) {
             const mist = toMist(v.model);
             this.dying.push({ v, age: 0, side: 0, mist });
@@ -1050,6 +1075,12 @@ export class EntityRenderer {
     });
     this.dying = this.dying.filter((d) => {
       d.age += dt;
+      if (d.v.serpent) {
+        if (!d.v.serpent.vanish(dt, d.v.root.position, d.v.model) && d.age < 6) return true;
+        this.scene.remove(d.v.root);
+        this.release(d.v);
+        return false;
+      }
       if (d.mist) {
         // Thinned into mist where it stood: it swells, lifts a little and fades, and nothing is left on the ground.
         const e = Math.min(1, d.age / EVAPORATE_S);
@@ -1346,6 +1377,7 @@ export class EntityRenderer {
         if (e.type === 'elementaire') fireHalo(v, now);
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
+        if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
       } else if (v.weapon?.rings) {
@@ -2743,8 +2775,18 @@ export class EntityRenderer {
     const cart = legs.length ? { legs, vat: body.getObjectByName('zvat'), pumper: body.getObjectByName('zpumper'), lever: body.getObjectByName('zlever'), roll: 0, x: NaN, z: NaN } : undefined;
     const arms = ['zarm_0', 'zarm_1'].map((n) => body.getObjectByName(n)).filter((o): o is Object3D => !!o).map((upper) => ({ upper, tip: upper.getObjectByName(`${upper.name}_tip`) }));
     const v: View = { type: e.type, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
-      rig: findRig(body, body.getWorldScale(new Vector3()).x, e.id),
+      // Jörmungand is drawn by render/serpent.ts, not swayed by a rig.
+      rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
       limbs: { legL: body.getObjectByName('leg_l'), legR: body.getObjectByName('leg_r'), armL: body.getObjectByName('arm_l'), armR: body.getObjectByName('arm_r'), insect } };
+    if (e.type === 'jormungandr') {
+      // The Blender coil stays as it is, hidden (it still answers clicks at the unit's place); a living serpent in its
+      // colours is drawn instead. Just summoned (its whole lifetime ahead): it rises out of the ground.
+      const materials = { team: teamMaterials[e.owner] ?? teamMaterials[0] };
+      body.visible = false;
+      const life = (e.def as UnitDef).lifetime ?? 0;
+      v.serpent = new Serpent(materials, (x, z) => heightAt(this.map, x, z), e.id, life > 0 && e.ttl >= ticks(life) - 2, this.serpentState(v, e, facing));
+      pivot.add(v.serpent.group);
+    }
     const clips = body.userData.clips as AnimationClip[] | undefined;
     if (clips) {
       v.mixer = new AnimationMixer(body);
