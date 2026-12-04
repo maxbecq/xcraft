@@ -542,7 +542,7 @@ const DRIFT_SNAP = 3;
  * so it gathers speed as it sets off and slows to a halt without overshoot. Render only: the entity, its ring and its
  * picking stay where the sim puts it.
  */
-function drift(v: View, w: number, dt: number): void {
+function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
   const { x, z } = v.root.position;
   const d = (v.drift ??= { x, z, vx: 0, vz: 0, px: x, pz: z });
   if (Math.hypot(d.x - x, d.z - z) > DRIFT_SNAP) Object.assign(d, { x, z, vx: 0, vz: 0 });
@@ -556,9 +556,9 @@ function drift(v: View, w: number, dt: number): void {
   let ox = d.x - x;
   let oz = d.z - z;
   const far = Math.hypot(ox, oz);
-  if (far > DRIFT_MAX) {
-    ox *= DRIFT_MAX / far;
-    oz *= DRIFT_MAX / far;
+  if (far > most) {
+    ox *= most / far;
+    oz *= most / far;
     d.x = x + ox;
     d.z = z + oz;
     // Held at its furthest, it goes the sim's pace: no speed stored up to overshoot when it stops.
@@ -1362,7 +1362,7 @@ export class EntityRenderer {
       }
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
-      if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * TURN_SPEED);
+      if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
@@ -2195,10 +2195,11 @@ export class EntityRenderer {
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
-      if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt);
+      if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (e.type === 'gaia') {
-        this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
+        // under her body, which trails her place (drift)
+        this.grass.sow(e.id, v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, v.heading, v.rig.scale, v.rig.walk, t);
       }
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
