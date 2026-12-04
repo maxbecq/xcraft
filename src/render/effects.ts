@@ -712,11 +712,14 @@ export class Effects {
       if (sc.left <= 0) continue;
       const p = this.at(sc.x, sc.y, 0.05);
       const R = sc.radius ?? BALANCE.rules.observation.radius;
-      if (chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
+      // A Z player's Balise de révélation has no column from the sky (the user, 04/12: too dazzling), and fainter green
+      // sparkles: its radar sweep (Effects.zSpells) and its ring (render/marks.ts) say where it is.
+      const z = world.players[sc.owner]?.faction === 'z';
+      if (!z && chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
       if (chance(2 * R)) {
         const a = Math.random() * 6.28;
         const d = Math.sqrt(Math.random()) * R;
-        this.spawn(this.tex.glow, 0xfff6dc, p.clone().add(new Vector3(Math.cos(a) * d, 0.3, Math.sin(a) * d)), new Vector3(0, 0.2, 0), 1, 0.1, 0.03, 0.9, 0, true);
+        this.spawn(this.tex.glow, z ? 0xb8ffa0 : 0xfff6dc, p.clone().add(new Vector3(Math.cos(a) * d, 0.3, Math.sin(a) * d)), new Vector3(0, 0.2, 0), 1, 0.1, 0.03, z ? 0.4 : 0.9, 0, true);
       }
     }
   }
@@ -787,13 +790,14 @@ export class Effects {
       // Kit auto-réparateur: welding sparks now and then.
       if (e.support & KIT.reparateur && chance(8)) for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9affd0, onBody(seed + t, 0.6), rnd(1.5).setY(1), 0.3, 0.09, 0.02, 1, 9, true);
     }
-    // Balise de révélation (a Z player's scans): a radar sweep turning over the zone.
+    // Balise de révélation (a Z player's scans): a radar sweep turning over the zone, thin and soft (the user, 04/12:
+    // it dazzled), a short trail behind it.
     for (const sc of world.scans) {
       if (sc.left <= 0 || world.players[sc.owner]?.faction !== 'z') continue;
       const p = this.at(sc.x, sc.y, 0.1);
       const Rs = sc.radius ?? 4;
       const a = t * 1.8;
-      this.streaks.spawn(0x8cff5a, p, p.clone().add(new Vector3(Math.cos(a) * Rs, 0, Math.sin(a) * Rs)), 0, 0.35, 0, 0.12, 0.6);
+      this.streaks.spawn(0x8cff5a, p, p.clone().add(new Vector3(Math.cos(a) * Rs, 0, Math.sin(a) * Rs)), 0, 0.2, 0, 0.07, 0.35);
     }
   }
 
