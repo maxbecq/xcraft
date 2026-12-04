@@ -261,8 +261,8 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
 /** The planted Yggdrasills: centred on their socle (the user, 04/12: the selection ring sat off it), not on the box their leaning crown widens. */
 const PLANTED = new Set(['branche', 'protecteur', 'furieux']);
-/** Their pale marble socle, lit full by the sun, bloomed into a halo (the user, 04/12): toned down, the trunk and boughs left as they are. */
-const SOCLE_DIM = new Set(['branche', 'protecteur']);
+/** Their pale marble socle, lit full by the sun, bloomed into a halo (the user, 04/12; the Furieux's too, the same evening): toned down, the trunk and boughs left as they are. */
+const SOCLE_DIM = new Set(['branche', 'protecteur', 'furieux']);
 
 /** Moves a planted Yggdrasill so the middle of its socle's foot (the model's lowest 0.1) stands on the origin. */
 function plantedFoot(scene: Object3D): void {
