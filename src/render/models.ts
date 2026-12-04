@@ -1475,8 +1475,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           // after fableLights, which would light its leaves
-          if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type === 'protecteur' ? 'silver' : 'gold');
-          if (type === 'protecteur') runeRing(gltf.scene);
+          if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
+          // on the uprooted one too (the user, 04/12): the trunk stays rigid as the roots crawl, so the ring rides with it
+          if (type.startsWith('protecteur')) runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
