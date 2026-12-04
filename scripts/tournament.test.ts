@@ -8,6 +8,9 @@ import { TICK_RATE } from '../src/sim/fixed';
 import { createMatch } from '../src/sim/setup';
 import BALANCE from '../src/balance.json';
 
+/** A path the run must be given: the frozen AI copies are not in git, so there is no default to fall back on. */
+const need = (name: string) => process.env[name] ?? (() => { throw new Error(`${name}: the path of a frozen copy of the AI's ai module`); })();
+
 type Row = { games: Analysis[]; seats: number[]; wins: number; strategies: Record<string, [number, number]>; foes: Record<string, [number, number]> };
 
 /** A camp's part of the report; with « après » only (TOURNEY_AFTER), no « avant » column (it showed NaN: Codex review, point 8). */
@@ -49,11 +52,12 @@ it('le rapport d’un tournoi « après » seulement n’a pas de colonne « ava
 // TOURNEY_AFTER=1 plays « après » only (to try settings against an « avant » already known).
 // Run: TOURNEY=1 TOURNEY_CAMPS=dieux TOURNEY_OUT=report.md npx vitest run scripts/tournament.test.ts
 it.skipIf(!process.env.TOURNEY)('tournament', async () => {
-  // TOURNEY_BASE=1: the opponents, and the camp « avant », play a frozen copy of an earlier AI (src/ai/v143, not in git)
+  // TOURNEY_BASE=1: the opponents, and the camp « avant », play a frozen copy of an earlier AI, not in git:
+  // TOURNEY_BASE_PATH, its ai module (e.g. ../src/ai/v143/ai)
   // instead of the legacy doctrine.
   // TOURNEY_AFTER_PATH: « après » plays that copy of the AI instead (several candidates side by side).
   const After: typeof AI = process.env.TOURNEY_AFTER_PATH ? ((await import(/* @vite-ignore */ process.env.TOURNEY_AFTER_PATH)).AI as typeof AI) : AI;
-  const Base: typeof AI = process.env.TOURNEY_BASE ? ((await import(/* @vite-ignore */ process.env.TOURNEY_BASE_PATH ?? '../src/ai/v143/ai')).AI as typeof AI) : AI;
+  const Base: typeof AI = process.env.TOURNEY_BASE ? ((await import(/* @vite-ignore */ need('TOURNEY_BASE_PATH'))).AI as typeof AI) : AI;
     const all: Faction[] = ['z', 'dieux', 'isdaris', 'humains'];
   const camps = (process.env.TOURNEY_CAMPS ?? all.join(',')).split(',') as Faction[];
   const n = Number(process.env.TOURNEY_N ?? 3);

@@ -6,12 +6,15 @@ import { Analyzer } from '../src/analysis/analyze';
 import type { Faction, UnitDef } from '../src/data';
 import { TICK_RATE } from '../src/sim/fixed';
 import { createMatch } from '../src/sim/setup';
+
+/** A path the run must be given: the frozen AI copies are not in git, so there is no default to fall back on. */
+const need = (name: string) => process.env[name] ?? (() => { throw new Error(`${name}: the path of a frozen copy of the AI's ai module`); })();
 // AI strength, by faction, in free-for-all, 2v2 and duels: every game is played once with the frozen AI in every
 // seat (« base »), then once per faction with the candidate AI in that faction's seats only, the others frozen. A
 // faction's AI is stronger when its seats win more often as candidate than as base, in the same games. Not a
 // balance measure: the factions' own gaps cancel out. Per game and seat, a JSON line: win, idle workers
 // (worker-minutes, all game and after minute 20; the minute of the first one), commands per minute, faults (analysis).
-// Needs a frozen copy of the AI at the same depth as src/ai (ARENA_BASE, by default src/ai-base, not in git).
+// Needs a frozen copy of the AI at the same depth as src/ai, not in git: ARENA_BASE, its ai module (e.g. ../src/ai-base/ai).
 // Shards: ARENA_SHARD=2/8 plays every 8th game from the 3rd. ARENA_MODES=ffa,2v2,1v1, ARENA_K variations per setting.
 // Run: ARENA=1 ARENA_OUT=out.jsonl npx vitest run scripts/arena.test.ts
 const ALL: Faction[] = ['z', 'dieux', 'isdaris', 'humains'];
@@ -69,7 +72,7 @@ it.skipIf(!process.env.ARENA)('arena', async () => {
   const camps = process.env.ARENA_CAMPS?.split(',');
   // ARENA_KS=1: only those variations (a second half of the games, to confirm a setting found on the first).
   const ks = process.env.ARENA_KS?.split(',').map(Number);
-  const Base = (await import(/* @vite-ignore */ process.env.ARENA_BASE ?? '../src/ai-base/ai')).AI as typeof AI;
+  const Base = (await import(/* @vite-ignore */ need('ARENA_BASE'))).AI as typeof AI;
   const minutes = Number(process.env.ARENA_MINUTES ?? 45);
   const [shard, shards] = (process.env.ARENA_SHARD ?? '0/1').split('/').map(Number);
   const list = specs((process.env.ARENA_MODES ?? 'ffa,2v2').split(','), Number(process.env.ARENA_K ?? 2));
