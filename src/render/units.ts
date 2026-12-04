@@ -647,11 +647,7 @@ export class EntityRenderer {
     // The Sphinx's sand leaves its open mouth: a bone of its own between its jaws (tools/meshy/lion.py).
     const mouth = v.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
     if (mouth) return mouth.getWorldPosition(new Vector3());
-    if (v.model.userData.span === undefined) {
-      TOP.setFromObject(v.model, true);
-      v.model.userData.span = [TOP.min.y - v.root.position.y, TOP.max.y - TOP.min.y];
-    }
-    const [low, height] = v.model.userData.span as [number, number];
+    const [low, height] = span(v);
     const a = v.model.rotation.y;
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
   }
@@ -2475,7 +2471,7 @@ export class EntityRenderer {
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
-    if (s.fence) return this.fence(v, k, engaged, dt);
+    if (s.fence) return this.fence(v, e, k, engaged, dt);
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < lag + STRIKE_HOLD_MS ? 0 : 1);
@@ -2507,9 +2503,21 @@ export class EntityRenderer {
    * the arm thrusts out straight, his weight onto the front leg, the back leg straightened, the chest after the arm;
    * then back on guard. The pike stays level throughout (its haft turned against the arm).
    */
-  private fence(v: View, k: number, engaged: boolean, dt: number): void {
+  private fence(v: View, e: Entity, k: number, engaged: boolean, dt: number): void {
     const r = v.rig!;
     const ud = v.model.userData;
+    // Where he thrusts (the user, 04/12: "Au sol, ou contre un Dieu, ce n'est pas la même direction"): at the middle
+    // of his foe's chest, followed on guard, set as he winds up and kept through the blow (no shaking if it moves).
+    const prev = (ud.fenceK as number | undefined) ?? 0;
+    ud.fenceK = k;
+    if (!k || (k < 0 && prev >= 0) || !ud.aim) {
+      const want = this.thrustAim(v, e);
+      const aim = ud.aim as [number, number] | undefined;
+      if (want && aim && !k) for (const i of [0, 1]) aim[i] += (want[i] - aim[i]) * Math.min(1, dt * 6);
+      else if (want) ud.aim = want;
+    }
+    const [pitch, yaw] = (ud.aim as [number, number] | undefined) ?? [0, 0];
+    const low = Math.max(0, pitch) / 0.7; // 0 at chest height, 1 at the lowest
     const guard = (ud.guard = ((ud.guard as number | undefined) ?? 0) + ((engaged ? 1 : 0) - ((ud.guard as number | undefined) ?? 0)) * Math.min(1, dt * 5));
     if (!k && guard < 0.01) {
       // At rest: the walk has the legs, arms and hips; only what nothing else sets is put back.
@@ -2523,7 +2531,8 @@ export class EntityRenderer {
     const lunge = k > 0 ? ease(k) : 0; // the blow, the weight forward
     const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
     // Legs (thigh from the vertical, - ahead; knee bend): on guard, then with the weight on the front one.
-    const front = [lerp(-0.42, -0.55, lunge), lerp(0.2, 0.5, lunge)];
+    // Low, the front knee bends deeper rather than the chest bowing alone.
+    const front = [lerp(-0.42, -0.55, lunge) - 0.2 * low, lerp(0.2, 0.5, lunge) + 0.45 * low];
     const rear = [lerp(0.2, 0.42, lunge), lerp(0.25, 0, lunge)];
     const { hip, knee = hip * 0.66 } = r.spec;
     const [l1, l2] = [hip - knee, knee];
@@ -2534,14 +2543,34 @@ export class EntityRenderer {
     if (r.shins[0]) r.shins[0].rotation.x = rear[1] * g;
     r.hips.position.y = r.rest[0] - (hip - Math.max(reach(front), reach(rear)));
     r.hips.position.z = 0.12 * lunge * g;
-    r.hips.rotation.set(0, 0.35 * g, 0);
-    r.torso.rotation.set(0.12 * lunge, (-0.25 + 0.35 * lunge - 0.1 * back) * g, 0); // square to the foe, the shoulder after the arm on the blow
+    r.hips.rotation.set(0, (0.35 + 0.4 * yaw) * g, 0);
+    // Square to the foe, the shoulder after the arm on the blow, bowed a little to a low one.
+    r.torso.rotation.set((0.12 * lunge + 0.25 * low * (0.4 + 0.6 * lunge)) * g, (-0.25 + 0.35 * lunge - 0.1 * back + 0.6 * yaw) * g, 0);
     const arm = r.arms[1];
-    if (arm) arm.rotation.set(lerp(lerp(-0.7, 0.45, back), -1.45, lunge) * g, 0, 0);
+    // The arm thrust down to a small foe, up to a tall one; the chest's bow takes part of it.
+    if (arm) arm.rotation.set(lerp(lerp(-0.7 + pitch * 0.5, 0.45, back), -1.45 + pitch - 0.25 * low, lunge) * g, 0, 0);
     if (r.arms[0]) r.arms[0].rotation.set((0.3 + 0.2 * lunge) * g, 0, 0); // the free arm back, for balance
-    if (r.haft && arm) r.haft.rotation.x = (-1.5 - arm.rotation.x) * g; // the pike level at the foe
+    if (r.haft && arm) r.haft.rotation.x = (-1.5 + pitch - 0.25 * low - arm.rotation.x) * g; // the pike at the foe
     // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
     r.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * Seth's thrust's aim at his foe (rad): how far below level his shoulder sees the middle of its chest (0.6 of its
+   * height), up for a tall one, and how far off his facing; bounded so the pose stays natural. None without a foe drawn.
+   */
+  private thrustAim(v: View, e: Entity): [number, number] | undefined {
+    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    if (!foe) return undefined;
+    const [low, height] = span(v);
+    const [foeLow, foeHeight] = span(foe);
+    const shoulder = v.root.position.y + low + height * (2.3 / 3.23); // his rig's shoulders (godrig.ts) on his 3.23
+    const chest = foe.root.position.y + foeLow + foeHeight * 0.6;
+    const dx = foe.root.position.x - v.root.position.x;
+    const dz = foe.root.position.z - v.root.position.z;
+    const off = Math.atan2(dx, dz) - v.model.rotation.y;
+    const pitch = Math.atan2(shoulder - chest, Math.max(0.8, Math.hypot(dx, dz)));
+    return [Math.max(-0.5, Math.min(0.7, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off))))];
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -3144,6 +3173,14 @@ function sethEyes(v: View): void {
 const CROWN_P = new Vector3();
 
 const TOP = new Box3();
+/** A view's model, from its lowest point above its root to its top, and its height: measured once, at rest. */
+function span(v: View): [number, number] {
+  if (v.model.userData.span === undefined) {
+    TOP.setFromObject(v.model, true);
+    v.model.userData.span = [TOP.min.y - v.root.position.y, TOP.max.y - TOP.min.y];
+  }
+  return v.model.userData.span as [number, number];
+}
 /** Thor raising his hammer before a blow, at most (ms), and bringing it down (the last of it). */
 const THOR_RAISE_MS = 850;
 const THOR_STRIKE_MS = 120;
