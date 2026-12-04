@@ -162,7 +162,7 @@ export function takeClumps(scene: Object3D, meshes: Mesh[], tint: (m: Mesh) => C
 
 /** The cards: per clump three upright planes crossed round it and one lying nearly flat on top; `pollen`, the sparkles under them. */
 export function cards(clumps: Clump[], floor: number, glow: Color, pollen = true): Mesh {
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [];
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [], centre: number[] = [];
   const mid = clumps.reduce((s, k) => s.add(k.c), new Vector3()).divideScalar(clumps.length);
   const reach = Math.max(...clumps.map((k) => k.c.distanceTo(mid) + k.r));
   const low = Math.min(...clumps.map((k) => k.c.y)), high = Math.max(...clumps.map((k) => k.c.y));
@@ -188,6 +188,7 @@ export function cards(clumps: Clump[], floor: number, glow: Color, pollen = true
         col.push(k.tint.r * shade, k.tint.g * shade, k.tint.b * shade);
         phase.push(ph);
         inner.push(lift);
+        centre.push(k.c.x, k.c.y, k.c.z); // its clump's middle, which it opens from while the tree grows (grow.ts)
       }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     };
@@ -207,6 +208,7 @@ export function cards(clumps: Clump[], floor: number, glow: Color, pollen = true
   g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
   g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 1));
   g.setAttribute('aInner', new BufferAttribute(new Float32Array(inner), 1));
+  g.setAttribute('aCentre', new BufferAttribute(new Float32Array(centre), 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
   const mesh = new Mesh(g, leafMaterial());

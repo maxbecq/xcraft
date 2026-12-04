@@ -11,6 +11,7 @@ import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
+import { grow, growEnd, growStep, grows } from './grow';
 import { type GameMap, heightAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
@@ -1486,6 +1487,12 @@ export class EntityRenderer {
             v.mat = undefined;
             occluder(v.model);
           }
+        } else if (v.grow) {
+          growStep(v.grow, p, v.root);
+          if (p >= 1) {
+            growEnd(v.grow);
+            v.grow = undefined;
+          }
         } else {
           v.model.scale.y = e.buildLeft > 0 ? 0.15 + 0.85 * p : 1;
         }
@@ -2607,6 +2614,7 @@ export class EntityRenderer {
     let seam: Mesh | undefined;
     let print: View['print'];
     let mat: View['mat'];
+    let growing: View['grow'];
     if (e.def.kind === 'building' && (e.def as BuildingDef).absorbs) {
       // Z: assembled by the drone merged into it, it unfolds by itself (see sync); no site, no frame.
       if (e.buildLeft > 0) {
@@ -2658,6 +2666,9 @@ export class EntityRenderer {
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (e.def as { faction?: string }).faction === 'isdaris') {
       // Isdaris: its skeleton grows, then the marble rises (render/materialise.ts; the user's pick B, 2026-11-26).
       mat = materialise(body, root);
+    } else if (e.def.kind === 'building' && e.buildLeft > 0 && grows(body)) {
+      // A Dieux tree: it grows, trunk, branches, then leaves (render/grow.ts; backlog 176).
+      growing = grow(body, root);
     } else if (e.def.kind === 'building') {
       // Warped in (the Dieux): it rises inside a wireframe while it materialises.
       const size = new Box3().setFromObject(body).getSize(new Vector3());
@@ -2742,7 +2753,7 @@ export class EntityRenderer {
     });
     const cart = legs.length ? { legs, vat: body.getObjectByName('zvat'), pumper: body.getObjectByName('zpumper'), lever: body.getObjectByName('zlever'), roll: 0, x: NaN, z: NaN } : undefined;
     const arms = ['zarm_0', 'zarm_1'].map((n) => body.getObjectByName(n)).filter((o): o is Object3D => !!o).map((upper) => ({ upper, tip: upper.getObjectByName(`${upper.name}_tip`) }));
-    const v: View = { type: e.type, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
+    const v: View = { type: e.type, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
       rig: findRig(body, body.getWorldScale(new Vector3()).x, e.id),
       limbs: { legL: body.getObjectByName('leg_l'), legR: body.getObjectByName('leg_r'), armL: body.getObjectByName('arm_l'), armR: body.getObjectByName('arm_r'), insect } };
     const clips = body.userData.clips as AnimationClip[] | undefined;
