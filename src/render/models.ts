@@ -264,6 +264,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'minotaure', 'temple', 'gaia',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
+  // Apollon (04/12): from a ChatGPT front view made for the 3D (xcraft-revues/dieux/apollon/apollon-face.png), Meshy
+  // t2.5, 3.5 high as the Blender one; his red cape in the team colour (teamred.py), the sun disc on his back, his
+  // golden bow a part of its own in his left hand (tools/meshy/apollonprep.py)
+  'apollon',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -408,7 +412,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
-const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -1481,6 +1485,13 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'gaia' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(paleGlow);
+            // Apollon's bow, polished gold (tools/meshy/apollonprep.py): the sky's reflections on it, and its gold lit a
+            // little from within, or bare metal under a dark sky reads brown, not shining.
+            if (type === 'apollon' && o instanceof Mesh && o.material.name === 'arc') {
+              const m = o.material as MeshStandardMaterial;
+              Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
+              m.emissive.setRGB(0.95, 0.66, 0.2);
+            }
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));

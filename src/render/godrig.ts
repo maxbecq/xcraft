@@ -55,6 +55,12 @@ export interface RigSpec {
    * belly, its neck brought forward and its tail held out in line. Each bone's root [y, z] (model frame).
    */
   flight?: { neck: [number, number]; tail: [number, number]; fore: [number, number]; hind: [number, number] };
+  /**
+   * A head on a bone of its own (the `neck`), for a walker that turns its chest away from where it looks (Apollon
+   * drawing his bow, 04/12): the mesh above height [0] within [2] of the axis at z [1] (model frame), not the ornaments
+   * round it.
+   */
+  head?: [number, number, number];
   /** A god's circle and ornaments on the ground: flat parts low and wide stay put. */
   ring?: boolean;
   /** Legs reach no further than this from z = 0: a cape or a train behind follows the hips, not the stride. */
@@ -157,7 +163,9 @@ export const RIGS: Record<string, RigSpec> = {
     hands: [[1, -0.73, 2.4, 0.22, 0.26], [1, -0.8, 2.45, -0.25, 0.22], [0, 0.8, 1.8, 0.18, 0.2]],
     fore: { arm: 0, elbow: [0.86, 2.35, -0.05], hand: [0.8, 1.8, 0.18] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
-  apollon: { kind: 'walk', depth: 0.4, hip: 1.1, blend: 0.22, swing: 0.32, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
+  // Apollon (Meshy, 04/12): shoulders at 2.45, arms beyond |x| 0.45, in an A pose; his bow a part of its own, whole on
+  // arm 0 (his left hand, +x), its grip in his palm; his cape and the sun disc behind stay with his back.
+  apollon: { kind: 'walk', depth: 0.22, hip: 1.5, blend: 0.2, swing: 0.32, plant: true, reach: 0.6, knee: 0.85, arms: [0.45, 2.45], armBack: -0.2, armSwing: 0.4, props: { arc: 0 }, grip: [0.916, 1.7, 0.049], head: [2.98, 0.03, 0.22], ring: true },
   seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.4, swing: 0.2, plant: true, arms: [0.55, 2.2], ring: true },
   athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
@@ -306,7 +314,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
   const fl = spec.flight;
   const tail = fl ? node('tail', hips, 0, ...fl.tail) : undefined;
-  const neck = fl ? node('neck', torso, 0, ...fl.neck) : undefined;
+  const neck = fl ? node('neck', torso, 0, ...fl.neck) : spec.head ? node('neck', torso, 0, spec.head[0], spec.head[1]) : undefined;
   const paws = fl ? [node('paw_0', hips, 0, ...fl.fore), node('paw_1', hips, 0, ...fl.hind)] : [];
   const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1], spec.armZ)) : [];
   const wings = spec.wings ? [1, -1].map((s, i) => node(`wing_${i}`, torso, s * spec.wings![0], spec.wings![1])) : [];
@@ -644,6 +652,12 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
     for (const [k, [y, z]] of [fl.fore, fl.hind].entries()) part(b.paws[k], (1 - smooth(y - 0.04, y + 0.04, p.y)) * (1 - smooth(0.16, 0.24, Math.abs(p.z - z))));
     part(b.tail, smooth(fl.tail[1] - 0.02, fl.tail[1] - 0.12, p.z));
     part(b.neck, smooth(fl.neck[0] - 0.04, fl.neck[0] + 0.04, p.y) * smooth(fl.neck[1] - 0.04, fl.neck[1] + 0.04, p.z));
+  }
+  if (spec.head && b.neck) {
+    const [y, z, r] = spec.head;
+    const v = rest * smooth(y, y + 0.1, p.y) * (1 - smooth(r, r + 0.05, Math.hypot(p.x, p.z - z)));
+    w[b.index(b.neck)] += v;
+    rest -= v;
   }
   const chest = smooth(hip, hip + (b.top - hip) * 0.4, p.y);
   w[b.index(b.torso)] += rest * chest;

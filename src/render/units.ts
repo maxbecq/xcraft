@@ -2474,6 +2474,7 @@ export class EntityRenderer {
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
+    if (s.bow) return this.drawBow(v, k, engaged, dt);
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < lag + STRIKE_HOLD_MS ? 0 : 1);
@@ -2495,6 +2496,55 @@ export class EntityRenderer {
     if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
+  }
+
+  /**
+   * An archer's shot (Apollon, the user, 04/12: "bander l'arc, recul, relâche", the body in it): as he winds up (k to -1)
+   * he turns side on, hips then chest, his left arm raising the bow at the foe, upright (the grip turned back against
+   * the arm), his right hand reaching to the string then drawing it back past his shoulder, the chest drawn up and back;
+   * the loose on the shot (k 1): the right hand flies back, the bow arm kicks, the chest recoils; then all eases back.
+   * His head stays on the foe (RigSpec.head). The arms are straight (no elbow): the draw reads from the line of both
+   * arms along the arrow.
+   */
+  private drawBow(v: View, k: number, engaged: boolean, dt: number): void {
+    const r = v.rig!;
+    const [bow, hand] = r.arms;
+    // Between shots, while he fights, the bow stays up at the foe, his hand by the string; lowered when he is done.
+    const ud = v.model.userData;
+    const guard = (ud.guard = ((ud.guard as number | undefined) ?? 0) + ((engaged ? 1 : 0) - ((ud.guard as number | undefined) ?? 0)) * Math.min(1, dt * 5));
+    if (!k && guard < 0.01) {
+      // At rest: the walk has the arms and hips; only what nothing else sets is put back.
+      r.hips.position.z = 0;
+      r.neck?.rotation.set(0, 0, 0);
+      r.grip?.rotation.set(0, 0, 0);
+      return;
+    }
+    const ease = (x: number) => x * x * (3 - 2 * x);
+    const up = Math.max(guard, k < 0 ? ease(Math.min(1, -k * 1.8)) : ease(k)); // the bow raised early in the draw, held to the loose
+    const pull = k < 0 ? ease(Math.max(0, (-k - 0.35) / 0.65)) : ease(Math.max(0, k)); // the string drawn over the rest of it, the hand back to it after the loose
+    const loose = Math.max(0, k);
+    const hips = -0.35 * up;
+    const chest = -0.55 * up;
+    const turn = hips + chest; // side on: his left shoulder to the foe
+    const spread = 0.556; // his arms' A pose off the vertical (tools/meshy/apollonprep.py)
+    const level = Math.PI / 2 - spread;
+    r.hips.rotation.y = hips;
+    r.torso.rotation.y = chest;
+    r.torso.rotation.x = -0.08 * pull * up - 0.14 * loose; // drawn up, recoiling on the loose
+    r.hips.position.z = -0.12 * loose * r.spec.hip / 1.5;
+    if (r.neck) r.neck.rotation.y = -turn; // his eyes on the foe
+    if (bow) {
+      bow.rotation.set(-0.08 * up - 0.12 * loose, -(Math.PI / 2 + turn) * up, level * up);
+      if (r.grip) {
+        // Upright, its belly at the foe: the arm's raise undone, then turned a quarter about the bow's own axis.
+        r.grip.rotation.order = 'ZYX';
+        r.grip.rotation.set(0, (Math.PI / 2) * up, -level * up);
+      }
+    }
+    if (hand) hand.rotation.set(-0.05 * up + 0.12 * loose, (1.9 + (-(Math.PI / 2 + turn) - 1.9) * pull - 0.4 * loose) * up, -level * up);
+    // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
+    r.root.updateMatrixWorld(true);
+    this.followTip(v, bow, [0.916, 1.7, 0.049]);
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -3242,8 +3292,11 @@ function fireHalo(v: View, now: number): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
 const STRIKES: Record<string, Strike> = {
+  // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
+  // the bow in his left fist (`tip`, handAt) as the string is loosed, on the shot.
+  apollon: { arms: [0, 1], up: 0, down: 0, lean: 0, twist: 0, tip: [0.916, 1.7, 0.049], bow: true },
   // The double axe, whole on arm 1, raised over the head and brought down hard on the foe (out < 0: the arm in, the
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
   // droit lorsqu'il attaque, celui qui tient la double hache").
