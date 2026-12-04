@@ -22,9 +22,8 @@ export interface Growing {
 }
 
 const REACH = 1.2;
-/** Share of the build the wood takes; the leaves start at LEAVES, from the nearest clump, and are all out at the end. */
+/** Share of the build the wood takes; the leaves start as soon as the wood reaches the nearest clump (no pause, the user 04/12) and are all out at the end. */
 const WOOD = 0.55;
-const LEAVES = 0.4;
 /** Along-the-tree length over which a clump opens. */
 const OPEN = 0.6;
 
@@ -114,7 +113,9 @@ export function growStep(g: Growing, p: number, root: Object3D): void {
   root.getWorldPosition(g.base.value);
   const w = Math.min(1, p / WOOD);
   g.wood.value = (g.span + 0.05) * (1 - (1 - w) * (1 - w)); // fast out of the ground, slower as it spreads
-  const l = Math.max(0, (p - LEAVES) / (1 - LEAVES));
+  // When the wood's front reaches the nearest clump (inverse of the wood's curve above).
+  const from = WOOD * (1 - Math.sqrt(Math.max(0, 1 - g.leafFrom / (g.span + 0.05))));
+  const l = Math.max(0, (p - from) / (1 - from));
   g.leaf.value = l > 0 ? g.leafFrom + (g.leafTo + OPEN - g.leafFrom) * l : -1e3;
 }
 
