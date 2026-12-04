@@ -1113,6 +1113,58 @@ function portalVortex(scene: Object3D): void {
   portalSpill(scene);
 }
 
+/**
+ * The Extracteur's crystal alive (the user, 04/12: « une animation du crystal en jeu, avec halo »): its cyan breathing
+ * slowly (the model drawn again over itself, adding light only where its texture is the crystal's cyan) and a soft
+ * cyan halo round it, a card facing the eye. No light of its own: two cheap draws, hidden while it is built (Fx), gone
+ * with the building. In the frame of its model (puitsdivin-meshy.glb: the geode 0.34 to 2.47 up, about 0.9 wide).
+ */
+const GEODE = { y: 1.4, r: 1.5 };
+const GEODE_BREATH = 'float breath(float t) { return 0.5 + 0.5 * sin(t * 1.3); }';
+let geodeHalo: ShaderMaterial | undefined;
+function geodeGlow(scene: Object3D): void {
+  let body: Mesh | undefined;
+  scene.traverse((o) => o instanceof Mesh && o.material.name === 'meshy' && (body ??= o));
+  const map = (body?.material as MeshStandardMaterial | undefined)?.map;
+  if (!body || !map) return;
+  const pulse = additive(`uniform float built;
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0) * built; }`, `uniform float veinTime;
+    uniform sampler2D map;
+    varying vec2 vUv;
+    ${GEODE_BREATH}
+    void main() {
+      vec3 c = texture2D(map, vUv).rgb;
+      // The crystal's cyan only: its green and blue well over its red (the marble, gold and banner stay as they are).
+      float cyan = smoothstep(0.06, 0.2, min(c.g, c.b) - c.r);
+      gl_FragColor = vec4(c * vec3(0.45, 0.95, 1.0) * cyan * (0.08 + 0.55 * breath(veinTime)), 1.0);
+    }`, { map: { value: map } });
+  pulse.depthFunc = LessEqualDepth;
+  pulse.polygonOffset = true;
+  pulse.polygonOffsetFactor = pulse.polygonOffsetUnits = -1;
+  body.add(spillMesh(body.geometry, pulse, 'fx_geode_pulse'));
+  geodeHalo ??= additive(`uniform float built;
+    varying vec2 vP;
+    void main() {
+      vP = position.xy;
+      // A card facing the eye, round the geode's middle.
+      vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      c.z += 0.9; // a little towards the eye: behind the talons it hid
+      gl_Position = projectionMatrix * (c + vec4(position.xy * ${GEODE.r.toFixed(2)}, 0.0, 0.0)) * built;
+    }`, `uniform float veinTime;
+    varying vec2 vP;
+    ${GEODE_BREATH}
+    void main() {
+      float r = length(vP);
+      float glow = exp(-r * r * 4.5) * smoothstep(1.0, 0.7, r);
+      gl_FragColor = vec4(vec3(0.3, 0.85, 1.0) * glow * (0.14 + 0.3 * breath(veinTime)), 1.0);
+    }`);
+  const halo = spillMesh(new PlaneGeometry(2, 2), geodeHalo, 'fx_geode_halo');
+  halo.position.set(0, GEODE.y, 0);
+  halo.frustumCulled = false;
+  scene.add(halo);
+}
+
 function fableLights(scene: Object3D): void {
   const halos = new Map<Material, ShaderMaterial>();
   const basins = new Map<Material, MeshStandardMaterial>();
@@ -1511,6 +1563,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
           if (type === 'asgaard') portalVortex(gltf.scene);
+          if (type === 'puitsdivin') geodeGlow(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           // after fableLights, which would light its leaves
