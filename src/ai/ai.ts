@@ -2001,6 +2001,20 @@ export class AI {
       if (help.length) ctx.out.push({ player: this.player, kind: 'attack', ids: help.map((u) => u.id), x: g.x, y: g.y });
     }
     if (back.length) ctx.out.push({ player: this.player, kind: 'move', ids: back, x: rally.x, y: rally.y });
+    // A god out of the wave left idle far from everyone (sent at a fight by godsJoin or at a raid by godsDefend, the
+    // fight over) joins the nearest of our soldiers, else the rally point: one in 6 god deaths came that way (backlog
+    // 178). Never one fighting or summoning: calling every god back lost the Dieux their best fighters (above).
+    const builds = ctx.buildings;
+    const armed = army.filter((u) => !!w.weapon(u));
+    for (const g of gods) {
+      const o = g.order;
+      if (sent.has(g.id) || back.includes(g.id) || this.wave.has(g.id) || g.queue.length) continue;
+      if (o && !(o.kind === 'attackMove' && dist(o.x, o.y, g.x, g.y) < 2 * FP)) continue;
+      if (foes.some((e) => dist(e.x, e.y, g.x, g.y) < 10 * FP)) continue;
+      if ([...armed, ...gods].some((u) => u !== g && dist(u.x, u.y, g.x, g.y) <= 10 * FP) || builds.some((b) => dist(b.x, b.y, g.x, g.y) <= 15 * FP)) continue;
+      const to = armed.reduce<Entity | undefined>((a, u) => (!a || dist(u.x, u.y, g.x, g.y) < dist(a.x, a.y, g.x, g.y) ? u : a), undefined) ?? rally;
+      ctx.out.push({ player: this.player, kind: 'move', ids: [g.id], x: to.x, y: to.y });
+    }
   }
 
   /** Abilities: the simple ones, tactics, Observation céleste, Rappel. */
