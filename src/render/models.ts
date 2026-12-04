@@ -1448,6 +1448,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (!(o instanceof Mesh) || serpentShape) return;
           serpentShape = o.geometry as BufferGeometry;
           serpentMap = (o.material as MeshStandardMaterial).map ?? undefined;
+          if (serpentMap) serpentMap.anisotropy = 4;
         });
       }
       const character = CHARACTERS[type];

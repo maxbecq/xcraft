@@ -1,6 +1,7 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DoubleSide, Group, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, type Texture, Points, PointsMaterial, Quaternion, Shape, ShapeGeometry, Sphere, SphereGeometry, SRGBColorSpace, Vector3,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DodecahedronGeometry, DoubleSide, Group, InstancedMesh, type Material,
+  Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, type Texture, Points, PointsMaterial, Quaternion, Sphere, SphereGeometry, Sprite,
+  SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
 import { smoothstep } from './gait';
 import { owned } from './models';
@@ -8,8 +9,8 @@ import { owned } from './models';
 /**
  * The Avatar de Jörmungand drawn as a living serpent (the main session, 04/12), in place of its Blender coil, which only
  * swayed: a tube rebuilt each frame along a path, head first, and a jointed head over it.
- * - It rises out of a crack in the ground, head first, along the coil it settles in (earth and foam thrown up), and
- *   dives back head first when its time is up or it is killed; the crack closes behind it.
+ * - It rises out of a hole in the ground, head first, along the coil it settles in (earth and foam thrown up), and
+ *   dives back head first when its time is up or it is killed; the hole closes behind it.
  * - It moves by lateral undulation: the head's ground point weaves, and every ring follows the head's trail exactly, so
  *   nothing slides; the head itself stays raised and steady.
  * - At rest it lies coiled, the head raised and swaying slowly, flicking its tongue now and then.
@@ -34,6 +35,8 @@ const DS = LEN / (N - 1);
 const HEAD_Z = 0.11;
 const JAW_Z = 0.09;
 const JAW_Y = -0.012;
+/** Its eyes (model units: half the gap between them, height, distance from the snout), found on Meshy's texture. */
+const EYE = [0.02, 0.007, 0.0465];
 const WIDE = 10 * (K / 1.4);
 const HEAD_L = 10 * (K / 1.4);
 const NECK_RINGS = Math.round(NECK / DS);
@@ -73,29 +76,149 @@ function dot(): CanvasTexture {
   return dotTex;
 }
 
-/** A jagged crack in the ground: an outer lip of torn earth and a dark gap inside. */
-function crack(seed: number): Group {
+/** A small seeded random, so each serpent's hole keeps its shape. */
+function rand(seed: number): () => number {
+  let x = (seed * 2654435761) % 4294967296 || 1;
+  return () => ((x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296);
+}
+
+/**
+ * The hole it comes out of and goes back into (the user, 04/12: a real hole, its edge of cracked earth): a pit black at
+ * its heart, a lip falling into it, a ring of heaved-up clods round it, cracks running out over the ground, a few
+ * thrown stones. Local: centred on the hole, on the ground.
+ */
+function hole(seed: number): Group {
   const g = new Group();
-  const jag = (r: number, k: number) => {
-    const s = new Shape();
-    const n = 24;
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * Math.PI * 2;
-      const j = i % n;
-      const rr = r * (0.5 + 0.35 * Math.abs(Math.sin(j * 2.7 + seed * k)) + (j % 2 ? 0.25 : 0) + (j % 5 === 0 ? 0.3 : 0));
-      if (i === 0) s.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
-      else s.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
-    }
-    return new ShapeGeometry(s).rotateX(-Math.PI / 2);
+  const r = rand(seed + 7);
+  const R = 0.75 * K;
+  const n = 28;
+  const edge = Array.from({ length: n }, () => R * (0.82 + 0.3 * r()));
+  const at = (i: number, k: number, y: number): [number, number, number] => {
+    const a = (i / n) * Math.PI * 2;
+    return [Math.cos(a) * edge[i % n] * k, y, Math.sin(a) * edge[i % n] * k];
   };
-  for (const [r, c, y, k] of [[1.35 * K, 0x4a3826, 0.03, 1], [0.85 * K, 0x0d0906, 0.05, 2.3]] as const) {
-    const m = new Mesh(jag(r, k), owned(new MeshBasicMaterial({ color: c, polygonOffset: true, polygonOffsetFactor: -2, side: DoubleSide })));
-    m.position.y = y;
-    m.userData.noPick = true;
-    m.renderOrder = 1;
-    g.add(m);
+  const flat = (o: { polygonOffsetFactor?: number } = {}) => owned(new MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: o.polygonOffsetFactor ?? -2, side: DoubleSide }));
+  // The pit: black in the middle, the darkest earth at its edge, and a lip sloping into it.
+  const pv: number[] = [0, 0.05, 0];
+  const pc: number[] = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    pv.push(...at(i, 0.78, 0.05));
+    pc.push(0.03, 0.02, 0.015);
+  }
+  for (let i = 0; i < n; i++) {
+    pv.push(...at(i, 1, 0.07));
+    pc.push(0.16, 0.11, 0.07);
+  }
+  const pi: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    pi.push(0, 1 + j, 1 + i, 1 + i, 1 + j, 1 + n + i, 1 + j, 1 + n + j, 1 + n + i);
+  }
+  const pit = new BufferGeometry();
+  pit.setAttribute('position', new BufferAttribute(new Float32Array(pv), 3));
+  pit.setAttribute('color', new BufferAttribute(new Float32Array(pc), 3));
+  pit.setIndex(pi);
+  const pitMesh = new Mesh(pit, flat());
+  // The rim: clods of earth heaved up and torn, highest just outside the edge, lighter on top.
+  const rings = [1, 1.12, 1.32, 1.6, 1.85];
+  const lift = [0.06, 0.2, 0.16, 0.06, 0.01];
+  const rv: number[] = [];
+  const rc: number[] = [];
+  for (let k = 0; k < rings.length; k++)
+    for (let i = 0; i < n; i++) {
+      const h = lift[k] * (k === 0 || k === rings.length - 1 ? 1 : 0.6 + 0.8 * r()) * K;
+      rv.push(...at(i, rings[k] * (k ? 0.95 + 0.1 * r() : 1), h));
+      const lit = k === 1 || k === 2 ? 0.55 + 0.25 * r() : 0.4;
+      rc.push(0.36 * lit + 0.03, 0.24 * lit + 0.02, 0.14 * lit + 0.01);
+    }
+  const ri: number[] = [];
+  for (let k = 0; k + 1 < rings.length; k++)
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const a = k * n + i;
+      const b = k * n + j;
+      ri.push(a, b, a + n, b, b + n, a + n);
+    }
+  const rim = new BufferGeometry();
+  rim.setAttribute('position', new BufferAttribute(new Float32Array(rv), 3));
+  rim.setAttribute('color', new BufferAttribute(new Float32Array(rc), 3));
+  rim.setIndex(ri);
+  rim.computeVertexNormals();
+  const rimMesh = new Mesh(rim, owned(new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: DoubleSide })));
+  rimMesh.receiveShadow = true;
+  // Cracks running out over the ground, jagged and narrowing.
+  const cv: number[] = [];
+  for (let c = 0; c < 9; c++) {
+    let a = (c / 9) * Math.PI * 2 + r() * 0.5;
+    let d = R * 1.5;
+    let w = 0.045 * K;
+    const end = R * (2 + 0.9 * r());
+    while (d < end) {
+      const nd = d + 0.14 * K;
+      const na = a + (r() - 0.5) * 0.45;
+      const nw = w * 0.86;
+      const p = (aa: number, dd: number, ww: number, side: number): [number, number, number] => [Math.cos(aa) * dd - Math.sin(aa) * ww * side, 0.035, Math.sin(aa) * dd + Math.cos(aa) * ww * side];
+      cv.push(...p(a, d, w, -1), ...p(a, d, w, 1), ...p(na, nd, nw, 1), ...p(a, d, w, -1), ...p(na, nd, nw, 1), ...p(na, nd, nw, -1));
+      [a, d, w] = [na, nd, nw];
+    }
+  }
+  const cracks = new BufferGeometry();
+  cracks.setAttribute('position', new BufferAttribute(new Float32Array(cv), 3));
+  cracks.setAttribute('color', new BufferAttribute(new Float32Array(cv.length).map((_, i) => [0.1, 0.065, 0.04][i % 3]), 3));
+  const crackMesh = new Mesh(cracks, flat({ polygonOffsetFactor: -1 }));
+  // Stones thrown out on the rim.
+  const stones = new InstancedMesh(new DodecahedronGeometry(1, 0), owned(new MeshStandardMaterial({ color: 0x6b5038, roughness: 1, flatShading: true })), 12);
+  const m = new Matrix4();
+  for (let i = 0; i < stones.count; i++) {
+    const a = r() * Math.PI * 2;
+    const d = R * (1.2 + 0.9 * r());
+    const s = (0.06 + 0.1 * r()) * K;
+    m.compose(new Vector3(Math.cos(a) * d, s * 0.5, Math.sin(a) * d), new Quaternion().setFromAxisAngle(new Vector3(r(), r(), r()).normalize(), r() * 6), new Vector3(s, s * 0.7, s));
+    stones.setMatrixAt(i, m);
+  }
+  stones.castShadow = true;
+  for (const o of [pitMesh, rimMesh, crackMesh, stones]) {
+    o.userData.noPick = true;
+    o.renderOrder = 1;
+    g.add(o);
   }
   return g;
+}
+
+/** A soft round glow, for its eyes' halo. */
+let haloTex: CanvasTexture | undefined;
+function halo(): CanvasTexture {
+  if (haloTex) return haloTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255,232,110,1)');
+  grad.addColorStop(0.25, 'rgba(255,220,60,0.8)');
+  grad.addColorStop(1, 'rgba(255,200,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  haloTex = new CanvasTexture(c);
+  haloTex.colorSpace = SRGBColorSpace;
+  return haloTex;
+}
+
+/** A dorsal spine: a thin blade, swept back toward the tail (+z), dark at its root, its side's colour toward the tip. */
+function spine(): BufferGeometry {
+  const h = 0.55 * K;
+  const geo = new ConeGeometry(0.1 * K, h, 8, 6).translate(0, h / 2, 0);
+  const p = geo.getAttribute('position');
+  const c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / h;
+    p.setX(i, p.getX(i) * 0.4);
+    p.setZ(i, p.getZ(i) + 0.45 * h * t * t);
+    const k = 0.22 + 0.78 * smoothstep((t - 0.15) / 0.7);
+    c.set([k, k, k], i * 3);
+  }
+  geo.setAttribute('color', new BufferAttribute(c, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 export interface SerpentState {
@@ -136,6 +259,7 @@ export class Serpent {
   private readonly skin: MeshStandardMaterial;
   private readonly head = new Group();
   private readonly tongue = new Group();
+  private readonly eyes: Sprite[] = [];
   private readonly spines: InstancedMesh;
   private readonly crack: Group;
   private readonly sparks: Points;
@@ -178,7 +302,8 @@ export class Serpent {
     s: SerpentState,
   ) {
     // Its own material, Meshy's painted scales: the feast's glow lights this serpent only.
-    this.skin = owned(new MeshStandardMaterial({ map: materials.map, roughness: 0.6 }));
+    // Its scales in relief: the painted map doubles as a bump map, so their edges catch the light.
+    this.skin = owned(new MeshStandardMaterial({ map: materials.map, bumpMap: materials.map, bumpScale: 1.5, roughness: 0.55 }));
     // The body: Meshy's snake straightened along +z (tools: xcraft-revues/dieux/jormungand/meshy/straighten.py), its
     // snout at z 0; bent along the rings each frame, its head kept rigid.
     const geo = shape.clone();
@@ -227,18 +352,31 @@ export class Serpent {
     this.tongue.position.set(0, JAW_Y * WIDE, HEAD_Z * HEAD_L * 0.8);
     this.tongue.scale.setScalar(0.001);
     this.head.add(mouth, this.tongue);
+    // Its eyes glow, a yellow halo round each (the user, 04/12); where Meshy painted them, in the head's frame.
+    for (const side of [-1, 1]) {
+      const eye = new Sprite(owned(new SpriteMaterial({ map: halo(), color: 0xffd23a, blending: AdditiveBlending, depthWrite: false, transparent: true })));
+      eye.position.set(side * EYE[0] * WIDE, EYE[1] * WIDE, (HEAD_Z - EYE[2]) * HEAD_L);
+      eye.scale.setScalar(0.28 * K);
+      eye.userData.noPick = true;
+      this.eyes.push(eye);
+      this.head.add(eye);
+    }
     this.head.rotation.order = 'YXZ';
     this.group.add(this.head);
 
     // Along its back: a ridge of fins in its side's colour.
     const team = materials.team ?? new MeshStandardMaterial({ color: 0xcc3333 });
-    this.spines = new InstancedMesh(new ConeGeometry(0.09 * K, 0.32 * K, 5).translate(0, 0.16 * K, 0), team, 12);
+    // Its side's colour shared (a new palette reaches it), shaded dark at the root by the spine's vertex colours.
+    const fin = owned((team as MeshStandardMaterial).clone());
+    fin.color = (team as MeshStandardMaterial).color;
+    fin.vertexColors = true;
+    this.spines = new InstancedMesh(spine(), fin, 22);
     this.spines.castShadow = true;
     this.spines.frustumCulled = false;
     this.spines.geometry.setAttribute('aUnit', new BufferAttribute(new Float32Array(this.spines.geometry.getAttribute('position').count).fill(1), 1));
     this.group.add(this.spines);
 
-    this.crack = crack(seed);
+    this.crack = hole(seed);
     this.crack.visible = false;
     this.group.add(this.crack);
     const pg = new BufferGeometry();
@@ -614,12 +752,12 @@ export class Serpent {
     const q = new Quaternion();
     const peak = this.top[4] || 0.04;
     for (let n = 0; n < this.spines.count; n++) {
-      const i = Math.min(N - 2, 4 + n * 4);
+      const i = Math.min(N - 2, 3 + n * 2);
       const h = Math.max(0, this.top[i]);
-      const p0 = pts[i].clone().addScaledVector(Us[i], h * WIDE * 0.9).sub(origin);
+      const p0 = pts[i].clone().addScaledVector(Us[i], h * WIDE * 0.8).sub(origin);
       m.makeBasis(Ss[i], Us[i], Ts[i]);
       q.setFromRotationMatrix(m);
-      m.compose(p0, q, new Vector3().setScalar(Math.max(0.2, Math.min(1.2, h / peak))));
+      m.compose(p0, q, new Vector3().setScalar(Math.max(0.15, Math.min(1.1, (h / peak) * (1 - 0.5 * (n / this.spines.count))))));
       this.spines.setMatrixAt(n, m);
     }
     this.spines.instanceMatrix.needsUpdate = true;
@@ -631,6 +769,7 @@ export class Serpent {
     if (this.tongueAt < -0.45) this.tongueAt = 2.5 + Math.random() * 3;
     const flick = jaw < 0.1 && this.tongueAt < 0 ? Math.sin((-this.tongueAt / 0.45) * Math.PI) : 0;
     this.tongue.scale.setScalar(Math.max(0.001, flick));
+    for (const e of this.eyes) e.material.opacity = 0.55 + 0.2 * Math.sin(this.t * 2.2) + 0.25 * jaw;
     this.tongue.rotation.y = 0.25 * Math.sin(this.t * 30);
 
     // Particles: earth and foam from the crack, green motes of the feast.
