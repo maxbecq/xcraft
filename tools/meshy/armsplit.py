@@ -21,6 +21,10 @@ closed, taking off every face with two edges or more on an opening, the spikes o
 round the Immortel's fists, 04/12; CUT=x,y,z,r[;...]: the body's faces within those spheres (glTF frame) taken off
 before the openings are closed, a flap of the back left hanging under the Minotaure's raised axe arm, 04/12; ARMCUT:
 the same for the arms' faces, the top of the Minotaure's axe arm sticking out behind as it rose, 04/12.)
+AWAY=k in the environment: a face within k R of the arm's axis whose normal points away from it goes with the arm too,
+however near the body's middle (the arm's inner side, which the INNER test left on the flank: a sheet hanging under the
+raised arm, and a band that could not go all round it, the user, 04/12, the base and water Élémentaires). DROP=n: loose
+islands of fewer than n faces left on an arm are deleted (the chips beside the earth's arm, 04/12).
 """
 import os
 import sys
@@ -56,14 +60,21 @@ def gl(p):  # Blender (z up) to glTF (y up, z forward)
     return Vector((p.x, p.z, -p.y))
 
 
-def near(c, m):
+AWAY = float(os.environ.get("AWAY", 0))
+
+
+def near(c, m, n=None):
     s, h = Vector((m * SX, SY, SZ)), Vector((m * HX, HY, HZ))
     q, t = intersect_point_line(c, s, h)
     if FLAT is not None and t < FLAT:
         return False
     r = RTOP if RTOP and t < 0.4 else R
     q = s if t < 0 else h if t > 1 else q
-    return (c - q).length < r and c.x * m > INNER
+    if (c - q).length < r and c.x * m > INNER:
+        return True
+    # The arm's inner side: near its axis, facing away from it (the flank under it faces the arm).
+    d = c - q
+    return bool(AWAY and n is not None and c.x * m > 0 and d.length < r * AWAY and n.dot(d) > 0.3 * d.length)
 
 
 def bisect(bm, m):
@@ -136,7 +147,7 @@ for m, name in SIDES:
         bisect(bm, m)
     n = 0
     for f in bm.faces:
-        if near(gl(body.matrix_world @ f.calc_center_median()), m):
+        if near(gl(body.matrix_world @ f.calc_center_median()), m, gl(body.matrix_world.to_3x3() @ f.normal).normalized()):
             f.select = True
             n += 1
     bmesh.update_edit_mesh(body.data)
@@ -245,6 +256,7 @@ for m, name in SIDES if LOOSE else []:
     bm.to_mesh(body.data)
     bm.free()
     print("LOOSE", name, len(back), "faces back to the body")
+DROP = int(os.environ.get("DROP", 0))
 for o in [body] + [o for o in bpy.context.scene.objects if o.name in ("brasa", "brasb")]:
     bm = bmesh.new()
     bm.from_mesh(o.data)
@@ -257,6 +269,25 @@ for o in [body] + [o for o in bpy.context.scene.objects if o.name in ("brasa", "
             gone = [f for f in bm.faces if (gl(o.matrix_world @ f.calc_center_median()) - Vector((x, y, z))).length < r]
             bmesh.ops.delete(bm, geom=gone, context="FACES")
             print("CUT", len(gone), "faces")
+    if DROP and o is not body:
+        seen, gone = set(), []
+        for f0 in bm.faces:
+            if f0 in seen:
+                continue
+            part, stack = [], [f0]
+            seen.add(f0)
+            while stack:
+                f = stack.pop()
+                part.append(f)
+                for e in f.edges:
+                    for g in e.link_faces:
+                        if g not in seen:
+                            seen.add(g)
+                            stack.append(g)
+            if len(part) < DROP:
+                gone += part
+        bmesh.ops.delete(bm, geom=gone, context="FACES")
+        print("DROPPED", o.name, len(gone), "faces")
     for _ in range(int(os.environ.get("EARS", 0))):
         ears = [f for f in bm.faces if sum(e.is_boundary for e in f.edges) >= 2]
         if not ears:

@@ -367,6 +367,23 @@ function etherSkin(m: MeshStandardMaterial, [core, glow, halo]: [number, number,
         gl_FragColor = mix(gl_FragColor, vec4(eBand.rgb, 1.0), teamMask);`);
   };
 }
+/** Élémentaires whose team band is one plain colour, its light and shade gone (the user, 04/12: "Couleur unie, pas
+ * d'effet d'ombrage et de lumière pour le bandeau"; painted flat by tools/meshy/bandring.py FLAT). */
+const FLAT_BAND = new Set(['elembase', 'elemterre', 'elemeau']);
+function flatBand(m: MeshStandardMaterial): void {
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}flatband`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    // teamColor and teamMask come from teamSkin's map_fragment. The team colour on the painted band's deep blue alone
+    // (about 0.5 on this measure, in linear light): the water's own blues passed the usual low threshold, blue patches.
+    shader.fragmentShader = shader.fragmentShader
+      .replace('float teamMask = smoothstep(0.03, 0.12,', 'float teamMask = smoothstep(0.3, 0.4,')
+      .replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, teamColor * 0.6, teamMask);
+        #include <opaque_fragment>`);
+  };
+}
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Types drawn with their look's Blender model while the look itself has a Meshy one: the uprooted Branche keeps its
@@ -1432,6 +1449,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (o instanceof Mesh && (o.material as Material).name === 'meshy' && !meshySkins.has(type)) meshySkins.set(type, TEAM_COLORS.map((c, i) => follow(i, !OWN_PAINT.has(type), OWN_PAINT.has(type) ? (o.material as MeshStandardMaterial).clone() : teamSkin(o.material as MeshStandardMaterial, c, noRim(type) ? 0 : DEFS[type]?.kind === 'building' || NO_TEAM_RIM.has(type) ? 0.22 : 0.45, isHuman(type), DEFS[type]?.kind === 'unit' && !NO_TEAM_RIM.has(type), DEFS[type]?.kind === 'unit' && isIsdaris(type), isZ(type), isHuman(type), noRim(type) ? 0 : undefined))));
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
+            if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
             if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'gaia' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(paleGlow);

@@ -9,7 +9,10 @@ Run on armsplit.py's output, before compress.sh.
 Usage: Blender -b --factory-startup -P tools/meshy/bandring.py -- in.glb out.glb ARM Y0 Y1
 (XMIN=x in the environment: only faces beyond x, glTF, are banded; for an arm not cut off, ARM then the body itself,
 the air Élémentaire's, its knotted sash made a plain armband, 04/12; PLAIN=1: the band one even blue, not shaded by
-the bandages' stripes under it, which read as a translucent band, the Immortel's, 04/12)
+the bandages' stripes under it, which read as a translucent band, the Immortel's, 04/12; FLAT=v: the band one plain blue, BLUE times v, not
+the texel's own light and dark: no shading nor fleck on it, the user, 04/12; FILL=1: the team texels filled from their neighbours, as teamoff.py, not
+with the arm's one median colour, which blotched the water's mottled skin, 04/12; CLOSE=1: the openings the knot's
+removal left on the arm closed, a hollow shell at the base's shoulder, 04/12)
 """
 import sys
 
@@ -67,6 +70,19 @@ parts.sort(key=len, reverse=True)
 gone = [f for p in parts[1:] if sum(map(blue, p)) * 2 > len(p) for f in p]
 bmesh.ops.delete(bm, geom=gone, context="FACES")
 print("BANDRING knot faces gone", len(gone))
+if os.environ.get("CLOSE"):
+    before = set(bm.faces)
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    new = [f for f in bm.faces if f not in before]
+    for f in new:
+        # one UV for the whole face, a rim texel off the team colour: a cap, as armsplit.py's (cut and banded below)
+        rim = [l[uv].uv.copy() for v in f.verts for l in v.link_loops if l.face not in new]
+        rim = [u for u in rim if not team[texel(u)]] or rim
+        if rim:
+            for l in f.loops:
+                l[uv].uv = rim[len(rim) // 2]
+    bmesh.ops.triangulate(bm, faces=new)
+    print("BANDRING closed", len(new), "openings")
 mw = arm.matrix_world
 
 
@@ -94,7 +110,23 @@ for f in bm.faces:
         used[texel(l[uv].uv)] = True
 skin = np.median(rgb[used & ~team], axis=0)
 lum = np.clip(rgb.mean(-1, keepdims=True) * 0.8 + 0.12, 0, 1)
-rgb[team] = skin
+if os.environ.get("FILL"):
+    known = ~team
+    for _ in range(400):
+        if known.all():
+            break
+        acc = np.zeros_like(rgb)
+        cnt = np.zeros((H, W, 1), np.float32)
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                k = np.roll(np.roll(known, dy, 0), dx, 1)[..., None]
+                acc += np.roll(np.roll(rgb, dy, 0), dx, 1) * k
+                cnt += k
+        new = ~known & (cnt[..., 0] > 0)
+        rgb[new] = acc[new] / cnt[new]
+        known |= new
+else:
+    rgb[team] = skin
 # The band: each arm face's texels, their place on the arm interpolated, painted where it lies between Y0 and Y1.
 band = np.zeros((H, W), bool)
 XMIN = float(os.environ.get("XMIN", "-inf"))
@@ -119,9 +151,10 @@ for f in bm.faces:
         h = l1 * ys[0] + l2 * ys[k] + l3 * ys[k + 1]
         on = inside & (h >= Y0) & (h <= Y1)
         band[yy[on], xs[on]] = True
+FLAT = float(os.environ.get("FLAT", 0))
 if os.environ.get("PLAIN") == "1":
     lum[:] = float(np.median(lum[band])) if band.any() else 0.8
-rgb[band] = np.clip((lum * BLUE)[band], 0, 1)
+rgb[band] = np.clip(BLUE * FLAT, 0, 1) if FLAT else np.clip((lum * BLUE)[band], 0, 1)
 # The cap pieces between the band's edges: one band texel each, its middle one.
 ys_, xs_ = np.nonzero(band)
 if len(xs_):
