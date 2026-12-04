@@ -1,4 +1,4 @@
-import { AdditiveBlending, Box3, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, DodecahedronGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, type Object3D, ShaderMaterial, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
 import { veinTime } from './models';
 
 /**
@@ -348,33 +348,117 @@ export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver'
   if (clumps.length) scene.add(cards(clumps, box.min, tone === 'ember' ? EMBER : tone === 'silver' ? new Color(0xc8e0ff) : new Color(0xffc850)));
 }
 
+/** Rune glyphs (ansuz, algiz, othala, tiwaz) cut into the stone: a dark groove, a pale blue stroke in it, a soft halo. */
+function runeAtlas(): CanvasTexture {
+  const W = 128, H = 256;
+  const cv = document.createElement('canvas');
+  cv.width = W * 4;
+  cv.height = H;
+  const g = cv.getContext('2d')!;
+  const runes = [
+    [[40, 30, 40, 226], [40, 40, 95, 88], [40, 98, 95, 146]],
+    [[64, 30, 64, 226], [64, 112, 24, 40], [64, 112, 104, 40]],
+    [[64, 30, 100, 90], [64, 30, 28, 90], [100, 90, 24, 226], [28, 90, 104, 226]],
+    [[64, 30, 64, 226], [64, 30, 22, 88], [64, 30, 106, 88]],
+  ];
+  g.lineCap = g.lineJoin = 'round';
+  runes.forEach((lines, i) => {
+    const pass = (style: string, width: number, blur: number) => {
+      g.strokeStyle = style;
+      g.lineWidth = width;
+      g.shadowColor = blur ? '#7fd0ff' : 'transparent';
+      g.shadowBlur = blur;
+      g.beginPath();
+      for (const [x0, y0, x1, y1] of lines) {
+        g.moveTo(i * W + x0, y0);
+        g.lineTo(i * W + x1, y1);
+      }
+      g.stroke();
+    };
+    pass('rgba(18,22,30,0.85)', 17, 0); // the groove
+    pass('rgba(120,205,255,0.55)', 16, 28); // the halo
+    pass('#bfe8ff', 8, 16);
+    pass('#f4fcff', 3.5, 0);
+  });
+  const t = new CanvasTexture(cv);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** A fine stone grain, grey speckle with lighter flecks, for the stones' colour and bump. */
+function grainTexture(): CanvasTexture {
+  const S = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  const img = g.createImageData(S, S);
+  let seed = 5;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const r = rnd();
+    const v = r > 0.97 ? 225 : 160 + (r - 0.5) * 60;
+    const k = (y * S + x) * 4;
+    img.data[k] = v - 6;
+    img.data[k + 1] = v;
+    img.data[k + 2] = v + 10;
+    img.data[k + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new CanvasTexture(cv);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.repeat.set(2, 2);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+let runeKit: { stone: BufferGeometry; stoneMat: MeshStandardMaterial; glyphs: BufferGeometry[]; glyphMat: MeshBasicMaterial } | undefined;
+
+/** Shared by every Protecteur: the standing stone, chamfered; its four glyph planes; their materials. */
+function runeParts(): NonNullable<typeof runeKit> {
+  if (runeKit) return runeKit;
+  const outline = new Shape();
+  outline.moveTo(-0.15, -0.25);
+  outline.lineTo(0.15, -0.25);
+  outline.lineTo(0.13, 0.16);
+  outline.lineTo(0.06, 0.25);
+  outline.lineTo(-0.08, 0.24);
+  outline.lineTo(-0.14, 0.14);
+  outline.closePath();
+  const stone = new ExtrudeGeometry(outline, { depth: 0.09, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 1 });
+  stone.translate(0, 0, -0.045); // its faces at z ±0.07
+  const grain = grainTexture();
+  const stoneMat = new MeshStandardMaterial({ color: 0x9aa2b0, map: grain, bumpMap: grain, bumpScale: 2, roughness: 0.85, flatShading: true });
+  const glyphs = [0, 1, 2, 3].map((i) => {
+    const q = new PlaneGeometry(0.19, 0.36);
+    const uv = q.getAttribute('uv') as BufferAttribute;
+    for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + i) / 4);
+    q.translate(0, -0.02, 0.0705);
+    return q;
+  });
+  const glyphMat = new MeshBasicMaterial({ map: runeAtlas(), transparent: true, depthWrite: false, toneMapped: false });
+  return (runeKit = { stone, stoneMat, glyphs, glyphMat });
+}
+
 /**
- * The planted Protecteur's guard runes (the user, 04/12, in place of its gold hoop): four grey stones, each with a pale
- * blue rune facing out, round the trunk a third of the way up. Named armillary_0, so the game turns the ring slowly
- * (life.ts armillaries).
+ * The planted Protecteur's guard runes (the user, 04/12, in place of its gold hoop; refined the same day: cut stones,
+ * engraved runes glowing pale blue with a slow pulse): four standing stones, each with its rune facing out, round the
+ * trunk a third of the way up. Named armillary_0, so the game turns the ring slowly (life.ts armillaries).
  */
 export function runeRing(scene: Object3D): void {
   const box = new Box3().setFromObject(scene);
+  const { stone, stoneMat, glyphs, glyphMat } = runeParts();
   const ring = new Group();
   ring.name = 'armillary_0';
-  const stone = new MeshStandardMaterial({ color: 0x5a5e68, roughness: 0.9, flatShading: true });
-  const glow = new MeshBasicMaterial({ color: 0x9adcff, toneMapped: false });
-  const rock = new DodecahedronGeometry(0.2, 0);
-  rock.scale(0.8, 1.35, 0.5);
-  const stroke = new BoxGeometry(0.045, 0.3, 0.02);
-  const tick = new BoxGeometry(0.14, 0.04, 0.02);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
     const g = new Group();
+    g.scale.setScalar(1.15);
     g.position.set(Math.cos(a) * 0.95, box.min.y + (box.max.y - box.min.y) * 0.27 + (i % 2) * 0.15, Math.sin(a) * 0.95);
     g.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); // its +z, the rune's face, out from the trunk
-    g.add(new Mesh(rock, stone));
-    const up = new Mesh(stroke, glow);
-    up.position.z = 0.104;
-    const bar = new Mesh(tick, glow);
-    bar.position.set(0.04, 0.06 - (i % 3) * 0.06, 0.104);
-    bar.rotation.z = i % 2 ? 0.6 : -0.6;
-    g.add(up, bar);
+    const rune = new Mesh(glyphs[i], glyphMat);
+    // one shared material: the pulse set once a frame by whichever stone draws first is the same for all
+    rune.onBeforeRender = () => glyphMat.color.setScalar(0.78 + 0.22 * Math.sin(veinTime.value * 2.1));
+    g.add(new Mesh(stone, stoneMat), rune);
     ring.add(g);
   }
   ring.traverse((o) => (o.userData.noPick = true));
