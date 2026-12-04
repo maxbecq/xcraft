@@ -107,10 +107,10 @@ export function parseReplay(text: string): Replay | string {
 
 /**
  * The simulation's rules a replay is played under, raised when they change for every game (0.9.193: wells, orders'
- * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn): a replay of other rules is announced, even from the same version number,
+ * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn; 4: the balance designer's 03/12 rules, zone spells that do not add up, the Peau de roc on its own, every hurt credited to its maker): a replay of other rules is announced, even from the same version number,
  * rather than drifting silently (Codex 29/11).
  */
-export const REPLAY_RULES = 3;
+export const REPLAY_RULES = 4;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
