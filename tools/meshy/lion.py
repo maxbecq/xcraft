@@ -16,7 +16,9 @@ Usage: Blender -b --factory-startup -P tools/meshy/lion.py -- in.glb out.glb [pr
 import math
 import sys
 
+import bmesh
 import bpy
+import numpy as np
 from mathutils import Euler, Matrix, Quaternion, Vector
 from mathutils.geometry import intersect_point_line
 
@@ -45,6 +47,8 @@ H = h / 1.05
 V = lambda x, y, z: Vector((x, y, z)) * H  # noqa: E731
 PELVIS, MID, WITHERS = V(0, 0.3, 0.57), V(0, -0.02, 0.6), V(0, -0.44, 0.63)
 NECK_TOP, SNOUT = V(0, -0.62, 0.84), V(0.08, -0.83, 0.8)
+# The lower jaw, under the mouth's line (z 0.765), its hinge at the back of the mouth; the head is turned a little to +x.
+HINGE, CHIN, MOUTH = V(0.12, -0.7, 0.765), V(0.12, -0.8, 0.725), V(0.12, -0.8, 0.752)
 TAIL = [V(0, 0.33, 0.6), V(0.004, 0.42, 0.55), V(0.028, 0.49, 0.36), V(0.055, 0.56, 0.19), V(0.087, 0.63, 0.09), V(0.15, 0.77, 0.06)]
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
@@ -69,6 +73,8 @@ bone("hips", MID, PELVIS, "root")  # the body's pivot, mid-back: the pelvis behi
 bone("spine", MID, WITHERS, "hips")
 bone("neck", WITHERS, NECK_TOP, "spine", True)
 bone("head", NECK_TOP, SNOUT, "neck", True)
+bone("jaw", HINGE, CHIN, "head")
+bone("mouth", MOUTH, MOUTH + V(0, -0.03, 0), "head").use_deform = False  # where the sand breath leaves (render/units.ts handAt)
 for i in range(5):
     bone(f"tail{i}", TAIL[i], TAIL[i + 1], "hips" if i == 0 else f"tail{i - 1}", i > 0)
 LEG = {}
@@ -97,7 +103,7 @@ bpy.ops.object.mode_set(mode="OBJECT")
 
 # Weights: the two or three nearest bones by 1/d^4; a leg's bones only for its own side, below the belly, except the
 # shoulder blade and the thigh, which carry the cape and the haunch above them.
-segs = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones if b.name != "root"}
+segs = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones if b.name not in ("root", "jaw", "mouth")}
 for n in segs:
     mesh.vertex_groups.new(name=n)
 for v in mesh.data.vertices:
@@ -120,6 +126,47 @@ for v in mesh.data.vertices:
     s = sum(w)
     for (d, n), wi in zip(best, w):
         mesh.vertex_groups[n].add([v.index], wi / s, "REPLACE")
+# The lower jaw, eased in from its hinge: chin and lower lip, not the nemes' lappets hanging beside it.
+mesh.vertex_groups.new(name="jaw")
+for v in mesh.data.vertices:
+    p = v.co / H
+    f = max(0.0, min(1.0, (-0.7 - p.y) / 0.03)) * max(0.0, min(1.0, (0.765 - p.z) / 0.008)) * (0.03 < p.x < 0.21) * (p.z > 0.66)
+    if f <= 0:
+        continue
+    for g in v.groups:
+        mesh.vertex_groups[g.group].add([v.index], g.weight * (1 - f), "REPLACE")
+    mesh.vertex_groups["jaw"].add([v.index], f, "REPLACE")
+# Inside the mouth, dark: a flattened ball behind the lips, its upper half on the head and its lower half on the jaw,
+# textured with the darkest spot of the skin (the nose), so the open mouth is not a hole into the hollow head.
+img = next(i for i in bpy.data.images if i.size[0])
+W, Hh = img.size
+lum = np.array(img.pixels[:], dtype=np.float32).reshape(Hh, W, 4)[..., :3].sum(2)
+k = 4
+best = min(((lum[r - k:r + k + 1, c - k:c + k + 1].max(), r, c) for r in range(k + 8, Hh - k - 8, 4) for c in range(k + 8, W - k - 8, 4)))
+dark = ((best[2] + 0.5) / W, (best[1] + 0.5) / Hh)
+bm = bmesh.new()
+bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0)
+c0 = V(0.12, -0.752, 0.757)
+for vt in bm.verts:
+    vt.co = c0 + Vector((vt.co.x * 0.045, vt.co.y * 0.038, vt.co.z * 0.022)) * H
+uv = bm.loops.layers.uv.verify()
+for fc in bm.faces:
+    for lp in fc.loops:
+        lp[uv].uv = dark
+base = len(mesh.data.vertices)
+cav = bpy.data.meshes.new("cavity")
+bm.to_mesh(cav)
+bm.free()
+cob = bpy.data.objects.new("cavity", cav)
+bpy.context.scene.collection.objects.link(cob)
+cav.materials.append(mesh.data.materials[0])
+bpy.ops.object.select_all(action="DESELECT")
+cob.select_set(True)
+mesh.select_set(True)
+bpy.context.view_layer.objects.active = mesh
+bpy.ops.object.join()
+for v in mesh.data.vertices[base:]:
+    mesh.vertex_groups["head" if v.co.z > c0.z else "jaw"].add([v.index], 1.0, "REPLACE")
 mod = mesh.modifiers.new("Armature", "ARMATURE")
 mod.object = arm
 mesh.parent = arm
@@ -280,13 +327,15 @@ def idle(t):
 
 
 def attack(t):
-    """The sand breath (the board): drawn up and back, then the head thrust forward and down, held as it pours."""
-    up = math.sin(math.pi * min(1, t / 0.35))
-    out = smooth((t - 0.25) / 0.25) * (1 - smooth((t - 0.8) / 0.2))
+    """The sand breath (the board): the head thrust forward and down, the jaw wide open as the sand pours, then drawn up
+    again for the next. The game plays it in time with the blows (render/units.ts): the blow lands at 0.1."""
+    out = smooth(t / 0.1) * (1 - smooth((t - 0.7) / 0.3))
+    up = math.sin(math.pi * max(0, (t - 0.7) / 0.3))
     shift("hips", Vector((0, 0.04 * H * up - 0.05 * H * out, -0.02 * H * up - 0.03 * H * out)))
     turn("spine", x=-0.1 * up + 0.06 * out)
     turn("neck", x=-0.3 * up + 0.55 * out)
-    turn("head", x=0.2 * up - 0.25 * out)
+    turn("head", x=0.2 * up - 0.4 * out)
+    turn("jaw", x=0.75 * out)
     tail(0.25 * up, 0.15 * out)
     for name in feet:
         leg(name, REST_PTS[name][0], heel=0.15 * out if name[0] == "b" else 0)
@@ -305,33 +354,81 @@ def die(t):
         turn(b, x=(0.6 if name[0] == "f" else -0.6) * k)
 
 
-def sit(t):
-    """Sitting as on the board (sphinx-F-2.png): on its haunches, the chest raised over straight fore legs, the hind
-    legs folded beside it with the rear feet flat, head high and level, the tail curled round on the ground."""
-    br = math.sin(TAU * t)
-    turn("hips", x=-SIT_PITCH)
-    shift("hips", Vector((0, -0.19 * H, -0.17 * H)))
-    turn("spine", x=0.006 * br)
-    turn("neck", x=0.3, z=0.05 * math.sin(TAU * t))
-    turn("head", x=0.22 + 0.01 * br, z=0.06 * math.sin(TAU * t))
-    for i, (x, z) in enumerate(((-0.9, 0.5), (0.2, 0.45), (0.25, 0.5), (0.0, 0.55), (0.0, 0.5))):
-        turn(f"tail{i}", x=x, z=z + (0.25 * max(0, math.sin(2 * TAU * t)) ** 2 if i >= 3 else 0))
+SIT_PITCH = 0.78
+# Sat as on the board: the rump set down behind the hind paws, which step forward beside the haunch, the chest raised
+# high over the fore paws, which step back under it. The body's shift puts the pelvis at (y 0.28, z 0.18).
+SIT_SHIFT = V(0, 0.094, -0.174)
+FORE_BACK, HIND_FORTH = 0.3, 0.22
+TAIL_CURL = [(0.0, 0.3, -1.0), (1.0, 0.35, 0.0), (0.6, -1.0, 0.0), (0.15, -1.0, 0.0), (-0.25, -1.0, 0.0)]
+
+
+def ground_tail(k):
+    """The tail laid on the ground, curled round the hind paw on the +x side as on the board, by k (0: as it is)."""
+    upd()
+    at = P["tail0"].head.copy()
+    for i, d in enumerate(TAIL_CURL):
+        n = f"tail{i}"
+        upd()
+        to = at + Vector(d).normalized() * P[n].length
+        if i == 0:
+            to.z = max(0.04 * H, to.z)
+        else:
+            to.z = 0.035 * H
+        aim(n, P[n].tail.lerp(to, k))
+        upd()
+        at = P[n].tail.copy()
+
+
+def seat(k, steps=(1.0, 1.0, 1.0, 1.0), tk=1.0, breath=0.0, look=0.0):
+    """The sitting pose by k (0 standing, 1 sat); steps: how far each paw has stepped (fl, fr, bl, br); tk: the tail."""
+    turn("hips", x=-SIT_PITCH * k)
+    shift("hips", SIT_SHIFT * k)
+    turn("spine", x=0.006 * breath)
+    # The head carried forward, low before the shoulders, looking ahead and a little down, as on the board.
+    turn("neck", x=0.68 * k, z=0.05 * look)
+    turn("head", x=0.12 * k + 0.01 * breath, z=-0.22 * k + 0.06 * look)  # its head, modelled turned to +x, set straight
     upd()
     for name in feet:
         a, b, c, d = LEG[name]
-        x = REST_PTS[name][0].x
+        foot = REST_PTS[name][0]
         if name[0] == "f":
-            reach(a, b, REST_PTS[name][0] + Vector((0, -0.04 * H, 0)), Vector((0, 1, 0)))
-            paw(d)
-        else:  # the haunch on the ground: stifle forward and up, the hock flat on the ground behind, the paw ahead
-            ankle = Vector((x * 1.1, -0.2 * H, 0.04 * H))
-            reach(a, b, Vector((x * 1.15, 0.05 * H, 0.06 * H)), Vector((0, -1, 0.5)))
+            s = steps[0 if name == "fl" else 1]
+            # Under the shoulder by the end, stepped back from where it stood; lifted on the way.
+            to = foot + Vector((0, FORE_BACK * H * smooth(s), 0.06 * H * math.sin(math.pi * s)))
+            # The shoulder blade slides down the ribcage as far as the leg needs to reach the ground (the chest sinks).
+            upd()
+            gap = (P[a].head - to).length - (P[a].length + P[b].length) * 0.995
+            if gap > 0:
+                shift(a, (to - P[a].head).normalized() * gap)
+            reach(a, b, to, Vector((0, 1, 0)))
+            paw(d, 0.4 * math.sin(math.pi * s))
+        else:  # the hock lowered to the ground behind the planted paw, the stifle coming forward along the flank
+            ankle0, hock0 = REST_PTS[name]
+            s = steps[2 if name == "bl" else 3]
+            ankle = ankle0 + Vector((0.1 * foot.x * smooth(s), -HIND_FORTH * H * smooth(s), 0.05 * H * math.sin(math.pi * s)))
+            hock = (hock0 + ankle - ankle0).lerp(ankle + V(0, 0.15, 0.0), smooth(k))
+            hock.z = max(hock.z, ankle.z + 0.01 * H)
+            reach(a, b, hock, Vector((0, -1, 0.4 * k)))
             aim(c, ankle)
-            paw(d)
+            paw(d, 0.4 * math.sin(math.pi * s))
+    ground_tail(tk)
 
 
-SIT_PITCH = 0.6
-clips = [clip("walk", 30, walk), clip("idle", 90, idle), clip("attack", 24, attack), clip("die", 36, die), clip("rest", 120, sit)]
+def sit(t):
+    """Sitting down, from standing (1.3 s): the rump lowered over folding hind legs, the chest rising, then the fore paws
+    stepping back under it one after the other, the head coming up, the tail curling round on the ground."""
+    k = smooth(t / 0.6)
+    step = lambda t0: max(0.0, min(1.0, (t - t0) / 0.22))  # noqa: E731
+    seat(k, (step(0.38), step(0.58), step(0.08), step(0.2)), smooth(t / 0.8))
+
+
+def rest_pose(t):
+    """Sat as on the board, breathing, the head turning slowly, the tip of the tail flicking now and then."""
+    seat(1.0, breath=math.sin(TAU * t), look=math.sin(TAU * t))
+    turn("tail4", z=0.25 * max(0, math.sin(2 * TAU * t)) ** 2)
+
+
+clips = [clip("walk", 30, walk), clip("idle", 90, idle), clip("attack", 24, attack), clip("die", 36, die), clip("sit", 40, sit), clip("rest", 120, rest_pose)]
 arm.animation_data.action = None
 for a in clips:
     for s in a.slots:

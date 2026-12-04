@@ -583,6 +583,9 @@ export class EntityRenderer {
     if (!v) return undefined;
     if (v.model.userData.tip) return (v.model.userData.tip as Vector3).clone(); // a staff's tip, followed (rigStrike)
     v.root.updateWorldMatrix(true, true);
+    // The Sphinx's sand leaves its open mouth: a bone of its own between its jaws (tools/meshy/lion.py).
+    const mouth = v.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
+    if (mouth) return mouth.getWorldPosition(new Vector3());
     if (v.model.userData.span === undefined) {
       TOP.setFromObject(v.model, true);
       v.model.userData.span = [TOP.min.y - v.root.position.y, TOP.max.y - TOP.min.y];
@@ -597,6 +600,18 @@ export class EntityRenderer {
    * A saurian biting or striking: its head stops at its foe's edge, never inside it. The model is held back along
    * its facing by however far its head (the `head` bone's tip, the snout) would reach past that edge.
    */
+  /**
+   * Sits a character down: its sit clip once (the Sphinx: rump lowered over folding hind legs, fore paws stepping back),
+   * then its rest clip; a statue at once into its rest pose, held still.
+   */
+  private sitDown(v: View, stone: boolean): void {
+    const sit = v.clips!.get(CLIP.sit);
+    if (stone || !sit) return play(v, CLIP.rest, stone ? 0 : 1);
+    if (v.playing === v.clips!.get(CLIP.rest)) return play(v, CLIP.rest, 1);
+    if (v.playing !== sit) return play(v, CLIP.sit, 1);
+    if (sit.time >= sit.getClip().duration - 0.02) play(v, CLIP.rest, 1);
+  }
+
   private keepHeadOut(v: View): void {
     v.model.position.x = 0;
     v.model.position.z = 0;
@@ -1833,12 +1848,13 @@ export class EntityRenderer {
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);
         else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace);
-      } else if (attacking && has(CLIP.attack) && e.type === 'ankylosaure') {
-        // Its club swept round in time with its blows: the sweep comes across as the blow lands.
+      } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx')) {
+        // Its club swept round in time with its blows: the sweep comes across as the blow lands. The Sphinx's jaws are
+        // wide open as its sand leaves (its clip is open from 0.1).
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
-        act.time = ((p + 0.4) % 1) * act.getClip().duration;
+        act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -1855,8 +1871,8 @@ export class EntityRenderer {
         if (bent) this.holdBit(v);
         return;
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
-      // Sat down as on its board after 3 s still, at once in stone (the Sphinx), held still as a statue.
-      else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) play(v, CLIP.rest, e.statue > 0 ? 0 : 1);
+      // Sat down as on its board after 3 s still (the Sphinx: it sits down, then breathes), at once in stone, held still.
+      else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) this.sitDown(v, e.statue > 0);
       else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
       v.model.position.y = 0;
       v.model.children[0].rotation.x = 0;
@@ -2756,10 +2772,11 @@ export class EntityRenderer {
     if (clips) {
       v.mixer = new AnimationMixer(body);
       v.clips = new Map(clips.map((c) => [c.name, v.mixer!.clipAction(c)]));
-      const die = v.clips.get(CLIP.die);
-      if (die) {
-        die.setLoop(LoopOnce, 1);
-        die.clampWhenFinished = true;
+      for (const once of [CLIP.die, CLIP.sit]) {
+        const a = v.clips.get(once);
+        if (!a) continue;
+        a.setLoop(LoopOnce, 1);
+        a.clampWhenFinished = true;
       }
       play(v, CLIP.idle, 0.8);
       v.mixer.setTime((e.id % 17) / 7); // out of step with each other
