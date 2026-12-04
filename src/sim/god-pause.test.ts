@@ -73,6 +73,54 @@ describe('a god summoning given an explicit order (E3, balance designer 2026-11-
     expect(thor.paused).toBe(false);
   });
 
+  it('takes it up again among enemies it cannot hit: a melee god under Dragons summons, not stuck for ever (the user, 04/12)', () => {
+    for (const [god, troop] of [['thor', 'nain'], ['odin', 'nain'], ['seth', 'sphinx'], ['athena', 'elembase'], ['osiris', 'immortel']] as const) {
+      const w = createMatch(['dieux', 'humains']);
+      w.players[0].minerals = 9000;
+      w.players[0].energy = 9000;
+      w.spawn('branche', 0, 30 * FP, 14 * FP);
+      const g = w.spawn(god, 0, 30 * FP, 30 * FP);
+      w.enqueue(g, troop);
+      for (let i = 0; i < 6; i++) w.spawn('dragon', 1, 34 * FP + Math.round(Math.cos(i) * 2 * FP), 30 * FP + Math.round(Math.sin(i) * 2 * FP));
+      w.step([{ player: 0, kind: 'move', ids: [g.id], x: 34 * FP, y: 30 * FP }]);
+      expect(g.paused, god).toBe(true);
+      const left = g.trainLeft;
+      for (let t = 0; t < ticks(20) && g.order; t++) w.step([]);
+      run(w, 2);
+      expect(g.paused, god).toBe(false);
+      expect(g.trainLeft, god).toBeLessThan(left);
+    }
+  });
+
+  it('takes it up again beside enemies walled off out of its reach, two or more of them (Fable review of a052bd32)', () => {
+    const { w, thor } = busyThor();
+    // A pen round (42, 30), its wall two tiles thick, beyond Thor's reach: the tiles inside stay open, but nothing gets to them.
+    const g = w.grid as unknown as { blocked: Uint8Array; width: number };
+    for (let y = 25; y <= 35; y++) for (let x = 37; x <= 47; x++) if (Math.max(Math.abs(x - 42), Math.abs(y - 30)) >= 4) g.blocked[y * g.width + x] = 1;
+    for (const y of [30, 31]) w.spawn('serf', 1, 42 * FP + FP / 2, y * FP + FP / 2);
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 35 * FP, y: 30 * FP }]);
+    expect(thor.paused).toBe(true);
+    const left = thor.trainLeft;
+    for (let t = 0; t < ticks(30) && thor.paused; t++) w.step([]);
+    expect(thor.paused).toBe(false);
+    run(w, 1);
+    expect(thor.trainLeft).toBeLessThan(left);
+  });
+
+  it('a chase given up before a new explicit order leaves no calm behind: by a foe it can reach, it stays free to fight (Fable review of c3585433)', () => {
+    const { w, thor } = busyThor();
+    // Just given up a chase out of reach (combat.ts chase), its summoning taken up again; a foe within its reach comes.
+    thor.calmUntil = w.tick + ticks(5);
+    const foe = w.spawn('legionnaire', 1, 38 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 31 * FP, y: 30 * FP }]);
+    expect(thor.paused).toBe(true);
+    for (let t = 0; t < ticks(3) && thor.order?.kind === 'move'; t++) w.step([]);
+    expect(thor.order?.kind).not.toBe('move');
+    run(w, 1);
+    expect(foe.hp).toBeGreaterThan(0);
+    expect(thor.paused).toBe(true);
+  });
+
   it('« Reprise de la production » stops it where it stands and summons again', () => {
     const { w, thor } = busyThor();
     const left = thor.trainLeft;

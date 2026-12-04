@@ -2,7 +2,7 @@
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { onMap } from './abilities';
-import { healable } from './combat';
+import { healable, hits } from './combat';
 import { commandOk } from './validate';
 import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
 import { type Order, cdOf, flies, repairs, type Entity, type Command, type World } from './world';
@@ -64,13 +64,20 @@ export function busy(this: World, e: Entity): boolean {
  * terminé son déplacement ET/OU que plus aucun ennemi n'est visible »): once it has no order left (its move done, its
  * fight over) and no enemy it sees stands within its sight: a unit, or a building that can shoot now (a Tourelle, not
  * one frozen or off its creep), or whose garrison shoots out of it (a Fortin; Codex 29/11). With enemies in sight it stays free, to fight them.
+ * Only those it can fight: not a flyer out of its weapon's reach (Thor under Dragons), nor one it gave up as out of
+ * reach (below a cliff): kept paused by them, it neither fought nor summoned, for ever (the user, 04/12).
  */
 export function mayResume(this: World, e: Entity): void {
   if (!e.queue.length) return void (e.paused = false);
   if (e.order || e.next.length) return;
+  // A chase just given up as out of reach (combat.ts chase): the others in sight likely are too, and with one target
+  // ignored at a time it went from one to the next for ever, two serfs walled off (Fable review of a052bd32).
+  if (this.tick < e.calmUntil) return void (e.paused = false);
   const sight = (e.def as UnitDef).sight * FP;
+  const a = this.weapon(e);
   for (const t of this.around(e.x, e.y, sight)) {
     const threat = t.def.kind === 'unit' ? !t.inside : t.def.kind === 'building' && (!!this.firing(t) || this.garrisonShoots(t));
+    if (a && (!hits(a, t) || (t.id === e.ignore && this.tick < e.ignoreUntil))) continue;
     if (threat && t.hp > 0 && this.hostile(t.owner, e.owner) && this.gap(e, t) + e.radius <= sight && this.sees(e.owner, t)) return;
   }
   e.paused = false;
@@ -92,7 +99,8 @@ export function apply(this: World, c: Command): void {
   }
   // An explicit move or attack (balance designer, mail of 2026-11-28): a god summoning stops, its queue paused, progress
   // and price kept; it walks or fights, then takes the summoning up again (mayResume) or at « Reprise de la production ».
-  if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol') for (const e of units) if (e.queue.length && this.busy(e)) e.paused = true;
+  // The calm of a chase given up before is over: left, it resumed by enemies within reach (Fable review of c3585433).
+  if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol') for (const e of units) if (e.queue.length && this.busy(e)) [e.paused, e.calmUntil] = [true, 0];
   switch (c.kind) {
     case 'sandbox': {
       // Never in a real match: only a match with one player has these tools.
