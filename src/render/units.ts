@@ -1,7 +1,7 @@
 import { GaiaGrass } from './grass';
 import { occluder, unxray, xrayable } from './xray';
 import {
-  Quaternion, Sprite, SpriteMaterial, ConeGeometry, CanvasTexture,
+  Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
 } from 'three';
@@ -2474,7 +2474,7 @@ export class EntityRenderer {
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
-    if (s.bow) return this.drawBow(v, k, engaged, dt);
+    if (s.bow) return this.drawBow(v, e, k, engaged, dt);
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
     const blow = ((ud.blows as number | undefined) ?? 0) + (since < lag + STRIKE_HOLD_MS ? 0 : 1);
@@ -2502,12 +2502,14 @@ export class EntityRenderer {
    * Apollon's shot (v2, the user's board of 04/12, apollon-tir-poses-v3.png), four poses, the chest upright and the feet
    * where they are: 1, on guard, the bow held low in his left hand; 2, the bow raised at the foe, the arrow on it, his
    * fingers on the string by his chest; 3, the string drawn to the corner of his mouth, his right elbow high; 4, loosed,
+   * the arrow aimed at the middle of his foe (the user, 04/12: down at a small one close by, level at a tall one, up at
+   * a flyer), the bow arm on its line and the bow square to it;
    * the hand sliding back along his cheek. Winding up (k to -1) goes 1, 2, 3; the shot leaves at k 1, the hand slides
    * back (k 1 to 0.7), then the bow comes down to 1. Each arm reaches by two bones, shoulder and elbow (godrig elbows),
    * set from where its hand must be; the bow stays upright, its belly at the foe; the string runs nock to nock, by the
    * fingers as he draws; the arrow is seen from the nocking to the loose.
    */
-  private drawBow(v: View, k: number, engaged: boolean, dt: number): void {
+  private drawBow(v: View, e: Entity, k: number, engaged: boolean, dt: number): void {
     const r = v.rig!;
     const ud = v.model.userData;
     const skin = bowParts(v);
@@ -2523,7 +2525,7 @@ export class EntityRenderer {
     r.legs.forEach((l) => (l.rotation.y = -turn * 0.3)); // the feet stay where they are
     r.torso.rotation.set(0, turn * 0.7, 0);
     r.hips.position.z = 0;
-    r.neck?.rotation.set(0, -turn, 0); // his eyes on the foe
+    r.neck?.rotation.set(((ud.bowAim as number[] | undefined)?.[0] ?? 0) * 0.5 * raise, -turn, 0); // his eyes on the foe
     r.root.updateMatrixWorld(true);
     const [bowArm, handArm] = r.arms;
     const [bowFore, handFore] = r.elbows ?? [];
@@ -2536,13 +2538,18 @@ export class EntityRenderer {
       const reach = shoulder(0).distanceTo(rest(0, el.elbow)) + rest(0, el.elbow).distanceTo(rest(0, el.hand));
       const sb = bowArm.getWorldPosition(new Vector3());
       // Bow hand: out level before his mouth, the arm all but straight; on guard low and a little ahead.
-      const aim = new Vector3(anchor.x - sb.x, anchor.y - 0.1 - sb.y, 0);
-      const up = sb.clone().add(new Vector3(aim.x, aim.y, Math.sqrt(Math.max(0.01, (reach * 0.97) ** 2 - aim.lengthSq()))));
+      // On the line from his mouth to his foe (model frame), as far out as the arm reaches.
+      const [pitch, yaw] = this.bowAim(v, e, skin, anchor, dt);
+      const dir = new Vector3(0, 0, 1).applyEuler(new Euler(pitch, yaw, 0, 'YXZ'));
+      const rel = anchor.clone().sub(sb);
+      const b = dir.dot(rel);
+      const up = anchor.clone().add(dir.clone().multiplyScalar(-b + Math.sqrt(Math.max(0, b * b - rel.lengthSq() + (reach * 0.97) ** 2))));
       const low = sb.clone().add(new Vector3(0.12, -0.92, 0.32).normalize().multiplyScalar(reach * 0.96));
       reachArm(bowArm, bowFore, shoulder(0), rest(0, el.elbow), rest(0, el.hand), low.lerp(up, raise), new Vector3(1, -0.4, -0.6 * (1 - raise)), on);
       r.root.updateMatrixWorld(true);
-      // The bow upright whatever the arm, its belly at the foe (its rest pose in the model).
-      if (r.grip) r.grip.quaternion.copy(r.grip.parent!.getWorldQuaternion(new Quaternion()).invert());
+      // The bow upright whatever the arm, its belly at the foe (its rest pose in the model), square to the arrow raised.
+      const square = new Quaternion().slerp(new Quaternion().setFromEuler(new Euler(pitch, yaw, 0, 'YXZ')), raise);
+      if (r.grip) r.grip.quaternion.copy(r.grip.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(square));
       r.root.updateMatrixWorld(true);
       const grip = skin.on(r.haft ?? r.grip!, r.spec.grip!);
       const top = skin.on(r.haft ?? r.grip!, BOW_NOCKS[0]);
@@ -2570,6 +2577,24 @@ export class EntityRenderer {
       skin.arrow(undefined, undefined);
       v.model.userData.tip = skin.world(skin.on(r.haft ?? r.grip, r.spec.grip!));
     }
+  }
+
+  /**
+   * Where Apollon's arrow goes (rad, model frame): how far below level, from his mouth to the middle of his foe (0.6 of
+   * its height, a flyer's where it flies), and how far off his facing; followed smoothly, kept when he has no foe.
+   */
+  private bowAim(v: View, e: Entity, skin: NonNullable<ReturnType<typeof bowParts>>, from: Vector3, dt: number): [number, number] {
+    const ud = v.model.userData;
+    const aim = (ud.bowAim ??= [0, 0]) as [number, number];
+    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    if (foe) {
+      // Its height above its root, measured once (a skinned body's box is costly).
+      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
+      const at = skin.local(new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z)).sub(from);
+      const want = [Math.max(-1.0, Math.min(1.0, Math.atan2(-at.y, Math.hypot(at.x, at.z)))), Math.max(-0.5, Math.min(0.5, Math.atan2(at.x, at.z)))];
+      for (const i of [0, 1] as const) aim[i] += (want[i] - aim[i]) * Math.min(1, dt * 8);
+    }
+    return aim;
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -3407,6 +3432,10 @@ function makeBowParts(skin: SkinnedMesh) {
     world(p: Vector3) {
       skin.updateWorldMatrix(true, false);
       return skin.localToWorld(p.clone());
+    },
+    local(p: Vector3) {
+      skin.updateWorldMatrix(true, false);
+      return skin.worldToLocal(p.clone());
     },
     string(top: Vector3, mid: Vector3 | undefined, bottom: Vector3) {
       const m = mid ?? top.clone().lerp(bottom, 0.5);
