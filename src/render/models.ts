@@ -259,6 +259,57 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
+/** The planted Yggdrasills: centred on their socle (the user, 04/12: the selection ring sat off it), not on the box their leaning crown widens. */
+const PLANTED = new Set(['branche', 'protecteur', 'furieux']);
+/** Their pale marble socle, lit full by the sun, bloomed into a halo (the user, 04/12): toned down, the trunk and boughs left as they are. */
+const SOCLE_DIM = new Set(['branche', 'protecteur']);
+
+/** Moves a planted Yggdrasill so the middle of its socle's foot (the model's lowest 0.1) stands on the origin. */
+function plantedFoot(scene: Object3D): void {
+  scene.updateMatrixWorld(true);
+  const into = scene.matrixWorld.clone().invert();
+  const p = new Vector3();
+  let y0 = Infinity;
+  const pts: Vector3[] = [];
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const pos = o.geometry.getAttribute('position');
+    const m = into.clone().multiply(o.matrixWorld);
+    for (let i = 0; i < pos.count; i++) {
+      const q = p.fromBufferAttribute(pos, i).applyMatrix4(m).clone();
+      pts.push(q);
+      y0 = Math.min(y0, q.y);
+    }
+  });
+  const foot = new Box3();
+  for (const q of pts) if (q.y < y0 + 0.1) foot.expandByPoint(q);
+  if (foot.isEmpty()) return;
+  const c = foot.getCenter(new Vector3());
+  for (const o of scene.children) {
+    o.position.x -= c.x;
+    o.position.z -= c.z;
+  }
+}
+
+/** The socle (model below SOCLE_TOP, its marble ring) darkened to SOCLE_TONE, fading back to full over `fade` above it. */
+const SOCLE_TOP = 0.14;
+const SOCLE_TONE = 0.7;
+function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
+  if (m.userData.socle) return;
+  m.userData.socle = true;
+  const key = m.customProgramCacheKey?.() ?? '';
+  m.customProgramCacheKey = () => `${key}socle${top.toFixed(4)}`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.vertexShader = `varying float vSocleY;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSocleY = position.y;');
+    shader.fragmentShader = `varying float vSocleY;\n${shader.fragmentShader}`.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>\n  diffuseColor.rgb *= mix(${SOCLE_TONE.toFixed(2)}, 1.0, smoothstep(${top.toFixed(4)}, ${(top + fade).toFixed(4)}, vSocleY));`,
+    );
+  };
+  m.needsUpdate = true;
+}
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'temple', 'gaia',
@@ -1478,6 +1529,12 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
+            if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
+              // in the mesh's own (quantised) units: from its lowest point, SOCLE_TOP model units up
+              o.geometry.computeBoundingBox();
+              const top = o.geometry.boundingBox!.min.y + SOCLE_TOP / o.scale.y;
+              meshySkins.get(type)!.forEach((m) => socleDim(m, top, 0.1 / o.scale.y));
+            }
             if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'gaia' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(paleGlow);
@@ -1496,6 +1553,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // not built yet: the bare Meshy model
             }
           }
+          if (PLANTED.has(type)) plantedFoot(gltf.scene);
           if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
