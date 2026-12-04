@@ -92,6 +92,21 @@ describe('a god summoning given an explicit order (E3, balance designer 2026-11-
     }
   });
 
+  it('takes it up again beside enemies walled off out of its reach, two or more of them (Fable review of a052bd32)', () => {
+    const { w, thor } = busyThor();
+    // A pen round (42, 30), its wall two tiles thick, beyond Thor's reach: the tiles inside stay open, but nothing gets to them.
+    const g = w.grid as unknown as { blocked: Uint8Array; width: number };
+    for (let y = 25; y <= 35; y++) for (let x = 37; x <= 47; x++) if (Math.max(Math.abs(x - 42), Math.abs(y - 30)) >= 4) g.blocked[y * g.width + x] = 1;
+    for (const y of [30, 31]) w.spawn('serf', 1, 42 * FP + FP / 2, y * FP + FP / 2);
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 35 * FP, y: 30 * FP }]);
+    expect(thor.paused).toBe(true);
+    const left = thor.trainLeft;
+    for (let t = 0; t < ticks(30) && thor.paused; t++) w.step([]);
+    expect(thor.paused).toBe(false);
+    run(w, 1);
+    expect(thor.trainLeft).toBeLessThan(left);
+  });
+
   it('« Reprise de la production » stops it where it stands and summons again', () => {
     const { w, thor } = busyThor();
     const left = thor.trainLeft;

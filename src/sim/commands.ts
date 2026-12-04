@@ -70,6 +70,9 @@ export function busy(this: World, e: Entity): boolean {
 export function mayResume(this: World, e: Entity): void {
   if (!e.queue.length) return void (e.paused = false);
   if (e.order || e.next.length) return;
+  // A chase just given up as out of reach (combat.ts chase): the others in sight likely are too, and with one target
+  // ignored at a time it went from one to the next for ever, two serfs walled off (Fable review of a052bd32).
+  if (this.tick < e.calmUntil) return void (e.paused = false);
   const sight = (e.def as UnitDef).sight * FP;
   const a = this.weapon(e);
   for (const t of this.around(e.x, e.y, sight)) {
