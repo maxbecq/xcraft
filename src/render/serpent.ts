@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, ConeGeometry, DodecahedronGeometry, DoubleSide, Group, InstancedMesh, type Material,
-  Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, type Texture, Points, PointsMaterial, Quaternion, Sphere, SphereGeometry, Sprite,
-  SpriteMaterial, SRGBColorSpace, Vector3,
+  Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, type Texture, Points, PointsMaterial, Quaternion, RepeatWrapping, Sphere, SphereGeometry,
+  Sprite, SpriteMaterial, SRGBColorSpace, Vector3,
 } from 'three';
 import { smoothstep } from './gait';
 import { owned } from './models';
@@ -15,7 +15,7 @@ import { owned } from './models';
  *   nothing slides; the head itself stays raised and steady.
  * - At rest it lies coiled, the head raised and swaying slowly, flicking its tongue now and then.
  * - It strikes: the neck draws back in an S, springs at the foe mouth open, and comes back.
- * - It feeds (the sim's Festin): the head dives onto the body, a bulge runs down the body, a green glow heals it.
+ * - It feeds (the sim's Festin): the head dives onto the body, a bulge runs down the body; its colour does not change.
  * World units throughout; the group sits under the unit's pivot with the pivot's transform undone, so its coordinates
  * are the world's less the root's position, and the hit flash and see-through silhouettes still reach its meshes.
  */
@@ -48,7 +48,7 @@ const WAVE_A = 0.38 * K;
 const WAVE_L = 3.4 * K;
 /** Rising out of the ground and diving back (s). */
 export const RISE_S = 2.4;
-export const SINK_S = 2;
+export const SINK_S = 3;
 /** The feast: how long the head's dive and the bulge's run take (s). */
 const FEED_S = 2.4;
 
@@ -82,54 +82,103 @@ function rand(seed: number): () => number {
   return () => ((x = (x * 1664525 + 1013904223) % 4294967296) / 4294967296);
 }
 
+/** Fine grain for the earth round the hole: grit and tiny pits, tiled. */
+function grain(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const r = rand(91);
+  g.fillStyle = '#d8d8d8';
+  g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1400; i++) {
+    const v = Math.round(150 + 105 * r());
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.fillRect(r() * 128, r() * 128, 1 + r() * 1.5, 1 + r() * 1.5);
+  }
+  for (let i = 0; i < 60; i++) {
+    g.strokeStyle = `rgba(70,70,70,${0.25 + 0.35 * r()})`;
+    g.lineWidth = 0.6;
+    g.beginPath();
+    let [x, y] = [r() * 128, r() * 128];
+    g.moveTo(x, y);
+    for (let k = 0; k < 3; k++) g.lineTo((x += (r() - 0.5) * 9), (y += (r() - 0.5) * 9));
+    g.stroke();
+  }
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 /**
- * The hole it comes out of and goes back into (the user, 04/12: a real hole, its edge of cracked earth): a pit black at
- * its heart, a lip falling into it, a ring of heaved-up clods round it, cracks running out over the ground, a few
- * thrown stones. Local: centred on the hole, on the ground.
+ * The hole it comes out of and goes back into (the user, 04/12: a real hole, its edge of cracked earth, the earth fine,
+ * the cracks thin, branching and lost in the ground): a pit black at its heart, a lip falling into it, a low ring of
+ * heaved-up earth fading into the ground, hairline cracks running out from it, a scatter of grit. Local: centred on the
+ * hole, on the ground. Its materials fade together (userData.fade), so it can close by fading out.
  */
 function hole(seed: number): Group {
   const g = new Group();
   const r = rand(seed + 7);
   const R = 0.75 * K;
-  const n = 28;
-  const edge = Array.from({ length: n }, () => R * (0.82 + 0.3 * r()));
+  const n = 64;
+  // A smooth wobble round the edge (a few low harmonics), so the outline is irregular but not spiky.
+  const wob = (amp: number) => {
+    const h = [2, 3, 5, 7].map((k) => [k, r() * 6.3, amp * (0.5 + r()) / k] as const);
+    return (a: number) => h.reduce((s, [k, p, m]) => s + m * Math.sin(k * a + p), 0);
+  };
+  const edge = wob(0.3);
   const at = (i: number, k: number, y: number): [number, number, number] => {
     const a = (i / n) * Math.PI * 2;
-    return [Math.cos(a) * edge[i % n] * k, y, Math.sin(a) * edge[i % n] * k];
+    const d = R * k * (1 + edge(a));
+    return [Math.cos(a) * d, y, Math.sin(a) * d];
   };
-  const flat = (o: { polygonOffsetFactor?: number } = {}) => owned(new MeshBasicMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: o.polygonOffsetFactor ?? -2, side: DoubleSide }));
-  // The pit: black in the middle, the darkest earth at its edge, and a lip sloping into it.
-  const pv: number[] = [0, 0.05, 0];
-  const pc: number[] = [0, 0, 0];
-  for (let i = 0; i < n; i++) {
-    pv.push(...at(i, 0.78, 0.05));
-    pc.push(0.03, 0.02, 0.015);
-  }
-  for (let i = 0; i < n; i++) {
-    pv.push(...at(i, 1, 0.07));
-    pc.push(0.16, 0.11, 0.07);
-  }
+  const mats: Material[] = [];
+  const keep = <M extends Material>(m: M) => (mats.push(m), owned(m));
+  // The pit: black in the middle, dark earth at its edge, a lip sloping into it.
+  const pv: number[] = [0, 0.03, 0];
+  const pc: number[] = [0, 0, 0, 1];
+  for (const [k, y, c] of [[0.7, 0.04, 0.02], [0.9, 0.06, 0.07], [1, 0.07, 0.13]] as const)
+    for (let i = 0; i < n; i++) {
+      pv.push(...at(i, k, y));
+      pc.push(c * 1.3, c * 0.95, c * 0.65, 1);
+    }
   const pi: number[] = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
-    pi.push(0, 1 + j, 1 + i, 1 + i, 1 + j, 1 + n + i, 1 + j, 1 + n + j, 1 + n + i);
+    pi.push(0, 1 + j, 1 + i);
+    for (let k = 0; k < 2; k++) {
+      const a = 1 + k * n;
+      pi.push(a + i, a + j, a + n + i, a + j, a + n + j, a + n + i);
+    }
   }
   const pit = new BufferGeometry();
   pit.setAttribute('position', new BufferAttribute(new Float32Array(pv), 3));
-  pit.setAttribute('color', new BufferAttribute(new Float32Array(pc), 3));
+  pit.setAttribute('color', new BufferAttribute(new Float32Array(pc), 4));
   pit.setIndex(pi);
-  const pitMesh = new Mesh(pit, flat());
-  // The rim: clods of earth heaved up and torn, highest just outside the edge, lighter on top.
-  const rings = [1, 1.12, 1.32, 1.6, 1.85];
-  const lift = [0.06, 0.2, 0.16, 0.06, 0.01];
+  const pitMesh = new Mesh(pit, keep(new MeshBasicMaterial({ vertexColors: true, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, side: DoubleSide })));
+  // The rim: earth heaved up low and soft, highest just outside the edge, its outer ring fading into the ground.
+  const rings = [1, 1.06, 1.18, 1.36, 1.6, 1.9, 2.25];
+  const lift = [0.07, 0.13, 0.15, 0.1, 0.05, 0.015, 0];
+  const alpha = [1, 1, 1, 1, 0.9, 0.5, 0];
+  const bump = rings.map(() => wob(0.9));
+  const liftAt = (k: number) => {
+    let i = 0;
+    while (i + 1 < rings.length && rings[i + 1] < k) i++;
+    const f = Math.min(1, Math.max(0, (k - rings[i]) / ((rings[i + 1] ?? rings[i] + 1) - rings[i])));
+    return (lift[i] + (lift[Math.min(i + 1, lift.length - 1)] - lift[i]) * f) * K;
+  };
   const rv: number[] = [];
   const rc: number[] = [];
+  const ruv: number[] = [];
   for (let k = 0; k < rings.length; k++)
     for (let i = 0; i < n; i++) {
-      const h = lift[k] * (k === 0 || k === rings.length - 1 ? 1 : 0.6 + 0.8 * r()) * K;
-      rv.push(...at(i, rings[k] * (k ? 0.95 + 0.1 * r() : 1), h));
-      const lit = k === 1 || k === 2 ? 0.55 + 0.25 * r() : 0.4;
-      rc.push(0.36 * lit + 0.03, 0.24 * lit + 0.02, 0.14 * lit + 0.01);
+      const a = (i / n) * Math.PI * 2;
+      const h = lift[k] * K * (1 + bump[k](a));
+      const p = at(i, rings[k], Math.max(0.005, h));
+      rv.push(...p);
+      ruv.push(p[0] / (0.55 * K), p[2] / (0.55 * K));
+      const lit = (k === 0 ? 0.3 : 0.42 + 0.1 * Math.min(1, h / (0.12 * K))) * (0.92 + 0.16 * r());
+      rc.push(0.4 * lit + 0.02, 0.3 * lit + 0.015, 0.2 * lit + 0.01, alpha[k]);
     }
   const ri: number[] = [];
   for (let k = 0; k + 1 < rings.length; k++)
@@ -141,47 +190,65 @@ function hole(seed: number): Group {
     }
   const rim = new BufferGeometry();
   rim.setAttribute('position', new BufferAttribute(new Float32Array(rv), 3));
-  rim.setAttribute('color', new BufferAttribute(new Float32Array(rc), 3));
+  rim.setAttribute('color', new BufferAttribute(new Float32Array(rc), 4));
+  rim.setAttribute('uv', new BufferAttribute(new Float32Array(ruv), 2));
   rim.setIndex(ri);
   rim.computeVertexNormals();
-  const rimMesh = new Mesh(rim, owned(new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: DoubleSide })));
+  const rimMesh = new Mesh(rim, keep(new MeshStandardMaterial({ vertexColors: true, map: grain(), roughness: 1, transparent: true, side: DoubleSide })));
   rimMesh.receiveShadow = true;
-  // Cracks running out over the ground, jagged and narrowing.
+  // Hairline cracks: thin, wandering, branching, narrowing and fading out into the ground.
   const cv: number[] = [];
-  for (let c = 0; c < 9; c++) {
-    let a = (c / 9) * Math.PI * 2 + r() * 0.5;
-    let d = R * 1.5;
-    let w = 0.045 * K;
-    const end = R * (2 + 0.9 * r());
-    while (d < end) {
-      const nd = d + 0.14 * K;
-      const na = a + (r() - 0.5) * 0.45;
-      const nw = w * 0.86;
-      const p = (aa: number, dd: number, ww: number, side: number): [number, number, number] => [Math.cos(aa) * dd - Math.sin(aa) * ww * side, 0.035, Math.sin(aa) * dd + Math.cos(aa) * ww * side];
-      cv.push(...p(a, d, w, -1), ...p(a, d, w, 1), ...p(na, nd, nw, 1), ...p(a, d, w, -1), ...p(na, nd, nw, 1), ...p(na, nd, nw, -1));
-      [a, d, w] = [na, nd, nw];
+  const cc: number[] = [];
+  const seg = 0.045 * K;
+  const crack = (x: number, z: number, h: number, w: number, len: number, depth: number) => {
+    const steps = Math.max(2, Math.round(len / seg));
+    for (let s = 0; s < steps; s++) {
+      h += (r() - 0.5) * 0.6;
+      const [nx, nz] = [x + Math.cos(h) * seg, z + Math.sin(h) * seg];
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const w0 = w * (1 - t0) ** 0.7 * (0.7 + 0.6 * r());
+      const w1 = w * (1 - t1) ** 0.7;
+      const a0 = Math.min(1, (1 - t0) * 1.8);
+      const a1 = Math.min(1, (1 - t1) * 1.8);
+      const [px, pz] = [-Math.sin(h), Math.cos(h)];
+      const y0 = liftAt(Math.hypot(x, z) / R) * 1.4 + 0.012 * K;
+      const y1 = liftAt(Math.hypot(nx, nz) / R) * 1.4 + 0.012 * K;
+      const A = [x - px * w0, y0, z - pz * w0];
+      const B = [x + px * w0, y0, z + pz * w0];
+      const C = [nx + px * w1, y1, nz + pz * w1];
+      const D = [nx - px * w1, y1, nz - pz * w1];
+      cv.push(...A, ...B, ...C, ...A, ...C, ...D);
+      for (const al of [a0, a0, a1, a0, a1, a1]) cc.push(0.08, 0.055, 0.035, al * 0.85);
+      if (depth < 2 && s > 1 && r() < 0.16) crack(nx, nz, h + (r() < 0.5 ? -1 : 1) * (0.5 + 0.5 * r()), w1 * 0.7, len * (1 - t1) * (0.4 + 0.4 * r()), depth + 1);
+      [x, z] = [nx, nz];
     }
+  };
+  for (let c = 0; c < 11; c++) {
+    const a = (c / 11) * Math.PI * 2 + (r() - 0.5) * 0.5;
+    const d = R * (1.05 + 0.15 * r()) * (1 + edge(a));
+    crack(Math.cos(a) * d, Math.sin(a) * d, a + (r() - 0.5) * 0.5, (0.014 + 0.008 * r()) * K, R * (0.9 + 1.1 * r()), 0);
   }
   const cracks = new BufferGeometry();
   cracks.setAttribute('position', new BufferAttribute(new Float32Array(cv), 3));
-  cracks.setAttribute('color', new BufferAttribute(new Float32Array(cv.length).map((_, i) => [0.1, 0.065, 0.04][i % 3]), 3));
-  const crackMesh = new Mesh(cracks, flat({ polygonOffsetFactor: -1 }));
-  // Stones thrown out on the rim.
-  const stones = new InstancedMesh(new DodecahedronGeometry(1, 0), owned(new MeshStandardMaterial({ color: 0x6b5038, roughness: 1, flatShading: true })), 12);
+  cracks.setAttribute('color', new BufferAttribute(new Float32Array(cc), 4));
+  const crackMesh = new Mesh(cracks, keep(new MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, side: DoubleSide })));
+  // Grit thrown out on the rim: many small crumbs, not a few big stones.
+  const stones = new InstancedMesh(new DodecahedronGeometry(1, 0), keep(new MeshStandardMaterial({ color: 0x5e4630, roughness: 1, flatShading: true, transparent: true })), 30);
   const m = new Matrix4();
   for (let i = 0; i < stones.count; i++) {
     const a = r() * Math.PI * 2;
-    const d = R * (1.2 + 0.9 * r());
-    const s = (0.06 + 0.1 * r()) * K;
-    m.compose(new Vector3(Math.cos(a) * d, s * 0.5, Math.sin(a) * d), new Quaternion().setFromAxisAngle(new Vector3(r(), r(), r()).normalize(), r() * 6), new Vector3(s, s * 0.7, s));
+    const d = R * (1.1 + 1.0 * r() ** 1.5) * (1 + edge(a));
+    const s = (0.02 + 0.04 * r()) * K;
+    m.compose(new Vector3(Math.cos(a) * d, liftAt(d / R) + s * 0.3, Math.sin(a) * d), new Quaternion().setFromAxisAngle(new Vector3(r(), r(), r()).normalize(), r() * 6), new Vector3(s, s * 0.6, s));
     stones.setMatrixAt(i, m);
   }
-  stones.castShadow = true;
   for (const o of [pitMesh, rimMesh, crackMesh, stones]) {
     o.userData.noPick = true;
     o.renderOrder = 1;
     g.add(o);
   }
+  g.userData.fade = (f: number) => mats.forEach((mt) => (mt.opacity = f));
   return g;
 }
 
@@ -283,6 +350,9 @@ export class Serpent {
   private headDir = new Vector3(0, 0, 1);
   /** Rise / dive: the pose followed (world), where the crack is, how far out of the ground it is (1 out). */
   private track?: Vector3[];
+  /** The track's length up to each of its points, and where on it the head starts (past the way down into the hole). */
+  private cum: number[] = [];
+  private lead = 0;
   private out = 1;
   private sinking = false;
   private hole = new Vector3();
@@ -301,7 +371,7 @@ export class Serpent {
     rising: boolean,
     s: SerpentState,
   ) {
-    // Its own material, Meshy's painted scales: the feast's glow lights this serpent only.
+    // Its own material, Meshy's painted scales.
     // Its scales in relief: the painted map doubles as a bump map, so their edges catch the light.
     this.skin = owned(new MeshStandardMaterial({ map: materials.map, bumpMap: materials.map, bumpScale: 1.5, roughness: 0.55 }));
     // The body: Meshy's snake straightened along +z (tools: xcraft-revues/dieux/jormungand/meshy/straighten.py), its
@@ -395,6 +465,7 @@ export class Serpent {
     if (rising) {
       // Out of the ground along the coil it will lie in, from beyond its tail: the head comes up first.
       this.track = this.coilPose(s, 0).map((p) => p.clone());
+      this.cum = this.track.map((_, i) => i * DS);
       this.out = 0;
       const tail = this.track[N - 1];
       this.hole.set(tail.x, this.ground(tail.x, tail.z), tail.z);
@@ -567,7 +638,6 @@ export class Serpent {
     }
     // The feast: the head dives onto the body and gulps it down.
     let bulge = -1;
-    let glow = 0;
     if (this.feed >= 0) {
       const f = this.feed;
       const dive = f < 0.5 ? smoothstep(f / 0.5) : f < 0.85 ? 1 : 1 - smoothstep((f - 0.85) / 0.45);
@@ -582,8 +652,6 @@ export class Serpent {
       pitch -= 0.9 * dive;
       jaw = Math.max(jaw, f < 0.55 ? smoothstep(f / 0.4) : f < 0.75 ? 1 - smoothstep((f - 0.55) / 0.2) : 0);
       if (f > 0.7) bulge = ((f - 0.7) / (FEED_S - 0.7)) * (LEN + 1);
-      glow = Math.sin(Math.min(1, f / FEED_S) * Math.PI);
-      if (f > 0.4 && f < 1.6 && Math.random() < dt * 30) this.emit(this.feedAt.clone().setY(this.feedAt.y + 0.3), 0x8aff4a, 1.4, 0.7, 1.5);
     }
     const dir = new Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
     const live: Vector3[] = [];
@@ -595,7 +663,7 @@ export class Serpent {
     if (sinkNow && !this.sinking) this.beginSink(live);
     if (this.sinking) this.out = Math.max(0, Math.min(this.out, s.left / SINK_S));
     else if (this.out < 1) this.out = Math.min(1, this.out + dt / RISE_S);
-    this.pose(live, head, dir, jaw, bulge, glow, origin, pivot, dt);
+    this.pose(live, head, dir, jaw, bulge, origin, pivot, dt);
   }
 
   /** Dying before its time (or its time just up): it dives the rest of the way. True once it is gone. */
@@ -603,19 +671,45 @@ export class Serpent {
     this.t += dt;
     if (!this.sinking) this.beginSink(this.pts.map((p) => p.clone()));
     this.out = Math.max(0, this.out - dt / SINK_S);
-    this.pose(this.pts.map((p) => p.clone()), this.headPos.clone(), this.headDir.clone(), 0.3, -1, 0, origin, pivot, dt);
+    this.pose(this.pts.map((p) => p.clone()), this.headPos.clone(), this.headDir.clone(), 0.3, -1, origin, pivot, dt);
     return this.out <= 0 && this.open <= 0 && this.parts.length === 0;
   }
 
   private beginSink(live: Vector3[]): void {
     this.sinking = true;
     // Lowered toward the ground first: the raised neck would leave a stalk standing as the body follows the head down.
-    this.track = live.map((p, i) => {
+    const body = live.map((p, i) => {
       const g = this.ground(p.x, p.z) + radius(i * DS);
-      return p.clone().setY(g + Math.max(0, p.y - g) * 0.3);
+      return p.clone().setY(g + Math.max(0, p.y - g) * 0.15);
     });
-    const h = this.track[0];
-    this.hole.set(h.x, this.ground(h.x, h.z), h.z);
+    // The hole opens a little ahead of the head, away from the coil, so the dive reads: the head arcs over and down
+    // into it and the whole body follows it in along the way it lay (the user, 04/12: no shrinking).
+    const h0 = body[0];
+    const mid = body.reduce((a, p) => a.add(p), new Vector3()).multiplyScalar(1 / N);
+    const away = new Vector3(h0.x - mid.x, 0, h0.z - mid.z);
+    const fwd = new Vector3(h0.x - body[2].x, 0, h0.z - body[2].z);
+    if (away.lengthSq() > 1e-6) away.normalize();
+    if (fwd.lengthSq() > 1e-6) fwd.normalize();
+    const to = away.multiplyScalar(0.6).addScaledVector(fwd, 0.4);
+    if (to.lengthSq() < 1e-6) to.set(0, 0, 1);
+    to.normalize();
+    const H = new Vector3(h0.x + to.x * 1.5 * K, 0, h0.z + to.z * 1.5 * K);
+    H.y = this.ground(H.x, H.z);
+    // It goes in slanting, not straight down, so the last of the body does not stand up over the hole like a stalk.
+    const p1 = h0.clone().addScaledVector(to, 0.6 * K).setY(h0.y + 0.15 * K);
+    const p2 = H.clone().addScaledVector(to, -0.5 * K).setY(H.y + 0.4 * K);
+    const arc: Vector3[] = [];
+    for (let k = 0; k < 14; k++) {
+      const t = k / 14;
+      const u = 1 - t;
+      // From the hole back up to the head (the track runs hole first).
+      arc.push(new Vector3().addScaledVector(H, u * u * u).addScaledVector(p2, 3 * u * u * t).addScaledVector(p1, 3 * u * t * t).addScaledVector(h0, t * t * t));
+    }
+    this.track = [...arc, ...body];
+    this.cum = [0];
+    for (let i = 1; i < this.track.length; i++) this.cum.push(this.cum[i - 1] + this.track[i].distanceTo(this.track[i - 1]));
+    this.lead = this.cum[arc.length];
+    this.hole.copy(H);
   }
 
   /** The trail restarts from the body as it lies (it uncoils along itself). */
@@ -628,23 +722,34 @@ export class Serpent {
     this.coil = Math.min(this.coil, 0.999);
   }
 
-  /** The track's point `v` along it (world): its rings, then under the ground past either end. */
+  /** The track's point `v` along it (world): its points, then under the ground past either end. */
   private along(v: number, out: Vector3): Vector3 {
     const tr = this.track!;
-    // Off the head end: straight down from the head, through the ground; off the tail's: straight down from it.
-    if (v <= 0) return out.copy(tr[0]).setY(tr[0].y + v);
-    const f = v / DS;
-    const i = Math.floor(f);
-    if (i >= N - 1) return out.copy(tr[N - 1]).setY(tr[N - 1].y - (v - LEN));
-    return out.lerpVectors(tr[i], tr[i + 1], f - i);
+    const cum = this.cum;
+    const last = tr.length - 1;
+    // Off the start: on into the ground the way the track went in; off the end: straight down from it.
+    if (v <= 0) {
+      const d = out.subVectors(tr[0], tr[1]);
+      d.y = Math.min(d.y, -0.5 * Math.hypot(d.x, d.z));
+      return d.normalize().multiplyScalar(-v).add(tr[0]);
+    }
+    if (v >= cum[last]) return out.copy(tr[last]).setY(tr[last].y - (v - cum[last]));
+    let lo = 0;
+    let hi = last;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (cum[m] <= v) lo = m;
+      else hi = m;
+    }
+    return out.lerpVectors(tr[lo], tr[hi], (v - cum[lo]) / Math.max(1e-6, cum[hi] - cum[lo]));
   }
 
-  private pose(live: Vector3[], head: Vector3, dir: Vector3, jaw: number, bulge: number, glow: number, origin: Vector3, pivot: Object3D, dt: number): void {
+  private pose(live: Vector3[], head: Vector3, dir: Vector3, jaw: number, bulge: number, origin: Vector3, pivot: Object3D, dt: number): void {
     const pts = this.pts;
     if (this.track && this.out < 1) {
       // Rising: each ring at its place along the coil less what is still in the ground (head first out of the hole
-      // past the tail's end). Diving: head first into the ground under where the head was, the body after it.
-      const q = this.sinking ? -(1 - this.out) * (LEN + HEAD_REST + 1) : (1 - this.out) * (LEN + 1);
+      // past the tail's end). Diving: head first over and down into the hole ahead of it, the body after it.
+      const q = this.sinking ? this.lead - (1 - this.out) * (this.lead + LEN + 1) : (1 - this.out) * (LEN + 1);
       const v = new Vector3();
       for (let i = 0; i < N; i++) {
         this.along(i * DS + q, v);
@@ -668,9 +773,11 @@ export class Serpent {
     this.headDir.copy(dir);
     // The crack opens as it comes up or goes down, and closes a moment after.
     const busy = this.track !== undefined && (this.sinking ? this.out > 0 : this.out < 1);
-    this.open = Math.max(0, Math.min(1, this.open + (busy ? dt / 0.35 : -dt / 0.9)));
+    this.open = Math.max(0, Math.min(1, this.open + (busy ? dt / 0.35 : -dt / 1.4)));
+    // It opens quickly, swelling a little; it closes by fading into the ground, not by shrinking (the user, 04/12).
     this.crack.visible = this.open > 0;
-    this.crack.scale.setScalar(Math.max(0.001, smoothstep(this.open)));
+    this.crack.userData.fade(smoothstep(this.open));
+    if (busy) this.crack.scale.setScalar(0.8 + 0.2 * smoothstep(this.open));
     this.crack.position.copy(this.hole).sub(origin);
 
     // Each ring's frame: along the body (head to tail), to its side, and up.
@@ -745,7 +852,6 @@ export class Serpent {
     }
     this.pos.needsUpdate = true;
     this.nrm.needsUpdate = true;
-    this.skin.emissive.setRGB(0.03 * glow, 0.22 * glow, 0.06 * glow);
 
     // Fins along the back.
     const m = new Matrix4();
@@ -772,7 +878,7 @@ export class Serpent {
     for (const e of this.eyes) e.material.opacity = 0.55 + 0.2 * Math.sin(this.t * 2.2) + 0.25 * jaw;
     this.tongue.rotation.y = 0.25 * Math.sin(this.t * 30);
 
-    // Particles: earth and foam from the crack, green motes of the feast.
+    // Particles: earth and foam from the crack.
     const parts = this.parts;
     for (let i = parts.length - 1; i >= 0; i--) {
       const o = parts[i];
@@ -816,7 +922,7 @@ export class Serpent {
       life: life * (0.6 + Math.random() * 0.4),
       age: 0,
       c: new Color(color),
-      g: color === 0x8aff4a ? -0.5 : 9,
+      g: 9,
     });
   }
 }
