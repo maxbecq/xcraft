@@ -5,18 +5,21 @@ import type { Doctrine, Strategy } from '../src/ai/strategy';
 import { FACTIONS, type Faction } from '../src/data';
 import { TICK_RATE } from '../src/sim/fixed';
 import { createMatch } from '../src/sim/setup';
+
+/** A path the run must be given: the frozen AI copies are not in git, so there is no default to fall back on. */
+const need = (name: string) => process.env[name] ?? (() => { throw new Error(`${name}: the path of a frozen copy of the AI's ai module`); })();
 // Local search of one camp's AI settings (coordinate descent), only those that live in src/ai: the doctrine, the
 // strategies' attack minute and wave size. Not the plan (balance.json, ai.plan): the balancer's. Each setting is played against a frozen group of opponents (the 0.9.143 AI,
 // the AI as it was, the AI at the start of the search), on several maps, both seats, the same games every time.
 // Kept only if it wins more than TUNE_MARGIN games over the best so far. A journal line per try (TUNE_OUT, JSON lines).
-// Needs a frozen copy of the opponents' AI (TUNE_BASE, by default src/ai/v143, not in the repository).
+// Needs a frozen copy of the opponents' AI, not in the repository: TUNE_BASE, its ai module (e.g. ../src/ai/v143/ai).
 // Run: TUNE=1 TUNE_CAMP=z TUNE_AI=../src/ai/cand-b0 TUNE_OUT=tune-z.jsonl npx vitest run scripts/tune.test.ts
 it.skipIf(!process.env.TUNE)('tune', async () => {
   const dir = process.env.TUNE_AI ?? '../src/ai';
   const mod = await import(/* @vite-ignore */ `${dir}/ai`);
   const smod = await import(/* @vite-ignore */ `${dir}/strategy`);
   const Cand = mod.AI as typeof AI;
-  const Old = (await import(/* @vite-ignore */ process.env.TUNE_BASE ?? '../src/ai/v143/ai')).AI as typeof AI;
+  const Old = (await import(/* @vite-ignore */ need('TUNE_BASE'))).AI as typeof AI;
   const STRATEGIES = smod.STRATEGIES as Record<Faction, Strategy[]>;
   const DOCTRINE = smod.DOCTRINE as Doctrine;
   const LEGACY = smod.LEGACY as Doctrine;

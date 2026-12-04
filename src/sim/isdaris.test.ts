@@ -192,7 +192,6 @@ describe('Isdaris', () => {
       if (factions[0] === factions[1] || factions[0] === 'isdaris') w.players[1].handicap = 95;
       const ais = [new AI(w, 0), new AI(w, 1)];
       while (w.winner === null && w.tick < ticks(35 * 60)) w.step(ais.flatMap((a) => a.think()));
-      console.log(`${factions.join(' vs ')}: winner ${w.winner} at ${(w.tick / ticks(60)).toFixed(1)} min`);
       expect(w.winner).not.toBeNull();
     }
   }, 90_000);
