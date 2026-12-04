@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Matrix4, Mesh, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three';
 
 /**
  * The Dieux are drawn as single blocks (one mesh per material, no limbs, no skeleton): they glided over the ground.
@@ -100,6 +100,11 @@ export interface RigSpec {
   sway?: number;
   /** A planted walk turned on the foot on the ground, hips and chest about the vertical (rad, each way). */
   pivot?: number;
+  /**
+   * Planted feet held exactly where they landed (Thor, the user, 04/12: his feet slid): each leg turned back against
+   * the hips' lean, roll and turn, and the hips at the height the planted leg reaches the ground from, with no bob.
+   */
+  grounded?: boolean;
   /** Walking, the arms come this far in towards the body (radians) and swing with the planted legs, each against its
    * own side's leg: a model posed with its arms held out. */
   armsIn?: number;
@@ -129,7 +134,7 @@ export const RIGS: Record<string, RigSpec> = {
   // (his right hand, -x, as on the board: units.ts hammer swings arm 1).
   // His fist round the shaft at (-0.78, 2.45, 0.31): the hammer turns there (03/12, held head down at rest, swung
   // overhead with both hands).
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, pivot: 0.12, plant: true, reach: 0.6, knee: 0.62,
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.25, swing: 0.3, arms: [0.75, 2.85, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.75, 2.45, 0.23], grasp: [-0.8, 2.42, -0.55], armBack: -0.25, pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
     hands: [[1, -0.73, 2.4, 0.22, 0.26], [1, -0.8, 2.45, -0.25, 0.22], [0, 0.8, 1.8, 0.18, 0.2]],
     fore: { arm: 0, elbow: [0.86, 2.35, -0.05], hand: [0.8, 1.8, 0.18] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -152,7 +157,9 @@ export const RIGS: Record<string, RigSpec> = {
   // runs, both feet up between steps, each stride as long as the ground it covers. Then half that pace (the user,
   // 2026-12-03), strides twice as long: each foot down a fifth of the cycle, bounding. Then a little quicker (the
   // user, 0.9.215): strides 1.22, not 1.6, so 23 % more steps at the same speed, each still as long as the ground covered.
-  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.22, armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
+  // Then each foot down longer (backlog 171, 04/12: his feet seemed to slide), a quarter of the cycle instead of a fifth,
+  // the leg reaching further to cover it; stride and pace unchanged.
+  nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.85, stance: 0.26, stride: 1.22, armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   // Longer strides, the torso rolling with them (the user, 03/12).
   // Its arms cut off whole (tools/meshy/armsplit.py; the user, 04/12: "des bouts restent collés au corps", holes
   // where the runtime cut dropped triangles), turning about their shoulders behind the chest.
@@ -545,6 +552,51 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   return { spec, root, hips, torso, grip, haft, fore, grasp, legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
+const HIPS_Q = new Quaternion();
+const LEG_Q = new Quaternion();
+const JOINT = new Vector3();
+const X_AXIS = new Vector3(1, 0, 0);
+
+/**
+ * RigSpec.grounded: the legs set against the hips' turn so each leans only by its stride's angle (`lean`), and the hips
+ * lowered so the lowest foot is on the ground: the planted foot neither lifts, sinks nor shifts sideways.
+ */
+function ground(r: Rig, lean: number[], k: number): void {
+  const { hips, spec } = r;
+  HIPS_Q.copy(hips.quaternion).invert();
+  const planted: number[] = [];
+  let y = Infinity;
+  r.legs.forEach((l, i) => {
+    const bend = r.shins[i]?.rotation.x ?? 0;
+    // As the swing set it: back by the stride's angle, the thigh forward with a bent knee.
+    LEG_Q.setFromAxisAngle(X_AXIS, -lean[i] * k - bend * 0.35);
+    l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
+    if (bend) return;
+    // The hips' height that sets this (planted) foot on the ground, the leg straight down from its joint at lean[i].
+    planted.push(i);
+    JOINT.copy(l.position).applyQuaternion(hips.quaternion);
+    y = Math.min(y, r.rest[0] + l.position.y - spec.hip - JOINT.y + spec.hip * Math.cos(lean[i] * k));
+  });
+  if (y === Infinity) return;
+  hips.position.y += (y - hips.position.y) * k;
+  if (!spec.knee) return;
+  // Both feet down, the hips at the lower leg's height: the other knee bends so its foot stays on the ground too.
+  const [l1, l2] = [spec.hip - spec.knee, spec.knee];
+  for (const i of planted) {
+    const l = r.legs[i];
+    JOINT.copy(l.position).applyQuaternion(hips.quaternion);
+    const v = hips.position.y + JOINT.y - (r.rest[0] + l.position.y - spec.hip);
+    const d = spec.hip * Math.sin(lean[i] * k);
+    const reach = Math.hypot(d, v);
+    if (reach >= spec.hip - 1e-6) continue;
+    const knee = Math.acos(Math.max(-1, Math.min(1, (reach * reach - l1 * l1 - l2 * l2) / (2 * l1 * l2))));
+    const thigh = Math.atan2(d, v) + Math.acos(Math.max(-1, Math.min(1, (l1 * l1 + reach * reach - l2 * l2) / (2 * l1 * reach))));
+    LEG_Q.setFromAxisAngle(X_AXIS, -thigh);
+    l.quaternion.copy(HIPS_Q).multiply(LEG_Q);
+    r.shins[i].rotation.x = knee;
+  }
+}
+
 /**
  * Poses a made-up skeleton for this frame. `x`, `z`: where the unit stands (tiles); `turn`: how far it still has to
  * turn (radians, for a lean into the bend); `fighting`: it strikes or casts, standing.
@@ -671,8 +723,10 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         hips.position.x = b * (1 - Math.cos(yaw));
         hips.position.z = b * Math.sin(yaw);
         r.legs.forEach((l) => (l.rotation.y = -yaw));
-        torso.rotation.y = yaw * 0.6;
+        // The chest turns further than the hips (Thor, the user, 04/12: more swing to the chest): it carries no foot.
+        torso.rotation.y = yaw * 1.4;
       }
+      if (s.grounded && !s.stance) ground(r, lean, k);
     } else if (s.kind === 'walk') {
       ease(r.legs[0], 'x', Math.sin(ph) * swing * k, 18);
       ease(r.legs[1], 'x', -Math.sin(ph) * swing * k, 18);

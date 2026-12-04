@@ -81,3 +81,58 @@ describe('the Nain walking (godrig)', () => {
     for (const [type, spec] of Object.entries(RIGS)) if (type !== 'nain') expect(spec.armsIn).toBeUndefined();
   });
 });
+
+/** A bare Thor skeleton (hips, torso, legs with shins, arms), walked straight ahead along +z; each foot's sole. */
+function walkThor(speed: number, seconds: number) {
+  const spec = RIGS.thor;
+  const root = new Object3D();
+  const hips = new Object3D();
+  hips.position.y = spec.hip;
+  root.add(hips);
+  const torso = new Object3D();
+  hips.add(torso);
+  const legs = [1, -1].map((s) => {
+    const l = new Object3D();
+    l.position.x = s * spec.blend!;
+    hips.add(l);
+    return l;
+  });
+  const shins = legs.map((l) => {
+    const sh = new Object3D();
+    sh.position.y = spec.knee! - spec.hip;
+    l.add(sh);
+    return sh;
+  });
+  const arms = [1, -1].map(() => torso.add(new Object3D()) && torso.children.at(-1)!);
+  const r: Rig = { spec, root, hips, torso, legs, shins, arms, wings: [], segs: [], rest: [spec.hip, 0], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
+  const dt = 1 / 120;
+  const frames: { feet: Vector3[]; planted: boolean[] }[] = [];
+  for (let i = 0; i * dt < seconds; i++) {
+    const z = speed * i * dt;
+    root.position.z = z;
+    stepRig(r, 0, z, dt, i * dt, true, 0, false);
+    // On the ground for the first 0.6 (STANCE) of each leg's cycle, the legs half a cycle apart.
+    const u = (o: number) => (((r.phase / (Math.PI * 2) + o) % 1) + 1) % 1;
+    frames.push({ feet: shins.map((sh) => sh.localToWorld(new Vector3(0, -spec.knee!, 0))), planted: [u(0) < 0.6, u(0.5) < 0.6] });
+  }
+  return frames.slice(Math.round(3 / dt));
+}
+
+describe('Thor walking (godrig)', () => {
+  for (const speed of [0.9, 1.5]) {
+    it(`keeps a planted foot still on the ground at ${speed} units/s: no slide forward, sideways nor up`, () => {
+      const frames = walkThor(speed, 8);
+      for (const leg of [0, 1]) {
+        let start: Vector3 | undefined;
+        let worst = 0;
+        for (const f of frames) {
+          if (!f.planted[leg]) start = undefined;
+          else if (!start) start = f.feet[leg];
+          else worst = Math.max(worst, f.feet[leg].distanceTo(start));
+        }
+        // Model units; Thor's legs are 1.25 long.
+        expect(worst).toBeLessThan(0.025);
+      }
+    });
+  }
+});
