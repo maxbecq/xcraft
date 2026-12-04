@@ -121,6 +121,22 @@ describe('a god summoning given an explicit order (E3, balance designer 2026-11-
     expect(thor.paused).toBe(true);
   });
 
+  it('the same when it was paused already: a new explicit order ends the calm of a chase given up (Fable review of thor-coince)', () => {
+    const { w, thor } = busyThor();
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 29 * FP, y: 30 * FP }]);
+    expect(thor.paused).toBe(true);
+    // Paused, it gave up a chase out of reach (combat.ts chase); sent at once by a foe within its reach.
+    thor.calmUntil = w.tick + ticks(5);
+    const foe = w.spawn('legionnaire', 1, 38 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'move', ids: [thor.id], x: 31 * FP, y: 30 * FP }]);
+    expect(thor.calmUntil).toBe(0);
+    for (let t = 0; t < ticks(3) && thor.order?.kind === 'move'; t++) w.step([]);
+    expect(thor.order?.kind).not.toBe('move');
+    run(w, 1);
+    expect(foe.hp).toBeGreaterThan(0);
+    expect(thor.paused).toBe(true);
+  });
+
   it('« Reprise de la production » stops it where it stands and summons again', () => {
     const { w, thor } = busyThor();
     const left = thor.trainLeft;

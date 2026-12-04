@@ -100,7 +100,10 @@ export function apply(this: World, c: Command): void {
   // An explicit move or attack (balance designer, mail of 2026-11-28): a god summoning stops, its queue paused, progress
   // and price kept; it walks or fights, then takes the summoning up again (mayResume) or at « Reprise de la production ».
   // The calm of a chase given up before is over: left, it resumed by enemies within reach (Fable review of c3585433).
-  if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol') for (const e of units) if (e.queue.length && this.busy(e)) [e.paused, e.calmUntil] = [true, 0];
+  if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol') for (const e of units) {
+      if (e.queue.length && this.busy(e)) [e.paused, e.calmUntil] = [true, 0];
+      else if (e.paused) e.calmUntil = 0; // paused already (busy() is false then): its calm is over all the same (Fable review)
+    }
   switch (c.kind) {
     case 'sandbox': {
       // Never in a real match: only a match with one player has these tools.
