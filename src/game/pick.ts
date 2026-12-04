@@ -9,6 +9,22 @@ export interface Catch {
 }
 
 /**
+ * The screen box of a ring lying on the ground (centre cx, cy, cz; radius r, world units), `project` giving a world
+ * point's screen spot: a god's catch zone, its selection circle's box and none of its body above (the user, 04/12).
+ */
+export function ringRect(project: (x: number, y: number, z: number) => { x: number; y: number }, cx: number, cy: number, cz: number, r: number): Catch['r'] {
+  const rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (let i = 0; i < 32; i++) {
+    const a = (i / 32) * Math.PI * 2;
+    const s = project(cx + Math.cos(a) * r, cy, cz + Math.sin(a) * r);
+    [rect.x0, rect.x1, rect.y0, rect.y1] = [Math.min(rect.x0, s.x), Math.max(rect.x1, s.x), Math.min(rect.y0, s.y), Math.max(rect.y1, s.y)];
+  }
+  return rect;
+}
+
+export const inRect = (x: number, y: number, r: Catch['r']) => x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+
+/**
  * The thing whose catch zone holds (x, y): the one whose outline is nearest the cursor (0 inside it), so a click on a
  * field's own box beats a unit that only reaches it by its margin; inside several outlines, the nearest middle.
  */

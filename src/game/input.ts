@@ -3,7 +3,8 @@ import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, soars } from '../sim/world';
 import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
-import { type Catch, nearestCatch, pickAt } from './pick';
+import { type Catch, inRect, nearestCatch, pickAt, ringRect } from './pick';
+import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
 import { idleWorker } from './ergo';
 import { css, palette, roleOf } from '../access';
@@ -812,6 +813,8 @@ export class Input {
       const e = this.world.entities.get(o.userData.id);
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
+      // A god's box over its upper body is see-through: a click there takes what stands behind it (a building).
+      if (hit.object.userData.proxy && !inRect(x, y, this.godZone(e))) continue;
       hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy: !!hit.object.userData.proxy });
     }
     const occupant = this.wellOccupants();
@@ -860,10 +863,27 @@ export class Input {
         catches.push({ e, r: this.rectOf(box), margin: 0, min: 0 });
         continue;
       }
+      if (god(e)) {
+        catches.push({ e, r: this.godZone(e), margin: 0, min: 0 });
+        continue;
+      }
       const r = box ? this.rectOf(box) : { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
     return nearestCatch(x, y, catches);
+  }
+
+  /** A god's catch zone on screen: the box round its selection circle on the ground, none of its body above it. */
+  private godZone(e: Entity): Catch['r'] {
+    const x = e.x / FP;
+    const z = e.y / FP;
+    const camera = this.hooks.camera();
+    const v = new Vector3();
+    const project = (px: number, py: number, pz: number) => {
+      v.set(px, py, pz).project(camera);
+      return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
+    };
+    return ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z, ringRadius(e));
   }
 
   /** The world box an entity's drawn model fills (rings, halos and other see-through parts left out), or null. */
@@ -915,8 +935,9 @@ export class Input {
   private inBox(r: { x: number; y: number; w: number; h: number }): number[] {
     const inside = [...this.world.entities.values()].filter((e) => {
       if ((this.spectator ? e.owner < 0 : e.owner !== this.player) || e.inside || (e.def.kind !== 'unit' && e.def.kind !== 'building')) return false;
-      // A god (Dieux) stands as tall as a building: a box round its body takes it, not only one round its feet.
-      const lifts = e.def.kind === 'unit' && (e.def as UnitDef).radius >= 1 ? [0.4, 1.5, 3] : [0.4];
+      // A god (Dieux) is taken by a box over the middle of its selection circle, as any unit by its feet, never by one
+      // over its upper body only (the user, 04/12): a box round a building behind it must not take it.
+      const lifts = e.def.kind === 'unit' && !god(e) && (e.def as UnitDef).radius >= 1 ? [0.4, 1.5, 3] : [0.4];
       return lifts.some((lift) => {
         const s = this.screenOf(e, lift);
         return s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h;
@@ -932,6 +953,9 @@ export class Input {
     return this.raycaster.intersectObject(this.hooks.terrain)[0]?.point ?? null;
   }
 }
+
+/** A god: a Dieux unit of its own (render/models.ts gives it the unseen pick box, godPick). */
+const god = (e: Entity) => e.def.kind === 'unit' && !!(e.def as UnitDef).unique && (e.def as UnitDef).faction === 'dieux';
 
 /** Pointer capture, when there is one: a held pointer (Pointer Lock) refuses it, and game/pointerlock.ts then keeps the
  * events of a press on the element pressed. */

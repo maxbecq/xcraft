@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '../sim/world';
-import { type Catch, nearestCatch, pickAt } from './pick';
+import { type Catch, inRect, nearestCatch, pickAt, ringRect } from './pick';
 
 const thing = (id: number, kind: 'unit' | 'resource' | 'building') => ({ id, def: { kind } }) as unknown as Entity;
 const unit = (e: Entity, x0: number, y0: number, x1: number, y1: number): Catch => ({ e, r: { x0, y0, x1, y1 }, margin: 10, min: 34 });
@@ -131,5 +131,23 @@ describe('what the ray under the cursor picks', () => {
 
   it('nothing on the ray nor in a zone: the nearest resource', () => {
     expect(pickAt([], none, () => well)).toBe(well);
+  });
+});
+
+describe("a god's catch zone: the box round its circle on the ground, not its upper body (the user, 04/12)", () => {
+  // Seen from above and south: x as is, z drawn lower down the screen, height up it.
+  const project = (x: number, y: number, z: number) => ({ x: x * 10, y: z * 5 - y * 10 });
+  const zone = ringRect(project, 10, 0, 10, 2);
+
+  it('spans the circle and no further', () => {
+    expect(zone.x0).toBeCloseTo(80);
+    expect(zone.x1).toBeCloseTo(120);
+    expect(zone.y0).toBeCloseTo(40);
+    expect(zone.y1).toBeCloseTo(60);
+  });
+
+  it('holds a click on its feet, not one on its head', () => {
+    expect(inRect(...Object.values(project(10, 0.4, 10)) as [number, number], zone)).toBe(true);
+    expect(inRect(...Object.values(project(10, 4, 10)) as [number, number], zone)).toBe(false);
   });
 });
