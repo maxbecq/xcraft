@@ -404,12 +404,14 @@ function toMist(root: Object3D): Material[] {
  * gathers there, and the spark. */
 const GOD_GOLD_S = 0.22;
 const GOD_GONE_S = 1.0;
-type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; reach: number };
+type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; floor: { value: number }; reach: number };
 /** Its own materials (the living ones are shared by every unit of a team), turning white-gold by `gold` and cut away
- * beyond `edge` (world units) of `centre`, the cut ragged and glowing. A material whose shader has no skinning chunk (a
- * hand-made one) only turns to gold, and goes with the rest at the end. */
-export function toLight(root: Object3D, centre: Vector3, reach: number): GodLight {
-  const light: GodLight = { mats: [], gold: { value: 0 }, edge: { value: reach }, centre: { value: centre }, reach };
+ * beyond `edge` (world units) of `centre`, the cut ragged and glowing. What lies on the ground at `floor`, flat or away
+ * from its feet (its circle, a ring of its own or one modelled into its body), goes at once: nothing of a god's death on
+ * the ground (the user, 04/12). A material whose shader has no skinning chunk (a hand-made one) only turns to gold, and goes with the
+ * rest at the end. */
+export function toLight(root: Object3D, centre: Vector3, reach: number, floor = -1e9): GodLight {
+  const light: GodLight = { mats: [], gold: { value: 0 }, edge: { value: reach }, centre: { value: centre }, floor: { value: floor }, reach };
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     o.castShadow = false; // a shadow would stay whole as the body goes
@@ -417,15 +419,17 @@ export function toLight(root: Object3D, centre: Vector3, reach: number): GodLigh
       const c = m.clone();
       c.onBeforeCompile = (shader, r) => {
         m.onBeforeCompile.call(c, shader, r);
-        Object.assign(shader.uniforms, { godGold: light.gold, godEdge: light.edge, godCentre: light.centre });
+        Object.assign(shader.uniforms, { godGold: light.gold, godEdge: light.edge, godCentre: light.centre, godFloor: light.floor });
         const cut = shader.vertexShader.includes('#include <skinning_vertex>');
         if (cut) {
           shader.vertexShader = `varying vec3 vGodW;\n${shader.vertexShader.replace('#include <skinning_vertex>', '#include <skinning_vertex>\nvGodW = (modelMatrix * vec4(transformed, 1.0)).xyz;')}`;
         }
-        shader.fragmentShader = `uniform float godGold;\nuniform float godEdge;\nuniform vec3 godCentre;\n${cut ? 'varying vec3 vGodW;\n' : ''}${shader.fragmentShader.replace(
+        shader.fragmentShader = `uniform float godGold;\nuniform float godEdge;\nuniform vec3 godCentre;\nuniform float godFloor;\n${cut ? 'varying vec3 vGodW;\n' : ''}${shader.fragmentShader.replace(
           /}\s*$/,
           `gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.0, 0.78, 0.4) * (0.75 + 0.5 * dot(gl_FragColor.rgb, vec3(0.33))), godGold * 0.75);
-${cut ? `float godN = fract(sin(dot(floor(vGodW * 9.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+${cut ? `vec3 godUp = normalize(cross(dFdx(vGodW), dFdy(vGodW)));
+if (vGodW.y < godFloor + 0.2 && (abs(godUp.y) > 0.92 || distance(vGodW.xz, godCentre.xz) > 0.9)) discard;
+float godN = fract(sin(dot(floor(vGodW * 9.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 float godD = distance(vGodW, godCentre) + godN * 0.3;
 if (godD > godEdge) discard;
 gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(1.6, 1.3, 0.7), smoothstep(godEdge - 0.18, godEdge, godD));` : ''}
@@ -1034,6 +1038,10 @@ export class EntityRenderer {
           v.ring.visible = false;
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
+            // Nothing of it stays on the ground (the user, 04/12): its circles beside the model (the Isis cyan one) go at once.
+            for (const o of v.root.children) if (o !== v.model) o.visible = false;
+            // Out of the occlusion's depth (post.ts), or its circle, cut from the picture, still darkened the ground there.
+            v.model.traverse((o) => void (o instanceof Mesh && (o.userData.noAo = true)));
             unflash(v);
             unxray(v.model);
             v.root.updateMatrixWorld(true);
@@ -1043,7 +1051,7 @@ export class EntityRenderer {
             if (box.isEmpty()) box.setFromObject(v.model);
             const h = box.max.y - box.min.y;
             const chest = box.getCenter(new Vector3()).setY(box.min.y + h * 0.6);
-            const light = toLight(v.model, chest, Math.max(h, box.max.x - box.min.x, box.max.z - box.min.z) * 0.7);
+            const light = toLight(v.model, chest, Math.max(h, box.max.x - box.min.x, box.max.z - box.min.z) * 0.7, v.root.position.y);
             this.onGodFall?.(chest.clone(), h);
             this.dying.push({ v, age: 0, side: 0, light });
             continue;
