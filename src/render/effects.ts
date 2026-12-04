@@ -348,6 +348,8 @@ export class Effects {
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
+  /** Where a unit aims its shot (world), by the shooter's id (render/units.ts aimAt): Apollon's arrow at his foe's middle. */
+  aimAt: (id: number) => Vector3 | undefined = () => undefined;
   /** Which way a unit's mouth faces (world, unit length): render/units.ts mouthDir. */
   mouthDir: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
@@ -1367,7 +1369,8 @@ export class Effects {
       return true;
     }
     switch (type) {
-      case 'apollon': // a golden arrow of sunlight
+      case 'apollon': // a golden arrow of sunlight, on the line he drew it along (the user, 04/12: not at the ground)
+        to = this.aimAt(e.id) ?? to;
         this.flash(from, GOLD, 1.2);
         this.streaks.spawn(0xffe070, from, to, flight, 0.06, 1.3, 0.14, 1);
         this.hits.push({ at: to, color: 0xffb030, left: flight });

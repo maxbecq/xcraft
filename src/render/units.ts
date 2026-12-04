@@ -718,6 +718,12 @@ export class EntityRenderer {
   }
 
   /** Where a unit's or building's weapon module has its muzzle (world); none if it shows none. */
+  /** Where a unit's shot is aimed (world), if its view aims it: Apollon's arrow at his foe's middle (drawBow). */
+  aimAt(id: number): Vector3 | undefined {
+    const at = this.views.get(id)?.model.userData.bowAt as Vector3 | undefined;
+    return at?.clone();
+  }
+
   muzzle(id: number): Vector3 | undefined {
     const v = this.views.get(id);
     const w = v?.weapon;
@@ -2593,6 +2599,7 @@ export class EntityRenderer {
       const at = skin.local(new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z)).sub(from);
       const want = [Math.max(-1.0, Math.min(1.0, Math.atan2(-at.y, Math.hypot(at.x, at.z)))), Math.max(-0.5, Math.min(0.5, Math.atan2(at.x, at.z)))];
       for (const i of [0, 1] as const) aim[i] += (want[i] - aim[i]) * Math.min(1, dt * 8);
+      ud.bowAt = skin.world(at.add(from)); // where the arrow goes (effects aimAt)
     }
     return aim;
   }
