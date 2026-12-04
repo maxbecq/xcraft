@@ -259,6 +259,9 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
+// Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
+// The Temple and the Extracteur from Meshy t2.5 smart topology (04/12); Rodin stays the default.
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25' };
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
@@ -1471,7 +1474,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       const meshy = !new URLSearchParams(location.search).has('proc');
       if (meshy && STATIC_MESHY.includes(type)) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
           await hdSkin(type, gltf.scene);
           if (type === 'drake') templateClips.set(type, flightClips(gltf.animations));
           gltf.scene.traverse((o) => {
