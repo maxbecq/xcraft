@@ -539,8 +539,8 @@ const DRIFT_MAX = 0.6;
 const DRIFT_SNAP = 3;
 /**
  * A body with weight (RigSpec.inertia): its model trails the sim's place on a critically damped spring of rate `w`,
- * so it gathers speed as it sets off and slows to a halt without overshoot. Render only: the entity, its ring and its
- * picking stay where the sim puts it.
+ * so it gathers speed as it sets off and slows to a halt without overshoot. Render only: the entity stays where the sim
+ * puts it; its ring, bars and picking follow the body (shift).
  */
 function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
   const { x, z } = v.root.position;
@@ -773,6 +773,15 @@ export class EntityRenderer {
 
   weld(id: number): Vector3 | undefined {
     return this.views.get(id)?.model.getObjectByName('zarm_0_weld')?.getWorldPosition(new Vector3());
+  }
+
+  /**
+   * How far a body is drawn off its place (world tiles): a weighty one trailing it (drift), Thor standing back to strike
+   * (standOff). Its ring, bars and box selection go with the body: the body is right (the user, 04/12).
+   */
+  shift(id: number): [number, number] {
+    const v = this.views.get(id);
+    return v && (v.drift || v.type === 'thor') ? [v.model.position.x, v.model.position.z] : [0, 0];
   }
 
   top(id: number, built = true): number | undefined {
@@ -1521,7 +1530,13 @@ export class EntityRenderer {
           thread.scale.y = h;
           (thread.material as MeshBasicMaterial).opacity = 0.25 * (v.ring.userData.core as MeshBasicMaterial).opacity;
           (v.ring.userData.spot as Mesh).position.y = 0.06 - h;
-        } else this.drape(v.ring, x, z, v.root.position.y);
+        } else {
+          // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to strike.
+          const [ox, oz] = this.shift(e.id);
+          v.ring.position.x = ox;
+          v.ring.position.z = oz;
+          this.drape(v.ring, x + ox, z + oz, v.root.position.y);
+        }
       }
       if (e.def.kind === 'unit') {
         v.model.rotation.y = v.heading;

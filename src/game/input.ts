@@ -23,6 +23,8 @@ export interface InputHooks {
   terrain: Object3D;
   /** 3D roots of entities, each with userData.id. */
   roots: () => Object3D[];
+  /** How far a body is drawn off its place (render/units.ts shift): a box selection takes it where it is drawn. */
+  shift?: (id: number) => [number, number];
   issue: (c: Command) => void;
   focus: (x: number, z: number) => void;
   /** Lets the HUD take a click first (e.g. to place a building); true if consumed. */
@@ -696,8 +698,9 @@ export class Input {
   }
 
   private screenOf(e: Entity, lift = 0.4): { x: number; y: number } {
-    const x = e.x / FP;
-    const z = e.y / FP;
+    const [ox, oz] = this.hooks.shift?.(e.id) ?? [0, 0];
+    const x = e.x / FP + ox;
+    const z = e.y / FP + oz;
     const v = new Vector3(x, heightAt(this.map, x, z) + lift + (soars(e) ? FLY_HEIGHT : 0), z).project(this.hooks.camera());
     return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
   }
