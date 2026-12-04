@@ -282,7 +282,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'pretresse', 'fantome',
   // the violet Walkyrie of the user's ChatGPT boards (03/12), Meshy t2.5 from the three-quarter view: its blue
   // pauldrons are already the team paint
-  'walkyrie'];
+  'walkyrie',
+  // the Sphinx of piste F (a lion in a gold nemes, its red sash the team colour) and the red Drake of the fiche unités
+  // v11, Meshy t2.5 from a three-quarter view drawn by Mistral (the user, 04/12); the Drake keeps its red (NORED)
+  'sphinx', 'drake'];
 /**
  * The fire, water, air and base Élémentaires (and the Fantôme, the user, 03/12) see-through (the user, 03/12: more so, with a slight halo), the earth one
  * opaque: their core at `core` opacity, firmer at the silhouette (a fresnel), their matter glowing faintly from within

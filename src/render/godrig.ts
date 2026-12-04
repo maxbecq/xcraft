@@ -173,7 +173,8 @@ export const RIGS: Record<string, RigSpec> = {
   golem: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.35, heavy: true, plant: true, reach: 0.6 },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
   // A lion's gait (the user, 04/12): sits at rest, a lion's walk, a cheetah's gallop only when it charges.
-  sphinx: { kind: 'quad', hip: 0.5, blend: 0.12, swing: 0.45, paws: [0.2, 0.5, -0.3], plant: true, lion: { tail: [-0.66, 0.6], gallop: true } },
+  // Measured on its piste F model (Meshy, 04/12): a standing lion, its belly at 0.42, paws under the shoulders and the haunches.
+  sphinx: { kind: 'quad', hip: 0.42, blend: 0.1, swing: 0.45, paws: [0.12, 0.52, -0.2], plant: true, lion: { tail: [-0.46, 0.55], gallop: true } },
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
   // Its sword a rigid piece on the hand holding it (tools/meshy/heldprop.py), that hand nearer the body than the arms'
   // line, so the whole arm bound to its bone (the user, 03/12: the sword stayed, the shape stretched).
@@ -193,7 +194,8 @@ export const RIGS: Record<string, RigSpec> = {
   // Her spear arm cut off as a piece of its own (armsplit.py ONLY=brasb), the spear in its fist on a haft of its own:
   // she draws it back over her shoulder and hurls it (the user, 04/12: "un vrai mouvement de bras"; units.ts STRIKES).
   walkyrie: { kind: 'fly', hip: 0.35, wings: [0.2, 0.55], swing: 0.3, arms: [0.14, 0.55], props: { lance: 1, brasb: 1 }, grip: [-0.25, 0.33, 0.03], bare: true },
-  drake: { kind: 'fly', hip: 0.55, wings: [0.32, 0.85] },
+  // Its fiche v11 model (Meshy, 04/12): wings spread from the shoulders at 0.6, up to their tips at 1.0.
+  drake: { kind: 'fly', hip: 0.45, wings: [0.25, 0.6, 1.0] },
   corbeau: { kind: 'fly', hip: 0.7, wings: [0.04, 0.75] },
   // The Humains' Plésiosaure (its Rodin model, made symmetric by tools/meshy/plesiosym.py): its whole wings from its
   // shoulders out, at any height, weighted softly into its flanks.
@@ -816,7 +818,7 @@ function lion(r: Rig, ph: number, k: number, dt: number, busy: boolean, stone: b
   // Sat: the body pitched up about the hips and lowered, so the rump rests on the ground and the fore paws still reach
   // it; the hind legs folded forward under the haunch.
   const pitch = 0.45 * R;
-  hips.position.y -= 0.2 * R;
+  hips.position.y -= 0.4 * r.spec.hip * R;
   legs.forEach((l, i) => (l.rotation.x = l.rotation.x * (1 - R) + (i < 2 ? pitch : -0.77 * R)));
   // Back bending and stretching with each bound (most bent as the hind legs land under it); the chest against it.
   const flex = Math.sin(ph + 0.6) * 0.14 * run;
