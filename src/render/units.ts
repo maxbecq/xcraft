@@ -18,7 +18,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
-import { findRig, stepRig } from './godrig';
+import { findRig, stepRig, type Rig } from './godrig';
 import { Serpent, type SerpentState } from './serpent';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
@@ -2510,14 +2510,16 @@ export class EntityRenderer {
     // of his foe's chest, followed on guard, set as he winds up and kept through the blow (no shaking if it moves).
     const prev = (ud.fenceK as number | undefined) ?? 0;
     ud.fenceK = k;
-    if (!k || (k < 0 && prev >= 0) || !ud.aim) {
+    const latch = k < 0 && prev >= 0;
+    if (!k || latch || !ud.aim) {
       const want = this.thrustAim(v, e);
       const aim = ud.aim as [number, number] | undefined;
-      if (want && aim && !k) for (const i of [0, 1]) aim[i] += (want[i] - aim[i]) * Math.min(1, dt * 6);
-      else if (want) ud.aim = want;
+      if (want && aim && !k) for (const i of [0, 1] as const) aim[i] += (want[i] - aim[i]) * Math.min(1, dt * 6);
+      else if (want) ud.aim = [want[0], want[1]];
+      if (want) ud.aimAt = want[2];
     }
-    const [pitch, yaw] = (ud.aim as [number, number] | undefined) ?? [0, 0];
-    const low = Math.max(0, pitch) / 0.7; // 0 at chest height, 1 at the lowest
+    ud.aim ??= [0, 0];
+    const [pitch, yaw] = ud.aim as [number, number];
     const guard = (ud.guard = ((ud.guard as number | undefined) ?? 0) + ((engaged ? 1 : 0) - ((ud.guard as number | undefined) ?? 0)) * Math.min(1, dt * 5));
     if (!k && guard < 0.01) {
       // At rest: the walk has the legs, arms and hips; only what nothing else sets is put back.
@@ -2525,41 +2527,81 @@ export class EntityRenderer {
       if (r.haft) r.haft.rotation.x = 0;
       return;
     }
+    // How far the blow reaches (the user, 04/12: "l'estoc va trop loin, bien au delà de l'unité"): set as he winds
+    // up, so the fork stops at the foe's chest, or in the ground before a small one, never past it.
+    if (latch || ud.reach === undefined) [ud.reach, ud.aim[0]] = this.thrustReach(v, pitch, yaw, ud.aimAt as Vector3 | undefined);
     const ease = (x: number) => x * x * (3 - 2 * x);
     const g = Math.max(guard, ease(Math.min(1, Math.abs(k) * 2))); // on guard, or as he winds up and strikes
-    const back = k < 0 ? ease(-k) : 0; // the arm drawn back
-    const lunge = k > 0 ? ease(k) : 0; // the blow, the weight forward
-    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-    // Legs (thigh from the vertical, - ahead; knee bend): on guard, then with the weight on the front one.
-    // Low, the front knee bends deeper rather than the chest bowing alone.
-    const front = [lerp(-0.42, -0.55, lunge) - 0.2 * low, lerp(0.2, 0.5, lunge) + 0.45 * low];
-    const rear = [lerp(0.2, 0.42, lunge), lerp(0.25, 0, lunge)];
-    const { hip, knee = hip * 0.66 } = r.spec;
-    const [l1, l2] = [hip - knee, knee];
-    const reach = ([t, b]: number[]) => l1 * Math.cos(t * g) + l2 * Math.cos((t + b) * g);
-    r.legs[1]?.rotation.set(front[0] * g, 0, 0);
-    r.legs[0]?.rotation.set(rear[0] * g, 0, 0);
-    if (r.shins[1]) r.shins[1].rotation.x = front[1] * g;
-    if (r.shins[0]) r.shins[0].rotation.x = rear[1] * g;
-    r.hips.position.y = r.rest[0] - (hip - Math.max(reach(front), reach(rear)));
-    r.hips.position.z = 0.12 * lunge * g;
-    r.hips.rotation.set(0, (0.35 + 0.4 * yaw) * g, 0);
-    // Square to the foe, the shoulder after the arm on the blow, bowed a little to a low one.
-    r.torso.rotation.set((0.12 * lunge + 0.25 * low * (0.4 + 0.6 * lunge)) * g, (-0.25 + 0.35 * lunge - 0.1 * back + 0.6 * yaw) * g, 0);
-    const arm = r.arms[1];
-    // The arm thrust down to a small foe, up to a tall one; the chest's bow takes part of it.
-    if (arm) arm.rotation.set(lerp(lerp(-0.7 + pitch * 0.5, 0.45, back), -1.45 + pitch - 0.25 * low, lunge) * g, 0, 0);
-    if (r.arms[0]) r.arms[0].rotation.set((0.3 + 0.2 * lunge) * g, 0, 0); // the free arm back, for balance
-    if (r.haft && arm) r.haft.rotation.x = (-1.5 + pitch - 0.25 * low - arm.rotation.x) * g; // the pike at the foe
-    // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
-    r.root.updateMatrixWorld(true);
+    // The blow: the fork driven home at once and held there a moment (k from 1 down to 0.55), then back on guard.
+    fencePose(r, g, k < 0 ? ease(-k) : 0, k > 0 ? ease(Math.min(1, k / 0.55)) : 0, ud.reach as number, (ud.aim as number[])[0], yaw);
+  }
+
+  /**
+   * The share of his full thrust (0 to 1) that brings the fork's tip to `at` and no further, nor into the ground, and
+   * the pike's pitch from his fist in that pose through `at`: the blow's pose tried at a few reaches, the tip read off
+   * his rig (FORK_TIP on the pike's bone), the pitch set again from where the fist ends up.
+   */
+  private thrustReach(v: View, pitch: number, yaw: number, at: Vector3 | undefined): [number, number] {
+    const r = v.rig!;
+    if (!at || !r.haft || !r.grip || !r.spec.grip) return [1, pitch];
+    const dist = Math.hypot(at.x - v.root.position.x, at.z - v.root.position.z);
+    const past = (ext: number) => {
+      fencePose(r, 1, 0, 1, ext, pitch, yaw);
+      const tip = this.boneWorld(v, r.haft!, FORK_TIP);
+      return !tip || Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z) > dist + 0.05 || tip.y < v.root.position.y - 0.03;
+    };
+    const solve = () => {
+      if (!past(1)) return 1;
+      let [lo, hi] = [0, 1];
+      for (let i = 0; i < 6; i++) {
+        const mid = (lo + hi) / 2;
+        if (past(mid)) hi = mid;
+        else lo = mid;
+      }
+      return lo;
+    };
+    // A foe the full thrust does not pass (a god, tall and broad): the blow as it was.
+    if (!past(1)) return [1, pitch];
+    let ext = 1;
+    for (let i = 0; i < 2; i++) {
+      ext = solve();
+      fencePose(r, 1, 0, 1, ext, pitch, yaw);
+      const fist = this.boneWorld(v, r.grip, r.spec.grip);
+      if (fist) pitch = Math.max(-0.5, Math.min(0.9, Math.atan2(fist.y - at.y, Math.hypot(at.x - fist.x, at.z - fist.z))));
+    }
+    ext = solve();
+    if (!past(ext)) return [ext, pitch];
+    // A foe too close for the long pike to stop at its chest: the fork planted in the ground at its feet, the pike
+    // pitched down until the tip meets the ground, the blow as short as needed for that to be before the foe.
+    const ground = v.root.position.y;
+    const tipAt = (e: number, p: number) => {
+      fencePose(r, 1, 0, 1, e, p, yaw);
+      const tip = this.boneWorld(v, r.haft!, FORK_TIP);
+      return tip ? [Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z), tip.y - ground] : [Infinity, 0];
+    };
+    const plant = (e: number) => {
+      let [lo, hi] = [pitch, 1.45];
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) / 2;
+        if (tipAt(e, mid)[1] > 0) lo = mid;
+        else hi = mid;
+      }
+      return hi;
+    };
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < 6; i++) {
+      const mid = (lo + hi) / 2;
+      if (tipAt(mid, plant(mid))[0] > dist - 0.1) hi = mid;
+      else lo = mid;
+    }
+    return [lo, plant(lo)];
   }
 
   /**
    * Seth's thrust's aim at his foe (rad): how far below level his shoulder sees the middle of its chest (0.6 of its
    * height), up for a tall one, and how far off his facing; bounded so the pose stays natural. None without a foe drawn.
    */
-  private thrustAim(v: View, e: Entity): [number, number] | undefined {
+  private thrustAim(v: View, e: Entity): [number, number, Vector3] | undefined {
     const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
     if (!foe) return undefined;
     const [low, height] = span(v);
@@ -2570,22 +2612,28 @@ export class EntityRenderer {
     const dz = foe.root.position.z - v.root.position.z;
     const off = Math.atan2(dx, dz) - v.model.rotation.y;
     const pitch = Math.atan2(shoulder - chest, Math.max(0.8, Math.hypot(dx, dz)));
-    return [Math.max(-0.5, Math.min(0.7, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off))))];
+    return [Math.max(-0.5, Math.min(0.7, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off)))), new Vector3(foe.root.position.x, chest, foe.root.position.z)];
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
   private followTip(v: View, arm: Object3D | undefined, rest: [number, number, number]): void {
+    const p = arm && this.boneWorld(v, arm, rest);
+    if (p) v.model.userData.tip = p;
+  }
+
+  /** A point carried by one of a rigged model's bones (model frame, at rest), where it is now in the world. */
+  private boneWorld(v: View, bone: Object3D, rest: [number, number, number]): Vector3 | undefined {
     let skin: SkinnedMesh | undefined;
     v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (skin = o)));
-    const i = skin && arm ? skin.skeleton.bones.indexOf(arm as never) : -1;
-    if (!skin || i < 0) return;
-    const p = new Vector3(...rest).applyMatrix4(skin.skeleton.boneInverses[i]).applyMatrix4(arm!.matrixWorld);
+    const i = skin ? skin.skeleton.bones.indexOf(bone as never) : -1;
+    if (!skin || i < 0) return undefined;
+    const p = new Vector3(...rest).applyMatrix4(skin.skeleton.boneInverses[i]).applyMatrix4(bone.matrixWorld);
     // In the skinned mesh's own frame, where its vertices are: taken in the model's, the point was off by the model's
     // inner offset, the fire's ball born at its chest while its hand was up (the user, 04/12). The Titan, validated
     // with its bolts as they leave now, keeps the old frame.
     const frame = v.type === 'titan' ? v.model : skin;
     frame.updateWorldMatrix(true, false);
-    v.model.userData.tip = frame.localToWorld(p);
+    return frame.localToWorld(p);
   }
 
   /** A building's Déchiqueteur: its ring turns to its last foe, the saw spins and comes down as it strikes. */
@@ -3173,6 +3221,42 @@ function sethEyes(v: View): void {
 const CROWN_P = new Vector3();
 
 const TOP = new Box3();
+/** The tip of Seth's fork, on his pike (model frame, at rest; tools/meshy/sethprep.py). */
+const FORK_TIP: [number, number, number] = [-0.788, 0.095, 0.818];
+/**
+ * Seth's fencer's pose (units.ts fence): `g` on guard, `back` the arm drawn back, `lunge` the blow, `ext` how far of
+ * his full thrust it reaches, at `pitch` below level and `yaw` off his facing. A short reach thrusts the arm less far
+ * and shifts less weight, not only a bent arm.
+ */
+function fencePose(r: Rig, g: number, back: number, lunge: number, ext: number, pitch: number, yaw: number): void {
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const low = Math.min(1, Math.max(0, pitch) / 0.7); // 0 at chest height, 1 at the lowest
+  const w = lunge * ext; // the weight carried forward
+  // Legs (thigh from the vertical, - ahead; knee bend): on guard, then with the weight on the front one.
+  // Low, the front knee bends deeper rather than the chest bowing alone.
+  const front = [lerp(-0.42, -0.55, w) - 0.2 * low, lerp(0.2, 0.5, w) + 0.45 * low];
+  const rear = [lerp(0.2, 0.42, w), lerp(0.25, 0, w)];
+  const { hip, knee = hip * 0.66 } = r.spec;
+  const [l1, l2] = [hip - knee, knee];
+  const reach = ([t, b]: number[]) => l1 * Math.cos(t * g) + l2 * Math.cos((t + b) * g);
+  r.legs[1]?.rotation.set(front[0] * g, 0, 0);
+  r.legs[0]?.rotation.set(rear[0] * g, 0, 0);
+  if (r.shins[1]) r.shins[1].rotation.x = front[1] * g;
+  if (r.shins[0]) r.shins[0].rotation.x = rear[1] * g;
+  r.hips.position.y = r.rest[0] - (hip - Math.max(reach(front), reach(rear)));
+  r.hips.position.z = 0.12 * w * g;
+  r.hips.rotation.set(0, (0.35 + 0.4 * yaw) * g, 0);
+  // Square to the foe, the shoulder after the arm on the blow, bowed a little to a low one.
+  r.torso.rotation.set((0.12 * w + 0.25 * low * (0.4 + 0.6 * lunge)) * g, (-0.25 + 0.35 * w - 0.1 * back + 0.6 * yaw) * g, 0);
+  const arm = r.arms[1];
+  // The arm thrust down to a small foe, up to a tall one, as far as the blow reaches; the chest's bow takes part of it.
+  const drawn = lerp(-0.7 + pitch * 0.5, 0.45, back);
+  if (arm) arm.rotation.set(lerp(drawn, lerp(0.45, -1.45 + pitch - 0.25 * low, ext), lunge) * g, 0, 0);
+  if (r.arms[0]) r.arms[0].rotation.set((0.3 + 0.2 * w) * g, 0, 0); // the free arm back, for balance
+  if (r.haft && arm) r.haft.rotation.x = (-1.5 + pitch - 0.25 * low - arm.rotation.x) * g; // the pike at the foe
+  // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
+  r.root.updateMatrixWorld(true);
+}
 /** A view's model, from its lowest point above its root to its top, and its height: measured once, at rest. */
 function span(v: View): [number, number] {
   if (v.model.userData.span === undefined) {
