@@ -3089,8 +3089,9 @@ export class EntityRenderer {
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (e.def as { faction?: string }).faction === 'isdaris') {
       // Isdaris: its skeleton grows, then the marble rises (render/materialise.ts; the user's pick B, 2026-11-26).
       mat = materialise(body, root);
-    } else if (e.def.kind === 'building' && e.buildLeft > 0 && grows(body)) {
-      // A Dieux tree: it grows, trunk, branches, then leaves (render/grow.ts; backlog 176).
+    } else if (e.def.kind === 'building' && e.buildLeft > 0 && (grows(body) || (e.def as { faction?: string }).faction === 'dieux')) {
+      // A Dieux tree grows, trunk, branches, then leaves; the other Dieux buildings appear the same way, from the
+      // ground up and out (render/grow.ts; backlog 176, the user 04/12).
       growing = grow(body, root);
     } else if (e.def.kind === 'building') {
       // Warped in (the Dieux): it rises inside a wireframe while it materialises.
