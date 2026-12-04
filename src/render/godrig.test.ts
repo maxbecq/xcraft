@@ -83,7 +83,7 @@ describe('the Nain walking (godrig)', () => {
 });
 
 describe('the uprooted Yggdrasill crawling (godrig)', () => {
-  it('keeps a root on the ground where it gripped, as a foot (the user, 04/12)', () => {
+  it('keeps a root on the ground where it gripped, as a foot, and the trunk still (the user, 04/12)', () => {
     const spec = RIGS.branchemob;
     const root = new Object3D();
     const hips = new Object3D();
@@ -93,6 +93,7 @@ describe('the uprooted Yggdrasill crawling (godrig)', () => {
       const a = (i / 7) * Math.PI * 2;
       let parent = hips;
       return [0.1, 0.3, 0.3].map((f) => {
+        // the joints at a tenth, two fifths and seven tenths of the root, as procRig sets them
         const b = new Object3D();
         b.position.set(Math.cos(a) * f, -0.2, Math.sin(a) * f);
         parent.add(b);
@@ -111,7 +112,8 @@ describe('the uprooted Yggdrasill crawling (godrig)', () => {
       root.updateMatrixWorld(true);
       if (i * dt < 3) continue; // up to full speed
       tents.forEach((c, k) => {
-        const tip = c[2].localToWorld(new Vector3(0.3, 0, 0));
+        const a0 = (k / 7) * Math.PI * 2;
+        const tip = c[2].localToWorld(new Vector3(Math.cos(a0) * 0.3, 0, Math.sin(a0) * 0.3));
         // on the ground the middle bone curls down (about the root's tangent, negative), in the air it lifts
         const a = (k / 7) * Math.PI * 2;
         const q = c[1].quaternion;
@@ -121,6 +123,8 @@ describe('the uprooted Yggdrasill crawling (godrig)', () => {
       });
     }
     expect(gripped).toBeGreaterThan(14);
+    expect(hips.quaternion.w).toBe(1);
+    expect(hips.position.y).toBe(spec.hip);
     expect(worst).toBeLessThan(0.03);
   });
 });
