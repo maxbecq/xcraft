@@ -63,7 +63,9 @@ export function nearestCatch(x: number, y: number, catches: Catch[]): Entity | u
  * first, whatever unit stands behind it, and between a field's geodes takes the resource before any unit's zone.
  * A god is met by an unseen box round its figure (`proxy`), and kept only alone under the cursor (the user, 04/12): any
  * other unit or building the ray meets, before or behind it, or a unit other than a god caught round the cursor
- * (`mortal`), wins: the Esprits standing in Gaïa's circle.
+ * (`mortal`), wins: the Esprits standing in Gaïa's circle. An order on a target (`aim`: a right click, a spell, a
+ * tap that orders) takes a god by its whole figure again (QA 0.9.225, M2): only a unit whose own model the ray meets
+ * inside its box, before the ray leaves it, wins over it.
  */
 export function pickAt(
   hits: { e: Entity; seen: boolean; xray?: boolean; proxy?: boolean }[],
@@ -73,12 +75,17 @@ export function pickAt(
   unit: () => Entity | undefined = () => undefined,
   harvest?: () => Entity | undefined,
   mortal: () => Entity | undefined = () => undefined,
+  aim = false,
 ): Entity | undefined {
   const i = hits.findIndex(({ e, seen }) => e.def.kind !== 'unit' || seen);
   if (i < 0) return harvest?.() ?? caught() ?? near();
   // A well an extractor stands on is that extractor (its rocks and glow reach past the building's model).
   const first = occupant(hits[i].e) ?? hits[i].e;
   if (first.def.kind === 'resource') return harvest ? first : hits.slice(i + 1).find(({ e, seen }) => e.def.kind === 'unit' && seen)?.e ?? unit() ?? first;
+  if (hits[i].proxy && aim) {
+    const out = hits.findIndex((h, k) => k > i && h.e === first && h.proxy);
+    return hits.slice(i + 1, out < 0 ? undefined : out).find(({ e, seen, proxy }) => e.def.kind === 'unit' && seen && !proxy)?.e ?? first;
+  }
   if (hits[i].proxy) {
     const other = hits.slice(i + 1).find(({ e, seen, proxy }) => e !== first && !proxy && (e.def.kind === 'building' || (e.def.kind === 'unit' && seen)));
     return other?.e ?? mortal() ?? first;

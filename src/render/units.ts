@@ -1521,6 +1521,11 @@ export class EntityRenderer {
         (v.ring.userData.haloMesh as Mesh).visible = !picked && look.halo > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
+        // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to
+        // strike, a flyer's inertia (QA 0.9.225, low 1).
+        const [ox, oz] = this.shift(e.id);
+        v.ring.position.x = ox;
+        v.ring.position.z = oz;
         if (air) {
           // In flight: the ring rides just under the model, tied to the ground by a faint thread.
           const h = Math.max(0.3, v.model.position.y - 0.1);
@@ -1530,10 +1535,6 @@ export class EntityRenderer {
           (thread.material as MeshBasicMaterial).opacity = 0.25 * (v.ring.userData.core as MeshBasicMaterial).opacity;
           (v.ring.userData.spot as Mesh).position.y = 0.06 - h;
         } else {
-          // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to strike.
-          const [ox, oz] = this.shift(e.id);
-          v.ring.position.x = ox;
-          v.ring.position.z = oz;
           this.drape(v.ring, x + ox, z + oz, v.root.position.y);
         }
       }

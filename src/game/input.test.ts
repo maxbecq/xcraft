@@ -1,4 +1,6 @@
-import { Group, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Vector2 } from 'three';
+import { Bone, Box3, Group, Mesh, BoxGeometry, MeshBasicMaterial, OrthographicCamera, Raycaster, Skeleton, SkinnedMesh, Vector2, Vector3 } from 'three';
+import { createMap } from '../map';
+import { FP } from '../sim/fixed';
 import { describe, expect, it, vi } from 'vitest';
 import type { Entity } from '../sim/world';
 import { Input } from './input';
@@ -116,9 +118,9 @@ describe('a god under the cursor', () => {
       caughtAt: () => undefined,
       godZone: () => (zone ? { x0: -1, y0: -1, x1: 1, y1: 1 } : { x0: 10, y0: 10, x1: 20, y1: 20 }),
     });
-    const at = (x: number, y: number) => {
+    const at = (x: number, y: number, aim = false) => {
       input.ndc = () => new Vector2(x / 5, y / 5);
-      return input.entityAt(0, 0);
+      return input.entityAt(0, 0, false, aim);
     };
     return { box, at, god, dwarf, temple };
   };
@@ -160,5 +162,80 @@ describe('a dragged box', () => {
 
   it('for a spectator takes every side\'s units, not neutrals', () => {
     expect(boxing(true)).toEqual([1, 2]);
+  });
+});
+
+describe('an order on a god (QA 0.9.225, M2)', () => {
+  it('takes it by its whole figure, its head as much as its feet', async () => {
+    const { godPick, silhouette } = await import('../render/models');
+    const god = { id: 7, def: { kind: 'unit' } } as unknown as Entity;
+    const temple = { id: 9, def: { kind: 'building' } } as unknown as Entity;
+    const body = new Group();
+    body.add(new Mesh(new BoxGeometry(1, 3, 1).translate(0, 1.5, 0), new MeshBasicMaterial({ name: 'gold' })));
+    const root = new Group();
+    root.userData.id = 7;
+    root.add(body);
+    godPick(body, silhouette(body));
+    const t = new Group();
+    t.userData.id = 9;
+    t.add(new Mesh(new BoxGeometry(8, 8, 1).translate(0, 0, -5), new MeshBasicMaterial()));
+    for (const r of [root, t]) r.updateMatrixWorld(true);
+    const camera = new OrthographicCamera(-5, 5, 5, -5, 0.1, 100);
+    camera.position.set(0, 0, 10);
+    camera.updateMatrixWorld(true);
+    const input = bare({
+      raycaster: new Raycaster(),
+      hooks: { camera: () => camera, roots: () => [root, t] },
+      world: { entities: new Map([[7, god], [9, temple]]) },
+      map: { width: 8 },
+      sees: () => true,
+      caughtAt: () => undefined,
+      godZone: () => ({ x0: 10, y0: 10, x1: 20, y1: 20 }), // the cursor off its feet
+    });
+    input.ndc = () => new Vector2(0, 2.5 / 5);
+    expect(input.entityAt(0, 0, false, true)).toBe(god);
+    expect(input.entityAt(0, 0)).toBe(temple); // a left click to select still goes through to the building
+  });
+});
+
+describe("a god's catch zone follows its body drawn off its place (QA 0.9.225, M1)", () => {
+  it('moves by the shift, as its ring does', () => {
+    vi.stubGlobal('window', { innerWidth: 1000, innerHeight: 1000 });
+    try {
+      const camera = new OrthographicCamera(-50, 50, 50, -50, 0.1, 1000);
+      camera.position.set(30, 100, 30);
+      camera.lookAt(30, 0, 30);
+      camera.updateMatrixWorld(true);
+      const gaia = { id: 7, type: 'gaia', x: 30 * FP, y: 30 * FP, radius: 2 * FP, def: { kind: 'unit' } } as unknown as Entity;
+      const zone = (shift: [number, number]) =>
+        bare({ map: createMap(), hooks: { camera: () => camera, shift: () => shift } }).godZone(gaia) as { x0: number; x1: number };
+      const still = zone([0, 0]);
+      const moved = zone([2, 0]);
+      expect(moved.x0 - still.x0).toBeCloseTo(20); // 2 tiles, 10 px a tile
+      expect(moved.x1 - still.x1).toBeCloseTo(20);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('the catch box of a rigged unit whose skeleton is detached (QA 0.9.225, G1)', () => {
+  it('stands on the unit, not at the map corner', () => {
+    const bone = new Bone();
+    const tip = new Bone();
+    tip.position.set(0, 2, 0);
+    bone.add(tip);
+    const skin = new SkinnedMesh(new BoxGeometry(1, 2, 1), new MeshBasicMaterial());
+    skin.bind(new Skeleton([bone, tip]));
+    skin.bindMode = 'detached';
+    const root = new Group();
+    root.position.set(14, 0, 28);
+    root.add(skin);
+    root.updateMatrixWorld(true);
+    bone.updateMatrixWorld(true);
+    const box = bare({}).modelBox(root) as Box3;
+    const c = box.getCenter(new Vector3());
+    expect(c.x).toBeCloseTo(14);
+    expect(c.z).toBeCloseTo(28);
   });
 });

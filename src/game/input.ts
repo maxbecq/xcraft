@@ -245,7 +245,7 @@ export class Input {
         return;
       }
       const ground = this.groundAt(e.clientX, e.clientY);
-      if (this.hooks.click?.(e.button, ground, e.shiftKey, this.entityAt(e.clientX, e.clientY))) return;
+      if (this.hooks.click?.(e.button, ground, e.shiftKey, this.entityAt(e.clientX, e.clientY, false, true))) return;
       if (e.button === 2 && !this.own().length) {
         // Right button with none of ours selected (no order to give): it grabs and drags the map instead.
         this.grab = { x: e.clientX, y: e.clientY };
@@ -261,7 +261,7 @@ export class Input {
         this.pressPicked = !!hit;
         if (hit) this.pick(hit, e.ctrlKey || e.metaKey, false);
       } else if (e.button === 2 && ground) {
-        this.orderAt(ground.x, ground.z, this.entityAt(e.clientX, e.clientY, this.harvesting()), e.shiftKey);
+        this.orderAt(ground.x, ground.z, this.entityAt(e.clientX, e.clientY, this.harvesting(), true), e.shiftKey);
         this.orderedAt = performance.now();
       }
     });
@@ -502,7 +502,7 @@ export class Input {
     const target = this.entityAt(x, y);
     const now = performance.now();
     this.tappedAt = now;
-    if (this.hooks.click?.(0, ground, false, target)) return;
+    if (this.hooks.click?.(0, ground, false, this.entityAt(x, y, false, true))) return;
     // Our site left half built, tapped with a worker selected: it goes back to finish it (as a right click does).
     if (target && target.owner === this.player && target.buildLeft > 0 && ground && this.own().some((e) => (e.def as UnitDef).worker)) {
       this.orderAt(ground.x, ground.z, target);
@@ -530,7 +530,7 @@ export class Input {
     }
     // Buildings alone: a tap elsewhere lets go of them (their rally point takes a long press).
     if (this.own().length && ground && !this.own().every((e) => e.def.kind === 'building')) {
-      this.orderAt(ground.x, ground.z, this.harvesting() ? this.entityAt(x, y, true) : target);
+      this.orderAt(ground.x, ground.z, this.entityAt(x, y, this.harvesting(), true));
       return;
     }
     this.selected.clear();
@@ -736,7 +736,8 @@ export class Input {
     const pick = () => {
       this.hoverQueued = false;
       this.lastHoverPick = performance.now();
-      const e = this.dragStart || this.grab ? undefined : this.entityAt(this.hoverAt.x, this.hoverAt.y);
+      // With ours selected, the cursor shows what an order would take (a god by its whole figure).
+      const e = this.dragStart || this.grab ? undefined : this.entityAt(this.hoverAt.x, this.hoverAt.y, false, this.own().length > 0);
       this.hovered = e;
       // Ours green, an enemy's red, a neutral's yellow, an ally's cyan, or the colour-blind palette's (access.ts).
       const color = !e ? '' : css(palette()[roleOf(e.owner, this.player, (a, b) => this.world.hostile(a, b))]);
@@ -805,8 +806,9 @@ export class Input {
    * it; see pickAt). A unit or a resource the ray meets (its very model) wins. Else units and resources are
    * ranked together by how near their drawn outline is to the cursor, each caught a little outside it (resources more
    * generously): see nearestCatch. Only then the building the ray hits, else the closest resource's middle.
+   * `aim`: for an order on a target, a god is taken by its whole figure, not by its feet only (see pickAt).
    */
-  private entityAt(x: number, y: number, harvest = false): Entity | undefined {
+  private entityAt(x: number, y: number, harvest = false, aim = false): Entity | undefined {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
     const hits: { e: Entity; seen: boolean; xray: boolean; proxy: boolean }[] = [];
     for (const hit of this.raycaster.intersectObjects(this.hooks.roots(), true)) {
@@ -819,13 +821,13 @@ export class Input {
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
       // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it.
-      if (hit.object.userData.proxy && !inEllipse(x, y, this.godZone(e))) continue;
+      if (hit.object.userData.proxy && !aim && !inEllipse(x, y, this.godZone(e))) continue;
       hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy: !!hit.object.userData.proxy });
     }
     const occupant = this.wellOccupants();
     // No resource caught off its stones (a well's veins and glow, the ground round a field): see caughtAt.
     const zone = (only?: 'unit' | 'resource' | 'mortal') => () => this.caughtAt(x, y, occupant, only);
-    return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, zone('mortal'));
+    return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, zone('mortal'), aim);
   }
 
   /** Workers among ours: an order on a resource the ray meets is theirs to harvest, never a worker crowding it. */
@@ -876,7 +878,8 @@ export class Input {
       const r = box ? this.rectOf(box) : { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
-    return nearestCatch(x, y, catches);
+    // A god last: a unit caught by its margin round the cursor wins over a god's feet (QA 0.9.225, low 2).
+    return nearestCatch(x, y, catches.filter((c) => !god(c.e))) ?? nearestCatch(x, y, catches.filter((c) => god(c.e)));
   }
 
   /**
@@ -884,8 +887,10 @@ export class Input {
    * of its body above (the user, 04/12: the Esprits in Gaïa's circle could not be clicked); see inEllipse.
    */
   private godZone(e: Entity): Catch['r'] {
-    const x = e.x / FP;
-    const z = e.y / FP;
+    // Where its body is drawn (shift: Gaïa trailing it, Thor standing back to strike), as screenOf (QA 0.9.225, M1).
+    const [ox, oz] = this.hooks.shift?.(e.id) ?? [0, 0];
+    const x = e.x / FP + ox;
+    const z = e.y / FP + oz;
     const camera = this.hooks.camera();
     const v = new Vector3();
     const project = (px: number, py: number, pz: number) => {
@@ -904,7 +909,10 @@ export class Input {
       const skin = o as SkinnedMesh;
       if (skin.isSkinnedMesh) {
         // Its geometry's box is the rest pose; the bones are where the animation has put it.
-        for (const b of skin.skeleton.bones) box.expandByPoint(b.getWorldPosition(v));
+        // A detached skeleton (the Dieux's godrig) has its bones out of the scene, in the mesh's own frame: brought
+        // into the world by the mesh's matrix, or its box sat at the map's corner (QA 0.9.225, G1).
+        const detached = skin.bindMode === 'detached';
+        for (const b of skin.skeleton.bones) box.expandByPoint(detached ? b.getWorldPosition(v).applyMatrix4(skin.matrixWorld) : b.getWorldPosition(v));
         const pad = BONE_PAD * root.scale.x;
         if (!box.isEmpty()) box.expandByVector(v.set(pad, pad, pad));
       } else if ((o as Mesh).isMesh && ([] as { visible: boolean }[]).concat((o as Mesh).material).every((m) => m.visible)) {
