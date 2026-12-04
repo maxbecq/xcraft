@@ -534,18 +534,22 @@ function siteSize(type: string): Vector3 {
  * that one side, so they are not turned to the map's centre. */
 const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
 
-/** How far a drifting body may trail its place (tiles); past DRIFT_SNAP (a recall, a teleport) it is there at once. */
+/** How far a drifting body's spring may trail its place (tiles); past DRIFT_SNAP (a recall, a teleport) it is there at once. */
 const DRIFT_MAX = 0.6;
 const DRIFT_SNAP = 3;
+/** A weighty body leans this much (radians) for each tile a second its spring's pace is off the sim's, at most DRIFT_LEAN_MAX. */
+const DRIFT_LEAN = 0.06;
+const DRIFT_LEAN_MAX = 0.14;
 /**
- * A body with weight (RigSpec.inertia): its model trails the sim's place on a critically damped spring of rate `w`,
- * so it gathers speed as it sets off and slows to a halt without overshoot. Render only: the entity, its ring and its
- * picking stay where the sim puts it.
+ * A body with weight (RigSpec.inertia): a critically damped spring of rate `w` follows the sim's place, and the body
+ * leans by how far the spring's pace falls behind or runs ahead of the sim's, its top trailing: back as it sets off,
+ * forward as it halts, out through its turns. Render only, and the model stays on its place: it trailed it once, and
+ * its ring and bars, on the sim's place, ran ahead of it (Gaïa, the user 04/12).
  */
 function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
   const { x, z } = v.root.position;
   const d = (v.drift ??= { x, z, vx: 0, vz: 0, px: x, pz: z });
-  if (Math.hypot(d.x - x, d.z - z) > DRIFT_SNAP) Object.assign(d, { x, z, vx: 0, vz: 0 });
+  if (Math.hypot(d.x - x, d.z - z) > DRIFT_SNAP) Object.assign(d, { x, z, vx: 0, vz: 0, px: x, pz: z });
   for (let left = Math.min(dt, 0.25); left > 0; left -= 0.02) {
     const h = Math.min(left, 0.02);
     d.vx += (w * w * (x - d.x) - 2 * w * d.vx) * h;
@@ -553,21 +557,31 @@ function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
     d.x += d.vx * h;
     d.z += d.vz * h;
   }
-  let ox = d.x - x;
-  let oz = d.z - z;
-  const far = Math.hypot(ox, oz);
+  const [sx, sz] = dt > 0 ? [(x - d.px) / dt, (z - d.pz) / dt] : [d.vx, d.vz];
+  const far = Math.hypot(d.x - x, d.z - z);
   if (far > most) {
-    ox *= most / far;
-    oz *= most / far;
-    d.x = x + ox;
-    d.z = z + oz;
+    d.x = x + ((d.x - x) * most) / far;
+    d.z = z + ((d.z - z) * most) / far;
     // Held at its furthest, it goes the sim's pace: no speed stored up to overshoot when it stops.
-    if (dt > 0) [d.vx, d.vz] = [(x - d.px) / dt, (z - d.pz) / dt];
+    [d.vx, d.vz] = [sx, sz];
   }
   d.px = x;
   d.pz = z;
-  v.model.position.x = ox;
-  v.model.position.z = oz;
+  // The spring's pace against the sim's, in the body's own frame (it faces +z turned by its heading).
+  const rx = d.vx - sx;
+  const rz = d.vz - sz;
+  const sin = Math.sin(v.heading);
+  const cos = Math.cos(v.heading);
+  const lean = (a: number) => Math.max(-DRIFT_LEAN_MAX, Math.min(DRIFT_LEAN_MAX, a * DRIFT_LEAN));
+  const pitch = lean(rx * sin + rz * cos);
+  const roll = -lean(rx * cos - rz * sin);
+  // A body on a skirt rooted to the ground (Gaïa) leans from the waist: its bust trails, its hem stays put.
+  if (v.rig?.spec.rooted) v.rig.lean = [pitch, roll];
+  else {
+    v.model.rotation.order = 'YXZ';
+    v.model.rotation.x = pitch;
+    v.model.rotation.z = roll;
+  }
 }
 
 const PART = new Box3();
@@ -2237,8 +2251,7 @@ export class EntityRenderer {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (e.type === 'gaia') {
-        // under her body, which trails her place (drift)
-        this.grass.sow(e.id, v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, v.heading, v.rig.scale, v.rig.walk, t);
+        this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
       }
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
