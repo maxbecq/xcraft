@@ -108,6 +108,11 @@ export interface RigSpec {
    * place trailing the sim's on a damped spring this stiff (units.ts drift), its sway growing with its speed.
    */
   inertia?: number;
+  /**
+   * float: a skirt that rests on the ground (Gaïa's forest, 03/12): it never dips nor tilts, so its edge stays on the
+   * ground; only the body above the waist breathes and leans into its way.
+   */
+  rooted?: boolean;
 }
 
 /**
@@ -135,7 +140,10 @@ export const RIGS: Record<string, RigSpec> = {
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   osiris: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   frigg: { kind: 'float', hip: 1.2, arms: [0.48, 2.25] },
-  gaia: { kind: 'float', hip: 1.0, arms: [0.55, 1.9] },
+  // Gaïa X-D (Meshy t2.5, tools/meshy/gaia-xd.py, 03/12), 3.5 high, 0.85 of Thor: shoulders at 2.8, arms apart from the
+  // torso past |x| 0.38; her hands hang low beside the bell, so the arms are cut above it (hip 2.0) and only their upper
+  // part sways.
+  gaia: { kind: 'float', hip: 2.0, arms: [0.38, 2.8], armBack: -0.15, rooted: true },
   // Their troops.
   // The marble and gold Nain (2026-11-29, recherches-visuelles/dieux/concepts/nain-marbre): shield on arm 0 (+x),
   // hammer on arm 1.
@@ -682,6 +690,20 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         ease(a, 'z', (i ? 1 : -1) * s.armsIn! * k, 10);
       });
     } else r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
+    return;
+  }
+  if (s.kind === 'float' && s.rooted) {
+    lift(hips, r.rest[0], 0);
+    ease(hips, 'x', 0, 6);
+    ease(hips, 'z', 0, 6);
+    ease(r.legs[0], 'x', 0, 4);
+    ease(r.legs[0], 'z', 0, 4);
+    ease(torso, 'x', 0.12 * k + breathe * 0.02, 6);
+    ease(torso, 'z', bank * k * 0.5 + Math.sin(t * 1.1 + r.seed) * 0.02, 6);
+    r.arms.forEach((a, i) => {
+      ease(a, 'x', 0.2 * k + Math.sin(t * 2 + r.seed + i * 1.4) * 0.08 + (fighting ? -0.4 : 0), 5);
+      ease(a, 'z', (i ? -1 : 1) * (0.06 + Math.sin(t * 1.3 + i) * 0.03), 5);
+    });
     return;
   }
   if (s.kind === 'float') {

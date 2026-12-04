@@ -1,3 +1,4 @@
+import { GaiaGrass } from './grass';
 import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, Sprite, SpriteMaterial, CanvasTexture,
@@ -549,9 +550,12 @@ export class EntityRenderer {
 
   /** Every view's contact discs, one draw. */
   private readonly contacts: ContactShadows;
+  /** The ivy Gaïa leaves on the ground as she walks, one pool for all. */
+  private readonly grass: GaiaGrass;
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
+    this.grass = new GaiaGrass(scene, (x, z) => heightAt(map, x, z));
   }
 
   /** A view gone for good: what it allocated for itself (not what it shares with the models) is freed. */
@@ -690,6 +694,7 @@ export class EntityRenderer {
     }
     this.views.clear();
     this.contacts.dispose();
+    this.grass.dispose();
   }
 
   /**
@@ -954,6 +959,7 @@ export class EntityRenderer {
     veinTime.value = now / 1000;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    this.grass.update(now / 1000);
     this.syncRallyFlags(world, selected, player, now);
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
@@ -1218,9 +1224,10 @@ export class EntityRenderer {
       if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash) {
         const saved: [Mesh, Material | Material[]][] = [];
         v.model.traverse((o) => {
-          // Only what is drawn: not the hidden boxes some models carry (a Z machine's material.visible = false hull).
+          // Only what is drawn: not the hidden boxes some models carry (a Z machine's material.visible = false hull), nor
+          // leaf cards (alpha-tested), which the flash's plain white would turn to squares.
           const mats = ([] as Material[]).concat(o instanceof Mesh ? o.material : []);
-          if (o instanceof Mesh && o.visible && mats.every((m) => m.visible && !m.transparent)) {
+          if (o instanceof Mesh && o.visible && mats.every((m) => m.visible && !m.transparent && !m.alphaTest)) {
             saved.push([o, o.material]);
             o.material = Array.isArray(o.material) ? o.material.map(hitTint) : hitTint(o.material);
           }
@@ -2028,6 +2035,9 @@ export class EntityRenderer {
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+      if (e.type === 'gaia') {
+        this.grass.sow(e.id, v.root.position.x, v.root.position.z, v.heading, v.rig.scale, v.rig.walk, t);
+      }
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
       // frame). Only where: it stays level on the skull, as the bone's lean stood it on end when the Roi walked or struck.

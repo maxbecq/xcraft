@@ -1,5 +1,6 @@
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, plantedLeaves } from './leaves';
+import { gaiaDress } from './gaia';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
@@ -375,14 +376,15 @@ const BLENDER_LOOK = new Set(['branchemob']);
  * not a dark hole (the Immortel, the user, 03/12). */
 const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
+// Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
-const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie']);
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
 // 2026-12-03; with no rim, no line and no veil left, the room's reflections and the bloom alone showing nothing).
-const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain']);
+const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain', 'gaia']);
 /** Models that keep their own paint, with no team colour: the Assimilateur's tank is painted its living green, and its
  * blue windows and lens stay blue (a fixed green over every blue part turned them green too). */
 const OWN_PAINT = new Set(['assimilateur']);
@@ -571,6 +573,30 @@ float vatNoise(vec3 p) {
  * slowly, each egg its own pace; and a dark shape drifting inside that shows only now and then, a few seconds at a time.
  */
 const EGG_R = 0.36, EGG_Y = -0.32;
+/**
+ * Gaïa's pale robe and body seen as if lit through (the user 03/12: "la partie blanche translucide"): where the texture
+ * is pale, above her forest, a share of its own colour given back as light, more towards the outline, and the sun's
+ * shading softened; with the halo round it (gaia.ts) it reads as a veil with light in it.
+ */
+function paleGlow(m: MeshStandardMaterial): void {
+  if (m.userData.pale) return;
+  m.userData.pale = true;
+  const compile = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    compile.call(m, shader, r);
+    shader.vertexShader = `varying float vPaleY;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vPaleY = position.y;`);
+    shader.fragmentShader = `varying float vPaleY;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      float paleMax = max(paint.r, max(paint.g, paint.b));
+      float pale = smoothstep(0.28, 0.42, paleMax) * smoothstep(0.4, 0.55, min(paint.r, min(paint.g, paint.b)) / max(paleMax, 1e-3)) * smoothstep(1.0, 1.3, vPaleY);
+      float paleRim = 1.0 - abs(dot(normalize(vNormal), vec3(0.0, 0.0, 1.0)));
+      totalEmissiveRadiance += paint * vec3(0.92, 1.0, 0.9) * pale * (0.16 + 0.42 * paleRim * paleRim);
+      diffuseColor.rgb *= 1.0 - 0.18 * pale;`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `pale-${key()}`;
+}
+
 function eggGlow(m: MeshStandardMaterial): void {
   if (m.userData.eggs) return;
   m.userData.eggs = true;
@@ -1408,6 +1434,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
+            if (type === 'gaia' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(paleGlow);
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
@@ -1425,12 +1452,13 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           }
           if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
-          else if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
+          if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
           if (type === 'asgaard') portalVortex(gltf.scene);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           if (type === 'branche') plantedLeaves(gltf.scene); // after fableLights, which would light its leaves
+          if (type === 'gaia') gaiaDress(gltf.scene);
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
           holder.add(gltf.scene);

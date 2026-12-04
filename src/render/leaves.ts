@@ -59,12 +59,14 @@ function leafAtlas(): CanvasTexture {
   return t;
 }
 
-let material: MeshLambertMaterial | undefined;
-function leafMaterial(): MeshLambertMaterial {
-  if (material) return material;
+const MATERIALS = new Map<string, MeshLambertMaterial>();
+/** The tree's leaves. */
+function leafMaterial(name = 'yggleaves'): MeshLambertMaterial {
+  const had = MATERIALS.get(name);
+  if (had) return had;
   // Lambert: no sheen at grazing angles, which turned the crown's sunlit side a pale grey.
   const m = new MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
-  m.name = 'yggleaves';
+  m.name = name;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.veinTime = veinTime;
     shader.vertexShader = `uniform float veinTime;\nattribute float aPhase;\nattribute float aInner;\nvarying float vInner;\nvarying float vPhase;\n${shader.vertexShader}`.replace(
@@ -92,11 +94,12 @@ function leafMaterial(): MeshLambertMaterial {
       totalEmissiveRadiance += diffuseColor.rgb * (0.1 + 0.35 * vInner);`,
     );
   };
-  m.customProgramCacheKey = () => 'yggleaves';
-  return (material = m);
+  m.customProgramCacheKey = () => name;
+  MATERIALS.set(name, m);
+  return m;
 }
 
-interface Clump { c: Vector3; r: number; tint: Color }
+export interface Clump { c: Vector3; r: number; tint: Color }
 
 /**
  * Takes the round clumps out of `meshes` (parts made of welded triangles whose box is roughly as deep as it is wide,
@@ -157,8 +160,8 @@ export function takeClumps(scene: Object3D, meshes: Mesh[], tint: (m: Mesh) => C
   return out;
 }
 
-/** The cards: per clump three upright planes crossed round it and one lying nearly flat on top. */
-function cards(clumps: Clump[], floor: number, glow: Color): Mesh {
+/** The cards: per clump three upright planes crossed round it and one lying nearly flat on top; `pollen`, the sparkles under them. */
+export function cards(clumps: Clump[], floor: number, glow: Color, pollen = true): Mesh {
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [];
   const mid = clumps.reduce((s, k) => s.add(k.c), new Vector3()).divideScalar(clumps.length);
   const reach = Math.max(...clumps.map((k) => k.c.distanceTo(mid) + k.r));
@@ -211,7 +214,7 @@ function cards(clumps: Clump[], floor: number, glow: Color): Mesh {
   mesh.castShadow = true;
   mesh.receiveShadow = false;
   mesh.userData.noAo = true;
-  mesh.add(sparkles(clumps, mid, floor, glow));
+  if (pollen) mesh.add(sparkles(clumps, mid, floor, glow));
   return mesh;
 }
 
