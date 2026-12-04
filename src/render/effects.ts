@@ -1997,7 +1997,7 @@ export class Effects {
    * A god dying (the user, 04/12: a light exploding inwards, ~1.5 s), at its chest `at`, `h` tall; its body freezes,
    * turns white-gold and dissolves from its edges in (render/units.ts toLight). Rays and motes of light rush in from
    * all round to its chest, a core swells there, then shrinks to one very bright spark that hangs a moment
-   * (GOD_SPARK_S), and goes out at once: a small shock wave over the ground and a burnt mark that fades.
+   * (GOD_SPARK_S), and goes out at once in a last flick of light.
    */
   godFall(at: Vector3, h: number): void {
     this.falls.push({ at, h, age: 0, ray: 0.1 });
@@ -2048,17 +2048,9 @@ export class Effects {
         return true;
       }
       if (!f.done) {
-        // Out, all at once: a last flick of light, a ring running over the ground, a burnt mark.
+        // Out, all at once: a last flick of light, nothing on the ground (the user, 04/12: no impact there).
         f.done = true;
         this.spawn(this.tex.glow, 0xfff2d0, at, new Vector3(), 0.12, 2.2, 0.4, 0.9, 0, true);
-        const ground = at.clone().setY(heightAt(this.map, at.x, at.z) + 0.12);
-        for (let i = 0; i < 32; i++) {
-          const a = (i / 32) * Math.PI * 2;
-          const p = ground.clone().add(new Vector3(Math.cos(a) * 0.3, 0, Math.sin(a) * 0.3));
-          this.spawn(this.tex.glow, 0xffd98a, p, new Vector3(Math.cos(a) * 5, 0.2, Math.sin(a) * 5), 0.35, 0.3, 0.12, 0.9, 0, true);
-          if (i % 2) this.spawn(this.tex.smoke, 0xd8c8a8, p, new Vector3(Math.cos(a) * 2.4, 0.3, Math.sin(a) * 2.4), 0.7, 0.3, 0.9, 0.45, 0, false);
-        }
-        this.decal(ground.setY(ground.y - 0.08), 2.4, 0x1a1208, 6, this.stain);
       }
       return false;
     });

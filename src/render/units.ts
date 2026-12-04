@@ -401,7 +401,7 @@ function toMist(root: Object3D): Material[] {
 
 /** A god's death (the user, 04/12: a light exploding inwards, ~1.5 s): it freezes and whitens to gold over GOD_GOLD_S,
  * then its body dissolves from its edges in to its chest by GOD_GONE_S; render/effects.ts godFall draws the light that
- * gathers there, the spark and the shock wave. */
+ * gathers there, and the spark. */
 const GOD_GOLD_S = 0.22;
 const GOD_GONE_S = 1.0;
 type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; reach: number };
