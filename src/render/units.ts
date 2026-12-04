@@ -269,7 +269,8 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
 // or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
 // Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
-const RING_RADIUS: Record<string, number> = { reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
+// The planted Furieux's socle has a 1.42 radius (its model is scaled up past the Branche's): its ring round it, not under it, clear of it once lowered (RING_LIFT; the user, 04/12).
+const RING_RADIUS: Record<string, number> = { furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -346,6 +347,8 @@ function weaponModule(e: Entity, _world?: World): string {
 
 /** Buildings seated into the ground (how far they sink, in tiles, and their contact shadow's width, by default their
  * footprint): the Z headquarters looked set down on the sand, the slim Tourelle as if it hovered. */
+// Selection rings held lower than the 0.3 of buildings: the planted Furieux's flat socle, its ring round it near the ground (the user, 04/12).
+const RING_LIFT: Record<string, number> = { furieux: 0.05 };
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
@@ -2721,7 +2724,7 @@ export class EntityRenderer {
     const ring = new Group();
     ring.visible = false; // shown by sync, which starts its fade-in clock then (a view made while selected kept a NaN scale)
     // Floats a little above the ground, higher round buildings, so their plinths do not hide it.
-    const lift = e.def.kind === 'building' ? 0.3 : 0.12;
+    const lift = RING_LIFT[e.type] ?? (e.def.kind === 'building' ? 0.3 : 0.12);
     // Flat on the ground (rotation baked in), so its vertices can follow the terrain (see drape).
     // Own copies of the materials: the halo fades and the ring dims after selection (see sync).
     for (const [inner, outer, m, role] of [[r, r + RING_LINE, core, 'core'], [...haloBand(r), halo, 'halo']] as const) {
