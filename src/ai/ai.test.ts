@@ -759,6 +759,25 @@ describe('AI Isdaris blind spots', () => {
     expect(resumed).toBe(true);
     expect(trained).toBe(true);
   });
+
+  it('a Dieux god left idle alone mid-map joins the nearest soldiers, not one with an enemy by it (backlog 178)', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const [cx, cy] = [(w.map.width / 2) * FP, (w.map.height / 2) * FP];
+    const thor = w.spawn('thor', 0, cx, cy);
+    const nain = w.spawn('nain', 0, cx - 20 * FP, cy);
+    w.tick = thinkTick(10);
+    const ai = new AI(w, 0);
+    const moved = (cmds: Command[]) => cmds.find((c) => c.kind === 'move' && c.ids.includes(thor.id)) as { x: number; y: number } | undefined;
+    const to = moved(ai.think());
+    expect(to && Math.hypot(to.x - nain.x, to.y - nain.y)).toBe(0);
+    // An enemy soldier by it: not sent to the soldiers
+    w.spawn('legionnaire', 1, cx + 5 * FP, cy);
+    for (let t = 0; t < 20; t++) w.step([]);
+    w.tick = thinkTick(11);
+    // (another rule may pull it back to the rally point, outmatched: not this one, towards the Nain)
+    const again = moved(ai.think());
+    expect(again && again.x === nain.x && again.y === nain.y).toBeFalsy();
+  });
 });
 
 
