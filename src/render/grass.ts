@@ -1,21 +1,23 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, type Scene, Vector3 } from 'three';
 
 /**
- * The ivy Gaïa leaves on the ground as she walks (the user 03/12: ivy, not grass, growing on the ground in her wake).
- * Patches of ivy creep out from under her hem: runners spread flat over the ground, their lobed leaves unfold along
- * them; the patch stays a while behind her, then dries brown and draws back into the ground: no lasting trace.
+ * The ivy Gaïa leaves on the ground as she walks (the user 03/12: ivy, not grass, growing on the ground in her wake;
+ * 04/12: a thinner trail, gone sooner and more gradually, the same ivy as on her robe). Patches of ivy creep out from
+ * under her hem: runners spread flat over the ground, their lobed leaves unfold along them, pale veins and now and
+ * then a small gold flower as on her robe; the patch stays a short while behind her, then dries brown and draws back
+ * into the ground little by little: no lasting trace.
  * Render only, one pool of patches for every Gaïa (reused oldest first), one draw.
  */
 const POOL = 400;
 /** A patch's life (s): creeping out, staying, drying back into the ground. */
-const RISE = 0.7, STAND = 2.6, WITHER = 1.4;
+const RISE = 0.6, STAND = 0.9, WITHER = 1.8;
 /** Model units: how far ahead of her centre a patch starts (under her), how wide the band is each side, how far apart patches are. */
-const AHEAD = 0, HALF = 1.5, STEP = 0.3, PER = 5;
+const AHEAD = 0, HALF = 0.7, STEP = 0.3, PER = 3;
 /** A patch's spread, model units. */
-const SIZE = 0.7;
+const SIZE = 0.5;
 
 // under full sun on the flat ground, the leaves' own greens came out lime (03/12): dimmed as a whole
-const GREEN = new Color(0.55, 0.55, 0.55), DRY = new Color(0x5a4426);
+const GREEN = new Color(0.6, 0.6, 0.6), DRY = new Color(0x5a4426);
 
 /** An ivy leaf's outline: five rounded lobes, a notch at the stalk; radius at angle `a` off the leaf's axis. */
 const lobes = (a: number) => (0.72 + 0.28 * Math.cos(5 * a)) * (1 - 0.45 * Math.exp(-((Math.abs(a) - Math.PI) ** 2) / 0.12));
@@ -25,8 +27,9 @@ function tuftGeometry(): BufferGeometry {
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const stem = new Color(0x5a5a28);
-  // Ivy greens: deep, glossy, a few younger and lighter leaves at the runners' tips.
-  const greens = [0x2f6424, 0x3a6e2a, 0x26561e, 0x447a30, 0x336a28].map((c) => new Color(c)), young = new Color(0x6e9e40);
+  // Ivy greens, those of her robe's ivy: deep to fresh, younger and lighter leaves at the runners' tips; pale veins.
+  const greens = [0x2f6a22, 0x3d7e2a, 0x2a5e1e, 0x4a8a30, 0x36722a].map((c) => new Color(c)), young = new Color(0x7aae44);
+  const vein = new Color(0xb8d27c), petal = new Color(0xf2dc96), pistil = new Color(0xd8a033);
   const tri = (a: number[], b: number[], c: number[], ca: Color, cb: Color, cc: Color) => {
     pos.push(...a, ...b, ...c);
     col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
@@ -45,10 +48,29 @@ function tuftGeometry(): BufferGeometry {
       const a0 = -Math.PI + (k / n) * 2 * Math.PI, a1 = -Math.PI + ((k + 1) / n) * 2 * Math.PI;
       tri([cx, y0 + 0.012, cz], pt(a1), pt(a0), heart, rim, rim); // facing up: lit from above
     }
+    // The midrib and two side veins, from the heart out to the lobes, just above the leaf.
+    for (const a of [0, 1.25, -1.25]) {
+      const e = pt(a), r = lobes(a) * size * 0.75 * 0.8, w = size * (a ? 0.025 : 0.04);
+      const ex = cx + (e[0] - cx) * 0.8, ez = cz + (e[2] - cz) * 0.8, ey = y0 + 0.016 + Math.max(0, Math.cos(a) * r) * 0.18;
+      const sx = -Math.sin(dir + a) * w, sz = Math.cos(dir + a) * w;
+      tri([cx - sx, y0 + 0.016, cz - sz], [ex, ey, ez], [cx + sx, y0 + 0.016, cz + sz], vein, vein, vein);
+    }
+  };
+  // A small gold flower lying on the leaves: five petals round a darker heart.
+  const flower = (x: number, z: number, size: number) => {
+    const y = 0.05;
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * Math.PI * 2 + rnd(), d = 0.45;
+      const tip = [x + Math.cos(a) * size, y, z + Math.sin(a) * size];
+      const l = [x + Math.cos(a - d) * size * 0.45, y, z + Math.sin(a - d) * size * 0.45];
+      const r = [x + Math.cos(a + d) * size * 0.45, y, z + Math.sin(a + d) * size * 0.45];
+      tri([x, y + 0.004, z], r, tip, pistil, petal, petal);
+      tri([x, y + 0.004, z], tip, l, pistil, petal, petal);
+    }
   };
   // Runners from the patch's heart, curving over the ground, leaves on alternate sides, smaller towards the tip.
-  for (let i = 0; i < 6; i++) {
-    let a = (i / 6) * Math.PI * 2 + rnd() * 0.6, x = (rnd() - 0.5) * 0.08, z = (rnd() - 0.5) * 0.08;
+  for (let i = 0; i < 5; i++) {
+    let a = (i / 5) * Math.PI * 2 + rnd() * 0.6, x = (rnd() - 0.5) * 0.08, z = (rnd() - 0.5) * 0.08;
     const len = 0.3 + rnd() * 0.25, bend = (rnd() - 0.5) * 3, steps = 7;
     for (let k = 0; k < steps; k++) {
       const seg = len / steps, nx = x + Math.cos(a) * seg, nz = z + Math.sin(a) * seg, w = 0.007, sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
@@ -61,6 +83,7 @@ function tuftGeometry(): BufferGeometry {
       z = nz;
       a += (bend / steps) * (0.6 + rnd() * 0.8);
     }
+    if (i % 2 === 0) flower(x, z, 0.05 + rnd() * 0.02);
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
@@ -147,15 +170,15 @@ export class GaiaGrass {
         continue;
       }
       alive++;
-      // Creeps out from its heart, eased; drying, it shrinks back and sinks.
+      // Creeps out from its heart, eased; drying, it browns first, then shrinks back and sinks, smoothly to nothing.
       const up = age < 0 ? 0 : age < RISE ? 1 - (1 - age / RISE) ** 3 : 1;
-      const w = Math.max(0, (age - RISE - STAND) / WITHER);
-      const spread = up * (1 - 0.5 * w * w);
+      const w0 = Math.min(1, Math.max(0, (age - RISE - STAND) / WITHER)), w = w0 * w0 * (3 - 2 * w0);
+      const spread = up * (1 - w);
       Q.setFromAxisAngle(UP, f.yaw);
       P.set(f.x, f.y - 0.03 * f.size * w, f.z);
       S.set(f.size * spread, f.size * Math.max(0.001, up * (1 - w)), f.size * spread);
       this.mesh.setMatrixAt(i, M.compose(P, Q, S));
-      this.mesh.setColorAt(i, C.copy(GREEN).lerp(DRY, Math.min(1, w * 1.6)));
+      this.mesh.setColorAt(i, C.copy(GREEN).lerp(DRY, Math.min(1, w0 * 1.8)));
     }
     this.alive = alive;
     this.mesh.visible = alive > 0;
