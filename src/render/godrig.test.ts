@@ -81,3 +81,46 @@ describe('the Nain walking (godrig)', () => {
     for (const [type, spec] of Object.entries(RIGS)) if (type !== 'nain') expect(spec.armsIn).toBeUndefined();
   });
 });
+
+describe('the uprooted Yggdrasill crawling (godrig)', () => {
+  it('keeps a root on the ground where it gripped, as a foot (the user, 04/12)', () => {
+    const spec = RIGS.branchemob;
+    const root = new Object3D();
+    const hips = new Object3D();
+    hips.position.y = spec.hip;
+    root.add(hips);
+    const tents = [0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const a = (i / 7) * Math.PI * 2;
+      let parent = hips;
+      return [0.1, 0.3, 0.3].map((f) => {
+        const b = new Object3D();
+        b.position.set(Math.cos(a) * f, -0.2, Math.sin(a) * f);
+        parent.add(b);
+        return (parent = b);
+      });
+    });
+    const r: Rig = { spec, root, hips, torso: hips, legs: [], shins: [], arms: [], wings: [], segs: [], tents, rest: [spec.hip, spec.hip], phase: 0, walk: 0, at: undefined, speed: 0, scale: 1, seed: 0 };
+    const dt = 1 / 120;
+    const starts: (Vector3 | undefined)[] = [];
+    let worst = 0;
+    let gripped = 0;
+    for (let i = 0; i * dt < 8; i++) {
+      root.position.z = 1.2 * i * dt;
+      root.updateMatrixWorld(true);
+      stepRig(r, 0, root.position.z, dt, i * dt, true, 0, false);
+      root.updateMatrixWorld(true);
+      if (i * dt < 3) continue; // up to full speed
+      tents.forEach((c, k) => {
+        const tip = c[2].localToWorld(new Vector3(0.3, 0, 0));
+        // on the ground the middle bone curls down (about the root's tangent, negative), in the air it lifts
+        const a = (k / 7) * Math.PI * 2;
+        const q = c[1].quaternion;
+        if (-q.x * Math.sin(a) + q.z * Math.cos(a) >= 0) starts[k] = undefined;
+        else if (!starts[k]) (starts[k] = tip), gripped++;
+        else worst = Math.max(worst, starts[k]!.distanceTo(tip));
+      });
+    }
+    expect(gripped).toBeGreaterThan(14);
+    expect(worst).toBeLessThan(0.03);
+  });
+});

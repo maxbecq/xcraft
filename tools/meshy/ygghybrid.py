@@ -4,7 +4,7 @@ The new parts take their colour from texels of Rodin's own texture (gold from it
 material, one draw.
 Usage: Blender -b --factory-startup -P tools/meshy/ygghybrid.py -- ygg-rodin.glb out.glb [variant]
 variant (the user, 03/12: every Yggdrasill on this golden tree, Mistral boards in xcraft-revues/dieux/esquisses-camp):
-  branche (default, the planted tree as validated), protecteur (thicker trunk, two gold bands, a wider flatter crown
+  branche (default, the planted tree as validated), protecteur (thicker trunk, a wider flatter crown
   ringed by a gold hoop), furieux (trunk twisted and leaning forward, a jagged crown tilted forward, two bare claw
   branches); with "mob" after the name, uprooted: no ring, the tree on thick roots. The planted ones wear the team
   colour on their ring's slate rim (the texture gets a swatch of team blue, which the game's team shader repaints).
@@ -205,8 +205,7 @@ def box(c, sx, sy, sz, tilt, uvs):
 
 if kind == "protecteur":
     gold_uv = light[len(light) // 2:]
-    for zz in (BASE + 0.35, top - 0.45):
-        band(zz, trunk_r(zz + 0.04) * 1.08, 0.09, gold_uv)
+    # no gold bands round the trunk (the user, 04/12)
     # the hoop floating round the crown
     n, m, R, t = 40, 6, 1.3, 0.03
     ring = []

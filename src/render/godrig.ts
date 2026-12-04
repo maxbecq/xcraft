@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Matrix4, Mesh, Object3D, Skeleton, SkinnedMesh, Vector3 } from 'three';
 
 /**
  * The Dieux are drawn as single blocks (one mesh per material, no limbs, no skeleton): they glided over the ground.
@@ -195,14 +195,12 @@ export const RIGS: Record<string, RigSpec> = {
   plesiosaure: { kind: 'fly', hip: 0.1, wings: [0.15, 0.22, 0.8], glide: true },
   jormungandr: { kind: 'serpent', hip: 0.2 },
   // The uprooted Yggdrasills (tools/meshy/ygghybrid.py): the roots below the trunk's foot crawl, the trunk and crown stay.
-  branchemob: { kind: 'roots', hip: 0.75, tentacles: 7 },
-  protecteurmob: { kind: 'roots', hip: 0.75, tentacles: 8 },
-  furieuxmob: { kind: 'roots', hip: 0.75, tentacles: 6 },
+  branchemob: { kind: 'roots', hip: 0.75, stride: 1.2, tentacles: 7 },
+  protecteurmob: { kind: 'roots', hip: 0.75, stride: 1.2, tentacles: 8 },
+  furieuxmob: { kind: 'roots', hip: 0.75, stride: 1.2, tentacles: 6 },
 };
 
 const TANGENT = new Vector3();
-const UP = new Vector3(0, 1, 0);
-const YAW = new Quaternion();
 const smooth = (a: number, b: number, x: number) => {
   const c = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return c * c * (3 - 2 * c);
@@ -838,20 +836,26 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     // An octopus's crawl (the user, 04/12): a wave runs round the trunk; each root in turn lifts, reaches out ahead, comes
     // down and grips, then sweeps back under the trunk, pulling it on. Each bone a little after the one before, so the
     // wave also runs down the root to its tip. At rest the tips stir.
+    // A root on the ground is a foot (the user, 04/12: no sliding): for DUTY of each cycle it slides back under the trunk
+    // by just the ground the trunk covers (the phase runs with the distance), so its tip stays put; then it lifts and
+    // reaches forward again. The whole root moves, its base stretching from the trunk.
+    const DUTY = 0.6;
+    const span = (DUTY * cycle * k) / r.scale;
     r.tents.forEach((chain, i) => {
-      const base = chain[1].position.clone().add(chain[0].position);
-      const a = Math.atan2(base.z, base.x);
+      const rest = (chain[0].userData.rest ??= chain[0].position.clone()) as Vector3;
+      const a = Math.atan2(chain[1].position.z + rest.z, chain[1].position.x + rest.x);
       const axis = TANGENT.set(-Math.sin(a), 0, Math.cos(a));
-      // the sweep: the tip forward (+z) and back, as much as the root lies across the way
-      const yaw = Math.cos(ph - a) * 0.35 * Math.cos(a) * k;
+      const f = ((((ph - a) / (Math.PI * 2)) % 1) + 1) % 1;
+      const swing = f > DUTY ? (f - DUTY) / (1 - DUTY) : 0;
+      // +z ahead: from half a span ahead to half behind on the ground, back ahead in the air
+      chain[0].position.set(rest.x, rest.y, rest.z + span * (swing ? swing - 0.5 : 0.5 - f / DUTY));
+      const lift = Math.sin(Math.PI * swing) * k;
       chain.forEach((bone, j) => {
-        const u = ph - a - j * 0.7;
-        // each bone's angle adds to its parent's: the tip ends up at most about 0.6 rad off the ground
-        const up = Math.max(0, Math.sin(u)) * [0.3, 0.18, 0.12][j] * k;
-        const grip = -Math.max(0, -Math.sin(u)) * [0, 0.1, 0.15][j] * k;
+        // each bone's angle adds to its parent's: the tip ends up at most about 0.6 rad off the ground, curling down to grip
+        const up = lift * [0.3, 0.18, 0.12][j];
+        const grip = swing ? 0 : -[0, 0.06, 0.1][j] * k;
         const stir = Math.sin(t * 1.3 + i * 1.7 + j * 0.8 + r.seed) * 0.05 * (j + 1) * (1 - k);
         bone.quaternion.setFromAxisAngle(axis, up + grip + stir);
-        if (j === 0) bone.quaternion.premultiply(YAW.setFromAxisAngle(UP, yaw));
       });
     });
     return;
