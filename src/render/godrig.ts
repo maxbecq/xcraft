@@ -19,6 +19,9 @@ export interface RigSpec {
   swing?: number;
   /** Arms: hanging beyond |x| > [0], from the shoulder at height [1], up to [2] (a weapon held up; default just above). */
   arms?: [number, number, number?];
+  /** The shoulders' z (model frame, 0 by default): arms cut off whole (`bare`) turn about their own shoulder, not about a
+   * point in front of it, or the raised arm left its shoulder (the Minotaure, behind its chest, 04/12). */
+  armZ?: number;
   /** Arms take nothing behind this z (model frame): a cape hanging past the arms stays with the back. */
   armBack?: number;
   /** How far arms swing, against the legs' swing (default 0.6): less for a long weapon held low. */
@@ -143,7 +146,9 @@ export const RIGS: Record<string, RigSpec> = {
   // user, 0.9.215): strides 1.22, not 1.6, so 23 % more steps at the same speed, each still as long as the ground covered.
   nain: { kind: 'walk', hip: 0.22, blend: 0.06, swing: 0.75, plant: true, reach: 0.75, stance: 0.2, stride: 1.22, armSwing: 0.5, armsIn: 0.36, arms: [0.22, 0.55], props: { bouclier: 0, marteau: 1 }, stocky: true },
   // Longer strides, the torso rolling with them (the user, 03/12).
-  minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.36, 1.3], armSwing: 0.25, props: { hache: 1 }, limb: [0.56, 1.3, -0.27, 0.57, 0.62, -0.17, 0.15], armLow: 1.0, cut: true, cutArm: 0.95 },
+  // Its arms cut off whole (tools/meshy/armsplit.py; the user, 04/12: "des bouts restent collés au corps", holes
+  // where the runtime cut dropped triangles), turning about their shoulders behind the chest.
+  minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.52, 1.32], armZ: -0.25, armSwing: 0.25, props: { hache: 1, brasa: 0, brasb: 1 }, bare: true },
   // The fiche unités v11 models (Meshy t2.5; 03/12), measured on them: the Élémentaires are genies,
   // no legs, their waist at the gold ring, their thick arms hanging beyond the chest.
   // Longer strides, the torso rolling with them (the user, 03/12). Then feet planted (the user, 03/12: they slid, the
@@ -248,7 +253,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const shins = spec.knee ? legs.map((l, i) => node(`shin_${i}`, l, (i ? -1 : 1) * blend, spec.knee!)) : [];
   if (spec.kind === 'float') legs.push(node('leg_0', hips, 0, spec.hip));
   if (spec.kind === 'quad') for (const z of [spec.paws![1], spec.paws![2]]) for (const s of [1, -1]) legs.push(node(`leg_${legs.length}`, hips, s * spec.paws![0], spec.hip, z));
-  const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1])) : [];
+  const arms = spec.arms ? [1, -1].map((s, i) => node(`arm_${i}`, torso, s * spec.arms![0], spec.arms![1], spec.armZ)) : [];
   const wings = spec.wings ? [1, -1].map((s, i) => node(`wing_${i}`, torso, s * spec.wings![0], spec.wings![1])) : [];
   const segs: Object3D[] = [];
   if (spec.kind === 'serpent') {
