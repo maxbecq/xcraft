@@ -14,6 +14,8 @@ const LIFE = 14;
 const HEAVY = 0.6;
 /** Machines on tracks: two notched bands behind them instead of feet (none from a Char Pégase in flight). */
 const TRACKED = new Set(['scarabee', 'pegase']);
+/** Walkers that leave none: Gaïa floats over the ground, her trail is ivy (render/grass.ts; the user 04/12: no print under her). */
+const NONE = new Set(['gaia']);
 /** Where a machine's tracks run, if not about its radius: [middle of each track out from its own, track width, how far
  * behind its own middle the tracks end], world units, measured on its drawn track links once they are first laid
  * round their loop (render/units.ts). */
@@ -128,7 +130,7 @@ export class Footprints {
     let changed = false;
     for (const e of world.entities.values()) {
       const r = e.def.kind === 'unit' ? (e.def as UnitDef).radius : 0;
-      if (r < HEAVY || soars(e) || e.inside || !sees(e)) continue;
+      if (r < HEAVY || soars(e) || e.inside || NONE.has(e.type) || !sees(e)) continue;
       const x = e.x / FP;
       const z = e.y / FP;
       const tracked = TRACKED.has(e.type);

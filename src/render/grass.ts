@@ -2,22 +2,24 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matr
 
 /**
  * The ivy Gaïa leaves on the ground as she walks (the user 03/12: ivy, not grass, growing on the ground in her wake;
- * 04/12: a thinner trail, gone sooner and more gradually, the same ivy as on her robe). Patches of ivy creep out from
- * under her hem: runners spread flat over the ground, their lobed leaves unfold along them, pale veins and now and
- * then a small gold flower as on her robe; the patch stays a short while behind her, then dries brown and draws back
- * into the ground little by little: no lasting trace.
- * Render only, one pool of patches for every Gaïa (reused oldest first), one draw.
+ * 04/12: a thinner trail, gone sooner and more gradually, the same ivy as on her robe; then lianas clinging to the
+ * ground, not tufts). Ivy runners creep out from under her hem and trail back along her way, overlapping: thin stems
+ * gripping the ground with rootlets, branching now and then, a few lobed leaves with pale veins as on her robe; each stays a short while behind her, then dries brown and draws back into the ground
+ * little by little: no lasting trace.
+ * Render only, one pool of runners for every Gaïa (reused oldest first), one draw.
  */
 const POOL = 400;
-/** A patch's life (s): creeping out, staying, drying back into the ground. */
+/** A runner's life (s): creeping out, staying, drying back into the ground. */
 const RISE = 0.6, STAND = 0.9, WITHER = 1.8;
-/** Model units: how far ahead of her centre a patch starts (under her), how wide the band is each side, how far apart patches are. */
-const AHEAD = 0, HALF = 0.7, STEP = 0.3, PER = 3;
-/** A patch's spread, model units. */
-const SIZE = 0.5;
+/** Model units: how far ahead of her centre a runner roots (under her), how wide the band is each side, how far apart runners are. */
+const AHEAD = 0, HALF = 0.55, STEP = 0.45, PER = 2;
+/** A runner's length, model units: trailing back from where it roots, each overlapping the next ones (a liana along her way). */
+const SIZE = 1.3;
+/** How far a runner turns off her way (rad): the lianas cross a little, not ruled lines. */
+const SPLAY = 0.45;
 
 // under full sun on the flat ground, the leaves' own greens came out lime (03/12): dimmed as a whole
-const GREEN = new Color(0.6, 0.6, 0.6), DRY = new Color(0x5a4426);
+const GREEN = new Color(0.6, 0.6, 0.6), DRY = new Color(0.75, 0.52, 0.26); // dry straw-brown: 0x5a4426 (sRGB, so far darker in linear) made the drying ivy read black (04/12)
 
 /** An ivy leaf's outline: five rounded lobes, a notch at the stalk; radius at angle `a` off the leaf's axis. */
 const lobes = (a: number) => (0.72 + 0.28 * Math.cos(5 * a)) * (1 - 0.45 * Math.exp(-((Math.abs(a) - Math.PI) ** 2) / 0.12));
@@ -26,10 +28,10 @@ function tuftGeometry(): BufferGeometry {
   const pos: number[] = [], col: number[] = [];
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const stem = new Color(0x5a5a28);
+  const stem = new Color(0x8a9440); // a young green-brown stem: darker, it read as black twigs (04/12)
   // Ivy greens, those of her robe's ivy: deep to fresh, younger and lighter leaves at the runners' tips; pale veins.
   const greens = [0x2f6a22, 0x3d7e2a, 0x2a5e1e, 0x4a8a30, 0x36722a].map((c) => new Color(c)), young = new Color(0x7aae44);
-  const vein = new Color(0xb8d27c), petal = new Color(0xf2dc96), pistil = new Color(0xd8a033);
+  const vein = new Color(0x8fb060);
   const tri = (a: number[], b: number[], c: number[], ca: Color, cb: Color, cc: Color) => {
     pos.push(...a, ...b, ...c);
     col.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
@@ -50,41 +52,52 @@ function tuftGeometry(): BufferGeometry {
     }
     // The midrib and two side veins, from the heart out to the lobes, just above the leaf.
     for (const a of [0, 1.25, -1.25]) {
-      const e = pt(a), r = lobes(a) * size * 0.75 * 0.8, w = size * (a ? 0.025 : 0.04);
+      const e = pt(a), r = lobes(a) * size * 0.75 * 0.8, w = size * (a ? 0.015 : 0.025);
       const ex = cx + (e[0] - cx) * 0.8, ez = cz + (e[2] - cz) * 0.8, ey = y0 + 0.016 + Math.max(0, Math.cos(a) * r) * 0.18;
       const sx = -Math.sin(dir + a) * w, sz = Math.cos(dir + a) * w;
       tri([cx - sx, y0 + 0.016, cz - sz], [ex, ey, ez], [cx + sx, y0 + 0.016, cz + sz], vein, vein, vein);
     }
   };
-  // A small gold flower lying on the leaves: five petals round a darker heart.
-  const flower = (x: number, z: number, size: number) => {
-    const y = 0.05;
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2 + rnd(), d = 0.45;
-      const tip = [x + Math.cos(a) * size, y, z + Math.sin(a) * size];
-      const l = [x + Math.cos(a - d) * size * 0.45, y, z + Math.sin(a - d) * size * 0.45];
-      const r = [x + Math.cos(a + d) * size * 0.45, y, z + Math.sin(a + d) * size * 0.45];
-      tri([x, y + 0.004, z], r, tip, pistil, petal, petal);
-      tri([x, y + 0.004, z], tip, l, pistil, petal, petal);
-    }
-  };
-  // Runners from the patch's heart, curving over the ground, leaves on alternate sides, smaller towards the tip.
-  for (let i = 0; i < 5; i++) {
-    let a = (i / 5) * Math.PI * 2 + rnd() * 0.6, x = (rnd() - 0.5) * 0.08, z = (rnd() - 0.5) * 0.08;
-    const len = 0.3 + rnd() * 0.25, bend = (rnd() - 0.5) * 3, steps = 7;
+  // A creeping runner from its root (0, 0) along +z: lying on the ground, it clings to it at each rootlet (a few short
+  // dark hairs) and arches a little between; it sways, branches once or twice, a few ivy leaves on alternate sides.
+  const root = new Color(0x6a5a30);
+  const runner = (x: number, z: number, a: number, len: number, w0: number, leafEvery: number, depth: number) => {
+    const seg = 0.035, steps = Math.max(2, Math.round(len / seg)), grip = 0.13, phase = rnd() * 6, sway = 0.05 + rnd() * 0.05;
+    let since = leafEvery * (0.4 + rnd() * 0.5), side = rnd() < 0.5 ? 1 : -1, branched = depth > 0;
     for (let k = 0; k < steps; k++) {
-      const seg = len / steps, nx = x + Math.cos(a) * seg, nz = z + Math.sin(a) * seg, w = 0.007, sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
-      tri([x - sx, 0.01, z - sz], [x + sx, 0.01, z + sz], [nx + sx, 0.01, nz + sz], stem, stem, stem);
-      tri([x - sx, 0.01, z - sz], [nx + sx, 0.01, nz + sz], [nx - sx, 0.01, nz - sz], stem, stem, stem);
-      const tip = k / steps, side = k % 2 ? 1 : -1;
-      const c = greens[Math.floor(rnd() * greens.length)].clone().lerp(young, tip * tip * 0.6);
-      leaf(nx, nz, a + side * (0.9 + rnd() * 0.4), (0.15 - tip * 0.06) * (0.85 + rnd() * 0.3), c);
+      const s0 = k * seg, s1 = s0 + seg, tip = s1 / len, w = w0 * (1 - 0.6 * tip);
+      const nx = x + Math.cos(a) * seg, nz = z + Math.sin(a) * seg;
+      const y0 = 0.006 + 0.016 * Math.abs(Math.sin((Math.PI * s0) / grip)), y1 = 0.006 + 0.016 * Math.abs(Math.sin((Math.PI * s1) / grip));
+      const sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
+      tri([x - sx, y0, z - sz], [x + sx, y0, z + sz], [nx + sx, y1, nz + sz], stem, stem, stem);
+      tri([x - sx, y0, z - sz], [nx + sx, y1, nz + sz], [nx - sx, y1, nz - sz], stem, stem, stem);
+      // Where it touches the ground: rootlets gripping it, out to both sides and back.
+      if (Math.floor(s1 / grip) > Math.floor(s0 / grip)) {
+        for (const off of [-1.4 - rnd() * 0.5, 1.4 + rnd() * 0.5, Math.PI - 0.3 + rnd() * 0.6]) {
+          const ra = a + off, rl = 0.025 + rnd() * 0.03, rw = 0.0025, rx = -Math.sin(ra) * rw, rz = Math.cos(ra) * rw;
+          tri([nx - rx, 0.006, nz - rz], [nx + rx, 0.006, nz + rz], [nx + Math.cos(ra) * rl, 0.002, nz + Math.sin(ra) * rl], root, root, root);
+        }
+      }
+      since -= seg;
+      if (since <= 0 && tip < 0.95) {
+        since = leafEvery * (0.8 + rnd() * 0.5);
+        side = -side;
+        const c = greens[Math.floor(rnd() * greens.length)].clone().lerp(young, tip * tip * 0.6);
+        leaf(nx, nz, a + side * (0.9 + rnd() * 0.4), (0.11 - tip * 0.04) * (0.85 + rnd() * 0.3), c);
+      }
+      if (!branched && tip > 0.3 + rnd() * 0.3 && rnd() < 0.15) {
+        branched = true;
+        runner(nx, nz, a + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.4), len * (0.3 + rnd() * 0.2), w * 0.8, leafEvery * 1.2, depth + 1);
+      }
       x = nx;
       z = nz;
-      a += (bend / steps) * (0.6 + rnd() * 0.8);
+      a += Math.sin(s1 * 9 + phase) * sway;
     }
-    if (i % 2 === 0) flower(x, z, 0.05 + rnd() * 0.02);
-  }
+    // A young leaf at the tip (no flower: every runner is the same mesh, one flower showed on each, 04/12).
+    leaf(x, z, a, 0.06, young);
+  };
+  runner(0, 0, Math.PI / 2, 1, 0.011, 0.2, 0);
+  runner(0.04, 0.05, Math.PI / 2 + 0.25, 0.75, 0.008, 0.26, 0); // a thinner one beside it, the two twining apart
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   // Lit as the ground they grow on.
@@ -132,7 +145,7 @@ export class GaiaGrass {
 
   /**
    * One Gaïa (`id`) at world x, z facing `heading`, `scale` the world size of her model units, `walk` how much she is
-   * walking (0–1), at time `t` (s): a patch creeps out from under her hem each STEP of ground she covers.
+   * walking (0–1), at time `t` (s): runners creep out from under her hem each STEP of ground she covers.
    */
   sow(id: number, x: number, z: number, heading: number, scale: number, walk: number, t: number): void {
     let s = this.sowers.get(id);
@@ -146,16 +159,16 @@ export class GaiaGrass {
     s.dist %= STEP;
     const fx = Math.sin(heading), fz = Math.cos(heading);
     for (let k = 0; k < PER; k++) {
-      // Across the band, a little off from patch to patch so no rows show.
+      // Across the band, a little off from runner to runner so no rows show.
       const across = ((k + 0.5) / PER - 0.5) * 2 * HALF + (this.rnd() - 0.5) * 0.45, on = AHEAD + (this.rnd() - 0.5) * 0.4;
       const wx = x + (fx * on + fz * across) * scale, wz = z + (fz * on - fx * across) * scale;
-      this.tufts[this.next] = { x: wx, y: this.ground(wx, wz), z: wz, born: t + this.rnd() * 0.12, size: SIZE * scale * (0.7 + this.rnd() * 0.6), yaw: this.rnd() * 6.28 };
+      this.tufts[this.next] = { x: wx, y: this.ground(wx, wz), z: wz, born: t + this.rnd() * 0.12, size: SIZE * scale * (0.75 + this.rnd() * 0.5), yaw: heading + Math.PI + (this.rnd() - 0.5) * 2 * SPLAY };
       this.next = (this.next + 1) % POOL;
     }
     this.alive += PER;
   }
 
-  /** Every patch at time `t` (s): creeping out, staying, drying back in; the dead ones shrunk away. */
+  /** Every runner at time `t` (s): creeping out, staying, drying back in; the dead ones shrunk away. */
   update(t: number): void {
     if (!this.alive) return;
     let alive = 0;
