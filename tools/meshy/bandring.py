@@ -8,7 +8,8 @@ round the arm (the user, 04/12: "le bandeau doit faire tout le tour du bras").
 Run on armsplit.py's output, before compress.sh.
 Usage: Blender -b --factory-startup -P tools/meshy/bandring.py -- in.glb out.glb ARM Y0 Y1
 (XMIN=x in the environment: only faces beyond x, glTF, are banded; for an arm not cut off, ARM then the body itself,
-the air Élémentaire's, its knotted sash made a plain armband, 04/12)
+the air Élémentaire's, its knotted sash made a plain armband, 04/12; PLAIN=1: the band one even blue, not shaded by
+the bandages' stripes under it, which read as a translucent band, the Immortel's, 04/12)
 """
 import sys
 
@@ -118,6 +119,8 @@ for f in bm.faces:
         h = l1 * ys[0] + l2 * ys[k] + l3 * ys[k + 1]
         on = inside & (h >= Y0) & (h <= Y1)
         band[yy[on], xs[on]] = True
+if os.environ.get("PLAIN") == "1":
+    lum[:] = float(np.median(lum[band])) if band.any() else 0.8
 rgb[band] = np.clip((lum * BLUE)[band], 0, 1)
 # The cap pieces between the band's edges: one band texel each, its middle one.
 ys_, xs_ = np.nonzero(band)

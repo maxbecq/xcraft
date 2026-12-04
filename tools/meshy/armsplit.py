@@ -11,7 +11,14 @@ the Immortel's, 04/12; ONLY=brasa or ONLY=brasb in the environment cuts that arm
 Immortel's flank showing under the raised arm, 04/12; LOOSE=n: the arm's loose islands under n faces go back to the
 body, welded where they were cut, the Minotaure's thigh caught by the capsule round its fist, 04/12; CAPMID=1: the
 caps' texel picked among the neighbouring faces' middles, not their corners, which can sit on the grey margin of a
-UV island, a grey patch on the Minotaure's shoulder, 04/12.)
+UV island, a grey patch on the Minotaure's shoulder, 04/12; FLAT=t: the mesh first bisected by a plane across the arm,
+at t along shoulder to fist, and by the plane |x| = INNER, the arm starting at that plane: a clean cut and not the jagged
+rim of the capsule's whole faces, the Minotaure's spikes below its raised arms, 04/12; CAPCOL=r,g,b: the body's caps
+take the rim texel nearest that colour (texture values 0-1), not the piece's usual colour, a gold patch in the
+Minotaure's chest as its arm swung, 04/12; RTOP=r: the capsule's radius r along its upper 40 % (the shoulder), its
+deltoid's back left on the body as spikes under the raised arm, 04/12; EARS=n: n passes, before the openings are
+closed, taking off every face with two edges or more on an opening, the spikes of a ragged rim, the knee's bits left
+round the Immortel's fists, 04/12.)
 """
 import os
 import sys
@@ -28,6 +35,9 @@ SPREAD = float(a[8]) if len(a) > 8 else 0.0
 SZ, HZ = (float(a[9]), float(a[10])) if len(a) > 10 else (0.0, 0.0)
 CAPMID = os.environ.get("CAPMID") == "1"
 CAPQ = float(os.environ.get("CAPQ", 0.7))
+FLAT = float(os.environ["FLAT"]) if os.environ.get("FLAT") else None
+RTOP = float(os.environ.get("RTOP", 0)) or None
+CAPCOL = [float(c) for c in os.environ["CAPCOL"].split(",")] if os.environ.get("CAPCOL") else None
 SIDES = [(m, n) for m, n in ((1, "brasa"), (-1, "brasb")) if os.environ.get("ONLY", n) == n]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -47,8 +57,29 @@ def gl(p):  # Blender (z up) to glTF (y up, z forward)
 def near(c, m):
     s, h = Vector((m * SX, SY, SZ)), Vector((m * HX, HY, HZ))
     q, t = intersect_point_line(c, s, h)
+    if FLAT is not None and t < FLAT:
+        return False
+    r = RTOP if RTOP and t < 0.4 else R
     q = s if t < 0 else h if t > 1 else q
-    return (c - q).length < R and c.x * m > INNER
+    return (c - q).length < r and c.x * m > INNER
+
+
+def bisect(bm, m):
+    """FLAT: cut the faces round arm m by the shoulder plane and the plane |x| = INNER (glTF frame)."""
+    inv = body.matrix_world.inverted()
+    bl = lambda v: inv @ Vector((v.x, -v.z, v.y))
+    bd = lambda v: (inv.to_3x3() @ Vector((v.x, -v.z, v.y))).normalized()
+    s, h = Vector((m * SX, SY, SZ)), Vector((m * HX, HY, HZ))
+    for co, no in ((s + (h - s) * FLAT, h - s), (Vector((m * INNER, 0, 0)), Vector((1, 0, 0)))):
+        fs = []
+        for f in bm.faces:
+            c = gl(body.matrix_world @ f.calc_center_median())
+            q, t = intersect_point_line(c, s, h)
+            q = s if t < 0 else h if t > 1 else q
+            if (c - q).length < max(R, RTOP or 0) * 1.6:
+                fs.append(f)
+        geom = list({v for f in fs for v in f.verts}) + list({e for f in fs for e in f.edges}) + fs
+        bmesh.ops.bisect_plane(bm, geom=geom, plane_co=bl(co), plane_no=bd(no))
 
 
 img = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
@@ -66,7 +97,7 @@ def rgb(u):
     return PX[i], PX[i + 1], PX[i + 2]
 
 
-def close(bm, uv):
+def close(bm, uv, body_caps=False):
     """Close every opening; the new faces take one UV, the rim texel nearest the piece's median colour (the first one found
     was often a dark fold: an olive patch on the Immortel's flank; the lightest, a white sheet showing as the arm
     swung; the rim's own median, its mossy hem's green, 04/12)."""
@@ -77,6 +108,8 @@ def close(bm, uv):
     # The piece's usual colour, a little above the median of its faces' corners (the median alone: the shade of its folds).
     cols = [rgb(l[uv].uv) for f in bm.faces if f not in new for l in f.loops]
     mid = [sorted(c[k] for c in cols)[int(len(cols) * CAPQ)] for k in range(3)] if cols else (0, 0, 0)
+    if CAPCOL and body_caps:
+        mid = CAPCOL
     for f in new:
         # the lightest corner UV of the neighbouring old faces
         rim = [l[uv].uv.copy() for v in f.verts for l in v.link_loops if l.face not in new]
@@ -97,6 +130,8 @@ for m, name in SIDES:
     bpy.ops.object.mode_set(mode="EDIT")
     bm = bmesh.from_edit_mesh(body.data)
     bpy.ops.mesh.select_all(action="DESELECT")
+    if FLAT is not None:
+        bisect(bm, m)
     n = 0
     for f in bm.faces:
         if near(gl(body.matrix_world @ f.calc_center_median()), m):
@@ -211,7 +246,15 @@ for m, name in SIDES if LOOSE else []:
 for o in [body] + [o for o in bpy.context.scene.objects if o.name in ("brasa", "brasb")]:
     bm = bmesh.new()
     bm.from_mesh(o.data)
-    print("CLOSED", o.name, close(bm, bm.loops.layers.uv.active), "faces")
+    # An arm cut off by an earlier run comes back split at its UV seams: welded, or its seams read as openings.
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    for _ in range(int(os.environ.get("EARS", 0))):
+        ears = [f for f in bm.faces if sum(e.is_boundary for e in f.edges) >= 2]
+        if not ears:
+            break
+        bmesh.ops.delete(bm, geom=ears, context="FACES")
+        print("EARS", o.name, len(ears), "faces")
+    print("CLOSED", o.name, close(bm, bm.loops.layers.uv.active, o is body), "faces")
     bm.to_mesh(o.data)
     bm.free()
     if SPREAD and o is not body:
