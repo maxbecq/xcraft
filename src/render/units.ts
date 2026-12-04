@@ -8,8 +8,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, DEFS, FLY_HEIGHT, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
-import { isGod } from './godstate';
+import { type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { grow, growEnd, growStep, grows } from './grow';

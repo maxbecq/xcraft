@@ -3,7 +3,8 @@ import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, soars } from '../sim/world';
 import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
-import { type Catch, nearestCatch, pickAt } from './pick';
+import { type Catch, inEllipse, nearestCatch, pickAt, ringRect } from './pick';
+import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
 import { idleWorker } from './ergo';
 import { css, palette, roleOf } from '../access';
@@ -16,6 +17,8 @@ const PICK_MIN_PX = 34;
 /** Flesh round a rigged character's bones, in world units: its posed skeleton is what is measured. */
 const BONE_PAD = 0.14;
 const DOUBLE_TAP_MS = 350;
+/** A god's catch zone on the ground, as a share of its selection circle's radius: its feet, its trunk. */
+const GOD_FEET = 0.6;
 const scratch = new Box3();
 
 export interface InputHooks {
@@ -815,12 +818,14 @@ export class Input {
       const e = this.world.entities.get(o.userData.id);
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
+      // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it.
+      if (hit.object.userData.proxy && !inEllipse(x, y, this.godZone(e))) continue;
       hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy: !!hit.object.userData.proxy });
     }
     const occupant = this.wellOccupants();
     // No resource caught off its stones (a well's veins and glow, the ground round a field): see caughtAt.
-    const zone = (only?: 'unit' | 'resource') => () => this.caughtAt(x, y, occupant, only);
-    return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined);
+    const zone = (only?: 'unit' | 'resource' | 'mortal') => () => this.caughtAt(x, y, occupant, only);
+    return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, zone('mortal'));
   }
 
   /** Workers among ours: an order on a resource the ray meets is theirs to harvest, never a worker crowding it. */
@@ -837,14 +842,14 @@ export class Input {
   }
 
   /** The unit or resource (`only`: of that kind only) whose catch zone holds the point (see nearestCatch). */
-  private caughtAt(x: number, y: number, occupant: (well: Entity) => Entity | undefined = () => undefined, only?: 'unit' | 'resource'): Entity | undefined {
+  private caughtAt(x: number, y: number, occupant: (well: Entity) => Entity | undefined = () => undefined, only?: 'unit' | 'resource' | 'mortal'): Entity | undefined {
     const roots = new Map<number, Object3D>();
     for (const r of this.hooks.roots()) roots.set(r.userData.id, r);
     const catches: Catch[] = [];
     let ground: Vector3 | false | undefined;
     for (const e of this.world.entities.values()) {
       const resource = e.def.kind === 'resource';
-      if (only && only !== (resource ? 'resource' : 'unit')) continue;
+      if (only && (resource ? only !== 'resource' : only === 'resource' || (only === 'mortal' && god(e)))) continue;
       if (!resource && (e.def.kind !== 'unit' || e.inside || !this.sees(e))) continue;
       const feet = this.screenOf(e);
       if (Math.abs(feet.x - x) > 400 || Math.abs(feet.y - y) > 400) continue;
@@ -863,10 +868,31 @@ export class Input {
         catches.push({ e, r: this.rectOf(box), margin: 0, min: 0 });
         continue;
       }
+      if (god(e)) {
+        const r = this.godZone(e);
+        if (inEllipse(x, y, r)) catches.push({ e, r, margin: 0, min: 0 });
+        continue;
+      }
       const r = box ? this.rectOf(box) : { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
     return nearestCatch(x, y, catches);
+  }
+
+  /**
+   * The screen box of a god's catch zone: a ring on the ground at 60 % of its selection circle, its feet or trunk, none
+   * of its body above (the user, 04/12: the Esprits in Gaïa's circle could not be clicked); see inEllipse.
+   */
+  private godZone(e: Entity): Catch['r'] {
+    const x = e.x / FP;
+    const z = e.y / FP;
+    const camera = this.hooks.camera();
+    const v = new Vector3();
+    const project = (px: number, py: number, pz: number) => {
+      v.set(px, py, pz).project(camera);
+      return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
+    };
+    return ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z, GOD_FEET * ringRadius(e));
   }
 
   /** The world box an entity's drawn model fills (rings, halos and other see-through parts left out), or null. */
@@ -918,8 +944,9 @@ export class Input {
   private inBox(r: { x: number; y: number; w: number; h: number }): number[] {
     const inside = [...this.world.entities.values()].filter((e) => {
       if ((this.spectator ? e.owner < 0 : e.owner !== this.player) || e.inside || (e.def.kind !== 'unit' && e.def.kind !== 'building')) return false;
-      // A god (Dieux) stands as tall as a building: a box round its body takes it, not only one round its feet.
-      const lifts = e.def.kind === 'unit' && (e.def as UnitDef).radius >= 1 ? [0.4, 1.5, 3] : [0.4];
+      // A god (Dieux) is taken by a box over the middle of its selection circle, as any unit by its feet, never by one
+      // over its upper body only (the user, 04/12): a box round a building behind it must not take it.
+      const lifts = e.def.kind === 'unit' && !god(e) && (e.def as UnitDef).radius >= 1 ? [0.4, 1.5, 3] : [0.4];
       return lifts.some((lift) => {
         const s = this.screenOf(e, lift);
         return s.x >= r.x && s.x <= r.x + r.w && s.y >= r.y && s.y <= r.y + r.h;
@@ -935,6 +962,9 @@ export class Input {
     return this.raycaster.intersectObject(this.hooks.terrain)[0]?.point ?? null;
   }
 }
+
+/** A god: a Dieux unit of its own (render/models.ts gives it the unseen pick box, godPick). */
+const god = (e: Entity) => e.def.kind === 'unit' && !!(e.def as UnitDef).unique && (e.def as UnitDef).faction === 'dieux';
 
 /** Pointer capture, when there is one: a held pointer (Pointer Lock) refuses it, and game/pointerlock.ts then keeps the
  * events of a press on the element pressed. */
