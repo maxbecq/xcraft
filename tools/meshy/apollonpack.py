@@ -93,6 +93,8 @@ def smooth(x): return np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
 
 x0_mesh = head("Hips")[0]  # his middle
+spine = ["Hips", "Spine02", "Spine01", "Spine"]
+zs = np.array([head(n)[2] for n in spine])
 
 
 for side in ("Left", "Right"):
@@ -122,8 +124,6 @@ for side in ("Left", "Right"):
 # The cape (it tore: Meshy hung its hem on his legs and its drape on his forearms): its weight by where it hangs only,
 # down his spine from the shoulders to the hips, never on a forearm, its hem only a little on the thighs; the drape's
 # sides a little on the collarbone and the upper arm, so it rides his shoulders without tearing.
-spine = ["Hips", "Spine02", "Spine01", "Spine"]
-zs = np.array([head(n)[2] for n in spine])
 cz = np.clip(V[cape, 2], zs[0], zs[-1])
 W[cape] = 0
 for k, n in enumerate(spine):
@@ -133,8 +133,7 @@ lateral = smooth((np.abs(V[cape, 0] - x0_mesh) - 0.08) / 0.15) * smooth((V[cape,
 for side, sg in (("Left", 1), ("Right", -1)):
     on = lateral * (np.sign(V[cape, 0] - x0_mesh) == sg)
     W[cape] *= (1 - on)[:, None]
-    W[cape, groups[side + "Shoulder"].index] += 0.7 * on
-    W[cape, groups[side + "Arm"].index] += 0.3 * on
+    W[cape, groups[side + "Shoulder"].index] += on  # not the arm's: his arm drawing the string tore it
 # its hem a little the thighs', blended across his back, so a leg striding back pushes it instead of going through it
 leg = 0.35 * smooth((1.0 - V[cape, 2]) / 0.4)
 left = smooth((V[cape, 0] - x0_mesh + 0.1) / 0.2)
@@ -156,32 +155,79 @@ for _ in range(3):
     np.add.at(S, E[:, 0], U[E[:, 1]])
     np.add.at(S, E[:, 1], U[E[:, 0]])
     U = 0.5 * U + 0.5 * S / deg
-W = U[same]
-# the sun shield on his back (gold texels behind him, under his head)
-gold = (r > 0.35) & (b < 0.5 * r) & (g > 0.35 * r)
-shield = gold & (V[:, 1] > 0.12) & (V[:, 2] > 1.0) & (V[:, 2] < 1.75)
-seam[:] = False
-np.logical_or.at(seam, same, shield)
-# rigid, but glued to his back: all of it on the blend of bones his back has under its middle (on one bone alone it
-# slid off his back as his chest turned, and its edges, against his hair, stretched), its rim two rings blended to it
-ring = seam.copy()
-grown = []
-for _ in range(2):
+# under his armpits, fifteen passes more over the skin within 22 cm of a point below the arm's root: the arm raised to draw tore
+# the skin there into shards through the cape
+pit = np.zeros(n, bool)
+for sd in ("Left", "Right"):
+    c0 = head(sd + "Arm") - np.array([0, 0, 0.08])
+    near = (np.linalg.norm(V - c0, axis=1) < 0.22) & ~cape
+    np.logical_or.at(pit, same, near)
+for _ in range(15):
+    S = np.zeros_like(U)
+    np.add.at(S, E[:, 0], U[E[:, 1]])
+    np.add.at(S, E[:, 1], U[E[:, 0]])
+    U[pit] = 0.5 * U[pit] + 0.5 * (S / deg)[pit]
+print("armpit verts", int(pit.sum()))
+# the skin along the cape's edge below his shoulders loses his arms' weight, faded over three rings: the cape does not
+# follow his arm, and the skin beside it tore through it as the arm drew back
+capew = np.zeros(n, bool)
+np.logical_or.at(capew, same, cape)
+low = np.zeros(n, bool)
+np.logical_or.at(low, same, V[:, 2] < head("LeftArm")[2] - 0.04)
+armall = [groups[sd + k].index for sd in ("Left", "Right") for k in ("Arm", "ForeArm", "Hand")]
+ring = capew.copy()
+for k in range(3):
     nxt = ring.copy()
     np.logical_or.at(nxt, E[:, 0], ring[E[:, 1]])
     np.logical_or.at(nxt, E[:, 1], ring[E[:, 0]])
-    grown.append(nxt & ~ring)
+    on = nxt & ~ring & low
+    keep = U[on].sum(1)
+    U[np.ix_(on, armall)] *= k / 3
+    rest = U[on].sum(1, keepdims=True).clip(1e-9)
+    U[on] *= (keep[:, None] / rest)
     ring = nxt
-shield = seam[same]
-mid = V[shield].mean(0)
-under = ~ring[same] & (np.linalg.norm(V - mid, axis=1) < 0.2) & (V[:, 2] < mid[2])  # his back, not his hair
-blend = W[under].mean(0)
-blend /= blend.sum()
-W[shield] = blend
-for k, g in enumerate(grown):
-    on = g[same]
-    W[on] = W[on] * (k + 1) / 3 + blend * (2 - k) / 3
-print("shield verts", int(shield.sum()), "under", int(under.sum()), "blend", {vg.name: round(float(blend[vg.index]), 2) for vg in body.vertex_groups if blend[vg.index] > 0.01})
+W = U[same]
+# the sun shield on his back: the gold under his hair, behind him (his hair is gold too: as one rigid blend with it, it
+# was glued to his chest as his head turned, and it tore from the cape under it as his chest turned). It keeps the
+# smoothed weights his back has round it, without his arms' (his elbow drawing the string tore its corner), smoothed
+# once more with the two rings round it, and stands 2 cm off his back so his shoulder moves under it.
+gold = (r > 0.35) & (b < 0.5 * r) & (g > 0.35 * r)
+gw = np.zeros(n, bool)
+np.logical_or.at(gw, same, gold & (V[:, 1] > 0.05))
+Pw = np.zeros((n, 3))
+Pw[same] = V
+lab = np.arange(n)  # gold components, labels propagated along gold edges
+ge = E[gw[E[:, 0]] & gw[E[:, 1]]]
+while True:
+    m = np.minimum(lab[ge[:, 0]], lab[ge[:, 1]])
+    new = lab.copy()
+    np.minimum.at(new, ge[:, 0], m)
+    np.minimum.at(new, ge[:, 1], m)
+    new = new[new]
+    if (new == lab).all(): break
+    lab = new
+comps = [c for c in np.unique(lab[gw]) if 1.1 < Pw[lab == c, 2].mean() < 1.6]
+sw = np.isin(lab, comps) & gw
+armcols = [groups[sd + k].index for sd in ("Left", "Right") for k in ("Arm", "ForeArm", "Hand")]
+U = W[np.unique(same, return_index=True)[1]]  # one row per welded vert
+U[np.ix_(sw, armcols)] = 0
+U[sw] /= U[sw].sum(1, keepdims=True)
+zone = sw.copy()
+for _ in range(2):
+    nxt = zone.copy()
+    np.logical_or.at(nxt, E[:, 0], zone[E[:, 1]])
+    np.logical_or.at(nxt, E[:, 1], zone[E[:, 0]])
+    zone = nxt
+for _ in range(2):
+    S_ = np.zeros_like(U)
+    np.add.at(S_, E[:, 0], U[E[:, 1]])
+    np.add.at(S_, E[:, 1], U[E[:, 0]])
+    U[zone] = 0.5 * U[zone] + 0.5 * (S_ / deg)[zone]
+    U[np.ix_(sw, armcols)] = 0
+    U[sw] /= U[sw].sum(1, keepdims=True)
+W = U[same]
+lift = sw[same]
+print("shield verts", int(lift.sum()), "comps", len(comps), "z", np.round([V[lift, 2].min(), V[lift, 2].max()], 2))
 W[W < np.sort(W, 1)[:, -4:-3]] = 0
 W /= W.sum(1, keepdims=True).clip(1e-9)
 for vg in body.vertex_groups:
@@ -256,6 +302,37 @@ bow.parent_bone = "RightHand"
 bpy.context.view_layer.update()
 bow.matrix_world = world
 
+# the sun shield an artefact of its own, as the bow (the user, 05/12: it must not bend): its faces copied whole into
+# their own object, 5 % larger and 2.5 cm off his back, bound rigid to his upper chest; the copy left in his skin, which
+# bends with his back, stays under it and fills the hole it would leave
+plate = body.copy()
+plate.data = body.data.copy()
+plate.name = plate.data.name = "bouclier"
+sc.collection.objects.link(plate)
+plate.modifiers.clear()
+plate.vertex_groups.clear()
+plate.parent = None
+plate.matrix_world = body.matrix_world.copy()
+import bmesh
+bm = bmesh.new()
+bm.from_mesh(plate.data)
+bm.verts.ensure_lookup_table()
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(lift[v.index] for v in f.verts)], context="FACES")
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+c = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+for v in bm.verts: v.co = c + (v.co - c) * 1.05 + Vector((0, 0.025, 0))
+bm.to_mesh(plate.data)
+bm.free()
+mat = plate.data.materials[0].copy()
+mat.name = "bouclier"
+plate.data.materials[0] = mat
+world = plate.matrix_world.copy()
+plate.parent = arm
+plate.parent_type = "BONE"
+plate.parent_bone = "Spine"
+bpy.context.view_layer.update()
+plate.matrix_world = world
+print("shield plate faces", len(plate.data.polygons))
 
 arm.animation_data.action = None
 for a in bpy.data.actions:

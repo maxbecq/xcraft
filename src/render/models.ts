@@ -1637,11 +1637,19 @@ const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefine
 
 /**
  * Apollon's bow, polished gold (its part of v4, tools/meshy/apollonprep.py): the sky's reflections on it, and its gold
- * lit a little from within, or bare metal under a dark sky reads brown, not shining.
+ * lit a little from within, or bare metal under a dark sky reads brown, not shining. His sun shield, matte.
  */
 function apollonLook(scene: Object3D): void {
   scene.traverse((o) => {
-    if (!(o instanceof Mesh) || o.material.name !== 'arc') return;
+    if (!(o instanceof Mesh)) return;
+    if (o.material.name === 'bouclier') { // his sun shield, a rigid piece of its own, matte as his skin (no team colour on it)
+      const m = o.material as MeshStandardMaterial;
+      Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
+      m.color.multiplyScalar(APOLLON_MATTE.tone);
+      godToon(m);
+      return;
+    }
+    if (o.material.name !== 'arc') return;
     const m = o.material as MeshStandardMaterial;
     Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
     m.emissive.setRGB(0.95, 0.66, 0.2);
