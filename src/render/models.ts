@@ -257,6 +257,10 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // The Sphinx of piste F (a lion in a gold nemes, its red sash the team colour; Meshy t2.5 from a Mistral three-quarter
   // view, the user, 04/12), rigged as a feline in Blender (tools/meshy/lion.py): a stalking walk, sat at rest as on its board.
   sphinx: { height: 1.05 },
+  // Apollon v5 (05/12): the four ChatGPT views v5 (one-piece cape, his right fist empty), Meshy multi-image, rigged and
+  // animated by Meshy (rest, walk, Archery Shot 1 mirrored to his right hand, a fall backwards), v4's golden bow bound
+  // to his right fist, his red cape in the team colour (tools/meshy/apollonpack.py); 3.5 high as v4.
+  apollon: { height: 3.5 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
@@ -328,11 +332,6 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // worked in detail (tools/meshy/sethtex.py: the user's ChatGPT gold, linen and fur reliefs, worn edges, inlaid
   // borders), 2048 px as Gaïa's
   'seth',
-  // Apollon v4 (05/12): from the four ChatGPT views to the David's canon, 7.2 heads (xcraft-revues/dieux/apollon/
-  // chatgpt-fiche-david/), Meshy 7.1 multi-image remeshed to 15k with a meshy-7 4K texture, its fused bow cut away,
-  // 3.5 high as the Blender one; his red cape in the team colour (teamred.py), the sun disc on his back, his
-  // golden bow a part of its own in his left hand (tools/meshy/apollonprep.py)
-  'apollon',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -472,7 +471,7 @@ function flatBand(m: MeshStandardMaterial): void {
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
  * not a dark hole (the Immortel, the user, 03/12). */
-const TWO_SIDED = new Set(['immortel', 'elemterre', 'apollon']); // Apollon: his cape opened at the back (apollonclean.py) leaves its cut edges open
+const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
@@ -1636,6 +1635,28 @@ const isZ = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.
 const isHuman = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'humains';
 const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'dieux';
 
+/**
+ * Apollon's bow, polished gold (its part of v4, tools/meshy/apollonprep.py): the sky's reflections on it, and its gold
+ * lit a little from within, or bare metal under a dark sky reads brown, not shining.
+ */
+function apollonLook(scene: Object3D): void {
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh) || o.material.name !== 'arc') return;
+    const m = o.material as MeshStandardMaterial;
+    Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
+    m.emissive.setRGB(0.95, 0.66, 0.2);
+    godToon(m, true);
+  });
+}
+
+/** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
+function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
+  Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
+  m.color.multiplyScalar(APOLLON_MATTE.tone);
+  godToon(m);
+  return m;
+}
+
 /** Loads the Blender models; types without one keep their placeholder. */
 /** Jörmungand's straight body, loaded with its model. */
 export let serpentShape: BufferGeometry | undefined;
@@ -1698,24 +1719,6 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveMap: m.map, emissiveIntensity: 0.45 });
               m.emissive.setRGB(1, 0.85, 0.55);
             }
-            // Apollon's bow, polished gold (tools/meshy/apollonprep.py): the sky's reflections on it, and its gold lit a
-            // little from within, or bare metal under a dark sky reads brown, not shining.
-            if (type === 'apollon' && o instanceof Mesh && o.material.name === 'arc') {
-              const m = o.material as MeshStandardMaterial;
-              Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
-              m.emissive.setRGB(0.95, 0.66, 0.2);
-              godToon(m, true);
-            }
-            // Apollon v4's skin and cloth matte (the user, 05/12: he looked like plastic): no sheen, little of the sky's
-            // reflection, his near-white a shade down so the bloom leaves his forms; the material keeps its name 'meshy'.
-            if (type === 'apollon' && o instanceof Mesh && o.material.name === 'meshy')
-              meshySkins.get(type)!.forEach((m) => {
-                if (m.userData.matte) return;
-                m.userData.matte = true;
-                Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env });
-                m.color.multiplyScalar(APOLLON_MATTE.tone);
-                godToon(m);
-              });
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
@@ -1768,6 +1771,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             if (o instanceof SkinnedMesh) skin = o.material as MeshStandardMaterial;
           });
+          if (skin && type === 'apollon') apollonLook(gltf.scene);
           if (skin && character.weapon) {
             const weapon = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.weapon}-meshy.glb`)).scene;
             await hdSkin(character.weapon, weapon);
@@ -1801,7 +1805,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               scene: share(gltf.scene),
               clips: gltf.animations,
               // The ivory tint is the Isdaris armour's; the Sphinx's ivory fur stays ivory, its sash alone in the team colour.
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, type === 'apollon' ? apollonSkin(teamSkin(skin!, c, 0)) : teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });

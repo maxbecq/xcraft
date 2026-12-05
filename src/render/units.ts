@@ -2071,6 +2071,11 @@ export class EntityRenderer {
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
         act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
+      } else if (attacking && has(CLIP.attack) && e.type === 'apollon') {
+        // His draw in time with his shots: full draw as the arrow leaves, the clip back to its start with the loose.
+        const act = v.clips!.get(CLIP.attack)!;
+        play(v, CLIP.attack, 0);
+        act.time = Math.max(0, 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1)) * act.getClip().duration;
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -2094,6 +2099,7 @@ export class EntityRenderer {
       v.model.children[0].rotation.x = 0;
       this.pose(v, dt);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
+      if (e.type === 'apollon') this.bowShot(v, e, attacking && !moving, dt);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -2798,6 +2804,51 @@ export class EntityRenderer {
       ud.bowAt = skin.world(at.add(from)); // where the arrow goes (effects aimAt)
     }
     return aim;
+  }
+
+  /**
+   * Apollon v5's shot (Meshy's Archery Shot 1 mirrored, tools/meshy/apollonpack.py): the clip draws the bow out to his
+   * right, so he turns side on (SHOT_TURN) with his bow arm at his foe; his chest leans down or up to the middle of his
+   * foe (0.6 of its height, a flyer's where it flies: low at a small one close by, up at a flyer), and the arrow leaves
+   * the middle of his bow for there (handAt's tip, aimAt's bowAt).
+   */
+  private bowShot(v: View, e: Entity, shooting: boolean, dt: number): void {
+    const ud = v.model.userData;
+    const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
+    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    const bow = (ud.bow ??= v.model.getObjectByName('arc') ?? null) as Mesh | null;
+    if (!bow) return;
+    const mid = (bow.userData.mid ??= (bow.geometry.computeBoundingBox(), bow.geometry.boundingBox!.getCenter(new Vector3()))) as Vector3;
+    if (foe) {
+      const dx = foe.root.position.x - v.root.position.x;
+      const dz = foe.root.position.z - v.root.position.z;
+      ud.shotYaw = Math.atan2(dx, dz);
+      // Its height above its root, measured once (a skinned body's box is costly).
+      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
+      const at = new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z);
+      v.model.updateMatrixWorld(true);
+      const from = bow.localToWorld(mid.clone());
+      // a small foe close by is steeply below a god's bow: his chest leans at most SHOT_LEAN_MAX, the arrow goes all the way
+      const want = Math.max(-SHOT_LEAN_MAX, Math.min(SHOT_LEAN_MAX, Math.atan2(at.y - from.y, Math.hypot(at.x - from.x, at.z - from.z))));
+      ud.shotPitch = ((ud.shotPitch as number | undefined) ?? 0) + (want - ((ud.shotPitch as number | undefined) ?? 0)) * Math.min(1, dt * 8);
+      ud.bowAt = at;
+    }
+    const yaw = (ud.shotYaw as number | undefined) ?? v.heading;
+    const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
+    v.model.rotation.y = v.heading + (turn + SHOT_TURN) * on;
+    // Off screen the mixer is not run: the lean would pile up on the last pose.
+    const pitch = ((ud.shotPitch as number | undefined) ?? 0) * on;
+    if (Math.abs(pitch) > 1e-3 && this.inView(v.root.position.x, v.root.position.z)) {
+      const axis = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).cross(new Vector3(0, 1, 0)).normalize(); // turned about it, the shot goes up
+      for (const [name, share] of SHOT_LEAN) {
+        const bone = v.model.getObjectByName(name);
+        if (!bone?.parent) continue;
+        const parent = bone.parent.getWorldQuaternion(new Quaternion());
+        bone.quaternion.premultiply(parent.clone().invert().multiply(new Quaternion().setFromAxisAngle(axis, pitch * share)).multiply(parent));
+      }
+    }
+    v.model.updateMatrixWorld(true);
+    ud.tip = bow.localToWorld(mid.clone());
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -3718,6 +3769,11 @@ const STRIKES: Record<string, Strike> = {
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
 
+/** Apollon v5's turn to shoot (rad): his shot clip's arrow, from his drawing hand to his bow hand, runs 6° behind his right. */
+const SHOT_TURN = Math.PI / 2 + 0.11;
+/** How his lean to his foe's height is shared down his spine, the lowest bone first (Meshy's rig). */
+const SHOT_LEAN: [string, number][] = [['Spine02', 0.5], ['Spine01', 0.3], ['Spine', 0.2]];
+const SHOT_LEAN_MAX = 0.4;
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
 const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424, -0.279]];
 const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
