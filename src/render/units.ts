@@ -1,4 +1,5 @@
 import { GaiaGrass } from './grass';
+import { GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
@@ -18,7 +19,7 @@ import { type GameMap, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig, type Rig } from './godrig';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
@@ -104,6 +105,8 @@ export const haloBand = (r: number): [number, number] => [r + RING_LINE, r + TIC
 /** Sides of a ring round radius r: enough that a wide one stays round (48 on any unit, about 24 a tile beyond). */
 const ringSides = (r: number) => Math.max(48, Math.ceil(r * 24));
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
+/** A Dieux unit's light on the ground, as a share of its selection ring's radius: inside it, so the ring stays the one sharp edge. */
+const GLOW_R = 0.85;
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_DRAWN : 1);
 /** How long a selection's opening lasts (ms): its dial and halo fading out. */
 const OPEN_MS = 1200;
@@ -663,10 +666,13 @@ export class EntityRenderer {
   private readonly contacts: ContactShadows;
   /** The ivy Gaïa leaves on the ground as she walks, one pool for all. */
   private readonly grass: GaiaGrass;
+  /** The light each Dieux unit casts on the ground, in its player's colour. */
+  private readonly glow: GroundGlow;
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
     this.grass = new GaiaGrass(scene, (x, z) => heightAt(map, x, z));
+    this.glow = new GroundGlow(scene, (x, z) => heightAt(map, x, z));
   }
 
   /** A view gone for good: what it allocated for itself (not what it shares with the models) is freed. */
@@ -881,6 +887,7 @@ export class EntityRenderer {
     this.views.clear();
     this.contacts.dispose();
     this.grass.dispose();
+    this.glow.dispose();
   }
 
   /**
@@ -1169,6 +1176,7 @@ export class EntityRenderer {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.grass.update(now / 1000);
+    this.glow.begin();
     this.syncRallyFlags(world, selected, player, now);
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
@@ -1607,6 +1615,8 @@ export class EntityRenderer {
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
         // After its pose and its stand-off, this frame: its fire goes with its body as drawn (the user, 05/12: it lagged).
         if (e.type === 'elementaire') fireHalo(v, now, this.bodyOf(v));
+        // Its light on the ground in its player's colour (Dieux units): under its body as drawn, after its drift this frame.
+        if (v.root.visible && (e.def as { faction?: string }).faction === 'dieux') this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -1771,6 +1781,7 @@ export class EntityRenderer {
         if (v.arms || e.type === 'plateforme') this.assemble(v, e, now / 1000);
       }
     }
+    this.glow.end();
   }
 
   /**
