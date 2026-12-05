@@ -426,7 +426,7 @@ const GOD_GONE_S = 1.0;
 type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; floor: { value: number }; reach: number };
 /** Its own materials (the living ones are shared by every unit of a team), turning white-gold by `gold` and cut away
  * beyond `edge` (world units) of `centre`, the cut ragged and glowing. What lies on the ground at `floor`, flat or away
- * from its feet (its circle, a ring of its own or one modelled into its body), goes at once: nothing of a god's death on
+ * from its feet, goes at once: nothing of a god's death on
  * the ground (the user, 04/12). A material whose shader has no skinning chunk (a hand-made one) only turns to gold, and goes with the
  * rest at the end. */
 export function toLight(root: Object3D, centre: Vector3, reach: number, floor = -1e9): GodLight {
@@ -1149,9 +1149,8 @@ export class EntityRenderer {
           v.ring.visible = false;
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
-            // Nothing of it stays on the ground (the user, 04/12): its circles beside the model (the Isis cyan one) go at once.
-            for (const o of v.root.children) if (o !== v.model) o.visible = false;
-            // Out of the occlusion's depth (post.ts), or its circle, cut from the picture, still darkened the ground there.
+            // Out of the occlusion's depth (post.ts), or what of it lies on the ground, cut from the picture, still darkened the
+            // ground there.
             v.model.traverse((o) => void (o instanceof Mesh && (o.userData.noAo = true)));
             unflash(v);
             unxray(v.model);

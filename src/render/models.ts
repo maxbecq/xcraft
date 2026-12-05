@@ -11,7 +11,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DEFS, isGod, LOOKS, type UnitDef } from '../data';
+import { DEFS, isGod, LOOKS } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
@@ -1787,6 +1787,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (type === 'branche' || type === 'protecteur') leaves = blenderLeaves(gltf.scene);
           if (dieux && d.kind === 'building') dimGodGlow(gltf.scene, type);
           mergeBlender(gltf.scene, d.kind, amount, rim);
+          if (isGod(d)) dropGodCircle(gltf.scene);
         }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
         // Bright silhouette edges on everything but mineral fields, stronger on units.
@@ -2535,8 +2536,6 @@ function makeModel(type: string, team: Material, seed = 0): Group {
   const d = DEFS[type];
   if (d && 'faction' in d && d.faction === 'dieux' && d.kind === 'unit' && d.unique) {
     godAura(g, t);
-    // The Blender gods stand in a cyan circle of their own; the image-to-3D ones get it here.
-    if (STATIC_MESHY.includes(type)) godRing(g, (d as UnitDef).radius);
     godPick(g, silhouette(t));
   }
   return g;
@@ -2603,19 +2602,6 @@ export function godPick(g: Object3D, body: Box3): void {
   g.add(column);
 }
 
-let ringMaterial: MeshBasicMaterial | undefined;
-/** A god's cyan circle on the ground, as the Blender gods have (gods.py god_circle). */
-function godRing(g: Object3D, radius: number): void {
-  ringMaterial ??= new MeshBasicMaterial({ color: 0x7ff0e0, transparent: true, opacity: 0.8, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
-  for (const [inner, outer] of [[0.86, 0.9], [0.95, 0.99]]) {
-    const ring = new Mesh(new RingGeometry(radius * inner, radius * outer, 64).rotateX(-Math.PI / 2), ringMaterial);
-    ring.position.y = 0.03;
-    ring.userData.noPick = true;
-    ring.raycast = () => {};
-    g.add(ring);
-  }
-}
-
 function godAura(g: Object3D, template: Object3D): void {
   let top = godTop.get(template);
   if (top === undefined) {
@@ -2661,6 +2647,38 @@ export function haloShape(geo: BufferGeometry): BufferGeometry {
     SHARED.add(shape);
   }
   return shape;
+}
+
+/**
+ * The ground circle the Blender gods were modelled standing in (gods.py and rank2.py god_circle), taken off (the user,
+ * 05/12: « On le retire »): the triangles lying on the ground well out from the feet. Their feet reach 0.11 of the
+ * god's height out at most, the circle starts at 0.23.
+ */
+function dropGodCircle(scene: Object3D): void {
+  scene.updateMatrixWorld(true);
+  const inv = scene.matrixWorld.clone().invert();
+  const meshes: [Mesh, Float32Array][] = [];
+  let top = 0;
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const m = new Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    const pos = o.geometry.getAttribute('position');
+    const at = new Float32Array(pos.count * 3);
+    const v = new Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(m).toArray(at, i * 3);
+      top = Math.max(top, v.y);
+    }
+    meshes.push([o, at]);
+  });
+  const ground = (at: Float32Array, i: number) => at[i * 3 + 1] < top * 0.02 && Math.hypot(at[i * 3], at[i * 3 + 2]) > top * 0.17;
+  for (const [o, at] of meshes) {
+    const index = o.geometry.getIndex();
+    const tri = index ? Array.from(index.array) : Array.from({ length: at.length / 3 }, (_, i) => i);
+    const kept: number[] = [];
+    for (let t = 0; t < tri.length; t += 3) if (!(ground(at, tri[t]) && ground(at, tri[t + 1]) && ground(at, tri[t + 2]))) kept.push(tri[t], tri[t + 1], tri[t + 2]);
+    if (kept.length < tri.length) o.geometry.setIndex(kept);
+  }
 }
 
 /** Fallback models, used when a Blender model is missing. Units face +Z. */
