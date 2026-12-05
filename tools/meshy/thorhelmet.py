@@ -1,7 +1,8 @@
 """Thor David's helmet made anew in Blender (05/12): the user found the generated one (thor-david-e2) not straight where
 it should be. Built from the board's views (xcraft-revues/dieux/canon-david/thor/chatgpt-fiche-david) out of flat
-facets: a closed dome with a ridge down its front, a black visor in a flared Y, two wings of five thick feathers.
-v2 (05/12, the main session's review of v1: too big, a straight T, flat wings, paper-thin facets, a massive back):
+facets: a closed dome with a ridge down its front, a black visor in a flared Y, two wings of four thick feathers.
+v3 (05/12, the user): fitted facet by facet to a Codex turnaround of the helmet alone by overlaying renders in a loop
+(xcraft-revues/dieux/thor/david/casque-ref). v2 (05/12, the main session's review of v1: too big, a straight T, flat wings, paper-thin facets, a massive back):
 sized and set by the brooches against the board, the visor flared, the wings in volume, a keel and a brow ridge, a
 thin nape over a thinned neck.
 It replaces the generated helmet on the game model, as made by tools/meshy/thordavid.py: the old helmet's faces (all
@@ -78,36 +79,42 @@ bm.to_mesh(me); bm.free()
 # --- the new helmet, in its own mesh (joined at the end) ---
 hb = bmesh.new()
 gold, black = [], []
-# v2 (05/12), measured off the board's face, profile and back, scaled and set by the brooches (the model's at z 3.153,
-# 0.571 apart): a skull cap 0.41 wide, 0.40 deep, its crown at 3.905; the cheeks come down to 3.295 in front, the nape
-# stops at 3.385, above the cape. Rings of 10 points (one at the front: a keel runs down it), from the cheeks up: (height,
-# half width, front, back); the bottom rings' backs lifted (the nape), the cheeks narrower than the eyes (they turn in),
-# a ridge at the brow.
-RINGS = [(3.295, 0.168, -0.035, 0.335), (3.43, 0.205, -0.048, 0.34), (3.61, 0.21, -0.05, 0.335),
-         (3.69, 0.205, -0.072, 0.335), (3.755, 0.18, -0.04, 0.32), (3.83, 0.125, 0.01, 0.28), (3.878, 0.065, 0.06, 0.22)]
-LIFT = (0.09, 0.0)   # the bottom ring's back raised so much: the nape, above the cape
-KEEL = 0.018         # the front point pushed out: a ridge down the face, so its two sides take the light apart
-TOP = (3.905, 0.12)
-N = 10
-rings = []
-for r, (z, hw, fr, bk) in enumerate(RINGS):
-    yc, ry = (fr + bk) / 2, (bk - fr) / 2
-    ring = []
-    for k in range(N):
-        t = 2 * math.pi * k / N
-        s, c = math.sin(t), math.cos(t)
-        sx, sc = math.copysign(abs(s) ** 0.75, s), math.copysign(abs(c) ** 0.75, c)
-        lift = LIFT[r] * (1 - c) / 2 if r < len(LIFT) else 0
-        keel = KEEL if k == 0 and 0 < r < len(RINGS) - 1 else 0
-        ring.append(hb.verts.new((CX + hw * sx, yc - ry * sc - keel, z + lift)))
-    rings.append(ring)
-top = hb.verts.new((CX, TOP[1], TOP[0]))
-for a, b in zip(rings, rings[1:]):
-    for k in range(N):
-        gold.append(hb.faces.new((a[k], a[(k + 1) % N], b[(k + 1) % N], b[k])))
-for k in range(N):
-    gold.append(hb.faces.new((rings[-1][k], rings[-1][(k + 1) % N], top)))
-gold.append(hb.faces.new(list(reversed(rings[0]))))  # closed underneath: no seeing into it from below
+# v3 (05/12): fitted by overlay to a Codex turnaround of the helmet alone (xcraft-revues/dieux/thor/david/casque-ref,
+# casque-2x2-v2.png), scaled by its crown and cheek tips, facet by facet: each plane of its front has its own here.
+# Points (out from the middle, back from the face's plane, height), the right side's, mirrored for the left.
+F = -0.05  # the face's plane
+PT = dict(
+    A=(0, 0.27, 3.905),      # the crown, set well back as in profile
+    K=(0, 0.02, 3.741),      # the bottom of the crown's kite: a ridge runs from it to the crown
+    B=(0, -0.012, 3.615),    # the brow's point, over the visor
+    K1=(0.097, 0.045, 3.777), S1=(0.14, 0.11, 3.815),  # the kite's side, the dome's shoulder
+    W=(0.19, 0.07, 3.705), T1=(0.135, -0.006, 3.654),  # the temple's corners
+    C1=(0.146, 0.0, 3.606), C2=(0.0475, -0.008, 3.559), C3=(0.06, 0.0, 3.297), C4=(0.139, 0.02, 3.452),  # the cheek plate
+    O=(0.228, 0.10, 3.428),  # the cheek's outer corner, the widest
+    U1=(0.15, 0.30, 3.85), U2=(0.20, 0.25, 3.68), U3=(0.232, 0.25, 3.45),  # the side
+    V1=(0.17, 0.42, 3.72), Vm=(0.215, 0.45, 3.60), V2=(0.225, 0.45, 3.42),  # the back's side
+    R1=(0, 0.42, 3.82), R2=(0, 0.49, 3.60), N=(0, 0.49, 3.40),            # the back's middle, down to the nape
+)
+V = {}
+for name, (x, y, z) in PT.items():
+    for sd in ((1,) if x == 0 else (1, -1)):
+        V[name + ("" if sd > 0 else "'")] = hb.verts.new((CX + sd * x, F + y, z))
+FACES = [("A", "K", "K1"), ("A", "K1", "S1"), ("K", "B", "T1", "K1"), ("K1", "T1", "W", "S1"),  # crown, brow, temple
+         ("B", "C2", "C1", "T1"), ("C2", "C3", "C4", "C1"), ("C1", "C4", "O", "W"), ("C3", "O", "C4"),  # visor, cheek, side
+         ("S1", "W", "U2", "U1"), ("U1", "U2", "Vm", "V1"), ("V1", "Vm", "R2", "R1"),
+         ("W", "O", "U3", "U2"), ("U2", "U3", "V2", "Vm"), ("Vm", "V2", "N", "R2"),
+         ("A", "S1", "U1"), ("A", "U1", "V1"), ("A", "V1", "R1")]
+def mirror(n): return n if PT[n][0] == 0 else n + "'"
+for f in FACES:
+    gold.append(hb.faces.new([V[n] for n in f]))
+    gold.append(hb.faces.new([V[mirror(n)] for n in reversed(f)]))
+gold.append(hb.faces.new([V["B"], V["C2'"], V["C2"]]))            # between the visor's branches
+gold.append(hb.faces.new([V["C2'"], V["C3'"], V["C3"], V["C2"]]))  # behind the visor's stem
+# closed underneath (no seeing into it), from a point inside
+rim = ["C3", "O", "U3", "V2", "N", "V2'", "U3'", "O'", "C3'"]
+mid = hb.verts.new((CX, F + 0.25, 3.40))
+for a, b in zip(rim, rim[1:] + rim[:1]):
+    gold.append(hb.faces.new([V[b], V[a], mid]))
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 
 # The visor: a flared Y as the board's, black plates laid on the shell's front, a hair proud of it (rays from ahead
@@ -115,8 +122,9 @@ bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.verts.ensure_lookup_table(); hb.faces.ensure_lookup_table()
 tree = BVHTree.FromBMesh(hb)
 def on_shell(x, z):
-    hit = tree.ray_cast(Vector((x, -2.0, z)), Vector((0, 1, 0)))
-    return hit[0] - Vector((0, 0.006, 0)) if hit[0] else None
+    for dz in (0, 0.005, 0.01, 0.015, 0.02, 0.03):  # the shell's lower edge rises from the chin: the plate stops on it
+        hit = tree.ray_cast(Vector((x, -2.0, z + dz)), Vector((0, 1, 0)))
+        if hit[0]: return hit[0] - Vector((0, 0.006, 0))
 def plate(p00, p10, p11, p01, nx, nz):  # a quad's corners (dx, z), bilinear: its edges stay straight seen from ahead
     def at(u, v):
         x = (1 - u) * (1 - v) * p00[0] + u * (1 - v) * p10[0] + u * v * p11[0] + (1 - u) * v * p01[0]
@@ -126,8 +134,8 @@ def plate(p00, p10, p11, p01, nx, nz):  # a quad's corners (dx, z), bilinear: it
     for j in range(nz):
         for i in range(nx):
             black.append(hb.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i])))
-STEM_LO, STEM_HI, NOTCH = (0.05, 3.312), (0.04, 3.562), (0.0, 3.612)
-BR_LO, BR_TIP = (0.112, 3.62), (0.12, 3.665)
+STEM_LO, STEM_HI, NOTCH = (0.0475, 3.305), (0.0475, 3.559), (0.0, 3.606)
+BR_LO, BR_TIP = (0.131, 3.61), (0.127, 3.654)
 plate((-STEM_LO[0], STEM_LO[1]), STEM_LO, STEM_HI, (-STEM_HI[0], STEM_HI[1]), 2, 8)
 for sd in (-1, 1):
     m = lambda p: (sd * p[0], p[1])
@@ -152,13 +160,15 @@ def feather(root, d, n, length, width, thick):
         S0, S1, S2 = P(0, 0, o), P(0.4, 0, o), P(0.82, 0, o * 0.6)
         for f in ((L0, L1, S1, S0), (L1, T, S2, S1), (T, R1, S2), (R1, S1, S2), (R1, R0, S0, S1), (R0, L0, S0)):
             gold.append(hb.faces.new(f))
+# four feathers a wing: their tips where the turnaround's front and profile put them (out from the middle, back from
+# the face, height), their roots along the dome's side, from its shoulder down
+TIPS = ((0.416, 0.60, 4.20, 0.17), (0.432, 0.66, 3.97, 0.16), (0.41, 0.65, 3.78, 0.15), (0.33, 0.60, 3.63, 0.13))
 for sd in (-1, 1):
     n = Vector((sd * 0.7, -0.7, 0))
-    for k, (ang, length, width) in enumerate(((22, 0.56, 0.14), (36, 0.51, 0.13), (50, 0.46, 0.12), (64, 0.40, 0.11), (78, 0.33, 0.10))):
-        a = math.radians(ang)
-        d = Vector((sd * math.sin(a) * 0.8, math.sin(a) * 0.5 + 0.10, math.cos(a)))
-        root = Vector((CX + sd * (0.19 + 0.006 * k), 0.16 + 0.012 * k, 3.60 - 0.03 * k)) - n * (0.014 * k)
-        feather(root, d, n, length, width, 0.022)
+    for k, (x, y, z, width) in enumerate(TIPS):
+        root = Vector((CX + sd * 0.175, 0.24 + 0.01 * k, 3.73 - 0.035 * k)) - n * (0.014 * k)
+        d = Vector((CX + sd * x, y, z)) - root
+        feather(root, d, n, d.length, width, 0.022)
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.faces.index_update()
 
