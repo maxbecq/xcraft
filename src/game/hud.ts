@@ -166,6 +166,14 @@ export class Hud {
     this.panel.append(this.portrait.canvas, this.details, drop);
     this.card.classList.add('slot');
     this.console.append(this.mapSlot, this.panel, this.card);
+    // Phones upright: the production column stops above the drawer of commands instead of covering it (hud-mobile.css).
+    const drawer = () => {
+      const r = this.card.getBoundingClientRect();
+      const on = document.body.classList.contains('mobile') && r.height > 0 && innerHeight > innerWidth && !this.card.matches('.bubble, .tree, .gone');
+      document.body.style.setProperty('--drawer-top', on ? `${r.top / uiScale()}px` : '');
+    };
+    new ResizeObserver(drawer).observe(this.card);
+    new MutationObserver(drawer).observe(this.card, { attributes: true, attributeFilter: ['class'] });
     document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab);
     this.tab.hidden = true;
     this.tab.title = 'Afficher les panneaux';

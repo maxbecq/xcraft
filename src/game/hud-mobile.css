@@ -1,4 +1,6 @@
 /* ---------------------------------------------------------------- the touch interface (body.mobile)
+   Heights measured on the screen use calc(100 * var(--vh)), not 100vh: these parts are zoomed by the interface size
+   (1.25 on a phone), and 100vh inside them ran a quarter past the bottom edge (style.css, interface size).
    tools/maquettes-mobile/DECISIONS.md, validated 03/12/2026: touch screens only, a computer never gets body.mobile.
    No console: its parts float over the game. The top bar stays; the quick actions (☰, army, base, idle workers, groups)
    run down the thumb's edge (the right; the left with « Gaucher »); what can be produced stands against them; the minimap
@@ -30,7 +32,7 @@
 /* ---------------------------------------------------------------- quick actions: 46 px, down the thumb's edge */
 :root body.mobile.mobile .tools {
   left: auto !important; right: calc(8px + var(--inset-r)) !important; top: calc(40px + env(safe-area-inset-top)) !important;
-  bottom: auto !important; max-height: calc(100vh - 40px - env(safe-area-inset-top) - 30px - env(safe-area-inset-bottom));
+  bottom: auto !important; max-height: calc(100 * var(--vh) - 40px - env(safe-area-inset-top) - 30px - env(safe-area-inset-bottom));
   width: 46px !important; flex-direction: column !important; flex-wrap: nowrap !important; align-items: center; gap: 4px !important;
   overflow-y: auto; scrollbar-width: none; z-index: 7;
 }
@@ -47,7 +49,7 @@
 /* Groups 1 and 2 upright; only 1 on its side, to fit the height. */
 :root body.mobile.mobile .tools .groups .chip:not([data-g="Digit1"], [data-g="Digit2"]) { display: none !important; }
 @media (orientation: landscape) {
-  :root body.mobile.mobile .tools { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100vh - 24px - env(safe-area-inset-bottom)); }
+  :root body.mobile.mobile .tools { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - 24px - env(safe-area-inset-bottom)); }
   :root body.mobile.mobile .tools .groups .chip:not([data-g="Digit1"]) { display: none !important; }
 }
 
@@ -83,6 +85,13 @@
 :root body.mobile.mobile .hud-panel :is(.queue img, .tile img) { width: 30px !important; height: 30px !important; }
 :root body.mobile.mobile .hud-panel .bar { height: 5px !important; background: #1b2a36 !important; }
 :root body.mobile.mobile .hud-panel .bar > div { background: linear-gradient(#9fdcff, #2f8fd0) !important; }
+/* Upright on a phone, at the touch screens' 125 %, the sheet is ~165 px wide: beside the picture the name kept two or
+   three letters (« C… »). The name runs across the top, the picture and the rest below it. */
+@media (orientation: portrait) and (max-width: 520px) {
+  :root body.mobile.mobile .hud-panel:has(.details > .name) .portrait { position: absolute !important; left: 8px; top: 30px; float: none !important; width: 56px !important; height: 56px !important; margin: 0 !important; }
+  :root body.mobile.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 64px !important; }
+  :root body.mobile.mobile .hud-panel .details > .name { font-size: 14px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
 
 @media (orientation: landscape) {
   :root body.mobile.mobile .console > .map-slot { width: 108px !important; height: 108px !important; }
@@ -90,7 +99,7 @@
   /* A 200 px column above the minimap (left for the right-handed, right for the left-handed). */
   :root body.mobile.mobile .console > .hud-panel {
     left: calc(8px + var(--inset-l)) !important; right: auto !important; width: 200px !important; height: auto !important;
-    bottom: calc(8px + 108px + 8px + env(safe-area-inset-bottom)) !important; max-height: calc(100vh - 40px - 108px - 24px - env(safe-area-inset-bottom));
+    bottom: calc(8px + 108px + 8px + env(safe-area-inset-bottom)) !important; max-height: calc(100 * var(--vh) - 40px - 108px - 24px - env(safe-area-inset-bottom));
   }
   :root body.mobile.mobile.gaucher .console > .hud-panel { left: auto !important; right: calc(8px + var(--inset-r)) !important; }
   :root body.mobile.mobile .hud-panel .portrait { float: none !important; display: block; width: 88px !important; height: 88px !important; margin: 0 auto 6px !important; }
@@ -100,10 +109,14 @@
    Against the quick actions, by kind of producer (its picture and how many); a tap queues at the least busy one. */
 :root body.mobile.mobile .prod-panel {
   left: auto !important; right: calc(8px + 46px + 6px + var(--inset-r)) !important; top: calc(40px + env(safe-area-inset-top)) !important;
-  width: auto !important; max-width: none !important; max-height: calc(100vh - 40px - env(safe-area-inset-top) - 112px - 30px - env(safe-area-inset-bottom)) !important;
+  width: auto !important; max-width: none !important; max-height: calc(var(--drawer-top, calc(100 * var(--vh) - 112px - 22px - env(safe-area-inset-bottom))) - 40px - env(safe-area-inset-top) - 12px) !important;
   padding: 4px !important; gap: 4px !important; font-size: 12px !important; z-index: 6;
 }
 :root body.mobile.mobile.gaucher .prod-panel { right: auto !important; left: calc(8px + 46px + 6px + var(--inset-l)) !important; }
+/* The pause menu and the end of the match over the quick actions (which stand above the console, z-index 7). */
+:root body.mobile.mobile:has(.pause:not([hidden]), .hud-banner:not([hidden])) :is(.tools, .prod-panel) { visibility: hidden; }
+/* Upright, a building's bubble and the column fall across each other: the bubble, its own production, has the room. */
+@media (orientation: portrait) { :root body.mobile.mobile:has(.console > .hud-card.bubble:not(:empty)) .prod-panel { visibility: hidden; } }
 :root body.mobile.mobile .prod-panel .prod-list > em { display: none; }
 :root body.mobile.mobile .prod-kind { display: grid !important; grid-template-columns: 56px; gap: 4px !important; padding: 0 0 4px !important; }
 :root body.mobile.mobile .prod-kind .makes { display: contents !important; }
@@ -132,7 +145,7 @@
   position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #3ab4ff; box-shadow: 0 0 4px #3ab4ff;
 }
 @media (orientation: landscape) {
-  :root body.mobile.mobile .prod-panel { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100vh - 24px - env(safe-area-inset-bottom)) !important; }
+  :root body.mobile.mobile .prod-panel { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - 24px - env(safe-area-inset-bottom)) !important; }
   /* Two columns of 50 px tiles, the kind's heading in the first cell. */
   :root body.mobile.mobile .prod-kind { grid-template-columns: 50px 50px; }
   :root body.mobile.mobile .prod-kind :is(.kind, .make) { width: 50px !important; height: 50px !important; }
@@ -158,6 +171,8 @@
   text-align: center; white-space: nowrap; letter-spacing: -0.02em;
 }
 :root body.mobile.mobile .hud-card .cmd:not(.has-icon) span { font-size: 12px !important; }
+/* The Z dot-matrix figures are wide: « ◆100 ⚡200 » lost its last figure in a 62 px button. */
+:root body.mobile.mobile.z .hud-card .cmd small { letter-spacing: -0.1em; }
 
 /* The drawer at the bottom (screen 3): a unit's commands, « Construire » first, across the whole width (upright), or
    between the sheet and the quick actions (on its side). Above the minimap's row, which stays in view. */
@@ -189,7 +204,7 @@
 /* The bubble (screen 2): above the building, its point at it (hud-alt.ts sets --bx, --by: its bottom's middle). */
 :root body.mobile.mobile .console > .hud-card.bubble {
   left: var(--bx) !important; top: var(--by) !important; right: auto !important; bottom: auto !important; translate: -50% -100% !important;
-  width: max-content !important; max-width: calc(100vw - 16px) !important; flex-direction: column; flex-wrap: nowrap; gap: 6px; border-radius: 14px;
+  width: max-content !important; max-width: calc(100 * var(--vw) - 16px) !important; flex-direction: column; flex-wrap: nowrap; gap: 6px; border-radius: 14px;
 }
 :root body.mobile.mobile .hud-card.bubble .cmd-group { display: flex; flex-direction: column; gap: 2px; }
 :root body.mobile.mobile .hud-card.bubble .cmd-group > em {
