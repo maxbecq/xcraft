@@ -111,6 +111,8 @@ export interface View {
   grow?: Growing;
   /** The Antre swelling out of the earth while it is built (swell.ts). */
   swell?: Swelling;
+  /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
+  bloom?: { g: Growing; t: number; yaw: number };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
   /** Light pools on the ground, lit once the building stands. */
   pools?: Object3D;

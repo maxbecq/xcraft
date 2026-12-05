@@ -9,10 +9,11 @@ import { ABILITIES, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { quakeGround } from '../terrain';
-import { FP, TICK_RATE, toFp } from '../sim/fixed';
+import { FP, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { HammerFlares } from './thorhammer';
+import { BLOOM_S } from './grow';
 
 const MAX_PARTICLES = 1200;
 /** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
@@ -333,6 +334,8 @@ export class Effects {
   get live(): number {
     return this.particles.live;
   }
+  /** Branches d'Yggdrasill turning Protecteur, by id: -1 while the sim's morph runs, then when the new tree began to open (s); by -id, 0 once its burst is out, 1 once its wave is. */
+  private readonly treeMorph = new Map<number, number>();
   /** The camera they face and are sorted for; set by the game. */
   eye: Camera | null = null;
   private debris: Debris[] = [];
@@ -992,7 +995,7 @@ export class Effects {
     let ice = 0;
     for (const e of world.entities.values()) {
       const runes = e.type === 'odin' || e.type === 'athena';
-      const any = runes || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const any = runes || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -1031,6 +1034,7 @@ export class Effects {
         this.fireAuras.step(e.id, at, heightAt(this.map, at.x, at.z), body?.heading ?? 0, height, r, this.density);
         if (chance(16)) this.spawn(this.tex.glow, Math.random() < 0.6 ? 0xffc050 : 0xff6a20, at.clone().add(rnd(r * 0.7).setY((Math.random() - 0.4) * height * 0.7)), rnd(0.3).setY(1.2 + Math.random()), 0.7 + Math.random() * 0.6, 0.13, 0.03, 1, -0.6, true);
       }
+      if (this.treeMorph.has(e.id)) this.treeMotes(e, foot, r, t, dt, chance);
       // Thor's hammer (mock-up v5, the user 05/12): its light is its own surface's (render/thorhammer.ts hammerAura);
       // here its bloom, and a few small sparks slipping off it and dying fast.
       if (e.type === 'thor') {
@@ -1626,6 +1630,69 @@ export class Effects {
         return true;
     }
     return false;
+  }
+
+  /** Keeps treeMorph up to date for e; true while its Branche morphs or its Protecteur is still opening. */
+  private treeMorphs(e: Entity): boolean {
+    const at = this.treeMorph.get(e.id);
+    if (e.type === 'branche' && e.queue[0] === 'protecteur' && e.buildLeft === 0) this.treeMorph.set(e.id, -1);
+    else if (at === -1 && e.type === 'protecteur') this.treeMorph.set(e.id, performance.now() / 1000);
+    else if (at !== undefined && (at === -1 || performance.now() / 1000 - at > BLOOM_S + 0.5)) {
+      this.treeMorph.delete(e.id);
+      this.treeMorph.delete(-e.id); // its burst and wave, done
+    }
+    return this.treeMorph.has(e.id);
+  }
+
+  /**
+   * The Branche d'Yggdrasill becoming the Yggdrasill protecteur (the user 05/12; render/units.ts swell and bloom do the
+   * tree). Through the sim's morph, gold and green motes rise from the ground round it and wind up into its boughs, more
+   * and more as it ends; once done, a burst of them as the new tree opens, climbing it, and a wave of light running out
+   * over the ground as its foliage is out.
+   */
+  private treeMotes(e: Entity, foot: Vector3, r: number, t: number, dt: number, chance: (rate: number) => boolean): void {
+    const at = this.treeMorph.get(e.id)!;
+    const top = this.top(e.id);
+    const height = top !== undefined ? Math.max(1.5, top - foot.y) : 4;
+    const color = () => (Math.random() < 0.6 ? 0xffd25a : 0x8cff6a);
+    const rise = (n: number, speed: number, size: number) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = r * (0.6 + Math.random() * 0.9);
+        const p = foot.clone().add(new Vector3(Math.cos(a) * d, 0.1, Math.sin(a) * d));
+        // Inwards and up, turning round the trunk: they wind into the boughs.
+        const v = new Vector3(-Math.sin(a) * 0.9 - Math.cos(a) * 0.35, speed * (0.7 + Math.random() * 0.6), Math.cos(a) * 0.9 - Math.sin(a) * 0.35);
+        this.spawn(this.tex.glow, color(), p, v, (height / speed) * (0.5 + Math.random() * 0.4), size, size * 0.3, 0.9, -0.15, true);
+      }
+    };
+    if (at === -1) {
+      const p = Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.protecteur as { buildTime: number }).buildTime)));
+      if (chance(2 + 14 * p * p)) rise(1, 1.2 + p, 0.16 + 0.08 * p);
+      // Its sap waking: a warm glow at its foot, growing towards the end.
+      if (p > 0.6) this.hold(this.tex.glow, 0xffc040, foot.clone().setY(foot.y + 0.3), r * (1 + p), 0.25 * (p - 0.6) / 0.4, dt, true);
+      return;
+    }
+    const k = (t - at) / BLOOM_S;
+    if (k < 0.5 && !this.treeMorph.has(-e.id)) {
+      // The burst as the new tree breaks out: a flash at its heart and a cloud of motes.
+      this.treeMorph.set(-e.id, 0);
+      this.flash(foot.clone().setY(foot.y + height * 0.4), 0xffd25a, 2.5);
+      this.cloud(foot.clone().setY(foot.y + 0.3), 0xffd25a, 26, r * 1.2, 1.6, 1.4, 0.35);
+      this.cloud(foot.clone().setY(foot.y + 0.3), 0x8cff6a, 16, r * 1.2, 1.2, 1.4, 0.3);
+    }
+    if (k < 0.85 && chance(30)) rise(1, 2.4, 0.22);
+    // The foliage out: the wave of light over the ground.
+    if (k >= 0.8 && this.treeMorph.get(-e.id) === 0) {
+      this.treeMorph.set(-e.id, 1);
+      for (let i = 0; i < 56; i++) {
+        const a = (i / 56) * Math.PI * 2;
+        const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+        const p = foot.clone().addScaledVector(out, r * 0.8).setY(foot.y + 0.12);
+        this.spawn(this.tex.glow, i % 3 ? 0xffd25a : 0x8cff6a, p, out.clone().multiplyScalar(5.5).setY(0.1), 0.75, 0.55, 0.2, 0.7, 0, true);
+        if (i % 2) this.spawn(this.tex.glow, 0xfff0b0, p, out.multiplyScalar(3.2).setY(0.05), 0.6, 0.35, 0.1, 0.5, 0, true);
+      }
+      this.flash(foot.clone().setY(foot.y + 0.2), 0xffe08a, 3);
+    }
   }
 
   /**

@@ -5,6 +5,7 @@ import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  MathUtils,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -12,7 +13,7 @@ import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
-import { grow, growEnd, growStep, grows } from './grow';
+import { BLOOM_S, grow, growEnd, growStep, grows } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome } from '../terrain';
 import { type GameMap, heightAt, tileAt } from '../map';
@@ -1125,6 +1126,48 @@ export class EntityRenderer {
     m.storeys.forEach((s, i) => (s.visible = m.down ? m.t < (n - i) * STOREY_S : m.t >= i * STOREY_S));
   }
 
+  /**
+   * The Branche d'Yggdrasill becoming the Yggdrasill protecteur (the user 05/12), over the sim's morph: it swells a
+   * little and stirs, more and more as the end nears (effects.ts treeMorph adds its motes).
+   */
+  private swell(v: View, e: Entity, t: number): void {
+    const to = e.queue[0];
+    const p = to === 'protecteur' ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.protecteur as BuildingDef).buildTime))) : 0;
+    const body = v.model.children[0];
+    if (p === 0) {
+      v.model.scale.set(1, v.model.scale.y, 1);
+      body.rotation.y = (body.userData.swellYaw as number | undefined) ?? body.rotation.y;
+      return;
+    }
+    body.userData.swellYaw ??= body.rotation.y;
+    const end = Math.max(0, (p - 0.85) / 0.15); // the last seconds: it shivers
+    const s = 1 + 0.1 * p * p + 0.025 * end * Math.sin(t * 22);
+    v.model.scale.set(s, s * (1 + 0.04 * p), s);
+    body.rotation.y = (body.userData.swellYaw as number) + 0.05 * p * Math.sin(t * 1.3) + 0.04 * end * Math.sin(t * 17);
+  }
+
+  /**
+   * Morph done: the Protecteur opens out of the Branche. Its wood grows on from a little below the old tree's height,
+   * thickening and unwinding a twist, then its foliage opens (grow.ts); the bursts and the ground's wave are effects.ts's.
+   */
+  private bloom(v: View, dt: number): void {
+    const b = v.bloom!;
+    const k = Math.min(1, (b.t += dt) / BLOOM_S);
+    const ease = 1 - (1 - k) ** 3;
+    growStep(b.g, 0.15 + 0.85 * ease, v.root);
+    // Its leaves open gold, as the Branche's were, and cool to their own silver.
+    b.g.gild.value = 1 - MathUtils.smoothstep(k, 0.45, 1);
+    const body = v.model.children[0];
+    body.rotation.y = b.yaw - 0.7 * (1 - ease);
+    const w = 0.7 + 0.3 * ease + 0.06 * Math.sin(Math.PI * k);
+    v.model.scale.set(w, 0.85 + 0.15 * ease, w);
+    if (k < 1) return;
+    growEnd(b.g);
+    body.rotation.y = b.yaw;
+    v.model.scale.setScalar(1);
+    v.bloom = undefined;
+  }
+
   /** What Jörmungand's serpent (render/serpent.ts) needs of its unit this frame. */
   private serpentState(v: View, e: Entity, heading: number, world?: World): SerpentState {
     const x = v.root.position.x || e.x / FP;
@@ -1372,6 +1415,7 @@ export class EntityRenderer {
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
+      const blooming = !!old && !old.ghost && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
       if (old && (old.type !== e.type || old.owner !== e.owner)) {
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
@@ -1389,6 +1433,10 @@ export class EntityRenderer {
       if (carried) {
         v.root.add(...carried.storeys);
         v.morph = { storeys: carried.storeys, t: 0, down: true };
+      }
+      if (blooming && !v.grow && !v.bloom) {
+        const body = v.model.children[0];
+        v.bloom = { g: grow(body, v.root), t: 0, yaw: body.rotation.y };
       }
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
       if (old && old !== v && old.rotors && v.rotors) v.rotors.spin = old.rotors.spin;
@@ -1775,6 +1823,8 @@ export class EntityRenderer {
         }
         if (v.scaffold) v.scaffold.visible = e.buildLeft > 0;
         if (e.buildLeft === 0 && (v.morph || (e.def as { faction?: string }).faction === 'humains')) this.morphSite(v, e, dt);
+        if (v.bloom) this.bloom(v, dt);
+        else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
         if (e.exts.length || v.extMarks) this.extensionMarks(v, e);
         // The Plate-forme builds on its deck, with its robot arms when its model has them (the Blender one did).
