@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { AdditiveBlending, BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, RingGeometry, type Scene, Vector3 } from 'three';
+import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
@@ -12,6 +12,7 @@ import { quakeGround } from '../terrain';
 import { FP, TICK_RATE, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
+import { HammerFlares } from './thorhammer';
 
 const MAX_PARTICLES = 1200;
 /** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
@@ -36,8 +37,6 @@ export const FX_STYLE = PARAMS.get('fx') || 'c';
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
 export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
 const CYAN = 0x5ae0ff;
-/** How long Thor's shock wave takes to spread and fade (s). */
-const SHOCK_S = 0.55;
 const GOLD = 0xffd060;
 /** Where a Gods' shooter's shot leaves its model: height (share of the model's), side and ahead (in radii). */
 // The Titan's bolts leave his staff's tip, high on his right (-x, its model measured; the user, 03/12).
@@ -281,6 +280,7 @@ export class Effects {
   /** Every particle, one draw call (render/particles.ts). */
   private readonly streaks = new Streaks(MAX_STREAKS);
   private readonly fireAuras: FireAuras;
+  private readonly hammerFlares: HammerFlares;
   /** Lobbed shots on their way (grenades, flasks, bombs, shells, rockets, stones). */
   private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D }[] = [];
   /** Solid projectiles (the Golem's boulder, the Walkyrie's spear): shared geometry and materials, and spears stuck
@@ -319,9 +319,6 @@ export class Effects {
   private readonly rootMat = new MeshStandardMaterial({ color: 0x8a5a30, emissive: 0x2a1408, roughness: 1, flatShading: true });
   /** Frigg's frost bolt on its way: shards and mist to shed along it, and the frost where it lands, in how long. */
   private frost: { at: Vector3; left: number; impact?: boolean }[] = [];
-  /** Thor's shock waves on the ground, spreading from where his hammer struck. */
-  private shocks: { mesh: Mesh; age: number }[] = [];
-  private readonly shockGeo = new RingGeometry(0.82, 1, 48).rotateX(-Math.PI / 2);
   /** How hard the view shakes (1 at a hammer blow, fading): main.ts nudges the camera by it. */
   quake = 0;
   /** Where the last blow fell: main.ts shakes the view only when it is on screen. */
@@ -376,6 +373,8 @@ export class Effects {
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
+  /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
+  hammer: (id: number) => Vector3 | undefined = () => undefined;
   /** Where a unit aims its shot (world), by the shooter's id (render/units.ts aimAt): Apollon's arrow at his foe's middle. */
   aimAt: (id: number) => Vector3 | undefined = () => undefined;
   /** How far a unit's body is drawn off its place (world tiles): render/units.ts shift, a drifting body's lag. */
@@ -396,6 +395,7 @@ export class Effects {
     fx.add(this.particles.mesh);
     fx.add(this.streaks.mesh);
     this.fireAuras = new FireAuras(fx, scene);
+    this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
     scene.add(this.rocks);
@@ -738,6 +738,7 @@ export class Effects {
     this.isSpells(world, sees, alpha, dt);
     this.godSpells(world, sees, alpha, dt);
     this.fireAuras.sweep();
+    this.hammerFlares.sweep(dt);
     // Explosif toxique: a low green fog over the whole zone.
     for (const c of world.clouds) {
       if (c.hits <= 0) continue;
@@ -991,7 +992,7 @@ export class Effects {
     let ice = 0;
     for (const e of world.entities.values()) {
       const runes = e.type === 'odin' || e.type === 'athena';
-      const any = runes || e.type === 'elementaire' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const any = runes || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -1029,6 +1030,16 @@ export class Effects {
         const at = body?.at ?? foot.clone().setY(foot.y + height * 0.5);
         this.fireAuras.step(e.id, at, heightAt(this.map, at.x, at.z), body?.heading ?? 0, height, r, this.density);
         if (chance(16)) this.spawn(this.tex.glow, Math.random() < 0.6 ? 0xffc050 : 0xff6a20, at.clone().add(rnd(r * 0.7).setY((Math.random() - 0.4) * height * 0.7)), rnd(0.3).setY(1.2 + Math.random()), 0.7 + Math.random() * 0.6, 0.13, 0.03, 1, -0.6, true);
+      }
+      // Thor's hammer (mock-up v5, the user 05/12): its light is its own surface's (render/thorhammer.ts hammerAura);
+      // here its bloom, and a few small sparks slipping off it and dying fast.
+      if (e.type === 'thor') {
+        const head = this.hammer(e.id);
+        this.hammerFlares.step(e.id, head, r * 0.75);
+        if (head) for (let n = Math.floor(dt * 5 * this.density) + (Math.random() < (dt * 5 * this.density) % 1 ? 1 : 0); n > 0; n--) {
+          const out = rnd(1).normalize();
+          this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffffff : 0x9ccfff, head.clone().addScaledVector(out, 0.45 * r), out.multiplyScalar(1.2).setY(0.8 + Math.random()), 0.18 + Math.random() * 0.12, 0.06 * r, 0, 1, 5, true);
+        }
       }
       // Cri de guerre: a red heartbeat ring at the feet.
       if (e.war > 0 && (tick(0.8, seed) || tick(0.8, seed + 0.15))) this.ring(foot.clone().setY(foot.y + 0.08), 0xff4030, r + 0.25, 0.35);
@@ -1628,17 +1639,24 @@ export class Effects {
   }
 
   /**
-   * Thor's hammer head meeting the ground (world, render/units.ts hammer, as posed): a shock wave spreading over the
-   * ground in a ring, dust and clods thrown up, the ground itself shaking and cracking (terrain.ts groundQuakes), and
-   * the view shaken a moment when it is on screen (main.ts).
+   * Thor's hammer head meeting the ground (world, render/units.ts hammer, as posed), v5 (the user 05/12, after a
+   * reference: intense but brief): a white-blue flash and a jagged ring of electricity opening on the ground
+   * (thorhammer.ts strike; v6: a glow and an echo round it; v7: further, some 1.1 s), three to five short arcs running out
+   * along it, a few bright points falling; dust and clods thrown up, the ground itself shaking and cracking (terrain.ts groundQuakes), and the
+   * view shaken a moment when it is on screen (main.ts).
    */
   thorImpact(at: Vector3): void {
     const ground = at.clone().setY(heightAt(this.map, at.x, at.z) + 0.06);
-    const mesh = new Mesh(this.shockGeo, new MeshBasicMaterial({ color: 0xffe6a0, transparent: true, opacity: 0.75, blending: AdditiveBlending, depthWrite: false }));
-    mesh.position.copy(ground);
-    mesh.renderOrder = 2;
-    this.scene.add(mesh);
-    this.shocks.push({ mesh, age: 0 });
+    // Above the ground's own wave (terrain.ts quakeLift lifts it up to some 0.3 under the blow), not buried in it.
+    this.hammerFlares.strike(ground.clone().setY(ground.y + 0.4), 9.5);
+    for (let k = 3 + Math.floor(Math.random() * 3); k > 0; k--) {
+      const a = Math.random() * Math.PI * 2;
+      const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+      const end = ground.clone().addScaledVector(out, 1.4 + Math.random() * 0.8);
+      end.y = heightAt(this.map, end.x, end.z) + 0.1;
+      this.bolt(ground.clone().addScaledVector(out, 0.3).setY(ground.y + 0.1), end, 0x8cc4ff, 0.06, 0.2, 0.12);
+    }
+    for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9ccfff, ground.clone().setY(ground.y + 0.3), rnd(1.6).setY(2 + Math.random() * 1.5), 0.4 + Math.random() * 0.08, 0.08, 0, 1, 9, true);
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       const out = new Vector3(Math.cos(a), 0, Math.sin(a));
@@ -2271,16 +2289,6 @@ export class Effects {
       return false;
     });
     this.quake = Math.max(0, this.quake - dt * 3.5);
-    this.shocks = this.shocks.filter((w) => {
-      w.age += dt;
-      const k = Math.min(1, w.age / SHOCK_S);
-      w.mesh.scale.setScalar(0.3 + 3.4 * (1 - (1 - k) * (1 - k)));
-      (w.mesh.material as MeshBasicMaterial).opacity = 0.75 * (1 - k);
-      if (k < 1) return true;
-      this.scene.remove(w.mesh);
-      (w.mesh.material as MeshBasicMaterial).dispose();
-      return false;
-    });
     this.hits = this.hits.filter((h) => {
       if ((h.left -= dt) > 0) return true;
       this.spawn(this.tex.glow, 0xffffff, h.at, new Vector3(), 0.1, 0.2, 0.45, 1, 0, true);

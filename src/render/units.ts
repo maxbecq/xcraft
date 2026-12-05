@@ -19,6 +19,7 @@ import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig, type Rig } from './godrig';
 import { Serpent, type SerpentState } from './serpent';
+import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { setGlass } from './glass';
@@ -704,6 +705,15 @@ export class EntityRenderer {
     if (isGod(DEFS[v.type])) radius *= GOD_DRAWN; // its hand out from its drawn body, not the sim's radius
     const a = v.model.rotation.y;
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
+  }
+
+  /** The middle of Thor's hammer head (world), as posed: the sparks crackling round it (render/effects.ts). None if not drawn. */
+  hammerAt(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    const haft = v?.rig?.haft;
+    if (!v || !haft || !v.root.visible) return undefined;
+    const at = new Vector3();
+    return this.thorHead(v, haft, at, false, true) ? at : undefined;
   }
 
   /** Where a Déchiqueteur's saw is (world): its sparks spray from there; none if it shows none. */
@@ -2463,7 +2473,7 @@ export class EntityRenderer {
    * Where the striking face of Thor's hammer is now (world, or the model's frame): its rest point (the far end of the hammer's mesh along
    * the shaft, worked out once) carried by the haft bone as posed. False if his hammer is not drawn.
    */
-  private thorHead(v: View, haft: Object3D, out: Vector3, model = false): boolean {
+  private thorHead(v: View, haft: Object3D, out: Vector3, model = false, middle = false): boolean {
     const ud = v.model.userData;
     if (ud.thorRest === undefined) {
       let skin: SkinnedMesh | undefined;
@@ -2480,6 +2490,10 @@ export class EntityRenderer {
       let n = 0;
       for (let i = 0; i < pos.count; i++) if (p.fromBufferAttribute(pos, i).clone().sub(g).dot(THOR_SHAFT) > far - 0.08) (face.add(p), n++);
       ud.thorRest = face.divideScalar(Math.max(1, n));
+      // The head's middle: the box round what lies within its length of the far end (the head across the shaft).
+      const head = new Box3();
+      for (let i = 0; i < pos.count; i++) if (p.fromBufferAttribute(pos, i).clone().sub(g).dot(THOR_SHAFT) > far - THOR_HEAD_LENGTH) head.expandByPoint(p);
+      ud.thorMiddle = head.getCenter(new Vector3());
       ud.thorSkin = skin;
       ud.thorBone = skin.skeleton.bones.indexOf(haft as never);
     }
@@ -2488,7 +2502,7 @@ export class EntityRenderer {
     if (bone < 0) return false;
     // Skinned as the mesh draws it: mesh × bone (the rig's frame) × the bone's bind inverse, the bind matrix identity.
     THOR_M.multiplyMatrices(haft.matrixWorld, skin.skeleton.boneInverses[bone]);
-    out.copy(ud.thorRest as Vector3).applyMatrix4(THOR_M);
+    out.copy((middle ? ud.thorMiddle : ud.thorRest) as Vector3).applyMatrix4(THOR_M);
     if (!model) out.applyMatrix4(skin.matrixWorld);
     return true;
   }
@@ -3482,8 +3496,6 @@ const THOR_STRIKE_MS = 120;
 const TICK_MS = 1000 / TICK_RATE;
 /** How long the hammer stays down after a blow, at a pace (see hammer). */
 const hold0 = (pace: unknown) => ((pace as number | undefined) ?? 1400) * 0.14;
-/** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thor-norm.py). */
-const THOR_SHAFT = new Vector3(-0.24, 3.35, 1.52).normalize();
 /** How far the shaft is slid towards its head in the fist (model units): carried near its middle, swung near its end. */
 const THOR_CARRY = 0.8;
 const THOR_SWING = 1.5;
