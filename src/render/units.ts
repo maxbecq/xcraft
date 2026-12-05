@@ -3848,7 +3848,7 @@ const SHOT_LEAN: [string, number][] = [['Spine02', 0.5], ['Spine01', 0.3], ['Spi
 /** How far his chest turns as he draws (rad): to his foe at the string, side on at full draw; his legs stay halfway. */
 const SHOT_OPEN = Math.PI / 2;
 /** The share of that turn his head takes back, to keep his foe in sight. */
-const SHOT_HEAD = 0.8;
+const SHOT_HEAD = 0.5;
 /** He bends from the waist this share of the angle to his foe, at most SHOT_LEAN_MAX (rad), his arms kept a T along
  * the arrow (an archer's form); his arms take the rest. */
 const SHOT_LEAN_SHARE = 0.4;

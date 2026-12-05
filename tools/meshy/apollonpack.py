@@ -157,16 +157,31 @@ for _ in range(3):
     np.add.at(S, E[:, 1], U[E[:, 0]])
     U = 0.5 * U + 0.5 * S / deg
 W = U[same]
-# the sun shield on his back, rigid on his upper back (gold texels behind him, under his head): it sheared with his
-# shoulders
+# the sun shield on his back (gold texels behind him, under his head)
 gold = (r > 0.35) & (b < 0.5 * r) & (g > 0.35 * r)
 shield = gold & (V[:, 1] > 0.12) & (V[:, 2] > 1.0) & (V[:, 2] < 1.75)
 seam[:] = False
 np.logical_or.at(seam, same, shield)
+# rigid, but glued to his back: all of it on the blend of bones his back has under its middle (on one bone alone it
+# slid off his back as his chest turned, and its edges, against his hair, stretched), its rim two rings blended to it
+ring = seam.copy()
+grown = []
+for _ in range(2):
+    nxt = ring.copy()
+    np.logical_or.at(nxt, E[:, 0], ring[E[:, 1]])
+    np.logical_or.at(nxt, E[:, 1], ring[E[:, 0]])
+    grown.append(nxt & ~ring)
+    ring = nxt
 shield = seam[same]
-W[shield] = 0
-W[shield, groups["Spine"].index] = 1
-print("shield verts", int(shield.sum()))
+mid = V[shield].mean(0)
+under = ~ring[same] & (np.linalg.norm(V - mid, axis=1) < 0.2) & (V[:, 2] < mid[2])  # his back, not his hair
+blend = W[under].mean(0)
+blend /= blend.sum()
+W[shield] = blend
+for k, g in enumerate(grown):
+    on = g[same]
+    W[on] = W[on] * (k + 1) / 3 + blend * (2 - k) / 3
+print("shield verts", int(shield.sum()), "under", int(under.sum()), "blend", {vg.name: round(float(blend[vg.index]), 2) for vg in body.vertex_groups if blend[vg.index] > 0.01})
 W[W < np.sort(W, 1)[:, -4:-3]] = 0
 W /= W.sum(1, keepdims=True).clip(1e-9)
 for vg in body.vertex_groups:
