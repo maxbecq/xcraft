@@ -1151,6 +1151,7 @@ export class EntityRenderer {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
             // Nothing of it stays on the ground (the user, 04/12): its circles beside the model (the Isis cyan one) go at once.
             for (const o of v.root.children) if (o !== v.model) o.visible = false;
+            v.model.traverse((o) => void (o.userData.godFx && (o.visible = false))); // its own light (godshine.ts) too
             // Out of the occlusion's depth (post.ts), or its circle, cut from the picture, still darkened the ground there.
             v.model.traverse((o) => void (o instanceof Mesh && (o.userData.noAo = true)));
             unflash(v);

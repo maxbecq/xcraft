@@ -11,7 +11,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { DEFS, LOOKS, type UnitDef } from '../data';
+import { DEFS, isGod, LOOKS, type UnitDef } from '../data';
+import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
 import { LIFE_GLSL } from './life';
 import { procRig, RIGS } from './godrig';
@@ -2448,7 +2449,14 @@ function onceAFrame(s: Skeleton): Skeleton {
 }
 
 /** A copy of a Blender model; `seed` picks its graffiti. */
+/** A unit's or building's model; a god gets the trial's own light (render/godshine.ts, `?lueur=`). */
 export function model(type: string, team: Material, seed = 0): Group {
+  const g = makeModel(type, team, seed);
+  if (isGod(DEFS[type])) godShine(g, type, veinTime);
+  return g;
+}
+
+function makeModel(type: string, team: Material, seed = 0): Group {
   if (!templates.has(type)) type = LOOKS[type] ?? type;
   const r = rigged.get(type);
   if (r) {
