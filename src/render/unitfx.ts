@@ -501,17 +501,38 @@ const NILE_WATER_GLSL = `
     float d = length(p - fall);
     c += vec3(0.0, 0.6, 0.5) * exp(-d * d * 6.0) * 0.3;
     c += vec3(0.75, 0.95, 0.9) * pow(0.5 + 0.5 * sin(d * 26.0 - t * 4.2), 8.0) * exp(-d * 3.0) * 0.45;
+    // drops thrown up round the fall, landing out of it and fading, each on its own beat
+    for (int k = 0; k < 9; k++) {
+      float fk = float(k), cyc = t * 1.4 + nwHash(vec2(fk, 1.7)), ph = fract(cyc);
+      float a = 6.2832 * nwHash(vec2(fk, floor(cyc) + 3.1));
+      vec2 dp = fall + vec2(cos(a), sin(a)) * (0.03 + 0.15 * ph);
+      float dd = length(p - dp);
+      c += vec3(0.9, 1.0, 0.95) * exp(-dd * dd * 1500.0) * (1.0 - ph) * 1.3;
+    }
     c += vec3(0.9, 1.0, 0.95) * exp(-d * d * 90.0) * (0.55 + 0.2 * sin(t * 9.0) * nwNoise(p * 30.0 + t * 6.0));
     return c;
   }`;
 
-/** The Fontaine's stream, uv.x round it and uv.y 1 at the spout, 0 where it falls in: streaks running down, foam below. */
+/** The Fontaine's stream, uv.x round it and uv.y 1 at the spout, 0 where it falls in: light bands running down it, glints. */
 const NILE_STREAM_GLSL = `
   vec3 nileStream(vec2 uv, float t) {
-    float s = nwNoise(vec2(uv.x * 8.0, uv.y * 10.0 + t * 3.5)) * 0.6 + nwNoise(vec2(uv.x * 15.0 + 2.0, uv.y * 22.0 + t * 5.0)) * 0.4;
-    vec3 c = mix(vec3(0.18, 0.62, 0.58), vec3(0.9, 1.0, 0.97), smoothstep(0.45, 0.85, s));
+    float s = nwNoise(vec2(uv.x * 8.0, uv.y * 10.0 + t * 4.0)) * 0.6 + nwNoise(vec2(uv.x * 15.0 + 2.0, uv.y * 22.0 + t * 6.5)) * 0.4;
+    float bands = pow(0.5 + 0.5 * sin((uv.y + t * 0.9) * 38.0 + s * 4.0), 5.0); // y + t constant on a band: they run down
+    vec3 c = mix(vec3(0.05, 0.55, 0.55), vec3(0.88, 1.0, 0.97), max(smoothstep(0.5, 0.85, s), bands * 0.75));
+    float spark = step(0.92, nwHash(floor(vec2(uv.x * 12.0, (uv.y + t * 1.2) * 36.0))));
+    c += vec3(1.0) * spark * (0.4 + 0.3 * sin(t * 23.0 + uv.x * 40.0));
     return c * (0.75 + 0.35 * (1.0 - uv.y));
   }`;
+
+/**
+ * The stream's shape alive (uv.y 1 at the spout, 0 in the pool; its ends stay put): bowed a little further out of the
+ * spout (+Z, the spout's way), a slight wave running down it, its width breathing.
+ */
+const NILE_STREAM_VERTEX = `
+  float sF = 1.0 - uv.y;
+  transformed.z += 0.05 * sF * (1.0 - sF) * 4.0 * (1.0 - sF);
+  transformed.x += sin(pTime * 6.0 - sF * 9.0) * 0.006 * sF * (1.0 - sF) * 4.0;
+  transformed += objectNormal * 0.004 * sin(pTime * 9.0 - sF * 14.0) * (0.4 + sF);`;
 
 /** Where the stream falls in the pool, in its disc (tools/blender/dieux/fontaine_nil: the impact's uv, x 2 - 1). */
 const FALL = '0.018, 0.036';
@@ -550,7 +571,7 @@ export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt
       Object.assign(mat, { roughness: water ? 0.85 : 0.6, envMapIntensity: water ? 0.05 : 0.25 });
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.pTime = pTime;
-        sh.vertexShader = `varying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  pUv = uv;');
+        sh.vertexShader = `uniform float pTime;\nvarying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n  pUv = uv;${water ? '' : NILE_STREAM_VERTEX}`);
         sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${NILE_WATER_GLSL}\n${NILE_STREAM_GLSL}\n${sh.fragmentShader}`
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           totalEmissiveRadiance = ${water ? `nileWater(pUv * 2.0 - 1.0, pTime, vec2(${FALL})) * 0.42` : 'nileStream(pUv, pTime) * 0.8'};
