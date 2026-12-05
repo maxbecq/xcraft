@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.9.230",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Mobile",
+        "lines": [
+          "L'arbre « Construire » se lit par étages en portrait, quatre cartes par ligne, sans défilement de côté.",
+          "En paysage, l'arbre tient dans la largeur de l'écran, et les tuiles sont plus aérées.",
+          "Tant que l'arbre est ouvert, plus rien ne passe par-dessus.",
+          "L'ombre de l'en-tête de l'arbre va jusqu'au bord de l'écran."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.229",
     "date": "2026-12-05",
     "sections": [
