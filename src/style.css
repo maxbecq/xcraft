@@ -893,7 +893,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .hud-banner .row button { min-width: 0; padding: 10px 18px; }
 @media (max-width: 820px) {
   .menu h1 { font-size: min(46px, calc(14 * var(--vw))); }
-  .menu p { font-size: 11px; letter-spacing: 0.45em; }
+  .menu p { font-size: 11px; letter-spacing: 0.25em; } /* the title's subtitle on one line, inside a phone's width */
   .menu > p { max-width: calc(90 * var(--vw)); text-align: center; }
   .menu button { min-width: 220px; font-size: 13px; }
   :is(.menu.setup, .menu.network) h2 { font-size: 22px; }
