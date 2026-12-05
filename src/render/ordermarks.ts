@@ -20,8 +20,9 @@ const POOL = 6;
 /** Grid of the mark's square, laid over the ground point by point so it follows the relief. */
 const SEGMENTS = 12;
 
-/** A mark's square, times the radius asked: the move's arrows land from further out (the user's wish of 05/12). */
-const SPAN: Record<OrderKind, number> = { move: 2, attack: 1, gather: 1, rally: 1 };
+/** A mark's square, times the radius asked: the move's arrows land from further out (the user's wish of 05/12), a
+ * fifth less far than at first (1.6, was 2: provisional, the user's request of 05/12). */
+const SPAN: Record<OrderKind, number> = { move: 1.6, attack: 1, gather: 1, rally: 1 };
 
 /**
  * Drawn on the square from its centre (p, -1..1), at t (0..1) of its life:
