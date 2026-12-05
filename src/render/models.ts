@@ -1801,6 +1801,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           if (type === 'branche' || type === 'protecteur') leaves = blenderLeaves(gltf.scene);
           if (dieux && d.kind === 'building') dimGodGlow(gltf.scene, type);
+          // The Esprit's inner light burnt white in the bloom through its veils (the user, 05/12): dimmed before the merge bakes it.
+          if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().forEach((m) => m.name === 'ether' && ((m as MeshStandardMaterial).emissiveIntensity *= ESPRIT_CORE)));
           mergeBlender(gltf.scene, d.kind, amount, rim);
           if (isGod(d)) dropGodCircle(gltf.scene);
         }
@@ -2332,6 +2334,8 @@ function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: Me
  * they haloed the whole camp and blurred it (the user's remark, 0.9.203). Before mergeBlender, which bakes the glow.
  */
 const GOD_GLOW = 0.45;
+/** How much of its inner light the Esprit keeps (models.ts load). */
+const ESPRIT_CORE = 0.4;
 const GOD_VEIL = 0.4;
 /**
  * The Porte d'Asgaard, dimmer still (the user, 03/12: too showy, too many haloes): its ether at 0.25 more, its veils at

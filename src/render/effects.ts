@@ -27,6 +27,7 @@ const MAX_ROCKS = 480;
 const MAX_ICE = 120;
 /** The Esprits' light on the ground, one a spirit. */
 const MAX_POOLS = 160;
+const POOL_ALPHA = 0.45;
 /** Preview only: ?fx=avant shows the old shots and no marks, ?fx=a|b the other mark styles, ?fx=aucun no badges (c,
  * badges, is the one kept for the spells with no look of their own yet). */
 const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -356,7 +357,8 @@ export class Effects {
   /** The light an Esprit casts on the ground under it: flat discs laid on the relief, one instanced mesh, every frame. */
   private readonly pools = new InstancedMesh(
     new CircleGeometry(1, 32).rotateX(-Math.PI / 2),
-    new MeshBasicMaterial({ map: new CanvasTexture(poolTexture()), transparent: true, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    // Blended over the ground towards the spirit's light, not added: it brightens dark ground and still tints snow.
+    new MeshBasicMaterial({ map: new CanvasTexture(poolTexture()), transparent: true, opacity: POOL_ALPHA, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     MAX_POOLS,
   );
   private poolN = 0;
@@ -402,7 +404,7 @@ export class Effects {
     scene.add(this.ice);
     this.pools.count = 0;
     this.pools.frustumCulled = false;
-    fx.add(this.pools);
+    scene.add(this.pools); // with the ground, whose depth the fx pass (after the AO) has lost
   }
 
   /** One particle, one streak and the ground stains, as the effects draw them, for the warm-up to compile their programs
@@ -1114,7 +1116,8 @@ export class Effects {
       const bob = Math.sin(t * 1.6 + e.id * 0.7); // with its own drift up and down (godrig float)
       this.poolM.makeScale(R * (1 + bob * 0.04), 1, R * (1 + bob * 0.04)).setPosition(at.x, top + 0.04, at.z);
       this.pools.setMatrixAt(this.poolN, this.poolM);
-      this.pools.setColorAt(this.poolN++, this.poolC.setHex(0x7ccfee).multiplyScalar((0.42 - bob * 0.06) * low));
+      this.pools.setColorAt(this.poolN++, this.poolC.setHex(0x80d6ff).multiplyScalar(1 - bob * 0.12));
+      this.pools.material.opacity = POOL_ALPHA * low;
     }
     const moving = e.x !== e.px || e.y !== e.py;
     if (chance(moving ? 7 : 3.5)) {
