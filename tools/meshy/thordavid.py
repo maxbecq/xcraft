@@ -10,7 +10,7 @@ Made ready for the game as the B3 Thor was (thor-norm.py, thor-capemask.py), in 
 The result goes to public/models as it is, NOT through tools/meshy/compress.sh (quantized positions break the rig).
 Usage: Blender -b --factory-startup -P thordavid.py -- in.glb out.glb"""
 import sys, bpy, bmesh, numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
 HEIGHT, TEX = 4.1, 4096
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -46,7 +46,8 @@ r, g, b = px[:, 0], px[:, 1], px[:, 2]
 edge = (b > 0.45) & (b > r + 0.12) & (b >= g)  # the hammer's pale blue edge: pale blue, but no team paint
 px[edge, 0], px[edge, 1] = 0.86 * b[edge], 0.92 * b[edge]
 navy = (np.maximum(np.maximum(r, g), b) < 0.4) & (b > r) & (b > g)  # dark steel read as team paint: a neutral slate
-px[navy, 2] = np.maximum(r[navy], g[navy]) * 1.08
+m = (r[navy] + g[navy] + b[navy]) / 3
+px[navy, 0], px[navy, 1], px[navy, 2] = m, m, m * 1.04
 red = (r > 0.12) & (r > 1.7 * g) & (r > 1.7 * b)
 k = r[red] + 0.3 * g[red]
 px[red, 0], px[red, 1], px[red, 2] = 0.12 * k, 0.22 * k, k
@@ -78,7 +79,7 @@ dy = (min(p.y for p in feet) + max(p.y for p in feet)) / 2
 def shaft_x(z): return -0.59 - 0.07 * z
 HEAD_Z, HEAD_X, HEAD_Y = 3.2, (-1.35, -0.4), (-1.0, -0.05)
 uv = me.uv_layers.active.data
-sel = []
+sel, drop, dark_uv = [], [], None
 for poly in me.polygons:
     u = sum((uv[li].uv for li in poly.loop_indices), Vector((0, 0))) / poly.loop_total
     rgb = pix[min(h - 1, int(u.y * h)), min(w - 1, int(u.x * w)), :3]
@@ -89,6 +90,9 @@ for poly in me.polygons:
     in_head = all(p.z > HEAD_Z and HEAD_X[0] < p.x < HEAD_X[1] and HEAD_Y[0] < p.y < HEAD_Y[1] for p in ps) and not ivory
     ring = all(Vector((p.x - shaft_x(p.z), p.y + 0.5)).length < 0.2 and 2.95 < p.z < 3.3 for p in ps) and not ivory
     sel.append(bool(on_shaft or in_head or ring))
+    # What is left of the shaft's foot in the body (pale faces by the boot): dropped, or it stays on the ground.
+    drop.append(not sel[-1] and all(Vector((p.x - shaft_x(p.z), p.y + 0.5)).length < 0.1 and p.z < 0.35 for p in ps))
+    if on_shaft and dark_uv is None and 0.5 < ps[0].z < 1.5: dark_uv = u.copy()
 print("hammer faces", sum(sel))
 # Two copies, each with the other's faces deleted (then their loose vertices).
 o.name = o.data.name = "corps"
@@ -96,10 +100,29 @@ hm = o.copy(); hm.data = o.data.copy(); bpy.context.scene.collection.objects.lin
 hm.name = hm.data.name = "marteau"
 for ob, keep in ((o, False), (hm, True)):
     bm = bmesh.new(); bm.from_mesh(ob.data); bm.faces.ensure_lookup_table()
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if sel[f.index] != keep], context="FACES")
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if sel[f.index] != keep or drop[f.index]], context="FACES")
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
     bm.to_mesh(ob.data); bm.free()
 body, ham = [o], [hm]
+print("dropped", sum(drop))
+# The shaft inside the fist (its faces were painted as the fingers and stay with the body): a plain dark cylinder there,
+# so the shaft is whole once the hammer turns in his fist.
+bm = bmesh.new(); bm.from_mesh(hm.data)
+# From the shaft's own middle just below and above the fist (the axis above is only a guess, a little off).
+def middle(lo, hi):
+    ps = [v.co for v in bm.verts if lo < v.co.z < hi and (Vector((v.co.x - shaft_x(v.co.z), v.co.y + 0.5))).length < 0.15]
+    return sum(ps, Vector()) / len(ps)
+bm.verts.ensure_lookup_table()
+a, b = middle(1.7, 1.9), middle(2.55, 2.75)
+R = 0.055
+made = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=R, radius2=R, depth=(b - a).length,
+                             matrix=Matrix.Translation((a + b) / 2) @ (b - a).to_track_quat('Z', 'Y').to_matrix().to_4x4())
+uvl = bm.loops.layers.uv.active
+new = {v for v in made["verts"]}
+for f in bm.faces:
+    if all(v in new for v in f.verts):
+        for l in f.loops: l[uvl].uv = dark_uv
+bm.to_mesh(hm.data); bm.free()
 hv = [v.co for v in ham[0].data.vertices]
 print("hammer verts", len(hv), "z %.2f..%.2f" % (min(p.z for p in hv), max(p.z for p in hv)))
 for x in (body[0], ham[0]):
