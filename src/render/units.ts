@@ -3719,8 +3719,8 @@ const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
 
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
-const BOW_NOCKS: [number, number, number][] = [[0.68, 2.665, -0.189], [0.68, 0.434, -0.189]];
-const BOW_ANCHOR: [number, number, number] = [-0.1, 2.95, 0.1];
+const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424, -0.279]];
+const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
 const ARROW_LENGTH = 1.15;
 const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
 

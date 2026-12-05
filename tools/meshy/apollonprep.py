@@ -1,4 +1,4 @@
-"""Apollon v3 (Meshy t2.5 + meshy-7 4K texture from chatgpt-fiche-david/apollon-face-v2.png, the David's canon, 05/12; v2 from
+"""Apollon v4 (Meshy 7.1 multi-image, remeshed to 15k, meshy-7 4K texture, from the four views of chatgpt-fiche-david/, the David's canon, 05/12; v2 from
 apollon-face-v3.png, v1 from apollon-face.png): his golden bow, modelled here after apollon-arc.png, put in his
 left hand as a part of its own, 'arc', so the god's rig (render/godrig.ts props) carries it whole on arm 0 and its grip
 bone keeps it upright as he raises it to shoot. The bow polished gold, a material of its own ('arc'): a recurve, its
@@ -18,7 +18,7 @@ body = next(o for o in bpy.context.scene.objects if o.type == "MESH")
 body.name = body.data.name = "apollon"
 
 # Blender frame (z up, facing -Y): his open left hand, the grip in it, the bow upright, its belly ahead (-Y).
-HAND, LENGTH = Vector((0.68, 0.05, 1.55)), 2.3
+HAND, LENGTH = Vector((0.70, 0.14, 1.54)), 2.3
 f = LENGTH / 1830  # apollon-arc.png: 1830 px from tip to tip
 # Along the bow (s from the grip, 0, to a tip, 1): the wood's distance ahead of the string and its width (px).
 AHEAD = [(0, 120), (0.1, 118), (0.2, 150), (0.35, 185), (0.5, 190), (0.65, 160), (0.8, 100), (0.9, 40), (0.95, 12), (0.98, 8), (1.0, 26)]

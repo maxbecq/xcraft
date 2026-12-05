@@ -328,8 +328,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // worked in detail (tools/meshy/sethtex.py: the user's ChatGPT gold, linen and fur reliefs, worn edges, inlaid
   // borders), 2048 px as Gaïa's
   'seth',
-  // Apollon v3 (05/12): from a ChatGPT front view to the David's canon, 7.2 heads (xcraft-revues/dieux/apollon/
-  // chatgpt-fiche-david/apollon-face-v2.png), Meshy t2.5 with a meshy-7 4K texture, its base and fused bow cut away,
+  // Apollon v4 (05/12): from the four ChatGPT views to the David's canon, 7.2 heads (xcraft-revues/dieux/apollon/
+  // chatgpt-fiche-david/), Meshy 7.1 multi-image remeshed to 15k with a meshy-7 4K texture, its fused bow cut away,
   // 3.5 high as the Blender one; his red cape in the team colour (teamred.py), the sun disc on his back, his
   // golden bow a part of its own in his left hand (tools/meshy/apollonprep.py)
   'apollon',
