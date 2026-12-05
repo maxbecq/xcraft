@@ -9,7 +9,19 @@ import { type Entity, World } from './world';
  * Puits from behind Gaïa summoning stood there for good, sent straight back each tick (05/12).
  */
 const N = 80;
-const flat = (): GameMap => ({ width: N, height: N, level: new Uint8Array(N * N), ramp: new Array<Dir | null>(N * N).fill(null), rampStep: new Uint8Array(N * N) });
+/** A map N wide, the tiles `high` (as at turn 0) a level up with no ramp, turned `q` quarters. */
+const ground = (q = 0, high: (x: number, y: number) => boolean = () => false): GameMap => {
+  const level = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++)
+      if (high(x, y)) {
+        let [tx, ty] = [x, y];
+        for (let k = 0; k < q; k++) [tx, ty] = [N - 1 - ty, tx];
+        level[ty * N + tx] = 1;
+      }
+  return { width: N, height: N, level, ramp: new Array<Dir | null>(N * N).fill(null), rampStep: new Uint8Array(N * N) };
+};
+const flat = () => ground();
 const turn = (x: number, y: number, q: number): [number, number] => {
   for (let k = 0; k < q; k++) [x, y] = [N * FP - y, x];
   return [x, y];
@@ -90,4 +102,69 @@ describe('a body that is not pushed is walked round', () => {
     };
     expect(play()).toEqual(play());
   });
+
+  // Fable review of 48bfe7b0: a side shut by a building or a cliff.
+  /** Gaïa summoning at (34, 40.5), a Puits (3 tiles, by its corner at turn 0) at each of `puits`, on `high` ground. */
+  function walkPast(q: number, puits: [number, number][], high?: (x: number, y: number) => boolean, walkers: [number, number][] = [[26, 40.5]], owner = 0) {
+    const w = new World(ground(q, high), 2);
+    for (const [cx, cy] of puits) {
+      const [px, py] = turn((cx + 1.5) * FP, (cy + 1.5) * FP, q);
+      w.spawn('puitsdivin', 0, px - (3 * FP) / 2, py - (3 * FP) / 2);
+    }
+    const g = w.spawn('gaia', 0, ...turn(34 * FP, 40.5 * FP, q));
+    g.queue.push('esprit');
+    g.trainLeft = 1e9;
+    const u = walkers.map(([x, y]) => w.spawn('esprit', owner, ...turn(x * FP, y * FP, q)));
+    w.step([{ player: owner, kind: 'move', ids: u.map((e) => e.id), x: turn(42 * FP, 40.5 * FP, q)[0], y: turn(42 * FP, 40.5 * FP, q)[1] }]);
+    let [t, deepest] = [0, 0];
+    for (; t < 600 && u.some((e) => e.order); t++) {
+      w.step([]);
+      for (const e of u) deepest = Math.max(deepest, g.radius + e.radius - Math.hypot(e.x - g.x, e.y - g.y));
+    }
+    return { t, deepest: deepest / FP, moved: g.x !== turn(34 * FP, 40.5 * FP, q)[0] || g.y !== turn(34 * FP, 40.5 * FP, q)[1] };
+  }
+  const OK = 0.01; // tiles into her body at most
+
+  it.each([0, 1, 2, 3])('two Puits against her north side: round by the south, never through her (turn %i)', (q) => {
+    // Before: 2.06 tiles of 2.35 into her, through in 77 ticks.
+    const r = walkPast(q, [[30, 37], [33, 37]]);
+    expect(r.deepest).toBeLessThanOrEqual(OK);
+    expect(r.moved).toBe(false);
+    expect(r.t).toBeLessThan(200);
+    expect(r).toEqual(walkPast(0, [[30, 37], [33, 37]]));
+  });
+
+  it('in a lane, Puits north and south of her: never through her', () => {
+    // Before: 1.28 tiles into her.
+    const r = walkPast(0, [[30, 37], [33, 37], [30, 42], [33, 42]]);
+    expect(r.deepest).toBeLessThanOrEqual(OK);
+  });
+
+  it.each([0, 1, 2, 3])('a cliff against her north side: round by the south (turn %i)', (q) => {
+    // Before: stood 600 ticks at (31.84, 39.85), the south open.
+    const r = walkPast(q, [], (_x, y) => y < 39);
+    expect(r.deepest).toBeLessThanOrEqual(OK);
+    expect(r.t).toBeLessThan(200);
+    expect(r).toEqual(walkPast(0, [], (_x, y) => y < 39));
+  });
+
+  it('a group, and a foe: round her, never through her', () => {
+    const group: [number, number][] = [[26, 40.5], [26, 39.5], [26, 41.5], [25, 40], [25, 41], [24, 40.5]];
+    for (const owner of [0, 1]) {
+      const r = walkPast(0, [[30, 37], [33, 37]], undefined, group, owner);
+      // Pushed against her by the others after her own push in the tick (separate, pair by pair), a body may end a tick a
+      // little into her, out again at the next. Before: 2.09 tiles, through her.
+      expect(r.deepest, `owner ${owner}`).toBeLessThanOrEqual(0.15);
+      expect(r.t, `owner ${owner}`).toBeLessThan(300);
+    }
+  });
+
+  it('a walker on her very middle is sent out, not turned', () => {
+    const s = scene(0);
+    [s.e.x, s.e.y] = [s.g.x, s.g.y];
+    s.w.step([{ player: 0, kind: 'move', ids: [s.e.id], x: 20 * FP, y: 40.5 * FP }]);
+    for (let t = 0; t < 30; t++) s.w.step([]);
+    expect(Math.hypot(s.e.x - s.g.x, s.e.y - s.g.y)).toBeGreaterThanOrEqual(s.g.radius + s.e.radius - OK * FP);
+  });
 });
+

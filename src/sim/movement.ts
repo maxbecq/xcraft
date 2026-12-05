@@ -409,7 +409,8 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // quarter round no longer ending the same).
   // A chase's mark goes with it: set again by chase when it is its plan, kept by follow's replan to the same goal
   // (Codex review 2: an ore field on the way replanned it, and a retreat kept that way 178 FP toward the foe).
-  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases] = [-1, false];
+  // Its way round a body chosen afresh too (roundBody).
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side] = [-1, false, 0];
   e.goal = { x, y };
   e.blockedTicks = 0;
   e.wayAt = g.changes;
@@ -904,25 +905,44 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   const pb = overlap - pa;
   // Against a body that is not pushed, a walker heading into it is turned along it as well as sent back: straight back
   // alone, one heading at its middle stood there for good (an Esprit behind Gaïa summoning, 05/12).
-  const [ax, ay] = fb ? this.roundBody(a, -dx, -dy, d, pa) : [0, 0];
-  const [bx, by] = fa ? this.roundBody(b, dx, dy, d, pb) : [0, 0];
-  this.tryMove(a, a.x - idiv(dx * pa, d) + ax, a.y - idiv(dy * pa, d) + ay);
-  this.tryMove(b, b.x + idiv(dx * pb, d) + bx, b.y + idiv(dy * pb, d) + by);
+  const [ax, ay] = fb ? this.roundBody(a, b, -dx, -dy, d, pa) : [0, 0];
+  const [bx, by] = fa ? this.roundBody(b, a, dx, dy, d, pb) : [0, 0];
+  this.shove(a, b, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d), ax, ay);
+  this.shove(b, a, b.x + idiv(dx * pb, d), b.y + idiv(dy * pb, d), bx, by);
 }
 
 /**
- * The sideways part of `push` for a walker `m` sent back from a body that is not pushed, along (rx, ry) of length `d`
- * (from that body to m): along the body, on the side its way goes, of two as good its left (unchanged by a turn of the
- * map). None when it is not heading into it, or when its goal lies against the body (it is where it was going).
+ * Sends `m` to (qx, qy), out of `body`, turned along it by (sx, sy). That side shut (the step refused by a building or
+ * a cliff, or no headway along it, or less far out), the other side from then on (Entity.side), and this tick back and that other way, else back
+ * alone: refused in full, the walker was not sent back at all and went through the god (Fable review of 48bfe7b0).
  */
-export function roundBody(this: World, m: Entity, rx: number, ry: number, d: number, push: number): [number, number] {
-  if (!m.goal || push <= 0) return [0, 0];
+export function shove(this: World, m: Entity, body: Entity, qx: number, qy: number, sx: number, sy: number): void {
+  const [x0, y0] = [m.x, m.y];
+  const went = this.tryMove(m, qx + sx, qy + sy);
+  if (!sx && !sy) return;
+  // Along it, and as far out of the body as back alone would have sent it (a cliff's foot gave some of it back).
+  if (went && (m.x - x0) * sx + (m.y - y0) * sy > 0 && dist(m.x, m.y, body.x, body.y) >= dist(qx, qy, body.x, body.y)) return;
+  m.side = -m.side;
+  // From where it was (held along the side by a cliff's foot, the step it took gave back some of the way out): back
+  // and the other way, else back alone.
+  [m.x, m.y] = [x0, y0];
+  if (!this.tryMove(m, qx - sx, qy - sy)) this.tryMove(m, qx, qy);
+}
+
+/**
+ * The sideways part of `push` for a walker `m` sent back from `body`, which is not pushed, along (rx, ry) of length `d`
+ * (from the body to m): along the body, on the side its way goes, of two as good its left (unchanged by a turn of the
+ * map), and on that side till its goal changes or the side is found shut (Entity.side, shove). None when it is not
+ * heading into the body, or when its goal lies against the body (it is where it was going).
+ */
+export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: number, d: number, push: number): [number, number] {
+  // On the body's very middle, (rx, ry) is the line from the map's middle (pushApart), not toward the walker.
+  if (!m.goal || push <= 0 || (m.x === body.x && m.y === body.y)) return [0, 0];
   const [wx, wy] = m.path.length ? [m.path[0], m.path[1]] : [m.goal.x, m.goal.y];
   const [hx, hy] = [wx - m.x, wy - m.y];
   if (hx * rx + hy * ry >= 0) return [0, 0];
-  // Its goal within touch of the body (both radii): it is there.
-  if (dist(m.goal.x, m.goal.y, m.x - rx, m.y - ry) <= d + push) return [0, 0];
-  let [tx, ty] = [-ry, rx];
-  if (tx * hx + ty * hy < 0) [tx, ty] = [ry, -rx];
-  return [idiv(tx * push, d), idiv(ty * push, d)];
+  // Its goal within touch of the body: it is there.
+  if (dist(m.goal.x, m.goal.y, body.x, body.y) <= m.radius + body.radius) return [0, 0];
+  if (!m.side) m.side = -ry * hx + rx * hy < 0 ? -1 : 1;
+  return [idiv(-ry * m.side * push, d), idiv(rx * m.side * push, d)];
 }
