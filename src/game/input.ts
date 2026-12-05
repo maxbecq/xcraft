@@ -12,6 +12,8 @@ import { css, palette, roleOf } from '../access';
 const DRAG_PX = 5;
 /** A unit is caught this far outside the box its model fills on screen, so a click need not land on a thin limb. */
 const PICK_MARGIN_PX = 10;
+/** A tap this far off our building's footprint (tiles) still picks it. */
+const TAP_BUILDING_MARGIN = 0.3;
 /** Its catch is never smaller than this, however far the camera: a small unit stays easy to click. */
 const PICK_MIN_PX = 34;
 /** Flesh round a rigged character's bones, in world units: its posed skeleton is what is measured. */
@@ -510,7 +512,8 @@ export class Input {
     // One of ours is taken as an order would take it, a god by its whole figure: a tap on Gaïa's body picks her, never
     // sends the Esprits selected onto her (the user, 05/12).
     const aimed = this.entityAt(x, y, false, true);
-    const target = aimed?.owner === this.player ? aimed : this.entityAt(x, y);
+    // Nothing met (a gap in our building's model): the building whose footprint holds the point.
+    const target = aimed?.owner === this.player ? aimed : (this.entityAt(x, y) ?? this.ownBuildingAt(ground));
     const now = performance.now();
     this.tappedAt = now;
     if (this.hooks.click?.(0, ground, false, aimed)) return;
@@ -546,6 +549,21 @@ export class Input {
     }
     this.selected.clear();
     if (target) this.selected.add(target.id); // inspect an enemy or a resource
+  }
+
+  /**
+   * Our finished or unfinished building whose footprint on the ground, a little widened, holds the point tapped: a tap
+   * in a gap of its model (the Dieux' floating parts) picks it, never sends the selection there (the user, 05/12).
+   */
+  private ownBuildingAt(ground: Vector3 | null): Entity | undefined {
+    if (!ground) return undefined;
+    for (const e of this.world.entities.values()) {
+      if (e.owner !== this.player || e.def.kind !== 'building') continue;
+      const size = (e.def as BuildingDef).size;
+      const m = TAP_BUILDING_MARGIN;
+      if (ground.x >= e.tx - m && ground.x <= e.tx + size + m && ground.z >= e.ty - m && ground.z <= e.ty + size + m) return e;
+    }
+    return undefined;
   }
 
   /** A click or tap on a fighter (option `army`): the army on screen, or that one alone when it is the second on it. */

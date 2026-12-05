@@ -71,6 +71,45 @@ describe('a tap on our god with Esprits selected (the user, 05/12)', () => {
   });
 });
 
+describe('a tap in a gap of our building, Gaïa selected (the user, 05/12)', () => {
+  const gaia = { id: 1, type: 'gaia', owner: 0, buildLeft: 0, def: { kind: 'unit', builder: true } } as unknown as Entity;
+  const temple = { id: 2, type: 'temple', owner: 0, buildLeft: 0, tx: 10, ty: 10, def: { kind: 'building', size: 3 } } as unknown as Entity;
+  const tapAt = (gx: number, gz: number) => {
+    const orders: (Entity | undefined)[] = [];
+    const input = bare({
+      player: 0,
+      army: false,
+      picks: 0,
+      selected: new Set([gaia.id]),
+      lastTap: { time: 0, type: '' },
+      hooks: {},
+      world: { entities: new Map([[1, gaia], [2, temple]]) },
+      groundAt: () => ({ x: gx, z: gz }),
+      entityAt: () => undefined, // the ray meets nothing: a gap in the model
+      orderAt: (_x: number, _z: number, target?: Entity) => orders.push(target),
+      own: () => [gaia],
+    });
+    input.tap(10, 10);
+    return { input, orders };
+  };
+
+  it('inside its footprint: picks the building, Gaïa stays', () => {
+    const { input, orders } = tapAt(11.5, 12.9);
+    expect(orders).toEqual([]);
+    expect([...input.selected]).toEqual([temple.id]);
+  });
+
+  it('just off its edge, within the margin: picks it too', () => {
+    expect([...tapAt(13.2, 11).input.selected]).toEqual([temple.id]);
+  });
+
+  it('well off it: the ground, Gaïa goes there', () => {
+    const { input, orders } = tapAt(16, 11);
+    expect(orders).toEqual([undefined]);
+    expect([...input.selected]).toEqual([gaia.id]);
+  });
+});
+
 describe('what the ray under the cursor skips', () => {
   it('a mesh inside a group marked noPick (a well\'s sparks) is not the well', () => {
     const well = { id: 5, def: { kind: 'resource' } } as unknown as Entity;
