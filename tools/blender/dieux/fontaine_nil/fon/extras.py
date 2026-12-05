@@ -19,7 +19,7 @@ WZ=G+0.010; WRX,WRY=RX+0.035,RY+0.035; NW=64
 wv=[(CX,CY,WZ)]+[(CX+WRX*math.cos(2*math.pi*i/NW),CY+WRY*math.sin(2*math.pi*i/NW),WZ) for i in range(NW)]
 wf=[(0,1+i,1+(i+1)%NW) for i in range(NW)]
 wuv=[(0.5+(x-CX)/(2*WRX),0.5+(y-CY)/(2*WRY)) for x,y,z in wv]
-eau=mkobj('fontaine_eau',wv,wf,wuv,flatmat('fontaine_eau',(0.16,0.52,0.48),(0.12,0.45,0.40)))
+eau=mkobj('fontaine_eau',wv,wf,wuv,flatmat('fontaine_eau',(0.0,0.26,0.24),(0.0,0.30,0.25)))
 # the stream from the spout's lower lip down to the water
 RV=np.array([v.co[:] for v in ro.data.vertices])
 sp=RV[(np.abs(RV[:,0])<0.09)&(RV[:,1]>0.0)&(RV[:,1]<0.2)&(RV[:,2]>ZMIN+0.30)]
