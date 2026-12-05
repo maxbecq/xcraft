@@ -478,6 +478,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
+const SHIELD_GOLD = new Color().setRGB(0.97, 0.72, 0.31, SRGBColorSpace).multiplyScalar(0.402); // its texture's median gold under the body's grey tint (#aaa)
 const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -1642,10 +1643,12 @@ const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefine
 function apollonLook(scene: Object3D): void {
   scene.traverse((o) => {
     if (!(o instanceof Mesh)) return;
-    if (o.material.name === 'bouclier') { // his sun shield, a rigid piece of its own, matte as his skin (no team colour on it)
+    if (o.material.name === 'bouclier') {
+      // His sun shield, a rigid flat plate of its own, matte as his skin, in one gold: the shading Meshy painted on it
+      // (a dark crescent) made the flat plate read as curved (the user, 05/12).
       const m = o.material as MeshStandardMaterial;
-      Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
-      m.color.multiplyScalar(APOLLON_MATTE.tone);
+      Object.assign(m, { map: null, roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
+      m.color.copy(SHIELD_GOLD).multiplyScalar(APOLLON_MATTE.tone);
       godToon(m);
       return;
     }

@@ -186,6 +186,27 @@ for k in range(3):
     rest = U[on].sum(1, keepdims=True).clip(1e-9)
     U[on] *= (keep[:, None] / rest)
     ring = nxt
+# the cape's edge round his armpits: the weights smoothed across it, three rings each side, so the cape's edge and the
+# skin beside it move as one (cut apart, the cape's edge read as teeth with the arm raised), within 30 cm of the arm's
+# root, eight passes
+skin_ring, cape_ring = capew.copy(), ~capew
+for _ in range(3):
+    for a in (skin_ring, cape_ring):
+        nxt = a.copy()
+        np.logical_or.at(nxt, E[:, 0], a[E[:, 1]])
+        np.logical_or.at(nxt, E[:, 1], a[E[:, 0]])
+        a[:] = nxt
+band = skin_ring & cape_ring
+armpits = np.zeros(n, bool)
+for sd in ("Left", "Right"):
+    np.logical_or.at(armpits, same, np.linalg.norm(V - head(sd + "Arm"), axis=1) < 0.3)
+band &= armpits
+for _ in range(8):
+    S = np.zeros_like(U)
+    np.add.at(S, E[:, 0], U[E[:, 1]])
+    np.add.at(S, E[:, 1], U[E[:, 0]])
+    U[band] = 0.5 * U[band] + 0.5 * (S / deg)[band]
+print("cape edge band verts", int(band.sum()))
 W = U[same]
 # the sun shield on his back: the gold under his hair, behind him (his hair is gold too: as one rigid blend with it, it
 # was glued to his chest as his head turned, and it tore from the cape under it as his chest turned). It keeps the
@@ -302,9 +323,10 @@ bow.parent_bone = "RightHand"
 bpy.context.view_layer.update()
 bow.matrix_world = world
 
-# the sun shield an artefact of its own, as the bow (the user, 05/12: it must not bend): its faces copied whole into
-# their own object, 5 % larger and 2.5 cm off his back, bound rigid to his upper chest; the copy left in his skin, which
-# bends with his back, stays under it and fills the hole it would leave
+# the sun shield an artefact of its own, as the bow (the user, 05/12: it must not bend, flat and straight seen from the
+# side): its faces copied into their own object, flattened on their mean plane, 5 % larger, 1.5 cm past the most
+# outward of them, bound rigid to his upper chest; the copy left in his skin, which bends with his
+# back, stays under it, sunk into his back, and fills the hole it would leave
 plate = body.copy()
 plate.data = body.data.copy()
 plate.name = plate.data.name = "bouclier"
@@ -319,10 +341,19 @@ bm.from_mesh(plate.data)
 bm.verts.ensure_lookup_table()
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(lift[v.index] for v in f.verts)], context="FACES")
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-c = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
-for v in bm.verts: v.co = c + (v.co - c) * 1.05 + Vector((0, 0.025, 0))
+P = np.array([v.co[:] for v in bm.verts])
+c = P.mean(0)
+nrm = np.linalg.eigh(np.cov((P - c).T))[1][:, 0]  # its plane's normal: the least spread
+nrm *= np.sign(nrm[1])  # away from his back
+out = ((P - c) @ nrm).max() + 0.015  # flat, 1.5 cm past its most outward point
+for v, p in zip(bm.verts, P):
+    q = p - ((p - c) @ nrm) * nrm
+    v.co = Vector(c + (q - c) * 1.05 + out * nrm)
+for f in bm.faces: f.smooth = False
 bm.to_mesh(plate.data)
 bm.free()
+plate.data.normals_split_custom_set([tuple(nrm)] * len(plate.data.loops))  # its back's curved normals made it read curved
+print("shield plate normal", np.round(nrm, 2))
 mat = plate.data.materials[0].copy()
 mat.name = "bouclier"
 plate.data.materials[0] = mat
@@ -333,6 +364,10 @@ plate.parent_bone = "Spine"
 bpy.context.view_layer.update()
 plate.matrix_world = world
 print("shield plate faces", len(plate.data.polygons))
+# the copy left in his skin sunk 3 cm into his back, under the plate: its bulge stood out past the plate's rim seen
+# from the side
+for v in body.data.vertices:
+    if lift[v.index]: v.co -= Vector(nrm) * 0.03
 
 arm.animation_data.action = None
 for a in bpy.data.actions:
