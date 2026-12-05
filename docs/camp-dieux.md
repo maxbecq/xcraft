@@ -162,7 +162,7 @@ Logique suivie : les Dieux paient plus cher en minerai, leurs unités sont plus 
 
 ### 4.1 Divinités
 
-Population 4 chacune (avant Offrandes), uniques, détection 10. Les dieux font office de bâtiments : leurs PV sont ceux d'un bâtiment de production (Caserne 2600, Forge 2800), leur emprise de 2,2 à 3,2 cases (rayon de 1.12 à 1.6 selon le dieu : Gaïa 1.6, Thor, Seth, Odin et Osiris 1.36, Hadès 1.28, Athéna et Isis 1.2, Apollon et Frigg 1.12 ; ramené à 80 % avec leur taille le 05/12).
+Population 4 chacune (avant Offrandes), uniques, détection 10. Les dieux font office de bâtiments : leurs PV sont ceux d'un bâtiment de production (Caserne 2600, Forge 2800), leur emprise de 2,2 à 3,2 cases (rayon de 1.1 à 1.6 selon le dieu : Gaïa 1.6, Thor, Odin et Osiris 1.36, Hadès 1.28, Athéna et Isis 1.2, Apollon et Frigg 1.12, Seth 1.1 ; ramené à 80 % avec leur taille le 05/12).
 
 | Dieu | PV | Armure | Vitesse | Coût | Temps | Attaque (dégâts / portée / recharge) |
 |---|---|---|---|---|---|---|

@@ -845,7 +845,7 @@ const BASE: Record<string, object> = {
   gaia: { kind: 'unit', name: 'Gaïa', radius: 1.6, builder: true, builds: ['asgaard', 'branche', 'antre', 'puitsdivin', 'temple', 'fontaine', 'primordial', 'artefacterie'], trains: ['esprit'], unique: true, abilities: ['teleportgaia'], faction: 'dieux', hotkey: 'G' },
   thor: { kind: 'unit', name: 'Thor', radius: 1.36, trains: ['nain'], unique: true, abilities: ['jormungand'], ability: 'courroux', faction: 'dieux', hotkey: 'T' },
   apollon: { kind: 'unit', name: 'Apollon', radius: 1.12, trains: ['minotaure'], unique: true, abilities: ['lumiereardente', 'tempetezeus'], ability: 'pluiedefeu', faction: 'dieux', hotkey: 'A' },
-  seth: { kind: 'unit', name: 'Seth', radius: 1.36, trains: ['sphinx'], unique: true, abilities: ['jetdesable', 'amonra'], ability: 'tempete', faction: 'dieux', hotkey: 'S' },
+  seth: { kind: 'unit', name: 'Seth', radius: 1.1, trains: ['sphinx'], unique: true, abilities: ['jetdesable', 'amonra'], ability: 'tempete', faction: 'dieux', hotkey: 'S' },
   // Second rank (notice): two first-rank gods standing open it. Odin's war aura and Athéna's protection aura are
   // passive (rules.auraguerre, rules.auraprotection).
   odin: { kind: 'unit', name: 'Odin', radius: 1.36, passives: ['auraguerre'], trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['jormungand'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, faction: 'dieux', hotkey: 'O' },
