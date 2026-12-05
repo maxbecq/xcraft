@@ -1149,6 +1149,8 @@ export class EntityRenderer {
           v.ring.visible = false;
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
+            // What it wears beside the model goes at once: its blade's trail, its charging orb (not left frozen in the air).
+            for (const o of v.root.children) if (o !== v.model) o.visible = false;
             // Out of the occlusion's depth (post.ts), or what of it lies on the ground, cut from the picture, still darkened the
             // ground there.
             v.model.traverse((o) => void (o instanceof Mesh && (o.userData.noAo = true)));

@@ -2651,8 +2651,8 @@ export function haloShape(geo: BufferGeometry): BufferGeometry {
 
 /**
  * The ground circle the Blender gods were modelled standing in (gods.py and rank2.py god_circle), taken off (the user,
- * 05/12: « On le retire »): the triangles lying on the ground well out from the feet. Their feet reach 0.11 of the
- * god's height out at most, the circle starts at 0.23.
+ * 05/12: « On le retire »): the triangles lying on the ground well out from the feet. The circle starts at 0.244 of the
+ * god's height out (Athéna); within 0.23 lie the feet, Hadès' robe and the butt of Odin's spear.
  */
 function dropGodCircle(scene: Object3D): void {
   scene.updateMatrixWorld(true);
@@ -2671,7 +2671,7 @@ function dropGodCircle(scene: Object3D): void {
     }
     meshes.push([o, at]);
   });
-  const ground = (at: Float32Array, i: number) => at[i * 3 + 1] < top * 0.02 && Math.hypot(at[i * 3], at[i * 3 + 2]) > top * 0.17;
+  const ground = (at: Float32Array, i: number) => at[i * 3 + 1] < top * 0.02 && Math.hypot(at[i * 3], at[i * 3 + 2]) > top * 0.23;
   for (const [o, at] of meshes) {
     const index = o.geometry.getIndex();
     const tri = index ? Array.from(index.array) : Array.from({ length: at.length / 3 }, (_, i) => i);
