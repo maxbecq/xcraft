@@ -2,7 +2,9 @@
 3/4, face and side views (xcraft-revues/dieux/batiments/temple-primordial), its glb kept there as rodin/A3-rodin-v2-1.glb.
 Corrected to the board, then put in the game's form:
 - Rodin left a rectangular hole through its floor slab (left of the altar): a block of the floor's earth fills it;
-- the board stands on a three-step stylobate, Rodin made one thin slab: two wider steps of white marble added under it;
+- the board stands on a three-step stylobate, Rodin made one thin slab: two wider steps added under it (copies of its
+  rim), and at each corner one verdigris pillar banded in gold instead of a block per step, as on the board;
+- its inner floor, patched with marble, all earth;
 - its altar is a round basin whose top (Rodin's cyan disc) the game covers with a magic water surface (fountainWater);
 - decimated to about TRIS triangles, FOOTPRINT wide on X, centred, feet at 0, the textured material named meshy.
 Usage: Blender -b --factory-startup -P tools/meshy/primordial.py -- rodin.glb out.glb TRIS FOOTPRINT
@@ -23,20 +25,23 @@ W, H = img.size; px = img.pixels[:]
 # Rodin's levels (measured): its slab from -0.56 to the floor at -0.418, the slab's outer edge at about 0.89.
 FLOOR, BOTTOM = -0.418, -0.56
 
-def window(test):
-    """A 32 px square of the texture whose pixels all pass test (rgb -> bool), as a UV box, or None."""
-    for j in range(0, H - 32, 16):
-        for i in range(0, W - 32, 16):
+def window(test, n=32):
+    """An n px square of the texture whose pixels all pass test (rgb -> bool), as a UV box, or None."""
+    for j in range(0, H - n, 16):
+        for i in range(0, W - n, 16):
             ok = True
-            for dj in range(0, 32, 4):
-                for di in range(0, 32, 4):
+            for dj in range(0, n, 4):
+                for di in range(0, n, 4):
                     k = ((j + dj) * W + i + di) * 4
                     if not test(px[k:k + 3]): ok = False; break
                 if not ok: break
-            if ok: return (i / W, j / H, (i + 32) / W, (j + 32) / H)
+            if ok: return (i / W, j / H, (i + n) / W, (j + n) / H)
     return None
 marble = window(lambda c: min(c) > 0.5 and max(c) - min(c) < 0.15)
-earth = window(lambda c: 0.12 < c[0] < 0.45 and c[0] > c[1] * 1.15 > c[2] * 1.25)
+isearth = lambda c: 0.12 < c[0] < 0.45 and c[0] > c[1] * 1.15 > c[2] * 1.25
+earth = next((w for n in (128, 96, 64, 32) if (w := window(isearth, n))), None)
+gold = window(lambda c: c[0] > 0.5 and c[1] > 0.35 and c[0] > 2 * c[2])
+print('gold', gold)
 print('windows', marble, earth)
 
 bm = bmesh.new(); bm.from_mesh(m); uv = bm.loops.layers.uv.active
@@ -63,21 +68,43 @@ if miss:
     print('hole', [round(v, 2) for v in lo], [round(v, 2) for v in hi])
     box(lo, hi, earth or marble)
 
-# Two steps under Rodin's slab, each STEP high and TREAD wider: the whole model lifted onto them.
-STEP, TREAD, EDGE = 0.06, 0.07, 0.895
-# Each step is a copy of Rodin's slab rim (its marble, joints and verdigris corner blocks), widened and one step lower.
+# The inner floor, patched by Rodin with marble and earth: all of it the earth's (planar over the earth window).
 bm.faces.ensure_lookup_table()
-def rimmed(v):  # the slab's edge below its floor, and its corner blocks a little above it; not the columns' bases
-    corner = abs(v.co.x) > 0.79 and abs(v.co.y) > 0.79
-    return max(abs(v.co.x), abs(v.co.y)) > 0.75 and v.co.z < FLOOR + (0.06 if corner else 0.004)
-rim = [f for f in bm.faces if all(rimmed(v) for v in f.verts)]
+floor = [f for f in bm.faces if f.normal.z > 0.8 and all(abs(v.co.z - FLOOR) < 0.035 and max(abs(v.co.x), abs(v.co.y)) < 0.76
+                                                          for v in f.verts)]  # under the basin too: hidden there
+for f in floor:
+    for l in f.loops:
+        x, y = l.vert.co.x, l.vert.co.y
+        l[uv].uv = (earth[0] + (earth[2] - earth[0]) * (0.5 + x / 1.6), earth[1] + (earth[3] - earth[1]) * (0.5 + y / 1.6))
+print('floor faces', len(floor))
+
+# Two steps under Rodin's slab, each STEP high and TREAD wider: the whole model lifted onto them. Each step is a copy
+# of Rodin's slab rim (its marble and joints), widened and one step lower; at each corner, instead of a block per step,
+# one verdigris pillar from the ground to the top of Rodin's corner block (a copy of it, stretched), as on the board.
+STEP, TREAD, EDGE, C0, CTOP, PIL = 0.06, 0.045, 0.895, 0.79, -0.37, 0.15
+bm.faces.ensure_lookup_table()
+corner = lambda v: abs(v.co.x) > C0 and abs(v.co.y) > C0
+rim = [f for f in bm.faces if all(max(abs(v.co.x), abs(v.co.y)) > 0.75 and v.co.z < FLOOR + 0.004 and not corner(v) for v in f.verts)]
+blocks = [f for f in bm.faces if all(corner(v) and v.co.z < CTOP for v in f.verts)]
 for v in bm.verts: v.co.z += 2 * STEP
 for k in (1, 2):
     dup = bmesh.ops.duplicate(bm, geom=rim)['geom']
     g = (EDGE + k * TREAD) / EDGE
     for v in [x for x in dup if isinstance(x, bmesh.types.BMVert)]:
         v.co.x *= g; v.co.y *= g; v.co.z -= k * STEP
-print('rim faces', len(rim))
+OUT = EDGE + 2 * TREAD + 0.01
+# their verdigris: around the UV of the largest of their side faces (the texture has no wide patch of it)
+side = max((f for f in blocks if abs(f.normal.z) < 0.3), key=lambda f: f.calc_area())
+u = sum(l[uv].uv.x for l in side.loops) / len(side.loops); w = sum(l[uv].uv.y for l in side.loops) / len(side.loops)
+verdigris = (u - 0.002, w - 0.002, u + 0.002, w + 0.002)
+bmesh.ops.delete(bm, geom=[f for f in blocks if f.is_valid], context='FACES')  # Rodin's corner blocks, under the pillars
+zhi = CTOP + 2 * STEP
+for sx in (1, -1):
+    for sy in (1, -1):
+        lo, hi = sorted((sx * (OUT - PIL), sx * OUT)), sorted((sy * (OUT - PIL), sy * OUT))
+        box((lo[0], hi[0], BOTTOM), (lo[1], hi[1], zhi), verdigris)
+        box((lo[0] - 0.006, hi[0] - 0.006, zhi - 0.04), (lo[1] + 0.006, hi[1] + 0.006, zhi - 0.025), gold)
+print('rim faces', len(rim), 'corner faces', len(blocks))
 bm.to_mesh(m); bm.free()
 
 # Fewer triangles: planar first (the flat marble), then collapse to TRIS.
