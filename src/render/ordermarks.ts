@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
+import { AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { orderColor } from '../access';
 
@@ -20,17 +20,24 @@ const POOL = 6;
 /** Grid of the mark's square, laid over the ground point by point so it follows the relief. */
 const SEGMENTS = 12;
 
-/** A mark's square, times the radius asked: the move's arrows dive from further out (the user's wish of 05/12). */
+/** A mark's square, times the radius asked: the move's arrows land from further out (the user's wish of 05/12). */
 const SPAN: Record<OrderKind, number> = { move: 2, attack: 1, gather: 1, rally: 1 };
 
 /**
  * Drawn on the square from its centre (p, -1..1), at t (0..1) of its life:
- * move: four glowing arrows diving on the point, faster and faster, a trail behind them; where they meet, a flash and a
- * ring that spreads (the user's wish of 05/12, « des flèches avec halo qui plongent sur le point cliqué »);
+ * move: under the four arrows falling from the sky (ARROW_VERTEX), their light on the ground, wide and faint while they
+ * are high, closing in and brightening as they come down; where they strike, a flash and a ring that spreads (the
+ * user's wish of 05/12, « des flèches avec halo qui plongent sur le point cliqué », « un plongeon 3D »);
  * attack: four brackets closing round the point with a short turn that stops, a thin ring locked in the middle;
  * gather: a golden wave spreading out from the resource, two thin rings and four small sparks, discreet;
  * rally: a ring closing in and four chevrons converging on the point, in cyan.
  */
+/** Share of the mark's life the arrows take to fall; where they start, out from the point and up (in mark radii). */
+const FALL = 0.5;
+const REACH = 0.9;
+const HEIGHT = 2.4;
+const DEFINES = { FALL: FALL.toFixed(2), REACH: REACH.toFixed(2), HEIGHT: HEIGHT.toFixed(2) };
+
 const fragment = /* glsl */ `
 uniform float t;
 uniform int kind;
@@ -47,33 +54,28 @@ float chevrons(vec2 p, float n, float d) {
   float v = band((q.y - d) - abs(q.x) * 0.9, 0.06) * step(abs(q.x), 0.2);
   return v;
 }
-// An arrow on each diagonal, its tip at d from the centre pointing in, its trail tail long behind it; w its width
-// (the core thin, the halo wide).
-float arrows(vec2 p, float d, float tail, float w) {
-  float a = atan(p.y, p.x) - 0.7854;
-  float k = floor(a / 1.5708 + 0.5);
-  vec2 q = rot(k * 1.5708 + 0.7854) * p;    // this arrow's axis along +x, outwards
-  q = vec2(q.y, q.x - d);                    // x across it, y back from its tip
-  float head = band(q.y - abs(q.x) * 1.6, w) * smoothstep(0.17 + w, 0.17, abs(q.x)) * smoothstep(-1.5 * w, 0.0, q.y);
-  float shaft = smoothstep(w * 1.4, w * 0.3, abs(q.x)) * smoothstep(0.0, 0.08, q.y) * (1.0 - smoothstep(0.0, tail, q.y));
-  return max(head, shaft * 0.8);
-}
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
   float r = length(p);
   float e = 1.0 - pow(1.0 - t, 3.0); // eased out
   float v = 0.0;
   if (kind == 0) {
-    float s = min(1.0, t / 0.5);
-    float d = mix(1.1, 0.08, pow(s, 1.7));                   // eased in: they dive
-    float on = 1.0 - smoothstep(0.42, 0.55, t);              // gone as they strike
-    float core = arrows(p, d, 0.15 + 0.35 * s, 0.05);
-    float halo = arrows(p, d, 0.15 + 0.35 * s, 0.22);
-    float hit = max(0.0, t - 0.45) / 0.55;                   // the strike: a flash, then a ring spreading out
-    float ring = band(r - mix(0.06, 0.5, sqrt(hit)), mix(0.06, 0.02, hit)) * step(0.45, t) * (1.0 - hit);
-    float flash = smoothstep(0.22, 0.0, r) * step(0.45, t) * (1.0 - smoothstep(0.0, 0.35, hit));
-    float glow = max(halo * 0.6 * on, ring * 0.5 + flash * 0.6);
-    float hot = max(core * on, max(ring, flash));
+    float s = min(1.0, t / FALL), f = s * s;                 // eased in, as the arrows fall
+    float on = 1.0 - smoothstep(FALL - 0.06, FALL + 0.04, t);
+    float d = mix(REACH, 0.06, f);                           // right under each arrow
+    float sig = mix(0.32, 0.07, f);
+    float lit = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float a = 0.7854 + float(i) * 1.5708;
+      vec2 q = p - vec2(cos(a), sin(a)) * d;
+      lit += exp(-dot(q, q) / (sig * sig));
+    }
+    lit *= mix(0.12, 0.8, f) * on;
+    float hit = max(0.0, t - FALL) / (1.0 - FALL);           // the strike: a flash, then a ring spreading out
+    float ring = band(r - mix(0.06, 0.55, sqrt(hit)), mix(0.06, 0.02, hit)) * step(FALL, t) * (1.0 - hit);
+    float flash = smoothstep(0.25, 0.0, r) * step(FALL, t) * (1.0 - smoothstep(0.0, 0.35, hit));
+    float glow = max(lit, ring * 0.5 + flash * 0.6);
+    float hot = max(ring, flash);
     float fade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.75, 1.0, t));
     // The core goes white-hot, the halo keeps the order's colour.
     gl_FragColor = vec4((color * min(1.0, glow + hot) + vec3(0.55) * hot) * fade * 0.85, 1.0);
@@ -107,7 +109,56 @@ const vertex = /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
-type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; t0: number };
+/**
+ * The move's arrows, in the air: one quad each (position: x across, -1..1; y back from the tip, -0.3..1; z which
+ * arrow), turned towards the eye along the line it falls on, from REACH out and HEIGHT up on its diagonal down to the
+ * point, faster and faster, stretched by its speed.
+ */
+const ARROW_VERTEX = /* glsl */ `
+uniform float t;
+varying vec2 vQ;
+varying float vLen;
+void main() {
+  float s = min(1.0, t / FALL), f = s * s;
+  float a = 0.7854 + position.z * 1.5708;
+  vec3 out1 = vec3(cos(a), 0.0, sin(a));
+  vec3 from = out1 * REACH + vec3(0.0, HEIGHT, 0.0), to = out1 * 0.06;
+  vec4 tip = modelMatrix * vec4(mix(from, to, f), 1.0);
+  vec3 dir = normalize(mat3(modelMatrix) * (to - from));
+  float k = length(modelMatrix[0].xyz);
+  vec3 side = normalize(cross(dir, cameraPosition - tip.xyz));
+  float w = 0.13 * k, len = (0.3 + 0.9 * s) * k;           // the faster, the longer its trail
+  vLen = len / w;
+  vQ = vec2(position.x * 1.6, position.y * vLen);           // across and along, in its widths
+  gl_Position = projectionMatrix * viewMatrix * vec4(tip.xyz + side * position.x * 1.6 * w - dir * position.y * len, 1.0);
+}`;
+
+/** An arrow: its head, then its trail fading; a white-hot core in a halo of the order's colour. */
+const ARROW_FRAGMENT = /* glsl */ `
+uniform float t;
+uniform vec3 color;
+varying vec2 vQ;
+varying float vLen;
+void main() {
+  float u = abs(vQ.x), v = vQ.y;
+  float head = max(u - v * 0.75, v - 1.5);                 // < 0 inside the head
+  float shaft = max(u - 0.28, max(1.2 - v, v - vLen));
+  float d = min(head, shaft);
+  float trail = 1.0 - smoothstep(1.2, vLen, v) * step(1.2, v) * 0.85;
+  float core = smoothstep(0.1, -0.05, d) * trail;
+  float halo = exp(-max(d, 0.0) * 3.0) * 0.6 * trail;
+  float on = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(FALL - 0.06, FALL + 0.02, t));
+  gl_FragColor = vec4((color * min(1.0, core + halo) + vec3(0.6) * core) * on, 1.0);
+}`;
+
+/** The four arrows' quads, shared by every mark. */
+const arrowQuads = (): BufferGeometry => {
+  const pos: number[] = [];
+  for (let k = 0; k < 4; k++) for (const [x, y] of [[-1, -0.3], [1, -0.3], [1, 1], [-1, -0.3], [1, 1], [-1, 1]]) pos.push(x, y, k);
+  return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3));
+};
+
+type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; arrows: Mesh<BufferGeometry, ShaderMaterial>; t0: number };
 
 /**
  * Where an order was given, a mark on the ground for LIFE seconds: its own shape per kind of order, laid over the
@@ -118,11 +169,13 @@ export class OrderMarks {
   private next = 0;
 
   constructor(scene: Scene, private readonly map: GameMap) {
+    const quads = arrowQuads();
     for (let i = 0; i < POOL; i++) {
       const material = new ShaderMaterial({
         uniforms: { t: { value: 0 }, kind: { value: 0 }, color: { value: new Color() } },
         vertexShader: vertex,
         fragmentShader: fragment,
+        defines: DEFINES,
         transparent: true,
         depthWrite: false,
         blending: AdditiveBlending,
@@ -134,7 +187,24 @@ export class OrderMarks {
       mesh.userData.noPick = true;
       mesh.frustumCulled = false;
       scene.add(mesh);
-      this.marks.push({ mesh, t0: 0 });
+      // The move's arrows: one more draw while a move's mark is up, none otherwise.
+      const arrows = new Mesh(quads, new ShaderMaterial({
+        uniforms: { t: { value: 0 }, color: material.uniforms.color },
+        vertexShader: ARROW_VERTEX,
+        fragmentShader: ARROW_FRAGMENT,
+        defines: DEFINES,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        toneMapped: false,
+        side: DoubleSide, // turned to the eye, either face may show
+      }));
+      arrows.visible = false;
+      arrows.renderOrder = 4;
+      arrows.userData.noPick = true;
+      arrows.frustumCulled = false;
+      scene.add(arrows);
+      this.marks.push({ mesh, arrows, t0: 0 });
     }
   }
 
@@ -153,6 +223,9 @@ export class OrderMarks {
     mesh.material.uniforms.kind.value = KIND[kind];
     mesh.material.uniforms.color.value.setHex(orderColor(kind, COLOR[kind])); // or the colour-blind palette's
     mesh.visible = true;
+    m.arrows.visible = kind === 'move';
+    m.arrows.position.set(x, heightAt(this.map, x, z) + 0.06, z);
+    m.arrows.scale.setScalar(radius);
     m.t0 = now;
   }
 
@@ -161,8 +234,8 @@ export class OrderMarks {
     for (const m of this.marks) {
       if (!m.mesh.visible) continue;
       const t = (now - m.t0) / 1000 / LIFE;
-      if (t >= 1) m.mesh.visible = false;
-      else m.mesh.material.uniforms.t.value = t;
+      if (t >= 1) m.mesh.visible = m.arrows.visible = false;
+      else m.mesh.material.uniforms.t.value = m.arrows.material.uniforms.t.value = t;
     }
   }
 }
