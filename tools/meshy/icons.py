@@ -37,6 +37,14 @@ for name in types:
         for o in meshes:
             o.hide_render = o not in skinned
         meshes = skinned
+    # Colours the game paints in a shader (unitfx.ts): the Fontaine du Nil's pool, a saturated turquoise.
+    for m in bpy.data.materials:
+        if m.name == "fontaine_eau" and m.node_tree:
+            b = m.node_tree.nodes.get("Principled BSDF")
+            if b:
+                b.inputs["Base Color"].default_value = (0.02, 0.28, 0.24, 1)
+                b.inputs["Emission Color"].default_value = (0.0, 0.26, 0.20, 1)
+                b.inputs["Emission Strength"].default_value = 1.0
     corners = []
     for o in meshes:
         ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())
