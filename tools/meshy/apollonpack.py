@@ -18,6 +18,8 @@ clips, walk, bow_from, dst = args[:4]
 tex_px = int(args[4]) if len(args) > 4 else 2048
 shot_from = args[5] if len(args) > 5 else None  # another shot clip from the same rig (Archery_Shot_3, action 227)
 SHIELD_SIDES, SHIELD_DEPTH = 40, 0.025
+DRAW_CLEAR = 0.13  # how far his string fist keeps from his head and neck while he draws
+DRAW_ASIDE = 0.08  # how far left of his head's middle his string fist's inner side stays while near his face
 BOW_MODEL_HEIGHT = 3.5  # the v4 model the bow comes from, feet at 0
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -292,6 +294,58 @@ for fr, posed in zip(range(f0, f1 + 1), frames):
     for pb in bones:
         for path in ("location", "rotation_quaternion", "scale"): pb.keyframe_insert(path, frame=fr)
 bpy.data.actions.remove(shot)
+
+# his string fist off his chin and neck (the user, 05/12): each frame its fist is pushed to his left by what it lacks of
+# DRAW_CLEAR from his head and neck (measured on his posed skin), or while it is near his face by what it lacks of
+# standing DRAW_ASIDE left of his head's middle (only kept off it, it crossed in front of his chin), that push spread over the frames around so the draw
+# stays smooth; a two-bone solve keeping the elbow's plane, the fist keeping its turn in the world
+def verts_of(names, w=0.5):
+    gs = {body.vertex_groups[n].index for n in names}
+    return np.array([v.index for v in body.data.vertices if any(g.group in gs and g.weight > w for g in v.groups)])
+fistv, facev = verts_of(["LeftHand"]), verts_of(["Head", "Neck" if "Neck" in body.vertex_groups else "neck"])
+unit = arm.matrix_world.to_scale()[0]
+# his own left as he stands, not his shoulders' line (drawing, they point at his foe) nor his head's (it turns to aim)
+rest_left = (arm.data.bones["LeftArm"].head_local - arm.data.bones["RightArm"].head_local).normalized()
+def his_left(): return rest_left
+need = {}
+for fr in range(f0, f1 + 1):
+    sc.frame_set(fr)
+    ev = body.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    me = ev.to_mesh()
+    P_ = np.array([body.matrix_world @ me.vertices[int(i)].co for i in np.concatenate([fistv, facev])])
+    ev.to_mesh_clear()
+    gap = np.linalg.norm(P_[:len(fistv), None] - P_[None, len(fistv)::3], axis=2).min()
+    lat = np.array(arm.matrix_world.to_3x3() @ his_left())
+    lat /= np.linalg.norm(lat)
+    beside = (P_[:len(fistv)] @ lat).min() - np.array(arm.matrix_world @ bones["Head"].head) @ lat
+    need[fr] = max(DRAW_CLEAR - gap, (DRAW_ASIDE - beside) if gap < 0.3 else 0, 0) / unit
+pushes = {fr: max(need.get(k, 0) * (1 - abs(k - fr) / 4) for k in range(fr - 3, fr + 4)) for fr in need}
+for fr in range(f0, f1 + 1):
+    push = pushes[fr]
+    if push <= 0: continue
+    sc.frame_set(fr)
+    lat = his_left()
+    ua, fa, hd = bones["LeftArm"], bones["LeftForeArm"], bones["LeftHand"]
+    Sh, El, Wr = ua.head.copy(), fa.head.copy(), hd.head.copy()
+    a, b = (El - Sh).length, (Wr - El).length
+    u = (Wr + lat * push - Sh).normalized()
+    d = min((Wr + lat * push - Sh).length, (a + b) * 0.999)
+    W2 = Sh + u * d
+    x = (a * a - b * b + d * d) / (2 * d)
+    p = (El - Sh) - u * (El - Sh).dot(u)
+    E2 = Sh + u * x + p.normalized() * max(a * a - x * x, 0) ** 0.5
+    hand_turn = hd.matrix.to_3x3().to_4x4()
+    r1 = (El - Sh).rotation_difference(E2 - Sh).to_matrix().to_4x4()
+    ua.matrix = Matrix.Translation(Sh) @ r1 @ Matrix.Translation(-Sh) @ ua.matrix
+    bpy.context.view_layer.update()
+    r2 = (fa.tail - fa.head).rotation_difference(W2 - fa.head).to_matrix().to_4x4()
+    fa.matrix = Matrix.Translation(fa.head) @ r2 @ Matrix.Translation(-fa.head) @ fa.matrix
+    bpy.context.view_layer.update()
+    hd.matrix = Matrix.Translation(hd.head) @ hand_turn
+    bpy.context.view_layer.update()
+    for pb in (ua, fa, hd):
+        for path in ("location", "rotation_quaternion", "scale"): pb.keyframe_insert(path, frame=fr)
+print("draw push (world)", {fr: round(pushes[fr] * unit, 3) for fr in pushes if pushes[fr] > 0})
 
 # rest pose to place the bow
 arm.animation_data.action = None
