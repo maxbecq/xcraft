@@ -664,7 +664,7 @@ function relinkOnResize(card: HTMLElement): void {
   }
 }
 
-/** The touch tree: two fingers pinch it bigger or smaller (its cards' scale, --tk, 0.6 to 1.4), the links drawn anew. */
+/** The touch tree on its side: two fingers pinch it bigger or smaller (its cards' scale, --tk, 0.6 to 1.4), the links drawn anew. */
 function pinchable(card: HTMLElement): void {
   let from = 0;
   let scale = 1;
@@ -677,6 +677,7 @@ function pinchable(card: HTMLElement): void {
   card.addEventListener('touchmove', (e) => {
     if (e.touches.length !== 2 || !from || !card.classList.contains('tree')) return;
     e.preventDefault(); // the fingers zoom the tree, not the page
+    if (card.classList.contains('down')) return; // upright, four cards fill the width: a pinch would only stretch them in height
     card.style.setProperty('--tk', Math.max(0.6, Math.min(1.4, (scale * spread(e)) / from)).toFixed(2));
     relink(card);
   }, { passive: false });

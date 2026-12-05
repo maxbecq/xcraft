@@ -214,18 +214,22 @@
 /* The build tree, full screen (screen 5b): a veil of about half with a little blur, the game seen through, the top bar
    above it. Prerequisites on top (upright, .down) or at the left (on its side); two fingers pinch it (--tk). On its side
    five columns fit the screen between its safe edges (the widest tree, the Z's and the Dieux', has five steps; 05/12):
-   narrower cards, smaller gaps, the same text and pictures. While it is open nothing floats over it. */
+   narrower cards, smaller gaps, the same text and pictures. While it is open nothing floats over it. The screen's width
+   in var(--vw), not vw: the console is zoomed by the interface size (1.25 on a phone), so 100vw inside it ran a quarter
+   past the edge, the heading's « Fermer » with it (05/12). A card is as tall as its text needs, 78 px at least. */
 :root body.mobile.mobile .console > .hud-card.tree {
   position: fixed !important; inset: calc(36px + env(safe-area-inset-top)) 0 0 0 !important; width: auto !important; height: auto !important;
-  display: grid !important; grid-template-rows: auto; grid-auto-rows: calc(78px * var(--tk, 1)); gap: calc(8px * var(--tk, 1)) calc(14px * var(--tk, 1));
-  grid-auto-columns: calc(clamp(120px, (100vw - 24px - var(--inset-l, 0px) - var(--inset-r, 0px) - 4 * 14px) / 5, 170px) * var(--tk, 1)); justify-content: start; align-content: start; overflow: auto;
+  display: grid !important; grid-template-rows: auto; grid-auto-rows: minmax(calc(78px * var(--tk, 1)), auto); gap: calc(8px * var(--tk, 1)) calc(14px * var(--tk, 1));
+  grid-auto-columns: calc(clamp(120px, (100 * var(--vw) - 24px - var(--inset-l, 0px) - var(--inset-r, 0px) - 4 * 14px) / 5, 170px) * var(--tk, 1)); justify-content: start; align-content: start; overflow: auto;
   padding: 0 calc(12px + var(--inset-r)) calc(18px + env(safe-area-inset-bottom)) calc(12px + var(--inset-l)); z-index: 40;
   max-width: none !important; box-shadow: none !important; border: 0 !important; border-radius: 0; background: rgba(6, 9, 14, 0.52) !important; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
   overscroll-behavior: contain; touch-action: pan-x pan-y;
 }
 :root body.mobile.mobile:has(.console > .hud-card.tree:not([hidden])) :is(.tools, .prod-panel, .god-bar, .cmd-menu, .bubble-tail) { visibility: hidden !important; }
-/* Upright (screen 5b, 05/12): a band per step of requirements, headed by what it needs, four cards a row, no links. */
+/* Upright (screen 5b, 05/12): a band per step of requirements, headed by what it needs, four cards a row, no links.
+   Four cards already fill the width, so a pinch could only stretch them in height: its scale is held at 1 here. */
 :root body.mobile.mobile .console > .hud-card.tree.down {
+  --tk: 1 !important;
   grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-columns: auto; grid-auto-rows: auto; gap: calc(8px * var(--tk, 1));
 }
 :root body.mobile.mobile .hud-card.tree.down > .tree-head { grid-column: 1 / -1; }
@@ -237,7 +241,7 @@
 :root body.mobile.mobile .hud-card.tree.more { mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent); }
 :root body.mobile.mobile .hud-card.tree > .tree-head {
   grid-row: 1; grid-column: 1; position: sticky; left: 0; top: 0; z-index: 3; justify-self: start; box-sizing: border-box;
-  width: calc(100vw - 24px - var(--inset-l) - var(--inset-r)); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
+  width: calc(100 * var(--vw) - 24px - var(--inset-l, 0px) - var(--inset-r, 0px)); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
   padding: 10px 0 8px;
 }
 /* Its shade runs to both screen edges, over the tree's side padding too: cut at the padding, a band stood out (05/12). */
@@ -247,13 +251,13 @@
 }
 :root body.mobile.mobile .tree-head > b { font: 700 20px var(--title); letter-spacing: 0.05em; color: var(--amber); text-transform: uppercase; }
 :root body.mobile.mobile .tree-head > span { order: 3; flex-basis: 100%; font: 500 13px/1.25 var(--ui); color: #d7dde3; }
-:root body.mobile.mobile .tree-head > .cmd.close { margin-left: auto; width: auto; height: 44px; padding: 0 16px; flex-direction: row; gap: 8px; }
+:root body.mobile.mobile .tree-head > .cmd.close { margin-left: auto; flex: none; width: auto; height: 44px; padding: 0 16px; flex-direction: row; gap: 8px; }
 :root body.mobile.mobile .tree-head > .cmd.close span { display: inline !important; font: 700 15px var(--ui) !important; }
 :root body.mobile.mobile .tree-head > .cmd.close img { width: 26px; height: 26px; }
 
 /* A card: its picture, name, cost, time and how many are built; locked ones greyed with what they need, never hidden. */
 :root body.mobile.mobile .hud-card.tree > .node {
-  position: relative; z-index: 1; box-sizing: border-box; width: 100% !important; height: 100% !important; min-height: 0; margin: 0;
+  position: relative; z-index: 1; box-sizing: border-box; width: 100% !important; height: auto !important; min-height: 0; margin: 0;
   display: grid; grid-template-columns: calc(54px * var(--tk, 1)) 1fr; grid-template-rows: auto auto auto; align-items: center; column-gap: 8px;
   padding: 3px 6px; text-align: left; overflow: hidden; border-radius: 6px;
 }
@@ -263,11 +267,12 @@
 :root body.mobile.mobile .hud-card.tree:not(.down) > .node span { justify-self: start; text-align: left !important; hyphens: auto; }
 :root body.mobile.mobile .hud-card.tree:not(.down) > .node b.n { right: auto; left: 4px; top: auto; bottom: 3px; padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, 0.7); }
 :root body.mobile.mobile .hud-card.tree > .node span {
-  display: block !important; font: 700 13px/1.1 var(--ui) !important; letter-spacing: 0 !important; text-transform: none !important;
-  white-space: normal; -webkit-line-clamp: 2; line-clamp: 2;
+  display: -webkit-box !important; font: 700 13px/1.1 var(--ui) !important; letter-spacing: 0 !important; text-transform: none !important;
+  white-space: normal; overflow-wrap: break-word; hyphens: auto; -webkit-line-clamp: 3; line-clamp: 3;
 }
 :root body.mobile.mobile .hud-card.tree > .node small { position: static !important; background: none !important; padding: 0 !important; text-align: left !important; font-size: 12px !important; }
-:root body.mobile.mobile .hud-card.tree > .node i.s { position: absolute; right: 6px; bottom: 3px; font: 600 12px var(--ui); font-style: normal; color: #c9d4dc; }
+/* The time in the flow, under the rest: placed on the card's corner, it ran over a long name, the cost or the lock (05/12). */
+:root body.mobile.mobile .hud-card.tree > .node i.s { grid-column: -2; justify-self: start; font: 600 12px var(--ui); font-style: normal; color: #c9d4dc; }
 :root body.mobile.mobile .hud-card.tree > .node b.n { position: absolute; right: 5px; top: 3px; font: 700 12px var(--ui); color: #fff; }
 :root body.mobile.mobile .hud-card.tree > .node em { font-size: 12px !important; font-style: normal; line-height: 1.1; color: #ffc27a; white-space: normal; overflow: hidden; }
 :root body.mobile.mobile .hud-card.tree > .node.off > em::before { content: '🔒 '; }
@@ -276,10 +281,10 @@
 :root body.mobile.mobile .hud-card.tree > .node.have { border-color: var(--amber); }
 :root body.mobile.mobile .hud-card.tree > .ghost { border: 1px dashed #8a6d38; color: var(--amber); background: rgba(20, 16, 10, 0.55); }
 /* Upright: tall cards, the picture on top (84 × 124). */
-:root body.mobile.mobile .hud-card.tree.down > .node { height: calc(132px * var(--tk, 1)) !important; grid-template-columns: 1fr; grid-template-rows: calc(64px * var(--tk, 1)) auto auto auto; justify-items: center; text-align: center; padding: 4px 3px 16px; row-gap: 1px; }
+:root body.mobile.mobile .hud-card.tree.down > .node { min-height: 132px; grid-template-columns: 1fr; grid-template-rows: 64px; align-content: start; justify-items: center; text-align: center; padding: 4px 3px; row-gap: 1px; }
 :root body.mobile.mobile .hud-card.tree.down > .node :is(img, svg) { grid-row: 1; width: calc(60px * var(--tk, 1)); height: calc(60px * var(--tk, 1)); }
 :root body.mobile.mobile .hud-card.tree.down > .node span { text-align: center; font-size: 12px !important; }
-:root body.mobile.mobile .hud-card.tree.down > .node i.s { left: 0; right: 0; text-align: center; }
+:root body.mobile.mobile .hud-card.tree.down > .node i.s { justify-self: center; }
 :root body.mobile.mobile .hud-card.tree.down > .node em { text-align: center; }
 /* Links: amber; dashed towards a locked building; dotted, lighter, for « one of » (requiresAny). */
 :root body.mobile.mobile .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
