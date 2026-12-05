@@ -264,11 +264,11 @@
 :root body.mobile.mobile .hud-card.tree > .node :is(img, svg) { grid-row: 1 / span 3; width: calc(50px * var(--tk, 1)); height: calc(50px * var(--tk, 1)); }
 /* On its side: name, cost and what it lacks centred in the height of the card, not stuck to its top (05/12). */
 :root body.mobile.mobile .hud-card.tree:not(.down) > .node { grid-template-columns: calc(50px * var(--tk, 1)) 1fr; align-content: center; row-gap: 2px; column-gap: 6px; padding: 4px 6px; }
-:root body.mobile.mobile .hud-card.tree:not(.down) > .node span { justify-self: start; text-align: left !important; hyphens: auto; }
+:root body.mobile.mobile .hud-card.tree:not(.down) > .node span { justify-self: start; text-align: left !important; hyphens: manual; }
 :root body.mobile.mobile .hud-card.tree:not(.down) > .node b.n { right: auto; left: 4px; top: auto; bottom: 3px; padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, 0.7); }
 :root body.mobile.mobile .hud-card.tree > .node span {
   display: -webkit-box !important; font: 700 13px/1.1 var(--ui) !important; letter-spacing: 0 !important; text-transform: none !important;
-  white-space: normal; overflow-wrap: break-word; hyphens: auto; -webkit-line-clamp: 3; line-clamp: 3;
+  white-space: normal; overflow-wrap: break-word; hyphens: manual; -webkit-line-clamp: 3; line-clamp: 3;
 }
 :root body.mobile.mobile .hud-card.tree > .node small { position: static !important; background: none !important; padding: 0 !important; text-align: left !important; font-size: 12px !important; }
 /* The time in the flow, under the rest: placed on the card's corner, it ran over a long name, the cost or the lock (05/12). */

@@ -1328,6 +1328,12 @@ body:not(.alt):not(.z) .hud-card.tree > .node.off > * { opacity: 0.5; }
 body:not(.alt):not(.z) .hud-card.tree > .ghost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 3px 7px; border: 1px dashed #8a6d38; border-radius: 3px; color: var(--amber); font-size: 12px; }
 body:not(.alt):not(.z) .hud-card.tree > .ghost img { width: 24px; height: 24px; }
 body:not(.alt):not(.z) .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+/* Every camp, either interface: a key in the row, first, inside the button. The Dieux centre theirs on the square
+   buttons with a translate, which pushed it out left once in the row (« Échap » over the edge, 05/12). Names wrap
+   between words, never cut with a hyphen (« vénéra-tion »). */
+.hud-card.tree :is(.node, .back, .side > .cmd) kbd { position: static; flex: none; transform: none; white-space: nowrap; }
+.hud-card.tree :is(.node, .back, .side > .cmd) span { hyphens: manual; overflow-wrap: break-word; }
+.hud-card.tree :is(.node, .side > .cmd) small { margin-left: auto; white-space: nowrap; }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.8; }
 /* The top left: the menu, the army and base buttons, the groups; the queues' column below them, down to the minimap. */
