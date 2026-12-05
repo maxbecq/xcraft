@@ -25,17 +25,18 @@ const SPAN: Record<OrderKind, number> = { move: 2, attack: 1, gather: 1, rally: 
 
 /**
  * Drawn on the square from its centre (p, -1..1), at t (0..1) of its life:
- * move: under the four arrows falling from the sky (ARROW_VERTEX), their light on the ground, wide and faint while they
+ * move: under the four arrows diving on the point (ARROW_VERTEX), their light on the ground, wide and faint while they
  * are high, closing in and brightening as they come down; where they strike, a flash and a ring that spreads (the
- * user's wish of 05/12, « des flèches avec halo qui plongent sur le point cliqué », « un plongeon 3D »);
+ * user's wishes of 05/12: « des flèches avec halo qui plongent sur le point cliqué », a dive « en 3D », « départ à
+ * l'horizontale puis plongeon et trajectoire verticale au point d'impact »);
  * attack: four brackets closing round the point with a short turn that stops, a thin ring locked in the middle;
  * gather: a golden wave spreading out from the resource, two thin rings and four small sparks, discreet;
  * rally: a ring closing in and four chevrons converging on the point, in cyan.
  */
-/** Share of the mark's life the arrows take to fall; where they start, out from the point and up (in mark radii). */
+/** Share of the mark's life the arrows take to dive; where they start, out from the point and up (in mark radii). */
 const FALL = 0.5;
-const REACH = 0.9;
-const HEIGHT = 2.4;
+const REACH = 1.0;
+const HEIGHT = 0.9;
 const DEFINES = { FALL: FALL.toFixed(2), REACH: REACH.toFixed(2), HEIGHT: HEIGHT.toFixed(2) };
 
 const fragment = /* glsl */ `
@@ -62,7 +63,8 @@ void main() {
   if (kind == 0) {
     float s = min(1.0, t / FALL), f = s * s;                 // eased in, as the arrows fall
     float on = 1.0 - smoothstep(FALL - 0.06, FALL + 0.04, t);
-    float d = mix(REACH, 0.06, f);                           // right under each arrow
+    float uu = pow(s, 1.6), mm = 1.0 - uu;
+    float d = REACH * (mm * mm * mm + 0.9 * mm * mm * uu);   // right under each arrow (its curve, seen from above)
     float sig = mix(0.32, 0.07, f);
     float lit = 0.0;
     for (int i = 0; i < 4; i++) {
@@ -110,51 +112,56 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
 /**
- * The move's arrows, in the air: one quad each (position: x across, -1..1; y back from the tip, -0.3..1; z which
- * arrow), turned towards the eye along the line it falls on, from REACH out and HEIGHT up on its diagonal down to the
- * point, faster and faster, stretched by its speed.
+ * The move's arrows, in the air: one quad each (position: x across, y back from the tip, in mark radii; z which arrow),
+ * turned towards the eye along its flight. Each flies a curve on its diagonal (a cubic Bézier): level at first, from
+ * REACH out and HEIGHT up, towards the point, then bending down to strike it upright, faster and faster, its trail
+ * longer with its speed.
  */
 const ARROW_VERTEX = /* glsl */ `
 uniform float t;
 varying vec2 vQ;
-varying float vLen;
+varying float vTail;
 void main() {
-  float s = min(1.0, t / FALL), f = s * s;
+  float s = min(1.0, t / FALL), u = pow(s, 1.6);
   float a = 0.7854 + position.z * 1.5708;
-  vec3 out1 = vec3(cos(a), 0.0, sin(a));
-  vec3 from = out1 * REACH + vec3(0.0, HEIGHT, 0.0), to = out1 * 0.06;
-  vec4 tip = modelMatrix * vec4(mix(from, to, f), 1.0);
-  vec3 dir = normalize(mat3(modelMatrix) * (to - from));
+  vec2 o = vec2(cos(a), sin(a));
+  // In the arrow's vertical plane: (out from the point, up). Level at the start, upright at the end.
+  vec2 p0 = vec2(REACH, HEIGHT), p1 = vec2(REACH * 0.3, HEIGHT), p2 = vec2(0.0, HEIGHT * 0.45), p3 = vec2(0.0);
+  float m = 1.0 - u;
+  vec2 b = m * m * m * p0 + 3.0 * m * m * u * p1 + 3.0 * m * u * u * p2 + u * u * u * p3;
+  vec2 d = 3.0 * m * m * (p1 - p0) + 6.0 * m * u * (p2 - p1) + 3.0 * u * u * (p3 - p2);
+  vec4 tip = modelMatrix * vec4(o.x * b.x, b.y, o.y * b.x, 1.0);
+  vec3 dir = normalize(mat3(modelMatrix) * vec3(o.x * d.x, d.y, o.y * d.x));
   float k = length(modelMatrix[0].xyz);
   vec3 side = normalize(cross(dir, cameraPosition - tip.xyz));
-  float w = 0.13 * k, len = (0.3 + 0.9 * s) * k;           // the faster, the longer its trail
-  vLen = len / w;
-  vQ = vec2(position.x * 1.6, position.y * vLen);           // across and along, in its widths
-  gl_Position = projectionMatrix * viewMatrix * vec4(tip.xyz + side * position.x * 1.6 * w - dir * position.y * len, 1.0);
+  vTail = 0.15 + 0.35 * s;
+  vQ = vec2(position.x, position.y * (vTail + 0.1) / 0.75);
+  gl_Position = projectionMatrix * viewMatrix * vec4(tip.xyz + (side * vQ.x - dir * vQ.y) * k, 1.0);
 }`;
 
-/** An arrow: its head, then its trail fading; a white-hot core in a halo of the order's colour. */
+/** An arrow as the ground mark drew it before (the user prefers it, 05/12): a chevron head, a trail fading behind it;
+ * a white-hot core in a halo of the order's colour. */
 const ARROW_FRAGMENT = /* glsl */ `
 uniform float t;
 uniform vec3 color;
 varying vec2 vQ;
-varying float vLen;
+varying float vTail;
+float band(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
+float arrow(vec2 q, float w) {
+  float head = band(q.y - abs(q.x) * 1.6, w) * smoothstep(0.17 + w, 0.17, abs(q.x)) * smoothstep(-1.5 * w, 0.0, q.y);
+  float shaft = smoothstep(w * 1.4, w * 0.3, abs(q.x)) * smoothstep(0.0, 0.08, q.y) * (1.0 - smoothstep(0.0, vTail, q.y));
+  return max(head, shaft * 0.8);
+}
 void main() {
-  float u = abs(vQ.x), v = vQ.y;
-  float head = max(u - v * 0.75, v - 1.5);                 // < 0 inside the head
-  float shaft = max(u - 0.28, max(1.2 - v, v - vLen));
-  float d = min(head, shaft);
-  float trail = 1.0 - smoothstep(1.2, vLen, v) * step(1.2, v) * 0.85;
-  float core = smoothstep(0.1, -0.05, d) * trail;
-  float halo = exp(-max(d, 0.0) * 3.0) * 0.6 * trail;
+  float core = arrow(vQ, 0.05), halo = arrow(vQ, 0.22);
   float on = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(FALL - 0.06, FALL + 0.02, t));
-  gl_FragColor = vec4((color * min(1.0, core + halo) + vec3(0.6) * core) * on, 1.0);
+  gl_FragColor = vec4((color * min(1.0, halo * 0.6 + core) + vec3(0.55) * core) * on * 0.85, 1.0);
 }`;
 
 /** The four arrows' quads, shared by every mark. */
 const arrowQuads = (): BufferGeometry => {
   const pos: number[] = [];
-  for (let k = 0; k < 4; k++) for (const [x, y] of [[-1, -0.3], [1, -0.3], [1, 1], [-1, -0.3], [1, 1], [-1, 1]]) pos.push(x, y, k);
+  for (let k = 0; k < 4; k++) for (const [x, y] of [[-0.5, -0.35], [0.5, -0.35], [0.5, 0.75], [-0.5, -0.35], [0.5, 0.75], [-0.5, 0.75]]) pos.push(x, y, k);
   return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3));
 };
 
