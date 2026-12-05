@@ -477,6 +477,8 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
+/** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
+const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
 const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -1665,6 +1667,15 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
               m.emissive.setRGB(0.95, 0.66, 0.2);
             }
+            // Apollon v4's skin and cloth matte (the user, 05/12: he looked like plastic): no sheen, little of the sky's
+            // reflection, his near-white a shade down so the bloom leaves his forms; the material keeps its name 'meshy'.
+            if (type === 'apollon' && o instanceof Mesh && o.material.name === 'meshy')
+              meshySkins.get(type)!.forEach((m) => {
+                if (m.userData.matte) return;
+                m.userData.matte = true;
+                Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env });
+                m.color.multiplyScalar(APOLLON_MATTE.tone);
+              });
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
