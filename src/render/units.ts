@@ -570,6 +570,8 @@ function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
 }
 
 const PART = new Box3();
+/** Vertices read at most per part for a model's precise top (solidBounds). */
+const PRECISE_VERTS = 600;
 const VERT = new Vector3();
 /**
  * The bounds of a model's solid parts: its meshes only. Its glows and particles (sprites, points) and outlines (lines)
@@ -583,7 +585,11 @@ function solidBounds(model: Object3D, precise: boolean, box: Box3): Box3 {
     if (!m.isMesh || !m.geometry) return;
     const pos = m.geometry.attributes.position;
     if (precise && pos && !(m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) {
-      for (let i = 0; i < pos.count; i++) box.expandByPoint(m.getVertexPosition(i, VERT).applyMatrix4(m.matrixWorld));
+      // At most PRECISE_VERTS vertices a part: a skinned vertex is posed on the CPU, and a god's tens of thousands, every
+      // second for each one with a bar, held the overlay 15 to 37 ms once a second (Safari, 2026-12-05). A bar's height
+      // needs no finer.
+      const step = Math.max(1, Math.floor(pos.count / PRECISE_VERTS));
+      for (let i = 0; i < pos.count; i += step) box.expandByPoint(m.getVertexPosition(i, VERT).applyMatrix4(m.matrixWorld));
       return;
     }
     // Its own bounds, not its children's (they are counted on their own); an instanced part: all its instances'.
@@ -791,7 +797,8 @@ export class EntityRenderer {
     // bar kept up there, 2026-12-04): measured again once a second. A building's, once built, for good.
     const unit = DEFS[v.type]?.kind === 'unit';
     const now = performance.now();
-    if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000) h = undefined;
+    // Spread by id over a quarter second: measured all in one frame, a fight's gods held it up together.
+    if (unit && h !== undefined && now - (v.model.userData.topAt as number) > 1000 + (id % 8) * 32) h = undefined;
     if (h === undefined) {
       v.root.updateWorldMatrix(true, true);
       // Kept once built only: a building site's model is still rising (kept then, the bar stayed at its foot). Until
