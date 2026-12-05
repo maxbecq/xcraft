@@ -321,6 +321,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // 04/12): the Temple Meshy t2.5 with straight Blender stairs (tools/meshy/templestairs.py), the Extracteur Rodin's talons
   // round Meshy's geode (tools/meshy/extracteurhybrid.py); the Blender ones stay as temple.glb and puitsdivin.glb
   'temple', 'puitsdivin',
+  // the Antre « Portail brut » (A2.1 with A2.2's cyan glow, the user, 05/12): Rodin Low Poly from its face, side and back
+  // views (xcraft-revues/dieux/batiments/antre), no plinth, 4 wide on its 4 tiles; the Blender mound stays as antre.glb
+  'antre',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
@@ -2335,6 +2338,8 @@ const SOBER: Record<string, Sober> = {
   // the Temple and the Extracteur (04/12): their white marble haloed in the bloom as the Porte's did
   temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9], meshy: [0.58, 0.9] } },
   puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
+  // the Antre's pale limestone, as the Extracteur's marble
+  antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
