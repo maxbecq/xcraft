@@ -78,8 +78,7 @@
 }
 :root body.mobile.mobile .hud-panel .portrait { float: left !important; width: 72px !important; height: 72px !important; margin: 0 10px 0 0 !important; }
 :root body.mobile.mobile .hud-panel :is(.hp, .hpnum, .stats) { display: none !important; }
-:root body.mobile.mobile .hud-panel .name { font-size: 16px !important; margin: 0 0 4px !important; }
-:root body.mobile.mobile .hud-panel .name { padding-right: 36px; } /* clear of the × */
+:root body.mobile.mobile .hud-panel .name { font-size: 16px !important; margin: 0 36px 4px 0 !important; } /* right margin: clear of the × (a padding let long names paint under it) */
 :root body.mobile.mobile .hud-panel :is(.info, .sub) { font-size: 12px !important; }
 :root body.mobile.mobile .hud-panel :is(.queue span, .tile) { width: 32px !important; height: 32px !important; }
 :root body.mobile.mobile .hud-panel :is(.queue img, .tile img) { width: 30px !important; height: 30px !important; }
@@ -88,9 +87,10 @@
 /* Upright on a phone, at the touch screens' 125 %, the sheet is ~165 px wide: beside the picture the name kept two or
    three letters (« C… »). The name runs across the top, the picture and the rest below it. */
 @media (orientation: portrait) and (max-width: 520px) {
-  :root body.mobile.mobile .hud-panel:has(.details > .name) .portrait { position: absolute !important; left: 8px; top: 30px; float: none !important; width: 56px !important; height: 56px !important; margin: 0 !important; }
+  :root body.mobile.mobile .hud-panel:has(.details > .name) .portrait { position: absolute !important; left: 8px; top: 38px; float: none !important; width: 56px !important; height: 56px !important; margin: 0 !important; }
   :root body.mobile.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 64px !important; }
-  :root body.mobile.mobile .hud-panel .details > .name { font-size: 14px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A long name (« Centre d'armement ») takes two lines, never runs under the × */
+  :root body.mobile.mobile .hud-panel .details > .name { font-size: 13px !important; line-height: 1.1 !important; white-space: normal !important; overflow: hidden; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 }
 
 @media (orientation: landscape) {
