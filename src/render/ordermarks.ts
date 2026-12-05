@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
+import { AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { orderColor } from '../access';
 
@@ -165,6 +165,47 @@ const arrowQuads = (): BufferGeometry => {
   return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3));
 };
 
+/** Destinations held at once (one draw for all). */
+const HELD = 16;
+/** Destinations nearer than this (tiles) are one: a group's move spreads its units round the point clicked. */
+const GROUP = 3;
+
+/**
+ * Where the picked units are going, one point per group of destinations closer than `gap` (their middle): a group
+ * sent somewhere shows one mark, two groups sent apart two. The points are the destinations of the orders under way
+ * only, not those queued behind them with Shift (the user's request of 05/12: the mark stays while the order runs).
+ */
+export function destinations(points: [number, number][], gap = GROUP): [number, number][] {
+  const groups: { x: number; z: number; n: number }[] = [];
+  for (const [x, z] of points) {
+    const g = groups.find((g) => Math.hypot(g.x / g.n - x, g.z / g.n - z) < gap);
+    if (g) (g.x += x), (g.z += z), g.n++;
+    else groups.push({ x, z, n: 1 });
+  }
+  return groups.map((g) => [g.x / g.n, g.z / g.n]);
+}
+
+/** The held mark: the former move mark at rest (a ring and three chevrons), breathing a little. */
+const HELD_VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }`;
+const HELD_FRAGMENT = /* glsl */ `
+uniform float now;
+uniform vec3 color;
+varying vec2 vUv;
+float band(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+void main() {
+  vec2 p = vUv * 2.0 - 1.0;
+  float v = band(length(p) - 0.45, 0.09);
+  float a = atan(p.y, p.x) + 1.5708;
+  float k = floor(a / 2.0944 + 0.5);
+  vec2 q = rot(k * 2.0944) * p;
+  q = vec2(q.x, -q.y);
+  v = max(v, band((q.y - 0.62) - abs(q.x) * 0.9, 0.08) * step(abs(q.x), 0.26));
+  gl_FragColor = vec4(color * v * (0.45 + 0.15 * sin(now * 4.0)), 1.0);
+}`;
+
 type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; arrows: Mesh<BufferGeometry, ShaderMaterial>; t0: number };
 
 /**
@@ -174,8 +215,31 @@ type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; arrows: Mesh<BufferGeom
 export class OrderMarks {
   private readonly marks: Mark[] = [];
   private next = 0;
+  private readonly held: InstancedMesh<PlaneGeometry, ShaderMaterial>;
+  /** The destinations held, each since when (its mark shows once its order's arrows have struck). */
+  private kept: { x: number; z: number; since: number }[] = [];
+  private readonly at = new Matrix4();
 
   constructor(scene: Scene, private readonly map: GameMap) {
+    this.held = new InstancedMesh(
+      new PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
+      new ShaderMaterial({
+        uniforms: { now: { value: 0 }, color: { value: new Color() } },
+        vertexShader: HELD_VERTEX,
+        fragmentShader: HELD_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        toneMapped: false,
+      }),
+      HELD,
+    );
+    this.held.count = 0;
+    this.held.visible = false;
+    this.held.renderOrder = 3;
+    this.held.userData.noPick = true;
+    this.held.frustumCulled = false;
+    scene.add(this.held);
     const quads = arrowQuads();
     for (let i = 0; i < POOL; i++) {
       const material = new ShaderMaterial({
@@ -234,6 +298,29 @@ export class OrderMarks {
     m.arrows.position.set(x, heightAt(this.map, x, z) + 0.06, z);
     m.arrows.scale.setScalar(radius);
     m.t0 = now;
+  }
+
+  /**
+   * Once a frame: the destinations of the picked units' moves (destinations), `radius` tiles across. A new one shows
+   * once its order's arrows have struck; one no longer there (reached, replaced, the unit unpicked or dead) goes.
+   */
+  hold(points: [number, number][], radius: number, now: number): void {
+    this.kept = points.slice(0, HELD).map(([x, z]) => ({ x, z, since: this.kept.find((k) => Math.hypot(k.x - x, k.z - z) < 0.5)?.since ?? now }));
+    let n = 0;
+    for (const k of this.kept) {
+      if (now - k.since < LIFE * 1000) continue;
+      // Flat, just over the highest of its corners: on a slope it floats a little rather than sinks.
+      let y = heightAt(this.map, k.x, k.z);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) y = Math.max(y, heightAt(this.map, k.x + dx * radius, k.z + dz * radius));
+      this.at.makeScale(radius, 1, radius).setPosition(k.x, y + 0.06, k.z);
+      this.held.setMatrixAt(n++, this.at);
+    }
+    this.held.count = n;
+    this.held.visible = n > 0;
+    if (!n) return;
+    this.held.instanceMatrix.needsUpdate = true;
+    this.held.material.uniforms.now.value = now / 1000;
+    this.held.material.uniforms.color.value.setHex(orderColor('move', COLOR.move));
   }
 
   /** Once a frame. */

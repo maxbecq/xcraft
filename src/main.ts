@@ -16,7 +16,7 @@ import { Post } from './render/post';
 import { Paving } from './render/paving';
 import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
-import { OrderMarks, orderKind } from './render/ordermarks';
+import { OrderMarks, destinations, orderKind } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
@@ -990,6 +990,13 @@ function start(): void {
     effects.update(dt);
     marks.update(world, sees, seenAt, acc / TICK, dt);
     orderMarks.update(performance.now());
+    // Where our picked units are going, marked until they are there (render only).
+    const going: [number, number][] = [];
+    for (const id of input.selected) {
+      const o = world.entities.get(id)?.owner === PLAYER ? world.entities.get(id)!.order : null;
+      if (o?.kind === 'move') going.push([o.x / FP, o.y / FP]);
+    }
+    orderMarks.hold(destinations(going), 0.6 * Math.max(1, rig.viewHeight / 24), performance.now());
     lap('fx');
     overlay.showAll = keys.has('Alt');
     overlay.showQueue = keys.has('Shift');
