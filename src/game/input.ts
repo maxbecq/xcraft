@@ -267,7 +267,7 @@ export class Input {
         this.pressPicked = !!hit;
         if (hit) this.pick(hit, e.ctrlKey || e.metaKey, false);
       } else if (e.button === 2 && ground) {
-        this.orderAt(ground.x, ground.z, this.entityAt(e.clientX, e.clientY, this.harvesting(), true), e.shiftKey);
+        this.orderAt(ground.x, ground.z, this.orderTarget(e.clientX, e.clientY, e.altKey), e.shiftKey);
         this.orderedAt = performance.now();
       }
     });
@@ -786,9 +786,12 @@ export class Input {
       // cursor's colour shows what an order would take, a god by its whole figure (selection study R1, 05/12).
       const { x, y } = this.hoverAt;
       const busy = !!(this.dragStart || this.grab);
-      const hits = busy || this.altHeld ? [] : this.rayHits(x, y);
-      this.hovered = busy ? undefined : this.altHeld ? this.entityAt(x, y, false, false, true) : this.pickFrom(x, y, hits, false, false);
-      const e = busy || this.altHeld || !this.own().length ? this.hovered : this.pickFrom(x, y, hits, false, true);
+      // One ray and one look round the cursor for both picks (catchesAt): the two only rank what they find differently.
+      const plain = !busy && !this.altHeld;
+      const hits = plain ? this.rayHits(x, y) : [];
+      const at = plain ? this.catchesAt(x, y) : undefined;
+      this.hovered = busy ? undefined : this.altHeld ? this.entityAt(x, y, false, false, true) : this.pickFrom(x, y, hits, false, false, at);
+      const e = !plain || !this.own().length ? this.hovered : this.pickFrom(x, y, hits, false, true, at);
       // Ours green, an enemy's red, a neutral's yellow, an ally's cyan, or the colour-blind palette's (access.ts).
       const color = !e ? '' : css(palette()[roleOf(e.owner, this.player, (a, b) => this.world.hostile(a, b))]);
       if (color === this.hoverColor) return;
@@ -883,14 +886,33 @@ export class Input {
     return hits;
   }
 
-  /** What a click picks among the ray's `hits` (see entityAt). */
-  private pickFrom(x: number, y: number, all: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[], harvest: boolean, aim: boolean): Entity | undefined {
+  /**
+   * The target of a right-click order (`through`, Alt held: as a left click with Alt, the plain unit under the cursor,
+   * through a god or a building; selection study R4, 05/12). Else a god by its whole figure, a resource kept for workers.
+   */
+  private orderTarget(x: number, y: number, through: boolean): Entity | undefined {
+    return this.entityAt(x, y, this.harvesting(), true, through);
+  }
+
+  /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */
+  private pickFrom(x: number, y: number, all: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[], harvest: boolean, aim: boolean, at = this.catchesAt(x, y)): Entity | undefined {
     // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it.
     const hits = aim ? all : all.filter((h) => h.feet);
-    const occupant = this.wellOccupants();
-    // No resource caught off its stones (a well's veins and glow, the ground round a field): see caughtAt.
-    const zone = (only?: 'unit' | 'resource') => () => this.caughtAt(x, y, occupant, only);
+    const { occupant, zone } = at;
     return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, aim);
+  }
+
+  /** The wells taken and the catch zones round (x, y), each looked for once however many picks ask (see caughtAt). */
+  private catchesAt(x: number, y: number) {
+    const occupant = this.wellOccupants();
+    const found = new Map<string, Entity | undefined>();
+    // No resource caught off its stones (a well's veins and glow, the ground round a field): see caughtAt.
+    const zone = (only?: 'unit' | 'resource') => () => {
+      const k = only ?? '';
+      if (!found.has(k)) found.set(k, this.caughtAt(x, y, occupant, only));
+      return found.get(k);
+    };
+    return { occupant, zone };
   }
 
   /** Workers among ours: an order on a resource the ray meets is theirs to harvest, never a worker crowding it. */
