@@ -3,7 +3,7 @@ import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, soars } from '../sim/world';
 import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
-import { type Catch, inEllipse, nearestCatch, pickAt, ringRect } from './pick';
+import { type Catch, godFirst, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
 import { idleWorker } from './ergo';
@@ -826,8 +826,8 @@ export class Input {
     }
     const occupant = this.wellOccupants();
     // No resource caught off its stones (a well's veins and glow, the ground round a field): see caughtAt.
-    const zone = (only?: 'unit' | 'resource' | 'mortal') => () => this.caughtAt(x, y, occupant, only);
-    return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, zone('mortal'), aim);
+    const zone = (only?: 'unit' | 'resource') => () => this.caughtAt(x, y, occupant, only);
+    return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, aim);
   }
 
   /** Workers among ours: an order on a resource the ray meets is theirs to harvest, never a worker crowding it. */
@@ -844,14 +844,14 @@ export class Input {
   }
 
   /** The unit or resource (`only`: of that kind only) whose catch zone holds the point (see nearestCatch). */
-  private caughtAt(x: number, y: number, occupant: (well: Entity) => Entity | undefined = () => undefined, only?: 'unit' | 'resource' | 'mortal'): Entity | undefined {
+  private caughtAt(x: number, y: number, occupant: (well: Entity) => Entity | undefined = () => undefined, only?: 'unit' | 'resource'): Entity | undefined {
     const roots = new Map<number, Object3D>();
     for (const r of this.hooks.roots()) roots.set(r.userData.id, r);
     const catches: Catch[] = [];
     let ground: Vector3 | false | undefined;
     for (const e of this.world.entities.values()) {
       const resource = e.def.kind === 'resource';
-      if (only && (resource ? only !== 'resource' : only === 'resource' || (only === 'mortal' && god(e)))) continue;
+      if (only && only !== (resource ? 'resource' : 'unit')) continue;
       if (!resource && (e.def.kind !== 'unit' || e.inside || !this.sees(e))) continue;
       const feet = this.screenOf(e);
       if (Math.abs(feet.x - x) > 400 || Math.abs(feet.y - y) > 400) continue;
@@ -878,8 +878,7 @@ export class Input {
       const r = box ? this.rectOf(box) : { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
-    // A god last: a unit caught by its margin round the cursor wins over a god's feet (QA 0.9.225, low 2).
-    return nearestCatch(x, y, catches.filter((c) => !god(c.e))) ?? nearestCatch(x, y, catches.filter((c) => god(c.e)));
+    return godFirst(x, y, catches, god);
   }
 
   /**
