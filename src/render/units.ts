@@ -2838,7 +2838,7 @@ export class EntityRenderer {
     }
     const yaw = (ud.shotYaw as number | undefined) ?? v.heading;
     const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
-    v.model.rotation.y = v.heading + (turn + SHOT_TURN) * on;
+    v.model.rotation.y = v.heading + (turn + SHOT_TURN - SHOT_OPEN / 2) * on; // his legs halfway: his chest turns the rest
     v.model.updateMatrixWorld(true);
     const at = ud.bowAt as Vector3 | undefined;
     // Off screen the mixer is not run: what is set here would pile up on the last pose.
@@ -2854,6 +2854,15 @@ export class EntityRenderer {
           b.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
           b.updateMatrixWorld(true);
         };
+        // his chest to his foe to nock, turning side on as he draws (SHOT_OPEN), side on as the arrow goes; his head on his foe
+        const t = shooting ? ((ud.since as number | undefined) ?? 9) : 9;
+        const [d0, d1, d2] = SHOT_DRAW;
+        const open = t < d0 ? 1 : t < d1 ? 1 - ease((t - d0) / (d1 - d0)) : t < d2 ? ease((t - d1) / (d2 - d1)) : 1;
+        for (const [name, share] of SHOT_LEAN) {
+          const bone = v.model.getObjectByName(name);
+          if (bone?.parent) turnWorld(bone, new Quaternion().setFromAxisAngle(UP, (open - 0.5) * SHOT_OPEN * share));
+        }
+        turnWorld(head, new Quaternion().setFromAxisAngle(UP, -open * SHOT_OPEN * SHOT_HEAD));
         // his chest leans part of the way: his arms take the rest
         const chest = bowAnchor(head, lArm);
         const pitch = Math.atan2(at.y - chest.y, Math.hypot(at.x - chest.x, at.z - chest.z));
@@ -2894,14 +2903,12 @@ export class EntityRenderer {
           }
           rHand.updateMatrixWorld(true);
           // the string hand on the line: at the string by the bow, drawn to his chin, flung back loosed
-          const t = shooting ? ((ud.since as number | undefined) ?? 9) : 9;
           const nock = anchor.clone().lerp(grip, SHOT_NOCK);
           const loose = anchor.clone().addScaledVector(aim, -SHOT_LOOSE).addScaledVector(UP, 0.05).addScaledVector(side, -0.08);
-          const [d0, d1, d2] = SHOT_DRAW;
           const hold = t < d0 ? anchor.clone().lerp(loose, ease(t / d0))
             : t < d1 ? loose.clone().lerp(nock, ease((t - d0) / (d1 - d0)))
             : t < d2 ? nock.clone().lerp(anchor, ease((t - d1) / (d2 - d1))) : anchor;
-          twoBone(lArm, lFore, lHand, hold, aim.clone().negate().addScaledVector(UP, -0.3), turnWorld);
+          twoBone(lArm, lFore, lHand, hold, aim.clone().negate().addScaledVector(UP, -0.7), turnWorld);
         }
         // eased in and out with his shooting
         if (on < 1) for (const [b, q] of undo) b.quaternion.copy(q.clone().slerp(b.quaternion, on));
@@ -3833,16 +3840,20 @@ const STRIKE_HOLD_MS = 350;
 const SHOT_TURN = Math.PI / 2;
 /** How his lean to his foe's height is shared down his spine, the lowest bone first (Meshy's rig). */
 const SHOT_LEAN: [string, number][] = [['Spine02', 0.5], ['Spine01', 0.3], ['Spine', 0.2]];
+/** How far his chest turns as he draws (rad): to his foe at the string, side on at full draw; his legs stay halfway. */
+const SHOT_OPEN = Math.PI / 2;
+/** The share of that turn his head takes back, to keep his foe in sight. */
+const SHOT_HEAD = 0.8;
 /** He bends from the waist this share of the angle to his foe, at most SHOT_LEAN_MAX (rad), his arms kept a T along
  * the arrow (an archer's form); his arms take the rest. */
-const SHOT_LEAN_SHARE = 0.7;
-const SHOT_LEAN_MAX = 0.6;
+const SHOT_LEAN_SHARE = 0.4;
+const SHOT_LEAN_MAX = 0.4;
 /** Head, bow arm, string arm (Meshy's rig). */
 const SHOT_BONES = ['Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand'];
 /** His string hand, seconds after an arrow: flung back by (SHOT_LOOSE back from his chin), at the string by the bow
- * (SHOT_NOCK of the way from his chin to his bow: no reach across his chest), drawn to his chin, where it holds until the next. */
+ * (SHOT_NOCK of the way from his chin to his bow, his chest to his foe), drawn to his chin, where it holds until the next. */
 const SHOT_DRAW = [0.1, 0.45, 0.95];
-const SHOT_NOCK = 0.4;
+const SHOT_NOCK = 0.8;
 /** His chin, from his head bone (0) down to his neck bone (1). */
 const SHOT_CHIN = 0.6;
 /** His string hand at his chin, this far toward its own shoulder. */
