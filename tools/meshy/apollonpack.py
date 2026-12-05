@@ -548,7 +548,7 @@ for img in bpy.data.images:
     px = np.array(img.pixels[:], dtype=np.float32).reshape(H, W, 4)
     r, g, b = px[..., 0], px[..., 1], px[..., 2]
     blue = (b - np.maximum(r * 1.5, g)) > 0.02  # teamred.py: blues out of the team mask, reds into it
-    red = (r > 0.3) & (r > g * 2.2) & (r > b * 2.2)
+    red = (r > 0.1) & (r > g * 2.2) & (r > b * 1.1)  # dark and purplish reds too: the painted shadow in the fold on his left shoulder stayed maroon
     lift = np.minimum(1.0, r * 1.4)
     px[..., 0] = np.where(red, lift * 0.15, np.where(blue, np.maximum(r, (b - 0.01) / 1.5), r))
     px[..., 1] = np.where(red, lift * 0.3, g)
