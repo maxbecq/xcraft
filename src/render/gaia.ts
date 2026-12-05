@@ -17,6 +17,9 @@ export function gaiaDress(scene: Object3D): void {
   if (leaves.length) scene.add(cards(leaves, 0, new Color(0xb8f0a0), false));
   const shell = new SkinnedMesh(body.geometry, haloMaterial((body.material as MeshStandardMaterial).map));
   shell.name = 'fx_gaiahalo';
+  // As her body (procRig: detached). Left attached, the halo was drawn at the world's origin, a pale ghost in the black
+  // off the map's corner (05/12).
+  shell.bindMode = body.bindMode;
   shell.bind(body.skeleton, body.bindMatrix);
   shell.frustumCulled = false;
   shell.userData.noPick = true;
