@@ -1,0 +1,533 @@
+{
+ "format": 1,
+ "id": "sanctuaire-grand",
+ "name": "Le Grand Sanctuaire",
+ "description": "Quatre sanctuaires en ruines autour d'un temple englouti, pour 2 contre 2 : alli\u00e9s sur le m\u00eame bord, naturelles prot\u00e9g\u00e9es, troisi\u00e8mes face \u00e0 l'ennemi, expansions risqu\u00e9es dans la cour du centre.",
+ "size": 145,
+ "players": [
+  4
+ ],
+ "symmetry": "rot90",
+ "biome": "sanctuaire",
+ "terrain": [
+  {
+   "shape": "rect",
+   "from": [
+    0,
+    0
+   ],
+   "to": [
+    144,
+    144
+   ],
+   "level": 1
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    72,
+    72
+   ],
+   "half": 30,
+   "cut": 12,
+   "level": 0
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    72,
+    72
+   ],
+   "half": 7,
+   "cut": 3,
+   "level": 2
+  },
+  {
+   "shape": "ramp",
+   "at": [
+    70,
+    64
+   ],
+   "up": "S",
+   "width": 5,
+   "level": 1
+  },
+  {
+   "shape": "ramp",
+   "at": [
+    48,
+    42
+   ],
+   "up": "N",
+   "width": 5,
+   "level": 0
+  },
+  {
+   "shape": "ramp",
+   "at": [
+    42,
+    48
+   ],
+   "up": "W",
+   "width": 5,
+   "level": 0
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    17,
+    17
+   ],
+   "half": 15,
+   "cut": 7,
+   "level": 2
+  },
+  {
+   "shape": "ramp",
+   "at": [
+    33,
+    17
+   ],
+   "up": "W",
+   "width": 4,
+   "level": 1
+  },
+  {
+   "shape": "rect",
+   "from": [
+    38,
+    25
+   ],
+   "to": [
+    60,
+    33
+   ],
+   "level": 0
+  },
+  {
+   "shape": "rect",
+   "from": [
+    38,
+    25
+   ],
+   "to": [
+    60,
+    33
+   ],
+   "chasm": true
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    22,
+    44
+   ],
+   "half": 6,
+   "cut": 2,
+   "level": 2
+  },
+  {
+   "shape": "rect",
+   "from": [
+    0,
+    36
+   ],
+   "to": [
+    9,
+    44
+   ],
+   "level": 0
+  },
+  {
+   "shape": "rect",
+   "from": [
+    0,
+    36
+   ],
+   "to": [
+    9,
+    44
+   ],
+   "chasm": true
+  },
+  {
+   "shape": "rect",
+   "from": [
+    26,
+    52
+   ],
+   "to": [
+    36,
+    66
+   ],
+   "level": 0
+  },
+  {
+   "shape": "rect",
+   "from": [
+    26,
+    52
+   ],
+   "to": [
+    36,
+    66
+   ],
+   "chasm": true
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    14,
+    82
+   ],
+   "half": 5,
+   "cut": 2,
+   "level": 0
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    14,
+    82
+   ],
+   "half": 5,
+   "cut": 2,
+   "chasm": true
+  },
+  {
+   "shape": "rect",
+   "from": [
+    64,
+    0
+   ],
+   "to": [
+    70,
+    6
+   ],
+   "level": 0
+  },
+  {
+   "shape": "rect",
+   "from": [
+    64,
+    0
+   ],
+   "to": [
+    70,
+    6
+   ],
+   "chasm": true
+  },
+  {
+   "shape": "rect",
+   "from": [
+    60,
+    11
+   ],
+   "to": [
+    70,
+    24
+   ],
+   "level": 0
+  },
+  {
+   "shape": "rect",
+   "from": [
+    60,
+    11
+   ],
+   "to": [
+    70,
+    24
+   ],
+   "chasm": true
+  },
+  {
+   "shape": "rect",
+   "from": [
+    60,
+    24
+   ],
+   "to": [
+    68,
+    34
+   ],
+   "level": 0
+  },
+  {
+   "shape": "rect",
+   "from": [
+    60,
+    24
+   ],
+   "to": [
+    68,
+    34
+   ],
+   "chasm": true
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    44,
+    74
+   ],
+   "half": 4,
+   "cut": 1,
+   "level": 2
+  }
+ ],
+ "bases": [
+  {
+   "name": "principale",
+   "start": true,
+   "hq": [
+    11,
+    11
+   ],
+   "minerals": [
+    [
+     6,
+     8
+    ],
+    [
+     6,
+     9
+    ],
+    [
+     6,
+     10
+    ],
+    [
+     6,
+     11
+    ],
+    [
+     6,
+     12
+    ],
+    [
+     8,
+     6
+    ],
+    [
+     9,
+     6
+    ],
+    [
+     10,
+     6
+    ],
+    [
+     11,
+     6
+    ],
+    [
+     12,
+     6
+    ]
+   ],
+   "wells": [
+    [
+     18,
+     11
+    ],
+    [
+     11,
+     18
+    ]
+   ]
+  },
+  {
+   "name": "naturelle",
+   "hq": [
+    46,
+    10
+   ],
+   "minerals": [
+    [
+     42,
+     4
+    ],
+    [
+     43,
+     3
+    ],
+    [
+     44,
+     4
+    ],
+    [
+     45,
+     3
+    ],
+    [
+     46,
+     4
+    ],
+    [
+     47,
+     3
+    ],
+    [
+     48,
+     4
+    ],
+    [
+     49,
+     3
+    ],
+    [
+     50,
+     4
+    ],
+    [
+     51,
+     3
+    ]
+   ],
+   "wells": [
+    [
+     55,
+     6
+    ],
+    [
+     39,
+     9
+    ]
+   ]
+  },
+  {
+   "name": "front",
+   "hq": [
+    9,
+    56
+   ],
+   "minerals": [
+    [
+     3,
+     51
+    ],
+    [
+     2,
+     52
+    ],
+    [
+     3,
+     53
+    ],
+    [
+     2,
+     54
+    ],
+    [
+     3,
+     55
+    ],
+    [
+     2,
+     56
+    ],
+    [
+     3,
+     57
+    ],
+    [
+     2,
+     58
+    ],
+    [
+     3,
+     59
+    ],
+    [
+     2,
+     60
+    ]
+   ],
+   "wells": [
+    [
+     9,
+     49
+    ],
+    [
+     9,
+     63
+    ]
+   ]
+  },
+  {
+   "name": "cour",
+   "hq": [
+    52,
+    52
+   ],
+   "minerals": [
+    [
+     54,
+     46
+    ],
+    [
+     53,
+     47
+    ],
+    [
+     52,
+     48
+    ],
+    [
+     51,
+     49
+    ],
+    [
+     49,
+     51
+    ],
+    [
+     48,
+     52
+    ],
+    [
+     47,
+     53
+    ],
+    [
+     46,
+     54
+    ],
+    [
+     49,
+     50
+    ],
+    [
+     50,
+     49
+    ]
+   ],
+   "wells": [
+    [
+     48,
+     59
+    ],
+    [
+     59,
+     48
+    ]
+   ]
+  }
+ ],
+ "seats": [
+  {
+   "team": 0
+  },
+  {
+   "team": 1
+  },
+  {
+   "team": 0
+  },
+  {
+   "team": 1
+  }
+ ]
+}

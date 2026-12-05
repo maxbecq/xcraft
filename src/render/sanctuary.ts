@@ -82,6 +82,111 @@ export class Sanctuary {
       }
     }
 
+    // --- the high ground nobody can reach (no ramp onto it): ruined temples, statues, giant stumps and their roots
+    const patina = new MeshStandardMaterial({ color: 0x5d8574, roughness: 0.8, metalness: 0.2 });
+    const seen = new Uint8Array(W * H);
+    for (let ty = 0; ty < H; ty++) {
+      for (let tx = 0; tx < W; tx++) {
+        if (seen[ty * W + tx] || level(tx, ty) !== 2 || ramp(tx, ty)) continue;
+        const tiles: [number, number][] = [];
+        let reached = false;
+        const stack: [number, number][] = [[tx, ty]];
+        seen[ty * W + tx] = 1;
+        while (stack.length) {
+          const [x, y] = stack.pop()!;
+          tiles.push([x, y]);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const [nx, ny] = [x + dx, y + dy];
+            if (ramp(nx, ny)) reached = true;
+            if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[ny * W + nx] || level(nx, ny) !== 2 || ramp(nx, ny)) continue;
+            seen[ny * W + nx] = 1;
+            stack.push([nx, ny]);
+          }
+        }
+        if (reached || tiles.length < 20) continue;
+        const xs = tiles.map((t) => t[0]);
+        const ys = tiles.map((t) => t[1]);
+        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs) + 1, Math.min(...ys), Math.max(...ys) + 1];
+        const [cx, cz] = [(x0 + x1) / 2, (y0 + y1) / 2];
+        const half = Math.min(x1 - x0, y1 - y0) / 2;
+        if (half >= 4.5) temple(cx, cz, half - 1.2, fires);
+        else {
+          stump(cx - 0.6, cz - 0.4, half);
+          statue(cx + half * 0.4, cz + half * 0.45, 0.8);
+        }
+      }
+    }
+
+    /** A ruined temple: stepped terrace, a colonnade round it (columns broken or fallen), a roofless cella, a statue, two braziers. */
+    function temple(cx: number, cz: number, r: number, fires: [number, number][]): void {
+      const y = h(cx, cz);
+      b.add(new BoxGeometry(2 * r + 0.6, 0.3, 2 * r + 0.6), darkStone, cx, y + 0.15, cz);
+      b.add(new BoxGeometry(2 * r - 0.4, 0.3, 2 * r - 0.4), stones[0], cx, y + 0.45, cz);
+      const top = y + 0.6;
+      const ring = r - 0.6;
+      for (let t = -ring; t <= ring + 0.01; t += 1.3) {
+        for (const [px, pz] of [[cx + t, cz - ring], [cx + t, cz + ring], [cx - ring, cz + t], [cx + ring, cz + t]]) {
+          const k = rand();
+          if (k < 0.15) continue; // gone
+          if (k < 0.27) {
+            // Fallen: lying beside its base.
+            b.add(new CylinderGeometry(0.2, 0.22, 1.8, 8), stones[1], px + 0.5, top + 0.2, pz + 0.4, rand() * 6.28, 0, Math.PI / 2);
+            b.add(new BoxGeometry(0.55, 0.2, 0.55), darkStone, px, top + 0.1, pz);
+            continue;
+          }
+          const tall = k < 0.5 ? 0.6 + rand() * 1.2 : 2.6;
+          b.add(new BoxGeometry(0.55, 0.2, 0.55), darkStone, px, top + 0.1, pz);
+          b.add(new CylinderGeometry(0.19, 0.22, tall, 8), stones[Math.floor(rand() * 3)], px, top + 0.2 + tall / 2, pz);
+          if (tall > 2) b.add(new BoxGeometry(0.6, 0.2, 0.6), stones[2], px, top + 0.3 + tall, pz);
+        }
+      }
+      // Architraves still resting on the back row.
+      for (let t = -ring; t < ring - 1; t += 2.6) if (rand() < 0.6) b.add(new BoxGeometry(2.6, 0.3, 0.5), stones[1], cx + t + 1.3, top + 3.05, cz - ring);
+      // The cella: thick walls, the front (towards the camera) open on a doorway, broken to uneven heights; half a roof.
+      const c = r * 0.45;
+      const wall = (w: number, hh: number, d: number, x: number, z: number) => b.add(new BoxGeometry(w, hh, d), stones[Math.floor(rand() * 3)], x, top + hh / 2, z);
+      wall(2 * c, 2.8, 0.45, cx, cz - c);
+      wall(0.45, 2.2 + rand() * 0.6, 2 * c, cx - c, cz);
+      wall(0.45, 1.2 + rand() * 1.4, 2 * c, cx + c, cz);
+      wall(c * 0.6, 2.4, 0.45, cx - c * 0.7, cz + c);
+      wall(c * 0.6, 1.1, 0.45, cx + c * 0.7, cz + c);
+      b.add(new BoxGeometry(2 * c + 0.6, 0.3, c + 0.4), darkStone, cx, top + 2.95, cz - c * 0.5, 0, 0.06, 0.05);
+      b.add(new BoxGeometry(c, 0.3, c * 0.7), darkStone, cx + c * 0.6, top + 0.6, cz + c * 0.2, 0.5, 0.4, 0.2); // a slab of roof fallen in
+      statue(cx, cz - c * 0.3, 1);
+      fires.push([cx - c * 0.9, cz + r + 0.9], [cx + c * 0.9, cz + r + 0.9]);
+    }
+
+    /** A guardian statue, robed, a staff in hand; now and then headless, its head at its feet. */
+    function statue(x: number, z: number, s: number): void {
+      const y = h(x, z);
+      const top = y + 0.6 * s;
+      b.add(new BoxGeometry(1 * s, 0.6 * s, 1 * s), darkStone, x, y + 0.3 * s, z);
+      b.add(new CylinderGeometry(0.28 * s, 0.42 * s, 1.7 * s, 8), patina, x, top + 0.85 * s, z);
+      b.add(new BoxGeometry(0.8 * s, 0.25 * s, 0.4 * s), patina, x, top + 1.75 * s, z);
+      b.add(new CylinderGeometry(0.035 * s, 0.035 * s, 2.4 * s, 5), patina, x + 0.42 * s, top + 1.1 * s, z + 0.1 * s);
+      const head = new CylinderGeometry(0.17 * s, 0.2 * s, 0.38 * s, 7);
+      if (rand() < 0.35) b.add(head, patina, x + 0.6 * s, y + 0.15 * s, z + 0.5 * s, 0, 0.3, Math.PI / 2);
+      else b.add(head, patina, x, top + 2.07 * s, z);
+    }
+
+    /** The stump of a giant tree, long dead, its roots spreading over the high ground and down its walls. */
+    function stump(x: number, z: number, reach: number): void {
+      const y = h(x, z);
+      b.add(new CylinderGeometry(0.7, 1.1, 1.4, 9), wood, x, y + 0.7, z, rand());
+      for (let n = 0; n < 7; n++) {
+        const a = (n / 7) * Math.PI * 2 + rand() * 0.5;
+        const pts = [new Vector3(x + Math.cos(a) * 0.7, y + 0.9, z + Math.sin(a) * 0.7)];
+        for (let k = 1; k <= 5; k++) {
+          const d = 0.9 + ((reach + 1.6) * k) / 5;
+          const px = x + Math.cos(a + Math.sin(k + n) * 0.2) * d;
+          const pz = z + Math.sin(a + Math.sin(k + n) * 0.2) * d;
+          const ground = level(Math.floor(px), Math.floor(pz)) === 2 ? h(px, pz) : Math.min(h(px, pz) + 0.6, y);
+          pts.push(new Vector3(px, ground + 0.08, pz));
+        }
+        b.add(root(pts, 0.32, rand), wood, 0, 0, 0);
+      }
+    }
+
     // --- water in the chasms, lily pads on it, a denser mist over it
     const waterY = floorY * 0.15 + 0.05;
     const water = new Batch();
@@ -99,6 +204,48 @@ export class Sanctuary {
             const disc = new CircleGeometry(r, 10, 0.4, Math.PI * 2 - 0.4);
             b.add(disc, pad, tx + 0.2 + rand() * 0.6, waterY + 0.015, ty + 0.2 + rand() * 0.6, rand() * 6.28, -Math.PI / 2);
           }
+        }
+      }
+    }
+    // Ruins standing in the wider basins, out of everyone's reach: columns, a sunken statue, blocks breaking the surface.
+    const wet = new Uint8Array(W * H);
+    for (let ty = 0; ty < H; ty++) {
+      for (let tx = 0; tx < W; tx++) {
+        if (wet[ty * W + tx] || !chasm(tx, ty)) continue;
+        const tiles: [number, number][] = [];
+        const stack: [number, number][] = [[tx, ty]];
+        wet[ty * W + tx] = 1;
+        while (stack.length) {
+          const [x, y] = stack.pop()!;
+          tiles.push([x, y]);
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (!chasm(x + dx, y + dy) || wet[(y + dy) * W + x + dx]) continue;
+            wet[(y + dy) * W + x + dx] = 1;
+            stack.push([x + dx, y + dy]);
+          }
+        }
+        // Inner tiles only (two tiles from any bank).
+        const inner = tiles.filter(([x, y]) => [-2, 0, 2].every((dx) => [-2, 0, 2].every((dy) => chasm(x + dx, y + dy))));
+        if (inner.length < 6) continue;
+        const pick = () => inner[Math.floor(rand() * inner.length)];
+        for (let n = 0; n < Math.min(5, 1 + Math.floor(inner.length / 12)); n++) {
+          const [x, y] = pick();
+          const tall = rand() < 0.5 ? 2.6 + rand() : 0.8 + rand() * 1.2;
+          b.add(new CylinderGeometry(0.22, 0.26, tall, 8), stones[Math.floor(rand() * 3)], x + 0.5, waterY + tall / 2 - 0.3, y + 0.5, 0, (rand() - 0.5) * 0.15, (rand() - 0.5) * 0.15);
+          if (tall > 2.5) b.add(new BoxGeometry(0.62, 0.2, 0.62), stones[2], x + 0.5, waterY + tall - 0.2, y + 0.5);
+        }
+        if (inner.length >= 20) {
+          const [x, y] = pick();
+          const s2 = 1.5;
+          // Sunk to its waist, leaning.
+          b.add(new CylinderGeometry(0.3 * s2, 0.42 * s2, 1.7 * s2, 8), patina, x + 0.5, waterY + 0.4, y + 0.5, 0, 0.12, -0.1);
+          b.add(new BoxGeometry(0.8 * s2, 0.25 * s2, 0.4 * s2), patina, x + 0.6, waterY + 1.55, y + 0.45, 0.2, 0.12, -0.1);
+          b.add(new CylinderGeometry(0.17 * s2, 0.2 * s2, 0.38 * s2, 7), patina, x + 0.65, waterY + 2.0, y + 0.4, 0, 0.12, -0.1);
+        }
+        for (let n = 0; n < Math.floor(inner.length / 18); n++) {
+          const [x, y] = pick();
+          const sz = 0.4 + rand() * 0.5;
+          b.add(new BoxGeometry(sz * 1.5, sz, sz), stones[Math.floor(rand() * 3)], x + rand(), waterY - sz * 0.15, y + rand(), rand() * 6.28, (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5);
         }
       }
     }
@@ -152,6 +299,16 @@ export class Sanctuary {
             const bx = pts[1].x + (ex ? 0 : (rand() - 0.5) * 1.6);
             const bz = pts[1].z + (ey ? 0 : (rand() - 0.5) * 1.6);
             roots.add(root([pts[1], new Vector3((pts[1].x + bx) / 2, top + 0.05, (pts[1].z + bz) / 2), new Vector3(bx - ex * 0.8, top + 0.01, bz - ey * 0.8)], 0.06, rand), wood, 0, 0, 0);
+          }
+          // Pilasters along the walls the camera sees, every third tile: the masonry reads as built, not as rock.
+          if ((ex === 1 || ey === 1) && (tx * 3 + ty * 7) % 3 === 0) {
+            const top = h(tx + 0.5, ty + 0.5);
+            const tall = top - foot;
+            if (tall > 0.9) {
+              const [px, pz] = ex ? [tx + 1.1, ty + 0.5] : [tx + 0.5, ty + 1.1];
+              b.add(new BoxGeometry(ex ? 0.22 : 0.34, tall + 0.1, ex ? 0.34 : 0.22), darkStone, px, foot + tall / 2, pz);
+              b.add(new BoxGeometry(ex ? 0.34 : 0.48, 0.16, ex ? 0.48 : 0.34), stones[1], px, top + 0.04, pz);
+            }
           }
           // Vines, on the faces the camera sees (the higher tile to the north or west).
           if ((ex === 1 || ey === 1) && r > 0.55) {
@@ -292,8 +449,8 @@ export class Sanctuary {
       sheet.userData.noPick = true;
       this.root.add(sheet);
     };
-    if (basins) veil(waterY + 0.35, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.32, 3);
-    veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.3, 7);
+    if (basins) veil(waterY + 0.35, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.26, 3);
+    veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.2, 7);
     veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.16, 11);
 
     this.root.traverse((o) => {
