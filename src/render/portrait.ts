@@ -7,6 +7,9 @@ import { freePreview, preview } from './models';
  */
 /** Milliseconds between two pictures of the portrait (15 a second). */
 const PACE = 1000 / 15 - 2;
+/** The game's frames this far apart (ms): its graphics chip is behind, and the portrait slows to SLOW_PACE. */
+const BUSY_GAP = 40;
+const SLOW_PACE = 250;
 
 export class Portrait {
   readonly canvas = document.createElement('canvas');
@@ -19,6 +22,8 @@ export class Portrait {
   /** The subject last drawn. */
   private drawn = '';
   private last = performance.now();
+  /** When render was last asked (once a frame while the portrait shows). */
+  private asked = 0;
 
   constructor() {
     this.canvas.className = 'portrait';
@@ -104,9 +109,14 @@ export class Portrait {
   /** Draws a frame when the portrait is on screen. */
   render(): void {
     const now = performance.now();
+    const gap = now - this.asked;
+    this.asked = now;
     // 15 times a second, and at once for a new subject: it is a second WebGL picture (its own context, skinning),
     // drawn on top of the game's every frame it shows; a slow turn and an idle sway read the same at that pace.
-    if (!this.key || (this.drawn === this.key && now - this.last < PACE)) return;
+    // Frames far apart (the chip behind), 4 times a second: in a Safari game the hud step, where the portrait is drawn,
+    // took 55 to 106 ms a frame while one unit was picked, the browser's own wait falling to almost nothing (2026-12-05).
+    const pace = gap > BUSY_GAP && gap < 1000 ? SLOW_PACE : PACE;
+    if (!this.key || (this.drawn === this.key && now - this.last < pace)) return;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     if (!this.canvas.isConnected || this.canvas.offsetParent === null) return;

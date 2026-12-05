@@ -76,6 +76,8 @@ export function godViews(w: World, player: number, seen: Set<string>, pct: (m: M
 let bar: HTMLElement | null = null;
 const seen = new Set<string>();
 let lastKey = '';
+/** The bar's markup last written, its widths left out. */
+let lastShape = '';
 let press = { id: 0, at: 0 };
 /** The match the gods were seen in: another one starts the list again. */
 let match: World | null = null;
@@ -86,6 +88,7 @@ export function updateGods(h: Hud): void {
     match = h.world;
     seen.clear();
     lastKey = '';
+    lastShape = '';
   }
   if (!bar) {
     bar = el('div', 'god-bar');
@@ -117,7 +120,7 @@ export function updateGods(h: Hud): void {
   // The bar is drawn again each tick: the portrait under the keyboard's focus keeps it.
   const focused = (document.activeElement as HTMLElement | null)?.closest?.('.god-bar [data-god]') as HTMLElement | null;
   const focusId = focused?.dataset.god;
-  bar.innerHTML = views
+  const html = views
     .map((v) => {
       const name = DEFS[v.type].name;
       const dots = v.spells.map((s) => `<i class="${s.ready ? 'ready' : ''}" title="${s.name}${s.ready ? ' : prêt' : ''}"></i>`).join('');
@@ -133,5 +136,18 @@ export function updateGods(h: Hud): void {
       </button>`;
     })
     .join('');
+  // Health, mana, charge and summoning move every tick: only their widths change in place. Writing the bar out whole
+  // each tick replaced the button under the pointer (pointerover storms, its tooltip reset) and restyled the page.
+  const bars = /width:[\d.e+-]+%/g;
+  const shape = html.replace(bars, '');
+  if (shape === lastShape) {
+    const widths = html.match(bars) ?? [];
+    bar.querySelectorAll<HTMLElement>('[style*="width"]').forEach((el, i) => {
+      if (widths[i]) el.style.width = widths[i].slice(6);
+    });
+    return;
+  }
+  lastShape = shape;
+  bar.innerHTML = html;
   if (focusId) bar.querySelector<HTMLElement>(`[data-god="${focusId}"]`)?.focus();
 }

@@ -51,3 +51,74 @@ export function pickQuality(params: URLSearchParams, stored: string | null, dete
   const asked = params.get('quality') ?? (params.has('lowfx') ? 'basse' : stored);
   return asked && asked in QUALITY ? (asked as Quality) : detected;
 }
+
+/**
+ * Adaptive pixel density for the haute level: the 3D picture is drawn at its level's density (1.5) while frames keep
+ * up, and lowered a quarter at a time down to 1.0 when they do not. The full post-processing's cost follows the
+ * pixels: 1.25 took 25 % off the graphics chip's frame, 1.0 46 % (replay of a Dieux-Z match, 05/12). Margins so it
+ * does not go to and fro: it judges whole seconds, not frames; it goes down over 25 ms a frame (under 40 a second) and
+ * back up only after a long run under 18 ms (60 a second held); a step up undone within 10 s doubles the run asked
+ * before the next one (up to a minute). Frames over 250 ms (a hidden tab, a load) are not counted.
+ */
+export class AdaptiveRatio {
+  static readonly STEP = 0.25;
+  static readonly WINDOW = 1000;
+  static readonly DOWN_MS = 25;
+  static readonly UP_MS = 18;
+  static readonly UP_HOLD = 4000;
+  static readonly MAX_HOLD = 60_000;
+  static readonly REST = 2000;
+  ratio: number;
+  private sum = 0;
+  private n = 0;
+  private span = 0;
+  private clock = 0;
+  private calm = 0;
+  private hold = AdaptiveRatio.UP_HOLD;
+  private changed = -Infinity;
+  private raised = -Infinity;
+
+  constructor(private top: number, private floor = 1) {
+    this.ratio = top;
+  }
+
+  /** The highest density allowed (the window moved to another screen): the current one is kept under it. */
+  setTop(top: number): void {
+    this.top = top;
+    this.ratio = Math.max(Math.min(this.ratio, top), Math.min(this.floor, top));
+  }
+
+  /** One frame of `ms`: the new density when it changes, else null. */
+  frame(ms: number): number | null {
+    if (!(ms > 0) || ms > 250) return null;
+    this.sum += ms;
+    this.n++;
+    this.span += ms;
+    if (this.span < AdaptiveRatio.WINDOW) return null;
+    const avg = this.sum / this.n;
+    this.clock += this.span;
+    this.sum = this.n = this.span = 0;
+    if (this.clock - this.changed < AdaptiveRatio.REST) return null;
+    if (avg > AdaptiveRatio.DOWN_MS) {
+      this.calm = 0;
+      if (this.ratio <= this.floor) return null;
+      if (this.clock - this.raised < 10_000) this.hold = Math.min(AdaptiveRatio.MAX_HOLD, this.hold * 2);
+      return this.set(Math.max(this.floor, this.ratio - AdaptiveRatio.STEP));
+    }
+    if (avg >= AdaptiveRatio.UP_MS || this.ratio >= this.top) {
+      this.calm = 0;
+      return null;
+    }
+    this.calm += AdaptiveRatio.WINDOW;
+    if (this.calm < this.hold) return null;
+    this.calm = 0;
+    this.raised = this.clock;
+    return this.set(Math.min(this.top, this.ratio + AdaptiveRatio.STEP));
+  }
+
+  private set(r: number): number {
+    this.ratio = r;
+    this.changed = this.clock;
+    return r;
+  }
+}

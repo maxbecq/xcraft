@@ -34,7 +34,7 @@ import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
 import { PaintedCity, Rain } from './render/painted';
 import { PerfRecorder } from './perfrec';
-import { detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
+import { AdaptiveRatio, detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
 import { heightAt } from './map';
 import type { Command, Entity, SandboxTool } from './sim/world';
 import './style.css';
@@ -84,6 +84,9 @@ const QUALITY_LEVEL = pickQuality(params, (() => {
 const GFX = QUALITY[QUALITY_LEVEL];
 // `?pr=1.5`: another pixel density cap, to measure on a given machine (with ?perf=rec) what the level's costs the graphics chip.
 const pixelRatio = () => (Number(params.get('pr')) ? Math.min(Number(params.get('pr')), window.devicePixelRatio) : pixelRatioFor(QUALITY_LEVEL, window.innerWidth, window.innerHeight, window.devicePixelRatio));
+// Haute level: the density goes down to 1.0 while frames are slow, and back up when they keep up (quality.ts).
+// Not with `?pr`, which asks for a fixed one to measure.
+const adaptive = QUALITY_LEVEL === 'haute' && !Number(params.get('pr')) ? new AdaptiveRatio(pixelRatio()) : null;
 renderer.setPixelRatio(pixelRatio());
 setLite(GFX.lite); // before any ground or model material is made
 document.body.classList.toggle('touch', TOUCH);
@@ -477,11 +480,13 @@ if (rain) fxScene.add(rain.mesh);
 const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows);
 post.xray = GFX.xray;
 if (!GFX.ao && !params.has('ao')) post.noOcclusion(); // `?ao`: kept, to compare
-window.addEventListener('resize', () => {
-  renderer.setPixelRatio(pixelRatio()); // the basse level's depends on the window's size
+const resize = () => {
+  adaptive?.setTop(pixelRatio());
+  renderer.setPixelRatio(adaptive?.ratio ?? pixelRatio()); // the basse level's depends on the window's size
   renderer.setSize(viewW(), viewH());
   post.setSize(viewW(), viewH());
-});
+};
+window.addEventListener('resize', resize);
 
 const TICK = 1 / TICK_RATE;
 const clock = new Clock();
@@ -1073,7 +1078,10 @@ function start(): void {
       post.render();
       rec.idle();
     }
-    else frame(dt);
+    else {
+      frame(dt);
+      if (adaptive?.frame(dt * 1000)) resize();
+    }
     perf.frame(world.tick);
     rec.tail();
   });
