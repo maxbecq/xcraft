@@ -348,7 +348,7 @@ function showRecButtons(): void {
 let measured = '';
 function saveMeasures(): void {
   if (!rec.on || ATTRACT) return;
-  const f = measuresFile(REPLAY ? replaySource(REPLAY) : sealed('ongoing'), JSON.parse(rec.report({ ticks: world.tick, winner: world.winner })));
+  const f = measuresFile(REPLAY ? replaySource(REPLAY) : sealed('ongoing'), JSON.parse(rec.report({ ticks: world.tick, winner: world.winner, density: densities })));
   measured ||= f.name; // saved again under the same name (the banner says it)
   saveFile(measured, f.text);
   showRecButtons();
@@ -487,6 +487,8 @@ const resize = () => {
   post.setSize(viewW(), viewH());
 };
 window.addEventListener('resize', resize);
+/** Each change of the adaptive density, [tick, density], for the measures file. */
+const densities: [number, number][] = [];
 
 const TICK = 1 / TICK_RATE;
 const clock = new Clock();
@@ -1079,8 +1081,13 @@ function start(): void {
       rec.idle();
     }
     else {
+      // Before the frame is drawn: resizing the canvas clears it, so a change made after drawing showed a blank (black)
+      // picture for that frame (the user's black flashes, 05/12).
+      if (adaptive?.frame(dt * 1000)) {
+        resize();
+        densities.push([world.tick, adaptive.ratio]);
+      }
       frame(dt);
-      if (adaptive?.frame(dt * 1000)) resize();
     }
     perf.frame(world.tick);
     rec.tail();
