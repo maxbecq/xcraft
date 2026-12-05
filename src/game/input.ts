@@ -1,7 +1,7 @@
 import { Box3, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
-import { type Command, type Entity, type World, soars } from '../sim/world';
+import { type Command, type Entity, type World, flies, soars } from '../sim/world';
 import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
 import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
@@ -267,7 +267,7 @@ export class Input {
         this.pressPicked = !!hit;
         if (hit) this.pick(hit, e.ctrlKey || e.metaKey, false);
       } else if (e.button === 2 && ground) {
-        this.orderAt(ground.x, ground.z, this.orderTarget(e.clientX, e.clientY, e.altKey), e.shiftKey);
+        this.orderAt(ground.x, ground.z, this.orderTarget(e.clientX, e.clientY, e.altKey, ground), e.shiftKey);
         this.orderedAt = performance.now();
       }
     });
@@ -534,6 +534,9 @@ export class Input {
     const now = performance.now();
     this.tappedAt = now;
     if (this.hooks.click?.(0, ground, false, aimed)) return;
+    // Ours that the selected can get into (the Puits and its Esprits, a Barge): a tap sends them in, never selects it.
+    const into = ground && this.containerAt(x, y, ground);
+    if (into) return this.orderAt(ground.x, ground.z, into);
     // Our site left half built, tapped with a worker selected: it goes back to finish it (as a right click does).
     if (target && target.owner === this.player && target.buildLeft > 0 && ground && this.own().some((e) => (e.def as UnitDef).worker)) {
       this.orderAt(ground.x, ground.z, target);
@@ -889,9 +892,35 @@ export class Input {
   /**
    * The target of a right-click order (`through`, Alt held: as a left click with Alt, the plain unit under the cursor,
    * through a god or a building; selection study R4, 05/12). Else a god by its whole figure, a resource kept for workers.
+   * Before all that, ours that the selected can get into (containerAt): a right click on it sends them in (the user, 05/12).
    */
-  private orderTarget(x: number, y: number, through: boolean): Entity | undefined {
-    return this.entityAt(x, y, this.harvesting(), true, through);
+  private orderTarget(x: number, y: number, through: boolean, ground: Vector3 | null = this.groundAt(x, y)): Entity | undefined {
+    const hits = this.rayHits(x, y);
+    return this.containerAt(x, y, ground, hits) ?? (through ? this.entityAt(x, y, false, true, true) : this.pickFrom(x, y, hits, this.harvesting(), true));
+  }
+
+  /**
+   * Ours under (x, y) that one of the selected would get into on an order (enters): the nearest the ray meets, a unit
+   * or a building behind another model as well, else our building whose footprint holds the point (a gap in its model).
+   * Neither a unit in front nor one seen through it, nor a selected one caught round the cursor, takes the order from it:
+   * the Esprits round their Puits went there instead of in (the user, 05/12).
+   */
+  private containerAt(x: number, y: number, ground: Vector3 | null, hits?: { e: Entity }[]): Entity | undefined {
+    const own = this.own().filter((u) => u.def.kind === 'unit');
+    if (!own.length) return undefined;
+    const takes = (t: Entity | undefined) => !!t && own.some((u) => this.enters(u, t));
+    return (hits ?? this.rayHits(x, y)).find((h) => takes(h.e))?.e ?? [this.ownBuildingAt(ground)].find(takes);
+  }
+
+  /**
+   * Whether `u`, given a right-click order on `t`, would get into it: the two « enter » branches of the sim's smart(), into
+   * a transport or a bunker (Fortin, Scarabée, Barge, Dirigeable, a giant Drake), or a worker into the building it works
+   * from inside (Mine, Récepteur, Assimilateur, Puits). Kept in step with sim/commands.ts smart().
+   */
+  private enters(u: Entity, t: Entity): boolean {
+    if (u === t || t.owner !== u.owner || t.buildLeft > 0 || !this.world.room(t) || !this.world.boards(u, t)) return false;
+    const worker = !!(u.def as UnitDef).worker;
+    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drake') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
   }
 
   /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */
