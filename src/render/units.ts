@@ -556,6 +556,9 @@ function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
   const { x, z } = v.root.position;
   const d = (v.drift ??= { x, z, vx: 0, vz: 0, px: x, pz: z });
   if (Math.hypot(d.x - x, d.z - z) > DRIFT_SNAP) Object.assign(d, { x, z, vx: 0, vz: 0 });
+  // Stiff enough that its steady lag (2 speed / w) stays inside `most`: a soft spring at full pace crept a third of a
+  // second, then lurched to the sim's speed as the limit below caught it (Gaïa's jolts, the user 05/12).
+  if (dt > 0) w = Math.max(w, (2 * Math.hypot(x - d.px, z - d.pz)) / dt / (0.9 * most));
   for (let left = Math.min(dt, 0.25); left > 0; left -= 0.02) {
     const h = Math.min(left, 0.02);
     d.vx += (w * w * (x - d.x) - 2 * w * d.vx) * h;
