@@ -11,7 +11,7 @@ import sys; A=sys.argv[sys.argv.index('--')+1:]; sys.path.insert(0,A[0]+'/fon')
 from fonlib import *; import numpy as np, json, bpy, bmesh, math, mathutils, random, time
 from mathutils import noise, Vector, Matrix
 SP,ROOT,OUT=A[0],A[1],A[2]
-CFG=dict(seed=5,tr=0.81,tg=0.66,tb=0.46,rk=2.6,ek=1.4,rs=0.16,es=0.22,vein=1.0,ntuft=22,tmin=0.11,tmax=0.17,npeb=9,ss=1.0,kx=0.34,ky=0.60,vw=0.22,vf=34,grav=26,ro=0.88,ntuft2=56,cell=0.045,crev=0.25,fdy=0.16,px=-0.68,py=0.32,nstem=14)
+CFG=dict(seed=5,tr=0.81,tg=0.66,tb=0.46,rk=2.6,ek=1.4,rs=0.16,es=0.22,vein=1.0,ntuft=22,tmin=0.11,tmax=0.17,npeb=9,ss=1.0,kx=0.34,ky=0.60,vw=0.22,vf=34,grav=26,ro=0.88,ntuft2=56,cell=0.045,crev=0.25,fdy=0.16,px=-0.68,py=0.32,nstem=14,lift=0.07)
 for kv in A[3:]:
     k,v=kv.split('=',1)
     if k!='game': CFG[k]=type(CFG[k])(v)
@@ -348,8 +348,11 @@ if GAME:
     xs=[v.co.x for v in an.data.vertices]; ys=[v.co.y for v in an.data.vertices]
     s_=2.0/(max(xs)-min(xs)); cx_,cy_=(max(xs)+min(xs))/2,(max(ys)+min(ys))/2
     for ob in [o for o in bpy.context.scene.objects if o.type=='MESH']:
-        for v in ob.data.vertices: v.co=Vector(((v.co.x-cx_)*s_,(v.co.y-cy_)*s_,(v.co.z-G)*s_))
+        for v in ob.data.vertices:
+            # a low mound over the game's terrain (which hid the pool at 0), its ragged edge sinking under it
+            q=math.hypot(v.co.x/CFG['ro'],(v.co.y-0.06)/(CFG['ro']*0.92)); k=min(1,max(0,(q-0.80)/0.25)); k=k*k*(3-2*k)
+            v.co=Vector(((v.co.x-cx_)*s_,(v.co.y-cy_)*s_,(v.co.z-G)*s_+CFG['lift']-(CFG['lift']+0.04)*k))
     bpy.ops.object.select_all(action='DESELECT')
     for ob in [o for o in bpy.context.scene.objects if o.type=='MESH']: ob.select_set(True)
     bpy.ops.export_scene.gltf(filepath=GAME,export_format='GLB',use_selection=True,export_image_format='AUTO')
-    log('GAME scale',round(s_,3),'centre',round(cx_,3),round(cy_,3),'water z',round((WZ-G)*s_,4),'impact uv',[round(v,3) for v in IMPACT])
+    log('GAME scale',round(s_,3),'centre',round(cx_,3),round(cy_,3),'water z',round((WZ-G)*s_+CFG['lift'],4),'impact uv',[round(v,3) for v in IMPACT])

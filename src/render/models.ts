@@ -1698,6 +1698,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             const m = o instanceof Mesh ? (o.material as MeshStandardMaterial) : undefined;
             const tone = m && m.name !== 'meshy' ? SOBER[type]?.tone[m.name] : undefined;
             if (tone && !m!.userData.toned) (m!.userData.toned = true), m!.color.multiplyScalar(tone[0]), (m!.roughness = tone[1]);
+            // its grass and papyrus cards out of the ambient occlusion, which darkened each card's whole square
+            if (type === 'fontaine' && /^fontaine_(papyrus|touffe)$/.test(m?.name ?? '')) o.userData.noAo = true;
           });
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
