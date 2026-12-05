@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
+import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
@@ -334,8 +334,10 @@ export class Effects {
   get live(): number {
     return this.particles.live;
   }
-  /** Branches d'Yggdrasill turning Protecteur, by id: -1 while the sim's morph runs, then when the new tree began to open (s); by -id, 0 once its burst is out, 1 once its wave is. */
+  /** Branches d'Yggdrasill turning Protecteur, by id: -1 while the sim's morph runs, then when the new tree began to open (s); by -id, 1 once its wave is out. */
   private readonly treeMorph = new Map<number, number>();
+  /** A morphing Branche's progress, eased (treeMotes). */
+  private readonly treeEase = new Map<number, number>();
   /** The camera they face and are sorted for; set by the game. */
   eye: Camera | null = null;
   private debris: Debris[] = [];
@@ -1639,7 +1641,8 @@ export class Effects {
     else if (at === -1 && e.type === 'protecteur') this.treeMorph.set(e.id, performance.now() / 1000);
     else if (at !== undefined && (at === -1 || performance.now() / 1000 - at > BLOOM_S + 0.5)) {
       this.treeMorph.delete(e.id);
-      this.treeMorph.delete(-e.id); // its burst and wave, done
+      this.treeMorph.delete(-e.id); // its wave, done
+      this.treeEase.delete(e.id);
     }
     return this.treeMorph.has(e.id);
   }
@@ -1647,8 +1650,8 @@ export class Effects {
   /**
    * The Branche d'Yggdrasill becoming the Yggdrasill protecteur (the user 05/12; render/units.ts swell and bloom do the
    * tree). Through the sim's morph, gold and green motes rise from the ground round it and wind up into its boughs, more
-   * and more as it ends; once done, a burst of them as the new tree opens, climbing it, and a wave of light running out
-   * over the ground as its foliage is out.
+   * and more as it ends; once done, more of them as the new tree opens, climbing it, then a soft wave of light running
+   * out over the ground as its foliage is out. No flash and no burst: every rate and glow eases (the user: "sans accoups").
    */
   private treeMotes(e: Entity, foot: Vector3, r: number, t: number, dt: number, chance: (rate: number) => boolean): void {
     const at = this.treeMorph.get(e.id)!;
@@ -1665,33 +1668,34 @@ export class Effects {
         this.spawn(this.tex.glow, color(), p, v, (height / speed) * (0.5 + Math.random() * 0.4), size, size * 0.3, 0.9, -0.15, true);
       }
     };
+    const S = MathUtils.smootherstep;
     if (at === -1) {
-      const p = Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.protecteur as { buildTime: number }).buildTime)));
-      if (chance(2 + 14 * p * p)) rise(1, 1.2 + p, 0.16 + 0.08 * p);
+      // Eased in, not raw: a morph started or cancelled never jumps (the user 05/12: "sans accoups").
+      const raw = Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.protecteur as { buildTime: number }).buildTime)));
+      const was = this.treeEase.get(e.id) ?? 0;
+      const p = was + (raw - was) * (1 - Math.exp(-dt * 1.5));
+      this.treeEase.set(e.id, p);
+      if (chance(2 + 14 * p * p)) rise(1, 1.2 + p, 0.16 + 0.06 * p);
       // Its sap waking: a warm glow at its foot, growing towards the end.
-      if (p > 0.6) this.hold(this.tex.glow, 0xffc040, foot.clone().setY(foot.y + 0.3), r * (1 + p), 0.25 * (p - 0.6) / 0.4, dt, true);
+      this.hold(this.tex.glow, 0xffc040, foot.clone().setY(foot.y + 0.3), r * (1 + p), 0.25 * S(p, 0.6, 1), dt, true);
       return;
     }
+    this.treeEase.delete(e.id);
     const k = (t - at) / BLOOM_S;
-    if (k < 0.5 && !this.treeMorph.has(-e.id)) {
-      // The burst as the new tree breaks out: a flash at its heart and a cloud of motes.
-      this.treeMorph.set(-e.id, 0);
-      this.flash(foot.clone().setY(foot.y + height * 0.4), 0xffd25a, 2.5);
-      this.cloud(foot.clone().setY(foot.y + 0.3), 0xffd25a, 26, r * 1.2, 1.6, 1.4, 0.35);
-      this.cloud(foot.clone().setY(foot.y + 0.3), 0x8cff6a, 16, r * 1.2, 1.2, 1.4, 0.3);
-    }
-    if (k < 0.85 && chance(30)) rise(1, 2.4, 0.22);
-    // The foliage out: the wave of light over the ground.
-    if (k >= 0.8 && this.treeMorph.get(-e.id) === 0) {
+    // The motes go on from where the morph left them, swell as the new tree rises, and die away as its leaves are out.
+    const bump = Math.sin(Math.PI * S(k, 0, 0.6));
+    if (chance((16 + 12 * bump) * (1 - S(k, 0.5, 0.95)))) rise(1, 2.2, 0.22);
+    this.hold(this.tex.glow, 0xffc040, foot.clone().setY(foot.y + 0.3), r * 2, 0.25 * (1 - S(k, 0, 0.5)), dt, true);
+    // The foliage out: a soft wave of light running over the ground.
+    if (k >= 0.7 && !this.treeMorph.has(-e.id)) {
       this.treeMorph.set(-e.id, 1);
-      for (let i = 0; i < 56; i++) {
-        const a = (i / 56) * Math.PI * 2;
+      // Sparse and faint where it starts, past the tree's foot: it must not light up as a ring at once.
+      for (let i = 0; i < 44; i++) {
+        const a = (i / 44) * Math.PI * 2;
         const out = new Vector3(Math.cos(a), 0, Math.sin(a));
-        const p = foot.clone().addScaledVector(out, r * 0.8).setY(foot.y + 0.12);
-        this.spawn(this.tex.glow, i % 3 ? 0xffd25a : 0x8cff6a, p, out.clone().multiplyScalar(5.5).setY(0.1), 0.75, 0.55, 0.2, 0.7, 0, true);
-        if (i % 2) this.spawn(this.tex.glow, 0xfff0b0, p, out.multiplyScalar(3.2).setY(0.05), 0.6, 0.35, 0.1, 0.5, 0, true);
+        const p = foot.clone().addScaledVector(out, r * 1.3).setY(foot.y + 0.12);
+        this.spawn(this.tex.glow, i % 3 ? 0xffd25a : 0x8cff6a, p, out.clone().multiplyScalar(3).setY(0.05), 1.3, 0.3, 0.45, 0.35, 0, true);
       }
-      this.flash(foot.clone().setY(foot.y + 0.2), 0xffe08a, 3);
     }
   }
 
