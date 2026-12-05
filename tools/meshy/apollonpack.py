@@ -19,6 +19,9 @@ tex_px = int(args[4]) if len(args) > 4 else 2048
 shot_from = args[5] if len(args) > 5 else None  # another shot clip from the same rig (Archery_Shot_3, action 227)
 SHIELD_SIDES, SHIELD_DEPTH = 40, 0.025
 DRAW_CLEAR = 0.13  # how far his string fist keeps from his head and neck while he draws
+PIT_R, PIT_FADE, PIT_PASSES = 0.32, 0.12, 30  # round his left shoulder's joint, the skin and cape blended to his arm
+PIT_ARM = (-0.04, 0.22, 0.17, 0.08)  # ... from where along the arm, over how long, within how far of its axis, fading over
+PIT_SIGMA, PIT_SPACE = 0.03, 4  # ... then smoothed in space too, over neighbours this close however the mesh joins them, so many times
 PIT_JOINT, PIT_BLEND = 0.03, 0.08  # how far past his shoulder's joint his upper arm takes back its shape, and over how long
 DRAW_ASIDE = 0.08  # how far left of his head's middle his string fist's inner side stays while near his face
 BOW_MODEL_HEIGHT = 3.5  # the v4 model the bow comes from, feet at 0
@@ -104,20 +107,7 @@ def paint_face(poly, colour):
         px[ys.ravel()[inside], xs.ravel()[inside], :3] = colour
 
 
-# the faces round his armpits, behind his shoulders' joints, that are cape in the middle with a corner of skin are painted
-# his skin: stretched between his raised arm and his back, they drew streaks of cape across his armpit (the user, 05/12:
-# the cape's edge there should be a straight line)
 pits = [np.array(arm.matrix_world @ arm.data.bones[sd + "Arm"].head_local) for sd in ("Left", "Right")]
-painted = 0
-for poly in body.data.polygons:
-    vs = list(poly.vertices)
-    if cape[vs].all() or not cape[vs].any(): continue
-    mid = V[vs].mean(0)
-    if mid[1] < pits[0][1] or min(np.linalg.norm(mid - p) for p in pits) > 0.3: continue
-    paint_face(poly, col[[v for v in vs if not cape[v]]].mean(0))
-    painted += 1
-img.pixels.foreach_set(px.ravel())
-print("armpit faces painted skin", painted)
 
 
 def head(n): return np.array(arm.matrix_world @ arm.data.bones[n].head_local)
@@ -314,6 +304,37 @@ for _ in range(2):
     U[zone] = 0.5 * U[zone] + 0.5 * (S_ / deg)[zone]
     U[np.ix_(sw, armcols)] = 0
     U[sw] /= U[sw].sum(1, keepdims=True)
+# his left shoulder and armpit, skin and cape alike, one smooth blend from his back and chest to his upper arm: by where
+# each point is along the arm and how far off its axis, faded into the weights round it over PIT_FADE, then smoothed over
+# the mesh. Cut apart there, his skin by the cape's edge, a vertex on his back beside one on his arm, went in teeth and
+# spines as he drew, and the cape in strips (the user, 05/12: the cape's edge there should be a straight line).
+for sd in ("Left",):
+    j0 = head(sd + "Arm")
+    qd = head(sd + "ForeArm") - j0
+    qd /= np.linalg.norm(qd)
+    along = (Pw - j0) @ qd
+    rad = np.linalg.norm(Pw - j0 - along[:, None] * qd, axis=1)
+    on_arm = smooth((along - PIT_ARM[0]) / PIT_ARM[1]) * smooth((PIT_ARM[2] - rad) / PIT_ARM[3])
+    torso = U.copy()
+    torso[:, [groups[sd + k].index for k in ("Arm", "ForeArm", "Hand")]] = 0
+    lone = torso.sum(1) < 1e-6
+    torso[lone, groups[sd + "Shoulder"].index] = 1
+    torso /= torso.sum(1, keepdims=True)
+    one = np.zeros(U.shape[1])
+    one[groups[sd + "Arm"].index] = 1
+    f = smooth((PIT_R - np.linalg.norm(Pw - j0, axis=1)) / PIT_FADE) * ~sw
+    U = (1 - f[:, None]) * U + f[:, None] * ((1 - on_arm[:, None]) * torso + on_arm[:, None] * one)
+    for _ in range(PIT_PASSES):
+        S_ = np.zeros_like(U)
+        np.add.at(S_, E[:, 0], U[E[:, 1]])
+        np.add.at(S_, E[:, 1], U[E[:, 0]])
+        U += (0.5 * f)[:, None] * (S_ / deg - U)
+    near = np.flatnonzero(f > 0)
+    K = np.exp(-(np.linalg.norm(Pw[near, None] - Pw[None, near], axis=2) / PIT_SIGMA) ** 2)
+    K /= K.sum(1, keepdims=True)
+    for _ in range(PIT_SPACE):
+        U[near] += f[near, None] * (K @ U[near] - U[near])
+    print(sd, "shoulder blended: verts", int((f > 0).sum()))
 W = U[same]
 lift = sw[same]
 print("shield verts", int(lift.sum()), "comps", len(comps), "z", np.round([V[lift, 2].min(), V[lift, 2].max()], 2))
@@ -500,9 +521,12 @@ print("shield disc radius", round(float(R), 3), "normal", np.round(nrm, 2), "fac
 # reads as his cape
 capet = np.nonzero(cape & (V[:, 1] > 0.1) & (r > 0.25) & (r > 2 * g))[0]
 cuv = next(uvs[lp.index].uv.copy() for lp in body.data.loops if lp.vertex_index == capet[len(capet) // 2])
+# ... and so do the faces round its lower rim left with a corner of the painted sun's gold (the main session, 05/12: little
+# teeth at the disc's lower right, seen from the back)
+rim = gold & (V[:, 1] > 0.05) & (V[:, 2] < mid[2]) & (np.hypot((V - mid) @ e1, (V - mid) @ e2) < R + 0.05)
 for poly in body.data.polygons:
     vs = list(poly.vertices)
-    if any(lift[i] for i in vs) and gold[vs].mean() >= 0.5:  # its gold rim's faces too
+    if any(lift[i] for i in vs) and gold[vs].mean() >= 0.5 or rim[vs].any():  # its gold rim's faces too
         for li in poly.loop_indices: uvs[li].uv = cuv
 sink = body.matrix_world.inverted().to_3x3() @ Vector(nrm * 0.03)  # 3 cm in world space, in the mesh's own (scaled)
 for v in body.data.vertices:
@@ -531,3 +555,4 @@ for img in bpy.data.images:
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=88,
                           export_animation_mode="ACTIONS")
 print("packed", dst, sorted(a.name for a in bpy.data.actions))
+
