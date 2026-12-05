@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix4, Scene, Vector3 } from 'three';
-import { GroundGlow, glowProfile } from './groundglow';
+import { DEFS } from '../data';
+import type { Entity } from '../sim/world';
+import { castsGlow, GroundGlow, glowProfile } from './groundglow';
 
 describe('GroundGlow', () => {
   it('is brightest in the middle, falling smoothly to nothing: no ring, no edge', () => {
@@ -28,5 +30,13 @@ describe('GroundGlow', () => {
     expect(glow.mesh.count).toBe(0);
     glow.dispose();
     expect(scene.getObjectByName('fx_groundglow')).toBeUndefined();
+  });
+
+  it('lights the ground under Dieux units on the ground, none under the flyers (05/12)', () => {
+    const unit = (type: string, airborne = false) => ({ type, def: DEFS[type], airborne }) as unknown as Entity;
+    expect(castsGlow(unit('nain'))).toBe(true);
+    expect(castsGlow(unit('walkyrie'))).toBe(false); // flying
+    expect(castsGlow(unit('nain', true))).toBe(false); // up in the air for now
+    expect(castsGlow(unit('serf'))).toBe(false); // not a Dieux unit
   });
 });

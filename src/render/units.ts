@@ -1,5 +1,5 @@
 import { GaiaGrass } from './grass';
-import { GroundGlow } from './groundglow';
+import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
@@ -1615,8 +1615,8 @@ export class EntityRenderer {
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
         // After its pose and its stand-off, this frame: its fire goes with its body as drawn (the user, 05/12: it lagged).
         if (e.type === 'elementaire') fireHalo(v, now, this.bodyOf(v));
-        // Its light on the ground in its player's colour (Dieux units): under its body as drawn, after its drift this frame.
-        if (v.root.visible && (e.def as { faction?: string }).faction === 'dieux') this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
+        // Its light on the ground in its player's colour (Dieux units on the ground): under its body as drawn, after its drift this frame.
+        if (v.root.visible && castsGlow(e)) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
