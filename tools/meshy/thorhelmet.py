@@ -8,7 +8,8 @@ thin nape over a thinned neck.
 It replaces the generated helmet on the game model, as made by tools/meshy/thordavid.py: the old helmet's faces (all
 above the chin, the cape's aside) are deleted, the new one joined to the body (the rig moves it with the head) and
 coloured from texels of the body's own texture (its gold, the visor's black), so the model keeps one material.
-v6 (05/12): curved feathers, four a wing, staggered (the front's fan back). v5 (05/12): the wings' blades each in the plane least edge-on from every side (one was a thin spike at 3/4), a narrower
+v6.1 (06/12, the user: a flat panel at the T's edge, the board's are diagonal): each cheek in facets meeting at a proud
+point. v6 (05/12): curved feathers, four a wing, staggered (the front's fan back). v5 (05/12): the wings' blades each in the plane least edge-on from every side (one was a thin spike at 3/4), a narrower
 low back, a rounder profile; an optional gold (r,g,b), looked for over the whole texture.
 Usage: Blender -b --factory-startup -P thorhelmet.py -- in.glb out.glb [r,g,b]"""
 import sys, math, bpy, bmesh, numpy as np
@@ -102,7 +103,8 @@ PT = dict(
     B=(0, -0.012, 3.615),    # the brow's point, over the visor
     K1=(0.097, 0.045, 3.777), S1=(0.14, 0.11, 3.815),  # the kite's side, the dome's shoulder
     W=(0.19, 0.07, 3.705), T1=(0.135, -0.006, 3.654),  # the temple's corners
-    C1=(0.146, 0.0, 3.606), C2=(0.0475, -0.008, 3.559), C3=(0.06, 0.0, 3.297), C4=(0.139, 0.02, 3.452),  # the cheek plate
+    C1=(0.146, 0.0, 3.606), C2=(0.0475, -0.008, 3.559), C3=(0.06, 0.0, 3.297),  # the cheek plate
+    M=(0.12, -0.045, 3.50),  # the cheek's point, proud: its plate in diagonal facets either side of the T, as the board's
     O=(0.228, 0.10, 3.428),  # the cheek's outer corner, the widest
     U1=(0.15, 0.30, 3.85), U2=(0.20, 0.25, 3.68), U3=(0.215, 0.25, 3.45),  # the side
     V1=(0.17, 0.42, 3.72), Vm=(0.20, 0.44, 3.60), V2=(0.19, 0.44, 3.42),  # the back's side
@@ -113,7 +115,7 @@ for name, (x, y, z) in PT.items():
     for sd in ((1,) if x == 0 else (1, -1)):
         V[name + ("" if sd > 0 else "'")] = hb.verts.new((CX + sd * x, F + y, z))
 FACES = [("A", "Q", "K1"), ("Q", "K", "K1"), ("A", "K1", "S1"), ("K", "B", "T1", "K1"), ("K1", "T1", "W", "S1"),  # crown, brow, temple
-         ("B", "C2", "C1", "T1"), ("C2", "C3", "C4", "C1"), ("C1", "C4", "O", "W"), ("C3", "O", "C4"),  # visor, cheek, side
+         ("B", "C2", "C1", "T1"), ("C2", "C3", "M"), ("C2", "M", "C1"), ("C1", "M", "W"), ("M", "O", "W"), ("C3", "O", "M"),  # visor, cheek, side
          ("S1", "W", "U2", "U1"), ("U1", "U2", "Vm", "V1"), ("V1", "Vm", "R2", "R1"),
          ("W", "O", "U3", "U2"), ("U2", "U3", "V2", "Vm"), ("Vm", "V2", "N", "R2"),
          ("A", "S1", "U1"), ("A", "U1", "V1"), ("A", "V1", "R0"), ("R0", "V1", "R1")]
