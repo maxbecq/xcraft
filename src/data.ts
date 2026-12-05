@@ -1091,9 +1091,10 @@ export const HQ_MINERAL_GAP = 4;
 
 export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod' };
 /** Size of those stand-in models against the original's. */
-export const LOOK_SCALE: Record<string, number> = { belluaire: 1.3,
+// belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
+export const LOOK_SCALE: Record<string, number> = {
   // drawn by its might, 1.77 high, under the Allosaure's 1.99 (the user, 06/12)
-  ankylosaure: 1.08, creaturium: 1.3, elembase: 0.7, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15,
+  ankylosaure: 1.08, creaturium: 1.3, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15,
   // the three middle Dieux troops in the order of their might, under the gods, over the base units (the user, 06/12):
   // drawn 2.7, 2.3 and 1.85 high; their sim radius cut with them (Titan 0.9 to 0.83, Immortel 0.8 to 0.64), the Minotaure's
   // to 0.45 only, as the Belluaire of its height (0.35 would have been under a Nain's); its sole size (0.85 of 01/12 never applied)
