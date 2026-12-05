@@ -558,7 +558,9 @@ function treeHtml(h: Hud): string {
   // On a touch screen the first row holds the heading (Construire, Fermer).
   const top = h.mobile ? 2 : 1;
   const per = h.mobile ? 0 : gridWidth(ns);
-  const cell = (i: number, x: TreeNode) => (per ? [i % per, Math.floor(i / per)] : down ? [x.row, x.depth] : [x.depth, x.row]);
+  // An upright phone: a band per step of requirements, four cards a row, no links (05/12: the tree ran off the right).
+  const fl = down ? floors(ns) : undefined;
+  const cell = (i: number, x: TreeNode) => (per ? [i % per, Math.floor(i / per)] : fl ? fl.at.get(x)! : [x.depth, x.row]);
   const at = (x: TreeNode, i: number) => ` style="grid-column:${cell(i, x)[0] + 1};grid-row:${cell(i, x)[1] + top}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
   const html = ns.map((x, i) => {
     const t = x.t;
@@ -574,6 +576,7 @@ function treeHtml(h: Hud): string {
     const note = !h.mobile ? (src ? `évolution : ${src}` : 'à obtenir') : x.kind === 'addon' ? `ajout du ${src}` : x.kind === 'unit' ? `produit : ${src}` : src ? `évolution : ${src}` : 'à obtenir';
     return `<div class="node ghost${h.mobile ? ` ${x.kind}` : ''}${tick}${why && !tick ? ' off' : ''}"${at(x, i)}>${img(t, '')}<span>${DEFS[t].name}</span><em>${note}</em>${h.mobile && n(t) ? `<b class="n">×${n(t)}</b>` : ''}</div>`;
   });
+  for (const b of fl?.bands ?? []) html.push(`<div class="floor" style="grid-row:${b.row + top}">${b.depth + 1} · ${b.after.length ? `après ${b.after.map((t) => DEFS[t].name).join(', ')}` : b.depth ? `après l'étape ${b.depth}` : 'sans prérequis'}</div>`);
   const rows = per ? Math.ceil(ns.length / per) : ns.reduce((m, x) => Math.max(m, x.row + 1), 0);
   const cols = per || ns.reduce((m, x) => Math.max(m, x.depth + 1), 0);
   const back = h.buttons.find((b) => !b.icon && !b.side);
@@ -593,6 +596,25 @@ function treeHtml(h: Hud): string {
  */
 export function gridWidth(ns: TreeNode[]): number {
   return ns.length > 5 && ns.every((x) => x.depth === 0) ? Math.ceil(ns.length / Math.ceil(ns.length / 5)) : 0;
+}
+
+/**
+ * The upright touch tree's bands: one per step of requirements, its cards `per` a row in their tree order, after a
+ * heading row naming what the step's cards need from the step before. Cells and rows from 0, below the tree's head.
+ */
+export function floors(ns: TreeNode[], per = 4): { at: Map<TreeNode, [number, number]>; bands: { row: number; depth: number; after: string[] }[] } {
+  const at = new Map<TreeNode, [number, number]>();
+  const bands: { row: number; depth: number; after: string[] }[] = [];
+  let row = 0;
+  for (let d = 0; d <= Math.max(-1, ...ns.map((x) => x.depth)); d++) {
+    const xs = ns.filter((x) => x.depth === d).sort((a, b) => a.row - b.row);
+    if (!xs.length) continue;
+    const before = new Set(ns.filter((x) => x.depth === d - 1).map((x) => x.t));
+    bands.push({ row: row++, depth: d, after: [...new Set(xs.flatMap((x) => [...x.needs, ...x.any]))].filter((t) => before.has(t)) });
+    xs.forEach((x, i) => at.set(x, [i % per, row + Math.floor(i / per)]));
+    row += Math.ceil(xs.length / per);
+  }
+  return { at, bands };
 }
 
 /** A touch screen held upright: the tree runs downwards there. */
@@ -670,12 +692,11 @@ function moreRight(card: HTMLElement): void {
 function drawLinks(card: HTMLElement): void {
   card.dataset.size = `${card.clientWidth}x${card.clientHeight}`;
   moreRight(card);
+  if (card.classList.contains('down')) return; // the upright phone's bands say what each step needs, in words
   const box = card.getBoundingClientRect();
   const k = uiScale();
   const rect = new Map([...card.querySelectorAll<HTMLElement>('[data-t]')].map((n) => [n.dataset.t!, n]));
   const paths = { open: '', lock: '', any: '' };
-  // The touch tree held upright runs downwards: its links from the bottom of a card to the top of the next.
-  const down = card.classList.contains('down');
   for (const n of rect.values()) {
     const b = n.getBoundingClientRect();
     const any = (n.dataset.any ?? '').split(' ').filter(Boolean);
@@ -683,15 +704,6 @@ function drawLinks(card: HTMLElement): void {
       const a = rect.get(r)?.getBoundingClientRect();
       if (!a) continue;
       const kind = any.includes(r) ? 'any' : n.classList.contains('off') ? 'lock' : 'open';
-      if (down) {
-        const x1 = (a.left + a.width / 2 - box.left) / k + card.scrollLeft;
-        const y1 = (a.bottom - box.top) / k + card.scrollTop;
-        const x2 = (b.left + b.width / 2 - box.left) / k + card.scrollLeft;
-        const y2 = (b.top - box.top) / k + card.scrollTop;
-        const my = Math.round(Math.max(y1 + 6, y2 - 11));
-        paths[kind] += `M${Math.round(x1)} ${Math.round(y1)}V${my}H${Math.round(x2)}V${Math.round(y2)}`;
-        continue;
-      }
       // Screen distances back to the card's own pixels: the console is zoomed by the interface's size (Options).
       const x1 = (a.right - box.left) / k + card.scrollLeft;
       const y1 = (a.top + a.height / 2 - box.top) / k + card.scrollTop;
