@@ -131,6 +131,16 @@ export function buttonsFor(h: Hud): Button[] {
         const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(h.world, h.player, t) : undefined;
         return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, recharge, action: () => (h.placing = t) };
       });
+    // The experimental interface: what the builders picked make (Gaïa's Esprit) in their tree too, one click from it,
+    // in the least busy of them (the user's remark of 05/12).
+    if (h.alt) {
+      const makers = h.workers().filter((w) => w.def.kind === 'unit' && (w.def as UnitDef).trains?.length);
+      for (const t of new Set(makers.flatMap((w) => (w.def as UnitDef).trains!))) {
+        const d = DEFS[t] as UnitDef;
+        const order = makers.filter((w) => (w.def as UnitDef).trains!.includes(t)).sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
+        tree.push({ label: d.name, icon: t, key: d.hotkey, cost: d.cost, seconds: d.buildTime, reason: h.world.lacks(h.player, t, built(h)) || undefined, action: () => cmd({ kind: 'train', ids: order, type: t }) });
+      }
+    }
     // « Autres commandes » (the user's remark on 0.9.212: « Retour » said nothing of where it went): the worker's orders.
     // The touch interface's full screen tree closes on « Fermer », back to the worker's sheet.
     if (!obelisks) return [...tree, { label: h.mobile ? 'Fermer' : 'Autres commandes', cmd: 'retour', key: 'Escape', action: () => (h.buildMenu = false) }];
@@ -541,30 +551,42 @@ function treeHtml(h: Hud): string {
   const n = (t: string) => built(h).get(t) ?? 0;
   // On a touch screen the first row holds the heading (Construire, Fermer).
   const top = h.mobile ? 2 : 1;
-  const at = (x: TreeNode) => ` style="grid-column:${(down ? x.row : x.depth) + 1};grid-row:${(down ? x.depth : x.row) + top}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
-  const html = ns.map((x) => {
+  const per = h.mobile ? 0 : gridWidth(ns);
+  const cell = (i: number, x: TreeNode) => (per ? [i % per, Math.floor(i / per)] : down ? [x.row, x.depth] : [x.depth, x.row]);
+  const at = (x: TreeNode, i: number) => ` style="grid-column:${cell(i, x)[0] + 1};grid-row:${cell(i, x)[1] + top}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
+  const html = ns.map((x, i) => {
     const t = x.t;
     const tick = n(t) > 0 ? ' have' : '';
     const b = btn.get(t);
     if (b) {
       // The Machines' console: one amber word for what it lacks (the whole in the tooltip).
       const lock = !b.reason ? '' : zConsole(h) && !h.mobile ? `<b class="rt"><span class="lk">${lockWord(b.reason)}</span></b>` : `<em>${b.reason}</em>`;
-      return buttonHtml(h, b, lock + (h.mobile ? cardFacts(t, n(t)) : ''), ` node${tick}`, at(x));
+      return buttonHtml(h, b, lock + (h.mobile ? cardFacts(t, n(t)) : ''), ` node${tick}`, at(x, i));
     }
     const why = h.world.lacks(h.player, t, built(h));
     const src = x.from && DEFS[x.from].name;
     const note = !h.mobile ? (src ? `évolution : ${src}` : 'à obtenir') : x.kind === 'addon' ? `ajout du ${src}` : x.kind === 'unit' ? `produit : ${src}` : src ? `évolution : ${src}` : 'à obtenir';
-    return `<div class="node ghost${h.mobile ? ` ${x.kind}` : ''}${tick}${why && !tick ? ' off' : ''}"${at(x)}>${img(t, '')}<span>${DEFS[t].name}</span><em>${note}</em>${h.mobile && n(t) ? `<b class="n">×${n(t)}</b>` : ''}</div>`;
+    return `<div class="node ghost${h.mobile ? ` ${x.kind}` : ''}${tick}${why && !tick ? ' off' : ''}"${at(x, i)}>${img(t, '')}<span>${DEFS[t].name}</span><em>${note}</em>${h.mobile && n(t) ? `<b class="n">×${n(t)}</b>` : ''}</div>`;
   });
-  const rows = ns.reduce((m, x) => Math.max(m, x.row + 1), 0);
-  const cols = ns.reduce((m, x) => Math.max(m, x.depth + 1), 0);
+  const rows = per ? Math.ceil(ns.length / per) : ns.reduce((m, x) => Math.max(m, x.row + 1), 0);
+  const cols = per || ns.reduce((m, x) => Math.max(m, x.depth + 1), 0);
   const back = h.buttons.find((b) => !b.icon && !b.side);
   if (back && h.mobile) html.push(`<div class="tree-head"><b>Construire</b><span>Touchez un bâtiment pour le poser. Grisé : il attend ses prérequis.</span>${buttonHtml(h, back, '', ' close')}</div>`);
-  else if (back) html.push(buttonHtml(h, back, '', ' node back', ` style="grid-column:1;grid-row:${rows + 1}"`));
+  // In the grid, the last cell when there is one free; under the first column otherwise.
+  else if (back) html.push(buttonHtml(h, back, '', ' node back', per && ns.length % per ? ` style="grid-column:${(ns.length % per) + 1};grid-row:${rows}"` : ` style="grid-column:1;grid-row:${rows + 1}"`));
   // The Obélisque's own commands in a column of their own, right of the tree (backlog 146).
   const side = h.buttons.filter((b) => b.side);
   if (side.length) html.push(`<div class="side" style="grid-column:${cols + 1};grid-row:1 / span ${Math.max(rows, 1)}">${side.map((b) => buttonHtml(h, b)).join('')}</div>`);
   return html.join('');
+}
+
+/**
+ * A desktop tree with no link at all (the Dieux': their temples need gods, not buildings) as a grid of 5 a row at most,
+ * rows as even as can be, not one tall column over the middle of the screen (the user's remark of 05/12): its width,
+ * or 0 to keep the tree.
+ */
+export function gridWidth(ns: TreeNode[]): number {
+  return ns.length > 5 && ns.every((x) => x.depth === 0) ? Math.ceil(ns.length / Math.ceil(ns.length / 5)) : 0;
 }
 
 /** A touch screen held upright: the tree runs downwards there. */
