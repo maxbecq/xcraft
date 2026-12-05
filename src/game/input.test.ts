@@ -207,6 +207,14 @@ describe('a god under the cursor', () => {
     expect(at(1.6, 2)).toBe(temple);
   });
 
+  it('an order in its box but off its figure and its feet takes what is behind (the user, 05/12: Gaïa before the Porte)', async () => {
+    // Under the wing, beside the torso: in the box round the figure (wing included), on none of its meshes.
+    const { at, god, temple } = await scene(undefined, false);
+    expect(at(1.25, 1, true)).toBe(temple);
+    expect(at(1.25, 2, true)).toBe(god); // on the wing
+    expect(at(0, 2.5, true)).toBe(god); // on the torso
+  });
+
   it('gives way to any other unit under the cursor, inside its box or behind it (the user, 04/12)', async () => {
     expect((await scene(0.2)).at(0.3, 0.5)).toMatchObject({ id: 8 });
     expect((await scene(-3)).at(0.3, 0.5)).toMatchObject({ id: 8 });

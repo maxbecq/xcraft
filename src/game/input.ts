@@ -871,9 +871,10 @@ export class Input {
   }
 
   /** What the ray under the cursor meets, nearest first (`feet`: a god's box met with the cursor on its feet). */
-  private rayHits(x: number, y: number): { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[] {
+  private rayHits(x: number, y: number): Hit[] {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
-    const hits: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[] = [];
+    const ray = this.raycaster.ray.clone();
+    const hits: Hit[] = [];
     for (const hit of this.raycaster.intersectObjects(this.hooks.roots(), true)) {
       // Scaffolding, selection rings and light pools are see-through for clicks, and so is all within a group marked so
       // (a well's sparks, inside its effects group).
@@ -884,7 +885,12 @@ export class Input {
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
       const proxy = !!hit.object.userData.proxy;
-      hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy, feet: !proxy || inEllipse(x, y, this.godZone(e)) });
+      const figure = hit.object.userData.figure as Object3D[] | undefined;
+      hits.push({
+        e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy, feet: !proxy || inEllipse(x, y, this.godZone(e)),
+        // A god's box met: whether the ray meets its figure itself, asked only by an order (see pickFrom), on this very ray.
+        figure: proxy && figure?.length ? once(() => new Raycaster(ray.origin, ray.direction).intersectObjects(figure.filter((o) => o.visible), false).length > 0) : undefined,
+      });
     }
     return hits;
   }
@@ -924,9 +930,11 @@ export class Input {
   }
 
   /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */
-  private pickFrom(x: number, y: number, all: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[], harvest: boolean, aim: boolean, at = this.catchesAt(x, y)): Entity | undefined {
-    // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it.
-    const hits = aim ? all : all.filter((h) => h.feet);
+  private pickFrom(x: number, y: number, all: Hit[], harvest: boolean, aim: boolean, at = this.catchesAt(x, y)): Entity | undefined {
+    // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it. An order
+    // takes it by its figure as well, but only there: a click in its box off its figure and its feet (Gaïa's skirt
+    // over the Porte's steps) takes what is really under the cursor (the user, 05/12).
+    const hits = all.filter((h) => h.feet || (aim && (h.figure?.() ?? true)));
     const { occupant, zone } = at;
     return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, aim);
   }
@@ -1090,6 +1098,15 @@ export class Input {
 }
 
 /** A god: a Dieux unit of its own (render/models.ts gives it the unseen pick box, godPick). */
+/** What the ray under the cursor meets (see rayHits); `figure`: for a god's box, whether the ray meets its figure. */
+type Hit = { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean; figure?: () => boolean };
+
+/** `f`, worked out on its first call only. */
+function once<T>(f: () => T): () => T {
+  let v: { t: T } | undefined;
+  return () => (v ??= { t: f() }).t;
+}
+
 const god = (e: Entity) => e.def.kind === 'unit' && !!(e.def as UnitDef).unique && (e.def as UnitDef).faction === 'dieux';
 
 /** Pointer capture, when there is one: a held pointer (Pointer Lock) refuses it, and game/pointerlock.ts then keeps the

@@ -2592,6 +2592,14 @@ export function godPick(g: Object3D, body: Box3): void {
   // well off its figure took it. Its own meshes go see-through for clicks, an unseen column over the body instead.
   // Its children only: a click walks up past no group marked noPick, and the column hangs from `g` (0.9.213: no god
   // could be clicked).
+  // Its figure as drawn (its meshes, the circle's ether left out, as silhouette()): an order takes the god only where the
+  // ray meets one of them, not anywhere in the column's box (Gaïa's skirt made it cover the Porte's steps, the user, 05/12).
+  const figure: Mesh[] = [];
+  for (const c of g.children)
+    c.traverse((o) => {
+      const mesh = o as Mesh;
+      if (mesh.isMesh && !o.userData.noPick && !([] as { name: string }[]).concat(mesh.material).some((x) => x.name.startsWith('ether'))) figure.push(mesh);
+    });
   for (const c of g.children) c.traverse((o) => (o.userData.noPick = true));
   pickMaterial ??= new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, side: DoubleSide });
   const size = body.getSize(new Vector3());
@@ -2599,6 +2607,7 @@ export function godPick(g: Object3D, body: Box3): void {
   const column = new Mesh(new BoxGeometry(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z), pickMaterial);
   column.castShadow = false;
   column.userData.proxy = true;
+  column.userData.figure = figure;
   g.add(column);
 }
 
