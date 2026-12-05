@@ -20,12 +20,16 @@ const POOL = 6;
 /** Grid of the mark's square, laid over the ground point by point so it follows the relief. */
 const SEGMENTS = 12;
 
+/** A mark's square, times the radius asked: the move's arrows dive from further out (the user's wish of 05/12). */
+const SPAN: Record<OrderKind, number> = { move: 2, attack: 1, gather: 1, rally: 1 };
+
 /**
  * Drawn on the square from its centre (p, -1..1), at t (0..1) of its life:
- * move: a ring closing in, three chevrons converging on the point;
+ * move: four glowing arrows diving on the point, faster and faster, a trail behind them; where they meet, a flash and a
+ * ring that spreads (the user's wish of 05/12, « des flèches avec halo qui plongent sur le point cliqué »);
  * attack: four brackets closing round the point with a short turn that stops, a thin ring locked in the middle;
  * gather: a golden wave spreading out from the resource, two thin rings and four small sparks, discreet;
- * rally: the move's mark in cyan, with four chevrons.
+ * rally: a ring closing in and four chevrons converging on the point, in cyan.
  */
 const fragment = /* glsl */ `
 uniform float t;
@@ -43,14 +47,41 @@ float chevrons(vec2 p, float n, float d) {
   float v = band((q.y - d) - abs(q.x) * 0.9, 0.06) * step(abs(q.x), 0.2);
   return v;
 }
+// An arrow on each diagonal, its tip at d from the centre pointing in, its trail tail long behind it; w its width
+// (the core thin, the halo wide).
+float arrows(vec2 p, float d, float tail, float w) {
+  float a = atan(p.y, p.x) - 0.7854;
+  float k = floor(a / 1.5708 + 0.5);
+  vec2 q = rot(k * 1.5708 + 0.7854) * p;    // this arrow's axis along +x, outwards
+  q = vec2(q.y, q.x - d);                    // x across it, y back from its tip
+  float head = band(q.y - abs(q.x) * 1.6, w) * smoothstep(0.17 + w, 0.17, abs(q.x)) * smoothstep(-1.5 * w, 0.0, q.y);
+  float shaft = smoothstep(w * 1.4, w * 0.3, abs(q.x)) * smoothstep(0.0, 0.08, q.y) * (1.0 - smoothstep(0.0, tail, q.y));
+  return max(head, shaft * 0.8);
+}
 void main() {
   vec2 p = vUv * 2.0 - 1.0;
   float r = length(p);
   float e = 1.0 - pow(1.0 - t, 3.0); // eased out
   float v = 0.0;
-  if (kind == 0 || kind == 3) {
+  if (kind == 0) {
+    float s = min(1.0, t / 0.5);
+    float d = mix(1.1, 0.08, pow(s, 1.7));                   // eased in: they dive
+    float on = 1.0 - smoothstep(0.42, 0.55, t);              // gone as they strike
+    float core = arrows(p, d, 0.15 + 0.35 * s, 0.05);
+    float halo = arrows(p, d, 0.15 + 0.35 * s, 0.22);
+    float hit = max(0.0, t - 0.45) / 0.55;                   // the strike: a flash, then a ring spreading out
+    float ring = band(r - mix(0.06, 0.5, sqrt(hit)), mix(0.06, 0.02, hit)) * step(0.45, t) * (1.0 - hit);
+    float flash = smoothstep(0.22, 0.0, r) * step(0.45, t) * (1.0 - smoothstep(0.0, 0.35, hit));
+    float glow = max(halo * 0.6 * on, ring * 0.5 + flash * 0.6);
+    float hot = max(core * on, max(ring, flash));
+    float fade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.75, 1.0, t));
+    // The core goes white-hot, the halo keeps the order's colour.
+    gl_FragColor = vec4((color * min(1.0, glow + hot) + vec3(0.55) * hot) * fade * 0.85, 1.0);
+    return;
+  }
+  if (kind == 3) {
     v = band(r - mix(0.95, 0.3, e), 0.07);
-    v = max(v, chevrons(p, kind == 0 ? 3.0 : 4.0, mix(1.0, 0.35, e)));
+    v = max(v, chevrons(p, 4.0, mix(1.0, 0.35, e)));
   } else if (kind == 1) {
     float snap = min(1.0, t * 2.2);
     float b = mix(0.95, 0.45, 1.0 - pow(1.0 - snap, 3.0));
@@ -113,6 +144,7 @@ export class OrderMarks {
     this.next = (this.next + 1) % POOL;
     const { mesh } = m;
     mesh.position.set(x, 0, z);
+    radius *= SPAN[kind];
     mesh.scale.set(radius, 1, radius);
     // Over the ground, point by point (y in world units, the mesh unscaled on that axis).
     const pos = mesh.geometry.getAttribute('position');
