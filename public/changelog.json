@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.9.235",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "L'écran de chargement reste affiché jusqu'à ce que le menu soit complet : polices et animation de fond."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Sur un relief accidenté, le repère de destination prend exactement la place du marqueur de déplacement.",
+          "Panneau de construction : raccourcis dans leur bouton, noms sans mot coupé, grille régulière.",
+          "Icônes de construction toutes à la même taille ; la mention « Requiert » ne décale plus le nom."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.234",
     "date": "2026-12-05",
     "sections": [
