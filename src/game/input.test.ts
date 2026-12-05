@@ -491,3 +491,19 @@ describe('an order on ours that the selected can get into (the user, 05/12: the 
     expect([...input.selected]).toEqual([esprit.id]);
   });
 });
+
+describe('idle producers', () => {
+  it('lists a summoning god with nothing queued, as the Porte (05/12)', () => {
+    const ent = (id: number, kind: string, trains: string[] | undefined, queue: string[] = [], extra = {}) =>
+      ({ id, type: `t${id}`, owner: 0, buildLeft: 0, queue, def: { kind, trains }, ...extra }) as unknown as Entity;
+    const list = [
+      ent(1, 'building', ['archer']), // Porte d'Asgard, idle
+      ent(2, 'unit', ['nain']), // Thor, idle
+      ent(3, 'unit', ['minotaure'], ['minotaure']), // Apollon, summoning
+      ent(4, 'unit', undefined), // a soldier
+      ent(5, 'unit', ['nain'], [], { owner: 1 }), // a foe's god
+    ];
+    const input = bare({ player: 0, world: { entities: new Map(list.map((e) => [e.id, e])) } });
+    expect(input.idleProducers().map((e: Entity) => e.id)).toEqual([1, 2]);
+  });
+});

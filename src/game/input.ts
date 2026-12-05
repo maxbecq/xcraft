@@ -623,7 +623,8 @@ export class Input {
 
   /** Own finished buildings that train units and have nothing in their queue. */
   idleProducers(owner = this.player): Entity[] {
-    return [...this.world.entities.values()].filter((e) => e.owner === owner && e.def.kind === 'building' && e.buildLeft === 0 && !!(e.def as BuildingDef).trains?.length && !e.queue.length);
+    // A god that summons units (Thor, Gaïa…) as a building that trains (05/12).
+    return [...this.world.entities.values()].filter((e) => e.owner === owner && e.def.kind !== 'resource' && e.buildLeft === 0 && !e.inside && !!(e.def as BuildingDef | UnitDef).trains?.length && !e.queue.length);
   }
 
   private idleProdTurn = 0;
