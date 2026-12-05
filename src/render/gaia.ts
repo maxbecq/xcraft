@@ -9,7 +9,7 @@ import { isLite } from './textures';
  * 05/12, after the VFX boards; it replaces small lights round her head that read as flies, then a second skin that
  * read as a double outline). After procRig (render/godrig.ts): the small lights are skinned on her skeleton, so they
  * follow her bones in the same frame; the light circles her waist as it stands at rest, carried with her body (its
- * drift too); the forest at her feet does not move (RIGS.gaia rooted), so its
+ * drift too); the forest at her feet does not move (RIGS.gaia rooted), so its fireflies and
  * cards sit on the model as they are. Render only.
  */
 export function gaiaDress(scene: Object3D): void {
@@ -19,6 +19,7 @@ export function gaiaDress(scene: Object3D): void {
   // positions in the scene's space (the scene is not placed yet)
   const leaves = forestClumps(body).map((k) => ({ ...k, c: k.c.applyMatrix4(body.matrixWorld) }));
   if (leaves.length) scene.add(cards(leaves, 0, new Color(0xb8f0a0), false));
+  if (leaves.length) scene.add(fireflies(leaves.map((k) => [k.c, k.r] as [Vector3, number]), body.matrixWorld.getMaxScaleOnAxis()));
   const halo = motes(body);
   halo.name = 'fx_gaiahalo';
   // As her body (procRig: detached). Left attached, the halo was drawn at the world's origin, a pale ghost in the black
@@ -308,6 +309,81 @@ function wisp(at: Vector3, reach: number): Mesh {
   m.name = 'gaiawisp';
   const mesh = new Mesh(g, m);
   mesh.name = 'fx_gaiawisp';
+  mesh.frustumCulled = false;
+  mesh.userData.noPick = true;
+  mesh.userData.noShadow = true;
+  mesh.userData.noAo = true;
+  mesh.castShadow = false;
+  return mesh;
+}
+
+/** Fireflies in her forest: how many. */
+const FIREFLIES = isLite() ? 14 : 34;
+
+/**
+ * Small lights nestled in the leaves of her forest and robe (the user 05/12): water-green or pale yellow, each glowing
+ * up and dimming away slowly at its own pace, hovering a little; half hidden by the leaves round them. Set among the
+ * forest's clumps (`clumps`: centre and radius, the scene's space), which sit on her as they are; one draw.
+ */
+function fireflies(clumps: [Vector3, number][], scale: number): Mesh {
+  let seed = 41;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const pos: number[] = [], corner: number[] = [], fly: number[] = [], idx: number[] = [];
+  for (let i = 0; i < FIREFLIES; i++) {
+    const [c, r] = clumps[Math.floor(rnd() * clumps.length)];
+    // on the clump's upper skin, half in its leaves
+    const dir = new Vector3(rnd() - 0.5, 0.2 + rnd() * 0.6, rnd() - 0.5).normalize();
+    const p = c.clone().addScaledVector(dir, r * scale * (0.75 + rnd() * 0.3));
+    const data = [rnd() * 6.28, 0.35 + rnd() * 0.45, rnd() < 0.55 ? 0 : 1, 0.8 + rnd() * 0.5];
+    const base = pos.length / 3;
+    for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      pos.push(p.x, p.y, p.z);
+      corner.push(u, w);
+      fly.push(...data);
+    }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('aCorner', new BufferAttribute(new Float32Array(corner), 2));
+  g.setAttribute('aFly', new BufferAttribute(new Float32Array(fly), 4));
+  g.setIndex(idx);
+  const m = new ShaderMaterial({
+    uniforms: { veinTime },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    vertexShader: `uniform float veinTime;
+      attribute vec2 aCorner;
+      attribute vec4 aFly;
+      varying vec2 vCorner;
+      varying float vGlow;
+      varying float vYellow;
+      void main() {
+        float s = veinTime * aFly.y + aFly.x;
+        // lit a while, out a while, eased both ways
+        vGlow = pow(smoothstep(0.1, 1.0, sin(s)), 2.0);
+        vYellow = aFly.z;
+        vCorner = aCorner;
+        vec3 p = position + vec3(0.04 * sin(s * 1.7), 0.05 * sin(s * 1.3 + 1.0), 0.04 * cos(s * 1.5));
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        mv.xy += aCorner * length(modelMatrix[0].xyz) * 0.075 * aFly.w;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying vec2 vCorner;
+      varying float vGlow;
+      varying float vYellow;
+      void main() {
+        float r = length(vCorner);
+        if (r > 1.0 || vGlow <= 0.01) discard;
+        vec3 c = mix(vec3(0.42, 1.0, 0.78), vec3(1.0, 0.95, 0.6), vYellow);
+        gl_FragColor = vec4(c * (exp(-r * r * 6.0) * 0.35 + exp(-r * r * 28.0) * 0.8) * vGlow * ${isLite() ? '0.9' : '1.2'}, 1.0);
+      }`,
+  });
+  m.name = 'gaiafireflies';
+  const mesh = new Mesh(g, m);
+  mesh.name = 'fx_gaiafireflies';
   mesh.frustumCulled = false;
   mesh.userData.noPick = true;
   mesh.userData.noShadow = true;

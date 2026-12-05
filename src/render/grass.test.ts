@@ -22,13 +22,18 @@ describe('GaiaGrass', () => {
     expect(mesh.visible).toBe(true);
     const grown = Array.from({ length: mesh.count }, (_, i) => heightAt(mesh, i)).filter((h) => h > 0.1);
     expect(grown.length).toBeGreaterThan(6);
+    // the fresh ivy glows a little (05/12)
+    const glow = mesh.geometry.getAttribute('aGlow');
+    expect(Math.max(...Array.from(glow.array as Float32Array))).toBeGreaterThan(0.05);
     // Standing still: nothing new, and after a while all of it back in the ground.
     for (let f = 61; f <= 300; f++) {
       grass.sow(1, 0, 4, 0, 1, 0, f / 30);
       grass.update(f / 30);
     }
     expect(mesh.visible).toBe(false);
+    expect(Math.max(...Array.from(glow.array as Float32Array))).toBeLessThan(0.02); // dried: no glow left
     grass.dispose();
+    expect(scene.getObjectByName('fx_gaiasparks')).toBeUndefined();
     expect(scene.getObjectByName('fx_gaiagrass')).toBeUndefined();
   });
 
@@ -42,6 +47,6 @@ describe('GaiaGrass', () => {
       grass.update(f / 30);
     }
     expect(mesh.count).toBe(count);
-    expect(scene.children.length).toBe(1);
+    expect(scene.children.length).toBe(2); // the runners and the lights rising off them
   });
 });

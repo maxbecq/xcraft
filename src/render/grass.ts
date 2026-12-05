@@ -1,4 +1,5 @@
-import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, type Scene, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, type Scene, ShaderMaterial, Vector3 } from 'three';
+import { isLite } from './textures';
 
 /**
  * The ivy Gaïa leaves on the ground as she walks (the user 03/12: ivy, not grass, growing on the ground in her wake;
@@ -6,7 +7,9 @@ import { BufferAttribute, BufferGeometry, Color, DoubleSide, InstancedMesh, Matr
  * ground, not tufts). Ivy runners creep out from under her hem and trail back along her way, overlapping: thin stems
  * gripping the ground with rootlets, branching now and then, a few lobed leaves with pale veins as on her robe; each stays a short while behind her, then dries brown and draws back into the ground
  * little by little: no lasting trace.
- * Render only, one pool of runners for every Gaïa (reused oldest first), one draw.
+ * Fresh, they glow a little, water-green, the glow going as they dry; now and then a fine light rises off them and
+ * goes out (the user 05/12).
+ * Render only, one pool of runners for every Gaïa (reused oldest first), one draw; one more for the rising lights.
  */
 const POOL = 400;
 /** A runner's life (s): creeping out, staying, drying back into the ground. */
@@ -17,6 +20,10 @@ const AHEAD = 0, HALF = 0.55, STEP = 0.45, PER = 2;
 const SIZE = 1.3;
 /** How far a runner turns off her way (rad): the lianas cross a little, not ruled lines. */
 const SPLAY = 0.45;
+/** The rising lights: how many at most, how often one leaves a fresh runner (per s), how long one lives (s). */
+const SPARKS = 96, SPARK_RATE = isLite() ? 0.1 : 0.3, SPARK_LIFE = 1.7;
+/** How much the fresh ivy glows (its light added, water-green). */
+const GLOW = isLite() ? 0.1 : 0.16;
 
 // under full sun on the flat ground, the leaves' own greens came out lime (03/12): dimmed as a whole
 const GREEN = new Color(0.6, 0.6, 0.6), DRY = new Color(0.75, 0.52, 0.26); // dry straw-brown: 0x5a4426 (sRGB, so far darker in linear) made the drying ivy read black (04/12)
@@ -120,12 +127,27 @@ export class GaiaGrass {
   private next = 0;
   private alive = 0;
   private readonly sowers = new Map<number, Sower>();
+  private readonly glow: InstancedBufferAttribute;
+  private readonly sparks: InstancedMesh;
+  private spark = 0;
+  private last = 0;
   private seed = 1;
 
   constructor(scene: Scene, private readonly ground: (x: number, z: number) => number) {
     const mat = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
     mat.name = 'gaiagrass';
-    this.mesh = new InstancedMesh(tuftGeometry(), mat, POOL);
+    // Its glow, each runner's own (aGlow), added as light of its own: water-green, a little more on the paler leaves.
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = `attribute float aGlow;\nvarying float vGlow;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vGlow = aGlow;');
+      shader.fragmentShader = `varying float vGlow;\n${shader.fragmentShader}`.replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>\n  totalEmissiveRadiance += vec3(0.3, 0.95, 0.72) * vGlow * (0.6 + diffuseColor.g);`,
+      );
+    };
+    mat.customProgramCacheKey = () => 'gaiagrass';
+    const geo = tuftGeometry();
+    geo.setAttribute('aGlow', (this.glow = new InstancedBufferAttribute(new Float32Array(POOL), 1)));
+    this.mesh = new InstancedMesh(geo, mat, POOL);
     this.mesh.name = 'fx_gaiagrass';
     this.mesh.frustumCulled = false; // spread over the map
     this.mesh.userData.noPick = true;
@@ -137,6 +159,8 @@ export class GaiaGrass {
     }
     this.mesh.visible = false;
     scene.add(this.mesh);
+    this.sparks = sparkMesh();
+    scene.add(this.sparks);
   }
 
   private rnd(): number {
@@ -170,6 +194,9 @@ export class GaiaGrass {
 
   /** Every runner at time `t` (s): creeping out, staying, drying back in; the dead ones shrunk away. */
   update(t: number): void {
+    const dt = Math.min(0.1, Math.max(0, t - this.last));
+    this.last = t;
+    (this.sparks.material as ShaderMaterial).uniforms.time.value = t;
     if (!this.alive) return;
     let alive = 0;
     for (let i = 0; i < POOL; i++) {
@@ -192,7 +219,20 @@ export class GaiaGrass {
       S.set(f.size * spread, f.size * Math.max(0.001, up * (1 - w)), f.size * spread);
       this.mesh.setMatrixAt(i, M.compose(P, Q, S));
       this.mesh.setColorAt(i, C.copy(GREEN).lerp(DRY, Math.min(1, w0 * 1.8)));
+      this.glow.setX(i, GLOW * up * Math.max(0, 1 - w0 * 2.2));
+      // Now and then a fine light rises off a fresh runner, somewhere along it.
+      if (w0 < 0.3 && up > 0.5 && Math.random() < dt * SPARK_RATE) {
+        const along = Math.random() * f.size * 0.8, side = (Math.random() - 0.5) * f.size * 0.2;
+        P.set(f.x + Math.sin(f.yaw) * along + Math.cos(f.yaw) * side, f.y + 0.03 * f.size, f.z + Math.cos(f.yaw) * along - Math.sin(f.yaw) * side);
+        this.sparks.setMatrixAt(this.spark, M.makeTranslation(P.x, P.y, P.z));
+        const born = this.sparks.geometry.getAttribute('iSpark') as InstancedBufferAttribute;
+        born.setXYZW(this.spark, t, Math.random(), f.size / SIZE, Math.random() < 0.6 ? 0 : 1);
+        born.needsUpdate = true;
+        this.spark = (this.spark + 1) % SPARKS;
+        this.sparks.instanceMatrix.needsUpdate = true;
+      }
     }
+    this.glow.needsUpdate = true;
     this.alive = alive;
     this.mesh.visible = alive > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
@@ -200,9 +240,68 @@ export class GaiaGrass {
   }
 
   dispose(): void {
+    this.sparks.removeFromParent();
+    this.sparks.geometry.dispose();
+    (this.sparks.material as ShaderMaterial).dispose();
+    this.sparks.dispose();
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as MeshLambertMaterial).dispose();
     this.mesh.dispose();
   }
+}
+
+/**
+ * The fine lights rising off the fresh ivy: camera-facing quads, one instance each (where it left, set once), their
+ * rise and fading worked out by the shader from the time it left (iSpark: born, seed, size, yellow or green); one draw.
+ */
+function sparkMesh(): InstancedMesh {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(12), 3));
+  g.setAttribute('aCorner', new BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2));
+  g.setIndex([0, 1, 2, 0, 2, 3]);
+  const born = new Float32Array(SPARKS * 4);
+  for (let i = 0; i < SPARKS; i++) born[i * 4] = -1e4; // none yet
+  g.setAttribute('iSpark', new InstancedBufferAttribute(born, 4));
+  const m = new ShaderMaterial({
+    uniforms: { time: { value: 0 } },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    toneMapped: false,
+    vertexShader: `uniform float time;
+      attribute vec2 aCorner;
+      attribute vec4 iSpark;
+      varying vec2 vCorner;
+      varying float vGlow;
+      varying float vYellow;
+      void main() {
+        float life = (time - iSpark.x) / ${SPARK_LIFE.toFixed(2)};
+        if (life < 0.0 || life > 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        float s = iSpark.y * 6.28;
+        vec3 p = vec3(0.06 * sin(s + life * 5.0), 0.55 * life, 0.06 * cos(s + life * 4.0)) * iSpark.z;
+        vec4 mv = modelViewMatrix * instanceMatrix * vec4(p, 1.0);
+        mv.xy += aCorner * 0.07 * iSpark.z * (1.0 - 0.5 * life);
+        gl_Position = projectionMatrix * mv;
+        vGlow = sin(3.14159 * life) * (0.75 + 0.25 * sin(time * 9.0 + s));
+        vYellow = iSpark.w;
+        vCorner = aCorner;
+      }`,
+    fragmentShader: `varying vec2 vCorner;
+      varying float vGlow;
+      varying float vYellow;
+      void main() {
+        float r = length(vCorner);
+        if (r > 1.0) discard;
+        vec3 c = mix(vec3(0.42, 1.0, 0.78), vec3(1.0, 0.95, 0.62), vYellow);
+        gl_FragColor = vec4(c * (exp(-r * r * 6.0) * 0.4 + exp(-r * r * 25.0) * 0.7) * vGlow, 1.0);
+      }`,
+  });
+  m.name = 'gaiasparks';
+  const mesh = new InstancedMesh(g, m, SPARKS);
+  mesh.name = 'fx_gaiasparks';
+  mesh.frustumCulled = false;
+  mesh.userData.noPick = true;
+  mesh.userData.noAo = true;
+  return mesh;
 }
