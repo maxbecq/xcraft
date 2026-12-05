@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.9.231",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés et correctifs",
+        "lines": [
+          "Les troupes invoquées par un dieu apparaissent à son niveau, plus de l'autre côté d'une falaise.",
+          "Les unités coincées en contournant un dieu immobile changent de côté au lieu de rester bloquées.",
+          "Gaïa démarre en douceur, sans à-coup à chaque nouvel ordre.",
+          "Alt + clic droit vise l'unité cachée derrière un dieu ou un bâtiment.",
+          "Touche « : » (« . » en QWERTY) en secours de F4 pour passer d'un dieu à l'autre.",
+          "Mobile : arbre Construire lisible avec les noms longs, bouton Fermer entier, pas de pincement en portrait.",
+          "Dieux : moins d'appels de rendu (−10 %) grâce aux modèles fusionnés.",
+          "Les anciennes parties enregistrées ne se rejouent plus (règles de jeu mises à jour)."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.230",
     "date": "2026-12-05",
     "sections": [
