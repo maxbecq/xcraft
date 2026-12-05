@@ -902,6 +902,27 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
   if (fa && fb) return;
   const pa = fa ? 0 : fb ? overlap : a.order && !b.order ? 0 : !a.order && b.order ? overlap : idiv(overlap, 2);
   const pb = overlap - pa;
-  this.tryMove(a, a.x - idiv(dx * pa, d), a.y - idiv(dy * pa, d));
-  this.tryMove(b, b.x + idiv(dx * pb, d), b.y + idiv(dy * pb, d));
+  // Against a body that is not pushed, a walker heading into it is turned along it as well as sent back: straight back
+  // alone, one heading at its middle stood there for good (an Esprit behind Gaïa summoning, 05/12).
+  const [ax, ay] = fb ? this.roundBody(a, -dx, -dy, d, pa) : [0, 0];
+  const [bx, by] = fa ? this.roundBody(b, dx, dy, d, pb) : [0, 0];
+  this.tryMove(a, a.x - idiv(dx * pa, d) + ax, a.y - idiv(dy * pa, d) + ay);
+  this.tryMove(b, b.x + idiv(dx * pb, d) + bx, b.y + idiv(dy * pb, d) + by);
+}
+
+/**
+ * The sideways part of `push` for a walker `m` sent back from a body that is not pushed, along (rx, ry) of length `d`
+ * (from that body to m): along the body, on the side its way goes, of two as good its left (unchanged by a turn of the
+ * map). None when it is not heading into it, or when its goal lies against the body (it is where it was going).
+ */
+export function roundBody(this: World, m: Entity, rx: number, ry: number, d: number, push: number): [number, number] {
+  if (!m.goal || push <= 0) return [0, 0];
+  const [wx, wy] = m.path.length ? [m.path[0], m.path[1]] : [m.goal.x, m.goal.y];
+  const [hx, hy] = [wx - m.x, wy - m.y];
+  if (hx * rx + hy * ry >= 0) return [0, 0];
+  // Its goal within touch of the body (both radii): it is there.
+  if (dist(m.goal.x, m.goal.y, m.x - rx, m.y - ry) <= d + push) return [0, 0];
+  let [tx, ty] = [-ry, rx];
+  if (tx * hx + ty * hy < 0) [tx, ty] = [ry, -rx];
+  return [idiv(tx * push, d), idiv(ty * push, d)];
 }
