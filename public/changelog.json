@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.9.227",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "Une unité qui bute contre un dieu en train d'invoquer le contourne au lieu de rester bloquée derrière lui, même quand il est collé à un bâtiment ou à une falaise.",
+          "Un clic entre les pieds d'un dieu le sélectionne, même avec des unités juste devant lui ; une unité ne passe devant que si on clique vraiment dessus."
+        ]
+      },
+      {
+        "title": "Gameplay expérimental",
+        "lines": [
+          "Le menu de construction des Dieux tient en une grille compacte au lieu d'une longue liste, et l'Esprit y figure (touche E).",
+          "Produire une unité laisse le panneau du bas ouvert, pour en enchaîner plusieurs."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.226",
     "date": "2026-12-05",
     "sections": [
