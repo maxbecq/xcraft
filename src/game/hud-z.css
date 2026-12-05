@@ -102,8 +102,9 @@
 
 /* ---------------------------------------------------------------- the sheet */
 
-:root body.z.z .console > .hud-panel { padding: 12px 22px; }
-:root body.z.z .hud-panel .portrait { width: 112px; height: 112px; margin: 0 14px 6px 0; border: 1px solid var(--g); background: radial-gradient(circle at 50% 45%, #0f3a1d, #04110a 70%); }
+/* 8 + 104 + 6 + 8: the picture fits the lowered panel (126 px high), its frame no longer cut at the bottom. */
+:root body.z.z .console > .hud-panel { padding: 8px 22px; }
+:root body.z.z .hud-panel .portrait { width: 104px; height: 104px; margin: 0 14px 6px 0; border: 1px solid var(--g); background: radial-gradient(circle at 50% 45%, #0f3a1d, #04110a 70%); }
 :root body.z.z .hud-panel canvas.portrait, :root body.z.z .hud-panel img { filter: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05) contrast(1.15); }
 :root body.z.z .hud-panel .name { margin-top: 2px; margin-bottom: 0; font: 22px/1 var(--vt); letter-spacing: 0.04em; text-transform: uppercase; color: var(--g2); text-shadow: var(--glow); white-space: normal; }
 :root body.z.z .hud-panel .name::before { content: none; }
