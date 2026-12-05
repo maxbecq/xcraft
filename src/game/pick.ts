@@ -33,6 +33,11 @@ export function inEllipse(x: number, y: number, r: Catch['r']): boolean {
  * The thing whose catch zone holds (x, y): the one whose outline is nearest the cursor (0 inside it), so a click on a
  * field's own box beats a unit that only reaches it by its margin; inside several outlines, the nearest middle.
  */
+/** As nearestCatch, a god's zone (its feet, `god`) first: a unit only caught by its margin never wins over it (05/12). */
+export function godFirst(x: number, y: number, catches: Catch[], god: (e: Entity) => boolean): Entity | undefined {
+  return nearestCatch(x, y, catches.filter((c) => god(c.e))) ?? nearestCatch(x, y, catches.filter((c) => !god(c.e)));
+}
+
 export function nearestCatch(x: number, y: number, catches: Catch[]): Entity | undefined {
   let best: Entity | undefined;
   let bestD = Infinity;
@@ -61,9 +66,9 @@ export function nearestCatch(x: number, y: number, catches: Catch[]): Entity | u
  * the ray meets nothing do the wider catch zones of units and resources decide (`caught`), then the nearest resource
  * (`near`). A harvest order (`harvest`: the resource whose catch zone holds the cursor) keeps the resource the ray meets
  * first, whatever unit stands behind it, and between a field's geodes takes the resource before any unit's zone.
- * A god is met by an unseen box round its figure (`proxy`), and kept only alone under the cursor (the user, 04/12): any
- * other unit or building the ray meets, before or behind it, or a unit other than a god caught round the cursor
- * (`mortal`), wins: the Esprits standing in Gaïa's circle. An order on a target (`aim`: a right click, a spell, a
+ * A god is met by an unseen box round its figure (`proxy`): any other unit or building whose very model the ray meets,
+ * before or behind that box, wins over it (the user, 04/12: the Esprits standing in Gaïa's circle). A unit only caught
+ * round the cursor never does (05/12: a click between Thor's feet took a Nain standing just before him). An order on a target (`aim`: a right click, a spell, a
  * tap that orders) takes a god by its whole figure again (QA 0.9.225, M2): only a unit whose own model the ray meets
  * inside its box, before the ray leaves it, wins over it.
  */
@@ -74,7 +79,6 @@ export function pickAt(
   occupant: (well: Entity) => Entity | undefined = () => undefined,
   unit: () => Entity | undefined = () => undefined,
   harvest?: () => Entity | undefined,
-  mortal: () => Entity | undefined = () => undefined,
   aim = false,
 ): Entity | undefined {
   const i = hits.findIndex(({ e, seen }) => e.def.kind !== 'unit' || seen);
@@ -88,7 +92,7 @@ export function pickAt(
   }
   if (hits[i].proxy) {
     const other = hits.slice(i + 1).find(({ e, seen, proxy }) => e !== first && !proxy && (e.def.kind === 'building' || (e.def.kind === 'unit' && seen)));
-    return other?.e ?? mortal() ?? first;
+    return other?.e ?? first;
   }
   if (first.def.kind !== 'building') return first;
   return hits.slice(i + 1).find(({ e, seen, xray }) => e.def.kind === 'unit' && seen && xray)?.e ?? first;

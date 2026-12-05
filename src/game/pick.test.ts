@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '../sim/world';
-import { type Catch, inEllipse, nearestCatch, pickAt, ringRect } from './pick';
+import { type Catch, godFirst, inEllipse, nearestCatch, pickAt, ringRect } from './pick';
 
 const thing = (id: number, kind: 'unit' | 'resource' | 'building') => ({ id, def: { kind } }) as unknown as Entity;
 const unit = (e: Entity, x0: number, y0: number, x1: number, y1: number): Catch => ({ e, r: { x0, y0, x1, y1 }, margin: 10, min: 34 });
@@ -157,9 +157,27 @@ describe("a god's catch zone: the box round its circle on the ground, not its up
   const portail = thing(32, 'building');
   const none = () => undefined;
 
-  it('an Esprit in her circle is picked, not Gaïa: met by the ray behind her box, or only caught round the cursor', () => {
+  it('an Esprit in her circle, clicked on, is picked, not Gaïa: the ray meets it inside her box or before it', () => {
     expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: esprit, seen: true }, { e: gaia, seen: true, proxy: true }], none, none)).toBe(esprit);
-    expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }], none, none, undefined, undefined, undefined, () => esprit)).toBe(esprit);
+    expect(pickAt([{ e: esprit, seen: true }, { e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }], none, none)).toBe(esprit);
+  });
+
+  const thor = thing(40, 'unit');
+  const nain = thing(41, 'unit');
+
+  it("a click between Thor's feet picks Thor, the Nains a tile before him only caught round the cursor (05/12)", () => {
+    const caught = () => nain;
+    expect(pickAt([{ e: thor, seen: true, proxy: true }, { e: thor, seen: true, proxy: true }], caught, none, undefined, caught)).toBe(thor);
+    // Off the ray, Thor's feet zone holding the cursor beats a Nain's margin, even one nearer the cursor.
+    const isGod = (e: Entity) => e === thor;
+    const zones = [{ e: thor, r: { x0: 80, y0: 90, x1: 120, y1: 110 }, margin: 0, min: 0 }, unit(nain, 95, 112, 105, 130)];
+    expect(godFirst(100, 108, zones, isGod)).toBe(thor);
+    expect(godFirst(100, 125, zones, isGod)).toBe(nain);
+  });
+
+  it('a click on a Nain picks the Nain, before Thor or within his box', () => {
+    expect(pickAt([{ e: nain, seen: true }, { e: thor, seen: true, proxy: true }, { e: thor, seen: true, proxy: true }], none, none)).toBe(nain);
+    expect(pickAt([{ e: thor, seen: true, proxy: true }, { e: nain, seen: true }, { e: thor, seen: true, proxy: true }], none, none)).toBe(nain);
   });
 
   it('a building the ray meets past her is picked too', () => {
@@ -167,6 +185,6 @@ describe("a god's catch zone: the box round its circle on the ground, not its up
   });
 
   it('a click on the feet of a god alone picks the god', () => {
-    expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }], none, none, undefined, none, undefined, none)).toBe(gaia);
+    expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }], none, none, undefined, none)).toBe(gaia);
   });
 });
