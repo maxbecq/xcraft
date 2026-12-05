@@ -2,7 +2,7 @@
 (xcraft-revues/dieux/batiments/fontaine-nil/brut/v2-roche-*.png): Rodin Low Poly's spout rock (rodin/fontaine-D-roche-rodin-2.glb)
 kept for its spout, gold ring and banner; behind it oblique strata; round the basin nine flat slabs placed from the
 board's face view; a ragged ground with grass and gravel; ivory-sand stone with fine scales and gold veins (textures/
-from Codex); then the pool's water, the spout's stream and a clump of papyrus (fon/extras.py), which the game animates
+from Codex); then the pool's water, the spout's stream and six tall papyrus with star umbels (fon/extras.py), which the game animates
 (unitfx.ts fontaineFx). Renders with the cameras fitted to the board (cams.json) for the side-by-side checks.
 Usage: blender -b -P fon/fontaine.py -- <this folder> <the review folder> <out prefix> [game=<raw glb>] [key=value ...]
 then tools/meshy/teamred.py, SIZE=1024 tools/meshy/compress.sh, tools/meshy/alphamask.py <glb> fontaine_papyrus fontaine_touffe.
@@ -11,7 +11,7 @@ import sys; A=sys.argv[sys.argv.index('--')+1:]; sys.path.insert(0,A[0]+'/fon')
 from fonlib import *; import numpy as np, json, bpy, bmesh, math, mathutils, random, time
 from mathutils import noise, Vector, Matrix
 SP,ROOT,OUT=A[0],A[1],A[2]
-CFG=dict(seed=5,tr=0.81,tg=0.66,tb=0.46,rk=2.6,ek=1.4,rs=0.16,es=0.22,vein=1.0,ntuft=22,tmin=0.11,tmax=0.17,npeb=9,ss=1.0,kx=0.34,ky=0.60,vw=0.22,vf=34,grav=26,ro=0.88,ntuft2=56,cell=0.045,crev=0.25,fdy=0.16,px=-0.68,py=0.32,nstem=14,lift=0.07)
+CFG=dict(seed=5,tr=0.81,tg=0.66,tb=0.46,rk=2.6,ek=1.4,rs=0.16,es=0.22,vein=1.0,ntuft=22,tmin=0.11,tmax=0.17,npeb=9,ss=1.0,kx=0.34,ky=0.60,vw=0.22,vf=34,grav=26,ro=0.88,ntuft2=56,cell=0.045,crev=0.25,fdy=0.16,px=-0.68,py=0.32,nstem=6,lift=0.07)
 for kv in A[3:]:
     k,v=kv.split('=',1)
     if k!='game': CFG[k]=type(CFG[k])(v)

@@ -37,22 +37,31 @@ for i in range(NR):
 filet=mkobj('fontaine_filet',fv,ff,fuv,flatmat('fontaine_filet',(0.6,0.85,0.82),(0.5,0.8,0.78)))
 IMPACT=(0.5+(MX-CX)/(2*WRX),0.5+(MY-DY-CY)/(2*WRY))
 log('spout mouth',round(MX,3),round(MY,3),round(MZ,3),'impact uv',[round(v,3) for v in IMPACT])
-# papyrus atlas: left half an umbel burst (rays from the centre, drooping), right half the stem's colours
-PA=np.zeros((256,512,4),np.float32); rng=np.random.default_rng(3)
-for k in range(110):
-    ang=rng.uniform(-0.15,math.pi+0.15) if k<90 else rng.uniform(math.pi,2*math.pi)
-    L=rng.uniform(70,124)*(0.6 if k>=90 else 1); droop=rng.uniform(0.2,0.6)
-    for s_ in np.linspace(0,1,160):
-        x=128+math.cos(ang)*L*s_; y=128-math.sin(ang)*L*s_+droop*(L*s_)**2/120
+
+# papyrus atlas, 768 x 256: an umbel seen from the side (a fan of fine rays rising and drooping), the same seen from
+# above (a star), and the stem's colours; a muted golden green
+PA=np.zeros((256,768,4),np.float32); rng=np.random.default_rng(3)
+BASEC=np.array([0.38,0.44,0.17]); TIPC=np.array([0.68,0.62,0.30])
+def ray(ox,oy,ang,L,droop):
+    for s_ in np.linspace(0,1,200):
+        x=ox+math.cos(ang)*L*s_; y=oy-math.sin(ang)*L*s_+droop*(L*s_)**2/L
         xi,yi=int(x),int(y)
-        if 0<=xi<256 and 0<=yi<256:
-            col=np.array([0.50+0.40*s_,0.62+0.22*s_,0.14+0.06*s_])
-            w_=1 if s_<0.85 else 2
-            PA[max(0,yi-w_+1):yi+1,max(0,xi-w_+1):xi+1,:3]=col; PA[max(0,yi-w_+1):yi+1,max(0,xi-w_+1):xi+1,3]=1
-PA[120:136,120:136,:3]=[0.45,0.5,0.15]; PA[120:136,120:136,3]=1
+        if 1<=xi<255 and 1<=yi<255:
+            c=BASEC*(1-s_)+TIPC*s_
+            PA[yi-1:yi+1,xi-1:xi+1,:3]=c
+            PA[yi-1:yi+1,xi-1:xi+1,3]=1
+            if s_>0.96: PA[yi-2:yi+2,xi-2:xi+2,:3]=TIPC*1.1; PA[yi-2:yi+2,xi-2:xi+2,3]=1
+for k in range(30):   # side fan, centre at (128,150)
+    a=rng.uniform(0.06,math.pi-0.06); L=rng.uniform(88,124)
+    ray(128,150,a,L,0.75*(1-math.sin(a))+rng.uniform(0.1,0.3))
+side=PA[:,:256].copy(); PA[:,:256]=0
+for k in range(36):   # star from above, centre at (128,128)
+    a=rng.uniform(0,2*math.pi); L=rng.uniform(70,118)
+    ray(128,128,a,L,0.0)
+star=PA[:,:256].copy(); PA[:,:256]=side; PA[:,256:512]=star
 gx=np.linspace(0,1,256)[None,:,None]
-PA[:,256:,:3]=np.array([0.36,0.56,0.16])*(1-gx)+np.array([0.66,0.72,0.26])*gx; PA[:,256:,3]=1
-pimg=bpy.data.images.new('papyrus',512,256,alpha=True); pimg.pixels.foreach_set(np.ascontiguousarray(PA[::-1]).ravel())
+PA[:,512:,:3]=np.array([0.34,0.42,0.16])*(1-gx)+np.array([0.56,0.56,0.26])*gx; PA[:,512:,3]=1
+pimg=bpy.data.images.new('papyrus',768,256,alpha=True); pimg.pixels.foreach_set(np.ascontiguousarray(PA[::-1]).ravel())
 pimg.filepath_raw=OUT+'-papyrus.png'; pimg.file_format='PNG'; pimg.save()
 pm=bpy.data.materials.new('fontaine_papyrus'); pm.use_nodes=True; pt=pm.node_tree; pb=pt.nodes['Principled BSDF']
 ptn=pt.nodes.new('ShaderNodeTexImage'); ptn.image=pimg; pt.links.new(ptn.outputs['Color'],pb.inputs['Base Color']); pt.links.new(ptn.outputs['Alpha'],pb.inputs['Alpha'])
@@ -62,24 +71,25 @@ except Exception: pass
 pv=[]; puv=[]; psw=[]; pf=[]
 PX,PY=CFG['px'],CFG['py']; prng=random.Random(9)
 for i in range(CFG['nstem']):
-    a0=prng.uniform(0,2*math.pi); bx,by=PX+math.cos(a0)*prng.uniform(0,0.05),PY+math.sin(a0)*prng.uniform(0,0.05)
-    h=prng.uniform(0.55,0.95); lean=Vector((math.cos(a0),math.sin(a0),0))*prng.uniform(0.10,0.34)
-    ph=prng.random(); base=len(pv); SEG=5
+    a0=2*math.pi*i/CFG['nstem']+prng.uniform(-0.4,0.4); bx,by=PX+math.cos(a0)*prng.uniform(0.01,0.04),PY+math.sin(a0)*prng.uniform(0.01,0.04)
+    h=prng.uniform(0.80,1.12); lean=Vector((math.cos(a0),math.sin(a0),0))*prng.uniform(0.12,0.30)
+    ph=prng.random(); base=len(pv); SEG=6
     pts=[Vector((bx,by,G-0.01))+lean*(t*t)*h+Vector((0,0,h*t)) for t in np.linspace(0,1,SEG+1)]
     for j,c in enumerate(pts):
-        t=j/SEG; r=0.009*(1-0.5*t)
+        t=j/SEG; r=0.0075*(1-0.4*t)
         for k in range(3):
-            ang=2*math.pi*k/3; pv.append(tuple(c+Vector((math.cos(ang)*r,math.sin(ang)*r,0)))); puv.append((0.55+0.13*k,t)); psw.append((ph,t))
+            ang=2*math.pi*k/3; pv.append(tuple(c+Vector((math.cos(ang)*r,math.sin(ang)*r,0)))); puv.append((0.70+0.1*k,t)); psw.append((ph,t))
     for j in range(SEG):
         for k in range(3): pf.append((base+j*3+k,base+j*3+(k+1)%3,base+(j+1)*3+(k+1)%3,base+(j+1)*3+k))
-    tip=pts[-1]; rr=prng.uniform(0.15,0.21)
-    turn=prng.uniform(0,math.pi)
-    for q in range(4):
-        if q<3: u_=Vector((math.cos(turn+q*math.pi/3),math.sin(turn+q*math.pi/3),0))*rr; v_=Vector((0,0,rr))
-        else: aa=prng.uniform(0,6.3); u_=Vector((math.cos(aa),math.sin(aa),0.12))*rr; v_=Vector((-math.sin(aa),math.cos(aa),0.08))*rr
+    tip=pts[-1]; rr=prng.uniform(0.22,0.28); turn=prng.uniform(0,math.pi)
+    for q in range(3):
+        if q<2:  # upright, the side fan's root (v 0.41) on the tip
+            u_=Vector((math.cos(turn+q*math.pi/2),math.sin(turn+q*math.pi/2),0))*rr; v_=Vector((0,0,rr)); ctr=tip+Vector((0,0,0.18*rr)); u0=0.0
+        else:    # lying nearly flat: the star
+            aa=prng.uniform(0,6.3); u_=Vector((math.cos(aa),math.sin(aa),0.10))*rr*0.9; v_=Vector((-math.sin(aa),math.cos(aa),0.06))*rr*0.9; ctr=tip; u0=1/3
         b0=len(pv)
         for (sa,sb) in ((-1,-1),(1,-1),(1,1),(-1,1)):
-            pv.append(tuple(tip+u_*sa+v_*sb)); puv.append(((sa+1)*0.25,(sb+1)*0.5)); psw.append((ph,1.0))
+            pv.append(tuple(ctr+u_*sa+v_*sb)); puv.append((u0+(sa+1)/6,(sb+1)*0.5)); psw.append((ph,1.0))
         pf.append((b0,b0+1,b0+2,b0+3))
 pap=mkobj('fontaine_papyrus',pv,pf,puv,pm,psw)
 for f in pap.data.polygons: f.use_smooth=False

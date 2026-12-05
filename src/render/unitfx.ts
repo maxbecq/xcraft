@@ -480,12 +480,26 @@ const NILE_WATER_GLSL = `
     vec2 q = p + 0.04 * vec2(sin(t * 0.7 + p.y * 3.0), cos(t * 0.6 + p.x * 3.0));
     float n1 = nwNoise(q * 4.0 + vec2(t * 0.22, t * 0.1)), n2 = nwNoise(q * 5.3 - vec2(t * 0.15, t * 0.27) + 3.7);
     float caustic = pow(1.0 - min(1.0, abs(n1 - n2) * 3.2), 6.0);
-    vec3 c = mix(vec3(0.0, 0.30, 0.26), vec3(0.04, 0.55, 0.45), smoothstep(0.0, 0.9, r));
-    c += vec3(0.1, 0.5, 0.4) * exp(-r * r * 3.0) * 0.35; // brighter where it is deep and lit, round the fall
-    c = mix(c, vec3(0.42, 0.38, 0.20), smoothstep(0.72, 1.0, r) * 0.6); // the sand through the shallows
-    c += vec3(1.0, 0.82, 0.42) * caustic * (0.16 + 0.2 * smoothstep(0.3, 1.0, r));
+    // pebbles on the bottom (a Voronoi of rounded stones, the cracks dark), seen through the water, clearest where shallow
+    vec2 pg = q * 9.0, pc = floor(pg); float f1 = 9.0, f2 = 9.0; float pid = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cc = pc + vec2(float(i), float(j)); vec2 o = cc + 0.5 + 0.8 * (vec2(nwHash(cc), nwHash(cc + 7.3)) - 0.5);
+      float dd = length(pg - o);
+      if (dd < f1) { f2 = f1; f1 = dd; pid = nwHash(cc + 3.1); } else if (dd < f2) f2 = dd;
+    }
+    float stone = smoothstep(0.02, 0.16, f2 - f1);
+    vec3 peb = mix(vec3(0.30, 0.42, 0.26), vec3(0.62, 0.80, 0.50), pid) * (0.45 + 0.55 * stone);
+    float shallow = smoothstep(0.15, 0.95, r);
+    // deep saturated turquoise in the middle, a clear light turquoise at the rim
+    vec3 c = mix(vec3(0.0, 0.34, 0.36), vec3(0.0, 0.80, 0.52), shallow);
+    c = mix(c, c * peb * 1.9, 0.25 + 0.45 * shallow);
+    c = mix(c, vec3(0.62, 0.58, 0.36), smoothstep(0.86, 1.0, r) * 0.5); // the sand at the very edge
+    c += vec3(0.6, 1.0, 0.7) * caustic * (0.08 + 0.14 * shallow);
+    // the sky's glints on the ripples, drifting
+    float g = nwNoise(q * 11.0 + vec2(t * 0.5, -t * 0.35)) * nwNoise(q * 7.0 - vec2(t * 0.3, t * 0.4) + 5.1);
+    c += vec3(0.7, 1.0, 0.95) * smoothstep(0.5, 0.66, g) * 0.3;
     float d = length(p - fall);
-    c += vec3(0.25, 0.8, 0.65) * exp(-d * d * 6.0) * 0.25;
+    c += vec3(0.0, 0.6, 0.5) * exp(-d * d * 6.0) * 0.3;
     c += vec3(0.75, 0.95, 0.9) * pow(0.5 + 0.5 * sin(d * 26.0 - t * 4.2), 8.0) * exp(-d * 3.0) * 0.45;
     c += vec3(0.9, 1.0, 0.95) * exp(-d * d * 90.0) * (0.55 + 0.2 * sin(t * 9.0) * nwNoise(p * 30.0 + t * 6.0));
     return c;
@@ -533,14 +547,14 @@ export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt
     } else {
       const water = name === 'fontaine_eau';
       // the sky's sheen whitened the pool to a pale cyan: a satin surface, its colour its own
-      Object.assign(mat, { roughness: 0.6, envMapIntensity: 0.25 });
+      Object.assign(mat, { roughness: water ? 0.85 : 0.6, envMapIntensity: water ? 0.05 : 0.25 });
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.pTime = pTime;
         sh.vertexShader = `varying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  pUv = uv;');
         sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${NILE_WATER_GLSL}\n${NILE_STREAM_GLSL}\n${sh.fragmentShader}`
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance = ${water ? `nileWater(pUv * 2.0 - 1.0, pTime, vec2(${FALL})) * 0.32` : 'nileStream(pUv, pTime) * 0.8'};
-          diffuseColor.rgb *= ${water ? '0.15' : '0.3'};`);
+          totalEmissiveRadiance = ${water ? `nileWater(pUv * 2.0 - 1.0, pTime, vec2(${FALL})) * 0.42` : 'nileStream(pUv, pTime) * 0.8'};
+          diffuseColor.rgb *= ${water ? '0.0' : '0.3'};`);
       };
     }
     mat.customProgramCacheKey = () => name!;
