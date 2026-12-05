@@ -228,7 +228,12 @@
 :root body.mobile.mobile .hud-card.tree > .tree-head {
   grid-row: 1; grid-column: 1; position: sticky; left: 0; top: 0; z-index: 3; justify-self: start; box-sizing: border-box;
   width: calc(100vw - 24px - var(--inset-l) - var(--inset-r)); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px;
-  padding: 10px 0 8px; background: linear-gradient(rgba(6, 9, 14, 0.85), rgba(6, 9, 14, 0));
+  padding: 10px 0 8px;
+}
+/* Its shade runs to both screen edges, over the tree's side padding too: cut at the padding, a band stood out (05/12). */
+:root body.mobile.mobile .hud-card.tree > .tree-head::before {
+  content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(-12px - var(--inset-l)); right: calc(-12px - var(--inset-r));
+  background: linear-gradient(rgba(6, 9, 14, 0.85), rgba(6, 9, 14, 0)); pointer-events: none;
 }
 :root body.mobile.mobile .tree-head > b { font: 700 20px var(--title); letter-spacing: 0.05em; color: var(--amber); text-transform: uppercase; }
 :root body.mobile.mobile .tree-head > span { order: 3; flex-basis: 100%; font: 500 13px/1.25 var(--ui); color: #d7dde3; }
