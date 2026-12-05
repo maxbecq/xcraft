@@ -34,8 +34,8 @@
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite lui-même, puis l'arrête)
  *
  * Il faut : les dépendances du dépôt (npm install, ou un lien vers le node_modules du dépôt principal dans un worktree),
- * ffmpeg dans le PATH, playwright ou playwright-core (pris dans le dépôt, sinon dans le runtime Codex déjà installé)
- * et un Chromium du cache ms-playwright (FILM_CHROMIUM=<exécutable> pour en imposer un). Rien n'est téléchargé.
+ * ffmpeg dans le PATH, playwright ou playwright-core (FILM_PLAYWRIGHT=<node_modules>, sinon le dépôt, sinon un runtime Codex)
+ * et un Chromium (FILM_CHROMIUM=<exécutable>, sinon le cache ms-playwright, sinon Google Chrome installé). Rien n'est téléchargé.
  * Toujours muet : Chromium sans son, vidéo sans piste audio.
  */
 import { spawn } from 'node:child_process';
@@ -81,24 +81,27 @@ const lap = () => ((Date.now() - t0) / 1000).toFixed(1) + ' s';
 
 // --- playwright, sans rien télécharger ---
 function loadPlaywright() {
-  const places = [ROOT + '/', join(homedir(), '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/')];
+  // FILM_PLAYWRIGHT=<dossier node_modules> en premier, puis le dépôt, puis chaque runtime Codex (le chemin change avec ses versions).
+  const codex = join(homedir(), '.cache/codex-runtimes');
+  const places = [process.env.FILM_PLAYWRIGHT, ROOT, ...(existsSync(codex) ? readdirSync(codex).map((d) => join(codex, d, 'dependencies/node/node_modules')) : [])].filter(Boolean);
   for (const where of places)
     for (const name of ['playwright', 'playwright-core']) {
       try {
-        return createRequire(where)(name);
+        return createRequire(join(where, '/'))(name);
       } catch {}
     }
-  throw new Error('Ni playwright ni playwright-core trouvés (dépôt, runtime Codex). Demander avant d\'installer quoi que ce soit.');
+  throw new Error(`Ni playwright ni playwright-core trouvés (${places.join(', ')}). FILM_PLAYWRIGHT=<node_modules> pour en indiquer un ; demander avant d'installer quoi que ce soit.`);
 }
-function chromiumPath() {
-  if (process.env.FILM_CHROMIUM) return process.env.FILM_CHROMIUM;
+/** Le navigateur : FILM_CHROMIUM, sinon le Chromium le plus récent du cache ms-playwright, sinon Google Chrome installé. */
+function browserOptions() {
+  if (process.env.FILM_CHROMIUM) return { executablePath: process.env.FILM_CHROMIUM };
   const cache = join(homedir(), 'Library/Caches/ms-playwright');
   const found = existsSync(cache) ? readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => +b.split('-')[1] - +a.split('-')[1]) : [];
   for (const d of found) {
     const exe = join(cache, d, 'chrome-mac/Chromium.app/Contents/MacOS/Chromium');
-    if (existsSync(exe)) return exe;
+    if (existsSync(exe)) return { executablePath: exe };
   }
-  return undefined; // celui de playwright, s'il est installé
+  return { channel: 'chrome' };
 }
 
 // --- le serveur de dev (window.xcraft n'existe qu'en dev) ---
@@ -151,7 +154,8 @@ function setupScene({ title, SPOTS }) {
   const layers = [...document.querySelectorAll('canvas')].filter((c) => c !== main && c.offsetWidth >= innerWidth * 0.9 && c.offsetHeight >= innerHeight * 0.9);
   const keep = [main, ...layers];
   for (const el of document.querySelectorAll('body *')) if (!keep.some((c) => el === c || el.contains(c)) && keep.some((c) => el.parentElement.contains(c))) el.style.visibility = 'hidden';
-  const shot = Object.assign(document.createElement('canvas'), { width: main.width, height: main.height });
+  // À la taille de la fenêtre : en qualité basse le dessin du jeu est plus petit, puis agrandi à l'écran comme ici.
+  const shot = Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight });
   const g = shot.getContext('2d');
   let label = '';
   // L'orbite : la caméra du jeu tourne autour de son point visé (le jeu, lui, garde ses 45°).
@@ -173,7 +177,7 @@ function setupScene({ title, SPOTS }) {
     say: (s) => (label = title ? s : ''),
     /** L'image juste dessinée, en JPEG base64 : lue dans la même tâche que le rendu (le tampon WebGL est encore là). */
     grab() {
-      g.drawImage(main, 0, 0);
+      g.drawImage(main, 0, 0, shot.width, shot.height);
       for (const c of layers) if (getComputedStyle(c).visibility !== 'hidden') g.drawImage(c, 0, 0, shot.width, shot.height);
       if (label) {
         g.font = '700 20px system-ui';
@@ -294,7 +298,7 @@ PLAN.lune = PLAN.nuit;
 // --- tournage ---
 const pw = loadPlaywright();
 const server = await devServer();
-const browser = await pw.chromium.launch({ executablePath: chromiumPath(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required'] });
+const browser = await pw.chromium.launch({ ...browserOptions(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required'] });
 const ffmpeg = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(fps), '-i', '-', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', out], { stdio: ['pipe', 'inherit', 'inherit'] });
 const ffDone = new Promise((ok, ko) => ffmpeg.on('exit', (c) => (c ? ko(new Error(`ffmpeg : code ${c}`)) : ok())));
 const keyframes = [];
