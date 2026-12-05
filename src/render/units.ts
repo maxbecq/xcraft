@@ -3496,8 +3496,9 @@ const THOR_STRIKE_MS = 120;
 const TICK_MS = 1000 / TICK_RATE;
 /** How long the hammer stays down after a blow, at a pace (see hammer). */
 const hold0 = (pace: unknown) => ((pace as number | undefined) ?? 1400) * 0.14;
-/** How far the shaft is slid towards its head in the fist (model units): carried near its middle, swung near its end. */
-const THOR_CARRY = 0.8;
+/** How far the shaft is slid towards its head in the fist (model units): carried nearer its foot (its tail then clears
+ * the cape: the user, 05/12), swung near its end. */
+const THOR_CARRY = 1.7;
 const THOR_SWING = 1.5;
 /** The left fist's place on the shaft, below the right one: at least, at most. */
 const THOR_BELOW = [0.28, 0.55];
@@ -3549,7 +3550,7 @@ function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3
 }
 /** The shaft's way at rest (level, head ahead), raised (head up over his right shoulder, across him) and struck (ahead, low, to his right). */
 const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
-const THOR_REST = thorTurn(0.2, 0.25, 1);
+const THOR_REST = thorTurn(0.2, 0.35, 1);
 const THOR_TOP = thorTurn(0, 1, 0.15);
 const THOR_UP = thorTurn(0, -0.3, -1);
 const THOR_DOWN = thorTurn(0, -0.3, 1);

@@ -1,9 +1,13 @@
 """Thor at the David canon, option B (05/12): Meshy 7.1 multi-image from the four views of the validated board
-(xcraft-revues/dieux/canon-david/thor/chatgpt-fiche-david: face, 3/4, profile v2, back), meshy-7 4K texture, remeshed.
+(xcraft-revues/dieux/canon-david/thor/chatgpt-fiche-david: face, 3/4, profile v2, back), Ultra geometry, meshy-7 4K
+texture, remeshed to 30 000 faces (thor-david-e2.glb: its helmet a round dome as the board's, where the first try's
+was a tall cone).
 Made ready for the game as the B3 Thor was (thor-norm.py, thor-capemask.py), in one pass:
 - 4.1 high as before, centred, feet on the ground, facing +z (glTF);
 - the base colour alone, 4096 px as Apollon's; the red cape repainted pure blue (models.ts teamSkin makes it the team's),
-  the hammer's pale blue edge kept out of the team mask, its dark steel brought to a neutral slate;
+  the hammer's blue edge a dark steel blue kept out of the team mask, its dark steel brought to a neutral slate;
+  skin and robe a warmer peach;
+- the helmet's T-shaped visor (painted a dark gold by Meshy) painted black, as on the board;
 - the hammer (head, gold ring, shaft) as its own node "marteau", which godrig binds whole to arm 1: Meshy's remesh
   leaves it in loose parts of its own, picked by where they lie (round the shaft's axis, or the head's block);
 - the cape marked `_cape` (1 on its texels) for the rig: none of it goes with the arms.
@@ -44,16 +48,45 @@ w, h = img.size
 px = np.array(img.pixels[:], dtype=np.float32).reshape(-1, 4)
 r, g, b = px[:, 0], px[:, 1], px[:, 2]
 edge = (b > 0.45) & (b > r + 0.12) & (b >= g)  # the hammer's pale blue edge: pale blue, but no team paint
-px[edge, 0], px[edge, 1] = 0.86 * b[edge], 0.92 * b[edge]
+px[edge, 0], px[edge, 1], px[edge, 2] = 0.47 * b[edge], 0.51 * b[edge], 0.55 * b[edge]
 navy = (np.maximum(np.maximum(r, g), b) < 0.4) & (b > r) & (b > g)  # dark steel read as team paint: a neutral slate
 m = (r[navy] + g[navy] + b[navy]) / 3
 px[navy, 0], px[navy, 1], px[navy, 2] = m, m, m * 1.04
+# Skin and robe a warmer peach (the board's), as the game's light whitens them: the pale warm texels, not the gold.
+warm = (r > 0.6) & (b > 0.4) & (r >= g) & (g >= b) & (r - b < 0.45)
+px[warm, 0] *= 0.97; px[warm, 1] *= 0.86; px[warm, 2] *= 0.72
 red = (r > 0.12) & (r > 1.7 * g) & (r > 1.7 * b)
 k = r[red] + 0.3 * g[red]
 px[red, 0], px[red, 1], px[red, 2] = 0.12 * k, 0.22 * k, k
+# The visor: the front faces of the helmet whose texels are a darker gold than its shell, painted black.
+me = o.data
+uv = me.uv_layers.active.data
+pix = px.reshape(h, w, 4)
+hx = float(np.median([v.co.x for v in me.vertices if v.co.z > 3.5 and v.co.x > -0.5]))
+visor = 0
+for poly in me.polygons:
+    c = poly.center
+    if not (abs(c.x - hx) < 0.2 and 3.3 < c.z < 3.85 and c.y < 0 and poly.normal.y < -0.2): continue
+    T = np.array([uv[li].uv[:] for li in poly.loop_indices]) * [w, h]
+    (x0, y0), (x1, y1) = np.floor(T.min(0)).astype(int).clip(0), np.ceil(T.max(0)).astype(int)
+    patch = pix[y0:y1 + 1, x0:x1 + 1, :3].reshape(-1, 3)
+    if not len(patch): continue
+    m = patch.mean(0)
+    if not (m.max() < 0.82 and m[0] > m[2] + 0.2): continue
+    visor += 1
+    ys, xs = np.mgrid[y0:y1 + 1, x0:x1 + 1]
+    for k in range(1, len(T) - 1):  # the face's UV triangles, a little grown so no gold seam is left between them
+        a, b_, c_ = T[0], T[k], T[k + 1]
+        d = (b_[1] - c_[1]) * (a[0] - c_[0]) + (c_[0] - b_[0]) * (a[1] - c_[1])
+        if abs(d) < 1e-9: continue
+        l1 = ((b_[1] - c_[1]) * (xs + 0.5 - c_[0]) + (c_[0] - b_[0]) * (ys + 0.5 - c_[1])) / d
+        l2 = ((c_[1] - a[1]) * (xs + 0.5 - c_[0]) + (a[0] - c_[0]) * (ys + 0.5 - c_[1])) / d
+        inside = (l1 >= -0.05) & (l2 >= -0.05) & (1 - l1 - l2 >= -0.05)
+        pix[ys[inside], xs[inside], :3] = 0.03
+print("visor faces", visor)
 img.pixels = px.ravel().tolist()
 img.pack()
-print("edge", int(edge.sum()), "navy", int(navy.sum()), "cape texels", int(red.sum()), "of", w * h)
+print("warm", int(warm.sum()), "edge", int(edge.sum()), "navy", int(navy.sum()), "cape texels", int(red.sum()), "of", w * h)
 mat.name = "meshy"
 
 # The cape, for the rig: its vertices on blue texels.
@@ -72,12 +105,15 @@ print("cape vertices", int(cape.sum()), "of", len(me.vertices))
 feet = [v.co for v in me.vertices if v.co.z < 0.12 and abs(v.co.x) < 0.75 and cape[v.index] < 0.5]
 dy = (min(p.y for p in feet) + max(p.y for p in feet)) / 2
 
-# The hammer: Blender frame (z up, front -y), in his right hand (-x). Its shaft (a little tilted out, read off the
-# normalised model: x -0.59 at the ground, -0.81 at the ring at 3.15; y -0.5) its gold ring at 3.0-3.2 and the head's block above 3.2. Face by
+# The hammer: Blender frame (z up, front -y), in his right hand (-x). Its shaft (tilted out and forward, read off the
+# normalised model: (-0.60, 0.25) at the ground, (-0.93, -0.35) under the ring at 3.0), its gold ring at 3.0-3.15 and
+# the head's block above 3.15. Face by
 # face (Meshy's loose parts mix the shaft with the fingers round it): the dark ones round the shaft's axis, and all
 # within the head's block, are the hammer; the fist's pale fingers stay with the body.
-def shaft_x(z): return -0.59 - 0.07 * z
-HEAD_Z, HEAD_X, HEAD_Y = 3.2, (-1.35, -0.4), (-1.0, -0.05)
+def shaft_x(z): return -0.60 - 0.11 * z
+def shaft_y(z): return 0.25 - 0.20 * z
+def off(p): return Vector((p.x - shaft_x(p.z), p.y - shaft_y(p.z))).length
+HEAD_Z, HEAD_X, HEAD_Y = 3.15, (-1.5, -0.62), (-1.0, 0.06)
 uv = me.uv_layers.active.data
 sel, drop, dark_uv = [], [], None
 for poly in me.polygons:
@@ -86,12 +122,12 @@ for poly in me.polygons:
     lum = rgb.mean()
     ivory = lum > 0.55 and rgb[0] >= rgb[2] and rgb.max() - rgb.min() < 0.2  # skin, tunic (not the gold, nor the pale blue edge)
     ps = [me.vertices[i].co for i in poly.vertices]
-    on_shaft = all(Vector((p.x - shaft_x(p.z), p.y + 0.5)).length < (0.24 if p.z > 0.3 else 0.1) for p in ps) and lum < 0.3
+    on_shaft = all(off(p) < (0.24 if p.z > 0.3 else 0.1) for p in ps) and lum < 0.3
     in_head = all(p.z > HEAD_Z and HEAD_X[0] < p.x < HEAD_X[1] and HEAD_Y[0] < p.y < HEAD_Y[1] for p in ps) and not ivory
-    ring = all(Vector((p.x - shaft_x(p.z), p.y + 0.5)).length < 0.2 and 2.95 < p.z < 3.3 for p in ps) and not ivory
+    ring = all(off(p) < 0.2 and 2.9 < p.z < 3.25 for p in ps) and not ivory
     sel.append(bool(on_shaft or in_head or ring))
     # What is left of the shaft's foot in the body (pale faces by the boot): dropped, or it stays on the ground.
-    drop.append(not sel[-1] and all(Vector((p.x - shaft_x(p.z), p.y + 0.5)).length < 0.1 and p.z < 0.35 for p in ps))
+    drop.append(not sel[-1] and all(off(p) < 0.1 and p.z < 0.35 for p in ps))
     if on_shaft and dark_uv is None and 0.5 < ps[0].z < 1.5: dark_uv = u.copy()
 print("hammer faces", sum(sel))
 # Two copies, each with the other's faces deleted (then their loose vertices).
@@ -110,10 +146,10 @@ print("dropped", sum(drop))
 bm = bmesh.new(); bm.from_mesh(hm.data)
 # From the shaft's own middle just below and above the fist (the axis above is only a guess, a little off).
 def middle(lo, hi):
-    ps = [v.co for v in bm.verts if lo < v.co.z < hi and (Vector((v.co.x - shaft_x(v.co.z), v.co.y + 0.5))).length < 0.15]
+    ps = [v.co for v in bm.verts if lo < v.co.z < hi and off(v.co) < 0.15]
     return sum(ps, Vector()) / len(ps)
 bm.verts.ensure_lookup_table()
-a, b = middle(1.7, 1.9), middle(2.55, 2.75)
+a, b = middle(1.75, 1.95), middle(2.5, 2.7)
 R = 0.055
 made = bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=R, radius2=R, depth=(b - a).length,
                              matrix=Matrix.Translation((a + b) / 2) @ (b - a).to_track_quat('Z', 'Y').to_matrix().to_4x4())
