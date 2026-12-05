@@ -340,13 +340,21 @@ export class Input {
     return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.weapon(e) || this.world.abilitiesFor(e).length > 0);
   }
 
+  /**
+   * What a click with the option `army` gathers: our fighters, not the gods (the user, 05/12): a click on a god picks
+   * it alone, always, and a click on a soldier never brings a god into the army.
+   */
+  private soldier(e: Entity): boolean {
+    return this.fighter(e) && !god(e);
+  }
+
   /** A click on `hit`: it alone, or all of its kind on screen (Ctrl/Cmd, or a second click); Shift adds or takes out.
    * Option `army` (the user's choice of 2026-11-24): a click on one of our fighters picks the whole army on screen (as
    * Ctrl does for a kind); a second click on it, that one alone. */
   private pick(hit: Entity, ctrl: boolean, shift: boolean): void {
     const now = performance.now();
     this.picks++;
-    if (this.army && !ctrl && !shift && this.fighter(hit)) {
+    if (this.army && !ctrl && !shift && this.soldier(hit)) {
       this.lastClick = this.armyPick(hit, this.lastClick, now);
       return;
     }
@@ -512,7 +520,7 @@ export class Input {
     }
     // A tap on one of ours counts as a click for the interface that follows them (hud-alt.ts: its panel back).
     if (target && target.owner === this.player) this.picks++;
-    if (target && this.army && this.fighter(target)) {
+    if (target && this.army && this.soldier(target)) {
       this.pickedAt = now;
       this.lastTap = this.armyPick(target, this.lastTap, now);
       return;
@@ -542,7 +550,7 @@ export class Input {
     const again = last.type === `#${hit.id}` && now - last.time < DOUBLE_TAP_MS;
     this.selected.clear();
     if (again) this.selected.add(hit.id);
-    else for (const e of this.world.entities.values()) if (this.fighter(e) && this.onScreen(e)) this.selected.add(e.id);
+    else for (const e of this.world.entities.values()) if (this.soldier(e) && this.onScreen(e)) this.selected.add(e.id);
     return { time: again ? 0 : now, type: `#${hit.id}` };
   }
 

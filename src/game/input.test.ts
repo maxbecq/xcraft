@@ -239,3 +239,31 @@ describe('the catch box of a rigged unit whose skeleton is detached (QA 0.9.225,
     expect(c.z).toBeCloseTo(28);
   });
 });
+
+describe('a click with the option army, round the gods (the user, 05/12)', () => {
+  const thor = { id: 1, type: 'thor', owner: 0, def: { kind: 'unit', unique: true, faction: 'dieux' } } as unknown as Entity;
+  const nain = { id: 2, type: 'nain', owner: 0, def: { kind: 'unit', faction: 'dieux' } } as unknown as Entity;
+  const nain2 = { id: 3, type: 'nain', owner: 0, def: { kind: 'unit', faction: 'dieux' } } as unknown as Entity;
+  const clicking = () =>
+    bare({
+      player: 0,
+      army: true,
+      picks: 0,
+      selected: new Set<number>(),
+      lastClick: { time: 0, type: '' },
+      world: { entities: new Map([[1, thor], [2, nain], [3, nain2]]), weapon: () => ({}), abilitiesFor: () => [] },
+      onScreen: () => true,
+    });
+
+  it('a click on a god picks it alone', () => {
+    const input = clicking();
+    input.pick(thor, false, false);
+    expect([...input.selected]).toEqual([1]);
+  });
+
+  it('a click on a soldier picks the army on screen, without the god', () => {
+    const input = clicking();
+    input.pick(nain, false, false);
+    expect([...input.selected].sort()).toEqual([2, 3]);
+  });
+});
