@@ -3,7 +3,7 @@ the game's roles (idle, walk, attack, die), the shot (Archery Shot 1, the bow in
 so the bow is in his right fist as on the ChatGPT views, and the v4 golden bow (material 'arc') bound whole to that
 hand. The red cape turned to the team colour as tools/meshy/teamred.py does (not run after: Blender's reimport loses
 the bow bound to the bone).
-Usage: blender -b --factory-startup -P apollonpack.py -- clips.glb walk.glb bow_from.glb out.glb [texture_px]
+Usage: blender -b --factory-startup -P apollonpack.py -- clips.glb walk.glb bow_from.glb out.glb [texture_px [shot.glb]]
   clips.glb: the rig with Idle, Archery_Shot_1, dying_backwards (meshy_animate, actions 0, 225, 189)
   walk.glb: the rig's free walk; bow_from.glb: a model whose 'arc' object is the bow, standing upright (the v4 apollon-meshy.glb)
 """
@@ -16,6 +16,7 @@ from mathutils import Matrix, Quaternion, Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 clips, walk, bow_from, dst = args[:4]
 tex_px = int(args[4]) if len(args) > 4 else 2048
+shot_from = args[5] if len(args) > 5 else None  # another shot clip from the same rig (Archery_Shot_3, action 227)
 BOW_MODEL_HEIGHT = 3.5  # the v4 model the bow comes from, feet at 0
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -28,6 +29,13 @@ for a in list(bpy.data.actions):
     name = next((r for k, r in roles.items() if a.name.startswith(k)), None)
     if name: a.name = name
     else: bpy.data.actions.remove(a)
+
+if shot_from:
+    bpy.data.actions.remove(bpy.data.actions["shot"])
+    before, objs = set(bpy.data.actions), set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=shot_from)
+    for a in set(bpy.data.actions) - before: a.name = "shot"
+    for o in set(bpy.data.objects) - objs: bpy.data.objects.remove(o, do_unlink=True)
 
 # the walk, from the same rig
 before, objs = set(bpy.data.actions), set(bpy.data.objects)
