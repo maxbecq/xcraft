@@ -3,7 +3,7 @@ import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, soars } from '../sim/world';
 import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
-import { type Catch, godFirst, inEllipse, pickAt, ringRect } from './pick';
+import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
 import { silhouetted } from '../render/xray';
 import { idleWorker } from './ergo';
@@ -17,8 +17,11 @@ const PICK_MIN_PX = 34;
 /** Flesh round a rigged character's bones, in world units: its posed skeleton is what is measured. */
 const BONE_PAD = 0.14;
 const DOUBLE_TAP_MS = 350;
-/** A god's catch zone on the ground, as a share of its selection circle's radius: its feet, its trunk. */
+/** A god's catch zone on the ground, as a share of its selection circle's radius: its feet, its trunk (UnitDef.pickFeet
+ * for one god apart). */
 const GOD_FEET = 0.6;
+/** That zone is never narrower on screen than this, however far the camera (selection study R8, 05/12). */
+const GOD_MIN_PX = 48;
 const scratch = new Box3();
 
 export interface InputHooks {
@@ -257,7 +260,8 @@ export class Input {
         hold(canvas, e.pointerId);
         // A click on something selects it at once, on the press (ring, portrait and card in this very frame); a drag
         // that follows turns into a box, which replaces it on release. Shift (add or take out) waits for the release.
-        const hit = e.shiftKey ? undefined : this.entityAt(e.clientX, e.clientY);
+        // Alt (Option): through the gods and the buildings, the plain unit nearest the cursor (selection study R4).
+        const hit = e.shiftKey ? undefined : this.entityAt(e.clientX, e.clientY, false, false, e.altKey);
         this.pressPicked = !!hit;
         if (hit) this.pick(hit, e.ctrlKey || e.metaKey, false);
       } else if (e.button === 2 && ground) {
@@ -271,6 +275,7 @@ export class Input {
       this.touchy = e.pointerType === 'touch';
       if (this.touchy) this.touchAt = { x: e.clientX, y: e.clientY };
       if (e.pointerType === 'touch') return this.touchMove(e);
+      this.altHeld = e.altKey;
       this.hoverCursor(e.clientX, e.clientY);
       if (this.grab) {
         this.hooks.pan(e.clientX - this.grab.x, e.clientY - this.grab.y);
@@ -302,13 +307,25 @@ export class Input {
       this.box.hidden = true;
       const click = r.w < DRAG_PX && r.h < DRAG_PX;
       if (click && this.pressPicked) return; // already picked on the press
-      const hit = click ? this.entityAt(e.clientX, e.clientY) : undefined;
+      const hit = click ? this.entityAt(e.clientX, e.clientY, false, false, e.altKey) : undefined;
       if (hit) return this.pick(hit, e.ctrlKey || e.metaKey, e.shiftKey);
       if (!e.shiftKey) this.selected.clear();
-      if (!click) for (const id of this.inBox(r)) this.selected.add(id);
+      // Alt (Option): a box without the gods (selection study R6).
+      if (!click) for (const id of this.inBox(r, !e.altKey)) this.selected.add(id);
     });
     window.addEventListener('keydown', (e) => this.groupKey(e));
+    // Alt pressed or let go with the mouse still: the hover follows at once (a click with it goes through the gods).
+    const alt = (e: KeyboardEvent) => {
+      if (e.key !== 'Alt' || this.altHeld === (e.type === 'keydown')) return;
+      this.altHeld = e.type === 'keydown';
+      this.hoverCursor(this.hoverAt.x, this.hoverAt.y);
+    };
+    window.addEventListener('keydown', alt);
+    window.addEventListener('keyup', alt);
   }
+
+  /** Alt (Option) is held: a click goes through the gods and buildings (see entityAt `through`). */
+  private altHeld = false;
 
   // ---------------------------------------------------------------- touch
 
@@ -723,7 +740,7 @@ export class Input {
   /** Direction the map is scrolling at the screen's edge ('n', 'se'…), or '' (set each frame by the game loop). */
   scrollEdge = '';
   private lastHoverPick = 0;
-  /** What lies under the mouse, as last picked (at most once a frame). */
+  /** What a left click there would pick (its ring shows), as last picked (at most once a frame). */
   hovered: Entity | undefined;
   private hoverColor = '';
   private orderedAt = -Infinity;
@@ -744,9 +761,13 @@ export class Input {
     const pick = () => {
       this.hoverQueued = false;
       this.lastHoverPick = performance.now();
-      // With ours selected, the cursor shows what an order would take (a god by its whole figure).
-      const e = this.dragStart || this.grab ? undefined : this.entityAt(this.hoverAt.x, this.hoverAt.y, false, this.own().length > 0);
-      this.hovered = e;
+      // The ring shows what a left click takes (a god by its feet, with Alt the unit through it); with ours selected, the
+      // cursor's colour shows what an order would take, a god by its whole figure (selection study R1, 05/12).
+      const { x, y } = this.hoverAt;
+      const busy = !!(this.dragStart || this.grab);
+      const hits = busy || this.altHeld ? [] : this.rayHits(x, y);
+      this.hovered = busy ? undefined : this.altHeld ? this.entityAt(x, y, false, false, true) : this.pickFrom(x, y, hits, false, false);
+      const e = busy || this.altHeld || !this.own().length ? this.hovered : this.pickFrom(x, y, hits, false, true);
       // Ours green, an enemy's red, a neutral's yellow, an ally's cyan, or the colour-blind palette's (access.ts).
       const color = !e ? '' : css(palette()[roleOf(e.owner, this.player, (a, b) => this.world.hostile(a, b))]);
       if (color === this.hoverColor) return;
@@ -816,9 +837,16 @@ export class Input {
    * generously): see nearestCatch. Only then the building the ray hits, else the closest resource's middle.
    * `aim`: for an order on a target, a god is taken by its whole figure, not by its feet only (see pickAt).
    */
-  private entityAt(x: number, y: number, harvest = false, aim = false): Entity | undefined {
+  private entityAt(x: number, y: number, harvest = false, aim = false, through = false): Entity | undefined {
+    // `through` (Alt): no ray, no god, no building: the plain unit whose catch zone holds the cursor (selection study R4).
+    if (through) return this.caughtAt(x, y, undefined, 'unit', false);
+    return this.pickFrom(x, y, this.rayHits(x, y), harvest, aim);
+  }
+
+  /** What the ray under the cursor meets, nearest first (`feet`: a god's box met with the cursor on its feet). */
+  private rayHits(x: number, y: number): { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[] {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
-    const hits: { e: Entity; seen: boolean; xray: boolean; proxy: boolean }[] = [];
+    const hits: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[] = [];
     for (const hit of this.raycaster.intersectObjects(this.hooks.roots(), true)) {
       // Scaffolding, selection rings and light pools are see-through for clicks, and so is all within a group marked so
       // (a well's sparks, inside its effects group).
@@ -828,10 +856,16 @@ export class Input {
       const e = this.world.entities.get(o.userData.id);
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
-      // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it.
-      if (hit.object.userData.proxy && !aim && !inEllipse(x, y, this.godZone(e))) continue;
-      hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy: !!hit.object.userData.proxy });
+      const proxy = !!hit.object.userData.proxy;
+      hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy, feet: !proxy || inEllipse(x, y, this.godZone(e)) });
     }
+    return hits;
+  }
+
+  /** What a click picks among the ray's `hits` (see entityAt). */
+  private pickFrom(x: number, y: number, all: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[], harvest: boolean, aim: boolean): Entity | undefined {
+    // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it.
+    const hits = aim ? all : all.filter((h) => h.feet);
     const occupant = this.wellOccupants();
     // No resource caught off its stones (a well's veins and glow, the ground round a field): see caughtAt.
     const zone = (only?: 'unit' | 'resource') => () => this.caughtAt(x, y, occupant, only);
@@ -851,8 +885,9 @@ export class Input {
     return (well) => (well.type === 'puits' ? on.get(well.ty * this.map.width + well.tx) : undefined);
   }
 
-  /** The unit or resource (`only`: of that kind only) whose catch zone holds the point (see nearestCatch). */
-  private caughtAt(x: number, y: number, occupant: (well: Entity) => Entity | undefined = () => undefined, only?: 'unit' | 'resource'): Entity | undefined {
+  /** The unit or resource (`only`: of that kind only; `gods` false: no god) whose catch zone holds the point (see
+   * nearestCatch, godOrNearer). */
+  private caughtAt(x: number, y: number, occupant: (well: Entity) => Entity | undefined = () => undefined, only?: 'unit' | 'resource', gods = true): Entity | undefined {
     const roots = new Map<number, Object3D>();
     for (const r of this.hooks.roots()) roots.set(r.userData.id, r);
     const catches: Catch[] = [];
@@ -879,6 +914,7 @@ export class Input {
         continue;
       }
       if (god(e)) {
+        if (!gods) continue;
         const r = this.godZone(e);
         if (inEllipse(x, y, r)) catches.push({ e, r, margin: 0, min: 0 });
         continue;
@@ -886,7 +922,7 @@ export class Input {
       const r = box ? this.rectOf(box) : { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
-    return godFirst(x, y, catches, god);
+    return godOrNearer(x, y, catches, god);
   }
 
   /**
@@ -904,7 +940,8 @@ export class Input {
       v.set(px, py, pz).project(camera);
       return { x: ((v.x + 1) / 2) * window.innerWidth, y: ((1 - v.y) / 2) * window.innerHeight };
     };
-    return ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z, GOD_FEET * ringRadius(e));
+    const feet = (e.def as UnitDef).pickFeet ?? GOD_FEET;
+    return atLeast(ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z, feet * ringRadius(e)), GOD_MIN_PX);
   }
 
   /** The world box an entity's drawn model fills (rings, halos and other see-through parts left out), or null. */
@@ -955,10 +992,12 @@ export class Input {
   /**
    * Ours inside a dragged box: every unit, workers with soldiers (équilibreur 24/11: a mixed box picked only one kind).
    * A box with no unit at all picks our buildings. A spectator's box takes any side's, as their click does (not neutrals).
+   * `gods` false (Alt): the gods left out (selection study R6, 05/12).
    */
-  private inBox(r: { x: number; y: number; w: number; h: number }): number[] {
+  private inBox(r: { x: number; y: number; w: number; h: number }, gods = true): number[] {
     const inside = [...this.world.entities.values()].filter((e) => {
       if ((this.spectator ? e.owner < 0 : e.owner !== this.player) || e.inside || (e.def.kind !== 'unit' && e.def.kind !== 'building')) return false;
+      if (!gods && god(e)) return false;
       // A god (Dieux) is taken by a box over the middle of its selection circle, as any unit by its feet, never by one
       // over its upper body only (the user, 04/12): a box round a building behind it must not take it.
       const lifts = e.def.kind === 'unit' && !god(e) && (e.def as UnitDef).radius >= 1 ? [0.4, 1.5, 3] : [0.4];

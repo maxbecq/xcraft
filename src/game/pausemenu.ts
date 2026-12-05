@@ -20,6 +20,7 @@ export const PAUSE_HTML = `<div class="pause-box">
 <button data-p="quit">Quitter la partie</button>
 <div class="help" hidden><h3>Contrôles</h3>
 Clic gauche / rectangle : sélectionner (<kbd>Maj</kbd> pour ajouter) · double-clic ou <kbd>Ctrl</kbd>+clic : tout ce type à l'écran<br>
+<kbd>Alt</kbd> (<kbd>⌥</kbd>)+clic : l'unité sous le curseur, à travers un dieu ou un bâtiment · <kbd>Alt</kbd>+rectangle : sans les dieux · <kbd>F4</kbd> : dieu suivant (×2 : centrer)<br>
 Clic droit : déplacer, récolter, attaquer, point de ralliement<br>
 <kbd>A</kbd> puis clic : attaquer / attaque-déplacement<br>
 <kbd>S</kbd> stop · <kbd>H</kbd> maintenir la position · <kbd>P</kbd> puis clic : patrouille · <kbd>Y</kbd> puis clic : point de ralliement (bâtiment) · <kbd>B</kbd> construire (serf) · <kbd>Échap</kbd> annuler<br>

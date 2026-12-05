@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity } from '../sim/world';
-import { type Catch, godFirst, inEllipse, nearestCatch, pickAt, ringRect } from './pick';
+import { type Catch, atLeast, godOrNearer, inEllipse, nearestCatch, pickAt, ringRect } from './pick';
 
 const thing = (id: number, kind: 'unit' | 'resource' | 'building') => ({ id, def: { kind } }) as unknown as Entity;
 const unit = (e: Entity, x0: number, y0: number, x1: number, y1: number): Catch => ({ e, r: { x0, y0, x1, y1 }, margin: 10, min: 34 });
@@ -166,13 +166,26 @@ describe("a god's catch zone: the box round its circle on the ground, not its up
   const nain = thing(41, 'unit');
 
   it("a click between Thor's feet picks Thor, the Nains a tile before him only caught round the cursor (05/12)", () => {
-    const caught = () => nain;
-    expect(pickAt([{ e: thor, seen: true, proxy: true }, { e: thor, seen: true, proxy: true }], caught, none, undefined, caught)).toBe(thor);
-    // Off the ray, Thor's feet zone holding the cursor beats a Nain's margin, even one nearer the cursor.
+    // The catch zones decide once the ray meets only his box: whatever godOrNearer gives.
+    const thors = () => thor;
+    expect(pickAt([{ e: thor, seen: true, proxy: true }, { e: thor, seen: true, proxy: true }], thors, none, undefined, thors)).toBe(thor);
+    // Thor's feet 40×20 px round (100, 100), a Nain 10×18 px standing just before them.
     const isGod = (e: Entity) => e === thor;
     const zones = [{ e: thor, r: { x0: 80, y0: 90, x1: 120, y1: 110 }, margin: 0, min: 0 }, unit(nain, 95, 112, 105, 130)];
-    expect(godFirst(100, 108, zones, isGod)).toBe(thor);
-    expect(godFirst(100, 125, zones, isGod)).toBe(nain);
+    expect(godOrNearer(100, 104, zones, isGod)).toBe(thor); // 4 px from his feet' middle, 17 from the Nain's
+    expect(godOrNearer(100, 125, zones, isGod)).toBe(nain); // off his feet
+  });
+
+  it('in his feet, a unit whose middle is nearer the cursor than theirs wins (selection study R3, 05/12)', () => {
+    const isGod = (e: Entity) => e === thor;
+    // A wide god's feet, 80×40 px round (100, 100); a Nain at their edge, its middle at (140, 112).
+    const zones = [{ e: thor, r: { x0: 60, y0: 80, x1: 140, y1: 120 }, margin: 0, min: 0 }, unit(nain, 135, 103, 145, 121)];
+    expect(godOrNearer(132, 110, zones, isGod)).toBe(nain); // 8 px from the Nain's middle, 33 from his feet'
+    expect(godOrNearer(110, 104, zones, isGod)).toBe(thor); // out of the Nain's catch (its margin starts at 125)
+    expect(godOrNearer(132, 110, zones.slice(0, 1), isGod)).toBe(thor);
+    expect(godOrNearer(140, 112, zones.slice(1), isGod)).toBe(nain);
+    // And so the ray, meeting his box alone: the zones' choice.
+    expect(pickAt([{ e: thor, seen: true, proxy: true }, { e: thor, seen: true, proxy: true }], none, none, undefined, () => nain)).toBe(nain);
   });
 
   it('a click on a Nain picks the Nain, before Thor or within his box', () => {
@@ -186,5 +199,18 @@ describe("a god's catch zone: the box round its circle on the ground, not its up
 
   it('a click on the feet of a god alone picks the god', () => {
     expect(pickAt([{ e: gaia, seen: true, proxy: true }, { e: gaia, seen: true, proxy: true }], none, none, undefined, none)).toBe(gaia);
+  });
+});
+
+describe("a god's feet far from the camera (selection study R8, 05/12)", () => {
+  it('never narrower than the given width, grown round its middle, its height in step', () => {
+    expect(atLeast({ x0: 90, y0: 95, x1: 110, y1: 105 }, 48)).toEqual({ x0: 76, y0: 88, x1: 124, y1: 112 });
+  });
+
+  it('a wide enough one, or an empty one, as it is', () => {
+    const wide = { x0: 0, y0: 0, x1: 60, y1: 30 };
+    expect(atLeast(wide, 48)).toBe(wide);
+    const none = { x0: 5, y0: 5, x1: 5, y1: 5 };
+    expect(atLeast(none, 48)).toBe(none);
   });
 });

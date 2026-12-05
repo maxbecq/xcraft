@@ -131,6 +131,9 @@ export interface UnitDef {
   trains?: string[];
   /** One per player at most, queued ones included (the gods). */
   unique?: boolean;
+  /** A god's catch zone for a click, as a share of its selection circle's radius (game/input.ts GOD_FEET, 0.6 by
+   * default): wider for a god whose feet stand apart, narrower for a slim one (selection study R2, 05/12). Interface only. */
+  pickFeet?: number;
   /** Places buildings (Gaïa); by default only workers do. */
   builder?: boolean;
   /** Dieux (notice): the only buildings this unit raises, when not all its side's (Thor the Temple, Osiris the Fontaine). */

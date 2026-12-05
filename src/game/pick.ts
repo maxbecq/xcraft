@@ -30,14 +30,40 @@ export function inEllipse(x: number, y: number, r: Catch['r']): boolean {
 }
 
 /**
+ * A box at least `w` px across, grown round its middle as it is drawn (its height in step): a god's feet stay a target
+ * however far the camera (selection study R8, 05/12), as a unit's catch never gets smaller than PICK_MIN_PX.
+ */
+export function atLeast(r: Catch['r'], w: number): Catch['r'] {
+  const hx = (r.x1 - r.x0) / 2;
+  const hy = (r.y1 - r.y0) / 2;
+  if (hx <= 0 || 2 * hx >= w) return r;
+  const k = w / (2 * hx);
+  const [cx, cy] = [r.x0 + hx, r.y0 + hy];
+  return { x0: cx - hx * k, y0: cy - hy * k, x1: cx + hx * k, y1: cy + hy * k };
+}
+
+const middle = (r: Catch['r'], x: number, y: number) => Math.hypot(x - (r.x0 + r.x1) / 2, y - (r.y0 + r.y1) / 2);
+
+/**
+ * As nearestCatch, a god's zone (its feet, `god`) weighed against the other units the cursor catches: one of them wins
+ * only when its middle is nearer the cursor than the middle of the god's feet, as OpenRA and 0 A.D. rank a click
+ * (selection study R3, the user, 05/12). A click between Thor's feet stays his; an Esprit at the edge of Gaïa's circle,
+ * clicked on, is the Esprit.
+ */
+export function godOrNearer(x: number, y: number, catches: Catch[], god: (e: Entity) => boolean): Entity | undefined {
+  const gods = catches.filter((c) => god(c.e));
+  const others = catches.filter((c) => !god(c.e));
+  const g = nearestCatch(x, y, gods);
+  const u = nearestCatch(x, y, others);
+  if (!g || !u) return g ?? u;
+  const at = (e: Entity, of: Catch[]) => middle(of.find((c) => c.e === e)!.r, x, y);
+  return at(u, others) < at(g, gods) ? u : g;
+}
+
+/**
  * The thing whose catch zone holds (x, y): the one whose outline is nearest the cursor (0 inside it), so a click on a
  * field's own box beats a unit that only reaches it by its margin; inside several outlines, the nearest middle.
  */
-/** As nearestCatch, a god's zone (its feet, `god`) first: a unit only caught by its margin never wins over it (05/12). */
-export function godFirst(x: number, y: number, catches: Catch[], god: (e: Entity) => boolean): Entity | undefined {
-  return nearestCatch(x, y, catches.filter((c) => god(c.e))) ?? nearestCatch(x, y, catches.filter((c) => !god(c.e)));
-}
-
 export function nearestCatch(x: number, y: number, catches: Catch[]): Entity | undefined {
   let best: Entity | undefined;
   let bestD = Infinity;
@@ -68,7 +94,8 @@ export function nearestCatch(x: number, y: number, catches: Catch[]): Entity | u
  * first, whatever unit stands behind it, and between a field's geodes takes the resource before any unit's zone.
  * A god is met by an unseen box round its figure (`proxy`): any other unit or building whose very model the ray meets,
  * before or behind that box, wins over it (the user, 04/12: the Esprits standing in Gaïa's circle). A unit only caught
- * round the cursor never does (05/12: a click between Thor's feet took a Nain standing just before him). An order on a target (`aim`: a right click, a spell, a
+ * round the cursor wins when its middle is nearer the cursor than the god's feet (`unit`, see godOrNearer; selection
+ * study R3, 05/12): a click between Thor's feet stays his. An order on a target (`aim`: a right click, a spell, a
  * tap that orders) takes a god by its whole figure again (QA 0.9.225, M2): only a unit whose own model the ray meets
  * inside its box, before the ray leaves it, wins over it.
  */
@@ -92,7 +119,8 @@ export function pickAt(
   }
   if (hits[i].proxy) {
     const other = hits.slice(i + 1).find(({ e, seen, proxy }) => e !== first && !proxy && (e.def.kind === 'building' || (e.def.kind === 'unit' && seen)));
-    return other?.e ?? first;
+    // No other model met: the catch zones decide (godOrNearer), a unit nearer the cursor than the god's feet wins.
+    return other?.e ?? unit() ?? first;
   }
   if (first.def.kind !== 'building') return first;
   return hits.slice(i + 1).find(({ e, seen, xray }) => e.def.kind === 'unit' && seen && xray)?.e ?? first;

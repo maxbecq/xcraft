@@ -3,7 +3,7 @@ import { type BuildingDef, DEFS, HQ_TYPES } from '../data';
 import { FP } from '../sim/fixed';
 import { createMatch } from '../sim/setup';
 import type { Entity } from '../sim/world';
-import { ALERTS_KEPT, AlertLog, Cycler, cycleList, idleWorker, reachOf, subgroups, whyNot } from './ergo';
+import { ALERTS_KEPT, AlertLog, Cycler, cycleList, godList, idleWorker, reachOf, subgroups, whyNot } from './ergo';
 
 const fake = (id: number) => ({ id }) as Entity;
 
@@ -27,6 +27,25 @@ describe('Backspace: bases and production buildings in turn', () => {
     expect(list[0].id).toBe(hq.id);
     expect(list.map((e) => e.id)).toContain(caserne.id);
     expect(list.every((e) => e.owner === 0)).toBe(true);
+  });
+});
+
+describe('F4: our gods in turn (selection study R7, 05/12)', () => {
+  it("ours alive, in the bar's order: Gaïa, then the pantheon", () => {
+    const w = createMatch(['dieux', 'dieux']);
+    const at = [...w.entities.values()].find((e) => e.owner === 0)!;
+    const thor = w.spawn('thor', 0, at.x + 6 * FP, at.y);
+    const odin = w.spawn('odin', 0, at.x + 8 * FP, at.y);
+    w.spawn('thor', 1, at.x + 10 * FP, at.y);
+    const list = godList(w, 0);
+    const types = list.map((e) => e.type);
+    expect(types.indexOf('thor')).toBeLessThan(types.indexOf('odin'));
+    if (types.includes('gaia')) expect(types[0]).toBe('gaia');
+    expect(list.every((e) => e.owner === 0)).toBe(true);
+    expect(list.map((e) => e.id)).toEqual(expect.arrayContaining([thor.id, odin.id]));
+    expect(list.some((e) => e.type === 'nain' || e.type === 'esprit')).toBe(false);
+    thor.hp = 0;
+    expect(godList(w, 0).map((e) => e.id)).not.toContain(thor.id);
   });
 });
 

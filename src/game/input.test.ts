@@ -267,3 +267,64 @@ describe('a click with the option army, round the gods (the user, 05/12)', () =>
     expect([...input.selected].sort()).toEqual([2, 3]);
   });
 });
+
+describe('the selection study of 05/12 (R1, R4, R6)', () => {
+  const thor = { id: 7, type: 'thor', owner: 0, def: { kind: 'unit', unique: true, faction: 'dieux', radius: 1.36 } } as unknown as Entity;
+  const nain = { id: 8, type: 'nain', owner: 0, def: { kind: 'unit', radius: 0.4 } } as unknown as Entity;
+  const temple = { id: 9, type: 'temple', owner: 0, def: { kind: 'building', size: 3 } } as unknown as Entity;
+  // A Nain standing on the middle of Thor's feet: both drawn round (100, 100) on screen, nothing for the ray.
+  const zones = (fields: Record<string, unknown> = {}) =>
+    bare({
+      player: 0,
+      spectator: false,
+      world: { entities: new Map([[7, thor], [8, nain], [9, temple]]) },
+      hooks: { roots: () => [] },
+      sees: () => true,
+      screenOf: () => ({ x: 100, y: 100 }),
+      godZone: () => ({ x0: 80, y0: 90, x1: 120, y1: 110 }),
+      ...fields,
+    });
+
+  it("R4: Alt + click goes through the god to the unit at his feet; a plain click there keeps him", () => {
+    const input = zones();
+    expect(input.caughtAt(100, 100, undefined, 'unit')).toBe(thor);
+    expect(input.caughtAt(100, 100, undefined, 'unit', false)).toBe(nain);
+    expect(input.entityAt(100, 100, false, false, true)).toBe(nain);
+  });
+
+  it('R4: Alt + click with no plain unit there picks nothing, neither the god nor a building', () => {
+    const input = zones({ world: { entities: new Map([[7, thor], [9, temple]]) } });
+    expect(input.entityAt(100, 100, false, false, true)).toBeUndefined();
+  });
+
+  it('R6: a box over his feet takes Thor with the Nain; with Alt, the Nain alone', () => {
+    const input = zones();
+    const box = { x: 90, y: 90, w: 20, h: 20 };
+    expect(input.inBox(box).sort()).toEqual([7, 8]);
+    expect(input.inBox(box, false)).toEqual([8]);
+  });
+
+  it('R1: the ring shows what a left click takes; the cursor, with ours selected, what an order takes', () => {
+    const input = zones({
+      hoverQueued: false,
+      lastHoverPick: -Infinity,
+      hoverColor: '',
+      altHeld: false,
+      dragStart: null,
+      grab: null,
+      own: () => [nain],
+      rayHits: () => [],
+      // On Thor's chest before the Temple: a left click takes the Temple, an order Thor.
+      pickFrom: (_x: number, _y: number, _h: unknown, _harvest: boolean, aim: boolean) => (aim ? thor : temple),
+      entityAt: () => nain,
+      world: { entities: new Map([[7, thor], [8, nain], [9, temple]]), hostile: () => false },
+      animateCursor() {},
+    });
+    input.hoverCursor(100, 60);
+    expect(input.hovered).toBe(temple);
+    input.altHeld = true;
+    input.lastHoverPick = -Infinity;
+    input.hoverCursor(100, 60);
+    expect(input.hovered).toBe(nain); // Alt: the unit a click would take through him
+  });
+});

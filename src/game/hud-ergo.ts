@@ -9,7 +9,7 @@ import { type BuildingDef, DEFS } from '../data';
 import { heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity } from '../sim/world';
-import { Cycler, DOUBLE_MS, cycleList, reachOf, subgroups } from './ergo';
+import { Cycler, DOUBLE_MS, cycleList, godList, reachOf, subgroups } from './ergo';
 import { el, img } from './glyphs';
 import { uiScale } from '../access';
 import type { Hud } from './hud';
@@ -21,14 +21,15 @@ if (typeof document !== 'undefined') document.documentElement.style.setProperty(
 /** Keys and clicks: Backspace, the tabs and Ctrl + click in the selection panel. Once, from the HUD's constructor. */
 export function wireErgo(h: Hud, panel: HTMLElement): void {
   const cycler = new Cycler();
+  const gods = new Cycler();
   window.addEventListener('keydown', (e) => {
-    // Shift + Backspace takes out a queued order (hud-orders.ts): Backspace alone only.
-    if (e.key !== 'Backspace' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || h.spectator) return;
+    // Shift + Backspace takes out a queued order (hud-orders.ts): Backspace alone only. F4: our gods, one by one.
+    if ((e.key !== 'Backspace' && e.key !== 'F4') || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || h.spectator) return;
     if ((e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
     e.preventDefault();
     if (e.repeat) return;
-    const list = cycleList(h.world, h.player);
-    const got = cycler.press(list, performance.now());
+    const list = e.key === 'F4' ? godList(h.world, h.player) : cycleList(h.world, h.player);
+    const got = (e.key === 'F4' ? gods : cycler).press(list, performance.now());
     const b = got && list.find((x) => x.id === got.id);
     if (!b) return;
     h.input.selected.clear();

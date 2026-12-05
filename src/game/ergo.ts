@@ -3,7 +3,7 @@
  * the placement's reason and reach, the sub-group tabs and the idle workers. The interface's wiring is in hud-ergo.ts.
  * Nothing here changes the simulation: it only reads the world.
  */
-import { type BuildingDef, DEFS, HQ_MINERAL_GAP, HQ_TYPES, type UnitDef } from '../data';
+import { type BuildingDef, DEFS, HQ_MINERAL_GAP, HQ_TYPES, MYTHS, type UnitDef, isGod } from '../data';
 import { FP, dist } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 
@@ -34,6 +34,17 @@ export class Cycler {
     this.last = { id, at: now };
     return { id, focus: false };
   }
+}
+
+// ---------------------------------------------------------------- the gods (F4)
+
+/** Our living gods, in the order of the gods' bar (Gaïa, then the pantheon rank by rank): F4 goes through them with a
+ * Cycler, as Backspace the bases (selection study R7, 05/12; F1 to F3 and F5 to F8 are taken). */
+export function godList(world: World, player: number): Entity[] {
+  const order = ['gaia', ...Object.values(MYTHS).flatMap((m) => m.gods)];
+  return [...world.entities.values()]
+    .filter((e) => e.owner === player && e.hp > 0 && !e.inside && isGod(e.def))
+    .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || a.id - b.id);
 }
 
 // ---------------------------------------------------------------- alert history (Space)
