@@ -1231,10 +1231,15 @@ function portalVortex(scene: Object3D): void {
  * cyan halo round it, a card facing the eye. No light of its own: two cheap draws, hidden while it is built (Fx), gone
  * with the building. In the frame of its model (puitsdivin-meshy.glb: the geode 0.34 to 2.47 up, about 0.9 wide).
  */
-const GEODE = { y: 1.4, r: 1.5 };
+const GEODE: Record<string, { x: number; y: number; z: number; r: number }> = {
+  puitsdivin: { x: 0, y: 1.4, z: 0, r: 1.5 },
+  // the Antre's cave mouth, its back wall the texture's cyan (antre-meshy.glb: about 0.3 to 0.74 up, 0.3 in from the
+  // middle towards the entrance), so it still glows at night (the user, 05/12)
+  antre: { x: 0.06, y: 0.53, z: 0.32, r: 0.8 },
+};
 const GEODE_BREATH = 'float breath(float t) { return 0.5 + 0.5 * sin(t * 1.3); }';
-let geodeHalo: ShaderMaterial | undefined;
-function geodeGlow(scene: Object3D): void {
+const geodeHalos = new Map<number, ShaderMaterial>();
+function geodeGlow(scene: Object3D, at: (typeof GEODE)[string]): void {
   let body: Mesh | undefined;
   scene.traverse((o) => o instanceof Mesh && o.material.name === 'meshy' && (body ??= o));
   const map = (body?.material as MeshStandardMaterial | undefined)?.map;
@@ -1255,14 +1260,14 @@ function geodeGlow(scene: Object3D): void {
   pulse.polygonOffset = true;
   pulse.polygonOffsetFactor = pulse.polygonOffsetUnits = -1;
   body.add(spillMesh(body.geometry, pulse, 'fx_geode_pulse'));
-  geodeHalo ??= additive(`uniform float built;
+  const geodeHalo = geodeHalos.get(at.r) ?? additive(`uniform float built;
     varying vec2 vP;
     void main() {
       vP = position.xy;
       // A card facing the eye, round the geode's middle.
       vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       c.z += 0.9; // a little towards the eye: behind the talons it hid
-      gl_Position = projectionMatrix * (c + vec4(position.xy * ${GEODE.r.toFixed(2)}, 0.0, 0.0)) * built;
+      gl_Position = projectionMatrix * (c + vec4(position.xy * ${at.r.toFixed(2)}, 0.0, 0.0)) * built;
     }`, `uniform float veinTime;
     varying vec2 vP;
     ${GEODE_BREATH}
@@ -1271,8 +1276,9 @@ function geodeGlow(scene: Object3D): void {
       float glow = exp(-r * r * 4.5) * smoothstep(1.0, 0.7, r);
       gl_FragColor = vec4(vec3(0.3, 0.85, 1.0) * glow * (0.14 + 0.3 * breath(veinTime)), 1.0);
     }`);
+  geodeHalos.set(at.r, geodeHalo);
   const halo = spillMesh(new PlaneGeometry(2, 2), geodeHalo, 'fx_geode_halo');
-  halo.position.set(0, GEODE.y, 0);
+  halo.position.set(at.x, at.y, at.z);
   halo.frustumCulled = false;
   scene.add(halo);
 }
@@ -1696,7 +1702,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
           if (type === 'asgaard') portalVortex(gltf.scene);
-          if (type === 'puitsdivin') geodeGlow(gltf.scene);
+          if (GEODE[type]) geodeGlow(gltf.scene, GEODE[type]);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           // after fableLights, which would light its leaves
@@ -2338,8 +2344,8 @@ const SOBER: Record<string, Sober> = {
   // the Temple and the Extracteur (04/12): their white marble haloed in the bloom as the Porte's did
   temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9], meshy: [0.58, 0.9] } },
   puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
-  // the Antre's pale limestone, as the Extracteur's marble
-  antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
+  // the Antre's pale limestone: its top haloed in the bloom at 0.85
+  antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
