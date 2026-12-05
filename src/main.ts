@@ -641,6 +641,10 @@ document.addEventListener('change', (e) => {
 
 // The loading screen (index.html) fills as the models arrive and lifts once the first pictures are drawn.
 const loading = document.getElementById('loading');
+/** Title screen: the longest the loading screen waits for the menu's fonts and the scene behind it. */
+const TITLE_WAIT_MS = 6000;
+/** Title screen: settled once the fonts the menu asked for are in (or failed). */
+let menuFonts: Promise<void> = Promise.resolve();
 // Only the models this page can show: the title scene's own, or in a match every type of the factions playing and the neutral ones.
 const shown = ATTRACT
   ? [...new Set([...world.entities.values()].map((e) => e.type))]
@@ -759,7 +763,16 @@ if (!ATTRACT) {
     // Over the home menu: what changed since the last visit, else the HD offer (once a week at most).
     void offerNews(showHome).then((shown) => { if (!shown) void offerHd(QUALITY_LEVEL, TOUCH); });
   }
-  loading?.classList.add('mini'); // the menu does not wait for the scene behind it
+  // The title screen's loading screen stays whole until the menu's fonts are in and the scene behind it has drawn its
+  // first pictures (start), so the menu comes up at once, complete. Never longer than TITLE_WAIT_MS: past it the menu
+  // is shown anyway, a thin bar along the bottom edge while the rest arrives behind it.
+  menuFonts = new Promise<void>((r) => requestAnimationFrame(() => r())) // the menu laid out: its fonts asked for
+    .then(() => Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, TITLE_WAIT_MS))]))
+    .then(() => {}, () => {});
+  setTimeout(() => {
+    if (loading?.classList.contains('done')) return;
+    loading?.classList.add('mini');
+  }, TITLE_WAIT_MS);
 }
 
 if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fullscreen for pages)
@@ -1068,8 +1081,10 @@ function start(): void {
   rec.loaded('ready');
   requestAnimationFrame(() => requestAnimationFrame(() => {
     rec.loaded('playable');
-    loading?.classList.add('done');
-    setTimeout(() => loading?.remove(), 500);
+    void menuFonts.then(() => {
+      loading?.classList.add('done');
+      setTimeout(() => loading?.remove(), 500);
+    });
   }));
   // Title screen: the scene is only a backdrop behind the menu. On phones and the basse level it is drawn at most
   // 30 times a second. It no longer holds still after a touch: that read as the backdrop freezing, and the menu
