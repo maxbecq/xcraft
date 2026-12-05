@@ -580,7 +580,9 @@ export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group:
       depthWrite: false,
       blending: AdditiveBlending,
       toneMapped: false,
-      // The quad turned about the vertical through its foot to face the eye, its own size kept (the model's scale in).
+      // The quad turned about the vertical through its foot to face the eye, the model's scale in; v2 (the vigie, 05/12:
+      // v1 could hardly be seen) stretched here 1.25 wide, 3.2 high, rising well over the architrave, the glb's quad
+      // kept small so the temple's bounds (its building site) stay its stone's.
       vertexShader: `uniform vec3 pFoot;
         varying vec2 pUv;
         void main() {
@@ -591,7 +593,7 @@ export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group:
           vec4 foot = viewMatrix * modelMatrix * vec4(pFoot, 1.0);
           vec3 up = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
           vec3 right = normalize(cross(vec3(0.0, 0.0, -1.0), up));
-          foot.xyz += right * (uv.x - 0.5) * 2.0 * half_w * sx + up * d.y * sy;
+          foot.xyz += right * (uv.x - 0.5) * 2.0 * half_w * sx * 1.25 + up * d.y * sy * 3.2;
           gl_Position = projectionMatrix * foot;
         }`,
       fragmentShader: `uniform float pTime;
@@ -599,19 +601,23 @@ export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group:
         ${MAGIC_WATER_GLSL}
         void main() {
           float y = 1.0 - pUv.y, x = pUv.x - 0.5; // glTF's v runs downward
-          // A column narrowing as it rises, its edge wavering, flickering upward, a white core.
-          float sway = 0.06 * sin(y * 7.0 - pTime * 3.1) * y;
-          float w = mix(0.36, 0.07, pow(y, 0.8));
+          float t = pTime;
+          // v2 (the vigie, 05/12): a column of cyan light rising well over the roof, narrowing, its edges waving.
+          float sway = (0.07 * sin(y * 8.0 - t * 3.3) + 0.05 * (mwNoise(vec2(y * 5.0 - t * 1.6, 3.7)) - 0.5)) * y;
+          float w = mix(0.4, 0.1, pow(y, 0.75)) * (0.8 + 0.45 * mwNoise(vec2(x * 4.0 + 9.0, y * 6.0 - t * 2.6)));
           float d = abs(x - sway) / w;
-          float n = mwNoise(vec2(x * 5.0, y * 4.0 - pTime * 1.8));
-          float body = exp(-d * d * 2.2) * (0.55 + 0.7 * n) * pow(1.0 - y, 1.3) * smoothstep(0.0, 0.08, y);
-          float core = exp(-d * d * 14.0) * pow(1.0 - y, 2.0);
-          // Motes rising in it: a dot in some cells of a grid climbing the quad.
-          vec2 g = vec2(pUv.x * 6.0, y * 8.0 - pTime * 1.2);
-          vec2 f = fract(g) - vec2(0.5, 0.5);
+          float n = mwNoise(vec2(x * 6.0, y * 5.0 - t * 2.2));
+          float tongue = pow(mwNoise(vec2(x * 11.0, y * 2.5 - t * 3.0)), 3.0);
+          float fade = smoothstep(0.0, 0.04, y) * (1.0 - smoothstep(0.55, 1.0, y));
+          float body = exp(-d * d * 1.8) * (0.6 + 0.6 * n + 1.2 * tongue) * fade;
+          // A clear core, white-cyan, strongest near the water.
+          float core = exp(-d * d * 9.0) * (1.0 - smoothstep(0.25, 0.85, y)) * smoothstep(0.0, 0.03, y);
+          // Sparks climbing it: a dot in some cells of a grid rising up the quad, drifting side to side.
+          vec2 g = vec2(pUv.x * 5.0, y * 14.0 - t * 2.0);
           float h = mwHash(floor(g));
-          float mote = step(0.8, h) * exp(-dot(f, f) * 70.0) * (1.0 - y) * smoothstep(0.5, 0.0, abs(x));
-          vec3 c = vec3(0.2, 0.85, 1.0) * body * 1.1 + vec3(0.8, 1.0, 1.0) * (core * 0.9 + mote * 1.2);
+          vec2 f = fract(g) - vec2(0.5 + 0.3 * sin(t * 3.0 + h * 20.0), 0.5);
+          float spark = step(0.78, h) * exp(-dot(f, f) * 60.0) * (1.0 - y) * smoothstep(0.45, 0.1, abs(x));
+          vec3 c = vec3(0.05, 0.85, 0.95) * body * 1.05 + vec3(0.6, 1.0, 1.0) * (core * 0.8 + spark * 2.0);
           gl_FragColor = vec4(c * (0.85 + 0.15 * sin(pTime * 2.3)), 1.0);
         }`,
     }));
@@ -624,6 +630,7 @@ export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group:
       if (fireMat && fire!.material !== fireMat) {
         fire!.material = fireMat;
         fire!.visible = true;
+        fire!.frustumCulled = false; // drawn past its quad's own bounds
       }
       pTime.value = t + seed * 40;
     },
