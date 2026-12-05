@@ -31,7 +31,8 @@ describe('quality control, lot A', () => {
     const w = createMatch(['dieux', 'humains']);
     w.players[0].upgrades.drakegeant = 1;
     const drake = w.spawn('drake', 0, 40 * FP, 40 * FP);
-    const frigg = w.spawn('frigg', 0, 40 * FP, 41 * FP);
+    // Beside the Drake, not under it: a flyer is kept out of a god (05/12), and one set on her drifted off.
+    const frigg = w.spawn('frigg', 0, 40 * FP, 42 * FP);
     const foe = w.spawn('legionnaire', 1, 41 * FP, 41 * FP);
     frigg.mana = 999 * FP;
     w.players[0].energy = 9999;
