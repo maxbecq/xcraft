@@ -475,7 +475,15 @@ export function bubbleOf(h: Hud): Entity | undefined {
   // A builder building's list (the Isdaris Obélisque, Matérialiser) is a tree, at the bottom like the workers'.
   if (!h.alt || h.buildMenu) return undefined;
   const own = h.input.own();
-  return own.length && own.every((e) => e.def.kind === 'building') ? (own.find((e) => e.type === h.activeType) ?? own[0]) : undefined;
+  const b = own.length && own.every((e) => e.def.kind === 'building') ? (own.find((e) => e.type === h.activeType) ?? own[0]) : undefined;
+  // On a touch screen a massive panel (the Porte d'Asgaard's nine gods) sits at the bottom like a unit's, not over the
+  // building (the user's remark of 05/12).
+  return b && h.mobile && bulky(b.def as BuildingDef) ? undefined : b;
+}
+
+/** A building whose list is too long for a bubble over it: more than eight to produce (today the Porte d'Asgaard). */
+export function bulky(d: BuildingDef): boolean {
+  return (d.trains?.length ?? 0) > 8;
 }
 
 /** Who is inside the bubble's building, and how hurt: its pictures redrawn when that changes. */
