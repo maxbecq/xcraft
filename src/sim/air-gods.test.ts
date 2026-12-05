@@ -44,6 +44,33 @@ describe('flyers and the gods on the ground', () => {
     }
   });
 
+  /** `kind` of player 0 at (26, 40.5) sent onto `below` at (34, 40.5) + (gx, 0), then queued on to (34, 30): the tick it got there. */
+  function onto(q: number, kind: string, below: string, gx: number) {
+    const w = new World(flat(), 2);
+    const g = w.spawn(below, 0, ...turn(34 * FP, 40.5 * FP, q));
+    const d = w.spawn(kind, 0, ...turn(26 * FP, 40.5 * FP, q));
+    const [x, y] = turn((34 + gx) * FP, 40.5 * FP, q);
+    const [qx, qy] = turn(34 * FP, 30 * FP, q);
+    w.step([{ player: 0, kind: 'move', ids: [d.id], x, y }]);
+    w.step([{ player: 0, kind: 'move', ids: [d.id], x: qx, y: qy, queue: true }]);
+    let t = 0;
+    for (; t < 1500 && d.order; t++) w.step([]);
+    return { t, gap: Math.round(Math.hypot(d.x - qx, d.y - qy) / FP * 10) / 10, god: [g.x, g.y] };
+  }
+
+  it('a flyer sent onto a god, beside him or past him within touch gets there and goes on (Fable review of a46e779a)', () => {
+    // Before: on his middle or beside, pressed on him for good, the queued order never begun; past him, on this side.
+    for (const kind of ['dirigeable', 'bourdon', 'behemoth'])
+      for (const below of ['apollon', 'gaia'])
+        for (const gx of [0, -0.5, 0.5, 2]) {
+          const r = onto(0, kind, below, gx);
+          expect(r.t, `${kind} ${below} ${gx}`).toBeLessThan(400);
+          expect(r.gap, `${kind} ${below} ${gx}`).toBeLessThanOrEqual(1);
+          expect(r.god, `${kind} ${below} ${gx}`).toEqual([34 * FP, 40.5 * FP]);
+        }
+    for (const q of [1, 2, 3]) expect(onto(q, 'dirigeable', 'gaia', 2).t).toBe(onto(0, 'dirigeable', 'gaia', 2).t);
+  });
+
   it('a flyer still passes over a ground unit that is no god', () => {
     for (const below of ['legionnaire', 'minotaure']) {
       const r = fly(0, below);

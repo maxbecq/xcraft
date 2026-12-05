@@ -923,7 +923,8 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
     d = isqrt(dx * dx + dy * dy);
   }
   // A burrowed Créature, a god summoning or rising a level, is not pushed (équilibreur 24/11); nor a god by a flyer,
-  // which goes round it (05/12: a Dirigeable flew through Apollon).
+  // which goes round it (05/12: a Dirigeable flew through Apollon). A mixed pair (one flying, one not) is always one
+  // with a god on the ground: separate pairs no other.
   const over = soars(a) !== soars(b);
   const fa = fixedInPlace(a) || (over && !soars(a));
   const fb = fixedInPlace(b) || (over && !soars(b));
@@ -969,8 +970,15 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
   const [wx, wy] = m.path.length ? [m.path[0], m.path[1]] : [m.goal.x, m.goal.y];
   const [hx, hy] = [wx - m.x, wy - m.y];
   if (hx * rx + hy * ry >= 0) return [0, 0];
-  // Its goal within touch of the body: it is there.
-  if (dist(m.goal.x, m.goal.y, body.x, body.y) <= m.radius + body.radius) return [0, 0];
+  // Its goal within touch of the body, on this side of it (or on its middle): it is there, a walk ends (sent onto a
+  // god, a flyer pressed on him for good, its queued orders never begun: Fable review of a46e779a). On the far side,
+  // round first.
+  const [gx, gy] = [m.goal.x - body.x, m.goal.y - body.y];
+  if (dist(m.goal.x, m.goal.y, body.x, body.y) <= m.radius + body.radius && gx * rx + gy * ry >= 0) {
+    const o = m.order;
+    if (o?.kind === 'move' || (o?.kind === 'attackMove' && !o.target)) m.path = [];
+    return [0, 0];
+  }
   if (!m.side) m.side = -ry * hx + rx * hy < 0 ? -1 : 1;
   rounded.add(m);
   return [idiv(-ry * m.side * push, d), idiv(rx * m.side * push, d)];
