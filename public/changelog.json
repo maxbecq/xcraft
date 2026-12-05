@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.9.228",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Les dieux sont 20 % plus petits, et leurs zones de collision réduites d'autant (Seth à 1,1).",
+          "Une lueur intérieure, dans la couleur de chaque dieu, les distingue des autres unités.",
+          "Le cercle cyan au sol sous les dieux est retiré.",
+          "Un clic sur un groupe armé ne prend plus les dieux : un clic sur un dieu le sélectionne seul."
+        ]
+      },
+      {
+        "title": "Performances",
+        "lines": [
+          "Plus d'à-coup chaque seconde dû aux barres des Dieux ; le portrait ralentit quand la machine peine.",
+          "En qualité haute, la netteté de l'image baisse par paliers quand les images ralentissent, et remonte quand le jeu redevient fluide."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.227",
     "date": "2026-12-05",
     "sections": [
