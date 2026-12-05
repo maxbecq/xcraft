@@ -733,9 +733,9 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 
 .menu.setup { gap: 16px; }
 /* Air round the options: the title stands off above them, the buttons below. */
-.menu.setup h2 { margin-bottom: 14px; }
+:is(.menu.setup, .menu.network) h2 { margin-bottom: 14px; }
 .menu.setup > .row { margin-top: 14px; }
-.menu.setup h2 { margin: 0 0 4px; font: 600 54px/1 var(--title); letter-spacing: 0.1em; color: #ffd58a; text-transform: uppercase; filter: drop-shadow(0 4px 10px #000); }
+:is(.menu.setup, .menu.network) h2 { margin: 0 0 4px; font: 600 54px/1 var(--title); letter-spacing: 0.1em; color: #ffd58a; text-transform: uppercase; filter: drop-shadow(0 4px 10px #000); }
 /* New game: the choices scroll above a bar at the foot of the screen holding Retour and Jouer, always in view (safe
    area included); the list of maps is no longer cut off below a small window. */
 .menu.setup.barred { display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; place-content: initial; }
@@ -812,7 +812,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
   .menu.setup { gap: 12px; overflow: auto; place-content: start center; place-content: safe center center; padding: 20px 0; }
   /* Every row its full height, the menu scrolling instead: a row of map cards (itself scrolling) was squeezed to a sliver. */
   .menu.setup { grid-auto-rows: max-content; }
-  .menu.setup h2 { font-size: 32px; }
+  :is(.menu.setup, .menu.network) h2 { font-size: 32px; }
   .menu fieldset { padding: 4px 8px 8px; }
   .menu .pick button { font-size: 14px; padding: 5px 9px; }
 }
@@ -863,7 +863,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
   color: #04101e; background: linear-gradient(180deg, #bfeaff, var(--space-glow)); border-color: var(--space-glow);
 }
 .menu .row button { min-width: 0; font-size: 13px; padding: 9px 16px; }
-.menu.setup h2 { font: 700 34px/1 var(--space-font); letter-spacing: 0.24em; color: var(--space-ink); text-shadow: 0 0 14px rgba(95, 184, 255, 0.5); filter: none; }
+:is(.menu.setup, .menu.network) h2 { font: 700 34px/1 var(--space-font); letter-spacing: 0.24em; color: var(--space-ink); text-shadow: 0 0 14px rgba(95, 184, 255, 0.5); filter: none; }
 .menu fieldset { border: 1px solid rgba(111, 211, 255, 0.3); border-radius: 0; clip-path: var(--space-cut); background: rgba(6, 12, 26, 0.6); }
 .menu legend { font: 700 12px var(--space-font); letter-spacing: 0.3em; color: var(--space-dim); }
 .menu .pick { gap: 4px; }
@@ -878,7 +878,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
   .menu p { font-size: 11px; letter-spacing: 0.45em; }
   .menu > p { max-width: calc(90 * var(--vw)); text-align: center; }
   .menu button { min-width: 220px; font-size: 13px; }
-  .menu.setup h2 { font-size: 22px; }
+  :is(.menu.setup, .menu.network) h2 { font-size: 22px; }
   .menu .pick button, .menu .pick button:first-child, .menu .pick button:last-child { font-size: 10px; padding: 6px 8px; }
   .hud-banner h1 { font-size: 40px; }
 }
