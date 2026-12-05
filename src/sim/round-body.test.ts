@@ -153,8 +153,9 @@ describe('a body that is not pushed is walked round', () => {
     for (const owner of [0, 1]) {
       const r = walkPast(0, [[30, 37], [33, 37]], undefined, group, owner);
       // Pushed against her by the others after her own push in the tick (separate, pair by pair), a body may end a tick a
-      // little into her, out again at the next. Before: 2.09 tiles, through her.
-      expect(r.deepest, `owner ${owner}`).toBeLessThanOrEqual(0.15);
+      // little into her, out again at the next. Before: 2.09 tiles, through her. Her radius at 1.6 (the gods at 80 %,
+      // 05/12): 0.18 at most, over five ticks, out by the sixth.
+      expect(r.deepest, `owner ${owner}`).toBeLessThanOrEqual(0.2);
       expect(r.t, `owner ${owner}`).toBeLessThan(300);
     }
   });

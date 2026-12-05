@@ -40,14 +40,16 @@ function turnToward(from: number, to: number, max: number): number {
 }
 const UNIT_SCALE = 1.65;
 /**
- * Trial (the user, 05/12: the gods' size made them hard to pick and made Thor step back far to strike): every god of the
- * Dieux drawn at this share of its size, `?dieux=0.7`; 1 without it. Render only: the sim's radius, reach and sight
- * are the balance designer's. What is measured on the drawn body follows (ring, picking, bars, Thor's stand-off, aims).
+ * The gods drawn at 80 % of their former size (the user, 05/12: their size made them hard to pick and made Thor step
+ * back far to strike), their sim radius cut to match (data.ts); `?dieux=1` draws them as before, to compare. What is measured on the
+ * drawn body follows (ring, picking, bars, Thor's stand-off, aims).
  */
 export const GOD_SIZE = (() => {
   const k = typeof location === 'undefined' ? NaN : Number(new URLSearchParams(location.search).get('dieux'));
-  return k >= 0.3 && k <= 1.5 ? k : 1;
+  return k >= 0.3 && k <= 1.5 ? k : 0.8;
 })();
+/** The drawn god against its sim radius, set for 0.8 (1 but under `?dieux=`): what is sized off the radius (ring, hand). */
+const GOD_DRAWN = GOD_SIZE / 0.8;
 
 /** Ring colours by role (ours green, an enemy's red, an ally's cyan, a neutral's yellow, or the colour-blind palette's:
  * access.ts), one Color each shared by every ring and dial of that role, so a new palette recolours them all at once. */
@@ -99,7 +101,7 @@ export const haloBand = (r: number): [number, number] => [r + RING_LINE, r + TIC
 /** Sides of a ring round radius r: enough that a wide one stays round (48 on any unit, about 24 a tile beyond). */
 const ringSides = (r: number) => Math.max(48, Math.ceil(r * 24));
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
-export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_SIZE : 1);
+export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_DRAWN : 1);
 /** How long a selection's opening lasts (ms): its dial and halo fading out. */
 const OPEN_MS = 1200;
 /** A ring's life between frames (render/units.ts sync). */
@@ -690,7 +692,7 @@ export class EntityRenderer {
     const mouth = v.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
     if (mouth) return mouth.getWorldPosition(new Vector3());
     const [low, height] = span(v);
-    if (isGod(DEFS[v.type])) radius *= GOD_SIZE; // its hand out from its drawn body, not the sim's radius
+    if (isGod(DEFS[v.type])) radius *= GOD_DRAWN; // its hand out from its drawn body, not the sim's radius
     const a = v.model.rotation.y;
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
   }
