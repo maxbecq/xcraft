@@ -1685,6 +1685,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
               m.emissive.setRGB(0.95, 0.66, 0.2);
             }
+            // The Temple primordial's flame over its fountain: hidden unless tried (unitfx.ts primordialFx), no shadow, no click.
+            if (o instanceof Mesh && o.material.name === 'primordial_flamme') Object.assign(o, { visible: false, castShadow: false, receiveShadow: false }).userData.noPick = true;
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));

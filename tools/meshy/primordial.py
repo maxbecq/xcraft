@@ -5,11 +5,12 @@ Corrected to the board, then put in the game's form:
 - the board stands on a three-step stylobate, Rodin made one thin slab: two wider steps added under it (copies of its
   rim), and at each corner one verdigris pillar banded in gold instead of a block per step, as on the board;
 - its inner floor, patched with marble, all earth;
-- its altar is a round basin whose top (Rodin's cyan disc) the game covers with a magic water surface (fountainWater);
+- its altar is a round basin whose top (Rodin's cyan disc) the game covers with magic water (primordial_eau), a flame of
+  light over it (primordial_flamme) only when tried (unitfx.ts primordialFx);
 - decimated to about TRIS triangles, FOOTPRINT wide on X, centred, feet at 0, the textured material named meshy.
 Usage: Blender -b --factory-startup -P tools/meshy/primordial.py -- rodin.glb out.glb TRIS FOOTPRINT
 """
-import bpy, bmesh, sys
+import bpy, bmesh, sys, math
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 src, dst, TRIS, FOOT = sys.argv[-4], sys.argv[-3], int(sys.argv[-2]), float(sys.argv[-1])
@@ -138,6 +139,17 @@ w.data.materials.append(eau)
 bpy.ops.object.select_all(action='DESELECT'); w.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = o
 bpy.ops.object.join()
 print('water', round(top, 3), 'radius', round(0.19 * s, 3), 'centre', round(-cx * s, 3), round(-cy * s, 3))
+# The board's flame of cyan light over the water: one quad standing on the water's middle, FLAME wide and high, its
+# own material primordial_flamme. Hidden by the game unless tried (?flamme), which turns it to face the eye.
+FW, FH = 0.5, 0.95
+bpy.ops.mesh.primitive_plane_add(size=1, location=(-cx * s, -cy * s, top + FH / 2), rotation=(math.pi / 2, 0, 0))
+f = bpy.context.object; f.name = 'flamme'; f.scale = (FW, FH, 1)
+bpy.ops.object.transform_apply(scale=True, rotation=True)
+fl = bpy.data.materials.new('primordial_flamme'); fl.use_nodes = True
+fl.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (0.3, 0.9, 1.0, 1)
+f.data.materials.append(fl)
+bpy.ops.object.select_all(action='DESELECT'); f.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = o
+bpy.ops.object.join()
 skin = m.materials[0]; skin.name = 'meshy'
 # Rodin's metallic-roughness map read the marble as metal (chrome in the game's sun and bloom): matte stone instead.
 bsdf = next(n for n in skin.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
