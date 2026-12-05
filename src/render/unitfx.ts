@@ -507,18 +507,14 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
 }
 
 /**
- * The Artefacterie's frame alive (the user, 05/12: "animer cet écran transparent dans lequel il y a l'anneau"). Three
- * ways to compare, `?artefact=a|b|c` (a by default) until the user picks one:
- * a « Portail calme »: the ring floats up and down and turns on itself; slow cyan ripples glide up the pane.
- * b « Métier à tisser » (Frigg): threads of light cross the pane as a weave, warp running up, weft rising; the ring
- *   pulses with each weft line.
- * c « Forge d'artefact »: a at rest; while it prepares (abilityCd, after giving an artefact) the ring turns faster, the
- *   pane lights in waves and cyan sparks rise from the bottom of the frame.
+ * The Artefacterie's frame alive (the user, 05/12: "animer cet écran transparent dans lequel il y a l'anneau"; of three
+ * ways filmed he chose « C en production et A sinon »). At rest the ring floats up and down and turns on itself while slow
+ * cyan ripples glide up the pane; while it prepares (abilityCd, after giving an artefact) the ring turns faster, the
+ * pane lights in quicker, brighter waves and cyan sparks rise from the bottom of the frame.
  * Only the pane's and the ring's own materials change (this view's copies, a few uniforms): no draw added. The ring
  * turns about its own middle in the vertex shader. None on the low graphics level; nothing while it is built (the
  * growth swaps the materials and gives the originals back at the end, so the copies go on once it stands).
  */
-const ARTEFACT_WAY = (typeof location === 'undefined' ? '' : new URLSearchParams(location.search).get('artefact')) || 'a';
 export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } | null {
   if (lite) return null;
   let pane: Mesh | undefined;
@@ -529,12 +525,11 @@ export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt
     if (name === 'artefacterie_anneau_lueur') ring = o as Mesh;
   });
   if (!pane || !ring) return null;
-  const way = { a: 0, b: 1, c: 2 }[ARTEFACT_WAY] ?? 0;
   const seed = (e.id * 0.618) % 1;
   pane.geometry.computeBoundingBox();
   ring.geometry.computeBoundingBox();
   const u = {
-    aTime: { value: 0 }, aWay: { value: way }, aForge: { value: 0 }, aSpin: { value: 0 }, aBob: { value: 0 }, aPulse: { value: 1 },
+    aTime: { value: 0 }, aForge: { value: 0 }, aSpin: { value: 0 }, aBob: { value: 0 }, aPulse: { value: 1 },
     aLo: { value: pane.geometry.boundingBox!.min.clone() }, aHi: { value: pane.geometry.boundingBox!.max.clone() },
     aMid: { value: ring.geometry.boundingBox!.getCenter(new Vector3()) },
   };
@@ -552,33 +547,23 @@ export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt
   };
   const paneMat = own(pane.material as MeshStandardMaterial, (sh) => {
     sh.vertexShader = `varying vec3 aP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  aP = position;');
-    sh.fragmentShader = `uniform float aTime, aWay, aForge;\nuniform vec3 aLo, aHi;\nvarying vec3 aP;
+    sh.fragmentShader = `uniform float aTime, aForge;\nuniform vec3 aLo, aHi;\nvarying vec3 aP;
       float aHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       ${sh.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       vec2 q = (aP.xy - aLo.xy) / max(aHi.xy - aLo.xy, vec2(1e-4));
       vec3 cyan = vec3(0.25, 0.85, 1.0);
-      float lit = 0.0;
-      if (aWay < 0.5 || aWay > 1.5) {
-        // Ripples: two soft bands gliding up, swaying a little across; faster and brighter while it forges.
-        float speed = 0.16 + 0.3 * aForge;
-        float sway = 0.035 * sin(q.x * 7.0 + aTime * 1.3);
-        float b1 = fract(aTime * speed), b2 = fract(aTime * speed + 0.5);
-        float d1 = (q.y + sway - (b1 * 1.4 - 0.2)) / 0.09, d2 = (q.y + sway - (b2 * 1.4 - 0.2)) / 0.09;
-        lit = 0.1 + (0.55 + 0.6 * aForge) * exp(-d1 * d1) + (0.3 + 0.5 * aForge) * exp(-d2 * d2);
-        // Sparks rising from the frame's foot while it forges: a dot in some cells of a grid climbing the pane.
-        vec2 g = vec2(q.x * 7.0, q.y * 9.0 - aTime * 1.6);
-        vec2 cell = floor(g);
-        float h = aHash(cell);
-        vec2 f = fract(g) - vec2(0.3 + 0.4 * fract(h * 7.3), 0.5);
-        lit += aForge * step(0.72, h) * exp(-dot(f, f) * 90.0) * 2.2 * (1.0 - smoothstep(0.2, 0.85, q.y));
-      } else {
-        // The weave: warp threads running up, weft lines rising; brighter where they cross.
-        float warpX = fract(q.x * 6.0);
-        float warp = exp(-pow((warpX - 0.5) / 0.07, 2.0)) * (0.35 + 0.65 * smoothstep(0.3, 1.0, fract(q.y * 2.0 - aTime * 0.45 + aHash(vec2(floor(q.x * 6.0), 1.0)))));
-        float weftY = fract(q.y * 4.0 - aTime * 0.3);
-        float weft = exp(-pow((weftY - 0.5) / 0.05, 2.0));
-        lit = 0.08 + 0.45 * warp + 0.5 * weft + 0.6 * warp * weft;
-      }
+      // Ripples: two soft bands gliding up, swaying a little across; faster and brighter while it forges.
+      float speed = 0.16 + 0.3 * aForge;
+      float sway = 0.035 * sin(q.x * 7.0 + aTime * 1.3);
+      float b1 = fract(aTime * speed), b2 = fract(aTime * speed + 0.5);
+      float d1 = (q.y + sway - (b1 * 1.4 - 0.2)) / 0.09, d2 = (q.y + sway - (b2 * 1.4 - 0.2)) / 0.09;
+      float lit = 0.1 + (0.55 + 0.6 * aForge) * exp(-d1 * d1) + (0.3 + 0.5 * aForge) * exp(-d2 * d2);
+      // Sparks rising from the frame's foot while it forges: a dot in some cells of a grid climbing the pane.
+      vec2 g = vec2(q.x * 7.0, q.y * 9.0 - aTime * 1.6);
+      vec2 cell = floor(g);
+      float h = aHash(cell);
+      vec2 f = fract(g) - vec2(0.3 + 0.4 * fract(h * 7.3), 0.5);
+      lit += aForge * step(0.72, h) * exp(-dot(f, f) * 90.0) * 2.2 * (1.0 - smoothstep(0.2, 0.85, q.y));
       // Fading at the frame's edge, so the light stays in it.
       lit *= smoothstep(0.0, 0.06, q.x) * smoothstep(1.0, 0.94, q.x) * smoothstep(0.0, 0.04, q.y) * smoothstep(1.0, 0.96, q.y);
       totalEmissiveRadiance += cyan * lit;
@@ -601,13 +586,12 @@ export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt
       if (ring!.material !== ringMat) ring!.material = ringMat;
       const time = t + seed * 40;
       u.aTime.value = time;
-      const forge = way === 2 && e.abilityCd > 0 ? 1 : 0;
+      const forge = e.abilityCd > 0 ? 1 : 0;
       u.aForge.value += (forge - u.aForge.value) * Math.min(1, dt * 1.5);
-      spin += dt * (way === 1 ? 0.35 : 0.7 + 3.3 * u.aForge.value);
+      spin += dt * (0.7 + 3.3 * u.aForge.value);
       u.aSpin.value = spin;
       u.aBob.value = span * 0.035 * Math.sin(time * 0.9);
-      // b: a pulse each time a weft line passes the ring's height (the pane's middle), a smooth swell, no flash.
-      u.aPulse.value = way === 1 ? 1 + 0.8 * Math.pow(0.5 + 0.5 * Math.cos((time * 0.3 * 4 - 0.5) * Math.PI * 2), 6) : 1 + 0.5 * u.aForge.value;
+      u.aPulse.value = 1 + 0.5 * u.aForge.value;
     },
   };
 }
