@@ -2072,10 +2072,11 @@ export class EntityRenderer {
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
         act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
       } else if (attacking && has(CLIP.attack) && e.type === 'apollon') {
-        // His draw in time with his shots: full draw as the arrow leaves, the clip back to its start with the loose.
+        // His draw in time with his shots: full draw as the arrow leaves, back to the nocking with the loose. The clip's
+        // first half (reaching for an arrow behind his head, which crushed his shoulder) is left out.
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
-        act.time = Math.max(0, 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1)) * act.getClip().duration;
+        act.time = (SHOT_FROM + (1 - SHOT_FROM) * Math.max(0, 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1))) * act.getClip().duration;
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -3774,6 +3775,8 @@ const SHOT_TURN = Math.PI / 2 + 0.11;
 /** How his lean to his foe's height is shared down his spine, the lowest bone first (Meshy's rig). */
 const SHOT_LEAN: [string, number][] = [['Spine02', 0.5], ['Spine01', 0.3], ['Spine', 0.2]];
 const SHOT_LEAN_MAX = 0.4;
+/** Where his shot clip starts in the game (share of it): the arrow on the string, by his chin (frame 13 of 24). */
+const SHOT_FROM = 0.55;
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
 const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424, -0.279]];
 const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];

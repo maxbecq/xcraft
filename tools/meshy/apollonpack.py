@@ -36,6 +36,114 @@ for a in set(bpy.data.actions) - before: a.name = "walk"
 for o in set(bpy.data.objects) - objs: bpy.data.objects.remove(o, do_unlink=True)
 
 
+# His right arm as the drawings have it, bent, the fist up before him: Meshy's rig put a hanging arm in it (the forearm
+# bone straight down, the hand bone 27 cm off the fist), so the walk and the shot twisted it. Its elbow and wrist moved
+# to the mesh's (the centre line of its verts, 05/12), and the arms' verts shared out again along each arm: the weight
+# Meshy gave the arm, forearm and hand together goes to whichever the vert lies along, blended at the joints; the
+# shoulder's, the chest's and the rest are kept. The cape (red and night-blue texels) follows his back, not his arms.
+R_ELBOW, R_WRIST = Vector((-0.272, 0.0, 1.175)), Vector((-0.37, -0.21, 1.07))
+for pb in arm.pose.bones: pb.matrix_basis = Matrix()
+bpy.context.view_layer.objects.active = arm
+arm.select_set(True)
+bpy.ops.object.mode_set(mode="EDIT")
+inv = arm.matrix_world.inverted()
+eb = arm.data.edit_bones
+rolls = {n: eb[n].z_axis.copy() for n in ("RightArm", "RightForeArm", "RightHand")}
+eb["RightArm"].tail = eb["RightForeArm"].head = inv @ R_ELBOW
+eb["RightForeArm"].tail = eb["RightHand"].head = inv @ R_WRIST
+eb["RightHand"].tail = inv @ (R_WRIST + (R_WRIST - R_ELBOW) * 0.6)
+for n, z in rolls.items(): eb[n].align_roll(z)
+bpy.ops.object.mode_set(mode="OBJECT")
+
+V = np.array([body.matrix_world @ v.co for v in body.data.vertices])
+img = next(n for n in body.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE").image
+W_, H_ = img.size
+px = np.array(img.pixels[:], np.float32).reshape(H_, W_, 4)
+uvs = body.data.uv_layers.active.data
+col = np.zeros((len(V), 3))
+for loop in body.data.loops:
+    u, v = uvs[loop.index].uv
+    col[loop.vertex_index] = px[min(int(v % 1 * H_), H_ - 1), min(int(u % 1 * W_), W_ - 1), :3]
+r, g, b = col.T
+cape = ((r > 0.25) & (r > 2 * g) & (r > 2 * b)) | ((b > r + 0.05) & (b > g))
+# Meshy's mesh is split along its UV seams: the copies of a vert get one weight, or the skin cracks open there
+_, same = np.unique(np.round(V, 5), axis=0, return_inverse=True)
+same = same.ravel()
+seam = np.zeros(same.max() + 1, bool)
+np.logical_or.at(seam, same, cape)
+cape = seam[same]
+groups = {vg.name: vg for vg in body.vertex_groups}
+W = np.zeros((len(V), len(body.vertex_groups)))
+for v in body.data.vertices:
+    for e in v.groups: W[v.index, e.group] = e.weight
+
+
+def head(n): return np.array(arm.matrix_world @ arm.data.bones[n].head_local)
+
+
+def smooth(x): return np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
+
+
+for side in ("Left", "Right"):
+    chain = [side + k for k in ("Shoulder", "Arm", "ForeArm", "Hand")]
+    idx = [groups[n].index for n in chain]
+    pts = [head(n) for n in chain]
+    pts.append(pts[3] + 0.15 * (pts[3] - pts[2]) / np.linalg.norm(pts[3] - pts[2]))  # the hand (leaf tails are anywhere)
+    lens = [np.linalg.norm(pts[i + 1] - pts[i]) for i in range(4)]
+    # each vert's place along the arm: on its nearest bone, measured from the collarbone's root
+    best, along = np.full(len(V), np.inf), np.zeros(len(V))
+    for i in range(4):
+        d = pts[i + 1] - pts[i]
+        t = np.clip((V - pts[i]) @ d / (d @ d), 0, 1)
+        dist = np.linalg.norm(V - (pts[i] + t[:, None] * d), axis=1)
+        closer = dist < best
+        best[closer], along[closer] = dist[closer], (sum(lens[:i]) + t * lens[i])[closer]
+    total = W[:, idx].sum(1)
+    hit = (total > 0) & ~cape
+    # the deltoid goes with the arm (Meshy left it on the collarbone, and it stretched as the arm rose), blended at the
+    # shoulder joint 8 cm wide; the elbow 7 cm, the wrist 6 cm
+    up = smooth((along - lens[0] + 0.04) / 0.08)
+    fore = smooth((along - lens[0] - lens[1] + 0.035) / 0.07)
+    hand = smooth((along - sum(lens[:3]) + 0.03) / 0.06)
+    for j, w in zip(idx, (1 - up, up * (1 - fore), up * fore * (1 - hand), up * fore * hand)): W[hit, j] = (total * w)[hit]
+    # the cape's drape over his shoulder: mostly the collarbone's, a little the arm's, none of the forearm or hand
+    c = cape & (total > 0)
+    W[c, idx[0]], W[c, idx[1]] = 0.6 * total[c], 0.4 * total[c]
+    W[c, idx[2]] = W[c, idx[3]] = 0
+    print("arm weights", side, "verts", int(hit.sum()), "cape verts", int(c.sum()), "lengths", np.round(lens, 3))
+# smoothed over the mesh (half its neighbours' mean, three passes), no sharp seam between two bones; four bones a vert
+# at most, as glTF skins have, summing to 1
+n = same.max() + 1
+U = np.zeros((n, W.shape[1]))
+np.add.at(U, same, W)
+U /= np.bincount(same, minlength=n)[:, None]
+E = same[np.array([e.vertices[:] for e in body.data.edges])]
+E = np.unique(np.sort(E[E[:, 0] != E[:, 1]], 1), axis=0)
+deg = np.bincount(E.ravel(), minlength=n)[:, None].clip(1)
+for _ in range(3):
+    S = np.zeros_like(U)
+    np.add.at(S, E[:, 0], U[E[:, 1]])
+    np.add.at(S, E[:, 1], U[E[:, 0]])
+    U = 0.5 * U + 0.5 * S / deg
+W = U[same]
+# the sun shield on his back, rigid on his upper back (gold texels behind him, under his head): it sheared with his
+# shoulders
+gold = (r > 0.35) & (b < 0.5 * r) & (g > 0.35 * r)
+shield = gold & (V[:, 1] > 0.12) & (V[:, 2] > 1.0) & (V[:, 2] < 1.75)
+seam[:] = False
+np.logical_or.at(seam, same, shield)
+shield = seam[same]
+W[shield] = 0
+W[shield, groups["Spine"].index] = 1
+print("shield verts", int(shield.sum()))
+W[W < np.sort(W, 1)[:, -4:-3]] = 0
+W /= W.sum(1, keepdims=True).clip(1e-9)
+for vg in body.vertex_groups:
+    j = vg.index
+    vg.remove(list(range(len(V))))
+    for i in np.nonzero(W[:, j] > 1e-4)[0]: vg.add([int(i)], float(W[i, j]), "REPLACE")
+
+
 def use(action):
     arm.animation_data_create()
     arm.animation_data.action = action
