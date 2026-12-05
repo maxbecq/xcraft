@@ -108,7 +108,7 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
     // the closing quote, not the first ")".
     // Some browsers give it unquoted.
     const m = /url\("((?:[^"\\]|\\.)*)"\)\s*(\d+)?\s*(\d+)?/.exec(css) ?? /url\(([^\s"]+)\)\s*(\d+)?\s*(\d+)?/.exec(css);
-    const [img, hx, hy] = m ? [m[1], Number(m[2] ?? 0), Number(m[3] ?? 0)] : [ARROW, 1, 1];
+    const [img, hx, hy] = m ? [m[1], Number(m[2] ?? 0), Number(m[3] ?? 0)] : [ARROW, ...ARROW_HOT];
     hot = [hx, hy];
     if (cursor.dataset.img !== img) {
       cursor.dataset.img = img;
@@ -116,7 +116,10 @@ export function holdPointer(canvas: HTMLCanvasElement, wanted: () => boolean, sp
       // An image the browser cannot draw would leave no cursor at all: fall back to the plain arrow.
       const probe = new Image();
       probe.onerror = () => {
-        if (cursor.dataset.img === img) cursor.style.backgroundImage = `url("${ARROW}")`;
+        if (cursor.dataset.img !== img) return;
+        cursor.style.backgroundImage = `url("${ARROW}")`;
+        hot = ARROW_HOT;
+        place();
       };
       probe.src = img.replace(/\\(.)/g, '$1');
     }
@@ -260,4 +263,6 @@ export function despike(size: number, recent: number[]): number {
   return size > limit ? limit / size : 1;
 }
 
-const ARROW = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><path d='M2 2l7 19 3-8 8-3z' fill='#e8f2ff' stroke='#000' stroke-width='1.5' stroke-linejoin='round'/></svg>")}`;
+const ARROW = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><g fill='none' stroke-linejoin='round'><path d='M16.42 17.02L25.22 25.82L16.42 29.46Z' stroke='#000' stroke-opacity='.7' stroke-width='3.8'/><path d='M16.42 17.02L25.22 25.82L16.42 29.46Z' stroke='#e8b64a' stroke-width='2.2'/></g></svg>")}`;
+/** Its hot spot: the triangle's point (game/input.ts ARROW_TRIANGLE). */
+const ARROW_HOT: [number, number] = [16, 16];

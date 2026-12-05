@@ -61,6 +61,8 @@ interface Layer {
   color: string;
   shape: string;
   opacity?: number;
+  /** Stroke widths of its halo, dark outline and colour (default 5, 3, 1.5). */
+  widths?: [number, number, number];
 }
 
 /** Cursor image from layers: each a soft halo of its colour, a dark outline, then the colour; hotspot in the middle. */
@@ -83,14 +85,19 @@ function cursorSized(px: number, ...layers: Layer[]): string {
 }
 
 function cursorSvg(px: number, viewBox: string, layers: Layer[]): string {
-  const draw = ({ color, shape, opacity = 1 }: Layer) =>
-    `<g opacity='${opacity.toFixed(2)}'><g stroke='${color}' stroke-width='5' opacity='.45' filter='url(#h)'>${shape}</g><g stroke='#000' stroke-width='3' opacity='.7'>${shape}</g><g stroke='${color}' stroke-width='1.5'>${shape}</g></g>`;
+  const draw = ({ color, shape, opacity = 1, widths: [halo, dark, line] = [5, 3, 1.5] }: Layer) =>
+    `<g opacity='${opacity.toFixed(2)}'><g stroke='${color}' stroke-width='${halo}' opacity='.45' filter='url(#h)'>${shape}</g><g stroke='#000' stroke-width='${dark}' opacity='.7'>${shape}</g><g stroke='${color}' stroke-width='${line}'>${shape}</g></g>`;
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${px}' height='${px}' viewBox='${viewBox}'><defs><filter id='h' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='1.4'/></filter></defs><g fill='none' stroke-linecap='round' stroke-linejoin='round'>${layers.map(draw).join('')}</g></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${px / 2} ${px / 2}, default`;
 }
 
-/** The game's arrow: bronze body, gold edge, its tip on the hotspot. */
-const ARROW: Layer = { color: '#e8b64a', shape: "<path fill='#2b2010' d='M16.6 16.6L17 29.2L20.3 25.9L23.1 31L25.7 29.7L22.9 24.6L27.5 24.2Z'/><path stroke-width='1' opacity='.6' d='M18.4 20.2L18.6 25.6'/>" };
+/**
+ * The game's arrow: a hollow gold command triangle pointing up-left (the user's choice of 05/12, « B · Appuyé »):
+ * a 2.2 stroke, a 45° point, 11.5 long. Its vertex sits half a stroke down its axis, so the gold line's very point
+ * falls on the hotspot (16, 16).
+ */
+const ARROW_TRIANGLE: [number, number][] = [[16.42, 17.02], [25.22, 25.82], [16.42, 29.46]];
+const ARROW: Layer = { color: '#e8b64a', widths: [5.6, 3.8, 2.2], shape: `<path d='M${ARROW_TRIANGLE.map(([x, y]) => `${x} ${y}`).join('L')}Z'/>` };
 // The arrow everywhere outside the map's own cursors (menus, console); buttons keep their hand.
 document.documentElement.style.setProperty('--arrow', cursorOf(ARROW));
 /** Over the minimap: a gold viewfinder, the corners of the camera's view framing a dot (where it will look). */
