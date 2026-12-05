@@ -17,7 +17,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 clips, walk, bow_from, dst = args[:4]
 tex_px = int(args[4]) if len(args) > 4 else 2048
 shot_from = args[5] if len(args) > 5 else None  # another shot clip from the same rig (Archery_Shot_3, action 227)
-SHIELD_SIDES, SHIELD_DEPTH = 40, 0.025
+SHIELD_SIDES, SHIELD_DEPTH, SHIELD_DOME = 40, 0.012, 0.02  # its rim 1.2 cm thick, its face domed 2 cm (the user, 06/12: no thick medal)
 DRAW_CLEAR = 0.13  # how far his string fist keeps from his head and neck while he draws
 PIT_R, PIT_FADE, PIT_PASSES = 0.32, 0.12, 30  # round his left shoulder's joint, the skin and cape blended to his arm
 PIT_ARM_OF = {  # ... from where along the arm, over how long, within how far of its axis, fading over
@@ -491,9 +491,8 @@ def ring(centre, radius, k=SHIELD_SIDES):
     return [bm.verts.new(Vector(centre + radius * (np.cos(t) * e1 + np.sin(t) * e2))) for t in np.linspace(0, 2 * np.pi, k, endpoint=False)]
 
 
-def slab(centre, radius, depth):  # a flat cylinder from centre back by depth: its face, its back, its rim
+def slab(centre, radius, depth):  # a flat cylinder from centre back by depth: its back and its rim (its face domed below)
     a, b = ring(centre, radius), ring(centre - depth * nrm, radius)
-    bm.faces.new(a)
     bm.faces.new(b[::-1])
     for i in range(len(a)): bm.faces.new((a[i], b[i], b[(i + 1) % len(b)], a[(i + 1) % len(a)]))
 
@@ -513,13 +512,26 @@ ax /= np.linalg.norm(ax)
 ay = np.cross(nrm, ax)
 if ay[2] < 0: ay = -ay
 SH_RIM, SH_RIDGE, SH_BAND = (0.94, 1.0, 0.004), (0.705, 0.725, 0.003), (0.735, 0.935)
-SH_BOSS = (0.27, 0.235, 0.016, 20)  # base radius, top radius, height, sides
-SH_RAYS = ((0.70, 0.09, 0.013), (0.62, 0.075, 0.01))  # long, short: tip radius, half width at the boss, ridge height
+SH_BOSS = (0.27, 0.235, 0.013, 20)  # base radius, top radius, height, sides
+SH_RAYS = ((0.70, 0.09, 0.011), (0.62, 0.075, 0.009))  # long, short: tip radius, half width at the boss, ridge height
 SH_RAY_FOOT = 0.25
 
 
-def sp(r, a, h):  # a point of the face at radius r, angle a from up (clockwise seen from the front), height h
-    return front + R * r * (np.sin(a) * ax + np.cos(a) * ay) + h * nrm
+def sp(r, a, h):  # a point of the face at radius r, angle a from up (clockwise seen from the front), height h over the dome
+    return front + R * r * (np.sin(a) * ax + np.cos(a) * ay) + (h + SHIELD_DOME * (1 - r * r)) * nrm
+
+
+# the face, a low dome from its rim (where the slab's rim wall ends) to its middle: rings of quads, a fan at the top
+DOME_RINGS = 8
+ts = np.linspace(0, 2 * np.pi, SHIELD_SIDES + 1)
+rs = np.linspace(1, 0, DOME_RINGS + 1)
+for r0, r1 in zip(rs[:-1], rs[1:]):
+    for a, b in zip(ts[:-1], ts[1:]):
+        pts = (sp(r0, a, 0), sp(r0, b, 0), sp(r1, b, 0)) if r1 == 0 else (sp(r0, a, 0), sp(r0, b, 0), sp(r1, b, 0), sp(r1, a, 0))
+        f = bm.faces.new([bm.verts.new(Vector(p)) for p in pts])
+        f.normal_update()
+        if f.normal.dot(Vector(nrm)) < 0: f.normal_flip()
+        f.smooth = False
 
 
 def sface(pts, hint):
@@ -563,7 +575,7 @@ def shield_texture(n=1024, ss=2):
     c = (np.arange(m) + 0.5) / m * 2 - 1
     x, y = np.meshgrid(c, c)  # rows bottom to top, as Blender's pixels
     r, th = np.hypot(x, y), np.arctan2(x, y) % (2 * np.pi)
-    GOLD, BOSS, WHITE, TURQ = np.array((0.96, 0.66, 0.14)), np.array((0.99, 0.74, 0.2)), np.array((0.95, 0.94, 0.9)), np.array((0.22, 0.86, 0.8))
+    GOLD, BOSS, WHITE, TURQ = np.array((0.96, 0.66, 0.14)), np.array((0.99, 0.74, 0.2)), np.array((0.95, 0.94, 0.9)), np.array((0.0, 0.8, 0.82))
     img = np.broadcast_to(GOLD, (m, m, 3)).copy()
     img[r < SH_BOSS[0]] = BOSS
     turq = np.zeros((m, m), bool)
@@ -584,10 +596,10 @@ def shield_texture(n=1024, ss=2):
     key = ((0, .12, 1, .12), (.2, .12, .2, .88), (.2, .88, .85, .88), (.85, .88, .85, .35), (.85, .35, .45, .35), (.45, .35, .45, .62), (.45, .62, .62, .62))
     d = np.min([seg(cx * sx, cy * sy, a * sx, b * sy, e * sx, f * sy) for a, b, e, f in key], axis=0)
     img[band & (d < 0.014)] = GOLD
-    turq |= band & (d >= 0.014) & (d < 0.021)
+    turq |= band & (d >= 0.014) & (d < 0.025)
     # the fillets: round the band, the ridge, the rim, the boss
     for rr in (0.70, 0.73, 0.935, SH_BOSS[0]):
-        turq |= np.abs(r - rr) < 0.005
+        turq |= np.abs(r - rr) < 0.01  # the fillets marked (the user, 06/12)
     # each ray's outline, and two thin lines in the field between each pair of rays
     for i in range(8):
         a = i * np.pi / 4
@@ -597,10 +609,10 @@ def shield_texture(n=1024, ss=2):
         tx, ty = tip * ux, tip * uy
         for sgn in (-1, 1):
             ox, oy = fx + sgn * w * uy, fy - sgn * w * ux
-            turq |= (seg(x, y, ox, oy, tx, ty) < 0.005) & (r > SH_BOSS[0])
+            turq |= (seg(x, y, ox, oy, tx, ty) < 0.009) & (r > SH_BOSS[0])
         for k in (1, 2):
             b = a + k * np.pi / 12
-            turq |= (seg(x, y, 0.3 * np.sin(b), 0.3 * np.cos(b), 0.695 * np.sin(b), 0.695 * np.cos(b)) < 0.0035)
+            turq |= (seg(x, y, 0.3 * np.sin(b), 0.3 * np.cos(b), 0.695 * np.sin(b), 0.695 * np.cos(b)) < 0.006)
     img[turq] = TURQ
     img = img.reshape(n, ss, n, ss, 3).mean((1, 3))
     return np.concatenate([img, np.ones((n, n, 1))], 2)
