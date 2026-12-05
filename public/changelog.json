@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.9.236",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Le marteau de Thor crépite d'arcs électriques sur sa tête d'acier. À chaque coup au sol, un anneau magique s'ouvre et s'étend jusqu'à s'éteindre.",
+          "L'Élémentaire de feu brûle d'une aura de flammes qui suit son corps.",
+          "Les Esprits flottent avec de l'inertie, entourés d'une magie discrète, et éclairent le sol sous eux.",
+          "Nouvel Antre des Dieux : une grotte de pierre brute plantée dans le sol, qui luit en cyan la nuit."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.235",
     "date": "2026-12-05",
     "sections": [
