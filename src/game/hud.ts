@@ -158,7 +158,12 @@ export class Hud {
     readonly spectator = false,
   ) {
     this.panel.classList.add('slot');
-    this.panel.append(this.portrait.canvas, this.details);
+    // The touch interface: a way to let go of what is picked, a tap on the map being an order (the user, 05/12).
+    const drop = el('button', 'deselect');
+    drop.textContent = '×';
+    drop.title = 'Désélectionner';
+    drop.addEventListener('click', () => this.input.selected.clear());
+    this.panel.append(this.portrait.canvas, this.details, drop);
     this.card.classList.add('slot');
     this.console.append(this.mapSlot, this.panel, this.card);
     document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab);
