@@ -410,7 +410,7 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // A chase's mark goes with it: set again by chase when it is its plan, kept by follow's replan to the same goal
   // (Codex review 2: an ore field on the way replanned it, and a retreat kept that way 178 FP toward the foe).
   // Its way round a body chosen afresh too (roundBody).
-  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side] = [-1, false, 0];
+  if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall] = [-1, false, 0, 0];
   e.goal = { x, y };
   e.blockedTicks = 0;
   e.wayAt = g.changes;
@@ -788,8 +788,20 @@ export function tryMove(this: World, e: Entity, nx: number, ny: number, throughB
   return true;
 }
 
+/** The walkers sent round a body that is not pushed in this tick's separate (roundBody), in the order they were. */
+const rounded = new Set<Entity>();
+/**
+ * Ticks in a row a walker sent round a body that is not pushed may make under a quarter of its pace before it takes the
+ * other side: two of a group on either side of the body, each turned toward the other, stood pressed together for good,
+ * each step along its side fine on its own and undone by the other's push (Gaïa summoning against a cliff, 05/12).
+ */
+const STALL = 8;
+/** Ticks after shove found a side shut before the count above starts (separate). */
+const GRACE = 60;
+
 /** Pushes overlapping units apart (flying ones among themselves); moving units shove idle ones. Harvesters pass through each other. */
 export function separate(this: World): void {
+  rounded.clear();
   const index = new Map<number, number>();
   /** Per bucket: its units (indices into units), its widest body, the most any of them has moved so far. */
   const members: number[][] = [];
@@ -876,6 +888,16 @@ export function separate(this: World): void {
       }
     }
   }
+  // Over the whole tick (its own step, then every push): a walker going round that hardly moved is held on that side.
+  for (const e of units) {
+    if (!rounded.has(e)) e.sideStall = 0;
+    // Just turned by shove (a side found shut), its slow turn along the body is given time (Fable review: else turned
+    // back into the shut side after 8 ticks, and on for good).
+    else if (e.sideStall < 0) e.sideStall++;
+    else if (4 * dist(e.px, e.py, e.x, e.y) >= e.speed) e.sideStall = 0;
+    else if (++e.sideStall >= STALL) [e.side, e.sideStall] = [-e.side, 0];
+  }
+  rounded.clear();
 }
 
 const fixedInPlace = (e: Entity) => e.burrowed || (!!(e.def as UnitDef).levels && e.queue.length > 0);
@@ -923,6 +945,7 @@ export function shove(this: World, m: Entity, body: Entity, qx: number, qy: numb
   // Along it, and as far out of the body as back alone would have sent it (a cliff's foot gave some of it back).
   if (went && (m.x - x0) * sx + (m.y - y0) * sy > 0 && dist(m.x, m.y, body.x, body.y) >= dist(qx, qy, body.x, body.y)) return;
   m.side = -m.side;
+  m.sideStall = -GRACE;
   // From where it was (held along the side by a cliff's foot, the step it took gave back some of the way out): back
   // and the other way, else back alone.
   [m.x, m.y] = [x0, y0];
@@ -944,5 +967,6 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
   // Its goal within touch of the body: it is there.
   if (dist(m.goal.x, m.goal.y, body.x, body.y) <= m.radius + body.radius) return [0, 0];
   if (!m.side) m.side = -ry * hx + rx * hy < 0 ? -1 : 1;
+  rounded.add(m);
   return [idiv(-ry * m.side * push, d), idiv(rx * m.side * push, d)];
 }

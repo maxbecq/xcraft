@@ -3,7 +3,7 @@ import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, DEFS, HQ_MINERAL_GAP, HQ_TYPES, KIT, reaches, type UnitDef, type UpgradeDef } from '../data';
 import { FP, dist, idiv, ticks, tileOf, toFp } from './fixed';
 import { hits } from './combat';
-import { flies, type Entity, type World } from './world';
+import { flies, soars, type Entity, type World } from './world';
 
 /** Can `player` put this building here? (Without a player, the power field is not checked.) */
 export function canPlace(this: World, type: string, tx: number, ty: number, player = -1): boolean {
@@ -495,10 +495,11 @@ const midward = (x: number, y: number, w: number, h: number): [number, number] =
 export function leave(this: World, e: Entity): void {
   const b = this.entities.get(e.inside);
   e.inside = 0;
+  // Out of a ground carrier (a Scarabée), on its level: its own tile, unless that one is shut (Fable review).
   const [x, y] =
     b?.def.kind === 'building'
       ? this.besideTile(b, { x: idiv(this.map.width * FP, 2), y: idiv(this.map.height * FP, 2) }, this.grid.level(b.tx, b.ty))
-      : this.grid.nearestOpen(...midward(e.x, e.y, this.map.width, this.map.height), -1, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
+      : this.grid.nearestOpen(...midward(e.x, e.y, this.map.width, this.map.height), b && !soars(b) ? this.grid.level(tileOf(e.x), tileOf(e.y)) : -1, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
   e.x = e.px = x * FP + FP / 2;
   e.y = e.py = y * FP + FP / 2;
 }
@@ -586,7 +587,10 @@ export function spawnBeside(this: World, type: string, b: Entity): Entity {
     const d = dist(b.x, b.y, toward.x, toward.y) || 1;
     const reach = b.radius + FP;
     const at = midward(b.x + idiv((toward.x - b.x) * reach, d), b.y + idiv((toward.y - b.y) * reach, d), this.map.width, this.map.height);
-    const [tx, ty] = this.grid.nearestOpen(...at, -1, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
+    // On its own level, unless it flies (no god does: Frigg only floats in the drawing): any level, and at a cliff's
+    // edge one in four came out at its foot or on top (Fable review of claude/dieux-echelle).
+    const level = soars(b) ? -1 : this.grid.level(tileOf(b.x), tileOf(b.y));
+    const [tx, ty] = this.grid.nearestOpen(...at, level, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
     return this.spawn(type, b.owner, tx * FP + FP / 2, ty * FP + FP / 2);
   }
   const [tx, ty] = this.besideTile(b, b.rally ?? mid);

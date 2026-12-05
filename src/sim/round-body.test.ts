@@ -160,6 +160,33 @@ describe('a body that is not pushed is walked round', () => {
     }
   });
 
+  it.each([12, 16, 20, 24])('%i Esprits past her against a cliff: none stuck, the same at the four turns', (n) => {
+    // Rows of four behind her, the cliff along her north side: two of them, one going round by the north and the other
+    // by the south, each turned toward the other, stood pressed together for good (900 ticks, at 16 and 20; 05/12).
+    const block: [number, number][] = Array.from({ length: n }, (_, i) => [26 - (i % 4), 39.6 + Math.floor(i / 4) * 0.9]);
+    const r = walkPast(0, [], (_x, y) => y < 39, block);
+    expect(r.t).toBeLessThan(250);
+    // A crowd pressed on her by the rows behind, after her own push in the tick, is a little into her for a second or
+    // two (0.19 to 0.37 tiles measured, of 1.95), never through her.
+    expect(r.deepest).toBeLessThanOrEqual(0.45);
+    expect(r.moved).toBe(false);
+    for (const q of [1, 2, 3]) expect(walkPast(q, [], (_x, y) => y < 39, block)).toEqual(r);
+  });
+
+  it.each([0, 1, 2, 3])('a Nain alone, the cliff close on her north side: round by the south (turn %i)', (q) => {
+    // Fable review: the side shut and turned by shove, turned back by the count during its slow turn, and on for good.
+    const w = new World(ground(q, (_x, y) => y < 38), 2);
+    const g = w.spawn('gaia', 0, ...turn(34 * FP, 40.5 * FP, q));
+    g.queue.push('esprit');
+    g.trainLeft = 1e9;
+    const u = w.spawn('nain', 0, ...turn(26 * FP, 40.1 * FP, q));
+    const [tx, ty] = turn(42 * FP, 40.5 * FP, q);
+    w.step([{ player: 0, kind: 'move', ids: [u.id], x: tx, y: ty }]);
+    let t = 0;
+    for (; t < 900 && u.order; t++) w.step([]);
+    expect(t).toBeLessThan(250);
+  });
+
   it('a walker on her very middle is sent out, not turned', () => {
     const s = scene(0);
     [s.e.x, s.e.y] = [s.g.x, s.g.y];
