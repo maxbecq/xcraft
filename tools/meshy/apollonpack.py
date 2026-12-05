@@ -533,8 +533,17 @@ for poly in body.data.polygons:
     if any(lift[i] for i in vs) and gold[vs].mean() >= 0.5 or rim[vs].any():  # its gold rim's faces too
         for li in poly.loop_indices: uvs[li].uv = cuv
 sink = body.matrix_world.inverted().to_3x3() @ Vector(nrm * 0.03)  # 3 cm in world space, in the mesh's own (scaled)
+# ... and the cape round it eased down after it over SINK_EASE, or its rim pulled the cape round in sharp teeth below the
+# plate's lower edge (the main session, 05/12)
+SINK_EASE = 0.06
+Lp = V[lift]
+ease = np.zeros(len(V))
+for i in np.flatnonzero(cape & ~lift & (V[:, 1] > 0.05)):
+    ease[i] = max(0.0, 1 - np.sqrt(((Lp - V[i]) ** 2).sum(1).min()) / SINK_EASE)
+ease = ease * ease * (3 - 2 * ease)
 for v in body.data.vertices:
     if lift[v.index]: v.co -= sink
+    elif ease[v.index] > 0: v.co -= float(ease[v.index]) * sink
 
 arm.animation_data.action = None
 for a in bpy.data.actions:
