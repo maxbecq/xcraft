@@ -88,6 +88,36 @@ groups = {vg.name: vg for vg in body.vertex_groups}
 W = np.zeros((len(V), len(body.vertex_groups)))
 for v in body.data.vertices:
     for e in v.groups: W[v.index, e.group] = e.weight
+def paint_face(poly, colour):
+    """paints a face of the body its colour in the texture, a pixel and a half over its edges (no seam left)"""
+    uv = np.array([uvs[li].uv for li in poly.loop_indices]) % 1 * [W_, H_]
+    for k in range(1, len(uv) - 1):  # a fan of triangles over the face
+        tri = uv[[0, k, k + 1]]
+        T = np.array([tri[1] - tri[0], tri[2] - tri[0]]).T
+        if abs(np.linalg.det(T)) < 1e-9: continue
+        x0, y0 = np.floor(tri.min(0)).astype(int) - 1
+        x1, y1 = np.ceil(tri.max(0)).astype(int) + 1
+        xs, ys = np.meshgrid(np.arange(max(x0, 0), min(x1, W_)), np.arange(max(y0, 0), min(y1, H_)))
+        l12 = np.linalg.solve(T, (np.stack([xs.ravel() + 0.5, ys.ravel() + 0.5], 1) - tri[0]).T).T
+        pad = 1.5 / np.sqrt(abs(np.linalg.det(T)))
+        inside = (l12 >= -pad).all(1) & (l12.sum(1) <= 1 + pad)
+        px[ys.ravel()[inside], xs.ravel()[inside], :3] = colour
+
+
+# the faces round his armpits, behind his shoulders' joints, that are cape in the middle with a corner of skin are painted
+# his skin: stretched between his raised arm and his back, they drew streaks of cape across his armpit (the user, 05/12:
+# the cape's edge there should be a straight line)
+pits = [np.array(arm.matrix_world @ arm.data.bones[sd + "Arm"].head_local) for sd in ("Left", "Right")]
+painted = 0
+for poly in body.data.polygons:
+    vs = list(poly.vertices)
+    if cape[vs].all() or not cape[vs].any(): continue
+    mid = V[vs].mean(0)
+    if mid[1] < pits[0][1] or min(np.linalg.norm(mid - p) for p in pits) > 0.3: continue
+    paint_face(poly, col[[v for v in vs if not cape[v]]].mean(0))
+    painted += 1
+img.pixels.foreach_set(px.ravel())
+print("armpit faces painted skin", painted)
 
 
 def head(n): return np.array(arm.matrix_world @ arm.data.bones[n].head_local)
@@ -252,10 +282,24 @@ while True:
     if (new == lab).all(): break
     lab = new
 comps = [c for c in np.unique(lab[gw]) if 1.1 < Pw[lab == c, 2].mean() < 1.6]
-sw = np.isin(lab, comps) & gw
 armcols = [groups[sd + k].index for sd in ("Left", "Right") for k in ("Arm", "ForeArm", "Hand")]
 U = W[np.unique(same, return_index=True)[1]]  # one row per welded vert
+sw = np.isin(lab, comps) & gw
 U[np.ix_(sw, armcols)] = 0
+# the gold of its painted sun that runs over the back of his upper arm had his arm's weight only (made whole above): with
+# it taken away it had none left, and stayed where it stood as he moved, a tooth of gold by the cape's edge (the user,
+# 05/12). It takes the rest of the shield's, painted the cape's colour that it lies on.
+bare = sw & (U.sum(1) < 0.5)
+U[bare] = U[sw & ~bare].mean(0)
+pit_cape = cape & (np.linalg.norm(V - pits[0], axis=1) < 0.25)
+cape_c = np.median(np.array([r, g, b]).T[pit_cape], axis=0)
+bare_v = bare[same]
+for poly in body.data.polygons:
+    vs = list(poly.vertices)
+    if not bare_v[vs].any(): continue
+    paint_face(poly, cape_c)
+img.pixels.foreach_set(px.ravel())
+print("bare gold on his upper arm, given the shield's weights and the cape's colour", int(bare.sum()), np.round(cape_c, 2))
 U[sw] /= U[sw].sum(1, keepdims=True)
 zone = sw.copy()
 for _ in range(2):
