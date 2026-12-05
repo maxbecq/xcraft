@@ -322,7 +322,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // round Meshy's geode (tools/meshy/extracteurhybrid.py); the Blender ones stay as temple.glb and puitsdivin.glb
   'temple', 'puitsdivin',
   // the Antre « Portail brut » (A2.1 with A2.2's cyan glow, the user, 05/12): Rodin Low Poly from its face, side and back
-  // views (xcraft-revues/dieux/batiments/antre), no plinth, 4 wide on its 4 tiles; the Blender mound stays as antre.glb
+  // views (xcraft-revues/dieux/batiments/antre), 4 wide on its 4 tiles; sunk 0.18 so Rodin's flat earth slab is under
+  // the ground and the rocks rise straight out of it (the user: no plinth); the Blender mound stays as antre.glb
   'antre',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
@@ -1233,9 +1234,9 @@ function portalVortex(scene: Object3D): void {
  */
 const GEODE: Record<string, { x: number; y: number; z: number; r: number }> = {
   puitsdivin: { x: 0, y: 1.4, z: 0, r: 1.5 },
-  // the Antre's cave mouth, its back wall the texture's cyan (antre-meshy.glb: about 0.3 to 0.74 up, 0.3 in from the
+  // the Antre's cave mouth, its back wall the texture's cyan (antre-meshy.glb: about 0.1 to 0.56 up, 0.3 in from the
   // middle towards the entrance), so it still glows at night (the user, 05/12)
-  antre: { x: 0.06, y: 0.53, z: 0.32, r: 0.8 },
+  antre: { x: 0.06, y: 0.35, z: 0.32, r: 0.8 },
 };
 const GEODE_BREATH = 'float breath(float t) { return 0.5 + 0.5 * sin(t * 1.3); }';
 const geodeHalos = new Map<number, ShaderMaterial>();
