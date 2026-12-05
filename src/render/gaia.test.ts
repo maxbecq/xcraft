@@ -18,4 +18,15 @@ describe('gaiaDress', () => {
     expect(halo.bindMode).toBe(DetachedBindMode);
     expect(halo.skeleton).toBe(body.skeleton);
   });
+
+  it('circles her with a water-green light, no longer small lights round her head (05/12)', () => {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([0, 2.2, 0, 0.6, 2.6, 0, -0.6, 2.6, 0.1]), 3));
+    g.setAttribute('uv', new BufferAttribute(new Float32Array(6), 2));
+    const scene = new Group().add(new SkinnedMesh(g, Object.assign(new MeshStandardMaterial(), { name: 'meshy' })));
+    gaiaDress(scene);
+    expect(scene.getObjectByName('fx_gaiashimmer')).toBeUndefined();
+    const wisp = scene.getObjectByName('fx_gaiawisp') as SkinnedMesh;
+    expect((wisp.material as unknown as { uniforms: { reach: { value: number } } }).uniforms.reach.value).toBeGreaterThan(0.6);
+  });
 });
