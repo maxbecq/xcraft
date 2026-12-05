@@ -8,7 +8,8 @@ thin nape over a thinned neck.
 It replaces the generated helmet on the game model, as made by tools/meshy/thordavid.py: the old helmet's faces (all
 above the chin, the cape's aside) are deleted, the new one joined to the body (the rig moves it with the head) and
 coloured from texels of the body's own texture (its gold, the visor's black), so the model keeps one material.
-v6.2 (06/12, against Codex views from above and below): the cheeks' outer corners set back (the face a prow from
+v7 (06/12, the user: redo the dome and the wings against Codex's views from above and below): a ridged dome, a prow
+in front, the feathers straighter, tipped up and broader (flat from above, a fan), the underside open. v6.2 (06/12, against Codex views from above and below): the cheeks' outer corners set back (the face a prow from
 above), the feathers tipped up. v6.1 (06/12, the user: a flat panel at the T's edge, the board's are diagonal): each cheek in facets meeting at a proud
 point. v6 (05/12): curved feathers, four a wing, staggered (the front's fan back). v5 (05/12): the wings' blades each in the plane least edge-on from every side (one was a thin spike at 3/4), a narrower
 low back, a rounder profile; an optional gold (r,g,b), looked for over the whole texture.
@@ -102,13 +103,13 @@ PT = dict(
     Q=(0, 0.12, 3.87), R0=(0, 0.37, 3.885),  # on the middle line, either side of the crown: a rounder profile
     K=(0, 0.02, 3.741),      # the bottom of the crown's kite: a ridge runs from it to the crown
     B=(0, -0.012, 3.615),    # the brow's point, over the visor
-    K1=(0.097, 0.045, 3.777), S1=(0.14, 0.11, 3.815),  # the kite's side, the dome's shoulder
-    W=(0.19, 0.07, 3.705), T1=(0.135, -0.006, 3.654),  # the temple's corners
-    C1=(0.146, 0.0, 3.606), C2=(0.0475, -0.008, 3.559), C3=(0.06, 0.0, 3.297),  # the cheek plate
+    K1=(0.097, 0.08, 3.777), S1=(0.14, 0.14, 3.76),  # the kite's side, the dome's shoulder (v7: back and down: a ridge)
+    W=(0.19, 0.16, 3.705), T1=(0.135, 0.06, 3.654),  # the temple's corners (v7: set back, the face a prow from above)
+    C1=(0.146, 0.07, 3.606), C2=(0.0475, -0.008, 3.559), C3=(0.06, 0.0, 3.297),  # the cheek plate
     M=(0.12, -0.045, 3.50),  # the cheek's point, proud: its plate in diagonal facets either side of the T, as the board's
     O=(0.228, 0.17, 3.428),  # the cheek's outer corner, the widest
-    U1=(0.15, 0.30, 3.85), U2=(0.20, 0.25, 3.68), U3=(0.215, 0.25, 3.45),  # the side
-    V1=(0.17, 0.42, 3.72), Vm=(0.20, 0.44, 3.60), V2=(0.19, 0.44, 3.42),  # the back's side
+    U1=(0.15, 0.30, 3.78), U2=(0.20, 0.25, 3.68), U3=(0.215, 0.25, 3.45),  # the side
+    V1=(0.15, 0.42, 3.72), Vm=(0.18, 0.44, 3.60), V2=(0.19, 0.44, 3.42),  # the back's side
     R1=(0, 0.42, 3.82), R2=(0, 0.49, 3.60), N=(0, 0.47, 3.40),            # the back's middle, down to the nape
 )
 V = {}
@@ -126,13 +127,15 @@ for f in FACES:
     gold.append(hb.faces.new([V[mirror(n)] for n in reversed(f)]))
 gold.append(hb.faces.new([V["B"], V["C2'"], V["C2"]]))            # between the visor's branches
 gold.append(hb.faces.new([V["C2'"], V["C3'"], V["C3"], V["C2"]]))  # behind the visor's stem
-# closed underneath (no seeing into it), from a point inside. The view from below has it open, black inside; an open
-# one shows black from the side and behind (its bottom bulges below the rim, which the profile wants), and the head
-# fills it in the game: left closed.
+# open underneath, as the view from below: a broad gold lip round the edge (where the closed bottom was, so the profile's
+# lower edge stays), then black going up inside (the head's place; on Thor only a thin dark line shows at the nape)
 rim = ["C3", "O", "U3", "V2", "N", "V2'", "U3'", "O'", "C3'"]
-mid = hb.verts.new((CX, F + 0.25, 3.40))
+ctr = Vector((CX, F + 0.25, 3.40))
+inner = {n: hb.verts.new(V[n].co + (ctr - V[n].co) * 0.4 + Vector((0, 0, -0.02))) for n in rim}
+mid = hb.verts.new((CX, F + 0.25, 3.60))
 for a, b in zip(rim, rim[1:] + rim[:1]):
-    gold.append(hb.faces.new([V[b], V[a], mid]))
+    gold.append(hb.faces.new([V[b], V[a], inner[a], inner[b]]))
+    black.append(hb.faces.new([inner[b], inner[a], mid]))
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 
 # The visor: a flared Y as the board's, black plates laid on the shell's front, a hair proud of it (rays from ahead
@@ -168,8 +171,8 @@ black = [f for f in black if f.is_valid]
 # The wings (v6): four broad feathers a wing, staggered as the board's, each one curved: from its root it leaves backwards
 # (the profile's wing, swept back), then its outer half turns out (the front's and the 3/4's fan, open, not edge-on).
 # A thick blade (a diamond section, its spine standing out) along a quadratic curve, its plane turning with it.
-NBZ, NTZ = 0.3, 0.15  # the feathers' planes tipped up (root, tip): from above, their faces show, as in the view from above
-CY, NT = 0.25, 0.3  # how far back the curve's control sits behind the root; the tip's plane turned towards the front
+NBZ, NTZ = 0.45, 0.35  # the feathers' planes tipped up (root, tip): from above, their faces show, as in the view from above
+CY, NT = 0.12, 0.3  # how far back the curve's control sits behind the root; the tip's plane turned towards the front
 def feather(root, ctrl, tip, nb, nt, width, thick):
     curve = lambda a: root * (1 - a) ** 2 + ctrl * 2 * a * (1 - a) + tip * a * a
     tang = lambda a: ((ctrl - root) * (1 - a) + (tip - ctrl) * a).normalized()
@@ -194,7 +197,7 @@ def feather(root, ctrl, tip, nb, nt, width, thick):
     gold.append(hb.faces.new((l0, d0, r0, u0)))  # the root's end
 # their tips where the turnaround's front and profile put them (out from the middle, back from the face, height),
 # their roots along the dome's side, from its shoulder down, each a little proud of the one above
-TIPS = ((0.416, 0.60, 4.20, 0.15), (0.45, 0.66, 3.97, 0.14), (0.46, 0.65, 3.78, 0.13), (0.42, 0.60, 3.63, 0.12))
+TIPS = ((0.416, 0.60, 4.20, 0.18), (0.45, 0.66, 3.97, 0.17), (0.46, 0.65, 3.78, 0.16), (0.42, 0.60, 3.63, 0.15))
 for sd in (-1, 1):
     for k, (x, y, z, width) in enumerate(TIPS):
         nb = Vector((sd * 0.7, -0.7, 0))
