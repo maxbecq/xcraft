@@ -1,6 +1,6 @@
-import { Object3D, Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { RIGS, type Rig, stepRig } from './godrig';
+import { procRig, RIGS, type Rig, stepRig } from './godrig';
 
 /** A bare Nain skeleton (hips, torso, two legs, two arms), as procRig builds it, walked straight ahead along +z. */
 function walk(speed: number, seconds: number) {
@@ -209,5 +209,35 @@ describe('the uprooted Yggdrasill crawling (godrig)', () => {
     expect(worst).toBeLessThan(0.03);
     // how far ahead of the trunk a root seizes the ground: past its length at rest (0.7), much further as a tentacle
     expect(far).toBeGreaterThan(spec.arch ? 1.2 : 0.9);
+  });
+});
+
+describe('procRig merging parts of one material', () => {
+  /** An Immortel of boxes: a body, its two arms (props of their own) and a spear the game looks up by name. */
+  function figure(shared: boolean) {
+    const scene = new Group();
+    const base = new MeshStandardMaterial();
+    const part = (name: string, w: number, h: number, x: number, y: number) => {
+      const m = new Mesh(new BoxGeometry(w, h, 0.3), shared ? base : base.clone());
+      m.name = name;
+      m.position.set(x, y, 0);
+      scene.add(m);
+    };
+    part('geometry_0', 0.6, 1.8, 0, 0.9);
+    part('brasa', 0.15, 0.8, 0.45, 1.1);
+    part('brasb', 0.15, 0.8, -0.45, 1.1);
+    part('lance', 0.05, 1.6, 0.6, 1);
+    procRig(scene, RIGS.immortel);
+    return scene.children.filter((o): o is SkinnedMesh => o instanceof SkinnedMesh);
+  }
+
+  it('makes one skin of the body and arms, each vertex on the same bone with the same weight, the spear apart', () => {
+    const apart = figure(false);
+    const merged = figure(true);
+    expect(apart.map((o) => o.name)).toEqual(['geometry_0', 'brasa', 'brasb', 'lance']);
+    expect(merged.map((o) => o.name)).toEqual(['geometry_0', 'lance']);
+    for (const name of ['position', 'skinIndex', 'skinWeight'])
+      expect(Array.from(merged[0].geometry.getAttribute(name).array)).toEqual(apart.slice(0, 3).flatMap((o) => Array.from(o.geometry.getAttribute(name).array)));
+    expect(merged[0].skeleton).toBe(merged[1].skeleton);
   });
 });

@@ -1,4 +1,5 @@
-import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, type Material, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * The Dieux are drawn as single blocks (one mesh per material, no limbs, no skeleton): they glided over the ground.
@@ -404,6 +405,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
   scene.traverse((o) => void (o instanceof Mesh && !(o instanceof SkinnedMesh) && meshes.push(o)));
   const w = new Array<number>(bones.length);
   const p = new Vector3();
+  const made: SkinnedMesh[] = [];
   for (const mesh of meshes) {
     // The packed attributes as they are (quantised normals): a skinned vertex is drawn in up to four passes a frame.
     const g = (mesh.geometry as BufferGeometry).clone();
@@ -559,7 +561,9 @@ export function procRig(scene: Group, spec: RigSpec): void {
     skin.name = mesh.name;
     Object.assign(skin.userData, mesh.userData);
     scene.add(skin);
+    made.push(skin);
   }
+  mergeSkins(scene, made);
   scene.updateMatrixWorld(true);
   const skeleton = new Skeleton(bones as never[]);
   scene.traverse((o) => {
@@ -572,6 +576,40 @@ export function procRig(scene: Group, spec: RigSpec): void {
     o.userData.godRig = true;
   });
   scene.userData.rig = spec;
+}
+
+/** Parts the game finds by name: the Walkyrie's spear (hidden while it flies), Thor's hammer (its head found from its vertices). */
+const OWN_PART = /^(lance|marteau)/;
+/**
+ * The skins procRig made that share a material (and their extras) as one: the Minotaure's body, arms and axe were four
+ * draws a pass, now one. All sit at the scene's origin, their vertices bound to their own bones, so each part moves as
+ * before. Merged in place of the first, in their order: see-through ones draw in the same order as when apart.
+ */
+function mergeSkins(scene: Object3D, made: SkinnedMesh[]): void {
+  const groups = new Map<Material, Map<string, SkinnedMesh[]>>();
+  for (const o of made) {
+    if (Array.isArray(o.material) || OWN_PART.test(o.name)) continue;
+    const byData = groups.get(o.material) ?? groups.set(o.material, new Map()).get(o.material)!;
+    const key = JSON.stringify({ ...o.userData, name: undefined }); // the loader's own copy of each part's name aside
+    (byData.get(key) ?? byData.set(key, []).get(key)!).push(o);
+  }
+  for (const list of [...groups.values()].flatMap((m) => [...m.values()])) {
+    if (list.length < 2) continue;
+    const geo = mergeGeometries(list.map((o) => o.geometry));
+    if (!geo) continue; // parts whose attributes differ: left apart
+    const one = new SkinnedMesh(geo, list[0].material);
+    // named as the body, its largest part (an arm's name for the whole read as a bug)
+    const body = list.reduce((a, b) => (b.geometry.getAttribute('position').count > a.geometry.getAttribute('position').count ? b : a));
+    one.name = body.name;
+    Object.assign(one.userData, body.userData);
+    const at = scene.children.indexOf(list[0]);
+    for (const o of list) {
+      o.removeFromParent();
+      o.geometry.dispose();
+    }
+    scene.add(one);
+    scene.children.splice(at, 0, scene.children.pop()!);
+  }
 }
 
 interface Parts {
