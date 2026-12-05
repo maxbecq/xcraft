@@ -527,7 +527,7 @@ export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt
         sh.uniforms.pTime = pTime;
         sh.vertexShader = `uniform float pTime;\nattribute vec2 aSway;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
         float w = aSway.y * aSway.y, ph = aSway.x * 6.2832;
-        transformed.xz += (vec2(sin(pTime * 1.3 + ph), cos(pTime * 1.05 + ph * 1.7)) * 0.03 + vec2(0.025, 0.01) * (0.6 + 0.4 * sin(pTime * 0.55 + ph * 0.3))) * w;
+        transformed.xz += (vec2(sin(pTime * 1.3 + ph), cos(pTime * 1.05 + ph * 1.7)) * 0.055 + vec2(0.04, 0.015) * (0.5 + 0.5 * sin(pTime * 0.55 + ph * 0.3))) * w;
         transformed.y -= 0.01 * w * (0.5 + 0.5 * sin(pTime * 1.3 + ph));`);
       };
     } else {
