@@ -8,7 +8,7 @@ thin nape over a thinned neck.
 It replaces the generated helmet on the game model, as made by tools/meshy/thordavid.py: the old helmet's faces (all
 above the chin, the cape's aside) are deleted, the new one joined to the body (the rig moves it with the head) and
 coloured from texels of the body's own texture (its gold, the visor's black), so the model keeps one material.
-v5 (05/12): the wings' blades each in the plane least edge-on from every side (one was a thin spike at 3/4), a narrower
+v6 (05/12): curved feathers, four a wing, staggered (the front's fan back). v5 (05/12): the wings' blades each in the plane least edge-on from every side (one was a thin spike at 3/4), a narrower
 low back, a rounder profile; an optional gold (r,g,b), looked for over the whole texture.
 Usage: Blender -b --factory-startup -P thorhelmet.py -- in.glb out.glb [r,g,b]"""
 import sys, math, bpy, bmesh, numpy as np
@@ -160,40 +160,44 @@ black_vs = list({v for f in black for v in f.verts})
 bmesh.ops.remove_doubles(hb, verts=black_vs, dist=1e-5)
 black = [f for f in black if f.is_valid]
 
-# The wings: five feathers each, thick (a diamond section, its spine standing out), fanned from the temple between
-# nearly straight up and out, in a plane turned 45 degrees (out and back), so they read from ahead, in profile and
-# from behind; each a little proud of the one below it.
-def feather(root, d, n, length, width, thick):
-    d, n = d.normalized(), n.normalized()
-    side = d.cross(n).normalized()
-    if side.dot(Vector((CX - root.x, 0, 1))) < 0: side = -side  # +side: the upper, inner edge, the same on both wings
-    P = lambda a, b, o=0.0: hb.verts.new(root + d * (a * length) + side * (b * width) + n * o)
-    # a broad flat blade, nearly a parallelogram, cut slantwise to its point, as the turnaround's
-    L0, L1, T, R1, R0 = P(0, -0.3), P(0.72, -0.5), P(1, 0.4), P(0.78, 0.5), P(0, 0.3)
-    for o in (thick, -thick):
-        S0, S1, S2 = P(0, 0, o), P(0.4, 0, o), P(0.82, 0, o * 0.6)
-        for f in ((L0, L1, S1, S0), (L1, T, S2, S1), (T, R1, S2), (R1, S1, S2), (R1, R0, S0, S1), (R0, L0, S0)):
-            gold.append(hb.faces.new(f))
-# four feathers a wing: their tips where the turnaround's front and profile put them (out from the middle, back from
-# the face, height), their roots along the dome's side, from its shoulder down
-TIPS = ((0.416, 0.60, 4.20, 0.19), (0.432, 0.66, 3.97, 0.175), (0.41, 0.65, 3.78, 0.16), (0.33, 0.60, 3.63, 0.15))
-BLADE = {}
-WS = 1.4  # the side and the 3/4 count for more than ahead: the wings stay broad from ahead, open at 3/4
+# The wings (v6): four broad feathers a wing, staggered as the board's, each one curved: from its root it leaves backwards
+# (the profile's wing, swept back), then its outer half turns out (the front's and the 3/4's fan, open, not edge-on).
+# A thick blade (a diamond section, its spine standing out) along a quadratic curve, its plane turning with it.
+CY, NT = 0.25, 0.3  # how far back the curve's control sits behind the root; the tip's plane turned towards the front
+def feather(root, ctrl, tip, nb, nt, width, thick):
+    curve = lambda a: root * (1 - a) ** 2 + ctrl * 2 * a * (1 - a) + tip * a * a
+    tang = lambda a: ((ctrl - root) * (1 - a) + (tip - ctrl) * a).normalized()
+    A = (0, 0.25, 0.5, 0.75, 1)
+    BL, BR, SO = (-0.3, -0.38, -0.45, -0.5, 0.4), (0.3, 0.38, 0.45, 0.5, 0.4), (1, 1, 0.9, 0.6, 0)
+    rows = []
+    for a, bl, br, so in zip(A, BL, BR, SO):
+        t, n = tang(a), (nb * (1 - a) + nt * a).normalized()
+        side = t.cross(n).normalized()
+        if side.dot(Vector((CX - root.x, 0, 1))) < 0: side = -side  # +side: the upper, inner edge, on both wings
+        n = side.cross(t).normalized() * (1 if side.cross(t).dot(n) > 0 else -1)
+        c = curve(a)
+        if a == 1:
+            T = hb.verts.new(c + side * (br * width)); rows.append((T, T, T, T)); continue
+        rows.append((hb.verts.new(c + side * (bl * width)), hb.verts.new(c + n * (thick * so)),
+                     hb.verts.new(c + side * (br * width)), hb.verts.new(c - n * (thick * so))))
+    for (l0, u0, r0, d0), (l1, u1, r1, d1) in zip(rows, rows[1:]):
+        for f in ((l0, l1, u1, u0), (u0, u1, r1, r0), (r0, r1, d1, d0), (d0, d1, l1, l0)):
+            f = list(dict.fromkeys(f))
+            if len(f) >= 3: gold.append(hb.faces.new(f))
+    l0, u0, r0, d0 = rows[0]
+    gold.append(hb.faces.new((l0, d0, r0, u0)))  # the root's end
+# their tips where the turnaround's front and profile put them (out from the middle, back from the face, height),
+# their roots along the dome's side, from its shoulder down, each a little proud of the one above
+TIPS = ((0.416, 0.60, 4.20, 0.15), (0.45, 0.66, 3.97, 0.14), (0.46, 0.65, 3.78, 0.13), (0.42, 0.60, 3.63, 0.12))
 for sd in (-1, 1):
     for k, (x, y, z, width) in enumerate(TIPS):
-        root = Vector((CX + sd * 0.175, 0.24 + 0.01 * k, 3.73 - 0.035 * k)) - Vector((sd * 0.7, -0.7, 0)) * (0.03 * k)  # each one proud of the one above
-        d = Vector((CX + sd * x, y, z)) - root
-        # the blade's plane holds its length; of the planes that do, the one seen least edge-on from ahead, from the
-        # side, from behind and from either 3/4 (a plane turned out and back was a thin spike over the helmet at 3/4)
-        e1 = d.cross(Vector((0, 0, 1))).normalized(); e2 = d.cross(e1).normalized()
-        views = [Vector(v).normalized() * w for v, w in (((1, 0, 0), WS), ((0, 1, 0), 1), ((1, 1, 0), WS), ((-1, 1, 0), WS))]
-        if sd < 0:  # worked out once, on one wing, then mirrored: the two wings the same
-            n = max((math.cos(t) * e1 + math.sin(t) * e2 for t in [i * math.pi / 90 for i in range(90)]),
-                    key=lambda m: min(abs(m.dot(v)) for v in views))
-            BLADE[k] = n
-        else:
-            n = Vector((-BLADE[k].x, BLADE[k].y, BLADE[k].z))
-        feather(root, d, n, d.length, width, 0.022)
+        nb = Vector((sd * 0.7, -0.7, 0))
+        root = Vector((CX + sd * 0.175, 0.24 + 0.01 * k, 3.73 - 0.035 * k)) - nb * (0.03 * k)
+        tip = Vector((CX + sd * x, y, z))
+        # the control: near the dome, well back: the base sweeps back (the profile), the tip comes round outwards
+        mid = (root + tip) / 2
+        ctrl = Vector((root.x + (mid.x - root.x) * 0.5, root.y + CY, mid.z))
+        feather(root, ctrl, tip, nb, Vector((sd * NT, -1, 0)), width, 0.022)
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.faces.index_update()
 
