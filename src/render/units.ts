@@ -548,11 +548,11 @@ const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimila
 const DRIFT_MAX = 0.6;
 const DRIFT_SNAP = 3;
 /**
- * A body with weight (RigSpec.inertia): its model trails the sim's place on a critically damped spring of rate `w`,
- * so it gathers speed as it sets off and slows to a halt without overshoot. Render only: the entity stays where the sim
+ * A body with weight (RigSpec.inertia): its model trails the sim's place on a damped spring of rate `w`, so it gathers
+ * speed as it sets off and slows to a halt: critically damped, no overshoot; `zeta` under 1 (RigSpec.bounce), a little. Render only: the entity stays where the sim
  * puts it; its ring, bars and picking follow the body (shift).
  */
-function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
+export function drift(v: View, w: number, dt: number, most = DRIFT_MAX, zeta = 1): void {
   const { x, z } = v.root.position;
   const d = (v.drift ??= { x, z, vx: 0, vz: 0, px: x, pz: z });
   if (Math.hypot(d.x - x, d.z - z) > DRIFT_SNAP) Object.assign(d, { x, z, vx: 0, vz: 0 });
@@ -561,8 +561,8 @@ function drift(v: View, w: number, dt: number, most = DRIFT_MAX): void {
   if (dt > 0) w = Math.max(w, (2 * Math.hypot(x - d.px, z - d.pz)) / dt / (0.9 * most));
   for (let left = Math.min(dt, 0.25); left > 0; left -= 0.02) {
     const h = Math.min(left, 0.02);
-    d.vx += (w * w * (x - d.x) - 2 * w * d.vx) * h;
-    d.vz += (w * w * (z - d.z) - 2 * w * d.vz) * h;
+    d.vx += (w * w * (x - d.x) - 2 * zeta * w * d.vx) * h;
+    d.vz += (w * w * (z - d.z) - 2 * zeta * w * d.vz) * h;
     d.x += d.vx * h;
     d.z += d.vz * h;
   }
@@ -2296,7 +2296,7 @@ export class EntityRenderer {
     body.position.z += (-kick - body.position.z) * 0.5;
     if (v.limbs.insect?.[0]?.ik) walk(v, dt, moving, this.inView(v.root.position.x, v.root.position.z));
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
-      if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag);
+      if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
       if (e.type === 'gaia') {
         // under her body, which trails her place (drift)

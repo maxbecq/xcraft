@@ -418,6 +418,7 @@ const fxScene = new Scene();
 const effects = new Effects(fxScene, scene, map, audio);
 effects.muzzle = (id) => units.muzzle(id);
 effects.aimAt = (id) => units.aimAt(id);
+effects.shift = (id) => units.shift(id);
 effects.top = (id) => units.top(id);
 effects.body = (id) => units.body(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);

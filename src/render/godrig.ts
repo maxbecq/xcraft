@@ -151,6 +151,9 @@ export interface RigSpec {
   turn?: number;
   /** How far its body may trail its place (tiles; units.ts DRIFT_MAX else): a big one swings wider. */
   lag?: number;
+  /** Its spring's damping (units.ts drift; 1, no overshoot, else): under 1 it sails a little past where it stops and
+   * settles back (the Esprits, the user 05/12). */
+  bounce?: number;
   /**
    * float: a skirt that rests on the ground (Gaïa's forest, 03/12): it never dips nor tilts, so its edge stays on the
    * ground; only the body above the waist breathes and leans into its way.
@@ -217,7 +220,8 @@ export const RIGS: Record<string, RigSpec> = {
   immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], props: { brasa: 0, brasb: 1 }, bare: true },
   golem: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.35, heavy: true, plant: true, reach: 0.6 },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
-  esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
+  // Light and floating (the user, 05/12): it gathers way, sails a little past where it stops, held close to its place.
+  esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45], inertia: 9, lag: 0.35, bounce: 0.6 },
   // Its sword a rigid piece on the hand holding it (tools/meshy/heldprop.py), that hand nearer the body than the arms'
   // line, so the whole arm bound to its bone (the user, 03/12: the sword stayed, the shape stretched).
   fantome: { kind: 'float', hip: 0.3, arms: [0.12, 0.42], inertia: 5, props: { epee: 1, brasa: 0, brasb: 1 }, bare: true },

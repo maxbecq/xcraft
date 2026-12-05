@@ -353,6 +353,8 @@ export class Effects {
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** Where a unit aims its shot (world), by the shooter's id (render/units.ts aimAt): Apollon's arrow at his foe's middle. */
   aimAt: (id: number) => Vector3 | undefined = () => undefined;
+  /** How far a unit's body is drawn off its place (world tiles): render/units.ts shift, a drifting body's lag. */
+  shift: (id: number) => [number, number] = () => [0, 0];
   /** Which way a unit's mouth faces (world, unit length): render/units.ts mouthDir. */
   mouthDir: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
@@ -647,7 +649,7 @@ export class Effects {
     let rocks = 0;
     for (const e of world.entities.values()) {
       if (e.def.kind !== 'unit' || e.inside || e.hp <= 0 || !sees(e)) continue;
-      const lasting = e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique';
+      const lasting = e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit';
       if (!lasting) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -696,6 +698,7 @@ export class Effects {
       if (e.fuse > 0 && chance(30)) this.spawn(this.tex.glow, 0xffd060, foot.clone().setY(foot.y + tall), rnd(1.5).setY(1.5), 0.3, 0.1, 0.02, 1, 6, true);
       // Cadavre réanimé: black flies round its head.
       if (e.type === 'cadavre') this.flies(foot, tall, t, dt);
+      if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
     this.rocks.count = rocks;
     this.rocks.instanceMatrix.needsUpdate = true;
@@ -1055,6 +1058,27 @@ export class Effects {
   }
 
   /** A Cadavre réanimé (the user's pick, 2026-11-23): a swarm of small black flies buzzing round its head. */
+  /**
+   * An Esprit's magic, quiet but there (the user, 05/12, after the VFX boards): a soft pale halo that breathes, a faint
+   * glow on the ground under it, and a few motes of light rising round it, left behind as a trail when it moves. All
+   * in the particles' one draw call; on the low graphics level fewer motes (density) and no glow on the ground.
+   */
+  private spirit(e: Entity, foot: Vector3, tall: number, t: number, dt: number, chance: (rate: number) => boolean): void {
+    const [sx, sz] = this.shift(e.id);
+    const at = foot.clone().add(new Vector3(sx, 0, sz)); // on its body, which trails its place (units.ts drift)
+    const breath = Math.sin(t * 1.7 + e.id * 1.3);
+    this.hold(this.tex.glow, 0xc8f4ff, at.clone().setY(at.y + tall * 0.55), 0.85 + breath * 0.1, (0.2 + breath * 0.06) * (this.density < 1 ? 0.7 : 1), dt, true);
+    if (this.density >= 1) this.hold(this.tex.glow, 0x9fe6ff, at.clone().setY(at.y + 0.05), 1.1, 0.26, dt, true);
+    const moving = e.x !== e.px || e.y !== e.py;
+    if (chance(moving ? 7 : 3.5)) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 0.22 + Math.random() * 0.18;
+      const p = at.clone().add(new Vector3(Math.cos(a) * r, tall * (0.2 + Math.random() * 0.6), Math.sin(a) * r));
+      // Slowly round it and up: a lazy orbit that lifts away.
+      this.spawn(this.tex.glow, Math.random() < 0.4 ? 0xd8f8ff : 0xffd98a, p, new Vector3(-Math.sin(a) * 0.25, 0.2 + Math.random() * 0.15, Math.cos(a) * 0.25), 1.1 + Math.random() * 0.6, 0.1, 0.03, 0.9, 0, true);
+    }
+  }
+
   private flies(foot: Vector3, tall: number, t: number, dt: number): void {
     const head = foot.clone().setY(foot.y + tall * 0.78);
     for (let i = 0; i < 10; i++) {
