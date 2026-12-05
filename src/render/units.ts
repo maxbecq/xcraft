@@ -385,6 +385,9 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
  * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little.
  */
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25 };
+/** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
+ * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -2059,7 +2062,7 @@ export class EntityRenderer {
       if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, moving || attacking ? 1.3 : 1);
       else if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.
-        const stride = SAURIAN_STRIDE[e.type];
+        const stride = SAURIAN_STRIDE[e.type] ?? CLIP_STRIDE[e.type];
         const pace = stride ? (def.speed * GAME_SPEED * v.clips!.get(CLIP.walk)!.getClip().duration) / stride : (def.speed * GAME_SPEED) / WALK_STRIDE;
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);

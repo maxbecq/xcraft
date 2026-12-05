@@ -84,6 +84,9 @@ def head(n): return np.array(arm.matrix_world @ arm.data.bones[n].head_local)
 def smooth(x): return np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))
 
 
+x0_mesh = head("Hips")[0]  # his middle
+
+
 for side in ("Left", "Right"):
     chain = [side + k for k in ("Shoulder", "Arm", "ForeArm", "Hand")]
     idx = [groups[n].index for n in chain]
@@ -106,11 +109,31 @@ for side in ("Left", "Right"):
     fore = smooth((along - lens[0] - lens[1] + 0.035) / 0.07)
     hand = smooth((along - sum(lens[:3]) + 0.03) / 0.06)
     for j, w in zip(idx, (1 - up, up * (1 - fore), up * fore * (1 - hand), up * fore * hand)): W[hit, j] = (total * w)[hit]
-    # the cape's drape over his shoulder: mostly the collarbone's, a little the arm's, none of the forearm or hand
-    c = cape & (total > 0)
-    W[c, idx[0]], W[c, idx[1]] = 0.6 * total[c], 0.4 * total[c]
-    W[c, idx[2]] = W[c, idx[3]] = 0
-    print("arm weights", side, "verts", int(hit.sum()), "cape verts", int(c.sum()), "lengths", np.round(lens, 3))
+    print("arm weights", side, "verts", int(hit.sum()), "lengths", np.round(lens, 3))
+
+# The cape (it tore: Meshy hung its hem on his legs and its drape on his forearms): its weight by where it hangs only,
+# down his spine from the shoulders to the hips, never on a forearm, its hem only a little on the thighs; the drape's
+# sides a little on the collarbone and the upper arm, so it rides his shoulders without tearing.
+spine = ["Hips", "Spine02", "Spine01", "Spine"]
+zs = np.array([head(n)[2] for n in spine])
+cz = np.clip(V[cape, 2], zs[0], zs[-1])
+W[cape] = 0
+for k, n in enumerate(spine):
+    hat = np.interp(cz, zs, np.eye(len(spine))[k])
+    W[cape, groups[n].index] = hat
+lateral = smooth((np.abs(V[cape, 0] - x0_mesh) - 0.08) / 0.15) * smooth((V[cape, 2] - 1.30) / 0.12)
+for side, sg in (("Left", 1), ("Right", -1)):
+    on = lateral * (np.sign(V[cape, 0] - x0_mesh) == sg)
+    W[cape] *= (1 - on)[:, None]
+    W[cape, groups[side + "Shoulder"].index] += 0.7 * on
+    W[cape, groups[side + "Arm"].index] += 0.3 * on
+# its hem a little the thighs', blended across his back, so a leg striding back pushes it instead of going through it
+leg = 0.35 * smooth((1.0 - V[cape, 2]) / 0.4)
+left = smooth((V[cape, 0] - x0_mesh + 0.1) / 0.2)
+W[cape] *= (1 - leg)[:, None]
+W[cape, groups["LeftUpLeg"].index] += leg * left
+W[cape, groups["RightUpLeg"].index] += leg * (1 - left)
+print("cape verts", int(cape.sum()))
 # smoothed over the mesh (half its neighbours' mean, three passes), no sharp seam between two bones; four bones a vert
 # at most, as glTF skins have, summing to 1
 n = same.max() + 1
