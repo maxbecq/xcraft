@@ -20,6 +20,8 @@ export const HUMAINS_GLYPHS: Record<string, string> = {
   reanimation: 'M7 21V9a5 5 0 0 1 10 0v12M12 10v6M9.5 12.5h5M4 21h16',
   autoreanimation: 'M7 21V9a5 5 0 0 1 10 0v12M12 10v6M9.5 12.5h5M4 21h16',
   napalm: 'M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-5 1 1 1 2 2 2 0-2-1-4 0-6zM5 18h14M8 21h8',
+  // Mine alchimique: a domed mine on the ground, its fuse lit.
+  minealchimique: 'M5 17a7 6 0 0 1 14 0zM3 20h18M12 11V8M12 8l2-2M15 4l1-1M17 6l1 1M9 14h.01M15 14h.01',
   decollage: 'M4 21h16M7 21v-5h10v5M12 13V3M8 7l4-4 4 4',
   envol: 'M12 14V3M8 7l4-4 4 4M5 18c3-2 11-2 14 0M3 21h18',
   atterrissage: 'M12 3v11M8 10l4 4 4-4M7 18h10M4 21h16',
