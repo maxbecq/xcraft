@@ -2874,7 +2874,12 @@ export class EntityRenderer {
         }
         const reach = (ud.reach ??= armLength(rArm, rFore, rHand) * 0.92) as number;
         for (let pass = 0; pass < 2; pass++) {
+          // the string clear of his chest and face: the whole line a little before him, on his chest's side
+          const facing = v.model.rotation.y + (open - 0.5) * SHOT_OPEN;
+          const front = new Vector3(Math.sin(facing), 0, Math.cos(facing));
           const anchor = bowAnchor(head, lArm);
+          const across = at.clone().sub(anchor).cross(UP).normalize();
+          anchor.addScaledVector(across.dot(front) < 0 ? across.negate() : across, SHOT_CLEAR);
           const aim = at.clone().sub(anchor).normalize();
           // the bow hand where the line from his chin meets the reach of his arm
           const w = anchor.clone().sub(rArm.getWorldPosition(new Vector3()));
@@ -3858,6 +3863,8 @@ const SHOT_NOCK = 0.8;
 const SHOT_CHIN = 0.6;
 /** His string hand at his chin, this far toward its own shoulder. */
 const SHOT_CHEEK = 0.2;
+/** How far the string runs before his chest and face (world units, across the arrow). */
+const SHOT_CLEAR = 0.3;
 const SHOT_LOOSE = 0.25;
 /** The share of his bow wrist's turn about the forearm that the forearm takes. */
 const SHOT_WRIST_TO_FORE = 0.6;
