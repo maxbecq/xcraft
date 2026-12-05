@@ -1,3 +1,4 @@
+import { sphinxNemes } from './sphinxnemes';
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
@@ -1762,6 +1763,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               o.computeBoundingSphere();
               o.boundingSphere!.radius *= 2.5;
             });
+            let sphinxBox: Box3 | undefined;
+            if (type === 'sphinx') gltf.scene.traverse((o) => o instanceof SkinnedMesh && (o.geometry.computeBoundingBox(), (sphinxBox = o.geometry.boundingBox!.clone())));
             rigged.set(type, {
               scene: share(gltf.scene),
               clips: gltf.animations,
@@ -1770,6 +1773,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
+            if (sphinxBox) rigged.get(type)!.skins.forEach((m) => sphinxNemes(m, sphinxBox!));
             return;
           }
         } catch {
