@@ -83,7 +83,10 @@
 :root body.mobile.mobile .hud-panel :is(.queue span, .tile) { width: 32px !important; height: 32px !important; }
 :root body.mobile.mobile .hud-panel :is(.queue img, .tile img) { width: 30px !important; height: 30px !important; }
 /* A long queue (5 orders) wraps inside the narrow sheet instead of running out of it on the right. */
-:root body.mobile.mobile .hud-panel .queue { flex-wrap: wrap; gap: 3px; }
+:root body.mobile.mobile .hud-panel .queue { flex-wrap: wrap; gap: 3px; min-width: 0; }
+/* …and never widens the sheet's text (the name then ran under the × again). */
+:root body.mobile.mobile .hud-panel .details { min-width: 0; max-width: 100%; }
+:root body.mobile.mobile .hud-panel .prod:has(.queue) { flex-wrap: wrap; }
 :root body.mobile.mobile .hud-panel .bar { height: 5px !important; background: #1b2a36 !important; }
 :root body.mobile.mobile .hud-panel .bar > div { background: linear-gradient(#9fdcff, #2f8fd0) !important; }
 /* Upright on a phone, at the touch screens' 125 %, the sheet is ~165 px wide: beside the picture the name kept two or
