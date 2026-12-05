@@ -53,6 +53,11 @@ export const GOD_SIZE = (() => {
   const k = typeof location === 'undefined' ? NaN : Number(new URLSearchParams(location.search).get('dieux'));
   return k >= 0.3 && k <= 1.5 ? k : 0.8;
 })();
+/**
+ * The big Dieux troops drawn at the gods' 80 % too (the user, 05/12: next to the shrunk gods they crushed them), so they
+ * stand to the gods as before. Render only: their radius, reach and sight are the balance designer's.
+ */
+const BIG_DRAWN: Record<string, number> = { titan: 0.8, minotaure: 0.8 };
 /** The drawn god against its sim radius, set for 0.8 (1 but under `?dieux=`): what is sized off the radius (ring, hand). */
 const GOD_DRAWN = GOD_SIZE / 0.8;
 
@@ -3158,7 +3163,7 @@ export class EntityRenderer {
     }
     // Units are drawn larger than their collision size, as in classic RTS, to stay readable.
     // A unit drawn with a building's model (Caserne volante in flight) keeps the building's size.
-    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.setScalar(UNIT_SCALE);
+    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.setScalar(UNIT_SCALE * (BIG_DRAWN[e.type] ?? 1));
     if (isGod(e.def)) body.scale.multiplyScalar(GOD_SIZE);
     if ((e.def as UnitDef).cloaked) ghost(body);
     // Static unit models are marked for the ink pass (see Post), like the skinned characters.
