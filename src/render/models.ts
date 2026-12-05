@@ -478,7 +478,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const SHIELD_GOLD = new Color().setRGB(0.97, 0.72, 0.31, SRGBColorSpace); // its old texture's median gold
+const SHIELD_TONE = 0.55; // his shield's paint dimmed as his matte skin is (APOLLON_MATTE.tone), less: a bright gold (the main session, 05/12)
 const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -1644,11 +1644,11 @@ function apollonLook(scene: Object3D): void {
   scene.traverse((o) => {
     if (!(o instanceof Mesh)) return;
     if (o.material.name === 'bouclier') {
-      // His sun shield, a rigid flat plate of its own, matte as his skin, in one gold: the shading Meshy painted on it
-      // (a dark crescent) made the flat plate read as curved (the user, 05/12).
+      // His sun shield, a rigid plate of its own in relief (the pick A3, 05/12), matte as his skin: its own flat paint
+      // (tools/meshy/apollonpack.py), no shading painted in, so the relief alone shades it.
       const m = o.material as MeshStandardMaterial;
-      Object.assign(m, { map: null, roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
-      m.color.copy(SHIELD_GOLD).multiplyScalar(APOLLON_MATTE.tone);
+      Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
+      m.color.setScalar(SHIELD_TONE);
       godToon(m, true); // all gold: the toon's gold test reads a colour map it has not
       return;
     }

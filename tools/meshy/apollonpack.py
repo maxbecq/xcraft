@@ -503,11 +503,129 @@ bm.normal_update()
 for f in bm.faces:  # all facing out of the disc
     f.smooth = False
     if f.normal.dot(f.calc_center_median() - Vector(front - SHIELD_DEPTH / 2 * nrm)) < 0: f.normal_flip()
+
+# Its face in relief after the user's pick A3 (05/12, bouclier-antique/piste-A3-soleil-meandre.png): a sun boss, eight
+# faceted rays standing out of the field (four long, four shorter between), the meander band sunk between a raised rim
+# and a thin ridge; the meander, the white of its band and the turquoise fillets painted (shield_texture below). In the
+# disc's frame: x along ax, y along ay (up on his back), radii in R, heights in metres.
+ax = np.array([-1.0, 0, 0]) - (-nrm[0]) * nrm
+ax /= np.linalg.norm(ax)
+ay = np.cross(nrm, ax)
+if ay[2] < 0: ay = -ay
+SH_RIM, SH_RIDGE, SH_BAND = (0.94, 1.0, 0.004), (0.705, 0.725, 0.003), (0.735, 0.935)
+SH_BOSS = (0.27, 0.235, 0.016, 20)  # base radius, top radius, height, sides
+SH_RAYS = ((0.70, 0.09, 0.013), (0.62, 0.075, 0.01))  # long, short: tip radius, half width at the boss, ridge height
+SH_RAY_FOOT = 0.25
+
+
+def sp(r, a, h):  # a point of the face at radius r, angle a from up (clockwise seen from the front), height h
+    return front + R * r * (np.sin(a) * ax + np.cos(a) * ay) + h * nrm
+
+
+def sface(pts, hint):
+    f = bm.faces.new([bm.verts.new(Vector(p)) for p in pts])
+    f.normal_update()
+    if f.normal.dot(Vector(hint)) < 0: f.normal_flip()
+    f.smooth = False
+
+
+def annulus(r0, r1, h, k=SHIELD_SIDES):
+    t = np.linspace(0, 2 * np.pi, k + 1)
+    for a, b in zip(t[:-1], t[1:]):
+        out = np.sin((a + b) / 2) * ax + np.cos((a + b) / 2) * ay
+        sface((sp(r0, a, h), sp(r0, b, h), sp(r1, b, h), sp(r1, a, h)), nrm)
+        sface((sp(r1, a, 0), sp(r1, b, 0), sp(r1, b, h), sp(r1, a, h)), out)
+        sface((sp(r0, a, 0), sp(r0, b, 0), sp(r0, b, h), sp(r0, a, h)), -out)
+
+
+annulus(SH_RIM[0], SH_RIM[1], SH_RIM[2])
+annulus(SH_RIDGE[0], SH_RIDGE[1], SH_RIDGE[2])
+for i in range(8):  # the rays, under the boss's edge at their foot
+    a = i * np.pi / 4
+    tip, w, h = SH_RAYS[i % 2]
+    side = np.cos(a) * ax - np.sin(a) * ay  # across the ray
+    radial = np.sin(a) * ax + np.cos(a) * ay
+    A, B = sp(SH_RAY_FOOT, a, 0) - w * R * side, sp(SH_RAY_FOOT, a, 0) + w * R * side
+    T, H = sp(tip, a, 0), sp(SH_RAY_FOOT, a, h)
+    sface((A, T, H), nrm - side)
+    sface((H, T, B), nrm + side)
+    sface((A, H, B), -radial)
+rb, rt, hb, kb = SH_BOSS
+tb = np.linspace(0, 2 * np.pi, kb + 1)
+for a, b in zip(tb[:-1], tb[1:]):
+    sface((sp(rb, a, 0), sp(rb, b, 0), sp(rt, b, hb), sp(rt, a, hb)), nrm + np.sin((a + b) / 2) * ax + np.cos((a + b) / 2) * ay)
+sface([sp(rt, a, hb) for a in tb[:-1]], nrm)
+
+
+def shield_texture(n=1024, ss=2):
+    """The face's paint in the disc's frame (u along ax, v along ay, the disc filling the square), sRGB."""
+    m = n * ss
+    c = (np.arange(m) + 0.5) / m * 2 - 1
+    x, y = np.meshgrid(c, c)  # rows bottom to top, as Blender's pixels
+    r, th = np.hypot(x, y), np.arctan2(x, y) % (2 * np.pi)
+    GOLD, BOSS, WHITE, TURQ = np.array((0.96, 0.66, 0.14)), np.array((0.99, 0.74, 0.2)), np.array((0.95, 0.94, 0.9)), np.array((0.22, 0.86, 0.8))
+    img = np.broadcast_to(GOLD, (m, m, 3)).copy()
+    img[r < SH_BOSS[0]] = BOSS
+    turq = np.zeros((m, m), bool)
+
+    def seg(px, py, ax_, ay_, bx, by):  # distance to the segment a-b
+        dx, dy = bx - ax_, by - ay_
+        t = np.clip(((px - ax_) * dx + (py - ay_) * dy) / (dx * dx + dy * dy), 0, 1)
+        return np.hypot(px - ax_ - t * dx, py - ay_ - t * dy)
+
+    # the meander: a running key, 20 to the turn, gold on white with turquoise edges
+    b0, b1 = SH_BAND
+    band = (r >= b0) & (r < b1)
+    img[band] = WHITE
+    N = 20
+    s = th / (2 * np.pi) * N
+    cx, cy = s % 1, (r - b0) / (b1 - b0)
+    sx, sy = 2 * np.pi * (b0 + b1) / 2 / N, b1 - b0  # a cell's size in R
+    key = ((0, .12, 1, .12), (.2, .12, .2, .88), (.2, .88, .85, .88), (.85, .88, .85, .35), (.85, .35, .45, .35), (.45, .35, .45, .62), (.45, .62, .62, .62))
+    d = np.min([seg(cx * sx, cy * sy, a * sx, b * sy, e * sx, f * sy) for a, b, e, f in key], axis=0)
+    img[band & (d < 0.014)] = GOLD
+    turq |= band & (d >= 0.014) & (d < 0.021)
+    # the fillets: round the band, the ridge, the rim, the boss
+    for rr in (0.70, 0.73, 0.935, SH_BOSS[0]):
+        turq |= np.abs(r - rr) < 0.005
+    # each ray's outline, and two thin lines in the field between each pair of rays
+    for i in range(8):
+        a = i * np.pi / 4
+        tip, w, _ = SH_RAYS[i % 2]
+        ux, uy = np.sin(a), np.cos(a)
+        fx, fy = SH_RAY_FOOT * ux, SH_RAY_FOOT * uy
+        tx, ty = tip * ux, tip * uy
+        for sgn in (-1, 1):
+            ox, oy = fx + sgn * w * uy, fy - sgn * w * ux
+            turq |= (seg(x, y, ox, oy, tx, ty) < 0.005) & (r > SH_BOSS[0])
+        for k in (1, 2):
+            b = a + k * np.pi / 12
+            turq |= (seg(x, y, 0.3 * np.sin(b), 0.3 * np.cos(b), 0.695 * np.sin(b), 0.695 * np.cos(b)) < 0.0035)
+    img[turq] = TURQ
+    img = img.reshape(n, ss, n, ss, 3).mean((1, 3))
+    return np.concatenate([img, np.ones((n, n, 1))], 2)
+
+
 me = bpy.data.meshes.new("bouclier")
 bm.to_mesh(me)
 bm.free()
+uv = me.uv_layers.new(name="UVMap")
+for f in me.polygons:  # the paint laid flat over its face; its back and walls in the boss's gold
+    front_ = np.array(f.normal) @ nrm > 0.3
+    for li in f.loop_indices:
+        p = np.array(me.vertices[me.loops[li].vertex_index].co) - front
+        uv.data[li].uv = (0.5 + p @ ax / (2 * R), 0.5 + p @ ay / (2 * R)) if front_ else (0.5, 0.5)
 mat = bpy.data.materials.new("bouclier")
-mat.diffuse_color = (0.94, 0.48, 0.08, 1)
+mat.use_nodes = True
+tex = bpy.data.images.new("bouclier", 1024, 1024)
+tex.pixels.foreach_set(shield_texture().astype(np.float32).ravel())
+tex.filepath_raw = dst[:-4] + "-bouclier.png"
+tex.file_format = "PNG"
+tex.save()
+nt = mat.node_tree
+tn = nt.nodes.new("ShaderNodeTexImage")
+tn.image = tex
+nt.links.new(tn.outputs["Color"], next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"])
 me.materials.append(mat)
 plate = bpy.data.objects.new("bouclier", me)
 sc.collection.objects.link(plate)
