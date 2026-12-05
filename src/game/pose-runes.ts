@@ -19,8 +19,8 @@ const PAD = 1.25;
 const PLANE = new PlaneGeometry(2 * PAD, 2 * PAD).rotateX(-Math.PI / 2);
 const TUBE = new CylinderGeometry(1, 1, 1, 28, 1, true).translate(0, 0.5, 0);
 
-const GOLD = 'vec3(1.0, 0.72, 0.26)';
-const CYAN = 'vec3(0.42, 0.9, 1.0)';
+const GOLD = 'vec3(1.0, 0.62, 0.16)';
+const CYAN = 'vec3(0.25, 0.82, 1.0)';
 
 const DISC_VERT = `varying vec2 vP;
 void main() {
@@ -44,32 +44,32 @@ void main() {
   float turn = fract((a + 3.14159) / 6.28318);
   float reveal = clamp(uTime / 0.45, 0.0, 1.0);
   float drawn = smoothstep(reveal, reveal - 0.04, turn) + step(1.0, reveal);
-  float front = (1.0 - step(1.0, reveal)) * smoothstep(0.08, 0.0, abs(turn - reveal));
-  float rings = ring(r, 1.0, 0.03) + 0.7 * ring(r, 0.8, 0.018);
-  float inner = 0.8 * ring(r, 0.56, 0.014);
+  float front = (1.0 - step(1.0, reveal)) * smoothstep(0.05, 0.0, abs(turn - reveal)) * smoothstep(0.55, 1.0, r) * smoothstep(1.06, 1.0, r);
+  float rings = 0.75 * ring(r, 1.0, 0.028) + 0.5 * ring(r, 0.64, 0.016);
+  float inner = 0.7 * ring(r, 0.46, 0.014);
   // Light pooled inside, strongest as the column leaves.
   float bloom = exp(-uTime * 2.2) * smoothstep(0.0, 0.1, uTime);
-  float fill = (0.12 + 0.5 * bloom) * smoothstep(1.0, 0.2, r);
-  vec3 col = ${GOLD} * (rings * drawn + front * 1.5) + ${CYAN} * (inner * drawn + fill);
+  float fill = (0.04 + 0.22 * bloom) * smoothstep(0.64, 0.0, r);
+  vec3 col = ${GOLD} * (rings * drawn + front * 0.8) + ${CYAN} * (inner * drawn + fill);
 #ifndef LITE
   // The runes: one a cell in the band between the two outer rings, each a stem with branches chosen by its cell.
   float aa = a + uSpin;
   float k = aa / 6.28318 * uCells;
   float cell = floor(k);
   float id = mod(cell, uCells);
-  float bandW = 6.28318 * 0.9 / uCells;
-  vec2 g = vec2((fract(k) - 0.5) * bandW, r - 0.82) / 0.16;
+  float bandW = 6.28318 * 0.82 / uCells;
+  vec2 g = vec2((fract(k) - 0.5) * bandW, r - 0.68) / 0.28;
   float d = seg(g, vec2(0.0, 0.1), vec2(0.0, 0.9));
   float h = hash(id + 1.0);
   if (h > 0.5) d = min(d, seg(g, vec2(0.0, 0.62), vec2(0.28, 0.88)));
   if (fract(h * 7.0) > 0.5) d = min(d, seg(g, vec2(0.0, 0.62), vec2(-0.28, 0.88)));
   if (fract(h * 13.0) > 0.55) d = min(d, seg(g, vec2(0.0, 0.42), vec2(0.28, 0.16)));
   if (fract(h * 29.0) > 0.6) d = min(d, seg(g, vec2(-0.24, 0.5), vec2(0.24, 0.5)));
-  float rune = smoothstep(0.075, 0.035, d) * step(abs(g.x), 0.45);
+  float rune = smoothstep(0.06, 0.03, d) * step(abs(g.x), 0.45);
   // Each lights in its turn as the circle closes, flares, then glows on gently.
   float on = clamp((uTime - 0.2 - 0.35 * id / uCells) / 0.12, 0.0, 1.0);
   float lit = on * (0.55 + 1.2 * exp(-max(0.0, uTime - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uTime * 2.0 + id * 1.7));
-  col += mix(${GOLD}, vec3(1.0, 0.95, 0.75), 0.4) * rune * lit;
+  col += ${GOLD} * 0.8 * rune * lit;
 #endif
   // Additive: what it adds is its colour times uOpacity.
   if (max(col.r, max(col.g, col.b)) * uOpacity < 0.004) discard;
@@ -96,12 +96,19 @@ float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * 
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
 void main() {
   float v = vUv.y;
-  // Streaks of light running up, brighter at the tube's sides, fading with height and cut softly at the rising top.
-  float streak = noise(vec2(vUv.x * 22.0, v * 2.5 - uTime * 3.2));
+  // Streaks and sparks of light running up, the tube's sides soft (no glass rim), fading with height and cut softly at
+  // the rising top.
+  float streak = smoothstep(0.5, 0.95, noise(vec2(vUv.x * 18.0, v * 1.6 - uTime * 2.4)));
+  vec2 c = vec2(vUv.x * 26.0, v * 7.0 - uTime * 4.5);
+  vec2 cell = floor(c);
+  vec2 sp = fract(c) - vec2(0.25 + 0.5 * hash(cell), 0.5);
+  float spark = step(0.72, hash(cell + 7.0)) * smoothstep(0.16, 0.0, length(sp * vec2(1.0, 1.6)));
+  float side = 0.35 + 0.65 * smoothstep(0.15, 0.75, vEdge) * (1.0 - smoothstep(0.85, 1.0, vEdge));
   float top = smoothstep(uRise, uRise - 0.25, v);
-  float a = (0.25 + 0.75 * vEdge * vEdge) * (0.35 + 0.9 * streak) * pow(1.0 - v, 1.4) * top * uOpacity;
+  float fall = pow(1.0 - v, 1.2) * top * uOpacity;
+  float a = (side * (0.06 + 1.1 * streak) + 1.6 * spark) * fall;
   if (a < 0.003) discard;
-  gl_FragColor = vec4(mix(${GOLD}, ${CYAN}, smoothstep(0.0, 0.7, v)), min(1.0, a));
+  gl_FragColor = vec4(mix(mix(${GOLD}, ${CYAN}, smoothstep(0.05, 0.4, v)), ${CYAN}, 0.7 * spark), min(1.0, a));
 }`;
 
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -129,7 +136,7 @@ export class RuneCircle {
         vertexShader: DISC_VERT,
         fragmentShader: DISC_FRAG,
         defines: lite ? { LITE: '' } : {},
-        uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uSpin: { value: 0 }, uCells: { value: Math.max(8, Math.round(size * 4)) } },
+        uniforms: { uTime: { value: 0 }, uOpacity: { value: 0 }, uSpin: { value: 0 }, uCells: { value: Math.max(7, Math.round(size * 2.6)) } },
       }),
     );
     this.disc.scale.setScalar(this.radius);
@@ -139,7 +146,7 @@ export class RuneCircle {
       TUBE,
       new ShaderMaterial({ ...blend, side: DoubleSide, vertexShader: TUBE_VERT, fragmentShader: TUBE_FRAG, uniforms: { uTime: { value: 0 }, uRise: { value: 0 }, uOpacity: { value: 0 } } }),
     );
-    this.column.scale.set(this.radius * 0.82, this.height, this.radius * 0.82);
+    this.column.scale.set(this.radius * 0.64, this.height, this.radius * 0.64);
     this.column.renderOrder = 3;
   }
 
@@ -150,7 +157,7 @@ export class RuneCircle {
     // Spins in fast and slows to a slow turn; opens from a little smaller.
     u.uSpin.value = 0.12 * t + 1.4 * (1 - Math.exp(-t * 3));
     this.disc.scale.setScalar(this.radius * (0.86 + 0.14 * smooth(t / 0.5)));
-    const peak = 0.9;
+    const peak = 0.85;
     const settle = smooth((t - 0.5) / (SETTLE_S - 0.5));
     u.uOpacity.value = smooth(t / 0.2) * (peak + (this.stayAt - peak) * settle) * out;
     if (!this.column) return;
