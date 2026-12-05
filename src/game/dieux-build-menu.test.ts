@@ -7,8 +7,9 @@ import { techTree } from './techtree';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough to read the cards without a page.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
+(globalThis as { CSS?: unknown }).CSS ??= { escape: (s: string) => s };
 const { Hud } = await import('./hud');
-const { buttonsFor, gridWidth } = await import('./hud-card');
+const { buttonsFor, gridWidth, makesUnit, pressButton } = await import('./hud-card');
 
 const hud = (w: World, selected: Entity[], alt: boolean, issued: Command[] = []) =>
   Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu: 'basic', placing: null, targeting: false, weaponMenu: null, issue: (c: Command) => issued.push(c), alt }) as InstanceType<typeof Hud>;
@@ -38,5 +39,22 @@ describe('Menu de construction des Dieux (gameplay expérimental)', () => {
     expect(new Set(keys).size).toBe(keys.length);
     // The classic interface keeps its list as it was.
     expect(buttonsFor(hud(w, gaias, false)).some((b) => b.icon === 'esprit')).toBe(false);
+  });
+
+  // The user's remark of 05/12: a unit queued from the bottom panel keeps it up, for several in a row.
+  it('produire une unité depuis le panneau du bas le laisse ouvert ; poser un bâtiment le replie', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const gaia = w.spawn('gaia', 0, 30 * FP, 30 * FP);
+    const h = hud(w, [gaia], true);
+    Object.assign(h, { card: { querySelector: () => null }, audio: { play() {} }, altGone: false });
+    const bs = buttonsFor(h);
+    const esprit = bs.find((b) => b.icon === 'esprit')!;
+    expect(makesUnit(esprit)).toBe(true);
+    for (let i = 0; i < 3; i++) pressButton(h, esprit);
+    expect(h.altGone).toBe(false);
+    const porte = bs.find((b) => b.icon === 'asgaard' && !b.reason)!;
+    expect(makesUnit(porte)).toBe(false);
+    pressButton(h, porte);
+    expect(h.altGone).toBe(true);
   });
 });
