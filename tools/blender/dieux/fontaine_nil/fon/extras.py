@@ -19,7 +19,47 @@ WZ=G+0.010; WRX,WRY=RX+0.035,RY+0.035; NW=64
 wv=[(CX,CY,WZ)]+[(CX+WRX*math.cos(2*math.pi*i/NW),CY+WRY*math.sin(2*math.pi*i/NW),WZ) for i in range(NW)]
 wf=[(0,1+i,1+(i+1)%NW) for i in range(NW)]
 wuv=[(0.5+(x-CX)/(2*WRX),0.5+(y-CY)/(2*WRY)) for x,y,z in wv]
-eau=mkobj('fontaine_eau',wv,wf,wuv,flatmat('fontaine_eau',(0.0,0.26,0.24),(0.0,0.30,0.25)))
+# the pool's still picture, for the low graphics level (no shader there): unitfx.ts nileWater frozen at one instant,
+# its UVs the disc's square; on medium and high the shader paints over it
+def nile_water_still(N=512,t=7.0,fall=(0.018,0.036)):
+    def fr(x): return x-np.floor(x)
+    def hsh(x,y): return fr(np.sin(x*127.1+y*311.7)*43758.5453)
+    def noise(x,y):
+        ix,iy=np.floor(x),np.floor(y); fx,fy=x-ix,y-iy; fx=fx*fx*(3-2*fx); fy=fy*fy*(3-2*fy)
+        a=hsh(ix,iy); b=hsh(ix+1,iy); c=hsh(ix,iy+1); d=hsh(ix+1,iy+1)
+        return (a*(1-fx)+b*fx)*(1-fy)+(c*(1-fx)+d*fx)*fy
+    def ss(e0,e1,x): k=np.clip((x-e0)/(e1-e0),0,1); return k*k*(3-2*k)
+    v,u=np.mgrid[0:N,0:N]; px=(u+0.5)/N*2-1; py=(v+0.5)/N*2-1; r=np.hypot(px,py)
+    qx=px+0.04*np.sin(t*0.7+py*3); qy=py+0.04*np.cos(t*0.6+px*3)
+    n1=noise(qx*4+t*0.22,qy*4+t*0.1); n2=noise(qx*5.3-t*0.15+3.7,qy*5.3-t*0.27+3.7)
+    caustic=(1-np.minimum(1,np.abs(n1-n2)*3.2))**6
+    gx,gy=qx*9,qy*9; cx0,cy0=np.floor(gx),np.floor(gy); f1=np.full_like(gx,9.0); f2=np.full_like(gx,9.0); pid=np.zeros_like(gx)
+    for j in (-1,0,1):
+        for i in (-1,0,1):
+            ccx,ccy=cx0+i,cy0+j; ox=ccx+0.5+0.8*(hsh(ccx,ccy)-0.5); oy=ccy+0.5+0.8*(hsh(ccx+7.3,ccy+7.3)-0.5)
+            dd=np.hypot(gx-ox,gy-oy); near=dd<f1
+            f2=np.where(near,f1,np.minimum(f2,dd)); pid=np.where(near,hsh(ccx+3.1,ccy+3.1),pid); f1=np.where(near,dd,f1)
+    stone=ss(0.02,0.16,f2-f1)[...,None]
+    peb=(np.array([0.30,0.42,0.26])*(1-pid[...,None])+np.array([0.62,0.80,0.50])*pid[...,None])*(0.45+0.55*stone)
+    sh=ss(0.15,0.95,r)[...,None]
+    c=np.array([0.0,0.34,0.36])*(1-sh)+np.array([0.0,0.80,0.52])*sh
+    k=0.25+0.45*sh; c=c*(1-k)+c*peb*1.9*k
+    k=(ss(0.86,1.0,r)*0.5)[...,None]; c=c*(1-k)+np.array([0.62,0.58,0.36])*k
+    c=c+np.array([0.6,1.0,0.7])*(caustic[...,None]*(0.08+0.14*sh))
+    g=noise(qx*11+t*0.5,qy*11-t*0.35)*noise(qx*7-t*0.3+5.1,qy*7-t*0.4+5.1)
+    c=c+np.array([0.7,1.0,0.95])*(ss(0.5,0.66,g)*0.3)[...,None]
+    d=np.hypot(px-fall[0],py-fall[1])[...,None]
+    c=c+np.array([0.0,0.6,0.5])*np.exp(-d*d*6)*0.3
+    c=c+np.array([0.75,0.95,0.9])*(0.5+0.5*np.sin(d*26-t*4.2))**8*np.exp(-d*3)*0.45
+    c=c+np.array([0.9,1.0,0.95])*np.exp(-d*d*90)*0.55
+    out=np.ones((N,N,4),np.float32); out[...,:3]=np.clip(c*CFG.get('wstill',0.45),0,1)**(1/2.2)
+    return out
+WI=bpy.data.images.new('eau',512,512,alpha=True); WI.pixels.foreach_set(nile_water_still().ravel())
+WI.filepath_raw=OUT+'-eau.png'; WI.file_format='PNG'; WI.save()
+wm=flatmat('fontaine_eau',(1,1,1),(1,1,1),rough=0.85); wn=wm.node_tree.nodes.new('ShaderNodeTexImage'); wn.image=WI; wb=wm.node_tree.nodes['Principled BSDF']
+wm.node_tree.links.new(wn.outputs['Color'],wb.inputs['Base Color']); wm.node_tree.links.new(wn.outputs['Color'],wb.inputs['Emission Color'])
+wb.inputs['Emission Strength'].default_value=CFG.get('wemit',0.25)
+eau=mkobj('fontaine_eau',wv,wf,wuv,wm)
 # the stream from the spout's lower lip down to the water
 RV=np.array([v.co[:] for v in ro.data.vertices])
 sp=RV[(np.abs(RV[:,0])<0.09)&(RV[:,1]>0.0)&(RV[:,1]<0.2)&(RV[:,2]>ZMIN+0.30)]
