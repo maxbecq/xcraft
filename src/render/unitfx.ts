@@ -480,10 +480,12 @@ const NILE_WATER_GLSL = `
     vec2 q = p + 0.04 * vec2(sin(t * 0.7 + p.y * 3.0), cos(t * 0.6 + p.x * 3.0));
     float n1 = nwNoise(q * 4.0 + vec2(t * 0.22, t * 0.1)), n2 = nwNoise(q * 5.3 - vec2(t * 0.15, t * 0.27) + 3.7);
     float caustic = pow(1.0 - min(1.0, abs(n1 - n2) * 3.2), 6.0);
-    vec3 c = mix(vec3(0.01, 0.17, 0.18), vec3(0.08, 0.46, 0.42), smoothstep(0.0, 0.9, r));
+    vec3 c = mix(vec3(0.0, 0.30, 0.26), vec3(0.04, 0.55, 0.45), smoothstep(0.0, 0.9, r));
+    c += vec3(0.1, 0.5, 0.4) * exp(-r * r * 3.0) * 0.35; // brighter where it is deep and lit, round the fall
     c = mix(c, vec3(0.42, 0.38, 0.20), smoothstep(0.72, 1.0, r) * 0.6); // the sand through the shallows
     c += vec3(1.0, 0.82, 0.42) * caustic * (0.16 + 0.2 * smoothstep(0.3, 1.0, r));
     float d = length(p - fall);
+    c += vec3(0.25, 0.8, 0.65) * exp(-d * d * 6.0) * 0.25;
     c += vec3(0.75, 0.95, 0.9) * pow(0.5 + 0.5 * sin(d * 26.0 - t * 4.2), 8.0) * exp(-d * 3.0) * 0.45;
     c += vec3(0.9, 1.0, 0.95) * exp(-d * d * 90.0) * (0.55 + 0.2 * sin(t * 9.0) * nwNoise(p * 30.0 + t * 6.0));
     return c;
@@ -530,12 +532,14 @@ export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt
       };
     } else {
       const water = name === 'fontaine_eau';
+      // the sky's sheen whitened the pool to a pale cyan: a satin surface, its colour its own
+      Object.assign(mat, { roughness: 0.6, envMapIntensity: 0.25 });
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.pTime = pTime;
         sh.vertexShader = `varying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  pUv = uv;');
         sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${NILE_WATER_GLSL}\n${NILE_STREAM_GLSL}\n${sh.fragmentShader}`
           .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          totalEmissiveRadiance = ${water ? `nileWater(pUv * 2.0 - 1.0, pTime, vec2(${FALL})) * 0.55` : 'nileStream(pUv, pTime) * 0.8'};
+          totalEmissiveRadiance = ${water ? `nileWater(pUv * 2.0 - 1.0, pTime, vec2(${FALL})) * 0.32` : 'nileStream(pUv, pTime) * 0.8'};
           diffuseColor.rgb *= ${water ? '0.15' : '0.3'};`);
       };
     }

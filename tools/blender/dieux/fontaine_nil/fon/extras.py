@@ -63,7 +63,7 @@ pv=[]; puv=[]; psw=[]; pf=[]
 PX,PY=CFG['px'],CFG['py']; prng=random.Random(9)
 for i in range(CFG['nstem']):
     a0=prng.uniform(0,2*math.pi); bx,by=PX+math.cos(a0)*prng.uniform(0,0.05),PY+math.sin(a0)*prng.uniform(0,0.05)
-    h=prng.uniform(0.42,0.74); lean=Vector((math.cos(a0),math.sin(a0),0))*prng.uniform(0.10,0.34)
+    h=prng.uniform(0.55,0.95); lean=Vector((math.cos(a0),math.sin(a0),0))*prng.uniform(0.10,0.34)
     ph=prng.random(); base=len(pv); SEG=5
     pts=[Vector((bx,by,G-0.01))+lean*(t*t)*h+Vector((0,0,h*t)) for t in np.linspace(0,1,SEG+1)]
     for j,c in enumerate(pts):
@@ -72,7 +72,7 @@ for i in range(CFG['nstem']):
             ang=2*math.pi*k/3; pv.append(tuple(c+Vector((math.cos(ang)*r,math.sin(ang)*r,0)))); puv.append((0.55+0.13*k,t)); psw.append((ph,t))
     for j in range(SEG):
         for k in range(3): pf.append((base+j*3+k,base+j*3+(k+1)%3,base+(j+1)*3+(k+1)%3,base+(j+1)*3+k))
-    tip=pts[-1]; rr=prng.uniform(0.11,0.17)
+    tip=pts[-1]; rr=prng.uniform(0.15,0.21)
     turn=prng.uniform(0,math.pi)
     for q in range(4):
         if q<3: u_=Vector((math.cos(turn+q*math.pi/3),math.sin(turn+q*math.pi/3),0))*rr; v_=Vector((0,0,rr))
