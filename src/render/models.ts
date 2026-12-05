@@ -472,7 +472,7 @@ function flatBand(m: MeshStandardMaterial): void {
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
  * not a dark hole (the Immortel, the user, 03/12). */
-const TWO_SIDED = new Set(['immortel', 'elemterre']);
+const TWO_SIDED = new Set(['immortel', 'elemterre', 'apollon']); // Apollon: his cape opened at the back (apollonclean.py) leaves its cut edges open
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
