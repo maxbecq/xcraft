@@ -804,6 +804,29 @@ export class EntityRenderer {
     return v && (v.drift || v.type === 'thor') ? [v.model.position.x, v.model.position.z] : [0, 0];
   }
 
+  /**
+   * A fire Élémentaire's body as drawn this frame (world): the middle of its torso, carried by its floating rig's lean,
+   * bob and bank, and the way it faces; its aura follows it (render/fireaura.ts). None for others or out of view.
+   */
+  body(id: number): { at: Vector3; heading: number } | undefined {
+    const v = this.views.get(id);
+    const at = v?.model.userData.body as Vector3 | undefined;
+    return v && at && v.root.visible ? { at, heading: v.model.rotation.y } : undefined;
+  }
+
+  /** Where a rigged model's body is now (world): halfway between its hips and its torso bones (godrig). */
+  private bodyOf(v: View): Vector3 | undefined {
+    const r = v.rig;
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (skin = o)));
+    if (!r || !skin) return undefined;
+    // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
+    r.root.updateMatrixWorld(true);
+    skin.updateWorldMatrix(true, false);
+    const p = new Vector3().setFromMatrixPosition(r.hips.matrixWorld).add(new Vector3().setFromMatrixPosition(r.torso.matrixWorld)).multiplyScalar(0.5);
+    return skin.localToWorld(p);
+  }
+
   top(id: number, built = true): number | undefined {
     const v = this.views.get(id);
     if (!v) return undefined;
@@ -1568,9 +1591,10 @@ export class EntityRenderer {
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
         if (e.type === 'seth' && v.rig) sethEyes(v); // after the blow's pose: they follow his head through it
-        if (e.type === 'elementaire') fireHalo(v, now);
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
+        // After its pose and its stand-off, this frame: its fire goes with its body as drawn (the user, 05/12: it lagged).
+        if (e.type === 'elementaire') fireHalo(v, now, this.bodyOf(v));
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -3638,7 +3662,7 @@ function radialGlow(): CanvasTexture {
   g.fillRect(0, 0, 64, 64);
   return new CanvasTexture(c);
 }
-function fireHalo(v: View, now: number): void {
+function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
   let h = v.model.userData.halo as Sprite | undefined;
   if (!h) {
     if (!haloMaterial) {
@@ -3652,6 +3676,12 @@ function fireHalo(v: View, now: number): void {
     const tall = TOP.max.y - TOP.min.y;
     h.position.set(0, (TOP.min.y + TOP.max.y) / 2 - v.model.getWorldPosition(new Vector3()).y, 0);
     h.userData.size = tall * 1.9; // a great orange halo (the user, 05/12, after a reference)
+  }
+  // On its body as drawn, not its feet: its float leans, bobs and banks it off its root (the user, 05/12).
+  v.model.userData.body = body;
+  if (body) {
+    v.model.updateWorldMatrix(true, false);
+    h.position.copy(v.model.worldToLocal(body.clone()));
   }
   const t = now / 1000;
   const flicker = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3 + 1);

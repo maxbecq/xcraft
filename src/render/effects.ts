@@ -345,6 +345,8 @@ export class Effects {
 
   /** Where a building's model tops out (world y), by its id (render/units.ts): an Isdaris tower shoots from its top. */
   top: (id: number) => number | undefined = () => undefined;
+  /** A fire Élémentaire's body as drawn (world) and its facing: render/units.ts body. */
+  body: (id: number) => { at: Vector3; heading: number } | undefined = () => undefined;
   /** A point on a unit's model (world), its hand say: render/units.ts handAt. */
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
@@ -988,8 +990,10 @@ export class Effects {
       if (e.type === 'elementaire') {
         const top = this.top(e.id);
         const height = top !== undefined ? Math.max(0.6, top - foot.y) : tall;
-        this.fireAuras.step(e.id, foot.clone().setY(heightAt(this.map, x, z)), height, r, this.density);
-        if (chance(16)) this.spawn(this.tex.glow, Math.random() < 0.6 ? 0xffc050 : 0xff6a20, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.7, -r * 0.3), rnd(0.3).setY(1.2 + Math.random()), 0.7 + Math.random() * 0.6, 0.13, 0.03, 1, -0.6, true);
+        const body = this.body(e.id);
+        const at = body?.at ?? foot.clone().setY(foot.y + height * 0.5);
+        this.fireAuras.step(e.id, at, heightAt(this.map, at.x, at.z), body?.heading ?? 0, height, r, this.density);
+        if (chance(16)) this.spawn(this.tex.glow, Math.random() < 0.6 ? 0xffc050 : 0xff6a20, at.clone().add(rnd(r * 0.7).setY((Math.random() - 0.4) * height * 0.7)), rnd(0.3).setY(1.2 + Math.random()), 0.7 + Math.random() * 0.6, 0.13, 0.03, 1, -0.6, true);
       }
       // Cri de guerre: a red heartbeat ring at the feet.
       if (e.war > 0 && (tick(0.8, seed) || tick(0.8, seed + 0.15))) this.ring(foot.clone().setY(foot.y + 0.08), 0xff4030, r + 0.25, 0.35);

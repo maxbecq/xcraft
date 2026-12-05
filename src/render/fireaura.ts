@@ -10,7 +10,7 @@ const TONGUES: [turn: number, out: number, tall: number][] = [
   [0.55, 0.5, 0.85],
 ];
 
-type Aura = { disc: Mesh; tongues: Sprite[]; phase: number; seen: boolean };
+type Aura = { disc: Mesh; tongues: Sprite[]; phase: number; seen: boolean; lift: number };
 
 /** A soft disc of light, yellow at its heart, red-orange out to nothing: the glow on the ground under it. */
 function discTexture(): CanvasTexture {
@@ -46,8 +46,11 @@ export class FireAuras {
     private readonly ground: Scene,
   ) {}
 
-  /** A fire Élémentaire this frame: its feet (world, the ground under it), its height and radius (world units). */
-  step(id: number, foot: Vector3, height: number, radius: number, density: number): void {
+  /**
+   * A fire Élémentaire this frame: its body as drawn (world, render/units.ts body: its float's lean, bob and bank in
+   * it), the ground's height under it, the way it faces, its height and radius (world units).
+   */
+  step(id: number, body: Vector3, ground: number, heading: number, height: number, radius: number, density: number): void {
     let a = this.auras.get(id);
     if (!a) {
       this.sheet ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/fx-flammes.jpg`, (t) => void (t.colorSpace = SRGBColorSpace));
@@ -65,14 +68,15 @@ export class FireAuras {
         this.fx.add(s);
         return s;
       });
-      a = { disc, tongues, phase: Math.random() * 10, seen: true };
+      a = { disc, tongues, phase: Math.random() * 10, seen: true, lift: body.y - ground };
       this.auras.set(id, a);
     }
     a.seen = true;
     const t = performance.now() / 1000 + a.phase;
     const breath = 1 + 0.08 * Math.sin(t * 2.2) + 0.04 * Math.sin(t * 6.3);
-    a.disc.position.copy(foot);
-    a.disc.position.y += 0.04;
+    // Under its body, wherever its float carries it; its tongues rise with its bob and turn with it.
+    a.disc.position.set(body.x, ground + 0.04, body.z);
+    const foot = body.y - a.lift;
     a.disc.scale.setScalar(radius * 5.5 * breath);
     (a.disc.material as MeshBasicMaterial).opacity = 0.75 * breath;
     a.tongues.forEach((s, i) => {
@@ -81,8 +85,8 @@ export class FireAuras {
       const frame = Math.floor(t * FPS + i * 7) % FRAMES;
       const m = s.material as SpriteMaterial;
       m.map!.offset.set((frame % SHEET) / SHEET, 1 - (Math.floor(frame / SHEET) + 1) / SHEET);
-      const ang = (turn + t * 0.05) * Math.PI * 2;
-      s.position.set(foot.x + Math.cos(ang) * radius * out, foot.y + height * 0.05, foot.z + Math.sin(ang) * radius * out);
+      const ang = (turn + t * 0.05) * Math.PI * 2 - heading;
+      s.position.set(body.x + Math.cos(ang) * radius * out, foot + height * 0.05, body.z + Math.sin(ang) * radius * out);
       s.scale.set(height * tall * 0.6, height * tall, 1);
     });
   }
