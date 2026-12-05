@@ -1343,23 +1343,24 @@ body.alt .hud-card .aboard .tile { display: grid; place-items: center; width: 40
 body.alt .hud-card .aboard .tile:is(:hover, .vhover) { border-color: var(--amber); }
 body.alt .hud-card .aboard .tile img { width: 36px; height: 36px; }
 /* Its production column, by kind of producer: what it can make now (a click queues one at the least busy), then
-   the queues of all of that kind. */
-body.alt .prod-kind { display: flex; flex-direction: column; gap: 3px; padding: 4px 2px 6px; border-bottom: 1px solid rgba(217, 164, 32, 0.25); }
-body.alt .prod-kind:last-child { border-bottom: 0; }
-body.alt .prod-kind .kind { display: flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: inherit; font: 600 12px system-ui, sans-serif; cursor: pointer; text-align: left; }
-body.alt .prod-kind .kind img { width: 22px; height: 22px; }
-body.alt .prod-kind .kind em { opacity: 0.7; font-style: normal; }
-body.alt .prod-kind .kind small { margin-left: auto; color: #ffe7b0; }
-body.alt .prod-kind .kind:is(:hover, .vhover) b { color: #ffd970; }
-body.alt .prod-kind .makes, body.alt .prod-kind .queue { display: flex; flex-wrap: wrap; gap: 3px; }
-body.alt .prod-kind .make { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; background: radial-gradient(circle at 50% 40%, #4a5a62, #161b1f 80%); border: 1px solid rgba(217, 164, 32, 0.8); border-radius: 3px; cursor: pointer; }
-body.alt .prod-kind .make img { width: 30px; height: 30px; }
-body.alt .prod-kind .make:is(:hover, .vhover) { border-color: #ffd970; box-shadow: 0 0 6px rgba(255, 217, 112, 0.6); }
-body.alt .prod-kind .make.off { filter: grayscale(0.9) brightness(0.65); }
-body.alt .prod-kind .queue span { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #4a5a62, #161b1f 80%); border: 1px solid #6d5e40; border-radius: 3px; }
-body.alt .prod-kind .queue span.now { border-color: #ffd970; }
-body.alt .prod-kind .queue span img { width: 24px; height: 24px; }
-body.alt .prod-kind .queue span i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #7dff8a; box-shadow: 0 0 4px #7dff8a; }
+   the queues of all of that kind. Also on touch screens (no .alt there, 05/12): without it the tiles were the
+   browser's own white buttons. */
+body:is(.alt, .mobile) .prod-kind { display: flex; flex-direction: column; gap: 3px; padding: 4px 2px 6px; border-bottom: 1px solid rgba(217, 164, 32, 0.25); }
+body:is(.alt, .mobile) .prod-kind:last-child { border-bottom: 0; }
+body:is(.alt, .mobile) .prod-kind .kind { display: flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; color: inherit; font: 600 12px system-ui, sans-serif; cursor: pointer; text-align: left; }
+body:is(.alt, .mobile) .prod-kind .kind img { width: 22px; height: 22px; }
+body:is(.alt, .mobile) .prod-kind .kind em { opacity: 0.7; font-style: normal; }
+body:is(.alt, .mobile) .prod-kind .kind small { margin-left: auto; color: #ffe7b0; }
+body:is(.alt, .mobile) .prod-kind .kind:is(:hover, .vhover) b { color: #ffd970; }
+body:is(.alt, .mobile) .prod-kind .makes, body:is(.alt, .mobile) .prod-kind .queue { display: flex; flex-wrap: wrap; gap: 3px; }
+body:is(.alt, .mobile) .prod-kind .make { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; background: radial-gradient(circle at 50% 40%, #4a5a62, #161b1f 80%); border: 1px solid rgba(217, 164, 32, 0.8); border-radius: 3px; cursor: pointer; }
+body:is(.alt, .mobile) .prod-kind .make img { width: 30px; height: 30px; }
+body:is(.alt, .mobile) .prod-kind .make:is(:hover, .vhover) { border-color: #ffd970; box-shadow: 0 0 6px rgba(255, 217, 112, 0.6); }
+body:is(.alt, .mobile) .prod-kind .make.off { filter: grayscale(0.9) brightness(0.65); }
+body:is(.alt, .mobile) .prod-kind .queue span { position: relative; display: inline-grid; place-items: center; width: 26px; height: 26px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #4a5a62, #161b1f 80%); border: 1px solid #6d5e40; border-radius: 3px; }
+body:is(.alt, .mobile) .prod-kind .queue span.now { border-color: #ffd970; }
+body:is(.alt, .mobile) .prod-kind .queue span img { width: 24px; height: 24px; }
+body:is(.alt, .mobile) .prod-kind .queue span i { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #7dff8a; box-shadow: 0 0 4px #7dff8a; }
 
 /* Ergonomics (2026-11-29, game/hud-ergo.ts). */
 /* Setting a rally point: a cyan flag, over the aim's reticle (set inline by input.ts). */
