@@ -505,3 +505,69 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
     },
   };
 }
+
+/**
+ * Magic water, luminous and alive (the user, 05/12: « de l'eau, mais un peu magique, lumineuse, en s'inspirant des
+ * VFX »), as a GLSL function of a point p of the unit disc (-1..1) and the time t: a deep cyan swirling slowly, bright
+ * caustic threads drifting over it, rings rising from its middle, a wellspring breathing at its centre, glints and a lit
+ * rim. Its colour is light added (emissive). Shared, so the Fontaine du Nil's water may take it up.
+ */
+export const MAGIC_WATER_GLSL = `
+  float mwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float mwNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mwHash(i), mwHash(i + vec2(1.0, 0.0)), f.x), mix(mwHash(i + vec2(0.0, 1.0)), mwHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec3 magicWater(vec2 p, float t) {
+    float r = length(p);
+    float a = t * 0.2 + (1.0 - r) * 1.4; // the swirl, faster towards the middle
+    vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+    float n1 = mwNoise(q * 3.2 + vec2(t * 0.35, 0.0)), n2 = mwNoise(q * 4.7 - vec2(0.0, t * 0.42) + 3.7);
+    float caustic = pow(1.0 - min(1.0, abs(n1 - n2) * 3.0), 5.0);
+    float rings = pow(0.5 + 0.5 * sin(r * 20.0 - t * 2.6), 10.0) * (1.0 - r);
+    vec3 c = mix(vec3(0.0, 0.07, 0.14), vec3(0.25, 0.9, 1.0), 0.08 + 0.6 * caustic + 0.35 * rings);
+    c += vec3(0.5, 1.0, 1.0) * exp(-r * r * 16.0) * (0.35 + 0.25 * sin(t * 1.7));
+    vec2 g = q * 7.0 + vec2(t * 0.4, -t * 0.3);
+    vec2 f = fract(g) - 0.5;
+    float h = mwHash(floor(g));
+    c += vec3(0.85, 1.0, 1.0) * step(0.86, h) * exp(-dot(f, f) * 60.0) * (0.5 + 0.5 * sin(t * 4.0 + h * 40.0)) * 1.4;
+    c += vec3(0.4, 0.95, 1.0) * smoothstep(0.8, 1.0, r) * 0.3;
+    return c;
+  }`;
+
+/**
+ * The Temple primordial's fountain (the user, 05/12): the water of its altar's basin (primordial_eau, a disc in
+ * primordial-meshy.glb, UVs its square) made magicWater. Only the water's own material changes (this view's copy, one
+ * uniform): no draw added. None on the low graphics level (the glb's still cyan water); nothing while it is built (the
+ * growth swaps the materials and gives the originals back at the end, so the copy goes on once it stands).
+ */
+export function primordialFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } | null {
+  if (lite) return null;
+  let water: Mesh | undefined;
+  body.traverse((o) => {
+    if (((o as Mesh).material as MeshStandardMaterial | undefined)?.name === 'primordial_eau') water = o as Mesh;
+  });
+  if (!water) return null;
+  const seed = (e.id * 0.618) % 1;
+  const pTime = { value: 0 };
+  const src = water.material as MeshStandardMaterial;
+  const mat = owned(src.clone());
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.pTime = pTime;
+    sh.vertexShader = `varying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  pUv = uv;');
+    sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${MAGIC_WATER_GLSL}\n${sh.fragmentShader}`
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance = magicWater(pUv * 2.0 - 1.0, pTime) * 0.75;
+      diffuseColor.rgb *= 0.25;`);
+  };
+  mat.customProgramCacheKey = () => 'primordial-water';
+  return {
+    group: new Group(),
+    update(_dt, t) {
+      if (e.buildLeft > 0) return;
+      if (water!.material !== mat) water!.material = mat;
+      pTime.value = t + seed * 40;
+    },
+  };
+}

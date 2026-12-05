@@ -326,6 +326,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // views (xcraft-revues/dieux/batiments/antre), 4 wide on its 4 tiles; sunk 0.18 so Rodin's flat earth slab is under
   // the ground and the rocks rise straight out of it (the user: no plinth); the Blender mound stays as antre.glb
   'antre',
+  // the Temple primordial « Péristyle » (A3 v3b, the user, 05/12): Rodin Gen-2 from its 3/4, face and side views
+  // (xcraft-revues/dieux/batiments/temple-primordial), its floor's hole filled and two steps added under Rodin's slab
+  // as on the board, decimated to 14 000 triangles (tools/meshy/primordial.py), 4 wide on its 4 tiles; its altar a
+  // basin of magic water (fountainWater); the Blender rotunda stays as primordial.glb
+  'primordial',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
@@ -2353,6 +2358,8 @@ const SOBER: Record<string, Sober> = {
   puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
   // the Antre's pale limestone: its top haloed in the bloom at 0.85
   antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Temple primordial's white marble, as the Antre's limestone
+  primordial: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
