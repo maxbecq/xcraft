@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
+import { AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { orderColor } from '../access';
 
@@ -199,7 +199,7 @@ const arrowQuads = (): BufferGeometry => {
 
 /** The held mark's radius (tiles, before the zoom's widening). */
 export const HELD_RADIUS = 0.6;
-/** Destinations held at once (one draw for all). */
+/** Destinations held at once (a draw each). */
 const HELD = 16;
 /** Destinations nearer than this (tiles) are one: a group's move spreads its units round the point clicked. */
 const GROUP = 3;
@@ -219,57 +219,26 @@ export function destinations(points: [number, number][], gap = GROUP): [number, 
   return groups.map((g) => [g.x / g.n, g.z / g.n]);
 }
 
-/** The held mark: the former move mark at rest (a ring and three chevrons), breathing a little. */
-const HELD_VERTEX = /* glsl */ `
-varying vec2 vUv;
-void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }`;
-const HELD_FRAGMENT = /* glsl */ `
-uniform float now;
-uniform vec3 color;
-varying vec2 vUv;
-${HELD_GLSL}
-void main() { gl_FragColor = vec4(heldLight(vUv * 2.0 - 1.0, color, now), 1.0); }`;
-
-type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; arrows: Mesh<BufferGeometry, ShaderMaterial>; t0: number; move: boolean };
+/**
+ * A mark on the ground: its draped square, the move's arrows, when it was given. `holding`: a destination it stands for
+ * (hold), which keeps it up past its life, frozen on its last image: the held mark is the move's mark itself, so the
+ * two match on any relief (the user's report of 05/12: on rough ground the flat held mark did not meet it).
+ */
+type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; arrows: Mesh<BufferGeometry, ShaderMaterial>; t0: number; move: boolean; r: number; holding?: Kept };
 /** A held destination: where its units go (x, z), where its mark shows (at, from the move's mark it took over), since when. */
 type Kept = { x: number; z: number; at: [number, number]; since: number; from?: Mark };
 /** Whether a mark's life (since `t0`) is over at `now` (ms): one sum for the move's mark ending and the held one starting. */
 const over = (now: number, t0: number) => (now - t0) / 1000 / LIFE >= 1;
 
-/**
- * Where an order was given, a mark on the ground for LIFE seconds: its own shape per kind of order, laid over the
- * terrain. A pool of meshes made once; none drawn when no mark is up.
- */
 export class OrderMarks {
   private readonly marks: Mark[] = [];
-  private next = 0;
-  private readonly held: InstancedMesh<PlaneGeometry, ShaderMaterial>;
   /** The destinations held, each since when (its mark shows once its order's arrows have struck). */
   private kept: Kept[] = [];
-  private readonly at = new Matrix4();
 
   constructor(scene: Scene, private readonly map: GameMap) {
-    this.held = new InstancedMesh(
-      new PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
-      new ShaderMaterial({
-        uniforms: { now: { value: 0 }, color: { value: new Color() } },
-        vertexShader: HELD_VERTEX,
-        fragmentShader: HELD_FRAGMENT,
-        transparent: true,
-        depthWrite: false,
-        blending: AdditiveBlending,
-        toneMapped: false,
-      }),
-      HELD,
-    );
-    this.held.count = 0;
-    this.held.visible = false;
-    this.held.renderOrder = 3;
-    this.held.userData.noPick = true;
-    this.held.frustumCulled = false;
-    scene.add(this.held);
     const quads = arrowQuads();
-    for (let i = 0; i < POOL; i++) {
+    // Enough for every held destination besides the marks of orders just given.
+    for (let i = 0; i < POOL + HELD; i++) {
       const material = new ShaderMaterial({
         uniforms: { t: { value: 0 }, kind: { value: 0 }, color: { value: new Color() }, now: { value: 0 }, land: { value: 1 }, keep: { value: 0 } },
         vertexShader: vertex,
@@ -303,7 +272,7 @@ export class OrderMarks {
       arrows.userData.noPick = true;
       arrows.frustumCulled = false;
       scene.add(arrows);
-      this.marks.push({ mesh, arrows, t0: 0, move: false });
+      this.marks.push({ mesh, arrows, t0: 0, move: false, r: 0 });
     }
   }
 
@@ -312,16 +281,10 @@ export class OrderMarks {
    * ends on the held mark, `held` tiles across (hold's radius).
    */
   show(kind: OrderKind, x: number, z: number, radius: number, now: number, held = radius): void {
-    const m = this.marks[this.next];
-    this.next = (this.next + 1) % POOL;
+    const m = this.free();
     const { mesh } = m;
-    mesh.position.set(x, 0, z);
     radius *= SPAN[kind];
-    mesh.scale.set(radius, 1, radius);
-    // Over the ground, point by point (y in world units, the mesh unscaled on that axis).
-    const pos = mesh.geometry.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(this.map, x + pos.getX(i) * radius, z + pos.getZ(i) * radius) + 0.06);
-    pos.needsUpdate = true;
+    this.drape(m, x, z, radius);
     mesh.material.uniforms.kind.value = KIND[kind];
     mesh.material.uniforms.color.value.setHex(orderColor(kind, COLOR[kind])); // or the colour-blind palette's
     mesh.visible = true;
@@ -334,44 +297,84 @@ export class OrderMarks {
     m.move = kind === 'move';
   }
 
+  /** A mark to draw with: one not up, else the oldest of those not holding a destination (always one: HELD at most). */
+  private free(): Mark {
+    const idle = this.marks.find((m) => !m.mesh.visible && !m.holding);
+    if (idle) return idle;
+    return this.marks.filter((m) => !m.holding).reduce((a, b) => (b.t0 < a.t0 ? b : a));
+  }
+
+  /** A mark's square at x, z, `radius` tiles across its middle, laid over the ground point by point. */
+  private drape(m: Mark, x: number, z: number, radius: number): void {
+    const { mesh } = m;
+    mesh.position.set(x, 0, z);
+    mesh.scale.set(radius, 1, radius);
+    // y in world units, the mesh unscaled on that axis.
+    const pos = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(this.map, x + pos.getX(i) * radius, z + pos.getZ(i) * radius) + 0.06);
+    pos.needsUpdate = true;
+    m.r = radius;
+  }
+
   /**
    * Once a frame: the destinations of the picked units' moves (destinations), `radius` tiles across. A new one shows
    * once its order's arrows have struck; one no longer there (reached, replaced, the unit unpicked or dead) goes.
    */
   hold(points: [number, number][], radius: number, now: number): void {
     // A new one takes over the move's mark struck near it (where that shows, from when it was given), if there is one.
-    const live = this.marks.filter((m) => m.move && m.mesh.visible);
+    const live = this.marks.filter((m) => m.move && m.mesh.visible && !m.holding);
     this.kept = points.slice(0, HELD).map(([x, z]): Kept => {
       const old = this.kept.find((k) => Math.hypot(k.x - x, k.z - z) < 0.5);
       if (old) return { ...old, x, z };
       const m = live.find((m) => Math.hypot(m.mesh.position.x - x, m.mesh.position.z - z) < GROUP);
       return m ? { x, z, at: [m.mesh.position.x, m.mesh.position.z], since: m.t0, from: m } : { x, z, at: [x, z], since: now };
     });
-    for (const m of live) m.mesh.material.uniforms.keep.value = this.kept.some((k) => k.from === m && k.since === m.t0) ? 1 : 0;
-    let n = 0;
+    // Each mark stands for the destination that took it over, or none: one whose destination went goes out (faded if
+    // still in its life, at once if already frozen).
+    for (const m of this.marks) {
+      const k = this.kept.find((k) => k.from === m && k.since === m.t0);
+      m.holding = k;
+      if (m.move && m.mesh.visible) m.mesh.material.uniforms.keep.value = k ? 1 : 0;
+      if (!k && m.move && m.mesh.visible && over(now, m.t0)) m.mesh.visible = false;
+    }
     for (const k of this.kept) {
       if (!over(now, k.since)) continue;
-      // Flat, just over the highest of its corners: on a slope it floats a little rather than sinks.
-      const [x, z] = k.at;
-      let y = heightAt(this.map, x, z);
-      for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) y = Math.max(y, heightAt(this.map, x + dx * radius, z + dz * radius));
-      this.at.makeScale(radius, 1, radius).setPosition(x, y + 0.06, z);
-      this.held.setMatrixAt(n++, this.at);
+      let m = k.from && k.from.holding === k ? k.from : undefined;
+      if (!m) {
+        // No move's mark of its own (picked while already on its way): a mark of its own, at its end from the start.
+        m = this.free();
+        this.drape(m, k.at[0], k.at[1], radius);
+        const u = m.mesh.material.uniforms;
+        u.kind.value = KIND.move;
+        u.color.value.setHex(orderColor('move', COLOR.move));
+        u.land.value = 1;
+        u.keep.value = 1;
+        m.t0 = k.since;
+        m.move = true;
+        m.arrows.visible = false;
+        m.mesh.visible = true;
+        k.from = m;
+        m.holding = k;
+      }
+      // Frozen on its last image; widened or narrowed with the zoom as the held mark always was (no change the frame it
+      // takes over: the same zoom as when it was given).
+      const r = radius / m.mesh.material.uniforms.land.value;
+      if (Math.abs(r - m.r) > 1e-4) this.drape(m, k.at[0], k.at[1], r);
+      m.mesh.material.uniforms.t.value = 1;
+      m.mesh.material.uniforms.now.value = now / 1000;
     }
-    this.held.count = n;
-    this.held.visible = n > 0;
-    if (!n) return;
-    this.held.instanceMatrix.needsUpdate = true;
-    this.held.material.uniforms.now.value = now / 1000;
-    this.held.material.uniforms.color.value.setHex(orderColor('move', COLOR.move));
   }
 
   /** Once a frame. */
   update(now: number): void {
     for (const m of this.marks) {
       if (!m.mesh.visible) continue;
-      if (over(now, m.t0)) m.mesh.visible = m.arrows.visible = false;
-      else m.mesh.material.uniforms.t.value = m.arrows.material.uniforms.t.value = (now - m.t0) / 1000 / LIFE;
+      // Over: out, unless it holds a destination (then frozen on its last image, its arrows gone).
+      if (over(now, m.t0)) {
+        m.arrows.visible = false;
+        if (m.holding) m.mesh.material.uniforms.t.value = 1;
+        else m.mesh.visible = false;
+      } else m.mesh.material.uniforms.t.value = m.arrows.material.uniforms.t.value = (now - m.t0) / 1000 / LIFE;
       m.mesh.material.uniforms.now.value = now / 1000;
     }
   }
