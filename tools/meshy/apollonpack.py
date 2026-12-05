@@ -20,7 +20,10 @@ shot_from = args[5] if len(args) > 5 else None  # another shot clip from the sam
 SHIELD_SIDES, SHIELD_DEPTH = 40, 0.025
 DRAW_CLEAR = 0.13  # how far his string fist keeps from his head and neck while he draws
 PIT_R, PIT_FADE, PIT_PASSES = 0.32, 0.12, 30  # round his left shoulder's joint, the skin and cape blended to his arm
-PIT_ARM = (-0.04, 0.22, 0.17, 0.08)  # ... from where along the arm, over how long, within how far of its axis, fading over
+PIT_ARM_OF = {  # ... from where along the arm, over how long, within how far of its axis, fading over
+    "Left": (-0.04, 0.22, 0.17, 0.08),
+    "Right": (0.0, 0.22, 0.17, 0.08),  # his bow arm, held out: begun before its joint, the top of it pinched seen from the front
+}
 PIT_SIGMA, PIT_SPACE = 0.03, 4  # ... then smoothed in space too, over neighbours this close however the mesh joins them, so many times
 PIT_JOINT, PIT_BLEND = 0.03, 0.08  # how far past his shoulder's joint his upper arm takes back its shape, and over how long
 DRAW_ASIDE = 0.08  # how far left of his head's middle his string fist's inner side stays while near his face
@@ -308,13 +311,14 @@ for _ in range(2):
 # each point is along the arm and how far off its axis, faded into the weights round it over PIT_FADE, then smoothed over
 # the mesh. Cut apart there, his skin by the cape's edge, a vertex on his back beside one on his arm, went in teeth and
 # spines as he drew, and the cape in strips (the user, 05/12: the cape's edge there should be a straight line).
-for sd in ("Left",):
+for sd in ("Left", "Right"):
+    pr, pf, pp, pa, ps, pn = PIT_R, PIT_FADE, PIT_PASSES, PIT_ARM_OF[sd], PIT_SIGMA, PIT_SPACE
     j0 = head(sd + "Arm")
     qd = head(sd + "ForeArm") - j0
     qd /= np.linalg.norm(qd)
     along = (Pw - j0) @ qd
     rad = np.linalg.norm(Pw - j0 - along[:, None] * qd, axis=1)
-    on_arm = smooth((along - PIT_ARM[0]) / PIT_ARM[1]) * smooth((PIT_ARM[2] - rad) / PIT_ARM[3])
+    on_arm = smooth((along - pa[0]) / pa[1]) * smooth((pa[2] - rad) / pa[3])
     torso = U.copy()
     torso[:, [groups[sd + k].index for k in ("Arm", "ForeArm", "Hand")]] = 0
     lone = torso.sum(1) < 1e-6
@@ -322,17 +326,17 @@ for sd in ("Left",):
     torso /= torso.sum(1, keepdims=True)
     one = np.zeros(U.shape[1])
     one[groups[sd + "Arm"].index] = 1
-    f = smooth((PIT_R - np.linalg.norm(Pw - j0, axis=1)) / PIT_FADE) * ~sw
+    f = smooth((pr - np.linalg.norm(Pw - j0, axis=1)) / pf) * ~sw
     U = (1 - f[:, None]) * U + f[:, None] * ((1 - on_arm[:, None]) * torso + on_arm[:, None] * one)
-    for _ in range(PIT_PASSES):
+    for _ in range(pp):
         S_ = np.zeros_like(U)
         np.add.at(S_, E[:, 0], U[E[:, 1]])
         np.add.at(S_, E[:, 1], U[E[:, 0]])
         U += (0.5 * f)[:, None] * (S_ / deg - U)
     near = np.flatnonzero(f > 0)
-    K = np.exp(-(np.linalg.norm(Pw[near, None] - Pw[None, near], axis=2) / PIT_SIGMA) ** 2)
+    K = np.exp(-(np.linalg.norm(Pw[near, None] - Pw[None, near], axis=2) / ps) ** 2)
     K /= K.sum(1, keepdims=True)
-    for _ in range(PIT_SPACE):
+    for _ in range(pn):
         U[near] += f[near, None] * (K @ U[near] - U[near])
     print(sd, "shoulder blended: verts", int((f > 0).sum()))
 W = U[same]
