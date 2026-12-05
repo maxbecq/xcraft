@@ -1,14 +1,15 @@
-import { AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, ShaderMaterial, SkinnedMesh, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, ShaderMaterial, SkinnedMesh, Vector3 } from 'three';
 import { cards, type Clump } from './leaves';
 import { veinTime } from './models';
 import { isLite } from './textures';
 
 /**
  * Gaïa's dress over her Meshy model (the user, 03/12): her forest's leaves as the Yggdrasill's leaf cards, a halo round
- * her bust a few centimetres out, a water-green light circling her with a fine trail (the user 05/12, after the VFX boards;
- * it replaces small lights round her head that read as flies). After procRig (render/godrig.ts): the halo is a skin
- * on her skeleton, so it follows her bones in the same frame; the light circles her bust as it stands at rest, carried
- * with her body (its drift too); the forest at her feet does not move (RIGS.gaia rooted), so its
+ * her bust of small lights a few centimetres out, a soft water-green light circling her waist with a trail (the user
+ * 05/12, after the VFX boards; it replaces small lights round her head that read as flies, then a second skin that
+ * read as a double outline). After procRig (render/godrig.ts): the small lights are skinned on her skeleton, so they
+ * follow her bones in the same frame; the light circles her waist as it stands at rest, carried with her body (its
+ * drift too); the forest at her feet does not move (RIGS.gaia rooted), so its
  * cards sit on the model as they are. Render only.
  */
 export function gaiaDress(scene: Object3D): void {
@@ -18,19 +19,19 @@ export function gaiaDress(scene: Object3D): void {
   // positions in the scene's space (the scene is not placed yet)
   const leaves = forestClumps(body).map((k) => ({ ...k, c: k.c.applyMatrix4(body.matrixWorld) }));
   if (leaves.length) scene.add(cards(leaves, 0, new Color(0xb8f0a0), false));
-  const shell = new SkinnedMesh(body.geometry, haloMaterial((body.material as MeshStandardMaterial).map));
-  shell.name = 'fx_gaiahalo';
+  const halo = motes(body);
+  halo.name = 'fx_gaiahalo';
   // As her body (procRig: detached). Left attached, the halo was drawn at the world's origin, a pale ghost in the black
   // off the map's corner (05/12).
-  shell.bindMode = body.bindMode;
-  shell.bind(body.skeleton, body.bindMatrix);
-  shell.frustumCulled = false;
-  shell.userData.noPick = true;
-  shell.userData.noShadow = true;
-  shell.userData.noAo = true;
-  shell.userData.godRig = true; // rebound to each copy's own skeleton (models.ts), as her body
-  body.parent!.add(shell);
-  const [centre, reach] = bustOf(body);
+  halo.bindMode = body.bindMode;
+  halo.bind(body.skeleton, body.bindMatrix);
+  halo.frustumCulled = false;
+  halo.userData.noPick = true;
+  halo.userData.noShadow = true;
+  halo.userData.noAo = true;
+  halo.userData.godRig = true; // rebound to each copy's own skeleton (models.ts), as her body
+  body.parent!.add(halo);
+  const [centre, reach] = waistOf(body);
   scene.add(wisp(centre.applyMatrix4(body.matrixWorld), reach * body.matrixWorld.getMaxScaleOnAxis()));
 }
 
@@ -129,54 +130,121 @@ function forestClumps(body: SkinnedMesh): Clump[] {
   return out;
 }
 
-/** Her bust (2.0 to 3.0 of 3.5, arms held out included): its middle, and how far it reaches from there. */
-function bustOf(body: SkinnedMesh): [Vector3, number] {
+/** Her waist (1.75 to 2.25 of 3.5, her hands at her sides included): its middle, and how far it reaches from there. */
+function waistOf(body: SkinnedMesh): [Vector3, number] {
   const pos = body.geometry.getAttribute('position');
   const mid = new Vector3(), p = new Vector3();
   let n = 0;
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i);
-    if (p.y >= 2.0 && p.y <= 3.0) mid.add(p), n++;
+    if (p.y >= 1.75 && p.y <= 2.25) mid.add(p), n++;
   }
-  if (!n) return [new Vector3(0, 2.5, 0), 0.8];
+  if (!n) return [new Vector3(0, 1.95, 0), 0.8];
   mid.divideScalar(n);
   let reach = 0;
   for (let i = 0; i < pos.count; i++) {
     p.fromBufferAttribute(pos, i);
-    if (p.y >= 2.0 && p.y <= 3.0) reach = Math.max(reach, Math.hypot(p.x - mid.x, p.z - mid.z));
+    if (p.y >= 1.75 && p.y <= 2.25) reach = Math.max(reach, Math.hypot(p.x - mid.x, p.z - mid.z));
   }
-  return [mid.setY(2.45), reach];
+  return [mid.setY(1.95), reach];
 }
 
+/** Her bust's small lights: how many of each kind (fine dust, brief sparkles, motes drifting up and away). */
+const MOTES = isLite() ? [24, 12, 10] : [60, 30, 26];
+
 /**
- * A soft light round her bust: her skin once more, pushed a few centimetres out along its normals, drawn on its back
- * faces only (so seen just past her outline), a pale water-green that breathes, strongest at the outline.
+ * A life of small lights round her bust and head, a few centimetres out (the user 05/12, after g05 and g11): fine dust
+ * hovering and swaying, brief sparkles that flare and go out, motes drifting up and away; water-green and white.
+ * Each is a camera-facing quad set on her skin (area-weighted, above the sash), skinned with the weights of a corner
+ * of its triangle, so they ride her bones; their life is worked out by the shader from the clock, one draw.
  */
-function haloMaterial(map: MeshStandardMaterial['map']): MeshBasicMaterial {
-  const m = new MeshBasicMaterial({ map, side: BackSide, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
-  m.name = 'gaiahalo';
+function motes(body: SkinnedMesh): SkinnedMesh {
+  const g = body.geometry;
+  const pos = g.getAttribute('position'), idx = g.index;
+  const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+  const n = idx ? idx.count / 3 : pos.count / 3;
+  const v = (k: number) => (idx ? idx.getX(k) : k);
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), e1 = new Vector3(), e2 = new Vector3(), nor = new Vector3();
+  const tris: { i: number; a: Vector3; e1: Vector3; e2: Vector3; n: Vector3; area: number }[] = [];
+  let total = 0;
+  for (let f = 0; f < n; f++) {
+    const [i, j, k] = [v(f * 3), v(f * 3 + 1), v(f * 3 + 2)];
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, j);
+    c.fromBufferAttribute(pos, k);
+    const y = (a.y + b.y + c.y) / 3;
+    if (y < 2.05 || y > 3.4) continue; // above the sash: her bust, arms and head
+    nor.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+    const area = nor.length() / 2;
+    if (!area) continue;
+    tris.push({ i, a: a.clone(), e1: e1.clone(), e2: e2.clone(), n: nor.clone().normalize(), area });
+    total += area;
+  }
+  let seed = 29;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const P: number[] = [], N: number[] = [], C: number[] = [], M: number[] = [], SI: number[] = [], SW: number[] = [], I: number[] = [];
+  MOTES.forEach((count, kind) => {
+    for (let q = 0; q < count && tris.length; q++) {
+      let pick = rnd() * total, t = tris[0];
+      for (const x of tris) if ((pick -= x.area) <= 0) { t = x; break; }
+      let r1 = rnd(), r2 = rnd();
+      if (r1 + r2 > 1) [r1, r2] = [1 - r1, 1 - r2];
+      const p = t.a.clone().addScaledVector(t.e1, r1).addScaledVector(t.e2, r2);
+      // phase, pace (a life every 1/pace s), size (model units), kind; and white or water-green
+      const mote = [rnd(), [0.25, 0.35, 0.18][kind] * (0.7 + rnd() * 0.6), [0.034, 0.075, 0.045][kind] * (0.8 + rnd() * 0.4), kind + rnd() * 0.5];
+      const base = P.length / 3;
+      for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        P.push(p.x, p.y, p.z);
+        N.push(t.n.x, t.n.y, t.n.z);
+        C.push(u, w);
+        M.push(...mote);
+        for (let k = 0; k < 4; k++) SI.push(si ? si.getComponent(t.i, k) : 0), SW.push(sw ? sw.getComponent(t.i, k) : k ? 0 : 1);
+      }
+      I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  });
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(P), 3));
+  geo.setAttribute('normal', new BufferAttribute(new Float32Array(N), 3));
+  geo.setAttribute('aCorner', new BufferAttribute(new Float32Array(C), 2));
+  geo.setAttribute('aMote', new BufferAttribute(new Float32Array(M), 4));
+  geo.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(SI), 4));
+  geo.setAttribute('skinWeight', new BufferAttribute(new Float32Array(SW), 4));
+  geo.setIndex(I);
+  const m = new MeshBasicMaterial({ transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
+  m.name = 'gaiamotes';
   m.onBeforeCompile = (shader) => {
     shader.uniforms.veinTime = veinTime;
-    shader.vertexShader = `uniform float veinTime;\nvarying float vHaloRim;\nvarying float vHaloY;\n${shader.vertexShader}`
+    shader.vertexShader = `uniform float veinTime;\nattribute vec2 aCorner;\nattribute vec4 aMote;\nvarying vec2 vCorner;\nvarying float vMote;\nvarying float vWhite;\n${shader.vertexShader}`
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-        vHaloY = position.y;
-        transformed += normal * (0.07 + 0.012 * sin(veinTime * 0.9 + position.y * 2.0));`)
+        float life = fract(veinTime * aMote.y + aMote.x);
+        float kind = floor(aMote.w);
+        float sway = sin(veinTime * 1.1 + aMote.x * 23.0);
+        // dust hovers a few centimetres out, swaying; sparkles stay; drifting motes lift off and rise
+        transformed += normal * (0.05 + (kind > 1.5 ? 0.12 * life : 0.015 * sway));
+        transformed.y += kind > 1.5 ? 0.3 * life : 0.025 * sin(veinTime * 0.8 + aMote.x * 17.0);
+        float flare = sin(3.14159 * life);
+        vMote = kind < 0.5 ? 0.45 + 0.3 * sway : kind < 1.5 ? pow(max(flare, 0.0), 14.0) * 1.6 : flare * 0.8;
+        vWhite = fract(aMote.w) > 0.3 ? 0.65 : 0.0;
+        vCorner = aCorner;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vHaloRim = 1.0 - abs(normalize(normalMatrix * normal).z);`);
-    shader.fragmentShader = `uniform float veinTime;\nvarying float vHaloRim;\nvarying float vHaloY;\n${shader.fragmentShader}`.replace(
+        mvPosition.xy += aCorner * length(modelMatrix[0].xyz) * aMote.z;
+        gl_Position = projectionMatrix * mvPosition;`);
+    shader.fragmentShader = `varying vec2 vCorner;\nvarying float vMote;\nvarying float vWhite;\n${shader.fragmentShader}`.replace(
       '#include <opaque_fragment>',
-      `// her bust and head only, fading in under the chest: not the robe nor the forest
-        float bust = smoothstep(1.9, 2.35, vHaloY) * (1.0 - 0.4 * smoothstep(3.0, 3.5, vHaloY));
-        float breath = 0.75 + 0.25 * sin(veinTime * 0.9);
-        gl_FragColor = vec4(vec3(0.5, 1.0, 0.82) * bust * pow(vHaloRim, 1.6) * ${isLite() ? '0.3' : '0.45'} * breath, 1.0);`,
+      `float r = length(vCorner);
+        if (r > 1.0 || vMote <= 0.01) discard;
+        vec3 c = mix(vec3(0.42, 1.0, 0.8), vec3(1.0), vWhite);
+        float light = exp(-r * r * 7.0) * 0.45 + exp(-r * r * 30.0);
+        gl_FragColor = vec4(c * light * vMote * ${isLite() ? '0.65' : '0.9'}, 1.0);`,
     );
   };
-  m.customProgramCacheKey = () => 'gaiahalo';
-  return m;
+  m.customProgramCacheKey = () => 'gaiamotes';
+  return new SkinnedMesh(geo, m);
 }
 
 /**
- * A water-green light circling her bust slowly on a tilted, gently waving orbit, `reach` out from its middle, trailing
+ * A soft water-green light circling her waist slowly on a tilted, gently waving orbit, `reach` out from its middle, trailing
  * a fine fading streak (the user 05/12, after the VFX boards: g05's glows and trails). The trail is a row of soft dots
  * close enough to blend into a line, each a little further back along the same orbit, smaller and dimmer; all placed
  * by the shader, one draw. Hidden by her body as it passes behind. On the low level a shorter, coarser trail.
@@ -222,7 +290,7 @@ function wisp(at: Vector3, reach: number): Mesh {
         vFade = pow(1.0 - aTrail, 1.7);
         vCorner = aCorner;
         vec4 mv = modelViewMatrix * vec4(position + o, 1.0);
-        mv.xy += aCorner * length(modelMatrix[0].xyz) * mix(0.16, 0.035, sqrt(aTrail));
+        mv.xy += aCorner * length(modelMatrix[0].xyz) * mix(0.3, 0.08, sqrt(aTrail));
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `varying vec2 vCorner;
@@ -231,10 +299,10 @@ function wisp(at: Vector3, reach: number): Mesh {
         float r = length(vCorner);
         if (r > 1.0) discard;
         vec3 c = vec3(0.3, 0.95, 0.75);
-        float glow = exp(-r * r * 5.0);
-        // the head: a small whiter core in its glow; the trail: the glow alone, thinning
-        float core = vFade > 0.97 ? exp(-r * r * 30.0) : 0.0;
-        gl_FragColor = vec4((c * glow * 0.32 + mix(c, vec3(1.0), 0.5) * core * 0.9) * vFade, 1.0);
+        float glow = exp(-r * r * 3.5);
+        // the head: a soft core in its glow, barely paler; the trail: the glow alone, thinning. Dim: no burst in the bloom
+        float core = vFade > 0.97 ? exp(-r * r * 12.0) : 0.0;
+        gl_FragColor = vec4((c * glow * 0.13 + mix(c, vec3(1.0), 0.15) * core * 0.14) * vFade, 1.0);
       }`,
   });
   m.name = 'gaiawisp';
