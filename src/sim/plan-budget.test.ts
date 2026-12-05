@@ -134,15 +134,17 @@ describe('a goal no way reaches, searched once for the region (night review 01/1
     w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x: gx, y: gy }]);
     const { all } = run(w, 1200, () => u.every((e) => !e.order));
     // Before: 263 searches, most of them short, and two orders never done. Now the first unit's, and a straggler's
-    // replan once the region went unused for two seconds (LENT).
-    expect(short).toBeLessThanOrEqual(2);
+    // replan once the region went unused for two seconds (LENT). A block as tight as it would gather into keeps its
+    // formation (magic box, 05/12): its slots spread over the plateau, 3 short of 51 searches (2 of 61 in a block).
+    expect(short).toBeLessThanOrEqual(3);
     expect(all).toBeLessThan(80);
     expect(u.filter((e) => e.order).length).toBe(0);
-    // At the plateau's foot.
+    // At the plateau's foot: within 8.1 tiles in formation, each sent to its own slot over the plateau (3.7 in a block
+    // round its middle).
     for (const e of u) {
       const [x, y] = turnPoint(e.x, e.y, (4 - q) % 4, n).map((v) => v / FP);
       const off = Math.max(110 - x, x - 130, 60 - y, y - 80);
-      expect(off, `unit ${e.id}`).toBeLessThan(6);
+      expect(off, `unit ${e.id}`).toBeLessThan(9);
     }
   });
 });

@@ -129,7 +129,7 @@ export function apply(this: World, c: Command): void {
       return;
     case 'patrol': {
       const fighters = units.filter((e) => this.weapon(e) || this.healRate(e));
-      const [ox, oy] = this.formation(fighters);
+      const [ox, oy] = this.formation(fighters, undefined, [c.x, c.y]);
       for (const [i, e] of fighters.entries()) this.setOrder(e, { kind: 'attackMove', x: c.x + ox[i], y: c.y + oy[i], target: 0, back: [e.x, e.y] });
       return;
     }
@@ -181,7 +181,7 @@ export function apply(this: World, c: Command): void {
         }
       } else {
         // A compact group keeps its formation, as with a plain move.
-        const [ox, oy] = this.formation(fighters);
+        const [ox, oy] = this.formation(fighters, undefined, [c.x, c.y]);
         for (const [i, e] of fighters.entries()) this.setOrder(e, { kind: 'attackMove', x: c.x + ox[i], y: c.y + oy[i], target: 0 });
       }
       return;
@@ -585,16 +585,22 @@ export function target(this: World, c: { player: number; target?: number }): Ent
 
 export function moveGroup(this: World, units: Entity[], x: number, y: number): void {
   if (units.length === 0) return;
-  // A compact group keeps its formation; a spread-out one gathers into a block round the point.
+  // A compact group sent outside itself keeps its formation; else it gathers into a block round the point.
   const [ox, oy] = this.formation(units, [x, y]);
   for (const [i, e] of units.entries()) this.setOrder(e, { kind: 'move', x: x + ox[i], y: y + oy[i], arrive: FP / 4 });
 }
 
 /**
- * Each unit's offset from the destination. A compact group keeps its formation. A spread-out one converges on the
- * point, or, given the point (`to`, a plain move), gets a slot each in a block facing the way it goes: rows across
- * the march, the units nearest the point in the front row, each row filled left to right as the units stand. All of
- * it is reckoned along the march, not the map's axes, so two mirrored groups get mirrored blocks (no side favoured).
+ * Each unit's offset from the destination, as the magic box of the RTS of reference (SC2): a compact group sent to a
+ * point outside the box round it keeps its formation. Any other (spread out, or sent inside itself to gather) converges
+ * on the point, or, given the point (`to`, a plain move), gets a slot each in a block facing the way it goes: rows
+ * across the march, the units nearest the point in the front row, each row filled left to right as the units stand. All
+ * of it is reckoned along the march, not the map's axes, so two mirrored groups get mirrored blocks (no side favoured).
+ * Compact: every unit within the half-diagonal of that block, and a tile more (a body pushed aside), of the group's
+ * centre: as tight as the block it would make, give or take a body. For Légionnaires (a step of a tile): 1.5 tiles for
+ * two, 2.1 for six, 2.8 for twelve, 5.6 for fifty, 20.4 for 800 (the QA's rings, up to 21 tiles out, gather). A fixed
+ * 4 tiles kept a handful spread over 8 in their spread for good, whatever the point, and a click among them moved them
+ * all alike (05/12, 0.9.232: « ça ne permet pas de les regrouper »).
  */
 /**
  * A sum of positions over n, to the nearest, halves to the even: as the map's width in fixed point is even, the mean
@@ -606,11 +612,22 @@ function mean(sum: number, n: number): number {
   return twice > n || (twice === n && q % 2 !== 0) ? q + 1 : q;
 }
 
-export function formation(this: World, units: Entity[], to?: [number, number]): [number[], number[], boolean] {
-  const n = Math.max(1, units.length);
+export function formation(this: World, units: Entity[], to?: [number, number], click: [number, number] | undefined = to): [number[], number[], boolean] {
+  if (units.length === 0) return [[], [], false];
+  const n = units.length;
   const cx = mean(units.reduce((s, e) => s + e.x, 0), n);
   const cy = mean(units.reduce((s, e) => s + e.y, 0), n);
-  const compact = units.every((e) => dist(e.x, e.y, cx, cy) < 4 * FP);
+  const cols = isqrt(units.length - 1) + 1;
+  const rows = idiv(units.length + cols - 1, cols);
+  const step = 2 * units.reduce((m, e) => Math.max(m, e.radius), 0) + FP / 4; // even, so the block is centred exactly
+  const [hw, hh] = [idiv((cols - 1) * step, 2), idiv((rows - 1) * step, 2)];
+  const reach = isqrt(hw * hw + hh * hh) + FP;
+  // Sent inside the box round the bodies (their edges, the map's axes: unchanged by a turn), it gathers.
+  const inside =
+    !!click &&
+    click[0] >= Math.min(...units.map((e) => e.x - e.radius)) && click[0] <= Math.max(...units.map((e) => e.x + e.radius)) &&
+    click[1] >= Math.min(...units.map((e) => e.y - e.radius)) && click[1] <= Math.max(...units.map((e) => e.y + e.radius));
+  const compact = units.length > 1 && !inside && units.every((e) => dist(e.x, e.y, cx, cy) <= reach);
   if (compact || !to || units.length === 1) return [units.map((e) => (compact ? e.x - cx : 0)), units.map((e) => (compact ? e.y - cy : 0)), compact];
   // The march: from the group's centre to the point (straight "down" if it is already there).
   let [dx, dy] = [to[0] - cx, to[1] - cy];
@@ -618,9 +635,6 @@ export function formation(this: World, units: Entity[], to?: [number, number]): 
   const len = isqrt(dx * dx + dy * dy);
   const along = (e: Entity) => (e.x - cx) * dx + (e.y - cy) * dy; // larger: nearer the point
   const across = (e: Entity) => (e.y - cy) * dx - (e.x - cx) * dy; // larger: further left of the march
-  const cols = isqrt(units.length - 1) + 1;
-  const rows = idiv(units.length + cols - 1, cols);
-  const step = 2 * units.reduce((m, e) => Math.max(m, e.radius), 0) + FP / 4; // even, so the block is centred exactly
   const order = units.map((_, i) => i).sort((a, b) => along(units[b]) - along(units[a]) || units[a].id - units[b].id);
   const ox: number[] = new Array(units.length);
   const oy: number[] = new Array(units.length);
