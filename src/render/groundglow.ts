@@ -1,19 +1,23 @@
-import { CanvasTexture, CircleGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, type Scene } from 'three';
+import { AddEquation, CircleGeometry, Color, CustomBlending, DstColorFactor, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshBasicMaterial, type Scene, SrcAlphaFactor } from 'three';
 
 /** At most this many lights on the ground at once. */
 const MAX = 300;
-/** How strongly the light lays its colour over the ground (0–1, at its brightest ring). */
-const ALPHA = 0.55;
-/** Its colour: the team's, a little towards white, so it reads as light on the ground and not as paint. */
-const WHITEN = 0.12;
+/** How much the light brightens the ground at its middle, in its colour: the ground times 1 + TINT × the colour. */
+const TINT = 3.5;
+/** And untinted: the ground times LIFT more (a lamp's light is pale at its heart). */
+const LIFT = 0.3;
+/** The profile's steepness: exp(-SPREAD r²), r from 0 at the middle to 1 at its reach. */
+const SPREAD = 3;
 
 /**
- * The light each Dieux unit casts on the ground under it, in its player's colour (the user, 05/12, after a reference
- * of a soft team-coloured disc with a brighter edge): a flat disc laid on the relief under its body as drawn, blended
- * over the ground towards the light's colour (it tints and lightens the ground, dark or pale; not added, which cannot
- * show on pale ground), faint in the middle and brighter towards its rim, which fades out softly. Drawn with the
- * ground (main scene: the effects' pass after the ambient occlusion has no depth). One instanced mesh, one draw;
- * `begin`, an `add` per unit, `end` each frame.
+ * The light each Dieux unit casts on the ground under it, in its player's colour, as from a lamp in its body (the
+ * user, 05/12: a pool of light, not a circle): brightest under it, falling off smoothly (a Gaussian) to nothing, no
+ * edge. The ground under it is lit, not painted: multiplied by 1 + TINT × the light's colour + LIFT (its texture
+ * stays, lighter and tinted; a lamp brightens what is there). One blend, src × dst + dst × alpha: the tint in the
+ * colour, 1 + the untinted part in the alpha; the scene is drawn in half floats (post.ts' composer), where it may pass
+ * 1 (on the low level, the 8-bit screen, it stops there: the tint only). The team's colour taken at its full brightness, as a lamp's. Laid flat on the relief under its body as drawn,
+ * with the ground (main scene: the effects' pass after the ambient occlusion has no depth). One instanced mesh, one
+ * draw; `begin`, an `add` per unit, `end` each frame.
  */
 export class GroundGlow {
   readonly mesh: InstancedMesh;
@@ -21,17 +25,21 @@ export class GroundGlow {
   private n = 0;
   private readonly m = new Matrix4();
   private readonly c = new Color();
-  private readonly white = new Color(1, 1, 1);
 
   constructor(scene: Scene, private readonly ground: (x: number, z: number) => number) {
     const geo = new CircleGeometry(1, 40).rotateX(-Math.PI / 2);
     geo.setAttribute('aAlpha', (this.alpha = new InstancedBufferAttribute(new Float32Array(MAX), 1)));
-    const mat = new MeshBasicMaterial({ map: typeof document === 'undefined' ? null : new CanvasTexture(glowTexture()), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // ground × (TINT colour × light + 1 + LIFT × light); aAlpha: this light's strength
+    const mat = new MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false, toneMapped: false, blending: CustomBlending, blendEquation: AddEquation, blendSrc: DstColorFactor, blendDst: SrcAlphaFactor, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     mat.name = 'groundglow';
-    // Each light's own strength (aAlpha): fainter under a selected unit, whose ring draws the edge.
     mat.onBeforeCompile = (shader) => {
-      shader.vertexShader = `attribute float aAlpha;\nvarying float vAlpha;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAlpha = aAlpha;');
-      shader.fragmentShader = `varying float vAlpha;\n${shader.fragmentShader}`.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.a *= vAlpha;');
+      shader.vertexShader = `attribute float aAlpha;\nvarying float vAlpha;\nvarying float vR;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vAlpha = aAlpha;\n  vR = length(position.xz);');
+      shader.fragmentShader = `varying float vAlpha;\nvarying float vR;\n${shader.fragmentShader}`.replace(
+        '#include <opaque_fragment>',
+        `float light = (exp(-${SPREAD.toFixed(1)} * vR * vR) - exp(-${SPREAD.toFixed(1)})) / (1.0 - exp(-${SPREAD.toFixed(1)}));
+        light = max(light, 0.0) * vAlpha;
+        gl_FragColor = vec4(diffuseColor.rgb * light * ${TINT.toFixed(2)}, 1.0 + light * ${LIFT.toFixed(2)});`,
+      );
     };
     mat.customProgramCacheKey = () => 'groundglow';
     this.mesh = new InstancedMesh(geo, mat, MAX);
@@ -48,8 +56,7 @@ export class GroundGlow {
   }
 
   /**
-   * A light of radius `r` (world) under a body at world x, z, in `color`; `selected`, fainter (its ring then draws the
-   * edge). Laid at the highest ground under it, so it never sinks into a gentle rise; a cliff wall it ignores.
+   * A light reaching `r` (world) under a body at world x, z, in `color`; `selected`, fainter (its ring is drawn over it). Laid at the highest ground under it, so it never sinks into a gentle rise; a cliff wall it ignores.
    */
   add(x: number, z: number, r: number, color: number, selected: boolean): void {
     if (this.n >= MAX) return;
@@ -62,8 +69,9 @@ export class GroundGlow {
     }
     this.m.makeScale(r, 1, r).setPosition(x, top + 0.04, z);
     this.mesh.setMatrixAt(this.n, this.m);
-    this.mesh.setColorAt(this.n, this.c.setHex(color).lerp(this.white, WHITEN));
-    this.alpha.setX(this.n, ALPHA * (selected ? 0.5 : 1));
+    this.c.setHex(color);
+    this.mesh.setColorAt(this.n, this.c.multiplyScalar(1 / Math.max(this.c.r, this.c.g, this.c.b, 1e-3)));
+    this.alpha.setX(this.n, selected ? 0.6 : 1);
     this.n++;
   }
 
@@ -77,26 +85,12 @@ export class GroundGlow {
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
-    (this.mesh.material as MeshBasicMaterial).map?.dispose();
     (this.mesh.material as MeshBasicMaterial).dispose();
     this.mesh.dispose();
   }
 }
 
-/** The light's shape, white: faint in the middle, rising to a bright ring near the rim, then fading out softly. */
+/** The light's profile at `t` (0 under the unit, 1 at its reach): 1 at the middle, falling smoothly to 0, no edge. */
 export function glowProfile(t: number): number {
-  const rise = 0.12 + 0.88 * Math.min(1, t / 0.82) ** 2.5;
-  const fade = t <= 0.82 ? 1 : Math.max(0, 1 - (t - 0.82) / 0.18) ** 1.5;
-  return rise * fade;
-}
-
-function glowTexture(size = 128): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  const ctx = c.getContext('2d')!;
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  for (let i = 0; i <= 20; i++) g.addColorStop(i / 20, `rgba(255,255,255,${glowProfile(i / 20).toFixed(3)})`);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  return c;
+  return Math.max(0, (Math.exp(-SPREAD * t * t) - Math.exp(-SPREAD)) / (1 - Math.exp(-SPREAD)));
 }

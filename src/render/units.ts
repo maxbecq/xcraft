@@ -105,8 +105,8 @@ export const haloBand = (r: number): [number, number] => [r + RING_LINE, r + TIC
 /** Sides of a ring round radius r: enough that a wide one stays round (48 on any unit, about 24 a tile beyond). */
 const ringSides = (r: number) => Math.max(48, Math.ceil(r * 24));
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
-/** A Dieux unit's light on the ground, as a share of its selection ring's radius: inside it, so the ring stays the one sharp edge. */
-const GLOW_R = 0.85;
+/** A Dieux unit's light on the ground, its reach as a share of its selection ring's radius (it has no edge: it fades out). */
+const GLOW_R = 1.7;
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_DRAWN : 1);
 /** How long a selection's opening lasts (ms): its dial and halo fading out. */
 const OPEN_MS = 1200;

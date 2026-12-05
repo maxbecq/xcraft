@@ -3,10 +3,10 @@ import { Matrix4, Scene, Vector3 } from 'three';
 import { GroundGlow, glowProfile } from './groundglow';
 
 describe('GroundGlow', () => {
-  it('is faint in the middle, brightest near the rim, gone at the edge', () => {
-    expect(glowProfile(0)).toBeLessThan(0.5);
-    expect(glowProfile(0.82)).toBeCloseTo(1);
-    expect(glowProfile(0.82)).toBeGreaterThan(glowProfile(0.5));
+  it('is brightest in the middle, falling smoothly to nothing: no ring, no edge', () => {
+    expect(glowProfile(0)).toBe(1);
+    for (let t = 0.05; t <= 1; t += 0.05) expect(glowProfile(t)).toBeLessThan(glowProfile(t - 0.05));
+    expect(glowProfile(0.95)).toBeLessThan(0.02);
     expect(glowProfile(1)).toBe(0);
   });
 
@@ -22,7 +22,7 @@ describe('GroundGlow', () => {
     glow.mesh.getMatrixAt(1, m);
     expect(p.setFromMatrixPosition(m).y).toBeCloseTo(0.34);
     const a = glow.mesh.geometry.getAttribute('aAlpha');
-    expect(a.getX(1)).toBeCloseTo(a.getX(0) / 2);
+    expect(a.getX(1)).toBeCloseTo(a.getX(0) * 0.6);
     glow.begin();
     glow.end();
     expect(glow.mesh.count).toBe(0);
