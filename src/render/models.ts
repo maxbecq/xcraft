@@ -314,7 +314,8 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 }
 // Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
-const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25' };
+// The Temple primordial from Meshy 7.1 rather than Rodin Gen-2 (the user, 06/12; tools/meshy/primordial_meshy.py).
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71' };
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
