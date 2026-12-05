@@ -1063,6 +1063,13 @@ body.humains { --trim-top: -34px; }
   .hud-panel .prod .queue span:first-child { border-color: var(--amber); box-shadow: 0 0 6px var(--amber); }
   .tools { top: auto; left: calc(var(--wl) + 10px); bottom: calc(196px - var(--notch) - var(--trim-top) + 4px); }
   .tools .tool[data-t="menu"] { position: fixed; top: 8px; left: 12px; }
+  /* More than 12 commands (several gods at once: up to 24): smaller cells and more columns, all inside the console
+     instead of rows falling below the screen. */
+  .console > .hud-card:not(.tree):has(> :nth-child(13)) { grid-auto-rows: 38px; gap: 3px; padding: 5px; }
+  .console > .hud-card:not(.tree):has(> :nth-child(17)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .console > .hud-card:not(.tree):has(> :nth-child(21)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .console > .hud-card:not(.tree):has(> :nth-child(25)) { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .console > .hud-card:not(.tree):has(> :nth-child(13)) .cmd img { width: 26px; height: 26px; }
 }
 @media (max-height: 560px), (max-width: 820px) { .console::after { display: none; } }
 /* The cursor drawn by the game while the pointer is held in the window (game/pointerlock.ts). */
