@@ -378,14 +378,19 @@ const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elem
  * model's own space (its quantized span, about -1..1), on the shared veinTime clock.
  */
 const ETHER_FLOW: Record<string, string> = {
+  // Incandescent (the user, 05/12, after a reference): yellow-white at its heart where it faces the eye, orange to red
+  // at its edges, its own painted matter showing a little under the glow, flames licking up it, flickering.
   elementaire: `{
           vec3 p = vEPos;
           float t = veinTime;
+          vec3 eV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float facing = clamp(abs(dot(normalize(vNormal), eV)), 0.0, 1.0);
           float lick = sin(p.y * 9.0 - t * 7.0 + sin(p.x * 6.0 + t * 1.7) * 2.0 + sin(p.z * 5.0 - t * 1.3) * 1.5);
           float flame = smoothstep(0.35, 1.0, lick) * (0.6 + 0.4 * sin(p.x * 13.0 + p.z * 11.0 + t * 3.0));
-          float flicker = 0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3 + 1.0);
-          gl_FragColor.rgb = gl_FragColor.rgb * flicker + vec3(1.0, 0.55, 0.12) * flame * 0.55;
-          gl_FragColor.a = min(1.0, gl_FragColor.a + flame * 0.25);
+          float flicker = 0.88 + 0.12 * sin(t * 13.0) * sin(t * 7.3 + 1.0);
+          vec3 hot = mix(vec3(0.8, 0.16, 0.02), vec3(1.0, 0.62, 0.16), pow(facing, 1.6));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, hot, 0.8) * flicker + vec3(1.0, 0.8, 0.35) * flame * 0.5;
+          gl_FragColor.a = min(1.0, gl_FragColor.a + 0.3 + flame * 0.2);
         }`,
   // The air one (the user, 03/12): vague and stringy, its edges frayed by a noise that runs with the wind, pale
   // streaks of gust streaming back through it; nothing like the water one's ripples.

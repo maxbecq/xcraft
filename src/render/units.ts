@@ -3651,12 +3651,13 @@ function fireHalo(v: View, now: number): void {
     TOP.setFromObject(v.model, true);
     const tall = TOP.max.y - TOP.min.y;
     h.position.set(0, (TOP.min.y + TOP.max.y) / 2 - v.model.getWorldPosition(new Vector3()).y, 0);
-    h.userData.size = tall * 1.25;
+    h.userData.size = tall * 1.9; // a great orange halo (the user, 05/12, after a reference)
   }
   const t = now / 1000;
   const flicker = 0.85 + 0.15 * Math.sin(t * 13) * Math.sin(t * 7.3 + 1);
-  h.scale.setScalar((h.userData.size as number) * (0.96 + 0.04 * Math.sin(t * 5.1)));
-  h.material.opacity = 0.32 * flicker;
+  // Breathing slowly, flickering a little.
+  h.scale.setScalar((h.userData.size as number) * (0.94 + 0.06 * Math.sin(t * 2.2)));
+  h.material.opacity = (0.26 + 0.05 * Math.sin(t * 2.2)) * flicker;
 }
 
 /**

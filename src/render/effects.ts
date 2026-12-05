@@ -11,6 +11,7 @@ import { type GameMap, heightAt } from '../map';
 import { quakeGround } from '../terrain';
 import { FP, TICK_RATE, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
+import { FireAuras } from './fireaura';
 
 const MAX_PARTICLES = 1200;
 /** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
@@ -264,6 +265,7 @@ interface Debris {
 export class Effects {
   /** Every particle, one draw call (render/particles.ts). */
   private readonly streaks = new Streaks(MAX_STREAKS);
+  private readonly fireAuras: FireAuras;
   /** Lobbed shots on their way (grenades, flasks, bombs, shells, rockets, stones). */
   private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D }[] = [];
   /** Solid projectiles (the Golem's boulder, the Walkyrie's spear): shared geometry and materials, and spears stuck
@@ -364,6 +366,7 @@ export class Effects {
     this.prisms = new Prisms(scene);
     fx.add(this.particles.mesh);
     fx.add(this.streaks.mesh);
+    this.fireAuras = new FireAuras(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
     scene.add(this.rocks);
@@ -697,6 +700,7 @@ export class Effects {
     this.zSpells(world, sees, alpha, dt);
     this.isSpells(world, sees, alpha, dt);
     this.godSpells(world, sees, alpha, dt);
+    this.fireAuras.sweep();
     // Explosif toxique: a low green fog over the whole zone.
     for (const c of world.clouds) {
       if (c.hits <= 0) continue;
@@ -950,7 +954,7 @@ export class Effects {
     let ice = 0;
     for (const e of world.entities.values()) {
       const runes = e.type === 'odin' || e.type === 'athena';
-      const any = runes || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const any = runes || e.type === 'elementaire' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -979,6 +983,14 @@ export class Effects {
       }
       // Courroux du marteau: lightning crackling over Thor.
       if (e.charged > 0 && chance(30)) { const a = Math.random() * 6.28; this.bolt(onBody(a, 0.2 + Math.random() * 0.6), onBody(a + 0.7, 0.4 + Math.random() * 0.6), 0xfff0a0, 0.09, 0.25, 0.2); }
+      // The fire Élémentaire (mock-up, the user 05/12, after a reference): its disc of light and tongues of drawn flame
+      // (render/fireaura.ts), embers rising off it and dying.
+      if (e.type === 'elementaire') {
+        const top = this.top(e.id);
+        const height = top !== undefined ? Math.max(0.6, top - foot.y) : tall;
+        this.fireAuras.step(e.id, foot.clone().setY(heightAt(this.map, x, z)), height, r, this.density);
+        if (chance(16)) this.spawn(this.tex.glow, Math.random() < 0.6 ? 0xffc050 : 0xff6a20, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.7, -r * 0.3), rnd(0.3).setY(1.2 + Math.random()), 0.7 + Math.random() * 0.6, 0.13, 0.03, 1, -0.6, true);
+      }
       // Cri de guerre: a red heartbeat ring at the feet.
       if (e.war > 0 && (tick(0.8, seed) || tick(0.8, seed + 0.15))) this.ring(foot.clone().setY(foot.y + 0.08), 0xff4030, r + 0.25, 0.35);
       // Soumission: a pink crown of motes over its head.

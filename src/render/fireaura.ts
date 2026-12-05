@@ -1,0 +1,107 @@
+import { AdditiveBlending, CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Sprite, SpriteMaterial, SRGBColorSpace, type Texture, TextureLoader, type Vector3 } from 'three';
+
+/** The flipbook of drawn flame (xcraft-revues/dieux/elementaire-feu: a 4×4 sheet on black, for additive). */
+const SHEET = 4;
+const FRAMES = SHEET * SHEET;
+const FPS = 18;
+/** Tongues of flame round the body: where round it (turns), how far out (body radii), how tall (body heights). */
+const TONGUES: [turn: number, out: number, tall: number][] = [
+  [0.1, 0.45, 1.0],
+  [0.55, 0.5, 0.85],
+];
+
+type Aura = { disc: Mesh; tongues: Sprite[]; phase: number; seen: boolean };
+
+/** A soft disc of light, yellow at its heart, red-orange out to nothing: the glow on the ground under it. */
+function discTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(255,220,120,1)');
+  g.addColorStop(0.3, 'rgba(255,130,40,0.75)');
+  g.addColorStop(0.65, 'rgba(220,50,10,0.3)');
+  g.addColorStop(1, 'rgba(160,20,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/**
+ * The fire Élémentaire's aura (mock-up, the user 05/12, after a reference): a red-orange disc of light on the ground
+ * under it, breathing, and tongues of drawn flame licking up round its body, the flipbook looping, each at its own
+ * pace. Its body's glow is its own material's (models.ts ETHER_FLOW); its embers are particles (effects.ts). Two
+ * tongues and the disc: three draws an Élémentaire (one tongue at a lower particle density).
+ */
+export class FireAuras {
+  private readonly auras = new Map<number, Aura>();
+  private sheet: Texture | undefined;
+  private disc: Texture | undefined;
+  private readonly discGeo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+  constructor(
+    private readonly fx: Scene,
+    private readonly ground: Scene,
+  ) {}
+
+  /** A fire Élémentaire this frame: its feet (world, the ground under it), its height and radius (world units). */
+  step(id: number, foot: Vector3, height: number, radius: number, density: number): void {
+    let a = this.auras.get(id);
+    if (!a) {
+      this.sheet ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/fx-flammes.jpg`, (t) => void (t.colorSpace = SRGBColorSpace));
+      this.disc ??= discTexture();
+      const disc = new Mesh(this.discGeo, new MeshBasicMaterial({ map: this.disc, blending: AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+      disc.renderOrder = 2;
+      this.ground.add(disc);
+      const tongues = TONGUES.slice(0, density < 1 ? 1 : TONGUES.length).map(() => {
+        const map = this.sheet!.clone();
+        map.repeat.set(1 / SHEET, 1 / SHEET);
+        // No depth test, as the particles: the effects' layer has no depth of the world's to test against.
+        const s = new Sprite(new SpriteMaterial({ map, blending: AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false }));
+        s.center.set(0.5, 0.08); // the flame's foot at the bottom of its cell
+        s.renderOrder = 3;
+        this.fx.add(s);
+        return s;
+      });
+      a = { disc, tongues, phase: Math.random() * 10, seen: true };
+      this.auras.set(id, a);
+    }
+    a.seen = true;
+    const t = performance.now() / 1000 + a.phase;
+    const breath = 1 + 0.08 * Math.sin(t * 2.2) + 0.04 * Math.sin(t * 6.3);
+    a.disc.position.copy(foot);
+    a.disc.position.y += 0.04;
+    a.disc.scale.setScalar(radius * 5.5 * breath);
+    (a.disc.material as MeshBasicMaterial).opacity = 0.75 * breath;
+    a.tongues.forEach((s, i) => {
+      const [turn, out, tall] = TONGUES[i];
+      // Each tongue loops the sheet at its own offset and drifts round the body slowly.
+      const frame = Math.floor(t * FPS + i * 7) % FRAMES;
+      const m = s.material as SpriteMaterial;
+      m.map!.offset.set((frame % SHEET) / SHEET, 1 - (Math.floor(frame / SHEET) + 1) / SHEET);
+      const ang = (turn + t * 0.05) * Math.PI * 2;
+      s.position.set(foot.x + Math.cos(ang) * radius * out, foot.y + height * 0.05, foot.z + Math.sin(ang) * radius * out);
+      s.scale.set(height * tall * 0.6, height * tall, 1);
+    });
+  }
+
+  /** After the frame's Élémentaires: those not seen (gone, hidden, dead, turned to another form) lose their aura. */
+  sweep(): void {
+    for (const [id, a] of this.auras) {
+      if (a.seen) {
+        a.seen = false;
+        continue;
+      }
+      this.ground.remove(a.disc);
+      (a.disc.material as MeshBasicMaterial).dispose();
+      for (const s of a.tongues) {
+        this.fx.remove(s);
+        s.material.map!.dispose();
+        s.material.dispose();
+      }
+      this.auras.delete(id);
+    }
+  }
+}
