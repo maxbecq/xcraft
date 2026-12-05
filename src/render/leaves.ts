@@ -1,4 +1,5 @@
-import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { veinTime } from './models';
 
 /**
@@ -451,18 +452,22 @@ export function runeRing(scene: Object3D): void {
   const { stone, stoneMat, glyphs, glyphMat } = runeParts();
   const ring = new Group();
   ring.name = 'armillary_0';
+  // The four stones as one mesh and the four runes as another, each placed in its vertices: two draws a pass, not eight.
+  const stones: BufferGeometry[] = [];
+  const runes: BufferGeometry[] = [];
+  const g = new Object3D();
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2;
-    const g = new Group();
     g.scale.setScalar(1.15);
     g.position.set(Math.cos(a) * 0.95, box.min.y + (box.max.y - box.min.y) * 0.27 + (i % 2) * 0.15, Math.sin(a) * 0.95);
     g.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)); // its +z, the rune's face, out from the trunk
-    const rune = new Mesh(glyphs[i], glyphMat);
-    // one shared material: the pulse set once a frame by whichever stone draws first is the same for all
-    rune.onBeforeRender = () => glyphMat.color.setScalar(0.78 + 0.22 * Math.sin(veinTime.value * 2.1));
-    g.add(new Mesh(stone, stoneMat), rune);
-    ring.add(g);
+    g.updateMatrix();
+    stones.push(stone.clone().applyMatrix4(g.matrix));
+    runes.push(glyphs[i].clone().applyMatrix4(g.matrix));
   }
+  const rune = new Mesh(mergeGeometries(runes), glyphMat);
+  rune.onBeforeRender = () => glyphMat.color.setScalar(0.78 + 0.22 * Math.sin(veinTime.value * 2.1));
+  ring.add(new Mesh(mergeGeometries(stones), stoneMat), rune);
   ring.traverse((o) => (o.userData.noPick = true));
   scene.add(ring);
 }
