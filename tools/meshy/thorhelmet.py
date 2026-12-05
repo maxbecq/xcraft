@@ -8,7 +8,8 @@ thin nape over a thinned neck.
 It replaces the generated helmet on the game model, as made by tools/meshy/thordavid.py: the old helmet's faces (all
 above the chin, the cape's aside) are deleted, the new one joined to the body (the rig moves it with the head) and
 coloured from texels of the body's own texture (its gold, the visor's black), so the model keeps one material.
-v6.1 (06/12, the user: a flat panel at the T's edge, the board's are diagonal): each cheek in facets meeting at a proud
+v6.2 (06/12, against Codex views from above and below): the cheeks' outer corners set back (the face a prow from
+above), the feathers tipped up. v6.1 (06/12, the user: a flat panel at the T's edge, the board's are diagonal): each cheek in facets meeting at a proud
 point. v6 (05/12): curved feathers, four a wing, staggered (the front's fan back). v5 (05/12): the wings' blades each in the plane least edge-on from every side (one was a thin spike at 3/4), a narrower
 low back, a rounder profile; an optional gold (r,g,b), looked for over the whole texture.
 Usage: Blender -b --factory-startup -P thorhelmet.py -- in.glb out.glb [r,g,b]"""
@@ -105,7 +106,7 @@ PT = dict(
     W=(0.19, 0.07, 3.705), T1=(0.135, -0.006, 3.654),  # the temple's corners
     C1=(0.146, 0.0, 3.606), C2=(0.0475, -0.008, 3.559), C3=(0.06, 0.0, 3.297),  # the cheek plate
     M=(0.12, -0.045, 3.50),  # the cheek's point, proud: its plate in diagonal facets either side of the T, as the board's
-    O=(0.228, 0.10, 3.428),  # the cheek's outer corner, the widest
+    O=(0.228, 0.17, 3.428),  # the cheek's outer corner, the widest
     U1=(0.15, 0.30, 3.85), U2=(0.20, 0.25, 3.68), U3=(0.215, 0.25, 3.45),  # the side
     V1=(0.17, 0.42, 3.72), Vm=(0.20, 0.44, 3.60), V2=(0.19, 0.44, 3.42),  # the back's side
     R1=(0, 0.42, 3.82), R2=(0, 0.49, 3.60), N=(0, 0.47, 3.40),            # the back's middle, down to the nape
@@ -125,7 +126,9 @@ for f in FACES:
     gold.append(hb.faces.new([V[mirror(n)] for n in reversed(f)]))
 gold.append(hb.faces.new([V["B"], V["C2'"], V["C2"]]))            # between the visor's branches
 gold.append(hb.faces.new([V["C2'"], V["C3'"], V["C3"], V["C2"]]))  # behind the visor's stem
-# closed underneath (no seeing into it), from a point inside
+# closed underneath (no seeing into it), from a point inside. The view from below has it open, black inside; an open
+# one shows black from the side and behind (its bottom bulges below the rim, which the profile wants), and the head
+# fills it in the game: left closed.
 rim = ["C3", "O", "U3", "V2", "N", "V2'", "U3'", "O'", "C3'"]
 mid = hb.verts.new((CX, F + 0.25, 3.40))
 for a, b in zip(rim, rim[1:] + rim[:1]):
@@ -165,6 +168,7 @@ black = [f for f in black if f.is_valid]
 # The wings (v6): four broad feathers a wing, staggered as the board's, each one curved: from its root it leaves backwards
 # (the profile's wing, swept back), then its outer half turns out (the front's and the 3/4's fan, open, not edge-on).
 # A thick blade (a diamond section, its spine standing out) along a quadratic curve, its plane turning with it.
+NBZ, NTZ = 0.3, 0.15  # the feathers' planes tipped up (root, tip): from above, their faces show, as in the view from above
 CY, NT = 0.25, 0.3  # how far back the curve's control sits behind the root; the tip's plane turned towards the front
 def feather(root, ctrl, tip, nb, nt, width, thick):
     curve = lambda a: root * (1 - a) ** 2 + ctrl * 2 * a * (1 - a) + tip * a * a
@@ -194,12 +198,13 @@ TIPS = ((0.416, 0.60, 4.20, 0.15), (0.45, 0.66, 3.97, 0.14), (0.46, 0.65, 3.78, 
 for sd in (-1, 1):
     for k, (x, y, z, width) in enumerate(TIPS):
         nb = Vector((sd * 0.7, -0.7, 0))
+        nbt = Vector((sd * 0.7, -0.7, NBZ))  # its plane tipped up a little: from above, the feathers' faces, not their edges
         root = Vector((CX + sd * 0.175, 0.24 + 0.01 * k, 3.73 - 0.035 * k)) - nb * (0.03 * k)
         tip = Vector((CX + sd * x, y, z))
         # the control: near the dome, well back: the base sweeps back (the profile), the tip comes round outwards
         mid = (root + tip) / 2
         ctrl = Vector((root.x + (mid.x - root.x) * 0.5, root.y + CY, mid.z))
-        feather(root, ctrl, tip, nb, Vector((sd * NT, -1, 0)), width, 0.022)
+        feather(root, ctrl, tip, nbt, Vector((sd * NT, -1, NTZ)), width, 0.022)
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.faces.index_update()
 
