@@ -2075,11 +2075,16 @@ export class EntityRenderer {
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
         act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
       } else if (attacking && has(CLIP.attack) && e.type === 'apollon') {
-        // His draw in time with his shots: full draw as the arrow leaves, back to the nocking with the loose. The clip's
-        // first half (reaching for an arrow behind his head, which crushed his shoulder) is left out.
+        // His draw in time with his shots, at the clip's own pace: loosed, his hand goes back to the string (SHOT_RENOCK),
+        // draws again, and holds at full draw until the next arrow; no jump from full draw to the nocking. The clip's first
+        // half (reaching for an arrow behind his head, which crushed his shoulder) is left out.
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
-        act.time = (SHOT_FROM + (1 - SHOT_FROM) * Math.max(0, 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1))) * act.getClip().duration;
+        const cd = def.attack?.cooldown ?? 1;
+        const since = Math.max(0, 1 - e.cooldown / ticks(cd)) * (cd / GAME_SPEED); // seconds since his last arrow
+        const full = act.getClip().duration * 0.999; // a looping clip set to its very end shows its first frame
+        const nock = SHOT_FROM * full;
+        act.time = since < SHOT_RENOCK ? full - (full - nock) * (since / SHOT_RENOCK) : Math.min(full, nock + since - SHOT_RENOCK);
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -2101,6 +2106,8 @@ export class EntityRenderer {
       else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
       v.model.position.y = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : 0;
       v.model.children[0].rotation.x = 0;
+      // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
+      for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
       this.pose(v, dt);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (e.type === 'apollon') this.bowShot(v, e, attacking && !moving, dt);
@@ -2842,12 +2849,15 @@ export class EntityRenderer {
     v.model.rotation.y = v.heading + (turn + SHOT_TURN) * on;
     // Off screen the mixer is not run: the lean would pile up on the last pose.
     const pitch = ((ud.shotPitch as number | undefined) ?? 0) * on;
+    ud.unlean = undefined;
     if (Math.abs(pitch) > 1e-3 && this.inView(v.root.position.x, v.root.position.z)) {
+      ud.unlean = [];
       const axis = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).cross(new Vector3(0, 1, 0)).normalize(); // turned about it, the shot goes up
       for (const [name, share] of SHOT_LEAN) {
         const bone = v.model.getObjectByName(name);
         if (!bone?.parent) continue;
         const parent = bone.parent.getWorldQuaternion(new Quaternion());
+        (ud.unlean as [Object3D, Quaternion][]).push([bone, bone.quaternion.clone()]);
         bone.quaternion.premultiply(parent.clone().invert().multiply(new Quaternion().setFromAxisAngle(axis, pitch * share)).multiply(parent));
       }
     }
@@ -3780,6 +3790,8 @@ const SHOT_LEAN: [string, number][] = [['Spine02', 0.5], ['Spine01', 0.3], ['Spi
 const SHOT_LEAN_MAX = 0.4;
 /** Where his shot clip starts in the game (share of it): the arrow on the string, by his chin (frame 13 of 24). */
 const SHOT_FROM = 0.55;
+/** How long his loosed hand takes back to the string (s). */
+const SHOT_RENOCK = 0.25;
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
 const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424, -0.279]];
 const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
