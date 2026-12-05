@@ -7,16 +7,14 @@
         "title": "Sélection",
         "lines": [
           "Une unité au pied d'un dieu se sélectionne si on clique plus près d'elle que des pieds du dieu.",
-          "Alt-clic (Option sur Mac) sélectionne l'unité sous le curseur à travers un dieu ou un bâtiment ; Alt + cadre laisse les dieux de côté.",
-          "F4 sélectionne le dieu suivant ; deux appuis centrent la vue sur lui.",
-          "La zone de clic d'un dieu reste assez grande quand on dézoome, et le survol montre ce que prendra le clic."
+          "Alt-clic (Option sur Mac) prend l'unité à travers un dieu ou un bâtiment ; Alt + cadre laisse les dieux de côté.",
+          "F4 sélectionne le dieu suivant, deux appuis centrent la vue ; la zone de clic d'un dieu reste assez grande au dézoom."
         ]
       },
       {
         "title": "Mobile",
         "lines": [
-          "Un tap sur Gaïa la sélectionne sans y envoyer les esprits sélectionnés.",
-          "Un tap sur un de ses bâtiments le sélectionne, même dans un trou du modèle.",
+          "Un tap sur Gaïa la sélectionne sans y envoyer les esprits ; un tap sur un de ses bâtiments le sélectionne, même dans un trou du modèle.",
           "Un bouton × vide la sélection.",
           "La colonne de production est sombre, et l'icône remplit toute la tuile."
         ]
