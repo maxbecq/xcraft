@@ -153,20 +153,21 @@ black = [f for f in black if f.is_valid]
 def feather(root, d, n, length, width, thick):
     d, n = d.normalized(), n.normalized()
     side = d.cross(n).normalized()
+    if side.dot(Vector((CX - root.x, 0, 1))) < 0: side = -side  # +side: the upper, inner edge, the same on both wings
     P = lambda a, b, o=0.0: hb.verts.new(root + d * (a * length) + side * (b * width) + n * o)
-    # a long blade drawn to a point, as the board's
-    L0, L1, T, R1, R0 = P(0, -0.4), P(0.55, -0.5), P(1, 0.1), P(0.5, 0.5), P(0, 0.4)
+    # a broad flat blade, nearly a parallelogram, cut slantwise to its point, as the turnaround's
+    L0, L1, T, R1, R0 = P(0, -0.3), P(0.72, -0.5), P(1, 0.4), P(0.78, 0.5), P(0, 0.3)
     for o in (thick, -thick):
         S0, S1, S2 = P(0, 0, o), P(0.4, 0, o), P(0.82, 0, o * 0.6)
         for f in ((L0, L1, S1, S0), (L1, T, S2, S1), (T, R1, S2), (R1, S1, S2), (R1, R0, S0, S1), (R0, L0, S0)):
             gold.append(hb.faces.new(f))
 # four feathers a wing: their tips where the turnaround's front and profile put them (out from the middle, back from
 # the face, height), their roots along the dome's side, from its shoulder down
-TIPS = ((0.416, 0.60, 4.20, 0.17), (0.432, 0.66, 3.97, 0.16), (0.41, 0.65, 3.78, 0.15), (0.33, 0.60, 3.63, 0.13))
+TIPS = ((0.416, 0.60, 4.20, 0.15), (0.432, 0.66, 3.97, 0.14), (0.41, 0.65, 3.78, 0.13), (0.33, 0.60, 3.63, 0.12))
 for sd in (-1, 1):
     n = Vector((sd * 0.7, -0.7, 0))
     for k, (x, y, z, width) in enumerate(TIPS):
-        root = Vector((CX + sd * 0.175, 0.24 + 0.01 * k, 3.73 - 0.035 * k)) - n * (0.014 * k)
+        root = Vector((CX + sd * 0.175, 0.24 + 0.01 * k, 3.73 - 0.035 * k)) - n * (0.03 * k)  # each one proud of the one above
         d = Vector((CX + sd * x, y, z)) - root
         feather(root, d, n, d.length, width, 0.022)
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
