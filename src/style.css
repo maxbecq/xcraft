@@ -1292,7 +1292,7 @@ body.alt .hud-card.tree > .node kbd { position: static; order: -1; }
 body.alt .hud-card.tree > .node small { position: static; font-size: 10.5px; }
 body.alt .hud-card.tree > .node em { order: 5; flex-basis: 100%; font-size: 10.5px; font-style: normal; color: #ffb43a; text-align: left; white-space: normal; }
 body.alt .hud-card.tree > .node.have { border-color: var(--amber); }
-body.alt .hud-card.tree > .node.have > span::after { content: ' ✓'; }
+body.alt .hud-card.tree > .node.have > span::after { content: '\a0✓'; }
 body.alt .hud-card.tree > .node.off { opacity: 1; }
 body.alt .hud-card.tree > .node.off > * { opacity: 0.5; }
 body.alt .hud-card.tree > .ghost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 3px 7px; border: 1px dashed #8a6d38; border-radius: 3px; color: var(--amber); font-size: 12px; }
@@ -1322,7 +1322,7 @@ body:not(.alt):not(.z) .hud-card.tree > .node span { display: inline; flex: 1; f
 body:not(.alt):not(.z) .hud-card.tree > .node kbd { position: static; order: -1; }
 body:not(.alt):not(.z) .hud-card.tree > .node small { position: static; font-size: 10.5px; }
 body:not(.alt):not(.z) .hud-card.tree > .node em { order: 5; flex-basis: 100%; font-size: 10.5px; font-style: normal; color: #ffb43a; text-align: left; white-space: normal; }
-body:not(.alt):not(.z) .hud-card.tree > .node.have > span::after { content: ' ✓'; }
+body:not(.alt):not(.z) .hud-card.tree > .node.have > span::after { content: '\a0✓'; }
 body:not(.alt):not(.z) .hud-card.tree > .node.off { filter: none; opacity: 1; }
 body:not(.alt):not(.z) .hud-card.tree > .node.off > * { opacity: 0.5; }
 body:not(.alt):not(.z) .hud-card.tree > .ghost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 3px 7px; border: 1px dashed #8a6d38; border-radius: 3px; color: var(--amber); font-size: 12px; }
@@ -1334,6 +1334,16 @@ body:not(.alt):not(.z) .hud-card.tree > svg.links { position: absolute; left: 0;
 .hud-card.tree :is(.node, .back, .side > .cmd) kbd { position: static; flex: none; transform: none; white-space: nowrap; }
 .hud-card.tree :is(.node, .back, .side > .cmd) span { hyphens: manual; overflow-wrap: break-word; }
 .hud-card.tree :is(.node, .side > .cmd) small { margin-left: auto; white-space: nowrap; }
+/* A regular grid on a computer (05/12, the Dieux' panel): every row the same height, key, picture, name and price on
+   one centred line whatever the name's length; what it lacks along the bottom edge, never pushing the rest up. */
+body:not(.mobile):not(.z) .hud-card.tree > .node { display: grid !important; grid-template-columns: auto 30px minmax(0, 1fr) auto; align-items: center; column-gap: 6px; box-sizing: border-box; height: 48px !important; min-height: 0; padding: 3px 8px; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > kbd { grid-column: 1; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > :is(img, svg) { grid-column: 2; width: 30px; height: 30px; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > span { grid-column: 3; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.12; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > small { grid-column: 4; justify-self: end; margin: 0; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > em { position: absolute; left: 8px; right: 8px; bottom: 2px; font-size: 10px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Every icon's drawing in the same box, however much of its square it fills (tools/hud/icon_fit.py). */
+.hud-card.tree :is(.node, .side > .cmd) img { scale: var(--fit, 1); translate: var(--fx, 0) var(--fy, 0); }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.8; }
 /* The top left: the menu, the army and base buttons, the groups; the queues' column below them, down to the minimap. */

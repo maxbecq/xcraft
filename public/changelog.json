@@ -37,7 +37,7 @@
         "title": "Correctifs",
         "lines": [
           "Les unités volantes ne traversent plus les dieux : elles les contournent.",
-          "Sur mobile, le panneau de la Porte d'Asgard s'affiche en bas comme celui des autres unités.",
+          "Sur mobile, le panneau de la Porte d'Asgaard s'affiche en bas comme celui des autres unités.",
           "Les parties enregistrées avec une version antérieure ne se rejouent plus."
         ]
       }
@@ -192,7 +192,7 @@
           "Le cercle de sélection et les barres suivent le corps de Gaïa, du Fantôme et des Élémentaires quand ils glissent, et celui de Thor quand il recule pour frapper.",
           "Plus d'icône d'état au-dessus de la tête des dieux : la barre de production suffit.",
           "Les bâtiments Dieux en chantier sortent du sol comme l'Yggdrasill, sans cube en fil de fer ni gonflement.",
-          "Les boutons de la Porte d'Asgard, de la Branche, du Protecteur et du Furieux montrent leurs nouveaux modèles."
+          "Les boutons de la Porte d'Asgaard, de la Branche, du Protecteur et du Furieux montrent leurs nouveaux modèles."
         ]
       },
       {
@@ -331,7 +331,7 @@
         "lines": [
           "Thor a un nouveau modèle : marteau tenu à deux mains, cape aux couleurs de l'équipe, démarche plus lourde.",
           "Thor lève son marteau et l'abat en posant un genou à terre : le sol se fend et tremble à l'impact, et ses mains ne rentrent plus dans sa cible.",
-          "Porte d'Asgard : nouveau modèle, vortex en profondeur avec lueur et étincelles, bannière aux couleurs de l'équipe.",
+          "Porte d'Asgaard : nouveau modèle, vortex en profondeur avec lueur et étincelles, bannière aux couleurs de l'équipe.",
           "Yggdrasil : nouveau modèle, feuillage plus fin et pollen lumineux qui tombe sous la couronne.",
           "Le Nain marche à pas plus vifs, les bras près du corps ; plus de contour blanc autour des Dieux."
         ]
@@ -378,7 +378,7 @@
         "lines": [
           "Le Nain marche à grandes foulées, sans glisser, et se balance légèrement en avançant.",
           "Le Nain n'a plus de liseré blanc autour de lui.",
-          "La Porte d'Asgard est plus sobre : marbre moins éclatant, beaucoup moins de halos lumineux."
+          "La Porte d'Asgaard est plus sobre : marbre moins éclatant, beaucoup moins de halos lumineux."
         ]
       }
     ]

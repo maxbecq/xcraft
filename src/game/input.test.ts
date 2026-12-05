@@ -497,7 +497,7 @@ describe('idle producers', () => {
     const ent = (id: number, kind: string, trains: string[] | undefined, queue: string[] = [], extra = {}) =>
       ({ id, type: `t${id}`, owner: 0, buildLeft: 0, queue, def: { kind, trains }, ...extra }) as unknown as Entity;
     const list = [
-      ent(1, 'building', ['archer']), // Porte d'Asgard, idle
+      ent(1, 'building', ['archer']), // Porte d'Asgaard, idle
       ent(2, 'unit', ['nain']), // Thor, idle
       ent(3, 'unit', ['minotaure'], ['minotaure']), // Apollon, summoning
       ent(4, 'unit', undefined), // a soldier

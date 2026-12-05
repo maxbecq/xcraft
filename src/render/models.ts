@@ -946,7 +946,7 @@ function marble(): Texture {
 }
 
 /**
- * The Porte d'Asgard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
+ * The Porte d'Asgaard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
  * blue; then « trop 2D »: a tunnel). Fine streams of light, stars between them (public/textures/vortex-flux.jpg: an
  * OpenAI image made seamless), read round the ring's centre so they spiral slowly in towards it while the whole turns.
  * Behind that surface, seen with the parallax of the eye's ray: a tunnel narrowing away (a cone, its walls the same
