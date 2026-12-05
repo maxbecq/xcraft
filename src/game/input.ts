@@ -524,10 +524,13 @@ export class Input {
   private tap(x: number, y: number): void {
     const ground = this.groundAt(x, y);
     // Picked as a click picks: the order a tap may become takes the resource first (see below), never the selection.
-    const target = this.entityAt(x, y);
+    // One of ours is taken as an order would take it, a god by its whole figure: a tap on Gaïa's body picks her, never
+    // sends the Esprits selected onto her (the user, 05/12).
+    const aimed = this.entityAt(x, y, false, true);
+    const target = aimed?.owner === this.player ? aimed : this.entityAt(x, y);
     const now = performance.now();
     this.tappedAt = now;
-    if (this.hooks.click?.(0, ground, false, this.entityAt(x, y, false, true))) return;
+    if (this.hooks.click?.(0, ground, false, aimed)) return;
     // Our site left half built, tapped with a worker selected: it goes back to finish it (as a right click does).
     if (target && target.owner === this.player && target.buildLeft > 0 && ground && this.own().some((e) => (e.def as UnitDef).worker)) {
       this.orderAt(ground.x, ground.z, target);

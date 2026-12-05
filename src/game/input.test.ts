@@ -46,6 +46,31 @@ describe('a tap with a worker selected', () => {
   });
 });
 
+describe('a tap on our god with Esprits selected (the user, 05/12)', () => {
+  it('on her body, off her feet: selects her, no order to the Esprits', () => {
+    const esprit = { id: 1, type: 'esprit', owner: 0, buildLeft: 0, def: { kind: 'unit', worker: true } } as unknown as Entity;
+    const gaia = { id: 2, type: 'gaia', owner: 0, buildLeft: 0, def: { kind: 'unit' } } as unknown as Entity;
+    const orders: (Entity | undefined)[] = [];
+    const input = bare({
+      player: 0,
+      army: false,
+      picks: 0,
+      selected: new Set([esprit.id]),
+      lastTap: { time: 0, type: '' },
+      hooks: {},
+      world: { entities: new Map([[1, esprit], [2, gaia]]) },
+      groundAt: () => ({ x: 4, z: 4 }),
+      // Off her feet: only an aimed pick takes the god (see pickAt).
+      entityAt: (_x: number, _y: number, _harvest = false, aim = false) => (aim ? gaia : undefined),
+      orderAt: (_x: number, _z: number, target?: Entity) => orders.push(target),
+      own: () => [esprit],
+    });
+    input.tap(10, 10);
+    expect(orders).toEqual([]);
+    expect([...input.selected]).toEqual([gaia.id]);
+  });
+});
+
 describe('what the ray under the cursor skips', () => {
   it('a mesh inside a group marked noPick (a well\'s sparks) is not the well', () => {
     const well = { id: 5, def: { kind: 'resource' } } as unknown as Entity;
