@@ -326,6 +326,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // views (xcraft-revues/dieux/batiments/antre), 4 wide on its 4 tiles; sunk 0.18 so Rodin's flat earth slab is under
   // the ground and the rocks rise straight out of it (the user: no plinth); the Blender mound stays as antre.glb
   'antre',
+  // the Fontaine du Nil « Mare aux papyrus » (piste D, the user, 05/12): Rodin Low Poly's spout rock (3 dry views), its
+  // ring of flat slabs, strata and ground rebuilt in Blender to the board, with the pool's water, the spout's stream and
+  // a clump of papyrus cards as parts of their own that fontaineFx brings to life (xcraft-revues/dieux/batiments/
+  // fontaine-nil, tools/blender/dieux/fontaine_nil); 2 wide on its 2 tiles; the Blender fountain stays as fontaine.glb
+  'fontaine',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
@@ -1688,6 +1693,12 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // A Rodin model's marble toned down as a Blender one's (SOBER): its near-white haloed in the bloom.
           const sober = SOBER[type]?.tone.meshy;
           if (sober) meshySkins.get(type)?.forEach((m) => (m.color.multiplyScalar(sober[0]), (m.roughness = sober[1])));
+          // and its other named materials (the Fontaine's slabs), toned as its rock
+          gltf.scene.traverse((o) => {
+            const m = o instanceof Mesh ? (o.material as MeshStandardMaterial) : undefined;
+            const tone = m && m.name !== 'meshy' ? SOBER[type]?.tone[m.name] : undefined;
+            if (tone && !m!.userData.toned) (m!.userData.toned = true), m!.color.multiplyScalar(tone[0]), (m!.roughness = tone[1]);
+          });
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
@@ -2353,6 +2364,8 @@ const SOBER: Record<string, Sober> = {
   puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
   // the Antre's pale limestone: its top haloed in the bloom at 0.85
   antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Fontaine du Nil's ivory sand: its rock (meshy) and its slabs and ground (fontaine_sol) alike, matte
+  fontaine: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.9, 0.92], fontaine_sol: [0.9, 0.92] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
