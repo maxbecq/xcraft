@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.9.233",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouveau marqueur de déplacement : des flèches lumineuses plongent en courbe sur le point cliqué.",
+          "Un petit repère reste sur la destination tant que les unités choisies y vont.",
+          "Un groupe serré envoyé hors de sa zone garde sa formation ; sinon il se regroupe autour du point."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Les unités volantes ne traversent plus les dieux : elles les contournent.",
+          "Sur mobile, le panneau de la Porte d'Asgard s'affiche en bas comme celui des autres unités.",
+          "Les parties enregistrées avec une version antérieure ne se rejouent plus."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.232",
     "date": "2026-12-05",
     "sections": [
