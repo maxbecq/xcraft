@@ -19,6 +19,7 @@ tex_px = int(args[4]) if len(args) > 4 else 2048
 shot_from = args[5] if len(args) > 5 else None  # another shot clip from the same rig (Archery_Shot_3, action 227)
 SHIELD_SIDES, SHIELD_DEPTH = 40, 0.025
 DRAW_CLEAR = 0.13  # how far his string fist keeps from his head and neck while he draws
+PIT_JOINT, PIT_BLEND = 0.03, 0.08  # how far past his shoulder's joint his upper arm takes back its shape, and over how long
 DRAW_ASIDE = 0.08  # how far left of his head's middle his string fist's inner side stays while near his face
 BOW_MODEL_HEIGHT = 3.5  # the v4 model the bow comes from, feet at 0
 
@@ -210,6 +211,26 @@ for _ in range(8):
     np.add.at(S, E[:, 1], U[E[:, 0]])
     U[band] = 0.5 * U[band] + 0.5 * (S / deg)[band]
 print("cape edge band verts", int(band.sum()))
+# his upper arms whole again: past the shoulder's joint, within the arm's girth, the skin goes back to the arm's own
+# bone, faded in over PIT_BLEND and out at the elbow. The smoothing above had spread it over his shoulder and chest (the
+# arm's own weight there no more than 0.6): as he drew, his upper arm's skin was dragged into a fan over his chest, its
+# point a tooth over the cape (the user, 05/12). The armpit's own smoothing, at the joint, stays.
+Vw = np.zeros((n, 3))
+Vw[same] = V
+for sd in ("Left", "Right"):
+    col = groups[sd + "Arm"].index
+    j0 = head(sd + "Arm")
+    qd = head(sd + "ForeArm") - j0  # shoulder's joint to elbow
+    elbow = np.linalg.norm(qd)
+    qd /= elbow
+    t_ = (Vw - j0) @ qd
+    rad = np.linalg.norm(Vw - j0 - t_[:, None] * qd, axis=1)
+    girth = np.percentile(rad[(t_ > 0.3 * elbow) & (t_ < 0.8 * elbow) & (rad < 0.2) & ~capew], 60)
+    own = smooth((t_ - PIT_JOINT) / PIT_BLEND) * smooth((1.5 * girth - rad) / (0.5 * girth)) * (t_ < elbow) * ~capew
+    one = np.zeros(U.shape[1])
+    one[col] = 1
+    U = U * (1 - own[:, None]) + own[:, None] * one
+    print(sd, "upper arm made whole: verts", int((own > 0.5).sum()), "girth", round(float(girth), 3), "elbow", round(float(elbow), 3))
 W = U[same]
 # the sun shield on his back: the gold under his hair, behind him (his hair is gold too: as one rigid blend with it, it
 # was glued to his chest as his head turned, and it tore from the cape under it as his chest turned). It keeps the
@@ -290,6 +311,9 @@ order = sorted(bones, key=lambda pb: len(pb.parent_recursive))
 for fr, posed in zip(range(f0, f1 + 1), frames):
     for pb in order:
         pb.matrix = S @ posed[bpy.utils.flip_name(pb.name)] @ S @ twist[pb.name]
+        # each bone but the root keeps its own place on its parent: his right arm's rest was moved (the fist up), and
+        # its places, mirrored, set his left elbow 10 cm off his shoulder, his upper arm's skin stretched into a fan
+        if pb.parent: pb.location = (0, 0, 0)
         bpy.context.view_layer.update()
     for pb in bones:
         for path in ("location", "rotation_quaternion", "scale"): pb.keyframe_insert(path, frame=fr)
@@ -443,7 +467,8 @@ for v in body.data.vertices:
 arm.animation_data.action = None
 for a in bpy.data.actions:
     a.use_fake_user = True
-    for slot in a.slots: slot.name_display = arm.name
+    for slot in a.slots:
+        if slot.target_id_type == "OBJECT": slot.name_display = arm.name
 for img in bpy.data.images:
     if not img.size[0]: continue
     if img.size[0] > tex_px: img.scale(tex_px, tex_px)
