@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { AdditiveBlending, BoxGeometry, type Camera, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, RingGeometry, type Scene, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, RingGeometry, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
@@ -25,6 +25,8 @@ const MAX_STREAKS = 1500;
 const MAX_ROCKS = 480;
 /** The Glace's blocks of ice, one a unit. */
 const MAX_ICE = 120;
+/** The Esprits' light on the ground, one a spirit. */
+const MAX_POOLS = 160;
 /** Preview only: ?fx=avant shows the old shots and no marks, ?fx=a|b the other mark styles, ?fx=aucun no badges (c,
  * badges, is the one kept for the spells with no look of their own yet). */
 const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -102,6 +104,18 @@ const FLAME_RATE = 220;
 const BUILDING_SIZES: Record<string, number> = { conseil: 5, grandconseil: 5, caserne: 3, grenier: 2, mine: 3 };
 
 /** Soft round sprite textures, drawn once. */
+/** A soft round light for the ground: bright in the middle, fading smoothly (eased) to nothing at the edge. */
+function poolTexture(size = 128): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d')!;
+  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, `rgba(255,255,255,${((1 - i / 8) ** 2).toFixed(3)})`);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, size, size);
+  return c;
+}
+
 function blob(inner: string, outer: string, size = 64, noisy = false): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -339,6 +353,15 @@ export class Effects {
   private readonly iceM = new Matrix4();
   private readonly iceScale = new Vector3();
   private readonly debrisMat = new MeshStandardMaterial({ color: 0x5a4a3a, roughness: 0.9 });
+  /** The light an Esprit casts on the ground under it: flat discs laid on the relief, one instanced mesh, every frame. */
+  private readonly pools = new InstancedMesh(
+    new CircleGeometry(1, 32).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial({ map: new CanvasTexture(poolTexture()), transparent: true, depthWrite: false, blending: AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+    MAX_POOLS,
+  );
+  private poolN = 0;
+  private readonly poolM = new Matrix4();
+  private readonly poolC = new Color();
 
   /** Share of particles spawned (src/quality.ts): fewer to fill on low-end graphics. */
   density = 1;
@@ -377,6 +400,9 @@ export class Effects {
     this.ice.count = 0;
     this.ice.frustumCulled = false;
     scene.add(this.ice);
+    this.pools.count = 0;
+    this.pools.frustumCulled = false;
+    fx.add(this.pools);
   }
 
   /** One particle, one streak and the ground stains, as the effects draw them, for the warm-up to compile their programs
@@ -647,6 +673,7 @@ export class Effects {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
     let rocks = 0;
+    this.poolN = 0;
     for (const e of world.entities.values()) {
       if (e.def.kind !== 'unit' || e.inside || e.hp <= 0 || !sees(e)) continue;
       const lasting = e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit';
@@ -702,6 +729,9 @@ export class Effects {
     }
     this.rocks.count = rocks;
     this.rocks.instanceMatrix.needsUpdate = true;
+    this.pools.count = this.poolN;
+    this.pools.instanceMatrix.needsUpdate = true;
+    if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
     this.zSpells(world, sees, alpha, dt);
     this.isSpells(world, sees, alpha, dt);
     this.godSpells(world, sees, alpha, dt);
@@ -1059,23 +1089,40 @@ export class Effects {
 
   /** A Cadavre réanimé (the user's pick, 2026-11-23): a swarm of small black flies buzzing round its head. */
   /**
-   * An Esprit's magic, quiet but there (the user, 05/12, after the VFX boards): a soft pale halo that breathes, a faint
-   * glow on the ground under it, and a few motes of light rising round it, left behind as a trail when it moves. All
-   * in the particles' one draw call; on the low graphics level fewer motes (density) and no glow on the ground.
+   * An Esprit's magic, quiet but there (the user, 05/12, after the VFX boards): a small pale blue halo that breathes, its
+   * light on the ground under it (a flat disc on the relief, `pools`), and a few motes of light rising round it, left
+   * behind as a trail when it moves. Halo and disc sit on its drawn body, the motes are left where they rose. On the
+   * low graphics level fewer motes (density) and a dimmer halo and disc.
    */
   private spirit(e: Entity, foot: Vector3, tall: number, t: number, dt: number, chance: (rate: number) => boolean): void {
     const [sx, sz] = this.shift(e.id);
     const at = foot.clone().add(new Vector3(sx, 0, sz)); // on its body, which trails its place (units.ts drift)
     const breath = Math.sin(t * 1.7 + e.id * 1.3);
-    this.hold(this.tex.glow, 0xc8f4ff, at.clone().setY(at.y + tall * 0.55), 0.85 + breath * 0.1, (0.2 + breath * 0.06) * (this.density < 1 ? 0.7 : 1), dt, true);
-    if (this.density >= 1) this.hold(this.tex.glow, 0x9fe6ff, at.clone().setY(at.y + 0.05), 1.1, 0.26, dt, true);
+    const low = this.density < 1 ? 0.7 : 1;
+    // A pale blue halo, small and dim: no white core to burn out the picture (the user, 05/12).
+    this.hold(this.tex.glow, 0x4a9cc4, at.clone().setY(at.y + tall * 0.55), 0.6 + breath * 0.06, (0.13 + breath * 0.03) * low, dt, true);
+    // Its light on the ground: a flat soft disc on the relief under its body, a little stronger as it sinks.
+    if (this.poolN < MAX_POOLS) {
+      const R = 0.75;
+      const g = heightAt(this.map, at.x, at.z);
+      let top = g;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const h = heightAt(this.map, at.x + Math.cos(a) * R * 0.8, at.z + Math.sin(a) * R * 0.8);
+        if (h - g < 0.5) top = Math.max(top, h); // over a gentle rise, not buried in it; a cliff wall it ignores
+      }
+      const bob = Math.sin(t * 1.6 + e.id * 0.7); // with its own drift up and down (godrig float)
+      this.poolM.makeScale(R * (1 + bob * 0.04), 1, R * (1 + bob * 0.04)).setPosition(at.x, top + 0.04, at.z);
+      this.pools.setMatrixAt(this.poolN, this.poolM);
+      this.pools.setColorAt(this.poolN++, this.poolC.setHex(0x7ccfee).multiplyScalar((0.42 - bob * 0.06) * low));
+    }
     const moving = e.x !== e.px || e.y !== e.py;
     if (chance(moving ? 7 : 3.5)) {
       const a = Math.random() * Math.PI * 2;
       const r = 0.22 + Math.random() * 0.18;
       const p = at.clone().add(new Vector3(Math.cos(a) * r, tall * (0.2 + Math.random() * 0.6), Math.sin(a) * r));
       // Slowly round it and up: a lazy orbit that lifts away.
-      this.spawn(this.tex.glow, Math.random() < 0.4 ? 0xd8f8ff : 0xffd98a, p, new Vector3(-Math.sin(a) * 0.25, 0.2 + Math.random() * 0.15, Math.cos(a) * 0.25), 1.1 + Math.random() * 0.6, 0.1, 0.03, 0.9, 0, true);
+      this.spawn(this.tex.glow, Math.random() < 0.4 ? 0x9fdcf2 : 0xe8c070, p, new Vector3(-Math.sin(a) * 0.25, 0.2 + Math.random() * 0.15, Math.cos(a) * 0.25), 1.1 + Math.random() * 0.6, 0.07, 0.02, 0.6, 0, true);
     }
   }
 
