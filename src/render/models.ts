@@ -326,7 +326,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // views (xcraft-revues/dieux/batiments/antre), 4 wide on its 4 tiles; sunk 0.18 so Rodin's flat earth slab is under
   // the ground and the rocks rise straight out of it (the user: no plinth); the Blender mound stays as antre.glb
   'antre',
-  // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
+  // Thor at the David canon, option B (05/12): Meshy 7.1 from the board's face, 3/4, profile and back views, a meshy-7 4K
+  // texture, 4.1 high as before (tools/meshy/thordavid.py; xcraft-revues/dieux/canon-david/thor)
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
   // t2.5, his forked sceptre a part of its own (tools/meshy/sethprep.py), as tall as the Blender one; his texture
