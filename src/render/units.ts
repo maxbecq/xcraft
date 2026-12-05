@@ -434,7 +434,7 @@ function toMist(root: Object3D): Material[] {
 }
 
 /** A Dieux unit coming in (EntityRenderer.warpIn). */
-type Warp = { age: number; reach: number; at: Vector3; off: Vector3; ao: [Mesh, unknown][]; light?: GodLight };
+type Warp = { age: number; reach: number; at: Vector3; off: Vector3; ao: [Mesh, unknown][]; worn: Object3D[]; light?: GodLight };
 /** A god's death (the user, 04/12: a light exploding inwards, ~1.5 s): it freezes and whitens to gold over GOD_GOLD_S,
  * then its body dissolves from its edges in to its chest by GOD_GONE_S; render/effects.ts godFall draws the light that
  * gathers there, and the spark. */
@@ -1589,7 +1589,7 @@ export class EntityRenderer {
       }
       // A Dieux unit new in the match (not one there from the start, nor one changing its form): it comes in from
       // another world (warpIn). Jörmungand rises from the ground its own way.
-      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [] });
+      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
         v.morph = { storeys: carried.storeys, t: 0, down: true };
@@ -2029,6 +2029,10 @@ export class EntityRenderer {
       w.at.copy(box.getCenter(new Vector3()).setY(box.min.y + h * 0.6));
       w.off.copy(w.at).sub(model);
       w.reach = Math.max(h, box.max.x - box.min.x, box.max.z - box.min.z) * 0.7;
+      // What it wears beside its model (Thor's halo…) only once it stands whole, as it goes at once when it dies.
+      for (const o of v.root.children) if (o !== v.model && o !== v.ring && o.visible) (o.visible = false), w.worn.push(o);
+      // And its own glows (a god's halo, sprites; no cut in their shader).
+      v.model.traverse((o) => void ((o as Sprite).isSprite && o.visible && ((o.visible = false), w.worn.push(o))));
       if (isLite()) v.model.visible = false;
       else {
         w.light = toLight(v.model, w.at, w.reach, v.root.position.y);
@@ -2050,7 +2054,13 @@ export class EntityRenderer {
       l.gold.value = warpGold(w.age);
       // Its hand-made parts (no cut in their shader) once it is half formed.
       for (const o of l.whole) o.visible = w.age > WARP_SPARK_S + WARP_FORM_S * 0.5;
+      // Its shadow once its body is all there (as the gold fades), not a whole one under a body half formed.
+      if (w.age >= WARP_SPARK_S + WARP_FORM_S) for (const [o, , cast] of l.back) o.castShadow = cast;
     } else v.model.visible = w.age > WARP_SPARK_S + 0.1;
+    if (w.age >= WARP_SPARK_S + WARP_FORM_S) {
+      for (const o of w.worn) o.visible = true;
+      w.worn.length = 0;
+    }
     if (w.age >= WARP_S) this.unwarp(v);
   }
 
@@ -2060,6 +2070,7 @@ export class EntityRenderer {
     if (!w) return;
     this.warps.delete(v);
     v.model.visible = true;
+    for (const o of w.worn) o.visible = true;
     if (!w.light) return;
     unflash(v);
     for (const [o, m, cast] of w.light.back) [o.material, o.castShadow] = [m, cast];
