@@ -74,6 +74,35 @@ describe('the magic box', () => {
     }
   });
 
+  it.each(['attack', 'patrol'] as const)('a tight group, an attack-move or a patrol inside it: all on the point (%s)', (kind) => {
+    for (const q of [0, 1, 2, 3]) {
+      const { w, u } = group(q, [[19, 20], [20, 20], [21, 20], [19, 21], [19, 22], [20, 22]]);
+      // Between bodies (on one, its order ends in the tick).
+      const p = points(w, u, kind, 20.5, 21.5, q);
+      for (const [x, y] of p) expect([x, y]).toEqual([20.5, 21.5]);
+    }
+  });
+
+  it.each([0, 1, 2, 3])('two in a line 3 tiles apart, a click half a tile beside them: they gather (turn %i)', (q) => {
+    // Compact (1.5 tiles from their middle); the box round their bodies alone was 0.75 tiles thick (Fable review).
+    const { w, u } = group(q, [[18, 20], [21, 20]]);
+    const p = points(w, u, 'move', 20, 21, q);
+    expect(Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1])).toBeLessThanOrEqual(1.01);
+  });
+
+  it('an order queued back to where the group stood keeps its formation', () => {
+    const { w, u } = group(0, TIGHT);
+    const ids = u.map((e) => e.id);
+    w.step([{ player: 0, kind: 'move', ids, x: 50 * FP, y: 50.5 * FP }]);
+    // Queued, back to its own middle: judged from where it stands, it was inside the box and gathered askew.
+    w.step([{ player: 0, kind: 'move', ids, x: 20.5 * FP, y: 21 * FP, queue: true } as never]);
+    TIGHT.forEach(([x, y], i) => {
+      const o = u[i].next.at(-1) as Extract<Order, { x: number }>;
+      expect(o.x / FP).toBeCloseTo(x + 0.5, 3);
+      expect(o.y / FP).toBeCloseTo(y + 0.5, 3);
+    });
+  });
+
   it('the same slots, turned, at the four turns', () => {
     const at = [0, 1, 2, 3].map((q) => {
       const { w, u } = group(q, SPREAD);

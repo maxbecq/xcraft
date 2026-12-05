@@ -118,10 +118,24 @@ describe('turns waited and regions kept, unchanged by a turn of the map', () => 
 });
 
 describe('a goal no way reaches, searched once for the region (night review 01/12, point 2)', () => {
-  it.each([0, 1, 2, 3])('200 units sent onto a plateau with no ramp, on a map 160 wide: a search or two fall short (turn %i)', (q) => {
+  it.each([
+    [0, 1],
+    [1, 1],
+    [2, 1],
+    [3, 1],
+    [0, 2],
+    [1, 2],
+    [2, 2],
+    [3, 2],
+  ])('200 units sent onto a plateau with no ramp, on a map 160 wide: a search or two fall short (turn %i, %i tile apart)', (q, gap) => {
     const n = 160;
     const w = new World(map(n, q, (x, y) => x >= 110 && x < 130 && y >= 60 && y < 80), 2);
-    const u = block(w, n, q);
+    // A tile apart, as tight as the block it would gather into: its formation kept (magic box, 05/12). Two apart,
+    // spread out: a block round the click.
+    const u =
+      gap === 1
+        ? block(w, n, q)
+        : Array.from({ length: 200 }, (_, i) => w.spawn('legionnaire', 0, ...turnPoint((10 + 2 * (i % 20)) * FP + FP / 2, (30 + 2 * Math.floor(i / 20)) * FP + FP / 2, q, n)));
     // The searches that fall short of their goal: each floods the 25 000 tiles of the low ground.
     let short = 0;
     const find = w.grid.findPathFrom.bind(w.grid);
@@ -136,15 +150,16 @@ describe('a goal no way reaches, searched once for the region (night review 01/1
     // Before: 263 searches, most of them short, and two orders never done. Now the first unit's, and a straggler's
     // replan once the region went unused for two seconds (LENT). A block as tight as it would gather into keeps its
     // formation (magic box, 05/12): its slots spread over the plateau, 3 short of 51 searches (2 of 61 in a block).
-    expect(short).toBeLessThanOrEqual(3);
-    expect(all).toBeLessThan(80);
+    expect(short).toBeLessThanOrEqual(gap === 1 ? 3 : 2);
+    // 51 searches in formation, 89 spread out (from further, over 40 tiles by 20).
+    expect(all).toBeLessThan(gap === 1 ? 80 : 100);
     expect(u.filter((e) => e.order).length).toBe(0);
     // At the plateau's foot: within 8.1 tiles in formation, each sent to its own slot over the plateau (3.7 in a block
     // round its middle).
     for (const e of u) {
       const [x, y] = turnPoint(e.x, e.y, (4 - q) % 4, n).map((v) => v / FP);
       const off = Math.max(110 - x, x - 130, 60 - y, y - 80);
-      expect(off, `unit ${e.id}`).toBeLessThan(9);
+      expect(off, `unit ${e.id}`).toBeLessThan(gap === 1 ? 9 : 6);
     }
   });
 });

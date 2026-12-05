@@ -225,6 +225,9 @@ describe.skipIf(SLOW_OFF)('800 units ordered across Carrefour (QA 0.9.202, M1)',
   const order = (w: World, u: Entity[], x: number, y: number) => {
     const g = w.grid;
     const at = new Map(u.map((e) => [e.id, [tileOf(e.x), tileOf(e.y)]]));
+    // Spread out (2 of the 800 past the 20.4 tiles of a compact group, up to 21.0): a block, not their rings kept (Fable
+    // review of the magic box).
+    expect(w.formation(u, [x, y])[2]).toBe(false);
     const set = vi.spyOn(w, 'setOrder');
     w.step([{ player: 0, kind: 'move', ids: u.map((e) => e.id), x, y }]);
     const slot = new Map<number, { x: number; y: number; way: boolean }>();

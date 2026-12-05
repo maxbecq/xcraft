@@ -622,11 +622,15 @@ export function formation(this: World, units: Entity[], to?: [number, number], c
   const step = 2 * units.reduce((m, e) => Math.max(m, e.radius), 0) + FP / 4; // even, so the block is centred exactly
   const [hw, hh] = [idiv((cols - 1) * step, 2), idiv((rows - 1) * step, 2)];
   const reach = isqrt(hw * hw + hh * hh) + FP;
-  // Sent inside the box round the bodies (their edges, the map's axes: unchanged by a turn), it gathers.
+  // Sent inside the box round the bodies and half a step more (the map's axes: unchanged by a turn), it gathers: two in
+  // a line had a box 0.75 tiles thick, and a click half a tile beside it moved them alike (Fable review of f668de5d).
+  // Not an order queued: its point is judged from where they stand now, not where the orders before leave them.
+  const pad = idiv(step, 2);
   const inside =
     !!click &&
-    click[0] >= Math.min(...units.map((e) => e.x - e.radius)) && click[0] <= Math.max(...units.map((e) => e.x + e.radius)) &&
-    click[1] >= Math.min(...units.map((e) => e.y - e.radius)) && click[1] <= Math.max(...units.map((e) => e.y + e.radius));
+    !this.queueing &&
+    click[0] >= Math.min(...units.map((e) => e.x - e.radius)) - pad && click[0] <= Math.max(...units.map((e) => e.x + e.radius)) + pad &&
+    click[1] >= Math.min(...units.map((e) => e.y - e.radius)) - pad && click[1] <= Math.max(...units.map((e) => e.y + e.radius)) + pad;
   const compact = units.length > 1 && !inside && units.every((e) => dist(e.x, e.y, cx, cy) <= reach);
   if (compact || !to || units.length === 1) return [units.map((e) => (compact ? e.x - cx : 0)), units.map((e) => (compact ? e.y - cy : 0)), compact];
   // The march: from the group's centre to the point (straight "down" if it is already there).
