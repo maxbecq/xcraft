@@ -9,6 +9,7 @@ import { dropGlass } from './glass';
 import type { InsectLeg } from './gait';
 import type { Materialising } from './materialise';
 import type { Growing } from './grow';
+import type { Swelling } from './swell';
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
 export function ghost(body: Object3D): void {
@@ -108,6 +109,8 @@ export interface View {
   mat?: Materialising;
   /** A Dieux tree growing while it is built (grow.ts). */
   grow?: Growing;
+  /** The Antre swelling out of the earth while it is built (swell.ts). */
+  swell?: Swelling;
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
   /** Light pools on the ground, lit once the building stands. */
   pools?: Object3D;
