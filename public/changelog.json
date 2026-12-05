@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.9.234",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Le pointeur devient un triangle de commandement creux doré.",
+          "Le marqueur de déplacement est plus petit et se fond dans le repère de destination.",
+          "Camp des Dieux : vie, énergie et production réunies dans un cadre doré."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Un clic droit ou un tap sur un bâtiment qui peut accueillir des unités y fait entrer la sélection.",
+          "Un clic au-dessus d'un dieu, hors de sa silhouette, ne le prend plus à la place du bâtiment.",
+          "Les dieux qui produisent des unités apparaissent dans la liste des productions à l'arrêt."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.233",
     "date": "2026-12-05",
     "sections": [
