@@ -103,12 +103,18 @@
 :root body.mobile.mobile .prod-kind { display: grid !important; grid-template-columns: 56px; gap: 4px !important; padding: 0 0 4px !important; }
 :root body.mobile.mobile .prod-kind .makes { display: contents !important; }
 :root body.mobile.mobile .prod-kind .queue { display: none !important; }
-:root body.mobile.mobile .prod-kind .kind { justify-content: center; gap: 2px !important; height: 32px; font-size: 12px !important; }
+:root body.mobile.mobile .prod-kind .kind {
+  position: relative; width: 56px; height: 56px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #4a5a62, #161b1f 80%) !important;
+  border: 1px solid rgba(217, 164, 32, 0.8) !important; border-radius: 3px; font-size: 12px !important;
+}
 :root body.mobile.mobile .prod-kind .kind :is(b, small) { display: none; }
-:root body.mobile.mobile .prod-kind .kind img { width: 26px !important; height: 26px !important; }
-:root body.mobile.mobile .prod-kind .kind em { opacity: 1 !important; color: #ffe7b0; }
+/* The picture fills the whole tile (05/12: « vraiment toute la largeur du bouton »), the count over its corner. */
+:root body.mobile.mobile .prod-kind :is(.kind, .make) img { width: 100% !important; height: 100% !important; object-fit: cover; }
+:root body.mobile.mobile .prod-kind .kind em {
+  position: absolute; right: 1px; bottom: 1px; padding: 0 3px; border-radius: 3px; background: rgba(0, 0, 0, 0.75);
+  opacity: 1 !important; color: #ffe7b0; font: 700 12px/16px var(--ui);
+}
 :root body.mobile.mobile .prod-kind .make { position: relative; width: 56px !important; height: 56px !important; overflow: hidden; }
-:root body.mobile.mobile .prod-kind .make img { width: 52px !important; height: 52px !important; }
 :root body.mobile.mobile .prod-kind .make small {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 1px 0; background: rgba(0, 0, 0, 0.7); color: #9fd8ff;
   font: 600 12px/1.1 var(--ui); letter-spacing: -0.02em; text-align: center; white-space: nowrap;
@@ -124,9 +130,7 @@
   :root body.mobile.mobile .prod-panel { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100vh - 24px - env(safe-area-inset-bottom)) !important; }
   /* Two columns of 50 px tiles, the kind's heading in the first cell. */
   :root body.mobile.mobile .prod-kind { grid-template-columns: 50px 50px; }
-  :root body.mobile.mobile .prod-kind .kind { height: 50px; flex-direction: column; }
-  :root body.mobile.mobile .prod-kind .make { width: 50px !important; height: 50px !important; }
-  :root body.mobile.mobile .prod-kind .make img { width: 46px !important; height: 46px !important; }
+  :root body.mobile.mobile .prod-kind :is(.kind, .make) { width: 50px !important; height: 50px !important; }
 }
 
 /* ---------------------------------------------------------------- commands: the card in its three forms */
