@@ -30,6 +30,8 @@
  *   --biome desert         planète des plans de jour (défaut : desert)
  *   --fps 30  --taille 1280x720  --qualite haute
  *   --vue 17               hauteur de vue du plan « jeu » (tuiles)
+ *   --proche 4.5           hauteur de vue du plan « proche » (défaut : la hauteur du sujet ; ou FILM_PROCHE)
+ *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite lui-même, puis l'arrête)
  *
@@ -268,7 +270,8 @@ function setupScene({ title, SPOTS }) {
       if (!n) return;
       const t = X.rig.target, ty = t.y;
       X.rig.lookAt(t.x + (x / n - t.x) * ease, t.z + (z / n - t.z) * ease);
-      t.y = ty + (y / n - ty) * ease; // à la hauteur du sol sous le sujet (le jeu vise y = 0) : le sujet au centre de l'image
+      // Au-dessus du sol sous le sujet, de `lift` (le jeu vise y = 0) : le haut du corps au centre de l'image.
+      t.y = ty + (y / n + (window.__film.lift ?? 0) - ty) * ease;
     },
     step(dt, play) {
       window.__film.tick(dt * 1000);
@@ -282,7 +285,8 @@ function setupScene({ title, SPOTS }) {
 const groupOf = (p) => ({ biome: p === 'nuit' || p === 'lune' ? 'lune' : opts.biome, quality: p === 'basse' ? 'basse' : opts.qualite });
 const near = (h) => Math.min(14, Math.max(3.5, h * 2.8));
 const PLAN = {
-  proche: { view: (h) => near(h), at: (k, F) => (F.orbit = -0.9 + 1.8 * k) },
+  // De près : la vue à peu près à la hauteur du sujet (un grand dieu en entier, pas ses pieds de loin).
+  proche: { view: (h) => +(opts.proche ?? process.env.FILM_PROCHE ?? Math.min(14, Math.max(3, h * 1.1))), at: (k, F) => (F.orbit = -0.9 + 1.8 * k) },
   jeu: { view: () => +opts.vue },
   marche: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(4, -4), k > 0.5 && first('b') && F.move(0, 0)) },
   virage: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(5, -5), k > 0.35 && first('b') && F.move(1, -6)) },
@@ -337,12 +341,13 @@ try {
     // Mise en place hors champ de la vidéo : le modèle chargé, la caméra sur le sujet (jusqu'à 10 s réelles).
     for (let i = 0; i < 300 && !(await page.evaluate(() => window.__film.ready())); i++) await page.evaluate(() => window.__film.step(1 / 30, 1 / 30));
     const h = await page.evaluate(() => window.__film.height());
-    await page.evaluate(([v]) => {
+    await page.evaluate(([v, lift]) => {
       const F = window.__film;
       F.orbit = 0;
+      F.lift = lift;
       window.xcraft.rig.viewHeight = v;
       F.follow(1);
-    }, [plan.view(h)]);
+    }, [plan.view(h), +(opts.haut ?? process.env.FILM_HAUT ?? h * 0.45)]);
     const n = Math.round(seconds * fps), dt = 1 / fps;
     // Par lots de 10 images : l'encodage JPEG d'une image se fait pendant le rendu des suivantes.
     for (let f = 0; f < n; f += 10) {
