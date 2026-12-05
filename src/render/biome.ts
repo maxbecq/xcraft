@@ -51,7 +51,12 @@ export interface Biome {
    * Chasms on natural ground (the city has its own void): how deep the floor lies, in levels; its colour; a glow
    * from below (or none); and a smooth, glossy floor (ice).
    */
-  chasm: { depth: number; floor: Color; glow?: Color; glossy?: boolean; lava?: boolean };
+  chasm: { depth: number; floor: Color; glow?: Color; glossy?: boolean; lava?: boolean; water?: boolean };
+  /**
+   * The ruined sanctuary (render/sanctuary.ts): paved ground, cliffs built as masonry, stairs on the ramps, still water
+   * in the chasms, braziers, roots, a low mist and a darkened frame.
+   */
+  sanctuary?: boolean;
 }
 
 export const BIOMES: Record<string, Biome> = {
@@ -208,6 +213,32 @@ export const BIOMES: Record<string, Biome> = {
     style: 'city',
     chasm: { depth: 6, floor: new Color(0x050409) }, // unused: the lower city is part of the painting
   },
+  // A sacred sanctuary sunk in a swamp, long abandoned: worn green-grey paving, walls and stairs fallen in, roots
+  // over everything, black water in the basins, a low mist and braziers still burning (piste 4b, the user, 2026-12-06).
+  sanctuaire: {
+    id: 'sanctuaire',
+    name: 'Sanctuaire',
+    special: true,
+    levels: [new Color(0x5f7a72), new Color(0x6d857c), new Color(0x7a9088)],
+    patch: new Color(0x3d5a3a),
+    sand: new Color(0x4f6a4a),
+    ramp: new Color(0x86968c),
+    rock: new Color(0x6e8078),
+    rockDark: new Color(0x1e2c28),
+    veins: null,
+    sun: { color: 0x9fe0d8, intensity: 1.5 },
+    sky: { color: 0x5fa89c, ground: 0x0c1c18, intensity: 1.0 },
+    background: 0x050d0c,
+    exposure: 0.95,
+    warmShadows: 0,
+    decorTint: new Color(0.55, 0.68, 0.62),
+    // Grey gravel only: the fallen stones are its own (render/sanctuary.ts), not the planets' boulders.
+    greyStones: true,
+    decorSkip: ['rocks_a', 'rocks_b'],
+    sanctuary: true,
+    // Black water a short way down: the basins.
+    chasm: { depth: 0.7, floor: new Color(0x0e1e1c), water: true },
+  },
   ville: {
     id: 'ville',
     name: 'Ville futuriste',
@@ -287,7 +318,7 @@ export function cityAbyss(width: number, height: number): Mesh {
 // ---------------------------------------------------------------- the dead megacity (render only)
 
 /** Seeded random numbers, 0..1. */
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let r = seed;
   return () => (r = (r * 9301 + 49297) % 233280) / 233280;
 }
@@ -319,7 +350,7 @@ function flicker<M extends MeshBasicMaterial>(m: M, kind: 'buzz' | 'blink', seed
  * Static scenery collected by material and merged into one mesh each at the end: thousands of railing posts,
  * slabs and windows in a few dozen draw calls.
  */
-class Batch {
+export class Batch {
   private readonly parts = new Map<Material, BufferGeometry[]>();
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
@@ -367,7 +398,7 @@ const texture = (c: HTMLCanvasElement, repeat = false): CanvasTexture => {
 
 /** A soft round glow, white in the middle: light pools on the ground and halos round neon. */
 let glowTexture: CanvasTexture | null = null;
-function glow(color: number, opacity = 1): MeshBasicMaterial {
+export function glow(color: number, opacity = 1): MeshBasicMaterial {
   if (!glowTexture) {
     const [c, g] = canvas(64, 64);
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);

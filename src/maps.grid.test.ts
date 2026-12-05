@@ -41,6 +41,8 @@ const FROZEN: Record<string, number> = {
   'le-col//2': 3389095941,
   'les-ponts//1': 2327463425,
   'les-ponts//2': 2327463425,
+  'sanctuaire//1': 1847525757,
+  'sanctuaire//2': 1847525757,
   'asteroides//1': 2431351461,
   'asteroides//2': 2431351461,
   'ville-nuit//1': 628767441,

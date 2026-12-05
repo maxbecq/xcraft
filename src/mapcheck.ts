@@ -12,7 +12,7 @@ import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 /** Largest map file taken, in characters (the game's own are 2 to 8 KB). */
 export const MAP_MAX_CHARS = 64 * 1024;
 /** The planets a map may name (render/biome.ts BIOMES; a test keeps the two lists the same). */
-export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville'];
+export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire'];
 const MIN_SIZE = 32;
 const MAX_SIZE = 160;
 const MAX_SHAPES = 300;

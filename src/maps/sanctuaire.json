@@ -1,0 +1,74 @@
+{
+  "format": 1,
+  "id": "sanctuaire",
+  "name": "Sanctuaire (essai)",
+  "description": "Carte d'essai : un sanctuaire effondré, un dédale d'allées entre des bassins d'eau noire, des murs écroulés et un temple au centre.",
+  "size": 96,
+  "players": [2],
+  "symmetry": "rot180",
+  "biome": "sanctuaire",
+  "terrain": [
+    { "shape": "rect", "from": [0, 0], "to": [95, 95], "level": 1 },
+    { "shape": "octagon", "at": [15, 15], "half": 13, "cut": 6, "level": 2 },
+    { "shape": "ramp", "at": [13, 29], "up": "N", "width": 4, "level": 1 },
+    { "shape": "ramp", "at": [29, 13], "up": "W", "width": 4, "level": 1 },
+
+    { "shape": "rect", "from": [33, 33], "to": [41, 41], "level": 0 },
+    { "shape": "rect", "from": [33, 33], "to": [41, 41], "chasm": true },
+    { "shape": "rect", "from": [48, 31], "to": [57, 40], "level": 0 },
+    { "shape": "rect", "from": [48, 31], "to": [57, 40], "chasm": true },
+    { "shape": "rect", "from": [31, 48], "to": [40, 57], "level": 0 },
+    { "shape": "rect", "from": [31, 48], "to": [40, 57], "chasm": true },
+    { "shape": "rect", "from": [38, 16], "to": [47, 24], "level": 0 },
+    { "shape": "rect", "from": [38, 16], "to": [47, 24], "chasm": true },
+    { "shape": "rect", "from": [16, 38], "to": [24, 47], "level": 0 },
+    { "shape": "rect", "from": [16, 38], "to": [24, 47], "chasm": true },
+    { "shape": "rect", "from": [62, 14], "to": [70, 22], "level": 0 },
+    { "shape": "rect", "from": [62, 14], "to": [70, 22], "chasm": true },
+    { "shape": "rect", "from": [4, 60], "to": [12, 68], "level": 0 },
+    { "shape": "rect", "from": [4, 60], "to": [12, 68], "chasm": true },
+
+    { "shape": "rect", "from": [26, 32], "to": [31, 38], "level": 0 },
+    { "shape": "rect", "from": [26, 32], "to": [31, 38], "chasm": true },
+    { "shape": "rect", "from": [0, 53], "to": [8, 57], "level": 0 },
+    { "shape": "rect", "from": [0, 53], "to": [8, 57], "chasm": true },
+    { "shape": "rect", "from": [36, 0], "to": [44, 6], "level": 0 },
+    { "shape": "rect", "from": [36, 0], "to": [44, 6], "chasm": true },
+    { "shape": "rect", "from": [0, 35], "to": [9, 36], "level": 2 },
+
+    { "shape": "rect", "from": [42, 42], "to": [53, 53], "level": 2 },
+    { "shape": "ramp", "at": [44, 41], "up": "S", "width": 4, "level": 1 },
+    { "shape": "ramp", "at": [41, 44], "up": "E", "width": 4, "level": 1 },
+
+    { "shape": "rect", "from": [42, 31], "to": [43, 40], "level": 2 },
+    { "shape": "rect", "from": [25, 28], "to": [32, 29], "level": 2 },
+    { "shape": "rect", "from": [28, 44], "to": [29, 54], "level": 2 },
+    { "shape": "rect", "from": [50, 22], "to": [58, 23], "level": 2 },
+    { "shape": "rect", "from": [22, 52], "to": [23, 60], "level": 2 },
+
+    { "shape": "rect", "from": [12, 72], "to": [22, 80], "level": 0 },
+    { "shape": "ramp", "at": [16, 71], "up": "N", "width": 4, "level": 0 },
+    { "shape": "ramp", "at": [23, 75], "up": "E", "width": 4, "level": 0 }
+  ],
+  "bases": [
+    {
+      "name": "principale",
+      "start": true,
+      "hq": [12, 12],
+      "minerals": [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9], [8, 8], [9, 7], [10, 7], [11, 7], [12, 7]],
+      "wells": [[17, 6], [5, 15]]
+    },
+    {
+      "name": "naturelle",
+      "hq": [6, 44],
+      "minerals": [[2, 40], [3, 41], [4, 40], [5, 41], [6, 40], [7, 41], [8, 40], [9, 41], [10, 40], [11, 41]],
+      "wells": [[10, 50], [2, 49]]
+    },
+    {
+      "name": "nord",
+      "hq": [54, 7],
+      "minerals": [[51, 3], [52, 3], [53, 3], [54, 3], [55, 3], [56, 3], [57, 3], [58, 3], [59, 3], [60, 3]],
+      "wells": [[61, 5], [49, 6]]
+    }
+  ]
+}

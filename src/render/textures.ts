@@ -123,7 +123,58 @@ function plateHeight(u: number, v: number): number {
   return seam + rivet + tread + fbm(u, v, 4, 6, 11) * 0.25 - fbm(u, v, 2, 40, 37) * 0.08;
 }
 
+/**
+ * Worn flagstones (the sanctuary): courses of slabs of uneven length, sunk joints, each slab its own shade and tilt,
+ * cracks across some, chipped corners. `cell` gives a point's slab: its course, its index in it, its fraction across.
+ */
+const PAVE_ROWS = 7;
+function paveCell(u: number, v: number): { id: number; fx: number; fy: number; len: number } {
+  const row = Math.floor(v * PAVE_ROWS) % PAVE_ROWS;
+  const k = 4 + Math.floor(hash(row, 0, 5) * 4);
+  const s = (u + hash(row, 1, 5)) * k;
+  const col = Math.floor(s) % k;
+  return { id: row * 16 + col, fx: s - Math.floor(s), fy: v * PAVE_ROWS - Math.floor(v * PAVE_ROWS), len: PAVE_ROWS / k };
+}
+function paveHeight(u: number, v: number): number {
+  const { id, fx, fy, len } = paveCell(u, v);
+  // Joint width in the slab's own units (it is `len` courses long).
+  const edge = Math.min(Math.min(fx, 1 - fx) * len, Math.min(fy, 1 - fy));
+  const chip = hash(id, 2, 7) < 0.3 && Math.hypot(fx < 0.5 ? fx * len : (1 - fx) * len, fy < 0.5 ? fy : 1 - fy) < 0.18 ? -0.4 : 0;
+  const joint = edge < 0.05 ? -0.6 + edge * 6 : 0;
+  const tilt = (hash(id, 3, 7) - 0.5) * 0.3 * (fx - 0.5) + (hash(id, 4, 7) - 0.5) * 0.3 * (fy - 0.5);
+  const crack = hash(id, 5, 7) < 0.35 ? -0.35 * (1 - Math.min(1, Math.abs(fbm(u, v, 3, 8, 23 + (id % 5)) - 0.5) * 40)) : 0;
+  return 0.2 + tilt + joint + chip + crack + fbm(u, v, 4, 16, 11) * 0.15;
+}
+function paveShade(h: number, u: number, v: number): number {
+  const { id } = paveCell(u, v);
+  return 0.62 + (hash(id, 6, 7) - 0.5) * 0.32 + h * 0.55 + (fbm(u, v, 3, 12, 41) - 0.5) * 0.2;
+}
+
+/** Dressed masonry for the sanctuary's walls: courses of blocks, sunk joints, some blocks gone or shifted. u along, v up. */
+function masonryHeight(u: number, v: number): number {
+  const rows = 8;
+  const row = Math.floor(v * rows) % rows;
+  const s = u * 4 + (row % 2) * 0.5 + hash(row, 0, 9) * 0.3;
+  const col = ((Math.floor(s) % 4) + 4) % 4;
+  const fx = s - Math.floor(s);
+  const fy = v * rows - Math.floor(v * rows);
+  const id = row * 8 + col;
+  const edge = Math.min(Math.min(fx, 1 - fx) * 2, Math.min(fy, 1 - fy));
+  const joint = edge < 0.07 ? -0.7 : 0;
+  const gone = hash(id, 1, 9) < 0.07 ? -0.6 : 0;
+  const bulge = (hash(id, 2, 9) - 0.5) * 0.3 + Math.sin(fx * Math.PI) * Math.sin(fy * Math.PI) * 0.15;
+  return 0.3 + joint + gone + bulge + fbm(u, v, 4, 16, 13) * 0.2;
+}
+function masonryShade(h: number, u: number, v: number): number {
+  const rows = 8;
+  const row = Math.floor(v * rows) % rows;
+  const s = u * 4 + (row % 2) * 0.5 + hash(row, 0, 9) * 0.3;
+  const id = row * 8 + (((Math.floor(s) % 4) + 4) % 4);
+  return 0.6 + (hash(id, 3, 9) - 0.5) * 0.3 + h * 0.5 + (fbm(u, v, 3, 6, 61) - 0.5) * 0.25;
+}
+
 export function groundTextures(style?: string): [Texture, Texture] {
+  if (style === 'paving') return bake(512, paveHeight, paveShade, 7);
   if (style === 'city') return bake(512, plateHeight, (h, u, v) => 0.7 + h * 0.35 + (fbm(u, v, 3, 5, 41) - 0.5) * 0.35, 5);
   const height = (u: number, v: number) => {
     const base = fbm(u, v, 5, 4, 11);
@@ -213,6 +264,7 @@ export function crackMask(style?: string): Texture {
 
 /** Layered rock for cliff faces: horizontal strata broken by noise. u runs along the cliff, v up it. */
 export function rockTextures(style?: string): [Texture, Texture] {
+  if (style === 'masonry') return bake(512, masonryHeight, masonryShade, 8);
   if (style === 'city') {
     // Wall cladding: tall panels between ribs, with vents and grime streaks running down.
     const wall = (u: number, v: number) => {

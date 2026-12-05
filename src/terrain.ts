@@ -83,7 +83,7 @@ const pictures = new Map<string, Texture[]>();
 function terrainPictures(): Texture[] {
   const key = `${B.id}:${B.style ?? ''}:${B.ground ?? ''}`;
   let p = pictures.get(key);
-  if (!p) pictures.set(key, (p = [...(B.ground ? groundImages(B.ground) : groundTextures(B.style)), ...rockTextures(B.style), ...(B.veins ? [crackMask(B.style)] : [])]));
+  if (!p) pictures.set(key, (p = [...(B.ground ? groundImages(B.ground) : groundTextures(B.sanctuary ? 'paving' : B.style)), ...rockTextures(B.sanctuary ? 'masonry' : B.style), ...(B.veins ? [crackMask(B.style)] : [])]));
   return p;
 }
 
@@ -211,7 +211,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     groundMat.emissive = B.veins;
     groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
   }
-  untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city', roads, map);
+  untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   const groundMesh = ground.mesh(groundMat);
   const cliffMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
   weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock
@@ -507,7 +507,8 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const row: Vector3[] = [];
     const crow: Color[] = [];
     // The city's walls are built: straight and plumb, no rock noise.
-    const built = B.style === 'city' ? 0 : 1;
+    // The sanctuary's walls are masonry: plumb, only a little out of true.
+    const built = B.style === 'city' ? 0 : B.sanctuary ? 0.3 : 1;
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
@@ -515,14 +516,14 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       // Broad bulges and hollows along the cliff, so its foot meanders instead of following the tile edge.
       const bulge = Math.max(-0.12, (noise(px * 0.55, pz * 0.55, 1, 41) - 0.4) * 1.5 + (noise(px * 1.7, pz * 1.7, 1, 43) - 0.5) * 0.4) * built;
       // Over space the rock narrows downwards (an asteroid's underside, an arch's vault), in proportion to its thickness.
-      const flare = under ? -0.1 * (top - bottom) * Math.pow(s, 1.6) : built ? SLANT * Math.pow(s, 0.8) : 0.04 * s;
+      const flare = under ? -0.1 * (top - bottom) * Math.pow(s, 1.6) : B.sanctuary ? 0.05 * s : built ? SLANT * Math.pow(s, 0.8) : 0.04 * s;
       const lean = s === 0 ? 0 : flare + n * 0.6 + bulge * Math.pow(s, 0.6);
       // A rim pulled in (rounded corner) slopes back out to the foot, so the foot still meets the lower ground.
       return [lean + Math.max(0, -sh.dot(dir)) * s, n, sh.dot(dir)];
     };
     // Rock walls: the foot ends inside the band no unit walks. Short of this column's share of it (70 to 100 %, by
     // broad noise), the base flares out to it, as scree does; past the band, the wall is eased back into it.
-    const rock = strip && built && !under;
+    const rock = strip && built && !under && !B.sanctuary;
     const [footBack, , rim] = reach(1, bottom);
     const footOver = rim + footBack;
     const want = CLIFF_FOOT * (0.7 + 0.3 * noise(px * 0.9, pz * 0.9, 1, 53));
@@ -605,7 +606,7 @@ class Builder {
 function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = false, roads?: Texture, map?: GameMap): void {
   // grid: deck plates, kept aligned (no rotated second sample, no bedrock slabs, only darker grimy plates).
   // A ground picture (B.ground) has its own rock and stones: no painted bedrock slabs over it.
-  const plain = !!B.ground;
+  const plain = !!B.ground || !!B.sanctuary; // the sanctuary's paving: no bedrock either
   // The basse level reads the same noise from a texture (render/textures.ts): the slabs and gravel are as many and as
   // large, laid out differently.
   const lite = isLite();
