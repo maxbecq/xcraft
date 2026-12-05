@@ -17,6 +17,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 clips, walk, bow_from, dst = args[:4]
 tex_px = int(args[4]) if len(args) > 4 else 2048
 shot_from = args[5] if len(args) > 5 else None  # another shot clip from the same rig (Archery_Shot_3, action 227)
+SHIELD_SIDES, SHIELD_DEPTH = 40, 0.025
 BOW_MODEL_HEIGHT = 3.5  # the v4 model the bow comes from, feet at 0
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -323,51 +324,67 @@ bow.parent_bone = "RightHand"
 bpy.context.view_layer.update()
 bow.matrix_world = world
 
-# the sun shield an artefact of its own, as the bow (the user, 05/12: it must not bend, flat and straight seen from the
-# side): its faces copied into their own object, flattened on their mean plane, 5 % larger, 1.5 cm past the most
-# outward of them, bound rigid to his upper chest; the copy left in his skin, which bends with his
-# back, stays under it, sunk into his back, and fills the hole it would leave
-plate = body.copy()
-plate.data = body.data.copy()
-plate.name = plate.data.name = "bouclier"
-sc.collection.objects.link(plate)
-plate.modifiers.clear()
-plate.vertex_groups.clear()
-plate.parent = None
-plate.matrix_world = body.matrix_world.copy()
+# the sun shield an artefact of its own, as the bow (the user, 05/12: flat, rigid, straight seen from the side): a disc
+# made anew, not Meshy's gold patch (flattened, its kidney outline still read as curved), on that patch's mean plane,
+# round enough to cover it, 1.5 cm past its most outward point, 2.5 cm thick, every face flat; bound rigid to his upper chest. The patch left in his skin, which bends with his back, sinks under it.
 import bmesh
-bm = bmesh.new()
-bm.from_mesh(plate.data)
-bm.verts.ensure_lookup_table()
-bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(lift[v.index] for v in f.verts)], context="FACES")
-bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-P = np.array([v.co[:] for v in bm.verts])
+P = V[lift]
 c = P.mean(0)
-nrm = np.linalg.eigh(np.cov((P - c).T))[1][:, 0]  # its plane's normal: the least spread
-nrm *= np.sign(nrm[1])  # away from his back
-out = ((P - c) @ nrm).max() + 0.015  # flat, 1.5 cm past its most outward point
-for v, p in zip(bm.verts, P):
-    q = p - ((p - c) @ nrm) * nrm
-    v.co = Vector(c + (q - c) * 1.05 + out * nrm)
-for f in bm.faces: f.smooth = False
-bm.to_mesh(plate.data)
+w_, ev = np.linalg.eigh(np.cov((P - c).T))
+nrm, e1, e2 = ev[:, 0] * np.sign(ev[1, 0]), ev[:, 2], ev[:, 1]  # its normal away from his back, its long axis, its short
+e2 = np.cross(nrm, e1)
+u, v_ = (P - c) @ e1, (P - c) @ e2
+mid = c + (u.max() + u.min()) / 2 * e1 + (v_.max() + v_.min()) / 2 * e2
+R = np.hypot((P - mid) @ e1, (P - mid) @ e2).max()
+front = mid + (((P - c) @ nrm).max() + 0.015) * nrm
+bm = bmesh.new()
+
+
+def ring(centre, radius, k=SHIELD_SIDES):
+    return [bm.verts.new(Vector(centre + radius * (np.cos(t) * e1 + np.sin(t) * e2))) for t in np.linspace(0, 2 * np.pi, k, endpoint=False)]
+
+
+def slab(centre, radius, depth):  # a flat cylinder from centre back by depth: its face, its back, its rim
+    a, b = ring(centre, radius), ring(centre - depth * nrm, radius)
+    bm.faces.new(a)
+    bm.faces.new(b[::-1])
+    for i in range(len(a)): bm.faces.new((a[i], b[i], b[(i + 1) % len(b)], a[(i + 1) % len(a)]))
+
+
+slab(front, R, SHIELD_DEPTH)
+bm.normal_update()
+for f in bm.faces:  # all facing out of the disc
+    f.smooth = False
+    if f.normal.dot(f.calc_center_median() - Vector(front - SHIELD_DEPTH / 2 * nrm)) < 0: f.normal_flip()
+me = bpy.data.meshes.new("bouclier")
+bm.to_mesh(me)
 bm.free()
-plate.data.normals_split_custom_set([tuple(nrm)] * len(plate.data.loops))  # its back's curved normals made it read curved
-print("shield plate normal", np.round(nrm, 2))
-mat = plate.data.materials[0].copy()
-mat.name = "bouclier"
-plate.data.materials[0] = mat
+mat = bpy.data.materials.new("bouclier")
+mat.diffuse_color = (0.94, 0.48, 0.08, 1)
+me.materials.append(mat)
+plate = bpy.data.objects.new("bouclier", me)
+sc.collection.objects.link(plate)
+plate.matrix_world = Matrix()  # its verts are in world space (V), not the body's (scaled) mesh space
 world = plate.matrix_world.copy()
 plate.parent = arm
 plate.parent_type = "BONE"
 plate.parent_bone = "Spine"
 bpy.context.view_layer.update()
 plate.matrix_world = world
-print("shield plate faces", len(plate.data.polygons))
+print("shield disc radius", round(float(R), 3), "normal", np.round(nrm, 2), "faces", len(me.polygons))
 # the copy left in his skin sunk 3 cm into his back, under the plate: its bulge stood out past the plate's rim seen
 # from the side
+# ... and takes the cape's colour (one cape texel for all its corners), so what shows of it past the disc as he turns
+# reads as his cape
+capet = np.nonzero(cape & (V[:, 1] > 0.1) & (r > 0.25) & (r > 2 * g))[0]
+cuv = next(uvs[lp.index].uv.copy() for lp in body.data.loops if lp.vertex_index == capet[len(capet) // 2])
+for poly in body.data.polygons:
+    vs = list(poly.vertices)
+    if any(lift[i] for i in vs) and gold[vs].mean() >= 0.5:  # its gold rim's faces too
+        for li in poly.loop_indices: uvs[li].uv = cuv
+sink = body.matrix_world.inverted().to_3x3() @ Vector(nrm * 0.03)  # 3 cm in world space, in the mesh's own (scaled)
 for v in body.data.vertices:
-    if lift[v.index]: v.co -= Vector(nrm) * 0.03
+    if lift[v.index]: v.co -= sink
 
 arm.animation_data.action = None
 for a in bpy.data.actions:
