@@ -16,7 +16,7 @@ import { Post } from './render/post';
 import { Paving } from './render/paving';
 import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
-import { OrderMarks, destinations, orderKind } from './render/ordermarks';
+import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
 import { EntityRenderer, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
@@ -305,7 +305,8 @@ const input = new Input(world, map, PLAYER, {
     const reach = !d ? 0 : d.kind === 'unit' ? (d.radius ?? 0.4) : (d.size ?? 1) * 0.5;
     const kind = orderKind(!!rally, !!attack || foe, d?.kind === 'resource');
     const [mx, mz] = target ? [target.x / FP, target.y / FP] : [x, z];
-    orderMarks.show(kind, mx, mz, (reach + 0.6) * Math.max(1, rig.viewHeight / 24), performance.now());
+    const zoom = Math.max(1, rig.viewHeight / 24);
+    orderMarks.show(kind, mx, mz, (reach + 0.6) * zoom, performance.now(), HELD_RADIUS * zoom);
     if (target) units.flashTarget(target.id, performance.now());
     audio.play(attack || foe ? 'target' : 'order');
     answer('go');
@@ -989,14 +990,15 @@ function start(): void {
     effects.lasting(world, sees, acc / TICK, dt);
     effects.update(dt);
     marks.update(world, sees, seenAt, acc / TICK, dt);
-    orderMarks.update(performance.now());
+    const marksNow = performance.now(); // one time for both: the move's mark ends the frame the held one starts
+    orderMarks.update(marksNow);
     // Where our picked units are going, marked until they are there (render only).
     const going: [number, number][] = [];
     for (const id of input.selected) {
       const o = world.entities.get(id)?.owner === PLAYER ? world.entities.get(id)!.order : null;
       if (o?.kind === 'move') going.push([o.x / FP, o.y / FP]);
     }
-    orderMarks.hold(destinations(going), 0.6 * Math.max(1, rig.viewHeight / 24), performance.now());
+    orderMarks.hold(destinations(going), HELD_RADIUS * Math.max(1, rig.viewHeight / 24), marksNow);
     lap('fx');
     overlay.showAll = keys.has('Alt');
     overlay.showQueue = keys.has('Shift');

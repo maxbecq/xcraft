@@ -40,13 +40,37 @@ const REACH = 1.0;
 const HEIGHT = 0.9;
 const DEFINES = { FALL: FALL.toFixed(2), REACH: REACH.toFixed(2), HEIGHT: HEIGHT.toFixed(2) };
 
+/**
+ * The held mark (a ring and three chevrons, breathing a little), lit as the move's mark lights its strike: a white-hot
+ * core in a halo of the order's colour. The move's mark ends on exactly this, so the held one takes over without a
+ * seam (the user's request of 05/12: same size, place, colour and halo; the move's mark is the reference).
+ * p: in held-mark radii; now: seconds.
+ */
+const HELD_GLSL = /* glsl */ `
+float band(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+float heldShape(vec2 p, float w) {
+  float v = band(length(p) - 0.45, w);
+  float a = atan(p.y, p.x) + 1.5708;
+  float k = floor(a / 2.0944 + 0.5);
+  vec2 q = rot(k * 2.0944) * p;
+  q = vec2(q.x, -q.y);
+  return max(v, band((q.y - 0.62) - abs(q.x) * 0.9, w) * step(abs(q.x), 0.26 + w));
+}
+vec3 heldLight(vec2 p, vec3 color, float now) {
+  float core = heldShape(p, 0.06), halo = heldShape(p, 0.18);
+  return (color * min(1.0, halo * 0.6 + core) + vec3(0.55) * core) * (0.85 + 0.15 * sin(now * 4.0)) * 0.85;
+}`;
+
 const fragment = /* glsl */ `
 uniform float t;
 uniform int kind;
 uniform vec3 color;
+uniform float now;
+uniform float land;
+uniform float keep;
 varying vec2 vUv;
-float band(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
-mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+${HELD_GLSL}
 float chevrons(vec2 p, float n, float d) {
   float a = atan(p.y, p.x) + 1.5708;
   float sector = 6.28318 / n;
@@ -74,14 +98,21 @@ void main() {
       lit += exp(-dot(q, q) / (sig * sig));
     }
     lit *= mix(0.12, 0.8, f) * on;
-    float hit = max(0.0, t - FALL) / (1.0 - FALL);           // the strike: a flash, then a ring spreading out
-    float ring = band(r - mix(0.06, 0.55, sqrt(hit)), mix(0.06, 0.02, hit)) * step(FALL, t) * (1.0 - hit);
+    // The strike: a flash, then a ring spreading out to the held mark's ring (land: its radius here, in mark radii,
+    // over 0.45), whose look it turns into, so the held mark taking over at the end changes nothing.
+    float hit = max(0.0, t - FALL) / (1.0 - FALL);
+    float go = 1.0 - pow(1.0 - min(1.0, hit / 0.6), 2.0);
+    float ring = band(r - mix(0.06, 0.45 * land, go), mix(0.06, 0.06 * land, go)) * step(FALL, t);
     float flash = smoothstep(0.25, 0.0, r) * step(FALL, t) * (1.0 - smoothstep(0.0, 0.35, hit));
     float glow = max(lit, ring * 0.5 + flash * 0.6);
     float hot = max(ring, flash);
-    float fade = smoothstep(0.0, 0.06, t) * (1.0 - smoothstep(0.75, 1.0, t));
     // The core goes white-hot, the halo keeps the order's colour.
-    gl_FragColor = vec4((color * min(1.0, glow + hot) + vec3(0.55) * hot) * fade * 0.85, 1.0);
+    vec3 strike = (color * min(1.0, glow + hot) + vec3(0.55) * hot) * 0.85;
+    float held = smoothstep(0.35, 1.0, hit);
+    vec3 c = mix(strike, heldLight(p / land, color, now), held);
+    // Handed to the held mark (keep): no fade at the end; else it goes out (the units already there).
+    float fade = smoothstep(0.0, 0.06, t) * (1.0 - (1.0 - keep) * smoothstep(0.75, 1.0, t));
+    gl_FragColor = vec4(c * fade, 1.0);
     return;
   }
   if (kind == 3) {
@@ -166,6 +197,8 @@ const arrowQuads = (): BufferGeometry => {
   return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(pos, 3));
 };
 
+/** The held mark's radius (tiles, before the zoom's widening). */
+export const HELD_RADIUS = 0.6;
 /** Destinations held at once (one draw for all). */
 const HELD = 16;
 /** Destinations nearer than this (tiles) are one: a group's move spreads its units round the point clicked. */
@@ -194,20 +227,14 @@ const HELD_FRAGMENT = /* glsl */ `
 uniform float now;
 uniform vec3 color;
 varying vec2 vUv;
-float band(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
-mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-void main() {
-  vec2 p = vUv * 2.0 - 1.0;
-  float v = band(length(p) - 0.45, 0.09);
-  float a = atan(p.y, p.x) + 1.5708;
-  float k = floor(a / 2.0944 + 0.5);
-  vec2 q = rot(k * 2.0944) * p;
-  q = vec2(q.x, -q.y);
-  v = max(v, band((q.y - 0.62) - abs(q.x) * 0.9, 0.08) * step(abs(q.x), 0.26));
-  gl_FragColor = vec4(color * v * (0.45 + 0.15 * sin(now * 4.0)), 1.0);
-}`;
+${HELD_GLSL}
+void main() { gl_FragColor = vec4(heldLight(vUv * 2.0 - 1.0, color, now), 1.0); }`;
 
-type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; arrows: Mesh<BufferGeometry, ShaderMaterial>; t0: number };
+type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; arrows: Mesh<BufferGeometry, ShaderMaterial>; t0: number; move: boolean };
+/** A held destination: where its units go (x, z), where its mark shows (at, from the move's mark it took over), since when. */
+type Kept = { x: number; z: number; at: [number, number]; since: number; from?: Mark };
+/** Whether a mark's life (since `t0`) is over at `now` (ms): one sum for the move's mark ending and the held one starting. */
+const over = (now: number, t0: number) => (now - t0) / 1000 / LIFE >= 1;
 
 /**
  * Where an order was given, a mark on the ground for LIFE seconds: its own shape per kind of order, laid over the
@@ -218,7 +245,7 @@ export class OrderMarks {
   private next = 0;
   private readonly held: InstancedMesh<PlaneGeometry, ShaderMaterial>;
   /** The destinations held, each since when (its mark shows once its order's arrows have struck). */
-  private kept: { x: number; z: number; since: number }[] = [];
+  private kept: Kept[] = [];
   private readonly at = new Matrix4();
 
   constructor(scene: Scene, private readonly map: GameMap) {
@@ -244,7 +271,7 @@ export class OrderMarks {
     const quads = arrowQuads();
     for (let i = 0; i < POOL; i++) {
       const material = new ShaderMaterial({
-        uniforms: { t: { value: 0 }, kind: { value: 0 }, color: { value: new Color() } },
+        uniforms: { t: { value: 0 }, kind: { value: 0 }, color: { value: new Color() }, now: { value: 0 }, land: { value: 1 }, keep: { value: 0 } },
         vertexShader: vertex,
         fragmentShader: fragment,
         defines: DEFINES,
@@ -276,12 +303,15 @@ export class OrderMarks {
       arrows.userData.noPick = true;
       arrows.frustumCulled = false;
       scene.add(arrows);
-      this.marks.push({ mesh, arrows, t0: 0 });
+      this.marks.push({ mesh, arrows, t0: 0, move: false });
     }
   }
 
-  /** A mark of `kind` at x, z (tiles), `radius` tiles across its middle (what was clicked, or the bare spot). */
-  show(kind: OrderKind, x: number, z: number, radius: number, now: number): void {
+  /**
+   * A mark of `kind` at x, z (tiles), `radius` tiles across its middle (what was clicked, or the bare spot); a move's
+   * ends on the held mark, `held` tiles across (hold's radius).
+   */
+  show(kind: OrderKind, x: number, z: number, radius: number, now: number, held = radius): void {
     const m = this.marks[this.next];
     this.next = (this.next + 1) % POOL;
     const { mesh } = m;
@@ -298,7 +328,10 @@ export class OrderMarks {
     m.arrows.visible = kind === 'move';
     m.arrows.position.set(x, heightAt(this.map, x, z) + 0.06, z);
     m.arrows.scale.setScalar(radius);
+    mesh.material.uniforms.land.value = Math.min(1, held / radius);
+    mesh.material.uniforms.keep.value = 0;
     m.t0 = now;
+    m.move = kind === 'move';
   }
 
   /**
@@ -306,14 +339,23 @@ export class OrderMarks {
    * once its order's arrows have struck; one no longer there (reached, replaced, the unit unpicked or dead) goes.
    */
   hold(points: [number, number][], radius: number, now: number): void {
-    this.kept = points.slice(0, HELD).map(([x, z]) => ({ x, z, since: this.kept.find((k) => Math.hypot(k.x - x, k.z - z) < 0.5)?.since ?? now }));
+    // A new one takes over the move's mark struck near it (where that shows, from when it was given), if there is one.
+    const live = this.marks.filter((m) => m.move && m.mesh.visible);
+    this.kept = points.slice(0, HELD).map(([x, z]): Kept => {
+      const old = this.kept.find((k) => Math.hypot(k.x - x, k.z - z) < 0.5);
+      if (old) return { ...old, x, z };
+      const m = live.find((m) => Math.hypot(m.mesh.position.x - x, m.mesh.position.z - z) < GROUP);
+      return m ? { x, z, at: [m.mesh.position.x, m.mesh.position.z], since: m.t0, from: m } : { x, z, at: [x, z], since: now };
+    });
+    for (const m of live) m.mesh.material.uniforms.keep.value = this.kept.some((k) => k.from === m && k.since === m.t0) ? 1 : 0;
     let n = 0;
     for (const k of this.kept) {
-      if (now - k.since < LIFE * 1000) continue;
+      if (!over(now, k.since)) continue;
       // Flat, just over the highest of its corners: on a slope it floats a little rather than sinks.
-      let y = heightAt(this.map, k.x, k.z);
-      for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) y = Math.max(y, heightAt(this.map, k.x + dx * radius, k.z + dz * radius));
-      this.at.makeScale(radius, 1, radius).setPosition(k.x, y + 0.06, k.z);
+      const [x, z] = k.at;
+      let y = heightAt(this.map, x, z);
+      for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) y = Math.max(y, heightAt(this.map, x + dx * radius, z + dz * radius));
+      this.at.makeScale(radius, 1, radius).setPosition(x, y + 0.06, z);
       this.held.setMatrixAt(n++, this.at);
     }
     this.held.count = n;
@@ -328,9 +370,9 @@ export class OrderMarks {
   update(now: number): void {
     for (const m of this.marks) {
       if (!m.mesh.visible) continue;
-      const t = (now - m.t0) / 1000 / LIFE;
-      if (t >= 1) m.mesh.visible = m.arrows.visible = false;
-      else m.mesh.material.uniforms.t.value = m.arrows.material.uniforms.t.value = t;
+      if (over(now, m.t0)) m.mesh.visible = m.arrows.visible = false;
+      else m.mesh.material.uniforms.t.value = m.arrows.material.uniforms.t.value = (now - m.t0) / 1000 / LIFE;
+      m.mesh.material.uniforms.now.value = now / 1000;
     }
   }
 }
