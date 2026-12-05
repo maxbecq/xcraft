@@ -720,6 +720,44 @@ const WEAVE_GLSL = `
       totalEmissiveRadiance += vec3(0.88, 1.0, 0.9) * wMotif * wBody * wFar * 0.16;
       diffuseColor.rgb *= 1.0 - 0.05 * wBody * wFar * (1.0 - wMotif);`;
 
+/** The gods' own light for their cel shading (godToon), in view space: up and to the left of the camera, so both tones
+ * show on every limb whatever the sun (the game's sun comes from nearly behind the camera: almost all lit). */
+const GOD_LIGHT = new Vector3(-0.55, 0.6, 0.58).normalize();
+/**
+ * A god's two-tone cel shading (the user, 05/12, on Apollon v4: track B of the RTS study, xcraft-revues/dieux/apollon/
+ * references-rts/avis.md): the direct light in two flat tones from GOD_LIGHT, a narrow edge between them, the sun's
+ * shadow kept, no sheen; and a pale edge on gold along the silhouette, as Warcraft III's painted metal (the painted gold,
+ * found as fixgold.py found it, or all of the material when `allGold`). The sky's light and colour stay the engine's.
+ */
+function godToon(m: MeshStandardMaterial, allGold = false): void {
+  if (m.userData.toon) return; // the model's mesh comes in parts, each wearing the skin
+  m.userData.toon = true;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${key()}toon${allGold}`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.uniforms.godLight = { value: GOD_LIGHT };
+    shader.fragmentShader = `uniform vec3 godLight;\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      {
+        vec3 toonFull = BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color;
+        float sunNL = dot(normal, directionalLights[0].direction);
+        // the sun's shadow (the shadow map) out of its light: what is left once its angle is taken away
+        float sunLit = sunNL > 0.1 ? clamp(dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(toonFull, vec3(0.3, 0.59, 0.11)) * sunNL, 1e-4), 0.0, 1.0) : 1.0;
+        float toonTone = smoothstep(0.1, 0.16, dot(normal, godLight)) * smoothstep(0.3, 0.6, sunLit);
+        reflectedLight.directDiffuse = toonFull * (0.28 + 0.54 * toonTone); // as bright on the whole as the engine's light
+        reflectedLight.directSpecular = vec3(0.0);
+        reflectedLight.indirectDiffuse *= 0.6;
+        ${allGold ? 'float toonGold = 1.0;' : `vec3 g = paint;
+        float gr = max(g.r, 1e-3);
+        float toonGold = step(0.12, g.r) * (1.0 - smoothstep(0.45, 0.55, g.b / gr)) * smoothstep(0.3, 0.4, g.g / gr) * (1.0 - smoothstep(0.85, 0.95, g.g / gr));`}
+        float toonEdge = pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 3.0);
+        reflectedLight.directDiffuse += vec3(1.0, 0.86, 0.55) * toonGold * toonEdge * (0.45 + 0.45 * toonTone);
+      }
+      #endif`);
+  };
+}
 function paleGlow(m: MeshStandardMaterial): void {
   if (m.userData.pale) return;
   m.userData.pale = true;
@@ -1666,6 +1704,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               const m = o.material as MeshStandardMaterial;
               Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
               m.emissive.setRGB(0.95, 0.66, 0.2);
+              godToon(m, true);
             }
             // Apollon v4's skin and cloth matte (the user, 05/12: he looked like plastic): no sheen, little of the sky's
             // reflection, his near-white a shade down so the bloom leaves his forms; the material keeps its name 'meshy'.
@@ -1675,6 +1714,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
                 m.userData.matte = true;
                 Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env });
                 m.color.multiplyScalar(APOLLON_MATTE.tone);
+                godToon(m);
               });
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
