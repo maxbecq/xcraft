@@ -1,4 +1,4 @@
-"""python3 tools/meshy/glbtexture.py IN.glb TEX.png OUT.glb : replace the GLB's single webp image with TEX, every other byte kept (meshopt views shifted).
+"""python3 tools/meshy/glbtexture.py IN.glb TEX.png OUT.glb : replace the GLB's single webp image with TEX (lossless, so no other texel shifts), every other byte kept (meshopt views shifted).
 import json, struct, sys, io
 from PIL import Image
 src, tex, dst = sys.argv[1:4]
@@ -6,7 +6,7 @@ b = open(src, 'rb').read()
 jl = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + jl])
 bo = 20 + jl; bl = struct.unpack('<I', b[bo:bo + 4])[0]; bin_ = b[bo + 8:bo + 8 + bl]
 img = j['images'][0]; assert img['mimeType'] == 'image/webp'; vi = img['bufferView']
-buf = io.BytesIO(); Image.open(tex).convert('RGB').save(buf, 'WEBP', quality=92, method=6); new = buf.getvalue()
+buf = io.BytesIO(); Image.open(tex).convert('RGB').save(buf, 'WEBP', lossless=True, method=6); new = buf.getvalue()
 views = j['bufferViews']; old = views[vi]; delta = len(new) - old['byteLength']
 pad = (-delta) % 4; new += b'\0' * pad; delta += pad
 out = bin_[:old.get('byteOffset', 0)] + new + bin_[old.get('byteOffset', 0) + old['byteLength']:]
