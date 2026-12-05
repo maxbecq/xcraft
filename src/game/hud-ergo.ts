@@ -23,13 +23,15 @@ export function wireErgo(h: Hud, panel: HTMLElement): void {
   const cycler = new Cycler();
   const gods = new Cycler();
   window.addEventListener('keydown', (e) => {
-    // Shift + Backspace takes out a queued order (hud-orders.ts): Backspace alone only. F4: our gods, one by one.
-    if ((e.key !== 'Backspace' && e.key !== 'F4') || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || h.spectator) return;
+    // Shift + Backspace takes out a queued order (hud-orders.ts): Backspace alone only. F4: our gods, one by one; or the
+    // key right of comma (« . » in QWERTY, « : » in AZERTY), no letter of the command card's, for Macs where F4 needs fn.
+    const godKey = e.key === 'F4' || e.code === 'Period';
+    if ((e.key !== 'Backspace' && !godKey) || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || h.spectator) return;
     if ((e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable]')) return;
     e.preventDefault();
     if (e.repeat) return;
-    const list = e.key === 'F4' ? godList(h.world, h.player) : cycleList(h.world, h.player);
-    const got = (e.key === 'F4' ? gods : cycler).press(list, performance.now());
+    const list = godKey ? godList(h.world, h.player) : cycleList(h.world, h.player);
+    const got = (godKey ? gods : cycler).press(list, performance.now());
     const b = got && list.find((x) => x.id === got.id);
     if (!b) return;
     h.input.selected.clear();

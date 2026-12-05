@@ -391,4 +391,32 @@ describe('the selection study of 05/12 (R1, R4, R6)', () => {
     input.hoverCursor(100, 60);
     expect(input.hovered).toBe(nain); // Alt: the unit a click would take through him
   });
+
+  it('Alt + right click: the order goes to the unit at his feet, through the god; a plain right click to Thor', () => {
+    const input = zones({ map: { width: 8 }, own: () => [nain], rayHits: () => [] });
+    expect(input.orderTarget(100, 100, false)).toBe(thor);
+    expect(input.orderTarget(100, 100, true)).toBe(nain);
+  });
+
+  it('the hover looks round the cursor once for both its picks, with the same result', () => {
+    let looks = 0;
+    const input = zones({
+      map: { width: 8 },
+      hoverQueued: false,
+      lastHoverPick: -Infinity,
+      hoverColor: '',
+      altHeld: false,
+      dragStart: null,
+      grab: null,
+      own: () => [nain],
+      rayHits: () => [],
+      world: { entities: new Map([[7, thor], [8, nain], [9, temple]]), hostile: () => false },
+      animateCursor() {},
+    });
+    const caughtAt = input.caughtAt;
+    input.caughtAt = (...a: unknown[]) => (looks++, caughtAt.apply(input, a));
+    input.hoverCursor(100, 100);
+    expect(input.hovered).toBe(thor);
+    expect(looks).toBe(1);
+  });
 });
