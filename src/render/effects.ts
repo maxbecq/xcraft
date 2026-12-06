@@ -351,6 +351,8 @@ export class Effects {
   private courroux = 0;
   /** Lights whirling over a zone a moment (Dissipation): its centre, reach, age and life (s). */
   private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
+  /** Transfusion: roots of light on the ground from Gaïa to the god she feeds, with their age (s). */
+  private veins: { from: Vector3; to: Vector3; age: number; seed: number }[] = [];
   private readonly owls: Owls;
   private readonly owlSent = new WeakSet<object>();
   private readonly godWas = new Map<number, { x: number; y: number }>();
@@ -507,6 +509,7 @@ export class Effects {
     this.ticksSince++;
     const chain = deathChain(world.casts, world.shots);
     const foudre = world.casts.some((c) => c.kind === 'foudre');
+    const transfusion = world.casts.some((c) => c.kind === 'transfusion');
     for (const s of world.shots) {
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
       if (chain.has(s)) {
@@ -521,6 +524,11 @@ export class Effects {
       // Tempête de Zeus, its strike (sim zeusStrike: one shot a body, from the sky): a bolt on each.
       if (s.id === undefined && this.zeusWas.some((z) => z.x === s.x1 && z.y - 8 * FP === s.y1)) {
         if (seen(s.x2, s.y2)) this.later.push({ t: Math.random() * 0.35, fn: () => this.skyBolt(this.at(s.x2, s.y2, 0.05), ZEUS, 1) });
+        continue;
+      }
+      // Transfusion: no line from Gaïa; roots of light growing along the ground to the god (godSpells).
+      if (s.id === undefined && transfusion && [...world.entities.values()].some((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1)) {
+        if (seen(s.x1, s.y1) || seen(s.x2, s.y2)) this.veins.push({ from: this.at(s.x1, s.y1, 0), to: this.at(s.x2, s.y2, 0), age: 0, seed: Math.random() * 100 });
         continue;
       }
       // Foudre d'Odin (the user 06/12: « un effet plus spectaculaire à l'impact, cf. vidéo »): no line from Odin, a
@@ -1324,6 +1332,32 @@ export class Effects {
       for (let i = 0; i < 4; i++) this.wisp(w.at, w.R * Math.min(1, 0.35 + w.age * 1.6), w.age * 6 + (i * 6.2832) / 4, 0x9cd8ff, 0.26, dt, k);
       for (let i = 0; i < 2; i++) this.wisp(w.at.clone().setY(w.at.y + 0.2), w.R * 0.5, -w.age * 7 + i * 3.1416, 0xe8d8ff, 0.18, dt, k);
       return w.age < w.life;
+    });
+    // Transfusion (the user 06/12: « que ça passe par des racines poussant sur le sol jusqu'au dieu, à la manière des
+    // racines qui trainent derrière elle… Ces racines seraient lumineuses pour montrer qu'elles transfusent de
+    // l'énergie »): three roots winding along the ground from Gaïa to the god, grown in under a second, dark wood
+    // with a green light in it, beads of brighter light running along them to the god; gone after some three seconds.
+    this.veins = this.veins.filter((v) => {
+      v.age += dt;
+      const len = v.from.distanceTo(v.to);
+      const side = new Vector3(-(v.to.z - v.from.z), 0, v.to.x - v.from.x).normalize();
+      const n = Math.min(110, Math.round(len * 12));
+      const grown = Math.min(1, v.age / 0.8);
+      const k = Math.min(1, (3.2 - v.age) / 0.6);
+      for (let r = 0; r < 3; r++) {
+        for (let i = 0; i <= n * grown; i++) {
+          const u = i / n;
+          const p = v.from.clone().lerp(v.to, u).addScaledVector(side, Math.sin(u * 3.1416) * (Math.sin(u * (5 + r * 2) + v.seed + r * 2.1) * 0.5 + (r - 1) * 0.3));
+          p.y = heightAt(this.map, p.x, p.z) + 0.07;
+          const thick = 0.5 + 0.5 * Math.sin(u * 3.1416);
+          this.hold(this.tex.smoke, 0x2a1c0c, p, 0.22 * thick + 0.08, 0.9 * k, dt, false);
+          const bead = Math.max(0, 1 - Math.abs(((u - v.age * 0.9 + r * 0.13) % 0.3 + 0.3) % 0.3 - 0.15) / 0.05);
+          this.hold(this.tex.glow, bead > 0.3 ? 0xf0ffc0 : 0x5cff4a, p.setY(p.y + 0.04), 0.1 + 0.2 * bead, (0.55 + 0.45 * bead) * k, dt, true);
+        }
+      }
+      // Where it reaches the god: light welling up into it.
+      if (grown >= 1 && Math.random() < dt * 14) this.spawn(this.tex.glow, 0xa8ff80, v.to.clone().add(rnd(0.4).setY(0.1)), new Vector3(0, 1.6, 0), 0.7, 0.16, 0.03, 0.9 * k, 0, true);
+      return v.age < 3.2;
     });
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
