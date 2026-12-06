@@ -863,6 +863,16 @@ export class Effects {
         this.later.push({ t: 0.25 + 0.5, fn: () => this.vapour(at, 0xb8a078, 10, r + 0.5, 0.8, 0.5, 0.05, 0.5) });
         return true;
       }
+      case 'gazeuphorisants': {
+        // Gaz euphorisants: the Réservoir lobs a canister; it bursts and a thick pink gas rolls out over the zone.
+        const R = BALANCE.abilities.gazeuphorisants.radius ?? 4;
+        const cuve = this.casterOf(world, 'cuve', c.x, c.y);
+        this.flask(cuve ? this.at(cuve.x, cuve.y, 1.1) : p.clone().setY(p.y + 1), p, 0xe07ab8, () => {
+          this.vapour(p, 0xe890c8, 55, R, 2.6, 1.7, 0.08, 0.5);
+          this.vapour(p, 0xf4bcdc, 24, R * 0.7, 3.4, 2.1, 0.3, 0.4);
+        });
+        return true;
+      }
       case 'explosiftoxique': {
         // Explosif toxique: the Alchimiste throws a flask; it breaks, and a sickly yellow-green vapour wells out of it
         // along the ground over the whole zone (its fog while it lasts: Effects.lasting), a stain left where it broke.
@@ -1034,7 +1044,8 @@ export class Effects {
       }
       // Gaz euphorisants: pink bubbles rising off its head.
       if (e.pace > 0 && e.paceMove > 100 && chance(7)) {
-        this.spawn(this.tex.glow, 0xff8ad8, foot.clone().add(rnd(r * 0.6)).setY(foot.y + tall), new Vector3((Math.random() - 0.5) * 0.4, 0.9, 0), 1.2, 0.1, 0.22, 0.9, 0, true);
+        // (puffs of the gas itself, not lights: the user's rule of 06/12)
+        this.spawn(this.tex.smoke, 0xf09ad0, foot.clone().add(rnd(r * 0.6)).setY(foot.y + tall), new Vector3((Math.random() - 0.5) * 0.4, 0.7, 0), 1.2, 0.14, 0.34, 0.75, 0, false);
       }
       // The Belluaire's Camouflage (seen by its own side): a pale haze wrapping its legs. Other camps' veils keep their badge.
       if (e.camo > 0 && e.type === 'belluaire' && chance(8)) {
