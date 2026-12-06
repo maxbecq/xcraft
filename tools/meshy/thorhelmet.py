@@ -98,7 +98,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
-HP = {"ROOTS": [[-0.0229, 0.21, 3.7], [0.0101, 0.24, 3.64], [-0.0112, 0.27, 3.58], [0.0195, 0.3, 3.52], [0.0506, 0.33, 3.46]], "HW": [0.0879, 0.0511, 0.0634, 0.0505, 0.035], "TH": 0.045, "TW": 0.0, "WP": 0.3786, "POLAR": [[0.7461, 0.7242], [0.628, 0.5099], [0.893, 0.483], [0.7325, 0.3525], [1.1592, 0.4263]], "SW": [1.1347, 0.35]}  # wing parameters (v15): v14 roots; sweep back graded, lowest feather least, top feather most; thinner
+HP = {"ROOTS": [[-0.018, 0.224, 3.67], [0.0312, 0.3055, 3.5414]], "POLAR": [[0.8, 0.715], [0.644, 0.452], [0.8289, 0.45], [0.474, 0.335]], "SW": [1.13, 0.37], "HW": [0.095, 0.0712, 0.0956, 0.0383], "TH": 0.044, "TW": 0.0, "WP": 0.3933}  # wing parameters (v16): two wings a side on the v14 footing, each forking into two feathers
 # v9 (06/12): the dome, brow, T and cheeks written by Codex from the six reference views (every vertex given, checked by
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
@@ -322,8 +322,9 @@ for _f in hb.faces:
 # v12: those tips moved back again, half way, so the profile shows them past the dome as the original's does;
 # v13: the roots first put where the original has them, then the feathers turned to fit, by iteration;
 # v14: the same diagonal moved 0.04 lower and 0.09 forwards, by the ear; every feather's flat face to the front;
-# v15: the sweep back graded, from 20 degrees for the lowest feather to 65 for the big top one):
-# each wing five straight lancets, each from its own root on the dome's side to its own tip, all in the wing's fan;
+# v15: the sweep back graded, from 20 degrees for the lowest feather to 65 for the big top one;
+# v16: back to the original's 3/4 look: two wings a side, each forking into two feathers in a fan, on the v14 footing):
+# each wing two straight lancets from one root on the dome's side to their own tips, broad and overlapping at the root;
 # a lancet is pointed at both ends, broadest WP of the way out, a diamond in section (a ridge down its middle),
 # its breadth across the fan (the plane through the wing's roots and tips), turned by TW about its own axis.
 def lancet(root, tip, nf, hw, th, tw, wp):
@@ -356,14 +357,15 @@ for sd in (-1, 1):
     # v15 (the user: the lowest feather hardly swept back, then each one more, up to the big top one, the most): each
     # feather given by its rise and length from its root; its sweep back, seen from above, runs evenly from SW[0] (the
     # top feather) to SW[1] (the lowest), in radians from straight out
+    # v16 (the user: back to the original's 3/4 look, two wings each splitting in two, in a fan; the v14 footing kept):
+    # two roots on the v14 diagonal, the upper and the lower wing; each root carries two feathers (POLAR 0-1 the upper
+    # wing, 2-3 the lower), broad and overlapping at the root so each pair reads as one blade forking towards its tips
     T = []
     for k, (rise, ln) in enumerate(HP["POLAR"]):
-        sw = HP["SW"][0] + (HP["SW"][1] - HP["SW"][0]) * k / (len(R) - 1)
-        T.append(R[k] + Vector((sd * math.cos(rise) * math.cos(sw), math.cos(rise) * math.sin(sw), math.sin(rise))) * ln)
-    mr = sum(R, Vector()) / len(R)
-    nf = (T[0] - mr).cross(T[-1] - mr).normalized()
+        sw = HP["SW"][0] + (HP["SW"][1] - HP["SW"][0]) * k / (len(HP["POLAR"]) - 1)
+        T.append(R[k // 2] + Vector((sd * math.cos(rise) * math.cos(sw), math.cos(rise) * math.sin(sw), math.sin(rise))) * ln)
     for k in range(len(T)):
-        lancet(R[k], T[k], nf, HP["HW"][k], HP["TH"], sd * HP["TW"], HP["WP"])
+        lancet(R[k // 2], T[k], None, HP["HW"][k], HP["TH"], sd * HP["TW"], HP["WP"])
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.faces.index_update()
 
