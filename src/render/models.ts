@@ -480,7 +480,8 @@ function flatBand(m: MeshStandardMaterial): void {
 }
 /** Thor's cape (the user, 06/12: "un vrai rendu de tissu qui flotte … une petite couche holographique cyan
  * discrète"), on the cloth marked `_cape` (tools/meshy/thor-capemask.py) in the team colour: a darker lining on the
- * side turned to the body, a soft sheen along its grazing edges, and over it a faint cyan iridescence with thin
+ * side turned to the body, a soft sheen along its grazing edges (folds and sheen halved, 06/12: "plis verticaux
+ * marqués, longs reflets blancs"), and over it a faint cyan iridescence with thin
  * lines climbing it on the veinTime clock. The blue stays the cloth's colour. */
 function capeCloth(m: MeshStandardMaterial): void {
   if (m.userData.capeCloth) return; // once per material, whichever of its meshes calls first
@@ -507,14 +508,14 @@ function capeCloth(m: MeshStandardMaterial): void {
         roughnessFactor = mix(roughnessFactor, 0.75, cloth);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 0.0, cloth);
-        diffuseColor.rgb *= (1.0 - 0.5 * vLining * cloth) * (1.0 - 0.45 * cloth * pow(0.5 - 0.5 * cos(foldP), 1.5));`)
+        diffuseColor.rgb *= (1.0 - 0.5 * vLining * cloth) * (1.0 - 0.28 * cloth * pow(0.5 - 0.5 * cos(foldP), 1.5));`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal + vFoldT * sin(foldP) * 1.1 * cloth);`)
+        normal = normalize(normal + vFoldT * sin(foldP) * 0.5 * cloth);`)
       .replace('#include <opaque_fragment>', `{
           vec3 cView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
           float cFres = 1.0 - clamp(abs(dot(normal, cView)), 0.0, 1.0);
           // a soft sheen on the outer face, in a paler team colour, brightest along the folds' ridges
-          outgoingLight += mix(teamColor, vec3(1.0), 0.3) * (pow(cFres, 3.0) * 0.32 + 0.05 * (0.5 + 0.5 * cos(foldP))) * (1.0 - 0.8 * vLining) * cloth;
+          outgoingLight += mix(teamColor, vec3(1.0), 0.3) * (pow(cFres, 3.0) * 0.16 + 0.03 * (0.5 + 0.5 * cos(foldP))) * (1.0 - 0.8 * vLining) * cloth;
           // the holographic layer: cyan to pale violet with the angle, thin lines and a wider band rising the cloth
           vec3 holo = mix(vec3(0.1, 0.95, 1.0), vec3(0.55, 0.55, 1.0), 0.5 + 0.5 * sin(cFres * 7.0 + foldP * 0.5 + vCapeW.y * 2.0 - veinTime * 0.8));
           float lines = pow(0.5 + 0.5 * sin((vCapeW.y * 1.2 - veinTime * 0.25) * 6.2832), 80.0);
