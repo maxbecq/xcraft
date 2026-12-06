@@ -31,8 +31,12 @@ export function pngSize(url: string): [number, number] | undefined {
 export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire'];
 const MIN_SIZE = 32;
 const MAX_SIZE = 160;
-const MAX_SHAPES = 300;
+/** 600 (300 until 2026-12-07): the Grand Sanctuaire through the editor, its relief in 557 rectangles, with room left. */
+const MAX_SHAPES = 600;
 const MAX_POINTS = 256;
+/** Polygon points in all, the bound of the 300 shapes there were: building the map tests each tile against each point,
+ * so the slowest map to build (polygons over the whole map, 8 s in node) stays as slow as it was, no slower. */
+const MAX_ALL_POINTS = 300 * MAX_POINTS;
 const MAX_BASES = 16;
 const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
@@ -277,7 +281,7 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
       symmetry: v.symmetry as MapFile['symmetry'],
       biome: v.biome as string,
       ...(v.calm === undefined ? {} : { calm: list(v.calm, MAX_CALM, '« calm »').map((p, i) => point(p, size, `« calm » ${i + 1}`)) }),
-      terrain: list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)),
+      terrain: allPoints(list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i))),
       ...(v.streets === undefined ? {} : { streets: list(v.streets, MAX_STREETS, '« streets »').map((s, i) => street(s, size, i)) }),
       bases,
       ...(seats ? { seats } : {}),
@@ -289,6 +293,13 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
     if (e instanceof Refused) return e.message;
     throw e;
   }
+}
+
+/** The shapes, if their polygons have MAX_ALL_POINTS points or fewer in all. */
+function allPoints<T>(shapes: T[]): T[] {
+  const n = shapes.reduce((k, s) => k + ((s as { points?: unknown[] }).points?.length ?? 0), 0);
+  if (n > MAX_ALL_POINTS) refuse(`« terrain » : ${n} points de polygones en tout (${MAX_ALL_POINTS} au plus).`);
+  return shapes;
 }
 
 /** A map file's text, checked: the map, or why it is refused. */

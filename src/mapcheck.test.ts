@@ -91,7 +91,12 @@ describe('a map from outside the game', () => {
   });
 
   it('caps the number of things', () => {
-    expect(refused({ ...small(), terrain: Array(301).fill({ shape: 'circle', at: [5, 5], r: 2, level: 1 }) })).toMatch(/terrain/);
+    expect(refused({ ...small(), terrain: Array(601).fill({ shape: 'circle', at: [5, 5], r: 2, level: 1 }) })).toMatch(/terrain/);
+    // 600 shapes, but no more polygon points in all than the 300 shapes there were (building the map tests each tile against each).
+    expect(typeof checkMap({ ...small(), terrain: Array(600).fill({ shape: 'circle', at: [5, 5], r: 2, level: 1 }) })).toBe('object');
+    const poly = { shape: 'polygon', points: Array.from({ length: 256 }, (_, i) => [i % 2 ? 10 : 20, 10 + (i >> 4)]), level: 1 };
+    expect(typeof checkMap({ ...small(), terrain: Array(300).fill(poly) })).toBe('object');
+    expect(refused({ ...small(), terrain: Array(301).fill(poly) })).toMatch(/76800 au plus/);
     expect(refused({ ...small(), terrain: [{ shape: 'polygon', points: Array(257).fill([1, 1]), fill: true }] })).toMatch(/points/);
     expect(refused({ ...small(), bases: [{ ...small().bases[0], minerals: Array(33).fill([5, 5]) }] })).toMatch(/minerals/);
   });

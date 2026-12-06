@@ -183,8 +183,8 @@ describe('export pour le jeu (format 3)', () => {
   });
 
   // The game's own maps, opened in the editor and exported again, give the same terrain, at every players count they
-  // take (3 v 3 and 4 v 4 too). Not the Grand Sanctuaire: its relief makes more shapes than a game file holds (below).
-  for (const def of Object.values(MAPS).filter((m) => m.id !== 'sanctuaire-six')) {
+  // take (3 v 3, 4 v 4 and the Grand Sanctuaire, its relief in 557 rectangles, too).
+  for (const def of Object.values(MAPS)) {
     it(`${def.id} : format 3 → éditeur → format 3 → mapcheck → même terrain`, () => {
       const players = Math.max(...def.players);
       const f = fromGameFile(def, def.biome, players);
@@ -197,9 +197,7 @@ describe('export pour le jeu (format 3)', () => {
       expect([...(b.chasm ?? new Uint8Array(a.level.length))]).toEqual([...(a.chasm ?? new Uint8Array(a.level.length))]);
     }, 60_000);
   }
-  it('sanctuaire-six : l\'export dit pourquoi il échoue (relief trop morcelé), sans rien écrire', () => {
-    expect(() => toGameFile(fromGameFile(MAPS['sanctuaire-six']))).toThrow(/Relief trop morcelé pour le jeu : \d+ formes \(300 au plus\)/);
-  }, 60_000);
+  it('les douze cartes du jeu passent toutes', () => expect(Object.keys(MAPS)).toHaveLength(12));
 });
 
 describe('format 2 : équipes', () => {
@@ -260,8 +258,7 @@ describe('format 2 : 3 contre 3 et 4 contre 4', () => {
     expect(f.symmetry).toBe('rot180');
     expect(f.counts).toBeUndefined();
     expect(parseMap(JSON.parse(JSON.stringify(f))).players).toHaveLength(6);
-    // Each seat starts where it starts in the game. (Its export stops on its relief, 557 rectangles for 300 shapes:
-    // a bound of the export's relief, not of its seats.)
+    // Each seat starts where it starts in the game.
     const game = buildMap(def, 6).sites!;
     const seat = (i: number) => game.find((s) => s.start && s.turn === placeOf(def, 6, i).turn && s.k === placeOf(def, 6, i).k)!.hq.join();
     expect(f.players.map((p) => p.start.join())).toEqual(Array.from({ length: 6 }, (_, i) => seat(i)));

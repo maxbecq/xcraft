@@ -319,7 +319,7 @@ export function gameCounts(f: Pick<MapFile2, 'symmetry' | 'counts'> & { players:
 export const gamePlayers = (f: Pick<MapFile2, 'symmetry' | 'counts'> & { players: unknown[] }) => Math.max(...gameCounts(f));
 
 /** The game format bounds the game checks (mapcheck.ts). */
-const MAX_SHAPES = 300;
+const MAX_SHAPES = 600;
 const MAX_BASES = 16;
 const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
