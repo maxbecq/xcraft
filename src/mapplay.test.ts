@@ -99,11 +99,11 @@ describe('whether an imported map can be played', () => {
     expect(unplayable(withBase(0, { wells: [[6, 5]] }))).toMatch(/chevauche/);
   });
 
-  it('checks every player count the map offers', () => {
+  it('checks every player count up to the most it offers, those between too (a closed seat is never filled)', () => {
     const m = { ...open(), players: [2, 4], symmetry: 'auto' as const };
     expect(unplayable(m)).toBeNull();
     m.bases = [m.bases[0], { hq: [50, 10], minerals: [[48, 6]], wells: [] }];
-    expect(unplayable(m)).toMatch(/^À 4 joueurs : /);
+    expect(unplayable(m)).toMatch(/^À 3 joueurs : /);
   });
 });
 

@@ -1,5 +1,6 @@
 /** The players of a match as the menus put them in the URL (`p=control.faction.team,…`), and back. */
 import type { Faction } from '../data';
+import type { MapFile } from '../maps';
 import { asFaction } from './settings';
 
 export interface Seat {
@@ -46,4 +47,9 @@ export function halves(seats: { control: string; team: number }[]): void {
 export function alone(seats: { control: string; team: number }[]): void {
   let n = 0;
   for (const s of seats) if (s.control !== 'none') s.team = n++;
+}
+
+/** The seats a match on `map` plays: those given, past its starts dropped, none ever added. */
+export function seatsForMap<T>(seats: T[], map: MapFile): T[] {
+  return seats.slice(0, Math.max(...map.players));
 }

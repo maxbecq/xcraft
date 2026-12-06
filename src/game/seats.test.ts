@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { MAPS } from '../maps';
 import { createMatch } from '../sim/setup';
 import type { World } from '../sim/world';
-import { alone, decodeSeats, encodeSeats, halves, type Seat, seatOf } from './seats';
+import { alone, decodeSeats, encodeSeats, halves, type Seat, seatOf, seatsForMap } from './seats';
 
 describe('seats from the menus to the match', () => {
   it('teams chosen in a four-player game reach the match, Équipe 1 (team 0) included on any seat', () => {
@@ -122,5 +123,21 @@ describe('leaving a map for six', () => {
     const seats = ['you', 'normal', 'none', 'normal'].map((control) => ({ control, team: 0 }));
     alone(seats);
     expect(seats.map((s) => s.team)).toEqual([0, 1, 0, 2]);
+  });
+});
+
+describe('the seats a match plays', () => {
+  it('are those opened: on a map for four with two seats closed, two players (the user, 0.9.239)', () => {
+    const map = MAPS['sanctuaire-grand'];
+    expect(map.players).toEqual([4]);
+    const seats = decodeSeats('you.humains.0,normal.z.1');
+    const kept = seatsForMap(seats, map);
+    expect(kept).toHaveLength(2);
+    const w = createMatch(kept.map((s) => s.faction), kept.map((s) => s.team), map.id);
+    expect(w.players).toHaveLength(2);
+    expect(new Set([...w.entities.values()].filter((e) => e.owner >= 0).map((e) => e.owner))).toEqual(new Set([0, 1]));
+    // On a map for six, the same: four opened, four players; past its starts, the extra seats go.
+    expect(seatsForMap(decodeSeats('you.humains.0,normal.z.1,normal.z.0,normal.z.1'), MAPS['sanctuaire-six'])).toHaveLength(4);
+    expect(seatsForMap(decodeSeats('you.humains.0,normal.z.1,normal.z.0'), MAPS['le-col'])).toHaveLength(2);
   });
 });
