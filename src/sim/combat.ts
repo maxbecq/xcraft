@@ -410,13 +410,14 @@ export function acquire(this: World, e: Entity): void {
   const patient = this.healRate(e) && !e.autoOff ? this.patient(e) : undefined;
   if (patient) return this.setOrder(e, { kind: 'heal', target: patient.id });
   // Réanimation on its own (the balancer, 2026-11-22): a fresh body in reach rises.
-  if (e.autoRaise && this.ready(e, 'reanimation')) {
+  // The switch is Isis's too (Résurrection): each its own spell.
+  if (e.autoRaise && e.type !== 'isis' && this.ready(e, 'reanimation')) {
     const reach = toFp(spell('reanimation', e.lvl).range ?? 0);
     const c = this.corpses.filter((c) => dist(c.x, c.y, e.x, e.y) <= reach).sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || b.tick - a.tick)[0];
     if (c) this.castAt(e, 'reanimation', c.x, c.y); // its own mana spent there
   }
   // Isis's Résurrection on its own (équilibreur 05/12): a fallen soldier in reach rises.
-  if (e.autoRaise && this.ready(e, 'resurrection') && this.raisable(e).length) this.cast(e, 'resurrection');
+  if (e.autoRaise && e.type === 'isis' && this.ready(e, 'resurrection') && this.raisable(e).length) this.cast(e, 'resurrection');
   // The weapon it has now, not only its sheet's (the Scarabée's cannon comes with a research).
   const a = this.weapon(e);
   if (!a) return;
