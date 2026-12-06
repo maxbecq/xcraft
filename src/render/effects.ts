@@ -9,10 +9,11 @@ import { ABILITIES, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { quakeGround } from '../terrain';
-import { FP, TICK_RATE, ticks, toFp } from '../sim/fixed';
+import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
+import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
 /** How long one breath of the Sphinx pours: most of its 1.5 s between blows, so its stream looks unbroken. */
@@ -291,6 +292,7 @@ export class Effects {
   private readonly streaks = new Streaks(MAX_STREAKS);
   private readonly fireAuras: FireAuras;
   private readonly raiseCircles: RaiseCircles;
+  private readonly sandStorms: SandStorms;
   private readonly hammerFlares: HammerFlares;
   /** Lobbed shots on their way (grenades, flasks, bombs, shells, rockets, stones). */
   private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D }[] = [];
@@ -424,6 +426,7 @@ export class Effects {
     fx.add(this.streaks.mesh);
     this.fireAuras = new FireAuras(fx, scene);
     this.raiseCircles = new RaiseCircles(scene);
+    this.sandStorms = new SandStorms(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
@@ -1126,17 +1129,9 @@ export class Effects {
     }
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
-    // Tempête de sable: a vortex of sand, pale and dark grains, turning over the zone.
-    for (const st of world.storms) {
-      if (st.until <= world.tick) continue;
-      const p = this.at(st.x, st.y, 0.1);
-      const R = st.r / FP;
-      for (let i = 0; i < 90; i++) {
-        const a = t * (1 + (i % 4) * 0.25) + i * 2.4;
-        const d = R * Math.sqrt(((i * 0.618) % 1));
-        this.hold(this.tex.smoke, i % 2 ? 0xf0dca8 : 0x6a4020, p.clone().add(new Vector3(Math.cos(a) * d, 0.2 + ((i * 0.37) % 1) * 1.5, Math.sin(a) * d)), 0.7, 1, dt, false);
-      }
-    }
+    // Tempête de sable: a cloud of sand and gold turning in a spiral over the zone (render/sandstorm.ts).
+    const storms = world.storms.filter((st) => st.until > world.tick).map((st) => ({ key: st, at: this.at(st.x, st.y, 0), R: st.r / FP, left: ((st.until - world.tick) * GAME_SPEED) / TICK_RATE }));
+    this.sandStorms.step(storms, dt, this.density < 1, (c, p, size, alpha) => this.hold(this.tex.smoke, c, p, size, alpha, dt, false));
   }
 
   /** A Cadavre réanimé (the user's pick, 2026-11-23): a swarm of small black flies buzzing round its head. */
