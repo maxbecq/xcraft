@@ -344,12 +344,12 @@ type Owl = { ring?: Mesh<BufferGeometry, MeshBasicMaterial>; bird: Group; mixer?
  * chouette soit calé sur le cercle d'effet » and « un rendu magique : un peu translucide, halo »): a low-poly owl in
  * flight, its wings beating (models/chouette.glb: « Flying Owl » by Google Data Arts Team, CC BY 3.0, see CREDITS.md;
  * its flight is the file's own, morph targets), flying round the very edge of the zone it watches. A spirit: a
- * little see-through, paler and bluer than the bird, lit from within, a soft halo round it. It fades in as the watch
+ * small white bird, see-through, lit from within, a soft halo round it. It fades in as the watch
  * starts and out as it ends. With the ground.
  */
 export class Owls {
   private readonly live = new Map<unknown, Owl>();
-  private static readonly SPAN = 3.4;
+  private static readonly SPAN = 2.3;
   private readonly quad = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private model: Promise<GLTF> | null = null;
   private letters: Texture | null = null;
@@ -398,14 +398,15 @@ export class Owls {
 
   private make(): Owl {
     const bird = new Group();
-    // Its own colours (the file's, per vertex), washed towards a pale moonlit blue and lit from within; faceted.
-    const body = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, color: 0xffffff, emissive: 0xa9c4ff, emissiveIntensity: 1.1, transparent: true, opacity: 0, side: DoubleSide });
+    // White (the user 06/12 on run 4: « chouette plus petite, translucide et blanche »): the file's colours are left
+    // out, its facets alone shade it; lit from within, see-through.
+    const body = new MeshStandardMaterial({ flatShading: true, roughness: 0.9, color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.5, transparent: true, opacity: 0, side: DoubleSide });
     const halo = new ShaderMaterial({
       transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
       uniforms: { uA: { value: 0 } },
       vertexShader: VERT,
       fragmentShader: /* glsl */ `varying vec2 vUv; uniform float uA;
-        void main() { float d = length(vUv - 0.5) * 2.0; float g = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(vec3(0.55, 0.75, 1.0) * g * uA, g * uA); }`,
+        void main() { float d = length(vUv - 0.5) * 2.0; float g = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(vec3(0.85, 0.92, 1.0) * g * uA, g * uA); }`,
     });
     const glow = new Mesh(this.quad, halo);
     glow.scale.set(Owls.SPAN * 1.5, 1, Owls.SPAN * 1.1);
@@ -463,7 +464,7 @@ export class Owls {
       o.bird.rotateZ(0.22); // banked into its turn
       o.mixer?.update(dt);
       const k = MathUtils.smoothstep(o.k, 0, 1);
-      o.mats[0].opacity = 0.78 * k;
+      o.mats[0].opacity = 0.66 * k;
       if (o.ring) {
         o.ring.position.set(o.at.x, o.at.y + 0.07, o.at.z);
         o.ring.rotation.y += dt * 0.04;
