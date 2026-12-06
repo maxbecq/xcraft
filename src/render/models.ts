@@ -1912,10 +1912,12 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   return eyes;
 }
 /**
- * His eyes' almond (width, height), where they sit on the eyes found (sideways, further apart, up, out of them; the found points
- * sit low, close and to one side of his painted eyes), their tilt, and the glow's size over them, in the model's space.
+ * His eyes' almond (width, height), where they sit on the eyes found (sideways, further apart, up, out of them), their
+ * tilt, and the glow's size over them, in the model's space. Sideways: about his nose (the user, 06/12: "par rapport au
+ * nez, les yeux ne sont pas centrés, mais trop à gauche"). Measured on the mesh as loaded: his nose's ridge at x 0.063,
+ * his face's middle at 0.0575, his sockets level in depth; the lights stood about 0.038.
  */
-const EYE = { w: 0.03, h: 0.013, dx: -0.019, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.024 };
+const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.024 };
 
 /** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
 const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
