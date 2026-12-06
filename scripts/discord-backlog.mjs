@@ -13,11 +13,12 @@ const STATE = 'backlog-messages.json';
 
 // First match wins, on the title first, then on the body; only the title is published.
 const THEMES = [
-  ['Réseau et multijoueur', /réseau|duel|multi|hors ligne|worker|désynchro/i],
+  ['Réseau et multijoueur', /réseau|duel|multi|hors ligne|worker|désynchronisation/i],
   ['Interface et ergonomie', /interface|ergonomie|mobile|console|menu|spectateur|sélection|\bui\b/i],
   ['Déplacements et simulation', /pincée|arête|bloqué|départs?|falaise.*lent|replanifi|\bsim\b/i],
   ['Performances', /\bperf/i],
-  ['Graphismes et cartes', /biome|sol|falaise|texture|3d|modèle|carte|liseré|rendu|extension/i],
+  ['Décor, biomes et cartes', /sanctuaire|biome|décor|bassin|\barches?\b|\bcartes?\b|variété des sols/i],
+  ['Graphismes', /sol|falaise|texture|3d|modèle|liseré|rendu|extension/i],
 ];
 
 /** Numbered items of the memory backlog: { n, title, body }. */
@@ -38,7 +39,7 @@ export function cleanTitle(raw) {
   let t = raw
     .replace(/\[[^\]]*\]/g, '')
     .replace(/\([^)]*\)/g, '')
-    .replace(/,?\s*branche\s+[^,;]*/gi, '')
+    .replace(/,?\s*branche\s+\S*[\/-]\S*[^,;]*/gi, '') // a git branch, not the Branche d'Yggdrasill
     .replace(/\bRevue \w+ [\w-]+/g, 'Restes d’une revue de code')
     .replace(/\s+([,.])/g, '$1')
     .replace(/\s{2,}/g, ' ')
