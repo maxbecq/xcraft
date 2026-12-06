@@ -98,7 +98,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
-HP = {"TIPS": [[0.4567, 0.7077, 4.2073], [0.4493, 0.5313, 3.9544], [0.42, 0.442, 3.9225], [0.422, 0.381, 3.7284], [0.3686, 0.2717, 3.606]], "ROOTS": [[0.2028, 0.305, 3.7807], [0.2128, 0.3093, 3.6607], [0.143, 0.2675, 3.6855], [0.1642, 0.2275, 3.6217], [0.164, 0.169, 3.559]], "HW": [0.0735, 0.0727, 0.059, 0.0765, 0.0483], "TH": 0.0428, "TW": -0.135, "WP": 0.2833}  # wing parameters (v11), from the silhouette search, the view from above first
+HP = {"TIPS": [[0.47, 0.7277, 4.2406], [0.4493, 0.6639, 3.9544], [0.3767, 0.5676, 3.9505], [0.442, 0.5333, 3.7484], [0.3466, 0.4536, 3.5927]], "ROOTS": [[0.2028, 0.2975, 3.7957], [0.2263, 0.3593, 3.6312], [0.1565, 0.275, 3.6805], [0.2162, 0.2115, 3.6352], [0.2115, 0.191, 3.584]], "HW": [0.0835, 0.1001, 0.059, 0.0725, 0.0483], "TH": 0.0616, "TW": 0.015, "WP": 0.15}  # wing parameters (v12), from the silhouette search, the top view and the profile alike
 # v9 (06/12): the dome, brow, T and cheeks written by Codex from the six reference views (every vertex given, checked by
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
@@ -190,6 +190,16 @@ PLUMES = ((1, 2, 3, 4, 5), (5, 6, 7, 8), (8, 9, 10, 11), (11, 12, 13, 14))
 MOYEUX = ((.204, .164, 3.694), (.221, .289, 3.692))
 
 
+
+# v12 (the user: no flare at the helmet's bottom, its side panels widening steadily from the dome down, as on the
+# original): each ring's sides and back set on one straight slope, measured on the reference's back and front views;
+# the points by the T (y < 0.05) stay, those between blend in.
+def _pente(ring):
+    z = max(ring, key=lambda p: p[0])[2]
+    k = (0.183 + (3.72 - z) * 0.152) / max(p[0] for p in ring)
+    return tuple((x * (1 + (k - 1) * min(1.0, max(0.0, (y - 0.05) / 0.10))), y, z2) for x, y, z2 in ring)
+SOURCIL, PAN_JOUE, OURLET = map(_pente, (SOURCIL, PAN_JOUE, OURLET))
+HAUT_JOUE = HAUT_JOUE[:3] + SOURCIL[3:]
 
 class Casque:
     def __init__(self):
@@ -304,7 +314,8 @@ for _f in hb.faces:
     (black if _f.material_index == NOIR else gold).append(_f); _f.material_index = 0
 
 # The wings (v10, the user: a fan of separate feathers, daylight between them, a jagged edge, as on Codex's views;
-# v11: from above each wing a broad V opening forwards and outwards, the lower feathers' tips well forward):
+# v11: from above each wing a broad V opening forwards and outwards, the lower feathers' tips well forward;
+# v12: those tips moved back again, half way, so the profile shows them past the dome as the original's does):
 # each wing five straight lancets, each from its own root on the dome's side to its own tip, all in the wing's fan;
 # a lancet is pointed at both ends, broadest WP of the way out, a diamond in section (a ridge down its middle),
 # its breadth across the fan (the plane through the wing's roots and tips), turned by TW about its own axis.
