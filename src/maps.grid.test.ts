@@ -51,6 +51,12 @@ const FROZEN: Record<string, number> = {
   'asteroides//2': 2431351461,
   'ville-nuit//1': 628767441,
   'ville-nuit//2': 628767441,
+  'trois-contre-trois//1': 1542738917,
+  'trois-contre-trois//2': 1542738917,
+  'trois-contre-trois//3': 1542738917,
+  'trois-contre-trois//4': 1542738917,
+  'trois-contre-trois//5': 1542738917,
+  'trois-contre-trois//6': 1542738917,
 };
 
 describe('map grids', () => {

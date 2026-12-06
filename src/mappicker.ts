@@ -1,4 +1,4 @@
-import { CORNERS, MAPS, type MapFile, buildMap, isImported, turnsOf } from './maps';
+import { MAPS, seatAt, type MapFile, buildMap, isImported, turnsOf } from './maps';
 import { rotateFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
 import { tileColor } from './terrain';
@@ -49,9 +49,9 @@ export function mapThumb(def: MapFile, px = 192): string {
   }
   for (const site of map.sites ?? []) {
     const [x, y] = site.hq;
-    const seat = CORNERS.indexOf(site.turn);
+    const seat = site.start ? seatAt(def, players, site.turn, site.k) : -1;
     g.lineWidth = Math.max(1.5, s);
-    if (site.start && seat < players) {
+    if (seat >= 0) {
       g.fillStyle = `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`;
       g.strokeStyle = '#000';
       g.fillRect(x * s, y * s, 5 * s, 5 * s);
@@ -72,7 +72,8 @@ const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.playe
 
 /** The fixed panel: the map in large, with what it is played with (its planet, players, size, bases, description). */
 function mapView(m: MapFile): string {
-  const bases = m.bases.length;
+  // A part's bases are shared by its starts (several on a map for six).
+  const bases = Math.round(m.bases.length / m.bases.filter((b) => b.start).length);
   return `<img src="${mapThumb(m)}" alt="">
     <div class="map-view-text">
       <span class="map-name">${m.name}${isImported(m) ? ' <span class="map-imported">importée</span>' : ''}</span>

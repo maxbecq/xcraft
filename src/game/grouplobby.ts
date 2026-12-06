@@ -1,4 +1,4 @@
-/** The waiting room of a group game online (2 to 4 seats, humans and AIs): docs/reseau-multi.md. */
+/** The waiting room of a group game online (2 to 6 seats, humans and AIs): docs/reseau-multi.md. */
 import { type Faction, FACTIONS } from '../data';
 import { DEFAULT_MAP, isImported, MAPS, mapFile } from '../maps';
 import { mapCards, wireMaps } from '../mappicker';
@@ -7,7 +7,7 @@ import { type GroupGo, type GroupSetup, keepKeys, MAX_SEATS, newKey, openGroupLo
 import { TEAM_COLORS } from '../render/models';
 import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
-import { encodeSeats } from './seats';
+import { encodeSeats, halves } from './seats';
 import { asFaction, stored } from './settings';
 
 const CONTROLS: Record<string, string> = { net: 'Joueur en ligne', easy: 'IA facile', normal: 'IA normale', hard: 'IA difficile', none: 'Fermé' };
@@ -29,6 +29,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       { control: 'net', faction: 'isdaris', team: 1 },
       { control: 'net', faction: 'z', team: 2 },
       { control: 'none', faction: 'dieux', team: 3 },
+      { control: 'none', faction: 'humains', team: 4 },
+      { control: 'none', faction: 'isdaris', team: 5 },
     ],
     map: start.id,
   };
@@ -276,7 +278,10 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       if (r === you) lobby.send('host', { camp: setup.seats[r].faction });
       return refresh();
     }
-    if (el.dataset.k === 'control' && r > 0 && Object.hasOwn(CONTROLS, el.value)) setup.seats[r].control = el.value;
+    if (el.dataset.k === 'control' && r > 0 && Object.hasOwn(CONTROLS, el.value)) {
+      setup.seats[r].control = el.value;
+      if (Object.hasOwn(MAPS, setup.map) && Math.max(...MAPS[setup.map].players) === 6) halves(setup.seats);
+    }
     if (el.dataset.k === 'team') setup.seats[r].team = Math.min(MAX_SEATS - 1, Math.max(0, Number(el.value) || 0));
     share();
   };
@@ -286,6 +291,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     const map = button?.dataset.map;
     if (map && host && !launching && Object.hasOwn(MAPS, map) && !isImported(MAPS[map]) && MAPS[map].players.includes(count())) {
       setup.map = map;
+      // A map for six: two teams, one a half of the map (seats.ts halves).
+      if (Math.max(...MAPS[map].players) === 6) halves(setup.seats);
       share();
     } else if (m === 'copy') {
       $<HTMLInputElement>('.net-link').select();

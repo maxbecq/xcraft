@@ -60,7 +60,7 @@ export function parseReplay(text: string): Replay | string {
   }
   if (!r || typeof r !== 'object' || r.v !== 1) return `${bad} (version inconnue).`;
   const n = Array.isArray(r.factions) ? r.factions.length : 0;
-  if (n < 1 || n > 4 || !r.factions.every((f) => typeof f === 'string' && Object.hasOwn(FACTIONS, f))) return `${bad} (camps inconnus).`;
+  if (n < 1 || n > 6 || !r.factions.every((f) => typeof f === 'string' && Object.hasOwn(FACTIONS, f))) return `${bad} (camps inconnus).`;
   const counted = (a: unknown, ok: (v: unknown) => boolean) => Array.isArray(a) && a.length === n && a.every(ok);
   if (r.teams !== undefined && !counted(r.teams, (t) => Number.isInteger(t) && (t as number) >= 0)) return `${bad} (équipes).`;
   // A harvest handicap is a whole percent (AI levels: 60 to 130).
@@ -107,10 +107,10 @@ export function parseReplay(text: string): Replay | string {
 
 /**
  * The simulation's rules a replay is played under, raised when they change for every game (0.9.193: wells, orders'
- * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn; 4: the balance designer's 03/12 rules, zone spells that do not add up, the Peau de roc on its own, every hurt credited to its maker; 5: a walker turned along a body that is not pushed; 6: the gods' radius at 80 %; 7: a god's troops out on its own level, a walker held going round a fixed body takes the other side; 8: the magic box, a group spread out or sent inside itself gathers; 9: a flyer kept out of a god on the ground): a replay of other rules is announced, even from the same version number,
+ * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn; 4: the balance designer's 03/12 rules, zone spells that do not add up, the Peau de roc on its own, every hurt credited to its maker; 5: a walker turned along a body that is not pushed; 6: the gods' radius at 80 %; 7: a god's troops out on its own level, a walker held going round a fixed body takes the other side; 8: the magic box, a group spread out or sent inside itself gathers; 9: a flyer kept out of a god on the ground; 10: up to six players, several starts in a part of the map): a replay of other rules is announced, even from the same version number,
  * rather than drifting silently (Codex 29/11).
  */
-export const REPLAY_RULES = 9;
+export const REPLAY_RULES = 10;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

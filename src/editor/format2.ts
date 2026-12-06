@@ -1,7 +1,7 @@
 import { DEFS, type Faction, FACTIONS, HQ_MINERAL_GAP, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
 import { type Dir, type GameMap, RAMP_LENGTH, STEP, rotateFootprint, rotateTile } from '../map';
-import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, turnsOf } from '../maps';
+import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, placeOf, turnsOf } from '../maps';
 import { parseMap as parseMapText, PLANETS } from '../mapcheck';
 
 /**
@@ -153,8 +153,8 @@ export function toGameMap(f: MapFile2): GameMap {
   const starts = f.players.map((p) => p.start);
   const nearest = (b: [number, number]) => starts.reduce((a, s, i) => (dist(b, s) < dist(b, starts[a]) ? i : a), 0);
   map.sites = [
-    ...f.players.map((p, i) => ({ hq: p.start, turn: CORNERS[i], start: true })),
-    ...f.bases.map((b) => ({ hq: b, turn: CORNERS[nearest(b)], start: false })),
+    ...f.players.map((p, i) => ({ hq: p.start, turn: CORNERS[i], start: true, k: 0 })),
+    ...f.bases.map((b) => ({ hq: b, turn: CORNERS[nearest(b)], start: false, k: 0 })),
   ];
   return map;
 }
@@ -197,7 +197,10 @@ export function fromFormat1(def: MapFile, biome = def.biome, players = Math.max(
   key.clear();
   const wells = once(turns.flatMap((q) => def.bases.flatMap((b) => b.wells.map(([x, y]) => rotateFootprint(n, x, y, 3, q)))));
   const sites = map.sites ?? [];
-  const seats = Array.from({ length: players }, (_, i) => sites.find((s) => s.start && s.turn === CORNERS[i])?.hq ?? sites[0].hq);
+  const seats = Array.from({ length: players }, (_, i) => {
+    const at = placeOf(def, players, i);
+    return sites.find((s) => s.start && s.turn === at.turn && s.k === at.k)?.hq ?? sites[0].hq;
+  });
   return {
     format: 2, id: def.id, name: def.name, description: def.description, size: n, biome,
     symmetry: turns.length === 4 ? 'rot90' : 'rot180',
