@@ -585,6 +585,26 @@ describe('group lockstep, a host and its guests', () => {
     expect(handed).toEqual([1]);
   });
 
+  it('a guest that sends only orders for another seat is waited for, then handed to an AI: the others play on', () => {
+    let now = 0;
+    const out: [number, GroupMessage][] = [];
+    const hub = new Hub([1, 2], 3, (s, m) => out.push([s, m]), () => now);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    for (const s of [1, 2]) hub.receive(s, { t: START, c: [], a: START });
+    expect(hub.ready(START)).toBe(true);
+    hub.step(START, []);
+    hub.receive(1, { t: START + 1, c: [], a: START });
+    expect(hub.ready(START + 1)).toBe(false); // seat 2's orders are missing: the match waits for it
+    for (; now < LAG_MS + 2000; now += 250) {
+      hub.receive(2, { t: START + 1, c: [{ player: 1, kind: 'stop', ids: [5] }], a: START }); // again and again
+      hub.poll();
+    }
+    expect(hub.has(2)).toBe(false);
+    expect(out.some(([s, m]) => s === 2 && 'out' in m)).toBe(true); // its page is told
+    expect(hub.ready(START + 1)).toBe(true);
+    expect(hub.step(START + 1, [])).toEqual([]); // none of its orders ran
+  });
+
   it('lets go only of the seat still missing, not one that was late a moment while the match waited', () => {
     let now = 0;
     const hub = new Hub([1, 2], 3, () => {}, () => now);
@@ -608,15 +628,44 @@ describe('group lockstep, a host and its guests', () => {
     const sent: [number, GroupMessage][] = [];
     const hub = new Hub([1], 2, (s, m) => sent.push([s, m]), () => 0);
     for (let t = 0; t < START; t++) hub.step(t, []);
-    // An order for another seat is taken as its own; a huge or malformed batch is refused.
+    // An order for another seat, or naming none, refuses the whole message; so do a huge or malformed batch.
     hub.receive(1, { t: START, c: [{ player: 0, kind: 'stop', ids: [5] }], a: START });
+    hub.receive(1, { t: START, c: [{ player: 1, kind: 'stop', ids: [5] }, { kind: 'stop', ids: [6] }], a: START });
     hub.receive(1, { t: START + 1, c: Array.from({ length: 40 }, () => ({ player: 1, kind: 'stop', ids: [5] })), a: START });
     hub.receive(1, { t: START + 1, c: [{ player: 1, kind: 'nuke', ids: [] }], a: START });
     hub.receive(1, { t: 1e9, c: [], a: START });
-    expect(hub.rejected).toBe(3);
+    expect(hub.rejected).toBe(5);
+    expect(hub.ready(START)).toBe(false); // nothing taken for that tick yet: the host waits for the seat
+    hub.receive(1, { t: START, c: [{ player: 1, kind: 'stop', ids: [5] }], a: START });
+    expect(hub.rejected).toBe(5);
     expect(hub.ready(START)).toBe(true);
     expect(hub.step(START, [])).toEqual([{ player: 1, kind: 'stop', ids: [5] }]);
     expect(sent.some(([s, m]) => s === 1 && 'T' in m && m.T === START)).toBe(true);
+  });
+
+  it('an honest guest\'s orders, cut in parts or not, all name its seat: the host takes every one', () => {
+    const toHost: GroupMessage[] = [];
+    const spoke = new Spoke(3, 4, [0, 1, 2, 3], (m) => toHost.push(m), () => 0);
+    const hub = new Hub([3], 4, () => {}, () => 0);
+    const big = Array.from({ length: 1200 }, (_, i) => 100 + i);
+    // One of each kind a player gives often, an order bigger than a share (cut), and orders written without a seat
+    // (the page names the seat itself).
+    spoke.step(0, [
+      { player: 3, kind: 'move', ids: big, x: 5000, y: 5000 } as Command,
+      { player: 3, kind: 'stop', ids: [1] } as Command,
+      { kind: 'attack', ids: [2], x: 10, y: 10, target: 9 } as unknown as Command,
+      { player: 0, kind: 'stop', ids: [4] } as Command,
+    ]);
+    for (let t = 1; t < 12; t++) spoke.step(t, []);
+    for (let t = 0; t < START; t++) hub.step(t, []);
+    let sent = 0;
+    for (const m of toHost) if ('t' in m) {
+      hub.receive(3, m);
+      sent += (m as { c: unknown[] }).c.length;
+    }
+    expect(spoke.rejected).toBe(0); // every order left (none refused on its way out)
+    expect(sent).toBeGreaterThan(4); // the big order went in parts
+    expect(hub.rejected).toBe(0);
   });
 
   it('a guest refuses a bundle naming a seat outside the match', () => {

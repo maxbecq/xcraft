@@ -246,7 +246,7 @@ function rejecter(): { count: number; reject: (why: string, m: unknown) => void 
   return r;
 }
 
-/** A guest's orders as the host takes them: checked, within a seat's share of a bundle, forced to its seat. */
+/** A guest's orders as the host takes them: checked, within a seat's share of a bundle (and each its own seat's: Hub.receive). */
 function ordersOk(c: unknown): c is Part[] {
   return Array.isArray(c) && c.length <= MAX_ORDERS && c.every((x) => partOk(x)) && bytes(c) <= BATCH_BYTES + 2;
 }
@@ -352,8 +352,11 @@ export class Hub {
       if (!int(t) || t > this.sealed + WINDOW) return this.r.reject('tick out of reach', m);
       // Checked even for a tick already here (a resend): only a well-formed message is a sign of life.
       if (!ordersOk(m.c)) return this.r.reject('malformed orders', m);
+      // Each order names its own seat, as Outbox writes it: one without, or another's, refuses the whole message (it was
+      // rewritten to the seat until 2026-12-06: the few bytes added could take eight full shares past PeerJS's bound).
+      if (!m.c.every((cmd) => cmd.player === seat)) return this.r.reject('orders for another seat', m);
       if (t >= g.missing && !g.theirs.has(t)) {
-        g.theirs.set(t, m.c.map((cmd) => ({ ...cmd, player: seat })));
+        g.theirs.set(t, m.c);
         while (g.theirs.has(g.missing)) g.missing++;
         g.started = true;
       }
