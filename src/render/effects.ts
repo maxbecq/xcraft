@@ -13,7 +13,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Buds, Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
+import { Bushes, Chips, Crests, GroundFx, Leaves, Owls, Shafts } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -355,7 +355,8 @@ export class Effects {
   private whiteHot = 0;
   /** Lights whirling over a zone a moment (Dissipation): its centre, reach, age and life (s). */
   private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
-  private readonly buds: Buds;
+  private readonly bushes: Bushes;
+  private readonly leaves: Leaves;
   private readonly crests: Crests;
   /** Gaïa hidden until her bud opens: seconds left, by id. */
   private readonly inBud = new Map<number, number>();
@@ -440,9 +441,9 @@ export class Effects {
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
   hammer: (id: number) => Vector3 | undefined = () => undefined;
-  /** Where a unit aims its shot (world), by the shooter's id (render/units.ts aimAt): Apollon's arrow at his foe's middle. */
   /** The highest point of a unit's body as posed (world): the point of Odin's lance. */
   tip: (id: number) => Vector3 | undefined = () => undefined;
+  /** Where a unit aims its shot (world), by the shooter's id (render/units.ts aimAt): Apollon's arrow at his foe's middle. */
   aimAt: (id: number) => Vector3 | undefined = () => undefined;
   /** How far a unit's body is drawn off its place (world tiles): render/units.ts shift, a drifting body's lag. */
   shift: (id: number) => [number, number] = () => [0, 0];
@@ -469,7 +470,8 @@ export class Effects {
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
     this.owls = new Owls(scene);
-    this.buds = new Buds(scene);
+    this.bushes = new Bushes(scene);
+    this.leaves = new Leaves(scene);
     this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
@@ -767,20 +769,15 @@ export class Effects {
   }
 
   /**
-   * Gaïa's Téléportation (the user 06/12, on its mock-up: « OK testons ça »): where she was, she bursts into green
-   * leaves whirled up and carried off; where she comes, a great green bud rises from the ground and opens slowly, and
-   * she stands in it as its leaves unfold.
+   * Gaïa's Téléportation (the user 06/12, on run 3: « il faut que quelques feuilles d'arbre qui tombent en zig zag
+   * signalent la disparition de Gaia » and « un buisson de végétations comme le bas de sa robe qui apparaisse »):
+   * where she was, a few tree leaves falling in zigzag; where she comes, a bush of her hem's own foliage springs from
+   * the ground, she rises in it, and it draws back.
    */
   private bloom(id: number, from: Vector3, to: Vector3): void {
-    for (let i = 0; i < 70 * this.density; i++) {
-      const a = Math.random() * 6.2832;
-      const at = from.clone().add(new Vector3(Math.cos(a) * Math.random() * 0.8, 0.2 + Math.random() * 2.4, Math.sin(a) * Math.random() * 0.8));
-      const vel = new Vector3(-Math.sin(a) * 2.2 + Math.cos(a) * 0.8, 1 + Math.random() * 2, Math.cos(a) * 2.2 + Math.sin(a) * 0.8);
-      this.chips.spawn(at, vel, 1.6 + Math.random() * 1.2, 0.07 + Math.random() * 0.06, [0x4c9a2a, 0x2f6e1e, 0x6aa63a, 0x3d7e2a][i % 4], 2.2, 0.12, from.y + 0.04, 0.9);
-    }
-    this.buds.add(to, 2.6);
-    for (let i = 0; i < 24 * this.density; i++) this.later.push({ t: 1.4 + Math.random() * 1.2, fn: () => this.chips.spawn(to.clone().add(rnd(0.6).setY(0.6 + Math.random() * 1.6)), rnd(1.6).setY(0.8 + Math.random() * 1.5), 1.5 + Math.random(), 0.06 + Math.random() * 0.05, i % 2 ? 0x4c9a2a : 0x6aa63a, 2.5, 0.12, to.y + 0.04, 0.8) });
-    this.inBud.set(id, 1.5); // she shows as its leaves part
+    this.leaves.drop(from, 9);
+    this.bushes.add(to, 1.35);
+    this.inBud.set(id, 0.85); // she shows once it has grown
     UNDERGROUND.set(id, 9);
   }
 
@@ -2850,7 +2847,8 @@ export class Effects {
     this.shafts.step(dt);
     this.chips.step(dt);
     this.owls.step(dt);
-    this.buds.step(dt);
+    this.bushes.step(dt);
+    this.leaves.step(dt);
     this.crests.step();
     this.courroux = Math.max(0, this.courroux - dt);
     for (const [id, left] of CASTING) left > dt ? CASTING.set(id, left - dt) : CASTING.delete(id);

@@ -1,4 +1,5 @@
-import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, ShaderMaterial, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
+import { cards, type Clump } from './leaves';
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -363,7 +364,6 @@ export class Owls {
   private readonly wing = owlPart(1 - Owls.SHOULDER, 1, Owls.SPAN);
   private readonly quad = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private map: Texture | null = null;
-
   private letters: Texture | null = null;
 
   /**
@@ -405,6 +405,7 @@ export class Owls {
     this.ground.add(m);
     return m;
   }
+
   constructor(private readonly ground: Scene) {}
 
   private make(): Owl {
@@ -447,8 +448,8 @@ export class Owls {
     o.seen = true;
     o.at.copy(at);
     o.R = R;
-  }
     o.ring ??= this.lettering(R);
+  }
 
   step(dt: number): void {
     for (const [key, o] of this.live) {
@@ -456,10 +457,10 @@ export class Owls {
       if (o.k <= 0 && !o.seen) {
         o.bird.removeFromParent();
         for (const m of o.mats) m.dispose();
-        this.live.delete(key);
         o.ring?.removeFromParent();
         o.ring?.geometry.dispose();
         o.ring?.material.dispose();
+        this.live.delete(key);
         continue;
       }
       o.seen = false;
@@ -475,74 +476,128 @@ export class Owls {
       o.wings[1].rotation.z = -beat;
       const k = MathUtils.smoothstep(o.k, 0, 1);
       (o.mats[0] as MeshBasicMaterial).opacity = 0.8 * k;
-      (o.mats[1] as ShaderMaterial).uniforms.uA.value = (0.7 + Math.sin(o.age * 2.3) * 0.1) * k;
       if (o.ring) {
         o.ring.position.set(o.at.x, o.at.y + 0.07, o.at.z);
         o.ring.rotation.y += dt * 0.04;
         o.ring.material.opacity = 0.7 * k;
       }
+      (o.mats[1] as ShaderMaterial).uniforms.uA.value = (0.7 + Math.sin(o.age * 2.3) * 0.1) * k;
     }
   }
 }
 
-type Bud = { root: Group; sepals: Group[]; petals: Group[]; age: number; size: number };
+const BUSH_GREENS = [0x3f7a2c, 0x4f8f38, 0x5fa040, 0x356a26];
+type Bush = { mesh: Mesh; age: number };
 
 /**
- * A great bud opening on the ground (Gaïa's Téléportation, the user 06/12 on its mock-up: « OK testons ça »): green
- * outer leaves parting, then paler inner ones unfolding slowly from upright to flat, held open a moment, then sinking
- * away. All green (the user on run 2: « pas des pétales roses. Une plante verte et qui s'ouvre plus progressivement »).
+ * A bush springing from the ground where Gaïa comes (her Téléportation, the user 06/12 on run 3: « je n'aime pas
+ * l'animation de plante. Il faut plutôt que ça soit un buisson de végétations comme le bas de sa robe qui
+ * apparaisse »): the very leaf cards of the forest round her hem (render/leaves.ts cards, as render/gaia.ts lays
+ * them), a low mound of them, grown in under a second, kept while she rises in it, then drawn back into the ground,
+ * leaving her own. With the ground.
  */
-export class Buds {
-  private readonly live: Bud[] = [];
-  private readonly leaf = new SphereGeometry(1, 10, 8).scale(0.3, 0.5, 0.05).translate(0, 0.5, 0);
-  private readonly green = new MeshStandardMaterial({ color: 0x3f7a2a, roughness: 0.8, side: DoubleSide });
-  private readonly pale = new MeshStandardMaterial({ color: 0x6aa63a, roughness: 0.7, emissive: 0x0c1a06, side: DoubleSide });
+export class Bushes {
+  private live: Bush[] = [];
 
   constructor(private readonly ground: Scene) {}
 
-  /** A bud at `at` (ground), `size` its height closed (world units). */
   add(at: Vector3, size: number): void {
-    const root = new Group();
-    root.position.copy(at);
-    const ring = (n: number, mat: MeshStandardMaterial, h: number, turn: number) =>
-      Array.from({ length: n }, (_, i) => {
-        const hinge = new Group();
-        hinge.rotation.y = (i / n) * 6.2832 + turn;
-        const tip = new Group();
-        const m = new Mesh(this.leaf, mat);
-        m.scale.set(h * 1.25, h, h);
-        m.position.z = 0.12 * size;
-        m.castShadow = true;
-        m.userData.noPick = true;
-        tip.add(m);
-        hinge.add(tip);
-        root.add(hinge);
-        return tip;
-      });
-    const sepals = ring(6, this.green, size * 0.75, 0);
-    const petals = ring(7, this.pale, size, 0.4);
-    this.ground.add(root);
-    this.live.push({ root, sepals, petals, age: 0, size });
+    const clumps: Clump[] = [];
+    const N = 52;
+    for (let i = 0; i < N; i++) {
+      const a = i * 2.39996, d = Math.sqrt((i + 0.5) / N);
+      clumps.push({ c: new Vector3(Math.cos(a) * d * size, 0.14 + (1 - d * d) * size * 0.75 * (0.65 + Math.random() * 0.35), Math.sin(a) * d * size), r: 0.2 + Math.random() * 0.09, tint: new Color(BUSH_GREENS[i % 4]) });
+    }
+    const mesh = cards(clumps, 0, new Color(0xb8f0a0), false);
+    mesh.position.copy(at);
+    mesh.scale.setScalar(0.001);
+    mesh.userData.noPick = true;
+    this.ground.add(mesh);
+    this.live.push({ mesh, age: 0 });
   }
 
   step(dt: number): void {
-    for (let i = this.live.length - 1; i >= 0; i--) {
-      const b = this.live[i];
+    this.live = this.live.filter((b) => {
       b.age += dt;
-      if (b.age >= 5) {
-        b.root.removeFromParent();
-        this.live.splice(i, 1);
-        continue;
+      if (b.age > 4.6) {
+        b.mesh.removeFromParent();
+        b.mesh.geometry.dispose(); // its material is the leaves' shared one
+        return false;
       }
-      // Up out of the ground closed (0.8 s), the outer leaves part, the inner ones unfold (to 2.9 s), held, then it sinks.
-      const rise = MathUtils.smoothstep(b.age, 0, 0.8);
-      const away = MathUtils.smoothstep(b.age, 4, 5);
-      b.root.scale.setScalar(Math.max(0.001, rise * (1 - away)));
-      for (const s of b.sepals) s.rotation.x = 0.1 + 1.35 * MathUtils.smoothstep(b.age, 0.7, 2.1);
-      for (const p of b.petals) p.rotation.x = 0.06 + 1.15 * MathUtils.smoothstep(b.age, 1, 2.9);
-    }
+      const k = MathUtils.smoothstep(b.age, 0, 0.85) * (1 - MathUtils.smoothstep(b.age, 3.3, 4.6));
+      b.mesh.scale.set(0.35 + 0.65 * k, k, 0.35 + 0.65 * k).multiplyScalar(Math.max(0.001, Math.min(1, k * 3)));
+      return true;
+    });
   }
 }
+
+type Leaf = { at: Vector3; floor: number; age: number; ph: number; pace: number; yaw: number; size: number; color: number; lain: number };
+const MAX_LEAVES = 64;
+
+/**
+ * A few tree leaves falling in zigzag (where Gaïa was, her Téléportation, the user 06/12 on run 3: « il faut que
+ * quelques feuilles d'arbre qui tombent en zig zag signalent la disparition de Gaia »): real leaves, lit by the scene,
+ * each swinging from side to side as it sinks, tilting into each swing, then lying on the ground a moment. No light.
+ */
+export class Leaves {
+  private live: Leaf[] = [];
+  private readonly mesh: InstancedMesh;
+
+  constructor(ground: Scene) {
+    // One leaf, flat, its stem at -z: a pointed oval.
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute([0, 0, -0.5, 0.3, 0, -0.12, 0.22, 0, 0.25, 0, 0, 0.5, -0.22, 0, 0.25, -0.3, 0, -0.12], 3));
+    g.setIndex([0, 1, 5, 1, 2, 4, 1, 4, 5, 2, 3, 4]);
+    g.computeVertexNormals();
+    this.mesh = new InstancedMesh(g, new MeshStandardMaterial({ roughness: 0.75, side: DoubleSide }), MAX_LEAVES);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    this.mesh.userData.noPick = true;
+    ground.add(this.mesh);
+  }
+
+  /** `n` leaves let go over `at` (on the ground), from a body's height, one after the other. */
+  drop(at: Vector3, n: number): void {
+    for (let i = 0; i < n && this.live.length < MAX_LEAVES; i++) {
+      const a = Math.random() * 6.2832, d = 0.15 + Math.random() * 0.75;
+      this.live.push({
+        at: new Vector3(at.x + Math.cos(a) * d, at.y + 1.3 + Math.random() * 1.9, at.z + Math.sin(a) * d), floor: at.y + 0.04,
+        age: -i * 0.16 - Math.random() * 0.1, ph: Math.random() * 6.2832, pace: 3.2 + Math.random() * 1.2, yaw: Math.random() * 6.2832,
+        size: 0.34 + Math.random() * 0.14, color: [0x4c9a2a, 0x6aa63a, 0x3d7e2a, 0x9aa83a][i % 4], lain: 0,
+      });
+    }
+  }
+
+  step(dt: number): void {
+    let n = 0;
+    this.live = this.live.filter((f) => {
+      f.age += dt;
+      if (f.age < 0) return true;
+      const swing = f.age * f.pace + f.ph;
+      const down = f.at.y > f.floor;
+      // Slow at the end of each swing, quicker through its middle: the zigzag.
+      if (down) f.at.y = Math.max(f.floor, f.at.y - dt * (0.35 + 0.75 * Math.abs(Math.cos(swing))));
+      else f.lain += dt;
+      if (f.lain > 2.2) return false;
+      const side = down ? Math.sin(swing) : Math.sin(f.ph); // where it stopped
+      if (!down && f.lain <= dt) f.ph = swing;
+      const k = Math.min(1, f.age * 5) * (1 - MathUtils.smoothstep(f.lain, 1.4, 2.2));
+      CS.set(Math.cos(f.yaw) * side * 0.42, 0, Math.sin(f.yaw) * side * 0.42).add(f.at);
+      CQ.setFromAxisAngle(UP, -f.yaw + Math.PI / 2).multiply(LQ.setFromAxisAngle(FWD, down ? Math.cos(swing) * -0.95 : 0));
+      CM.compose(CS, CQ, LS.setScalar(f.size * k));
+      this.mesh.setMatrixAt(n, CM);
+      this.mesh.setColorAt(n++, CC.set(f.color));
+      return true;
+    });
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}
+const LQ = new Quaternion();
+const LS = new Vector3();
+const FWD = new Vector3(0, 0, 1);
 
 /** A helmet's crest seen from the side: a fan of bristles standing on a short base, in the XY plane, its foot at the origin. */
 function crest(): BufferGeometry {
