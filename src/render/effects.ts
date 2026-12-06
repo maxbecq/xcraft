@@ -589,6 +589,10 @@ export class Effects {
         this.cloud(p, 0x6ab8ff, 30, 4, 0.6, 2.5, 0.5);
         this.ring(p, 0x9ad0ff, 4, 1.2);
         break;
+      case 'retourasgaard': // the god turning to light: a cyan ring at its feet, motes rising off it (units.ts homeHolo)
+        this.ring(p, 0x7ae8ff, 1.2, 0.6);
+        this.cloud(p, 0x9af0ff, 22, 0.9, 1.6, 1.3, 0.22);
+        break;
       case 'canonorbitalvise': // the target marked, the beam a few seconds away
         this.ring(p, 0xbfe6ff, 2.5, 6);
         break;
@@ -2286,6 +2290,12 @@ export class Effects {
    * all round to its chest, a core swells there, then shrinks to one very bright spark that hangs a moment
    * (GOD_SPARK_S), and goes out at once in a last flick of light.
    */
+  /** A god by its Porte after its Retour à Asgaard: a cyan ring opening at its feet and motes settling down onto it. */
+  homeArrive(at: Vector3): void {
+    this.ring(at.clone().setY(at.y + 0.1), 0x7ae8ff, 1.4, 0.7);
+    for (let i = 0; i < 18; i++) this.spawn(this.tex.glow, i % 3 ? 0x9af0ff : 0xffffff, at.clone().add(rnd(0.9)).setY(at.y + 1.5 + Math.random() * 2), new Vector3(0, -1.8, 0), 0.8, 0.22, 0.06, 0.9, 0, true);
+  }
+
   godFall(at: Vector3, h: number): void {
     this.falls.push({ at, h, age: 0, ray: 0.1 });
   }

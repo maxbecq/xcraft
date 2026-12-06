@@ -28,6 +28,7 @@ import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { setGlass } from './glass';
+import { setHolo } from './holo';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { lobLaunch, seeThrough } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
@@ -651,6 +652,10 @@ export class EntityRenderer {
   onHammer?: (at: Vector3) => void;
   /** A god dying (render/effects.ts godFall): where its chest is, and how tall it stands. */
   onGodFall?: (chest: Vector3, height: number) => void;
+  /** A god back by its Porte d'Asgaard (Retour à Asgaard): where it stands. */
+  onHome?: (at: Vector3) => void;
+  /** Gods on their Retour à Asgaard: how long they have been a hologram, waiting or just arrived. */
+  private readonly holos = new Map<number, { t: number; arrive: boolean }>();
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -1258,6 +1263,35 @@ export class EntityRenderer {
     return [...this.views.values()].map((v) => v.root);
   }
 
+  /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
+   * again a moment by the Porte before it is itself. */
+  private homeHolo(v: View, e: Entity, world: World, dt: number, time: number): void {
+    const h = world.homings.find((o) => o.id === e.id && o.at > world.tick);
+    let s = this.holos.get(e.id);
+    if (h && e.hp > 0) {
+      if (!s || s.arrive) this.holos.set(e.id, (s = { t: 0, arrive: false }));
+      s.t += dt;
+      const left = (h.at - world.tick) / TICK_RATE;
+      unflash(v);
+      setHolo(v.model, Math.min(1, s.t / 0.2) * (left < 0.35 ? 0.55 + 0.45 * Math.sin(time * 70) : 1), time);
+      return;
+    }
+    if (!s) return;
+    if (!s.arrive && e.hp > 0) {
+      s.arrive = true;
+      s.t = 0;
+      const x = e.x / FP, z = e.y / FP;
+      this.onHome?.(new Vector3(x, heightAt(this.map, x, z), z));
+    }
+    s.t += dt;
+    if (s.t >= 0.7 || e.hp <= 0) {
+      setHolo(v.model, 0, time);
+      this.holos.delete(e.id);
+      return;
+    }
+    setHolo(v.model, Math.min(1, s.t / 0.15) * (0.75 + 0.25 * Math.sin(time * 40)), time);
+  }
+
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
     skinClock.frame++;
     const now = performance.now();
@@ -1604,6 +1638,7 @@ export class EntityRenderer {
       setCloak(v, seeThrough(e));
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
+      if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       // Minotaure Roi (équilibreur 01/12): a heavier body, grown a size over its kin.
       if (e.type === 'minotaure') {
         const roi = e.def === MINOTAURE_ROI;
