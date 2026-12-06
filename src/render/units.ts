@@ -288,7 +288,9 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
 // Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
 // The planted Furieux's socle has a 1.42 radius (its model is scaled up past the Branche's): its ring round it, not under it, clear of it once lowered (RING_LIFT; the user, 04/12).
-const RING_RADIUS: Record<string, number> = { furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
+// The Minotaure's 1.5 × its radius (0.4) hugged its bulky body: as roomy round it as round the Immortel and the Titan,
+// in step with its drawn size (the user, 06/12).
+const RING_RADIUS: Record<string, number> = { minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -3507,8 +3509,11 @@ function crownMesh(): Mesh | undefined {
 /** Where the diadem sits on the Minotaure's lowered head (the model's frame), its peak over the brow, and how big
  * (the user, 2026-12-02: on top of the skull and centred on it, checked from the front and the side, walking and
  * striking; big enough to read from the usual height). */
-const CROWN_AT: [number, number, number] = [0, 3.02, 0.2];
-const CROWN_SIZE = 1.2;
+// Set for the Minotaure drawn at 1 (its LOOK_SCALE since): scaled with it, so it stays on the head whatever its size
+// (shrunk to 0.51, the crown floated a tile over it, twice its size, its health bar with it; the user, 06/12).
+const CROWN_K = LOOK_SCALE.minotaure ?? 1;
+const CROWN_AT: [number, number, number] = [0, 3.02 * CROWN_K, 0.2 * CROWN_K];
+const CROWN_SIZE = 1.2 * CROWN_K;
 /** Level in the model's frame, whatever the bone's lean. */
 const CROWN_LEVEL = new Quaternion();
 const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
