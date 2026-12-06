@@ -1989,12 +1989,16 @@ const HAIR = { above: 1.64, crown: [0.06, 1.87, -0.05], gold: [0.62, 0.3, 0.07],
  */
 const LAUREL = { z: -0.04, cyan: [0.0, 0.62, 0.85], glow: 0.18 };
 /**
- * Variants to try beside his current look (the user, 06/12): `holoCape`, "l'effet holographique renforcé" on his cape,
- * a rainbow sheen turning with the angle he is seen at, his cape keeping its colour; `teamLaurel`, "les lauriers
- * couleur joueur", his laurel's leaves in his player's colour, his hair still gold.
+ * Variants to try beside his current look (the user, 06/12). `teamLaurel`, "les lauriers couleur joueur": his laurel's
+ * leaves in his player's colour, his hair still gold. `cape`, how his cape reads: `physical` (the engine's clear coat
+ * and sheen, as his marble), `holo` (a rainbow sheen turning with the angle he is seen at; set aside: "pas d'effet
+ * holographique, mais un effet tissu"), and three cloths without the clear coat: `toile` (matte, its threads woven
+ * and slubbed), `satin` (smooth, light where it faces the eye, a fine twill), `velours` (deep where it faces the eye,
+ * a soft light along its folds' edges).
  */
-const APOLLON_TRY = { holoCape: true, teamLaurel: true };
-const HOLO = { strength: 0.55, bands: 1.6 };
+const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; teamLaurel: boolean } = { cape: 'physical', teamLaurel: true };
+const HOLO = { strength: 0.55, bands: 1.6, own: 0.6 };
+const CLOTH = APOLLON_TRY.cape === 'toile' || APOLLON_TRY.cape === 'satin' || APOLLON_TRY.cape === 'velours';
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
 function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
   const m = MARBLE_LOOK.physical ? physicalOf(skin) : skin;
@@ -2075,16 +2079,37 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         vec3 leafColour = ${APOLLON_TRY.teamLaurel ? 'teamColor' : `vec3(${LAUREL.cyan.join(', ')})`};
         diffuseColor.rgb = mix(diffuseColor.rgb, leafColour * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
         totalEmissiveRadiance += leafColour * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
-        ${APOLLON_TRY.holoCape ? `{ // his cape's rainbow sheen: its hue turning with the angle it is seen at, strongest along its folds' edges
+        ${APOLLON_TRY.cape === 'holo' ? `{ // his cape's rainbow sheen: its hue turning with the angle it is seen at, strongest along its folds' edges
           vec3 hv = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
           float hf = 1.0 - abs(dot(normal, hv));
           vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (hf * ${HOLO.bands.toFixed(2)} + dot(vMarble, vec3(0.6, 1.4, 0.8)) + vec3(0.0, 0.33, 0.67)));
+          rainbow = mix(rainbow, teamColor * 1.3, ${HOLO.own.toFixed(2)}); // its hues held near his own colour: on a red cape the full rainbow went pink and yellow
           totalEmissiveRadiance += rainbow * teamMask * (0.15 + 0.85 * hf * hf) * ${HOLO.strength.toFixed(2)};
         }` : ''}
-      }`);
+        ${CLOTH ? `{ // his cape as cloth, in his model's own space so its threads hold as he moves
+          vec3 cv = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float facing = abs(dot(normal, cv));
+          float across = (vMarble.x + vMarble.z) * 0.7071;
+          ${APOLLON_TRY.cape === 'toile' ? `// warp over weft, gone where a thread is finer than a pixel; a slub running down it here and there
+          float fine = 1.0 - smoothstep(0.5, 1.5, fwidth(vMarble.y * 900.0));
+          float weave = sin(vMarble.y * 900.0) * sin(across * 900.0) * fine;
+          float slub = vatNoise(vec3(across * 260.0, vMarble.y * 30.0, 3.0)) - 0.5;
+          diffuseColor.rgb *= 1.0 + teamMask * (0.16 * weave + 0.14 * slub - 0.06);` : ''}
+          ${APOLLON_TRY.cape === 'satin' ? `// smooth: light where it faces the eye, deep where it turns away, a fine twill across it
+          float fine = 1.0 - smoothstep(0.5, 1.5, fwidth((vMarble.y + across) * 1300.0));
+          float twill = sin((vMarble.y + across) * 1300.0) * fine;
+          diffuseColor.rgb *= 1.0 + teamMask * (mix(-0.34, 0.12, facing * facing) + 0.05 * twill);
+          totalEmissiveRadiance += (teamColor * 0.5 + 0.5) * teamMask * 0.2 * pow(facing, 5.0);` : ''}
+          ${APOLLON_TRY.cape === 'velours' ? `// its pile: deep where it faces the eye, a soft light along its folds' edges
+          float pile = vatNoise(vMarble * 420.0) - 0.5;
+          diffuseColor.rgb *= 1.0 + teamMask * (mix(0.05, -0.42, pow(facing, 1.5)) + 0.08 * pile);
+          totalEmissiveRadiance += (teamColor * 0.6 + 0.3) * teamMask * 0.45 * pow(1.0 - facing, 2.5);` : ''}
+        }` : ''}
+      }`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      ${CLOTH ? `material.clearcoat *= 1.0 - teamMask;${APOLLON_TRY.cape === 'velours' ? '' : '\n      material.sheenColor *= 1.0 - teamMask;'}` : ''}`);
   };
   const veinKey = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}${Object.values(APOLLON_TRY).map(Number).join('')}`;
+  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}${APOLLON_TRY.cape}${+APOLLON_TRY.teamLaurel}`;
   godToon(m);
   if (MARBLE_LOOK.polish || MARBLE_LOOK.sss) {
     const toon = m.onBeforeCompile;
