@@ -714,7 +714,6 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 /* ---------------------------------------------------------------- nouveautés (src/game/news.ts) */
 
 .menu.news h2 { margin: 0; font: 600 44px/1 var(--title); letter-spacing: 0.1em; color: #ffd58a; text-transform: uppercase; filter: drop-shadow(0 4px 10px #000); }
-.menu.news .news-intro { max-width: min(440px, calc(100 * var(--vw) - 32px)); font: 15px/1.45 var(--ui); color: #e6dcc6; text-align: center; }
 .menu.news .news-list {
   box-sizing: border-box; width: min(560px, calc(100 * var(--vw) - 24px)); max-height: calc(100vh / var(--ui-scale, 1) - 170px); max-height: calc(100dvh / var(--ui-scale, 1) - 170px); overflow-y: auto; /* the menu is zoomed by the interface size */
   padding: 4px 16px 10px; font: 14px/1.45 var(--ui); color: #e6dcc6; text-align: left;
