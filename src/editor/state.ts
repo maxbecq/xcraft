@@ -5,6 +5,7 @@
  */
 import type { Dir } from '../map';
 import { LOOKS } from '../data';
+import { TEAM_COLORS } from '../access';
 import { MAPS } from '../maps';
 import { fromGameFile, type MapFile2 } from './format2';
 import type { Triggers } from '../sim/triggers';
@@ -116,6 +117,9 @@ export interface Actions {
 export const act = {} as Actions;
 
 /** Starts in a fixed order (top to bottom, then left to right): « Départ 1 » is the first. */
+/** A player's colour; players 7 and 8 take 1 and 2's until the palettes have eight (shortcut: the game has six, access.ts). */
+export const seatColor = (i: number) => TEAM_COLORS[i % TEAM_COLORS.length];
+
 export function startNumbers(f: MapFile2): number[] {
   const order = f.players.map((p, i) => [p.start[1], p.start[0], i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((a) => a[2]);
   const num: number[] = [];

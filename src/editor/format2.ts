@@ -63,7 +63,7 @@ export interface Player2 {
   energy: number;
   /** Units, buildings and research this player may not have (DEFS ids). */
   forbid: string[];
-  /** The team the map puts this player in (0 to 3); none: picked in the game's menu. */
+  /** The team the map puts this player in (0 to 7); none: picked in the game's menu. */
   team?: number;
 }
 
@@ -86,6 +86,28 @@ export function turnDir(d: Dir, q: number): Dir {
 /** The quarter turns a symmetry copies a stroke to. */
 export function turnsOfSymmetry(s: Symmetry): number[] {
   return s === 'rot90' ? [0, 1, 2, 3] : s === 'rot180' ? [0, 2] : [0];
+}
+
+/** Most players a map takes (a 4 v 4). */
+export const MAX_PLAYERS = 8;
+
+/** The parts the game file has (no symmetry: exported as 180°, two parts). */
+export const partsOf = (s: Symmetry) => (s === 'rot90' ? 4 : 2);
+
+/**
+ * Where player i starts, as the game seats it (maps.ts placeOf): the part (a quarter turn, in CORNERS order) and which
+ * of the part's starts. The parts fill first: on two parts, players 1, 3, 5… are in the first half (a 3 v 3).
+ */
+export function seatPlace(s: Symmetry, i: number): { turn: number; k: number } {
+  const turns = CORNERS.filter((q) => turnsOfSymmetry(s === 'rot90' ? 'rot90' : 'rot180').includes(q));
+  return { turn: turns[i % turns.length], k: Math.floor(i / turns.length) };
+}
+
+/** Player i's start as the symmetry puts it: the same start of the first part (a player's own when i < parts), turned. */
+export function symmetricStart(f: Pick<MapFile2, 'symmetry' | 'size' | 'players'>, i: number): [number, number] {
+  const { turn, k } = seatPlace(f.symmetry, i);
+  const [x, y] = f.players[k * partsOf(f.symmetry)].start;
+  return rotateFootprint(f.size, x, y, 4, turn);
 }
 
 /** The step-0 tiles of a ramp (those touching the higher ground). */
@@ -153,8 +175,8 @@ export function toGameMap(f: MapFile2): GameMap {
   const starts = f.players.map((p) => p.start);
   const nearest = (b: [number, number]) => starts.reduce((a, s, i) => (dist(b, s) < dist(b, starts[a]) ? i : a), 0);
   map.sites = [
-    ...f.players.map((p, i) => ({ hq: p.start, turn: CORNERS[i], start: true, k: 0 })),
-    ...f.bases.map((b) => ({ hq: b, turn: CORNERS[nearest(b)], start: false, k: 0 })),
+    ...f.players.map((p, i) => ({ hq: p.start, ...seatPlace(f.symmetry, i), start: true })),
+    ...f.bases.map((b) => ({ hq: b, turn: seatPlace(f.symmetry, nearest(b)).turn, start: false, k: 0 })),
   ];
   return map;
 }
@@ -191,6 +213,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     }
   }
   const turns = turnsOf(def, players);
+  const symmetry = turns.length === 4 ? 'rot90' : 'rot180';
   const key = new Set<string>();
   const once = (list: [number, number][]) => list.filter(([x, y]) => !key.has(`${x},${y}`) && !!key.add(`${x},${y}`));
   const minerals = once(turns.flatMap((q) => def.bases.flatMap((b) => b.minerals.map(([x, y]) => rotateTile(n, x, y, q)))));
@@ -203,7 +226,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
   });
   return {
     format: 2, id: def.id, name: def.name, description: def.description, size: n, biome,
-    symmetry: turns.length === 4 ? 'rot90' : 'rot180',
+    symmetry,
     tiles, ramps, minerals, wells,
     bases: sites.filter((s) => !seats.includes(s.hq)).map((s) => s.hq),
     players: seats.map((start, i) => {
@@ -212,7 +235,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     }),
     decor: [], units: (def.units ?? []).filter((u) => u.owner < players).map((u) => ({ ...u, at: [...u.at] as [number, number] })),
     // What the editor wrote and the game took: its counts (when not all its symmetry allows), its triggers.
-    ...(def.players.join() !== (turns.length === 4 ? [2, 3, 4] : [2]).join() ? { counts: [...def.players] } : {}),
+    ...(def.players.join() !== gameCounts({ symmetry, players: seats }).join() ? { counts: [...def.players] } : {}),
     ...(def.triggers ? { triggers: structuredClone(def.triggers) } : {}),
   };
 }
@@ -222,7 +245,7 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
  * Throws a message in French on anything wrong.
  */
 const badCounts = (): never => {
-  throw new Error('« counts » : des nombres de joueurs parmi 2, 3 et 4.');
+  throw new Error(`« counts » : des nombres de joueurs de 2 à ${MAX_PLAYERS}.`);
 };
 
 /** A map's scenery without the pieces the game no longer has (car hulks, scrap, barrels, tyres: 2026-11-29): left out
@@ -255,8 +278,8 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     throw new Error(`« tiles » : ${size} lignes de ${size} caractères parmi 0, 1, 2, x.`);
   }
   const ramps = list<Ramp2>(f.ramps, (r) => pt(r?.at) && DIRS.includes(r.up) && Number.isInteger(r.width) && r.width >= 1 && r.width <= 12 && [0, 1].includes(r.level), 'ramps');
-  const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && p.forbid.every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team <= 3)), 'players');
-  if (players.length < 1 || players.length > 4) throw new Error('De 1 à 4 joueurs.');
+  const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && p.forbid.every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)), 'players');
+  if (players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`De 1 à ${MAX_PLAYERS} joueurs.`);
   return {
     format: 2,
     id: typeof f.id === 'string' && /^[a-z0-9-]{1,40}$/.test(f.id) ? f.id : 'carte-importee',
@@ -274,21 +297,26 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     decor: knownDecor(list<MapFile2['decor'][number]>(f.decor, (d) => typeof d?.type === 'string' && pt(d.at) && (d.yaw === undefined || (typeof d.yaw === 'number' && Number.isFinite(d.yaw) && Math.abs(d.yaw) <= 7)), 'decor')),
     units: list<MapFile2['units'][number]>(f.units, (u) => known(u?.type, ['unit', 'building']) && Number.isInteger(u.owner) && u.owner >= -1 && u.owner < players.length && pt(u.at), 'units'),
     ...(f.triggers === undefined ? {} : { triggers: readTriggers(f.triggers, size, players.length) }),
-    ...(f.counts === undefined ? {} : { counts: Array.isArray(f.counts) && f.counts.length >= 1 && f.counts.length <= 3 && f.counts.every((c) => [2, 3, 4].includes(c)) ? [...new Set(f.counts)] : badCounts() }),
+    ...(f.counts === undefined ? {} : { counts: Array.isArray(f.counts) && f.counts.length >= 1 && f.counts.length < MAX_PLAYERS && f.counts.every((c) => Number.isInteger(c) && c >= 2 && c <= MAX_PLAYERS) ? [...new Set(f.counts)] : badCounts() }),
   };
 }
 
+/** The seats the game file made from `f` has: its parts × the starts in each (a part has as many as its fullest needs). */
+export const gameSeats = (f: Pick<MapFile2, 'symmetry'> & { players: unknown[] }) => partsOf(f.symmetry) * Math.ceil(Math.max(1, f.players.length) / partsOf(f.symmetry));
+
 /**
- * The players counts the game file made from `f` offers: those its symmetry allows (four parts: 2 to 4; else 2), or
- * the ones the map keeps (`counts`), say 4 only for a 2 v 2 scenario.
+ * The players counts the game file made from `f` offers: the ones the map keeps (`counts`), say 4 only for a 2 v 2
+ * scenario; else 2 up to its seats when they are 4 at most (a duel map, a four-corner map), its seats alone beyond
+ * (a 3 v 3, a 4 v 4: each count is built and checked, and a team map is not played lopsided).
  */
-export function gameCounts(f: Pick<MapFile2, 'symmetry' | 'counts'>): number[] {
-  const all = f.symmetry === 'rot90' ? [2, 3, 4] : [2];
+export function gameCounts(f: Pick<MapFile2, 'symmetry' | 'counts'> & { players: unknown[] }): number[] {
+  const most = gameSeats(f);
+  const all = Array.from({ length: most - 1 }, (_, i) => i + 2);
   const kept = (f.counts ?? []).filter((n) => all.includes(n)).sort((a, b) => a - b);
-  return kept.length ? [...new Set(kept)] : all;
+  return kept.length ? [...new Set(kept)] : most <= 4 ? all : [most];
 }
 /** The most players the game file made from `f` takes. */
-export const gamePlayers = (f: Pick<MapFile2, 'symmetry' | 'counts'>) => Math.max(...gameCounts(f));
+export const gamePlayers = (f: Pick<MapFile2, 'symmetry' | 'counts'> & { players: unknown[] }) => Math.max(...gameCounts(f));
 
 /** The game format bounds the game checks (mapcheck.ts). */
 const MAX_SHAPES = 300;
@@ -356,11 +384,13 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   if (terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${terrain.length} formes (${MAX_SHAPES} au plus).`);
   if (lopsided && f.symmetry !== 'none') notes.push('Relief ou rampes pas tout à fait symétriques : la part du joueur 1 fait foi.');
 
-  // Bases: player 1's start, then one free base of each turned group (other seats' starts come from turning the first).
-  const start = f.players[0].start;
-  const starts = footOrbit(start, 4);
+  // Bases: the first part's starts (players 1, 1 + parts…: maps.ts placeOf), then one free base of each turned group
+  // (the other seats' starts come from turning the first part's).
+  const parts = partsOf(f.symmetry);
+  const own = Array.from({ length: Math.ceil(f.players.length / parts) }, (_, k) => f.players[k * parts].start);
+  const starts = own.flatMap((s) => footOrbit(s, 4));
   f.players.forEach((p, i) => {
-    if (i && turns.includes(CORNERS[i]) && !same(p.start, rotateFootprint(n, start[0], start[1], 4, CORNERS[i]))) notes.push(`Départ du joueur ${i + 1} : placé par symétrie depuis celui du joueur 1.`);
+    if (i % parts && !same(p.start, symmetricStart(f, i))) notes.push(`Départ du joueur ${i + 1} : placé par symétrie depuis celui du joueur ${(i - (i % parts)) + 1}.`);
   });
   const free: [number, number][] = [];
   for (const b of f.bases) {
@@ -368,9 +398,9 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
     if (starts.some((s) => orbit.some((o) => same(o, s))) || free.some((k) => orbit.some((o) => same(o, k)))) continue;
     free.push(first(orbit));
   }
-  const spots = [start, ...free];
+  const spots = [...own, ...free];
   if (spots.length > MAX_BASES) throw new Error(`Trop de bases pour le jeu : ${spots.length} (${MAX_BASES} au plus).`);
-  const bases = spots.map((hq, i) => ({ ...(i === 0 ? { start: true } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));
+  const bases = spots.map((hq, i) => ({ ...(i < own.length ? { start: true } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));
   // Each kept mineral and well to the nearest base with room (the game reads them all alike: the grouping only bounds a base's share).
   const centre = (hq: [number, number]) => [hq[0] + 2, hq[1] + 2];
   const give = (p: [number, number], list: 'minerals' | 'wells', max: number, what: string) => {
@@ -414,7 +444,6 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
     if (!slot) notes.push(`QG en ${b.hq[0]}, ${b.hq[1]} : décalé d'une tuile par le jeu.`);
     return { ...b, hq: slot ?? slots[0] };
   });
-  if (f.players.length > 1 && symmetry === 'rot180' && f.players.length > 2) notes.push('Symétrie 2 parts : la carte se joue à 2.');
   // Per seat: the race imposed, the starting resources and what is forbidden, when not the game's defaults.
   const seats = f.players.map((p) => ({
     ...(p.race ? { race: p.race } : {}),

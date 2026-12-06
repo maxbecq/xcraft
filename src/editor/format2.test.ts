@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { rotateFootprint, rotateTile } from '../map';
 import { checkMap, MAP_MAX_CHARS, parseMap as parseMap1, parseMap as parseMapText } from '../mapcheck';
-import { addMap, buildMap, CORNERS, type MapFile, MAPS, removeMap, turnsOf } from '../maps';
+import { addMap, buildMap, CORNERS, type MapFile, MAPS, placeOf, removeMap, turnsOf } from '../maps';
 import { createMatch } from '../sim/setup';
-import { blankMap, DECOR, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { blankMap, DECOR, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
 import { TEST_THUMB } from '../testthumb';
 
 /** The export as the editor makes it: the game file, its picture drawn in (a stand-in here: no canvas in the tests). */
@@ -211,12 +211,80 @@ describe('format 2 : équipes', () => {
     expect(exported(free).map.seats).toBeUndefined();
   });
 
-  it('refuse une équipe hors de 0 à 3 dans un fichier de l\'éditeur', () => {
+  it('refuse une équipe hors de 0 à 7 dans un fichier de l\'éditeur', () => {
     const f = JSON.parse(JSON.stringify(fromGameFile(MAPS.origine, MAPS.origine.biome, 2)));
-    f.players[0].team = 4;
+    f.players[0].team = 8;
     expect(() => parseMap(f)).toThrow(/players/);
     f.players[0].team = 2;
     expect(parseMap(f).players[0].team).toBe(2);
+  });
+});
+
+describe('format 2 : 3 contre 3 et 4 contre 4', () => {
+  /** A blank map with `n` players: the first part's starts given, the others turned as the editor turns them. */
+  const team = (n: number, symmetry: MapFile2['symmetry'], own: [number, number][]): MapFile2 => {
+    const f = { ...blankMap(128), symmetry };
+    f.players = [];
+    for (let i = 0; i < n; i++) {
+      const k = Math.floor(i / (symmetry === 'rot90' ? 4 : 2));
+      f.players.push({ ...blankMap(128).players[0], start: seatPlace(symmetry, i).turn === 0 ? own[k] : symmetricStart(f, i) });
+    }
+    return f;
+  };
+
+  it('place les joueurs comme le jeu (placeOf), jusqu\'à 8', () => {
+    for (const symmetry of ['rot180', 'rot90'] as const) {
+      for (let i = 0; i < 8; i++) expect(seatPlace(symmetry, i)).toEqual(placeOf({ ...MAPS.origine, symmetry }, 8, i));
+    }
+  });
+
+  it('propose 2 à 4 joueurs jusqu\'à 4 places, sinon son nombre de places, ou ce que la carte garde', () => {
+    expect(gameCounts({ symmetry: 'rot180', players: [1, 2] })).toEqual([2]);
+    expect(gameCounts({ symmetry: 'rot90', players: [1, 2] })).toEqual([2, 3, 4]);
+    expect(gameCounts({ symmetry: 'rot180', players: [1, 2, 3, 4] })).toEqual([2, 3, 4]);
+    expect(gameCounts({ symmetry: 'rot180', players: Array(6) })).toEqual([6]);
+    expect(gameCounts({ symmetry: 'rot180', players: Array(5) })).toEqual([6]);
+    expect(gameCounts({ symmetry: 'rot90', players: Array(8) })).toEqual([8]);
+    expect(gameCounts({ symmetry: 'rot180', players: Array(6), counts: [4, 6] })).toEqual([4, 6]);
+  });
+
+  it('rouvre le Grand Sanctuaire (3 contre 3) avec ses six départs à leur place', () => {
+    const def = MAPS['sanctuaire-six'];
+    const f = fromGameFile(def);
+    expect(f.players).toHaveLength(6);
+    expect(f.symmetry).toBe('rot180');
+    expect(f.counts).toBeUndefined();
+    expect(parseMap(JSON.parse(JSON.stringify(f))).players).toHaveLength(6);
+    // Each seat starts where it starts in the game. (Its export stops on its relief, 557 rectangles for 300 shapes:
+    // a bound of the export's relief, not of its seats.)
+    const game = buildMap(def, 6).sites!;
+    const seat = (i: number) => game.find((s) => s.start && s.turn === placeOf(def, 6, i).turn && s.k === placeOf(def, 6, i).k)!.hq.join();
+    expect(f.players.map((p) => p.start.join())).toEqual(Array.from({ length: 6 }, (_, i) => seat(i)));
+    expect(f.players.every((p, i) => i % 2 === 0 || p.start.join() === symmetricStart(f, i).join())).toBe(true);
+  }, 60_000);
+
+  it('exporte un 4 contre 4 sur deux parts et un 8 joueurs sur quatre parts', () => {
+    const halves = team(8, 'rot180', [[8, 8], [8, 24], [24, 8], [24, 24]]);
+    const two = exported(halves).map;
+    expect(two.players).toEqual([8]);
+    expect(two.bases.filter((b) => b.start)).toHaveLength(4);
+    expect(typeof checkMap(two)).toBe('object');
+    const corners = team(8, 'rot90', [[8, 8], [8, 30]]);
+    const four = exported(corners).map;
+    expect(four.players).toEqual([8]);
+    expect(four.bases.filter((b) => b.start)).toHaveLength(2);
+    expect(typeof checkMap(four)).toBe('object');
+    // Round trip: the same starts, seat by seat.
+    expect(fromGameFile(four).players.map((p) => p.start.join())).toEqual(corners.players.map((p) => p.start.join()));
+    expect(toGameMap(corners).sites!.filter((s) => s.start).map((s) => [s.turn, s.k])).toEqual(corners.players.map((_, i) => [seatPlace('rot90', i).turn, seatPlace('rot90', i).k]));
+  });
+
+  it('prend 8 joueurs et des équipes de 0 à 7 dans un fichier de l\'éditeur, pas 9', () => {
+    const f = JSON.parse(JSON.stringify(team(8, 'rot180', [[8, 8], [8, 24], [24, 8], [24, 24]])));
+    f.players.forEach((p: { team?: number }, i: number) => (p.team = i % 2 ? 7 : 0));
+    expect(parseMap(f).players).toHaveLength(8);
+    f.players.push(f.players[0]);
+    expect(() => parseMap(f)).toThrow(/De 1 à 8 joueurs/);
   });
 });
 

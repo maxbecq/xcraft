@@ -12,7 +12,7 @@ import { drawMapThumb } from '../mappicker';
 import { encodeSeats, type Seat } from '../game/seats';
 import { addMap, isImported, MAX_IMPORTED } from '../maps';
 import { unplayable } from '../mapplay';
-import { fromGameFile, gameText, MAX_SIZE, parseMap, type Symmetry, blankMap, toGameFile } from './format2';
+import { fromGameFile, gameText, MAX_PLAYERS, MAX_SIZE, parseMap, type Symmetry, blankMap, toGameFile } from './format2';
 import { act, changed, ed, onChanged, type Tool, TOOL_HELP, TOOL_NAMES } from './state';
 import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel, setPlayers } from './panels';
 import { dialog, keysHelp, mapProperties, playability, teamsWindow, techTree } from './windows';
@@ -255,7 +255,7 @@ function menus(): [string, Item[]][] {
       { label: 'Vérifier la jouabilité', key: '⇧⌘V', run: () => playability(fullCheck) },
     ]],
     ['Joueurs', [
-      { label: 'Nombre de joueurs', sub: () => [1, 2, 3, 4].map((n) => ({ label: String(n), on: () => ed.f.players.length === n, run: () => setPlayers(n) })) },
+      { label: 'Nombre de joueurs', sub: () => Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1).map((n) => ({ label: String(n), on: () => ed.f.players.length === n, run: () => setPlayers(n) })) },
       { label: 'Arbre technologique…', key: '⌘K', run: () => techTree(ed.seat) },
       { label: 'Équipes et victoire…', run: teamsWindow },
     ]],
