@@ -1,10 +1,12 @@
 import {
-  AdditiveBlending, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
+  AdditiveBlending, Box3, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
 import { fogMaterial } from '../terrain';
 import { Batch, glow, rng } from './biome';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { YAW } from '../camera';
 import { fbm, picture } from './textures';
 
@@ -121,6 +123,8 @@ export class Sanctuary {
     let big = 0;
     /** Work for the buildings that needs the scatter's trees and rocks, done once those are made. */
     const later: (() => void)[] = [];
+    /** The pyramids to place once their model is loaded: centre x, ground height, centre z, half its footprint. */
+    const pyramids: [number, number, number, number][] = [];
     /** Round basins' water: centre, height, radius. */
     const rounds: [number, number, number, number][] = [];
     const off = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || walked[y * W + x] || chasm(x, y) || ramp(x, y);
@@ -470,27 +474,15 @@ export class Sanctuary {
     }
 
     /**
-     * A stepped pyramid: three or four terraces, each of three courses of big blocks stepping in (its uv in world units, so
-     * the blocks keep their size), a steep stair of tall steps up its front, a shrine on top; a corner fallen.
+     * A stepped pyramid: the model made with Rodin from a Codex picture (public/models/sanctuaire-pyramide.glb, placed
+     * once loaded, its stair to the front, +z), braziers and statues at its stair's foot, a corner's blocks fallen.
      */
     function pyramid(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
       const y0 = h(cx, cz);
-      const tiers = r >= 4 ? 4 : 3;
-      let [half, y] = [r * 0.92, y0];
-      for (let i = 0; i < tiers; i++) {
-        for (let k = 0; k < 3; k++) {
-          const hw = half - k * 0.2;
-          b.add(bigBlocks(hw * 2, 0.46, hw * 2), stones[(i + k) % 3], cx, y + 0.23, cz);
-          y += 0.46;
-        }
-        b.add(bigBlocks((half - 0.5) * 2, 0.1, (half - 0.5) * 2), darkStone, cx, y + 0.05, cz);
-        y += 0.1;
-        half = Math.max(1.3, half - r / (tiers + 1.2));
-      }
-      stair(cx, cz + r + 0.1, cz + half * 0.85, y0, y - y0, 1.4, 0.42);
-      shrine(cx, cz - 0.2, y, Math.min(half * 0.85, 1.6));
+      pyramids.push([cx, y0, cz, r]);
+      // the draws the drawn pyramid made (its shrine's walls), kept so the scenery after it stays where it was
+      for (let n = 0; n < 5; n++) rand();
       fires.push([cx - 2.2, cz + r - 0.3], [cx + 2.2, cz + r - 0.3]);
-      fires.push([cx - 1.25, cz + half * 0.85 + 0.2, y], [cx + 1.25, cz + half * 0.85 + 0.2, y]);
       statue(cx - 1.6, cz + r + 0.5, 0.6);
       statue(cx + 1.6, cz + r + 0.5, 0.6);
       for (let n = 0; n < 6; n++) b.add(bigBlocks(0.5, 0.35, 0.4), stones[Math.floor(rand() * 3)], cx + r * 0.8 + rand() * 0.8, y0 + 0.18, cz - r * 0.8 + rand() * 0.8, rand() * 6, rand() * 0.5, rand() * 0.5);
@@ -1027,6 +1019,28 @@ export class Sanctuary {
     this.root.traverse((o) => {
       if (o instanceof Mesh) fogMaterial(o.material as Material, fog, map);
     });
+
+    if (pyramids.length) {
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`${import.meta.env.BASE_URL}models/sanctuaire-pyramide.glb`).then((gltf) => {
+        const model = gltf.scene;
+        const box = new Box3().setFromObject(model);
+        const size = box.getSize(new Vector3());
+        model.traverse((o) => {
+          if (!(o instanceof Mesh)) return;
+          Object.assign(o, { castShadow: true, receiveShadow: true });
+          o.userData.noPick = true;
+          fogMaterial(o.material as Material, fog, map);
+        });
+        for (const [x, y, z, r] of pyramids) {
+          const s = (r * 2 * 0.95) / Math.max(size.x, size.z);
+          const one = model.clone();
+          one.scale.setScalar(s);
+          one.position.set(x - ((box.min.x + box.max.x) / 2) * s, y - box.min.y * s - 0.05, z - ((box.min.z + box.max.z) / 2) * s);
+          one.userData.noPick = true;
+          this.root.add(one);
+        }
+      }).catch(() => {}); // no model, no pyramid: the rest of the scenery stands
+    }
   }
 
   /** Flames flicker, light pools breathe, the mist drifts. */
