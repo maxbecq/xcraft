@@ -40,6 +40,11 @@ describe('colour-blind palettes', () => {
         expect(closest(colors, CVD.normal)).toBeGreaterThan(30);
       });
 
+  it('gives six team colours, one a seat, the standard ones told apart with normal sight', () => {
+    for (const id of Object.keys(PALETTES) as PaletteId[]) expect(PALETTES[id].team).toHaveLength(6);
+    expect(closest(PALETTES.standard.team, CVD.normal)).toBeGreaterThan(30);
+  });
+
   it('the standard palette is the one they replace: red and green merge for a deuteranope', () => {
     expect(closest(PALETTES.standard.team, CVD.deuteranopie)).toBeLessThan(5);
   });
