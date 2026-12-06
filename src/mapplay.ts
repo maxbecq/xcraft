@@ -12,7 +12,8 @@ import type { Entity, World } from './sim/world';
  */
 export function unplayable(def: MapFile): string | null {
   try {
-    for (const players of def.players) {
+    // Every count up to its most, not only those it lists: a closed seat is never filled (config.ts seatsForMap).
+    for (let players = 2; players <= Math.max(...def.players); players++) {
       const why = check(def, players) ?? starts(def, players);
       if (why) return `À ${players} joueurs : ${why}`;
     }
