@@ -13,7 +13,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Buds, Chips, GroundFx, Owls, Shafts } from './godfx';
+import { Buds, Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -356,6 +356,7 @@ export class Effects {
   /** Transfusion: roots of light on the ground from Gaïa to the god she feeds, with their age (s). */
   private veins: { from: Vector3; to: Vector3; age: number; seed: number }[] = [];
   private readonly buds: Buds;
+  private readonly crests: Crests;
   /** Gaïa hidden until her bud opens: seconds left, by id. */
   private readonly inBud = new Map<number, number>();
   private readonly owls: Owls;
@@ -468,6 +469,7 @@ export class Effects {
     this.chips = new Chips(scene);
     this.owls = new Owls(scene);
     this.buds = new Buds(scene);
+    this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
@@ -1293,16 +1295,13 @@ export class Effects {
           this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffffff : 0x9ccfff, head.clone().addScaledVector(out, 0.45 * r), out.multiplyScalar(1.2).setY(0.8 + Math.random()), 0.18 + Math.random() * 0.12, 0.06 * r, 0, 1, 5, true);
         }
       }
-      // Cri de guerre (the user 06/12, on its mock-up A: « on prend ça. Le cercle de limite d'effet n'est pas utile »):
-      // a red fire under each one it stirs, beating like a heart, small flames licking up off it.
+      // Cri de guerre (the user 06/12, on run 2: « j'avais plutôt validé la crinière rouge au dessus des unités »): a
+      // helmet's red crest standing over the head of each one it stirs, swaying a little; no light on the ground.
       if (e.war > 0) {
-        const beat = 1 + 0.22 * Math.max(0, Math.sin(t * 7.5 + seed)) ** 3;
-        const k = Math.min(1, e.war / TICK_RATE);
-        this.hold(this.tex.glow, 0xff2a14, foot.clone().setY(foot.y + 0.08), (Math.min(r, 0.7) * 2 + 0.7) * beat, 0.55 * k, dt, true);
-        this.hold(this.tex.glow, 0xff8a30, foot.clone().setY(foot.y + 0.1), (Math.min(r, 0.7) + 0.3) * beat, 0.4 * k, dt, true);
-        if (chance(9)) this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xff5a20 : 0xffa040, onBody(Math.random() * 6.28, 0.02, 0.1), new Vector3(0, 0.9 + Math.random() * 0.6, 0), 0.5, 0.14, 0.02, 0.9, 0, true);
+        const k = MathUtils.smoothstep(Math.min(1, e.war / TICK_RATE, (ticks(BALANCE.abilities.cridegueurre.duration) - e.war) / (0.4 * TICK_RATE) + 0.2), 0, 1);
+        const head = (this.top(e.id) ?? foot.y + tall) + 0.08 + 0.03 * Math.sin(t * 3 + seed);
+        this.crests.put(new Vector3(x, head, z), (0.26 + Math.min(r, 0.9) * 0.28) * k, 0.6 + 0.12 * Math.sin(t * 2.2 + seed));
       }
-      // Soumission: a pink crown of motes over its head.
       // Soumission (the user 06/12: « tourbillon perpétuel autour de l'unité », his clip soumission-tourbillon): a
       // level disc of mist round the body (not leaning, the user on run 2), white arcs turning on it without end, bright heads and thinning tails.
       if (e.charm > 0) this.groundFx.put(e, 'vortex', foot.clone().setY(foot.y + tall * 0.45), r * 2 + 1.5, 0xe0a8ff, 0, Math.min(1, e.charm / TICK_RATE));
@@ -2872,6 +2871,7 @@ export class Effects {
     this.chips.step(dt);
     this.owls.step(dt);
     this.buds.step(dt);
+    this.crests.step();
     this.courroux = Math.max(0, this.courroux - dt);
     for (const [id, left] of CASTING) left > dt ? CASTING.set(id, left - dt) : CASTING.delete(id);
     this.whiteHot = Math.max(0, this.whiteHot - dt * 1.1);

@@ -275,6 +275,7 @@ const CM = new Matrix4();
 const CQ = new Quaternion();
 const CS = new Vector3();
 const CC = new Color();
+const UP = new Vector3(0, 1, 0);
 
 /**
  * Grains of matter thrown about: clods of earth, leaves, petals, feathers, ash. Small flat irregular chips lit by the
@@ -477,5 +478,55 @@ export class Buds {
       for (const s of b.sepals) s.rotation.x = 0.1 + 1.35 * MathUtils.smoothstep(b.age, 0.3, 0.8);
       for (const p of b.petals) p.rotation.x = 0.06 + 1.15 * MathUtils.smoothstep(b.age, 0.45, 1.1);
     }
+  }
+}
+
+/** A helmet's crest seen from the side: a fan of bristles standing on a short base, in the XY plane, its foot at the origin. */
+function crest(): BufferGeometry {
+  const pts: number[] = [], idx: number[] = [];
+  const n = 14;
+  for (let i = 0; i <= n; i++) {
+    const a = Math.PI * (0.04 + 0.92 * (i / n));
+    const out = i % 2 ? 1 : 0.86; // bristles: the rim toothed
+    pts.push(-Math.cos(a) * 0.32, Math.sin(a) * 0.32 + 0.05, 0, -Math.cos(a) * out, Math.sin(a) * out + 0.05, 0);
+    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 3, i * 2, i * 2 + 3, i * 2 + 2);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pts, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+const MAX_CRESTS = 400;
+
+/**
+ * The red crests of the Cri de guerre (the user 06/12, on run 2: « j'avais plutôt validé la crinière rouge au dessus
+ * des unités »): a helmet's red plume standing over the head of each unit it stirs, lit by the scene, no glow, set
+ * afresh each frame; one instanced mesh for all.
+ */
+export class Crests {
+  private readonly mesh = new InstancedMesh(crest(), new MeshStandardMaterial({ color: 0xb01414, roughness: 0.6, emissive: 0x3a0606, side: DoubleSide }), MAX_CRESTS);
+  private n = 0;
+
+  constructor(ground: Scene) {
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = true;
+    this.mesh.userData.noPick = true;
+    ground.add(this.mesh);
+  }
+
+  /** One crest this frame: its foot at `at` (over a head), `size` its length, turned `yaw`. */
+  put(at: Vector3, size: number, yaw: number): void {
+    if (this.n >= MAX_CRESTS) return;
+    this.mesh.setMatrixAt(this.n++, CM.compose(at, CQ.setFromAxisAngle(UP, yaw), CS.setScalar(size)));
+  }
+
+  /** Draws this frame's crests, and starts the next frame's count. */
+  step(): void {
+    this.mesh.count = this.n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.n = 0;
   }
 }
