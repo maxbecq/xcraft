@@ -162,6 +162,12 @@ export interface RigSpec {
    * ground; only the body above the waist breathes and leans into its way.
    */
   rooted?: boolean;
+  /**
+   * The marked cloth (`_cape`, tools/meshy/thor-capemask.py) on a chain of three bones down the back, from where it
+   * leaves the shoulders to its hem: it floats, a slow wave running down it, and flies back as the walker goes
+   * (Thor, the user, 06/12: « une cape qui flotte »).
+   */
+  flutter?: boolean;
 }
 
 /**
@@ -181,7 +187,7 @@ export const RIGS: Record<string, RigSpec> = {
   // knees as the B3's, the robe's hem as low.
   thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.4, 2.95, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.85, 2.18, 0.14], grasp: [-0.62, 2.55, -0.25], armBack: -0.25, pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
     hands: [[1, -0.83, 2.18, 0.05, 0.22], [1, -0.73, 2.36, -0.1, 0.18], [0, 0.9, 1.8, -0.03, 0.2]],
-    fore: { arm: 0, elbow: [0.85, 2.5, -0.25], hand: [0.9, 1.8, -0.03] }, ring: true, heavy: true },
+    fore: { arm: 0, elbow: [0.85, 2.5, -0.25], hand: [0.9, 1.8, -0.03] }, ring: true, heavy: true, flutter: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   // Apollon v2 (Meshy t2.5 + meshy-7 4K, apollon-face-v3.png, 04/12): shoulders at 2.62, arms beyond |x| 0.42 in an
   // A pose, brought down along his body (armsDown) and bent at the elbows; each arm whole to its fingertips (limb), the
@@ -307,6 +313,8 @@ export interface Rig {
   paws?: Object3D[];
   /** A glide flyer's wingbeat: its phase, amplitude and pace, its burst on setting off, and whether it was moving. */
   flap?: { ph: number; amp: number; rate: number; boost: number; was: boolean };
+  /** The cape's chain (RigSpec.flutter), shoulders to hem. */
+  capes?: Object3D[];
 }
 
 /**
@@ -401,7 +409,14 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const grip = spec.grip && arms[held] ? node('grip', grasp ?? elbows[held] ?? arms[held], ...spec.grip) : undefined;
   const haft = grip ? node('haft', grip, ...spec.grip!) : undefined;
   const fore = spec.fore && arms[spec.fore.arm] ? node('fore', arms[spec.fore.arm], ...spec.fore.elbow) : undefined;
-  bones.push(...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
+  // The cape's chain: where the marked cloth leaves the back, a third and two thirds down, along its middle's depth.
+  const capeAt = spec.flutter ? clothSpan(scene) : undefined;
+  const capes: Object3D[] = [];
+  if (capeAt) {
+    let parent: Object3D = torso;
+    for (const f of CAPE_JOINTS) capes.push((parent = node(`cape_${capes.length}`, parent, 0, capeAt.top + (capeAt.hem - capeAt.top) * f, capeAt.z(f))));
+  }
+  bones.push(...capes, ...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -445,6 +460,20 @@ export function procRig(scene: Group, spec: RigSpec): void {
           w[index(torso)] += w[a] * c;
           w[a] *= 1 - c;
         }
+      // The cloth below the shoulders onto its chain: none at the top, all of it a fifth of the way down; each vertex
+      // on the joints above and below it, so the cape bends smoothly along its length.
+      if (c > 0 && capeAt) {
+        const s = (capeAt.top - p.y) / (capeAt.top - capeAt.hem);
+        const f = c * smooth(0.0, 0.2, s);
+        if (f > 0) {
+          for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+          let j = 0;
+          while (j < CAPE_JOINTS.length - 1 && s > CAPE_JOINTS[j + 1]) j++;
+          const u = j < CAPE_JOINTS.length - 1 ? Math.max(0, Math.min(1, (s - CAPE_JOINTS[j]) / (CAPE_JOINTS[j + 1] - CAPE_JOINTS[j]))) : 0;
+          w[index(capes[j])] += f * (1 - u);
+          if (u > 0) w[index(capes[j + 1])] += f * u;
+        }
+      }
       // The leg's weight below the knee goes to its shin, eased over a band round it.
       shins.forEach((sh, i) => {
         const f = 1 - smooth(spec.knee! - 0.1, spec.knee! + 0.1, p.y);
@@ -584,6 +613,32 @@ export function procRig(scene: Group, spec: RigSpec): void {
     o.userData.godRig = true;
   });
   scene.userData.rig = spec;
+}
+
+/** The cape chain's joints, as shares of the way from where the cloth leaves the back down to its hem. */
+const CAPE_JOINTS = [0, 0.4, 0.75];
+/** The marked cloth's (`_cape`) top and hem behind the body, and its depth along the way down (model frame). */
+function clothSpan(scene: Object3D): { top: number; hem: number; z: (f: number) => number } | undefined {
+  const pts: Vector3[] = [];
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const cape = o.geometry.getAttribute('_cape');
+    const pos = o.geometry.getAttribute('position');
+    if (!cape || !pos) return;
+    for (let i = 0; i < pos.count; i++) if (cape.getX(i) > 0.5) pts.push(new Vector3().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld));
+  });
+  const back = pts.filter((q) => q.z < 0);
+  if (back.length < 20) return undefined;
+  const ys = back.map((q) => q.y).sort((a, b) => a - b);
+  // Its top where it comes off the shoulders (the highest twentieth set aside: the clasps), its hem at the bottom.
+  const top = ys[Math.floor(ys.length * 0.95)];
+  const hem = ys[0];
+  const z = (f: number) => {
+    const y = top + (hem - top) * f;
+    const near = back.filter((q) => Math.abs(q.y - y) < (top - hem) * 0.08 && Math.abs(q.x) < 0.3);
+    return near.length ? near.reduce((s, q) => s + q.z, 0) / near.length : -0.3;
+  };
+  return { top, hem, z };
 }
 
 /** Parts the game finds by name: the Walkyrie's spear (hidden while it flies), Thor's hammer (its head found from its vertices). */
@@ -767,7 +822,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const grasp = root.getObjectByName('grig_grasp');
   const tail = root.getObjectByName('grig_tail');
   const neck = root.getObjectByName('grig_neck');
-  return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  return { spec, root, hips, torso, tail, neck, capes: all('cape'), paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 const HIPS_Q = new Quaternion();
@@ -832,7 +887,23 @@ function ground(r: Rig, lean: number[], k: number): void {
  */
 export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
   pose(r, x, z, dt, t, moving, turn, fighting);
+  if (r.capes?.length) flutter(r, dt, t);
   r.root.updateMatrixWorld(true); // out of the scene: three does not
+}
+
+/**
+ * The cape (RigSpec.flutter): a slow wave running down it at rest; walking, it flies back further the lower down, with
+ * a quicker, livelier wave and a lift on each step. Never forward of its rest, so it does not go through the legs.
+ */
+function flutter(r: Rig, dt: number, t: number): void {
+  const k = r.walk;
+  const step = Math.sin(r.phase * 2);
+  r.capes!.forEach((c, i) => {
+    const wave = Math.sin(t * (1.3 + 0.9 * k) - i * 1.1 + r.seed) * (0.035 + 0.05 * k);
+    const back = (0.03 + i * 0.015) + (0.1 + 0.07 * i) * k + step * 0.03 * k;
+    c.rotation.x += (Math.max(0, back + wave) - c.rotation.x) * Math.min(1, dt * 6);
+    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.02 + 0.02 * k);
+  });
 }
 
 function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
