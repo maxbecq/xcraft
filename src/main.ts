@@ -547,8 +547,26 @@ lostBanner.innerHTML = `<h2>Affichage perdu</h2><p>${net ? 'La partie continue :
 lostBanner.querySelector('button')!.onclick = () => location.reload();
 document.body.append(lostBanner);
 let lostTimer = 0;
+/**
+ * The page is left for another of the game (a match launched from the title screen, « Quitter », « Rejouer »): its
+ * scene is given back to the graphics chip at once, not when the browser gets round to dropping the page. On an
+ * iPhone a match loaded twice in a row (backlog 239, the user 06/12): most likely the tab killed for want of memory
+ * while the match loaded with the title screen's scene (a whole match behind the menu) still held, then loaded again
+ * by Safari. Never a match under way that the game is not leaving itself: a browser that hides the page without
+ * leaving it would lose the game.
+ */
+let released = false;
+window.addEventListener('pagehide', () => {
+  if (!ATTRACT && !page.leaving) return;
+  released = true;
+  renderer.setAnimationLoop(null);
+  renderer.forceContextLoss();
+  renderer.dispose();
+});
+// Back by the browser's « previous page », kept whole but for its picture: loaded again rather than shown black.
+window.addEventListener('pageshow', () => released && location.reload());
 renderer.domElement.addEventListener('webglcontextlost', () => {
-  if (ATTRACT) return; // the title screen: a backdrop only
+  if (ATTRACT || released) return; // the title screen: a backdrop only; a page being left: given back on purpose
   if (!net && !paused) setPaused(true);
   lostBanner.hidden = false;
   lostTimer = window.setTimeout(() => (lostBanner.querySelector('button')!.hidden = false), 3000);
