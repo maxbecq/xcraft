@@ -783,6 +783,16 @@ export class Effects {
         this.ring(p, 0xa07aff, 3, 1.4);
         this.cloud(p, 0xb89aff, 30, 3, 0.2, 2, 0.7);
         break;
+      case 'cridegueurre': { // Athéna's cry: a wave of dust thrown out from her along the ground, no ring at the reach
+        const n = Math.round(34 * this.density);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * 6.2832 + Math.random() * 0.2;
+          const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+          this.spawn(this.tex.smoke, i % 2 ? 0xc8a878 : 0xa88a60, p.clone().addScaledVector(out, 0.5), out.multiplyScalar(4.2 + Math.random() * 1.2).setY(0.25), 0.75 + Math.random() * 0.25, 0.5, 1.5, 0.8, 0, false);
+        }
+        this.spawn(this.tex.glow, 0xff5030, p.clone().setY(p.y + 0.9), new Vector3(), 0.4, 1.4, 3.6, 0.8, 0, true);
+        break;
+      }
       case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
         break;
       case 'gazeuphorisants': // a pink cloud spreading over the allies
@@ -1163,7 +1173,6 @@ export class Effects {
   private godSpells(world: World, sees: (e: Entity) => boolean, alpha: number, dt: number): void {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
-    const tick = (period: number, seed: number) => Math.floor(t / period + seed) !== Math.floor((t - dt) / period + seed);
     const U = BALANCE.rules.upgrades;
     let ice = 0;
     for (const e of world.entities.values()) {
@@ -1219,8 +1228,15 @@ export class Effects {
           this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffffff : 0x9ccfff, head.clone().addScaledVector(out, 0.45 * r), out.multiplyScalar(1.2).setY(0.8 + Math.random()), 0.18 + Math.random() * 0.12, 0.06 * r, 0, 1, 5, true);
         }
       }
-      // Cri de guerre: a red heartbeat ring at the feet.
-      if (e.war > 0 && (tick(0.8, seed) || tick(0.8, seed + 0.15))) this.ring(foot.clone().setY(foot.y + 0.08), 0xff4030, r + 0.25, 0.35);
+      // Cri de guerre (the user 06/12, on its mock-up A: « on prend ça. Le cercle de limite d'effet n'est pas utile »):
+      // a red fire under each one it stirs, beating like a heart, small flames licking up off it.
+      if (e.war > 0) {
+        const beat = 1 + 0.22 * Math.max(0, Math.sin(t * 7.5 + seed)) ** 3;
+        const k = Math.min(1, e.war / TICK_RATE);
+        this.hold(this.tex.glow, 0xff2a14, foot.clone().setY(foot.y + 0.08), (Math.min(r, 0.7) * 2 + 0.7) * beat, 0.55 * k, dt, true);
+        this.hold(this.tex.glow, 0xff8a30, foot.clone().setY(foot.y + 0.1), (Math.min(r, 0.7) + 0.3) * beat, 0.4 * k, dt, true);
+        if (chance(9)) this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xff5a20 : 0xffa040, onBody(Math.random() * 6.28, 0.02, 0.1), new Vector3(0, 0.9 + Math.random() * 0.6, 0), 0.5, 0.14, 0.02, 0.9, 0, true);
+      }
       // Soumission: a pink crown of motes over its head.
       // Soumission (the user 06/12: « tourbillon perpétuel autour de l'unité », his clip soumission-tourbillon): a
       // leaning disc of mist round the body, white arcs turning on it without end, bright heads and thinning tails.
