@@ -1676,20 +1676,23 @@ export class EntityRenderer {
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
+        const runes = !!d.uAge; // a Dieux player's rune ring (rune-ring.ts): under the mouse and on an order's target too
+        if (runes && hover && !u.hover) v.ring.userData.hoverAt = now;
         const look = ringLook(u, picked, hover, lit, now, e.def.kind === 'building');
         const coreMat = v.ring.userData.core as MeshBasicMaterial;
         const haloMat = v.ring.userData.halo as MeshBasicMaterial;
         coreMat.opacity = look.core;
         haloMat.opacity = look.halo;
         // Selected: the dial alone, one draw. Else the ring's line (and an order's target's halo) on their own.
-        dial.visible = picked;
-        d.uDial.value = look.dial;
+        dial.visible = picked || runes;
+        d.uDial.value = picked || !runes ? look.dial : 0.6 * look.core; // not picked: its runes faint, with its rings
         d.uCore.value = look.core;
         d.uHalo.value = look.halo;
         d.uCrown.value = look.crown;
-        if (d.uAge) d.uAge.value = (now - (u.since ?? now)) / 1000; // the rune ring's opening (rune-ring.ts)
-        (v.ring.userData.coreMesh as Mesh).visible = !picked && look.core > 0;
-        (v.ring.userData.haloMesh as Mesh).visible = !picked && look.halo > 0;
+        // The rune ring draws itself round from the click, the mouse coming over it, or the order striking it.
+        if (runes) d.uAge.value = (now - (picked ? u.since ?? now : hover ? (v.ring.userData.hoverAt as number) ?? now : shot ?? now)) / 1000;
+        (v.ring.userData.coreMesh as Mesh).visible = !picked && !runes && look.core > 0;
+        (v.ring.userData.haloMesh as Mesh).visible = !picked && !runes && look.halo > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
         // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to

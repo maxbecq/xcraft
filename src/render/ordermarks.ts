@@ -1,6 +1,7 @@
 import { AdditiveBlending, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Mesh, PlaneGeometry, type Scene, ShaderMaterial } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { orderColor } from '../access';
+import { RUNE_GLSL } from '../game/pose-runes';
 
 /** What an order was: each has its own mark on the ground (the user's choice of 2026-11-28, « A et B ensemble »). */
 export type OrderKind = 'move' | 'attack' | 'gather' | 'rally';
@@ -47,10 +48,26 @@ const DEFINES = { FALL: FALL.toFixed(2), REACH: REACH.toFixed(2), HEIGHT: HEIGHT
  * p: in held-mark radii; now: seconds.
  */
 const HELD_GLSL = /* glsl */ `
+${RUNE_GLSL}
 float band(float d, float w) { return smoothstep(w, w * 0.4, abs(d)); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+// A rune of the pose's circle (pose-runes.ts) standing at c, its foot towards -up, s tall, w its strokes' half-width.
+float runeMark(vec2 p, vec2 c, vec2 up, float s, float id, float w) {
+  vec2 q = p - c;
+  vec2 g = vec2(dot(q, vec2(up.y, -up.x)), dot(q, up)) / s + vec2(0.0, 0.5);
+  return band(runeGlyph(g, id), w / s) * step(abs(g.x), 0.45 + w / s) * step(-w / s, g.y) * step(g.y, 1.0 + w / s);
+}
 float heldShape(vec2 p, float w) {
   float v = band(length(p) - 0.45, w);
+  if (runes > 0.5) {
+    // A Dieux player's: three runes stand out of the ring where the chevrons were, apart from it (no bars, 06/12).
+    for (int i = 0; i < 3; i++) {
+      float a = 1.5708 + float(i) * 2.0944;
+      vec2 o = vec2(cos(a), sin(a));
+      v = max(v, runeMark(p, o * 0.72, o, 0.5, float(i) * 5.0 + 2.0, w));
+    }
+    return v;
+  }
   float a = atan(p.y, p.x) + 1.5708;
   float k = floor(a / 2.0944 + 0.5);
   vec2 q = rot(k * 2.0944) * p;
@@ -69,6 +86,7 @@ uniform vec3 color;
 uniform float now;
 uniform float land;
 uniform float keep;
+uniform float runes;
 varying vec2 vUv;
 ${HELD_GLSL}
 float chevrons(vec2 p, float n, float d) {
@@ -98,6 +116,19 @@ void main() {
       lit += exp(-dot(q, q) / (sig * sig));
     }
     lit *= mix(0.12, 0.8, f) * on;
+    if (runes > 0.5) {
+      // A Dieux player's: no arrows; a circle of runes draws itself round wide, turning, and closes onto the point.
+      float rr = mix(1.0, 0.45 * land, f);
+      float turn = fract((atan(p.y, p.x) + 3.14159) / 6.28318);
+      float drawn = smoothstep(min(1.0, s * 2.2), min(1.0, s * 2.2) - 0.05, turn) + step(0.45, s);
+      float circ = band(r - rr, 0.05) * drawn;
+      for (int i = 0; i < 3; i++) {
+        float a = 1.5708 + float(i) * 2.0944 + 1.6 * (1.0 - f);
+        vec2 o = vec2(cos(a), sin(a));
+        circ = max(circ, runeMark(p, o * (rr + 0.3 * mix(1.0, land, f)), o, 0.5 * mix(1.0, land, f), float(i) * 5.0 + 2.0, 0.06) * smoothstep(0.1, 0.35, s));
+      }
+      lit = circ * mix(0.45, 0.9, f) * on;
+    }
     // The strike: a flash, then a ring spreading out to the held mark's ring (land: its radius here, in mark radii,
     // over 0.45), whose look it turns into, so the held mark taking over at the end changes nothing.
     float hit = max(0.0, t - FALL) / (1.0 - FALL);
@@ -117,7 +148,12 @@ void main() {
   }
   if (kind == 3) {
     v = band(r - mix(0.95, 0.3, e), 0.07);
-    v = max(v, chevrons(p, 4.0, mix(1.0, 0.35, e)));
+    if (runes > 0.5) for (int i = 0; i < 4; i++) {
+      float a = 0.7854 + float(i) * 1.5708;
+      vec2 o = vec2(cos(a), sin(a));
+      v = max(v, runeMark(p, o * mix(1.0, 0.6, e), -o, 0.5, float(i) * 3.0 + 1.0, 0.06)); // runes converging, apart from the ring
+    }
+    else v = max(v, chevrons(p, 4.0, mix(1.0, 0.35, e)));
   } else if (kind == 1) {
     float snap = min(1.0, t * 2.2);
     float b = mix(0.95, 0.45, 1.0 - pow(1.0 - snap, 3.0));
@@ -125,13 +161,23 @@ void main() {
     float h = band(q.y - b, 0.06) * step(b - 0.28, q.x) * step(q.x, b + 0.03);
     float w = band(q.x - b, 0.06) * step(b - 0.28, q.y) * step(q.y, b + 0.03);
     v = max(max(h, w), band(r - 0.28, 0.04) * snap);
+    if (runes > 0.5) {
+      // A Dieux player's: four runes close round the point with the brackets' turn, pointing in, clear of the ring.
+      v = band(r - 0.28, 0.04) * snap;
+      for (int i = 0; i < 4; i++) {
+        float a = 0.7854 + float(i) * 1.5708 + 0.7 * (1.0 - snap) * (1.0 - snap);
+        vec2 o = vec2(cos(a), sin(a));
+        v = max(v, runeMark(p, o * (b + 0.12), -o, 0.5, float(i) * 7.0 + 4.0, 0.08));
+      }
+    }
   } else {
     // Thin and discreet (the user's choice of 2026-11-28): about half the peak of the other marks.
     v = band(r - mix(0.2, 1.0, e), 0.045) + 0.6 * band(r - mix(0.1, 0.75, max(0.0, e - 0.25) / 0.75), 0.035) * step(0.25, t);
     for (int i = 0; i < 4; i++) {
       float a = float(i) * 1.571 + 0.4 * sin(float(i) * 7.1);
       vec2 s = vec2(cos(a), sin(a)) * mix(0.25, 0.95, e);
-      v += smoothstep(0.04, 0.0, length(p - s));
+      if (runes > 0.5) v += runeMark(p, s, normalize(s), 0.32, float(i) * 2.0 + 9.0, 0.045); // small runes for sparks
+      else v += smoothstep(0.04, 0.0, length(p - s));
     }
     v = min(v, 1.0) * 0.55;
   }
@@ -230,7 +276,15 @@ type Kept = { x: number; z: number; at: [number, number]; since: number; from?: 
 /** Whether a mark's life (since `t0`) is over at `now` (ms): one sum for the move's mark ending and the held one starting. */
 const over = (now: number, t0: number) => (now - t0) / 1000 / LIFE >= 1;
 
+/** Shared by every mark: 1 for a Dieux player, whose marks are drawn in runes (the user, 06/12), else 0. */
+const RUNES = { value: 0 };
+
 export class OrderMarks {
+  /** The player plays Dieux: runes in place of the arrows, brackets, chevrons and sparks. Set once by main.ts. */
+  set runes(on: boolean) {
+    RUNES.value = on ? 1 : 0;
+  }
+
   private readonly marks: Mark[] = [];
   /** The destinations held, each since when (its mark shows once its order's arrows have struck). */
   private kept: Kept[] = [];
@@ -240,7 +294,7 @@ export class OrderMarks {
     // Enough for every held destination besides the marks of orders just given.
     for (let i = 0; i < POOL + HELD; i++) {
       const material = new ShaderMaterial({
-        uniforms: { t: { value: 0 }, kind: { value: 0 }, color: { value: new Color() }, now: { value: 0 }, land: { value: 1 }, keep: { value: 0 } },
+        uniforms: { t: { value: 0 }, kind: { value: 0 }, color: { value: new Color() }, now: { value: 0 }, land: { value: 1 }, keep: { value: 0 }, runes: RUNES },
         vertexShader: vertex,
         fragmentShader: fragment,
         defines: DEFINES,
@@ -288,7 +342,7 @@ export class OrderMarks {
     mesh.material.uniforms.kind.value = KIND[kind];
     mesh.material.uniforms.color.value.setHex(orderColor(kind, COLOR[kind])); // or the colour-blind palette's
     mesh.visible = true;
-    m.arrows.visible = kind === 'move';
+    m.arrows.visible = kind === 'move' && !RUNES.value;
     m.arrows.position.set(x, heightAt(this.map, x, z) + 0.06, z);
     m.arrows.scale.setScalar(radius);
     mesh.material.uniforms.land.value = Math.min(1, held / radius);

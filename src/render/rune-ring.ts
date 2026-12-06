@@ -11,7 +11,7 @@ import { poseLite, RUNE_GLSL } from '../game/pose-runes';
 /** The runes' band (tiles) round a ring of radius r: a little wider round a wide building, never too fine on a unit. */
 export const runeBand = (r: number) => Math.min(0.45, Math.max(0.22, 0.18 + 0.06 * r));
 /** Runes round a ring of radius r: about one a band's width along the band's middle, seven at least. */
-export const runeCells = (r: number) => Math.max(7, Math.round((2 * Math.PI * (r + 0.06 + runeBand(r) / 2)) / runeBand(r)));
+export const runeCells = (r: number) => Math.max(7, Math.round((2 * Math.PI * (r + 0.11 + runeBand(r) / 2)) / runeBand(r)));
 
 const FRAG = /* glsl */ `
 uniform vec3 uColor;
@@ -26,8 +26,12 @@ void main() {
   float px = max(fwidth(d), 1e-4);
   float a = atan(p.y, p.x);
   float rIn = uR + 0.03;
-  float r0 = rIn + 0.03;
-  float rOut = r0 + uBand + 0.02;
+  float rOut = rIn + uBand + 0.16;
+  // The runes kept clear of both rings, by a few pixels at least: touching them they read as bars between the rings
+  // from afar (the user, 06/12). Their height is what is left; too few pixels for one, they fade out.
+  float gap = max(0.08, 3.0 * px);
+  float r0 = rIn + gap;
+  float h = max(rOut - gap - r0, 1e-3);
   // Drawn round from one point in its first half-second, its front a bright arc.
   float turn = fract((a + 3.14159) / 6.28318);
   float reveal = clamp(uAge / 0.45, 0.0, 1.0);
@@ -40,9 +44,9 @@ void main() {
 #ifndef LITE
   float u = (a + uRot) / 6.28318 * uCells;
   float id = mod(floor(u), uCells);
-  vec2 g = vec2((fract(u) - 0.5) * 6.28318 * (r0 + 0.5 * uBand) / uCells, d - r0) / uBand;
-  float w = max(0.06, 0.6 * px / uBand);
-  float rune = (1.0 - smoothstep(w - 0.5 * px / uBand, w + 0.5 * px / uBand, runeGlyph(g, id))) * step(abs(g.x), 0.45) * step(0.0, g.y) * step(g.y, 1.0);
+  vec2 g = vec2((fract(u) - 0.5) * 6.28318 * (r0 + 0.5 * h) / uCells, d - r0) / h;
+  float w = max(0.06, 0.6 * px / h);
+  float rune = (1.0 - smoothstep(w - 0.5 * px / h, w + 0.5 * px / h, runeGlyph(g, id))) * step(abs(g.x), 0.45) * step(0.0, g.y) * step(g.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h);
   // Each lights in its turn as the circle closes, flares, then glows on gently.
   float on = clamp((uAge - 0.2 - 0.35 * id / uCells) / 0.12, 0.0, 1.0);
   float lit = on * (0.55 + 1.2 * exp(-max(0.0, uAge - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uAge * 2.0 + id * 1.7));

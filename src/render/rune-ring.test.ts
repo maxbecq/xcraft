@@ -9,7 +9,7 @@ describe('the Dieux rune ring', () => {
     expect(runeBand(0.3)).toBe(0.22);
     expect(runeBand(10)).toBe(0.45);
     for (const r of [0.4, 1, 2.9]) {
-      const len = (2 * Math.PI * (r + 0.06 + runeBand(r) / 2)) / runeCells(r);
+      const len = (2 * Math.PI * (r + 0.11 + runeBand(r) / 2)) / runeCells(r);
       expect(len / runeBand(r)).toBeGreaterThan(0.8);
       expect(len / runeBand(r)).toBeLessThan(1.25);
     }
