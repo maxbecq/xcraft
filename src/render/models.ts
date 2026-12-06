@@ -1786,31 +1786,60 @@ function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
 const APOLLON_EYES: [number, number, number][] = [[0.022, 1.734, 0.112], [0.092, 1.734, 0.112]];
 let eyeGlow: SpriteMaterial | undefined;
 let irisMaterial: MeshBasicMaterial | undefined;
-/** His irises: a light pupil, a cyan iris streaked out from it, a dark rim, nothing past it. */
+/**
+ * His eyes' light, the shape of his carved eyes (the user, 06/12: "ça ne suit pas la forme de l'oeil, seulement de son
+ * iris. Il faut que ça aie la forme de son oeil"): an almond of soft cyan light, brighter to its middle, a streaked iris
+ * and a light pupil in it, a darker line along its lids.
+ */
 function irisTexture(): CanvasTexture {
-  const S = 128, cv = document.createElement('canvas');
-  cv.width = cv.height = S;
-  const g = cv.getContext('2d')!, c = S / 2;
-  const iris = g.createRadialGradient(c, c, 0, c, c, c);
-  iris.addColorStop(0, 'rgba(235,255,255,1)');
-  iris.addColorStop(0.16, 'rgba(170,250,255,1)');
-  iris.addColorStop(0.3, 'rgba(40,200,235,1)');
-  iris.addColorStop(0.72, 'rgba(10,120,170,1)');
-  iris.addColorStop(0.86, 'rgba(6,30,50,1)');
-  iris.addColorStop(1, 'rgba(6,30,50,0)');
+  const Wd = 256, Ht = 128, cv = document.createElement('canvas');
+  cv.width = Wd;
+  cv.height = Ht;
+  const g = cv.getContext('2d')!, cx = Wd / 2, cy = Ht / 2;
+  const almond = () => {
+    g.beginPath();
+    g.moveTo(Wd * 0.03, cy + Ht * 0.04);
+    g.quadraticCurveTo(cx - Wd * 0.05, -Ht * 0.32, Wd * 0.97, cy - Ht * 0.06); // the upper lid, higher and fuller
+    g.quadraticCurveTo(cx + Wd * 0.05, Ht * 1.18, Wd * 0.03, cy + Ht * 0.04); // the lower lid, flatter
+    g.closePath();
+  };
+  g.save();
+  almond();
+  g.clip();
+  const glow = g.createRadialGradient(cx, cy, 0, cx, cy, Wd * 0.5);
+  glow.addColorStop(0, 'rgba(150,240,255,1)');
+  glow.addColorStop(0.35, 'rgba(40,190,230,0.95)');
+  glow.addColorStop(1, 'rgba(10,90,140,0.85)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, Wd, Ht);
+  const r = Ht * 0.4;
+  const iris = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+  iris.addColorStop(0, 'rgba(240,255,255,1)');
+  iris.addColorStop(0.22, 'rgba(180,250,255,1)');
+  iris.addColorStop(0.45, 'rgba(50,210,240,1)');
+  iris.addColorStop(0.85, 'rgba(15,130,180,1)');
+  iris.addColorStop(1, 'rgba(10,60,90,1)');
   g.fillStyle = iris;
-  g.fillRect(0, 0, S, S);
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.fill();
   // fine streaks of light running out from the pupil
   g.globalCompositeOperation = 'lighter';
   g.strokeStyle = 'rgba(120,235,255,0.35)';
   g.lineWidth = 1.5;
-  for (let k = 0; k < 28; k++) {
-    const a = (k / 28) * Math.PI * 2 + Math.sin(k * 7.3) * 0.08;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2 + Math.sin(k * 7.3) * 0.08;
     g.beginPath();
-    g.moveTo(c + Math.cos(a) * S * 0.12, c + Math.sin(a) * S * 0.12);
-    g.lineTo(c + Math.cos(a) * S * 0.36, c + Math.sin(a) * S * 0.36);
+    g.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25);
+    g.lineTo(cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8);
     g.stroke();
   }
+  g.restore();
+  // the lids' line
+  g.strokeStyle = 'rgba(8,40,60,0.9)';
+  g.lineWidth = 5;
+  almond();
+  g.stroke();
   return new CanvasTexture(cv);
 }
 /**
@@ -1831,7 +1860,7 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     g.fillStyle = grad;
     g.fillRect(0, 0, S, S);
     eyeGlow = new SpriteMaterial({ map: new CanvasTexture(cv), color: new Color(0.2, 0.9, 1.1), blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.5, 1.5, 1.5), transparent: true, depthWrite: false, toneMapped: false });
+    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.3, 1.3, 1.3), transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide });
   }
   // in the model's space, so each iris faces out of his face (+Z), turned a little outwards
   const eyes = new Group();
@@ -1839,9 +1868,11 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   new Matrix4().copy(head.matrixWorld).invert().multiply(scene.matrixWorld).decompose(eyes.position, eyes.quaternion, eyes.scale);
   const mid = (APOLLON_EYES[0][0] + APOLLON_EYES[1][0]) / 2;
   for (const [x, y, z] of APOLLON_EYES) {
-    const iris = new Mesh(new CircleGeometry(EYE.iris, 20), irisMaterial);
-    iris.position.set(x + EYE.dx + Math.sign(x - mid) * EYE.apart, y + EYE.up, z + EYE.out);
-    iris.rotation.y = Math.sign(x - mid) * EYE.turn;
+    const side = Math.sign(x - mid);
+    const iris = new Mesh(new PlaneGeometry(EYE.w, EYE.h), irisMaterial);
+    iris.position.set(x + EYE.dx + side * EYE.apart, y + EYE.up, z + EYE.out);
+    iris.rotation.set(0, side * EYE.turn, side * EYE.tilt);
+    iris.scale.x = side < 0 ? -1 : 1; // the almond's inner corner towards his nose
     iris.renderOrder = 2;
     const s = new Sprite(eyeGlow);
     s.position.copy(iris.position).setZ(z + EYE.out * 2);
@@ -1852,10 +1883,10 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   return eyes;
 }
 /**
- * His irises' radius, where they sit on the eyes found (sideways, further apart, up, out of them; the found points
+ * His eyes' almond (width, height), where they sit on the eyes found (sideways, further apart, up, out of them; the found points
  * sit low, close and to one side of his painted eyes), how far they turn out, and the glow's size over them, in the model's space.
  */
-const EYE = { iris: 0.007, dx: -0.019, apart: 0.0015, up: 0.006, out: 0.003, turn: 0.25, glow: 0.03 };
+const EYE = { w: 0.03, h: 0.013, dx: -0.019, apart: 0.0015, up: 0.006, out: 0.003, turn: 0.25, tilt: 0.08, glow: 0.024 };
 
 /** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
 const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
@@ -1957,6 +1988,13 @@ const HAIR = { above: 1.64, crown: [0.06, 1.87, -0.05], gold: [0.62, 0.3, 0.07],
  * feuilles)"): each leaf of the sculpted wreath flagged in the model (its `_LEAF` attribute), the rest of his hair gold.
  */
 const LAUREL = { z: -0.04, cyan: [0.0, 0.62, 0.85], glow: 0.18 };
+/**
+ * Variants to try beside his current look (the user, 06/12): `holoCape`, "l'effet holographique renforcé" on his cape,
+ * a rainbow sheen turning with the angle he is seen at, his cape keeping its colour; `teamLaurel`, "les lauriers
+ * couleur joueur", his laurel's leaves in his player's colour, his hair still gold.
+ */
+const APOLLON_TRY = { holoCape: false, teamLaurel: false };
+const HOLO = { strength: 0.55, bands: 1.6 };
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
 function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
   const m = MARBLE_LOOK.physical ? physicalOf(skin) : skin;
@@ -2034,12 +2072,19 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         vec3 leafN = normalize(cross(dFdx(vMarble), dFdy(vMarble)));
         float facet = 0.75 + 0.25 * abs(leafN.y) + 0.15 * vatHash(floor(vMarble * 60.0));
         float ringGlint = smoothstep(0.92, 1.0, sin(atan(vMarble.x - ${HAIR.crown[0].toFixed(3)}, vMarble.z - (${LAUREL.z.toFixed(3)})) * 1.0 - veinTime * 1.1));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${LAUREL.cyan.join(', ')}) * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
-        totalEmissiveRadiance += vec3(${LAUREL.cyan.join(', ')}) * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
+        vec3 leafColour = ${APOLLON_TRY.teamLaurel ? 'teamColor' : `vec3(${LAUREL.cyan.join(', ')})`};
+        diffuseColor.rgb = mix(diffuseColor.rgb, leafColour * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
+        totalEmissiveRadiance += leafColour * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
+        ${APOLLON_TRY.holoCape ? `{ // his cape's rainbow sheen: its hue turning with the angle it is seen at, strongest along its folds' edges
+          vec3 hv = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float hf = 1.0 - abs(dot(normal, hv));
+          vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (hf * ${HOLO.bands.toFixed(2)} + dot(vMarble, vec3(0.6, 1.4, 0.8)) + vec3(0.0, 0.33, 0.67)));
+          totalEmissiveRadiance += rainbow * teamMask * (0.15 + 0.85 * hf * hf) * ${HOLO.strength.toFixed(2)};
+        }` : ''}
       }`);
   };
   const veinKey = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}`;
+  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}${Object.values(APOLLON_TRY).map(Number).join('')}`;
   godToon(m);
   if (MARBLE_LOOK.polish || MARBLE_LOOK.sss) {
     const toon = m.onBeforeCompile;
