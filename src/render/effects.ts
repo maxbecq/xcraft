@@ -415,6 +415,7 @@ export class Effects {
     scene.add(this.ice);
     this.pools.count = 0;
     this.pools.frustumCulled = false;
+    this.pools.renderOrder = -2; // before the Dieux units' light (groundglow.ts, -1), which brightens it as it does the ground
     scene.add(this.pools); // with the ground, whose depth the fx pass (after the AO) has lost
   }
 
