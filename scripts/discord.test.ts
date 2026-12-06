@@ -3,6 +3,7 @@ import { chunks } from './discord.mjs';
 import { announcement } from './discord-annonce.mjs';
 import { assertPublic, cleanTitle, parseBacklog, render } from './discord-backlog.mjs';
 import { formatMessages } from './discord-equilibrage.mjs';
+import { entry as inboxEntry, fileName, marker, toFile } from './discord-remarques.mjs';
 
 const entry = { version: '0.9.300', date: '2026-12-04', sections: [{ title: 'Jeu', lines: ['Un', 'Deux'] }, { title: 'Interface', lines: ['Trois'] }] };
 
@@ -74,5 +75,23 @@ describe('équilibrage', () => {
       '[1] 2026-12-03 20:00 equil :\nBonjour\n\n[2] 2026-12-04 08:00 equil :\nLe Nain coûte trop cher.\nPièce jointe : fiche.pdf https://cdn/x',
     );
     expect(formatMessages([])).toBe('Aucun nouveau message.');
+  });
+});
+
+describe('remarques', () => {
+  const m = (id: string, content: string, extra = {}) => ({ id, timestamp: '2026-12-06T09:30:12Z', author: { username: 'max', global_name: 'Max' }, content, attachments: [], ...extra });
+  it('une entrée par message, texte cité, id marqué, pièces jointes notées', () => {
+    expect(inboxEntry(m('42', 'Bug : le Nain glisse.\nSur Origine.'), ['/x/42-capture.png'])).toBe(
+      '\n## 2026-12-06 09:30 UTC — Max\n<!-- discord:42 -->\n> Bug : le Nain glisse.\n> Sur Origine.\n- Pièce jointe : /x/42-capture.png\n',
+    );
+    expect(inboxEntry(m('43', ''))).toContain('> (sans texte)');
+  });
+  it('sans doublon, sans bot, du plus ancien au plus récent', () => {
+    const msgs = [m('30', 'c'), m('20', 'b', { author: { username: 'bot', bot: true } }), m('10', 'a'), m('5', 'déjà')];
+    expect(toFile(msgs, `x ${marker('5')} y`).map((x) => x.id)).toEqual(['10', '30']);
+  });
+  it('nom de fichier sûr', () => {
+    expect(fileName('42', '../../etc/passwd')).toBe('42-_.._etc_passwd');
+    expect(fileName('42', 'Capture écran 1.png')).toBe('42-Capture_cran_1.png');
   });
 });
