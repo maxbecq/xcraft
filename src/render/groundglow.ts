@@ -59,6 +59,9 @@ export class GroundGlow {
     this.mesh.name = 'fx_groundglow';
     this.mesh.count = 0;
     this.mesh.frustumCulled = false; // spread over the map
+    // First of the see-through things: sorted by its own place (the world's origin), it was drawn after the translucent
+    // bodies farther away than that and multiplied them too, an Esprit burnt white (the user, 06/12).
+    this.mesh.renderOrder = -1;
     this.mesh.userData.noPick = true;
     this.mesh.userData.noAo = true;
     scene.add(this.mesh);
