@@ -1326,7 +1326,8 @@ export class EntityRenderer {
             this.dying.push({ v, age: 0, side: 0, mist });
             continue;
           }
-          toCorpse(v.model);
+          // The Golem's stones keep their turquoise as they fall (its light goes out: render/godrig.ts crumble).
+          if (!v.rig?.stones?.length) toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
@@ -3870,7 +3871,7 @@ const STRIKES: Record<string, Strike> = {
   // The Golem fires its gold cannon (golem-D3-taillees.png): the arm holding it raised to lob, then thrown back by
   // the recoil, the chest rocking back. Its boulder leaves 0.6 s before the sim's shot (render/effects.ts AHEAD):
   // the blow run that far ahead (lag), from the muzzle (tip, the model's).
-  golem: { arms: [0], up: -0.85, down: 0.45, lean: -0.25, twist: 0.3, tip: [0.71, 0.815, 0.67], lag: -1.33 },
+  golem: { arms: [0], up: -0.85, down: 0.45, lean: -0.25, twist: 0.3, tip: [0.5, 1.05, 0.51], lag: -1.33 },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },

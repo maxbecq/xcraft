@@ -225,11 +225,11 @@ export const RIGS: Record<string, RigSpec> = {
   // body going on while a foot was down), the Titan swaying hard from one foot to the other.
   titan: { kind: 'walk', hip: 0.6, blend: 0.1, swing: 0.55, stride: 2.4, plant: true, reach: 0.7, sway: 2.3, roll: 0.12, arms: [0.45, 1.35], heavy: true, props: { baton: 1 } },
   immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], props: { brasa: 0, brasb: 1 }, bare: true },
-  // The Golem D3, cut stones (tools/blender/dieux/golem_d3.py, the user 06/12): hips at 0.86, shoulders at 1.4 beyond
-  // |x| 0.42; its right arm (-x) hangs to a fist by the thigh, below the hips (limb, mirrored on the cannon arm, whose
-  // forearm is held forward above them); each stone on a bone of its own, parting and rolling as it walks.
-  golem: { kind: 'walk', hip: 0.86, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.42, 1.4, 1.6], armSwing: 0.35,
-    limb: [0.55, 1.4, 0, 0.73, 0.55, 0, 0.3], stones: { gap: 0.1, roll: 0.45 } },
+  // The Golem D3, cut stones (tools/blender/dieux/golem_d3.py, the user 06/12), squat: legs pivot at the hip blocks'
+  // tops, 0.8; shoulders at 1.42 beyond |x| 0.36; its right arm (-x) hangs to a fist by the hip (limb, mirrored on
+  // the cannon arm, its forearm held level); each stone on a bone of its own, parting and rolling as it walks.
+  golem: { kind: 'walk', hip: 0.8, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.36, 1.42, 1.6], armSwing: 0.35,
+    limb: [0.44, 1.41, 0, 0.6, 0.77, 0, 0.22], stones: { gap: 0.1, roll: 0.45 } },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
   // Light and floating (the user, 05/12): it gathers way, sails a little past where it stops, held close to its place.
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45], inertia: 9, lag: 0.35, bounce: 0.6 },
