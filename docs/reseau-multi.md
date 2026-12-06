@@ -1,4 +1,4 @@
-# Network games for 2 to 6 seats (humans and AIs)
+# Network games for 2 to 8 seats (humans and AIs)
 
 ## Transport
 
@@ -17,7 +17,7 @@ guest, and a single place that decides the order of everything.
   only once its bundle is in. Orders and bundles are numbered, acknowledged and sent again after a loss or a cut.
 - AI seats are computed on every page, from the same seed (in the match's address), after the bundle's orders:
   `orders(t) = bundle(t) ++ AIs' orders in seat order`. They never cross the network.
-- An order too big for a seat's share of a bundle (2 400 bytes: some 600 units moved; six shares stay under PeerJS's 16 300) crosses in parts, each marked
+- An order too big for a seat's share of a bundle (1 800 bytes since 2026-12-06, 2 400 before: some 450 units moved; eight shares stay under PeerJS's 16 300) crosses in parts, each marked
   when another follows; every page joins them again into one order, run at the tick of the last part (one formation).
 - Every 100 ticks each guest sends a fingerprint of its world; the host compares it with its own. The host's game is
   the match: a guest whose fingerprint differs (a real difference, or a false one sent on purpose) is handed to an AI,
