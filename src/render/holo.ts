@@ -1,4 +1,4 @@
-import { AdditiveBlending, type Material, Mesh, type Object3D, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { AdditiveBlending, type Material, Mesh, type Object3D, ShaderMaterial, Sprite, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 
 /**
  * A god as a hologram (Retour à Asgaard, the user 06/12: « pendant les deux secondes, les dieux apparaissent comme des
@@ -9,7 +9,10 @@ import { AdditiveBlending, type Material, Mesh, type Object3D, type WebGLProgram
  * And a god taking shape (Gaïa's Téléportation, the user 06/12 on run 5: « elle apparaît comme un hologramme verdâtre
  * du bas vers le haut et se matérialise progressivement »): the same copies in green, not added as light but drawn
  * see-through over the scene, nothing above a line that climbs the body (`top`), a brighter edge along that line,
- * then turning into the body's own colours as `solid` goes to 1.
+ * then turning into the body's own colours as `solid` goes to 1. Its lights (the halo behind its head and round it, its
+ * small lights, wisp, fireflies) are out while it is a hologram and come up with `solid`, not at once at the end (the
+ * user 06/12, on run 6: « les effets de halo et de lumière autour d'elle apparaissent d'un coup, cela modifie ses
+ * couleurs d'un coup. Il faut que ça apparaisse aussi progressivement »).
  */
 export interface Shaping {
   /** World height above which nothing of it shows yet. */
@@ -26,19 +29,23 @@ interface Holo {
   top: { value: number };
   solid: { value: number };
   shaping: boolean;
-  /** Taking shape: its lights (halo, wisp, fireflies), put out until it is itself. */
-  hidden: Object3D[];
+  /** Taking shape: its halo sprites and their own opacity, coming up with `solid`. */
+  sprites: [Sprite, number][];
 }
 
 const RIM = new Set(['MeshStandardMaterial', 'MeshPhysicalMaterial', 'MeshPhongMaterial', 'MeshLambertMaterial', 'MeshToonMaterial']);
 
 function holoOf(m: Material, h: Holo): Material {
   const c = m.clone();
-  const prev = c.onBeforeCompile;
+  // Taking shape: the material's own shader changes too (a clone leaves them out), or its colours jump as it gets its
+  // own material back (Gaïa's foliage, lit from inside, went from dark to bright in one frame). The Retour's look is left as it was.
+  const prev = h.shaping ? m.onBeforeCompile : c.onBeforeCompile;
   const key = m.customProgramCacheKey.bind(m);
   c.transparent = true;
   // Taking shape: its front alone, see-through, so it can become solid. Else light added, all its layers.
   if (!h.shaping) (c.depthWrite = false), (c.blending = AdditiveBlending);
+  // Both faces in one draw, as the body's own material draws them: in two, its leaf cards came out darker, and jumped back.
+  else c.forceSinglePass = true;
   const rim = RIM.has(m.type);
   c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {
     prev.call(c, sh, r);
@@ -68,6 +75,28 @@ function holoOf(m: Material, h: Holo): Material {
   return c;
 }
 
+/** A light of a body taking shape (not lit: its small lights, wisp, fireflies): its copy, coming up with `solid`. */
+function lightOf(m: Material, h: Holo): Material {
+  const c = m.clone();
+  const fade = (f: string) => `uniform float uHoloSolid;\n${f}`.replace(/}\s*$/, '  gl_FragColor *= uHoloSolid;\n}');
+  if (c instanceof ShaderMaterial) {
+    // the original's uniforms themselves (a clone copies them: its time would stand still)
+    c.uniforms = { ...(m as ShaderMaterial).uniforms, uHoloSolid: h.solid };
+    c.fragmentShader = fade(c.fragmentShader);
+  } else {
+    const prev = m.onBeforeCompile; // the material's own (a clone leaves it out)
+    const key = m.customProgramCacheKey.bind(m);
+    c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {
+      prev.call(c, sh, r);
+      sh.uniforms.uHoloSolid = h.solid;
+      sh.fragmentShader = fade(sh.fragmentShader);
+    };
+    c.customProgramCacheKey = () => `${key()}-hololight`;
+  }
+  h.copies.push(c);
+  return c;
+}
+
 /** The model as a hologram of strength k (0 to 1; 0 puts its own materials back), at time t (seconds); `shaping`: taking shape in green (told from its first call on). */
 export function setHolo(model: Object3D, k: number, t: number, shaping?: Shaping): void {
   let h = model.userData.holo as Holo | undefined;
@@ -75,22 +104,27 @@ export function setHolo(model: Object3D, k: number, t: number, shaping?: Shaping
     if (!h) return;
     for (const [o, m] of h.saved) o.material = m;
     for (const c of h.copies) c.dispose();
-    for (const o of h.hidden) o.visible = true;
+    for (const [o, a] of h.sprites) o.material.opacity = a;
     model.userData.holo = undefined;
     return;
   }
   if (!h) {
-    h = { saved: [], copies: [], k: { value: 0 }, time: { value: 0 }, top: { value: 1e9 }, solid: { value: 0 }, shaping: !!shaping, hidden: [] };
+    h = { saved: [], copies: [], k: { value: 0 }, time: { value: 0 }, top: { value: 1e9 }, solid: { value: 0 }, shaping: !!shaping, sprites: [] };
     const holo = h;
     model.traverse((o) => {
+      if (holo.shaping && o instanceof Sprite) return void holo.sprites.push([o, o.material.opacity]);
       if (!(o instanceof Mesh) || !o.visible) return;
-      if (holo.shaping && !RIM.has((Array.isArray(o.material) ? o.material[0] : o.material).type)) return void ((o.visible = false), holo.hidden.push(o));
+      const of = holo.shaping && !RIM.has((Array.isArray(o.material) ? o.material[0] : o.material).type) ? lightOf : holoOf;
       holo.saved.push([o, o.material]);
-      o.material = Array.isArray(o.material) ? o.material.map((m) => holoOf(m, holo)) : holoOf(o.material, holo);
+      o.material = Array.isArray(o.material) ? o.material.map((m) => of(m, holo)) : of(o.material, holo);
     });
     model.userData.holo = h;
   }
   h.k.value = k;
   h.time.value = t;
-  if (shaping) (h.top.value = shaping.top), (h.solid.value = shaping.solid);
+  if (shaping) {
+    h.top.value = shaping.top;
+    h.solid.value = shaping.solid;
+    for (const [o, a] of h.sprites) o.material.opacity = a * shaping.solid;
+  }
 }
