@@ -740,8 +740,6 @@ export class Effects {
   private sunRay(p: Vector3, size: number): void {
     this.shafts.add(p, 0.16 * size, 0.1 * size, 11, 1.1, 0xffc040, 0xfff6d0, 1.3);
     this.shafts.add(p, 0.5 * size, 0.3 * size, 11, 0.8, 0xff9a10, 0xffd870, 0.35);
-    this.groundFx.burst('disc', p, 4.4 * size, 0xffc850, 1.3, 1);
-    this.later.push({ t: 0.25, fn: () => this.groundFx.burst('disc', p, 7 * size, 0xffb030, 1.4, 0.6) });
     this.spawn(this.tex.glow, 0xfff0c0, p.clone().setY(p.y + 0.3), new Vector3(), 0.35, 1.2 * size, 3.4 * size, 1, 0, true);
     for (let i = 0; i < 16 * size * this.density; i++) this.spawn(this.tex.glow, i % 3 ? 0xffd060 : 0xffffff, p.clone().setY(p.y + 0.15), rnd(3.2 * size).setY(1.5 + Math.random() * 3), 0.45 + Math.random() * 0.3, 0.1, 0.02, 1, 9, true);
   }
