@@ -12,11 +12,21 @@ cravate"): four shapes to try in its place, --shape=
   2  plates fitted together as on the reference: a middle plate, a tasset each side, a broad lower plate
   3  an armour skirt of four chevron lames, cloth showing between them
   4  a straight apron with a level foot, a side panel joined to it each side and a flared foot plate
-Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1|2|3|4 [--motif=motif.png]"""
+The gold pieces worked too, to try (06/12, the user's pins on shape 4: "Ornementations Vikings" on the bracer and on
+the belt, "Ouvrager les bottes"). They are found by their gold in the texture and by where they sit; each texel's place
+and normal are baked, so a band runs round the belt and round each bracer without a seam. --orne=
+  1  an interlace: two gold strands crossing over and under on a dark band between two gold rails
+  2  runes: angular strokes on the same dark band, one a cell
+and the boots, --bottes=
+  1  gold lames: dark grooves across the foot, each lit along its edge, on a dark sole
+  2  dark steel as the apron's plates, with a gold toe cap, a gold sole and a gold line down the foot
+Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1|2|3|4 [--orne=1|2] [--bottes=1|2]
+       [--motif=motif.png]"""
 import sys, math, bpy, numpy as np
 
 args = sys.argv[sys.argv.index("--") + 1:]
 SHAPE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--shape=")), "2"))
+ORNE, BOTTES = (int(next((a.split("=", 1)[1] for a in args if a.startswith(k)), "0")) for k in ("--orne=", "--bottes="))
 MOTIF = next((a.split("=", 1)[1] for a in args if a.startswith("--motif=")), None)
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX, ZC, SPAN, S = 0.105, 2.2, 4.4, 2048  # the motif's square: SPAN metres about (CX, ZC), S texels
@@ -123,6 +133,11 @@ bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); bpy.context
 sc.render.bake.use_clear = True; sc.render.bake.margin = 2; sc.render.bake.target = 'IMAGE_TEXTURES'
 bpy.ops.object.bake(type='EMIT')
 M = np.array(tgt.image.pixels[:], np.float32).reshape(H, W, 4)
+def baked(socket):  # a vector of the body, per texel of the atlas
+    L.new(socket, em.inputs[0]); sc.render.bake.margin = 3; bpy.ops.object.bake(type='EMIT')
+    return np.array(tgt.image.pixels[:], np.float32).reshape(H, W, 4)
+P = baked(tc.outputs["Object"]) if ORNE or BOTTES else None
+NR = baked(tc.outputs["Normal"]) if ORNE else None
 body.data.materials.clear()
 for s in saved: body.data.materials.append(s)
 
@@ -141,6 +156,89 @@ C = C * (1 - pn) + STEEL * (0.85 + 0.3 * rgb.mean(-1, keepdims=True)) * pn  # th
 C = C * (1 - dc) + GOLD * 0.8 * dc
 C = C * (1 - rim) + GOLD * 0.42 * rim  # a dark bronze rim, or gold on ivory hardly shows
 C = C * (1 - ln) + np.clip(GOLD * 1.12, 0, 1) * ln
+
+# --- the gold pieces: a band round the belt and round each bracer, and the boots
+LW2, EDGE2 = 0.0065, 0.006
+fall2 = lambda dist: np.clip((LW2 + EDGE2 - dist) / EDGE2, 0, 1)
+def lay(m, dark, val):  # over the texels m: a dark field, and lines (1 on the line, falling to 0 across its rim)
+    c = C[m]; dark = dark[:, None]; rm = np.clip((val - 0.05) / 0.35, 0, 1)[:, None]; l = np.clip((val - 0.6) / 0.3, 0, 1)[:, None]
+    c = c * (1 - dark) + STEEL * (0.8 + 0.35 * rgb[m].max(-1, keepdims=True)) * dark
+    c = c * (1 - rm) + GOLD * 0.42 * rm
+    C[m] = c * (1 - l) + np.clip(GOLD * 1.12, 0, 1) * l
+def segd(a, b, p0, p1):
+    dx, dz = p1[0] - p0[0], p1[1] - p0[1]
+    t = np.clip(((a - p0[0]) * dx + (b - p0[1]) * dz) / (dx * dx + dz * dz), 0, 1)
+    return np.hypot(a - p0[0] - t * dx, b - p0[1] - t * dz)
+# runes, strokes in a cell one wide and two high (-1..1)
+RUNES = [[((-0.2, -1), (-0.2, 1)), ((-0.2, 0.2), (0.3, 0.75)), ((-0.2, -0.35), (0.3, 0.2))],  # fehu
+         [((0, -1), (0, 1)), ((0, 1), (-0.3, 0.45)), ((0, 1), (0.3, 0.45))],  # tiwaz
+         [((-0.25, -1), (-0.25, 1)), ((-0.25, 1), (0.25, 0.5)), ((0.25, 0.5), (-0.25, 0)), ((-0.25, 0), (0.25, -1))],  # raido
+         [((-0.3, 0), (0, 0.6)), ((0, 0.6), (0.3, 0)), ((0.3, 0), (0, -0.6)), ((0, -0.6), (-0.3, 0))],  # ingwaz
+         [((0, -1), (0, 1)), ((0, 0.25), (-0.3, 0.9)), ((0, 0.25), (0.3, 0.9))],  # algiz
+         [((-0.3, -1), (-0.3, 1)), ((0.3, -1), (0.3, 1)), ((-0.3, 0.6), (0.3, -0.1))]]  # hagalaz
+def band(m, psi, vm, mper, hb):
+    """A band over the texels m: psi along it in periods, vm across it in metres from its middle, mper metres a
+    period, hb its half breadth."""
+    av = np.abs(vm); dark = np.clip((hb - av) / 0.004 + 0.5, 0, 1); val = fall2(np.abs(av - hb))
+    if ORNE == 1:
+        amp = hb * 0.56; over = np.where(np.floor(psi * 2 + 0.5) % 2 == 0, 1.0, -1.0)
+        def strand(sg):
+            sl = sg * amp * 2 * math.pi * np.cos(2 * math.pi * psi) / mper
+            return np.abs(vm - sg * amp * np.sin(2 * math.pi * psi)) / np.sqrt(1 + sl * sl)
+        do, du = strand(over), strand(-over)
+        val = np.maximum(val, np.maximum(fall2(do), fall2(du) * (do > LW2 + EDGE2 * 1.5)))  # the under strand stops short
+    else:
+        cell = np.floor(psi); a = (psi - cell - 0.5) * mper / (hb * 0.9); b = vm / (hb * 0.62); k = cell.astype(int) % len(RUNES)
+        dd = np.full(psi.shape, 9.0, np.float32)
+        for i, g in enumerate(RUNES):
+            sel = k == i
+            for p0, p1 in g: dd[sel] = np.minimum(dd[sel], segd(a[sel], b[sel], p0, p1) * hb * 0.62)
+        val = np.maximum(val, fall2(dd))
+    lay(m, dark, val)
+if ORNE or BOTTES:
+    gold = (sat > 0.55) & (hue > 30) & (hue < 66) & (mx > 0.2) & (P[..., 3] > 0.5)
+    px, py, pz = P[..., 0] - CX, P[..., 1], P[..., 2]
+if ORNE:
+    # the belt: round the body's upright axis, the band a set depth under the belt's top edge at each bearing
+    m = gold & (pz > 1.9) & (pz < 2.75) & (np.abs(px) < 0.6)
+    yc = float(np.median(py[m])); th = np.arctan2(px[m], -(py[m] - yc)); z = pz[m]; R = float(np.median(np.hypot(px[m], py[m] - yc)))
+    bins = np.minimum(((th + math.pi) / (2 * math.pi) * 48).astype(int), 47)
+    top = np.array([np.percentile(z[bins == i], 97) if (bins == i).sum() > 50 else np.nan for i in range(48)])
+    top = np.where(np.isnan(top), np.nanmedian(top), top); top = (np.roll(top, 1) + top + np.roll(top, -1)) / 3
+    f = (th + math.pi) / (2 * math.pi) * 48 - 0.5; i0 = np.floor(f).astype(int); w = f - i0
+    ztop = top[i0 % 48] * (1 - w) + top[(i0 + 1) % 48] * w
+    n = 2 * round(math.pi * R / 0.2) if ORNE == 1 else round(2 * math.pi * R / 0.11)  # whole periods, so no seam
+    print("belt: R %.2f, top %.2f..%.2f, %d periods" % (R, top.min(), top.max(), n))
+    band(m, (th / (2 * math.pi) + 0.5) * n + (0.25 if ORNE == 1 else 0), z - ztop + 0.125, 2 * math.pi * R / n, 0.068)  # up the belt, so the runes stand
+    # each bracer: round its own axis, the direction its normals turn about
+    for side in (-1, 1):
+        m = gold & (pz > 0.9) & (pz < 2.9) & (px * side > 0.45) & (np.abs(py) < 0.6)
+        q = P[m][:, :3]; c0 = np.median(q, 0); near = np.linalg.norm(q - c0, axis=1) < 0.5
+        nr = NR[m][:, :3][near]; ax = np.linalg.eigh(nr.T @ nr)[1][:, 0]  # the normals lie across the axis
+        ax = ax * (1 if ax[2] > 0 else -1); e1 = np.cross(ax, (0.0, 1.0, 0.3)); e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
+        r = q - c0; t = r @ ax; t0, t1 = np.percentile(t[near], (2, 98)); rad = float(np.median(np.hypot(r @ e1, r @ e2)[near]))
+        ph = np.arctan2(r @ e2, r @ e1); n = 2 * round(math.pi * rad / 0.17) if ORNE == 1 else round(2 * math.pi * rad / 0.1)
+        print("bracer %+d: axis %s, length %.2f, radius %.2f, %d periods" % (side, ax.round(2), t1 - t0, rad, n))
+        idx = np.flatnonzero(m.ravel())[near]; mm = np.zeros(m.size, bool); mm[idx] = True; mm = mm.reshape(m.shape)
+        band(mm, (ph[near] / (2 * math.pi) + 0.5) * n, t[near] - (t0 + t1) / 2, 2 * math.pi * rad / n, (t1 - t0) * 0.27)
+if BOTTES:
+    for side in (-1, 1):
+        m = gold & (pz < 0.5) & (px * side > 0)
+        y = py[m]; z = pz[m]; x = px[m]; yt = y - np.percentile(y, 0.5); xc = np.median(x[yt < 0.3])
+        sole = np.clip((0.05 - z) / 0.004 + 0.5, 0, 1)
+        if BOTTES == 1:
+            g = (yt + 0.45 * z) / 0.115; fr = g - np.floor(g); d = np.minimum(fr, 1 - fr) * 0.115
+            c = C[m]; lit = (np.clip((0.02 - d) / 0.006, 0, 1) * (fr < 0.5))[:, None]; gr = np.clip((0.0075 - d) / 0.003 + 0.5, 0, 1)[:, None]
+            c = c * (1 - lit * 0.5) + np.clip(GOLD * 1.25, 0, 1) * lit * 0.5
+            C[m] = c * (1 - gr) + GOLD * 0.3 * gr  # the groove, lit along its hind edge
+            lay(m, sole, np.zeros_like(z))
+        else:
+            cap = 0.2 - 0.25 * np.abs(x - xc)  # the toe cap's hind edge, a chevron
+            body_ = np.clip((yt - cap) / 0.004 + 0.5, 0, 1) * (1 - sole)
+            val = np.maximum(fall2(np.abs(yt - cap)), fall2(np.abs(z - 0.05)))
+            val = np.maximum(val, fall2(np.abs(x - xc)) * (yt > cap) * (z > 0.05))
+            val = np.maximum(val, fall2(np.abs(z - 0.3)))
+            lay(m, body_, val)
 A[..., :3] = C
 atlas.pixels = A.ravel(); atlas.update(); atlas.pack()
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85,
