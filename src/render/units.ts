@@ -31,7 +31,7 @@ import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, pla
 import { lobLaunch, seeThrough } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, forgeFx, thrusterFx, wellFx, primordialFx, rallyFlag, animateRally } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, rallyFlag, animateRally } from './unitfx';
 
 // Kept for main.ts, which imports them from here.
 
@@ -3317,6 +3317,7 @@ export class EntityRenderer {
     fx ??= armillaries(body, e.id) ?? floaters(body, e.id) ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'armement') fx = forgeFx(body, e);
+    if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
     if (e.type === 'droneprotecteur') {
       // Hovering, it cast its plates and body as hard dark squares on the ground (0.9.182): a soft disc under it instead.
