@@ -1677,10 +1677,11 @@ function apollonLook(scene: Object3D): void {
 const SHIELD_BRONZE = [0.85, 0.6, 0.4];
 /**
  * His shield's motifs (the user, 06/12: "une couleur cyan au lieu du vert et me montrer une animation en shader des
- * motifs"): the meander cyan, not the bronze's green, and one motion of its own: a cyan light running round the
- * meander ('flux'), or the sun breathing slowly ('soleil').
+ * motifs"; on the two tries: "Effet soleil OK. Flux cyan pas assez précis : ce sont les motifs cyan qui doivent
+ * s'illuminer avec halo, comme s'ils étaient en LED"): the meander cyan, not the bronze's green, its own lines lit
+ * like LEDs, a wave of full light running round them, a halo spilling onto the bronze; and the sun breathing slowly.
  */
-const SHIELD = { cyan: [0.3, 1.0, 1.6], motion: 'flux' as 'flux' | 'soleil', flux: [0.35, 1.3, 1.6], sun: [1.0, 0.72, 0.28] };
+const SHIELD = { cyan: [0.3, 1.0, 1.6], led: [0.08, 0.85, 1.3], ledOn: 0.4, ledPeak: 1.25, halo: 0.010, sun: [1.0, 0.72, 0.28] };
 /** The model's space (glTF, Y up, facing +Z) to `bone`'s. */
 const intoBone = (scene: Object3D, bone: Object3D, x: number, y: number, z: number) => bone.worldToLocal(scene.localToWorld(new Vector3(x, y, z)));
 /** A length in the model's space, in `bone`'s. */
@@ -1708,14 +1709,23 @@ function sweepGlint(m: MeshStandardMaterial, geo: BufferGeometry): void {
       diffuseColor.rgb = mix(diffuseColor.rgb, sampledDiffuseColor.rgb * vec3(${SHIELD.cyan.join(', ')}), shieldTeal);`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
         vec2 sp = vMapUv - 0.5; float sr = length(sp);
-        ${SHIELD.motion === 'flux' ? `// two lights running round the meander, each trailing its tail
-        float turn = fract(atan(sp.y, sp.x) / 6.2832 * 2.0 - veinTime * 0.16);
-        float run = pow(turn, 10.0) + exp(-pow((turn - 1.0) / 0.015, 2.0));
-        totalEmissiveRadiance += vec3(${SHIELD.flux.join(', ')}) * shieldTeal * smoothstep(0.37, 0.4, sr) * run * 1.3;`
-        : `// the sun breathing, a ripple running out along its rays
+        // the cyan lines lit like LEDs: always on, a wave of full light running round the meander and out along the rays
+        float ledWave = smoothstep(0.75, 1.0, sin(atan(sp.y, sp.x) * 2.0 - veinTime * 1.7)) * smoothstep(0.36, 0.4, sr)
+          + smoothstep(0.8, 1.0, sin(sr * 18.0 - veinTime * 2.2)) * (1.0 - smoothstep(0.36, 0.4, sr));
+        float ledLight = ${SHIELD.ledOn.toFixed(2)} + ${(SHIELD.ledPeak - SHIELD.ledOn).toFixed(2)} * ledWave;
+        // their halo: the cyan around this texel, a ring of taps, spilt on the bronze beside them
+        float ledNear = 0.0;
+        for (int i = 0; i < 8; i++) {
+          float a = float(i) * 0.785398;
+          vec3 t = texture2D(map, vMapUv + vec2(cos(a), sin(a)) * ${SHIELD.halo.toFixed(3)}).rgb;
+          ledNear += smoothstep(0.04, 0.16, min(t.g, t.b) - t.r);
+        }
+        ledNear /= 8.0;
+        totalEmissiveRadiance += vec3(${SHIELD.led.join(', ')}) * (shieldTeal + 0.45 * ledNear * (1.0 - shieldTeal)) * ledLight;
+        // the sun breathing, a ripple running out along its rays
         float breath = 0.5 + 0.5 * sin(veinTime * 1.6);
         float ripple = 0.5 + 0.5 * sin(sr * 40.0 - veinTime * 3.0);
-        totalEmissiveRadiance += vec3(${SHIELD.sun.join(', ')}) * shieldSun * (0.2 + 0.8 * breath) * (0.5 + 0.5 * ripple);`}
+        totalEmissiveRadiance += vec3(${SHIELD.sun.join(', ')}) * shieldSun * (0.2 + 0.8 * breath) * (0.5 + 0.5 * ripple);
       }
       {
         vec3 q = (vGlint - glintMid) / glintSize; // about -0.5..0.5 across the plate
@@ -1726,7 +1736,7 @@ function sweepGlint(m: MeshStandardMaterial, geo: BufferGeometry): void {
       }`);
   };
   const key = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `${key()}glint${SHIELD.motion}`;
+  m.customProgramCacheKey = () => `${key()}glintled`;
 }
 
 /**
