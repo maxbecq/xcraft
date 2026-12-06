@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.9.240",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "Le cercle de sélection suit la culture de l'unité : lettres grecques pour Apollon, Athéna, Hadès et le Minotaure, hiéroglyphes pour Seth, Isis, Osiris et le Sphinx, runes pour les autres."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Fermer des places avant une partie ne rajoute plus d'IA : seules les places ouvertes jouent.",
+          "La liste des cartes garde sa position quand on choisit une carte plus bas."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.239",
     "date": "2026-12-06",
     "sections": [
