@@ -212,7 +212,7 @@ export class GaiaGrass {
       for (let k = 0; k < 3; k++) {
         const across = (k - 1) * 0.16 * scale + (this.rnd() - 0.5) * 0.1 * scale + Math.sin(u * 7 + k * 2) * 0.12 * scale;
         const wx = x0 + fx * u * len + fz * across, wz = z0 + fz * u * len - fx * across;
-        this.tufts[this.next] = { x: wx, y: this.ground(wx, wz), z: wz, born: t + u * 0.9 + this.rnd() * 0.08, size: Math.min(size * (0.8 + this.rnd() * 0.4), (1 - u) * len + size * 0.35), yaw: heading + (this.rnd() - 0.5) * 0.7, lit: 1, stay: 2.2, u };
+        this.tufts[this.next] = { x: wx, y: this.ground(wx, wz), z: wz, born: t + u * 0.9 + this.rnd() * 0.08, size: Math.min(size * (0.8 + this.rnd() * 0.4), (1 - u) * len + size * 0.35), yaw: heading + (this.rnd() - 0.5) * 0.7, lit: 0.45, stay: 2.2, u };
         this.next = (this.next + 1) % POOL;
         this.alive++;
       }
