@@ -1,0 +1,101 @@
+/**
+ * The selection ring of a Dieux player (the user, 06/12): the circle of runes of the building pose (game/pose-runes.ts)
+ * in place of the dial, in the ring's own colour (ours, an ally's, a foe's). Selected, it draws itself round from one
+ * point, its runes lighting one after the other, then stays, turning slowly. One pass on the dial's own ring mesh, with
+ * the dial's uniforms (render/units.ts sync drives both alike) and `uAge`, the seconds since the selection. Its lines
+ * and runes keep about a pixel's width zoomed out and on a phone. Low graphics (`poseLite`): the ring alone.
+ */
+import { AdditiveBlending, type Color, ShaderMaterial } from 'three';
+import { poseLite, RUNE_GLSL } from '../game/pose-runes';
+
+/** The runes' band (tiles) round a ring of radius r: a little wider round a wide building, never too fine on a unit. */
+export const runeBand = (r: number) => Math.min(0.45, Math.max(0.22, 0.18 + 0.06 * r));
+/** Runes round a ring of radius r: about one a band's width along the band's middle, seven at least. */
+export const runeCells = (r: number) => Math.max(7, Math.round((2 * Math.PI * (r + 0.11 + runeBand(r) / 2)) / runeBand(r)));
+
+const FRAG = /* glsl */ `
+uniform vec3 uColor;
+uniform float uR, uOuter, uRot, uRot2, uDial, uCore, uHalo, uCrown, uAge, uCells, uBand;
+varying vec2 vUv;
+${RUNE_GLSL}
+// A line at radius \`at\`, \`w\` tiles half-wide but never under most of a pixel \`px\`.
+float line(float d, float at, float w, float px) { float hw = max(w, 0.6 * px); return 1.0 - smoothstep(hw - 0.5 * px, hw + 0.5 * px, abs(d - at)); }
+void main() {
+  vec2 p = (vUv * 2.0 - 1.0) * uOuter;
+  float d = length(p);
+  float px = max(fwidth(d), 1e-4);
+  float a = atan(p.y, p.x);
+  float rIn = uR + 0.03;
+  float rOut = rIn + uBand + 0.16;
+  // The runes kept clear of both rings, by a few pixels at least: touching them they read as bars between the rings
+  // from afar (the user, 06/12). Their height is what is left; too few pixels for one, they fade out.
+  float gap = max(0.08, 3.0 * px);
+  float r0 = rIn + gap;
+  float h = max(rOut - gap - r0, 1e-3);
+  // Drawn round from one point in its first half-second, its front a bright arc.
+  float turn = fract((a + 3.14159) / 6.28318);
+  float reveal = clamp(uAge / 0.45, 0.0, 1.0);
+  float drawn = smoothstep(reveal, reveal - 0.04, turn) + step(1.0, reveal);
+  float band = smoothstep(rIn - px, rIn, d) * smoothstep(rOut + px, rOut, d);
+  float front = (1.0 - step(1.0, reveal)) * smoothstep(0.05, 0.0, abs(turn - reveal)) * band;
+  // One ring, the inner one, as bright as the outer one was: two rings and the runes were too much (the user, 06/12).
+  float rings = line(d, rIn, 0.026, px);
+  // Light pooled in the band as it opens (the dial's halo).
+  float k = uCore * rings * drawn + 0.8 * front + uHalo * 0.6 * band;
+#ifndef LITE
+  float u = (a + uRot) / 6.28318 * uCells;
+  float id = mod(floor(u), uCells);
+  vec2 g = vec2((fract(u) - 0.5) * 6.28318 * (r0 + 0.5 * h) / uCells, d - r0) / h;
+  float w = max(0.06, 0.6 * px / h);
+  float rune = (1.0 - smoothstep(w - 0.5 * px / h, w + 0.5 * px / h, runeGlyph(g, id))) * step(abs(g.x), 0.45) * step(0.0, g.y) * step(g.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h);
+  // Each lights in its turn as the circle closes, flares, then glows on gently.
+  float on = clamp((uAge - 0.2 - 0.35 * id / uCells) / 0.12, 0.0, 1.0);
+  float lit = on * (0.55 + 1.2 * exp(-max(0.0, uAge - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uAge * 2.0 + id * 1.7));
+  k += 1.6 * uDial * rune * lit;
+  // Over a selected one under the mouse: a second row of runes outside, dimmer, turning the other way (in place of the
+  // dial's crowns, the user, 06/12), with a fine ring between the rows, each a gap clear of it.
+  if (uCrown > 0.0) {
+    float h2 = 0.7 * h;
+    // A fine ring between the two rows (the user, 06/12) at rOut, where the first row's runes end a gap short; the
+    // second row a gap beyond it. It comes and goes with that row.
+    float c0 = rOut + gap;
+    float n2 = max(7.0, floor(6.28318 * (c0 + 0.5 * h2) / h2 + 0.5));
+    float u2 = (a + uRot2) / 6.28318 * n2;
+    float id2 = mod(floor(u2), n2) + 31.0;
+    vec2 g2 = vec2((fract(u2) - 0.5) * 6.28318 * (c0 + 0.5 * h2) / n2, d - c0) / h2;
+    float w2 = max(0.06, 0.6 * px / h2);
+    float rune2 = (1.0 - smoothstep(w2 - 0.5 * px / h2, w2 + 0.5 * px / h2, runeGlyph(g2, id2))) * step(abs(g2.x), 0.45) * step(0.0, g2.y) * step(g2.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h2);
+    k += uCrown * (0.55 * rune2 + 0.45 * line(d, rOut, 0.01, px));
+  }
+#endif
+  if (k < 0.004) discard;
+  gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3 * front), k);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+}`;
+
+const VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+
+/** How far out the rune ring's mesh must reach round a ring of radius r (tiles): its second row and ring, at most. */
+export const runeReach = (r: number) => r + 0.03 + 1.7 * runeBand(r) + 0.16 + 0.12 + 0.3;
+/** The rune ring round a ring of radius r, in its role's colour, for the dial's mesh (planar UVs over ±outer). */
+export function runeDialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
+  const u = (value: unknown) => ({ value });
+  return new ShaderMaterial({
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    defines: poseLite.value ? { LITE: '' } : {},
+    uniforms: {
+      uColor: u(color), uR: u(r), uOuter: u(outer), uRot: u(0), uRot2: u(0), uDial: u(0), uCore: u(0), uHalo: u(0), uCrown: u(0),
+      uAge: u(0), uCells: u(runeCells(r)), uBand: u(runeBand(r)),
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  });
+}

@@ -33,6 +33,9 @@
  *   --proche 4.5           hauteur de vue du plan « proche » (défaut : la hauteur du sujet ; ou FILM_PROCHE)
  *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
+ *   --survol               la souris sur le premier sujet pendant la seconde moitié du plan « proche »
+ *   --selection            les sujets sélectionnés (leur cercle de sélection), la cible du plan « attaque » aussi,
+ *                          et les marques d'ordre au sol des plans « marche », « virage » et « attaque »
  *   --alt m71              une autre génération du modèle (models.ts ALT_MODEL : `?alt=`)
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite lui-même, puis l'arrête)
  *
@@ -147,7 +150,7 @@ function initScript({ biome }) {
 }
 
 // --- la scène, dans la page ---
-function setupScene({ title, SPOTS }) {
+function setupScene({ title, SPOTS, pick, hover }) {
   const X = window.xcraft, w = X.world;
   X.renderer.setAnimationLoop(null); // le jeu ne dessine plus de lui-même : le banc avance chaque image
   window.__film.freeze();
@@ -209,6 +212,7 @@ function setupScene({ title, SPOTS }) {
         else if (building) (e.buildLeft = 0), (e.hp = e.maxHp); // fini d'emblée hors du plan « construction »
         ours.push(e);
       });
+      if (pick) X.input.selected.clear(), ours.forEach((e) => X.input.selected.add(e.id));
       window.__film.center = [cx, cy];
       X.rig.lookAt(cx, cy);
       return { kinds: ours.map((e) => e.def.kind), ids: ours.map((e) => e.id) };
@@ -241,14 +245,17 @@ function setupScene({ title, SPOTS }) {
       const [cx, cy] = window.__film.center;
       const ids = ours.filter((e) => w.entities.has(e.id)).map((e) => e.id);
       X.issue({ player: 0, kind: 'move', ids, x: Math.round((cx + dx) * FP), y: Math.round((cy + dy) * FP) });
+      if (pick) X.input.hooks.ordered?.(cx + dx, cy + dy, undefined, false, false); // its mark on the ground, as a click gives
     },
     foe() {
       const [cx, cy] = window.__film.center;
       const f = w.spawn('serf', 1, Math.round((cx + 2.2) * FP), Math.round((cy + 0.6) * FP));
       f.maxHp = f.hp = 1e7;
       ours.push(f);
+      if (pick) X.input.selected.add(f.id);
       const ids = ours.filter((e) => e !== f && w.entities.has(e.id)).map((e) => e.id);
       X.issue({ player: 0, kind: 'smart', ids, x: f.x, y: f.y, target: f.id });
+      if (pick) X.input.hooks.ordered?.(f.x / FP, f.y / FP, f, false, true);
     },
     kill: () => ours.forEach((e) => w.entities.has(e.id) && (e.hp = 0)),
     /** Le chantier à la part `k` (0 à 1) de sa construction ; fini à 1. */
@@ -276,6 +283,8 @@ function setupScene({ title, SPOTS }) {
     },
     step(dt, play) {
       window.__film.tick(dt * 1000);
+      // --survol : la souris sur le premier sujet pendant la seconde moitié du plan « proche ».
+      if (hover) X.input.hovered = window.__film.hover ? ours.find((e) => w.entities.has(e.id)) : undefined;
       X.frame(play);
     },
   });
@@ -287,7 +296,7 @@ const groupOf = (p) => ({ biome: p === 'nuit' || p === 'lune' ? 'lune' : opts.bi
 const near = (h) => Math.min(14, Math.max(3.5, h * 2.8));
 const PLAN = {
   // De près : la vue à peu près à la hauteur du sujet (un grand dieu en entier, pas ses pieds de loin).
-  proche: { view: (h) => +(opts.proche ?? process.env.FILM_PROCHE ?? Math.min(14, Math.max(3, h * 1.1))), at: (k, F) => (F.orbit = -0.9 + 1.8 * k) },
+  proche: { view: (h) => +(opts.proche ?? process.env.FILM_PROCHE ?? Math.min(14, Math.max(3, h * 1.1))), at: (k, F) => ((F.orbit = -0.9 + 1.8 * k), (F.hover = k > 0.5)) },
   jeu: { view: () => +opts.vue },
   marche: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(4, -4), k > 0.5 && first('b') && F.move(0, 0)) },
   virage: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(5, -5), k > 0.35 && first('b') && F.move(1, -6)) },
@@ -321,7 +330,7 @@ async function openScene(g) {
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
-  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS });
+  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol });
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;
 }

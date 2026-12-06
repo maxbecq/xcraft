@@ -442,6 +442,7 @@ effects.eye = rig.camera;
 setFxLite(GFX.particles < 1);
 const overlay = new Overlay(map);
 const orderMarks = new OrderMarks(scene, map);
+orderMarks.runes = factions[PLAYER] === 'dieux'; // its marks in runes, as its selection rings (render/rune-ring.ts)
 const marks = new Marks(scene, map, FX_STYLE);
 overlay.top = (id, built) => units.top(id, built);
 overlay.shift = (id) => units.shift(id);

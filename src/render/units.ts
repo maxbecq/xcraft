@@ -1,4 +1,5 @@
 import { GaiaGrass } from './grass';
+import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
@@ -656,6 +657,8 @@ export class EntityRenderer {
   /** Z drones merging into the building they raised. */
   private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
   private last = performance.now();
+  /** The player plays Dieux: selection rings drawn as circles of runes (rune-ring.ts). */
+  private runes = false;
 
   /** Called when a building first appears (to clear scenery under it). */
   onBuilding: (e: Entity) => void = () => {};
@@ -1263,6 +1266,7 @@ export class EntityRenderer {
     this.last = now;
     this.grass.update(now / 1000);
     this.glow.begin();
+    this.runes = world.players[player]?.faction === 'dieux';
     this.syncRallyFlags(world, selected, player, now);
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
@@ -1672,19 +1676,23 @@ export class EntityRenderer {
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
+        const runes = !!d.uAge; // a Dieux player's rune ring (rune-ring.ts): under the mouse and on an order's target too
+        if (runes && hover && !u.hover) v.ring.userData.hoverAt = now;
         const look = ringLook(u, picked, hover, lit, now, e.def.kind === 'building');
         const coreMat = v.ring.userData.core as MeshBasicMaterial;
         const haloMat = v.ring.userData.halo as MeshBasicMaterial;
         coreMat.opacity = look.core;
         haloMat.opacity = look.halo;
         // Selected: the dial alone, one draw. Else the ring's line (and an order's target's halo) on their own.
-        dial.visible = picked;
-        d.uDial.value = look.dial;
+        dial.visible = picked || runes;
+        d.uDial.value = picked || !runes ? look.dial : 0.6 * look.core; // not picked: its runes faint, with its rings
         d.uCore.value = look.core;
         d.uHalo.value = look.halo;
         d.uCrown.value = look.crown;
-        (v.ring.userData.coreMesh as Mesh).visible = !picked && look.core > 0;
-        (v.ring.userData.haloMesh as Mesh).visible = !picked && look.halo > 0;
+        // The rune ring draws itself round from the click, the mouse coming over it, or the order striking it.
+        if (runes) d.uAge.value = (now - (picked ? u.since ?? now : hover ? (v.ring.userData.hoverAt as number) ?? now : shot ?? now)) / 1000;
+        (v.ring.userData.coreMesh as Mesh).visible = !picked && !runes && look.core > 0;
+        (v.ring.userData.haloMesh as Mesh).visible = !picked && !runes && look.halo > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
         // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to
@@ -3206,8 +3214,9 @@ export class EntityRenderer {
     // Selected: the dial draws the ring's line, halo, ticks and crowns in one pass, in place of the two above (see sync).
     // A ring, not a square: a flat quad shows up in the ambient occlusion and ink passes as a pale rectangle.
     // It turns by its uniforms, so the mesh itself can follow the terrain too.
-    const outer = r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
-    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(dialMaterial(core.color, r, outer)));
+    const outer = this.runes ? Math.max(runeReach(r), r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3) : r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
+    // A Dieux player's: the circle of runes of the building pose instead, in the same colour (rune-ring.ts).
+    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned((this.runes ? runeDialMaterial : dialMaterial)(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;
     dial.onBeforeRender = (renderer) => (DIAL_RATIO.value = renderer.getPixelRatio());
     dial.renderOrder = 2;
