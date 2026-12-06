@@ -27,11 +27,15 @@ noire à enlever"): the strands and rails are then gold rimmed in dark bronze on
 --blanc=1 whitens the robe (06/12, the user: "Oui, blanchis"): robe and skin are one ivory, and without the dark plates
 they ran together. The robe is what hangs under the belt about the body's axis, the gold and the cape aside; it takes
 a cool white, its own shading kept but held light (a grey under 0.45 would be taken for steel by the game's skin).
+--torse=A|B clothes the chest in the same white (06/12, the user: "le torse doit aussi être blanc"): A the trunk
+alone, arms bare; B the trunk and a short sleeve over each shoulder. A fine gold line edges the garment at the armholes
+or the sleeves' ends and at the neck, or the white reads as white skin. The cape's two round gold buttons, in that
+white too, are flattened by thorfibule.py. --col=dz moves the collar chevron of look 7 (down, under a brooch).
 --or=doux, a proposal to judge on white: every gold of the texture paler and less saturated.
 and the boots, --bottes=
   1  gold lames: dark grooves across the foot, each lit along its edge, on a dark sole
   2  dark steel as the apron's plates, with a gold toe cap, a gold sole and a gold line down the foot
-Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1..7 [--blanc=1] [--or=doux] [--orne=1|2] [--fond=0] [--bottes=1|2]
+Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1..7 [--blanc=1] [--torse=A|B] [--col=dz] [--or=doux] [--orne=1|2] [--fond=0] [--bottes=1|2]
        [--motif=motif.png]"""
 import sys, math, bpy, numpy as np
 
@@ -40,6 +44,8 @@ SHAPE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--shape=")),
 ORNE, BOTTES = (int(next((a.split("=", 1)[1] for a in args if a.startswith(k)), "0")) for k in ("--orne=", "--bottes="))
 FOND = next((a.split("=", 1)[1] for a in args if a.startswith("--fond=")), "1") != "0"
 BLANC = next((a.split("=", 1)[1] for a in args if a.startswith("--blanc=")), "0") != "0"
+TORSE = next((a.split("=", 1)[1] for a in args if a.startswith("--torse=")), "")
+COL = float(next((a.split("=", 1)[1] for a in args if a.startswith("--col=")), "0"))
 DOUX = next((a.split("=", 1)[1] for a in args if a.startswith("--or=")), "") == "doux"
 MOTIF = next((a.split("=", 1)[1] for a in args if a.startswith("--motif=")), None)
 src, dst = [a for a in args if not a.startswith("--")][:2]
@@ -60,7 +66,7 @@ if SHAPE >= 5:
         LINES += [[(0.0, 2.97), (0.055, 2.87), (0.0, 2.77)], [(0.09, 2.9), (0.21, 2.95)], [(0.09, 2.84), (0.18, 2.86)]]
         STUDS = [(0.0, 2.87, 0.016)]
     if SHAPE >= 7:
-        LINES += [[(0.0, 3.1), (0.13, 3.2), (0.3, 3.12)], [(0.25, 0.46), (0.0, 0.36)], [(0.215, 2.16), (0.3, 0.5), (0.0, 0.4)]]
+        LINES += [[(0.0, 3.1 + COL), (0.13, 3.2 + COL), (0.3, 3.12 + COL)], [(0.25, 0.46), (0.0, 0.36)], [(0.215, 2.16), (0.3, 0.5), (0.0, 0.4)]]
 if SHAPE >= 5: pass
 elif SHAPE == 1:
     PANELS += [TOP + [(0.29, 2.2), (0.36, 1.5), (0.43, 0.66), (0.0, 0.44)]]
@@ -175,12 +181,30 @@ GOLD = np.median(rgb[(sat > 0.62) & (hue > 36) & (hue < 62) & (mx > 0.25)], 0)  
 print("gold", GOLD)
 C = rgb.copy()
 if BLANC:
-    m = (P[..., 3] > 0.5) & (CP < 0.5) & (P[..., 2] < 2.3) & ~((sat > 0.55) & (hue > 30) & (hue < 66))
+    m = (P[..., 3] > 0.5) & (CP < 0.5) & (P[..., 2] < 2.3) & ~((sat > 0.55) & (hue > 30) & (hue < 66) & (rgb[..., 1] > 1.8 * rgb[..., 2]))
     m &= np.hypot(P[..., 0] - CX, P[..., 1]) < 0.4 + (2.3 - P[..., 2]) * 0.2  # the hands hang further out
     m &= mx > 0.45  # the hammer's dark texels lie among the robe's in the atlas
     sh = mx[m] / np.median(mx[m])
     C[m] = np.array([0.82, 0.83, 0.86], np.float32) * np.clip(0.55 + 0.45 * sh, 0.72, 1.08)[:, None]
     print("robe whitened: %.3f of the atlas" % m.mean())
+    if TORSE:
+        px, py, pz = P[..., 0] - CX, P[..., 1], P[..., 2]; WHITE = np.array([0.82, 0.83, 0.86], np.float32)
+        on = (P[..., 3] > 0.5) & (CP < 0.5) & (mx > 0.45)
+        skin = on & (sat > 0.15) & (sat < 0.6) & (rgb[..., 0] > rgb[..., 1]) & (rgb[..., 1] > rgb[..., 2])
+        button = on & (sat > 0.55) & (hue > 30) & (hue < 66) & (pz > 2.98) & (pz < 3.3) & (np.abs(np.abs(px) - 0.27) < 0.16) & (py < 0.1)
+        NECK, ARM = 3.3, 0.47
+        trunk = (pz > 2.3) & (pz < NECK) & (np.abs(px) < ARM)
+        ds = np.sqrt((np.abs(px) - 0.6) ** 2 + (py - 0.08) ** 2 + (pz - 3.05) ** 2)  # from each shoulder
+        sleeve = (np.abs(px) >= ARM) & (ds < 0.45) if TORSE == "B" else np.zeros_like(trunk)
+        m = (skin & (trunk | sleeve)) | button
+        sh = mx[m] / np.median(mx[skin & trunk])
+        C[m] = WHITE * np.clip(0.55 + 0.45 * sh, 0.72, 1.08)[:, None]
+        C[button] = WHITE  # flat: the gold's own shading would leave a grey disc
+        # the garment's edge, a fine gold line rimmed in bronze: the neck, and the armholes or the sleeves' ends
+        dd = np.abs(pz - NECK + 0.012) + 9 * ~(np.abs(px) < ARM)
+        dd = np.minimum(dd, np.abs(ds - 0.438) + 9 * ~(np.abs(px) >= ARM) if TORSE == "B" else np.abs(np.abs(px) - ARM + 0.012) + 9 * ~((pz > 2.3) & (pz < NECK)))
+        e = skin & (dd < 0.02); v = np.clip((0.006 + 0.005 - dd[e]) / 0.005, 0, 1)
+        TORSO_EDGE = (e, v); print("torso whitened: %.3f of the atlas" % m.mean())
 # a grey hardly blue: bluer (b over 1.5 r) and the game's team mask would repaint it in the team colour
 STEEL = np.array([0.15, 0.165, 0.21], np.float32)
 C = C * (1 - pn) + STEEL * (0.85 + 0.3 * rgb.mean(-1, keepdims=True)) * pn  # the cloth's own shading kept under it
@@ -273,6 +297,9 @@ if BOTTES:
 if DOUX:
     cx_, cn_ = C.max(-1), C.min(-1); g = ((cx_ - cn_) / (cx_ + 1e-6) > 0.62) & (C[..., 0] > C[..., 1]) & (C[..., 1] > 1.8 * C[..., 2]) & (cx_ > 0.3)  # not the skin
     l = C[g].mean(-1, keepdims=True); C[g] = np.clip((l + (C[g] - l) * 0.55) * 1.08, 0, 1)
+if BLANC and TORSE:
+    e, v = TORSO_EDGE; rm = np.clip((v - 0.05) / 0.35, 0, 1)[:, None]; l = np.clip((v - 0.6) / 0.3, 0, 1)[:, None]
+    c = C[e] * (1 - rm) + GOLD * 0.42 * rm; C[e] = c * (1 - l) + np.clip(GOLD * 1.12, 0, 1) * l
 A[..., :3] = C
 atlas.pixels = A.ravel(); atlas.update(); atlas.pack()
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85,
