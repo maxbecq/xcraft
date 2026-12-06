@@ -3,7 +3,7 @@
  * in place of the dial, in the ring's own colour (ours, an ally's, a foe's). Selected, it draws itself round from one
  * point, its runes lighting one after the other, then stays, turning slowly. One pass on the dial's own ring mesh, with
  * the dial's uniforms (render/units.ts sync drives both alike) and `uAge`, the seconds since the selection. Its lines
- * and runes keep about a pixel's width zoomed out and on a phone. Low graphics (`poseLite`): the rings alone.
+ * and runes keep about a pixel's width zoomed out and on a phone. Low graphics (`poseLite`): the ring alone.
  */
 import { AdditiveBlending, type Color, ShaderMaterial } from 'three';
 import { poseLite, RUNE_GLSL } from '../game/pose-runes';
@@ -38,7 +38,8 @@ void main() {
   float drawn = smoothstep(reveal, reveal - 0.04, turn) + step(1.0, reveal);
   float band = smoothstep(rIn - px, rIn, d) * smoothstep(rOut + px, rOut, d);
   float front = (1.0 - step(1.0, reveal)) * smoothstep(0.05, 0.0, abs(turn - reveal)) * band;
-  float rings = line(d, rOut, 0.026, px) + 0.65 * line(d, rIn, 0.016, px);
+  // One ring, the inner one, as bright as the outer one was: two rings and the runes were too much (the user, 06/12).
+  float rings = line(d, rIn, 0.026, px);
   // Light pooled in the band as it opens (the dial's halo).
   float k = uCore * rings * drawn + 0.8 * front + uHalo * 0.6 * band;
 #ifndef LITE
@@ -52,21 +53,18 @@ void main() {
   float lit = on * (0.55 + 1.2 * exp(-max(0.0, uAge - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uAge * 2.0 + id * 1.7));
   k += 1.6 * uDial * rune * lit;
   // Over a selected one under the mouse: a second row of runes outside, dimmer, turning the other way (in place of the
-  // dial's crowns, the user, 06/12), clear of the outer ring and of its own faint ring as the first row is.
+  // dial's crowns, the user, 06/12), a gap clear of the first row, no ring of its own.
   if (uCrown > 0.0) {
     float h2 = 0.7 * h;
-    float c0 = rOut + gap;
-    float c1 = c0 + h2 + gap;
+    float c0 = rOut; // the first row's runes end a gap short of rOut
     float n2 = max(7.0, floor(6.28318 * (c0 + 0.5 * h2) / h2 + 0.5));
     float u2 = (a + uRot2) / 6.28318 * n2;
     float id2 = mod(floor(u2), n2) + 31.0;
     vec2 g2 = vec2((fract(u2) - 0.5) * 6.28318 * (c0 + 0.5 * h2) / n2, d - c0) / h2;
     float w2 = max(0.06, 0.6 * px / h2);
     float rune2 = (1.0 - smoothstep(w2 - 0.5 * px / h2, w2 + 0.5 * px / h2, runeGlyph(g2, id2))) * step(abs(g2.x), 0.45) * step(0.0, g2.y) * step(g2.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h2);
-    k += uCrown * (0.55 * rune2 + 0.3 * line(d, c1, 0.012, px));
+    k += uCrown * 0.55 * rune2; // no ring of its own (the user, 06/12)
   }
-#else
-  k += uCrown * 0.5 * line(d, rOut + 0.14, 0.012, px);
 #endif
   if (k < 0.004) discard;
   gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3 * front), k);
