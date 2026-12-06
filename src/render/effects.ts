@@ -1397,8 +1397,8 @@ export class Effects {
     const storms: Parameters<SandStorms['step']>[0] = world.storms.filter((st) => st.until > world.tick).map((st) => ({ key: st, at: this.at(st.x, st.y, 0), R: st.r / FP, left: ((st.until - world.tick) * GAME_SPEED) / TICK_RATE }));
     // Tempête de Zeus (the user 06/12, on its mock-up A: « celui là, avec apparition des nuages qui s'amoncellent et le
     // cercle grec à la lueur qui tourne »): a ceiling of slate clouds gathering over the zone, lightning in it, its
-    // shadow on the ground; on the ground a Greek key at the zone's edge, lit round as the seven seconds run, a glow
-    // turning on it. The strike itself: zeusStrikes.
+    // shadow on the ground (the Greek key at the zone's edge is gone, the user 06/12 on run 2: « validé, on peut
+    // retirer le cercle au sol »). The strike itself: zeusStrikes.
     // Amon-Râ (the user 06/12, on its mock-up A: « OK pour le cercle »): a ring of hieroglyphs at the zone's edge,
     // lit round in a second, kept while the enemies stay blinded.
     for (const z of this.amonras) {
@@ -1420,7 +1420,6 @@ export class Effects {
         look.flash = 1;
       }
       storms.push({ key: z, at, R, left, sky: true, flash: look.flash });
-      this.groundFx.put(z, 'meander', at.clone().setY(at.y + 0.07), R * 2, 0x9cc8ff, 1 - left / look.total, 0.9);
     }
     this.sandStorms.step(storms, dt, this.density < 1, (c, p, size, alpha) => this.hold(this.tex.smoke, c, p, size, alpha, dt, false));
   }
