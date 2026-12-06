@@ -237,8 +237,8 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
   } else if (name === 'statue') {
     // To stone for 15 s that cannot be cut short (Adrien 06/12), still where it stands; its cooldown runs once back to flesh.
     if (e.statue > 0) return;
-    if (e.order && e.order.kind !== 'attack') this.setOrder(e, null);
     e.statue = ticks(ab.duration);
+    if (e.order && e.order.kind !== 'attack') this.setOrder(e, null);
     e.speed = this.baseSpeed(e);
     this.casts.push({ kind: name, x: e.x, y: e.y });
     return;
@@ -541,8 +541,15 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.turn(t, e.owner);
   } else if (name === 'transfusion') {
     // Adrien 06/12: all of Gaïa's energy, as many hp to another god of the side (or an ally's).
-    const t = near((t) => t !== e && !this.hostile(t.owner, e.owner) && !!(t.def as UnitDef).levels && (t.def as UnitDef).faction === 'dieux')[0];
+    // Clicked on its body, its edge too (Fable 06/12); one already whole takes nothing.
+    const t = [...this.entities.values()]
+      .filter((t) => t !== e && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !this.hostile(t.owner, e.owner) && !!(t.def as UnitDef).levels && (t.def as UnitDef).faction === 'dieux' && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
+      .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!t) return false;
+    if (t.hp >= t.maxHp) {
+      this.say(e.owner, `${t.def.name} n\u2019est pas blessé.`);
+      return true;
+    }
     const hp = Math.floor(e.mana / FP);
     if (hp < 1) {
       this.say(e.owner, 'Gaïa n\u2019a plus d\u2019énergie.');

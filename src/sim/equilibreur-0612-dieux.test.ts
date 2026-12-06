@@ -70,6 +70,15 @@ describe('Adrien 06/12, Dieux', () => {
     expect(w.castAt(gaia, 'transfusion', thor.x, thor.y)).toBe(true);
     expect([thor.hp, gaia.mana]).toEqual([140, 0]);
     expect(nain.hp).toBe(10);
+    // Clicked on the body's edge; a god already whole takes nothing and Gaïa keeps her energy.
+    gaia.mana = 40 * FP;
+    thor.hp = 100;
+    expect(w.castAt(gaia, 'transfusion', thor.x + thor.radius, thor.y)).toBe(true);
+    expect(thor.hp).toBe(140);
+    gaia.mana = 40 * FP;
+    thor.hp = thor.maxHp;
+    w.castAt(gaia, 'transfusion', thor.x, thor.y);
+    expect(gaia.mana).toBe(40 * FP);
   });
 
   it('Communion avec les Esprits: own Esprits round Gaïa +0.5 / 1 / 1.5 hp a second within 8 / 10 / 12', () => {
@@ -87,5 +96,17 @@ describe('Adrien 06/12, Dieux', () => {
     gaia.lvl = 3;
     run(w, 10);
     expect([near.hp, far.hp]).toEqual([30, 25]);
+  });
+
+  it('the statue (Fable 06/12): a walk waiting in its list is skipped, never followed in stone', () => {
+    const w = createMatch(['dieux', 'humains']);
+    w.players[0].upgrades.peauroc = 1;
+    const sphinx = w.spawn('sphinx', 0, 60 * FP, 60 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
+    sphinx.next.push({ kind: 'move', x: 70 * FP, y: 60 * FP, arrive: 0 });
+    w.setOrder(sphinx, null);
+    expect(sphinx.order).toBeNull();
+    run(w, 3);
+    expect([sphinx.x, sphinx.y]).toEqual([60 * FP, 60 * FP]);
   });
 });

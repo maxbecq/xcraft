@@ -679,7 +679,6 @@ export function formation(this: World, units: Entity[], to?: [number, number], c
 }
 
 export function setOrder(this: World, e: Entity, order: Order | null): void {
-  if (order && e.statue > 0 && WALKS.has(order.kind)) return;
   if (order && STILL.has(order.kind) && this.busy(e)) return;
   // Its number for good, kept as it waits in the list, turns round (a patrol) or moves up (unqueue names it).
   if (order && order.oid === undefined) order.oid = ++e.orderSeq;
@@ -694,9 +693,11 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
     e.next.push(order);
     return;
   }
+  // A Sphinx in stone walks nowhere: the order given is refused, one waiting in its list skipped (Fable 06/12).
+  if (order && e.statue > 0 && WALKS.has(order.kind)) return;
   // An order done (or dropped): the next one in the list, if any.
   if (!order && e.next.length) order = e.next.shift()!;
-  while (order && STILL.has(order.kind) && this.busy(e)) order = e.next.shift() ?? null;
+  while (order && ((STILL.has(order.kind) && this.busy(e)) || (e.statue > 0 && WALKS.has(order.kind)))) order = e.next.shift() ?? null;
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);
   // Linked Portails (équilibreur 05/12): an Isdaris unit takes the shortcut by itself when it is shorter.
