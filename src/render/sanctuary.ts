@@ -82,16 +82,35 @@ export class Sanctuary {
       }
     }
 
-    // --- the high ground nobody can reach (no ramp onto it): ruined temples, statues, giant stumps and their roots
+    // --- the ground nobody can reach: ruined temples, statues, giant stumps and their roots
     const patina = new MeshStandardMaterial({ color: 0x5d8574, roughness: 0.8, metalness: 0.2 });
+    // Where units can go: from every base, over level ground and up or down the ramps.
+    const walked = new Uint8Array(W * H);
+    const todo: number[] = [];
+    for (const st of map.sites ?? []) {
+      const i = (st.hq[1] + 2) * W + st.hq[0] + 2;
+      if (!walked[i]) (walked[i] = 1), todo.push(i);
+    }
+    while (todo.length) {
+      const i = todo.pop()!;
+      const [x, y] = [i % W, Math.floor(i / W)];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [nx, ny] = [x + dx, y + dy];
+        const j = ny * W + nx;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || walked[j] || chasm(nx, ny)) continue;
+        const [lo, hi] = [level(x, y), level(nx, ny)];
+        if (lo === hi || (ramp(x, y) && hi === lo + 1) || (ramp(nx, ny) && lo === hi + 1)) (walked[j] = 1), todo.push(j);
+      }
+    }
     const seen = new Uint8Array(W * H);
-    /** The unreachable high ground, each piece with the room its temple or stump keeps round its middle. */
+    /** The ground nobody reaches, each piece with the room its temple or stump keeps round its heart. */
     const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number }[] = [];
+    const off = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || walked[y * W + x] || chasm(x, y) || ramp(x, y);
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
-        if (seen[ty * W + tx] || level(tx, ty) !== 2 || ramp(tx, ty)) continue;
+        if (seen[ty * W + tx] || off(tx, ty)) continue;
+        const lv = level(tx, ty);
         const tiles: [number, number][] = [];
-        let reached = false;
         const stack: [number, number][] = [[tx, ty]];
         seen[ty * W + tx] = 1;
         while (stack.length) {
@@ -99,24 +118,29 @@ export class Sanctuary {
           tiles.push([x, y]);
           for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const [nx, ny] = [x + dx, y + dy];
-            if (ramp(nx, ny)) reached = true;
-            if (nx < 0 || ny < 0 || nx >= W || ny >= H || seen[ny * W + nx] || level(nx, ny) !== 2 || ramp(nx, ny)) continue;
+            if (off(nx, ny) || seen[ny * W + nx] || level(nx, ny) !== lv) continue;
             seen[ny * W + nx] = 1;
             stack.push([nx, ny]);
           }
         }
-        if (reached) continue;
-        const xs = tiles.map((t) => t[0]);
-        const ys = tiles.map((t) => t[1]);
-        const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs) + 1, Math.min(...ys), Math.max(...ys) + 1];
-        const [cx, cz] = [(x0 + x1) / 2, (y0 + y1) / 2];
-        const half = Math.min(x1 - x0, y1 - y0) / 2;
-        wild.push({ tiles, cx, cz, keep: tiles.length < 20 ? 0 : half >= 4.5 ? half - 0.4 : 1.6 });
-        if (tiles.length < 20) continue;
-        if (half >= 4.5) temple(cx, cz, half - 1.2, fires);
-        else {
-          stump(cx - 0.6, cz - 0.4, half);
-          statue(cx + half * 0.4, cz + half * 0.45, 0.8);
+        // its heart: the tile deepest inside, peeled ring by ring from the rim
+        const inside = new Set(tiles.map(([x, y]) => y * W + x));
+        const depth = new Map<number, number>();
+        let front = [...inside].filter((k) => [1, -1, W, -W].some((o) => !inside.has(k + o)));
+        for (const k of front) depth.set(k, 1);
+        for (let d = 2; front.length; d++) {
+          const next: number[] = [];
+          for (const k of front) for (const o of [1, -1, W, -W]) if (inside.has(k + o) && !depth.has(k + o)) depth.set(k + o, d), next.push(k + o);
+          front = next;
+        }
+        let [heart, far] = [front[0] ?? tiles[0][1] * W + tiles[0][0], 0];
+        for (const [k, d] of depth) if (d > far) [heart, far] = [k, d];
+        const [cx, cz] = [(heart % W) + 0.5, Math.floor(heart / W) + 0.5];
+        wild.push({ tiles, cx, cz, keep: far >= 5 ? Math.min(far - 0.5, 6) : far >= 3 ? 1.6 : 0 });
+        if (far >= 5) temple(cx, cz, Math.min(far - 1.6, 5), fires);
+        else if (far >= 3) {
+          stump(cx - 0.6, cz - 0.4, far - 1);
+          statue(cx + far * 0.25, cz + far * 0.3, 0.8);
         }
       }
     }
@@ -181,8 +205,8 @@ export class Sanctuary {
       }
     }
 
-    // --- the ground by zones over the paving: earth, grass by the water, sand in the sunken court, rubble; the paving
-    // left bare round the bases and here and there
+    // --- the ground by height over the paving: bare up top, moss and rubble on the shelves, earth and mud below, grass
+    // by the water; the paving left bare round the bases
     const zone = (hex: number, kind: number) => new MeshStandardMaterial({ map: zoneTexture(kind), color: hex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 - kind });
     const [earth, grass, sand, rubble] = [zone(0x5a4c38, 0), zone(0x46603a, 1), zone(0x7a7058, 2), zone(0x6c6c64, 3)];
     const near = (x: number, y: number, r: number, f: (x: number, y: number) => boolean) => {
@@ -195,7 +219,14 @@ export class Sanctuary {
         const n = fbm(x / W, y / H, 4, 5, 141);
         const m = fbm(x / W, y / H, 3, 9, 143);
         const wet = near(x, y, 3, chasm);
-        const mat = wet && m > 0.45 ? grass : level(x, y) === 0 && n > 0.55 ? sand : n < 0.4 ? earth : m > 0.62 ? rubble : n > 0.6 ? grass : null;
+        // one ground a height: the paving whole up top, broken and mossed on the shelves, earth and mud below; the wild
+        // ground a forest floor
+        const lv = level(x, y);
+        const mat = !walked[y * W + x] ? (n < 0.5 ? earth : grass)
+          : wet && m > 0.45 ? grass
+          : lv >= 2 ? (m > 0.7 ? rubble : null)
+          : lv === 1 ? (n < 0.45 ? grass : m > 0.5 ? rubble : null)
+          : n > 0.62 ? sand : m > 0.55 ? grass : earth;
         if (!mat) continue;
         const s = 4.5 + rand() * 2.5;
         b.add(new PlaneGeometry(s, s), mat, x + 1, h(x + 1, y + 1) + 0.012, y + 1, rand() * 6.28, -Math.PI / 2);
