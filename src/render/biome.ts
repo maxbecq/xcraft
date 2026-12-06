@@ -219,22 +219,25 @@ export const BIOMES: Record<string, Biome> = {
     id: 'sanctuaire',
     name: 'Sanctuaire',
     special: true,
-    levels: [new Color(0x5f7d7d), new Color(0x6c8a89), new Color(0x7b9897)],
+    levels: [new Color(0x506e68), new Color(0x66857f), new Color(0x7f9c96)],
     patch: new Color(0x45605a),
     sand: new Color(0x55706c),
     ramp: new Color(0x87a09d),
     rock: new Color(0x6c8381),
     rockDark: new Color(0x1a2c2e),
     veins: null,
-    sun: { color: 0xa6dcdc, intensity: 1.6 },
-    sky: { color: 0x62aeb0, ground: 0x0c1e24, intensity: 1.15 },
+    // More contrast, as on the chosen target (the user, 2026-12-06): a stronger sun, a weaker sky fill, so the shadows
+    // sink and the lit stone stands out.
+    sun: { color: 0xb4e4e0, intensity: 2.25 },
+    sky: { color: 0x528f86, ground: 0x061210, intensity: 0.7 },
     background: 0x050d0f,
-    exposure: 1.1,
+    exposure: 1.08,
     warmShadows: 0,
     decorTint: new Color(0.56, 0.7, 0.7),
     // Grey gravel only: the fallen stones are its own (render/sanctuary.ts), not the planets' boulders.
     greyStones: true,
-    decorSkip: ['rocks_a', 'rocks_b'],
+    // and no pebbles either: the field of stones over the paving (the user, 2026-12-06)
+    decorSkip: ['rocks_a', 'rocks_b', 'pebbles'],
     sanctuary: true,
     // Black water a short way down: the basins.
     chasm: { depth: 0.7, floor: new Color(0x0e1e1c), water: true },

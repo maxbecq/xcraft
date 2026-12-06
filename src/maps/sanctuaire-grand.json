@@ -90,6 +90,29 @@
    ],
    "half": 15,
    "cut": 7,
+   "ragged": 2,
+   "level": 2
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    27,
+    6
+   ],
+   "half": 5,
+   "cut": 3,
+   "ragged": 5,
+   "level": 2
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    6,
+    28
+   ],
+   "half": 4,
+   "cut": 2,
+   "ragged": 6,
    "level": 2
   },
   {
