@@ -98,7 +98,7 @@ export function updatePanel(h: Hud): void {
   // Druide's Double énergétique: its owner alone knows it is a decoy, and for how long.
   if (e.illusion && e.owner === h.player) html += `<div class="info">Double énergétique · disparaît dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
   // The Cadavre réanimé's time left, to every player who looks at it (équilibreur 05/12).
-  if (e.type === 'cadavre' && e.ttl > 0) html += `<div class="info">Cadavre réanimé · tombe dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
+  if (e.type === 'cadavre' && e.ttl > 0) html += `<div class="info">Cadavre réanimé · tombe dans ${secondsLeft(e.ttl)} s</div>`;
   // Carriers and bunkers: who is inside, each with its health; a click on one lets it out (as in SC2).
   const aboard = [...h.world.entities.values()].filter((u) => u.inside === e.id);
   if (aboard.length) {

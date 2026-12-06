@@ -141,7 +141,17 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   const level = (e.def as UnitDef | BuildingDef).weaponLevel;
   if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1);
   if (level) return undefined;
-  if (e.type === 'scarabee') return this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeAttack : ESCORT;
+  if (e.type === 'scarabee') {
+    if (this.level(e.owner, 'scarabeassaut')) return BALANCE.rules.upgrades.scarabeAttack;
+    // Loaded, it closes in to its shortest-reaching armed passenger's range, else they never fire (revue 06/12).
+    let reach = Infinity;
+    for (const p of this.entities.values()) {
+      if (p.inside !== e.id || (p.def as UnitDef).worker) continue;
+      const pa = this.weapon(p);
+      if (pa && !pa.escort) reach = Math.min(reach, pa.range);
+    }
+    return reach < ESCORT.range ? { ...ESCORT, range: reach } : ESCORT;
+  }
   const a = (e.def as UnitDef | BuildingDef).attack;
   const lv = (e.def as UnitDef).levels;
   if (a && lv?.damage && e.lvl > 1) return levelled(a, lv.damage[e.lvl - 1]);
@@ -256,7 +266,7 @@ export function pulse(this: World, e: Entity): void {
           this.say(t.owner, 'Vos troupes sont attaquées !', 'alert');
         }
         const td = t.def as UnitDef;
-        if (!t.order && !t.held && td.attack && !td.worker && hits(td.attack, e)) this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
+        if (!t.order && !t.held && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e)) this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
       }
   }
   if (e.statue > 0) e.hp = Math.min(e.maxHp, e.hp + U.statue.regen);
@@ -433,7 +443,8 @@ export function acquire(this: World, e: Entity): void {
   }
   // The weapon it has now, not only its sheet's (the Scarabée's cannon comes with a research).
   const a = this.weapon(e);
-  if (!a) return;
+  // An unarmed unit's reach (Scarabée, Prêtresse) only keeps it with an attack-move: at rest it seeks no enemy.
+  if (!a || a.escort) return;
   // Holding position: only what is already within reach.
   const t = this.enemyNear(e, e.stand ? toFp(a.range) + e.radius + FP : def.sight * FP, false, a);
   if (t) this.setOrder(e, { kind: 'attack', target: t.id, auto: true, lx: e.x, ly: e.y });
@@ -759,7 +770,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;
   const td = t.def as UnitDef;
-  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.worker && hits(td.attack, e)) {
+  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e)) {
     this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
   }
   // So do soldiers attack-moving that are not already fighting a soldier, even while walking on past an

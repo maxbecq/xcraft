@@ -317,7 +317,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   }
   if (name === 'filet') {
     // Attraper une proie (équilibreur 05/12): the enemy under the spot, if it may be netted, held fast 5 s.
-    const t = [...this.entities.values()].filter((t) => this.hostile(t.owner, e.owner) && netted(t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    const t = [...this.entities.values()].filter((t) => this.hostile(t.owner, e.owner) && netted(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!t) return false;
     this.setOrder(t, null);
     t.held = ticks(ab.duration);
@@ -423,6 +423,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     } else {
       // What helps an enemy; summoned ones and a Sphère de renvoi take a heavy blow.
       const summoned = t.ttl > 0 || t.reflect > 0;
+      // Its own Camouflage cut short: the cooldown runs from now, not from the end it would have had.
+      if (t.camo > 0 && abilitiesOf(t.def as UnitDef).some((n) => n === 'camouflage' || n === 'camouflagewalkyrie') && t.abilityCd > t.camo) t.abilityCd -= t.camo;
       t.camo = 0;
       t.war = 0;
       t.skin = 0;
@@ -518,7 +520,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // Allosaure (équilibreur 05/12): devours the unit under the spot, ally or enemy, if light infantry (I) of 1 supply:
     // dead at once; the Allosaure gains a third of its hit points, waits half of them in seconds before the next (once
     // still no more: 1.5 s after the meal).
-    const t = [...this.entities.values()].filter((t) => t !== e && edible(t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    const t = [...this.entities.values()].filter((t) => t !== e && edible(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!t) return false;
     const hp = (t.def as UnitDef).hp;
     t.lastHitBy = e.owner;
@@ -547,7 +549,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     } else t.hp = Math.min(t.maxHp, t.hp + ab.damage!);
   }
   // Téléportation rapide: the teleport comes back twice as fast.
-  if (!this.spendMana(e, name)) e.abilityCd = name === 'teleport' && this.level(e.owner, 'teleportrapide') ? idiv(ticks(ab.cooldown) * (100 - BALANCE.rules.upgrades.teleportrapide), 100) : recharge(name, ab);
+  if (name === 'filet') e.spellCd.filet = this.tick + recharge(name, ab);
+  else if (!this.spendMana(e, name)) e.abilityCd = name === 'teleport' && this.level(e.owner, 'teleportrapide') ? idiv(ticks(ab.cooldown) * (100 - BALANCE.rules.upgrades.teleportrapide), 100) : recharge(name, ab);
   this.casts.push({ kind: name, x, y });
   return true;
 }
@@ -915,7 +918,10 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
 export function ready(this: World, e: Entity, name: string): boolean {
   const ab = spell(name, e.lvl);
   if (ab.mana !== undefined && this.manaOf(e)) return e.abilityCd === 0 && (e.spellCd[name] ?? 0) <= this.tick && e.mana >= toFp(ab.mana);
-  return e.abilityCd === 0 || !ab.cooldown;
+  // Attraper une proie keeps its own cooldown, apart from the Camouflage (revue 06/12).
+  if (name === 'filet') return (e.spellCd.filet ?? 0) <= this.tick;
+  // The Festin has no fixed cooldown: what it ate sets it.
+  return e.abilityCd === 0 || (!ab.cooldown && name !== 'festin');
 }
 
 /** A spell cast from the caster's own energy: paid, one second before the next (fiches), and its own cooldown. */

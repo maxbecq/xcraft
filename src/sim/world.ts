@@ -1062,7 +1062,7 @@ export class World {
       if (t && this.gap(e, t) > FP && this.gap(e, t) <= toFp(C.range)) {
         e.boost = ticks(C.seconds);
         e.speed = speedPerTick((e.def as UnitDef).speed * C.speed);
-        e.abilityCd = ticks(C.cooldown);
+        e.abilityCd = ticks(C.cooldown) + ticks(C.seconds); // from the end of the leap (équilibreur 05/12)
       }
     }
     if (e.burrowed) {
@@ -1217,17 +1217,18 @@ export class World {
           else this.goTo(e, b.x, b.y);
           return;
         }
-        if (this.tick % TICK_RATE !== 0) return;
-        // Équilibreur 05/12: a worker repairing, of any side, costs 1 mineral a second, whatever it mends.
-        const R = REPAIR[e.type];
-        const heal = Math.min(R.hp, b.maxHp - b.hp);
-        const p = this.players[e.owner];
-        if (p.minerals < BALANCE.rules.repairMinerals) {
-          this.say(e.owner, 'Pas assez de minerais pour réparer.');
-          return this.setOrder(e, null);
+        // Équilibreur 05/12: a worker repairing, of any side, costs 1 mineral a second of the game's clock, whatever it
+        // mends; the hit points still come once every TICK_RATE ticks, as before.
+        if (this.tick % ticks(1) === 0) {
+          const p = this.players[e.owner];
+          if (p.minerals < BALANCE.rules.repairMinerals) {
+            this.say(e.owner, 'Pas assez de minerais pour réparer.');
+            return this.setOrder(e, null);
+          }
+          p.minerals -= BALANCE.rules.repairMinerals;
         }
-        p.minerals -= BALANCE.rules.repairMinerals;
-        b.hp += heal;
+        if (this.tick % TICK_RATE !== 0) return;
+        b.hp += Math.min(REPAIR[e.type].hp, b.maxHp - b.hp);
         return;
       }
       case 'construct': {
@@ -1246,7 +1247,7 @@ export class World {
         const p = this.players[b.owner];
         if (p.faction === 'humains' && n > 1) {
           n = Math.min(n, 1 + p.minerals);
-          if (this.tick % TICK_RATE === 0) p.minerals -= (n - 1) * BALANCE.rules.helperMinerals;
+          if (this.tick % ticks(1) === 0) p.minerals -= (n - 1) * BALANCE.rules.helperMinerals;
         }
         let num = 1000, den = 1;
         for (let k = 1; k < n; k++) { num *= 10; den *= 9; }

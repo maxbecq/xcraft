@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../ai/ai';
 import { type BuildingDef, DEFS, KIT, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
-import { FP, ticks, tileOf } from './fixed';
+import { FP, TICK_RATE, ticks, tileOf } from './fixed';
 import { addonSlots } from './buildings';
 import { commandOk } from './validate';
 import { createMatch } from './setup';
@@ -191,8 +191,10 @@ describe('Z', () => {
     expect(drone.order?.kind).toBe('repair');
     run(w, 40);
     expect(site.hp).toBeGreaterThan(100);
-    // A mineral for each 4 hp pulse, one a second.
-    expect(1000 - p.minerals).toBe((site.hp - 100) / 4);
+    // A mineral each second of the game's clock (ticks(1)), the 4 hp pulses each TICK_RATE ticks: a little more of the first.
+    expect(1000 - p.minerals).toBeGreaterThanOrEqual((site.hp - 100) / 4);
+    const crew = [...w.entities.values()].filter((d) => d.order?.kind === 'repair').length;
+    expect(1000 - p.minerals).toBeLessThanOrEqual(Math.ceil(((site.hp - 100) / 4) * (TICK_RATE / ticks(1))) + crew);
     expect(def.kind).toBe('building');
   });
 

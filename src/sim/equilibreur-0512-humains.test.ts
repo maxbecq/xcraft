@@ -64,7 +64,7 @@ describe('équilibreur 05/12, general rules', () => {
     p.minerals = 1000;
     p.energy = 1000;
     w.step([{ player: 0, kind: 'smart', ids: [serf.id], x: pg.x, y: pg.y, target: pg.id }]);
-    run(w, TICK_RATE * 5);
+    run(w, ticks(5));
     expect(pg.hp).toBeGreaterThan(100);
     const paid = 1000 - p.minerals;
     expect(paid).toBeGreaterThanOrEqual(4);
@@ -145,7 +145,7 @@ describe('équilibreur 05/12, Humains', () => {
     w.step([{ player: 0, kind: 'smart', ids: [serfs[1].id, serfs[2].id], x: site.x, y: site.y, target: site.id }]);
     run(w, TICK_RATE * 3);
     const m = p.minerals;
-    run(w, TICK_RATE * 4);
+    run(w, ticks(4)); // seconds of the game's clock
     expect(m - p.minerals).toBe(8);
   });
 
@@ -185,6 +185,8 @@ describe('équilibreur 05/12, Humains', () => {
     allo.hp = 500;
     const prey = w.spawn('auxiliaire', 1, 31 * FP, 30 * FP);
     const big = w.spawn('ankylosaure', 1, 30 * FP, 31.5 * FP);
+    w.step([]); // seen
+    allo.hp = 500;
     expect(w.castAt(allo, 'festin', big.x, big.y)).toBe(false);
     expect(w.castAt(allo, 'festin', prey.x, prey.y)).toBe(true);
     expect(prey.hp).toBe(0);
@@ -195,6 +197,36 @@ describe('équilibreur 05/12, Humains', () => {
     expect(ABILITIES.festin.range).toBe(2);
   });
 
+  it('the Festin waits its cooldown through ready(), as an order does', () => {
+    const w = match();
+    const allo = w.spawn('allosaure', 0, 30 * FP, 30 * FP);
+    const a = w.spawn('auxiliaire', 1, 31 * FP, 30 * FP);
+    const b = w.spawn('auxiliaire', 1, 30 * FP, 31 * FP);
+    w.step([]);
+    w.step([{ player: 0, kind: 'ability', ids: [allo.id], name: 'festin', x: a.x, y: a.y }]);
+    expect(a.hp).toBe(0);
+    expect(w.ready(allo, 'festin')).toBe(false);
+    run(w, ticks(2));
+    w.step([{ player: 0, kind: 'ability', ids: [allo.id], name: 'festin', x: b.x, y: b.y }]);
+    run(w, ticks(1));
+    expect(b.hp).toBeGreaterThan(0);
+  });
+
+  it('Filet and Festin by hand: not on an enemy out of sight', () => {
+    const w = match();
+    const bel = w.spawn('belluaire', 0, 30 * FP, 30 * FP);
+    const allo = w.spawn('allosaure', 0, 30 * FP, 32 * FP);
+    const hid = w.spawn('auxiliaire', 1, 33 * FP, 30 * FP);
+    hid.camo = ticks(60); // unseen, and no detector about
+    w.step([]);
+    expect(w.sees(0, hid)).toBe(false);
+    expect(w.castAt(bel, 'filet', hid.x, hid.y)).toBe(false);
+    hid.x = 31 * FP;
+    hid.y = 32 * FP;
+    w.step([]);
+    expect(w.castAt(allo, 'festin', hid.x, hid.y)).toBe(false);
+  });
+
   it('the Belluaire nets an enemy (I or M, 1 supply) 5 s, by hand or on its own', () => {
     const w = match();
     const b = w.spawn('belluaire', 0, 30 * FP, 30 * FP);
@@ -203,9 +235,18 @@ describe('équilibreur 05/12, Humains', () => {
     big.def = { ...big.def, cls: 'BA' } as UnitDef; // heavy infantry: not caught
     expect(w.castAt(b, 'filet', big.x, big.y)).toBe(false);
     const prey = w.spawn('auxiliaire', 1, 34 * FP, 31 * FP);
+    w.step([]); // seen
     expect(w.castAt(b, 'filet', prey.x, prey.y)).toBe(true);
     expect(prey.held).toBe(ticks(5));
-    expect(b.abilityCd).toBe(ticks(45) + ticks(5));
+    // Its own cooldown, apart from the Camouflage's (revue 06/12).
+    expect(b.spellCd.filet).toBe(w.tick + ticks(45) + ticks(5));
+    expect(b.abilityCd).toBe(0);
+    expect(w.ready(b, 'filet')).toBe(false);
+    expect(w.ready(b, 'camouflage')).toBe(true);
+    w.cast(b, 'camouflage');
+    run(w, ticks(50) + 1);
+    expect(w.ready(b, 'filet')).toBe(true);
+    expect(w.ready(b, 'camouflage')).toBe(false);
     // On its own.
     const b2 = w.spawn('belluaire', 0, 40 * FP, 40 * FP);
     w.step([{ player: 0, kind: 'ability', ids: [b2.id], name: 'autofilet' }]);
@@ -276,6 +317,31 @@ describe('équilibreur 05/12, Humains', () => {
     expect(fortin.n).toBe(4);
     expect(fortin.from).toBe(4);
     expect(shots('scarabee').hit).toBe(false);
+  });
+
+  it('a loaded Scarabée on an attack-move closes in to its passengers’ reach', () => {
+    const w = match();
+    const sc = w.spawn('scarabee', 0, 30 * FP, 30 * FP);
+    for (let i = 0; i < 2; i++) w.spawn('auxiliaire', 0, 30 * FP, 30 * FP).inside = sc.id;
+    expect(w.weapon(sc)!.range).toBe((DEFS.auxiliaire as UnitDef).attack!.range);
+    const foe = Object.assign(w.spawn('ankylosaure', 1, 40 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+    w.step([{ player: 0, kind: 'attack', ids: [sc.id], x: 50 * FP, y: 30 * FP }]);
+    run(w, ticks(15));
+    expect(foe.hp).toBeLessThan(99999);
+  });
+
+  it('at rest, the Prêtresse heals with an enemy in sight, and the Scarabée does not go at it', () => {
+    const w = match('dieux');
+    w.players[1].minerals = 0;
+    const pr = w.spawn('pretresse', 1, 30 * FP, 30 * FP);
+    const hurt = w.spawn('nain', 1, 31 * FP, 30 * FP);
+    hurt.hp = 20;
+    const sc = w.spawn('scarabee', 0, 36 * FP, 36 * FP);
+    w.spawn('serf', 0, 36 * FP, 30 * FP); // in sight, and harming nobody
+    run(w, ticks(6));
+    expect(pr.order?.kind === 'attack').toBe(false);
+    expect(hurt.hp).toBeGreaterThan(60);
+    expect([sc.x, sc.y]).toEqual([36 * FP, 36 * FP]);
   });
 
   it('a rally point on a Fortin sends the soldiers trained into it', () => {

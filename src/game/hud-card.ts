@@ -207,7 +207,7 @@ export function buttonsFor(h: Hud): Button[] {
       const on = auto === undefined || self ? '' : auto ? ' : oui' : ' : non';
       // How long before the first caster has it back (équilibreur 24/11).
       // A countdown only while a cooldown runs; else what is missing is energy (Codex 26/11).
-      const cd = Math.min(...casters.map((u) => Math.max(u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
+      const cd = Math.min(...casters.map((u) => Math.max(ab === 'filet' ? 0 : u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
       const wait = ready ? '' : cd > 0 ? ` (recharge ${secondsLeft(cd)} s)` : ' (énergie insuffisante)';
       list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason, action, ability: ab, auto, toggle });
     }
