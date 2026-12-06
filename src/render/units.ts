@@ -1282,11 +1282,11 @@ export class EntityRenderer {
       return;
     }
     if (!v.cocoon) {
-      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95), scale: v.model.scale.x };
+      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model), scale: v.model.scale.x };
       v.root.add(v.cocoon.egg.mesh);
     }
     const egg = v.cocoon.egg;
-    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), performance.now() / 1000, dt);
+    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), dt);
     // Down from the air and curled up inside, sized with the shell (small while it closes, growing as it swells) so no
     // wing pokes out, even in a flap.
     v.model.scale.setScalar(v.cocoon.scale * 0.34 * (egg.size / ((e.radius / FP) * 0.95 * 0.78)));
@@ -2308,7 +2308,8 @@ export class EntityRenderer {
       if (moving || attacking) v.stillSince = undefined;
       const flying = soars(e);
       // A flyer with clips (the Drake): its wing beat, faster on the move, its breath as it attacks.
-      if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, moving || attacking ? 1.3 : 1);
+      // In its Mutation cocoon it lies still (the user 06/12: « le drake doit être immobile dedans »).
+      if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, v.cocoon ? 0 : moving || attacking ? 1.3 : 1);
       else if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.
         const stride = SAURIAN_STRIDE[e.type];

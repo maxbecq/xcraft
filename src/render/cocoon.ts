@@ -1,12 +1,49 @@
-import { Color, FrontSide, MathUtils, Mesh, MeshStandardMaterial, SphereGeometry } from 'three';
+import { Color, FrontSide, type Material, MathUtils, Mesh, MeshStandardMaterial, type Object3D, SphereGeometry, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { owned } from './models';
 
 /**
  * A Jeune Drake's Mutation cocoon (the user, 06/12: « un cocon comme un oeuf translucide de dinosaure qui enfle et
- * bouge »): an egg of pale shell on the ground round the curled-up Drake, its veins dark, its edges lit, a warm glow
- * beating inside, faster as the hatching nears; it swells over the 40 s, rocks gently and now and then gives a start.
- * One mesh, its shell's material this egg's own.
+ * bouge »; then « le drake doit être immobile dedans et n'apparaitre que comme une onde. Le mouvement de l'oeuf doit
+ * être doux et continu »): an egg of pale shell on the ground round the curled-up Drake, its veins dark, its edges lit,
+ * a warm glow breathing inside, a little quicker as the hatching nears; it swells over the 40 s, breathing and rocking
+ * slowly, never with a start. The Drake inside, still (render/units.ts stops its clip), is only a shape guessed in the
+ * light: its materials swapped for a dark see-through silhouette that wavers (LOOK 'ombre'), or one seen only where
+ * bands of light rise through it (LOOK 'onde'). One mesh, its shell's material this egg's own; the silhouette's copies
+ * freed with it.
  */
+/** How the Drake shows through the shell: a wavering shadow, or a shadow lit by rising waves. */
+const LOOK: 'ombre' | 'onde' = 'ombre';
+
+/** The Drake's materials while in the egg: copies drawn as its silhouette, wavering on the screen. */
+function veiled(m: Material, time: { value: number }): Material {
+  const c = m.clone();
+  const prev = c.onBeforeCompile;
+  const key = m.customProgramCacheKey.bind(m);
+  c.transparent = true;
+  c.depthWrite = false;
+  c.onBeforeCompile = (sh: WebGLProgramParametersWithUniforms, r: WebGLRenderer) => {
+    prev.call(c, sh, r);
+    sh.uniforms.uVeilTime = time;
+    sh.vertexShader = `uniform float uVeilTime;\nvarying float vVeilY;\n${sh.vertexShader}`.replace(
+      '#include <project_vertex>',
+      `#include <project_vertex>
+  vVeilY = (modelMatrix * vec4(transformed, 1.0)).y;
+  // Wavering as seen through moving glass: a slow ripple across the screen, up its height.
+  gl_Position.x += sin(vVeilY * 9.0 + uVeilTime * 2.2) * 0.012 * gl_Position.w;
+  gl_Position.y += sin(vVeilY * 7.0 - uVeilTime * 1.7) * 0.006 * gl_Position.w;`,
+    );
+    sh.fragmentShader = `uniform float uVeilTime;\nvarying float vVeilY;\n${sh.fragmentShader}`.replace(
+      /}\s*$/,
+      LOOK === 'ombre'
+        ? `  gl_FragColor = vec4(0.05, 0.025, 0.015, 0.9);\n}`
+        : `  float veilBand = smoothstep(0.35, 0.0, abs(fract(vVeilY * 2.2 - uVeilTime * 0.45) - 0.5));
+  gl_FragColor = vec4(mix(vec3(0.05, 0.025, 0.015), vec3(0.95, 0.55, 0.18), veilBand * 0.7), 0.25 + 0.65 * veilBand);\n}`,
+    );
+  };
+  c.customProgramCacheKey = () => `${key()}-veil-${LOOK}`;
+  return c;
+}
+
 const EGG = (() => {
   const g = new SphereGeometry(1, 32, 24);
   const p = g.attributes.position;
@@ -23,13 +60,24 @@ export class Cocoon {
   readonly mesh: Mesh<SphereGeometry, MeshStandardMaterial>;
   private readonly beat = { value: 0 };
   private age = 0;
-  private twitch = 0;
-  private nextTwitch = 2 + Math.random() * 2;
+  private breath = 0;
+  private readonly phase = Math.random() * 10;
+  private readonly time = { value: 0 };
+  private readonly saved: [Mesh, Material | Material[], number][] = [];
 
-  /** `radius`: the egg's half width once grown (world units). */
-  constructor(private readonly radius: number) {
+  /** `radius`: the egg's half width once grown (world units); `drake`: the model inside, veiled while it lasts. */
+  constructor(
+    private readonly radius: number,
+    drake: Object3D,
+  ) {
+    drake.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      this.saved.push([o, o.material, o.renderOrder]);
+      o.material = Array.isArray(o.material) ? o.material.map((m) => veiled(m, this.time)) : veiled(o.material, this.time);
+      o.renderOrder = 2;
+    });
     const mat = owned(
-      new MeshStandardMaterial({ color: new Color(0xd8d49a), emissive: new Color(0x6a5a18), emissiveIntensity: 0.2, roughness: 0.22, metalness: 0, transparent: true, opacity: 0.26, depthWrite: false, side: FrontSide }),
+      new MeshStandardMaterial({ color: new Color(0xd8d49a), emissive: new Color(0x6a5a18), emissiveIntensity: 0.2, roughness: 0.22, metalness: 0, transparent: true, opacity: 0.32, depthWrite: false, side: FrontSide }),
     );
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uBeat = this.beat;
@@ -62,27 +110,22 @@ ${sh.fragmentShader}`
     this.mesh.userData.noPick = true;
   }
 
-  /** One frame at mutation progress p (0..1), t seconds. */
-  step(p: number, t: number, dt: number): void {
+  /** One frame at mutation progress p (0..1). */
+  step(p: number, dt: number): void {
     this.age += dt;
+    this.time.value += dt;
     const form = MathUtils.smootherstep(this.age, 0, 0.9); // closes round it as it starts
-    // Heartbeats, from one every 1.5 s to one every 0.6 s: a quick double throb.
-    const period = 1.5 - 0.9 * p;
-    const ph = (t % period) / period;
-    const beat = Math.exp(-((ph - 0.08) ** 2) / 0.002) + 0.6 * Math.exp(-((ph - 0.22) ** 2) / 0.002);
-    this.beat.value = 0.3 + 0.7 * beat;
-    // Now and then a start, stronger near the end.
-    if ((this.nextTwitch -= dt) <= 0) {
-      this.twitch = 1;
-      this.nextTwitch = (2.5 + Math.random() * 3) * (1 - 0.5 * p);
-    }
-    this.twitch = Math.max(0, this.twitch - dt * 3);
-    const jolt = this.twitch * Math.sin(this.twitch * 40) * (0.05 + 0.08 * p);
-    const s = this.radius * form * (0.78 + 0.32 * MathUtils.smoothstep(p, 0, 1)) * (1 + 0.035 * beat);
-    this.mesh.scale.set(s * (1 + 0.02 * beat), s * (1 - 0.015 * beat), s);
+    // A slow even breath, a little quicker near the end (a period from 3.2 s to 2.2 s, its phase carried on smoothly),
+    // the glow inside rising and falling with it.
+    this.breath += (dt * Math.PI * 2) / (3.2 - p);
+    const breath = 0.5 + 0.5 * Math.sin(this.breath);
+    this.beat.value = 0.35 + 0.45 * breath;
+    const s = this.radius * form * (0.78 + 0.32 * MathUtils.smoothstep(p, 0, 1)) * (1 + 0.035 * breath);
+    this.mesh.scale.set(s * (1 + 0.015 * breath), s * (1 - 0.01 * breath), s);
     this.mesh.position.y = s * 1.28 * 0.97;
-    this.mesh.rotation.z = 0.05 * Math.sin(t * 1.1) + jolt;
-    this.mesh.rotation.x = 0.04 * Math.sin(t * 0.8 + 1.3) + jolt * 0.6;
+    const t = this.age + this.phase;
+    this.mesh.rotation.z = 0.04 * Math.sin(t * 0.7);
+    this.mesh.rotation.x = 0.03 * Math.sin(t * 0.5 + 1.3);
   }
 
   /** The egg's centre height and size now, for the Drake curled inside. */
@@ -97,5 +140,11 @@ ${sh.fragmentShader}`
   dispose(): void {
     this.mesh.removeFromParent();
     this.mesh.material.dispose();
+    for (const [o, m, order] of this.saved) {
+      for (const c of Array.isArray(o.material) ? o.material : [o.material]) c.dispose();
+      o.material = m;
+      o.renderOrder = order;
+    }
+    this.saved.length = 0;
   }
 }
