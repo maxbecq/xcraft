@@ -63,17 +63,10 @@ function leafAtlas(): CanvasTexture {
 const MATERIALS = new Map<string, MeshLambertMaterial>();
 /** The tree's leaves. */
 function leafMaterial(name = 'yggleaves'): MeshLambertMaterial {
-  return cardMaterial(name, leafAtlas, 0.035);
-}
-/**
- * The crown's cards' material, for any painted atlas (white, tinted by the vertex colour): alpha-tested, both faces lit
- * as the crown's outside, a sway in the wind `sway` long in the mesh's own units, a soft light from inside.
- */
-export function cardMaterial(name: string, atlas: () => CanvasTexture, sway: number): MeshLambertMaterial {
   const had = MATERIALS.get(name);
   if (had) return had;
   // Lambert: no sheen at grazing angles, which turned the crown's sunlit side a pale grey.
-  const m = new MeshLambertMaterial({ map: atlas(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
+  const m = new MeshLambertMaterial({ map: leafAtlas(), alphaTest: 0.45, side: DoubleSide, vertexColors: true });
   m.name = name;
   m.onBeforeCompile = (shader) => {
     shader.uniforms.veinTime = veinTime;
@@ -82,7 +75,7 @@ export function cardMaterial(name: string, atlas: () => CanvasTexture, sway: num
       `#include <begin_vertex>
       vInner = aInner;
       vPhase = aPhase;
-      float sway = ${sway} * (0.4 + uv.y);
+      float sway = 0.035 * (0.4 + uv.y);
       transformed += vec3(sin(veinTime * 1.6 + aPhase), 0.0, cos(veinTime * 1.25 + aPhase * 1.7)) * sway;`,
     );
     shader.fragmentShader = `uniform float veinTime;\nvarying float vInner;\nvarying float vPhase;\n${shader.fragmentShader}`.replace(
