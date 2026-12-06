@@ -1,10 +1,17 @@
 import { TEST_THUMB } from './testthumb';
 import { describe, expect, it } from 'vitest';
 import { checkMap } from './mapcheck';
-import { unplayable } from './mapplay';
+import { unplayable as verdict } from './mapplay';
 import { MAPS, type MapFile } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
+
+/** The verdict, checked against the old way (a match of its own for each check, before the Humains' was shared). */
+const unplayable = (def: MapFile): string | null => {
+  const now = verdict(def);
+  expect(verdict(def, false)).toBe(now);
+  return now;
+};
 
 /** A small open map: one start in a corner, minerals and a well beside it, a free base further on. */
 const open = (): MapFile =>

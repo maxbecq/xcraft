@@ -10,11 +10,15 @@ import type { Entity, World } from './sim/world';
  * spot on foot, every free spot has room for a headquarters, every resource stands on flat ground near a base and
  * can be walked up to. Null if it can, else why not (in French). Its format is checked first (mapcheck.ts checkMap).
  */
-export function unplayable(def: MapFile): string | null {
+export function unplayable(def: MapFile, shared = true): string | null {
   try {
     // Every count up to its most, not only those it lists: a closed seat is never filled (config.ts seatsForMap).
     for (let players = 2; players <= Math.max(...def.players); players++) {
-      const why = check(def, players) ?? starts(def, players);
+      // One match of Humains serves both: createMatch builds the whole terrain (buildMap) each time, and neither check
+      // changes the world it reads. `shared` false: a match of its own for each, the old way (mapplay.test compares).
+      const humains = () => createMatch(Array(players).fill('humains'), undefined, def, def.biome);
+      const w = humains();
+      const why = check(def, players, w) ?? starts(def, players, shared ? w : humains());
       if (why) return `À ${players} joueurs : ${why}`;
     }
     return null;
@@ -25,9 +29,9 @@ export function unplayable(def: MapFile): string | null {
 
 /** Every camp's first units where createMatch puts them: within the map, walkers on open ground (Codex, 2026-11-26:
  * the Humains' alone were built, and Gaïa came out past the map's edge). */
-function starts(def: MapFile, players: number): string | null {
+function starts(def: MapFile, players: number, humains: World): string | null {
   for (const f of Object.keys(FACTIONS) as Faction[]) {
-    const m = createMatch(Array(players).fill(f), undefined, def, def.biome);
+    const m = f === 'humains' ? humains : createMatch(Array(players).fill(f), undefined, def, def.biome);
     const [W, H] = [m.map.width * FP, m.map.height * FP];
     for (const e of m.entities.values()) {
       if (e.owner < 0 || e.def.kind !== 'unit') continue;
@@ -57,8 +61,7 @@ function starts(def: MapFile, players: number): string | null {
   return null;
 }
 
-function check(def: MapFile, players: number): string | null {
-  const w = createMatch(Array(players).fill('humains'), undefined, def, def.biome);
+function check(def: MapFile, players: number, w: World): string | null {
   // Each player's first headquarters, of its race (a map may impose one), the others placed by the map aside.
   const first = w.players.map((p) => [...w.entities.values()].find((e) => e.owner === p.id && e.type === FACTIONS[p.faction].hq));
   if (first.some((h) => !h)) return "un départ n'a pas la place pour un QG.";

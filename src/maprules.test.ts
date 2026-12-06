@@ -3,12 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import { START } from './data';
 import { checkMap } from './mapcheck';
-import { unplayable } from './mapplay';
+import { unplayable as verdict } from './mapplay';
 import { MAPS, type MapFile } from './maps';
 import { fingerprint } from './sim/fingerprint';
 import { ticks } from './sim/fixed';
 import { createMatch, seatFactions } from './sim/setup';
 import type { Command, World } from './sim/world';
+
+/** The verdict, checked against the old way (a match of its own for each check, before the Humains' was shared). */
+const unplayable = (def: MapFile): string | null => {
+  const now = verdict(def);
+  expect(verdict(def, false)).toBe(now);
+  return now;
+};
 
 /** A small open map with the rules a scenario gives (MapFile.seats, MapFile.units). */
 const raw = () => ({
