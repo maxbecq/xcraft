@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch } from '../sim/setup';
 import type { World } from '../sim/world';
-import { decodeSeats, encodeSeats, type Seat, seatOf } from './seats';
+import { decodeSeats, encodeSeats, halves, type Seat, seatOf } from './seats';
 
 describe('seats from the menus to the match', () => {
   it('teams chosen in a four-player game reach the match, Équipe 1 (team 0) included on any seat', () => {
@@ -106,5 +106,13 @@ describe("the local player's seat", () => {
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,you.humains.5'), false)).toBe(5);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1,you.humains.2').slice(0, 2), false)).toBe(0);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1'), false)).toBe(0); // watching
+  });
+});
+
+describe('the halves of a map for six', () => {
+  it('put the open seats in two teams by their order, a closed seat shifting the next', () => {
+    const seats = ['you', 'normal', 'none', 'normal', 'hard', 'normal'].map((control) => ({ control, team: 9 }));
+    halves(seats);
+    expect(seats.map((s) => s.team)).toEqual([0, 1, 9, 0, 1, 0]);
   });
 });

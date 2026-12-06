@@ -18,7 +18,7 @@ import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
-import { encodeSeats } from './seats';
+import { encodeSeats, halves } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
@@ -224,17 +224,14 @@ let importNote = '';
  * A map file the player picked: checked (untrusted data, src/mapcheck.ts), kept in this browser under an imported
  * id and chosen; or the reason it is refused. `done` redraws the screen.
  */
-/** Seats the map has no start for close; a map for six opens them all, two teams of three (seat i in team i mod 2:
- * maps.ts placeOf puts the even seats in one half, the odd ones in the other). */
+/** Seats the map has no start for close; a map for six opens them all, two teams of three (seats.ts halves). */
 function closeSeats(s: Setup): void {
   const most = seatsOf(mapFile(s.map));
   s.sides.forEach((x, i) => {
     if (i >= most) x.control = 'none';
-    else if (most === 6) {
-      if (x.control === 'none') x.control = 'normal';
-      x.team = i % 2;
-    }
+    else if (most === 6 && x.control === 'none') x.control = 'normal';
   });
+  if (most === 6) halves(s.sides);
 }
 
 function importMap(file: File | undefined, s: Setup, done: () => void): void {
@@ -336,7 +333,10 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
     if (!k) return;
     const v = el.value;
     if (k === 'speed') s.speed = Number(v);
-    else if (k.startsWith('on')) s.sides[Number(k[2])].control = (el as HTMLInputElement).checked ? 'normal' : 'none';
+    else if (k.startsWith('on')) {
+      s.sides[Number(k[2])].control = (el as HTMLInputElement).checked ? 'normal' : 'none';
+      if (seatsOf(mapFile(s.map)) === 6) halves(s.sides); // the halves follow the open seats' order
+    }
     else if (k[0] === 'f') s.sides[Number(k[1])].faction = asFaction(v);
     else if (k[0] === 't') s.sides[Number(k[1])].team = Number(v);
     else s.sides[Number(k[1])].control = v;

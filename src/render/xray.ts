@@ -13,7 +13,8 @@ import { onPalette } from '../access';
  */
 const layerOf = (owner: number) => 1 + (owner % TEAM_COLORS.length);
 const used = new Set<number>();
-const BUILDINGS = 6;
+/** Past the sides' layers (1 to 6) and below models.ts MEASURED_ONLY (31). */
+const BUILDINGS = 30;
 
 /** The buildings' depth, sized to the target drawn into. */
 const depth = new WebGLRenderTarget(1, 1, { depthBuffer: true, depthTexture: new DepthTexture(1, 1) });

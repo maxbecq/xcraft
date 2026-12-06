@@ -20,9 +20,12 @@ export function expansions(world: World, owner: number): [number, number][] {
   const home = sites.find((s) => s.start && s.turn === me.turn && s.k === me.k)?.hq ?? [0, 0];
   const d = (s: { hq: [number, number] }, from = home) => Math.abs(s.hq[0] - from[0]) + Math.abs(s.hq[1] - from[1]);
   const others = sites.filter((s) => taken(s) && !(s.turn === me.turn && s.k === me.k)).map((s) => s.hq);
-  // Several starts in a part (a 3 v 3): its other spots are shared with the allies there, each its nearest ones.
+  // Several starts in a part (a 3 v 3): its other spots, a start nobody plays among them, are shared with the allies
+  // there, each taking its nearest ones; equally near, the lower seat's.
   const shared = sites.some((s) => s.start && s.k > 0);
-  const own = sites.filter((s) => s.turn === me.turn && !s.start && (!shared || others.every((o) => d(s, o) >= d(s))));
+  const rivals = seated.flatMap((q, p) => (p === owner ? [] : sites.filter((s) => s.start && s.turn === q.turn && s.k === q.k).map((s) => ({ hq: s.hq, p }))));
+  const mine = (s: Site) => rivals.every((o) => d(s, o.hq) > d(s) || (d(s, o.hq) === d(s) && owner < o.p));
+  const own = shared ? sites.filter((s) => s.turn === me.turn && !taken(s) && mine(s)) : sites.filter((s) => s.turn === me.turn && !s.start);
   const far = sites.filter((s) => s.turn !== me.turn && !taken(s) && others.every((o) => d(s, o) >= d(s)));
   // Equally far: the one left of the line from home to the map's middle (the map file's order is the same from every
   // corner, so the two sides of a four-player map came in one order for one corner and the other for its opposite).
