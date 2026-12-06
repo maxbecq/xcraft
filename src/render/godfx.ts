@@ -432,13 +432,14 @@ type Bud = { root: Group; sepals: Group[]; petals: Group[]; age: number; size: n
 
 /**
  * A great bud opening on the ground (Gaïa's Téléportation, the user 06/12 on its mock-up: « OK testons ça »): green
- * sepals parting, then pink petals unfolding from upright to flat, held open a moment, then sinking away.
+ * outer leaves parting, then paler inner ones unfolding slowly from upright to flat, held open a moment, then sinking
+ * away. All green (the user on run 2: « pas des pétales roses. Une plante verte et qui s'ouvre plus progressivement »).
  */
 export class Buds {
   private readonly live: Bud[] = [];
   private readonly leaf = new SphereGeometry(1, 10, 8).scale(0.3, 0.5, 0.05).translate(0, 0.5, 0);
   private readonly green = new MeshStandardMaterial({ color: 0x3f7a2a, roughness: 0.8, side: DoubleSide });
-  private readonly pink = new MeshStandardMaterial({ color: 0xc8618f, roughness: 0.6, emissive: 0x30101e, side: DoubleSide });
+  private readonly pale = new MeshStandardMaterial({ color: 0x6aa63a, roughness: 0.7, emissive: 0x0c1a06, side: DoubleSide });
 
   constructor(private readonly ground: Scene) {}
 
@@ -462,7 +463,7 @@ export class Buds {
         return tip;
       });
     const sepals = ring(6, this.green, size * 0.75, 0);
-    const petals = ring(7, this.pink, size, 0.4);
+    const petals = ring(7, this.pale, size, 0.4);
     this.ground.add(root);
     this.live.push({ root, sepals, petals, age: 0, size });
   }
@@ -471,17 +472,17 @@ export class Buds {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const b = this.live[i];
       b.age += dt;
-      if (b.age >= 2.6) {
+      if (b.age >= 5) {
         b.root.removeFromParent();
         this.live.splice(i, 1);
         continue;
       }
-      // Up out of the ground closed (0.35 s), the sepals part, the petals unfold (to 1.1 s), held, then it sinks.
-      const rise = MathUtils.smoothstep(b.age, 0, 0.35);
-      const away = MathUtils.smoothstep(b.age, 1.9, 2.6);
+      // Up out of the ground closed (0.8 s), the outer leaves part, the inner ones unfold (to 2.9 s), held, then it sinks.
+      const rise = MathUtils.smoothstep(b.age, 0, 0.8);
+      const away = MathUtils.smoothstep(b.age, 4, 5);
       b.root.scale.setScalar(Math.max(0.001, rise * (1 - away)));
-      for (const s of b.sepals) s.rotation.x = 0.1 + 1.35 * MathUtils.smoothstep(b.age, 0.3, 0.8);
-      for (const p of b.petals) p.rotation.x = 0.06 + 1.15 * MathUtils.smoothstep(b.age, 0.45, 1.1);
+      for (const s of b.sepals) s.rotation.x = 0.1 + 1.35 * MathUtils.smoothstep(b.age, 0.7, 2.1);
+      for (const p of b.petals) p.rotation.x = 0.06 + 1.15 * MathUtils.smoothstep(b.age, 1, 2.9);
     }
   }
 }

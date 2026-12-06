@@ -762,20 +762,20 @@ export class Effects {
   }
 
   /**
-   * Gaïa's Téléportation (the user 06/12, on its mock-up: « OK testons ça »): where she was, she bursts into leaves
-   * and petals whirled up and carried off; where she comes, a great bud rises from the ground and opens, and she
-   * stands in it as its petals unfold.
+   * Gaïa's Téléportation (the user 06/12, on its mock-up: « OK testons ça »): where she was, she bursts into green
+   * leaves whirled up and carried off; where she comes, a great green bud rises from the ground and opens slowly, and
+   * she stands in it as its leaves unfold.
    */
   private bloom(id: number, from: Vector3, to: Vector3): void {
     for (let i = 0; i < 70 * this.density; i++) {
       const a = Math.random() * 6.2832;
       const at = from.clone().add(new Vector3(Math.cos(a) * Math.random() * 0.8, 0.2 + Math.random() * 2.4, Math.sin(a) * Math.random() * 0.8));
       const vel = new Vector3(-Math.sin(a) * 2.2 + Math.cos(a) * 0.8, 1 + Math.random() * 2, Math.cos(a) * 2.2 + Math.sin(a) * 0.8);
-      this.chips.spawn(at, vel, 1.6 + Math.random() * 1.2, 0.07 + Math.random() * 0.06, [0x4c9a2a, 0x2f6e1e, 0xe07aa8, 0xf2a8c8][i % 4], 2.2, 0.12, from.y + 0.04, 0.9);
+      this.chips.spawn(at, vel, 1.6 + Math.random() * 1.2, 0.07 + Math.random() * 0.06, [0x4c9a2a, 0x2f6e1e, 0x6aa63a, 0x3d7e2a][i % 4], 2.2, 0.12, from.y + 0.04, 0.9);
     }
     this.buds.add(to, 2.6);
-    for (let i = 0; i < 24 * this.density; i++) this.later.push({ t: 0.5 + Math.random() * 0.5, fn: () => this.chips.spawn(to.clone().add(rnd(0.6).setY(0.6 + Math.random() * 1.6)), rnd(1.6).setY(0.8 + Math.random() * 1.5), 1.5 + Math.random(), 0.06 + Math.random() * 0.05, i % 2 ? 0xe07aa8 : 0xf2a8c8, 2.5, 0.12, to.y + 0.04, 0.8) });
-    this.inBud.set(id, 0.55);
+    for (let i = 0; i < 24 * this.density; i++) this.later.push({ t: 1.4 + Math.random() * 1.2, fn: () => this.chips.spawn(to.clone().add(rnd(0.6).setY(0.6 + Math.random() * 1.6)), rnd(1.6).setY(0.8 + Math.random() * 1.5), 1.5 + Math.random(), 0.06 + Math.random() * 0.05, i % 2 ? 0x4c9a2a : 0x6aa63a, 2.5, 0.12, to.y + 0.04, 0.8) });
+    this.inBud.set(id, 1.5); // she shows as its leaves part
     UNDERGROUND.set(id, 9);
   }
 
