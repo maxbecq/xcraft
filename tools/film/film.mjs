@@ -33,6 +33,7 @@
  *   --proche 4.5           hauteur de vue du plan « proche » (défaut : la hauteur du sujet ; ou FILM_PROCHE)
  *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
+ *   --alt m71              une autre génération du modèle (models.ts ALT_MODEL : `?alt=`)
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite lui-même, puis l'arrête)
  *
  * Il faut : les dépendances du dépôt (npm install, ou un lien vers le node_modules du dépôt principal dans un worktree),
@@ -317,6 +318,7 @@ async function openScene(g) {
   page.on('pageerror', (e) => console.error('pageerror', e.message));
   await page.addInitScript(initScript, { biome: benchMap(g.biome) });
   const q = new URLSearchParams({ play: '', camp, adversaire: foe, map: 'import-banc', ai: 'you', nostats: '', quality: g.quality, pr: '1' });
+  if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
   await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS });

@@ -1,6 +1,6 @@
 import {
   Sprite, SpriteMaterial, AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial,
+  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
 } from 'three';
 import type { Entity } from '../sim/world';
 import { owned } from './models';
@@ -502,6 +502,138 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
           (s.material as SpriteMaterial).opacity = (k ? (0.7 - 0.5 * u) : 0.9) * (0.35 + 0.65 * power);
         }
       }
+    },
+  };
+}
+
+/**
+ * Magic water, luminous and alive (the user, 05/12: « de l'eau, mais un peu magique, lumineuse, en s'inspirant des
+ * VFX »), as a GLSL function of a point p of the unit disc (-1..1) and the time t: a deep cyan swirling slowly, bright
+ * caustic threads drifting over it, rings rising from its middle, a wellspring breathing at its centre, glints and a lit
+ * rim. Its colour is light added (emissive). Shared, so the Fontaine du Nil's water may take it up.
+ */
+export const MAGIC_WATER_GLSL = `
+  float mwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float mwNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mwHash(i), mwHash(i + vec2(1.0, 0.0)), f.x), mix(mwHash(i + vec2(0.0, 1.0)), mwHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec3 magicWater(vec2 p, float t) {
+    float r = length(p);
+    float a = t * 0.2 + (1.0 - r) * 1.4; // the swirl, faster towards the middle
+    vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+    float n1 = mwNoise(q * 3.2 + vec2(t * 0.35, 0.0)), n2 = mwNoise(q * 4.7 - vec2(0.0, t * 0.42) + 3.7);
+    float caustic = pow(1.0 - min(1.0, abs(n1 - n2) * 3.0), 5.0);
+    float rings = pow(0.5 + 0.5 * sin(r * 20.0 - t * 2.6), 10.0) * (1.0 - r);
+    vec3 c = mix(vec3(0.0, 0.07, 0.14), vec3(0.25, 0.9, 1.0), 0.08 + 0.6 * caustic + 0.35 * rings);
+    c += vec3(0.5, 1.0, 1.0) * exp(-r * r * 16.0) * (0.35 + 0.25 * sin(t * 1.7));
+    vec2 g = q * 7.0 + vec2(t * 0.4, -t * 0.3);
+    vec2 f = fract(g) - 0.5;
+    float h = mwHash(floor(g));
+    c += vec3(0.85, 1.0, 1.0) * step(0.86, h) * exp(-dot(f, f) * 60.0) * (0.5 + 0.5 * sin(t * 4.0 + h * 40.0)) * 1.4;
+    c += vec3(0.4, 0.95, 1.0) * smoothstep(0.8, 1.0, r) * 0.3;
+    return c;
+  }`;
+
+/** The Temple primordial's flame over its water: chosen (the user, 06/12: « eau + flamme »); `?sansflamme` or
+ * VITE_PRIMORDIAL_FLAMME=0 shows the water alone. */
+const FLAME = import.meta.env.VITE_PRIMORDIAL_FLAMME !== '0' && !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('sansflamme'));
+
+/**
+ * The Temple primordial's fountain (the user, 05/12): the water of its altar's basin (primordial_eau, a disc in
+ * primordial-meshy.glb, UVs its square) made magicWater; with it (FLAME), the board's flame of cyan light rising over it
+ * (primordial_flamme, a quad standing on the water, hidden otherwise) turned to face the eye, flickering, motes rising
+ * in it. Only those two parts' own materials change (this view's copies, one shared time uniform): no draw added but
+ * the flame's quad when tried. None on the low graphics level (the glb's still cyan water, no flame); nothing while it
+ * is built (the growth swaps the materials and gives the originals back at the end, so the copies go on once it stands).
+ */
+export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group: Group; update(dt: number, t: number): void } | null {
+  if (lite) return null;
+  let water: Mesh | undefined;
+  let fire: Mesh | undefined;
+  body.traverse((o) => {
+    const name = ((o as Mesh).material as MeshStandardMaterial | undefined)?.name;
+    if (name === 'primordial_eau') water = o as Mesh;
+    if (name === 'primordial_flamme') fire = o as Mesh;
+  });
+  if (!water) return null;
+  const seed = (e.id * 0.618) % 1;
+  const pTime = { value: 0 };
+  const src = water.material as MeshStandardMaterial;
+  const mat = owned(src.clone());
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.pTime = pTime;
+    sh.vertexShader = `varying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  pUv = uv;');
+    sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${MAGIC_WATER_GLSL}\n${sh.fragmentShader}`
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance = magicWater(pUv * 2.0 - 1.0, pTime) * 0.75;
+      diffuseColor.rgb *= 0.25;`);
+  };
+  mat.customProgramCacheKey = () => 'primordial-water';
+  let fireMat: ShaderMaterial | undefined;
+  if (flame && fire) {
+    fire.geometry.computeBoundingBox();
+    const box = fire.geometry.boundingBox!;
+    fireMat = owned(new ShaderMaterial({
+      uniforms: { pTime, pFoot: { value: new Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2) } },
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+      // The quad turned about the vertical through its foot to face the eye, the model's scale in; v2 (the vigie, 05/12:
+      // v1 could hardly be seen) stretched here 1.25 wide, 3.2 high, rising well over the architrave, the glb's quad
+      // kept small so the temple's bounds (its building site) stay its stone's.
+      vertexShader: `uniform vec3 pFoot;
+        varying vec2 pUv;
+        void main() {
+          pUv = uv;
+          vec3 d = position - pFoot;
+          float half_w = length(d.xz);
+          float sx = length(modelMatrix[0].xyz), sy = length(modelMatrix[1].xyz);
+          vec4 foot = viewMatrix * modelMatrix * vec4(pFoot, 1.0);
+          vec3 up = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
+          vec3 right = normalize(cross(vec3(0.0, 0.0, -1.0), up));
+          foot.xyz += right * (uv.x - 0.5) * 2.0 * half_w * sx * 1.25 + up * d.y * sy * 3.2;
+          gl_Position = projectionMatrix * foot;
+        }`,
+      fragmentShader: `uniform float pTime;
+        varying vec2 pUv;
+        ${MAGIC_WATER_GLSL}
+        void main() {
+          float y = 1.0 - pUv.y, x = pUv.x - 0.5; // glTF's v runs downward
+          float t = pTime;
+          // v2 (the vigie, 05/12): a column of cyan light rising well over the roof, narrowing, its edges waving.
+          float sway = (0.07 * sin(y * 8.0 - t * 3.3) + 0.05 * (mwNoise(vec2(y * 5.0 - t * 1.6, 3.7)) - 0.5)) * y;
+          float w = mix(0.4, 0.1, pow(y, 0.75)) * (0.8 + 0.45 * mwNoise(vec2(x * 4.0 + 9.0, y * 6.0 - t * 2.6)));
+          float d = abs(x - sway) / w;
+          float n = mwNoise(vec2(x * 6.0, y * 5.0 - t * 2.2));
+          float tongue = pow(mwNoise(vec2(x * 11.0, y * 2.5 - t * 3.0)), 3.0);
+          float fade = smoothstep(0.0, 0.04, y) * (1.0 - smoothstep(0.55, 1.0, y));
+          float body = exp(-d * d * 1.8) * (0.6 + 0.6 * n + 1.2 * tongue) * fade;
+          // A clear core, white-cyan, strongest near the water.
+          float core = exp(-d * d * 9.0) * (1.0 - smoothstep(0.25, 0.85, y)) * smoothstep(0.0, 0.03, y);
+          // Sparks climbing it: a dot in some cells of a grid rising up the quad, drifting side to side.
+          vec2 g = vec2(pUv.x * 5.0, y * 14.0 - t * 2.0);
+          float h = mwHash(floor(g));
+          vec2 f = fract(g) - vec2(0.5 + 0.3 * sin(t * 3.0 + h * 20.0), 0.5);
+          float spark = step(0.78, h) * exp(-dot(f, f) * 60.0) * (1.0 - y) * smoothstep(0.45, 0.1, abs(x));
+          vec3 c = vec3(0.05, 0.85, 0.95) * body * 1.05 + vec3(0.6, 1.0, 1.0) * (core * 0.8 + spark * 2.0);
+          gl_FragColor = vec4(c * (0.85 + 0.15 * sin(pTime * 2.3)), 1.0);
+        }`,
+    }));
+  }
+  return {
+    group: new Group(),
+    update(_dt, t) {
+      if (e.buildLeft > 0) return;
+      if (water!.material !== mat) water!.material = mat;
+      if (fireMat && fire!.material !== fireMat) {
+        fire!.material = fireMat;
+        fire!.visible = true;
+        fire!.frustumCulled = false; // drawn past its quad's own bounds
+      }
+      pTime.value = t + seed * 40;
     },
   };
 }
