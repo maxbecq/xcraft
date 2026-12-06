@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.9.237",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouveaux bâtiments des Dieux : le Temple primordial en péristyle de marbre ionique, l'Artefacterie de Frigg en cadre de métier à l'anneau cyan, la Fontaine du Nil en mare turquoise aux papyrus.",
+          "Le Golem des Dieux : des pierres taillées qui roulent sur elles-mêmes à chaque pas et se remettent en place.",
+          "Le souffle du Sphinx devient un flot de grains d'or, et son némès rayé d'or et de lapis s'anime d'une lueur.",
+          "Un cercle de runes se dessine au sol quand on pose un bâtiment des Dieux ; la Branche d'Yggdrasill devient Protecteur sans à-coup.",
+          "Titan, Immortel et Minotaure sont dessinés à la taille de leur puissance, l'Ankylosaure sous l'Allosaure."
+        ]
+      },
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Titan, Immortel et Minotaure ont un rayon plus petit (0,83, 0,64, 0,45) : leur portée, comptée depuis leur bord, baisse un peu."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Mobile : colonne de production, fiche et actions rapides ne se chevauchent plus ; menus et éditeur mieux rangés sur petit écran.",
+          "Raccourcis sans doublon (Festin sur I, Peau de roc sur O) ; la fiche d'un dieu indique Dieu ; un pictogramme pour la Mine alchimique."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.236",
     "date": "2026-12-05",
     "sections": [
