@@ -344,6 +344,8 @@ export class Effects {
   /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
   /** Amon-Râ's zones while they last: centre, reach, the tick they end at and how long they run (ticks). */
   private amonras: { at: Vector3; R: number; until: number; total: number }[] = [];
+  /** The units a Prêtresse is mending: seconds its grains of light still turn round each one's head. */
+  private readonly mended = new Map<number, number>();
   private readonly owls: Owls;
   private readonly owlSent = new WeakSet<object>();
   private readonly godWas = new Map<number, { x: number; y: number }>();
@@ -1291,6 +1293,19 @@ export class Effects {
         this.wisp(head, e.radius / FP * 0.7 + 0.14, t * 3.2 + e.id * 1.7, 0x6cff5a, 0.15, dt, 0.8);
       }
     }
+    for (const [id, left] of this.mended) {
+      const e = world.entities.get(id);
+      if (left <= dt || !e || e.hp <= 0 || e.inside) {
+        this.mended.delete(id);
+        continue;
+      }
+      this.mended.set(id, left - dt);
+      if (!sees(e)) continue;
+      const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
+      const head = new Vector3(x, (this.top(e.id) ?? heightAt(this.map, x, z) + 1) - 0.15, z);
+      const k = Math.min(1, left / 0.4);
+      for (let i = 0; i < 3; i++) this.wisp(head.clone().setY(head.y + (i - 1) * 0.1), e.radius / FP * 0.7 + 0.16, t * (4.2 + i * 0.7) + i * 2.1 + id, i === 1 ? 0xbfffd0 : 0xfff0b0, 0.1, dt, k);
+    }
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
     // Tempête de sable: a cloud of sand and gold turning in a spiral over the zone (render/sandstorm.ts).
@@ -1615,6 +1630,14 @@ export class Effects {
     if (s.kind === 'heal') {
       // Soin (the user's pick, 2026-11-23): white motes thrown from the healer's hand to the one healed, and white
       // glints rising off it.
+      // A Prêtresse's heal (the user 06/12: « plus discret et magique : grains lumineux, tournant autour de la tête
+      // avec traînées »): nothing thrown; grains of light turning round the head of the one she mends (godSpells).
+      if (world) {
+        const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
+        const healer = at(s.x1, s.y1);
+        const mended = healer?.type === 'pretresse' ? (at(s.x2, s.y2, healer) ?? healer) : undefined;
+        if (mended) return void this.mended.set(mended.id, 1.2);
+      }
       const hand = (s.id !== undefined && this.muzzle(s.id)) || from;
       const way = to.clone().sub(hand);
       for (let i = 0; i < 5; i++) this.spawn(this.tex.glow, 0xffffff, hand.clone().add(rnd(0.08)), way.clone().divideScalar(0.35).add(rnd(0.3)), 0.35, 0.12, 0.06, 1, 0, true);
