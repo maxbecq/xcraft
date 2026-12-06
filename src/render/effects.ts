@@ -1191,9 +1191,8 @@ export class Effects {
       }
       this.fireRains.set(r, { x: r.x, y: r.y, R: r.r / FP, next: r.next, sent: -1 });
       if (r.next - world.tick < ticks(2)) continue; // seen only now, mid-rain
-      // Cast: a ring of fire opening at the zone's edge, embers rising over it.
+      // Cast: embers rising over the zone (no ring of fire at its edge: the user 06/12).
       const p = this.at(r.x, r.y, 0.1);
-      this.ring(p, 0xff6a20, r.r / FP, 1.1);
       this.cloud(p, 0xff8a30, 26, r.r / FP, 1.2, 1.4, 0.3);
     }
   }
@@ -1202,12 +1201,7 @@ export class Effects {
    * that they land on each wave's tick (the user, 06/12: an effect after the VFX, there was none). */
   private fireRain(r: { x: number; y: number; R: number; next: number; sent: number }, now: number, t: number, dt: number): void {
     const p = this.at(r.x, r.y, 0.08);
-    const R = r.R;
-    const n = Math.round(R * 7);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + t * 0.25;
-      this.hold(this.tex.glow, i % 3 ? 0xff5a18 : 0xffb040, p.clone().add(new Vector3(Math.cos(a) * R, 0.04, Math.sin(a) * R)), 0.38 + 0.1 * Math.sin(t * 3 + i * 1.7), 1, dt, true);
-    }
+    const R = r.R; // no ring of embers at its edge (the user 06/12: « on enlève le cercle »)
     // The ground smouldering under it: a few low red glows breathing, fixed spots (by their index).
     for (let i = 0; i < 5; i++) {
       const a = i * 2.39, d = R * (0.25 + 0.55 * ((i * 0.618) % 1));
