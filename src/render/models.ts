@@ -1,5 +1,5 @@
 import { hdSkin, hdTexture } from './hd';
-import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
+import { blenderLeaves, cardMaterial as crownCards, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
@@ -1670,7 +1670,7 @@ function apollonLook(scene: Object3D): void {
   const head = scene.getObjectByName('Head');
   if (head) {
     scene.updateMatrixWorld(true);
-    head.add(apollonEyes(scene, head), apollonHalo(scene, head));
+    head.add(apollonEyes(scene, head), apollonHalo(scene, head), apollonHair(scene, head));
   }
 }
 
@@ -1787,6 +1787,176 @@ let eyeGlow: SpriteMaterial | undefined;
  * A cyan light in his eyes (the user, 06/12: "lueur cyan dans le regard (effet halo en jeu)"): a small soft glow on
  * each eye, past white so the bloom rings it with a halo. Follows the head.
  */
+/** His hair's clumps (tools: the hair pressed out of his mesh, its old surface sampled): x, y, z, and the way out from his skull. */
+const APOLLON_CURLS: number[][] = [
+  [0.107, 1.9, 0.028, 0.27, 0.93, 0.24], [-0.001, 1.622, -0.1, -0.39, -0.73, -0.55], [0.196, 1.744, -0.142, 0.73, 0.05, -0.68], [-0.091, 1.823, -0.057, -0.84, 0.49, -0.23],
+  [0.015, 1.749, 0.106, -0.34, 0.11, 0.93], [0.17, 1.741, 0.031, 0.92, 0.05, 0.39], [0.054, 1.854, -0.121, -0.04, 0.75, -0.66], [0.141, 1.638, -0.063, 0.6, -0.72, -0.36],
+  [-0.023, 1.877, 0.071, -0.45, 0.77, 0.46], [0.059, 1.73, -0.175, -0.01, -0.03, -1.0], [0.177, 1.845, -0.065, 0.7, 0.65, -0.3], [-0.067, 1.701, -0.031, -0.96, -0.26, -0.12],
+  [-0.041, 1.748, -0.129, -0.66, 0.09, -0.74], [0.111, 1.807, 0.099, 0.35, 0.5, 0.79], [-0.052, 1.787, 0.031, -0.85, 0.39, 0.35], [0.023, 1.869, -0.019, -0.26, 0.96, -0.03],
+  [0.122, 1.795, -0.159, 0.37, 0.36, -0.86], [0.194, 1.735, -0.054, 0.96, -0.0, -0.28], [0.164, 1.829, 0.032, 0.7, 0.64, 0.32], [0.114, 1.676, -0.14, 0.36, -0.4, -0.84],
+  [-0.059, 1.87, -0.0, -0.66, 0.75, 0.08], [0.099, 1.876, -0.046, 0.26, 0.94, -0.21], [0.014, 1.792, -0.162, -0.28, 0.35, -0.9], [0.05, 1.857, 0.062, -0.07, 0.84, 0.53],
+  [-0.042, 1.676, -0.143, -0.59, -0.34, -0.73], [0.22, 1.79, -0.092, 0.86, 0.29, -0.41], [0.077, 1.632, -0.093, 0.13, -0.79, -0.6], [-0.027, 1.817, -0.088, -0.62, 0.58, -0.52],
+  [0.133, 1.794, -0.085, 0.62, 0.5, -0.6], [0.028, 1.668, -0.143, -0.22, -0.46, -0.86], [0.137, 1.721, -0.095, 0.69, -0.12, -0.71], [0.004, 1.813, 0.09, -0.4, 0.55, 0.74],
+  [-0.076, 1.757, -0.068, -0.92, 0.15, -0.36], [0.198, 1.793, -0.023, 0.92, 0.39, -0.05], [0.162, 1.686, -0.023, 0.9, -0.43, -0.07], [-0.003, 1.624, -0.036, -0.49, -0.86, -0.16],
+  [0.122, 1.854, -0.103, 0.39, 0.74, -0.55], [0.134, 1.889, 0.085, 0.37, 0.78, 0.5], [0.018, 1.728, -0.127, -0.35, -0.06, -0.93], [-0.012, 1.838, 0.024, -0.55, 0.78, 0.3],
+  [-0.024, 1.682, -0.086, -0.69, -0.43, -0.58], [-0.038, 1.817, -0.029, -0.76, 0.64, -0.11], [-0.091, 1.758, -0.004, -0.99, 0.15, 0.07], [0.012, 1.9, 0.028, -0.27, 0.93, 0.24],
+  [0.058, 1.825, 0.109, -0.01, 0.59, 0.81], [0.171, 1.674, -0.134, 0.64, -0.35, -0.68], [0.138, 1.724, -0.158, 0.48, -0.07, -0.87], [0.064, 1.774, -0.14, 0.03, 0.3, -0.95],
+  [0.069, 1.74, 0.12, 0.07, 0.03, 1.0], [0.11, 1.849, 0.05, 0.35, 0.81, 0.46], [0.152, 1.861, -0.018, 0.59, 0.81, -0.02], [0.086, 1.726, -0.127, 0.23, -0.08, -0.97],
+  [0.02, 1.842, -0.076, -0.31, 0.83, -0.47], [0.174, 1.79, 0.068, 0.75, 0.36, 0.55], [0.16, 1.887, 0.03, 0.53, 0.81, 0.24], [-0.058, 1.73, 0.028, -0.94, -0.04, 0.34],
+  [-0.019, 1.759, 0.068, -0.68, 0.21, 0.71], [0.004, 1.779, -0.107, -0.48, 0.38, -0.79], [0.029, 1.899, 0.085, -0.16, 0.84, 0.51], [-0.069, 1.712, -0.091, -0.85, -0.15, -0.5],
+  [0.184, 1.698, -0.091, 0.83, -0.25, -0.51], [0.087, 1.818, -0.108, 0.21, 0.65, -0.73], [0.173, 1.761, -0.101, 0.78, 0.18, -0.6], [0.157, 1.826, 0.097, 0.56, 0.52, 0.64],
+  [0.204, 1.783, 0.025, 0.92, 0.31, 0.25], [-0.072, 1.786, -0.121, -0.75, 0.29, -0.6], [0.113, 1.766, -0.121, 0.43, 0.25, -0.86], [0.126, 1.765, 0.08, 0.55, 0.25, 0.8],
+  [-0.039, 1.834, 0.082, -0.58, 0.58, 0.57], [0.197, 1.74, -0.007, 1.0, 0.03, 0.06], [-0.03, 1.662, -0.029, -0.77, -0.63, -0.12], [0.061, 1.866, 0.008, 0.01, 0.98, 0.17],
+  [0.088, 1.894, 0.084, 0.15, 0.84, 0.52], [0.157, 1.816, -0.017, 0.77, 0.64, -0.02], [-0.022, 1.722, -0.161, -0.49, -0.07, -0.87], [0.145, 1.669, -0.095, 0.63, -0.49, -0.6],
+  [-0.068, 1.784, -0.033, -0.93, 0.35, -0.13], [-0.057, 1.835, 0.027, -0.73, 0.63, 0.27], [0.127, 1.842, -0.053, 0.51, 0.81, -0.29], [0.198, 1.845, -0.026, 0.78, 0.62, -0.06],
+  [0.074, 1.848, -0.079, 0.11, 0.86, -0.49], [0.018, 1.843, 0.118, -0.24, 0.61, 0.75], [0.014, 1.667, -0.1, -0.39, -0.58, -0.72], [0.171, 1.779, -0.054, 0.88, 0.35, -0.31],
+  [0.112, 1.854, 0.098, 0.3, 0.69, 0.66], [-0.036, 1.759, -0.083, -0.8, 0.2, -0.57], [0.117, 1.603, -0.069, 0.37, -0.86, -0.35], [-0.1, 1.792, -0.09, -0.86, 0.31, -0.4],
+  [0.113, 1.853, 0.008, 0.4, 0.9, 0.18], [0.181, 1.818, -0.097, 0.72, 0.49, -0.49], [0.212, 1.823, -0.059, 0.84, 0.48, -0.24], [0.03, 1.796, 0.118, -0.2, 0.41, 0.89],
+  [0.009, 1.853, 0.059, -0.34, 0.79, 0.5], [-0.018, 1.645, -0.068, -0.6, -0.69, -0.41], [-0.019, 1.871, -0.009, -0.5, 0.86, 0.04],
+];
+/**
+ * His hair as the Yggdrasill's crown is drawn (the user, 06/12: "Pas convaincu par les cheveux d'Apollon … rendus par un
+ * shader comme pour les branches d'Yggdrasil", then: "en retirant les cheveux du modèle 3D"): the hair pressed out of his
+ * mesh onto a skull cap, and over it per clump of his old coiffure three cards crossed round its way out and one
+ * lying on it, painted with golden curls, alpha-tested, swaying a little; a ring of laurel cards round his brow.
+ */
+const CURLS = { r: 0.032, tint: [0.95, 0.56, 0.14], laurel: 18, laurelR: 0.128, laurelTint: [0.95, 0.8, 0.12], sway: 0.003, brow: 1.79 };
+function hairAtlas(): CanvasTexture {
+  const S = 512, C = S / 2;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.lineCap = 'round';
+  for (let cell = 0; cell < 4; cell++) {
+    const ox = (cell % 2) * C, oy = Math.floor(cell / 2) * C, cx = ox + C / 2, cy = oy + C / 2;
+    g.save();
+    g.beginPath();
+    g.rect(ox, oy, C, C);
+    g.clip();
+    if (cell < 3) {
+      // a tuft of curls: strands from its root, each turning on itself at its end, the upper ones lit
+      const strands = [];
+      for (let i = 0; i < 70; i++) {
+        const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * C * 0.3;
+        strands.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * 0.9, a: rnd() * Math.PI * 2, len: C * (0.12 + rnd() * 0.1), turn: (rnd() < 0.5 ? -1 : 1) * (1.5 + rnd() * 2) });
+      }
+      strands.sort((p, q) => q.y - p.y);
+      for (const s of strands) {
+        const up = 1 - (s.y - oy) / C;
+        const v = Math.round(120 + 120 * Math.min(1, 0.3 + up * 0.8) * (0.8 + rnd() * 0.2));
+        g.strokeStyle = 'rgba(0,0,0,0.35)';
+        g.lineWidth = C * 0.034;
+        const path = () => {
+          g.beginPath();
+          let x = s.x, y = s.y, a = s.a;
+          g.moveTo(x, y);
+          for (let k = 0; k < 12; k++) {
+            a += (s.turn / 12) * (k / 12) * 2;
+            x += Math.cos(a) * (s.len / 12);
+            y += Math.sin(a) * (s.len / 12);
+            g.lineTo(x, y);
+          }
+        };
+        path();
+        g.stroke();
+        g.strokeStyle = `rgb(${v},${v},${v})`;
+        g.lineWidth = C * 0.02;
+        path();
+        g.stroke();
+      }
+    } else {
+      // laurel leaves, long and pointed, along a twig
+      for (let i = 0; i < 9; i++) {
+        const t = i / 8, x = ox + C * (0.12 + 0.76 * t), y = cy + Math.sin(t * 3) * C * 0.04;
+        for (const side of [-1, 1]) {
+          const v = Math.round(170 + rnd() * 70), len = C * (0.2 + rnd() * 0.05), w = len * 0.28;
+          g.save();
+          g.translate(x, y);
+          g.rotate(side * (0.9 + rnd() * 0.3) - 0.4);
+          g.beginPath();
+          g.moveTo(0, 0);
+          g.quadraticCurveTo(len / 2, -w, len, 0);
+          g.quadraticCurveTo(len / 2, w, 0, 0);
+          g.fillStyle = `rgb(${v},${v},${v})`;
+          g.fill();
+          g.strokeStyle = 'rgba(0,0,0,0.3)';
+          g.lineWidth = 1.5;
+          g.stroke();
+          g.restore();
+        }
+      }
+    }
+    g.restore();
+  }
+  const t = new CanvasTexture(cv);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+function apollonHair(scene: Object3D, head: Object3D): Mesh {
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], col: number[] = [], phase: number[] = [], inner: number[] = [], idx: number[] = [];
+  let seed = 3;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const quad = (c: Vector3, u: Vector3, v: Vector3, out: Vector3, cell: number, tint: number[], lift: number, ph: number) => {
+    // the canvas's top row is the texture's upper half
+    const u0 = (cell % 2) * 0.5, v0 = (1 - Math.floor(cell / 2)) * 0.5, base = pos.length / 3, shade = 0.85 + rnd() * 0.25;
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const q = c.clone().addScaledVector(u, a).addScaledVector(v, b);
+      pos.push(q.x, q.y, q.z);
+      nor.push(out.x, out.y, out.z);
+      uv.push(u0 + (a + 1) * 0.25, v0 + (b + 1) * 0.25);
+      col.push(tint[0] * shade, tint[1] * shade, tint[2] * shade);
+      phase.push(ph);
+      inner.push(lift);
+    }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  const up = new Vector3(0, 1, 0);
+  for (const [x, y, z, nx, ny, nz] of APOLLON_CURLS) {
+    if (z > 0.03 && y < CURLS.brow) continue; // his face clear: no curl over his brow
+    const out = new Vector3(nx, ny, nz).normalize(), r = CURLS.r;
+    const c = new Vector3(x, y, z).addScaledVector(out, -1.1 * r); // within his old silhouette
+    // a frame round its way out: two ways across it
+    const t1 = new Vector3().crossVectors(out, Math.abs(out.y) > 0.9 ? new Vector3(1, 0, 0) : up).normalize(), t2 = new Vector3().crossVectors(out, t1);
+    const lift = 0.15 + 0.35 * (1 - Math.min(1, Math.max(0, (y - 1.62) / 0.28)));
+    const ph = rnd() * 6.28, turn = rnd() * Math.PI;
+    for (let i = 0; i < 3; i++) {
+      const a = turn + (i * Math.PI) / 3;
+      const across = t1.clone().multiplyScalar(Math.cos(a)).addScaledVector(t2, Math.sin(a)).multiplyScalar(r * 1.25);
+      quad(c, across, out.clone().multiplyScalar(r), out, Math.floor(rnd() * 3), CURLS.tint, lift, ph);
+    }
+    quad(c.clone().addScaledVector(out, r * 0.4), t1.clone().multiplyScalar(r * 1.3), t2.clone().multiplyScalar(r * 1.3), out, Math.floor(rnd() * 3), CURLS.tint, lift, ph);
+  }
+  // the laurel: a ring of leafy twigs round his brow, falling towards the back as the wreath did
+  for (let i = 0; i < CURLS.laurel; i++) {
+    const a = (i / CURLS.laurel) * Math.PI * 2;
+    const dir = new Vector3(Math.sin(a), 0, Math.cos(a));
+    const at = new Vector3(HAIR.crown[0], 0, LAUREL.z).addScaledVector(dir, CURLS.laurelR);
+    at.y = LAUREL.y + (at.z - LAUREL.z) * LAUREL.tilt;
+    const along = new Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(0.045);
+    quad(at, along, up.clone().multiplyScalar(0.028), dir, 3, CURLS.laurelTint, 0.1, rnd() * 6.28);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 1));
+  g.setAttribute('aInner', new BufferAttribute(new Float32Array(inner), 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const mesh = new Mesh(g, crownCards('apolloncurls', hairAtlas, CURLS.sway));
+  mesh.name = 'fx_cheveux';
+  mesh.castShadow = true;
+  mesh.userData.noAo = true;
+  // built in his model's space, carried by his head
+  scene.updateMatrixWorld(true);
+  new Matrix4().copy(head.matrixWorld).invert().multiply(scene.matrixWorld).decompose(mesh.position, mesh.quaternion, mesh.scale);
+  return mesh;
+}
+
 function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   if (!eyeGlow) {
     const S = 64, cv = document.createElement('canvas');
@@ -1970,7 +2140,7 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         totalEmissiveRadiance += vec3(${MARBLE.goldColour.join(', ')}) * gold * marble * ${MARBLE.glow.toFixed(2)} * (0.85 + 0.15 * sin(veinTime * 1.3 + n1 * 20.0));
         // his head's gold: sculpted, grooved, lit from within
         float onHead = smoothstep(${HAIR.above.toFixed(2)}, ${(HAIR.above + 0.02).toFixed(2)}, vMarble.y);
-        float headGold = (1.0 - marble) * (1.0 - teamMask) * onHead; // all of his head that is not his face
+        float headGold = max(1.0 - marble, step(vMarble.z, -0.02) + step(1.83, vMarble.y)) * (1.0 - teamMask) * onHead; // all of his head that is not his face (his scalp under the curls, pale where his hair was pressed onto it)
         // his wreath apart from his hair (the user, 06/12: "faire ressortir les lauriers dans une autre texture")
         float wreathY = ${LAUREL.y.toFixed(3)} + (vMarble.z - (${LAUREL.z.toFixed(3)})) * ${LAUREL.tilt.toFixed(2)};
         float laurel = headGold * (1.0 - smoothstep(${LAUREL.half.toFixed(3)}, ${(LAUREL.half + 0.008).toFixed(3)}, abs(vMarble.y - wreathY)));
@@ -1979,7 +2149,7 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         vec3 fromCrown = vMarble - vec3(${HAIR.crown.join(', ')});
         float strand = atan(fromCrown.x, fromCrown.z) * 22.0 + vatNoise(vMarble * 25.0) * 5.0 + length(fromCrown) * 30.0;
         float groove = smoothstep(-0.6, 0.8, sin(strand)); // 0 in a groove, 1 on a ridge
-        vec3 hairGold = vec3(${HAIR.gold.join(', ')}) * (0.78 + 0.22 * groove);
+        vec3 hairGold = vec3(${HAIR.gold.join(', ')}) * (0.78 + 0.22 * groove) * 0.55; // the scalp, in the shade of the curls
         diffuseColor.rgb = mix(diffuseColor.rgb, hairGold * ${APOLLON_MATTE.tone.toFixed(2)}, hair);
         float shimmer = smoothstep(0.85, 1.0, sin((vMarble.y * 9.0 + veinTime * 1.4)));
         totalEmissiveRadiance += vec3(${HAIR.gold.join(', ')}) * hair * (${HAIR.glow.toFixed(2)} * (0.4 + 0.6 * groove) + 0.5 * shimmer * groove);
