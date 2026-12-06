@@ -2,7 +2,9 @@
 then « remplacer celles du Meshy »). Takes the Meshy temple already in the game's form (tools/meshy/primordial_meshy.py:
 4 wide, feet at 0, its water and flame) and the Ionic column of alexgol's free « Greek Temple for Blender 5.1 » (its
 licence not yet checked: nothing of it goes in the game before), drawn out of the .blend on its own, then:
-- Meshy's twelve columns (four a side, the corners shared) found in a band at mid-height, deleted from base to capital;
+- Meshy's twelve columns (four a side, the corners shared) found in a band at mid-height, deleted from base to capital,
+  and its lintels (the frame on them and its corner blocks), redone in clean geometry on the columns' axes, a marble
+  plinth under each column over the old bases' round trace;
 - the Ionic column's base and capital decimated to about COL triangles with a plain shaft, scaled to their height, slimmer as the board's, set on each one's
   axis, its volutes facing out (turned a quarter on the front and back rows), its shaft marble, its capital verdigris
   and its abacus gold as the board's.
@@ -37,7 +39,10 @@ print('columns', len(axes), [(round(c.x, 2), round(c.y, 2)) for c in axes])
 assert len(axes) == 12, 'expected the twelve columns of the péristyle'
 
 bm = bmesh.new(); bm.from_mesh(me)
-cut = [f for f in bm.faces if all(Z0 < v.co.z < Z1 and min((Vector((v.co.x, v.co.y, 0)) - c).length for c in axes) < RCUT for v in f.verts)]
+# Meshy's columns with their bases (whose round trace stayed on the stylobate), and its lintels: the frame and its
+# corner blocks over the capitals, redone below in clean geometry (the user, 06/12: « reproduire les linteaux dans blender »).
+LZ = 1.92
+cut = [f for f in bm.faces if all(v.co.z > LZ for v in f.verts) or all(0.355 < v.co.z < Z1 and min((Vector((v.co.x, v.co.y, 0)) - c).length for c in axes) < (RCUT if v.co.z > 0.5 else 0.24) for v in f.verts)]
 bmesh.ops.delete(bm, geom=cut, context='FACES')
 bm.to_mesh(me); bm.free()
 print('cut', len(cut), 'faces')
@@ -79,7 +84,8 @@ def mat(name, rgb):
     b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = 0.75
     return m
 c.data.materials.clear()
-for m in (mat('primordial_marbre', (0.80, 0.74, 0.65)), mat('primordial_vertdegris', (0.22, 0.36, 0.29)), mat('primordial_or', (0.75, 0.55, 0.2))):
+MATS = (mat('primordial_marbre', (0.46, 0.39, 0.32)), mat('primordial_vertdegris', (0.07, 0.15, 0.10)), mat('primordial_or', (0.6, 0.4, 0.12)))
+for m in MATS:
     c.data.materials.append(m)
 H = hi * s - lo * s
 for p in c.data.polygons:
@@ -94,6 +100,32 @@ for a in axes:
     turn = (not side) == wide_y
     k.matrix_world = Matrix.Translation((a.x, a.y, Z0 - 0.02)) @ Matrix.Rotation(math.pi / 2 if turn else 0, 4, 'Z')
 bpy.data.objects.remove(c)
+
+# The lintels as Meshy's: a square frame of beams on the columns' axes, a cornice lip over it, a gold fillet along its
+# outer faces, a verdigris block banded in gold on each corner, a marble plinth under each column (over the old bases).
+L = sum(a.x for a in axes if a.x < -1.3) / 4; R = sum(a.x for a in axes if a.x > 1.3) / 4
+F = sum(a.y for a in axes if a.y < -1.2) / 4; B = sum(a.y for a in axes if a.y > 1.2) / 4
+BW, BZ0, BZ1, CK, BL = 0.26, Z0 - 0.02 + H - 0.01, 2.2, 0.02, 0.34
+lm = bpy.data.meshes.new('linteaux'); bm = bmesh.new()
+def box(x0, y0, z0, x1, y1, z1, k):
+    r = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)) @ Matrix.Diagonal((x1 - x0, y1 - y0, z1 - z0, 1)))
+    for f in {f for v in r['verts'] for f in v.link_faces}: f.material_index = k
+h = BW / 2
+for (x0, y0, x1, y1) in ((L, F - h, R, F + h), (L, B - h, R, B + h), (L - h, F, L + h, B), (R - h, F, R + h, B)):
+    box(x0, y0, BZ0, x1, y1, BZ1 - CK, 0)                                              # the beam
+    box(x0 - CK * (x1 - x0 < 1), y0 - CK * (y1 - y0 < 1), BZ1 - CK, x1 + CK * (x1 - x0 < 1), y1 + CK * (y1 - y0 < 1), BZ1, 0)  # its cornice
+for (x0, y0, x1, y1) in ((L, F - h - 0.006, R, F - h), (L, B + h, R, B + h + 0.006), (L - h - 0.006, F, L - h, B), (R + h, F, R + h + 0.006, B)):
+    box(x0, y0, BZ1 - 0.075, x1, y1, BZ1 - 0.06, 2)                                     # the gold fillet
+for x in (L, R):
+    for y in (F, B):
+        box(x - BL / 2, y - BL / 2, BZ0 - 0.04, x + BL / 2, y + BL / 2, BZ1 + 0.07, 1)   # the corner block
+        box(x - BL / 2 - 0.008, y - BL / 2 - 0.008, BZ0 - 0.04, x + BL / 2 + 0.008, y + BL / 2 + 0.008, BZ0 - 0.015, 2)  # its gold band
+for a in axes:
+    box(a.x - 0.24, a.y - 0.24, 0.345, a.x + 0.24, a.y + 0.24, Z0 - 0.02, 0)            # the plinth
+bm.to_mesh(lm); bm.free()
+for m in MATS: lm.materials.append(m)
+lo_ = bpy.data.objects.new('linteaux', lm); bpy.context.scene.collection.objects.link(lo_)
+print('lintels on', round(L, 3), round(R, 3), round(F, 3), round(B, 3), 'from', round(BZ0, 3), 'to', BZ1)
 bpy.ops.object.select_all(action='DESELECT')
 for o in bpy.context.scene.objects:
     if o.type == 'MESH': o.select_set(True)
