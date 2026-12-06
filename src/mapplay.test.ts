@@ -32,7 +32,7 @@ describe('whether an imported map can be played', () => {
   it('takes every map of the game, and a small open one', () => {
     for (const m of Object.values(MAPS)) expect(unplayable(m), m.id).toBeNull();
     expect(unplayable(open())).toBeNull();
-  }, 120_000); // every map at every player count: past 30 s in the full suite since the Sanctuaire maps
+  }, 240_000); // every map at every player count: past 30 s in the full suite since the Sanctuaire maps; 53 s alone with the map for eight
 
   // Codex, 2026-11-26 (final review): only the Humains' starts were built, so a start whose workers stood at the map's
   // east edge passed, and Gaïa (a Dieux start) came out past it.

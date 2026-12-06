@@ -193,5 +193,5 @@ describe('the Volcan and Astéroïdes planets', () => {
         expect(createMatch(['humains', 'z'], undefined, def.id, biome).entities.size).toBeGreaterThan(0);
       }
     }
-  });
+    }, 120_000); // every map three times: 12 s alone, past 30 s in the full suite on a loaded machine
 });
