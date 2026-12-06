@@ -5,6 +5,12 @@ import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { type Order, flies, type Entity, type World } from './world';
 
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
+/** What the Belluaire's net may catch (équilibreur 05/12): light infantry (I) or a machine (M), of 1 supply, not held yet. */
+export const netted = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.held === 0 && (clsOf(t) === 'BL' || clsOf(t) === 'M') && (t.def as UnitDef).supply === 1;
+
+/** The Scarabée's reach without its gun (équilibreur 05/12): 0 at 6, never shown, to keep up with an attack-move. */
+const ESCORT: Attack = { ...(BALANCE.rules.escort as Attack), escort: true };
+
 export const clsOf = (t: Entity): DamageClass => (t.statue > 0 ? 'MM' : ((t.def as UnitDef | BuildingDef).cls ?? 'BL'));
 
 /** A machine for healing: mechanical, or of a machine's class (the Golem, a Sphinx turned to stone: MM); the Titan too,
@@ -64,6 +70,10 @@ export function empower(this: World, u: Entity, type: string): void {
     u.def = MINOTAURE_ROI;
     u.maxHp += U.minotaureRoi.hp;
     u.hp += U.minotaureRoi.hp;
+  } else if (type === 'charlourd' && u.type === 'pegase') {
+    // Char lourd (équilibreur 05/12): +50 hp too, the wounds kept.
+    u.maxHp += U.charlourd.hp;
+    u.hp += U.charlourd.hp;
   } else if (type === 'boostgenetique' && u.type === 'creature') {
     u.maxHp += U.boost.hp;
     u.hp += U.boost.hp;
@@ -131,7 +141,7 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   const level = (e.def as UnitDef | BuildingDef).weaponLevel;
   if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1);
   if (level) return undefined;
-  if (e.type === 'scarabee') return this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeAttack : undefined;
+  if (e.type === 'scarabee') return this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeAttack : ESCORT;
   const a = (e.def as UnitDef | BuildingDef).attack;
   const lv = (e.def as UnitDef).levels;
   if (a && lv?.damage && e.lvl > 1) return levelled(a, lv.damage[e.lvl - 1]);
@@ -194,6 +204,12 @@ export function pulse(this: World, e: Entity): void {
       .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
       .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
     if (t) this.castAt(e, 'peauderoc', t.x, t.y);
+  }
+  // Attraper une proie on its own (équilibreur 05/12): on the nearest enemy it may net, within the spell's reach.
+  if (e.autoNet && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'filet')) {
+    const reach = toFp(ABILITIES.filet.range!);
+    const t = [...this.entities.values()].filter((t) => this.hostile(t.owner, e.owner) && netted(t) && this.sees(e.owner, t) && dist(t.x, t.y, e.x, e.y) <= reach).sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
+    if (t) this.castAt(e, 'filet', t.x, t.y);
   }
   // Biological only (équilibreur 26/11): no machine, nor a Golem, Titan or Sphinx in stone (massive mechanical).
   const living = (t: Entity) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && clsOf(t) !== 'MM' && t.type !== 'titan';
@@ -468,7 +484,7 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       // Lost to distance while still in view (fled, or the path to it winds away round a cliff): leave it be for a
       // while, else the unit walks back to its goal, sees it again and turns round, for ever.
       if (t && t.hp > 0 && this.sees(e.owner, t)) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(10)];
-      t = (this.tick + e.id) % 4 === 0 && this.tick >= e.calmUntil ? this.enemyNear(e, def.sight * FP) : undefined;
+      t = (this.tick + e.id) % 4 === 0 && this.tick >= e.calmUntil ? this.enemyNear(e, def.sight * FP, false, this.weapon(e), true) : undefined;
       o.target = t?.id ?? 0;
       if (!t && this.goTo(e, o.x, o.y)) {
         if (!o.back) return this.setOrder(e, null);
@@ -504,6 +520,8 @@ export function strike(this: World, e: Entity, t: Entity): void {
   e.shortTicks = 0;
   e.goal = null;
   e.path = [];
+  // An unarmed unit's reach (équilibreur 05/12): it stands there with the army, and strikes nothing.
+  if (a.escort) return;
   if (e.cooldown > 0 || e.frozen > 0 || e.muted > 0) return;
   // Stimulant: attacks 50 % faster.
   if (e.phased > 0) return;
@@ -548,8 +566,6 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   // The Trébuchet's 88 is for buildings only, not the gods of class S (Fable 02/12).
   const base = e.type === 'ankylosaure' && t.def.kind !== 'building' && a.vs ? a.vs[cls] : this.classValue(e, a, cls);
   let bonus = a.vs ? 0 : (machine ? (a.vsMechanical ?? 0) : 0) + (t.def.kind === 'building' ? (a.vsStructure ?? 0) : 0);
-  // Scie d'assaut (2010 sheet): +5 against structures and heavy machines.
-  if ((CLASSES[cls] === 'S' || CLASSES[cls] === 'MM') && e.type === 'legionnaire' && this.level(e.owner, 'scieassaut')) bonus += U.scieassautBonus;
   let upgrade = 0;
   // +10 % a level of the value against the target's class (2010 sheets). Z: the upgrade follows the weapon, so the armed
   // Tourelle and Assimilateur and the Sonde get it too (Z.doc); the Serf too (the Humans' sheet). Not the Robot moissonneur.
@@ -572,7 +588,10 @@ export function classValue(this: World, e: Entity, a: Attack, cls: number): numb
   if (e.type === 'pegase' && !e.airborne && e.owner >= 0 && this.level(e.owner, 'charlourd')) return BALANCE.rules.upgrades.charlourd.vs[cls];
   // Trébuchet (équilibreur 01/12): the Ankylosaure's blow on a structure, 11 without it, 88 with it.
   if (e.type === 'ankylosaure' && CLASSES[cls] === 'S' && e.owner >= 0 && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetStructure;
-  return a.vs ? a.vs[cls] : a.damage;
+  // Scie d'assaut (2010 sheet): more against structures and heavy machines, in its values so the panel shows it
+  // (équilibreur 05/12).
+  const saw = (CLASSES[cls] === 'S' || CLASSES[cls] === 'MM') && e.type === 'legionnaire' && e.owner >= 0 && this.level(e.owner, 'scieassaut') ? BALANCE.rules.upgrades.scieassautBonus : 0;
+  return (a.vs ? a.vs[cls] : a.damage) + saw;
 }
 
 /** The attack research's share of a blow worth `value` (+10 % a level), for an attacker that gets it. */
@@ -830,9 +849,16 @@ export function rank(this: World, t: Entity): number {
 }
 
 /** Most threatening visible enemy within range: armed units and defences first, then workers, then buildings. */
-export function enemyNear(this: World, e: Entity, range: number, unitsOnly = false, a = this.weapon(e)): Entity | undefined {
+/**
+ * `strongest` (an attack-move, équilibreur 05/12): of the nearest, the one this weapon hits hardest by its class; two
+ * enemies are as near when within half a tile of each other.
+ */
+export function enemyNear(this: World, e: Entity, range: number, unitsOnly = false, a = this.weapon(e), strongest = false): Entity | undefined {
   let best: Entity | undefined;
   let bestScore = Infinity;
+  const slack = strongest && a ? FP / 2 : 0;
+  // `strongest`: every one within reach of the best kept, to choose among them after (the same whatever the scan's order).
+  const near: [Entity, number][] = [];
   for (const t of this.around(e.x, e.y, range)) {
     if (!this.hostile(t.owner, e.owner) || t.def.kind === 'resource' || t.hp <= 0 || (unitsOnly && t.def.kind !== 'unit')) continue;
     if (a && !hits(a, t)) continue;
@@ -840,12 +866,24 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
     if (t.inside || (t.phased > 0 && t.def.kind === 'building')) continue; // sheltering in a bunker: hit the bunker; a plasma shield: another
     const d = this.gap(e, t);
     // No rank brings the score under d: past the best already, it cannot win (rank costs a weapon lookup).
-    if (d > range || d > bestScore || !this.sees(e.owner, t)) continue;
+    if (d > range || d > bestScore + slack || !this.sees(e.owner, t)) continue;
     const score = d + [0, 3 * FP, 8 * FP][this.rank(t)];
+    if (slack) near.push([t, score]);
     // Ties go to the oldest entity, as when every entity was scanned in order.
     if (score < bestScore || (score === bestScore && t.id < best!.id)) [best, bestScore] = [t, score];
   }
-  return best;
+  if (!slack || near.length < 2) return best;
+  // As near as the nearest: the one hit hardest by its class, then the nearer, then the oldest.
+  const blow = (t: Entity) => this.classValue(e, a!, CLASSES.indexOf(clsOf(t)));
+  let top = best!;
+  let topBlow = blow(top);
+  for (const [t, score] of near) {
+    if (score > bestScore + slack || t === top) continue;
+    const b = blow(t);
+    const ts = near.find(([o]) => o === top)![1];
+    if (b > topBlow || (b === topBlow && (score < ts || (score === ts && t.id < top.id)))) [top, topBlow] = [t, b];
+  }
+  return top;
 }
 
 /** Most wounded friendly unit in sight. */

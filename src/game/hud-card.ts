@@ -42,7 +42,7 @@ export interface Button {
 
 
 /** The spells that go on their own from their one button, right click (équilibreur 03/12), and the command for it. */
-const AUTO_SPELLS: Record<string, string> = { peauderoc: 'autopeauderoc', reanimation: 'autoreanimation' };
+const AUTO_SPELLS: Record<string, string> = { peauderoc: 'autopeauderoc', reanimation: 'autoreanimation', filet: 'autofilet' };
 /** A command without its player field. */
 type Order<C = Command> = C extends unknown ? Omit<C, 'player'> : never;
 
@@ -202,7 +202,7 @@ export function buttonsFor(h: Hud): Button[] {
       // gold light running round it while on (any of the selected casters).
       // Équilibreur 03/12: a spell that can go on its own has that one button, its light on while it does (right click).
       const self = AUTO_SPELLS[ab];
-      const auto = ab === 'autosoin' || ab === 'autorecharge' ? casters.some((u) => !u.autoOff) : ab === 'reanimation' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : undefined;
+      const auto = ab === 'autosoin' || ab === 'autorecharge' ? casters.some((u) => !u.autoOff) : ab === 'reanimation' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : ab === 'filet' ? casters.some((u) => u.autoNet) : undefined;
       const toggle = self ? () => cmd({ kind: 'ability', ids: casters.map((u) => u.id), name: self }) : undefined;
       const on = auto === undefined || self ? '' : auto ? ' : oui' : ' : non';
       // How long before the first caster has it back (équilibreur 24/11).
@@ -214,7 +214,9 @@ export function buttonsFor(h: Hud): Button[] {
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
     // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon; the Feu circulaire with its research.
     const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
-    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
+    // The Lunettes alchimistiques (équilibreur 05/12) with their research.
+    const glasses = (u: Entity) => (u.type === 'bourdon' || u.type === 'plesiosaure') && u.owner >= 0 && h.world.level(u.owner, 'lunettes') > 0;
+    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);
     if (evolvers.length) {

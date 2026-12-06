@@ -56,6 +56,8 @@ export interface Attack {
   selfHit?: boolean;
   /** Strikes only targets of these classes (the Golem: structures and heavy machines, équilibreur 2026-11-22). */
   only?: DamageClass[];
+  /** Never strikes, nor shown: an unarmed unit's reach, so it keeps up with an attack-move (équilibreur 05/12: 0 at 6). */
+  escort?: boolean;
 }
 
 /** Can this attack reach that target, flying or not? */
@@ -394,6 +396,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   artagilite: { name: 'Agilité', effect: 'Sur un dieu, où qu\'il soit : il frappe plus vite.', hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
   artvitesse: { name: 'Vitesse', effect: 'Sur un dieu, où qu\'il soit : il se déplace plus vite.', hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
   /** Z Centre K (Z.doc): takes control of an enemy machine for 50 s, until it dies or the Centre K falls. */
+  // Équilibreur 05/12, Lunettes alchimistiques: the Bourdon's and the Plésiosaure's detection, shown on their card.
+  lunettes: { name: 'Lunettes alchimistiques', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.rules.upgrades.lunettes} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   observation: { name: 'Observation céleste', effect: 'Le télescope révèle une zone et y détecte les unités invisibles.', hotkey: 'O', research: 'observation', ...BALANCE.abilities.observation },
   /**
    * Obélisque (mod « Rappel », a Prisme ability): after a 4 s channel, up to 8 army units within 5 tiles of
@@ -404,6 +408,8 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Belluaire (notice): a sweeping blow that hits every enemy on the ground around it. */
   coupcirculaire: { name: 'Coup circulaire', effect: 'Un coup tournoyant qui frappe tous les ennemis au sol autour.', hotkey: 'C', ...BALANCE.abilities.coupcirculaire },
   /** Belluaire (notice): blends into the surroundings, unseen by enemies without detection, for a while. */
+  // Équilibreur 05/12: the Belluaire's net, on an enemy light infantryman or machine of 1 supply; on its own or by hand.
+  filet: { name: 'Attraper une proie', effect: "Lance un filet sur l'ennemi visé, infanterie légère ou machine de 1 de ravitaillement : immobilisé 5 s. Clic droit ou Alt + touche : automatique, sur l'ennemi à sa portée.", hotkey: 'R', target: 'point', ...BALANCE.abilities.filet },
   camouflage: { name: 'Camouflage', effect: 'Se fond dans le décor : invisible pour l\'ennemi sans détection, un moment.', hotkey: 'F', ...BALANCE.abilities.camouflage },
   /** Walkyrie (notice: « un court instant »): the Belluaire's power, with its own time. */
   camouflagewalkyrie: { name: 'Camouflage', effect: 'Se fond dans le décor : invisible pour l\'ennemi sans détection, un court instant.', hotkey: 'F', ...BALANCE.abilities.camouflagewalkyrie },
@@ -420,9 +426,9 @@ export const ABILITIES: Record<string, AbilityDef> = {
   bouclierplasma: { name: 'Bouclier de plasma', effect: 'L\'Obélisque rend invulnérable un bâtiment isdaris de la zone de construction (lui-même compris), qui ne tire et ne produit plus un moment ; les ennemis changent de cible.', hotkey: 'J', target: 'point', ...(BALANCE.abilities.bouclierplasma as object) } as AbilityDef,
   /** Allosaure (notice): feasts on a corpse nearby to heal; the mod's 50 % and 60 s. */
   // The balancer (2026-11-22): aimed at where a living unit (ally or enemy) has just died; +75 HP, then 1.5 s still.
-  festin: { name: 'Festin', effect: 'Dévore la dépouille d\'une unité organique morte depuis peu, alliée ou ennemie : +75 PV, puis immobile 1,5 s.', hotkey: 'I', target: 'point', ...(BALANCE.abilities.festin as object) } as AbilityDef,
+  festin: { name: 'Festin', effect: 'Dévore l\'unité visée, alliée ou ennemie, si c\'est une infanterie légère de 1 de ravitaillement : elle meurt, l\'Allosaure gagne le tiers de ses PV, puis reste immobile 1,5 s ; recharge : la moitié de ses PV, en secondes.', hotkey: 'I', target: 'point', ...(BALANCE.abilities.festin as object) } as AbilityDef,
   /** Réservoir de substances (notice; mod and 2010 sheet for the numbers): its three abilities. */
-  gazeuphorisants: { name: 'Gaz euphorisants', effect: 'Les alliés vivants de la zone attaquent et se déplacent plus vite un moment, au prix d\'un dixième de leur vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
+  gazeuphorisants: { name: 'Gaz euphorisants', effect: 'L\'infanterie de la zone, alliée comme ennemie, attaque et se déplace plus vite un moment, au prix d\'un cinquième de sa vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
   acidedissolvant: { name: 'Acide dissolvant', effect: 'Un torrent d\'acide sur un bâtiment ennemi : de très lourds dégâts.', hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,
   explosioncuve: { name: 'Explosion suicidaire', effect: 'La cuve explose : toutes les unités au sol autour et les bâtiments ennemis sont gravement touchés.', hotkey: 'X', ...(BALANCE.abilities.explosioncuve as object) } as AbilityDef,
   // Équilibreur 01/12: one ally, not a zone, and no research any more.
@@ -430,7 +436,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Alchimiste (notice): a living unit fallen near the point rises and fights for a while as a Cadavre réanimé. */
   reanimation: { name: 'Réanimation', effect: 'Une unité vivante tombée près du point se relève et combat un moment pour vous. Clic droit ou Alt + touche : automatique, sur les corps tombés à portée.', hotkey: 'R', target: 'point', ...BALANCE.abilities.reanimation },
   /** Phalangiste (notice): a napalm charge on a vehicle near the point: an enemy one is burnt and stopped, an ally one repaired. */
-  napalm: { name: 'Charge de napalm', effect: 'Sur un véhicule : un ennemi brûle et s\'arrête, un allié est réparé.', hotkey: 'N', target: 'point', research: 'chargenapalm', ...BALANCE.abilities.napalm },
+  napalm: { name: 'Charge de napalm', effect: 'Sur une machine (M ou MM) : un ennemi perd 75 PV et s\'arrête, un allié en regagne 75.', hotkey: 'N', target: 'point', research: 'chargenapalm', ...BALANCE.abilities.napalm },
   /** Créature (notice): burrows, unseen, and bursts out when an enemy comes near; again to come out. */
   enfouissement: { name: 'Enfouissement', effect: 'S\'enterre, invisible, et surgit quand un ennemi approche ; encore pour ressortir.', hotkey: 'F', research: 'enfouissement', ...BALANCE.abilities.enfouissement },
   /** Assassin (notice): overwhelms the mind of the enemy nearest the point, which cannot move nor fight for a while. */
@@ -580,7 +586,7 @@ const BASE: Record<string, object> = {
   // Mod: « Guilde métallurgique » (the notice's Forge).
   forge: {
     kind: 'building', name: 'Forge', size: 3, requires: { caserne: 1 }, ability: 'observation', faction: 'humains', hotkey: 'F',
-    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'observation'],
+    researches: ['melee1', 'melee2', 'melee3', 'ranged1', 'ranged2', 'ranged3', 'armor1', 'armor2', 'armor3', 'vehicles1', 'vehicles2', 'vehicles3', 'skin1', 'skin2', 'skin3', 'canonsscies', 'scieassaut', 'lamesempoisonnees', 'chargenapalm', 'observation', 'lunettes'],
   },
   // Notice: « Marché », trade one resource for the other at a poor rate, and economic research (mod: « Guilde des dresseurs-marchands »).
   marche: { kind: 'building', name: 'Marché', size: 3, requires: { grandconseil: 1 }, researches: ['croissance', 'pillage'], faction: 'humains', hotkey: 'R' },
@@ -626,7 +632,7 @@ const BASE: Record<string, object> = {
   allosaure: { kind: 'unit', name: 'Allosaure', radius: 0.9, beast: true, ability: 'festin', requires: { creaturium: 1, dressageallosaures: 1 }, faction: 'humains', hotkey: 'L' },
   // Notice: « Belluaire », a halberdier on a reptile, deadly to infantry, nearly useless against machines; trained in the
   // Caserne once a Créaturium stands (mod: a flamethrower, 15 +25 against living targets).
-  belluaire: { kind: 'unit', name: 'Belluaire', radius: 0.45, requires: { alchimisterie: 1 }, abilities: ['camouflage'], faction: 'humains', hotkey: 'B' },
+  belluaire: { kind: 'unit', name: 'Belluaire', radius: 0.45, requires: { alchimisterie: 1 }, abilities: ['camouflage', 'filet'], faction: 'humains', hotkey: 'B' },
   ...upgrades('melee', 'Attaque corps à corps', 'C'),
   ...upgrades('ranged', 'Attaque à distance', 'D'),
   ...upgrades('armor', 'Armure infanterie', 'A'),
@@ -638,8 +644,12 @@ const BASE: Record<string, object> = {
   // No longer offered (équilibreur 01/12: the Légionnaire has its point of armour from the start); kept for old replays.
   cuirasse: research('Cuirasse', 'U', 'Légionnaires-scieurs : +1 d\'armure.', { caserne: 1 }),
   scieassaut: research("Scie d'assaut", 'S', 'Légionnaires-scieurs : +15 dégâts contre les bâtiments et les véhicules massifs.', { caserne: 1 }),
-  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent les unités organiques et frappent aussi les ennemis au contact devant eux (30°).', { creaturium: 1 }),
-  observation: research('Observation céleste', 'B', 'Les Forges peuvent observer une zone de la carte.'),
+  // Équilibreur 05/12: needs the Alchimisterie, not the Créaturium.
+  lamesempoisonnees: research('Lames empoisonnées', 'L', 'Belluaires : leurs coups empoisonnent les unités organiques et frappent aussi les ennemis au contact devant eux (30°).', { alchimisterie: 1 }),
+  // Équilibreur 05/12: the Forge céleste is an extension of the Forge it is researched in, that one's alone.
+  observation: { ...(research('Forge céleste', 'B', 'Cette Forge peut observer une zone de la carte et y détecter les unités invisibles.') as object), host: 'forge' },
+  // Équilibreur 05/12: no prerequisite; Bourdons and Plésiosaures detect invisible units, a passive on their card.
+  lunettes: research('Lunettes alchimistiques', 'U', 'Bourdons et Plésiosaures : détectent les unités invisibles.'),
   croissance: research('Croissance économique', 'C', 'Serfs et unités de la Caserne : +5 points de vie.'),
   pillage: research('Pillage', 'P', 'Chaque bâtiment ennemi détruit rapporte une part de son coût.'),
   entrainementgroupe: research('Entraînement groupé', 'E', 'Unités de la Caserne formées 25 % plus vite.'),
@@ -648,7 +658,7 @@ const BASE: Record<string, object> = {
   scientisme: research('Scientisme', 'I', 'Soigneurs : +25 de mana ; Alchimistes et Réservoirs de substances : +50.'),
   oeilpercant: research('Œil perçant', 'O', 'Les Plésiosaures détectent les unités invisibles.'),
   dressageallosaures: research("Dressage d'allosaures", 'D', "Permet de dresser des Allosaures.", { grandconseil: 1 }),
-  charlourd: research('Char lourd', 'L', 'Chars Pégase : au sol, 29 dégâts aux fantassins, 58 aux machines lourdes, 87 aux machines et bâtiments ; +1 armure.'),
+  charlourd: research('Char lourd', 'L', 'Chars Pégase : au sol, 29 dégâts aux fantassins, 58 aux machines lourdes, 87 aux machines et bâtiments ; +1 armure, +50 points de vie.'),
   cocktail: research('Cocktail alchimistique', 'K', "Les Alchimistes lancent l'Explosif toxique."),
   // No longer offered (équilibreur 01/12: the Régénérant without prerequisite); kept for old replays.
   regenerant: research('Régénérant chimique', 'R', 'Les Alchimistes lancent le Régénérant sur leurs alliés.'),

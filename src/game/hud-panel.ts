@@ -97,6 +97,8 @@ export function updatePanel(h: Hud): void {
   if (e.def.kind === 'unit' && e.carry) html += `<div class="info">Transporte ${e.carry} minerai</div>`;
   // Druide's Double énergétique: its owner alone knows it is a decoy, and for how long.
   if (e.illusion && e.owner === h.player) html += `<div class="info">Double énergétique · disparaît dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
+  // The Cadavre réanimé's time left, to every player who looks at it (équilibreur 05/12).
+  if (e.type === 'cadavre' && e.ttl > 0) html += `<div class="info">Cadavre réanimé · tombe dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
   // Carriers and bunkers: who is inside, each with its health; a click on one lets it out (as in SC2).
   const aboard = [...h.world.entities.values()].filter((u) => u.inside === e.id);
   if (aboard.length) {
@@ -132,10 +134,13 @@ function stats(h: Hud, e: Entity): string {
   const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('fr-FR');
   const plus = (n: number) => (n > 0 ? ` <em>+${n}</em>` : '');
   const parts: string[] = [];
+  // A lasting effect on its pace (Gaz euphorisants, Lumière ardente…): its share more or less, shown (équilibreur 05/12).
+  const paced = (pct: number) => (e.pace > 0 && pct !== 100 ? ` <em title="Effet temporaire">${pct > 100 ? '+' : ''}${pct - 100} %</em>` : '');
   // What it is, for the attacks' tables (équilibreur 24/11).
   // A god is of class S, the buildings' (it takes their damage): named a god, its class in the tooltip.
   parts.push(isGod(e.def) ? `<span title="Type : dégâts reçus comme un bâtiment">Dieu</span>` : `<span title="Type">${CLASS_NAMES[clsOf(e)]}</span>`);
-  const a = h.world.weapon(e);
+  const w = h.world.weapon(e);
+  const a = w?.escort ? undefined : w; // an unarmed unit's reach is not shown (équilibreur 05/12)
   if (a) {
     // Against light infantry, research, Présence des Échevins and Odin's aura on it (équilibreur 23/11: the Échevins' +1
     // shown), the Robot moissonneur's +2 too (24/11); every class's value in its tooltip (24/11).
@@ -157,7 +162,9 @@ function stats(h: Hud, e: Entity): string {
     parts.push(`<span title="Portée">${a.range < 1 ? 'Mêlée' : `Portée ${fmt(a.range)}${plus(reach)}`}</span>`);
     // Boost génétique shows on the Créature's numbers (équilibreur 24/11): 0.9 s, 3.1.
     const boosted = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0;
-    parts.push(`<span title="Temps entre deux coups">Cadence ${fmt(boosted ? BALANCE.rules.upgrades.boost.cooldown : a.cooldown)} s</span>`);
+    // A pace's attack share is the time between blows: 80 % is 25 % quicker, shown as such.
+    const quicker = e.pace > 0 ? Math.round(10000 / e.paceAtk) : 100;
+    parts.push(`<span title="Temps entre deux coups">Cadence ${fmt((boosted ? BALANCE.rules.upgrades.boost.cooldown : a.cooldown) * (e.pace > 0 ? e.paceAtk / 100 : 1))} s${paced(quicker)}</span>`);
   }
   if ((e.def as UnitDef).heal) parts.push(`<span>Soin ${(e.def as UnitDef).heal}</span>`);
   if ('armor' in e.def) {
@@ -168,7 +175,7 @@ function stats(h: Hud, e: Entity): string {
   const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
   // Archers composites (équilibreur 03/12): its +0.2 shown, as the range's +1.
   const composite = e.type === 'archer' && e.owner >= 0 && h.world.level(e.owner, 'archerscomposites') > 0 ? BALANCE.rules.upgrades.archersComposites.speed : 0;
-  if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}${composite ? ` <em>+${fmt(composite)}</em>` : ''}</span>`);
+  if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}${composite ? ` <em>+${fmt(composite)}</em>` : ''}${paced(e.paceMove)}</span>`);
   if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : e.def.sight}</span>`);
   // Isdaris: the extensions built onto this building, its own.
   if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
@@ -210,7 +217,7 @@ export function aboardTiles(h: Hud, e: Entity, aboard: Entity[], out = e.owner =
     .map((u) => {
       // In a Fortin or a Scarabée, a passenger with powers is picked by a click, to use them from inside (notice).
       const pick = (e.def.kind === 'building' || e.type === 'scarabee') && h.world.abilitiesFor(u).length > 0;
-      return `<div class="tile" data-unload="${u.id}" data-of="${e.id}"${pick ? ' data-pick="1"' : ''} style="--hp:${u.hp / u.maxHp}" title="${u.def.name}${pick && out ? ' (clic : ses pouvoirs)' : out}">${img(u.type, u.def.name)}</div>`;
+      return `<div class="tile" data-unload="${u.id}" data-of="${e.id}"${pick ? ' data-pick="1"' : ''} style="--hp:${u.hp / u.maxHp}" title="${u.def.name}${pick && out ? ' (clic : débarquer ; clic droit : ses pouvoirs)' : out}">${img(u.type, u.def.name)}</div>`;
     })
     .join('');
 }

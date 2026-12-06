@@ -177,7 +177,7 @@ describe('Z', () => {
     expect(DEFS.canoniem).toBeUndefined();
   });
 
-  it('a drone repairs a Z building or machine, 4 hp a second, a quarter of its worth for a full repair', () => {
+  it('a drone repairs a Z building or machine, 4 hp a second, 1 mineral a second (équilibreur 05/12)', () => {
     const w = createMatch(['z', 'humains']);
     const p = w.players[0];
     p.minerals = 1000;
@@ -191,9 +191,9 @@ describe('Z', () => {
     expect(drone.order?.kind).toBe('repair');
     run(w, 40);
     expect(site.hp).toBeGreaterThan(100);
-    const healed = site.hp - 100;
-    // At 25 % of its worth for a full repair.
-    expect(1000 - p.minerals).toBe(Math.floor((healed * def.cost.minerals * 25) / 100 / def.hp));
+    // A mineral for each 4 hp pulse, one a second.
+    expect(1000 - p.minerals).toBe((site.hp - 100) / 4);
+    expect(def.kind).toBe('building');
   });
 
   it("the Espion: trained at the Intelligence, detects, holds units with its Impulsion, hides, grows with Mega-Espion", () => {
@@ -576,17 +576,17 @@ describe('Z Lance-flammes (équilibreur 22/11: range 2, a line through and past 
 });
 
 describe('Z, équilibreur 22/11: figures', () => {
-  it('Assimilateur at 200 minerals; Espion and Accumulateur get 1.5 mana a second', () => {
+  it('Assimilateur at 200 minerals; Espion and Accumulateur get 0.5 mana a second (équilibreur 05/12)', () => {
     expect((DEFS.assimilateur as BuildingDef).cost.minerals).toBe(200);
-    expect((DEFS.zespion as UnitDef).mana![2]).toBe(1.5);
+    expect((DEFS.zespion as UnitDef).mana![2]).toBe(0.5);
     const w = createMatch(['z', 'humains']);
     const spy = w.spawn('zespion', 0, 30 * FP, 30 * FP);
     spy.mana = 0;
     run(w, 10);
-    expect(Math.round(spy.mana / FP)).toBe(15); // 10 s at 1.5 (2 before)
+    expect(Math.round(spy.mana / FP)).toBe(5); // 10 s at 0.5
     const acc = w.spawn('quadripode', 0, 32 * FP, 30 * FP);
     acc.kit = 'accumulateur';
-    expect(w.manaOf(acc)![2]).toBe(1.5);
+    expect(w.manaOf(acc)![2]).toBe(0.5);
   });
 
   it('Blindage de titane: +2 armour on Z buildings, taken off each blow', () => {

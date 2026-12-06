@@ -1,0 +1,291 @@
+import { describe, expect, it } from 'vitest';
+import { ABILITIES, CLASSES, DEFS, type UnitDef } from '../data';
+import BALANCE from '../balance.json';
+import { FP, ticks, TICK_RATE } from './fixed';
+import { createMatch } from './setup';
+import type { Entity, World } from './world';
+
+// The balancer's mail of 2026-12-05 (« modif générales v2 »): its general rules and the Humains.
+const match = (other: 'z' | 'dieux' | 'humains' = 'z') => {
+  const w = createMatch(['humains', other]);
+  w.players[0].minerals = w.players[0].energy = 99999;
+  return w;
+};
+const run = (w: World, n: number) => {
+  for (let i = 0; i < n; i++) w.step([]);
+};
+const of = (w: World, owner: number, type: string) => [...w.entities.values()].find((e) => e.owner === owner && e.type === type)!;
+
+describe('équilibreur 05/12, general rules', () => {
+  it('energy comes back at 1 point every 2 s, units and gods alike', () => {
+    for (const k of ['soigneur', 'alchimiste', 'cuve', 'druide', 'espion', 'voyageur', 'zespion', 'pretresse', 'reservepsy']) expect((BALANCE.units as unknown as Record<string, { mana: number[] }>)[k].mana[2]).toBe(0.5);
+    expect(BALANCE.rules.godMana.regen).toBe(0.5);
+    expect(BALANCE.weapons.accumulateur.mana.regen).toBe(0.5);
+    const w = match();
+    const s = Object.assign(w.spawn('soigneur', 0, 30 * FP, 30 * FP), { mana: 0 });
+    run(w, ticks(10));
+    expect(Math.round(s.mana / FP)).toBe(5);
+  });
+
+  it('the Scarabée and the Prêtresse: an unseen 0 at 6, to keep up with an attack-move, never striking', () => {
+    const w = match();
+    const sc = w.spawn('scarabee', 0, 30 * FP, 30 * FP);
+    const a = w.weapon(sc)!;
+    expect(a).toMatchObject({ damage: 0, range: 6, escort: true });
+    expect((DEFS.pretresse as UnitDef).attack).toMatchObject({ damage: 0, range: 6, escort: true });
+    const foe = w.spawn('legionnaire', 1, 34 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'attack', ids: [sc.id], x: 50 * FP, y: 30 * FP }]);
+    expect(sc.order?.kind).toBe('attackMove');
+    run(w, ticks(5));
+    expect(foe.hp).toBe(foe.maxHp);
+    // With the Scarabée d'assaut, its gun.
+    w.players[0].upgrades.scarabeassaut = 1;
+    expect(w.weapon(sc)!.escort).toBeUndefined();
+  });
+
+  it('an attack-move takes the nearest enemy, and of two as near the one it hurts most', () => {
+    const w = match();
+    const ph = w.spawn('phalangiste', 0, 30 * FP, 30 * FP);
+    w.step([]); // its side's sight
+    // A light infantryman (15) and a machine (38) as near: the machine. A third farther off: not taken.
+    w.spawn('auxiliaire', 1, 35 * FP, 30 * FP);
+    const machine = w.spawn('quadripode', 1, 30 * FP, 35 * FP);
+    expect(w.enemyNear(ph, 8 * FP, false, w.weapon(ph), true)).toBe(machine);
+    const near = w.spawn('auxiliaire', 1, 32 * FP, 30 * FP);
+    expect(w.enemyNear(ph, 8 * FP, false, w.weapon(ph), true)).toBe(near);
+  });
+
+  it('a worker repairing costs 1 mineral a second, any side', () => {
+    const w = match();
+    const serf = w.spawn('serf', 0, 30 * FP, 30 * FP);
+    const pg = w.spawn('pegase', 0, 31 * FP, 30 * FP);
+    pg.hp = 100;
+    const p = w.players[0];
+    p.minerals = 1000;
+    p.energy = 1000;
+    w.step([{ player: 0, kind: 'smart', ids: [serf.id], x: pg.x, y: pg.y, target: pg.id }]);
+    run(w, TICK_RATE * 5);
+    expect(pg.hp).toBeGreaterThan(100);
+    const paid = 1000 - p.minerals;
+    expect(paid).toBeGreaterThanOrEqual(4);
+    expect(paid).toBeLessThanOrEqual(6);
+    expect(p.energy).toBe(1000);
+  });
+
+  it('a cooldown with no energy starts once its effect is over (Camouflage 15 s, then 45 s)', () => {
+    const w = match();
+    const b = w.spawn('belluaire', 0, 30 * FP, 30 * FP);
+    w.cast(b, 'camouflage');
+    expect(b.abilityCd).toBe(ticks(45) + ticks(15));
+    // A spell paid with energy: its own cooldown alone.
+    const alch = Object.assign(w.spawn('alchimiste', 0, 32 * FP, 30 * FP), { mana: 1 << 30 });
+    w.spawn('auxiliaire', 0, 33 * FP, 30 * FP);
+    w.castAt(alch, 'regenerant', 33 * FP, 30 * FP);
+    expect(alch.abilityCd).toBe(ticks(1));
+  });
+});
+
+describe('équilibreur 05/12, Humains', () => {
+  it('the new numbers', () => {
+    const u = (k: string) => DEFS[k] as UnitDef;
+    expect(u('auxiliaire').attack!.vs).toEqual([13, 10, 10, 7, 3]);
+    expect(u('phalangiste').attack!.cooldown).toBe(1.5);
+    expect(u('soigneur').attack!.vs).toEqual([10, 10, 8, 8, 8]);
+    expect(DEFS.casernevolante).toMatchObject({ cost: { minerals: 150, energy: 0 } });
+    expect(u('alchimiste').cost).toEqual({ minerals: 250, energy: 200 });
+    expect(u('cadavre').attack!.vs).toEqual([12, 8, 4, 2, 2]);
+    expect(DEFS.grandconseil).toMatchObject({ cost: { minerals: 500, energy: 300 } });
+    expect(ABILITIES.gazeuphorisants.drain).toBe(20);
+    expect(u('cuve').attack).toMatchObject({ range: 7, cooldown: 2.9 });
+    expect(u('plesiosaure').speed).toBe(2.9);
+    expect(u('plesiosaure').detector).toBeUndefined();
+    expect(u('plesiosaure').attack!.air).toBe(true);
+    expect(u('ankylosaure').cost).toEqual({ minerals: 595, energy: 200 });
+    expect(u('allosaure').cost).toEqual({ minerals: 800, energy: 300 });
+    expect(u('bourdon').detector).toBeUndefined();
+    expect(u('bourdon').attack!.range).toBe(7);
+    expect(u('dirigeable').speed).toBe(2.7);
+    expect(u('pegase').attack!.range).toBe(8);
+    expect(u('scarabee').cost).toEqual({ minerals: 500, energy: 150 });
+    expect(DEFS.lamesempoisonnees).toMatchObject({ requires: { alchimisterie: 1 } });
+    expect(DEFS.lunettes).toMatchObject({ cost: { minerals: 300, energy: 300 }, buildTime: 60 });
+  });
+
+  it('the Char Pégase: 8 in the air too, sight 10 up there, and +50 hp with Char lourd', () => {
+    const w = match();
+    const pg = w.spawn('pegase', 0, 30 * FP, 30 * FP);
+    pg.airborne = true;
+    expect(w.weapon(pg)!.range).toBe(8);
+    const hp = pg.maxHp;
+    w.players[0].upgrades.charlourd = 1;
+    w.empower(pg, 'charlourd');
+    expect(pg.maxHp).toBe(hp + 50);
+    expect(w.spawn('pegase', 0, 32 * FP, 30 * FP).maxHp).toBe(hp + 50);
+  });
+
+  it('the Scie d’assaut shows in the Légionnaire’s values against MM and S', () => {
+    const w = match();
+    const l = w.spawn('legionnaire', 0, 30 * FP, 30 * FP);
+    const a = w.weapon(l)!;
+    const S = CLASSES.indexOf('S');
+    const before = w.classValue(l, a, S);
+    w.players[0].upgrades.scieassaut = 1;
+    expect(w.classValue(l, a, S)).toBe(before + BALANCE.rules.upgrades.scieassautBonus);
+    expect(w.classValue(l, a, CLASSES.indexOf('BL'))).toBe(a.vs![0]);
+  });
+
+  it('Serfs helping the builder cost 1 mineral a second each; the builder nothing', () => {
+    const w = match();
+    const p = w.players[0];
+    const serfs = [0, 1, 2].map((i) => w.spawn('serf', 0, (30 + i) * FP, 28 * FP));
+    w.step([{ player: 0, kind: 'build', ids: [serfs[0].id], type: 'grenier', tx: 30, ty: 30 }]);
+    run(w, TICK_RATE * 3);
+    const site = of(w, 0, 'grenier');
+    expect(site.buildLeft).toBeGreaterThan(0);
+    w.step([{ player: 0, kind: 'smart', ids: [serfs[1].id, serfs[2].id], x: site.x, y: site.y, target: site.id }]);
+    run(w, TICK_RATE * 3);
+    const m = p.minerals;
+    run(w, TICK_RATE * 4);
+    expect(m - p.minerals).toBe(8);
+  });
+
+  it('the Charge de napalm: 75 off an enemy machine (M or MM), 75 back to an ally; nothing on infantry', () => {
+    const w = match();
+    const ph = w.spawn('phalangiste', 0, 30 * FP, 30 * FP);
+    w.players[0].upgrades.chargenapalm = 1;
+    const foe = w.spawn('quadripode', 1, 33 * FP, 30 * FP);
+    expect(w.castAt(ph, 'napalm', foe.x, foe.y)).toBe(true);
+    expect(foe.maxHp - foe.hp).toBe(75);
+    ph.abilityCd = 0;
+    const ally = w.spawn('scarabee', 0, 30 * FP, 33 * FP);
+    ally.hp = 100;
+    expect(w.castAt(ph, 'napalm', ally.x, ally.y)).toBe(true);
+    expect(ally.hp).toBe(175);
+    ph.abilityCd = 0;
+    const inf = w.spawn('auxiliaire', 1, 27 * FP, 30 * FP);
+    expect(w.castAt(ph, 'napalm', inf.x, inf.y)).toBe(false);
+  });
+
+  it('Gaz euphorisants: infantry (I, IL) only, allies and enemies alike, a fifth of their health', () => {
+    const w = match('dieux');
+    const cuve = Object.assign(w.spawn('cuve', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
+    const ally = w.spawn('auxiliaire', 0, 34 * FP, 30 * FP);
+    const foe = w.spawn('nain', 1, 34 * FP, 31 * FP);
+    const machine = w.spawn('scarabee', 0, 33 * FP, 29 * FP);
+    expect(w.castAt(cuve, 'gazeuphorisants', 34 * FP, 30 * FP)).toBe(true);
+    expect(ally.pace).toBeGreaterThan(0);
+    expect(foe.pace).toBeGreaterThan(0);
+    expect(machine.pace).toBe(0);
+    expect(ally.maxHp - ally.hp).toBe(Math.floor(ally.maxHp / 5));
+  });
+
+  it('the Festin: an infantryman (I) of 1 supply devoured at once; a third of its hp, half of them in seconds to wait', () => {
+    const w = match();
+    const allo = w.spawn('allosaure', 0, 30 * FP, 30 * FP);
+    allo.hp = 500;
+    const prey = w.spawn('auxiliaire', 1, 31 * FP, 30 * FP);
+    const big = w.spawn('ankylosaure', 1, 30 * FP, 31.5 * FP);
+    expect(w.castAt(allo, 'festin', big.x, big.y)).toBe(false);
+    expect(w.castAt(allo, 'festin', prey.x, prey.y)).toBe(true);
+    expect(prey.hp).toBe(0);
+    const hp = (DEFS.auxiliaire as UnitDef).hp;
+    expect(allo.hp).toBe(500 + Math.floor(hp / 3));
+    expect(allo.held).toBe(ticks(1.5));
+    expect(allo.abilityCd).toBe(ticks(1.5) + ticks(hp / 2));
+    expect(ABILITIES.festin.range).toBe(2);
+  });
+
+  it('the Belluaire nets an enemy (I or M, 1 supply) 5 s, by hand or on its own', () => {
+    const w = match();
+    const b = w.spawn('belluaire', 0, 30 * FP, 30 * FP);
+    expect(w.abilitiesFor(b)).toContain('filet');
+    const big = w.spawn('legionnaire', 1, 33 * FP, 30 * FP);
+    big.def = { ...big.def, cls: 'BA' } as UnitDef; // heavy infantry: not caught
+    expect(w.castAt(b, 'filet', big.x, big.y)).toBe(false);
+    const prey = w.spawn('auxiliaire', 1, 34 * FP, 31 * FP);
+    expect(w.castAt(b, 'filet', prey.x, prey.y)).toBe(true);
+    expect(prey.held).toBe(ticks(5));
+    expect(b.abilityCd).toBe(ticks(45) + ticks(5));
+    // On its own.
+    const b2 = w.spawn('belluaire', 0, 40 * FP, 40 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [b2.id], name: 'autofilet' }]);
+    expect(b2.autoNet).toBe(true);
+    const prey2 = w.spawn('auxiliaire', 1, 44 * FP, 40 * FP);
+    run(w, ticks(1) + 1);
+    expect(prey2.held).toBeGreaterThan(0);
+  });
+
+  it('the Soigneur: its Soin or its Peau de roc on its own, never both', () => {
+    const w = match();
+    const s = w.spawn('soigneur', 0, 30 * FP, 30 * FP);
+    expect([s.autoOff, s.autoSkin]).toEqual([false, false]);
+    w.step([{ player: 0, kind: 'ability', ids: [s.id], name: 'autopeauderoc' }]);
+    expect([s.autoOff, s.autoSkin]).toEqual([true, true]);
+    w.step([{ player: 0, kind: 'ability', ids: [s.id], name: 'autosoin' }]);
+    expect([s.autoOff, s.autoSkin]).toEqual([false, false]);
+    w.step([{ player: 0, kind: 'ability', ids: [s.id], name: 'autosoin' }]);
+    expect([s.autoOff, s.autoSkin]).toEqual([true, false]);
+    // A mixed group switches as one.
+    const t = w.spawn('soigneur', 0, 31 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [s.id, t.id], name: 'autosoin' }]);
+    expect([s.autoOff, t.autoOff]).toEqual([false, false]);
+  });
+
+  it('Bourdon and Plésiosaure detect only with the Lunettes alchimistiques', () => {
+    const w = match('humains');
+    const bd = w.spawn('bourdon', 0, 30 * FP, 30 * FP);
+    const hidden = w.spawn('minechimique', 1, 33 * FP, 30 * FP);
+    run(w, 20);
+    expect(w.detected[0].has(hidden.id)).toBe(false);
+    w.players[0].upgrades.lunettes = 1;
+    run(w, 20);
+    expect(w.detected[0].has(hidden.id)).toBe(true);
+    expect(bd.hp).toBeGreaterThan(0);
+  });
+
+  it('the Forge céleste is its own Forge’s extension, and its Observation detects', () => {
+    const w = match();
+    const f1 = w.spawn('forge', 0, 20 * FP, 20 * FP);
+    const f2 = w.spawn('forge', 0, 26 * FP, 20 * FP);
+    expect(DEFS.observation).toMatchObject({ host: 'forge' });
+    w.step([{ player: 0, kind: 'train', ids: [f1.id], type: 'observation' }]);
+    run(w, ticks(BALANCE.units.observation.buildTime) + 2);
+    expect(f1.exts).toContain('observation');
+    expect(f2.exts).not.toContain('observation');
+    expect(w.needs(0, 'observation', f1)).toBeUndefined();
+    expect(w.needs(0, 'observation', f2)).toBeDefined();
+    const hidden = w.spawn('minechimique', 1, 50 * FP, 50 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [f1.id], name: 'observation', x: 50 * FP, y: 50 * FP }]);
+    run(w, 20);
+    expect(w.detected[0].has(hidden.id)).toBe(true);
+  });
+
+  it('a Fortin’s soldiers shoot one tile farther, a Scarabée’s not; each passenger shoots its own shot', () => {
+    const shots = (holder: string) => {
+      const w = match();
+      const h = w.spawn(holder, 0, 30 * FP, 30 * FP);
+      for (let i = 0; i < 4; i++) w.spawn('auxiliaire', 0, 30 * FP, 30 * FP).inside = h.id;
+      // An enemy 4.5 tiles off a Fortin's edge (an Auxiliaire reaches 4): in reach of a Fortin's soldiers only.
+      const foe = Object.assign(w.spawn('ankylosaure', 1, 36.4 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+      w.step([]);
+      const seen = w.shots.filter((s) => s.type === 'auxiliaire');
+      return { hit: foe.hp < 99999, from: new Set(seen.map((s) => `${s.x1},${s.y1}`)).size, n: seen.length };
+    };
+    const fortin = shots('fortin');
+    expect(fortin.hit).toBe(true);
+    expect(fortin.n).toBe(4);
+    expect(fortin.from).toBe(4);
+    expect(shots('scarabee').hit).toBe(false);
+  });
+
+  it('a rally point on a Fortin sends the soldiers trained into it', () => {
+    const w = match();
+    const k = w.spawn('caserne', 0, 20 * FP, 20 * FP);
+    const f = w.spawn('fortin', 0, 26 * FP, 20 * FP);
+    w.step([{ player: 0, kind: 'rally', ids: [k.id], x: f.x, y: f.y, target: f.id }]);
+    w.step([{ player: 0, kind: 'train', ids: [k.id], type: 'auxiliaire' }]);
+    run(w, ticks((DEFS.auxiliaire as UnitDef).buildTime) + ticks(15));
+    const aux = of(w, 0, 'auxiliaire') as Entity;
+    expect(aux.inside).toBe(f.id);
+  });
+});

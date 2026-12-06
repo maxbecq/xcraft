@@ -194,6 +194,8 @@ export interface Entity {
   autoRaise: boolean;
   /** Soigneur: Peau de roc cast by itself on allies under attack (équilibreur 03/12). */
   autoSkin: boolean;
+  /** Belluaire: Attraper une proie cast by itself on an enemy in reach (équilibreur 05/12). */
+  autoNet: boolean;
   ttl: number;
   /** Char Pégase in the air (Décollage). */
   airborne: boolean;
@@ -484,7 +486,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     if (size) {
       e.tx = tileOf(x);
@@ -501,7 +503,7 @@ export class World {
     // Scarabée amélioré: born with its extra speed, like the ones already out.
     if (owner >= 0 && e.type === 'scarabee' && this.level(owner, 'scarabeassaut')) e.speed = this.baseSpeed(e);
     if (owner >= 0 && e.type === 'archer' && this.level(owner, 'archerscomposites')) e.speed = this.baseSpeed(e);
-    if (owner >= 0) for (const line of ['cercle1', 'cercle2', 'boostgenetique', 'drakegeant', 'auraputride', 'coupuissant']) if (this.level(owner, line.replace(/\d$/, '')) >= (DEFS[line] as UpgradeDef).level) this.empower(e, line);
+    if (owner >= 0) for (const line of ['cercle1', 'cercle2', 'boostgenetique', 'drakegeant', 'auraputride', 'coupuissant', 'charlourd']) if (this.level(owner, line.replace(/\d$/, '')) >= (DEFS[line] as UpgradeDef).level) this.empower(e, line);
     return e;
   }
 
@@ -691,7 +693,7 @@ export class World {
       if (!this.hidden(e)) continue;
       for (const s of this.scans) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= toFp(s.radius ?? OBSERVATION.radius)) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
       detectors ??= [...this.entities.values()].flatMap((s): [Entity, number][] => {
-        const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);
+        const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : (s.type === 'plesiosaure' || s.type === 'bourdon') && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettes : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);
         return r && s.buildLeft === 0 ? [[s, r]] : [];
       });
       for (const [s, r] of detectors) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= r * FP) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
@@ -1216,23 +1218,15 @@ export class World {
           return;
         }
         if (this.tick % TICK_RATE !== 0) return;
-        // A full repair costs a quarter of what it is worth (a proposal: Z.doc says « contre ressources »).
+        // Équilibreur 05/12: a worker repairing, of any side, costs 1 mineral a second, whatever it mends.
         const R = REPAIR[e.type];
         const heal = Math.min(R.hp, b.maxHp - b.hp);
-        const cost = (b.def as { cost: Cost }).cost;
-        o.owedM += idiv(cost.minerals * R.percent * heal * 10, b.maxHp);
-        o.owedE += idiv(cost.energy * R.percent * heal * 10, b.maxHp);
         const p = this.players[e.owner];
-        const m = idiv(o.owedM, 1000);
-        const en = idiv(o.owedE, 1000);
-        if (p.minerals < m || p.energy < en) {
-          this.say(e.owner, 'Pas assez de ressources pour réparer.');
+        if (p.minerals < BALANCE.rules.repairMinerals) {
+          this.say(e.owner, 'Pas assez de minerais pour réparer.');
           return this.setOrder(e, null);
         }
-        p.minerals -= m;
-        p.energy -= en;
-        o.owedM -= m * 1000;
-        o.owedE -= en * 1000;
+        p.minerals -= BALANCE.rules.repairMinerals;
         b.hp += heal;
         return;
       }
@@ -1247,7 +1241,13 @@ export class World {
         // fast. The one with the lowest id works for the whole crew, once a tick.
         const crew = [...this.entities.values()].filter((w) => w.order?.kind === 'construct' && w.order.target === b.id && this.reachRect(w, b.tx, b.ty, (b.def as BuildingDef).size));
         if (crew.some((w) => w.id < e.id)) return;
-        const n = Math.min(crew.length, 10);
+        let n = Math.min(crew.length, 10);
+        // Équilibreur 05/12, Humains: each Serf helping the builder costs 1 mineral a second; those not paid for only watch.
+        const p = this.players[b.owner];
+        if (p.faction === 'humains' && n > 1) {
+          n = Math.min(n, 1 + p.minerals);
+          if (this.tick % TICK_RATE === 0) p.minerals -= (n - 1) * BALANCE.rules.helperMinerals;
+        }
         let num = 1000, den = 1;
         for (let k = 1; k < n; k++) { num *= 10; den *= 9; }
         b.buildFrac += idiv(num, den);

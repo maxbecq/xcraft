@@ -142,8 +142,9 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     expect(ids).not.toContain(creature.id);
     expect(ids).not.toContain(robot.id);
     expect(w.players[0].energy).toBe(energy);
-    expect(cdOf(ob, 'rappel', w.tick)).toBeGreaterThan(ticks(49));
-    expect(cdOf(ob, 'rappel', w.tick)).toBeLessThanOrEqual(ticks(50));
+    // Équilibreur 05/12: its 50 s from the end of its 4 s of channel.
+    expect(cdOf(ob, 'rappel', w.tick)).toBeGreaterThan(ticks(53));
+    expect(cdOf(ob, 'rappel', w.tick)).toBeLessThanOrEqual(ticks(50) + ticks(4));
   });
 
   it('Recharge de bouclier: the Voyageur reaches 6, the Réserve psy still 3', () => {
