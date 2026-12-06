@@ -3163,7 +3163,7 @@ export class EntityRenderer {
     }
     // Units are drawn larger than their collision size, as in classic RTS, to stay readable.
     // A unit drawn with a building's model (Caserne volante in flight) keeps the building's size.
-    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.setScalar(UNIT_SCALE);
+    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.multiplyScalar(UNIT_SCALE); // on top of its LOOK_SCALE, not in its place
     if (isGod(e.def)) body.scale.multiplyScalar(GOD_SIZE);
     if ((e.def as UnitDef).cloaked) ghost(body);
     // Static unit models are marked for the ink pass (see Post), like the skinned characters.

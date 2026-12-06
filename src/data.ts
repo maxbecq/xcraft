@@ -879,15 +879,15 @@ const BASE: Record<string, object> = {
   /** Frigg's flying warrior: a double sword thrown from the air; vanishes a while. */
   walkyrie: { kind: 'unit', name: 'Walkyrie', radius: 0.45, flying: true, ability: 'camouflagewalkyrie', faction: 'dieux', hotkey: 'W' },
   /** Hadès's demigod: lightning from afar, razes buildings. */
-  titan: { kind: 'unit', name: 'Titan', radius: 0.9, faction: 'dieux', hotkey: 'T' },
+  titan: { kind: 'unit', name: 'Titan', radius: 0.83, faction: 'dieux', hotkey: 'T' },
   /** Osiris's giant mummy: a melee beyond match, very slow, a toxic cloud round it (rules.putride, level 1). */
-  immortel: { kind: 'unit', name: 'Immortel', radius: 0.8, faction: 'dieux', hotkey: 'I' },
+  immortel: { kind: 'unit', name: 'Immortel', radius: 0.64, faction: 'dieux', hotkey: 'I' },
   /** Hadès's Armée des enfers: ghosts that cannot be hurt, for a while. */
   fantome: { kind: 'unit', name: 'Fantôme', radius: 0.4, lifetime: 20, faction: 'dieux', hotkey: 'F' },
   /** Isis's priestess: heals, no attack; Dissipation. */
   pretresse: { kind: 'unit', name: 'Prêtresse', radius: 0.35, abilities: ['autosoin', 'dissipation'], faction: 'dieux', hotkey: 'E' },
   nain: { kind: 'unit', name: 'Nain', radius: 0.4, faction: 'dieux', hotkey: 'N' },
-  minotaure: { kind: 'unit', name: 'Minotaure', radius: 0.6, faction: 'dieux', hotkey: 'M' },
+  minotaure: { kind: 'unit', name: 'Minotaure', radius: 0.45, faction: 'dieux', hotkey: 'M' },
   // Biological and armoured (BA); a heavy machine while turned to stone (équilibreur 2026-11-22).
   sphinx: { kind: 'unit', name: 'Sphinx', radius: 0.6, ability: 'statue', faction: 'dieux', hotkey: 'X' },
   asgaard: { kind: 'building', name: "Porte d'Asgaard", size: 4, trains: ['thor', 'apollon', 'seth', 'odin', 'athena', 'isis', 'frigg', 'hades', 'osiris'], dropoff: true, warp: true, faction: 'dieux', hotkey: 'A' },
@@ -1091,7 +1091,14 @@ export const HQ_MINERAL_GAP = 4;
 
 export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod' };
 /** Size of those stand-in models against the original's. */
-export const LOOK_SCALE: Record<string, number> = { belluaire: 1.3, ankylosaure: 1.35, creaturium: 1.3, elembase: 0.7, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15, minotaure: 0.85 };
+// belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
+export const LOOK_SCALE: Record<string, number> = {
+  // drawn by its might, 1.77 high, under the Allosaure's 1.99 (the user, 06/12)
+  ankylosaure: 1.08, creaturium: 1.3, grandconseil: 1.1, portail: 1.18, furieux: 1.2, supreme: 1.1, podsup: 1.15,
+  // the three middle Dieux troops in the order of their might, under the gods, over the base units (the user, 06/12):
+  // drawn 2.7, 2.3 and 1.85 high; their sim radius cut with them (Titan 0.9 to 0.83, Immortel 0.8 to 0.64), the Minotaure's
+  // to 0.45 only, as the Belluaire of its height (0.35 would have been under a Nain's); its sole size (0.85 of 01/12 never applied)
+  titan: 0.92, immortel: 0.8, minotaure: 0.59 };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;
