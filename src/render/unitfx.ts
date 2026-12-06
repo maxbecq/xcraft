@@ -462,6 +462,138 @@ export function forgeFx(body: Object3D, e: Entity): { group: Group; update(dt: n
 }
 
 /**
+ * The Fontaine du Nil's pool (the user, 05/12: a natural spring of the Nile, clear, slightly turquoise and golden, not
+ * the Temple's magic cyan), as a GLSL function of a point p of the unit disc (-1..1), the time t and where the stream
+ * falls (fall, in the same disc): clear turquoise, deeper in the middle, golden sand showing through at its shallow
+ * rim; golden caustic threads drifting over it; rings spreading from where the stream falls, and its foam. Light added
+ * (emissive) over the water's own lit colour, dimmed.
+ */
+const NILE_WATER_GLSL = `
+  float nwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float nwNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(nwHash(i), nwHash(i + vec2(1.0, 0.0)), f.x), mix(nwHash(i + vec2(0.0, 1.0)), nwHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec3 nileWater(vec2 p, float t, vec2 fall) {
+    float r = length(p);
+    vec2 q = p + 0.04 * vec2(sin(t * 0.7 + p.y * 3.0), cos(t * 0.6 + p.x * 3.0));
+    float n1 = nwNoise(q * 4.0 + vec2(t * 0.22, t * 0.1)), n2 = nwNoise(q * 5.3 - vec2(t * 0.15, t * 0.27) + 3.7);
+    float caustic = pow(1.0 - min(1.0, abs(n1 - n2) * 3.2), 6.0);
+    // pebbles on the bottom (a Voronoi of rounded stones, the cracks dark), seen through the water, clearest where shallow
+    vec2 pg = q * 9.0, pc = floor(pg); float f1 = 9.0, f2 = 9.0; float pid = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cc = pc + vec2(float(i), float(j)); vec2 o = cc + 0.5 + 0.8 * (vec2(nwHash(cc), nwHash(cc + 7.3)) - 0.5);
+      float dd = length(pg - o);
+      if (dd < f1) { f2 = f1; f1 = dd; pid = nwHash(cc + 3.1); } else if (dd < f2) f2 = dd;
+    }
+    float stone = smoothstep(0.02, 0.16, f2 - f1);
+    vec3 peb = mix(vec3(0.30, 0.42, 0.26), vec3(0.62, 0.80, 0.50), pid) * (0.45 + 0.55 * stone);
+    float shallow = smoothstep(0.15, 0.95, r);
+    // deep saturated turquoise in the middle, a clear light turquoise at the rim
+    vec3 c = mix(vec3(0.0, 0.34, 0.36), vec3(0.0, 0.80, 0.52), shallow);
+    c = mix(c, c * peb * 1.9, 0.25 + 0.45 * shallow);
+    c = mix(c, vec3(0.62, 0.58, 0.36), smoothstep(0.86, 1.0, r) * 0.5); // the sand at the very edge
+    c += vec3(0.6, 1.0, 0.7) * caustic * (0.08 + 0.14 * shallow);
+    // the sky's glints on the ripples, drifting
+    float g = nwNoise(q * 11.0 + vec2(t * 0.5, -t * 0.35)) * nwNoise(q * 7.0 - vec2(t * 0.3, t * 0.4) + 5.1);
+    c += vec3(0.7, 1.0, 0.95) * smoothstep(0.5, 0.66, g) * 0.3;
+    float d = length(p - fall);
+    c += vec3(0.0, 0.6, 0.5) * exp(-d * d * 6.0) * 0.3;
+    c += vec3(0.75, 0.95, 0.9) * pow(0.5 + 0.5 * sin(d * 26.0 - t * 4.2), 8.0) * exp(-d * 3.0) * 0.45;
+    // drops thrown up round the fall, landing out of it and fading, each on its own beat
+    for (int k = 0; k < 9; k++) {
+      float fk = float(k), cyc = t * 1.4 + nwHash(vec2(fk, 1.7)), ph = fract(cyc);
+      float a = 6.2832 * nwHash(vec2(fk, floor(cyc) + 3.1));
+      vec2 dp = fall + vec2(cos(a), sin(a)) * (0.03 + 0.15 * ph);
+      float dd = length(p - dp);
+      c += vec3(0.9, 1.0, 0.95) * exp(-dd * dd * 1500.0) * (1.0 - ph) * 1.3;
+    }
+    c += vec3(0.9, 1.0, 0.95) * exp(-d * d * 90.0) * (0.55 + 0.2 * sin(t * 9.0) * nwNoise(p * 30.0 + t * 6.0));
+    return c;
+  }`;
+
+/** The Fontaine's stream, uv.x round it and uv.y 1 at the spout, 0 where it falls in: light bands running down it, glints. */
+const NILE_STREAM_GLSL = `
+  vec3 nileStream(vec2 uv, float t) {
+    float s = nwNoise(vec2(uv.x * 8.0, uv.y * 10.0 + t * 4.0)) * 0.6 + nwNoise(vec2(uv.x * 15.0 + 2.0, uv.y * 22.0 + t * 6.5)) * 0.4;
+    float bands = pow(0.5 + 0.5 * sin((uv.y + t * 0.9) * 38.0 + s * 4.0), 5.0); // y + t constant on a band: they run down
+    vec3 c = mix(vec3(0.05, 0.55, 0.55), vec3(0.88, 1.0, 0.97), max(smoothstep(0.5, 0.85, s), bands * 0.75));
+    float spark = step(0.92, nwHash(floor(vec2(uv.x * 12.0, (uv.y + t * 1.2) * 36.0))));
+    c += vec3(1.0) * spark * (0.4 + 0.3 * sin(t * 23.0 + uv.x * 40.0));
+    return c * (0.75 + 0.35 * (1.0 - uv.y));
+  }`;
+
+/**
+ * The stream's shape alive (uv.y 1 at the spout, 0 in the pool; its ends stay put): bowed a little further out of the
+ * spout (+Z, the spout's way), a slight wave running down it, its width breathing.
+ */
+const NILE_STREAM_VERTEX = `
+  float sF = 1.0 - uv.y;
+  transformed.z += 0.05 * sF * (1.0 - sF) * 4.0 * (1.0 - sF);
+  transformed.x += sin(pTime * 6.0 - sF * 9.0) * 0.006 * sF * (1.0 - sF) * 4.0;
+  transformed += objectNormal * 0.004 * sin(pTime * 9.0 - sF * 14.0) * (0.4 + sF);`;
+
+/** Where the stream falls in the pool, in its disc (tools/blender/dieux/fontaine_nil: the impact's uv, x 2 - 1). */
+const FALL = '0.018, 0.036';
+
+/**
+ * The Fontaine du Nil (the user, 05/12): its pool's water (fontaine_eau, UVs its disc's square) as nileWater, the stream
+ * out of its spout (fontaine_filet) running, its papyrus (fontaine_papyrus, Yggdrasill-like cards on thin stems)
+ * swaying in the wind, the tips most (each vertex's stem phase and height up it in its second UVs, made aSway). Only
+ * those parts' own materials change (this view's copies, one uniform): no draw added. None on the low graphics level
+ * (still water, still papyrus); nothing while it is built (the growth swaps the materials and gives the originals back
+ * at the end, so the copies go on once it stands).
+ */
+export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } | null {
+  if (lite) return null;
+  const parts: [Mesh, MeshStandardMaterial][] = [];
+  const pTime = { value: 0 };
+  body.traverse((o) => {
+    const mesh = o as Mesh, src = mesh.material as MeshStandardMaterial | undefined;
+    const name = src?.name;
+    if (name !== 'fontaine_eau' && name !== 'fontaine_filet' && name !== 'fontaine_papyrus') return;
+    const mat = owned(src!.clone());
+    if (name === 'fontaine_papyrus') {
+      const g = mesh.geometry;
+      if (!g.getAttribute('aSway') && g.getAttribute('uv1')) g.setAttribute('aSway', g.getAttribute('uv1'));
+      if (!g.getAttribute('aSway')) return;
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.pTime = pTime;
+        sh.vertexShader = `uniform float pTime;\nattribute vec2 aSway;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float w = aSway.y * aSway.y, ph = aSway.x * 6.2832;
+        transformed.xz += (vec2(sin(pTime * 1.3 + ph), cos(pTime * 1.05 + ph * 1.7)) * 0.055 + vec2(0.04, 0.015) * (0.5 + 0.5 * sin(pTime * 0.55 + ph * 0.3))) * w;
+        transformed.y -= 0.01 * w * (0.5 + 0.5 * sin(pTime * 1.3 + ph));`);
+      };
+    } else {
+      const water = name === 'fontaine_eau';
+      // the sky's sheen whitened the pool to a pale cyan: a satin surface, its colour its own
+      Object.assign(mat, { roughness: water ? 0.85 : 0.6, envMapIntensity: water ? 0.05 : 0.25 });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.pTime = pTime;
+        sh.vertexShader = `uniform float pTime;\nvarying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n  pUv = uv;${water ? '' : NILE_STREAM_VERTEX}`);
+        sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${NILE_WATER_GLSL}\n${NILE_STREAM_GLSL}\n${sh.fragmentShader}`
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance = ${water ? `nileWater(pUv * 2.0 - 1.0, pTime, vec2(${FALL})) * 0.42` : 'nileStream(pUv, pTime) * 0.8'};
+          diffuseColor.rgb *= ${water ? '0.0' : '0.3'};`);
+      };
+    }
+    mat.customProgramCacheKey = () => name!;
+    parts.push([mesh, mat]);
+  });
+  if (!parts.length) return null;
+  const seed = (e.id * 0.618) % 1;
+  return {
+    group: new Group(),
+    update(_dt, t) {
+      if (e.buildLeft > 0) return;
+      for (const [mesh, mat] of parts) if (mesh.material !== mat) mesh.material = mat;
+      pTime.value = t + seed * 40;
+    },
+  };
+}
+
+/**
  * The Mastodonte's two rear engines burning: a cyan-and-white jet out of each nozzle (two stretched additive glows,
  * a hot core and a trail of glows), flickering, while it flies somewhere; none while it hovers.
  * The nozzles are where the model has them (body frame, glTF +Z forward, so the back is -Z).
