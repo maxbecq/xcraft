@@ -2109,6 +2109,7 @@ export class EntityRenderer {
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
       if (e.type === 'apollon') liftCape(v.model, dt, moving);
+      if (e.type === 'apollon') this.carryBow(v, dt, moving);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -2813,6 +2814,31 @@ export class EntityRenderer {
       ud.bowAt = skin.world(at.add(from)); // where the arrow goes (effects aimAt)
     }
     return aim;
+  }
+
+  /**
+   * Walking, his bow carried upright by his side (the user, 06/12: "l'arc traverse la cape, il faut faire en sorte
+   * qu'il s'écarte lorsqu'Apollon marche"): his walk swings his bow arm back and the wrist took the bow with it, flat
+   * across his hips and through the cloth. His wrist turns to hold the stave near upright, its lower limb out from his
+   * leg, whatever his arm does; eased in and out, nothing of it standing or shooting.
+   */
+  private carryBow(v: View, dt: number, moving: boolean): void {
+    const ud = v.model.userData;
+    const was = (ud.carry as number | undefined) ?? 0;
+    const k = (ud.carry = was + ((moving ? 1 : 0) - was) * Math.min(1, dt * CARRY.ease));
+    const bow = ud.bow as Mesh | null | undefined;
+    const hand = (ud.bowHand ??= v.model.getObjectByName('RightHand') ?? null) as Object3D | null;
+    if (!bow || !hand?.parent || k < 1e-3 || !this.inView(v.root.position.x, v.root.position.z)) return;
+    v.model.updateMatrixWorld(true);
+    const axes = bow.userData.axes as BowAxes;
+    const facing = v.model.getWorldQuaternion(new Quaternion());
+    const up = new Vector3(...CARRY.up).normalize().applyQuaternion(facing);
+    const aim = new Vector3(...CARRY.aim).applyQuaternion(facing);
+    aim.addScaledVector(up, -aim.dot(up)).normalize();
+    const held = basis(up, aim).multiply(basis(axes.up, axes.fwd).invert()).multiply(bow.quaternion.clone().invert());
+    const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
+    if (!undo.some(([b]) => b === hand)) undo.push([hand, hand.quaternion.clone()]);
+    hand.quaternion.slerp(hand.parent.getWorldQuaternion(new Quaternion()).invert().multiply(held), k);
   }
 
   /**
@@ -3873,6 +3899,10 @@ const SHOT_WRIST_TO_FORE = 0.6;
 const UP = new Vector3(0, 1, 0);
 
 type BowAxes = { up: Vector3; fwd: Vector3; mid: Vector3 };
+/** His bow as he walks, in his own frame (facing +Z, his bow hand at -X): its upper tip a little forward and in to
+ * his shoulder, so its lower limb stands out from his leg and his cape; its belly ahead. */
+const CARRY = { up: [0.25, 0.85, 0.45], aim: [-0.2, 0, 1], ease: 6 };
+
 /** A bow's own axes (its local frame): along its stave, the way its arrow flies (from its tips to its grip), its middle. */
 function bowAxes(bow: Mesh): BowAxes {
   const pos = bow.geometry.attributes.position;
