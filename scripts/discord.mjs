@@ -1,8 +1,8 @@
 // Shared Discord helpers for the team scripts (discord-annonce, discord-backlog, discord-equilibrage, discord-remarques).
 // Webhook URLs and the bot token only ever come from the environment; nothing here prints them.
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
 export const SITE = 'https://maxbecq.github.io/xcraft/';
 export const API = 'https://discord.com/api/v10';
@@ -43,6 +43,39 @@ export async function call(url, method = 'GET', body, headers = {}) {
     throw err;
   }
   return r.status === 204 ? null : r.json();
+}
+
+// Discord's upload limit without a boosted server: 10 MiB per message.
+export const MAX_UPLOAD = 10 * 1024 * 1024;
+
+/** Refuses a missing file or attachments over Discord's limit, before anything is sent. */
+export function checkFiles(paths, max = MAX_UPLOAD) {
+  let total = 0;
+  for (const p of paths) {
+    let size;
+    try {
+      size = statSync(p).size;
+    } catch {
+      throw new Error(`Pièce jointe introuvable : ${p}`);
+    }
+    total += size;
+  }
+  if (total > max) throw new Error(`Pièces jointes trop lourdes : ${(total / 1048576).toFixed(1)} Mo, Discord en accepte ${max / 1048576} Mo par message.`);
+}
+
+/** POST a message with attachments (multipart, files[0], files[1]…); same errors as `call`. */
+export async function callWithFiles(url, payload, paths, headers = {}) {
+  checkFiles(paths);
+  const form = new FormData();
+  form.append('payload_json', JSON.stringify({ ...payload, attachments: paths.map((p, i) => ({ id: i, filename: basename(p) })) }));
+  paths.forEach((p, i) => form.append(`files[${i}]`, new Blob([readFileSync(p)]), basename(p)));
+  const r = await fetch(url, { method: 'POST', headers, body: form });
+  if (!r.ok) {
+    const err = new Error(`Discord POST : ${r.status} ${(await r.text()).slice(0, 300)}`);
+    err.status = r.status;
+    throw err;
+  }
+  return r.json();
 }
 
 export function readState(file) {

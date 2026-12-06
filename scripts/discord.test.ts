@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunks } from './discord.mjs';
+import { checkFiles, chunks } from './discord.mjs';
 import { announcement } from './discord-annonce.mjs';
 import { assertPublic, cleanTitle, parseBacklog, render } from './discord-backlog.mjs';
 import { formatMessages } from './discord-equilibrage.mjs';
@@ -93,5 +93,13 @@ describe('remarques', () => {
   it('nom de fichier sûr', () => {
     expect(fileName('42', '../../etc/passwd')).toBe('42-_.._etc_passwd');
     expect(fileName('42', 'Capture écran 1.png')).toBe('42-Capture_cran_1.png');
+  });
+});
+
+describe('pièces jointes', () => {
+  it('refuse un fichier absent ou plus lourd que la limite, avant tout envoi', () => {
+    expect(() => checkFiles(['/nulle/part.xlsx'])).toThrow(/introuvable/);
+    expect(() => checkFiles(['package.json'], 10)).toThrow(/trop lourdes/);
+    expect(() => checkFiles(['package.json'])).not.toThrow();
   });
 });
