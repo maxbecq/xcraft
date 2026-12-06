@@ -10,6 +10,7 @@ import type { InsectLeg } from './gait';
 import type { Materialising } from './materialise';
 import type { Growing } from './grow';
 import type { Swelling } from './swell';
+import type { Cocoon } from './cocoon';
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
 export function ghost(body: Object3D): void {
@@ -41,6 +42,10 @@ export interface View {
   /** Hit flash: hit points (and shield) last seen, and while flashing, the materials to put back. */
   hp?: number;
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
+  /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
+  cocoon?: { egg: Cocoon; scale: number };
+  /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
+  rise?: { t: number; side: number };
   /** A Sphinx in Forme de statue: drawn in grey stone; its own materials, to put back. */
   stone?: [Mesh, Material | Material[]][];
   /** A Z socle under its invisibility kit: drawn see-through; its own materials, to put back. */
