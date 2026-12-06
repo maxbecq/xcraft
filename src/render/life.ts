@@ -24,7 +24,7 @@ export function armillaries(body: Object3D, seed: number): { group: Group; updat
  * Isdaris buildings modelled by Fable (tools/meshy/fable.mjs): their floating parts (`float_*`), with the glowing lines laid
  * on them (`fx_*` inside their box), rise and sink slowly, each building at its own pace. Null when the model has none.
  */
-export function floaters(body: Object3D, seed: number): { group: Group; update(dt: number, t: number): void } | null {
+export function floaters(body: Object3D, seed: number, turnTop = false): { group: Group; update(dt: number, t: number): void } | null {
   // The named node only, not the meshes the loader splits it into (one per material), which carry its name too.
   const top = (prefix: string) => {
     const found = new Set<Object3D>();
@@ -43,6 +43,8 @@ export function floaters(body: Object3D, seed: number): { group: Group; update(d
   const spins = top('spin_').filter((o) => o.name !== 'spin_anneau').sort((a, b) => a.name.localeCompare(b.name)).map((o, i) => ({
     o, q0: o.quaternion.clone(), axis: o.name === 'spin_plaques' ? new Vector3(0, 1, 0) : new Vector3(i % 2 ? 0 : 1, 0, i % 2 ? 1 : 0), speed: i % 2 ? -1.25 : 0.8,
   }));
+  // The Émetteur's top (`float_fut`, its origin on the building's axis) turns slowly on itself (the user, 07/12).
+  if (turnTop) for (const o of floats.filter((f) => f.name === 'float_fut')) spins.push({ o, q0: o.quaternion.clone(), axis: new Vector3(0, 1, 0), speed: 0.35 });
   // The Déflecteur's veils (`fx_voile_*`) turn slowly round the building (the user's wish, 2026-11-27): hung on a
   // pivot at their parent's origin, the building's axis, since meshopt leaves each mesh's own origin elsewhere.
   // The Orbe de commandement's black globe turns slowly on itself (an annotation on its board), on the same kind of pivot.
