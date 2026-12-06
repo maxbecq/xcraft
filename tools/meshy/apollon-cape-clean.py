@@ -140,7 +140,8 @@ was = lin[iy, ix]
 srgb_err, lin_err = np.abs(T[iy, ix] - old)[cloth & blue].mean(), np.abs(was - old)[cloth & blue].mean()
 src = lin if lin_err < srgb_err else T
 before = load(A[5])  # the paint as it was: only the vertices whose texel was cleaned change
-touched = cloth & (np.abs(T[iy, ix] - before[iy, ix]).max(1) > 0.03)
+import os
+touched = (cloth | bool(os.environ.get("ALL"))) & (np.abs(T[iy, ix] - before[iy, ix]).max(1) > 0.03)  # ALL=1: his skin's too (apollon-blots-clean.py)
 raw[touched, :3] = np.round(src[iy, ix][touched] * 65535).astype(np.uint16)
 BIN[co:co + csize] = raw.tobytes()
 print("vertex colours:", "linear" if lin_err < srgb_err else "sRGB", "changed", int(touched.sum()), "of", int(cloth.sum()))

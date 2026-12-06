@@ -1911,6 +1911,10 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   }
   return eyes;
 }
+/** How much darker the inside of his cape is than its outside (the user, 07/12: "L'intérieur de la cape doit être
+ * retexturé et retravaillé"): the same cloth, in his team's colour, in its own shade. */
+const CAPE_INSIDE = 0.45;
+
 /**
  * His eyes' almond (width, height), where they sit on the eyes found (sideways, further apart, up, out of them), their
  * tilt, and the glow's size over them, in the model's space. Sideways: about his nose (the user, 06/12: "par rapport au
@@ -2137,6 +2141,12 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
           totalEmissiveRadiance += (teamColor * 0.6 + 0.3) * teamMask * 0.45 * pow(1.0 - facing, 2.5);` : ''}
         }` : ''}
       }`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      // His cape is one sheet (tools/meshy/apollon-cape-sheet.py): its inside is its own cloth seen from behind, in shade.
+      if (!gl_FrontFacing) {
+        material.diffuseColor *= 1.0 - teamMask * ${CAPE_INSIDE.toFixed(2)};
+        material.diffuseContribution *= 1.0 - teamMask * ${CAPE_INSIDE.toFixed(2)};
+        totalEmissiveRadiance *= 1.0 - teamMask * ${CAPE_INSIDE.toFixed(2)};
+      }
       ${CLOTH ? `material.clearcoat *= 1.0 - teamMask;${APOLLON_TRY.cape === 'velours' ? '' : '\n      material.sheenColor *= 1.0 - teamMask;'}` : ''}`);
   };
   const veinKey = m.customProgramCacheKey.bind(m);
