@@ -669,7 +669,7 @@ export class Input {
     const fx = Math.round(x * FP);
     const fy = Math.round(z * FP);
     // Option: the fighters attack instead of a plain move (on the ground, a resource or a foe; not on our own things).
-    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.weapon(e);
+    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.fightsWith(e);
     const foe = !!target && this.world.hostile(this.player, target.owner);
     const attack = this.rattack && (!target || target.def.kind === 'resource' || foe) ? own.filter(armed) : [];
     if (attack.length) this.hooks.issue({ player: this.player, kind: 'attack', ids: attack.map((e) => e.id), x: fx, y: fy, target: foe ? target!.id : undefined, queue });

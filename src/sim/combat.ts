@@ -519,9 +519,10 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       }
     }
     // An unarmed unit (équilibreur 05/12) keeps with the army: by what the armed allies near it fight, else on to the
-    // point, never held by a foe the army leaves be (a Dirigeable over Nains). Not a Scarabée closing in for its passengers.
+    // point, never held by a foe the army leaves be (a Dirigeable over Nains). Not a Scarabée carrying soldiers: it closes
+    // in for them, whatever their reach.
     const a = this.weapon(e);
-    if (a?.escort && a.range >= ESCORT.range) {
+    if (a?.escort && !this.carriesArms(e)) {
       const f = this.fought(e);
       if (o.target !== (f?.id ?? 0)) [o.target, e.goal] = [f?.id ?? 0, null];
       if (f) return this.strike(e, f);
@@ -833,7 +834,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // So do soldiers attack-moving that are not already fighting a soldier, even while walking on past an
   // unreachable target (calmUntil), unless the shooter is the very one they just gave up on.
   const o = t.order;
-  if (o?.kind === 'attackMove' && !t.held && td.attack && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil)) {
+  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil)) {
     const current = this.entities.get(o.target);
     if (!current || current.hp <= 0 || this.rank(current) > this.rank(e)) {
       o.target = e.id;
@@ -907,6 +908,13 @@ export function gap(this: World, e: Entity, t: Entity): number {
   const nx = Math.max(t.tx * FP, Math.min(e.x, (t.tx + size) * FP));
   const ny = Math.max(t.ty * FP, Math.min(e.y, (t.ty + size) * FP));
   return dist(e.x, e.y, nx, ny) - e.radius;
+}
+
+/** A transport with an armed soldier aboard (a Scarabée's passengers shoot out of it). */
+export function carriesArms(this: World, e: Entity): boolean {
+  if (!(e.def as UnitDef).bunker && !(e.def as UnitDef).transport) return false;
+  for (const p of this.entities.values()) if (p.inside === e.id && p.hp > 0 && !(p.def as UnitDef).worker && this.fightsWith(p)) return true;
+  return false;
 }
 
 /** What the armed allies within an unarmed unit's sight fight (équilibreur 05/12): the nearest of their targets it sees. */

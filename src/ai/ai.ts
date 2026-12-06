@@ -363,7 +363,7 @@ export class AI {
       return c.minerals <= bankNow.minerals + sale && c.energy <= bankNow.energy;
     };
     // Any fighting unit (a Créaturium's saurians are not in the army list).
-    const fights = (t: string) => DEFS[t]?.kind === 'unit' && !(DEFS[t] as UnitDef).worker && !!(DEFS[t] as UnitDef).attack;
+    const fights = (t: string) => DEFS[t]?.kind === 'unit' && !(DEFS[t] as UnitDef).worker && arms((DEFS[t] as UnitDef).attack);
     const fields = (t: string) => fights(t) && pays(t);
     // A Dieux god trains too (Thor with 800 minerals and no Porte made a last stand).
     const trainer = mine.some((b) => (b.def.kind === 'building' ? b.buildLeft === 0 && ((b.def as BuildingDef).trains?.some(fields) || (b.def as BuildingDef).addons?.some((a) => pays(a) && (DEFS[a] as BuildingDef).trains?.some(fights))) : !!(b.def as UnitDef).trains?.some(fields)));
@@ -527,7 +527,7 @@ export class AI {
         // the game (Codex review, point 4; a read of unarmed scouts counters nothing).
         if (e.def.kind === 'unit' && !(e.def as UnitDef).worker && w.fightsWith(e)) now.set(e.type, (now.get(e.type) ?? 0) + 1);
         // A building that trains flyers, seen: a few of them guessed before they come.
-        const flyer = e.def.kind === 'building' && e.buildLeft === 0 ? (e.def as BuildingDef).trains?.find((t) => (DEFS[t] as UnitDef | undefined)?.flying && (DEFS[t] as UnitDef).attack) : undefined;
+        const flyer = e.def.kind === 'building' && e.buildLeft === 0 ? (e.def as BuildingDef).trains?.find((t) => (DEFS[t] as UnitDef | undefined)?.flying && arms((DEFS[t] as UnitDef).attack)) : undefined;
         if (flyer) now.set(flyer, Math.max(now.get(flyer) ?? 0, this.doctrine === LEGACY ? 2 : COUNTER_MIN));
       }
       remember(this.seen, now);
@@ -930,7 +930,7 @@ export class AI {
     const techDef = f.tech ? (DEFS[f.tech] as BuildingDef) : undefined;
     const techUp = buildings.some((b) => b.type === f.tech && b.buildLeft === 0);
     // Isdaris units come with extensions researched on their building (notice): keep energy for the next one.
-    const unlocked = techDef?.trains!.filter((t) => !w.lacks(this.player, t) && (DEFS[t] as UnitDef).attack) ?? [];
+    const unlocked = techDef?.trains!.filter((t) => !w.lacks(this.player, t) && arms((DEFS[t] as UnitDef).attack)) ?? [];
     this.fielded ||= !!techDef && mine.some((u) => techDef.trains!.includes(u.type));
     // Its first unit unlocked: the tech building trains it before researching anything else (the Balise held it a minute).
     const firstTech = f === FACTIONS.isdaris && unlocked.length > 0 && !this.fielded;
@@ -1080,7 +1080,7 @@ export class AI {
     // units otherwise spent every mineral: the advanced units never came and research starved of energy).
     // Also while it researches the extension that unlocks its first unit, so the unit starts the moment it can.
     const techIdle = techUp && (unlocked.length > 0 ? buildings.some((b) => b.type === f.tech && b.buildLeft === 0 && b.queue.length === 0) : !this.fielded);
-    const techUnits = unlocked.length ? unlocked : techDef?.trains!.filter((t) => (DEFS[t] as UnitDef).attack) ?? [];
+    const techUnits = unlocked.length ? unlocked : techDef?.trains!.filter((t) => arms((DEFS[t] as UnitDef).attack)) ?? [];
     const gatewaysKeep =
       // Humans: the Créaturium wanted keeps its minerals from the Casernes once three quarters of its energy is there,
       // while minerals come in (their infantry took every 100 as it came, and it never stood).
@@ -1380,7 +1380,7 @@ export class AI {
       const trains = ((t.def as BuildingDef).trains ?? []).filter((u) => !w.lacks(this.player, u, undefined, t) && (arms((DEFS[u] as UnitDef).attack) || own(u) < unarmed(u)) && (t.type === f.tech || own(u) < 3));
       // Its two Espions first once a second base stands (the Couloir temporel, above).
       const corridor = (u: string) => abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && own(u) < unarmed(u);
-      const antiAirTrains = trains.filter((u) => (DEFS[u] as UnitDef).attack && reaches((DEFS[u] as UnitDef).attack!, true));
+      const antiAirTrains = trains.filter((u) => arms((DEFS[u] as UnitDef).attack) && reaches((DEFS[u] as UnitDef).attack!, true));
       const pays = (u: string) => ctx.minerals - ctx.keep >= (DEFS[u] as UnitDef).cost.minerals && ctx.energy >= (DEFS[u] as UnitDef).cost.energy && (DEFS[u] as UnitDef).supply <= this.room(ctx);
       // Against flyers, what shoots them if one can be paid, else what can (the last Créaturium waited for an
       // Ankylosaure it could not pay, its Plésiosaure left out).
@@ -1389,7 +1389,7 @@ export class AI {
       const order = (this.enemyAir && antiAirTrains.length && (antiAirTrains.some(pays) || (w.tick - this.lastIncome < ticks(60) && antiAirTrains.some((u) => (DEFS[u] as UnitDef).supply <= this.room(ctx)))) ? antiAirTrains : trains).slice().sort((a, b) => Number(corridor(b)) - Number(corridor(a)) || own(a) - own(b));
       // The tech building waits for the energy of a unit it has none of, its minerals there, rather than train another
       // of the cheaper ones (the Ankylosaure, 390, never came: a Plésiosaure, 225, left each time the energy got there).
-      const first = order.find((u) => (DEFS[u] as UnitDef).attack);
+      const first = order.find((u) => arms((DEFS[u] as UnitDef).attack));
       // (for its energy only: short of supply, another unit goes)
       if (f === FACTIONS.humains && t.type === f.tech && first && own(first) === 0 && ctx.energy < (DEFS[first] as UnitDef).cost.energy && (DEFS[first] as UnitDef).supply <= this.room(ctx) && ctx.minerals - ctx.keep >= (DEFS[first] as UnitDef).cost.minerals && order.some((u) => u !== first && own(u) > 0 && pays(u)) && buildings.some((b) => (b.def as BuildingDef).energyRate && b.buildLeft === 0)) continue;
       // Humans: a unit an advanced building has none of and cannot pay yet keeps its minerals from the Casernes while
@@ -2366,7 +2366,7 @@ export class AI {
       let foes = 0;
       for (const e of w.entities.values()) {
         const d = e.def as UnitDef;
-        if (this.world.hostile(e.owner, this.player) && e.def.kind === 'unit' && d.attack && !d.worker && dist(e.x, e.y, u.x, u.y) < 10 * FP && w.sees(this.player, e)) foes += e.hp + e.shield;
+        if (this.world.hostile(e.owner, this.player) && e.def.kind === 'unit' && arms(d.attack) && !d.worker && dist(e.x, e.y, u.x, u.y) < 10 * FP && w.sees(this.player, e)) foes += e.hp + e.shield;
       }
       if (3 * ours.reduce((s, o) => s + o.hp + o.shield, 0) < foes) return u;
     }
@@ -2875,7 +2875,7 @@ export class AI {
       const has = (t: string) => (DEFS[t] as UnitDef).cost.energy <= energy;
       const fits = list.filter(([t]) => has(t) && !(DEFS[t] as UnitDef).cloaked && !this.world.lacks(this.player, t, undefined, at) && (DEFS[t] as UnitDef).supply <= room);
       const affordable = fits.length ? fits : list.filter(([t]) => has(t) && !(DEFS[t] as UnitDef).cloaked && !this.world.lacks(this.player, t, undefined, at));
-      const antiAir = affordable.filter(([t]) => reaches((DEFS[t] as UnitDef).attack!, true));
+      const antiAir = affordable.filter(([t]) => arms((DEFS[t] as UnitDef).attack) && reaches((DEFS[t] as UnitDef).attack!, true));
       // Each weighed by the damage it does to the enemy's army, by class (fiches 2010): an Isdaris Créature does 18
       // to infantry, 6 to Z socles, so against the Z the Archers (29 to machines) take its share.
       // Anti-air only while it can be paid, or minerals still come in to pay it (an Archer at 150 picked for ever with
@@ -2921,7 +2921,9 @@ export class AI {
    * the AI builds them, ai.army), over its best damage; 1 for a weapon without classes.
    */
   private fit(type: string): number {
-    const vs = (DEFS[type] as UnitDef).attack?.vs;
+    // An unarmed unit's reach (Prêtresse, équilibreur 05/12): no weapon, its vs all 0 made it 0 / 0.
+    const a = (DEFS[type] as UnitDef).attack;
+    const vs = arms(a) ? a.vs : undefined;
     if (!vs) return 1;
     let sum = 0;
     let n = 0;
@@ -3409,7 +3411,7 @@ export class AI {
       // (or, no worker left, the next worker)
       // The bank with the worker's price kept back put in again (research spends it on that worker).
       const m = ctx.minerals + ctx.low;
-      return d.kind === 'unit' && (ctx.serfs.length === 0 && this.settled(ctx.home) ? t === this.faction.worker : !d.worker && !!d.attack) && m < d.cost.minerals && ctx.energy - T.give >= d.cost.energy && m + this.sale(ctx.energy, d.cost.energy) >= d.cost.minerals;
+      return d.kind === 'unit' && (ctx.serfs.length === 0 && this.settled(ctx.home) ? t === this.faction.worker : !d.worker && arms(d.attack)) && m < d.cost.minerals && ctx.energy - T.give >= d.cost.energy && m + this.sale(ctx.energy, d.cost.energy) >= d.cost.minerals;
     }));
   }
 
@@ -3522,7 +3524,7 @@ export class AI {
       // Nor a flyer whose weapon cannot hit the ground (a Char Pégase in the air kept the drones in Refuge for good).
       // Unless one of our flyers is there for it to shoot.
       if (flies(e) && !(w.fightsWith(e) && reaches(w.fightsWith(e)!, false)) && !(w.fightsWith(e) && ours.some((u) => dist(u.x, u.y, e.x, e.y) <= (w.fightsWith(e)!.range + ((u.def as UnitDef).radius ?? 0) + ((e.def as UnitDef).radius ?? 0) + 0.125) * FP))) continue;
-      const reach = Math.max(DEFEND_RADIUS / 2, ((e.def as UnitDef).attack?.range ?? 0) * FP + 3 * FP);
+      const reach = Math.max(DEFEND_RADIUS / 2, (arms((e.def as UnitDef).attack) ? (e.def as UnitDef).attack!.range : 0) * FP + 3 * FP);
       if (!buildings.some((b) => dist(e.x, e.y, b.x, b.y) < reach + (((b.def as BuildingDef).size ?? 0) * FP) / 2)) continue;
       // Nor a raider on foot that cannot walk to us (across a cliff from a Pod, it kept a full wave home for good).
       // Unless its weapon reaches one of them from there (a Phalangiste firing across the cliff).

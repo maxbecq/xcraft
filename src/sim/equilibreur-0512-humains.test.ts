@@ -380,6 +380,44 @@ describe('équilibreur 05/12, Humains', () => {
     expect(w.rank(w.spawn('scarabee', 0, 20 * FP, 20 * FP))).toBe(1);
   });
 
+  it('an attack pointed at a foe, or a right-click on it, sends the Prêtresse with the army (attack-move), not to stand at 6 from it', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const pr = w.spawn('pretresse', 0, 30 * FP, 30 * FP);
+    const nain = w.spawn('nain', 0, 30 * FP, 31 * FP);
+    const foe = Object.assign(w.spawn('legionnaire', 1, 36 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+    w.step([]); // seen
+    w.step([{ player: 0, kind: 'attack', ids: [pr.id, nain.id], x: foe.x, y: foe.y, target: foe.id }]);
+    expect(nain.order?.kind).toBe('attack');
+    expect(pr.order?.kind).toBe('attackMove');
+    w.step([{ player: 0, kind: 'smart', ids: [pr.id], x: foe.x, y: foe.y, target: foe.id }]);
+    expect(pr.order?.kind).not.toBe('attack');
+  });
+
+  it('a Scarabée carrying soldiers of reach 6 stops for them on an attack-move, alone', () => {
+    const w = match();
+    const sc = w.spawn('scarabee', 0, 30 * FP, 30 * FP);
+    for (let i = 0; i < 2; i++) w.spawn('phalangiste', 0, 30 * FP, 30 * FP).inside = sc.id;
+    expect(w.weapon(sc)!.range).toBe(6);
+    const foe = Object.assign(w.spawn('ankylosaure', 1, 42 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+    w.step([{ player: 0, kind: 'attack', ids: [sc.id], x: 60 * FP, y: 30 * FP }]);
+    run(w, ticks(15));
+    expect(foe.hp).toBeLessThan(99999);
+    expect(Math.abs(sc.x - 60 * FP)).toBeGreaterThan(6 * FP);
+  });
+
+  it('a blow on an attack-moving Prêtresse does not turn it round nor replan its way', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const pr = w.spawn('pretresse', 0, 30 * FP, 30 * FP);
+    const foe = w.spawn('auxiliaire', 1, 34 * FP, 34 * FP);
+    w.step([{ player: 0, kind: 'attack', ids: [pr.id], x: 60 * FP, y: 30 * FP }]);
+    run(w, 3);
+    const goal = pr.goal;
+    expect(goal).not.toBeNull();
+    w.hit(foe, pr, w.weapon(foe)!);
+    expect(pr.order).toMatchObject({ kind: 'attackMove', target: 0 });
+    expect(pr.goal).toBe(goal);
+  });
+
   it('at rest, the Prêtresse heals with an enemy in sight, and the Scarabée does not go at it', () => {
     const w = match('dieux');
     w.players[1].minerals = 0;
