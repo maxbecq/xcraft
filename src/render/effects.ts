@@ -346,6 +346,9 @@ export class Effects {
   private amonras: { at: Vector3; R: number; until: number; total: number }[] = [];
   /** The units a Prêtresse is mending: seconds its grains of light still turn round each one's head. */
   private readonly mended = new Map<number, number>();
+  /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
+  private wasCharged = new Set<number>();
+  private courroux = 0;
   private readonly owls: Owls;
   private readonly owlSent = new WeakSet<object>();
   private readonly godWas = new Map<number, { x: number; y: number }>();
@@ -554,6 +557,7 @@ export class Effects {
     this.trackRains(world, seen);
     this.zeusStrikes(world, seen);
     this.godJumps(world, seen);
+    this.wasCharged = new Set([...world.entities.values()].filter((e) => e.charged > 0).map((e) => e.id));
     for (const c of world.casts) {
       if (c.kind !== 'amonra') continue;
       const total = ticks(BALANCE.abilities.amonra.duration);
@@ -1912,7 +1916,9 @@ export class Effects {
     if (s.kind === 'melee' || type === 'jormungandr') {
       if (type === 'thor') {
         // His hammer hits the ground as the blow lands (render/units.ts times his swing to it).
-        this.slam(to, e.charged > 0 ? 2 : 1);
+        // (The sim spends the charge on the blow itself: charged is who was so a tick ago.)
+        if (this.wasCharged.has(e.id)) this.courroux = 1.5;
+        this.slam(to, this.wasCharged.has(e.id) ? 2 : 1);
       } else if (type === 'fantome') {
         for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, 0xbfe8ff, to.clone().add(rnd(0.2)), rnd(0.8).setY(0.6), 0.6, 0.18, 0.05, 0.8, 0, true);
       } else if (type === 'jormungandr') {
@@ -2191,6 +2197,24 @@ export class Effects {
       this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.5), out.clone().multiplyScalar(2.2).setY(0.5), 0.9, 0.35, 1.1, 0.55, 0, false);
       // Clods of earth thrown up and falling back.
       if (i % 2) this.spawn(this.tex.smoke, 0x5a4630, ground.clone().addScaledVector(out, 0.3), out.clone().multiplyScalar(0.6).setY(2.5 + Math.random() * 1.5), 0.7, 0.09, 0, 1, 9, false);
+    }
+    // Courroux de Thor (the user 06/12: « il faudrait rajouter une explosion d'électricité au moment de l'impact »):
+    // the charged blow bursts in electricity as the hammer lands: rings of it opening wide, one after the other, arcs
+    // running far out along the ground and leaping up, a hard flash, a shower of sparks.
+    if (this.courroux > 0) {
+      this.courroux = 0;
+      const up = ground.clone().setY(ground.y + 0.1);
+      for (const [t, size, a] of [[0, 5, 1], [0.1, 8, 0.9], [0.22, 11, 0.7]]) this.later.push({ t, fn: () => this.groundFx.burst('ering', up, size, ZEUS.ring, 0.55, a) });
+      this.flash(ground.clone().setY(ground.y + 0.5), 0xbfe0ff, 3.4);
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * 6.2832 + Math.random() * 0.4;
+        const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+        const end = ground.clone().addScaledVector(out, 2.6 + Math.random() * 2);
+        end.y = heightAt(this.map, end.x, end.z) + 0.12;
+        this.bolt(up.clone().addScaledVector(out, 0.4), end, k % 3 ? 0x8cc4ff : 0xffffff, 0.09, 0.3, 0.3);
+        if (k % 2) this.bolt(up, up.clone().addScaledVector(out, 1.2).setY(up.y + 1.6 + Math.random() * 1.6), 0xcfe4ff, 0.07, 0.22, 0.3);
+      }
+      for (let i = 0; i < 36 * this.density; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9ccfff, up.clone().setY(up.y + 0.2), rnd(5).setY(1.5 + Math.random() * 4), 0.45 + Math.random() * 0.3, 0.1, 0.01, 1, 10, true);
     }
     quakeGround(ground.x, ground.z);
     this.quakeAt.copy(ground);
@@ -2739,6 +2763,7 @@ export class Effects {
     this.shafts.step(dt);
     this.chips.step(dt);
     this.owls.step(dt);
+    this.courroux = Math.max(0, this.courroux - dt);
     for (const l of this.later) if ((l.t -= dt) <= 0) l.fn();
     this.later = this.later.filter((l) => l.t > 0);
     for (const jet of this.jets.values()) {
