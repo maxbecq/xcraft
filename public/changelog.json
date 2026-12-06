@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.9.241",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Toute unité sans attaque, dans tous les camps, suit l'armée lors d'un A+clic (hors ouvriers et mines) ; plus de pouvoirs depuis un véhicule, toujours depuis un Fortin.",
+          "Humains : toute unité à pied entre dans le Fortin, seuls les tireurs tirent de l'intérieur. La Forge céleste reste une Forge, sans PV en plus. Le Festin compte les PV restants de la proie, le Filet ne prend plus les volants, le Dirigeable n'est plus détecteur.",
+          "Dieux : Jeune Drake à 2 de ravitaillement, Isis sans soin, Tempête de Zeus à moitié pour tous, statue du Sphinx immobile 15 s avec +1 de portée, Gaïa garde ses artefacts, Transfusion et Communion selon l'équilibreur.",
+          "Z : Lance-roquettes, Laser lourd et Canon X-04 retrouvent leurs tables de portée ; au niveau 5, même pas de progression qu'entre les niveaux 3 et 4 ; le Jet sonique touche aussi les bâtiments.",
+          "Isdaris : les Portails liés servent aussi en A+clic ; un Portail dont le partenaire est détruit peut se lier à nouveau."
+        ]
+      },
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Le jet de sable du Sphinx éblouit moins ; les glyphes du cercle de sélection font tout le tour de l'anneau."
+        ]
+      },
+      {
+        "title": "Mobile",
+        "lines": [
+          "Barres de vie, d'énergie et de production plus épaisses ; toucher la minimap ne déplace la vue qu'au relâchement."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Plus de fenêtre « Nouveautés » au lancement (elles sont sur le Discord) ; le panneau de la carte ne change qu'une fois la ligne relâchée."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.240",
     "date": "2026-12-06",
     "sections": [
