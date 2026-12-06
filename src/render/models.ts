@@ -1912,8 +1912,11 @@ const MARBLE = { scale: 4.0, gold: 0.022, minPx: 2.6, glow: 1.0, white: [0.86, 0
 const MARBLE_LOOK = { grain: false, polish: false, sss: false, physical: false };
 /** His head's gold (hair and laurel): within r of at, in his model's space. */
 const HAIR = { above: 1.64, crown: [0.06, 1.87, -0.05], gold: [0.62, 0.3, 0.07], glow: 0.25 };
-/** His laurel wreath: a band round his head, at `y` over his brow, falling `tilt` per unit towards the back, `half` thick. */
-const LAUREL = { y: 1.8, z: -0.04, tilt: 0.35, half: 0.028, gold: [1.0, 0.72, 0.12], glow: 0.22 };
+/**
+ * His laurel wreath's leaves, cyan (the user, 06/12: "peindre en cyan les feuilles du laurier (pas une bande, les
+ * feuilles)"): each leaf of the sculpted wreath flagged in the model (its `_LEAF` attribute), the rest of his hair gold.
+ */
+const LAUREL = { z: -0.04, cyan: [0.0, 0.62, 0.85], glow: 0.18 };
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
 function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
   const m = MARBLE_LOOK.physical ? physicalOf(skin) : skin;
@@ -1938,9 +1941,10 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
   m.onBeforeCompile = (shader, r) => {
     veins.call(m, shader, r);
     shader.uniforms.veinTime = veinTime;
-    shader.vertexShader = `varying vec3 vMarble;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vMarble = position;`);
-    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vMarble;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+    shader.vertexShader = `attribute float _leaf;\nvarying vec3 vMarble;\nvarying float vLeaf;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vMarble = position;
+      vLeaf = _leaf;`);
+    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vMarble;\nvarying float vLeaf;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       vec3 mp = paint / ${APOLLON_MATTE.tone.toFixed(2)};
       float mMax = max(mp.r, max(mp.g, mp.b));
       float mChroma = 1.0 - min(mp.r, min(mp.g, mp.b)) / max(mMax, 1e-3);
@@ -1975,9 +1979,8 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         // his head's gold: sculpted, grooved, lit from within
         float onHead = smoothstep(${HAIR.above.toFixed(2)}, ${(HAIR.above + 0.02).toFixed(2)}, vMarble.y);
         float headGold = (1.0 - marble) * (1.0 - teamMask) * onHead; // all of his head that is not his face
-        // his wreath apart from his hair (the user, 06/12: "faire ressortir les lauriers dans une autre texture")
-        float wreathY = ${LAUREL.y.toFixed(3)} + (vMarble.z - (${LAUREL.z.toFixed(3)})) * ${LAUREL.tilt.toFixed(2)};
-        float laurel = headGold * (1.0 - smoothstep(${LAUREL.half.toFixed(3)}, ${(LAUREL.half + 0.008).toFixed(3)}, abs(vMarble.y - wreathY)));
+        // his wreath's leaves apart from his hair, leaf by leaf (the user, 06/12: "faire ressortir les lauriers dans une autre texture")
+        float laurel = headGold * smoothstep(0.25, 0.75, vLeaf);
         float hair = headGold - laurel;
         // strands running out from his crown, waved a little
         vec3 fromCrown = vMarble - vec3(${HAIR.crown.join(', ')});
@@ -1987,12 +1990,12 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         diffuseColor.rgb = mix(diffuseColor.rgb, hairGold * ${APOLLON_MATTE.tone.toFixed(2)}, hair);
         float shimmer = smoothstep(0.85, 1.0, sin((vMarble.y * 9.0 + veinTime * 1.4)));
         totalEmissiveRadiance += vec3(${HAIR.gold.join(', ')}) * hair * (${HAIR.glow.toFixed(2)} * (0.4 + 0.6 * groove) + 0.5 * shimmer * groove);
-        // the laurel: pale polished gold, each leaf's facet catching the light on its own, a glint running round it
+        // the laurel: cyan, each leaf's facet catching the light on its own, a glint running round it
         vec3 leafN = normalize(cross(dFdx(vMarble), dFdy(vMarble)));
         float facet = 0.75 + 0.25 * abs(leafN.y) + 0.15 * vatHash(floor(vMarble * 60.0));
         float ringGlint = smoothstep(0.92, 1.0, sin(atan(vMarble.x - ${HAIR.crown[0].toFixed(3)}, vMarble.z - (${LAUREL.z.toFixed(3)})) * 1.0 - veinTime * 1.1));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${LAUREL.gold.join(', ')}) * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
-        totalEmissiveRadiance += vec3(${LAUREL.gold.join(', ')}) * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${LAUREL.cyan.join(', ')}) * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
+        totalEmissiveRadiance += vec3(${LAUREL.cyan.join(', ')}) * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
       }`);
   };
   const veinKey = m.customProgramCacheKey.bind(m);
