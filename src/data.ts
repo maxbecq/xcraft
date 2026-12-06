@@ -1066,8 +1066,10 @@ interface WeaponStats {
   vs?: number[];
   /** How many socle levels the weapon has (4, the Laser lourd 5). */
   maxLevel?: number;
-  /** At level 1: each level above adds 10 % of it (socleRange). */
+  /** At level 1: each level above adds 10 % of it (socleRange), unless it has its own table. */
   range: number;
+  /** Range by level, its own (équilibreur 06/12: Lance-roquettes, Laser lourd, Canon X-04 keep theirs). */
+  ranges?: number[];
   cooldown: number;
   air?: boolean;
   splash?: number;
@@ -1087,12 +1089,20 @@ const WEAPON_STATS = BALANCE.weapons as unknown as Record<string, WeaponStats>;
 export const socleLevel = (base: number, level: number) => base + (level - 1) * (base > 0 ? Math.max(1, Math.trunc(base / 10)) : 0);
 /** Équilibreur 05/12: each socle level above 1 adds 10 % of the level-1 range (4, 4.4, 4.8, 5.2, 5.6), up to level 5. */
 export const socleRange = (base: number, level: number) => Math.round(base * (100 + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.socleRangePct)) / 100;
-/** A Z weapon at a level (1 to 5: the socle's), with its damage against each class and its range. */
+/** A level of a table, the table's last step repeated past its end (équilibreur 06/12: a 4-level weapon's level 5 adds
+ * what its level 4 added to its level 3). */
+const extend = (table: number[], level: number) => {
+  const n = table.length;
+  return level <= n ? table[level - 1] : table[n - 1] + (level - n) * (n > 1 ? table[n - 1] - table[n - 2] : 0);
+};
+/** A Z weapon at a level (1 to 5: the socle's), with its damage against each class and its range. Damage grows by the
+ * same step every level, the fifth too (équilibreur 06/12). */
 export function weaponAt(key: string, level: number): Attack | undefined {
   const w = WEAPON_STATS[key];
   if (!w.vs) return undefined;
-  const vs = w.vs.map((d) => socleLevel(d, Math.min(w.maxLevel!, Math.max(1, level))));
-  const a: Attack = { damage: vs[0], vs, range: socleRange(w.range, level), cooldown: w.cooldown };
+  const l = Math.min(5, Math.max(1, level));
+  const vs = w.vs.map((d) => socleLevel(d, l));
+  const a: Attack = { damage: vs[0], vs, range: w.ranges ? extend(w.ranges, l) : socleRange(w.range, l), cooldown: w.cooldown };
   if (w.air !== undefined) a.air = w.air;
   if (w.splash) a.splash = w.splash;
   if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
