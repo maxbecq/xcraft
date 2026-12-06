@@ -2,8 +2,8 @@
  * A building ordered: shown at once where it will rise, before its worker gets there (remark 91, touch screens). The
  * outline of its footprint, white, spreads out and fades, three waves one after the other; then it stays there, still
  * and faint, until the site starts, or the order is cancelled or dropped (the user's choice of 2026-11-23). A Dieux
- * building gets a circle of runes and a column of light instead (backlog 194, pose-runes.ts), which stays on, fainter,
- * under the site until it is built (the user, 06/12).
+ * building gets a circle of runes and a column of light instead (backlog 194, pose-runes.ts), which stays on under the
+ * site, fading as it is built to almost nothing at the end (the user, 06/12).
  */
 import { AdditiveBlending, Mesh, MeshBasicMaterial, type Scene, Shape, ShapeGeometry } from 'three';
 import { type BuildingDef, DEFS } from '../data';
@@ -30,9 +30,9 @@ const ORDER_GRACE_MS = 3000;
 
 /** The Dieux circle's light once settled, above the frame's: a thin rune circle reads fainter than a square line. */
 const RUNES_STAY = 0.5;
-/** Its light under the site being built, and how fast it eases there (per second). */
+/** Its light under the site as building starts, going down as (1 - share built)^1.5; how fast it eases (per second). */
 const RUNES_BUILDING = 0.28;
-const RUNES_EASE = 2;
+const RUNES_EASE = 4;
 
 interface Site {
   mesh: Mesh;
@@ -41,6 +41,9 @@ interface Site {
   stay: number;
   /** The site that rose there (Dieux), once started. */
   building?: number;
+  /** The site's build time left when first seen, and its share built (0 to 1). */
+  total?: number;
+  built: number;
   t0: number;
   type: string;
   tx: number;
@@ -85,7 +88,7 @@ export class PoseConfirm {
         runes.column.position.set(cx, y - 0.1, cz);
         this.scene.add(runes.column);
       }
-      this.sites.push({ mesh: runes.disc, runes, stay: RUNES_STAY, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
+      this.sites.push({ mesh: runes.disc, runes, stay: RUNES_STAY, built: 0, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
       return;
     }
     for (let i = 0; i < WAVES; i++) {
@@ -95,7 +98,7 @@ export class PoseConfirm {
     }
     const mesh = frame(cx, y, cz, size);
     this.scene.add(mesh);
-    this.sites.push({ mesh, stay: STAY_OPACITY, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
+    this.sites.push({ mesh, stay: STAY_OPACITY, built: 0, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
   }
 
   /** Each frame: spreads and fades the waves; keeps each outline while its site is still to come. */
@@ -129,6 +132,10 @@ export class PoseConfirm {
       if (s.gone < 0 && s.building !== undefined) {
         const b = world.entities.get(s.building);
         if (!b || b.hp <= 0 || b.buildLeft === 0) s.gone = now; // built, cancelled or destroyed
+        else {
+          s.total = Math.max(s.total ?? 0, b.buildLeft);
+          s.built = 1 - b.buildLeft / s.total;
+        }
       }
       const out = s.gone < 0 ? 1 : 1 - (now - s.gone) / FADE_MS;
       if (out <= 0) {
@@ -138,7 +145,7 @@ export class PoseConfirm {
         continue;
       }
       if (s.runes) {
-        const to = s.building === undefined ? RUNES_STAY : RUNES_BUILDING;
+        const to = s.building === undefined ? RUNES_STAY : RUNES_BUILDING * (1 - s.built) ** 1.5;
         s.stay += (to - s.stay) * (1 - Math.exp(-dt * RUNES_EASE));
         s.runes.step(t / 1000, s.stay, out);
         if (t > RUNES_RISE_S * 1000) s.runes.dropColumn();
