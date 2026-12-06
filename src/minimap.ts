@@ -32,6 +32,8 @@ export class Minimap {
    * open, the view frame goes where the finger is on the big map (`relay`); off it, the frame stays. */
   onHold: ((open: boolean) => void) | null = null;
   relay: Minimap | null = null;
+  /** Touch: where the finger aims (map tiles), drawn as a mark; the view goes there only when it lifts. */
+  aim: { x: number; y: number } | null = null;
 
   /** The player's fog of war as last drawn (0 never explored, 1 explored, 2 in sight). */
   private known?: Uint8Array;
@@ -93,10 +95,28 @@ export class Minimap {
       hold = 0;
       if (held) this.onHold?.(false);
       held = false;
+      this.aim = null;
+      if (this.relay) this.relay.aim = null;
     };
+    // The point under a finger on the big map (as drawn), null off it.
+    const onBig = (e: PointerEvent) => {
+      const big = this.relay!;
+      const r = big.canvas.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null;
+      return big.toMap.transformPoint(new DOMPoint(((e.clientX - r.left) * big.canvas.width) / r.width, ((e.clientY - r.top) * big.canvas.height) / r.height));
+    };
+    // Touch (the user's rule, 181): the view moves only once the finger lifts, to where it lifts; meanwhile it only aims.
+    const aimAt = (e: PointerEvent) => {
+      const p = held && this.relay ? onBig(e) : point(e);
+      if (held && !p) return; // off the big map: the last aim on it stands
+      this.aim = p && { x: p.x, y: p.y };
+      if (this.relay) this.relay.aim = held ? this.aim : null;
+    };
+    let touch = false;
     this.canvas.addEventListener('pointerdown', (e) => {
       dragging = false;
       release();
+      touch = e.pointerType === 'touch';
       const p = point(e);
       if (e.button === 2) return this.onOrder(p.x, p.y);
       if (e.button !== 0 || this.intercept(p.x, p.y)) return;
@@ -106,12 +126,14 @@ export class Minimap {
         // a held pointer (Pointer Lock) refuses capture: game/pointerlock.ts keeps the press on this canvas
       }
       dragging = true;
-      move(e);
-      if (e.pointerType !== 'touch' || !this.onHold || !this.relay) return;
+      if (touch) aimAt(e);
+      else move(e);
+      if (!touch || !this.onHold || !this.relay) return;
       down = { x: e.clientX, y: e.clientY };
       hold = window.setTimeout(() => {
         hold = 0;
         held = true;
+        this.aim = null; // aimed anew on the big map: lifted elsewhere, nothing moves
         this.onHold?.(true);
       }, HOLD_MS);
     });
@@ -121,18 +143,19 @@ export class Minimap {
         hold = 0;
       }
       if (!(dragging && e.buttons & 1)) return;
+      if (touch) return aimAt(e);
       if (!held || !this.relay) return move(e);
-      // The frame goes under the finger, only while it is on the big map (as drawn): a hold that began near the
+      // The frame goes under the pointer, only while it is on the big map (as drawn): a hold that began near the
       // screen's edge must not leave whole directions out of reach.
-      const big = this.relay;
-      const r = big.canvas.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
-      const p = big.toMap.transformPoint(
-        new DOMPoint(((e.clientX - r.left) * big.canvas.width) / r.width, ((e.clientY - r.top) * big.canvas.height) / r.height),
-      );
-      this.rig.lookAt(p.x, p.y);
+      const p = onBig(e);
+      if (p) this.rig.lookAt(p.x, p.y);
     });
-    for (const type of ['pointerup', 'pointercancel']) this.canvas.addEventListener(type, () => {
+    for (const type of ['pointerup', 'pointercancel']) this.canvas.addEventListener(type, (e) => {
+      // A finger lifted (not called off by the browser): the view goes where it lifted, measured before the big map closes.
+      if (touch && dragging && type === 'pointerup') {
+        aimAt(e as PointerEvent);
+        if (this.aim) this.rig.lookAt(this.aim.x, this.aim.y);
+      }
       dragging = false;
       release();
     });
@@ -252,5 +275,13 @@ export class Minimap {
     ctx.lineWidth = 1.5 / this.scale;
     ctx.strokeStyle = '#fff';
     ctx.stroke();
+    if (this.aim) {
+      // Where a finger aims: the view goes there when it lifts.
+      ctx.beginPath();
+      ctx.arc(this.aim.x, this.aim.y, 5 / this.scale, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffd34a';
+      ctx.lineWidth = 2 / this.scale;
+      ctx.stroke();
+    }
   }
 }
