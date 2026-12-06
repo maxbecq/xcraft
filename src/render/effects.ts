@@ -704,6 +704,15 @@ export class Effects {
     this.spawn(this.tex.glow, 0xfff4d0, p.clone().setY(p.y + 0.4), new Vector3(), 0.5, R * 1.5, R * 3, 0.8, 0, true); // the glare as it falls
   }
 
+  /** A small light turning round `c`, a trail behind it: `a` where it is on its round, `R` the round's radius. */
+  private wisp(c: Vector3, R: number, a: number, color: number, size: number, dt: number, k = 1): void {
+    for (let j = 0; j < 10; j++) {
+      const b = a - j * 0.17;
+      const p = new Vector3(c.x + Math.cos(b) * R, c.y + Math.sin(b * 2) * R * 0.2, c.z + Math.sin(b) * R);
+      this.hold(this.tex.glow, j ? color : 0xffffff, p, size * (1 - j / 11), k * (1 - j / 10) ** 1.5, dt, true);
+    }
+  }
+
   /** The ground split open: a dark hole and cracks, clods of earth thrown up and falling back, dust. */
   private split(p: Vector3, earth: [number, number]): void {
     this.groundFx.burst('crack', p.clone().setY(p.y + 0.05), 3.6, 0x030201, 4.5, 0.95);
@@ -1268,6 +1277,18 @@ export class Effects {
       if (e.chill > 0 && ice < MAX_ICE) {
         this.iceM.makeRotationY(seed).scale(this.iceScale.set(r * 2.3 + 0.2, tall * 1.05, r * 2.3 + 0.2)).setPosition(foot.clone().setY(foot.y + tall * 0.5));
         this.ice.setMatrixAt(ice++, this.iceM);
+      }
+    }
+    // Communion avec les Esprits (the user 06/12: « quelque chose de discret, comme une petite lueur verdâtre comme
+    // Gaia qui tournoie avec traînée autour de la tête des esprits »): round the head of each Esprit she mends.
+    for (const g of world.entities.values()) {
+      if (g.type !== 'gaia' || g.hp <= 0 || g.inside) continue;
+      const reach = U.communion.radius[g.lvl - 1] * FP;
+      for (const e of world.entities.values()) {
+        if (e.type !== 'esprit' || e.owner !== g.owner || e.hp <= 0 || e.inside || !sees(e) || Math.hypot(e.x - g.x, e.y - g.y) > reach) continue;
+        const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
+        const head = new Vector3(x, (this.top(e.id) ?? heightAt(this.map, x, z) + 1) - 0.12, z);
+        this.wisp(head, e.radius / FP * 0.7 + 0.14, t * 3.2 + e.id * 1.7, 0x6cff5a, 0.15, dt, 0.8);
       }
     }
     this.ice.count = ice;
