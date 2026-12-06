@@ -1993,7 +1993,7 @@ const LAUREL = { z: -0.04, cyan: [0.0, 0.62, 0.85], glow: 0.18 };
  * a rainbow sheen turning with the angle he is seen at, his cape keeping its colour; `teamLaurel`, "les lauriers
  * couleur joueur", his laurel's leaves in his player's colour, his hair still gold.
  */
-const APOLLON_TRY = { holoCape: false, teamLaurel: false };
+const APOLLON_TRY = { holoCape: true, teamLaurel: true };
 const HOLO = { strength: 0.55, bands: 1.6 };
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
 function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
