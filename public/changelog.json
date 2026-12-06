@@ -1,5 +1,27 @@
 [
   {
+    "version": "0.9.242",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Dieux, nouveaux effets de pouvoirs : Pluie de feu d'Apollon en météores, Retour à Asgaard en hologramme, Résurrection d'Isis en colonne de rayons, cocon de Mutation du Jeune Drake.",
+          "Aura putride d'Osiris et de l'Immortel : nuage de mouches qui couvre toute la zone de dégâts.",
+          "Tempête de sable de Seth : nuage de sable vivant en spirale, avec des grains d'or.",
+          "Flèches d'Apollon accompagnées d'une traînée de magie violette.",
+          "Le pollen d'un nouvel Yggdrasill tombe d'abord du haut de sa couronne."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Couronne, barre de vie et cercle de sélection du Minotaure suivent sa nouvelle taille."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.241",
     "date": "2026-12-06",
     "sections": [
