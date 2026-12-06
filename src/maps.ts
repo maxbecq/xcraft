@@ -129,12 +129,22 @@ export const isImported = (def: MapFile) => def.id.startsWith(IMPORTED);
 /** Maps imported earlier in this browser, checked again (storage can be edited) and listed after the game's own. */
 function loadImported(): void {
   try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i)!;
+    // A map of a format the game no longer reads (before format 3) goes from storage: never listed, it could not be
+    // deleted from the menu. Any other refusal only skips it (a check made stricter by mistake loses nothing).
+    const forget = (key: string, text: string | null) => {
+      try {
+        if (JSON.parse(text ?? '').format !== 3) localStorage.removeItem(key);
+      } catch {
+        // not JSON: left as it is
+      }
+    };
+    for (const key of Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)!)) {
       if (!key.startsWith(STORE)) continue;
       const def = parseMap(localStorage.getItem(key) ?? '');
-      if (typeof def === 'string' || !isImported(def)) console.warn(`Carte importée illisible, ignorée : ${key}`);
-      else {
+      if (typeof def === 'string' || !isImported(def)) {
+        console.warn(`Carte importée illisible, ignorée : ${key}`);
+        forget(key, localStorage.getItem(key));
+      } else {
         MAPS[def.id] = def;
         own.add(def.id);
       }
@@ -142,6 +152,7 @@ function loadImported(): void {
     const list: unknown = JSON.parse(localStorage.getItem(FRIEND_LIST) ?? '[]');
     for (const id of Array.isArray(list) ? list.slice(-MAX_FRIEND_MAPS) : []) {
       const def = typeof id === 'string' ? parseMap(localStorage.getItem(FRIEND + id) ?? '') : '';
+      if (typeof def === 'string' && typeof id === 'string') forget(FRIEND + id, localStorage.getItem(FRIEND + id));
       if (typeof def === 'string' || def.id !== id || own.has(id)) continue;
       MAPS[id] = def;
       friends.push(id);

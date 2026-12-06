@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AI } from '../ai/ai';
 import { analyzeReplay } from '../analysis/analyze';
-import { checkMap, MAP_MAX_CHARS, MAX_MAP_ID, mapPrint, parseMap } from '../mapcheck';
+import { checkMap, MAP_MAX_CHARS, MAX_MAP_ID, mapPrint, parseMap, pngSize } from '../mapcheck';
 import { addMap, MAPS, MAX_FRIEND_MAPS, type MapFile, ownImports, receiveMap, removeMap } from '../maps';
 import { CARTE_PART, carteParts, lobbyOk } from '../net';
 import { ticks } from '../sim/fixed';
@@ -265,10 +265,47 @@ describe('format 3 : la vignette dans le fichier', () => {
   it('un fichier à l\'ancien format est refusé à l\'import, en le disant ; un fichier sans vignette aussi', () => {
     const old = { ...JSON.parse(JSON.stringify(MAPS['le-col'])), format: 1 };
     delete old.thumb;
-    expect(parseMap(JSON.stringify(old))).toMatch(/ancien format \(1\).*éditeur/);
+    expect(parseMap(JSON.stringify(old))).toMatch(/ancien format \(1\), que le jeu ne lit plus\.$/);
     expect(parseMap(JSON.stringify({ ...old, format: 3 }))).toMatch(/« thumb »/);
     expect(parseMap(JSON.stringify({ ...old, format: 3, thumb: 'data:image/png;base64,abc"><script>' }))).toMatch(/« thumb »/);
     expect(parseMap(JSON.stringify({ ...old, format: 3, thumb: 'https://exemple.fr/a.png' }))).toMatch(/« thumb »/);
+  });
+  it('une vignette qui annonce une image immense est refusée (en-tête PNG lu), une vraie passe', () => {
+    // A PNG signature and IHDR header declaring w × h, then a few bytes: what a hostile host could send.
+    const png = (w: number, h: number) => {
+      const be = (n: number) => String.fromCharCode((n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255);
+      return `data:image/png;base64,${btoa(`\x89PNG\r\n\x1a\n${be(13)}IHDR${be(w)}${be(h)}\x08\x06\x00\x00\x00abcd`)}`;
+    };
+    expect(pngSize(png(192, 192))).toEqual([192, 192]);
+    expect(pngSize(MAPS['le-col'].thumb)).toEqual([192, 192]);
+    const def = { ...JSON.parse(JSON.stringify(MAPS['le-col'])) };
+    expect(typeof parseMap(JSON.stringify({ ...def, thumb: png(512, 512) }))).toBe('object');
+    expect(parseMap(JSON.stringify({ ...def, thumb: png(100_000, 100_000) }))).toMatch(/« thumb ».*512/);
+    expect(parseMap(JSON.stringify({ ...def, thumb: png(192, 513) }))).toMatch(/« thumb ».*512/);
+    expect(parseMap(JSON.stringify({ ...def, thumb: 'data:image/png;base64,AAAA' }))).toMatch(/« thumb »/);
+  });
+  it('une carte importée à l\'ancien format est effacée du navigateur au chargement ; une autre carte refusée y reste', async () => {
+    const store = new Map<string, string>([
+      ['xcraft.carte:import-vieille', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-vieille', format: 1 })],
+      ['xcraft.carte:import-abimee', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-abimee', size: 9999 })],
+      ['xcraft.carte:import-bonne', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-bonne' })],
+      ['xcraft.amis', JSON.stringify(['import-ami'])],
+      ['xcraft.ami:import-ami', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-ami', format: 1 })],
+      ['autre', 'x'],
+    ]);
+    const ls = { get length() { return store.size; }, key: (i: number) => [...store.keys()][i] ?? null, getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v), removeItem: (k: string) => store.delete(k) };
+    Object.assign(globalThis, { localStorage: ls });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.resetModules();
+      const fresh = await import('../maps');
+      expect(Object.hasOwn(fresh.MAPS, 'import-bonne')).toBe(true);
+      expect([...store.keys()].sort()).toEqual(['autre', 'xcraft.amis', 'xcraft.carte:import-abimee', 'xcraft.carte:import-bonne']);
+    } finally {
+      warn.mockRestore();
+      delete (globalThis as { localStorage?: unknown }).localStorage;
+      vi.resetModules();
+    }
   });
   it('la vignette ne compte pas dans l\'empreinte comparée en réseau', () => {
     const def = imported();

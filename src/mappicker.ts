@@ -9,11 +9,18 @@ import './mappicker.css';
 export const seatsOf = (def: MapFile) => Math.max(...def.players);
 
 /**
- * What a map's picture is drawn from, in tiles: each tile's colour (in its planet's colours, a cliff's top edge
- * darker), the minerals and wells, the players' starts (with their seat) and the other base spots. Building the map
- * is the slow part (1.7 s for Sanctuaire à six): every map file carries its picture (`thumb`), drawn when it is written.
+ * How drawThumb draws, in its plan (so in its print): change a value here, or what drawThumb does with them (then
+ * `version`), and the game's pictures are redrawn (node tools/maps/vignettes.mjs).
  */
-export function thumbPlan(def: MapFile): { size: number; tiles: string[]; minerals: [number, number][]; wells: [number, number][]; sites: [number, number, number][] } {
+const THUMB_STYLE = { version: 1, px: 192, mineral: '#6fd3ff', well: '#5be07c', free: '#ffffff', edge: '#000000' };
+
+/**
+ * Everything a map's picture is drawn from, in tiles: each tile's colour (in its planet's colours, a cliff's top edge
+ * darker), the minerals and wells, the players' starts (with their seat's colour) and the other base spots, and the
+ * drawing's own style. Building the map is the slow part (1.7 s for Sanctuaire à six): every map file carries its
+ * picture (`thumb`), drawn when it is written.
+ */
+export function thumbPlan(def: MapFile): { style: typeof THUMB_STYLE; size: number; tiles: string[]; minerals: [number, number][]; wells: [number, number][]; sites: [number, number, string][] } {
   const players = seatsOf(def);
   const planet = biomeOf(def);
   const map = buildMap(def, players, planet.id);
@@ -35,8 +42,9 @@ export function thumbPlan(def: MapFile): { size: number; tiles: string[]; minera
       for (const [x, y] of b.wells) wells.push(rotateFootprint(map.width, x, y, 3, q));
     }
   }
-  const sites = (map.sites ?? []).map((site): [number, number, number] => [...site.hq, site.start ? seatAt(def, players, site.turn, site.k) : -1]);
-  return { size: map.width, tiles, minerals, wells, sites };
+  const colour = (seat: number) => (seat < 0 ? '' : `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`);
+  const sites = (map.sites ?? []).map((site): [number, number, string] => [...site.hq, colour(site.start ? seatAt(def, players, site.turn, site.k) : -1)]);
+  return { style: THUMB_STYLE, size: map.width, tiles, minerals, wells, sites };
 }
 
 /** Eight hex digits for a plan (FNV-1a): what tools/maps/vignettes.mjs drew a game map's picture from, which a test compares. */
@@ -48,7 +56,8 @@ export function planPrint(p: ReturnType<typeof thumbPlan>): string {
 }
 
 /** The picture of a plan, as an image URL. */
-function drawThumb(p: ReturnType<typeof thumbPlan>, px = 192): string {
+function drawThumb(p: ReturnType<typeof thumbPlan>): string {
+  const px = p.style.px;
   const s = px / p.size;
   const c = document.createElement('canvas');
   c.width = c.height = px;
@@ -63,17 +72,17 @@ function drawThumb(p: ReturnType<typeof thumbPlan>, px = 192): string {
     g.arc((tx + size / 2) * s, (ty + size / 2) * s, r, 0, Math.PI * 2);
     g.fill();
   };
-  for (const [x, y] of p.minerals) dot(x, y, 1, '#6fd3ff', Math.max(1, s * 0.6));
-  for (const [x, y] of p.wells) dot(x, y, 3, '#5be07c', Math.max(2, s * 1.4));
+  for (const [x, y] of p.minerals) dot(x, y, 1, p.style.mineral, Math.max(1, s * 0.6));
+  for (const [x, y] of p.wells) dot(x, y, 3, p.style.well, Math.max(2, s * 1.4));
   for (const [x, y, seat] of p.sites) {
     g.lineWidth = Math.max(1.5, s);
-    if (seat >= 0) {
-      g.fillStyle = `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`;
-      g.strokeStyle = '#000';
+    if (seat) {
+      g.fillStyle = seat;
+      g.strokeStyle = p.style.edge;
       g.fillRect(x * s, y * s, 5 * s, 5 * s);
       g.strokeRect(x * s, y * s, 5 * s, 5 * s);
     } else {
-      g.strokeStyle = '#ffffff';
+      g.strokeStyle = p.style.free;
       g.beginPath();
       g.arc((x + 2.5) * s, (y + 2.5) * s, 2.6 * s, 0, Math.PI * 2);
       g.stroke();

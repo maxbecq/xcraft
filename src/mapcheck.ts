@@ -13,6 +13,20 @@ import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 export const MAP_MAX_CHARS = 160 * 1024;
 /** Largest picture (`thumb`), in characters: the game's own 192 px pictures are 60 KB at most. */
 export const MAX_THUMB = 120 * 1024;
+/** A map picture's largest side, in pixels (the game draws them 192 wide). */
+export const MAX_THUMB_PX = 512;
+
+/** A PNG data URL's width and height, read in its header (signature, then the IHDR chunk: 24 bytes, 32 base64 characters), or none. */
+export function pngSize(url: string): [number, number] | undefined {
+  try {
+    const b = atob(url.slice(url.indexOf(',') + 1).slice(0, 32));
+    if (b.length < 24 || b.slice(0, 8) !== '\x89PNG\r\n\x1a\n' || b.slice(12, 16) !== 'IHDR') return undefined;
+    const u32 = (i: number) => ((b.charCodeAt(i) << 24) | (b.charCodeAt(i + 1) << 16) | (b.charCodeAt(i + 2) << 8) | b.charCodeAt(i + 3)) >>> 0;
+    return [u32(16), u32(20)];
+  } catch {
+    return undefined;
+  }
+}
 /** The planets a map may name (render/biome.ts BIOMES; a test keeps the two lists the same). */
 export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire'];
 const MIN_SIZE = 32;
@@ -222,10 +236,15 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
   try {
     if (!isRecord(v)) return refuse("Ce n'est pas une carte Xcraft (un objet JSON est attendu).");
     only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
-    if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus : réexportez-la depuis l'éditeur de cartes (son fichier d'éditeur).");
+    if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus.");
     if (v.format !== 3) refuse('Format de carte inconnu (« format » vaut 3).');
     if (thumb && (typeof v.thumb !== 'string' || v.thumb.length > MAX_THUMB || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v.thumb))) {
       refuse('« thumb » : la vignette de la carte (une image PNG en data URL), écrite par l\'éditeur à l\'export, manque ou est invalide.');
+    }
+    // A small file may declare a huge picture, which the page would then decode (a hostile host's map: Fable, 2026-12-06).
+    const px = thumb ? pngSize(v.thumb as string) : undefined;
+    if (thumb && (!px || px[0] < 1 || px[1] < 1 || px[0] > MAX_THUMB_PX || px[1] > MAX_THUMB_PX)) {
+      refuse(`« thumb » : la vignette doit être une image PNG de ${MAX_THUMB_PX} × ${MAX_THUMB_PX} pixels au plus.`);
     }
     // A file's own id up to 32; once kept, the prefix and maybe a friend's copy's suffix (maps.ts receiveMap) come on top,
     // within MAX_MAP_ID in all.

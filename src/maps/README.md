@@ -104,7 +104,7 @@ Le bouton « Importer une carte », sous les cartes de l'écran « Nouvelle part
 | Quoi | Borne |
 |---|---|
 | Fichier | 160 Ko au plus, du JSON (la vignette en fait la plus grosse part) |
-| `format`, `thumb` | `format` vaut 3 ; `thumb`, une image PNG en data URL, 120 Ko au plus |
+| `format`, `thumb` | `format` vaut 3 ; `thumb`, une image PNG en data URL, 120 Ko et 512 × 512 pixels au plus |
 | Champs | seulement ceux décrits ici, nulle part un champ inconnu |
 | `id` | 1 à 32 lettres minuscules, chiffres ou tirets |
 | `name`, `description` | 40 et 200 caractères au plus, sans `<`, `>`, `"` ni `&` |
@@ -121,4 +121,4 @@ Une carte acceptée prend l'id `import-<id>` (jamais celui d'une carte du jeu) e
 
 - **Partie entre amis** : quand l'hôte choisit une carte importée, son fichier part vers l'invité avant la partie, qui le vérifie de la même façon et le garde. Si l'invité a déjà une autre carte du même id, la sienne reste telle quelle et celle de l'hôte est gardée à côté, sous l'id suivi de six lettres de son empreinte. Les cartes reçues d'amis sont gardées à part, les 5 dernières seulement (la plus ancienne est remplacée), et ne comptent pas dans les 20 imports du joueur ; un salon ne vérifie pas plus de 10 cartes différentes. Les deux comparent ensuite l'empreinte de la carte (son contenu, ni son id ni sa vignette) ; si elles diffèrent, la partie ne démarre pas.
 - **Replays** : le replay d'une partie sur une carte importée emporte la carte entière (`carte`) sauf sa vignette (`thumb` vide : un replay ne la montre pas), vérifiée de nouveau à la lecture. Il se rejoue donc dans un navigateur qui ne l'a jamais eue. Un replay d'avant le format 3 sur une carte importée est refusé (sa carte est au format 1) ; sur une carte du jeu, il se relit comme avant (il ne la porte pas, il la nomme).
-- **Cartes importées avant le format 3** : gardées par le navigateur à l'ancien format, elles ne se relisent plus et disparaissent de la liste (un avertissement dans la console), sans gêner le menu. Il faut les réexporter depuis l'éditeur, à partir de leur fichier d'éditeur.
+- **Cartes importées avant le format 3** : gardées par le navigateur à l'ancien format, elles ne se relisent plus. Au chargement du jeu, elles sont effacées du navigateur (un avertissement dans la console), sans gêner le menu. Une carte refusée pour une autre raison est seulement ignorée, et reste rangée. Qui a gardé le fichier d'éditeur d'une ancienne carte peut la réexporter depuis l'éditeur.
