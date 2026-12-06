@@ -21,7 +21,8 @@ const MORPHED_FROM: Record<string, string> = Object.fromEntries(
 MORPHED_FROM.orbemob = 'orbe';
 /** `oid`: the order's number among its unit's, given by the simulation as it is set or queued (setOrder): `unqueue` names it. */
 export type Order = (
-  | { kind: 'move'; x: number; y: number; arrive: number }
+  /** `via`, `out` (équilibreur 05/12): through two linked Portails, in by the first, out by the second (setOrder). */
+  | { kind: 'move'; x: number; y: number; arrive: number; via?: number; out?: number }
   /** `skip`: fields this trip gave up on, no way into them, since tick `skipped` (economy.ts gather). */
   | { kind: 'gather'; target: number; phase: 'go' | 'mine' | 'return'; timer: number; skip?: number[]; skipped?: number; home?: number; fallback?: boolean; waits?: boolean }
   | { kind: 'build'; type: string; tx: number; ty: number }
@@ -50,11 +51,17 @@ export const soars = (e: Entity): boolean => flies(e) || !!(e.def as UnitDef).ho
  * building's other ability; the Trône's powers each their own too (équilibreur 28/11), till the tick in `spellCd`.
  */
 export const cdOf = (b: Entity, name: string, tick: number): number =>
-  name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'transfertgroupe' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
+  name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'lierportail' ? (b.portalLink ? 1 : 0) : name === 'transfertgroupe' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
 /** Workers that repair, by type: hp a second, share of the worth a full repair costs, machines as well as buildings. */
-export const REPAIR: Record<string, { hp: number; percent: number; units: boolean }> = BALANCE.rules.repair;
+/** `only`: the one type it repairs (équilibreur 05/12: the Robots moissonneurs mend each other, nothing else). */
+export const REPAIR: Record<string, { hp: number; percent: number; units: boolean; only?: string }> = { ...BALANCE.rules.repair, moissonneur: BALANCE.rules.repairMoissonneur };
 /** Can a worker of this type repair that (own, finished, wounded) thing? */
-export const repairs = (type: string, t: Entity): boolean => !!REPAIR[type] && (t.def.kind === 'building' || (REPAIR[type].units && !!(t.def as UnitDef).mechanical));
+export const repairs = (type: string, t: Entity): boolean => {
+  const R = REPAIR[type];
+  if (!R) return false;
+  if (R.only) return t.type === R.only;
+  return t.def.kind === 'building' || (R.units && !!(t.def as UnitDef).mechanical);
+};
 
 export interface Entity {
   id: number;
@@ -253,6 +260,8 @@ export interface Entity {
   gravity: number;
   /** Isdaris major building: ticks before its Bouclier de plasma is ready again (apart from its other ability). */
   plasmaCd: number;
+  /** Portail (équilibreur 05/12): the Portail it bound itself to, once for good (0: not yet). */
+  portalLink: number;
   /** Char Pégase: chemical mines in stock (one more every `cooldown` of Pose de mine, up to its `max`). */
   charges: number;
   /** Dieux: the Artefacterie's improvements this god bought (ARTEFACTS), in order. */
@@ -484,7 +493,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     if (size) {
       e.tx = tileOf(x);
@@ -998,14 +1007,18 @@ export class World {
     }
     return (this.lists = l);
   }
-  /** The Couloir temporel an Espion is an end of, if open. */
+  /**
+   * The Couloir temporel an Observateur is an end of, if open: the one it opened first (out by the Observateur it aims
+   * at), else the latest opened to it (out by that one's caster). Équilibreur 05/12: several may lead to one Observateur.
+   */
   tunnelOf(e: Entity): World['tunnels'][number] | undefined {
     // Both ends standing and still ours (Codex 26/11: a dead Espion served as a way out until removed).
     const up = (id: number) => {
       const s = this.entities.get(id);
       return !!s && s.hp > 0;
     };
-    return this.tunnels.find((t) => t.left > 0 && (t.a === e.id || t.b === e.id) && up(t.a) && up(t.b) && this.entities.get(t.a)!.owner === t.owner && this.entities.get(t.b)!.owner === t.owner);
+    const open = (t: World['tunnels'][number]) => t.left > 0 && up(t.a) && up(t.b) && this.entities.get(t.a)!.owner === t.owner && this.entities.get(t.b)!.owner === t.owner;
+    return this.tunnels.find((t) => t.a === e.id && open(t)) ?? [...this.tunnels].reverse().find((t) => t.b === e.id && open(t));
   }
 
   /** The lists are out of date (an entity came, went, changed type or gained a shield). */
@@ -1117,6 +1130,11 @@ export class World {
           // 8 of supply.
           if (this.gap(e, b!) > FP) return this.chase(e, b!);
           const other = this.entities.get(tunnel.a === b!.id ? tunnel.b : tunnel.a)!;
+          // Équilibreur 05/12: a walker comes out only within 3 tiles of ground it can stand on, else it stays.
+          if (!soars(e) && !this.landing(other)) {
+            this.say(e.owner, "Couloir temporel : l'Observateur survole un terrain impraticable.");
+            return this.setOrder(e, null);
+          }
           // Within its 8 of supply, the unit counted before it goes (Codex 26/11: two Béhémoths of 5 went through).
           const supply = (e.def as UnitDef).supply ?? 0;
           if (tunnel.supply + supply > ABILITIES.couloir.supply!) {
@@ -1159,6 +1177,7 @@ export class World {
         return;
       }
       case 'move':
+        if (o.via && this.throughPortal(e, o)) return;
         if (dist(e.x, e.y, o.x, o.y) <= o.arrive && this.touchesIdleFriend(e)) return this.setOrder(e, null);
         if (this.goTo(e, o.x, o.y)) this.setOrder(e, null);
         return;

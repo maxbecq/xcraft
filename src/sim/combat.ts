@@ -112,7 +112,6 @@ export function evolved(this: World, e: Entity): void {
 /** Extra range from research (Canons sciés: Auxiliaires; Trébuchet intégré: Ankylosaures against buildings). */
 export function rangeBonus(this: World, e: Entity, t?: Entity): number {
   if (e.type === 'ankylosaure' && t?.def.kind === 'building' && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetRange;
-  if (e.type === 'baliste' && this.level(e.owner, 'canonlourd')) return BALANCE.rules.upgrades.canonlourdRange;
   if (e.type === 'archer' && this.level(e.owner, 'archerscomposites')) return BALANCE.rules.upgrades.archersComposites.range;
   return e.type === 'auxiliaire' ? this.level(e.owner, 'canonsscies') : 0;
 }
@@ -648,13 +647,14 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // Attaque de singularité (équilibreur 24/11): the Druide's blow drains as much energy as it takes hit points (not
   // shield, Codex 26/11).
   if (e.type === 'druide' && t.mana > 0) t.mana = Math.max(0, t.mana - toFp(hp0 - Math.max(0, t.hp)));
-  // Disque tournoyant (équilibreur 24/11; built in, no research since 28/11): 15 % of what the target took to the enemies round it.
+  // Disque tournoyant (équilibreur 24/11; built in, no research since 28/11): a share of what the target took to all
+  // round it. Équilibreur 05/12: 30 %, to units and buildings, allies as well as enemies (not the Discobole itself).
   if (e.type === 'discobole' && e.owner >= 0) {
     const D = ABILITIES.disquetournoyant;
     const share = idiv(dealt * D.damage!, 100);
     if (share > 0)
       for (const o of [...this.entities.values()]) {
-        if (o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || flies(o) || !this.hostile(o.owner, e.owner) || this.gap(t, o) > toFp(D.radius!)) continue;
+        if (o === t || o === e || o.def.kind === 'resource' || o.owner < 0 || o.hp <= 0 || o.inside || flies(o) || this.gap(t, o) > toFp(D.radius!)) continue;
         this.hurt(o, share, e.owner);
       }
   }

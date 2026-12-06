@@ -37,6 +37,8 @@ export interface Button {
   passive?: boolean;
   /** The Obélisque's own commands, beside its build tree (backlog 146). */
   side?: boolean;
+  /** An empty cell, to start the next button on a new row (the Orbe de commandement's research). */
+  blank?: boolean;
   action: () => void;
 }
 
@@ -327,7 +329,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   for (const name of abilitiesOf(b.def as BuildingDef)) {
     const a = ABILITIES[name];
     // Behind an extension, the buildings that carry it (the Orbe's Observatoire, the Trône's).
-    const able = same.filter((o) => !h.world.needs(h.player, a.research, o));
+    // Lier à un autre portail (équilibreur 05/12): gone from a Portail once bought.
+    const able = same.filter((o) => !h.world.needs(h.player, a.research, o) && !(name === 'lierportail' && o.portalLink));
     if (!able.length) continue;
     // The Trône's group transfer only once a group is phased (équilibreur 24/11).
     if (name === 'transfertgroupe' && !h.world.phaseGroups.some((g) => g.owner === h.player)) continue;
@@ -384,10 +387,16 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // An extension: on the selected buildings that do not carry it yet (it is theirs alone).
     const free = d.host ? same.filter((o) => o.buildLeft === 0 && h.world.researchable(h.player, t, o)) : same;
     if (!free.length || !h.world.researchable(h.player, t, d.host ? free[0] : undefined)) continue;
-    // Research behind an extension (on one of these buildings) or another research not done yet stays out of the card.
+    // Research behind an extension (on one of these buildings) or another research not done yet stays out of the card;
+    // behind another building's extension (the Autel, the Pyramide: équilibreur 05/12), it shows greyed.
     const host = (r: string) => (DEFS[r] as UpgradeDef).host;
     const done = (r: string) => (host(r) === b.type ? same.some((o) => h.world.hasExt(h.player, r, o)) : host(r) ? h.world.hasExt(h.player, r) : h.world.level(h.player, (DEFS[r] as UpgradeDef).line) > 0);
-    if (Object.keys(d.requires ?? {}).some((r) => DEFS[r].kind === 'upgrade' && !done(r))) continue;
+    if (Object.keys(d.requires ?? {}).some((r) => DEFS[r].kind === 'upgrade' && !done(r) && !(host(r) && host(r) !== b.type))) continue;
+    // The Orbe de commandement (équilibreur 05/12): its research on the row under its extensions.
+    if (b.type === 'orbecommandement' && !d.host && !list.some((x) => x.type && !(DEFS[x.type] as UpgradeDef).host && DEFS[x.type].kind === 'upgrade')) {
+      const row = h.mobile ? 5 : 4;
+      while (list.length % row) list.push({ label: '', key: '', blank: true, action: () => {} });
+    }
     const order = [...free].sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
     // A Z weapon's research (and its tiers) shows that weapon's pictogram.
     const weapon = Object.keys(WEAPONS).find((k) => WEAPONS[k].research === d.line || WEAPONS[k].research === t);
@@ -541,6 +550,7 @@ export function picture(h: Hud, b: Button): string {
 
 /** One command button; `extra` goes inside it, after the cost, and `style` on it (a tree node's place). */
 export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''): string {
+  if (b.blank) return '<div class="cmd-blank" aria-hidden="true"></div>';
   const p = h.world.players[h.player];
   const cost = b.cost ? `<small${b.cost.minerals && b.cost.energy ? ' class="two"' : ''}>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '';
   const off = b.passive ? ' passive' : b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';

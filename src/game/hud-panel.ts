@@ -169,7 +169,9 @@ function stats(h: Hud, e: Entity): string {
   // Archers composites (équilibreur 03/12): its +0.2 shown, as the range's +1.
   const composite = e.type === 'archer' && e.owner >= 0 && h.world.level(e.owner, 'archerscomposites') > 0 ? BALANCE.rules.upgrades.archersComposites.speed : 0;
   if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}${composite ? ` <em>+${fmt(composite)}</em>` : ''}</span>`);
-  if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : e.def.sight}</span>`);
+  // Omniscience (équilibreur 05/12): its +2 shown on the Observateur, as the Archer's speed.
+  const omni = e.type === 'espion' && e.owner >= 0 && h.world.level(e.owner, 'omniscience') > 0 ? BALANCE.rules.upgrades.omniscience : 0;
+  if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : e.def.sight}${omni ? ` <em>+${omni}</em>` : ''}</span>`);
   // Isdaris: the extensions built onto this building, its own.
   if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';

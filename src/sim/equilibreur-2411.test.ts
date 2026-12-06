@@ -111,7 +111,7 @@ describe('équilibreur 24/11, Isdaris numbers and tree', () => {
     expect([u('behemoth').sight, u('behemoth').attack!.range, u('behemoth').speed, u('behemoth').attack!.cooldown]).toEqual([11, 6, 1.9, 2]);
     expect(u('voyageur').mana![0]).toBe(250);
     expect((DEFS.miniportail as UnitDef).cost).toEqual({ minerals: 250, energy: 0 });
-    expect((DEFS.renvoi as UnitDef).requires).toEqual({ pyramide: 1 });
+    expect((DEFS.renvoi as UnitDef).requires).toEqual({ pyramide: 1, totem: 1 }); // 05/12
     expect((DEFS.obelisque as BuildingDef).researches).toEqual(['cercle1', 'cercle2']);
     expect((DEFS.nanoassembleur as BuildingDef).researches).not.toContain('teleportation');
   });
@@ -216,7 +216,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     expect(f0 - far.hp).toBe(10);
   });
 
-  it('Disque tournoyant: built in, no research (équilibreur 28/11), 15 % of the blow to the enemies round the target', () => {
+  it('Disque tournoyant: built in, no research (équilibreur 28/11), 30 % of the blow round the target (05/12)', () => {
     const w = isd();
     const disc = w.spawn('discobole', 0, 40 * FP, 40 * FP);
     const t = w.spawn('legionnaire', 1, 45 * FP, 40 * FP);
@@ -226,7 +226,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     expect((DEFS.nanoassembleur as BuildingDef).researches).not.toContain('disque');
     const before = t.hp;
     w.hit(disc, t, w.weapon(disc)!);
-    expect(by.maxHp - by.hp).toBe(Math.max(1, Math.floor(((before - t.hp) * 15) / 100) - (DEFS.legionnaire as UnitDef).armor));
+    expect(by.maxHp - by.hp).toBe(Math.max(1, Math.floor(((before - t.hp) * 30) / 100) - (DEFS.legionnaire as UnitDef).armor));
   });
 
   it('Attaque de singularité: the Druide drains as much energy as it takes hit points', () => {
