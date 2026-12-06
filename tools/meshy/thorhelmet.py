@@ -98,7 +98,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
-HP = {"NBZ": 0.3138, "NTZ": 0.31, "CY": 0.135, "NT": 0.7353, "TIPS": [[0.4527, 0.6843, 4.11, 0.175], [0.454, 0.74, 3.938, 0.195], [0.431, 0.6334, 3.72, 0.15], [0.3267, 0.5823, 3.604, 0.135]], "RX": 0.1967, "RY": 0.2, "RYS": 0.0134, "RZ": 3.7233, "RS": 0.0417, "RO": 0.021, "CXF": 0.5, "CZ": 0.0, "WS": 1.0, "TH": 0.0549, "SH": [0.1517, 0.45, 0.445, 0.45], "TO": 0.4686}  # wing parameters, from the silhouette search
+HP = {"TIPS": [[0.4097, 0.6463, 4.185], [0.4439, 0.561, 3.9464], [0.4715, 0.5469, 3.8872], [0.439, 0.6006, 3.7147], [0.3627, 0.5174, 3.598]], "ROOTS": [[0.1853, 0.2293, 3.765], [0.2085, 0.2272, 3.701], [0.1683, 0.2478, 3.6855], [0.1682, 0.2976, 3.641], [0.1305, 0.3535, 3.564]], "HW": [0.0602, 0.0767, 0.063, 0.0675, 0.0423], "TH": 0.0237, "TW": -0.185, "WP": 0.2833}  # wing parameters (v10), from the silhouette search
 # v9 (06/12): the dome, brow, T and cheeks written by Codex from the six reference views (every vertex given, checked by
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
@@ -303,47 +303,35 @@ bmesh.ops.recalc_face_normals(hb, faces=list(hb.faces))
 for _f in hb.faces:
     (black if _f.material_index == NOIR else gold).append(_f); _f.material_index = 0
 
-# The wings (v6): four broad feathers a wing, staggered as the board's, each one curved: from its root it leaves backwards
-# (the profile's wing, swept back), then its outer half turns out (the front's and the 3/4's fan, open, not edge-on).
-# A thick blade (a diamond section, its spine standing out) along a quadratic curve, its plane turning with it.
-NBZ, NTZ = HP['NBZ'], HP['NTZ']  # the feathers' planes tipped up (root, tip): from above, their faces show, as in the view from above
-CY, NT = HP['CY'], HP['NT']  # how far back the curve's control sits behind the root; the tip's plane turned towards the front
-def feather(root, ctrl, tip, nb, nt, width, thick):
-    curve = lambda a: root * (1 - a) ** 2 + ctrl * 2 * a * (1 - a) + tip * a * a
-    tang = lambda a: ((ctrl - root) * (1 - a) + (tip - ctrl) * a).normalized()
-    A = (0, 0.25, 0.5, 0.75, 1)
-    _sh = HP.get('SH', (0.3, 0.38, 0.45, 0.5)); _to = HP.get('TO', 0.4)
-    BL, BR, SO = tuple(-v for v in _sh) + (_to,), tuple(_sh) + (_to,), (1, 1, 0.9, 0.6, 0)
+# The wings (v10, the user: a fan of separate feathers, daylight between them, a jagged edge, as on Codex's views):
+# each wing five straight lancets, each from its own root on the dome's side to its own tip, all in the wing's fan;
+# a lancet is pointed at both ends, broadest WP of the way out, a diamond in section (a ridge down its middle),
+# its breadth across the fan (the plane through the wing's roots and tips), turned by TW about its own axis.
+def lancet(root, tip, nf, hw, th, tw, wp):
+    d = (tip - root).normalized()
+    side = nf.cross(d).normalized()
+    side = (Matrix.Rotation(tw, 3, d) @ side).normalized(); up = d.cross(side).normalized()
     rows = []
-    for a, bl, br, so in zip(A, BL, BR, SO):
-        t, n = tang(a), (nb * (1 - a) + nt * a).normalized()
-        side = t.cross(n).normalized()
-        if side.dot(Vector((CX - root.x, 0, 1))) < 0: side = -side  # +side: the upper, inner edge, on both wings
-        n = side.cross(t).normalized() * (1 if side.cross(t).dot(n) > 0 else -1)
-        c = curve(a)
-        if a == 1:
-            T = hb.verts.new(c + side * (br * width)); rows.append((T, T, T, T)); continue
-        rows.append((hb.verts.new(c + side * (bl * width)), hb.verts.new(c + n * (thick * so)),
-                     hb.verts.new(c + side * (br * width)), hb.verts.new(c - n * (thick * so))))
+    # rows along the lancet: (how far out, breadth, thickness), a point at the tip
+    for a, w, t in ((0.0, 0.3, 0.5), (wp * 0.4, 0.8, 1.0), (wp, 1.0, 1.0), (0.5 + wp * 0.5, 0.65, 0.7), (1.0, 0.0, 0.0)):
+        c = root + (tip - root) * a
+        if a == 1.0:
+            T = hb.verts.new(c); rows.append((T, T, T, T)); continue
+        rows.append((hb.verts.new(c - side * (hw * w)), hb.verts.new(c + up * (th * t)), hb.verts.new(c + side * (hw * w)), hb.verts.new(c - up * (th * t))))
     for (l0, u0, r0, d0), (l1, u1, r1, d1) in zip(rows, rows[1:]):
         for f in ((l0, l1, u1, u0), (u0, u1, r1, r0), (r0, r1, d1, d0), (d0, d1, l1, l0)):
             f = list(dict.fromkeys(f))
             if len(f) >= 3: gold.append(hb.faces.new(f))
     l0, u0, r0, d0 = rows[0]
     gold.append(hb.faces.new((l0, d0, r0, u0)))  # the root's end
-# their tips where the turnaround's front and profile put them (out from the middle, back from the face, height),
-# their roots along the dome's side, from its shoulder down, each a little proud of the one above
-TIPS = tuple(tuple(t) for t in HP['TIPS'])
+# roots on the dome's side, from its shoulder down; tips out from the middle, back from the face, height
 for sd in (-1, 1):
-    for k, (x, y, z, width) in enumerate(TIPS):
-        nb = Vector((sd * 0.7, -0.7, 0))
-        nbt = Vector((sd * 0.7, -0.7, NBZ))  # its plane tipped up a little: from above, the feathers' faces, not their edges
-        root = Vector((CX + sd * HP['RX'], HP['RY'] + HP['RYS'] * k, HP['RZ'] - HP['RS'] * k)) - nb * (HP['RO'] * k)
-        tip = Vector((CX + sd * x, y, z))
-        # the control: near the dome, well back: the base sweeps back (the profile), the tip comes round outwards
-        mid = (root + tip) / 2
-        ctrl = Vector((root.x + (mid.x - root.x) * HP['CXF'], root.y + CY, mid.z + HP['CZ']))
-        feather(root, ctrl, tip, nbt, Vector((sd * NT, -1, NTZ)), width * HP['WS'], HP['TH'])
+    R = [Vector((CX + sd * r[0], r[1], r[2])) for r in HP["ROOTS"]]
+    T = [Vector((CX + sd * t[0], t[1], t[2])) for t in HP["TIPS"]]
+    mr = sum(R, Vector()) / len(R)
+    nf = (T[0] - mr).cross(T[-1] - mr).normalized()
+    for k in range(len(T)):
+        lancet(R[k], T[k], nf, HP["HW"][k], HP["TH"], sd * HP["TW"], HP["WP"])
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.faces.index_update()
 
