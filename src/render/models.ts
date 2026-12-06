@@ -1684,8 +1684,6 @@ const SHIELD_BRONZE = [0.85, 0.6, 0.4];
 const SHIELD = { cyan: [0.3, 1.0, 1.6], led: [0.08, 0.85, 1.3], ledOn: 0.4, ledHot: [0.0, 0.45, 1.0], ledPeak: 2.6, halo: 0.010, haloSpill: 1.6, sun: [1.0, 0.72, 0.28] };
 /** The model's space (glTF, Y up, facing +Z) to `bone`'s. */
 const intoBone = (scene: Object3D, bone: Object3D, x: number, y: number, z: number) => bone.worldToLocal(scene.localToWorld(new Vector3(x, y, z)));
-/** A length in the model's space, in `bone`'s. */
-const toBone = (scene: Object3D, bone: Object3D) => scene.getWorldScale(new Vector3()).x / bone.getWorldScale(new Vector3()).x;
 
 /**
  * A glint of light sweeping across the shield every few seconds, along its face (the user, 06/12: "avec une animation").
@@ -1787,9 +1785,38 @@ function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
 /** His eyes (tools/meshy/apollontex: found on the front render at rest), in the model's space. */
 const APOLLON_EYES: [number, number, number][] = [[0.022, 1.734, 0.112], [0.092, 1.734, 0.112]];
 let eyeGlow: SpriteMaterial | undefined;
+let irisMaterial: MeshBasicMaterial | undefined;
+/** His irises: a light pupil, a cyan iris streaked out from it, a dark rim, nothing past it. */
+function irisTexture(): CanvasTexture {
+  const S = 128, cv = document.createElement('canvas');
+  cv.width = cv.height = S;
+  const g = cv.getContext('2d')!, c = S / 2;
+  const iris = g.createRadialGradient(c, c, 0, c, c, c);
+  iris.addColorStop(0, 'rgba(235,255,255,1)');
+  iris.addColorStop(0.16, 'rgba(170,250,255,1)');
+  iris.addColorStop(0.3, 'rgba(40,200,235,1)');
+  iris.addColorStop(0.72, 'rgba(10,120,170,1)');
+  iris.addColorStop(0.86, 'rgba(6,30,50,1)');
+  iris.addColorStop(1, 'rgba(6,30,50,0)');
+  g.fillStyle = iris;
+  g.fillRect(0, 0, S, S);
+  // fine streaks of light running out from the pupil
+  g.globalCompositeOperation = 'lighter';
+  g.strokeStyle = 'rgba(120,235,255,0.35)';
+  g.lineWidth = 1.5;
+  for (let k = 0; k < 28; k++) {
+    const a = (k / 28) * Math.PI * 2 + Math.sin(k * 7.3) * 0.08;
+    g.beginPath();
+    g.moveTo(c + Math.cos(a) * S * 0.12, c + Math.sin(a) * S * 0.12);
+    g.lineTo(c + Math.cos(a) * S * 0.36, c + Math.sin(a) * S * 0.36);
+    g.stroke();
+  }
+  return new CanvasTexture(cv);
+}
 /**
- * A cyan light in his eyes (the user, 06/12: "lueur cyan dans le regard (effet halo en jeu)"): a small soft glow on
- * each eye, past white so the bloom rings it with a halo. Follows the head.
+ * A cyan light in his eyes (the user, 06/12: "lueur cyan dans le regard (effet halo en jeu)"; then "on a l'impression
+ * de voir deux boules lumineuses, mais pas ses pupilles lumineuses"): an iris on each eye, facing out of his face, its
+ * pupil and iris lit and its rim dark, so a gaze reads; a small glow over it, held in. Follows the head.
  */
 function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   if (!eyeGlow) {
@@ -1798,24 +1825,37 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     const g = cv.getContext('2d')!;
     const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
     grad.addColorStop(0, 'rgba(255,255,255,1)');
-    grad.addColorStop(0.18, 'rgba(255,255,255,0.9)');
-    grad.addColorStop(0.45, 'rgba(255,255,255,0.25)');
+    grad.addColorStop(0.18, 'rgba(255,255,255,0.6)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.12)');
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, S, S);
-    eyeGlow = new SpriteMaterial({ map: new CanvasTexture(cv), color: new Color(0.45, 2.2, 2.6), blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    eyeGlow = new SpriteMaterial({ map: new CanvasTexture(cv), color: new Color(0.2, 0.9, 1.1), blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.5, 1.5, 1.5), transparent: true, depthWrite: false, toneMapped: false });
   }
+  // in the model's space, so each iris faces out of his face (+Z), turned a little outwards
   const eyes = new Group();
   eyes.name = 'fx_yeux';
+  new Matrix4().copy(head.matrixWorld).invert().multiply(scene.matrixWorld).decompose(eyes.position, eyes.quaternion, eyes.scale);
+  const mid = (APOLLON_EYES[0][0] + APOLLON_EYES[1][0]) / 2;
   for (const [x, y, z] of APOLLON_EYES) {
+    const iris = new Mesh(new CircleGeometry(EYE.iris, 20), irisMaterial);
+    iris.position.set(x + EYE.dx + Math.sign(x - mid) * EYE.apart, y + EYE.up, z + EYE.out);
+    iris.rotation.y = Math.sign(x - mid) * EYE.turn;
+    iris.renderOrder = 2;
     const s = new Sprite(eyeGlow);
-    s.position.copy(intoBone(scene, head, x, y, z));
-    s.scale.setScalar(0.07 * toBone(scene, head));
-    s.renderOrder = 2;
-    eyes.add(s);
+    s.position.copy(iris.position).setZ(z + EYE.out * 2);
+    s.scale.setScalar(EYE.glow);
+    s.renderOrder = 3;
+    eyes.add(iris, s);
   }
   return eyes;
 }
+/**
+ * His irises' radius, where they sit on the eyes found (sideways, further apart, up, out of them; the found points
+ * sit low, close and to one side of his painted eyes), how far they turn out, and the glow's size over them, in the model's space.
+ */
+const EYE = { iris: 0.007, dx: -0.019, apart: 0.0015, up: 0.006, out: 0.003, turn: 0.25, glow: 0.03 };
 
 /** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
 const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
@@ -1902,14 +1942,14 @@ function apollonHalo(scene: Object3D, head: Object3D): Group {
 }
 
 /** Apollon's drawn marble (apollonSkin): veins per unit of his height (1.85), colours before APOLLON_MATTE.tone. */
-const MARBLE = { scale: 4.0, gold: 0.022, minPx: 2.6, glow: 1.0, white: [0.86, 0.91, 1.0], vein: [0.5, 0.56, 0.68], goldColour: [1.0, 0.7, 0.24] };
+const MARBLE = { scale: 4.0, gold: 0.022, minPx: 2.6, glow: 1.0, white: [0.8, 0.85, 0.94], vein: [0.5, 0.56, 0.68], goldColour: [1.0, 0.76, 0.2] };
 /**
  * His marble's matter (the user, 06/12: "ça rend toujours un peu basique, cela manque du grain. Peut-être est-ce le type
  * de matériau"): a fine crystalline grain on his stone (`grain`), polished stone catching the sun, more in some places
  * than others (`polish`: the god's toon drops all of the sun's sheen), the light going a little into it (`sss`), and
  * the engine's physical material with its clear coat and sheen (`physical`).
  */
-const MARBLE_LOOK = { grain: false, polish: false, sss: false, physical: false };
+const MARBLE_LOOK = { grain: false, polish: false, sss: false, physical: true };
 /** His head's gold (hair and laurel): within r of at, in his model's space. */
 const HAIR = { above: 1.64, crown: [0.06, 1.87, -0.05], gold: [0.62, 0.3, 0.07], glow: 0.25 };
 /**
