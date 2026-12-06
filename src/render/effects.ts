@@ -946,7 +946,9 @@ export class Effects {
       if (e.type === 'cadavre') this.flies(foot, tall, t, dt);
       // Nuée nauséabonde (the user 06/12: « déplacer sur la zone d'effet le brouillard verdâtre avec particules qui est
       // autour de la tête d'Osiris »): the same flies and sickly haze, spread over the whole zone it hurts in.
-      if (e.swarm > 0) this.swarms(e, foot, r, tall, t, dt, seed, BALANCE.abilities.nuee.radius ?? 3);
+      // It comes and goes little by little (the user 06/12, on run 2: « plus progressivement, pas d'un coup »): over
+      // some two seconds at each end.
+      if (e.swarm > 0) this.swarms(e, foot, r, tall, t, dt, seed, BALANCE.abilities.nuee.radius ?? 3, Math.min(1, (ticks(BALANCE.abilities.nuee.duration) - e.swarm) / (2.5 * TICK_RATE), e.swarm / (2.5 * TICK_RATE)));
       else if (putrid) this.swarms(e, foot, r, tall, t, dt, seed);
       if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
@@ -1475,11 +1477,11 @@ export class Effects {
    * dark see-through murk that makes it read as a mass from afar, and a faint sickly haze on the ground. Fewer flies on
    * low quality. Stateless: each dash's ends are hashed from the fly and the dash's number.
    */
-  private swarms(e: Entity, foot: Vector3, r: number, tall: number, t: number, dt: number, seed: number, nuee = 0): void {
+  private swarms(e: Entity, foot: Vector3, r: number, tall: number, t: number, dt: number, seed: number, nuee = 0, k = 1): void {
     const top = this.hand(e.id, 1, 0, 0, 0);
     const h = top ? Math.max(tall, top.y - foot.y) : tall;
     const q = Math.min(1, this.density + 0.2);
-    const n = Math.round((nuee ? 900 : e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
+    const n = Math.round(k * (nuee ? 900 : e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
     // Out to where it hurts (the user 06/12: « une étendue cohérente avec la surface des dégâts infligés »): the sim
     // reaches the bodies whose edge is within putride.radius of its own (sim/combat.ts pulse, edge to edge).
     const reach = r + (nuee || BALANCE.rules.upgrades.putride.radius);
@@ -1521,12 +1523,12 @@ export class Effects {
       const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
       this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6, dt, false);
     }
-    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, nuee ? 0.45 : 0.3, dt, false);
+    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, (nuee ? 0.45 : 0.3) * k, dt, false);
     // The Nuée's fog: greenish banks drifting slowly over the zone, knee to head high.
     for (let i = 0; i < (nuee ? Math.round(22 * q) : 0); i++) {
       const a = hash(i, 1, 11) * 6.2832 + t * 0.12 * (i % 2 ? 1 : -1);
       const d = reach * Math.sqrt(hash(i, 1, 12)) * 0.85;
-      this.hold(this.tex.smoke, i % 3 ? 0x56701e : 0x3a5210, new Vector3(foot.x + Math.cos(a) * d, foot.y + 0.3 + hash(i, 1, 13) * h * 0.7 + 0.08 * Math.sin(t * 0.7 + i), foot.z + Math.sin(a) * d), 2 + hash(i, 1, 14) * 1.4, 0.55, dt, false);
+      this.hold(this.tex.smoke, i % 3 ? 0x56701e : 0x3a5210, new Vector3(foot.x + Math.cos(a) * d, foot.y + 0.3 + hash(i, 1, 13) * h * 0.7 + 0.08 * Math.sin(t * 0.7 + i), foot.z + Math.sin(a) * d), 2 + hash(i, 1, 14) * 1.4, 0.55 * k * k, dt, false);
     }
   }
 
