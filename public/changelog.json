@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.9.239",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouvelle planète : le Sanctuaire sacré, temples en ruine, bassins d'eau noire, chutes d'eau, braseros et arbres noueux.",
+          "Le Grand Sanctuaire : une carte en 2 contre 2 et une en 3 contre 3, avec une pyramide à degrés modélisée.",
+          "Parties jusqu'à six joueurs (3 contre 3), en local comme en ligne, avec les IA."
+        ]
+      },
+      {
+        "title": "Dieux",
+        "lines": [
+          "Pose d'un bâtiment : cercle blanc qui reste sous le chantier et s'estompe pendant la construction.",
+          "Cercle de sélection en runes, avec une seconde rangée inverse au survol ; marques du curseur en runes.",
+          "Les lumières au sol empilées n'éblouissent plus."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Les traces de pas pointent dans le sens de la marche."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.238",
     "date": "2026-12-06",
     "sections": [
