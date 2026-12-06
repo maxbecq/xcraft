@@ -182,8 +182,9 @@ describe('export pour le jeu (format 3)', () => {
     expect(notes.join(' ')).toContain('symétrique');
   });
 
-  // The game's own maps, opened in the editor and exported again, give the same terrain (maps for six left out, as above).
-  for (const def of Object.values(MAPS).filter((m) => Math.max(...m.players) <= 4)) {
+  // The game's own maps, opened in the editor and exported again, give the same terrain, at every players count they
+  // take (3 v 3 and 4 v 4 too). Not the Grand Sanctuaire: its relief makes more shapes than a game file holds (below).
+  for (const def of Object.values(MAPS).filter((m) => m.id !== 'sanctuaire-six')) {
     it(`${def.id} : format 3 → éditeur → format 3 → mapcheck → même terrain`, () => {
       const players = Math.max(...def.players);
       const f = fromGameFile(def, def.biome, players);
@@ -194,8 +195,11 @@ describe('export pour le jeu (format 3)', () => {
       expect([...b.level]).toEqual([...a.level]);
       expect(b.ramp).toEqual(a.ramp);
       expect([...(b.chasm ?? new Uint8Array(a.level.length))]).toEqual([...(a.chasm ?? new Uint8Array(a.level.length))]);
-    });
+    }, 60_000);
   }
+  it('sanctuaire-six : l\'export dit pourquoi il échoue (relief trop morcelé), sans rien écrire', () => {
+    expect(() => toGameFile(fromGameFile(MAPS['sanctuaire-six']))).toThrow(/Relief trop morcelé pour le jeu : \d+ formes \(300 au plus\)/);
+  }, 60_000);
 });
 
 describe('format 2 : équipes', () => {
