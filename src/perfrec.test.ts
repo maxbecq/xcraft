@@ -59,3 +59,22 @@ it('measures nothing more once the game is over: the frames behind the end banne
   frame(1);
   expect(JSON.parse(rec.report())).toEqual(JSON.parse(atEnd));
 });
+
+it('records with the debug mode on, its one box (the user, 06/12), and from the tick of the box mid-game', () => {
+  vi.stubGlobal('location', { search: '' });
+  vi.stubGlobal('document', { addEventListener: () => {} });
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const renderer = { info: { programs: [], memory: { textures: 0, geometries: 0 }, render: { calls: 0, triangles: 0 }, reset: () => {} } } as unknown as WebGLRenderer;
+  expect(new PerfRecorder(renderer, {}).on).toBe(false);
+  expect(new PerfRecorder(renderer, {}, true).on).toBe(true);
+  const late = new PerfRecorder(renderer, {});
+  now = 61_000; // a minute in, the box is ticked
+  late.toggle(true);
+  expect(late.on).toBe(true);
+  now = 71_000;
+  vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600 });
+  vi.stubGlobal('devicePixelRatio', 1);
+  Object.assign(renderer, { getContext: () => ({ getExtension: () => null, getParameter: () => 'test', RENDERER: 0 }), domElement: { width: 1, height: 1 } });
+  expect(JSON.parse(late.report()).seconds).toBe(10);
+});

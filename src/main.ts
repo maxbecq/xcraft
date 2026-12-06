@@ -112,7 +112,7 @@ document.body.appendChild(renderer.domElement);
 const world = createMatch(factions, slots.map((s) => s.team), MAP, biome.id); // the map itself: a replay's own copy
 /** The end-of-game analysis being gathered (none on the title screen). */
 const recap = ATTRACT ? null : new Recorder(world);
-/** `?perf=rec` or the Options box: frame-by-frame telemetry of this game, to send at the end. */
+/** `?perf=rec` or the debug mode (the Options box): frame-by-frame telemetry of this game, to save at the end. */
 const rec = new PerfRecorder(renderer, {
   version: typeof __VERSION__ === 'string' ? __VERSION__ : 'dev',
   mode: ATTRACT ? 'titre' : REPLAY ? 'replay' : NET_ROLE ? 'en-ligne' : SANDBOX ? 'bac-a-sable' : SPECTATE ? 'spectateur' : 'solo',
@@ -120,7 +120,7 @@ const rec = new PerfRecorder(renderer, {
   factions,
   quality: QUALITY_LEVEL,
   touch: TOUCH,
-});
+}, perf.on);
 registerWorker();
 // Title screen: a still scene, not a running match (no simulation, no AI, so no fights and no sound).
 if (ATTRACT) stageAttract(world);
@@ -610,7 +610,7 @@ document.addEventListener('click', (e) => {
     if (!helpText.hidden) pauseOptions.hidden = true;
   } else if (p === 'options') {
     // Built on opening, so the fields show the values in force.
-    if (pauseOptions.hidden) pauseOptions.innerHTML = sandboxFields(world) + controlFields(true) + perf.field(rec.field());
+    if (pauseOptions.hidden) pauseOptions.innerHTML = sandboxFields(world) + controlFields(true) + perf.field();
     pauseOptions.hidden = !pauseOptions.hidden;
     if (!pauseOptions.hidden) helpText.hidden = true;
   }
@@ -798,7 +798,7 @@ if (!ATTRACT) {
   document.body.classList.add('attract');
   // Shaders compiled in the background (parallel compile where the browser has it) rather than in one long first frame.
   ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
-  initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField: () => rec.field() });
+  initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange });
   const friend = readRoom(params.get('ami') ?? '');
   const group = readRoom(params.get('groupe') ?? '');
   if (group) showGroup(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), group, params.has('hote'), readPrint(location.search));
@@ -885,10 +885,8 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
     return true;
   }
   if (field.dataset.k === 'debug') {
+    // One box (the user, 06/12): the readout, and the game's measures with their button in the pause menu and on the end banner.
     perf.toggle((field as HTMLInputElement).checked);
-    return true;
-  }
-  if (field.dataset.k === 'perfrec') {
     rec.toggle((field as HTMLInputElement).checked);
     showRecButtons();
     return true;
