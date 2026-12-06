@@ -1245,7 +1245,7 @@ export class Effects {
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
       // Odin's war aura and Athéna's protection (the user 06/12, on their mock-up A: « davantage approprié », « pas de
       // cercle. Les icônes suffisent »): no ring at their reach; a small sign of light on the ground at the feet of
-      // each unit they cover, a gold rune for the war aura, a blue shield for the protection.
+      // each unit they cover, a gold sword for the war aura, a blue shield for the protection.
       if (aura) {
         const under = (gods: Entity[], reach: number[]) => gods.some((g) => g.owner === e.owner && Math.hypot(g.x - e.x, g.y - e.y) <= reach[g.lvl - 1] * FP);
         const [war, guard] = [under(odins, U.auraguerre.radius), under(athenas, U.auraprotection.radius)];

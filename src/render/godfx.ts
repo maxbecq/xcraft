@@ -95,13 +95,14 @@ void main() {
     gl_FragColor = vec4(uColor, clamp(max(crack, hole) * uK, 0.0, 1.0));
     return;
   } else if (uKind == 7) {
-    // A small sign of light at a unit's feet: a rune (uP 0, Odin's war) or a shield (uP 1, Athéna's guard).
+    // A small sign of light at a unit's feet: a sword (uP 0, Odin's war) or a shield (uP 1, Athéna's guard).
     float g;
     if (uP < 0.5) {
-      vec2 q = vec2(abs(p.x), p.y);
-      vec2 A = vec2(0.0, 0.62), B = vec2(0.42, 0.2);
-      float h = clamp(dot(q - A, B - A) / dot(B - A, B - A), 0.0, 1.0);
-      g = max(step(abs(p.x), 0.07) * step(abs(p.y), 0.62), step(length(q - A - (B - A) * h), 0.07));
+      // A sword, point up: a blade narrowing to its point, a cross-guard, a grip and a round pommel.
+      float blade = step(abs(p.x), 0.085 * min(1.0, (0.78 - p.y) / 0.22)) * step(-0.28, p.y) * step(p.y, 0.78);
+      float guard = step(abs(p.x), 0.3) * step(abs(p.y + 0.3), 0.055);
+      float grip = step(abs(p.x), 0.05) * step(-0.62, p.y) * step(p.y, -0.3);
+      g = max(max(blade, guard), max(grip, step(length(p - vec2(0.0, -0.68)), 0.09)));
     } else {
       float w = p.y > 0.0 ? 0.5 : 0.5 * sqrt(max(0.0, 1.0 - pow(p.y / 0.68, 2.0)));
       float w2 = p.y > 0.0 ? 0.38 : 0.38 * sqrt(max(0.0, 1.0 - pow(p.y / 0.54, 2.0)));
