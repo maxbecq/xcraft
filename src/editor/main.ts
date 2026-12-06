@@ -19,7 +19,7 @@ import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
 import { Decor } from '../render/decor';
 import { addDeposits } from '../render/deposits';
-import { loadModels, MINERAL_VARIANTS } from '../render/models';
+import { loadModels, MINERAL_VARIANTS, TEAM_COLORS } from '../render/models';
 import { EntityRenderer, WEAPON_MODELS } from '../render/units';
 import { Space } from '../render/space';
 import { DEFS, FACTIONS, LOOKS } from '../data';
@@ -27,7 +27,7 @@ import { checkMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
 import { DECOR, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
 import { previewWorld } from './world';
-import { act, changed, ed, REGION_COLORS, seatColor, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
+import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
 import { buildShell, type Shell } from './shell';
 
 Cache.enabled = true; // the doodads file, read again at each rebuild
@@ -295,8 +295,8 @@ function rebuildThings(full: boolean): void {
   if (!shown.has('starts')) {
     const num = startNumbers(f);
     f.players.forEach((p, i) => {
-      layer.add(square(p.start[0], p.start[1], 4, 4, markMat(seatColor(i), i === ed.seat ? 0.45 : 0.25)));
-      const s = badge(String(num[i]), seatColor(i), i === ed.seat);
+      layer.add(square(p.start[0], p.start[1], 4, 4, markMat(TEAM_COLORS[i], i === ed.seat ? 0.45 : 0.25)));
+      const s = badge(String(num[i]), TEAM_COLORS[i], i === ed.seat);
       s.position.set(p.start[0] + 2, heightAt(map, p.start[0] + 2, p.start[1] + 2) + 5, p.start[1] + 2);
       layer.add(s);
     });
@@ -464,13 +464,13 @@ function drawTop(): void {
       g.strokeRect(x + 0.5, y + 0.5, 3, 3);
     }
     f.players.forEach((p, i) => {
-      g.fillStyle = hex(seatColor(i));
+      g.fillStyle = hex(TEAM_COLORS[i]);
       g.fillRect(p.start[0], p.start[1], 4, 4);
     });
   }
   if (!ed.hidden.has('units')) {
     for (const u of f.units) {
-      g.fillStyle = u.owner < 0 ? '#ddd' : hex(seatColor(u.owner));
+      g.fillStyle = u.owner < 0 ? '#ddd' : hex(TEAM_COLORS[u.owner]);
       g.fillRect(u.at[0], u.at[1], 2, 2);
     }
   }

@@ -2,13 +2,14 @@
  * The docked panels' insides: palette, players, minimap, properties of the selection, layers. Each reads the shared
  * state (state.ts) and draws itself again when it changes.
  */
+import { TEAM_COLORS } from '../render/models';
 import { Pane } from 'tweakpane';
 import type { Dir } from '../map';
 import { BIOMES } from '../render/biome';
 import { DEFS, type Faction, HQ_MINERAL_GAP, START } from '../data';
 import { PLANETS } from '../mapcheck';
 import { DECOR, MAX_PLAYERS, mineralSites, partsOf, RACES, SITE_MINERALS, symmetricStart, type Symmetry } from './format2';
-import { act, changed, ed, iconOf, LAYERS, onChanged, seatColor, startNumbers, type Tool, triggersOf } from './state';
+import { act, changed, ed, iconOf, LAYERS, onChanged, startNumbers, type Tool, triggersOf } from './state';
 import { NAME, renameRegion, RESERVED } from '../sim/triggers';
 import { teamsWindow, techTree } from './windows';
 
@@ -231,7 +232,7 @@ export function playersPanel(): HTMLElement {
     const num = startNumbers(f);
     body.replaceChildren(...f.players.map((p, i) => {
       const tr = h(`<tr class="${i === ed.seat ? 'on' : ''}">
-        <td><i class="swatch" style="background:${hex(seatColor(i))}"></i></td><td>Joueur ${i + 1}</td>
+        <td><i class="swatch" style="background:${hex(TEAM_COLORS[i])}"></i></td><td>Joueur ${i + 1}</td>
         <td><select class="race"><option value="">Au choix</option>${RACES.map((r) => `<option value="${r}"${r === p.race ? ' selected' : ''}>${RACE_NAMES[r]}</option>`).join('')}</select>${p.race ? ' <span class="lock" title="Race imposée par la carte">🔒</span>' : ''}</td>
         <td><input class="mi" type="number" min="0" max="100000" step="50" value="${p.minerals}"></td>
         <td><input class="en" type="number" min="0" max="100000" step="50" value="${p.energy}"></td>

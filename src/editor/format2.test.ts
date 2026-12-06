@@ -5,6 +5,7 @@ import { addMap, buildMap, CORNERS, type MapFile, MAPS, placeOf, removeMap, turn
 import { createMatch } from '../sim/setup';
 import { blankMap, DECOR, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
 import { TEST_THUMB } from '../testthumb';
+import { TEAM_COLORS } from '../access';
 
 /** The export as the editor makes it: the game file, its picture drawn in (a stand-in here: no canvas in the tests). */
 const exported = (f: MapFile2) => {
@@ -277,6 +278,15 @@ describe('format 2 : 3 contre 3 et 4 contre 4', () => {
     // Round trip: the same starts, seat by seat.
     expect(fromGameFile(four).players.map((p) => p.start.join())).toEqual(corners.players.map((p) => p.start.join()));
     expect(toGameMap(corners).sites!.filter((s) => s.start).map((s) => [s.turn, s.k])).toEqual(corners.players.map((_, i) => [seatPlace('rot90', i).turn, seatPlace('rot90', i).k]));
+  });
+
+  it('montre huit joueurs dans l\'aperçu, chacun sur son départ, chacun d\'une couleur', () => {
+    const f = team(8, 'rot180', [[8, 8], [8, 24], [24, 8], [24, 24]]);
+    const { world: w } = previewWorld(f, toGameMap(f));
+    expect(w.players).toHaveLength(8);
+    const hq = (p: number) => [...w.entities.values()].find((e) => e.owner === p && e.def.kind === 'building');
+    for (let p = 0; p < 8; p++) expect(hq(p), `joueur ${p + 1}`).toBeDefined();
+    expect(new Set(TEAM_COLORS).size).toBeGreaterThanOrEqual(8);
   });
 
   it('prend 8 joueurs et des équipes de 0 à 7 dans un fichier de l\'éditeur, pas 9', () => {

@@ -2,9 +2,10 @@
  * The editor's windows: rare or complex settings, out of the main screen (tech tree, keyboard help; teams and the
  * triggers come with later batches). Each is a modal <dialog>: OK applies, Annuler leaves the file as it was.
  */
+import { TEAM_COLORS } from '../render/models';
 import { DEFS, type Faction } from '../data';
 import { gameCounts, gameSeats, MAX_PLAYERS, RACES } from './format2';
-import { act, ed, iconOf, seatColor } from './state';
+import { act, ed, iconOf } from './state';
 
 const h = (html: string) => {
   const t = document.createElement('template');
@@ -54,7 +55,7 @@ export function techTree(start: number): void {
     const p = f.players[who];
     if (p.race) race = p.race;
     body.querySelector('.who')!.replaceChildren(...f.players.map((q, i) => {
-      const row = h(`<button class="${i === who ? 'on' : ''}"><i class="swatch" style="background:${hex(seatColor(i))}"></i>Joueur ${i + 1}<small>${q.race ? RACE_NAMES[q.race] : 'au choix'} · ${forbid[i].size}</small></button>`);
+      const row = h(`<button class="${i === who ? 'on' : ''}"><i class="swatch" style="background:${hex(TEAM_COLORS[i])}"></i>Joueur ${i + 1}<small>${q.race ? RACE_NAMES[q.race] : 'au choix'} · ${forbid[i].size}</small></button>`);
       row.onclick = () => {
         who = i;
         draw();
@@ -165,7 +166,7 @@ export function teamsWindow(): void {
       const box = h(`<div class="team"><div class="h">Équipe ${t + 1}</div></div>`);
       f.players.forEach((p, i) => {
         if (pick[i] !== t) return;
-        const row = h(`<div class="m"><i class="swatch" style="background:${hex(seatColor(i))}"></i>Joueur ${i + 1} · ${p.race ? RACE_NAMES[p.race] : 'au choix'}<select>${Array.from({ length: Math.max(2, n) }, (_, k) => `<option value="${k}"${k === t ? ' selected' : ''}>Équipe ${k + 1}</option>`).join('')}</select></div>`);
+        const row = h(`<div class="m"><i class="swatch" style="background:${hex(TEAM_COLORS[i])}"></i>Joueur ${i + 1} · ${p.race ? RACE_NAMES[p.race] : 'au choix'}<select>${Array.from({ length: Math.max(2, n) }, (_, k) => `<option value="${k}"${k === t ? ' selected' : ''}>Équipe ${k + 1}</option>`).join('')}</select></div>`);
         row.querySelector('select')!.onchange = (e) => {
           pick[i] = Number((e.target as HTMLSelectElement).value);
           draw();
