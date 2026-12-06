@@ -6,12 +6,14 @@ Here the mark is settled on the mesh first: each vertex takes the mark of its ne
 passes a crease, which drops the slivers and brings the edge to the fold where cloth meets body. Then the texture
 follows the mark: the cloth all blue, the body with no blue, and the mixed texels along the edge (the fringe) redrawn
 from the clean ones next to them. Runs first, on the game's model, before thorrobe.py.
-Usage: Blender -b --factory-startup -P thorcape.py -- in.glb out.glb [--lambda=0.1] [--pad=10] [--slope=2] [--edge=0.6]"""
+Usage: Blender -b --factory-startup -P thorcape.py -- in.glb out.glb [--lambda=0.1] [--pad=10] [--edge=0.6] [--thick=0.012] [--smooth=30] [--free=12] [--zfree=2.2]"""
 import sys, math, bpy, bmesh, numpy as np
 from mathutils import kdtree
 args = sys.argv[sys.argv.index("--") + 1:]; src, dst = args[:2]
 opt = lambda k, d: next((float(a.split("=", 1)[1]) for a in args if a.startswith(f"--{k}=")), d)
-LAMBDA, PAD, SLOPE = opt("lambda", 0.1), int(opt("pad", 10)), opt("slope", 2)
+LAMBDA, PAD = opt("lambda", 0.1), int(opt("pad", 10))
+THICK, SMOOTH = opt("thick", 0.012), int(opt("smooth", 30))
+FREE, ZFREE = int(opt("free", 12)), opt("zfree", 2.2)
 EDGE = opt("edge", 0.6)  # over 0.5 the cloth yields to the body where the two are in doubt
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -38,10 +40,64 @@ for _ in range(80):
     s = num / den
 for _ in range(12):  # then evened out with no regard for creases, or the edge keeps the mesh's corners
     num = s.copy(); den = np.ones(len(s)); np.add.at(num, ea, s[eb]); np.add.at(num, eb, s[ea]); np.add.at(den, ea, 1); np.add.at(den, eb, 1); s = num / den
-# not 0 or 1 at each vertex: the edge would follow the triangles in teeth. A slope across it, so that it cuts through them
-new = np.clip(0.5 + (s[to] - EDGE) * SLOPE, 0, 1).astype(np.float32)
-print("cape vertices %d -> %d (%d taken off, %d added)" % (old.sum(), (new > 0.5).sum(), ((old > 0.5) & (new < 0.5)).sum(), ((old < 0.5) & (new > 0.5)).sum()))
-me.attributes["_CAPE"].data.foreach_set("value", new); bm.free()
+# --- the cloth's own free edge at the shoulders and the collar: an open edge of the mesh, torn in teeth (what read as
+# "bords déchiquetés" against the arm, more than the colour's edge). Evened out along itself; the hem is left as it hangs.
+bm.verts.index_update(); fr = {}
+for e in bm.edges:
+    a, b = e.verts
+    if e.is_boundary and min(s[a.index], s[b.index]) > 0.3 and min(a.co.z, b.co.z) > ZFREE: fr.setdefault(a, []).append(b); fr.setdefault(b, []).append(a)
+p0 = {v: v.co.copy() for v in fr}
+for _ in range(FREE):
+    pos = {v: v.co.copy() for v in fr}
+    for v, n in fr.items():
+        if len(n) == 2: v.co = pos[v] * 0.5 + (pos[n[0]] + pos[n[1]]) * 0.25
+mv = np.zeros((len(bm.verts), 3))
+for v in fr: mv[v.index] = v.co - p0[v]
+co = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", co); me.vertices.foreach_set("co", (co.reshape(-1, 3) + mv[to]).ravel()); me.update()
+print("free edge: %d points evened, the furthest moved %.3f" % (len(fr), np.abs(mv).max()))
+sv = s[to] - EDGE; bm.free()
+# --- the mesh cut along that edge (07/12, the user: "Oui, sépare"): cloth and body were one skin, so the edge of the
+# colour ran through the triangles in teeth. Each edge the line crosses gets a point on it, each face is split along it,
+# the line is evened out, and the cloth's side is lifted off the body by its thickness with a lip down to it.
+bm = bmesh.new(); bm.from_mesh(me); L_ = bm.verts.layers.float.new("s"); B_ = bm.verts.layers.int.new("b"); uvl = bm.loops.layers.uv.active
+for v, x in zip(bm.verts, sv): v[L_] = x
+for e in [e for e in bm.edges if e.verts[0][L_] * e.verts[1][L_] < 0]:
+    a, b = e.verts; _, nv = bmesh.utils.edge_split(e, a, a[L_] / (a[L_] - b[L_])); nv[L_] = 0; nv[B_] = 1
+for f in list(bm.faces):
+    iv = [v for v in f.verts if v[B_]]
+    if len(iv) == 2 and not any(set(e.verts) == set(iv) for e in f.edges): bmesh.utils.face_split(f, iv[0], iv[1])
+bm.faces.ensure_lookup_table(); bm.edges.ensure_lookup_table()
+iscape = lambda f: sum(v[L_] for v in f.verts) > 0
+border = [e for e in bm.edges if len(e.link_faces) == 2 and iscape(e.link_faces[0]) != iscape(e.link_faces[1])]
+for e in border:
+    for v in e.verts: v[B_] = 2  # on the line itself, between the two sides
+nb = {}
+for e in border:
+    a, b = e.verts; nb.setdefault(a, []).append(b); nb.setdefault(b, []).append(a)
+for _ in range(SMOOTH):
+    pos = {v: v.co.copy() for v in nb}
+    for v, n in nb.items():
+        if len(n) == 2: v.co = pos[v] * 0.5 + (pos[n[0]] + pos[n[1]]) * 0.25
+bmesh.ops.split_edges(bm, edges=border); bm.normal_update(); bm.verts.ensure_lookup_table()
+C_ = bm.verts.layers.float["_CAPE"]
+for v in bm.verts: v[C_] = 1.0 if v.link_faces and all(iscape(f) for f in v.link_faces) else 0.0
+key = lambda v: tuple(round(c, 5) for c in v.co)
+under = {key(v): v for v in bm.verts if v[B_] == 2 and v[C_] < 0.5}
+lips = 0
+for e in [e for e in bm.edges if e.is_boundary and e.verts[0][B_] == 2 and e.verts[1][B_] == 2 and iscape(e.link_faces[0])]:
+    e.tag = True
+edges = [e for e in bm.edges if e.tag]; lift = {}
+for e in edges:
+    for v in e.verts: lift.setdefault(v, (under.get(key(v)), v.co + v.normal * THICK))
+for e in edges:
+    a, b = e.verts; ua, ub = lift[a][0], lift[b][0]; lp = next(l for l in e.link_faces[0].loops if l.vert is a)[uvl].uv.copy()
+    if ua is None or ub is None or len({a, b, ua, ub}) < 4: continue  # the line's ends, where the two sides still share a point
+    f = bm.faces.new((a, b, ub, ua)); lips += 1
+    for l in f.loops: l[uvl].uv = lp  # one texel of the cloth: the lip is its thickness
+for v, (u_, co) in lift.items():
+    if u_ is not None and u_ is not v: v.co = co
+print("cut: %d edges on the line, %d lip faces, cloth lifted %.3f" % (len(border), lips, THICK))
+bm.normal_update(); bm.to_mesh(me); bm.free(); me.update()
 
 # --- per texel: on the body's skin or not, on the cloth or not
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 4; sc.cycles.device = 'CPU'
