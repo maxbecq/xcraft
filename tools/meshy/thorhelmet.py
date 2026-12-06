@@ -103,9 +103,6 @@ HP = {"ROOTS": [[-0.018, 0.224, 3.67], [0.0312, 0.3055, 3.5414]], "POLAR": [[0.8
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
 hb = bmesh.new()
-# which faces are details, for the bake (steel_finish): 1 the ribs' and boss's dark gunmetal, 0.5 a bright rivet
-# (made before any face: a layer added later loses the faces already held)
-SFL = hb.faces.layers.float.new("sf")
 gold, black = [], []
 AXE = 0.105
 OR = 0
@@ -370,70 +367,6 @@ for sd in (-1, 1):
         T.append(R[k // 2] + Vector((sd * math.cos(rise) * math.cos(sw), math.cos(rise) * math.sin(sw), math.sin(rise))) * ln)
     for k in range(len(T)):
         lancet(R[k // 2], T[k], None, HP["HW"][k], HP["TH"], sd * HP["TW"], HP["WP"])
-# --- science-fiction details (06/12, the user: "détails science fiction plus marqués sur le casque", after his
-# reference 1): built in relief rather than painted, since the helmet's square of texture is some 230 texels wide and
-# the light on facets reads further than a line in it: a round boss over each ear with a black lens, as on the
-# reference; raised ribs, two down the dome either side of its middle and one round the back above the rim, edging
-# its panels; a row of rivets along the rim. On by default; SF=0 in the environment leaves them out.
-import os
-SF = os.environ.get("SF", "1") != "0"
-def _mark(faces, v):
-    for f in faces: f[SFL] = v
-def _hit(o, d):
-    loc, nrm, _, _ = _dome.ray_cast(Vector(o), Vector(d).normalized())
-    if loc is None: return None
-    return loc, (nrm if nrm.dot(Vector(d)) < 0 else -nrm).normalized()
-def _ring(c, n, r, k=16):
-    a = n.orthogonal().normalized(); b = n.cross(a)
-    return [hb.verts.new(c + (a * math.cos(2 * math.pi * i / k) + b * math.sin(2 * math.pi * i / k)) * r) for i in range(k)]
-def _band(r0, r1, to):
-    for i in range(len(r0)):
-        to.append(hb.faces.new((r0[i], r0[(i + 1) % len(r0)], r1[(i + 1) % len(r1)], r1[i])))
-def ear_disc(c, n, r=0.058):
-    base = _ring(c - n * 0.004, n, r); top = _ring(c + n * 0.024, n, r)
-    lip = _ring(c + n * 0.03, n, r * 0.82); well = _ring(c + n * 0.03, n, r * 0.62)
-    floor = _ring(c + n * 0.016, n, r * 0.58)
-    n0 = len(gold)
-    _band(base, top, gold); _band(top, lip, gold); _band(lip, well, gold); _band(well, floor, gold)
-    _mark(gold[n0:], 1.0)
-    lens = hb.verts.new(c + n * 0.024)  # a shallow dome of black glass in the well
-    for i in range(len(floor)): black.append(hb.faces.new((floor[i], floor[(i + 1) % len(floor)], lens)))
-    for i in range(0, 16, 4):  # four rivets round its rim
-        a = n.orthogonal().normalized(); b = n.cross(a); t = 2 * math.pi * (i + 2) / 16
-        rivet(c + n * 0.027 + (a * math.cos(t) + b * math.sin(t)) * r * 0.91, n, 0.007)
-def rivet(c, n, r=0.008):
-    ring = _ring(c - n * 0.002, n, r, 6); top = hb.verts.new(c + n * r * 0.9)
-    n0 = len(gold)
-    for i in range(6): gold.append(hb.faces.new((ring[i], ring[(i + 1) % 6], top)))
-    _mark(gold[n0:], 0.5)
-def rib(points, w=0.011, h=0.012):
-    rows = []; n0 = len(gold)
-    for i, (p, n) in enumerate(points):
-        h_ = h * (0.25 + 0.75 * max(0.0, math.sin(math.pi * i / (len(points) - 1))) ** 0.4)  # easing into the shell at both ends
-        t = (points[min(i + 1, len(points) - 1)][0] - points[max(i - 1, 0)][0]).normalized(); sd = n.cross(t).normalized()
-        rows.append([hb.verts.new(p - sd * w - n * 0.003), hb.verts.new(p - sd * w * 0.45 + n * h_),
-                     hb.verts.new(p + sd * w * 0.45 + n * h_), hb.verts.new(p + sd * w + n * 0.003)])
-    for a, b in zip(rows, rows[1:]):
-        for j in range(3): gold.append(hb.faces.new((a[j], b[j], b[j + 1], a[j + 1])))
-    for e in (rows[0], rows[-1]): gold.append(hb.faces.new(e if e is rows[-1] else e[::-1]))
-    _mark(gold[n0:], 1.0)
-if SF:
-    for sd in (-1, 1):
-        e = _hit((CX + sd, 0.225, 3.53), (-sd, 0, 0))
-        if e: ear_disc(e[0], e[1])
-        # the dome's ribs, from over the brow to the nape, seen from above 0.045 either side of its middle
-        pts = [_hit((CX + sd * 0.045, y, 4.3), (0, 0, -1)) for y in np.linspace(0.07, 0.44, 30)]
-        pts = [q for q in pts if q and q[0].z > 3.48]
-        if len(pts) > 2: rib(pts, 0.016, 0.02)
-        # round the back above the rim, from behind the ear to the nape's middle
-        pts = [_hit((CX + sd * math.cos(a), 0.2 + math.sin(a), 3.47), (-sd * math.cos(a), -math.sin(a), 0))
-               for a in np.linspace(0.3, 1.5, 24)]
-        pts = [q for q in pts if q]
-        if len(pts) > 2: rib(pts, 0.013, 0.016)
-        # rivets down the rim's front, by the cheek
-        for y in (0.04, 0.11, 0.18):
-            q = _hit((CX + sd, y, 3.31), (-sd, 0, 0))
-            if q: rivet(q[0], q[1], 0.011)
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.faces.index_update()
 
@@ -521,10 +454,6 @@ def steel_finish(ob, black_idx, name):
         ti = node("ShaderNodeTexImage", projection='BOX', projection_blend=0.2)
         ti.image = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), P["img"]))
         L.new(mp.outputs[0], ti.inputs[0]); c = ti.outputs[0]
-    if "sf" in ob.data.attributes:  # the science-fiction details: gunmetal ribs and boss, bright rivets
-        fac = node("ShaderNodeAttribute", attribute_name="sf").outputs["Fac"]
-        c = mix(c, (0.1, 0.11, 0.13), math_('MULTIPLY', math_('GREATER_THAN', fac, 0.75), 0.85))
-        c = mix(c, (0.92, 0.94, 0.97), math_('SUBTRACT', math_('GREATER_THAN', fac, 0.25), math_('GREATER_THAN', fac, 0.75)))
     c = mix(c, (0.88, 0.9, 0.93), math_('MULTIPLY', edge, P["edge"]))
     c = mix(c, (0.85, 0.87, 0.9), math_('MULTIPLY', scr, P["scratch"]))
     c = mix(c, (0.12, 0.12, 0.13), math_('MULTIPLY', grime, P["grime"]))
@@ -570,7 +499,6 @@ helm = bpy.data.objects.new("casque", helm_me); bpy.context.scene.collection.obj
 helm_me.materials.append(me.materials[0])
 print("helmet faces", len(helm_me.polygons))
 if METAL: steel_finish(helm, bi, METAL)
-if "sf" in helm_me.attributes: helm_me.attributes.remove(helm_me.attributes["sf"])  # the bake's alone, not exported
 
 bpy.ops.object.select_all(action="DESELECT")
 helm.select_set(True); body.select_set(True); bpy.context.view_layer.objects.active = body
