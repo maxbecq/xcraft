@@ -1635,10 +1635,11 @@ const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefine
 export let serpentShape: BufferGeometry | undefined;
 export let serpentMap: Texture | undefined;
 
-export async function loadModels(types: string[], onProgress?: (done: number, total: number) => void): Promise<void> {
+/** `onProgress`: as each type's model arrives, how many are in, of how many, and which that one is. */
+export async function loadModels(types: string[], onProgress?: (done: number, total: number, type: string) => void): Promise<void> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // Meshy models are meshopt-compressed
   let done = 0;
-  const count = <T,>(p: Promise<T>, total: number) => p.finally(() => onProgress?.(++done, total));
+  const count = <T,>(p: Promise<T>, total: number, type: string) => p.finally(() => onProgress?.(++done, total, type));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
   const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
@@ -1851,7 +1852,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       } catch {
         // keep the placeholder
       }
-    })(), todo.length)),
+    })(), todo.length, type)),
   );
 }
 

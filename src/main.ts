@@ -668,13 +668,20 @@ const shown = ATTRACT
   : Object.keys(DEFS).filter((t) => DEFS[t].kind !== 'upgrade' && (!('faction' in DEFS[t]) || factions.includes(DEFS[t].faction)));
 /** Bumped as files arrive: a loading that stops moving for STALL_MS is given up. */
 let stirred = 0;
+/** Debug mode: said under the loading bar once `p` is in (perf.ts loading). */
+const told = <T,>(what: string, p: T): T => {
+  void Promise.resolve(p).then(() => perf.loading(`${what} : chargé`), () => {});
+  return p;
+};
+perf.loading('Modèles, décor');
 const loaded = Promise.all([
-  loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total) => {
+  loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
     stirred++;
     loading?.style.setProperty('--p', String(0.9 * (done / total)));
+    perf.loading(`Modèle ${done}/${total} : ${type}`);
   }),
-  decor.load(scene, (m) => fogMaterial(m, fog, map)),
-  painted?.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`))),
+  told(`Décor (${biome.id})`, decor.load(scene, (m) => fogMaterial(m, fog, map))),
+  painted && told('Ville de nuit', painted.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`)))),
 ]);
 void loaded.finally(doneHd).catch(() => {}); // the HD transcoder is not needed once everything is in
 const STALL_MS = 30_000;
@@ -757,7 +764,9 @@ if (!ATTRACT) {
     deadline = performance.now() + limit;
     return warmed((async () => {
       await new Promise((r) => setTimeout(r)); // the timer armed first: what follows runs inside the wait
+      perf.loading('Pavage des Humains');
       if (factions.includes('humains') && !late()) paving.warm();
+      perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(portraits, late);
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: power.samples(), stop: late, stopped, ghosts: !SPECTATE }, portraits).then(rehearse);
@@ -769,7 +778,7 @@ if (!ATTRACT) {
   countTitle();
   document.body.classList.add('attract');
   // Shaders compiled in the background (parallel compile where the browser has it) rather than in one long first frame.
-  ready.then(() => renderer.compileAsync(scene, rig.camera)).catch(() => {}).then(start);
+  ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
   initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField: () => rec.field() });
   const friend = readRoom(params.get('ami') ?? '');
   const group = readRoom(params.get('groupe') ?? '');
@@ -891,6 +900,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
 }
 
 function start(): void {
+  perf.loading(ATTRACT ? 'Polices du menu, premières images' : 'Premières images');
   clock.getDelta();
   showRecButtons();
   if (ATTRACT) updateFog(); // the simulation never runs to do it
