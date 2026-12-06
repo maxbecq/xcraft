@@ -882,7 +882,10 @@ export class Effects {
       if (e.fuse > 0 && chance(30)) this.spawn(this.tex.glow, 0xffd060, foot.clone().setY(foot.y + tall), rnd(1.5).setY(1.5), 0.3, 0.1, 0.02, 1, 6, true);
       // Cadavre réanimé: black flies round its head.
       if (e.type === 'cadavre') this.flies(foot, tall, t, dt);
-      if (putrid) this.swarms(e, foot, r, tall, t, dt, seed);
+      // Nuée nauséabonde (the user 06/12: « déplacer sur la zone d'effet le brouillard verdâtre avec particules qui est
+      // autour de la tête d'Osiris »): the same flies and sickly haze, spread over the whole zone it hurts in.
+      if (e.swarm > 0) this.swarms(e, foot, r, tall, t, dt, seed, BALANCE.abilities.nuee.radius ?? 3);
+      else if (putrid) this.swarms(e, foot, r, tall, t, dt, seed);
       if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
     this.rocks.count = rocks;
@@ -1224,20 +1227,6 @@ export class Effects {
       if (e.charm > 0) this.groundFx.put(e, 'vortex', foot.clone().setY(foot.y + tall * 0.45), r * 2 + 1.5, 0xe0a8ff, 0, Math.min(1, e.charm / TICK_RATE), 0.3);
       // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.
       if (e.camo > 0 && e.type !== 'belluaire' && chance(6)) this.spawn(this.tex.smoke, 0xf4f8ff, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.5, 0.15), new Vector3(0.1, 0.1, 0), 1.6, 0.3, 0.6, 0.55, 0, false);
-      // Nuée nauséabonde: a swarm of locusts circling round Osiris, a sickly green miasme over its reach.
-      if (e.swarm > 0) {
-        const R = BALANCE.abilities.nuee.radius;
-        for (let i = 0; i < 60; i++) {
-          const a = t * (1.5 + (i % 5) * 0.3) + i * 1.7;
-          const d = R * (0.4 + ((i * 0.37) % 0.6));
-          this.hold(this.tex.glow, 0x000000, foot.clone().add(new Vector3(Math.cos(a) * d, 0.6 + 0.4 * Math.sin(t * 3 + i), Math.sin(a) * d)), 0.2, 1, dt, false);
-        }
-        for (let n = 0; n < 3; n++) if (chance(12)) {
-          const a = Math.random() * 6.28;
-          const d = Math.sqrt(Math.random()) * R;
-          this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0x3a5a10 : 0x5a7a1a, foot.clone().add(new Vector3(Math.cos(a) * d, 0.2, Math.sin(a) * d)), new Vector3(0, 0.25, 0), 2.2, 1, 2, 0.85, 0, false);
-        }
-      }
       // Forme de statue: stone dust falling off the petrified Sphinx.
       if (e.statue > 0 && chance(10)) this.spawn(this.tex.smoke, 0x8a8478, onBody(Math.random() * 6.28, 0.7, -0.05), new Vector3(0, 0, 0), 1, 0.2, 0.35, 0.8, 3, false);
       if (e.pace > 0 && e.paceMove < 100) {
@@ -1358,14 +1347,14 @@ export class Effects {
    * dark see-through murk that makes it read as a mass from afar, and a faint sickly haze on the ground. Fewer flies on
    * low quality. Stateless: each dash's ends are hashed from the fly and the dash's number.
    */
-  private swarms(e: Entity, foot: Vector3, r: number, tall: number, t: number, dt: number, seed: number): void {
+  private swarms(e: Entity, foot: Vector3, r: number, tall: number, t: number, dt: number, seed: number, nuee = 0): void {
     const top = this.hand(e.id, 1, 0, 0, 0);
     const h = top ? Math.max(tall, top.y - foot.y) : tall;
     const q = Math.min(1, this.density + 0.2);
-    const n = Math.round((e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
+    const n = Math.round((nuee ? 900 : e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
     // Out to where it hurts (the user 06/12: « une étendue cohérente avec la surface des dégâts infligés »): the sim
     // reaches the bodies whose edge is within putride.radius of its own (sim/combat.ts pulse, edge to edge).
-    const reach = r + BALANCE.rules.upgrades.putride.radius;
+    const reach = r + (nuee || BALANCE.rules.upgrades.putride.radius);
     const hash = (a: number, b: number, c: number) => {
       const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + seed) * 43758.5453;
       return x - Math.floor(x);
@@ -1374,16 +1363,17 @@ export class Effects {
     // close in, a few out to the edge, the spot drifting round.
     const spot = (i: number, k: number) => {
       const a = hash(i, 0, 1) * 6.2832 + (hash(i, k, 2) - 0.5) * 1.2 + k * 0.1;
-      const d = r * 0.45 + (reach - r * 0.45) * Math.min(1, 0.88 * hash(i, 0, 5) ** 2.2 + 0.12 * hash(i, k, 6));
+      // (The Nuée fills its zone evenly; the aura keeps most of its flies close in.)
+      const d = r * 0.45 + (reach - r * 0.45) * Math.min(1, 0.88 * hash(i, 0, 5) ** (nuee ? 0.6 : 2.2) + 0.12 * hash(i, k, 6));
       // Out past the body they fly lower, the farthest just over the ground, so the cloud's foot marks the zone.
-      const low = 1 - 0.85 * Math.min(1, Math.max(0, (d - r) / (reach - r)));
+      const low = nuee ? 0.75 : 1 - 0.85 * Math.min(1, Math.max(0, (d - r) / (reach - r)));
       const y = Math.min(1.1, Math.max(0.03, hash(i, 0, 3) * 1.07 + (hash(i, k, 4) - 0.5) * 0.25)) * h * low;
       return [foot.x + Math.cos(a) * d, foot.y + y, foot.z + Math.sin(a) * d];
     };
     // Small, but never under a couple of pixels zoomed out, where the cloud must still read.
     // (the view is orthographic: its projection gives the world size of a pixel, wherever).
     const px = this.eye ? 2 / (this.eye.projectionMatrix.elements[5] * innerHeight) : 0;
-    const fly = Math.max(0.06, 4 * px);
+    const fly = Math.max(nuee ? 0.075 : 0.06, 4 * px);
     for (let i = 0; i < n; i++) {
       // Its dashes last 0.08 to 0.35 s, each its own, the clock of each fly offset.
       const u = t * (3 + 9 * hash(i, 0, 7)) + hash(i, 0, 8) * 10;
@@ -1397,13 +1387,19 @@ export class Effects {
       this.flyParts.spawn(MAX_FLIES, this.tex.smoke, 0x0a0806, this.flyAt, this.still, dt * 1.5, fly, fly, 1, 0, false, true);
     }
     // The murk: soft dark puffs up the body, drifting slowly round it.
-    const puffs = Math.round((e.type === 'osiris' ? 9 : 6) * q);
+    const puffs = nuee ? 0 : Math.round((e.type === 'osiris' ? 9 : 6) * q); // (the Nuée's fog is out over its zone)
     for (let i = 0; i < puffs; i++) {
       const a = (i / puffs) * 6.2832 + t * 0.3 * (i % 2 ? 1 : -1) + seed;
       const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
       this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6, dt, false);
     }
-    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, 0.3, dt, false);
+    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, nuee ? 0.45 : 0.3, dt, false);
+    // The Nuée's fog: greenish banks drifting slowly over the zone, knee to head high.
+    for (let i = 0; i < (nuee ? Math.round(22 * q) : 0); i++) {
+      const a = hash(i, 1, 11) * 6.2832 + t * 0.12 * (i % 2 ? 1 : -1);
+      const d = reach * Math.sqrt(hash(i, 1, 12)) * 0.85;
+      this.hold(this.tex.smoke, i % 3 ? 0x56701e : 0x3a5210, new Vector3(foot.x + Math.cos(a) * d, foot.y + 0.3 + hash(i, 1, 13) * h * 0.7 + 0.08 * Math.sin(t * 0.7 + i), foot.z + Math.sin(a) * d), 2 + hash(i, 1, 14) * 1.4, 0.55, dt, false);
+    }
   }
 
   /** The Pluies de feu in sight, followed from tick to tick; one just cast calls the fire over its zone. */
