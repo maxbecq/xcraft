@@ -21,7 +21,7 @@ import { SandRibbon } from './sandribbon';
 const BREATH_S = 1.3;
 /** How long a Pluie de feu's meteor falls (s). */
 const METEOR_S = 0.6;
-import { HammerFlares } from './thorhammer';
+import { HammerFlares, hammerWhite } from './thorhammer';
 import { BLOOM_S } from './grow';
 
 const MAX_PARTICLES = 1200;
@@ -347,6 +347,8 @@ export class Effects {
   /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
   private wasCharged = new Set<number>();
   private courroux = 0;
+  /** The hammer's head white-hot as the charged blow lands, fading. */
+  private whiteHot = 0;
   /** Lights whirling over a zone a moment (Dissipation): its centre, reach, age and life (s). */
   private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
   /** Transfusion: roots of light on the ground from Gaïa to the god she feeds, with their age (s). */
@@ -2286,18 +2288,27 @@ export class Effects {
     // running far out along the ground and leaping up, a hard flash, a shower of sparks.
     if (this.courroux > 0) {
       this.courroux = 0;
+      this.whiteHot = 1.7;
       const up = ground.clone().setY(ground.y + 0.1);
-      for (const [t, size, a] of [[0, 5, 1], [0.1, 8, 0.9], [0.22, 11, 0.7]]) this.later.push({ t, fn: () => this.groundFx.burst('ering', up, size, ZEUS.ring, 0.55, a) });
-      this.flash(ground.clone().setY(ground.y + 0.5), 0xbfe0ff, 3.4);
-      for (let k = 0; k < 12; k++) {
-        const a = (k / 12) * 6.2832 + Math.random() * 0.4;
-        const out = new Vector3(Math.cos(a), 0, Math.sin(a));
-        const end = ground.clone().addScaledVector(out, 2.6 + Math.random() * 2);
-        end.y = heightAt(this.map, end.x, end.z) + 0.12;
-        this.bolt(up.clone().addScaledVector(out, 0.4), end, k % 3 ? 0x8cc4ff : 0xffffff, 0.09, 0.3, 0.3);
-        if (k % 2) this.bolt(up, up.clone().addScaledVector(out, 1.2).setY(up.y + 1.6 + Math.random() * 1.6), 0xcfe4ff, 0.07, 0.22, 0.3);
-      }
-      for (let i = 0; i < 36 * this.density; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9ccfff, up.clone().setY(up.y + 0.2), rnd(5).setY(1.5 + Math.random() * 4), 0.45 + Math.random() * 0.3, 0.1, 0.01, 1, 10, true);
+      for (const [t, size, a] of [[0, 5, 1], [0.12, 8, 1], [0.26, 11, 0.9], [0.5, 9, 0.7], [0.8, 7, 0.5]]) this.later.push({ t, fn: () => this.groundFx.burst('ering', up, size, ZEUS.ring, 0.7, a) });
+      // The burst itself, at the point of impact: a hard flash, a short thick column of blue-white light, a glare.
+      this.flash(ground.clone().setY(ground.y + 0.5), 0xbfe0ff, 5);
+      this.shafts.add(up, 0.9, 0.35, 4.5, 0.7, 0x4a8cff, 0xeaf4ff, 1.4);
+      this.spawn(this.tex.glow, 0xdcecff, ground.clone().setY(ground.y + 0.6), new Vector3(), 0.6, 2.5, 6.5, 1, 0, true);
+      // Its arcs last (run 2: « à peine perceptibles »): redrawn again and again for a second and a half, running
+      // far out along the ground and leaping up, thick.
+      const arcs = () => {
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * 6.2832;
+          const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+          const end = ground.clone().addScaledVector(out, 2.4 + Math.random() * 2.4);
+          end.y = heightAt(this.map, end.x, end.z) + 0.12;
+          this.bolt(up.clone().addScaledVector(out, 0.4), end, k % 3 ? 0x8cc4ff : 0xffffff, 0.13, 0.26, 0.32);
+          if (k % 2) this.bolt(up, up.clone().addScaledVector(out, 1.3).setY(up.y + 1.8 + Math.random() * 2), 0xcfe4ff, 0.1, 0.24, 0.3);
+        }
+      };
+      for (let i = 0; i < 8; i++) this.later.push({ t: i * 0.19, fn: arcs });
+      for (let i = 0; i < 44 * this.density; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9ccfff, up.clone().setY(up.y + 0.2), rnd(5).setY(1.5 + Math.random() * 4), 0.6 + Math.random() * 0.5, 0.11, 0.01, 1, 9, true);
     }
     quakeGround(ground.x, ground.z);
     this.quakeAt.copy(ground);
@@ -2848,6 +2859,8 @@ export class Effects {
     this.owls.step(dt);
     this.buds.step(dt);
     this.courroux = Math.max(0, this.courroux - dt);
+    this.whiteHot = Math.max(0, this.whiteHot - dt * 1.1);
+    hammerWhite.value += (Math.max(this.wasCharged.size ? 0.75 : 0, this.whiteHot) - hammerWhite.value) * Math.min(1, dt * 8);
     for (const [id, left] of this.inBud) {
       if (left > dt) {
         this.inBud.set(id, left - dt);
