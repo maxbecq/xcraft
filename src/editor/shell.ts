@@ -438,7 +438,7 @@ function toolbar(): HTMLElement {
     viewB.querySelector('span')!.textContent = ed.view === '3d' ? 'Vue de dessus' : 'Vue 3D';
     viewB.classList.toggle('on', ed.view === 'top');
     play.className = `playable ${ed.playable === true ? 'ok' : ed.playable ? 'bad' : ''}`;
-    play.textContent = ed.playable === true ? `✔ Jouable (${ed.f.players.length} j.)` : ed.playable ? '✕ Pas jouable' : '…';
+    play.textContent = ed.playable === true ? `✔ Jouable (${ed.f.players.length} j.)` : ed.playable ? '✕ Pas jouable' : 'Vérification…';
     play.title = typeof ed.playable === 'string' ? ed.playable : '';
   });
   return bar;

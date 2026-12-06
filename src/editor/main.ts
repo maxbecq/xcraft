@@ -24,8 +24,8 @@ import { EntityRenderer, WEAPON_MODELS } from '../render/units';
 import { Space } from '../render/space';
 import { DEFS, FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
-import { unplayable } from '../mapplay';
 import { DECOR, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { playChecker } from './playcheck';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
 import { buildShell, type Shell } from './shell';
@@ -853,20 +853,14 @@ function say(text: string): void {
   shell.say(text);
 }
 
-// ---- the game's check, a moment after each change ----
-let checked = -1;
-let checkAt = 0;
-function checkPlayable(): void {
-  checked = version;
-  try {
-    const { map: def } = toGameFile(f);
-    const c = checkMap(JSON.parse(JSON.stringify(def)), true, false); // all but the picture, drawn at the export
-    ed.playable = typeof c === 'string' ? c : (unplayable(c) ?? true);
-  } catch (e) {
-    ed.playable = (e as Error).message;
-  }
-  changed();
-}
+// ---- the game's check, once the edits have stopped (playcheck.ts) ----
+const checkTick = playChecker(
+  () => checkMap(JSON.parse(JSON.stringify(toGameFile(f).map)), true, false), // all but the picture, drawn at the export
+  (v) => {
+    ed.playable = v;
+    changed();
+  },
+);
 
 /** A new file: a new camera for its size, the view rebuilt. */
 function reframe(): void {
@@ -915,10 +909,7 @@ const frame = (now: number) => {
     lastBuild = now;
     void rebuild(things);
   }
-  if (version !== checked && painting < 0 && now > checkAt) {
-    checkAt = now + 1500;
-    if (now - lastBuild > 400) checkPlayable();
-  }
+  checkTick(now, version, painting < 0, now - lastBuild > 400);
   const ts = performance.now();
   if (world && units) units.sync(world, 1, new Set(), 0, () => true, () => true);
   times.sync = Math.max(times.sync * 0.9, performance.now() - ts);

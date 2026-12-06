@@ -11,17 +11,23 @@ import type { Entity, World } from './sim/world';
  * can be walked up to. Null if it can, else why not (in French). Its format is checked first (mapcheck.ts checkMap).
  */
 export function unplayable(def: MapFile, shared = true): string | null {
+  // Every count up to its most, not only those it lists: a closed seat is never filled (config.ts seatsForMap).
+  for (let players = 2; players <= Math.max(...def.players); players++) {
+    const why = unplayableAt(def, players, shared);
+    if (why) return why;
+  }
+  return null;
+}
+
+/** unplayable at one player count only (the editor checks them one at a time, between two frames). */
+export function unplayableAt(def: MapFile, players: number, shared = true): string | null {
   try {
-    // Every count up to its most, not only those it lists: a closed seat is never filled (config.ts seatsForMap).
-    for (let players = 2; players <= Math.max(...def.players); players++) {
-      // One match of Humains serves both: createMatch builds the whole terrain (buildMap) each time, and neither check
-      // changes the world it reads. `shared` false: a match of its own for each, the old way (mapplay.test compares).
-      const humains = () => createMatch(Array(players).fill('humains'), undefined, def, def.biome);
-      const w = humains();
-      const why = check(def, players, w) ?? starts(def, players, shared ? w : humains());
-      if (why) return `À ${players} joueurs : ${why}`;
-    }
-    return null;
+    // One match of Humains serves both: createMatch builds the whole terrain (buildMap) each time, and neither check
+    // changes the world it reads. `shared` false: a match of its own for each, the old way (mapplay.test compares).
+    const humains = () => createMatch(Array(players).fill('humains'), undefined, def, def.biome);
+    const w = humains();
+    const why = check(def, players, w) ?? starts(def, players, shared ? w : humains());
+    return why ? `À ${players} joueurs : ${why}` : null;
   } catch {
     return 'la carte ne se construit pas.';
   }
