@@ -1287,8 +1287,9 @@ export class EntityRenderer {
     }
     const egg = v.cocoon.egg;
     egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), performance.now() / 1000, dt);
-    // Down from the air and curled up inside, a little smaller than the shell.
-    v.model.scale.setScalar(v.cocoon.scale * 0.42);
+    // Down from the air and curled up inside, sized with the shell (small while it closes, growing as it swells) so no
+    // wing pokes out, even in a flap.
+    v.model.scale.setScalar(v.cocoon.scale * 0.34 * (egg.size / ((e.radius / FP) * 0.95 * 0.78)));
     v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
   }
 
