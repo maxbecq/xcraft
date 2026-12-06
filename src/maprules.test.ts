@@ -59,7 +59,7 @@ describe('règles de carte : import (mapcheck)', () => {
     expect(seat({ forbid: Array(301).fill('caserne') })).toMatch(/forbid/);
     expect(seat({ couleur: 'rouge' })).toMatch(/champ inconnu/);
     expect(seat('z')).toMatch(/objet/);
-    expect(rules({ seats: [{}, {}, {}, {}, {}, {}, {}] })).toMatch(/seats/);
+    expect(rules({ seats: [{}, {}, {}, {}, {}, {}, {}, {}, {}] })).toMatch(/seats/);
     expect(rules({ seats: { race: 'z' } })).toMatch(/seats/);
   });
 
@@ -68,7 +68,7 @@ describe('règles de carte : import (mapcheck)', () => {
     expect(unit({ type: 'dragonrouge', owner: 0, at: [5, 5] })).toMatch(/inconnu/);
     expect(unit({ type: 'minerai', owner: 0, at: [5, 5] })).toMatch(/inconnu/);
     expect(unit({ type: 'boostgenetique', owner: 0, at: [5, 5] })).toMatch(/inconnu/); // a research
-    expect(unit({ type: 'auxiliaire', owner: 6, at: [5, 5] })).toMatch(/owner/);
+    expect(unit({ type: 'auxiliaire', owner: 8, at: [5, 5] })).toMatch(/owner/);
     expect(unit({ type: 'auxiliaire', owner: -2, at: [5, 5] })).toMatch(/owner/);
     expect(unit({ type: 'auxiliaire', owner: 0, at: [64, 5] })).toMatch(/at/);
     expect(unit({ type: 'caserne', owner: 0, at: [62, 5] })).toMatch(/at/); // 3×3: its footprint off the map
@@ -166,11 +166,11 @@ describe('règles de carte : partie (createMatch)', () => {
 });
 
 describe('règles de carte : équipes imposées', () => {
-  it('prend une équipe de 0 à 5 par joueur et refuse le reste', () => {
+  it('prend une équipe de 0 à 7 par joueur et refuse le reste', () => {
     const seat = (s: unknown) => rules({ seats: [s, { team: 1 }] });
     expect((seat({ team: 0 }) as MapFile).seats?.[0]).toEqual({ team: 0 });
-    expect((seat({ team: 5 }) as MapFile).seats?.[0]).toEqual({ team: 5 });
-    expect(seat({ team: 6 })).toMatch(/team/);
+    expect((seat({ team: 7 }) as MapFile).seats?.[0]).toEqual({ team: 7 });
+    expect(seat({ team: 8 })).toMatch(/team/);
     expect(seat({ team: -1 })).toMatch(/team/);
     expect(seat({ team: 1.5 })).toMatch(/team/);
     expect(seat({ team: '1' })).toMatch(/team/);

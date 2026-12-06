@@ -46,7 +46,7 @@ export interface SeatRules {
   energy?: number;
   /** Units, buildings and research this seat may not have (DEFS ids). */
   forbid?: string[];
-  /** The team this seat plays in (0 to 3), whatever was picked: seats of one team share their sight and never fight. */
+  /** The team this seat plays in (0 to 7), whatever was picked: seats of one team share their sight and never fight. */
   team?: number;
 }
 
@@ -79,7 +79,7 @@ export type Shape = (
 
 export interface BaseSpot {
   name?: string;
-  /** A players' starting spot (one to three: the file's order gives each its number, maps.ts placeOf). */
+  /** A players' starting spot (one to four: the file's order gives each its number, maps.ts placeOf). */
   start?: boolean;
   /** Top-left tile of the headquarters (5×5). */
   hq: [number, number];

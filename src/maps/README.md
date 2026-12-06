@@ -67,7 +67,7 @@ Le gouffre prend l'aspect de la planète : une crevasse dans le désert et sur l
 
 ### `bases`
 
-La liste des emplacements de base du joueur 1, dans l'ordre où l'IA s'étend. Une seule base a `"start": true` : c'est le départ.
+La liste des emplacements de base du joueur 1, dans l'ordre où l'IA s'étend. Les bases marquées `"start": true` sont les départs de la part du joueur 1, de 1 à 4, dans l'ordre du fichier. Les parts se remplissent d'abord : sur deux parts, les joueurs 1, 3, 5 et 7 prennent les départs de la première, dans cet ordre, les joueurs 2, 4, 6 et 8 ceux de l'autre (trois départs par part : un 3 contre 3 ; quatre : un 4 contre 4). Il faut au moins autant de départs, parts comprises, que de joueurs.
 
 | Champ | Rôle |
 |---|---|
@@ -89,7 +89,7 @@ Pour un scénario ou une campagne. Les cartes du jeu n'en ont pas : sans ces cha
 | `race` | `humains`, `z`, `isdaris` ou `dieux` : la race que ce joueur joue, quel que soit le choix du menu. |
 | `minerals`, `energy` | Minerai et énergie de départ (0 à 100 000). Par défaut : ceux des règles. |
 | `forbid` | Les unités, bâtiments et recherches interdits à ce joueur (ids du jeu, 300 au plus). Ils sont grisés dans l'interface avec « Interdit sur cette carte. », refusés par la simulation, et l'IA ne les demande pas. |
-| `team` | L'équipe de ce joueur, de 0 à 3, quel que soit le choix du menu. Les joueurs d'une même équipe partagent leur vision et ne se combattent pas. |
+| `team` | L'équipe de ce joueur, de 0 à 7, quel que soit le choix du menu. Les joueurs d'une même équipe partagent leur vision et ne se combattent pas. |
 
 `units` : les unités et bâtiments présents au départ, 200 au plus. Ils sont donnés **pour toute la carte**, sans rotation : `{ "type": "caserne", "owner": 0, "at": [20, 14] }`. `owner` est un joueur (0 pour le joueur 1) ou `-1` pour un neutre ; les unités d'un joueur absent de la partie ne sont pas posées. `at` est la tuile d'une unité, ou la tuile en haut à gauche d'un bâtiment, qui est posé déjà construit. Les neutres restent passifs.
 
@@ -109,10 +109,10 @@ Le bouton « Importer une carte », sous les cartes de l'écran « Nouvelle part
 | `id` | 1 à 32 lettres minuscules, chiffres ou tirets |
 | `name`, `description` | 40 et 200 caractères au plus, sans `<`, `>`, `"` ni `&` |
 | `size` | entier de 32 à 160 |
-| `players` | 1 à 3 nombres de joueurs, de 2 à 4, sans doublon |
+| `players` | 1 à 7 nombres de joueurs, de 2 à 8, sans doublon |
 | `biome` | une planète connue (voir plus haut) |
 | `terrain` | 300 formes au plus ; un `polygon` ou une rue, 256 points au plus ; chaque forme fait exactement une chose (`level` de 0 à 2, `chasm` ou `fill`) |
-| `bases` | 1 à 16 bases, une seule de départ ; 32 minerais et 4 puits au plus par base |
+| `bases` | 1 à 16 bases, dont 1 à 4 de départ ; 32 minerais et 4 puits au plus par base |
 | Coordonnées | toutes sur la carte : une tuile de 0 à `size - 1`, un QG de 0 à `size - 5`, un puits de 0 à `size - 3` ; les points (polygones, centres, rues) de 0 à `size` |
 
 Le jeu vérifie ensuite qu'elle se joue, à chaque nombre de joueurs qu'elle propose : chaque départ a son QG, rejoint les autres départs et chaque base à pied ; chaque base libre a la place pour un QG ; chaque minerai et chaque puits est sur un sol plat, au-dessus d'aucun gouffre, sans chevaucher autre chose, à moins de 12 cases d'une base, et s'atteint à pied. Sinon la carte est refusée avec la raison (par exemple « À 2 joueurs : la base en (24, 24) n'est pas reliée aux départs. »).

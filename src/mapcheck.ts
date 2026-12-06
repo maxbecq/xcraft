@@ -24,10 +24,10 @@ const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
 const MAX_CALM = 64;
 const MAX_STREETS = 64;
-/** Players a map may take (a 3 v 3: maps.ts placeOf). */
-const MAX_SEATS = 6;
-/** Start bases in player 0's part (several per part: six players on a two-part map). */
-const MAX_STARTS = 3;
+/** Players a map may take (a 4 v 4: maps.ts placeOf). */
+const MAX_SEATS = 8;
+/** Start bases in player 0's part (several per part: eight players on a two-part map). */
+const MAX_STARTS = 4;
 /** Starting minerals or energy a map may give a seat. */
 const MAX_START = 100_000;
 const MAX_FORBID = 300;
@@ -234,7 +234,7 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
     if (!own && (v.id as string).length > 32) refuse('« id » : de 1 à 32 lettres minuscules, chiffres ou tirets.');
     const id = prefix && !own ? IMPORTED + (v.id as string) : (v.id as string);
     const size = int(v.size, MIN_SIZE, MAX_SIZE, '« size »');
-    const players = list(v.players, 3, '« players »', 1).map((p) => int(p, 2, MAX_SEATS, '« players »'));
+    const players = list(v.players, MAX_SEATS - 1, '« players »', 1).map((p) => int(p, 2, MAX_SEATS, '« players »'));
     if (new Set(players).size !== players.length) refuse('« players » : chaque nombre de joueurs une seule fois.');
     if (!['rot180', 'rot90', 'auto'].includes(v.symmetry as string)) refuse('« symmetry » vaut rot180, rot90 ou auto.');
     if (!PLANETS.includes(v.biome as string)) refuse(`« biome » : planète inconnue (${PLANETS.join(', ')}).`);
