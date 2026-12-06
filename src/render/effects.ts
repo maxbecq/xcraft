@@ -13,7 +13,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Bushes, Chips, Crests, GroundFx, Leaves, Owls, Shafts } from './godfx';
+import { Bushes, Chips, Crests, GroundFx, Leaves, Owls, Shafts, THICKET } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -769,16 +769,28 @@ export class Effects {
   }
 
   /**
-   * Gaïa's Téléportation (the user 06/12, on run 3: « il faut que quelques feuilles d'arbre qui tombent en zig zag
-   * signalent la disparition de Gaia » and « un buisson de végétations comme le bas de sa robe qui apparaisse »):
-   * where she was, a few tree leaves falling in zigzag; where she comes, a bush of her hem's own foliage springs from
-   * the ground, she rises in it, and it draws back.
+   * Gaïa's Téléportation (the user 06/12: « il faut que quelques feuilles d'arbre qui tombent en zig zag signalent
+   * la disparition de Gaia »; on run 4: « le massif végétal doit monter sur toute sa hauteur, puis se volatiliser en
+   * feuilles pour la faire apparaître »): where she was, a few tree leaves falling in zigzag; where she comes, a
+   * thicket of her hem's own foliage climbs to her full height and stands, then it flies
+   * apart in leaves and there she is.
    */
   private bloom(id: number, from: Vector3, to: Vector3): void {
     this.leaves.drop(from, 9);
-    this.bushes.add(to, 1.35);
-    this.inBud.set(id, 0.85); // she shows once it has grown
+    const tall = Math.max(2.4, (this.top(id) ?? from.y + 3.2) - from.y) + 0.5, R = 1.25;
+    this.bushes.add(to, R, tall);
+    this.inBud.set(id, THICKET.scatter); // she is there as its leaves leave it
     UNDERGROUND.set(id, 9);
+    // Its leaves fly off it: real leaves, lit, thrown out and up from all over it, sinking; some fall in zigzag.
+    this.later.push({ t: THICKET.scatter, fn: () => {
+      for (let i = 0; i < 170 * Math.max(0.5, this.density); i++) {
+        const a = Math.random() * 6.2832, y = Math.random(), d = Math.sqrt(1 - y * y) * R * (0.5 + Math.random() * 0.5);
+        const at = new Vector3(to.x + Math.cos(a) * d, to.y + 0.2 + y * tall, to.z + Math.sin(a) * d);
+        const vel = new Vector3(Math.cos(a) * (1.2 + Math.random() * 2.4) - Math.sin(a) * 0.9, 0.4 + Math.random() * 2.4, Math.sin(a) * (1.2 + Math.random() * 2.4) + Math.cos(a) * 0.9);
+        this.later.push({ t: Math.random() * 0.3, fn: () => this.chips.spawn(at, vel, 1.6 + Math.random() * 1.4, 0.09 + Math.random() * 0.08, [0x4c9a2a, 0x2f6e1e, 0x6aa63a, 0x3d7e2a][i % 4], 2.2, 0.12, to.y + 0.04, 0.9) });
+      }
+      this.leaves.drop(to, 10);
+    } });
   }
 
   private ability(kind: string, p: Vector3, alch = false): void {
