@@ -5,3 +5,6 @@
 - Drake : « Dragon flying » par NORBERTO-3D (@norberto3d), licence CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
   Source : https://sketchfab.com/3d-models/dragon-flying-78f809b98bbe426e94d4024dc894b206
   Modifié : cavalier retiré, couleurs plus rouges, selle et bande dorsale unie à la couleur du joueur (tools/meshy/drakeprep.py).
+- Bouclier d'Apollon : « Hoplon » par Baey (@Baey), licence CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Source : https://sketchfab.com/3d-models/hoplon-8c7a2261a3d74daf8385c81d6ea000a3
+  Modifié : seule la forme est gardée, mise à la taille et à la place de l'ancien bouclier, repeinte du soleil et du méandre d'Apollon (bronze poli, reflet animé) ; sa texture d'origine n'est pas utilisée.
