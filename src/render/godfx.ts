@@ -430,7 +430,7 @@ export class Owls {
       o.wings[1].rotation.z = -beat;
       const k = MathUtils.smoothstep(o.k, 0, 1);
       (o.mats[0] as MeshBasicMaterial).opacity = 0.8 * k;
-      (o.mats[1] as ShaderMaterial).uniforms.uA.value = (1.1 + Math.sin(o.age * 2.3) * 0.15) * k;
+      (o.mats[1] as ShaderMaterial).uniforms.uA.value = (0.7 + Math.sin(o.age * 2.3) * 0.1) * k;
     }
   }
 }
