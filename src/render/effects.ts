@@ -22,7 +22,6 @@ const BREATH_S = 1.3;
 const METEOR_S = 0.6;
 import { HammerFlares } from './thorhammer';
 import { BLOOM_S } from './grow';
-import { WARP_BURST_S, WARP_SPARK_S } from './warpin';
 
 const MAX_PARTICLES = 1200;
 /** Aura putride flies drawn at once, all clouds together (each held a frame and a half). */
@@ -350,9 +349,6 @@ export class Effects {
   /** Gods dying (godFall): where the light gathers, how tall they stood, how long since, its rays' next time. */
   private falls: { at: Vector3; h: number; age: number; ray: number; done?: boolean }[] = [];
   private fallClock = 0;
-  /** Dieux units coming in (godRise): their chest (followed: render/units.ts moves it), how tall, how long since, the
-   * next ray. */
-  private rises: { at: Vector3; h: number; age: number; ray: number }[] = [];
   private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame(), tongue(() => this.particles.redraw())], MAX_PARTICLES);
   /** The Aura putride's flies (swarms): one more draw, its own pool, so a few dense clouds leave the effects theirs. */
   private readonly flyAt = new Vector3();
@@ -2400,66 +2396,11 @@ export class Effects {
     this.falls.push({ at, h, age: 0, ray: 0.1 });
   }
 
-  /**
-   * A Dieux unit coming in from another world (backlog 196, 05/12), at its chest `at` (a point render/units.ts keeps
-   * on it as it moves), `h` tall: a god's death backwards (godFall). A flick of light, a spark swelling (WARP_SPARK_S),
-   * then the light bursts out from its chest, rays and motes flying off all round as the core shrinks, while its body
-   * forms (render/units.ts warpIn). On the low graphics level, no rays and fewer motes.
-   */
-  godRise(at: Vector3, h: number): void {
-    this.rises.push({ at, h, age: 0, ray: 0 });
-    this.spawn(this.tex.glow, 0xfff2d0, at.clone(), new Vector3(), 0.12, 2.2, 0.4, 0.9, 0, true);
-  }
-
-  private godRises(dt: number): void {
-    this.rises = this.rises.filter((f) => {
-      f.age += dt;
-      const { at, h } = f;
-      const r0 = Math.max(1.6, h * 0.9);
-      if (f.age < WARP_SPARK_S) {
-        // A spark from nothing, very bright, quivering, swelling as it is about to burst.
-        const k = Math.max(0, (f.age - (WARP_SPARK_S - 0.08)) / 0.08);
-        const q = 1 + 0.12 * Math.sin(f.age * 90);
-        this.hold(this.tex.glow, 0xffd27a, at, (0.8 + 1.0 * k) * q, 0.85, dt, true);
-        this.hold(this.tex.glow, 0xffffff, at, (0.35 + 0.25 * k) * q, 1, dt, true);
-        return true;
-      }
-      const t = f.age - WARP_SPARK_S;
-      if (t >= WARP_BURST_S) return false;
-      // Motes thrown out from it all round, fading as they go.
-      for (let n = Math.floor(dt * 110 + Math.random()); n > 0; n--) {
-        const dir = rnd(1).normalize();
-        dir.y = Math.abs(dir.y) * 0.8 - 0.2;
-        const life = 0.25 + Math.random() * 0.3;
-        const v = dir.normalize().multiplyScalar((r0 * (0.6 + Math.random() * 0.5)) / life);
-        this.spawn(this.tex.glow, Math.random() < 0.4 ? 0xffffff : 0xffd98a, at.clone(), v, life, 0.08, 0.32, 1, 0, true);
-      }
-      // Rays: a dashed streak flying out along one line, a new one every few hundredths (not on the low level).
-      if (this.density >= 1 && (f.ray -= dt) <= 0) {
-        f.ray = 0.035 + Math.random() * 0.03;
-        const dir = rnd(1).normalize();
-        dir.y = Math.abs(dir.y) * 0.9 - 0.15;
-        dir.normalize();
-        const speed = r0 * 4;
-        for (let i = 0; i < 14; i++) {
-          const d = r0 * i * 0.05;
-          this.spawn(this.tex.glow, i > 9 ? 0xffffff : 0xffd98a, at.clone().addScaledVector(dir, d), dir.clone().multiplyScalar(speed), (r0 * 1.1) / speed, 0.18 + i * 0.012, 0.1, 0.35 + i * 0.05, 0, true);
-        }
-      }
-      // The core it all pours out of, shrinking as the body takes its place.
-      const k = 1 - t / WARP_BURST_S;
-      this.hold(this.tex.glow, 0xffd98a, at, 0.4 + 1.4 * k, 0.5 * k + 0.45 * k * k, dt, true);
-      this.hold(this.tex.glow, 0xffffff, at, 0.2 + 0.4 * k, 0.6 * k + 0.4 * k * k, dt, true);
-      return true;
-    });
-  }
-
   private godFalls(): void {
     // On render/units.ts's clock (real time, a hitch cut to a tenth), or the light ran ahead of the body it pours from.
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.fallClock) / 1000);
     this.fallClock = now;
-    this.godRises(dt);
     this.falls = this.falls.filter((f) => {
       f.age += dt;
       const { at, h } = f;

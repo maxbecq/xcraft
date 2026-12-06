@@ -680,8 +680,6 @@ export class EntityRenderer {
   private readonly warps = new Map<View, Warp>();
   /** Past the first frame: what is there then was there from the start, and does not come in. */
   private live = false;
-  /** A Dieux unit coming in (render/effects.ts godRise): its chest, followed as it moves, and how tall it stands. */
-  onGodRise?: (chest: Vector3, height: number) => void;
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -2012,9 +2010,9 @@ export class EntityRenderer {
 
   /**
    * A Dieux unit coming in from another world (backlog 196, 05/12), its god's death run backwards (render/warpin.ts):
-   * a spark at its chest (render/effects.ts godRise), then its body forms from there out, white-gold, the front glowing,
-   * and the gold fades. Its own copies of its materials meanwhile, as in its death (toLight), its own put back after;
-   * no draw more. On the low graphics level, no copies (no shaders of their own): it shows as the spark goes out.
+   * its body forms from its chest out, white-gold, the front glowing, and the gold fades; no light thrown round it (the
+   * user, 06/12: no balls of light flying about). Its own copies of its materials meanwhile, as in its death (toLight),
+   * its own put back after; no draw more. On the low graphics level, no copies (no shaders of their own): it just shows.
    */
   private warpIn(v: View, w: Warp, dt: number): void {
     const model = v.model.getWorldPosition(new Vector3());
@@ -2041,8 +2039,6 @@ export class EntityRenderer {
         // Out of the occlusion's depth while it forms (its cut body darkened the ground where nothing stood yet).
         v.model.traverse((o) => void (o instanceof Mesh && (w.ao.push([o, o.userData.noAo]), (o.userData.noAo = true))));
       }
-      // Its light only where it is seen (an enemy's in the dark comes in unseen).
-      if (v.root.visible) this.onGodRise?.(w.at, h);
     }
     w.age += dt;
     // Its chest follows it as it moves off (the effects hold the same point).

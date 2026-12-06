@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 
 describe('a Dieux unit coming in (warpin)', () => {
-  it('shows nothing of its body while the spark hangs, then forms it from its chest out, whole at the end', () => {
+  it('shows nothing of its body at first, then forms it from its chest out, whole at the end', () => {
     expect(warpEdge(0, 2)).toBeLessThan(0);
     expect(warpEdge(WARP_SPARK_S, 2)).toBeLessThan(0);
     let last = -Infinity;
