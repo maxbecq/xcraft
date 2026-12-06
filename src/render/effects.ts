@@ -8,11 +8,12 @@ import type { Audio, Sfx } from '../audio';
 import { ABILITIES, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
-import { quakeGround } from '../terrain';
+import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
+import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -20,7 +21,7 @@ import { SandRibbon } from './sandribbon';
 const BREATH_S = 1.3;
 /** How long a Pluie de feu's meteor falls (s). */
 const METEOR_S = 0.6;
-import { HammerFlares } from './thorhammer';
+import { HammerFlares, hammerWhite } from './thorhammer';
 import { BLOOM_S } from './grow';
 
 const MAX_PARTICLES = 1200;
@@ -49,6 +50,10 @@ export const FX_STYLE = PARAMS.get('fx') || 'c';
 export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
+/** A bolt from the sky, its colours: Zeus's blue-white; Odin's gold, and now and then red (the user's clips, 06/12). */
+const ODIN_GOLD = { halo: 0xff9a10, body: 0xffe070, ring: 0xffc850 };
+const ODIN_RED = { halo: 0xff2a10, body: 0xff8a60, ring: 0xff6a40 };
+const ZEUS = { halo: 0x3a6cff, body: 0xa8ccff, ring: 0x8cbcff };
 /** Where a Gods' shooter's shot leaves its model: height (share of the model's), side and ahead (in radii). */
 // The Titan's bolts leave his staff's tip, high on his right (-x, its model measured; the user, 03/12).
 // The Sphinx breathes with its head thrust down and forward (its attack clip, tools/meshy/lion.py).
@@ -64,6 +69,22 @@ export function seeThrough(e: Entity): boolean {
   if (e.camo > 0 && e.type !== 'belluaire') return true;
   return e.phased > 0 && e.def.kind === 'unit';
 }
+/** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
+export const UNDERGROUND = new Map<number, number>();
+/** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
+export const VEINS: { id: number; x: number; z: number }[] = [];
+/** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
+export const CASTING = new Map<number, number>();
+/**
+ * Gods leaving a place and taking shape in another (Gaïa's Téléportation), by id: seconds since each came, below zero
+ * while it is still drawn leaving where it was (render/units.ts draws the hologram: turning green and going from its
+ * head down, then climbing from its feet and turning solid).
+ */
+export const ARRIVING = new Map<number, number>();
+/** Where each of them was (world), while it is drawn leaving. */
+export const LEFT = new Map<number, Vector3>();
+/** How long she takes to turn into the hologram and the hologram to go, head to feet; then to climb her, and to turn solid (seconds). */
+export const ARRIVAL = { fade: 0.3, drop: 0.45, sweep: 0.75, solid: 0.65 };
 /** A shot's colour by the shooter's camp: Humans' powder orange, Isdaris' cyan light, Z's green, the Gods' gold. */
 /**
  * What a Human weapon throws (the balancer, 2026-11-23: each its own look, the camp's orange running through them all).
@@ -293,6 +314,14 @@ export class Effects {
   private readonly fireAuras: FireAuras;
   private readonly raiseCircles: RaiseCircles;
   private readonly sandStorms: SandStorms;
+  private readonly groundFx: GroundFx;
+  private readonly shafts: Shafts;
+  private readonly chips: Chips;
+  /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
+  private later: { t: number; fn: () => void }[] = [];
+  /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
+  private zeusWas: World['zeus'] = [];
+  private readonly zeusLook = new WeakMap<object, { total: number; flash: number }>();
   private readonly hammerFlares: HammerFlares;
   /** Lobbed shots on their way (grenades, flasks, bombs, shells, rockets, stones). */
   private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D }[] = [];
@@ -326,6 +355,21 @@ export class Effects {
   /** Grinding sparks about to skip off the ground where they land (grind). */
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
+  /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
+  /** The units a Prêtresse is mending: seconds its grains of light still turn round each one's head. */
+  private readonly mended = new Map<number, number>();
+  /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
+  private wasCharged = new Set<number>();
+  private courroux = 0;
+  /** The hammer's head white-hot as the charged blow lands, fading. */
+  private whiteHot = 0;
+  /** Lights whirling over a zone a moment (Dissipation): its centre, reach, age and life (s). */
+  private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
+  private readonly crests: Crests;
+  /** Gaïa hidden until her bud opens: seconds left, by id. */
+  private readonly owls: Owls;
+  private readonly godWas = new Map<number, { x: number; y: number }>();
+  private tunnels: { id: number; from: Vector3; to: Vector3; age: number; flight: number; mark: number; earth: [number, number] }[] = [];
   private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number }[] = [];
   /** Volleys launched ahead (AHEAD), by shooter: its target, the tick of the blow, where the target stood last tick. */
   private readonly ahead = new Map<number, { target: number; due: number; at: Vector3; items: Flying[] }>();
@@ -404,6 +448,8 @@ export class Effects {
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
   hammer: (id: number) => Vector3 | undefined = () => undefined;
+  /** The highest point of a unit's body as posed (world): the point of Odin's lance. */
+  tip: (id: number) => Vector3 | undefined = () => undefined;
   /** Where a unit aims its shot (world), by the shooter's id (render/units.ts aimAt): Apollon's arrow at his foe's middle. */
   aimAt: (id: number) => Vector3 | undefined = () => undefined;
   /** How far a unit's body is drawn off its place (world tiles): render/units.ts shift, a drifting body's lag. */
@@ -427,6 +473,11 @@ export class Effects {
     this.fireAuras = new FireAuras(fx, scene);
     this.raiseCircles = new RaiseCircles(scene);
     this.sandStorms = new SandStorms(scene);
+    this.groundFx = new GroundFx(scene);
+    this.shafts = new Shafts(scene);
+    this.chips = new Chips(scene);
+    this.owls = new Owls(scene);
+    this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
@@ -473,6 +524,8 @@ export class Effects {
   collect(world: World, seen: (x: number, y: number) => boolean): void {
     this.ticksSince++;
     const chain = deathChain(world.casts, world.shots);
+    const foudre = world.casts.some((c) => c.kind === 'foudre');
+    const transfusion = world.casts.some((c) => c.kind === 'transfusion');
     for (const s of world.shots) {
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
       if (chain.has(s)) {
@@ -482,6 +535,36 @@ export class Effects {
           : undefined;
         const from = (hades && this.muzzle(hades.id)) || this.at(s.x1, s.y1, 0.6);
         this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0)), !!hades);
+        continue;
+      }
+      // Tempête de Zeus, its strike (sim zeusStrike: one shot a body, from the sky): a bolt on each.
+      if (s.id === undefined && this.zeusWas.some((z) => z.x === s.x1 && z.y - 8 * FP === s.y1)) {
+        if (seen(s.x2, s.y2)) this.later.push({ t: Math.random() * 0.35, fn: () => this.skyBolt(this.at(s.x2, s.y2, 0.05), ZEUS, 1) });
+        continue;
+      }
+      // Transfusion: no line from Gaïa; her own runners grown along the ground to the god, lit (render/grass.ts vein).
+      if (s.id === undefined && transfusion && [...world.entities.values()].some((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1)) {
+        const gaia = [...world.entities.values()].find((e) => e.type === 'gaia' && e.x === s.x1 && e.y === s.y1);
+        if (gaia && (seen(s.x1, s.y1) || seen(s.x2, s.y2))) {
+          VEINS.push({ id: gaia.id, x: s.x2 / FP, z: s.y2 / FP });
+          // Where they reach the god: light welling up into it, a while.
+          const to = this.at(s.x2, s.y2, 0);
+          for (let i = 0; i < 14; i++) this.later.push({ t: 1 + i * 0.14, fn: () => this.spawn(this.tex.glow, 0xa8ffc0, to.clone().add(rnd(0.4).setY(0.1)), new Vector3(0, 1.6, 0), 0.7, 0.14, 0.03, 0.85, 0, true) });
+        }
+        continue;
+      }
+      // Foudre d'Odin (the user 06/12: « un effet plus spectaculaire à l'impact, cf. vidéo »): no line from Odin, a
+      // gold bolt from the sky on the target and a red one in its wake, their rings of electricity on the ground.
+      if (s.id === undefined && foudre && [...world.entities.values()].some((e) => e.type === 'odin' && e.x === s.x1 && e.y === s.y1)) {
+        // At the same time another from his lance up to the sky (the user 06/12, on run 2: « pour qu'on comprenne le
+        // rapport »), from its very point (on run 3: « l'éclair ne part pas du haut de la lance »).
+        const odin = [...world.entities.values()].find((e) => e.type === 'odin' && e.x === s.x1 && e.y === s.y1);
+        if (odin && seen(s.x1, s.y1)) this.skyBolt(this.tip(odin.id) ?? this.at(s.x1, s.y1, 2.8), ODIN_GOLD, 1.3, false);
+        if (seen(s.x2, s.y2)) {
+          const to = this.at(s.x2, s.y2, 0.05);
+          this.skyBolt(to, ODIN_GOLD, 1.5);
+          this.later.push({ t: 0.16, fn: () => this.skyBolt(to.clone().add(rnd(0.4).setY(0)), ODIN_RED, 1.1) });
+        }
         continue;
       }
       // Isdaris shoot light; the Orbe throws plasma.
@@ -508,6 +591,23 @@ export class Effects {
     }
     this.launchAhead(world, seen);
     this.trackRains(world, seen);
+    this.zeusStrikes(world, seen);
+    this.godJumps(world, seen);
+    this.wasCharged = new Set([...world.entities.values()].filter((e) => e.charged > 0).map((e) => e.id));
+    for (const c of world.casts) {
+      if (c.kind !== 'amonra') continue;
+      if (!seen(c.x, c.y)) continue;
+      // The ray on the zone's heart, and a thinner one on each body it blinds.
+      this.sunRay(this.at(c.x, c.y, 0.05), 1);
+      for (const e of world.entities.values()) if (e.blind > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 6 * FP) this.later.push({ t: 0.15 + Math.random() * 0.35, fn: () => this.sunRay(this.at(e.x, e.y, 0.05), 0.45) });
+    }
+    for (const c of world.casts) {
+      if (c.kind !== 'lumiereardente' || !seen(c.x, c.y)) continue;
+      // The zone's reach: by the level of the Apollon nearest the point.
+      const apollon = [...world.entities.values()].filter((e) => e.type === 'apollon').sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+      const lum = BALANCE.abilities.lumiereardente;
+      this.sunPatch(this.at(c.x, c.y, 0.06), lum.levels?.radius?.[Math.max(0, Math.min(2, (apollon?.lvl ?? 1) - 1))] ?? lum.radius ?? 1.8);
+    }
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
@@ -594,6 +694,97 @@ export class Effects {
   }
 
   /** What each ability looks like where it is used; `alch`: a mine blast that is the Bourdon's alchemical mine. */
+  /** Hadès's Voyage souterrain: the god who cast it this tick and now stands far from where it stood. */
+  private godJumps(world: World, seen: (x: number, y: number) => boolean): void {
+    const voyage = world.casts.some((c) => c.kind === 'voyage');
+    const teleport = world.casts.some((c) => c.kind === 'teleportgaia');
+    for (const e of world.entities.values()) {
+      if (e.type !== 'hades' && e.type !== 'gaia') continue;
+      const was = this.godWas.get(e.id);
+      if (e.type === 'gaia') {
+        if (teleport && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.bloom(e.id, this.at(was.x, was.y, 0));
+        this.godWas.set(e.id, { x: e.x, y: e.y });
+        continue;
+      }
+      if (voyage && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.voyage(e.id, this.at(was.x, was.y, 0), this.at(e.x, e.y, 0));
+      this.godWas.set(e.id, { x: e.x, y: e.y });
+    }
+  }
+
+  /**
+   * Voyage souterrain (the user 06/12, on its mock-up: « OK, à adapter à la couleur du sol de chaque biome »): the
+   * earth takes Hadès where he stands, a thin line left round the spot; a ridge of loose earth is thrown up along his
+   * way under the ground; a heap of it breaks open where he comes up, and he rises out of it. No dark hole (the user on
+   * run 2: « je n'aime pas les cercles noirs, l'image que j'avais sélectionnée était plus jolie »). Earth and dust in
+   * the colour of the biome's ground.
+   */
+  private voyage(id: number, from: Vector3, to: Vector3): void {
+    // Turned earth: the biome's ground, a little darker and browner, never black.
+    const ground = currentBiome().levels[0];
+    const earth: [number, number] = [ground.clone().lerp(new Color(0x5a3a1e), 0.55).multiplyScalar(0.5).getHex(), ground.clone().lerp(new Color(0x4a2c14), 0.7).multiplyScalar(0.36).getHex()];
+    // Where he went under: a thin line drawn round the spot, a little loose earth, dust.
+    this.groundFx.burst('rim', from.clone().setY(from.y + 0.05), 1.9, earth[1], 6, 0.8);
+    this.heap(from, earth, 0.5, 14);
+    this.tunnels.push({ id, from, to, age: 0, flight: Math.min(1.3, Math.max(0.5, from.distanceTo(to) * 0.07)), mark: 0, earth });
+    UNDERGROUND.set(id, 3.2);
+  }
+
+  /** A heap of loose earth thrown up at `p` and left there a while: `n` lumps within `R`, the bigger ones in its middle; dust. */
+  private heap(p: Vector3, earth: [number, number], R: number, n: number): void {
+    for (let i = 0; i < n * Math.max(0.5, this.density); i++) {
+      const a = Math.random() * 6.2832, d = R * Math.random() ** 0.8;
+      const at = new Vector3(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d);
+      const floor = heightAt(this.map, at.x, at.z) + 0.05 + (1 - d / R) * R * 0.28;
+      at.y = floor;
+      this.chips.spawn(at, new Vector3(Math.cos(a) * 0.5, 1.2 + Math.random() * 1.8, Math.sin(a) * 0.5), 5.5 + Math.random() * 2, (0.1 + Math.random() * 0.12) * (1.25 - 0.5 * (d / R)), earth[i % 3 ? 0 : 1], 11, 0.65, floor);
+    }
+    for (let i = 0; i < 4; i++) this.spawn(this.tex.smoke, earth[0], p.clone().add(rnd(R * 0.6).setY(0.2)), rnd(0.5).setY(0.5), 1.1, 0.4, 1, 0.22, 0, false);
+  }
+
+  /**
+   * Amon-Râ's ray (the user 06/12, his clip amon-ra-rayon): a thin gold ray straight down from the sky, a burst of
+   * gold on a small disc where it lands, sparks, then rings widening on the ground.
+   */
+  private sunRay(p: Vector3, size: number): void {
+    this.shafts.add(p, 0.16 * size, 0.1 * size, 11, 1.1, 0xffc040, 0xfff6d0, 1.3);
+    this.shafts.add(p, 0.5 * size, 0.3 * size, 11, 0.8, 0xff9a10, 0xffd870, 0.35);
+    this.spawn(this.tex.glow, 0xfff0c0, p.clone().setY(p.y + 0.3), new Vector3(), 0.35, 1.2 * size, 3.4 * size, 1, 0, true);
+    for (let i = 0; i < 16 * size * this.density; i++) this.spawn(this.tex.glow, i % 3 ? 0xffd060 : 0xffffff, p.clone().setY(p.y + 0.15), rnd(3.2 * size).setY(1.5 + Math.random() * 3), 0.45 + Math.random() * 0.3, 0.1, 0.02, 1, 9, true);
+  }
+
+  /**
+   * Lumière ardente (the user 06/12: « c'est trop basique que d'avoir un cercle, j'ai une proposition de VFX », his
+   * clip lumiere-ardente, in sunlight): beams falling in a cone from a source high above onto the zone, and where
+   * they land a wide patch of light on the ground, its edge torn and spiked, shimmering, the zone's size.
+   */
+  private sunPatch(p: Vector3, R: number): void {
+    this.groundFx.burst('sun', p, (R * 2) / 0.8, 0xffcf60, 2.6, 0.85);
+    this.shafts.add(p, R * 0.92, R * 0.18, 9, 2.6, 0xffb838, 0xfff4c8, 0.5);
+    this.shafts.add(p, R * 0.5, R * 0.1, 9, 2.2, 0xffd870, 0xffffff, 0.3);
+    this.spawn(this.tex.glow, 0xfff4d0, p.clone().setY(p.y + 0.4), new Vector3(), 0.5, R * 1.5, R * 3, 0.8, 0, true); // the glare as it falls
+  }
+
+  /** A small light turning round `c`, a trail behind it: `a` where it is on its round, `R` the round's radius. */
+  private wisp(c: Vector3, R: number, a: number, color: number, size: number, dt: number, k = 1): void {
+    for (let j = 0; j < 10; j++) {
+      const b = a - j * 0.17;
+      const p = new Vector3(c.x + Math.cos(b) * R, c.y + Math.sin(b * 2) * R * 0.2, c.z + Math.sin(b) * R);
+      this.hold(this.tex.glow, j ? color : 0xffffff, p, size * (1 - j / 11), k * (1 - j / 10) ** 1.5, dt, true);
+    }
+  }
+
+  /**
+   * Gaïa's Téléportation (the user 06/12, on run 5: « un effet plus classique, où elle apparaît comme un hologramme
+   * verdâtre du bas vers le haut et se matérialise progressivement »; and on run 6 his « OK » to her leaving the same
+   * way, in place of the tree leaves falling where she was): where she was she turns into a greenish hologram that
+   * goes from her head down to her feet; then where she comes the hologram climbs her from her feet and turns solid
+   * (render/units.ts, render/holo.ts). Short; the simulation has her there at once, the drawing alone lags.
+   */
+  private bloom(id: number, from: Vector3): void {
+    LEFT.set(id, from);
+    ARRIVING.set(id, -(ARRIVAL.fade + ARRIVAL.drop));
+  }
+
   private ability(kind: string, p: Vector3, alch = false): void {
     switch (kind) {
       case 'explosiftoxique': // a sickly green cloud spreading over the zone
@@ -645,9 +836,10 @@ export class Effects {
         this.explosion(p, 0.7);
         this.cloud(p, 0xff7a2a, 16, 0.8, 0.8, 1, 0.5);
         break;
+      case 'camouflagewalkyrie': // nothing but her going see-through (the user 06/12: as in other RTS)
+        break;
       case 'manteau':
       case 'camouflage':
-      case 'camouflagewalkyrie':
       case 'dephasage':
       case 'portedephasage':
       case 'enfouissement':
@@ -663,11 +855,20 @@ export class Effects {
         this.ring(p, 0xa07aff, 3, 1.4);
         this.cloud(p, 0xb89aff, 30, 3, 0.2, 2, 0.7);
         break;
-      case 'lumiereardente': // a blinding flash of sunlight on the zone
-        this.column(p, true);
-        this.ring(p, 0xfff2b0, 2.4, 0.8);
-        this.cloud(p, 0xfff6d0, 44, 2.4, 0.9, 1.1, 1.3);
-        this.spawn(this.tex.glow, 0xfffbe8, p.clone().setY(p.y + 0.6), new Vector3(), 0.5, 2, 6, 1, 0, true); // the glare
+      case 'cridegueurre': { // Athéna's cry: a wave of dust thrown out from her along the ground, no ring at the reach
+        const n = Math.round(34 * this.density);
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * 6.2832 + Math.random() * 0.2;
+          const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+          this.spawn(this.tex.smoke, i % 2 ? 0xc8a878 : 0xa88a60, p.clone().addScaledVector(out, 0.5), out.multiplyScalar(4.2 + Math.random() * 1.2).setY(0.25), 0.75 + Math.random() * 0.25, 0.5, 1.5, 0.8, 0, false);
+        }
+        this.spawn(this.tex.glow, 0xff5030, p.clone().setY(p.y + 0.9), new Vector3(), 0.4, 1.4, 3.6, 0.8, 0, true);
+        break;
+      }
+      case 'dissipation': // lights whirling over the zone, a little above the ground (godSpells), as her sparks get there
+        this.later.push({ t: 0.3, fn: () => this.swirls.push({ at: p.clone().setY(p.y + 0.45), R: BALANCE.abilities.dissipation.radius ?? 1, age: 0, life: 1.7 }) });
+        break;
+      case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
         break;
       case 'gazeuphorisants': // a pink cloud spreading over the allies
         this.cloud(p, 0xff8ad8, 40, 3, 0.35, 3.5, 1);
@@ -766,7 +967,14 @@ export class Effects {
       if (e.fuse > 0 && chance(30)) this.spawn(this.tex.glow, 0xffd060, foot.clone().setY(foot.y + tall), rnd(1.5).setY(1.5), 0.3, 0.1, 0.02, 1, 6, true);
       // Cadavre réanimé: black flies round its head.
       if (e.type === 'cadavre') this.flies(foot, tall, t, dt);
-      if (putrid) this.swarms(e, foot, r, tall, t, dt, seed);
+      // Nuée nauséabonde (the user 06/12: « déplacer sur la zone d'effet le brouillard verdâtre avec particules qui est
+      // autour de la tête d'Osiris »): the same flies and sickly haze, spread over the whole zone it hurts in.
+      // It comes and goes little by little (the user 06/12, on run 2: « plus progressivement, pas d'un coup »): over
+      // some two seconds at each end.
+      const nueeK = e.swarm > 0 ? Math.min(1, (ticks(BALANCE.abilities.nuee.duration) - e.swarm) / (2.5 * TICK_RATE), e.swarm / (2.5 * TICK_RATE)) : 0;
+      if (nueeK > 0) this.swarms(e, foot, r, tall, t, dt, seed, BALANCE.abilities.nuee.radius ?? 3, nueeK);
+      // (His Aura putride gives way to it, and comes back as it thins.)
+      if (putrid && nueeK < 1) this.swarms(e, foot, r, tall, t, dt, seed, 0, 1 - nueeK);
       if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
     this.rocks.count = rocks;
@@ -799,6 +1007,13 @@ export class Effects {
       // A Z player's Balise de révélation has no column from the sky (the user, 04/12: too dazzling), and fainter green
       // sparkles: its radar sweep (Effects.zSpells) and its ring (render/marks.ts) say where it is.
       const z = world.players[sc.owner]?.faction === 'z';
+      // Athéna's Chouette (the user 06/12, on run 2: « pas besoin d'une animation pour Athéna pour ce sort… Il faut que
+      // le vol de la chouette soit calé sur le cercle d'effet »): no column of light and nothing at Athéna, an owl
+      // flying round the zone's edge.
+      if (world.players[sc.owner]?.faction === 'dieux') {
+        this.owls.put(sc, p, R);
+        continue;
+      }
       if (!z && chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
       if (chance(2 * R)) {
         const a = Math.random() * 6.28;
@@ -1028,12 +1243,13 @@ export class Effects {
   private godSpells(world: World, sees: (e: Entity) => boolean, alpha: number, dt: number): void {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
-    const tick = (period: number, seed: number) => Math.floor(t / period + seed) !== Math.floor((t - dt) / period + seed);
     const U = BALANCE.rules.upgrades;
+    const [odins, athenas] = ['odin', 'athena'].map((type) => [...world.entities.values()].filter((g) => g.type === type && g.hp > 0 && !g.inside));
+    const lords = odins.length + athenas.length > 0;
     let ice = 0;
     for (const e of world.entities.values()) {
-      const runes = e.type === 'odin' || e.type === 'athena';
-      const any = runes || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -1043,14 +1259,16 @@ export class Effects {
       const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
       const seed = e.id * 7.31;
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
-      const lvl = Math.max(0, Math.min(2, e.lvl - 1));
-      // Odin's war aura and Athéna's protection: runes of light turning slowly at their reach.
-      if (runes && e.buildLeft === 0) {
-        const R = e.type === 'odin' ? U.auraguerre.radius[lvl] : U.auraprotection.radius[lvl];
-        const color = e.type === 'odin' ? 0xffb030 : 0x9ad8ff;
-        const p = foot.clone().setY(heightAt(this.map, x, z) + 0.1);
-        const n = Math.round(R * 9);
-        for (let i = 0; i < n; i++) this.hold(this.tex.glow, i % 4 ? color : 0xffffff, p.clone().add(new Vector3(Math.cos((i / n) * 6.28 + t * 0.15) * R, 0, Math.sin((i / n) * 6.28 + t * 0.15) * R)), i % 4 ? 0.26 : 0.42, 1, dt, true);
+      // Odin's war aura and Athéna's protection (the user 06/12, on their mock-up A: « davantage approprié », « pas de
+      // cercle. Les icônes suffisent »): no ring at their reach; a small sign of light on the ground at the feet of
+      // each unit they cover, a gold sword for the war aura, a blue shield for the protection.
+      if (aura) {
+        const under = (gods: Entity[], reach: number[]) => gods.some((g) => g.owner === e.owner && Math.hypot(g.x - e.x, g.y - e.y) <= reach[g.lvl - 1] * FP);
+        const [war, guard] = [under(odins, U.auraguerre.radius), under(athenas, U.auraprotection.radius)];
+        const y = heightAt(this.map, x, z) + 0.06;
+        const d = (r + 0.28) * 0.7;
+        if (war) this.groundFx.put(`war${e.id}`, 'glyph', new Vector3(x + (guard ? d * 0.2 : d), y, z + (guard ? d * 1.3 : d)), 0.8, 0xffa030, 0, 1);
+        if (guard) this.groundFx.put(`guard${e.id}`, 'glyph', new Vector3(x + (war ? d * 1.3 : d), y, z + (war ? d * 0.2 : d)), 0.8, 0x7cc8ff, 1, 1);
       }
       // Fontaine du Nil: motes rising off the allies it heals.
       if (e.type === 'fontaine' && e.buildLeft === 0) {
@@ -1083,26 +1301,21 @@ export class Effects {
           this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffffff : 0x9ccfff, head.clone().addScaledVector(out, 0.45 * r), out.multiplyScalar(1.2).setY(0.8 + Math.random()), 0.18 + Math.random() * 0.12, 0.06 * r, 0, 1, 5, true);
         }
       }
-      // Cri de guerre: a red heartbeat ring at the feet.
-      if (e.war > 0 && (tick(0.8, seed) || tick(0.8, seed + 0.15))) this.ring(foot.clone().setY(foot.y + 0.08), 0xff4030, r + 0.25, 0.35);
-      // Soumission: a pink crown of motes over its head.
-      if (e.charm > 0) for (let i = 0; i < 7; i++) this.hold(this.tex.glow, 0xff6ad8, onBody(t * 2 + (i * 6.28) / 7, 1.12, -r * 0.4), 0.1, 1, dt, true);
-      // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.
-      if (e.camo > 0 && e.type !== 'belluaire' && chance(6)) this.spawn(this.tex.smoke, 0xf4f8ff, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.5, 0.15), new Vector3(0.1, 0.1, 0), 1.6, 0.3, 0.6, 0.55, 0, false);
-      // Nuée nauséabonde: a swarm of locusts circling round Osiris, a sickly green miasme over its reach.
-      if (e.swarm > 0) {
-        const R = BALANCE.abilities.nuee.radius;
-        for (let i = 0; i < 60; i++) {
-          const a = t * (1.5 + (i % 5) * 0.3) + i * 1.7;
-          const d = R * (0.4 + ((i * 0.37) % 0.6));
-          this.hold(this.tex.glow, 0x000000, foot.clone().add(new Vector3(Math.cos(a) * d, 0.6 + 0.4 * Math.sin(t * 3 + i), Math.sin(a) * d)), 0.2, 1, dt, false);
-        }
-        for (let n = 0; n < 3; n++) if (chance(12)) {
-          const a = Math.random() * 6.28;
-          const d = Math.sqrt(Math.random()) * R;
-          this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0x3a5a10 : 0x5a7a1a, foot.clone().add(new Vector3(Math.cos(a) * d, 0.2, Math.sin(a) * d)), new Vector3(0, 0.25, 0), 2.2, 1, 2, 0.85, 0, false);
-        }
+      // Cri de guerre (the user 06/12, on run 2: « j'avais plutôt validé la crinière rouge au dessus des unités »): a
+      // helmet's red crest standing over the head of each one it stirs, swaying a little; no light on the ground.
+      if (e.war > 0) {
+        const k = MathUtils.smoothstep(Math.min(1, e.war / TICK_RATE, (ticks(BALANCE.abilities.cridegueurre.duration) - e.war) / (0.4 * TICK_RATE) + 0.2), 0, 1);
+        const head = (this.top(e.id) ?? foot.y + tall) - 0.08 + 0.03 * Math.sin(t * 3 + seed);
+        this.crests.put(new Vector3(x, head, z), (0.26 + Math.min(r, 0.9) * 0.28) * k, 0.6 + 0.12 * Math.sin(t * 2.2 + seed));
       }
+      // Soumission (the user 06/12: « tourbillon perpétuel autour de l'unité », his clip soumission-tourbillon): a
+      // level disc of mist round the body (not leaning, the user on run 2), white arcs turning on it without end, bright heads and thinning tails.
+      if (e.charm > 0) this.groundFx.put(e, 'vortex', foot.clone().setY(foot.y + tall * 0.45), r * 2 + 1.5, 0xe0a8ff, 0, Math.min(1, e.charm / TICK_RATE));
+      // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.
+      // (Not the Walkyrie's own Camouflage, the user 06/12: « je ne vois rien. Il faut juste reprendre le sort
+      // d'invisibilité des autres RTS : elle devient translucide pour son joueur et ses alliés, invisible pour les
+      // ennemis » — which seeThrough and the sim's detection already give her.)
+      if (e.camo > 0 && e.type !== 'belluaire' && e.type !== 'walkyrie' && chance(6)) this.spawn(this.tex.smoke, 0xf4f8ff, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.5, 0.15), new Vector3(0.1, 0.1, 0), 1.6, 0.3, 0.6, 0.55, 0, false);
       // Forme de statue: stone dust falling off the petrified Sphinx.
       if (e.statue > 0 && chance(10)) this.spawn(this.tex.smoke, 0x8a8478, onBody(Math.random() * 6.28, 0.7, -0.05), new Vector3(0, 0, 0), 1, 0.2, 0.35, 0.8, 3, false);
       if (e.pace > 0 && e.paceMove < 100) {
@@ -1127,10 +1340,70 @@ export class Effects {
         this.ice.setMatrixAt(ice++, this.iceM);
       }
     }
+    // Communion avec les Esprits (the user 06/12: « quelque chose de discret, comme une petite lueur verdâtre comme
+    // Gaia qui tournoie avec traînée autour de la tête des esprits »): round the head of each Esprit she mends.
+    for (const g of world.entities.values()) {
+      if (g.type !== 'gaia' || g.hp <= 0 || g.inside) continue;
+      const reach = U.communion.radius[g.lvl - 1] * FP;
+      for (const e of world.entities.values()) {
+        if (e.type !== 'esprit' || e.owner !== g.owner || e.hp <= 0 || e.inside || !sees(e) || Math.hypot(e.x - g.x, e.y - g.y) > reach) continue;
+        const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
+        const head = new Vector3(x, (this.top(e.id) ?? heightAt(this.map, x, z) + 1) - 0.12, z);
+        this.wisp(head, e.radius / FP * 0.7 + 0.14, t * 3.2 + e.id * 1.7, 0x6cff5a, 0.15, dt, 0.8);
+      }
+    }
+    for (const [id, left] of this.mended) {
+      const e = world.entities.get(id);
+      if (left <= dt || !e || e.hp <= 0 || e.inside) {
+        this.mended.delete(id);
+        continue;
+      }
+      this.mended.set(id, left - dt);
+      if (!sees(e)) continue;
+      const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
+      const head = new Vector3(x, (this.top(e.id) ?? heightAt(this.map, x, z) + 1) - 0.15, z);
+      const k = Math.min(1, left / 0.4);
+      // A few small sparks shed off them, falling (the user 06/12, on run 2: « peut-être des petites étincelles en plus, discrètes »).
+      if (chance(7)) {
+        const a = Math.random() * 6.2832, R = e.radius / FP * 0.7 + 0.16;
+        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xfff0b0 : 0xffffff, head.clone().add(new Vector3(Math.cos(a) * R, (Math.random() - 0.5) * 0.2, Math.sin(a) * R)), new Vector3(-Math.sin(a) * 0.5, 0.2, Math.cos(a) * 0.5), 0.45, 0.055, 0, 0.8 * k, 2.5, true);
+      }
+      for (let i = 0; i < 3; i++) this.wisp(head.clone().setY(head.y + (i - 1) * 0.1), e.radius / FP * 0.7 + 0.16, t * (4.2 + i * 0.7) + i * 2.1 + id, i === 1 ? 0xbfffd0 : 0xfff0b0, 0.1, dt, k);
+    }
+    // Dissipation (the user 06/12: « une animation magique comme celle de la guérison (lumière qui tournoie avec une
+    // traînée), mais élargie à la zone concernée et un peu au dessus du niveau du sol »): four lights whirling round
+    // the zone's edge with long trails, two smaller the other way inside, a second and a half.
+    this.swirls = this.swirls.filter((w) => {
+      w.age += dt;
+      const k = Math.min(1, w.age / 0.2) * Math.min(1, (w.life - w.age) / 0.5);
+      for (let i = 0; i < 4; i++) this.wisp(w.at, w.R * Math.min(1, 0.35 + w.age * 1.6), w.age * 6 + (i * 6.2832) / 4, 0x9cd8ff, 0.26, dt, k);
+      for (let i = 0; i < 2; i++) this.wisp(w.at.clone().setY(w.at.y + 0.2), w.R * 0.5, -w.age * 7 + i * 3.1416, 0xe8d8ff, 0.18, dt, k);
+      return w.age < w.life;
+    });
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
     // Tempête de sable: a cloud of sand and gold turning in a spiral over the zone (render/sandstorm.ts).
-    const storms = world.storms.filter((st) => st.until > world.tick).map((st) => ({ key: st, at: this.at(st.x, st.y, 0), R: st.r / FP, left: ((st.until - world.tick) * GAME_SPEED) / TICK_RATE }));
+    const storms: Parameters<SandStorms['step']>[0] = world.storms.filter((st) => st.until > world.tick).map((st) => ({ key: st, at: this.at(st.x, st.y, 0), R: st.r / FP, left: ((st.until - world.tick) * GAME_SPEED) / TICK_RATE }));
+    // Tempête de Zeus (the user 06/12, on its mock-up A: « celui là, avec apparition des nuages qui s'amoncellent et le
+    // cercle grec à la lueur qui tourne »): a ceiling of slate clouds gathering over the zone, lightning in it, its
+    // shadow on the ground (the Greek key at the zone's edge is gone, the user 06/12 on run 2: « validé, on peut
+    // retirer le cercle au sol »). The strike itself: zeusStrikes.
+    for (const z of world.zeus) {
+      const left = ((z.at - world.tick) * GAME_SPEED) / TICK_RATE;
+      let look = this.zeusLook.get(z);
+      if (!look) this.zeusLook.set(z, (look = { total: left, flash: 0 }));
+      look.flash = Math.max(0, look.flash - dt * 5);
+      const at = this.at(z.x, z.y, 0);
+      const R = z.r / FP;
+      const gathered = Math.min(1, (look.total - left) / 2.6);
+      if (gathered > 0.5 && chance(1.6 + 2.5 * (1 - left / look.total))) {
+        const a = Math.random() * 6.2832, d = Math.random() * R * 0.7;
+        const from = at.clone().add(new Vector3(Math.cos(a) * d, 3.5, Math.sin(a) * d));
+        this.bolt(from, from.clone().add(rnd(1.6).setY(-0.3 + Math.random() * 0.5)), 0xbfd8ff, 0.07, 0.14, 0.3);
+        look.flash = 1;
+      }
+      storms.push({ key: z, at, R, left, sky: true, flash: look.flash });
+    }
     this.sandStorms.step(storms, dt, this.density < 1, (c, p, size, alpha) => this.hold(this.tex.smoke, c, p, size, alpha, dt, false));
   }
 
@@ -1196,14 +1469,14 @@ export class Effects {
    * dark see-through murk that makes it read as a mass from afar, and a faint sickly haze on the ground. Fewer flies on
    * low quality. Stateless: each dash's ends are hashed from the fly and the dash's number.
    */
-  private swarms(e: Entity, foot: Vector3, r: number, tall: number, t: number, dt: number, seed: number): void {
+  private swarms(e: Entity, foot: Vector3, r: number, tall: number, t: number, dt: number, seed: number, nuee = 0, k = 1): void {
     const top = this.hand(e.id, 1, 0, 0, 0);
     const h = top ? Math.max(tall, top.y - foot.y) : tall;
     const q = Math.min(1, this.density + 0.2);
-    const n = Math.round((e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
+    const n = Math.round(k * (nuee ? 900 : e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
     // Out to where it hurts (the user 06/12: « une étendue cohérente avec la surface des dégâts infligés »): the sim
     // reaches the bodies whose edge is within putride.radius of its own (sim/combat.ts pulse, edge to edge).
-    const reach = r + BALANCE.rules.upgrades.putride.radius;
+    const reach = r + (nuee || BALANCE.rules.upgrades.putride.radius);
     const hash = (a: number, b: number, c: number) => {
       const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + seed) * 43758.5453;
       return x - Math.floor(x);
@@ -1212,16 +1485,17 @@ export class Effects {
     // close in, a few out to the edge, the spot drifting round.
     const spot = (i: number, k: number) => {
       const a = hash(i, 0, 1) * 6.2832 + (hash(i, k, 2) - 0.5) * 1.2 + k * 0.1;
-      const d = r * 0.45 + (reach - r * 0.45) * Math.min(1, 0.88 * hash(i, 0, 5) ** 2.2 + 0.12 * hash(i, k, 6));
+      // (The Nuée fills its zone evenly; the aura keeps most of its flies close in.)
+      const d = r * 0.45 + (reach - r * 0.45) * Math.min(1, 0.88 * hash(i, 0, 5) ** (nuee ? 0.6 : 2.2) + 0.12 * hash(i, k, 6));
       // Out past the body they fly lower, the farthest just over the ground, so the cloud's foot marks the zone.
-      const low = 1 - 0.85 * Math.min(1, Math.max(0, (d - r) / (reach - r)));
+      const low = nuee ? 0.75 : 1 - 0.85 * Math.min(1, Math.max(0, (d - r) / (reach - r)));
       const y = Math.min(1.1, Math.max(0.03, hash(i, 0, 3) * 1.07 + (hash(i, k, 4) - 0.5) * 0.25)) * h * low;
       return [foot.x + Math.cos(a) * d, foot.y + y, foot.z + Math.sin(a) * d];
     };
     // Small, but never under a couple of pixels zoomed out, where the cloud must still read.
     // (the view is orthographic: its projection gives the world size of a pixel, wherever).
     const px = this.eye ? 2 / (this.eye.projectionMatrix.elements[5] * innerHeight) : 0;
-    const fly = Math.max(0.06, 4 * px);
+    const fly = Math.max(nuee ? 0.075 : 0.06, 4 * px);
     for (let i = 0; i < n; i++) {
       // Its dashes last 0.08 to 0.35 s, each its own, the clock of each fly offset.
       const u = t * (3 + 9 * hash(i, 0, 7)) + hash(i, 0, 8) * 10;
@@ -1235,13 +1509,19 @@ export class Effects {
       this.flyParts.spawn(MAX_FLIES, this.tex.smoke, 0x0a0806, this.flyAt, this.still, dt * 1.5, fly, fly, 1, 0, false, true);
     }
     // The murk: soft dark puffs up the body, drifting slowly round it.
-    const puffs = Math.round((e.type === 'osiris' ? 9 : 6) * q);
+    const puffs = nuee ? 0 : Math.round((e.type === 'osiris' ? 9 : 6) * q); // (the Nuée's fog is out over its zone)
     for (let i = 0; i < puffs; i++) {
       const a = (i / puffs) * 6.2832 + t * 0.3 * (i % 2 ? 1 : -1) + seed;
       const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
-      this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6, dt, false);
+      this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6 * k, dt, false);
     }
-    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, 0.3, dt, false);
+    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, (nuee ? 0.45 : 0.3) * k, dt, false);
+    // The Nuée's fog: greenish banks drifting slowly over the zone, knee to head high.
+    for (let i = 0; i < (nuee ? Math.round(22 * q) : 0); i++) {
+      const a = hash(i, 1, 11) * 6.2832 + t * 0.12 * (i % 2 ? 1 : -1);
+      const d = reach * Math.sqrt(hash(i, 1, 12)) * 0.85;
+      this.hold(this.tex.smoke, i % 3 ? 0x56701e : 0x3a5210, new Vector3(foot.x + Math.cos(a) * d, foot.y + 0.3 + hash(i, 1, 13) * h * 0.7 + 0.08 * Math.sin(t * 0.7 + i), foot.z + Math.sin(a) * d), 2 + hash(i, 1, 14) * 1.4, 0.55 * k * k, dt, false);
+    }
   }
 
   /** The Pluies de feu in sight, followed from tick to tick; one just cast calls the fire over its zone. */
@@ -1417,6 +1697,28 @@ export class Effects {
     if (s.kind === 'heal') {
       // Soin (the user's pick, 2026-11-23): white motes thrown from the healer's hand to the one healed, and white
       // glints rising off it.
+      // A Prêtresse's heal (the user 06/12: « plus discret et magique : grains lumineux, tournant autour de la tête
+      // avec traînées »): nothing thrown; grains of light turning round the head of the one she mends (godSpells).
+      // Dissipation (the user 06/12, on run 3: « là ça ressemble à des tirs. Ça doit juste être une petite gerbe
+      // d'étincelles au bout de sa main, qui montre qu'elle a lancé un sort… Juste aller dans sa direction »): her arm
+      // out (render/units.ts), a small spray of sparks at her hand, thrown the target's way and out within a hand's
+      // reach; nothing flies to the target, its whirl says the rest.
+      if (world?.casts.some((c) => c.kind === 'dissipation' && c.x === s.x2 && c.y === s.y2)) {
+        const caster = [...world.entities.values()].find((e) => e.type === 'pretresse' && e.x === s.x1 && e.y === s.y1);
+        if (caster) CASTING.set(caster.id, 0.8);
+        this.later.push({ t: 0.15, fn: () => {
+          const hand = (caster && this.hand(caster.id, 0.72, 0, 0.45, caster.radius / FP)) ?? from;
+          const aim = to.clone().sub(hand).setY(0).normalize();
+          for (let i = 0; i < 22; i++) this.spawn(this.tex.glow, i % 3 ? 0xbfe0ff : 0xffffff, hand.clone().add(rnd(0.03)), aim.clone().multiplyScalar(1.2 + Math.random() * 1.8).add(rnd(0.7)), 0.18 + Math.random() * 0.2, 0.1, 0.015, 1, 2, true);
+        } });
+        return;
+      }
+      if (world) {
+        const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
+        const healer = at(s.x1, s.y1);
+        const mended = healer?.type === 'pretresse' ? (at(s.x2, s.y2, healer) ?? healer) : undefined;
+        if (mended) return void this.mended.set(mended.id, 1.2);
+      }
       const hand = (s.id !== undefined && this.muzzle(s.id)) || from;
       const way = to.clone().sub(hand);
       for (let i = 0; i < 5; i++) this.spawn(this.tex.glow, 0xffffff, hand.clone().add(rnd(0.08)), way.clone().divideScalar(0.35).add(rnd(0.3)), 0.35, 0.12, 0.06, 1, 0, true);
@@ -1599,6 +1901,61 @@ export class Effects {
   }
 
   /**
+   * A bolt from the sky onto `to` (the user 06/12, after his clips zeus-foudre-impact and odin-foudre-impact): a thick
+   * jagged trunk, white-hot in a wide halo of its colour, forks off its bends, flickering twice; where it lands, rings
+   * of electricity opening on the ground, a flash, sparks thrown low. `look`: its colours; `size`: 1 for a soldier.
+   */
+  private skyBolt(to: Vector3, look: { halo: number; body: number; ring: number }, size: number, lands = true): void {
+    const top = to.clone().add(new Vector3((Math.random() - 0.5) * 2.5, 10, (Math.random() - 0.5) * 2.5));
+    const draw = (life: number) => {
+      const n = 9;
+      let p = top.clone();
+      for (let k = 1; k <= n; k++) {
+        const q = top.clone().lerp(to, k / n).add(k < n ? rnd(0.55 * size).setY(0) : new Vector3());
+        this.streaks.spawn(look.halo, p, q, 0, life, 0, 0.55 * size, 0.45);
+        this.streaks.spawn(look.body, p, q, 0, life, 0, 0.22 * size, 1);
+        this.streaks.spawn(0xffffff, p, q, 0, life, 0, 0.09 * size, 1);
+        // A fork off this bend, now and then, running down and away.
+        if (k > 1 && k < n - 1 && Math.random() < 0.45) {
+          const out = rnd(1).setY(0).normalize();
+          this.bolt(q, q.clone().addScaledVector(out, (0.8 + Math.random() * 1.4) * size).setY(q.y - 0.6 - Math.random() * 1.2), look.body, 0.07 * size, life, 0.25);
+        }
+        p = q;
+      }
+    };
+    draw(0.14);
+    this.later.push({ t: 0.1, fn: () => draw(0.22) });
+    // (From a lance to the sky: the same bolt, nothing on the ground.)
+    if (!lands) return this.flash(to, look.body, 1.4 * size);
+    const ground = to.clone().setY(to.y + 0.06);
+    this.groundFx.burst('ering', ground, 3.4 * size, look.ring, 0.6);
+    this.later.push({ t: 0.12, fn: () => this.groundFx.burst('ering', ground, 4.6 * size, look.ring, 0.7, 0.6) });
+    this.flash(to.clone().setY(to.y + 0.3), look.body, 2.2 * size);
+    for (let k = 0; k < 4; k++) {
+      const a = Math.random() * 6.2832;
+      const end = ground.clone().add(new Vector3(Math.cos(a) * (0.9 + Math.random()) * size, 0.05, Math.sin(a) * (0.9 + Math.random()) * size));
+      this.bolt(ground, end, look.body, 0.05, 0.22, 0.12);
+    }
+    for (let i = 0; i < 9; i++) this.spawn(this.tex.glow, i % 2 ? look.body : 0xffffff, to.clone().setY(to.y + 0.2), rnd(2.4).setY(1.2 + Math.random() * 2), 0.3 + Math.random() * 0.15, 0.07, 0, 1, 9, true);
+  }
+
+  /** The Tempêtes de Zeus that just struck (gone from the world at their time): bolts all over the zone, one after the
+   * other within half a second; those on the bodies come with the sim's shots (collect). */
+  private zeusStrikes(world: World, seen: (x: number, y: number) => boolean): void {
+    for (const z of this.zeusWas) {
+      if (world.zeus.includes(z) || z.at > world.tick || !seen(z.x, z.y)) continue;
+      const R = z.r / FP;
+      for (let i = 0, n = 7 + Math.floor(Math.random() * 3); i < n; i++) {
+        const a = (i / n) * 6.2832 + Math.random() * 0.6, d = Math.sqrt(0.08 + 0.9 * Math.random()) * R * 0.92;
+        const to = this.at(z.x + Math.cos(a) * d * FP, z.y + Math.sin(a) * d * FP, 0.05);
+        this.later.push({ t: 0.02 + Math.random() * 0.5, fn: () => this.skyBolt(to, ZEUS, 1.15) });
+      }
+      this.groundFx.burst('ering', this.at(z.x, z.y, 0.07), R * 2.1, ZEUS.ring, 0.9, 0.7);
+    }
+    this.zeusWas = [...world.zeus];
+  }
+
+  /**
    * Apollon's arrows in flight, magic along with them (the user 06/12, after a sheet of projectiles; the violet one; then
    * a single trail, no helix): a glowing violet ball at its head, sparks falling off, a faint violet light on the ground
    * under it; the arrow itself stays, gold, its violet trail a streak (godShot). Held particles, nothing past the flight.
@@ -1638,7 +1995,9 @@ export class Effects {
     if (s.kind === 'melee' || type === 'jormungandr') {
       if (type === 'thor') {
         // His hammer hits the ground as the blow lands (render/units.ts times his swing to it).
-        this.slam(to, e.charged > 0 ? 2 : 1);
+        // (The sim spends the charge on the blow itself: charged is who was so a tick ago.)
+        if (this.wasCharged.has(e.id)) this.courroux = 1.5;
+        this.slam(to, this.wasCharged.has(e.id) ? 2 : 1);
       } else if (type === 'fantome') {
         for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, 0xbfe8ff, to.clone().add(rnd(0.2)), rnd(0.8).setY(0.6), 0.6, 0.18, 0.05, 0.8, 0, true);
       } else if (type === 'jormungandr') {
@@ -1917,6 +2276,33 @@ export class Effects {
       this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.5), out.clone().multiplyScalar(2.2).setY(0.5), 0.9, 0.35, 1.1, 0.55, 0, false);
       // Clods of earth thrown up and falling back.
       if (i % 2) this.spawn(this.tex.smoke, 0x5a4630, ground.clone().addScaledVector(out, 0.3), out.clone().multiplyScalar(0.6).setY(2.5 + Math.random() * 1.5), 0.7, 0.09, 0, 1, 9, false);
+    }
+    // Courroux de Thor (the user 06/12: « il faudrait rajouter une explosion d'électricité au moment de l'impact »):
+    // the charged blow bursts in electricity as the hammer lands: rings of it opening wide, one after the other, arcs
+    // running far out along the ground and leaping up, a hard flash, a shower of sparks.
+    if (this.courroux > 0) {
+      this.courroux = 0;
+      this.whiteHot = 1.7;
+      const up = ground.clone().setY(ground.y + 0.1);
+      for (const [t, size, a] of [[0, 5, 1], [0.12, 8, 1], [0.26, 11, 0.9], [0.5, 9, 0.7], [0.8, 7, 0.5]]) this.later.push({ t, fn: () => this.groundFx.burst('ering', up, size, ZEUS.ring, 0.7, a) });
+      // The burst itself, at the point of impact: a hard flash, a short thick column of blue-white light, a glare.
+      this.flash(ground.clone().setY(ground.y + 0.5), 0xbfe0ff, 5);
+      this.shafts.add(up, 0.9, 0.35, 4.5, 0.7, 0x4a8cff, 0xeaf4ff, 1.4);
+      this.spawn(this.tex.glow, 0xdcecff, ground.clone().setY(ground.y + 0.6), new Vector3(), 0.6, 2.5, 6.5, 1, 0, true);
+      // Its arcs last (run 2: « à peine perceptibles »): redrawn again and again for a second and a half, running
+      // far out along the ground and leaping up, thick.
+      const arcs = () => {
+        for (let k = 0; k < 10; k++) {
+          const a = Math.random() * 6.2832;
+          const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+          const end = ground.clone().addScaledVector(out, 2.4 + Math.random() * 2.4);
+          end.y = heightAt(this.map, end.x, end.z) + 0.12;
+          this.bolt(up.clone().addScaledVector(out, 0.4), end, k % 3 ? 0x8cc4ff : 0xffffff, 0.13, 0.26, 0.32);
+          if (k % 2) this.bolt(up, up.clone().addScaledVector(out, 1.3).setY(up.y + 1.8 + Math.random() * 2), 0xcfe4ff, 0.1, 0.24, 0.3);
+        }
+      };
+      for (let i = 0; i < 8; i++) this.later.push({ t: i * 0.19, fn: arcs });
+      for (let i = 0; i < 44 * this.density; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9ccfff, up.clone().setY(up.y + 0.2), rnd(5).setY(1.5 + Math.random() * 4), 0.6 + Math.random() * 0.5, 0.11, 0.01, 1, 9, true);
     }
     quakeGround(ground.x, ground.z);
     this.quakeAt.copy(ground);
@@ -2461,6 +2847,21 @@ export class Effects {
     }
     this.godFalls();
     this.raiseCircles.step(dt);
+    this.groundFx.step(dt);
+    this.shafts.step(dt);
+    this.chips.step(dt);
+    this.owls.step(dt);
+    this.crests.step();
+    this.courroux = Math.max(0, this.courroux - dt);
+    for (const [id, left] of CASTING) left > dt ? CASTING.set(id, left - dt) : CASTING.delete(id);
+    this.whiteHot = Math.max(0, this.whiteHot - dt * 1.1);
+    hammerWhite.value += (Math.max(this.wasCharged.size ? 0.75 : 0, this.whiteHot) - hammerWhite.value) * Math.min(1, dt * 8);
+    for (const [id, age] of ARRIVING) {
+      age + dt < ARRIVAL.sweep + ARRIVAL.solid ? ARRIVING.set(id, age + dt) : ARRIVING.delete(id);
+      if (age + dt >= 0) LEFT.delete(id);
+    }
+    for (const l of this.later) if ((l.t -= dt) <= 0) l.fn();
+    this.later = this.later.filter((l) => l.t > 0);
     for (const jet of this.jets.values()) {
       jet.left -= dt;
       if (jet.left <= 0) this.jets.delete(jet.id);
@@ -2522,6 +2923,40 @@ export class Effects {
         this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd870 : 0xffe8a8, sd.to.clone().add(rnd(0.12)), v, 0.3 + Math.random() * 0.3, 0.08, 0.01, 0.7, 4, true);
       }
       if (Math.random() < dt * 12) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xd8b880 : 0xc8a060, sd.to.clone().add(rnd(0.3)), rnd(0.6).addScaledVector(aim, 0.4).setY(0.3), 1.4, 0.3, 0.9, 0.5, 0.3, false);
+      return true;
+    });
+    this.tunnels = this.tunnels.filter((b) => {
+      b.age += dt;
+      const k = Math.min(1, b.age / b.flight);
+      const len = b.from.distanceTo(b.to);
+      if (k < 1 || b.mark >= 0) {
+        // The earth heaves over him as he goes (the user's mock-up A of run 1, « sol fendu + traînée »): a ridge of
+        // loose earth left along his way, lump after lump, a little dust over its head.
+        const side = new Vector3(-(b.to.z - b.from.z), 0, b.to.x - b.from.x).normalize();
+        for (; b.mark < k * len; b.mark += 0.11) {
+          const u = b.mark / Math.max(0.01, len);
+          const c = b.from.clone().lerp(b.to, u).addScaledVector(side, Math.sin(u * 9 + b.id) * 0.12);
+          for (let i = 0; i < 4; i++) {
+            const off = (Math.random() - 0.5) * 0.5;
+            const at = c.clone().addScaledVector(side, off);
+            const floor = heightAt(this.map, at.x, at.z) + 0.04 + (0.25 - Math.abs(off)) * 0.45;
+            at.y = floor;
+            this.chips.spawn(at, new Vector3(0, 0.5 + Math.random() * 0.8, 0), 4.5 + Math.random() * 2 + (1 - u) * 0.5, 0.1 + Math.random() * 0.12, b.earth[i === 1 ? 1 : 0], 9, 0.65, floor);
+          }
+        }
+        const head = b.from.clone().lerp(b.to, k);
+        head.y = heightAt(this.map, head.x, head.z);
+        if (k < 1) this.hold(this.tex.smoke, b.earth[0], head.clone().setY(head.y + 0.25), 0.7, 0.25, dt, false);
+      }
+      if (k < 1) return true;
+      // Up he comes: a heap of earth breaks open (once), and he rises out of it in half a second.
+      if (b.mark >= 0) {
+        b.mark = -1;
+        this.heap(b.to, b.earth, 1.05, 46);
+      }
+      const up = Math.min(1, (b.age - b.flight) / 0.55);
+      if (up >= 1) return void UNDERGROUND.delete(b.id), false;
+      UNDERGROUND.set(b.id, 3.2 * (1 - up) * (1 - up));
       return true;
     });
     this.burrows = this.burrows.filter((b) => {

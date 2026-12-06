@@ -115,7 +115,8 @@ function tuftGeometry(): BufferGeometry {
   return g;
 }
 
-type Tuft = { x: number; y: number; z: number; born: number; size: number; yaw: number };
+/** `lit`: a Transfusion's runner, how much it glows; `stay`: the seconds more it stays; `u`: how far along its way it is (0 to 1). */
+type Tuft = { x: number; y: number; z: number; born: number; size: number; yaw: number; lit?: number; stay?: number; u?: number };
 // shortcut: a dead Gaïa's entry stays (a few numbers per god ever made); drop it if gods ever come by the hundred.
 type Sower = { at?: [number, number]; dist: number };
 
@@ -192,6 +193,32 @@ export class GaiaGrass {
     this.alive += PER;
   }
 
+  /**
+   * Transfusion (the user 06/12: « des racines poussant sur le sol jusqu'au dieu, à la manière des racines qui trainent
+   * derrière elle… lumineuses pour montrer qu'elles transfusent de l'énergie »; on run 2: « reprendre l'effet des
+   * lianes qui suivent Gaia »): the same runners, grown along the ground from her (x0, z0) to the god (x1, z1) one
+   * after the other, each trailing on toward it, lit from within, their light beating along the way to the god;
+   * they stay some two seconds more than her wake's, then dry back the same way. `scale`: her model's.
+   */
+  vein(x0: number, z0: number, x1: number, z1: number, scale: number, t: number): void {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    if (len < 0.2 || scale <= 0) return;
+    const [fx, fz] = [(x1 - x0) / len, (z1 - z0) / len];
+    const heading = Math.atan2(fx, fz);
+    const size = SIZE * scale;
+    const n = Math.max(2, Math.ceil(len / (size * 0.42)));
+    for (let i = 0; i < n; i++) {
+      const u = i / n;
+      for (let k = 0; k < 3; k++) {
+        const across = (k - 1) * 0.16 * scale + (this.rnd() - 0.5) * 0.1 * scale + Math.sin(u * 7 + k * 2) * 0.12 * scale;
+        const wx = x0 + fx * u * len + fz * across, wz = z0 + fz * u * len - fx * across;
+        this.tufts[this.next] = { x: wx, y: this.ground(wx, wz), z: wz, born: t + u * 0.9 + this.rnd() * 0.08, size: Math.min(size * (0.8 + this.rnd() * 0.4), (1 - u) * len + size * 0.35), yaw: heading + (this.rnd() - 0.5) * 0.7, lit: 0.45, stay: 2.2, u };
+        this.next = (this.next + 1) % POOL;
+        this.alive++;
+      }
+    }
+  }
+
   /** Every runner at time `t` (s): creeping out, staying, drying back in; the dead ones shrunk away. */
   update(t: number): void {
     const dt = Math.min(0.1, Math.max(0, t - this.last));
@@ -203,7 +230,8 @@ export class GaiaGrass {
       const f = this.tufts[i];
       if (!f) continue;
       const age = t - f.born;
-      if (age > RISE + STAND + WITHER) {
+      const stand = STAND + (f.stay ?? 0);
+      if (age > RISE + stand + WITHER) {
         this.tufts[i] = undefined;
         M.makeScale(0, 0, 0);
         this.mesh.setMatrixAt(i, M);
@@ -212,16 +240,18 @@ export class GaiaGrass {
       alive++;
       // Creeps out from its heart, eased; drying, it browns first, then shrinks back and sinks, smoothly to nothing.
       const up = age < 0 ? 0 : age < RISE ? 1 - (1 - age / RISE) ** 3 : 1;
-      const w0 = Math.min(1, Math.max(0, (age - RISE - STAND) / WITHER)), w = w0 * w0 * (3 - 2 * w0);
+      const w0 = Math.min(1, Math.max(0, (age - RISE - stand) / WITHER)), w = w0 * w0 * (3 - 2 * w0);
       const spread = up * (1 - w);
       Q.setFromAxisAngle(UP, f.yaw);
       P.set(f.x, f.y - 0.03 * f.size * w, f.z);
       S.set(f.size * spread, f.size * Math.max(0.001, up * (1 - w)), f.size * spread);
       this.mesh.setMatrixAt(i, M.compose(P, Q, S));
       this.mesh.setColorAt(i, C.copy(GREEN).lerp(DRY, Math.min(1, w0 * 1.8)));
-      this.glow.setX(i, GLOW * up * Math.max(0, 1 - w0 * 2.2));
+      // A Transfusion's runner: far brighter, its light beating along the way to the god.
+      const lit = f.lit ? f.lit * (0.55 + 0.45 * Math.max(0, Math.sin(t * 7 - (f.u ?? 0) * 12)) ** 2) : GLOW;
+      this.glow.setX(i, lit * up * Math.max(0, 1 - w0 * 2.2));
       // Now and then a fine light rises off a fresh runner, somewhere along it.
-      if (w0 < 0.3 && up > 0.5 && Math.random() < dt * SPARK_RATE) {
+      if (w0 < 0.3 && up > 0.5 && Math.random() < dt * SPARK_RATE * (f.lit ? 4 : 1)) {
         const along = Math.random() * f.size * 0.8, side = (Math.random() - 0.5) * f.size * 0.2;
         P.set(f.x + Math.sin(f.yaw) * along + Math.cos(f.yaw) * side, f.y + 0.03 * f.size, f.z + Math.cos(f.yaw) * along - Math.sin(f.yaw) * side);
         this.sparks.setMatrixAt(this.spark, M.makeTranslation(P.x, P.y, P.z));

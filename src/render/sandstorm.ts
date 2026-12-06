@@ -12,15 +12,12 @@ import { Color, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, Me
  */
 const VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
 
-const FRAG = /* glsl */ `uniform float uK; uniform float uTime; uniform float uSpin; uniform float uConv; uniform float uSeed; uniform float uGlint; uniform float uLight; varying vec2 vUv;
+const FRAG = /* glsl */ `uniform float uK; uniform float uTime; uniform float uSpin; uniform float uConv; uniform float uSeed; uniform float uGlint; uniform float uLight; uniform vec3 uShade; uniform vec3 uBase; uniform vec3 uLit; uniform vec3 uShadow; uniform float uFlash; varying vec2 vUv;
 float sH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float sN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(sH(i), sH(i + vec2(1, 0)), f.x), mix(sH(i + vec2(0, 1)), sH(i + vec2(1, 1)), f.x), f.y); }
 float sF(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * sN(p); p = p * 2.02 + 17.1; a *= 0.5; } return v; }
 mat2 sR(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-const vec3 SHADE = vec3(0.28, 0.18, 0.09);
-const vec3 SAND = vec3(0.7, 0.5, 0.26);
-const vec3 LIT = vec3(0.97, 0.82, 0.52);
 // The wind in this layer at p (units of the radius a second): turning faster near the middle than at the rim, each
 // layer at its own pace (shear); drawn in at the bottom and spread out at the top (convection); and eddies a few
 // seconds long, the curl of a noise that drifts and changes.
@@ -61,14 +58,14 @@ void main() {
   float d = smoothstep(0.03, 0.44, c) * edge * (0.6 + 0.4 * smoothstep(0.0, 0.35, r));
   if (uLight < 0.0) {
     // Its shadow on the ground: soft, dark, under the thick of it.
-    gl_FragColor = vec4(0.16, 0.1, 0.05, uK * d * 0.32);
+    gl_FragColor = vec4(uShadow, uK * d * 0.32);
     return;
   }
   // Soft light from above: the side of each lump toward it lit, its crests brighter higher up, its underside in shade.
   vec2 lp = k0 > 0.5 ? a0 : a1;
   float lit = clamp(0.5 + 1.8 * (sF(lp * 3.8 - uSeed * 0.7) - sF((lp + vec2(0.04, 0.05)) * 3.8 - uSeed * 0.7)), 0.0, 1.0);
-  vec3 col = mix(SHADE, SAND, uLight);
-  col = mix(col, LIT, lit * (0.25 + 0.55 * uLight) + 0.3 * uLight * smoothstep(0.55, 0.95, c));
+  vec3 col = mix(uShade, uBase, uLight);
+  col = mix(col, uLit, lit * (0.25 + 0.55 * uLight) + 0.3 * uLight * smoothstep(0.55, 0.95, c));
   col *= mix(0.68, 1.0, edge);
   // A few glints, small and rare, flickering.
   vec2 g = q * 11.0 + uSeed;
@@ -80,6 +77,8 @@ void main() {
     glint = pow(max(0.0, sin(uTime * (1.2 + 2.0 * h) + h * 60.0)), 8.0) * smoothstep(0.22, 0.0, length(fract(g) - o)) * edge;
   }
   col = mix(col, vec3(1.0, 0.93, 0.7), glint * 0.8);
+  // Lightning inside it (a storm sky): the lumps lit from within, a moment.
+  col += vec3(0.3, 0.36, 0.5) * uFlash * (0.25 + 0.75 * smoothstep(0.3, 0.8, c));
   gl_FragColor = vec4(col, clamp(uK * (d * (0.62 - 0.16 * uLight) + glint * 0.5), 0.0, 1.0));
 }`;
 
@@ -93,6 +92,14 @@ const LAYERS = [
   { y: 1.95, s: 0.66, spin: 0.2, conv: 0.14, light: 1.0 },
 ];
 const LOW = [0, 2, 4];
+/** A storm sky (Tempête de Zeus): how high its ceiling hangs over the ground, and the seconds its clouds take to gather. */
+const SKY_LIFT = 3.1;
+const SKY_GATHER = 2.6;
+/** The vapour's colours (linear: the frame is turned to sRGB after): sand and gold, or the slate of a storm sky. */
+const palette = (sky: boolean) =>
+  sky
+    ? { uShade: { value: new Color(0.008, 0.01, 0.018) }, uBase: { value: new Color(0.03, 0.035, 0.055) }, uLit: { value: new Color(0.1, 0.115, 0.16) }, uShadow: { value: new Color(0.005, 0.008, 0.02) } }
+    : { uShade: { value: new Color(0.28, 0.18, 0.09) }, uBase: { value: new Color(0.7, 0.5, 0.26) }, uLit: { value: new Color(0.97, 0.82, 0.52) }, uShadow: { value: new Color(0.16, 0.1, 0.05) } };
 /** Seconds to gather at the start and to blow away at the end. */
 const FADE = 0.8;
 
@@ -105,7 +112,7 @@ const MAX_GRAINS = 800;
 const GRAIN_M = new Matrix4();
 const GRAIN_Q = new Quaternion();
 const GRAIN_S = new Vector3();
-type Storm = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; k: number; seen: boolean; puffs: Puff[]; grains: Grain[]; due: [number, number, number] };
+type Storm = { sky: boolean; meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; k: number; seen: boolean; puffs: Puff[]; grains: Grain[]; due: [number, number, number] };
 /** Draws one soft puff of vapour this frame (render/effects.ts holds it in the shared particle pool). */
 export type PuffDraw = (color: number, at: Vector3, size: number, alpha: number) => void;
 const PUFF_C = new Color();
@@ -135,7 +142,7 @@ export class SandStorms {
   }
 
   /** One frame: `storms` are those still blowing, each with its key, its centre on the ground, radius and seconds left. */
-  step(storms: { key: object; at: Vector3; R: number; left: number }[], dt: number, low: boolean, draw: PuffDraw): void {
+  step(storms: { key: object; at: Vector3; R: number; left: number; sky?: boolean; flash?: number }[], dt: number, low: boolean, draw: PuffDraw): void {
     for (const s of this.live.values()) s.seen = false;
     this.chipN = 0;
     for (const st of storms) {
@@ -148,7 +155,7 @@ export class SandStorms {
             new ShaderMaterial({
               vertexShader: VERT,
               fragmentShader: FRAG,
-              uniforms: { uK: { value: 0 }, uTime: { value: 0 }, uSpin: { value: LAYERS[i].spin }, uConv: { value: LAYERS[i].conv }, uSeed: { value: seed + i * 0.45 }, uGlint: { value: i === LAYERS.length - 1 ? 0.05 : 0 }, uLight: { value: LAYERS[i].light } },
+              uniforms: { uK: { value: 0 }, uTime: { value: 0 }, uSpin: { value: LAYERS[i].spin }, uConv: { value: LAYERS[i].conv }, uSeed: { value: seed + i * 0.45 }, uGlint: { value: i === LAYERS.length - 1 && !st.sky ? 0.05 : 0 }, uLight: { value: LAYERS[i].light }, uFlash: { value: 0 }, ...palette(!!st.sky) },
               blending: NormalBlending,
               transparent: true,
               depthWrite: false,
@@ -160,16 +167,20 @@ export class SandStorms {
           this.ground.add(m);
           return m;
         });
-        s = { meshes, k: 0, seen: true, puffs: [], grains: [], due: [0, 0, 0] };
+        s = { sky: !!st.sky, meshes, k: 0, seen: true, puffs: [], grains: [], due: [0, 0, 0] };
         this.live.set(st.key, s);
       }
       s.seen = true;
-      s.k = Math.min(s.k + dt / FADE, Math.min(1, st.left / FADE));
+      // A storm sky gathers slowly; the sand rises at once.
+      s.k = Math.min(s.k + dt / (s.sky ? SKY_GATHER : FADE), Math.min(1, st.left / FADE));
       for (const m of s.meshes) {
         const L = LAYERS[m.userData.layer as number];
-        m.position.copy(st.at).setY(st.at.y + L.y);
-        m.scale.setScalar(st.R * 2 * L.s);
+        // A storm sky: a flat ceiling high over the zone, drawing in as it gathers; its shadow stays on the ground.
+        m.position.copy(st.at).setY(st.at.y + (s.sky && L.light >= 0 ? SKY_LIFT + L.y * 0.4 : L.y));
+        m.scale.setScalar(st.R * 2 * (s.sky ? (L.light < 0 ? 1.3 : 1.25 + 0.1 * L.s) * (1.35 - 0.35 * MathUtils.smoothstep(s.k, 0, 1)) : L.s));
+        m.material.uniforms.uFlash.value = st.flash ?? 0;
       }
+      if (s.sky) continue;
       this.puffs(s, st.at, st.R, dt, low ? 0.5 : 1, draw);
       this.grains(s, st.at, st.R, dt, low ? 0.5 : 1);
     }

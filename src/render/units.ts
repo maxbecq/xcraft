@@ -34,7 +34,7 @@ import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { lobLaunch, seeThrough } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -747,6 +747,24 @@ export class EntityRenderer {
     if (isGod(DEFS[v.type])) radius *= GOD_DRAWN; // its hand out from its drawn body, not the sim's radius
     const a = v.model.rotation.y;
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
+  }
+
+  /**
+   * The highest point of a unit's own body as it is posed (world): the point of Odin's lance, held upright (its bolt
+   * to the sky, render/effects.ts). Its halo, circle and other effects are not its body. None if not drawn.
+   */
+  tipAt(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v || !v.root.visible) return undefined;
+    v.root.updateWorldMatrix(true, true);
+    const best = new Vector3(0, -Infinity, 0), p = new Vector3();
+    v.model.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || !m.visible || m.name.startsWith('fx_') || m.userData.noPick || m.userData.noShadow) return;
+      const pos = m.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i += 2) if (m.localToWorld(m.getVertexPosition(i, p)).y > best.y) best.copy(p);
+    });
+    return best.y > -Infinity ? best : undefined;
   }
 
   /** The middle of Thor's hammer head (world), as posed: the sparks crackling round it (render/effects.ts). None if not drawn. */
@@ -1702,7 +1720,7 @@ export class EntityRenderer {
       v.hp = hp;
       if (v.flash && (v.flash.left -= dt) <= 0) unflash(v);
       // Kit d'invisibilité (the user's pick, 2026-11-23): see-through for its side and for an enemy detecting it.
-      setCloak(v, seeThrough(e));
+      setCloak(v, seeThrough(e), e.type === 'walkyrie');
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
@@ -1758,6 +1776,32 @@ export class EntityRenderer {
         v.model.userData.burrow = k + ((e.burrowed ? 1 : 0) - k) * Math.min(1, dt * 4);
         v.root.position.y -= v.model.userData.burrow * 0.6;
       }
+      // Gaïa's Téléportation (Effects.bloom): still drawn where she was, she turns into a greenish hologram that goes
+      // from her head down; then where she comes, the hologram climbs her from her feet and turns solid.
+      const came = ARRIVING.get(e.id);
+      if (came !== undefined) {
+        const left = came < 0 ? LEFT.get(e.id) : undefined;
+        if (left) v.root.position.copy(left);
+        const [low, height] = span(v);
+        // leaving: seconds since she began to go
+        const gone = came + ARRIVAL.fade + ARRIVAL.drop;
+        const up = came < 0 ? 1 - Math.max(0, (gone - ARRIVAL.fade) / ARRIVAL.drop) : Math.min(1, came / ARRIVAL.sweep);
+        const solid = came < 0 ? 1 - smoothstep(gone / ARRIVAL.fade) : smoothstep((came - ARRIVAL.sweep) / ARRIVAL.solid);
+        setHolo(v.model, 1, now / 1000, { top: v.root.position.y + low + (height + 0.4) * up, solid });
+        v.model.visible = up > 0.12; // nothing of her shows yet, or any more: nor her shadow, left alone on the ground
+        v.model.userData.arriving = true;
+      } else if (v.model.userData.arriving) {
+        v.model.userData.arriving = false;
+        setHolo(v.model, 0, 0);
+        v.model.visible = true;
+      }
+      // Voyage souterrain: Hadès under the ground until he comes up (Effects.voyage).
+      const under = UNDERGROUND.get(e.id) ?? 0;
+      v.root.position.y -= under;
+      // Deep under, his light too is out of sight (it shows through the ground).
+      if (under > 2.4 !== !!v.model.userData.under) v.model.visible = !(v.model.userData.under = under > 2.4);
+      if (v.model.userData.under) v.root.visible = false; // his halo and his bar with him
+      else if (under > 0) v.root.visible = true;
       if (v.emerge) {
         // Off the deck: a ramp down from where it was built to where the simulation put it.
         v.emerge.age += dt;
@@ -2620,9 +2664,14 @@ export class EntityRenderer {
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+      // An arm stretched out to cast (Effects, the Prêtresse's Dissipation): out in 0.15 s, back in 0.3.
+      const casting = CASTING.get(e.id);
+      if (casting && v.rig.arms[1]) v.rig.arms[1].rotation.x = -1.5 * Math.min(1, (0.8 - casting) / 0.15, casting / 0.3);
       if (e.type === 'gaia') {
         // under her body, which trails her place (drift)
         this.grass.sow(e.id, v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, v.heading, v.rig.scale, v.rig.walk, t);
+        // Her Transfusion: the same runners, grown to the god she feeds (Effects).
+        for (let i = VEINS.length - 1; i >= 0; i--) if (VEINS[i].id === e.id) this.grass.vein(v.root.position.x, v.root.position.z, VEINS[i].x, VEINS[i].z, v.rig.scale, t), VEINS.splice(i, 1);
       }
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
