@@ -1,5 +1,5 @@
 import { type BuildingDef, type Faction, FACTIONS } from './data';
-import { type MapFile, seatAt } from './maps';
+import { buildMap, type MapFile, seatAt } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import type { Entity, World } from './sim/world';
@@ -22,11 +22,13 @@ export function unplayable(def: MapFile, shared = true): string | null {
 /** unplayable at one player count only (the editor checks them one at a time, between two frames). */
 export function unplayableAt(def: MapFile, players: number, shared = true): string | null {
   try {
-    // One match of Humains serves both: createMatch builds the whole terrain (buildMap) each time, and neither check
-    // changes the world it reads. `shared` false: a match of its own for each, the old way (mapplay.test compares).
-    const humains = () => createMatch(Array(players).fill('humains'), undefined, def, def.biome);
-    const w = humains();
-    const why = check(def, players, w) ?? starts(def, players, shared ? w : humains());
+    // The terrain is the same for every camp: built once (buildMap, the most of createMatch's time), every match on it,
+    // one match of Humains for both checks (none of them changes what it reads). `shared` false: the old way, a match
+    // and a terrain of its own for each (mapplay.same.test compares).
+    const built = shared ? buildMap(def, players, def.biome) : undefined;
+    const match = (f: Faction) => createMatch(Array(players).fill(f), undefined, def, def.biome, built);
+    const w = match('humains');
+    const why = check(def, players, w) ?? starts(players, shared ? w : match('humains'), match);
     return why ? `À ${players} joueurs : ${why}` : null;
   } catch {
     return 'la carte ne se construit pas.';
@@ -35,9 +37,9 @@ export function unplayableAt(def: MapFile, players: number, shared = true): stri
 
 /** Every camp's first units where createMatch puts them: within the map, walkers on open ground (Codex, 2026-11-26:
  * the Humains' alone were built, and Gaïa came out past the map's edge). */
-function starts(def: MapFile, players: number, humains: World): string | null {
+function starts(players: number, humains: World, match: (f: Faction) => World): string | null {
   for (const f of Object.keys(FACTIONS) as Faction[]) {
-    const m = f === 'humains' ? humains : createMatch(Array(players).fill(f), undefined, def, def.biome);
+    const m = f === 'humains' ? humains : match(f);
     const [W, H] = [m.map.width * FP, m.map.height * FP];
     for (const e of m.entities.values()) {
       if (e.owner < 0 || e.def.kind !== 'unit') continue;
