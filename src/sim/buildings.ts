@@ -258,7 +258,7 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   // Dieux' Puits 4 Esprits.
   if ((b.def as BuildingDef).dropoff || (b.def as BuildingDef).energyRate) return !!d.worker;
   if (d.worker || d.mechanical || d.beast) return false;
-  return !!this.weapon(e) && this.weapon(e)!.range > 1;
+  return (this.fightsWith(e)?.range ?? 0) > 1;
 }
 
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */
@@ -365,7 +365,7 @@ export function firing(this: World, b: Entity): ReturnType<World['weapon']> {
 /** Whether soldiers inside a building shoot out of it (a Fortin's garrison, as in the passengers' tick below). */
 export function garrisonShoots(this: World, b: Entity): boolean {
   if (flies(b)) return false;
-  for (const u of this.entities.values()) if (u.inside === b.id && u.hp > 0 && !(u.def as UnitDef).worker && this.weapon(u)) return true;
+  for (const u of this.entities.values()) if (u.inside === b.id && u.hp > 0 && !(u.def as UnitDef).worker && this.fightsWith(u)) return true;
   return false;
 }
 

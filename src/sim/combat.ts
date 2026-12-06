@@ -1,6 +1,6 @@
 /** Combat: weapons and their upgrades, target search, attacks, damage, regeneration. */
 import BALANCE from '../balance.json';
-import { type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
+import { arms, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { type Order, flies, type Entity, type World } from './world';
 
@@ -130,6 +130,12 @@ export function weapon(this: World, e: Entity): Attack | undefined {
   // Double énergétique (fiche « Hallucination », mod): an illusion has no attack.
   if (e.illusion) return undefined;
   return this.ownWeapon(e);
+}
+
+/** The weapon it fights with, if it is one: not an unarmed unit's reach (équilibreur 05/12), for what counts the armed. */
+export function fightsWith(this: World, e: Entity): Attack | undefined {
+  const a = this.weapon(e);
+  return arms(a) ? a : undefined;
 }
 
 /** The weapon a unit fights with, before any kit. */
@@ -512,6 +518,20 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
         return;
       }
     }
+    // An unarmed unit (équilibreur 05/12) keeps with the army: by what the armed allies near it fight, else on to the
+    // point, never held by a foe the army leaves be (a Dirigeable over Nains). Not a Scarabée closing in for its passengers.
+    const a = this.weapon(e);
+    if (a?.escort && a.range >= ESCORT.range) {
+      const f = this.fought(e);
+      if (o.target !== (f?.id ?? 0)) [o.target, e.goal] = [f?.id ?? 0, null];
+      if (f) return this.strike(e, f);
+      if (this.goTo(e, o.x, o.y)) {
+        if (!o.back) return this.setOrder(e, null);
+        [o.x, o.y, o.back] = [o.back[0], o.back[1], [o.x, o.y]];
+        e.goal = null;
+      }
+      return;
+    }
     let t = this.entities.get(o.target);
     // Hitting a building or a worker: switch to a more urgent enemy that comes into sight.
     if (t && t.hp > 0 && this.rank(t) > 0 && (this.tick + e.id) % 4 === 0) {
@@ -889,10 +909,28 @@ export function gap(this: World, e: Entity, t: Entity): number {
   return dist(e.x, e.y, nx, ny) - e.radius;
 }
 
+/** What the armed allies within an unarmed unit's sight fight (équilibreur 05/12): the nearest of their targets it sees. */
+export function fought(this: World, e: Entity): Entity | undefined {
+  const reach = (e.def as UnitDef).sight * FP;
+  let best: Entity | undefined;
+  let near = Infinity;
+  for (const u of this.around(e.x, e.y, reach)) {
+    const o = u.order;
+    if (u === e || u.owner !== e.owner || u.def.kind !== 'unit' || u.hp <= 0 || u.inside || (u.def as UnitDef).worker || (o?.kind !== 'attack' && o?.kind !== 'attackMove') || !o.target) continue;
+    if (dist(u.x, u.y, e.x, e.y) > reach || !arms(this.weapon(u))) continue;
+    const t = this.entities.get(o.target);
+    if (!t || t.hp <= 0 || t.inside || !this.hostile(t.owner, e.owner) || !this.sees(e.owner, t)) continue;
+    const d = this.gap(e, t);
+    if (d < near || (d === near && t.id < best!.id)) [best, near] = [t, d];
+  }
+  return best;
+}
+
 /** How urgent an enemy is to hit: 0 what shoots back (soldiers, defences), 1 other units (workers), 2 buildings. */
 export function rank(this: World, t: Entity): number {
   // A Double énergétique looks armed like the unit it copies: the enemy cannot tell it apart.
-  const armed = !!(t.illusion ? this.ownWeapon(t) : this.weapon(t)) && !(t.def as UnitDef).worker;
+  // An unarmed unit's reach (Prêtresse, Scarabée, équilibreur 05/12) is no weapon.
+  const armed = arms(t.illusion ? this.ownWeapon(t) : this.weapon(t)) && !(t.def as UnitDef).worker;
   return armed ? 0 : t.def.kind === 'unit' ? 1 : 2;
 }
 

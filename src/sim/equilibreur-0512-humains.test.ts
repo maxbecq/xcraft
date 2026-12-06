@@ -347,6 +347,39 @@ describe('équilibreur 05/12, Humains', () => {
     expect(foe.hp).toBeLessThan(99999);
   });
 
+  // A foe the army does not fight (a flyer over Nains) held the Prêtresse on it for good, the Nain walking on (revue 06/12).
+  for (const [side, foe] of [['humains', 'dirigeable'], ['isdaris', 'espion']] as const) {
+    it(`on an attack-move, the Prêtresse keeps with the Nain past an enemy ${DEFS[foe].name} the Nain cannot hit`, () => {
+      const w = createMatch(['dieux', side]);
+      const pr = w.spawn('pretresse', 0, 30 * FP, 30 * FP);
+      const nain = w.spawn('nain', 0, 30 * FP, 31 * FP);
+      const flyer = Object.assign(w.spawn(foe, 1, 37 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+      flyer.held = 1 << 20;
+      // In sight, and detected: seen all along the walk.
+      w.scans.push({ owner: 0, x: 37 * FP, y: 30 * FP, left: 1 << 20, radius: 30 });
+      w.step([{ player: 0, kind: 'attack', ids: [pr.id, nain.id], x: 60 * FP, y: 30 * FP }]);
+      run(w, ticks(30));
+      expect(w.sees(0, flyer)).toBe(true);
+      for (const u of [nain, pr]) expect(Math.abs(u.x - 60 * FP), u.type).toBeLessThan(3 * FP);
+    });
+  }
+
+  it('on an attack-move, the Prêtresse stops by what the army fights, and its foes take the soldiers first', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const pr = w.spawn('pretresse', 0, 30 * FP, 30 * FP);
+    const nain = Object.assign(w.spawn('nain', 0, 30 * FP, 31 * FP), { hp: 99999, maxHp: 99999 });
+    const foe = Object.assign(w.spawn('legionnaire', 1, 45 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+    w.step([{ player: 0, kind: 'attack', ids: [pr.id, nain.id], x: 60 * FP, y: 30 * FP }]);
+    run(w, ticks(20));
+    expect(foe.hp).toBeLessThan(99999);
+    expect(nain.order).toMatchObject({ kind: 'attackMove', target: foe.id });
+    expect(pr.order).toMatchObject({ kind: 'attackMove', target: foe.id });
+    expect(w.gap(pr, foe)).toBeLessThanOrEqual(6 * FP + FP / 8);
+    expect(w.rank(pr)).toBe(1);
+    expect(w.rank(nain)).toBe(0);
+    expect(w.rank(w.spawn('scarabee', 0, 20 * FP, 20 * FP))).toBe(1);
+  });
+
   it('at rest, the Prêtresse heals with an enemy in sight, and the Scarabée does not go at it', () => {
     const w = match('dieux');
     w.players[1].minerals = 0;

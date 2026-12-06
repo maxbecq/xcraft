@@ -71,6 +71,9 @@ export function reaches(a: Attack, flying: boolean): boolean {
   return flying ? (a.air ?? !isMelee(a)) : a.ground !== false;
 }
 
+/** A weapon that fights: not the unseen 0 at 6 an unarmed unit keeps up with an attack-move by (équilibreur 05/12). */
+export const arms = (a: Attack | undefined): a is Attack => !!a && !a.escort;
+
 /** A caster's own energy (fiches 2010, Z.doc; start from the mod): most, at birth, regained a second. */
 export type Mana = readonly [number, number, number];
 
