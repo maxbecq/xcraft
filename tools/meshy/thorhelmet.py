@@ -98,7 +98,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
-HP = {"TIPS": [[0.4097, 0.6463, 4.185], [0.4439, 0.561, 3.9464], [0.4715, 0.5469, 3.8872], [0.439, 0.6006, 3.7147], [0.3627, 0.5174, 3.598]], "ROOTS": [[0.1853, 0.2293, 3.765], [0.2085, 0.2272, 3.701], [0.1683, 0.2478, 3.6855], [0.1682, 0.2976, 3.641], [0.1305, 0.3535, 3.564]], "HW": [0.0602, 0.0767, 0.063, 0.0675, 0.0423], "TH": 0.0237, "TW": -0.185, "WP": 0.2833}  # wing parameters (v10), from the silhouette search
+HP = {"TIPS": [[0.4567, 0.7077, 4.2073], [0.4493, 0.5313, 3.9544], [0.42, 0.442, 3.9225], [0.422, 0.381, 3.7284], [0.3686, 0.2717, 3.606]], "ROOTS": [[0.2028, 0.305, 3.7807], [0.2128, 0.3093, 3.6607], [0.143, 0.2675, 3.6855], [0.1642, 0.2275, 3.6217], [0.164, 0.169, 3.559]], "HW": [0.0735, 0.0727, 0.059, 0.0765, 0.0483], "TH": 0.0428, "TW": -0.135, "WP": 0.2833}  # wing parameters (v11), from the silhouette search, the view from above first
 # v9 (06/12): the dome, brow, T and cheeks written by Codex from the six reference views (every vertex given, checked by
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
@@ -303,7 +303,8 @@ bmesh.ops.recalc_face_normals(hb, faces=list(hb.faces))
 for _f in hb.faces:
     (black if _f.material_index == NOIR else gold).append(_f); _f.material_index = 0
 
-# The wings (v10, the user: a fan of separate feathers, daylight between them, a jagged edge, as on Codex's views):
+# The wings (v10, the user: a fan of separate feathers, daylight between them, a jagged edge, as on Codex's views;
+# v11: from above each wing a broad V opening forwards and outwards, the lower feathers' tips well forward):
 # each wing five straight lancets, each from its own root on the dome's side to its own tip, all in the wing's fan;
 # a lancet is pointed at both ends, broadest WP of the way out, a diamond in section (a ridge down its middle),
 # its breadth across the fan (the plane through the wing's roots and tips), turned by TW about its own axis.
