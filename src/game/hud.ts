@@ -318,7 +318,7 @@ export class Hud {
       if (this.world.entities.get(of)?.owner !== this.player || this.spectator) return;
       this.audio.play('click');
       // Équilibreur 05/12: a click on a portrait lets that one out, whoever it is. A passenger with powers (notice: they
-      // use them from a Fortin or a Scarabée) is picked by a right click or Shift + click: its card shows them, and Sortir.
+      // use them from a Fortin, équilibreur 06/12: not from a vehicle) is picked by a right click or Shift + click: its card shows them, and Sortir.
       const u = this.world.entities.get(Number(out.dataset.unload));
       if (u && this.world.abilitiesFor(u).length && out.dataset.pick && (ev.button === 2 || ev.shiftKey)) {
         this.input.selected.clear();

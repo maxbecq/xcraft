@@ -363,7 +363,7 @@ export class Input {
   /** Ours that fight or cast: not workers or builders, nor what can do neither (transports, unarmed scouts). */
   private fighter(e: Entity): boolean {
     const d = e.def as UnitDef;
-    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.weapon(e) || this.world.abilitiesFor(e).length > 0);
+    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.fightsWith(e) || this.world.abilitiesFor(e).length > 0);
   }
 
   /**
@@ -933,7 +933,7 @@ export class Input {
   private enters(u: Entity, t: Entity): boolean {
     if (u === t || t.owner !== u.owner || t.buildLeft > 0 || !this.world.room(t) || !this.world.boards(u, t)) return false;
     const worker = !!(u.def as UnitDef).worker;
-    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drakegeant') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
+    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drakegeant' || t.type === 'fortin') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
   }
 
   /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */

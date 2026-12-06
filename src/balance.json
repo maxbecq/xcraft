@@ -16,7 +16,7 @@
     "fortin": {"cls": "S", "hp": 600, "armor": 4, "sight": 8, "supply": 0, "cost": {"minerals": 200, "energy": 0}, "buildTime": 25, "bunker": 4},
     "tour": { "cls": "S", "hp": 420, "armor": 1, "sight": 10, "supply": 0, "cost": { "minerals": 200, "energy": 0 }, "buildTime": 25, "attack": { "damage": 23, "vs": [23, 23, 30, 30, 30], "range": 7, "cooldown": 1, "ground": false }, "detector": 10 },
     "metallurgie": {"cls": "S", "hp": 3200, "armor": 4, "sight": 10, "supply": 0, "cost": {"minerals": 500, "energy": 300}, "buildTime": 60},
-    "dirigeable": {"cls": "M", "hp": 230, "armor": 0, "speed": 2.7, "sight": 10, "supply": 1, "cost": {"minerals": 200, "energy": 200}, "buildTime": 35, "detector": 10, "transport": [8]},
+    "dirigeable": {"cls": "M", "hp": 230, "armor": 0, "speed": 2.7, "sight": 10, "supply": 1, "cost": {"minerals": 200, "energy": 200}, "buildTime": 35, "transport": [8]},
     "bourdon": {"cls": "M", "hp": 230, "armor": 0, "speed": 2.9, "sight": 10, "supply": 1, "cost": {"minerals": 260, "energy": 175}, "buildTime": 35, "attack": {"damage": 10, "vs": [10, 10, 25, 20, 30], "range": 7, "cooldown": 1.5, "ground": false}},
     "minechimique": { "cls": "M", "hp": 50, "armor": 0, "speed": 0, "sight": 0, "supply": 0, "cost": { "minerals": 0, "energy": 0 }, "buildTime": 1 },
     "minealchimique": {"cls": "M", "hp": 50, "armor": 0, "speed": 0, "sight": 0, "supply": 0, "cost": {"minerals": 0, "energy": 0}, "buildTime": 1, "lifetime": 3},

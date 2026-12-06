@@ -461,7 +461,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   bouclierplasma: { name: 'Bouclier de plasma', effect: 'L\'Obélisque rend invulnérable un bâtiment isdaris de la zone de construction (lui-même compris), qui ne tire et ne produit plus un moment ; les ennemis changent de cible.', hotkey: 'J', target: 'point', ...(BALANCE.abilities.bouclierplasma as object) } as AbilityDef,
   /** Allosaure (notice): feasts on a corpse nearby to heal; the mod's 50 % and 60 s. */
   // The balancer (2026-11-22): aimed at where a living unit (ally or enemy) has just died; +75 HP, then 1.5 s still.
-  festin: { name: 'Festin', effect: 'Dévore l\'unité visée, alliée ou ennemie, si c\'est une infanterie légère de 1 de ravitaillement : elle meurt, l\'Allosaure gagne le tiers de ses PV, puis reste immobile 1,5 s ; recharge : la moitié de ses PV, en secondes.', hotkey: 'I', target: 'point', ...(BALANCE.abilities.festin as object) } as AbilityDef,
+  festin: { name: 'Festin', effect: 'Dévore l\'unité visée, alliée ou ennemie, si c\'est une infanterie légère de 1 de ravitaillement : elle meurt, l\'Allosaure gagne le tiers de ses PV restants, puis reste immobile 1,5 s ; recharge : la moitié de ces PV, en secondes.', hotkey: 'I', target: 'point', ...(BALANCE.abilities.festin as object) } as AbilityDef,
   /** Réservoir de substances (notice; mod and 2010 sheet for the numbers): its three abilities. */
   gazeuphorisants: { name: 'Gaz euphorisants', effect: 'L\'infanterie de la zone, alliée comme ennemie, attaque et se déplace plus vite un moment, au prix d\'un cinquième de sa vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
   acidedissolvant: { name: 'Acide dissolvant', effect: 'Un torrent d\'acide sur un bâtiment ennemi : de très lourds dégâts.', hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,
@@ -644,7 +644,7 @@ const BASE: Record<string, object> = {
   // The balancer (2026-11-22): the Bourdon and the Dirigeable are two units, by the 2010 sheet. The Bourdon: a small
   // anti-air gyrocopter (air only, range 5), a detector, dropping alchemical mines.
   bourdon: { kind: 'unit', name: 'Bourdon', radius: 0.45, flying: true, mechanical: true, ability: 'minealchimique', faction: 'humains', hotkey: 'B' },
-  // The Dirigeable: transport (4 of supply) and reconnaissance, a detector, unarmed.
+  // The Dirigeable: transport and reconnaissance, unarmed; no detector (équilibreur 06/12).
   dirigeable: { kind: 'unit', name: 'Dirigeable', radius: 0.6, flying: true, mechanical: true, faction: 'humains', hotkey: 'G' },
   // Notice: « Char Pégase », a massive tank whose « Incineratus » cannon wrecks vehicles and buildings (mod « Pegasus », ground mode).
   pegase: { kind: 'unit', name: 'Char Pégase', radius: 0.9, mechanical: true, ability: 'decollage', faction: 'humains', hotkey: 'P' },

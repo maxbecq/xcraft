@@ -1781,6 +1781,8 @@ export class AI {
       const airRaid = threat.armed.length > 0 && threat.armed.every(flies);
       const ids = atHome
         .filter((u) => {
+          // Not a scout, a transport nor an uprooted tree (an unarmed unit's reach, 06/12): a healer only goes along.
+          if (!w.fightsWith(u) && !w.healRate(u)) return false;
           if (airRaid && !(w.fightsWith(u) && reaches(w.fightsWith(u)!, true))) return false;
           const o = u.order;
           if (!o || o.kind === 'move') return true;
@@ -3432,7 +3434,7 @@ export class AI {
   private crew(b: Entity): Entity[] {
     if (!(b.def as BuildingDef).bunker) return [];
     const out: Entity[] = [];
-    for (const u of this.world.entities.values()) if (u.inside === b.id && !(u.def as UnitDef).worker && this.world.fightsWith(u)) out.push(u);
+    for (const u of this.world.entities.values()) if (u.inside === b.id && !(u.def as UnitDef).worker && (this.world.fightsWith(u)?.range ?? 0) > 1) out.push(u);
     return out;
   }
 

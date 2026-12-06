@@ -635,7 +635,7 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // still no more: 1.5 s after the meal).
     const t = [...this.entities.values()].filter((t) => t !== e && edible(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
     if (!t) return false;
-    const hp = (t.def as UnitDef).hp;
+    const hp = t.hp; // its hit points left (équilibreur 06/12)
     t.lastHitBy = e.owner;
     t.shield = 0;
     t.hp = 0;
