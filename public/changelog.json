@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.9.238",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Règles générales : énergie +1 toutes les 2 s, recharge comptée après l'effet, réparation à 1 minerai par seconde, priorité de cible en attaque-déplacement.",
+          "Humains : Serfs qui accélèrent les chantiers, Filet du Belluaire, Festin refait, Forge céleste, Lunettes alchimistiques ; Prêtresse et Scarabée suivent l'armée.",
+          "Z : portée +10 % par niveau de socle, creep étendu par les add-ons, ordres repris après l'Impulsion, Réparateur automatique, Barge T1/T2.",
+          "Isdaris : réparation entre Moissonneurs, Couloirs temporels, Portails liés, Rappel en petite zone.",
+          "Dieux : mêlée à 2,5, Retour à Asgaard (Z), Drake géant, Walkyrie Chasseuse et Pourfendeuse, 2 artefacts par dieu, Minotaure, Immortel et Titan redimensionnés."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Clic sur le portrait d'un passager : il débarque seul ; clic droit ou Maj + clic pour utiliser ses pouvoirs.",
+          "Nouveaux coûts, PV et portées sur toutes les fiches, selon les règles du 05/12."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.237",
     "date": "2026-12-06",
     "sections": [
