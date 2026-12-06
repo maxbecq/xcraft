@@ -725,7 +725,7 @@ const WEAVE_GLSL = `
 const GOD_LIGHT = new Vector3(-0.55, 0.6, 0.58).normalize();
 /**
  * A god's two-tone cel shading (the user, 05/12, on Apollon v4: track B of the RTS study, xcraft-revues/dieux/apollon/
- * references-rts/avis.md): the direct light in two flat tones from GOD_LIGHT, a narrow edge between them, the sun's
+ * references-rts/avis.md): the direct light from GOD_LIGHT turning softly from lit to shade (06/12: two flat tones lacked finesse), the sun's
  * shadow kept, no sheen; and a pale edge on gold along the silhouette, as Warcraft III's painted metal (the painted gold,
  * found as fixgold.py found it, or all of the material when `allGold`). The sky's light and colour stay the engine's.
  */
@@ -745,7 +745,7 @@ function godToon(m: MeshStandardMaterial, allGold = false): void {
         float sunNL = dot(normal, directionalLights[0].direction);
         // the sun's shadow (the shadow map) out of its light: what is left once its angle is taken away
         float sunLit = sunNL > 0.1 ? clamp(dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(toonFull, vec3(0.3, 0.59, 0.11)) * sunNL, 1e-4), 0.0, 1.0) : 1.0;
-        float toonTone = smoothstep(0.1, 0.16, dot(normal, godLight)) * smoothstep(0.3, 0.6, sunLit);
+        float toonTone = smoothstep(-0.35, 0.65, dot(normal, godLight)) * smoothstep(0.3, 0.6, sunLit); // a soft turn, not two flat tones (the user, 06/12: "ce rendu bicolore qui manque de finesse")
         reflectedLight.directDiffuse = toonFull * (0.28 + 0.54 * toonTone); // as bright on the whole as the engine's light
         reflectedLight.directSpecular = vec3(0.0);
         reflectedLight.indirectDiffuse *= 0.6;
@@ -1868,7 +1868,9 @@ function apollonHalo(scene: Object3D, head: Object3D): Group {
 /** Apollon's drawn marble (apollonSkin): veins per unit of his height (1.85), colours before APOLLON_MATTE.tone. */
 const MARBLE = { scale: 4.0, gold: 0.022, minPx: 2.6, glow: 1.0, white: [0.86, 0.91, 1.0], vein: [0.5, 0.56, 0.68], goldColour: [1.0, 0.7, 0.24] };
 /** His head's gold (hair and laurel): within r of at, in his model's space. */
-const HAIR = { at: [0.06, 1.8, -0.06], r: 0.14, crown: [0.06, 1.87, -0.05], gold: [0.95, 0.6, 0.18], glow: 0.45 };
+const HAIR = { above: 1.64, crown: [0.06, 1.87, -0.05], gold: [0.62, 0.3, 0.07], glow: 0.25 };
+/** His laurel wreath: a band round his head, at `y` over his brow, falling `tilt` per unit towards the back, `half` thick. */
+const LAUREL = { y: 1.8, z: -0.04, tilt: 0.35, half: 0.028, gold: [1.0, 0.72, 0.12], glow: 0.22 };
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
 function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
   Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
@@ -1916,16 +1918,26 @@ function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
         totalEmissiveRadiance += stone * marble * 0.05; // a cool light of its own against the warm sun
         totalEmissiveRadiance += vec3(${MARBLE.goldColour.join(', ')}) * gold * marble * ${MARBLE.glow.toFixed(2)} * (0.85 + 0.15 * sin(veinTime * 1.3 + n1 * 20.0));
         // his head's gold: sculpted, grooved, lit from within
-        float onHead = 1.0 - smoothstep(${HAIR.r.toFixed(3)}, ${(HAIR.r + 0.03).toFixed(3)}, length(vMarble - vec3(${HAIR.at.join(', ')})));
-        float hair = (1.0 - marble) * (1.0 - teamMask) * onHead; // all of his head that is not his face
+        float onHead = smoothstep(${HAIR.above.toFixed(2)}, ${(HAIR.above + 0.02).toFixed(2)}, vMarble.y);
+        float headGold = (1.0 - marble) * (1.0 - teamMask) * onHead; // all of his head that is not his face
+        // his wreath apart from his hair (the user, 06/12: "faire ressortir les lauriers dans une autre texture")
+        float wreathY = ${LAUREL.y.toFixed(3)} + (vMarble.z - (${LAUREL.z.toFixed(3)})) * ${LAUREL.tilt.toFixed(2)};
+        float laurel = headGold * (1.0 - smoothstep(${LAUREL.half.toFixed(3)}, ${(LAUREL.half + 0.008).toFixed(3)}, abs(vMarble.y - wreathY)));
+        float hair = headGold - laurel;
         // strands running out from his crown, waved a little
         vec3 fromCrown = vMarble - vec3(${HAIR.crown.join(', ')});
         float strand = atan(fromCrown.x, fromCrown.z) * 22.0 + vatNoise(vMarble * 25.0) * 5.0 + length(fromCrown) * 30.0;
         float groove = smoothstep(-0.6, 0.8, sin(strand)); // 0 in a groove, 1 on a ridge
-        vec3 hairGold = vec3(${HAIR.gold.join(', ')}) * (0.55 + 0.45 * groove);
+        vec3 hairGold = vec3(${HAIR.gold.join(', ')}) * (0.78 + 0.22 * groove);
         diffuseColor.rgb = mix(diffuseColor.rgb, hairGold * ${APOLLON_MATTE.tone.toFixed(2)}, hair);
         float shimmer = smoothstep(0.85, 1.0, sin((vMarble.y * 9.0 + veinTime * 1.4)));
         totalEmissiveRadiance += vec3(${HAIR.gold.join(', ')}) * hair * (${HAIR.glow.toFixed(2)} * (0.4 + 0.6 * groove) + 0.5 * shimmer * groove);
+        // the laurel: pale polished gold, each leaf's facet catching the light on its own, a glint running round it
+        vec3 leafN = normalize(cross(dFdx(vMarble), dFdy(vMarble)));
+        float facet = 0.75 + 0.25 * abs(leafN.y) + 0.15 * vatHash(floor(vMarble * 60.0));
+        float ringGlint = smoothstep(0.92, 1.0, sin(atan(vMarble.x - ${HAIR.crown[0].toFixed(3)}, vMarble.z - (${LAUREL.z.toFixed(3)})) * 1.0 - veinTime * 1.1));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${LAUREL.gold.join(', ')}) * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
+        totalEmissiveRadiance += vec3(${LAUREL.gold.join(', ')}) * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
       }`);
   };
   const veinKey = m.customProgramCacheKey.bind(m);
