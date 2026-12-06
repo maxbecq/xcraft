@@ -59,8 +59,8 @@ void main() {
     // A patch of sunlight with a torn edge: a bright rim with spikes, its inside paler, shimmering.
     float n = gF(vec2(a * 3.0 + uSeed, uTime * 0.9));
     float spikes = pow(gN(vec2(a * 9.0 - uSeed, uTime * 1.6)), 3.0);
-    float R = 0.72 + 0.07 * n + 0.2 * spikes;
-    float rim = exp(-pow((r - (0.72 + 0.07 * n)) / 0.05, 2.0));
+    float R = 0.7 + 0.12 * n + 0.26 * spikes;
+    float rim = exp(-pow((r - (0.7 + 0.12 * n)) / 0.045, 2.0));
     float inside = (1.0 - smoothstep(R - 0.04, R, r)) * (0.42 + 0.2 * gF(p * 4.0 + uTime * 0.4));
     I = inside + rim * 1.3;
     col = mix(uColor, vec3(1.0, 0.98, 0.85), rim * 0.6);

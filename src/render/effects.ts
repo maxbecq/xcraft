@@ -561,6 +561,13 @@ export class Effects {
       this.sunRay(this.at(c.x, c.y, 0.05), 1);
       for (const e of world.entities.values()) if (e.blind > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 6 * FP) this.later.push({ t: 0.15 + Math.random() * 0.35, fn: () => this.sunRay(this.at(e.x, e.y, 0.05), 0.45) });
     }
+    for (const c of world.casts) {
+      if (c.kind !== 'lumiereardente' || !seen(c.x, c.y)) continue;
+      // The zone's reach: by the level of the Apollon nearest the point.
+      const apollon = [...world.entities.values()].filter((e) => e.type === 'apollon').sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+      const lum = BALANCE.abilities.lumiereardente;
+      this.sunPatch(this.at(c.x, c.y, 0.06), lum.levels?.radius?.[Math.max(0, Math.min(2, (apollon?.lvl ?? 1) - 1))] ?? lum.radius ?? 1.8);
+    }
     this.amonras = this.amonras.filter((z) => z.until > world.tick);
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
@@ -685,6 +692,18 @@ export class Effects {
     for (let i = 0; i < 16 * size * this.density; i++) this.spawn(this.tex.glow, i % 3 ? 0xffd060 : 0xffffff, p.clone().setY(p.y + 0.15), rnd(3.2 * size).setY(1.5 + Math.random() * 3), 0.45 + Math.random() * 0.3, 0.1, 0.02, 1, 9, true);
   }
 
+  /**
+   * Lumière ardente (the user 06/12: « c'est trop basique que d'avoir un cercle, j'ai une proposition de VFX », his
+   * clip lumiere-ardente, in sunlight): beams falling in a cone from a source high above onto the zone, and where
+   * they land a wide patch of light on the ground, its edge torn and spiked, shimmering, the zone's size.
+   */
+  private sunPatch(p: Vector3, R: number): void {
+    this.groundFx.burst('sun', p, (R * 2) / 0.8, 0xffcf60, 2.6, 0.85);
+    this.shafts.add(p, R * 0.92, R * 0.18, 9, 2.6, 0xffb838, 0xfff4c8, 0.5);
+    this.shafts.add(p, R * 0.5, R * 0.1, 9, 2.2, 0xffd870, 0xffffff, 0.3);
+    this.spawn(this.tex.glow, 0xfff4d0, p.clone().setY(p.y + 0.4), new Vector3(), 0.5, R * 1.5, R * 3, 0.8, 0, true); // the glare as it falls
+  }
+
   /** The ground split open: a dark hole and cracks, clods of earth thrown up and falling back, dust. */
   private split(p: Vector3, earth: [number, number]): void {
     this.groundFx.burst('crack', p.clone().setY(p.y + 0.05), 3.6, 0x030201, 4.5, 0.95);
@@ -764,11 +783,7 @@ export class Effects {
         this.ring(p, 0xa07aff, 3, 1.4);
         this.cloud(p, 0xb89aff, 30, 3, 0.2, 2, 0.7);
         break;
-      case 'lumiereardente': // a blinding flash of sunlight on the zone
-        this.column(p, true);
-        this.ring(p, 0xfff2b0, 2.4, 0.8);
-        this.cloud(p, 0xfff6d0, 44, 2.4, 0.9, 1.1, 1.3);
-        this.spawn(this.tex.glow, 0xfffbe8, p.clone().setY(p.y + 0.6), new Vector3(), 0.5, 2, 6, 1, 0, true); // the glare
+      case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
         break;
       case 'gazeuphorisants': // a pink cloud spreading over the allies
         this.cloud(p, 0xff8ad8, 40, 3, 0.35, 3.5, 1);
