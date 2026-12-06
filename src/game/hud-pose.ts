@@ -2,7 +2,8 @@
  * A building ordered: shown at once where it will rise, before its worker gets there (remark 91, touch screens). The
  * outline of its footprint, white, spreads out and fades, three waves one after the other; then it stays there, still
  * and faint, until the site starts, or the order is cancelled or dropped (the user's choice of 2026-11-23). A Dieux
- * building gets a circle of runes and a column of light instead (backlog 194, pose-runes.ts).
+ * building gets a circle of runes and a column of light instead (backlog 194, pose-runes.ts), which stays on, fainter,
+ * under the site until it is built (the user, 06/12).
  */
 import { AdditiveBlending, Mesh, MeshBasicMaterial, type Scene, Shape, ShapeGeometry } from 'three';
 import { type BuildingDef, DEFS } from '../data';
@@ -29,10 +30,17 @@ const ORDER_GRACE_MS = 3000;
 
 /** The Dieux circle's light once settled, above the frame's: a thin rune circle reads fainter than a square line. */
 const RUNES_STAY = 0.5;
+/** Its light under the site being built, and how fast it eases there (per second). */
+const RUNES_BUILDING = 0.28;
+const RUNES_EASE = 2;
 
 interface Site {
   mesh: Mesh;
   runes?: RuneCircle;
+  /** The Dieux circle's light now, easing to its staying or building level. */
+  stay: number;
+  /** The site that rose there (Dieux), once started. */
+  building?: number;
   t0: number;
   type: string;
   tx: number;
@@ -55,6 +63,7 @@ const frame = (cx: number, y: number, cz: number, size: number) => {
 export class PoseConfirm {
   private readonly waves: { mesh: Mesh; t0: number; size: number }[] = [];
   private readonly sites: Site[] = [];
+  private last = -1;
 
   constructor(
     private readonly scene: Scene,
@@ -69,14 +78,14 @@ export class PoseConfirm {
     const y = heightAt(this.map, cx, cz) + 0.2;
     const now = performance.now();
     if ((DEFS[type] as BuildingDef).faction === 'dieux') {
-      const runes = new RuneCircle(size, RUNES_STAY);
+      const runes = new RuneCircle(size);
       runes.disc.position.set(cx, y, cz);
       this.scene.add(runes.disc);
       if (runes.column) {
         runes.column.position.set(cx, y - 0.1, cz);
         this.scene.add(runes.column);
       }
-      this.sites.push({ mesh: runes.disc, runes, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
+      this.sites.push({ mesh: runes.disc, runes, stay: RUNES_STAY, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
       return;
     }
     for (let i = 0; i < WAVES; i++) {
@@ -86,7 +95,7 @@ export class PoseConfirm {
     }
     const mesh = frame(cx, y, cz, size);
     this.scene.add(mesh);
-    this.sites.push({ mesh, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
+    this.sites.push({ mesh, stay: STAY_OPACITY, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
   }
 
   /** Each frame: spreads and fades the waves; keeps each outline while its site is still to come. */
@@ -104,12 +113,23 @@ export class PoseConfirm {
       s.mesh.scale.setScalar(s.size * (1 + 0.6 * Math.max(0, k)));
       mat.opacity = k < 0 ? 0 : WAVE_OPACITY * (1 - k);
     }
+    const dt = this.last < 0 ? 0 : Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
     for (let i = this.sites.length - 1; i >= 0; i--) {
       const s = this.sites[i];
       const t = now - s.t0;
       const on = going(world, s);
       s.seen ||= on;
-      if (s.gone < 0 && (started(world, s) || (s.seen ? !on : t > ORDER_GRACE_MS))) s.gone = now;
+      if (s.gone < 0 && s.building === undefined) {
+        const b = started(world, s);
+        // A Dieux circle stays under its site; the frame goes as the site starts.
+        if (b !== undefined && s.runes) s.building = b;
+        else if (b !== undefined || (s.seen ? !on : t > ORDER_GRACE_MS)) s.gone = now;
+      }
+      if (s.gone < 0 && s.building !== undefined) {
+        const b = world.entities.get(s.building);
+        if (!b || b.hp <= 0 || b.buildLeft === 0) s.gone = now; // built, cancelled or destroyed
+      }
       const out = s.gone < 0 ? 1 : 1 - (now - s.gone) / FADE_MS;
       if (out <= 0) {
         if (s.runes) s.runes.dispose();
@@ -118,7 +138,9 @@ export class PoseConfirm {
         continue;
       }
       if (s.runes) {
-        s.runes.step(t / 1000, out);
+        const to = s.building === undefined ? RUNES_STAY : RUNES_BUILDING;
+        s.stay += (to - s.stay) * (1 - Math.exp(-dt * RUNES_EASE));
+        s.runes.step(t / 1000, s.stay, out);
         if (t > RUNES_RISE_S * 1000) s.runes.dropColumn();
         continue;
       }
@@ -133,10 +155,10 @@ export class PoseConfirm {
   }
 }
 
-/** A building of that type stands at that spot: the site has started. */
-function started(world: World, s: Site): boolean {
-  for (const e of world.entities.values()) if (e.type === s.type && e.tx === s.tx && e.ty === s.ty && e.def.kind === 'building') return true;
-  return false;
+/** The building of that type standing at that spot, if the site has started. */
+function started(world: World, s: Site): number | undefined {
+  for (const e of world.entities.values()) if (e.type === s.type && e.tx === s.tx && e.ty === s.ty && e.def.kind === 'building') return e.id;
+  return undefined;
 }
 
 /** Its worker still has that build to do, now or queued. */
