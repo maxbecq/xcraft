@@ -592,9 +592,6 @@ export class Effects {
         this.cloud(p, 0x6ab8ff, 30, 4, 0.6, 2.5, 0.5);
         this.ring(p, 0x9ad0ff, 4, 1.2);
         break;
-      case 'resurrection': // Isis calling them back: her circle of light opening at her feet, a short column over it
-        this.raiseCircles.add(p, 1.1, 1.2, 1.3);
-        break;
       case 'retourasgaard': // the god turning to light: a cyan ring at its feet, motes rising off it (units.ts homeHolo)
         this.ring(p, 0x7ae8ff, 1.2, 0.6);
         this.cloud(p, 0x9af0ff, 22, 0.9, 1.6, 1.3, 0.22);
@@ -2285,8 +2282,8 @@ export class Effects {
     this.ring(at.clone().setY(at.y - size * 1.1), 0xff9a40, size * 1.1, 0.4);
   }
 
-  /** A soldier raised by Isis, getting up: a disc of gold and turquoise energy under it, a column of rays rising round
-   * it (render/risecircle.ts). */
+  /** A soldier raised by Isis, getting up: a column of white and blue rays rising round it, a wave of halo widening at
+   * its feet (render/risecircle.ts). Nothing round Isis as she calls (the user 06/12). */
   raise(at: Vector3): void {
     this.raiseCircles.add(at, 0.95, 3.2, 2.2);
   }
