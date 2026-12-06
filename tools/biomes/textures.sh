@@ -31,3 +31,9 @@ PAV="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../xc
 k() { magick "$PAV" -format "%[fx:0.59/mean.$1]" info:; }
 magick "$PAV" -resize 1024x1024! -channel R -evaluate Multiply "$(k r)" -channel G -evaluate Multiply "$(k g)" -channel B -evaluate Multiply "$(k b)" +channel -quality 88 "$OUT/sanctuaire-sol.jpg"
 normal "$PAV" "$OUT/sanctuaire-sol-n.jpg" 2.5
+# Its masonry (walls, buildings, fallen blocks): courses of dressed blocks (codex imagegen after target 4b), seamless; grey
+# on average like the drawn blocks it replaces (0.8), so the stones' own colours tint it.
+BLC="$(dirname "$PAV")/../retouches-0612b/codex-blocs.png"
+kb() { magick "$BLC" -format "%[fx:0.8/mean.$1]" info:; }
+magick "$BLC" -resize 512x512! -channel R -evaluate Multiply "$(kb r)" -channel G -evaluate Multiply "$(kb g)" -channel B -evaluate Multiply "$(kb b)" +channel -quality 88 "$OUT/sanctuaire-blocs.jpg"
+normal "$BLC" "$OUT/sanctuaire-blocs-n.jpg" 2.5

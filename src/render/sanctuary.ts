@@ -36,8 +36,11 @@ export class Sanctuary {
     const h = (x: number, z: number) => heightAt(map, x, z);
 
     const b = new Batch();
-    const stones = [0x6c8a88, 0x5f7c7b, 0x7a9593].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blocks() }));
-    const darkStone = new MeshStandardMaterial({ color: 0x4b6566, roughness: 0.95, map: blocks() });
+    // Dressed blocks painted (public/textures/sanctuaire-blocs.jpg, cut from a Codex picture), with their relief.
+    const [blockMap, blockRelief] = [picture('sanctuaire-blocs', true), picture('sanctuaire-blocs-n', false)];
+    const stoneMat = (c: number) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blockMap, normalMap: blockRelief });
+    const stones = [0x6c8a88, 0x5f7c7b, 0x7a9593].map(stoneMat);
+    const darkStone = stoneMat(0x4b6566);
     const bronze = new MeshStandardMaterial({ color: 0x3a3226, roughness: 0.55, metalness: 0.6 });
     const ember = new MeshBasicMaterial({ color: 0xff7a1a });
     const wood = new MeshStandardMaterial({ color: 0x2f2a1f, roughness: 1, flatShading: true });
@@ -69,7 +72,7 @@ export class Sanctuary {
           const sunk = r > 0.9 ? 0.06 : 0;
           const across = 1 - chip;
           const off = (rand() < 0.5 ? -1 : 1) * chip * 0.5;
-          const g = new BoxGeometry(dx ? 0.5 : across, top - bottom, dx ? across : 0.5);
+          const g = bigBlocks(dx ? 0.5 : across, top - bottom, dx ? across : 0.5);
           const mx = (ax + cx) / 2 + (dy ? off : 0);
           const mz = (az + cz) / 2 + (dx ? off : 0);
           b.add(g, stones[Math.floor(rand() * stones.length)], mx, (top + bottom) / 2 - sunk, mz);
@@ -186,7 +189,11 @@ export class Sanctuary {
       return new MeshStandardMaterial({ map: t, color: 0xe6eee8, alphaTest: 0.5, side: DoubleSide, roughness: 1 });
     });
     const treeAspect = [448 / 512, 487 / 512, 483 / 512];
+    // Few and apart (the user, 2026-12-06: too many trunks): a scattered tree only where no other stands within 6 tiles.
+    const planted: [number, number][] = [];
+    const room = (x: number, z: number) => !planted.some(([a, c]) => Math.hypot(a - x, c - z) < 6);
     const oldTree = (x: number, z: number, s: number, kind = Math.floor(rand() * 3)) => {
+      planted.push([x, z]);
       const hgt = 4.6 * s;
       const g = new PlaneGeometry(hgt * treeAspect[kind], hgt).translate(0, hgt / 2 - 0.12 * s, 0);
       if (rand() < 0.5) g.scale(-1, 1, 1);
@@ -223,14 +230,14 @@ export class Sanctuary {
         if (clear.some(([a, c, e, f]) => px > a - 0.5 && px < e + 0.5 && pz > c - 0.5 && pz < f + 0.5)) continue;
         const r = rand();
         // few stones: bushes and ferns mostly, an old tree now and then, the tops of ruins; clumps rather than an even field
-        if (r < 0.035) oldTree(px, pz, 0.75 + rand() * 0.5);
+        if (r < 0.02 && room(px, pz)) oldTree(px, pz, 0.75 + rand() * 0.5);
         else if (r < 0.1) boulder(px, pz, 0.25 + rand() * 0.4);
         else if (r < 0.36 && fbm(px / W, pz / H, 3, 6, 151) > 0.45) bush(px, pz, 0.2 + rand() * 0.3);
         else if (r < 0.44) {
           // The top of a ruin showing through: a leaning column drum, a corner of wall.
           const tall = 0.5 + rand() * 0.8;
           if (rand() < 0.5) b.add(new CylinderGeometry(0.22, 0.25, tall, 8), stones[Math.floor(rand() * 3)], px, h(px, pz) + tall * 0.35, pz, 0, (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5);
-          else b.add(new BoxGeometry(0.9, tall, 0.3), darkStone, px, h(px, pz) + tall * 0.35, pz, rand() * 3, (rand() - 0.5) * 0.2, 0);
+          else b.add(bigBlocks(0.9, tall, 0.3), darkStone, px, h(px, pz) + tall * 0.35, pz, rand() * 3, (rand() - 0.5) * 0.2, 0);
         }
       }
     }
@@ -275,8 +282,8 @@ export class Sanctuary {
           const [qx, qy] = [x + Math.abs(dy) * 3, y + Math.abs(dx) * 3];
           if (ok && whole(qx, qy) && hash(qx * 3 + dx, qy * 5 + dy) % 10 >= 4 && [1, 2, 3].every((t) => rimOf(x + Math.abs(dy) * t, y + Math.abs(dx) * t, dx, dy)) && level(qx, qy) === level(x, y) && !nearBase(qx, qy) && ((x * 7 + y * 13) % 5) < 3) {
             const [mx, mz] = [px + Math.abs(dy) * 1.5, pz + Math.abs(dx) * 1.5];
-            b.add(new BoxGeometry(dy ? 3.5 : 0.62, 0.34, dx ? 3.5 : 0.62), stones[1], mx, foot + 2.3 + 0.62, mz);
-            b.add(new BoxGeometry(dy ? 2.4 : 0.5, 0.16, dx ? 2.4 : 0.5), darkStone, mx, foot + 2.3 + 0.87, mz);
+            b.add(bigBlocks(dy ? 3.5 : 0.62, 0.34, dx ? 3.5 : 0.62), stones[1], mx, foot + 2.3 + 0.62, mz);
+            b.add(bigBlocks(dy ? 2.4 : 0.5, 0.16, dx ? 2.4 : 0.5), darkStone, mx, foot + 2.3 + 0.87, mz);
           }
         }
       }
@@ -295,11 +302,11 @@ export class Sanctuary {
           const r = rand();
           if (r < 0.15) boulder(px, pz, 0.15 + rand() * 0.22);
           else if (r < 0.75) bush(px, pz, 0.14 + rand() * 0.16);
-          else b.add(new BoxGeometry(0.4, 0.22, 0.3), stones[Math.floor(rand() * 3)], px, h(px, pz) + 0.1, pz, rand() * 6, 0.3, 0.2);
+          else b.add(bigBlocks(0.4, 0.22, 0.3), stones[Math.floor(rand() * 3)], px, h(px, pz) + 0.1, pz, rand() * 6, 0.3, 0.2);
         }
         if ((x < 2 || y < 2 || x >= W - 2 || y >= H - 2) && rand() < 0.3) {
           const [px, pz] = [x + rand(), y + rand()];
-          if (rand() < 0.12) oldTree(px, pz, 0.6 + rand() * 0.4);
+          if (rand() < 0.05 && room(px, pz)) oldTree(px, pz, 0.6 + rand() * 0.4);
           else boulder(px, pz, 0.3 + rand() * 0.4);
         }
       }
@@ -396,7 +403,7 @@ export class Sanctuary {
      * stump and its drums lying in a row beside it along `fall`.
      */
     function pillar(x: number, z: number, y: number, tall: number, whole: boolean, kind = 0, state = whole ? 0 : 2, fall = 0): void {
-      b.add(new BoxGeometry(0.66, 0.24, 0.66), darkStone, x, y + 0.12, z);
+      b.add(bigBlocks(0.66, 0.24, 0.66), darkStone, x, y + 0.12, z);
       const stand = state === 0 ? tall : state === 1 ? tall * 0.75 : state === 2 ? 0.5 + rand() * 0.6 : 0.35 + rand() * 0.3;
       const lean = state === 0 && rand() < 0.25 ? (rand() - 0.5) * 0.16 : 0;
       if (kind === 1) {
@@ -404,28 +411,28 @@ export class Sanctuary {
         for (let k = 0, t = 0; t < stand - 0.05; k++, t += 0.34) b.add(new CylinderGeometry(k % 2 ? 0.22 : 0.3, k % 2 ? 0.3 : 0.24, Math.min(0.34, stand - t), 8), stones[k % 3], x, y + 0.24 + t + Math.min(0.34, stand - t) / 2, z, 0, lean, lean * 0.5);
       } else if (kind === 2) {
         // a slender pier with a pinnacle
-        b.add(new BoxGeometry(0.28, stand, 0.28), stones[Math.floor(rand() * 3)], x, y + 0.24 + stand / 2, z, 0, lean);
+        b.add(bigBlocks(0.28, stand, 0.28), stones[Math.floor(rand() * 3)], x, y + 0.24 + stand / 2, z, 0, lean);
         if (state === 0) b.add(new CylinderGeometry(0, 0.22, 0.7, 4), darkStone, x, y + 0.24 + stand + 0.35, z, Math.PI / 4);
       } else {
         const shaft = new CylinderGeometry(0.3, 0.2, stand, 4, 1);
         shaft.rotateY(Math.PI / 4);
         b.add(shaft, stones[Math.floor(rand() * 3)], x, y + 0.24 + stand / 2, z, 0, lean, lean * 0.5);
       }
-      for (const f of [0.33, 0.66]) if (kind !== 1 && stand > tall * f) b.add(new BoxGeometry(0.42, 0.1, 0.42), darkStone, x, y + 0.24 + tall * f, z);
+      for (const f of [0.33, 0.66]) if (kind !== 1 && stand > tall * f) b.add(bigBlocks(0.42, 0.1, 0.42), darkStone, x, y + 0.24 + tall * f, z);
       if (state === 0) {
-        b.add(new BoxGeometry(0.56, 0.14, 0.56), darkStone, x, y + 0.31 + stand, z, 0, lean);
-        b.add(new BoxGeometry(0.72, 0.16, 0.72), stones[2], x, y + 0.46 + stand, z, 0, lean);
+        b.add(bigBlocks(0.56, 0.14, 0.56), darkStone, x, y + 0.31 + stand, z, 0, lean);
+        b.add(bigBlocks(0.72, 0.16, 0.72), stones[2], x, y + 0.46 + stand, z, 0, lean);
         return;
       }
       // the break: a jagged block tilted on the top
-      b.add(new BoxGeometry(0.34, 0.22, 0.3), stones[Math.floor(rand() * 3)], x + (rand() - 0.5) * 0.08, y + 0.24 + stand + 0.02, z, rand() * 6, 0.45, 0.3);
-      if (state === 1) b.add(new BoxGeometry(0.72, 0.16, 0.72), stones[2], x + 0.7 + rand() * 0.3, y + 0.1, z + (rand() - 0.5) * 0.8, rand() * 6, 0.35, 0.1);
+      b.add(bigBlocks(0.34, 0.22, 0.3), stones[Math.floor(rand() * 3)], x + (rand() - 0.5) * 0.08, y + 0.24 + stand + 0.02, z, rand() * 6, 0.45, 0.3);
+      if (state === 1) b.add(bigBlocks(0.72, 0.16, 0.72), stones[2], x + 0.7 + rand() * 0.3, y + 0.1, z + (rand() - 0.5) * 0.8, rand() * 6, 0.35, 0.1);
       if (state === 3) {
         // its drums down along the rim, rolled a little apart
         const [ux, uz] = [Math.cos(fall), -Math.sin(fall)];
         for (let k = 0, d = 0.75; k < 3; k++, d += 0.62 + rand() * 0.25) b.add(new CylinderGeometry(0.24, 0.26, 0.55, 8), stones[k % 3], x + ux * d + (rand() - 0.5) * 0.15, y + 0.25, z + uz * d + (rand() - 0.5) * 0.15, fall + (rand() - 0.5) * 0.4, 0, Math.PI / 2);
       }
-      for (let n = 0; n < 2; n++) b.add(new BoxGeometry(0.3, 0.26, 0.3), stones[Math.floor(rand() * 3)], x + (rand() - 0.5) * 1.2, y + 0.11, z + (rand() - 0.5) * 1.2, rand() * 6, rand(), rand());
+      for (let n = 0; n < 2; n++) b.add(bigBlocks(0.3, 0.26, 0.3), stones[Math.floor(rand() * 3)], x + (rand() - 0.5) * 1.2, y + 0.11, z + (rand() - 0.5) * 1.2, rand() * 6, rand(), rand());
     }
 
     /** A building's terrace: a sloped (talud) mass, square in plan, and its band (tablero) on top. */
@@ -434,7 +441,7 @@ export class Sanctuary {
       g.rotateY(Math.PI / 4);
       g.scale(hw * 2 * 0.85, tall, hd * 2 * 0.85);
       b.add(g, mat, cx, y + tall / 2, cz);
-      b.add(new BoxGeometry(hw * 2 * 0.86, 0.16, hd * 2 * 0.86), darkStone, cx, y + tall + 0.08, cz);
+      b.add(bigBlocks(hw * 2 * 0.86, 0.16, hd * 2 * 0.86), darkStone, cx, y + tall + 0.08, cz);
     }
 
     /** A stair up a building's front (+z, towards the camera): from the ground at z0 up to `rise` at z1. */
@@ -444,22 +451,22 @@ export class Sanctuary {
       for (let i = 0; i < n; i++) {
         const top = (rise * (i + 1)) / n;
         const z = z0 - dz * (i + 0.5);
-        b.add(new BoxGeometry(width + 0.5, top - 0.06, dz), darkStone, x, y + (top - 0.06) / 2, z);
-        b.add(new BoxGeometry(width, 0.1, dz * 1.02), stones[0], x, y + top - 0.05, z);
+        b.add(bigBlocks(width + 0.5, top - 0.06, dz), darkStone, x, y + (top - 0.06) / 2, z);
+        b.add(bigBlocks(width, 0.1, dz * 1.02), stones[0], x, y + top - 0.05, z);
       }
     }
 
     /** A little shrine on a building's top: thick walls, a dark doorway to the front, a roof in steps and a crest. */
     function shrine(cx: number, cz: number, y: number, s: number): void {
-      const wall = (w: number, hh: number, d: number, x: number, z: number) => b.add(new BoxGeometry(w, hh, d), stones[Math.floor(rand() * 3)], x, y + hh / 2, z);
+      const wall = (w: number, hh: number, d: number, x: number, z: number) => b.add(bigBlocks(w, hh, d), stones[Math.floor(rand() * 3)], x, y + hh / 2, z);
       wall(2 * s, 1.5, 0.35, cx, cz - s + 0.17);
       wall(0.35, 1.5, 2 * s, cx - s + 0.17, cz);
       wall(0.35, 1.5, 2 * s, cx + s - 0.17, cz);
       wall(s * 0.7, 1.5, 0.35, cx - s * 0.65, cz + s - 0.17);
       wall(s * 0.7, 1.5, 0.35, cx + s * 0.65, cz + s - 0.17);
-      b.add(new BoxGeometry(2 * s + 0.3, 0.24, 2 * s + 0.3), darkStone, cx, y + 1.62, cz);
-      b.add(new BoxGeometry(2 * s - 0.3, 0.3, 2 * s - 0.3), stones[1], cx, y + 1.89, cz);
-      for (let t = -s + 0.4; t <= s - 0.3; t += 0.55) b.add(new BoxGeometry(0.22, 0.34, 0.22), stones[2], cx + t, y + 2.2, cz);
+      b.add(bigBlocks(2 * s + 0.3, 0.24, 2 * s + 0.3), darkStone, cx, y + 1.62, cz);
+      b.add(bigBlocks(2 * s - 0.3, 0.3, 2 * s - 0.3), stones[1], cx, y + 1.89, cz);
+      for (let t = -s + 0.4; t <= s - 0.3; t += 0.55) b.add(bigBlocks(0.22, 0.34, 0.22), stones[2], cx + t, y + 2.2, cz);
     }
 
     /**
@@ -476,7 +483,7 @@ export class Sanctuary {
           b.add(bigBlocks(hw * 2, 0.46, hw * 2), stones[(i + k) % 3], cx, y + 0.23, cz);
           y += 0.46;
         }
-        b.add(new BoxGeometry((half - 0.5) * 2, 0.1, (half - 0.5) * 2), darkStone, cx, y + 0.05, cz);
+        b.add(bigBlocks((half - 0.5) * 2, 0.1, (half - 0.5) * 2), darkStone, cx, y + 0.05, cz);
         y += 0.1;
         half = Math.max(1.3, half - r / (tiers + 1.2));
       }
@@ -486,7 +493,7 @@ export class Sanctuary {
       fires.push([cx - 1.25, cz + half * 0.85 + 0.2, y], [cx + 1.25, cz + half * 0.85 + 0.2, y]);
       statue(cx - 1.6, cz + r + 0.5, 0.6);
       statue(cx + 1.6, cz + r + 0.5, 0.6);
-      for (let n = 0; n < 6; n++) b.add(new BoxGeometry(0.5, 0.35, 0.4), stones[Math.floor(rand() * 3)], cx + r * 0.8 + rand() * 0.8, y0 + 0.18, cz - r * 0.8 + rand() * 0.8, rand() * 6, rand() * 0.5, rand() * 0.5);
+      for (let n = 0; n < 6; n++) b.add(bigBlocks(0.5, 0.35, 0.4), stones[Math.floor(rand() * 3)], cx + r * 0.8 + rand() * 0.8, y0 + 0.18, cz - r * 0.8 + rand() * 0.8, rand() * 6, rand() * 0.5, rand() * 0.5);
     }
 
     /** A palace in terraces: three platforms at three heights, stairs between them, a portico on the second, a shrine up top. */
@@ -500,14 +507,14 @@ export class Sanctuary {
       parts.forEach(([x, z, hw, hd, tall], i) => {
         terrace(x, z, hw, hd, y0, tall, stones[i]);
         // a parapet in merlons round its top
-        for (let t = -hw * 0.8; t <= hw * 0.8; t += 0.7) if (rand() < 0.75) b.add(new BoxGeometry(0.4, 0.3, 0.25), darkStone, x + t, y0 + tall + 0.31, z - hd * 0.82);
-        for (let t = -hd * 0.8; t <= hd * 0.8; t += 0.7) if (rand() < 0.75) b.add(new BoxGeometry(0.25, 0.3, 0.4), darkStone, x + hw * 0.82, y0 + tall + 0.31, z + t);
+        for (let t = -hw * 0.8; t <= hw * 0.8; t += 0.7) if (rand() < 0.75) b.add(bigBlocks(0.4, 0.3, 0.25), darkStone, x + t, y0 + tall + 0.31, z - hd * 0.82);
+        for (let t = -hd * 0.8; t <= hd * 0.8; t += 0.7) if (rand() < 0.75) b.add(bigBlocks(0.25, 0.3, 0.4), darkStone, x + hw * 0.82, y0 + tall + 0.31, z + t);
       });
       const [a, c, d] = parts;
       stair(a[0], a[1] + a[3] + 0.1, a[1] + a[3] * 0.5, y0, a[4] + 0.16, 1.2);
       stair(c[0] + c[2] * 0.4, c[1] + c[3] + 0.05, c[1] + c[3] * 0.6, y0 + 0.01, c[4] + 0.16, 1);
       for (let t = -c[2] * 0.6; t <= c[2] * 0.6 + 0.01; t += 1.2) pillar(c[0] + t, c[1] + c[3] * 0.45, y0 + c[4] + 0.16, 1.5, true);
-      b.add(new BoxGeometry(c[2] * 1.3 + 0.6, 0.3, 0.6), stones[1], c[0], y0 + c[4] + 0.16 + 2.12, c[1] + c[3] * 0.45);
+      b.add(bigBlocks(c[2] * 1.3 + 0.6, 0.3, 0.6), stones[1], c[0], y0 + c[4] + 0.16 + 2.12, c[1] + c[3] * 0.45);
       shrine(d[0], d[1], y0 + d[4] + 0.16, Math.min(d[2], d[3]) * 0.8);
       fires.push([a[0] - 1, a[1] + a[3] * 0.4, y0 + a[4] + 0.16], [a[0] + 1, a[1] + a[3] * 0.4, y0 + a[4] + 0.16]);
     }
@@ -517,8 +524,8 @@ export class Sanctuary {
       const y = h(x, z);
       clear.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
       tanks.push([x, z, w, d]);
-      for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) b.add(new BoxGeometry(ww, 0.42, dd), stones[Math.floor(rand() * 3)], x + ox, y + 0.21, z + oz);
-      for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(new BoxGeometry(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
+      for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) b.add(bigBlocks(ww, 0.42, dd), stones[Math.floor(rand() * 3)], x + ox, y + 0.21, z + oz);
+      for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(bigBlocks(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
       if (rand() < 0.5) statue(x - w / 2 - 0.1, z - d / 2 - 0.1, 0.55);
       else fires.push([x + w / 2 + 0.05, z + d / 2 + 0.05, y + 0.7]);
     }
@@ -537,7 +544,7 @@ export class Sanctuary {
         if (Math.abs(a - Math.PI / 2) < 0.4) continue; // the stair's gap, at the front
         const [sx, sz] = [cx + Math.cos(a) * (R + 0.5), cz + Math.sin(a) * (R + 0.5)];
         const tall = k % 3 ? 1.2 + rand() * 0.6 : 0.5;
-        b.add(new BoxGeometry(0.4, tall, 0.26), stones[k % 3], sx, h(sx, sz) + tall / 2, sz, -a, (rand() - 0.5) * 0.12, 0);
+        b.add(bigBlocks(0.4, tall, 0.26), stones[k % 3], sx, h(sx, sz) + tall / 2, sz, -a, (rand() - 0.5) * 0.12, 0);
       }
       stair(cx, cz + R + 0.3, cz + R - 0.9, y, 0.72, 1.4);
       fires.push([cx - 1.2, cz + R + 0.6], [cx + 1.2, cz + R + 0.6]);
@@ -547,26 +554,26 @@ export class Sanctuary {
     function nave(cx: number, cz: number, r: number, _fires: unknown): void {
       const y = h(cx, cz);
       const [L, Wd] = [Math.min(2 * r - 0.6, 8), Math.min(r * 1.1, 4)];
-      b.add(new BoxGeometry(L + 0.6, 0.2, Wd + 0.6), darkStone, cx, y + 0.1, cz);
+      b.add(bigBlocks(L + 0.6, 0.2, Wd + 0.6), darkStone, cx, y + 0.1, cz);
       const span = L / Math.max(2, Math.round(L / 1.7));
       for (const side of [-1, 1]) {
         for (let t = -L / 2, k = 0; t <= L / 2 + 0.01; t += span, k++) {
           const broken = (k * 5 + (side > 0 ? 3 : 0)) % 7 === 0;
           const tall = broken ? 1 + rand() * 1.2 : 4.4;
           const [px, pz] = [cx + t, cz + (side * Wd) / 2];
-          b.add(new BoxGeometry(0.36, tall, 0.36), stones[k % 3], px, y + 0.2 + tall / 2, pz);
+          b.add(bigBlocks(0.36, tall, 0.36), stones[k % 3], px, y + 0.2 + tall / 2, pz);
           if (broken) continue;
           b.add(new CylinderGeometry(0, 0.24, 0.8, 4), darkStone, px, y + 0.2 + tall + 0.4, pz, Math.PI / 4);
           // the pointed arch to the next pier: two leaning stones meeting
           if (t + span <= L / 2 + 0.01 && (k * 3 + side) % 4 !== 0) {
             const half = span / 2;
-            for (const sgn of [-1, 1]) b.add(new BoxGeometry(half * 1.12, 0.2, 0.24), stones[1], px + half + sgn * half * 0.48, y + 0.2 + tall - 0.35 + 0.28, pz, 0, 0, -sgn * 0.62);
+            for (const sgn of [-1, 1]) b.add(bigBlocks(half * 1.12, 0.2, 0.24), stones[1], px + half + sgn * half * 0.48, y + 0.2 + tall - 0.35 + 0.28, pz, 0, 0, -sgn * 0.62);
           }
         }
       }
       // the end wall at the back, its window a tall pointed slot
-      for (const sgn of [-1, 1]) b.add(new BoxGeometry(0.3, 4.4, Wd * 0.36), stones[2], cx - L / 2 - 0.2, y + 2.4, cz + sgn * Wd * 0.32);
-      for (const sgn of [-1, 1]) b.add(new BoxGeometry(0.3, 0.9, 0.24), stones[1], cx - L / 2 - 0.2, y + 4.3, cz + sgn * 0.3, 0, -sgn * 0.6, 0);
+      for (const sgn of [-1, 1]) b.add(bigBlocks(0.3, 4.4, Wd * 0.36), stones[2], cx - L / 2 - 0.2, y + 2.4, cz + sgn * Wd * 0.32);
+      for (const sgn of [-1, 1]) b.add(bigBlocks(0.3, 0.9, 0.24), stones[1], cx - L / 2 - 0.2, y + 4.3, cz + sgn * 0.3, 0, -sgn * 0.6, 0);
       statue(cx + L / 2 + 0.5, cz - Wd * 0.35, 0.7);
       statue(cx + L / 2 + 0.5, cz + Wd * 0.35, 0.7);
       later.push(() => oldTree(cx + 0.3, cz, 1.3, 1));
@@ -577,13 +584,13 @@ export class Sanctuary {
     function gate(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
       const y = h(cx, cz);
       const gap = Math.min(r * 0.7, 2.4);
-      b.add(new BoxGeometry(2 * gap + 2.2, 0.5, 2.4), darkStone, cx, y + 0.25, cz - 0.4);
+      b.add(bigBlocks(2 * gap + 2.2, 0.5, 2.4), darkStone, cx, y + 0.25, cz - 0.4);
       for (const sgn of [-1, 1]) {
-        b.add(new BoxGeometry(1.5, 0.6, 1.5), stones[0], cx + sgn * gap, y + 0.8, cz - 0.4);
+        b.add(bigBlocks(1.5, 0.6, 1.5), stones[0], cx + sgn * gap, y + 0.8, cz - 0.4);
         b.add(new CylinderGeometry(0.5, 0.62, 5.6, 12), stones[sgn > 0 ? 2 : 1], cx + sgn * gap, y + 3.9, cz - 0.4);
-        b.add(new BoxGeometry(1.3, 0.4, 1.3), darkStone, cx + sgn * gap, y + 6.9, cz - 0.4);
+        b.add(bigBlocks(1.3, 0.4, 1.3), darkStone, cx + sgn * gap, y + 6.9, cz - 0.4);
       }
-      b.add(new BoxGeometry(gap * 1.2, 0.55, 0.9), stones[1], cx - gap * 0.45, y + 7.35, cz - 0.4, 0, 0, 0.05);
+      b.add(bigBlocks(gap * 1.2, 0.55, 0.9), stones[1], cx - gap * 0.45, y + 7.35, cz - 0.4, 0, 0, 0.05);
       stair(cx, cz + Math.min(r, 4) + 0.2, cz + 0.8, y, 0.5, 2 * gap - 1);
       later.push(() => {
         for (let k = 0; k < 4; k++) {
@@ -598,8 +605,8 @@ export class Sanctuary {
     /** A ruined temple: stepped terrace, a colonnade round it (columns broken or fallen), a roofless cella, a statue, two braziers. */
     function temple(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
       const y = h(cx, cz);
-      b.add(new BoxGeometry(2 * r + 0.6, 0.3, 2 * r + 0.6), darkStone, cx, y + 0.15, cz);
-      b.add(new BoxGeometry(2 * r - 0.4, 0.3, 2 * r - 0.4), stones[0], cx, y + 0.45, cz);
+      b.add(bigBlocks(2 * r + 0.6, 0.3, 2 * r + 0.6), darkStone, cx, y + 0.15, cz);
+      b.add(bigBlocks(2 * r - 0.4, 0.3, 2 * r - 0.4), stones[0], cx, y + 0.45, cz);
       const top = y + 0.6;
       const ring = r - 0.6;
       for (let t = -ring; t <= ring + 0.01; t += 1.3) {
@@ -609,27 +616,27 @@ export class Sanctuary {
           if (k < 0.27) {
             // Fallen: lying beside its base.
             b.add(new CylinderGeometry(0.2, 0.22, 1.8, 8), stones[1], px + 0.5, top + 0.2, pz + 0.4, rand() * 6.28, 0, Math.PI / 2);
-            b.add(new BoxGeometry(0.55, 0.2, 0.55), darkStone, px, top + 0.1, pz);
+            b.add(bigBlocks(0.55, 0.2, 0.55), darkStone, px, top + 0.1, pz);
             continue;
           }
           const tall = k < 0.5 ? 0.6 + rand() * 1.2 : 2.6;
-          b.add(new BoxGeometry(0.55, 0.2, 0.55), darkStone, px, top + 0.1, pz);
+          b.add(bigBlocks(0.55, 0.2, 0.55), darkStone, px, top + 0.1, pz);
           b.add(new CylinderGeometry(0.19, 0.22, tall, 8), stones[Math.floor(rand() * 3)], px, top + 0.2 + tall / 2, pz);
-          if (tall > 2) b.add(new BoxGeometry(0.6, 0.2, 0.6), stones[2], px, top + 0.3 + tall, pz);
+          if (tall > 2) b.add(bigBlocks(0.6, 0.2, 0.6), stones[2], px, top + 0.3 + tall, pz);
         }
       }
       // Architraves still resting on the back row.
-      for (let t = -ring; t < ring - 1; t += 2.6) if (rand() < 0.6) b.add(new BoxGeometry(2.6, 0.3, 0.5), stones[1], cx + t + 1.3, top + 3.05, cz - ring);
+      for (let t = -ring; t < ring - 1; t += 2.6) if (rand() < 0.6) b.add(bigBlocks(2.6, 0.3, 0.5), stones[1], cx + t + 1.3, top + 3.05, cz - ring);
       // The cella: thick walls, the front (towards the camera) open on a doorway, broken to uneven heights; half a roof.
       const c = r * 0.45;
-      const wall = (w: number, hh: number, d: number, x: number, z: number) => b.add(new BoxGeometry(w, hh, d), stones[Math.floor(rand() * 3)], x, top + hh / 2, z);
+      const wall = (w: number, hh: number, d: number, x: number, z: number) => b.add(bigBlocks(w, hh, d), stones[Math.floor(rand() * 3)], x, top + hh / 2, z);
       wall(2 * c, 2.8, 0.45, cx, cz - c);
       wall(0.45, 2.2 + rand() * 0.6, 2 * c, cx - c, cz);
       wall(0.45, 1.2 + rand() * 1.4, 2 * c, cx + c, cz);
       wall(c * 0.6, 2.4, 0.45, cx - c * 0.7, cz + c);
       wall(c * 0.6, 1.1, 0.45, cx + c * 0.7, cz + c);
-      b.add(new BoxGeometry(2 * c + 0.6, 0.3, c + 0.4), darkStone, cx, top + 2.95, cz - c * 0.5, 0, 0.06, 0.05);
-      b.add(new BoxGeometry(c, 0.3, c * 0.7), darkStone, cx + c * 0.6, top + 0.6, cz + c * 0.2, 0.5, 0.4, 0.2); // a slab of roof fallen in
+      b.add(bigBlocks(2 * c + 0.6, 0.3, c + 0.4), darkStone, cx, top + 2.95, cz - c * 0.5, 0, 0.06, 0.05);
+      b.add(bigBlocks(c, 0.3, c * 0.7), darkStone, cx + c * 0.6, top + 0.6, cz + c * 0.2, 0.5, 0.4, 0.2); // a slab of roof fallen in
       statue(cx, cz - c * 0.3, 1);
       fires.push([cx - c * 0.9, cz + r + 0.9], [cx + c * 0.9, cz + r + 0.9]);
     }
@@ -638,9 +645,9 @@ export class Sanctuary {
     function statue(x: number, z: number, s: number): void {
       const y = h(x, z);
       const top = y + 0.6 * s;
-      b.add(new BoxGeometry(1 * s, 0.6 * s, 1 * s), darkStone, x, y + 0.3 * s, z);
+      b.add(bigBlocks(1 * s, 0.6 * s, 1 * s), darkStone, x, y + 0.3 * s, z);
       b.add(new CylinderGeometry(0.28 * s, 0.42 * s, 1.7 * s, 8), patina, x, top + 0.85 * s, z);
-      b.add(new BoxGeometry(0.8 * s, 0.25 * s, 0.4 * s), patina, x, top + 1.75 * s, z);
+      b.add(bigBlocks(0.8 * s, 0.25 * s, 0.4 * s), patina, x, top + 1.75 * s, z);
       b.add(new CylinderGeometry(0.035 * s, 0.035 * s, 2.4 * s, 5), patina, x + 0.42 * s, top + 1.1 * s, z + 0.1 * s);
       const head = new CylinderGeometry(0.17 * s, 0.2 * s, 0.38 * s, 7);
       if (rand() < 0.35) b.add(head, patina, x + 0.6 * s, y + 0.15 * s, z + 0.5 * s, 0, 0.3, Math.PI / 2);
@@ -714,20 +721,20 @@ export class Sanctuary {
           const [x, y] = pick();
           const tall = rand() < 0.5 ? 2.6 + rand() : 0.8 + rand() * 1.2;
           b.add(new CylinderGeometry(0.22, 0.26, tall, 8), stones[Math.floor(rand() * 3)], x + 0.5, waterY + tall / 2 - 0.3, y + 0.5, 0, (rand() - 0.5) * 0.15, (rand() - 0.5) * 0.15);
-          if (tall > 2.5) b.add(new BoxGeometry(0.62, 0.2, 0.62), stones[2], x + 0.5, waterY + tall - 0.2, y + 0.5);
+          if (tall > 2.5) b.add(bigBlocks(0.62, 0.2, 0.62), stones[2], x + 0.5, waterY + tall - 0.2, y + 0.5);
         }
         if (inner.length >= 20) {
           const [x, y] = pick();
           const s2 = 1.5;
           // Sunk to its waist, leaning.
           b.add(new CylinderGeometry(0.3 * s2, 0.42 * s2, 1.7 * s2, 8), patina, x + 0.5, waterY + 0.4, y + 0.5, 0, 0.12, -0.1);
-          b.add(new BoxGeometry(0.8 * s2, 0.25 * s2, 0.4 * s2), patina, x + 0.6, waterY + 1.55, y + 0.45, 0.2, 0.12, -0.1);
+          b.add(bigBlocks(0.8 * s2, 0.25 * s2, 0.4 * s2), patina, x + 0.6, waterY + 1.55, y + 0.45, 0.2, 0.12, -0.1);
           b.add(new CylinderGeometry(0.17 * s2, 0.2 * s2, 0.38 * s2, 7), patina, x + 0.65, waterY + 2.0, y + 0.4, 0, 0.12, -0.1);
         }
         for (let n = 0; n < Math.floor(inner.length / 18); n++) {
           const [x, y] = pick();
           const sz = 0.4 + rand() * 0.5;
-          b.add(new BoxGeometry(sz * 1.5, sz, sz), stones[Math.floor(rand() * 3)], x + rand(), waterY - sz * 0.15, y + rand(), rand() * 6.28, (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5);
+          b.add(bigBlocks(sz * 1.5, sz, sz), stones[Math.floor(rand() * 3)], x + rand(), waterY - sz * 0.15, y + rand(), rand() * 6.28, (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5);
         }
       }
     }
@@ -757,8 +764,8 @@ export class Sanctuary {
     const centre = [W / 2, H / 2];
         for (const [x, z, on] of fires) {
       const y = on ?? h(x, z);
-      b.add(new BoxGeometry(0.42, 0.34, 0.42), darkStone, x, y + 0.17, z);
-      b.add(new BoxGeometry(0.3, 0.12, 0.3), stones[0], x, y + 0.4, z);
+      b.add(bigBlocks(0.42, 0.34, 0.42), darkStone, x, y + 0.17, z);
+      b.add(bigBlocks(0.3, 0.12, 0.3), stones[0], x, y + 0.4, z);
       b.add(new CylinderGeometry(0.24, 0.13, 0.2, 10), bronze, x, y + 0.56, z);
       b.add(new CylinderGeometry(0.19, 0.19, 0.03, 10), ember, x, y + 0.65, z);
       for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) flame.add(new PlaneGeometry(0.42, 0.7), this.flames, x, y + 0.98, z, a);
@@ -805,8 +812,8 @@ export class Sanctuary {
             const tall = top - foot;
             if (tall > 0.9) {
               const [px, pz] = ex ? [tx + 1.1, ty + 0.5] : [tx + 0.5, ty + 1.1];
-              b.add(new BoxGeometry(ex ? 0.22 : 0.34, tall + 0.1, ex ? 0.34 : 0.22), darkStone, px, foot + tall / 2, pz);
-              b.add(new BoxGeometry(ex ? 0.34 : 0.48, 0.16, ex ? 0.48 : 0.34), stones[1], px, top + 0.04, pz);
+              b.add(bigBlocks(ex ? 0.22 : 0.34, tall + 0.1, ex ? 0.34 : 0.22), darkStone, px, foot + tall / 2, pz);
+              b.add(bigBlocks(ex ? 0.34 : 0.48, 0.16, ex ? 0.48 : 0.34), stones[1], px, top + 0.04, pz);
             }
           }
           // Vines, on the faces the camera sees (the higher tile to the north or west).
@@ -835,9 +842,9 @@ export class Sanctuary {
     };
     const column = (x: number, z: number, tall: number) => {
       const y = h(x, z);
-      b.add(new BoxGeometry(0.62, 0.2, 0.62), darkStone, x, y + 0.1, z);
+      b.add(bigBlocks(0.62, 0.2, 0.62), darkStone, x, y + 0.1, z);
       b.add(new CylinderGeometry(0.2, 0.23, tall, 8), stones[Math.floor(rand() * 3)], x, y + 0.2 + tall / 2, z, 0, (rand() - 0.5) * 0.08, (rand() - 0.5) * 0.08);
-      if (tall > 1.2) b.add(new BoxGeometry(0.55, 0.16, 0.55), stones[1], x, y + 0.28 + tall, z);
+      if (tall > 1.2) b.add(bigBlocks(0.55, 0.16, 0.55), stones[1], x, y + 0.28 + tall, z);
     };
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
@@ -847,7 +854,7 @@ export class Sanctuary {
           else if (r < 0.5) {
             // Coping blocks still on the wall, some knocked askew.
             const y = h(tx + 0.5, ty + 0.5);
-            b.add(new BoxGeometry(0.9, 0.3, 0.55 + rand() * 0.3), stones[Math.floor(rand() * 3)], tx + 0.5, y + 0.15, ty + 0.5, (rand() - 0.5) * 0.4);
+            b.add(bigBlocks(0.9, 0.3, 0.55 + rand() * 0.3), stones[Math.floor(rand() * 3)], tx + 0.5, y + 0.15, ty + 0.5, (rand() - 0.5) * 0.4);
           }
         }
         // A basin's outer corner: a column on the rim.
@@ -864,25 +871,25 @@ export class Sanctuary {
       const t = tileAt(map, Math.floor(x), Math.floor(z));
       if (!t || t.ramp || chasm(Math.floor(x), Math.floor(z))) continue;
       const s = 0.25 + rand() * 0.3;
-      b.add(new BoxGeometry(s * 1.6, s, s), stones[Math.floor(rand() * 3)], x, h(x, z) + s * 0.4, z, rand() * 6.28, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3);
+      b.add(bigBlocks(s * 1.6, s, s), stones[Math.floor(rand() * 3)], x, h(x, z) + s * 0.4, z, rand() * 6.28, (rand() - 0.5) * 0.3, (rand() - 0.5) * 0.3);
     }
 
     // --- the shrine in the middle: a stepped base, four pillars, a broken lintel, an altar
     const [mx, mz] = centre;
     if (level(Math.floor(mx), Math.floor(mz)) === 2) {
       const y = h(mx, mz);
-      b.add(new BoxGeometry(4, 0.16, 4), darkStone, mx, y + 0.08, mz);
-      b.add(new BoxGeometry(3.2, 0.16, 3.2), stones[0], mx, y + 0.24, mz);
-      for (const [ox, oz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) b.add(new BoxGeometry(0.5, 2.2, 0.5), stones[1], mx + ox, y + 1.42, mz + oz);
-      b.add(new BoxGeometry(3.3, 0.35, 0.6), stones[2], mx, y + 2.68, mz - 1.3);
-      b.add(new BoxGeometry(0.6, 0.35, 1.9), stones[0], mx - 1.3, y + 2.68, mz - 0.35, 0, 0, 0.12);
-      b.add(new BoxGeometry(1.4, 0.3, 0.6), stones[2], mx + 1.9, y + 0.15, mz + 1.6, 0.6, 0, 0.1); // fallen
-      b.add(new BoxGeometry(0.9, 0.6, 0.6), darkStone, mx, y + 0.62, mz);
+      b.add(bigBlocks(4, 0.16, 4), darkStone, mx, y + 0.08, mz);
+      b.add(bigBlocks(3.2, 0.16, 3.2), stones[0], mx, y + 0.24, mz);
+      for (const [ox, oz] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) b.add(bigBlocks(0.5, 2.2, 0.5), stones[1], mx + ox, y + 1.42, mz + oz);
+      b.add(bigBlocks(3.3, 0.35, 0.6), stones[2], mx, y + 2.68, mz - 1.3);
+      b.add(bigBlocks(0.6, 0.35, 1.9), stones[0], mx - 1.3, y + 2.68, mz - 0.35, 0, 0, 0.12);
+      b.add(bigBlocks(1.4, 0.3, 0.6), stones[2], mx + 1.9, y + 0.15, mz + 1.6, 0.6, 0, 0.1); // fallen
+      b.add(bigBlocks(0.9, 0.6, 0.6), darkStone, mx, y + 0.62, mz);
       // Its walls between the pillars, fallen to different heights; the front left open.
-      b.add(new BoxGeometry(2.1, 1.7, 0.35), stones[0], mx, y + 1.17, mz - 1.3);
-      b.add(new BoxGeometry(0.35, 1.2, 1.2), stones[2], mx - 1.3, y + 0.92, mz - 0.35);
-      b.add(new BoxGeometry(0.35, 0.6, 0.9), stones[1], mx + 1.3, y + 0.62, mz - 0.5);
-      b.add(new BoxGeometry(0.8, 0.35, 0.4), stones[1], mx - 0.6, y + 2.2, mz - 1.3, 0.1, 0, -0.2);
+      b.add(bigBlocks(2.1, 1.7, 0.35), stones[0], mx, y + 1.17, mz - 1.3);
+      b.add(bigBlocks(0.35, 1.2, 1.2), stones[2], mx - 1.3, y + 0.92, mz - 0.35);
+      b.add(bigBlocks(0.35, 0.6, 0.9), stones[1], mx + 1.3, y + 0.62, mz - 0.5);
+      b.add(bigBlocks(0.8, 0.35, 0.4), stones[1], mx - 0.6, y + 2.2, mz - 1.3, 0.1, 0, -0.2);
       // Overgrown: a gnarled tree grown through its back corner, another at the island's edge, ivy down its walls,
       // broken columns and a fallen one round it, rubble.
       oldTree(mx + 1.5, mz - 1.5, 1.15, 1);
@@ -905,8 +912,8 @@ export class Sanctuary {
             const [px, pz] = [tx + 0.5 + ex * 0.4, ty + 0.5 + ey * 0.4];
             const top = h(tx + 0.5, ty + 0.5);
             b.add(bigBlocks(ex ? 0.3 : 1.02, tall, ex ? 1.02 : 0.3), stones[(tx + ty) % 3], px, top + tall / 2, pz);
-            if (tall > 0.5) b.add(new BoxGeometry(ex ? 0.42 : 1.06, 0.12, ex ? 1.06 : 0.42), darkStone, px, top + tall + 0.06, pz, 0, (rand() - 0.5) * 0.04);
-            else b.add(new BoxGeometry(0.4, 0.2, 0.3), stones[1], px + ex * 0.9, h(px + ex * 0.9, pz + ey * 0.9) + 0.1, pz + ey * 0.9, rand() * 6, 0.3); // its fallen coping
+            if (tall > 0.5) b.add(bigBlocks(ex ? 0.42 : 1.06, 0.12, ex ? 1.06 : 0.42), darkStone, px, top + tall + 0.06, pz, 0, (rand() - 0.5) * 0.04);
+            else b.add(bigBlocks(0.4, 0.2, 0.3), stones[1], px + ex * 0.9, h(px + ex * 0.9, pz + ey * 0.9) + 0.1, pz + ey * 0.9, rand() * 6, 0.3); // its fallen coping
           }
         }
       }
@@ -914,7 +921,7 @@ export class Sanctuary {
         const [rx, rz] = [mx + (rand() - 0.5) * 5, mz + (rand() - 0.5) * 5];
         if (level(Math.floor(rx), Math.floor(rz)) !== 2 || (Math.abs(rx - mx) < 1.6 && Math.abs(rz - mz) < 1.6)) continue;
         const sz = 0.2 + rand() * 0.3;
-        b.add(new BoxGeometry(sz * 1.5, sz, sz), stones[Math.floor(rand() * 3)], rx, h(rx, rz) + sz * 0.4, rz, rand() * 6, (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.4);
+        b.add(bigBlocks(sz * 1.5, sz, sz), stones[Math.floor(rand() * 3)], rx, h(rx, rz) + sz * 0.4, rz, rand() * 6, (rand() - 0.5) * 0.4, (rand() - 0.5) * 0.4);
       }
     }
 
@@ -946,6 +953,8 @@ export class Sanctuary {
 
     // Waterfalls: water spilling from a gap in a basin's wall the camera sees, a foam pool at its foot.
     const falls = new Batch();
+    // their own draw, so the scenery made before them can change without moving them
+    const fallRand = rng(1357);
     this.water = new MeshBasicMaterial({ map: fallTexture(), color: 0xaee2da, transparent: true, opacity: 0.9, depthWrite: false, side: DoubleSide, fog: false });
     const foam = glow(0xbfeee6, 0.35);
     foam.fog = false;
@@ -957,14 +966,14 @@ export class Sanctuary {
         if (chasm(tx, ty) || ramp(tx, ty) || level(tx, ty) < 1) continue;
         for (const [ex, ey] of [[1, 0], [0, 1]]) {
           // mostly from the high walls, where the fall is long enough to read
-          if (!chasm(tx + ex, ty + ey) || rand() > (level(tx, ty) >= 2 ? 0.14 : 0.03)) continue;
+          if (!chasm(tx + ex, ty + ey) || fallRand() > (level(tx, ty) >= 2 ? 0.14 : 0.03)) continue;
           const top = h(tx + 0.5, ty + 0.5);
           const len = top - waterY;
           const [x, z] = [tx + 0.5 + ex * 0.56, ty + 0.5 + ey * 0.56];
           // A notch in the lip it pours from; the water curling over the lip, then falling clear of the wall and spreading
           // as it falls; a thinner veil before it; foam and puffs of spray at its foot.
           const turn = ex ? Math.PI / 2 : 0;
-          b.add(new BoxGeometry(ex ? 0.3 : 1.2, 0.14, ex ? 1.2 : 0.3), darkStone, x - ex * 0.12, top + 0.02, z - ey * 0.12);
+          b.add(bigBlocks(ex ? 0.3 : 1.2, 0.14, ex ? 1.2 : 0.3), darkStone, x - ex * 0.12, top + 0.02, z - ey * 0.12);
           falls.add(new PlaneGeometry(1, 0.42), this.water, x - ex * 0.06, top - 0.12, z - ey * 0.06, turn, -0.9);
           const out = 0.16;
           const sheet = (w: number, spread: number) => {
@@ -1041,29 +1050,6 @@ const canvas = (w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   return [c, c.getContext('2d')!];
 };
 
-/** Dressed stone: courses of blocks with dark joints, worn and stained. */
-let blockTex: CanvasTexture | null = null;
-function blocks(): CanvasTexture {
-  if (blockTex) return blockTex;
-  const [c, g] = canvas(128, 128);
-  const img = g.createImageData(128, 128);
-  for (let y = 0; y < 128; y++) {
-    for (let x = 0; x < 128; x++) {
-      const row = Math.floor(y / 32);
-      const fx = ((x + (row % 2) * 24) % 48) / 48;
-      const fy = (y % 32) / 32;
-      const joint = Math.min(fx, 1 - fx) * 48 < 1.5 || Math.min(fy, 1 - fy) * 32 < 1.5;
-      const n = fbm(x / 128, y / 128, 4, 8, 17);
-      const v = (joint ? 0.45 : 0.85 + (n - 0.5) * 0.4) * 255;
-      img.data.set([v, v, v, 255], (y * 128 + x) * 4);
-    }
-  }
-  g.putImageData(img, 0, 0);
-  blockTex = new CanvasTexture(c);
-  blockTex.wrapS = blockTex.wrapT = RepeatWrapping;
-  blockTex.colorSpace = SRGBColorSpace;
-  return blockTex;
-}
 
 /** Fern fronds rising from a point at the bottom middle and arching out (alpha in the picture). */
 function fernTexture(): CanvasTexture {
@@ -1103,13 +1089,13 @@ function fernTexture(): CanvasTexture {
   return t;
 }
 
-/** A box whose faces show the block texture at a fixed size in world units (one course 0.46 high, a block ~0.95 long). */
+/** A box whose faces show the block texture at a fixed size in world units (one course 0.46 high, a block ~0.95 long: the picture holds 4.5 courses of 3 blocks). */
 function bigBlocks(w: number, hh: number, d: number): BoxGeometry {
   const g = new BoxGeometry(w, hh, d);
   const uv = g.getAttribute('uv');
   // faces in order +x, -x, +y, -y, +z, -z, four corners each: (u along, v up) in their own sizes
   const sizes: [number, number][] = [[d, hh], [d, hh], [w, d], [w, d], [w, hh], [w, hh]];
-  for (let f = 0; f < 6; f++) for (let i = f * 4; i < f * 4 + 4; i++) uv.setXY(i, (uv.getX(i) * sizes[f][0]) / 2.55, (uv.getY(i) * sizes[f][1]) / 1.84);
+  for (let f = 0; f < 6; f++) for (let i = f * 4; i < f * 4 + 4; i++) uv.setXY(i, (uv.getX(i) * sizes[f][0]) / 2.85, (uv.getY(i) * sizes[f][1]) / 2.07);
   return g;
 }
 
