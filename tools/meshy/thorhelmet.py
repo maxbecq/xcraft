@@ -8,6 +8,8 @@ thin nape over a thinned neck.
 It replaces the generated helmet on the game model, as made by tools/meshy/thordavid.py: the old helmet's faces (all
 above the chin, the cape's aside) are deleted, the new one joined to the body (the rig moves it with the head) and
 coloured from texels of the body's own texture (its gold, the visor's black), so the model keeps one material.
+v8 (06/12, the user: let Codex help): the whole helmet written by Codex from the six reference views, every vertex
+explicit (dome, prow, T, feathers), checked by it in a render loop; the best on the face and the 3/4.
 v7 (06/12, the user: redo the dome and the wings against Codex's views from above and below): a ridged dome, a prow
 in front, the feathers straighter, tipped up and broader (flat from above, a fan), the underside open. v6.2 (06/12, against Codex views from above and below): the cheeks' outer corners set back (the face a prow from
 above), the feathers tipped up. v6.1 (06/12, the user: a flat panel at the T's edge, the board's are diagonal): each cheek in facets meeting at a proud
@@ -92,124 +94,209 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
+# v8 (06/12): written by Codex (codex exec, gpt) from the six reference views, every vertex given by hand, checked by it
+# against the views in a render loop; its data and builder taken as written (scratchpad casque_codex.py), only fed into
+# this bmesh. Points are (out from the axis, absolute y, height); faces of material OR gold, NOIR black.
 hb = bmesh.new()
 gold, black = [], []
-# v3 (05/12): fitted by overlay to a Codex turnaround of the helmet alone (xcraft-revues/dieux/thor/david/casque-ref,
-# casque-2x2-v2.png), scaled by its crown and cheek tips, facet by facet: each plane of its front has its own here.
-# Points (out from the middle, back from the face's plane, height), the right side's, mirrored for the left.
-F = -0.05  # the face's plane
-PT = dict(
-    A=(0, 0.27, 3.905),      # the crown, set well back as in profile
-    Q=(0, 0.12, 3.87), R0=(0, 0.37, 3.885),  # on the middle line, either side of the crown: a rounder profile
-    K=(0, 0.02, 3.741),      # the bottom of the crown's kite: a ridge runs from it to the crown
-    B=(0, -0.012, 3.615),    # the brow's point, over the visor
-    K1=(0.097, 0.08, 3.777), S1=(0.14, 0.14, 3.76),  # the kite's side, the dome's shoulder (v7: back and down: a ridge)
-    W=(0.19, 0.16, 3.705), T1=(0.135, 0.06, 3.654),  # the temple's corners (v7: set back, the face a prow from above)
-    C1=(0.146, 0.07, 3.606), C2=(0.0475, -0.008, 3.559), C3=(0.06, 0.0, 3.297),  # the cheek plate
-    M=(0.12, -0.045, 3.50),  # the cheek's point, proud: its plate in diagonal facets either side of the T, as the board's
-    O=(0.228, 0.17, 3.428),  # the cheek's outer corner, the widest
-    U1=(0.15, 0.30, 3.78), U2=(0.20, 0.25, 3.68), U3=(0.215, 0.25, 3.45),  # the side
-    V1=(0.15, 0.42, 3.72), Vm=(0.18, 0.44, 3.60), V2=(0.19, 0.44, 3.42),  # the back's side
-    R1=(0, 0.42, 3.82), R2=(0, 0.49, 3.60), N=(0, 0.47, 3.40),            # the back's middle, down to the nape
+AXE = 0.105
+OR = 0
+NOIR = 1
+
+# Demi-coques de la proue à la nuque. Chaque triplet donne la distance
+# à l'axe, la profondeur (l'avant est en -Y) et l'altitude.
+DOME = (
+    (0.000, 0.220, 3.905),
+    (0.000, 0.072, 3.849),
 )
-V = {}
-for name, (x, y, z) in PT.items():
-    for sd in ((1,) if x == 0 else (1, -1)):
-        V[name + ("" if sd > 0 else "'")] = hb.verts.new((CX + sd * x, F + y, z))
-FACES = [("A", "Q", "K1"), ("Q", "K", "K1"), ("A", "K1", "S1"), ("K", "B", "T1", "K1"), ("K1", "T1", "W", "S1"),  # crown, brow, temple
-         ("B", "C2", "C1", "T1"), ("C2", "C3", "M"), ("C2", "M", "C1"), ("C1", "M", "W"), ("M", "O", "W"), ("C3", "O", "M"),  # visor, cheek, side
-         ("S1", "W", "U2", "U1"), ("U1", "U2", "Vm", "V1"), ("V1", "Vm", "R2", "R1"),
-         ("W", "O", "U3", "U2"), ("U2", "U3", "V2", "Vm"), ("Vm", "V2", "N", "R2"),
-         ("A", "S1", "U1"), ("A", "U1", "V1"), ("A", "V1", "R0"), ("R0", "V1", "R1")]
-def mirror(n): return n if PT[n][0] == 0 else n + "'"
-for f in FACES:
-    gold.append(hb.faces.new([V[n] for n in f]))
-    gold.append(hb.faces.new([V[mirror(n)] for n in reversed(f)]))
-gold.append(hb.faces.new([V["B"], V["C2'"], V["C2"]]))            # between the visor's branches
-gold.append(hb.faces.new([V["C2'"], V["C3'"], V["C3"], V["C2"]]))  # behind the visor's stem
-# open underneath, as the view from below: a broad gold lip round the edge (where the closed bottom was, so the profile's
-# lower edge stays), then black going up inside (the head's place; on Thor only a thin dark line shows at the nape)
-rim = ["C3", "O", "U3", "V2", "N", "V2'", "U3'", "O'", "C3'"]
-ctr = Vector((CX, F + 0.25, 3.40))
-inner = {n: hb.verts.new(V[n].co + (ctr - V[n].co) * 0.4 + Vector((0, 0, -0.02))) for n in rim}
-mid = hb.verts.new((CX, F + 0.25, 3.60))
-for a, b in zip(rim, rim[1:] + rim[:1]):
-    gold.append(hb.faces.new([V[b], V[a], inner[a], inner[b]]))
-    black.append(hb.faces.new([inner[b], inner[a], mid]))
-bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
+EPAULE_DOME = (
+    (0.000, -0.024, 3.745),
+    (0.047, 0.018, 3.766),
+    (0.092, 0.074, 3.754),
+    (0.135, 0.163, 3.810),
+    (0.123, 0.258, 3.810),
+    (0.109, 0.335, 3.796),
+    (0.067, 0.400, 3.781),
+    (0.000, 0.414, 3.761),
+)
+SOURCIL = (
+    (0.000, -0.062, 3.615),
+    (0.061, -0.006, 3.635),
+    (0.130, 0.090, 3.670),
+    (0.179, 0.169, 3.715),
+    (0.193, 0.247, 3.725),
+    (0.179, 0.353, 3.718),
+    (0.116, 0.405, 3.680),
+    (0.000, 0.433, 3.664),
+)
+HAUT_JOUE = (
+    (0.047, -0.043, 3.567),
+    (0.078, -0.013, 3.584),
+    (0.146, 0.085, 3.618),
+    *SOURCIL[3:],
+)
+PAN_JOUE = (
+    (0.047, -0.043, 3.431),
+    (0.104, 0.006, 3.448),
+    (0.157, 0.102, 3.463),
+    (0.175, 0.174, 3.510),
+    (0.188, 0.260, 3.522),
+    (0.171, 0.354, 3.507),
+    (0.108, 0.406, 3.486),
+    (0.000, 0.429, 3.462),
+)
+OURLET = (
+    (0.047, -0.043, 3.297),
+    (0.058, -0.043, 3.297),
+    (0.155, 0.103, 3.382),
+    (0.212, 0.202, 3.423),
+    (0.215, 0.281, 3.438),
+    (0.207, 0.367, 3.433),
+    (0.148, 0.415, 3.412),
+    (0.000, 0.430, 3.379),
+)
+# Périmètre continu d'une aile, du haut de l'emplanture à son talon.
+BORD_AILE = (
+    (.152, .178, 3.775),
+    (.174, .215, 3.786),
+    (.194, .365, 3.907),
+    (.416, .640, 4.188),
+    (.398, .544, 3.977),
+    (.310, .381, 3.838),
+    (.434, .505, 3.954),
+    (.399, .432, 3.795),
+    (.269, .213, 3.696),
+    (.409, .371, 3.756),
+    (.354, .277, 3.640),
+    (.264, .164, 3.613),
+    (.337, .278, 3.599),
+    (.267, .179, 3.544),
+    (.217, .157, 3.544),
+    (.159, .224, 3.571),
+)
+# Arête saillante de chaque plume sur ses faces avant et arrière.
+ARETES_PLUMES = (
+    ((.239, .301, 3.869), (.232, .402, 3.873)),
+    ((.276, .263, 3.785), (.284, .344, 3.771)),
+    ((.274, .198, 3.652), (.285, .292, 3.655)),
+    ((.237, .143, 3.591), (.243, .244, 3.587)),
+)
+PLUMES = ((1, 2, 3, 4, 5), (5, 6, 7, 8), (8, 9, 10, 11), (11, 12, 13, 14))
+MOYEUX = ((.204, .164, 3.694), (.221, .289, 3.692))
 
-# The visor: a flared Y as the board's, black plates laid on the shell's front, a hair proud of it (rays from ahead
-# find the shell). (dx from the middle, height): the stem widening to the chin, the branches rising outwards.
-hb.verts.ensure_lookup_table(); hb.faces.ensure_lookup_table()
-tree = BVHTree.FromBMesh(hb)
-def on_shell(x, z):
-    for dz in (0, 0.005, 0.01, 0.015, 0.02, 0.03):  # the shell's lower edge rises from the chin: the plate stops on it
-        hit = tree.ray_cast(Vector((x, -2.0, z + dz)), Vector((0, 1, 0)))
-        if hit[0]: return hit[0] - Vector((0, 0.006, 0))
-def plate(p00, p10, p11, p01, nx, nz):  # a quad's corners (dx, z), bilinear: its edges stay straight seen from ahead
-    def at(u, v):
-        x = (1 - u) * (1 - v) * p00[0] + u * (1 - v) * p10[0] + u * v * p11[0] + (1 - u) * v * p01[0]
-        z = (1 - u) * (1 - v) * p00[1] + u * (1 - v) * p10[1] + u * v * p11[1] + (1 - u) * v * p01[1]
-        return on_shell(CX + x, z)
-    vs = [[hb.verts.new(at(i / nx, j / nz)) for i in range(nx + 1)] for j in range(nz + 1)]
-    for j in range(nz):
-        for i in range(nx):
-            black.append(hb.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i])))
-STEM_LO, STEM_HI, NOTCH = (0.0475, 3.305), (0.0475, 3.559), (0.0, 3.606)
-BR_LO, BR_TIP = (0.131, 3.61), (0.127, 3.654)
-plate((-STEM_LO[0], STEM_LO[1]), STEM_LO, STEM_HI, (-STEM_HI[0], STEM_HI[1]), 2, 8)
-for sd in (-1, 1):
-    m = lambda p: (sd * p[0], p[1])
-    corners = [m(STEM_HI), m(BR_LO), m(BR_TIP), NOTCH]
-    if sd < 0: corners = [corners[1], corners[0], corners[3], corners[2]]
-    plate(*corners, 6, 3)
-plate((-STEM_HI[0], STEM_HI[1]), STEM_HI, NOTCH, NOTCH, 2, 2)  # the little V between the branches
-black_vs = list({v for f in black for v in f.verts})
-bmesh.ops.remove_doubles(hb, verts=black_vs, dist=1e-5)
-black = [f for f in black if f.is_valid]
 
-# The wings (v6): four broad feathers a wing, staggered as the board's, each one curved: from its root it leaves backwards
-# (the profile's wing, swept back), then its outer half turns out (the front's and the 3/4's fan, open, not edge-on).
-# A thick blade (a diamond section, its spine standing out) along a quadratic curve, its plane turning with it.
-NBZ, NTZ = 0.45, 0.35  # the feathers' planes tipped up (root, tip): from above, their faces show, as in the view from above
-CY, NT = 0.12, 0.3  # how far back the curve's control sits behind the root; the tip's plane turned towards the front
-def feather(root, ctrl, tip, nb, nt, width, thick):
-    curve = lambda a: root * (1 - a) ** 2 + ctrl * 2 * a * (1 - a) + tip * a * a
-    tang = lambda a: ((ctrl - root) * (1 - a) + (tip - ctrl) * a).normalized()
-    A = (0, 0.25, 0.5, 0.75, 1)
-    BL, BR, SO = (-0.3, -0.38, -0.45, -0.5, 0.4), (0.3, 0.38, 0.45, 0.5, 0.4), (1, 1, 0.9, 0.6, 0)
-    rows = []
-    for a, bl, br, so in zip(A, BL, BR, SO):
-        t, n = tang(a), (nb * (1 - a) + nt * a).normalized()
-        side = t.cross(n).normalized()
-        if side.dot(Vector((CX - root.x, 0, 1))) < 0: side = -side  # +side: the upper, inner edge, on both wings
-        n = side.cross(t).normalized() * (1 if side.cross(t).dot(n) > 0 else -1)
-        c = curve(a)
-        if a == 1:
-            T = hb.verts.new(c + side * (br * width)); rows.append((T, T, T, T)); continue
-        rows.append((hb.verts.new(c + side * (bl * width)), hb.verts.new(c + n * (thick * so)),
-                     hb.verts.new(c + side * (br * width)), hb.verts.new(c - n * (thick * so))))
-    for (l0, u0, r0, d0), (l1, u1, r1, d1) in zip(rows, rows[1:]):
-        for f in ((l0, l1, u1, u0), (u0, u1, r1, r0), (r0, r1, d1, d0), (d0, d1, l1, l0)):
-            f = list(dict.fromkeys(f))
-            if len(f) >= 3: gold.append(hb.faces.new(f))
-    l0, u0, r0, d0 = rows[0]
-    gold.append(hb.faces.new((l0, d0, r0, u0)))  # the root's end
-# their tips where the turnaround's front and profile put them (out from the middle, back from the face, height),
-# their roots along the dome's side, from its shoulder down, each a little proud of the one above
-TIPS = ((0.416, 0.60, 4.20, 0.18), (0.45, 0.66, 3.97, 0.17), (0.46, 0.65, 3.78, 0.16), (0.42, 0.60, 3.63, 0.15))
-for sd in (-1, 1):
-    for k, (x, y, z, width) in enumerate(TIPS):
-        nb = Vector((sd * 0.7, -0.7, 0))
-        nbt = Vector((sd * 0.7, -0.7, NBZ))  # its plane tipped up a little: from above, the feathers' faces, not their edges
-        root = Vector((CX + sd * 0.175, 0.24 + 0.01 * k, 3.73 - 0.035 * k)) - nb * (0.03 * k)
-        tip = Vector((CX + sd * x, y, z))
-        # the control: near the dome, well back: the base sweeps back (the profile), the tip comes round outwards
-        mid = (root + tip) / 2
-        ctrl = Vector((root.x + (mid.x - root.x) * 0.5, root.y + CY, mid.z))
-        feather(root, ctrl, tip, nbt, Vector((sd * NT, -1, NTZ)), width, 0.022)
-bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
-hb.faces.index_update()
+
+class Casque:
+    def __init__(self):
+        self.sommets = []
+        self.faces = []
+        self.materiaux = []
+        self.indices = {}
+
+    def sommet(self, point):
+        point = tuple(round(valeur, 6) for valeur in point)
+        if point not in self.indices:
+            self.indices[point] = len(self.sommets)
+            self.sommets.append((AXE + point[0], point[1], point[2]))
+        return self.indices[point]
+
+    def face(self, points, materiau=OR):
+        indices = tuple(dict.fromkeys(self.sommet(point) for point in points))
+        if len(indices) >= 3:
+            self.faces.append(indices)
+            self.materiaux.append(materiau)
+
+    def panneaux(self, a, b, materiau=OR):
+        for i in range(len(a) - 1):
+            self.face((a[i], b[i], b[i + 1], a[i + 1]), materiau)
+
+    def calotte(self, cote):
+        apex, crete = DOME
+        for dedans in (False, True):
+            materiau = NOIR if dedans else OR
+
+            def section(points):
+                return tuple(
+                    (cote * (x * .91 if dedans else x),
+                     .22 + (y - .22) * (.947 if dedans else 1),
+                     z - .018 if dedans and z > 3.64 else z)
+                    for x, y, z in points
+                )
+
+            a, c = section((apex, crete))
+            epaule, front, joue, pan, bas = map(
+                section, (EPAULE_DOME, SOURCIL, HAUT_JOUE, PAN_JOUE, OURLET)
+            )
+            self.face((a, c, epaule[1]), materiau)
+            self.face((c, epaule[0], epaule[1]), materiau)
+            for i in range(1, len(epaule) - 1):
+                self.face((a, epaule[i], epaule[i + 1]), materiau)
+            self.panneaux(epaule, front, materiau)
+            self.panneaux(joue[2:], front[2:], materiau)
+            self.panneaux(joue, pan, materiau)
+            self.panneaux(pan, bas, materiau)
+            # Le bord du T rejoint le bord libre de la nuque par l'ourlet.
+            bord = front[:3] + joue[2::-1] + (pan[0],) + bas
+            if dedans:
+                self.panneaux(dehors, bord)
+            else:
+                dehors = bord
+
+    def fond_visiere(self, cote):
+        # Écran intérieur en retrait des arêtes du T, au-dessus du
+        # bord libre. Le volume de la calotte reste creux.
+        centrale = (
+            (0.000, -.022, 3.298),
+            (0.000, -.021, 3.556),
+            (0.000,  .003, 3.632),
+        )
+        laterale = (
+            (.072, -.018, 3.298),
+            (.073, -.011, 3.576),
+            (.072,  .048, 3.653),
+        )
+        tempe = (
+            (.139,  .143, 3.595),
+            (.142,  .170, 3.670),
+        )
+        milieu, bord, patte = (
+            tuple((x * cote, y, z) for x, y, z in profil)
+            for profil in (centrale, laterale, tempe)
+        )
+        self.panneaux(milieu, bord, NOIR)
+        self.panneaux(bord[1:], patte, NOIR)
+
+    def aile(self, cote):
+        def miroir(point):
+            x, y, z = point
+            return cote * x, y, z
+
+        bord = tuple(map(miroir, BORD_AILE))
+        for face_aile, moyeu in enumerate(MOYEUX):
+            centre = miroir(moyeu)
+            for chemin, cretes in zip(PLUMES, ARETES_PLUMES):
+                crete = miroir(cretes[face_aile])
+                contour = (centre, *(bord[i] for i in chemin))
+                for a, b in zip(contour, contour[1:] + contour[:1]):
+                    self.face((crete, a, b))
+            emplanture = (bord[14], bord[15], bord[0], bord[1])
+            for a, b in zip(emplanture, emplanture[1:]):
+                self.face((centre, a, b))
+
+
+_c = Casque()
+for _cote in (-1, 1):
+    _c.calotte(_cote); _c.fond_visiere(_cote); _c.aile(_cote)
+_vs = [hb.verts.new(p) for p in _c.sommets]
+for _f, _m in zip(_c.faces, _c.materiaux):
+    try:
+        hb.faces.new([_vs[i] for i in _f]).material_index = _m
+    except ValueError:  # a face already there (the lining meets the shell on the middle line)
+        pass
+bmesh.ops.triangulate(hb, faces=list(hb.faces), quad_method='FIXED')
+bmesh.ops.recalc_face_normals(hb, faces=list(hb.faces))
+for _f in hb.faces:
+    (black if _f.material_index == NOIR else gold).append(_f); _f.material_index = 0
 
 helm_me = bpy.data.meshes.new("casque"); hb.to_mesh(helm_me)
 helm_me.uv_layers.new(name="UVMap")
