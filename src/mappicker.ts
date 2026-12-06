@@ -1,4 +1,5 @@
 import { MAPS, seatAt, type MapFile, buildMap, isImported, turnsOf } from './maps';
+import { mapPrint } from './mapcheck';
 import { rotateFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
 import { tileColor } from './terrain';
@@ -10,46 +11,71 @@ export const seatsOf = (def: MapFile) => Math.max(...def.players);
 
 /** Pictures by map file (not by id: a map imported again under its id gets its new picture). */
 const thumbs = new WeakMap<MapFile, string>();
+/** The game's own maps' pictures, made ahead by tools/maps/vignettes.mjs (a test checks they still match the maps). */
+const SHIPPED = import.meta.glob<string>('/src/maps/vignettes/*.png', { eager: true, import: 'default', query: '?url' });
+/** Imported maps' pictures, kept in this browser once drawn: id → the map's print (mapPrint) and the picture. */
+const STORED = 'xcraft.vignettes';
+/** Shown while a map's picture is drawn. */
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
 /**
- * A top view of a map, drawn from its file: relief (in the colours of its planet), minerals, wells, the players'
- * starts and the other base spots. Returned as an image URL, made once per map.
+ * What a map's picture is drawn from, in tiles: each tile's colour (in its planet's colours, a cliff's top edge
+ * darker), the minerals and wells, the players' starts (with their seat) and the other base spots. Building the map
+ * is the slow part (1.7 s for Sanctuaire à six): the game's own maps carry their picture ready-made.
  */
-export function mapThumb(def: MapFile, px = 192): string {
-  const done = thumbs.get(def);
-  if (done) return done;
+export function thumbPlan(def: MapFile): { size: number; tiles: string[]; minerals: [number, number][]; wells: [number, number][]; sites: [number, number, number][] } {
   const players = seatsOf(def);
   const planet = biomeOf(def);
   const map = buildMap(def, players, planet.id);
-  const s = px / map.width;
-  const c = document.createElement('canvas');
-  c.width = c.height = px;
-  const g = c.getContext('2d')!;
+  const tiles: string[] = [];
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
       const col = tileColor(map, x, y, planet);
       const l = map.level[y * map.width + x];
       const edge = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => map.level[(y + dy) * map.width + x + dx] < l && !map.ramp[(y + dy) * map.width + x + dx]);
       if (edge) col.multiplyScalar(0.45);
-      g.fillStyle = `#${col.getHexString()}`;
-      g.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      tiles.push(col.getHexString());
     }
   }
+  const minerals: [number, number][] = [];
+  const wells: [number, number][] = [];
+  for (const q of turnsOf(def, players)) {
+    for (const b of def.bases) {
+      for (const [x, y] of b.minerals) minerals.push(rotateFootprint(map.width, x, y, 1, q));
+      for (const [x, y] of b.wells) wells.push(rotateFootprint(map.width, x, y, 3, q));
+    }
+  }
+  const sites = (map.sites ?? []).map((site): [number, number, number] => [...site.hq, site.start ? seatAt(def, players, site.turn, site.k) : -1]);
+  return { size: map.width, tiles, minerals, wells, sites };
+}
+
+/** Eight hex digits for a plan (FNV-1a): what tools/maps/vignettes.mjs drew a shipped picture from, which a test compares. */
+export function planPrint(p: ReturnType<typeof thumbPlan>): string {
+  const s = JSON.stringify(p);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** The picture of a plan, as an image URL. */
+function drawThumb(p: ReturnType<typeof thumbPlan>, px = 192): string {
+  const s = px / p.size;
+  const c = document.createElement('canvas');
+  c.width = c.height = px;
+  const g = c.getContext('2d')!;
+  p.tiles.forEach((col, i) => {
+    g.fillStyle = `#${col}`;
+    g.fillRect(Math.floor((i % p.size) * s), Math.floor(Math.floor(i / p.size) * s), Math.ceil(s), Math.ceil(s));
+  });
   const dot = (tx: number, ty: number, size: number, color: string, r: number) => {
     g.fillStyle = color;
     g.beginPath();
     g.arc((tx + size / 2) * s, (ty + size / 2) * s, r, 0, Math.PI * 2);
     g.fill();
   };
-  for (const q of turnsOf(def, players)) {
-    for (const b of def.bases) {
-      for (const [x, y] of b.minerals) dot(...rotateFootprint(map.width, x, y, 1, q), 1, '#6fd3ff', Math.max(1, s * 0.6));
-      for (const [x, y] of b.wells) dot(...rotateFootprint(map.width, x, y, 3, q), 3, '#5be07c', Math.max(2, s * 1.4));
-    }
-  }
-  for (const site of map.sites ?? []) {
-    const [x, y] = site.hq;
-    const seat = site.start ? seatAt(def, players, site.turn, site.k) : -1;
+  for (const [x, y] of p.minerals) dot(x, y, 1, '#6fd3ff', Math.max(1, s * 0.6));
+  for (const [x, y] of p.wells) dot(x, y, 3, '#5be07c', Math.max(2, s * 1.4));
+  for (const [x, y, seat] of p.sites) {
     g.lineWidth = Math.max(1.5, s);
     if (seat >= 0) {
       g.fillStyle = `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`;
@@ -63,10 +89,63 @@ export function mapThumb(def: MapFile, px = 192): string {
       g.stroke();
     }
   }
-  const url = c.toDataURL();
-  thumbs.set(def, url);
-  return url;
+  return c.toDataURL();
 }
+
+/** Drawn now, whatever the cost (the tool that makes the game's maps' pictures). */
+export const drawMapThumb = (def: MapFile) => drawThumb(thumbPlan(def));
+
+function stored(): Record<string, { print: string; url: string }> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(STORED) ?? '{}');
+    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, { print: string; url: string }>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * A map's picture, ready-made: the game's own from the build, an imported one from this browser once drawn. Null when
+ * it is still to draw: it is then drawn a moment later, after the screen shows (never a freeze on opening it), and put
+ * in every `img[data-thumb]` of that map.
+ */
+export function mapThumb(def: MapFile): string | null {
+  const done = thumbs.get(def) ?? (isImported(def) ? undefined : SHIPPED[`/src/maps/vignettes/${def.id}.png`]);
+  if (done) return done;
+  const kept = isImported(def) ? stored()[def.id] : undefined;
+  if (kept && typeof kept.url === 'string' && kept.url.startsWith('data:image/png;base64,') && kept.print === mapPrint(def)) {
+    thumbs.set(def, kept.url);
+    return kept.url;
+  }
+  if (!queue.includes(def) && queue.push(def) === 1) setTimeout(drawNext, 30);
+  return null;
+}
+const queue: MapFile[] = [];
+function drawNext(): void {
+  const def = queue[0];
+  let url = BLANK;
+  try {
+    url = drawMapThumb(def);
+  } catch (e) {
+    console.warn(`Vignette de ${def.id} : ${e}`);
+  }
+  thumbs.set(def, url);
+  queue.shift();
+  if (isImported(def) && url !== BLANK) {
+    // Only the maps still listed are kept (a removed one's picture goes at the next write).
+    const all = Object.fromEntries(Object.entries(stored()).filter(([id]) => Object.hasOwn(MAPS, id)));
+    all[def.id] = { print: mapPrint(def), url };
+    try {
+      localStorage.setItem(STORED, JSON.stringify(all));
+    } catch {
+      // storage full or refused: drawn again next time
+    }
+  }
+  for (const img of document.querySelectorAll<HTMLImageElement>('img[data-thumb]')) if (img.dataset.thumb === def.id) img.src = url;
+  if (queue.length) setTimeout(drawNext, 0);
+}
+/** A map's picture as an image tag (blank until it is drawn). */
+const thumbImg = (def: MapFile) => `<img src="${mapThumb(def) ?? BLANK}" data-thumb="${def.id}" alt="">`;
 
 const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.players)}–${seatsOf(m)}` : `${m.players[0]}`);
 
@@ -74,7 +153,7 @@ const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.playe
 function mapView(m: MapFile): string {
   // A part's bases are shared by its starts (several on a map for six).
   const bases = Math.round(m.bases.length / m.bases.filter((b) => b.start).length);
-  return `<img src="${mapThumb(m)}" alt="">
+  return `${thumbImg(m)}
     <div class="map-view-text">
       <span class="map-name">${m.name}${isImported(m) ? ' <span class="map-imported">importée</span>' : ''}</span>
       <dl>
@@ -97,7 +176,7 @@ export function mapCards(chosen: string, count?: number): string {
     .map((m) => {
       const off = count !== undefined && !m.players.includes(count);
       return `<button type="button" class="map-card${m.id === chosen ? ' chosen' : ''}" data-map="${m.id}"${off ? ` disabled title="Ne se joue pas à ${count}"` : ''}>
-        <img src="${mapThumb(m)}" alt="">
+        ${thumbImg(m)}
         <span class="map-name">${m.name}${isImported(m) ? ' <span class="map-imported">importée</span>' : ''}</span>
         <span class="map-meta">${playersOf(m)} j. · ${m.size}×${m.size}</span>
       </button>`;
