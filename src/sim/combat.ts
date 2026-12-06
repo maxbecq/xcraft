@@ -530,6 +530,7 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       const f = this.fought(e);
       if (o.target !== (f?.id ?? 0)) [o.target, e.goal] = [f?.id ?? 0, null];
       if (f) return this.strike(e, f);
+      if (o.via && this.throughPortal(e, o)) return; // linked Portails (06/12, question 26)
       if (this.goTo(e, o.x, o.y)) {
         if (!o.back) return this.setOrder(e, null);
         [o.x, o.y, o.back] = [o.back[0], o.back[1], [o.x, o.y]];
@@ -552,7 +553,13 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       // while, else the unit walks back to its goal, sees it again and turns round, for ever.
       if (t && t.hp > 0 && this.sees(e.owner, t)) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(10)];
       t = (this.tick + e.id) % 4 === 0 && this.tick >= e.calmUntil ? this.enemyNear(e, def.sight * FP, false, this.weapon(e), true) : undefined;
+      // A target just lost: the shortcut weighed again from where the chase left it (Fable review of 7984caf0).
+      if (!t && o.target && o.via) {
+        o.via = o.out = undefined;
+        this.routeByPortal(e, o);
+      }
       o.target = t?.id ?? 0;
+      if (!t && o.via && this.throughPortal(e, o)) return; // linked Portails (06/12, question 26)
       if (!t && this.goTo(e, o.x, o.y)) {
         if (!o.back) return this.setOrder(e, null);
         // A patrol turns round at each end.

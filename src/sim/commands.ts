@@ -697,14 +697,17 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);
   // Linked Portails (équilibreur 05/12): an Isdaris unit takes the shortcut by itself when it is shorter.
-  if (order?.kind === 'move' && order.via === undefined) this.routeByPortal(e, order);
+  // In an attack-move too (réponse de l'équilibreur, 06/12, question 26), not a patrol.
+  if ((order?.kind === 'move' || (order?.kind === 'attackMove' && !order.back)) && order.via === undefined) this.routeByPortal(e, order);
   e.order = order;
   // From one walk to the next, the way it had is kept until goTo plans the new one (it may have to wait its turn, and
   // stood still meanwhile: a group ordered again and again never got going).
   // Not an attack-move's chase (a foe, a patient), which a retreat kept waiting walked on toward (night review 01/12,
   // point 7; Codex review 1: its target given up, or a healer's, the way still led there).
   const walk = (o: Order | null) => o?.kind === 'move' || o?.kind === 'attackMove';
-  if (!(walk(old) && walk(order) && !e.chases)) {
+  // A walk by linked Portails starts on a way of its own: the old one led elsewhere (Fable review of 7984caf0).
+  const portal = (order?.kind === 'move' || order?.kind === 'attackMove') && order.via !== undefined;
+  if (!(walk(old) && walk(order) && !e.chases) || portal) {
     e.goal = null;
     e.path = [];
     e.chases = false;

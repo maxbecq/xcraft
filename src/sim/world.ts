@@ -32,7 +32,7 @@ export type Order = (
   /** `auto`: picked by the unit itself; it gives up beyond its leash point (lx, ly). */
   | { kind: 'attack'; target: number; auto: boolean; lx: number; ly: number }
   /** `back`: a patrol, which turns round at (x, y) and heads back there, for ever. */
-  | { kind: 'attackMove'; x: number; y: number; target: number; back?: [number, number] }
+  | { kind: 'attackMove'; x: number; y: number; target: number; back?: [number, number]; via?: number; out?: number }
   | { kind: 'heal'; target: number }
   /** Keeps up with a friendly unit wherever it goes; (lx, ly) is where it was last, to go to if it is lost. */
   | { kind: 'follow'; target: number; lx: number; ly: number }
@@ -538,6 +538,8 @@ export class World {
       this.cones--;
     }
     this.entities.delete(e.id);
+    // A Portail gone (réponse de l'équilibreur, 06/12, question 27): the one bound to it may bind itself again.
+    if (e.type === 'portail') for (const o of this.entities.values()) if (o.portalLink === e.id) o.portalLink = 0;
     this.unlist();
   }
 
