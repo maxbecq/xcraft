@@ -27,6 +27,23 @@ describe('équilibreur 05/12, general rules', () => {
     expect(Math.round(s.mana / FP)).toBe(5);
   });
 
+  it('energy comes back at exactly 0.5 a game second: 30 points over 60 s, 35 over 70, no rounding lost', () => {
+    const w = match();
+    const s = Object.assign(w.spawn('soigneur', 0, 30 * FP, 30 * FP), { mana: 0 });
+    const g = Object.assign(w.spawn('druide', 0, 34 * FP, 30 * FP), { mana: 0 });
+    w.step([]); // any tick to start from
+    const [s0, g0] = [s.mana, g.mana];
+    // 60 Normal seconds are 857.14 ticks: over 857, 29.996 points, to the last 1/1024th.
+    run(w, ticks(60));
+    const due = (60 * FP) / 2 - ((60 * TICK_RATE) / 1.4 - ticks(60)) * ((FP / 2) * 1.4) / TICK_RATE;
+    expect(Math.abs(s.mana - s0 - due)).toBeLessThanOrEqual(1);
+    expect(Math.abs(g.mana - g0 - due)).toBeLessThanOrEqual(1);
+    // 70 s are 1000 ticks: 35 points to the unit.
+    run(w, 1000 - ticks(60));
+    expect(s.mana - s0).toBe(35 * FP);
+    expect(g.mana - g0).toBe(35 * FP);
+  });
+
   it('the Scarabée and the Prêtresse: an unseen 0 at 6, to keep up with an attack-move, never striking', () => {
     const w = match();
     const sc = w.spawn('scarabee', 0, 30 * FP, 30 * FP);

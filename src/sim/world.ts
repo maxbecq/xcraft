@@ -1,7 +1,7 @@
 import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
 import type { GameMap } from '../map';
-import { FP, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
+import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
 import type { Scenario } from './scenario';
 import * as commands from './commands';
@@ -586,7 +586,12 @@ export class World {
       if (e.cooldown > 0) e.cooldown--;
       if (e.abilityCd > 0) e.abilityCd--;
       const mana = this.manaOf(e);
-      if (mana && e.mana < toFp(mana[0])) e.mana = Math.min(toFp(mana[0]), e.mana + idiv(toFp(mana[2]), ticks(1)));
+      // A Normal second's regain spread exactly over its 20 / 1.4 ticks: each tick adds what the running total gained by
+      // it, so no rounding is lost (36 a tick was 0.502 a second, 35 0.488).
+      if (mana && e.mana < toFp(mana[0])) {
+        const [r, k] = [toFp(mana[2]) * Math.round(GAME_SPEED * 10), TICK_RATE * 10];
+        e.mana = Math.min(toFp(mana[0]), e.mana + idiv(r * (this.tick + 1), k) - idiv(r * this.tick, k));
+      }
       if (e.held > 0) e.held--;
       if (e.camo > 0) e.camo--;
       if (e.phased > 0) e.phased--;
