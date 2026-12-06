@@ -722,6 +722,12 @@ export class EntityRenderer {
    * undefined while it has no view yet. The overlay hangs a building's health bar just above it. */
   /** Where a Z Plate-forme's welding torch ends (world), for its sparks; none if its model has no cut-out arm. */
   /** Which way a unit's mouth faces (world, unit length), along its head: the Sphinx's. None without a mouth bone. */
+  /** Where a unit's foe in reach stands as drawn now (world, half a tile up), none with no foe in reach: the Sphinx's breath follows it. */
+  foeAt(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    return v?.aimAt !== undefined ? v.aimTo?.clone() : undefined;
+  }
+
   mouthDir(id: number): Vector3 | undefined {
     const v = this.views.get(id);
     const mouth = v?.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
