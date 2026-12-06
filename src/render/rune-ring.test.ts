@@ -25,3 +25,14 @@ describe('the Dieux rune ring', () => {
     poseLite.value = false;
   });
 });
+
+describe('the rings by culture (06/12)', () => {
+  it('each Dieux culture has its glyphs; the others keep the runes', async () => {
+    const { cultureOf } = await import('../data');
+    const c = new Color(0x00ff00);
+    expect(runeDialMaterial(c, 1, 2, cultureOf('thor')).defines.SCRIPT).toBe('0');
+    expect(runeDialMaterial(c, 1, 2, cultureOf('athena')).defines.SCRIPT).toBe('1');
+    expect(runeDialMaterial(c, 1, 2, cultureOf('sphinx')).defines.SCRIPT).toBe('2');
+    expect(runeDialMaterial(c, 1, 2).defines.SCRIPT).toBe('0');
+  });
+});

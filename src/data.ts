@@ -334,6 +334,21 @@ export const MYTHS: Record<Mythology, { gods: string[]; spell: string; name: str
   egyptien: { gods: ['seth', 'isis', 'osiris'], spell: 'amonra', name: 'égyptien' },
 };
 
+/**
+ * The culture of each Dieux unit and building, the one source for what follows it (its selection ring's glyphs:
+ * runes, Greek letters, hieroglyphs, the user's wish of 06/12). Those not listed are Scandinavian. Provisional, for the
+ * user to settle: Gaïa and her Esprits (Greek by her name), the Élémentaires and their Golem (trained by Athéna), the
+ * Titan and the Fantôme (Hadès), the Immortel and the Prêtresse (Osiris, Isis), the Fontaine du Nil (Egyptian by its
+ * name), and the shared buildings (Antre, Puits, Temple de vénération, Temple primordial, Artefacterie): Scandinavian, as the Porte.
+ */
+export const CULTURE: Partial<Record<string, Mythology>> = {
+  apollon: 'grec', athena: 'grec', hades: 'grec', minotaure: 'grec', titan: 'grec', fantome: 'grec', gaia: 'grec', esprit: 'grec',
+  elembase: 'grec', elementaire: 'grec', elemeau: 'grec', elemterre: 'grec', elemair: 'grec', golem: 'grec',
+  seth: 'egyptien', isis: 'egyptien', osiris: 'egyptien', sphinx: 'egyptien', pretresse: 'egyptien', immortel: 'egyptien', fontaine: 'egyptien',
+};
+/** A Dieux type's culture (Scandinavian unless listed in CULTURE). */
+export const cultureOf = (type: string): Mythology => CULTURE[type] ?? 'scandinave';
+
 /** An ability as cast by a caster of that level (a god's spells grow with it); the same object for the same level. */
 const SPELLS = new Map<string, AbilityDef>();
 export function spell(name: string, lvl: number): AbilityDef {
