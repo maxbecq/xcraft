@@ -1,4 +1,4 @@
-import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, spell, KIT, type BuildingDef, type Faction, CLASSES, DEFS, FACTIONS, isMelee, RAPPEL, raises, reaches, type FactionDef, type UnitDef, type UpgradeDef, WEAPONS, weaponAt, withKit } from '../data';
 import BALANCE from '../balance.json';
 import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
@@ -949,7 +949,8 @@ export class AI {
     // What the map forbids this player is never saved for nor planned (Codex, 2026-11-26: a Humain AI the map denied the
     // Conseil kept its minerals and its Casernes idle for an expansion it could not raise).
     const allowed = (t: string | undefined) => !!t && !p.forbid?.includes(t);
-    const outpost = allowed(f.outpost) && (!(rich && p.minerals > 1600) || !allowed(f.hq)) ? f.outpost! : f.hq;
+    // A headquarters one per player (the Porte d'Asgaard, équilibreur 05/12) is never the next base.
+    const outpost = allowed(f.outpost) && (!(rich && p.minerals > 1600) || !allowed(f.hq) || !!w.lacks(this.player, f.hq)) ? f.outpost! : f.hq;
     // Every base, a headquarters turned into another included (the Z Intelligence suprême was not counted).
     const councils = buildings.filter((b) => this.isBase(b)).length + builders.filter((s) => s.order?.kind === 'build' && (s.order.type === f.hq || s.order.type === f.outpost)).length;
     // The natural at the strategy's minute, an opening as in StarCraft (strategy.ts): the easy AI late, the hard one a
@@ -2281,7 +2282,7 @@ export class AI {
     for (const u of waveUnits) {
       const a = w.weapon(u);
       if (this.easy || !a || a.range < 5 || u.cooldown < ticks(a.cooldown) / 3) continue;
-      const biter = this.nearest(u, (e) => w.hostile(e.owner, this.player) && e.def.kind === 'unit' && !!(e.def as UnitDef).attack && (e.def as UnitDef).attack!.range < 1 && !(e.def as UnitDef).worker && w.sees(this.player, e));
+      const biter = this.nearest(u, (e) => w.hostile(e.owner, this.player) && e.def.kind === 'unit' && !!(e.def as UnitDef).attack && isMelee((e.def as UnitDef).attack!) && !(e.def as UnitDef).worker && w.sees(this.player, e));
       if (!biter || dist(biter.x, biter.y, u.x, u.y) > 2 * FP) continue;
       const d = dist(biter.x, biter.y, u.x, u.y) || 1;
       ctx.out.push({ player: this.player, kind: 'move', ids: [u.id], x: u.x + Math.trunc(((u.x - biter.x) * 2 * FP) / d), y: u.y + Math.trunc(((u.y - biter.y) * 2 * FP) / d) });
@@ -2575,7 +2576,7 @@ export class AI {
         } else if (name === 'concentration') {
           // Druide, in defence: three enemy fighters on foot coming for it in melee get a wall of energy across their way,
           // between them and it (nobody walks through for 15 s; the shots of ours go by).
-          const melee = near.filter((f) => !flies(f) && !!(f.def as UnitDef).attack && (f.def as UnitDef).attack!.range < 1 && !(f.def as UnitDef).worker);
+          const melee = near.filter((f) => !flies(f) && !!(f.def as UnitDef).attack && isMelee((f.def as UnitDef).attack!) && !(f.def as UnitDef).worker);
           if (melee.length >= 3) {
             const cx = Math.trunc(melee.reduce((n, f) => n + f.x, 0) / melee.length);
             const cy = Math.trunc(melee.reduce((n, f) => n + f.y, 0) / melee.length);

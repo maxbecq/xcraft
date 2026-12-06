@@ -31,6 +31,16 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(odin.held).toBe(0);
   });
 
+  it('Retour à Asgaard (Fable 06/12): Thor’s Courroux keeps its cooldown; a hold taken meanwhile is kept', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const thor = Object.assign(w.spawn('thor', 0, 60 * FP, 60 * FP), { mana: 120 * FP, abilityCd: ticks(30) });
+    w.step([{ player: 0, kind: 'ability', ids: [thor.id], name: 'retourasgaard' }]);
+    expect(thor.abilityCd).toBeGreaterThan(ticks(29));
+    thor.held = Math.max(thor.held, ticks(5)); // a Flamboiement on the way
+    run(w, 2.5);
+    expect(thor.held).toBeGreaterThan(ticks(2));
+  });
+
   it('the tree in « or »: a god opens the next of its mythology; two of a rank, the whole next one', () => {
     const w = createMatch(['dieux', 'humains']);
     expect(w.lacks(0, 'odin')).toMatch(/Thor ou 2 parmi/);
@@ -230,6 +240,22 @@ describe('équilibreur 05/12, Dieux', () => {
     nain.inside = 0;
     thor.inside = drake.id;
     expect(w.load(drake)).toBe(6); // it takes it all
+  });
+
+  it('the cocoon (Fable 06/12): an ally’s Dissipation does not free it; 0-supply units weigh 1 in a Drake géant', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const p = w.players[0];
+    [p.minerals, p.energy] = [1000, 1000];
+    const drake = w.spawn('drake', 0, 60 * FP, 60 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [drake.id], name: 'mutationdrake' }]);
+    const pretresse = Object.assign(w.spawn('pretresse', 0, 62 * FP, 60 * FP), { mana: 200 * FP });
+    w.castAt(pretresse, 'dissipation', drake.x, drake.y, drake.id);
+    expect(drake.held).toBeGreaterThan(ticks(30));
+    run(w, 41);
+    expect(drake.type).toBe('drakegeant');
+    for (let i = 0; i < 6; i++) w.spawn('fantome', 0, 64 * FP, 60 * FP).inside = drake.id;
+    expect(w.load(drake)).toBe(6);
+    expect(w.load(drake, w.spawn('fantome', 0, 64 * FP, 62 * FP))).toBeGreaterThan(w.room(drake)); // a 7th finds no room
   });
 
   it('Isis: no Soins divins; her Résurrection raises one fallen infantryman, by hand or on its own, never a god', () => {

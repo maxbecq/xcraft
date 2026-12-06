@@ -623,7 +623,7 @@ export function besideTile(this: World, b: Entity, toward: { x: number; y: numbe
 export function load(this: World, b: Entity, extra?: Entity): number {
   const barge = !!(b.def as UnitDef).transport || b.type === 'drakegeant';
   // A god in a Drake géant fills it (équilibreur 05/12).
-  const weigh = (u: Entity) => (b.type === 'drakegeant' && (u.def as UnitDef).levels ? this.room(b) : barge ? (u.def as UnitDef).supply : 1);
+  const weigh = (u: Entity) => (b.type === 'drakegeant' ? ((u.def as UnitDef).levels ? this.room(b) : Math.max(1, (u.def as UnitDef).supply)) : barge ? (u.def as UnitDef).supply : 1);
   let n = extra ? weigh(extra) : 0;
   for (const u of this.entities.values()) if (u.inside === b.id) n += weigh(u);
   return n;

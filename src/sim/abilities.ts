@@ -140,15 +140,18 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
     if (!this.porte(e.owner)) return void this.say(e.owner, 'Aucune Porte d\u2019Asgaard.');
     if (this.homings.some((h) => h.id === e.id)) return;
     this.setOrder(e, null);
-    e.held = ticks(ab.duration) + 1;
+    e.held = Math.max(e.held, ticks(ab.duration) + 1);
     this.homings.push({ id: e.id, at: this.tick + ticks(ab.duration) });
+    // No cooldown, and Thor's Courroux keeps its own (Fable 06/12).
+    return void this.casts.push({ kind: name, x: e.x, y: e.y });
   } else if (name === 'mutationdrake') {
     // Équilibreur 05/12: 40 s in its cocoon (still, as a Z socle evolving), then a Drake géant (World.step: mutated).
     if (e.evolving) return;
     if (banned(this, e.owner, 'drakegeant')) return void this.say(e.owner, 'Interdit sur cette carte.');
     if (!this.pay(e.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
     this.setOrder(e, null);
-    e.evolving = e.held = ticks(ab.duration);
+    e.evolving = ticks(ab.duration);
+    e.held = Math.max(e.held, e.evolving);
   } else if (name === 'voile') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
   } else if (name === 'rayonmort') {
@@ -282,7 +285,6 @@ export function homeward(this: World): void {
     }
     if (e.inside) this.leave(e);
     this.place(e, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2);
-    e.held = 0;
     e.mana = 0;
   }
   this.homings = this.homings.filter((h) => h.at >= 0);
@@ -291,7 +293,6 @@ export function homeward(this: World): void {
 /** A Jeune Drake out of its cocoon: a Drake géant, its share of health kept (équilibreur 05/12). */
 export function mutated(this: World, e: Entity): void {
   this.transmute(e, 'drakegeant');
-  e.held = 0;
   this.say(e.owner, 'Mutation terminée : Drake géant.', 'done');
 }
 
@@ -468,8 +469,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const t = near((t) => t !== e)[0];
     if (!t) return false;
     if (t.owner === e.owner) {
-      // What harms an ally: held, poisoned.
-      t.held = 0;
+      // What harms an ally: held, poisoned; a cocoon (a Drake's mutation, a Z socle evolving) stays still.
+      t.held = t.evolving;
       t.poison = 0;
     } else {
       // What helps an enemy; summoned ones and a Sphère de renvoi take a heavy blow.

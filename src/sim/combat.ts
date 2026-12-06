@@ -609,7 +609,8 @@ export function aside(this: World, e: Entity, o: Entity, a: Attack): number {
 /** Deals one attack's damage (with the attacker's Forge upgrades), alerts the victim and lets it fight back. */
 export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // A Mur d'énergie stops shots: they flare on it.
-  const stop = !isMelee(a) && this.walled(e.x, e.y, t.x, t.y);
+  // A god's long melee reach (2,5) does not go over a Mur d'énergie either: it stops any blow from 1 or more.
+  const stop = a.range >= 1 && this.walled(e.x, e.y, t.x, t.y);
   if (stop) return void this.shots.push({ x1: e.x, y1: e.y, x2: stop.x, y2: stop.y, kind: 'ranged', type: e.type, air1: flies(e), air2: false });
   const U = BALANCE.rules.upgrades;
   const machine = t.def.kind === 'building' || !!(t.def as UnitDef).mechanical;
