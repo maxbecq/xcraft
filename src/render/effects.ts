@@ -349,6 +349,8 @@ export class Effects {
   /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
   private wasCharged = new Set<number>();
   private courroux = 0;
+  /** Lights whirling over a zone a moment (Dissipation): its centre, reach, age and life (s). */
+  private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
   private readonly owls: Owls;
   private readonly owlSent = new WeakSet<object>();
   private readonly godWas = new Map<number, { x: number; y: number }>();
@@ -808,6 +810,9 @@ export class Effects {
         this.spawn(this.tex.glow, 0xff5030, p.clone().setY(p.y + 0.9), new Vector3(), 0.4, 1.4, 3.6, 0.8, 0, true);
         break;
       }
+      case 'dissipation': // lights whirling over the zone, a little above the ground (godSpells)
+        this.swirls.push({ at: p.clone().setY(p.y + 0.45), R: BALANCE.abilities.dissipation.radius ?? 1, age: 0, life: 1.7 });
+        break;
       case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
         break;
       case 'gazeuphorisants': // a pink cloud spreading over the allies
@@ -1310,6 +1315,16 @@ export class Effects {
       const k = Math.min(1, left / 0.4);
       for (let i = 0; i < 3; i++) this.wisp(head.clone().setY(head.y + (i - 1) * 0.1), e.radius / FP * 0.7 + 0.16, t * (4.2 + i * 0.7) + i * 2.1 + id, i === 1 ? 0xbfffd0 : 0xfff0b0, 0.1, dt, k);
     }
+    // Dissipation (the user 06/12: « une animation magique comme celle de la guérison (lumière qui tournoie avec une
+    // traînée), mais élargie à la zone concernée et un peu au dessus du niveau du sol »): four lights whirling round
+    // the zone's edge with long trails, two smaller the other way inside, a second and a half.
+    this.swirls = this.swirls.filter((w) => {
+      w.age += dt;
+      const k = Math.min(1, w.age / 0.2) * Math.min(1, (w.life - w.age) / 0.5);
+      for (let i = 0; i < 4; i++) this.wisp(w.at, w.R * Math.min(1, 0.35 + w.age * 1.6), w.age * 6 + (i * 6.2832) / 4, 0x9cd8ff, 0.26, dt, k);
+      for (let i = 0; i < 2; i++) this.wisp(w.at.clone().setY(w.at.y + 0.2), w.R * 0.5, -w.age * 7 + i * 3.1416, 0xe8d8ff, 0.18, dt, k);
+      return w.age < w.life;
+    });
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
     // Tempête de sable: a cloud of sand and gold turning in a spiral over the zone (render/sandstorm.ts).
@@ -1636,6 +1651,7 @@ export class Effects {
       // glints rising off it.
       // A Prêtresse's heal (the user 06/12: « plus discret et magique : grains lumineux, tournant autour de la tête
       // avec traînées »): nothing thrown; grains of light turning round the head of the one she mends (godSpells).
+      if (world?.casts.some((c) => c.kind === 'dissipation' && c.x === s.x2 && c.y === s.y2)) return; // its whirl says it
       if (world) {
         const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
         const healer = at(s.x1, s.y1);
