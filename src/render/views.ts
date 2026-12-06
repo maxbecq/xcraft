@@ -279,8 +279,11 @@ export function fromGhost(v: View): void {
 /** Ends a hit flash: the unit's own materials go back on. */
 /** See-through copies of materials, one per material (shared by every cloaked unit of a side). */
 const cloaked = new WeakMap<Material, Material>();
-function cloakOf(m: Material): Material {
-  let c = cloaked.get(m);
+/** The same with a cyan edge (the Walkyrie's Camouflage, the user 06/12: « un liseré cyan autour d'elle lorsqu'elle est semi transparente pour qu'elle soit mieux repérable »). */
+const edged = new WeakMap<Material, Material>();
+function cloakOf(m: Material, edge = false): Material {
+  const made = edge ? edged : cloaked;
+  let c = made.get(m);
   if (!c) {
     c = m.clone();
     c.transparent = true;
@@ -295,13 +298,29 @@ function cloakOf(m: Material): Material {
         if (shader.uniforms.rimColor) shader.uniforms.rimColor.value = NO_RIM;
       };
     }
-    cloaked.set(m, c);
+    if (edge) {
+      // Its outline lit cyan: where the surface turns away from the eye, opaque enough to draw her shape.
+      const hooks = c.onBeforeCompile;
+      const key = c.customProgramCacheKey();
+      c.onBeforeCompile = (shader, r) => {
+        hooks.call(c, shader, r);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `#include <dithering_fragment>
+  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.25, 0.95, 1.0), camoEdge);
+  gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.95);`,
+        );
+      };
+      c.customProgramCacheKey = () => `${key}camoedge`;
+    }
+    made.set(m, c);
   }
   return c;
 }
 
 /** A unit drawn see-through (invisible to the enemy, still shown to its side and to a detector) or back to itself. */
-export function setCloak(v: View, on: boolean): void {
+export function setCloak(v: View, on: boolean, edge = false): void {
   if (on === !!v.cloak) return;
   if (!on) {
     for (const [o, m] of v.cloak!) o.material = m;
@@ -314,7 +333,7 @@ export function setCloak(v: View, on: boolean): void {
   v.model.traverse((o) => {
     if (!(o instanceof Mesh) || !o.visible) return;
     v.cloak!.push([o, o.material]);
-    o.material = Array.isArray(o.material) ? o.material.map(cloakOf) : cloakOf(o.material);
+    o.material = Array.isArray(o.material) ? o.material.map((m) => cloakOf(m, edge)) : cloakOf(o.material, edge);
   });
 }
 
