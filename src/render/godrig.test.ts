@@ -280,30 +280,34 @@ describe('the Golem of stones (RigSpec.stones)', () => {
     expect(skin.geometry.getAttribute('_stone')).toBeUndefined();
   });
 
-  it('is compact as a foot lands, parted mid-step, and falls into a heap on the ground', () => {
+  it('turns its stones slowly as it walks, floats them standing, and falls into a heap on the ground', () => {
     const { scene } = golem();
     const r = findRig(scene, 1, 0)!;
     expect(r.stones!.length).toBe(2);
-    r.walk = 1;
-    let most = 0;
-    const turned = r.stones!.map(() => 0);
+    // one step walking: loose, each stone a quarter to half a turn on its own axis, not back square
     for (let i = 0; i <= 40; i++) {
       r.phase = Math.PI / 2 + (Math.PI * i) / 40;
-      stepRig(r, 0, 0, 0, 0, true, 0, false);
       r.walk = 1; // held walking, the phase set by hand
-      const off = Math.max(...r.stones!.map((s) => s.bone.position.distanceTo(s.rest)));
-      most = Math.max(most, off);
-      r.stones!.forEach((s, k) => (turned[k] = Math.max(turned[k], 2 * Math.acos(Math.min(1, Math.abs(s.bone.quaternion.w))))));
-      if (i === 0 || i === 40) {
-        expect(off).toBeLessThan(0.01);
-        for (const s of r.stones!) expect(Math.abs(s.bone.quaternion.w)).toBeGreaterThan(0.999); // back square
-      }
+      stepRig(r, 0, 0, 1 / 60, i / 60, true, 0, false);
     }
-    // each tumbles on itself, a clear turn, about an axis of its own
-    for (const t of turned) expect(t).toBeGreaterThan(2.5);
+    for (const s of r.stones!) {
+      expect(Math.abs(s.angle)).toBeGreaterThan(Math.PI / 2 - 0.01);
+      expect(Math.abs(s.angle)).toBeLessThanOrEqual(Math.PI + 0.01);
+      expect(s.bone.position.distanceTo(s.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
+    }
     expect(r.stones![0].axis.dot(r.stones![1].axis)).toBeLessThan(0.99);
-    expect(most).toBeGreaterThan(0.03);
-    expect(most).toBeLessThanOrEqual(RIGS.golem.stones!.gap * 1.31);
+    // standing: slowly back square, floating a little
+    const ys: number[] = [];
+    for (let i = 0; i < 600; i++) {
+      r.walk = 0;
+      stepRig(r, 0, 0, 1 / 60, 1 + i / 60, false, 0, false);
+      ys.push(r.stones![0].bone.position.y);
+    }
+    for (const s of r.stones!) {
+      expect(Math.abs(s.angle)).toBeLessThan(0.05);
+      expect(s.bone.position.distanceTo(s.rest)).toBeLessThan(RIGS.golem.stones!.gap * 0.4);
+    }
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.01);
     const state = {};
     for (let i = 0; i < 240; i++) crumble(r, 1 / 60, state);
     for (const s of r.stones!) {
