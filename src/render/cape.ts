@@ -16,7 +16,8 @@ const CAPE = {
   hinge: -0.13, // the hinge's z, the back of his hips
   mid: 0.053, // between his legs
   half: 0.1, // the left bone's share hands over to the right's across this width
-  rest: [0.02, 0.11], // the cloth's inner face at rest, behind the hinge: [0] + [1] per unit below it
+  reach: 0.1, // the cloth within this of a leg's line, either side, is what that leg meets
+  gain: 1.25, // lifted a little more than the leg needs: cloth pushed, not grazed
   leg: 0.09, // a leg's radius round its joints, the heel behind the ankle
   max: 1.1,
   rise: 30, // per second: up at once, a heel does not wait
@@ -28,6 +29,9 @@ const LEGS = [['LeftLeg', 'LeftFoot', 'LeftToeBase'], ['RightLeg', 'RightFoot', 
 const NAMES = ['capeL', 'capeR'];
 /** The hips' own frame at rest: which way is down and back in it, the hinge's axis, and its units per model unit. */
 const frame = { down: new Vector3(), back: new Vector3(), axis: new Vector3(), scale: 1 };
+/** Per leg: how far behind the hinge the cloth's inner face hangs at rest, by tenths of a unit below it (the cape wraps
+ * round him: nearer behind a leg than behind his spine). */
+const rest: number[][] = [[], []];
 
 /** At load: the two bones, and the cape's vertices (his paint's blue and its dark lining) handed to them. */
 export function rigCape(mesh: SkinnedMesh): void {
@@ -53,11 +57,17 @@ export function rigCape(mesh: SkinnedMesh): void {
     inverses.push(new Matrix4().makeTranslation(-hinge.x, -hinge.y, -hinge.z).multiply(toHips));
   }
   const n = sk.bones.length;
+  const legX = LEGS.map((l) => l.reduce((x, nm) => x + new Vector3().applyMatrix4(new Matrix4().copy(sk.boneInverses[sk.bones.findIndex((b) => b.name === nm)]).invert()).x, 0) / l.length);
+  const near: number[][] = [new Array(13).fill(Infinity), new Array(13).fill(Infinity)];
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i), r = col.getX(i), gr = col.getY(i), b = col.getZ(i);
     if (y >= CAPE.top || !((b > r * 1.4 && b > 0.15) || Math.max(r, gr, b) < 0.12)) continue;
     const w = MathUtils.smoothstep(CAPE.top - y, 0, CAPE.top - CAPE.full) * MathUtils.smoothstep(-pos.getZ(i), CAPE.behind[0], CAPE.behind[1]);
     if (w < 0.01) continue;
+    for (let k = 0; k < 2; k++) {
+      const bin = Math.round((CAPE.top - y) * 10);
+      if (w > 0.5 && Math.abs(pos.getX(i) - legX[k]) < CAPE.reach) near[k][bin] = Math.min(near[k][bin], CAPE.hinge - pos.getZ(i));
+    }
     // Its two strongest bones keep the rest.
     const old = [0, 1, 2, 3].map((k) => [index.getComponent(i, k), weight.getComponent(i, k)]).sort((p, q) => q[1] - p[1]);
     const keep = (1 - w) / (old[0][1] + old[1][1] || 1), left = MathUtils.smoothstep(pos.getX(i), CAPE.mid - CAPE.half, CAPE.mid + CAPE.half);
@@ -65,6 +75,12 @@ export function rigCape(mesh: SkinnedMesh): void {
     weight.setXYZW(i, old[0][1] * keep, old[1][1] * keep, w * left, w * (1 - left));
   }
   index.needsUpdate = weight.needsUpdate = true;
+  for (let k = 0; k < 2; k++) {
+    // Each height's nearest cloth, its neighbours' too (a fold between two samples), and below the hem the hem's.
+    let last = 0.1;
+    const filled = near[k].map((v) => (last = Number.isFinite(v) ? v : last));
+    rest[k] = filled.map((_, i) => Math.min(filled[Math.max(0, i - 1)], filled[i], filled[Math.min(12, i + 1)]));
+  }
   mesh.bind(new Skeleton(bones, inverses), mesh.bindMatrix);
 }
 
@@ -81,17 +97,17 @@ export function liftCape(model: Object3D, dt: number): void {
   }
   if (!p) return;
   p.hips.updateWorldMatrix(true, true);
-  for (const s of p.sides) {
+  p.sides.forEach((s, side) => {
     let want = 0;
     const need = (v: Vector3): void => {
       p!.hips.worldToLocal(v).sub(s.bone.position);
       const down = v.dot(frame.down) / frame.scale, back = v.dot(frame.back) / frame.scale + CAPE.leg;
-      if (down > 0.15) want = Math.max(want, Math.atan2(back, down) - Math.atan2(CAPE.rest[0] + CAPE.rest[1] * down, down));
+      if (down > 0.15) want = Math.max(want, Math.atan2(back, down) - Math.atan2(rest[side][Math.min(12, Math.round(down * 10))], down));
     };
     for (const b of s.leg) need(b.getWorldPosition(q));
     need(s.leg[0].getWorldPosition(q).lerp(s.leg[1].getWorldPosition(q2), 0.5)); // mid shin
-    want = Math.min(want, CAPE.max);
+    want = Math.min(want * CAPE.gain, CAPE.max);
     s.lift += (want - s.lift) * Math.min(1, dt * (want > s.lift ? CAPE.rise : CAPE.fall));
     s.bone.quaternion.setFromAxisAngle(frame.axis, s.lift);
-  }
+  });
 }
