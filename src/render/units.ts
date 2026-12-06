@@ -399,17 +399,28 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
  * Its one spine bone cannot hollow the back without lifting a front paw off the ground, so the arch is the neck's.
  */
 const ARCH: [string, number][] = [['neck', -0.3], ['head', 0.2]];
-const ARCH_SIDE = new Vector3(), ARCH_Q = new Quaternion(), ARCH_R = new Quaternion();
-function archSphinx(v: View): void {
-  v.model.updateMatrixWorld(true);
-  // the model's own side axis (+X: it faces +Z, up +Y); rotating about it keeps each bone in the body's plane
-  const side = ARCH_SIDE.set(1, 0, 0).applyQuaternion(v.model.getWorldQuaternion(ARCH_Q));
-  for (const [name, angle] of ARCH) {
-    const b = v.model.getObjectByName(name);
-    if (!b?.parent) continue;
-    const axis = side.clone().applyQuaternion(b.parent.getWorldQuaternion(ARCH_Q).invert());
-    b.quaternion.premultiply(ARCH_R.setFromAxisAngle(axis, angle));
+const ARCH_R = new Quaternion();
+const ARCH_AXES = new WeakMap<Object3D, Map<Object3D, Vector3>>();
+const ARCH_ON = new WeakMap<Object3D, number>();
+function archSphinx(v: View, dt: number): void {
+  // Standing only: sat down its neck is upright already, and more would tip its head back into the cape. Eased in and out.
+  const sat = v.playing === v.clips?.get(CLIP.sit) || v.playing === v.clips?.get(CLIP.rest);
+  const on = MathUtils.damp(ARCH_ON.get(v.model) ?? 1, sat ? 0 : 1, 4, dt);
+  ARCH_ON.set(v.model, on);
+  if (on < 0.001) return;
+  // Each bone pitched about its own side axis (the body's +X in the bind pose, in the bone's frame), so the arch follows
+  // the head wherever the clip turns it (sat down, it looks aside: about the body's axis it would tip into the cape).
+  let axes = ARCH_AXES.get(v.model);
+  if (!axes) {
+    axes = new Map();
+    v.model.traverse((o) => {
+      if (!(o instanceof SkinnedMesh)) return;
+      o.skeleton.bones.forEach((b, i) => ARCH.some(([n]) => n === b.name) && axes!.set(b, new Vector3(1, 0, 0).transformDirection(o.skeleton.boneInverses[i])));
+    });
+    ARCH_AXES.set(v.model, axes);
   }
+  for (const [name, angle] of ARCH)
+    for (const [b, axis] of axes) if (b.name === name) b.quaternion.multiply(ARCH_R.setFromAxisAngle(axis, angle * on));
 }
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
@@ -2182,7 +2193,7 @@ export class EntityRenderer {
     }
     v.mixer!.update(dt + (v.idle ?? 0));
     v.idle = 0;
-    if (v.type === 'sphinx') archSphinx(v);
+    if (v.type === 'sphinx') archSphinx(v, dt);
   }
 
   private animate(v: View, e: Entity, dt: number): void {
