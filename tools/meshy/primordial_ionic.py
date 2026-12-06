@@ -11,6 +11,7 @@ licence not yet checked: nothing of it goes in the game before), drawn out of th
 Usage: Blender -b --factory-startup -P tools/meshy/primordial_ionic.py -- meshy-jeu.glb ionic.glb out.glb [COL]
 """
 import bpy, bmesh, sys, math
+import numpy as np
 from mathutils import Matrix, Vector
 args = sys.argv[sys.argv.index('--') + 1:]
 src, colf, dst = args[:3]
@@ -44,6 +45,21 @@ bm = bmesh.new(); bm.from_mesh(me)
 LZ = 1.92
 cut = [f for f in bm.faces if all(v.co.z > LZ for v in f.verts) or all(0.355 < v.co.z < Z1 and min((Vector((v.co.x, v.co.y, 0)) - c).length for c in axes) < (RCUT if v.co.z > 0.5 else 0.24) for v in f.verts)]
 bmesh.ops.delete(bm, geom=cut, context='FACES')
+# Meshy's loose rubble off the steps (a broken block at the front right, another at the back): small islands outside.
+seen, rubble = set(), []
+for f in bm.faces:
+    if f in seen: continue
+    isl, todo = [], [f]; seen.add(f)
+    while todo:
+        g = todo.pop(); isl.append(g)
+        for e in g.edges:
+            for h in e.link_faces:
+                if h not in seen: seen.add(h); todo.append(h)
+    vs_ = {v for g in isl for v in g.verts}
+    lo3 = Vector((min(v.co.x for v in vs_), min(v.co.y for v in vs_), 0)); hi3 = Vector((max(v.co.x for v in vs_), max(v.co.y for v in vs_), 0))
+    if max(hi3 - lo3) < 0.6 and (max(abs(lo3.y), abs(hi3.y)) > 1.72 or max(abs(lo3.x), abs(hi3.x)) > 1.92): rubble += isl
+bmesh.ops.delete(bm, geom=rubble, context='FACES')
+print('rubble', len(rubble), 'faces')
 bm.to_mesh(me); bm.free()
 print('cut', len(cut), 'faces')
 
@@ -79,49 +95,95 @@ bm.to_mesh(c.data); bm.free()
 print('shaft radius', round(rb, 3), 'to', round(rt, 3), 'column triangles', sum(len(p.vertices) - 2 for p in c.data.polygons))
 s = (Z1 - Z0 + 0.03) / (hi - lo)
 for v in c.data.vertices: v.co = Vector((v.co.x * s, v.co.y * s, (v.co.z - lo) * s))
-def mat(name, rgb):
+def mat(name, rgb, img=None):
     m = bpy.data.materials.new(name); m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = 0.75
+    if img:
+        tx = m.node_tree.nodes.new('ShaderNodeTexImage'); tx.image = img
+        m.node_tree.links.new(tx.outputs['Color'], b.inputs['Base Color'])
     return m
+# Veined marble, procedural (the user, 06/12: « une texture marbrée pour le linteau et les colonnes »): soft mottling
+# under thin turbulent veins, tileable, 512 px; the verdigris the same stone in Meshy's green (its blocks' texels,
+# sRGB 106 122 90), a little lighter in its veins.
+def marble(name, base, vein, seed, N=512):
+    rng = np.random.default_rng(seed)
+    x = np.arange(N) / N
+    def noise(f):  # smooth value noise, tileable over the square
+        g = rng.random((f, f)); i0 = np.floor(x * f).astype(int); t = x * f - i0; t = t * t * (3 - 2 * t); i1 = (i0 + 1) % f
+        rows = g[i0] * (1 - t)[:, None] + g[i1] * t[:, None]
+        return rows[:, i0] * (1 - t)[None, :] + rows[:, i1] * t[None, :]
+    turb = sum(noise(f) / k for f, k in ((4, 1), (8, 2), (16, 4), (32, 8), (64, 16)))
+    Y, X = np.meshgrid(x, x, indexing='ij')
+    v1 = np.sin(2 * np.pi * (2 * X + Y + 1.6 * turb)); v2 = np.sin(2 * np.pi * (X - 3 * Y + 2.4 * noise(8)))
+    veins = np.minimum(1, 0.9 * np.exp(-(v1 / 0.1) ** 2) + 0.45 * np.exp(-(v2 / 0.06) ** 2))
+    mott = noise(16) * 0.5 + noise(64) * 0.5
+    col = np.array(base)[None, None] / 255 * (0.9 + 0.12 * mott[..., None]) + (np.array(vein)[None, None] / 255 - np.array(base)[None, None] / 255) * veins[..., None]
+    im = bpy.data.images.new(name, N, N)
+    im.pixels[:] = np.dstack([np.clip(col, 0, 1), np.ones((N, N, 1))]).ravel()
+    im.pack()
+    return im
+UVN = me.uv_layers.active.name
+def project(bm, k=1.0):  # each face's UVs from its main axis, a tile every unit
+    uvl = bm.loops.layers.uv.get(UVN) or bm.loops.layers.uv.new(UVN)
+    bm.normal_update()
+    for f in bm.faces:
+        ax = max(range(3), key=lambda i: abs(f.normal[i]))
+        for l in f.loops:
+            co = l.vert.co
+            l[uvl].uv = ((co.y, co.z) if ax == 0 else (co.x, co.z) if ax == 1 else (co.x, co.y))[0] * k, ((co.y, co.z) if ax == 0 else (co.x, co.z) if ax == 1 else (co.x, co.y))[1] * k
 c.data.materials.clear()
-MATS = (mat('primordial_marbre', (0.46, 0.39, 0.32)), mat('primordial_vertdegris', (0.07, 0.15, 0.10)), mat('primordial_or', (0.6, 0.4, 0.12)))
+for l in list(c.data.uv_layers): c.data.uv_layers.remove(l)
+MATS = (mat('primordial_marbre', (1, 1, 1), marble('marbre', (198, 184, 168), (112, 102, 98), 1)),
+        mat('primordial_vertdegris', (1, 1, 1), marble('vertdegris', (106, 122, 90), (150, 166, 134), 2)),
+        mat('primordial_or', (0.6, 0.4, 0.12)))
 for m in MATS:
     c.data.materials.append(m)
 H = hi * s - lo * s
 for p in c.data.polygons:
     z = p.center.z / H
     p.material_index = 2 if z > 0.975 else 1 if z > 0.89 else 0
+bm = bmesh.new(); bm.from_mesh(c.data); project(bm); bm.to_mesh(c.data); bm.free()
 # Volutes facing out: the column's wide side (its volutes' face) along Y; on the front and back rows it turns to X.
 wide_y = (max(v.co.y for v in c.data.vertices) - min(v.co.y for v in c.data.vertices)) > (max(v.co.x for v in c.data.vertices) - min(v.co.x for v in c.data.vertices))
 xmax = max(abs(a.x) for a in axes)
+PZ = 0.43  # the columns' foot, on their plinths over the new paving
 for a in axes:
     k = c.copy(); k.data = c.data.copy(); bpy.context.scene.collection.objects.link(k)
     side = abs(abs(a.x) - xmax) < 0.15  # on a left or right row
     turn = (not side) == wide_y
-    k.matrix_world = Matrix.Translation((a.x, a.y, Z0 - 0.02)) @ Matrix.Rotation(math.pi / 2 if turn else 0, 4, 'Z')
+    k.matrix_world = Matrix.Translation((a.x, a.y, PZ)) @ Matrix.Rotation(math.pi / 2 if turn else 0, 4, 'Z')
 bpy.data.objects.remove(c)
 
-# The lintels as Meshy's: a square frame of beams on the columns' axes, a cornice lip over it, a gold fillet along its
-# outer faces, a verdigris block banded in gold on each corner, a marble plinth under each column (over the old bases).
+# The lintels as Meshy's (v2, the user, 06/12: smaller, its corner blocks most; Meshy's green; its cornice): a square
+# frame on the columns' axes of two stacked blocks, the upper jutting out a little, a gold fillet between them on the
+# outer faces, a verdigris block banded in gold on each corner; a marble plinth under each column; a new paving of
+# marble slabs over the walkway round the earth (Meshy's was cracked at the front right, round the old bases).
 L = sum(a.x for a in axes if a.x < -1.3) / 4; R = sum(a.x for a in axes if a.x > 1.3) / 4
 F = sum(a.y for a in axes if a.y < -1.2) / 4; B = sum(a.y for a in axes if a.y > 1.2) / 4
-BW, BZ0, BZ1, CK, BL = 0.26, Z0 - 0.02 + H - 0.01, 2.2, 0.02, 0.34
+BW, BZ0, CK, BL = 0.24, PZ + H - 0.01, 0.04, 0.3
+BZ1, BZ2 = BZ0 + 0.1, BZ0 + 0.16
 lm = bpy.data.meshes.new('linteaux'); bm = bmesh.new()
 def box(x0, y0, z0, x1, y1, z1, k):
     r = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)) @ Matrix.Diagonal((x1 - x0, y1 - y0, z1 - z0, 1)))
     for f in {f for v in r['verts'] for f in v.link_faces}: f.material_index = k
 h = BW / 2
 for (x0, y0, x1, y1) in ((L, F - h, R, F + h), (L, B - h, R, B + h), (L - h, F, L + h, B), (R - h, F, R + h, B)):
-    box(x0, y0, BZ0, x1, y1, BZ1 - CK, 0)                                              # the beam
-    box(x0 - CK * (x1 - x0 < 1), y0 - CK * (y1 - y0 < 1), BZ1 - CK, x1 + CK * (x1 - x0 < 1), y1 + CK * (y1 - y0 < 1), BZ1, 0)  # its cornice
+    wx, wy = CK * (x1 - x0 < 1), CK * (y1 - y0 < 1)
+    box(x0, y0, BZ0, x1, y1, BZ1, 0)                                      # the lower block
+    box(x0 - wx, y0 - wy, BZ1, x1 + wx, y1 + wy, BZ2, 0)                  # the upper, jutting out
 for (x0, y0, x1, y1) in ((L, F - h - 0.006, R, F - h), (L, B + h, R, B + h + 0.006), (L - h - 0.006, F, L - h, B), (R + h, F, R + h + 0.006, B)):
-    box(x0, y0, BZ1 - 0.075, x1, y1, BZ1 - 0.06, 2)                                     # the gold fillet
+    box(x0, y0, BZ1 - 0.018, x1, y1, BZ1 - 0.006, 2)                      # the gold fillet
 for x in (L, R):
     for y in (F, B):
-        box(x - BL / 2, y - BL / 2, BZ0 - 0.04, x + BL / 2, y + BL / 2, BZ1 + 0.07, 1)   # the corner block
-        box(x - BL / 2 - 0.008, y - BL / 2 - 0.008, BZ0 - 0.04, x + BL / 2 + 0.008, y + BL / 2 + 0.008, BZ0 - 0.015, 2)  # its gold band
+        box(x - BL / 2, y - BL / 2, BZ0 - 0.03, x + BL / 2, y + BL / 2, BZ2 + 0.06, 1)   # the corner block
+        box(x - BL / 2 - 0.007, y - BL / 2 - 0.007, BZ0 - 0.03, x + BL / 2 + 0.007, y + BL / 2 + 0.007, BZ0 - 0.01, 2)  # its gold band
 for a in axes:
-    box(a.x - 0.24, a.y - 0.24, 0.345, a.x + 0.24, a.y + 0.24, Z0 - 0.02, 0)            # the plinth
+    box(a.x - 0.22, a.y - 0.22, 0.345, a.x + 0.22, a.y + 0.22, PZ, 0)     # the plinth
+# The paving: four slabs of marble over the walkway (0.40 up), from the earth's edge to the top step's.
+OX, OY0, OY1, IX, IY0, IY1, PT = 1.78, -1.58, 1.50, 1.40, -1.155, 1.13, 0.41
+for (x0, y0, x1, y1) in ((-OX, OY0, OX, IY0), (-OX, IY1, OX, OY1), (-OX, IY0, -IX, IY1), (IX, IY0, OX, IY1)):
+    box(x0, y0, PT - 0.04, x1, y1, PT, 0)
+project(bm)
 bm.to_mesh(lm); bm.free()
 for m in MATS: lm.materials.append(m)
 lo_ = bpy.data.objects.new('linteaux', lm); bpy.context.scene.collection.objects.link(lo_)
