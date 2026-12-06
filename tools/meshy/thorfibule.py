@@ -8,18 +8,18 @@ mieux la modéliser et réduire un tout petit peu sa taille"), --pose=
 The bar is new faces of the body's own mesh and material, so the game's skin lights its gold as the belt's; its motif
 is painted in a free corner of the atlas (found from the UVs of the body and of the hammer).
 --modele=fibule.glb sets a model in the bar's place (07/12, the user, of the relief bar: "Non, voie Meshy"): the brooch
-Meshy made from fibule2.webp, a thin curved plate, laid on the chest the same way, its own relief kept, its texture
+Meshy made from fibule2.webp, a thin curved plate, set in front of the chest as a rigid thing, its texture
 brought to Thor's gold. It keeps its own material ("fibule"), as the boots do. shortcut: one more draw call a Thor,
 merge its texture into the body's atlas if it is kept.
-Usage: Blender -b --factory-startup -P thorfibule.py -- in.glb out.glb [--pose=1|2] [--modele=fibule.glb --large=0.72 --haut=0.18]"""
+Usage: Blender -b --factory-startup -P thorfibule.py -- in.glb out.glb [--pose=1|2] [--modele=fibule.glb --large=0.64 --haut=0.16]"""
 import sys, math, bpy, bmesh, numpy as np
 from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 POSE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--pose=")), "1"))
 MODELE = next((a.split("=", 1)[1] for a in args if a.startswith("--modele=")), "")
-LARGE = float(next((a.split("=", 1)[1] for a in args if a.startswith("--large=")), "0.72"))
-HAUT = float(next((a.split("=", 1)[1] for a in args if a.startswith("--haut=")), "0.18"))
+LARGE = float(next((a.split("=", 1)[1] for a in args if a.startswith("--large=")), "0.64"))
+HAUT = float(next((a.split("=", 1)[1] for a in args if a.startswith("--haut=")), "0.16"))
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX, BX, BZ = 0.105, 0.27, 3.16  # the body's middle; the buttons, each side of it
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -94,11 +94,13 @@ if MODELE:
     co = np.array([v.co[:] for v in fb.data.vertices]); co -= (co.min(0) + co.max(0)) / 2
     if co[np.abs(co[:, 0]) > 0.4 * np.ptp(co[:, 0]), 1].mean() < co[np.abs(co[:, 0]) < 0.1 * np.ptp(co[:, 0]), 1].mean(): co[:, :2] *= -1  # its bow forwards
     u = co[:, 0] / (np.ptp(co[:, 0]) / 2); v = co[:, 2] / (np.ptp(co[:, 2]) / 2)
-    rel = np.polyval(np.polyfit(co[:, 0], co[:, 1], 2), co[:, 0]) - co[:, 1]  # its relief, off its own bowed middle sheet: forwards is +
     fi = (u + 1) / 2 * NX; fj = (v + 1) / 2 * NY; i0 = np.clip(fi.astype(int), 0, NX - 1); j0 = np.clip(fj.astype(int), 0, NY - 1); a_, b_ = fi - i0, fj - j0
     ys = Ys[i0, j0] * (1 - a_) * (1 - b_) + Ys[i0 + 1, j0] * a_ * (1 - b_) + Ys[i0, j0 + 1] * (1 - a_) * b_ + Ys[i0 + 1, j0 + 1] * a_ * b_
-    k = LARGE / np.ptp(co[:, 0])
-    fb.data.vertices.foreach_set("co", np.column_stack([CX + u * LARGE / 2, ys - 0.014 - rel * k * 1.2, BZ + v * HAUT / 2]).ravel())
+    # a rigid thing, its own shape kept (07/12, the user, of the first one pressed onto the chest: "légèrement courbée de
+    # gauche à droite, mais droite de bas en haut, pas déformée par le corps"): set as a whole just in front of the chest
+    # under its middle part; its ends go over the cape's corners, and it may stand off the body here and there
+    own = co[:, 1] * LARGE / np.ptp(co[:, 0]); y0 = np.percentile((ys - own)[np.abs(u) < 0.7], 5) - 0.004
+    fb.data.vertices.foreach_set("co", np.column_stack([CX + u * LARGE / 2, y0 + own, BZ + v * HAUT / 2]).ravel())
     m = fb.data.materials[0]; m.name = "fibule"
     img = m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image
     img.scale(512, 512); T = np.array(img.pixels[:], np.float32).reshape(-1, 4); lum = T[:, :3].mean(1, keepdims=True)
