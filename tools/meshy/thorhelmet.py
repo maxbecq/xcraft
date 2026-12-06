@@ -98,7 +98,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
-HP = {"TIPS": [[0.47, 0.7277, 4.2406], [0.4493, 0.6639, 3.9544], [0.3767, 0.5676, 3.9505], [0.442, 0.5333, 3.7484], [0.3466, 0.4536, 3.5927]], "ROOTS": [[0.2028, 0.2975, 3.7957], [0.2263, 0.3593, 3.6312], [0.1565, 0.275, 3.6805], [0.2162, 0.2115, 3.6352], [0.2115, 0.191, 3.584]], "HW": [0.0835, 0.1001, 0.059, 0.0725, 0.0483], "TH": 0.0616, "TW": 0.015, "WP": 0.15}  # wing parameters (v12), from the silhouette search, the top view and the profile alike
+HP = {"TIPS": [[0.4544, 0.6724, 4.2], [0.4562, 0.6119, 3.9483], [0.412, 0.6611, 3.9317], [0.44, 0.6193, 3.76], [0.3663, 0.5163, 3.605]], "ROOTS": [[-0.0199, 0.3, 3.74], [-0.0278, 0.33, 3.68], [-0.0112, 0.36, 3.62], [-0.023, 0.39, 3.56], [-0.036, 0.42, 3.5]], "HW": [0.0949, 0.0768, 0.0867, 0.055, 0.0183], "TH": 0.0233, "TW": 0.2029, "WP": 0.3466}  # wing parameters (v13): roots on the original's diagonal, feathers then fitted to the six views
 # v9 (06/12): the dome, brow, T and cheeks written by Codex from the six reference views (every vertex given, checked by
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
@@ -199,6 +199,10 @@ def _pente(ring):
     k = (0.183 + (3.72 - z) * 0.152) / max(p[0] for p in ring)
     return tuple((x * (1 + (k - 1) * min(1.0, max(0.0, (y - 0.05) / 0.10))), y, z2) for x, y, z2 in ring)
 SOURCIL, PAN_JOUE, OURLET = map(_pente, (SOURCIL, PAN_JOUE, OURLET))
+# v13 (the user: at the back too, no flare at the bottom): the rim's back corners go down to z 3.40 on the same slope,
+# so seen from behind the sides run straight to sharp corners instead of curling in under a bulge
+OURLET = tuple((0.183 + (3.72 - 3.40) * 0.152, y, 3.40) if abs(y - 0.367) < 1e-3 else (x, y, min(z, 3.395)) if abs(y - 0.415) < 1e-3 else (x, y, z)
+               for x, y, z in OURLET)
 HAUT_JOUE = HAUT_JOUE[:3] + SOURCIL[3:]
 
 class Casque:
@@ -315,7 +319,8 @@ for _f in hb.faces:
 
 # The wings (v10, the user: a fan of separate feathers, daylight between them, a jagged edge, as on Codex's views;
 # v11: from above each wing a broad V opening forwards and outwards, the lower feathers' tips well forward;
-# v12: those tips moved back again, half way, so the profile shows them past the dome as the original's does):
+# v12: those tips moved back again, half way, so the profile shows them past the dome as the original's does;
+# v13: the roots first put where the original has them, then the feathers turned to fit, by iteration):
 # each wing five straight lancets, each from its own root on the dome's side to its own tip, all in the wing's fan;
 # a lancet is pointed at both ends, broadest WP of the way out, a diamond in section (a ridge down its middle),
 # its breadth across the fan (the plane through the wing's roots and tips), turned by TW about its own axis.
@@ -337,8 +342,15 @@ def lancet(root, tip, nf, hw, th, tw, wp):
     l0, u0, r0, d0 = rows[0]
     gold.append(hb.faces.new((l0, d0, r0, u0)))  # the root's end
 # roots on the dome's side, from its shoulder down; tips out from the middle, back from the face, height
+# v13 (the user: the wings' footing first, as on the original): the roots run up a diagonal on the dome's side, from
+# low at the back to the middle at the top; each root is given as (depth under the dome's surface, y, z), its x found
+# by casting a ray at the dome from outside.
+_dome = BVHTree.FromBMesh(hb)
+def _surface(sd, y, z):
+    hit = _dome.ray_cast(Vector((CX + sd * 1.0, y, z)), Vector((-sd, 0, 0)))[0]
+    return abs(hit.x - CX) if hit is not None else 0.15
 for sd in (-1, 1):
-    R = [Vector((CX + sd * r[0], r[1], r[2])) for r in HP["ROOTS"]]
+    R = [Vector((CX + sd * (_surface(sd, r[1], r[2]) - r[0]), r[1], r[2])) for r in HP["ROOTS"]]
     T = [Vector((CX + sd * t[0], t[1], t[2])) for t in HP["TIPS"]]
     mr = sum(R, Vector()) / len(R)
     nf = (T[0] - mr).cross(T[-1] - mr).normalized()
