@@ -32,8 +32,8 @@ export class Sanctuary {
     const h = (x: number, z: number) => heightAt(map, x, z);
 
     const b = new Batch();
-    const stones = [0x5e706a, 0x52635d, 0x667870].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blocks() }));
-    const darkStone = new MeshStandardMaterial({ color: 0x46564f, roughness: 0.95, map: blocks() });
+    const stones = [0x6c8a88, 0x5f7c7b, 0x7a9593].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blocks() }));
+    const darkStone = new MeshStandardMaterial({ color: 0x4b6566, roughness: 0.95, map: blocks() });
     const bronze = new MeshStandardMaterial({ color: 0x3a3226, roughness: 0.55, metalness: 0.6 });
     const ember = new MeshBasicMaterial({ color: 0xff7a1a });
     const wood = new MeshStandardMaterial({ color: 0x2f2a1f, roughness: 1, flatShading: true });
@@ -200,7 +200,7 @@ export class Sanctuary {
         if (Math.max(Math.abs(px - piece.cx), Math.abs(pz - piece.cz)) < piece.keep) continue;
         if (clear.some(([a, c, e, f]) => px > a - 0.5 && px < e + 0.5 && pz > c - 0.5 && pz < f + 0.5)) continue;
         const r = rand();
-        if (r < 0.09) tree(px, pz, 0.8 + rand() * 0.6);
+        if (r < 0.03) tree(px, pz, 0.8 + rand() * 0.6);
         else if (r < 0.42) boulder(px, pz, 0.3 + rand() * 0.45);
         else if (r < 0.62) bush(px, pz, 0.25 + rand() * 0.25);
         else if (r < 0.7) {
@@ -229,6 +229,8 @@ export class Sanctuary {
           if (along % 3 || !rimOf(x, y, dx, dy) || nearBase(x, y)) continue;
           const [px, pz] = [x + 0.5 + dx * 0.22, y + 0.5 + dy * 0.22];
           const foot = h(px, pz);
+          // a brazier between two pillars now and then, warm over the cold way
+          if ((along + 4) % 12 === 0 && rimOf(x + Math.abs(dy) * 2, y + Math.abs(dx) * 2, dx, dy)) fires.push([px + Math.abs(dy) * 1.5 + dx * 0.05, pz + Math.abs(dx) * 1.5 + dy * 0.05, h(px + Math.abs(dy) * 1.5, pz + Math.abs(dx) * 1.5)]);
           const ok = whole(x, y);
           pillar(px, pz, foot, ok ? 2.3 : 0.7 + rand() * 0.8, ok, Math.floor(((x * 31 + y * 17) % 9) / 3));
           // a lintel to the next one along, both whole and on one level: a portico
@@ -259,7 +261,7 @@ export class Sanctuary {
         }
         if ((x < 2 || y < 2 || x >= W - 2 || y >= H - 2) && rand() < 0.3) {
           const [px, pz] = [x + rand(), y + rand()];
-          if (rand() < 0.4) tree(px, pz, 0.7 + rand() * 0.5);
+          if (rand() < 0.12) tree(px, pz, 0.7 + rand() * 0.5);
           else boulder(px, pz, 0.3 + rand() * 0.4);
         }
       }
@@ -268,7 +270,7 @@ export class Sanctuary {
     // --- the ground by height over the paving: bare up top, moss and rubble on the shelves, earth and mud below, grass
     // by the water; the paving left bare round the bases
     const zone = (hex: number, kind: number) => new MeshStandardMaterial({ map: zoneTexture(kind), color: hex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 - kind });
-    const [earth, grass, sand, rubble] = [zone(0x5a4c38, 0), zone(0x46603a, 1), zone(0x7a7058, 2), zone(0x6c6c64, 3)];
+    const [grass, rubble] = [zone(0x46603a, 1), zone(0x667470, 3)];
     const near = (x: number, y: number, r: number, f: (x: number, y: number) => boolean) => {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (f(x + dx, y + dy)) return true;
       return false;
@@ -282,13 +284,14 @@ export class Sanctuary {
         // one ground a height: the paving whole up top, broken and mossed on the shelves, earth and mud below; the wild
         // ground a forest floor
         const lv = level(x, y);
-        const mat = !walked[y * W + x] ? (n < 0.5 ? earth : grass)
-          : wet && m > 0.45 ? grass
-          : lv >= 2 ? (m > 0.7 ? rubble : null)
-          : lv === 1 ? (n < 0.45 ? grass : m > 0.5 ? rubble : null)
-          : n > 0.62 ? sand : m > 0.55 ? grass : n < 0.5 ? earth : null;
+        // paving almost everywhere: moss only at the walls' feet and by the water, a little rubble; the wild ground
+        // half overgrown
+        const foot = near(x, y, 1, (a, c) => level(a, c) > lv || chasm(a, c));
+        const mat = !walked[y * W + x] ? (n < 0.4 ? grass : null)
+          : (wet || foot) && m > 0.4 ? grass
+          : m > 0.78 ? rubble : null;
         if (!mat) continue;
-        const s = 4.5 + rand() * 2.5;
+        const s = (walked[y * W + x] ? 2.6 : 4.5) + rand() * 1.6;
         b.add(new PlaneGeometry(s, s), mat, x + 1, h(x + 1, y + 1) + 0.012, y + 1, rand() * 6.28, -Math.PI / 2);
       }
     }
@@ -410,12 +413,13 @@ export class Sanctuary {
       const tiers = r >= 4 ? 4 : 3;
       let [half, y] = [r, y0];
       for (let i = 0; i < tiers; i++) {
-        terrace(cx, cz, half, half, y, 1.05, stones[i % 3]);
-        y += 1.21;
+        terrace(cx, cz, half, half, y, 1.3, stones[i % 3]);
+        y += 1.46;
         half = Math.max(1.3, half - r / (tiers + 1.2));
       }
       stair(cx, cz + r + 0.1, cz + half * 0.85, y0, y - y0, 1.4);
-      shrine(cx, cz - 0.2, y, Math.min(half * 0.75, 1.3));
+      shrine(cx, cz - 0.2, y, Math.min(half * 0.85, 1.6));
+      fires.push([cx - 2.2, cz + r - 0.3], [cx + 2.2, cz + r - 0.3]);
       fires.push([cx - 1.25, cz + half * 0.85 + 0.2, y], [cx + 1.25, cz + half * 0.85 + 0.2, y]);
       statue(cx - 1.6, cz + r + 0.5, 0.6);
       statue(cx + 1.6, cz + r + 0.5, 0.6);
@@ -453,6 +457,7 @@ export class Sanctuary {
       for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) b.add(new BoxGeometry(ww, 0.42, dd), stones[Math.floor(rand() * 3)], x + ox, y + 0.21, z + oz);
       for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(new BoxGeometry(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
       if (rand() < 0.5) statue(x - w / 2 - 0.1, z - d / 2 - 0.1, 0.55);
+      else fires.push([x + w / 2 + 0.05, z + d / 2 + 0.05, y + 0.7]);
     }
 
     /** A round basin: a dais in rings stepping up, black water in its bowl, standing stones round it, a stair at the front. */
@@ -484,7 +489,7 @@ export class Sanctuary {
       for (const side of [-1, 1]) {
         for (let t = -L / 2, k = 0; t <= L / 2 + 0.01; t += span, k++) {
           const broken = (k * 5 + (side > 0 ? 3 : 0)) % 7 === 0;
-          const tall = broken ? 1 + rand() * 1.2 : 3.6;
+          const tall = broken ? 1 + rand() * 1.2 : 4.4;
           const [px, pz] = [cx + t, cz + (side * Wd) / 2];
           b.add(new BoxGeometry(0.36, tall, 0.36), stones[k % 3], px, y + 0.2 + tall / 2, pz);
           if (broken) continue;
@@ -501,7 +506,8 @@ export class Sanctuary {
       for (const sgn of [-1, 1]) b.add(new BoxGeometry(0.3, 0.9, 0.24), stones[1], cx - L / 2 - 0.2, y + 4.3, cz + sgn * 0.3, 0, -sgn * 0.6, 0);
       statue(cx + L / 2 + 0.5, cz - Wd * 0.35, 0.7);
       statue(cx + L / 2 + 0.5, cz + Wd * 0.35, 0.7);
-      later.push(() => tree(cx + 0.3, cz, 1.7));
+      later.push(() => tree(cx + 0.3, cz, 1.9));
+      fires.push([cx + L / 2 + 0.3, cz - 0.6], [cx + L / 2 + 0.3, cz + 0.6]);
     }
 
     /** A gate to nowhere: two giant columns, a broken lintel, stones hanging in the air between them, a stair up to it. */
@@ -868,7 +874,7 @@ export class Sanctuary {
       const t = mistTexture(seed);
       t.repeat.set((x1 - x0) / 14, (z1 - z0) / 14);
       this.mists.push(t);
-      const m = new MeshBasicMaterial({ map: t, color: 0x7fb8ae, transparent: true, opacity, depthWrite: false, blending: NormalBlending, fog: false });
+      const m = new MeshBasicMaterial({ map: t, color: 0x84bcc0, transparent: true, opacity, depthWrite: false, blending: NormalBlending, fog: false });
       const sheet = new Mesh(new PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2), m);
       sheet.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
       sheet.renderOrder = 2;
@@ -1096,4 +1102,4 @@ function mistTexture(seed: number): CanvasTexture {
 }
 
 /** The sanctuary's air: a dim teal haze deepening with distance from the camera (render only). */
-export const SANCTUARY_HAZE = new Color(0x163430);
+export const SANCTUARY_HAZE = new Color(0x15363c);
