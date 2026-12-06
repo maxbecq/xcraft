@@ -30,7 +30,8 @@ a cool white, its own shading kept but held light (a grey under 0.45 would be ta
 --torse=A|B clothes the chest in the same white (06/12, the user: "le torse doit aussi être blanc"): A the trunk
 alone, arms bare; B the trunk and a short sleeve over each shoulder. A fine gold line edges the garment at the armholes
 or the sleeves' ends and at the neck, or the white reads as white skin. The cape's two round gold buttons, in that
-white too, are flattened by thorfibule.py. --col=dz moves the collar chevron of look 7 (down, under a brooch).
+white too, are flattened by thorfibule.py. --col=dz moves the collar chevron of look 7; --col=-9 leaves it out: the single brooch lies over it, and thrown from
+the front it broke where the chest turns up to the neck (the user's pin, "Il y a une brisure du motif ici.").
 --or=doux, a proposal to judge on white: every gold of the texture paler and less saturated.
 and the boots, --bottes=
   1  gold lames: dark grooves across the foot, each lit along its edge, on a dark sole
@@ -66,7 +67,7 @@ if SHAPE >= 5:
         LINES += [[(0.0, 2.97), (0.055, 2.87), (0.0, 2.77)], [(0.09, 2.9), (0.21, 2.95)], [(0.09, 2.84), (0.18, 2.86)]]
         STUDS = [(0.0, 2.87, 0.016)]
     if SHAPE >= 7:
-        LINES += [[(0.0, 3.1 + COL), (0.13, 3.2 + COL), (0.3, 3.12 + COL)], [(0.25, 0.46), (0.0, 0.36)], [(0.215, 2.16), (0.3, 0.5), (0.0, 0.4)]]
+        LINES += ([] if COL <= -9 else [[(0.0, 3.1 + COL), (0.13, 3.2 + COL), (0.3, 3.12 + COL)]]) + [ [(0.25, 0.46), (0.0, 0.36)], [(0.215, 2.16), (0.3, 0.5), (0.0, 0.4)]]
 if SHAPE >= 5: pass
 elif SHAPE == 1:
     PANELS += [TOP + [(0.29, 2.2), (0.36, 1.5), (0.43, 0.66), (0.0, 0.44)]]
