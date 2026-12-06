@@ -1341,6 +1341,8 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
+        // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
+        if (this.holos.delete(id)) setHolo(v.model, 0, 0);
         if (v.ghost) {
           this.ghosts.push(v);
           continue;
