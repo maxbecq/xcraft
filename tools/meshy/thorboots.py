@@ -9,13 +9,14 @@ atlas if the boots are kept.
   1  as generated: black steel, a pale gold
   2  black steel, the gold brought to Thor's own gold
   3  no black (the user's pin on a dark boot: "Tâche noire à enlever"): Thor's gold, the lames a dark bronze
-Usage: Blender -b --factory-startup -P thorboots.py -- thor.glb boot.glb out.glb [--scale=1.0] [--teinte=1|2|3]"""
+Usage: Blender -b --factory-startup -P thorboots.py -- thor.glb boot.glb out.glb [--scale=1.0] [--teinte=1|2|3] [--gold=r,g,b]"""
 import sys, math, bpy, bmesh, numpy as np
 from mathutils import Matrix, Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 SCALE = float(next((a.split("=", 1)[1] for a in args if a.startswith("--scale=")), "1.0"))
 TEINTE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--teinte=")), "1"))
+GOLDARG = next(([float(v) for v in a.split("=", 1)[1].split(",")] for a in args if a.startswith("--gold=")), None)
 src, boot, dst = [a for a in args if not a.startswith("--")][:3]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -56,7 +57,7 @@ co -= ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]); length = hi[0] - lo[0]
 nb.data.materials[0].name = "bottes"; tris = 0
 if TEINTE > 1:
     rgb = A.reshape(-1, 3); mx = rgb.max(1); mn = rgb.min(1)
-    GOLD = np.median(rgb[((mx - mn) / (mx + 1e-6) > 0.62) & (rgb[:, 0] > rgb[:, 1]) & (rgb[:, 1] > 1.8 * rgb[:, 2]) & (mx > 0.25)], 0)  # Thor's own gold
+    GOLD = np.array(GOLDARG, np.float32) if GOLDARG else np.median(rgb[((mx - mn) / (mx + 1e-6) > 0.62) & (rgb[:, 0] > rgb[:, 1]) & (rgb[:, 1] > 1.8 * rgb[:, 2]) & (mx > 0.25)], 0)  # Thor's own gold
     img = nb.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image
     T = np.array(img.pixels[:], np.float32).reshape(-1, 4); c = T[:, :3]; lum = c.mean(1, keepdims=True)
     warm = np.clip(((c.max(1) - c.min(1)) / (c.max(1) + 1e-6) - 0.25) / 0.2, 0, 1)[:, None]  # 1 on the gold, 0 on the steel

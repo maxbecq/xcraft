@@ -24,10 +24,14 @@ and normal are baked, so a band runs round the belt and round each bracer withou
   2  runes: angular strokes on the same dark band, one a cell
 --fond=0 leaves the band's dark field out (the user's pins on the dark of the belt and of the bracer, 06/12: "Tâche
 noire à enlever"): the strands and rails are then gold rimmed in dark bronze on the piece's own gold, as engraved.
+--blanc=1 whitens the robe (06/12, the user: "Oui, blanchis"): robe and skin are one ivory, and without the dark plates
+they ran together. The robe is what hangs under the belt about the body's axis, the gold and the cape aside; it takes
+a cool white, its own shading kept but held light (a grey under 0.45 would be taken for steel by the game's skin).
+--or=doux, a proposal to judge on white: every gold of the texture paler and less saturated.
 and the boots, --bottes=
   1  gold lames: dark grooves across the foot, each lit along its edge, on a dark sole
   2  dark steel as the apron's plates, with a gold toe cap, a gold sole and a gold line down the foot
-Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1..7 [--orne=1|2] [--fond=0] [--bottes=1|2]
+Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1..7 [--blanc=1] [--or=doux] [--orne=1|2] [--fond=0] [--bottes=1|2]
        [--motif=motif.png]"""
 import sys, math, bpy, numpy as np
 
@@ -35,6 +39,8 @@ args = sys.argv[sys.argv.index("--") + 1:]
 SHAPE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--shape=")), "2"))
 ORNE, BOTTES = (int(next((a.split("=", 1)[1] for a in args if a.startswith(k)), "0")) for k in ("--orne=", "--bottes="))
 FOND = next((a.split("=", 1)[1] for a in args if a.startswith("--fond=")), "1") != "0"
+BLANC = next((a.split("=", 1)[1] for a in args if a.startswith("--blanc=")), "0") != "0"
+DOUX = next((a.split("=", 1)[1] for a in args if a.startswith("--or=")), "") == "doux"
 MOTIF = next((a.split("=", 1)[1] for a in args if a.startswith("--motif=")), None)
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX, ZC, SPAN, S = 0.105, 2.2, 4.4, 2048  # the motif's square: SPAN metres about (CX, ZC), S texels
@@ -153,7 +159,8 @@ M = np.array(tgt.image.pixels[:], np.float32).reshape(H, W, 4)
 def baked(socket):  # a vector of the body, per texel of the atlas
     L.new(socket, em.inputs[0]); sc.render.bake.margin = 3; bpy.ops.object.bake(type='EMIT')
     return np.array(tgt.image.pixels[:], np.float32).reshape(H, W, 4)
-P = baked(tc.outputs["Object"]) if ORNE or BOTTES else None
+P = baked(tc.outputs["Object"]) if ORNE or BOTTES or BLANC else None
+CP = baked(cape.outputs["Fac"])[..., 0] if BLANC else None
 NR = baked(tc.outputs["Normal"]) if ORNE else None
 body.data.materials.clear()
 for s in saved: body.data.materials.append(s)
@@ -167,6 +174,13 @@ hue = np.degrees(np.arctan2(math.sqrt(3) * (rgb[..., 1] - rgb[..., 2]), 2 * rgb[
 GOLD = np.median(rgb[(sat > 0.62) & (hue > 36) & (hue < 62) & (mx > 0.25)], 0)  # the model's own gold
 print("gold", GOLD)
 C = rgb.copy()
+if BLANC:
+    m = (P[..., 3] > 0.5) & (CP < 0.5) & (P[..., 2] < 2.3) & ~((sat > 0.55) & (hue > 30) & (hue < 66))
+    m &= np.hypot(P[..., 0] - CX, P[..., 1]) < 0.4 + (2.3 - P[..., 2]) * 0.2  # the hands hang further out
+    m &= mx > 0.45  # the hammer's dark texels lie among the robe's in the atlas
+    sh = mx[m] / np.median(mx[m])
+    C[m] = np.array([0.82, 0.83, 0.86], np.float32) * np.clip(0.55 + 0.45 * sh, 0.72, 1.08)[:, None]
+    print("robe whitened: %.3f of the atlas" % m.mean())
 # a grey hardly blue: bluer (b over 1.5 r) and the game's team mask would repaint it in the team colour
 STEEL = np.array([0.15, 0.165, 0.21], np.float32)
 C = C * (1 - pn) + STEEL * (0.85 + 0.3 * rgb.mean(-1, keepdims=True)) * pn  # the cloth's own shading kept under it
@@ -256,6 +270,9 @@ if BOTTES:
             val = np.maximum(val, fall2(np.abs(x - xc)) * (yt > cap) * (z > 0.05))
             val = np.maximum(val, fall2(np.abs(z - 0.3)))
             lay(m, body_, val)
+if DOUX:
+    cx_, cn_ = C.max(-1), C.min(-1); g = ((cx_ - cn_) / (cx_ + 1e-6) > 0.62) & (C[..., 0] > C[..., 1]) & (C[..., 1] > 1.8 * C[..., 2]) & (cx_ > 0.3)  # not the skin
+    l = C[g].mean(-1, keepdims=True); C[g] = np.clip((l + (C[g] - l) * 0.55) * 1.08, 0, 1)
 A[..., :3] = C
 atlas.pixels = A.ravel(); atlas.update(); atlas.pack()
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85,
