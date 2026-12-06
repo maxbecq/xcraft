@@ -94,8 +94,10 @@ export class SandRibbon {
           // a twinkle: each grain catching the light now and then, as gold scales do
           float tw = 0.7 + 0.6 * sin(time * 11.0 + h1(floor(q)) * 40.0);
           vec3 gold = mix(vec3(1.0, 0.42, 0.06), vec3(1.0, 0.7, 0.28), h1(floor(q) + 1.3));
-          vec3 col = gold * g * tw * 1.5 * body + vec3(1.0, 0.6, 0.18) * body * 0.12 * (s == 0.0 ? 1.0 : 0.5);
-          gl_FragColor = vec4(col, 1.0);
+          vec3 col = gold * g * tw * 1.2 * body + vec3(1.0, 0.6, 0.18) * body * 0.08 * (s == 0.0 ? 1.0 : 0.5);
+          // less dazzling (the user, 06/12): each channel held under a warm gold, so the grains piled up at the mouth
+          // stay gold instead of burning white and blooming
+          gl_FragColor = vec4(min(col, vec3(0.95, 0.68, 0.3)), 1.0);
         }`,
     });
     this.mesh = new Mesh(strip(), mat);
