@@ -1,6 +1,6 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { ABILITIES, abilitiesOf, arms, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { type Command, cdOf, type Entity, type World } from '../sim/world';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
@@ -776,6 +776,9 @@ export const rechargeText = (s: number) => `↻ recharge ${String(s).replace('.'
 
 /** Fills and places the tooltip above a command button (or another button, `given` saying what it does); `fan`: above
  * (else under) that whole box instead, the touch ring's. */
+/** A tooltip's attack line; none for an unarmed unit's unseen reach (Prêtresse, équilibreur 05/12). */
+export const attackStat = (a: Attack | undefined): string => (arms(a) ? `${a.damage} dégâts${isMelee(a) ? ', mêlée' : `, portée ${a.range}`}` : '');
+
 export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box): void {
   // A command, or a weapon in the socle's menu.
   const b = given ?? (button.dataset.wkey ? h.menuItems.find((x) => x.key === button.dataset.wkey) : buttonOf(h, button));
@@ -793,7 +796,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   if (d?.kind === 'unit' || d?.kind === 'building') {
     const stats = [`${d.hp} PV`];
     if (d.shield) stats.push(`${d.shield} bouclier`);
-    if (d.attack) stats.push(`${d.attack.damage} dégâts${isMelee(d.attack) ? ', mêlée' : `, portée ${d.attack.range}`}`);
+    if (attackStat(d.attack)) stats.push(attackStat(d.attack));
     if ((d as UnitDef).heal) stats.push('soigne');
     if ((d as BuildingDef).bunker) stats.push((d as BuildingDef).energyRate ? `${(d as BuildingDef).bunker} ouvriers à l’intérieur, 25 % chacun` : `abrite ${(d as BuildingDef).bunker} soldats`);
     if ((d as BuildingDef).trains?.length) stats.push(`produit : ${(d as BuildingDef).trains!.map((t) => DEFS[t].name).join(', ')}`);

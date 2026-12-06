@@ -565,7 +565,8 @@ export function rallyOn(this: World, u: Entity, b: Entity): void {
     return this.setOrder(u, this.beside(t, b));
   }
   if (this.hostile(t.owner, u.owner)) {
-    const w = this.weapon(u);
+    // Not an unarmed unit's reach (Prêtresse, équilibreur 05/12): it walks to the rally point.
+    const w = this.fightsWith(u);
     if (w && reaches(w, t.def.kind === 'unit' && flies(t))) return this.setOrder(u, { kind: 'attack', target: t.id, auto: false, lx: u.x, ly: u.y });
     return this.setOrder(u, there);
   }

@@ -405,6 +405,32 @@ describe('équilibreur 05/12, Humains', () => {
     expect(Math.abs(sc.x - 60 * FP)).toBeGreaterThan(6 * FP);
   });
 
+  it('a Scarabée carrying Phalangistes walks on under a Dirigeable they cannot hit', () => {
+    const w = match('humains');
+    const sc = w.spawn('scarabee', 0, 30 * FP, 30 * FP);
+    for (let i = 0; i < 2; i++) w.spawn('phalangiste', 0, 30 * FP, 30 * FP).inside = sc.id;
+    const flyer = Object.assign(w.spawn('dirigeable', 1, 42 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+    flyer.held = 1 << 20;
+    w.scans.push({ owner: 0, x: flyer.x, y: flyer.y, left: 1 << 20, radius: 30 });
+    w.step([{ player: 0, kind: 'attack', ids: [sc.id], x: 60 * FP, y: 30 * FP }]);
+    run(w, ticks(30));
+    expect(Math.abs(sc.x - 60 * FP)).toBeLessThan(3 * FP);
+  });
+
+  it('a rally point on a foe sends a Prêtresse out to it on foot, not to stand at 6 from it', () => {
+    const w = createMatch(['dieux', 'humains']);
+    const b = w.spawn('caserne', 0, 20 * FP, 20 * FP);
+    const foe = w.spawn('legionnaire', 1, 30 * FP, 22 * FP);
+    w.step([]);
+    w.step([{ player: 0, kind: 'smart', ids: [b.id], x: foe.x, y: foe.y, target: foe.id }]);
+    const pr = w.spawn('pretresse', 0, 22 * FP, 22 * FP);
+    const nain = w.spawn('nain', 0, 22 * FP, 23 * FP);
+    w.rallyOn(nain, b);
+    expect(nain.order?.kind).toBe('attack');
+    w.rallyOn(pr, b);
+    expect(pr.order?.kind).not.toBe('attack');
+  });
+
   it('a blow on an attack-moving Prêtresse does not turn it round nor replan its way', () => {
     const w = createMatch(['dieux', 'humains']);
     const pr = w.spawn('pretresse', 0, 30 * FP, 30 * FP);

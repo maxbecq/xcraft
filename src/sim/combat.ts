@@ -149,13 +149,17 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   if (e.type === 'scarabee') {
     if (this.level(e.owner, 'scarabeassaut')) return BALANCE.rules.upgrades.scarabeAttack;
     // Loaded, it closes in to its shortest-reaching armed passenger's range, else they never fire (revue 06/12).
+    // And it takes for a target only what one of them hits: not a Dirigeable over Phalangistes (Fable 06/12).
     let reach = Infinity;
+    let [air, ground] = [false, false];
     for (const p of this.entities.values()) {
       if (p.inside !== e.id || (p.def as UnitDef).worker) continue;
       const pa = this.weapon(p);
-      if (pa && !pa.escort) reach = Math.min(reach, pa.range);
+      if (!pa || pa.escort) continue;
+      reach = Math.min(reach, pa.range);
+      [air, ground] = [air || reaches(pa, true), ground || reaches(pa, false)];
     }
-    return reach < ESCORT.range ? { ...ESCORT, range: reach } : ESCORT;
+    return reach === Infinity ? ESCORT : { ...ESCORT, range: Math.min(reach, ESCORT.range), air, ground };
   }
   const a = (e.def as UnitDef | BuildingDef).attack;
   const lv = (e.def as UnitDef).levels;
