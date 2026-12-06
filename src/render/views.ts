@@ -41,6 +41,8 @@ export interface View {
   /** Hit flash: hit points (and shield) last seen, and while flashing, the materials to put back. */
   hp?: number;
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
+  /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
+  rise?: { t: number; side: number };
   /** A Sphinx in Forme de statue: drawn in grey stone; its own materials, to put back. */
   stone?: [Mesh, Material | Material[]][];
   /** A Z socle under its invisibility kit: drawn see-through; its own materials, to put back. */

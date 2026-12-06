@@ -553,6 +553,10 @@ function siteSize(type: string): Vector3 {
  * that one side, so they are not turned to the map's centre. */
 const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
 
+/** Isis's Résurrection: how far from her a new unit counts as raised (tiles, past her largest radius), how long it takes to stand. */
+const RAISE_REACH = 14;
+const RISE_S = 1.2;
+
 /** How far a drifting body may trail its place (tiles); past DRIFT_SNAP (a recall, a teleport) it is there at once. */
 const DRIFT_MAX = 0.6;
 const DRIFT_SNAP = 3;
@@ -652,6 +656,8 @@ export class EntityRenderer {
   onHammer?: (at: Vector3) => void;
   /** A god dying (render/effects.ts godFall): where its chest is, and how tall it stands. */
   onGodFall?: (chest: Vector3, height: number) => void;
+  /** A soldier raised by Isis (Résurrection): where it gets up. */
+  onRaise?: (at: Vector3) => void;
   /** A god back by its Porte d'Asgaard (Retour à Asgaard): where it stands. */
   onHome?: (at: Vector3) => void;
   /** Gods on their Retour à Asgaard: how long they have been a hologram, waiting or just arrived. */
@@ -1521,7 +1527,17 @@ export class EntityRenderer {
         }
         this.views.delete(e.id);
       }
+      const fresh = !this.views.has(e.id);
       const v = this.views.get(e.id) ?? this.create(e, player);
+      // Raised by Isis this tick (a Résurrection cast near where it stands): it gets up off the ground.
+      if (fresh && e.def.kind === 'unit' && world.casts.some((c) => c.kind === 'resurrection' && Math.hypot(c.x - e.x, c.y - e.y) <= RAISE_REACH * FP)) {
+        const x = e.x / FP, z = e.y / FP;
+        // It is the body that lay there: that body goes, this one gets up from its side.
+        const body = this.dying.find((d) => d.v.type === e.type && d.v.root.position.distanceToSquared(new Vector3(x, d.v.root.position.y, z)) < 0.36);
+        v.rise = { t: 0, side: body?.side || (e.id % 2 ? 1 : -1) };
+        if (body) body.age = 99;
+        this.onRaise?.(new Vector3(x, heightAt(this.map, x, z), z));
+      }
       if (carried) {
         v.root.add(...carried.storeys);
         v.morph = { storeys: carried.storeys, t: 0, down: true };
@@ -1639,6 +1655,14 @@ export class EntityRenderer {
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
+      if (v.rise) {
+        // Up off its side, slowly then steadier, as it lay where it fell.
+        v.rise.t += dt;
+        const k = MathUtils.smootherstep(v.rise.t, 0, RISE_S);
+        v.model.rotation.z = v.rise.side * (Math.PI / 2) * 0.85 * (1 - k);
+        v.model.position.y = -0.12 * (1 - k);
+        if (v.rise.t >= RISE_S) v.rise = undefined;
+      }
       // Minotaure Roi (équilibreur 01/12): a heavier body, grown a size over its kin.
       if (e.type === 'minotaure') {
         const roi = e.def === MINOTAURE_ROI;

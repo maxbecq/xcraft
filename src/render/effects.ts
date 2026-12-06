@@ -589,6 +589,10 @@ export class Effects {
         this.cloud(p, 0x6ab8ff, 30, 4, 0.6, 2.5, 0.5);
         this.ring(p, 0x9ad0ff, 4, 1.2);
         break;
+      case 'resurrection': // Isis calling them back: a turquoise ring opening round her, gold motes rising
+        this.ring(p, 0x5ae8d0, 1.6, 0.8);
+        this.cloud(p, 0xffd070, 16, 1.2, 1.4, 1.2, 0.2);
+        break;
       case 'retourasgaard': // the god turning to light: a cyan ring at its feet, motes rising off it (units.ts homeHolo)
         this.ring(p, 0x7ae8ff, 1.2, 0.6);
         this.cloud(p, 0x9af0ff, 22, 0.9, 1.6, 1.3, 0.22);
@@ -2290,6 +2294,18 @@ export class Effects {
    * all round to its chest, a core swells there, then shrinks to one very bright spark that hangs a moment
    * (GOD_SPARK_S), and goes out at once in a last flick of light.
    */
+  /** A soldier raised by Isis, getting up: a soft shaft of gold light over it, gold and turquoise motes rising slowly
+   * from the ground round it, a turquoise ring at its feet. */
+  raise(at: Vector3): void {
+    this.ring(at.clone().setY(at.y + 0.08), 0x5ae8d0, 0.7, 0.9);
+    // The shaft: soft glows stacked up over it, thinning as they fade.
+    for (let i = 0; i < 7; i++) this.spawn(this.tex.glow, i % 2 ? 0xfff0b8 : 0xffd890, at.clone().setY(at.y + 0.2 + i * 0.45), new Vector3(0, 0.25, 0), 1.5, 0.9, 0.35, 0.6, 0, true);
+    for (let i = 0; i < 22; i++) {
+      const a = Math.random() * 6.28, d = 0.15 + Math.random() * 0.55;
+      this.spawn(this.tex.glow, i % 3 ? 0xffd070 : 0x5ae8d0, at.clone().add(new Vector3(Math.cos(a) * d, 0.05 + Math.random() * 0.3, Math.sin(a) * d)), new Vector3(0, 0.6 + Math.random() * 1.2, 0), 1.2 + Math.random() * 0.7, 0.16, 0.04, 0.9, 0, true);
+    }
+  }
+
   /** A god by its Porte after its Retour à Asgaard: a cyan ring opening at its feet and motes settling down onto it. */
   homeArrive(at: Vector3): void {
     this.ring(at.clone().setY(at.y + 0.1), 0x7ae8ff, 1.4, 0.7);

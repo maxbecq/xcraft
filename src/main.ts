@@ -435,6 +435,7 @@ effects.hammer = (id) => units.hammerAt(id);
 units.onHammer = (at) => effects.thorImpact(at);
 units.onGodFall = (chest, h) => effects.godFall(chest, h);
 units.onHome = (at) => effects.homeArrive(at);
+units.onRaise = (at) => effects.raise(at);
 effects.density = GFX.particles;
 hammerLite.value = GFX.lite;
 poseLite.value = GFX.lite;
