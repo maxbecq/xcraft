@@ -1350,6 +1350,11 @@ export class Effects {
       const [x, z] = [(e.px + (e.x - e.px) * alpha) / FP, (e.py + (e.y - e.py) * alpha) / FP];
       const head = new Vector3(x, (this.top(e.id) ?? heightAt(this.map, x, z) + 1) - 0.15, z);
       const k = Math.min(1, left / 0.4);
+      // A few small sparks shed off them, falling (the user 06/12, on run 2: « peut-être des petites étincelles en plus, discrètes »).
+      if (chance(7)) {
+        const a = Math.random() * 6.2832, R = e.radius / FP * 0.7 + 0.16;
+        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xfff0b0 : 0xffffff, head.clone().add(new Vector3(Math.cos(a) * R, (Math.random() - 0.5) * 0.2, Math.sin(a) * R)), new Vector3(-Math.sin(a) * 0.5, 0.2, Math.cos(a) * 0.5), 0.45, 0.055, 0, 0.8 * k, 2.5, true);
+      }
       for (let i = 0; i < 3; i++) this.wisp(head.clone().setY(head.y + (i - 1) * 0.1), e.radius / FP * 0.7 + 0.16, t * (4.2 + i * 0.7) + i * 2.1 + id, i === 1 ? 0xbfffd0 : 0xfff0b0, 0.1, dt, k);
     }
     // Dissipation (the user 06/12: « une animation magique comme celle de la guérison (lumière qui tournoie avec une
