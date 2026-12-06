@@ -314,7 +314,7 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 }
 // Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
-// The Temple primordial from Meshy 7.1 rather than Rodin Gen-2 (the user, 06/12; tools/meshy/primordial_meshy.py).
+// The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
 const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71' };
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
@@ -327,10 +327,12 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // views (xcraft-revues/dieux/batiments/antre), 4 wide on its 4 tiles; sunk 0.18 so Rodin's flat earth slab is under
   // the ground and the rocks rise straight out of it (the user: no plinth); the Blender mound stays as antre.glb
   'antre',
-  // the Temple primordial « Péristyle » (A3 v3b, the user, 05/12): Rodin Gen-2 from its 3/4, face and side views
-  // (xcraft-revues/dieux/batiments/temple-primordial), its floor's hole filled and two steps added under Rodin's slab
-  // as on the board, decimated to 14 000 triangles (tools/meshy/primordial.py), 4 wide on its 4 tiles; its altar a
-  // basin of magic water (fountainWater); the Blender rotunda stays as primordial.glb
+  // the Temple primordial « Péristyle » ionique (A3 v3b, validated by the user 06/12): Meshy 7.1 from its 3/4, face
+  // and side views (xcraft-revues/dieux/batiments/temple-primordial) in the game's form (tools/meshy/primordial_meshy.py),
+  // its columns replaced by Ionic ones (alexgol's free « Greek Temple for Blender 5.1 », CREDITS.md), its lintels,
+  // plinths and paving redone in Blender in a veined marble (tools/meshy/primordial_ionic.py), about 11 500 triangles,
+  // 4 wide on its 4 tiles; its altar a basin of magic water and a flame of light (unitfx.ts primordialFx); the Rodin
+  // try is tools/meshy/primordial.py, the Blender rotunda stays as primordial.glb
   'primordial',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',

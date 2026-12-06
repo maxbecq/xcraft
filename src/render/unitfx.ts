@@ -536,12 +536,13 @@ export const MAGIC_WATER_GLSL = `
     return c;
   }`;
 
-/** The Temple primordial's flame over its water, tried with `?flamme` or VITE_PRIMORDIAL_FLAMME=1 (the user to choose). */
-const FLAME = import.meta.env.VITE_PRIMORDIAL_FLAMME === '1' || (typeof location !== 'undefined' && new URLSearchParams(location.search).has('flamme'));
+/** The Temple primordial's flame over its water: chosen (the user, 06/12: « eau + flamme »); `?sansflamme` or
+ * VITE_PRIMORDIAL_FLAMME=0 shows the water alone. */
+const FLAME = import.meta.env.VITE_PRIMORDIAL_FLAMME !== '0' && !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('sansflamme'));
 
 /**
  * The Temple primordial's fountain (the user, 05/12): the water of its altar's basin (primordial_eau, a disc in
- * primordial-meshy.glb, UVs its square) made magicWater; tried (FLAME), the board's flame of cyan light rising over it
+ * primordial-meshy.glb, UVs its square) made magicWater; with it (FLAME), the board's flame of cyan light rising over it
  * (primordial_flamme, a quad standing on the water, hidden otherwise) turned to face the eye, flickering, motes rising
  * in it. Only those two parts' own materials change (this view's copies, one shared time uniform): no draw added but
  * the flame's quad when tried. None on the low graphics level (the glb's still cyan water, no flame); nothing while it
