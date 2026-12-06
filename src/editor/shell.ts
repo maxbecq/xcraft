@@ -210,8 +210,7 @@ function menus(): [string, Item[]][] {
     ['Fichier', [
       { label: 'Nouvelle carte…', key: '⌥N', run: () => (ed.saved || confirmLoss()) && newMap() },
       { label: 'Ouvrir…', key: '⌘O', run: () => (ed.saved || confirmLoss()) && picker.click() },
-      // shortcut: the editor takes four players at most, so maps for six are not offered; until it takes six.
-      { label: 'Ouvrir une carte du jeu', sub: () => Object.values(MAPS).filter((m) => !isImported(m) && Math.max(...m.players) <= 4).map((m) => ({ label: m.name, run: () => openGameMap(m.id) })) },
+      { label: 'Ouvrir une carte du jeu', sub: () => Object.values(MAPS).filter((m) => !isImported(m)).map((m) => ({ label: m.name, run: () => openGameMap(m.id) })) },
       SEP,
       { label: 'Enregistrer', key: '⌘S', run: save },
       { label: 'Enregistrer sous…', key: '⇧⌘S', run: saveAs },

@@ -649,7 +649,7 @@ describe('group waiting room messages', () => {
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1,net.z.0,net.z.1', map: 'quatre', seed: 5, seat: 7, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1,net.z.0,net.z.1,net.z.0', map: 'quatre', seed: 5, seat: 5, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'quatre', seed: 5, seat: 8, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
-    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 5), { control: 'evil', faction: 'z', team: 0 }], map: 'origine' }, you: 1 })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 7), { control: 'evil', faction: 'z', team: 0 }], map: 'origine' }, you: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.2', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1&x=1', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: '../x', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
