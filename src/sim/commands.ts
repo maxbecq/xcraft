@@ -179,7 +179,7 @@ export function apply(this: World, c: Command): void {
         // Those that cannot hit it (a flyer, for melee) attack-move to where it is.
         for (const e of fighters) {
           if (e === t) continue; // no unit strikes itself
-          // An unarmed unit's reach (Prêtresse, Scarabée, équilibreur 05/12): with the army to where it is, healing on the way.
+          // An unarmed unit's reach (every unit with no attack, équilibreur 05/12 and 06/12): with the army to where it is, healing on the way.
           const a = this.fightsWith(e);
           if (a && reaches(a, t.def.kind === 'unit' && flies(t))) this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
           else this.setOrder(e, { kind: 'attackMove', x: t.x, y: t.y, target: 0 });
@@ -428,8 +428,8 @@ export function apply(this: World, c: Command): void {
         const need = this.needs(c.player, ab.research);
         if (need) return void this.say(c.player, need);
         // An ability without cooldown (Explosion suicidaire) is ready whatever the caster used before.
-        // Notice: soldiers in a Fortin or a Scarabée use their powers from inside, as they shoot.
-        const able = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && (!e.inside || this.entities.get(e.inside)?.def.kind === 'building' || this.entities.get(e.inside)?.type === 'scarabee') && this.abilitiesFor(e).includes(c.name!));
+        // Notice: soldiers in a Fortin use their powers from inside, as they shoot; not from a vehicle (équilibreur 06/12).
+        const able = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && (!e.inside || this.entities.get(e.inside)?.def.kind === 'building') && this.abilitiesFor(e).includes(c.name!));
         const casters = able.filter((e) => this.ready(e, c.name!));
         // Casters with energy of their own (fiches 2010): none with enough of it.
         if (!casters.length && able.some((e) => this.manaOf(e) && e.abilityCd === 0 && (e.spellCd[c.name!] ?? 0) <= this.tick)) return void this.say(c.player, "Pas assez d'énergie.");
@@ -574,8 +574,8 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
     } else if (t && t !== e && t.owner === e.owner && t.type === 'espion' && this.tunnelOf(t)) {
       // Couloir temporel (équilibreur 24/11): up to the Espion, then out by the other one.
       this.setOrder(e, { kind: 'enter', target: t.id });
-    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drakegeant') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
-      // Into a transport, a worker too (équilibreur 23-24/11).
+    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drakegeant' || t?.type === 'fortin') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
+      // Into a transport, a worker too (équilibreur 23-24/11), and a Fortin (06/12).
       this.setOrder(e, { kind: 'enter', target: t.id });
     } else if (worker && t && t.owner === e.owner && (t.def as BuildingDef).energyRate && this.room(t) && t.buildLeft === 0 && this.boards(e, t)) {
       // Z Assimilateur: a drone goes in to work it.

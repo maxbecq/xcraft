@@ -324,14 +324,14 @@ describe('the balancer, Humains', () => {
     expect(aux.inside).toBe(f.id);
   });
 
-  it('from inside a Scarabée, an Alchimiste still casts (its Explosif toxique)', () => {
+  it('from inside a Scarabée, an Alchimiste casts nothing (équilibreur 06/12: no powers from a vehicle)', () => {
     const w = humans();
     w.players[0].upgrades.cocktail = 1;
     const sc = w.spawn('scarabee', 0, 30 * FP, 40 * FP);
     const a = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 41 * FP), { mana: 1 << 30 });
     a.inside = sc.id;
     w.step([{ player: 0, kind: 'ability', ids: [a.id], name: 'explosiftoxique', x: 34 * FP, y: 40 * FP }]);
-    expect(w.clouds.length).toBe(1);
+    expect(w.clouds.length).toBe(0);
   });
 
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {

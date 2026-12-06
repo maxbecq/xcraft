@@ -326,7 +326,7 @@ describe('a click with the option army, round the gods (the user, 05/12)', () =>
       picks: 0,
       selected: new Set<number>(),
       lastClick: { time: 0, type: '' },
-      world: { entities: new Map([[1, thor], [2, nain], [3, nain2]]), weapon: () => ({}), abilitiesFor: () => [] },
+      world: { entities: new Map([[1, thor], [2, nain], [3, nain2]]), weapon: () => ({}), fightsWith: () => ({}), abilitiesFor: () => [] },
       onScreen: () => true,
     });
 

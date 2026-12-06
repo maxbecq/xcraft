@@ -5,8 +5,8 @@ import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { type Order, flies, type Entity, type World } from './world';
 
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
-/** What the Belluaire's net may catch (équilibreur 05/12): light infantry (I) or a machine (M), of 1 supply, not held yet. */
-export const netted = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.held === 0 && (clsOf(t) === 'BL' || clsOf(t) === 'M') && (t.def as UnitDef).supply === 1;
+/** What the Belluaire's net may catch (équilibreur 05/12): light infantry (I) or a machine (M), of 1 supply, on the ground (06/12), not held yet. */
+export const netted = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.held === 0 && !flies(t) && (clsOf(t) === 'BL' || clsOf(t) === 'M') && (t.def as UnitDef).supply === 1;
 
 /** The Scarabée's reach without its gun (équilibreur 05/12): 0 at 6, never shown, to keep up with an attack-move. */
 const ESCORT: Attack = { ...(BALANCE.rules.escort as Attack), escort: true };
@@ -164,7 +164,11 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   const a = (e.def as UnitDef | BuildingDef).attack;
   const lv = (e.def as UnitDef).levels;
   if (a && (lv?.damage || lv?.range) && e.lvl > 1) return levelled(a, lv.damage?.[e.lvl - 1] ?? a.damage, lv.range?.[e.lvl - 1] ?? a.range);
-  return a && e.airborne ? aloft(a) : a;
+  if (a) return e.airborne ? aloft(a) : a;
+  // Équilibreur 06/12: every unit with no attack, of any side (Dirigeable, Espion, Voyageur, Drone protecteur, Yggdrasill
+  // uprooted…), keeps up with an attack-move as the Scarabée does; not a worker, a mine nor the Caserne volante aloft.
+  const d = e.def as UnitDef;
+  return d.kind === 'unit' && !d.worker && d.speed > 0 && e.type !== 'casernevol' ? ESCORT : undefined;
 }
 
 /**

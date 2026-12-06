@@ -204,10 +204,11 @@ describe('équilibreur 05/12, Humains', () => {
     const big = w.spawn('ankylosaure', 1, 30 * FP, 31.5 * FP);
     w.step([]); // seen
     allo.hp = 500;
+    prey.hp = 60; // its hit points left count (équilibreur 06/12)
     expect(w.castAt(allo, 'festin', big.x, big.y)).toBe(false);
     expect(w.castAt(allo, 'festin', prey.x, prey.y)).toBe(true);
     expect(prey.hp).toBe(0);
-    const hp = (DEFS.auxiliaire as UnitDef).hp;
+    const hp = 60;
     expect(allo.hp).toBe(500 + Math.floor(hp / 3));
     expect(allo.held).toBe(ticks(1.5));
     expect(allo.abilityCd).toBe(ticks(1.5) + ticks(hp / 2));
@@ -310,6 +311,9 @@ describe('équilibreur 05/12, Humains', () => {
     run(w, ticks(BALANCE.units.observation.buildTime) + 2);
     expect(f1.exts).toContain('observation');
     expect(f2.exts).not.toContain('observation');
+    // A Forge still, with no hit points more (équilibreur 06/12).
+    expect(f1.def.name).toBe('Forge');
+    expect(f1.maxHp).toBe(f2.maxHp);
     expect(w.needs(0, 'observation', f1)).toBeUndefined();
     expect(w.needs(0, 'observation', f2)).toBeDefined();
     const hidden = w.spawn('minechimique', 1, 50 * FP, 50 * FP);
@@ -456,6 +460,62 @@ describe('équilibreur 05/12, Humains', () => {
     expect(pr.order?.kind === 'attack').toBe(false);
     expect(hurt.hp).toBeGreaterThan(60);
     expect([sc.x, sc.y]).toEqual([36 * FP, 36 * FP]);
+  });
+
+  it('the Filet never takes a flyer; the Dirigeable detects nothing', () => {
+    const w = match();
+    const b = w.spawn('belluaire', 0, 30 * FP, 30 * FP);
+    const bourdon = w.spawn('bourdon', 1, 33 * FP, 30 * FP);
+    w.step([]);
+    expect(w.castAt(b, 'filet', bourdon.x, bourdon.y)).toBe(false);
+    expect((DEFS.dirigeable as UnitDef).detector).toBeUndefined();
+  });
+
+  it('every unit with no attack keeps up with an attack-move; not a worker, a mine nor the Caserne volante aloft', () => {
+    const w = createMatch(['humains', 'isdaris']);
+    for (const [k, o] of [['dirigeable', 0], ['voyageur', 1], ['droneprotecteur', 1], ['espion', 1]] as const) expect(w.weapon(w.spawn(k, o, 30 * FP, 30 * FP))?.escort, k).toBe(true);
+    for (const k of ['minechimique', 'casernevol']) expect(w.weapon(w.spawn(k, 0, 30 * FP, 30 * FP)), k).toBeUndefined();
+    // On an attack-move it goes along, and stops by the fight.
+    const d = w.spawn('dirigeable', 0, 30 * FP, 40 * FP);
+    w.step([{ player: 0, kind: 'attack', ids: [d.id], x: 50 * FP, y: 40 * FP }]);
+    expect(d.order?.kind).toBe('attackMove');
+  });
+
+  it('no powers from inside a vehicle; from a Fortin still', () => {
+    const w = match();
+    const sc = w.spawn('scarabee', 0, 30 * FP, 30 * FP);
+    const a = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
+    a.inside = sc.id;
+    w.spawn('auxiliaire', 0, 32 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [a.id], name: 'regenerant', x: 32 * FP, y: 30 * FP }]);
+    expect(a.abilityCd).toBe(0);
+    const f = w.spawn('fortin', 0, 40 * FP, 40 * FP);
+    [a.inside, a.x, a.y] = [f.id, f.x, f.y];
+    const ally = w.spawn('auxiliaire', 0, 42 * FP, 40 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [a.id], name: 'regenerant', x: ally.x, y: ally.y }]);
+    expect(ally.ferveur).toBeGreaterThan(0);
+  });
+
+  it('a Légionnaire, a Belluaire or a Serf takes shelter in a Fortin, by an order or its rally point, and strikes nothing from it', () => {
+    const w = match();
+    const f = w.spawn('fortin', 0, 30 * FP, 30 * FP);
+    const units = ['legionnaire', 'belluaire', 'serf'].map((k, i) => w.spawn(k, 0, (26 + i) * FP, 34 * FP));
+    w.step([{ player: 0, kind: 'smart', ids: units.map((u) => u.id), x: f.x, y: f.y, target: f.id }]);
+    run(w, ticks(10));
+    expect(units.map((u) => u.inside)).toEqual([f.id, f.id, f.id]);
+    const foe = Object.assign(w.spawn('ankylosaure', 1, 32.5 * FP, 30 * FP), { hp: 99999, maxHp: 99999 });
+    run(w, ticks(3));
+    expect(foe.hp).toBe(99999);
+    foe.hp = 0; // gone, not to kill the next one
+    // Full: the next waits beside it.
+    const k = w.spawn('caserne', 0, 20 * FP, 20 * FP);
+    while (w.load(f) < w.room(f)) w.spawn('auxiliaire', 0, 30 * FP, 30 * FP).inside = f.id;
+    w.step([{ player: 0, kind: 'rally', ids: [k.id], x: f.x, y: f.y, target: f.id }]);
+    w.step([{ player: 0, kind: 'train', ids: [k.id], type: 'legionnaire' }]);
+    run(w, ticks((DEFS.legionnaire as UnitDef).buildTime) + ticks(15));
+    const late = [...w.entities.values()].filter((e) => e.type === 'legionnaire' && !e.inside);
+    expect(late).toHaveLength(1);
+    expect(late[0].hp).toBeGreaterThan(0);
   });
 
   it('a rally point on a Fortin sends the soldiers trained into it', () => {

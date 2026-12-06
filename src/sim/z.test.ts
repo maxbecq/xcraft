@@ -322,7 +322,7 @@ describe('Z', () => {
     expect(w.weapon(octo)!.damage).toBe(17); // socle level 5: the machine gun's table stops at N4
     expect((DEFS.mastodonte as UnitDef).weapons).not.toContain('canonx04');
     const barge = w.spawn('barge', 0, 30 * FP, 30 * FP);
-    expect(w.weapon(barge)).toBeUndefined();
+    expect(w.fightsWith(barge)).toBeUndefined(); // an unarmed unit's reach only (équilibreur 06/12)
     const hexas = [0, 1, 2, 3, 4].map((i) => w.spawn('hexapode', 0, (28 + i) * FP, 32 * FP)); // supply 2 each
     w.step([{ player: 0, kind: 'smart', ids: hexas.map((h) => h.id), x: barge.x, y: barge.y, target: barge.id }]);
     run(w, 6);

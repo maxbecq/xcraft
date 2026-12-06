@@ -244,7 +244,7 @@ export function room(this: World, b: Entity): number {
   return (b.def as BuildingDef | UnitDef).bunker ?? 0;
 }
 
-/** Who may get in: soldiers that shoot into a Fortin or a Scarabée; into a Barge or a Dirigeable, any ground unit, its
+/** Who may get in: soldiers that shoot into a Scarabée, anyone on foot into a Fortin (06/12); into a Barge or a Dirigeable, any ground unit, its
  * workers too, each taking its supply's room (équilibreur 23-24/11, every side). */
 export function boards(this: World, e: Entity, b: Entity): boolean {
   const d = e.def as UnitDef;
@@ -257,6 +257,9 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   // Z Refuge (notice): the Intelligence shelters its drones, and only them; the Assimilateur takes 3 to run fully, the
   // Dieux' Puits 4 Esprits.
   if ((b.def as BuildingDef).dropoff || (b.def as BuildingDef).energyRate) return !!d.worker;
+  // Équilibreur 06/12: anyone on foot takes shelter in a Fortin, a Légionnaire, a Belluaire or a Serf too; only the
+  // shooters fire from it (shelter).
+  if (b.type === 'fortin') return !d.mechanical && !d.beast && !flies(e);
   if (d.worker || d.mechanical || d.beast) return false;
   return (this.fightsWith(e)?.range ?? 0) > 1;
 }
@@ -415,13 +418,16 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
     const up = DEFS[type];
     if (up.kind === 'building') return this.morph(b, type);
     if (up.kind === 'upgrade' && up.host) {
-      // An Isdaris extension: onto this building, its own; it adds to the building's hit points and shield (équilibreur 01/12).
+      // An extension: onto this building, its own. An Isdaris one adds to the building's hit points and shield (équilibreur
+      // 01/12); the Humains' Forge céleste none (équilibreur 06/12).
       b.exts.push(type);
-      const X = BALANCE.rules.upgrades.extension;
-      b.maxHp += X.hp;
-      b.hp += X.hp;
-      b.maxShield += X.shield;
-      b.shield += X.shield;
+      if ((b.def as BuildingDef).faction === 'isdaris') {
+        const X = BALANCE.rules.upgrades.extension;
+        b.maxHp += X.hp;
+        b.hp += X.hp;
+        b.maxShield += X.shield;
+        b.shield += X.shield;
+      }
       this.unlist(); // the lists of what carries a shield (World.listed)
       this.say(b.owner, `${b.def.name} : ${up.name}.`, 'done');
       return;
@@ -476,7 +482,8 @@ export function shelter(this: World, e: Entity): void {
   e.y = e.py = b.y;
   const a = this.weapon(e);
   // Drones in the Refuge only shelter.
-  if (e.cooldown > 0 || !a || a.escort || flies(b) || (e.def as UnitDef).worker) return;
+  // Nor a melee fighter, in a Fortin for shelter only (équilibreur 06/12).
+  if (e.cooldown > 0 || !a || a.escort || a.range <= 1 || flies(b) || (e.def as UnitDef).worker) return;
   // A Fortin's soldiers shoot one tile farther (mod; équilibreur 05/12), a Scarabée's not.
   const range = toFp(a.range + (b.def.kind === 'building' ? 1 : 0) + this.rangeBonus(e)) + (b.def.kind === 'building' ? b.def.size : 1) * FP / 2;
   const t = this.enemyNear(b, range, false, a);
