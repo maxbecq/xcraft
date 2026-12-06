@@ -16,6 +16,8 @@ import { SandRibbon } from './sandribbon';
 
 /** How long one breath of the Sphinx pours: most of its 1.5 s between blows, so its stream looks unbroken. */
 const BREATH_S = 1.3;
+/** How long a Pluie de feu's meteor falls (s). */
+const METEOR_S = 0.6;
 import { HammerFlares } from './thorhammer';
 import { BLOOM_S } from './grow';
 
@@ -307,6 +309,10 @@ export class Effects {
   private gust: { at: Vector3; left: number; leaf: boolean; way: Vector3; prev?: Vector3 }[] = [];
   /** The Sphinx's streams of sand pouring: from, to, time left, grains owed, and the way its mouth faced. */
   private sands: { id: number; from: Vector3; to: Vector3; left: number; spill: number; out?: Vector3; ribbon?: SandRibbon }[] = [];
+  /** Pluies de feu seen (World.rains): where, how wide, the next wave's tick and the wave its meteors were sent for. */
+  private fireRains = new Map<object, { x: number; y: number; R: number; next: number; sent: number }>();
+  /** Meteors falling on a Pluie de feu: waiting while age < 0, then down along from→to in `flight` seconds. */
+  private meteors: { from: Vector3; to: Vector3; age: number; flight: number; size: number; lit?: boolean }[] = [];
   /** The breaths' ribbons, reused (render/sandribbon.ts). */
   private readonly ribbons: SandRibbon[] = [];
   /** Grinding sparks about to skip off the ground where they land (grind). */
@@ -486,6 +492,7 @@ export class Effects {
       else this.shot(s, world);
     }
     this.launchAhead(world, seen);
+    this.trackRains(world, seen);
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
@@ -746,6 +753,7 @@ export class Effects {
     this.pools.count = this.poolN;
     this.pools.instanceMatrix.needsUpdate = true;
     if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
+    for (const r of this.fireRains.values()) this.fireRain(r, world.tick + alpha, t, dt);
     this.zSpells(world, sees, alpha, dt);
     this.isSpells(world, sees, alpha, dt);
     this.godSpells(world, sees, alpha, dt);
@@ -1160,6 +1168,87 @@ export class Effects {
       const d = 0.22 + 0.1 * Math.sin(t * 5 + i * 2);
       this.hold(this.tex.smoke, 0x0c0a08, head.clone().add(new Vector3(Math.cos(a) * d, 0.1 * Math.sin(t * 7 + i), Math.sin(a) * d)), 0.15, 1, dt, false);
     }
+  }
+
+  /** The Pluies de feu in sight, followed from tick to tick; one just cast calls the fire over its zone. */
+  private trackRains(world: World, seen: (x: number, y: number) => boolean): void {
+    const live = new Set<object>(world.rains);
+    for (const k of this.fireRains.keys()) if (!live.has(k)) this.fireRains.delete(k);
+    for (const r of world.rains) {
+      if (!seen(r.x, r.y)) continue;
+      const known = this.fireRains.get(r);
+      if (known) {
+        known.next = r.next;
+        continue;
+      }
+      this.fireRains.set(r, { x: r.x, y: r.y, R: r.r / FP, next: r.next, sent: -1 });
+      if (r.next - world.tick < ticks(2)) continue; // seen only now, mid-rain
+      // Cast: a ring of fire opening at the zone's edge, embers rising over it.
+      const p = this.at(r.x, r.y, 0.1);
+      this.ring(p, 0xff6a20, r.r / FP, 1.1);
+      this.cloud(p, 0xff8a30, 26, r.r / FP, 1.2, 1.4, 0.3);
+    }
+  }
+
+  /** A Pluie de feu, each frame: its zone marked by embers at the edge and glowing inside, and its meteors sent so
+   * that they land on each wave's tick (the user, 06/12: an effect after the VFX, there was none). */
+  private fireRain(r: { x: number; y: number; R: number; next: number; sent: number }, now: number, t: number, dt: number): void {
+    const p = this.at(r.x, r.y, 0.08);
+    const R = r.R;
+    const n = Math.round(R * 7);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + t * 0.25;
+      this.hold(this.tex.glow, i % 3 ? 0xff5a18 : 0xffb040, p.clone().add(new Vector3(Math.cos(a) * R, 0.04, Math.sin(a) * R)), 0.38 + 0.1 * Math.sin(t * 3 + i * 1.7), 1, dt, true);
+    }
+    // The ground smouldering under it: a few low red glows breathing, fixed spots (by their index).
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.39, d = R * (0.25 + 0.55 * ((i * 0.618) % 1));
+      this.hold(this.tex.glow, 0xff4a10, p.clone().add(new Vector3(Math.cos(a) * d, 0.05, Math.sin(a) * d)), R * 0.45, 0.22 + 0.1 * Math.sin(t * 2.3 + i), dt, true);
+    }
+    if (Math.random() < dt * 10 * R * this.density) {
+      const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * R;
+      this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xff7a20 : 0xffc060, p.clone().add(new Vector3(Math.cos(a) * d, 0, Math.sin(a) * d)), new Vector3(0, 0.6 + Math.random() * 0.6, 0), 1.2, 0.1, 0.03, 0.9, 0, true);
+    }
+    const left = (r.next - now) * this.tickLen;
+    if (left > METEOR_S || r.sent === r.next) return;
+    r.sent = r.next;
+    // From one side of the sky, slanting down; each lands within a fifth of a second of the wave.
+    const sky = new Vector3(-0.9, 1, -0.55).normalize().multiplyScalar(12);
+    const count = Math.max(2, Math.round((3 + R * 2) * Math.min(1, this.density + 0.2)));
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * R * 0.9;
+      const to = p.clone().add(new Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
+      to.y = heightAt(this.map, to.x, to.z) + 0.05;
+      const flight = METEOR_S * (0.8 + Math.random() * 0.2);
+      this.meteors.push({ from: to.clone().add(sky).add(rnd(1.2)), to, age: flight - left + (Math.random() - 0.5) * 0.35, flight, size: 0.8 + Math.random() * 0.5 });
+    }
+  }
+
+  /** One frame of a meteor: a white-hot head in an orange glow, a trail of fire and smoke; where it lands, a burst. */
+  private meteor(m: (typeof this.meteors)[number], dt: number): boolean {
+    if ((m.age += dt) < 0) return true;
+    const k = Math.min(1, m.age / m.flight);
+    const at = m.from.clone().lerp(m.to, k);
+    const way = m.to.clone().sub(m.from).normalize();
+    if (!m.lit) {
+      // Its tail of fire, a streak riding down the same line (render/streaks.ts).
+      m.lit = true;
+      this.streaks.spawn(0xff5a10, m.from, m.to, m.flight, 0.12, 3.6, 0.28 * m.size, 1);
+    }
+    this.hold(this.tex.glow, 0xfff0c8, at, 0.45 * m.size, 1, dt, true);
+    this.hold(this.tex.glow, 0xff5a10, at.clone().addScaledVector(way, -0.15), 1.1 * m.size, 0.9, dt, true);
+    this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xff9a30 : 0xff5a10, at.clone().add(rnd(0.06)), way.clone().multiplyScalar(-1.5).add(rnd(0.3)), 0.35, 0.4 * m.size, 0.08, 0.85, 0, true);
+    if (Math.random() < 0.6) this.spawn(this.tex.smoke, 0x2a1e16, at.clone().addScaledVector(way, -0.3), rnd(0.2), 0.9, 0.2 * m.size, 0.7 * m.size, 0.45, -0.1, false);
+    if (k < 1) return true;
+    const p = m.to;
+    this.flash(p.clone().setY(p.y + 0.3), 0xff6a20, 1.6 * m.size);
+    for (let i = 0; i < 14; i++) this.spawn(this.tex.glow, i % 2 ? 0xffb040 : 0xff6a18, p.clone().add(rnd(0.1)), rnd(2.8).setY(2 + Math.random() * 2.5), 0.6, 0.18, 0.04, 1, 7, true);
+    // A ball of fire swelling and rising, darkening into smoke.
+    for (let i = 0; i < 5; i++) this.spawn(this.tex.glow, i % 2 ? 0xff4a10 : 0xff7a20, p.clone().add(rnd(0.35)).setY(p.y + 0.3), rnd(0.4).setY(1.1), 0.7, 0.7 * m.size, 1.5 * m.size, 0.55, 0, true);
+    for (let i = 0; i < 4; i++) this.spawn(this.tex.smoke, 0x30261e, p.clone().add(rnd(0.3)).setY(p.y + 0.4), rnd(0.3).setY(0.8), 2, 0.5 * m.size, 1.5 * m.size, 0.5, -0.1, false);
+    this.ring(p.clone().setY(p.y + 0.05), 0xff8a30, 0.7 * m.size, 0.3);
+    this.decal(p.clone().setY(p.y + 0.03), 1.3 * m.size, 0x1a0e08, 10, this.stain);
+    return false;
   }
 
   /** A Gravité alourdie's field: a faint violet circle at its reach, glows pressed down round the socle. */
@@ -2280,6 +2369,7 @@ export class Effects {
       return false;
     });
     this.lobs = this.lobs.filter((l) => this.flyLob(l, dt));
+    this.meteors = this.meteors.filter((m) => this.meteor(m, dt));
     this.sands = this.sands.filter((sd) => {
       if ((sd.left -= dt) <= 0) {
         if (sd.ribbon) (sd.ribbon.busy = false), this.scene.remove(sd.ribbon.mesh);
