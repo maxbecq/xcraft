@@ -32,7 +32,7 @@ import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, lobLaunch, seeThrough, UNDERGROUND, VEINS } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1754,16 +1754,24 @@ export class EntityRenderer {
         v.model.userData.burrow = k + ((e.burrowed ? 1 : 0) - k) * Math.min(1, dt * 4);
         v.root.position.y -= v.model.userData.burrow * 0.6;
       }
-      // Gaïa's Téléportation: where she comes, a greenish hologram climbing her from her feet, then solid (Effects.bloom).
+      // Gaïa's Téléportation (Effects.bloom): still drawn where she was, she turns into a greenish hologram that goes
+      // from her head down; then where she comes, the hologram climbs her from her feet and turns solid.
       const came = ARRIVING.get(e.id);
       if (came !== undefined) {
+        const left = came < 0 ? LEFT.get(e.id) : undefined;
+        if (left) v.root.position.copy(left);
         const [low, height] = span(v);
-        const top = v.root.position.y + low + (height + 0.4) * Math.min(1, came / ARRIVAL.sweep);
-        setHolo(v.model, 1, now / 1000, { top, solid: smoothstep((came - ARRIVAL.sweep) / ARRIVAL.solid) });
+        // leaving: seconds since she began to go
+        const gone = came + ARRIVAL.fade + ARRIVAL.drop;
+        const up = came < 0 ? 1 - Math.max(0, (gone - ARRIVAL.fade) / ARRIVAL.drop) : Math.min(1, came / ARRIVAL.sweep);
+        const solid = came < 0 ? 1 - smoothstep(gone / ARRIVAL.fade) : smoothstep((came - ARRIVAL.sweep) / ARRIVAL.solid);
+        setHolo(v.model, 1, now / 1000, { top: v.root.position.y + low + (height + 0.4) * up, solid });
+        v.model.visible = up > 0.12; // nothing of her shows yet, or any more: nor her shadow, left alone on the ground
         v.model.userData.arriving = true;
       } else if (v.model.userData.arriving) {
         v.model.userData.arriving = false;
         setHolo(v.model, 0, 0);
+        v.model.visible = true;
       }
       // Voyage souterrain: Hadès under the ground until he comes up (Effects.voyage).
       const under = UNDERGROUND.get(e.id) ?? 0;
