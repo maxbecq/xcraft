@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, type Scene, SphereGeometry, ShaderMaterial, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, ShaderMaterial, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -335,7 +335,7 @@ export class Chips {
   }
 }
 
-type Owl = { bird: Group; wings: Group[]; mats: (MeshBasicMaterial | ShaderMaterial)[]; age: number; a: number; k: number; seen: boolean; at: Vector3; R: number };
+type Owl = { ring?: Mesh<BufferGeometry, MeshBasicMaterial>; bird: Group; wings: Group[]; mats: (MeshBasicMaterial | ShaderMaterial)[]; age: number; a: number; k: number; seen: boolean; at: Vector3; R: number };
 
 /** A flat piece of the owl's picture, from `u0` to `u1` across it, lying in the air, head to +z, `u0` at the origin. */
 function owlPart(u0: number, u1: number, span: number): BufferGeometry {
@@ -364,6 +364,47 @@ export class Owls {
   private readonly quad = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private map: Texture | null = null;
 
+  private letters: Texture | null = null;
+
+  /**
+   * Greek letters laid round the watched zone, just inside its circle (the user 06/12 on run 3: « le cercle pourrait
+   * avoir des lettres grecques »): Athéna's names, their heads outward, pale gold, turning very slowly.
+   */
+  private lettering(R: number): Mesh<BufferGeometry, MeshBasicMaterial> {
+    const N = 64;
+    if (!this.letters) {
+      const c = document.createElement('canvas');
+      c.width = N * 32;
+      c.height = 64;
+      const x = c.getContext('2d')!;
+      x.font = 'bold 46px Georgia, "Times New Roman", serif';
+      x.textAlign = 'center';
+      x.textBaseline = 'middle';
+      x.fillStyle = '#fff';
+      const words = 'ΑΘΗΝΑ·ΓΛΑΥΞ·ΣΟΦΙΑ·ΠΑΛΛΑΣ·ΝΙΚΗ·ΠΑΡΘΕΝΟΣ·';
+      for (let i = 0; i < N; i++) x.fillText(words[i % words.length], (i + 0.5) * 32, 34);
+      this.letters = new CanvasTexture(c);
+      this.letters.wrapS = RepeatWrapping;
+    }
+    const SEG = 128, r0 = R - 0.78, r1 = R - 0.22;
+    const around = Math.max(8, Math.round((6.2832 * (r0 + r1) * 0.5) / 0.56)); // letters round it
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= SEG; i++) {
+      const a = (i / SEG) * 6.2832;
+      pos.push(Math.cos(a) * r0, 0, Math.sin(a) * r0, Math.cos(a) * r1, 0, Math.sin(a) * r1);
+      uv.push((i / SEG) * (around / N), 0, (i / SEG) * (around / N), 1);
+      if (i < SEG) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    const m = new Mesh(g, new MeshBasicMaterial({ map: this.letters, color: 0xffe9b0, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }));
+    m.userData.noPick = true;
+    m.renderOrder = 5;
+    this.ground.add(m);
+    return m;
+  }
   constructor(private readonly ground: Scene) {}
 
   private make(): Owl {
@@ -407,6 +448,7 @@ export class Owls {
     o.at.copy(at);
     o.R = R;
   }
+    o.ring ??= this.lettering(R);
 
   step(dt: number): void {
     for (const [key, o] of this.live) {
@@ -415,6 +457,9 @@ export class Owls {
         o.bird.removeFromParent();
         for (const m of o.mats) m.dispose();
         this.live.delete(key);
+        o.ring?.removeFromParent();
+        o.ring?.geometry.dispose();
+        o.ring?.material.dispose();
         continue;
       }
       o.seen = false;
@@ -431,6 +476,11 @@ export class Owls {
       const k = MathUtils.smoothstep(o.k, 0, 1);
       (o.mats[0] as MeshBasicMaterial).opacity = 0.8 * k;
       (o.mats[1] as ShaderMaterial).uniforms.uA.value = (0.7 + Math.sin(o.age * 2.3) * 0.1) * k;
+      if (o.ring) {
+        o.ring.position.set(o.at.x, o.at.y + 0.07, o.at.z);
+        o.ring.rotation.y += dt * 0.04;
+        o.ring.material.opacity = 0.7 * k;
+      }
     }
   }
 }
