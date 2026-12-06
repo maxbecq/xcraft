@@ -2020,7 +2020,7 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         float onHead = smoothstep(${HAIR.above.toFixed(2)}, ${(HAIR.above + 0.02).toFixed(2)}, vMarble.y);
         float headGold = (1.0 - marble) * (1.0 - teamMask) * onHead; // all of his head that is not his face
         // his wreath's leaves apart from his hair, leaf by leaf (the user, 06/12: "faire ressortir les lauriers dans une autre texture")
-        float laurel = headGold * smoothstep(0.25, 0.75, vLeaf);
+        float laurel = headGold * smoothstep(0.8, 0.98, vLeaf); // tight: only round its flagged verts, not across the locks they share a triangle with
         float hair = headGold - laurel;
         // strands running out from his crown, waved a little
         vec3 fromCrown = vMarble - vec3(${HAIR.crown.join(', ')});
