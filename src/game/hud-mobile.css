@@ -88,7 +88,7 @@
 /* …and never widens the sheet's text (the name then ran under the × again). */
 :root body.mobile.mobile .hud-panel .details { min-width: 0; max-width: 100%; }
 :root body.mobile.mobile .hud-panel .prod:has(.queue) { flex-wrap: wrap; }
-:root body.mobile.mobile .hud-panel .bar { height: 5px !important; background: #1b2a36 !important; }
+:root body.mobile.mobile .hud-panel .bar { height: 7px !important; background: #1b2a36 !important; }
 :root body.mobile.mobile .hud-panel .bar > div { background: linear-gradient(#9fdcff, #2f8fd0) !important; }
 /* Upright on a phone, at the touch screens' 125 %, the sheet is ~165 px wide: beside the picture the name kept two or
    three letters (« C… »). The name runs across the top, the picture and the rest below it. */
@@ -156,7 +156,7 @@
   color: #fff; font: 700 12px/16px var(--ui); text-align: center;
 }
 :root body.mobile.mobile :is(.prod-kind .make, .hud-card .cmd) > i.bar {
-  position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: #3ab4ff; box-shadow: 0 0 4px #3ab4ff;
+  position: absolute; left: 0; bottom: 0; height: 4px; width: 0; background: #3ab4ff; box-shadow: 0 0 4px #3ab4ff;
 }
 @media (orientation: landscape) {
   :root body.mobile.mobile .prod-panel { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - 24px - env(safe-area-inset-bottom)) !important; }
