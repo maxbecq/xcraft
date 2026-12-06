@@ -18,7 +18,7 @@ import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
-import { encodeSeats, halves } from './seats';
+import { alone, encodeSeats, halves } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
@@ -225,8 +225,9 @@ let importNote = '';
  * id and chosen; or the reason it is refused. `done` redraws the screen.
  */
 /** Seats the map has no start for close; a map for six opens them all, two teams of three (seats.ts halves). */
-function closeSeats(s: Setup): void {
+function closeSeats(s: Setup, was: string): void {
   const most = seatsOf(mapFile(s.map));
+  if (most !== 6 && was !== s.map && seatsOf(mapFile(was)) === 6) alone(s.sides); // its two teams go with it
   s.sides.forEach((x, i) => {
     if (i >= most) x.control = 'none';
     else if (most === 6 && x.control === 'none') x.control = 'normal';
@@ -249,8 +250,9 @@ function importMap(file: File | undefined, s: Setup, done: () => void): void {
       if (why) return say(`Carte refusée, elle ne se joue pas : ${why}`);
       if (!ownImports().includes(def.id) && ownImports().length >= MAX_IMPORTED) return say(`Carte refusée : ${MAX_IMPORTED} cartes importées au plus ; supprimez-en une d'abord.`);
       if (!addMap(def, true)) return say('Carte refusée : le navigateur ne veut pas la garder (stockage plein ou désactivé).');
+      const was = s.map;
       s.map = def.id;
-      closeSeats(s);
+      closeSeats(s, was);
       say(`Carte « ${def.name} » importée.`);
     },
     () => say('Ce fichier ne se lit pas.'),
@@ -352,9 +354,10 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
       return void showSetup(menu, s, step, sandbox);
     }
     if (button?.dataset.map) {
+      const was = s.map;
       s.map = button.dataset.map;
       // Seats the map has no start for close.
-      closeSeats(s);
+      closeSeats(s, was);
       showSetup(menu, s, step, sandbox);
     } else if (m === 'next') showSetup(menu, s, 'players', sandbox);
     else if (m === 'maps' || (m === 'back' && compact && step === 'players')) showSetup(menu, s, 'map', sandbox);

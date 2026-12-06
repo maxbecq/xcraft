@@ -41,3 +41,9 @@ export function halves(seats: { control: string; team: number }[]): void {
   let n = 0;
   for (const s of seats) if (s.control !== 'none') s.team = n++ % 2;
 }
+
+/** Each open seat its own team, by their order (the menus' usual start), when leaving a map for six. */
+export function alone(seats: { control: string; team: number }[]): void {
+  let n = 0;
+  for (const s of seats) if (s.control !== 'none') s.team = n++;
+}

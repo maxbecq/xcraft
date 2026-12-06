@@ -128,6 +128,14 @@ describe('map files', () => {
     expect(new Set([0, 1, 2, 3, 4, 5].map((p) => `${hq(p).tx},${hq(p).ty}`)).size).toBe(6);
     // Each its own natural first, never an ally's (Fable 06/12: the middle seat went for its neighbour's).
     expect(new Set([0, 1, 2, 3, 4, 5].map((p) => `${expansions(w, p)[0]}`)).size).toBe(6);
+    // Fewer players: still the natural first, never a free start across the half (Fable 06/12).
+    for (const n of [2, 4]) {
+      const few = createMatch(Array(n).fill('humains'), undefined, def.id);
+      for (let p = 0; p < n; p++) {
+        const [x, y] = expansions(few, p)[0];
+        expect(few.map.sites!.find((s) => s.hq[0] === x && s.hq[1] === y)!.start, `${n} players, seat ${p}`).toBe(false);
+      }
+    }
   });
 
   it('Carrefour is also symmetric across its diagonal, so neighbouring corners fight on equal terms', () => {
