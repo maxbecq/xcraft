@@ -1,4 +1,5 @@
 import { GaiaGrass } from './grass';
+import { runeDialMaterial } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
@@ -656,6 +657,8 @@ export class EntityRenderer {
   /** Z drones merging into the building they raised. */
   private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
   private last = performance.now();
+  /** The player plays Dieux: selection rings drawn as circles of runes (rune-ring.ts). */
+  private runes = false;
 
   /** Called when a building first appears (to clear scenery under it). */
   onBuilding: (e: Entity) => void = () => {};
@@ -1263,6 +1266,7 @@ export class EntityRenderer {
     this.last = now;
     this.grass.update(now / 1000);
     this.glow.begin();
+    this.runes = world.players[player]?.faction === 'dieux';
     this.syncRallyFlags(world, selected, player, now);
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
@@ -1683,6 +1687,7 @@ export class EntityRenderer {
         d.uCore.value = look.core;
         d.uHalo.value = look.halo;
         d.uCrown.value = look.crown;
+        if (d.uAge) d.uAge.value = (now - (u.since ?? now)) / 1000; // the rune ring's opening (rune-ring.ts)
         (v.ring.userData.coreMesh as Mesh).visible = !picked && look.core > 0;
         (v.ring.userData.haloMesh as Mesh).visible = !picked && look.halo > 0;
         const air = soars(e);
@@ -3207,7 +3212,8 @@ export class EntityRenderer {
     // A ring, not a square: a flat quad shows up in the ambient occlusion and ink passes as a pale rectangle.
     // It turns by its uniforms, so the mesh itself can follow the terrain too.
     const outer = r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
-    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(dialMaterial(core.color, r, outer)));
+    // A Dieux player's: the circle of runes of the building pose instead, in the same colour (rune-ring.ts).
+    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned((this.runes ? runeDialMaterial : dialMaterial)(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;
     dial.onBeforeRender = (renderer) => (DIAL_RATIO.value = renderer.getPixelRatio());
     dial.renderOrder = 2;
