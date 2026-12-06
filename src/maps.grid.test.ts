@@ -70,5 +70,5 @@ describe('map grids', () => {
     const now: Record<string, number> = {};
     for (const def of Object.values(MAPS)) for (const b of planets(def)) for (let p = 1; p <= Math.max(...def.players); p++) now[`${def.id}/${b}/${p}`] = gridHash(buildMap(def, p, b));
     expect(now).toEqual(FROZEN);
-  });
+  }, 120_000); // every map at every player count: past 30 s in the full suite since the Sanctuaire maps
 });
