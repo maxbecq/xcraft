@@ -2711,7 +2711,14 @@ function godAura(g: Object3D, template: Object3D): void {
     auraTexture.colorSpace = SRGBColorSpace;
   }
   const glow = (size: number, y: number, opacity: number) => {
-    const s = new Sprite(owned(new SpriteMaterial({ map: auraTexture, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending })));
+    const m = new SpriteMaterial({ map: auraTexture, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending });
+    // Its depth pushed back by `back`, so the body always stands in front of it: set just behind the head, the sprite
+    // faced the camera in front of the chest, and its cyan rim turned anything dark there green (Thor's dark chest
+    // plates, the user, 06/12). The game's camera is orthographic: a shift in view depth is a plain shift in clip z.
+    const back = (top! * 0.45).toFixed(2);
+    m.onBeforeCompile = (shader) => (shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `gl_Position.z -= projectionMatrix[2][2] * ${back} * gl_Position.w;\n#include <logdepthbuf_vertex>`));
+    m.customProgramCacheKey = () => `aura-back-${back}`;
+    const s = new Sprite(owned(m));
     s.scale.set(size, size, 1);
     s.position.set(0, y, -0.05 * top!);
     s.userData.noPick = true;
