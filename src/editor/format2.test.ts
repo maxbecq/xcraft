@@ -198,6 +198,22 @@ describe('export pour le jeu (format 3)', () => {
     }, 60_000);
   }
   it('les douze cartes du jeu passent toutes', () => expect(Object.keys(MAPS)).toHaveLength(12));
+  it('exporte un relief de 600 formes, pas de 601 (la borne du jeu, mapcheck)', () => {
+    // n raised tiles alone, each a rectangle of its own, in player 1's half, and their turned twins.
+    const relief = (n: number) => {
+      const f = blankMap(96);
+      const rows = f.tiles.map((r) => [...r]);
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [2 * (i % 48), 2 * Math.floor(i / 48)];
+        rows[y][x] = rows[95 - y][95 - x] = '1';
+      }
+      return { ...f, tiles: rows.map((r) => r.join('')) };
+    };
+    const ok = exported(relief(600)).map;
+    expect(ok.terrain).toHaveLength(600);
+    expect(typeof checkMap(ok)).toBe('object');
+    expect(() => toGameFile(relief(601))).toThrow(/Relief trop morcelé pour le jeu : 601 formes \(600 au plus\)/);
+  });
 });
 
 describe('format 2 : équipes', () => {

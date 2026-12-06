@@ -111,7 +111,7 @@ Le bouton « Importer une carte », sous les cartes de l'écran « Nouvelle part
 | `size` | entier de 32 à 160 |
 | `players` | 1 à 7 nombres de joueurs, de 2 à 8, sans doublon |
 | `biome` | une planète connue (voir plus haut) |
-| `terrain` | 300 formes au plus ; un `polygon` ou une rue, 256 points au plus ; chaque forme fait exactement une chose (`level` de 0 à 2, `chasm` ou `fill`) |
+| `terrain` | 600 formes au plus ; un `polygon` ou une rue, 256 points au plus ; chaque forme fait exactement une chose (`level` de 0 à 2, `chasm` ou `fill`). Pour que la carte ne soit pas plus longue à construire qu'avec les 300 formes d'avant : 76 800 au plus en comptant 1 par forme et 1 par point de polygone ; 300 octogones `ragged` au plus, et au plus 45 000 pour leur nombre × les points calmes (`calm`, sinon 2 par rampe) |
 | `bases` | 1 à 16 bases, dont 1 à 4 de départ ; 32 minerais et 4 puits au plus par base |
 | Coordonnées | toutes sur la carte : une tuile de 0 à `size - 1`, un QG de 0 à `size - 5`, un puits de 0 à `size - 3` ; les points (polygones, centres, rues) de 0 à `size` |
 

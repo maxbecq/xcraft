@@ -34,9 +34,17 @@ const MAX_SIZE = 160;
 /** 600 (300 until 2026-12-07): the Grand Sanctuaire through the editor, its relief in 557 rectangles, with room left. */
 const MAX_SHAPES = 600;
 const MAX_POINTS = 256;
-/** Polygon points in all, the bound of the 300 shapes there were: building the map tests each tile against each point,
- * so the slowest map to build (polygons over the whole map, 8 s in node) stays as slow as it was, no slower. */
-const MAX_ALL_POINTS = 300 * MAX_POINTS;
+/**
+ * What building the map costs, bounded where the 300 shapes there were bounded it (Fable, 2026-12-07), so 600 shapes
+ * build no slower than the slowest map of then: each tile is tested against each polygon point and each other shape
+ * (a polygon counts its points, any other shape 1: 300 polygons of 256 points, 80 s in node for a 160 × 160 zigzag);
+ * a ragged octagon tests each tile against each calm point too (the file's, else 2 a ramp: maps.ts buildMap), at most
+ * 150 × 300 of them then (5 s; 300 × 150 now, 6 s: each octagon's own sums count too). A lower cost bound would
+ * cut the slowest build in proportion (half of it: 40 s).
+ */
+const MAX_TERRAIN_COST = 300 * MAX_POINTS;
+const MAX_RAGGED = 300;
+const MAX_RAGGED_CALM = 150 * 300;
 const MAX_BASES = 16;
 const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
@@ -281,7 +289,7 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
       symmetry: v.symmetry as MapFile['symmetry'],
       biome: v.biome as string,
       ...(v.calm === undefined ? {} : { calm: list(v.calm, MAX_CALM, '« calm »').map((p, i) => point(p, size, `« calm » ${i + 1}`)) }),
-      terrain: allPoints(list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i))),
+      terrain: bounded(list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)), (v.calm as unknown[] | undefined)?.length),
       ...(v.streets === undefined ? {} : { streets: list(v.streets, MAX_STREETS, '« streets »').map((s, i) => street(s, size, i)) }),
       bases,
       ...(seats ? { seats } : {}),
@@ -295,10 +303,14 @@ export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | str
   }
 }
 
-/** The shapes, if their polygons have MAX_ALL_POINTS points or fewer in all. */
-function allPoints<T>(shapes: T[]): T[] {
-  const n = shapes.reduce((k, s) => k + ((s as { points?: unknown[] }).points?.length ?? 0), 0);
-  if (n > MAX_ALL_POINTS) refuse(`« terrain » : ${n} points de polygones en tout (${MAX_ALL_POINTS} au plus).`);
+/** The shapes, if the map they make costs no more to build than it could with 300 (MAX_TERRAIN_COST, MAX_RAGGED_CALM). */
+function bounded(shapes: Shape[], calm: number | undefined): Shape[] {
+  const cost = shapes.reduce((k, s) => k + (s.shape === 'polygon' ? s.points.length : 1), 0);
+  if (cost > MAX_TERRAIN_COST) refuse(`« terrain » trop lourd à construire : ${cost} (un par forme, un par point de polygone ; ${MAX_TERRAIN_COST} au plus).`);
+  const ragged = shapes.filter((s) => s.shape === 'octagon' && s.ragged !== undefined).length;
+  if (ragged > MAX_RAGGED) refuse(`« terrain » : ${ragged} octogones « ragged » (${MAX_RAGGED} au plus).`);
+  const still = calm ?? 2 * shapes.filter((s) => s.shape === 'ramp').length;
+  if (ragged * still > MAX_RAGGED_CALM) refuse(`« terrain » : ${ragged} octogones « ragged » × ${still} points calmes (« calm », sinon 2 par rampe), ${MAX_RAGGED_CALM} au plus.`);
   return shapes;
 }
 
