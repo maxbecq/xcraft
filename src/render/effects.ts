@@ -1698,17 +1698,18 @@ export class Effects {
       // glints rising off it.
       // A Prêtresse's heal (the user 06/12: « plus discret et magique : grains lumineux, tournant autour de la tête
       // avec traînées »): nothing thrown; grains of light turning round the head of the one she mends (godSpells).
-      // Dissipation (the user 06/12, on run 2: « il faudrait que la prêtresse tende le bras et fasse partir des petites
-      // étincelles courtes en direction de l'unité pour lancer le sort »): her arm out (render/units.ts), a few
-      // short sparks from her hand to the target; its whirl says the rest.
+      // Dissipation (the user 06/12, on run 3: « là ça ressemble à des tirs. Ça doit juste être une petite gerbe
+      // d'étincelles au bout de sa main, qui montre qu'elle a lancé un sort… Juste aller dans sa direction »): her arm
+      // out (render/units.ts), a small spray of sparks at her hand, thrown the target's way and out within a hand's
+      // reach; nothing flies to the target, its whirl says the rest.
       if (world?.casts.some((c) => c.kind === 'dissipation' && c.x === s.x2 && c.y === s.y2)) {
         const caster = [...world.entities.values()].find((e) => e.type === 'pretresse' && e.x === s.x1 && e.y === s.y1);
         if (caster) CASTING.set(caster.id, 0.8);
-        for (let i = 0; i < 8; i++)
-          this.later.push({ t: 0.12 + i * 0.045, fn: () => {
-            const hand = (caster && this.hand(caster.id, 0.72, 0, 0.45, caster.radius / FP)) ?? from;
-            this.streaks.spawn(i % 2 ? 0xbfe0ff : 0xffffff, hand.clone().add(rnd(0.06)), to.clone().add(rnd(0.3)), 0.2, 0.04, 0.3, 0.045, 1);
-          } });
+        this.later.push({ t: 0.15, fn: () => {
+          const hand = (caster && this.hand(caster.id, 0.72, 0, 0.45, caster.radius / FP)) ?? from;
+          const aim = to.clone().sub(hand).setY(0).normalize();
+          for (let i = 0; i < 22; i++) this.spawn(this.tex.glow, i % 3 ? 0xbfe0ff : 0xffffff, hand.clone().add(rnd(0.03)), aim.clone().multiplyScalar(1.2 + Math.random() * 1.8).add(rnd(0.7)), 0.18 + Math.random() * 0.2, 0.1, 0.015, 1, 2, true);
+        } });
         return;
       }
       if (world) {
