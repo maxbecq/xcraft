@@ -42,6 +42,8 @@ export type Order = (
 ) & { oid?: number };
 
 /** Flying units go straight over cliffs and buildings. */
+/** Held by an Impulsion magnétique alone (équilibreur 05/12): it takes orders, for once it is free. */
+export const jolted = (e: Entity, tick: number): boolean => e.held > 0 && tick + e.held <= e.jolt;
 export const flies = (e: Entity): boolean => !!(e.def as UnitDef).flying || e.airborne;
 /** Moves over cliffs, water and buildings: the flyers, and the units that hover but are hit as ground units. */
 export const soars = (e: Entity): boolean => flies(e) || !!(e.def as UnitDef).hover;
@@ -175,6 +177,9 @@ export interface Entity {
   abilityCd: number;
   /** Ticks left during which the unit can neither act nor take orders (Rappel). */
   held: number;
+  /** The tick an Impulsion magnétique's hold ends (équilibreur 05/12): held by nothing longer, it takes orders
+   * meanwhile and carries them out once free (jolted). */
+  jolt: number;
   /** Holding position: fights only within reach, does not move to chase. Any move, attack or stop ends it. */
   stand: boolean;
   /** Last entity that hit it (lets the AI tell an invisible attacker from a distant one). */
@@ -484,7 +489,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     if (size) {
       e.tx = tileOf(x);
@@ -646,7 +651,7 @@ export class World {
     for (const e of this.entities.values()) {
       if (e.owner < 0 || !('sight' in e.def)) continue;
       // Équilibreur 01/12: a socle with a Canon X-04 sees as far as it shoots.
-      const r = e.def.kind === 'building' && e.buildLeft > 0 ? 3 : e.blind > 0 ? 1 : e.airborne && e.type === 'pegase' ? BALANCE.rules.upgrades.pegaseAir.sight : (e.kit === 'canonx04' && e.def.kind === 'unit' ? this.ownWeapon(e)!.range : e.def.sight) + (e.type === 'espion' && this.level(e.owner, 'omniscience') ? BALANCE.rules.upgrades.omniscience : 0) + (e.type === 'zespion' && this.level(e.owner, 'megaespion') ? BALANCE.rules.z.megaEspion.sight : 0);
+      const r = e.def.kind === 'building' && e.buildLeft > 0 ? 3 : e.blind > 0 ? 1 : e.airborne && e.type === 'pegase' ? BALANCE.rules.upgrades.pegaseAir.sight : (e.kit === 'canonx04' && e.def.kind === 'unit' ? this.ownWeapon(e)!.range : (e.tier > 1 && (e.def as UnitDef).tiers?.[e.tier - 2].sight) || e.def.sight) + (e.type === 'espion' && this.level(e.owner, 'omniscience') ? BALANCE.rules.upgrades.omniscience : 0) + (e.type === 'zespion' && this.level(e.owner, 'megaespion') ? BALANCE.rules.z.megaEspion.sight : 0);
       const tx = tileOf(e.x);
       const ty = tileOf(e.y);
       const high = soars(e);
@@ -1053,6 +1058,8 @@ export class World {
     // Caught under a new building (with or without orders): walk out first.
     if (!soars(e) && this.caught(e)) return this.evict(e);
     if (e.held > 0) return;
+    // Z Réparateur: mends round it whatever it does (équilibreur 05/12).
+    this.mendAround(e);
     // Célérité naine: a Nain leaps at the enemy it goes for.
     if (e.type === 'nain' && e.order?.kind === 'attack' && e.abilityCd === 0 && e.boost === 0 && this.level(e.owner, 'celerite')) {
       const C = BALANCE.rules.upgrades.celerite;

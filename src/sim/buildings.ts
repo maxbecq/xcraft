@@ -189,8 +189,9 @@ export function powered(this: World, player: number, x: number, y: number): bool
  */
 export function powerNetwork(this: World, player: number): Entity[] {
   const nodes = [...this.entities.values()].filter((b) => b.owner === player && (b.def as BuildingDef).power && b.buildLeft === 0 && b.hp > 0);
-  // Z (Z.doc): each Intelligence and Pod supérieur spreads its own creep, linked or not.
-  if (this.players[player]?.faction === 'z') return nodes;
+  // Z (Z.doc): each Intelligence and Pod supérieur spreads its own creep, linked or not; a Pod's add-on while its Pod
+  // stands (équilibreur 05/12, proposition: its creep goes with the Pod it belongs to).
+  if (this.players[player]?.faction === 'z') return nodes.filter((b) => !(b.def as BuildingDef).addon || (this.entities.get(b.host)?.hp ?? 0) > 0);
   const linked = nodes.filter((b) => (b.def as BuildingDef).dropoff);
   const rest = nodes.filter((b) => !(b.def as BuildingDef).dropoff);
   for (let i = 0; i < linked.length; i++) {
@@ -216,7 +217,10 @@ export function repairOnCreep(this: World): void {
           if (o.def.kind !== 'unit' || o.hp <= 0 || o.inside || (o.def as UnitDef).mechanical || dist(o.x, o.y, u.x, u.y) > toFp(ab.radius!)) continue;
           // Not again under another zone spell this second (équilibreur 03/12); it still cannot attack.
           if (this.zoneFree(o)) {
-            o.hp -= ab.damage!;
+            // The Isdaris infantry's shield is drained first (équilibreur 05/12).
+            const drained = this.players[o.owner]?.faction === 'isdaris' ? Math.min(o.shield, ab.damage!) : 0;
+            o.shield -= drained;
+            o.hp -= ab.damage! - drained;
             [o.lastHit, o.lastHitBy] = [this.tick, p.id];
           }
           o.frozen = Math.max(o.frozen, ticks(1) + 1);
@@ -322,15 +326,8 @@ export function operate(this: World, b: Entity): void {
       this.hit(b, t, attack);
     }
   }
-  // Z Tourelle with a Réparateur (équilibreur 22/11): mends the most hurt machine or building in its reach, once a second.
-  if (b.kit === 'reparateur' && b.cooldown === 0 && !(off && !off.shoots)) {
-    const p = this.patient(b);
-    if (p) {
-      p.hp = Math.min(p.maxHp, p.hp + this.healRate(b));
-      b.cooldown = ticks(1);
-      this.shots.push({ x1: b.x, y1: b.y, x2: p.x, y2: p.y, kind: 'heal' });
-    }
-  }
+  // Z Tourelle with a Réparateur: mends the most hurt machines and buildings in its reach (mendAround).
+  if (!(off && !off.shoots)) this.mendAround(b);
   // Each worker inside adds a quarter of the full rate: the Assimilateur's 3 drones on top of the 25 % it runs at alone
   // (notice), the Puits' 4 Esprits from nothing (balance designer 2026-11-22).
   // Quarters of work pile up tick by tick, so a crew coming in or out changes only the ticks after it.

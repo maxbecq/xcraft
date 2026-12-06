@@ -129,7 +129,8 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   // Z socles: the weapon chosen at the Plate-forme, or the machine gun, as strong as the socle's level.
   // Z Tourelle and Assimilateur: the weapon bought for them, or the Tourelle's machine gun, at their level.
   const level = (e.def as UnitDef | BuildingDef).weaponLevel;
-  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1);
+  // Its range grows with the socle's level (équilibreur 05/12); a tower, with no socle to improve, keeps the base range.
+  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1, e.def.kind === 'unit' ? level + e.tier - 1 : 1);
   if (level) return undefined;
   if (e.type === 'scarabee') return this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeAttack : undefined;
   const a = (e.def as UnitDef | BuildingDef).attack;
@@ -395,6 +396,33 @@ export function healReach(this: World, e: Entity): number {
   return toFp(range ? range[Math.min(range.length, kitLevel(e)) - 1] : ((e.def as UnitDef).healRange ?? 2));
 }
 
+/**
+ * Z Réparateur (équilibreur 05/12), on a socle or a Tourelle: once a second, 4 hp to each of the most hurt machines and
+ * finished buildings of its side within its reach, as many as its level (1 to 5), the target it was sent to first. On its
+ * own, whatever its order, and without following one that walks away. True when it mended something.
+ */
+export function mendAround(this: World, e: Entity): boolean {
+  if (e.kit !== 'reparateur' || e.cooldown > 0 || e.hp <= 0) return false;
+  const reach = this.healReach(e);
+  const sent = e.order?.kind === 'heal' ? e.order.target : 0;
+  const hurt: [Entity, number][] = [];
+  for (const t of this.entities.values()) {
+    if (t === e || t.owner !== e.owner || t.hp <= 0 || t.hp >= t.maxHp || t.inside) continue;
+    if (t.def.kind === 'building' ? t.buildLeft > 0 : t.def.kind !== 'unit' || !machineLike(t)) continue;
+    if (this.gap(e, t) > reach) continue;
+    hurt.push([t, t.id === sent ? -1 : t.hp / t.maxHp]);
+  }
+  if (!hurt.length) return false;
+  hurt.sort((a, b) => a[1] - b[1] || a[0].id - b[0].id);
+  const many = WEAPONS.reparateur.healTargets!;
+  for (const [t] of hurt.slice(0, many[Math.min(many.length, kitLevel(e)) - 1])) {
+    t.hp = Math.min(t.maxHp, t.hp + this.healRate(e));
+    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
+  }
+  e.cooldown = ticks(1);
+  return true;
+}
+
 /** Inside a Nuage de nanites (Z Accumulateur): a unit of a caster's team within its radius, the caster excepted. */
 export function coned(this: World, t: Entity): boolean {
   if (!this.cones) return false;
@@ -407,7 +435,8 @@ export function coned(this: World, t: Entity): boolean {
 export function acquire(this: World, e: Entity): void {
   const def = e.def as UnitDef;
   if (def.worker) return;
-  const patient = this.healRate(e) && !e.autoOff ? this.patient(e) : undefined;
+  // A Réparateur mends what comes into its reach by itself (mendAround) and goes after nothing (équilibreur 05/12).
+  const patient = this.healRate(e) && !e.autoOff && e.kit !== 'reparateur' ? this.patient(e) : undefined;
   if (patient) return this.setOrder(e, { kind: 'heal', target: patient.id });
   // Réanimation on its own (the balancer, 2026-11-22): a fresh body in reach rises.
   if (e.autoRaise && this.ready(e, 'reanimation')) {
@@ -431,6 +460,8 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
     // A god summoning or going up a level heals only what is within reach: it may not walk.
     if (this.gap(e, t) > this.healReach(e)) return this.busy(e) ? this.setOrder(e, null) : this.chase(e, t);
     e.goal = null;
+    // Sent to it, a Réparateur stands within reach; its beams mend (mendAround, this one first).
+    if (e.kit === 'reparateur') return;
     if (e.cooldown === 0 && this.mends(e)) {
       const pulse = this.healPulse(e);
       t.hp = Math.min(t.maxHp, t.hp + pulse);
@@ -442,7 +473,7 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
   }
   if (o.kind === 'attackMove') {
     // Heal on the way if needed, otherwise engage what comes into sight, then carry on.
-    if (this.healRate(e) && !e.autoOff && (this.tick + e.id) % 4 === 0) {
+    if (this.healRate(e) && !e.autoOff && e.kit !== 'reparateur' && (this.tick + e.id) % 4 === 0) {
       const p = this.patient(e);
       if (p) {
         if (this.gap(e, p) > this.healReach(e)) return this.chase(e, p);
@@ -660,8 +691,10 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   }
   // Armée des enfers (notice): a ghost vanishes once it has dealt its share of damage (or when its time is up).
   if (e.type === 'fantome' && (e.dealt += dealt) >= U.fantomeDamage) e.hp = 0;
-  // Z Jet sonique: every ground unit on the line from the shooter to its target is hit too, friend or foe (Z.doc).
+  // Z Jet sonique: every ground unit on the band from the shooter to its target is hit too, friend or foe (Z.doc); the
+  // band a.line wide (équilibreur 05/12: 1, +0.2 a socle level), a unit on it once its body overlaps it.
   if (a.line) {
+    const half = toFp(a.line / 2);
     const [lx, ly] = [t.x - e.x, t.y - e.y];
     const len2 = lx * lx + ly * ly || 1;
     for (const o of [...this.entities.values()]) {
@@ -669,7 +702,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
       const k = (o.x - e.x) * lx + (o.y - e.y) * ly;
       if (k <= 0 || k >= len2) continue;
       const cross = Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx);
-      if (cross * cross <= (o.radius + FP / 4) * (o.radius + FP / 4) * len2) this.hurt(o, this.aside(e, o, a), e.owner);
+      if (cross * cross <= (o.radius + half) * (o.radius + half) * len2) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Lance-flammes (équilibreur 22/11): a jet the length of its range from the shooter's edge, through the target and

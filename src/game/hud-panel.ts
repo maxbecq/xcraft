@@ -54,7 +54,8 @@ export function updatePanel(h: Hud): void {
   // The Machines' console: a socle's tier under its name, its health named, its weapon in a box of its own.
   const z = zConsole(h) && (e.def.kind === 'unit' || e.def.kind === 'building');
   const socle = z && !!(e.def as UnitDef).weapons;
-  if (socle && e.def.kind === 'unit') html += `<div class="sub">Socle T${e.tier}${e.evolving ? ' · évolution en cours' : ''}${e.seizedLeft ? ' · capturé' : ''}</div>`;
+  // The Barge too, a socle without a weapon (équilibreur 05/12).
+  if ((socle || (z && (e.def as UnitDef).tiers)) && e.def.kind === 'unit') html += `<div class="sub">Socle T${e.tier}${e.evolving ? ' · évolution en cours' : ''}${e.seizedLeft ? ' · capturé' : ''}</div>`;
   if (e.def.kind === 'resource') {
     html += `<div class="info">${Number.isFinite(e.amount) ? `${e.amount} restants` : 'Inépuisable'}</div>`;
   } else {
@@ -106,6 +107,8 @@ export function updatePanel(h: Hud): void {
   if (socle) {
     const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
     if (kits.length) html += `<div class="info">Kits : ${kits.join(', ')}</div>`;
+  } else if (!z && (e.def as UnitDef).tiers && !(e.def as UnitDef).weapons) {
+    html += `<div class="info">T${e.tier}${e.evolving ? ' (évolution en cours)' : ''}</div>`;
   } else if ((e.def as UnitDef).weapons) {
     const arm = e.kit ? WEAPONS[e.kit].name : e.def.kind === 'unit' || (e.def as BuildingDef).attack ? 'Mitrailleuse' : 'aucune';
     const kits = [[KIT.detection, 'Détection'], [KIT.invisibilite, 'Invisibilité'], [KIT.reparateur, 'Auto-réparateur'], [KIT.patte, 'Patte ultramécanique']].filter(([bit]) => e.support & (bit as number)).map(([, n]) => n);
@@ -168,8 +171,12 @@ function stats(h: Hud, e: Entity): string {
   const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
   // Archers composites (équilibreur 03/12): its +0.2 shown, as the range's +1.
   const composite = e.type === 'archer' && e.owner >= 0 && h.world.level(e.owner, 'archerscomposites') > 0 ? BALANCE.rules.upgrades.archersComposites.speed : 0;
-  if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}${composite ? ` <em>+${fmt(composite)}</em>` : ''}</span>`);
-  if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : e.def.sight}</span>`);
+  // A Z socle's tier (équilibreur 05/12: the Barge T2's +1 sight) and the Mega Espion's speed and sight shown.
+  const tier = e.tier > 1 ? (e.def as UnitDef).tiers?.[e.tier - 2] : undefined;
+  const mega = e.type === 'zespion' && e.owner >= 0 && h.world.level(e.owner, 'megaespion') > 0 ? BALANCE.rules.z.megaEspion : undefined;
+  const fast = composite || mega?.speed || 0;
+  if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? tier?.speed ?? (e.def as UnitDef).speed + genetic)}${fast ? ` <em>+${fmt(fast)}</em>` : ''}</span>`);
+  if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : (tier?.sight ?? e.def.sight)}${mega ? ` <em>+${mega.sight}</em>` : ''}</span>`);
   // Isdaris: the extensions built onto this building, its own.
   if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';

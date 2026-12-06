@@ -24,14 +24,19 @@ describe('Z', () => {
     expect(w.supply(0).max).toBe(10);
   });
 
-  it('a drone merges into the building it raises anywhere (no creep needed), which then assembles itself', () => {
+  it('a drone merges into the building it raises, a Pod on the creep only (équilibreur 05/12), which then assembles itself', () => {
     const w = createMatch(['z', 'humains']);
     w.players[0].minerals = 2000;
     const drone = of(w, 0, 'drone')[0];
     // Add-ons and morphs never come from a drone.
     w.step([{ player: 0, kind: 'build', ids: [drone.id], type: 'plateforme', tx: 30, ty: 30 }]);
     expect(drone.order).toBeNull();
-    w.step([{ player: 0, kind: 'build', ids: [drone.id], type: 'pod', tx: 30, ty: 30 }]);
+    // Off the creep: refused.
+    expect(w.canPlace('pod', 30, 30, 0)).toBe(false);
+    const [ic] = of(w, 0, 'intelligence');
+    const spot = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((dy) => [-8, -7, -6, 6, 7].map((dx) => [tileOf(ic.x) + dx, tileOf(ic.y) + dy - 4])).find(([x, y]) => w.canPlace('pod', x, y, 0))!;
+    expect(spot).toBeDefined();
+    w.step([{ player: 0, kind: 'build', ids: [drone.id], type: 'pod', tx: spot[0], ty: spot[1] }]);
     run(w, 15);
     const [pod] = of(w, 0, 'pod');
     expect(pod).toBeDefined();
@@ -400,7 +405,7 @@ describe('Z', () => {
     expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 11, 7, 4], range: 4, cooldown: 1 }); // machine gun N1
     expect(w.weapon(hexa)!.damage).toBe(15); // N2
     hexa.kit = 'roquettes';
-    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46], range: 5, cooldown: 2 }); // N2, range 5
+    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46], range: 4.4, cooldown: 2 }); // N2, range 4 + 10 % (équilibreur 05/12)
     quad.kit = 'laser';
     expect(w.weapon(quad)!.damage).toBe(20); // N1
   });
@@ -474,12 +479,12 @@ describe('Z Réparateur (notice: « véhicules et bâtiments »; équilibreur 22
     expect(w.patient(medic)).toBe(ic);
   });
 
-  it('heals by the level of its socle, 2 4 8 12 16 hp a second within 2 3 4 5 6 (équilibreur 26/11), for no energy of its own', () => {
+  it('heals 4 hp a second at every socle level, within 4 5 6 7 8 (équilibreur 05/12), for no energy of its own', () => {
     const w = createMatch(['z', 'humains']);
     const at = (type: string, x: number, tier = 1) => Object.assign(w.spawn(type, 0, x * FP, 60 * FP), { kit: 'reparateur', tier });
     const levels = [at('quadripode', 20), at('quadripode', 30, 2), at('hexapode', 40, 2), at('octopode', 50), at('octopode', 60, 2)];
-    expect(levels.map((m) => w.healRate(m))).toEqual([2, 4, 8, 12, 16]);
-    expect(levels.map((m) => w.healReach(m) / FP)).toEqual([2, 3, 4, 5, 6]);
+    expect(levels.map((m) => w.healRate(m))).toEqual([4, 4, 4, 4, 4]);
+    expect(levels.map((m) => w.healReach(m) / FP)).toEqual([4, 5, 6, 7, 8]);
     expect(w.manaOf(levels[0])).toBeUndefined();
   });
 
@@ -639,15 +644,16 @@ describe('Z Pod: 8 places for its add-ons, and the creep (équilibreur 22/11)', 
     expect((DEFS.podsup as BuildingDef).power).toBe(13);
   });
 
-  it('other Z buildings go only on the creep (not the Intelligence nor the Pod), the Assimilateur too', () => {
+  it('other Z buildings go only on the creep (not the Intelligence), the Pod too (équilibreur 05/12), the Assimilateur not', () => {
     const { w, pod } = setup();
-    // Open ground off any creep: the Pod goes there, a Centre d'armement not.
+    // Open ground off any creep: neither a Pod nor a Centre d'armement goes there.
     let open: [number, number] = [0, 0];
     for (let i = 0; i < 400 && !open[0]; i++) {
       const [x, y] = [60 + (i % 20), 60 + Math.floor(i / 20)];
-      if (w.canPlace('armement', x, y) && w.canPlace('pod', x, y, 0)) open = [x, y];
+      if (w.canPlace('armement', x, y) && w.canPlace('pod', x, y)) open = [x, y];
     }
     expect(open[0]).toBeGreaterThan(0);
+    expect(w.canPlace('pod', ...open, 0)).toBe(false);
     expect(w.canPlace('armement', ...open, 0)).toBe(false);
     expect(w.misplaced(DEFS.armement as BuildingDef, ...open, 0)).toBe('Hors du creep.');
     const [ic] = of(w, 0, 'intelligence');
@@ -821,13 +827,13 @@ describe('Z, revue du 23/11', () => {
     expect(w.coned(foe)).toBe(false);
   });
 
-  it('a Tourelle réparatrice reaches from its edge: a machine 4.2 from its middle, under 3 from its edge, is mended', () => {
+  it('a Tourelle réparatrice reaches from its edge: a machine 4.2 from its middle, under 5 from its edge, is mended', () => {
     const w = createMatch(['z', 'humains']);
     const t = w.spawn('tourelle', 0, 60 * FP, 60 * FP);
     t.host = w.spawn('pod', 0, 58 * FP, 60 * FP).id;
     t.kit = 'reparateur';
     const near = w.spawn('hexapode', 0, t.x + 4.2 * FP, t.y);
-    const far = w.spawn('hexapode', 0, t.x + 6 * FP, t.y);
+    const far = w.spawn('hexapode', 0, t.x + 7.2 * FP, t.y);
     expect(w.gap(t, near)).toBeLessThanOrEqual(w.healReach(t));
     near.hp = far.hp = 100;
     run(w, 3);

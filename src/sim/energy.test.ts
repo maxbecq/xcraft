@@ -50,23 +50,23 @@ describe('energy of the casters', () => {
     expect(w.ready(v, 'renvoi')).toBe(true);
   });
 
-  it("a Z socle's Accumulateur holds 100 to 250 by the socle's level (Z.doc); the Réparateur needs no energy (équilibreur 22/11)", () => {
+  it("a Z socle's Accumulateur holds 75 to 275 by the socle's level (équilibreur 05/12); the Réparateur needs no energy (équilibreur 22/11)", () => {
     const w = new World(createMap());
     const quad = w.spawn('quadripode', 0, ...at(40, 60));
     quad.kit = 'accumulateur';
     const hexa = w.spawn('hexapode', 0, ...at(44, 60));
     hexa.kit = 'accumulateur';
-    expect(w.manaOf(quad)![0]).toBe(100);
-    expect(w.manaOf(hexa)![0]).toBe(150);
+    expect(w.manaOf(quad)![0]).toBe(75);
+    expect(w.manaOf(hexa)![0]).toBe(125);
     const medic = w.spawn('quadripode', 0, ...at(50, 60));
     medic.kit = 'reparateur';
     expect(w.manaOf(medic)).toBeUndefined();
     const hurt = w.spawn('hexapode', 0, ...at(51, 60));
     hurt.hp = 100;
     run(w, 10);
-    // 2 a second on a level 1 socle, all the time.
-    expect(hurt.hp).toBeGreaterThanOrEqual(100 + 18);
-    expect(hurt.hp).toBeLessThanOrEqual(100 + 22);
+    // 4 a second on a level 1 socle, all the time (équilibreur 05/12).
+    expect(hurt.hp).toBeGreaterThanOrEqual(100 + 36);
+    expect(hurt.hp).toBeLessThanOrEqual(100 + 44);
   });
 });
 

@@ -607,7 +607,10 @@ export class PowerNet {
           // Sampled as far as the next vertex, so a face spanning a cliff edge counts as steep at both ends.
           const slope = Math.max(...[[0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]].map(([dx, dz]) => Math.abs(heightAt(this.map, x + dx, z + dz) - heightAt(this.map, x, z)) / 0.55));
           const flat = 1 - Math.min(1, Math.max(0, (slope - 0.5) / 0.4));
-          rim[i] = Math.min(1, Math.max(0, (1 - d + ragged) / 0.35)) * flat;
+          // Not over the void or off the map either (équilibreur 05/12): only where it could lie on ground.
+          const [tx, tz] = [Math.floor(x), Math.floor(z)];
+          const ground = tx >= 0 && tz >= 0 && tx < this.map.width && tz < this.map.height && !this.map.chasm?.[tz * this.map.width + tx] ? 1 : 0;
+          rim[i] = Math.min(1, Math.max(0, (1 - d + ragged) / 0.35)) * flat * ground;
           dist[i] = d * r;
         }
         geo.setAttribute('aRim', new BufferAttribute(rim, 1));
