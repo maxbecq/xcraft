@@ -546,9 +546,8 @@ export class Input {
     if (into) return this.orderAt(ground.x, ground.z, into);
     // Our site left half built, tapped with a worker selected: it goes back to finish it (as a right click does).
     if (target && target.owner === this.player && target.buildLeft > 0 && ground && this.own().some((e) => (e.def as UnitDef).worker)) {
+      // Back on the site, still selected (équilibreur 05/12: the builder stays selected after its order).
       this.orderAt(ground.x, ground.z, target);
-      // Back on the site: out of the selection, as after a build order.
-      for (const e of this.own()) if ((e.def as UnitDef).worker) this.selected.delete(e.id);
       return;
     }
     // A tap on one of ours counts as a click for the interface that follows them (hud-alt.ts: its panel back).

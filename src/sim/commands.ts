@@ -1,7 +1,7 @@
 /** Players' commands into orders: what World.step applies first each tick. */
 import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
-import { onMap } from './abilities';
+import { onMap, recharge } from './abilities';
 import { healable, hits } from './combat';
 import { commandOk } from './validate';
 import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
@@ -384,12 +384,24 @@ export function apply(this: World, c: Command): void {
         return;
       }
       // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
-      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation') {
-        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : 'reanimation';
+      // The Belluaire's Attraper une proie too (équilibreur 05/12).
+      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autofilet') {
+        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : 'reanimation';
+        const flag = c.name === 'autopeauderoc' ? 'autoSkin' : c.name === 'autofilet' ? 'autoNet' : 'autoRaise';
         const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes(spell));
         // All on if any is off, else all off (the button shows one state for the group).
-        const on = c.name === 'autopeauderoc' ? able.some((e) => !e.autoSkin) : able.some((e) => !e.autoRaise);
-        for (const e of able) if (c.name === 'autopeauderoc') e.autoSkin = on; else e.autoRaise = on;
+        const on = able.some((e) => !e[flag]);
+        for (const e of able) e[flag] = on;
+        // The Soigneur (équilibreur 05/12): one of its two spells on its own at most; Peau de roc on, its Soin off.
+        if (on && c.name === 'autopeauderoc') for (const e of able) if (abilitiesOf(e.def as UnitDef).includes('autosoin')) this.cast(e, 'autosoin', false);
+        return;
+      }
+      // The Soin on its own, on or off for the whole group as one button (each switched by itself, a mixed group was
+      // left mixed); on, the Peau de roc goes back to being cast by hand (équilibreur 05/12: not both on their own).
+      if (c.name === 'autosoin') {
+        const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes('autosoin'));
+        const on = able.some((e) => e.autoOff);
+        for (const e of able) this.cast(e, 'autosoin', on);
         return;
       }
       // Replays recorded before the Walkyrie had her own Camouflage: hers under the old name.
@@ -465,7 +477,7 @@ export function apply(this: World, c: Command): void {
         if (!at || at.buildLeft > 0 || (at.def as BuildingDef).faction !== 'isdaris') return void this.say(c.player, 'Visez un bâtiment isdaris achevé.');
         if (!this.powered(c.player, at.x, at.y)) return void this.say(c.player, 'Hors de la zone de construction.');
         at.phased = ticks(ab.duration);
-        b.plasmaCd = ticks(ab.cooldown);
+        b.plasmaCd = recharge('bouclierplasma', ab);
         this.casts.push({ kind: c.name, x: at.x, y: at.y });
         return;
       }
@@ -528,8 +540,8 @@ export function apply(this: World, c: Command): void {
       }
       this.casts.push({ kind: kind === 'canonorbital' ? 'canonorbitalvise' : kind, x: ax, y: ay });
       this.players[c.player].energy -= ab.energy!;
-      if (b.type === 'trone') b.spellCd[kind] = this.tick + ticks(ab.cooldown);
-      else b.abilityCd = ticks(ab.cooldown);
+      if (b.type === 'trone') b.spellCd[kind] = this.tick + recharge(kind, ab);
+      else b.abilityCd = recharge(kind, ab);
       return;
     }
   }

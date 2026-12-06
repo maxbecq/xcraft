@@ -1,11 +1,24 @@
 /** Abilities: casts, aimed casts, Rappel, walls, take-off, transmutations, and the zones they leave. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
+import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
 import { flies, soars, type Entity, type World } from './world';
-import { healable } from './combat';
+import { clsOf, healable, netted } from './combat';
+
+/**
+ * An ability's cooldown, in ticks. One that costs no energy (neither the caster's nor the player's) starts it only once
+ * its effect is over (équilibreur 05/12, every side): its duration first. Not the Forme de statue (a switch, its effect
+ * lasting until switched back) nor the Mine alchimique (its duration is the fuse of what it drops).
+ */
+export function recharge(name: string, ab: AbilityDef): number {
+  const free = ab.mana === undefined && !ab.energy && name !== 'statue' && name !== 'minealchimique';
+  return ticks(ab.cooldown) + (free && ab.duration > 0 ? ticks(ab.duration) : 0);
+}
+
+/** What the Allosaure's Festin may devour (équilibreur 05/12): a light infantry unit (I) of 1 supply, on the ground. */
+export const edible = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !flies(t) && t.invuln === 0 && t.phased === 0 && clsOf(t) === 'BL' && (t.def as UnitDef).supply === 1;
 
 /** Rappel: holds the army units around (x, y) for the channel; false if there are none. */
 /** What a map forbids this player (MapFile.seats forbid): an ability does not make it either. */
@@ -72,14 +85,15 @@ const FORMS: Record<string, string> = { formefeu: 'elementaire', formeeau: 'elem
 
 /** Uses the unit's active ability if it is ready. */
 /** Uses an ability on the spot (by default the unit's first one); aimed ones go through castAt. */
-export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability): void {
+export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, on?: boolean): void {
   const def = e.def as UnitDef;
   const ab = name && spell(name, e.lvl);
   // Gone since the order (a caster merged into a Golem by another's Fusion earlier in the same command): no cast.
   if (this.entities.get(e.id) !== e) return;
   if (name === 'autosoin') {
-    // Off: the healing under way stops too, else it goes on paying mana for a patient picked before.
-    e.autoOff = !e.autoOff;
+    // Off: the healing under way stops too, else it goes on paying mana for a patient picked before. `on` given: set.
+    e.autoOff = on === undefined ? !e.autoOff : !on;
+    if (!e.autoOff) e.autoSkin = false;
     if (e.autoOff && e.order?.kind === 'heal') this.setOrder(e, null);
     return;
   }
@@ -231,7 +245,7 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
     e.boost = ticks(ab.duration);
     e.speed = speedPerTick(def.speed * (def.ability === 'charge' ? 2 : 1.5));
   }
-  if (!this.spendMana(e, name!)) e.abilityCd = ticks(ab.cooldown);
+  if (!this.spendMana(e, name!)) e.abilityCd = recharge(name!, ab);
   this.casts.push({ kind: name!, x: e.x, y: e.y });
 }
 
@@ -301,7 +315,14 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.transmute(e, 'casernevolante', tx, ty);
     return true;
   }
-  if (name === 'chocmental') {
+  if (name === 'filet') {
+    // Attraper une proie (équilibreur 05/12): the enemy under the spot, if it may be netted, held fast 5 s.
+    const t = [...this.entities.values()].filter((t) => this.hostile(t.owner, e.owner) && netted(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    if (!t) return false;
+    this.setOrder(t, null);
+    t.held = ticks(ab.duration);
+    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
+  } else if (name === 'chocmental') {
     const t = near((t) => this.hostile(t.owner, e.owner))[0];
     if (!t) return false;
     t.held = Math.max(t.held, ticks(ab.duration));
@@ -402,6 +423,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     } else {
       // What helps an enemy; summoned ones and a Sphère de renvoi take a heavy blow.
       const summoned = t.ttl > 0 || t.reflect > 0;
+      // Its own Camouflage cut short: the cooldown runs from now, not from the end it would have had.
+      if (t.camo > 0 && abilitiesOf(t.def as UnitDef).some((n) => n === 'camouflage' || n === 'camouflagewalkyrie') && t.abilityCd > t.camo) t.abilityCd -= t.camo;
       t.camo = 0;
       t.war = 0;
       t.skin = 0;
@@ -468,10 +491,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // too (the balancer, 2026-11-22), for its duration; clouds add up.
     this.clouds.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, hits: ab.duration, next: this.tick });
   } else if (name === 'gazeuphorisants') {
-    // Allies of the zone (living ones) walk and strike faster for a while.
-    const allies = near((t) => t.owner === e.owner && !(t.def as UnitDef).mechanical);
+    // The infantry of the zone (I and IL), allies and enemies alike (équilibreur 05/12), walk and strike faster a while.
+    const allies = near((t) => clsOf(t) === 'BL' || clsOf(t) === 'BA');
     if (!allies.length) return false;
-    // At the price of a tenth of their full health, never the last hit point (équilibreur 23/11).
+    // At the price of a fifth of their full health (équilibreur 05/12), never the last hit point (équilibreur 23/11).
     for (const t of allies) {
       this.setPace(t, ticks(ab.duration), 100 + ab.damage!, idiv(10000, 100 + ab.damage!));
       t.hp = Math.max(Math.min(t.hp, 1), t.hp - idiv(t.maxHp * ab.drain!, 100));
@@ -494,12 +517,20 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     t.skin = ticks(ab.duration);
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
   } else if (name === 'festin') {
-    // Allosaure: devours the fresh organic body nearest the spot, ally or enemy: +75 HP, then a moment still.
-    const c = this.corpses.filter((c) => dist(c.x, c.y, x, y) <= toFp(ab.radius!)).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.tick - b.tick)[0];
-    if (!c || e.hp >= e.maxHp) return false;
-    this.corpses.splice(this.corpses.indexOf(c), 1);
-    e.hp = Math.min(e.maxHp, e.hp + ab.damage!);
+    // Allosaure (équilibreur 05/12): devours the unit under the spot, ally or enemy, if light infantry (I) of 1 supply:
+    // dead at once; the Allosaure gains a third of its hit points, waits half of them in seconds before the next (once
+    // still no more: 1.5 s after the meal).
+    const t = [...this.entities.values()].filter((t) => t !== e && edible(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    if (!t) return false;
+    const hp = (t.def as UnitDef).hp;
+    t.lastHitBy = e.owner;
+    t.shield = 0;
+    t.hp = 0;
+    e.hp = Math.min(e.maxHp, e.hp + idiv(hp, 3));
     e.held = Math.max(e.held, ticks(ab.duration));
+    e.abilityCd = ticks(ab.duration) + ticks(hp / 2);
+    this.casts.push({ kind: name, x: t.x, y: t.y });
+    return true;
   } else if (name === 'reanimation') {
     if (banned(this, e.owner, 'cadavre')) return this.say(e.owner, 'Interdit sur cette carte.');
     const i = this.corpses.findIndex((c) => dist(c.x, c.y, x, y) <= toFp(ab.radius!));
@@ -508,15 +539,18 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const u = this.spawn('cadavre', e.owner, c.x, c.y);
     u.ttl = ticks(ab.duration);
   } else if (name === 'napalm') {
-    const t = near((t) => !!(t.def as UnitDef).mechanical)[0];
+    // Équilibreur 05/12: on a machine (M) or a heavy machine (MM) only, 75 hp off an enemy, 75 back to an ally.
+    const t = near((t) => clsOf(t) === 'M' || clsOf(t) === 'MM')[0];
     if (!t) return false;
     if (this.hostile(t.owner, e.owner)) {
-      this.hit(e, t, { damage: ab.damage!, range: 6, cooldown: 0 });
+      this.hurt(t, ab.damage!, e.owner);
+      this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
       t.held = Math.max(t.held, ticks(ab.duration));
-    } else t.hp = Math.min(t.maxHp, t.hp + ab.damage!); // as many hp as it would burn (2010 sheet, mod)
+    } else t.hp = Math.min(t.maxHp, t.hp + ab.damage!);
   }
   // Téléportation rapide: the teleport comes back twice as fast.
-  if (!this.spendMana(e, name)) e.abilityCd = name === 'teleport' && this.level(e.owner, 'teleportrapide') ? idiv(ticks(ab.cooldown) * (100 - BALANCE.rules.upgrades.teleportrapide), 100) : ticks(ab.cooldown);
+  if (name === 'filet') e.spellCd.filet = this.tick + recharge(name, ab);
+  else if (!this.spendMana(e, name)) e.abilityCd = name === 'teleport' && this.level(e.owner, 'teleportrapide') ? idiv(ticks(ab.cooldown) * (100 - BALANCE.rules.upgrades.teleportrapide), 100) : recharge(name, ab);
   this.casts.push({ kind: name, x, y });
   return true;
 }
@@ -884,7 +918,10 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
 export function ready(this: World, e: Entity, name: string): boolean {
   const ab = spell(name, e.lvl);
   if (ab.mana !== undefined && this.manaOf(e)) return e.abilityCd === 0 && (e.spellCd[name] ?? 0) <= this.tick && e.mana >= toFp(ab.mana);
-  return e.abilityCd === 0 || !ab.cooldown;
+  // Attraper une proie keeps its own cooldown, apart from the Camouflage (revue 06/12).
+  if (name === 'filet') return (e.spellCd.filet ?? 0) <= this.tick;
+  // The Festin has no fixed cooldown: what it ate sets it.
+  return e.abilityCd === 0 || (!ab.cooldown && name !== 'festin');
 }
 
 /** A spell cast from the caster's own energy: paid, one second before the next (fiches), and its own cooldown. */

@@ -137,8 +137,8 @@ describe('the balancer, Humains', () => {
     expect(w.boards(tank, d) && w.load(d, tank) <= w.room(d)).toBe(true);
     expect(w.boards(w.spawn('serf', 0, d.x, d.y), d)).toBe(true);
     const b = (DEFS.bourdon as UnitDef).attack!;
-    expect([b.range, b.ground]).toEqual([6, false]); // range 6 since 01/12
-    expect((DEFS.bourdon as UnitDef).detector).toBeGreaterThan(0);
+    expect([b.range, b.ground]).toEqual([7, false]); // range 7 since 05/12
+    expect((DEFS.bourdon as UnitDef).detector).toBeUndefined(); // with the Lunettes alchimistiques only (05/12)
   });
 
   it('the Char Pégase in the air: sight 10, speed 2.4, a shot every 2.3 s (flyers only); no more mines', () => {

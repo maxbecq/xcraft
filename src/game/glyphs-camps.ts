@@ -11,6 +11,10 @@ export const HUMAINS_GLYPHS: Record<string, string> = {
   // Passive icons: a ring round a raised sword (the Échevins' presence), cogs (Planification), an eye (detector).
   presenceechevins: 'M12 3v13M9 13h6M12 16v5M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0',
   planificationindustrielle: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+  // Lunettes alchimistiques: two round lenses on a bridge.
+  lunettes: 'M3 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M14 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M10 12h4M3 12L1 9M21 12l2-3',
+  // Attraper une proie: a net thrown, its mesh and weights.
+  filet: 'M4 4l16 16M20 4L4 20M4 12h16M12 4v16M4 4h16v16H4z',
   detecteurtour: 'M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   autosoin: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
   coupcirculaire: 'M19 8a8 8 0 1 1-2.5-3M19 2v6h-6M12 8v8M10 10h4',

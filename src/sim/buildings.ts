@@ -433,7 +433,7 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);
-      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride', 'coupuissant'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
+      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride', 'coupuissant', 'charlourd'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
       return;
     }
     this.deliver(b, type, kit);
@@ -476,13 +476,22 @@ export function shelter(this: World, e: Entity): void {
   e.y = e.py = b.y;
   const a = this.weapon(e);
   // Drones in the Refuge only shelter.
-  if (e.cooldown > 0 || !a || flies(b) || (e.def as UnitDef).worker) return;
-  const range = toFp(a.range + 1 + this.rangeBonus(e)) + (b.def.kind === 'building' ? b.def.size : 1) * FP / 2;
+  if (e.cooldown > 0 || !a || a.escort || flies(b) || (e.def as UnitDef).worker) return;
+  // A Fortin's soldiers shoot one tile farther (mod; équilibreur 05/12), a Scarabée's not.
+  const range = toFp(a.range + (b.def.kind === 'building' ? 1 : 0) + this.rangeBonus(e)) + (b.def.kind === 'building' ? b.def.size : 1) * FP / 2;
   const t = this.enemyNear(b, range, false, a);
   if (!t) return;
   e.cooldown = ticks(a.cooldown);
   // The passenger itself (it stands on its shelter): what comes back at it (Sphère de renvoi) hurts it, not a copy.
   this.hit(e, t, a);
+  // Each passenger's shot leaves from its own corner of the shelter, a quarter of its width off the middle (équilibreur
+  // 05/12: four passengers, four shots, not one on another). Drawn only: the passenger itself stays at the middle.
+  const shot = this.shots.at(-1);
+  if (shot && shot.x1 === b.x && shot.y1 === b.y) {
+    const off = idiv(b.def.kind === 'building' ? (b.def as BuildingDef).size * FP : b.radius * 2, 4);
+    shot.x1 += e.id % 2 ? off : -off;
+    shot.y1 += (e.id >> 1) % 2 ? off : -off;
+  }
 }
 
 /** The tile of a point; right on an edge (an even-sized building's middle), the one on the map's middle side. */

@@ -41,7 +41,7 @@ describe('équilibreur 28/11, Isdaris', () => {
     run(w, 20);
     w.step([{ player: 0, kind: 'ability', ids: [trone.id], name: 'murenergie', ...at }]);
     expect(w.walls).toHaveLength(0);
-    run(w, 130);
+    run(w, 145); // équilibreur 05/12: the 150 s from the end of the wall's 15
     w.step([{ player: 0, kind: 'ability', ids: [trone.id], name: 'murenergie', ...at }]);
     expect(w.walls).toHaveLength(1);
     expect(w.players[0].energy).toBe(500);

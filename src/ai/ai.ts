@@ -4,6 +4,7 @@ import { FP, dist, ticks, toFp } from '../sim/fixed';
 import { expansions, startSite } from '../sim/setup';
 import { adapt, armyOf, confidence, COUNTER_MIN, DOCTRINE, EXPAND_MINUTE, ON_BY_DEFAULT, type Doctrine, fitSeen, hash, LEGACY, type Family, pickStrategy, remember, type Seen, STRATEGIES, type Strategy, USUAL_GODS } from './strategy';
 import { type Command, type Entity, type World, REPAIR, cdOf, flies } from '../sim/world';
+import { edible } from '../sim/abilities';
 
 /** How the AI plays; numbers are counts unless noted. */
 export interface Plan {
@@ -2103,7 +2104,7 @@ export class AI {
     // Rappel again).
     const holder = (name: string) => buildings.find((b) => (b.def as BuildingDef).ability === name && b.buildLeft === 0 && b.abilityCd === 0);
     let caster = holder('observation');
-    if (caster && w.level(this.player, 'observation') && p.energy >= ABILITIES.observation.energy!) {
+    if (caster && w.hasExt(this.player, 'observation', caster) && p.energy >= ABILITIES.observation.energy!) {
       // Observation céleste only where an undetected invisible unit just hit us from close by, not on far shooters.
       const ambushed = mine.find((u) => {
         const a = w.entities.get(u.lastAttacker);
@@ -2678,9 +2679,9 @@ export class AI {
           const c = w.corpses.filter((c) => dist(c.x, c.y, u.x, u.y) <= reach).sort((a, b) => b.tick - a.tick)[0];
           if (c) cmd = { player: this.player, kind: 'ability', ids: [u.id], name, x: c.x, y: c.y };
         } else if (name === 'festin') {
-          // A fresh body in reach, when hurt: aimed at it.
-          const c = u.hp * 10 < u.maxHp * 7 ? w.corpses.filter((c) => dist(c.x, c.y, u.x, u.y) <= reach).sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y) || b.tick - a.tick)[0] : undefined;
-          if (c) cmd = { player: this.player, kind: 'ability', ids: [u.id], name, x: c.x, y: c.y };
+          // Équilibreur 05/12: an enemy light infantryman in reach, when hurt, devoured.
+          const c = u.hp * 10 < u.maxHp * 7 ? near.filter((f) => edible(f) && dist(f.x, f.y, u.x, u.y) <= reach).sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y) || a.id - b.id)[0] : undefined;
+          if (c) cmd = { player: this.player, kind: 'ability', ids: [u.id], name, x: c.x, y: c.y, target: c.id };
         } else if (name === 'posermine') {
           // Pégase on the ground: a mine under it when enemy walkers come close.
           if (!u.airborne && u.charges > 0 && around(near, u.x, u.y, 6 * FP).filter((f) => !flies(f)).length >= 2) cmd = self(u, name);
