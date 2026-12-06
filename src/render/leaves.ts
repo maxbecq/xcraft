@@ -230,6 +230,8 @@ const SPARKLE = new Map<number, ShaderMaterial>();
 class Pollen extends Mesh {
   override onBeforeRender(): void {
     const m = this.material as ShaderMaterial;
+    // The build-placement ghost (place-ghost.ts) swaps in a plain material without these uniforms.
+    if (!m.uniforms?.floor) return;
     this.userData.born ??= veinTime.value;
     m.uniforms.floor.value = this.userData.floor;
     m.uniforms.born.value = this.userData.born;
