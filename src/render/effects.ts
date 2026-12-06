@@ -13,7 +13,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Bushes, Chips, Crests, GroundFx, Leaves, Owls, Shafts, THICKET } from './godfx';
+import { Chips, Crests, GroundFx, Leaves, Owls, Shafts } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -75,6 +75,10 @@ export const UNDERGROUND = new Map<number, number>();
 export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
+/** Gods taking shape where they arrive (Gaïa's Téléportation): seconds since each came, by id (render/units.ts draws the hologram climbing, then turning solid). */
+export const ARRIVING = new Map<number, number>();
+/** How long the hologram takes to climb her, then to turn solid (seconds). */
+export const ARRIVAL = { sweep: 0.75, solid: 0.65 };
 /** A shot's colour by the shooter's camp: Humans' powder orange, Isdaris' cyan light, Z's green, the Gods' gold. */
 /**
  * What a Human weapon throws (the balancer, 2026-11-23: each its own look, the camp's orange running through them all).
@@ -355,11 +359,9 @@ export class Effects {
   private whiteHot = 0;
   /** Lights whirling over a zone a moment (Dissipation): its centre, reach, age and life (s). */
   private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
-  private readonly bushes: Bushes;
   private readonly leaves: Leaves;
   private readonly crests: Crests;
   /** Gaïa hidden until her bud opens: seconds left, by id. */
-  private readonly inBud = new Map<number, number>();
   private readonly owls: Owls;
   private readonly godWas = new Map<number, { x: number; y: number }>();
   private tunnels: { id: number; from: Vector3; to: Vector3; age: number; flight: number; mark: number; earth: [number, number] }[] = [];
@@ -470,7 +472,6 @@ export class Effects {
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
     this.owls = new Owls(scene);
-    this.bushes = new Bushes(scene);
     this.leaves = new Leaves(scene);
     this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
@@ -697,7 +698,7 @@ export class Effects {
       if (e.type !== 'hades' && e.type !== 'gaia') continue;
       const was = this.godWas.get(e.id);
       if (e.type === 'gaia') {
-        if (teleport && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.bloom(e.id, this.at(was.x, was.y, 0), this.at(e.x, e.y, 0));
+        if (teleport && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.bloom(e.id, this.at(was.x, was.y, 0));
         this.godWas.set(e.id, { x: e.x, y: e.y });
         continue;
       }
@@ -770,27 +771,14 @@ export class Effects {
 
   /**
    * Gaïa's Téléportation (the user 06/12: « il faut que quelques feuilles d'arbre qui tombent en zig zag signalent
-   * la disparition de Gaia »; on run 4: « le massif végétal doit monter sur toute sa hauteur, puis se volatiliser en
-   * feuilles pour la faire apparaître »): where she was, a few tree leaves falling in zigzag; where she comes, a
-   * thicket of her hem's own foliage climbs to her full height and stands, then it flies
-   * apart in leaves and there she is.
+   * la disparition de Gaia »; on run 5: « un effet plus classique, où elle apparaît comme un hologramme verdâtre du
+   * bas vers le haut et se matérialise progressivement »): where she was, a few tree leaves falling in zigzag; where
+   * she comes she is drawn as a greenish hologram from her feet to her head, then turns solid (render/units.ts,
+   * render/holo.ts). Short, the simulation has her there at once.
    */
-  private bloom(id: number, from: Vector3, to: Vector3): void {
+  private bloom(id: number, from: Vector3): void {
     this.leaves.drop(from, 9);
-    const tall = Math.max(2.4, (this.top(id) ?? from.y + 3.2) - from.y) + 0.5, R = 1.25;
-    this.bushes.add(to, R, tall);
-    this.inBud.set(id, THICKET.scatter); // she is there as its leaves leave it
-    UNDERGROUND.set(id, 9);
-    // Its leaves fly off it: real leaves, lit, thrown out and up from all over it, sinking; some fall in zigzag.
-    this.later.push({ t: THICKET.scatter, fn: () => {
-      for (let i = 0; i < 170 * Math.max(0.5, this.density); i++) {
-        const a = Math.random() * 6.2832, y = Math.random(), d = Math.sqrt(1 - y * y) * R * (0.5 + Math.random() * 0.5);
-        const at = new Vector3(to.x + Math.cos(a) * d, to.y + 0.2 + y * tall, to.z + Math.sin(a) * d);
-        const vel = new Vector3(Math.cos(a) * (1.2 + Math.random() * 2.4) - Math.sin(a) * 0.9, 0.4 + Math.random() * 2.4, Math.sin(a) * (1.2 + Math.random() * 2.4) + Math.cos(a) * 0.9);
-        this.later.push({ t: Math.random() * 0.3, fn: () => this.chips.spawn(at, vel, 1.6 + Math.random() * 1.4, 0.09 + Math.random() * 0.08, [0x4c9a2a, 0x2f6e1e, 0x6aa63a, 0x3d7e2a][i % 4], 2.2, 0.12, to.y + 0.04, 0.9) });
-      }
-      this.leaves.drop(to, 10);
-    } });
+    ARRIVING.set(id, 0);
   }
 
   private ability(kind: string, p: Vector3, alch = false): void {
@@ -2859,21 +2847,13 @@ export class Effects {
     this.shafts.step(dt);
     this.chips.step(dt);
     this.owls.step(dt);
-    this.bushes.step(dt);
     this.leaves.step(dt);
     this.crests.step();
     this.courroux = Math.max(0, this.courroux - dt);
     for (const [id, left] of CASTING) left > dt ? CASTING.set(id, left - dt) : CASTING.delete(id);
     this.whiteHot = Math.max(0, this.whiteHot - dt * 1.1);
     hammerWhite.value += (Math.max(this.wasCharged.size ? 0.75 : 0, this.whiteHot) - hammerWhite.value) * Math.min(1, dt * 8);
-    for (const [id, left] of this.inBud) {
-      if (left > dt) {
-        this.inBud.set(id, left - dt);
-        continue;
-      }
-      this.inBud.delete(id);
-      UNDERGROUND.delete(id);
-    }
+    for (const [id, age] of ARRIVING) age + dt < ARRIVAL.sweep + ARRIVAL.solid ? ARRIVING.set(id, age + dt) : ARRIVING.delete(id);
     for (const l of this.later) if ((l.t -= dt) <= 0) l.fn();
     this.later = this.later.filter((l) => l.t > 0);
     for (const jet of this.jets.values()) {

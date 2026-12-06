@@ -1,4 +1,3 @@
-import { cards, type Clump } from './leaves';
 import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { AdditiveBlending, AnimationMixer, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, Vector3 } from 'three';
 
@@ -472,57 +471,6 @@ export class Owls {
       }
       o.mats[1].uniforms.uA.value = (0.7 + Math.sin(o.age * 2.3) * 0.1) * k;
     }
-  }
-}
-
-const BUSH_GREENS = [0x3f7a2c, 0x4f8f38, 0x5fa040, 0x356a26];
-type Bush = { mesh: Mesh; age: number; height: number };
-/** A thicket's life: grown to its full height by GROWN, standing till SCATTER, gone a moment later. */
-export const THICKET = { grown: 1.5, scatter: 2.1, gone: 2.5 };
-
-/**
- * A thicket rising from the ground where Gaïa comes (her Téléportation, the user 06/12 on run 4: « Gaia apparaît trop
- * brusquement, le massif végétal doit monter sur toute sa hauteur, puis se volatiliser en feuilles pour la faire
- * apparaître »): the very leaf cards of the forest round her hem (render/leaves.ts cards, as render/gaia.ts lays
- * them), a mound of them as tall as she is, climbing from the ground to its full height, standing a moment with her
- * hidden inside, then gone in a breath as its leaves fly off (render/effects.ts throws them). With the ground.
- */
-export class Bushes {
-  private live: Bush[] = [];
-
-  constructor(private readonly ground: Scene) {}
-
-  /** `size` its reach on the ground, `height` how tall it grows. */
-  add(at: Vector3, size: number, height: number): void {
-    const clumps: Clump[] = [];
-    const N = 110;
-    for (let i = 0; i < N; i++) {
-      // Over a tall dome, from its top down; a few inside so nothing shows through.
-      const a = i * 2.39996, y = 1 - (i + 0.5) / N, d = Math.sqrt(1 - y * y) * (i % 5 ? 1 : 0.5) * (0.85 + Math.random() * 0.15);
-      clumps.push({ c: new Vector3(Math.cos(a) * d * size, 0.16 + y * height, Math.sin(a) * d * size), r: 0.26 + Math.random() * 0.1, tint: new Color(BUSH_GREENS[i % 4]) });
-    }
-    const mesh = cards(clumps, 0, new Color(0xb8f0a0), false);
-    mesh.position.copy(at);
-    mesh.scale.setScalar(0.001);
-    mesh.userData.noPick = true;
-    this.ground.add(mesh);
-    this.live.push({ mesh, age: 0, height });
-  }
-
-  step(dt: number): void {
-    this.live = this.live.filter((b) => {
-      b.age += dt;
-      if (b.age > THICKET.gone) {
-        b.mesh.removeFromParent();
-        b.mesh.geometry.dispose(); // its material is the leaves' shared one
-        return false;
-      }
-      // Up: it climbs, widening a little. Away: it thins about its middle as its leaves leave it.
-      const up = MathUtils.smoothstep(b.age, 0, THICKET.grown), away = MathUtils.smoothstep(b.age, THICKET.scatter, THICKET.gone);
-      b.mesh.scale.set(0.45 + 0.55 * up, Math.max(0.001, up), 0.45 + 0.55 * up).multiplyScalar(Math.max(0.001, Math.min(1, up * 4)) * (1 - away));
-      b.mesh.position.y += ((b.mesh.userData.y0 ??= b.mesh.position.y) + away * b.height * 0.5 - b.mesh.position.y);
-      return true;
-    });
   }
 }
 
