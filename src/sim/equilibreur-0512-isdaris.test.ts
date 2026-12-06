@@ -177,6 +177,24 @@ describe('équilibreur 05/12, Isdaris: Couloirs temporels to one Observateur', (
   });
 });
 
+describe('équilibreur 05/12, Isdaris: Couloirs, another way out (Fable review)', () => {
+  it('the latest corridor out over a chasm: a walker takes another that lands, and only then is refused', () => {
+    const w = isd();
+    w.players[0].upgrades.couloir = 1;
+    const target = Object.assign(w.spawn('espion', 0, 40 * FP, 40 * FP), { mana: 1 << 30 });
+    const good = Object.assign(w.spawn('espion', 0, 30 * FP, 60 * FP), { mana: 1 << 30 });
+    const bad = Object.assign(w.spawn('espion', 0, 70 * FP, 70 * FP), { mana: 1 << 30 });
+    const [bx, by] = [Math.floor(bad.x / FP), Math.floor(bad.y / FP)];
+    for (let y = by - 4; y <= by + 4; y++) for (let x = bx - 4; x <= bx + 4; x++) w.grid.blocked[y * w.grid.width + x]++;
+    w.castAt(good, 'couloir', target.x, target.y, target.id);
+    w.castAt(bad, 'couloir', target.x, target.y, target.id);
+    const u = w.spawn('creature', 0, 41 * FP, 40 * FP);
+    w.step([{ player: 0, kind: 'smart', ids: [u.id], target: target.id, x: target.x, y: target.y }]);
+    for (let i = 0; i < ticks(3) && dist(u.x, u.y, target.x, target.y) < 10 * FP; i++) w.step([]);
+    expect(dist(u.x, u.y, good.x, good.y)).toBeLessThan(3 * FP);
+  });
+});
+
 describe('équilibreur 05/12, Isdaris: linked Portails', () => {
   const link = (w: World, a: Entity, b: Entity) => w.step([{ player: 0, kind: 'ability', ids: [a.id], name: 'lierportail', x: b.x, y: b.y }]);
   const said = (w: World, text: string) => w.events.some((e) => e.text === text);
@@ -269,4 +287,40 @@ describe('équilibreur 05/12, Isdaris: linked Portails', () => {
     w.step([]);
     expect(u.order).toMatchObject({ kind: 'move', via: undefined });
   });
+  it('a group of 24 sent onto a linked Portail all go through (Fable review: 16 of 24 did)', () => {
+    const w = isd();
+    const a = w.spawn('portail', 0, 40 * FP + FP / 2, 40 * FP + FP / 2);
+    const b = w.spawn('portail', 0, 80 * FP + FP / 2, 40 * FP + FP / 2);
+    link(w, a, b);
+    const group: Entity[] = [];
+    for (let i = 0; i < 24; i++) group.push(w.spawn('archer', 0, (30 + (i % 6)) * FP, (36 + Math.floor(i / 6) * 2) * FP));
+    w.step([{ player: 0, kind: 'smart', ids: group.map((e) => e.id), target: a.id, x: a.x, y: a.y }]);
+    for (let i = 0; i < ticks(40) && group.some((e) => e.order); i++) w.step([]);
+    expect(group.filter((e) => dist(e.x, e.y, b.x, b.y) < 8 * FP).length).toBe(24);
+  });
+
+  it('the first Portail out of reach (walled in): the unit gives up the shortcut and walks', () => {
+    const w = isd();
+    const a = w.spawn('portail', 0, 40 * FP + FP / 2, 40 * FP + FP / 2);
+    const b = w.spawn('portail', 0, 80 * FP + FP / 2, 40 * FP + FP / 2);
+    link(w, a, b);
+    for (let y = 37; y <= 43; y++) for (let x = 37; x <= 43; x++) if (Math.max(Math.abs(x - 40), Math.abs(y - 40)) >= 2) w.grid.blocked[y * w.grid.width + x]++;
+    const u = w.spawn('archer', 0, 30 * FP, 40 * FP);
+    w.step([{ player: 0, kind: 'move', ids: [u.id], x: 86 * FP, y: 40 * FP }]);
+    expect(u.order).toMatchObject({ via: a.id });
+    for (let i = 0; i < ticks(30) && u.order && 'via' in u.order && u.order.via; i++) w.step([]);
+    expect(u.order).toMatchObject({ kind: 'move', via: undefined });
+  });
+
+  it('out by the linked Portail on the side of the producer’s rally point', () => {
+    const w = isd();
+    const a = w.spawn('portail', 0, 30 * FP + FP / 2, 30 * FP + FP / 2);
+    const b = w.spawn('portail', 0, 70 * FP + FP / 2, 30 * FP + FP / 2);
+    link(w, a, b);
+    b.rally = { x: 50 * FP, y: 30 * FP }; // the exit's own rally point, toward the west
+    a.rally = { x: 90 * FP, y: 30 * FP };
+    const u = w.spawnBeside('creature', a);
+    expect(u.x).toBeGreaterThan(b.x);
+  });
 });
+

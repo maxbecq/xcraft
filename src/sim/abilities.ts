@@ -950,6 +950,15 @@ export function portalNet(this: World, b: Entity): Entity[] {
   return net;
 }
 
+/** A linked Portail of `owner`'s, finished and standing, under the point (x, y), if any. */
+export function linkedPortalAt(this: World, owner: number, x: number, y: number): Entity | undefined {
+  for (const p of this.entities.values()) {
+    const half = ((p.def as BuildingDef).size * FP) / 2;
+    if (p.type === 'portail' && p.owner === owner && p.hp > 0 && p.buildLeft === 0 && Math.abs(p.x - x) <= half && Math.abs(p.y - y) <= half) return this.portalNet(p).length > 1 ? p : undefined;
+  }
+  return undefined;
+}
+
 /**
  * Sets a walk through linked Portails when that is shorter (straight lines, a margin of 2 tiles): in by the Portail
  * of a chain nearest the unit, out by the one nearest the point. Sent onto a linked Portail, out by the other one (the
@@ -959,8 +968,7 @@ export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 
   if (e.def.kind !== 'unit' || e.owner < 0 || this.players[e.owner]?.faction !== 'isdaris') return;
   const portals = [...this.entities.values()].filter((p) => p.type === 'portail' && p.owner === e.owner && p.hp > 0 && p.buildLeft === 0);
   if (portals.length < 2 || !portals.some((p) => p.portalLink)) return;
-  const half = (p: Entity) => ((p.def as BuildingDef).size * FP) / 2;
-  const onto = portals.find((p) => Math.abs(p.x - o.x) <= half(p) && Math.abs(p.y - o.y) <= half(p));
+  const onto = this.linkedPortalAt(e.owner, o.x, o.y);
   if (onto) {
     const other = this.portalNet(onto)[1];
     if (other) [o.via, o.out] = [onto.id, other.id];
@@ -982,15 +990,20 @@ export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 
  */
 export function throughPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' }>): boolean {
   const [p, q] = [this.entities.get(o.via!), this.entities.get(o.out!)];
-  if (!p || !q || !this.portalNet(p).includes(q)) {
+  const up = (t: Entity | undefined): t is Entity => !!t && t.owner === e.owner && t.hp > 0 && t.buildLeft === 0;
+  // The way gone, or the first Portail out of reach (a cliff, a wall: stuck as a repair gives up): the plain walk.
+  const drop = () => {
     o.via = o.out = undefined;
     return false;
-  }
+  };
+  if (!up(p) || !up(q) || e.stuck > 5) return drop();
   const size = (p.def as BuildingDef).size;
   if (!this.reachRect(e, p.tx, p.ty, size)) {
     this.goNear(e, p.tx, p.ty, size);
     return true;
   }
+  // The chain checked once there, not every step of the way (Fable review: 0.57 ms a tick for 200 units).
+  if (!this.portalNet(p).includes(q)) return drop();
   const onto = Math.abs(p.x - o.x) <= (size * FP) / 2 && Math.abs(p.y - o.y) <= (size * FP) / 2;
   // Out on the side of the point (sent onto the Portail: on along the way from the first to the second).
   const [tx, ty] = onto ? [q.x + (q.x - p.x), q.y + (q.y - p.y)] : [o.x, o.y];

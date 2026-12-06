@@ -588,7 +588,9 @@ export function target(this: World, c: { player: number; target?: number }): Ent
 export function moveGroup(this: World, units: Entity[], x: number, y: number): void {
   if (units.length === 0) return;
   // A compact group sent outside itself keeps its formation; else it gathers into a block round the point.
-  const [ox, oy] = this.formation(units, [x, y]);
+  // Sent onto a linked Portail (équilibreur 05/12): all onto it, every one through, no formation round the point.
+  const onto = this.players[units[0].owner]?.faction === 'isdaris' && this.linkedPortalAt(units[0].owner, x, y);
+  const [ox, oy] = onto ? [units.map(() => 0), units.map(() => 0)] : this.formation(units, [x, y]);
   for (const [i, e] of units.entries()) this.setOrder(e, { kind: 'move', x: x + ox[i], y: y + oy[i], arrive: FP / 4 });
 }
 

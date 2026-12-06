@@ -594,11 +594,10 @@ export function spawnBeside(this: World, type: string, b: Entity): Entity {
     return this.spawn(type, b.owner, tx * FP + FP / 2, ty * FP + FP / 2);
   }
   // Linked Portails (équilibreur 05/12): out by the one of the chain nearest the rally point.
-  if (b.type === 'portail' && b.rally) {
-    const r = b.rally;
-    b = this.portalNet(b).reduce((q, o) => (dist(o.x, o.y, r.x, r.y) < dist(q.x, q.y, r.x, r.y) ? o : q), b);
-  }
-  const [tx, ty] = this.besideTile(b, b.rally ?? mid);
+  // Toward the producer's own rally point, whichever Portail it comes out by.
+  const toward = b.rally ?? mid;
+  if (b.type === 'portail' && b.rally) b = this.portalNet(b).reduce((q, o) => (dist(o.x, o.y, toward.x, toward.y) < dist(q.x, q.y, toward.x, toward.y) ? o : q), b);
+  const [tx, ty] = this.besideTile(b, toward);
   return this.spawn(type, b.owner, tx * FP + FP / 2, ty * FP + FP / 2);
 }
 

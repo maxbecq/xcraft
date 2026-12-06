@@ -1011,13 +1011,13 @@ export class World {
    * The Couloir temporel an Observateur is an end of, if open: the one it opened first (out by the Observateur it aims
    * at), else the latest opened to it (out by that one's caster). Équilibreur 05/12: several may lead to one Observateur.
    */
-  tunnelOf(e: Entity): World['tunnels'][number] | undefined {
+  tunnelOf(e: Entity, ok: (far: Entity) => boolean = () => true): World['tunnels'][number] | undefined {
     // Both ends standing and still ours (Codex 26/11: a dead Espion served as a way out until removed).
     const up = (id: number) => {
       const s = this.entities.get(id);
       return !!s && s.hp > 0;
     };
-    const open = (t: World['tunnels'][number]) => t.left > 0 && up(t.a) && up(t.b) && this.entities.get(t.a)!.owner === t.owner && this.entities.get(t.b)!.owner === t.owner;
+    const open = (t: World['tunnels'][number]) => t.left > 0 && up(t.a) && up(t.b) && this.entities.get(t.a)!.owner === t.owner && this.entities.get(t.b)!.owner === t.owner && ok(this.entities.get(t.a === e.id ? t.b : t.a)!);
     return this.tunnels.find((t) => t.a === e.id && open(t)) ?? [...this.tunnels].reverse().find((t) => t.b === e.id && open(t));
   }
 
@@ -1124,7 +1124,8 @@ export class World {
       }
       case 'enter': {
         const b = this.entities.get(o.target);
-        const tunnel = b && b.type === 'espion' ? this.tunnelOf(b) : undefined;
+        // A walker takes a corridor whose far end it can come out by, if one is open (Fable review of 05/12).
+        const tunnel = b && b.type === 'espion' ? (soars(e) ? undefined : this.tunnelOf(b, (o) => this.landing(o))) ?? this.tunnelOf(b) : undefined;
         if (tunnel) {
           // Couloir temporel (équilibreur 24/11): at the Espion, out beside the other one; closed after 5 crossings or
           // 8 of supply.
