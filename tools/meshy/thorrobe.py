@@ -17,16 +17,19 @@ the belt, "Ouvrager les bottes"). They are found by their gold in the texture an
 and normal are baked, so a band runs round the belt and round each bracer without a seam. --orne=
   1  an interlace: two gold strands crossing over and under on a dark band between two gold rails
   2  runes: angular strokes on the same dark band, one a cell
+--fond=0 leaves the band's dark field out (the user's pins on the dark of the belt and of the bracer, 06/12: "Tâche
+noire à enlever"): the strands and rails are then gold rimmed in dark bronze on the piece's own gold, as engraved.
 and the boots, --bottes=
   1  gold lames: dark grooves across the foot, each lit along its edge, on a dark sole
   2  dark steel as the apron's plates, with a gold toe cap, a gold sole and a gold line down the foot
-Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1|2|3|4 [--orne=1|2] [--bottes=1|2]
+Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1|2|3|4 [--orne=1|2] [--fond=0] [--bottes=1|2]
        [--motif=motif.png]"""
 import sys, math, bpy, numpy as np
 
 args = sys.argv[sys.argv.index("--") + 1:]
 SHAPE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--shape=")), "2"))
 ORNE, BOTTES = (int(next((a.split("=", 1)[1] for a in args if a.startswith(k)), "0")) for k in ("--orne=", "--bottes="))
+FOND = next((a.split("=", 1)[1] for a in args if a.startswith("--fond=")), "1") != "0"
 MOTIF = next((a.split("=", 1)[1] for a in args if a.startswith("--motif=")), None)
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX, ZC, SPAN, S = 0.105, 2.2, 4.4, 2048  # the motif's square: SPAN metres about (CX, ZC), S texels
@@ -179,7 +182,7 @@ RUNES = [[((-0.2, -1), (-0.2, 1)), ((-0.2, 0.2), (0.3, 0.75)), ((-0.2, -0.35), (
 def band(m, psi, vm, mper, hb):
     """A band over the texels m: psi along it in periods, vm across it in metres from its middle, mper metres a
     period, hb its half breadth."""
-    av = np.abs(vm); dark = np.clip((hb - av) / 0.004 + 0.5, 0, 1); val = fall2(np.abs(av - hb))
+    av = np.abs(vm); dark = np.clip((hb - av) / 0.004 + 0.5, 0, 1) * FOND; val = fall2(np.abs(av - hb))
     if ORNE == 1:
         amp = hb * 0.56; over = np.where(np.floor(psi * 2 + 0.5) % 2 == 0, 1.0, -1.0)
         def strand(sg):
