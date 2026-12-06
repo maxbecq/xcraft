@@ -51,6 +51,8 @@ export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | '
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
 /** A bolt from the sky, its colours: Zeus's blue-white; Odin's gold, and now and then red (the user's clips, 06/12). */
+const ODIN_GOLD = { halo: 0xff9a10, body: 0xffe070, ring: 0xffc850 };
+const ODIN_RED = { halo: 0xff2a10, body: 0xff8a60, ring: 0xff6a40 };
 const ZEUS = { halo: 0x3a6cff, body: 0xa8ccff, ring: 0x8cbcff };
 /** Where a Gods' shooter's shot leaves its model: height (share of the model's), side and ahead (in radii). */
 // The Titan's bolts leave his staff's tip, high on his right (-x, its model measured; the user, 03/12).
@@ -495,6 +497,7 @@ export class Effects {
   collect(world: World, seen: (x: number, y: number) => boolean): void {
     this.ticksSince++;
     const chain = deathChain(world.casts, world.shots);
+    const foudre = world.casts.some((c) => c.kind === 'foudre');
     for (const s of world.shots) {
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
       if (chain.has(s)) {
@@ -509,6 +512,16 @@ export class Effects {
       // Tempête de Zeus, its strike (sim zeusStrike: one shot a body, from the sky): a bolt on each.
       if (s.id === undefined && this.zeusWas.some((z) => z.x === s.x1 && z.y - 8 * FP === s.y1)) {
         if (seen(s.x2, s.y2)) this.later.push({ t: Math.random() * 0.35, fn: () => this.skyBolt(this.at(s.x2, s.y2, 0.05), ZEUS, 1) });
+        continue;
+      }
+      // Foudre d'Odin (the user 06/12: « un effet plus spectaculaire à l'impact, cf. vidéo »): no line from Odin, a
+      // gold bolt from the sky on the target and a red one in its wake, their rings of electricity on the ground.
+      if (s.id === undefined && foudre && [...world.entities.values()].some((e) => e.type === 'odin' && e.x === s.x1 && e.y === s.y1)) {
+        if (seen(s.x2, s.y2)) {
+          const to = this.at(s.x2, s.y2, 0.05);
+          this.skyBolt(to, ODIN_GOLD, 1.5);
+          this.later.push({ t: 0.16, fn: () => this.skyBolt(to.clone().add(rnd(0.4).setY(0)), ODIN_RED, 1.1) });
+        }
         continue;
       }
       // Isdaris shoot light; the Orbe throws plasma.
@@ -1124,9 +1137,10 @@ export class Effects {
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
       const lvl = Math.max(0, Math.min(2, e.lvl - 1));
       // Odin's war aura and Athéna's protection: runes of light turning slowly at their reach.
-      if (runes && e.buildLeft === 0) {
-        const R = e.type === 'odin' ? U.auraguerre.radius[lvl] : U.auraprotection.radius[lvl];
-        const color = e.type === 'odin' ? 0xffb030 : 0x9ad8ff;
+      // (Odin's circle is gone, the user 06/12 on the Foudre: « pas de cercle autour d'Odin ».)
+      if (e.type === 'athena' && e.buildLeft === 0) {
+        const R = U.auraprotection.radius[lvl];
+        const color = 0x9ad8ff;
         const p = foot.clone().setY(heightAt(this.map, x, z) + 0.1);
         const n = Math.round(R * 9);
         for (let i = 0; i < n; i++) this.hold(this.tex.glow, i % 4 ? color : 0xffffff, p.clone().add(new Vector3(Math.cos((i / n) * 6.28 + t * 0.15) * R, 0, Math.sin((i / n) * 6.28 + t * 0.15) * R)), i % 4 ? 0.26 : 0.42, 1, dt, true);
