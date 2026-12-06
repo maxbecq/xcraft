@@ -342,6 +342,8 @@ export class Effects {
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
   /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
+  /** Amon-Râ's zones while they last: centre, reach, the tick they end at and how long they run (ticks). */
+  private amonras: { at: Vector3; R: number; until: number; total: number }[] = [];
   private readonly owls: Owls;
   private readonly owlSent = new WeakSet<object>();
   private readonly godWas = new Map<number, { x: number; y: number }>();
@@ -551,6 +553,16 @@ export class Effects {
     this.zeusStrikes(world, seen);
     this.godJumps(world, seen);
     for (const c of world.casts) {
+      if (c.kind !== 'amonra') continue;
+      const total = ticks(BALANCE.abilities.amonra.duration);
+      this.amonras.push({ at: this.at(c.x, c.y, 0.07), R: BALANCE.abilities.amonra.radius ?? 5, until: world.tick + total, total });
+      if (!seen(c.x, c.y)) continue;
+      // The ray on the zone's heart, and a thinner one on each body it blinds.
+      this.sunRay(this.at(c.x, c.y, 0.05), 1);
+      for (const e of world.entities.values()) if (e.blind > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 6 * FP) this.later.push({ t: 0.15 + Math.random() * 0.35, fn: () => this.sunRay(this.at(e.x, e.y, 0.05), 0.45) });
+    }
+    this.amonras = this.amonras.filter((z) => z.until > world.tick);
+    for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
@@ -658,6 +670,19 @@ export class Effects {
     this.split(from, earth);
     this.tunnels.push({ id, from, to, age: 0, flight: Math.min(1.3, Math.max(0.5, from.distanceTo(to) * 0.07)), mark: 0, earth });
     UNDERGROUND.set(id, 3.2);
+  }
+
+  /**
+   * Amon-Râ's ray (the user 06/12, his clip amon-ra-rayon): a thin gold ray straight down from the sky, a burst of
+   * gold on a small disc where it lands, sparks, then rings widening on the ground.
+   */
+  private sunRay(p: Vector3, size: number): void {
+    this.shafts.add(p, 0.16 * size, 0.1 * size, 11, 1.1, 0xffc040, 0xfff6d0, 1.3);
+    this.shafts.add(p, 0.5 * size, 0.3 * size, 11, 0.8, 0xff9a10, 0xffd870, 0.35);
+    this.groundFx.burst('disc', p, 4.4 * size, 0xffc850, 1.3, 1);
+    this.later.push({ t: 0.25, fn: () => this.groundFx.burst('disc', p, 7 * size, 0xffb030, 1.4, 0.6) });
+    this.spawn(this.tex.glow, 0xfff0c0, p.clone().setY(p.y + 0.3), new Vector3(), 0.35, 1.2 * size, 3.4 * size, 1, 0, true);
+    for (let i = 0; i < 16 * size * this.density; i++) this.spawn(this.tex.glow, i % 3 ? 0xffd060 : 0xffffff, p.clone().setY(p.y + 0.15), rnd(3.2 * size).setY(1.5 + Math.random() * 3), 0.45 + Math.random() * 0.3, 0.1, 0.02, 1, 9, true);
   }
 
   /** The ground split open: a dark hole and cracks, clods of earth thrown up and falling back, dust. */
@@ -1228,6 +1253,12 @@ export class Effects {
     // cercle grec à la lueur qui tourne »): a ceiling of slate clouds gathering over the zone, lightning in it, its
     // shadow on the ground; on the ground a Greek key at the zone's edge, lit round as the seven seconds run, a glow
     // turning on it. The strike itself: zeusStrikes.
+    // Amon-Râ (the user 06/12, on its mock-up A: « OK pour le cercle »): a ring of hieroglyphs at the zone's edge,
+    // lit round in a second, kept while the enemies stay blinded.
+    for (const z of this.amonras) {
+      const left = z.until - world.tick;
+      this.groundFx.put(z, 'hiero', z.at, z.R * 2, 0xffc24a, Math.min(1, ((z.total - left) / TICK_RATE) * 1.2), 0.85 * Math.min(1, left / TICK_RATE));
+    }
     for (const z of world.zeus) {
       const left = ((z.at - world.tick) * GAME_SPEED) / TICK_RATE;
       let look = this.zeusLook.get(z);
