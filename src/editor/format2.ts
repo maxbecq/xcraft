@@ -5,11 +5,11 @@ import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, placeOf, turnsOf }
 import { parseMap as parseMapText, PLANETS } from '../mapcheck';
 
 /**
- * Map file format 2: a tile grid, made for the editor (format 1, src/maps.ts, is made to be written by hand).
+ * Map file format 2: a tile grid, made for the editor (the game's format 3, src/maps.ts, is made to be written by hand).
  * The whole map is stored as it is: the editor applies the symmetry while painting, so a reader never turns anything.
  *
- * The game reads format 1 only: « Exporter pour le jeu » (toFormat1) writes one, with the players' rules, the units
- * placed and the triggers; the scenery placed by hand stays here. `toGameMap` gives the game's own map structure
+ * The game reads its format 3 only: « Exporter pour le jeu » (toGameFile, then the picture drawn in) writes one, with the
+ * players' rules, the units placed and the triggers; the scenery placed by hand stays here. `toGameMap` gives the game's own map structure
  * (relief, ramps, chasms, base spots), so the editor's view is the game's renderer.
  */
 export interface MapFile2 {
@@ -40,13 +40,13 @@ export interface MapFile2 {
   units: { type: string; owner: number; at: [number, number] }[];
   /** Regions, variables and triggers (sim/triggers.ts), passed to the game by the export, which runs them (sim/scenario.ts). */
   triggers?: Triggers;
-  /** The players counts the game file offers (format 1 `players`), when not all those its symmetry allows (gameCounts). */
+  /** The players counts the game file offers (format 3 `players`), when not all those its symmetry allows (gameCounts). */
   counts?: number[];
 }
 
 export type Symmetry = 'none' | 'rot180' | 'rot90';
 
-/** A ramp as in format 1: `at` the tile touching the higher ground, `up` towards it, `width` tiles wide, `level` its foot. */
+/** A ramp as in the game format (3): `at` the tile touching the higher ground, `up` towards it, `width` tiles wide, `level` its foot. */
 export interface Ramp2 {
   at: [number, number];
   up: Dir;
@@ -162,10 +162,10 @@ export function toGameMap(f: MapFile2): GameMap {
 const dist = (a: [number, number], b: [number, number]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
 
 /**
- * A format 1 map as a format 2 file, for `players` seats (default: the most it takes) on planet `biome`: the game's
+ * A game map (format 3) as a format 2 file, for `players` seats (default: the most it takes) on planet `biome`: the game's
  * own reader turns it, then the grid is read back. Free corners' starts become free bases.
  */
-export function fromFormat1(def: MapFile, biome = def.biome, players = Math.max(...def.players)): MapFile2 {
+export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max(...def.players)): MapFile2 {
   const map = buildMap(def, players, biome);
   const n = def.size;
   const tiles = Array.from({ length: n }, (_, y) =>
@@ -218,7 +218,7 @@ export function fromFormat1(def: MapFile, biome = def.biome, players = Math.max(
 }
 
 /**
- * Reads an untrusted file (an import): a format 2 file checked field by field, or a format 1 file converted.
+ * Reads an untrusted file (an import): a format 2 file checked field by field, or a game file (format 3) converted.
  * Throws a message in French on anything wrong.
  */
 const badCounts = (): never => {
@@ -236,8 +236,9 @@ export function knownDecor(decor: MapFile2['decor']): MapFile2['decor'] {
 export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): MapFile2 {
   const f = json as Omit<Partial<MapFile2>, 'format'> & { format?: number };
   if (!f || typeof f !== 'object') throw new Error('Fichier illisible : pas un objet JSON.');
-  if (f.format === 1) {
-    if (!maps1) throw new Error('Format 1 non pris en charge ici.');
+  // The game's format (3), or an older one its own check refuses, saying why.
+  if (f.format === 1 || f.format === 3) {
+    if (!maps1) throw new Error('Format du jeu non pris en charge ici.');
     return maps1(json as MapFile);
   }
   if (f.format !== 2) throw new Error(`Format inconnu : ${String(f.format)}.`);
@@ -289,19 +290,19 @@ export function gameCounts(f: Pick<MapFile2, 'symmetry' | 'counts'>): number[] {
 /** The most players the game file made from `f` takes. */
 export const gamePlayers = (f: Pick<MapFile2, 'symmetry' | 'counts'>) => Math.max(...gameCounts(f));
 
-/** The format 1 bounds the game checks (mapcheck.ts). */
+/** The game format bounds the game checks (mapcheck.ts). */
 const MAX_SHAPES = 300;
 const MAX_BASES = 16;
 const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
 
 /**
- * A format 2 map as a format 1 file the game imports (mapcheck.ts): relief, ramps, chasms, bases, minerals and wells.
- * Format 1 describes player 1's part and turns it for the others, so the part kept is one tile of each turned group
+ * A format 2 map as a game file (format 3, its `thumb` still to draw) the game imports (mapcheck.ts): relief, ramps, chasms, bases, minerals and wells.
+ * The game format describes player 1's part and turns it for the others, so the part kept is one tile of each turned group
  * (the first in reading order): a symmetric map comes out the same, a lopsided one comes out symmetric (said in
- * `notes`, with what format 1 cannot hold). Throws, in French, when the map does not fit format 1's bounds.
+ * `notes`, with what the game format cannot hold). Throws, in French, when the map does not fit its bounds.
  */
-export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
+export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   const notes: string[] = [];
   const n = f.size;
   if (n < 32 || n > MAX_SIZE) throw new Error(`Taille ${n} : le jeu prend de 32 à ${MAX_SIZE} tuiles.`);
@@ -393,7 +394,7 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
     if (!seen.has(key(p)) && seen.add(key(p))) give(p, 'wells', MAX_WELLS, 'puits');
   }
   const map: MapFile = {
-    format: 1,
+    format: 3,
     id: f.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 32) || 'carte-editeur',
     name: f.name.replace(/[<>"&]/g, '').slice(0, 40) || 'Carte de l\'éditeur',
     ...(f.description ? { description: f.description.replace(/[<>"&]/g, '').slice(0, 200) } : {}),
@@ -403,6 +404,7 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
     biome: PLANETS.includes(f.biome) ? f.biome : 'desert',
     terrain,
     bases: [],
+    thumb: '', // drawn at the export (a canvas: the editor's page), never needed by the checks
   };
   // The game puts a 4×4 headquarters in a 5×5 slot, at the slot's corner nearest the minerals (maps.ts hqSlot): the
   // slot is the one whose pick is this map's headquarters, when there is one.
@@ -429,7 +431,7 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
 }
 
 /**
- * The exact text of a format 1 file the game imports, read back as the game reads it: written once, the text checked is
+ * The exact text of a game file (format 3, its picture drawn in) the game imports, read back as the game reads it: written once, the text checked is
  * the text saved (Codex, 2026-11-26: the compact text was checked, an indented one saved, and refused at the import
  * when the indentation took it past the size bound). Throws why the game would refuse it.
  */
@@ -454,7 +456,7 @@ export interface MineralSite {
   tooClose: number[];
 }
 /**
- * The map's bases and the minerals each one gets: a mineral goes to the base whose centre is nearest, as `toFormat1`
+ * The map's bases and the minerals each one gets: a mineral goes to the base whose centre is nearest, as `toGameFile`
  * gives them; one nearer a headquarters than the game lets a headquarters stand (sim/buildings.ts nearMinerals) is
  * counted too close, whichever base it goes to.
  */

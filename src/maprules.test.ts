@@ -1,3 +1,4 @@
+import { TEST_THUMB } from './testthumb';
 import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import { START } from './data';
@@ -11,7 +12,7 @@ import type { Command, World } from './sim/world';
 
 /** A small open map with the rules a scenario gives (MapFile.seats, MapFile.units). */
 const raw = () => ({
-  format: 1,
+  format: 3, thumb: TEST_THUMB,
   id: 'regles',
   name: 'Règles',
   size: 64,

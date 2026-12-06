@@ -150,7 +150,7 @@ if (!REPLAY && (!NET_ROLE || MULTI)) slots.forEach((s, i) => (world.players[i].h
 if (REPLAY) REPLAY.handicap.forEach((h, i) => (world.players[i].handicap = h));
 /** Every command the simulation took, by tick: the whole game, since it is deterministic. */
 const record: Replay = { v: 1, version: GAME_VERSION, rules: REPLAY_RULES, map: MAP.id, factions, teams: slots.map((s) => s.team), biome: biome.id, handicap: world.players.map((p) => p.handicap), ticks: [], seed: AI_SEED };
-if (isImported(MAP)) record.carte = MAP; // the replay carries the imported map: it plays on another browser too
+if (isImported(MAP)) record.carte = { ...MAP, thumb: '' }; // the replay carries the imported map (not its picture): it plays on another browser too
 const replayed = new Map(REPLAY?.ticks ?? []);
 let replayEnded = false;
 /** Keeps the game as the last game, once: a write that fails (storage full or blocked) is not tried again every tick,

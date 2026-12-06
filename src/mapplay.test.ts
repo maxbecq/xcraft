@@ -1,3 +1,4 @@
+import { TEST_THUMB } from './testthumb';
 import { describe, expect, it } from 'vitest';
 import { checkMap } from './mapcheck';
 import { unplayable } from './mapplay';
@@ -8,7 +9,7 @@ import { createMatch } from './sim/setup';
 /** A small open map: one start in a corner, minerals and a well beside it, a free base further on. */
 const open = (): MapFile =>
   checkMap({
-    format: 1,
+    format: 3, thumb: TEST_THUMB,
     id: 'essai',
     name: 'Essai',
     size: 64,

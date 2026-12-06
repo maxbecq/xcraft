@@ -8,7 +8,8 @@ import { type Dir, type GameMap, RAMP_LENGTH, STEP, type Street, rotateFootprint
  * (dropping a file in the folder is enough), not served on their own.
  */
 export interface MapFile {
-  format: 1;
+  /** 3 since 0.9.245, the picture made a part of the file (formats 1 and 2 are refused; 2 is the editor's own). */
+  format: 3;
   id: string;
   name: string;
   description?: string;
@@ -32,6 +33,9 @@ export interface MapFile {
   units?: PlacedUnit[];
   /** Regions, variables and triggers the match runs (sim/scenario.ts), on the whole map (not turned). */
   triggers?: Triggers;
+  /** The map picker's picture of it, a PNG as a data URL, drawn when the file is written (mappicker.ts drawMapThumb):
+   * the menu never builds a map to show it. '' only in a replay's copy and the editor's checks, which never show it. */
+  thumb: string;
 }
 
 export interface SeatRules {
@@ -95,7 +99,7 @@ const FILES = import.meta.glob<MapFile>('/src/maps/*.json', { eager: true, impor
 export const MAPS: Record<string, MapFile> = Object.fromEntries(
   Object.values(FILES)
     .filter((m) => {
-      const ok = m.format === 1 && !!m.id && typeof m.biome === 'string' && m.size > 0 && m.players?.length > 0 && m.bases?.some((b) => b.start);
+      const ok = m.format === 3 && !!m.thumb && !!m.id && typeof m.biome === 'string' && m.size > 0 && m.players?.length > 0 && m.bases?.some((b) => b.start);
       if (!ok) console.warn(`Carte ignorée (format inconnu ou incomplet) : ${m.id ?? '?'}`);
       return ok;
     })

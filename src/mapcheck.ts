@@ -9,8 +9,10 @@ import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
  * reason in French when it is refused.
  */
 
-/** Largest map file taken, in characters (the game's own are 2 to 8 KB). */
-export const MAP_MAX_CHARS = 64 * 1024;
+/** Largest map file taken, in characters (the game's own are 25 to 80 KB, their picture 25 to 60 KB of it). */
+export const MAP_MAX_CHARS = 160 * 1024;
+/** Largest picture (`thumb`), in characters: the game's own 192 px pictures are 60 KB at most. */
+export const MAX_THUMB = 120 * 1024;
 /** The planets a map may name (render/biome.ts BIOMES; a test keeps the two lists the same). */
 export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire'];
 const MIN_SIZE = 32;
@@ -212,12 +214,19 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
   return { type: v.type as string, owner: int(v.owner, -1, MAX_SEATS - 1, `${what}, owner`), at: tile(v.at, size, `${what}, at`, d.kind === 'building' ? d.size : 1) };
 }
 
-/** A checked copy of a map, or why it is refused. `id` keeps its own (the game's maps, a replay's) or takes the imported prefix. */
-export function checkMap(v: unknown, prefix = true): MapFile | string {
+/**
+ * A checked copy of a map, or why it is refused. `id` keeps its own (the game's maps, a replay's) or takes the imported
+ * prefix. Without `thumb`, the picture is not asked for and the copy has none ('': a replay's map, the editor's checks).
+ */
+export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | string {
   try {
     if (!isRecord(v)) return refuse("Ce n'est pas une carte Xcraft (un objet JSON est attendu).");
-    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'bases', 'seats', 'units', 'triggers'], 'Carte');
-    if (v.format !== 1) refuse('Format de carte inconnu (« format » vaut 1).');
+    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
+    if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus : réexportez-la depuis l'éditeur de cartes (son fichier d'éditeur).");
+    if (v.format !== 3) refuse('Format de carte inconnu (« format » vaut 3).');
+    if (thumb && (typeof v.thumb !== 'string' || v.thumb.length > MAX_THUMB || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v.thumb))) {
+      refuse('« thumb » : la vignette de la carte (une image PNG en data URL), écrite par l\'éditeur à l\'export, manque ou est invalide.');
+    }
     // A file's own id up to 32; once kept, the prefix and maybe a friend's copy's suffix (maps.ts receiveMap) come on top,
     // within MAX_MAP_ID in all.
     if (typeof v.id !== 'string' || v.id.length > MAX_MAP_ID || !/^[a-z0-9-]+$/.test(v.id)) refuse('« id » : de 1 à 32 lettres minuscules, chiffres ou tirets.');
@@ -240,7 +249,7 @@ export function checkMap(v: unknown, prefix = true): MapFile | string {
     const seats = v.seats === undefined ? undefined : list(v.seats, MAX_SEATS, '« seats »').map((p, i) => seat(p, i));
     if (seats) teams(seats, players);
     return {
-      format: 1,
+      format: 3,
       id,
       name: text(v.name, 40, '« name »') || refuse('« name » ne peut pas être vide.'),
       ...(v.description === undefined ? {} : { description: text(v.description, 200, '« description »') }),
@@ -255,6 +264,7 @@ export function checkMap(v: unknown, prefix = true): MapFile | string {
       ...(seats ? { seats } : {}),
       ...(v.units === undefined ? {} : { units: list(v.units, MAX_UNITS, '« units »').map((u, i) => placed(u, size, i)) }),
       ...(v.triggers === undefined ? {} : { triggers: triggers(v.triggers, size, Math.max(...players)) }),
+      thumb: thumb ? (v.thumb as string) : '',
     };
   } catch (e) {
     if (e instanceof Refused) return e.message;
@@ -277,9 +287,9 @@ export function parseMap(json: string): MapFile | string {
   return def;
 }
 
-/** Eight hex digits that tell two maps apart by what they hold, not their id (FNV-1a over the checked copy): both sides of a network game compare them. */
+/** Eight hex digits that tell two maps apart by what they hold, not their id nor their picture (FNV-1a over the checked copy): both sides of a network game compare them. */
 export function mapPrint(def: MapFile): string {
-  const s = JSON.stringify({ ...def, id: '' });
+  const s = JSON.stringify({ ...def, id: '', thumb: '' });
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(16).padStart(8, '0');

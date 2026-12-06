@@ -1,3 +1,4 @@
+import { TEST_THUMB } from './testthumb';
 import { describe, expect, it } from 'vitest';
 import './terrain'; // terrain first: it and render/biome import each other (as in main.ts)
 import { BIOMES } from './render/biome';
@@ -5,7 +6,7 @@ import { checkMap, MAP_MAX_CHARS, mapPrint, parseMap, PLANETS } from './mapcheck
 import { addMap, buildMap, MAPS, removeMap } from './maps';
 
 const small = () => ({
-  format: 1,
+  format: 3, thumb: TEST_THUMB,
   id: 'ma-carte',
   name: 'Ma carte',
   size: 64,

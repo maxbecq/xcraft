@@ -17,7 +17,8 @@ export interface Replay {
   rules?: number;
   /** Map id; missing in replays from before map files (the original map). */
   map?: string;
-  /** An imported map, carried whole so the replay plays anywhere (checked again on reading, as any outside map). */
+  /** An imported map, carried whole so the replay plays anywhere (checked again on reading, as any outside map), but
+   * for its picture: a replay never shows it, and it weighs more than the rest of the map. */
   carte?: MapFile;
   /** A map this version does not have, replaced by the original one (said to the viewer: the game may differ). */
   lostMap?: string;
@@ -83,7 +84,7 @@ export function parseReplay(text: string): Replay | string {
   if (r.end !== undefined && !ENDS.includes(r.end)) delete r.end;
   if (r.seed !== undefined && (!Number.isInteger(r.seed) || r.seed < 0 || r.seed > 0xffffffff)) delete r.seed;
   if (r.carte !== undefined) {
-    const def = checkMap(r.carte);
+    const def = checkMap(r.carte, true, false);
     const why = typeof def === 'string' ? def : def.id !== r.map ? 'elle ne porte pas le nom de la partie' : unplayable(def);
     if (why || typeof def === 'string') return `${bad} (carte jointe : ${why}).`;
     r.carte = def;

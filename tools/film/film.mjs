@@ -137,7 +137,9 @@ const SPOTS = [[32, 32], [22, 42], [42, 22], [24, 26], [40, 38]];
 // de décor. Un par emplacement, un autre là où marche et virage emmènent le sujet.
 const clearings = SPOTS.flatMap(([x, y]) => [[x - 2, y - 2], [x + 2, y - 6]]).map((hq) => ({ hq, minerals: [], wells: [] }));
 const benchMap = (biome) => ({
-  format: 1, id: 'import-banc', name: 'Banc de tournage', size: 64, players: [2], symmetry: 'rot180', biome, terrain: [],
+  format: 3, id: 'import-banc', name: 'Banc de tournage', size: 64, players: [2], symmetry: 'rot180', biome, terrain: [],
+  // Sa vignette (le jeu l'exige) : un point, jamais montrée pendant un tournage.
+  thumb: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
   bases: [{ start: true, hq: [4, 4], workers: [10, 6], minerals: [[3, 12], [4, 12], [5, 12], [6, 12], [7, 12]], wells: [[12, 3]] }, ...clearings],
 });
 

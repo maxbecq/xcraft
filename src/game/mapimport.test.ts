@@ -30,15 +30,17 @@ describe('an imported map in a replay', () => {
     const def = imported();
     addMap(def);
     const { ticks: orders, hash } = play(def, 90);
-    const replay: Replay = { v: 1, map: def.id, carte: def, factions: ['humains', 'z'], teams: [0, 1], biome: def.biome, handicap: [100, 100], ticks: orders };
+    // As main.ts keeps it: the map without its picture.
+    const replay: Replay = { v: 1, map: def.id, carte: { ...def, thumb: '' }, factions: ['humains', 'z'], teams: [0, 1], biome: def.biome, handicap: [100, 100], ticks: orders };
     const text = JSON.stringify(replay);
+    expect(text.length).toBeLessThan(JSON.stringify({ ...replay, carte: def }).length - 20_000);
     removeMap(def.id); // another browser: the map is not there
     expect(MAPS[def.id]).toBeUndefined();
     const r = parseReplay(text);
     if (typeof r === 'string') throw new Error(r);
     expect(r.lostMap).toBeUndefined();
     expect(MAPS[def.id]).toBeUndefined(); // the page's maps untouched: the replay plays on its own copy
-    expect(r.carte).toEqual(def);
+    expect(r.carte).toEqual({ ...def, thumb: '' });
     const w = createMatch(r.factions, r.teams, r.carte!, r.biome);
     let k = 0;
     while (w.tick < ticks(90)) w.step(r.ticks[k]?.[0] === w.tick ? r.ticks[k++][1] : []);
@@ -247,6 +249,42 @@ describe('a map the browser refuses to keep', () => {
   });
 });
 
+// Format 3 (0.9.245): the picture in the file. Older replays and maps, as the vigie asked (2026-12-06).
+describe('format 3 : la vignette dans le fichier', () => {
+  const base = { v: 1, factions: ['humains', 'z'], teams: [0, 1], biome: 'desert', handicap: [100, 100], ticks: [] };
+  it('un ancien replay sur une carte du jeu se relit : il la nomme, sans la porter', () => {
+    const r = parseReplay(JSON.stringify({ ...base, map: 'le-col' }));
+    if (typeof r === 'string') throw new Error(r);
+    expect([r.carte, r.lostMap, r.map]).toEqual([undefined, undefined, 'le-col']);
+  });
+  it('un ancien replay sur une carte importée est refusé : sa carte est au format 1', () => {
+    const old = { ...JSON.parse(JSON.stringify(imported())), format: 1 };
+    delete old.thumb;
+    expect(parseReplay(JSON.stringify({ ...base, map: old.id, carte: old }))).toMatch(/carte jointe : Carte à l'ancien format \(1\)/);
+  });
+  it('un fichier à l\'ancien format est refusé à l\'import, en le disant ; un fichier sans vignette aussi', () => {
+    const old = { ...JSON.parse(JSON.stringify(MAPS['le-col'])), format: 1 };
+    delete old.thumb;
+    expect(parseMap(JSON.stringify(old))).toMatch(/ancien format \(1\).*éditeur/);
+    expect(parseMap(JSON.stringify({ ...old, format: 3 }))).toMatch(/« thumb »/);
+    expect(parseMap(JSON.stringify({ ...old, format: 3, thumb: 'data:image/png;base64,abc"><script>' }))).toMatch(/« thumb »/);
+    expect(parseMap(JSON.stringify({ ...old, format: 3, thumb: 'https://exemple.fr/a.png' }))).toMatch(/« thumb »/);
+  });
+  it('la vignette ne compte pas dans l\'empreinte comparée en réseau', () => {
+    const def = imported();
+    expect(mapPrint({ ...def, thumb: '' })).toBe(mapPrint(def));
+    expect(mapPrint({ ...def, name: 'Autre' })).not.toBe(mapPrint(def));
+  });
+  it('la plus grosse carte du jeu, vignette comprise, passe en morceaux et se relit chez l\'ami', () => {
+    const text = JSON.stringify(MAPS['sanctuaire-six']);
+    expect(text.length).toBeGreaterThan(64 * 1024); // past the old bound: the reason it went up
+    const parts = carteParts(text);
+    expect(parts.every((p) => lobbyOk(p) && p.carte.length <= CARTE_PART)).toBe(true);
+    const back = parseMap(parts.map((p) => p.carte).join(''));
+    expect(typeof back === 'object' && back.thumb).toBe(MAPS['sanctuaire-six'].thumb);
+  });
+});
+
 describe('a map file sent to a friend', () => {
   it('goes in parts each under PeerJS\'s 16 300 bytes, joined back whole', () => {
     // As big as a map may be, accents and quotes included (UTF-8 bytes and JSON escapes count).
@@ -263,7 +301,7 @@ describe('a map file sent to a friend', () => {
   it('is refused when its checked copy, written again, would not read back', () => {
     const def = JSON.parse(JSON.stringify(imported()));
     // Numbers that grow when written again (1e-6 → 0.000001): small as sent, too big once kept.
-    def.terrain = Array.from({ length: 15 }, () => ({ shape: 'polygon', points: Array.from({ length: 256 }, () => [1e-6, 1e-6]), level: 1 }));
+    def.terrain = Array.from({ length: 35 }, () => ({ shape: 'polygon', points: Array.from({ length: 256 }, () => [1e-6, 1e-6]), level: 1 }));
     const text = JSON.stringify(def).replace(/0\.000001/g, '1e-6');
     expect(text.length).toBeLessThan(MAP_MAX_CHARS);
     expect(JSON.stringify(checkMap(JSON.parse(text))).length).toBeGreaterThan(MAP_MAX_CHARS);

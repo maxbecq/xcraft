@@ -1,5 +1,4 @@
 import { MAPS, seatAt, type MapFile, buildMap, isImported, turnsOf } from './maps';
-import { mapPrint } from './mapcheck';
 import { rotateFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
 import { tileColor } from './terrain';
@@ -9,19 +8,10 @@ import './mappicker.css';
 /** Most players a map takes. */
 export const seatsOf = (def: MapFile) => Math.max(...def.players);
 
-/** Pictures by map file (not by id: a map imported again under its id gets its new picture). */
-const thumbs = new WeakMap<MapFile, string>();
-/** The game's own maps' pictures, made ahead by tools/maps/vignettes.mjs (a test checks they still match the maps). */
-const SHIPPED = import.meta.glob<string>('/src/maps/vignettes/*.png', { eager: true, import: 'default', query: '?url' });
-/** Imported maps' pictures, kept in this browser once drawn: id → the map's print (mapPrint) and the picture. */
-const STORED = 'xcraft.vignettes';
-/** Shown while a map's picture is drawn. */
-const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
-
 /**
  * What a map's picture is drawn from, in tiles: each tile's colour (in its planet's colours, a cliff's top edge
  * darker), the minerals and wells, the players' starts (with their seat) and the other base spots. Building the map
- * is the slow part (1.7 s for Sanctuaire à six): the game's own maps carry their picture ready-made.
+ * is the slow part (1.7 s for Sanctuaire à six): every map file carries its picture (`thumb`), drawn when it is written.
  */
 export function thumbPlan(def: MapFile): { size: number; tiles: string[]; minerals: [number, number][]; wells: [number, number][]; sites: [number, number, number][] } {
   const players = seatsOf(def);
@@ -49,7 +39,7 @@ export function thumbPlan(def: MapFile): { size: number; tiles: string[]; minera
   return { size: map.width, tiles, minerals, wells, sites };
 }
 
-/** Eight hex digits for a plan (FNV-1a): what tools/maps/vignettes.mjs drew a shipped picture from, which a test compares. */
+/** Eight hex digits for a plan (FNV-1a): what tools/maps/vignettes.mjs drew a game map's picture from, which a test compares. */
 export function planPrint(p: ReturnType<typeof thumbPlan>): string {
   const s = JSON.stringify(p);
   let h = 2166136261;
@@ -92,60 +82,11 @@ function drawThumb(p: ReturnType<typeof thumbPlan>, px = 192): string {
   return c.toDataURL();
 }
 
-/** Drawn now, whatever the cost (the tool that makes the game's maps' pictures). */
+/** A map's picture, for its file's `thumb` (the editor's export, tools/maps/vignettes.mjs for the game's own maps). */
 export const drawMapThumb = (def: MapFile) => drawThumb(thumbPlan(def));
 
-function stored(): Record<string, { print: string; url: string }> {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(STORED) ?? '{}');
-    return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, { print: string; url: string }>) : {};
-  } catch {
-    return {};
-  }
-}
-
-/**
- * A map's picture, ready-made: the game's own from the build, an imported one from this browser once drawn. Null when
- * it is still to draw: it is then drawn a moment later, after the screen shows (never a freeze on opening it), and put
- * in every `img[data-thumb]` of that map.
- */
-export function mapThumb(def: MapFile): string | null {
-  const done = thumbs.get(def) ?? (isImported(def) ? undefined : SHIPPED[`/src/maps/vignettes/${def.id}.png`]);
-  if (done) return done;
-  const kept = isImported(def) ? stored()[def.id] : undefined;
-  if (kept && typeof kept.url === 'string' && kept.url.startsWith('data:image/png;base64,') && kept.print === mapPrint(def)) {
-    thumbs.set(def, kept.url);
-    return kept.url;
-  }
-  if (!queue.includes(def) && queue.push(def) === 1) setTimeout(drawNext, 30);
-  return null;
-}
-const queue: MapFile[] = [];
-function drawNext(): void {
-  const def = queue[0];
-  let url = BLANK;
-  try {
-    url = drawMapThumb(def);
-  } catch (e) {
-    console.warn(`Vignette de ${def.id} : ${e}`);
-  }
-  thumbs.set(def, url);
-  queue.shift();
-  if (isImported(def) && url !== BLANK) {
-    // Only the maps still listed are kept (a removed one's picture goes at the next write).
-    const all = Object.fromEntries(Object.entries(stored()).filter(([id]) => Object.hasOwn(MAPS, id)));
-    all[def.id] = { print: mapPrint(def), url };
-    try {
-      localStorage.setItem(STORED, JSON.stringify(all));
-    } catch {
-      // storage full or refused: drawn again next time
-    }
-  }
-  for (const img of document.querySelectorAll<HTMLImageElement>('img[data-thumb]')) if (img.dataset.thumb === def.id) img.src = url;
-  if (queue.length) setTimeout(drawNext, 0);
-}
-/** A map's picture as an image tag (blank until it is drawn). */
-const thumbImg = (def: MapFile) => `<img src="${mapThumb(def) ?? BLANK}" data-thumb="${def.id}" alt="">`;
+/** A map's picture as an image tag, from its file. */
+const thumbImg = (def: MapFile) => `<img src="${def.thumb}" alt="">`;
 
 const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.players)}–${seatsOf(m)}` : `${m.players[0]}`);
 

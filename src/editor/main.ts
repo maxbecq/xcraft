@@ -26,7 +26,7 @@ import { Space } from '../render/space';
 import { DEFS, FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
 import { unplayable } from '../mapplay';
-import { DECOR, type MapFile2, mineralSites, type Ramp2, rampTiles, tileOf, toFormat1, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { DECOR, type MapFile2, mineralSites, type Ramp2, rampTiles, tileOf, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
 import { buildShell, type Shell } from './shell';
@@ -859,8 +859,8 @@ let checkAt = 0;
 function checkPlayable(): void {
   checked = version;
   try {
-    const { map: def } = toFormat1(f);
-    const c = checkMap(JSON.parse(JSON.stringify(def)));
+    const { map: def } = toGameFile(f);
+    const c = checkMap(JSON.parse(JSON.stringify(def)), true, false); // all but the picture, drawn at the export
     ed.playable = typeof c === 'string' ? c : (unplayable(c) ?? true);
   } catch (e) {
     ed.playable = (e as Error).message;
@@ -974,5 +974,5 @@ requestAnimationFrame(frame);
 addEventListener('beforeunload', (e) => {
   if (!ed.saved) e.preventDefault();
 });
-// The format 1 export and a few probes, from the browser's console (to build a scenario by script): dev only.
-if (import.meta.env.DEV) Object.assign(window, { editor: { get file() { return f; }, get rig() { return rig; }, get state() { return { building, dirty, groundDirty, buildMs, times, chunks: chunks.length, tool: TOOL_NAMES[ed.tool] }; }, gameFile: () => toFormat1(f), set: (next: MapFile2) => act.open(next) } });
+// The game file export and a few probes, from the browser's console (to build a scenario by script): dev only.
+if (import.meta.env.DEV) Object.assign(window, { editor: { get file() { return f; }, get rig() { return rig; }, get state() { return { building, dirty, groundDirty, buildMs, times, chunks: chunks.length, tool: TOOL_NAMES[ed.tool] }; }, gameFile: () => toGameFile(f), set: (next: MapFile2) => act.open(next) } });

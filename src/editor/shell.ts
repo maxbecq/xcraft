@@ -8,10 +8,11 @@ import { createDockview, themeDark } from 'dockview-core/dist/dockview-core.js';
 import { MAPS } from '../maps';
 import { BIOMES } from '../render/biome';
 import { checkMap, parseMap as parseMapText, PLANETS } from '../mapcheck';
+import { drawMapThumb } from '../mappicker';
 import { encodeSeats, type Seat } from '../game/seats';
 import { addMap, isImported, MAX_IMPORTED } from '../maps';
 import { unplayable } from '../mapplay';
-import { fromFormat1, gameText, MAX_SIZE, parseMap, type Symmetry, blankMap, toFormat1 } from './format2';
+import { fromGameFile, gameText, MAX_SIZE, parseMap, type Symmetry, blankMap, toGameFile } from './format2';
 import { act, changed, ed, onChanged, type Tool, TOOL_HELP, TOOL_NAMES } from './state';
 import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel, setPlayers } from './panels';
 import { dialog, keysHelp, mapProperties, playability, teamsWindow, techTree } from './windows';
@@ -74,10 +75,11 @@ function saveAs(): void {
     },
   }]);
 }
-/** The format 1 file the game imports, checked as the game will check it; null (and why) if it would be refused. */
-function gameFile(): { def: ReturnType<typeof toFormat1>['map']; text: string; notes: string[] } | null {
+/** The game file (format 3, its picture drawn) the game imports, checked as the game will check it; null (and why) if it would be refused. */
+function gameFile(): { def: ReturnType<typeof toGameFile>['map']; text: string; notes: string[] } | null {
   try {
-    const { map, notes } = toFormat1(ed.f);
+    const { map: bare, notes } = toGameFile(ed.f);
+    const map = { ...bare, thumb: drawMapThumb(bare) };
     // The text the game will read (its size bound included), read as the game reads it: the one saved too.
     return { def: map, text: gameText(map), notes };
   } catch (err) {
@@ -120,9 +122,9 @@ picker.onchange = async () => {
   try {
     if (file.size > 4_000_000) throw new Error('Fichier trop gros (4 Mo au plus).');
     const next = parseMap(JSON.parse(await file.text()), (d) => {
-      const c = checkMap(d, false); // a format 1 file from outside: checked as the game checks it
+      const c = checkMap(d, false); // a game file from outside: checked as the game checks it (an older format refused)
       if (typeof c === 'string') throw new Error(c);
-      return fromFormat1(c);
+      return fromGameFile(c);
     });
     act.open(next, file.name);
     act.say(`Ouvert : ${next.name}`);
@@ -144,7 +146,7 @@ function newMap(): void {
 }
 function openGameMap(id: string): void {
   if (!ed.saved && !confirmLoss()) return;
-  act.open(fromFormat1(MAPS[id], MAPS[id].biome), MAPS[id].name);
+  act.open(fromGameFile(MAPS[id], MAPS[id].biome), MAPS[id].name);
 }
 /** Asked before throwing away unsaved work (an inline question would need its own window: the browser's is enough here). */
 const confirmLoss = () => window.confirm('Les changements non enregistrés seront perdus. Continuer ?');
@@ -214,7 +216,7 @@ function menus(): [string, Item[]][] {
       { label: 'Enregistrer', key: '⌘S', run: save },
       { label: 'Enregistrer sous…', key: '⇧⌘S', run: saveAs },
       SEP,
-      { label: 'Importer une carte du jeu (format 1)…', run: () => (ed.saved || confirmLoss()) && picker.click() },
+      { label: 'Importer une carte du jeu (format 3)…', run: () => (ed.saved || confirmLoss()) && picker.click() },
       { label: 'Exporter pour le jeu…', key: '⌘E', run: exportGame },
       { label: 'Exporter une image de la vue…', run: () => hooks.canvas.toBlob((b) => b && download(`${ed.f.id}.png`, b)) },
       SEP,
@@ -274,8 +276,8 @@ function openProperties(): void {
 /** Everything the game checks on an import, the players counts one by one, and what the export leaves out. */
 function fullCheck(): { format: string | null; counts: [number, string | null][]; notes: string[] } {
   try {
-    const { map, notes } = toFormat1(ed.f);
-    const c = checkMap(JSON.parse(JSON.stringify(map)));
+    const { map, notes } = toGameFile(ed.f);
+    const c = checkMap(JSON.parse(JSON.stringify(map)), true, false); // all but the picture, drawn at the export
     if (typeof c === 'string') return { format: c, counts: [], notes };
     return { format: null, counts: c.players.map((k) => [k, unplayable({ ...c, players: [k] })?.replace(/^À \d+ joueurs : /, '') ?? null]), notes };
   } catch (e) {
@@ -295,7 +297,7 @@ function setSymmetry(s: Symmetry): void {
 }
 function about(): void {
   dialog('À propos de l\'éditeur', h(`<div class="form"><p>Éditeur de cartes de Xcraft. La vue est le rendu du jeu ; les panneaux sont faits avec dockview et Tweakpane (licences MIT).</p>
-    <p>Le fichier de l'éditeur (format 2) garde tout ce qui se règle ici. « Exporter pour le jeu » écrit le format que le jeu importe (format 1) ; ce que le jeu ne lit pas encore est signalé à l'export.</p>
+    <p>Le fichier de l'éditeur (format 2) garde tout ce qui se règle ici. « Exporter pour le jeu » écrit le format que le jeu importe (format 3), avec la vignette de la carte ; ce que le jeu ne lit pas encore est signalé à l'export.</p>
     <p class="note">Ouvert depuis le menu du jeu (Éditeur de cartes) ; Fichier › Retour au jeu y ramène. Il se joue à la souris et au clavier.</p></div>`), [{ label: 'Fermer', main: true }]);
 }
 

@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { isImported, MAPS } from './maps';
+import { type MapFile, MAPS } from './maps';
 import { planPrint, thumbPlan } from './mappicker';
 import index from './maps/vignettes/index.json';
 
-// The pictures in the build, as Vite lists them.
-const files = Object.keys(import.meta.glob('/src/maps/vignettes/*.png')).map((p) => p.slice('/src/maps/vignettes/'.length, -'.png'.length));
+// The game's map files, as they are (MAPS lists only those that have a picture).
+const files = Object.values(import.meta.glob<MapFile>('/src/maps/*.json', { eager: true, import: 'default' }));
 
 describe('vignettes des cartes', () => {
-  it('chaque carte du jeu a sa vignette, dessinée d’après la carte telle qu’elle est (sinon : node tools/maps/vignettes.mjs)', () => {
-    const own = Object.values(MAPS).filter((m) => !isImported(m));
-    expect(files.sort()).toEqual(own.map((m) => m.id).sort());
-    for (const m of own) expect([m.id, planPrint(thumbPlan(m))]).toEqual([m.id, (index as Record<string, string>)[m.id]]);
+  it('chaque carte du jeu porte sa vignette, dessinée d’après la carte telle qu’elle est (sinon : node tools/maps/vignettes.mjs)', () => {
+    for (const m of files) {
+      expect([m.id, m.format, /^data:image\/png;base64,/.test(m.thumb ?? '')]).toEqual([m.id, 3, true]);
+      expect([m.id, planPrint(thumbPlan(m))]).toEqual([m.id, (index as Record<string, string>)[m.id]]);
+      expect(MAPS[m.id]).toBe(m);
+    }
+    expect(files.length).toBe(Object.keys(index).length);
   }, 60_000);
 });

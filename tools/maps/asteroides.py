@@ -1,7 +1,8 @@
 """Writes src/maps/asteroides.json: islands with broken coasts joined by natural arches, over the void.
 
 The layout is the validated plan (recherches-visuelles/asteroides-carte/plan.png). Player 1's islands and arches are
-outlines (polygons); the game copies them by a half turn. Run: python3 tools/maps/asteroides.py
+outlines (polygons); the game copies them by a half turn. Run: python3 tools/maps/asteroides.py, then
+node tools/maps/vignettes.mjs (the map's picture, `thumb`, which the game requires).
 """
 import json, math, random, os
 
@@ -120,7 +121,7 @@ for b in bases:
     b['minerals'] = ten(b['minerals'], b['hq'])
 
 out = {
-    'format': 1, 'id': 'asteroides', 'name': 'Astéroïdes',
+    'format': 3, 'id': 'asteroides', 'name': 'Astéroïdes',
     'description': 'Des îlots de basalte au-dessus du vide, reliés par des arches de roche : trois routes, un centre riche.',
     'size': N, 'players': [2], 'symmetry': 'rot180', 'biome': 'asteroides',
     'terrain': terrain, 'bases': bases,
