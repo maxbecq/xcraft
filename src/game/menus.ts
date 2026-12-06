@@ -358,7 +358,11 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
       s.map = button.dataset.map;
       // Seats the map has no start for close.
       closeSeats(s, was);
+      // The screen is drawn anew: its scroll kept, as the list's is (wireMaps).
+      const top = menu.querySelector('.setup-body')?.scrollTop ?? 0;
       showSetup(menu, s, step, sandbox);
+      const body = menu.querySelector('.setup-body');
+      if (body) body.scrollTop = top;
     } else if (m === 'next') showSetup(menu, s, 'players', sandbox);
     else if (m === 'maps' || (m === 'back' && compact && step === 'players')) showSetup(menu, s, 'map', sandbox);
     else if (m === 'back') showHome();
