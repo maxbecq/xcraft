@@ -41,10 +41,28 @@ const FROZEN: Record<string, number> = {
   'le-col//2': 3389095941,
   'les-ponts//1': 2327463425,
   'les-ponts//2': 2327463425,
+  'sanctuaire-grand//1': 1557575835,
+  'sanctuaire-grand//2': 1557575835,
+  'sanctuaire-grand//3': 1557575835,
+  'sanctuaire-grand//4': 1557575835,
+  'sanctuaire-six//1': 2686737269,
+  'sanctuaire-six//2': 2686737269,
+  'sanctuaire-six//3': 2686737269,
+  'sanctuaire-six//4': 2686737269,
+  'sanctuaire-six//5': 2686737269,
+  'sanctuaire-six//6': 2686737269,
+  'sanctuaire//1': 1847525757,
+  'sanctuaire//2': 1847525757,
   'asteroides//1': 2431351461,
   'asteroides//2': 2431351461,
   'ville-nuit//1': 628767441,
   'ville-nuit//2': 628767441,
+  'trois-contre-trois//1': 1542738917,
+  'trois-contre-trois//2': 1542738917,
+  'trois-contre-trois//3': 1542738917,
+  'trois-contre-trois//4': 1542738917,
+  'trois-contre-trois//5': 1542738917,
+  'trois-contre-trois//6': 1542738917,
 };
 
 describe('map grids', () => {
@@ -52,5 +70,5 @@ describe('map grids', () => {
     const now: Record<string, number> = {};
     for (const def of Object.values(MAPS)) for (const b of planets(def)) for (let p = 1; p <= Math.max(...def.players); p++) now[`${def.id}/${b}/${p}`] = gridHash(buildMap(def, p, b));
     expect(now).toEqual(FROZEN);
-  });
+  }, 120_000); // every map at every player count: past 30 s in the full suite since the Sanctuaire maps
 });

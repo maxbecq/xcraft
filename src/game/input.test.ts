@@ -29,6 +29,7 @@ describe('a tap with a worker selected', () => {
       groundAt: () => ({ x: 4, z: 4 }),
       entityAt: (_x: number, _y: number, harvest = false) => picks(harvest),
       orderAt: (_x: number, _z: number, target?: Entity) => orders.push(target),
+      containerAt: () => undefined, // nothing here to get into (see the Puits below)
     });
     input.tap(10, 10);
     return { input, orders };
@@ -63,6 +64,7 @@ describe('a tap on our god with Esprits selected (the user, 05/12)', () => {
       // Off her feet: only an aimed pick takes the god (see pickAt).
       entityAt: (_x: number, _y: number, _harvest = false, aim = false) => (aim ? gaia : undefined),
       orderAt: (_x: number, _z: number, target?: Entity) => orders.push(target),
+      containerAt: () => undefined, // nothing here to get into (see the Puits below)
       own: () => [esprit],
     });
     input.tap(10, 10);
@@ -87,6 +89,7 @@ describe('a tap in a gap of our building, Gaïa selected (the user, 05/12)', () 
       groundAt: () => ({ x: gx, z: gz }),
       entityAt: () => undefined, // the ray meets nothing: a gap in the model
       orderAt: (_x: number, _z: number, target?: Entity) => orders.push(target),
+      containerAt: () => undefined, // nothing here to get into (see the Puits below)
       own: () => [gaia],
     });
     input.tap(10, 10);
@@ -204,6 +207,14 @@ describe('a god under the cursor', () => {
     expect(at(1.6, 2)).toBe(temple);
   });
 
+  it('an order in its box but off its figure and its feet takes what is behind (the user, 05/12: Gaïa before the Porte)', async () => {
+    // Under the wing, beside the torso: in the box round the figure (wing included), on none of its meshes.
+    const { at, god, temple } = await scene(undefined, false);
+    expect(at(1.25, 1, true)).toBe(temple);
+    expect(at(1.25, 2, true)).toBe(god); // on the wing
+    expect(at(0, 2.5, true)).toBe(god); // on the torso
+  });
+
   it('gives way to any other unit under the cursor, inside its box or behind it (the user, 04/12)', async () => {
     expect((await scene(0.2)).at(0.3, 0.5)).toMatchObject({ id: 8 });
     expect((await scene(-3)).at(0.3, 0.5)).toMatchObject({ id: 8 });
@@ -304,6 +315,39 @@ describe('the catch box of a rigged unit whose skeleton is detached (QA 0.9.225,
   });
 });
 
+describe("the catch zone of a long rigged body seen along the diagonal (the Sphinx, the user 06/12)", () => {
+  it('holds its bones on screen, not the far top corner of their world box', () => {
+    // Nose to tail across the view (the world's diagonal), its spine one tile up: seen in profile, from above.
+    const bones = [-1.2, 0, 1.2].map((x) => {
+      const b = new Bone();
+      b.position.set(x, 1, -x);
+      return b;
+    });
+    const root = new Group();
+    const skin = new SkinnedMesh(new BoxGeometry(2.4, 1, 0.4), new MeshBasicMaterial());
+    root.add(skin, ...bones);
+    skin.bind(new Skeleton(bones));
+    root.updateMatrixWorld(true);
+    const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+    camera.position.set(20, 20, 20);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    vi.stubGlobal('window', { innerWidth: 1000, innerHeight: 1000 });
+    try {
+      const input = bare({ hooks: { camera: () => camera } });
+      const rect = input.modelRect(root) as { y0: number; y1: number };
+      const loose = input.rectOf(input.modelBox(root)) as { y0: number; y1: number };
+      const spine = new Vector3(0, 1, 0).project(camera);
+      const at = ((1 - spine.y) / 2) * 1000;
+      expect(rect.y0).toBeLessThan(at);
+      expect(rect.y1).toBeGreaterThan(at);
+      expect(rect.y0).toBeGreaterThan(loose.y0 + 20); // the world box rose well over it
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('a click with the option army, round the gods (the user, 05/12)', () => {
   const thor = { id: 1, type: 'thor', owner: 0, def: { kind: 'unit', unique: true, faction: 'dieux' } } as unknown as Entity;
   const nain = { id: 2, type: 'nain', owner: 0, def: { kind: 'unit', faction: 'dieux' } } as unknown as Entity;
@@ -315,7 +359,7 @@ describe('a click with the option army, round the gods (the user, 05/12)', () =>
       picks: 0,
       selected: new Set<number>(),
       lastClick: { time: 0, type: '' },
-      world: { entities: new Map([[1, thor], [2, nain], [3, nain2]]), weapon: () => ({}), abilitiesFor: () => [] },
+      world: { entities: new Map([[1, thor], [2, nain], [3, nain2]]), weapon: () => ({}), fightsWith: () => ({}), abilitiesFor: () => [] },
       onScreen: () => true,
     });
 
@@ -393,7 +437,7 @@ describe('the selection study of 05/12 (R1, R4, R6)', () => {
   });
 
   it('Alt + right click: the order goes to the unit at his feet, through the god; a plain right click to Thor', () => {
-    const input = zones({ map: { width: 8 }, own: () => [nain], rayHits: () => [] });
+    const input = zones({ map: { width: 8 }, own: () => [nain], rayHits: () => [], groundAt: () => null });
     expect(input.orderTarget(100, 100, false)).toBe(thor);
     expect(input.orderTarget(100, 100, true)).toBe(nain);
   });
@@ -418,5 +462,81 @@ describe('the selection study of 05/12 (R1, R4, R6)', () => {
     input.hoverCursor(100, 100);
     expect(input.hovered).toBe(thor);
     expect(looks).toBe(1);
+  });
+});
+
+describe('an order on ours that the selected can get into (the user, 05/12: the Esprits and their Puits)', () => {
+  const esprit = { id: 1, type: 'esprit', owner: 0, buildLeft: 0, def: { kind: 'unit', worker: true } } as unknown as Entity;
+  const other = { id: 2, type: 'esprit', owner: 0, buildLeft: 0, def: { kind: 'unit', worker: true } } as unknown as Entity;
+  const puits = { id: 3, type: 'puitsdivin', owner: 0, buildLeft: 0, tx: 10, ty: 10, def: { kind: 'building', size: 3, bunker: 4, energyRate: 2.5 } } as unknown as Entity;
+  const temple = { id: 4, type: 'temple', owner: 0, buildLeft: 0, tx: 20, ty: 20, def: { kind: 'building', size: 3 } } as unknown as Entity;
+  const scene = (hits: Entity[], fields: Record<string, unknown> = {}) => {
+    const orders: (Entity | undefined)[] = [];
+    const input = bare({
+      player: 0,
+      spectator: false,
+      army: false,
+      picks: 0,
+      selected: new Set([esprit.id]),
+      lastTap: { time: 0, type: '' },
+      hooks: {},
+      world: {
+        entities: new Map([[1, esprit], [2, other], [3, puits], [4, temple]]),
+        room: (t: Entity) => (t.def as { bunker?: number }).bunker ?? 0,
+        boards: (u: Entity) => !!(u.def as { worker?: boolean }).worker,
+      },
+      rayHits: () => hits.map((e) => ({ e, seen: true, xray: true, proxy: false, feet: true })),
+      groundAt: () => ({ x: 11, z: 11 }),
+      // What the plain pick would take: the Esprit standing before the Puits (or seen through it).
+      pickFrom: () => other,
+      entityAt: () => other,
+      orderAt: (_x: number, _z: number, target?: Entity) => orders.push(target),
+      ...fields,
+    });
+    return { input, orders };
+  };
+
+  it('a right click on the Puits sends the Esprits in, not to an Esprit before it or seen behind it', () => {
+    expect(scene([other, puits]).input.orderTarget(0, 0, false)).toBe(puits);
+    expect(scene([puits, other]).input.orderTarget(0, 0, true)).toBe(puits);
+  });
+
+  it('in a gap of its model, its footprint holds the point: the Puits still', () => {
+    expect(scene([]).input.orderTarget(0, 0, false)).toBe(puits);
+  });
+
+  it('a building nobody selected gets into gives the order as before', () => {
+    const { input } = scene([temple], { groundAt: () => ({ x: 21, z: 21 }) });
+    expect(input.orderTarget(0, 0, false)).toBe(other);
+  });
+
+  it('nothing selected that gets in (a soldier): the plain pick', () => {
+    const soldat = { id: 5, type: 'soldat', owner: 0, buildLeft: 0, def: { kind: 'unit' } } as unknown as Entity;
+    const { input } = scene([puits], { selected: new Set([5]) });
+    input.world.entities.set(5, soldat);
+    expect(input.orderTarget(0, 0, false)).toBe(other);
+  });
+
+  it('a tap on the Puits, Esprits selected: they go in, the Puits is not selected', () => {
+    const { input, orders } = scene([puits], { entityAt: () => puits });
+    input.tap(10, 10);
+    expect(orders).toEqual([puits]);
+    expect([...input.selected]).toEqual([esprit.id]);
+  });
+});
+
+describe('idle producers', () => {
+  it('lists a summoning god with nothing queued, as the Porte (05/12)', () => {
+    const ent = (id: number, kind: string, trains: string[] | undefined, queue: string[] = [], extra = {}) =>
+      ({ id, type: `t${id}`, owner: 0, buildLeft: 0, queue, def: { kind, trains }, ...extra }) as unknown as Entity;
+    const list = [
+      ent(1, 'building', ['archer']), // Porte d'Asgaard, idle
+      ent(2, 'unit', ['nain']), // Thor, idle
+      ent(3, 'unit', ['minotaure'], ['minotaure']), // Apollon, summoning
+      ent(4, 'unit', undefined), // a soldier
+      ent(5, 'unit', ['nain'], [], { owner: 1 }), // a foe's god
+    ];
+    const input = bare({ player: 0, world: { entities: new Map(list.map((e) => [e.id, e])) } });
+    expect(input.idleProducers().map((e: Entity) => e.id)).toEqual([1, 2]);
   });
 });

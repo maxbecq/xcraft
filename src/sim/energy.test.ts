@@ -16,7 +16,7 @@ const points = (e: { mana: number }) => Math.floor(e.mana / FP);
 
 /** Casters' own energy (fiches 2010, Z.doc), in place of the cooldowns the game used to stand in for it. */
 describe('energy of the casters', () => {
-  it('the Alchimiste is born half full (mod), regains 1.5 a second (fiche) and pays its Cocktail 125 (fiche)', () => {
+  it('the Alchimiste is born half full (mod), regains 0.5 a second (équilibreur 05/12) and pays its Cocktail 125 (fiche)', () => {
     const w = new World(createMap());
     w.players[0].upgrades.cocktail = 1;
     const a = w.spawn('alchimiste', 0, ...at(40, 60));
@@ -27,7 +27,7 @@ describe('energy of the casters', () => {
     w.step([cocktail]);
     expect(w.ready(a, 'explosiftoxique')).toBe(false);
     expect(w.events.some((e) => /énergie/.test(e.text))).toBe(true);
-    run(w, 17); // 25 points at 1.5 a second
+    run(w, 51); // 25 points at 0.5 a second (équilibreur 05/12: 1 every 2 s)
     expect(points(a)).toBeGreaterThanOrEqual(125);
     w.step([cocktail]);
     run(w, 1);
@@ -50,23 +50,23 @@ describe('energy of the casters', () => {
     expect(w.ready(v, 'renvoi')).toBe(true);
   });
 
-  it("a Z socle's Accumulateur holds 100 to 250 by the socle's level (Z.doc); the Réparateur needs no energy (équilibreur 22/11)", () => {
+  it("a Z socle's Accumulateur holds 75 to 275 by the socle's level (équilibreur 05/12); the Réparateur needs no energy (équilibreur 22/11)", () => {
     const w = new World(createMap());
     const quad = w.spawn('quadripode', 0, ...at(40, 60));
     quad.kit = 'accumulateur';
     const hexa = w.spawn('hexapode', 0, ...at(44, 60));
     hexa.kit = 'accumulateur';
-    expect(w.manaOf(quad)![0]).toBe(100);
-    expect(w.manaOf(hexa)![0]).toBe(150);
+    expect(w.manaOf(quad)![0]).toBe(75);
+    expect(w.manaOf(hexa)![0]).toBe(125);
     const medic = w.spawn('quadripode', 0, ...at(50, 60));
     medic.kit = 'reparateur';
     expect(w.manaOf(medic)).toBeUndefined();
     const hurt = w.spawn('hexapode', 0, ...at(51, 60));
     hurt.hp = 100;
     run(w, 10);
-    // 2 a second on a level 1 socle, all the time.
-    expect(hurt.hp).toBeGreaterThanOrEqual(100 + 18);
-    expect(hurt.hp).toBeLessThanOrEqual(100 + 22);
+    // 4 a second on a level 1 socle, all the time (équilibreur 05/12).
+    expect(hurt.hp).toBeGreaterThanOrEqual(100 + 36);
+    expect(hurt.hp).toBeLessThanOrEqual(100 + 44);
   });
 });
 
@@ -150,7 +150,7 @@ describe('Sphère de renvoi (fiche 2010, mod)', () => {
 });
 
 describe('mana of the gods (XC.doc 2008)', () => {
-  it('every god holds 150 to 200 by its level, regains 1.5 a second (balance designer 2026-11-22), and pays its spells by level; ultimates are free', () => {
+  it('every god holds 150 to 200 by its level, regains 0.5 a second (équilibreur 05/12), and pays its spells by level; ultimates are free', () => {
     const w = new World(createMap());
     const apollon = w.spawn('apollon', 0, ...at(40, 60));
     expect(w.manaOf(apollon)![0]).toBe(150);
@@ -160,9 +160,9 @@ describe('mana of the gods (XC.doc 2008)', () => {
     apollon.lvl = 1;
     // Pluie de feu: 125 at level 1, more than it holds at its summoning.
     expect(w.ready(apollon, 'pluiedefeu')).toBe(false);
-    run(w, 32);
+    run(w, 98);
     expect(w.ready(apollon, 'pluiedefeu')).toBe(false);
-    run(w, 2); // 75 + 34 × 1.5
+    run(w, 3); // 75 + 101 × 0.5
     expect(w.ready(apollon, 'pluiedefeu')).toBe(true);
     const foe = w.spawn('serf', 1, ...at(44, 60));
     w.step([{ player: 0, kind: 'ability', ids: [apollon.id], name: 'pluiedefeu', x: foe.x, y: foe.y }]);

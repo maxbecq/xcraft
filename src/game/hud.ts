@@ -166,6 +166,14 @@ export class Hud {
     this.panel.append(this.portrait.canvas, this.details, drop);
     this.card.classList.add('slot');
     this.console.append(this.mapSlot, this.panel, this.card);
+    // Phones upright: the production column stops above the drawer of commands instead of covering it (hud-mobile.css).
+    const drawer = () => {
+      const r = this.card.getBoundingClientRect();
+      const on = document.body.classList.contains('mobile') && r.height > 0 && innerHeight > innerWidth && !this.card.matches('.bubble, .tree, .gone');
+      document.body.style.setProperty('--drawer-top', on ? `${r.top / uiScale()}px` : '');
+    };
+    new ResizeObserver(drawer).observe(this.card);
+    new MutationObserver(drawer).observe(this.card, { attributes: true, attributeFilter: ['class'] });
     document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab);
     this.tab.hidden = true;
     this.tab.title = 'Afficher les panneaux';
@@ -305,14 +313,14 @@ export class Hud {
     window.addEventListener('pointerup', () => release(true));
     window.addEventListener('pointercancel', () => release(false));
     // A passenger's picture (the panel's, or the alternative interface's bubble): out, or picked for its powers.
-    const unload = (out: HTMLElement) => {
+    const unload = (out: HTMLElement, ev: PointerEvent) => {
       const of = Number(out.dataset.of);
       if (this.world.entities.get(of)?.owner !== this.player || this.spectator) return;
       this.audio.play('click');
-      // A passenger with powers (notice: they use them from a Fortin or a Scarabée) is picked: its card shows them,
-      // and a Sortir button; the others step out at once.
+      // Équilibreur 05/12: a click on a portrait lets that one out, whoever it is. A passenger with powers (notice: they
+      // use them from a Fortin, équilibreur 06/12: not from a vehicle) is picked by a right click or Shift + click: its card shows them, and Sortir.
       const u = this.world.entities.get(Number(out.dataset.unload));
-      if (u && this.world.abilitiesFor(u).length && out.dataset.pick) {
+      if (u && this.world.abilitiesFor(u).length && out.dataset.pick && (ev.button === 2 || ev.shiftKey)) {
         this.input.selected.clear();
         this.input.selected.add(u.id);
         return;
@@ -321,13 +329,13 @@ export class Hud {
     };
     this.card.addEventListener('pointerdown', (e) => {
       const out = (e.target as HTMLElement).closest<HTMLElement>('[data-unload]');
-      if (out) unload(out);
+      if (out) unload(out, e);
     });
     this.panel.addEventListener('pointerdown', (e) => {
       const q = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]');
       if (q) return cancelSlot(this, q);
       const out = (e.target as HTMLElement).closest<HTMLElement>('[data-unload]');
-      if (out) return unload(out);
+      if (out) return unload(out, e);
       const id = Number((e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id);
       if (!id) return;
       this.input.selected.clear();

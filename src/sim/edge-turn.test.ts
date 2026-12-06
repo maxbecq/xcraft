@@ -128,7 +128,7 @@ type Scene = { n: number; home?: boolean; high?: (x: number, y: number) => boole
 function play(s: Scene, q: number): { first: number; total: number; track: [number, number][] } {
   const map = turnedMap(q, s.high ?? (() => false), s.n);
   // Its owner's start in a corner, turned with the scene: what settles an order to its own point at the map's middle.
-  if (s.home) map.sites = [{ hq: rotateFootprint(s.n, 1, 1, (DEFS.conseil as BuildingDef).size, q), turn: CORNERS[0], start: true }];
+  if (s.home) map.sites = [{ hq: rotateFootprint(s.n, 1, 1, (DEFS.conseil as BuildingDef).size, q), turn: CORNERS[0], start: true, k: 0 }];
   const w = new World(map, 2);
   for (const [x, y] of s.blocked ?? []) {
     const [tx, ty] = turnTile(x, y, q, s.n);
@@ -292,7 +292,7 @@ describe('a worker caught at the very middle of an odd map', () => {
     const M = 65;
     const C = (M * FP) / 2;
     const size = (DEFS.conseil as BuildingDef).size;
-    const sites = [0, 1, 2, 3].map((turn) => ({ hq: rotateFootprint(M, 4, 4, size, turn), turn, start: true }));
+    const sites = [0, 1, 2, 3].map((turn) => ({ hq: rotateFootprint(M, 4, 4, size, turn), turn, start: true, k: 0 }));
     const w = new World({ width: M, height: M, level: new Uint8Array(M * M), ramp: new Array<Dir | null>(M * M).fill(null), rampStep: new Uint8Array(M * M), sites }, 4);
     // Owner p plays the corner CORNERS[p] quarter turns from the first.
     const exits = [0, 1, 2, 3].map((owner) => {
@@ -321,7 +321,7 @@ describe('a worker caught at the middle of an even map', () => {
     const size = (DEFS.conseil as BuildingDef).size;
     const steps = [0, 1, 2, 3].map((q) => {
       const map = turnedMap(q, () => false);
-      map.sites = [{ hq: rotateFootprint(N, 4 - size / 2, 4 - size / 2, size, q), turn: 0, start: true }];
+      map.sites = [{ hq: rotateFootprint(N, 4 - size / 2, 4 - size / 2, size, q), turn: 0, start: true, k: 0 }];
       const w = new World(map, 2);
       for (const [x, y] of [[7, 7], [8, 7], [7, 8], [8, 8], [7, 6]]) {
         const [tx, ty] = turnTile(x, y, q);

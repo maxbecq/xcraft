@@ -1,5 +1,275 @@
 [
   {
+    "version": "0.9.244",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Dieux, nouveaux effets de pouvoirs : Tempête de Zeus, rayon d'Amon-Râ, Nuée, Lumière ardente, Cri de guerre, Auras, Communion, Soin automatique, Soumission.",
+          "Et aussi : Foudre d'Odin, Courroux de Thor, Dissipation, Transfusion, Chouette, Voyage souterrain, Camouflage.",
+          "Gaïa se téléporte en hologramme vert : elle s'efface de la tête aux pieds, puis réapparaît des pieds à la tête.",
+          "Les unités des Dieux arrivent d'un autre monde quand elles sont produites.",
+          "Les feux du Sanctuaire abandonné vacillent chacun à leur rythme."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "On sélectionne une unité là où son corps se voit, plus dans le vide au-dessus d'elle (Sphinx).",
+          "Anneau de sélection de la Branche d'Yggdrasill un peu plus bas.",
+          "Un seul mode debug ; les mesures de performance s'enregistrent par un bouton sur la bannière de fin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.243",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Corrections",
+        "lines": [
+          "Le jeu ne plante plus quand on place un Yggdrasill."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.242",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Dieux, nouveaux effets de pouvoirs : Pluie de feu d'Apollon en météores, Retour à Asgaard en hologramme, Résurrection d'Isis en colonne de rayons, cocon de Mutation du Jeune Drake.",
+          "Aura putride d'Osiris et de l'Immortel : nuage de mouches qui couvre toute la zone de dégâts.",
+          "Tempête de sable de Seth : nuage de sable vivant en spirale, avec des grains d'or.",
+          "Flèches d'Apollon accompagnées d'une traînée de magie violette.",
+          "Le pollen d'un nouvel Yggdrasill tombe d'abord du haut de sa couronne."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Couronne, barre de vie et cercle de sélection du Minotaure suivent sa nouvelle taille."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.241",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Toute unité sans attaque, dans tous les camps, suit l'armée lors d'un A+clic (hors ouvriers et mines) ; plus de pouvoirs depuis un véhicule, toujours depuis un Fortin.",
+          "Humains : toute unité à pied entre dans le Fortin, seuls les tireurs tirent de l'intérieur. La Forge céleste reste une Forge, sans PV en plus. Le Festin compte les PV restants de la proie, le Filet ne prend plus les volants, le Dirigeable n'est plus détecteur.",
+          "Dieux : Jeune Drake à 2 de ravitaillement, Isis sans soin, Tempête de Zeus à moitié pour tous, statue du Sphinx immobile 15 s avec +1 de portée, Gaïa garde ses artefacts, Transfusion et Communion selon l'équilibreur.",
+          "Z : Lance-roquettes, Laser lourd et Canon X-04 retrouvent leurs tables de portée ; au niveau 5, même pas de progression qu'entre les niveaux 3 et 4 ; le Jet sonique touche aussi les bâtiments.",
+          "Isdaris : les Portails liés servent aussi en A+clic ; un Portail dont le partenaire est détruit peut se lier à nouveau."
+        ]
+      },
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Le jet de sable du Sphinx éblouit moins ; les glyphes du cercle de sélection font tout le tour de l'anneau."
+        ]
+      },
+      {
+        "title": "Mobile",
+        "lines": [
+          "Barres de vie, d'énergie et de production plus épaisses ; toucher la minimap ne déplace la vue qu'au relâchement."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Plus de fenêtre « Nouveautés » au lancement (elles sont sur le Discord) ; le panneau de la carte ne change qu'une fois la ligne relâchée."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.240",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "Le cercle de sélection suit la culture de l'unité : lettres grecques pour Apollon, Athéna, Hadès et le Minotaure, hiéroglyphes pour Seth, Isis, Osiris et le Sphinx, runes pour les autres."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Fermer des places avant une partie ne rajoute plus d'IA : seules les places ouvertes jouent.",
+          "La liste des cartes garde sa position quand on choisit une carte plus bas."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.239",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouvelle planète : le Sanctuaire sacré, temples en ruine, bassins d'eau noire, chutes d'eau, braseros et arbres noueux.",
+          "Le Grand Sanctuaire : une carte en 2 contre 2 et une en 3 contre 3, avec une pyramide à degrés modélisée.",
+          "Parties jusqu'à six joueurs (3 contre 3), en local comme en ligne, avec les IA."
+        ]
+      },
+      {
+        "title": "Dieux",
+        "lines": [
+          "Pose d'un bâtiment : cercle blanc qui reste sous le chantier et s'estompe pendant la construction.",
+          "Cercle de sélection en runes, avec une seconde rangée inverse au survol ; marques du curseur en runes.",
+          "Les lumières au sol empilées n'éblouissent plus."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Les traces de pas pointent dans le sens de la marche."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.238",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Règles générales : énergie +1 toutes les 2 s, recharge comptée après l'effet, réparation à 1 minerai par seconde, priorité de cible en attaque-déplacement.",
+          "Humains : Serfs qui accélèrent les chantiers, Filet du Belluaire, Festin refait, Forge céleste, Lunettes alchimistiques ; Prêtresse et Scarabée suivent l'armée.",
+          "Z : portée +10 % par niveau de socle, creep étendu par les add-ons, ordres repris après l'Impulsion, Réparateur automatique, Barge T1/T2.",
+          "Isdaris : réparation entre Moissonneurs, Couloirs temporels, Portails liés, Rappel en petite zone.",
+          "Dieux : mêlée à 2,5, Retour à Asgaard (Z), Drake géant, Walkyrie Chasseuse et Pourfendeuse, 2 artefacts par dieu, Minotaure, Immortel et Titan redimensionnés."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Clic sur le portrait d'un passager : il débarque seul ; clic droit ou Maj + clic pour utiliser ses pouvoirs.",
+          "Nouveaux coûts, PV et portées sur toutes les fiches, selon les règles du 05/12."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.237",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouveaux bâtiments des Dieux : le Temple primordial en péristyle de marbre ionique, l'Artefacterie de Frigg en cadre de métier à l'anneau cyan, la Fontaine du Nil en mare turquoise aux papyrus.",
+          "Le Golem des Dieux : des pierres taillées qui roulent sur elles-mêmes à chaque pas et se remettent en place.",
+          "Le souffle du Sphinx devient un flot de grains d'or, et son némès rayé d'or et de lapis s'anime d'une lueur.",
+          "Un cercle de runes se dessine au sol quand on pose un bâtiment des Dieux ; la Branche d'Yggdrasill devient Protecteur sans à-coup.",
+          "Titan, Immortel et Minotaure sont dessinés à la taille de leur puissance, l'Ankylosaure sous l'Allosaure."
+        ]
+      },
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Titan, Immortel et Minotaure ont un rayon plus petit (0,83, 0,64, 0,45) : leur portée, comptée depuis leur bord, baisse un peu."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Mobile : colonne de production, fiche et actions rapides ne se chevauchent plus ; menus et éditeur mieux rangés sur petit écran.",
+          "Raccourcis sans doublon (Festin sur I, Peau de roc sur O) ; la fiche d'un dieu indique Dieu ; un pictogramme pour la Mine alchimique."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.236",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Le marteau de Thor crépite d'arcs électriques sur sa tête d'acier. À chaque coup au sol, un anneau magique s'ouvre et s'étend jusqu'à s'éteindre.",
+          "L'Élémentaire de feu brûle d'une aura de flammes qui suit son corps.",
+          "Les Esprits flottent avec de l'inertie, entourés d'une magie discrète, et éclairent le sol sous eux.",
+          "Nouvel Antre des Dieux : une grotte de pierre brute plantée dans le sol, qui luit en cyan la nuit."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.235",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "L'écran de chargement reste affiché jusqu'à ce que le menu soit complet : polices et animation de fond."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Sur un relief accidenté, le repère de destination prend exactement la place du marqueur de déplacement.",
+          "Panneau de construction : raccourcis dans leur bouton, noms sans mot coupé, grille régulière.",
+          "Icônes de construction toutes à la même taille ; la mention « Requiert » ne décale plus le nom."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.234",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Le pointeur devient un triangle de commandement creux doré.",
+          "Le marqueur de déplacement est plus petit et se fond dans le repère de destination.",
+          "Camp des Dieux : vie, énergie et production réunies dans un cadre doré."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Un clic droit ou un tap sur un bâtiment qui peut accueillir des unités y fait entrer la sélection.",
+          "Un clic au-dessus d'un dieu, hors de sa silhouette, ne le prend plus à la place du bâtiment.",
+          "Les dieux qui produisent des unités apparaissent dans la liste des productions à l'arrêt."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.233",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouveau marqueur de déplacement : des flèches lumineuses plongent en courbe sur le point cliqué.",
+          "Un petit repère reste sur la destination tant que les unités choisies y vont.",
+          "Un groupe serré envoyé hors de sa zone garde sa formation ; sinon il se regroupe autour du point."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Les unités volantes ne traversent plus les dieux : elles les contournent.",
+          "Sur mobile, le panneau de la Porte d'Asgaard s'affiche en bas comme celui des autres unités.",
+          "Les parties enregistrées avec une version antérieure ne se rejouent plus."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.232",
     "date": "2026-12-05",
     "sections": [
@@ -148,7 +418,7 @@
           "Le cercle de sélection et les barres suivent le corps de Gaïa, du Fantôme et des Élémentaires quand ils glissent, et celui de Thor quand il recule pour frapper.",
           "Plus d'icône d'état au-dessus de la tête des dieux : la barre de production suffit.",
           "Les bâtiments Dieux en chantier sortent du sol comme l'Yggdrasill, sans cube en fil de fer ni gonflement.",
-          "Les boutons de la Porte d'Asgard, de la Branche, du Protecteur et du Furieux montrent leurs nouveaux modèles."
+          "Les boutons de la Porte d'Asgaard, de la Branche, du Protecteur et du Furieux montrent leurs nouveaux modèles."
         ]
       },
       {
@@ -287,7 +557,7 @@
         "lines": [
           "Thor a un nouveau modèle : marteau tenu à deux mains, cape aux couleurs de l'équipe, démarche plus lourde.",
           "Thor lève son marteau et l'abat en posant un genou à terre : le sol se fend et tremble à l'impact, et ses mains ne rentrent plus dans sa cible.",
-          "Porte d'Asgard : nouveau modèle, vortex en profondeur avec lueur et étincelles, bannière aux couleurs de l'équipe.",
+          "Porte d'Asgaard : nouveau modèle, vortex en profondeur avec lueur et étincelles, bannière aux couleurs de l'équipe.",
           "Yggdrasil : nouveau modèle, feuillage plus fin et pollen lumineux qui tombe sous la couronne.",
           "Le Nain marche à pas plus vifs, les bras près du corps ; plus de contour blanc autour des Dieux."
         ]
@@ -334,7 +604,7 @@
         "lines": [
           "Le Nain marche à grandes foulées, sans glisser, et se balance légèrement en avançant.",
           "Le Nain n'a plus de liseré blanc autour de lui.",
-          "La Porte d'Asgard est plus sobre : marbre moins éclatant, beaucoup moins de halos lumineux."
+          "La Porte d'Asgaard est plus sobre : marbre moins éclatant, beaucoup moins de halos lumineux."
         ]
       }
     ]

@@ -714,9 +714,8 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 /* ---------------------------------------------------------------- nouveautés (src/game/news.ts) */
 
 .menu.news h2 { margin: 0; font: 600 44px/1 var(--title); letter-spacing: 0.1em; color: #ffd58a; text-transform: uppercase; filter: drop-shadow(0 4px 10px #000); }
-.menu.news .news-intro { max-width: min(440px, calc(100vw - 32px)); font: 15px/1.45 var(--ui); color: #e6dcc6; text-align: center; }
 .menu.news .news-list {
-  box-sizing: border-box; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 170px); max-height: calc(100dvh - 170px); overflow-y: auto;
+  box-sizing: border-box; width: min(560px, calc(100 * var(--vw) - 24px)); max-height: calc(100vh / var(--ui-scale, 1) - 170px); max-height: calc(100dvh / var(--ui-scale, 1) - 170px); overflow-y: auto; /* the menu is zoomed by the interface size */
   padding: 4px 16px 10px; font: 14px/1.45 var(--ui); color: #e6dcc6; text-align: left;
   border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; background: rgba(0, 0, 0, 0.5); overscroll-behavior: contain;
 }
@@ -726,16 +725,16 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .menu.news ul { margin: 2px 0; padding-left: 20px; }
 @media (max-height: 560px) {
   .menu.news h2 { font-size: 28px; }
-  .menu.news .news-list { max-height: calc(100vh - 110px); max-height: calc(100dvh - 110px); }
+  .menu.news .news-list { max-height: calc(100vh / var(--ui-scale, 1) - 110px); max-height: calc(100dvh / var(--ui-scale, 1) - 110px); }
 }
 
 /* ---------------------------------------------------------------- match setup */
 
 .menu.setup { gap: 16px; }
 /* Air round the options: the title stands off above them, the buttons below. */
-.menu.setup h2 { margin-bottom: 14px; }
+:is(.menu.setup, .menu.network) h2 { margin-bottom: 14px; }
 .menu.setup > .row { margin-top: 14px; }
-.menu.setup h2 { margin: 0 0 4px; font: 600 54px/1 var(--title); letter-spacing: 0.1em; color: #ffd58a; text-transform: uppercase; filter: drop-shadow(0 4px 10px #000); }
+:is(.menu.setup, .menu.network) h2 { margin: 0 0 4px; font: 600 54px/1 var(--title); letter-spacing: 0.1em; color: #ffd58a; text-transform: uppercase; filter: drop-shadow(0 4px 10px #000); }
 /* New game: the choices scroll above a bar at the foot of the screen holding Retour and Jouer, always in view (safe
    area included); the list of maps is no longer cut off below a small window. */
 .menu.setup.barred { display: flex; flex-direction: column; overflow: hidden; padding: 0; gap: 0; place-content: initial; }
@@ -790,6 +789,24 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .pause-options label { display: flex; align-items: center; gap: 8px; font: 14px var(--ui); color: #c9b896; }
 .pause-options label:has(select, input[type='range']) { flex-wrap: wrap; }
 .pause-options input[type='range'] { flex: 1; min-width: min(120px, 100%); }
+/* Its lists as the title's Options (they showed the system's white box). */
+.pause-options select { padding: 4px 8px; font: 14px var(--ui); color: #efe6cf; background: rgba(10, 14, 22, 0.85); border: 1px solid rgba(217, 164, 32, 0.45); border-radius: 4px; }
+.pause-options option { color: #efe6cf; background: #0a0e16; }
+/* Open, the options sit in columns and scroll inside themselves if they must: the menu's buttons after them stay on
+   screen (at 1366×768 they went under the edge). */
+.pause-box:has(> .pause-options:not([hidden])) { width: min(1240px, calc(96 * var(--vw))); max-height: calc(96 * var(--vh)); overflow: hidden; gap: 6px; padding-top: 12px; padding-bottom: 12px; }
+.pause-box:has(> .pause-options:not([hidden])) h2 { margin: 0; font-size: 34px; }
+.pause-box:has(> .pause-options:not([hidden])) > button { flex: none; padding-top: 4px; padding-bottom: 4px; }
+.pause-options:not([hidden]) { display: block; columns: 3 300px; column-gap: 10px; align-self: stretch; flex: 0 1 auto; min-height: 0; overflow: auto; }
+.pause-options:not([hidden]) > * { break-inside: avoid; margin-bottom: 8px; }
+/* A phone: the buttons two by two around the options, which take the room left and scroll alone if they must. */
+@media (max-width: 820px) {
+  .pause-box:has(> .pause-options:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, auto) minmax(0, 1fr); height: calc(96 * var(--vh)); padding: 8px 10px; }
+  .pause-box:has(> .pause-options:not([hidden])) > :is(h2, [data-p="options"], .pause-options) { grid-column: 1 / -1; }
+  .pause-box:has(> .pause-options:not([hidden])) h2 { text-align: center; font-size: 26px; }
+  :root body .pause-box:has(> .pause-options:not([hidden])) > button { min-width: 0; padding: 6px 4px; font-size: 13px; line-height: 1.1; letter-spacing: 0.06em; }
+  .pause-options:not([hidden]) { columns: auto; }
+}
 /* Option sliders drawn alike in every engine (WebKit's own has no visible rail on these panels). */
 :is(.options, .pause-options) input[type='range'] { appearance: none; -webkit-appearance: none; height: 18px; margin: 0; background: transparent; cursor: pointer; }
 :is(.options, .pause-options) input[type='range']::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(217, 164, 32, 0.6); }
@@ -812,7 +829,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
   .menu.setup { gap: 12px; overflow: auto; place-content: start center; place-content: safe center center; padding: 20px 0; }
   /* Every row its full height, the menu scrolling instead: a row of map cards (itself scrolling) was squeezed to a sliver. */
   .menu.setup { grid-auto-rows: max-content; }
-  .menu.setup h2 { font-size: 32px; }
+  :is(.menu.setup, .menu.network) h2 { font-size: 32px; }
   .menu fieldset { padding: 4px 8px 8px; }
   .menu .pick button { font-size: 14px; padding: 5px 9px; }
 }
@@ -863,7 +880,7 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
   color: #04101e; background: linear-gradient(180deg, #bfeaff, var(--space-glow)); border-color: var(--space-glow);
 }
 .menu .row button { min-width: 0; font-size: 13px; padding: 9px 16px; }
-.menu.setup h2 { font: 700 34px/1 var(--space-font); letter-spacing: 0.24em; color: var(--space-ink); text-shadow: 0 0 14px rgba(95, 184, 255, 0.5); filter: none; }
+:is(.menu.setup, .menu.network) h2 { font: 700 34px/1 var(--space-font); letter-spacing: 0.24em; color: var(--space-ink); text-shadow: 0 0 14px rgba(95, 184, 255, 0.5); filter: none; }
 .menu fieldset { border: 1px solid rgba(111, 211, 255, 0.3); border-radius: 0; clip-path: var(--space-cut); background: rgba(6, 12, 26, 0.6); }
 .menu legend { font: 700 12px var(--space-font); letter-spacing: 0.3em; color: var(--space-dim); }
 .menu .pick { gap: 4px; }
@@ -875,10 +892,10 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .hud-banner .row button { min-width: 0; padding: 10px 18px; }
 @media (max-width: 820px) {
   .menu h1 { font-size: min(46px, calc(14 * var(--vw))); }
-  .menu p { font-size: 11px; letter-spacing: 0.45em; }
+  .menu p { font-size: 11px; letter-spacing: 0.25em; } /* the title's subtitle on one line, inside a phone's width */
   .menu > p { max-width: calc(90 * var(--vw)); text-align: center; }
   .menu button { min-width: 220px; font-size: 13px; }
-  .menu.setup h2 { font-size: 22px; }
+  :is(.menu.setup, .menu.network) h2 { font-size: 22px; }
   .menu .pick button, .menu .pick button:first-child, .menu .pick button:last-child { font-size: 10px; padding: 6px 8px; }
   .hud-banner h1 { font-size: 40px; }
 }
@@ -1059,10 +1076,17 @@ body.humains { --trim-top: -34px; }
   .hud-panel .details:has(> .prod) > :not(.prod) { margin-right: calc(min(46%, 440px) + 20px); }
   .hud-panel .details > .prod { position: absolute; top: 0; right: 0; width: min(46%, 440px); }
   .hud-panel .prod .info { margin-top: 0; }
-  .hud-panel .prod .bar { max-width: none; }
+  .hud-panel .prod .bar { max-width: none; margin: 2px 0; } /* three lines of progress (the Temple primordial's) fit the lowered panel */
   .hud-panel .prod .queue span:first-child { border-color: var(--amber); box-shadow: 0 0 6px var(--amber); }
   .tools { top: auto; left: calc(var(--wl) + 10px); bottom: calc(196px - var(--notch) - var(--trim-top) + 4px); }
   .tools .tool[data-t="menu"] { position: fixed; top: 8px; left: 12px; }
+  /* More than 12 commands (several gods at once: up to 24): smaller cells and more columns, all inside the console
+     instead of rows falling below the screen. */
+  .console > .hud-card:not(.tree):has(> :nth-child(13)) { grid-auto-rows: 38px; gap: 3px; padding: 5px; }
+  .console > .hud-card:not(.tree):has(> :nth-child(17)) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .console > .hud-card:not(.tree):has(> :nth-child(21)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .console > .hud-card:not(.tree):has(> :nth-child(25)) { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .console > .hud-card:not(.tree):has(> :nth-child(13)) .cmd img { width: 26px; height: 26px; }
 }
 @media (max-height: 560px), (max-width: 820px) { .console::after { display: none; } }
 /* The cursor drawn by the game while the pointer is held in the window (game/pointerlock.ts). */
@@ -1292,7 +1316,7 @@ body.alt .hud-card.tree > .node kbd { position: static; order: -1; }
 body.alt .hud-card.tree > .node small { position: static; font-size: 10.5px; }
 body.alt .hud-card.tree > .node em { order: 5; flex-basis: 100%; font-size: 10.5px; font-style: normal; color: #ffb43a; text-align: left; white-space: normal; }
 body.alt .hud-card.tree > .node.have { border-color: var(--amber); }
-body.alt .hud-card.tree > .node.have > span::after { content: ' ✓'; }
+body.alt .hud-card.tree > .node.have > span::after { content: '\a0✓'; }
 body.alt .hud-card.tree > .node.off { opacity: 1; }
 body.alt .hud-card.tree > .node.off > * { opacity: 0.5; }
 body.alt .hud-card.tree > .ghost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 3px 7px; border: 1px dashed #8a6d38; border-radius: 3px; color: var(--amber); font-size: 12px; }
@@ -1322,12 +1346,28 @@ body:not(.alt):not(.z) .hud-card.tree > .node span { display: inline; flex: 1; f
 body:not(.alt):not(.z) .hud-card.tree > .node kbd { position: static; order: -1; }
 body:not(.alt):not(.z) .hud-card.tree > .node small { position: static; font-size: 10.5px; }
 body:not(.alt):not(.z) .hud-card.tree > .node em { order: 5; flex-basis: 100%; font-size: 10.5px; font-style: normal; color: #ffb43a; text-align: left; white-space: normal; }
-body:not(.alt):not(.z) .hud-card.tree > .node.have > span::after { content: ' ✓'; }
+body:not(.alt):not(.z) .hud-card.tree > .node.have > span::after { content: '\a0✓'; }
 body:not(.alt):not(.z) .hud-card.tree > .node.off { filter: none; opacity: 1; }
 body:not(.alt):not(.z) .hud-card.tree > .node.off > * { opacity: 0.5; }
 body:not(.alt):not(.z) .hud-card.tree > .ghost { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; padding: 3px 7px; border: 1px dashed #8a6d38; border-radius: 3px; color: var(--amber); font-size: 12px; }
 body:not(.alt):not(.z) .hud-card.tree > .ghost img { width: 24px; height: 24px; }
 body:not(.alt):not(.z) .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
+/* Every camp, either interface: a key in the row, first, inside the button. The Dieux centre theirs on the square
+   buttons with a translate, which pushed it out left once in the row (« Échap » over the edge, 05/12). Names wrap
+   between words, never cut with a hyphen (« vénéra-tion »). */
+.hud-card.tree :is(.node, .back, .side > .cmd) kbd { position: static; flex: none; transform: none; white-space: nowrap; }
+.hud-card.tree :is(.node, .back, .side > .cmd) span { hyphens: manual; overflow-wrap: break-word; }
+.hud-card.tree :is(.node, .side > .cmd) small { margin-left: auto; white-space: nowrap; }
+/* A regular grid on a computer (05/12, the Dieux' panel): every row the same height, key, picture, name and price on
+   one centred line whatever the name's length; what it lacks along the bottom edge, never pushing the rest up. */
+body:not(.mobile):not(.z) .hud-card.tree > .node { display: grid !important; grid-template-columns: auto 30px minmax(0, 1fr) auto; align-items: center; column-gap: 6px; box-sizing: border-box; height: 48px !important; min-height: 0; padding: 3px 8px; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > kbd { grid-column: 1; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > :is(img, svg) { grid-column: 2; width: 30px; height: 30px; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > span { grid-column: 3; display: -webkit-box !important; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.12; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > small { grid-column: 4; justify-self: end; margin: 0; }
+body:not(.mobile):not(.z) .hud-card.tree > .node > em { position: absolute; left: 8px; right: 8px; bottom: 2px; font-size: 10px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Every icon's drawing in the same box, however much of its square it fills (tools/hud/icon_fit.py). */
+.hud-card.tree :is(.node, .side > .cmd) img { scale: var(--fit, 1); translate: var(--fx, 0) var(--fy, 0); }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.6; }
 body:not(.alt):not(.z) .hud-card.tree > svg.links path.lock { stroke: #c08a30; stroke-dasharray: 4 4; opacity: 0.8; }
 /* The top left: the menu, the army and base buttons, the groups; the queues' column below them, down to the minimap. */

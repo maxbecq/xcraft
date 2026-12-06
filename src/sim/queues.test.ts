@@ -16,6 +16,8 @@ describe('queues', () => {
     const p = w.players[0]; p.minerals = 99999; p.energy = 99999;
     const [gaia] = of(w, 0, 'gaia');
     gaia.lvl = 3;
+    // One Porte per player (équilibreur 05/12): the first one gone, Gaïa raises another.
+    for (const b of of(w, 0, 'asgaard')) w.remove(b);
     let spot: [number, number] | undefined;
     for (let r = 4; r < 40 && !spot; r++) for (let dx = -r; dx <= r && !spot; dx++) for (const dy of [-r, r]) if (!spot && w.canPlace('asgaard', 22 + dx, 18 + dy, 0)) spot = [22 + dx, 18 + dy];
     w.step([{ player: 0, kind: 'build', ids: [gaia.id], type: 'asgaard', tx: spot![0], ty: spot![1] }]);

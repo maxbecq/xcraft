@@ -1,5 +1,5 @@
 import { type BuildingDef, type Faction, FACTIONS } from './data';
-import { CORNERS, type MapFile } from './maps';
+import { type MapFile, seatAt } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import type { Entity, World } from './sim/world';
@@ -12,7 +12,8 @@ import type { Entity, World } from './sim/world';
  */
 export function unplayable(def: MapFile): string | null {
   try {
-    for (const players of def.players) {
+    // Every count up to its most, not only those it lists: a closed seat is never filled (config.ts seatsForMap).
+    for (let players = 2; players <= Math.max(...def.players); players++) {
       const why = check(def, players) ?? starts(def, players);
       if (why) return `À ${players} joueurs : ${why}`;
     }
@@ -100,7 +101,7 @@ function check(def: MapFile, players: number): string | null {
     // A start holds its headquarters (walked round, not through); a free spot is walked onto.
     const held = hqs.some((h) => h.tx === s.hq[0] && h.ty === s.hq[1]);
     if (held ? !beside(s.hq[0], s.hq[1], 4) : !from[(s.hq[1] + 2) * W + s.hq[0] + 2]) return `la base en (${s.hq[0]}, ${s.hq[1]}) n'est pas reliée aux départs.`;
-    if (!(s.start && CORNERS.indexOf(s.turn) < players) && !w.canPlace('conseil', s.hq[0], s.hq[1], 0)) return `pas la place pour un QG à la base en (${s.hq[0]}, ${s.hq[1]}).`;
+    if (!(s.start && seatAt(def, players, s.turn, s.k) >= 0) && !w.canPlace('conseil', s.hq[0], s.hq[1], 0)) return `pas la place pour un QG à la base en (${s.hq[0]}, ${s.hq[1]}).`;
   }
   for (const e of w.entities.values()) {
     if (e.def.kind !== 'resource') continue;

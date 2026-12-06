@@ -15,6 +15,10 @@ export interface Growing {
   base: { value: Vector3 };
   wood: { value: number };
   leaf: { value: number };
+  /** A golden light on the leaves (0 to 1): the Protecteur's foliage opening gold out of the Branche's (units.ts bloom). */
+  gild: { value: number };
+  /** The warm line of sap at the wood's front (1), none (0): the old tree sinking out of a bloom shows none. */
+  sap: { value: number };
   /** The furthest wood along the tree; the nearest and furthest leaf clumps' middles. */
   span: number;
   leafFrom: number;
@@ -47,12 +51,13 @@ function wood(m: Material, g: Growing): Material {
     prev(sh, r);
     sh.uniforms.uGrowBase = g.base;
     sh.uniforms.uGrow = g.wood;
+    sh.uniforms.uSap = g.sap;
     sh.vertexShader = `varying vec3 vGrowW;\n${sh.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
       vGrowW = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-    sh.fragmentShader = `uniform vec3 uGrowBase;\nuniform float uGrow;\nvarying vec3 vGrowW;\n${ALONG}\n${sh.fragmentShader}`
+    sh.fragmentShader = `uniform vec3 uGrowBase;\nuniform float uGrow;\nuniform float uSap;\nvarying vec3 vGrowW;\n${ALONG}\n${sh.fragmentShader}`
       .replace('void main() {', 'void main() {\n  float growD = uGrow - growAlong(vGrowW);\n  if (growD < 0.0) discard;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += vec3(1.0, 0.62, 0.18) * 0.9 * exp(-growD * 14.0);`);
+      totalEmissiveRadiance += vec3(1.0, 0.62, 0.18) * 0.9 * uSap * exp(-growD * 14.0);`);
   };
   c.customProgramCacheKey = () => `${key()}-grow`;
   return c;
@@ -67,9 +72,15 @@ function leaves(m: Material, g: Growing): Material {
     prev(sh, r);
     sh.uniforms.uGrowBase = g.base;
     sh.uniforms.uGrowLeaf = g.leaf;
+    sh.uniforms.uGild = g.gild;
     sh.vertexShader = `uniform vec3 uGrowBase;\nuniform float uGrowLeaf;\nattribute vec3 aCentre;\n${ALONG}\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
       float growS = smoothstep(0.0, ${OPEN.toFixed(2)}, uGrowLeaf - growAlong((modelMatrix * vec4(aCentre, 1.0)).xyz));
       transformed = aCentre + (transformed - aCentre) * growS;`);
+    sh.fragmentShader = `uniform float uGild;\n${sh.fragmentShader}`
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.66, 0.1), uGild);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vec3(0.1, 0.06, 0.01) * uGild;`);
   };
   c.customProgramCacheKey = () => `${key()}-grow`;
   return c;
@@ -81,7 +92,7 @@ export const grows = (body: Object3D) => !!body.getObjectByName('fx_leaves');
 /** Starts a tree's growth; `root` is the view's root, standing on the ground at the tree's foot. */
 export function grow(body: Object3D, root: Object3D): Growing {
   root.updateMatrixWorld(true);
-  const g: Growing = { base: { value: root.getWorldPosition(new Vector3()) }, wood: { value: -1e3 }, leaf: { value: -1e3 }, span: 0, leafFrom: Infinity, leafTo: 0, originals: [], hidden: [] };
+  const g: Growing = { base: { value: root.getWorldPosition(new Vector3()) }, wood: { value: -1e3 }, leaf: { value: -1e3 }, gild: { value: 0 }, sap: { value: 1 }, span: 0, leafFrom: Infinity, leafTo: 0, originals: [], hidden: [] };
   const v = new Vector3();
   const along = (p: Vector3) => p.y - g.base.value.y + REACH * Math.hypot(p.x - g.base.value.x, p.z - g.base.value.z);
   const meshes: Mesh[] = [];
@@ -136,3 +147,6 @@ export function growEnd(g: Growing): void {
   }
   for (const o of g.hidden) o.visible = true;
 }
+
+/** Seconds the Yggdrasill protecteur takes to open out of the Branche once the morph is done (units.ts bloom, effects.ts treeMorph). */
+export const BLOOM_S = 4.5;

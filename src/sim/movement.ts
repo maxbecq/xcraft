@@ -1,5 +1,5 @@
 /** Movement: paths, following them, pace, stepping aside, separation. */
-import { KIT, type UnitDef } from '../data';
+import { isGod, KIT, type UnitDef } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, isqrt, tileOf } from './fixed';
 import { KEEP_OFF } from './grid';
 import { startSite } from './setup';
@@ -799,7 +799,7 @@ const STALL = 8;
 /** Ticks after shove found a side shut before the count above starts (separate). */
 const GRACE = 60;
 
-/** Pushes overlapping units apart (flying ones among themselves); moving units shove idle ones. Harvesters pass through each other. */
+/** Pushes overlapping units apart (flying ones among themselves and against the gods on the ground); moving units shove idle ones. Harvesters pass through each other. */
 export function separate(this: World): void {
   rounded.clear();
   const index = new Map<number, number>();
@@ -815,11 +815,14 @@ export function separate(this: World): void {
   const y0 = new Int32Array(n);
   const home = new Int32Array(n);
   const air = new Uint8Array(n);
+  /** A god on the ground: as tall as the flyers' height, met by them too (no flyer goes through one, 05/12). */
+  const tall = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const e = units[i];
     x0[i] = e.x;
     y0[i] = e.y;
     air[i] = soars(e) ? 1 : 0;
+    tall[i] = !air[i] && isGod(e.def) ? 1 : 0;
     const k = key(tileOf(e.x) >> 1, tileOf(e.y) >> 1);
     let b = index.get(k);
     if (b === undefined) {
@@ -865,7 +868,7 @@ export function separate(this: World): void {
           if (m[mid] <= after) q = mid + 1;
           else hi = mid;
         }
-        for (; q < m.length; q++) if (air[m[q]] === air[i]) near.push(m[q]);
+        for (; q < m.length; q++) if (air[m[q]] === air[i] || tall[m[q]] || tall[i]) near.push(m[q]);
       }
     }
     if (near.length > 1) near.sort((p, q) => p - q);
@@ -919,9 +922,12 @@ export function pushApart(this: World, a: Entity, b: Entity): void {
     }
     d = isqrt(dx * dx + dy * dy);
   }
-  // A burrowed Créature, a god summoning or rising a level, is not pushed (équilibreur 24/11).
-  const fa = fixedInPlace(a);
-  const fb = fixedInPlace(b);
+  // A burrowed Créature, a god summoning or rising a level, is not pushed (équilibreur 24/11); nor a god by a flyer,
+  // which goes round it (05/12: a Dirigeable flew through Apollon). A mixed pair (one flying, one not) is always one
+  // with a god on the ground: separate pairs no other.
+  const over = soars(a) !== soars(b);
+  const fa = fixedInPlace(a) || (over && !soars(a));
+  const fb = fixedInPlace(b) || (over && !soars(b));
   if (fa && fb) return;
   const pa = fa ? 0 : fb ? overlap : a.order && !b.order ? 0 : !a.order && b.order ? overlap : idiv(overlap, 2);
   const pb = overlap - pa;
@@ -964,8 +970,15 @@ export function roundBody(this: World, m: Entity, body: Entity, rx: number, ry: 
   const [wx, wy] = m.path.length ? [m.path[0], m.path[1]] : [m.goal.x, m.goal.y];
   const [hx, hy] = [wx - m.x, wy - m.y];
   if (hx * rx + hy * ry >= 0) return [0, 0];
-  // Its goal within touch of the body: it is there.
-  if (dist(m.goal.x, m.goal.y, body.x, body.y) <= m.radius + body.radius) return [0, 0];
+  // Its goal within touch of the body, on this side of it (or on its middle): it is there, a walk ends (sent onto a
+  // god, a flyer pressed on him for good, its queued orders never begun: Fable review of a46e779a). On the far side,
+  // round first.
+  const [gx, gy] = [m.goal.x - body.x, m.goal.y - body.y];
+  if (dist(m.goal.x, m.goal.y, body.x, body.y) <= m.radius + body.radius && gx * rx + gy * ry >= 0) {
+    const o = m.order;
+    if (o?.kind === 'move' || (o?.kind === 'attackMove' && !o.target)) m.path = [];
+    return [0, 0];
+  }
   if (!m.side) m.side = -ry * hx + rx * hy < 0 ? -1 : 1;
   rounded.add(m);
   return [idiv(-ry * m.side * push, d), idiv(rx * m.side * push, d)];

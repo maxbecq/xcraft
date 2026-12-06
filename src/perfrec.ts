@@ -187,11 +187,22 @@ export class PerfRecorder {
     this.prev = null;
   }
 
+  /** The game is over, its last frame measured: the frames drawn behind the end banner are not the game's (the
+   * measures are saved from there by a button, whenever the player clicks it). */
+  close(): void {
+    this.closedAt ??= performance.now();
+    this.idle();
+  }
+  private closedAt?: number;
+  private get closed(): boolean {
+    return this.closedAt !== undefined;
+  }
+
   /** At the start of a frame's work: the time since the one before tells whether that one was a spike. */
   begin(): void {
     if (!this.on) return;
     const now = performance.now();
-    const gap = this.lastStart ? now - this.lastStart : 0;
+    const gap = this.lastStart && !this.closed ? now - this.lastStart : 0;
     if (gap) {
       this.frames++;
       this.gaps.push(gap);
@@ -229,7 +240,7 @@ export class PerfRecorder {
    * `unitsOnScreen`, costlier, is only asked for if the next frame comes late.
    */
   end(cameraAt: string, facts: FrameFacts, unitsOnScreen: () => number): void {
-    if (!this.on) return;
+    if (!this.on || this.closed) return;
     const now = performance.now();
     this.unitsOnScreen = unitsOnScreen;
     for (const [k, ms] of Object.entries(this.steps)) {
@@ -317,7 +328,7 @@ export class PerfRecorder {
       ...this.about,
       ...extra,
       device: device(this.renderer),
-      seconds: Math.round((performance.now() - this.t0) / 1000),
+      seconds: Math.round(((this.closedAt ?? performance.now()) - this.t0) / 1000),
       frames: this.frames,
       /** Simulation steps timed (the `sim` step's total over them is its cost per tick). */
       simTicks: this.ticks,

@@ -1,4 +1,4 @@
-import { CORNERS, MAPS, type MapFile, buildMap, isImported, turnsOf } from './maps';
+import { MAPS, seatAt, type MapFile, buildMap, isImported, turnsOf } from './maps';
 import { rotateFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
 import { tileColor } from './terrain';
@@ -49,9 +49,9 @@ export function mapThumb(def: MapFile, px = 192): string {
   }
   for (const site of map.sites ?? []) {
     const [x, y] = site.hq;
-    const seat = CORNERS.indexOf(site.turn);
+    const seat = site.start ? seatAt(def, players, site.turn, site.k) : -1;
     g.lineWidth = Math.max(1.5, s);
-    if (site.start && seat < players) {
+    if (seat >= 0) {
       g.fillStyle = `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`;
       g.strokeStyle = '#000';
       g.fillRect(x * s, y * s, 5 * s, 5 * s);
@@ -72,7 +72,8 @@ const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.playe
 
 /** The fixed panel: the map in large, with what it is played with (its planet, players, size, bases, description). */
 function mapView(m: MapFile): string {
-  const bases = m.bases.length;
+  // A part's bases are shared by its starts (several on a map for six).
+  const bases = Math.round(m.bases.length / m.bases.filter((b) => b.start).length);
   return `<img src="${mapThumb(m)}" alt="">
     <div class="map-view-text">
       <span class="map-name">${m.name}${isImported(m) ? ' <span class="map-imported">importée</span>' : ''}</span>
@@ -108,10 +109,12 @@ export function mapCards(chosen: string, count?: number): string {
 
 /** A map was picked from the keyboard: the list redrawn, the focus goes back to it. */
 let refocus = false;
+/** Where the list was scrolled: each redraw makes a new list (scrolled to the top), put back where it was. */
+let listTop = 0;
 
 /**
- * The panel follows the map under the pointer or the keyboard focus and comes back to the chosen one when they leave;
- * the arrows move through the list (Entrée picks, as a click does). The chosen map is scrolled into view and, when the
+ * The panel shows the map clicked (once let go) or reached with the keyboard and comes back to the chosen one when the
+ * focus leaves; the arrows move through the list (Entrée picks, as a click does). The chosen map is scrolled into view and, when the
  * list had the focus before a redraw, focused again. Again after each redraw.
  */
 export function wireMaps(box: HTMLElement | null): void {
@@ -127,15 +130,24 @@ export function wireMaps(box: HTMLElement | null): void {
   };
   const back = () => show(chosen?.dataset.map);
   const cardOf = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('.map-card');
-  list.onpointerover = (e) => show(cardOf(e)?.dataset.map);
-  list.onpointerleave = () => (list.contains(document.activeElement) ? show((document.activeElement as HTMLElement).dataset.map) : back());
+  // Not under the pointer: a finger sliding over the next rows, or a press not yet let go, would swap the panel (its
+  // height with it) and shake the menu (the user's report, 2026-12-06). The keyboard's focus only, and the click.
   // The list is new at each redraw: its listeners go with it.
-  list.addEventListener('focusin', (e) => show(cardOf(e)?.dataset.map));
+  list.addEventListener('focusin', (e) => {
+    if ((e.target as HTMLElement).matches(':focus-visible')) show(cardOf(e)?.dataset.map);
+  });
   list.addEventListener('focusout', (e) => {
     if (!list.contains(e.relatedTarget as Node)) back();
   });
   // Runs before the menu's own click (it redraws): a click without a pointer (detail 0) is Entrée or Espace.
-  list.onclick = (e) => (refocus = (e as MouseEvent).detail === 0);
+  // A click comes once the press is let go on the row it began on (a drag or a scroll makes none). For a list that cannot
+  // be picked from (the lobby's guest), it is how to look at a map.
+  list.onclick = (e) => {
+    refocus = (e as MouseEvent).detail === 0;
+    show(cardOf(e)?.dataset.map);
+  };
+  list.onscroll = () => (listTop = list.scrollTop);
+  list.scrollTop = listTop;
   list.onkeydown = (e) => {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!step) return;

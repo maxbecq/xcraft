@@ -223,6 +223,22 @@ export function cards(clumps: Clump[], floor: number, glow: Color, pollen = true
 
 const SPARKLE = new Map<number, ShaderMaterial>();
 /**
+ * A tree's falling pollen. Its uniforms are shared per tint, so set before each draw: the ground under this tree (in
+ * its own space) and when this copy first showed (its rain starts then). A method, not an `onBeforeRender` property:
+ * clones keep it (Object3D.copy drops the property), and each clone takes its own `born` (userData is copied).
+ */
+class Pollen extends Mesh {
+  override onBeforeRender(): void {
+    const m = this.material as ShaderMaterial;
+    // The build-placement ghost (place-ghost.ts) swaps in a plain material without these uniforms.
+    if (!m.uniforms?.floor) return;
+    this.userData.born ??= veinTime.value;
+    m.uniforms.floor.value = this.userData.floor;
+    m.uniforms.born.value = this.userData.born;
+    m.uniformsNeedUpdate = true;
+  }
+}
+/**
  * The old Yggdrasill's ether lights (the user, 03/12: "reprendre les scintillements de l'arbre d'origine", then: they
  * fall; then: only under the foliage, never on it). Specks fade in just under the crown's lower edge and sink slowly
  * to the ground like glowing pollen, drifting with the leaves' sway and a wind of their own, fading out near the
@@ -272,13 +288,14 @@ function sparkles(clumps: Clump[], mid: Vector3, floor: number, glow: Color): Me
   let m = SPARKLE.get(glow.getHex());
   if (!m) {
     m = new ShaderMaterial({
-      uniforms: { veinTime, glow: { value: glow.clone() }, floor: { value: 0 } },
+      uniforms: { veinTime, glow: { value: glow.clone() }, floor: { value: 0 }, born: { value: 0 } },
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
       toneMapped: false,
       vertexShader: `uniform float veinTime;
         uniform float floor;
+        uniform float born;
         attribute vec2 aCorner;
         attribute vec2 aLife;
         attribute vec3 aDrift;
@@ -295,6 +312,8 @@ function sparkles(clumps: Clump[], mid: Vector3, floor: number, glow: Color): Me
           // Lit as it comes loose, out near the ground; a faint shimmer on the way down.
           float h = p.y - floor;
           vGlow = smoothstep(0.0, 0.06, k) * smoothstep(0.0, 0.6, h) * (0.75 + 0.25 * sin(veinTime * 5.0 + aDrift.z * 9.0));
+          // A new tree's rain starts at the crown: none whose fall began before the tree showed (the user, 06/12).
+          if (k * aLife.x > veinTime - born) vGlow = 0.0;
           vCorner = aCorner;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           mv.xy += aCorner * length(modelMatrix[0].xyz) * 0.08;
@@ -313,9 +332,8 @@ function sparkles(clumps: Clump[], mid: Vector3, floor: number, glow: Color): Me
     });
     SPARKLE.set(glow.getHex(), m);
   }
-  const mesh = new Mesh(g, m);
-  // The ground under this tree, in its own space (uniforms are shared per tint, so set before each draw).
-  mesh.onBeforeRender = () => void (m.uniforms.floor.value = floor);
+  const mesh = new Pollen(g, m);
+  mesh.userData.floor = floor;
   mesh.name = 'fx_sparkles';
   mesh.frustumCulled = false; // placed by its shader, down to the ground
   mesh.userData.noPick = true;

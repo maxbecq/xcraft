@@ -52,6 +52,7 @@
       #loading .fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.7), transparent); animation: loading-sheen 1.1s linear infinite; }
       @keyframes loading-sheen { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
       #loading .tip { max-width: min(520px, 86vw); min-height: 2.8em; opacity: 0.75; }
+      #loading .debug { min-height: 1.3em; font: 12px ui-monospace, Menlo, monospace; opacity: 0.6; }
       #loading .tip b { color: #ffd36a; font-weight: 700; }
       @media (prefers-reduced-motion: reduce) { #loading .fill::after { animation: none; } }
       /* Title screen: the menu is up at once, only a thin bar along the bottom edge while the scene loads behind it. */

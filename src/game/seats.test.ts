@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { MAPS } from '../maps';
 import { createMatch } from '../sim/setup';
 import type { World } from '../sim/world';
-import { decodeSeats, encodeSeats, type Seat, seatOf } from './seats';
+import { alone, decodeSeats, encodeSeats, halves, type Seat, seatOf, seatsForMap } from './seats';
 
 describe('seats from the menus to the match', () => {
   it('teams chosen in a four-player game reach the match, Équipe 1 (team 0) included on any seat', () => {
@@ -100,10 +101,43 @@ describe("the local player's seat", () => {
     const seats = decodeSeats('hard.z.0,you.humains.1,normal.dieux.2');
     expect(seatOf(seats, false)).toBe(1);
     expect(seatOf(seats, true)).toBe(1);
-    // A seat past the fourth, or past the map's starts, is not kept: never a player the match does not have.
-    const far = decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,you.humains.4');
+    // A seat past the sixth, or past the map's starts, is not kept: never a player the match does not have.
+    const far = decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,normal.z.5,you.humains.6');
     expect(seatOf(far, false)).toBe(0);
+    expect(seatOf(decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,you.humains.5'), false)).toBe(5);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1,you.humains.2').slice(0, 2), false)).toBe(0);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1'), false)).toBe(0); // watching
+  });
+});
+
+describe('the halves of a map for six', () => {
+  it('put the open seats in two teams by their order, a closed seat shifting the next', () => {
+    const seats = ['you', 'normal', 'none', 'normal', 'hard', 'normal'].map((control) => ({ control, team: 9 }));
+    halves(seats);
+    expect(seats.map((s) => s.team)).toEqual([0, 1, 9, 0, 1, 0]);
+  });
+});
+
+describe('leaving a map for six', () => {
+  it('puts each open seat alone again, by their order', () => {
+    const seats = ['you', 'normal', 'none', 'normal'].map((control) => ({ control, team: 0 }));
+    alone(seats);
+    expect(seats.map((s) => s.team)).toEqual([0, 1, 0, 2]);
+  });
+});
+
+describe('the seats a match plays', () => {
+  it('are those opened: on a map for four with two seats closed, two players (the user, 0.9.239)', () => {
+    const map = MAPS['sanctuaire-grand'];
+    expect(map.players).toEqual([4]);
+    const seats = decodeSeats('you.humains.0,normal.z.1');
+    const kept = seatsForMap(seats, map);
+    expect(kept).toHaveLength(2);
+    const w = createMatch(kept.map((s) => s.faction), kept.map((s) => s.team), map.id);
+    expect(w.players).toHaveLength(2);
+    expect(new Set([...w.entities.values()].filter((e) => e.owner >= 0).map((e) => e.owner))).toEqual(new Set([0, 1]));
+    // On a map for six, the same: four opened, four players; past its starts, the extra seats go.
+    expect(seatsForMap(decodeSeats('you.humains.0,normal.z.1,normal.z.0,normal.z.1'), MAPS['sanctuaire-six'])).toHaveLength(4);
+    expect(seatsForMap(decodeSeats('you.humains.0,normal.z.1,normal.z.0'), MAPS['le-col'])).toHaveLength(2);
   });
 });

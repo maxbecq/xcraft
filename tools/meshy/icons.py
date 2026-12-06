@@ -6,6 +6,7 @@ import math
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -37,6 +38,15 @@ for name in types:
         for o in meshes:
             o.hide_render = o not in skinned
         meshes = skinned
+    # Parts the game hides unless tried (models.ts): the Temple primordial's flame.
+    for o in meshes:
+        drop = {i for i, m in enumerate(o.data.materials) if m and m.name.startswith("primordial_flamme")}
+        if drop:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in drop], context="FACES")
+            bm.to_mesh(o.data)
+            bm.free()
     corners = []
     for o in meshes:
         ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())

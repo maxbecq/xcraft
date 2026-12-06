@@ -11,6 +11,10 @@ export const HUMAINS_GLYPHS: Record<string, string> = {
   // Passive icons: a ring round a raised sword (the Échevins' presence), cogs (Planification), an eye (detector).
   presenceechevins: 'M12 3v13M9 13h6M12 16v5M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0',
   planificationindustrielle: 'M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+  // Lunettes alchimistiques: two round lenses on a bridge.
+  lunettes: 'M3 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M14 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0M10 12h4M3 12L1 9M21 12l2-3',
+  // Attraper une proie: a net thrown, its mesh and weights.
+  filet: 'M4 4l16 16M20 4L4 20M4 12h16M12 4v16M4 4h16v16H4z',
   detecteurtour: 'M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   autosoin: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
   coupcirculaire: 'M19 8a8 8 0 1 1-2.5-3M19 2v6h-6M12 8v8M10 10h4',
@@ -20,6 +24,8 @@ export const HUMAINS_GLYPHS: Record<string, string> = {
   reanimation: 'M7 21V9a5 5 0 0 1 10 0v12M12 10v6M9.5 12.5h5M4 21h16',
   autoreanimation: 'M7 21V9a5 5 0 0 1 10 0v12M12 10v6M9.5 12.5h5M4 21h16',
   napalm: 'M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-5 1 1 1 2 2 2 0-2-1-4 0-6zM5 18h14M8 21h8',
+  // Mine alchimique: a domed mine on the ground, its fuse lit.
+  minealchimique: 'M5 17a7 6 0 0 1 14 0zM3 20h18M12 11V8M12 8l2-2M15 4l1-1M17 6l1 1M9 14h.01M15 14h.01',
   decollage: 'M4 21h16M7 21v-5h10v5M12 13V3M8 7l4-4 4 4',
   envol: 'M12 14V3M8 7l4-4 4 4M5 18c3-2 11-2 14 0M3 21h18',
   atterrissage: 'M12 3v11M8 10l4 4 4-4M7 18h10M4 21h16',
@@ -83,7 +89,6 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   assembleuratk: 'M4 20L16 8M14 4h6v6M6 14l4 4M3 17l4 4',
   boostgenetique: 'M8 3c0 6 8 6 8 12s-8 6-8 6M16 3c0 6-8 6-8 12s8 6 8 6M9 6h6M9 18h6M10 12h4',
   bouclier: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM8 12c1.3-1.3 2.7-1.3 4 0s2.7 1.3 4 0',
-  canonlourd: 'M2 16h12l8-6-1-2-8 5H2zM5 16v4M10 16v4M3 20h9',
   cercle: 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M12 2v2M12 20v2M2 12h2M20 12h2',
   omniscience: 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 1v2M12 21v2M1 12h0M23 12h0',
   portailarmor: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 11l3 1.2v2.8c0 2-1.3 3.3-3 4-1.7-.7-3-2-3-4v-2.8z',
@@ -132,6 +137,15 @@ export const DIEUX_GLYPHS: Record<string, string> = {
   dranged: 'M6 3c8 4 8 14 0 18M6 3v18M3 12h17M17 9l3 3-3 3',
   deracinement: 'M8 8a4 4 0 1 1 8 0 4 4 0 0 1-8 0M12 12l-3 4-2 5M12 12l3 4 2 5',
   drakegeant: 'M12 21V9M12 9C9 5 5 4 2 5c2 2 4 4 10 7 6-3 8-5 10-7-3-1-7 0-10 4M10 6l2-3 2 3',
+  // Équilibreur 05/12: the Jeune Drake's mutation (the old research's wings), the Retour à Asgaard (an arch, an arrow
+  // home), the Corbeau's detector (the Tour's eye), the Walkyrie's Chasseuse (a crosshair) and Pourfendeuse (a split shield).
+  mutationdrake: 'M12 21V9M12 9C9 5 5 4 2 5c2 2 4 4 10 7 6-3 8-5 10-7-3-1-7 0-10 4M10 6l2-3 2 3',
+  retourasgaard: 'M5 21V9a7 7 0 0 1 14 0v12M3 21h18M12 17V9M9 12l3-3 3 3',
+  detecteurcorbeau: 'M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  chasseuse: 'M12 3v5M12 16v5M3 12h5M16 12h5M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0',
+  pourfendeuse: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM14 2l-4 20',
+  transfusion: 'M12 3c3 4 5 7 5 10a5 5 0 0 1-10 0c0-3 2-6 5-10zM10 13h4M12 11v4',
+  communion: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 7a2 2 0 1 0 0.1 0M19 7a2 2 0 1 0 0.1 0M5 17a2 2 0 1 0 0.1 0M19 17a2 2 0 1 0 0.1 0M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0',
   offrandes: 'M5 14h14l-2 5H7zM12 11c-2-2 1-3 0-6M9 11c-1-1 0-2 0-3M15 11c-1-1 0-2 0-3M4 21h16',
   // Forme de statue (équilibreur 01/12, Peau de roc renamed): the research shows the statue it unlocks.
   peauroc: 'M9.5 5a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0M8 16v-4a4 4 0 0 1 8 0v4M5 16h14v3H5zM3 21h18',

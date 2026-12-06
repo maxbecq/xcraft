@@ -1,12 +1,19 @@
 /** The HUD's pictures: things' icons and the Z commands' pictograms; and its element maker. */
 import { LOOKS } from '../data';
+import FIT from './icon-fit.json';
 import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from './glyphs-camps';
 
 /** Types drawn with another's model in some places (LOOKS) but with an icon of their own. */
 const OWN_ICON = new Set(['grandconseil', 'grandealchimisterie', 'casernevolante', 'minealchimique']);
-const icon = (type: string) => `${import.meta.env.BASE_URL}icons/${OWN_ICON.has(type) ? type : (LOOKS[type] ?? type)}.png`;
+const file = (type: string) => (OWN_ICON.has(type) ? type : (LOOKS[type] ?? type));
+const icon = (type: string) => `${import.meta.env.BASE_URL}icons/${file(type)}.png`;
+/** How to bring each icon's drawing to the same box (tools/hud/icon_fit.py); used by the build tree's rows. */
+const fit = (type: string) => {
+  const f = (FIT as Record<string, number[]>)[file(type)];
+  return f ? ` style="--fit:${f[0]};--fx:${f[1]}%;--fy:${f[2]}%"` : '';
+};
 export const noIcon = new Set<string>();
-export const img = (type: string, alt: string) => (noIcon.has(type) ? '' : `<img src="${icon(type)}" alt="${alt}" data-icon="${type}">`);
+export const img = (type: string, alt: string) => (noIcon.has(type) ? '' : `<img src="${icon(type)}" alt="${alt}" data-icon="${type}"${fit(type)}>`);
 
 export function el(tag: string, cls: string): HTMLElement {
   const e = document.createElement(tag);

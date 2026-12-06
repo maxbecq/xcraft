@@ -137,8 +137,8 @@ describe('the balancer, Humains', () => {
     expect(w.boards(tank, d) && w.load(d, tank) <= w.room(d)).toBe(true);
     expect(w.boards(w.spawn('serf', 0, d.x, d.y), d)).toBe(true);
     const b = (DEFS.bourdon as UnitDef).attack!;
-    expect([b.range, b.ground]).toEqual([6, false]); // range 6 since 01/12
-    expect((DEFS.bourdon as UnitDef).detector).toBeGreaterThan(0);
+    expect([b.range, b.ground]).toEqual([7, false]); // range 7 since 05/12
+    expect((DEFS.bourdon as UnitDef).detector).toBeUndefined(); // with the Lunettes alchimistiques only (05/12)
   });
 
   it('the Char Pégase in the air: sight 10, speed 2.4, a shot every 2.3 s (flyers only); no more mines', () => {
@@ -324,14 +324,14 @@ describe('the balancer, Humains', () => {
     expect(aux.inside).toBe(f.id);
   });
 
-  it('from inside a Scarabée, an Alchimiste still casts (its Explosif toxique)', () => {
+  it('from inside a Scarabée, an Alchimiste casts nothing (équilibreur 06/12: no powers from a vehicle)', () => {
     const w = humans();
     w.players[0].upgrades.cocktail = 1;
     const sc = w.spawn('scarabee', 0, 30 * FP, 40 * FP);
     const a = Object.assign(w.spawn('alchimiste', 0, 30 * FP, 41 * FP), { mana: 1 << 30 });
     a.inside = sc.id;
     w.step([{ player: 0, kind: 'ability', ids: [a.id], name: 'explosiftoxique', x: 34 * FP, y: 40 * FP }]);
-    expect(w.clouds.length).toBe(1);
+    expect(w.clouds.length).toBe(0);
   });
 
   it('general: the four main buildings 4x4, never within 3 tiles of a mineral field; every map site still takes one', () => {

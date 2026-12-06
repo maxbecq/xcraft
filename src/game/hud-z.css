@@ -60,6 +60,9 @@
   background: rgba(3, 11, 6, 0.72); color: var(--g2); text-shadow: none;
 }
 :root body.z.z .tool::before, :root body.z.z .hud-bar::before, :root body.z.z .tool::after { content: none; }
+/* `position: relative` above outranks the corner the menu keeps on wide screens (style.css): put it back there, or it
+   lands in the bottom row, over « Armée ». */
+@media (min-height: 561px) and (min-width: 821px) { :root body.z.z:not(.alt) .tools .tool[data-t="menu"] { position: fixed; } }
 :root body.z.z .tool { position: relative; padding: 5px 14px; font: 15px/1 var(--lcd); letter-spacing: 0.04em; text-transform: uppercase; }
 :root body.z.z .tool svg { color: var(--g); filter: drop-shadow(0 0 3px rgba(77, 255, 126, 0.7)); }
 :root body.z.z .tool:is(:hover, .vhover) { color: var(--g); text-shadow: var(--glow); background: rgba(12, 42, 20, 0.85); border-color: var(--g); }
@@ -99,17 +102,19 @@
 
 /* ---------------------------------------------------------------- the sheet */
 
-:root body.z.z .console > .hud-panel { padding: 12px 22px; }
-:root body.z.z .hud-panel .portrait { width: 112px; height: 112px; margin: 0 14px 6px 0; border: 1px solid var(--g); background: radial-gradient(circle at 50% 45%, #0f3a1d, #04110a 70%); }
+/* 8 + 104 + 6 + 8: the picture fits the lowered panel (126 px high), its frame no longer cut at the bottom. */
+:root body.z.z .console > .hud-panel { padding: 8px 22px; }
+:root body.z.z .hud-panel .portrait { width: 104px; height: 104px; margin: 0 14px 6px 0; border: 1px solid var(--g); background: radial-gradient(circle at 50% 45%, #0f3a1d, #04110a 70%); }
 :root body.z.z .hud-panel canvas.portrait, :root body.z.z .hud-panel img { filter: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05) contrast(1.15); }
-:root body.z.z .hud-panel .name { margin: 2px 0 0; font: 22px/1 var(--vt); letter-spacing: 0.04em; text-transform: uppercase; color: var(--g2); text-shadow: var(--glow); white-space: normal; }
+:root body.z.z .hud-panel .name { margin-top: 2px; margin-bottom: 0; font: 22px/1 var(--vt); letter-spacing: 0.04em; text-transform: uppercase; color: var(--g2); text-shadow: var(--glow); white-space: normal; }
 :root body.z.z .hud-panel .name::before { content: none; }
 :root body.z.z.alt .hud-panel .name { font-size: 17px; }
 :root body.z.z .hud-panel .name small { font: 13px var(--lcd); color: var(--g3); text-shadow: none; }
 :root body.z.z .hud-panel .sub, :root body.z.z .hud-panel .info { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g3); opacity: 1; text-shadow: none; }
 :root body.z.z .hud-panel .info.off-creep { color: var(--zamber); }
-/* Health as a row of segments, the lost ones dim. */
-:root body.z.z .hud-panel .hp { height: 12px; margin: 6px 0 3px; border: 0; background: repeating-linear-gradient(90deg, var(--gdim) 0 7px, transparent 7px 9px); }
+/* Health as a row of segments, the lost ones dim. Name and bar set only their vertical margins: the right one keeps
+   them clear of the production beside them (style.css). */
+:root body.z.z .hud-panel .hp { height: 12px; margin-top: 6px; margin-bottom: 3px; border: 0; background: repeating-linear-gradient(90deg, var(--gdim) 0 7px, transparent 7px 9px); }
 :root body.z.z .hud-panel .hp > div { background: repeating-linear-gradient(90deg, var(--g) 0 7px, transparent 7px 9px); box-shadow: none; filter: drop-shadow(0 0 3px var(--g)); }
 :root body.z.z .hud-panel .hp.shield > div { background: repeating-linear-gradient(90deg, #7fe8ff 0 7px, transparent 7px 9px); filter: drop-shadow(0 0 3px #7fe8ff); }
 :root body.z.z .hud-panel .bar { height: 6px; margin: 4px 0; border: 1px solid var(--g); background: none; }
@@ -159,7 +164,7 @@
   :root body.z.z:not(.alt) .console > .map-slot::before { content: none; }
   :root body.z.z .hud-panel .portrait { width: 46px; height: 46px; margin: 0 8px 2px 0; }
   :root body.z.z .hud-panel .name { font-size: 14px; }
-  :root body.z.z .hud-panel .hp { height: 7px; margin: 4px 0 2px; }
+  :root body.z.z .hud-panel .hp { height: 7px; margin-top: 4px; margin-bottom: 2px; }
   :root body.z.z .hud-panel .stats, :root body.z.z .hud-panel .zmod-h, :root body.z.z .hud-panel .zmod small { display: none; }
   :root body.z.z .hud-panel .zmod { margin-top: 6px; padding: 2px 16px; }
   :root body.z.z .hud-panel .zmod b { font-size: 12px; }

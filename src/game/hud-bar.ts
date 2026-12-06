@@ -1,6 +1,6 @@
 /** The top bar (resources, idle workers and production, control groups) and the production panel it opens. */
 import { shortCount } from './settings';
-import { type BuildingDef, DEFS, FACTIONS } from '../data';
+import { type BuildingDef, DEFS, FACTIONS, type UnitDef } from '../data';
 import { ticks } from '../sim/fixed';
 import { img } from './glyphs';
 import { updateAltProd } from './hud-altprod';
@@ -63,7 +63,7 @@ export function updateProd(h: Hud): void {
   if (h.alt) return updateAltProd(h);
   if (h.prod.hidden) return;
   const producers = [...h.world.entities.values()]
-    .filter((e) => e.owner === h.player && e.buildLeft === 0 && (e.def.kind === 'building' ? !!(e.def as BuildingDef).trains?.length || e.queue.length > 0 : e.queue.length > 0))
+    .filter((e) => e.owner === h.player && e.buildLeft === 0 && !e.inside && (!!(e.def as BuildingDef | UnitDef).trains?.length || e.queue.length > 0)) // a summoning god too (05/12)
     .sort((a, b) => Number(!a.queue.length) - Number(!b.queue.length) || a.type.localeCompare(b.type) || a.id - b.id);
   const key = producers.map((e) => `${e.id}:${e.queue.join(',')}`).join('|');
   if (key !== h.prodKey) {

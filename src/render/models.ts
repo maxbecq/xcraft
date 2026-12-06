@@ -1,6 +1,8 @@
+import { sphinxNemes } from './sphinxnemes';
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
+import { hammerAura, hammerHead } from './thorhammer';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, Points, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
@@ -319,7 +321,8 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 }
 // Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
-const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25' };
+// The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71' };
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
@@ -327,6 +330,27 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // 04/12): the Temple Meshy t2.5 with straight Blender stairs (tools/meshy/templestairs.py), the Extracteur Rodin's talons
   // round Meshy's geode (tools/meshy/extracteurhybrid.py); the Blender ones stay as temple.glb and puitsdivin.glb
   'temple', 'puitsdivin',
+  // the Antre « Portail brut » (A2.1 with A2.2's cyan glow, the user, 05/12): Rodin Low Poly from its face, side and back
+  // views (xcraft-revues/dieux/batiments/antre), 4 wide on its 4 tiles; sunk 0.18 so Rodin's flat earth slab is under
+  // the ground and the rocks rise straight out of it (the user: no plinth); the Blender mound stays as antre.glb
+  'antre',
+  // the Temple primordial « Péristyle » ionique (A3 v3b, validated by the user 06/12): Meshy 7.1 from its 3/4, face
+  // and side views (xcraft-revues/dieux/batiments/temple-primordial) in the game's form (tools/meshy/primordial_meshy.py),
+  // its columns replaced by Ionic ones (alexgol's free « Greek Temple for Blender 5.1 », CREDITS.md), its lintels,
+  // plinths and paving redone in Blender in a veined marble (tools/meshy/primordial_ionic.py), about 11 500 triangles,
+  // 4 wide on its 4 tiles; its altar a basin of magic water and a flame of light (unitfx.ts primordialFx); the Rodin
+  // try is tools/meshy/primordial.py, the Blender rotunda stays as primordial.glb
+  'primordial',
+  // Frigg's Artefacterie « Cadre de métier » (A2.2, the user, 05/12): Rodin Low Poly from its face, side and back views
+  // (xcraft-revues/dieux/batiments/artefacterie), corrected to the board and made 1.8 deeper (tools/meshy/artefacterie.py),
+  // 2.9 wide on its 3 tiles; its cyan ring and frame edge glow (*_lueur), its pane a dark see-through glass; the
+  // Blender forge stays as artefacterie.glb
+  'artefacterie',
+  // the Fontaine du Nil « Mare aux papyrus » (piste D, the user, 05/12): Rodin Low Poly's spout rock (3 dry views), its
+  // ring of flat slabs, strata and ground rebuilt in Blender to the board, with the pool's water, the spout's stream and
+  // a clump of papyrus cards as parts of their own that fontaineFx brings to life (xcraft-revues/dieux/batiments/
+  // fontaine-nil, tools/blender/dieux/fontaine_nil); 2 wide on its 2 tiles; the Blender fountain stays as fontaine.glb
+  'fontaine',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
@@ -380,14 +404,19 @@ const ETHER: Record<string, [core: number, glow: number, halo: number]> = { elem
  * model's own space (its quantized span, about -1..1), on the shared veinTime clock.
  */
 const ETHER_FLOW: Record<string, string> = {
+  // Incandescent (the user, 05/12, after a reference): yellow-white at its heart where it faces the eye, orange to red
+  // at its edges, its own painted matter showing a little under the glow, flames licking up it, flickering.
   elementaire: `{
           vec3 p = vEPos;
           float t = veinTime;
+          vec3 eV = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float facing = clamp(abs(dot(normalize(vNormal), eV)), 0.0, 1.0);
           float lick = sin(p.y * 9.0 - t * 7.0 + sin(p.x * 6.0 + t * 1.7) * 2.0 + sin(p.z * 5.0 - t * 1.3) * 1.5);
           float flame = smoothstep(0.35, 1.0, lick) * (0.6 + 0.4 * sin(p.x * 13.0 + p.z * 11.0 + t * 3.0));
-          float flicker = 0.85 + 0.15 * sin(t * 13.0) * sin(t * 7.3 + 1.0);
-          gl_FragColor.rgb = gl_FragColor.rgb * flicker + vec3(1.0, 0.55, 0.12) * flame * 0.55;
-          gl_FragColor.a = min(1.0, gl_FragColor.a + flame * 0.25);
+          float flicker = 0.88 + 0.12 * sin(t * 13.0) * sin(t * 7.3 + 1.0);
+          vec3 hot = mix(vec3(0.8, 0.16, 0.02), vec3(1.0, 0.62, 0.16), pow(facing, 1.6));
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, hot, 0.8) * flicker + vec3(1.0, 0.8, 0.35) * flame * 0.5;
+          gl_FragColor.a = min(1.0, gl_FragColor.a + 0.3 + flame * 0.2);
         }`,
   // The air one (the user, 03/12): vague and stringy, its edges frayed by a noise that runs with the wind, pale
   // streaks of gust streaming back through it; nothing like the water one's ripples.
@@ -988,7 +1017,7 @@ function marble(): Texture {
 }
 
 /**
- * The Porte d'Asgard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
+ * The Porte d'Asgaard's ring opening on another world (the user, 03/12: as fine as the building, no wide bands or flat
  * blue; then « trop 2D »: a tunnel). Fine streams of light, stars between them (public/textures/vortex-flux.jpg: an
  * OpenAI image made seamless), read round the ring's centre so they spiral slowly in towards it while the whole turns.
  * Behind that surface, seen with the parallax of the eye's ray: a tunnel narrowing away (a cone, its walls the same
@@ -1265,10 +1294,15 @@ function portalVortex(scene: Object3D): void {
  * cyan halo round it, a card facing the eye. No light of its own: two cheap draws, hidden while it is built (Fx), gone
  * with the building. In the frame of its model (puitsdivin-meshy.glb: the geode 0.34 to 2.47 up, about 0.9 wide).
  */
-const GEODE = { y: 1.4, r: 1.5 };
+const GEODE: Record<string, { x: number; y: number; z: number; r: number }> = {
+  puitsdivin: { x: 0, y: 1.4, z: 0, r: 1.5 },
+  // the Antre's cave mouth, its back wall the texture's cyan (antre-meshy.glb: about 0.1 to 0.56 up, 0.3 in from the
+  // middle towards the entrance), so it still glows at night (the user, 05/12)
+  antre: { x: 0.06, y: 0.35, z: 0.32, r: 0.8 },
+};
 const GEODE_BREATH = 'float breath(float t) { return 0.5 + 0.5 * sin(t * 1.3); }';
-let geodeHalo: ShaderMaterial | undefined;
-function geodeGlow(scene: Object3D): void {
+const geodeHalos = new Map<number, ShaderMaterial>();
+function geodeGlow(scene: Object3D, at: (typeof GEODE)[string]): void {
   let body: Mesh | undefined;
   scene.traverse((o) => o instanceof Mesh && o.material.name === 'meshy' && (body ??= o));
   const map = (body?.material as MeshStandardMaterial | undefined)?.map;
@@ -1289,14 +1323,14 @@ function geodeGlow(scene: Object3D): void {
   pulse.polygonOffset = true;
   pulse.polygonOffsetFactor = pulse.polygonOffsetUnits = -1;
   body.add(spillMesh(body.geometry, pulse, 'fx_geode_pulse'));
-  geodeHalo ??= additive(`uniform float built;
+  const geodeHalo = geodeHalos.get(at.r) ?? additive(`uniform float built;
     varying vec2 vP;
     void main() {
       vP = position.xy;
       // A card facing the eye, round the geode's middle.
       vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       c.z += 0.9; // a little towards the eye: behind the talons it hid
-      gl_Position = projectionMatrix * (c + vec4(position.xy * ${GEODE.r.toFixed(2)}, 0.0, 0.0)) * built;
+      gl_Position = projectionMatrix * (c + vec4(position.xy * ${at.r.toFixed(2)}, 0.0, 0.0)) * built;
     }`, `uniform float veinTime;
     varying vec2 vP;
     ${GEODE_BREATH}
@@ -1305,8 +1339,9 @@ function geodeGlow(scene: Object3D): void {
       float glow = exp(-r * r * 4.5) * smoothstep(1.0, 0.7, r);
       gl_FragColor = vec4(vec3(0.3, 0.85, 1.0) * glow * (0.14 + 0.3 * breath(veinTime)), 1.0);
     }`);
+  geodeHalos.set(at.r, geodeHalo);
   const halo = spillMesh(new PlaneGeometry(2, 2), geodeHalo, 'fx_geode_halo');
-  halo.position.set(0, GEODE.y, 0);
+  halo.position.set(at.x, at.y, at.z);
   halo.frustumCulled = false;
   scene.add(halo);
 }
@@ -2182,10 +2217,11 @@ function physicalOf(m: MeshStandardMaterial): MeshPhysicalMaterial {
 export let serpentShape: BufferGeometry | undefined;
 export let serpentMap: Texture | undefined;
 
-export async function loadModels(types: string[], onProgress?: (done: number, total: number) => void): Promise<void> {
+/** `onProgress`: as each type's model arrives, how many are in, of how many, and which that one is. */
+export async function loadModels(types: string[], onProgress?: (done: number, total: number, type: string) => void): Promise<void> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // Meshy models are meshopt-compressed
   let done = 0;
-  const count = <T,>(p: Promise<T>, total: number) => p.finally(() => onProgress?.(++done, total));
+  const count = <T,>(p: Promise<T>, total: number, type: string) => p.finally(() => onProgress?.(++done, total, type));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
   const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
@@ -2239,6 +2275,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveMap: m.map, emissiveIntensity: 0.45 });
               m.emissive.setRGB(1, 0.85, 0.55);
             }
+            // The Temple primordial's flame over its fountain: hidden unless tried (unitfx.ts primordialFx), no shadow, no click.
+            if (o instanceof Mesh && o.material.name === 'primordial_flamme') Object.assign(o, { visible: false, castShadow: false, receiveShadow: false }).userData.noPick = true;
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
@@ -2247,6 +2285,14 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // A Rodin model's marble toned down as a Blender one's (SOBER): its near-white haloed in the bloom.
           const sober = SOBER[type]?.tone.meshy;
           if (sober) meshySkins.get(type)?.forEach((m) => (m.color.multiplyScalar(sober[0]), (m.roughness = sober[1])));
+          // and its other named materials (the Fontaine's slabs), toned as its rock
+          gltf.scene.traverse((o) => {
+            const m = o instanceof Mesh ? (o.material as MeshStandardMaterial) : undefined;
+            const tone = m && m.name !== 'meshy' ? SOBER[type]?.tone[m.name] : undefined;
+            if (tone && !m!.userData.toned) (m!.userData.toned = true), m!.color.multiplyScalar(tone[0]), (m!.roughness = tone[1]);
+            // its grass and papyrus cards out of the ambient occlusion, which darkened each card's whole square
+            if (type === 'fontaine' && /^fontaine_(papyrus|touffe)$/.test(m?.name ?? '')) o.userData.noAo = true;
+          });
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
@@ -2263,7 +2309,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
           if (type === 'asgaard') portalVortex(gltf.scene);
-          if (type === 'puitsdivin') geodeGlow(gltf.scene);
+          if (GEODE[type]) geodeGlow(gltf.scene, GEODE[type]);
           if (VATS[type]) vatMotes(gltf.scene, VATS[type]);
           fableLights(gltf.scene);
           // after fableLights, which would light its leaves
@@ -2271,6 +2317,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // on the uprooted one too (the user, 04/12): the trunk stays rigid as the roots crawl, so the ring rides with it
           if (type.startsWith('protecteur')) runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);
+          if (type === 'thor') hammerHead(gltf.scene);
           const holder = new Group();
           gltf.scene.rotation.y = STATIC_YAW[type] ?? 0;
           holder.add(gltf.scene);
@@ -2321,6 +2368,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               o.computeBoundingSphere();
               o.boundingSphere!.radius *= 2.5;
             });
+            let sphinxBox: Box3 | undefined;
+            if (type === 'sphinx') gltf.scene.traverse((o) => o instanceof SkinnedMesh && (o.geometry.computeBoundingBox(), (sphinxBox = o.geometry.boundingBox!.clone())));
             rigged.set(type, {
               scene: share(gltf.scene),
               clips: gltf.animations,
@@ -2329,6 +2378,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
+            if (sphinxBox) rigged.get(type)!.skins.forEach((m) => sphinxNemes(m, sphinxBox!));
             return;
           }
         } catch {
@@ -2362,6 +2412,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           if (dieux && RIGS[type] && d.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           if (type === 'branche' || type === 'protecteur') leaves = blenderLeaves(gltf.scene);
           if (dieux && d.kind === 'building') dimGodGlow(gltf.scene, type);
+          // The Esprit's inner light burnt white in the bloom through its veils (the user, 05/12): dimmed before the merge bakes it.
+          if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().forEach((m) => m.name === 'ether' && ((m as MeshStandardMaterial).emissiveIntensity *= ESPRIT_CORE)));
           mergeBlender(gltf.scene, d.kind, amount, rim);
           if (isGod(d)) dropGodCircle(gltf.scene);
         }
@@ -2376,7 +2428,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       } catch {
         // keep the placeholder
       }
-    })(), todo.length)),
+    })(), todo.length, type)),
   );
 }
 
@@ -2893,6 +2945,8 @@ function mergePlain(group: Object3D, keep?: RegExp, key?: string, dress?: (m: Me
  * they haloed the whole camp and blurred it (the user's remark, 0.9.203). Before mergeBlender, which bakes the glow.
  */
 const GOD_GLOW = 0.45;
+/** How much of its inner light the Esprit keeps (models.ts load). */
+const ESPRIT_CORE = 0.4;
 const GOD_VEIL = 0.4;
 /**
  * The Porte d'Asgaard, dimmer still (the user, 03/12: too showy, too many haloes): its ether at 0.25 more, its veils at
@@ -2906,6 +2960,14 @@ const SOBER: Record<string, Sober> = {
   // the Temple and the Extracteur (04/12): their white marble haloed in the bloom as the Porte's did
   temple: { glow: 1, veil: 1, drop: /(?!)/, tone: { body: [0.78, 0.9], meshy: [0.58, 0.9] } },
   puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
+  // the Antre's pale limestone: its top haloed in the bloom at 0.85
+  antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Temple primordial's white marble, as the Antre's limestone
+  primordial: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Artefacterie's white marble, as the Antre's limestone
+  artefacterie: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Fontaine du Nil's ivory sand: its rock (meshy) and its slabs and ground (fontaine_sol) alike, matte
+  fontaine: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.9, 0.92], fontaine_sol: [0.9, 0.92] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];
@@ -3030,6 +3092,7 @@ function onceAFrame(s: Skeleton): Skeleton {
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
+  if (type === 'thor') hammerAura(g);
   return g;
 }
 
@@ -3168,6 +3231,14 @@ export function godPick(g: Object3D, body: Box3): void {
   // well off its figure took it. Its own meshes go see-through for clicks, an unseen column over the body instead.
   // Its children only: a click walks up past no group marked noPick, and the column hangs from `g` (0.9.213: no god
   // could be clicked).
+  // Its figure as drawn (its meshes, the circle's ether left out, as silhouette()): an order takes the god only where the
+  // ray meets one of them, not anywhere in the column's box (Gaïa's skirt made it cover the Porte's steps, the user, 05/12).
+  const figure: Mesh[] = [];
+  for (const c of g.children)
+    c.traverse((o) => {
+      const mesh = o as Mesh;
+      if (mesh.isMesh && !o.userData.noPick && !([] as { name: string }[]).concat(mesh.material).some((x) => x.name.startsWith('ether'))) figure.push(mesh);
+    });
   for (const c of g.children) c.traverse((o) => (o.userData.noPick = true));
   pickMaterial ??= new MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false, side: DoubleSide });
   const size = body.getSize(new Vector3());
@@ -3175,6 +3246,7 @@ export function godPick(g: Object3D, body: Box3): void {
   const column = new Mesh(new BoxGeometry(size.x, size.y, size.z).translate(middle.x, middle.y, middle.z), pickMaterial);
   column.castShadow = false;
   column.userData.proxy = true;
+  column.userData.figure = figure;
   g.add(column);
 }
 

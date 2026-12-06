@@ -75,7 +75,7 @@ export class Marking {
     h.placing = null;
     // No Shift on a touch screen to take a waypoint out: the last queued order, from the ring.
     const unqueue: Button[] = target.owner === h.player && target.next.length ? [{ label: 'Retirer le dernier ordre de la file', cmd: 'annuler', key: 'Delete', action: () => unqueueLast(h) }] : [];
-    return this.show(x, y, [...buttonsFor(h), ...unqueue], false);
+    return this.show(x, y, [...buttonsFor(h).filter((b) => !b.blank), ...unqueue], false);
   }
 
   /** The finger moved: the button under it lights up and shows its details. */
@@ -120,7 +120,7 @@ export class Marking {
     h.ringAt = performance.now(); // given from the ring: the panels at the bottom stay folded (pressButton shows them)
     // It opened a list (the buildings, a socle's weapons): that list in the ring, to tap in.
     if (`${h.buildMenu}|${h.weaponMenu}` !== before && (h.buildMenu || h.weaponMenu)) {
-      const list = buttonsFor(h);
+      const list = buttonsFor(h).filter((b) => !b.blank);
       if (this.show(this.cx, this.cy, h.weaponMenu ? h.menuItems : list, !!h.weaponMenu)) return void (this.sticky = true);
     }
     this.close();

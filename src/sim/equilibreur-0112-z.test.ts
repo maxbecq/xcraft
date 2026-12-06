@@ -21,8 +21,9 @@ describe('the balancer 01/12, Z', () => {
     expect(weaponAt('roquettes', 1)!.vs).toEqual([14, 14, 35, 28, 42]);
     expect(weaponAt('roquettes', 2)!.vs).toEqual([15, 15, 38, 30, 46]);
     expect(weaponAt('roquettes', 4)!.vs).toEqual([17, 17, 44, 34, 54]);
-    // Each weapon keeps its number of levels: past the last, the last.
-    expect(weaponAt('roquettes', 9)!.vs).toEqual(weaponAt('roquettes', 4)!.vs);
+    // Level 5 adds the same step again (équilibreur 06/12); past it, level 5.
+    expect(weaponAt('roquettes', 5)!.vs).toEqual([18, 18, 47, 36, 58]);
+    expect(weaponAt('roquettes', 9)!.vs).toEqual(weaponAt('roquettes', 5)!.vs);
     expect(weaponAt('laserlourd', 5)!.vs).toEqual([73, 73, 98, 98, 98]);
     expect(weaponAt('laserlourd', 6)!.vs).toEqual(weaponAt('laserlourd', 5)!.vs);
     // The new level-1 values.
@@ -147,10 +148,11 @@ describe('the balancer 01/12, Z', () => {
 
   it('a socle with a Canon X-04 sees as far as it shoots', () => {
     const w = zMatch();
-    const o = w.spawn('octopode', 0, 64 * FP, 64 * FP);
-    const range = weaponAt('canonx04', 4)!.range;
+    // T2, level 5: 7 + 40 % = 9.8 (équilibreur 05/12), past its sight of 9.
+    const o = Object.assign(w.spawn('octopode', 0, 64 * FP, 64 * FP), { tier: 2 });
+    const range = weaponAt('canonx04', 5)!.range;
     expect(range).toBeGreaterThan((DEFS.octopode as UnitDef).sight);
-    const foe = w.spawn('auxiliaire', 1, (64 + range - 1) * FP, 64 * FP);
+    const foe = w.spawn('auxiliaire', 1, (64 + range - 0.3) * FP, 64 * FP);
     run(w, 1);
     expect(w.sees(0, foe)).toBe(false);
     o.kit = 'canonx04';

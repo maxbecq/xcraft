@@ -1,7 +1,7 @@
 import { Box3, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
-import { type Command, type Entity, type World, soars } from '../sim/world';
+import { type Command, type Entity, type World, flies, soars } from '../sim/world';
 import { type BuildingDef, FLY_HEIGHT, type UnitDef } from '../data';
 import { type Catch, atLeast, godOrNearer, inEllipse, pickAt, ringRect } from './pick';
 import { ringRadius } from '../render/units';
@@ -61,6 +61,8 @@ interface Layer {
   color: string;
   shape: string;
   opacity?: number;
+  /** Stroke widths of its halo, dark outline and colour (default 5, 3, 1.5). */
+  widths?: [number, number, number];
 }
 
 /** Cursor image from layers: each a soft halo of its colour, a dark outline, then the colour; hotspot in the middle. */
@@ -83,14 +85,19 @@ function cursorSized(px: number, ...layers: Layer[]): string {
 }
 
 function cursorSvg(px: number, viewBox: string, layers: Layer[]): string {
-  const draw = ({ color, shape, opacity = 1 }: Layer) =>
-    `<g opacity='${opacity.toFixed(2)}'><g stroke='${color}' stroke-width='5' opacity='.45' filter='url(#h)'>${shape}</g><g stroke='#000' stroke-width='3' opacity='.7'>${shape}</g><g stroke='${color}' stroke-width='1.5'>${shape}</g></g>`;
+  const draw = ({ color, shape, opacity = 1, widths: [halo, dark, line] = [5, 3, 1.5] }: Layer) =>
+    `<g opacity='${opacity.toFixed(2)}'><g stroke='${color}' stroke-width='${halo}' opacity='.45' filter='url(#h)'>${shape}</g><g stroke='#000' stroke-width='${dark}' opacity='.7'>${shape}</g><g stroke='${color}' stroke-width='${line}'>${shape}</g></g>`;
   const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='${px}' height='${px}' viewBox='${viewBox}'><defs><filter id='h' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='1.4'/></filter></defs><g fill='none' stroke-linecap='round' stroke-linejoin='round'>${layers.map(draw).join('')}</g></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${px / 2} ${px / 2}, default`;
 }
 
-/** The game's arrow: bronze body, gold edge, its tip on the hotspot. */
-const ARROW: Layer = { color: '#e8b64a', shape: "<path fill='#2b2010' d='M16.6 16.6L17 29.2L20.3 25.9L23.1 31L25.7 29.7L22.9 24.6L27.5 24.2Z'/><path stroke-width='1' opacity='.6' d='M18.4 20.2L18.6 25.6'/>" };
+/**
+ * The game's arrow: a hollow gold command triangle pointing up-left (the user's choice of 05/12, « B · Appuyé »):
+ * a 2.2 stroke, a 45° point, 11.5 long. Its vertex sits half a stroke down its axis, so the gold line's very point
+ * falls on the hotspot (16, 16).
+ */
+const ARROW_TRIANGLE: [number, number][] = [[16.42, 17.02], [25.22, 25.82], [16.42, 29.46]];
+const ARROW: Layer = { color: '#e8b64a', widths: [5.6, 3.8, 2.2], shape: `<path d='M${ARROW_TRIANGLE.map(([x, y]) => `${x} ${y}`).join('L')}Z'/>` };
 // The arrow everywhere outside the map's own cursors (menus, console); buttons keep their hand.
 document.documentElement.style.setProperty('--arrow', cursorOf(ARROW));
 /** Over the minimap: a gold viewfinder, the corners of the camera's view framing a dot (where it will look). */
@@ -267,7 +274,7 @@ export class Input {
         this.pressPicked = !!hit;
         if (hit) this.pick(hit, e.ctrlKey || e.metaKey, false);
       } else if (e.button === 2 && ground) {
-        this.orderAt(ground.x, ground.z, this.orderTarget(e.clientX, e.clientY, e.altKey), e.shiftKey);
+        this.orderAt(ground.x, ground.z, this.orderTarget(e.clientX, e.clientY, e.altKey, ground), e.shiftKey);
         this.orderedAt = performance.now();
       }
     });
@@ -356,7 +363,7 @@ export class Input {
   /** Ours that fight or cast: not workers or builders, nor what can do neither (transports, unarmed scouts). */
   private fighter(e: Entity): boolean {
     const d = e.def as UnitDef;
-    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.weapon(e) || this.world.abilitiesFor(e).length > 0);
+    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.fightsWith(e) || this.world.abilitiesFor(e).length > 0);
   }
 
   /**
@@ -534,11 +541,13 @@ export class Input {
     const now = performance.now();
     this.tappedAt = now;
     if (this.hooks.click?.(0, ground, false, aimed)) return;
+    // Ours that the selected can get into (the Puits and its Esprits, a Barge): a tap sends them in, never selects it.
+    const into = ground && this.containerAt(x, y, ground);
+    if (into) return this.orderAt(ground.x, ground.z, into);
     // Our site left half built, tapped with a worker selected: it goes back to finish it (as a right click does).
     if (target && target.owner === this.player && target.buildLeft > 0 && ground && this.own().some((e) => (e.def as UnitDef).worker)) {
+      // Back on the site, still selected (équilibreur 05/12: the builder stays selected after its order).
       this.orderAt(ground.x, ground.z, target);
-      // Back on the site: out of the selection, as after a build order.
-      for (const e of this.own()) if ((e.def as UnitDef).worker) this.selected.delete(e.id);
       return;
     }
     // A tap on one of ours counts as a click for the interface that follows them (hud-alt.ts: its panel back).
@@ -620,7 +629,8 @@ export class Input {
 
   /** Own finished buildings that train units and have nothing in their queue. */
   idleProducers(owner = this.player): Entity[] {
-    return [...this.world.entities.values()].filter((e) => e.owner === owner && e.def.kind === 'building' && e.buildLeft === 0 && !!(e.def as BuildingDef).trains?.length && !e.queue.length);
+    // A god that summons units (Thor, Gaïa…) as a building that trains (05/12).
+    return [...this.world.entities.values()].filter((e) => e.owner === owner && e.def.kind !== 'resource' && e.buildLeft === 0 && !e.inside && !!(e.def as BuildingDef | UnitDef).trains?.length && !e.queue.length);
   }
 
   private idleProdTurn = 0;
@@ -659,7 +669,7 @@ export class Input {
     const fx = Math.round(x * FP);
     const fy = Math.round(z * FP);
     // Option: the fighters attack instead of a plain move (on the ground, a resource or a foe; not on our own things).
-    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.weapon(e);
+    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.fightsWith(e);
     const foe = !!target && this.world.hostile(this.player, target.owner);
     const attack = this.rattack && (!target || target.def.kind === 'resource' || foe) ? own.filter(armed) : [];
     if (attack.length) this.hooks.issue({ player: this.player, kind: 'attack', ids: attack.map((e) => e.id), x: fx, y: fy, target: foe ? target!.id : undefined, queue });
@@ -868,9 +878,10 @@ export class Input {
   }
 
   /** What the ray under the cursor meets, nearest first (`feet`: a god's box met with the cursor on its feet). */
-  private rayHits(x: number, y: number): { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[] {
+  private rayHits(x: number, y: number): Hit[] {
     this.raycaster.setFromCamera(this.ndc(x, y), this.hooks.camera());
-    const hits: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[] = [];
+    const ray = this.raycaster.ray.clone();
+    const hits: Hit[] = [];
     for (const hit of this.raycaster.intersectObjects(this.hooks.roots(), true)) {
       // Scaffolding, selection rings and light pools are see-through for clicks, and so is all within a group marked so
       // (a well's sparks, inside its effects group).
@@ -881,7 +892,12 @@ export class Input {
       // Not what the fog hides (its root is hidden: a mineral never found, a building never seen).
       if (!e || !hit.object.visible || !o.visible || e.inside) continue;
       const proxy = !!hit.object.userData.proxy;
-      hits.push({ e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy, feet: !proxy || inEllipse(x, y, this.godZone(e)) });
+      const figure = hit.object.userData.figure as Object3D[] | undefined;
+      hits.push({
+        e, seen: e.def.kind !== 'unit' || this.sees(e), xray: silhouetted(hit.object), proxy, feet: !proxy || inEllipse(x, y, this.godZone(e)),
+        // A god's box met: whether the ray meets its figure itself, asked only by an order (see pickFrom), on this very ray.
+        figure: proxy && figure?.length ? once(() => new Raycaster(ray.origin, ray.direction).intersectObjects(figure.filter((o) => o.visible), false).length > 0) : undefined,
+      });
     }
     return hits;
   }
@@ -889,15 +905,43 @@ export class Input {
   /**
    * The target of a right-click order (`through`, Alt held: as a left click with Alt, the plain unit under the cursor,
    * through a god or a building; selection study R4, 05/12). Else a god by its whole figure, a resource kept for workers.
+   * Before all that, ours that the selected can get into (containerAt): a right click on it sends them in (the user, 05/12).
    */
-  private orderTarget(x: number, y: number, through: boolean): Entity | undefined {
-    return this.entityAt(x, y, this.harvesting(), true, through);
+  private orderTarget(x: number, y: number, through: boolean, ground: Vector3 | null = this.groundAt(x, y)): Entity | undefined {
+    const hits = this.rayHits(x, y);
+    return this.containerAt(x, y, ground, hits) ?? (through ? this.entityAt(x, y, false, true, true) : this.pickFrom(x, y, hits, this.harvesting(), true));
+  }
+
+  /**
+   * Ours under (x, y) that one of the selected would get into on an order (enters): the nearest the ray meets, a unit
+   * or a building behind another model as well, else our building whose footprint holds the point (a gap in its model).
+   * Neither a unit in front nor one seen through it, nor a selected one caught round the cursor, takes the order from it:
+   * the Esprits round their Puits went there instead of in (the user, 05/12).
+   */
+  private containerAt(x: number, y: number, ground: Vector3 | null, hits?: { e: Entity }[]): Entity | undefined {
+    const own = this.own().filter((u) => u.def.kind === 'unit');
+    if (!own.length) return undefined;
+    const takes = (t: Entity | undefined) => !!t && own.some((u) => this.enters(u, t));
+    return (hits ?? this.rayHits(x, y)).find((h) => takes(h.e))?.e ?? [this.ownBuildingAt(ground)].find(takes);
+  }
+
+  /**
+   * Whether `u`, given a right-click order on `t`, would get into it: the two « enter » branches of the sim's smart(), into
+   * a transport or a bunker (Fortin, Scarabée, Barge, Dirigeable, a giant Drake), or a worker into the building it works
+   * from inside (Mine, Récepteur, Assimilateur, Puits). Kept in step with sim/commands.ts smart().
+   */
+  private enters(u: Entity, t: Entity): boolean {
+    if (u === t || t.owner !== u.owner || t.buildLeft > 0 || !this.world.room(t) || !this.world.boards(u, t)) return false;
+    const worker = !!(u.def as UnitDef).worker;
+    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drakegeant' || t.type === 'fortin') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
   }
 
   /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */
-  private pickFrom(x: number, y: number, all: { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean }[], harvest: boolean, aim: boolean, at = this.catchesAt(x, y)): Entity | undefined {
-    // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it.
-    const hits = aim ? all : all.filter((h) => h.feet);
+  private pickFrom(x: number, y: number, all: Hit[], harvest: boolean, aim: boolean, at = this.catchesAt(x, y)): Entity | undefined {
+    // A god's box is see-through but round its feet: a click on its upper body takes what stands behind it. An order
+    // takes it by its figure as well, but only there: a click in its box off its figure and its feet (Gaïa's skirt
+    // over the Porte's steps) takes what is really under the cursor (the user, 05/12).
+    const hits = all.filter((h) => h.feet || (aim && (h.figure?.() ?? true)));
     const { occupant, zone } = at;
     return pickAt(hits, zone(), () => undefined, occupant, harvest ? () => undefined : zone('unit'), harvest ? zone('resource') : undefined, aim);
   }
@@ -944,7 +988,7 @@ export class Input {
       const root = roots.get(e.id);
       if (resource && root && !root.visible) continue; // a field the fog still hides
       if (resource && occupant(e)) continue; // a well taken: its extractor is picked by the ray
-      const box = root && this.modelBox(root);
+      const box = resource && root ? this.modelBox(root) : null;
       if (resource) {
         // A resource only within the ring its stones make on the ground (a well's boulders, a field's geodes), never
         // its screen box's corners nor a margin round it: the veins and glow spread past it (remark, 0.9.174).
@@ -962,7 +1006,7 @@ export class Input {
         if (inEllipse(x, y, r)) catches.push({ e, r, margin: 0, min: 0 });
         continue;
       }
-      const r = box ? this.rectOf(box) : { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
+      const r = (root && this.modelRect(root)) ?? { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
     return godOrNearer(x, y, catches, god);
@@ -987,9 +1031,11 @@ export class Input {
     return atLeast(ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z, feet * ringRadius(e)), GOD_MIN_PX);
   }
 
-  /** The world box an entity's drawn model fills (rings, halos and other see-through parts left out), or null. */
-  private modelBox(root: Object3D): Box3 | null {
-    const box = new Box3();
+  /**
+   * The parts of an entity's drawn model (rings, halos and other see-through parts left out): each bone of a skinned
+   * mesh (`bone`, a shared vector), the world box of each other mesh (`solid`, a shared box).
+   */
+  private eachPart(root: Object3D, bone: (p: Vector3) => void, solid: (b: Box3) => void): void {
     const v = new Vector3();
     const walk = (o: Object3D): void => {
       if (!o.visible || o.userData.noPick) return;
@@ -999,22 +1045,51 @@ export class Input {
         // A detached skeleton (the Dieux's godrig) has its bones out of the scene, in the mesh's own frame: brought
         // into the world by the mesh's matrix, or its box sat at the map's corner (QA 0.9.225, G1).
         const detached = skin.bindMode === 'detached';
-        for (const b of skin.skeleton.bones) box.expandByPoint(detached ? b.getWorldPosition(v).applyMatrix4(skin.matrixWorld) : b.getWorldPosition(v));
-        const pad = BONE_PAD * root.scale.x;
-        if (!box.isEmpty()) box.expandByVector(v.set(pad, pad, pad));
+        for (const b of skin.skeleton.bones) bone(detached ? b.getWorldPosition(v).applyMatrix4(skin.matrixWorld) : b.getWorldPosition(v));
       } else if ((o as Mesh).isMesh && ([] as { visible: boolean }[]).concat((o as Mesh).material).every((m) => m.visible)) {
         // A mesh whose material is hidden (a Z machine's hull box) is not drawn: it does not widen the catch.
         const g = (o as Mesh).geometry;
         if (!g.boundingBox) g.computeBoundingBox();
-        box.union(scratch.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
+        solid(scratch.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
       }
       for (const c of o.children) walk(c);
     };
     walk(root);
+  }
+
+  /** The world box an entity's drawn model fills, or null (see eachPart). */
+  private modelBox(root: Object3D): Box3 | null {
+    const box = new Box3();
+    const pad = BONE_PAD * root.scale.x;
+    this.eachPart(root, (p) => box.expandByPoint(p.addScalar(pad)).expandByPoint(p.addScalar(-2 * pad)), (b) => box.union(b));
     return box.isEmpty() ? null : box;
   }
 
-  /** The screen box a world box fills. */
+  /**
+   * The screen box a unit's drawn model fills, or null: its bones each where the screen shows them, BONE_PAD round them,
+   * not the screen box of their world box. A long body seen along the diagonal (the Sphinx, 2.4 tiles from nose to
+   * tail) had a world box far deeper than itself, whose far top corner stood some 0.7 tile over its head: it was
+   * caught by the empty air above it (the user, 06/12: « la zone de sélection du sphinx est trop haute… la zone clicable »).
+   */
+  private modelRect(root: Object3D): Catch['r'] | null {
+    const camera = this.hooks.camera();
+    const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const grow = (x0: number, y0: number, x1: number, y1: number) => ([r.x0, r.y0, r.x1, r.y1] = [Math.min(r.x0, x0), Math.min(r.y0, y0), Math.max(r.x1, x1), Math.max(r.y1, y1)]);
+    // Pixels a world unit spans across the view (the camera is orthographic: its projection's scale).
+    const pad = BONE_PAD * root.scale.x * camera.projectionMatrix.elements[5] * (window.innerHeight / 2);
+    this.eachPart(root, (p) => {
+      p.project(camera);
+      const sx = ((p.x + 1) / 2) * window.innerWidth;
+      const sy = ((1 - p.y) / 2) * window.innerHeight;
+      grow(sx - pad, sy - pad, sx + pad, sy + pad);
+    }, (b) => {
+      const s = this.rectOf(b);
+      grow(s.x0, s.y0, s.x1, s.y1);
+    });
+    return r.x0 > r.x1 ? null : r;
+  }
+
+  /** The screen box of a world box. */
   private rectOf(box: Box3): { x0: number; y0: number; x1: number; y1: number } {
     const v = new Vector3();
     const camera = this.hooks.camera();
@@ -1061,6 +1136,15 @@ export class Input {
 }
 
 /** A god: a Dieux unit of its own (render/models.ts gives it the unseen pick box, godPick). */
+/** What the ray under the cursor meets (see rayHits); `figure`: for a god's box, whether the ray meets its figure. */
+type Hit = { e: Entity; seen: boolean; xray: boolean; proxy: boolean; feet: boolean; figure?: () => boolean };
+
+/** `f`, worked out on its first call only. */
+function once<T>(f: () => T): () => T {
+  let v: { t: T } | undefined;
+  return () => (v ??= { t: f() }).t;
+}
+
 const god = (e: Entity) => e.def.kind === 'unit' && !!(e.def as UnitDef).unique && (e.def as UnitDef).faction === 'dieux';
 
 /** Pointer capture, when there is one: a held pointer (Pointer Lock) refuses it, and game/pointerlock.ts then keeps the

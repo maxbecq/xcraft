@@ -9,6 +9,8 @@ import { dropGlass } from './glass';
 import type { InsectLeg } from './gait';
 import type { Materialising } from './materialise';
 import type { Growing } from './grow';
+import type { Swelling } from './swell';
+import type { Cocoon } from './cocoon';
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
 export function ghost(body: Object3D): void {
@@ -40,6 +42,10 @@ export interface View {
   /** Hit flash: hit points (and shield) last seen, and while flashing, the materials to put back. */
   hp?: number;
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
+  /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
+  cocoon?: { egg: Cocoon; scale: number };
+  /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
+  rise?: { t: number; side: number };
   /** A Sphinx in Forme de statue: drawn in grey stone; its own materials, to put back. */
   stone?: [Mesh, Material | Material[]][];
   /** A Z socle under its invisibility kit: drawn see-through; its own materials, to put back. */
@@ -108,6 +114,10 @@ export interface View {
   mat?: Materialising;
   /** A Dieux tree growing while it is built (grow.ts). */
   grow?: Growing;
+  /** The Antre swelling out of the earth while it is built (swell.ts). */
+  swell?: Swelling;
+  /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
+  bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
   /** Light pools on the ground, lit once the building stands. */
   pools?: Object3D;
@@ -269,8 +279,11 @@ export function fromGhost(v: View): void {
 /** Ends a hit flash: the unit's own materials go back on. */
 /** See-through copies of materials, one per material (shared by every cloaked unit of a side). */
 const cloaked = new WeakMap<Material, Material>();
-function cloakOf(m: Material): Material {
-  let c = cloaked.get(m);
+/** The same with a cyan edge (the Walkyrie's Camouflage, the user 06/12: « un liseré cyan autour d'elle lorsqu'elle est semi transparente pour qu'elle soit mieux repérable »). */
+const edged = new WeakMap<Material, Material>();
+function cloakOf(m: Material, edge = false): Material {
+  const made = edge ? edged : cloaked;
+  let c = made.get(m);
   if (!c) {
     c = m.clone();
     c.transparent = true;
@@ -285,13 +298,29 @@ function cloakOf(m: Material): Material {
         if (shader.uniforms.rimColor) shader.uniforms.rimColor.value = NO_RIM;
       };
     }
-    cloaked.set(m, c);
+    if (edge) {
+      // Its outline lit cyan: where the surface turns away from the eye, opaque enough to draw her shape.
+      const hooks = c.onBeforeCompile;
+      const key = c.customProgramCacheKey();
+      c.onBeforeCompile = (shader, r) => {
+        hooks.call(c, shader, r);
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `#include <dithering_fragment>
+  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.25, 0.95, 1.0), camoEdge);
+  gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.95);`,
+        );
+      };
+      c.customProgramCacheKey = () => `${key}camoedge`;
+    }
+    made.set(m, c);
   }
   return c;
 }
 
 /** A unit drawn see-through (invisible to the enemy, still shown to its side and to a detector) or back to itself. */
-export function setCloak(v: View, on: boolean): void {
+export function setCloak(v: View, on: boolean, edge = false): void {
   if (on === !!v.cloak) return;
   if (!on) {
     for (const [o, m] of v.cloak!) o.material = m;
@@ -304,7 +333,7 @@ export function setCloak(v: View, on: boolean): void {
   v.model.traverse((o) => {
     if (!(o instanceof Mesh) || !o.visible) return;
     v.cloak!.push([o, o.material]);
-    o.material = Array.isArray(o.material) ? o.material.map(cloakOf) : cloakOf(o.material);
+    o.material = Array.isArray(o.material) ? o.material.map((m) => cloakOf(m, edge)) : cloakOf(o.material, edge);
   });
 }
 

@@ -60,7 +60,7 @@ export function parseReplay(text: string): Replay | string {
   }
   if (!r || typeof r !== 'object' || r.v !== 1) return `${bad} (version inconnue).`;
   const n = Array.isArray(r.factions) ? r.factions.length : 0;
-  if (n < 1 || n > 4 || !r.factions.every((f) => typeof f === 'string' && Object.hasOwn(FACTIONS, f))) return `${bad} (camps inconnus).`;
+  if (n < 1 || n > 6 || !r.factions.every((f) => typeof f === 'string' && Object.hasOwn(FACTIONS, f))) return `${bad} (camps inconnus).`;
   const counted = (a: unknown, ok: (v: unknown) => boolean) => Array.isArray(a) && a.length === n && a.every(ok);
   if (r.teams !== undefined && !counted(r.teams, (t) => Number.isInteger(t) && (t as number) >= 0)) return `${bad} (équipes).`;
   // A harvest handicap is a whole percent (AI levels: 60 to 130).
@@ -107,10 +107,10 @@ export function parseReplay(text: string): Replay | string {
 
 /**
  * The simulation's rules a replay is played under, raised when they change for every game (0.9.193: wells, orders'
- * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn; 4: the balance designer's 03/12 rules, zone spells that do not add up, the Peau de roc on its own, every hurt credited to its maker; 5: a walker turned along a body that is not pushed; 6: the gods' radius at 80 %; 7: a god's troops out on its own level, a walker held going round a fixed body takes the other side): a replay of other rules is announced, even from the same version number,
+ * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn; 4: the balance designer's 03/12 rules, zone spells that do not add up, the Peau de roc on its own, every hurt credited to its maker; 5: a walker turned along a body that is not pushed; 6: the gods' radius at 80 %; 7: a god's troops out on its own level, a walker held going round a fixed body takes the other side; 8: the magic box, a group spread out or sent inside itself gathers; 9: a flyer kept out of a god on the ground; 10: the Titan, the Immortel and the Minotaure narrower, 0.83, 0.64, 0.45; 11: the balance designer's 05/12 rules, all four camps at once: energy at 1 a 2 s, cooldowns after the effect, repairs at 1 mineral a second, the Humains' mechanics; the Dieux' Retour à Asgaard, the tree in « or », melee gods at 2.5, the Drake géant, the Tempête de Zeus 7 s late, the ultimates charged again once over, and the Minotaure, Immortel and Titan smaller still; the Z's socle ranges, Jet sonique band, Réparateur, Pod on the creep, Impulsion; the Isdaris' Moissonneur repairs, Obélisque shield and Rappel, linked Portails, several Couloirs to one Observateur, the Disque on all round; 12: up to six players, several starts in a part of the map; 13: the balance designer's answers of 06/12, linked Portails in an attack-move, a Portail rebinding once its partner falls; the Z's range tables kept, a fifth level's step, the Jet sonique on buildings; the Dieux' Jeune Drake 2 of supply, Isis without healing, the Tempête de Zeus at half for all, the Sphinx's 15 s still statue, Gaïa's artefacts kept, Transfusion and Communion; the general rules: every unarmed unit along an attack-move, anyone on foot into a Fortin, no powers from a vehicle, the Festin on the hit points left, no net on a flyer): a replay of other rules is announced, even from the same version number,
  * rather than drifting silently (Codex 29/11).
  */
-export const REPLAY_RULES = 7;
+export const REPLAY_RULES = 13;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';
@@ -218,6 +218,22 @@ export function measuresFile(r: Replay, perf: unknown, at = new Date()): { name:
   const when = `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}T${two(at.getHours())}h${two(at.getMinutes())}`;
   return { name: `xcraft-mesures-${r.factions.join('-')}-${when}.json`, text: JSON.stringify({ ...r, perf }) };
 }
+
+/**
+ * The measures' buttons on the end-of-game banner, none unless the game is measured (`on`): a button to save them
+ * (the user, 06/12: « avec bouton dédié au lieu du téléchargement automatique »), then where the file `saved` went.
+ */
+export function measuresButtons(on: boolean, saved: string): string {
+  if (!on) return '';
+  if (!saved) return '<button data-p="perfrec">Enregistrer les mesures</button>';
+  return `<p class="measures">Les mesures de la partie sont dans le dossier Téléchargements : <b>${saved}</b>.<br>Envoyez ce fichier à l'équipe du jeu. Rien ne s'est téléchargé ? « Enregistrer à nouveau ».</p><button data-p="perfrec">Enregistrer à nouveau</button>`;
+}
+
+/**
+ * Whether the measures are saved by themselves as the game is left (tab closed, quit, restart): only before its end,
+ * once, or they would be lost. Once the game is `over`, the end banner's button alone saves them.
+ */
+export const autoMeasures = (on: boolean, autoSaved: boolean, over: boolean): boolean => on && !autoSaved && !over;
 
 /** Lets the player pick a replay file, then plays it. */
 export function openReplayFile(): void {

@@ -65,10 +65,14 @@ describe('a map from outside the game', () => {
     expect(refused({ ...small(), biome: 'constructor' })).toMatch(/planète inconnue/);
   });
 
-  it('wants exactly one start', () => {
+  it('wants one to three starts, enough for every player count', () => {
     const b = small().bases[0];
-    expect(refused({ ...small(), bases: [{ ...b, start: false }] })).toMatch(/exactement une base de départ/);
-    expect(refused({ ...small(), bases: [b, { ...b, hq: [40, 40] }] })).toMatch(/exactement une base de départ/);
+    expect(refused({ ...small(), bases: [{ ...b, start: false }] })).toMatch(/de 1 à 3 bases de départ/);
+    const at = (x: number) => ({ ...b, hq: [x, 40] });
+    expect(refused({ ...small(), bases: [b, at(10), at(20), at(30)] })).toMatch(/de 1 à 3 bases de départ/);
+    // Two parts (rot180) of one start make two places: not six; three starts do.
+    expect(refused({ ...small(), players: [2, 6] })).toMatch(/À 6 joueurs il faut 6 départs/);
+    expect(typeof checkMap({ ...small(), players: [2, 6], bases: [b, at(10), at(20)] })).toBe('object');
     expect(refused({ ...small(), bases: [] })).toMatch(/bases/);
   });
 

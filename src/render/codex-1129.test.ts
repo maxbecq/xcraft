@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Entity, World } from '../sim/world';
 import { FP } from '../sim/fixed';
-import { orderKind } from './ordermarks';
+import { destinations, orderKind } from './ordermarks';
 import { rallyEnd } from './overlay';
 
 describe('the rally line', () => {
@@ -16,4 +16,10 @@ describe('the mark an order leaves', () => {
   it('is an attack for an attack-move onto a field', () => expect(orderKind(false, true, true)).toBe('attack'));
   it('is a gathering onto a field otherwise', () => expect(orderKind(false, false, true)).toBe('gather'));
   it('keeps the rally its own', () => expect(orderKind(true, true, true)).toBe('rally'));
+});
+
+describe('where the picked units are going (05/12)', () => {
+  it('is one mark for a group sent to one point', () => expect(destinations([[10, 10], [11, 10], [10, 11.5]])).toEqual([[31 / 3, 31.5 / 3]]));
+  it('is one mark per group sent apart', () => expect(destinations([[10, 10], [30, 10], [10.5, 10]])).toEqual([[10.25, 10], [30, 10]]));
+  it('is none when no one goes anywhere', () => expect(destinations([])).toEqual([]));
 });

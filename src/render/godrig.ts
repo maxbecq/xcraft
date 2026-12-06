@@ -151,11 +151,22 @@ export interface RigSpec {
   turn?: number;
   /** How far its body may trail its place (tiles; units.ts DRIFT_MAX else): a big one swings wider. */
   lag?: number;
+  /** Its spring's damping (units.ts drift; 1, no overshoot, else): under 1 it sails a little past where it stops and
+   * settles back (the Esprits, the user 05/12). */
+  bounce?: number;
   /**
    * float: a skirt that rests on the ground (Gaïa's forest, 03/12): it never dips nor tilts, so its edge stays on the
    * ground; only the body above the waist breathes and leans into its way.
    */
   rooted?: boolean;
+  /**
+   * A body of loose stones (the Golem D3, the user 06/12: "pierres taillées" that roll as it walks): each stone, its
+   * vertices marked by the model (`_stone`, its number from 1, tools/blender/dieux/golem_d3.py), bound whole to a
+   * bone of its own under the bone it mostly sat on. Each step ("avalanche"): compact as the foot lands, the stones
+   * part by `gap` (model units) as it walks and each turns slowly on itself, its own axis and pace (the user 06/12:
+   * "rotations indépendantes", "plus lentement, et en continu"); standing, they float a little.
+   */
+  stones?: { gap: number };
 }
 
 /**
@@ -215,9 +226,14 @@ export const RIGS: Record<string, RigSpec> = {
   // body going on while a foot was down), the Titan swaying hard from one foot to the other.
   titan: { kind: 'walk', hip: 0.6, blend: 0.1, swing: 0.55, stride: 2.4, plant: true, reach: 0.7, sway: 2.3, roll: 0.12, arms: [0.45, 1.35], heavy: true, props: { baton: 1 } },
   immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], props: { brasa: 0, brasb: 1 }, bare: true },
-  golem: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.35, heavy: true, plant: true, reach: 0.6 },
+  // The Golem D3, cut stones (tools/blender/dieux/golem_d3.py, the user 06/12), squat: legs pivot at the hip blocks'
+  // tops, 0.8; shoulders at 1.42 beyond |x| 0.36; its right arm (-x) hangs to a fist by the hip (limb, mirrored on
+  // the cannon arm, its forearm held level); each stone on a bone of its own, parting and rolling as it walks.
+  golem: { kind: 'walk', hip: 0.8, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.36, 1.42, 1.6], armSwing: 0.35,
+    limb: [0.44, 1.41, 0, 0.6, 0.77, 0, 0.22], stones: { gap: 0.17 } },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
-  esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45] },
+  // Light and floating (the user, 05/12): it gathers way, sails a little past where it stops, held close to its place.
+  esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45], inertia: 9, lag: 0.35, bounce: 0.6 },
   // Its sword a rigid piece on the hand holding it (tools/meshy/heldprop.py), that hand nearer the body than the arms'
   // line, so the whole arm bound to its bone (the user, 03/12: the sword stayed, the shape stretched).
   fantome: { kind: 'float', hip: 0.3, arms: [0.12, 0.42], inertia: 5, props: { epee: 1, brasa: 0, brasb: 1 }, bare: true },
@@ -294,6 +310,11 @@ export interface Rig {
   seed: number;
   /** A flyer's tail (RigSpec.flight). */
   tail?: Object3D;
+  /** RigSpec.stones: each stone's bone, its rest place under its parent, the way it parts, its turn's axis and pace
+   * (rad per rad of walk phase, signed), how far it has turned, its float's axis and phase, and the way it bobs. */
+  stones?: { bone: Object3D; rest: Vector3; out: Vector3; axis: Vector3; pace: number; angle: number; wobble: Vector3; ph: number; lift: Vector3 }[];
+  /** The walk phase the stones last turned with. */
+  stonePhase?: number;
   /** A flyer's neck, and its fore and hind legs (RigSpec.flight). */
   neck?: Object3D;
   paws?: Object3D[];
@@ -563,6 +584,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     scene.add(skin);
     made.push(skin);
   }
+  if (spec.stones) bindStones(made, bones, node, index(torso));
   mergeSkins(scene, made);
   scene.updateMatrixWorld(true);
   const skeleton = new Skeleton(bones as never[]);
@@ -576,6 +598,85 @@ export function procRig(scene: Group, spec: RigSpec): void {
     o.userData.godRig = true;
   });
   scene.userData.rig = spec;
+}
+
+/**
+ * RigSpec.stones: a bone for each stone (`_stone` > 0), at its vertices' centre, under the bone that held most of
+ * their weight, and every vertex of the stone bound wholly to it, so a stone moves rigid. `_stone` -1: wholly the
+ * torso's. A stone under the sash or beside it keeps, in its bone's `userData.sash`, the way to the sash from it.
+ */
+function bindStones(made: SkinnedMesh[], bones: Object3D[], node: (name: string, parent: Object3D | null, x: number, y: number, z?: number) => Object3D, torso: number): void {
+  const acc = new Map<number, { w: number[]; c: Vector3; n: number }>();
+  const p = new Vector3();
+  for (const skin of made) {
+    const g = skin.geometry;
+    const mark = g.getAttribute('_stone');
+    if (!mark) continue;
+    const pos = g.getAttribute('position');
+    const si = g.getAttribute('skinIndex').array as Uint8Array;
+    const sw = g.getAttribute('skinWeight').array as Uint8Array;
+    for (let i = 0; i < pos.count; i++) {
+      const k = Math.round(mark.getX(i));
+      if (k <= 0) continue;
+      const a = acc.get(k) ?? acc.set(k, { w: new Array<number>(bones.length).fill(0), c: new Vector3(), n: 0 }).get(k)!;
+      a.c.add(p.fromBufferAttribute(pos, i));
+      a.n++;
+      for (let j = 0; j < 4; j++) a.w[si[i * 4 + j]] += sw[i * 4 + j];
+    }
+  }
+  // the sash's vertices (every other one is enough), and each stone's nearest to it
+  const sash: Vector3[] = [];
+  const near = new Map<number, { d: number; at: Vector3 }>();
+  for (const skin of made) {
+    const g = skin.geometry;
+    const mark = g.getAttribute('_stone');
+    if (!mark) continue;
+    const pos = g.getAttribute('position');
+    for (let i = 0; i < pos.count; i += 2) if (mark.getX(i) < -0.5) sash.push(new Vector3().fromBufferAttribute(pos, i));
+  }
+  if (sash.length)
+    for (const skin of made) {
+      const g = skin.geometry;
+      const mark = g.getAttribute('_stone');
+      if (!mark) continue;
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) {
+        const k = Math.round(mark.getX(i));
+        if (k <= 0) continue;
+        p.fromBufferAttribute(pos, i);
+        const n = near.get(k) ?? near.set(k, { d: Infinity, at: new Vector3() }).get(k)!;
+        for (const q of sash) {
+          const d = p.distanceToSquared(q);
+          if (d < n.d) (n.d = d), n.at.copy(q);
+        }
+      }
+    }
+  const of = new Map<number, number>();
+  for (const [k, a] of [...acc].sort((x, y) => x[0] - y[0])) {
+    const parent = bones[a.w.reduce((b, v, j) => (v > a.w[b] ? j : b), 0)];
+    a.c.divideScalar(a.n);
+    of.set(k, bones.length);
+    const bone = node(`stone_${of.size - 1}`, parent, a.c.x, a.c.y, a.c.z);
+    // under the sash or within its reach (a stone turning, loosened, sweeps about this far beyond itself)
+    const n = near.get(k);
+    if (n && n.d < 0.2 * 0.2) bone.userData.sash = n.at.clone().sub(a.c).normalize().toArray();
+    bones.push(bone);
+  }
+  for (const skin of made) {
+    const g = skin.geometry;
+    const mark = g.getAttribute('_stone');
+    if (!mark) continue;
+    const si = g.getAttribute('skinIndex').array as Uint8Array;
+    const sw = g.getAttribute('skinWeight').array as Uint8Array;
+    for (let i = 0; i < mark.count; i++) {
+      // -1: worn on the chest, rigid with it (the sash: soft weights pulled it after the arms and legs)
+      const b = mark.getX(i) < -0.5 ? torso : of.get(Math.round(mark.getX(i)));
+      if (b === undefined) continue;
+      si.set([b, 0, 0, 0], i * 4);
+      sw.set([255, 0, 0, 0], i * 4);
+    }
+    g.deleteAttribute('_stone');
+  }
 }
 
 /** Parts the game finds by name: the Walkyrie's spear (hidden while it flies), Thor's hammer (its head found from its vertices). */
@@ -759,7 +860,34 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const grasp = root.getObjectByName('grig_grasp');
   const tail = root.getObjectByName('grig_tail');
   const neck = root.getObjectByName('grig_neck');
-  return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  // Each stone parts away from its parent bone (sideways more than up) and, walking, turns slowly on an axis of its
+  // own at a pace of its own, a quarter to half a turn a step; standing, it floats a little, at a moment of its own.
+  const stones = all('stone').map((bone, i) => {
+    const out = bone.position.clone().setY(bone.position.y * 0.5);
+    if (out.lengthSq() < 1e-6) out.set(0, 0, 1);
+    out.normalize();
+    const rnd = (k: number) => { const h = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); };
+    const axis = new Vector3(rnd(1) - 0.5, rnd(2) - 0.5, rnd(3) - 0.5);
+    if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
+    axis.normalize();
+    const wobble = new Vector3(rnd(10) - 0.5, rnd(11) - 0.5, rnd(12) - 0.5).cross(axis);
+    if (wobble.lengthSq() < 1e-4) wobble.set(0, 1, 0).cross(axis);
+    const lift = new Vector3(0, 1, 0);
+    out.multiplyScalar(0.75 + 0.5 * rnd(6));
+    // Near the sash (the user 06/12: stones went through it): it stays in place, held by it, and turns and rocks only
+    // about the way to the sash, which keeps how far it reaches that way.
+    const sash = bone.userData.sash as [number, number, number] | undefined;
+    if (sash) {
+      axis.set(...sash);
+      wobble.copy(axis);
+      out.set(0, 0, 0);
+      lift.set(0, 0, 0);
+    }
+    // a step is pi of phase: a pace of 0.5 to 1 turns a quarter to half a turn a step
+    return { bone, rest: bone.position.clone(), out, axis, pace: (0.5 + 0.5 * rnd(8)) * (rnd(9) < 0.5 ? -1 : 1),
+      angle: 0, wobble: wobble.normalize(), ph: rnd(4) * Math.PI * 2, lift };
+  });
+  return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 const HIPS_Q = new Quaternion();
@@ -824,7 +952,85 @@ function ground(r: Rig, lean: number[], k: number): void {
  */
 export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
   pose(r, x, z, dt, t, moving, turn, fighting);
+  if (r.stones?.length) avalanche(r, dt, t);
   r.root.updateMatrixWorld(true); // out of the scene: three does not
+}
+
+const STONE_Q = new Quaternion();
+const WOBBLE_Q = new Quaternion();
+/**
+ * RigSpec.stones, the "avalanche" walk (golem-D3-taillees.png, frames 1 to 4, the user 06/12): walking, the stones
+ * loosen and each turns on itself, slowly and without a stop, its own axis and pace, a quarter to half a turn a step.
+ * Standing (or striking), they come back square, slowly, and float a little, each bobbing and rocking at its own
+ * moment. The walk's own blend (`walk`) eases one into the other.
+ */
+function avalanche(r: Rig, dt: number, t: number): void {
+  const { gap } = r.spec.stones!;
+  let dph = r.phase - (r.stonePhase ?? r.phase);
+  if (Math.abs(dph) > 1) dph = 0; // a jump (set by hand), not a step
+  r.stonePhase = r.phase;
+  const still = 1 - r.walk;
+  const settle = 1 - Math.exp(-1.2 * still * dt);
+  for (const s of r.stones!) {
+    s.angle += s.pace * dph;
+    // back square at rest: towards the nearest whole turn
+    s.angle = ((s.angle % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+    s.angle -= s.angle * settle;
+    const w = t * 1.3 + s.ph;
+    const float = 0.35 + 0.65 * still;
+    s.bone.position.copy(s.rest).addScaledVector(s.out, gap * (0.15 * still + r.walk));
+    s.bone.position.addScaledVector(s.lift, gap * 0.18 * float * Math.sin(w));
+    STONE_Q.setFromAxisAngle(s.axis, s.angle);
+    s.bone.quaternion.copy(WOBBLE_Q.setFromAxisAngle(s.wobble, 0.07 * float * Math.sin(w * 0.8 + 1))).multiply(STONE_Q);
+  }
+}
+
+/**
+ * The Golem's death (RigSpec.stones): its stones let go and tumble down into a heap round its feet, each falling,
+ * bouncing once and rolling to a stop; its light and sash go out. `state` holds each stone's flight, made at the
+ * first call. Render only.
+ */
+export function crumble(r: Rig, dt: number, state: { v?: Vector3[]; w?: Vector3[]; rest?: number[] }): void {
+  const g = 9 / r.scale; // tiles a second squared, in model units
+  if (!state.v) {
+    r.root.updateMatrixWorld(true);
+    state.v = [];
+    state.w = [];
+    state.rest = [];
+    r.stones!.forEach((s, i) => {
+      r.root.attach(s.bone); // from now on in the model's own frame
+      const h = Math.sin(i * 78.233) * 43758.5453;
+      const f = h - Math.floor(h);
+      const out = s.bone.position.clone().setY(0);
+      if (out.lengthSq() < 1e-6) out.set(f - 0.5, 0, 0.5 - f);
+      out.normalize().multiplyScalar(0.4 + 0.9 * f);
+      state.v!.push(out.setY(0.6 + f));
+      state.w!.push(s.axis.clone().multiplyScalar(4 + 6 * f));
+      // a heap: the higher stones come to rest on the lower ones
+      state.rest!.push(r.spec.hip * (0.12 + 0.35 * Math.min(1, s.bone.position.y / (r.spec.hip * 2.3))));
+    });
+    // What is not a stone (its light inside, the sash on its chest) goes out with it: merged with the stones in one
+    // mesh (models.ts mergeBlender), it cannot be hidden, so its bones shrink to nothing. Squashed onto the heap,
+    // it read as a machine part.
+    r.hips.scale.setScalar(1e-3);
+  }
+  r.stones!.forEach((s, i) => {
+    const v = state.v![i];
+    const w = state.w![i];
+    const p = s.bone.position;
+    v.y -= g * dt;
+    p.addScaledVector(v, dt);
+    const floor = state.rest![i];
+    if (p.y < floor) {
+      p.y = floor;
+      v.y = v.y < -1 ? -v.y * 0.25 : 0; // one small bounce, then it lies
+      v.x *= 0.6;
+      v.z *= 0.6;
+      w.multiplyScalar(0.6);
+    }
+    s.bone.quaternion.premultiply(STONE_Q.setFromAxisAngle(TIP.copy(w).normalize(), w.length() * dt));
+  });
+  r.root.updateMatrixWorld(true);
 }
 
 function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {

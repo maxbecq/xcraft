@@ -12,6 +12,24 @@ import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-cam
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
  * off the screen at the usual zoom (QA B2, 2026-11-27): it sits on the shaft, above the terrace, instead. */
 const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
+/** How much thicker the bars over things are on a touch screen. */
+const THICK = 1.4;
+
+/**
+ * The Dieux's frame round their stacked bars (x, y, w, h: its outer edge, CSS px): 2 px of gold where the dark outline
+ * was, light at the top and deep at the bottom, a bright glint along its top edge (reference of 05/12).
+ */
+export function goldFrame(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, '#fff1b0');
+  g.addColorStop(0.3, '#e2b347');
+  g.addColorStop(1, '#8c5f1c');
+  ctx.strokeStyle = g;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  ctx.fillStyle = 'rgba(255, 252, 230, 0.9)';
+  ctx.fillRect(x + 2, y, Math.max(0, w * 0.55 - 2), 1);
+}
 
 /** Pictograms of the lasting effects (style c), by their mark's key. */
 const MARK_GLYPHS: Record<string, string> = { ...GLYPHS, ...Z_GLYPHS, ...HUMAINS_GLYPHS, ...ISDARIS_GLYPHS, ...DIEUX_GLYPHS, invuln: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6z' };
@@ -82,6 +100,8 @@ export class Overlay {
 
   /** Alt held: every bar shows, unhurt too. */
   showAll = false;
+  /** The touch interface: bars a little thicker (the user, 06/12), heights × THICK. */
+  thick = false;
   /** Shift held: the selected units' orders show as a path of waypoints. */
   showQueue = false;
   /** Setting a rally point: where the cursor is (tiles), which the selected producers' lines go to instead. */
@@ -182,7 +202,8 @@ export class Overlay {
         const perTile = Math.hypot(((b.x - a.x) / 2) * w, ((b.y - a.y) / 2) * h); // pixels per world unit, across
         bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, 0.7 * 2 * (e.def as UnitDef).radius * perTile);
       }
-      const bh = size || tall ? Math.max(3, Math.min(6, bw / 30)) : 3; // thicker on the big ones
+      const k = this.thick ? THICK : 1;
+      const bh = Math.round(k * (size || tall ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
       const f = Math.max(0, e.hp / e.maxHp);
       // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
       // choice of 2026-11-28). Stacked bars share their outline's edge.
@@ -198,24 +219,31 @@ export class Overlay {
         for (let i = 0; i < e.lvl; i++) ctx.fillRect(sx + bw / 2 + 2 + O + i * 4, sy - O, 2, bh + 2 * O);
       }
       const mana = selected.has(e.id) ? world.manaOf(e) : undefined;
+      // The Dieux (the user, 05/12): their bars stacked with no gap, in one gold frame lit along its top.
+      const gold = (e.def as UnitDef | BuildingDef).faction === 'dieux';
       /** Where the next bar under the hp bar starts (its fill's top). */
-      let under = sy + bh + 2 * O;
+      let under = gold ? sy + bh : sy + bh + 2 * O;
+      /** A bar's dark ground: round it, or, in a gold frame, under the bar above with no gap. */
+      const ground = (y: number, hh: number) => {
+        ctx.fillStyle = 'rgba(0,0,0,0.7)';
+        if (gold) ctx.fillRect(sx - bw / 2 - O, y, bw + 2 * O, hh + O);
+        else ctx.fillRect(sx - bw / 2 - O, y - O, bw + 2 * O, hh + 2 * O);
+      };
       if (mana) {
         // A selected caster's own energy (fiches 2010): a violet bar under the hp bar, as in SC2.
         const mh = Math.max(2, bh - 1);
-        ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(sx - bw / 2 - O, under - O, bw + 2 * O, mh + 2 * O);
+        ground(under, mh);
         ctx.fillStyle = '#b07cff';
         ctx.fillRect(sx - bw / 2, under, (bw * e.mana) / (mana[0] * FP), mh);
-        under += mh + O;
+        under += gold ? mh : mh + O;
       }
-      if (e.owner === this.player && e.buildLeft === 0 && e.queue.length) {
+      const making = e.owner === this.player && e.buildLeft === 0 && e.queue.length > 0;
+      if (making) {
         // Our building at work (a unit or a research), or a god summoning: how far the first in its queue has come, in
         // amber, and how many wait behind it (the user's choice of 2026-11-28); read as the panel reads it.
-        const ph = 2;
+        const ph = Math.round(2 * k);
         const done = Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, world.trainTime(e, e.queue[0]))));
-        ctx.fillStyle = 'rgba(0,0,0,0.7)';
-        ctx.fillRect(sx - bw / 2 - O, under - O, bw + 2 * O, ph + 2 * O);
+        ground(under, ph);
         ctx.fillStyle = '#ffb43a';
         ctx.fillRect(sx - bw / 2, under, bw * done, ph);
         if (e.queue.length > 1) {
@@ -227,7 +255,9 @@ export class Overlay {
           ctx.fillStyle = '#ffe7b0';
           ctx.fillText(`+${e.queue.length - 1}`, sx + bw / 2 + O + 3, under + 4);
         }
+        if (gold) under += ph;
       }
+      if (gold) goldFrame(ctx, sx - bw / 2 - O, sy - O, bw + 2 * O, under - sy + 2 * O);
       if (off) {
         ctx.font = `600 ${Math.round(Math.max(11, Math.min(15, bw / 7)))}px system-ui, sans-serif`;
         ctx.textAlign = 'center';

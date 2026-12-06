@@ -1,9 +1,8 @@
 import { type Faction } from '../data';
 import { DEFAULT_MAP, mapFile } from '../maps';
-import { seatsOf } from '../mappicker';
 import { readReplay, versionNote } from './replay';
 import { takeKeys } from '../netmulti';
-import { decodeSeats, seatOf } from './seats';
+import { decodeSeats, seatOf, seatsForMap } from './seats';
 import { asFaction, SCROLL, stored } from './settings';
 
 /** What this page plays, read once from its address (and the last menu choices): who, where, and how. */
@@ -66,14 +65,9 @@ export const slots: Slot[] = REPLAY
       ];
 // A Bac à sable (or its replay) has one player.
 if (slots.length < 2 && !SANDBOX && !REPLAY) slots.push({ control: 'normal', faction: 'humains', team: 1 });
-slots.length = Math.min(slots.length, seatsOf(MAP)); // no more players than the map has starts
-// Only at a players count the map offers (the counts its checks were made at): AIs fill up to the next one, or the
-// seats past the last one go. A network match is a duel the waiting room only offers on maps that take two.
-if (!REPLAY && !SANDBOX && !NET_ROLE && !MAP.players.includes(slots.length)) {
-  const up = MAP.players.filter((n) => n > slots.length);
-  if (up.length) while (slots.length < Math.min(...up)) slots.push({ control: 'normal', faction: 'humains', team: slots.length });
-  else slots.length = Math.max(...MAP.players.filter((n) => n < slots.length));
-}
+// The seats opened, never more than the map has starts, and never one added: a closed seat is no player (the user,
+// 0.9.239: a map for four with two seats closed played four). Every map plays at every count up to its most (mapplay.ts).
+slots.splice(0, slots.length, ...seatsForMap(slots, MAP));
 // A seat whose race or team the map imposes plays it, whatever was picked (createMatch does the same for the race).
 for (const [i, s] of slots.entries()) {
   s.faction = MAP.seats?.[i]?.race ?? s.faction;

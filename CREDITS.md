@@ -8,3 +8,10 @@
 - Bouclier d'Apollon : « Hoplon » par Baey (@Baey), licence CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
   Source : https://sketchfab.com/3d-models/hoplon-8c7a2261a3d74daf8385c81d6ea000a3
   Modifié : seule la forme est gardée, mise à la taille et à la place de l'ancien bouclier, repeinte du soleil et du méandre d'Apollon (bronze poli, reflet animé) ; sa texture d'origine n'est pas utilisée.
+- Chouette d'Athéna : « Flying Owl » par Google Data Arts Team, licence CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+  Source : https://poly.pizza/m/LxDvGVarJ2
+  Fichier non modifié (public/models/chouette.glb) ; en jeu, teinte pâle bleutée, translucide, lumière propre (src/render/godfx.ts).
+- Temple primordial, colonnes ioniques : colonne « Ionic » du générateur « Geometry Nodes - Greek Temple for Blender 5.1 (Free) »
+  par Alexander Golubeff (alexgol). Source : https://alexgol.gumroad.com/l/greektemple
+  Aucune licence écrite sur la page ni dans le fichier ; libre d'utilisation selon l'utilisateur (06/12/2026).
+  Modifié : fût refait en cylindre lisse, base et chapiteau allégés, marbre veiné procédural (tools/meshy/primordial_ionic.py).

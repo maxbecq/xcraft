@@ -1,7 +1,7 @@
 import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
 import type { GameMap } from '../map';
-import { FP, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
+import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { Grid } from './grid';
 import type { Scenario } from './scenario';
 import * as commands from './commands';
@@ -21,7 +21,8 @@ const MORPHED_FROM: Record<string, string> = Object.fromEntries(
 MORPHED_FROM.orbemob = 'orbe';
 /** `oid`: the order's number among its unit's, given by the simulation as it is set or queued (setOrder): `unqueue` names it. */
 export type Order = (
-  | { kind: 'move'; x: number; y: number; arrive: number }
+  /** `via`, `out` (équilibreur 05/12): through two linked Portails, in by the first, out by the second (setOrder). */
+  | { kind: 'move'; x: number; y: number; arrive: number; via?: number; out?: number }
   /** `skip`: fields this trip gave up on, no way into them, since tick `skipped` (economy.ts gather). */
   | { kind: 'gather'; target: number; phase: 'go' | 'mine' | 'return'; timer: number; skip?: number[]; skipped?: number; home?: number; fallback?: boolean; waits?: boolean }
   | { kind: 'build'; type: string; tx: number; ty: number }
@@ -31,7 +32,7 @@ export type Order = (
   /** `auto`: picked by the unit itself; it gives up beyond its leash point (lx, ly). */
   | { kind: 'attack'; target: number; auto: boolean; lx: number; ly: number }
   /** `back`: a patrol, which turns round at (x, y) and heads back there, for ever. */
-  | { kind: 'attackMove'; x: number; y: number; target: number; back?: [number, number] }
+  | { kind: 'attackMove'; x: number; y: number; target: number; back?: [number, number]; via?: number; out?: number }
   | { kind: 'heal'; target: number }
   /** Keeps up with a friendly unit wherever it goes; (lx, ly) is where it was last, to go to if it is lost. */
   | { kind: 'follow'; target: number; lx: number; ly: number }
@@ -42,6 +43,8 @@ export type Order = (
 ) & { oid?: number };
 
 /** Flying units go straight over cliffs and buildings. */
+/** Held by an Impulsion magnétique alone (équilibreur 05/12): it takes orders, for once it is free. */
+export const jolted = (e: Entity, tick: number): boolean => e.held > 0 && tick + e.held <= e.jolt;
 export const flies = (e: Entity): boolean => !!(e.def as UnitDef).flying || e.airborne;
 /** Moves over cliffs, water and buildings: the flyers, and the units that hover but are hit as ground units. */
 export const soars = (e: Entity): boolean => flies(e) || !!(e.def as UnitDef).hover;
@@ -50,11 +53,17 @@ export const soars = (e: Entity): boolean => flies(e) || !!(e.def as UnitDef).ho
  * building's other ability; the Trône's powers each their own too (équilibreur 28/11), till the tick in `spellCd`.
  */
 export const cdOf = (b: Entity, name: string, tick: number): number =>
-  name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'transfertgroupe' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
+  name === 'canoniem' ? b.iemCd : name === 'bouclierplasma' ? b.plasmaCd : name === 'lierportail' ? (b.portalLink ? 1 : 0) : name === 'transfertgroupe' ? 0 : b.type === 'trone' ? Math.max(0, (b.spellCd[name] ?? 0) - tick) : b.abilityCd;
 /** Workers that repair, by type: hp a second, share of the worth a full repair costs, machines as well as buildings. */
-export const REPAIR: Record<string, { hp: number; percent: number; units: boolean }> = BALANCE.rules.repair;
+/** `only`: the one type it repairs (équilibreur 05/12: the Robots moissonneurs mend each other, nothing else). */
+export const REPAIR: Record<string, { hp: number; percent: number; units: boolean; only?: string }> = { ...BALANCE.rules.repair, moissonneur: BALANCE.rules.repairMoissonneur };
 /** Can a worker of this type repair that (own, finished, wounded) thing? */
-export const repairs = (type: string, t: Entity): boolean => !!REPAIR[type] && (t.def.kind === 'building' || (REPAIR[type].units && !!(t.def as UnitDef).mechanical));
+export const repairs = (type: string, t: Entity): boolean => {
+  const R = REPAIR[type];
+  if (!R) return false;
+  if (R.only) return t.type === R.only;
+  return t.def.kind === 'building' || (R.units && !!(t.def as UnitDef).mechanical);
+};
 
 export interface Entity {
   id: number;
@@ -175,6 +184,9 @@ export interface Entity {
   abilityCd: number;
   /** Ticks left during which the unit can neither act nor take orders (Rappel). */
   held: number;
+  /** The tick an Impulsion magnétique's hold ends (équilibreur 05/12): held by nothing longer, it takes orders
+   * meanwhile and carries them out once free (jolted). */
+  jolt: number;
   /** Holding position: fights only within reach, does not move to chase. Any move, attack or stop ends it. */
   stand: boolean;
   /** Last entity that hit it (lets the AI tell an invisible attacker from a distant one). */
@@ -194,6 +206,8 @@ export interface Entity {
   autoRaise: boolean;
   /** Soigneur: Peau de roc cast by itself on allies under attack (équilibreur 03/12). */
   autoSkin: boolean;
+  /** Belluaire: Attraper une proie cast by itself on an enemy in reach (équilibreur 05/12). */
+  autoNet: boolean;
   ttl: number;
   /** Char Pégase in the air (Décollage). */
   airborne: boolean;
@@ -253,6 +267,8 @@ export interface Entity {
   gravity: number;
   /** Isdaris major building: ticks before its Bouclier de plasma is ready again (apart from its other ability). */
   plasmaCd: number;
+  /** Portail (équilibreur 05/12): the Portail it bound itself to, once for good (0: not yet). */
+  portalLink: number;
   /** Char Pégase: chemical mines in stock (one more every `cooldown` of Pose de mine, up to its `max`). */
   charges: number;
   /** Dieux: the Artefacterie's improvements this god bought (ARTEFACTS), in order. */
@@ -452,8 +468,16 @@ export class World {
    * alike, buildings at `building` percent. */
   rains: { owner: number; x: number; y: number; r: number; damage: number; building: number; hits: number; next: number; gap: number }[] = [];
   /** Units coming back by themselves at their side's headquarters (Gaïa), at a tick. */
-  /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). */
-  respawns: { owner: number; type: string; at: number }[] = [];
+  /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). At their level, where they fell if no Porte
+   * stands then (équilibreur 05/12). */
+  respawns: { owner: number; type: string; at: number; lvl?: number; x?: number; y?: number; arts?: string[] }[] = [];
+  /** Gods under Retour à Asgaard (équilibreur 05/12): by their Porte at tick `at`. */
+  homings: { id: number; at: number }[] = [];
+  /** Tempêtes de Zeus brewing (équilibreur 05/12): the bolts fall at tick `at`, `damage` and `building` percent. */
+  zeus: { owner: number; x: number; y: number; r: number; damage: number; building: number; at: number }[] = [];
+  /** Ultimate spells still at work (équilibreur 05/12): the Temple charges that mythology again only once over, at
+   * `until` or when the avatar `id` has left the field. */
+  ultis: { owner: number; m: Mythology; until: number; id?: number }[] = [];
   /** Units hidden this tick by a Déflecteur's aura. */
   shrouded = new Set<number>();
   /** Winning player once the game is over. */
@@ -484,7 +508,7 @@ export class World {
       order: null, goal: null, path: [], blockedTicks: 0, wn: -1, wd: 0, still: 0, waited: 0, wayAt: 0, chases: false, side: 0, sideStall: 0, inside: 0, ignore: 0, ignoreUntil: 0, calmUntil: 0, shortTicks: 0, stuck: 0,
       tx: 0, ty: 0, buildLeft: 0, queue: [], kits: [], host: 0, tier: 1, evolving: 0, frozen: 0, cone: 0, support: 0, iemCd: 0, seizedBy: 0, seizedFrom: 0, seizedLeft: 0, trainLeft: 0, mana: 'mana' in def && def.mana ? toFp(def.mana[1]) : 'levels' in def && def.levels && def.faction === 'dieux' ? toFp(BALANCE.rules.godMana.max[0] / 2) : 0, spellCd: {}, buildFrac: 0, trainLeft2: 0, raising: 0, paused: false, orderSeq: 0, autoOff: false, illusion: false, rally: null, rallyTarget: 0,
       carry: 0, amount: def.kind === 'resource' ? def.amount : 0, miner: 0, timer: 0, cooldown: 0,
-      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, abilityCd: 0, held: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
+      shield: 'shield' in def ? (def.shield ?? 0) : 0, maxShield: 'shield' in def ? (def.shield ?? 0) : 0, lastHit: -1e9, regenTimer: 0, boost: 0, skin: 0, ferveur: 0, fuse: 0, autoRaise: false, autoSkin: false, autoNet: false, abilityCd: 0, held: 0, jolt: 0, stand: false, lastAttacker: 0, lastHitBy: -1, poison: 0, camo: 0, invuln: 0, airborne: false, burrowed: false, byRobot: false, focus: 0, marked: 0, muted: 0, veil: 0, phased: 0, reflect: 0, reflectLeft: 0, kit: '', charged: 0, lvl: 1, war: 0, warPct: 0, charm: 0, charmOwner: -1, swarm: 0, statue: 0, chill: 0, pace: 0, paceMove: 100, paceAtk: 100, heavy: 0, blind: 0, dealt: 0, focusOn: 0, focusBlows: 0, zoneHit: -1e9, gravity: 0, plasmaCd: 0, portalLink: 0, charges: 'abilities' in def && def.abilities?.includes('posermine') ? ABILITIES.posermine.max! : 0, arts: [], exts: [], ttl: 'lifetime' in def && def.lifetime ? ticks(def.lifetime) : 0,
     };
     if (size) {
       e.tx = tileOf(x);
@@ -501,7 +525,7 @@ export class World {
     // Scarabée amélioré: born with its extra speed, like the ones already out.
     if (owner >= 0 && e.type === 'scarabee' && this.level(owner, 'scarabeassaut')) e.speed = this.baseSpeed(e);
     if (owner >= 0 && e.type === 'archer' && this.level(owner, 'archerscomposites')) e.speed = this.baseSpeed(e);
-    if (owner >= 0) for (const line of ['cercle1', 'cercle2', 'boostgenetique', 'drakegeant', 'auraputride', 'coupuissant']) if (this.level(owner, line.replace(/\d$/, '')) >= (DEFS[line] as UpgradeDef).level) this.empower(e, line);
+    if (owner >= 0) for (const line of ['cercle1', 'cercle2', 'boostgenetique', 'auraputride', 'coupuissant', 'charlourd']) if (this.level(owner, line.replace(/\d$/, '')) >= (DEFS[line] as UpgradeDef).level) this.empower(e, line);
     return e;
   }
 
@@ -514,6 +538,8 @@ export class World {
       this.cones--;
     }
     this.entities.delete(e.id);
+    // A Portail gone (réponse de l'équilibreur, 06/12, question 27): the one bound to it may bind itself again.
+    if (e.type === 'portail') for (const o of this.entities.values()) if (o.portalLink === e.id) o.portalLink = 0;
     this.unlist();
   }
 
@@ -562,7 +588,12 @@ export class World {
       if (e.cooldown > 0) e.cooldown--;
       if (e.abilityCd > 0) e.abilityCd--;
       const mana = this.manaOf(e);
-      if (mana && e.mana < toFp(mana[0])) e.mana = Math.min(toFp(mana[0]), e.mana + idiv(toFp(mana[2]), ticks(1)));
+      // A Normal second's regain spread exactly over its 20 / 1.4 ticks: each tick adds what the running total gained by
+      // it, so no rounding is lost (36 a tick was 0.502 a second, 35 0.488).
+      if (mana && e.mana < toFp(mana[0])) {
+        const [r, k] = [toFp(mana[2]) * Math.round(GAME_SPEED * 10), TICK_RATE * 10];
+        e.mana = Math.min(toFp(mana[0]), e.mana + idiv(r * (this.tick + 1), k) - idiv(r * this.tick, k));
+      }
       if (e.held > 0) e.held--;
       if (e.camo > 0) e.camo--;
       if (e.phased > 0) e.phased--;
@@ -582,7 +613,7 @@ export class World {
       if (e.charged > 0) e.charged--;
       if (e.war > 0) e.war--;
       if (e.swarm > 0) e.swarm--;
-      if (e.statue > 0 && --e.statue === 0) e.speed = this.baseSpeed(e);
+      if (e.statue > 0 && --e.statue === 0) this.unstone(e);
       if (e.chill > 0 && --e.chill === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
       if (e.pace > 0 && --e.pace === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
       if (e.heavy > 0 && --e.heavy === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
@@ -600,7 +631,10 @@ export class World {
         }
       }
       if (e.boost > 0 && --e.boost === 0) e.speed = this.baseSpeed(e);
-      if (e.evolving > 0 && --e.evolving === 0) this.evolved(e);
+      if (e.evolving > 0 && --e.evolving === 0) {
+        if (e.type === 'drake') this.mutated(e);
+        else this.evolved(e);
+      }
       if (e.iemCd > 0) e.iemCd--;
       if (e.plasmaCd > 0) e.plasmaCd--;
       if (e.gravity > 0) e.gravity--;
@@ -613,6 +647,10 @@ export class World {
       this.rechargeShields(e);
     }
     this.revive();
+    this.homeward();
+    for (const z of this.zeus) if (z.at <= this.tick) this.zeusStrike(z);
+    this.zeus = this.zeus.filter((z) => z.at > this.tick);
+    this.ultis = this.ultis.filter((u) => u.until > this.tick && (u.id === undefined || (this.entities.get(u.id)?.hp ?? 0) > 0));
     this.chargeUltimates();
     this.storms = this.storms.filter((z) => z.until > this.tick);
     this.poisonClouds();
@@ -646,7 +684,7 @@ export class World {
     for (const e of this.entities.values()) {
       if (e.owner < 0 || !('sight' in e.def)) continue;
       // Équilibreur 01/12: a socle with a Canon X-04 sees as far as it shoots.
-      const r = e.def.kind === 'building' && e.buildLeft > 0 ? 3 : e.blind > 0 ? 1 : e.airborne && e.type === 'pegase' ? BALANCE.rules.upgrades.pegaseAir.sight : (e.kit === 'canonx04' && e.def.kind === 'unit' ? this.ownWeapon(e)!.range : e.def.sight) + (e.type === 'espion' && this.level(e.owner, 'omniscience') ? BALANCE.rules.upgrades.omniscience : 0) + (e.type === 'zespion' && this.level(e.owner, 'megaespion') ? BALANCE.rules.z.megaEspion.sight : 0);
+      const r = e.def.kind === 'building' && e.buildLeft > 0 ? 3 : e.blind > 0 ? 1 : e.airborne && e.type === 'pegase' ? BALANCE.rules.upgrades.pegaseAir.sight : (e.kit === 'canonx04' && e.def.kind === 'unit' ? this.ownWeapon(e)!.range : (e.tier > 1 && (e.def as UnitDef).tiers?.[e.tier - 2].sight) || e.def.sight) + (e.type === 'espion' && this.level(e.owner, 'omniscience') ? BALANCE.rules.upgrades.omniscience : 0) + (e.type === 'zespion' && this.level(e.owner, 'megaespion') ? BALANCE.rules.z.megaEspion.sight : 0);
       const tx = tileOf(e.x);
       const ty = tileOf(e.y);
       const high = soars(e);
@@ -691,7 +729,7 @@ export class World {
       if (!this.hidden(e)) continue;
       for (const s of this.scans) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= toFp(s.radius ?? OBSERVATION.radius)) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
       detectors ??= [...this.entities.values()].flatMap((s): [Entity, number][] => {
-        const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);
+        const r = (s.def as UnitDef | BuildingDef).detector ?? (s.type === 'plesiosaure' && this.level(s.owner, 'oeilpercant') ? BALANCE.rules.upgrades.oeilpercant : (s.type === 'plesiosaure' || s.type === 'bourdon') && this.level(s.owner, 'lunettes') ? BALANCE.rules.upgrades.lunettes : YGGDRASILL.includes(s.type) && this.level(s.owner, 'prescience') ? BALANCE.rules.upgrades.prescience : s.support & KIT.detection ? (s.def as UnitDef).sight : 0);
         return r && s.buildLeft === 0 ? [[s, r]] : [];
       });
       for (const [s, r] of detectors) if (this.hostile(s.owner, e.owner) && dist(s.x, s.y, e.x, e.y) <= r * FP) for (const a of this.team[s.owner]) this.detected[a].add(e.id);
@@ -739,7 +777,7 @@ export class World {
       }
       if (e.order?.kind === 'gather') this.release(e, e.order.target);
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
-      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn) });
+      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
       this.remove(e);
     }
   }
@@ -762,7 +800,7 @@ export class World {
       if (!temple) continue;
       for (const [m, my] of Object.entries(MYTHS) as [Mythology, (typeof MYTHS)[Mythology]][]) {
         const now = p.ultimates?.[m] ?? 0;
-        if (now >= full || !my.gods.every((g) => standing.has(g))) continue;
+        if (now >= full || !my.gods.every((g) => standing.has(g)) || this.ultis.some((u) => u.owner === p.id && u.m === m)) continue;
         (p.ultimates ??= {})[m] = now + 1;
         if (now + 1 === full) this.say(p.id, `Sort ultime ${my.name} chargé : ${ABILITIES[my.spell].name}.`, 'done');
       }
@@ -774,7 +812,8 @@ export class World {
     return (this.players[player].ultimates?.[m] ?? 0) >= ticks(BALANCE.units.primordial.charge);
   }
 
-  /** Gaïa comes back by her side's headquarters once her time is up (later, if it has none standing). */
+  /** Gaïa comes back by her side's headquarters once her time is up, at her level; with none standing, she rises where she
+   * fell (équilibreur 05/12). */
   private revive(): void {
     for (const r of this.respawns) {
       if (this.tick < r.at || !this.players[r.owner]) continue;
@@ -785,8 +824,18 @@ export class World {
           hq = b;
           break;
         }
-      if (!hq) continue;
-      this.spawnBeside(r.type, hq);
+      if (!hq && r.x === undefined) continue; // recorded before 05/12: waits for a headquarters, as then
+      const g = hq ? this.spawnBeside(r.type, hq) : this.spawn(r.type, r.owner, r.x!, r.y!);
+      if (!hq) this.place(g, r.x!, r.y!);
+      while (g && g.lvl < (r.lvl ?? 1) && g.lvl < ((g.def as UnitDef).levels?.hp.length ?? 1)) {
+        this.ascend(g, true);
+        g.hp = g.maxHp;
+      }
+      // Her artefacts kept (Adrien 06/12).
+      if (r.arts?.length) {
+        g.arts = [...r.arts];
+        g.speed = this.baseSpeed(g);
+      }
       this.say(r.owner, `${DEFS[r.type].name} est de retour.`, 'done');
       r.at = -1;
     }
@@ -850,7 +899,8 @@ export class World {
     const counts = (t: string) => (DEFS[t].kind === 'unit' && !(offrandes && (DEFS[t] as UnitDef).unique) ? (DEFS[t] as UnitDef).supply : 0);
     for (const e of this.entities.values()) {
       if (e.owner !== player) continue;
-      if (e.def.kind === 'unit') used += counts(e.type);
+      // A Jeune Drake in its cocoon already counts as the Drake géant it becomes (Adrien 06/12).
+      if (e.def.kind === 'unit') used += counts(e.type === 'drake' && e.evolving > 0 ? 'drakegeant' : e.type);
       else if (e.def.kind === 'building') {
         if (e.def.supply < 0) used -= e.def.supply;
         else if (e.buildLeft === 0) max += e.def.supply;
@@ -954,8 +1004,10 @@ export class World {
     if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values()].some((b) => b.owner === player && (b.type === type || b.queue.includes(type)))) return 'Un seul par joueur.';
     const count = (t: string) => (built ??= this.builtCounts(player)).get(t) ?? 0;
     const any = (DEFS[type] as BuildingDef).requiresAny;
-    if (any && any.of.reduce((s, t) => s + count(t), 0) < any.count) {
-      return `Requiert : ${any.count} parmi ${any.of.map((t) => DEFS[t].name).join(', ')}`;
+    // Or the god(s) before it in its mythology (équilibreur 05/12: Odin « Thor OU Apollon + Seth »).
+    const or = (DEFS[type] as UnitDef).orRequires;
+    if (any && any.of.reduce((s, t) => s + count(t), 0) < any.count && !(or && or.every((t) => count(t) > 0))) {
+      return `Requiert : ${or ? `${or.map((t) => DEFS[t].name).join(' + ')} ou ` : ''}${any.count} parmi ${any.of.map((t) => DEFS[t].name).join(', ')}`;
     }
     const req = (DEFS[type] as UpgradeDef | UnitDef | BuildingDef).requires ?? {};
     const missing = Object.entries(req)
@@ -998,14 +1050,18 @@ export class World {
     }
     return (this.lists = l);
   }
-  /** The Couloir temporel an Espion is an end of, if open. */
-  tunnelOf(e: Entity): World['tunnels'][number] | undefined {
+  /**
+   * The Couloir temporel an Observateur is an end of, if open: the one it opened first (out by the Observateur it aims
+   * at), else the latest opened to it (out by that one's caster). Équilibreur 05/12: several may lead to one Observateur.
+   */
+  tunnelOf(e: Entity, ok: (far: Entity) => boolean = () => true): World['tunnels'][number] | undefined {
     // Both ends standing and still ours (Codex 26/11: a dead Espion served as a way out until removed).
     const up = (id: number) => {
       const s = this.entities.get(id);
       return !!s && s.hp > 0;
     };
-    return this.tunnels.find((t) => t.left > 0 && (t.a === e.id || t.b === e.id) && up(t.a) && up(t.b) && this.entities.get(t.a)!.owner === t.owner && this.entities.get(t.b)!.owner === t.owner);
+    const open = (t: World['tunnels'][number]) => t.left > 0 && up(t.a) && up(t.b) && this.entities.get(t.a)!.owner === t.owner && this.entities.get(t.b)!.owner === t.owner && ok(this.entities.get(t.a === e.id ? t.b : t.a)!);
+    return this.tunnels.find((t) => t.a === e.id && open(t)) ?? [...this.tunnels].reverse().find((t) => t.b === e.id && open(t));
   }
 
   /** The lists are out of date (an entity came, went, changed type or gained a shield). */
@@ -1053,6 +1109,8 @@ export class World {
     // Caught under a new building (with or without orders): walk out first.
     if (!soars(e) && this.caught(e)) return this.evict(e);
     if (e.held > 0) return;
+    // Z Réparateur: mends round it whatever it does (équilibreur 05/12).
+    this.mendAround(e);
     // Célérité naine: a Nain leaps at the enemy it goes for.
     if (e.type === 'nain' && e.order?.kind === 'attack' && e.abilityCd === 0 && e.boost === 0 && this.level(e.owner, 'celerite')) {
       const C = BALANCE.rules.upgrades.celerite;
@@ -1060,7 +1118,7 @@ export class World {
       if (t && this.gap(e, t) > FP && this.gap(e, t) <= toFp(C.range)) {
         e.boost = ticks(C.seconds);
         e.speed = speedPerTick((e.def as UnitDef).speed * C.speed);
-        e.abilityCd = ticks(C.cooldown);
+        e.abilityCd = ticks(C.cooldown) + ticks(C.seconds); // from the end of the leap (équilibreur 05/12)
       }
     }
     if (e.burrowed) {
@@ -1111,12 +1169,18 @@ export class World {
       }
       case 'enter': {
         const b = this.entities.get(o.target);
-        const tunnel = b && b.type === 'espion' ? this.tunnelOf(b) : undefined;
+        // A walker takes a corridor whose far end it can come out by, if one is open (Fable review of 05/12).
+        const tunnel = b && b.type === 'espion' ? (soars(e) ? undefined : this.tunnelOf(b, (o) => this.landing(o))) ?? this.tunnelOf(b) : undefined;
         if (tunnel) {
           // Couloir temporel (équilibreur 24/11): at the Espion, out beside the other one; closed after 5 crossings or
           // 8 of supply.
           if (this.gap(e, b!) > FP) return this.chase(e, b!);
           const other = this.entities.get(tunnel.a === b!.id ? tunnel.b : tunnel.a)!;
+          // Équilibreur 05/12: a walker comes out only within 3 tiles of ground it can stand on, else it stays.
+          if (!soars(e) && !this.landing(other)) {
+            this.say(e.owner, "Couloir temporel : l'Observateur survole un terrain impraticable.");
+            return this.setOrder(e, null);
+          }
           // Within its 8 of supply, the unit counted before it goes (Codex 26/11: two Béhémoths of 5 went through).
           const supply = (e.def as UnitDef).supply ?? 0;
           if (tunnel.supply + supply > ABILITIES.couloir.supply!) {
@@ -1159,6 +1223,7 @@ export class World {
         return;
       }
       case 'move':
+        if (o.via && this.throughPortal(e, o)) return;
         if (dist(e.x, e.y, o.x, o.y) <= o.arrive && this.touchesIdleFriend(e)) return this.setOrder(e, null);
         if (this.goTo(e, o.x, o.y)) this.setOrder(e, null);
         return;
@@ -1215,25 +1280,18 @@ export class World {
           else this.goTo(e, b.x, b.y);
           return;
         }
-        if (this.tick % TICK_RATE !== 0) return;
-        // A full repair costs a quarter of what it is worth (a proposal: Z.doc says « contre ressources »).
-        const R = REPAIR[e.type];
-        const heal = Math.min(R.hp, b.maxHp - b.hp);
-        const cost = (b.def as { cost: Cost }).cost;
-        o.owedM += idiv(cost.minerals * R.percent * heal * 10, b.maxHp);
-        o.owedE += idiv(cost.energy * R.percent * heal * 10, b.maxHp);
-        const p = this.players[e.owner];
-        const m = idiv(o.owedM, 1000);
-        const en = idiv(o.owedE, 1000);
-        if (p.minerals < m || p.energy < en) {
-          this.say(e.owner, 'Pas assez de ressources pour réparer.');
-          return this.setOrder(e, null);
+        // Équilibreur 05/12: a worker repairing, of any side, costs 1 mineral a second of the game's clock, whatever it
+        // mends; the hit points still come once every TICK_RATE ticks, as before.
+        if (this.tick % ticks(1) === 0) {
+          const p = this.players[e.owner];
+          if (p.minerals < BALANCE.rules.repairMinerals) {
+            this.say(e.owner, 'Pas assez de minerais pour réparer.');
+            return this.setOrder(e, null);
+          }
+          p.minerals -= BALANCE.rules.repairMinerals;
         }
-        p.minerals -= m;
-        p.energy -= en;
-        o.owedM -= m * 1000;
-        o.owedE -= en * 1000;
-        b.hp += heal;
+        if (this.tick % TICK_RATE !== 0) return;
+        b.hp += Math.min(REPAIR[e.type].hp, b.maxHp - b.hp);
         return;
       }
       case 'construct': {
@@ -1247,7 +1305,13 @@ export class World {
         // fast. The one with the lowest id works for the whole crew, once a tick.
         const crew = [...this.entities.values()].filter((w) => w.order?.kind === 'construct' && w.order.target === b.id && this.reachRect(w, b.tx, b.ty, (b.def as BuildingDef).size));
         if (crew.some((w) => w.id < e.id)) return;
-        const n = Math.min(crew.length, 10);
+        let n = Math.min(crew.length, 10);
+        // Équilibreur 05/12, Humains: each Serf helping the builder costs 1 mineral a second; those not paid for only watch.
+        const p = this.players[b.owner];
+        if (p.faction === 'humains' && n > 1) {
+          n = Math.min(n, 1 + p.minerals);
+          if (this.tick % ticks(1) === 0) p.minerals -= (n - 1) * BALANCE.rules.helperMinerals;
+        }
         let num = 1000, den = 1;
         for (let k = 1; k < n; k++) { num *= 10; den *= 9; }
         b.buildFrac += idiv(num, den);

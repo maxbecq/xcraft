@@ -31,7 +31,7 @@ describe('whether an imported map can be played', () => {
   it('takes every map of the game, and a small open one', () => {
     for (const m of Object.values(MAPS)) expect(unplayable(m), m.id).toBeNull();
     expect(unplayable(open())).toBeNull();
-  });
+  }, 120_000); // every map at every player count: past 30 s in the full suite since the Sanctuaire maps
 
   // Codex, 2026-11-26 (final review): only the Humains' starts were built, so a start whose workers stood at the map's
   // east edge passed, and Gaïa (a Dieux start) came out past it.
@@ -99,11 +99,11 @@ describe('whether an imported map can be played', () => {
     expect(unplayable(withBase(0, { wells: [[6, 5]] }))).toMatch(/chevauche/);
   });
 
-  it('checks every player count the map offers', () => {
+  it('checks every player count up to the most it offers, those between too (a closed seat is never filled)', () => {
     const m = { ...open(), players: [2, 4], symmetry: 'auto' as const };
     expect(unplayable(m)).toBeNull();
     m.bases = [m.bases[0], { hq: [50, 10], minerals: [[48, 6]], wells: [] }];
-    expect(unplayable(m)).toMatch(/^À 4 joueurs : /);
+    expect(unplayable(m)).toMatch(/^À 3 joueurs : /);
   });
 });
 

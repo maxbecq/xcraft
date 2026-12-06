@@ -7,10 +7,11 @@ const FREEZE = 100;
 const WINDOW = 3000;
 
 /**
- * Debug readout, a thin monospace line at the top of the screen: frame rate, frame time (average and worst
- * over the last seconds), freezes, skipped frames, simulation ticks per second, draw calls and triangles.
- * On with `?debug` or the Options box (kept for this browser); a click on the line resets its counters.
- * Off, it costs one test a frame.
+ * Debug mode. A readout, a thin monospace line at the top of the screen: frame rate, frame time (average and worst
+ * over the last seconds), freezes, skipped frames, simulation ticks per second, draw calls and triangles. And, under
+ * the loading bar, what is loading (`loading`; the user, 06/12: one debug option, merged with the readout's).
+ * On with `?debug` or the Options box (kept for this browser, under the readout's key of always: those who had it
+ * keep it); a click on the line resets its counters. Off, it costs one test a frame.
  */
 export class PerfHud {
   private el: HTMLElement | null = null;
@@ -34,7 +35,7 @@ export class PerfHud {
 
   /** The Options box (`extra`: more lines in it). */
   field(extra = ''): string {
-    return `<fieldset class="options"><legend>Débogage</legend><label><input type="checkbox" data-k="debug"${this.el ? ' checked' : ''}> Mesures de performance en haut de l'écran</label>${extra}</fieldset>`;
+    return `<fieldset class="options"><legend>Débogage</legend><label><input type="checkbox" data-k="debug"${this.el ? ' checked' : ''}> Mode debug : mesures de performance en haut de l'écran, détail des chargements</label>${extra}</fieldset>`;
   }
 
   /** Turned on or off from the Options box, and kept for this browser. */
@@ -45,6 +46,16 @@ export class PerfHud {
       // private browsing: on for this page only
     }
     this.show(on);
+  }
+
+  /** What is loading now, said under the loading bar (index.html, #loading) at the game's launch and a match's;
+   * nothing unless the debug mode is on. */
+  loading(what: string): void {
+    if (!this.el) return;
+    const box = document.getElementById('loading');
+    if (!box) return;
+    const line = box.querySelector('.debug') ?? box.appendChild(Object.assign(document.createElement('div'), { className: 'debug' }));
+    line.textContent = what;
   }
 
   private show(on: boolean): void {

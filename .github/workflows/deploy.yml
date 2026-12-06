@@ -50,3 +50,25 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+
+  # Posts the new version and its changelog entry to the team's Discord (#mises-à-jour).
+  # Does nothing when the DISCORD_WEBHOOK_PUSHS secret is not set; a Discord failure never touches the deployed site.
+  announce:
+    needs: deploy
+    # This workflow runs on workflow_run (never on push): build only goes on after a green CI on a push to main.
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          sparse-checkout: |
+            public/changelog.json
+            scripts/discord.mjs
+            scripts/discord-annonce.mjs
+          sparse-checkout-cone-mode: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - run: node scripts/discord-annonce.mjs
+        env:
+          DISCORD_WEBHOOK_PUSHS: ${{ secrets.DISCORD_WEBHOOK_PUSHS }}
