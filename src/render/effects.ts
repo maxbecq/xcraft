@@ -971,8 +971,10 @@ export class Effects {
       // autour de la tête d'Osiris »): the same flies and sickly haze, spread over the whole zone it hurts in.
       // It comes and goes little by little (the user 06/12, on run 2: « plus progressivement, pas d'un coup »): over
       // some two seconds at each end.
-      if (e.swarm > 0) this.swarms(e, foot, r, tall, t, dt, seed, BALANCE.abilities.nuee.radius ?? 3, Math.min(1, (ticks(BALANCE.abilities.nuee.duration) - e.swarm) / (2.5 * TICK_RATE), e.swarm / (2.5 * TICK_RATE)));
-      else if (putrid) this.swarms(e, foot, r, tall, t, dt, seed);
+      const nueeK = e.swarm > 0 ? Math.min(1, (ticks(BALANCE.abilities.nuee.duration) - e.swarm) / (2.5 * TICK_RATE), e.swarm / (2.5 * TICK_RATE)) : 0;
+      if (nueeK > 0) this.swarms(e, foot, r, tall, t, dt, seed, BALANCE.abilities.nuee.radius ?? 3, nueeK);
+      // (His Aura putride gives way to it, and comes back as it thins.)
+      if (putrid && nueeK < 1) this.swarms(e, foot, r, tall, t, dt, seed, 0, 1 - nueeK);
       if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
     this.rocks.count = rocks;
@@ -1312,7 +1314,7 @@ export class Effects {
       // helmet's red crest standing over the head of each one it stirs, swaying a little; no light on the ground.
       if (e.war > 0) {
         const k = MathUtils.smoothstep(Math.min(1, e.war / TICK_RATE, (ticks(BALANCE.abilities.cridegueurre.duration) - e.war) / (0.4 * TICK_RATE) + 0.2), 0, 1);
-        const head = (this.top(e.id) ?? foot.y + tall) + 0.08 + 0.03 * Math.sin(t * 3 + seed);
+        const head = (this.top(e.id) ?? foot.y + tall) - 0.08 + 0.03 * Math.sin(t * 3 + seed);
         this.crests.put(new Vector3(x, head, z), (0.26 + Math.min(r, 0.9) * 0.28) * k, 0.6 + 0.12 * Math.sin(t * 2.2 + seed));
       }
       // Soumission (the user 06/12: « tourbillon perpétuel autour de l'unité », his clip soumission-tourbillon): a
@@ -1520,7 +1522,7 @@ export class Effects {
     for (let i = 0; i < puffs; i++) {
       const a = (i / puffs) * 6.2832 + t * 0.3 * (i % 2 ? 1 : -1) + seed;
       const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
-      this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6, dt, false);
+      this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6 * k, dt, false);
     }
     this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, (nuee ? 0.45 : 0.3) * k, dt, false);
     // The Nuée's fog: greenish banks drifting slowly over the zone, knee to head high.
