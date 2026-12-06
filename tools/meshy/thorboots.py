@@ -5,12 +5,17 @@ The old boots are the gold faces under z 0.5 of the body; each new boot takes th
 The boots keep their own material and texture ("bottes"): the game leaves a material not named "meshy" as it is, so
 they are not repainted in the team's colour. shortcut: one more draw call a Thor, merge the texture into the body's
 atlas if the boots are kept.
-Usage: Blender -b --factory-startup -P thorboots.py -- thor.glb boot.glb out.glb [--scale=1.0]"""
+--teinte= recolours the boot's own texture (the 3D boots agreed in principle, 06/12, no colouring chosen yet):
+  1  as generated: black steel, a pale gold
+  2  black steel, the gold brought to Thor's own gold
+  3  no black (the user's pin on a dark boot: "Tâche noire à enlever"): Thor's gold, the lames a dark bronze
+Usage: Blender -b --factory-startup -P thorboots.py -- thor.glb boot.glb out.glb [--scale=1.0] [--teinte=1|2|3]"""
 import sys, math, bpy, bmesh, numpy as np
 from mathutils import Matrix, Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 SCALE = float(next((a.split("=", 1)[1] for a in args if a.startswith("--scale=")), "1.0"))
+TEINTE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--teinte=")), "1"))
 src, boot, dst = [a for a in args if not a.startswith("--")][:3]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -49,6 +54,16 @@ cx = (lo[0] + hi[0]) / 2
 if co[co[:, 0] > cx + 0.1, 2].mean() > co[co[:, 0] < cx - 0.1, 2].mean(): co[:, :2] *= -1; lo, hi = co.min(0), co.max(0)  # the cuff's end stands higher
 co -= ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]); length = hi[0] - lo[0]
 nb.data.materials[0].name = "bottes"; tris = 0
+if TEINTE > 1:
+    rgb = A.reshape(-1, 3); mx = rgb.max(1); mn = rgb.min(1)
+    GOLD = np.median(rgb[((mx - mn) / (mx + 1e-6) > 0.62) & (rgb[:, 0] > rgb[:, 1]) & (rgb[:, 1] > 1.8 * rgb[:, 2]) & (mx > 0.25)], 0)  # Thor's own gold
+    img = nb.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image
+    T = np.array(img.pixels[:], np.float32).reshape(-1, 4); c = T[:, :3]; lum = c.mean(1, keepdims=True)
+    warm = np.clip(((c.max(1) - c.min(1)) / (c.max(1) + 1e-6) - 0.25) / 0.2, 0, 1)[:, None]  # 1 on the gold, 0 on the steel
+    g = GOLD * np.clip(lum / np.median(lum[warm[:, 0] > 0.9]), 0.4, 1.3)
+    d = GOLD * 0.42 * np.clip(lum / np.median(lum[warm[:, 0] < 0.1]), 0.5, 1.6) if TEINTE == 3 else c
+    T[:, :3] = np.clip(g * warm + d * (1 - warm), 0, 1); img.pixels = T.ravel(); img.update(); img.pack()
+    print("boot recoloured, gold", GOLD.round(3))
 for side, c, ax, ln in places:
     o = nb.copy(); o.data = nb.data.copy(); bpy.context.scene.collection.objects.link(o)
     s = ln * SCALE / length; q = co * (s, s * side, s)  # the second boot a mirror of the first
