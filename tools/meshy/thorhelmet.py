@@ -98,7 +98,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
-HP = {"TIPS": [[0.4544, 0.6724, 4.2], [0.4562, 0.6119, 3.9483], [0.412, 0.6611, 3.9317], [0.44, 0.6193, 3.76], [0.3663, 0.5163, 3.605]], "ROOTS": [[-0.0199, 0.3, 3.74], [-0.0278, 0.33, 3.68], [-0.0112, 0.36, 3.62], [-0.023, 0.39, 3.56], [-0.036, 0.42, 3.5]], "HW": [0.0949, 0.0768, 0.0867, 0.055, 0.0183], "TH": 0.0233, "TW": 0.2029, "WP": 0.3466}  # wing parameters (v13): roots on the original's diagonal, feathers then fitted to the six views
+HP = {"TIPS": [[0.4211, 0.6825, 4.188], [0.4442, 0.5319, 3.9516], [0.3687, 0.6191, 3.925], [0.4067, 0.6249, 3.759], [0.302, 0.4734, 3.6837]], "ROOTS": [[-0.028, 0.21, 3.7], [-0.0238, 0.24, 3.64], [-0.0086, 0.27, 3.58], [0.0002, 0.3, 3.52], [0.0092, 0.33, 3.46]], "HW": [0.0904, 0.0728, 0.0911, 0.049, 0.035], "TH": 0.0591, "TW": 0.0, "WP": 0.3466}  # wing parameters (v14): the v13 diagonal moved lower and forwards, by the ear; feathers facing the front
 # v9 (06/12): the dome, brow, T and cheeks written by Codex from the six reference views (every vertex given, checked by
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
@@ -320,13 +320,14 @@ for _f in hb.faces:
 # The wings (v10, the user: a fan of separate feathers, daylight between them, a jagged edge, as on Codex's views;
 # v11: from above each wing a broad V opening forwards and outwards, the lower feathers' tips well forward;
 # v12: those tips moved back again, half way, so the profile shows them past the dome as the original's does;
-# v13: the roots first put where the original has them, then the feathers turned to fit, by iteration):
+# v13: the roots first put where the original has them, then the feathers turned to fit, by iteration;
+# v14: the same diagonal moved 0.04 lower and 0.09 forwards, by the ear; every feather's flat face to the front):
 # each wing five straight lancets, each from its own root on the dome's side to its own tip, all in the wing's fan;
 # a lancet is pointed at both ends, broadest WP of the way out, a diamond in section (a ridge down its middle),
 # its breadth across the fan (the plane through the wing's roots and tips), turned by TW about its own axis.
 def lancet(root, tip, nf, hw, th, tw, wp):
     d = (tip - root).normalized()
-    side = nf.cross(d).normalized()
+    side = Vector((0, -1, 0)).cross(d).normalized()  # v14 (the user): every feather's flat face turned to the front
     side = (Matrix.Rotation(tw, 3, d) @ side).normalized(); up = d.cross(side).normalized()
     rows = []
     # rows along the lancet: (how far out, breadth, thickness), a point at the tip
