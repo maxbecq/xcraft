@@ -1296,8 +1296,8 @@ export class Effects {
       }
       // Soumission: a pink crown of motes over its head.
       // Soumission (the user 06/12: « tourbillon perpétuel autour de l'unité », his clip soumission-tourbillon): a
-      // leaning disc of mist round the body, white arcs turning on it without end, bright heads and thinning tails.
-      if (e.charm > 0) this.groundFx.put(e, 'vortex', foot.clone().setY(foot.y + tall * 0.45), r * 2 + 1.5, 0xe0a8ff, 0, Math.min(1, e.charm / TICK_RATE), 0.3);
+      // level disc of mist round the body (not leaning, the user on run 2), white arcs turning on it without end, bright heads and thinning tails.
+      if (e.charm > 0) this.groundFx.put(e, 'vortex', foot.clone().setY(foot.y + tall * 0.45), r * 2 + 1.5, 0xe0a8ff, 0, Math.min(1, e.charm / TICK_RATE));
       // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.
       // (Not the Walkyrie's own Camouflage, the user 06/12: « je ne vois rien. Il faut juste reprendre le sort
       // d'invisibilité des autres RTS : elle devient translucide pour son joueur et ses alliés, invisible pour les
