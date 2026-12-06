@@ -98,7 +98,7 @@ bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VE
 bm.to_mesh(me); bm.free()
 
 # --- the new helmet, in its own mesh (joined at the end) ---
-HP = {"ROOTS": [[-0.018, 0.224, 3.67], [0.0312, 0.3055, 3.5414]], "POLAR": [[0.8, 0.715], [0.644, 0.452], [0.8289, 0.45], [0.474, 0.335]], "SW": [1.13, 0.37], "HW": [0.095, 0.0712, 0.0956, 0.0383], "TH": 0.044, "TW": 0.0, "WP": 0.3933}  # wing parameters (v16): two wings a side on the v14 footing, each forking into two feathers
+HP = {"ROOTS": [[-0.018, 0.224, 3.67], [0.0312, 0.3055, 3.5414]], "POLAR": [[0.8, 0.715], [0.644, 0.452], [0.8289, 0.45], [0.27, 0.335]], "SW": [1.13, 0.37], "HW": [0.095, 0.0712, 0.0956, 0.0383], "TH": 0.044, "TW": 0.0, "WP": 0.3933}  # wing parameters (v16): two wings a side on the v14 footing, each forking into two feathers; v17: the lowest feather turned down to 15 degrees
 # v9 (06/12): the dome, brow, T and cheeks written by Codex from the six reference views (every vertex given, checked by
 # it against them in a render loop: scratchpad casque_codex.py), fed into this bmesh; the wings are the v8's feathers,
 # fitted to the same views by a silhouette search. Codex's points: (out from the axis, absolute y, height).
@@ -323,7 +323,8 @@ for _f in hb.faces:
 # v13: the roots first put where the original has them, then the feathers turned to fit, by iteration;
 # v14: the same diagonal moved 0.04 lower and 0.09 forwards, by the ear; every feather's flat face to the front;
 # v15: the sweep back graded, from 20 degrees for the lowest feather to 65 for the big top one;
-# v16: back to the original's 3/4 look: two wings a side, each forking into two feathers in a fan, on the v14 footing):
+# v16: back to the original's 3/4 look: two wings a side, each forking into two feathers in a fan, on the v14 footing;
+# v17: the lowest feather (the lower wing's outer one) turned down, 27 to 15 degrees above level, seen from the front):
 # each wing two straight lancets from one root on the dome's side to their own tips, broad and overlapping at the root;
 # a lancet is pointed at both ends, broadest WP of the way out, a diamond in section (a ridge down its middle),
 # its breadth across the fan (the plane through the wing's roots and tips), turned by TW about its own axis.
