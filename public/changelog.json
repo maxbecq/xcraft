@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.9.244",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Dieux, nouveaux effets de pouvoirs : Tempête de Zeus, rayon d'Amon-Râ, Nuée, Lumière ardente, Cri de guerre, Auras, Communion, Soin automatique, Soumission.",
+          "Et aussi : Foudre d'Odin, Courroux de Thor, Dissipation, Transfusion, Chouette, Voyage souterrain, Camouflage.",
+          "Gaïa se téléporte en hologramme vert : elle s'efface de la tête aux pieds, puis réapparaît des pieds à la tête.",
+          "Les unités des Dieux arrivent d'un autre monde quand elles sont produites.",
+          "Les feux du Sanctuaire abandonné vacillent chacun à leur rythme."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "On sélectionne une unité là où son corps se voit, plus dans le vide au-dessus d'elle (Sphinx).",
+          "Anneau de sélection de la Branche d'Yggdrasill un peu plus bas.",
+          "Un seul mode debug ; les mesures de performance s'enregistrent par un bouton sur la bannière de fin."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.243",
     "date": "2026-12-06",
     "sections": [
