@@ -353,7 +353,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   // first, as it was cast by hand.
   autoreanimation: { name: 'Réanimation automatique', effect: 'Active ou coupe la réanimation automatique des corps tombés à portée.', hotkey: 'W', target: 'self', cooldown: 0, duration: 0 } as AbilityDef,
   // The balancer (2026-11-22): on the ally aimed at, +5 armour, shown.
-  peauderoc: { name: 'Peau de roc', effect: "L'allié visé gagne +5 d'armure un moment. Clic droit ou Alt + touche : automatique, sur les alliés attaqués à sa portée.", hotkey: 'R', target: 'point', ...BALANCE.abilities.peauderoc },
+  peauderoc: { name: 'Peau de roc', effect: "L'allié visé gagne +5 d'armure un moment. Clic droit ou Alt + touche : automatique, sur les alliés attaqués à sa portée.", hotkey: 'O', target: 'point', ...BALANCE.abilities.peauderoc },
   /** Forge (notice): its telescope reveals a zone and detects invisible units there, for 50 energy. */
   /** Z Espion (Z.doc): a beacon that gives sight of a zone for 50 s; units of a small zone held 5 s; invisible 20 s. */
   balisez: { name: 'Balise de révélation', effect: 'Pose une balise qui révèle une zone de la carte pendant un long moment.', hotkey: 'B', ...(BALANCE.abilities.balisez as object) } as AbilityDef,
@@ -420,7 +420,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   bouclierplasma: { name: 'Bouclier de plasma', effect: 'L\'Obélisque rend invulnérable un bâtiment isdaris de la zone de construction (lui-même compris), qui ne tire et ne produit plus un moment ; les ennemis changent de cible.', hotkey: 'J', target: 'point', ...(BALANCE.abilities.bouclierplasma as object) } as AbilityDef,
   /** Allosaure (notice): feasts on a corpse nearby to heal; the mod's 50 % and 60 s. */
   // The balancer (2026-11-22): aimed at where a living unit (ally or enemy) has just died; +75 HP, then 1.5 s still.
-  festin: { name: 'Festin', effect: 'Dévore la dépouille d\'une unité organique morte depuis peu, alliée ou ennemie : +75 PV, puis immobile 1,5 s.', hotkey: 'F', target: 'point', ...(BALANCE.abilities.festin as object) } as AbilityDef,
+  festin: { name: 'Festin', effect: 'Dévore la dépouille d\'une unité organique morte depuis peu, alliée ou ennemie : +75 PV, puis immobile 1,5 s.', hotkey: 'I', target: 'point', ...(BALANCE.abilities.festin as object) } as AbilityDef,
   /** Réservoir de substances (notice; mod and 2010 sheet for the numbers): its three abilities. */
   gazeuphorisants: { name: 'Gaz euphorisants', effect: 'Les alliés vivants de la zone attaquent et se déplacent plus vite un moment, au prix d\'un dixième de leur vie (sans tuer).', hotkey: 'Z', target: 'point', ...(BALANCE.abilities.gazeuphorisants as object) } as AbilityDef,
   acidedissolvant: { name: 'Acide dissolvant', effect: 'Un torrent d\'acide sur un bâtiment ennemi : de très lourds dégâts.', hotkey: 'Q', target: 'point', research: 'acide', ...(BALANCE.abilities.acidedissolvant as object) } as AbilityDef,

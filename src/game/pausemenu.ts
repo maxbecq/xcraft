@@ -49,7 +49,7 @@ export function controlFields(inMatch: boolean): string {
   // the touch interface, DECISIONS.md).
   if (TOUCH) return `${sound}<fieldset class="options"><legend>Interface</legend>
       <label><input type="checkbox" data-k="armytap"${SCROLL.armytap ? ' checked' : ''}> Tap sur une unité de combat : toute l’armée à l’écran ; double tap : cette unité seule</label>
-      <label><input type="checkbox" data-k="gaucher"${SCROLL.gaucher ? ' checked' : ''}> Gaucher : l'interface en miroir (actions rapides et production à gauche, fiche et minicarte à droite)</label>
+      <label><input type="checkbox" data-k="gaucher"${SCROLL.gaucher ? ' checked' : ''}> Gaucher : l'interface en miroir (actions rapides à gauche ; production, fiche et minicarte à droite)</label>
     </fieldset>`;
   return `${sound}<fieldset class="options"><legend>Défilement par les bords</legend>
       ${range('speed', 'Vitesse', 0.1, '×')}

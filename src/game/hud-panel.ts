@@ -1,6 +1,6 @@
 /** The selection panel: the live portrait's text beside it, a group's tiles, a queue, the cargo and the fighting stats. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, KIT, MYTHS, type Mythology, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isGod, KIT, MYTHS, type Mythology, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity } from '../sim/world';
@@ -133,7 +133,8 @@ function stats(h: Hud, e: Entity): string {
   const plus = (n: number) => (n > 0 ? ` <em>+${n}</em>` : '');
   const parts: string[] = [];
   // What it is, for the attacks' tables (équilibreur 24/11).
-  parts.push(`<span title="Type">${CLASS_NAMES[clsOf(e)]}</span>`);
+  // A god is of class S, the buildings' (it takes their damage): named a god, its class in the tooltip.
+  parts.push(isGod(e.def) ? `<span title="Type : dégâts reçus comme un bâtiment">Dieu</span>` : `<span title="Type">${CLASS_NAMES[clsOf(e)]}</span>`);
   const a = h.world.weapon(e);
   if (a) {
     // Against light infantry, research, Présence des Échevins and Odin's aura on it (équilibreur 23/11: the Échevins' +1
