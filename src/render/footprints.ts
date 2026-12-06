@@ -90,8 +90,10 @@ export class Footprints {
               gl_FragColor = vec4(color, a);
               return;
             }
-            // A sole (an oval, wider at the front) and a heel, soft-edged.
-            vec2 p = vUv - 0.5;
+            // A sole (an oval, wider at the front) and a heel, soft-edged. p.y runs from heel to toe: the quad lies flat with
+            // its uv's v towards its local -z (rotateX(-PI / 2)), and its +z is turned the way the walker goes, so v is
+            // flipped (it was not: every print pointed back the way it came, the user 06/12).
+            vec2 p = vec2(vUv.x - 0.5, 0.5 - vUv.y);
             float sole = length(vec2(p.x / (0.36 - 0.08 * p.y), (p.y - 0.12) / 0.3));
             float heel = length(vec2(p.x / 0.24, (p.y + 0.3) / 0.16));
             float d = min(sole, heel);
