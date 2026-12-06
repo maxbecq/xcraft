@@ -89,7 +89,6 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   assembleuratk: 'M4 20L16 8M14 4h6v6M6 14l4 4M3 17l4 4',
   boostgenetique: 'M8 3c0 6 8 6 8 12s-8 6-8 6M16 3c0 6-8 6-8 12s8 6 8 6M9 6h6M9 18h6M10 12h4',
   bouclier: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM8 12c1.3-1.3 2.7-1.3 4 0s2.7 1.3 4 0',
-  canonlourd: 'M2 16h12l8-6-1-2-8 5H2zM5 16v4M10 16v4M3 20h9',
   cercle: 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0 -16 0M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M12 2v2M12 20v2M2 12h2M20 12h2',
   omniscience: 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7zM9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M12 1v2M12 21v2M1 12h0M23 12h0',
   portailarmor: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 11l3 1.2v2.8c0 2-1.3 3.3-3 4-1.7-.7-3-2-3-4v-2.8z',

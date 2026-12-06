@@ -1,6 +1,6 @@
 /** Players' commands into orders: what World.step applies first each tick. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { onMap, recharge } from './abilities';
 import { healable, hits } from './combat';
 import { commandOk } from './validate';
@@ -435,7 +435,7 @@ export function apply(this: World, c: Command): void {
         // Couloir temporel: aimed at an Espion named by the command (`target`, the one clicked, its model too), cast from
         // where it is; none of ours alive, or the caster itself: nothing spent, no neighbour taken instead (Codex 29/11).
         const aimed = c.name === 'couloir' ? this.entities.get(c.target ?? -1) : undefined;
-        if (c.name === 'couloir' && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Espions.');
+        if (c.name === 'couloir' && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Observateurs.');
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
@@ -473,6 +473,7 @@ export function apply(this: World, c: Command): void {
         if (near.length > free) this.say(c.player, `${b.def.name} : plein.`);
         return;
       }
+      if (b && c.name === 'lierportail') return void (c.x !== undefined && c.y !== undefined && this.linkPortal(b, c.x, c.y));
       if (b && c.name === 'bouclierplasma') {
         // Équilibreur 24/11: on the building clicked (the Obélisque itself if none), Isdaris, finished, in the zone.
         const ab = ABILITIES.bouclierplasma;
@@ -544,7 +545,8 @@ export function apply(this: World, c: Command): void {
       this.casts.push({ kind: kind === 'canonorbital' ? 'canonorbitalvise' : kind, x: ax, y: ay });
       this.players[c.player].energy -= ab.energy!;
       if (b.type === 'trone') b.spellCd[kind] = this.tick + recharge(kind, ab);
-      else b.abilityCd = recharge(kind, ab);
+      // Rappel (équilibreur 05/12): 25 s less of rest for each level of Cercle d'énergie, counted from the end of its channel.
+      else b.abilityCd = recharge(kind, kind === 'rappel' ? { ...ab, cooldown: ab.cooldown - RAPPEL.cercleCooldown * this.level(c.player, 'cercle') } : ab);
       return;
     }
   }
@@ -601,7 +603,9 @@ export function target(this: World, c: { player: number; target?: number }): Ent
 export function moveGroup(this: World, units: Entity[], x: number, y: number): void {
   if (units.length === 0) return;
   // A compact group sent outside itself keeps its formation; else it gathers into a block round the point.
-  const [ox, oy] = this.formation(units, [x, y]);
+  // Sent onto a linked Portail (équilibreur 05/12): all onto it, every one through, no formation round the point.
+  const onto = this.players[units[0].owner]?.faction === 'isdaris' && this.linkedPortalAt(units[0].owner, x, y);
+  const [ox, oy] = onto ? [units.map(() => 0), units.map(() => 0)] : this.formation(units, [x, y]);
   for (const [i, e] of units.entries()) this.setOrder(e, { kind: 'move', x: x + ox[i], y: y + oy[i], arrive: FP / 4 });
 }
 
@@ -690,6 +694,8 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   while (order && STILL.has(order.kind) && this.busy(e)) order = e.next.shift() ?? null;
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);
+  // Linked Portails (équilibreur 05/12): an Isdaris unit takes the shortcut by itself when it is shorter.
+  if (order?.kind === 'move' && order.via === undefined) this.routeByPortal(e, order);
   e.order = order;
   // From one walk to the next, the way it had is kept until goTo plans the new one (it may have to wait its turn, and
   // stood still meanwhile: a group ordered again and again never got going).

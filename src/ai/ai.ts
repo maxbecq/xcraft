@@ -835,7 +835,8 @@ export class AI {
     // From the turn's budget (less what sites are promised and repairs under way will cost), above the worker's price
     // kept; what it will cost is taken from that budget at once.
     // Not with no base: the repair took the price of the headquarters to raise again.
-    if (REPAIR[f.worker] && this.settled(ctx.home)) {
+    // Not the Isdaris robots, which mend only one another (équilibreur 05/12).
+    if (REPAIR[f.worker] && !REPAIR[f.worker].only && this.settled(ctx.home)) {
       for (const b of buildings.filter((b) => b.buildLeft === 0 && b.hp < (b.maxHp * 6) / 10)) {
         const part = (n: number) => Math.ceil((n * REPAIR[f.worker].percent * (b.maxHp - b.hp)) / (100 * b.maxHp));
         const cost = part((b.def as BuildingDef).cost.minerals);

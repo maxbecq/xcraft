@@ -4,7 +4,7 @@ import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, type M
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
-import { flies, jolted, soars, type Entity, type World } from './world';
+import { flies, jolted, soars, type Entity, type Order, type World } from './world';
 import { clsOf, netted } from './combat';
 
 /**
@@ -339,6 +339,17 @@ export function couloirEnd(this: World, e: Entity, id: number | undefined): Enti
   return o && o !== e && o.type === 'espion' && o.owner === e.owner && o.hp > 0 && !o.inside ? o : undefined;
 }
 
+/**
+ * Couloir temporel (équilibreur 05/12): can a walker come out by this Observateur? Over ground it can stand on, or within
+ * 3 tiles of some (place then sets it down there); further over a chasm or water, no.
+ */
+export function landing(this: World, o: Entity): boolean {
+  const [tx, ty] = [tileOf(o.x), tileOf(o.y)];
+  if (this.grid.stands(tx, ty)) return true;
+  const [nx, ny] = this.grid.nearestOpen(tx, ty);
+  return this.grid.stands(nx, ny) && Math.max(Math.abs(nx - tx), Math.abs(ny - ty)) <= BALANCE.rules.couloirReach;
+}
+
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
   [x, y] = onMap(this.map, x, y);
   const ab = spell(name, e.lvl);
@@ -450,7 +461,9 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // (couloirEnd), checked again here: dead since the order, nothing is spent and no tunnel is touched (Codex 29/11).
     const other = this.couloirEnd(e, target);
     if (!other) return false;
-    this.tunnels = this.tunnels.filter((t) => t.a !== e.id && t.b !== e.id && t.a !== other.id && t.b !== other.id);
+    // Équilibreur 05/12: several Observateurs may open one to the same one, none closing another; a caster's new
+    // corridor replaces only its own last one.
+    this.tunnels = this.tunnels.filter((t) => t.a !== e.id);
     this.tunnels.push({ owner: e.owner, a: e.id, b: other.id, left: ticks(ab.duration), crossed: 0, supply: 0 });
   } else if (name === 'deflagration') {
     const t = [...this.entities.values()]
@@ -1020,4 +1033,105 @@ export function abilitiesFor(this: World, e: Entity): string[] {
   // Équilibreur 01/12: only the spells the socle's energy at its level can pay; a level more shows the next one.
   const max = this.manaOf(e)?.[0] ?? 0;
   return [...own, ...WEAPON_ABILITIES[e.kit].filter((a) => (ABILITIES[a].mana ?? 0) <= max)];
+}
+
+/**
+ * « Lier à un autre portail » (équilibreur 05/12): `b`, a Portail not yet bound, to the other Portail of ours at (x, y),
+ * at once, for 200 minerals and 200 energy, once per Portail. Two already bound one way are not bound back.
+ */
+export function linkPortal(this: World, b: Entity, x: number, y: number): void {
+  const ab = ABILITIES.lierportail;
+  if (b.type !== 'portail' || b.portalLink || b.buildLeft > 0) return;
+  const half = (t: Entity) => ((t.def as BuildingDef).size * FP) / 2;
+  const t = [...this.entities.values()].find((t) => t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - x) <= half(t) && Math.abs(t.y - y) <= half(t));
+  if (!t || t === b || t.type !== 'portail' || t.owner !== b.owner || t.buildLeft > 0) return void this.say(b.owner, 'Visez un autre de vos Portails.');
+  if (t.portalLink === b.id) return void this.say(b.owner, 'Ces deux portails sont déjà liés.');
+  const p = this.players[b.owner];
+  if (p.minerals < (ab.minerals ?? 0)) return void this.say(b.owner, 'Pas assez de minerai.');
+  if (p.energy < (ab.energy ?? 0)) return void this.say(b.owner, "Pas assez d'énergie.");
+  p.minerals -= ab.minerals ?? 0;
+  p.energy -= ab.energy ?? 0;
+  b.portalLink = t.id;
+  this.say(b.owner, 'Portails liés.', 'done');
+}
+
+/** The Portails of ours linked to `b`, directly or along a chain (A to B, B to C), `b` first; ids in order. */
+export function portalNet(this: World, b: Entity): Entity[] {
+  const up = (o: Entity | undefined): o is Entity => !!o && o.type === 'portail' && o.owner === b.owner && o.hp > 0 && o.buildLeft === 0;
+  const all = [...this.entities.values()].filter(up);
+  const net = [b];
+  for (let i = 0; i < net.length; i++) {
+    const p = net[i];
+    for (const o of all) if (!net.includes(o) && (o.portalLink === p.id || p.portalLink === o.id)) net.push(o);
+  }
+  return net;
+}
+
+/** A linked Portail of `owner`'s, finished and standing, under the point (x, y), if any. */
+export function linkedPortalAt(this: World, owner: number, x: number, y: number): Entity | undefined {
+  for (const p of this.entities.values()) {
+    const half = ((p.def as BuildingDef).size * FP) / 2;
+    if (p.type === 'portail' && p.owner === owner && p.hp > 0 && p.buildLeft === 0 && Math.abs(p.x - x) <= half && Math.abs(p.y - y) <= half) return this.portalNet(p).length > 1 ? p : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Sets a walk through linked Portails when that is shorter (straight lines, a margin of 2 tiles): in by the Portail
+ * of a chain nearest the unit, out by the one nearest the point. Sent onto a linked Portail, out by the other one (the
+ * one it is bound to, else the first bound to it), and there it stops. Isdaris units only.
+ */
+export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' }>): void {
+  if (e.def.kind !== 'unit' || e.owner < 0 || this.players[e.owner]?.faction !== 'isdaris') return;
+  const portals = [...this.entities.values()].filter((p) => p.type === 'portail' && p.owner === e.owner && p.hp > 0 && p.buildLeft === 0);
+  if (portals.length < 2 || !portals.some((p) => p.portalLink)) return;
+  const onto = this.linkedPortalAt(e.owner, o.x, o.y);
+  if (onto) {
+    const other = this.portalNet(onto)[1];
+    if (other) [o.via, o.out] = [onto.id, other.id];
+    return;
+  }
+  let best = dist(e.x, e.y, o.x, o.y) - 2 * FP;
+  for (const p of portals) {
+    const net = this.portalNet(p);
+    if (net.length < 2) continue;
+    const q = net.slice(1).reduce((a, c) => (dist(c.x, c.y, o.x, o.y) < dist(a.x, a.y, o.x, o.y) ? c : a));
+    const cost = dist(e.x, e.y, p.x, p.y) + dist(q.x, q.y, o.x, o.y);
+    if (cost < best) [best, o.via, o.out] = [cost, p.id, q.id];
+  }
+}
+
+/**
+ * A walk by linked Portails (routeByPortal): to the first, then out beside the second, on toward the point (or there it
+ * stops, sent onto the Portail itself). False when the way is gone (a Portail fallen): the plain walk then.
+ */
+export function throughPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' }>): boolean {
+  const [p, q] = [this.entities.get(o.via!), this.entities.get(o.out!)];
+  const up = (t: Entity | undefined): t is Entity => !!t && t.owner === e.owner && t.hp > 0 && t.buildLeft === 0;
+  // The way gone, or the first Portail out of reach (a cliff, a wall: stuck as a repair gives up): the plain walk.
+  const drop = () => {
+    o.via = o.out = undefined;
+    return false;
+  };
+  if (!up(p) || !up(q) || e.stuck > 5) return drop();
+  const size = (p.def as BuildingDef).size;
+  if (!this.reachRect(e, p.tx, p.ty, size)) {
+    this.goNear(e, p.tx, p.ty, size);
+    return true;
+  }
+  // The chain checked once there, not every step of the way (Fable review: 0.57 ms a tick for 200 units).
+  if (!this.portalNet(p).includes(q)) return drop();
+  const onto = Math.abs(p.x - o.x) <= (size * FP) / 2 && Math.abs(p.y - o.y) <= (size * FP) / 2;
+  // Out on the side of the point (sent onto the Portail: on along the way from the first to the second).
+  const [tx, ty] = onto ? [q.x + (q.x - p.x), q.y + (q.y - p.y)] : [o.x, o.y];
+  const d = dist(q.x, q.y, tx, ty) || 1;
+  const reach = ((q.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2;
+  const [x, y] = [q.x + idiv((tx - q.x) * reach, d), q.y + idiv((ty - q.y) * reach, d)];
+  const rest = e.next.splice(0);
+  const from = [e.x, e.y];
+  this.place(e, Math.max(1, Math.min(this.map.width * FP - 1, x)), Math.max(1, Math.min(this.map.height * FP - 1, y)), [tx - q.x, ty - q.y]);
+  e.next.push(...rest);
+  this.teleports.push({ phase: 'end', owner: e.owner, x1: from[0], y1: from[1], x2: e.x, y2: e.y, ids: [e.id] });
+  this.setOrder(e, onto ? null : { kind: 'move', x: o.x, y: o.y, arrive: o.arrive, oid: o.oid });
+  return true;
 }
