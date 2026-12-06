@@ -381,6 +381,9 @@ METALS = {  # linear base colour, roughness, edge lightening, scratches, grime, 
     "poli": dict(base=(0.74, 0.76, 0.80), rough=0.14, edge=0.25, scratch=0.25, grime=0.25, rust=0.0, brush=0.05),
     "use": dict(base=(0.42, 0.43, 0.45), rough=0.42, edge=0.55, scratch=0.6, grime=0.85, rust=0.7, brush=0.15),
     "bleute": dict(base=(0.20, 0.235, 0.29), rough=0.28, edge=0.7, scratch=0.45, grime=0.5, rust=0.2, brush=0.08),
+    # 06/12: the base colour from a tileable worn-steel swatch drawn by Codex (codex-imagegen), box-projected
+    "codex": dict(base=(1.0, 1.0, 1.0), rough=0.32, edge=0.45, scratch=0.25, grime=0.6, rust=0.15, brush=0.0,
+                  img="thor-acier-codex.jpg", tile=7.0),
 }
 def steel_finish(ob, black_idx, name):
     P = METALS[name]
@@ -445,6 +448,12 @@ def steel_finish(ob, black_idx, name):
         else: L.new(f, n.inputs[0])
         return n.outputs[2]
     c = mix(P["base"], tuple(min(1, x * 1.12) for x in P["base"]), math_('MULTIPLY', bn.outputs[0], P["brush"] * 8))
+    if "img" in P:  # the swatch, tiled TILE times a metre, projected along each facet's main axis
+        import os
+        mp = node("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (P["tile"],) * 3; L.new(tc.outputs["Object"], mp.inputs[0])
+        ti = node("ShaderNodeTexImage", projection='BOX', projection_blend=0.2)
+        ti.image = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), P["img"]))
+        L.new(mp.outputs[0], ti.inputs[0]); c = ti.outputs[0]
     c = mix(c, (0.88, 0.9, 0.93), math_('MULTIPLY', edge, P["edge"]))
     c = mix(c, (0.85, 0.87, 0.9), math_('MULTIPLY', scr, P["scratch"]))
     c = mix(c, (0.12, 0.12, 0.13), math_('MULTIPLY', grime, P["grime"]))
