@@ -18,7 +18,7 @@ import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
-import { alone, encodeSeats, halves } from './seats';
+import { alone, encodeSeats, halves, teamMap } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
@@ -59,6 +59,8 @@ function readSetup(): Setup {
       { faction: 'isdaris', control: 'none', team: 3 },
       { faction: 'z', control: 'none', team: 4 },
       { faction: 'dieux', control: 'none', team: 5 },
+      { faction: 'humains', control: 'none', team: 6 },
+      { faction: 'isdaris', control: 'none', team: 7 },
     ],
     map: MAP.id,
     speed: 2,
@@ -224,15 +226,16 @@ let importNote = '';
  * A map file the player picked: checked (untrusted data, src/mapcheck.ts), kept in this browser under an imported
  * id and chosen; or the reason it is refused. `done` redraws the screen.
  */
-/** Seats the map has no start for close; a map for six opens them all, two teams of three (seats.ts halves). */
+/** Seats the map has no start for close; a map for teams opens them all, in two teams of a half each (seats.ts halves). */
 function closeSeats(s: Setup, was: string): void {
   const most = seatsOf(mapFile(s.map));
-  if (most !== 6 && was !== s.map && seatsOf(mapFile(was)) === 6) alone(s.sides); // its two teams go with it
+  const teams = teamMap(mapFile(s.map));
+  if (!teams && was !== s.map && teamMap(mapFile(was))) alone(s.sides); // its two teams go with it
   s.sides.forEach((x, i) => {
     if (i >= most) x.control = 'none';
-    else if (most === 6 && x.control === 'none') x.control = 'normal';
+    else if (teams && x.control === 'none') x.control = 'normal';
   });
-  if (most === 6) halves(s.sides);
+  if (teams) halves(s.sides);
 }
 
 function importMap(file: File | undefined, s: Setup, done: () => void): void {
@@ -337,7 +340,7 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
     if (k === 'speed') s.speed = Number(v);
     else if (k.startsWith('on')) {
       s.sides[Number(k[2])].control = (el as HTMLInputElement).checked ? 'normal' : 'none';
-      if (seatsOf(mapFile(s.map)) === 6) halves(s.sides); // the halves follow the open seats' order
+      if (teamMap(mapFile(s.map))) halves(s.sides); // the halves follow the open seats' order
     }
     else if (k[0] === 'f') s.sides[Number(k[1])].faction = asFaction(v);
     else if (k[0] === 't') s.sides[Number(k[1])].team = Number(v);

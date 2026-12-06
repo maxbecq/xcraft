@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAPS } from '../maps';
 import { createMatch } from '../sim/setup';
 import type { World } from '../sim/world';
-import { alone, decodeSeats, encodeSeats, halves, type Seat, seatOf, seatsForMap } from './seats';
+import { alone, decodeSeats, encodeSeats, halves, type Seat, seatOf, seatsForMap, teamMap } from './seats';
 
 describe('seats from the menus to the match', () => {
   it('teams chosen in a four-player game reach the match, Équipe 1 (team 0) included on any seat', () => {
@@ -101,9 +101,10 @@ describe("the local player's seat", () => {
     const seats = decodeSeats('hard.z.0,you.humains.1,normal.dieux.2');
     expect(seatOf(seats, false)).toBe(1);
     expect(seatOf(seats, true)).toBe(1);
-    // A seat past the sixth, or past the map's starts, is not kept: never a player the match does not have.
-    const far = decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,normal.z.5,you.humains.6');
+    // A seat past the eighth, or past the map's starts, is not kept: never a player the match does not have.
+    const far = decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,normal.z.5,normal.z.6,normal.z.7,you.humains.8');
     expect(seatOf(far, false)).toBe(0);
+    expect(seatOf(decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,normal.z.5,normal.z.6,you.humains.7'), false)).toBe(7);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,you.humains.5'), false)).toBe(5);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1,you.humains.2').slice(0, 2), false)).toBe(0);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1'), false)).toBe(0); // watching
@@ -116,6 +117,28 @@ describe('the halves of a map for six', () => {
     halves(seats);
     expect(seats.map((s) => s.team)).toEqual([0, 1, 9, 0, 1, 0]);
   });
+});
+
+describe('the maps for teams (two halves, several starts in each)', () => {
+  it('are those with more seats than parts: 3 v 3 and 4 v 4, not the maps of one start a part', () => {
+    expect(Object.values(MAPS).filter(teamMap).map((m) => m.id).sort()).toEqual(['quatre-contre-quatre', 'sanctuaire-six', 'trois-contre-trois']);
+  });
+  it('put eight open seats in two teams of four, a half each', () => {
+    const seats = Array.from({ length: 8 }, () => ({ control: 'normal', team: 9 }));
+    halves(seats);
+    expect(seats.map((s) => s.team)).toEqual([0, 1, 0, 1, 0, 1, 0, 1]);
+  });
+  it('play a 4 v 4 on the test map: eight players, each on its own start, two teams', () => {
+    const map = MAPS['quatre-contre-quatre'];
+    const seats = decodeSeats('you.humains.0,normal.z.1,normal.dieux.0,normal.isdaris.1,normal.humains.0,normal.z.1,normal.dieux.0,normal.isdaris.1');
+    expect(seats).toHaveLength(8);
+    const kept = seatsForMap(seats, map);
+    const w = createMatch(kept.map((s) => s.faction), kept.map((s) => s.team), map.id);
+    expect(w.players).toHaveLength(8);
+    expect(new Set([...w.entities.values()].filter((e) => e.owner >= 0).map((e) => e.owner))).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7]));
+    const hqs = [...w.entities.values()].filter((e) => e.owner >= 0 && (e.def as { kind?: string }).kind === 'building').map((e) => `${e.tx},${e.ty}`);
+    expect(new Set(hqs).size).toBe(hqs.length);
+  }, 60_000);
 });
 
 describe('leaving a map for six', () => {
