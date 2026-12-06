@@ -44,7 +44,8 @@ export class Sanctuary {
     this.pools.fog = false;
 
     // --- stairs over the ramps: two steps a tile, each a slab laid flat at the slope's height, a few fallen or chipped
-    const fires: [number, number][] = [];
+    /** Braziers: where, and the height they stand on when it is not the ground's (a building's top). */
+    const fires: [number, number, number?][] = [];
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
         const d = ramp(tx, ty);
@@ -104,7 +105,17 @@ export class Sanctuary {
     }
     const seen = new Uint8Array(W * H);
     /** The ground nobody reaches, each piece with the room its temple or stump keeps round its heart. */
-    const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number }[] = [];
+    const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number; depth: Map<number, number> }[] = [];
+    /** Rooms kept clear of the scatter (x0, z0, x1, z1): the basins. */
+    const clear: [number, number, number, number][] = [];
+    /** Raised basins to fill once the water's material is made: centre, width, depth. */
+    const tanks: [number, number, number, number][] = [];
+    let raised = 0;
+    let big = 0;
+    /** Work for the buildings that needs the scatter's trees and rocks, done once those are made. */
+    const later: (() => void)[] = [];
+    /** Round basins' water: centre, height, radius. */
+    const rounds: [number, number, number, number][] = [];
     const off = (x: number, y: number) => x < 0 || y < 0 || x >= W || y >= H || walked[y * W + x] || chasm(x, y) || ramp(x, y);
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
@@ -136,8 +147,12 @@ export class Sanctuary {
         let [heart, far] = [front[0] ?? tiles[0][1] * W + tiles[0][0], 0];
         for (const [k, d] of depth) if (d > far) [heart, far] = [k, d];
         const [cx, cz] = [(heart % W) + 0.5, Math.floor(heart / W) + 0.5];
-        wild.push({ tiles, cx, cz, keep: far >= 5 ? Math.min(far - 0.5, 6) : far >= 3 ? 1.6 : 0 });
-        if (far >= 5) temple(cx, cz, Math.min(far - 1.6, 5), fires);
+        wild.push({ tiles, cx, cz, keep: far >= 5 ? Math.min(far - 0.5, 6) : far >= 3 ? 1.6 : 0, depth });
+        // the big pieces each a building, in turn a stepped pyramid, a palace in terraces, a pyramid, a temple; the
+        // small ones a basin or a dead giant
+        const r = Math.min(far - 1.8, 5);
+        if (far >= 5) [pyramid, nave, temple, pyramid, palace, gate, rounded, palace][big++ % 8](cx, cz, r, fires);
+        else if (far >= 3 && raised++ % 2) tank(cx, cz, 2 * far - 2.4, 2 * far - 2.8);
         else if (far >= 3) {
           stump(cx - 0.6, cz - 0.4, far - 1);
           statue(cx + far * 0.25, cz + far * 0.3, 0.8);
@@ -164,12 +179,28 @@ export class Sanctuary {
       b.add(geo, rockMat, x, h(x, z) + s * 0.25, z, rand() * 6, rand() * 0.5, rand() * 0.5);
     };
     const bush = (x: number, z: number, s: number) => b.add(new IcosahedronGeometry(s, 0).scale(1, 0.6, 1), shrub, x, h(x, z) + s * 0.3, z, rand() * 6);
+    // Basins in the forest of the big pieces, on their flat deep ground, away from the building and from each other.
+    for (const piece of wild) {
+      if (piece.tiles.length < 30) continue;
+      // near the rim first (the depth map goes outward in), where the ways see them
+      let left = Math.min(14, 1 + Math.floor(piece.tiles.length / 110));
+      for (const [k, d] of piece.depth) {
+        if (!left || d < 3 || rand() > 0.3) continue;
+        const [x, z] = [(k % W) + 0.5, Math.floor(k / W) + 0.5];
+        if (Math.max(Math.abs(x - piece.cx), Math.abs(z - piece.cz)) < piece.keep + d + 1) continue;
+        if (clear.some(([a, c, e, f]) => x > a - 4 && x < e + 4 && z > c - 4 && z < f + 4)) continue;
+        const [w, dd] = [Math.min(2 * d - 1.8, 5.2), Math.min(2 * d - 2.4, 4.4)];
+        tank(x, z, w, dd);
+        left--;
+      }
+    }
     for (const piece of wild) {
       for (const [x, y] of piece.tiles) {
         const [px, pz] = [x + 0.2 + rand() * 0.6, y + 0.2 + rand() * 0.6];
         if (Math.max(Math.abs(px - piece.cx), Math.abs(pz - piece.cz)) < piece.keep) continue;
+        if (clear.some(([a, c, e, f]) => px > a - 0.5 && px < e + 0.5 && pz > c - 0.5 && pz < f + 0.5)) continue;
         const r = rand();
-        if (r < 0.16) tree(px, pz, 0.8 + rand() * 0.6);
+        if (r < 0.09) tree(px, pz, 0.8 + rand() * 0.6);
         else if (r < 0.42) boulder(px, pz, 0.3 + rand() * 0.45);
         else if (r < 0.62) bush(px, pz, 0.25 + rand() * 0.25);
         else if (r < 0.7) {
@@ -181,9 +212,38 @@ export class Sanctuary {
       }
     }
 
+    const nearBase = (x: number, y: number) => (map.sites ?? []).some((st) => Math.abs(st.hq[0] + 2 - x) < 9 && Math.abs(st.hq[1] + 2 - y) < 9);
+    for (const job of later) job();
+
+    // --- strange colonnades along the ways: on the wild ground's rim above a path, a pillar every third tile, square and
+    // widening upward, banded, a stepped capital; some broken, pairs of whole ones joined by a lintel into a portico
+    const whole = (x: number, y: number) => ((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) % 100 >= 22;
+    const rimOf = (x: number, y: number, dx: number, dy: number) => {
+      const [nx, ny] = [x + dx, y + dy];
+      return !off(x, y) && nx >= 0 && ny >= 0 && nx < W && ny < H && walked[ny * W + nx] && !ramp(nx, ny) && level(x, y) > level(nx, ny);
+    };
+    for (const piece of wild) {
+      for (const [x, y] of piece.tiles) {
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const along = dx ? y : x;
+          if (along % 3 || !rimOf(x, y, dx, dy) || nearBase(x, y)) continue;
+          const [px, pz] = [x + 0.5 + dx * 0.22, y + 0.5 + dy * 0.22];
+          const foot = h(px, pz);
+          const ok = whole(x, y);
+          pillar(px, pz, foot, ok ? 2.3 : 0.7 + rand() * 0.8, ok, Math.floor(((x * 31 + y * 17) % 9) / 3));
+          // a lintel to the next one along, both whole and on one level: a portico
+          const [qx, qy] = [x + Math.abs(dy) * 3, y + Math.abs(dx) * 3];
+          if (ok && whole(qx, qy) && [1, 2, 3].every((t) => rimOf(x + Math.abs(dy) * t, y + Math.abs(dx) * t, dx, dy)) && level(qx, qy) === level(x, y) && !nearBase(qx, qy) && ((x * 7 + y * 13) % 5) < 3) {
+            const [mx, mz] = [px + Math.abs(dy) * 1.5, pz + Math.abs(dx) * 1.5];
+            b.add(new BoxGeometry(dy ? 3.5 : 0.62, 0.34, dx ? 3.5 : 0.62), stones[1], mx, foot + 2.3 + 0.62, mz);
+            b.add(new BoxGeometry(dy ? 2.4 : 0.5, 0.16, dx ? 2.4 : 0.5), darkStone, mx, foot + 2.3 + 0.87, mz);
+          }
+        }
+      }
+    }
+
     // --- along the ways: at every wall's foot (where no body walks: map.ts CLIFF_FOOT), stones, bushes and ferns; at the
     // map's edges trees and boulders; none near a base's headquarters
-    const nearBase = (x: number, y: number) => (map.sites ?? []).some((st) => Math.abs(st.hq[0] + 2 - x) < 9 && Math.abs(st.hq[1] + 2 - y) < 9);
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) {
         if (chasm(x, y) || ramp(x, y) || nearBase(x, y)) continue;
@@ -226,7 +286,7 @@ export class Sanctuary {
           : wet && m > 0.45 ? grass
           : lv >= 2 ? (m > 0.7 ? rubble : null)
           : lv === 1 ? (n < 0.45 ? grass : m > 0.5 ? rubble : null)
-          : n > 0.62 ? sand : m > 0.55 ? grass : earth;
+          : n > 0.62 ? sand : m > 0.55 ? grass : n < 0.5 ? earth : null;
         if (!mat) continue;
         const s = 4.5 + rand() * 2.5;
         b.add(new PlaneGeometry(s, s), mat, x + 1, h(x + 1, y + 1) + 0.012, y + 1, rand() * 6.28, -Math.PI / 2);
@@ -286,8 +346,188 @@ export class Sanctuary {
       }
     }
 
+    /** A pillar of the old cult: square, widening upward, two bands, a stepped capital (or broken off, rubble round it). */
+    function pillar(x: number, z: number, y: number, tall: number, whole: boolean, kind = 0): void {
+      b.add(new BoxGeometry(0.66, 0.24, 0.66), darkStone, x, y + 0.12, z);
+      if (kind === 1) {
+        // drums stacked, thick and thin in turn, like scales
+        for (let k = 0, t = 0; t < tall - 0.05; k++, t += 0.34) b.add(new CylinderGeometry(k % 2 ? 0.22 : 0.3, k % 2 ? 0.3 : 0.24, Math.min(0.34, tall - t), 8), stones[k % 3], x, y + 0.24 + t + Math.min(0.34, tall - t) / 2, z);
+      } else if (kind === 2) {
+        // a slender pier with a pinnacle
+        b.add(new BoxGeometry(0.28, tall, 0.28), stones[Math.floor(rand() * 3)], x, y + 0.24 + tall / 2, z);
+        if (whole) b.add(new CylinderGeometry(0, 0.22, 0.7, 4), darkStone, x, y + 0.24 + tall + 0.75, z, Math.PI / 4);
+      } else {
+        const shaft = new CylinderGeometry(0.3, 0.2, tall, 4, 1);
+        shaft.rotateY(Math.PI / 4);
+        b.add(shaft, stones[Math.floor(rand() * 3)], x, y + 0.24 + tall / 2, z);
+      }
+      for (const f of [0.33, 0.66]) if (kind !== 1) b.add(new BoxGeometry(0.42, 0.1, 0.42), darkStone, x, y + 0.24 + tall * f, z);
+      if (!whole) {
+        for (let n = 0; n < 2; n++) b.add(new BoxGeometry(0.34, 0.3, 0.34), stones[Math.floor(rand() * 3)], x + (rand() - 0.5) * 1.2, y + 0.12, z + (rand() - 0.5) * 1.2, rand() * 6, rand(), rand());
+        return;
+      }
+      b.add(new BoxGeometry(0.56, 0.14, 0.56), darkStone, x, y + 0.31 + tall, z);
+      b.add(new BoxGeometry(0.72, 0.16, 0.72), stones[2], x, y + 0.46 + tall, z);
+    }
+
+    /** A building's terrace: a sloped (talud) mass, square in plan, and its band (tablero) on top. */
+    function terrace(cx: number, cz: number, hw: number, hd: number, y: number, tall: number, mat: MeshStandardMaterial): void {
+      const g = new CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 1.18, 1, 4, 1);
+      g.rotateY(Math.PI / 4);
+      g.scale(hw * 2 * 0.85, tall, hd * 2 * 0.85);
+      b.add(g, mat, cx, y + tall / 2, cz);
+      b.add(new BoxGeometry(hw * 2 * 0.86, 0.16, hd * 2 * 0.86), darkStone, cx, y + tall + 0.08, cz);
+    }
+
+    /** A stair up a building's front (+z, towards the camera): from the ground at z0 up to `rise` at z1. */
+    function stair(x: number, z0: number, z1: number, y: number, rise: number, width: number): void {
+      const n = Math.max(2, Math.round(rise / 0.24));
+      const dz = (z0 - z1) / n;
+      for (let i = 0; i < n; i++) {
+        const top = (rise * (i + 1)) / n;
+        const z = z0 - dz * (i + 0.5);
+        b.add(new BoxGeometry(width + 0.5, top - 0.06, dz), darkStone, x, y + (top - 0.06) / 2, z);
+        b.add(new BoxGeometry(width, 0.1, dz * 1.02), stones[0], x, y + top - 0.05, z);
+      }
+    }
+
+    /** A little shrine on a building's top: thick walls, a dark doorway to the front, a roof in steps and a crest. */
+    function shrine(cx: number, cz: number, y: number, s: number): void {
+      const wall = (w: number, hh: number, d: number, x: number, z: number) => b.add(new BoxGeometry(w, hh, d), stones[Math.floor(rand() * 3)], x, y + hh / 2, z);
+      wall(2 * s, 1.5, 0.35, cx, cz - s + 0.17);
+      wall(0.35, 1.5, 2 * s, cx - s + 0.17, cz);
+      wall(0.35, 1.5, 2 * s, cx + s - 0.17, cz);
+      wall(s * 0.7, 1.5, 0.35, cx - s * 0.65, cz + s - 0.17);
+      wall(s * 0.7, 1.5, 0.35, cx + s * 0.65, cz + s - 0.17);
+      b.add(new BoxGeometry(2 * s + 0.3, 0.24, 2 * s + 0.3), darkStone, cx, y + 1.62, cz);
+      b.add(new BoxGeometry(2 * s - 0.3, 0.3, 2 * s - 0.3), stones[1], cx, y + 1.89, cz);
+      for (let t = -s + 0.4; t <= s - 0.3; t += 0.55) b.add(new BoxGeometry(0.22, 0.34, 0.22), stones[2], cx + t, y + 2.2, cz);
+    }
+
+    /** A stepped pyramid: three or four sloped terraces, a stair up its front, a shrine on top; a corner fallen. */
+    function pyramid(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
+      const y0 = h(cx, cz);
+      const tiers = r >= 4 ? 4 : 3;
+      let [half, y] = [r, y0];
+      for (let i = 0; i < tiers; i++) {
+        terrace(cx, cz, half, half, y, 1.05, stones[i % 3]);
+        y += 1.21;
+        half = Math.max(1.3, half - r / (tiers + 1.2));
+      }
+      stair(cx, cz + r + 0.1, cz + half * 0.85, y0, y - y0, 1.4);
+      shrine(cx, cz - 0.2, y, Math.min(half * 0.75, 1.3));
+      fires.push([cx - 1.25, cz + half * 0.85 + 0.2, y], [cx + 1.25, cz + half * 0.85 + 0.2, y]);
+      statue(cx - 1.6, cz + r + 0.5, 0.6);
+      statue(cx + 1.6, cz + r + 0.5, 0.6);
+      for (let n = 0; n < 6; n++) b.add(new BoxGeometry(0.5, 0.35, 0.4), stones[Math.floor(rand() * 3)], cx + r * 0.8 + rand() * 0.8, y0 + 0.18, cz - r * 0.8 + rand() * 0.8, rand() * 6, rand() * 0.5, rand() * 0.5);
+    }
+
+    /** A palace in terraces: three platforms at three heights, stairs between them, a portico on the second, a shrine up top. */
+    function palace(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
+      const y0 = h(cx, cz);
+      const parts: [number, number, number, number, number][] = [
+        [cx - r * 0.3, cz + r * 0.25, r * 0.7, r * 0.6, 0.8],
+        [cx + r * 0.3, cz - r * 0.2, r * 0.6, r * 0.55, 1.7],
+        [cx - r * 0.15, cz - r * 0.45, r * 0.4, r * 0.3, 2.6],
+      ];
+      parts.forEach(([x, z, hw, hd, tall], i) => {
+        terrace(x, z, hw, hd, y0, tall, stones[i]);
+        // a parapet in merlons round its top
+        for (let t = -hw * 0.8; t <= hw * 0.8; t += 0.7) if (rand() < 0.75) b.add(new BoxGeometry(0.4, 0.3, 0.25), darkStone, x + t, y0 + tall + 0.31, z - hd * 0.82);
+        for (let t = -hd * 0.8; t <= hd * 0.8; t += 0.7) if (rand() < 0.75) b.add(new BoxGeometry(0.25, 0.3, 0.4), darkStone, x + hw * 0.82, y0 + tall + 0.31, z + t);
+      });
+      const [a, c, d] = parts;
+      stair(a[0], a[1] + a[3] + 0.1, a[1] + a[3] * 0.5, y0, a[4] + 0.16, 1.2);
+      stair(c[0] + c[2] * 0.4, c[1] + c[3] + 0.05, c[1] + c[3] * 0.6, y0 + 0.01, c[4] + 0.16, 1);
+      for (let t = -c[2] * 0.6; t <= c[2] * 0.6 + 0.01; t += 1.2) pillar(c[0] + t, c[1] + c[3] * 0.45, y0 + c[4] + 0.16, 1.5, true);
+      b.add(new BoxGeometry(c[2] * 1.3 + 0.6, 0.3, 0.6), stones[1], c[0], y0 + c[4] + 0.16 + 2.12, c[1] + c[3] * 0.45);
+      shrine(d[0], d[1], y0 + d[4] + 0.16, Math.min(d[2], d[3]) * 0.8);
+      fires.push([a[0] - 1, a[1] + a[3] * 0.4, y0 + a[4] + 0.16], [a[0] + 1, a[1] + a[3] * 0.4, y0 + a[4] + 0.16]);
+    }
+
+    /** A raised basin: a stone tank, its rim on posts, black water inside with lily pads (filled with the chasms' water). */
+    function tank(x: number, z: number, w: number, d: number): void {
+      const y = h(x, z);
+      clear.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
+      tanks.push([x, z, w, d]);
+      for (const [ox, oz, ww, dd] of [[0, -d / 2, w, 0.32], [0, d / 2, w, 0.32], [-w / 2, 0, 0.32, d], [w / 2, 0, 0.32, d]]) b.add(new BoxGeometry(ww, 0.42, dd), stones[Math.floor(rand() * 3)], x + ox, y + 0.21, z + oz);
+      for (const [ox, oz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) b.add(new BoxGeometry(0.48, 0.7, 0.48), darkStone, x + (ox * w) / 2, y + 0.35, z + (oz * d) / 2);
+      if (rand() < 0.5) statue(x - w / 2 - 0.1, z - d / 2 - 0.1, 0.55);
+    }
+
+    /** A round basin: a dais in rings stepping up, black water in its bowl, standing stones round it, a stair at the front. */
+    function rounded(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
+      const y = h(cx, cz);
+      const R = Math.min(r, 4.6);
+      for (let i = 0; i < 3; i++) b.add(new CylinderGeometry(R - i * 0.6, R - i * 0.6 + 0.05, 0.24 * (i + 1), 28), [darkStone, stones[0], stones[2]][i], cx, y + 0.12 * (i + 1), cz);
+      const top = y + 0.72;
+      b.add(new CylinderGeometry(R - 1.6, R - 1.6, 0.3, 28, 1, true), darkStone, cx, top + 0.1, cz);
+      rounds.push([cx, cz, top + 0.18, R - 1.65]);
+      clear.push([cx - R, cz - R, cx + R, cz + R]);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + 0.31;
+        if (Math.abs(a - Math.PI / 2) < 0.4) continue; // the stair's gap, at the front
+        const [sx, sz] = [cx + Math.cos(a) * (R + 0.5), cz + Math.sin(a) * (R + 0.5)];
+        const tall = k % 3 ? 1.2 + rand() * 0.6 : 0.5;
+        b.add(new BoxGeometry(0.4, tall, 0.26), stones[k % 3], sx, h(sx, sz) + tall / 2, sz, -a, (rand() - 0.5) * 0.12, 0);
+      }
+      stair(cx, cz + R + 0.3, cz + R - 0.9, y, 0.72, 1.4);
+      fires.push([cx - 1.2, cz + R + 0.6], [cx + 1.2, cz + R + 0.6]);
+    }
+
+    /** A roofless nave: two rows of slender piers under pointed arches, an end wall with a tall window, a tree grown inside. */
+    function nave(cx: number, cz: number, r: number, _fires: unknown): void {
+      const y = h(cx, cz);
+      const [L, Wd] = [Math.min(2 * r - 0.6, 8), Math.min(r * 1.1, 4)];
+      b.add(new BoxGeometry(L + 0.6, 0.2, Wd + 0.6), darkStone, cx, y + 0.1, cz);
+      const span = L / Math.max(2, Math.round(L / 1.7));
+      for (const side of [-1, 1]) {
+        for (let t = -L / 2, k = 0; t <= L / 2 + 0.01; t += span, k++) {
+          const broken = (k * 5 + (side > 0 ? 3 : 0)) % 7 === 0;
+          const tall = broken ? 1 + rand() * 1.2 : 3.6;
+          const [px, pz] = [cx + t, cz + (side * Wd) / 2];
+          b.add(new BoxGeometry(0.36, tall, 0.36), stones[k % 3], px, y + 0.2 + tall / 2, pz);
+          if (broken) continue;
+          b.add(new CylinderGeometry(0, 0.24, 0.8, 4), darkStone, px, y + 0.2 + tall + 0.4, pz, Math.PI / 4);
+          // the pointed arch to the next pier: two leaning stones meeting
+          if (t + span <= L / 2 + 0.01 && (k * 3 + side) % 4 !== 0) {
+            const half = span / 2;
+            for (const sgn of [-1, 1]) b.add(new BoxGeometry(half * 1.12, 0.2, 0.24), stones[1], px + half + sgn * half * 0.48, y + 0.2 + tall - 0.35 + 0.28, pz, 0, 0, -sgn * 0.62);
+          }
+        }
+      }
+      // the end wall at the back, its window a tall pointed slot
+      for (const sgn of [-1, 1]) b.add(new BoxGeometry(0.3, 4.4, Wd * 0.36), stones[2], cx - L / 2 - 0.2, y + 2.4, cz + sgn * Wd * 0.32);
+      for (const sgn of [-1, 1]) b.add(new BoxGeometry(0.3, 0.9, 0.24), stones[1], cx - L / 2 - 0.2, y + 4.3, cz + sgn * 0.3, 0, -sgn * 0.6, 0);
+      statue(cx + L / 2 + 0.5, cz - Wd * 0.35, 0.7);
+      statue(cx + L / 2 + 0.5, cz + Wd * 0.35, 0.7);
+      later.push(() => tree(cx + 0.3, cz, 1.7));
+    }
+
+    /** A gate to nowhere: two giant columns, a broken lintel, stones hanging in the air between them, a stair up to it. */
+    function gate(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
+      const y = h(cx, cz);
+      const gap = Math.min(r * 0.7, 2.4);
+      b.add(new BoxGeometry(2 * gap + 2.2, 0.5, 2.4), darkStone, cx, y + 0.25, cz - 0.4);
+      for (const sgn of [-1, 1]) {
+        b.add(new BoxGeometry(1.5, 0.6, 1.5), stones[0], cx + sgn * gap, y + 0.8, cz - 0.4);
+        b.add(new CylinderGeometry(0.5, 0.62, 5.6, 12), stones[sgn > 0 ? 2 : 1], cx + sgn * gap, y + 3.9, cz - 0.4);
+        b.add(new BoxGeometry(1.3, 0.4, 1.3), darkStone, cx + sgn * gap, y + 6.9, cz - 0.4);
+      }
+      b.add(new BoxGeometry(gap * 1.2, 0.55, 0.9), stones[1], cx - gap * 0.45, y + 7.35, cz - 0.4, 0, 0, 0.05);
+      stair(cx, cz + Math.min(r, 4) + 0.2, cz + 0.8, y, 0.5, 2 * gap - 1);
+      later.push(() => {
+        for (let k = 0; k < 4; k++) {
+          const geo = new DodecahedronGeometry(0.35 + rand() * 0.4, 0);
+          geo.scale(1, 1.4, 0.9);
+          b.add(geo, rockMat, cx + (rand() - 0.5) * gap, y + 2.2 + k * 1.1 + rand() * 0.4, cz - 0.4 + (rand() - 0.5) * 0.6, rand() * 6, rand(), rand());
+        }
+      });
+      fires.push([cx - gap - 1, cz + 1.4], [cx + gap + 1, cz + 1.4]);
+    }
+
     /** A ruined temple: stepped terrace, a colonnade round it (columns broken or fallen), a roofless cella, a statue, two braziers. */
-    function temple(cx: number, cz: number, r: number, fires: [number, number][]): void {
+    function temple(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
       const y = h(cx, cz);
       b.add(new BoxGeometry(2 * r + 0.6, 0.3, 2 * r + 0.6), darkStone, cx, y + 0.15, cz);
       b.add(new BoxGeometry(2 * r - 0.4, 0.3, 2 * r - 0.4), stones[0], cx, y + 0.45, cz);
@@ -418,6 +658,23 @@ export class Sanctuary {
         }
       }
     }
+    // --- the raised basins' water and lily pads
+    for (const [x, z, y, r] of rounds) {
+      water.add(new CircleGeometry(r, 28), waterMat, x, y, z, 0, -Math.PI / 2);
+      for (let n = 0; n < Math.round(r * r); n++) {
+        const [a, d] = [rand() * 6.28, rand() * (r - 0.4)];
+        b.add(new CircleGeometry(0.12 + rand() * 0.16, 10, 0.4, Math.PI * 2 - 0.4), pad, x + Math.cos(a) * d, y + 0.015, z + Math.sin(a) * d, rand() * 6.28, -Math.PI / 2);
+      }
+    }
+    for (const [x, z, w, d] of tanks) {
+      const y = h(x, z);
+      water.add(new PlaneGeometry(w - 0.3, d - 0.3), waterMat, x, y + 0.3, z, 0, -Math.PI / 2);
+      for (let n = 0; n < Math.round(w * d * 0.5); n++) {
+        const disc = new CircleGeometry(0.12 + rand() * 0.16, 10, 0.4, Math.PI * 2 - 0.4);
+        b.add(disc, pad, x + (rand() - 0.5) * (w - 0.8), y + 0.315, z + (rand() - 0.5) * (d - 0.8), rand() * 6.28, -Math.PI / 2);
+      }
+    }
+
     const waterGroup = water.into(new Group());
     this.root.add(waterGroup);
 
@@ -425,8 +682,8 @@ export class Sanctuary {
     const flame = new Batch();
     const pools = new Batch();
     const centre = [W / 2, H / 2];
-        for (const [x, z] of fires) {
-      const y = h(x, z);
+        for (const [x, z, on] of fires) {
+      const y = on ?? h(x, z);
       b.add(new BoxGeometry(0.42, 0.34, 0.42), darkStone, x, y + 0.17, z);
       b.add(new BoxGeometry(0.3, 0.12, 0.3), stones[0], x, y + 0.4, z);
       b.add(new CylinderGeometry(0.24, 0.13, 0.2, 10), bronze, x, y + 0.56, z);
