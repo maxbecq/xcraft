@@ -1,7 +1,8 @@
 /**
  * A Dieux building ordered (backlog 194): in place of the white frames, a circle of runes draws itself round on the
- * ground where it will rise, its runes lighting one after the other, while a column of light, gold at its foot and cyan
- * above, climbs out of it and fades; then the circle stays, faint and turning slowly, until the site starts. All drawn
+ * ground where it will rise, its runes lighting one after the other, while a column of light climbs out of it and
+ * fades; then the circle stays, faint and turning slowly, and fainter still under the site while it is built (the user,
+ * 06/12: all white, one ring fewer, no gap between the order and the building). All drawn
  * in two shaders, no texture: the circle on one quad, the column on one open cylinder, two draws for a second and a
  * half, then one. Low graphics (`poseLite`): the rings alone, no runes and no column.
  */
@@ -19,8 +20,8 @@ const PAD = 1.25;
 const PLANE = new PlaneGeometry(2 * PAD, 2 * PAD).rotateX(-Math.PI / 2);
 const TUBE = new CylinderGeometry(1, 1, 1, 28, 1, true).translate(0, 0.5, 0);
 
-const GOLD = 'vec3(1.0, 0.62, 0.16)';
-const CYAN = 'vec3(0.25, 0.82, 1.0)';
+/** All white (the user, 06/12): the rings, the runes and the column. */
+const WHITE = 'vec3(1.0)';
 
 const DISC_VERT = `varying vec2 vP;
 void main() {
@@ -46,11 +47,10 @@ void main() {
   float drawn = smoothstep(reveal, reveal - 0.04, turn) + step(1.0, reveal);
   float front = (1.0 - step(1.0, reveal)) * smoothstep(0.05, 0.0, abs(turn - reveal)) * smoothstep(0.55, 1.0, r) * smoothstep(1.06, 1.0, r);
   float rings = 0.75 * ring(r, 1.0, 0.028) + 0.5 * ring(r, 0.64, 0.016);
-  float inner = 0.7 * ring(r, 0.46, 0.014);
   // Light pooled inside, strongest as the column leaves.
   float bloom = exp(-uTime * 2.2) * smoothstep(0.0, 0.1, uTime);
   float fill = (0.04 + 0.22 * bloom) * smoothstep(0.64, 0.0, r);
-  vec3 col = ${GOLD} * (rings * drawn + front * 0.8) + ${CYAN} * (inner * drawn + fill);
+  vec3 col = ${WHITE} * (rings * drawn + front * 0.8 + fill);
 #ifndef LITE
   // The runes: one a cell in the band between the two outer rings, each a stem with branches chosen by its cell.
   float aa = a + uSpin;
@@ -69,7 +69,7 @@ void main() {
   // Each lights in its turn as the circle closes, flares, then glows on gently.
   float on = clamp((uTime - 0.2 - 0.35 * id / uCells) / 0.12, 0.0, 1.0);
   float lit = on * (0.55 + 1.2 * exp(-max(0.0, uTime - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uTime * 2.0 + id * 1.7));
-  col += ${GOLD} * 0.8 * rune * lit;
+  col += ${WHITE} * 0.8 * rune * lit;
 #endif
   // Additive: what it adds is its colour times uOpacity.
   if (max(col.r, max(col.g, col.b)) * uOpacity < 0.004) discard;
@@ -108,7 +108,7 @@ void main() {
   float fall = pow(1.0 - v, 1.2) * top * uOpacity;
   float a = (side * (0.06 + 1.1 * streak) + 1.6 * spark) * fall;
   if (a < 0.003) discard;
-  gl_FragColor = vec4(mix(mix(${GOLD}, ${CYAN}, smoothstep(0.05, 0.4, v)), ${CYAN}, 0.7 * spark), min(1.0, a));
+  gl_FragColor = vec4(${WHITE}, min(1.0, a));
 }`;
 
 const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -120,12 +120,9 @@ export class RuneCircle {
   private readonly radius: number;
   private readonly height: number;
 
-  constructor(
-    size: number,
-    /** The staying circle's light. */
-    private readonly stayAt: number,
-  ) {
-    this.radius = size * 0.62;
+  constructor(size: number) {
+    // A fixed margin past the footprint's half (the user, 06/12): clear of the Branche's socle as of the Asgaard's.
+    this.radius = size * 0.62 + 0.55;
     this.height = 1.6 + size * 0.75;
     const lite = poseLite.value;
     const blend = { transparent: true, depthWrite: false, blending: AdditiveBlending };
@@ -146,12 +143,12 @@ export class RuneCircle {
       TUBE,
       new ShaderMaterial({ ...blend, side: DoubleSide, vertexShader: TUBE_VERT, fragmentShader: TUBE_FRAG, uniforms: { uTime: { value: 0 }, uRise: { value: 0 }, uOpacity: { value: 0 } } }),
     );
-    this.column.scale.set(this.radius * 0.64, this.height, this.radius * 0.64);
+    this.column.scale.set(size * 0.4, this.height, size * 0.4);
     this.column.renderOrder = 3;
   }
 
-  /** `t` seconds since the order, `out` 1 while the site is still to come, down to 0 as it goes. */
-  step(t: number, out: number): void {
+  /** `t` seconds since the order, `stay` the circle's light once settled, `out` 1 while it stays, down to 0 as it goes. */
+  step(t: number, stay: number, out: number): void {
     const u = this.disc.material.uniforms;
     u.uTime.value = t;
     // Spins in fast and slows to a slow turn; opens from a little smaller.
@@ -159,7 +156,7 @@ export class RuneCircle {
     this.disc.scale.setScalar(this.radius * (0.86 + 0.14 * smooth(t / 0.5)));
     const peak = 0.85;
     const settle = smooth((t - 0.5) / (SETTLE_S - 0.5));
-    u.uOpacity.value = smooth(t / 0.2) * (peak + (this.stayAt - peak) * settle) * out;
+    u.uOpacity.value = smooth(t / 0.2) * (peak + (stay - peak) * settle) * out;
     if (!this.column) return;
     const c = this.column.material.uniforms;
     c.uTime.value = t;
