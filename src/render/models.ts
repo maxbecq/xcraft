@@ -479,7 +479,6 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const SHIELD_TONE = 0.55; // his shield's paint dimmed as his matte skin is (APOLLON_MATTE.tone), less: a bright gold (the main session, 05/12)
 const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -1656,20 +1655,211 @@ function apollonLook(scene: Object3D): void {
       return;
     }
     if (o.material.name === 'bouclier') {
-      // His sun shield, a rigid plate of its own in relief (the pick A3, 05/12), matte as his skin: its own flat paint
-      // (tools/meshy/apollonpack.py), no shading painted in, so the relief alone shades it.
+      // His sun shield, a rigid plate of its own in relief (the pick A3, 05/12): polished bronze (the user, 06/12: "doit
+      // être brillant (bronze), avec une animation"), the sky's reflections on it and a glint sweeping across it.
       const m = o.material as MeshStandardMaterial;
-      Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
-      m.color.setScalar(SHIELD_TONE);
+      Object.assign(m, { roughness: 0.22, metalness: 0.9, envMapIntensity: 3, side: DoubleSide });
+      m.color.setRGB(SHIELD_BRONZE[0], SHIELD_BRONZE[1], SHIELD_BRONZE[2]);
+      sweepGlint(m, o.geometry);
       godToon(m, true); // all gold: the toon's gold test reads a colour map it has not
       return;
     }
     if (o.material.name !== 'arc') return;
-    const m = o.material as MeshStandardMaterial;
-    Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
-    m.emissive.setRGB(0.95, 0.66, 0.2);
-    godToon(m, true);
+    leatherBow(o.material as MeshStandardMaterial, o.geometry);
   });
+  const head = scene.getObjectByName('Head');
+  if (head) {
+    scene.updateMatrixWorld(true);
+    head.add(apollonEyes(scene, head), apollonHair(scene, head));
+  }
+}
+
+const SHIELD_BRONZE = [0.85, 0.6, 0.4];
+/** The model's space (glTF, Y up, facing +Z) to `bone`'s. */
+const intoBone = (scene: Object3D, bone: Object3D, x: number, y: number, z: number) => bone.worldToLocal(scene.localToWorld(new Vector3(x, y, z)));
+/** A length in the model's space, in `bone`'s. */
+const toBone = (scene: Object3D, bone: Object3D) => scene.getWorldScale(new Vector3()).x / bone.getWorldScale(new Vector3()).x;
+const lockSway = { value: 0 };
+
+/**
+ * A glint of light sweeping across the shield every few seconds, along its face (the user, 06/12: "avec une animation").
+ */
+function sweepGlint(m: MeshStandardMaterial, geo: BufferGeometry): void {
+  geo.computeBoundingBox();
+  const box = geo.boundingBox!, mid = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.uniforms.veinTime = veinTime;
+    shader.uniforms.glintMid = { value: mid };
+    shader.uniforms.glintSize = { value: Math.max(size.x, size.y, size.z) };
+    shader.vertexShader = `varying vec3 vGlint;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vGlint = position;`);
+    shader.fragmentShader = `uniform float veinTime;\nuniform vec3 glintMid;\nuniform float glintSize;\nvarying vec3 vGlint;\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        vec3 q = (vGlint - glintMid) / glintSize; // about -0.5..0.5 across the plate
+        float across = q.x + q.y + q.z;           // a diagonal of the plate, whichever axis is its thickness
+        float at = mod(veinTime * 0.45, 2.4) - 1.2; // a pass every 5.3 s, off the plate between passes
+        float band = exp(-pow((across - at) / 0.06, 2.0));
+        totalEmissiveRadiance += vec3(1.0, 0.82, 0.5) * band * 1.4;
+      }`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${key()}glint`;
+}
+
+/**
+ * His bow in leather (the user, 06/12: "une texture plus intéressante pour son arc : cuir ?"): brown leather wound
+ * round its limbs, a darker grip wrapped tight in the middle, its tips in gold. Along the bow's length, in its own space.
+ */
+function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
+  geo.computeBoundingBox();
+  const box = geo.boundingBox!, mid = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
+  const axis = size.x >= size.y && size.x >= size.z ? new Vector3(1, 0, 0) : size.y >= size.z ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1);
+  const half = Math.max(size.x, size.y, size.z) / 2;
+  Object.assign(m, { map: null, envMapIntensity: 1.2, roughness: 0.62, metalness: 0, emissiveIntensity: 1 });
+  m.color.setRGB(1, 1, 1);
+  m.emissive.setRGB(0, 0, 0);
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.bowMid = { value: mid };
+    shader.uniforms.bowAxis = { value: axis };
+    shader.uniforms.bowHalf = { value: half };
+    shader.vertexShader = `varying vec3 vBow;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vBow = position;`);
+    shader.fragmentShader = `uniform vec3 bowMid;\nuniform vec3 bowAxis;\nuniform float bowHalf;\nvarying vec3 vBow;\n${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 bq = vBow - bowMid;
+      float bt = dot(bq, bowAxis) / bowHalf; // -1..1 tip to tip
+      float side = length(bq - bowAxis * dot(bq, bowAxis)) / bowHalf;
+      float grain = fract(sin(dot(floor(vBow * 900.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      // the leather strip wound round the limbs: a slanted seam every few cm
+      float wind = smoothstep(0.0, 0.12, abs(fract(bt * 34.0 + side * 6.0) - 0.5) - 0.32);
+      vec3 leather = mix(vec3(0.30, 0.16, 0.07), vec3(0.42, 0.24, 0.11), grain * 0.5) * (1.0 - 0.35 * wind);
+      // the grip, tighter and darker
+      float grip = 1.0 - smoothstep(0.1, 0.13, abs(bt));
+      float gripWind = smoothstep(0.0, 0.08, abs(fract(bt * 90.0) - 0.5) - 0.38);
+      leather = mix(leather, vec3(0.18, 0.09, 0.04) * (1.0 - 0.4 * gripWind) * (0.9 + 0.2 * grain), grip);
+      // gold at both tips and a ring at each end of the grip
+      float gold = smoothstep(0.84, 0.86, abs(bt)) + smoothstep(0.012, 0.0, abs(abs(bt) - 0.14));
+      gold = clamp(gold, 0.0, 1.0);
+      diffuseColor.rgb = mix(leather, vec3(1.0, 0.72, 0.25), gold);
+      float bowGold = gold;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vec3(0.95, 0.66, 0.2) * 0.35 * bowGold;`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, 0.28, bowGold);`);
+  };
+  m.customProgramCacheKey = () => 'apollonbow';
+}
+
+/** His eyes (tools/meshy/apollontex: found on the front render at rest), in the model's space. */
+const APOLLON_EYES: [number, number, number][] = [[0.022, 1.734, 0.112], [0.092, 1.734, 0.112]];
+let eyeGlow: SpriteMaterial | undefined;
+/**
+ * A cyan light in his eyes (the user, 06/12: "lueur cyan dans le regard (effet halo en jeu)"): a small soft glow on
+ * each eye, past white so the bloom rings it with a halo. Follows the head.
+ */
+function apollonEyes(scene: Object3D, head: Object3D): Object3D {
+  if (!eyeGlow) {
+    const S = 64, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d')!;
+    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.18, 'rgba(255,255,255,0.9)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.25)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+    eyeGlow = new SpriteMaterial({ map: new CanvasTexture(cv), color: new Color(0.45, 2.2, 2.6), blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+  }
+  const eyes = new Group();
+  eyes.name = 'fx_yeux';
+  for (const [x, y, z] of APOLLON_EYES) {
+    const s = new Sprite(eyeGlow);
+    s.position.copy(intoBone(scene, head, x, y, z));
+    s.scale.setScalar(0.07 * toBone(scene, head));
+    s.renderOrder = 2;
+    eyes.add(s);
+  }
+  return eyes;
+}
+
+/**
+ * His hair's locks (tools/meshy/apollontex/hairpts.py, in the model's space): where the hair is, from his paint at rest,
+ * in 16 clumps: middle, the way out of the head there, the clump's size.
+ */
+const APOLLON_LOCKS: number[][] = [
+  [0.164, 1.74, -0.096, 0.69, 0.14, -0.71, 0.028], [-0.042, 1.807, 0.02, -0.63, 0.0, 0.78, 0.031], [-0.007, 1.848, 0.037, -0.22, 0.96, 0.14, 0.026],
+  [-0.043, 1.738, -0.104, -0.41, 0.14, -0.9, 0.027], [0.142, 1.683, -0.046, 0.72, -0.67, 0.19, 0.04], [0.181, 1.778, -0.053, 1.0, 0.04, -0.05, 0.029],
+  [0.082, 1.839, -0.088, 0.14, 0.58, -0.8, 0.046], [0.124, 1.847, 0.04, 0.33, 0.72, 0.61, 0.029], [-0.048, 1.822, -0.029, -0.46, 0.83, -0.3, 0.031],
+  [0.023, 1.734, -0.138, -0.31, 0.58, -0.75, 0.032], [-0.025, 1.678, -0.053, -0.78, -0.61, 0.11, 0.036], [0.062, 1.658, -0.103, 0.02, -0.81, -0.59, 0.042],
+  [0.037, 1.845, 0.083, 0.11, 0.48, 0.87, 0.042], [0.098, 1.728, -0.133, 0.23, -0.13, -0.97, 0.033], [-0.063, 1.77, -0.054, -0.98, -0.2, 0, 0.03],
+  [0.166, 1.816, 0, 0.91, 0.25, 0.32, 0.03],
+];
+let lockMaterial: MeshStandardMaterial | undefined;
+/**
+ * His hair in locks painted on cards, the Yggdrasill's way (render/leaves.ts; the user, 06/12: "rechercher le réalisme de
+ * la chevelure : technique de l'yggdrasil ?"): per clump a card lying on the head and one falling from it, painted
+ * with curls of fine strands (public/textures/apollon-meches.png, alpha-tested), stirring a little. Follows the head.
+ */
+function apollonHair(scene: Object3D, head: Object3D): Mesh {
+  if (!lockMaterial) {
+    const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/apollon-meches.png`);
+    map.colorSpace = SRGBColorSpace;
+    map.anisotropy = 4;
+    lockMaterial = new MeshStandardMaterial({ map, alphaTest: 0.4, side: DoubleSide, roughness: 0.55, metalness: 0, envMapIntensity: 0.6 });
+    lockMaterial.color.setScalar(0.62);
+    lockMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.veinTime = veinTime;
+      shader.uniforms.lockSway = lockSway;
+      shader.vertexShader = `uniform float veinTime;\nuniform float lockSway;\nattribute float aPhase;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        transformed += vec3(sin(veinTime * 1.7 + aPhase), 0.0, cos(veinTime * 1.3 + aPhase * 1.6)) * lockSway * (1.0 - uv.y);`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        normal *= faceDirection;`);
+    };
+    lockMaterial.customProgramCacheKey = () => 'apollonlocks';
+  }
+  lockSway.value = 0.004 * toBone(scene, head);
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], phase: number[] = [], idx: number[] = [];
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const up = new Vector3(0, 1, 0);
+  for (const [x, y, z, nx, ny, nz, r] of APOLLON_LOCKS) {
+    const out = new Vector3(nx, ny, nz).normalize();
+    const c = new Vector3(x, y, z).addScaledVector(out, 0.012);
+    const side = new Vector3().crossVectors(up, out);
+    if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+    side.normalize();
+    const down = new Vector3().crossVectors(out, side).normalize(); // along the head, toward the neck
+    if (down.y > 0) down.negate();
+    const ph = rnd() * 6.28, w = r * 2.6;
+    const quad = (u: Vector3, v: Vector3, at: Vector3) => {
+      const cell = Math.floor(rnd() * 4), u0 = (cell % 2) * 0.5, v0 = Math.floor(cell / 2) * 0.5;
+      const base = pos.length / 3;
+      for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) {
+        const q = intoBone(scene, head, ...(at.clone().addScaledVector(u, a).addScaledVector(v, b).toArray() as [number, number, number]));
+        const n = intoBone(scene, head, ...(at.clone().add(out).toArray() as [number, number, number])).sub(intoBone(scene, head, at.x, at.y, at.z)).normalize();
+        pos.push(q.x, q.y, q.z);
+        nor.push(n.x, n.y, n.z);
+        uv.push(u0 + (a + 1) * 0.25, v0 + (b + 1) * 0.25); // v up: the lock's root at the top of its cell
+        phase.push(ph);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    const turn = rnd() * Math.PI;
+    const s1 = side.clone().applyAxisAngle(out, turn), d1 = down.clone().applyAxisAngle(out, turn);
+    quad(s1.multiplyScalar(w), d1.multiplyScalar(w), c); // lying on the head
+    quad(side.clone().multiplyScalar(w * 0.8), down.clone().multiplyScalar(-w), c.clone().addScaledVector(down, w * 0.7).addScaledVector(out, 0.01)); // falling from it
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 1));
+  g.setIndex(idx);
+  g.computeBoundingSphere();
+  const mesh = new Mesh(g, lockMaterial);
+  mesh.name = 'fx_meches';
+  mesh.castShadow = true;
+  return mesh;
 }
 
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
