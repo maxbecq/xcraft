@@ -1,4 +1,4 @@
-/** The waiting room of a group game online (2 to 4 seats, humans and AIs): docs/reseau-multi.md. */
+/** The waiting room of a group game online (2 to 6 seats, humans and AIs): docs/reseau-multi.md. */
 import { type Faction, FACTIONS } from '../data';
 import { DEFAULT_MAP, isImported, MAPS, mapFile } from '../maps';
 import { mapCards, wireMaps } from '../mappicker';
@@ -29,6 +29,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
       { control: 'net', faction: 'isdaris', team: 1 },
       { control: 'net', faction: 'z', team: 2 },
       { control: 'none', faction: 'dieux', team: 3 },
+      { control: 'none', faction: 'humains', team: 4 },
+      { control: 'none', faction: 'isdaris', team: 5 },
     ],
     map: start.id,
   };
