@@ -18,6 +18,7 @@ import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
 import { findRig, stepRig, type Rig } from './godrig';
+import { liftCape } from './cape';
 import { Serpent, type SerpentState } from './serpent';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
@@ -2107,6 +2108,7 @@ export class EntityRenderer {
       this.pose(v, dt);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
+      if (e.type === 'apollon') liftCape(v.model, dt);
       return;
     }
     const speed = (e.def as UnitDef).speed;

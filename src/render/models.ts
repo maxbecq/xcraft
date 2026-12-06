@@ -17,6 +17,7 @@ import { graffiti, rimLight, weather } from './weathering';
 import { isLite } from './textures';
 import { LIFE_GLSL } from './life';
 import { procRig, RIGS } from './godrig';
+import { rigCape } from './cape';
 
 /** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
 export { TEAM_COLORS };
@@ -1646,6 +1647,7 @@ function apollonLook(scene: Object3D): void {
     if (o instanceof SkinnedMesh && o.geometry.getAttribute('color')) {
       // His paint twice (tools/meshy/apollonpack.py): its 1024 texture on high, one colour a vert on low (the Fontaine
       // du Nil's way), with no texture to read.
+      rigCape(o); // by his paint's colours, before the high tier drops them
       const m = o.material as MeshStandardMaterial;
       if (isLite()) Object.assign(m, { map: null, vertexColors: true, userData: { ...m.userData, lowPaint: true } });
       else {
