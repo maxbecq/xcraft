@@ -123,34 +123,6 @@ function plateHeight(u: number, v: number): number {
   return seam + rivet + tread + fbm(u, v, 4, 6, 11) * 0.25 - fbm(u, v, 2, 40, 37) * 0.08;
 }
 
-/**
- * Worn flagstones (the sanctuary): courses of slabs of uneven length, sunk joints, each slab its own shade and tilt,
- * cracks across some, chipped corners. `cell` gives a point's slab: its course, its index in it, its fraction across.
- */
-const PAVE_ROWS = 5;
-function paveCell(u: number, v: number): { id: number; fx: number; fy: number; len: number } {
-  const row = Math.floor(v * PAVE_ROWS) % PAVE_ROWS;
-  const k = 3 + Math.floor(hash(row, 0, 5) * 3);
-  const s = (u + hash(row, 1, 5)) * k;
-  const col = Math.floor(s) % k;
-  return { id: row * 16 + col, fx: s - Math.floor(s), fy: v * PAVE_ROWS - Math.floor(v * PAVE_ROWS), len: PAVE_ROWS / k };
-}
-function paveHeight(u: number, v: number): number {
-  const { id, fx, fy, len } = paveCell(u, v);
-  // Joint width in the slab's own units (it is `len` courses long).
-  const edge = Math.min(Math.min(fx, 1 - fx) * len, Math.min(fy, 1 - fy));
-  // Sober, as the chosen targets: big plain slabs, fine joints, a rare chipped corner or crack.
-  const chip = hash(id, 2, 7) < 0.06 && Math.hypot(fx < 0.5 ? fx * len : (1 - fx) * len, fy < 0.5 ? fy : 1 - fy) < 0.14 ? -0.3 : 0;
-  const joint = edge < 0.028 ? -0.5 + edge * 8 : 0;
-  const tilt = (hash(id, 3, 7) - 0.5) * 0.12 * (fx - 0.5) + (hash(id, 4, 7) - 0.5) * 0.12 * (fy - 0.5);
-  const crack = hash(id, 5, 7) < 0.06 ? -0.25 * (1 - Math.min(1, Math.abs(fbm(u, v, 3, 8, 23 + (id % 5)) - 0.5) * 50)) : 0;
-  return 0.2 + tilt + joint + chip + crack + fbm(u, v, 4, 16, 11) * 0.04;
-}
-function paveShade(h: number, u: number, v: number): number {
-  const { id } = paveCell(u, v);
-  return 0.64 + (hash(id, 6, 7) - 0.5) * 0.1 + h * 0.55 + (fbm(u, v, 3, 12, 41) - 0.5) * 0.05;
-}
-
 /** Dressed masonry for the sanctuary's walls: courses of blocks, sunk joints, some blocks gone or shifted. u along, v up. */
 function masonryHeight(u: number, v: number): number {
   const rows = 8;
@@ -175,7 +147,6 @@ function masonryShade(h: number, u: number, v: number): number {
 }
 
 export function groundTextures(style?: string): [Texture, Texture] {
-  if (style === 'paving') return bake(512, paveHeight, paveShade, 7);
   if (style === 'city') return bake(512, plateHeight, (h, u, v) => 0.7 + h * 0.35 + (fbm(u, v, 3, 5, 41) - 0.5) * 0.35, 5);
   const height = (u: number, v: number) => {
     const base = fbm(u, v, 5, 4, 11);
@@ -198,9 +169,9 @@ export function picture(name: string, colour: boolean, repeat = 1, ext = 'jpg'):
   return t;
 }
 
-/** Ground pictures of a planet (tools/biomes/textures.sh): colour and normal map, one picture over 8 tiles. */
-export function groundImages(name: string): [Texture, Texture] {
-  return [picture(`${name}-sol`, true, 0.62), picture(`${name}-sol-n`, false, 0.62)];
+/** Ground pictures of a planet (tools/biomes/textures.sh): colour and normal map, one picture over 8 tiles by default. */
+export function groundImages(name: string, repeat = 0.62): [Texture, Texture] {
+  return [picture(`${name}-sol`, true, repeat), picture(`${name}-sol-n`, false, repeat)];
 }
 
 /** Molten lava under a crust: dark plates, bright seams between them, brighter where the crust thins. */

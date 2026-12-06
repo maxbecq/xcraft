@@ -83,7 +83,7 @@ const pictures = new Map<string, Texture[]>();
 function terrainPictures(): Texture[] {
   const key = `${B.id}:${B.style ?? ''}:${B.ground ?? ''}`;
   let p = pictures.get(key);
-  if (!p) pictures.set(key, (p = [...(B.ground ? groundImages(B.ground) : groundTextures(B.sanctuary ? 'paving' : B.style)), ...rockTextures(B.style), ...(B.veins ? [crackMask(B.style)] : [])]));
+  if (!p) pictures.set(key, (p = [...(B.ground ? groundImages(B.ground) : B.sanctuary ? groundImages('sanctuaire', 0.4) : groundTextures(B.style)), ...rockTextures(B.style), ...(B.veins ? [crackMask(B.style)] : [])]));
   return p;
 }
 

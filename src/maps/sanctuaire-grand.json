@@ -40,6 +40,16 @@
    ],
    "half": 7,
    "cut": 3,
+   "level": 1
+  },
+  {
+   "shape": "octagon",
+   "at": [
+    72,
+    72
+   ],
+   "half": 3,
+   "cut": 1,
    "level": 2
   },
   {
@@ -50,7 +60,7 @@
    ],
    "up": "S",
    "width": 5,
-   "level": 1
+   "level": 0
   },
   {
    "shape": "ramp",

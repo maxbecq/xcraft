@@ -35,6 +35,15 @@ describe('map files', () => {
     expect([fingerprint(2, false), fingerprint(4, false), fingerprint(2, true)]).toEqual([2462163747, 3023734073, 2017821987]);
   });
 
+  it('Le Grand Sanctuaire (2 contre 2): its centre plateau is reached on foot by its four ramps, round the ruined shrine on its island', () => {
+    const w = createMatch(Array(4).fill('humains'), undefined, 'sanctuaire-grand');
+    const hq = [...w.entities.values()].find((e) => e.type === 'conseil')!;
+    const from = reach(w, hq.tx + 2, hq.ty + 5);
+    expect(w.map.level[66 * w.map.width + 72]).toBe(1);
+    expect(from[66 * w.map.width + 72]).toBe(1);
+    expect(from[72 * w.map.width + 72]).toBe(0);
+  });
+
   for (const def of Object.values(MAPS)) {
     for (const players of def.players) {
       describe(`${def.id}, ${players} players`, () => {
