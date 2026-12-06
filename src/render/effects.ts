@@ -896,6 +896,22 @@ export class Effects {
         this.later.push({ t: T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
         return true;
       }
+      case 'explosioncuve': {
+        // Explosion suicidaire: the Réservoir bursts. Fire at its heart, its staves, hoops and glass thrown far, what it
+        // held rolling out over the whole zone in a ring of mixed vapours, green and pink, black smoke over it, a
+        // great scorched stain left.
+        const R = BALANCE.abilities.explosioncuve.radius ?? 6;
+        this.explosion(p, 3);
+        this.grains(p.clone().setY(p.y + 0.6), 0x6a5a48, 34, R * 1.1, 6, 0.16, 0.35, 2.2); // staves
+        this.grains(p.clone().setY(p.y + 0.6), 0x5a5a60, 18, R * 1.2, 7, 0.12, 0.3, 2.2); // iron
+        this.grains(p.clone().setY(p.y + 0.8), 0xdff2ea, 22, R, 5, 0.07, 0.25, 1.6); // glass
+        this.grains(p.clone().setY(p.y + 0.5), 0x9be03a, 30, R * 0.9, 4, 0.09, 0.5, 1.4);
+        this.vapour(p, 0x9ab83a, 60, R, 2.2, 2);
+        this.vapour(p, 0xe890c8, 40, R * 0.9, 2.6, 2, 0.1, 0.55);
+        for (let i = 0; i < 16; i++) this.spawn(this.tex.smoke, 0x2e2a26, p.clone().add(rnd(0.8)).setY(p.y + 0.5), new Vector3((Math.random() - 0.5) * 0.6, 1.6 + Math.random() * 1.6, (Math.random() - 0.5) * 0.6), 2.4 + Math.random(), 1, 2.8, 0.75, 0, false);
+        this.decal(p.clone().setY(p.y - 0.07), 3.2, 0x1a1810, 30);
+        return true;
+      }
       case 'explosiftoxique': {
         // Explosif toxique: the Alchimiste throws a flask; it breaks, and a sickly yellow-green vapour wells out of it
         // along the ground over the whole zone (its fog while it lasts: Effects.lasting), a stain left where it broke.
