@@ -818,9 +818,10 @@ export class Effects {
         this.explosion(p, 0.7);
         this.cloud(p, 0xff7a2a, 16, 0.8, 0.8, 1, 0.5);
         break;
+      case 'camouflagewalkyrie': // nothing but her going see-through (the user 06/12: as in other RTS)
+        break;
       case 'manteau':
       case 'camouflage':
-      case 'camouflagewalkyrie':
       case 'dephasage':
       case 'portedephasage':
       case 'enfouissement':
@@ -1301,7 +1302,10 @@ export class Effects {
       // leaning disc of mist round the body, white arcs turning on it without end, bright heads and thinning tails.
       if (e.charm > 0) this.groundFx.put(e, 'vortex', foot.clone().setY(foot.y + tall * 0.45), r * 2 + 1.5, 0xe0a8ff, 0, Math.min(1, e.charm / TICK_RATE), 0.3);
       // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.
-      if (e.camo > 0 && e.type !== 'belluaire' && chance(6)) this.spawn(this.tex.smoke, 0xf4f8ff, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.5, 0.15), new Vector3(0.1, 0.1, 0), 1.6, 0.3, 0.6, 0.55, 0, false);
+      // (Not the Walkyrie's own Camouflage, the user 06/12: « je ne vois rien. Il faut juste reprendre le sort
+      // d'invisibilité des autres RTS : elle devient translucide pour son joueur et ses alliés, invisible pour les
+      // ennemis » — which seeThrough and the sim's detection already give her.)
+      if (e.camo > 0 && e.type !== 'belluaire' && e.type !== 'walkyrie' && chance(6)) this.spawn(this.tex.smoke, 0xf4f8ff, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.5, 0.15), new Vector3(0.1, 0.1, 0), 1.6, 0.3, 0.6, 0.55, 0, false);
       // Forme de statue: stone dust falling off the petrified Sphinx.
       if (e.statue > 0 && chance(10)) this.spawn(this.tex.smoke, 0x8a8478, onBody(Math.random() * 6.28, 0.7, -0.05), new Vector3(0, 0, 0), 1, 0.2, 0.35, 0.8, 3, false);
       if (e.pace > 0 && e.paceMove < 100) {
