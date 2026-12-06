@@ -763,7 +763,7 @@ export class Effects {
     this.pools.count = this.poolN;
     this.pools.instanceMatrix.needsUpdate = true;
     if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
-    for (const r of this.fireRains.values()) this.fireRain(r, world.tick + alpha, t, dt);
+    for (const r of this.fireRains.values()) this.fireRain(r, world.tick + alpha);
     this.zSpells(world, sees, alpha, dt);
     this.isSpells(world, sees, alpha, dt);
     this.godSpells(world, sees, alpha, dt);
@@ -1192,27 +1192,14 @@ export class Effects {
         continue;
       }
       this.fireRains.set(r, { x: r.x, y: r.y, R: r.r / FP, next: r.next, sent: -1 });
-      if (r.next - world.tick < ticks(2)) continue; // seen only now, mid-rain
-      // Cast: embers rising over the zone (no ring of fire at its edge: the user 06/12).
-      const p = this.at(r.x, r.y, 0.1);
-      this.cloud(p, 0xff8a30, 26, r.r / FP, 1.2, 1.4, 0.3);
     }
   }
 
-  /** A Pluie de feu, each frame: its zone marked by embers at the edge and glowing inside, and its meteors sent so
-   * that they land on each wave's tick (the user, 06/12: an effect after the VFX, there was none). */
-  private fireRain(r: { x: number; y: number; R: number; next: number; sent: number }, now: number, t: number, dt: number): void {
+  /** A Pluie de feu, each frame: its meteors sent so that they land on each wave's tick (the user, 06/12: an effect
+   * after the VFX, there was none; then « ne garder que les météorites »: no ring, glow nor embers over the zone). */
+  private fireRain(r: { x: number; y: number; R: number; next: number; sent: number }, now: number): void {
     const p = this.at(r.x, r.y, 0.08);
-    const R = r.R; // no ring of embers at its edge (the user 06/12: « on enlève le cercle »)
-    // The ground smouldering under it: a few low red glows breathing, fixed spots (by their index).
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2.39, d = R * (0.25 + 0.55 * ((i * 0.618) % 1));
-      this.hold(this.tex.glow, 0xff4a10, p.clone().add(new Vector3(Math.cos(a) * d, 0.05, Math.sin(a) * d)), R * 0.45, 0.22 + 0.1 * Math.sin(t * 2.3 + i), dt, true);
-    }
-    if (Math.random() < dt * 10 * R * this.density) {
-      const a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * R;
-      this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xff7a20 : 0xffc060, p.clone().add(new Vector3(Math.cos(a) * d, 0, Math.sin(a) * d)), new Vector3(0, 0.6 + Math.random() * 0.6, 0), 1.2, 0.1, 0.03, 0.9, 0, true);
-    }
+    const R = r.R;
     const left = (r.next - now) * this.tickLen;
     if (left > METEOR_S || r.sent === r.next) return;
     r.sent = r.next;
