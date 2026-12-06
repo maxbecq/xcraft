@@ -18,6 +18,8 @@ const CAPE = {
   half: 0.1, // the left bone's share hands over to the right's across this width
   reach: 0.1, // the cloth within this of a leg's line, either side, is what that leg meets
   gain: 1.25, // lifted a little more than the leg needs: cloth pushed, not grazed
+  stand: 1.15, // standing, a leg held back: draped over it, with room for his breathing
+  share: 0.7, // standing, how much of one half's lift the other takes
   leg: 0.09, // a leg's radius round its joints, the heel behind the ankle
   max: 1.1,
   rise: 30, // per second: up at once, a heel does not wait
@@ -88,9 +90,9 @@ const parts = new WeakMap<Object3D, { hips: Object3D; sides: { bone: Object3D; l
 const q = new Vector3(), q2 = new Vector3();
 
 /**
- * Each frame, his clip's pose set: each side of the cape turned back as far as its leg needs, while he walks. Standing
- * (idle, his shot), it settles back to its hang: his rest pose has a leg back, and the cape stood out like a bell
- * round it with shards of its lining at the hem (stills, 06/12).
+ * Each frame, his clip's pose set: each side of the cape turned back as far as its leg needs. Standing (idle, his
+ * shot), his rest pose holds a leg back and its calf came through the hem like a notch cut in the cloth (the user,
+ * 06/12: "Oui, on ferme"): there the cape drapes over his shin down to the hem, both halves together.
  */
 export function liftCape(model: Object3D, dt: number, walking: boolean): void {
   let p = parts.get(model);
@@ -101,7 +103,7 @@ export function liftCape(model: Object3D, dt: number, walking: boolean): void {
   }
   if (!p) return;
   p.hips.updateWorldMatrix(true, true);
-  p.sides.forEach((s, side) => {
+  const wants = p.sides.map((s, side) => {
     let want = 0;
     const need = (v: Vector3): void => {
       p!.hips.worldToLocal(v).sub(s.bone.position);
@@ -111,8 +113,15 @@ export function liftCape(model: Object3D, dt: number, walking: boolean): void {
     if (walking) {
       for (const b of s.leg) need(b.getWorldPosition(q));
       need(s.leg[0].getWorldPosition(q).lerp(s.leg[1].getWorldPosition(q2), 0.5)); // mid shin
+      return want * CAPE.gain;
     }
-    want = Math.min(want * CAPE.gain, CAPE.max);
+    // Standing: his shin down to the hem, not the heel below it.
+    for (const t of [0, 0.25, 0.5, 0.75, 0.9]) need(s.leg[0].getWorldPosition(q).lerp(s.leg[1].getWorldPosition(q2), t));
+    return want * CAPE.stand;
+  });
+  p.sides.forEach((s, side) => {
+    // Standing, the other half follows most of the way: one drape over the leg held back, not a fold down the middle.
+    const want = Math.min(walking ? wants[side] : Math.max(wants[side], wants[1 - side] * CAPE.share), CAPE.max);
     s.lift += (want - s.lift) * Math.min(1, dt * (want > s.lift ? CAPE.rise : CAPE.fall));
     s.bone.quaternion.setFromAxisAngle(frame.axis, s.lift);
   });
