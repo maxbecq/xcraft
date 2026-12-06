@@ -873,6 +873,29 @@ export class Effects {
         });
         return true;
       }
+      case 'acidedissolvant': {
+        // Acide dissolvant: a jet of acid pumped from the Réservoir onto the building, drop after drop on an arc for a
+        // second; where it lands it splashes, pale fumes rise off what it eats, and a burnt stain is left.
+        const cuve = this.casterOf(world, 'cuve', c.x, c.y);
+        const from = cuve ? this.at(cuve.x, cuve.y, 1.15) : p.clone().setY(p.y + 1);
+        const to = p.clone().setY(p.y + 0.5);
+        const g = 14;
+        const T = 0.35 + from.distanceTo(to) * 0.05;
+        for (let i = 0; i < 34; i++) {
+          this.later.push({
+            t: i * 0.03,
+            fn: () => {
+              const aim = to.clone().add(rnd(0.5));
+              const vel = aim.clone().sub(from).divideScalar(T);
+              vel.y += 0.5 * g * T;
+              this.chips.spawn(from.clone().add(rnd(0.06)), vel, T / 0.78, 0.07 + Math.random() * 0.05, i % 3 ? 0x9be03a : 0xc8f060, g, 0.7, aim.y - 0.4);
+            },
+          });
+          if (i % 4 === 0) this.later.push({ t: T + i * 0.03, fn: () => (this.grains(to, 0x9be03a, 4, 1.6, 1.8, 0.06, 0.5, 0.8), this.vapour(to, 0xdce8c0, 5, 1.3, 2.2, 0.9, 0.9, 0.5)) });
+        }
+        this.later.push({ t: T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
+        return true;
+      }
       case 'explosiftoxique': {
         // Explosif toxique: the Alchimiste throws a flask; it breaks, and a sickly yellow-green vapour wells out of it
         // along the ground over the whole zone (its fog while it lasts: Effects.lasting), a stain left where it broke.
