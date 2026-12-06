@@ -128,7 +128,8 @@ describe('règles de carte : partie (createMatch)', () => {
 
   it('sans règles, une carte du jeu reste la même partie', () => {
     for (const def of Object.values(MAPS)) {
-      expect(def.seats).toBeUndefined();
+      // a seat may only fix its team (Le Grand Sanctuaire, 2 contre 2), never a rule
+      for (const seat of def.seats ?? []) expect(Object.keys(seat).filter((k) => k !== 'team'), def.id).toEqual([]);
       expect(def.units).toBeUndefined();
       const w = createMatch(['humains', 'z'], undefined, def.id, def.biome);
       expect(w.players.every((p) => p.forbid === undefined)).toBe(true);
