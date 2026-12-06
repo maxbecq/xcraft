@@ -22,6 +22,8 @@ import sys, math, bpy, bmesh, numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
 args = sys.argv[sys.argv.index("--") + 1:]
+METAL = next((a.split("=", 1)[1] for a in args if a.startswith("--metal=")), None)  # a steel finish (METALS), or the old flat gold
+args = [a for a in args if not a.startswith("--metal=")]
 src, dst = args[:2]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -345,6 +347,114 @@ for sd in (-1, 1):
 bmesh.ops.recalc_face_normals(hb, faces=hb.faces[:])
 hb.faces.index_update()
 
+# --- a steel finish for the helmet (06/12, the user: a metal, from two references of worn polished steel) ---
+# The helmet's shell (not its black visor) is unwrapped into an unused square of the body's texture atlas, found by
+# rasterising every UV island of the model (thor-e2b's atlas, 4096: free between u 0.9375-0.996, v 0.133-0.191), and a
+# procedural steel baked there: its colour into the atlas, its roughness and metalness into a small metallicRoughness
+# map shared by the whole model (the body elsewhere as before, rough 0.8, not metal). The edges catch the light
+# (a Bevel-node mask on the flat facets), scratches, and grime in the hollows.
+RECT = (0.9385, 0.1340, 0.9950, 0.1905)
+METALS = {  # linear base colour, roughness, edge lightening, scratches, grime, rust, brushed streaks
+    "poli": dict(base=(0.74, 0.76, 0.80), rough=0.14, edge=0.25, scratch=0.25, grime=0.25, rust=0.0, brush=0.05),
+    "use": dict(base=(0.42, 0.43, 0.45), rough=0.42, edge=0.55, scratch=0.6, grime=0.85, rust=0.7, brush=0.15),
+    "bleute": dict(base=(0.20, 0.235, 0.29), rough=0.28, edge=0.7, scratch=0.45, grime=0.5, rust=0.2, brush=0.08),
+}
+def steel_finish(ob, black_idx, name):
+    P = METALS[name]
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 16; sc.cycles.device = 'CPU'
+    body_img = me.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image
+    W, H = body_img.size
+    # the shell's own UVs, packed into RECT (the visor keeps its black texel)
+    bpy.context.view_layer.objects.active = ob; ob.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT')
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for p in ob.data.polygons: p.select = p.index not in black_idx
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.uv.smart_project(angle_limit=math.radians(40), island_margin=0.02, scale_to_bounds=True)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    uvl = ob.data.uv_layers["UVMap"]
+    for p in ob.data.polygons:
+        if p.index in black_idx: continue
+        for li in p.loop_indices:
+            u, v = uvl.data[li].uv
+            uvl.data[li].uv = (RECT[0] + u * (RECT[2] - RECT[0]), RECT[1] + v * (RECT[3] - RECT[1]))
+    # the steel, as a node tree whose emission is baked (its colour, then roughness and metalness)
+    m = bpy.data.materials.new("acier"); m.use_nodes = True; nt = m.node_tree; N, L = nt.nodes, nt.links
+    for n in list(N): N.remove(n)
+    out = N.new("ShaderNodeOutputMaterial"); em = N.new("ShaderNodeEmission"); L.new(em.outputs[0], out.inputs[0])
+    tc = N.new("ShaderNodeTexCoord")
+    def node(t, **kw):
+        n = N.new(t)
+        for k, v in kw.items():
+            if k in n.inputs: n.inputs[k].default_value = v
+            else: setattr(n, k, v)
+        return n
+    def math_(op, a, b=None, clamp=True):
+        n = node("ShaderNodeMath", operation=op); n.use_clamp = clamp
+        for i, x in enumerate((a, b)):
+            if x is None: continue
+            if isinstance(x, (int, float)): n.inputs[i].default_value = x
+            else: L.new(x, n.inputs[i])
+        return n.outputs[0]
+    # edges: where the bevelled normal leaves the facet's own
+    bev = node("ShaderNodeBevel", samples=8); bev.inputs["Radius"].default_value = 0.008
+    geo = node("ShaderNodeNewGeometry")
+    dot = node("ShaderNodeVectorMath", operation='DOT_PRODUCT'); L.new(bev.outputs[0], dot.inputs[0]); L.new(geo.outputs["Normal"], dot.inputs[1])
+    edge = math_('MULTIPLY', math_('SUBTRACT', 0.985, dot.outputs["Value"]), 12.0)
+    # scratches: thin streaks of a stretched noise, cut by a threshold
+    sv = node("ShaderNodeMapping"); sv.inputs["Scale"].default_value = (90, 6, 6); L.new(tc.outputs["Object"], sv.inputs[0])
+    sn = node("ShaderNodeTexNoise"); sn.inputs["Scale"].default_value = 3.0; sn.inputs["Detail"].default_value = 4; L.new(sv.outputs[0], sn.inputs[0])
+    scr = math_('MULTIPLY', math_('SUBTRACT', sn.outputs[0], 0.62), 6.0)
+    # brushed streaks and broad grime/rust patches
+    bn = node("ShaderNodeTexNoise"); bn.inputs["Scale"].default_value = 60.0; L.new(sv.outputs[0], bn.inputs[0])
+    gn = node("ShaderNodeTexNoise"); gn.inputs["Scale"].default_value = 9.0; gn.inputs["Detail"].default_value = 6; L.new(tc.outputs["Object"], gn.inputs[0])
+    ao = node("ShaderNodeAmbientOcclusion", samples=16); ao.inputs["Distance"].default_value = 0.05
+    grime = math_('MULTIPLY', math_('MULTIPLY', math_('SUBTRACT', 1.0, ao.outputs["AO"]), 2.0), math_('ADD', gn.outputs[0], 0.3))
+    rn = node("ShaderNodeTexNoise"); rn.inputs["Scale"].default_value = 12.0; rn.inputs["Detail"].default_value = 8; L.new(tc.outputs["Object"], rn.inputs[0])
+    rust = math_('MULTIPLY', math_('MULTIPLY', math_('SUBTRACT', rn.outputs[0], 0.54), 6.0), P["rust"])
+    # colour: base, streaks, lighter edges and scratches, darker hollows, rust
+    def mix(a, b, f, blend='MIX'):
+        n = node("ShaderNodeMix", data_type='RGBA', blend_type=blend)
+        for sock, x in ((6, a), (7, b)):
+            if isinstance(x, tuple): n.inputs[sock].default_value = (*x, 1)
+            else: L.new(x, n.inputs[sock])
+        if isinstance(f, (int, float)): n.inputs[0].default_value = f
+        else: L.new(f, n.inputs[0])
+        return n.outputs[2]
+    c = mix(P["base"], tuple(min(1, x * 1.12) for x in P["base"]), math_('MULTIPLY', bn.outputs[0], P["brush"] * 8))
+    c = mix(c, (0.88, 0.9, 0.93), math_('MULTIPLY', edge, P["edge"]))
+    c = mix(c, (0.85, 0.87, 0.9), math_('MULTIPLY', scr, P["scratch"]))
+    c = mix(c, (0.12, 0.12, 0.13), math_('MULTIPLY', grime, P["grime"]))
+    c = mix(c, (0.36, 0.17, 0.08), rust)
+    rough = math_('ADD', math_('SUBTRACT', P["rough"], math_('MULTIPLY', edge, 0.12)), math_('MULTIPLY', rust, 0.5))
+    metal = math_('SUBTRACT', 1.0, math_('MULTIPLY', rust, 0.9))
+    comb = node("ShaderNodeCombineColor"); L.new(rough, comb.inputs[1]); L.new(metal, comb.inputs[2])
+    tex = node("ShaderNodeTexImage"); N.active = tex
+    ob.data.materials.clear(); ob.data.materials.append(m)
+    sc.render.bake.use_clear = False; sc.render.bake.margin = 3; sc.render.bake.target = 'IMAGE_TEXTURES'
+    bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    # the visor's faces are not baked: hide them from the bake by giving them a hole in the UV square? they keep the
+    # black texel, which the bake would paint; so bake a copy of the shell alone
+    shell = ob.copy(); shell.data = ob.data.copy(); bpy.context.scene.collection.objects.link(shell)
+    bs = bmesh.new(); bs.from_mesh(shell.data); bs.faces.ensure_lookup_table()
+    bmesh.ops.delete(bs, geom=[bs.faces[i] for i in black_idx], context='FACES'); bs.to_mesh(shell.data); bs.free()
+    bpy.ops.object.select_all(action='DESELECT'); shell.select_set(True); bpy.context.view_layer.objects.active = shell
+    L.new(c, em.inputs[0]); tex.image = body_img
+    bpy.ops.object.bake(type='EMIT')
+    mr = bpy.data.images.new("metal_rough", 1024, 1024, alpha=False); mr.colorspace_settings.name = 'Non-Color'
+    mr.pixels = np.tile(np.array([0.0, 0.8, 0.0, 1.0], np.float32), 1024 * 1024)
+    L.new(comb.outputs[0], em.inputs[0]); tex.image = mr
+    bpy.ops.object.bake(type='EMIT')
+    bpy.data.objects.remove(shell)
+    ob.data.materials.clear(); ob.data.materials.append(me.materials[0])
+    # the body's material reads the map: G roughness, B metalness (glTF's metallicRoughness)
+    bt = me.materials[0].node_tree; bsdf = bt.nodes["Principled BSDF"]
+    mt = bt.nodes.new("ShaderNodeTexImage"); mt.image = mr
+    sep = bt.nodes.new("ShaderNodeSeparateColor"); bt.links.new(mt.outputs[0], sep.inputs[0])
+    bt.links.new(sep.outputs[1], bsdf.inputs["Roughness"]); bt.links.new(sep.outputs[2], bsdf.inputs["Metallic"])
+    mr.pack(); body_img.pack()
+    sc.render.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else sc.render.engine
+
 helm_me = bpy.data.meshes.new("casque"); hb.to_mesh(helm_me)
 helm_me.uv_layers.new(name="UVMap")
 bi = {f.index for f in black}
@@ -356,6 +466,7 @@ hb.free()
 helm = bpy.data.objects.new("casque", helm_me); bpy.context.scene.collection.objects.link(helm)
 helm_me.materials.append(me.materials[0])
 print("helmet faces", len(helm_me.polygons))
+if METAL: steel_finish(helm, bi, METAL)
 
 bpy.ops.object.select_all(action="DESELECT")
 helm.select_set(True); body.select_set(True); bpy.context.view_layer.objects.active = body

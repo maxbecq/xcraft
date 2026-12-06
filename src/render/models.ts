@@ -492,6 +492,10 @@ const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'seth', 'apollon', 'elembase'
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
 // 2026-12-03; with no rim, no line and no veil left, the room's reflections and the bloom alone showing nothing).
+/** Models whose own metallicRoughness map marks a true metal (Thor's steel helmet, tools/meshy/thorhelmet.py
+ * --metal): there the shiny units' generic steel (a fixed grey, roughness 0.3, metalness 0.6) gives way to the map's
+ * metal and the texture's own colour, so its finish reads in game. */
+const OWN_METAL = new Set(['thor']);
 const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain', 'gaia']);
 /** Models that keep their own paint, with no team colour: the Assimilateur's tank is painted its living green, and its
  * blue windows and lens stay blue (a fixed green over every blue part turned them green too). */
@@ -514,7 +518,7 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
  * too, white or in the team colour; their side reads from their team paint and their ring on the ground). */
 const noRim = (type: string): boolean => NO_RIM.has(type) || DEFS[type]?.kind === 'unit';
 
-function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number): MeshStandardMaterial {
+function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number, ownMetal = false): MeshStandardMaterial {
   const m = source.clone();
   const team = new Color(color);
   m.userData.teamColor = team;
@@ -536,6 +540,9 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         ${shiny ? `// Human soldiers: livelier colours, and polished steel that catches the light.
         float lum0 = dot(paint, vec3(0.3, 0.59, 0.11));
         float steel = (1.0 - smoothstep(0.04, 0.1, max(paint.r, max(paint.g, paint.b)) - min(paint.r, min(paint.g, paint.b)))) * smoothstep(0.12, 0.3, lum0) * (1.0 - smoothstep(0.45, 0.6, lum0));
+        ${ownMetal ? `#ifdef USE_METALNESSMAP
+        steel *= 1.0 - texture2D(metalnessMap, vMetalnessMapUv).b; // its own metal (OWN_METAL) keeps its paint and PBR
+        #endif` : ''}
         // Steel brighter; dark warm tones (leather, straps) pushed back, so steel and team colour stand out.
         // Pale cloth (the Soigneur's ivory robe) is left alone: saturated, it turned yellow.
         float leather = smoothstep(0.04, 0.12, paint.r - paint.b) * (1.0 - smoothstep(0.35, 0.5, lum0)) * (1.0 - teamMask);
@@ -573,7 +580,7 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         metalnessFactor = mix(metalnessFactor, 0.6, steel);`);
     };
   }
-  m.customProgramCacheKey = () => `team-${color}-${vivid}-${unit}-${ivory}-${matte}`;
+  m.customProgramCacheKey = () => `team-${color}-${vivid}-${unit}-${ivory}-${matte}-${ownMetal}`;
   // Units glow in their team colour along the silhouette, so sides read at a glance in a melee. Human soldiers
   // are at 0.3: at 1.0 a bright blue outline ran round every figure and vehicle, which read as dirty from afar.
   // The Dieux keep 1.0: on their white marble (the Minotaure) it is most of their team colour.
@@ -1767,7 +1774,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               scene: share(gltf.scene),
               clips: gltf.animations,
               // The ivory tint is the Isdaris armour's; the Sphinx's ivory fur stays ivory, its sash alone in the team colour.
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim, OWN_METAL.has(type)))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
