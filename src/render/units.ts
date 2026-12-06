@@ -29,6 +29,8 @@ import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { setGlass } from './glass';
 import { setHolo } from './holo';
+import { Cocoon } from './cocoon';
+import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { lobLaunch, seeThrough } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
@@ -656,6 +658,8 @@ export class EntityRenderer {
   onHammer?: (at: Vector3) => void;
   /** A god dying (render/effects.ts godFall): where its chest is, and how tall it stands. */
   onGodFall?: (chest: Vector3, height: number) => void;
+  /** A Drake géant out of its cocoon: the egg's middle and size. */
+  onHatch?: (at: Vector3, size: number) => void;
   /** A soldier raised by Isis (Résurrection): where it gets up. */
   onRaise?: (at: Vector3) => void;
   /** A god back by its Porte d'Asgaard (Retour à Asgaard): where it stands. */
@@ -1269,6 +1273,25 @@ export class EntityRenderer {
     return [...this.views.values()].map((v) => v.root);
   }
 
+  /** Mutation (the user, 06/12): the Jeune Drake curled up in a translucent egg on the ground, swelling and beating. */
+  private cocoonStep(v: View, e: Entity, dt: number): void {
+    if (e.evolving <= 0) {
+      v.cocoon!.egg.dispose();
+      v.model.scale.setScalar(v.cocoon!.scale);
+      v.cocoon = undefined;
+      return;
+    }
+    if (!v.cocoon) {
+      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95), scale: v.model.scale.x };
+      v.root.add(v.cocoon.egg.mesh);
+    }
+    const egg = v.cocoon.egg;
+    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), performance.now() / 1000, dt);
+    // Down from the air and curled up inside, a little smaller than the shell.
+    v.model.scale.setScalar(v.cocoon.scale * 0.42);
+    v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
+  }
+
   /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
    * again a moment by the Porte before it is itself. */
   private homeHolo(v: View, e: Entity, world: World, dt: number, time: number): void {
@@ -1510,6 +1533,9 @@ export class EntityRenderer {
       const blooming = !!old && !old.ghost && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
       let bloomFrom: Object3D | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner)) {
+        // A Drake out of its cocoon: the shell bursts.
+        if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
+        old.cocoon?.egg.dispose();
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
           carried = old.morph;
@@ -1774,6 +1800,7 @@ export class EntityRenderer {
       if (e.def.kind === 'unit') {
         v.model.rotation.y = v.heading;
         this.animate(v, e, dt);
+        if (e.type === 'drake' && (e.evolving > 0 || v.cocoon)) this.cocoonStep(v, e, dt);
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);

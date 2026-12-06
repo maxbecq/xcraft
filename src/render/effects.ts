@@ -2294,6 +2294,14 @@ export class Effects {
    * all round to its chest, a core swells there, then shrinks to one very bright spark that hangs a moment
    * (GOD_SPARK_S), and goes out at once in a last flick of light.
    */
+  /** A Drake géant hatching: its shell bursting in pale shards thrown out and falling, a warm flash, drops of the egg. */
+  hatch(at: Vector3, size: number): void {
+    this.flash(at, 0xffa050, 1.2 * size);
+    for (let i = 0; i < 26; i++) this.spawn(this.tex.smoke, i % 3 ? 0xb8ac78 : 0x8a7a50, at.clone().add(rnd(size * 0.6)), rnd(3.5 * size).setY(1.5 + Math.random() * 3), 0.9 + Math.random() * 0.5, 0.18 * size, 0.12 * size, 1, 9, false);
+    for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, 0xb8e070, at.clone().add(rnd(size * 0.4)), rnd(2.2).setY(1 + Math.random() * 2), 0.8, 0.1, 0.05, 0.8, 9, true);
+    this.ring(at.clone().setY(at.y - size * 1.1), 0xff9a40, size * 1.1, 0.4);
+  }
+
   /** A soldier raised by Isis, getting up: a soft shaft of gold light over it, gold and turquoise motes rising slowly
    * from the ground round it, a turquoise ring at its feet. */
   raise(at: Vector3): void {
