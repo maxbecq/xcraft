@@ -8,7 +8,7 @@ import type { Audio, Sfx } from '../audio';
 import { ABILITIES, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
-import { quakeGround } from '../terrain';
+import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
@@ -67,6 +67,8 @@ export function seeThrough(e: Entity): boolean {
   if (e.camo > 0 && e.type !== 'belluaire') return true;
   return e.phased > 0 && e.def.kind === 'unit';
 }
+/** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
+export const UNDERGROUND = new Map<number, number>();
 /** A shot's colour by the shooter's camp: Humans' powder orange, Isdaris' cyan light, Z's green, the Gods' gold. */
 /**
  * What a Human weapon throws (the balancer, 2026-11-23: each its own look, the camp's orange running through them all).
@@ -337,6 +339,9 @@ export class Effects {
   /** Grinding sparks about to skip off the ground where they land (grind). */
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
+  /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
+  private readonly godWas = new Map<number, { x: number; y: number }>();
+  private tunnels: { id: number; from: Vector3; to: Vector3; age: number; flight: number; mark: number; earth: [number, number] }[] = [];
   private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number }[] = [];
   /** Volleys launched ahead (AHEAD), by shooter: its target, the tick of the blow, where the target stood last tick. */
   private readonly ahead = new Map<number, { target: number; due: number; at: Vector3; items: Flying[] }>();
@@ -528,6 +533,7 @@ export class Effects {
     this.launchAhead(world, seen);
     this.trackRains(world, seen);
     this.zeusStrikes(world, seen);
+    this.godJumps(world, seen);
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
@@ -614,6 +620,40 @@ export class Effects {
   }
 
   /** What each ability looks like where it is used; `alch`: a mine blast that is the Bourdon's alchemical mine. */
+  /** Hadès's Voyage souterrain: the god who cast it this tick and now stands far from where it stood. */
+  private godJumps(world: World, seen: (x: number, y: number) => boolean): void {
+    const voyage = world.casts.some((c) => c.kind === 'voyage');
+    for (const e of world.entities.values()) {
+      if (e.type !== 'hades') continue;
+      const was = this.godWas.get(e.id);
+      if (voyage && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.voyage(e.id, this.at(was.x, was.y, 0), this.at(e.x, e.y, 0));
+      this.godWas.set(e.id, { x: e.x, y: e.y });
+    }
+  }
+
+  /**
+   * Voyage souterrain (the user 06/12, on its mock-up: « OK, à adapter à la couleur du sol de chaque biome »): the
+   * ground splits open under Hadès and swallows him, clods flying; the earth heaves along his way under it; it splits
+   * again where he comes up, and he rises out of it. Earth, clods and dust in the colour of the biome's ground.
+   */
+  private voyage(id: number, from: Vector3, to: Vector3): void {
+    const ground = currentBiome().levels[0];
+    const earth: [number, number] = [ground.clone().multiplyScalar(0.6).getHex(), ground.clone().multiplyScalar(0.3).getHex()];
+    this.split(from, earth);
+    this.tunnels.push({ id, from, to, age: 0, flight: Math.min(1.3, Math.max(0.5, from.distanceTo(to) * 0.07)), mark: 0, earth });
+    UNDERGROUND.set(id, 3.2);
+  }
+
+  /** The ground split open: a dark hole and cracks, clods of earth thrown up and falling back, dust. */
+  private split(p: Vector3, earth: [number, number]): void {
+    this.groundFx.burst('crack', p.clone().setY(p.y + 0.05), 3.6, 0x030201, 4.5, 0.95);
+    for (let i = 0; i < 30 * this.density; i++) {
+      const at = p.clone().add(rnd(0.5).setY(0.1));
+      this.chips.spawn(at, rnd(1.8).setY(2 + Math.random() * 3), 1.8 + Math.random() * 1.2, 0.05 + Math.random() * 0.08, earth[i % 2], 10, 0.7, p.y + 0.04);
+    }
+    this.cloud(p, earth[0], 10, 0.9, 0.5, 1.1, 0.8);
+  }
+
   private ability(kind: string, p: Vector3, alch = false): void {
     switch (kind) {
       case 'explosiftoxique': // a sickly green cloud spreading over the zone
@@ -2621,6 +2661,32 @@ export class Effects {
         this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd870 : 0xffe8a8, sd.to.clone().add(rnd(0.12)), v, 0.3 + Math.random() * 0.3, 0.08, 0.01, 0.7, 4, true);
       }
       if (Math.random() < dt * 12) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xd8b880 : 0xc8a060, sd.to.clone().add(rnd(0.3)), rnd(0.6).addScaledVector(aim, 0.4).setY(0.3), 1.4, 0.3, 0.9, 0.5, 0.3, false);
+      return true;
+    });
+    this.tunnels = this.tunnels.filter((b) => {
+      b.age += dt;
+      const k = Math.min(1, b.age / b.flight);
+      const head = b.from.clone().lerp(b.to, k);
+      head.y = heightAt(this.map, head.x, head.z);
+      if (k < 1) {
+        // The earth heaves over him as he goes: a mound running, clods rolling off it, a dark furrow left behind.
+        this.hold(this.tex.smoke, b.earth[1], head.clone().setY(head.y + 0.12), 1.1, 1, dt, false);
+        this.hold(this.tex.smoke, b.earth[0], head.clone().setY(head.y + 0.3), 0.7, 1, dt, false);
+        for (let i = 0; i < 2; i++) this.chips.spawn(head.clone().add(rnd(0.3).setY(0.1)), rnd(1.2).setY(1 + Math.random() * 1.5), 1 + Math.random(), 0.04 + Math.random() * 0.06, b.earth[i], 10, 0.7, head.y + 0.04);
+        if (b.age - b.mark > 0.03) {
+          b.mark = b.age;
+          this.decal(head.clone().setY(head.y + 0.03), 0.8, 0x120c06, 6);
+        }
+        return true;
+      }
+      // Up he comes: the ground splits (once), and he rises out of it in half a second.
+      if (b.mark >= 0) {
+        b.mark = -1;
+        this.split(b.to, b.earth);
+      }
+      const up = Math.min(1, (b.age - b.flight) / 0.55);
+      if (up >= 1) return void UNDERGROUND.delete(b.id), false;
+      UNDERGROUND.set(b.id, 3.2 * (1 - up) * (1 - up));
       return true;
     });
     this.burrows = this.burrows.filter((b) => {

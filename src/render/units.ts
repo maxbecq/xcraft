@@ -32,7 +32,7 @@ import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { lobLaunch, seeThrough } from './effects';
+import { lobLaunch, seeThrough, UNDERGROUND } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1736,6 +1736,8 @@ export class EntityRenderer {
         v.model.userData.burrow = k + ((e.burrowed ? 1 : 0) - k) * Math.min(1, dt * 4);
         v.root.position.y -= v.model.userData.burrow * 0.6;
       }
+      // Voyage souterrain: Hadès under the ground until he comes up (Effects.voyage).
+      v.root.position.y -= UNDERGROUND.get(e.id) ?? 0;
       if (v.emerge) {
         // Off the deck: a ramp down from where it was built to where the simulation put it.
         v.emerge.age += dt;

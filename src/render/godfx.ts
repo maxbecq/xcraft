@@ -87,10 +87,11 @@ void main() {
     col = mix(uColor, vec3(1.0), clamp(arcs, 0.0, 1.0));
   } else if (uKind == 5) {
     // The ground split open: a dark hole and cracks running out from it, jagged.
+    float o = min(1.0, uP * 7.0); // open in a moment, then it stays
     float w = fract(turn * 7.0 + (gF(vec2(r * 5.0, uSeed)) - 0.5) * 0.5 + uSeed) - 0.5;
     float len = 0.45 + 0.5 * gH(vec2(floor(turn * 7.0 + uSeed), uSeed));
-    float crack = smoothstep(0.05, 0.0, abs(w) * r * 2.4) * (1.0 - smoothstep(len * uP - 0.1, len * uP, r));
-    float hole = 1.0 - smoothstep(0.2 * uP, 0.34 * uP + 0.02 * gN(vec2(a * 4.0, uSeed)), r);
+    float crack = smoothstep(0.05, 0.0, abs(w) * r * 2.4) * (1.0 - smoothstep(len * o - 0.1, len * o, r));
+    float hole = 1.0 - smoothstep(0.24 * o, 0.4 * o + 0.03 * gN(vec2(a * 4.0, uSeed)), r);
     gl_FragColor = vec4(uColor, clamp(max(crack, hole) * uK, 0.0, 1.0));
     return;
   } else {
