@@ -1,12 +1,12 @@
 // Dialogue with the balance designer in Discord #équilibrage, through the bot's REST API (no gateway, no daemon).
 // Ready but not wired: it will replace the mail reading of the morning scheduled task. Rules: docs/discord.md.
 //   node scripts/discord-equilibrage.mjs lire [--sans-marquer]   new messages since the last read, oldest first
-//   node scripts/discord-equilibrage.mjs repondre "texte" [--a <id du message>]   (or the text on stdin)
+//   node scripts/discord-equilibrage.mjs repondre "texte" [--a <id du message>] [--fichier <chemin>]…   (or the text on stdin)
 // Environment: DISCORD_BOT_TOKEN (secret), DISCORD_SALON_EQUILIBRAGE (channel id, not secret).
 // Last read message id: ~/.config/xcraft-discord/equilibrage.json.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { API, botEnv, byId, call, chunks, maxId, messagesAfter, readState, writeState } from './discord.mjs';
+import { API, botEnv, byId, call, callWithFiles, checkFiles, chunks, maxId, messagesAfter, readState, writeState } from './discord.mjs';
 
 const STATE = 'equilibrage.json';
 
@@ -33,13 +33,18 @@ async function read(mark) {
   if (mark && msgs.length) writeState(STATE, { lastId: maxId(msgs) });
 }
 
-async function reply(text, to) {
+async function reply(text, to, files = []) {
   const { channel, headers } = env();
-  if (!text.trim()) throw new Error('Réponse vide.');
-  for (const [i, content] of chunks(text).entries()) {
+  if (!text.trim() && !files.length) throw new Error('Réponse vide.');
+  checkFiles(files); // before any message part goes out
+  const parts = text.trim() ? chunks(text) : [''];
+  for (const [i, content] of parts.entries()) {
     const body = { content, allowed_mentions: { parse: [] } };
     if (i === 0 && to) body.message_reference = { message_id: to, fail_if_not_exists: false };
-    await call(`${API}/channels/${channel}/messages`, 'POST', body, headers);
+    const url = `${API}/channels/${channel}/messages`;
+    // The files ride with the last part, under the whole text.
+    if (i === parts.length - 1 && files.length) await callWithFiles(url, body, files, headers);
+    else await call(url, 'POST', body, headers);
   }
   console.log('Réponse envoyée dans #équilibrage.');
 }
@@ -50,9 +55,11 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (cmd === 'lire') await read(!rest.includes('--sans-marquer'));
   else if (cmd === 'repondre') {
     const to = opt('--a');
-    await reply(rest.length ? rest.join(' ') : readFileSync(0, 'utf8'), to);
+    const files = [];
+    for (let f; (f = opt('--fichier')); ) files.push(f);
+    await reply(rest.length ? rest.join(' ') : files.length ? '' : readFileSync(0, 'utf8'), to, files);
   } else {
-    console.error('Usage : discord-equilibrage.mjs lire [--sans-marquer] | repondre "texte" [--a <id>]');
+    console.error('Usage : discord-equilibrage.mjs lire [--sans-marquer] | repondre "texte" [--a <id>] [--fichier <chemin>]');
     process.exit(1);
   }
 }
