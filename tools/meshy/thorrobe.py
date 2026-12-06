@@ -12,6 +12,11 @@ cravate"): four shapes to try in its place, --shape=
   2  plates fitted together as on the reference: a middle plate, a tasset each side, a broad lower plate
   3  an armour skirt of four chevron lames, cloth showing between them
   4  a straight apron with a level foot, a side panel joined to it each side and a flared foot plate
+A quieter look after that (06/12, the user: "un relooking plus discret sur le modèle de white.png", white guards with
+gold only in fine edgings): no dark plate at all, fine gold lines on the robe's own ivory, in three doses
+  5  two fine lines down the front, as a tabard's edges
+  6  the same, and a small emblem on the chest
+  7  the same, a chevron at the collar and the tabard's foot closed in a point
 The gold pieces worked too, to try (06/12, the user's pins on shape 4: "Ornementations Vikings" on the bracer and on
 the belt, "Ouvrager les bottes"). They are found by their gold in the texture and by where they sit; each texel's place
 and normal are baked, so a band runs round the belt and round each bracer without a seam. --orne=
@@ -22,7 +27,7 @@ noire à enlever"): the strands and rails are then gold rimmed in dark bronze on
 and the boots, --bottes=
   1  gold lames: dark grooves across the foot, each lit along its edge, on a dark sole
   2  dark steel as the apron's plates, with a gold toe cap, a gold sole and a gold line down the foot
-Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1|2|3|4 [--orne=1|2] [--fond=0] [--bottes=1|2]
+Usage: Blender -b --factory-startup -P thorrobe.py -- in.glb out.glb --shape=1..7 [--orne=1|2] [--fond=0] [--bottes=1|2]
        [--motif=motif.png]"""
 import sys, math, bpy, numpy as np
 
@@ -42,7 +47,16 @@ LINES = [[(0.0, 3.08), (0.075, 2.98), (0.0, 2.88)], [(0.075, 2.98), (0.2, 2.95),
 STUDS = [(0.0, 2.98, 0.03)]
 PANELS = [[(0.0, 2.8), (0.16, 2.87), (0.37, 2.84), (0.35, 2.68), (0.15, 2.73), (0.0, 2.66)]]
 TOP = [(0.0, 2.07), (0.13, 2.17)]  # under the belt's point
-if SHAPE == 1:
+if SHAPE >= 5:
+    PANELS, STUDS = [], []
+    LINES = [[(0.17, 2.16), (0.25, 0.46)]]
+    if SHAPE >= 6:  # a diamond between two pairs of short wings
+        LINES += [[(0.0, 2.97), (0.055, 2.87), (0.0, 2.77)], [(0.09, 2.9), (0.21, 2.95)], [(0.09, 2.84), (0.18, 2.86)]]
+        STUDS = [(0.0, 2.87, 0.016)]
+    if SHAPE >= 7:
+        LINES += [[(0.0, 3.1), (0.13, 3.2), (0.3, 3.12)], [(0.25, 0.46), (0.0, 0.36)], [(0.215, 2.16), (0.3, 0.5), (0.0, 0.4)]]
+if SHAPE >= 5: pass
+elif SHAPE == 1:
     PANELS += [TOP + [(0.29, 2.2), (0.36, 1.5), (0.43, 0.66), (0.0, 0.44)]]
     LINES += [[(0.0, 1.98), (0.0, 1.8)], [(0.0, 1.64), (0.0, 0.52)],
               [(0.06, 1.72), (0.24, 1.9), (0.3, 2.1)], [(0.0, 1.3), (0.2, 1.42), (0.365, 1.4)],
@@ -70,7 +84,7 @@ else:
     STUDS += [(0.0, 1.76, 0.058)]
 for q in PANELS: LINES += [[a, b] for a, b in zip(q, q[1:] + q[:1]) if a[0] or b[0]]
 PANELS += [[(-x, z) for x, z in q] for q in PANELS]
-LW, EDGE = 0.0095, 0.007  # half a line's breadth, and the dark rim outside it (the line's value falls across it)
+LW, EDGE = (0.006, 0.005) if SHAPE >= 5 else (0.0095, 0.007)  # half a line's breadth, and the dark rim outside it (the line's value falls across it)
 
 yy, xx = np.mgrid[0:S, 0:S]
 X = (xx + 0.5) / S * SPAN - SPAN / 2; Z = (yy + 0.5) / S * SPAN - SPAN / 2 + ZC  # row 0 is the bottom
