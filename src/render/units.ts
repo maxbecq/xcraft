@@ -1741,6 +1741,8 @@ export class EntityRenderer {
       v.root.position.y -= under;
       // Deep under, his light too is out of sight (it shows through the ground).
       if (under > 2.4 !== !!v.model.userData.under) v.model.visible = !(v.model.userData.under = under > 2.4);
+      if (v.model.userData.under) v.root.visible = false; // his halo and his bar with him
+      else if (under > 0) v.root.visible = true;
       if (v.emerge) {
         // Off the deck: a ramp down from where it was built to where the simulation put it.
         v.emerge.age += dt;

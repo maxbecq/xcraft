@@ -712,7 +712,7 @@ export class Effects {
   private voyage(id: number, from: Vector3, to: Vector3): void {
     // Turned earth: the biome's ground, a little darker and browner, never black.
     const ground = currentBiome().levels[0];
-    const earth: [number, number] = [ground.clone().multiplyScalar(0.82).getHex(), ground.clone().lerp(new Color(0x6a4424), 0.45).multiplyScalar(0.7).getHex()];
+    const earth: [number, number] = [ground.clone().lerp(new Color(0x5a3a1e), 0.55).multiplyScalar(0.5).getHex(), ground.clone().lerp(new Color(0x4a2c14), 0.7).multiplyScalar(0.36).getHex()];
     // Where he went under: a thin line drawn round the spot, a little loose earth, dust.
     this.groundFx.burst('rim', from.clone().setY(from.y + 0.05), 1.9, earth[1], 6, 0.8);
     this.heap(from, earth, 0.5, 14);
@@ -729,7 +729,7 @@ export class Effects {
       at.y = floor;
       this.chips.spawn(at, new Vector3(Math.cos(a) * 0.5, 1.2 + Math.random() * 1.8, Math.sin(a) * 0.5), 5.5 + Math.random() * 2, (0.1 + Math.random() * 0.12) * (1.25 - 0.5 * (d / R)), earth[i % 3 ? 0 : 1], 11, 0.65, floor);
     }
-    for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, earth[0], p.clone().add(rnd(R * 0.6).setY(0.2)), rnd(0.5).setY(0.5), 1.1, 0.5, 1.2, 0.4, 0, false);
+    for (let i = 0; i < 4; i++) this.spawn(this.tex.smoke, earth[0], p.clone().add(rnd(R * 0.6).setY(0.2)), rnd(0.5).setY(0.5), 1.1, 0.4, 1, 0.22, 0, false);
   }
 
   /**
@@ -2937,17 +2937,17 @@ export class Effects {
         for (; b.mark < k * len; b.mark += 0.11) {
           const u = b.mark / Math.max(0.01, len);
           const c = b.from.clone().lerp(b.to, u).addScaledVector(side, Math.sin(u * 9 + b.id) * 0.12);
-          for (let i = 0; i < 3; i++) {
+          for (let i = 0; i < 4; i++) {
             const off = (Math.random() - 0.5) * 0.5;
             const at = c.clone().addScaledVector(side, off);
             const floor = heightAt(this.map, at.x, at.z) + 0.04 + (0.25 - Math.abs(off)) * 0.45;
             at.y = floor;
-            this.chips.spawn(at, new Vector3(0, 0.5 + Math.random() * 0.8, 0), 4.5 + Math.random() * 2 + (1 - u) * 0.5, 0.07 + Math.random() * 0.09, b.earth[i === 1 ? 1 : 0], 9, 0.65, floor);
+            this.chips.spawn(at, new Vector3(0, 0.5 + Math.random() * 0.8, 0), 4.5 + Math.random() * 2 + (1 - u) * 0.5, 0.1 + Math.random() * 0.12, b.earth[i === 1 ? 1 : 0], 9, 0.65, floor);
           }
         }
         const head = b.from.clone().lerp(b.to, k);
         head.y = heightAt(this.map, head.x, head.z);
-        if (k < 1) this.hold(this.tex.smoke, b.earth[0], head.clone().setY(head.y + 0.25), 0.8, 0.5, dt, false);
+        if (k < 1) this.hold(this.tex.smoke, b.earth[0], head.clone().setY(head.y + 0.25), 0.7, 0.25, dt, false);
       }
       if (k < 1) return true;
       // Up he comes: a heap of earth breaks open (once), and he rises out of it in half a second.
