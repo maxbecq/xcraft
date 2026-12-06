@@ -22,7 +22,10 @@ const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
 const MAX_CALM = 64;
 const MAX_STREETS = 64;
-const MAX_SEATS = 4;
+/** Players a map may take (a 3 v 3: maps.ts placeOf). */
+const MAX_SEATS = 6;
+/** Start bases in player 0's part (several per part: six players on a two-part map). */
+const MAX_STARTS = 3;
 /** Starting minerals or energy a map may give a seat. */
 const MAX_START = 100_000;
 const MAX_FORBID = 300;
@@ -222,12 +225,18 @@ export function checkMap(v: unknown, prefix = true): MapFile | string {
     if (!own && (v.id as string).length > 32) refuse('« id » : de 1 à 32 lettres minuscules, chiffres ou tirets.');
     const id = prefix && !own ? IMPORTED + (v.id as string) : (v.id as string);
     const size = int(v.size, MIN_SIZE, MAX_SIZE, '« size »');
-    const players = list(v.players, 3, '« players »', 1).map((p) => int(p, 2, 4, '« players »'));
+    const players = list(v.players, 3, '« players »', 1).map((p) => int(p, 2, MAX_SEATS, '« players »'));
     if (new Set(players).size !== players.length) refuse('« players » : chaque nombre de joueurs une seule fois.');
     if (!['rot180', 'rot90', 'auto'].includes(v.symmetry as string)) refuse('« symmetry » vaut rot180, rot90 ou auto.');
     if (!PLANETS.includes(v.biome as string)) refuse(`« biome » : planète inconnue (${PLANETS.join(', ')}).`);
     const bases = list(v.bases, MAX_BASES, '« bases »', 1).map((b, i) => base(b, size, i));
-    if (bases.filter((b) => b.start).length !== 1) refuse('Il faut exactement une base de départ (« start »: true).');
+    const starts = bases.filter((b) => b.start).length;
+    if (starts < 1 || starts > MAX_STARTS) refuse(`Il faut de 1 à ${MAX_STARTS} bases de départ (« start »: true).`);
+    // Each part copies the starts (maps.ts turnsOf: four parts for rot90, and for auto beyond two players; two else).
+    for (const n of players) {
+      const parts = v.symmetry === 'rot90' || (v.symmetry === 'auto' && n > 2) ? 4 : 2;
+      if (parts * starts < n) refuse(`À ${n} joueurs il faut ${n} départs : ${starts} par part × ${parts} parts n'en donnent que ${parts * starts}.`);
+    }
     const seats = v.seats === undefined ? undefined : list(v.seats, MAX_SEATS, '« seats »').map((p, i) => seat(p, i));
     if (seats) teams(seats, players);
     return {

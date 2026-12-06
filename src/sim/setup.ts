@@ -1,6 +1,6 @@
 import { type BuildingDef, DEFS, FACTIONS, type Faction, START } from '../data';
-import { rotateFootprint } from '../map';
-import { CORNERS, DEFAULT_MAP, type MapFile, buildMap, hqSlot, mapFile, turnsOf } from '../maps';
+import { rotateFootprint, type Site } from '../map';
+import { CORNERS, DEFAULT_MAP, type MapFile, buildMap, hqSlot, mapFile, placeOf, turnsOf } from '../maps';
 import { FP } from './fixed';
 import { Scenario } from './scenario';
 import { World } from './world';
@@ -14,13 +14,16 @@ export { CORNERS };
  */
 export function expansions(world: World, owner: number): [number, number][] {
   const sites = world.map.sites ?? [];
-  const turn = CORNERS[owner];
-  const seated = new Set(world.players.map((p) => CORNERS[p.id]));
-  const home = sites.find((s) => s.start && s.turn === turn)?.hq ?? [0, 0];
-  const own = sites.filter((s) => s.turn === turn && !s.start);
+  const me = place(world, owner);
+  const seated = world.players.map((p) => place(world, p.id));
+  const taken = (s: Site) => s.start && seated.some((q) => q.turn === s.turn && q.k === s.k);
+  const home = sites.find((s) => s.start && s.turn === me.turn && s.k === me.k)?.hq ?? [0, 0];
   const d = (s: { hq: [number, number] }, from = home) => Math.abs(s.hq[0] - from[0]) + Math.abs(s.hq[1] - from[1]);
-  const others = sites.filter((s) => s.start && s.turn !== turn && seated.has(s.turn)).map((s) => s.hq);
-  const far = sites.filter((s) => s.turn !== turn && !(s.start && seated.has(s.turn)) && others.every((o) => d(s, o) >= d(s)));
+  const others = sites.filter((s) => taken(s) && !(s.turn === me.turn && s.k === me.k)).map((s) => s.hq);
+  // Several starts in a part (a 3 v 3): its other spots are shared with the allies there, each its nearest ones.
+  const shared = sites.some((s) => s.start && s.k > 0);
+  const own = sites.filter((s) => s.turn === me.turn && !s.start && (!shared || others.every((o) => d(s, o) >= d(s))));
+  const far = sites.filter((s) => s.turn !== me.turn && !taken(s) && others.every((o) => d(s, o) >= d(s)));
   // Equally far: the one left of the line from home to the map's middle (the map file's order is the same from every
   // corner, so the two sides of a four-player map came in one order for one corner and the other for its opposite).
   const half = ((DEFS[FACTIONS[world.players[owner].faction]?.hq] as BuildingDef | undefined)?.size ?? 0) / 2;
@@ -29,9 +32,20 @@ export function expansions(world: World, owner: number): [number, number][] {
   return [...own, ...far.sort((a, b) => d(a) - d(b) || left(a) - left(b))].map((s) => s.hq);
 }
 
+/**
+ * A player's part and start (maps.ts placeOf), from the sites the world was built with: the parts are the turns its
+ * sites have, in CORNERS order.
+ */
+function place(world: World, owner: number): { turn: number; k: number } {
+  const sites = world.map.sites ?? [];
+  const turns = CORNERS.filter((q) => sites.some((s) => s.turn === q));
+  return turns.length ? { turn: turns[owner % turns.length], k: Math.floor(owner / turns.length) } : { turn: CORNERS[owner], k: 0 };
+}
+
 /** A player's start headquarters spot (top-left tile), from the map file. */
 export function startSite(world: World, owner: number): [number, number] | undefined {
-  return (world.map.sites ?? []).find((s) => s.start && s.turn === CORNERS[owner])?.hq;
+  const me = place(world, owner);
+  return (world.map.sites ?? []).find((s) => s.start && s.turn === me.turn && s.k === me.k)?.hq;
 }
 
 /** The natural expansion's headquarters spot (top-left tile) for a player. */
@@ -40,7 +54,7 @@ export function expansion(world: World, owner: number): [number, number] {
 }
 
 /**
- * A new match on a map (an id from src/maps/), two to four players, each with its faction's headquarters and
+ * A new match on a map (an id from src/maps/), two to six players, each with its faction's headquarters and
  * workers on its start; `teams[i]` puts player i in a team (default: everyone alone). `biome` picks the shapes
  * meant for that planet only.
  */
@@ -50,7 +64,7 @@ export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?
   const world = new World(buildMap(def, factions.length, biome), factions.length);
   const w = world.map.width;
   const at = (q: number, tx: number, ty: number, size: number): [number, number] => rotateFootprint(w, tx, ty, size, q);
-  const start = def.bases.find((b) => b.start)!;
+  const starts = def.bases.filter((b) => b.start);
   // All minerals, then all wells, of a quarter: ids in the same order as the original map always had.
   // Resources a turn brings onto themselves (a ring round the middle) are placed once.
   const placed = new Set<string>();
@@ -65,7 +79,8 @@ export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?
   };
 
   for (let owner = 0; owner < factions.length; owner++) {
-    const q = CORNERS[owner];
+    const { turn: q, k } = placeOf(def, factions.length, owner);
+    const start = starts[k];
     resources(q);
     const f = FACTIONS[factions[owner]];
     world.players[owner].faction = factions[owner];
@@ -88,7 +103,8 @@ export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?
     if (rules?.forbid?.length) world.players[owner].forbid = rules.forbid;
   }
   // Quarters nobody starts in keep their resources: free bases to take.
-  for (const q of turnsOf(def, factions.length)) if (!CORNERS.slice(0, factions.length).includes(q)) resources(q);
+  const seated = factions.map((_, i) => placeOf(def, factions.length, i).turn);
+  for (const q of turnsOf(def, factions.length)) if (!seated.includes(q)) resources(q);
   // Units and buildings the map places, after everything else (a map without any keeps its ids as they were).
   for (const u of def.units ?? []) {
     if (u.owner >= factions.length) continue;

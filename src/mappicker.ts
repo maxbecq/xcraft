@@ -1,4 +1,4 @@
-import { CORNERS, MAPS, type MapFile, buildMap, isImported, turnsOf } from './maps';
+import { MAPS, seatAt, type MapFile, buildMap, isImported, turnsOf } from './maps';
 import { rotateFootprint } from './map';
 import { TEAM_COLORS } from './render/models';
 import { tileColor } from './terrain';
@@ -49,9 +49,9 @@ export function mapThumb(def: MapFile, px = 192): string {
   }
   for (const site of map.sites ?? []) {
     const [x, y] = site.hq;
-    const seat = CORNERS.indexOf(site.turn);
+    const seat = site.start ? seatAt(def, players, site.turn, site.k) : -1;
     g.lineWidth = Math.max(1.5, s);
-    if (site.start && seat < players) {
+    if (seat >= 0) {
       g.fillStyle = `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`;
       g.strokeStyle = '#000';
       g.fillRect(x * s, y * s, 5 * s, 5 * s);

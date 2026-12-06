@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMap, rotateFootprint } from './map';
-import { CORNERS, MAPS, buildMap, hqSlot, turnsOf } from './maps';
+import { MAPS, buildMap, hqSlot, seatAt, turnsOf } from './maps';
 import { createMatch, expansions } from './sim/setup';
 import type { World } from './sim/world';
 
@@ -53,7 +53,7 @@ describe('map files', () => {
 
         it('has room for a headquarters on every free base spot', () => {
           for (const s of w.map.sites!) {
-            if (s.start && CORNERS.indexOf(s.turn) < players) continue;
+            if (s.start && seatAt(def, players, s.turn, s.k) >= 0) continue;
             expect(w.canPlace('conseil', s.hq[0], s.hq[1], 0), `site ${s.hq}`).toBe(true);
           }
         });
@@ -104,6 +104,20 @@ describe('map files', () => {
       });
     }
   }
+
+  it('seats six on a two-part map of three starts: even seats in one half, odd in the other, each facing its mirror', () => {
+    const def = MAPS['trois-contre-trois'];
+    const w = createMatch(Array(6).fill('humains'), [0, 1, 0, 1, 0, 1], def.id);
+    const hq = (p: number) => [...w.entities.values()].find((e) => e.owner === p && e.type === 'conseil')!;
+    const n = w.map.width;
+    for (let p = 0; p < 6; p++) {
+      expect(hq(p).ty < n / 2, `seat ${p}`).toBe(p % 2 === 0);
+      // Its mirror: the same start turned 180°.
+      const m = hq(p % 2 ? p - 1 : p + 1);
+      expect([hq(p).tx + m.tx + 4, hq(p).ty + m.ty + 4]).toEqual([n, n]);
+    }
+    expect(new Set([0, 1, 2, 3, 4, 5].map((p) => `${hq(p).tx},${hq(p).ty}`)).size).toBe(6);
+  });
 
   it('Carrefour is also symmetric across its diagonal, so neighbouring corners fight on equal terms', () => {
     // Quarter turns alone give each base a clockwise exit and a different anticlockwise one: in a four-player
