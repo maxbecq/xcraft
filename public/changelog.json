@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.9.243",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Corrections",
+        "lines": [
+          "Le jeu ne plante plus quand on place un Yggdrasill."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.242",
     "date": "2026-12-06",
     "sections": [
