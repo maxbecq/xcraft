@@ -74,12 +74,17 @@ void main() {
   vec2 p = (vUv * 2.0 - 1.0) * uOuter;
   float d = length(p);
   float px = max(fwidth(d), 1e-4);
+  // The pixel's size on the ground. Seen tilted, the ring's front and back are squeezed
+  // across (px there several times the sides'): sized by px, the gap ate the runes there and they faded out, shown on the
+  // sides only (the user, 06/12). The footprint's area is the same all round: the gap and the fade go by its side.
+  vec2 ex = dFdx(p), ey = dFdy(p);
+  float ps = max(sqrt(abs(ex.x * ey.y - ex.y * ey.x)), 1e-4);
   float a = atan(p.y, p.x);
   float rIn = uR + 0.03;
   float rOut = rIn + uBand + 0.16;
   // The runes kept clear of both rings, by a few pixels at least: touching them they read as bars between the rings
   // from afar (the user, 06/12). Their height is what is left; too few pixels for one, they fade out.
-  float gap = max(0.08, 3.0 * px);
+  float gap = max(0.08, 3.0 * ps);
   float r0 = rIn + gap;
   float h = max(rOut - gap - r0, 1e-3);
   // Drawn round from one point in its first half-second, its front a bright arc.
@@ -96,8 +101,10 @@ void main() {
   float u = (a + uRot) / 6.28318 * uCells;
   float id = mod(floor(u), uCells);
   vec2 g = vec2((fract(u) - 0.5) * 6.28318 * (r0 + 0.5 * h) / uCells, d - r0) / h;
-  float w = max(0.06, 0.6 * px / h);
-  float rune = (1.0 - smoothstep(w - 0.5 * px / h, w + 0.5 * px / h, glyph(g, id))) * step(abs(g.x), 0.45) * step(0.0, g.y) * step(g.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h);
+  float s1 = glyph(g, id);
+  float f1 = min(fwidth(s1), 0.5);
+  float w = max(0.06, 0.6 * f1);
+  float rune = (1.0 - smoothstep(w - 0.5 * f1, w + 0.5 * f1, s1)) * step(abs(g.x), 0.45) * step(0.0, g.y) * step(g.y, 1.0) * smoothstep(4.0 * ps, 7.0 * ps, h);
   // Each lights in its turn as the circle closes, flares, then glows on gently.
   float on = clamp((uAge - 0.2 - 0.35 * id / uCells) / 0.12, 0.0, 1.0);
   float lit = on * (0.55 + 1.2 * exp(-max(0.0, uAge - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uAge * 2.0 + id * 1.7));
@@ -113,8 +120,10 @@ void main() {
     float u2 = (a + uRot2) / 6.28318 * n2;
     float id2 = mod(floor(u2), n2) + 31.0;
     vec2 g2 = vec2((fract(u2) - 0.5) * 6.28318 * (c0 + 0.5 * h2) / n2, d - c0) / h2;
-    float w2 = max(0.06, 0.6 * px / h2);
-    float rune2 = (1.0 - smoothstep(w2 - 0.5 * px / h2, w2 + 0.5 * px / h2, glyph(g2, id2))) * step(abs(g2.x), 0.45) * step(0.0, g2.y) * step(g2.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h2);
+    float s2 = glyph(g2, id2);
+    float f2 = min(fwidth(s2), 0.5);
+    float w2 = max(0.06, 0.6 * f2);
+    float rune2 = (1.0 - smoothstep(w2 - 0.5 * f2, w2 + 0.5 * f2, s2)) * step(abs(g2.x), 0.45) * step(0.0, g2.y) * step(g2.y, 1.0) * smoothstep(4.0 * ps, 7.0 * ps, h2);
     k += uCrown * (0.55 * rune2 + 0.45 * line(d, rOut, 0.01, px));
   }
 #endif
