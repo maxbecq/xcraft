@@ -63,6 +63,14 @@ const FROZEN: Record<string, number> = {
   'trois-contre-trois//4': 1542738917,
   'trois-contre-trois//5': 1542738917,
   'trois-contre-trois//6': 1542738917,
+  'quatre-contre-quatre//1': 1542738917,
+  'quatre-contre-quatre//2': 1542738917,
+  'quatre-contre-quatre//3': 1542738917,
+  'quatre-contre-quatre//4': 1542738917,
+  'quatre-contre-quatre//5': 1542738917,
+  'quatre-contre-quatre//6': 1542738917,
+  'quatre-contre-quatre//7': 1542738917,
+  'quatre-contre-quatre//8': 1542738917,
 };
 
 describe('map grids', () => {
