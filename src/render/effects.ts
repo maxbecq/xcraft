@@ -13,7 +13,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Chips, GroundFx, Shafts } from './godfx';
+import { Chips, GroundFx, Owls, Shafts } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -340,6 +340,8 @@ export class Effects {
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
   /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
+  private readonly owls: Owls;
+  private readonly owlSent = new WeakSet<object>();
   private readonly godWas = new Map<number, { x: number; y: number }>();
   private tunnels: { id: number; from: Vector3; to: Vector3; age: number; flight: number; mark: number; earth: [number, number] }[] = [];
   private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number }[] = [];
@@ -446,6 +448,7 @@ export class Effects {
     this.groundFx = new GroundFx(scene);
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
+    this.owls = new Owls(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
@@ -859,6 +862,22 @@ export class Effects {
       // A Z player's Balise de révélation has no column from the sky (the user, 04/12: too dazzling), and fainter green
       // sparkles: its radar sweep (Effects.zSpells) and its ring (render/marks.ts) say where it is.
       const z = world.players[sc.owner]?.faction === 'z';
+      // Athéna's Chouette (the user 06/12, on its mock-up A: « celle là. Pas besoin d'un cercle autour d'Athena, autour
+      // de sa tête peut-être »): no column of light, an owl circling over the zone, flown out from her head; a small
+      // ring of light round her head as she sends it.
+      if (world.players[sc.owner]?.faction === 'dieux') {
+        let from: Vector3 | null = null;
+        if (!this.owlSent.has(sc)) {
+          this.owlSent.add(sc);
+          const athena = [...world.entities.values()].find((e) => e.type === 'athena' && e.owner === sc.owner && e.hp > 0);
+          if (athena) {
+            from = this.at(athena.x, athena.y, 0).setY(this.top(athena.id) ?? this.at(athena.x, athena.y, 2).y);
+            this.groundFx.burst('disc', from.clone().setY(from.y - 0.15), 1.5, 0xffe9a8, 0.9, 0.9);
+          }
+        }
+        this.owls.put(sc, p, R, from);
+        continue;
+      }
       if (!z && chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
       if (chance(2 * R)) {
         const a = Math.random() * 6.28;
@@ -2598,6 +2617,7 @@ export class Effects {
     this.groundFx.step(dt);
     this.shafts.step(dt);
     this.chips.step(dt);
+    this.owls.step(dt);
     for (const l of this.later) if ((l.t -= dt) <= 0) l.fn();
     this.later = this.later.filter((l) => l.t > 0);
     for (const jet of this.jets.values()) {
