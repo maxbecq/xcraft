@@ -342,8 +342,6 @@ export class Effects {
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
   /** Where Hadès and Gaïa stood last tick: where their jumps start from. */
-  /** Amon-Râ's zones while they last: centre, reach, the tick they end at and how long they run (ticks). */
-  private amonras: { at: Vector3; R: number; until: number; total: number }[] = [];
   /** The units a Prêtresse is mending: seconds its grains of light still turn round each one's head. */
   private readonly mended = new Map<number, number>();
   /** Thor's charged blows: who stood charged last tick, and the seconds a charged blow still waits for its hammer to land. */
@@ -574,8 +572,6 @@ export class Effects {
     this.wasCharged = new Set([...world.entities.values()].filter((e) => e.charged > 0).map((e) => e.id));
     for (const c of world.casts) {
       if (c.kind !== 'amonra') continue;
-      const total = ticks(BALANCE.abilities.amonra.duration);
-      this.amonras.push({ at: this.at(c.x, c.y, 0.07), R: BALANCE.abilities.amonra.radius ?? 5, until: world.tick + total, total });
       if (!seen(c.x, c.y)) continue;
       // The ray on the zone's heart, and a thinner one on each body it blinds.
       this.sunRay(this.at(c.x, c.y, 0.05), 1);
@@ -588,7 +584,6 @@ export class Effects {
       const lum = BALANCE.abilities.lumiereardente;
       this.sunPatch(this.at(c.x, c.y, 0.06), lum.levels?.radius?.[Math.max(0, Math.min(2, (apollon?.lvl ?? 1) - 1))] ?? lum.radius ?? 1.8);
     }
-    this.amonras = this.amonras.filter((z) => z.until > world.tick);
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
@@ -1399,12 +1394,6 @@ export class Effects {
     // cercle grec à la lueur qui tourne »): a ceiling of slate clouds gathering over the zone, lightning in it, its
     // shadow on the ground (the Greek key at the zone's edge is gone, the user 06/12 on run 2: « validé, on peut
     // retirer le cercle au sol »). The strike itself: zeusStrikes.
-    // Amon-Râ (the user 06/12, on its mock-up A: « OK pour le cercle »): a ring of hieroglyphs at the zone's edge,
-    // lit round in a second, kept while the enemies stay blinded.
-    for (const z of this.amonras) {
-      const left = z.until - world.tick;
-      this.groundFx.put(z, 'hiero', z.at, z.R * 2, 0xffc24a, Math.min(1, ((z.total - left) / TICK_RATE) * 1.2), 0.85 * Math.min(1, left / TICK_RATE));
-    }
     for (const z of world.zeus) {
       const left = ((z.at - world.tick) * GAME_SPEED) / TICK_RATE;
       let look = this.zeusLook.get(z);
