@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, Box3, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
+  Box3, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
@@ -8,8 +8,8 @@ import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { YAW } from '../camera';
-import { fbm, picture } from './textures';
-import { ofFire, ownFire } from './ownfire';
+import { fbm, isLite, picture } from './textures';
+import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
 
 /**
  * The ruined sanctuary's own scenery (Biome.sanctuary), all of it render only, never in the way: stairs laid over the
@@ -47,12 +47,12 @@ export class Sanctuary {
     const stones = [0x6c8a88, 0x5f7c7b, 0x7a9593].map(stoneMat);
     const darkStone = stoneMat(0x4b6566);
     const bronze = new MeshStandardMaterial({ color: 0x3a3226, roughness: 0.55, metalness: 0.6 });
-    const ember = new MeshBasicMaterial({ color: 0xff7a1a });
+    const ember = new MeshBasicMaterial({ map: coalTexture() });
     const wood = new MeshStandardMaterial({ color: 0x2f2a1f, roughness: 1, flatShading: true });
     const leaves = new MeshStandardMaterial({ color: 0x46703a, map: vineTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 1 });
     const pad = new MeshStandardMaterial({ color: 0x1f3a1e, roughness: 0.8 });
-    this.flames = ownFire(new MeshBasicMaterial({ map: flameTexture(), color: new Color().setRGB(1, 0.7, 0.38, SRGBColorSpace), transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }), this.fireTime, 'flame');
-    this.pools = ownFire(glow(0xff7a22, 0.38), this.fireTime, 'pool');
+    this.flames = flameMaterial(this.fireTime);
+    this.pools = ownFire(glow(0xff7a22, 0.38), this.fireTime);
     this.pools.fog = false;
 
     // --- stairs over the ramps: two steps a tile, each a slab laid flat at the slope's height, a few fallen or chipped
@@ -756,6 +756,7 @@ export class Sanctuary {
     // --- braziers: a stone pedestal, a bronze bowl of embers, the flame, its pool of light on the ground
     const flame = new Batch();
     const pools = new Batch();
+    const grains: [number, number, number][] = [];
     const centre = [W / 2, H / 2];
         for (const [x, z, on] of fires) {
       const y = on ?? h(x, z);
@@ -764,11 +765,12 @@ export class Sanctuary {
       b.add(new CylinderGeometry(0.24, 0.13, 0.2, 10), bronze, x, y + 0.56, z);
       b.add(new CylinderGeometry(0.19, 0.19, 0.03, 10), ember, x, y + 0.65, z);
       // each fire on its own beat (render/ownfire.ts)
-      for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) flame.add(ofFire(new PlaneGeometry(0.42, 0.7), x, z), this.flames, x, y + 0.98, z, a);
+      // One flame, its root a little down in the bowl, turned to the camera in its shader (render/ownfire.ts).
+      flame.add(ofFire(new PlaneGeometry(FLAME_W, FLAME_H), x, z), this.flames, x, y + 0.56 + FLAME_H / 2, z);
       pools.add(ofFire(new PlaneGeometry(4.2, 4.2), x, z), this.pools, x, y + 0.04, z, 0, -Math.PI / 2);
-      pools.add(ofFire(new PlaneGeometry(1.4, 1.4), x, z), this.pools, x, y + 0.9, z, Math.PI / 4); // the halo round the flame
+      grains.push([x, y + 0.7, z]);
     }
-    this.root.add(flame.into(new Group()), pools.into(new Group()));
+    this.root.add(flame.into(new Group()), pools.into(new Group()), fireGrains(grains, this.fireTime, isLite()));
 
     // --- roots over the cliff tops and down the walls; vines hanging on the walls the camera sees
     const roots = new Batch();
@@ -1133,25 +1135,21 @@ function vineTexture(): CanvasTexture {
   return t;
 }
 
-/** A soft licking flame, white-hot at its root (scrolled upwards in update). */
-function flameTexture(): CanvasTexture {
-  const [c, g] = canvas(64, 128);
-  const img = g.createImageData(64, 128);
-  for (let y = 0; y < 128; y++) {
+/** The bed of a brazier: dark coals, glowing through their cracks, hottest in the middle under the flame. */
+function coalTexture(): CanvasTexture {
+  const [c, g] = canvas(64, 64);
+  const img = g.createImageData(64, 64);
+  for (let y = 0; y < 64; y++) {
     for (let x = 0; x < 64; x++) {
-      const u = x / 64 - 0.5;
-      const v = y / 128; // 0 top, 1 bottom
-      const width = 0.08 + 0.34 * Math.pow(v, 1.3);
-      const n = fbm(x / 64, y / 128, 3, 4, 31);
-      const k = Math.max(0, 1 - Math.abs(u) / width) * Math.min(1, v * 1.6) * (0.5 + n);
-      const a = Math.min(1, k * 1.3);
-      img.data.set([255, 200 + 55 * Math.min(1, k), 120 + 135 * Math.max(0, k - 0.6), a * 255], (y * 64 + x) * 4);
+      const d = Math.hypot(x / 32 - 1, y / 32 - 1);
+      const crack = 1 - Math.min(1, Math.abs(fbm(x / 64, y / 64, 3, 6, 71) - 0.5) * 9); // 1 along the cracks between coals
+      const glow = Math.min(1, crack * 0.8 + Math.max(0, 0.75 - d) * 0.9);
+      img.data.set([40 + 215 * glow, 18 + 120 * glow * glow, 10 + 30 * glow * glow * glow, 255], (y * 64 + x) * 4);
     }
   }
   g.putImageData(img, 0, 0);
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
-  t.wrapT = RepeatWrapping;
   return t;
 }
 
