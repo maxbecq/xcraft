@@ -293,9 +293,17 @@ describe('the Golem of stones (RigSpec.stones)', () => {
     for (const s of r.stones!) {
       expect(Math.abs(s.angle)).toBeGreaterThan(Math.PI / 2 - 0.01);
       expect(Math.abs(s.angle)).toBeLessThanOrEqual(Math.PI + 0.01);
-      expect(s.bone.position.distanceTo(s.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
+      if (!s.bone.userData.sash) expect(s.bone.position.distanceTo(s.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
     }
     expect(r.stones![0].axis.dot(r.stones![1].axis)).toBeLessThan(0.99);
+    // the chest stone, beside the sash (the user 06/12: stones went through it), stays in place and turns only about
+    // the way to it; the thigh stone, far from it, is free
+    const [thigh, chest] = r.stones!;
+    expect(thigh.bone.userData.sash).toBeUndefined();
+    const n = new Vector3(...(chest.bone.userData.sash as [number, number, number]));
+    expect(n.x).toBeGreaterThan(0.5);
+    expect(chest.axis.dot(n)).toBeCloseTo(1);
+    expect(chest.bone.position.distanceTo(chest.rest)).toBeLessThan(1e-6);
     // standing: slowly back square, floating a little
     const ys: number[] = [];
     for (let i = 0; i < 600; i++) {
