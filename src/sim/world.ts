@@ -452,8 +452,16 @@ export class World {
    * alike, buildings at `building` percent. */
   rains: { owner: number; x: number; y: number; r: number; damage: number; building: number; hits: number; next: number; gap: number }[] = [];
   /** Units coming back by themselves at their side's headquarters (Gaïa), at a tick. */
-  /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). */
-  respawns: { owner: number; type: string; at: number }[] = [];
+  /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). At their level, where they fell if no Porte
+   * stands then (équilibreur 05/12). */
+  respawns: { owner: number; type: string; at: number; lvl?: number; x?: number; y?: number }[] = [];
+  /** Gods under Retour à Asgaard (équilibreur 05/12): by their Porte at tick `at`. */
+  homings: { id: number; at: number }[] = [];
+  /** Tempêtes de Zeus brewing (équilibreur 05/12): the bolts fall at tick `at`, `damage` and `building` percent. */
+  zeus: { owner: number; x: number; y: number; r: number; damage: number; building: number; at: number }[] = [];
+  /** Ultimate spells still at work (équilibreur 05/12): the Temple charges that mythology again only once over, at
+   * `until` or when the avatar `id` has left the field. */
+  ultis: { owner: number; m: Mythology; until: number; id?: number }[] = [];
   /** Units hidden this tick by a Déflecteur's aura. */
   shrouded = new Set<number>();
   /** Winning player once the game is over. */
@@ -501,7 +509,7 @@ export class World {
     // Scarabée amélioré: born with its extra speed, like the ones already out.
     if (owner >= 0 && e.type === 'scarabee' && this.level(owner, 'scarabeassaut')) e.speed = this.baseSpeed(e);
     if (owner >= 0 && e.type === 'archer' && this.level(owner, 'archerscomposites')) e.speed = this.baseSpeed(e);
-    if (owner >= 0) for (const line of ['cercle1', 'cercle2', 'boostgenetique', 'drakegeant', 'auraputride', 'coupuissant']) if (this.level(owner, line.replace(/\d$/, '')) >= (DEFS[line] as UpgradeDef).level) this.empower(e, line);
+    if (owner >= 0) for (const line of ['cercle1', 'cercle2', 'boostgenetique', 'auraputride', 'coupuissant']) if (this.level(owner, line.replace(/\d$/, '')) >= (DEFS[line] as UpgradeDef).level) this.empower(e, line);
     return e;
   }
 
@@ -582,7 +590,7 @@ export class World {
       if (e.charged > 0) e.charged--;
       if (e.war > 0) e.war--;
       if (e.swarm > 0) e.swarm--;
-      if (e.statue > 0 && --e.statue === 0) e.speed = this.baseSpeed(e);
+      if (e.statue > 0 && --e.statue === 0) this.unstone(e);
       if (e.chill > 0 && --e.chill === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
       if (e.pace > 0 && --e.pace === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
       if (e.heavy > 0 && --e.heavy === 0 && e.boost === 0) e.speed = this.baseSpeed(e);
@@ -600,7 +608,10 @@ export class World {
         }
       }
       if (e.boost > 0 && --e.boost === 0) e.speed = this.baseSpeed(e);
-      if (e.evolving > 0 && --e.evolving === 0) this.evolved(e);
+      if (e.evolving > 0 && --e.evolving === 0) {
+        if (e.type === 'drake') this.mutated(e);
+        else this.evolved(e);
+      }
       if (e.iemCd > 0) e.iemCd--;
       if (e.plasmaCd > 0) e.plasmaCd--;
       if (e.gravity > 0) e.gravity--;
@@ -613,6 +624,10 @@ export class World {
       this.rechargeShields(e);
     }
     this.revive();
+    this.homeward();
+    for (const z of this.zeus) if (z.at <= this.tick) this.zeusStrike(z);
+    this.zeus = this.zeus.filter((z) => z.at > this.tick);
+    this.ultis = this.ultis.filter((u) => u.until > this.tick && (u.id === undefined || (this.entities.get(u.id)?.hp ?? 0) > 0));
     this.chargeUltimates();
     this.storms = this.storms.filter((z) => z.until > this.tick);
     this.poisonClouds();
@@ -739,7 +754,7 @@ export class World {
       }
       if (e.order?.kind === 'gather') this.release(e, e.order.target);
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
-      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn) });
+      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y });
       this.remove(e);
     }
   }
@@ -762,7 +777,7 @@ export class World {
       if (!temple) continue;
       for (const [m, my] of Object.entries(MYTHS) as [Mythology, (typeof MYTHS)[Mythology]][]) {
         const now = p.ultimates?.[m] ?? 0;
-        if (now >= full || !my.gods.every((g) => standing.has(g))) continue;
+        if (now >= full || !my.gods.every((g) => standing.has(g)) || this.ultis.some((u) => u.owner === p.id && u.m === m)) continue;
         (p.ultimates ??= {})[m] = now + 1;
         if (now + 1 === full) this.say(p.id, `Sort ultime ${my.name} chargé : ${ABILITIES[my.spell].name}.`, 'done');
       }
@@ -774,7 +789,8 @@ export class World {
     return (this.players[player].ultimates?.[m] ?? 0) >= ticks(BALANCE.units.primordial.charge);
   }
 
-  /** Gaïa comes back by her side's headquarters once her time is up (later, if it has none standing). */
+  /** Gaïa comes back by her side's headquarters once her time is up, at her level; with none standing, she rises where she
+   * fell (équilibreur 05/12). */
   private revive(): void {
     for (const r of this.respawns) {
       if (this.tick < r.at || !this.players[r.owner]) continue;
@@ -785,8 +801,13 @@ export class World {
           hq = b;
           break;
         }
-      if (!hq) continue;
-      this.spawnBeside(r.type, hq);
+      if (!hq && r.x === undefined) continue; // recorded before 05/12: waits for a headquarters, as then
+      const g = hq ? this.spawnBeside(r.type, hq) : this.spawn(r.type, r.owner, r.x!, r.y!);
+      if (!hq) this.place(g, r.x!, r.y!);
+      while (g && g.lvl < (r.lvl ?? 1) && g.lvl < ((g.def as UnitDef).levels?.hp.length ?? 1)) {
+        this.ascend(g, true);
+        g.hp = g.maxHp;
+      }
       this.say(r.owner, `${DEFS[r.type].name} est de retour.`, 'done');
       r.at = -1;
     }
@@ -954,8 +975,10 @@ export class World {
     if ((DEFS[type] as BuildingDef | UnitDef).unique && [...this.entities.values()].some((b) => b.owner === player && (b.type === type || b.queue.includes(type)))) return 'Un seul par joueur.';
     const count = (t: string) => (built ??= this.builtCounts(player)).get(t) ?? 0;
     const any = (DEFS[type] as BuildingDef).requiresAny;
-    if (any && any.of.reduce((s, t) => s + count(t), 0) < any.count) {
-      return `Requiert : ${any.count} parmi ${any.of.map((t) => DEFS[t].name).join(', ')}`;
+    // Or the god(s) before it in its mythology (équilibreur 05/12: Odin « Thor OU Apollon + Seth »).
+    const or = (DEFS[type] as UnitDef).orRequires;
+    if (any && any.of.reduce((s, t) => s + count(t), 0) < any.count && !(or && or.every((t) => count(t) > 0))) {
+      return `Requiert : ${or ? `${or.map((t) => DEFS[t].name).join(' + ')} ou ` : ''}${any.count} parmi ${any.of.map((t) => DEFS[t].name).join(', ')}`;
     }
     const req = (DEFS[type] as UpgradeDef | UnitDef | BuildingDef).requires ?? {};
     const missing = Object.entries(req)

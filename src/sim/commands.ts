@@ -384,8 +384,9 @@ export function apply(this: World, c: Command): void {
         return;
       }
       // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
-      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation') {
-        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : 'reanimation';
+      // Isis's Résurrection too (équilibreur 05/12), on the same switch as the Réanimation.
+      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autoresurrection') {
+        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autoresurrection' ? 'resurrection' : 'reanimation';
         const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes(spell));
         // All on if any is off, else all off (the button shows one state for the group).
         const on = c.name === 'autopeauderoc' ? able.some((e) => !e.autoSkin) : able.some((e) => !e.autoRaise);
@@ -555,7 +556,7 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
     } else if (t && t !== e && t.owner === e.owner && t.type === 'espion' && this.tunnelOf(t)) {
       // Couloir temporel (équilibreur 24/11): up to the Espion, then out by the other one.
       this.setOrder(e, { kind: 'enter', target: t.id });
-    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drake') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
+    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drakegeant') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
       // Into a transport, a worker too (équilibreur 23-24/11).
       this.setOrder(e, { kind: 'enter', target: t.id });
     } else if (worker && t && t.owner === e.owner && (t.def as BuildingDef).energyRate && this.room(t) && t.buildLeft === 0 && this.boards(e, t)) {

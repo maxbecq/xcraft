@@ -5,7 +5,6 @@ import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
 import { flies, soars, type Entity, type World } from './world';
-import { healable } from './combat';
 
 /** Rappel: holds the army units around (x, y) for the channel; false if there are none. */
 /** What a map forbids this player (MapFile.seats forbid): an ability does not make it either. */
@@ -136,13 +135,20 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
       t.warPct = Math.max(t.war > 0 ? t.warPct : 0, ab.damage!);
       t.war = ticks(ab.duration);
     }
-  } else if (name === 'soinsdivins') {
-    const hurt = around(ab.radius!, (t) => t.owner === e.owner && healable(t) && t.hp < t.maxHp);
-    if (!hurt.length) return;
-    for (const t of hurt) {
-      t.hp = Math.min(t.maxHp, t.hp + ab.damage!);
-      this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
-    }
+  } else if (name === 'retourasgaard') {
+    // Équilibreur 05/12: still 2 s, then by the Porte d'Asgaard (World.homings), its energy spent there.
+    if (!this.porte(e.owner)) return void this.say(e.owner, 'Aucune Porte d\u2019Asgaard.');
+    if (this.homings.some((h) => h.id === e.id)) return;
+    this.setOrder(e, null);
+    e.held = ticks(ab.duration) + 1;
+    this.homings.push({ id: e.id, at: this.tick + ticks(ab.duration) });
+  } else if (name === 'mutationdrake') {
+    // Équilibreur 05/12: 40 s in its cocoon (still, as a Z socle evolving), then a Drake géant (World.step: mutated).
+    if (e.evolving) return;
+    if (banned(this, e.owner, 'drakegeant')) return void this.say(e.owner, 'Interdit sur cette carte.');
+    if (!this.pay(e.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
+    this.setOrder(e, null);
+    e.evolving = e.held = ticks(ab.duration);
   } else if (name === 'voile') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
   } else if (name === 'rayonmort') {
@@ -207,17 +213,19 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
     if (e.fuse === 0) e.fuse = ticks(BALANCE.rules.upgrades.explosionDelay);
     return;
   } else if (name === 'statue') {
-    // To stone, or back (each way once its cooldown is over).
-    e.statue = e.statue > 0 ? 0 : ticks(ab.duration);
-    e.speed = this.baseSpeed(e);
+    // To stone; back to flesh at will, and only then its cooldown runs (équilibreur 05/12).
+    if (e.statue > 0) this.unstone(e);
+    else {
+      e.statue = ticks(ab.duration);
+      e.speed = this.baseSpeed(e);
+    }
+    this.casts.push({ kind: name, x: e.x, y: e.y });
+    return;
   } else if (name === 'nuee') {
     e.swarm = ticks(ab.duration);
   } else if (name === 'resurrection') {
-    // The side's own fallen of the last `duration` seconds round her, nearest first, back at full health.
-    const fallen = this.corpses
-      .filter((c) => c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, e.x, e.y) <= toFp(ab.radius!) && !(DEFS[c.type] as UnitDef).unique && !banned(this, e.owner, c.type))
-      .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.tick - b.tick)
-      .slice(0, ab.max);
+    // The side's own fallen soldier of the last `duration` seconds round her, nearest first, back at full health.
+    const fallen = this.raisable(e).slice(0, ab.max);
     if (!fallen.length) return;
     for (const c of fallen) {
       this.corpses.splice(this.corpses.indexOf(c), 1);
@@ -233,6 +241,70 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
   }
   if (!this.spendMana(e, name!)) e.abilityCd = ticks(ab.cooldown);
   this.casts.push({ kind: name!, x: e.x, y: e.y });
+}
+
+/** Isis's Résurrection (équilibreur 05/12): her side's fallen infantry, light or heavy, of the last `duration` seconds
+ * within her radius, nearest first; never a god. */
+export function raisable(this: World, e: Entity): World['corpses'] {
+  const ab = spell('resurrection', e.lvl);
+  return this.corpses
+    .filter((c) => {
+      const d = DEFS[c.type] as UnitDef;
+      return c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, e.x, e.y) <= toFp(ab.radius!) && !d.unique && (d.cls === 'BL' || d.cls === 'BA') && !banned(this, e.owner, c.type);
+    })
+    .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.tick - b.tick);
+}
+
+/** A Sphinx back to flesh, by hand or at its time's end: its cooldown starts then (équilibreur 05/12). */
+export function unstone(this: World, e: Entity): void {
+  e.statue = 0;
+  e.speed = this.baseSpeed(e);
+  e.abilityCd = ticks(ABILITIES.statue.cooldown);
+}
+
+/** The player's finished Porte d'Asgaard (one at most, équilibreur 05/12). */
+export function porte(this: World, owner: number): Entity | undefined {
+  for (const b of this.entities.values()) if (b.owner === owner && b.type === 'asgaard' && b.buildLeft === 0 && b.hp > 0) return b;
+  return undefined;
+}
+
+/** Retour à Asgaard's 2 s over: the god by its Porte, its energy at 0; the Porte fallen meanwhile, it stays. */
+export function homeward(this: World): void {
+  for (const h of this.homings) {
+    if (h.at > this.tick) continue;
+    h.at = -1;
+    const e = this.entities.get(h.id);
+    if (!e || e.hp <= 0) continue;
+    const b = this.porte(e.owner);
+    if (!b) {
+      this.say(e.owner, 'Retour à Asgaard : plus de Porte.');
+      continue;
+    }
+    if (e.inside) this.leave(e);
+    this.place(e, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2);
+    e.held = 0;
+    e.mana = 0;
+  }
+  this.homings = this.homings.filter((h) => h.at >= 0);
+}
+
+/** A Jeune Drake out of its cocoon: a Drake géant, its share of health kept (équilibreur 05/12). */
+export function mutated(this: World, e: Entity): void {
+  this.transmute(e, 'drakegeant');
+  e.held = 0;
+  this.say(e.owner, 'Mutation terminée : Drake géant.', 'done');
+}
+
+/** Tempête de Zeus (équilibreur 05/12): 7 s after the cast, half the full health (shields first) of every unit and god
+ * under it, allies too, three quarters of the buildings', armour or not. */
+export function zeusStrike(this: World, z: World['zeus'][number]): void {
+  for (const t of [...this.entities.values()]) {
+    if (t.def.kind === 'resource' || t.hp <= 0 || t.inside) continue;
+    const building = t.def.kind === 'building';
+    if (dist(t.x, t.y, z.x, z.y) > z.r + (building ? ((t.def as BuildingDef).size * FP) / 2 : 0)) continue;
+    this.hurt(t, Math.max(1, idiv((t.maxHp + t.maxShield) * (building ? z.building : z.damage), 100)), z.owner, true);
+    this.shots.push({ x1: z.x, y1: z.y - 8 * FP, x2: t.x, y2: t.y, kind: 'ranged' });
+  }
 }
 
 /** An aimed ability, the caster in range of (x, y). False when there is nothing there to use it on. */
@@ -365,16 +437,16 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     if (banned(this, e.owner, 'jormungandr')) return this.say(e.owner, 'Interdit sur cette carte.');
     const u = this.spawn('jormungandr', e.owner, x, y);
     this.place(u, x, y, [x - e.x, y - e.y]);
+    // The Temple charges it again once the avatar has left the field (équilibreur 05/12).
+    this.ultis.push({ owner: e.owner, m: 'scandinave', until: this.tick + u.ttl, id: u.id });
   } else if (name === 'tempetezeus') {
-    // Everyone under it, allies too, loses a share of its full health: the mightier, the harder hit.
-    for (const t of [...this.entities.values()]) {
-      if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || dist(t.x, t.y, x, y) > toFp(ab.radius!)) continue;
-      this.hurt(t, Math.max(1, idiv((t.maxHp + t.maxShield) * ab.damage!, 100)), e.owner);
-      this.shots.push({ x1: x, y1: y - 8 * FP, x2: t.x, y2: t.y, kind: 'ranged' });
-    }
+    // The storm over the zone, the bolts 7 s later (World.zeus, zeusStrike); the Temple waits for them to charge again.
+    this.zeus.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, building: ab.building!, at: this.tick + ticks(ab.duration) });
+    this.ultis.push({ owner: e.owner, m: 'grec', until: this.tick + ticks(ab.duration) });
   } else if (name === 'amonra') {
-    // Blinded and held where they stand; machines shake it off sooner.
-    for (const t of near((t) => this.hostile(t.owner, e.owner))) t.held = t.blind = Math.max(t.held, ticks((t.def as UnitDef).mechanical ? ab.duration / 3 : ab.duration));
+    // Blinded and held where they stand, machines as long (équilibreur 05/12); the Temple waits for it to end.
+    for (const t of near((t) => this.hostile(t.owner, e.owner))) t.held = t.blind = Math.max(t.held, ticks(ab.duration));
+    this.ultis.push({ owner: e.owner, m: 'egyptien', until: this.tick + ticks(ab.duration) });
   } else if (name === 'enraciner' || name === 'ancrer') {
     // Back into its own form at the point, where the ground allows; it fights again a few seconds later.
     if (e.charm || e.seizedLeft) {
@@ -810,7 +882,7 @@ export function centreK(this: World, b: Entity, kind: string, x: number, y: numb
 
 /**
  * The Artefacterie (balance designer 2026-11-22, like the Centre K): gives the improvement to the own god nearest the
- * point, wherever it stands, 4 at most each; then it rests a moment.
+ * point, wherever it stands, 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
  */
 export function artefact(this: World, b: Entity, kind: string, x: number, y: number): void {
   const ab = ABILITIES[kind];
@@ -821,6 +893,8 @@ export function artefact(this: World, b: Entity, kind: string, x: number, y: num
     .sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
   if (!g) return void this.say(b.owner, 'Aucun dieu visé.');
   if (this.artefacts(g) >= max) return void this.say(b.owner, `${max} améliorations au plus par dieu.`);
+  // Never the same one twice on a god (équilibreur 05/12).
+  if (g.arts.includes(kind) || g.queue.includes(kind)) return void this.say(b.owner, `${g.def.name} a déjà ${ab.name}.`);
   if (!this.pay(b.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
   g.arts.push(kind);
   if (g.boost === 0) g.speed = this.baseSpeed(g);

@@ -400,8 +400,7 @@ describe('revue Codex du 26/11', () => {
 
   it('6. an Esprit right-clicked on a Drake géant goes in', () => {
     const w = createMatch(['dieux', 'humains']);
-    w.players[0].upgrades.drakegeant = 1;
-    const drake = w.spawn('drake', 0, 40 * FP, 40 * FP);
+    const drake = w.spawn('drakegeant', 0, 40 * FP, 40 * FP);
     drake.held = 1 << 20;
     const esprit = w.spawn('esprit', 0, 42 * FP, 40 * FP);
     w.step([{ player: 0, kind: 'smart', ids: [esprit.id], x: drake.x, y: drake.y, target: drake.id }]);

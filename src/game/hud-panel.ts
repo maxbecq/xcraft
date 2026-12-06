@@ -1,6 +1,6 @@
 /** The selection panel: the live portrait's text beside it, a group's tiles, a queue, the cargo and the fighting stats. */
 import BALANCE from '../balance.json';
-import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isGod, KIT, MYTHS, type Mythology, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
+import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isGod, isMelee, KIT, MYTHS, type Mythology, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
 import type { Entity } from '../sim/world';
@@ -131,6 +131,8 @@ export function ultimatePct(h: Hud, m: Mythology): number {
 function stats(h: Hud, e: Entity): string {
   const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('fr-FR');
   const plus = (n: number) => (n > 0 ? ` <em>+${n}</em>` : '');
+  const ART = BALANCE.rules.upgrades.artefacts;
+  const art = (k: string) => e.arts.filter((x) => x === k).length;
   const parts: string[] = [];
   // What it is, for the attacks' tables (équilibreur 24/11).
   // A god is of class S, the buildings' (it takes their damage): named a god, its class in the tooltip.
@@ -151,13 +153,18 @@ function stats(h: Hud, e: Entity): string {
       return `${CLASS_NAMES[c]} : ${plain + up(plain)} (bâtiments : ${v + up(v)})`;
     };
     const table = CLASSES.map(row).join('&#10;');
-    parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}">Attaque ${light}${plus(up(light))}</span>`);
+    // Cri de guerre and the Artefacterie's Force, in percent on top (équilibreur 05/12: shown on who has them).
+    const pct = (e.war > 0 ? e.warPct : 0) + art('artforce') * ART.force;
+    const why = [e.war > 0 ? `Cri de guerre +${e.warPct} %` : '', art('artforce') ? `Force +${ART.force} %` : ''].filter(Boolean).join(', ');
+    parts.push(`<span title="Dégâts par coup, bonus compris :&#10;${table}${why ? `&#10;${why}` : ''}">Attaque ${light}${plus(up(light))}${pct ? ` <em>+${pct} %</em>` : ''}</span>`);
     // With its research (Canons sciés: the balancer, 2026-11-22, wants it shown on the Auxiliaire).
     const reach = e.owner >= 0 ? h.world.rangeBonus(e) : 0;
-    parts.push(`<span title="Portée">${a.range < 1 ? 'Mêlée' : `Portée ${fmt(a.range)}${plus(reach)}`}</span>`);
+    // A melee god's long reach (2.5, équilibreur 05/12) shown with it; a god's reach is that of its level.
+    parts.push(`<span title="Portée">${isMelee(a) ? (a.range >= 1 ? `Mêlée (${fmt(a.range)})` : 'Mêlée') : `Portée ${fmt(a.range)}${plus(reach)}`}</span>`);
     // Boost génétique shows on the Créature's numbers (équilibreur 24/11): 0.9 s, 3.1.
     const boosted = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0;
-    parts.push(`<span title="Temps entre deux coups">Cadence ${fmt(boosted ? BALANCE.rules.upgrades.boost.cooldown : a.cooldown)} s</span>`);
+    const quick = art('artagilite') * ART.agilite;
+    parts.push(`<span title="Temps entre deux coups${quick ? ` (Agilité −${quick} %)` : ''}">Cadence ${fmt(boosted ? BALANCE.rules.upgrades.boost.cooldown : (a.cooldown * (100 - quick)) / 100)} s${quick ? ` <em>−${quick} %</em>` : ''}</span>`);
   }
   if ((e.def as UnitDef).heal) parts.push(`<span>Soin ${(e.def as UnitDef).heal}</span>`);
   if ('armor' in e.def) {
@@ -168,8 +175,11 @@ function stats(h: Hud, e: Entity): string {
   const genetic = e.type === 'creature' && e.owner >= 0 && h.world.level(e.owner, 'boostgenetique') > 0 ? BALANCE.rules.upgrades.boost.speed : 0;
   // Archers composites (équilibreur 03/12): its +0.2 shown, as the range's +1.
   const composite = e.type === 'archer' && e.owner >= 0 && h.world.level(e.owner, 'archerscomposites') > 0 ? BALANCE.rules.upgrades.archersComposites.speed : 0;
-  if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}${composite ? ` <em>+${fmt(composite)}</em>` : ''}</span>`);
+  const fast = art('artvitesse') * ART.vitesse;
+  if (e.def.kind === 'unit') parts.push(`<span>Vitesse ${fmt((e.def as UnitDef).levels?.speed[e.lvl - 1] ?? (e.def as UnitDef).speed + genetic)}${composite ? ` <em>+${fmt(composite)}</em>` : ''}${fast ? ` <em>+${fast} %</em>` : ''}</span>`);
   if ('sight' in e.def) parts.push(`<span>Vue ${e.kit === 'canonx04' && e.def.kind === 'unit' ? fmt(h.world.ownWeapon(e)!.range) : e.def.sight}</span>`);
+  // Dieux: the Artefacterie's improvements on this god (équilibreur 05/12, as the Centre K's kits).
+  if (e.arts.length) parts.push(`<span title="Améliorations de l'Artefacterie">Artefacts : ${e.arts.map((x) => ABILITIES[x].name).join(', ')}</span>`);
   // Isdaris: the extensions built onto this building, its own.
   if (e.exts.length) parts.push(`<span title="Extensions de ce bâtiment">${e.exts.map((x) => DEFS[x].name.replace('Extension : ', '')).join(', ')}</span>`);
   return parts.length ? `<div class="stats">${parts.join('')}</div>` : '';
