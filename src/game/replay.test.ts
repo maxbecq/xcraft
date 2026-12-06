@@ -4,7 +4,7 @@ import { AI } from '../ai/ai';
 import { MAPS, mapFile } from '../maps';
 import { commandOk } from '../net';
 import { createMatch } from '../sim/setup';
-import { GAME_VERSION, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
+import { autoMeasures, GAME_VERSION, measuresButtons, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
 
 const good = { v: 1, map: 'origine', factions: ['humains', 'z'], teams: [0, 1], biome: 'glace', handicap: [100, 100], ticks: [[3, [{ player: 0, kind: 'stop', ids: [1] }]], [9, [{ player: 1, kind: 'stop', ids: [2] }]]] };
 const text = (r: object) => JSON.stringify(r);
@@ -164,5 +164,22 @@ describe('measures file (telemetry and replay in one)', () => {
     const { perf: _, ...replay } = both;
     expect(replay).toEqual(good);
     expect(parseReplay(f.text)).toEqual(good); // « Ouvrir un replay » takes it, the telemetry left out
+  });
+});
+
+describe('measures at the end of a game (the user, 06/12: a button, no download by itself)', () => {
+  it('shows a save button only when the game is measured, then where the file went', () => {
+    expect(measuresButtons(false, '')).toBe('');
+    expect(measuresButtons(false, 'x.json')).toBe('');
+    expect(measuresButtons(true, '')).toBe('<button data-p="perfrec">Enregistrer les mesures</button>');
+    const saved = measuresButtons(true, 'x.json');
+    expect(saved).toContain('<b>x.json</b>');
+    expect(saved).toContain('Enregistrer à nouveau');
+  });
+  it('saves by itself only on leaving a measured game before its end, once', () => {
+    expect(autoMeasures(true, false, false)).toBe(true);
+    expect(autoMeasures(true, false, true)).toBe(false); // over: the button
+    expect(autoMeasures(true, true, false)).toBe(false);
+    expect(autoMeasures(false, false, false)).toBe(false);
   });
 });

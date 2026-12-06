@@ -219,6 +219,22 @@ export function measuresFile(r: Replay, perf: unknown, at = new Date()): { name:
   return { name: `xcraft-mesures-${r.factions.join('-')}-${when}.json`, text: JSON.stringify({ ...r, perf }) };
 }
 
+/**
+ * The measures' buttons on the end-of-game banner, none unless the game is measured (`on`): a button to save them
+ * (the user, 06/12: « avec bouton dédié au lieu du téléchargement automatique »), then where the file `saved` went.
+ */
+export function measuresButtons(on: boolean, saved: string): string {
+  if (!on) return '';
+  if (!saved) return '<button data-p="perfrec">Enregistrer les mesures</button>';
+  return `<p class="measures">Les mesures de la partie sont dans le dossier Téléchargements : <b>${saved}</b>.<br>Envoyez ce fichier à l'équipe du jeu. Rien ne s'est téléchargé ? « Enregistrer à nouveau ».</p><button data-p="perfrec">Enregistrer à nouveau</button>`;
+}
+
+/**
+ * Whether the measures are saved by themselves as the game is left (tab closed, quit, restart): only before its end,
+ * once, or they would be lost. Once the game is `over`, the end banner's button alone saves them.
+ */
+export const autoMeasures = (on: boolean, autoSaved: boolean, over: boolean): boolean => on && !autoSaved && !over;
+
 /** Lets the player pick a replay file, then plays it. */
 export function openReplayFile(): void {
   const input = document.createElement('input');
