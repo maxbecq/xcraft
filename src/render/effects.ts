@@ -2308,18 +2308,18 @@ export class Effects {
       // a few big soft spangles drifting in the stream (the pictures' bokeh), and a thin gold haze
       for (let n = Math.floor(dt * 16 + Math.random()); n > 0; n--) {
         const u = 0.15 + Math.random() * 0.8;
-        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd070 : 0xffe6a8, along(u).add(rnd(0.1 + 0.25 * u)), tangent(u).multiplyScalar(2.5).add(rnd(0.3)), 0.35, 0.09 + Math.random() * 0.08, 0.05, 0.9, 0, true);
+        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd070 : 0xffe6a8, along(u).add(rnd(0.1 + 0.25 * u)), tangent(u).multiplyScalar(2.5).add(rnd(0.3)), 0.35, 0.09 + Math.random() * 0.08, 0.05, 0.6, 0, true);
       }
       if (Math.random() < dt * 20) {
         const u = 0.3 + Math.random() * 0.7;
-        this.spawn(this.tex.glow, 0xffb040, along(u), tangent(u).multiplyScalar(2), 0.3, 0.45 + u * 0.4, 0.7 + u * 0.4, 0.22, 0, true);
+        this.spawn(this.tex.glow, 0xffb040, along(u), tangent(u).multiplyScalar(2), 0.3, 0.45 + u * 0.4, 0.7 + u * 0.4, 0.14, 0, true);
       }
       // where it lands: gold sparks thrown on and dying (forward and up only), and sand dust settling slowly
       const end = tangent(1);
       for (let n = Math.floor(dt * 45 + Math.random()); n > 0; n--) {
         const v = end.clone().multiplyScalar(0.6 + Math.random()).add(rnd(0.9)).setY(0.5 + Math.random() * 1.2);
         if (v.dot(aim) < 0) v.addScaledVector(aim, -2 * v.dot(aim));
-        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd870 : 0xffe8a8, sd.to.clone().add(rnd(0.12)), v, 0.3 + Math.random() * 0.3, 0.08, 0.01, 1, 4, true);
+        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd870 : 0xffe8a8, sd.to.clone().add(rnd(0.12)), v, 0.3 + Math.random() * 0.3, 0.08, 0.01, 0.7, 4, true);
       }
       if (Math.random() < dt * 12) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xd8b880 : 0xc8a060, sd.to.clone().add(rnd(0.3)), rnd(0.6).addScaledVector(aim, 0.4).setY(0.3), 1.4, 0.3, 0.9, 0.5, 0.3, false);
       return true;
