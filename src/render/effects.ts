@@ -613,6 +613,7 @@ export class Effects {
       if (!seen(c.x, c.y)) continue;
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
       // Both mines send the same blast: the Bourdon's alchemical one is the mine that died there this very tick.
+      if (this.humanCast(world, c)) continue;
       const alch = c.kind === 'minechimique' && world.deaths.some((d) => d.type === 'minealchimique' && d.x === c.x && d.y === c.y);
       this.ability(c.kind, this.at(c.x, c.y, 0.1), alch);
     }
@@ -783,6 +784,81 @@ export class Effects {
   private bloom(id: number, from: Vector3): void {
     LEFT.set(id, from);
     ARRIVING.set(id, -(ARRIVAL.fade + ARRIVAL.drop));
+  }
+
+  // ---- The Humans' spells (the user 07/12: « proposer des animations pour l'ensemble des sorts des autres races », as
+  // was done for the Gods'). Theirs is alchemy and craft: flasks thrown, liquids, powders, heavy vapours, iron and
+  // rope. Matter lit by the scene, no light of its own. ----
+
+  /** Who cast it: the living unit of this type nearest the point (the simulation gives the spell and its point alone). */
+  private casterOf(world: World, type: string, x: number, y: number, reach = 14): Entity | undefined {
+    let best: Entity | undefined;
+    let bd = reach * FP;
+    for (const e of world.entities.values()) {
+      if (e.type !== type || e.hp <= 0) continue;
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d < bd) (bd = d), (best = e);
+    }
+    return best;
+  }
+
+  /** A heavy vapour rolling out along the ground from p over R: soft puffs of smoke, lit by nothing, no light. */
+  private vapour(p: Vector3, color: number, n: number, R: number, life: number, size: number, rise = 0.08, alpha = 0.7): void {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.2832;
+      const d = Math.sqrt(Math.random()) * R * 0.3;
+      const v = (R * (0.35 + Math.random() * 0.6)) / life;
+      const at = p.clone().add(new Vector3(Math.cos(a) * d, 0.12 + Math.random() * 0.25, Math.sin(a) * d));
+      this.spawn(this.tex.smoke, color, at, new Vector3(Math.cos(a) * v, rise * (0.4 + Math.random()), Math.sin(a) * v), life * (0.7 + Math.random() * 0.6), size * 0.5, size * 1.5, alpha, 0, false);
+    }
+  }
+
+  /** Grains, shards or drops thrown out from p, falling back and lying a moment: chips of matter, lit by the scene. */
+  private grains(p: Vector3, color: number, n: number, out: number, up: number, size: number, flat = 0.5, life = 1.3): void {
+    for (let i = 0; i < n * this.density; i++) {
+      const a = Math.random() * 6.2832;
+      const v = out * (0.3 + Math.random() * 0.7);
+      this.chips.spawn(p.clone().add(rnd(0.08)), new Vector3(Math.cos(a) * v, up * (0.5 + Math.random() * 0.7), Math.sin(a) * v), life * (0.7 + Math.random() * 0.6), size * (0.6 + Math.random() * 0.6), color, 12, flat, heightAt(this.map, p.x, p.z) + 0.03, 0.4);
+    }
+  }
+
+  /** A flask thrown from → to, tumbling on its arc; where it breaks: shards of glass, drops of what it held; then `then`. */
+  private flask(from: Vector3, to: Vector3, color: number, then: () => void): void {
+    const g = 14;
+    const T = 0.3 + from.distanceTo(to) * 0.06;
+    const vel = to.clone().sub(from).divideScalar(T);
+    vel.y += 0.5 * g * T;
+    // its glass, and what is in it (each a chip; gone as it lands)
+    this.chips.spawn(from, vel, T / 0.78, 0.2, 0xd8efe6, g, 0.85, to.y - 0.3);
+    this.chips.spawn(from.clone().setY(from.y - 0.04), vel, T / 0.78, 0.16, color, g, 0.85, to.y - 0.3);
+    this.later.push({
+      t: T,
+      fn: () => {
+        this.grains(to, 0xdff2ea, 9, 1.8, 2.4, 0.07, 0.25, 1.1);
+        this.grains(to, color, 16, 2.2, 2, 0.08, 0.5, 1);
+        then();
+      },
+    });
+  }
+
+  /** The Humans' spells, each cast its own way; false: not one of them (Effects.ability draws it). */
+  private humanCast(world: World, c: { kind: string; x: number; y: number }): boolean {
+    const p = this.at(c.x, c.y, 0.1);
+    const handOf = (e: Entity | undefined, h = 0.7) => (e && this.hand(e.id, h, 0.3, 0.3, e.radius / FP)) ?? (e ? this.at(e.x, e.y, 0.9) : p.clone().setY(p.y + 1));
+    switch (c.kind) {
+      case 'explosiftoxique': {
+        // Explosif toxique: the Alchimiste throws a flask; it breaks, and a sickly yellow-green vapour wells out of it
+        // along the ground over the whole zone (its fog while it lasts: Effects.lasting), a stain left where it broke.
+        const R = BALANCE.abilities.explosiftoxique.radius ?? 3;
+        this.flask(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), p, 0x8fc23a, () => {
+          this.vapour(p, 0x9ab83a, 60, R, 2.4, 1.5);
+          this.vapour(p, 0x6f9a2c, 26, R * 0.6, 3.2, 1.9, 0.25);
+          this.decal(p.clone().setY(p.y - 0.07), 1.1, 0x2c3a0c, 12);
+        });
+        return true;
+      }
+    }
+    return false;
   }
 
   private ability(kind: string, p: Vector3, alch = false): void {
