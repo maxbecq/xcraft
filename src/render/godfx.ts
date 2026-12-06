@@ -1,0 +1,313 @@
+import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, Vector3 } from 'three';
+
+/**
+ * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
+ * marks of light flat on the ground (GroundFx), shafts of rays standing in the air (Shafts), and grains of matter
+ * thrown about (Chips: « un nuage de particules ne se fait jamais avec des boules de lumière »). All with the ground
+ * (the fx pass did not show custom meshes), each mark its own small shader material on one shared quad, freed as it
+ * ends. Render only.
+ */
+const VERT = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+
+const NOISE = /* glsl */ `
+float gH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float gN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(gH(i), gH(i + vec2(1, 0)), f.x), mix(gH(i + vec2(0, 1)), gH(i + vec2(1, 1)), f.x), f.y); }
+float gF(vec2 p) { return 0.6 * gN(p) + 0.3 * gN(p * 2.1 + 5.3) + 0.1 * gN(p * 4.3 + 9.1); }
+float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return s.x * s.y; }
+`;
+
+/** The kinds of mark, by number in the shader. */
+const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6 } as const;
+export type GroundKind = keyof typeof KIND;
+
+const GROUND = /* glsl */ `uniform int uKind; uniform float uK; uniform float uTime; uniform float uP; uniform float uSeed; uniform float uN; uniform vec3 uColor; varying vec2 vUv;
+${NOISE}
+const float TAU = 6.2832;
+void main() {
+  vec2 p = (vUv - 0.5) * 2.0;
+  float r = length(p);
+  if (r > 1.0) discard;
+  float a = atan(p.y, p.x);
+  float turn = fract(a / TAU + 0.25);
+  vec3 col = uColor;
+  float I = 0.0;
+  if (uKind == 0) {
+    // A Greek key round the rim: two rails and a hook a cell; lit so far as the count has run (uP), a glow turning on it.
+    float v = (r - 0.9) / 0.1;
+    vec2 c = vec2(fract(turn * uN), v);
+    float key = step(0.0, v) * max(max(step(c.y, 0.1), step(0.9, c.y)),
+      max(max(box(c, vec2(0.12, 0.1), vec2(0.26, 0.78)), box(c, vec2(0.12, 0.66), vec2(0.88, 0.78))),
+      max(box(c, vec2(0.74, 0.3), vec2(0.88, 0.78)), max(box(c, vec2(0.4, 0.3), vec2(0.88, 0.42)), box(c, vec2(0.4, 0.3), vec2(0.54, 0.56))))));
+    float done = step(turn, uP);
+    float glow = pow(max(0.0, cos(a - uTime * 1.3)), 10.0);
+    I = key * (0.3 + 0.45 * done + 1.9 * glow) + step(0.0, v) * glow * 0.25 + 0.035 * smoothstep(1.0, 0.0, r);
+    col = mix(uColor, vec3(1.0), 0.6 * glow);
+  } else if (uKind == 1) {
+    // A ring of signs, each its own blocks (a 3 by 5 grid from its number), between two thin lines; lit round as uP runs.
+    float v = (r - 0.84) / 0.13;
+    float cell = floor(turn * uN);
+    vec2 c = vec2(fract(turn * uN), v);
+    vec2 g = floor(vec2((c.x - 0.2) / 0.2, (c.y - 0.15) / 0.14));
+    float in1 = box(c, vec2(0.2, 0.15), vec2(0.8, 0.85));
+    float sgn = in1 * step(0.45, gH(g + cell * 7.3 + uSeed)) * box(fract(vec2((c.x - 0.2) / 0.2, (c.y - 0.15) / 0.14)), vec2(0.08), vec2(0.92));
+    float lines = step(0.0, v) * step(v, 1.0) * max(step(v, 0.05), step(0.95, v));
+    float lit = smoothstep(0.0, 0.08, uP - turn * 0.9);
+    float glow = pow(max(0.0, cos(a + uTime * 0.5)), 6.0);
+    I = (sgn * 1.1 + lines * 0.7) * lit * (0.75 + 0.5 * glow) + 0.03 * lit * smoothstep(1.0, 0.0, r);
+  } else if (uKind == 2) {
+    // A patch of sunlight with a torn edge: a bright rim with spikes, its inside paler, shimmering.
+    float n = gF(vec2(a * 3.0 + uSeed, uTime * 0.9));
+    float spikes = pow(gN(vec2(a * 9.0 - uSeed, uTime * 1.6)), 3.0);
+    float R = 0.72 + 0.07 * n + 0.2 * spikes;
+    float rim = exp(-pow((r - (0.72 + 0.07 * n)) / 0.05, 2.0));
+    float inside = (1.0 - smoothstep(R - 0.04, R, r)) * (0.42 + 0.2 * gF(p * 4.0 + uTime * 0.4));
+    I = inside + rim * 1.3;
+    col = mix(uColor, vec3(1.0, 0.98, 0.85), rim * 0.6);
+  } else if (uKind == 3) {
+    // Rings of electricity opening: jagged, a white thread in each, a smaller one inside; gone as uP ends.
+    float j = (gF(vec2(a * 5.0 + uSeed, uTime * 9.0)) - 0.5) * 0.14;
+    float R = 0.93 * sqrt(uP);
+    float d = r - R + j;
+    float d2 = r - R * 0.58 - j * 0.7;
+    float thread = exp(-pow(d / 0.012, 2.0)) + 0.6 * exp(-pow(d2 / 0.01, 2.0));
+    I = (thread * 2.2 + exp(-pow(d / 0.06, 2.0)) * 0.55 + exp(-r * r * 9.0) * 0.5 * (1.0 - uP)) * (1.0 - uP) * (1.0 - smoothstep(0.9, 1.0, r));
+    col = mix(uColor, vec3(1.0), clamp(thread, 0.0, 1.0));
+  } else if (uKind == 4) {
+    // A whirl with no end: a faint disc of mist, bright arcs running round it, each a head and a thinning tail.
+    float mist = gF(vec2(a * 2.0 - uTime * 1.4, r * 3.0) + uSeed) * (1.0 - smoothstep(0.55, 0.95, r)) * smoothstep(0.1, 0.35, r);
+    float arcs = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float t = fract((a + uTime * (3.4 + fi * 0.9) + fi * 2.1) / TAU);
+      float ri = 0.5 + 0.18 * fi;
+      arcs += exp(-pow((r - ri) / (0.015 + 0.05 * t * t), 2.0)) * pow(t, 2.5) * smoothstep(1.0, 0.97, t);
+    }
+    I = mist * 0.3 + arcs * 2.2;
+    col = mix(uColor, vec3(1.0), clamp(arcs, 0.0, 1.0));
+  } else if (uKind == 5) {
+    // The ground split open: a dark hole and cracks running out from it, jagged.
+    float w = fract(turn * 7.0 + (gF(vec2(r * 5.0, uSeed)) - 0.5) * 0.5 + uSeed) - 0.5;
+    float len = 0.45 + 0.5 * gH(vec2(floor(turn * 7.0 + uSeed), uSeed));
+    float crack = smoothstep(0.05, 0.0, abs(w) * r * 2.4) * (1.0 - smoothstep(len * uP - 0.1, len * uP, r));
+    float hole = 1.0 - smoothstep(0.2 * uP, 0.34 * uP + 0.02 * gN(vec2(a * 4.0, uSeed)), r);
+    gl_FragColor = vec4(uColor, clamp(max(crack, hole) * uK, 0.0, 1.0));
+    return;
+  } else {
+    // A small disc of light where a ray lands: a bright heart, two rings widening as uP runs.
+    float R = 0.35 + 0.6 * uP;
+    I = exp(-r * r * 14.0) * 1.6 * (1.0 - uP) + exp(-pow((r - R) / 0.03, 2.0)) * 1.4 + exp(-pow((r - R * 0.55) / 0.02, 2.0)) * 0.9 + 0.2 * (1.0 - smoothstep(0.0, R, r));
+    I *= (1.0 - smoothstep(0.9, 1.0, r));
+  }
+  gl_FragColor = vec4(col * I * uK, 1.0);
+}`;
+
+type Mark = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; k: number; seen: boolean; age: number; life: number; fade: number };
+
+export class GroundFx {
+  private readonly keyed = new Map<unknown, Mark>();
+  private readonly timed: Mark[] = [];
+  private readonly geo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+  constructor(private readonly ground: Scene) {}
+
+  private make(kind: GroundKind, color: number): Mark {
+    const dark = kind === 'crack';
+    const mesh = new Mesh(
+      this.geo,
+      new ShaderMaterial({
+        vertexShader: VERT,
+        fragmentShader: GROUND,
+        uniforms: { uKind: { value: KIND[kind] }, uK: { value: 0 }, uTime: { value: Math.random() * 20 }, uP: { value: 0 }, uSeed: { value: Math.random() * 30 }, uN: { value: 24 }, uColor: { value: new Color(color) } },
+        blending: dark ? NormalBlending : AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        side: DoubleSide,
+      }),
+    );
+    mesh.renderOrder = dark ? 1 : 3;
+    mesh.userData.noPick = true;
+    this.ground.add(mesh);
+    return { mesh, k: 0, seen: true, age: 0, life: 0, fade: 0.3 };
+  }
+
+  /**
+   * A mark kept while it is asked for each frame, fading in and out: `size` across (world units), `p` how far along it
+   * is (0 to 1, by kind), `alpha` its strength; `tilt` leans it (a whirl round a body).
+   */
+  put(key: unknown, kind: GroundKind, at: Vector3, size: number, color: number, p = 0, alpha = 1, tilt = 0): void {
+    let m = this.keyed.get(key);
+    if (!m) this.keyed.set(key, (m = this.make(kind, color)));
+    m.seen = true;
+    m.mesh.position.copy(at);
+    m.mesh.scale.setScalar(size);
+    m.mesh.rotation.set(tilt, 0, tilt * 0.6);
+    const u = m.mesh.material.uniforms;
+    u.uP.value = p;
+    u.uN.value = Math.max(8, Math.round(size * 2.4));
+    m.life = alpha;
+  }
+
+  /** A mark played once over `life` seconds (its `p` running 0 to 1), then gone. */
+  burst(kind: GroundKind, at: Vector3, size: number, color: number, life: number, alpha = 1): void {
+    const m = this.make(kind, color);
+    m.mesh.position.copy(at);
+    m.mesh.scale.setScalar(size);
+    m.mesh.rotation.y = Math.random() * 6.2832;
+    m.mesh.material.uniforms.uN.value = Math.max(8, Math.round(size * 2.4));
+    m.life = life;
+    m.fade = alpha;
+    this.timed.push(m);
+  }
+
+  step(dt: number): void {
+    for (const [key, m] of this.keyed) {
+      m.k = Math.min(1, Math.max(0, m.k + (m.seen ? dt : -dt) / m.fade));
+      if (m.k <= 0 && !m.seen) {
+        this.free(m);
+        this.keyed.delete(key);
+        continue;
+      }
+      m.mesh.material.uniforms.uK.value = MathUtils.smoothstep(m.k, 0, 1) * m.life;
+      m.mesh.material.uniforms.uTime.value += dt;
+      m.seen = false;
+    }
+    for (let i = this.timed.length - 1; i >= 0; i--) {
+      const m = this.timed[i];
+      m.age += dt;
+      if (m.age >= m.life) {
+        this.free(m);
+        this.timed.splice(i, 1);
+        continue;
+      }
+      const u = m.mesh.material.uniforms;
+      u.uP.value = m.age / m.life;
+      u.uK.value = m.fade * MathUtils.smoothstep(m.age, 0, 0.06) * (1 - MathUtils.smoothstep(m.age, m.life * 0.7, m.life));
+      u.uTime.value += dt;
+    }
+  }
+
+  private free(m: Mark): void {
+    m.mesh.removeFromParent();
+    m.mesh.material.dispose();
+  }
+}
+
+const SHAFT = /* glsl */ `uniform float uK; uniform float uTime; uniform vec3 uA; uniform vec3 uB; uniform float uFine; varying vec2 vUv;
+${NOISE}
+void main() {
+  // Rays: noise stretched up the wall, drifting; a thin bright one now and then. Fading upward and at the foot.
+  float n = gN(vec2(vUv.x * uFine, vUv.y * 1.2 - uTime * 0.9));
+  float rays = 0.1 + 2.2 * pow(n, 3.0) + 0.9 * pow(gN(vec2(vUv.x * uFine * 2.2, 3.0 - uTime * 0.5)), 8.0);
+  float fade = pow(1.0 - vUv.y, 1.3) * smoothstep(0.0, 0.05, vUv.y);
+  gl_FragColor = vec4(mix(uA, uB, 0.3 + 0.6 * n) * rays * fade * uK, 1.0);
+}`;
+
+type Shaft = { mesh: Mesh<CylinderGeometry, ShaderMaterial>; age: number; life: number; k: number };
+
+/** Shafts of light standing in the air: a wall of vertical rays round a cone or a column, for a while. */
+export class Shafts {
+  private readonly live: Shaft[] = [];
+
+  constructor(private readonly ground: Scene) {}
+
+  /** From `at` (ground) up `h`: `foot` its radius on the ground, `top` at its head; `a`, `b` its two colours. */
+  add(at: Vector3, foot: number, top: number, h: number, life: number, a: number, b: number, k = 0.5): void {
+    const mesh = new Mesh(
+      new CylinderGeometry(top, foot, h, 40, 1, true).translate(0, h / 2, 0),
+      new ShaderMaterial({
+        vertexShader: VERT,
+        fragmentShader: SHAFT,
+        uniforms: { uK: { value: 0 }, uTime: { value: Math.random() * 10 }, uA: { value: new Color(a) }, uB: { value: new Color(b) }, uFine: { value: Math.max(10, foot * 26) } },
+        blending: AdditiveBlending,
+        transparent: true,
+        depthWrite: false,
+        side: DoubleSide,
+        toneMapped: false,
+      }),
+    );
+    mesh.position.copy(at);
+    mesh.renderOrder = 3;
+    mesh.userData.noPick = true;
+    this.ground.add(mesh);
+    this.live.push({ mesh, age: 0, life, k });
+  }
+
+  step(dt: number): void {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const s = this.live[i];
+      s.age += dt;
+      if (s.age >= s.life) {
+        s.mesh.removeFromParent();
+        s.mesh.geometry.dispose();
+        s.mesh.material.dispose();
+        this.live.splice(i, 1);
+        continue;
+      }
+      const u = s.mesh.material.uniforms;
+      u.uK.value = s.k * MathUtils.smoothstep(s.age, 0, Math.min(0.25, s.life * 0.2)) * (1 - MathUtils.smoothstep(s.age, s.life * 0.6, s.life));
+      u.uTime.value += dt;
+    }
+  }
+}
+
+type Chip = { at: Vector3; vel: Vector3; age: number; life: number; size: number; shape: Vector3; axis: Vector3; spin: number; turn: number; gravity: number; drag: number; color: number; floor: number };
+const MAX_CHIPS = 900;
+const CM = new Matrix4();
+const CQ = new Quaternion();
+const CS = new Vector3();
+const CC = new Color();
+
+/**
+ * Grains of matter thrown about: clods of earth, leaves, petals, feathers, ash. Small flat irregular chips lit by the
+ * scene, no glow, tumbling, falling, resting a moment where they land. One instanced mesh for all.
+ */
+export class Chips {
+  private readonly live: Chip[] = [];
+  private readonly mesh = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ roughness: 0.85, metalness: 0, flatShading: true }), MAX_CHIPS);
+
+  constructor(ground: Scene) {
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noPick = true;
+    this.mesh.setColorAt(0, CC.set(0xffffff));
+    ground.add(this.mesh);
+  }
+
+  /** One chip: `flat` its thickness against its width (a leaf 0.12, a clod 0.7), `floor` the height it comes to rest at. */
+  spawn(at: Vector3, vel: Vector3, life: number, size: number, color: number, gravity: number, flat: number, floor: number, drag = 0): void {
+    if (this.live.length >= MAX_CHIPS) return;
+    this.live.push({
+      at: at.clone(), vel: vel.clone(), age: 0, life, size, color, gravity, drag, floor,
+      shape: new Vector3(1, flat, 0.55 + Math.random() * 0.45),
+      axis: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), spin: 3 + Math.random() * 9, turn: Math.random() * 6.2832,
+    });
+  }
+
+  step(dt: number): void {
+    let n = 0;
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const c = this.live[i];
+      c.age += dt;
+      if (c.age >= c.life) {
+        this.live.splice(i, 1);
+        continue;
+      }
+      if (c.at.y > c.floor || c.vel.y > 0) {
+        c.vel.y -= c.gravity * dt;
+        if (c.drag) c.vel.multiplyScalar(Math.max(0, 1 - c.drag * dt));
+        c.at.addScaledVector(c.vel, dt);
+        c.turn += dt * c.spin;
+        if (c.at.y <= c.floor && c.vel.y < 0) c.at.y = c.floor;
+      }
+      const u = c.age / c.life;
+      CS.copy(c.shape).multiplyScalar(c.size * MathUtils.smoothstep(u, 0, 0.08) * (1 - MathUtils.smoothstep(u, 0.75, 1)) + 1e-4);
+      this.mesh.setMatrixAt(n, CM.compose(c.at, CQ.setFromAxisAngle(c.axis, c.turn), CS));
+      this.mesh.setColorAt(n++, CC.set(c.color));
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+}

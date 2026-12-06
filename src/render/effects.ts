@@ -13,6 +13,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
+import { Chips, GroundFx, Shafts } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -49,6 +50,8 @@ export const FX_STYLE = PARAMS.get('fx') || 'c';
 export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
+/** A bolt from the sky, its colours: Zeus's blue-white; Odin's gold, and now and then red (the user's clips, 06/12). */
+const ZEUS = { halo: 0x3a6cff, body: 0xa8ccff, ring: 0x8cbcff };
 /** Where a Gods' shooter's shot leaves its model: height (share of the model's), side and ahead (in radii). */
 // The Titan's bolts leave his staff's tip, high on his right (-x, its model measured; the user, 03/12).
 // The Sphinx breathes with its head thrust down and forward (its attack clip, tools/meshy/lion.py).
@@ -293,6 +296,14 @@ export class Effects {
   private readonly fireAuras: FireAuras;
   private readonly raiseCircles: RaiseCircles;
   private readonly sandStorms: SandStorms;
+  private readonly groundFx: GroundFx;
+  private readonly shafts: Shafts;
+  private readonly chips: Chips;
+  /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
+  private later: { t: number; fn: () => void }[] = [];
+  /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
+  private zeusWas: World['zeus'] = [];
+  private readonly zeusLook = new WeakMap<object, { total: number; flash: number }>();
   private readonly hammerFlares: HammerFlares;
   /** Lobbed shots on their way (grenades, flasks, bombs, shells, rockets, stones). */
   private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D }[] = [];
@@ -427,6 +438,9 @@ export class Effects {
     this.fireAuras = new FireAuras(fx, scene);
     this.raiseCircles = new RaiseCircles(scene);
     this.sandStorms = new SandStorms(scene);
+    this.groundFx = new GroundFx(scene);
+    this.shafts = new Shafts(scene);
+    this.chips = new Chips(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
@@ -484,6 +498,11 @@ export class Effects {
         this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0)), !!hades);
         continue;
       }
+      // Tempête de Zeus, its strike (sim zeusStrike: one shot a body, from the sky): a bolt on each.
+      if (s.id === undefined && this.zeusWas.some((z) => z.x === s.x1 && z.y - 8 * FP === s.y1)) {
+        if (seen(s.x2, s.y2)) this.later.push({ t: Math.random() * 0.35, fn: () => this.skyBolt(this.at(s.x2, s.y2, 0.05), ZEUS, 1) });
+        continue;
+      }
       // Isdaris shoot light; the Orbe throws plasma.
       const faction = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction;
       this.audio.play(s.type === 'orbe' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
@@ -508,6 +527,7 @@ export class Effects {
     }
     this.launchAhead(world, seen);
     this.trackRains(world, seen);
+    this.zeusStrikes(world, seen);
     for (const c of world.casts) {
       if (c.kind === 'napalm' || c.kind === 'impulsion' || c.kind === 'chocmental' || c.kind === 'foudre') this.holds(world, c.kind, c.x, c.y);
       if (!seen(c.x, c.y)) continue;
@@ -1130,7 +1150,28 @@ export class Effects {
     this.ice.count = ice;
     this.ice.instanceMatrix.needsUpdate = true;
     // Tempête de sable: a cloud of sand and gold turning in a spiral over the zone (render/sandstorm.ts).
-    const storms = world.storms.filter((st) => st.until > world.tick).map((st) => ({ key: st, at: this.at(st.x, st.y, 0), R: st.r / FP, left: ((st.until - world.tick) * GAME_SPEED) / TICK_RATE }));
+    const storms: Parameters<SandStorms['step']>[0] = world.storms.filter((st) => st.until > world.tick).map((st) => ({ key: st, at: this.at(st.x, st.y, 0), R: st.r / FP, left: ((st.until - world.tick) * GAME_SPEED) / TICK_RATE }));
+    // Tempête de Zeus (the user 06/12, on its mock-up A: « celui là, avec apparition des nuages qui s'amoncellent et le
+    // cercle grec à la lueur qui tourne »): a ceiling of slate clouds gathering over the zone, lightning in it, its
+    // shadow on the ground; on the ground a Greek key at the zone's edge, lit round as the seven seconds run, a glow
+    // turning on it. The strike itself: zeusStrikes.
+    for (const z of world.zeus) {
+      const left = ((z.at - world.tick) * GAME_SPEED) / TICK_RATE;
+      let look = this.zeusLook.get(z);
+      if (!look) this.zeusLook.set(z, (look = { total: left, flash: 0 }));
+      look.flash = Math.max(0, look.flash - dt * 5);
+      const at = this.at(z.x, z.y, 0);
+      const R = z.r / FP;
+      const gathered = Math.min(1, (look.total - left) / 2.6);
+      if (gathered > 0.5 && chance(1.6 + 2.5 * (1 - left / look.total))) {
+        const a = Math.random() * 6.2832, d = Math.random() * R * 0.7;
+        const from = at.clone().add(new Vector3(Math.cos(a) * d, 3.5, Math.sin(a) * d));
+        this.bolt(from, from.clone().add(rnd(1.6).setY(-0.3 + Math.random() * 0.5)), 0xbfd8ff, 0.07, 0.14, 0.3);
+        look.flash = 1;
+      }
+      storms.push({ key: z, at, R, left, sky: true, flash: look.flash });
+      this.groundFx.put(z, 'meander', at.clone().setY(at.y + 0.07), R * 2, 0x9cc8ff, 1 - left / look.total, 0.9);
+    }
     this.sandStorms.step(storms, dt, this.density < 1, (c, p, size, alpha) => this.hold(this.tex.smoke, c, p, size, alpha, dt, false));
   }
 
@@ -1596,6 +1637,59 @@ export class Effects {
       this.streaks.spawn(k % 2 ? color : 0xffffff, p, q, 0, life, 0, width, 1);
       p = q;
     }
+  }
+
+  /**
+   * A bolt from the sky onto `to` (the user 06/12, after his clips zeus-foudre-impact and odin-foudre-impact): a thick
+   * jagged trunk, white-hot in a wide halo of its colour, forks off its bends, flickering twice; where it lands, rings
+   * of electricity opening on the ground, a flash, sparks thrown low. `look`: its colours; `size`: 1 for a soldier.
+   */
+  private skyBolt(to: Vector3, look: { halo: number; body: number; ring: number }, size: number): void {
+    const top = to.clone().add(new Vector3((Math.random() - 0.5) * 2.5, 10, (Math.random() - 0.5) * 2.5));
+    const draw = (life: number) => {
+      const n = 9;
+      let p = top.clone();
+      for (let k = 1; k <= n; k++) {
+        const q = top.clone().lerp(to, k / n).add(k < n ? rnd(0.55 * size).setY(0) : new Vector3());
+        this.streaks.spawn(look.halo, p, q, 0, life, 0, 0.55 * size, 0.45);
+        this.streaks.spawn(look.body, p, q, 0, life, 0, 0.22 * size, 1);
+        this.streaks.spawn(0xffffff, p, q, 0, life, 0, 0.09 * size, 1);
+        // A fork off this bend, now and then, running down and away.
+        if (k > 1 && k < n - 1 && Math.random() < 0.45) {
+          const out = rnd(1).setY(0).normalize();
+          this.bolt(q, q.clone().addScaledVector(out, (0.8 + Math.random() * 1.4) * size).setY(q.y - 0.6 - Math.random() * 1.2), look.body, 0.07 * size, life, 0.25);
+        }
+        p = q;
+      }
+    };
+    draw(0.14);
+    this.later.push({ t: 0.1, fn: () => draw(0.22) });
+    const ground = to.clone().setY(to.y + 0.06);
+    this.groundFx.burst('ering', ground, 3.4 * size, look.ring, 0.6);
+    this.later.push({ t: 0.12, fn: () => this.groundFx.burst('ering', ground, 4.6 * size, look.ring, 0.7, 0.6) });
+    this.flash(to.clone().setY(to.y + 0.3), look.body, 2.2 * size);
+    for (let k = 0; k < 4; k++) {
+      const a = Math.random() * 6.2832;
+      const end = ground.clone().add(new Vector3(Math.cos(a) * (0.9 + Math.random()) * size, 0.05, Math.sin(a) * (0.9 + Math.random()) * size));
+      this.bolt(ground, end, look.body, 0.05, 0.22, 0.12);
+    }
+    for (let i = 0; i < 9; i++) this.spawn(this.tex.glow, i % 2 ? look.body : 0xffffff, to.clone().setY(to.y + 0.2), rnd(2.4).setY(1.2 + Math.random() * 2), 0.3 + Math.random() * 0.15, 0.07, 0, 1, 9, true);
+  }
+
+  /** The Tempêtes de Zeus that just struck (gone from the world at their time): bolts all over the zone, one after the
+   * other within half a second; those on the bodies come with the sim's shots (collect). */
+  private zeusStrikes(world: World, seen: (x: number, y: number) => boolean): void {
+    for (const z of this.zeusWas) {
+      if (world.zeus.includes(z) || z.at > world.tick || !seen(z.x, z.y)) continue;
+      const R = z.r / FP;
+      for (let i = 0, n = 7 + Math.floor(Math.random() * 3); i < n; i++) {
+        const a = (i / n) * 6.2832 + Math.random() * 0.6, d = Math.sqrt(0.08 + 0.9 * Math.random()) * R * 0.92;
+        const to = this.at(z.x + Math.cos(a) * d * FP, z.y + Math.sin(a) * d * FP, 0.05);
+        this.later.push({ t: 0.02 + Math.random() * 0.5, fn: () => this.skyBolt(to, ZEUS, 1.15) });
+      }
+      this.groundFx.burst('ering', this.at(z.x, z.y, 0.07), R * 2.1, ZEUS.ring, 0.9, 0.7);
+    }
+    this.zeusWas = [...world.zeus];
   }
 
   /**
@@ -2461,6 +2555,11 @@ export class Effects {
     }
     this.godFalls();
     this.raiseCircles.step(dt);
+    this.groundFx.step(dt);
+    this.shafts.step(dt);
+    this.chips.step(dt);
+    for (const l of this.later) if ((l.t -= dt) <= 0) l.fn();
+    this.later = this.later.filter((l) => l.t > 0);
     for (const jet of this.jets.values()) {
       jet.left -= dt;
       if (jet.left <= 0) this.jets.delete(jet.id);
