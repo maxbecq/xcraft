@@ -21,7 +21,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
-import { findRig, stepRig, type Rig } from './godrig';
+import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
@@ -650,7 +650,7 @@ export class EntityRenderer {
   onHammer?: (at: Vector3) => void;
   /** A god dying (render/effects.ts godFall): where its chest is, and how tall it stands. */
   onGodFall?: (chest: Vector3, height: number) => void;
-  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight }[] = [];
+  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
@@ -1416,6 +1416,10 @@ export class EntityRenderer {
         d.v.mixer.update(dt);
         const e = Math.min(1, d.age / DIE_S);
         d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.3 * e);
+        d.v.model.position.y = -sink;
+      } else if (d.v.rig?.stones?.length) {
+        // The Golem's stones tumble down into a heap (render/godrig.ts crumble).
+        crumble(d.v.rig, dt, (d.crumble ??= {}));
         d.v.model.position.y = -sink;
       } else {
         // The others give way: they slump, flatten and tilt in a fifth of a second.
@@ -3863,6 +3867,10 @@ const STRIKES: Record<string, Strike> = {
   // then whipped forward over the last part of the wind-up (`release`), the arm reaching at the foe as the spear
   // leaves (throwSpear hides the one in her fist); the spear in it kept level, point first (`aim`, its haft's pitch).
   walkyrie: { arms: [1], up: -3.3, down: -1.25, lean: 0.35, twist: 0.6, release: 0.4, aim: -0.8 },
+  // The Golem fires its gold cannon (golem-D3-taillees.png): the arm holding it raised to lob, then thrown back by
+  // the recoil, the chest rocking back. Its boulder leaves 0.6 s before the sim's shot (render/effects.ts AHEAD):
+  // the blow run that far ahead (lag), from the muzzle (tip, the model's).
+  golem: { arms: [0], up: -0.85, down: 0.45, lean: -0.25, twist: 0.3, tip: [0.71, 0.815, 0.67], lag: -1.33 },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },
