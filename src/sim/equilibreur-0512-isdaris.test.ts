@@ -368,4 +368,55 @@ describe('réponses de l’équilibreur du 06/12, Portails liés', () => {
     expect(a.portalLink).toBe(c.id);
     expect(w.players[0].minerals).toBe(m - 200);
   });
+
+  const pair = () => {
+    const w = isd();
+    const a = w.spawn('portail', 0, 30 * FP + FP / 2, 30 * FP + FP / 2);
+    const b = w.spawn('portail', 0, 80 * FP + FP / 2, 30 * FP + FP / 2);
+    link(w, a, b);
+    return { w, a, b };
+  };
+  const jumpTick = (w: World, u: Entity, limit: number) => {
+    for (let i = 0; i < limit && u.order; i++) {
+      const x = u.x;
+      w.step([]);
+      if (u.x - x > 20 * FP) return i;
+    }
+    return -1;
+  };
+
+  it('an attack-move given during a walk elsewhere goes straight for the Portail (Fable review)', () => {
+    const { w, a } = pair();
+    const u = w.spawn('archer', 0, 26 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'move', ids: [u.id], x: 26 * FP, y: 60 * FP }]);
+    run(w, 10);
+    w.step([{ player: 0, kind: 'attack', ids: [u.id], x: 86 * FP, y: 30 * FP }]);
+    expect(u.order).toMatchObject({ via: a.id });
+    const at = jumpTick(w, u, ticks(30));
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(ticks(10));
+  });
+
+  it('the Portail out fallen during an attack-move: on foot to the point', () => {
+    const { w, a, b } = pair();
+    const u = w.spawn('archer', 0, 26 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'attack', ids: [u.id], x: 86 * FP, y: 30 * FP }]);
+    expect(u.order).toMatchObject({ via: a.id });
+    w.remove(b);
+    w.step([]);
+    expect(u.order).toMatchObject({ kind: 'attackMove', via: undefined });
+  });
+
+  it('a foe met and lost on the way: the shortcut is taken up again, without the chase\'s old way', () => {
+    const { w, a } = pair();
+    const u = w.spawn('archer', 0, 26 * FP, 30 * FP);
+    w.step([{ player: 0, kind: 'attack', ids: [u.id], x: 86 * FP, y: 30 * FP }]);
+    const foe = w.spawn('serf', 1, 26 * FP, 37 * FP);
+    run(w, 20);
+    expect(u.order).toMatchObject({ kind: 'attackMove', target: foe.id, via: a.id });
+    w.remove(foe);
+    const at = jumpTick(w, u, ticks(30));
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(ticks(3));
+  });
 });

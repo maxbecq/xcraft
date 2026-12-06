@@ -1117,6 +1117,8 @@ export function throughPortal(this: World, e: Entity, o: Extract<Order, { kind: 
   if (!up(p) || !up(q) || e.stuck > 5) return drop();
   const size = (p.def as BuildingDef).size;
   if (!this.reachRect(e, p.tx, p.ty, size)) {
+    // Back from a chase (a foe, a patient): its way led there, not to the Portail (Fable review of 7984caf0).
+    if (e.chases) [e.goal, e.path, e.chases] = [null, [], false];
     this.goNear(e, p.tx, p.ty, size);
     return true;
   }

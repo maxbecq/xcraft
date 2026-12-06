@@ -553,6 +553,11 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       // while, else the unit walks back to its goal, sees it again and turns round, for ever.
       if (t && t.hp > 0 && this.sees(e.owner, t)) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(10)];
       t = (this.tick + e.id) % 4 === 0 && this.tick >= e.calmUntil ? this.enemyNear(e, def.sight * FP, false, this.weapon(e), true) : undefined;
+      // A target just lost: the shortcut weighed again from where the chase left it (Fable review of 7984caf0).
+      if (!t && o.target && o.via) {
+        o.via = o.out = undefined;
+        this.routeByPortal(e, o);
+      }
       o.target = t?.id ?? 0;
       if (!t && o.via && this.throughPortal(e, o)) return; // linked Portails (06/12, question 26)
       if (!t && this.goTo(e, o.x, o.y)) {
