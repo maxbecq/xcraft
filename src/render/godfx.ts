@@ -18,7 +18,7 @@ float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return
 `;
 
 /** The kinds of mark, by number in the shader. */
-const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7 } as const;
+const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8 } as const;
 export type GroundKind = keyof typeof KIND;
 
 const GROUND = /* glsl */ `uniform int uKind; uniform float uK; uniform float uTime; uniform float uP; uniform float uSeed; uniform float uN; uniform vec3 uColor; varying vec2 vUv;
@@ -94,6 +94,11 @@ void main() {
     float hole = 1.0 - smoothstep(0.24 * o, 0.4 * o + 0.03 * gN(vec2(a * 4.0, uSeed)), r);
     gl_FragColor = vec4(uColor, clamp(max(crack, hole) * uK, 0.0, 1.0));
     return;
+  } else if (uKind == 8) {
+    // A thin line round a spot on the ground, drawn in the earth: where something went under.
+    float line = exp(-pow((r - 0.86 + 0.03 * gN(vec2(a * 3.0, uSeed))) / 0.035, 2.0));
+    gl_FragColor = vec4(uColor, clamp(line * uK, 0.0, 1.0));
+    return;
   } else if (uKind == 7) {
     // A small sign of light at a unit's feet: a sword (uP 0, Odin's war) or a shield (uP 1, Athéna's guard).
     float g;
@@ -129,7 +134,7 @@ export class GroundFx {
   constructor(private readonly ground: Scene) {}
 
   private make(kind: GroundKind, color: number): Mark {
-    const dark = kind === 'crack';
+    const dark = kind === 'crack' || kind === 'rim';
     const mesh = new Mesh(
       this.geo,
       new ShaderMaterial({

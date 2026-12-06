@@ -699,15 +699,32 @@ export class Effects {
 
   /**
    * Voyage souterrain (the user 06/12, on its mock-up: « OK, à adapter à la couleur du sol de chaque biome »): the
-   * ground splits open under Hadès and swallows him, clods flying; the earth heaves along his way under it; it splits
-   * again where he comes up, and he rises out of it. Earth, clods and dust in the colour of the biome's ground.
+   * earth takes Hadès where he stands, a thin line left round the spot; a ridge of loose earth is thrown up along his
+   * way under the ground; a heap of it breaks open where he comes up, and he rises out of it. No dark hole (the user on
+   * run 2: « je n'aime pas les cercles noirs, l'image que j'avais sélectionnée était plus jolie »). Earth and dust in
+   * the colour of the biome's ground.
    */
   private voyage(id: number, from: Vector3, to: Vector3): void {
+    // Turned earth: the biome's ground, a little darker and browner, never black.
     const ground = currentBiome().levels[0];
-    const earth: [number, number] = [ground.clone().multiplyScalar(0.6).getHex(), ground.clone().multiplyScalar(0.3).getHex()];
-    this.split(from, earth);
+    const earth: [number, number] = [ground.clone().multiplyScalar(0.82).getHex(), ground.clone().lerp(new Color(0x6a4424), 0.45).multiplyScalar(0.7).getHex()];
+    // Where he went under: a thin line drawn round the spot, a little loose earth, dust.
+    this.groundFx.burst('rim', from.clone().setY(from.y + 0.05), 1.9, earth[1], 6, 0.8);
+    this.heap(from, earth, 0.5, 14);
     this.tunnels.push({ id, from, to, age: 0, flight: Math.min(1.3, Math.max(0.5, from.distanceTo(to) * 0.07)), mark: 0, earth });
     UNDERGROUND.set(id, 3.2);
+  }
+
+  /** A heap of loose earth thrown up at `p` and left there a while: `n` lumps within `R`, the bigger ones in its middle; dust. */
+  private heap(p: Vector3, earth: [number, number], R: number, n: number): void {
+    for (let i = 0; i < n * Math.max(0.5, this.density); i++) {
+      const a = Math.random() * 6.2832, d = R * Math.random() ** 0.8;
+      const at = new Vector3(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d);
+      const floor = heightAt(this.map, at.x, at.z) + 0.05 + (1 - d / R) * R * 0.28;
+      at.y = floor;
+      this.chips.spawn(at, new Vector3(Math.cos(a) * 0.5, 1.2 + Math.random() * 1.8, Math.sin(a) * 0.5), 5.5 + Math.random() * 2, (0.1 + Math.random() * 0.12) * (1.25 - 0.5 * (d / R)), earth[i % 3 ? 0 : 1], 11, 0.65, floor);
+    }
+    for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, earth[0], p.clone().add(rnd(R * 0.6).setY(0.2)), rnd(0.5).setY(0.5), 1.1, 0.5, 1.2, 0.4, 0, false);
   }
 
   /**
@@ -760,16 +777,6 @@ export class Effects {
     for (let i = 0; i < 24 * this.density; i++) this.later.push({ t: 0.5 + Math.random() * 0.5, fn: () => this.chips.spawn(to.clone().add(rnd(0.6).setY(0.6 + Math.random() * 1.6)), rnd(1.6).setY(0.8 + Math.random() * 1.5), 1.5 + Math.random(), 0.06 + Math.random() * 0.05, i % 2 ? 0xe07aa8 : 0xf2a8c8, 2.5, 0.12, to.y + 0.04, 0.8) });
     this.inBud.set(id, 0.55);
     UNDERGROUND.set(id, 9);
-  }
-
-  /** The ground split open: a dark hole and cracks, clods of earth thrown up and falling back, dust. */
-  private split(p: Vector3, earth: [number, number]): void {
-    this.groundFx.burst('crack', p.clone().setY(p.y + 0.05), 3.6, 0x030201, 4.5, 0.95);
-    for (let i = 0; i < 30 * this.density; i++) {
-      const at = p.clone().add(rnd(0.5).setY(0.1));
-      this.chips.spawn(at, rnd(1.8).setY(2 + Math.random() * 3), 1.8 + Math.random() * 1.2, 0.05 + Math.random() * 0.08, earth[i % 2], 10, 0.7, p.y + 0.04);
-    }
-    this.cloud(p, earth[0], 10, 0.9, 0.5, 1.1, 0.8);
   }
 
   private ability(kind: string, p: Vector3, alch = false): void {
@@ -2952,23 +2959,31 @@ export class Effects {
     this.tunnels = this.tunnels.filter((b) => {
       b.age += dt;
       const k = Math.min(1, b.age / b.flight);
-      const head = b.from.clone().lerp(b.to, k);
-      head.y = heightAt(this.map, head.x, head.z);
-      if (k < 1) {
-        // The earth heaves over him as he goes: a mound running, clods rolling off it, a dark furrow left behind.
-        this.hold(this.tex.smoke, b.earth[1], head.clone().setY(head.y + 0.12), 1.1, 1, dt, false);
-        this.hold(this.tex.smoke, b.earth[0], head.clone().setY(head.y + 0.3), 0.7, 1, dt, false);
-        for (let i = 0; i < 2; i++) this.chips.spawn(head.clone().add(rnd(0.3).setY(0.1)), rnd(1.2).setY(1 + Math.random() * 1.5), 1 + Math.random(), 0.04 + Math.random() * 0.06, b.earth[i], 10, 0.7, head.y + 0.04);
-        if (b.age - b.mark > 0.03) {
-          b.mark = b.age;
-          this.decal(head.clone().setY(head.y + 0.03), 0.8, 0x120c06, 6);
+      const len = b.from.distanceTo(b.to);
+      if (k < 1 || b.mark >= 0) {
+        // The earth heaves over him as he goes (the user's mock-up A of run 1, « sol fendu + traînée »): a ridge of
+        // loose earth left along his way, lump after lump, a little dust over its head.
+        const side = new Vector3(-(b.to.z - b.from.z), 0, b.to.x - b.from.x).normalize();
+        for (; b.mark < k * len; b.mark += 0.11) {
+          const u = b.mark / Math.max(0.01, len);
+          const c = b.from.clone().lerp(b.to, u).addScaledVector(side, Math.sin(u * 9 + b.id) * 0.12);
+          for (let i = 0; i < 3; i++) {
+            const off = (Math.random() - 0.5) * 0.5;
+            const at = c.clone().addScaledVector(side, off);
+            const floor = heightAt(this.map, at.x, at.z) + 0.04 + (0.25 - Math.abs(off)) * 0.45;
+            at.y = floor;
+            this.chips.spawn(at, new Vector3(0, 0.5 + Math.random() * 0.8, 0), 4.5 + Math.random() * 2 + (1 - u) * 0.5, 0.07 + Math.random() * 0.09, b.earth[i === 1 ? 1 : 0], 9, 0.65, floor);
+          }
         }
-        return true;
+        const head = b.from.clone().lerp(b.to, k);
+        head.y = heightAt(this.map, head.x, head.z);
+        if (k < 1) this.hold(this.tex.smoke, b.earth[0], head.clone().setY(head.y + 0.25), 0.8, 0.5, dt, false);
       }
-      // Up he comes: the ground splits (once), and he rises out of it in half a second.
+      if (k < 1) return true;
+      // Up he comes: a heap of earth breaks open (once), and he rises out of it in half a second.
       if (b.mark >= 0) {
         b.mark = -1;
-        this.split(b.to, b.earth);
+        this.heap(b.to, b.earth, 1.05, 46);
       }
       const up = Math.min(1, (b.age - b.flight) / 0.55);
       if (up >= 1) return void UNDERGROUND.delete(b.id), false;

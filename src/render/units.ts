@@ -1737,7 +1737,10 @@ export class EntityRenderer {
         v.root.position.y -= v.model.userData.burrow * 0.6;
       }
       // Voyage souterrain: Hadès under the ground until he comes up (Effects.voyage).
-      v.root.position.y -= UNDERGROUND.get(e.id) ?? 0;
+      const under = UNDERGROUND.get(e.id) ?? 0;
+      v.root.position.y -= under;
+      // Deep under, his light too is out of sight (it shows through the ground).
+      if (under > 2.4 !== !!v.model.userData.under) v.model.visible = !(v.model.userData.under = under > 2.4);
       if (v.emerge) {
         // Off the deck: a ramp down from where it was built to where the simulation put it.
         v.emerge.age += dt;
