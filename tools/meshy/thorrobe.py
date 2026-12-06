@@ -193,7 +193,8 @@ if BLANC:
         on = (P[..., 3] > 0.5) & (CP < 0.5) & (mx > 0.45)
         skin = on & (sat > 0.15) & (sat < 0.6) & (rgb[..., 0] > rgb[..., 1]) & (rgb[..., 1] > rgb[..., 2])
         button = on & (sat > 0.55) & (hue > 30) & (hue < 66) & (pz > 2.98) & (pz < 3.3) & (np.abs(np.abs(px) - 0.27) < 0.16) & (py < 0.1)
-        NECK, ARM = 3.3, 0.47
+        # the armhole further in on the back: out there the white showed past the cape, behind the shoulder (the user, 06/12)
+        NECK, ARM = 3.3, 0.47 - 0.1 * np.clip(py / 0.15, 0, 1)
         trunk = (pz > 2.3) & (pz < NECK) & (np.abs(px) < ARM)
         ds = np.sqrt((np.abs(px) - 0.6) ** 2 + (py - 0.08) ** 2 + (pz - 3.05) ** 2)  # from each shoulder
         sleeve = (np.abs(px) >= ARM) & (ds < 0.45) if TORSE == "B" else np.zeros_like(trunk)
