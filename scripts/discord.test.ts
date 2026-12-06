@@ -48,10 +48,10 @@ describe('backlog public', () => {
       expect(() => assertPublic(1, t), t).toThrow();
     expect(() => assertPublic(1, 'Raccord bord de carte / prolongement infini')).not.toThrow();
   });
-  it('groupe par thème et ajoute les dernières versions', () => {
-    const out = render(parseBacklog(md), [entry], new Date(2026, 11, 4));
+  it('groupe par thème, sans les nouveautés (le fil des mises à jour les donne)', () => {
+    const out = render(parseBacklog(md), new Date(2026, 11, 4));
     expect(out).toContain('**Réseau et multijoueur**\n• Duel : défaut\n• Réseau robuste — en cours');
-    expect(out).toContain('**0.9.300** (04/12/2026)\n• Jeu : Un');
+    expect(out).not.toContain('0.9.300');
     expect(out).not.toMatch(/secret|claude\//);
   });
 });

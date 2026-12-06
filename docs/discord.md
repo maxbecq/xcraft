@@ -91,7 +91,7 @@ node scripts/discord-backlog.mjs
 
 La première fois, le script poste un ou plusieurs messages. **Épingle le premier** (survol du message > ⋯ > **Épingler**). Les fois suivantes, il modifie ces mêmes messages au lieu d'en poster de nouveaux. La session principale le lance à chaque mise en ligne.
 
-Ce qui est publié : le titre de chaque point ouvert, sans notes internes (chemins, noms de sessions, adresses, coûts, remarques sur des personnes), groupé par thème, puis les nouveautés des 4 dernières versions. Si un titre a l'air interne, le script refuse de publier et donne le numéro du point à reformuler.
+Ce qui est publié : le titre de chaque point ouvert, sans notes internes (chemins, noms de sessions, adresses, coûts, remarques sur des personnes), groupé par thème. Les nouveautés restent dans `#mises-à-jour`. Si un titre a l'air interne, le script refuse de publier et donne le numéro du point à reformuler.
 
 **Bot** : écris un message dans `#équilibrage`, puis :
 

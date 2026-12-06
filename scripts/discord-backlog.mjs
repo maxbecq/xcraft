@@ -1,5 +1,5 @@
-// Team backlog for Discord #backlog: open items from the private memory backlog (titles only, internal notes removed)
-// and recently shipped changes from public/changelog.json, grouped by theme.
+// Team backlog for Discord #backlog: open items from the private memory backlog (titles only, internal notes removed),
+// grouped by theme. Shipped changes are left to #mises-à-jour.
 // node scripts/discord-backlog.mjs [--dry-run] [--fichier <backlog.md>]
 // Publishes by editing the same message(s) through DISCORD_WEBHOOK_BACKLOG; their ids live in ~/.config/xcraft-discord/.
 import { readFileSync } from 'node:fs';
@@ -10,7 +10,6 @@ import { SITE, call, chunks, readState, webhookFromEnv, writeState } from './dis
 
 const DEFAULT_FILE = join(homedir(), '.claude/projects/-Users-keub-Documents-INFORMATIQUE-Xcraft/memory/backlog-remarques.md');
 const STATE = 'backlog-messages.json';
-const RECENT_VERSIONS = 4;
 
 // First match wins, on the title first, then on the body; only the title is published.
 const THEMES = [
@@ -63,7 +62,7 @@ export function assertPublic(n, title) {
   for (const [re, what] of LEAKS) if (re.test(title)) throw new Error(`Point ${n} : ${what} dans le titre publié, à reformuler dans le backlog.`);
 }
 
-export function render(items, changelog, today = new Date()) {
+export function render(items, today = new Date()) {
   const groups = new Map(THEMES.map(([name]) => [name, []]).concat([['Divers', []]]));
   for (const it of items) {
     const title = cleanTitle(it.title);
@@ -73,11 +72,6 @@ export function render(items, changelog, today = new Date()) {
   }
   const out = [`# Backlog Xcraft`, `-# Mis à jour le ${today.toLocaleDateString('fr-FR')}`, '', '## À faire'];
   for (const [name, lines] of groups) if (lines.length) out.push('', `**${name}**`, ...lines);
-  out.push('', '## Fait récemment');
-  for (const e of changelog.slice(0, RECENT_VERSIONS)) {
-    out.push('', `**${e.version}** (${e.date.split('-').reverse().join('/')})`);
-    for (const s of e.sections) for (const l of s.lines) out.push(`• ${s.title} : ${l}`);
-  }
   out.push('', `Jouer : <${SITE}>`);
   return out.join('\n');
 }
@@ -106,8 +100,7 @@ async function publish(url, pieces) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const file = args.includes('--fichier') ? args[args.indexOf('--fichier') + 1] : DEFAULT_FILE;
-  const changelog = JSON.parse(readFileSync(new URL('../public/changelog.json', import.meta.url), 'utf8'));
-  const pieces = chunks(render(parseBacklog(readFileSync(file, 'utf8')), changelog));
+  const pieces = chunks(render(parseBacklog(readFileSync(file, 'utf8'))));
   if (args.includes('--dry-run')) {
     pieces.forEach((p, i) => console.log(`----- message ${i + 1}/${pieces.length} (${p.length} caractères) -----\n${p}`));
   } else {
