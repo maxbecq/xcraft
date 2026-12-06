@@ -6,13 +6,13 @@
 // Last read message id: ~/.config/xcraft-discord/equilibrage.json.
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { API, call, chunks, readState, writeState } from './discord.mjs';
+import { API, botEnv, byId, call, chunks, maxId, messagesAfter, readState, writeState } from './discord.mjs';
 
 const STATE = 'equilibrage.json';
 
 /** Messages as Discord returns them (newest first) into plain text, oldest first, the bot's own messages left out. */
 export function formatMessages(msgs) {
-  const human = msgs.filter((m) => !m.author.bot).sort((a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
+  const human = msgs.filter((m) => !m.author.bot).sort((a, b) => byId(a, b));
   if (!human.length) return 'Aucun nouveau message.';
   return human
     .map((m) => {
@@ -23,29 +23,14 @@ export function formatMessages(msgs) {
     .join('\n\n');
 }
 
-function env() {
-  const token = process.env.DISCORD_BOT_TOKEN?.trim();
-  const channel = process.env.DISCORD_SALON_EQUILIBRAGE?.trim();
-  if (!token || !/^\d+$/.test(channel ?? '')) {
-    console.error('DISCORD_BOT_TOKEN et DISCORD_SALON_EQUILIBRAGE (identifiant numérique du salon) sont nécessaires.');
-    process.exit(1);
-  }
-  return { channel, headers: { Authorization: `Bot ${token}` } };
-}
+const env = () => botEnv('DISCORD_SALON_EQUILIBRAGE');
 
 async function read(mark) {
   const { channel, headers } = env();
   const { lastId } = readState(STATE);
-  const msgs = [];
-  // Without a last id: the 50 latest. With one: every message after it, 100 per page.
-  for (let after = lastId; ; ) {
-    const page = await call(`${API}/channels/${channel}/messages?limit=${after ? 100 : 50}${after ? `&after=${after}` : ''}`, 'GET', undefined, headers);
-    msgs.push(...page);
-    if (!after || page.length < 100) break;
-    after = page.reduce((max, m) => (BigInt(m.id) > BigInt(max) ? m.id : max), after);
-  }
+  const msgs = await messagesAfter(channel, headers, lastId);
   console.log(formatMessages(msgs));
-  if (mark && msgs.length) writeState(STATE, { lastId: msgs.reduce((max, m) => (BigInt(m.id) > BigInt(max) ? m.id : max), msgs[0].id) });
+  if (mark && msgs.length) writeState(STATE, { lastId: maxId(msgs) });
 }
 
 async function reply(text, to) {
