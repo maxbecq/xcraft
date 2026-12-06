@@ -163,9 +163,10 @@ export interface RigSpec {
    * A body of loose stones (the Golem D3, the user 06/12: "pierres taillées" that roll as it walks): each stone, its
    * vertices marked by the model (`_stone`, its number from 1, tools/blender/dieux/golem_d3.py), bound whole to a
    * bone of its own under the bone it mostly sat on. Each step ("avalanche"): compact as the foot lands, the stones
-   * part by up to `gap` (model units) and roll by up to `roll` (rad), then settle back before the next landing.
+   * part by up to `gap` (model units) and each tumbles one or two whole turns on itself, its own axis, pace and moment
+   * (the user 06/12: "rotations indépendantes"), then settle back square before the next landing.
    */
-  stones?: { gap: number; roll: number };
+  stones?: { gap: number };
 }
 
 /**
@@ -229,7 +230,7 @@ export const RIGS: Record<string, RigSpec> = {
   // tops, 0.8; shoulders at 1.42 beyond |x| 0.36; its right arm (-x) hangs to a fist by the hip (limb, mirrored on
   // the cannon arm, its forearm held level); each stone on a bone of its own, parting and rolling as it walks.
   golem: { kind: 'walk', hip: 0.8, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.36, 1.42, 1.6], armSwing: 0.35,
-    limb: [0.44, 1.41, 0, 0.6, 0.77, 0, 0.22], stones: { gap: 0.1, roll: 0.45 } },
+    limb: [0.44, 1.41, 0, 0.6, 0.77, 0, 0.22], stones: { gap: 0.17 } },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
   // Light and floating (the user, 05/12): it gathers way, sails a little past where it stops, held close to its place.
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45], inertia: 9, lag: 0.35, bounce: 0.6 },
@@ -309,8 +310,9 @@ export interface Rig {
   seed: number;
   /** A flyer's tail (RigSpec.flight). */
   tail?: Object3D;
-  /** RigSpec.stones: each stone's bone, its rest place under its parent, the way it parts, its roll's axis, its delay. */
-  stones?: { bone: Object3D; rest: Vector3; out: Vector3; axis: Vector3; lag: number }[];
+  /** RigSpec.stones: each stone's bone, its rest place under its parent, the way it parts, its tumble's axis, its delay,
+   * the part of the step it tumbles in, and how many whole turns (signed). */
+  stones?: { bone: Object3D; rest: Vector3; out: Vector3; axis: Vector3; lag: number; spin: [number, number]; turns: number }[];
   /** A flyer's neck, and its fore and hind legs (RigSpec.flight). */
   neck?: Object3D;
   paws?: Object3D[];
@@ -825,20 +827,23 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
   const grasp = root.getObjectByName('grig_grasp');
   const tail = root.getObjectByName('grig_tail');
   const neck = root.getObjectByName('grig_neck');
-  // Each stone parts away from its parent bone (sideways more than up), rolls about an axis across that way, and
-  // the higher ones go a little first, an avalanche down the body.
+  // Each stone parts away from its parent bone (sideways more than up) and tumbles about an axis of its own, at a pace
+  // and a moment of its own: one whole turn or two in a step, so it is back square as the foot lands. The higher ones
+  // go a little first, an avalanche down the body.
   const STONE_Y = new Vector3();
   root.updateMatrixWorld(true);
   const stones = all('stone').map((bone, i) => {
     const out = bone.position.clone().setY(bone.position.y * 0.5);
     if (out.lengthSq() < 1e-6) out.set(0, 0, 1);
     out.normalize();
-    const h = Math.sin(i * 12.9898) * 43758.5453;
-    const f = h - Math.floor(h);
-    const axis = new Vector3(0, 1, 0).cross(out).add(new Vector3(f - 0.5, 0, 0.5 - f).multiplyScalar(0.6));
-    if (axis.lengthSq() < 1e-6) axis.set(1, 0, 0);
+    const rnd = (k: number) => { const h = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453; return h - Math.floor(h); };
+    const axis = new Vector3(rnd(1) - 0.5, rnd(2) - 0.5, rnd(3) - 0.5);
+    if (axis.lengthSq() < 1e-4) axis.set(1, 0, 0);
     bone.getWorldPosition(STONE_Y);
-    return { bone, rest: bone.position.clone(), out: out.multiplyScalar(0.7 + 0.6 * f), axis: axis.normalize().multiplyScalar(f < 0.5 ? -1 : 1), lag: Math.max(0, 0.18 - (STONE_Y.y / (spec.hip * 2.3)) * 0.18) };
+    const lag = Math.max(0, 0.12 - (STONE_Y.y / (spec.hip * 2.3)) * 0.12) + 0.06 * rnd(4);
+    const from = 0.18 + 0.14 * rnd(5);
+    return { bone, rest: bone.position.clone(), out: out.multiplyScalar(0.75 + 0.5 * rnd(6)), axis: axis.normalize(), lag,
+      spin: [from, from + 0.42 + 0.2 * rnd(7)] as [number, number], turns: (rnd(8) < 0.35 ? 2 : 1) * (rnd(9) < 0.5 ? -1 : 1) };
   });
   return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
@@ -910,22 +915,23 @@ export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, mov
 }
 
 const STONE_Q = new Quaternion();
+const ease = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 /**
  * RigSpec.stones, the "avalanche" walk (golem-D3-taillees.png, frames 1 to 4): each step from one landing to the next,
- * 1 compact as the foot lands, 2 the stones loosened apart, 3 rolling, 4 settled back for the next landing. Standing,
- * compact.
+ * 1 compact as the foot lands, 2 the stones loosened apart, 3 each tumbling on itself, its own axis, pace and moment,
+ * one or two whole turns, 4 settled back square for the next landing. Standing, compact.
  */
 function avalanche(r: Rig): void {
-  const { gap, roll } = r.spec.stones!;
+  const { gap } = r.spec.stones!;
   // A foot lands at ph = pi/2 (mod pi): leg 0 is down while cos(ph) > 0.
   const step = (((r.phase - Math.PI / 2) / Math.PI) % 1 + 1) % 1;
   for (const s of r.stones!) {
     const u = Math.min(1, Math.max(0, (step - s.lag) / (1 - s.lag)));
-    const part = Math.sin(Math.PI * u) ** 2 * r.walk;
-    // the roll comes after the parting, and unwinds as they settle
-    const turn = Math.sin(Math.PI * Math.min(1, Math.max(0, (u - 0.15) / 0.85))) ** 2 * r.walk;
+    // apart by a fifth of the step, held while they tumble, back together by its end
+    const part = Math.min(ease(u / 0.2), ease((1 - u) / 0.15)) * r.walk;
+    const turn = ease((u - s.spin[0]) / (s.spin[1] - s.spin[0]));
     s.bone.position.copy(s.rest).addScaledVector(s.out, gap * part);
-    s.bone.quaternion.copy(STONE_Q.setFromAxisAngle(s.axis, roll * turn));
+    s.bone.quaternion.copy(STONE_Q.setFromAxisAngle(s.axis, Math.PI * 2 * s.turns * turn * r.walk));
   }
 }
 

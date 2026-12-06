@@ -286,14 +286,22 @@ describe('the Golem of stones (RigSpec.stones)', () => {
     expect(r.stones!.length).toBe(2);
     r.walk = 1;
     let most = 0;
+    const turned = r.stones!.map(() => 0);
     for (let i = 0; i <= 40; i++) {
       r.phase = Math.PI / 2 + (Math.PI * i) / 40;
       stepRig(r, 0, 0, 0, 0, true, 0, false);
       r.walk = 1; // held walking, the phase set by hand
       const off = Math.max(...r.stones!.map((s) => s.bone.position.distanceTo(s.rest)));
       most = Math.max(most, off);
-      if (i === 0 || i === 40) expect(off).toBeLessThan(0.01);
+      r.stones!.forEach((s, k) => (turned[k] = Math.max(turned[k], 2 * Math.acos(Math.min(1, Math.abs(s.bone.quaternion.w))))));
+      if (i === 0 || i === 40) {
+        expect(off).toBeLessThan(0.01);
+        for (const s of r.stones!) expect(Math.abs(s.bone.quaternion.w)).toBeGreaterThan(0.999); // back square
+      }
     }
+    // each tumbles on itself, a clear turn, about an axis of its own
+    for (const t of turned) expect(t).toBeGreaterThan(2.5);
+    expect(r.stones![0].axis.dot(r.stones![1].axis)).toBeLessThan(0.99);
     expect(most).toBeGreaterThan(0.03);
     expect(most).toBeLessThanOrEqual(RIGS.golem.stones!.gap * 1.31);
     const state = {};
