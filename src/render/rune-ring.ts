@@ -53,17 +53,19 @@ void main() {
   float lit = on * (0.55 + 1.2 * exp(-max(0.0, uAge - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uAge * 2.0 + id * 1.7));
   k += 1.6 * uDial * rune * lit;
   // Over a selected one under the mouse: a second row of runes outside, dimmer, turning the other way (in place of the
-  // dial's crowns, the user, 06/12), a gap clear of the first row, no ring of its own.
+  // dial's crowns, the user, 06/12), with a fine ring between the rows, each a gap clear of it.
   if (uCrown > 0.0) {
     float h2 = 0.7 * h;
-    float c0 = rOut; // the first row's runes end a gap short of rOut
+    // A fine ring between the two rows (the user, 06/12) at rOut, where the first row's runes end a gap short; the
+    // second row a gap beyond it. It comes and goes with that row.
+    float c0 = rOut + gap;
     float n2 = max(7.0, floor(6.28318 * (c0 + 0.5 * h2) / h2 + 0.5));
     float u2 = (a + uRot2) / 6.28318 * n2;
     float id2 = mod(floor(u2), n2) + 31.0;
     vec2 g2 = vec2((fract(u2) - 0.5) * 6.28318 * (c0 + 0.5 * h2) / n2, d - c0) / h2;
     float w2 = max(0.06, 0.6 * px / h2);
     float rune2 = (1.0 - smoothstep(w2 - 0.5 * px / h2, w2 + 0.5 * px / h2, runeGlyph(g2, id2))) * step(abs(g2.x), 0.45) * step(0.0, g2.y) * step(g2.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h2);
-    k += uCrown * 0.55 * rune2; // no ring of its own (the user, 06/12)
+    k += uCrown * (0.55 * rune2 + 0.45 * line(d, rOut, 0.01, px));
   }
 #endif
   if (k < 0.004) discard;
