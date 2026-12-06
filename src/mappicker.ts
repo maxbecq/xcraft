@@ -109,6 +109,8 @@ export function mapCards(chosen: string, count?: number): string {
 
 /** A map was picked from the keyboard: the list redrawn, the focus goes back to it. */
 let refocus = false;
+/** Where the list was scrolled: each redraw makes a new list (scrolled to the top), put back where it was. */
+let listTop = 0;
 
 /**
  * The panel follows the map under the pointer or the keyboard focus and comes back to the chosen one when they leave;
@@ -137,6 +139,8 @@ export function wireMaps(box: HTMLElement | null): void {
   });
   // Runs before the menu's own click (it redraws): a click without a pointer (detail 0) is Entrée or Espace.
   list.onclick = (e) => (refocus = (e as MouseEvent).detail === 0);
+  list.onscroll = () => (listTop = list.scrollTop);
+  list.scrollTop = listTop;
   list.onkeydown = (e) => {
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
     if (!step) return;
