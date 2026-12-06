@@ -441,6 +441,8 @@ export class Effects {
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
   hammer: (id: number) => Vector3 | undefined = () => undefined;
   /** Where a unit aims its shot (world), by the shooter's id (render/units.ts aimAt): Apollon's arrow at his foe's middle. */
+  /** The highest point of a unit's body as posed (world): the point of Odin's lance. */
+  tip: (id: number) => Vector3 | undefined = () => undefined;
   aimAt: (id: number) => Vector3 | undefined = () => undefined;
   /** How far a unit's body is drawn off its place (world tiles): render/units.ts shift, a drifting body's lag. */
   shift: (id: number) => [number, number] = () => [0, 0];
@@ -548,9 +550,9 @@ export class Effects {
       // gold bolt from the sky on the target and a red one in its wake, their rings of electricity on the ground.
       if (s.id === undefined && foudre && [...world.entities.values()].some((e) => e.type === 'odin' && e.x === s.x1 && e.y === s.y1)) {
         // At the same time another from his lance up to the sky (the user 06/12, on run 2: « pour qu'on comprenne le
-        // rapport »).
+        // rapport »), from its very point (on run 3: « l'éclair ne part pas du haut de la lance »).
         const odin = [...world.entities.values()].find((e) => e.type === 'odin' && e.x === s.x1 && e.y === s.y1);
-        if (odin && seen(s.x1, s.y1)) this.skyBolt(this.hand(odin.id, 1, 0, 0, 0) ?? this.at(s.x1, s.y1, 2.8), ODIN_GOLD, 0.9, false);
+        if (odin && seen(s.x1, s.y1)) this.skyBolt(this.tip(odin.id) ?? this.at(s.x1, s.y1, 2.8), ODIN_GOLD, 1.3, false);
         if (seen(s.x2, s.y2)) {
           const to = this.at(s.x2, s.y2, 0.05);
           this.skyBolt(to, ODIN_GOLD, 1.5);

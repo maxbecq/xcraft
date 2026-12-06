@@ -734,6 +734,24 @@ export class EntityRenderer {
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
   }
 
+  /**
+   * The highest point of a unit's own body as it is posed (world): the point of Odin's lance, held upright (its bolt
+   * to the sky, render/effects.ts). Its halo, circle and other effects are not its body. None if not drawn.
+   */
+  tipAt(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v || !v.root.visible) return undefined;
+    v.root.updateWorldMatrix(true, true);
+    const best = new Vector3(0, -Infinity, 0), p = new Vector3();
+    v.model.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || !m.visible || m.name.startsWith('fx_') || m.userData.noPick || m.userData.noShadow) return;
+      const pos = m.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i += 2) if (m.localToWorld(m.getVertexPosition(i, p)).y > best.y) best.copy(p);
+    });
+    return best.y > -Infinity ? best : undefined;
+  }
+
   /** The middle of Thor's hammer head (world), as posed: the sparks crackling round it (render/effects.ts). None if not drawn. */
   hammerAt(id: number): Vector3 | undefined {
     const v = this.views.get(id);
