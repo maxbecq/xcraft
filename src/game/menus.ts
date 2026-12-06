@@ -18,7 +18,7 @@ import { CHAT_HEAR, ChatRate, readChat } from '../chat';
 import { ChatBox, cssColor } from './chatbox';
 import { showGroupLobby } from './grouplobby';
 import { openNews } from './news';
-import { encodeSeats } from './seats';
+import { alone, encodeSeats, halves } from './seats';
 import { asFaction, FULLSCREEN_KEY, rememberSandbox, SANDBOX_TOOLS, sandboxRemembered, stored, toggleFullscreen, wantsFullscreen } from './settings';
 
 /** What the menus take from the page (main.ts), given once by initMenus. */
@@ -42,7 +42,7 @@ export function initMenus(page: {
 
 /** A match to set up: each side's faction and who plays it, the planet, and the speed when only AIs play. */
 export interface Setup {
-  /** Four seats; `control` 'none' leaves a seat empty (the third and fourth by default). */
+  /** SEATS seats; `control` 'none' leaves a seat empty (the third on by default). */
   sides: { faction: Faction; control: string; team: number }[];
   /** Map id (src/maps/); it gives the planet. */
   map: string;
@@ -57,6 +57,8 @@ function readSetup(): Setup {
       { faction: foeFaction, control: 'normal', team: 1 },
       { faction: 'humains', control: 'none', team: 2 },
       { faction: 'isdaris', control: 'none', team: 3 },
+      { faction: 'z', control: 'none', team: 4 },
+      { faction: 'dieux', control: 'none', team: 5 },
     ],
     map: MAP.id,
     speed: 2,
@@ -66,7 +68,7 @@ function readSetup(): Setup {
     if (s && Array.isArray(s.sides) && s.sides.length >= 2) {
       // Older saves had two seats and no teams.
       const old = s.sides;
-      s.sides = [0, 1, 2, 3].map((i) => ({ ...fallback.sides[i], ...old[i], team: old[i]?.team ?? i }));
+      s.sides = fallback.sides.map((_, i) => ({ ...fallback.sides[i], ...old[i], team: old[i]?.team ?? i }));
       if (!Object.hasOwn(MAPS, s.map)) s.map = fallback.map;
       return s;
     }
@@ -222,6 +224,17 @@ let importNote = '';
  * A map file the player picked: checked (untrusted data, src/mapcheck.ts), kept in this browser under an imported
  * id and chosen; or the reason it is refused. `done` redraws the screen.
  */
+/** Seats the map has no start for close; a map for six opens them all, two teams of three (seats.ts halves). */
+function closeSeats(s: Setup, was: string): void {
+  const most = seatsOf(mapFile(s.map));
+  if (most !== 6 && was !== s.map && seatsOf(mapFile(was)) === 6) alone(s.sides); // its two teams go with it
+  s.sides.forEach((x, i) => {
+    if (i >= most) x.control = 'none';
+    else if (most === 6 && x.control === 'none') x.control = 'normal';
+  });
+  if (most === 6) halves(s.sides);
+}
+
 function importMap(file: File | undefined, s: Setup, done: () => void): void {
   if (!file) return;
   const say = (why: string) => {
@@ -237,8 +250,9 @@ function importMap(file: File | undefined, s: Setup, done: () => void): void {
       if (why) return say(`Carte refusée, elle ne se joue pas : ${why}`);
       if (!ownImports().includes(def.id) && ownImports().length >= MAX_IMPORTED) return say(`Carte refusée : ${MAX_IMPORTED} cartes importées au plus ; supprimez-en une d'abord.`);
       if (!addMap(def, true)) return say('Carte refusée : le navigateur ne veut pas la garder (stockage plein ou désactivé).');
+      const was = s.map;
       s.map = def.id;
-      for (let i = seatsOf(def); i < 4; i++) s.sides[i].control = 'none';
+      closeSeats(s, was);
       say(`Carte « ${def.name} » importée.`);
     },
     () => say('Ce fichier ne se lit pas.'),
@@ -251,7 +265,7 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
       .map(([v, label]) => `<option value="${v}"${v === now ? ' selected' : ''}>${label}</option>`)
       .join('')}</select>`;
   const factions = Object.fromEntries(Object.entries(FACTIONS).map(([f, d]) => [f, d.name]));
-  const teams = { 0: 'Équipe 1', 1: 'Équipe 2', 2: 'Équipe 3', 3: 'Équipe 4' };
+  const teams = Object.fromEntries(s.sides.map((_, i) => [i, `Équipe ${i + 1}`]));
   // The teams as the match will have them (encodeSeats): two sides are always each other's foes, and more all in one
   // team play each for themselves. Two: the team shown as it will be, not to be picked; more, one team: said.
   const seated = s.sides.filter((x) => x.control !== 'none');
@@ -280,7 +294,7 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
   const title = sandbox ? 'Bac à sable' : 'Nouvelle partie';
   const seats = sandbox
     ? `<fieldset class="seats"><legend>Votre camp</legend><div class="seat"><span class="chip" style="background:#${TEAM_COLORS[0].toString(16).padStart(6, '0')}"></span><span class="who">Joueur 1</span><span class="seat-fixed"></span>${select('f0', factions, s.sides[0].faction)}</div></fieldset>`
-    : `<fieldset class="seats"><legend>Joueurs</legend>${[0, 1, 2, 3].slice(0, seatsOf(chosen)).map(row).join('')}${oneTeam ? '<p class="seat-note">Tous dans la même équipe : chaque joueur jouera pour lui seul.</p>' : ''}</fieldset>`;
+    : `<fieldset class="seats"><legend>Joueurs</legend>${s.sides.slice(0, seatsOf(chosen)).map((_, i) => row(i)).join('')}${oneTeam ? '<p class="seat-note">Tous dans la même équipe : chaque joueur jouera pour lui seul.</p>' : ''}</fieldset>`;
   const compact = COMPACT.matches;
   const maps = `<fieldset class="maps"><legend>Carte</legend>${mapCards(chosen.id)}</fieldset>
     <div class="row map-tools"><button type="button" data-m="import-map">Importer une carte</button>${isImported(chosen) ? '<button type="button" data-m="drop-map">Supprimer cette carte</button>' : ''}<input type="file" class="map-file" accept=".json,application/json" hidden></div>
@@ -321,7 +335,10 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
     if (!k) return;
     const v = el.value;
     if (k === 'speed') s.speed = Number(v);
-    else if (k.startsWith('on')) s.sides[Number(k[2])].control = (el as HTMLInputElement).checked ? 'normal' : 'none';
+    else if (k.startsWith('on')) {
+      s.sides[Number(k[2])].control = (el as HTMLInputElement).checked ? 'normal' : 'none';
+      if (seatsOf(mapFile(s.map)) === 6) halves(s.sides); // the halves follow the open seats' order
+    }
     else if (k[0] === 'f') s.sides[Number(k[1])].faction = asFaction(v);
     else if (k[0] === 't') s.sides[Number(k[1])].team = Number(v);
     else s.sides[Number(k[1])].control = v;
@@ -337,9 +354,10 @@ export function showSetup(menu: HTMLElement, s: Setup, step: 'map' | 'players' =
       return void showSetup(menu, s, step, sandbox);
     }
     if (button?.dataset.map) {
+      const was = s.map;
       s.map = button.dataset.map;
       // Seats the map has no start for close.
-      for (let i = seatsOf(mapFile(s.map)); i < 4; i++) s.sides[i].control = 'none';
+      closeSeats(s, was);
       showSetup(menu, s, step, sandbox);
     } else if (m === 'next') showSetup(menu, s, 'players', sandbox);
     else if (m === 'maps' || (m === 'back' && compact && step === 'players')) showSetup(menu, s, 'map', sandbox);

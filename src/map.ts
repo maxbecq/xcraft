@@ -30,11 +30,13 @@ export interface GameMap {
   sites?: Site[];
 }
 
-/** A base spot: its headquarters' top-left tile (5×5), the quarter turn it belongs to (-1: the middle, everyone's), and whether players start there. */
+/** A base spot: its headquarters' top-left tile (5×5), the quarter turn it belongs to (-1: the middle, everyone's), and whether players start there
+ * (`k`: which of the file's starts, in its order; 0 for any other spot). */
 export interface Site {
   hq: [number, number];
   turn: number;
   start: boolean;
+  k: number;
 }
 
 export const LEVEL_HEIGHT = 1.25;

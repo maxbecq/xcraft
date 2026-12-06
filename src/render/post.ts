@@ -1,5 +1,6 @@
 import { type Camera, type Material, type Mesh, type Object3D, type OrthographicCamera, PMREMGenerator, type Scene, type Sprite, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
-import type { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { inkPass } from './ink';
 import { drawXray, XrayPass } from './xray';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -40,7 +41,7 @@ export class Post {
 
   /** `fx` holds particles: drawn after ambient occlusion, which would otherwise shade their quads. */
   /** `light` (phones and tablets): fewer occlusion samples, half-size bloom, no SMAA (the ink line already hides most jaggies). */
-  constructor(private readonly renderer: WebGLRenderer, private readonly scene: Scene, private readonly fx: Scene, private readonly camera: Camera, enabled: boolean, light = false, warmShadows = 1) {
+  constructor(private readonly renderer: WebGLRenderer, private readonly scene: Scene, private readonly fx: Scene, private readonly camera: Camera, enabled: boolean, light = false, warmShadows = 1, vignette = 0) {
     lightByRoom(renderer, scene);
     // Shadows are drawn once per frame, in render(): the ambient occlusion pass renders the scene again
     // and would otherwise redraw the whole shadow map, every skinned unit included.
@@ -101,6 +102,14 @@ export class Post {
       bloom.setSize = (w, h) => full(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
     }
     composer.addPass(bloom);
+    // A darkened frame (the sanctuary): the eye drawn to the middle, the edges sunk in shadow.
+    if (vignette > 0) {
+      const v = new ShaderPass(VignetteShader);
+      // It mixes towards 1 - darkness: past 1 the dark tones would go negative.
+      v.uniforms.offset.value = 1.25;
+      v.uniforms.darkness.value = Math.min(1, vignette);
+      composer.addPass(v);
+    }
     composer.addPass(new OutputPass());
     if (!light) composer.addPass(new SMAAPass());
     this.composer = composer;

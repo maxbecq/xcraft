@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
 import { AI, DIFFICULTY } from './ai/ai';
 import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
@@ -34,10 +34,11 @@ import { ambientEffects } from './render/ambient';
 import { Space } from './render/space';
 import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
+import { SANCTUARY_HAZE, Sanctuary } from './render/sanctuary';
 import { PaintedCity, Rain } from './render/painted';
 import { PerfRecorder } from './perfrec';
 import { AdaptiveRatio, detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
-import { heightAt } from './map';
+import { LEVEL_HEIGHT, heightAt } from './map';
 import type { Command, Entity, SandboxTool } from './sim/world';
 import './style.css';
 // After style.css: the Machines' retro console outweighs its older Z look.
@@ -208,6 +209,12 @@ if (space) scene.add(space.root);
 // Over the volcano's lava, embers and smoke (fewer at the basse level).
 const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALITY_LEVEL === 'basse' ? 120 : 320, QUALITY_LEVEL !== 'basse') : null;
 if (embers) scene.add(embers.root);
+// The ruined sanctuary: its stairs, water, braziers, roots and mist, and a teal haze deepening into the distance.
+const sanctuary = biome.sanctuary ? new Sanctuary(map, fog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
+if (sanctuary) {
+  scene.add(sanctuary.root);
+  scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
+}
 if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map));
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
@@ -485,7 +492,7 @@ const viewH = () => Math.max(1, window.innerHeight);
 renderer.setSize(viewW(), viewH());
 const rain = painted ? new Rain() : null;
 if (rain) fxScene.add(rain.mesh);
-const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows);
+const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 1 : 0);
 post.xray = GFX.xray;
 if (!GFX.ao && !params.has('ao')) post.noOcclusion(); // `?ao`: kept, to compare
 const resize = () => {
@@ -980,6 +987,7 @@ function start(): void {
     if (!TOUCH) rig.maxView = rig.overview(window.innerWidth / window.innerHeight);
     rig.update(window.innerWidth / window.innerHeight);
     space?.update(rig.target);
+    sanctuary?.update(dt);
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
     aurora?.update(dt, wellFree); // a well's light: found, and free as last seen
     rain?.update(renderer.domElement.width, renderer.domElement.height);

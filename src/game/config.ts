@@ -71,7 +71,15 @@ slots.length = Math.min(slots.length, seatsOf(MAP)); // no more players than the
 // seats past the last one go. A network match is a duel the waiting room only offers on maps that take two.
 if (!REPLAY && !SANDBOX && !NET_ROLE && !MAP.players.includes(slots.length)) {
   const up = MAP.players.filter((n) => n > slots.length);
-  if (up.length) while (slots.length < Math.min(...up)) slots.push({ control: 'normal', faction: 'humains', team: slots.length });
+  // A seat added plays alone, but in a game of two teams it joins the smaller (the second on a tie): a map for six puts
+  // two teams in its two halves.
+  const fill = () => {
+    const teams = [...new Set(slots.map((s) => s.team))];
+    if (teams.length !== 2) return Math.max(-1, ...slots.map((s) => s.team)) + 1;
+    const n = (t: number) => slots.filter((s) => s.team === t).length;
+    return n(teams[0]) < n(teams[1]) ? teams[0] : teams[1];
+  };
+  if (up.length) while (slots.length < Math.min(...up)) slots.push({ control: 'normal', faction: 'humains', team: fill() });
   else slots.length = Math.max(...MAP.players.filter((n) => n < slots.length));
 }
 // A seat whose race or team the map imposes plays it, whatever was picked (createMatch does the same for the race).

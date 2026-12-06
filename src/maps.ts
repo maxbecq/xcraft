@@ -75,7 +75,7 @@ export type Shape = (
 
 export interface BaseSpot {
   name?: string;
-  /** The players' starting spot (exactly one). */
+  /** A players' starting spot (one to three: the file's order gives each its number, maps.ts placeOf). */
   start?: boolean;
   /** Top-left tile of the headquarters (5×5). */
   hq: [number, number];
@@ -95,7 +95,7 @@ const FILES = import.meta.glob<MapFile>('/src/maps/*.json', { eager: true, impor
 export const MAPS: Record<string, MapFile> = Object.fromEntries(
   Object.values(FILES)
     .filter((m) => {
-      const ok = m.format === 1 && !!m.id && typeof m.biome === 'string' && m.size > 0 && m.players?.length > 0 && m.bases?.filter((b) => b.start).length === 1;
+      const ok = m.format === 1 && !!m.id && typeof m.biome === 'string' && m.size > 0 && m.players?.length > 0 && m.bases?.some((b) => b.start);
       if (!ok) console.warn(`Carte ignorée (format inconnu ou incomplet) : ${m.id ?? '?'}`);
       return ok;
     })
@@ -273,6 +273,23 @@ export function turnsOf(def: MapFile, players: number): number[] {
   return def.symmetry === 'rot90' || (def.symmetry === 'auto' && players > 2) ? [0, 1, 2, 3] : [0, 2];
 }
 
+/**
+ * Where seat `seat` starts among `players`: the part (quarter turns, in CORNERS order) and which of the file's starts.
+ * The parts fill first, then the next start of each: with one start per part, seat i is in CORNERS[i] as ever; a
+ * two-part map with three starts puts the even seats in one half and the odd ones in the other (3 v 3).
+ */
+export function placeOf(def: MapFile, players: number, seat: number): { turn: number; k: number } {
+  const turns = CORNERS.filter((q) => turnsOf(def, players).includes(q));
+  return { turn: turns[seat % turns.length], k: Math.floor(seat / turns.length) };
+}
+
+/** The seat starting at start `k` of part `turn` among `players`, or -1 (no one: a free base). */
+export function seatAt(def: MapFile, players: number, turn: number, k: number): number {
+  const turns = CORNERS.filter((q) => turnsOf(def, players).includes(q));
+  const seat = turns.indexOf(turn) < 0 ? -1 : k * turns.length + turns.indexOf(turn);
+  return seat >= 0 && seat < players ? seat : -1;
+}
+
 const TURN: Record<Dir, Dir> = { N: 'E', E: 'S', S: 'W', W: 'N' };
 
 /** A point (not a tile: a position in tile units) turned by q quarter turns, as rotateTile turns a tile's centre. */
@@ -422,6 +439,7 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
   // Matched by the file's 5x5 slot, before the 4x4 corner is picked: a shared middle slot turned stays one site.
   map.sites = [];
   const slots: [number, number][] = [];
+  const starts = def.bases.filter((b) => b.start);
   for (const turn of turns) {
     for (const b of def.bases) {
       const slot = rotateFootprint(width, ...b.hq, 5, turn);
@@ -429,7 +447,7 @@ export function buildMap(def: MapFile, players = 2, biome = ''): GameMap {
       if (at >= 0) map.sites[at].turn = -1;
       else {
         slots.push(slot);
-        map.sites.push({ hq: rotateFootprint(width, ...hqSlot(def, b.hq), HQ_SIZE, turn), turn, start: !!b.start });
+        map.sites.push({ hq: rotateFootprint(width, ...hqSlot(def, b.hq), HQ_SIZE, turn), turn, start: !!b.start, k: Math.max(0, starts.indexOf(b)) });
       }
     }
   }
