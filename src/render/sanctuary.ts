@@ -2,7 +2,7 @@ import {
   AdditiveBlending, BoxGeometry, Group, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
-import { type GameMap, LEVEL_HEIGHT, STEP, heightAt, tileAt } from '../map';
+import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
 import { fogMaterial } from '../terrain';
 import { Batch, glow, rng } from './biome';
 import { fbm } from './textures';
@@ -32,8 +32,8 @@ export class Sanctuary {
     const h = (x: number, z: number) => heightAt(map, x, z);
 
     const b = new Batch();
-    const stones = [0x5e706a, 0x52635d, 0x667870].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blocks() }));
-    const darkStone = new MeshStandardMaterial({ color: 0x46564f, roughness: 0.95, map: blocks() });
+    const stones = [0x8a8270, 0x7a7464, 0x948a74].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blocks() }));
+    const darkStone = new MeshStandardMaterial({ color: 0x5e584c, roughness: 0.95, map: blocks() });
     const bronze = new MeshStandardMaterial({ color: 0x3a3226, roughness: 0.55, metalness: 0.6 });
     const ember = new MeshBasicMaterial({ color: 0xff7a1a });
     const wood = new MeshStandardMaterial({ color: 0x2f2a1f, roughness: 1, flatShading: true });
@@ -114,6 +114,59 @@ export class Sanctuary {
           stump(cx - 0.6, cz - 0.4, half);
           statue(cx + half * 0.4, cz + half * 0.45, 0.8);
         }
+      }
+    }
+
+    // --- the start plateaus: statues, braziers and broken columns on their cut corners (drawn cut, never built on), a
+    // mosaic laid in the paving away from the headquarters, moss between the flagstones
+    const mosaic = new MeshStandardMaterial({ map: mosaicTexture(), transparent: true, depthWrite: false, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 });
+    const moss = new MeshStandardMaterial({ map: mossTexture(), color: 0x6f8f48, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+    for (const site of map.sites ?? []) {
+      if (!site.start) continue;
+      const [hx, hz] = [site.hq[0] + 2, site.hq[1] + 2];
+      const lv = level(Math.floor(hx), Math.floor(hz));
+      const inside = new Set<number>();
+      const stack: [number, number][] = [[Math.floor(hx), Math.floor(hz)]];
+      inside.add(stack[0][1] * W + stack[0][0]);
+      while (stack.length) {
+        const [x, y] = stack.pop()!;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const [nx, ny] = [x + dx, y + dy];
+          const k = ny * W + nx;
+          if (nx < 0 || ny < 0 || nx >= W || ny >= H || inside.has(k) || level(nx, ny) !== lv || ramp(nx, ny) || Math.max(Math.abs(nx - hx), Math.abs(ny - hz)) > 20) continue;
+          inside.add(k);
+          stack.push([nx, ny]);
+        }
+      }
+      const tiles = [...inside].map((k): [number, number] => [k % W, Math.floor(k / W)]);
+      // Its cut corners, by the cliff's run; none at a stair's head (its own braziers are there).
+      const cuts = tiles.filter(([x, y]) => cutCorner(map, x, y) >= 0).sort((a, c) => Math.atan2(a[1] - hz, a[0] - hx) - Math.atan2(c[1] - hz, c[0] - hx));
+      cuts.forEach(([x, y], i) => {
+        let nearRamp = false;
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (ramp(x + dx, y + dy)) nearRamp = true;
+        if (nearRamp) return;
+        const [cdx, cdz] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][cutCorner(map, x, y)];
+        const [px, pz] = [x + 0.5 - cdx * 0.22, y + 0.5 - cdz * 0.22];
+        if (i % 3 === 0) statue(px, pz, 0.62);
+        else if (i % 3 === 1) fires.push([px, pz]);
+        else {
+          const tall = 0.8 + rand() * 1.4;
+          b.add(new CylinderGeometry(0.2, 0.24, tall, 8), stones[i % 3], px, h(px, pz) + tall / 2, pz);
+          b.add(new BoxGeometry(0.6, 0.18, 0.6), darkStone, px, h(px, pz) + 0.09, pz);
+        }
+      });
+      // The mosaic: inside the plateau, well off the headquarters, nearest the plateau's middle.
+      const [mx, mz] = [tiles.reduce((a, t) => a + t[0], 0) / tiles.length, tiles.reduce((a, t) => a + t[1], 0) / tiles.length];
+      const room = ([x, y]: [number, number]) => {
+        for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (!inside.has((y + dy) * W + x + dx)) return false;
+        return Math.max(Math.abs(x + 0.5 - hx), Math.abs(y + 0.5 - hz)) >= 6.5;
+      };
+      const spot = tiles.filter(room).sort((a, c) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(c[0] - mx, c[1] - mz))[0];
+      if (spot) b.add(new PlaneGeometry(5.5, 5.5), mosaic, spot[0] + 0.5, h(spot[0] + 0.5, spot[1] + 0.5) + 0.02, spot[1] + 0.5, rand() * 6.28, -Math.PI / 2);
+      for (let n = 0; n < 10; n++) {
+        const [x, y] = tiles[Math.floor(rand() * tiles.length)];
+        const s = 1.4 + rand() * 2.2;
+        b.add(new PlaneGeometry(s, s), moss, x + rand(), h(x + 0.5, y + 0.5) + 0.015, y + rand(), rand() * 6.28, -Math.PI / 2);
       }
     }
 
@@ -449,9 +502,9 @@ export class Sanctuary {
       sheet.userData.noPick = true;
       this.root.add(sheet);
     };
-    if (basins) veil(waterY + 0.35, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.26, 3);
-    veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.2, 7);
-    veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.16, 11);
+    if (basins) veil(waterY + 0.35, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.22, 3);
+    veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.12, 7);
+    veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.1, 11);
 
     this.root.traverse((o) => {
       if (o instanceof Mesh) fogMaterial(o.material as Material, fog, map);
@@ -544,6 +597,51 @@ function flameTexture(): CanvasTexture {
 }
 
 /** A root along `pts`: thick at its start, tapering to a point, its section knotted. */
+/** A round mosaic laid in the paving: rings of small tesserae, ochre, terracotta and old teal, worn and missing in places. */
+function mosaicTexture(): CanvasTexture {
+  const [c, g] = canvas(256, 256);
+  const rand = rng(313);
+  const colours = ['#b39a6a', '#9a5a3c', '#4f7f74', '#d8c9a0', '#6e6a58'];
+  for (let r = 4; r < 124; r += 7) {
+    const ring = Math.floor(r / 7);
+    const n = Math.floor((2 * Math.PI * r) / 7);
+    for (let i = 0; i < n; i++) {
+      if (rand() < 0.12 + (r / 124) * 0.25) continue; // worn away, more at the rim
+      const a = (i / n) * Math.PI * 2;
+      const petal = Math.cos(a * 8) > 0.3 && ring > 3 && ring < 13;
+      g.fillStyle = colours[ring % 4 === 0 ? 3 : petal ? 1 : ring % 3 === 0 ? 2 : ring > 14 ? 4 : 0];
+      g.globalAlpha = 0.55 + rand() * 0.35;
+      g.save();
+      g.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r);
+      g.rotate(a);
+      g.fillRect(-2.6, -2.6, 5.2, 5.2);
+      g.restore();
+    }
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/** Moss in the joints: soft green blotches, ragged at the edge. */
+function mossTexture(): CanvasTexture {
+  const [c, g] = canvas(128, 128);
+  const img = g.createImageData(128, 128);
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const d = Math.hypot(x - 64, y - 64) / 64;
+      const n = fbm(x / 128, y / 128, 4, 6, 57);
+      const a = Math.max(0, Math.min(1, (n - 0.35 - d * 0.55) * 3));
+      const i = (y * 128 + x) * 4;
+      img.data[i] = 200; img.data[i + 1] = 220; img.data[i + 2] = 170; img.data[i + 3] = a * 200;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 function root(pts: Vector3[], radius: number, rand: () => number): TubeGeometry {
   const curve = new CatmullRomCurve3(pts);
   const seg = 6 * pts.length;
@@ -604,4 +702,4 @@ function mistTexture(seed: number): CanvasTexture {
 }
 
 /** The sanctuary's air: a dim teal haze deepening with distance from the camera (render only). */
-export const SANCTUARY_HAZE = new Color(0x163430);
+export const SANCTUARY_HAZE = new Color(0x2c4a44);
