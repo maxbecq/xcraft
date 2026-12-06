@@ -16,10 +16,11 @@ import type { Command } from './sim/world';
  * into PeerJS. The two-player mode (net.ts) is untouched.
  */
 
-/** Seats in a group game. */
-export const MAX_SEATS = 6;
-/** Each seat's orders for one tick, and one order, within these (bytes): a bundle of six stays under PeerJS's 16 300. */
-const BATCH_BYTES = 2_400;
+/** Seats in a group game (a 4 v 4). */
+export const MAX_SEATS = 8;
+/** Each seat's orders for one tick, and one order, within these (bytes): a bundle of eight stays under PeerJS's 16 300
+ * (2 400 for six seats until 2026-12-06: the same 14 400 in all). */
+const BATCH_BYTES = 1_800;
 // One order goes whole as long as it fits a seat's share; a bigger one crosses in parts (`more`: another follows), joined
 // again into one order on every page before it runs (Joiner): cut, each part would lay out its own formation.
 const ORDER_BYTES = BATCH_BYTES;
@@ -1088,7 +1089,7 @@ export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage
   if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
   if ('go' in m) {
     const g = m.go;
-    return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,5}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && keyOk(g.key) && int(m.id);
+    return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,7}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && keyOk(g.key) && int(m.id);
   }
   if ('full' in m) return m.full === 1;
   if ('hi' in m) return typeof m.hi === 'string' && /^[a-z0-9]{1,40}$/.test(m.hi) && typeof m.v === 'string' && (m.n === undefined || nonceOk(m.n));

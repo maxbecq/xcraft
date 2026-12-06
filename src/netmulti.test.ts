@@ -291,15 +291,15 @@ describe('group lockstep, a host and its guests', () => {
     expect(ran).toEqual([]);
   });
 
-  it('six human seats each giving all a tick may carry: the bundle still crosses in one message (3 v 3)', () => {
+  it('eight human seats each giving all a tick may carry: the bundle still crosses in one message (4 v 4)', () => {
     const sent: GroupMessage[] = [];
-    const guests = [1, 2, 3, 4, 5];
-    const hub = new Hub(guests, 6, (_, m) => sent.push(m), () => 0);
+    const guests = [1, 2, 3, 4, 5, 6, 7];
+    const hub = new Hub(guests, 8, (_, m) => sent.push(m), () => 0);
     const stops = (player: number) => Array.from({ length: 32 }, (_, i) => ({ player, kind: 'stop', ids: Array.from({ length: 12 }, (_, k) => 100_000 + i * 12 + k) }) as Command);
     // What a seat may send for one tick: as many of them as its share holds.
     const full = (player: number) => {
       const c: Command[] = [];
-      for (const x of stops(player)) if (JSON.stringify([...c, x]).length <= 2_400) c.push(x);
+      for (const x of stops(player)) if (JSON.stringify([...c, x]).length <= 1_800) c.push(x);
       return c;
     };
     let t = 0;
@@ -311,10 +311,10 @@ describe('group lockstep, a host and its guests', () => {
       ran.push(...hub.step(t, full(0)));
     }
     const biggest = Math.max(...sent.map((m) => new TextEncoder().encode(JSON.stringify(m)).length));
-    expect(biggest).toBeGreaterThan(13_000); // near full: six shares
+    expect(biggest).toBeGreaterThan(13_000); // near full: eight shares
     expect(biggest).toBeLessThan(16_300);
     // Every seat's orders made it into the bundles (the host's own too, once its delay is past).
-    for (let p = 0; p < 6; p++) expect(ran.some((c) => c.player === p), `seat ${p}`).toBe(true);
+    for (let p = 0; p < 8; p++) expect(ran.some((c) => c.player === p), `seat ${p}`).toBe(true);
   });
 
   it('parts are joined by their fields whatever their order, and a broken chain runs no part of it (Codex 01/12)', () => {
@@ -636,13 +636,19 @@ describe('group waiting room messages', () => {
     { control: 'none', faction: 'isdaris', team: 3 },
     { control: 'none', faction: 'humains', team: 4 },
     { control: 'net', faction: 'z', team: 5 },
+    { control: 'none', faction: 'dieux', team: 6 },
+    { control: 'easy', faction: 'isdaris', team: 7 },
   ];
   it('are checked for shape', () => {
     expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 1 })).toBe(true);
-    expect(groupLobbyOk({ setup: { seats: seats.slice(0, 4), map: 'origine' }, you: 1 })).toBe(false); // six seats, always
-    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 5), { ...seats[5], team: 6 }], map: 'origine' }, you: 5 })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats: seats.slice(0, 6), map: 'origine' }, you: 1 })).toBe(false); // eight seats, always (an older build's six too)
+    expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 7), { ...seats[7], team: 8 }], map: 'origine' }, you: 5 })).toBe(false);
+    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 7 })).toBe(true);
+    expect(groupLobbyOk({ setup: { seats, map: 'origine' }, you: 8 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1', map: 'trois-contre-trois', seed: 5, seat: 5, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
-    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1,net.z.0', map: 'trois-contre-trois', seed: 5, seat: 5, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1,net.z.0,net.z.1', map: 'quatre', seed: 5, seat: 7, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.0,net.z.1,easy.isdaris.0,net.dieux.1,net.z.0,net.z.1,net.z.0', map: 'quatre', seed: 5, seat: 5, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
+    expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1', map: 'quatre', seed: 5, seat: 8, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
     expect(groupLobbyOk({ setup: { seats: [...seats.slice(0, 5), { control: 'evil', faction: 'z', team: 0 }], map: 'origine' }, you: 1 })).toBe(false);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1,hard.dieux.2', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(true);
     expect(groupLobbyOk({ go: { p: 'net.humains.0,net.z.1&x=1', map: 'origine', seed: 5, seat: 1, key: 'abcdefghijk2' }, id: 1 })).toBe(false);
