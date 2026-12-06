@@ -270,7 +270,7 @@ export class Sanctuary {
     // --- the ground by height over the paving: bare up top, moss and rubble on the shelves, earth and mud below, grass
     // by the water; the paving left bare round the bases
     const zone = (hex: number, kind: number) => new MeshStandardMaterial({ map: zoneTexture(kind), color: hex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 - kind });
-    const [grass, rubble] = [zone(0x46603a, 1), zone(0x667470, 3)];
+    const grass = zone(0x46603a, 1);
     const near = (x: number, y: number, r: number, f: (x: number, y: number) => boolean) => {
       for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (f(x + dx, y + dy)) return true;
       return false;
@@ -289,7 +289,7 @@ export class Sanctuary {
         const foot = near(x, y, 1, (a, c) => level(a, c) > lv || chasm(a, c));
         const mat = !walked[y * W + x] ? (n < 0.4 ? grass : null)
           : (wet || foot) && m > 0.4 ? grass
-          : m > 0.78 ? rubble : null;
+          : null;
         if (!mat) continue;
         const s = (walked[y * W + x] ? 2.6 : 4.5) + rand() * 1.6;
         b.add(new PlaneGeometry(s, s), mat, x + 1, h(x + 1, y + 1) + 0.012, y + 1, rand() * 6.28, -Math.PI / 2);

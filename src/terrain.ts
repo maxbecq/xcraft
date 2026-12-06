@@ -609,7 +609,7 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
   // The basse level reads the same noise from a texture (render/textures.ts): the slabs and gravel are as many and as
   // large, laid out differently.
   const lite = isLite();
-  m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '');
+  m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '') + (B.sanctuary ? '-paved' : '');
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
@@ -653,8 +653,8 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         vec4 rockTex = texture2D(rockMap, vGround * 0.33);
         texelColor.rgb = ${grid ? 'texelColor.rgb * (1.0 - slab * 0.3)' : 'mix(texelColor.rgb, rockTex.rgb * slabColor * 1.6, slab)'};
         texelColor.rgb *= 1.0 - rim * 0.55;
-        // Small scattered gravel.
-        texelColor.rgb *= 1.0 - smoothstep(0.82, 0.86, gNoise(vGround * 3.7)) * 0.25;
+        // Small scattered gravel; on the sanctuary's paving none, only some wide zones of darker slabs.
+        ${B.sanctuary ? 'texelColor.rgb *= 1.0 - smoothstep(0.58, 0.68, gFbm(vGround * 0.06)) * 0.24;' : 'texelColor.rgb *= 1.0 - smoothstep(0.82, 0.86, gNoise(vGround * 3.7)) * 0.25;'}
         ${roads ? `// Streets: worn asphalt, faded white dashes and yellow edge lines, paint gone in patches.
         vec3 road = texture2D(roadMap, vGround / mapSize).rgb;
         float wear = smoothstep(0.3, 0.55, gNoise(vGround * 1.7));
