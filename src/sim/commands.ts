@@ -44,6 +44,8 @@ export function enqueue(this: World, b: Entity, type: string, kit = ''): void {
 export const MAX_QUEUED = 20;
 export const QUEUE_FULL = `File d'ordres pleine (${MAX_QUEUED + 1} ordres).`;
 const STILL = new Set(['move', 'attack', 'attackMove', 'follow', 'enter', 'build', 'cast']);
+/** What a Sphinx in stone cannot do: walk (Adrien 06/12); it still fires at what is in reach. */
+const WALKS = new Set(['move', 'attackMove', 'follow', 'enter']);
 
 /**
  * A god other than Gaïa summoning, going up a level, or raising a building: it neither moves nor fights till that is
@@ -677,6 +679,7 @@ export function formation(this: World, units: Entity[], to?: [number, number], c
 }
 
 export function setOrder(this: World, e: Entity, order: Order | null): void {
+  if (order && e.statue > 0 && WALKS.has(order.kind)) return;
   if (order && STILL.has(order.kind) && this.busy(e)) return;
   // Its number for good, kept as it waits in the list, turns round (a patrol) or moves up (unqueue names it).
   if (order && order.oid === undefined) order.oid = ++e.orderSeq;

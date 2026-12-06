@@ -528,9 +528,11 @@ export const ABILITIES: Record<string, AbilityDef> = {
   murenergie: { name: "Mur d'énergie", effect: 'Un mur d\'énergie à travers le point : ni unité ni tir ne le traverse.', hotkey: 'M', research: 'concentrateur', ...BALANCE.abilities.murenergie },
   /** Gaïa (notice): appears by the friendly building nearest the point. */
   /** Every god but Gaïa (équilibreur 05/12): held 2 s, then by the Porte d'Asgaard, its energy spent whatever it had. */
+  transfusion: { name: 'Transfusion', effect: 'Gaïa verse toute son énergie à une autre divinité, qui reprend autant de PV.', hotkey: 'V', target: 'point', ...BALANCE.abilities.transfusion },
+  communion: { name: 'Communion avec les Esprits', effect: 'Effet permanent : vos Esprits autour de Gaïa reprennent +0,5 / +1 / +1,5 PV/s à 8 / 10 / 12 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   retourasgaard: { name: 'Retour à Asgaard', effect: 'Le dieu se fige 2 s, puis apparaît près de votre Porte d\'Asgaard, son énergie à 0.', hotkey: 'Z', target: 'self', ...BALANCE.abilities.retourasgaard },
   /** Jeune Drake (équilibreur 05/12): 40 s in a cocoon, then a Drake géant; paid from the side's stock. */
-  mutationdrake: { name: 'Muter en Drake géant', effect: 'Le Jeune Drake s\'enferme dans un cocon 40 s et en ressort en Drake géant.', hotkey: 'G', target: 'self', ...BALANCE.abilities.mutationdrake },
+  mutationdrake: { name: 'Muter en Drake géant', effect: 'Le Jeune Drake s\'enferme dans un cocon 40 s et en ressort en Drake géant. Son ravitaillement passe de 2 à 3 dès le début.', hotkey: 'G', target: 'self', ...BALANCE.abilities.mutationdrake },
   teleportgaia: { name: 'Téléportation de Gaïa', effect: 'Gaïa apparaît près de votre bâtiment le plus proche du point.', hotkey: 'T', target: 'point', ...BALANCE.abilities.teleportgaia },
   /** Gaïa (notice): a magic arrow on the enemy nearest the point. */
   /** Thor (notice, « Courroux du marteau »): his next blow hits several times as hard. */
@@ -563,7 +565,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   enraciner: { name: 'Enraciner', effect: 'Reprend racine au point visé.', hotkey: 'E', target: 'point', ...BALANCE.abilities.enraciner },
   /** Minotaure (notice): an enraged trance, its blows much harder for a while. */
   /** Sphinx (notice, Peau de roc): turned to stone, slower and slower to shoot, but heavily armoured, mending. */
-  statue: { name: 'Forme de statue', effect: 'Se change en pierre : blindé et se répare, mais tire plus lentement ; la recharge court une fois redevenu chair.', hotkey: 'R', target: 'self', research: 'peauroc', ...BALANCE.abilities.statue },
+  statue: { name: 'Forme de statue', effect: 'Se change en pierre 15 s : immobile, blindé (+4, mécanique lourde), se répare de 4 PV/s et tire à 1 case de plus, mais plus lentement ; la recharge court une fois redevenu chair.', hotkey: 'R', target: 'self', research: 'peauroc', ...BALANCE.abilities.statue },
   /** Athéna (notice): her owl flies over a zone and shows it a while. */
   chouette: { name: 'Chouette', effect: 'La chouette d\'Athéna survole une zone, n\'importe où sur la carte, et la montre un moment.', hotkey: 'O', target: 'point', ...BALANCE.abilities.chouette },
   /** Prêtresse (notice): on an ally, ends what harms it; on an enemy, what helps it, and hurts summoned ones badly. */
@@ -580,7 +582,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Grec: lightning over a wide zone, allies too; the mightier a unit, the more it suffers. */
   // Équilibreur 05/12: the storm 7 s over the zone, then half the full health of every unit and god under it, three
   // quarters of the buildings', shields first.
-  tempetezeus: { name: 'Tempête de Zeus', effect: 'Un orage d\'éclairs 7 s sur une large zone, alliés compris, puis la foudre : la moitié de leur vie aux unités et aux dieux qui s\'y trouvent, les trois quarts aux bâtiments, boucliers d\'abord.', hotkey: 'U', target: 'point', ultimate: 'grec', ...BALANCE.abilities.tempetezeus },
+  tempetezeus: { name: 'Tempête de Zeus', effect: 'Un orage d\'éclairs 7 s sur une large zone, alliés compris, puis la foudre : la moitié de leur vie (bouclier compris, retiré d\'abord) à tout ce qui s\'y trouve encore, bâtiments compris, sans compter l\'armure.', hotkey: 'U', target: 'point', ultimate: 'grec', ...BALANCE.abilities.tempetezeus },
   /** Égyptien: the enemies of the zone blinded and held long (machines more briefly). */
   amonra: { name: "Flamboiement d'Amon-Râ", effect: 'Les ennemis de la zone sont aveuglés et immobilisés longtemps, machines comprises.', hotkey: 'U', target: 'point', ultimate: 'egyptien', ...BALANCE.abilities.amonra },
   /** Apollon (notice, « Pluie de feu »): burning meteors on every enemy in a zone. */
@@ -900,7 +902,7 @@ const BASE: Record<string, object> = {
   // its own troops at its feet. Gaïa (given at the start, back by herself when she falls) calls the buildings down:
   // they materialise by themselves. Esprits harvest. V1: the first rank of gods (docs/camp-dieux.md).
   esprit: { kind: 'unit', name: 'Esprit', radius: 0.35, worker: true, builder: false, faction: 'dieux', hotkey: 'E' },
-  gaia: { kind: 'unit', name: 'Gaïa', radius: 1.6, builder: true, builds: ['asgaard', 'branche', 'antre', 'puitsdivin', 'temple', 'fontaine', 'primordial', 'artefacterie'], trains: ['esprit'], unique: true, abilities: ['teleportgaia'], faction: 'dieux', hotkey: 'G' },
+  gaia: { kind: 'unit', name: 'Gaïa', radius: 1.6, builder: true, builds: ['asgaard', 'branche', 'antre', 'puitsdivin', 'temple', 'fontaine', 'primordial', 'artefacterie'], trains: ['esprit'], unique: true, abilities: ['teleportgaia', 'transfusion'], passives: ['communion'], faction: 'dieux', hotkey: 'G' },
   thor: { kind: 'unit', name: 'Thor', radius: 1.36, trains: ['nain'], unique: true, abilities: ['jormungand', 'retourasgaard'], ability: 'courroux', faction: 'dieux', hotkey: 'T' },
   apollon: { kind: 'unit', name: 'Apollon', radius: 1.12, trains: ['minotaure'], unique: true, abilities: ['lumiereardente', 'tempetezeus', 'retourasgaard'], ability: 'pluiedefeu', faction: 'dieux', hotkey: 'A' },
   seth: { kind: 'unit', name: 'Seth', radius: 1.1, trains: ['sphinx'], unique: true, abilities: ['jetdesable', 'amonra', 'retourasgaard'], ability: 'tempete', faction: 'dieux', hotkey: 'S' },
@@ -909,7 +911,7 @@ const BASE: Record<string, object> = {
   // passive (rules.auraguerre, rules.auraprotection).
   odin: { kind: 'unit', name: 'Odin', radius: 1.36, passives: ['auraguerre'], trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['jormungand', 'retourasgaard'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['thor'], faction: 'dieux', hotkey: 'O' },
   athena: { kind: 'unit', name: 'Athéna', radius: 1.2, passives: ['auraprotection'], trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'cridegueurre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
-  isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['autosoin', 'resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
+  isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
   /** Odin's ravens: fast flying scouts, invisible, that see the invisible. */
   corbeau: { kind: 'unit', name: 'Corbeau', radius: 0.35, flying: true, beast: true, cloaked: true, passives: ['detecteurcorbeau'], faction: 'dieux', hotkey: 'C' },
   /** A slow flying beast, very hardy, breathing fire on an area; it turns into a Drake géant (équilibreur 05/12). */
@@ -981,7 +983,7 @@ const BASE: Record<string, object> = {
   celerite: research('Célérité naine', 'N', 'Les Nains bondissent sur un ennemi proche.', undefined, 'dieux'),
   // The rest of the Temple de vénération's research (notice); XC.doc: the god of the mythology needed.
   coupuissant: { ...research('Minotaure Roi', 'U', 'Minotaures : infanterie lourde, et une attaque plus forte.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
-  peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, lent et tirant moins vite, mais très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
+  peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, immobile et tirant moins vite mais plus loin, très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
   prescience: research("Prescience d'Yggdrasill", 'Y', 'Les Yggdrasill détectent les unités camouflées.', undefined, 'dieux'),
   deracinement: research('Déracinement', 'E', 'Les Yggdrasill peuvent se déraciner et marcher ; ils ne combattent qu’une fois enracinés.', undefined, 'dieux'),
   auraputride: research('Aura putride', 'I', 'Immortels : +100 PV, plus rapides, et une aura qui ronge les ennemis vivants au corps à corps.', { osiris: 1 }, 'dieux'),
