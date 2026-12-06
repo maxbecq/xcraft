@@ -3,7 +3,7 @@ import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
-  Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
+  Sprite, SpriteMaterial, TextureLoader, MeshLambertMaterial, Points, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
 } from 'three';
@@ -1670,7 +1670,7 @@ function apollonLook(scene: Object3D): void {
   const head = scene.getObjectByName('Head');
   if (head) {
     scene.updateMatrixWorld(true);
-    head.add(apollonEyes(scene, head), apollonHair(scene, head));
+    head.add(apollonEyes(scene, head), apollonHair(scene, head), apollonHalo(scene, head));
   }
 }
 
@@ -1794,31 +1794,131 @@ const APOLLON_LOCKS: number[][] = [
   [0.037, 1.845, 0.083, 0.11, 0.48, 0.87, 0.042], [0.098, 1.728, -0.133, 0.23, -0.13, -0.97, 0.033], [-0.063, 1.77, -0.054, -0.98, -0.2, 0, 0.03],
   [0.166, 1.816, 0, 0.91, 0.25, 0.32, 0.03],
 ];
-let lockMaterial: MeshStandardMaterial | undefined;
+/** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
+const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
+let haloMaterial: ShaderMaterial | undefined;
+let glitterMaterial: ShaderMaterial | undefined;
+/**
+ * A thin ring of sunlight behind his head, upright, breathing a little, and a few motes of light twinkling round it
+ * (the user, 06/12: "un fin halo solaire derrière la tête et quelques paillettes"). Past white, so the bloom softens
+ * them. Follows the head.
+ */
+function apollonHalo(scene: Object3D, head: Object3D): Group {
+  haloMaterial ??= new ShaderMaterial({
+    uniforms: { veinTime },
+    vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float veinTime;\nvarying vec2 vUv;
+      void main() {
+        float d = abs(vUv.y - 0.5) * 2.0;  // 0 on the ring's line, 1 at its soft edges
+        float a = (pow(1.0 - d, 6.0) + 0.25 * pow(1.0 - d, 2.0)) * (0.85 + 0.15 * sin(veinTime * 1.1 + vUv.x * 18.0));
+        gl_FragColor = vec4(vec3(2.2, 1.7, 0.9) * a, 1.0);
+      }`,
+    blending: AdditiveBlending, depthWrite: false, transparent: true, side: DoubleSide, toneMapped: false,
+  });
+  glitterMaterial ??= new ShaderMaterial({
+    uniforms: { veinTime, size: { value: 6 } },
+    vertexShader: `uniform float veinTime;\nuniform float size;\nattribute float aPhase;\nvarying float vTw;
+      void main() {
+        vTw = pow(max(0.0, sin(veinTime * 2.3 + aPhase)), 6.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = size * (0.4 + vTw);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vTw;
+      void main() {
+        vec2 q = gl_PointCoord - 0.5;
+        float a = max(0.0, 1.0 - length(q) * 2.0);
+        a = a * a + max(0.0, 1.0 - abs(q.x) * 14.0) * max(0.0, 1.0 - abs(q.y) * 2.0) * 0.6 + max(0.0, 1.0 - abs(q.y) * 14.0) * max(0.0, 1.0 - abs(q.x) * 2.0) * 0.6;
+        gl_FragColor = vec4(vec3(2.4, 2.0, 1.2) * a * (0.15 + vTw), 1.0);
+      }`,
+    blending: AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false,
+  });
+  const g = new Group();
+  g.name = 'fx_halo';
+  // the ring, upright behind his head, facing his front: on his chest's bone, which turns with his body (on the head's,
+  // his head turning in the idle showed it edge on)
+  const chest = scene.getObjectByName('Spine02') ?? head;
+  const N = 64, w = 0.032, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    for (const [k, v] of [[-1, 0], [1, 1]]) {
+      const r = HALO.r + (k * w) / 2;
+      const q = intoBone(scene, chest, HALO.at.x + Math.cos(a) * r, HALO.at.y + Math.sin(a) * r, HALO.at.z);
+      pos.push(q.x, q.y, q.z);
+      uv.push(i / N, v);
+    }
+    if (i < N) idx.push(2 * i, 2 * i + 1, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 2);
+  }
+  const ringGeo = new BufferGeometry();
+  ringGeo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  ringGeo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  ringGeo.setIndex(idx);
+  ringGeo.computeBoundingSphere();
+  const band = new Mesh(ringGeo, haloMaterial);
+  band.name = 'fx_halo_anneau';
+  band.renderOrder = 2;
+  chest.add(band);
+  // the motes: on and about the ring, a little in front of it
+  let seed = 13;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const mp: number[] = [], ph: number[] = [];
+  for (let i = 0; i < 14; i++) {
+    const a = rnd() * Math.PI * 2, r = HALO.r * (0.75 + rnd() * 0.6);
+    const q = intoBone(scene, head, HALO.at.x + Math.cos(a) * r, HALO.at.y + Math.sin(a) * r, HALO.at.z + 0.03 + rnd() * 0.12);
+    mp.push(q.x, q.y, q.z);
+    ph.push(rnd() * 6.28);
+  }
+  const motes = new BufferGeometry();
+  motes.setAttribute('position', new BufferAttribute(new Float32Array(mp), 3));
+  motes.setAttribute('aPhase', new BufferAttribute(new Float32Array(ph), 1));
+  motes.computeBoundingSphere();
+  const glitter = new Points(motes, glitterMaterial);
+  glitter.renderOrder = 2;
+  g.add(glitter);
+  return g;
+}
+
+let lockMaterial: MeshLambertMaterial | undefined;
+/** The locks' pale gold, tinting the atlas's white strands (the Yggdrasill's leaves are tinted the same way). */
+const LOCK_GOLD = new Color(1.0, 0.7, 0.28);
 /**
  * His hair in locks painted on cards, the Yggdrasill's way (render/leaves.ts; the user, 06/12: "rechercher le réalisme de
- * la chevelure : technique de l'yggdrasil ?"): per clump a card lying on the head and one falling from it, painted
- * with curls of fine strands (public/textures/apollon-meches.png, alpha-tested), stirring a little. Follows the head.
+ * la chevelure : technique de l'yggdrasil ?", then: "le côté doré ne marche pas … plutôt un effet comme Yggdrasil"):
+ * per clump a card lying on the head and one falling from it, painted with curls of fine white strands
+ * (public/textures/apollon-meches.png, alpha-tested) tinted a pale gold, lit as the tree's crown is: Lambert, the sun
+ * softened, a light from inside the hair, the sky shining through its edges, stirring a little. Follows the head.
  */
 function apollonHair(scene: Object3D, head: Object3D): Mesh {
   if (!lockMaterial) {
     const map = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/apollon-meches.png`);
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 4;
-    lockMaterial = new MeshStandardMaterial({ map, alphaTest: 0.4, side: DoubleSide, roughness: 0.55, metalness: 0, envMapIntensity: 0.6 });
-    lockMaterial.color.setScalar(0.62);
+    lockMaterial = new MeshLambertMaterial({ map, alphaTest: 0.4, side: DoubleSide, vertexColors: true });
     lockMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.veinTime = veinTime;
       shader.uniforms.lockSway = lockSway;
-      shader.vertexShader = `uniform float veinTime;\nuniform float lockSway;\nattribute float aPhase;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      shader.vertexShader = `uniform float veinTime;\nuniform float lockSway;\nattribute float aPhase;\nattribute float aInner;\nvarying float vInner;\nvarying float vPhase;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        vInner = aInner;
+        vPhase = aPhase;
         transformed += vec3(sin(veinTime * 1.7 + aPhase), 0.0, cos(veinTime * 1.3 + aPhase * 1.6)) * lockSway * (1.0 - uv.y);`);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
-        normal *= faceDirection;`);
+      shader.fragmentShader = `uniform float veinTime;\nvarying float vInner;\nvarying float vPhase;\n${shader.fragmentShader}`
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+        normal *= faceDirection;`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        reflectedLight.directDiffuse *= 0.55;`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        {
+          // a light from inside the hair, breathing slowly; the sky through its thin edges (the strands' faint alpha)
+          float breath = 0.85 + 0.15 * sin(veinTime * 1.3 + vPhase);
+          float edge = 1.0 - smoothstep(0.4, 0.9, diffuseColor.a);
+          totalEmissiveRadiance += diffuseColor.rgb * (0.12 + 0.25 * vInner) * breath + vec3(1.0, 0.78, 0.4) * edge * 0.18;
+        }`);
     };
-    lockMaterial.customProgramCacheKey = () => 'apollonlocks';
+    lockMaterial.customProgramCacheKey = () => 'apollonlocks2';
   }
-  lockSway.value = 0.004 * toBone(scene, head);
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], phase: number[] = [], idx: number[] = [];
+  lockSway.value = 0.006 * toBone(scene, head);
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], phase: number[] = [], idx: number[] = [], col: number[] = [], inner: number[] = [];
+  const low = Math.min(...APOLLON_LOCKS.map((k) => k[1])), high = Math.max(...APOLLON_LOCKS.map((k) => k[1]));
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const up = new Vector3(0, 1, 0);
@@ -1830,7 +1930,8 @@ function apollonHair(scene: Object3D, head: Object3D): Mesh {
     side.normalize();
     const down = new Vector3().crossVectors(out, side).normalize(); // along the head, toward the neck
     if (down.y > 0) down.negate();
-    const ph = rnd() * 6.28, w = r * 2.6;
+    const ph = rnd() * 6.28, w = r * 2.6, shade = 0.85 + rnd() * 0.25;
+    const lift = 1 - (y - low) / Math.max(1e-3, high - low); // the lower locks, in the hair's shade, glow more from inside
     const quad = (u: Vector3, v: Vector3, at: Vector3) => {
       const cell = Math.floor(rnd() * 4), u0 = (cell % 2) * 0.5, v0 = Math.floor(cell / 2) * 0.5;
       const base = pos.length / 3;
@@ -1841,6 +1942,8 @@ function apollonHair(scene: Object3D, head: Object3D): Mesh {
         nor.push(n.x, n.y, n.z);
         uv.push(u0 + (a + 1) * 0.25, v0 + (b + 1) * 0.25); // v up: the lock's root at the top of its cell
         phase.push(ph);
+        inner.push(lift);
+        col.push(LOCK_GOLD.r * shade, LOCK_GOLD.g * shade, LOCK_GOLD.b * shade);
       }
       idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
     };
@@ -1854,6 +1957,8 @@ function apollonHair(scene: Object3D, head: Object3D): Mesh {
   g.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
   g.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
   g.setAttribute('aPhase', new BufferAttribute(new Float32Array(phase), 1));
+  g.setAttribute('aInner', new BufferAttribute(new Float32Array(inner), 1));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
   g.setIndex(idx);
   g.computeBoundingSphere();
   const mesh = new Mesh(g, lockMaterial);
@@ -1876,6 +1981,20 @@ function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
     const key = m.customProgramCacheKey.bind(m);
     m.customProgramCacheKey = () => `${key()}lowpaint`;
   }
+  // the gold veins in his marble (T5, kintsugi; the user, 06/12) lit faintly from within: his paint's gold, a weak glow
+  const veins = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    veins.call(m, shader, r);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        vec3 vg = diffuseColor.rgb;
+        float vr = max(vg.r, 1e-3);
+        float veinGold = step(0.08, vg.r) * (1.0 - smoothstep(0.45, 0.6, vg.b / vr)) * smoothstep(0.45, 0.6, vg.g / vr) * (1.0 - smoothstep(0.9, 1.0, vg.g / vr));
+        totalEmissiveRadiance += vg * veinGold * 1.1;
+      }`);
+  };
+  const veinKey = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${veinKey()}veins`;
   godToon(m);
   return m;
 }
