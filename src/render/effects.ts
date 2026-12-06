@@ -23,6 +23,8 @@ import { HammerFlares } from './thorhammer';
 import { BLOOM_S } from './grow';
 
 const MAX_PARTICLES = 1200;
+/** Aura putride flies drawn at once, all clouds together (each held a frame and a half). */
+const MAX_FLIES = 4000;
 /** Ground marks and flying debris alive at once: in a big battle the oldest go first. */
 /** A god's death (godFall): its light gathering as its body goes (render/units.ts GOD_GONE_S), then its spark hanging. */
 const GOD_GATHER_S = 1.0;
@@ -344,6 +346,10 @@ export class Effects {
   private falls: { at: Vector3; h: number; age: number; ray: number; done?: boolean }[] = [];
   private fallClock = 0;
   private readonly particles = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame(), tongue(() => this.particles.redraw())], MAX_PARTICLES);
+  /** The Aura putride's flies (swarms): one more draw, its own pool, so a few dense clouds leave the effects theirs. */
+  private readonly flyAt = new Vector3();
+  private readonly still = new Vector3();
+  private readonly flyParts = new Particles([blob('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), blob('rgba(255,255,255,0.9)', 'rgba(255,255,255,0)', 64, true), flame(), tongue(() => this.flyParts.redraw())], MAX_FLIES);
   /** Particles flying now (for the telemetry). */
   get live(): number {
     return this.particles.live;
@@ -412,6 +418,7 @@ export class Effects {
   constructor(fx: Scene, private readonly scene: Scene, private readonly map: GameMap, private readonly audio: Audio) {
     this.prisms = new Prisms(scene);
     fx.add(this.particles.mesh);
+    fx.add(this.flyParts.mesh);
     fx.add(this.streaks.mesh);
     this.fireAuras = new FireAuras(fx, scene);
     this.raiseCircles = new RaiseCircles(scene);
@@ -704,7 +711,8 @@ export class Effects {
     this.poolN = 0;
     for (const e of world.entities.values()) {
       if (e.def.kind !== 'unit' || e.inside || e.hp <= 0 || !sees(e)) continue;
-      const lasting = e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit';
+      const putrid = e.type === 'osiris' || (e.type === 'immortel' && e.owner >= 0 && world.level(e.owner, 'auraputride') > 0);
+      const lasting = putrid || e.skin > 0 || e.ferveur > 0 || e.pace > 0 || e.camo > 0 || e.poison > 0 || HELD_BY.has(e.id) || e.fuse > 0 || e.type === 'cadavre' || e.type === 'minechimique' || e.type === 'minealchimique' || e.type === 'esprit';
       if (!lasting) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -753,6 +761,7 @@ export class Effects {
       if (e.fuse > 0 && chance(30)) this.spawn(this.tex.glow, 0xffd060, foot.clone().setY(foot.y + tall), rnd(1.5).setY(1.5), 0.3, 0.1, 0.02, 1, 6, true);
       // Cadavre réanimé: black flies round its head.
       if (e.type === 'cadavre') this.flies(foot, tall, t, dt);
+      if (putrid) this.swarms(e, foot, r, tall, t, dt, seed);
       if (e.type === 'esprit') this.spirit(e, foot, tall, t, dt, chance);
     }
     this.rocks.count = rocks;
@@ -1169,12 +1178,73 @@ export class Effects {
   }
 
   private flies(foot: Vector3, tall: number, t: number, dt: number): void {
-    const head = foot.clone().setY(foot.y + tall * 0.78);
-    for (let i = 0; i < 10; i++) {
-      const a = t * (3 + i * 0.7) + i * 1.7;
-      const d = 0.22 + 0.1 * Math.sin(t * 5 + i * 2);
-      this.hold(this.tex.smoke, 0x0c0a08, head.clone().add(new Vector3(Math.cos(a) * d, 0.1 * Math.sin(t * 7 + i), Math.sin(a) * d)), 0.15, 1, dt, false);
+    this.buzz(foot.clone().setY(foot.y + tall * 0.78), 10, 0.22, 0.15, t, dt);
+  }
+
+  /** n black flies buzzing round a point, `d` out, each on its own quick loop. */
+  private buzz(at: Vector3, n: number, d0: number, size: number, t: number, dt: number, seed = 0): void {
+    for (let i = 0; i < n; i++) {
+      const a = t * (3 + i * 0.7) + i * 1.7 + seed;
+      const d = d0 * (1 + 0.45 * Math.sin(t * 5 + i * 2 + seed));
+      this.hold(this.tex.smoke, 0x0c0a08, at.clone().add(new Vector3(Math.cos(a) * d, d0 * 0.45 * Math.sin(t * 7 + i + seed), Math.sin(a) * d)), size, 1, dt, false);
     }
+  }
+
+  /**
+   * Aura putride, Osiris's and the Immortel's once researched (the user 06/12: « mouches plus petites, avec des
+   * trajectoires plus imprévisibles, et qui entourent complètement Osiris », then « est-ce que ça peut prendre la forme
+   * d'un nuage de particules plus dense ? »): a dense cloud of small black flies wrapping the whole body from its feet
+   * to over its head, thicker near it, each darting in straight dashes from one random point near its own to the next
+   * at its own changing pace, so it turns at once and never circles (flyParts: one draw for all); in it a
+   * dark see-through murk that makes it read as a mass from afar, and a faint sickly haze on the ground. Fewer flies on
+   * low quality. Stateless: each dash's ends are hashed from the fly and the dash's number.
+   */
+  private swarms(e: Entity, foot: Vector3, r: number, tall: number, t: number, dt: number, seed: number): void {
+    const top = this.hand(e.id, 1, 0, 0, 0);
+    const h = top ? Math.max(tall, top.y - foot.y) : tall;
+    const q = Math.min(1, this.density + 0.2);
+    const n = Math.round((e.type === 'osiris' ? 300 + 50 * e.lvl : 220) * q);
+    // Out to where it hurts (the user 06/12: « une étendue cohérente avec la surface des dégâts infligés »): the sim
+    // reaches the bodies whose edge is within putride.radius of its own (sim/combat.ts pulse, edge to edge).
+    const reach = r + BALANCE.rules.upgrades.putride.radius;
+    const hash = (a: number, b: number, c: number) => {
+      const x = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719 + seed) * 43758.5453;
+      return x - Math.floor(x);
+    };
+    // Where fly i is at the end of its dash k: round its own spot between the body and the aura's edge, most of them
+    // close in, a few out to the edge, the spot drifting round.
+    const spot = (i: number, k: number) => {
+      const a = hash(i, 0, 1) * 6.2832 + (hash(i, k, 2) - 0.5) * 1.2 + k * 0.1;
+      const d = r * 0.45 + (reach - r * 0.45) * Math.min(1, 0.88 * hash(i, 0, 5) ** 2.2 + 0.12 * hash(i, k, 6));
+      // Out past the body they fly lower, the farthest just over the ground, so the cloud's foot marks the zone.
+      const low = 1 - 0.85 * Math.min(1, Math.max(0, (d - r) / (reach - r)));
+      const y = Math.min(1.1, Math.max(0.03, hash(i, 0, 3) * 1.07 + (hash(i, k, 4) - 0.5) * 0.25)) * h * low;
+      return [foot.x + Math.cos(a) * d, foot.y + y, foot.z + Math.sin(a) * d];
+    };
+    // Small, but never under a couple of pixels zoomed out, where the cloud must still read.
+    // (the view is orthographic: its projection gives the world size of a pixel, wherever).
+    const px = this.eye ? 2 / (this.eye.projectionMatrix.elements[5] * innerHeight) : 0;
+    const fly = Math.max(0.06, 4 * px);
+    for (let i = 0; i < n; i++) {
+      // Its dashes last 0.08 to 0.35 s, each its own, the clock of each fly offset.
+      const u = t * (3 + 9 * hash(i, 0, 7)) + hash(i, 0, 8) * 10;
+      const k = Math.floor(u);
+      const f = u - k;
+      const w = hash(i, k, 9);
+      const ease = f * f * (3 - 2 * f) * (0.7 + 0.3 * w) + f * 0.3 * (1 - w);
+      const [x0, y0, z0] = spot(i, k);
+      const [x1, y1, z1] = spot(i, k + 1);
+      this.flyAt.set(x0 + (x1 - x0) * ease, y0 + (y1 - y0) * ease, z0 + (z1 - z0) * ease);
+      this.flyParts.spawn(MAX_FLIES, this.tex.smoke, 0x0a0806, this.flyAt, this.still, dt * 1.5, fly, fly, 1, 0, false, true);
+    }
+    // The murk: soft dark puffs up the body, drifting slowly round it.
+    const puffs = Math.round((e.type === 'osiris' ? 9 : 6) * q);
+    for (let i = 0; i < puffs; i++) {
+      const a = (i / puffs) * 6.2832 + t * 0.3 * (i % 2 ? 1 : -1) + seed;
+      const y = h * (0.12 + (0.85 * (i + 0.5)) / puffs) + 0.1 * Math.sin(t * 0.8 + i);
+      this.hold(this.tex.smoke, 0x100e07, new Vector3(foot.x + Math.cos(a) * r * 0.55, foot.y + y, foot.z + Math.sin(a) * r * 0.55), r * 2.4, 0.6, dt, false);
+    }
+    this.hold(this.tex.smoke, 0x4a5a1a, foot.clone().setY(foot.y + 0.12), reach * 2.4, 0.3, dt, false);
   }
 
   /** The Pluies de feu in sight, followed from tick to tick; one just cast calls the fire over its zone. */
@@ -2369,7 +2439,10 @@ export class Effects {
       else if (jet.breath) this.breath(jet, dt);
       else this.flameJet(jet, dt);
     }
-    if (this.eye) this.particles.update(dt, this.eye);
+    if (this.eye) {
+      this.particles.update(dt, this.eye);
+      this.flyParts.update(dt, this.eye);
+    }
     this.streaks.update(dt);
     this.skips = this.skips.filter((k) => {
       if ((k.left -= dt) > 0) return true;
