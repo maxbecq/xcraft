@@ -115,7 +115,7 @@ def marble(name, base, vein, seed, N=512):
     turb = sum(noise(f) / k for f, k in ((4, 1), (8, 2), (16, 4), (32, 8), (64, 16)))
     Y, X = np.meshgrid(x, x, indexing='ij')
     v1 = np.sin(2 * np.pi * (2 * X + Y + 1.6 * turb)); v2 = np.sin(2 * np.pi * (X - 3 * Y + 2.4 * noise(8)))
-    veins = np.minimum(1, 0.9 * np.exp(-(v1 / 0.1) ** 2) + 0.45 * np.exp(-(v2 / 0.06) ** 2))
+    veins = 0.5 * np.exp(-(v1 / 0.16) ** 2) + 0.2 * np.exp(-(v2 / 0.1) ** 2)  # soft (v3, the user: it read as cracks)
     mott = noise(16) * 0.5 + noise(64) * 0.5
     col = np.array(base)[None, None] / 255 * (0.9 + 0.12 * mott[..., None]) + (np.array(vein)[None, None] / 255 - np.array(base)[None, None] / 255) * veins[..., None]
     im = bpy.data.images.new(name, N, N)
@@ -133,8 +133,8 @@ def project(bm, k=1.0):  # each face's UVs from its main axis, a tile every unit
             l[uvl].uv = ((co.y, co.z) if ax == 0 else (co.x, co.z) if ax == 1 else (co.x, co.y))[0] * k, ((co.y, co.z) if ax == 0 else (co.x, co.z) if ax == 1 else (co.x, co.y))[1] * k
 c.data.materials.clear()
 for l in list(c.data.uv_layers): c.data.uv_layers.remove(l)
-MATS = (mat('primordial_marbre', (1, 1, 1), marble('marbre', (198, 184, 168), (112, 102, 98), 1)),
-        mat('primordial_vertdegris', (1, 1, 1), marble('vertdegris', (106, 122, 90), (150, 166, 134), 2)),
+MATS = (mat('primordial_marbre', (1, 1, 1), marble('marbre', (198, 184, 168), (140, 130, 124), 1)),
+        mat('primordial_vertdegris', (1, 1, 1), marble('vertdegris', (106, 122, 90), (138, 152, 120), 2)),
         mat('primordial_or', (0.6, 0.4, 0.12)))
 for m in MATS:
     c.data.materials.append(m)
@@ -160,18 +160,19 @@ bpy.data.objects.remove(c)
 # marble slabs over the walkway round the earth (Meshy's was cracked at the front right, round the old bases).
 L = sum(a.x for a in axes if a.x < -1.3) / 4; R = sum(a.x for a in axes if a.x > 1.3) / 4
 F = sum(a.y for a in axes if a.y < -1.2) / 4; B = sum(a.y for a in axes if a.y > 1.2) / 4
-BW, BZ0, CK, BL = 0.24, PZ + H - 0.01, 0.04, 0.3
+BW, BZ0, CK, BL = 0.24, PZ + H - 0.01, 0.025, 0.3
 BZ1, BZ2 = BZ0 + 0.1, BZ0 + 0.16
 lm = bpy.data.meshes.new('linteaux'); bm = bmesh.new()
 def box(x0, y0, z0, x1, y1, z1, k):
     r = bmesh.ops.create_cube(bm, size=1, matrix=Matrix.Translation(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)) @ Matrix.Diagonal((x1 - x0, y1 - y0, z1 - z0, 1)))
     for f in {f for v in r['verts'] for f in v.link_faces}: f.material_index = k
-h = BW / 2
-for (x0, y0, x1, y1) in ((L, F - h, R, F + h), (L, B - h, R, B + h), (L - h, F, L + h, B), (R - h, F, R + h, B)):
+h, e = BW / 2, BL / 2  # the beams stop on the corner blocks' faces, their cornice narrower than the blocks (v3)
+assert BW + 2 * CK < BL
+for (x0, y0, x1, y1) in ((L + e, F - h, R - e, F + h), (L + e, B - h, R - e, B + h), (L - h, F + e, L + h, B - e), (R - h, F + e, R + h, B - e)):
     wx, wy = CK * (x1 - x0 < 1), CK * (y1 - y0 < 1)
     box(x0, y0, BZ0, x1, y1, BZ1, 0)                                      # the lower block
     box(x0 - wx, y0 - wy, BZ1, x1 + wx, y1 + wy, BZ2, 0)                  # the upper, jutting out
-for (x0, y0, x1, y1) in ((L, F - h - 0.006, R, F - h), (L, B + h, R, B + h + 0.006), (L - h - 0.006, F, L - h, B), (R + h, F, R + h + 0.006, B)):
+for (x0, y0, x1, y1) in ((L + e, F - h - 0.006, R - e, F - h), (L + e, B + h, R - e, B + h + 0.006), (L - h - 0.006, F + e, L - h, B - e), (R + h, F + e, R + h + 0.006, B - e)):
     box(x0, y0, BZ1 - 0.018, x1, y1, BZ1 - 0.006, 2)                      # the gold fillet
 for x in (L, R):
     for y in (F, B):
