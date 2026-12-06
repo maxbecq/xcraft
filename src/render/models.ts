@@ -14,6 +14,7 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { DEFS, isGod, LOOKS } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
+import { isLite } from './textures';
 import { LIFE_GLSL } from './life';
 import { procRig, RIGS } from './godrig';
 
@@ -1643,6 +1644,17 @@ const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefine
 function apollonLook(scene: Object3D): void {
   scene.traverse((o) => {
     if (!(o instanceof Mesh)) return;
+    if (o instanceof SkinnedMesh && o.geometry.getAttribute('color')) {
+      // His paint twice (tools/meshy/apollonpack.py): its 1024 texture on high, one colour a vert on low (the Fontaine
+      // du Nil's way), with no texture to read.
+      const m = o.material as MeshStandardMaterial;
+      if (isLite()) Object.assign(m, { map: null, vertexColors: true, userData: { ...m.userData, lowPaint: true } });
+      else {
+        m.vertexColors = false;
+        o.geometry.deleteAttribute('color');
+      }
+      return;
+    }
     if (o.material.name === 'bouclier') {
       // His sun shield, a rigid plate of its own in relief (the pick A3, 05/12), matte as his skin: its own flat paint
       // (tools/meshy/apollonpack.py), no shading painted in, so the relief alone shades it.
@@ -1664,6 +1676,16 @@ function apollonLook(scene: Object3D): void {
 function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
   Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
   m.color.multiplyScalar(APOLLON_MATTE.tone);
+  if (m.userData.lowPaint) {
+    // his verts' colours read before the team mask and the toon's gold test read his paint (they read it after the map)
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '').replace('#include <map_fragment>', '#include <color_fragment>\n#include <map_fragment>');
+      prev.call(m, shader, r);
+    };
+    const key = m.customProgramCacheKey.bind(m);
+    m.customProgramCacheKey = () => `${key()}lowpaint`;
+  }
   godToon(m);
   return m;
 }

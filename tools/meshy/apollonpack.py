@@ -6,7 +6,12 @@ the bow bound to the bone).
 Usage: blender -b --factory-startup -P apollonpack.py -- clips.glb walk.glb bow_from.glb out.glb [texture_px [shot.glb]]
   clips.glb: the rig with Idle, Archery_Shot_1, dying_backwards (meshy_animate, actions 0, 225, 189)
   walk.glb: the rig's free walk; bow_from.glb: a model whose 'arc' object is the bow, standing upright (the v4 apollon-meshy.glb)
+  APOLLON_PAINT=paint.png: his body's paint in place of Meshy's, on the same UVs (tools/meshy/apollontex/: T1 baked, T2
+  painted and projected), 1024 px for the high quality.
+His body also carries its paint as one colour a vert (its colour attribute 'lowpaint', glTF COLOR_0): the low quality
+draws that, with no texture (models.ts apollonLook), as the Fontaine du Nil carries its own colours.
 """
+import os
 import sys
 
 import bpy
@@ -675,6 +680,23 @@ for v in body.data.vertices:
     if lift[v.index]: v.co -= sink
     elif ease[v.index] > 0: v.co -= float(ease[v.index]) * sink
 
+# His paint in place of Meshy's: the faces of bare gold over his upper arm (above) painted again, in this paint's cape
+# colour by his armpit
+body_img = img  # the loop over the images below takes the name
+paint = os.environ.get("APOLLON_PAINT")
+if paint:
+    new_img = bpy.data.images.load(paint)
+    W_, H_ = new_img.size
+    px = np.array(new_img.pixels[:], np.float32).reshape(H_, W_, 4)
+    pit_uv = np.array([uvs[lp.index].uv[:] for lp in body.data.loops if pit_cape[lp.vertex_index]]) % 1
+    cape_c = np.median(px[np.minimum((pit_uv[:, 1] * H_).astype(int), H_ - 1), np.minimum((pit_uv[:, 0] * W_).astype(int), W_ - 1), :3], 0)
+    for poly in body.data.polygons:
+        if bare_v[list(poly.vertices)].any(): paint_face(poly, cape_c)
+    img.scale(W_, H_)
+    img.pixels.foreach_set(px.ravel())
+    bpy.data.images.remove(new_img)
+    print("paint", paint, W_, "cape", np.round(cape_c, 2))
+
 arm.animation_data.action = None
 for a in bpy.data.actions:
     a.use_fake_user = True
@@ -695,7 +717,28 @@ for img in bpy.data.images:
     print("team", img.name, "red", round(float(red.mean()), 4), "blue", round(float(blue.mean()), 4))
     img.pixels[:] = px.ravel()
     img.pack()
+# the low quality's paint: each face of his body the mean of its texels (its middle and a point toward each corner), the
+# texture as the team pass left it
+W_, H_ = body_img.size
+px = np.array(body_img.pixels[:], np.float32).reshape(H_, W_, 4)
+me = body.data
+luv = np.zeros(len(me.loops) * 2, np.float32); uvs.foreach_get("uv", luv); luv = luv.reshape(-1, 2) % 1
+lfrom = np.zeros(len(me.polygons), np.int32); me.polygons.foreach_get("loop_start", lfrom)
+lnum = np.zeros(len(me.polygons), np.int32); me.polygons.foreach_get("loop_total", lnum)
+face = np.repeat(np.arange(len(me.polygons)), lnum)
+mid = np.zeros((len(me.polygons), 2)); np.add.at(mid, face, luv); mid /= lnum[:, None]
+pts = np.concatenate([mid, (luv + 2 * mid[face]) / 3])
+own = np.concatenate([np.arange(len(me.polygons)), face])
+texel = px[np.minimum((pts[:, 1] * H_).astype(int), H_ - 1), np.minimum((pts[:, 0] * W_).astype(int), W_ - 1)]
+fc = np.zeros((len(me.polygons), 4)); np.add.at(fc, own, texel); fc /= (lnum + 1)[:, None]; fc[:, 3] = 1
+# ... a vert the mean of the faces round it: one colour a face split every vert in three (11 600 verts to 32 000, the
+# model twice as heavy to load) for the machines least able to
+lv = np.zeros(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", lv)
+vc = np.zeros((len(me.vertices), 4)); np.add.at(vc, lv, fc[face]); vc /= np.maximum(vc[:, 3:], 1)
+low = me.color_attributes.new("lowpaint", "BYTE_COLOR", "POINT")
+low.data.foreach_set("color_srgb", vc.ravel())
+me.color_attributes.active_color = low
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=88,
-                          export_animation_mode="ACTIONS")
+                          export_animation_mode="ACTIONS", export_vertex_color="ACTIVE")
 print("packed", dst, sorted(a.name for a in bpy.data.actions))
 
