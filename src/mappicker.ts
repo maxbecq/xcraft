@@ -72,7 +72,8 @@ const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.playe
 
 /** The fixed panel: the map in large, with what it is played with (its planet, players, size, bases, description). */
 function mapView(m: MapFile): string {
-  const bases = m.bases.length;
+  // A part's bases are shared by its starts (several on a map for six).
+  const bases = Math.floor(m.bases.length / m.bases.filter((b) => b.start).length);
   return `<img src="${mapThumb(m)}" alt="">
     <div class="map-view-text">
       <span class="map-name">${m.name}${isImported(m) ? ' <span class="map-imported">importée</span>' : ''}</span>
