@@ -55,7 +55,8 @@ jobs:
   # Does nothing when the DISCORD_WEBHOOK_PUSHS secret is not set; a Discord failure never touches the deployed site.
   announce:
     needs: deploy
-    if: github.event_name == 'push'
+    # This workflow runs on workflow_run (never on push): build only goes on after a green CI on a push to main.
+    if: github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -67,6 +68,7 @@ jobs:
             scripts/discord.mjs
             scripts/discord-annonce.mjs
           sparse-checkout-cone-mode: false
+          ref: ${{ github.event.workflow_run.head_sha }}
       - run: node scripts/discord-annonce.mjs
         env:
           DISCORD_WEBHOOK_PUSHS: ${{ secrets.DISCORD_WEBHOOK_PUSHS }}
