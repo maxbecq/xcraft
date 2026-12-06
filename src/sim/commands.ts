@@ -697,7 +697,8 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);
   // Linked Portails (équilibreur 05/12): an Isdaris unit takes the shortcut by itself when it is shorter.
-  if (order?.kind === 'move' && order.via === undefined) this.routeByPortal(e, order);
+  // In an attack-move too (réponse de l'équilibreur, 06/12, question 26), not a patrol.
+  if ((order?.kind === 'move' || (order?.kind === 'attackMove' && !order.back)) && order.via === undefined) this.routeByPortal(e, order);
   e.order = order;
   // From one walk to the next, the way it had is kept until goTo plans the new one (it may have to wait its turn, and
   // stood still meanwhile: a group ordered again and again never got going).

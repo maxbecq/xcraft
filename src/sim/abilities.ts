@@ -1082,7 +1082,7 @@ export function linkedPortalAt(this: World, owner: number, x: number, y: number)
  * of a chain nearest the unit, out by the one nearest the point. Sent onto a linked Portail, out by the other one (the
  * one it is bound to, else the first bound to it), and there it stops. Isdaris units only.
  */
-export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' }>): void {
+export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' | 'attackMove' }>): void {
   if (e.def.kind !== 'unit' || e.owner < 0 || this.players[e.owner]?.faction !== 'isdaris') return;
   const portals = [...this.entities.values()].filter((p) => p.type === 'portail' && p.owner === e.owner && p.hp > 0 && p.buildLeft === 0);
   if (portals.length < 2 || !portals.some((p) => p.portalLink)) return;
@@ -1106,7 +1106,7 @@ export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 
  * A walk by linked Portails (routeByPortal): to the first, then out beside the second, on toward the point (or there it
  * stops, sent onto the Portail itself). False when the way is gone (a Portail fallen): the plain walk then.
  */
-export function throughPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' }>): boolean {
+export function throughPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' | 'attackMove' }>): boolean {
   const [p, q] = [this.entities.get(o.via!), this.entities.get(o.out!)];
   const up = (t: Entity | undefined): t is Entity => !!t && t.owner === e.owner && t.hp > 0 && t.buildLeft === 0;
   // The way gone, or the first Portail out of reach (a cliff, a wall: stuck as a repair gives up): the plain walk.
@@ -1133,6 +1133,6 @@ export function throughPortal(this: World, e: Entity, o: Extract<Order, { kind: 
   this.place(e, Math.max(1, Math.min(this.map.width * FP - 1, x)), Math.max(1, Math.min(this.map.height * FP - 1, y)), [tx - q.x, ty - q.y]);
   e.next.push(...rest);
   this.teleports.push({ phase: 'end', owner: e.owner, x1: from[0], y1: from[1], x2: e.x, y2: e.y, ids: [e.id] });
-  this.setOrder(e, onto ? null : { kind: 'move', x: o.x, y: o.y, arrive: o.arrive, oid: o.oid });
+  this.setOrder(e, onto ? null : o.kind === 'move' ? { kind: 'move', x: o.x, y: o.y, arrive: o.arrive, oid: o.oid } : { kind: 'attackMove', x: o.x, y: o.y, target: 0, oid: o.oid });
   return true;
 }
