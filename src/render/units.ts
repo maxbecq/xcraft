@@ -2108,7 +2108,7 @@ export class EntityRenderer {
       this.pose(v, dt);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
-      if (e.type === 'apollon') liftCape(v.model, dt);
+      if (e.type === 'apollon') liftCape(v.model, dt, moving);
       return;
     }
     const speed = (e.def as UnitDef).speed;

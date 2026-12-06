@@ -23,8 +23,8 @@ const CAPE = {
   rise: 30, // per second: up at once, a heel does not wait
   fall: 7, // and back down as cloth settles
 };
-/** Off until the user has seen the video (06/12: no animation goes online unvalidated); true is what was filmed. */
-const CAPE_LIFT = false;
+/** On: the user's "Validé" on the second video (06/12). */
+const CAPE_LIFT = true;
 const LEGS = [['LeftLeg', 'LeftFoot', 'LeftToeBase'], ['RightLeg', 'RightFoot', 'RightToeBase']];
 const NAMES = ['capeL', 'capeR'];
 /** The hips' own frame at rest: which way is down and back in it, the hinge's axis, and its units per model unit. */
@@ -87,8 +87,12 @@ export function rigCape(mesh: SkinnedMesh): void {
 const parts = new WeakMap<Object3D, { hips: Object3D; sides: { bone: Object3D; leg: Object3D[]; lift: number }[] } | null>();
 const q = new Vector3(), q2 = new Vector3();
 
-/** Each frame, his clip's pose set: each side of the cape turned back as far as its leg needs. */
-export function liftCape(model: Object3D, dt: number): void {
+/**
+ * Each frame, his clip's pose set: each side of the cape turned back as far as its leg needs, while he walks. Standing
+ * (idle, his shot), it settles back to its hang: his rest pose has a leg back, and the cape stood out like a bell
+ * round it with shards of its lining at the hem (stills, 06/12).
+ */
+export function liftCape(model: Object3D, dt: number, walking: boolean): void {
   let p = parts.get(model);
   if (p === undefined) {
     const hips = model.getObjectByName('Hips'), bones = NAMES.map((nm) => model.getObjectByName(nm)), legs = LEGS.map((l) => l.map((nm) => model.getObjectByName(nm)));
@@ -104,8 +108,10 @@ export function liftCape(model: Object3D, dt: number): void {
       const down = v.dot(frame.down) / frame.scale, back = v.dot(frame.back) / frame.scale + CAPE.leg;
       if (down > 0.15) want = Math.max(want, Math.atan2(back, down) - Math.atan2(rest[side][Math.min(12, Math.round(down * 10))], down));
     };
-    for (const b of s.leg) need(b.getWorldPosition(q));
-    need(s.leg[0].getWorldPosition(q).lerp(s.leg[1].getWorldPosition(q2), 0.5)); // mid shin
+    if (walking) {
+      for (const b of s.leg) need(b.getWorldPosition(q));
+      need(s.leg[0].getWorldPosition(q).lerp(s.leg[1].getWorldPosition(q2), 0.5)); // mid shin
+    }
     want = Math.min(want * CAPE.gain, CAPE.max);
     s.lift += (want - s.lift) * Math.min(1, dt * (want > s.lift ? CAPE.rise : CAPE.fall));
     s.bone.quaternion.setFromAxisAngle(frame.axis, s.lift);

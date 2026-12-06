@@ -1786,7 +1786,7 @@ function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
 
 /** His eyes (tools/meshy/apollontex: found on the front render at rest), in the model's space. */
 const APOLLON_EYES: [number, number, number][] = [[0.022, 1.734, 0.112], [0.092, 1.734, 0.112]];
-let eyeGlow: SpriteMaterial | undefined;
+let eyeGlow: MeshBasicMaterial | undefined;
 let irisMaterial: MeshBasicMaterial | undefined;
 /**
  * His eyes' light, the shape of his carved eyes (the user, 06/12: "ça ne suit pas la forme de l'oeil, seulement de son
@@ -1861,34 +1861,61 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, S, S);
-    eyeGlow = new SpriteMaterial({ map: new CanvasTexture(cv), color: new Color(0.2, 0.9, 1.1), blending: AdditiveBlending, depthWrite: false, toneMapped: false });
-    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.3, 1.3, 1.3), transparent: true, depthWrite: false, toneMapped: false, side: DoubleSide });
+    // Both seen from their front only (the user, 06/12, on a profile: "La lumière est loin de l'oeil..."): the far eye's
+    // light showed past the bridge of his nose, off his face; the glow was a sprite, turned to the camera whatever the side.
+    eyeGlow = new MeshBasicMaterial({ map: new CanvasTexture(cv), color: new Color(0.2, 0.9, 1.1), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+    // (drawn a little before the face they lie on, or the socket's facets cut into them)
+    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.3, 1.3, 1.3), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   }
-  // in the model's space, so each iris faces out of his face (+Z), turned a little outwards
+  // in the model's space
   const eyes = new Group();
   eyes.name = 'fx_yeux';
   new Matrix4().copy(head.matrixWorld).invert().multiply(scene.matrixWorld).decompose(eyes.position, eyes.quaternion, eyes.scale);
   const mid = (APOLLON_EYES[0][0] + APOLLON_EYES[1][0]) / 2;
+  // Laid on his face (the user, 06/12, on a profile: "La lumière est loin de l'oeil..."): his head is turned a little,
+  // his right eye's socket 0.04 deeper than the flat plane the light stood on, which so floated before his face from
+  // the side. Each light's sheet is dropped along his gaze (-Z) onto the mesh, as loaded; seen from the front, the same.
+  const skin: Object3D[] = [];
+  scene.traverse((o) => void (o instanceof SkinnedMesh && skin.push(o)));
+  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(0, 0, -1).transformDirection(scene.matrixWorld);
+  const lay = (sheet: Mesh, out: number, fallback: number): void => {
+    sheet.updateMatrix();
+    const at = sheet.geometry.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      from.fromBufferAttribute(at, i).applyMatrix4(sheet.matrix);
+      const px = from.x, py = from.y;
+      ray.set(scene.localToWorld(from.setZ(1)), dir);
+      const hit = ray.intersectObjects(skin, false)[0];
+      at.setXYZ(i, px, py, (hit ? scene.worldToLocal(hit.point).z : fallback) + out);
+    }
+    sheet.position.set(0, 0, 0);
+    sheet.rotation.set(0, 0, 0);
+    sheet.geometry.computeBoundingSphere();
+  };
   for (const [x, y, z] of APOLLON_EYES) {
     const side = Math.sign(x - mid);
-    const iris = new Mesh(new PlaneGeometry(EYE.w, EYE.h), irisMaterial);
-    iris.position.set(x + EYE.dx + side * EYE.apart, y + EYE.up, z + EYE.out);
-    iris.rotation.set(0, side * EYE.turn, side * EYE.tilt);
-    iris.scale.x = side < 0 ? -1 : 1; // the almond's inner corner towards his nose
+    const iris = new Mesh(new PlaneGeometry(EYE.w, EYE.h, 12, 6), irisMaterial);
+    iris.position.set(x + EYE.dx + side * EYE.apart, y + EYE.up, z);
+    iris.rotation.set(0, 0, side * EYE.tilt);
+    if (side < 0) {
+      const uv = iris.geometry.getAttribute('uv'); // the almond's inner corner towards his nose
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    }
     iris.renderOrder = 2;
-    const s = new Sprite(eyeGlow);
-    s.position.copy(iris.position).setZ(z + EYE.out * 2);
-    s.scale.setScalar(EYE.glow);
+    const s = new Mesh(new PlaneGeometry(EYE.glow, EYE.glow, 6, 6), eyeGlow);
+    s.position.copy(iris.position);
     s.renderOrder = 3;
+    lay(iris, EYE.out, z);
+    lay(s, EYE.out * 2, z);
     eyes.add(iris, s);
   }
   return eyes;
 }
 /**
  * His eyes' almond (width, height), where they sit on the eyes found (sideways, further apart, up, out of them; the found points
- * sit low, close and to one side of his painted eyes), how far they turn out, and the glow's size over them, in the model's space.
+ * sit low, close and to one side of his painted eyes), their tilt, and the glow's size over them, in the model's space.
  */
-const EYE = { w: 0.03, h: 0.013, dx: -0.019, apart: 0.0015, up: 0.006, out: 0.003, turn: 0.25, tilt: 0.08, glow: 0.024 };
+const EYE = { w: 0.03, h: 0.013, dx: -0.019, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.024 };
 
 /** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
 const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
