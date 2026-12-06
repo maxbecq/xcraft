@@ -164,6 +164,8 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   const a = (e.def as UnitDef | BuildingDef).attack;
   const lv = (e.def as UnitDef).levels;
   if (a && (lv?.damage || lv?.range) && e.lvl > 1) return levelled(a, lv.damage?.[e.lvl - 1] ?? a.damage, lv.range?.[e.lvl - 1] ?? a.range);
+  // A Sphinx in stone reaches 1 further (Adrien 06/12).
+  if (a && e.statue > 0) return levelled(a, a.damage, a.range + BALANCE.rules.upgrades.statue.range);
   return a && e.airborne ? aloft(a) : a;
 }
 
@@ -216,6 +218,16 @@ export function ascend(this: World, g: Entity, quiet = false): void {
  */
 export function pulse(this: World, e: Entity): void {
   const U = BALANCE.rules.upgrades;
+  // Communion avec les Esprits (Adrien 06/12): her side's Esprits round Gaïa take back 0.5 / 1 / 1.5 hp a second over their
+  // own regeneration (the half every other second); one Gaïa a side, so never twice.
+  if (e.type === 'gaia' && e.hp > 0 && !e.inside) {
+    const C = U.communion;
+    const halves = Math.round(C.hp[e.lvl - 1] * 2);
+    const hp = (halves >> 1) + (halves & 1 && idiv(this.tick, ticks(1)) % 2 === 0 ? 1 : 0);
+    if (hp > 0)
+      for (const t of this.entities.values())
+        if (t.type === 'esprit' && t.owner === e.owner && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(C.radius[e.lvl - 1])) t.hp = Math.min(t.maxHp, t.hp + hp);
+  }
   // Peau de roc on its own (équilibreur 03/12): on an ally just attacked by an enemy, in the Soigneur's sight, as a
   // heal would go; never else. It does not walk for it: only one within the spell's reach.
   if (e.autoSkin && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'peauderoc')) {
@@ -487,7 +499,7 @@ export function acquire(this: World, e: Entity): void {
   // An unarmed unit's reach (Scarabée, Prêtresse) only keeps it with an attack-move: at rest it seeks no enemy.
   if (!a || a.escort) return;
   // Holding position: only what is already within reach.
-  const t = this.enemyNear(e, e.stand ? toFp(a.range) + e.radius + FP : def.sight * FP, false, a);
+  const t = this.enemyNear(e, e.stand || e.statue > 0 ? toFp(a.range) + e.radius + FP : def.sight * FP, false, a);
   if (t) this.setOrder(e, { kind: 'attack', target: t.id, auto: true, lx: e.x, ly: e.y });
 }
 
@@ -590,7 +602,7 @@ export function strike(this: World, e: Entity, t: Entity): void {
   const a = this.weapon(e);
   if (!a) return;
   if (!hits(a, t)) return this.setOrder(e, null);
-  if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand ? this.setOrder(e, null) : this.chase(e, t);
+  if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
   e.shortTicks = 0;
   e.goal = null;
   e.path = [];

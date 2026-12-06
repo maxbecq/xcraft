@@ -470,7 +470,7 @@ export class World {
   /** Units coming back by themselves at their side's headquarters (Gaïa), at a tick. */
   /** Gods coming back (Gaïa): read by the god bar too (game/hud-gods.ts). At their level, where they fell if no Porte
    * stands then (équilibreur 05/12). */
-  respawns: { owner: number; type: string; at: number; lvl?: number; x?: number; y?: number }[] = [];
+  respawns: { owner: number; type: string; at: number; lvl?: number; x?: number; y?: number; arts?: string[] }[] = [];
   /** Gods under Retour à Asgaard (équilibreur 05/12): by their Porte at tick `at`. */
   homings: { id: number; at: number }[] = [];
   /** Tempêtes de Zeus brewing (équilibreur 05/12): the bolts fall at tick `at`, `damage` and `building` percent. */
@@ -777,7 +777,7 @@ export class World {
       }
       if (e.order?.kind === 'gather') this.release(e, e.order.target);
       // A player's god only: a neutral one (placed by a map) is gone for good (Codex, 2026-11-26: players[-1]).
-      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y });
+      if (e.def.kind === 'unit' && e.def.respawn && this.players[e.owner]) this.respawns.push({ owner: e.owner, type: e.type, at: this.tick + ticks(e.def.respawn), lvl: e.lvl, x: e.x, y: e.y, arts: [...e.arts] });
       this.remove(e);
     }
   }
@@ -830,6 +830,11 @@ export class World {
       while (g && g.lvl < (r.lvl ?? 1) && g.lvl < ((g.def as UnitDef).levels?.hp.length ?? 1)) {
         this.ascend(g, true);
         g.hp = g.maxHp;
+      }
+      // Her artefacts kept (Adrien 06/12).
+      if (r.arts?.length) {
+        g.arts = [...r.arts];
+        g.speed = this.baseSpeed(g);
       }
       this.say(r.owner, `${DEFS[r.type].name} est de retour.`, 'done');
       r.at = -1;
@@ -894,7 +899,8 @@ export class World {
     const counts = (t: string) => (DEFS[t].kind === 'unit' && !(offrandes && (DEFS[t] as UnitDef).unique) ? (DEFS[t] as UnitDef).supply : 0);
     for (const e of this.entities.values()) {
       if (e.owner !== player) continue;
-      if (e.def.kind === 'unit') used += counts(e.type);
+      // A Jeune Drake in its cocoon already counts as the Drake géant it becomes (Adrien 06/12).
+      if (e.def.kind === 'unit') used += counts(e.type === 'drake' && e.evolving > 0 ? 'drakegeant' : e.type);
       else if (e.def.kind === 'building') {
         if (e.def.supply < 0) used -= e.def.supply;
         else if (e.buildLeft === 0) max += e.def.supply;

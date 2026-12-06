@@ -2624,8 +2624,8 @@ export class AI {
         } else if (name === 'nuee') {
           if (around(near, u.x, u.y, radius + u.radius).length >= 2) cmd = self(u, name);
         } else if (name === 'statue') {
-          // To stone while hurt under fire, back once mended.
-          if (u.statue === 0 ? u.hp * 2 < u.maxHp && w.tick - u.lastHit < ticks(2) : u.hp * 10 > u.maxHp * 9) cmd = self(u, name);
+          // To stone while hurt under fire (15 s, it comes back by itself: Adrien 06/12).
+          if (u.statue === 0 && u.hp * 2 < u.maxHp && w.tick - u.lastHit < ticks(2)) cmd = self(u, name);
         } else if (name === 'cridegueurre') {
           if (this.engaged(u) !== undefined && around(army, u.x, u.y, radius).length >= 4) cmd = self(u, name);
         } else if (name === 'soinsdivins') {

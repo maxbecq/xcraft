@@ -184,25 +184,27 @@ describe('équilibreur 05/12, Dieux', () => {
     expect([1, 2, 3].map((l) => Math.round((spell('tempete', l).range! - spell('tempete', l).radius!) * 10) / 10)).toEqual([5, 6, 7]);
   });
 
-  it('the Sphinx’s statue: armour +4, its 25 s cooldown only once back to flesh', () => {
+  it('the Sphinx’s statue (Adrien 06/12): +4 armour, MM, still, 4 hp/s, 1 more reach, 15 s not cut short, then its 25 s cooldown', () => {
     const w = createMatch(['dieux', 'humains']);
     w.players[0].upgrades.peauroc = 1;
     const sphinx = w.spawn('sphinx', 0, 60 * FP, 60 * FP);
     const bare = w.armorBonus(sphinx);
+    const reach = w.weapon(sphinx)!.range;
     w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
     expect(sphinx.statue).toBeGreaterThan(0);
-    expect(w.armorBonus(sphinx)).toBe(bare + 4);
+    expect([w.armorBonus(sphinx), clsOf(sphinx), sphinx.speed, w.weapon(sphinx)!.range]).toEqual([bare + 4, 'MM', 0, reach + 1]);
     expect(sphinx.abilityCd).toBe(0);
+    sphinx.hp = 10;
+    w.step([{ player: 0, kind: 'move', ids: [sphinx.id], x: 70 * FP, y: 60 * FP }]);
     run(w, 5);
-    w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]); // back at will
+    expect([sphinx.x, sphinx.y]).toEqual([60 * FP, 60 * FP]);
+    expect(sphinx.hp).toBeGreaterThanOrEqual(10 + 4 * 4);
+    w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]); // no way back at will
+    expect(sphinx.statue).toBeGreaterThan(0);
+    run(w, 10.5);
     expect(sphinx.statue).toBe(0);
-    expect(sphinx.abilityCd).toBeGreaterThanOrEqual(ticks(25) - 1);
-    // Its time out: the cooldown starts then too.
-    sphinx.abilityCd = 0;
-    w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
-    run(w, 16);
-    expect(sphinx.statue).toBe(0);
-    expect(sphinx.abilityCd).toBeGreaterThan(ticks(23));
+    expect(sphinx.speed).toBeGreaterThan(0);
+    expect(sphinx.abilityCd).toBeGreaterThan(ticks(24));
   });
 
   it('the Corbeau: a detector passive on its card, and it shows an invisible enemy', () => {
@@ -308,23 +310,29 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(thor.owner).toBe(1);
   });
 
-  it('the Tempête de Zeus: 7 s of storm, then half the full health of units and gods, three quarters of buildings’, armour or not', () => {
-    const w = createMatch(['dieux', 'humains']);
+  it('the Tempête de Zeus (Adrien 06/12): 7 s of storm, then half the full health and shield of all still under it, buildings too, armour or not', () => {
+    const w = createMatch(['dieux', 'isdaris']);
     const apollon = w.spawn('apollon', 0, 30 * FP, 30 * FP);
     w.players[0].ultimates = { grec: 1 << 30 };
     // Far from Apollon, who would shoot them meanwhile: the spell's reach is walked to before castAt.
-    const foe = w.spawn('legionnaire', 1, 74 * FP, 70 * FP);
-    const god = w.spawn('thor', 1, 74 * FP, 73 * FP);
-    const grenier = w.spawn('grenier', 1, 76 * FP, 70 * FP);
-    for (const t of [foe, god]) t.held = 1 << 20;
-    const full = [foe.hp, god.hp, grenier.hp];
+    const foe = w.spawn('archer', 1, 74 * FP, 70 * FP);
+    const god = w.spawn('thor', 0, 74 * FP, 73 * FP);
+    const away = w.spawn('archer', 1, 73 * FP, 70 * FP);
+    const b = w.spawn('reservepsy', 1, 76 * FP, 70 * FP);
+    for (const t of [foe, god, away]) t.held = 1 << 20;
+    const [fh, fs, gh, bh, bs] = [foe.hp, foe.shield, god.hp, b.hp, b.shield];
+    expect(fs).toBeGreaterThan(0);
     expect(w.castAt(apollon, 'tempetezeus', 74 * FP, 70 * FP)).toBe(true);
-    run(w, 6.5);
-    expect([foe.hp, god.hp, grenier.hp]).toEqual(full);
-    run(w, 1);
-    expect(foe.hp).toBe(full[0] - Math.floor(full[0] / 2));
-    expect(god.hp).toBe(full[1] - Math.floor(full[1] / 2));
-    expect(grenier.hp).toBe(full[2] - Math.floor((full[2] * 3) / 4));
+    run(w, 6);
+    w.place(away, 90 * FP, 90 * FP); // out of the zone before the bolts
+    const awayHp = [away.hp, away.shield];
+    while (w.zeus.length) w.step([]); // to the tick of the bolts, before any shield grows back
+    const half = (n: number) => Math.floor(n / 2);
+    const left = (hp: number, shield: number) => { const d = half(hp + shield); return [shield - Math.min(shield, d), hp - Math.max(0, d - shield)]; };
+    expect([foe.shield, foe.hp]).toEqual(left(fh, fs));
+    expect(god.hp).toBe(gh - half(gh));
+    expect([b.shield, b.hp]).toEqual(left(bh, bs));
+    expect([away.hp, away.shield]).toEqual(awayHp);
   });
 
   it('Amon-Râ holds the machines as long as the living', () => {

@@ -44,6 +44,8 @@ export function enqueue(this: World, b: Entity, type: string, kit = ''): void {
 export const MAX_QUEUED = 20;
 export const QUEUE_FULL = `File d'ordres pleine (${MAX_QUEUED + 1} ordres).`;
 const STILL = new Set(['move', 'attack', 'attackMove', 'follow', 'enter', 'build', 'cast']);
+/** What a Sphinx in stone cannot do: walk (Adrien 06/12); it still fires at what is in reach. */
+const WALKS = new Set(['move', 'attackMove', 'follow', 'enter']);
 
 /**
  * A god other than Gaïa summoning, going up a level, or raising a building: it neither moves nor fights till that is
@@ -691,9 +693,11 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
     e.next.push(order);
     return;
   }
+  // A Sphinx in stone walks nowhere: the order given is refused, one waiting in its list skipped (Fable 06/12).
+  if (order && e.statue > 0 && WALKS.has(order.kind)) return;
   // An order done (or dropped): the next one in the list, if any.
   if (!order && e.next.length) order = e.next.shift()!;
-  while (order && STILL.has(order.kind) && this.busy(e)) order = e.next.shift() ?? null;
+  while (order && ((STILL.has(order.kind) && this.busy(e)) || (e.statue > 0 && WALKS.has(order.kind)))) order = e.next.shift() ?? null;
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);
   // Linked Portails (équilibreur 05/12): an Isdaris unit takes the shortcut by itself when it is shorter.

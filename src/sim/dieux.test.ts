@@ -610,24 +610,6 @@ describe('a busy god (balance designer, 2026-11-22)', () => {
 });
 
 describe('a busy healer god and Gaïa on the move (Codex review, 2026-11-23)', () => {
-  it('Isis summoning heals only within reach: she does not walk to a wounded ally, and her queue runs on', () => {
-    noRegen();
-    const w = createMatch(['dieux', 'humains']);
-    const isis = Object.assign(w.spawn('isis', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
-    w.enqueue(isis, 'sphinx');
-    const left = isis.trainLeft;
-    const hurt = w.spawn('nain', 0, 37 * FP, 30 * FP);
-    hurt.hp = 10;
-    run(w, 2);
-    expect(isis.x).toBe(30 * FP);
-    expect(hurt.hp).toBe(10);
-    expect(isis.trainLeft).toBeLessThan(left);
-    // Within reach, she still heals.
-    hurt.x = 32 * FP;
-    run(w, 2);
-    expect(hurt.hp).toBeGreaterThan(10);
-  });
-
   it('Gaïa summons an Esprit as she walks', () => {
     const w = createMatch(['dieux', 'humains']);
     w.players[0].minerals = 5000;
@@ -730,14 +712,13 @@ describe('the automatic Soin (balance designer, 2026-11-22)', () => {
     expect(golem.hp).toBe(10); // a machine
     expect(pretresse.mana).toBeLessThan(mana);
     expect(sphinx.hp).toBe(sphinx.maxHp);
+    // Isis heals no more (Adrien 06/12): only her Résurrection is left.
     const isis = Object.assign(w.spawn('isis', 0, 50 * FP, 50 * FP), { mana: 1 << 30 });
     const hurt = w.spawn('nain', 0, 52 * FP, 50 * FP);
     hurt.hp = 10;
     run(w, 1.5);
-    expect(hurt.hp).toBeGreaterThanOrEqual(10 + 25);
-    expect(w.healPulse(isis)).toBe(25);
-    isis.lvl = 3;
-    expect(w.healPulse(isis)).toBe(35);
+    expect(hurt.hp).toBe(10);
+    expect(w.healRate(isis)).toBe(0);
   });
 
   it('switched off, the Prêtresse drops the patient she was walking to and pays no more (Codex review, 2026-11-23)', () => {

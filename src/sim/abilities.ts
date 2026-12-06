@@ -164,6 +164,9 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     // Équilibreur 05/12: 40 s in its cocoon (still, as a Z socle evolving), then a Drake géant (World.step: mutated).
     if (e.evolving) return;
     if (banned(this, e.owner, 'drakegeant')) return void this.say(e.owner, 'Interdit sur cette carte.');
+    // Its extra supply taken at the start (Adrien 06/12).
+    const s = this.supply(e.owner);
+    if (s.used + (DEFS.drakegeant as UnitDef).supply - (def as UnitDef).supply > s.max) return void this.say(e.owner, "Logistique insuffisante : construisez des branches d'Yggdrasill.");
     if (!this.pay(e.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
     this.setOrder(e, null);
     e.evolving = ticks(ab.duration);
@@ -232,12 +235,11 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, 
     if (e.fuse === 0) e.fuse = ticks(BALANCE.rules.upgrades.explosionDelay);
     return;
   } else if (name === 'statue') {
-    // To stone; back to flesh at will, and only then its cooldown runs (équilibreur 05/12).
-    if (e.statue > 0) this.unstone(e);
-    else {
-      e.statue = ticks(ab.duration);
-      e.speed = this.baseSpeed(e);
-    }
+    // To stone for 15 s that cannot be cut short (Adrien 06/12), still where it stands; its cooldown runs once back to flesh.
+    if (e.statue > 0) return;
+    e.statue = ticks(ab.duration);
+    if (e.order && e.order.kind !== 'attack') this.setOrder(e, null);
+    e.speed = this.baseSpeed(e);
     this.casts.push({ kind: name, x: e.x, y: e.y });
     return;
   } else if (name === 'nuee') {
@@ -312,8 +314,8 @@ export function mutated(this: World, e: Entity): void {
   this.say(e.owner, 'Mutation terminée : Drake géant.', 'done');
 }
 
-/** Tempête de Zeus (équilibreur 05/12): 7 s after the cast, half the full health (shields first) of every unit and god
- * under it, allies too, three quarters of the buildings', armour or not. */
+/** Tempête de Zeus (équilibreur 05/12, Adrien 06/12): 7 s after the cast, half the full health plus shield (the shield
+ * taken first) of all still under it, allies and buildings too, armour or not; who got out meanwhile is spared. */
 export function zeusStrike(this: World, z: World['zeus'][number]): void {
   for (const t of [...this.entities.values()]) {
     if (t.def.kind === 'resource' || t.hp <= 0 || t.inside) continue;
@@ -537,6 +539,25 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     t.charmOwner = t.owner;
     t.charm = ticks(ab.duration);
     this.turn(t, e.owner);
+  } else if (name === 'transfusion') {
+    // Adrien 06/12: all of Gaïa's energy, as many hp to another god of the side (or an ally's).
+    // Clicked on its body, its edge too (Fable 06/12); one already whole takes nothing.
+    const t = [...this.entities.values()]
+      .filter((t) => t !== e && t.def.kind === 'unit' && t.hp > 0 && !t.inside && !this.hostile(t.owner, e.owner) && !!(t.def as UnitDef).levels && (t.def as UnitDef).faction === 'dieux' && dist(t.x, t.y, x, y) <= toFp(ab.radius!) + t.radius)
+      .sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    if (!t) return false;
+    if (t.hp >= t.maxHp) {
+      this.say(e.owner, `${t.def.name} n\u2019est pas blessé.`);
+      return true;
+    }
+    const hp = Math.floor(e.mana / FP);
+    if (hp < 1) {
+      this.say(e.owner, 'Gaïa n\u2019a plus d\u2019énergie.');
+      return true;
+    }
+    t.hp = Math.min(t.maxHp, t.hp + hp);
+    e.mana = 0;
+    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
   } else if (name === 'voyage') {
     this.place(e, x, y);
   } else if (name === 'foudre') {

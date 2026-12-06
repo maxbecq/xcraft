@@ -144,6 +144,8 @@ export const DIEUX_GLYPHS: Record<string, string> = {
   detecteurcorbeau: 'M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   chasseuse: 'M12 3v5M12 16v5M3 12h5M16 12h5M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0',
   pourfendeuse: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM14 2l-4 20',
+  transfusion: 'M12 3c3 4 5 7 5 10a5 5 0 0 1-10 0c0-3 2-6 5-10zM10 13h4M12 11v4',
+  communion: 'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 7a2 2 0 1 0 0.1 0M19 7a2 2 0 1 0 0.1 0M5 17a2 2 0 1 0 0.1 0M19 17a2 2 0 1 0 0.1 0M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0',
   offrandes: 'M5 14h14l-2 5H7zM12 11c-2-2 1-3 0-6M9 11c-1-1 0-2 0-3M15 11c-1-1 0-2 0-3M4 21h16',
   // Forme de statue (équilibreur 01/12, Peau de roc renamed): the research shows the statue it unlocks.
   peauroc: 'M9.5 5a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0M8 16v-4a4 4 0 0 1 8 0v4M5 16h14v3H5zM3 21h18',
