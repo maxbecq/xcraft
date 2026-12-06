@@ -130,10 +130,11 @@ export const isImported = (def: MapFile) => def.id.startsWith(IMPORTED);
 function loadImported(): void {
   try {
     // A map of a format the game no longer reads (before format 3) goes from storage: never listed, it could not be
-    // deleted from the menu. Any other refusal only skips it (a check made stricter by mistake loses nothing).
+    // deleted from the menu. Any other refusal only skips it (a check made stricter by mistake loses nothing), a later
+    // format too (this page may be an older build, kept in a cache, than the one that stored it).
     const forget = (key: string, text: string | null) => {
       try {
-        if (JSON.parse(text ?? '').format !== 3) localStorage.removeItem(key);
+        if (JSON.parse(text ?? '').format < 3) localStorage.removeItem(key);
       } catch {
         // not JSON: left as it is
       }

@@ -284,9 +284,10 @@ describe('format 3 : la vignette dans le fichier', () => {
     expect(parseMap(JSON.stringify({ ...def, thumb: png(192, 513) }))).toMatch(/« thumb ».*512/);
     expect(parseMap(JSON.stringify({ ...def, thumb: 'data:image/png;base64,AAAA' }))).toMatch(/« thumb »/);
   });
-  it('une carte importée à l\'ancien format est effacée du navigateur au chargement ; une autre carte refusée y reste', async () => {
+  it('une carte importée à l\'ancien format est effacée du navigateur au chargement ; une autre carte refusée y reste, une d\'un format futur aussi', async () => {
     const store = new Map<string, string>([
       ['xcraft.carte:import-vieille', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-vieille', format: 1 })],
+      ['xcraft.carte:import-future', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-future', format: 4 })],
       ['xcraft.carte:import-abimee', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-abimee', size: 9999 })],
       ['xcraft.carte:import-bonne', JSON.stringify({ ...JSON.parse(JSON.stringify(MAPS['le-col'])), id: 'import-bonne' })],
       ['xcraft.amis', JSON.stringify(['import-ami'])],
@@ -300,7 +301,7 @@ describe('format 3 : la vignette dans le fichier', () => {
       vi.resetModules();
       const fresh = await import('../maps');
       expect(Object.hasOwn(fresh.MAPS, 'import-bonne')).toBe(true);
-      expect([...store.keys()].sort()).toEqual(['autre', 'xcraft.amis', 'xcraft.carte:import-abimee', 'xcraft.carte:import-bonne']);
+      expect([...store.keys()].sort()).toEqual(['autre', 'xcraft.amis', 'xcraft.carte:import-abimee', 'xcraft.carte:import-bonne', 'xcraft.carte:import-future']);
     } finally {
       warn.mockRestore();
       delete (globalThis as { localStorage?: unknown }).localStorage;
