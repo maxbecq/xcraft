@@ -642,7 +642,7 @@ const BASE: Record<string, object> = {
   // The balancer (2026-11-22): the Bourdon and the Dirigeable are two units, by the 2010 sheet. The Bourdon: a small
   // anti-air gyrocopter (air only, range 5), a detector, dropping alchemical mines.
   bourdon: { kind: 'unit', name: 'Bourdon', radius: 0.45, flying: true, mechanical: true, ability: 'minealchimique', faction: 'humains', hotkey: 'B' },
-  // The Dirigeable: transport (4 of supply) and reconnaissance, a detector, unarmed.
+  // The Dirigeable: transport and reconnaissance, unarmed; no detector (équilibreur 06/12).
   dirigeable: { kind: 'unit', name: 'Dirigeable', radius: 0.6, flying: true, mechanical: true, faction: 'humains', hotkey: 'G' },
   // Notice: « Char Pégase », a massive tank whose « Incineratus » cannon wrecks vehicles and buildings (mod « Pegasus », ground mode).
   pegase: { kind: 'unit', name: 'Char Pégase', radius: 0.9, mechanical: true, ability: 'decollage', faction: 'humains', hotkey: 'P' },

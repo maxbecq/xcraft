@@ -918,10 +918,10 @@ export function gap(this: World, e: Entity, t: Entity): number {
   return dist(e.x, e.y, nx, ny) - e.radius;
 }
 
-/** A transport with an armed soldier aboard (a Scarabée's passengers shoot out of it). */
+/** A transport with a shooter aboard (a Scarabée's passengers shoot out of it; nobody out of a flyer, revue 06/12). */
 export function carriesArms(this: World, e: Entity): boolean {
-  if (!(e.def as UnitDef).bunker && !(e.def as UnitDef).transport) return false;
-  for (const p of this.entities.values()) if (p.inside === e.id && p.hp > 0 && !(p.def as UnitDef).worker && this.fightsWith(p)) return true;
+  if ((!(e.def as UnitDef).bunker && !(e.def as UnitDef).transport) || flies(e)) return false;
+  for (const p of this.entities.values()) if (p.inside === e.id && p.hp > 0 && !(p.def as UnitDef).worker && (this.fightsWith(p)?.range ?? 0) > 1) return true;
   return false;
 }
 

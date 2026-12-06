@@ -368,7 +368,8 @@ export function firing(this: World, b: Entity): ReturnType<World['weapon']> {
 /** Whether soldiers inside a building shoot out of it (a Fortin's garrison, as in the passengers' tick below). */
 export function garrisonShoots(this: World, b: Entity): boolean {
   if (flies(b)) return false;
-  for (const u of this.entities.values()) if (u.inside === b.id && u.hp > 0 && !(u.def as UnitDef).worker && this.fightsWith(u)) return true;
+  // Not a melee fighter, in for shelter only (équilibreur 06/12).
+  for (const u of this.entities.values()) if (u.inside === b.id && u.hp > 0 && !(u.def as UnitDef).worker && (this.fightsWith(u)?.range ?? 0) > 1) return true;
   return false;
 }
 

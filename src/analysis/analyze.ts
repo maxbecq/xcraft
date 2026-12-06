@@ -268,7 +268,7 @@ export class Analyzer {
   private combatant(e: Entity): boolean {
     if (e.def.kind !== 'unit' || e.hp <= 0 || e.illusion || e.inside) return false;
     const d = e.def as UnitDef;
-    return !d.worker && (!!this.world.weapon(e) || !!d.heal);
+    return !d.worker && (!!this.world.fightsWith(e) || !!d.heal);
   }
 
   private note(f: Fault): Fault {

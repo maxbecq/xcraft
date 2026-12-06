@@ -479,6 +479,9 @@ describe('équilibreur 05/12, Humains', () => {
     const d = w.spawn('dirigeable', 0, 30 * FP, 40 * FP);
     w.step([{ player: 0, kind: 'attack', ids: [d.id], x: 50 * FP, y: 40 * FP }]);
     expect(d.order?.kind).toBe('attackMove');
+    // Loaded with shooters, still an escort: nobody shoots out of a flyer (revue 06/12).
+    w.spawn('auxiliaire', 0, d.x, d.y).inside = d.id;
+    expect(w.carriesArms(d)).toBe(false);
   });
 
   it('no powers from inside a vehicle; from a Fortin still', () => {
