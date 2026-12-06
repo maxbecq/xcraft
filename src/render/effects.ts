@@ -14,6 +14,7 @@ import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
+import { Nets } from './humanfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -317,6 +318,7 @@ export class Effects {
   private readonly groundFx: GroundFx;
   private readonly shafts: Shafts;
   private readonly chips: Chips;
+  private readonly nets: Nets;
   /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
   private later: { t: number; fn: () => void }[] = [];
   /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
@@ -476,6 +478,7 @@ export class Effects {
     this.groundFx = new GroundFx(scene);
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
+    this.nets = new Nets(scene);
     this.owls = new Owls(scene);
     this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
@@ -537,6 +540,8 @@ export class Effects {
         this.deathRay(from, this.at(s.x2, s.y2, 0.5 + (s.air2 ? FLY_HEIGHT : 0)), !!hades);
         continue;
       }
+      // Attraper une proie: no tracer from the Belluaire, his net flies there (Effects.humanCast).
+      if (s.id === undefined && world.casts.some((c) => c.kind === 'filet' && c.x === s.x2 && c.y === s.y2)) continue;
       // Tempête de Zeus, its strike (sim zeusStrike: one shot a body, from the sky): a bolt on each.
       if (s.id === undefined && this.zeusWas.some((z) => z.x === s.x1 && z.y - 8 * FP === s.y1)) {
         if (seen(s.x2, s.y2)) this.later.push({ t: Math.random() * 0.35, fn: () => this.skyBolt(this.at(s.x2, s.y2, 0.05), ZEUS, 1) });
@@ -846,6 +851,18 @@ export class Effects {
     const p = this.at(c.x, c.y, 0.1);
     const handOf = (e: Entity | undefined, h = 0.7) => (e && this.hand(e.id, h, 0.3, 0.3, e.radius / FP)) ?? (e ? this.at(e.x, e.y, 0.9) : p.clone().setY(p.y + 1));
     switch (c.kind) {
+      case 'filet': {
+        // Attraper une proie: the Belluaire's net of rope, thrown spinning from his hand, opening as it flies, falling
+        // over its prey and draped on it while it holds it (render/humanfx.ts Nets; Effects.lasting keeps it).
+        const prey = [...world.entities.values()].filter((e) => e.held > 0 && e.hp > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= e.radius + FP / 2).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+        if (!prey) return true;
+        const r = prey.radius / FP;
+        const at = this.at(prey.x, prey.y, soars(prey) ? FLY_HEIGHT : 0);
+        this.nets.cast(prey.id, handOf(this.casterOf(world, 'belluaire', c.x, c.y), 0.9), at, r + 0.3, (this.top(prey.id) ?? 0.9 + r * 0.8) + 0.08);
+        // dust where its rim slaps the ground
+        this.later.push({ t: 0.25 + 0.5, fn: () => this.vapour(at, 0xb8a078, 10, r + 0.5, 0.8, 0.5, 0.05, 0.5) });
+        return true;
+      }
       case 'explosiftoxique': {
         // Explosif toxique: the Alchimiste throws a flask; it breaks, and a sickly yellow-green vapour wells out of it
         // along the ground over the whole zone (its fog while it lasts: Effects.lasting), a stain left where it broke.
@@ -1058,6 +1075,8 @@ export class Effects {
     this.pools.count = this.poolN;
     this.pools.instanceMatrix.needsUpdate = true;
     if (this.pools.instanceColor) this.pools.instanceColor.needsUpdate = true;
+    // The Belluaire's net stays on its prey while it holds it.
+    for (const e of world.entities.values()) if (e.held > 0 && e.hp > 0 && this.nets.has(e.id) && sees(e)) this.nets.hold(e.id, this.at(e.x, e.y, soars(e) ? FLY_HEIGHT : 0));
     for (const r of this.fireRains.values()) this.fireRain(r, world.tick + alpha);
     this.zSpells(world, sees, alpha, dt);
     this.isSpells(world, sees, alpha, dt);
@@ -2926,6 +2945,7 @@ export class Effects {
     this.groundFx.step(dt);
     this.shafts.step(dt);
     this.chips.step(dt);
+    this.nets.step(dt);
     this.owls.step(dt);
     this.crests.step();
     this.courroux = Math.max(0, this.courroux - dt);
