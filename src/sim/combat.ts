@@ -750,18 +750,20 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   }
   // Armée des enfers (notice): a ghost vanishes once it has dealt its share of damage (or when its time is up).
   if (e.type === 'fantome' && (e.dealt += dealt) >= U.fantomeDamage) e.hp = 0;
-  // Z Jet sonique: every ground unit on the band from the shooter to its target is hit too, friend or foe (Z.doc); the
-  // band a.line wide (équilibreur 05/12: 1, +0.2 a socle level), a unit on it once its body overlaps it.
+  // Z Jet sonique: every ground unit on the band from the shooter to its target is hit too, friend or foe (Z.doc), and
+  // every building (équilibreur 06/12), not flyers; the band a.line wide (05/12: 1, +0.2 a socle level), a body on it
+  // once it overlaps it (a building as the circle in its footprint).
   if (a.line) {
     const half = toFp(a.line / 2);
     const [lx, ly] = [t.x - e.x, t.y - e.y];
     const len2 = lx * lx + ly * ly || 1;
     for (const o of [...this.entities.values()]) {
-      if (o === e || o === t || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || flies(o)) continue;
+      if (o === e || o === t || (o.def.kind !== 'unit' && o.def.kind !== 'building') || o.hp <= 0 || o.inside || flies(o)) continue;
       const k = (o.x - e.x) * lx + (o.y - e.y) * ly;
       if (k <= 0 || k >= len2) continue;
       const cross = Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx);
-      if (cross * cross <= (o.radius + half) * (o.radius + half) * len2) this.hurt(o, this.aside(e, o, a), e.owner);
+      const r = o.radius + half; // a building's: half its size
+      if (cross * cross <= r * r * len2) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Lance-flammes (équilibreur 22/11): a jet the length of its range from the shooter's edge, through the target and

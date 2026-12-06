@@ -319,7 +319,7 @@ describe('Z', () => {
     w.step([{ player: 0, kind: 'evolve', ids: [octo.id] }]);
     run(w, 18);
     expect(octo.tier).toBe(2);
-    expect(w.weapon(octo)!.damage).toBe(17); // socle level 5: the machine gun's table stops at N4
+    expect(w.weapon(octo)!.damage).toBe(18); // socle level 5: N4's step again (équilibreur 06/12)
     expect((DEFS.mastodonte as UnitDef).weapons).not.toContain('canonx04');
     const barge = w.spawn('barge', 0, 30 * FP, 30 * FP);
     expect(w.weapon(barge)).toBeUndefined();
@@ -407,7 +407,7 @@ describe('Z', () => {
     expect(w.weapon(quad)).toEqual({ damage: 14, vs: [14, 11, 11, 7, 4], range: 4, cooldown: 1 }); // machine gun N1
     expect(w.weapon(hexa)!.damage).toBe(15); // N2
     hexa.kit = 'roquettes';
-    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46], range: 4.4, cooldown: 2 }); // N2, range 4 + 10 % (équilibreur 05/12)
+    expect(w.weapon(hexa)).toEqual({ damage: 15, vs: [15, 15, 38, 30, 46], range: 5, cooldown: 2 }); // N2, its own table (équilibreur 06/12)
     quad.kit = 'laser';
     expect(w.weapon(quad)!.damage).toBe(20); // N1
   });
