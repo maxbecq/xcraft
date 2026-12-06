@@ -8,6 +8,9 @@ import { createMatch } from '../src/sim/setup';
 // A 3 v 3 of AIs on « Trois contre trois », to the end: who wins, when, what a tick costs, and the same game twice
 // gives the same world (determinism at six). Not a balance measure.
 // Run: TROIS=1 npx vitest run scripts/trois.test.ts --silent=false (TROIS_MINUTES, default 60).
+// vitest keeps console.log quiet here (its config): written straight out.
+const say = (s: string) => process.stderr.write(`${s}\n`);
+
 it.skipIf(!process.env.TROIS)('a 3 v 3 of AIs plays to its end, the same twice', () => {
   const factions: Faction[] = ['humains', 'isdaris', 'z', 'dieux', 'dieux', 'humains'];
   const teams = [0, 1, 0, 1, 0, 1];
@@ -23,14 +26,14 @@ it.skipIf(!process.env.TROIS)('a 3 v 3 of AIs plays to its end, the same twice',
       worst = Math.max(worst, performance.now() - a);
       if (w.tick % (5 * 60 * TICK_RATE) === 0) {
         const alive = w.players.map((p) => [...w.entities.values()].filter((e) => e.owner === p.id && e.def.kind === 'unit').length);
-        console.log(`minute ${w.tick / TICK_RATE / 60}: units by seat ${alive.join(' ')}`);
+        say(`minute ${w.tick / TICK_RATE / 60}: units by seat ${alive.join(' ')}`);
       }
     }
     return { w, ms: performance.now() - t0, worst };
   };
   const { w, ms, worst } = play();
   const winner = w.winner;
-  console.log(`end at minute ${(w.tick / TICK_RATE / 60).toFixed(1)}, winner seat ${winner} (team ${winner !== null && winner >= 0 ? w.players[winner].team : '-'}), ${(ms / w.tick).toFixed(2)} ms a tick on average, ${worst.toFixed(0)} ms at worst`);
+  say(`end at minute ${(w.tick / TICK_RATE / 60).toFixed(1)}, winner seat ${winner} (team ${winner !== null && winner >= 0 ? w.players[winner].team : '-'}), ${(ms / w.tick).toFixed(2)} ms a tick on average, ${worst.toFixed(0)} ms at worst`);
   if (winner === null) throw new Error('no winner within the time given');
   // Determinism: the first ten minutes again, the same world.
   const ten = 10 * 60 * TICK_RATE;

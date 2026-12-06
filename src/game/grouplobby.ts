@@ -288,6 +288,8 @@ export function showGroupLobby(menu: HTMLElement, room: string, host: boolean, b
     const map = button?.dataset.map;
     if (map && host && !launching && Object.hasOwn(MAPS, map) && !isImported(MAPS[map]) && MAPS[map].players.includes(count())) {
       setup.map = map;
+      // Six at a map for six: two teams of three, seat i in team i mod 2 (maps.ts placeOf: even seats in one half).
+      if (count() === 6 && Math.max(...MAPS[map].players) === 6) setup.seats.forEach((s, i) => (s.team = i % 2));
       share();
     } else if (m === 'copy') {
       $<HTMLInputElement>('.net-link').select();
