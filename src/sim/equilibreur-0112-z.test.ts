@@ -147,10 +147,11 @@ describe('the balancer 01/12, Z', () => {
 
   it('a socle with a Canon X-04 sees as far as it shoots', () => {
     const w = zMatch();
-    const o = w.spawn('octopode', 0, 64 * FP, 64 * FP);
-    const range = weaponAt('canonx04', 4)!.range;
+    // T2, level 5: 7 + 40 % = 9.8 (équilibreur 05/12), past its sight of 9.
+    const o = Object.assign(w.spawn('octopode', 0, 64 * FP, 64 * FP), { tier: 2 });
+    const range = weaponAt('canonx04', 5)!.range;
     expect(range).toBeGreaterThan((DEFS.octopode as UnitDef).sight);
-    const foe = w.spawn('auxiliaire', 1, (64 + range - 1) * FP, 64 * FP);
+    const foe = w.spawn('auxiliaire', 1, (64 + range - 0.3) * FP, 64 * FP);
     run(w, 1);
     expect(w.sees(0, foe)).toBe(false);
     o.kit = 'canonx04';

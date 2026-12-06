@@ -58,9 +58,9 @@ describe('équilibreur 23-24/11, Z', () => {
     expect(kitLevel(octo)).toBe(5);
     octo.kit = 'laserlourd';
     expect(w.weapon(octo)!.damage).toBe(73); // équilibreur 01/12: 53 + 4 × 5
-    expect(w.weapon(octo)!.range).toBe(8);
+    expect(w.weapon(octo)!.range).toBe(7); // équilibreur 05/12: 5 + 4 × 10 %
     octo.kit = 'reparateur';
-    expect(w.healRate(octo)).toBe(16);
+    expect(w.healRate(octo)).toBe(4); // équilibreur 05/12: 4 hp/s at every level
     expect((DEFS.rlaserlourd as UnitDef).requires).toEqual({ supreme: 1 });
   });
 
@@ -452,12 +452,12 @@ describe('équilibreur, réponses du 26/11', () => {
     expect(w.rains).toHaveLength(0);
   });
 
-  it('the Réparateur at socle level 4 mends 12 within 5, at level 5 16 within 6', () => {
+  it('the Réparateur at socle level 4 mends 4 within 7, at level 5 4 within 8 (équilibreur 05/12)', () => {
     const w = createMatch(['z', 'humains']);
     const o = Object.assign(w.spawn('octopode', 0, 20 * FP, 20 * FP), { kit: 'reparateur' });
-    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([12, 5]);
+    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([4, 7]);
     o.tier = 2;
-    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([16, 6]);
+    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([4, 8]);
   });
 
   it('an Orbe plasma, once materialised, floats at 0.2, shoots, still counts as an Orbe, and redeploys by teleport', () => {

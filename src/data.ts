@@ -45,8 +45,9 @@ export interface Attack {
   splash?: number;
   /** Its splash hurts allies too (the Baliste plasma and the Drake, équilibreur 01/12). */
   allies?: boolean;
-  /** Z Jet sonique: also hurts every unit, friend or foe, between the shooter and its target. */
-  line?: boolean;
+  /** Z Jet sonique: a band this wide (tiles) from the shooter to its target; every unit on it, friend or foe, is hurt too
+   * (équilibreur 05/12: 1 wide, +0.2 a socle level). */
+  line?: number;
   /** Z Lance-flammes (équilibreur 22/11): a jet along the line of its range, burning every enemy on the ground on it,
    * between the shooter and its target and behind it. */
   flame?: boolean;
@@ -807,7 +808,8 @@ const BASE: Record<string, object> = {
   intelligence: { kind: 'building', name: 'Intelligence centrale', size: 4, trains: ['drone', 'zespion'], dropoff: true, absorbs: true, morphs: ['supreme'], faction: 'z', hotkey: 'I' },
   // Z.doc: drones and spies in 75 % of their time (Production accélérée).
   supreme: { kind: 'building', name: 'Intelligence suprême', size: 4, trains: ['drone', 'zespion'], dropoff: true, absorbs: true, morphOnly: true, requires: { armement: 1, centrerecherche: 1, centresocles: 1 }, faction: 'z', hotkey: 'S' },
-  pod: { kind: 'building', name: 'Pod', size: 2, absorbs: true, addons: ['plateforme', 'tourelle'], morphs: ['podsup'], faction: 'z', hotkey: 'P' },
+  // Équilibreur 05/12: a Pod goes only on the creep.
+  pod: { kind: 'building', name: 'Pod', size: 2, absorbs: true, needsPower: true, addons: ['plateforme', 'tourelle'], morphs: ['podsup'], faction: 'z', hotkey: 'P' },
   podsup: { kind: 'building', name: 'Pod supérieur', size: 2, absorbs: true, addons: ['plateforme', 'tourelle'], morphOnly: true, requires: { podsuperieur: 1 }, faction: 'z', hotkey: 'U' },
   // Z.doc: « arme adaptable », like the Tourelle: a weapon bought for it, at level 2 (the Tourelle's machine gun free).
   assimilateur: { kind: 'building', name: 'Assimilateur', size: 3, absorbs: true, needsPower: true, weapons: TOWER_WEAPONS, faction: 'z', hotkey: 'A' },
@@ -1012,6 +1014,8 @@ export interface TierStats {
   hp: number;
   armor: number;
   speed: number;
+  /** Sight, when the tier changes it (the Barge T2, équilibreur 05/12: +1). */
+  sight?: number;
 }
 
 /** Z weapons (Z.doc), chosen for a socle when it is built, in place of its machine gun: stats and cost in balance.json. */
@@ -1020,10 +1024,11 @@ export interface WeaponDef {
   hotkey: string;
   /** At level 1 (the weakest socle): what the AI and the cards go by; none for the Réparateur and the Accumulateur. */
   attack?: Attack;
-  /** Z Réparateur (équilibreur 22/11): hp a second it gives back to machines and buildings, and within what range, by the
-   * level of its socle (1 to 4), for no energy. */
+  /** Z Réparateur (équilibreur 05/12): hp a second it gives back to machines and buildings, within what range and to
+   * how many at once, by the level of its socle (1 to 5), for no energy: 4 hp/s each, range 4 then +1, 1 target then +1. */
   heal?: number[];
   healRange?: number[];
+  healTargets?: number[];
   /** Only ground socles take it (Canon X-04). */
   ground?: boolean;
   /** Z Accumulateur (Z.doc): the energy the weapon gives its socle, by level, and regained a second. */
@@ -1037,40 +1042,43 @@ interface WeaponStats {
   vs?: number[];
   /** How many socle levels the weapon has (4, the Laser lourd 5). */
   maxLevel?: number;
-  range?: number;
-  /** Range by level, when it grows with it (Lance-roquettes). */
-  ranges?: number[];
+  /** At level 1: each level above adds 10 % of it (socleRange). */
+  range: number;
   cooldown: number;
   air?: boolean;
   splash?: number;
-  line?: boolean;
+  /** Jet sonique: its band's width at level 1. */
+  line?: number;
   flame?: boolean;
   targets?: number;
   selfHit?: boolean;
   heal?: number[];
   healRange?: number[];
+  healTargets?: number[];
   mana?: { max: number[]; regen: number };
   cost: Cost;
 }
 const WEAPON_STATS = BALANCE.weapons as unknown as Record<string, WeaponStats>;
 /** Équilibreur 01/12: each Z socle level above 1 adds 10 % of the level-1 damage, truncated, at least 1 (66: +6). */
 export const socleLevel = (base: number, level: number) => base + (level - 1) * (base > 0 ? Math.max(1, Math.trunc(base / 10)) : 0);
-/** A Z weapon at a level (1 to 4: the socle's), with its damage against each class. */
+/** Équilibreur 05/12: each socle level above 1 adds 10 % of the level-1 range (4, 4.4, 4.8, 5.2, 5.6), up to level 5. */
+export const socleRange = (base: number, level: number) => Math.round(base * (100 + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.socleRangePct)) / 100;
+/** A Z weapon at a level (1 to 5: the socle's), with its damage against each class and its range. */
 export function weaponAt(key: string, level: number): Attack | undefined {
   const w = WEAPON_STATS[key];
   if (!w.vs) return undefined;
   const vs = w.vs.map((d) => socleLevel(d, Math.min(w.maxLevel!, Math.max(1, level))));
-  const a: Attack = { damage: vs[0], vs, range: w.ranges ? w.ranges[Math.min(w.ranges.length, Math.max(1, level)) - 1] : w.range!, cooldown: w.cooldown };
+  const a: Attack = { damage: vs[0], vs, range: socleRange(w.range, level), cooldown: w.cooldown };
   if (w.air !== undefined) a.air = w.air;
   if (w.splash) a.splash = w.splash;
-  if (w.line) a.line = true;
+  if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
   if (w.flame) a.flame = true;
   if (w.targets) a.targets = w.targets;
   if (w.selfHit) a.selfHit = true;
   return a;
 }
 const weaponDef = (key: string, name: string, hotkey: string, research?: string, ground?: boolean): WeaponDef => ({
-  name, hotkey, research, ground, attack: weaponAt(key, 1), cost: WEAPON_STATS[key].cost, heal: WEAPON_STATS[key].heal, healRange: WEAPON_STATS[key].healRange, mana: WEAPON_STATS[key].mana,
+  name, hotkey, research, ground, attack: weaponAt(key, 1), cost: WEAPON_STATS[key].cost, heal: WEAPON_STATS[key].heal, healRange: WEAPON_STATS[key].healRange, healTargets: WEAPON_STATS[key].healTargets, mana: WEAPON_STATS[key].mana,
 });
 export const WEAPONS: Record<string, WeaponDef> = {
   laser: weaponDef('laser', 'Laser', 'L', 'laser'),
@@ -1100,7 +1108,8 @@ for (const [type, d] of Object.entries(DEFS)) {
   const u = d as UnitDef;
   if (d.kind === 'unit' && !u.mechanical && u.regen === undefined && typeof R[u.faction] === 'number' && !(R.not as string[]).includes(type)) u.regen = R[u.faction] as number;
 }
-(DEFS.pod as BuildingDef).power =BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS.pod as BuildingDef).size / 2 : 0);
+// Équilibreur 05/12: the Pod's add-ons spread their own creep too, 1 tile from their edge.
+for (const t of ['pod', 'plateforme', 'tourelle']) (DEFS[t] as BuildingDef).power = BALANCE.rules.z.podCreep.radius + (BALANCE.rules.z.podCreep.fromEdge ? (DEFS[t] as BuildingDef).size / 2 : 0);
 /** Minotaure Roi (équilibreur 01/12): the Minotaure once researched, heavy infantry, more hit points, a harder blow. */
 export const MINOTAURE_ROI: UnitDef = (() => {
   const d = DEFS.minotaure as UnitDef;
