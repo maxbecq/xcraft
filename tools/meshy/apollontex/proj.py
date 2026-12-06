@@ -1,7 +1,7 @@
 # blender -b -P proj.py -- front.png back.png out.png [front-mask back-mask]: projects the two paintings (ortho.py's
 # cameras) onto the body's UVs at rest: each texel from the view that sees it (depth test), weighted by how square it
 # faces it; what neither sees well (sides, under the arms) from the Meshy paint retinted to the paintings' colours.
-import bpy, sys, numpy as np, importlib.util
+import bpy, os, sys, numpy as np, importlib.util
 a = sys.argv[sys.argv.index("--") + 1:]
 here = __file__.rsplit("/", 1)[0]
 spec = importlib.util.spec_from_file_location("png", here + "/png.py"); png = importlib.util.module_from_spec(spec); spec.loader.exec_module(png)
@@ -44,6 +44,9 @@ def register(img, mask_path):
     (rx, ry), (px_, py_) = box(ref), box(fig)
     sx = (px_[1] - px_[0]) / (rx[1] - rx[0]); sy = (py_[1] - py_[0]) / (ry[1] - ry[0])
     print("register: scale", round(sx, 3), round(sy, 3), "shift", round(px_[0] - rx[0] * sx, 1), round(py_[0] - ry[0] * sy, 1))
+    if os.environ.get("PROJ_INNER") == "mask":  # a figure as pale as the background (white marble): the render's own silhouette
+        rr, cc = np.mgrid[0:H, 0:W]; sc, sr = (cc - px_[0]) / sx + rx[0], (rr - py_[0]) / sy + ry[0]
+        fig = ref[np.clip(sr.astype(int), 0, H - 1), np.clip(sc.astype(int), 0, W - 1)]
     inner = fig.copy()  # the figure eroded by 3 px: its contour mixes in the background
     for _ in range(3):
         inner[1:] &= inner[:-1]; inner[:-1] &= inner[1:]; inner[:, 1:] &= inner[:, :-1]; inner[:, :-1] &= inner[:, 1:]

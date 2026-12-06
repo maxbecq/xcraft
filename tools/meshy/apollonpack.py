@@ -8,6 +8,7 @@ Usage: blender -b --factory-startup -P apollonpack.py -- clips.glb walk.glb bow_
   walk.glb: the rig's free walk; bow_from.glb: a model whose 'arc' object is the bow, standing upright (the v4 apollon-meshy.glb)
   APOLLON_PAINT=paint.png: his body's paint in place of Meshy's, on the same UVs (tools/meshy/apollontex/: T1 baked, T2
   painted and projected), 1024 px for the high quality.
+  APOLLON_SHIELD_PAINT=face.png: the shield's face painted (tools/meshy/apollontex/shieldfit.py), its disc filling the square.
 His body also carries its paint as one colour a vert (its colour attribute 'lowpaint', glTF COLOR_0): the low quality
 draws that, with no texture (models.ts apollonLook), as the Fontaine du Nil carries its own colours.
 """
@@ -635,7 +636,13 @@ for f in me.polygons:  # the paint laid flat over its face; its back and walls i
 mat = bpy.data.materials.new("bouclier")
 mat.use_nodes = True
 tex = bpy.data.images.new("bouclier", 1024, 1024)
-tex.pixels.foreach_set(shield_texture().astype(np.float32).ravel())
+shield_paint = os.environ.get("APOLLON_SHIELD_PAINT")  # a painted face (tools/meshy/apollontex/shieldfit.py) in place of the flat one
+if shield_paint:
+    sp = bpy.data.images.load(shield_paint)
+    sp.scale(1024, 1024)
+    tex.pixels.foreach_set(np.array(sp.pixels[:], np.float32))
+else:
+    tex.pixels.foreach_set(shield_texture().astype(np.float32).ravel())
 tex.filepath_raw = dst[:-4] + "-bouclier.png"
 tex.file_format = "PNG"
 tex.save()
