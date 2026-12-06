@@ -536,6 +536,10 @@ export class Effects {
       // Foudre d'Odin (the user 06/12: « un effet plus spectaculaire à l'impact, cf. vidéo »): no line from Odin, a
       // gold bolt from the sky on the target and a red one in its wake, their rings of electricity on the ground.
       if (s.id === undefined && foudre && [...world.entities.values()].some((e) => e.type === 'odin' && e.x === s.x1 && e.y === s.y1)) {
+        // At the same time another from his lance up to the sky (the user 06/12, on run 2: « pour qu'on comprenne le
+        // rapport »).
+        const odin = [...world.entities.values()].find((e) => e.type === 'odin' && e.x === s.x1 && e.y === s.y1);
+        if (odin && seen(s.x1, s.y1)) this.skyBolt(this.hand(odin.id, 1, 0, 0, 0) ?? this.at(s.x1, s.y1, 2.8), ODIN_GOLD, 0.9, false);
         if (seen(s.x2, s.y2)) {
           const to = this.at(s.x2, s.y2, 0.05);
           this.skyBolt(to, ODIN_GOLD, 1.5);
@@ -1905,7 +1909,7 @@ export class Effects {
    * jagged trunk, white-hot in a wide halo of its colour, forks off its bends, flickering twice; where it lands, rings
    * of electricity opening on the ground, a flash, sparks thrown low. `look`: its colours; `size`: 1 for a soldier.
    */
-  private skyBolt(to: Vector3, look: { halo: number; body: number; ring: number }, size: number): void {
+  private skyBolt(to: Vector3, look: { halo: number; body: number; ring: number }, size: number, lands = true): void {
     const top = to.clone().add(new Vector3((Math.random() - 0.5) * 2.5, 10, (Math.random() - 0.5) * 2.5));
     const draw = (life: number) => {
       const n = 9;
@@ -1925,6 +1929,8 @@ export class Effects {
     };
     draw(0.14);
     this.later.push({ t: 0.1, fn: () => draw(0.22) });
+    // (From a lance to the sky: the same bolt, nothing on the ground.)
+    if (!lands) return this.flash(to, look.body, 1.4 * size);
     const ground = to.clone().setY(to.y + 0.06);
     this.groundFx.burst('ering', ground, 3.4 * size, look.ring, 0.6);
     this.later.push({ t: 0.12, fn: () => this.groundFx.burst('ering', ground, 4.6 * size, look.ring, 0.7, 0.6) });
