@@ -71,6 +71,8 @@ export function seeThrough(e: Entity): boolean {
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
 export const UNDERGROUND = new Map<number, number>();
+/** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
+export const CASTING = new Map<number, number>();
 /** A shot's colour by the shooter's camp: Humans' powder orange, Isdaris' cyan light, Z's green, the Gods' gold. */
 /**
  * What a Human weapon throws (the balancer, 2026-11-23: each its own look, the camp's orange running through them all).
@@ -848,8 +850,8 @@ export class Effects {
         this.spawn(this.tex.glow, 0xff5030, p.clone().setY(p.y + 0.9), new Vector3(), 0.4, 1.4, 3.6, 0.8, 0, true);
         break;
       }
-      case 'dissipation': // lights whirling over the zone, a little above the ground (godSpells)
-        this.swirls.push({ at: p.clone().setY(p.y + 0.45), R: BALANCE.abilities.dissipation.radius ?? 1, age: 0, life: 1.7 });
+      case 'dissipation': // lights whirling over the zone, a little above the ground (godSpells), as her sparks get there
+        this.later.push({ t: 0.3, fn: () => this.swirls.push({ at: p.clone().setY(p.y + 0.45), R: BALANCE.abilities.dissipation.radius ?? 1, age: 0, life: 1.7 }) });
         break;
       case 'lumiereardente': // sunlight falling on the zone (Effects.sunPatch, with the zone's reach)
         break;
@@ -1718,7 +1720,19 @@ export class Effects {
       // glints rising off it.
       // A Prêtresse's heal (the user 06/12: « plus discret et magique : grains lumineux, tournant autour de la tête
       // avec traînées »): nothing thrown; grains of light turning round the head of the one she mends (godSpells).
-      if (world?.casts.some((c) => c.kind === 'dissipation' && c.x === s.x2 && c.y === s.y2)) return; // its whirl says it
+      // Dissipation (the user 06/12, on run 2: « il faudrait que la prêtresse tende le bras et fasse partir des petites
+      // étincelles courtes en direction de l'unité pour lancer le sort »): her arm out (render/units.ts), a few
+      // short sparks from her hand to the target; its whirl says the rest.
+      if (world?.casts.some((c) => c.kind === 'dissipation' && c.x === s.x2 && c.y === s.y2)) {
+        const caster = [...world.entities.values()].find((e) => e.type === 'pretresse' && e.x === s.x1 && e.y === s.y1);
+        if (caster) CASTING.set(caster.id, 0.8);
+        for (let i = 0; i < 8; i++)
+          this.later.push({ t: 0.12 + i * 0.045, fn: () => {
+            const hand = (caster && this.hand(caster.id, 0.72, 0, 0.45, caster.radius / FP)) ?? from;
+            this.streaks.spawn(i % 2 ? 0xbfe0ff : 0xffffff, hand.clone().add(rnd(0.06)), to.clone().add(rnd(0.3)), 0.2, 0.04, 0.3, 0.045, 1);
+          } });
+        return;
+      }
       if (world) {
         const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
         const healer = at(s.x1, s.y1);
@@ -2859,6 +2873,7 @@ export class Effects {
     this.owls.step(dt);
     this.buds.step(dt);
     this.courroux = Math.max(0, this.courroux - dt);
+    for (const [id, left] of CASTING) left > dt ? CASTING.set(id, left - dt) : CASTING.delete(id);
     this.whiteHot = Math.max(0, this.whiteHot - dt * 1.1);
     hammerWhite.value += (Math.max(this.wasCharged.size ? 0.75 : 0, this.whiteHot) - hammerWhite.value) * Math.min(1, dt * 8);
     for (const [id, left] of this.inBud) {
