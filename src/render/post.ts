@@ -105,9 +105,9 @@ export class Post {
     // A darkened frame (the sanctuary): the eye drawn to the middle, the edges sunk in shadow.
     if (vignette > 0) {
       const v = new ShaderPass(VignetteShader);
-      // It mixes towards 1 - darkness: below 1 the edges go grey, not dark, so darkness stays 1 and the offset sets how far in.
-      v.uniforms.offset.value = 1.25 * Math.min(1, vignette);
-      v.uniforms.darkness.value = 1;
+      // It mixes towards 1 - darkness: past 1 the dark tones would go negative.
+      v.uniforms.offset.value = 1.25;
+      v.uniforms.darkness.value = Math.min(1, vignette);
       composer.addPass(v);
     }
     composer.addPass(new OutputPass());

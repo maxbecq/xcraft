@@ -212,7 +212,7 @@ if (embers) scene.add(embers.root);
 const sanctuary = biome.sanctuary ? new Sanctuary(map, fog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
 if (sanctuary) {
   scene.add(sanctuary.root);
-  scene.fog = new Fog(SANCTUARY_HAZE, 120, 220);
+  scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
 }
 if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map));
@@ -490,7 +490,7 @@ const viewH = () => Math.max(1, window.innerHeight);
 renderer.setSize(viewW(), viewH());
 const rain = painted ? new Rain() : null;
 if (rain) fxScene.add(rain.mesh);
-const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 0.6 : 0);
+const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 1 : 0);
 post.xray = GFX.xray;
 if (!GFX.ao && !params.has('ao')) post.noOcclusion(); // `?ao`: kept, to compare
 const resize = () => {

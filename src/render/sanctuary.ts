@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BoxGeometry, Group, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
+  AdditiveBlending, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
@@ -32,8 +32,8 @@ export class Sanctuary {
     const h = (x: number, z: number) => heightAt(map, x, z);
 
     const b = new Batch();
-    const stones = [0x8a8270, 0x7a7464, 0x948a74].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blocks() }));
-    const darkStone = new MeshStandardMaterial({ color: 0x5e584c, roughness: 0.95, map: blocks() });
+    const stones = [0x5e706a, 0x52635d, 0x667870].map((c) => new MeshStandardMaterial({ color: c, roughness: 0.95, map: blocks() }));
+    const darkStone = new MeshStandardMaterial({ color: 0x46564f, roughness: 0.95, map: blocks() });
     const bronze = new MeshStandardMaterial({ color: 0x3a3226, roughness: 0.55, metalness: 0.6 });
     const ember = new MeshBasicMaterial({ color: 0xff7a1a });
     const wood = new MeshStandardMaterial({ color: 0x2f2a1f, roughness: 1, flatShading: true });
@@ -85,6 +85,8 @@ export class Sanctuary {
     // --- the high ground nobody can reach (no ramp onto it): ruined temples, statues, giant stumps and their roots
     const patina = new MeshStandardMaterial({ color: 0x5d8574, roughness: 0.8, metalness: 0.2 });
     const seen = new Uint8Array(W * H);
+    /** The unreachable high ground, each piece with the room its temple or stump keeps round its middle. */
+    const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number }[] = [];
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
         if (seen[ty * W + tx] || level(tx, ty) !== 2 || ramp(tx, ty)) continue;
@@ -103,17 +105,100 @@ export class Sanctuary {
             stack.push([nx, ny]);
           }
         }
-        if (reached || tiles.length < 20) continue;
+        if (reached) continue;
         const xs = tiles.map((t) => t[0]);
         const ys = tiles.map((t) => t[1]);
         const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs) + 1, Math.min(...ys), Math.max(...ys) + 1];
         const [cx, cz] = [(x0 + x1) / 2, (y0 + y1) / 2];
         const half = Math.min(x1 - x0, y1 - y0) / 2;
+        wild.push({ tiles, cx, cz, keep: tiles.length < 20 ? 0 : half >= 4.5 ? half - 0.4 : 1.6 });
+        if (tiles.length < 20) continue;
         if (half >= 4.5) temple(cx, cz, half - 1.2, fires);
         else {
           stump(cx - 0.6, cz - 0.4, half);
           statue(cx + half * 0.4, cz + half * 0.45, 0.8);
         }
+      }
+    }
+
+    // --- the wild high ground: thick with boulders, trees, bushes and the tops of half-buried ruins, round its temple
+    const rockMat = new MeshStandardMaterial({ color: 0x4c554f, roughness: 1, flatShading: true });
+    const crowns = [0x2e4a2c, 0x38542e, 0x283f28].map((c) => new MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }));
+    const shrub = new MeshStandardMaterial({ color: 0x33492e, roughness: 1, flatShading: true });
+    const tree = (x: number, z: number, s: number) => {
+      const y = h(x, z);
+      b.add(new CylinderGeometry(0.09 * s, 0.17 * s, 1.5 * s, 6), wood, x, y + 0.75 * s, z, rand() * 6, (rand() - 0.5) * 0.2, (rand() - 0.5) * 0.2);
+      const crown = crowns[Math.floor(rand() * 3)];
+      for (let k = 0; k < 3; k++) {
+        const r = (0.55 + rand() * 0.4) * s;
+        b.add(new IcosahedronGeometry(r, 1), crown, x + (rand() - 0.5) * 0.7 * s, y + (1.45 + rand() * 0.6) * s, z + (rand() - 0.5) * 0.7 * s, rand() * 6, rand() * 6);
+      }
+    };
+    const boulder = (x: number, z: number, s: number) => {
+      const geo = new DodecahedronGeometry(s, 0);
+      geo.scale(1, 0.55 + rand() * 0.4, 0.8 + rand() * 0.4);
+      b.add(geo, rockMat, x, h(x, z) + s * 0.25, z, rand() * 6, rand() * 0.5, rand() * 0.5);
+    };
+    const bush = (x: number, z: number, s: number) => b.add(new IcosahedronGeometry(s, 0).scale(1, 0.6, 1), shrub, x, h(x, z) + s * 0.3, z, rand() * 6);
+    for (const piece of wild) {
+      for (const [x, y] of piece.tiles) {
+        const [px, pz] = [x + 0.2 + rand() * 0.6, y + 0.2 + rand() * 0.6];
+        if (Math.max(Math.abs(px - piece.cx), Math.abs(pz - piece.cz)) < piece.keep) continue;
+        const r = rand();
+        if (r < 0.16) tree(px, pz, 0.8 + rand() * 0.6);
+        else if (r < 0.42) boulder(px, pz, 0.3 + rand() * 0.45);
+        else if (r < 0.62) bush(px, pz, 0.25 + rand() * 0.25);
+        else if (r < 0.7) {
+          // The top of a ruin showing through: a leaning column drum, a corner of wall.
+          const tall = 0.5 + rand() * 0.8;
+          if (rand() < 0.5) b.add(new CylinderGeometry(0.22, 0.25, tall, 8), stones[Math.floor(rand() * 3)], px, h(px, pz) + tall * 0.35, pz, 0, (rand() - 0.5) * 0.5, (rand() - 0.5) * 0.5);
+          else b.add(new BoxGeometry(0.9, tall, 0.3), darkStone, px, h(px, pz) + tall * 0.35, pz, rand() * 3, (rand() - 0.5) * 0.2, 0);
+        }
+      }
+    }
+
+    // --- along the ways: at every wall's foot (where no body walks: map.ts CLIFF_FOOT), stones, bushes and ferns; at the
+    // map's edges trees and boulders; none near a base's headquarters
+    const nearBase = (x: number, y: number) => (map.sites ?? []).some((st) => Math.abs(st.hq[0] + 2 - x) < 9 && Math.abs(st.hq[1] + 2 - y) < 9);
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        if (chasm(x, y) || ramp(x, y) || nearBase(x, y)) continue;
+        const lv = level(x, y);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (level(x + dx, y + dy) <= lv || ramp(x + dx, y + dy) || rand() > 0.55) continue;
+          const along = (rand() - 0.5) * 0.8;
+          const [px, pz] = [x + 0.5 + dx * 0.3 + dy * along, y + 0.5 + dy * 0.3 + dx * along];
+          const r = rand();
+          if (r < 0.45) boulder(px, pz, 0.15 + rand() * 0.22);
+          else if (r < 0.8) bush(px, pz, 0.14 + rand() * 0.16);
+          else b.add(new BoxGeometry(0.4, 0.22, 0.3), stones[Math.floor(rand() * 3)], px, h(px, pz) + 0.1, pz, rand() * 6, 0.3, 0.2);
+        }
+        if ((x < 2 || y < 2 || x >= W - 2 || y >= H - 2) && rand() < 0.3) {
+          const [px, pz] = [x + rand(), y + rand()];
+          if (rand() < 0.4) tree(px, pz, 0.7 + rand() * 0.5);
+          else boulder(px, pz, 0.3 + rand() * 0.4);
+        }
+      }
+    }
+
+    // --- the ground by zones over the paving: earth, grass by the water, sand in the sunken court, rubble; the paving
+    // left bare round the bases and here and there
+    const zone = (hex: number, kind: number) => new MeshStandardMaterial({ map: zoneTexture(kind), color: hex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 - kind });
+    const [earth, grass, sand, rubble] = [zone(0x5a4c38, 0), zone(0x46603a, 1), zone(0x7a7058, 2), zone(0x6c6c64, 3)];
+    const near = (x: number, y: number, r: number, f: (x: number, y: number) => boolean) => {
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) if (f(x + dx, y + dy)) return true;
+      return false;
+    };
+    for (let y = 0; y < H; y += 2) {
+      for (let x = 0; x < W; x += 2) {
+        if (chasm(x, y) || ramp(x, y) || nearBase(x - 2, y - 2) && nearBase(x + 2, y + 2)) continue;
+        const n = fbm(x / W, y / H, 4, 5, 141);
+        const m = fbm(x / W, y / H, 3, 9, 143);
+        const wet = near(x, y, 3, chasm);
+        const mat = wet && m > 0.45 ? grass : level(x, y) === 0 && n > 0.55 ? sand : n < 0.4 ? earth : m > 0.62 ? rubble : n > 0.6 ? grass : null;
+        if (!mat) continue;
+        const s = 4.5 + rand() * 2.5;
+        b.add(new PlaneGeometry(s, s), mat, x + 1, h(x + 1, y + 1) + 0.012, y + 1, rand() * 6.28, -Math.PI / 2);
       }
     }
 
@@ -502,9 +587,9 @@ export class Sanctuary {
       sheet.userData.noPick = true;
       this.root.add(sheet);
     };
-    if (basins) veil(waterY + 0.35, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.22, 3);
-    veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.12, 7);
-    veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.1, 11);
+    if (basins) veil(waterY + 0.35, basins[0], basins[1], basins[2] + 1, basins[3] + 1, 0.26, 3);
+    veil(LEVEL_HEIGHT + 0.3, -6, -6, W + 6, H + 6, 0.2, 7);
+    veil(LEVEL_HEIGHT * 2 + 0.25, -6, -6, W + 6, H + 6, 0.16, 11);
 
     this.root.traverse((o) => {
       if (o instanceof Mesh) fogMaterial(o.material as Material, fog, map);
@@ -597,6 +682,27 @@ function flameTexture(): CanvasTexture {
 }
 
 /** A root along `pts`: thick at its start, tapering to a point, its section knotted. */
+/** A patch of ground for the zones: a ragged blotch, its grain by kind (0 earth, 1 grass, 2 sand, 3 rubble). */
+function zoneTexture(kind: number): CanvasTexture {
+  const [c, g] = canvas(128, 128);
+  const img = g.createImageData(128, 128);
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0; x < 128; x++) {
+      const d = Math.hypot(x - 64, y - 64) / 64;
+      const a = Math.max(0, Math.min(1, (fbm(x / 128, y / 128, 3, 3, 151 + kind) + 0.35 - d * d * 1.1) * 1.6)) * Math.max(0, 1 - d);
+      const grain = fbm(x / 128, y / 128, 2, kind === 1 ? 40 : kind === 3 ? 24 : 16, 157 + kind);
+      const v = kind === 3 ? (grain > 0.62 ? 255 : grain < 0.4 ? 120 : 190) : 170 + grain * 85;
+      const i = (y * 128 + x) * 4;
+      img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v;
+      img.data[i + 3] = a * (kind === 3 ? (grain > 0.5 ? 230 : 120) : 215);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 /** A round mosaic laid in the paving: rings of small tesserae, ochre, terracotta and old teal, worn and missing in places. */
 function mosaicTexture(): CanvasTexture {
   const [c, g] = canvas(256, 256);
@@ -702,4 +808,4 @@ function mistTexture(seed: number): CanvasTexture {
 }
 
 /** The sanctuary's air: a dim teal haze deepening with distance from the camera (render only). */
-export const SANCTUARY_HAZE = new Color(0x2c4a44);
+export const SANCTUARY_HAZE = new Color(0x163430);
