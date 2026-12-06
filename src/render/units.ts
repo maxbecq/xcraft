@@ -1,5 +1,5 @@
 import { GaiaGrass } from './grass';
-import { runeDialMaterial } from './rune-ring';
+import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
@@ -3214,7 +3214,7 @@ export class EntityRenderer {
     // Selected: the dial draws the ring's line, halo, ticks and crowns in one pass, in place of the two above (see sync).
     // A ring, not a square: a flat quad shows up in the ambient occlusion and ink passes as a pale rectangle.
     // It turns by its uniforms, so the mesh itself can follow the terrain too.
-    const outer = r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
+    const outer = this.runes ? Math.max(runeReach(r), r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3) : r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
     // A Dieux player's: the circle of runes of the building pose instead, in the same colour (rune-ring.ts).
     const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned((this.runes ? runeDialMaterial : dialMaterial)(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;

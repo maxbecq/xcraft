@@ -15,7 +15,7 @@ export const runeCells = (r: number) => Math.max(7, Math.round((2 * Math.PI * (r
 
 const FRAG = /* glsl */ `
 uniform vec3 uColor;
-uniform float uR, uOuter, uRot, uDial, uCore, uHalo, uCrown, uAge, uCells, uBand;
+uniform float uR, uOuter, uRot, uRot2, uDial, uCore, uHalo, uCrown, uAge, uCells, uBand;
 varying vec2 vUv;
 ${RUNE_GLSL}
 // A line at radius \`at\`, \`w\` tiles half-wide but never under most of a pixel \`px\`.
@@ -51,9 +51,23 @@ void main() {
   float on = clamp((uAge - 0.2 - 0.35 * id / uCells) / 0.12, 0.0, 1.0);
   float lit = on * (0.55 + 1.2 * exp(-max(0.0, uAge - 0.35 - 0.35 * id / uCells) * 3.0)) * (0.85 + 0.15 * sin(uAge * 2.0 + id * 1.7));
   k += 1.6 * uDial * rune * lit;
-#endif
-  // Over a selected one under the mouse: a faint line further out (the dial's crown).
+  // Over a selected one under the mouse: a second row of runes outside, dimmer, turning the other way (in place of the
+  // dial's crowns, the user, 06/12), clear of the outer ring and of its own faint ring as the first row is.
+  if (uCrown > 0.0) {
+    float h2 = 0.7 * h;
+    float c0 = rOut + gap;
+    float c1 = c0 + h2 + gap;
+    float n2 = max(7.0, floor(6.28318 * (c0 + 0.5 * h2) / h2 + 0.5));
+    float u2 = (a + uRot2) / 6.28318 * n2;
+    float id2 = mod(floor(u2), n2) + 31.0;
+    vec2 g2 = vec2((fract(u2) - 0.5) * 6.28318 * (c0 + 0.5 * h2) / n2, d - c0) / h2;
+    float w2 = max(0.06, 0.6 * px / h2);
+    float rune2 = (1.0 - smoothstep(w2 - 0.5 * px / h2, w2 + 0.5 * px / h2, runeGlyph(g2, id2))) * step(abs(g2.x), 0.45) * step(0.0, g2.y) * step(g2.y, 1.0) * smoothstep(4.0 * px, 7.0 * px, h2);
+    k += uCrown * (0.55 * rune2 + 0.3 * line(d, c1, 0.012, px));
+  }
+#else
   k += uCrown * 0.5 * line(d, rOut + 0.14, 0.012, px);
+#endif
   if (k < 0.004) discard;
   gl_FragColor = vec4(mix(uColor, vec3(1.0), 0.3 * front), k);
   #include <tonemapping_fragment>
@@ -67,6 +81,8 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
+/** How far out the rune ring's mesh must reach round a ring of radius r (tiles): its second row and ring, at most. */
+export const runeReach = (r: number) => r + 0.03 + 1.7 * runeBand(r) + 0.16 + 0.12 + 0.3;
 /** The rune ring round a ring of radius r, in its role's colour, for the dial's mesh (planar UVs over ±outer). */
 export function runeDialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
   const u = (value: unknown) => ({ value });
