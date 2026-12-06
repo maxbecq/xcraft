@@ -1,11 +1,11 @@
 /** Players' commands into orders: what World.step applies first each tick. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
-import { onMap } from './abilities';
+import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { onMap, recharge } from './abilities';
 import { healable, hits } from './combat';
 import { commandOk } from './validate';
 import { FP, dist, idiv, isqrt, ticks, tileOf, toFp } from './fixed';
-import { type Order, cdOf, flies, repairs, type Entity, type Command, type World } from './world';
+import { type Order, cdOf, flies, jolted, repairs, type Entity, type Command, type World } from './world';
 
 /** The supply building of each faction, for the "not enough supply" message. */
 const SUPPLY_NAMES: Record<Faction, string> = { humains: 'greniers', isdaris: 'réserves psy', z: 'pods', dieux: "branches d'Yggdrasill" };
@@ -92,7 +92,10 @@ export function apply(this: World, c: Command): void {
   // The same check as for the other side's orders and a replay's (sim/validate.ts): none accepts what another drops.
   if (!commandOk(c, true, true)) return;
   const mine = this.owned(c);
-  const units = mine.filter((e) => e.def.kind === 'unit' && e.held === 0 && !e.inside);
+  // Held by an Impulsion magnétique alone, it takes an order to go or fight for later (équilibreur 05/12); nothing that
+  // acts at once (unload, evolve, cast).
+  const later = c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'hold' || c.kind === 'build';
+  const units = mine.filter((e) => e.def.kind === 'unit' && (e.held === 0 || (later && jolted(e, this.tick))) && !e.inside);
   const buildings = mine.filter((e) => e.def.kind === 'building' && e.buildLeft === 0);
   if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'build' || c.kind === 'hold') {
     for (const e of units) e.stand = c.kind === 'hold';
@@ -176,7 +179,9 @@ export function apply(this: World, c: Command): void {
         // Those that cannot hit it (a flyer, for melee) attack-move to where it is.
         for (const e of fighters) {
           if (e === t) continue; // no unit strikes itself
-          if (reaches(this.weapon(e)!, t.def.kind === 'unit' && flies(t))) this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
+          // An unarmed unit's reach (Prêtresse, Scarabée, équilibreur 05/12): with the army to where it is, healing on the way.
+          const a = this.fightsWith(e);
+          if (a && reaches(a, t.def.kind === 'unit' && flies(t))) this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
           else this.setOrder(e, { kind: 'attackMove', x: t.x, y: t.y, target: 0 });
         }
       } else {
@@ -384,12 +389,24 @@ export function apply(this: World, c: Command): void {
         return;
       }
       // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
-      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation') {
-        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : 'reanimation';
+      // The Belluaire's Attraper une proie too (équilibreur 05/12); Isis's Résurrection on the same switch as the Réanimation.
+      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autofilet' || c.name === 'autoresurrection') {
+        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : c.name === 'autoresurrection' ? 'resurrection' : 'reanimation';
+        const flag = c.name === 'autopeauderoc' ? 'autoSkin' : c.name === 'autofilet' ? 'autoNet' : 'autoRaise';
         const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes(spell));
         // All on if any is off, else all off (the button shows one state for the group).
-        const on = c.name === 'autopeauderoc' ? able.some((e) => !e.autoSkin) : able.some((e) => !e.autoRaise);
-        for (const e of able) if (c.name === 'autopeauderoc') e.autoSkin = on; else e.autoRaise = on;
+        const on = able.some((e) => !e[flag]);
+        for (const e of able) e[flag] = on;
+        // The Soigneur (équilibreur 05/12): one of its two spells on its own at most; Peau de roc on, its Soin off.
+        if (on && c.name === 'autopeauderoc') for (const e of able) if (abilitiesOf(e.def as UnitDef).includes('autosoin')) this.cast(e, 'autosoin', false);
+        return;
+      }
+      // The Soin on its own, on or off for the whole group as one button (each switched by itself, a mixed group was
+      // left mixed); on, the Peau de roc goes back to being cast by hand (équilibreur 05/12: not both on their own).
+      if (c.name === 'autosoin') {
+        const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes('autosoin'));
+        const on = able.some((e) => e.autoOff);
+        for (const e of able) this.cast(e, 'autosoin', on);
         return;
       }
       // Replays recorded before the Walkyrie had her own Camouflage: hers under the old name.
@@ -420,7 +437,7 @@ export function apply(this: World, c: Command): void {
         // Couloir temporel: aimed at an Espion named by the command (`target`, the one clicked, its model too), cast from
         // where it is; none of ours alive, or the caster itself: nothing spent, no neighbour taken instead (Codex 29/11).
         const aimed = c.name === 'couloir' ? this.entities.get(c.target ?? -1) : undefined;
-        if (c.name === 'couloir' && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Espions.');
+        if (c.name === 'couloir' && (!aimed || !casters.some((o) => this.couloirEnd(o, aimed.id)))) return void this.say(c.player, 'Visez un autre de vos Observateurs.');
         const point = aimed ? [aimed.x, aimed.y] : c.x !== undefined && c.y !== undefined ? [c.x, c.y] : undefined;
         if (!point || !casters.length) return;
         const [x, y] = onMap(this.map, point[0], point[1]);
@@ -458,6 +475,7 @@ export function apply(this: World, c: Command): void {
         if (near.length > free) this.say(c.player, `${b.def.name} : plein.`);
         return;
       }
+      if (b && c.name === 'lierportail') return void (c.x !== undefined && c.y !== undefined && this.linkPortal(b, c.x, c.y));
       if (b && c.name === 'bouclierplasma') {
         // Équilibreur 24/11: on the building clicked (the Obélisque itself if none), Isdaris, finished, in the zone.
         const ab = ABILITIES.bouclierplasma;
@@ -465,7 +483,7 @@ export function apply(this: World, c: Command): void {
         if (!at || at.buildLeft > 0 || (at.def as BuildingDef).faction !== 'isdaris') return void this.say(c.player, 'Visez un bâtiment isdaris achevé.');
         if (!this.powered(c.player, at.x, at.y)) return void this.say(c.player, 'Hors de la zone de construction.');
         at.phased = ticks(ab.duration);
-        b.plasmaCd = ticks(ab.cooldown);
+        b.plasmaCd = recharge('bouclierplasma', ab);
         this.casts.push({ kind: c.name, x: at.x, y: at.y });
         return;
       }
@@ -528,8 +546,9 @@ export function apply(this: World, c: Command): void {
       }
       this.casts.push({ kind: kind === 'canonorbital' ? 'canonorbitalvise' : kind, x: ax, y: ay });
       this.players[c.player].energy -= ab.energy!;
-      if (b.type === 'trone') b.spellCd[kind] = this.tick + ticks(ab.cooldown);
-      else b.abilityCd = ticks(ab.cooldown);
+      if (b.type === 'trone') b.spellCd[kind] = this.tick + recharge(kind, ab);
+      // Rappel (équilibreur 05/12): 25 s less of rest for each level of Cercle d'énergie, counted from the end of its channel.
+      else b.abilityCd = recharge(kind, kind === 'rappel' ? { ...ab, cooldown: ab.cooldown - RAPPEL.cercleCooldown * this.level(c.player, 'cercle') } : ab);
       return;
     }
   }
@@ -541,7 +560,7 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
   const movers: Entity[] = [];
   for (const e of units) {
     const worker = (e.def as UnitDef).worker;
-    if (t && this.hostile(t.owner, e.owner) && this.weapon(e) && reaches(this.weapon(e)!, t.def.kind === 'unit' && flies(t))) {
+    if (t && this.hostile(t.owner, e.owner) && this.fightsWith(e) && reaches(this.fightsWith(e)!, t.def.kind === 'unit' && flies(t))) {
       this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
     } else if (!worker && t && t.owner === e.owner && (e.def as UnitDef).heal && healable(t) && t.hp < t.maxHp) {
       this.setOrder(e, { kind: 'heal', target: t.id });
@@ -555,7 +574,7 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
     } else if (t && t !== e && t.owner === e.owner && t.type === 'espion' && this.tunnelOf(t)) {
       // Couloir temporel (équilibreur 24/11): up to the Espion, then out by the other one.
       this.setOrder(e, { kind: 'enter', target: t.id });
-    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drake') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
+    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drakegeant') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
       // Into a transport, a worker too (équilibreur 23-24/11).
       this.setOrder(e, { kind: 'enter', target: t.id });
     } else if (worker && t && t.owner === e.owner && (t.def as BuildingDef).energyRate && this.room(t) && t.buildLeft === 0 && this.boards(e, t)) {
@@ -586,7 +605,9 @@ export function target(this: World, c: { player: number; target?: number }): Ent
 export function moveGroup(this: World, units: Entity[], x: number, y: number): void {
   if (units.length === 0) return;
   // A compact group sent outside itself keeps its formation; else it gathers into a block round the point.
-  const [ox, oy] = this.formation(units, [x, y]);
+  // Sent onto a linked Portail (équilibreur 05/12): all onto it, every one through, no formation round the point.
+  const onto = this.players[units[0].owner]?.faction === 'isdaris' && this.linkedPortalAt(units[0].owner, x, y);
+  const [ox, oy] = onto ? [units.map(() => 0), units.map(() => 0)] : this.formation(units, [x, y]);
   for (const [i, e] of units.entries()) this.setOrder(e, { kind: 'move', x: x + ox[i], y: y + oy[i], arrive: FP / 4 });
 }
 
@@ -675,6 +696,8 @@ export function setOrder(this: World, e: Entity, order: Order | null): void {
   while (order && STILL.has(order.kind) && this.busy(e)) order = e.next.shift() ?? null;
   const old = e.order;
   if (old?.kind === 'gather') this.release(e, old.target);
+  // Linked Portails (équilibreur 05/12): an Isdaris unit takes the shortcut by itself when it is shorter.
+  if (order?.kind === 'move' && order.via === undefined) this.routeByPortal(e, order);
   e.order = order;
   // From one walk to the next, the way it had is kept until goTo plans the new one (it may have to wait its turn, and
   // stood still meanwhile: a group ordered again and again never got going).

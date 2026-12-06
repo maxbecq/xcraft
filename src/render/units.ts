@@ -10,7 +10,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows } from './grow';
@@ -21,7 +21,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
-import { findRig, stepRig, type Rig } from './godrig';
+import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
@@ -31,7 +31,7 @@ import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, pla
 import { lobLaunch, seeThrough } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, forgeFx, thrusterFx, wellFx, rallyFlag, animateRally } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
 // Kept for main.ts, which imports them from here.
 
@@ -650,7 +650,7 @@ export class EntityRenderer {
   onHammer?: (at: Vector3) => void;
   /** A god dying (render/effects.ts godFall): where its chest is, and how tall it stands. */
   onGodFall?: (chest: Vector3, height: number) => void;
-  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight }[] = [];
+  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
@@ -1326,7 +1326,8 @@ export class EntityRenderer {
             this.dying.push({ v, age: 0, side: 0, mist });
             continue;
           }
-          toCorpse(v.model);
+          // The Golem's stones keep their turquoise as they fall (its light goes out: render/godrig.ts crumble).
+          if (!v.rig?.stones?.length) toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
@@ -1416,6 +1417,10 @@ export class EntityRenderer {
         d.v.mixer.update(dt);
         const e = Math.min(1, d.age / DIE_S);
         d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.3 * e);
+        d.v.model.position.y = -sink;
+      } else if (d.v.rig?.stones?.length) {
+        // The Golem's stones tumble down into a heap (render/godrig.ts crumble).
+        crumble(d.v.rig, dt, (d.crumble ??= {}));
         d.v.model.position.y = -sink;
       } else {
         // The others give way: they slump, flatten and tilt in a fifth of a second.
@@ -2274,7 +2279,7 @@ export class EntityRenderer {
     const fighting = !!a && !moving && e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
     const fired = fighting && a ? e.cooldown / ticks(a.cooldown) : 0;
     if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired);
-    const melee = !!a && a.range < 1;
+    const melee = !!a && isMelee(a);
     // A turret turns to its foe while it fights, and back to the front after.
     const turret: Object3D | null = (v.model.userData.turret ??= v.model.getObjectByName('zturret') ?? null);
     if (turret) {
@@ -3158,7 +3163,7 @@ export class EntityRenderer {
     }
     // Units are drawn larger than their collision size, as in classic RTS, to stay readable.
     // A unit drawn with a building's model (Caserne volante in flight) keeps the building's size.
-    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.setScalar(UNIT_SCALE);
+    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.multiplyScalar(UNIT_SCALE); // on top of its LOOK_SCALE, not in its place
     if (isGod(e.def)) body.scale.multiplyScalar(GOD_SIZE);
     if ((e.def as UnitDef).cloaked) ghost(body);
     // Static unit models are marked for the ink pass (see Post), like the skinned characters.
@@ -3312,6 +3317,7 @@ export class EntityRenderer {
     fx ??= armillaries(body, e.id) ?? floaters(body, e.id) ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'armement') fx = forgeFx(body, e);
+    if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
     if (e.type === 'droneprotecteur') {
       // Hovering, it cast its plates and body as hard dark squares on the ground (0.9.182): a soft disc under it instead.
@@ -3324,6 +3330,8 @@ export class EntityRenderer {
       fx = reserve;
     }
     if (body.getObjectByName('float_robot')) fx = assemblerFx(body, e); // the Psycho-assembleur's tube at work
+    if (e.type === 'primordial') fx = primordialFx(body, e) ?? fx; // its fountain's magic water (render only)
+    if (e.type === 'fontaine') fx = fontaineFx(body, e) ?? fx; // its pool, stream and papyrus alive (render only)
     const insect = insectLegs(body);
     // Measured before the view is placed or turned; the first move is a jump from the origin, not a step.
     const wheels: { o: Object3D; r: number }[] = [];
@@ -3863,6 +3871,10 @@ const STRIKES: Record<string, Strike> = {
   // then whipped forward over the last part of the wind-up (`release`), the arm reaching at the foe as the spear
   // leaves (throwSpear hides the one in her fist); the spear in it kept level, point first (`aim`, its haft's pitch).
   walkyrie: { arms: [1], up: -3.3, down: -1.25, lean: 0.35, twist: 0.6, release: 0.4, aim: -0.8 },
+  // The Golem fires its gold cannon (golem-D3-taillees.png): the arm holding it raised to lob, then thrown back by
+  // the recoil, the chest rocking back. Its boulder leaves 0.6 s before the sim's shot (render/effects.ts AHEAD):
+  // the blow run that far ahead (lag), from the muzzle (tip, the model's).
+  golem: { arms: [0], up: -0.85, down: 0.45, lean: -0.25, twist: 0.3, tip: [0.5, 1.05, 0.51], lag: -1.33 },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },

@@ -1,12 +1,14 @@
 /**
  * A building ordered: shown at once where it will rise, before its worker gets there (remark 91, touch screens). The
  * outline of its footprint, white, spreads out and fades, three waves one after the other; then it stays there, still
- * and faint, until the site starts, or the order is cancelled or dropped (the user's choice of 2026-11-23).
+ * and faint, until the site starts, or the order is cancelled or dropped (the user's choice of 2026-11-23). A Dieux
+ * building gets a circle of runes and a column of light instead (backlog 194, pose-runes.ts).
  */
 import { AdditiveBlending, Mesh, MeshBasicMaterial, type Scene, Shape, ShapeGeometry } from 'three';
 import { type BuildingDef, DEFS } from '../data';
 import { type GameMap, heightAt } from '../map';
 import type { World } from '../sim/world';
+import { RUNES_RISE_S, RuneCircle } from './pose-runes';
 
 /** A square frame one unit wide, its border this share of the side. */
 const FRAME = (() => {
@@ -25,8 +27,12 @@ const STAY_OPACITY = 0.35;
 const FADE_MS = 250;
 const ORDER_GRACE_MS = 3000;
 
+/** The Dieux circle's light once settled, above the frame's: a thin rune circle reads fainter than a square line. */
+const RUNES_STAY = 0.5;
+
 interface Site {
   mesh: Mesh;
+  runes?: RuneCircle;
   t0: number;
   type: string;
   tx: number;
@@ -62,6 +68,17 @@ export class PoseConfirm {
     const cz = ty + size / 2;
     const y = heightAt(this.map, cx, cz) + 0.2;
     const now = performance.now();
+    if ((DEFS[type] as BuildingDef).faction === 'dieux') {
+      const runes = new RuneCircle(size, RUNES_STAY);
+      runes.disc.position.set(cx, y, cz);
+      this.scene.add(runes.disc);
+      if (runes.column) {
+        runes.column.position.set(cx, y - 0.1, cz);
+        this.scene.add(runes.column);
+      }
+      this.sites.push({ mesh: runes.disc, runes, t0: now, type, tx, ty, worker, seen: false, gone: -1 });
+      return;
+    }
     for (let i = 0; i < WAVES; i++) {
       const mesh = frame(cx, y, cz, size);
       this.scene.add(mesh);
@@ -95,8 +112,14 @@ export class PoseConfirm {
       if (s.gone < 0 && (started(world, s) || (s.seen ? !on : t > ORDER_GRACE_MS))) s.gone = now;
       const out = s.gone < 0 ? 1 : 1 - (now - s.gone) / FADE_MS;
       if (out <= 0) {
-        this.drop(s.mesh);
+        if (s.runes) s.runes.dispose();
+        else this.drop(s.mesh);
         this.sites.splice(i, 1);
+        continue;
+      }
+      if (s.runes) {
+        s.runes.step(t / 1000, out);
+        if (t > RUNES_RISE_S * 1000) s.runes.dropColumn();
         continue;
       }
       // Comes in as the first wave leaves the footprint behind.

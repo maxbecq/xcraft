@@ -43,9 +43,7 @@ export function place(h: Hud, ground: Vector3 | null, shift: boolean): void {
     if (!shift) {
       h.placing = null;
       h.buildMenu = false;
-      // Off to build: out of the selection, so a stray tap or click no longer pulls it off the site (Shift keeps it
-      // selected to queue more).
-      if (worker.def.kind === 'unit') h.input.selected.delete(worker.id);
+      // Équilibreur 05/12: the builder stays selected after its order (it left the selection before).
     }
   }
 }

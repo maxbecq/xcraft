@@ -21,6 +21,7 @@ import { EntityRenderer, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
+import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
 import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
@@ -436,6 +437,7 @@ units.onHammer = (at) => effects.thorImpact(at);
 units.onGodFall = (chest, h) => effects.godFall(chest, h);
 effects.density = GFX.particles;
 hammerLite.value = GFX.lite;
+poseLite.value = GFX.lite;
 effects.eye = rig.camera;
 setFxLite(GFX.particles < 1);
 const overlay = new Overlay(map);
@@ -1089,7 +1091,7 @@ function start(): void {
     return n;
   };
   // Dev: xcraft.frame(dt) advances one frame by hand (handy when the browser throttles animation frames).
-  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud });
   // Two frames on (the first compiles the shaders), the picture is ready: the loading screen fades away.
   rec.loaded('ready');
   requestAnimationFrame(() => requestAnimationFrame(() => {

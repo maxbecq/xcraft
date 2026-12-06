@@ -1,11 +1,25 @@
 /** Abilities: casts, aimed casts, Rappel, walls, take-off, transmutations, and the zones they leave. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
+import { ABILITIES, type AbilityDef, abilitiesOf, type BuildingDef, DEFS, type Mana, WEAPONS, WEAPON_ABILITIES, RAPPEL, spell, KIT, STIM_HP, type UnitDef } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { standsOn } from './movement';
 import { startSite } from './setup';
-import { flies, soars, type Entity, type World } from './world';
-import { healable } from './combat';
+import { flies, jolted, soars, type Entity, type Order, type World } from './world';
+import { clsOf, netted } from './combat';
+
+/**
+ * An ability's cooldown, in ticks. One that costs no energy (neither the caster's nor the player's) starts it only once
+ * its effect is over (équilibreur 05/12, every side): its duration first. Not the Forme de statue (a switch, its effect
+ * lasting until switched back) nor the Mine alchimique (its duration is the fuse of what it drops), nor an ultimate: the
+ * Temple primordial already waits for its end, and its caster's own spells must not.
+ */
+export function recharge(name: string, ab: AbilityDef): number {
+  const free = !ab.ultimate && ab.mana === undefined && !ab.energy && name !== 'statue' && name !== 'minealchimique';
+  return ticks(ab.cooldown) + (free && ab.duration > 0 ? ticks(ab.duration) : 0);
+}
+
+/** What the Allosaure's Festin may devour (équilibreur 05/12): a light infantry unit (I) of 1 supply, on the ground. */
+export const edible = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !flies(t) && t.invuln === 0 && t.phased === 0 && clsOf(t) === 'BL' && (t.def as UnitDef).supply === 1;
 
 /** Rappel: holds the army units around (x, y) for the channel; false if there are none. */
 /** What a map forbids this player (MapFile.seats forbid): an ability does not make it either. */
@@ -72,14 +86,15 @@ const FORMS: Record<string, string> = { formefeu: 'elementaire', formeeau: 'elem
 
 /** Uses the unit's active ability if it is ready. */
 /** Uses an ability on the spot (by default the unit's first one); aimed ones go through castAt. */
-export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability): void {
+export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability, on?: boolean): void {
   const def = e.def as UnitDef;
   const ab = name && spell(name, e.lvl);
   // Gone since the order (a caster merged into a Golem by another's Fusion earlier in the same command): no cast.
   if (this.entities.get(e.id) !== e) return;
   if (name === 'autosoin') {
-    // Off: the healing under way stops too, else it goes on paying mana for a patient picked before.
-    e.autoOff = !e.autoOff;
+    // Off: the healing under way stops too, else it goes on paying mana for a patient picked before. `on` given: set.
+    e.autoOff = on === undefined ? !e.autoOff : !on;
+    if (!e.autoOff) e.autoSkin = false;
     if (e.autoOff && e.order?.kind === 'heal') this.setOrder(e, null);
     return;
   }
@@ -136,13 +151,23 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
       t.warPct = Math.max(t.war > 0 ? t.warPct : 0, ab.damage!);
       t.war = ticks(ab.duration);
     }
-  } else if (name === 'soinsdivins') {
-    const hurt = around(ab.radius!, (t) => t.owner === e.owner && healable(t) && t.hp < t.maxHp);
-    if (!hurt.length) return;
-    for (const t of hurt) {
-      t.hp = Math.min(t.maxHp, t.hp + ab.damage!);
-      this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
-    }
+  } else if (name === 'retourasgaard') {
+    // Équilibreur 05/12: still 2 s, then by the Porte d'Asgaard (World.homings), its energy spent there.
+    if (!this.porte(e.owner)) return void this.say(e.owner, 'Aucune Porte d\u2019Asgaard.');
+    if (this.homings.some((h) => h.id === e.id)) return;
+    this.setOrder(e, null);
+    e.held = Math.max(e.held, ticks(ab.duration) + 1);
+    this.homings.push({ id: e.id, at: this.tick + ticks(ab.duration) });
+    // No cooldown, and Thor's Courroux keeps its own (Fable 06/12).
+    return void this.casts.push({ kind: name, x: e.x, y: e.y });
+  } else if (name === 'mutationdrake') {
+    // Équilibreur 05/12: 40 s in its cocoon (still, as a Z socle evolving), then a Drake géant (World.step: mutated).
+    if (e.evolving) return;
+    if (banned(this, e.owner, 'drakegeant')) return void this.say(e.owner, 'Interdit sur cette carte.');
+    if (!this.pay(e.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
+    this.setOrder(e, null);
+    e.evolving = ticks(ab.duration);
+    e.held = Math.max(e.held, e.evolving);
   } else if (name === 'voile') {
     for (const t of around(ab.radius!, (t) => t.owner === e.owner)) t.camo = Math.max(t.camo, ticks(ab.duration));
   } else if (name === 'rayonmort') {
@@ -207,17 +232,19 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
     if (e.fuse === 0) e.fuse = ticks(BALANCE.rules.upgrades.explosionDelay);
     return;
   } else if (name === 'statue') {
-    // To stone, or back (each way once its cooldown is over).
-    e.statue = e.statue > 0 ? 0 : ticks(ab.duration);
-    e.speed = this.baseSpeed(e);
+    // To stone; back to flesh at will, and only then its cooldown runs (équilibreur 05/12).
+    if (e.statue > 0) this.unstone(e);
+    else {
+      e.statue = ticks(ab.duration);
+      e.speed = this.baseSpeed(e);
+    }
+    this.casts.push({ kind: name, x: e.x, y: e.y });
+    return;
   } else if (name === 'nuee') {
     e.swarm = ticks(ab.duration);
   } else if (name === 'resurrection') {
-    // The side's own fallen of the last `duration` seconds round her, nearest first, back at full health.
-    const fallen = this.corpses
-      .filter((c) => c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, e.x, e.y) <= toFp(ab.radius!) && !(DEFS[c.type] as UnitDef).unique && !banned(this, e.owner, c.type))
-      .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.tick - b.tick)
-      .slice(0, ab.max);
+    // The side's own fallen soldier of the last `duration` seconds round her, nearest first, back at full health.
+    const fallen = this.raisable(e).slice(0, ab.max);
     if (!fallen.length) return;
     for (const c of fallen) {
       this.corpses.splice(this.corpses.indexOf(c), 1);
@@ -231,8 +258,70 @@ export function cast(this: World, e: Entity, name = (e.def as UnitDef).ability):
     e.boost = ticks(ab.duration);
     e.speed = speedPerTick(def.speed * (def.ability === 'charge' ? 2 : 1.5));
   }
-  if (!this.spendMana(e, name!)) e.abilityCd = ticks(ab.cooldown);
+  if (!this.spendMana(e, name!)) e.abilityCd = recharge(name!, ab);
   this.casts.push({ kind: name!, x: e.x, y: e.y });
+}
+
+/** Isis's Résurrection (équilibreur 05/12): her side's fallen infantry, light or heavy, of the last `duration` seconds
+ * within her radius, nearest first; never a god. */
+export function raisable(this: World, e: Entity): World['corpses'] {
+  const ab = spell('resurrection', e.lvl);
+  return this.corpses
+    .filter((c) => {
+      const d = DEFS[c.type] as UnitDef;
+      return c.owner === e.owner && this.tick - c.tick < ticks(ab.duration) && dist(c.x, c.y, e.x, e.y) <= toFp(ab.radius!) && !d.unique && (d.cls === 'BL' || d.cls === 'BA') && !banned(this, e.owner, c.type);
+    })
+    .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.tick - b.tick);
+}
+
+/** A Sphinx back to flesh, by hand or at its time's end: its cooldown starts then (équilibreur 05/12). */
+export function unstone(this: World, e: Entity): void {
+  e.statue = 0;
+  e.speed = this.baseSpeed(e);
+  e.abilityCd = ticks(ABILITIES.statue.cooldown);
+}
+
+/** The player's finished Porte d'Asgaard (one at most, équilibreur 05/12). */
+export function porte(this: World, owner: number): Entity | undefined {
+  for (const b of this.entities.values()) if (b.owner === owner && b.type === 'asgaard' && b.buildLeft === 0 && b.hp > 0) return b;
+  return undefined;
+}
+
+/** Retour à Asgaard's 2 s over: the god by its Porte, its energy at 0; the Porte fallen meanwhile, it stays. */
+export function homeward(this: World): void {
+  for (const h of this.homings) {
+    if (h.at > this.tick) continue;
+    h.at = -1;
+    const e = this.entities.get(h.id);
+    if (!e || e.hp <= 0) continue;
+    const b = this.porte(e.owner);
+    if (!b) {
+      this.say(e.owner, 'Retour à Asgaard : plus de Porte.');
+      continue;
+    }
+    if (e.inside) this.leave(e);
+    this.place(e, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2);
+    e.mana = 0;
+  }
+  this.homings = this.homings.filter((h) => h.at >= 0);
+}
+
+/** A Jeune Drake out of its cocoon: a Drake géant, its share of health kept (équilibreur 05/12). */
+export function mutated(this: World, e: Entity): void {
+  this.transmute(e, 'drakegeant');
+  this.say(e.owner, 'Mutation terminée : Drake géant.', 'done');
+}
+
+/** Tempête de Zeus (équilibreur 05/12): 7 s after the cast, half the full health (shields first) of every unit and god
+ * under it, allies too, three quarters of the buildings', armour or not. */
+export function zeusStrike(this: World, z: World['zeus'][number]): void {
+  for (const t of [...this.entities.values()]) {
+    if (t.def.kind === 'resource' || t.hp <= 0 || t.inside) continue;
+    const building = t.def.kind === 'building';
+    if (dist(t.x, t.y, z.x, z.y) > z.r + (building ? ((t.def as BuildingDef).size * FP) / 2 : 0)) continue;
+    this.hurt(t, Math.max(1, idiv((t.maxHp + t.maxShield) * (building ? z.building : z.damage), 100)), z.owner, true);
+    this.shots.push({ x1: z.x, y1: z.y - 8 * FP, x2: t.x, y2: t.y, kind: 'ranged' });
+  }
 }
 
 /** An aimed ability, the caster in range of (x, y). False when there is nothing there to use it on. */
@@ -249,6 +338,17 @@ export function onMap(map: { width: number; height: number }, x: number, y: numb
 export function couloirEnd(this: World, e: Entity, id: number | undefined): Entity | undefined {
   const o = id === undefined ? undefined : this.entities.get(id);
   return o && o !== e && o.type === 'espion' && o.owner === e.owner && o.hp > 0 && !o.inside ? o : undefined;
+}
+
+/**
+ * Couloir temporel (équilibreur 05/12): can a walker come out by this Observateur? Over ground it can stand on, or within
+ * 3 tiles of some (place then sets it down there); further over a chasm or water, no.
+ */
+export function landing(this: World, o: Entity): boolean {
+  const [tx, ty] = [tileOf(o.x), tileOf(o.y)];
+  if (this.grid.stands(tx, ty)) return true;
+  const [nx, ny] = this.grid.nearestOpen(tx, ty);
+  return this.grid.stands(nx, ny) && Math.max(Math.abs(nx - tx), Math.abs(ny - ty)) <= BALANCE.rules.couloirReach;
 }
 
 export function castAt(this: World, e: Entity, name: string, x: number, y: number, target?: number): boolean {
@@ -284,8 +384,12 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // An invulnerable beacon: sight of the zone for 50 s.
     this.scans.push({ owner: e.owner, x, y, left: ticks(ab.duration), radius: ab.radius });
   } else if (name === 'impulsion') {
-    // Every unit of the zone but the Espion, flyers too (Z.doc).
-    for (const t of near((t) => t !== e)) t.held = Math.max(t.held, ticks(ab.duration));
+    // Every unit of the zone but the Espion, flyers too (Z.doc). Its order kept, and any given meanwhile, carried out
+    // once free (équilibreur 05/12); unless held by something else too.
+    for (const t of near((t) => t !== e)) {
+      if (t.held === 0 || jolted(t, this.tick)) t.jolt = Math.max(t.jolt, this.tick + ticks(ab.duration));
+      t.held = Math.max(t.held, ticks(ab.duration));
+    }
   } else if (name === 'atterrissage') {
     // Taken for a while (Soumission, Canon IEM): it may not settle and train for its holder.
     if (e.charm || e.seizedLeft) {
@@ -301,7 +405,14 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     this.transmute(e, 'casernevolante', tx, ty);
     return true;
   }
-  if (name === 'chocmental') {
+  if (name === 'filet') {
+    // Attraper une proie (équilibreur 05/12): the enemy under the spot, if it may be netted, held fast 5 s.
+    const t = [...this.entities.values()].filter((t) => this.hostile(t.owner, e.owner) && netted(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    if (!t) return false;
+    this.setOrder(t, null);
+    t.held = ticks(ab.duration);
+    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
+  } else if (name === 'chocmental') {
     const t = near((t) => this.hostile(t.owner, e.owner))[0];
     if (!t) return false;
     t.held = Math.max(t.held, ticks(ab.duration));
@@ -351,7 +462,9 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // (couloirEnd), checked again here: dead since the order, nothing is spent and no tunnel is touched (Codex 29/11).
     const other = this.couloirEnd(e, target);
     if (!other) return false;
-    this.tunnels = this.tunnels.filter((t) => t.a !== e.id && t.b !== e.id && t.a !== other.id && t.b !== other.id);
+    // Équilibreur 05/12: several Observateurs may open one to the same one, none closing another; a caster's new
+    // corridor replaces only its own last one.
+    this.tunnels = this.tunnels.filter((t) => t.a !== e.id);
     this.tunnels.push({ owner: e.owner, a: e.id, b: other.id, left: ticks(ab.duration), crossed: 0, supply: 0 });
   } else if (name === 'deflagration') {
     const t = [...this.entities.values()]
@@ -365,16 +478,16 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     if (banned(this, e.owner, 'jormungandr')) return this.say(e.owner, 'Interdit sur cette carte.');
     const u = this.spawn('jormungandr', e.owner, x, y);
     this.place(u, x, y, [x - e.x, y - e.y]);
+    // The Temple charges it again once the avatar has left the field (équilibreur 05/12).
+    this.ultis.push({ owner: e.owner, m: 'scandinave', until: this.tick + u.ttl, id: u.id });
   } else if (name === 'tempetezeus') {
-    // Everyone under it, allies too, loses a share of its full health: the mightier, the harder hit.
-    for (const t of [...this.entities.values()]) {
-      if (t.def.kind !== 'unit' || t.hp <= 0 || t.inside || dist(t.x, t.y, x, y) > toFp(ab.radius!)) continue;
-      this.hurt(t, Math.max(1, idiv((t.maxHp + t.maxShield) * ab.damage!, 100)), e.owner);
-      this.shots.push({ x1: x, y1: y - 8 * FP, x2: t.x, y2: t.y, kind: 'ranged' });
-    }
+    // The storm over the zone, the bolts 7 s later (World.zeus, zeusStrike); the Temple waits for them to charge again.
+    this.zeus.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, building: ab.building!, at: this.tick + ticks(ab.duration) });
+    this.ultis.push({ owner: e.owner, m: 'grec', until: this.tick + ticks(ab.duration) });
   } else if (name === 'amonra') {
-    // Blinded and held where they stand; machines shake it off sooner.
-    for (const t of near((t) => this.hostile(t.owner, e.owner))) t.held = t.blind = Math.max(t.held, ticks((t.def as UnitDef).mechanical ? ab.duration / 3 : ab.duration));
+    // Blinded and held where they stand, machines as long (équilibreur 05/12); the Temple waits for it to end.
+    for (const t of near((t) => this.hostile(t.owner, e.owner))) t.held = t.blind = Math.max(t.held, ticks(ab.duration));
+    this.ultis.push({ owner: e.owner, m: 'egyptien', until: this.tick + ticks(ab.duration) });
   } else if (name === 'enraciner' || name === 'ancrer') {
     // Back into its own form at the point, where the ground allows; it fights again a few seconds later.
     if (e.charm || e.seizedLeft) {
@@ -396,12 +509,14 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const t = near((t) => t !== e)[0];
     if (!t) return false;
     if (t.owner === e.owner) {
-      // What harms an ally: held, poisoned.
-      t.held = 0;
+      // What harms an ally: held, poisoned; a cocoon (a Drake's mutation, a Z socle evolving) stays still.
+      t.held = t.evolving;
       t.poison = 0;
     } else {
       // What helps an enemy; summoned ones and a Sphère de renvoi take a heavy blow.
       const summoned = t.ttl > 0 || t.reflect > 0;
+      // Its own Camouflage cut short: the cooldown runs from now, not from the end it would have had.
+      if (t.camo > 0 && abilitiesOf(t.def as UnitDef).some((n) => n === 'camouflage' || n === 'camouflagewalkyrie') && t.abilityCd > t.camo) t.abilityCd -= t.camo;
       t.camo = 0;
       t.war = 0;
       t.skin = 0;
@@ -468,10 +583,10 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     // too (the balancer, 2026-11-22), for its duration; clouds add up.
     this.clouds.push({ owner: e.owner, x, y, r: toFp(ab.radius!), damage: ab.damage!, hits: ab.duration, next: this.tick });
   } else if (name === 'gazeuphorisants') {
-    // Allies of the zone (living ones) walk and strike faster for a while.
-    const allies = near((t) => t.owner === e.owner && !(t.def as UnitDef).mechanical);
+    // The infantry of the zone (I and IL), allies and enemies alike (équilibreur 05/12), walk and strike faster a while.
+    const allies = near((t) => clsOf(t) === 'BL' || clsOf(t) === 'BA');
     if (!allies.length) return false;
-    // At the price of a tenth of their full health, never the last hit point (équilibreur 23/11).
+    // At the price of a fifth of their full health (équilibreur 05/12), never the last hit point (équilibreur 23/11).
     for (const t of allies) {
       this.setPace(t, ticks(ab.duration), 100 + ab.damage!, idiv(10000, 100 + ab.damage!));
       t.hp = Math.max(Math.min(t.hp, 1), t.hp - idiv(t.maxHp * ab.drain!, 100));
@@ -494,12 +609,20 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     t.skin = ticks(ab.duration);
     this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
   } else if (name === 'festin') {
-    // Allosaure: devours the fresh organic body nearest the spot, ally or enemy: +75 HP, then a moment still.
-    const c = this.corpses.filter((c) => dist(c.x, c.y, x, y) <= toFp(ab.radius!)).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.tick - b.tick)[0];
-    if (!c || e.hp >= e.maxHp) return false;
-    this.corpses.splice(this.corpses.indexOf(c), 1);
-    e.hp = Math.min(e.maxHp, e.hp + ab.damage!);
+    // Allosaure (équilibreur 05/12): devours the unit under the spot, ally or enemy, if light infantry (I) of 1 supply:
+    // dead at once; the Allosaure gains a third of its hit points, waits half of them in seconds before the next (once
+    // still no more: 1.5 s after the meal).
+    const t = [...this.entities.values()].filter((t) => t !== e && edible(t) && this.sees(e.owner, t) && dist(t.x, t.y, x, y) <= t.radius + FP / 2).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y) || a.id - b.id)[0];
+    if (!t) return false;
+    const hp = (t.def as UnitDef).hp;
+    t.lastHitBy = e.owner;
+    t.shield = 0;
+    t.hp = 0;
+    e.hp = Math.min(e.maxHp, e.hp + idiv(hp, 3));
     e.held = Math.max(e.held, ticks(ab.duration));
+    e.abilityCd = ticks(ab.duration) + ticks(hp / 2);
+    this.casts.push({ kind: name, x: t.x, y: t.y });
+    return true;
   } else if (name === 'reanimation') {
     if (banned(this, e.owner, 'cadavre')) return this.say(e.owner, 'Interdit sur cette carte.');
     const i = this.corpses.findIndex((c) => dist(c.x, c.y, x, y) <= toFp(ab.radius!));
@@ -508,15 +631,18 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const u = this.spawn('cadavre', e.owner, c.x, c.y);
     u.ttl = ticks(ab.duration);
   } else if (name === 'napalm') {
-    const t = near((t) => !!(t.def as UnitDef).mechanical)[0];
+    // Équilibreur 05/12: on a machine (M) or a heavy machine (MM) only, 75 hp off an enemy, 75 back to an ally.
+    const t = near((t) => clsOf(t) === 'M' || clsOf(t) === 'MM')[0];
     if (!t) return false;
     if (this.hostile(t.owner, e.owner)) {
-      this.hit(e, t, { damage: ab.damage!, range: 6, cooldown: 0 });
+      this.hurt(t, ab.damage!, e.owner);
+      this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'ranged' });
       t.held = Math.max(t.held, ticks(ab.duration));
-    } else t.hp = Math.min(t.maxHp, t.hp + ab.damage!); // as many hp as it would burn (2010 sheet, mod)
+    } else t.hp = Math.min(t.maxHp, t.hp + ab.damage!);
   }
   // Téléportation rapide: the teleport comes back twice as fast.
-  if (!this.spendMana(e, name)) e.abilityCd = name === 'teleport' && this.level(e.owner, 'teleportrapide') ? idiv(ticks(ab.cooldown) * (100 - BALANCE.rules.upgrades.teleportrapide), 100) : ticks(ab.cooldown);
+  if (name === 'filet') e.spellCd.filet = this.tick + recharge(name, ab);
+  else if (!this.spendMana(e, name)) e.abilityCd = name === 'teleport' && this.level(e.owner, 'teleportrapide') ? idiv(ticks(ab.cooldown) * (100 - BALANCE.rules.upgrades.teleportrapide), 100) : recharge(name, ab);
   this.casts.push({ kind: name, x, y });
   return true;
 }
@@ -810,7 +936,7 @@ export function centreK(this: World, b: Entity, kind: string, x: number, y: numb
 
 /**
  * The Artefacterie (balance designer 2026-11-22, like the Centre K): gives the improvement to the own god nearest the
- * point, wherever it stands, 4 at most each; then it rests a moment.
+ * point, wherever it stands, 2 at most each, never the same twice (équilibreur 05/12); then it rests a moment.
  */
 export function artefact(this: World, b: Entity, kind: string, x: number, y: number): void {
   const ab = ABILITIES[kind];
@@ -821,6 +947,8 @@ export function artefact(this: World, b: Entity, kind: string, x: number, y: num
     .sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
   if (!g) return void this.say(b.owner, 'Aucun dieu visé.');
   if (this.artefacts(g) >= max) return void this.say(b.owner, `${max} améliorations au plus par dieu.`);
+  // Never the same one twice on a god (équilibreur 05/12).
+  if (g.arts.includes(kind) || g.queue.includes(kind)) return void this.say(b.owner, `${g.def.name} a déjà ${ab.name}.`);
   if (!this.pay(b.owner, { cost: { minerals: ab.minerals ?? 0, energy: ab.energy ?? 0 } })) return;
   g.arts.push(kind);
   if (g.boost === 0) g.speed = this.baseSpeed(g);
@@ -884,7 +1012,10 @@ export function manaOf(this: World, e: Entity): Mana | undefined {
 export function ready(this: World, e: Entity, name: string): boolean {
   const ab = spell(name, e.lvl);
   if (ab.mana !== undefined && this.manaOf(e)) return e.abilityCd === 0 && (e.spellCd[name] ?? 0) <= this.tick && e.mana >= toFp(ab.mana);
-  return e.abilityCd === 0 || !ab.cooldown;
+  // Attraper une proie keeps its own cooldown, apart from the Camouflage (revue 06/12).
+  if (name === 'filet') return (e.spellCd.filet ?? 0) <= this.tick;
+  // The Festin has no fixed cooldown: what it ate sets it.
+  return e.abilityCd === 0 || (!ab.cooldown && name !== 'festin');
 }
 
 /** A spell cast from the caster's own energy: paid, one second before the next (fiches), and its own cooldown. */
@@ -903,4 +1034,105 @@ export function abilitiesFor(this: World, e: Entity): string[] {
   // Équilibreur 01/12: only the spells the socle's energy at its level can pay; a level more shows the next one.
   const max = this.manaOf(e)?.[0] ?? 0;
   return [...own, ...WEAPON_ABILITIES[e.kit].filter((a) => (ABILITIES[a].mana ?? 0) <= max)];
+}
+
+/**
+ * « Lier à un autre portail » (équilibreur 05/12): `b`, a Portail not yet bound, to the other Portail of ours at (x, y),
+ * at once, for 200 minerals and 200 energy, once per Portail. Two already bound one way are not bound back.
+ */
+export function linkPortal(this: World, b: Entity, x: number, y: number): void {
+  const ab = ABILITIES.lierportail;
+  if (b.type !== 'portail' || b.portalLink || b.buildLeft > 0) return;
+  const half = (t: Entity) => ((t.def as BuildingDef).size * FP) / 2;
+  const t = [...this.entities.values()].find((t) => t.def.kind === 'building' && t.hp > 0 && Math.abs(t.x - x) <= half(t) && Math.abs(t.y - y) <= half(t));
+  if (!t || t === b || t.type !== 'portail' || t.owner !== b.owner || t.buildLeft > 0) return void this.say(b.owner, 'Visez un autre de vos Portails.');
+  if (t.portalLink === b.id) return void this.say(b.owner, 'Ces deux portails sont déjà liés.');
+  const p = this.players[b.owner];
+  if (p.minerals < (ab.minerals ?? 0)) return void this.say(b.owner, 'Pas assez de minerai.');
+  if (p.energy < (ab.energy ?? 0)) return void this.say(b.owner, "Pas assez d'énergie.");
+  p.minerals -= ab.minerals ?? 0;
+  p.energy -= ab.energy ?? 0;
+  b.portalLink = t.id;
+  this.say(b.owner, 'Portails liés.', 'done');
+}
+
+/** The Portails of ours linked to `b`, directly or along a chain (A to B, B to C), `b` first; ids in order. */
+export function portalNet(this: World, b: Entity): Entity[] {
+  const up = (o: Entity | undefined): o is Entity => !!o && o.type === 'portail' && o.owner === b.owner && o.hp > 0 && o.buildLeft === 0;
+  const all = [...this.entities.values()].filter(up);
+  const net = [b];
+  for (let i = 0; i < net.length; i++) {
+    const p = net[i];
+    for (const o of all) if (!net.includes(o) && (o.portalLink === p.id || p.portalLink === o.id)) net.push(o);
+  }
+  return net;
+}
+
+/** A linked Portail of `owner`'s, finished and standing, under the point (x, y), if any. */
+export function linkedPortalAt(this: World, owner: number, x: number, y: number): Entity | undefined {
+  for (const p of this.entities.values()) {
+    const half = ((p.def as BuildingDef).size * FP) / 2;
+    if (p.type === 'portail' && p.owner === owner && p.hp > 0 && p.buildLeft === 0 && Math.abs(p.x - x) <= half && Math.abs(p.y - y) <= half) return this.portalNet(p).length > 1 ? p : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * Sets a walk through linked Portails when that is shorter (straight lines, a margin of 2 tiles): in by the Portail
+ * of a chain nearest the unit, out by the one nearest the point. Sent onto a linked Portail, out by the other one (the
+ * one it is bound to, else the first bound to it), and there it stops. Isdaris units only.
+ */
+export function routeByPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' }>): void {
+  if (e.def.kind !== 'unit' || e.owner < 0 || this.players[e.owner]?.faction !== 'isdaris') return;
+  const portals = [...this.entities.values()].filter((p) => p.type === 'portail' && p.owner === e.owner && p.hp > 0 && p.buildLeft === 0);
+  if (portals.length < 2 || !portals.some((p) => p.portalLink)) return;
+  const onto = this.linkedPortalAt(e.owner, o.x, o.y);
+  if (onto) {
+    const other = this.portalNet(onto)[1];
+    if (other) [o.via, o.out] = [onto.id, other.id];
+    return;
+  }
+  let best = dist(e.x, e.y, o.x, o.y) - 2 * FP;
+  for (const p of portals) {
+    const net = this.portalNet(p);
+    if (net.length < 2) continue;
+    const q = net.slice(1).reduce((a, c) => (dist(c.x, c.y, o.x, o.y) < dist(a.x, a.y, o.x, o.y) ? c : a));
+    const cost = dist(e.x, e.y, p.x, p.y) + dist(q.x, q.y, o.x, o.y);
+    if (cost < best) [best, o.via, o.out] = [cost, p.id, q.id];
+  }
+}
+
+/**
+ * A walk by linked Portails (routeByPortal): to the first, then out beside the second, on toward the point (or there it
+ * stops, sent onto the Portail itself). False when the way is gone (a Portail fallen): the plain walk then.
+ */
+export function throughPortal(this: World, e: Entity, o: Extract<Order, { kind: 'move' }>): boolean {
+  const [p, q] = [this.entities.get(o.via!), this.entities.get(o.out!)];
+  const up = (t: Entity | undefined): t is Entity => !!t && t.owner === e.owner && t.hp > 0 && t.buildLeft === 0;
+  // The way gone, or the first Portail out of reach (a cliff, a wall: stuck as a repair gives up): the plain walk.
+  const drop = () => {
+    o.via = o.out = undefined;
+    return false;
+  };
+  if (!up(p) || !up(q) || e.stuck > 5) return drop();
+  const size = (p.def as BuildingDef).size;
+  if (!this.reachRect(e, p.tx, p.ty, size)) {
+    this.goNear(e, p.tx, p.ty, size);
+    return true;
+  }
+  // The chain checked once there, not every step of the way (Fable review: 0.57 ms a tick for 200 units).
+  if (!this.portalNet(p).includes(q)) return drop();
+  const onto = Math.abs(p.x - o.x) <= (size * FP) / 2 && Math.abs(p.y - o.y) <= (size * FP) / 2;
+  // Out on the side of the point (sent onto the Portail: on along the way from the first to the second).
+  const [tx, ty] = onto ? [q.x + (q.x - p.x), q.y + (q.y - p.y)] : [o.x, o.y];
+  const d = dist(q.x, q.y, tx, ty) || 1;
+  const reach = ((q.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2;
+  const [x, y] = [q.x + idiv((tx - q.x) * reach, d), q.y + idiv((ty - q.y) * reach, d)];
+  const rest = e.next.splice(0);
+  const from = [e.x, e.y];
+  this.place(e, Math.max(1, Math.min(this.map.width * FP - 1, x)), Math.max(1, Math.min(this.map.height * FP - 1, y)), [tx - q.x, ty - q.y]);
+  e.next.push(...rest);
+  this.teleports.push({ phase: 'end', owner: e.owner, x1: from[0], y1: from[1], x2: e.x, y2: e.y, ids: [e.id] });
+  this.setOrder(e, onto ? null : { kind: 'move', x: o.x, y: o.y, arrive: o.arrive, oid: o.oid });
+  return true;
 }

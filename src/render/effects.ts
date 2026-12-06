@@ -12,6 +12,10 @@ import { quakeGround } from '../terrain';
 import { FP, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
+import { SandRibbon } from './sandribbon';
+
+/** How long one breath of the Sphinx pours: most of its 1.5 s between blows, so its stream looks unbroken. */
+const BREATH_S = 1.3;
 import { HammerFlares } from './thorhammer';
 import { BLOOM_S } from './grow';
 
@@ -44,7 +48,7 @@ const GOLD = 0xffd060;
 // The Sphinx breathes with its head thrust down and forward (its attack clip, tools/meshy/lion.py).
 const GRIPS: Record<string, [number, number, number]> = {
   apollon: [0.82, 0.55, 0.3], isis: [0.5, 0.65, 0.3], frigg: [0.66, 0.7, 0.3], hades: [0.6, 0.6, 0.3], titan: [0.86, -1.54, 1.28],
-  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], sphinx: [0.49, 0, 1.0], elementaire: [0.65, 0.3, 0.5],
+  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], drakegeant: [0.6, 0, 1.1], sphinx: [0.49, 0, 1.0], elementaire: [0.65, 0.3, 0.5],
   elemeau: [0.65, 0.3, 0.5], elemair: [0.65, 0.3, 0.5], protecteur: [0.8, 0, 0.3], unit: [0.55, 0.4, 0.4],
 };
 /** Drawn see-through (render/units.ts), as its side and an enemy detecting it see it: a Z socle under its invisibility
@@ -302,7 +306,9 @@ export class Effects {
   /** A gust of wind on its way: wisps to blow along its path, now and then a leaf or dust carried off. */
   private gust: { at: Vector3; left: number; leaf: boolean; way: Vector3; prev?: Vector3 }[] = [];
   /** The Sphinx's streams of sand pouring: from, to, time left, grains owed, and the way its mouth faced. */
-  private sands: { from: Vector3; to: Vector3; left: number; spill: number; out?: Vector3 }[] = [];
+  private sands: { id: number; from: Vector3; to: Vector3; left: number; spill: number; out?: Vector3; ribbon?: SandRibbon }[] = [];
+  /** The breaths' ribbons, reused (render/sandribbon.ts). */
+  private readonly ribbons: SandRibbon[] = [];
   /** Grinding sparks about to skip off the ground where they land (grind). */
   private skips: { at: Vector3; way: Vector3; left: number }[] = [];
   /** The Yggdrasill furieux's roots on their way under the ground, and those bursting out (a mesh rising then sinking). */
@@ -1489,7 +1495,8 @@ export class Effects {
         this.streaks.spawn(0xfff0b0, from, to, 0, 0.25, 0, 0.08, 1);
         this.hits.push({ at: to, color: GOLD, left: 0 });
         return true;
-      case 'drake': // its breath of fire, spreading over the ground its splash's width (Effects.breath)
+      case 'drake':
+      case 'drakegeant': // its breath of fire, spreading over the ground its splash's width (Effects.breath)
         if (s.id !== undefined) this.jets.set(s.id, { id: s.id, from: from.clone(), to: to.clone(), left: 0.55, spill: 0, breath: true });
         return true;
       case 'elementaire': // a big fireball, lobbed low, flames streaming behind it
@@ -1553,7 +1560,7 @@ export class Effects {
         this.hits.push({ at: to, color: GOLD, left: 0 });
         return true;
       case 'sphinx': // a thick, slow stream of sand pouring from the mouth, spreading in a cone, dust falling
-        this.sands.push({ from: from.clone(), to: to.clone(), left: 0.9, spill: 0, out: this.mouthDir(e.id) });
+        this.sands.push({ id: e.id, from: from.clone(), to: to.clone(), left: BREATH_S, spill: 0, out: this.mouthDir(e.id) });
         return true;
       case 'branche':
       case 'protecteur': // a volley of wooden thorns from its boughs, stuck in the foe a moment
@@ -2273,23 +2280,47 @@ export class Effects {
     });
     this.lobs = this.lobs.filter((l) => this.flyLob(l, dt));
     this.sands = this.sands.filter((sd) => {
-      if ((sd.left -= dt) <= 0) return false;
-      const reach = Math.max(0.3, sd.to.distanceTo(sd.from));
-      // The stream leaves the mouth along the head, then bends down onto its foe: a curve through a point ahead of the
-      // mouth (straight to the foe when the mouth is not known).
-      const bend = sd.out ? sd.from.clone().addScaledVector(sd.out, reach * 0.45) : sd.from.clone().lerp(sd.to, 0.5);
-      const speed = 6;
-      for (sd.spill += dt * 320; sd.spill >= 1; sd.spill--) {
-        // Grains of all sizes, ochre to pale beige, spreading as they go: born anywhere along the stream so far.
-        const u = Math.random() * 0.9;
-        const at = sd.from.clone().multiplyScalar((1 - u) * (1 - u)).addScaledVector(bend, 2 * u * (1 - u)).addScaledVector(sd.to, u * u).add(rnd(0.06 + 0.35 * u));
-        const dir = bend.clone().sub(sd.from).multiplyScalar(1 - u).addScaledVector(sd.to.clone().sub(bend), u).normalize();
-        const big = Math.random();
-        const c = [0xc8903a, 0xd8b070, 0xe8d0a0, 0xa87a3a][Math.floor(Math.random() * 4)];
-        this.spawn(this.tex.smoke, c, at, dir.multiplyScalar(speed).add(rnd(0.6)), (reach * (1 - u)) / speed + 0.1, 0.1 + big * 0.2, 0.14 + big * 0.26, 1, 2, false);
+      if ((sd.left -= dt) <= 0) {
+        if (sd.ribbon) (sd.ribbon.busy = false), this.scene.remove(sd.ribbon.mesh);
+        return false;
       }
-      // A cloud of dust where it lands, settling slowly.
-      if (Math.random() < dt * 14) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xd8b880 : 0xc8a060, sd.to.clone().add(rnd(0.3)), rnd(0.8).setY(0.3), 1.6, 0.3, 1, 0.7, 0.3, false);
+      // from its mouth as it is now: the Sphinx turns to its foe as it breathes, and the stream follows its head
+      const mouth = this.hand(sd.id, 0, 0, 0, 0);
+      if (mouth) (sd.from.copy(mouth), (sd.out = this.mouthDir(sd.id) ?? sd.out));
+      const reach = Math.max(0.3, sd.to.distanceTo(sd.from));
+      const aim = sd.to.clone().sub(sd.from).normalize();
+      // The stream leaves the mouth along the head, then bends down onto its foe: a curve through a point ahead of the
+      // mouth (straight to the foe when the mouth is not known). The mouth's way is held towards the foe, never
+      // backwards, so no grain pours out behind the Sphinx when its head is turned.
+      const facing = sd.out?.dot(aim) ?? 0;
+      const out = sd.out && facing > 0.3 ? sd.out.clone().lerp(aim, 0.35).normalize() : aim;
+      const bend = sd.from.clone().addScaledVector(out, reach * 0.45);
+      // The breath itself: a ribbon of fine gold grains in a shader (render/sandribbon.ts), one draw call while it pours.
+      if (!sd.ribbon) {
+        sd.ribbon = this.ribbons.find((r) => !r.busy) ?? (this.ribbons.length < 16 ? (this.ribbons.push(new SandRibbon()), this.ribbons[this.ribbons.length - 1]) : undefined);
+        if (sd.ribbon) (sd.ribbon.busy = true), this.scene.add(sd.ribbon.mesh);
+      }
+      const age = BREATH_S - sd.left;
+      sd.ribbon?.set(sd.from, bend, sd.to, performance.now() / 1000, Math.min(1.08, age / 0.14), Math.min(1, sd.left / 0.3), this.density < 0.75);
+      const along = (u: number) => sd.from.clone().multiplyScalar((1 - u) * (1 - u)).addScaledVector(bend, 2 * u * (1 - u)).addScaledVector(sd.to, u * u);
+      const tangent = (u: number) => bend.clone().sub(sd.from).multiplyScalar(1 - u).addScaledVector(sd.to.clone().sub(bend), u).normalize();
+      // a few big soft spangles drifting in the stream (the pictures' bokeh), and a thin gold haze
+      for (let n = Math.floor(dt * 16 + Math.random()); n > 0; n--) {
+        const u = 0.15 + Math.random() * 0.8;
+        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd070 : 0xffe6a8, along(u).add(rnd(0.1 + 0.25 * u)), tangent(u).multiplyScalar(2.5).add(rnd(0.3)), 0.35, 0.09 + Math.random() * 0.08, 0.05, 0.9, 0, true);
+      }
+      if (Math.random() < dt * 20) {
+        const u = 0.3 + Math.random() * 0.7;
+        this.spawn(this.tex.glow, 0xffb040, along(u), tangent(u).multiplyScalar(2), 0.3, 0.45 + u * 0.4, 0.7 + u * 0.4, 0.22, 0, true);
+      }
+      // where it lands: gold sparks thrown on and dying (forward and up only), and sand dust settling slowly
+      const end = tangent(1);
+      for (let n = Math.floor(dt * 45 + Math.random()); n > 0; n--) {
+        const v = end.clone().multiplyScalar(0.6 + Math.random()).add(rnd(0.9)).setY(0.5 + Math.random() * 1.2);
+        if (v.dot(aim) < 0) v.addScaledVector(aim, -2 * v.dot(aim));
+        this.spawn(this.tex.glow, Math.random() < 0.5 ? 0xffd870 : 0xffe8a8, sd.to.clone().add(rnd(0.12)), v, 0.3 + Math.random() * 0.3, 0.08, 0.01, 1, 4, true);
+      }
+      if (Math.random() < dt * 12) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0xd8b880 : 0xc8a060, sd.to.clone().add(rnd(0.3)), rnd(0.6).addScaledVector(aim, 0.4).setY(0.3), 1.4, 0.3, 0.9, 0.5, 0.3, false);
       return true;
     });
     this.burrows = this.burrows.filter((b) => {

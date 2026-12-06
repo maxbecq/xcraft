@@ -58,9 +58,9 @@ describe('équilibreur 23-24/11, Z', () => {
     expect(kitLevel(octo)).toBe(5);
     octo.kit = 'laserlourd';
     expect(w.weapon(octo)!.damage).toBe(73); // équilibreur 01/12: 53 + 4 × 5
-    expect(w.weapon(octo)!.range).toBe(8);
+    expect(w.weapon(octo)!.range).toBe(7); // équilibreur 05/12: 5 + 4 × 10 %
     octo.kit = 'reparateur';
-    expect(w.healRate(octo)).toBe(16);
+    expect(w.healRate(octo)).toBe(4); // équilibreur 05/12: 4 hp/s at every level
     expect((DEFS.rlaserlourd as UnitDef).requires).toEqual({ supreme: 1 });
   });
 
@@ -80,24 +80,25 @@ describe('équilibreur 23-24/11, Z', () => {
 });
 
 describe('équilibreur 23-24/11, Humains', () => {
-  it('Gaz euphorisants takes a tenth of full health, never the last point', () => {
+  it('Gaz euphorisants takes a fifth of full health (équilibreur 05/12), never the last point', () => {
     const w = createMatch(['humains', 'isdaris']);
     const cuve = Object.assign(w.spawn('cuve', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const aux = w.spawn('auxiliaire', 0, 34 * FP, 30 * FP);
     const weak = w.spawn('auxiliaire', 0, 34 * FP, 31 * FP);
     weak.hp = 2;
     w.step([{ player: 0, kind: 'ability', ids: [cuve.id], name: 'gazeuphorisants', x: aux.x, y: aux.y }]);
-    expect(aux.hp).toBe(aux.maxHp - Math.floor(aux.maxHp / 10));
+    expect(aux.hp).toBe(aux.maxHp - Math.floor(aux.maxHp / 5));
     expect(weak.hp).toBe(1);
   });
 
-  it('a Dirigeable takes Serfs, by their supply; the Plésiosaure detects at 10', () => {
+  it('a Dirigeable takes Serfs, by their supply; the Plésiosaure detects at 10 with the Lunettes alchimistiques (05/12)', () => {
     const w = createMatch(['humains', 'isdaris']);
     const d = w.spawn('dirigeable', 0, 30 * FP, 30 * FP);
     const serf = w.spawn('serf', 0, 31 * FP, 30 * FP);
     expect(w.boards(serf, d)).toBe(true);
     expect(w.room(d)).toBe(8);
-    expect((DEFS.plesiosaure as UnitDef).detector).toBe(10);
+    expect((DEFS.plesiosaure as UnitDef).detector).toBeUndefined();
+    expect(BALANCE.rules.upgrades.lunettes).toBe(10);
   });
 });
 
@@ -111,7 +112,7 @@ describe('équilibreur 24/11, Isdaris numbers and tree', () => {
     expect([u('behemoth').sight, u('behemoth').attack!.range, u('behemoth').speed, u('behemoth').attack!.cooldown]).toEqual([11, 6, 1.9, 2]);
     expect(u('voyageur').mana![0]).toBe(250);
     expect((DEFS.miniportail as UnitDef).cost).toEqual({ minerals: 250, energy: 0 });
-    expect((DEFS.renvoi as UnitDef).requires).toEqual({ pyramide: 1 });
+    expect((DEFS.renvoi as UnitDef).requires).toEqual({ pyramide: 1, totem: 1 }); // 05/12
     expect((DEFS.obelisque as BuildingDef).researches).toEqual(['cercle1', 'cercle2']);
     expect((DEFS.nanoassembleur as BuildingDef).researches).not.toContain('teleportation');
   });
@@ -216,7 +217,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     expect(f0 - far.hp).toBe(10);
   });
 
-  it('Disque tournoyant: built in, no research (équilibreur 28/11), 15 % of the blow to the enemies round the target', () => {
+  it('Disque tournoyant: built in, no research (équilibreur 28/11), 30 % of the blow round the target (05/12)', () => {
     const w = isd();
     const disc = w.spawn('discobole', 0, 40 * FP, 40 * FP);
     const t = w.spawn('legionnaire', 1, 45 * FP, 40 * FP);
@@ -226,7 +227,7 @@ describe('équilibreur 24/11, Isdaris powers', () => {
     expect((DEFS.nanoassembleur as BuildingDef).researches).not.toContain('disque');
     const before = t.hp;
     w.hit(disc, t, w.weapon(disc)!);
-    expect(by.maxHp - by.hp).toBe(Math.max(1, Math.floor(((before - t.hp) * 15) / 100) - (DEFS.legionnaire as UnitDef).armor));
+    expect(by.maxHp - by.hp).toBe(Math.max(1, Math.floor(((before - t.hp) * 30) / 100) - (DEFS.legionnaire as UnitDef).armor));
   });
 
   it('Attaque de singularité: the Druide drains as much energy as it takes hit points', () => {
@@ -400,8 +401,7 @@ describe('revue Codex du 26/11', () => {
 
   it('6. an Esprit right-clicked on a Drake géant goes in', () => {
     const w = createMatch(['dieux', 'humains']);
-    w.players[0].upgrades.drakegeant = 1;
-    const drake = w.spawn('drake', 0, 40 * FP, 40 * FP);
+    const drake = w.spawn('drakegeant', 0, 40 * FP, 40 * FP);
     drake.held = 1 << 20;
     const esprit = w.spawn('esprit', 0, 42 * FP, 40 * FP);
     w.step([{ player: 0, kind: 'smart', ids: [esprit.id], x: drake.x, y: drake.y, target: drake.id }]);
@@ -452,12 +452,12 @@ describe('équilibreur, réponses du 26/11', () => {
     expect(w.rains).toHaveLength(0);
   });
 
-  it('the Réparateur at socle level 4 mends 12 within 5, at level 5 16 within 6', () => {
+  it('the Réparateur at socle level 4 mends 4 within 7, at level 5 4 within 8 (équilibreur 05/12)', () => {
     const w = createMatch(['z', 'humains']);
     const o = Object.assign(w.spawn('octopode', 0, 20 * FP, 20 * FP), { kit: 'reparateur' });
-    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([12, 5]);
+    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([4, 7]);
     o.tier = 2;
-    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([16, 6]);
+    expect([w.healRate(o), w.healReach(o) / FP]).toEqual([4, 8]);
   });
 
   it('an Orbe plasma, once materialised, floats at 0.2, shoots, still counts as an Orbe, and redeploys by teleport', () => {

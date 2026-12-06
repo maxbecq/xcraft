@@ -6,7 +6,7 @@
  * never leave a god alone. AI behaviour only: no rule or statistic of the game changes here.
  */
 import BALANCE from '../balance.json';
-import { CLASSES, DEFS, type Faction, FACTIONS, reaches, type UnitDef } from '../data';
+import { arms, CLASSES, DEFS, type Faction, FACTIONS, reaches, type UnitDef } from '../data';
 
 export interface Strategy {
   /** Key and name shown in reports. */
@@ -351,10 +351,11 @@ export function counter(army: [string, number][], seen: Seen, ranged = true): [s
   // Mostly shooters seen (Auxiliaires, Archers): our own shooters count twice, melee half (Créatures charging a line of
   // Auxiliaires lost the Isdaris their games against the Humans).
   let shooting = 0;
-  for (const [t, n] of seen) if (n >= COUNTER_MIN && (DEFS[t] as UnitDef | undefined)?.kind === 'unit' && !(DEFS[t] as UnitDef).worker && ((DEFS[t] as UnitDef).attack?.range ?? 0) >= 3) shooting += n;
+  for (const [t, n] of seen) if (n >= COUNTER_MIN && (DEFS[t] as UnitDef | undefined)?.kind === 'unit' && !(DEFS[t] as UnitDef).worker && arms((DEFS[t] as UnitDef).attack) && (DEFS[t] as UnitDef).attack!.range >= 3) shooting += n;
   const shooters = ranged && shooting * 2 >= total;
   return army.map(([t, wgt]) => {
-    const a = (DEFS[t] as UnitDef).attack;
+    // An unarmed unit's reach (Prêtresse, équilibreur 05/12) is no weapon: its vs all 0 made its weight 0 / 0.
+    const a = arms((DEFS[t] as UnitDef).attack) ? (DEFS[t] as UnitDef).attack : undefined;
     if (flyers && a) return [t, reaches(a, true) ? wgt * 3 : wgt / 3];
     if (shooters && a) wgt = a.range >= 3 ? wgt * 2 : wgt / 2;
     if (!a?.vs) return [t, wgt];
@@ -407,7 +408,7 @@ export function adapt(army: [string, number][], seen: Seen, ranged = true): [str
  */
 export function fitSeen(type: string, seen: Seen): number {
   const a = (DEFS[type] as UnitDef | undefined)?.attack;
-  if (!a) return 1;
+  if (!arms(a)) return 1;
   let total = 0;
   let fit = 0;
   for (const [t, n] of seen) {

@@ -1,6 +1,6 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, type BuildingDef, type Cost, DEFS, FACTIONS, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { ABILITIES, abilitiesOf, arms, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { type Command, cdOf, type Entity, type World } from '../sim/world';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
@@ -37,12 +37,14 @@ export interface Button {
   passive?: boolean;
   /** The Obélisque's own commands, beside its build tree (backlog 146). */
   side?: boolean;
+  /** An empty cell, to start the next button on a new row (the Orbe de commandement's research). */
+  blank?: boolean;
   action: () => void;
 }
 
 
 /** The spells that go on their own from their one button, right click (équilibreur 03/12), and the command for it. */
-const AUTO_SPELLS: Record<string, string> = { peauderoc: 'autopeauderoc', reanimation: 'autoreanimation' };
+const AUTO_SPELLS: Record<string, string> = { peauderoc: 'autopeauderoc', reanimation: 'autoreanimation', filet: 'autofilet', resurrection: 'autoresurrection' };
 /** A command without its player field. */
 type Order<C = Command> = C extends unknown ? Omit<C, 'player'> : never;
 
@@ -202,19 +204,21 @@ export function buttonsFor(h: Hud): Button[] {
       // gold light running round it while on (any of the selected casters).
       // Équilibreur 03/12: a spell that can go on its own has that one button, its light on while it does (right click).
       const self = AUTO_SPELLS[ab];
-      const auto = ab === 'autosoin' || ab === 'autorecharge' ? casters.some((u) => !u.autoOff) : ab === 'reanimation' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : undefined;
+      const auto = ab === 'autosoin' || ab === 'autorecharge' ? casters.some((u) => !u.autoOff) : ab === 'reanimation' || ab === 'resurrection' ? casters.some((u) => u.autoRaise) : ab === 'peauderoc' ? casters.some((u) => u.autoSkin) : ab === 'filet' ? casters.some((u) => u.autoNet) : undefined;
       const toggle = self ? () => cmd({ kind: 'ability', ids: casters.map((u) => u.id), name: self }) : undefined;
       const on = auto === undefined || self ? '' : auto ? ' : oui' : ' : non';
       // How long before the first caster has it back (équilibreur 24/11).
       // A countdown only while a cooldown runs; else what is missing is energy (Codex 26/11).
-      const cd = Math.min(...casters.map((u) => Math.max(u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
+      const cd = Math.min(...casters.map((u) => Math.max(ab === 'filet' ? 0 : u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
       const wait = ready ? '' : cd > 0 ? ` (recharge ${secondsLeft(cd)} s)` : ' (énergie insuffisante)';
       list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason, action, ability: ab, auto, toggle });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
     // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon; the Feu circulaire with its research.
     const fire = (u: Entity) => (u.type === 'baliste' || u.type === 'discobole') && u.owner >= 0 && h.world.level(u.owner, 'feucirculaire') > 0;
-    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
+    // The Lunettes alchimistiques (équilibreur 05/12) with their research.
+    const glasses = (u: Entity) => (u.type === 'bourdon' || u.type === 'plesiosaure') && u.owner >= 0 && h.world.level(u.owner, 'lunettes') > 0;
+    for (const p of new Set(units.flatMap((u) => [...((u.def as UnitDef).passives ?? []), ...(u.kit === 'laserlourd' ? ['focus'] : []), ...(fire(u) ? ['feucirculaire'] : []), ...(glasses(u) ? ['lunettes'] : [])]))) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
     // Z socles: evolve into the next tier, in the field.
     const evolvers = units.filter((u) => h.world.nextTier(u) && !u.evolving);
     if (evolvers.length) {
@@ -327,7 +331,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   for (const name of abilitiesOf(b.def as BuildingDef)) {
     const a = ABILITIES[name];
     // Behind an extension, the buildings that carry it (the Orbe's Observatoire, the Trône's).
-    const able = same.filter((o) => !h.world.needs(h.player, a.research, o));
+    // Lier à un autre portail (équilibreur 05/12): gone from a Portail once bought.
+    const able = same.filter((o) => !h.world.needs(h.player, a.research, o) && !(name === 'lierportail' && o.portalLink));
     if (!able.length) continue;
     // The Trône's group transfer only once a group is phased (équilibreur 24/11).
     if (name === 'transfertgroupe' && !h.world.phaseGroups.some((g) => g.owner === h.player)) continue;
@@ -384,10 +389,16 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     // An extension: on the selected buildings that do not carry it yet (it is theirs alone).
     const free = d.host ? same.filter((o) => o.buildLeft === 0 && h.world.researchable(h.player, t, o)) : same;
     if (!free.length || !h.world.researchable(h.player, t, d.host ? free[0] : undefined)) continue;
-    // Research behind an extension (on one of these buildings) or another research not done yet stays out of the card.
+    // Research behind an extension (on one of these buildings) or another research not done yet stays out of the card;
+    // behind another building's extension (the Autel, the Pyramide: équilibreur 05/12), it shows greyed.
     const host = (r: string) => (DEFS[r] as UpgradeDef).host;
     const done = (r: string) => (host(r) === b.type ? same.some((o) => h.world.hasExt(h.player, r, o)) : host(r) ? h.world.hasExt(h.player, r) : h.world.level(h.player, (DEFS[r] as UpgradeDef).line) > 0);
-    if (Object.keys(d.requires ?? {}).some((r) => DEFS[r].kind === 'upgrade' && !done(r))) continue;
+    if (Object.keys(d.requires ?? {}).some((r) => DEFS[r].kind === 'upgrade' && !done(r) && !(host(r) && host(r) !== b.type))) continue;
+    // The Orbe de commandement (équilibreur 05/12): its research on the row under its extensions.
+    if (b.type === 'orbecommandement' && !d.host && !list.some((x) => x.type && !(DEFS[x.type] as UpgradeDef).host && DEFS[x.type].kind === 'upgrade')) {
+      const row = h.mobile ? 5 : 4;
+      while (list.length % row) list.push({ label: '', key: '', blank: true, action: () => {} });
+    }
     const order = [...free].sort((x, y) => x.queue.length - y.queue.length).map((x) => x.id);
     // A Z weapon's research (and its tiers) shows that weapon's pictogram.
     const weapon = Object.keys(WEAPONS).find((k) => WEAPONS[k].research === d.line || WEAPONS[k].research === t);
@@ -541,6 +552,7 @@ export function picture(h: Hud, b: Button): string {
 
 /** One command button; `extra` goes inside it, after the cost, and `style` on it (a tree node's place). */
 export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''): string {
+  if (b.blank) return '<div class="cmd-blank" aria-hidden="true"></div>';
   const p = h.world.players[h.player];
   const cost = b.cost ? `<small${b.cost.minerals && b.cost.energy ? ' class="two"' : ''}>${b.cost.minerals ? `◆${b.cost.minerals}` : ''}${b.cost.energy ? ` ⚡${b.cost.energy}` : ''}</small>` : '';
   const off = b.passive ? ' passive' : b.reason || (b.cost && !afford(p, b.cost)) ? ' off' : '';
@@ -764,6 +776,9 @@ export const rechargeText = (s: number) => `↻ recharge ${String(s).replace('.'
 
 /** Fills and places the tooltip above a command button (or another button, `given` saying what it does); `fan`: above
  * (else under) that whole box instead, the touch ring's. */
+/** A tooltip's attack line; none for an unarmed unit's unseen reach (Prêtresse, équilibreur 05/12). */
+export const attackStat = (a: Attack | undefined): string => (arms(a) ? `${a.damage} dégâts${isMelee(a) ? ', mêlée' : `, portée ${a.range}`}` : '');
+
 export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box): void {
   // A command, or a weapon in the socle's menu.
   const b = given ?? (button.dataset.wkey ? h.menuItems.find((x) => x.key === button.dataset.wkey) : buttonOf(h, button));
@@ -781,7 +796,7 @@ export function showTip(h: Hud, button: HTMLElement, given?: Button, fan?: Box):
   if (d?.kind === 'unit' || d?.kind === 'building') {
     const stats = [`${d.hp} PV`];
     if (d.shield) stats.push(`${d.shield} bouclier`);
-    if (d.attack) stats.push(`${d.attack.damage} dégâts${d.attack.range > 1 ? `, portée ${d.attack.range}` : ', mêlée'}`);
+    if (attackStat(d.attack)) stats.push(attackStat(d.attack));
     if ((d as UnitDef).heal) stats.push('soigne');
     if ((d as BuildingDef).bunker) stats.push((d as BuildingDef).energyRate ? `${(d as BuildingDef).bunker} ouvriers à l’intérieur, 25 % chacun` : `abrite ${(d as BuildingDef).bunker} soldats`);
     if ((d as BuildingDef).trains?.length) stats.push(`produit : ${(d as BuildingDef).trains!.map((t) => DEFS[t].name).join(', ')}`);

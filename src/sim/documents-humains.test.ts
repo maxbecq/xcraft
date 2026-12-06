@@ -77,14 +77,14 @@ describe('Humans, by the 2010 sheet', () => {
     expect(lost(serf)).toBe(plain);
   });
 
-  it('the Pégase takes 3 s to take off, then rests 5 s', () => {
+  it('the Pégase takes 3 s to take off, then rests 5 s, from then on (équilibreur 05/12)', () => {
     const w = new World(createMap());
     w.players[0].upgrades.decollage = 1;
     const p = w.spawn('pegase', 0, ...at(40, 60));
     w.step([{ player: 0, kind: 'ability', ids: [p.id], name: 'decollage' }]);
     expect(p.airborne).toBe(true);
     expect(p.held).toBe(ticks(3) - 1);
-    expect(p.abilityCd).toBe(ticks(5) - 1);
+    expect(p.abilityCd).toBe(ticks(5) + ticks(3) - 1);
   });
 
   it('the sheet wins over the mod: building armour, Serf 75 hp, a chemical mine hits a zone of 2', () => {

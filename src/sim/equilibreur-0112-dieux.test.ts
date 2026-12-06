@@ -65,20 +65,21 @@ describe('équilibreur 01/12, Dieux', () => {
     expect(far.hp).toBe(5000);
   });
 
-  it('Minotaure Roi: heavy infantry, +130 hp, I IL 40 M MM S 30, no double blow any more', () => {
+  it('Minotaure Roi: heavy infantry, no more hp since 05/12, I IL 40 M MM S 30, no double blow any more', () => {
     const w = createMatch(['dieux', 'humains']);
     const old = w.spawn('minotaure', 0, 30 * FP, 30 * FP);
     expect(clsOf(old)).toBe('BL');
     expect(w.weapon(old)!.vs).toEqual([40, 30, 30, 20, 10]);
     expect(DEFS.coupuissant.name).toBe('Minotaure Roi');
-    expect((DEFS.coupuissant as UpgradeDef).cost).toEqual({ minerals: 300, energy: 300 });
+    expect((DEFS.coupuissant as UpgradeDef).cost).toEqual({ minerals: 275, energy: 225 });
+    expect((DEFS.coupuissant as UpgradeDef).buildTime).toBe(50);
     w.players[0].upgrades.coupuissant = 1;
     w.empower(old, 'coupuissant'); // as the research ends
     w.empower(old, 'coupuissant'); // once only
     const born = w.spawn('minotaure', 0, 34 * FP, 30 * FP);
     for (const m of [old, born]) {
       expect(clsOf(m)).toBe('BA');
-      expect(m.maxHp).toBe((DEFS.minotaure as UnitDef).hp + 130);
+      expect(m.maxHp).toBe((DEFS.minotaure as UnitDef).hp);
       expect(w.weapon(m)!.vs).toEqual([40, 40, 30, 30, 30]);
     }
     const dummy = w.spawn('grenier', 1, 30 * FP, 32 * FP);

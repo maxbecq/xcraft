@@ -3,7 +3,7 @@
  * each, the economic faults and the tactical weaknesses of every player. A reading aid, never a balance measure: the
  * thresholds are rules of thumb, a fault here is a hint to look at that moment of the game.
  */
-import { type Attack, CLASSES, DEFS, FACTIONS, type UnitDef, withKit } from '../data';
+import { arms, type Attack, CLASSES, DEFS, FACTIONS, type UnitDef, withKit } from '../data';
 import type { Replay } from '../game/replay';
 import { DEFAULT_MAP } from '../maps';
 import { clsOf, hits } from '../sim/combat';
@@ -555,14 +555,14 @@ export class Analyzer {
     const mix: [Entity, number][] = foeArmy.map((e) => [e, strength(e)]);
     const total = mix.reduce((s, [, v]) => s + v, 0);
     const air = mix.reduce((s, [e, v]) => s + ((e.def as UnitDef).flying || e.airborne ? v : 0), 0);
-    const armed = army.filter((e) => w.weapon(e));
-    const antiAir = armed.filter((e) => mix.some(([t]) => ((t.def as UnitDef).flying || t.airborne) && hits(w.weapon(e)!, t))).reduce((s, e) => s + strength(e), 0);
+    const armed = army.filter((e) => w.fightsWith(e));
+    const antiAir = armed.filter((e) => mix.some(([t]) => ((t.def as UnitDef).flying || t.airborne) && hits(w.fightsWith(e)!, t))).reduce((s, e) => s + strength(e), 0);
     let why = '';
     if (air >= T.airShare * total && antiAir < T.antiAir * own) why = `${Math.round((100 * air) / total)} % de l’armée adverse vole, ${Math.round((100 * antiAir) / own)} % de la sienne peut la toucher`;
     else {
       // The army's damage per cost against the enemy's mix, next to the faction's usual roster's.
-      const mine = armed.reduce((s, e) => s + strength(e) * fit(w.weapon(e), value(e), mix), 0) / Math.max(1, armed.reduce((s, e) => s + strength(e), 0));
-      const roster = FACTIONS[w.players[p].faction].army.map(([t]) => DEFS[t] as UnitDef).filter((d) => d?.attack);
+      const mine = armed.reduce((s, e) => s + strength(e) * fit(w.fightsWith(e), value(e), mix), 0) / Math.max(1, armed.reduce((s, e) => s + strength(e), 0));
+      const roster = FACTIONS[w.players[p].faction].army.map(([t]) => DEFS[t] as UnitDef).filter((d) => arms(d?.attack));
       const usual = roster.reduce((s, d) => s + fit(d.attack, d.cost.minerals + d.cost.energy, mix), 0) / Math.max(1, roster.length);
       if (armed.length && usual > 0 && mine < T.compositionRoster * usual) why = `dégâts par coût contre l’armée adverse à ${Math.round((100 * mine) / usual)} % de ceux de ses unités habituelles`;
     }

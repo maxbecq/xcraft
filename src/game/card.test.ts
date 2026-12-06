@@ -75,7 +75,8 @@ describe("a god's spell button", () => {
     const label = () => card(w, [apollon]).find((b) => b.label.startsWith('Pluie'))!.label;
     expect(label()).toContain('125 énergie');
     apollon.lvl = 3;
-    expect(label()).toContain('121 énergie');
+    // -1 a level (équilibreur 05/12).
+    expect(label()).toContain('123 énergie');
   });
   it('shows the Humains\' passive effects on the buildings they come from, pressing nothing', () => {
     const w = createMatch(['humains', 'z']);

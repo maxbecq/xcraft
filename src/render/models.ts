@@ -1,3 +1,4 @@
+import { sphinxNemes } from './sphinxnemes';
 import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
@@ -314,7 +315,8 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 }
 // Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
-const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25' };
+// The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71' };
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
@@ -326,6 +328,23 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // views (xcraft-revues/dieux/batiments/antre), 4 wide on its 4 tiles; sunk 0.18 so Rodin's flat earth slab is under
   // the ground and the rocks rise straight out of it (the user: no plinth); the Blender mound stays as antre.glb
   'antre',
+  // the Temple primordial « Péristyle » ionique (A3 v3b, validated by the user 06/12): Meshy 7.1 from its 3/4, face
+  // and side views (xcraft-revues/dieux/batiments/temple-primordial) in the game's form (tools/meshy/primordial_meshy.py),
+  // its columns replaced by Ionic ones (alexgol's free « Greek Temple for Blender 5.1 », CREDITS.md), its lintels,
+  // plinths and paving redone in Blender in a veined marble (tools/meshy/primordial_ionic.py), about 11 500 triangles,
+  // 4 wide on its 4 tiles; its altar a basin of magic water and a flame of light (unitfx.ts primordialFx); the Rodin
+  // try is tools/meshy/primordial.py, the Blender rotunda stays as primordial.glb
+  'primordial',
+  // Frigg's Artefacterie « Cadre de métier » (A2.2, the user, 05/12): Rodin Low Poly from its face, side and back views
+  // (xcraft-revues/dieux/batiments/artefacterie), corrected to the board and made 1.8 deeper (tools/meshy/artefacterie.py),
+  // 2.9 wide on its 3 tiles; its cyan ring and frame edge glow (*_lueur), its pane a dark see-through glass; the
+  // Blender forge stays as artefacterie.glb
+  'artefacterie',
+  // the Fontaine du Nil « Mare aux papyrus » (piste D, the user, 05/12): Rodin Low Poly's spout rock (3 dry views), its
+  // ring of flat slabs, strata and ground rebuilt in Blender to the board, with the pool's water, the spout's stream and
+  // a clump of papyrus cards as parts of their own that fontaineFx brings to life (xcraft-revues/dieux/batiments/
+  // fontaine-nil, tools/blender/dieux/fontaine_nil); 2 wide on its 2 tiles; the Blender fountain stays as fontaine.glb
+  'fontaine',
   // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
@@ -1680,6 +1699,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
               m.emissive.setRGB(0.95, 0.66, 0.2);
             }
+            // The Temple primordial's flame over its fountain: hidden unless tried (unitfx.ts primordialFx), no shadow, no click.
+            if (o instanceof Mesh && o.material.name === 'primordial_flamme') Object.assign(o, { visible: false, castShadow: false, receiveShadow: false }).userData.noPick = true;
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
               o.geometry.computeBoundingBox();
               meshySkins.get(type)!.forEach((m) => domeGlow(m, o.geometry.boundingBox!.min.y, o.geometry.boundingBox!.max.y, 0.76));
@@ -1688,6 +1709,14 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // A Rodin model's marble toned down as a Blender one's (SOBER): its near-white haloed in the bloom.
           const sober = SOBER[type]?.tone.meshy;
           if (sober) meshySkins.get(type)?.forEach((m) => (m.color.multiplyScalar(sober[0]), (m.roughness = sober[1])));
+          // and its other named materials (the Fontaine's slabs), toned as its rock
+          gltf.scene.traverse((o) => {
+            const m = o instanceof Mesh ? (o.material as MeshStandardMaterial) : undefined;
+            const tone = m && m.name !== 'meshy' ? SOBER[type]?.tone[m.name] : undefined;
+            if (tone && !m!.userData.toned) (m!.userData.toned = true), m!.color.multiplyScalar(tone[0]), (m!.roughness = tone[1]);
+            // its grass and papyrus cards out of the ambient occlusion, which darkened each card's whole square
+            if (type === 'fontaine' && /^fontaine_(papyrus|touffe)$/.test(m?.name ?? '')) o.userData.noAo = true;
+          });
           // Some models come out of Meshy facing sideways: turned in a holder, which the animation leaves alone.
           if (DRESSED.includes(type)) {
             try {
@@ -1762,6 +1791,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               o.computeBoundingSphere();
               o.boundingSphere!.radius *= 2.5;
             });
+            let sphinxBox: Box3 | undefined;
+            if (type === 'sphinx') gltf.scene.traverse((o) => o instanceof SkinnedMesh && (o.geometry.computeBoundingBox(), (sphinxBox = o.geometry.boundingBox!.clone())));
             rigged.set(type, {
               scene: share(gltf.scene),
               clips: gltf.animations,
@@ -1770,6 +1801,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
+            if (sphinxBox) rigged.get(type)!.skins.forEach((m) => sphinxNemes(m, sphinxBox!));
             return;
           }
         } catch {
@@ -2353,6 +2385,12 @@ const SOBER: Record<string, Sober> = {
   puitsdivin: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.85, 0.9] } },
   // the Antre's pale limestone: its top haloed in the bloom at 0.85
   antre: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Temple primordial's white marble, as the Antre's limestone
+  primordial: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Artefacterie's white marble, as the Antre's limestone
+  artefacterie: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.65, 0.9] } },
+  // the Fontaine du Nil's ivory sand: its rock (meshy) and its slabs and ground (fontaine_sol) alike, matte
+  fontaine: { glow: 1, veil: 1, drop: /(?!)/, tone: { meshy: [0.9, 0.92], fontaine_sol: [0.9, 0.92] } },
 };
 function dimGodGlow(scene: Object3D, type: string): void {
   const sober = SOBER[type];

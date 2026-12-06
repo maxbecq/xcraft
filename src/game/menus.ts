@@ -117,7 +117,7 @@ export function showHome(): void {
 
 /** Partie réseau: every way to play with others over the network, a friend alone or a group with AIs. */
 function showNetwork(menu: HTMLElement): void {
-  menu.className = 'menu';
+  menu.className = 'menu network'; // its title as the other screens' (style.css)
   menu.innerHTML = `<h2>Partie réseau</h2>
     <fieldset><legend>1 contre 1</legend>
       <button data-m="friend">Héberger</button>

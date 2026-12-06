@@ -114,8 +114,9 @@ export function addonSpot(this: World, pod: Entity, type: string, slot?: number)
 }
 
 /**
- * Is this Z building on its creep, and so working (équilibreur 22/11)? Those that need none (the Intelligences, the
- * Pods) always; a Pod's add-on while its Pod stands (or inside a creep); any other only inside a creep of its side.
+ * Is this Z building on its creep, and so working (équilibreur 22/11)? Those that need none (the Intelligences) always;
+ * a Pod's add-on while its Pod stands (or inside a creep); any other, the Pod too (placed on the creep since 05/12,
+ * then on its own), only inside a creep of its side.
  */
 export function onCreep(this: World, b: Entity): boolean {
   const def = b.def as BuildingDef;
@@ -189,8 +190,9 @@ export function powered(this: World, player: number, x: number, y: number): bool
  */
 export function powerNetwork(this: World, player: number): Entity[] {
   const nodes = [...this.entities.values()].filter((b) => b.owner === player && (b.def as BuildingDef).power && b.buildLeft === 0 && b.hp > 0);
-  // Z (Z.doc): each Intelligence and Pod supérieur spreads its own creep, linked or not.
-  if (this.players[player]?.faction === 'z') return nodes;
+  // Z (Z.doc): each Intelligence and Pod supérieur spreads its own creep, linked or not; a Pod's add-on while its Pod
+  // stands (équilibreur 05/12, proposition: its creep goes with the Pod it belongs to).
+  if (this.players[player]?.faction === 'z') return nodes.filter((b) => !(b.def as BuildingDef).addon || (this.entities.get(b.host)?.hp ?? 0) > 0);
   const linked = nodes.filter((b) => (b.def as BuildingDef).dropoff);
   const rest = nodes.filter((b) => !(b.def as BuildingDef).dropoff);
   for (let i = 0; i < linked.length; i++) {
@@ -216,7 +218,10 @@ export function repairOnCreep(this: World): void {
           if (o.def.kind !== 'unit' || o.hp <= 0 || o.inside || (o.def as UnitDef).mechanical || dist(o.x, o.y, u.x, u.y) > toFp(ab.radius!)) continue;
           // Not again under another zone spell this second (équilibreur 03/12); it still cannot attack.
           if (this.zoneFree(o)) {
-            o.hp -= ab.damage!;
+            // The Isdaris infantry's shield is drained first (équilibreur 05/12).
+            const drained = (o.def as UnitDef).faction === 'isdaris' ? Math.min(o.shield, ab.damage!) : 0;
+            o.shield -= drained;
+            o.hp -= ab.damage! - drained;
             [o.lastHit, o.lastHitBy] = [this.tick, p.id];
           }
           o.frozen = Math.max(o.frozen, ticks(1) + 1);
@@ -230,9 +235,9 @@ export function repairOnCreep(this: World): void {
   }
 }
 
-/** Room in a bunker or carrier: Fortin, Scarabée, Drake géant; the Barge and the Dirigeable by the supply they carry. */
+/** Room in a bunker or carrier: Fortin, Scarabée, Drake géant; the Barge, the Dirigeable and the Drake géant by the supply they carry. */
 export function room(this: World, b: Entity): number {
-  if (b.type === 'drake') return this.level(b.owner, 'drakegeant') ? BALANCE.rules.upgrades.drakegeant.room : 0;
+  if (b.type === 'drakegeant') return BALANCE.rules.upgrades.drakegeant.room;
   // Z Barge: supply carried, by tier (Z.doc).
   const transport = (b.def as UnitDef).transport;
   if (transport) return transport[b.tier - 1];
@@ -246,12 +251,14 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   // No shelter within a carried shelter: a Scarabée in a Dirigeable takes nobody, and goes in only empty.
   if (b.inside || ((b.def as UnitDef).transport && this.load(e) > 0)) return false;
   // Z Barge: any ground unit of its side, machines too.
-  if ((b.def as UnitDef).transport || b.type === 'drake') return !flies(e);
+  // The Drake géant (équilibreur 05/12): 6 of supply, or one god alone, which takes it all.
+  if (b.type === 'drakegeant') return !flies(e) && (!(e.def as UnitDef).levels || this.load(b) === 0);
+  if ((b.def as UnitDef).transport) return !flies(e);
   // Z Refuge (notice): the Intelligence shelters its drones, and only them; the Assimilateur takes 3 to run fully, the
   // Dieux' Puits 4 Esprits.
   if ((b.def as BuildingDef).dropoff || (b.def as BuildingDef).energyRate) return !!d.worker;
   if (d.worker || d.mechanical || d.beast) return false;
-  return b.type === 'drake' || (!!this.weapon(e) && this.weapon(e)!.range > 1);
+  return (this.fightsWith(e)?.range ?? 0) > 1;
 }
 
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */
@@ -322,15 +329,8 @@ export function operate(this: World, b: Entity): void {
       this.hit(b, t, attack);
     }
   }
-  // Z Tourelle with a Réparateur (équilibreur 22/11): mends the most hurt machine or building in its reach, once a second.
-  if (b.kit === 'reparateur' && b.cooldown === 0 && !(off && !off.shoots)) {
-    const p = this.patient(b);
-    if (p) {
-      p.hp = Math.min(p.maxHp, p.hp + this.healRate(b));
-      b.cooldown = ticks(1);
-      this.shots.push({ x1: b.x, y1: b.y, x2: p.x, y2: p.y, kind: 'heal' });
-    }
-  }
+  // Z Tourelle with a Réparateur: mends the most hurt machines and buildings in its reach (mendAround).
+  if (!(off && !off.shoots)) this.mendAround(b);
   // Each worker inside adds a quarter of the full rate: the Assimilateur's 3 drones on top of the 25 % it runs at alone
   // (notice), the Puits' 4 Esprits from nothing (balance designer 2026-11-22).
   // Quarters of work pile up tick by tick, so a crew coming in or out changes only the ticks after it.
@@ -365,7 +365,7 @@ export function firing(this: World, b: Entity): ReturnType<World['weapon']> {
 /** Whether soldiers inside a building shoot out of it (a Fortin's garrison, as in the passengers' tick below). */
 export function garrisonShoots(this: World, b: Entity): boolean {
   if (flies(b)) return false;
-  for (const u of this.entities.values()) if (u.inside === b.id && u.hp > 0 && !(u.def as UnitDef).worker && this.weapon(u)) return true;
+  for (const u of this.entities.values()) if (u.inside === b.id && u.hp > 0 && !(u.def as UnitDef).worker && this.fightsWith(u)) return true;
   return false;
 }
 
@@ -433,7 +433,7 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);
-      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride', 'coupuissant'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
+      if (type.startsWith('cercle') || ['boostgenetique', 'auraputride', 'coupuissant', 'charlourd'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
       return;
     }
     this.deliver(b, type, kit);
@@ -476,13 +476,22 @@ export function shelter(this: World, e: Entity): void {
   e.y = e.py = b.y;
   const a = this.weapon(e);
   // Drones in the Refuge only shelter.
-  if (e.cooldown > 0 || !a || flies(b) || (e.def as UnitDef).worker) return;
-  const range = toFp(a.range + 1 + this.rangeBonus(e)) + (b.def.kind === 'building' ? b.def.size : 1) * FP / 2;
+  if (e.cooldown > 0 || !a || a.escort || flies(b) || (e.def as UnitDef).worker) return;
+  // A Fortin's soldiers shoot one tile farther (mod; équilibreur 05/12), a Scarabée's not.
+  const range = toFp(a.range + (b.def.kind === 'building' ? 1 : 0) + this.rangeBonus(e)) + (b.def.kind === 'building' ? b.def.size : 1) * FP / 2;
   const t = this.enemyNear(b, range, false, a);
   if (!t) return;
   e.cooldown = ticks(a.cooldown);
   // The passenger itself (it stands on its shelter): what comes back at it (Sphère de renvoi) hurts it, not a copy.
   this.hit(e, t, a);
+  // Each passenger's shot leaves from its own corner of the shelter, a quarter of its width off the middle (équilibreur
+  // 05/12: four passengers, four shots, not one on another). Drawn only: the passenger itself stays at the middle.
+  const shot = this.shots.at(-1);
+  if (shot && shot.x1 === b.x && shot.y1 === b.y) {
+    const off = idiv(b.def.kind === 'building' ? (b.def as BuildingDef).size * FP : b.radius * 2, 4);
+    shot.x1 += e.id % 2 ? off : -off;
+    shot.y1 += (e.id >> 1) % 2 ? off : -off;
+  }
 }
 
 /** The tile of a point; right on an edge (an even-sized building's middle), the one on the map's middle side. */
@@ -556,7 +565,8 @@ export function rallyOn(this: World, u: Entity, b: Entity): void {
     return this.setOrder(u, this.beside(t, b));
   }
   if (this.hostile(t.owner, u.owner)) {
-    const w = this.weapon(u);
+    // Not an unarmed unit's reach (Prêtresse, équilibreur 05/12): it walks to the rally point.
+    const w = this.fightsWith(u);
     if (w && reaches(w, t.def.kind === 'unit' && flies(t))) return this.setOrder(u, { kind: 'attack', target: t.id, auto: false, lx: u.x, ly: u.y });
     return this.setOrder(u, there);
   }
@@ -593,7 +603,11 @@ export function spawnBeside(this: World, type: string, b: Entity): Entity {
     const [tx, ty] = this.grid.nearestOpen(...at, level, [(this.map.width - 1) / 2, (this.map.height - 1) / 2]);
     return this.spawn(type, b.owner, tx * FP + FP / 2, ty * FP + FP / 2);
   }
-  const [tx, ty] = this.besideTile(b, b.rally ?? mid);
+  // Linked Portails (équilibreur 05/12): out by the one of the chain nearest the rally point.
+  // Toward the producer's own rally point, whichever Portail it comes out by.
+  const toward = b.rally ?? mid;
+  if (b.type === 'portail' && b.rally) b = this.portalNet(b).reduce((q, o) => (dist(o.x, o.y, toward.x, toward.y) < dist(q.x, q.y, toward.x, toward.y) ? o : q), b);
+  const [tx, ty] = this.besideTile(b, toward);
   return this.spawn(type, b.owner, tx * FP + FP / 2, ty * FP + FP / 2);
 }
 
@@ -619,8 +633,9 @@ export function besideTile(this: World, b: Entity, toward: { x: number; y: numbe
 
 /** What a carrier holds: units, or for a Z Barge, their supply. */
 export function load(this: World, b: Entity, extra?: Entity): number {
-  const barge = !!(b.def as UnitDef).transport || b.type === 'drake';
-  const weigh = (u: Entity) => (barge ? (u.def as UnitDef).supply : 1);
+  const barge = !!(b.def as UnitDef).transport || b.type === 'drakegeant';
+  // A god in a Drake géant fills it (équilibreur 05/12).
+  const weigh = (u: Entity) => (b.type === 'drakegeant' ? ((u.def as UnitDef).levels ? this.room(b) : Math.max(1, (u.def as UnitDef).supply)) : barge ? (u.def as UnitDef).supply : 1);
   let n = extra ? weigh(extra) : 0;
   for (const u of this.entities.values()) if (u.inside === b.id) n += weigh(u);
   return n;

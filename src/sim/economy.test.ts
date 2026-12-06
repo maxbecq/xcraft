@@ -69,7 +69,9 @@ describe('economy', () => {
       }
       expect(site.buildLeft).toBe(0);
       expect(w.supply(0).max).toBe(22);
-      expect(w.players[0].minerals).toBe(800);
+      // Équilibreur 05/12: each helper 1 mineral a second.
+      expect(w.players[0].minerals).toBeLessThanOrEqual(800);
+      expect(w.players[0].minerals).toBeGreaterThan(800 - 2 * 30);
       return t;
     };
     // Fiche 2010: each serf cuts the time left by 10 %, three take about 81 % of one's time.

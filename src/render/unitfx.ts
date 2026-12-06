@@ -1,6 +1,6 @@
 import {
   Sprite, SpriteMaterial, AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial,
+  MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
 } from 'three';
 import type { Entity } from '../sim/world';
 import { owned } from './models';
@@ -462,6 +462,138 @@ export function forgeFx(body: Object3D, e: Entity): { group: Group; update(dt: n
 }
 
 /**
+ * The Fontaine du Nil's pool (the user, 05/12: a natural spring of the Nile, clear, slightly turquoise and golden, not
+ * the Temple's magic cyan), as a GLSL function of a point p of the unit disc (-1..1), the time t and where the stream
+ * falls (fall, in the same disc): clear turquoise, deeper in the middle, golden sand showing through at its shallow
+ * rim; golden caustic threads drifting over it; rings spreading from where the stream falls, and its foam. Light added
+ * (emissive) over the water's own lit colour, dimmed.
+ */
+const NILE_WATER_GLSL = `
+  float nwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float nwNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(nwHash(i), nwHash(i + vec2(1.0, 0.0)), f.x), mix(nwHash(i + vec2(0.0, 1.0)), nwHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec3 nileWater(vec2 p, float t, vec2 fall) {
+    float r = length(p);
+    vec2 q = p + 0.04 * vec2(sin(t * 0.7 + p.y * 3.0), cos(t * 0.6 + p.x * 3.0));
+    float n1 = nwNoise(q * 4.0 + vec2(t * 0.22, t * 0.1)), n2 = nwNoise(q * 5.3 - vec2(t * 0.15, t * 0.27) + 3.7);
+    float caustic = pow(1.0 - min(1.0, abs(n1 - n2) * 3.2), 6.0);
+    // pebbles on the bottom (a Voronoi of rounded stones, the cracks dark), seen through the water, clearest where shallow
+    vec2 pg = q * 9.0, pc = floor(pg); float f1 = 9.0, f2 = 9.0; float pid = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 cc = pc + vec2(float(i), float(j)); vec2 o = cc + 0.5 + 0.8 * (vec2(nwHash(cc), nwHash(cc + 7.3)) - 0.5);
+      float dd = length(pg - o);
+      if (dd < f1) { f2 = f1; f1 = dd; pid = nwHash(cc + 3.1); } else if (dd < f2) f2 = dd;
+    }
+    float stone = smoothstep(0.02, 0.16, f2 - f1);
+    vec3 peb = mix(vec3(0.30, 0.42, 0.26), vec3(0.62, 0.80, 0.50), pid) * (0.45 + 0.55 * stone);
+    float shallow = smoothstep(0.15, 0.95, r);
+    // deep saturated turquoise in the middle, a clear light turquoise at the rim
+    vec3 c = mix(vec3(0.0, 0.34, 0.36), vec3(0.0, 0.80, 0.52), shallow);
+    c = mix(c, c * peb * 1.9, 0.25 + 0.45 * shallow);
+    c = mix(c, vec3(0.62, 0.58, 0.36), smoothstep(0.86, 1.0, r) * 0.5); // the sand at the very edge
+    c += vec3(0.6, 1.0, 0.7) * caustic * (0.08 + 0.14 * shallow);
+    // the sky's glints on the ripples, drifting
+    float g = nwNoise(q * 11.0 + vec2(t * 0.5, -t * 0.35)) * nwNoise(q * 7.0 - vec2(t * 0.3, t * 0.4) + 5.1);
+    c += vec3(0.7, 1.0, 0.95) * smoothstep(0.5, 0.66, g) * 0.3;
+    float d = length(p - fall);
+    c += vec3(0.0, 0.6, 0.5) * exp(-d * d * 6.0) * 0.3;
+    c += vec3(0.75, 0.95, 0.9) * pow(0.5 + 0.5 * sin(d * 26.0 - t * 4.2), 8.0) * exp(-d * 3.0) * 0.45;
+    // drops thrown up round the fall, landing out of it and fading, each on its own beat
+    for (int k = 0; k < 9; k++) {
+      float fk = float(k), cyc = t * 1.4 + nwHash(vec2(fk, 1.7)), ph = fract(cyc);
+      float a = 6.2832 * nwHash(vec2(fk, floor(cyc) + 3.1));
+      vec2 dp = fall + vec2(cos(a), sin(a)) * (0.03 + 0.15 * ph);
+      float dd = length(p - dp);
+      c += vec3(0.9, 1.0, 0.95) * exp(-dd * dd * 1500.0) * (1.0 - ph) * 1.3;
+    }
+    c += vec3(0.9, 1.0, 0.95) * exp(-d * d * 90.0) * (0.55 + 0.2 * sin(t * 9.0) * nwNoise(p * 30.0 + t * 6.0));
+    return c;
+  }`;
+
+/** The Fontaine's stream, uv.x round it and uv.y 1 at the spout, 0 where it falls in: light bands running down it, glints. */
+const NILE_STREAM_GLSL = `
+  vec3 nileStream(vec2 uv, float t) {
+    float s = nwNoise(vec2(uv.x * 8.0, uv.y * 10.0 + t * 4.0)) * 0.6 + nwNoise(vec2(uv.x * 15.0 + 2.0, uv.y * 22.0 + t * 6.5)) * 0.4;
+    float bands = pow(0.5 + 0.5 * sin((uv.y + t * 0.9) * 38.0 + s * 4.0), 5.0); // y + t constant on a band: they run down
+    vec3 c = mix(vec3(0.05, 0.55, 0.55), vec3(0.88, 1.0, 0.97), max(smoothstep(0.5, 0.85, s), bands * 0.75));
+    float spark = step(0.92, nwHash(floor(vec2(uv.x * 12.0, (uv.y + t * 1.2) * 36.0))));
+    c += vec3(1.0) * spark * (0.4 + 0.3 * sin(t * 23.0 + uv.x * 40.0));
+    return c * (0.75 + 0.35 * (1.0 - uv.y));
+  }`;
+
+/**
+ * The stream's shape alive (uv.y 1 at the spout, 0 in the pool; its ends stay put): bowed a little further out of the
+ * spout (+Z, the spout's way), a slight wave running down it, its width breathing.
+ */
+const NILE_STREAM_VERTEX = `
+  float sF = 1.0 - uv.y;
+  transformed.z += 0.05 * sF * (1.0 - sF) * 4.0 * (1.0 - sF);
+  transformed.x += sin(pTime * 6.0 - sF * 9.0) * 0.006 * sF * (1.0 - sF) * 4.0;
+  transformed += objectNormal * 0.004 * sin(pTime * 9.0 - sF * 14.0) * (0.4 + sF);`;
+
+/** Where the stream falls in the pool, in its disc (tools/blender/dieux/fontaine_nil: the impact's uv, x 2 - 1). */
+const FALL = '0.018, 0.036';
+
+/**
+ * The Fontaine du Nil (the user, 05/12): its pool's water (fontaine_eau, UVs its disc's square) as nileWater, the stream
+ * out of its spout (fontaine_filet) running, its papyrus (fontaine_papyrus, Yggdrasill-like cards on thin stems)
+ * swaying in the wind, the tips most (each vertex's stem phase and height up it in its second UVs, made aSway). Only
+ * those parts' own materials change (this view's copies, one uniform): no draw added. None on the low graphics level
+ * (still water, still papyrus); nothing while it is built (the growth swaps the materials and gives the originals back
+ * at the end, so the copies go on once it stands).
+ */
+export function fontaineFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } | null {
+  if (lite) return null;
+  const parts: [Mesh, MeshStandardMaterial][] = [];
+  const pTime = { value: 0 };
+  body.traverse((o) => {
+    const mesh = o as Mesh, src = mesh.material as MeshStandardMaterial | undefined;
+    const name = src?.name;
+    if (name !== 'fontaine_eau' && name !== 'fontaine_filet' && name !== 'fontaine_papyrus') return;
+    const mat = owned(src!.clone());
+    if (name === 'fontaine_papyrus') {
+      const g = mesh.geometry;
+      if (!g.getAttribute('aSway') && g.getAttribute('uv1')) g.setAttribute('aSway', g.getAttribute('uv1'));
+      if (!g.getAttribute('aSway')) return;
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.pTime = pTime;
+        sh.vertexShader = `uniform float pTime;\nattribute vec2 aSway;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+        float w = aSway.y * aSway.y, ph = aSway.x * 6.2832;
+        transformed.xz += (vec2(sin(pTime * 1.3 + ph), cos(pTime * 1.05 + ph * 1.7)) * 0.055 + vec2(0.04, 0.015) * (0.5 + 0.5 * sin(pTime * 0.55 + ph * 0.3))) * w;
+        transformed.y -= 0.01 * w * (0.5 + 0.5 * sin(pTime * 1.3 + ph));`);
+      };
+    } else {
+      const water = name === 'fontaine_eau';
+      // the sky's sheen whitened the pool to a pale cyan: a satin surface, its colour its own
+      Object.assign(mat, { roughness: water ? 0.85 : 0.6, envMapIntensity: water ? 0.05 : 0.25 });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.pTime = pTime;
+        sh.vertexShader = `uniform float pTime;\nvarying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>\n  pUv = uv;${water ? '' : NILE_STREAM_VERTEX}`);
+        sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${NILE_WATER_GLSL}\n${NILE_STREAM_GLSL}\n${sh.fragmentShader}`
+          .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          totalEmissiveRadiance = ${water ? `nileWater(pUv * 2.0 - 1.0, pTime, vec2(${FALL})) * 0.42` : 'nileStream(pUv, pTime) * 0.8'};
+          diffuseColor.rgb *= ${water ? '0.0' : '0.3'};`);
+      };
+    }
+    mat.customProgramCacheKey = () => name!;
+    parts.push([mesh, mat]);
+  });
+  if (!parts.length) return null;
+  const seed = (e.id * 0.618) % 1;
+  return {
+    group: new Group(),
+    update(_dt, t) {
+      if (e.buildLeft > 0) return;
+      for (const [mesh, mat] of parts) if (mesh.material !== mat) mesh.material = mat;
+      pTime.value = t + seed * 40;
+    },
+  };
+}
+
+/**
  * The Mastodonte's two rear engines burning: a cyan-and-white jet out of each nozzle (two stretched additive glows,
  * a hot core and a trail of glows), flickering, while it flies somewhere; none while it hovers.
  * The nozzles are where the model has them (body frame, glTF +Z forward, so the back is -Z).
@@ -502,6 +634,228 @@ export function thrusterFx(body: Object3D, e: Entity): { group: Group; update(dt
           (s.material as SpriteMaterial).opacity = (k ? (0.7 - 0.5 * u) : 0.9) * (0.35 + 0.65 * power);
         }
       }
+    },
+  };
+}
+
+/**
+ * Magic water, luminous and alive (the user, 05/12: « de l'eau, mais un peu magique, lumineuse, en s'inspirant des
+ * VFX »), as a GLSL function of a point p of the unit disc (-1..1) and the time t: a deep cyan swirling slowly, bright
+ * caustic threads drifting over it, rings rising from its middle, a wellspring breathing at its centre, glints and a lit
+ * rim. Its colour is light added (emissive). Shared, so the Fontaine du Nil's water may take it up.
+ */
+export const MAGIC_WATER_GLSL = `
+  float mwHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float mwNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mwHash(i), mwHash(i + vec2(1.0, 0.0)), f.x), mix(mwHash(i + vec2(0.0, 1.0)), mwHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  vec3 magicWater(vec2 p, float t) {
+    float r = length(p);
+    float a = t * 0.2 + (1.0 - r) * 1.4; // the swirl, faster towards the middle
+    vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
+    float n1 = mwNoise(q * 3.2 + vec2(t * 0.35, 0.0)), n2 = mwNoise(q * 4.7 - vec2(0.0, t * 0.42) + 3.7);
+    float caustic = pow(1.0 - min(1.0, abs(n1 - n2) * 3.0), 5.0);
+    float rings = pow(0.5 + 0.5 * sin(r * 20.0 - t * 2.6), 10.0) * (1.0 - r);
+    vec3 c = mix(vec3(0.0, 0.07, 0.14), vec3(0.25, 0.9, 1.0), 0.08 + 0.6 * caustic + 0.35 * rings);
+    c += vec3(0.5, 1.0, 1.0) * exp(-r * r * 16.0) * (0.35 + 0.25 * sin(t * 1.7));
+    vec2 g = q * 7.0 + vec2(t * 0.4, -t * 0.3);
+    vec2 f = fract(g) - 0.5;
+    float h = mwHash(floor(g));
+    c += vec3(0.85, 1.0, 1.0) * step(0.86, h) * exp(-dot(f, f) * 60.0) * (0.5 + 0.5 * sin(t * 4.0 + h * 40.0)) * 1.4;
+    c += vec3(0.4, 0.95, 1.0) * smoothstep(0.8, 1.0, r) * 0.3;
+    return c;
+  }`;
+
+/** The Temple primordial's flame over its water: chosen (the user, 06/12: « eau + flamme »); `?sansflamme` or
+ * VITE_PRIMORDIAL_FLAMME=0 shows the water alone. */
+const FLAME = import.meta.env.VITE_PRIMORDIAL_FLAMME !== '0' && !(typeof location !== 'undefined' && new URLSearchParams(location.search).has('sansflamme'));
+
+/**
+ * The Temple primordial's fountain (the user, 05/12): the water of its altar's basin (primordial_eau, a disc in
+ * primordial-meshy.glb, UVs its square) made magicWater; with it (FLAME), the board's flame of cyan light rising over it
+ * (primordial_flamme, a quad standing on the water, hidden otherwise) turned to face the eye, flickering, motes rising
+ * in it. Only those two parts' own materials change (this view's copies, one shared time uniform): no draw added but
+ * the flame's quad when tried. None on the low graphics level (the glb's still cyan water, no flame); nothing while it
+ * is built (the growth swaps the materials and gives the originals back at the end, so the copies go on once it stands).
+ */
+export function primordialFx(body: Object3D, e: Entity, flame = FLAME): { group: Group; update(dt: number, t: number): void } | null {
+  if (lite) return null;
+  let water: Mesh | undefined;
+  let fire: Mesh | undefined;
+  body.traverse((o) => {
+    const name = ((o as Mesh).material as MeshStandardMaterial | undefined)?.name;
+    if (name === 'primordial_eau') water = o as Mesh;
+    if (name === 'primordial_flamme') fire = o as Mesh;
+  });
+  if (!water) return null;
+  const seed = (e.id * 0.618) % 1;
+  const pTime = { value: 0 };
+  const src = water.material as MeshStandardMaterial;
+  const mat = owned(src.clone());
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.pTime = pTime;
+    sh.vertexShader = `varying vec2 pUv;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  pUv = uv;');
+    sh.fragmentShader = `uniform float pTime;\nvarying vec2 pUv;\n${MAGIC_WATER_GLSL}\n${sh.fragmentShader}`
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance = magicWater(pUv * 2.0 - 1.0, pTime) * 0.75;
+      diffuseColor.rgb *= 0.25;`);
+  };
+  mat.customProgramCacheKey = () => 'primordial-water';
+  let fireMat: ShaderMaterial | undefined;
+  if (flame && fire) {
+    fire.geometry.computeBoundingBox();
+    const box = fire.geometry.boundingBox!;
+    fireMat = owned(new ShaderMaterial({
+      uniforms: { pTime, pFoot: { value: new Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2) } },
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      toneMapped: false,
+      // The quad turned about the vertical through its foot to face the eye, the model's scale in; v2 (the vigie, 05/12:
+      // v1 could hardly be seen) stretched here 1.25 wide, 3.2 high, rising well over the architrave, the glb's quad
+      // kept small so the temple's bounds (its building site) stay its stone's.
+      vertexShader: `uniform vec3 pFoot;
+        varying vec2 pUv;
+        void main() {
+          pUv = uv;
+          vec3 d = position - pFoot;
+          float half_w = length(d.xz);
+          float sx = length(modelMatrix[0].xyz), sy = length(modelMatrix[1].xyz);
+          vec4 foot = viewMatrix * modelMatrix * vec4(pFoot, 1.0);
+          vec3 up = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
+          vec3 right = normalize(cross(vec3(0.0, 0.0, -1.0), up));
+          foot.xyz += right * (uv.x - 0.5) * 2.0 * half_w * sx * 1.25 + up * d.y * sy * 3.2;
+          gl_Position = projectionMatrix * foot;
+        }`,
+      fragmentShader: `uniform float pTime;
+        varying vec2 pUv;
+        ${MAGIC_WATER_GLSL}
+        void main() {
+          float y = 1.0 - pUv.y, x = pUv.x - 0.5; // glTF's v runs downward
+          float t = pTime;
+          // v2 (the vigie, 05/12): a column of cyan light rising well over the roof, narrowing, its edges waving.
+          float sway = (0.07 * sin(y * 8.0 - t * 3.3) + 0.05 * (mwNoise(vec2(y * 5.0 - t * 1.6, 3.7)) - 0.5)) * y;
+          float w = mix(0.4, 0.1, pow(y, 0.75)) * (0.8 + 0.45 * mwNoise(vec2(x * 4.0 + 9.0, y * 6.0 - t * 2.6)));
+          float d = abs(x - sway) / w;
+          float n = mwNoise(vec2(x * 6.0, y * 5.0 - t * 2.2));
+          float tongue = pow(mwNoise(vec2(x * 11.0, y * 2.5 - t * 3.0)), 3.0);
+          float fade = smoothstep(0.0, 0.04, y) * (1.0 - smoothstep(0.55, 1.0, y));
+          float body = exp(-d * d * 1.8) * (0.6 + 0.6 * n + 1.2 * tongue) * fade;
+          // A clear core, white-cyan, strongest near the water.
+          float core = exp(-d * d * 9.0) * (1.0 - smoothstep(0.25, 0.85, y)) * smoothstep(0.0, 0.03, y);
+          // Sparks climbing it: a dot in some cells of a grid rising up the quad, drifting side to side.
+          vec2 g = vec2(pUv.x * 5.0, y * 14.0 - t * 2.0);
+          float h = mwHash(floor(g));
+          vec2 f = fract(g) - vec2(0.5 + 0.3 * sin(t * 3.0 + h * 20.0), 0.5);
+          float spark = step(0.78, h) * exp(-dot(f, f) * 60.0) * (1.0 - y) * smoothstep(0.45, 0.1, abs(x));
+          vec3 c = vec3(0.05, 0.85, 0.95) * body * 1.05 + vec3(0.6, 1.0, 1.0) * (core * 0.8 + spark * 2.0);
+          gl_FragColor = vec4(c * (0.85 + 0.15 * sin(pTime * 2.3)), 1.0);
+        }`,
+    }));
+  }
+  return {
+    group: new Group(),
+    update(_dt, t) {
+      if (e.buildLeft > 0) return;
+      if (water!.material !== mat) water!.material = mat;
+      if (fireMat && fire!.material !== fireMat) {
+        fire!.material = fireMat;
+        fire!.visible = true;
+        fire!.frustumCulled = false; // drawn past its quad's own bounds
+      }
+      pTime.value = t + seed * 40;
+    },
+  };
+}
+
+/**
+ * The Artefacterie's frame alive (the user, 05/12: "animer cet écran transparent dans lequel il y a l'anneau"; of three
+ * ways filmed he chose « C en production et A sinon »). At rest the ring floats up and down and turns on itself while slow
+ * cyan ripples glide up the pane; while it prepares (abilityCd, after giving an artefact) the ring turns faster, the
+ * pane lights in quicker, brighter waves and cyan sparks rise from the bottom of the frame.
+ * Only the pane's and the ring's own materials change (this view's copies, a few uniforms): no draw added. The ring
+ * turns about its own middle in the vertex shader. None on the low graphics level; nothing while it is built (the
+ * growth swaps the materials and gives the originals back at the end, so the copies go on once it stands).
+ */
+export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } | null {
+  if (lite) return null;
+  let pane: Mesh | undefined;
+  let ring: Mesh | undefined;
+  body.traverse((o) => {
+    const name = ((o as Mesh).material as MeshStandardMaterial | undefined)?.name;
+    if (name === 'artefacterie_vitre') pane = o as Mesh;
+    if (name === 'artefacterie_anneau_lueur') ring = o as Mesh;
+  });
+  if (!pane || !ring) return null;
+  const seed = (e.id * 0.618) % 1;
+  pane.geometry.computeBoundingBox();
+  ring.geometry.computeBoundingBox();
+  const u = {
+    aTime: { value: 0 }, aForge: { value: 0 }, aSpin: { value: 0 }, aBob: { value: 0 }, aPulse: { value: 1 },
+    aLo: { value: pane.geometry.boundingBox!.min.clone() }, aHi: { value: pane.geometry.boundingBox!.max.clone() },
+    aMid: { value: ring.geometry.boundingBox!.getCenter(new Vector3()) },
+  };
+  const own = (m: MeshStandardMaterial, edit: (sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string }) => void, key: string) => {
+    const c = owned(m.clone());
+    const prev = m.onBeforeCompile.bind(m);
+    const prevKey = m.customProgramCacheKey.bind(m);
+    c.onBeforeCompile = (sh, r) => {
+      prev(sh, r);
+      Object.assign(sh.uniforms, u);
+      edit(sh);
+    };
+    c.customProgramCacheKey = () => `${prevKey()}-${key}`;
+    return c;
+  };
+  const paneMat = own(pane.material as MeshStandardMaterial, (sh) => {
+    sh.vertexShader = `varying vec3 aP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  aP = position;');
+    sh.fragmentShader = `uniform float aTime, aForge;\nuniform vec3 aLo, aHi;\nvarying vec3 aP;
+      float aHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      ${sh.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      vec2 q = (aP.xy - aLo.xy) / max(aHi.xy - aLo.xy, vec2(1e-4));
+      vec3 cyan = vec3(0.25, 0.85, 1.0);
+      // Ripples: two soft bands gliding up, swaying a little across; faster and brighter while it forges.
+      float speed = 0.16 + 0.3 * aForge;
+      float sway = 0.035 * sin(q.x * 7.0 + aTime * 1.3);
+      float b1 = fract(aTime * speed), b2 = fract(aTime * speed + 0.5);
+      float d1 = (q.y + sway - (b1 * 1.4 - 0.2)) / 0.09, d2 = (q.y + sway - (b2 * 1.4 - 0.2)) / 0.09;
+      float lit = 0.1 + (0.55 + 0.6 * aForge) * exp(-d1 * d1) + (0.3 + 0.5 * aForge) * exp(-d2 * d2);
+      // Sparks rising from the frame's foot while it forges: a dot in some cells of a grid climbing the pane.
+      vec2 g = vec2(q.x * 7.0, q.y * 9.0 - aTime * 1.6);
+      vec2 cell = floor(g);
+      float h = aHash(cell);
+      vec2 f = fract(g) - vec2(0.3 + 0.4 * fract(h * 7.3), 0.5);
+      lit += aForge * step(0.72, h) * exp(-dot(f, f) * 90.0) * 2.2 * (1.0 - smoothstep(0.2, 0.85, q.y));
+      // Fading at the frame's edge, so the light stays in it.
+      lit *= smoothstep(0.0, 0.06, q.x) * smoothstep(1.0, 0.94, q.x) * smoothstep(0.0, 0.04, q.y) * smoothstep(1.0, 0.96, q.y);
+      totalEmissiveRadiance += cyan * lit;
+      diffuseColor.a = min(1.0, diffuseColor.a + 0.35 * lit);`);
+  }, 'artefact-pane');
+  const ringMat = own(ring.material as MeshStandardMaterial, (sh) => {
+    const turn = `mat3(cos(aSpin), 0.0, -sin(aSpin), 0.0, 1.0, 0.0, sin(aSpin), 0.0, cos(aSpin))`;
+    sh.vertexShader = `uniform float aSpin, aBob;\nuniform vec3 aMid;\n${sh.vertexShader}`
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n  objectNormal = ${turn} * objectNormal;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n  transformed = ${turn} * (transformed - aMid) + aMid + vec3(0.0, aBob, 0.0);`);
+    sh.fragmentShader = `uniform float aPulse;\n${sh.fragmentShader}`.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance *= aPulse;');
+  }, 'artefact-ring');
+  const span = u.aHi.value.y - u.aLo.value.y;
+  let spin = seed * 6.28;
+  return {
+    group: new Group(),
+    update(dt, t) {
+      if (e.buildLeft > 0) return;
+      if (pane!.material !== paneMat) pane!.material = paneMat;
+      if (ring!.material !== ringMat) ring!.material = ringMat;
+      const time = t + seed * 40;
+      u.aTime.value = time;
+      const forge = e.abilityCd > 0 ? 1 : 0;
+      u.aForge.value += (forge - u.aForge.value) * Math.min(1, dt * 1.5);
+      spin += dt * (0.7 + 3.3 * u.aForge.value);
+      u.aSpin.value = spin;
+      u.aBob.value = span * 0.035 * Math.sin(time * 0.9);
+      u.aPulse.value = 1 + 0.5 * u.aForge.value;
     },
   };
 }

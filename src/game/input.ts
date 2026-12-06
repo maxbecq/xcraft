@@ -546,9 +546,8 @@ export class Input {
     if (into) return this.orderAt(ground.x, ground.z, into);
     // Our site left half built, tapped with a worker selected: it goes back to finish it (as a right click does).
     if (target && target.owner === this.player && target.buildLeft > 0 && ground && this.own().some((e) => (e.def as UnitDef).worker)) {
+      // Back on the site, still selected (équilibreur 05/12: the builder stays selected after its order).
       this.orderAt(ground.x, ground.z, target);
-      // Back on the site: out of the selection, as after a build order.
-      for (const e of this.own()) if ((e.def as UnitDef).worker) this.selected.delete(e.id);
       return;
     }
     // A tap on one of ours counts as a click for the interface that follows them (hud-alt.ts: its panel back).
@@ -670,7 +669,7 @@ export class Input {
     const fx = Math.round(x * FP);
     const fy = Math.round(z * FP);
     // Option: the fighters attack instead of a plain move (on the ground, a resource or a foe; not on our own things).
-    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.weapon(e);
+    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.fightsWith(e);
     const foe = !!target && this.world.hostile(this.player, target.owner);
     const attack = this.rattack && (!target || target.def.kind === 'resource' || foe) ? own.filter(armed) : [];
     if (attack.length) this.hooks.issue({ player: this.player, kind: 'attack', ids: attack.map((e) => e.id), x: fx, y: fy, target: foe ? target!.id : undefined, queue });
@@ -934,7 +933,7 @@ export class Input {
   private enters(u: Entity, t: Entity): boolean {
     if (u === t || t.owner !== u.owner || t.buildLeft > 0 || !this.world.room(t) || !this.world.boards(u, t)) return false;
     const worker = !!(u.def as UnitDef).worker;
-    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drake') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
+    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drakegeant') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
   }
 
   /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */

@@ -1,5 +1,57 @@
 [
   {
+    "version": "0.9.238",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Règles générales : énergie +1 toutes les 2 s, recharge comptée après l'effet, réparation à 1 minerai par seconde, priorité de cible en attaque-déplacement.",
+          "Humains : Serfs qui accélèrent les chantiers, Filet du Belluaire, Festin refait, Forge céleste, Lunettes alchimistiques ; Prêtresse et Scarabée suivent l'armée.",
+          "Z : portée +10 % par niveau de socle, creep étendu par les add-ons, ordres repris après l'Impulsion, Réparateur automatique, Barge T1/T2.",
+          "Isdaris : réparation entre Moissonneurs, Couloirs temporels, Portails liés, Rappel en petite zone.",
+          "Dieux : mêlée à 2,5, Retour à Asgaard (Z), Drake géant, Walkyrie Chasseuse et Pourfendeuse, 2 artefacts par dieu, Minotaure, Immortel et Titan redimensionnés."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Clic sur le portrait d'un passager : il débarque seul ; clic droit ou Maj + clic pour utiliser ses pouvoirs.",
+          "Nouveaux coûts, PV et portées sur toutes les fiches, selon les règles du 05/12."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.237",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouveaux bâtiments des Dieux : le Temple primordial en péristyle de marbre ionique, l'Artefacterie de Frigg en cadre de métier à l'anneau cyan, la Fontaine du Nil en mare turquoise aux papyrus.",
+          "Le Golem des Dieux : des pierres taillées qui roulent sur elles-mêmes à chaque pas et se remettent en place.",
+          "Le souffle du Sphinx devient un flot de grains d'or, et son némès rayé d'or et de lapis s'anime d'une lueur.",
+          "Un cercle de runes se dessine au sol quand on pose un bâtiment des Dieux ; la Branche d'Yggdrasill devient Protecteur sans à-coup.",
+          "Titan, Immortel et Minotaure sont dessinés à la taille de leur puissance, l'Ankylosaure sous l'Allosaure."
+        ]
+      },
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Titan, Immortel et Minotaure ont un rayon plus petit (0,83, 0,64, 0,45) : leur portée, comptée depuis leur bord, baisse un peu."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Mobile : colonne de production, fiche et actions rapides ne se chevauchent plus ; menus et éditeur mieux rangés sur petit écran.",
+          "Raccourcis sans doublon (Festin sur I, Peau de roc sur O) ; la fiche d'un dieu indique Dieu ; un pictogramme pour la Mine alchimique."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.236",
     "date": "2026-12-05",
     "sections": [

@@ -29,8 +29,8 @@ describe('quality control, lot A', () => {
 
   it('a unit charmed then boarded onto a Drake gets out when the charm ends, back to its player', () => {
     const w = createMatch(['dieux', 'humains']);
-    w.players[0].upgrades.drakegeant = 1;
-    const drake = w.spawn('drake', 0, 40 * FP, 40 * FP);
+    // A Drake géant, the carrier since the équilibreur's 05/12.
+    const drake = w.spawn('drakegeant', 0, 40 * FP, 40 * FP);
     // Beside the Drake, not under it: a flyer is kept out of a god (05/12), and one set on her drifted off.
     const frigg = w.spawn('frigg', 0, 40 * FP, 42 * FP);
     const foe = w.spawn('legionnaire', 1, 41 * FP, 41 * FP);
