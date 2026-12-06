@@ -315,6 +315,39 @@ describe('the catch box of a rigged unit whose skeleton is detached (QA 0.9.225,
   });
 });
 
+describe("the catch zone of a long rigged body seen along the diagonal (the Sphinx, the user 06/12)", () => {
+  it('holds its bones on screen, not the far top corner of their world box', () => {
+    // Nose to tail across the view (the world's diagonal), its spine one tile up: seen in profile, from above.
+    const bones = [-1.2, 0, 1.2].map((x) => {
+      const b = new Bone();
+      b.position.set(x, 1, -x);
+      return b;
+    });
+    const root = new Group();
+    const skin = new SkinnedMesh(new BoxGeometry(2.4, 1, 0.4), new MeshBasicMaterial());
+    root.add(skin, ...bones);
+    skin.bind(new Skeleton(bones));
+    root.updateMatrixWorld(true);
+    const camera = new OrthographicCamera(-10, 10, 10, -10, 0.1, 100);
+    camera.position.set(20, 20, 20);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    vi.stubGlobal('window', { innerWidth: 1000, innerHeight: 1000 });
+    try {
+      const input = bare({ hooks: { camera: () => camera } });
+      const rect = input.modelRect(root) as { y0: number; y1: number };
+      const loose = input.rectOf(input.modelBox(root)) as { y0: number; y1: number };
+      const spine = new Vector3(0, 1, 0).project(camera);
+      const at = ((1 - spine.y) / 2) * 1000;
+      expect(rect.y0).toBeLessThan(at);
+      expect(rect.y1).toBeGreaterThan(at);
+      expect(rect.y0).toBeGreaterThan(loose.y0 + 20); // the world box rose well over it
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe('a click with the option army, round the gods (the user, 05/12)', () => {
   const thor = { id: 1, type: 'thor', owner: 0, def: { kind: 'unit', unique: true, faction: 'dieux' } } as unknown as Entity;
   const nain = { id: 2, type: 'nain', owner: 0, def: { kind: 'unit', faction: 'dieux' } } as unknown as Entity;

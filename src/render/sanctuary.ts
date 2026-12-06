@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { YAW } from '../camera';
 import { fbm, picture } from './textures';
+import { ofFire, ownFire } from './ownfire';
 
 /**
  * The ruined sanctuary's own scenery (Biome.sanctuary), all of it render only, never in the way: stairs laid over the
@@ -26,6 +27,8 @@ export class Sanctuary {
   private ripples: CanvasTexture | null = null;
   private spray: MeshBasicMaterial | null = null;
   private time = 0;
+  /** The flames' clock (render/ownfire.ts). */
+  private readonly fireTime = { value: 0 };
 
   constructor(map: GameMap, fog: DataTexture, floorY: number) {
     this.root.userData.noPick = true;
@@ -48,8 +51,8 @@ export class Sanctuary {
     const wood = new MeshStandardMaterial({ color: 0x2f2a1f, roughness: 1, flatShading: true });
     const leaves = new MeshStandardMaterial({ color: 0x46703a, map: vineTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 1 });
     const pad = new MeshStandardMaterial({ color: 0x1f3a1e, roughness: 0.8 });
-    this.flames = new MeshBasicMaterial({ map: flameTexture(), color: 0xffb060, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false });
-    this.pools = glow(0xff7a22, 0.4);
+    this.flames = ownFire(new MeshBasicMaterial({ map: flameTexture(), color: new Color().setRGB(1, 0.7, 0.38, SRGBColorSpace), transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }), this.fireTime, 'flame');
+    this.pools = ownFire(glow(0xff7a22, 0.38), this.fireTime, 'pool');
     this.pools.fog = false;
 
     // --- stairs over the ramps: two steps a tile, each a slab laid flat at the slope's height, a few fallen or chipped
@@ -760,9 +763,10 @@ export class Sanctuary {
       b.add(bigBlocks(0.3, 0.12, 0.3), stones[0], x, y + 0.4, z);
       b.add(new CylinderGeometry(0.24, 0.13, 0.2, 10), bronze, x, y + 0.56, z);
       b.add(new CylinderGeometry(0.19, 0.19, 0.03, 10), ember, x, y + 0.65, z);
-      for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) flame.add(new PlaneGeometry(0.42, 0.7), this.flames, x, y + 0.98, z, a);
-      pools.add(new PlaneGeometry(4.2, 4.2), this.pools, x, y + 0.04, z, 0, -Math.PI / 2);
-      pools.add(new PlaneGeometry(1.4, 1.4), this.pools, x, y + 0.9, z, Math.PI / 4); // the halo round the flame
+      // each fire on its own beat (render/ownfire.ts)
+      for (const a of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) flame.add(ofFire(new PlaneGeometry(0.42, 0.7), x, z), this.flames, x, y + 0.98, z, a);
+      pools.add(ofFire(new PlaneGeometry(4.2, 4.2), x, z), this.pools, x, y + 0.04, z, 0, -Math.PI / 2);
+      pools.add(ofFire(new PlaneGeometry(1.4, 1.4), x, z), this.pools, x, y + 0.9, z, Math.PI / 4); // the halo round the flame
     }
     this.root.add(flame.into(new Group()), pools.into(new Group()));
 
@@ -1047,12 +1051,9 @@ export class Sanctuary {
   update(dt: number): void {
     this.time += dt;
     const t = this.time;
-    const f = 0.85 + Math.sin(t * 9.3) * 0.06 + Math.sin(t * 23.7) * 0.05 + Math.sin(t * 3.1) * 0.04;
-    this.flames.color.setRGB(1 * f, 0.7 * f, 0.38 * f, SRGBColorSpace);
-    this.pools.opacity = 0.38 + (f - 0.85) * 0.6;
+    this.fireTime.value = t; // the flames' flicker and rise, the pools' breath: each fire on its own beat, in the shader
     this.mists.forEach((m, i) => m.offset.set((t * 0.012 * (i + 1) * (i % 2 ? -1 : 1)) % 1, (t * 0.007 * (i % 3 ? 1 : -1.6)) % 1));
     if (this.ripples) this.ripples.offset.set((t * 0.021) % 1, (t * 0.013) % 1);
-    this.flames.map!.offset.y = (-t * 0.9) % 1;
     if (this.water?.map) this.water.map.offset.y = (t * 1.4) % 1;
   }
 }

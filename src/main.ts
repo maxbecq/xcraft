@@ -61,7 +61,7 @@ import { NetGame } from './game/netui';
 import { GroupGame } from './game/netgroupui';
 import { ChatBox, cssColor } from './game/chatbox';
 import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
-import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
+import { autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, initHd } from './render/hd';
@@ -349,11 +349,11 @@ function answer(kind: 'ack' | 'go'): void {
 /** The telemetry's buttons, in the pause menu and the end-of-game banner, while it records. */
 function showRecButtons(): void {
   pause.querySelector<HTMLElement>('[data-p="perfrec"]')!.hidden = !rec.on;
-  hud.endButtons = !rec.on ? '' : measured ? `<p class="measures">Les mesures de la partie sont dans le dossier Téléchargements : <b>${measured}</b>.<br>Envoyez ce fichier à l'équipe du jeu. Rien ne s'est téléchargé ? « Enregistrer à nouveau ».</p><button data-p="perfrec">Enregistrer à nouveau</button>` : '<button data-p="perfrec">Enregistrer les mesures</button>';
+  hud.endButtons = measuresButtons(rec.on, measured);
   netGame.endButtons = hud.endButtons; // the network's own end banner shows them too
 }
-/** The measures file's name once saved (« Enregistrer les performances »): saved by itself at the end of the game,
- * or on leaving it, once; the banner then says where it went. */
+/** The measures file's name once saved (« Enregistrer les performances »): by the end banner's button, or by itself
+ * on leaving the game before its end, once; the banner then says where it went. */
 let measured = '';
 function saveMeasures(): void {
   if (!rec.on || ATTRACT) return;
@@ -363,14 +363,15 @@ function saveMeasures(): void {
   showRecButtons();
   if (world.winner !== null) hud.banner.hidden = true; // drawn again with the file's name
 }
-/** Saved once by itself: at the end, or on leaving before it (a save by hand mid-game does not count). */
+/** Saved once by itself, on leaving before the end (a save by hand mid-game does not count). */
 let autoSaved = false;
-/** The game has just ended: the measures are saved at the end of this frame. */
-let measuresDue = false;
-function measuresOnce(): void {
-  if (autoSaved || !rec.on) return;
+/** Leaving the game (tab closed, quit, restart): the measures saved by themselves, once, if it is not over (see
+ * autoMeasures). Whether a file went, so the page waits a moment for the download. */
+function measuresOnce(): boolean {
+  if (!autoMeasures(rec.on, autoSaved, world.winner !== null)) return false;
   autoSaved = true;
   saveMeasures();
+  return true;
 }
 const hud = new Hud(world, map, PLAYER, input, scene, issue, audio, SPECTATE);
 const wellFree = (w: Entity) => freeAsSeen(hud, w);
@@ -596,8 +597,7 @@ document.addEventListener('click', (e) => {
   }
   else if (p === 'fullscreen') toggleFullscreen();
   else if (p === 'restart' && !net) {
-    const fresh = rec.on && !autoSaved;
-    measuresOnce();
+    const fresh = measuresOnce();
     page.leaving = true;
     setTimeout(() => location.reload(), fresh ? 400 : 0);
   }
@@ -628,8 +628,7 @@ document.addEventListener('click', (e) => {
   else if (p === 'quit' || p === 'restart') {
     link?.leave();
     // Left before the end, measuring: the measures saved first, the page left a moment later so the download goes through.
-    const fresh = rec.on && !autoSaved;
-    measuresOnce();
+    const fresh = measuresOnce();
     page.leaving = true;
     setTimeout(() => (location.search = `?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`), fresh ? 400 : 0);
   }
@@ -669,13 +668,20 @@ const shown = ATTRACT
   : Object.keys(DEFS).filter((t) => DEFS[t].kind !== 'upgrade' && (!('faction' in DEFS[t]) || factions.includes(DEFS[t].faction)));
 /** Bumped as files arrive: a loading that stops moving for STALL_MS is given up. */
 let stirred = 0;
+/** Debug mode: said under the loading bar once `p` is in (perf.ts loading). */
+const told = <T,>(what: string, p: T): T => {
+  void Promise.resolve(p).then(() => perf.loading(`${what} : chargé`), () => {});
+  return p;
+};
+perf.loading('Modèles, décor');
 const loaded = Promise.all([
-  loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total) => {
+  loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
     stirred++;
     loading?.style.setProperty('--p', String(0.9 * (done / total)));
+    perf.loading(`Modèle ${done}/${total} : ${type}`);
   }),
-  decor.load(scene, (m) => fogMaterial(m, fog, map)),
-  painted?.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`))),
+  told(`Décor (${biome.id})`, decor.load(scene, (m) => fogMaterial(m, fog, map))),
+  painted && told('Ville de nuit', painted.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`)))),
 ]);
 void loaded.finally(doneHd).catch(() => {}); // the HD transcoder is not needed once everything is in
 const STALL_MS = 30_000;
@@ -758,7 +764,9 @@ if (!ATTRACT) {
     deadline = performance.now() + limit;
     return warmed((async () => {
       await new Promise((r) => setTimeout(r)); // the timer armed first: what follows runs inside the wait
+      perf.loading('Pavage des Humains');
       if (factions.includes('humains') && !late()) paving.warm();
+      perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(portraits, late);
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: power.samples(), stop: late, stopped, ghosts: !SPECTATE }, portraits).then(rehearse);
@@ -770,7 +778,7 @@ if (!ATTRACT) {
   countTitle();
   document.body.classList.add('attract');
   // Shaders compiled in the background (parallel compile where the browser has it) rather than in one long first frame.
-  ready.then(() => renderer.compileAsync(scene, rig.camera)).catch(() => {}).then(start);
+  ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
   initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField: () => rec.field() });
   const friend = readRoom(params.get('ami') ?? '');
   const group = readRoom(params.get('groupe') ?? '');
@@ -892,6 +900,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
 }
 
 function start(): void {
+  perf.loading(ATTRACT ? 'Polices du menu, premières images' : 'Premières images');
   clock.getDelta();
   showRecButtons();
   if (ATTRACT) updateFog(); // the simulation never runs to do it
@@ -951,7 +960,6 @@ function start(): void {
         // The end checked against the other side's (a duel): its last ticks fall between the fingerprints every 100.
         if (net instanceof Lockstep) net.ended(world.tick, fingerprint(world));
         keepGame();
-        measuresDue = true; // saved once this frame is measured (rec.end), so the file holds the winning frame
       }
       pending = [];
       hud.notify(world.events);
@@ -1076,10 +1084,7 @@ function start(): void {
     }
     lap('render');
     if (rec.on) rec.end(`${rig.target.x.toFixed(2)},${rig.target.z.toFixed(2)},${rig.viewHeight.toFixed(1)}`, { tick: world.tick, ticks: stepped, events: { ...happened }, entities: world.entities.size, particles: effects.live }, unitsOnScreen);
-    if (measuresDue) {
-      measuresDue = false;
-      measuresOnce();
-    }
+    if (world.winner !== null) rec.close(); // the winning frame is in; what is drawn behind the banner is not measured
     stepped = 0;
     for (const k in happened) delete happened[k];
   };

@@ -371,7 +371,8 @@ function weaponModule(e: Entity, _world?: World): string {
 /** Buildings seated into the ground (how far they sink, in tiles, and their contact shadow's width, by default their
  * footprint): the Z headquarters looked set down on the sand, the slim Tourelle as if it hovered. */
 // Selection rings held lower than the 0.3 of buildings: the planted Furieux's flat socle, its ring round it near the ground (the user, 04/12).
-const RING_LIFT: Record<string, number> = { furieux: 0.05 };
+// The Branche d'Yggdrasill's a touch lower than a building's 0.3 (the user, 06/12: « baisser un chouilla vers le bas »).
+const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18 };
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
