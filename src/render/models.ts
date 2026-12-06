@@ -4,7 +4,7 @@ import { gaiaDress } from './gaia';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, Points, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
+  MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -1889,13 +1889,21 @@ function apollonHalo(scene: Object3D, head: Object3D): Group {
 
 /** Apollon's drawn marble (apollonSkin): veins per unit of his height (1.85), colours before APOLLON_MATTE.tone. */
 const MARBLE = { scale: 4.0, gold: 0.022, minPx: 2.6, glow: 1.0, white: [0.86, 0.91, 1.0], vein: [0.5, 0.56, 0.68], goldColour: [1.0, 0.7, 0.24] };
+/**
+ * His marble's matter (the user, 06/12: "ça rend toujours un peu basique, cela manque du grain. Peut-être est-ce le type
+ * de matériau"): a fine crystalline grain on his stone (`grain`), polished stone catching the sun, more in some places
+ * than others (`polish`: the god's toon drops all of the sun's sheen), the light going a little into it (`sss`), and
+ * the engine's physical material with its clear coat and sheen (`physical`).
+ */
+const MARBLE_LOOK = { grain: false, polish: false, sss: false, physical: false };
 /** His head's gold (hair and laurel): within r of at, in his model's space. */
 const HAIR = { above: 1.64, crown: [0.06, 1.87, -0.05], gold: [0.62, 0.3, 0.07], glow: 0.25 };
 /** His laurel wreath: a band round his head, at `y` over his brow, falling `tilt` per unit towards the back, `half` thick. */
 const LAUREL = { y: 1.8, z: -0.04, tilt: 0.35, half: 0.028, gold: [1.0, 0.72, 0.12], glow: 0.22 };
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
-function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
-  Object.assign(m, { roughness: APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: APOLLON_MATTE.env, side: DoubleSide });
+function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
+  const m = MARBLE_LOOK.physical ? physicalOf(skin) : skin;
+  Object.assign(m, { roughness: MARBLE_LOOK.polish ? 0.5 : APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: MARBLE_LOOK.polish ? 0.25 : APOLLON_MATTE.env, side: DoubleSide });
   m.color.multiplyScalar(APOLLON_MATTE.tone);
   if (m.userData.lowPaint) {
     // his verts' colours read before the team mask and the toon's gold test read his paint (they read it after the map)
@@ -1918,12 +1926,19 @@ function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
     shader.uniforms.veinTime = veinTime;
     shader.vertexShader = `varying vec3 vMarble;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
       vMarble = position;`);
-    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vMarble;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vMarble;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vec3 mp = paint / ${APOLLON_MATTE.tone.toFixed(2)};
+      float mMax = max(mp.r, max(mp.g, mp.b));
+      float mChroma = 1.0 - min(mp.r, min(mp.g, mp.b)) / max(mMax, 1e-3);
+      float marble = smoothstep(0.12, 0.25, mMax) * (1.0 - smoothstep(0.2, 0.3, mChroma)) * (1.0 - teamMask);
+      ${MARBLE_LOOK.polish ? `// polished in places, duller in others: his cloth stays matte
+      roughnessFactor = mix(1.0, 0.28 + 0.4 * vatNoise(vMarble * 6.0 + 2.0), marble);` : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${MARBLE_LOOK.grain ? `{ // the stone's crystals: its surface broken finely
+        vec3 gq = vMarble * 140.0;
+        vec3 gn = vec3(vatNoise(gq), vatNoise(gq + 17.0), vatNoise(gq + 31.0)) - 0.5;
+        normal = normalize(normal + gn * 0.5 * marble);
+      }` : ''}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
-        vec3 mp = paint / ${APOLLON_MATTE.tone.toFixed(2)};
-        float mMax = max(mp.r, max(mp.g, mp.b));
-        float mChroma = 1.0 - min(mp.r, min(mp.g, mp.b)) / max(mMax, 1e-3);
-        float marble = smoothstep(0.12, 0.25, mMax) * (1.0 - smoothstep(0.2, 0.3, mChroma)) * (1.0 - teamMask);
         vec3 q = vMarble * ${MARBLE.scale.toFixed(1)};
         // two octaves of ridged noise: a line where the noise crosses its middle
         float n1 = vatNoise(q) * 0.65 + vatNoise(q * 2.3 + 7.1) * 0.35;
@@ -1934,6 +1949,10 @@ function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
         float grey = (1.0 - smoothstep(0.006, 0.014, d2)) * (1.0 - gold) * (1.0 - smoothstep(0.01, 0.03, fwidth(n2))); // gone where it would be noise
         float cloud = vatNoise(q * 0.7 + 11.0);
         vec3 stone = vec3(${MARBLE.white.join(', ')}) * (0.93 + 0.1 * cloud);
+        ${MARBLE_LOOK.grain ? `// its grain: a fine mottle, and a crystal glinting here and there
+        stone *= 0.9 + 0.14 * vatNoise(vMarble * 70.0);
+        float crystal = step(0.985, vatHash(floor(vMarble * 260.0))) * marble * (1.0 - gold);
+        totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * crystal * 0.35 * (0.5 + 0.5 * sin(veinTime * 2.0 + vatHash(floor(vMarble * 260.0) + 3.0) * 30.0));` : ''}
         stone = mix(stone, vec3(${MARBLE.vein.join(', ')}), grey * 0.55);
         stone = mix(stone, vec3(${MARBLE.goldColour.join(', ')}), gold);
         diffuseColor.rgb = mix(diffuseColor.rgb, stone * ${APOLLON_MATTE.tone.toFixed(2)}, marble);
@@ -1963,9 +1982,31 @@ function apollonSkin(m: MeshStandardMaterial): MeshStandardMaterial {
       }`);
   };
   const veinKey = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `${veinKey()}veins`;
+  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}`;
   godToon(m);
+  if (MARBLE_LOOK.polish || MARBLE_LOOK.sss) {
+    const toon = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => {
+      toon.call(m, shader, r);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('reflectedLight.directSpecular = vec3(0.0);', MARBLE_LOOK.polish ? 'reflectedLight.directSpecular *= marble * 0.9; // the polished stone keeps its sheen' : 'reflectedLight.directSpecular = vec3(0.0);')
+        .replace('reflectedLight.indirectDiffuse *= 0.6;', `reflectedLight.indirectDiffuse *= 0.6;
+        ${MARBLE_LOOK.sss ? `// light going into the stone: its shade lifted softly and warmed, its edges lit through
+        float sssWrap = clamp((dot(normal, godLight) + 0.7) / 1.7, 0.0, 1.0);
+        reflectedLight.directDiffuse += toonFull * marble * (1.0 - toonTone) * sssWrap * 0.45 * vec3(1.0, 0.9, 0.82);
+        reflectedLight.directDiffuse += toonFull * marble * pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 2.0) * 0.3 * vec3(1.0, 0.95, 0.9);` : ''}`);
+    };
+  }
   return m;
+}
+
+/** The engine's physical material wearing `m`'s paint and shaders, a light clear coat and sheen on it. */
+function physicalOf(m: MeshStandardMaterial): MeshPhysicalMaterial {
+  const p = new MeshPhysicalMaterial();
+  MeshStandardMaterial.prototype.copy.call(p, m);
+  Object.assign(p, { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, userData: m.userData, clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.5, sheenRoughness: 0.6 });
+  p.sheenColor.setRGB(0.85, 0.9, 1.0);
+  return p;
 }
 
 /** Loads the Blender models; types without one keep their placeholder. */
