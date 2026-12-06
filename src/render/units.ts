@@ -392,6 +392,25 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
  * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little.
  */
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25 };
+
+/**
+ * The Sphinx held prouder (the user, 06/12: "cambrer un peu plus"): its neck straighter and its chest up, its head tipped
+ * back down so its gaze stays level; laid over whatever clip plays, just after the mixer sets it.
+ * Its one spine bone cannot hollow the back without lifting a front paw off the ground, so the arch is the neck's.
+ */
+const ARCH: [string, number][] = [['neck', -0.3], ['head', 0.2]];
+const ARCH_SIDE = new Vector3(), ARCH_Q = new Quaternion(), ARCH_R = new Quaternion();
+function archSphinx(v: View): void {
+  v.model.updateMatrixWorld(true);
+  // the model's own side axis (+X: it faces +Z, up +Y); rotating about it keeps each bone in the body's plane
+  const side = ARCH_SIDE.set(1, 0, 0).applyQuaternion(v.model.getWorldQuaternion(ARCH_Q));
+  for (const [name, angle] of ARCH) {
+    const b = v.model.getObjectByName(name);
+    if (!b?.parent) continue;
+    const axis = side.clone().applyQuaternion(b.parent.getWorldQuaternion(ARCH_Q).invert());
+    b.quaternion.premultiply(ARCH_R.setFromAxisAngle(axis, angle));
+  }
+}
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -2163,6 +2182,7 @@ export class EntityRenderer {
     }
     v.mixer!.update(dt + (v.idle ?? 0));
     v.idle = 0;
+    if (v.type === 'sphinx') archSphinx(v);
   }
 
   private animate(v: View, e: Entity, dt: number): void {
