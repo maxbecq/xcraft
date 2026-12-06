@@ -14,6 +14,8 @@ import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, cultureOf, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
+import { isLite } from './textures';
+import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows } from './grow';
 import { swell, swellEnd, swellStep } from './swell';
 import { currentBiome } from '../terrain';
@@ -432,21 +434,26 @@ function toMist(root: Object3D): Material[] {
   return out;
 }
 
+/** A Dieux unit coming in (EntityRenderer.warpIn). */
+type Warp = { age: number; reach: number; at: Vector3; off: Vector3; ao: [Mesh, unknown][]; worn: Object3D[]; light?: GodLight };
 /** A god's death (the user, 04/12: a light exploding inwards, ~1.5 s): it freezes and whitens to gold over GOD_GOLD_S,
  * then its body dissolves from its edges in to its chest by GOD_GONE_S; render/effects.ts godFall draws the light that
  * gathers there, and the spark. */
 const GOD_GOLD_S = 0.22;
 const GOD_GONE_S = 1.0;
-type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; floor: { value: number }; reach: number };
+type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; floor: { value: number }; reach: number; back: [Mesh, Material | Material[], boolean][]; whole: Mesh[] };
 /** Its own materials (the living ones are shared by every unit of a team), turning white-gold by `gold` and cut away
  * beyond `edge` (world units) of `centre`, the cut ragged and glowing. What lies on the ground at `floor`, flat or away
  * from its feet, goes at once: nothing of a god's death on
  * the ground (the user, 04/12). A material whose shader has no skinning chunk (a hand-made one) only turns to gold, and goes with the
  * rest at the end. */
 export function toLight(root: Object3D, centre: Vector3, reach: number, floor = -1e9): GodLight {
-  const light: GodLight = { mats: [], gold: { value: 0 }, edge: { value: reach }, centre: { value: centre }, floor: { value: floor }, reach };
+  const light: GodLight = { mats: [], gold: { value: 0 }, edge: { value: reach }, centre: { value: centre }, floor: { value: floor }, reach, back: [], whole: [] };
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
+    // What it wore, to be put back once it has come in (warpIn).
+    light.back.push([o, o.material, o.castShadow]);
+    if ((Array.isArray(o.material) ? o.material : [o.material]).some((m) => (m as ShaderMaterial).isShaderMaterial)) light.whole.push(o);
     o.castShadow = false; // a shadow would stay whole as the body goes
     const lit = (m: Material): Material => {
       const c = m.clone();
@@ -669,6 +676,11 @@ export class EntityRenderer {
   onHome?: (at: Vector3) => void;
   /** Gods on their Retour à Asgaard: how long they have been a hologram, waiting or just arrived. */
   private readonly holos = new Map<number, { t: number; arrive: boolean }>();
+  /** Dieux units coming in from another world (warpIn): since when, their body's light, where their chest is (world, and
+   * off their model), what of them the ambient occlusion skipped before. */
+  private readonly warps = new Map<View, Warp>();
+  /** Past the first frame: what is there then was there from the start, and does not come in. */
+  private live = false;
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -1252,6 +1264,8 @@ export class EntityRenderer {
   }
 
   private release(v: View): void {
+    this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
+    this.warps.delete(v);
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
   }
 
@@ -1264,9 +1278,10 @@ export class EntityRenderer {
   rootsOf(faction: string): Object3D[] {
     return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === faction).map((v) => v.root);
   }
-  /** The warm-up's (render/prewarm.ts): the gods' roots, to compile their death's light (toLight) before the match. */
+  /** The warm-up's (render/prewarm.ts): the Dieux units' roots, to compile the light of a god's death and of their
+   * coming in (toLight) before the match. */
   godRoots(): Object3D[] {
-    return [...this.views.values()].filter((v) => v.unit && isGod(DEFS[v.type])).map((v) => v.root);
+    return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === 'dieux').map((v) => v.root);
   }
   ghostAll(): void {
     for (const v of this.views.values()) if (!v.unit && !v.ghost) toGhost(v);
@@ -1359,6 +1374,7 @@ export class EntityRenderer {
         } else if (v.unit && v.root.visible) {
           // Out of the fight at once: no ring, a quick fall (a quarter of a second), a dark corpse and a burst.
           v.ring.visible = false;
+          this.unwarp(v); // killed as it came in: whole again, to die as any other
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
             // What it wears beside the model goes at once: its blade's trail, its charging orb (not left frozen in the air).
@@ -1570,6 +1586,9 @@ export class EntityRenderer {
         if (body) body.age = 99;
         this.onRaise?.(new Vector3(x, heightAt(this.map, x, z), z));
       }
+      // A Dieux unit new in the match (not one there from the start, nor one changing its form): it comes in from
+      // another world (warpIn). Jörmungand rises from the ground its own way.
+      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
         v.morph = { storeys: carried.storeys, t: 0, down: true };
@@ -1667,7 +1686,7 @@ export class EntityRenderer {
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       v.root.position.set(x, v.ground, z);
       const hp = e.hp + e.shield;
-      if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash) {
+      if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash && !this.warps.has(v)) {
         const saved: [Mesh, Material | Material[]][] = [];
         v.model.traverse((o) => {
           // Only what is drawn: not the hidden boxes some models carry (a Z machine's material.visible = false hull), nor
@@ -1816,7 +1835,10 @@ export class EntityRenderer {
         // After its pose and its stand-off, this frame: its fire goes with its body as drawn (the user, 05/12: it lagged).
         if (e.type === 'elementaire') fireHalo(v, now, this.bodyOf(v));
         // Its light on the ground in its player's colour (Dieux units on the ground): under its body as drawn, after its drift this frame.
-        if (v.root.visible && castsGlow(e)) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
+        // Coming in from another world: its body forms (warpIn), its light on the ground only once it stands whole.
+        const warp = this.warps.get(v);
+        if (warp) this.warpIn(v, warp, dt);
+        else if (v.root.visible && castsGlow(e)) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -1984,6 +2006,74 @@ export class EntityRenderer {
       }
     }
     this.glow.end();
+    this.live = true;
+  }
+
+  /**
+   * A Dieux unit coming in from another world (backlog 196, 05/12), its god's death run backwards (render/warpin.ts):
+   * its body forms from its chest out, white-gold, the front glowing, and the gold fades; no light thrown round it (the
+   * user, 06/12: no balls of light flying about). Its own copies of its materials meanwhile, as in its death (toLight),
+   * its own put back after; no draw more. On the low graphics level, no copies (no shaders of their own): it just shows.
+   */
+  private warpIn(v: View, w: Warp, dt: number): void {
+    const model = v.model.getWorldPosition(new Vector3());
+    if (!w.reach) {
+      unflash(v);
+      v.root.updateMatrixWorld(true);
+      // Its body only, as in its death: not the glows round it.
+      const box = new Box3();
+      v.model.traverse((o) => o instanceof Mesh && o.castShadow && box.expandByObject(o));
+      if (box.isEmpty()) box.setFromObject(v.model);
+      const h = Math.max(0.5, box.max.y - box.min.y);
+      w.at.copy(box.getCenter(new Vector3()).setY(box.min.y + h * 0.6));
+      w.off.copy(w.at).sub(model);
+      w.reach = Math.max(h, box.max.x - box.min.x, box.max.z - box.min.z) * 0.7;
+      // What it wears beside its model (Thor's halo…) only once it stands whole, as it goes at once when it dies.
+      for (const o of v.root.children) if (o !== v.model && o !== v.ring && o.visible) (o.visible = false), w.worn.push(o);
+      // And its own glows (a god's halo, sprites; no cut in their shader).
+      v.model.traverse((o) => void ((o as Sprite).isSprite && o.visible && ((o.visible = false), w.worn.push(o))));
+      if (isLite()) v.model.visible = false;
+      else {
+        w.light = toLight(v.model, w.at, w.reach, v.root.position.y);
+        w.light.edge.value = warpEdge(0, w.reach);
+        for (const o of w.light.whole) o.visible = false;
+        // Out of the occlusion's depth while it forms (its cut body darkened the ground where nothing stood yet).
+        v.model.traverse((o) => void (o instanceof Mesh && (w.ao.push([o, o.userData.noAo]), (o.userData.noAo = true))));
+      }
+    }
+    w.age += dt;
+    // Its chest follows it as it moves off (the effects hold the same point).
+    w.at.copy(model).add(w.off);
+    const l = w.light;
+    if (l) {
+      l.floor.value = v.root.position.y;
+      l.edge.value = warpEdge(w.age, w.reach);
+      l.gold.value = warpGold(w.age);
+      // Its hand-made parts (no cut in their shader) once it is half formed.
+      for (const o of l.whole) o.visible = w.age > WARP_SPARK_S + WARP_FORM_S * 0.5;
+      // Its shadow once its body is all there (as the gold fades), not a whole one under a body half formed.
+      if (w.age >= WARP_SPARK_S + WARP_FORM_S) for (const [o, , cast] of l.back) o.castShadow = cast;
+    } else v.model.visible = w.age > WARP_SPARK_S + 0.1;
+    if (w.age >= WARP_SPARK_S + WARP_FORM_S) {
+      for (const o of w.worn) o.visible = true;
+      w.worn.length = 0;
+    }
+    if (w.age >= WARP_S) this.unwarp(v);
+  }
+
+  /** Whole again: its own materials, shadows and occlusion back, the copies freed. */
+  private unwarp(v: View): void {
+    const w = this.warps.get(v);
+    if (!w) return;
+    this.warps.delete(v);
+    v.model.visible = true;
+    for (const o of w.worn) o.visible = true;
+    if (!w.light) return;
+    unflash(v);
+    for (const [o, m, cast] of w.light.back) [o.material, o.castShadow] = [m, cast];
+    for (const o of w.light.whole) o.visible = true;
+    for (const [o, ao] of w.ao) o.userData.noAo = ao;
+    w.light.mats.forEach((m) => m.dispose());
   }
 
   /**
