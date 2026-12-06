@@ -48,6 +48,13 @@ describe('backlog public', () => {
       expect(() => assertPublic(1, t), t).toThrow();
     expect(() => assertPublic(1, 'Raccord bord de carte / prolongement infini')).not.toThrow();
   });
+  it('ajoute le détail public, jamais les notes privées', () => {
+    const items = parseBacklog('1. **Titre propre** : note privée claude/x\n   Public : Un détail lisible.\n');
+    const out = render(items, new Date(2026, 11, 4));
+    expect(out).toContain('• Titre propre\n  ◦ Un détail lisible.');
+    expect(out).not.toContain('claude/');
+    expect(() => render(parseBacklog('1. **Titre** : x\n   Public : voir claude/branche\n'))).toThrow();
+  });
   it('groupe par thème, sans les nouveautés (le fil des mises à jour les donne)', () => {
     const out = render(parseBacklog(md), new Date(2026, 11, 4));
     expect(out).toContain('**Réseau et multijoueur**\n• Duel : défaut\n• Réseau robuste — en cours');

@@ -67,8 +67,11 @@ export function render(items, today = new Date()) {
   for (const it of items) {
     const title = cleanTitle(it.title);
     assertPublic(it.n, title);
+    // The public detail: only an indented « Public : … » line under the item, never the private notes.
+    const detail = /(?:^|\n)Public\s*:\s*(.+)/.exec(it.body)?.[1].trim();
+    if (detail) assertPublic(it.n, detail);
     const theme = (THEMES.find(([, re]) => re.test(it.title)) ?? THEMES.find(([, re]) => re.test(it.body)))?.[0] ?? 'Divers';
-    groups.get(theme).push(`• ${title}`);
+    groups.get(theme).push(`• ${title}`, ...(detail ? [`  ◦ ${detail}`] : []));
   }
   const out = [`# Backlog Xcraft`, `-# Mis à jour le ${today.toLocaleDateString('fr-FR')}`, '', '## À faire'];
   for (const [name, lines] of groups) if (lines.length) out.push('', `**${name}**`, ...lines);
