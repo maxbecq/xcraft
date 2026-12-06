@@ -129,8 +129,8 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
   // Z socles: the weapon chosen at the Plate-forme, or the machine gun, as strong as the socle's level.
   // Z Tourelle and Assimilateur: the weapon bought for them, or the Tourelle's machine gun, at their level.
   const level = (e.def as UnitDef | BuildingDef).weaponLevel;
-  // Its range grows with the socle's level (équilibreur 05/12); a tower, with no socle to improve, keeps the base range.
-  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1, e.def.kind === 'unit' ? level + e.tier - 1 : 1);
+  // Its range grows with its level (équilibreur 05/12): a tower's at its weapon level 2 (provisional, as its Réparateur).
+  if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1);
   if (level) return undefined;
   if (e.type === 'scarabee') return this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeAttack : undefined;
   const a = (e.def as UnitDef | BuildingDef).attack;
@@ -398,19 +398,19 @@ export function healReach(this: World, e: Entity): number {
 
 /**
  * Z Réparateur (équilibreur 05/12), on a socle or a Tourelle: once a second, 4 hp to each of the most hurt machines and
- * finished buildings of its side within its reach, as many as its level (1 to 5), the target it was sent to first. On its
- * own, whatever its order, and without following one that walks away. True when it mended something.
+ * finished buildings of its side within its reach, as many as its level (1 to 5). On its own, whatever its order, and
+ * without following one that walks away (no heal order reaches it: the right click gives one to healers only). True
+ * when it mended something.
  */
 export function mendAround(this: World, e: Entity): boolean {
   if (e.kit !== 'reparateur' || e.cooldown > 0 || e.hp <= 0) return false;
   const reach = this.healReach(e);
-  const sent = e.order?.kind === 'heal' ? e.order.target : 0;
   const hurt: [Entity, number][] = [];
   for (const t of this.entities.values()) {
     if (t === e || t.owner !== e.owner || t.hp <= 0 || t.hp >= t.maxHp || t.inside) continue;
     if (t.def.kind === 'building' ? t.buildLeft > 0 : t.def.kind !== 'unit' || !machineLike(t)) continue;
     if (this.gap(e, t) > reach) continue;
-    hurt.push([t, t.id === sent ? -1 : t.hp / t.maxHp]);
+    hurt.push([t, t.hp / t.maxHp]);
   }
   if (!hurt.length) return false;
   hurt.sort((a, b) => a[1] - b[1] || a[0].id - b[0].id);
@@ -460,8 +460,6 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
     // A god summoning or going up a level heals only what is within reach: it may not walk.
     if (this.gap(e, t) > this.healReach(e)) return this.busy(e) ? this.setOrder(e, null) : this.chase(e, t);
     e.goal = null;
-    // Sent to it, a Réparateur stands within reach; its beams mend (mendAround, this one first).
-    if (e.kit === 'reparateur') return;
     if (e.cooldown === 0 && this.mends(e)) {
       const pulse = this.healPulse(e);
       t.hp = Math.min(t.maxHp, t.hp + pulse);

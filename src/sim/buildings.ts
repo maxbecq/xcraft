@@ -114,8 +114,9 @@ export function addonSpot(this: World, pod: Entity, type: string, slot?: number)
 }
 
 /**
- * Is this Z building on its creep, and so working (équilibreur 22/11)? Those that need none (the Intelligences, the
- * Pods) always; a Pod's add-on while its Pod stands (or inside a creep); any other only inside a creep of its side.
+ * Is this Z building on its creep, and so working (équilibreur 22/11)? Those that need none (the Intelligences) always;
+ * a Pod's add-on while its Pod stands (or inside a creep); any other, the Pod too (placed on the creep since 05/12,
+ * then on its own), only inside a creep of its side.
  */
 export function onCreep(this: World, b: Entity): boolean {
   const def = b.def as BuildingDef;
@@ -218,7 +219,7 @@ export function repairOnCreep(this: World): void {
           // Not again under another zone spell this second (équilibreur 03/12); it still cannot attack.
           if (this.zoneFree(o)) {
             // The Isdaris infantry's shield is drained first (équilibreur 05/12).
-            const drained = this.players[o.owner]?.faction === 'isdaris' ? Math.min(o.shield, ab.damage!) : 0;
+            const drained = (o.def as UnitDef).faction === 'isdaris' ? Math.min(o.shield, ab.damage!) : 0;
             o.shield -= drained;
             o.hp -= ab.damage! - drained;
             [o.lastHit, o.lastHitBy] = [this.tick, p.id];

@@ -92,8 +92,10 @@ export function apply(this: World, c: Command): void {
   // The same check as for the other side's orders and a replay's (sim/validate.ts): none accepts what another drops.
   if (!commandOk(c, true, true)) return;
   const mine = this.owned(c);
-  // Held by an Impulsion magnétique alone, it takes the order for later (équilibreur 05/12).
-  const units = mine.filter((e) => e.def.kind === 'unit' && (e.held === 0 || jolted(e, this.tick)) && !e.inside);
+  // Held by an Impulsion magnétique alone, it takes an order to go or fight for later (équilibreur 05/12); nothing that
+  // acts at once (unload, evolve, cast).
+  const later = c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'hold' || c.kind === 'build';
+  const units = mine.filter((e) => e.def.kind === 'unit' && (e.held === 0 || (later && jolted(e, this.tick))) && !e.inside);
   const buildings = mine.filter((e) => e.def.kind === 'building' && e.buildLeft === 0);
   if (c.kind === 'move' || c.kind === 'smart' || c.kind === 'attack' || c.kind === 'patrol' || c.kind === 'stop' || c.kind === 'build' || c.kind === 'hold') {
     for (const e of units) e.stand = c.kind === 'hold';

@@ -12,7 +12,7 @@ const run = (w: World, seconds: number) => {
 const cost = (t: string) => [(DEFS[t] as UnitDef).cost.minerals, (DEFS[t] as UnitDef).cost.energy];
 
 describe('équilibreur 05/12, Z', () => {
-  it('each socle level adds 10 % of the weapon\'s level-1 range; a Tourelle keeps its base range', () => {
+  it('each socle level adds 10 % of the weapon\'s level-1 range; a Tourelle at its weapon level 2', () => {
     expect([1, 2, 3, 4, 5].map((l) => weaponAt('mitrailleuse', l)!.range)).toEqual([4, 4.4, 4.8, 5.2, 5.6]);
     expect([1, 2, 3, 4, 5].map((l) => weaponAt('jetsonique', l)!.range)).toEqual([3, 3.3, 3.6, 3.9, 4.2]);
     const w = createMatch(['z', 'humains']);
@@ -21,7 +21,7 @@ describe('équilibreur 05/12, Z', () => {
     hexa.tier = 2; // N3
     expect(w.weapon(hexa)!.range).toBe(4.8);
     const t = w.spawn('tourelle', 0, 30 * FP, 30 * FP);
-    expect(w.weapon(t)!.range).toBe(4);
+    expect(w.weapon(t)!.range).toBe(4.4);
   });
 
   it('prices: Centre de recherche, Centre d\'armement researches, Octopode, Mastodonte, kit de détection', () => {
@@ -141,6 +141,20 @@ describe('équilibreur 05/12, Impulsion magnétique', () => {
     run(w, 3);
     expect(walker.x).toBeGreaterThan(wx + FP);
     expect(still.y).toBeGreaterThan(sy + FP);
+  });
+
+  it('a socle held does not evolve meanwhile: only orders to go or fight wait', () => {
+    const w = createMatch(['z', 'humains']);
+    const spy = w.spawn('zespion', 0, 30 * FP, 30 * FP);
+    const quad = w.spawn('quadripode', 0, 31 * FP, 30 * FP);
+    Object.assign(w.players[0], { minerals: 5000, energy: 5000 });
+    w.players[0].upgrades.rquadripode = 2;
+    pulse(w, spy, quad);
+    const held = quad.held;
+    w.step([{ player: 0, kind: 'evolve', ids: [quad.id] }]);
+    expect(quad.evolving).toBe(0);
+    expect(quad.held).toBe(held - 1);
+    expect(w.players[0].minerals).toBe(5000);
   });
 
   it('a unit held by something else too takes no order', () => {

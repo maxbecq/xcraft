@@ -1030,16 +1030,15 @@ const WEAPON_STATS = BALANCE.weapons as unknown as Record<string, WeaponStats>;
 export const socleLevel = (base: number, level: number) => base + (level - 1) * (base > 0 ? Math.max(1, Math.trunc(base / 10)) : 0);
 /** Équilibreur 05/12: each socle level above 1 adds 10 % of the level-1 range (4, 4.4, 4.8, 5.2, 5.6), up to level 5. */
 export const socleRange = (base: number, level: number) => Math.round(base * (100 + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.socleRangePct)) / 100;
-/** A Z weapon at a level (1 to 5: the socle's), with its damage against each class; `rangeLevel`: the level its range
- * goes by (a tower's stays at 1: it has no socle to improve). */
-export function weaponAt(key: string, level: number, rangeLevel = level): Attack | undefined {
+/** A Z weapon at a level (1 to 5: the socle's), with its damage against each class and its range. */
+export function weaponAt(key: string, level: number): Attack | undefined {
   const w = WEAPON_STATS[key];
   if (!w.vs) return undefined;
   const vs = w.vs.map((d) => socleLevel(d, Math.min(w.maxLevel!, Math.max(1, level))));
-  const a: Attack = { damage: vs[0], vs, range: socleRange(w.range, rangeLevel), cooldown: w.cooldown };
+  const a: Attack = { damage: vs[0], vs, range: socleRange(w.range, level), cooldown: w.cooldown };
   if (w.air !== undefined) a.air = w.air;
   if (w.splash) a.splash = w.splash;
-  if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, rangeLevel)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
+  if (w.line) a.line = Math.round((w.line + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.jetWidthPerLevel) * 100) / 100;
   if (w.flame) a.flame = true;
   if (w.targets) a.targets = w.targets;
   if (w.selfHit) a.selfHit = true;

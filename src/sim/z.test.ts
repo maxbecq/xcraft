@@ -138,7 +138,7 @@ describe('Z', () => {
     p.minerals = 1000;
     const turret = w.spawn('tourelle', 0, 30 * FP, 30 * FP);
     const assim = w.spawn('assimilateur', 0, 34 * FP, 30 * FP);
-    expect(w.weapon(turret)).toEqual({ damage: 15, vs: [15, 12, 12, 8, 5], range: 4, cooldown: 1 }); // machine gun N2
+    expect(w.weapon(turret)).toEqual({ damage: 15, vs: [15, 12, 12, 8, 5], range: 4.4, cooldown: 1 }); // machine gun N2, range +10 % (équilibreur 05/12)
     expect(w.weapon(assim)).toBeUndefined();
     w.step([{ player: 0, kind: 'arm', ids: [assim.id], weapon: 'laser' }]);
     expect(assim.kit).toBe(''); // not researched
@@ -446,6 +446,9 @@ describe('Z', () => {
     while (w.tick < ticks(9 * 60)) w.step(ai.think());
     expect(of(w, 0, 'plateforme').length).toBeGreaterThan(0);
     expect(of(w, 0, 'assimilateur').length).toBeGreaterThan(0);
+    // Its Pods, on the creep only (équilibreur 05/12), still found room: 3 by 9 min, its supply never capped.
+    expect(of(w, 0, 'pod').length + of(w, 0, 'podsup').length).toBeGreaterThanOrEqual(3);
+    expect(w.supply(0).max).toBeGreaterThan(w.supply(0).used);
     const army = [...w.entities.values()].filter((e) => e.owner === 0 && ['dronecombat', 'quadripode', 'hexapode', 'coleoptere'].includes(e.type));
     expect(army.length).toBeGreaterThan(5);
   }, 60_000);
