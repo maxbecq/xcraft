@@ -26,6 +26,7 @@
  *   --sortie f.mp4         la vidéo (défaut : ./film-<sujet>.mp4)
  *   --planche              écrit aussi <sortie>.jpg : une image-clé par plan, en planche
  *   --nombre 1             exemplaires de chaque sujet
+ *   --ecart 2.2            distance entre deux exemplaires (tuiles)
  *   --camp dieux           camp du joueur (défaut : celui du sujet, dont le jeu charge alors les modèles)
  *   --biome desert         planète des plans de jour (défaut : desert)
  *   --fps 30  --taille 1280x720  --qualite haute
@@ -147,7 +148,7 @@ function initScript({ biome }) {
 }
 
 // --- la scène, dans la page ---
-function setupScene({ title, SPOTS }) {
+function setupScene({ title, SPOTS, gap }) {
   const X = window.xcraft, w = X.world;
   X.renderer.setAnimationLoop(null); // le jeu ne dessine plus de lui-même : le banc avance chaque image
   window.__film.freeze();
@@ -201,7 +202,7 @@ function setupScene({ title, SPOTS }) {
       const [cx, cy] = SPOTS[spot++ % SPOTS.length];
       const all = types.flatMap((t) => Array(count).fill(t));
       all.forEach((t, i) => {
-        const s = (i - (all.length - 1) / 2) * 2.2;
+        const s = (i - (all.length - 1) / 2) * gap;
         const x = cx + s / Math.SQRT2, y = cy - s / Math.SQRT2;
         const e = building ? w.site(t, 0, Math.round(x), Math.round(y)) : w.spawn(t, 0, Math.round(x * FP), Math.round(y * FP));
         if (e.ttl) e.ttl = 1e6; // une invocation (le Fantôme) dure tout le tournage
@@ -321,7 +322,7 @@ async function openScene(g) {
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
-  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS });
+  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, gap: +(opts.ecart ?? 2.2) });
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;
 }
