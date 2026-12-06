@@ -230,9 +230,9 @@ export function repairOnCreep(this: World): void {
   }
 }
 
-/** Room in a bunker or carrier: Fortin, Scarabée, Drake géant; the Barge and the Dirigeable by the supply they carry. */
+/** Room in a bunker or carrier: Fortin, Scarabée, Drake géant; the Barge, the Dirigeable and the Drake géant by the supply they carry. */
 export function room(this: World, b: Entity): number {
-  if (b.type === 'drake') return this.level(b.owner, 'drakegeant') ? BALANCE.rules.upgrades.drakegeant.room : 0;
+  if (b.type === 'drakegeant') return BALANCE.rules.upgrades.drakegeant.room;
   // Z Barge: supply carried, by tier (Z.doc).
   const transport = (b.def as UnitDef).transport;
   if (transport) return transport[b.tier - 1];
@@ -246,12 +246,14 @@ export function boards(this: World, e: Entity, b: Entity): boolean {
   // No shelter within a carried shelter: a Scarabée in a Dirigeable takes nobody, and goes in only empty.
   if (b.inside || ((b.def as UnitDef).transport && this.load(e) > 0)) return false;
   // Z Barge: any ground unit of its side, machines too.
-  if ((b.def as UnitDef).transport || b.type === 'drake') return !flies(e);
+  // The Drake géant (équilibreur 05/12): 6 of supply, or one god alone, which takes it all.
+  if (b.type === 'drakegeant') return !flies(e) && (!(e.def as UnitDef).levels || this.load(b) === 0);
+  if ((b.def as UnitDef).transport) return !flies(e);
   // Z Refuge (notice): the Intelligence shelters its drones, and only them; the Assimilateur takes 3 to run fully, the
   // Dieux' Puits 4 Esprits.
   if ((b.def as BuildingDef).dropoff || (b.def as BuildingDef).energyRate) return !!d.worker;
   if (d.worker || d.mechanical || d.beast) return false;
-  return b.type === 'drake' || (!!this.weapon(e) && this.weapon(e)!.range > 1);
+  return !!this.weapon(e) && this.weapon(e)!.range > 1;
 }
 
 /** Training time in ticks, the Caserne's shortened by Entraînement groupé. */
@@ -433,7 +435,7 @@ export function finish(this: World, b: Entity, type: string, kit = ''): void {
       if (type === 'scarabeassaut') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'scarabee' && u.boost === 0) u.speed = this.baseSpeed(u);
       if (type === 'megaespion') for (const u of this.entities.values()) if (u.owner === b.owner && u.type === 'zespion') this.fortify(u);
       if (type === 'croissance') for (const u of this.entities.values()) if (u.owner === b.owner && this.grows(u)) this.fortify(u);
-      if (type.startsWith('cercle') || ['boostgenetique', 'drakegeant', 'auraputride', 'coupuissant', 'charlourd'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
+      if (type.startsWith('cercle') || ['boostgenetique', 'auraputride', 'coupuissant', 'charlourd'].includes(type)) for (const u of this.entities.values()) if (u.owner === b.owner) this.empower(u, type);
       return;
     }
     this.deliver(b, type, kit);
@@ -628,8 +630,9 @@ export function besideTile(this: World, b: Entity, toward: { x: number; y: numbe
 
 /** What a carrier holds: units, or for a Z Barge, their supply. */
 export function load(this: World, b: Entity, extra?: Entity): number {
-  const barge = !!(b.def as UnitDef).transport || b.type === 'drake';
-  const weigh = (u: Entity) => (barge ? (u.def as UnitDef).supply : 1);
+  const barge = !!(b.def as UnitDef).transport || b.type === 'drakegeant';
+  // A god in a Drake géant fills it (équilibreur 05/12).
+  const weigh = (u: Entity) => (b.type === 'drakegeant' ? ((u.def as UnitDef).levels ? this.room(b) : Math.max(1, (u.def as UnitDef).supply)) : barge ? (u.def as UnitDef).supply : 1);
   let n = extra ? weigh(extra) : 0;
   for (const u of this.entities.values()) if (u.inside === b.id) n += weigh(u);
   return n;

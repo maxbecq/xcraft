@@ -933,7 +933,7 @@ export class Input {
   private enters(u: Entity, t: Entity): boolean {
     if (u === t || t.owner !== u.owner || t.buildLeft > 0 || !this.world.room(t) || !this.world.boards(u, t)) return false;
     const worker = !!(u.def as UnitDef).worker;
-    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drake') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
+    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drakegeant') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
   }
 
   /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */

@@ -138,6 +138,13 @@ export const DIEUX_GLYPHS: Record<string, string> = {
   dranged: 'M6 3c8 4 8 14 0 18M6 3v18M3 12h17M17 9l3 3-3 3',
   deracinement: 'M8 8a4 4 0 1 1 8 0 4 4 0 0 1-8 0M12 12l-3 4-2 5M12 12l3 4 2 5',
   drakegeant: 'M12 21V9M12 9C9 5 5 4 2 5c2 2 4 4 10 7 6-3 8-5 10-7-3-1-7 0-10 4M10 6l2-3 2 3',
+  // Équilibreur 05/12: the Jeune Drake's mutation (the old research's wings), the Retour à Asgaard (an arch, an arrow
+  // home), the Corbeau's detector (the Tour's eye), the Walkyrie's Chasseuse (a crosshair) and Pourfendeuse (a split shield).
+  mutationdrake: 'M12 21V9M12 9C9 5 5 4 2 5c2 2 4 4 10 7 6-3 8-5 10-7-3-1-7 0-10 4M10 6l2-3 2 3',
+  retourasgaard: 'M5 21V9a7 7 0 0 1 14 0v12M3 21h18M12 17V9M9 12l3-3 3 3',
+  detecteurcorbeau: 'M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  chasseuse: 'M12 3v5M12 16v5M3 12h5M16 12h5M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0',
+  pourfendeuse: 'M12 3l7 3v6c0 5-3 8-7 9-4-1-7-4-7-9V6zM14 2l-4 20',
   offrandes: 'M5 14h14l-2 5H7zM12 11c-2-2 1-3 0-6M9 11c-1-1 0-2 0-3M15 11c-1-1 0-2 0-3M4 21h16',
   // Forme de statue (équilibreur 01/12, Peau de roc renamed): the research shows the statue it unlocks.
   peauroc: 'M9.5 5a2.5 2.5 0 1 0 5.0 0a2.5 2.5 0 1 0 -5.0 0M8 16v-4a4 4 0 0 1 8 0v4M5 16h14v3H5zM3 21h18',

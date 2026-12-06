@@ -384,9 +384,9 @@ export function apply(this: World, c: Command): void {
         return;
       }
       // One button, right click, for the spells that go on their own (équilibreur 03/12): Peau de roc, Réanimation.
-      // The Belluaire's Attraper une proie too (équilibreur 05/12).
-      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autofilet') {
-        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : 'reanimation';
+      // The Belluaire's Attraper une proie too (équilibreur 05/12); Isis's Résurrection on the same switch as the Réanimation.
+      if (c.name === 'autopeauderoc' || c.name === 'autoreanimation' || c.name === 'autofilet' || c.name === 'autoresurrection') {
+        const spell = c.name === 'autopeauderoc' ? 'peauderoc' : c.name === 'autofilet' ? 'filet' : c.name === 'autoresurrection' ? 'resurrection' : 'reanimation';
         const flag = c.name === 'autopeauderoc' ? 'autoSkin' : c.name === 'autofilet' ? 'autoNet' : 'autoRaise';
         const able = mine.filter((e) => e.def.kind === 'unit' && abilitiesOf(e.def as UnitDef).includes(spell));
         // All on if any is off, else all off (the button shows one state for the group).
@@ -567,7 +567,7 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
     } else if (t && t !== e && t.owner === e.owner && t.type === 'espion' && this.tunnelOf(t)) {
       // Couloir temporel (équilibreur 24/11): up to the Espion, then out by the other one.
       this.setOrder(e, { kind: 'enter', target: t.id });
-    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drake') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
+    } else if ((!worker || !!(t?.def as UnitDef | undefined)?.transport || t?.type === 'drakegeant') && t && t !== e && t.owner === e.owner && this.room(t) && t.buildLeft === 0 && !flies(e) && this.boards(e, t)) {
       // Into a transport, a worker too (équilibreur 23-24/11).
       this.setOrder(e, { kind: 'enter', target: t.id });
     } else if (worker && t && t.owner === e.owner && (t.def as BuildingDef).energyRate && this.room(t) && t.buildLeft === 0 && this.boards(e, t)) {

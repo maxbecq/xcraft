@@ -17,10 +17,11 @@ describe('aiming a spell (E4)', () => {
     expect(aimInfo(w, 0, [apollon.id], 'pluiedefeu', 50 * FP, 50 * FP)!.allies).toBe(0);
     // A spell that spares allies: never red.
     expect(aimInfo(w, 0, [apollon.id], 'lumiereardente', 34 * FP, 30 * FP)!.allies).toBe(0);
-    // A Branche of ours alone in the rain: burnt too, so red (Codex 29/11); not under the Tempête de Zeus (units only).
+    // A Branche of ours alone in the rain: burnt too, so red (Codex 29/11); under the Tempête de Zeus too, which strikes
+    // buildings since the équilibreur's 05/12.
     const branche = w.spawn('branche', 0, 60 * FP, 60 * FP);
     expect(aimInfo(w, 0, [apollon.id], 'pluiedefeu', branche.x, branche.y)!.allies).toBe(1);
-    expect(aimInfo(w, 0, [apollon.id], 'tempetezeus', branche.x, branche.y)?.allies ?? 0).toBe(0);
+    expect(aimInfo(w, 0, [apollon.id], 'tempetezeus', branche.x, branche.y)?.allies ?? 0).toBe(1);
     // Not ours, or without the spell: nothing.
     expect(aimInfo(w, 1, [apollon.id], 'pluiedefeu', 0, 0)).toBeUndefined();
   });

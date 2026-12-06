@@ -48,7 +48,7 @@ const GOLD = 0xffd060;
 // The Sphinx breathes with its head thrust down and forward (its attack clip, tools/meshy/lion.py).
 const GRIPS: Record<string, [number, number, number]> = {
   apollon: [0.82, 0.55, 0.3], isis: [0.5, 0.65, 0.3], frigg: [0.66, 0.7, 0.3], hades: [0.6, 0.6, 0.3], titan: [0.86, -1.54, 1.28],
-  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], sphinx: [0.49, 0, 1.0], elementaire: [0.65, 0.3, 0.5],
+  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], drakegeant: [0.6, 0, 1.1], sphinx: [0.49, 0, 1.0], elementaire: [0.65, 0.3, 0.5],
   elemeau: [0.65, 0.3, 0.5], elemair: [0.65, 0.3, 0.5], protecteur: [0.8, 0, 0.3], unit: [0.55, 0.4, 0.4],
 };
 /** Drawn see-through (render/units.ts), as its side and an enemy detecting it see it: a Z socle under its invisibility
@@ -1495,7 +1495,8 @@ export class Effects {
         this.streaks.spawn(0xfff0b0, from, to, 0, 0.25, 0, 0.08, 1);
         this.hits.push({ at: to, color: GOLD, left: 0 });
         return true;
-      case 'drake': // its breath of fire, spreading over the ground its splash's width (Effects.breath)
+      case 'drake':
+      case 'drakegeant': // its breath of fire, spreading over the ground its splash's width (Effects.breath)
         if (s.id !== undefined) this.jets.set(s.id, { id: s.id, from: from.clone(), to: to.clone(), left: 0.55, spill: 0, breath: true });
         return true;
       case 'elementaire': // a big fireball, lobbed low, flames streaming behind it

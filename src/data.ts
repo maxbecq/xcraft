@@ -58,11 +58,16 @@ export interface Attack {
   only?: DamageClass[];
   /** Never strikes, nor shown: an unarmed unit's reach, so it keeps up with an attack-move (équilibreur 05/12: 0 at 6). */
   escort?: boolean;
+  /** A melee blow whatever its reach (the melee gods strike at 2.5, équilibreur 05/12); without it, a reach under 1. */
+  melee?: boolean;
 }
+
+/** A melee blow: hand to hand, or the long reach of a melee god (équilibreur 05/12). */
+export const isMelee = (a: Attack): boolean => a.melee ?? a.range < 1;
 
 /** Can this attack reach that target, flying or not? */
 export function reaches(a: Attack, flying: boolean): boolean {
-  return flying ? (a.air ?? a.range >= 1) : a.ground !== false;
+  return flying ? (a.air ?? !isMelee(a)) : a.ground !== false;
 }
 
 /** A caster's own energy (fiches 2010, Z.doc; start from the mod): most, at birth, regained a second. */
@@ -144,6 +149,9 @@ export interface UnitDef {
   respawn?: number;
   /** Needs `count` of these units standing, any of them (second-rank gods: two of the first rank). */
   requiresAny?: { of: string[]; count: number };
+  /** Or these standing, all of them, in place of `requiresAny` (équilibreur 05/12: a god opens the next of its own
+   * mythology, Thor Odin, Thor and Odin Frigg). */
+  orRequires?: string[];
   /** Dieux: the god's 5 levels (XC.doc 2008), bought at the god. Stats by level (index 0 = level 1); price and time of
    * levels 2 to 5 (index 0 = level 2). What a god summons or calls down takes its base time divided by its level. */
   levels?: GodLevels;
@@ -156,6 +164,8 @@ export interface GodLevels {
   armor: number[];
   speed: number[];
   damage?: number[];
+  /** Its attack's reach by level (équilibreur 05/12: Apollon, Isis, Hadès +1, Frigg +0.5 a level). */
+  range?: number[];
   /** Hp healed each second, a pulse a second (Isis: balance designer 2026-11-22). */
   heal?: number[];
   cost: Cost[];
@@ -310,7 +320,7 @@ export interface AbilityDef {
 }
 
 /** Dieux: the three mythologies, each three gods (notice 1.2-1); all three standing charge its ultimate spell. */
-/** The Artefacterie's improvements, given from it to a god anywhere (4 at most per god). */
+/** The Artefacterie's improvements, given from it to a god anywhere (2 at most per god, never the same twice: équilibreur 05/12). */
 export const ARTEFACTS = ['artforce', 'artresistance', 'artagilite', 'artvitesse'];
 
 export type Mythology = 'scandinave' | 'grec' | 'egyptien';
@@ -390,11 +400,15 @@ export const ABILITIES: Record<string, AbilityDef> = {
   auraguerre: { name: 'Aura de guerre', effect: 'Effet permanent : les troupes autour d\'Odin frappent plus fort, +1 / +2 / +4 à 4 / 5 / 6 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   auraprotection: { name: 'Aura défensive', effect: 'Effet permanent : les troupes autour d\'Athéna gagnent de l\'armure, +1 / +2 / +3 à 4 / 8 / 16 cases selon son niveau.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   // Balance designer 2026-11-22: the Soin heals by itself, switched off and on again from this button.
+  // Équilibreur 05/12: the Corbeau's detection shown, as the Tour's; the Walkyrie's two passives.
+  detecteurcorbeau: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.corbeau.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  chasseuse: { name: 'Chasseuse', effect: 'Effet permanent : frappe les récolteurs de tous les camps comme de l\'infanterie légère.', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
+  pourfendeuse: { name: 'Pourfendeuse', effect: 'Effet permanent : ignore l\'armure de l\'unité frappée, dieux compris (pas celle des bâtiments).', hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   autosoin: { name: 'Soin automatique', effect: 'Active ou coupe le soin automatique des alliés blessés (pas des machines).', hotkey: 'W', target: 'self', cooldown: 0, duration: 0 } as AbilityDef,
-  artforce: { name: 'Force', effect: 'Sur un dieu, où qu\'il soit : il frappe plus fort.', hotkey: 'G', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artforce.cost } as AbilityDef,
-  artresistance: { name: 'Résistance', effect: 'Sur un dieu, où qu\'il soit : il gagne de l\'armure.', hotkey: 'J', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artresistance.cost } as AbilityDef,
-  artagilite: { name: 'Agilité', effect: 'Sur un dieu, où qu\'il soit : il frappe plus vite.', hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
-  artvitesse: { name: 'Vitesse', effect: 'Sur un dieu, où qu\'il soit : il se déplace plus vite.', hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
+  artforce: { name: 'Force', effect: `Sur un dieu, où qu'il soit : il frappe ${BALANCE.rules.upgrades.artefacts.force} % plus fort. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'G', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artforce.cost } as AbilityDef,
+  artresistance: { name: 'Résistance', effect: `Sur un dieu, où qu'il soit : +${BALANCE.rules.upgrades.artefacts.resistance} d'armure. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'J', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artresistance.cost } as AbilityDef,
+  artagilite: { name: 'Agilité', effect: `Sur un dieu, où qu'il soit : ${BALANCE.rules.upgrades.artefacts.agilite} % de temps en moins entre deux coups. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'K', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artagilite.cost } as AbilityDef,
+  artvitesse: { name: 'Vitesse', effect: `Sur un dieu, où qu'il soit : il se déplace ${BALANCE.rules.upgrades.artefacts.vitesse} % plus vite. Deux améliorations par dieu, jamais la même deux fois.`, hotkey: 'Q', target: 'point', cooldown: 10, duration: 0, radius: 2, ...BALANCE.units.artvitesse.cost } as AbilityDef,
   /** Z Centre K (Z.doc): takes control of an enemy machine for 50 s, until it dies or the Centre K falls. */
   // Équilibreur 05/12, Lunettes alchimistiques: the Bourdon's and the Plésiosaure's detection, shown on their card.
   lunettes: { name: 'Lunettes alchimistiques', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.rules.upgrades.lunettes} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
@@ -492,6 +506,10 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Trône (Concentrateur): a wall of energy across the map point, no unit nor shot goes through it. */
   murenergie: { name: "Mur d'énergie", effect: 'Un mur d\'énergie à travers le point : ni unité ni tir ne le traverse.', hotkey: 'M', research: 'concentrateur', ...BALANCE.abilities.murenergie },
   /** Gaïa (notice): appears by the friendly building nearest the point. */
+  /** Every god but Gaïa (équilibreur 05/12): held 2 s, then by the Porte d'Asgaard, its energy spent whatever it had. */
+  retourasgaard: { name: 'Retour à Asgaard', effect: 'Le dieu se fige 2 s, puis apparaît près de votre Porte d\'Asgaard, son énergie à 0.', hotkey: 'Z', target: 'self', ...BALANCE.abilities.retourasgaard },
+  /** Jeune Drake (équilibreur 05/12): 40 s in a cocoon, then a Drake géant; paid from the side's stock. */
+  mutationdrake: { name: 'Muter en Drake géant', effect: 'Le Jeune Drake s\'enferme dans un cocon 40 s et en ressort en Drake géant.', hotkey: 'G', target: 'self', ...BALANCE.abilities.mutationdrake },
   teleportgaia: { name: 'Téléportation de Gaïa', effect: 'Gaïa apparaît près de votre bâtiment le plus proche du point.', hotkey: 'T', target: 'point', ...BALANCE.abilities.teleportgaia },
   /** Gaïa (notice): a magic arrow on the enemy nearest the point. */
   /** Thor (notice, « Courroux du marteau »): his next blow hits several times as hard. */
@@ -499,13 +517,12 @@ export const ABILITIES: Record<string, AbilityDef> = {
   /** Odin (notice, « Foudre puissante »): a bolt on the enemy nearest the point, which it stuns. */
   foudre: { name: 'Foudre puissante', effect: 'Un éclair sur l\'ennemi visé, qu\'il étourdit.', hotkey: 'F', target: 'point', ...BALANCE.abilities.foudre },
   /** Athéna (notice): she and the troops round her hit much harder for a while. */
-  cridegueurre: { name: 'Cri de guerre', effect: 'Athéna et les troupes autour frappent bien plus fort un moment.', hotkey: 'C', target: 'self', ...BALANCE.abilities.cridegueurre },
-  /** Isis (notice): heals every wounded living ally round her. */
-  soinsdivins: { name: 'Soins divins', effect: 'Soigne tous les alliés vivants blessés autour d\'Isis.', hotkey: 'O', target: 'self', ...BALANCE.abilities.soinsdivins },
+  cridegueurre: { name: 'Cri de guerre', effect: 'Athéna et les troupes autour frappent plus fort un moment : +10 / +20 / +30 % à 3 / 3,5 / 4 cases, 20 / 25 / 30 s, selon son niveau.', hotkey: 'C', target: 'self', ...BALANCE.abilities.cridegueurre },
   /** Isis (notice): raises allies fallen lately round her (`max` of them). */
-  resurrection: { name: 'Résurrection', effect: 'Relève des alliés tombés depuis peu autour d\'Isis.', hotkey: 'R', target: 'self', ...BALANCE.abilities.resurrection },
+  // Équilibreur 05/12: one fallen soldier (light or heavy infantry, never a god), by hand or on its own (right click).
+  resurrection: { name: 'Résurrection', effect: 'Relève un fantassin allié tombé depuis peu autour d\'Isis (infanterie légère ou lourde, jamais un dieu). Clic droit ou Alt + touche : automatique.', hotkey: 'R', target: 'self', ...BALANCE.abilities.resurrection },
   /** Frigg (notice): takes control of the enemy nearest the point for a while. */
-  soumission: { name: 'Soumission divine', effect: 'Prend le contrôle de l\'ennemi visé, un moment.', hotkey: 'O', target: 'point', ...BALANCE.abilities.soumission },
+  soumission: { name: 'Soumission divine', effect: 'Prend le contrôle de l\'ennemi visé, un moment (ni un dieu, ni un récolteur).', hotkey: 'O', target: 'point', ...BALANCE.abilities.soumission },
   /** Frigg (notice): she and the troops round her vanish from sight, long. */
   voile: { name: 'Voile de nuage', effect: 'Frigg et les troupes autour deviennent invisibles un long moment, même en s\'éloignant d\'elle.', hotkey: 'V', target: 'self', ...BALANCE.abilities.voile },
   /** Hadès (notice): a ray that splits to strike every enemy unit he sees. */
@@ -525,7 +542,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   enraciner: { name: 'Enraciner', effect: 'Reprend racine au point visé.', hotkey: 'E', target: 'point', ...BALANCE.abilities.enraciner },
   /** Minotaure (notice): an enraged trance, its blows much harder for a while. */
   /** Sphinx (notice, Peau de roc): turned to stone, slower and slower to shoot, but heavily armoured, mending. */
-  statue: { name: 'Forme de statue', effect: 'Se change en pierre : très blindé et se répare, mais tire de plus en plus lentement.', hotkey: 'R', target: 'self', research: 'peauroc', ...BALANCE.abilities.statue },
+  statue: { name: 'Forme de statue', effect: 'Se change en pierre : blindé et se répare, mais tire plus lentement ; la recharge court une fois redevenu chair.', hotkey: 'R', target: 'self', research: 'peauroc', ...BALANCE.abilities.statue },
   /** Athéna (notice): her owl flies over a zone and shows it a while. */
   chouette: { name: 'Chouette', effect: 'La chouette d\'Athéna survole une zone, n\'importe où sur la carte, et la montre un moment.', hotkey: 'O', target: 'point', ...BALANCE.abilities.chouette },
   /** Prêtresse (notice): on an ally, ends what harms it; on an enemy, what helps it, and hurts summoned ones badly. */
@@ -538,11 +555,13 @@ export const ABILITIES: Record<string, AbilityDef> = {
   fusion: { name: 'Fusion en Golem', effect: 'Deux Élémentaires fusionnent en un Golem.', hotkey: 'U', target: 'self', ...BALANCE.abilities.fusion },
   // Ultimate spells (notice): charged at the Temple primordial while the mythology's three gods stand, cast by any of them.
   /** Scandinave: an avatar of the serpent Jörmungandr fights by the god a while, and feeds on the dead. */
-  jormungand: { name: 'Appel de Jörmungand', effect: 'Un avatar du serpent Jörmungand combat aux côtés du dieu un moment et se nourrit des morts.', hotkey: 'U', target: 'point', ultimate: 'scandinave', ...BALANCE.abilities.jormungand },
+  jormungand: { name: 'Appel de Jörmungand', effect: 'Un avatar du serpent Jörmungand combat aux côtés du dieu 20 s et se nourrit des morts.', hotkey: 'U', target: 'point', ultimate: 'scandinave', ...BALANCE.abilities.jormungand },
   /** Grec: lightning over a wide zone, allies too; the mightier a unit, the more it suffers. */
-  tempetezeus: { name: 'Tempête de Zeus', effect: 'La foudre frappe une large zone, alliés compris ; plus une unité est puissante, plus elle souffre.', hotkey: 'U', target: 'point', ultimate: 'grec', ...BALANCE.abilities.tempetezeus },
+  // Équilibreur 05/12: the storm 7 s over the zone, then half the full health of every unit and god under it, three
+  // quarters of the buildings', shields first.
+  tempetezeus: { name: 'Tempête de Zeus', effect: 'Un orage d\'éclairs 7 s sur une large zone, alliés compris, puis la foudre : la moitié de leur vie aux unités et aux dieux qui s\'y trouvent, les trois quarts aux bâtiments, boucliers d\'abord.', hotkey: 'U', target: 'point', ultimate: 'grec', ...BALANCE.abilities.tempetezeus },
   /** Égyptien: the enemies of the zone blinded and held long (machines more briefly). */
-  amonra: { name: "Flamboiement d'Amon-Râ", effect: 'Les ennemis de la zone sont aveuglés et immobilisés longtemps (les machines moins).', hotkey: 'U', target: 'point', ultimate: 'egyptien', ...BALANCE.abilities.amonra },
+  amonra: { name: "Flamboiement d'Amon-Râ", effect: 'Les ennemis de la zone sont aveuglés et immobilisés longtemps, machines comprises.', hotkey: 'U', target: 'point', ultimate: 'egyptien', ...BALANCE.abilities.amonra },
   /** Apollon (notice, « Pluie de feu »): burning meteors on every enemy in a zone. */
   pluiedefeu: { name: 'Pluie de feu', effect: 'Une pluie de météores sur une zone : 2 s après, 3 à 5 vagues qui brûlent tout ce qui s\'y trouve, alliés compris, et les bâtiments en partie.', hotkey: 'F', target: 'point', ...BALANCE.abilities.pluiedefeu },
   /** Apollon (notice; XC.doc 2008 for the numbers, its zones scaled as the Tempête's): enemy infantry of the zone walks and
@@ -552,7 +571,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
    * provisional: none in the notice nor in XC.doc). */
   jetdesable: { name: 'Jet de sable', effect: 'Du sable dans les mécanismes : le véhicule ennemi visé ne peut presque plus bouger ni tirer un moment.', hotkey: 'B', target: 'point', ...(BALANCE.abilities.jetdesable as object) } as AbilityDef,
   /** Seth (notice, « Tempête de sable »): enemy ranged units inside the zone cannot shoot for a while. */
-  tempete: { name: 'Tempête de sable', effect: 'Les unités ennemies à distance dans la zone ne peuvent plus tirer un moment.', hotkey: 'T', target: 'point', ...BALANCE.abilities.tempete },
+  tempete: { name: 'Tempête de sable', effect: 'Les unités ennemies à distance dans la zone ne peuvent plus tirer un moment. Son bord le plus proche à 5 cases de Seth au plus, +1 par niveau.', hotkey: 'T', target: 'point', ...BALANCE.abilities.tempete },
 };
 export const OBSERVATION = BALANCE.rules.observation;
 export const RAPPEL = BALANCE.rules.rappel;
@@ -856,18 +875,21 @@ const BASE: Record<string, object> = {
   // they materialise by themselves. Esprits harvest. V1: the first rank of gods (docs/camp-dieux.md).
   esprit: { kind: 'unit', name: 'Esprit', radius: 0.35, worker: true, builder: false, faction: 'dieux', hotkey: 'E' },
   gaia: { kind: 'unit', name: 'Gaïa', radius: 1.6, builder: true, builds: ['asgaard', 'branche', 'antre', 'puitsdivin', 'temple', 'fontaine', 'primordial', 'artefacterie'], trains: ['esprit'], unique: true, abilities: ['teleportgaia'], faction: 'dieux', hotkey: 'G' },
-  thor: { kind: 'unit', name: 'Thor', radius: 1.36, trains: ['nain'], unique: true, abilities: ['jormungand'], ability: 'courroux', faction: 'dieux', hotkey: 'T' },
-  apollon: { kind: 'unit', name: 'Apollon', radius: 1.12, trains: ['minotaure'], unique: true, abilities: ['lumiereardente', 'tempetezeus'], ability: 'pluiedefeu', faction: 'dieux', hotkey: 'A' },
-  seth: { kind: 'unit', name: 'Seth', radius: 1.1, trains: ['sphinx'], unique: true, abilities: ['jetdesable', 'amonra'], ability: 'tempete', faction: 'dieux', hotkey: 'S' },
-  // Second rank (notice): two first-rank gods standing open it. Odin's war aura and Athéna's protection aura are
+  thor: { kind: 'unit', name: 'Thor', radius: 1.36, trains: ['nain'], unique: true, abilities: ['jormungand', 'retourasgaard'], ability: 'courroux', faction: 'dieux', hotkey: 'T' },
+  apollon: { kind: 'unit', name: 'Apollon', radius: 1.12, trains: ['minotaure'], unique: true, abilities: ['lumiereardente', 'tempetezeus', 'retourasgaard'], ability: 'pluiedefeu', faction: 'dieux', hotkey: 'A' },
+  seth: { kind: 'unit', name: 'Seth', radius: 1.1, trains: ['sphinx'], unique: true, abilities: ['jetdesable', 'amonra', 'retourasgaard'], ability: 'tempete', faction: 'dieux', hotkey: 'S' },
+  // Second rank (notice): two first-rank gods standing open it, or the one before it in its mythology (équilibreur 05/12:
+  // Odin « Thor OU Apollon + Seth »). Odin's war aura and Athéna's protection aura are
   // passive (rules.auraguerre, rules.auraprotection).
-  odin: { kind: 'unit', name: 'Odin', radius: 1.36, passives: ['auraguerre'], trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['jormungand'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, faction: 'dieux', hotkey: 'O' },
-  athena: { kind: 'unit', name: 'Athéna', radius: 1.2, passives: ['auraprotection'], trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus'], ability: 'cridegueurre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, faction: 'dieux', hotkey: 'H' },
-  isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['autosoin', 'soinsdivins', 'resurrection', 'amonra'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, faction: 'dieux', hotkey: 'I' },
+  odin: { kind: 'unit', name: 'Odin', radius: 1.36, passives: ['auraguerre'], trains: ['nain', 'corbeau', 'drake'], unique: true, abilities: ['jormungand', 'retourasgaard'], ability: 'foudre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['thor'], faction: 'dieux', hotkey: 'O' },
+  athena: { kind: 'unit', name: 'Athéna', radius: 1.2, passives: ['auraprotection'], trains: ['minotaure', 'elembase'], unique: true, abilities: ['chouette', 'tempetezeus', 'retourasgaard'], ability: 'cridegueurre', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['apollon'], faction: 'dieux', hotkey: 'H' },
+  isis: { kind: 'unit', name: 'Isis', radius: 1.2, trains: ['sphinx', 'pretresse'], unique: true, abilities: ['autosoin', 'resurrection', 'amonra', 'retourasgaard'], requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, orRequires: ['seth'], faction: 'dieux', hotkey: 'I' },
   /** Odin's ravens: fast flying scouts, invisible, that see the invisible. */
-  corbeau: { kind: 'unit', name: 'Corbeau', radius: 0.35, flying: true, beast: true, cloaked: true, faction: 'dieux', hotkey: 'C' },
-  /** A slow flying beast, very hardy, breathing fire on an area. */
-  drake: { kind: 'unit', name: 'Drake', radius: 0.9, flying: true, beast: true, faction: 'dieux', hotkey: 'D' },
+  corbeau: { kind: 'unit', name: 'Corbeau', radius: 0.35, flying: true, beast: true, cloaked: true, passives: ['detecteurcorbeau'], faction: 'dieux', hotkey: 'C' },
+  /** A slow flying beast, very hardy, breathing fire on an area; it turns into a Drake géant (équilibreur 05/12). */
+  drake: { kind: 'unit', name: 'Jeune Drake', radius: 0.9, flying: true, beast: true, ability: 'mutationdrake', faction: 'dieux', hotkey: 'D' },
+  /** A Jeune Drake out of its cocoon (équilibreur 05/12): hardier, a wider breath, carrying 6 of supply or one god. */
+  drakegeant: { kind: 'unit', name: 'Drake géant', radius: 0.9, flying: true, beast: true, faction: 'dieux', hotkey: 'D' },
   /** A small shapeshifter (notice): fire form, which also shoots flyers; it changes form at will (Mutation), and two
    * merge into a Golem. */
   /** Notice: summoned « faible et chétive », then turned into one of the four forms (XC.doc 2008: its figures). */
@@ -881,26 +903,28 @@ const BASE: Record<string, object> = {
   elemair: { kind: 'unit', name: 'Élémentaire d’air', radius: 0.45, flying: true, abilities: ['formefeu', 'formeeau', 'formeterre', 'fusion'], faction: 'dieux', hotkey: 'E' },
   /** Two Élémentaires merged: siege artillery of solid ether, enormous range, poor against what moves. */
   golem: { kind: 'unit', name: 'Golem', radius: 0.9, faction: 'dieux', hotkey: 'G' },
-  // Third rank (notice): two second-rank gods standing open it. Osiris's putrid aura is passive (rules.putride).
+  // Third rank (notice): two second-rank gods standing open it, or the two before it in its mythology (équilibreur 05/12:
+  // Frigg « Thor + Odin OU 2 parmi Odin Athéna Isis »). Osiris's putrid aura is passive (rules.putride).
   /** Frigg ignores the ground (cliffs, water): she flies. */
-  frigg: { kind: 'unit', name: 'Frigg', radius: 1.12, trains: ['nain', 'walkyrie'], unique: true, abilities: ['soumission', 'voile', 'jormungand'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, faction: 'dieux', hotkey: 'F' },
-  hades: { kind: 'unit', name: 'Hadès', radius: 1.28, trains: ['minotaure', 'titan'], unique: true, abilities: ['rayonmort', 'voyage', 'tempetezeus'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, faction: 'dieux', hotkey: 'D' },
-  osiris: { kind: 'unit', name: 'Osiris', radius: 1.36, trains: ['sphinx', 'immortel'], unique: true, abilities: ['amonra'], ability: 'nuee', requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, faction: 'dieux', hotkey: 'R' },
+  frigg: { kind: 'unit', name: 'Frigg', radius: 1.12, trains: ['nain', 'walkyrie'], unique: true, abilities: ['soumission', 'voile', 'jormungand', 'retourasgaard'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['thor', 'odin'], faction: 'dieux', hotkey: 'F' },
+  hades: { kind: 'unit', name: 'Hadès', radius: 1.28, trains: ['minotaure', 'titan'], unique: true, abilities: ['rayonmort', 'voyage', 'tempetezeus', 'retourasgaard'], requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['apollon', 'athena'], faction: 'dieux', hotkey: 'D' },
+  osiris: { kind: 'unit', name: 'Osiris', radius: 1.36, trains: ['sphinx', 'immortel'], unique: true, abilities: ['amonra', 'retourasgaard'], ability: 'nuee', requiresAny: { of: ['odin', 'athena', 'isis'], count: 2 }, orRequires: ['seth', 'isis'], faction: 'dieux', hotkey: 'R' },
   /** Frigg's flying warrior: a double sword thrown from the air; vanishes a while. */
-  walkyrie: { kind: 'unit', name: 'Walkyrie', radius: 0.45, flying: true, ability: 'camouflagewalkyrie', faction: 'dieux', hotkey: 'W' },
+  walkyrie: { kind: 'unit', name: 'Walkyrie', radius: 0.45, flying: true, ability: 'camouflagewalkyrie', passives: ['chasseuse', 'pourfendeuse'], faction: 'dieux', hotkey: 'W' },
   /** Hadès's demigod: lightning from afar, razes buildings. */
-  titan: { kind: 'unit', name: 'Titan', radius: 0.83, faction: 'dieux', hotkey: 'T' },
+  titan: { kind: 'unit', name: 'Titan', radius: 0.74, faction: 'dieux', hotkey: 'T' },
   /** Osiris's giant mummy: a melee beyond match, very slow, a toxic cloud round it (rules.putride, level 1). */
-  immortel: { kind: 'unit', name: 'Immortel', radius: 0.64, faction: 'dieux', hotkey: 'I' },
+  immortel: { kind: 'unit', name: 'Immortel', radius: 0.58, faction: 'dieux', hotkey: 'I' },
   /** Hadès's Armée des enfers: ghosts that cannot be hurt, for a while. */
   fantome: { kind: 'unit', name: 'Fantôme', radius: 0.4, lifetime: 20, faction: 'dieux', hotkey: 'F' },
   /** Isis's priestess: heals, no attack; Dissipation. */
   pretresse: { kind: 'unit', name: 'Prêtresse', radius: 0.35, abilities: ['autosoin', 'dissipation'], faction: 'dieux', hotkey: 'E' },
   nain: { kind: 'unit', name: 'Nain', radius: 0.4, faction: 'dieux', hotkey: 'N' },
-  minotaure: { kind: 'unit', name: 'Minotaure', radius: 0.45, faction: 'dieux', hotkey: 'M' },
+  minotaure: { kind: 'unit', name: 'Minotaure', radius: 0.4, faction: 'dieux', hotkey: 'M' },
   // Biological and armoured (BA); a heavy machine while turned to stone (équilibreur 2026-11-22).
   sphinx: { kind: 'unit', name: 'Sphinx', radius: 0.6, ability: 'statue', faction: 'dieux', hotkey: 'X' },
-  asgaard: { kind: 'building', name: "Porte d'Asgaard", size: 4, trains: ['thor', 'apollon', 'seth', 'odin', 'athena', 'isis', 'frigg', 'hades', 'osiris'], dropoff: true, warp: true, faction: 'dieux', hotkey: 'A' },
+  // One per player again (équilibreur 05/12).
+  asgaard: { kind: 'building', name: "Porte d'Asgaard", size: 4, unique: true, trains: ['thor', 'apollon', 'seth', 'odin', 'athena', 'isis', 'frigg', 'hades', 'osiris'], dropoff: true, warp: true, faction: 'dieux', hotkey: 'A' },
   // Notice: supply, and a melee blow at enemies that come too close; turns into a magic arrow tower.
   branche: { kind: 'building', name: "Branche d'Yggdrasill", size: 2, warp: true, morphs: ['protecteur'], ability: 'deraciner', faction: 'dieux', hotkey: 'B' },
   protecteur: { kind: 'building', name: 'Yggdrasill protecteur', size: 2, warp: true, morphOnly: true, morphs: ['furieux'], ability: 'deraciner', requiresAny: { of: ['thor', 'apollon', 'seth'], count: 2 }, faction: 'dieux', hotkey: 'P' },
@@ -915,7 +939,7 @@ const BASE: Record<string, object> = {
   /** Gaïa's Temple primordial (unique): charges the ultimate spells (MYTHS). */
   primordial: { kind: 'building', name: 'Temple primordial', size: 4, warp: true, unique: true, faction: 'dieux', hotkey: 'R' },
   /** Avatar of Jörmungand (ultimate): a giant serpent for a while; eats the dead to heal. */
-  jormungandr: { kind: 'unit', name: 'Avatar de Jörmungand', radius: 1.2, lifetime: 60, faction: 'dieux', hotkey: 'J' },
+  jormungandr: { kind: 'unit', name: 'Avatar de Jörmungand', radius: 1.2, lifetime: 20, faction: 'dieux', hotkey: 'J' },
   /** Frigg's Artefacterie (unique): the gods buy improvements wherever they are (ARTEFACTS). */
   artefacterie: { kind: 'building', name: 'Artefacterie', size: 3, warp: true, unique: true, requires: { frigg: 1 }, abilities: ARTEFACTS, faction: 'dieux', hotkey: 'T' },
   antre: { kind: 'building', name: 'Antre', size: 4, dropoff: true, warp: true, faction: 'dieux', hotkey: 'N' },
@@ -923,21 +947,20 @@ const BASE: Record<string, object> = {
   puitsdivin: { kind: 'building', name: 'Puits', size: 3, warp: true, bunker: 4, faction: 'dieux', hotkey: 'P' },
   temple: {
     kind: 'building', name: 'Temple de vénération', size: 3, warp: true, requiresAny: { of: ['thor', 'seth', 'apollon'], count: 1 }, faction: 'dieux', hotkey: 'V',
-    researches: ['dmelee1', 'dmelee2', 'dmelee3', 'dranged1', 'dranged2', 'dranged3', 'darmor1', 'darmor2', 'darmor3', 'celerite', 'offrandes', 'coupuissant', 'peauroc', 'prescience', 'drakegeant', 'auraputride', 'deracinement'],
+    researches: ['dmelee1', 'dmelee2', 'dmelee3', 'dranged1', 'dranged2', 'dranged3', 'darmor1', 'darmor2', 'darmor3', 'celerite', 'offrandes', 'coupuissant', 'peauroc', 'prescience', 'auraputride', 'deracinement'],
   },
   ...upgrades('melee', 'Attaque corps à corps', 'C', undefined, 'dieux', 3, 'dmelee'),
   ...upgrades('ranged', 'Attaque à distance', 'D', undefined, 'dieux', 3, 'dranged'),
   ...upgrades('armor', 'Amélioration armure', 'A', undefined, 'dieux', 3, 'darmor'),
   celerite: research('Célérité naine', 'N', 'Les Nains bondissent sur un ennemi proche.', undefined, 'dieux'),
   // The rest of the Temple de vénération's research (notice); XC.doc: the god of the mythology needed.
-  coupuissant: { ...research('Minotaure Roi', 'U', 'Minotaures : infanterie lourde, +130 PV et une attaque plus forte.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
+  coupuissant: { ...research('Minotaure Roi', 'U', 'Minotaures : infanterie lourde, et une attaque plus forte.', undefined, 'dieux'), requiresAny: { of: ['apollon', 'athena', 'hades'], count: 1 } },
   peauroc: { ...research('Forme de statue', 'R', 'Sphinx : Forme de statue, lent et tirant moins vite, mais très blindé et qui se répare.', undefined, 'dieux'), requiresAny: { of: ['seth', 'isis', 'osiris'], count: 1 } },
   prescience: research("Prescience d'Yggdrasill", 'Y', 'Les Yggdrasill détectent les unités camouflées.', undefined, 'dieux'),
-  drakegeant: research('Drake géant', 'G', 'Drakes : plus de vie, et ils transportent des unités dans leur gueule.', { odin: 1 }, 'dieux'),
   deracinement: research('Déracinement', 'E', 'Les Yggdrasill peuvent se déraciner et marcher ; ils ne combattent qu’une fois enracinés.', undefined, 'dieux'),
   auraputride: research('Aura putride', 'I', 'Immortels : +100 PV, plus rapides, et une aura qui ronge les ennemis vivants au corps à corps.', { osiris: 1 }, 'dieux'),
   offrandes: research('Offrandes', 'O', 'Les dieux cessent de compter dans la population.', undefined, 'dieux'),
-  // Artefacterie (notice, Frigg): a god buys up to 4 improvements, where it stands, the same one several times if it likes.
+  // Artefacterie (notice, Frigg): a god gets 2 improvements at most, never the same twice (équilibreur 05/12).
   artforce: research('Force', 'G', 'Le dieu frappe plus fort.', { artefacterie: 1 }, 'dieux'),
   artresistance: research('Résistance', 'J', 'Le dieu gagne de l’armure.', { artefacterie: 1 }, 'dieux'),
   artagilite: research('Agilité', 'K', 'Le dieu frappe plus vite.', { artefacterie: 1 }, 'dieux'),
@@ -1099,7 +1122,7 @@ export const HQ_TYPES = ['conseil', 'grandconseil', 'obelisque', 'intelligence',
 // Équilibreur 03/12: no harvesting building within 4 tiles of a mineral field (3 before, 22/11), as the starts stand.
 export const HQ_MINERAL_GAP = 4;
 
-export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod' };
+export const LOOKS: Record<string, string> = { elembase: 'elementaire', fantome: 'esprit', furieux: 'protecteur', branchemob: 'branche', protecteurmob: 'protecteur', furieuxmob: 'protecteur', orbemob: 'orbe', casernevolante: 'caserne', casernevol: 'casernevolante', minealchimique: 'minechimique', grandconseil: 'conseil', grandealchimisterie: 'alchimisterie', cadavre: 'serf', supreme: 'intelligence', podsup: 'pod', drakegeant: 'drake' };
 /** Size of those stand-in models against the original's. */
 // belluaire 1.3 and elembase 0.7 were never applied before the fix of 05/12 (setScalar): left out, their size kept
 export const LOOK_SCALE: Record<string, number> = {
@@ -1108,7 +1131,9 @@ export const LOOK_SCALE: Record<string, number> = {
   // the three middle Dieux troops in the order of their might, under the gods, over the base units (the user, 06/12):
   // drawn 2.7, 2.3 and 1.85 high; their sim radius cut with them (Titan 0.9 to 0.83, Immortel 0.8 to 0.64), the Minotaure's
   // to 0.45 only, as the Belluaire of its height (0.35 would have been under a Nain's); its sole size (0.85 of 01/12 never applied)
-  titan: 0.92, immortel: 0.8, minotaure: 0.59 };
+  // Équilibreur 05/12, taken by the user 06/12: the Minotaure much smaller, of the Sphinx's size (drawn 1.6, the Sphinx
+  // 1.73), the Immortel a little smaller (2.1), the Titan less bulky (2.4); their radius cut in proportion (0.4, 0.58, 0.74).
+  titan: 0.82, immortel: 0.73, minotaure: 0.51 };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;

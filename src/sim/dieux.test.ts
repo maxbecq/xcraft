@@ -171,7 +171,7 @@ describe('Dieux', () => {
     expect(hit()).toBe(plain + BALANCE.rules.upgrades.auraguerre.damage[0]);
   });
 
-  it('Foudre stuns, Cri de guerre strengthens, Soins divins heals, Résurrection raises the fallen', () => {
+  it('Foudre stuns, Cri de guerre strengthens, Résurrection raises the fallen (Soins divins gone, équilibreur 05/12)', () => {
     const w = createMatch(['dieux', 'humains']);
     const odin = Object.assign(w.spawn('odin', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
     const foe = w.spawn('legionnaire', 1, 34 * FP, 30 * FP);
@@ -183,10 +183,9 @@ describe('Dieux', () => {
     w.step([{ player: 0, kind: 'ability', ids: [athena.id], name: 'cridegueurre' }]);
     expect(nain.war).toBeGreaterThan(0);
     const isis = Object.assign(w.spawn('isis', 0, 70 * FP, 50 * FP), { mana: 1 << 30 });
+    expect(ABILITIES.soinsdivins).toBeUndefined();
+    expect((DEFS.isis as UnitDef).abilities).not.toContain('soinsdivins');
     const hurt = w.spawn('nain', 0, 71 * FP, 50 * FP);
-    hurt.hp = 50;
-    w.step([{ player: 0, kind: 'ability', ids: [isis.id], name: 'soinsdivins' }]);
-    expect(hurt.hp).toBe(50 + ABILITIES.soinsdivins.damage!);
     hurt.hp = 0;
     run(w, 1);
     expect(of(w, 0, 'nain').filter((n) => Math.abs(n.x - 71 * FP) < FP)).toHaveLength(0);
@@ -288,7 +287,7 @@ describe('Dieux', () => {
     expect(of(w, 0, 'jormungandr')).toHaveLength(1);
   });
 
-  it('the Artefacterie gives up to 4 improvements to a god clicked on anywhere, the same one several times (like the Centre K)', () => {
+  it('the Artefacterie gives up to 2 improvements to a god clicked on anywhere, never the same twice (équilibreur 05/12)', () => {
     const w = createMatch(['dieux', 'humains']);
     const p = w.players[0];
     p.minerals = p.energy = 5000;
@@ -304,13 +303,13 @@ describe('Dieux', () => {
     w.step([{ player: 0, kind: 'ability', ids: [arte.id], name: 'artforce', x: thor.x, y: thor.y }]);
     expect(thor.arts).toHaveLength(1); // the Artefacterie rests a moment
     for (const t of ['artforce', 'artresistance', 'artvitesse', 'artagilite']) give(t);
-    expect(thor.arts).toEqual(['artforce', 'artforce', 'artresistance', 'artvitesse']);
+    expect(thor.arts).toEqual(['artforce', 'artresistance']);
     expect(w.armorBonus(thor)).toBe(BALANCE.rules.upgrades.artefacts.resistance);
     const dummy = w.spawn('grenier', 1, 60 * FP, 62 * FP);
     const before = dummy.hp;
     w.hit(thor, dummy, (DEFS.thor as UnitDef).attack!);
     const plain = (DEFS.thor as UnitDef).attack!.vs![4]; // against a building (S)
-    const blow = plain + Math.trunc((plain * 2 * BALANCE.rules.upgrades.artefacts.force) / 100);
+    const blow = plain + Math.trunc((plain * BALANCE.rules.upgrades.artefacts.force) / 100);
     expect(before - dummy.hp).toBe(blow - blocked(blow, (DEFS.grenier as BuildingDef).armor));
   });
 
@@ -344,7 +343,7 @@ describe('Dieux', () => {
     expect(of(w, 0, 'elemterre').length + of(w, 0, 'elemeau').length).toBe(0);
   });
 
-  it("the Temple de vénération's other research: Coup puissant, Peau de roc, Prescience, Drake géant, Aura putride; no more Transe", () => {
+  it("the Temple de vénération's other research: Coup puissant, Peau de roc, Prescience, Aura putride; no more Transe nor Drake géant", () => {
     const w = createMatch(['dieux', 'humains']);
     const up = w.players[0].upgrades;
     // Peau de roc: the Sphinx turns to stone, armoured and mending.
@@ -367,12 +366,10 @@ describe('Dieux', () => {
       w.step([]);
     }
     expect(blows.size).toBe(1);
-    // Drake géant and Aura putride, on those standing and to come.
-    const drake = w.spawn('drake', 0, 60 * FP, 50 * FP);
-    up.drakegeant = 1;
-    w.empower(drake, 'drakegeant');
-    expect(drake.maxHp).toBeGreaterThan((DEFS.drake as UnitDef).hp);
-    expect(w.room(drake)).toBe(BALANCE.rules.upgrades.drakegeant.room);
+    // No Drake géant research any more (équilibreur 05/12: a mutation of each Jeune Drake); Aura putride on those
+    // standing and to come.
+    expect((DEFS.temple as BuildingDef).researches).not.toContain('drakegeant');
+    expect(DEFS.drakegeant.kind).toBe('unit');
     const slow = w.spawn('immortel', 0, 66 * FP, 50 * FP);
     up.auraputride = 1;
     const imm = w.spawn('immortel', 0, 64 * FP, 50 * FP);
@@ -544,7 +541,7 @@ describe('Élémentaire (notice: « faible et chétive »)', () => {
     // XC.doc 2008: 200 PV, 12 in melee, weaker than any of its forms.
     expect(base.maxHp).toBe(200);
     for (const f of ['elemeau', 'elemterre']) expect((DEFS[f] as UnitDef).attack!.damage).toBeGreaterThanOrEqual(12);
-    expect((DEFS.elementaire as UnitDef).attack!.damage).toBe(11); // the fire form, from afar (équilibreur 01/12)
+    expect((DEFS.elementaire as UnitDef).attack!.damage).toBe(9); // the fire form, from afar (équilibreur 05/12: I IL 9)
     w.step([{ player: 0, kind: 'ability', ids: [base.id], name: 'formeair' }]);
     expect(base.type).toBe('elemair');
     const a = w.spawn('elembase', 0, 60 * FP, 30 * FP);
@@ -760,15 +757,8 @@ describe('the automatic Soin (balance designer, 2026-11-22)', () => {
     expect(pretresse.mana).toBeGreaterThanOrEqual(mana);
   });
 
-  it('one rule for every Soin: no machine healed by Soins divins nor the Fontaine, a Sphinx turned to stone dropped', () => {
+  it('one rule for every Soin: no machine healed by the Fontaine, a Sphinx turned to stone dropped', () => {
     const w = createMatch(['dieux', 'humains']);
-    const isis = Object.assign(w.spawn('isis', 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
-    const golem = w.spawn('golem', 0, 32 * FP, 30 * FP);
-    const nain = w.spawn('nain', 0, 30 * FP, 32 * FP);
-    golem.hp = nain.hp = 10;
-    w.step([{ player: 0, kind: 'ability', ids: [isis.id], name: 'soinsdivins' }]);
-    expect(nain.hp).toBeGreaterThan(10);
-    expect(golem.hp).toBe(10);
     w.spawn('fontaine', 0, 60 * FP, 60 * FP);
     const g2 = w.spawn('golem', 0, 61 * FP, 60 * FP);
     g2.hp = 10;
