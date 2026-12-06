@@ -34,7 +34,7 @@
  *   --proche 4.5           hauteur de vue du plan « proche » (défaut : la hauteur du sujet ; ou FILM_PROCHE)
  *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
- *   --survol               la souris sur le premier sujet pendant la seconde moitié du plan « proche »
+ *   --survol               la souris sur le premier sujet pendant la seconde moitié des plans « proche » et « jeu »
  *   --selection            les sujets sélectionnés (leur cercle de sélection), la cible du plan « attaque » aussi,
  *                          et les marques d'ordre au sol des plans « marche », « virage » et « attaque »
  *   --alt m71              une autre génération du modèle (models.ts ALT_MODEL : `?alt=`)
@@ -284,7 +284,7 @@ function setupScene({ title, SPOTS, pick, hover, gap }) {
     },
     step(dt, play) {
       window.__film.tick(dt * 1000);
-      // --survol : la souris sur le premier sujet pendant la seconde moitié du plan « proche ».
+      // --survol : la souris sur le premier sujet pendant la seconde moitié des plans « proche » et « jeu ».
       if (hover) X.input.hovered = window.__film.hover ? ours.find((e) => w.entities.has(e.id)) : undefined;
       X.frame(play);
     },
@@ -298,7 +298,7 @@ const near = (h) => Math.min(14, Math.max(3.5, h * 2.8));
 const PLAN = {
   // De près : la vue à peu près à la hauteur du sujet (un grand dieu en entier, pas ses pieds de loin).
   proche: { view: (h) => +(opts.proche ?? process.env.FILM_PROCHE ?? Math.min(14, Math.max(3, h * 1.1))), at: (k, F) => ((F.orbit = -0.9 + 1.8 * k), (F.hover = k > 0.5)) },
-  jeu: { view: () => +opts.vue },
+  jeu: { view: () => +opts.vue, at: (k, F) => (F.hover = k > 0.5) },
   marche: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(4, -4), k > 0.5 && first('b') && F.move(0, 0)) },
   virage: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(5, -5), k > 0.35 && first('b') && F.move(1, -6)) },
   attaque: { view: (h) => near(h) * 1.5, unit: true, at: (k, F, first) => first('a') && F.foe() },

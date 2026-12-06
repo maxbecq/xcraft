@@ -11,7 +11,7 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, cultureOf, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { BLOOM_S, type Growing, grow, growEnd, growStep, grows } from './grow';
@@ -3215,8 +3215,9 @@ export class EntityRenderer {
     // A ring, not a square: a flat quad shows up in the ambient occlusion and ink passes as a pale rectangle.
     // It turns by its uniforms, so the mesh itself can follow the terrain too.
     const outer = this.runes ? Math.max(runeReach(r), r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3) : r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
-    // A Dieux player's: the circle of runes of the building pose instead, in the same colour (rune-ring.ts).
-    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned((this.runes ? runeDialMaterial : dialMaterial)(core.color, r, outer)));
+    // A Dieux player's: the circle of runes of the building pose instead, in the same colour, its glyphs those of the
+    // unit's culture (data.ts CULTURE; runes round the other sides' units) (rune-ring.ts).
+    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(this.runes ? runeDialMaterial(core.color, r, outer, (e.def as { faction?: string }).faction === 'dieux' ? cultureOf(e.type) : 'scandinave') : dialMaterial(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;
     dial.onBeforeRender = (renderer) => (DIAL_RATIO.value = renderer.getPixelRatio());
     dial.renderOrder = 2;
