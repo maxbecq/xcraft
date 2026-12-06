@@ -13,7 +13,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Chips, GroundFx, Owls, Shafts } from './godfx';
+import { Buds, Chips, GroundFx, Owls, Shafts } from './godfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -353,6 +353,9 @@ export class Effects {
   private swirls: { at: Vector3; R: number; age: number; life: number }[] = [];
   /** Transfusion: roots of light on the ground from Gaïa to the god she feeds, with their age (s). */
   private veins: { from: Vector3; to: Vector3; age: number; seed: number }[] = [];
+  private readonly buds: Buds;
+  /** Gaïa hidden until her bud opens: seconds left, by id. */
+  private readonly inBud = new Map<number, number>();
   private readonly owls: Owls;
   private readonly owlSent = new WeakSet<object>();
   private readonly godWas = new Map<number, { x: number; y: number }>();
@@ -462,6 +465,7 @@ export class Effects {
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
     this.owls = new Owls(scene);
+    this.buds = new Buds(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
     this.rocks.count = 0;
     this.rocks.frustumCulled = false;
@@ -674,9 +678,15 @@ export class Effects {
   /** Hadès's Voyage souterrain: the god who cast it this tick and now stands far from where it stood. */
   private godJumps(world: World, seen: (x: number, y: number) => boolean): void {
     const voyage = world.casts.some((c) => c.kind === 'voyage');
+    const teleport = world.casts.some((c) => c.kind === 'teleportgaia');
     for (const e of world.entities.values()) {
-      if (e.type !== 'hades') continue;
+      if (e.type !== 'hades' && e.type !== 'gaia') continue;
       const was = this.godWas.get(e.id);
+      if (e.type === 'gaia') {
+        if (teleport && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.bloom(e.id, this.at(was.x, was.y, 0), this.at(e.x, e.y, 0));
+        this.godWas.set(e.id, { x: e.x, y: e.y });
+        continue;
+      }
       if (voyage && was && Math.hypot(e.x - was.x, e.y - was.y) > FP && (seen(was.x, was.y) || seen(e.x, e.y))) this.voyage(e.id, this.at(was.x, was.y, 0), this.at(e.x, e.y, 0));
       this.godWas.set(e.id, { x: e.x, y: e.y });
     }
@@ -727,6 +737,24 @@ export class Effects {
       const p = new Vector3(c.x + Math.cos(b) * R, c.y + Math.sin(b * 2) * R * 0.2, c.z + Math.sin(b) * R);
       this.hold(this.tex.glow, j ? color : 0xffffff, p, size * (1 - j / 11), k * (1 - j / 10) ** 1.5, dt, true);
     }
+  }
+
+  /**
+   * Gaïa's Téléportation (the user 06/12, on its mock-up: « OK testons ça »): where she was, she bursts into leaves
+   * and petals whirled up and carried off; where she comes, a great bud rises from the ground and opens, and she
+   * stands in it as its petals unfold.
+   */
+  private bloom(id: number, from: Vector3, to: Vector3): void {
+    for (let i = 0; i < 70 * this.density; i++) {
+      const a = Math.random() * 6.2832;
+      const at = from.clone().add(new Vector3(Math.cos(a) * Math.random() * 0.8, 0.2 + Math.random() * 2.4, Math.sin(a) * Math.random() * 0.8));
+      const vel = new Vector3(-Math.sin(a) * 2.2 + Math.cos(a) * 0.8, 1 + Math.random() * 2, Math.cos(a) * 2.2 + Math.sin(a) * 0.8);
+      this.chips.spawn(at, vel, 1.6 + Math.random() * 1.2, 0.07 + Math.random() * 0.06, [0x4c9a2a, 0x2f6e1e, 0xe07aa8, 0xf2a8c8][i % 4], 2.2, 0.12, from.y + 0.04, 0.9);
+    }
+    this.buds.add(to, 2.6);
+    for (let i = 0; i < 24 * this.density; i++) this.later.push({ t: 0.5 + Math.random() * 0.5, fn: () => this.chips.spawn(to.clone().add(rnd(0.6).setY(0.6 + Math.random() * 1.6)), rnd(1.6).setY(0.8 + Math.random() * 1.5), 1.5 + Math.random(), 0.06 + Math.random() * 0.05, i % 2 ? 0xe07aa8 : 0xf2a8c8, 2.5, 0.12, to.y + 0.04, 0.8) });
+    this.inBud.set(id, 0.55);
+    UNDERGROUND.set(id, 9);
   }
 
   /** The ground split open: a dark hole and cracks, clods of earth thrown up and falling back, dust. */
@@ -2813,7 +2841,16 @@ export class Effects {
     this.shafts.step(dt);
     this.chips.step(dt);
     this.owls.step(dt);
+    this.buds.step(dt);
     this.courroux = Math.max(0, this.courroux - dt);
+    for (const [id, left] of this.inBud) {
+      if (left > dt) {
+        this.inBud.set(id, left - dt);
+        continue;
+      }
+      this.inBud.delete(id);
+      UNDERGROUND.delete(id);
+    }
     for (const l of this.later) if ((l.t -= dt) <= 0) l.fn();
     this.later = this.later.filter((l) => l.t > 0);
     for (const jet of this.jets.values()) {
