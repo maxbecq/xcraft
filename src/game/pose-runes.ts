@@ -121,7 +121,8 @@ export class RuneCircle {
   private readonly height: number;
 
   constructor(size: number) {
-    this.radius = size * 0.62;
+    // A fixed margin past the footprint's half (the user, 06/12): clear of the Branche's socle as of the Asgaard's.
+    this.radius = size * 0.62 + 0.55;
     this.height = 1.6 + size * 0.75;
     const lite = poseLite.value;
     const blend = { transparent: true, depthWrite: false, blending: AdditiveBlending };
@@ -142,7 +143,7 @@ export class RuneCircle {
       TUBE,
       new ShaderMaterial({ ...blend, side: DoubleSide, vertexShader: TUBE_VERT, fragmentShader: TUBE_FRAG, uniforms: { uTime: { value: 0 }, uRise: { value: 0 }, uOpacity: { value: 0 } } }),
     );
-    this.column.scale.set(this.radius * 0.64, this.height, this.radius * 0.64);
+    this.column.scale.set(size * 0.4, this.height, size * 0.4);
     this.column.renderOrder = 3;
   }
 
