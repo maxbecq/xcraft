@@ -1174,10 +1174,12 @@ export class Effects {
     const t = performance.now() / 1000;
     const chance = (rate: number) => Math.random() < dt * rate * this.density;
     const U = BALANCE.rules.upgrades;
+    const [odins, athenas] = ['odin', 'athena'].map((type) => [...world.entities.values()].filter((g) => g.type === type && g.hp > 0 && !g.inside));
+    const lords = odins.length + athenas.length > 0;
     let ice = 0;
     for (const e of world.entities.values()) {
-      const runes = e.type === 'odin' || e.type === 'athena';
-      const any = runes || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -1187,15 +1189,16 @@ export class Effects {
       const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
       const seed = e.id * 7.31;
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
-      const lvl = Math.max(0, Math.min(2, e.lvl - 1));
-      // Odin's war aura and Athéna's protection: runes of light turning slowly at their reach.
-      // (Odin's circle is gone, the user 06/12 on the Foudre: « pas de cercle autour d'Odin ».)
-      if (e.type === 'athena' && e.buildLeft === 0) {
-        const R = U.auraprotection.radius[lvl];
-        const color = 0x9ad8ff;
-        const p = foot.clone().setY(heightAt(this.map, x, z) + 0.1);
-        const n = Math.round(R * 9);
-        for (let i = 0; i < n; i++) this.hold(this.tex.glow, i % 4 ? color : 0xffffff, p.clone().add(new Vector3(Math.cos((i / n) * 6.28 + t * 0.15) * R, 0, Math.sin((i / n) * 6.28 + t * 0.15) * R)), i % 4 ? 0.26 : 0.42, 1, dt, true);
+      // Odin's war aura and Athéna's protection (the user 06/12, on their mock-up A: « davantage approprié », « pas de
+      // cercle. Les icônes suffisent »): no ring at their reach; a small sign of light on the ground at the feet of
+      // each unit they cover, a gold rune for the war aura, a blue shield for the protection.
+      if (aura) {
+        const under = (gods: Entity[], reach: number[]) => gods.some((g) => g.owner === e.owner && Math.hypot(g.x - e.x, g.y - e.y) <= reach[g.lvl - 1] * FP);
+        const [war, guard] = [under(odins, U.auraguerre.radius), under(athenas, U.auraprotection.radius)];
+        const y = heightAt(this.map, x, z) + 0.06;
+        const d = (r + 0.28) * 0.7;
+        if (war) this.groundFx.put(`war${e.id}`, 'glyph', new Vector3(x + (guard ? d * 0.2 : d), y, z + (guard ? d * 1.3 : d)), 0.8, 0xffa030, 0, 1);
+        if (guard) this.groundFx.put(`guard${e.id}`, 'glyph', new Vector3(x + (war ? d * 1.3 : d), y, z + (war ? d * 0.2 : d)), 0.8, 0x7cc8ff, 1, 1);
       }
       // Fontaine du Nil: motes rising off the allies it heals.
       if (e.type === 'fontaine' && e.buildLeft === 0) {

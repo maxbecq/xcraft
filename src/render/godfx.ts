@@ -18,7 +18,7 @@ float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return
 `;
 
 /** The kinds of mark, by number in the shader. */
-const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6 } as const;
+const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7 } as const;
 export type GroundKind = keyof typeof KIND;
 
 const GROUND = /* glsl */ `uniform int uKind; uniform float uK; uniform float uTime; uniform float uP; uniform float uSeed; uniform float uN; uniform vec3 uColor; varying vec2 vUv;
@@ -94,6 +94,21 @@ void main() {
     float hole = 1.0 - smoothstep(0.24 * o, 0.4 * o + 0.03 * gN(vec2(a * 4.0, uSeed)), r);
     gl_FragColor = vec4(uColor, clamp(max(crack, hole) * uK, 0.0, 1.0));
     return;
+  } else if (uKind == 7) {
+    // A small sign of light at a unit's feet: a rune (uP 0, Odin's war) or a shield (uP 1, Athéna's guard).
+    float g;
+    if (uP < 0.5) {
+      vec2 q = vec2(abs(p.x), p.y);
+      vec2 A = vec2(0.0, 0.62), B = vec2(0.42, 0.2);
+      float h = clamp(dot(q - A, B - A) / dot(B - A, B - A), 0.0, 1.0);
+      g = max(step(abs(p.x), 0.07) * step(abs(p.y), 0.62), step(length(q - A - (B - A) * h), 0.07));
+    } else {
+      float w = p.y > 0.0 ? 0.5 : 0.5 * sqrt(max(0.0, 1.0 - pow(p.y / 0.68, 2.0)));
+      float w2 = p.y > 0.0 ? 0.38 : 0.38 * sqrt(max(0.0, 1.0 - pow(p.y / 0.54, 2.0)));
+      float inner = step(abs(p.x), w2) * step(p.y, 0.43) * step(-0.54, p.y);
+      g = step(abs(p.x), w) * step(p.y, 0.55) * step(-0.68, p.y) - inner + inner * step(abs(p.x), 0.05);
+    }
+    I = g * (0.85 + 0.25 * sin(uTime * 2.0)) + 0.1 * exp(-r * r * 5.0);
   } else {
     // A small disc of light where a ray lands: a bright heart, two rings widening as uP runs.
     float R = 0.35 + 0.6 * uP;
