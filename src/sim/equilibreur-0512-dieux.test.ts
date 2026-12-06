@@ -355,6 +355,16 @@ describe('équilibreur 05/12, Dieux', () => {
     expect(p.ultimates.scandinave).toBeGreaterThan(0);
   });
 
+  it('an ultimate does not hold its caster’s own spells for its duration: 1 s of cooldown only', () => {
+    for (const [god, myth, name] of [['apollon', 'grec', 'tempetezeus'], ['seth', 'egyptien', 'amonra'], ['thor', 'scandinave', 'jormungand']] as const) {
+      const w = createMatch(['dieux', 'humains']);
+      const e = Object.assign(w.spawn(god, 0, 30 * FP, 30 * FP), { mana: 1 << 30 });
+      w.players[0].ultimates = { [myth]: 1 << 30 };
+      expect(w.castAt(e, name, 33 * FP, 30 * FP), name).toBe(true);
+      expect(e.abilityCd, name).toBe(ticks(ABILITIES[name].cooldown));
+    }
+  });
+
   it('the Artefacterie: 2 per god, never the same twice', () => {
     expect(BALANCE.rules.upgrades.artefacts.max).toBe(2);
   });

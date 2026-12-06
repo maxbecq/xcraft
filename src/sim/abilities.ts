@@ -10,10 +10,11 @@ import { clsOf, netted } from './combat';
 /**
  * An ability's cooldown, in ticks. One that costs no energy (neither the caster's nor the player's) starts it only once
  * its effect is over (équilibreur 05/12, every side): its duration first. Not the Forme de statue (a switch, its effect
- * lasting until switched back) nor the Mine alchimique (its duration is the fuse of what it drops).
+ * lasting until switched back) nor the Mine alchimique (its duration is the fuse of what it drops), nor an ultimate: the
+ * Temple primordial already waits for its end, and its caster's own spells must not.
  */
 export function recharge(name: string, ab: AbilityDef): number {
-  const free = ab.mana === undefined && !ab.energy && name !== 'statue' && name !== 'minealchimique';
+  const free = !ab.ultimate && ab.mana === undefined && !ab.energy && name !== 'statue' && name !== 'minealchimique';
   return ticks(ab.cooldown) + (free && ab.duration > 0 ? ticks(ab.duration) : 0);
 }
 
