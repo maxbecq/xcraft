@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, Color, ConeGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, type Scene, SphereGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, type Scene, SphereGeometry, ShaderMaterial, SRGBColorSpace, type Texture, TextureLoader, Vector3 } from 'three';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -335,66 +335,74 @@ export class Chips {
   }
 }
 
-/** One wing of the owl: a broad rounded blade from the shoulder (the origin) out along +x, fingers at its tip. */
-function wing(): BufferGeometry {
-  const pts = [0, 0, 0.16, 0.5, 0, 0.24, 0.95, 0, 0.12, 1, 0, -0.02, 0.8, 0, -0.1, 0.62, 0, -0.2, 0.42, 0, -0.16, 0.22, 0, -0.24, 0, 0, -0.14];
-  const idx: number[] = [];
-  for (let i = 1; i < 8; i++) idx.push(0, i, i + 1);
+type Owl = { bird: Group; wings: Group[]; mats: (MeshBasicMaterial | ShaderMaterial)[]; age: number; a: number; k: number; seen: boolean; at: Vector3; R: number };
+
+/** A flat piece of the owl's picture, from `u0` to `u1` across it, lying in the air, head to +z, `u0` at the origin. */
+function owlPart(u0: number, u1: number, span: number): BufferGeometry {
+  const w = (u1 - u0) * span;
+  const d = span / 4; // the picture is 2:1
   const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pts, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
+  g.setAttribute('position', new Float32BufferAttribute([0, 0, -d, w, 0, -d, w, 0, d, 0, 0, d], 3));
+  g.setAttribute('uv', new Float32BufferAttribute([u0, 0, u1, 0, u1, 1, u0, 1], 2));
+  g.setIndex([0, 2, 1, 0, 3, 2]);
   return g;
 }
 
-type Owl = { bird: Group; wings: Mesh[]; from: Vector3 | null; age: number; a: number; k: number; seen: boolean; at: Vector3; R: number };
-
 /**
- * Athéna's owl (Chouette, the user 06/12 on its mock-up A: « celle là »): a white and gold owl circling high over the
- * zone it watches, wings beating then gliding, its shadow on the ground. It flies out from Athéna, and shrinks away
- * when the watch ends. A few simple lit shapes, with the ground.
+ * Athéna's owl (Chouette, the user 06/12 on run 2: « il faut faire la chouette avec une image codex… Il faut que le
+ * vol de la chouette soit calé sur le cercle d'effet » and « un rendu magique : un peu translucide, halo »): a painted
+ * barn owl seen from above (textures/chouette.png, a codex image), its body and two wings hinged at the shoulders,
+ * flying round the very edge of the zone it watches, beating then gliding. A spirit: a little see-through, lit from
+ * within, a soft halo round it. It fades in as the watch starts and out as it ends. With the ground.
  */
 export class Owls {
   private readonly live = new Map<unknown, Owl>();
-  private readonly body = new SphereGeometry(1, 10, 8);
-  private readonly beak = new ConeGeometry(0.05, 0.12, 5).rotateX(Math.PI / 2);
-  private readonly wingGeo = wing();
-  private readonly white = new MeshStandardMaterial({ color: 0xb5ab95, roughness: 0.8, side: DoubleSide });
-  private readonly gold = new MeshStandardMaterial({ color: 0x8a6420, roughness: 0.5, metalness: 0.3, side: DoubleSide });
-  private readonly dark = new MeshStandardMaterial({ color: 0x1a1410, roughness: 0.4 });
+  private static readonly SPAN = 3.4;
+  private static readonly SHOULDER = 0.41; // where the wings hinge, across the picture
+  private readonly body = owlPart(Owls.SHOULDER, 1 - Owls.SHOULDER, Owls.SPAN);
+  private readonly wing = owlPart(1 - Owls.SHOULDER, 1, Owls.SPAN);
+  private readonly quad = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  private map: Texture | null = null;
 
   constructor(private readonly ground: Scene) {}
 
   private make(): Owl {
+    this.map ??= new TextureLoader().load(`${import.meta.env.BASE_URL}textures/chouette.png`, (t) => void (t.colorSpace = SRGBColorSpace));
     const bird = new Group();
-    const part = (geo: BufferGeometry, mat: MeshStandardMaterial, x: number, y: number, z: number, sx: number, sy: number, sz: number, to: Group = bird) => {
-      const m = new Mesh(geo, mat);
-      m.position.set(x, y, z);
-      m.scale.set(sx, sy, sz);
-      m.castShadow = true;
-      m.userData.noPick = true;
-      to.add(m);
-      return m;
-    };
-    // It faces +z. A stout body, a big round head, a face disc, two dark eyes, a gold beak, a fanned tail.
-    part(this.body, this.white, 0, 0, 0, 0.2, 0.17, 0.3);
-    part(this.body, this.white, 0, 0.05, 0.27, 0.19, 0.17, 0.17);
-    part(this.body, this.gold, 0, 0.05, 0.36, 0.15, 0.13, 0.09);
-    for (const k of [-1, 1]) part(this.body, this.dark, 0.07 * k, 0.08, 0.43, 0.035, 0.035, 0.02);
-    part(this.beak, this.gold, 0, 0.02, 0.45, 1, 1, 1);
-    part(this.wingGeo, this.gold, 0, 0, -0.42, 0.3, 1, 0.9).rotation.y = -Math.PI / 2;
-    const wings = [-1, 1].map((k) => part(this.wingGeo, this.white, 0.12 * k, 0.06, 0.02, 0.95 * k, 1, 1.25));
+    const paint = new MeshBasicMaterial({ map: this.map, transparent: true, depthWrite: false, side: DoubleSide, color: 0xa9b6d6 });
+    const halo = new ShaderMaterial({
+      transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
+      uniforms: { uA: { value: 0 } },
+      vertexShader: VERT,
+      fragmentShader: /* glsl */ `varying vec2 vUv; uniform float uA;
+        void main() { float d = length(vUv - 0.5) * 2.0; float g = pow(max(0.0, 1.0 - d), 2.2); gl_FragColor = vec4(vec3(0.55, 0.75, 1.0) * g * uA, g * uA); }`,
+    });
+    const glow = new Mesh(this.quad, halo);
+    glow.scale.set(Owls.SPAN * 1.5, 1, Owls.SPAN * 1.1);
+    glow.position.y = -0.05;
+    const half = (0.5 - Owls.SHOULDER) * Owls.SPAN;
+    const b = new Mesh(this.body, paint);
+    b.position.x = -half;
+    // The picture's right wing as it is; the left one is the same piece turned over (the owl is the same on both sides).
+    const wings = [1, -1].map((k) => {
+      const hinge = new Group();
+      hinge.position.x = half * k;
+      const m = new Mesh(this.wing, paint);
+      m.scale.x = k;
+      hinge.add(m);
+      bird.add(hinge);
+      return hinge;
+    });
+    bird.add(glow, b);
+    bird.traverse((o) => void ((o.userData.noPick = true), (o.renderOrder = 6)));
     this.ground.add(bird);
-    return { bird, wings, from: null, age: 0, a: Math.random() * 6.2832, k: 0, seen: true, at: new Vector3(), R: 1 };
+    return { bird, wings, mats: [paint, halo], age: 0, a: Math.random() * 6.2832, k: 0, seen: true, at: new Vector3(), R: 1 };
   }
 
-  /** The owl of this watch, kept while asked for each frame: the zone's centre on the ground, its reach, and where it flies out from. */
-  put(key: unknown, at: Vector3, R: number, from: Vector3 | null): void {
+  /** The owl of this watch, kept while asked for each frame: the zone's centre on the ground and its reach. */
+  put(key: unknown, at: Vector3, R: number): void {
     let o = this.live.get(key);
-    if (!o) {
-      this.live.set(key, (o = this.make()));
-      o.from = from?.clone() ?? null;
-    }
+    if (!o) this.live.set(key, (o = this.make()));
     o.seen = true;
     o.at.copy(at);
     o.R = R;
@@ -402,28 +410,27 @@ export class Owls {
 
   step(dt: number): void {
     for (const [key, o] of this.live) {
-      o.k = Math.min(1, Math.max(0, o.k + (o.seen ? dt * 3 : -dt * 2)));
+      o.k = Math.min(1, Math.max(0, o.k + (o.seen ? dt * 1.2 : -dt * 1.2)));
       if (o.k <= 0 && !o.seen) {
         o.bird.removeFromParent();
+        for (const m of o.mats) m.dispose();
         this.live.delete(key);
         continue;
       }
       o.seen = false;
       o.age += dt;
-      o.a += dt * 0.75;
-      // Its round: wide over the zone, rising and dipping a little.
-      const round = new Vector3(o.at.x + Math.cos(o.a) * o.R * 0.55, o.at.y + 2.9 + Math.sin(o.age * 0.9) * 0.3, o.at.z + Math.sin(o.a) * o.R * 0.55);
-      const out = o.from ? MathUtils.smoothstep(o.age, 0, 1.4) : 1;
-      const p = o.from ? o.from.clone().lerp(round, out) : round;
-      const ahead = out < 1 && o.from ? round.clone().sub(o.from) : new Vector3(-Math.sin(o.a), 0, Math.cos(o.a));
-      o.bird.position.copy(p);
-      o.bird.rotation.set(0, Math.atan2(ahead.x, ahead.z), 0);
-      o.bird.rotateZ(out < 1 ? 0 : 0.3); // banked into its turn
-      o.bird.scale.setScalar(1.5 * MathUtils.smoothstep(o.k, 0, 1));
+      // Its round is the zone's own edge, at a walking god's pace whatever the zone's size.
+      o.a += (dt * 3.2) / Math.max(1, o.R);
+      o.bird.position.set(o.at.x + Math.cos(o.a) * o.R, o.at.y + 2.6 + Math.sin(o.age * 0.9) * 0.15, o.at.z + Math.sin(o.a) * o.R);
+      o.bird.rotation.set(0, Math.atan2(-Math.sin(o.a), Math.cos(o.a)), 0);
+      o.bird.rotateZ(0.22); // banked into its turn
       // A few beats, then a glide.
-      const beat = out < 1 || o.age % 3.2 < 1.5 ? Math.sin(o.age * 11) * 0.65 : 0.12 + Math.sin(o.age * 2) * 0.05;
-      o.wings[0].rotation.z = -beat;
-      o.wings[1].rotation.z = beat;
+      const beat = o.age % 3.2 < 1.5 ? Math.sin(o.age * 10) * 0.55 : 0.1 + Math.sin(o.age * 2) * 0.05;
+      o.wings[0].rotation.z = beat;
+      o.wings[1].rotation.z = -beat;
+      const k = MathUtils.smoothstep(o.k, 0, 1);
+      (o.mats[0] as MeshBasicMaterial).opacity = 0.8 * k;
+      (o.mats[1] as ShaderMaterial).uniforms.uA.value = (1.1 + Math.sin(o.age * 2.3) * 0.15) * k;
     }
   }
 }
