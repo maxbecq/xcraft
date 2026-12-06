@@ -19,7 +19,7 @@ export function encodeSeats(seated: Seat[]): string {
 export function decodeSeats(p: string): Seat[] {
   return p
     .split(',')
-    .slice(0, 4)
+    .slice(0, 6)
     .map((s, i) => {
       const [control, faction, team] = s.split('.');
       const n = team === undefined || team === '' ? NaN : Number(team);

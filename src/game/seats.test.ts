@@ -100,9 +100,10 @@ describe("the local player's seat", () => {
     const seats = decodeSeats('hard.z.0,you.humains.1,normal.dieux.2');
     expect(seatOf(seats, false)).toBe(1);
     expect(seatOf(seats, true)).toBe(1);
-    // A seat past the fourth, or past the map's starts, is not kept: never a player the match does not have.
-    const far = decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,you.humains.4');
+    // A seat past the sixth, or past the map's starts, is not kept: never a player the match does not have.
+    const far = decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,normal.z.5,you.humains.6');
     expect(seatOf(far, false)).toBe(0);
+    expect(seatOf(decodeSeats('hard.z.0,normal.z.1,normal.z.2,normal.z.3,normal.z.4,you.humains.5'), false)).toBe(5);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1,you.humains.2').slice(0, 2), false)).toBe(0);
     expect(seatOf(decodeSeats('hard.z.0,normal.z.1'), false)).toBe(0); // watching
   });
