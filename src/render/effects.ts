@@ -5,12 +5,12 @@ import { Streaks } from './streaks';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, abilitiesOf, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
-import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
+import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
@@ -92,6 +92,8 @@ export function seeThrough(e: Entity): boolean {
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
 export const UNDERGROUND = new Map<number, number>();
+/** Portails a unit just walked through, for render/units.ts to send a pulse along their tubes: 1 up the first, -1 down the second. */
+export const UPLINK_PULSE = new Map<number, number>();
 /** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
 export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
@@ -152,6 +154,10 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 }
 /** The Z's green, and its hot core. */
 const Z_GREEN = 0x8cff5a;
+/** How long a Réparateur's beam is held after a mend (s): past the second to the next, so it never breaks while it mends. */
+const REPAIR_HOLD = 1.15;
+/** A Portail's opening: how high its middle stands (world units). */
+const GATE_Y = 1.3;
 const UP = new Vector3(0, 1, 0);
 /** Dieux fighters whose blow has its own matter where it lands (Effects.matterBlow). */
 const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
@@ -520,6 +526,8 @@ export class Effects {
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a bone of a unit's rigged model is now (world): its right hand as it throws, say (render/units.ts boneAt). */
   bone: (id: number, name: string) => Vector3 | undefined = () => undefined;
+  /** Z Réparateurs' beams held on what they mend, by "healer:mended": seconds left (each mend, once a second, renews it). */
+  private readonly repairs = new Map<string, { from: number; to: number; left: number }>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
@@ -760,8 +768,49 @@ export class Effects {
     }
     // Rappel: a column of light at the zone and at the Obélisque, a soft one while channelling, a flash on arrival.
     for (const t of world.teleports) {
+      if (t.phase === 'end' && this.portalPass(world, t, seen)) continue;
       for (const [x, y] of [[t.x1, t.y1], [t.x2, t.y2]]) if (seen(x, y)) this.column(this.at(x, y, 0.05), t.phase === 'end');
     }
+  }
+
+  /** A walk through linked Portails (sim throughPortal, a teleport's end beside a Portail at each end): the unit drawn in
+   * as threads of light into the first gate's opening, its slit flaring, then the second's, and threads thrown out of it
+   * onto the unit where it stands now. True when it was one. */
+  private portalPass(world: World, t: Teleport, seen: (x: number, y: number) => boolean): boolean {
+    const gate = (x: number, y: number) => {
+      let best: Entity | undefined;
+      let bd = Infinity;
+      for (const e of world.entities.values()) {
+        if (e.type !== 'portail' || e.owner !== t.owner || e.hp <= 0) continue;
+        const d = Math.hypot(e.x - x, e.y - y);
+        if (d < bd && d <= ((e.def as BuildingDef).size * 0.75 + 1.5) * FP) [best, bd] = [e, d];
+      }
+      return best;
+    };
+    const [p, q] = [gate(t.x1, t.y1), gate(t.x2, t.y2)];
+    if (!p || !q || p === q) return false;
+    UPLINK_PULSE.set(p.id, 1).set(q.id, -1);
+    const tint = [0xb98cff, 0x7ff0ff, 0xffffff];
+    if (seen(t.x1, t.y1)) {
+      const [from, into] = [this.at(t.x1, t.y1, 0.5), this.at(p.x, p.y, GATE_Y)];
+      for (let i = 0; i < 28; i++) this.streaks.spawn(tint[i % 3], from.clone().add(rnd(0.35)).setY(from.y - 0.3 + Math.random() * 0.9), into.clone().add(rnd(0.2)), 0.3 + Math.random() * 0.2, 0.08, 0.6, 0.05, 1);
+      this.later.push({ t: 0.35, fn: () => this.gateSlit(into) });
+    }
+    if (seen(t.x2, t.y2)) {
+      const [out, to] = [this.at(q.x, q.y, GATE_Y), this.at(t.x2, t.y2, 0.5)];
+      this.later.push({ t: 0.3, fn: () => {
+        this.gateSlit(out);
+        for (let i = 0; i < 28; i++) this.streaks.spawn(tint[i % 3], out.clone().add(rnd(0.2)), to.clone().add(rnd(0.35)).setY(to.y - 0.3 + Math.random() * 0.9), 0.3 + Math.random() * 0.2, 0.08, 0.6, 0.05, 1);
+      } });
+    }
+    return true;
+  }
+
+  /** A Portail's opening flaring: a tall thin slit of white-violet light, its edges cyan, gone in a blink. */
+  private gateSlit(c: Vector3): void {
+    const [lo, hi] = [c.clone().setY(c.y - GATE_Y + 0.1), c.clone().setY(c.y + 1.4)];
+    this.streaks.spawn(0x9feaff, lo, hi, 0, 0.5, 0, 0.4, 0.55);
+    this.streaks.spawn(0xf0e8ff, lo, hi, 0, 0.4, 0, 0.12, 1);
   }
 
   /** Notes which units a Napalm or a Choc mental (the unit nearest the point) or an Impulsion magnétique (every unit of its
@@ -1485,10 +1534,11 @@ export class Effects {
         const s = near((e) => e.def.kind === 'unit' && e.support !== 0, 2);
         const to = head(s);
         const from = to.clone().add(new Vector3(-2.5, 11, -1));
-        const T = 0.55;
+        // (slower and bigger, the user 07/12: « on ne voit pas le kit tomber »)
+        const T = 0.85;
         if (s) KIT_LANDS.set(`${s.id}:${c.kind}`, performance.now() / 1000 + T);
-        this.chips.spawn(from, to.clone().sub(from).divideScalar(T), T / 0.78, 0.2, 0x56635a, 0, 0.8, to.y - 0.5);
-        this.streaks.spawn(color, from, to, T, 0.15, 1.6, 0.06, 0.8);
+        this.chips.spawn(from, to.clone().sub(from).divideScalar(T), T / 0.78, 0.45, 0x56635a, 0, 0.8, to.y - 0.5);
+        this.streaks.spawn(color, from, to, T, 0.25, 2.4, 0.12, 0.9);
         this.later.push({
           t: T,
           fn: () => {
@@ -2591,6 +2641,8 @@ export class Effects {
         } });
         return;
       }
+      // A Z Réparateur (balancer 05/12: « rayon vert continu »): a beam held on what it mends, renewed by each mend (repairBeams).
+      if (s.id !== undefined && s.to !== undefined && world?.entities.get(s.id)?.kit === 'reparateur') return void this.repairs.set(`${s.id}:${s.to}`, { from: s.id, to: s.to, left: REPAIR_HOLD });
       if (world) {
         const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
         const healer = at(s.x1, s.y1);
@@ -3620,6 +3672,34 @@ export class Effects {
     this.decals.push({ mesh, age: 0, life });
   }
 
+  /** The Z Réparateurs' beams: a steady green ray from the muzzle to the one mended, a white core flickering along it
+   * like a welding arc, and a steady shower of welding sparks — hot grains — falling off where it lands. */
+  private repairBeams(dt: number): void {
+    for (const [k, b] of this.repairs) {
+      b.left -= dt;
+      const to = this.centre(b.to);
+      const from = this.muzzle(b.from) ?? this.centre(b.from);
+      if (b.left <= 0 || !to || !from) {
+        this.repairs.delete(k);
+        continue;
+      }
+      const fade = Math.min(1, b.left / 0.15);
+      const hold = dt * 1.6;
+      // thick and bright (the user, 07/12): a wide soft green glow, the beam, and its white core
+      this.streaks.spawn(0x3cff6e, from, to, 0, hold, 0, 0.5, 0.42 * fade);
+      this.streaks.spawn(0x5cff86, from, to, 0, hold, 0, 0.22, 1 * fade);
+      this.streaks.spawn(0xf4fff6, from, to, 0, hold, 0, 0.06 * (0.7 + 0.6 * Math.random()), 1 * fade);
+      // many welding sparks off the one mended (the user, 07/12), bursts of a few at a time, falling and skipping
+      for (let n = Math.floor(dt * 40) + (Math.random() < (dt * 40) % 1 ? 1 : 0); n > 0; n--) {
+        const at = to.clone().add(rnd(0.22));
+        const off = at.clone().sub(to).setY(0).normalize().multiplyScalar(0.25 + Math.random() * 0.45);
+        const land = at.clone().add(off).setY(Math.max(0.02, to.y - 0.35 - Math.random() * 0.5));
+        const hot = Math.random();
+        this.streaks.spawn(hot < 0.4 ? 0xffffff : hot < 0.75 ? 0xd8ffb0 : 0x8aff70, at, land, 0.14 + Math.random() * 0.12, 0.04, 0.1 + Math.random() * 0.08, 0.018 + Math.random() * 0.012, 1, 0.06 + Math.random() * 0.1);
+      }
+    }
+  }
+
   /**
    * A Z Déchiqueteur biting: grinding sparks as for a Serf's jackhammer (drill), thin bright strokes, white-yellow
    * cooling to orange, thrown off the blade's rim at `p` along `dir`, the way the rim runs there; very brief, they fall
@@ -3904,6 +3984,7 @@ export class Effects {
       [this.sinceTick, this.ticksSince] = [0, 0];
     }
     this.godFalls();
+    this.repairBeams(dt);
     this.raiseCircles.step(dt);
     this.groundFx.step(dt);
     this.shafts.step(dt);

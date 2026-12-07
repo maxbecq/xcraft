@@ -12,6 +12,8 @@ import type { Materialising } from './materialise';
 import type { Growing } from './grow';
 import type { Swelling } from './swell';
 import type { Cocoon } from './cocoon';
+import type { Uplink } from './uplink';
+import type { ZShell } from './zshell';
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
 export function ghost(body: Object3D): void {
@@ -47,6 +49,10 @@ export interface View {
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
   /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
   cocoon?: { egg: Cocoon; scale: number };
+  /** A Z socle evolving in its steel egg (render/zshell.ts), and the evolution's length (ticks) when it began. */
+  zshell?: { shell: ZShell; total: number };
+  /** A Portail linked to another: its glass rippling and its tube of energy up to a satellite (render/uplink.ts). */
+  uplink?: Uplink;
   /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
   rise?: { t: number; side: number };
   /** A Sphinx in Forme de statue: drawn in grey stone; its own materials, to put back. */
@@ -298,10 +304,15 @@ const edged = new WeakMap<Material, Material>();
 /** The same, whitened, a white edge round it (the Belluaire's Camouflage, the user 07/12: « translucide, mais avec un
  * côté blanc fantôme pour être visible »). */
 const ghosted = new WeakMap<Material, Material>();
-/** A see-through unit's edge: none, cyan (the Walkyrie) or a white ghost (the Belluaire). */
-export type CloakEdge = '' | 'cyan' | 'ghost';
+/** The same with a phosphor green edge and LCD scan lines (the Z Espion's invisibility, balancer 05/12). */
+const lcd = new WeakMap<Material, Material>();
+/** The same with an edge refracted from violet to cyan (an Isdaris unit hidden by a Déflecteur, balancer 05/12). */
+const prism = new WeakMap<Material, Material>();
+/** A see-through unit's edge: none, cyan (the Walkyrie), a white ghost (the Belluaire), the Z's LCD green or the
+ * Déflecteur's prism. */
+export type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism';
 function cloakOf(m: Material, edge: CloakEdge = ''): Material {
-  const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : cloaked;
+  const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : edge === 'lcd' ? lcd : edge === 'prism' ? prism : cloaked;
   let c = made.get(m);
   if (!c) {
     c = m.clone();
@@ -330,7 +341,23 @@ function cloakOf(m: Material, edge: CloakEdge = ''): Material {
   float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.25, 0.95, 1.0), camoEdge);
   gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.95);`
-            : `#include <dithering_fragment>
+            : edge === 'prism'
+              ? `#include <dithering_fragment>
+  // light bent round it: a broad outline split from violet to cyan along the screen, the body tinted violet and
+  // crossed by faint slanted bands of refraction (more marked, the user 07/12)
+  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 1.35);
+  vec3 camoPrism = mix(vec3(0.72, 0.35, 1.0), vec3(0.35, 0.95, 1.0), 0.5 + 0.5 * sin(gl_FragCoord.x * 0.045 + gl_FragCoord.y * 0.03));
+  float camoBand = smoothstep(0.35, 0.5, abs(fract((gl_FragCoord.x + gl_FragCoord.y * 0.6) / 14.0) - 0.5));
+  gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, mix(vec3(0.42, 0.18, 0.95), camoPrism, camoBand), 0.72), camoPrism * 1.6, camoEdge);
+  gl_FragColor.a = max(gl_FragColor.a * 1.5 + camoBand * 0.12, camoEdge);`
+              : edge === 'lcd'
+              ? `#include <dithering_fragment>
+  // its outline in the Z phosphor, the body crossed by the screen's scan lines, as on their LCD consoles
+  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+  float camoScan = step(0.5, fract(gl_FragCoord.y / 3.0));
+  gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(0.3, 1.0, 0.45), 0.35 * camoScan), vec3(0.45, 1.0, 0.55), camoEdge);
+  gl_FragColor.a = max(gl_FragColor.a * (0.55 + 0.6 * camoScan), camoEdge * 0.9);`
+              : `#include <dithering_fragment>
   float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 1.8);
   gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(0.92, 0.95, 1.0), 0.45), vec3(1.0), camoEdge);
   gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.8);`,

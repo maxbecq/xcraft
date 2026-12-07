@@ -1,5 +1,6 @@
-import { Box3, Group, Quaternion, Vector3, type Material, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { Box3, Group, Matrix4, Quaternion, Vector3, type Mesh, type Material, type MeshStandardMaterial, type Object3D } from 'three';
 import type { Entity } from '../sim/world';
+import { deflectorField } from './deflector';
 
 /**
  * Human buildings coming alive: their brass armillary spheres turn slowly, the meridians one way and the
@@ -62,6 +63,17 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
     }
     pivot.add(v);
   }
+  // The Déflecteur's veils give way to a field of energy round it (the user 07/12, after the spirals: « Je pensais
+  // plutôt à ce type d'animation, là c'est trop basique »): render/deflector.ts. Hung on the model, not the turning pivot.
+  let field: ((t: number) => void) | undefined;
+  const veiled = top('fx_voile_');
+  if (veiled.length) {
+    const holder = veiled[0].parent!.parent!;
+    body.updateMatrixWorld(true);
+    for (const v of veiled) v.visible = false;
+    const box = new Box3().setFromObject(body).applyMatrix4(new Matrix4().copy(holder.matrixWorld).invert());
+    field = deflectorField(holder, box, seed);
+  }
   if (!floats.length && !spins.length && !pivots.size) return null;
   const boxes = floats.map((f) => new Box3().setFromObject(f).expandByScalar(0.1));
   const inFloat = (o: Object3D) => {
@@ -86,6 +98,7 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
   return {
     group: new Group(),
     update(_dt, t) {
+      field?.(t);
       const k = Math.sin(t * 0.9 + phase);
       for (const p of parts) p.o.position.y = p.y + p.amp * k;
       for (const s of spins) s.o.quaternion.copy(s.q0).multiply(turn.setFromAxisAngle(s.axis, t * s.speed + phase));

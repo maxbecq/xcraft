@@ -468,7 +468,7 @@ export function mendAround(this: World, e: Entity): boolean {
   const many = WEAPONS.reparateur.healTargets!;
   for (const [t] of hurt.slice(0, many[Math.min(many.length, kitLevel(e)) - 1])) {
     t.hp = Math.min(t.maxHp, t.hp + this.healRate(e));
-    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal' });
+    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal', id: e.id, to: t.id });
   }
   e.cooldown = ticks(1);
   return true;

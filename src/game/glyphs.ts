@@ -98,7 +98,7 @@ export const GLYPHS: Record<string, string> = {
   gravite: 'M4 21h16M8 3v11M5 11l3 3 3-3M16 3v11M13 11l3 3 3-3',
   posermine: 'M6 17a6 4 0 0 1 12 0zM12 13V9M8.5 10.5L7 8M15.5 10.5L17 8M3 20h18',
   bouclierplasma: 'M2 20a10 12 0 0 1 20 0M6 20v-5h12v5M10 15v-3h4v3M2 20h20',
-  festin: 'M7 7l10 10M7 7a2 2 0 1 0-3-1M7 7a2 2 0 1 0-1-3M17 17a2 2 0 1 0 3 1M17 17a2 2 0 1 0 1 3',
+  festin: 'M7.7 14.2 L14.2 7.7 A2.3 2.3 0 1 1 17.7 6.3 A2.3 2.3 0 1 1 16.3 9.8 L9.8 16.3 A2.3 2.3 0 1 1 6.3 17.7 A2.3 2.3 0 1 1 7.7 14.2Z',
   gazeuphorisants: 'M6 15a4 4 0 0 1 1-8 5 5 0 0 1 9 1 3.5 3.5 0 0 1 1 7zM12 22v-6M9 19l3-3 3 3',
   acidedissolvant: 'M12 3c3 5 5 7 5 10a5 5 0 0 1-10 0c0-3 2-5 5-10zM9.5 13a2.5 2.5 0 0 0 2.5 2.5M5 22h14',
   explosioncuve: 'M12 2l2 6 6-2-4 5 5 4h-6l1 6-4-4-4 4 1-6H3l5-4-4-5 6 2z',

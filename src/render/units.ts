@@ -32,9 +32,11 @@ import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
+import { Uplink } from './uplink';
+import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -393,7 +395,7 @@ const RING_CLIFF = 0.6;
 /** A Caserne volante's take-off in the render (s): its rotors spool up on the spot, then it climbs. */
 export const SPOOL_S = 1;
 const CLIMB_S = 2;
-/** Its descent to the ground when it lands (s); it then settles a moment. Its paving spreads after it (paving.ts). */
+/** Its descent to the ground when it lands (s); it then settles a moment. It lays no paving there (paving.ts). */
 export const LAND_S = 1.8;
 /** How far the Ankylosaure turns from its foe to swing its tail club onto it (radians). */
 const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, crosses the foe
@@ -1473,6 +1475,47 @@ export class EntityRenderer {
     v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
   }
 
+  /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
+  private zShellStep(v: View, e: Entity, dt: number): void {
+    if (!v.zshell) {
+      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1, v.root), total: e.evolving };
+      v.root.add(v.zshell.shell.mesh);
+    }
+    const z = v.zshell;
+    if (!z.shell.step(1 - e.evolving / z.total, e.evolving <= 0, dt)) {
+      z.shell.dispose();
+      v.zshell = undefined;
+    }
+  }
+
+  /** Portails bound to another, by id, as of tick `linkedAt` (either end of a link). */
+  private linked = new Set<number>();
+  private linkedAt = -1;
+
+  /** A Portail linked: its glass rippling, its tube of energy up to a relay satellite (render/uplink.ts). */
+  private uplinkStep(v: View, e: Entity, world: World, dt: number): void {
+    if (this.linkedAt !== world.tick) {
+      this.linkedAt = world.tick;
+      this.linked.clear();
+      for (const o of world.entities.values()) if (o.type === 'portail' && o.portalLink && world.entities.has(o.portalLink)) this.linked.add(o.id).add(o.portalLink);
+    }
+    const on = this.linked.has(e.id) && e.hp > 0;
+    if (!on && !v.uplink) return;
+    if (!v.uplink) {
+      v.uplink = new Uplink(v.model, v.root);
+      v.root.add(v.uplink.group);
+    }
+    const dir = UPLINK_PULSE.get(e.id);
+    if (dir) {
+      UPLINK_PULSE.delete(e.id);
+      v.uplink.pulse(dir);
+    }
+    if (!v.uplink.step(on, dt)) {
+      v.uplink.dispose();
+      v.uplink = undefined;
+    }
+  }
+
   /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
    * again a moment by the Porte before it is itself. */
   private homeHolo(v: View, e: Entity, world: World, dt: number, time: number): void {
@@ -1878,7 +1921,8 @@ export class EntityRenderer {
       // Kit d'invisibilité (the user 07/12: « Squelette LCD moins intense. Dure le temps de l'invisibilité pour le joueur
       // et les alliés »): its side sees its dim LCD skeleton, solid, all the while it is invisible; an enemy detecting it
       // sees it see-through as before, never the skeleton.
-      const invis = !!(e.support & KIT.invisibilite);
+      // (once its kit has landed, the user 07/12: « on ne voit pas le kit tomber »)
+      const invis = !!(e.support & KIT.invisibilite) && (KIT_LANDS.get(`${e.id}:kitinvisibilite`) ?? 0) <= now / 1000;
       const skel = invis && !this.hostile(e.owner, player);
       if (skel && !v.skel) lcdSkeleton(v);
       else if (!skel && v.skel) dropSkeleton(v);
@@ -1916,7 +1960,14 @@ export class EntityRenderer {
       // Déphasage: the Béhémoth as two glitching holograms in place of see-through (render/views.ts setPhaseHolo).
       const holo = e.type === 'behemoth' && e.phased > 0;
       const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
-      setCloak(v, (seeThrough(e) || veiled) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
+      // The Espion invisible for good once its research is done (balancer 05/12: « invisibilité visible comme telle »).
+      // the Z Espion invisible for good, and a socle under its invisibility kit, its weapon with it (the user 07/12: « le
+      // même rendu que pour l'espion », « l'arme aussi doit être invisible »), its LCD skeleton kept inside
+      const spy = (e.type === 'zespion' && world.level(e.owner, 'invistemp') > 0) || invis;
+      const kitFalling = !!(e.support & KIT.invisibilite) && !invis; // seen as it is until its kit lands
+      // Hidden by a Déflecteur (balancer 05/12: « visibles comme tels »): see-through with a refracted violet edge.
+      const deflected = !veiled && world.shrouded.has(e.id) && !seeThrough(e);
+      setCloak(v, ((seeThrough(e) && !kitFalling) || veiled || spy || deflected) && (!v.skel || spy) && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
@@ -2062,6 +2113,7 @@ export class EntityRenderer {
         v.model.rotation.y = v.heading;
         this.animate(v, e, dt);
         if (e.type === 'drake' && (e.evolving > 0 || v.cocoon)) this.cocoonStep(v, e, dt);
+        else if (v.zshell || (e.evolving > 0 && (e.def as UnitDef).tiers)) this.zShellStep(v, e, dt);
         if (e.type === 'drakegeant') drakeRide(v); // after its flight's shape keys this frame
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
@@ -2173,6 +2225,7 @@ export class EntityRenderer {
       }
       // The Balise de vacarme's horns turning while it cries (render/zfx.ts).
       if (e.type === 'vacarme' && e.buildLeft === 0) spinHorns(v.model, dt);
+      if (e.type === 'portail' && e.buildLeft === 0) this.uplinkStep(v, e, world, dt);
       if (e.def.kind === 'building') {
         const total = ticks((e.def as BuildingDef).buildTime);
         const p = e.buildLeft > 0 ? 1 - e.buildLeft / total : 1;
@@ -2858,12 +2911,14 @@ export class EntityRenderer {
     if (e.type === 'orbemob') orbCharge(v, e, dt);
     if (e.type === 'drone') droneShovel(v, e);
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
-    // slowly at first and faster as it goes.
+    // slowly at first, and settles gently at its cruising height (the user 07/12: no jolt there), its hover's bob
+    // faded in on the way so it carries on from there without a jump.
     if (v.flight?.kind === 'up') {
       const f = v.flight;
       f.age += dt;
       const rise = Math.max(0, Math.min(1, (f.age - SPOOL_S) / CLIMB_S));
-      hover = FLY_HEIGHT * rise * rise + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
+      const up = rise * rise * rise * (rise * (rise * 6 - 15) + 10); // smootherstep: no speed at either end
+      hover = FLY_HEIGHT * up + Math.sin(t * 1.6 + e.id) * 0.07 * up + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
       v.model.position.y = hover;
       v.model.rotation.z += Math.sin(rise * Math.PI) * 0.04;
       if (f.age > SPOOL_S + CLIMB_S) v.flight = undefined;
@@ -3782,7 +3837,7 @@ export class EntityRenderer {
       root.add(well.group);
       fx = well;
     }
-    fx ??= armillaries(body, e.id) ?? floaters(body, e.id, e.type === 'emetteur') ?? undefined;
+    fx ??= armillaries(body, e.id) ?? floaters(body, e.id, e.type === 'emetteur' || e.type === 'deflecteur') ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'armement') fx = forgeFx(body, e);
     if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
