@@ -22,7 +22,8 @@ opt = lambda k, d: next((a.split("=", 1)[1] for a in args if a.startswith("--%s=
 CASQUE, BANDES = int(opt("casque", "1")), int(opt("bandes", "1"))
 BRILLE = float(opt("brille", "1"))  # the guards' gold made brighter: its darks lifted, its whole raised
 MANCHE = int(opt("manche", "0"))
-CLAIR = int(opt("clair", "0"))  # 1: helmet, belt and brooch as light as the cuffs (BRILLE)  # 1: the hammer's shaft dressed in the brooch's interlace
+CLAIR = int(opt("clair", "0"))
+TISSU = opt("tissu", "")  # the robe's white cloth, to try (tissu()): 1 to 6  # 1: helmet, belt and brooch as light as the cuffs (BRILLE)  # 1: the hammer's shaft dressed in the brooch's interlace
 MANCHETTE = int(opt("manchette", "0"))  # 1: a regular cuff over each guard (cuff())
 NIVEAU = {"g": (1,), "d": (-1,), "gd": (-1, 1), "": ()}[opt("niveau", "")]  # guards whose top edge is levelled: g Thor's left
 src, dst = [a for a in args if not a.startswith("--")][:2]
@@ -224,6 +225,50 @@ if BANDES:
             print("%s: cylinder axis %s through %s (spread %.3f), %.0f degrees from the rig's forearm" % (nm, fa.round(3), fc.round(3), best[0],
                   math.degrees(math.acos(abs(fa @ (FOREARM[sg][0] - FOREARM[sg][1])) / np.linalg.norm(FOREARM[sg][0] - FOREARM[sg][1])))))
             cuff(g_, fc, fa, nm)
+
+def tissu(kind):
+    """The robe's white, less flat (07/12, the user: « le blanc de sa cape que je trouve un peu trop tarte. Propose moi
+    des choses : varier les textures, les matériaux »; the plain white of white.jpg kept, sober, white and gold):
+      1 linen: ivory, a fine weave;  2 wool: a warm cream, a coarser weave, matte;  3 linen and a fine light-gold braid
+      round the hem;  4 damask: pearl white, the brooch's interlace woven white on white, a little sheen;  5 satin: a
+      soft sheen, no grain;  6 ivory going down to a dusty sand at the hem, as worn.
+    The weave is drawn in the model's own space (its threads level and upright), so it runs on over the texture's seams.
+    Its shading kept, the whole held light and a little warm: a pale grey without colour is taken for steel in the game."""
+    lum = C.mean(-1); robe = on & (lum > 0.55) & ((mx - mn) < 0.1) & (P[..., 2] < 2.9)  # the white cloth, not skin or gold
+    ys_, xs_ = np.nonzero(robe); p_ = P[robe]; c = C[robe]; sh_ = c.mean(1, keepdims=True) / np.percentile(c.mean(1), 90)
+    zlo, zhi = np.percentile(p_[:, 2], 1), np.percentile(p_[:, 2], 99); down = np.clip((zhi - p_[:, 2]) / (zhi - zlo), 0, 1)[:, None]
+    ang = np.arctan2(p_[:, 1] - np.median(p_[:, 1]), p_[:, 0] - CX); along = ang * 0.45  # round the body, about the model's units
+    def weave(period, amp):  # threads: across (z) and round (along); each crossing raised a little
+        a_ = np.sin(2 * math.pi * p_[:, 2] / period); b_ = np.sin(2 * math.pi * along / period)
+        return (1 + amp * (0.6 * a_ * b_ + 0.4 * np.sign(a_ * b_) * np.abs(a_ * b_) ** 0.5))[:, None]
+    base = {"1": (0.96, 0.93, 0.86), "2": (0.94, 0.89, 0.79), "3": (0.96, 0.93, 0.86), "4": (0.97, 0.96, 0.93), "5": (0.98, 0.96, 0.92), "6": (0.96, 0.93, 0.86)}[kind]
+    col = np.array(base) * np.clip(sh_, 0.55, 1.05)
+    if kind in "13": col *= weave(0.014, 0.035)
+    if kind == "2":  # felted wool: no threads to beat with the texels, a soft cloud of fibre at a few sizes
+        rng = np.random.default_rng(7); fl = np.zeros(len(p_))
+        for _ in range(24):
+            d3 = rng.normal(size=3); d3 /= np.linalg.norm(d3); fl += np.sin(p_ @ d3 * 2 * math.pi / rng.uniform(0.015, 0.07) + rng.uniform(0, 6.3))
+        col *= (1 + 0.025 * fl / math.sqrt(12))[:, None]
+    if kind == "4":  # the brooch's knot, white on white, in rows round the skirt
+        hgt = 0.34; t_ = (p_[:, 2] % hgt) / hgt; s_ = (along / (hgt * ASP)) % 1
+        k_ = B[np.clip(((1 - t_) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s_ * (wb - 1)).astype(int), 0, wb - 1), :3].mean(1)
+        col *= (0.93 + 0.08 * np.clip((k_ - 0.3) / 0.3, 0, 1))[:, None]
+    if kind == "6": col = col * (1 - down ** 2.2) + col * np.array([0.86, 0.79, 0.66]) * down ** 2.2
+    if kind == "3":  # a fine braid round the hem: the brooch's band, small, just above the robe's foot at each angle
+        k = ((ang + math.pi) / (2 * math.pi) * nb).astype(int) % nb; foot = bins(k, p_[:, 2], 2)
+        hgt = 0.12; t_ = (p_[:, 2] - foot[k] - 0.04) / hgt; band = (t_ > 0) & (t_ < 1)
+        s_ = (along / (hgt * ASP)) % 1
+        g_ = B[np.clip(((1 - t_[band]) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s_[band] * (wb - 1)).astype(int), 0, wb - 1), :3]
+        col[band] = np.clip(g_ ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
+    C[ys_, xs_] = np.clip(col, 0, 1)
+    if kind in "45":  # a little sheen: the cloth's roughness down in the metal-roughness map
+        mr = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image.name == "metal_rough")
+        mw, mh = mr.size; MRp = np.array(mr.pixels[:], np.float32).reshape(mh, mw, 4)
+        my, mx_ = (ys_ * mh) // H, (xs_ * mw) // W; MRp[my, mx_, 2] = 0; MRp[my, mx_, 1] = {"4": 0.55, "5": 0.38}[kind]
+        mr.pixels = MRp.ravel(); mr.update(); mr.pack()
+    print("robe: %d texels, cloth %s" % (robe.sum(), kind))
+
+if BANDES and TISSU: tissu(TISSU)
 
 if BANDES and MANCHE:  # 07/12, the user: « Le manche du marteau doit être décoré de motifs d'entrelacements »
     hm = bpy.data.objects["marteau"]
