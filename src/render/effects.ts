@@ -1530,10 +1530,11 @@ export class Effects {
         const s = near((e) => e.def.kind === 'unit' && e.support !== 0, 2);
         const to = head(s);
         const from = to.clone().add(new Vector3(-2.5, 11, -1));
-        const T = 0.55;
+        // (slower and bigger, the user 07/12: « on ne voit pas le kit tomber »)
+        const T = 0.85;
         if (s) KIT_LANDS.set(`${s.id}:${c.kind}`, performance.now() / 1000 + T);
-        this.chips.spawn(from, to.clone().sub(from).divideScalar(T), T / 0.78, 0.2, 0x56635a, 0, 0.8, to.y - 0.5);
-        this.streaks.spawn(color, from, to, T, 0.15, 1.6, 0.06, 0.8);
+        this.chips.spawn(from, to.clone().sub(from).divideScalar(T), T / 0.78, 0.45, 0x56635a, 0, 0.8, to.y - 0.5);
+        this.streaks.spawn(color, from, to, T, 0.25, 2.4, 0.12, 0.9);
         this.later.push({
           t: T,
           fn: () => {

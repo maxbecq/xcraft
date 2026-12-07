@@ -1903,7 +1903,8 @@ export class EntityRenderer {
       // Kit d'invisibilité (the user 07/12: « Squelette LCD moins intense. Dure le temps de l'invisibilité pour le joueur
       // et les alliés »): its side sees its dim LCD skeleton, solid, all the while it is invisible; an enemy detecting it
       // sees it see-through as before, never the skeleton.
-      const invis = !!(e.support & KIT.invisibilite);
+      // (once its kit has landed, the user 07/12: « on ne voit pas le kit tomber »)
+      const invis = !!(e.support & KIT.invisibilite) && (KIT_LANDS.get(`${e.id}:kitinvisibilite`) ?? 0) <= now / 1000;
       const skel = invis && !this.hostile(e.owner, player);
       if (skel && !v.skel) lcdSkeleton(v);
       else if (!skel && v.skel) dropSkeleton(v);
@@ -1942,11 +1943,13 @@ export class EntityRenderer {
       const holo = e.type === 'behemoth' && e.phased > 0;
       const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
       // The Espion invisible for good once its research is done (balancer 05/12: « invisibilité visible comme telle »).
-      // the Z Espion invisible for good, and a socle under its invisibility kit (the user 07/12: « le même rendu que pour l'espion »)
-      const spy = (e.type === 'zespion' && world.level(e.owner, 'invistemp') > 0) || !!(e.support & KIT.invisibilite);
+      // the Z Espion invisible for good, and a socle under its invisibility kit, its weapon with it (the user 07/12: « le
+      // même rendu que pour l'espion », « l'arme aussi doit être invisible »), its LCD skeleton kept inside
+      const spy = (e.type === 'zespion' && world.level(e.owner, 'invistemp') > 0) || invis;
+      const kitFalling = !!(e.support & KIT.invisibilite) && !invis; // seen as it is until its kit lands
       // Hidden by a Déflecteur (balancer 05/12: « visibles comme tels »): see-through with a refracted violet edge.
       const deflected = !veiled && world.shrouded.has(e.id) && !seeThrough(e);
-      setCloak(v, (seeThrough(e) || veiled || spy || deflected) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
+      setCloak(v, ((seeThrough(e) && !kitFalling) || veiled || spy || deflected) && (!v.skel || spy) && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
