@@ -1,4 +1,5 @@
 import { GaiaGrass } from './grass';
+import { spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
@@ -400,6 +401,8 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
  * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
  * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little.
  */
+const FEAST_Q = new Quaternion();
+const FEAST_E = new Euler();
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
@@ -791,6 +794,30 @@ export class EntityRenderer {
     if (v.playing === v.clips!.get(CLIP.rest)) return play(v, CLIP.rest, 1);
     if (v.playing !== sit) return play(v, CLIP.sit, 1);
     if (sit.time >= sit.getClip().duration - 0.02) play(v, CLIP.rest, 1);
+  }
+
+  /**
+   * The Festin (the user 07/12: « B, vraie mâchoire »): the Allosaure draws its head back, its jaws wide, lunges and
+   * snaps them shut on its prey, then shakes it, chewing, and comes back up (the blood: Effects, 'festin'). Laid over
+   * its clip's pose, about its bones' own axes as saurian.py turns them: x raises the neck (-) and opens the jaw (+).
+   */
+  private feast(v: View, e: Entity, world: World, dt: number): void {
+    if ((v.feast ?? 9) > 0.3 && world.casts.some((c) => c.kind === 'festin' && Math.hypot(c.x - e.x, c.y - e.y) <= e.radius + 2.5 * FP)) v.feast = 0;
+    if (v.feast === undefined) return;
+    const a = (v.feast += dt);
+    if (a > 1.6) return void (v.feast = undefined);
+    const ss = MathUtils.smoothstep;
+    const back = ss(a, 0, 0.35) * (1 - ss(a, 0.42, 0.52)); // head drawn back
+    const lunge = ss(a, 0.42, 0.52) * (1 - ss(a, 1.25, 1.6)); // down onto the prey, held there
+    const shake = ss(a, 0.55, 0.65) * (1 - ss(a, 1.05, 1.25));
+    const open = ss(a, 0, 0.3) * (1 - ss(a, 0.5, 0.55)) + shake * 0.5 * Math.max(0, Math.sin(a * 12)); // wide, snapped shut, chewing
+    const turn = (name: string, x: number, z = 0) => {
+      const b = v.model.getObjectByName(name);
+      if (b) b.quaternion.multiply(FEAST_Q.setFromEuler(FEAST_E.set(x, 0, z)));
+    };
+    turn('neck', -0.4 * back + 0.45 * lunge, 0.3 * shake * Math.sin(a * 26));
+    turn('head', -0.3 * back + 0.25 * lunge, 0.15 * shake * Math.sin(a * 26 + 0.8));
+    turn('jaw', 0.8 * open);
   }
 
   private keepHeadOut(v: View): void {
@@ -1873,6 +1900,7 @@ export class EntityRenderer {
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
+        if (e.type === 'allosaure') this.feast(v, e, world, dt);
         if (e.type === 'seth' && v.rig) sethEyes(v); // after the blow's pose: they follow his head through it
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
@@ -1976,6 +2004,8 @@ export class EntityRenderer {
         const k = (left > 0.25 ? 1 : 0) + (left > 0.5 ? 1 : 0) + (left > 0.75 ? 1 : 0);
         for (const m of body.userData.geodes as Mesh[]) m.geometry.setDrawRange(0, m.userData.geodeCounts[k]);
       }
+      // The Balise de vacarme's horns turning while it cries (render/zfx.ts).
+      if (e.type === 'vacarme' && e.buildLeft === 0) spinHorns(v.model, dt);
       if (e.def.kind === 'building') {
         const total = ticks((e.def as BuildingDef).buildTime);
         const p = e.buildLeft > 0 ? 1 - e.buildLeft / total : 1;

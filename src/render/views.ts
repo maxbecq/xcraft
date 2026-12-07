@@ -72,6 +72,8 @@ export interface View {
   crouchUntil?: number;
   /** Since when (performance clock, s) a character with a rest clip has stood still (render/units.ts). */
   stillSince?: number;
+  /** The Allosaure's Festin under way: seconds since it began (render/units.ts feast). */
+  feast?: number;
   /** Its toe bones, to plant a crouching rigged model's feet (render/units.ts plantFeet). */
   toes?: Object3D[];
   /** A two-handed gunner's left arm, for its IK onto the gun's front grip (render/units.ts leftGrip). */

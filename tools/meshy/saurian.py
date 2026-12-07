@@ -2,6 +2,7 @@
 bones placed from the silhouette, each vertex weighted to its nearest bones, clips walk / idle / attack / die.
   ankylo: four legs, a long tail in three bones ending in its club; attack: a sweep of the club.
   allo:   two legs, a tail in three bones, a neck and head, little arms; attack: it rears, lunges and bites, arms out.
+          Its lower jaw cut free on its own bone (jaw), a dark mouth inside: the game opens it wide for the Festin.
 The model faces -Y (glTF +Z), feet on the ground; a rider on its back follows the spine.
 Usage: Blender -b --factory-startup -P tools/meshy/saurian.py -- ankylo|allo in.glb out.glb [preview.png]
 """
@@ -65,6 +66,48 @@ fy = [f.y for f in feet.values()]
 front_y, back_y = (min(fy), max(fy)) if quad else (cy - 0.12 * L, cy + 0.05 * L)
 snout = min(vs, key=lambda v: v.y)  # the frontmost point: its jaw
 tail_end = max(vs, key=lambda v: v.y)
+if not quad:
+    # The lower jaw (the user 07/12, Festin: « B, vraie mâchoire »): under a line from just below the tip of the snout
+    # to the hinge behind the teeth. Rodin's mesh is in pieces at its seams: a piece wholly in front of the hinge goes
+    # with the side its middle lies on; a tiny one (a tooth, all of them hang from the upper jaw, their tips below the
+    # line) stays up, unless it lies wholly under the teeth's tips (the chin).
+    hinge = Vector((cx, snout.y + 0.105 * L, snout.z))
+    chin = Vector((cx, snout.y + 0.035 * L, snout.z - 0.09 * h))
+    def below(c):
+        t = (c.y - snout.y) / (hinge.y - snout.y)
+        return c.z < snout.z - 0.05 * h * (1 - t)
+    links = {}
+    for e in mesh.data.edges:
+        a, b = e.vertices
+        links.setdefault(a, []).append(b)
+        links.setdefault(b, []).append(a)
+    jaw_w = {}
+    seen = set()
+    for i in range(len(vs)):
+        if i in seen:
+            continue
+        piece, todo = [], [i]
+        seen.add(i)
+        while todo:
+            k = todo.pop()
+            piece.append(k)
+            for n in links.get(k, []):
+                if n not in seen:
+                    seen.add(n)
+                    todo.append(n)
+        ys = [vs[k].y for k in piece]
+        if max(ys) < hinge.y + 0.01 * L and len(piece) <= 40:
+            mid = sum((vs[k] for k in piece), Vector()) / len(piece)
+            tiny = len(piece) <= 6
+            if (max(vs[k].z for k in piece) < snout.z - 0.07 * h) if tiny else below(mid):
+                for k in piece:
+                    jaw_w[k] = 1.0
+            continue
+        for k in piece:  # skin running back past the hinge: wholly the jaw's in front of it, fading out behind
+            c = vs[k]
+            if c.y < hinge.y + 0.04 * L and below(Vector((c.x, min(c.y, hinge.y), c.z))):
+                jaw_w[k] = 1.0 if c.y <= hinge.y else max(0.0, 1 - (c.y - hinge.y) / (0.04 * L))
+    print("jaw", len(jaw_w), "vertices")
 
 arm = bpy.data.objects.new("Armature", bpy.data.armatures.new("Armature"))
 bpy.context.scene.collection.objects.link(arm)
@@ -90,6 +133,8 @@ bone("neck", chest, neck_top, "spine", True)
 bone("head", neck_top, Vector((cx, snout.y, snout.z)), "neck", True)
 # The tip of its jaw, carrying no skin: the game keeps it out of the foe it bites (render/units.ts keepHeadOut).
 bone("snout", Vector((cx, snout.y, snout.z)), Vector((cx, snout.y - 0.02 * L, snout.z)), "head", True)
+if not quad:
+    bone("jaw", hinge, chin, "head")
 t0 = Vector((cx, back_y + 0.04 * L, hip_z))
 for i in range(3):  # the tail in three, down to its tip (the Ankylosaure's club)
     a = t0.lerp(tail_end, i / 3)
@@ -106,7 +151,7 @@ if not quad:
         bone(name, a, a + Vector((0, -0.08 * L, -0.12 * h)), "spine")
 bpy.ops.object.mode_set(mode="OBJECT")
 
-segs = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones if b.name not in ("root", "snout")}
+segs = {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones if b.name not in ("root", "snout", "jaw")}
 for n in segs:
     mesh.vertex_groups.new(name=n)
 legs = {n for n in segs if n.endswith(("_up", "_low"))}
@@ -127,6 +172,49 @@ for v in mesh.data.vertices:
     s = sum(w)
     for (d, n), wi in zip(best, w):
         mesh.vertex_groups[n].add([v.index], wi / s, "REPLACE")
+if not quad:
+    # the jaw's vertices on its bone, the rest of their weight on the head's
+    mesh.vertex_groups.new(name="jaw")
+    for i, w in jaw_w.items():
+        for g in mesh.vertex_groups:
+            g.remove([i])
+        mesh.vertex_groups["jaw"].add([i], w, "REPLACE")
+        if w < 1:
+            mesh.vertex_groups["head"].add([i], 1 - w, "REPLACE")
+    # The mouth inside, dark: a sheet down the middle from the palate to the jaw's floor, stretched as it opens.
+    inner = bpy.data.meshes.new("mouth")
+    pts, faces = [], []
+    n = 6
+    for j in range(n + 1):  # behind the teeth, from just inside the upper jaw to just inside the lower one
+        t = 0.3 + 0.7 * j / n
+        y = snout.y + t * (hinge.y - snout.y)
+        line = snout.z - 0.05 * h * (1 - t)
+        pts += [(cx, y, line + 0.025 * h), (cx, y, line - 0.025 * h)]
+        if j:
+            faces.append((2 * j - 2, 2 * j - 1, 2 * j + 1, 2 * j))
+    inner.from_pydata(pts, [], faces)
+    mouth = bpy.data.objects.new("mouth", inner)
+    bpy.context.scene.collection.objects.link(mouth)
+    # One material only (the game paints a model with several in its player's colour): the sheet's UVs all on the
+    # darkest spot of the model's own texture.
+    img = next(n.image for n in mesh.data.materials[0].node_tree.nodes if n.type == "TEX_IMAGE")
+    px = img.pixels[:]
+    W, H = img.size
+    k = min(range(0, W * H, 7), key=lambda i: px[4 * i] + px[4 * i + 1] + px[4 * i + 2])
+    uv = ((k % W + 0.5) / W, (k // W + 0.5) / H)
+    inner.materials.append(mesh.data.materials[0])
+    inner.uv_layers.new(name=mesh.data.uv_layers[0].name)
+    for d in inner.uv_layers[0].data:
+        d.uv = uv
+    for name in ("head", "jaw"):
+        mouth.vertex_groups.new(name=name)
+    for k in range(len(pts)):
+        mouth.vertex_groups["head" if k % 2 == 0 else "jaw"].add([k], 1.0, "REPLACE")
+    bpy.ops.object.select_all(action="DESELECT")
+    mouth.select_set(True)
+    mesh.select_set(True)
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.join()
 mod = mesh.modifiers.new("Armature", "ARMATURE")
 mod.object = arm
 mesh.parent = arm
@@ -138,6 +226,7 @@ for pb in arm.pose.bones:
     pb.rotation_mode = "XYZ"
 P = arm.pose.bones
 TAU = 2 * math.pi
+JAW_OPEN = 0.8  # its jaw wide open: radians about its bone's x, + opens (the game opens it itself for the Festin)
 
 
 def clip(name, frames, pose):
@@ -202,6 +291,7 @@ def attack(t):
         P["spine"].rotation_euler.x = -0.35 * up + 0.15 * bite
         P["neck"].rotation_euler.x = -0.3 * up + 0.28 * bite
         P["head"].rotation_euler.x = 0.25 * bite
+        P["jaw"].rotation_euler.x = JAW_OPEN * 0.6 * math.sin(math.pi * min(1, max(0, (t - 0.25) / 0.45)))
         for n in ("al", "ar"):
             P[n].rotation_euler.x = -0.9 * max(up, bite)
         tail(0, 0.25 * up)
