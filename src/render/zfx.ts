@@ -1,4 +1,4 @@
-import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
 
 /**
  * Rings of force sent from a caster to where its spell lands (the user 07/12, Impulsion magnétique and Gel électronique:
@@ -7,16 +7,17 @@ import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CylinderG
  */
 export class Pulses {
   private readonly geo = new TorusGeometry(1, 0.035, 6, 48);
-  private live: { mesh: Mesh<TorusGeometry, MeshBasicMaterial>; from: Vector3; to: Vector3; age: number; T: number; r0: number; r1: number }[] = [];
+  private live: { mesh: Mesh<TorusGeometry, MeshBasicMaterial>; from: Vector3; to: Vector3; age: number; T: number; r0: number; r1: number; rise: number }[] = [];
   constructor(private readonly scene: Scene) {}
 
-  /** `n` rings from → to, `gap` seconds apart, each taking `T`, widening from r0 to r1 (world units). */
-  send(from: Vector3, to: Vector3, color: number, n: number, gap: number, T: number, r0: number, r1: number): void {
+  /** `n` rings from → to, `gap` seconds apart, each taking `T`, widening from r0 to r1 (world units); `rise`: how fast
+   * each lights up as it leaves (a high one is seen leaving its source). */
+  send(from: Vector3, to: Vector3, color: number, n: number, gap: number, T: number, r0: number, r1: number, rise = 6): void {
     for (let i = 0; i < n; i++) {
       const mesh = new Mesh(this.geo, new MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }));
       mesh.visible = false;
       this.scene.add(mesh);
-      this.live.push({ mesh, from: from.clone(), to: to.clone(), age: -i * gap, T, r0, r1 });
+      this.live.push({ mesh, from: from.clone(), to: to.clone(), age: -i * gap, T, r0, r1, rise });
     }
   }
 
@@ -34,7 +35,7 @@ export class Pulses {
       p.mesh.position.lerpVectors(p.from, p.to, k);
       p.mesh.lookAt(p.to);
       p.mesh.scale.setScalar(p.r0 + (p.r1 - p.r0) * k);
-      p.mesh.material.opacity = Math.min(1, k * 6) * (1 - k * k) * 0.95;
+      p.mesh.material.opacity = Math.min(1, k * p.rise) * (1 - k * k) * 0.95;
       return true;
     });
   }
@@ -55,7 +56,16 @@ function meridians(n: number): BufferGeometry {
   return g;
 }
 
-type Shell = { group: Group; skin: MeshStandardMaterial; cage: LineBasicMaterial; field: LineBasicMaterial; age: number; seen: boolean; gone: number; seed: number };
+type Shell = { group: Group; skin: MeshStandardMaterial; cage: LineBasicMaterial; field: LineBasicMaterial; age: number; seen: boolean; gone: number; seed: number; halo?: { edges: LineSegments<BufferGeometry, LineBasicMaterial>; faces: Mesh<BufferGeometry, MeshBasicMaterial> } };
+
+/** Where a halo is on a unit shell at time t (seconds): a point wandering over it, never still (Stasis' Gel halo). */
+const HALO_AT = new Vector3();
+const HALO_V = new Vector3();
+function haloAt(t: number, seed: number, k: number): Vector3 {
+  const a = t * 1.7 + seed + k * 2.1;
+  const b = Math.sin(t * 0.9 + seed * 2 + k) * 1.2;
+  return HALO_AT.set(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b));
+}
 
 /**
  * A shell of magnetic stasis round what a Z spell holds (the user 07/12: « une gangue de stase magnétique autour de
@@ -70,8 +80,9 @@ export class Stasis {
   private readonly live = new Map<number, Shell>();
   constructor(private readonly scene: Scene) {}
 
-  /** The shell round one held, by id: its foot, its half-width and its height (world). Call every frame it holds. */
-  put(id: number, foot: Vector3, r: number, h: number, color: number): void {
+  /** The shell round one held, by id: its foot, its half-width and its height (world). Call every frame it holds.
+   * `halo`: a glow running over its facets and edges (the Gel électronique's, the user 07/12). */
+  put(id: number, foot: Vector3, r: number, h: number, color: number, halo = false): void {
     let s = this.live.get(id);
     if (!s) {
       const group = new Group();
@@ -81,6 +92,19 @@ export class Stasis {
       group.add(new Mesh(this.geo, skin), new LineSegments(this.edges, cage), new LineSegments(this.lines, field));
       this.scene.add(group);
       s = { group, skin, cage, field, age: 0, seen: true, gone: 0, seed: id * 1.37 };
+      if (halo) {
+        // its own copies, coloured vertex by vertex as the glow passes (« un halo évolutif dans les facettes et filaments »)
+        const eg = this.edges.clone();
+        eg.setAttribute('color', new Float32BufferAttribute(new Float32Array(eg.getAttribute('position').count * 3), 3));
+        const fg = this.geo.toNonIndexed();
+        fg.setAttribute('color', new Float32BufferAttribute(new Float32Array(fg.getAttribute('position').count * 3), 3));
+        s.halo = {
+          edges: new LineSegments(eg, new LineBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending })),
+          faces: new Mesh(fg, new MeshBasicMaterial({ color, vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })),
+        };
+        s.halo.faces.scale.setScalar(1.005);
+        group.add(s.halo.edges, s.halo.faces);
+      }
       this.live.set(id, s);
     }
     s.seen = true;
@@ -99,6 +123,24 @@ export class Stasis {
     s.skin.opacity = 0.3 * k;
     s.cage.opacity = 0.7 * k;
     s.field.opacity = 0.55 * k * flicker;
+    if (!s.halo) return;
+    // two glows wandering over the shell; each edge and facet lights as one passes over it and dims behind it
+    for (const part of [s.halo.edges, s.halo.faces]) {
+      const pos = part.geometry.getAttribute('position');
+      const col = part.geometry.getAttribute('color') as Float32BufferAttribute;
+      const faces = part === s.halo.faces;
+      for (let i = 0; i < pos.count; i++) {
+        HALO_V.set(pos.getX(i), pos.getY(i), pos.getZ(i)).normalize();
+        let v = 0;
+        for (let w = 0; w < 2; w++) v += Math.exp(-(((1 - HALO_V.dot(haloAt(s.age, s.seed, w))) / 0.12) ** 2));
+        // a facet lights whole, by its first corner's share, so the glow steps from facet to facet
+        const lit = faces ? Math.min(1, v) * 0.55 : Math.min(1, v * 1.4);
+        col.setXYZ(i, lit, lit, lit);
+      }
+      if (faces) for (let i = 0; i < pos.count; i += 3) { const m = Math.max(col.getX(i), col.getX(i + 1), col.getX(i + 2)); for (let j = 0; j < 3; j++) col.setXYZ(i + j, m, m, m); }
+      col.needsUpdate = true;
+      part.material.opacity = k;
+    }
   }
 
   /** Ages the shells; those not put this frame fall away, swelling and fading, then are taken out. */
@@ -113,6 +155,7 @@ export class Stasis {
           s.skin.dispose();
           s.cage.dispose();
           s.field.dispose();
+          if (s.halo) for (const part of [s.halo.edges, s.halo.faces]) part.geometry.dispose(), part.material.dispose();
           this.live.delete(id);
           continue;
         }
@@ -181,28 +224,55 @@ export function spinHorns(model: Object3D, dt: number): void {
  * as the cry is loud, thinning as it goes. Air, no light.
  */
 export class Fronts {
-  private readonly geo = new CylinderGeometry(1, 1, 1, 64, 1, true).translate(0, 0.5, 0);
+  private readonly geo = new CylinderGeometry(1, 1, 1, 96, 1, true).translate(0, 0.5, 0);
+  private readonly tex = Fronts.stripes();
   private live: { mesh: Mesh<CylinderGeometry, MeshBasicMaterial>; age: number; T: number; R: number; h: number }[] = [];
   constructor(private readonly scene: Scene) {}
 
+  /** Fine horizontal lines of troubled air, fading to nothing at the band's top and foot (the user 07/12, Z04: « quelque
+   * chose de plus fin »): white, the material tints it. */
+  private static stripes(): CanvasTexture {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 128;
+    const g = c.getContext('2d')!;
+    for (let y = 0; y < 128; y++) {
+      const fade = Math.sin((Math.PI * (y + 0.5)) / 128);
+      const line = y % 11 < 2 ? 1 : y % 11 === 2 ? 0.4 : 0.06;
+      g.fillStyle = `rgba(255,255,255,${line * fade * fade})`;
+      g.fillRect(0, y, 4, 1);
+    }
+    const t = new CanvasTexture(c);
+    t.wrapT = RepeatWrapping;
+    return t;
+  }
+
+  /** A cry: three thin bands one after the other, the first the tallest, out to R. */
   send(at: Vector3, R: number, h: number, T: number): void {
-    const mesh = new Mesh(this.geo, new MeshBasicMaterial({ color: 0xf4f0e4, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }));
-    mesh.position.copy(at);
-    this.scene.add(mesh);
-    this.live.push({ mesh, age: 0, T, R, h });
+    for (let i = 0; i < 3; i++) {
+      const mesh = new Mesh(this.geo, new MeshBasicMaterial({ color: 0xf4f0e4, map: this.tex, transparent: true, opacity: 0, depthWrite: false, side: DoubleSide }));
+      mesh.position.copy(at);
+      mesh.visible = false;
+      this.scene.add(mesh);
+      this.live.push({ mesh, age: -i * 0.09, T, R, h: h * (1 - i * 0.28) });
+    }
   }
 
   step(dt: number): void {
     this.live = this.live.filter((f) => {
       const k = (f.age += dt) / f.T;
+      if (k < 0) return true;
       if (k >= 1) {
         this.scene.remove(f.mesh);
         f.mesh.material.dispose();
         return false;
       }
+      f.mesh.visible = true;
       const r = 0.3 + f.R * Math.sqrt(k);
       f.mesh.scale.set(r, f.h * (1 - k * 0.7), r);
-      f.mesh.material.opacity = 0.22 * Math.min(1, k * 8) * (1 - k);
+      // the lines slide up the band as it runs, the air shimmering
+      f.mesh.material.map!.offset.y = -f.age * 0.6;
+      f.mesh.material.opacity = 0.7 * Math.min(1, k * 8) * (1 - k);
       return true;
     });
   }
@@ -312,7 +382,6 @@ export const BALISE = typeof location !== 'undefined' ? new URLSearchParams(loca
 const CELLS = 40;
 const PX = 256;
 // the seven segments (a b c d e f g) lit for each digit
-const SEGS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc', 'abcdefg', 'abcdfg'];
 
 /**
  * The Balise de révélation as an LCD screen laid on the ground (the user 07/12: « tente une version un peu plus
@@ -321,7 +390,7 @@ const SEGS = ['abcdef', 'bc', 'abdeg', 'abcdg', 'bcfg', 'acdfg', 'acdefg', 'abc'
  * flickering now and then. It switches on from the centre out once the beacon is down.
  */
 export class Lcd {
-  private readonly screens = new Map<string, { mesh: Mesh; ctx: CanvasRenderingContext2D; tex: CanvasTexture; lit: Float32Array; age: number; seen: boolean; next: number }>();
+  private readonly screens = new Map<string, { mesh: Mesh; ctx: CanvasRenderingContext2D; tex: CanvasTexture; lit: Float32Array; age: number; seen: boolean; next: number; max: number }>();
   private readonly geo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   constructor(private readonly scene: Scene) {}
 
@@ -336,7 +405,7 @@ export class Lcd {
       const mesh = new Mesh(this.geo, new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
       mesh.renderOrder = 2;
       this.scene.add(mesh);
-      s = { mesh, ctx, tex, lit: new Float32Array(CELLS * CELLS), age: 0, seen: true, next: 0 };
+      s = { mesh, ctx, tex, lit: new Float32Array(CELLS * CELLS), age: 0, seen: true, next: 0, max: 0 };
       this.screens.set(key, s);
     }
     s.seen = true;
@@ -351,18 +420,15 @@ export class Lcd {
     for (let i = 0; i < lit.length; i++) lit[i] *= 0.82;
     for (let x = 0; x < CELLS; x++) lit[row * CELLS + x] = 1;
     if (Math.random() < 0.5) lit[Math.floor(Math.random() * lit.length)] = 1;
-    // seven-segment seconds, two digits, each 6 cells wide and 11 high
+    // The time left as a gauge of five plain bars stacked in the centre, the top ones going out as it runs down
+    // (no digits: two of them side by side could read as an ugly symbol; the vigie 07/12).
     const digits = new Set<number>();
-    const secs = Math.min(99, Math.max(0, Math.ceil(left)));
-    const seg = (x0: number, y0: number, d: number) => {
-      const lines: Record<string, [number, number, number, number]> = { a: [1, 0, 4, 0], b: [5, 1, 5, 4], c: [5, 6, 5, 9], d: [1, 10, 4, 10], e: [0, 6, 0, 9], f: [0, 1, 0, 4], g: [1, 5, 4, 5] };
-      for (const k of SEGS[d]) {
-        const [x1, y1, x2, y2] = lines[k];
-        for (let y = y1; y <= y2; y++) for (let x = x1; x <= x2; x++) digits.add((y0 + y) * CELLS + x0 + x);
-      }
-    };
-    seg(c - 7, c - 5, Math.floor(secs / 10));
-    seg(c + 1, c - 5, secs % 10);
+    s.max = Math.max(s.max, left);
+    const bars = Math.ceil((5 * Math.max(0, left)) / Math.max(1, s.max));
+    for (let b = 0; b < bars; b++) {
+      const y = c + 5 - b * 3;
+      for (let x = c - 6; x < c + 6; x++) digits.add(y * CELLS + x).add((y + 1) * CELLS + x);
+    }
     const flicker = Math.random() < 0.08 ? 0.55 : 1;
     const cell = PX / CELLS;
     ctx.clearRect(0, 0, PX, PX);
@@ -586,6 +652,62 @@ export class GravityField {
       this.scene.remove(f.group);
       for (const m of f.rings) (m.material as MeshBasicMaterial).dispose();
       this.fields.delete(key);
+    }
+  }
+}
+
+/**
+ * The Kit Détection's radar over its socle (the user 07/12: « L'icône radar doit être en 3D comme les cercles de
+ * sélection et avoir une animation radar/sonar »): a small scope laid flat in the air above it, drawn like the selection
+ * circles, thin rings in the Z's LCD green: its rim and cross-hairs, a sweep turning round it, sonar rings running out
+ * from its middle. put() every frame while the socle carries the kit.
+ */
+export class Radars {
+  private readonly rim = new TorusGeometry(1, 0.045, 4, 48).rotateX(Math.PI / 2);
+  private readonly fine = new TorusGeometry(1, 0.025, 4, 48).rotateX(Math.PI / 2);
+  private readonly wedge = new CircleGeometry(1, 16, 0, 0.9).rotateX(-Math.PI / 2);
+  private readonly hair = new BoxGeometry(2, 0.01, 0.03);
+  private readonly live = new Map<number, { group: Group; sweep: Mesh; sonar: Mesh[]; mats: MeshBasicMaterial[]; age: number; seen: boolean }>();
+  constructor(private readonly scene: Scene) {}
+
+  put(id: number, at: Vector3, r: number): void {
+    let d = this.live.get(id);
+    if (!d) {
+      const mat = (o: number) => new MeshBasicMaterial({ color: 0x8cff5a, transparent: true, opacity: o, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
+      const mats = [mat(0.95), mat(0.5), mat(0.45), mat(0), mat(0)];
+      const group = new Group();
+      const sweep = new Mesh(this.wedge, mats[2]);
+      const sonar = [new Mesh(this.fine, mats[3]), new Mesh(this.fine, mats[4])];
+      const h1 = new Mesh(this.hair, mats[1]);
+      const h2 = new Mesh(this.hair, mats[1]);
+      h2.rotation.y = Math.PI / 2;
+      group.add(new Mesh(this.rim, mats[0]), h1, h2, sweep, ...sonar);
+      for (const c of group.children) c.renderOrder = 3;
+      this.scene.add(group);
+      d = { group, sweep, sonar, mats, age: 0, seen: true };
+      this.live.set(id, d);
+    }
+    d.seen = true;
+    d.group.position.copy(at);
+    d.group.scale.setScalar(r * Math.min(1, d.age / 0.3));
+    d.sweep.rotation.y = -d.age * 3;
+    d.sonar.forEach((m, i) => {
+      const k = (d!.age / 1.4 + i / 2) % 1;
+      m.scale.setScalar(0.08 + k * 0.92);
+      d!.mats[3 + i].opacity = 0.9 * (1 - k);
+    });
+  }
+
+  step(dt: number): void {
+    for (const [id, d] of this.live) {
+      if (d.seen) {
+        d.age += dt;
+        d.seen = false;
+        continue;
+      }
+      this.scene.remove(d.group);
+      for (const m of d.mats) m.dispose();
+      this.live.delete(id);
     }
   }
 }

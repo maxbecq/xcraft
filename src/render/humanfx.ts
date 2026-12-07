@@ -254,13 +254,6 @@ export class Drops {
   }
 
   /** Its blob shape and glossy acid, for a bigger glob thrown on its own. */
-  get geometry(): IcosahedronGeometry {
-    return this.mesh.geometry as IcosahedronGeometry;
-  }
-  get material(): MeshStandardMaterial {
-    return this.mesh.material as MeshStandardMaterial;
-  }
-
   spawn(at: Vector3, vel: Vector3, size: number, floor: number, life = 2.5): void {
     if (this.live.length < MAX_DROPS) this.live.push({ at: at.clone(), vel: vel.clone(), age: 0, life, size, floor, landed: false });
   }

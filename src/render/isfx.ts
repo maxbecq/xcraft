@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, CanvasTexture, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, type Scene, Vector3 } from 'three';
+import { AdditiveBlending, BufferGeometry, CanvasTexture, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, SRGBColorSpace, Vector3 } from 'three';
 
 /** A ribbon's length round its orbit (radians), and how many segments draw it. */
 const ARC = 2.4;
@@ -101,6 +101,295 @@ export class Flux {
       this.scene.remove(s.group);
       for (const m of s.mats) m.dispose();
       this.shells.delete(id);
+    }
+  }
+}
+
+/**
+ * What a hologram draws (the user 07/12: « des choses plus science-fiction » for the Isdaris, no dot rings, no balls of
+ * light). hexdisc: a disc of hexagonal grid on the ground; scan: that disc climbing a body; dome / sphere: a geodesic
+ * shell in thin lines; halo: two rings of dashes turning round a head; reticle: target brackets closing and locking;
+ * bands: thin rings sliding up a body out of phase.
+ */
+export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands';
+
+/** A hexagonal grid drawn white on a transparent disc, fading to its rim (tinted by the material). */
+function hexTexture(): CanvasTexture {
+  const P = 512;
+  const c = document.createElement('canvas');
+  c.width = c.height = P;
+  const g = c.getContext('2d')!;
+  const s = 18; // a hexagon's side (px)
+  const w = Math.sqrt(3) * s;
+  g.lineWidth = 2;
+  for (let row = -1; row * s * 1.5 < P + s; row++)
+    for (let col = -1; col * w < P + w; col++) {
+      const cx = col * w + (row % 2 ? w / 2 : 0);
+      const cy = row * s * 1.5;
+      const d = Math.hypot(cx - P / 2, cy - P / 2) / (P / 2);
+      if (d > 1) continue;
+      g.strokeStyle = `rgba(255,255,255,${(1 - d * d) * (0.55 + 0.45 * ((row * 7 + col * 3) % 5 === 0 ? 1 : 0))})`;
+      g.beginPath();
+      for (let k = 0; k <= 6; k++) {
+        const a = Math.PI / 6 + (k * Math.PI) / 3;
+        const [x, y] = [cx + Math.cos(a) * (s - 2), cy + Math.sin(a) * (s - 2)];
+        if (k) g.lineTo(x, y);
+        else g.moveTo(x, y);
+      }
+      g.stroke();
+    }
+  // its rim, a fine solid circle
+  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  g.lineWidth = 3;
+  g.beginPath();
+  g.arc(P / 2, P / 2, P / 2 - 3, 0, Math.PI * 2);
+  g.stroke();
+  return new CanvasTexture(c);
+}
+
+/** Dashes round a unit circle in the XZ plane: n flat quads, each `fill` of its arc, `w` wide. */
+function dashRing(n: number, fill: number, w: number): BufferGeometry {
+  const pos: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2;
+    const a1 = a0 + (Math.PI * 2 * fill) / n;
+    const P = (a: number, r: number) => [Math.cos(a) * r, 0, Math.sin(a) * r];
+    pos.push(...P(a0, 1 - w), ...P(a0, 1), ...P(a1, 1), ...P(a0, 1 - w), ...P(a1, 1), ...P(a1, 1 - w));
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  return g;
+}
+
+/** A geodesic shell's edges; `half`: only its upper half (a dome). */
+function geodesic(half: boolean): BufferGeometry {
+  const e = new EdgesGeometry(new IcosahedronGeometry(1, 2));
+  const src = e.getAttribute('position');
+  const pos: number[] = [];
+  for (let i = 0; i < src.count; i += 2) {
+    if (half && (src.getY(i) < -0.02 || src.getY(i + 1) < -0.02)) continue;
+    pos.push(src.getX(i), src.getY(i), src.getZ(i), src.getX(i + 1), src.getY(i + 1), src.getZ(i + 1));
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  return g;
+}
+
+type Holo = { obj: Group; kind: HoloKind; age: number; life: number; seen: boolean; at: Vector3; r: number; h: number };
+
+export class Holos {
+  private readonly hex = hexTexture();
+  private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  private readonly dome = geodesic(true);
+  private readonly ball = geodesic(false);
+  // solid, never dotted (the user: no dot rings)
+  private readonly dashes = dashRing(96, 1, 0.05);
+  private readonly fine = dashRing(96, 1, 0.03);
+  private readonly bracket: BufferGeometry;
+  private readonly live = new Map<string, Holo>();
+  private n = 0;
+  constructor(private readonly scene: Scene) {
+    // four corner brackets of a target square (side 2), in the XZ plane
+    const pos: number[] = [];
+    for (const [sx, sz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) pos.push(sx, 0, sz, sx * 0.55, 0, sz, sx, 0, sz, sx, 0, sz * 0.55);
+    this.bracket = new BufferGeometry();
+    this.bracket.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  }
+
+  /** Shows while put() is called each frame. r: its radius; h: a body's height (scan, bands) or a dome's. */
+  put(key: string, kind: HoloKind, at: Vector3, r: number, h: number, color: number): void {
+    const o = this.live.get(key) ?? this.make(key, kind, color, Infinity);
+    o.seen = true;
+    o.at.copy(at);
+    o.r = r;
+    o.h = h;
+  }
+
+  /** Shows once for `life` seconds. */
+  flash(kind: HoloKind, at: Vector3, r: number, h: number, color: number, life: number): void {
+    const o = this.make(`~${this.n++}`, kind, color, life);
+    o.at.copy(at);
+    o.r = r;
+    o.h = h;
+  }
+
+  private make(key: string, kind: HoloKind, color: number, life: number): Holo {
+    const mat = () => new MeshBasicMaterial({ color, map: null, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
+    const lines = () => new LineBasicMaterial({ color, transparent: true, depthWrite: false, blending: AdditiveBlending });
+    const obj = new Group();
+    const hexMat = () => new MeshBasicMaterial({ color, map: this.hex, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
+    if (kind === 'hexdisc' || kind === 'scan') obj.add(new Mesh(this.plane, hexMat()));
+    if (kind === 'hexdisc') obj.add(new Mesh(this.fine, mat()));
+    if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
+    if (kind === 'sphere') obj.add(new LineSegments(this.ball, lines()));
+    if (kind === 'halo') obj.add(new Mesh(this.dashes, mat()), new Mesh(this.fine, mat()));
+    if (kind === 'reticle') obj.add(new LineSegments(this.bracket, lines()), new Mesh(this.dashes, mat()));
+    if (kind === 'bands') for (let i = 0; i < 3; i++) obj.add(new Mesh(this.fine, mat()));
+    for (const c of obj.children) c.renderOrder = 3;
+    this.scene.add(obj);
+    const o: Holo = { obj, kind, age: 0, life, seen: true, at: new Vector3(), r: 1, h: 1 };
+    this.live.set(key, o);
+    return o;
+  }
+
+  private draw(o: Holo): void {
+    const { obj, age, r, h } = o;
+    const kids = obj.children as (Mesh | LineSegments)[];
+    const op = (i: number, v: number) => ((kids[i].material as Material & { opacity: number }).opacity = Math.max(0, v));
+    // switching on and off: quick in, quick out, a flicker now and then
+    const fin = Number.isFinite(o.life) ? Math.min(1, (o.life - age) / 0.35) : 1;
+    const on = Math.min(1, age / 0.3) * fin * (Math.random() < 0.04 ? 0.5 : 1);
+    obj.position.copy(o.at);
+    obj.rotation.set(0, 0, 0);
+    obj.scale.set(1, 1, 1);
+    for (const k of kids) k.position.set(0, 0, 0), k.rotation.set(0, 0, 0), k.scale.set(1, 1, 1);
+    switch (o.kind) {
+      case 'hexdisc': {
+        const grow = Math.min(1, age / 0.6);
+        kids[0].scale.setScalar(r * grow);
+        kids[0].rotation.y = age * 0.05;
+        kids[1].scale.setScalar(r * grow * 1.02);
+        kids[1].rotation.y = -age * 0.15;
+        obj.position.y += 0.08;
+        op(0, 0.55 * on), op(1, 0.8 * on);
+        break;
+      }
+      case 'scan': {
+        // the disc climbs the body foot to head, twice over its life
+        const k = (age / (Number.isFinite(o.life) ? o.life / 2 : 1)) % 1;
+        kids[0].scale.setScalar(r);
+        kids[0].position.y = k * h;
+        op(0, 0.8 * on * Math.sin(Math.PI * Math.min(1, k * 1.2)));
+        break;
+      }
+      case 'dome':
+      case 'sphere': {
+        obj.scale.set(r * Math.min(1, age / 0.4 + 0.3), o.kind === 'dome' ? h : r, r * Math.min(1, age / 0.4 + 0.3));
+        if (o.kind === 'sphere') obj.position.y += h * 0.5;
+        kids[0].rotation.y = age * 0.25;
+        op(0, (o.kind === 'dome' ? 0.45 : 0.75) * on);
+        if (kids[1]) {
+          // a band of light running up the dome
+          kids[1].scale.setScalar(1.0);
+          const k = (age * 0.4) % 1;
+          kids[1].position.y = Math.sin(k * Math.PI * 0.5);
+          kids[1].scale.set(Math.cos(k * Math.PI * 0.5), 1, Math.cos(k * Math.PI * 0.5));
+          op(1, 0.7 * on * (1 - k));
+        }
+        break;
+      }
+      case 'halo': {
+        obj.position.y += h;
+        kids[0].scale.setScalar(r);
+        kids[0].rotation.set(0.35, age * 2.2, 0);
+        kids[1].scale.setScalar(r * 0.75);
+        kids[1].rotation.set(-0.3, -age * 3.1, 0.2);
+        op(0, 0.95 * on), op(1, 0.8 * on);
+        break;
+      }
+      case 'reticle': {
+        // brackets close from twice its size and lock, then blink
+        const k = Math.min(1, age / 0.45);
+        const s = r * (2.2 - 1.2 * k * k);
+        obj.position.y += 0.08;
+        kids[0].scale.setScalar(s);
+        kids[0].rotation.y = (1 - k) * 0.8;
+        kids[1].scale.setScalar(r * 0.75);
+        kids[1].rotation.y = age * 1.5;
+        const lock = k < 1 ? 0.9 : Math.floor(age * 6) % 2 ? 1 : 0.45;
+        op(0, lock * on), op(1, (k < 1 ? 0.3 : 0.8) * on);
+        break;
+      }
+      case 'bands': {
+        for (let i = 0; i < 3; i++) {
+          const k = (age * 0.7 + i / 3) % 1;
+          kids[i].scale.setScalar(r);
+          kids[i].position.y = k * h;
+          op(i, 0.85 * on * Math.sin(Math.PI * k));
+        }
+        break;
+      }
+    }
+  }
+
+  step(dt: number): void {
+    for (const [key, o] of this.live) {
+      const done = Number.isFinite(o.life) ? o.age >= o.life : !o.seen;
+      if (done) {
+        this.scene.remove(o.obj);
+        for (const c of o.obj.children as (Mesh | LineSegments)[]) (c.material as Material).dispose();
+        this.live.delete(key);
+        continue;
+      }
+      this.draw(o);
+      o.age += dt;
+      o.seen = false;
+    }
+  }
+}
+
+/** A glyph of the Isdaris, white on clear (tinted by its material): a diamond, its axis, two arcs and a point. */
+function glyphTexture(): CanvasTexture {
+  const P = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = P;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = '#fff';
+  g.lineCap = 'round';
+  g.lineWidth = 6;
+  g.beginPath();
+  g.moveTo(128, 34); g.lineTo(196, 128); g.lineTo(128, 222); g.lineTo(60, 128); g.closePath();
+  g.moveTo(128, 70); g.lineTo(128, 186);
+  g.stroke();
+  g.lineWidth = 4;
+  g.beginPath();
+  g.arc(128, 128, 96, Math.PI * 0.15, Math.PI * 0.85);
+  g.moveTo(128 + 96 * Math.cos(Math.PI * 1.15), 128 + 96 * Math.sin(Math.PI * 1.15));
+  g.arc(128, 128, 96, Math.PI * 1.15, Math.PI * 1.85);
+  g.stroke();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(128, 128, 9, 0, Math.PI * 2);
+  g.fill();
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+/**
+ * Enfouissement, for its owner only (the user 07/12): where its Créature lies buried. Track 'a', a fine Isdaris glyph
+ * on the mound in the player's colour, pulsing slowly; track 'b', a fine outline round the mound. An enemy sees the mound alone.
+ */
+export class Burrows {
+  private readonly glyph = glyphTexture();
+  private readonly plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  private readonly ring = new RingGeometry(0.94, 1, 72).rotateX(-Math.PI / 2);
+  private readonly live = new Map<number, { mesh: Mesh; seen: boolean }>();
+  constructor(private readonly scene: Scene, private readonly track: 'a' | 'b') {}
+
+  put(id: number, at: Vector3, r: number, color: number, t: number): void {
+    let o = this.live.get(id);
+    if (!o) {
+      const mat = new MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: DoubleSide, ...(this.track === 'a' ? { map: this.glyph } : {}) });
+      o = { mesh: new Mesh(this.track === 'a' ? this.plane : this.ring, mat), seen: true };
+      o.mesh.renderOrder = 10; // over the mound's dust
+      this.scene.add(o.mesh);
+      this.live.set(id, o);
+    }
+    o.seen = true;
+    o.mesh.position.copy(at);
+    o.mesh.scale.setScalar(this.track === 'a' ? r * 1.3 : r * 0.8);
+    const m = o.mesh.material as MeshBasicMaterial;
+    m.color.setHex(color);
+    m.opacity = this.track === 'a' ? 0.7 + 0.25 * Math.sin(t * 1.6) : 0.55 + 0.2 * Math.sin(t * 1.6);
+  }
+
+  step(): void {
+    for (const [id, o] of this.live) {
+      if (o.seen) { o.seen = false; continue; }
+      o.mesh.removeFromParent();
+      (o.mesh.material as Material).dispose();
+      this.live.delete(id);
     }
   }
 }
