@@ -1,77 +1,120 @@
-import { BackSide, type Box3, CylinderGeometry, FrontSide, Mesh, type Object3D, ShaderMaterial, type Side, Vector3 } from 'three';
+import { type Box3, CylinderGeometry, DoubleSide, Mesh, type Object3D, ShaderMaterial, Vector3 } from 'three';
 
 /**
  * The Déflecteur's field (the user, 07/12: « je voulais un cylindre, qui ne monte que jusqu'en haut du bâtiment, comme
- * fait de fumée de plasma qui tournoie autour du bâtiment avec halo. Rien sur le sol »): an open cylinder round the tower
- * from its foot to its top, of plasma smoke swirling round it, clouds of deep indigo crossed by short strokes of cyan
- * light, thin enough between them to show the tower and its turning head; a soft halo along its edges. Nothing on the
- * ground, nothing above. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
+ * fait de fumée de plasma qui tournoie autour du bâtiment avec halo. Rien sur le sol »; then, of a single smooth shell:
+ * « je veux vraiment de la matière plasma qui tournoie, pas quelque chose uniquement en deux dimensions plaquées sur un
+ * cylindre »). A volume of plasma smoke round the tower, from its foot to its top: sheets of smoke at several radii and
+ * heights, each an arc twisted round the tower like a volute, turning at its own pace, so they pass before and behind one
+ * another. Each is torn by a noise into dense clouds and holes, its edges ragged, its clouds of deep indigo crossed by
+ * short strokes of cyan light, lit from one side, a soft cyan halo where the smoke thins. Nothing on the ground, nothing
+ * above; the tower and its turning head show through. Built in `holder`'s space round `box` (the building, in that
+ * space); returns its frame update.
  */
 const NOISE = `
 float dfH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
 float dfN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(dfH(i), dfH(i + vec3(1, 0, 0)), f.x), mix(dfH(i + vec3(0, 1, 0)), dfH(i + vec3(1, 1, 0)), f.x), f.y),
              mix(mix(dfH(i + vec3(0, 0, 1)), dfH(i + vec3(1, 0, 1)), f.x), mix(dfH(i + vec3(0, 1, 1)), dfH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-float dfF(vec3 p) { return 0.55 * dfN(p) + 0.3 * dfN(p * 2.1 + 3.7) + 0.15 * dfN(p * 4.3 + 7.1); }`;
+float dfF(vec3 p) { return 0.5 * dfN(p) + 0.3 * dfN(p * 2.1 + 3.7) + 0.2 * dfN(p * 4.3 + 7.1); }`;
 
-/** The cylinder's smoke, swirling round and up, its halo at the edges; back faces dimmer. `aspect`: height / radius. */
-const smokeMat = (u: Record<string, { value: number }>, side: Side, aspect: number) =>
+/** One sheet of smoke: `span` its arc's length over its height (for the noise's scale), `seed` its own pattern. */
+const sheetMat = (t: { value: number }, seed: number, span: number, flow: number) =>
   new ShaderMaterial({
-    uniforms: u,
+    uniforms: { uT: t },
     transparent: true,
     depthWrite: false,
-    side,
-    vertexShader: `uniform float uH; varying vec3 vP; varying float vRim;
+    side: DoubleSide,
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vView;
 void main() {
-  vP = vec3(normalize(position.xz), position.y / uH).xzy; // round it (x, z) and up it (y, 0 at the foot, 1 at the top)
+  vUv = uv;
+  vN = normalize(mat3(modelMatrix) * normal);
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vRim = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
+  vView = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz);
   gl_Position = projectionMatrix * mv;
 }`,
-    fragmentShader: `uniform float uT; uniform float uSeed; varying vec3 vP; varying float vRim;
+    fragmentShader: `uniform float uT; varying vec2 vUv; varying vec3 vN; varying vec3 vView;
 ${NOISE}
 void main() {
-  // the smoke turns round the tower, twisted as it rises
-  float a = -uT * 0.55 + vP.y * 1.6;
-  float c = cos(a), s = sin(a);
-  vec3 q = vec3(c * vP.x - s * vP.z, vP.y * ${(aspect * 0.5).toFixed(2)}, s * vP.x + c * vP.z);
-  float n = dfF(q * 2.4 + vec3(uSeed, -uT * 0.18, 0.0));
-  float clouds = smoothstep(0.3, 0.66, n);
-  // short slanted strokes of light, broken by the clouds
-  float hatch = smoothstep(0.45, 1.0, sin((q.x * 0.6 + q.y * 1.0 + q.z * 0.4) * 85.0 + n * 9.0))
-    * smoothstep(0.25, 0.4, fract((q.x - q.y * 0.6 + q.z * 0.3) * 11.0 + n * 3.0));
-  float streak = hatch * smoothstep(0.4, 0.7, dfN(q * 6.0 - uT * 0.3));
-  vec3 col = mix(vec3(0.03, 0.02, 0.16), vec3(0.16, 0.14, 0.56), clouds);
-  col = mix(col, mix(vec3(0.3, 0.75, 1.0), vec3(0.8, 0.98, 1.0), clouds * clouds), streak * (0.45 + 0.55 * clouds));
-  // smoke, not glass: thin between the clouds, so the tower shows through
-  float alpha = 0.1 + 0.72 * clouds + 0.2 * streak;
-  // the halo: a soft cyan-white glow along its edges, wavering
-  float halo = smoothstep(0.45, 1.0, vRim) * (0.7 + 0.3 * dfN(vP * 6.0 + vec3(0.0, uT * 0.6, uSeed)));
-  col = mix(col, vec3(0.75, 0.92, 1.0), halo * 0.8);
-  alpha = max(alpha, halo * 0.85);
-  // risen from the ground, thinned out at the top of the tower, gone there
-  alpha *= smoothstep(0.0, 0.06, vP.y) * (1.0 - smoothstep(0.82, 1.0, vP.y));
-  gl_FragColor = vec4(col, alpha * ${side === BackSide ? '0.45' : '0.8'});
-}`,
+  // the smoke's own churning: its pattern drifts up and along the sheet, folding on itself
+  vec3 p = vec3(vUv.x * ${span.toFixed(2)} + vUv.y * 0.6, vUv.y * 1.6 - uT * ${(0.22 * flow).toFixed(3)}, ${seed.toFixed(2)} + uT * 0.07);
+  float warp = dfN(p * 1.3 + vec3(0.0, uT * 0.1, 3.0));
+  float d = dfF(p * 1.8 + warp * 1.4);
+  // ragged edges: the sheet thins out towards its ends and its top and foot, eaten by the noise
+  float ends = smoothstep(0.0, 0.42, vUv.x) * smoothstep(1.0, 0.58, vUv.x) * smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
+  d *= 0.55 + 0.6 * ends;
+  d -= (1.0 - ends) * 0.35;
+  float dense = smoothstep(0.3, 0.7, d);
+  // short slanted strokes of cyan light in the thick of it
+  vec3 q = p * 1.2;
+  float hatch = smoothstep(0.45, 1.0, sin((q.x * 0.5 + q.y * 1.0) * 26.0 + d * 9.0))
+    * smoothstep(0.25, 0.4, fract((q.x - q.y * 0.6) * 4.0 + d * 3.0));
+  float streak = hatch * smoothstep(0.55, 0.8, d);
+  // lit as matter: brighter on the side facing the light, darker in the thick
+  vec3 n = faceDirection(vN, vView);
+  float lit = 0.55 + 0.55 * max(0.0, dot(n, normalize(vec3(0.5, 0.8, 0.3))));
+  vec3 col = mix(vec3(0.2, 0.1, 0.55), vec3(0.06, 0.03, 0.24), smoothstep(0.5, 0.9, d)) * lit;
+  col = mix(col, vec3(0.45, 0.85, 1.0), streak * 0.85);
+  // the halo: a soft cyan-white glow where the smoke thins at its edges
+  float halo = smoothstep(0.28, 0.36, d) * (1.0 - smoothstep(0.36, 0.46, d));
+  col += vec3(0.3, 0.6, 0.9) * halo * 0.45;
+  float alpha = dense * 0.78 + halo * 0.22 + streak * 0.15;
+  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.85));
+}`.replace('faceDirection(vN, vView)', '(gl_FrontFacing ? vN : -vN)'),
   });
+
+/** The sheets: radius (of the field's), foot and top (of the tower's height), arc (turns), twist (turns over its
+ * height), turning speed (rad/s, the sign its way). */
+const SHEETS: [number, number, number, number, number, number][] = [
+  [0.55, 0.0, 0.7, 0.42, 0.18, 0.55],
+  [0.62, 0.25, 1.0, 0.36, -0.15, 0.42],
+  [0.7, 0.05, 0.55, 0.3, 0.22, -0.38],
+  [0.78, 0.35, 0.95, 0.4, 0.2, 0.6],
+  [0.85, 0.0, 0.85, 0.33, -0.2, 0.48],
+  [0.9, 0.15, 0.6, 0.28, 0.25, -0.52],
+  [0.95, 0.5, 1.0, 0.3, 0.16, 0.36],
+  [1.0, 0.0, 0.45, 0.35, -0.18, 0.65],
+  [1.05, 0.3, 0.9, 0.26, 0.2, -0.44],
+  [0.6, 0.45, 0.95, 0.38, -0.22, -0.5],
+  [0.74, 0.0, 0.5, 0.45, 0.15, 0.4],
+  [0.88, 0.2, 0.75, 0.42, -0.24, 0.58],
+  [0.98, 0.05, 0.7, 0.4, 0.2, -0.36],
+  [1.08, 0.4, 1.0, 0.32, -0.16, 0.5],
+];
 
 export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: number) => void {
   const size = box.getSize(new Vector3());
   const H = size.y;
   const R = 0.62 * Math.max(size.x, size.z);
+  const cx = (box.min.x + box.max.x) / 2;
+  const cz = (box.min.z + box.max.z) / 2;
   const t = { value: 0 };
-  const u = { uT: t, uH: { value: H }, uSeed: { value: ((seed * 0.618) % 1) * 50 } };
-  const g = new CylinderGeometry(R, R, H, 64, 1, true);
-  g.translate(0, H / 2, 0);
-  for (const [side, order] of [[BackSide, 5], [FrontSide, 7]] as const) {
-    const m = new Mesh(g, smokeMat(u, side, H / R));
+  const s0 = ((seed * 0.618) % 1) * 40;
+  const sheets = SHEETS.map(([rr, foot, top, arc, twist, speed], i) => {
+    const r = R * rr;
+    const h = H * (top - foot);
+    const g = new CylinderGeometry(r, r, h, 40, 12, true, 0, arc * Math.PI * 2);
+    // twisted round the tower as it rises, a volute rather than a band
+    const pos = g.attributes.position;
+    for (let k = 0; k < pos.count; k++) {
+      const y = pos.getY(k);
+      const a = (y / h + 0.5) * twist * Math.PI * 2;
+      const x = pos.getX(k);
+      const z = pos.getZ(k);
+      pos.setXYZ(k, x * Math.cos(a) - z * Math.sin(a), y + h / 2 + H * foot, x * Math.sin(a) + z * Math.cos(a));
+    }
+    g.computeVertexNormals();
+    const m = new Mesh(g, sheetMat(t, s0 + i * 7.3, (arc * Math.PI * 2 * r) / Math.max(h, 0.01) * 1.6, 0.8 + 0.4 * ((i * 0.37) % 1)));
     m.userData.noPick = true;
     m.userData.noShadow = true;
-    m.renderOrder = order;
-    m.position.set((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
+    m.renderOrder = 5 + i;
+    m.position.set(cx, box.min.y, cz);
+    m.rotation.y = i * 2.4;
     holder.add(m);
-  }
+    return { m, speed, phase: i * 2.4 };
+  });
   return (time: number) => {
     t.value = time;
+    for (const s of sheets) s.m.rotation.y = s.phase + time * s.speed;
   };
 }
