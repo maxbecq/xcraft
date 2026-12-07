@@ -267,6 +267,18 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       attackMinute: 7,
       wave: 12,
     },
+    {
+      id: 'blindes',
+      family: 'power',
+      name: 'Blindés',
+      // Équilibreur 05/12 (Phalangiste: « peut servir de base à un BO »): Phalangistes with Scarabées and Bourdons from an
+      // early Métallurgie, a few Auxiliaires kept in Fortins (ai.nextUnit, ai.soldiers).
+      extra: [['metallurgie', 6], ['fortin', 5]],
+      research: ['ranged1', 'armor1', 'scarabeassaut', 'ranged2'],
+      expandMinute: 4,
+      attackMinute: 9,
+      wave: 12,
+    },
   ],
 };
 
