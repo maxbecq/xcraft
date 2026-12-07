@@ -1300,6 +1300,19 @@ export class Effects {
         }
         return true;
       }
+      case 'ciblage': {
+        // Ciblage: the Observateur's thin red line falls on each one it marks, a circle closing on it.
+        const from = head(near((e) => e.type === 'espion'));
+        const R = BALANCE.abilities.ciblage.radius ?? 2;
+        for (const e of world.entities.values()) {
+          if (e.hp <= 0 || !(e.marked > 0) || Math.hypot(e.x - c.x, e.y - c.y) > (R + 2) * FP) continue;
+          beam(from, head(e), 0xff5a4a, 0.5, 0.04);
+          const foot = this.at(e.x, e.y, 0.08);
+          const r = e.def.kind === 'building' ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
+          for (let k = 0; k < 3; k++) this.later.push({ t: k * 0.12, fn: () => this.circle(foot, r + 1 - k * 0.35, 0xff5a4a, 0.3, 0.7) });
+        }
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
