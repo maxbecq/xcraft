@@ -1471,6 +1471,7 @@ export class EntityRenderer {
   }
 
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
+    tickAlpha = alpha;
     skinClock.frame++;
     const now = performance.now();
     veinTime.value = now / 1000;
@@ -2663,7 +2664,14 @@ export class EntityRenderer {
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
       // Sat down as on its board after 3 s still (the Sphinx: it sits down, then breathes), at once in stone, held still.
       else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) this.sitDown(v, e.statue > 0);
-      else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
+      else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
+        // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers
+        // sa cible lorsqu'il attaque, au lieu de tourner son torse de gauche à droite »): the idle's sway let back to its
+        // first pose and held there, under the blow.
+        play(v, CLIP.idle, 0);
+        const idle = v.clips!.get(CLIP.idle)!;
+        idle.time *= Math.max(0, 1 - dt * 6);
+      } else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
       v.model.position.y = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : 0;
       v.model.children[0].rotation.x = 0;
       this.pose(v, dt);
@@ -4605,32 +4613,52 @@ function orbCharge(v: View, e: Entity, dt: number): void {
   for (const s of f.skins) s.visible = lift > 0.01;
 }
 
-/** The Ankylosaure's tail whipped through its blow (the user 07/12: « La vitesse de la queue doit s'accélérer jusqu'à
- * l'impact sous l'effet de l'élan »): over its clip, the tail cocked to one side as the hit nears, then swung across
- * with a speed that keeps growing (a cube of the time) until it meets the foe, the tip a little after the root; after,
- * carried on past and let back. */
-const WHIP_MS = 300;
-const COCK_MS = 450;
+/** The Ankylosaure's club swung into its foe (the user 07/12: « La vitesse de la queue doit s'accélérer jusqu'à l'impact
+ * sous l'effet de l'élan », then « la queue saccade et n'atteint jamais sa cible »). The foe is at its snout and the club
+ * behind it, so the whole body turns about as the hit nears, the tail trailing the turn; then it whips round, faster and
+ * faster, the club meeting the foe as the hit lands (body turn and tail bend add up to half a turn); after, carried on a
+ * little and the body turned back to face it. Timed to the frame (`tickAlpha`), not to the 50 ms ticks. */
+const WHIP_MS = 280;
+const COCK_MS = 620;
+const UNWIND_MS = 600;
+/** Body turn when cocked, and at the hit: with the tail's bend there (WHIP_HIT), half a turn. */
+const WHIP_COCK = Math.PI - 0.9;
+const WHIP_HIT = 0.15;
 function ankyWhip(v: View, e: Entity): void {
   const a = (e.def as UnitDef).attack;
   const o = e.order?.kind;
   const m = v.model;
   const bones = (m.userData.tailBones ??= ['tail0', 'tail1', 'tail2'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
   if (!a || e.cooldown <= 0 || (o !== 'attack' && o !== 'attackMove')) return;
-  const left = (e.cooldown / TICK_RATE) * 1000;
-  const since = ((ticks(a.cooldown) - e.cooldown) / TICK_RATE) * 1000;
-  bones.forEach((b, i) => {
-    const lag = i * 25; // the tip after the root
-    const l = left + lag;
-    let w = 0;
-    if (since < 380 - lag && since >= 0) w = -0.45 * (1 - MathUtils.smoothstep(since, 0, 380 - lag)); // carried past
-    else if (l < WHIP_MS) w = 1 - 1.45 * (1 - l / WHIP_MS) ** 3; // the whip, faster and faster
-    else if (l < WHIP_MS + COCK_MS) w = MathUtils.smoothstep(WHIP_MS + COCK_MS - l, 0, COCK_MS); // cocked
-    swingBone(m, b, UP, WHIP_SIDE * (0.3 + 0.12 * i) * w);
-  });
+  const left = Math.max(0, ((e.cooldown - tickAlpha) / TICK_RATE) * 1000);
+  const since = ((ticks(a.cooldown) - e.cooldown + tickAlpha) / TICK_RATE) * 1000;
+  const hitTurn = Math.PI - WHIP_HIT;
+  let turn = 0;
+  let bend = 0;
+  if (since >= 0 && since < UNWIND_MS) {
+    // carried on past the foe, then turned back to face it, the tail let back straight
+    const u = since / UNWIND_MS;
+    turn = u < 0.2 ? hitTurn + 0.25 * Math.sin((u / 0.2) * (Math.PI / 2)) : (hitTurn + 0.25) * (1 - MathUtils.smootherstep(u, 0.2, 1));
+    bend = (WHIP_HIT + 0.35 * Math.sin(Math.min(1, u * 3) * (Math.PI / 2))) * (1 - MathUtils.smoothstep(u, 0.3, 1));
+  } else if (left < WHIP_MS) {
+    // the whip: body and tail speeding up together into the foe
+    const u = 1 - left / WHIP_MS;
+    turn = WHIP_COCK + (hitTurn - WHIP_COCK) * u * u;
+    bend = -0.5 + (WHIP_HIT + 0.5) * u * u * u;
+  } else if (left < WHIP_MS + COCK_MS) {
+    // cocked: the body turning its back on the foe, the tail trailing
+    const u = MathUtils.smootherstep(WHIP_MS + COCK_MS - left, 0, COCK_MS);
+    turn = WHIP_COCK * u;
+    bend = -0.5 * u;
+  }
+  m.rotation.y += WHIP_SIDE * turn;
+  // the bend shared down the tail, the tip taking most
+  bones.forEach((b, i) => swingBone(m, b, UP, WHIP_SIDE * bend * [0.25, 0.35, 0.4][i]));
 }
-/** Which way the tail is cocked (about the vertical, model frame): against the clip's sweep. */
+/** Which way the Ankylosaure turns to swing its club. */
 const WHIP_SIDE = 1;
+/** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
+let tickAlpha = 0;
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
  * avec l'étincelle »): the Serf and the Cadavre réanimé, who wears its look. */
