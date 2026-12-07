@@ -6,7 +6,7 @@
    Every rule starts `:root body.z.z` so it wins over style.css's older Z look whatever order the sheets load in. The
    layout stays the game's: the classic console (its command card at the bottom right, as every side's: the user's
    choice after testing 0.9.204), or the experimental gameplay's, which places its own.
-   Glitch hook: a « bad connection » effect can come later through `body.z-glitch` and `--z-glitch-animation` (below). */
+   A poor transmission (the Déphasage I21's glitches, the user 07/12) plays over it: the end of this sheet, hud-z-glitch.ts. */
 
 :root body.z.z {
   --g: #4dff7e;
@@ -48,9 +48,6 @@
 }
 :root body.z.z .console .slot::after { inset: 0; border-radius: 0; background: var(--zscan); mix-blend-mode: multiply; animation: none; z-index: 5; }
 :root body.z.z .console { background: none; }
-
-/* A « bad connection » glitch, studied apart: switched on by a class on the body, its movement given by the variable. */
-:root body.z.z.z-glitch .console > .slot, :root body.z.z.z-glitch .hud-bar, :root body.z.z.z-glitch .tools { animation: var(--z-glitch-animation, none); }
 
 /* ---------------------------------------------------------------- the top: buttons and resources, plain */
 /* Sober since 2026-12-01 (the user found the pointed, gridded frames too heavy): a dark see-through fill, a thin rule. */
@@ -170,3 +167,19 @@
   :root body.z.z .hud-panel .zmod b { font-size: 12px; }
   :root body.z.z .hud-panel .zmod .ico-weapon { width: 14px; height: 14px; padding: 2px; }
 }
+
+/* ---------------------------------------------------------------- a poor transmission */
+/* The Déphasage I21's holograms, on the console (the user 07/12; hud-z-glitch.ts plays the bugs): each screen with a
+   faint copy of itself a little aside; during a bug (body.z-bug, a blink every 0.5 to 1.9 s) the screens jump, split in
+   colour and flicker, and torn bands of phosphor (.z-band) slide across them. */
+:root body.z.z .console > .slot, :root body.z.z .hud-bar, :root body.z.z .tools { filter: drop-shadow(5px 2px 0 rgba(143, 240, 255, 0.22)); }
+:root body.z.z.z-bug .console > .slot, :root body.z.z.z-bug .hud-bar, :root body.z.z.z-bug .tools {
+  transform: translate(var(--zgx, 0), var(--zgy, 0)); opacity: var(--zga, 1);
+  filter: hue-rotate(var(--zgh, 0deg)) drop-shadow(6px 0 0 rgba(255, 122, 216, 0.7)) drop-shadow(-6px 1px 0 rgba(106, 92, 255, 0.7));
+}
+.z-band {
+  position: fixed; z-index: 50; pointer-events: none; transform: translateX(var(--zbx, 0)); mix-blend-mode: screen;
+  background: linear-gradient(90deg, transparent, rgba(77, 255, 126, 0.5) 12%, rgba(185, 247, 201, 0.75) 50%, rgba(77, 255, 126, 0.5) 88%, transparent);
+  box-shadow: 0 0 6px rgba(77, 255, 126, 0.6);
+}
+@media (prefers-reduced-motion: reduce) { .z-band { display: none; } }

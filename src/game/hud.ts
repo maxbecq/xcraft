@@ -10,7 +10,8 @@ import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
 import { materialisationReady, showEnd, showEvents } from './hud-toasts';
-import { updatePanel } from './hud-panel';
+import { updatePanel, zConsole } from './hud-panel';
+import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
 import { makePinUi, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, slideAlt, updateAlt } from './hud-alt';
@@ -591,6 +592,7 @@ export class Hud {
       this.groupsAt = this.input.groupSet.time;
       updateGroups(this);
     }
+    zGlitch(zConsole(this) && !this.spectator);
     if (this.alt) slideAlt(this);
     updateCard(this);
     if (this.alt) updateAlt(this);
