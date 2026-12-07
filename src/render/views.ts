@@ -338,11 +338,13 @@ function cloakOf(m: Material, edge: CloakEdge = ''): Material {
   gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.95);`
             : edge === 'prism'
               ? `#include <dithering_fragment>
-  // light bent round it: the outline split from violet to cyan along the screen, a faint violet in the body
-  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+  // light bent round it: a broad outline split from violet to cyan along the screen, the body tinted violet and
+  // crossed by faint slanted bands of refraction (more marked, the user 07/12)
+  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 1.35);
   vec3 camoPrism = mix(vec3(0.72, 0.35, 1.0), vec3(0.35, 0.95, 1.0), 0.5 + 0.5 * sin(gl_FragCoord.x * 0.045 + gl_FragCoord.y * 0.03));
-  gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(0.6, 0.45, 1.0), 0.3), camoPrism, camoEdge);
-  gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.9);`
+  float camoBand = smoothstep(0.35, 0.5, abs(fract((gl_FragCoord.x + gl_FragCoord.y * 0.6) / 14.0) - 0.5));
+  gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, mix(vec3(0.42, 0.18, 0.95), camoPrism, camoBand), 0.72), camoPrism * 1.6, camoEdge);
+  gl_FragColor.a = max(gl_FragColor.a * 1.5 + camoBand * 0.12, camoEdge);`
               : edge === 'lcd'
               ? `#include <dithering_fragment>
   // its outline in the Z phosphor, the body crossed by the screen's scan lines, as on their LCD consoles
