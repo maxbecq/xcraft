@@ -68,13 +68,14 @@ void main() {
 ${NOISE}
 void main() {
   float y = vP.y;
-  // the smoke the sheet cuts: drifting slowly round and up, curled twice over into whirls and filaments
+  // the smoke the sheet cuts: drifting slowly round and up, curled twice over into whirls and filaments by two fields
+  // that change on their own as time goes, so the whirls are born, curl, stretch and come undone, not a still texture sliding
   float a = -uT * 0.12;
   float c = cos(a), s = sin(a);
   vec3 q = vec3((c * vP.x - s * vP.z) * 5.0, y * ${(aspect * 2.5).toFixed(2)} - uT * 0.22, (s * vP.x + c * vP.z) * 5.0) + ${seed.toFixed(2)};
-  vec3 w = vec3(dfN(q * 0.7 + vec3(0.0, 0.0, uT * 0.05)), dfN(q * 0.7 + vec3(5.2, 1.3, -uT * 0.05)), dfN(q * 0.7 + vec3(9.1, 4.7, 2.0))) - 0.5;
+  vec3 w = vec3(dfN(q * 0.7 + vec3(uT * 0.21, 0.0, uT * 0.17)), dfN(q * 0.7 + vec3(5.2, 1.3 + uT * 0.19, -uT * 0.23)), dfN(q * 0.7 + vec3(9.1 - uT * 0.18, 4.7, 2.0 + uT * 0.2))) - 0.5;
   q += w * 2.2;
-  vec3 v = vec3(dfN(q * 1.4 + 3.3), dfN(q * 1.4 + 7.7), dfN(q * 1.4 + 1.9)) - 0.5;
+  vec3 v = vec3(dfN(q * 1.4 + vec3(3.3, uT * 0.31, 0.0)), dfN(q * 1.4 + vec3(7.7, 0.0, -uT * 0.27)), dfN(q * 1.4 + vec3(-uT * 0.29, 1.9, 0.0))) - 0.5;
   q += v * 1.4;
   float n = 0.55 * dfN(q) + 0.3 * dfN(q * 2.3 + 4.1) + 0.15 * dfN(q * 4.7 + 8.3);
   // the smoke thins out as it rises: fewer and fewer filaments, gone at the tower's top
