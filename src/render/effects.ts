@@ -890,6 +890,18 @@ export class Effects {
         });
         return true;
       }
+      case 'peauderoc': {
+        // Peau de roc: a pouch of stone powder thrown at the ally; it bursts on him in a grey dust that wraps him, chips
+        // of stone flying, and the scales are on him as it clears (Effects.lasting).
+        const t = struck((e) => e.skin > 0);
+        const to = t ? chest(t) : p.clone().setY(p.y + 0.6);
+        const r = t ? t.radius / FP : 0.4;
+        this.flask(handOf(this.casterOf(world, 'soigneur', c.x, c.y)), to, 0x9a968c, () => {
+          this.vapour(to.clone().setY(to.y - 0.3), 0xa8a49a, 18, r + 0.7, 1.1, 0.8, 0.5, 0.65);
+          this.grains(to, 0x8a867c, 18, 1.3, 1.6, 0.08, 0.45, 1.2);
+        });
+        return true;
+      }
       case 'filet': {
         // Attraper une proie: the Belluaire's net of rope, thrown spinning from his hand, opening as it flies, falling
         // over its prey and draped on it while it holds it (render/humanfx.ts Nets; Effects.lasting keeps it).
