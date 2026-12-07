@@ -393,10 +393,8 @@ export const SPOOL_S = 1;
 const CLIMB_S = 2;
 /** Its descent to the ground when it lands (s); it then settles a moment. Its paving spreads after it (paving.ts). */
 export const LAND_S = 1.8;
-/** How far the Ankylosaure turns from its foe to swing its tail club onto it (radians): the bearing of its club, behind
- * it and 0.55 rad to its right, at the clip's impact (0.4), measured in the clip; so the club crosses the foe as the hit
- * lands (the user 07/12: « L'animation de coup doit être synchrone avec l'arrivée de la boule sur l'unité visée »). */
-const CLUB_TURN = Math.PI - 0.55;
+/** How far the Ankylosaure turns from its foe to swing its tail club onto it (radians). */
+const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, crosses the foe
 /**
  * The saurians' and the Sphinx's strides (ground covered by one loop of their walk clip, two steps). The Sphinx's clip
  * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
@@ -1801,10 +1799,13 @@ export class EntityRenderer {
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
       if (v.aimAt !== undefined) v.target = v.aimAt;
-      // The Ankylosaure strikes with its tail club: turned to bring the club round on its foe, and kept so from blow to
-      // blow, so each starts and ends in the same pose (the user 07/12, of a body turned back to its foe after each
-      // blow: « pourquoi la position de départ n'est-elle plus la même? »). It faces its foe again once done fighting.
-      if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0) v.target = v.aimAt + CLUB_TURN;
+      // The Ankylosaure strikes with its tail club: a quarter turn to bring the club round on its foe before each
+      // blow, and back to face it after. The game's own turn, kept as it was (the user 07/12: its gesture kept, only its
+      // tail's pace changed).
+      if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0) {
+        const p = 1 - e.cooldown / ticks((e.def as UnitDef).attack?.cooldown ?? 1); // 0 at the blow, up to 1 before the next
+        if (p > 0.5 || p < 0.15) v.target = v.aimAt + CLUB_TURN;
+      }
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
       else if (v.aimAt === undefined && (e.x !== e.px || e.y !== e.py)) v.target = Math.atan2(e.x - e.px, e.y - e.py);
@@ -1819,9 +1820,7 @@ export class EntityRenderer {
       else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
-      // The Ankylosaure holds its turn round its blow, once it is about facing that way.
-      if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0 && off < 0.35) v.heading = v.target;
-      else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
+      if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
