@@ -1,6 +1,5 @@
 import type { WebGLRenderer } from 'three';
 
-const KEY = 'xcraft.perfrec';
 /** A frame this far from the one before is a spike worth its context (ms). */
 const SPIKE = 50;
 /** Spikes kept with their details: the first ones, then only the worst. */
@@ -115,27 +114,14 @@ export class PerfRecorder {
   constructor(
     private readonly renderer: WebGLRenderer,
     private readonly about: Record<string, unknown>,
+    /** The debug mode is on (perf.ts): its one box records the measures too. */
+    debug = false,
   ) {
-    let stored = false;
-    try {
-      stored = localStorage.getItem(KEY) === '1';
-    } catch {
-      // private browsing: only ?perf=rec turns it on
-    }
-    if (new URLSearchParams(location.search).get('perf') === 'rec' || stored) this.start();
+    if (new URLSearchParams(location.search).get('perf') === 'rec' || debug) this.start();
   }
 
-  /** The Options box. */
-  field(): string {
-    return `<label><input type="checkbox" data-k="perfrec"${this.on ? ' checked' : ''}> Enregistrer les performances de chaque partie (un fichier à envoyer à la fin ; réglage gardé pour les suivantes)</label>`;
-  }
-
+  /** With the debug mode's box (kept for this browser by it, perf.ts). Turned on mid-game, it measures from then. */
   toggle(on: boolean): void {
-    try {
-      localStorage.setItem(KEY, on ? '1' : '0');
-    } catch {
-      // private browsing: for this page only
-    }
     if (on && !this.on) this.start();
     this.on = on;
   }
@@ -328,7 +314,7 @@ export class PerfRecorder {
       ...this.about,
       ...extra,
       device: device(this.renderer),
-      seconds: Math.round(((this.closedAt ?? performance.now()) - this.t0) / 1000),
+      seconds: Math.max(0, Math.round(((this.closedAt ?? performance.now()) - this.t0) / 1000)), // 0: turned on once the game was over
       frames: this.frames,
       /** Simulation steps timed (the `sim` step's total over them is its cost per tick). */
       simTicks: this.ticks,

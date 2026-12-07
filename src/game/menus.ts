@@ -26,7 +26,6 @@ let myFaction: Faction, foeFaction: Faction, MAP: MapFile, perf: PerfHud, DETECT
 let controlFields: (inMatch: boolean) => string;
 let controlChange: (field: HTMLInputElement | HTMLSelectElement) => boolean;
 /** The measures' setting (« Enregistrer les performances »), kept for this browser like the other options. */
-let recField: () => string;
 export function initMenus(page: {
   myFaction: Faction;
   foeFaction: Faction;
@@ -35,9 +34,8 @@ export function initMenus(page: {
   DETECTED: Quality;
   controlFields: typeof controlFields;
   controlChange: typeof controlChange;
-  recField: typeof recField;
 }): void {
-  ({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField } = page);
+  ({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange } = page);
 }
 
 /** A match to set up: each side's faction and who plays it, the planet, and the speed when only AIs play. */
@@ -163,7 +161,7 @@ function showOptions(menu: HTMLElement): void {
       ${document.fullscreenEnabled ? `<label><input type="checkbox" data-k="fullscreen"${wantsFullscreen() ? ' checked' : ''}> Jouer en plein écran</label>` : ''}
     </fieldset>
     ${controlFields(false)}
-    ${perf.field(recField())}
+    ${perf.field()}
     ${storageField()}
     <p class="stats-note" style="margin:0;font:12px var(--ui);letter-spacing:0;text-transform:none;opacity:.55">Statistiques anonymes de fréquentation (GoatCounter, sans cookie)</p></div>
     <div class="row setup-bar"><button data-m="back">Retour</button></div>`;
