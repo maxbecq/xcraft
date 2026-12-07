@@ -473,7 +473,7 @@ void main() {
   // smoke drifting up and sideways, curled by a second, slower noise
   vec2 warp = vec2(fbm(p * 0.8 + vec2(time * 0.05, -time * 0.08)), fbm(p * 0.8 + vec2(5.2, 1.3) - time * 0.06));
   float d = fbm(p * 1.3 + warp * 1.8 + vec2(time * 0.04, -time * 0.12));
-  d = smoothstep(0.42, 0.78, d);
+  d = smoothstep(0.38, 0.75, d);
   float fade = pow(1.0 - vUv.y, 1.6);
   float base = smoothstep(0.035, 0.0, vUv.y);
   float a = (d * 0.75 * fade + base * 0.9) * on;

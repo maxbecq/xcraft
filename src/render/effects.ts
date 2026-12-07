@@ -552,7 +552,7 @@ export class Effects {
     this.flux = new Flux(scene);
     this.holos = new Holos(scene);
     this.burrowMarks = new Burrows(fx);
-    this.smokeWalls = new SmokeWalls(fx);
+    this.smokeWalls = new SmokeWalls(scene);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
