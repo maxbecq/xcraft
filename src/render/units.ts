@@ -2671,6 +2671,7 @@ export class EntityRenderer {
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
       if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
+      if (e.type === 'ankylosaure' && !moving) ankyWhip(v, e);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -4597,6 +4598,33 @@ function orbCharge(v: View, e: Entity): void {
   }
   P.needsUpdate = true;
 }
+
+/** The Ankylosaure's tail whipped through its blow (the user 07/12: « La vitesse de la queue doit s'accélérer jusqu'à
+ * l'impact sous l'effet de l'élan »): over its clip, the tail cocked to one side as the hit nears, then swung across
+ * with a speed that keeps growing (a cube of the time) until it meets the foe, the tip a little after the root; after,
+ * carried on past and let back. */
+const WHIP_MS = 300;
+const COCK_MS = 450;
+function ankyWhip(v: View, e: Entity): void {
+  const a = (e.def as UnitDef).attack;
+  const o = e.order?.kind;
+  const m = v.model;
+  const bones = (m.userData.tailBones ??= ['tail0', 'tail1', 'tail2'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
+  if (!a || e.cooldown <= 0 || (o !== 'attack' && o !== 'attackMove')) return;
+  const left = (e.cooldown / TICK_RATE) * 1000;
+  const since = ((ticks(a.cooldown) - e.cooldown) / TICK_RATE) * 1000;
+  bones.forEach((b, i) => {
+    const lag = i * 25; // the tip after the root
+    const l = left + lag;
+    let w = 0;
+    if (since < 380 - lag && since >= 0) w = -0.45 * (1 - MathUtils.smoothstep(since, 0, 380 - lag)); // carried past
+    else if (l < WHIP_MS) w = 1 - 1.45 * (1 - l / WHIP_MS) ** 3; // the whip, faster and faster
+    else if (l < WHIP_MS + COCK_MS) w = MathUtils.smoothstep(WHIP_MS + COCK_MS - l, 0, COCK_MS); // cocked
+    swingBone(m, b, UP, WHIP_SIDE * (0.3 + 0.12 * i) * w);
+  });
+}
+/** Which way the tail is cocked (about the vertical, model frame): against the clip's sweep. */
+const WHIP_SIDE = 1;
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
  * avec l'étincelle »): the Serf and the Cadavre réanimé, who wears its look. */
