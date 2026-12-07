@@ -618,7 +618,7 @@ export class Effects {
       if (!seen(c.x, c.y)) continue;
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
       // Both mines send the same blast: the Bourdon's alchemical one is the mine that died there this very tick.
-      if (this.humanCast(world, c)) continue;
+      if (this.humanCast(world, c) || this.zCast(world, c)) continue;
       const alch = c.kind === 'minechimique' && world.deaths.some((d) => d.type === 'minealchimique' && d.x === c.x && d.y === c.y);
       this.ability(c.kind, this.at(c.x, c.y, 0.1), alch);
     }
@@ -1058,6 +1058,68 @@ export class Effects {
         });
         return true;
       }
+    }
+    return false;
+  }
+
+  // ---- The Z's spells (the user 07/12, as for the Humans'). Theirs is the machine: pods fired, arcs of current, sparks
+  // of the weld, filings of iron; green light where a machine gives light, and matter for the rest. ----
+
+  /** A pod fired from → to on a low arc, a thin green wake behind it; `then` as it lands. */
+  private pod(from: Vector3, to: Vector3, then: () => void): void {
+    const g = 10;
+    const T = 0.25 + from.distanceTo(to) * 0.05;
+    const vel = to.clone().sub(from).divideScalar(T);
+    vel.y += 0.5 * g * T;
+    this.chips.spawn(from, vel, T / 0.78, 0.17, 0x56635a, g, 0.8, to.y - 0.3);
+    this.streaks.spawn(0x8cff5a, from, to, T, 0.12, 0.9, 0.05, 0.7, 0.125 * g * T * T);
+    this.later.push({ t: T, fn: then });
+  }
+
+  /** An arc of current from a to b: a broken line of light, gone in a blink. */
+  private arc(a: Vector3, b: Vector3, color: number, width = 0.06): void {
+    const n = Math.max(3, Math.round(a.distanceTo(b) / 0.5));
+    let at = a;
+    for (let i = 1; i <= n; i++) {
+      const next = i === n ? b : a.clone().lerp(b, i / n).add(rnd(0.22));
+      this.streaks.spawn(color, at, next, 0, 0.14 + Math.random() * 0.08, 0, width, 1);
+      at = next;
+    }
+  }
+
+  /** A circle of light on the ground, drawn once and fading. */
+  private circle(p: Vector3, R: number, color: number, life: number, alpha = 0.7): void {
+    const n = Math.max(16, Math.round(R * 8));
+    const on = (i: number) => p.clone().add(new Vector3(Math.cos((i / n) * 6.2832) * R, 0, Math.sin((i / n) * 6.2832) * R));
+    for (let i = 0; i < n; i++) this.streaks.spawn(color, on(i), on(i + 1), 0, life, 0, 0.06, alpha);
+  }
+
+  /** Sparks of a weld or a short: small, bright, falling. */
+  private weld(p: Vector3, color: number, n: number, out = 1.8): void {
+    for (let i = 0; i < n; i++) this.spawn(this.tex.glow, i % 3 ? color : 0xffffff, p.clone().add(rnd(0.1)), rnd(out).setY(0.8 + Math.random() * 1.6), 0.3 + Math.random() * 0.25, 0.09, 0.02, 1, 9, true);
+  }
+
+  /** The Z's spells, each cast its own way; false: not one of them (Effects.ability draws it). */
+  private zCast(world: World, c: { kind: string; x: number; y: number }): boolean {
+    const p = this.at(c.x, c.y, 0.1);
+    const near = (ok: (e: Entity) => boolean, reach = 14) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e) && Math.hypot(e.x - c.x, e.y - c.y) <= reach * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+    const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.8) : p.clone().setY(p.y + 1.2));
+    const dust = (at: Vector3, n = 10, R = 1) => (this.vapour(at, 0xb8a078, n, R, 0.8, 0.5, 0.05, 0.5), this.grains(at, 0x7a6a50, n, R * 1.3, 1.8, 0.07, 0.5, 1));
+    switch (c.kind) {
+      case 'balisez': {
+        // Balise de révélation: the Espion fires a beacon pod into the ground; it lands in a little dust and its
+        // first sweep runs out to the edge of what it reveals (its radar while it lasts: Effects.zSpells).
+        const R = BALANCE.abilities.balisez.radius ?? 4;
+        this.pod(head(near((e) => e.type === 'zespion')), p, () => {
+          dust(p, 8, 0.8);
+          this.weld(p.clone().setY(p.y + 0.15), 0x8cff5a, 8, 1.2);
+          for (let k = 1; k <= 3; k++) this.later.push({ t: k * 0.12, fn: () => this.circle(p, (R * k) / 3, 0x8cff5a, 0.3, 0.5) });
+        });
+        return true;
+      }
+      case 'kitdetection':
+      case 'kitinvisibilite':
+      case 'kitreparateur':
     }
     return false;
   }
