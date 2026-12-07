@@ -110,6 +110,23 @@ describe('équilibreur 06/12, Z (réponses aux questions 18 à 22)', () => {
     expect(wall.hp).toBeLessThan(hp);
     expect(flyer.hp).toBe(fly);
   });
+
+  it('on a Tourelle or an Assimilateur it spares its side\'s buildings, on a socle it does not (06/12, 19 h 52)', () => {
+    const w = createMatch(['z', 'humains']);
+    const foe = w.spawn('legionnaire', 1, 30 * FP, 60 * FP);
+    const own = w.spawn('plateforme', 0, 25 * FP, 60 * FP);
+    const theirs = w.spawn('caserne', 1, 27 * FP, 60 * FP);
+    for (const [type, x] of [['tourelle', 20], ['assimilateur', 20], ['quadripode', 22]] as const) {
+      const shooter = Object.assign(w.spawn(type, 0, x * FP, 60 * FP), { kit: 'jetsonique' });
+      const [o, t] = [own.hp, theirs.hp];
+      w.hit(shooter, foe, w.weapon(shooter)!);
+      expect(theirs.hp).toBeLessThan(t);
+      if (type === 'quadripode') expect(own.hp).toBeLessThan(o);
+      else expect(own.hp).toBe(o);
+      shooter.hp = 0;
+      w.entities.delete(shooter.id);
+    }
+  });
 });
 
 describe('équilibreur 05/12, Réparateur', () => {
