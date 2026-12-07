@@ -3741,6 +3741,11 @@ export class EntityRenderer {
       body.traverse((o) => { o.castShadow = false; });
       root.add(contactShadow(0.75));
     }
+    if (e.type === 'behemoth') {
+      // Its halo lights the ground under it (the board C v2): left on the ground while the lens flies, not lifted with it.
+      const halo = body.getObjectByName('fx_halo');
+      if (halo) { root.updateMatrixWorld(true); root.attach(halo); halo.position.y = 0.03; }
+    }
     if (e.type === 'reservepsy' && !body.getObjectByName('fx_cuve')) { // the old model's rings and halo; Fable's has its own
       const reserve = reserveFx(body, e.id);
       root.add(reserve.group);

@@ -379,8 +379,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'grandconseil',
   // Isdaris buildings modelled in Blender by Fable from their chosen boards (tools/meshy/fable.mjs): see fableLights
   'trone', 'emetteur', 'deflecteur', 'reservepsy', 'pylonesanglant', 'orbecommandement',
-  // and two Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts)
-  'discobole', 'droneprotecteur',
+  // and Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts), the
+  // Béhémoth's lens of piste C v2 (the user, 07/12)
+  'discobole', 'droneprotecteur', 'behemoth',
   // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture); their red team
   // cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
   'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'pretresse', 'fantome',
@@ -1334,7 +1335,7 @@ function fableLights(scene: Object3D): void {
     } else if (m.name === 'reserve_verre' && !m.userData.dim) {
       m.userData.dim = true;
       m.emissiveIntensity = 0.45; // its pale blue-white light added to the vat's under the bloom
-    } else if (m.name === 'marbre' && !m.userData.dim) {
+    } else if ((m.name === 'marbre' || m.name === 'behemoth_marbre') && !m.userData.dim) {
       // Pure white marble flared in the bloom, past the other Isdaris buildings (the user's remark, 0.9.173).
       m.userData.dim = true;
       // Fable's marble A, toned down to 0.58, chosen by the user from the in-game board (0.9.183). One shared jpg: packed
@@ -1345,14 +1346,23 @@ function fableLights(scene: Object3D): void {
       // Matte as the Meshy buildings (0.8): at Blender's 0.42 the sun's glint on the terraces and stairs, swollen by the
       // bloom, whitened the Obélisque's whole foot (the user's captures, 0.9.174).
       m.roughness = 0.85;
+      // The Béhémoth's hull reads almost plain, as on its board (the user 07/12: « atténuer l'effet marbré »): its veins
+      // kept at a fifth of their contrast, faded into the marble's mean tone.
+      if (m.name === 'behemoth_marbre') {
+        m.customProgramCacheKey = () => 'behemoth_marbre';
+        m.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuse * 0.9, diffuseColor.rgb, 0.2);');
+        };
+      }
       rimLight(m, 0.22);
     } else if (m.name.endsWith('_lueur') && !m.userData.vein) {
       m.userData.vein = true;
       m.emissiveIntensity = Math.min(m.emissiveIntensity, 1.1); // the Portail's was 4: it whitened the lintel
       veinGlow(m);
-    } else if (m.name === 'orbe_halo') {
-      // The Orbe's pool of light on the ground under it: laid a little higher, so the relief does not swallow it.
-      o.material = orbGround ??= groundGlow();
+    } else if (m.name === 'orbe_halo' || m.name === 'behemoth_sol') {
+      // The Orbe's pool of light on the ground under it (and the Béhémoth's, under its lens): laid a little higher, so the relief does not swallow it.
+      // The Béhémoth's is added light, so its own shadow under it does not put it out (vigie 07/12).
+      o.material = m.name === 'behemoth_sol' ? (behemothGround ??= Object.assign(groundGlow(), { blending: AdditiveBlending })) : (orbGround ??= groundGlow());
       o.position.y += 0.03 / (o.parent?.getWorldScale(new Vector3()).y ?? 1);
       o.userData.noPick = true;
       o.userData.noShadow = true;
@@ -1511,6 +1521,7 @@ function glowSquare(): ShaderMaterial {
 }
 
 let orbGround: ShaderMaterial | undefined;
+let behemothGround: ShaderMaterial | undefined;
 /** A cyan pool of light on the ground, laid over it (added, it vanished on pale ground): full in the middle, fading out. */
 function groundGlow(): ShaderMaterial {
   return new ShaderMaterial({
