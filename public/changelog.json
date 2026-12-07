@@ -1,5 +1,26 @@
 [
   {
+    "version": "0.9.248",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Sorts Z : Balise de révélation, Impulsion magnétique, Gel électronique, Vacarme, Nuage de nanites, Gravité alourdie, kits Détection, Invisibilité, Auto-réparateur et Patte ultramécanique.",
+          "Sorts Humains : Peau de roc, Napalm, Observation céleste, Régénérant, Réanimation, Festin, Camouflage.",
+          "Sorts Isdaris : Enfouissement, Choc mental, Silence des ions, Bouclier de plasma, Observatoire, Porte de déphasage, Ciblage, Manteau, Sphère de renvoi, Déphasage.",
+          "Béhémoth Isdaris : nouveau modèle 3D d'après sa planche « œil et rayon »."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Console Z : panneau mécanique anthracite, touches rétroéclairées, écrans renfoncés, rebords moulurés, glitch rouge discret sur la fiche."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.247",
     "date": "2026-12-07",
     "sections": [
