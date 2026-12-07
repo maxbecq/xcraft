@@ -153,6 +153,10 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 /** The Z's green, and its hot core. */
 const Z_GREEN = 0x8cff5a;
 const UP = new Vector3(0, 1, 0);
+/** Dieux fighters whose blow has its own matter where it lands (Effects.matterBlow). */
+const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
+/** Human blows at arm's length with their own matter where they land (Effects.matterBlow). */
+const HUMAN_BLOWS = new Set(['serf', 'cadavre', 'legionnaire', 'allosaure', 'ankylosaure']);
 const SHOT_COLORS: Record<string, number> = { humains: 0xffa040, isdaris: 0x5ae0ff, z: 0x8cff5a, dieux: 0xffe28a };
 /** The Lance-flammes' cooldown (seconds, a shot keeps its jet going that long), and the flame sprites it throws a second. */
 const FLAME_COOLDOWN = BALANCE.weapons.flammes.cooldown;
@@ -670,7 +674,7 @@ export class Effects {
       }
       // Isdaris shoot light; the Orbe throws plasma.
       const faction = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction;
-      this.audio.play(s.type === 'orbe' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
+      this.audio.play(s.type === 'orbe' || s.type === 'orbemob' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
       const shooter = s.id === undefined ? undefined : world.entities.get(s.id);
       if (shooter?.kit === 'flammes' && s.kind === 'ranged') {
         let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? FLY_HEIGHT : 0));
@@ -2611,6 +2615,7 @@ export class Effects {
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to)) return;
     if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, z.focusBlows)) return;
+    if (s.kind === 'melee' && s.type && HUMAN_BLOWS.has(s.type)) return this.matterBlow(s.type, from, to);
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
       this.spawn(this.tex.glow, 0xfff4d8, to.clone(), new Vector3(), 0.12, 0.25, 0.55, 1, 0, true);
@@ -2673,6 +2678,7 @@ export class Effects {
       case 'carreau': // a heavy bolt: a long thick streak, then dust where it strikes
         this.streaks.spawn(0xffd9a0, from, to, flight * 1.3, 0.05, 1.6, 0.17, 1);
         this.hits.push({ at: to, color: camp, left: flight * 1.3 });
+        this.later.push({ t: flight * 1.3, fn: () => this.matterBlow('carreau', from, to) });
         return true;
     }
     const lob = LOBS[ammo]!;
@@ -2703,6 +2709,17 @@ export class Effects {
     }
     if (kit === 'dechiqueteur' || s.kind === 'melee') {
       // A bite: a green flash; none for the Déchiqueteur, whose saw throws its sparks all the while it cuts (grind).
+      if (s.type === 'drone') {
+        // Proposal (07/12, « attaques manquantes »): the Drone's zap, a short green arc from its prod to the foe and
+        // a few square pixels of its screen crackling off where it touches, as a glitch.
+        this.bolt(muzzle, to, Z_GREEN, 0.07, 0.22, 0.12);
+        for (let i = 0; i < 10; i++) {
+          const p = to.clone().add(rnd(0.45));
+          const q = p.clone().add(Math.random() < 0.5 ? new Vector3(0.1, 0, 0) : new Vector3(0, 0.1, 0));
+          this.later.push({ t: Math.random() * 0.35, fn: () => this.streaks.spawn(i % 3 ? Z_GREEN : 0xe8ffe0, p, q, 0, 0.2, 0, 0.1, 1) });
+        }
+        return true;
+      }
       if (kit !== 'dechiqueteur') this.spawn(this.tex.glow, Z_GREEN, to.clone(), new Vector3(), 0.12, 0.3, 0.6, 0.9, 0, true);
       return true;
     }
@@ -2876,6 +2893,11 @@ export class Effects {
         for (let i = 0; i < 6; i++) this.spawn(this.tex.glow, 0xbfe8ff, to.clone().add(rnd(0.2)), rnd(0.8).setY(0.6), 0.6, 0.18, 0.05, 0.8, 0, true);
       } else if (type === 'jormungandr') {
         for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, 0x8aff4a, to.clone(), rnd(2.5).setY(1.5 + Math.random()), 0.5, 0.15, 0.04, 1, 9, true);
+      } else if (type === 'elembase' || type === 'elemterre') {
+        // Their own puff of mist, their dust and rock chips (shot, at arm's length): never reached past here before.
+        return false;
+      } else if (GOD_BLOWS.has(type)) {
+        this.matterBlow(type, from0, to);
       } else {
         this.spawn(this.tex.glow, 0xfff4d0, to.clone(), new Vector3(), 0.12, 0.3, 0.6, 1, 0, true);
         for (let i = 0; i < 10; i++) this.spawn(this.tex.glow, i % 2 ? GOLD : 0xffffff, to.clone(), rnd(3).setY(1 + Math.random() * 2), 0.3, 0.12, 0.02, 1, 9, true);
@@ -2999,6 +3021,30 @@ export class Effects {
       if (type === 'assassin') {
         // Two crossing slashes of white light.
         for (const k of [-1, 1]) this.streaks.spawn(0xe8f8ff, to.clone().add(new Vector3(-0.35, 0.35 * k, 0.2 * k)), to.clone().add(new Vector3(0.35, -0.35 * k, -0.2 * k)), 0.06, 0.12, 0.8, 0.07, 1);
+      } else if (type === 'moissonneur') {
+        // Proposal (07/12, « attaques manquantes »): the reaper's blade of light swept through the foe, a curved cut,
+        // and a few pale shards of glass thrown off it.
+        const dir = to.clone().sub(from).setY(0).normalize();
+        const side = new Vector3(-dir.z, 0, dir.x);
+        // Narrower (the user 07/12: « l'arc est trop large »): it spans the foe, not much past it.
+        const a0 = -Math.PI * 0.3;
+        let p = to.clone().addScaledVector(side, Math.sin(a0) * 0.45).addScaledVector(dir, Math.cos(a0) * 0.25 - 0.1).setY(to.y + 0.3 - Math.sin(a0) * 0.25);
+        for (let k = 1; k <= 9; k++) {
+          const a = (k / 9 - 0.5) * Math.PI * 0.6;
+          const q = to.clone().addScaledVector(side, Math.sin(a) * 0.45).addScaledVector(dir, Math.cos(a) * 0.25 - 0.1).setY(to.y + 0.3 - Math.sin(a) * 0.25);
+          this.streaks.spawn(CYAN, p, q, 0, 0.32, 0, 0.16, 0.5);
+          this.streaks.spawn(0xffffff, p, q, 0, 0.26, 0, 0.06, 1);
+          p = q;
+        }
+        for (let i = 0; i < 9; i++) this.spawn(this.tex.smoke, 0xcfe8f0, to.clone().add(rnd(0.1)), rnd(1.6).addScaledVector(dir, 1.2).setY(1.4 + Math.random()), 0.7, 0.09, 0.07, 1, 9, false);
+      } else if (type === 'creature') {
+        // Proposal: three claw marks of cyan light raked down across the foe.
+        const dir = to.clone().sub(from).setY(0).normalize();
+        const side = new Vector3(-dir.z, 0, dir.x);
+        for (const k of [-1, 0, 1]) {
+          const o = side.clone().multiplyScalar(k * 0.18);
+          this.later.push({ t: (k + 1) * 0.04, fn: () => this.streaks.spawn(k ? CYAN : 0xffffff, to.clone().add(o).setY(to.y + 0.6), to.clone().add(o).addScaledVector(side, 0.25).setY(to.y - 0.3), 0, 0.3, 0, 0.07, 1) });
+        }
       } else {
         // A bite: a burst of cyan sparks.
         for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? CYAN : 0xffffff, to.clone(), rnd(2.5).setY(1 + Math.random() * 1.5), 0.3, 0.11, 0.02, 1, 9, true);
@@ -3043,9 +3089,10 @@ export class Effects {
         this.ring(to.clone(), CYAN, 1, 0.5);
         return true;
       case 'orbe':
+      case 'orbemob': // the Orbe on the move fires as the tower does (proposal, 07/12)
       case 'recepteurarme': // a bolt of plasma from the tower's top
-        this.streaks.spawn(type === 'orbe' ? 0xd89cff : CYAN, muzzle, to, flight, 0.06, 1.3, 0.18, 1);
-        this.hits.push({ at: to, color: type === 'orbe' ? 0xd89cff : CYAN, left: flight });
+        this.streaks.spawn(type === 'orbe' || type === 'orbemob' ? 0xd89cff : CYAN, muzzle, to, flight, 0.06, 1.3, 0.18, 1);
+        this.hits.push({ at: to, color: type === 'orbe' || type === 'orbemob' ? 0xd89cff : CYAN, left: flight });
         return true;
     }
     return false;
@@ -3120,6 +3167,142 @@ export class Effects {
    * Thor's hammer striking (the user, 03/12): a bolt from the sky onto the foe (two under his Courroux), gold sparks.
    * The ground's part comes as the hammer's head meets it (thorImpact).
    */
+  /**
+   * Proposal stage (07/12, « attaques manquantes »): a blow that had only the generic flash and sparks (a Dieux
+   * fighter's gold ones, a Human's white ones), or a round landing with nothing of its own, each in its own matter: real grains thrown and falling (smoke sprites, not additive), sparks as
+   * short streaks dropping under their weight, dust low along the ground. `from`: the striker, `to`: where it lands.
+   */
+  private matterBlow(type: string, from: Vector3, to: Vector3): void {
+    const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.05);
+    const dir = to.clone().sub(from).setY(0);
+    if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
+    dir.normalize();
+    const side = new Vector3(-dir.z, 0, dir.x);
+    // Dust kicked out low round the foot of the blow, `n` puffs of `color`, `out` how far they run.
+    const dust = (color: number, n: number, out: number, size = 0.3) => {
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const v = new Vector3(Math.cos(a), 0, Math.sin(a)).addScaledVector(dir, 0.6).multiplyScalar(out * (0.6 + Math.random() * 0.6));
+        this.spawn(this.tex.smoke, color, ground.clone().add(rnd(0.15).setY(0.05)), v.setY(0.25 + Math.random() * 0.4), 0.8 + Math.random() * 0.4, size, size * 3, 0.55, 0, false);
+      }
+    };
+    // Grains of matter thrown up and falling back.
+    const grains = (color: number, n: number, up: number, size = 0.07, gravity = 9) => {
+      for (let i = 0; i < n; i++) this.spawn(this.tex.smoke, color, to.clone().add(rnd(0.12)), rnd(1.6).addScaledVector(dir, 1.2).setY(up * (0.6 + Math.random() * 0.6)), 0.6 + Math.random() * 0.3, size, size * 0.8, 1, gravity, false);
+    };
+    // Sparks: short bright streaks flying out along `aim`, dropping as they go.
+    const sparks = (color: number, n: number, aim: Vector3, speed: number) => {
+      for (let i = 0; i < n; i++) {
+        const end = to.clone().add(aim.clone().multiplyScalar(speed * (0.5 + Math.random() * 0.7)).add(rnd(0.5 * speed)));
+        end.y = Math.max(end.y, ground.y + 0.05);
+        this.streaks.spawn(i % 3 ? color : 0xffffff, to.clone(), end, 0.18 + Math.random() * 0.14, 0.04, 0.22, 0.025, 1, 0.25 + Math.random() * 0.3);
+      }
+    };
+    switch (type) {
+      case 'odin':
+      case 'athena': {
+        // A spear's thrust: the gleam of its point running in along the line of the blow, sparks driven on past it.
+        const c = type === 'odin' ? 0xc8d4ff : 0xffcf7a;
+        this.streaks.spawn(c, to.clone().addScaledVector(dir, -1.1), to.clone().addScaledVector(dir, 0.35), 0.08, 0.1, 0.9, 0.06, 1);
+        this.streaks.spawn(0xffffff, to.clone().addScaledVector(dir, -0.7), to.clone().addScaledVector(dir, 0.3), 0.08, 0.08, 0.5, 0.025, 1);
+        sparks(c, 9, dir.clone().setY(0.35), 1.1);
+        dust(0xb89a70, 6, 1.2, 0.25);
+        return;
+      }
+      case 'osiris': {
+        // His flail brought down from above: sand burst up from where it falls, a few green-gold glints in it.
+        sparks(0x8affb0, 5, new Vector3(0, 1, 0), 0.9);
+        grains(0xd8c08a, 14, 2.6);
+        dust(0xc8a870, 10, 1.6);
+        return;
+      }
+      case 'esprit': {
+        // A spirit's touch: pale dust lifted in a short swirl, light grains drifting down.
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          const r = new Vector3(Math.cos(a), 0, Math.sin(a));
+          this.spawn(this.tex.smoke, 0xe8e2cc, ground.clone().addScaledVector(r, 0.25), r.clone().multiplyScalar(0.9).addScaledVector(new Vector3(-r.z, 0, r.x), 1.2).setY(0.5), 1, 0.25, 0.7, 0.7, 0, false);
+        }
+        grains(0xfff2c8, 12, 1.6, 0.07, 2);
+        return;
+      }
+      case 'immortel': {
+        // Bandaged fists: sand shaken out of the wrappings, a few shreds of linen flying and floating down.
+        dust(0xcdb88a, 8, 1.3);
+        for (let i = 0; i < 6; i++) this.spawn(this.tex.smoke, 0xe6dcc0, to.clone().add(rnd(0.15)), rnd(1.2).addScaledVector(dir, 1.5).setY(1.2 + Math.random()), 1.2, 0.12, 0.1, 1, 2.5, false);
+        return;
+      }
+      case 'nain': {
+        // Steel on the foe like on the anvil: a fan of forge sparks, orange, falling.
+        sparks(0xffa040, 16, dir.clone().setY(0.9), 1.4);
+        this.flash(to, 0xffb060, 0.6);
+        return;
+      }
+      case 'minotaure': {
+        // The double axe bites the ground through the foe: earth and clods thrown up, dust rolling out.
+        grains(0x5a4630, 18, 3.6, 0.12);
+        dust(0xb89a70, 16, 2.4, 0.42);
+        sparks(0xfff0c8, 4, dir.clone().setY(0.6), 1);
+        return;
+      }
+      case 'serf': {
+        // A tool's knock: a little dust, a few chips of grit, a spark off the iron.
+        dust(0xb89a70, 5, 1, 0.22);
+        grains(0x6a5a48, 6, 2.2, 0.06);
+        sparks(0xfff0d0, 3, dir.clone().setY(0.6), 0.7);
+        return;
+      }
+      case 'cadavre': {
+        // A dead fist: grave earth shaken off it, dark and heavy, falling at once.
+        dust(0x6a6050, 7, 1.1, 0.28);
+        grains(0x3a3428, 9, 1.8, 0.08);
+        return;
+      }
+      case 'legionnaire': {
+        // The saw biting: a fan of hot sparks thrown out to the side of the blade, and grit.
+        sparks(0xffb050, 14, side.clone().addScaledVector(dir, 0.4).setY(0.5), 1.3);
+        grains(0x8a8070, 5, 1.6, 0.05);
+        return;
+      }
+      case 'allosaure': {
+        // The jaws snapping shut on the foe: dust kicked up, clods torn off the ground.
+        dust(0xb89a70, 8, 1.6, 0.35);
+        grains(0x5a4630, 8, 2.6, 0.09);
+        return;
+      }
+      case 'ankylosaure': {
+        // The tail club on the ground: dust rolling out all round, clods thrown high. A burst of dust where the club
+        // meets the foe too, full-sized on the very frame of the contact (the user 07/12: the impact came too late).
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2;
+          const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+          this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.4), out.clone().multiplyScalar(2.4).setY(0.4), 0.9, 0.6, 1.2, 0.55, 0, false);
+        }
+        for (let i = 0; i < 7; i++) this.spawn(this.tex.smoke, 0xc8ab80, to.clone().add(rnd(0.2)), rnd(1.4).addScaledVector(dir, 1.6).setY(0.3), 0.5, 0.55, 1.0, 0.6, 0, false);
+        grains(0x5a4630, 12, 3.4, 0.11);
+        return;
+      }
+      case 'carreau': {
+        // The Plésiosaure's bolt striking: dust and grit thrown back off it.
+        dust(0xb89a70, 6, 1.2, 0.28);
+        grains(0x6a5a48, 6, 2.2, 0.06);
+        return;
+      }
+      case 'seth': {
+        // The fork's cut: a curved slash of dark red light across the foe, sand thrown off it.
+        let p = to.clone().addScaledVector(side, -0.55).setY(to.y + 0.35);
+        for (let k = 1; k <= 6; k++) {
+          const u = k / 6, a = (u - 0.5) * Math.PI * 0.9;
+          const q = to.clone().addScaledVector(side, Math.sin(a) * 0.6).addScaledVector(dir, Math.cos(a) * 0.25 - 0.1).setY(to.y + 0.35 - u * 0.6);
+          this.streaks.spawn(k % 2 ? 0xff5a3a : 0xa01a10, p, q, 0, 0.16, 0, 0.07, 1);
+          p = q;
+        }
+        grains(0xd8b880, 8, 1.8);
+        return;
+      }
+    }
+  }
+
   private slam(to: Vector3, bolts: number): void {
     for (let k = 0; k < bolts; k++) this.bolt(to.clone().add(rnd(0.3)).setY(to.y + 5), to, 0xfff0a0, 0.14, 0.25, 0.35);
     this.flash(to, GOLD, 2);
