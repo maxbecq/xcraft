@@ -4515,11 +4515,13 @@ function swingPart(m: Object3D, key: string, th: number, weight: (x: number, y: 
 
 /** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
  * moment de l'arc »): its two thin arms, hanging clear of its body on either side (measured on moissonneur-meshy.glb),
- * swung up and forward about their shoulders through the wind-up, held up through the hit, then let down. */
+ * swung forward about their shoulders to point level at the foe as the hit lands, then let down. */
 function reaperArms(v: View, e: Entity): void {
   const k = blowPhase(e, 450);
-  const raise = MathUtils.smoothstep(Math.max(-k, k), 0, 1);
-  swingPart(v.model, 'arms', -2.3 * raise, (x, y) => MathUtils.smoothstep(Math.abs(x), 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08), 0, 0);
+  // brought up level at the foe as the spark flies, not raised overhead (the user 07/12: « il doit juste les placer à
+  // l'horizontal vers sa cible au moment de l'étincelle, pas les lever verticalement »)
+  const raise = MathUtils.smoothstep(k < 0 ? -k * -k : k, 0, 1);
+  swingPart(v.model, 'arms', -1.45 * raise, (x, y) => MathUtils.smoothstep(Math.abs(x), 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08), 0, 0);
 }
 
 /** The Drone's shovel arm in time with its zap (the user 07/12: « il faut voir la pelle s'abattre ou se lever quand le
