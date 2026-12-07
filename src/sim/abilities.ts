@@ -586,7 +586,12 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
   } else if (name === 'teleportgaia') {
     const b = [...this.entities.values()].filter((b) => b.owner === e.owner && b.def.kind === 'building' && b.buildLeft === 0).sort((a, c) => dist(a.x, a.y, x, y) - dist(c.x, c.y, x, y) || a.id - c.id)[0];
     if (!b) return false;
-    this.place(e, b.x, b.y + ((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2);
+    // On the building's side toward the map's middle (always below it before: a scene and its turn came out apart).
+    const [mx, my] = [(this.map.width * FP) / 2, (this.map.height * FP) / 2];
+    const s = b.y !== my ? (b.y < my ? 1 : -1) : b.x <= mx ? 1 : -1;
+    // A point right on a tile's edge moved half a tile toward the middle: its tile the turn of the other corner's.
+    const mid = (v: number, m: number) => (v % FP === 0 ? v + (v < m ? FP / 2 : -FP / 2) : v);
+    this.place(e, mid(b.x, mx), mid(b.y + s * (((b.def as BuildingDef).size * FP) / 2 + e.radius + FP / 2), my));
   } else if (name === 'teleport') {
     this.place(e, x, y);
   } else if (name === 'teleportgroupe') {

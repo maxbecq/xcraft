@@ -237,3 +237,75 @@ describe('Isdaris (équilibreur 05/12)', () => {
     expect(wave.has(bal.id)).toBe(false);
   });
 });
+
+describe('Dieux (équilibreur 05/12)', () => {
+  const homeOf = (w: World) => [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.dieux.hq)!;
+  /** Gaïa and an esprit at home and minerals in the bank: not a camp starved, whose every unit and god goes out. */
+  const alive = (w: World) => {
+    const h = homeOf(w);
+    w.spawn('gaia', 0, h.x - 4 * FP, h.y);
+    w.spawn('esprit', 0, h.x - 4 * FP, h.y + 2 * FP);
+    [w.players[0].minerals, w.players[0].energy] = [5000, 5000];
+  };
+  const rallyOf = (ai: AI, w: World) => (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(homeOf(w));
+
+  it('Walkyries hunt the enemy workers in threes', () => {
+    const { w, ai, at } = arena(['dieux', 'humains']);
+    const serf = at('serf', 1, 20, 0);
+    serf.held = ticks(60);
+    const v = [0, 1, 2].map((i) => at('walkyrie', 0, 0, i));
+    expect(new Set(attacks(orders(w, ai), serf.id))).toEqual(new Set(v.map((u) => u.id)));
+  });
+
+  it('new Élémentaires take the forms the army lacks: fire, earth, water (air only against flyers)', () => {
+    const { w, ai, at } = arena(['dieux', 'humains']);
+    for (let i = 0; i < 3; i++) at('elembase', 0, 0, i);
+    const forms = orders(w, ai, 1).flatMap((c) => (c.kind === 'ability' && c.name?.startsWith('forme') ? [c.name] : []));
+    expect(forms).toEqual(['formefeu', 'formeterre', 'formeeau']);
+  });
+
+  it('Seth goes with a wave, Thor stays home', () => {
+    const { w, ai } = arena(['dieux', 'humains']);
+    alive(w);
+    w.tick = ticks(15 * 60);
+    const r = rallyOf(ai, w);
+    const seth = w.spawn('seth', 0, r.x, r.y);
+    const thor = w.spawn('thor', 0, r.x + 2 * FP, r.y);
+    for (let i = 0; i < 16; i++) w.spawn('nain', 0, r.x + FP + (i % 2) * FP, r.y + ((i >> 1) - 4) * FP);
+    orders(w, ai, 1);
+    const wave = (ai as unknown as { wave: Set<number> }).wave;
+    expect(wave.has(seth.id)).toBe(true);
+    expect(wave.has(thor.id)).toBe(false);
+  });
+
+  it('Gaïa, hit far from home with no soldier by her, teleports home', () => {
+    const { w, ai, at } = arena(['dieux', 'humains']);
+    const g = at('gaia', 0, 0, 0);
+    g.lastHit = w.tick;
+    const home = homeOf(w);
+    const cmds = orders(w, ai, 0.5);
+    expect(cmds.some((c) => c.kind === 'ability' && c.name === 'teleportgaia' && c.x === home.x && c.y === home.y)).toBe(true);
+  });
+
+  it('a Jeune Drake at home turns into a Drake géant late on, with resources to spare', () => {
+    const { w, ai } = arena(['dieux', 'humains']);
+    w.tick = ticks(13 * 60);
+    alive(w);
+    const r = rallyOf(ai, w);
+    const d = w.spawn('drake', 0, r.x, r.y);
+    expect(orders(w, ai, 1).some((c) => c.kind === 'ability' && c.name === 'mutationdrake' && c.ids.includes(d.id))).toBe(true);
+  });
+
+  it('the Artefacterie serves the gods that fight before Thor', () => {
+    const { w, ai } = arena(['dieux', 'humains']);
+    [w.players[0].minerals, w.players[0].energy] = [5000, 5000];
+    const r = rallyOf(ai, w);
+    w.spawn('artefacterie', 0, r.x - 6 * FP, r.y);
+    const thor = w.spawn('thor', 0, r.x, r.y);
+    const seth = w.spawn('seth', 0, r.x + 3 * FP, r.y);
+    const art = orders(w, ai, 1).flatMap((c) => (c.kind === 'ability' && c.name?.startsWith('art') ? [c] : []))[0];
+    expect(art).toBeDefined();
+    expect(art.x).toBe(seth.x);
+    expect(art.x).not.toBe(thor.x);
+  });
+});

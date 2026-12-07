@@ -174,7 +174,16 @@ export const HUNTERS: Record<string, Hunt> = {
   // harass the workers and the lone soldiers, hit and run.
   discobole: { pack: 2, max: 2, prey: 'workers' },
   chimere: { pack: 2, max: Infinity, prey: 'any' },
+  // Dieux: the Walkyries in small groups after the workers and the lone living soldiers.
+  walkyrie: { pack: 3, max: Infinity, prey: 'living' },
 };
+/** Dieux of the first rank who fight with the waves all game long (équilibreur 05/12: Seth, Apollon); Thor stays home. */
+const WAVE_GODS = ['seth', 'apollon'];
+/** Dieux: Élémentaires wanted by form (équilibreur 05/12): fire against vehicles and buildings, earth the tank, water
+ * the support, air against flyers (only those seen). Feu weighs twice as much against an army of machines. */
+const ELEMENTS: [string, string, number][] = [['formefeu', 'elementaire', 2], ['formeterre', 'elemterre', 2], ['formeeau', 'elemeau', 1], ['formeair', 'elemair', 2]];
+/** Jeunes Drakes the AI turns into Drakes géants (flying over the front, their hit points a shield), at most. */
+const GIANTS = 2;
 /** Isdaris Balistes plasma join only a wave of this many soldiers at least (équilibreur 05/12: home, or with an army
  * strong enough to keep them). */
 const BALISTE_ESCORT = 12;
@@ -1675,6 +1684,11 @@ export class AI {
       }
       // The god's troop the army lacks most against its share (ai.army.dieux); a type without a share, never.
       const share = Object.fromEntries(this.armyList) as Record<string, number>;
+      // The Minotaure Roi takes the Nain's place at the front against an army of machines (équilibreur 05/12).
+      if (w.level(this.player, 'coupuissant') && share.nain && this.mechanicalShare() >= 0.5) {
+        share.minotaure = (share.minotaure ?? 0) + share.nain / 2;
+        share.nain /= 2;
+      }
       // A unit counted in the forms it turns into (an Élémentaire takes its fire form at once: never counted, Athéna
       // trained nothing else).
       const kinds = (t: string) => [t, ...(FORMS[t] ?? [])];
@@ -1734,10 +1748,13 @@ export class AI {
       }
       // With an Artefacterie and resources to spare: Force, Résistance, Force, Vitesse for each god in turn.
       // Given from the Artefacterie, one at a time (it rests between two).
+      // Équilibreur 05/12: the gods that fight first (Thor, who stays home, last), each for its mission: at the front
+      // (melee) armour then strength, at range strength then the pace of its blows.
       const arte = buildings.find((b) => b.type === 'artefacterie' && b.buildLeft === 0 && b.abilityCd === 0);
-      const g = arte && gods.find((e) => this.world.artefacts(e) < BALANCE.rules.upgrades.artefacts.max);
+      const role = (e: Entity) => ((e.def as UnitDef).attack && isMelee((e.def as UnitDef).attack!) ? ['artresistance', 'artforce'] : ['artforce', 'artagilite']).filter((t) => !e.arts.includes(t) && !e.queue.includes(t));
+      const g = arte && gods.filter((e) => this.world.artefacts(e) < BALANCE.rules.upgrades.artefacts.max && role(e).length).sort((a, b) => Number(a.type === 'thor') - Number(b.type === 'thor') || a.id - b.id)[0];
       if (arte && g) {
-        const t = ['artforce', 'artresistance', 'artforce', 'artvitesse'][this.world.artefacts(g)];
+        const t = role(g)[0];
         const cost = (DEFS[t] as UpgradeDef).cost;
         if (ctx.minerals - ctx.keep - BALANCE.ai.godLevelMargin >= cost.minerals && ctx.energy - reserve >= cost.energy) {
           ctx.out.push({ player: this.player, kind: 'ability', ids: [arte.id], name: t, x: g.x, y: g.y });
@@ -1762,7 +1779,7 @@ export class AI {
       for (const u of army) if (!this.wave.has(u.id) && u.order?.kind !== 'move' && dist(u.x, u.y, g.x, g.y) < 6 * FP && (!this.easy || this.wave.size < LEVELS.easy.maxWave)) this.wave.add(u.id);
     }
     // First-rank gods sent with a last wave come home once income is back (they summon).
-    const out1 = gods.filter((g) => this.wave.has(g.id) && !(g.def as UnitDef).requiresAny);
+    const out1 = gods.filter((g) => this.wave.has(g.id) && !(g.def as UnitDef).requiresAny && !WAVE_GODS.includes(g.type));
     if (out1.length && !this.starved(buildings, ctx.p.minerals)) {
       const home1 = out1;
       for (const g of home1) this.wave.delete(g.id);
@@ -1941,7 +1958,8 @@ export class AI {
       // the first rank stays home and summons.
       // Once no income is left, every god goes: nothing is left to summon with, and gods alone never made a wave.
       const dry = this.starved(buildings, ctx.p.minerals);
-      for (const g of gods) if ((dry || (this.doctrine.godsWave && (g.def as UnitDef).requiresAny && g.hp * 2 > g.maxHp)) && (this.wave.has(g.id) || this.wave.size < cap)) this.wave.add(g.id);
+      // Seth and Apollon too, fragile as they are (équilibreur 05/12); Thor stays home and summons.
+      for (const g of gods) if ((dry || (this.doctrine.godsWave && ((g.def as UnitDef).requiresAny || WAVE_GODS.includes(g.type)) && g.hp * 2 > g.maxHp)) && (this.wave.has(g.id) || this.wave.size < cap)) this.wave.add(g.id);
       // Nobody left (the easy cap full): no wave.
       if (this.wave.size > before) {
         // A wave, not a reinforcement: the next wave's size grows with each wave sent (a soldier joining the one out, as
@@ -2117,9 +2135,39 @@ export class AI {
       const nets = mine.filter((u) => abilitiesOf(u.def as UnitDef).includes('filet') && !u.autoNet);
       if (nets.length) ctx.out.push({ player: this.player, kind: 'ability', ids: nets.map((u) => u.id), name: 'autofilet' });
     }
-    // Dieux: an Élémentaire comes « faible et chétive » (notice): it takes its fire form at once (it hits flyers too).
-    const weak = army.filter((u) => u.type === 'elembase' && w.ready(u, 'formefeu'));
-    if (weak.length) ctx.out.push({ player: this.player, kind: 'ability', ids: weak.map((u) => u.id), name: 'formefeu' });
+    // Dieux: an Élémentaire comes « faible et chétive » (notice): it takes a form at once, the one the army lacks most
+    // (ELEMENTS, équilibreur 05/12: each specialised; once changed it never turns back, nor does the AI change it).
+    const forms = new Map(ELEMENTS.map(([, t]) => [t, mine.filter((u) => u.type === t).length]));
+    for (const u of army.filter((u) => u.type === 'elembase' && w.ready(u, 'formefeu'))) {
+      const want = (t: string, n: number) => (t === 'elemair' ? (this.enemyAir ? n : 0) : t === 'elementaire' && this.mechanicalShare() >= 0.5 ? 2 * n : n);
+      const [form, into] = ELEMENTS.filter(([, t, n]) => want(t, n) > 0).sort((a, b) => forms.get(a[1])! / want(a[1], a[2]) - forms.get(b[1])! / want(b[1], b[2]))[0];
+      forms.set(into, forms.get(into)! + 1);
+      ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: form });
+    }
+    // Jeunes Drakes at home turn into Drakes géants from minute 12, two at most, with resources to spare.
+    const giants = mine.filter((u) => u.type === 'drakegeant' || (u.type === 'drake' && w.busy(u))).length;
+    const young = army.find((u) => u.type === 'drake' && !this.wave.has(u.id) && !w.busy(u) && w.ready(u, 'mutationdrake') && dist(u.x, u.y, ctx.rally.x, ctx.rally.y) < 12 * FP);
+    const M = ABILITIES.mutationdrake;
+    if (!this.easy && young && ctx.minute >= 12 && giants < GIANTS && ctx.minerals - ctx.keep >= (M.minerals ?? 0) + 200 && ctx.energy - ctx.unitReserve >= (M.energy ?? 0)) {
+      ctx.out.push({ player: this.player, kind: 'ability', ids: [young.id], name: 'mutationdrake' });
+      ctx.minerals -= M.minerals ?? 0;
+      ctx.energy -= M.energy ?? 0;
+    }
+    // Gaïa's Téléportation (équilibreur 05/12): home when hit far from it with no soldier of ours by her; else, workers
+    // wanted, to the base with the fewest gatherers for its fields (her esprits come out where she is).
+    const gaiaU = mine.find((u) => u.type === this.faction.builder && abilitiesOf(u.def as UnitDef).includes('teleportgaia'));
+    const tp = gaiaU && spell('teleportgaia', gaiaU.lvl);
+    if (!this.easy && gaiaU && tp && w.ready(gaiaU, 'teleportgaia') && gaiaU.mana >= toFp(tp.mana ?? 0) && gaiaU.order?.kind !== 'build' && gaiaU.order?.kind !== 'construct') {
+      const escorted = army.some((u) => !!w.fightsWith(u) && dist(u.x, u.y, gaiaU.x, gaiaU.y) < 8 * FP);
+      const bases = buildings.filter((b) => this.isBase(b) && b.buildLeft === 0);
+      const by = (b: Entity) => ctx.serfs.filter((s) => s.order?.kind === 'gather' && dist(w.entities.get(s.order.target)?.x ?? s.x, w.entities.get(s.order.target)?.y ?? s.y, b.x, b.y) < 12 * FP).length;
+      const nearest = bases.slice().sort((a, b) => dist(a.x, a.y, gaiaU.x, gaiaU.y) - dist(b.x, b.y, gaiaU.x, gaiaU.y) || a.id - b.id)[0];
+      if (w.tick - gaiaU.lastHit < ticks(2) && !escorted && dist(gaiaU.x, gaiaU.y, home.x, home.y) > 15 * FP) ctx.out.push({ player: this.player, kind: 'ability', ids: [gaiaU.id], name: 'teleportgaia', x: home.x, y: home.y });
+      else if (nearest && ctx.serfs.length + ctx.queued < this.serfTarget(ctx) && by(nearest) >= this.fieldsLeft(nearest)) {
+        const to = bases.filter((b) => b !== nearest && dist(b.x, b.y, gaiaU.x, gaiaU.y) > 15 * FP && this.fieldsLeft(b) >= 4 && by(b) * 2 < this.fieldsLeft(b)).sort((a, b) => by(a) / this.fieldsLeft(a) - by(b) / this.fieldsLeft(b) || a.id - b.id)[0];
+        if (to) ctx.out.push({ player: this.player, kind: 'ability', ids: [gaiaU.id], name: 'teleportgaia', x: to.x, y: to.y });
+      }
+    }
     // Gaïa too, when she is not building: her arrow.
     const gaia = this.faction.builder ? ctx.builders.filter((b) => b.type === this.faction.builder && b.order?.kind !== 'build' && b.order?.kind !== 'construct') : [];
     // Passengers of a Fortin or a Scarabée use their powers from inside too (notice).
@@ -2602,6 +2650,19 @@ export class AI {
     return h;
   }
 
+  /** The share of machines in the enemy army as read by the scouts (0 with nothing seen). */
+  private mechanicalShare(): number {
+    let all = 0;
+    let mech = 0;
+    for (const [t, n] of this.seen) {
+      const d = DEFS[t] as UnitDef | undefined;
+      if (!d || d.kind !== 'unit' || d.worker) continue;
+      all += n;
+      if (d.mechanical) mech += n;
+    }
+    return all ? mech / all : 0;
+  }
+
   /** The enemy fields a mass of Créatures, Nains or Légionnaires (as read by the scouts). */
   private massBio(): boolean {
     let n = 0;
@@ -2740,7 +2801,8 @@ export class AI {
       for (const u of pack) {
         const d = dist(u.x, u.y, q.x, q.y);
         if (w.busy(u) || u.abilityCd > 0) continue;
-        if (abilitiesOf(u.def as UnitDef).includes('camouflage') && d < 12 * FP && w.ready(u, 'camouflage') && u.camo === 0) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'camouflage' });
+        const camo = abilitiesOf(u.def as UnitDef).find((n) => n === 'camouflage' || n === 'camouflagewalkyrie');
+        if (camo && d < 12 * FP && w.ready(u, camo) && u.camo === 0) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: camo });
         const jump = ABILITIES.teleport?.range ?? 0;
         if (abilitiesOf(u.def as UnitDef).includes('teleport') && w.ready(u, 'teleport') && d > 6 * FP && d < (jump + 2) * FP) {
           const k = Math.max(0, d - 2 * FP) / d;
@@ -2835,11 +2897,6 @@ export class AI {
           // The toughest enemy machine in reach.
           const pick = inReach.filter((f) => (f.def as UnitDef).mechanical && f.pace === 0).sort((a, b) => b.hp + b.shield - (a.hp + a.shield) || a.id - b.id)[0];
           if (pick) cmd = at(u, name, pick);
-        } else if (name === 'formeair' || name === 'formefeu') {
-          // Élémentaire: to air against flyers alone, back to fire once ground enemies come.
-          const air = near.some((f) => flies(f));
-          const ground = near.some((f) => !flies(f));
-          if (name === 'formeair' ? air && !ground : ground && u.type === 'elemair') cmd = self(u, name);
         } else if (name === 'deflagration' || name === 'chocmental' || name === 'foudre') {
           // The toughest enemy in reach (for the stun, a caster first).
           const pick = inReach.filter((f) => !(f.def as UnitDef).worker).sort((a, b) => Number(name === 'chocmental' && !!abilitiesOf(b.def as UnitDef).length) - Number(name === 'chocmental' && !!abilitiesOf(a.def as UnitDef).length) || b.hp + b.shield - (a.hp + a.shield) || a.id - b.id)[0];
