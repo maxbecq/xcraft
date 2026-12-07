@@ -404,7 +404,7 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
  */
 const FEAST_Q = new Quaternion();
 const FEAST_E = new Euler();
-const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25 };
+const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.1 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -903,6 +903,18 @@ export class EntityRenderer {
     const dx = tip.x - v.aimTo.x;
     const dz = tip.z - v.aimTo.z;
     const into = (v.foeRadius ?? 0.4) + 0.15 - Math.hypot(dx, dz);
+    if (v.type === 'belluaire') {
+      // Its raptor's head is a long way ahead of it, and a foe may be beside it (the user 07/12: its head went into
+      // its foe): drawn back along its facing just as far as takes the head out of a ring round the foe, its own
+      // radius and 0.3, whatever side the foe is on. Every frame, as the head moves, so it never jumps.
+      const r = (v.foeRadius ?? 0.4) + 0.3;
+      const along = dx * Math.sin(v.heading) + dz * Math.cos(v.heading);
+      const s = along + Math.sqrt(Math.max(0, along * along - dx * dx - dz * dz + r * r));
+      if (dx * dx + dz * dz >= r * r || s <= 0) return;
+      v.model.position.x = -Math.sin(v.heading) * s;
+      v.model.position.z = -Math.cos(v.heading) * s;
+      return;
+    }
     if (into <= 0) return;
     v.model.position.x = -Math.sin(v.heading) * into;
     v.model.position.z = -Math.cos(v.heading) * into;
@@ -2646,13 +2658,13 @@ export class EntityRenderer {
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);
         else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace);
-      } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx')) {
+      } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx' || e.type === 'belluaire')) {
         // Its club swept round in time with its blows: the sweep comes across as the blow lands. The Sphinx's jaws are
-        // wide open as its sand leaves (its clip is open from 0.1).
+        // wide open as its sand leaves (its clip is open from 0.1). The mounted Belluaire's lance is home mid-clip.
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
-        act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
+        act.time = ((p + (e.type === 'sphinx' ? 0.1 : e.type === 'belluaire' ? 0.5 : 0.4)) % 1) * act.getClip().duration;
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();

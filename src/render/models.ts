@@ -253,7 +253,9 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // The saurians rigged in Blender from their Rodin models (tools/meshy/saurian.py): their riders ride their spines.
   ankylosaure: { height: 1.01 },
   allosaure: { height: 1.21 },
-  belluaire: { height: 0.95, weapon: 'trident', grip: 'hast' }, // a heavy gladiator: its guard is its aim clip, its thrust its attack
+  // Mounted on a raptor (the balancer's mail 05/12, the user 07/12: piste A, teinte 1 vert mousse, « coup de lance »):
+  // Meshy t2.5, rigged as a saurian, its rider rigid on the spine, his lance couched and thrust to strike.
+  belluaire: { height: 1.15 },
   creature: { height: 0.45 }, // four legs, rigged in Blender (tools/meshy/quadruped.py)
   assassin: { height: 0.9 },
   // The Sphinx of piste F (a lion in a gold nemes, its red sash the team colour; Meshy t2.5 from a Mistral three-quarter
@@ -1464,6 +1466,34 @@ function glowCard(scene: Object3D, light: Object3D, pad: number): void {
  * hangs over (0.55 against 0.69) and narrower than the shaft's foot, so nothing of it showed (the user's remark,
  * 0.9.175). Laid on the plinth now, widened round the foot, as a crisp cyan glow hugging it, as on the board.
  */
+let spearMaterial: ShaderMaterial | undefined;
+
+/**
+ * The halo on the Belluaire's lance point (the user 07/12): its blue point copied and grown in Blender
+ * (tools/meshy/belluaire.py), hanging from the lance's bone, so it follows the point in every clip. Lit at its edges,
+ * faint where it faces the view: a glowing blade hugging the point, not a ball of light set on it.
+ */
+function spearGlow(halo: Mesh): void {
+  halo.material = spearMaterial ??= new ShaderMaterial({
+    vertexShader: `varying vec3 vN;
+      void main() {
+        vN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `varying vec3 vN;
+      void main() {
+        float rim = 1.0 - abs(normalize(vN).z);
+        gl_FragColor = vec4(vec3(0.2, 0.62, 1.0) * 1.4, 0.3 + 0.6 * pow(rim, 1.5));
+      }`,
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    side: DoubleSide,
+  });
+  halo.userData.noPick = true;
+  halo.userData.noShadow = true;
+}
+
 function footGlow(scene: Object3D): void {
   scene.updateMatrixWorld(true);
   const base = scene.getObjectByName('base');
@@ -1767,7 +1797,15 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
           await hdSkin(type, gltf.scene);
+          // the Belluaire's halo (past the tip of his upright lance) out of the measure of his height
+          const halo = gltf.scene.getObjectByName('lance_halo');
+          const haloParent = halo?.parent;
+          halo?.removeFromParent();
           const size = new Box3().setFromObject(gltf.scene).getSize(new Vector3());
+          if (halo && haloParent) {
+            haloParent.add(halo);
+            spearGlow(halo as Mesh);
+          }
           gltf.scene.scale.setScalar(character.height / size.y);
           centerHips(gltf.scene, gltf.animations);
           let skin: MeshStandardMaterial | undefined;

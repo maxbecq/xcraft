@@ -114,12 +114,12 @@ export const ARRIVAL = { fade: 0.3, drop: 0.45, sweep: 0.75, solid: 0.65 };
  * What a Human weapon throws (the balancer, 2026-11-23: each its own look, the camp's orange running through them all).
  * balle: rifles and guns; dard: the Soigneur's injector; grenade, fiole, bombe: lobbed (Phalangiste, Alchimiste,
  * Réservoir); obus: the Pégase's cannon; roquette: the Tour's anti-air rockets; carreau: the Plésiosaure's ballista;
- * rocher: the Ankylosaure's Trébuchet; flamme: the Belluaire's flamethrower, at arm's length.
+ * rocher: the Ankylosaure's Trébuchet; flamme: a flamethrower at arm's length (none since the Belluaire rides, 07/12).
  */
 type Ammo = 'balle' | 'dard' | 'grenade' | 'fiole' | 'bombe' | 'obus' | 'roquette' | 'carreau' | 'rocher' | 'flamme' | 'obusz' | 'orbepsy' | 'disque' | 'plasma' | 'lance' | 'feu' | 'epine';
 const AMMO: Record<string, Ammo> = {
   auxiliaire: 'balle', scarabee: 'balle', bourdon: 'balle', soigneur: 'dard', phalangiste: 'grenade', alchimiste: 'fiole', cuve: 'bombe',
-  pegase: 'obus', tour: 'roquette', plesiosaure: 'carreau', ankylosaure: 'rocher', belluaire: 'flamme',
+  pegase: 'obus', tour: 'roquette', plesiosaure: 'carreau', ankylosaure: 'rocher',
 };
 /** Lobbed shots: seconds in the air per tile, height of the arc per tile, head size, smoke behind. */
 const Z_GREEN_LOB = 0x8cff5a;
