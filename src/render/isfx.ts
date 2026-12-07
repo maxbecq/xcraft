@@ -116,6 +116,18 @@ export class Flux {
  */
 export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase' | 'mark' | 'veil';
 
+/** A transmission bug's slide (GLSL, after begin_vertex; uniforms holoShift, holoSeed): bands of the shape, by height
+ * in the world, shifted sideways each by its own amount. Shared by the phased Béhémoth (views.ts setPhaseHolo) and the
+ * Manteau's dome. */
+export const HOLO_SLIDE = `  {
+    // A bug: bands of the body slid sideways, each by its own amount (world bands, the shift in world units).
+    float hy = (modelMatrix * vec4(transformed, 1.0)).y;
+    float band = floor(hy * 4.0 + holoSeed * 7.0);
+    float on = step(0.45, fract(sin(band * 12.9898 + holoSeed * 78.233) * 43758.5453));
+    float by = fract(sin(band * 39.346 + holoSeed) * 11.135) - 0.5;
+    transformed.x += holoShift * on * by * 2.0 / max(length(modelMatrix[0].xyz), 1e-4);
+  }`;
+
 /** A hexagonal grid drawn white on a transparent disc, fading to its rim (tinted by the material). */
 function hexTexture(rim = true): CanvasTexture {
   const P = 512;
@@ -218,6 +230,40 @@ function haloTexture(): CanvasTexture {
   return new CanvasTexture(c);
 }
 
+type VeilU = { time: { value: number }; holoShift: { value: number }; holoSeed: { value: number }; split: { value: Color }; amount: { value: number } };
+
+/**
+ * The Manteau's threads (the user 07/12: « faire vivre le dôme avec des variations de lumière le long des arêtes, des
+ * effets d'interférence comme sur l'effet déphasage »): pulses of light running up and round along them, and while a
+ * bug plays, the Béhémoth's slide (HOLO_SLIDE) and a colour cast.
+ */
+function veilMaterial(color: number, map: CanvasTexture, u: VeilU): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ color, map, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.vertexShader = 'uniform float holoShift;\nuniform float holoSeed;\nvarying vec3 vVeil;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+  vVeil = position;
+${HOLO_SLIDE}`,
+    );
+    shader.fragmentShader = 'uniform float time;\nuniform vec3 split;\nuniform float amount;\nvarying vec3 vVeil;\n' + shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+  {
+    // two trains of pulses climbing the threads at their own paces, round the dome the other way
+    float a = atan(vVeil.z, vVeil.x);
+    float p1 = pow(0.5 + 0.5 * sin(vVeil.y * 9.0 - time * 1.8 + a * 3.0), 6.0);
+    float p2 = pow(0.5 + 0.5 * sin(vVeil.y * 5.0 - time * 1.1 - a * 5.0 + 1.7), 8.0);
+    diffuseColor.rgb *= 0.45 + 1.3 * p1 + 0.9 * p2;
+    diffuseColor.rgb = mix(diffuseColor.rgb, split * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), amount);
+  }`,
+    );
+  };
+  m.customProgramCacheKey = () => 'veil';
+  return m;
+}
+
 type Holo = { obj: Group; kind: HoloKind; age: number; life: number; seen: boolean; at: Vector3; r: number; h: number };
 
 export class Holos {
@@ -276,7 +322,13 @@ export class Holos {
     if (kind === 'mark') obj.add(new Mesh(this.diamond, mat()), new Mesh(this.diamondHalo, mat()));
     if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hexBare, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
-    if (kind === 'veil') obj.add(new Mesh(this.veil, new MeshBasicMaterial({ color, map: this.glow, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new Mesh(this.fine, mat()));
+    if (kind === 'veil') {
+      // the dome, its ring on the ground, and its ghost: a copy split off in another colour while a bug plays
+      const u = (tint: number): VeilU => ({ time: { value: 0 }, holoShift: { value: 0 }, holoSeed: { value: 0 }, split: { value: new Color(tint) }, amount: { value: 0 } });
+      const us = [u(0xff8ad8), u(0x6a7cff)];
+      obj.add(new Mesh(this.veil, veilMaterial(color, this.glow, us[0])), new Mesh(this.fine, mat()), new Mesh(this.veil, veilMaterial(color, this.glow, us[1])));
+      obj.userData.veil = { us, next: 1 + Math.random() * 2, left: 0, jump: 0 };
+    }
     if (kind === 'sphere') obj.add(new LineSegments(this.ball, lines()));
     if (kind === 'halo') obj.add(new Mesh(this.dashes, mat()), new Mesh(this.fine, mat()));
     if (kind === 'reticle') obj.add(new LineSegments(this.bracket, lines()), new Mesh(this.dashes, mat()));
@@ -355,8 +407,31 @@ export class Holos {
         const k = Math.min(1, age / 0.6);
         obj.scale.set(r * (0.3 + 0.7 * k), h * k, r * (0.3 + 0.7 * k));
         kids[0].rotation.y = age * 0.08;
-        op(0, 0.4 * on * (0.85 + 0.15 * Math.sin(age * 1.7)));
+        // now and then a bug of transmission, as on the phased Béhémoth: bands slide, a copy splits off in another
+        // colour, the whole flickers (render/views.ts setPhaseHolo)
+        const v = obj.userData.veil as { us: VeilU[]; next: number; left: number; jump: number };
+        const dt = age - (obj.userData.was ?? age);
+        obj.userData.was = age;
+        v.next -= dt;
+        if (v.next <= 0 && v.left <= 0) {
+          v.left = 0.1 + Math.random() * 0.2;
+          v.next = 1.2 + Math.random() * 2.8;
+          v.jump = (Math.random() < 0.5 ? -1 : 1) * (0.04 + Math.random() * 0.04);
+          for (const x of v.us) x.holoSeed.value = Math.random() * 10;
+        }
+        const bug = v.left > 0;
+        if (bug) v.left -= dt;
+        v.us.forEach((x, i) => {
+          x.time.value = age;
+          x.holoShift.value = bug ? (0.25 + 0.35 * Math.random()) * (i ? -1 : 1) : 0;
+          x.amount.value = bug ? 0.7 : 0;
+        });
+        kids[2].rotation.y = kids[0].rotation.y;
+        kids[2].position.set(v.jump, 0, -v.jump * 0.5);
+        const flick = bug && Math.random() < 0.35 ? 0.3 : 1;
+        op(0, 0.4 * on * flick * (0.85 + 0.15 * Math.sin(age * 1.7)));
         op(1, 0.2 * on);
+        op(2, bug ? 0.3 * on : 0);
         break;
       }
       case 'halo': {

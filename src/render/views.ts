@@ -5,6 +5,7 @@ import {
   ShaderMaterial, type Material, PointsMaterial,
 } from 'three';
 import { owned } from './models';
+import { HOLO_SLIDE } from './isfx';
 import { dropGlass } from './glass';
 import type { InsectLeg } from './gait';
 import type { Materialising } from './materialise';
@@ -391,14 +392,7 @@ function holoOf(m: Material, u: PhaseHolo['u'][number], key: string): Material {
     shader.vertexShader = 'uniform float holoShift;\nuniform float holoSeed;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-  {
-    // A bug: bands of the body slid sideways, each by its own amount (world bands, the shift in world units).
-    float hy = (modelMatrix * vec4(transformed, 1.0)).y;
-    float band = floor(hy * 4.0 + holoSeed * 7.0);
-    float on = step(0.45, fract(sin(band * 12.9898 + holoSeed * 78.233) * 43758.5453));
-    float by = fract(sin(band * 39.346 + holoSeed) * 11.135) - 0.5;
-    transformed.x += holoShift * on * by * 2.0 / max(length(modelMatrix[0].xyz), 1e-4);
-  }`,
+${HOLO_SLIDE}`,
     );
     shader.fragmentShader = 'uniform vec3 holoTint;\nuniform float holoAlpha;\n' + shader.fragmentShader.replace(
       '#include <dithering_fragment>',

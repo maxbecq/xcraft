@@ -1604,10 +1604,8 @@ export class Effects {
         return true;
       }
       case 'manteau': {
-        // Manteau: lines of pale light falling all along its reach like a curtain (its dome while it lasts:
-        // Effects.lasting; the see-through bodies under it: render/units.ts).
-        const R = BALANCE.abilities.manteau.radius ?? 5;
-        this.rise(p.clone().setY(p.y + 0.02), R, 0xe8f0ff, 60, 2.6, true, true);
+        // Manteau: nothing but its dome, let down over its reach (the user 07/12: « Enlever les traits qui descendent »;
+        // its dome while it lasts: Effects.lasting; the see-through bodies under it: render/units.ts).
         return true;
       }
       case 'renvoi': {
