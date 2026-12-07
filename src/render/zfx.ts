@@ -1,4 +1,4 @@
-import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, type Scene, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
 
 /**
  * Rings of force sent from a caster to where its spell lands (the user 07/12, Impulsion magnétique and Gel électronique:
@@ -390,6 +390,202 @@ export class Lcd {
       (s.mesh.material as MeshBasicMaterial).dispose();
       s.tex.dispose();
       this.screens.delete(key);
+    }
+  }
+}
+
+/** What a small LCD readout shows (Badges): the weight of a Gravité alourdie, a repair bar, the Patte's leg. */
+export type Readout = 'weight' | 'repair' | 'patte';
+const BC = 16; // cells a side
+const BPX = 128;
+
+/**
+ * Small LCD readouts hanging over a Z-touched unit (the user 07/12: « des choses plus en rapport avec l'électronique et
+ * le LCD pour les machines »): a square screen of green cells, refreshed at an LCD's pace. Gravité alourdie: chevrons
+ * running down, the weight on it; Kit auto-réparateur: a cross and a bar of its health filling segment by segment;
+ * Kit Patte ultramécanique: a mechanical leg drawn joint by joint, arrows up and down for the cliffs. put() every
+ * frame while it shows; it goes when put() stops.
+ */
+export class Badges {
+  private readonly live = new Map<string, { sprite: Sprite; ctx: CanvasRenderingContext2D; tex: CanvasTexture; age: number; seen: boolean; next: number; kind: Readout; f: number }>();
+  constructor(private readonly scene: Scene) {}
+
+  /** f: the repair bar's fill (0..1). Returns how long it has shown (s). */
+  put(key: string, kind: Readout, at: Vector3, f = 0): number {
+    let b = this.live.get(key);
+    if (!b) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = BPX;
+      const tex = new CanvasTexture(canvas);
+      tex.magFilter = NearestFilter;
+      tex.colorSpace = SRGBColorSpace;
+      const sprite = new Sprite(new SpriteMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }));
+      sprite.renderOrder = 3;
+      this.scene.add(sprite);
+      b = { sprite, ctx: canvas.getContext('2d')!, tex, age: 0, seen: true, next: 0, kind, f };
+      this.live.set(key, b);
+    }
+    b.seen = true;
+    b.f = f;
+    b.sprite.position.copy(at);
+    const on = Math.min(1, b.age / 0.25); // switching on: grows from a line
+    b.sprite.scale.set(0.95, 0.95 * on, 1);
+    if (b.age >= b.next) {
+      b.next = b.age + 1 / 15;
+      this.draw(b);
+    }
+    return b.age;
+  }
+
+  private draw(b: { ctx: CanvasRenderingContext2D; tex: CanvasTexture; age: number; kind: Readout; f: number }): void {
+    const lit = new Float32Array(BC * BC);
+    const set = (x: number, y: number, v = 1) => {
+      if (x >= 0 && y >= 0 && x < BC && y < BC) lit[y * BC + x] = Math.max(lit[y * BC + x], v);
+    };
+    const line = (x0: number, y0: number, x1: number, y1: number, v = 1) => {
+      const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+      for (let i = 0; i <= n; i++) set(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), v);
+    };
+    const t = b.age;
+    if (b.kind === 'weight') {
+      // three chevrons sliding down, the lowest brightest, and a floor bar pressed under them
+      const ph = (t * 2.2) % 1;
+      for (let k = 0; k < 3; k++) {
+        const y = Math.round(1 + (k + ph) * 3.6);
+        const v = 0.35 + 0.22 * (k + ph);
+        line(3, y, 8, y + 4, v);
+        line(12, y, 8, y + 4, v);
+      }
+      line(2, 14, 13, 14, 1);
+    } else if (b.kind === 'repair') {
+      // a cross, blinking, and a bar of 12 segments, the last one being filled blinking
+      const blink = Math.floor(t * 3) % 2 ? 1 : 0.55;
+      for (let i = 0; i < 7; i++) set(7, 2 + i, blink), set(8, 2 + i, blink);
+      for (let i = 0; i < 7; i++) set(4 + i, 5, blink), set(4 + i, 6, blink);
+      const segs = Math.round(b.f * 12);
+      for (let s = 0; s < 12; s++) {
+        const v = s < segs ? (s === segs - 1 ? blink : 0.95) : 0.12;
+        set(2 + s, 12, v), set(2 + s, 13, v);
+      }
+    } else {
+      // the leg drawn hip to foot as it is fitted, joints blinking, arrows up and down for the cliffs
+      const d = Math.min(1, t / 0.8);
+      const parts: [number, number, number, number][] = [[3, 2, 6, 7], [6, 7, 3, 12], [3, 12, 7, 13]];
+      parts.forEach(([x0, y0, x1, y1], i) => {
+        const k = Math.max(0, Math.min(1, d * 3 - i));
+        if (k > 0) line(x0, y0, Math.round(x0 + (x1 - x0) * k), Math.round(y0 + (y1 - y0) * k));
+      });
+      const j = Math.floor(t * 4) % 2 ? 1 : 0.4;
+      if (d > 0.3) set(6, 7, j), set(7, 7, j);
+      if (t > 0.8) {
+        const up = Math.floor(t * 1.5) % 2 === 0;
+        const ay = up ? 3 : 12;
+        const dir = up ? 1 : -1;
+        line(12, 2, 12, 13, 0.4);
+        line(12, ay, 10, ay + 2 * dir), line(12, ay, 14, ay + 2 * dir);
+      }
+    }
+    const flicker = Math.random() < 0.06 ? 0.6 : 1;
+    const cell = BPX / BC;
+    const { ctx } = b;
+    ctx.clearRect(0, 0, BPX, BPX);
+    ctx.fillStyle = `rgba(8,22,6,${0.75 * flicker})`;
+    ctx.fillRect(0, 0, BPX, BPX);
+    for (let y = 0; y < BC; y++)
+      for (let x = 0; x < BC; x++) {
+        const v = lit[y * BC + x];
+        ctx.fillStyle = v > 0.05 ? `rgba(${110 + 90 * v},255,${70 + 60 * v},${(0.3 + 0.7 * v) * flicker})` : `rgba(40,90,30,${0.3 * flicker})`;
+        ctx.fillRect(x * cell + 0.8, y * cell + 0.8, cell - 1.6, cell - 1.6);
+      }
+    // the screen's bezel
+    ctx.strokeStyle = 'rgba(70,82,76,1)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, BPX - 4, BPX - 4);
+    b.tex.needsUpdate = true;
+  }
+
+  step(dt: number): void {
+    for (const [key, b] of this.live) {
+      if (b.seen) {
+        b.age += dt;
+        b.seen = false;
+        continue;
+      }
+      this.scene.remove(b.sprite);
+      b.sprite.material.dispose();
+      b.tex.dispose();
+      this.live.delete(key);
+    }
+  }
+}
+
+/**
+ * A Gravité alourdie's field round its socle as an instrument would draw it (no more glows): a ring of LCD-green dashes
+ * at its reach turning slowly, and rings of dashes sweeping in from the reach to the socle one after the other, the
+ * field pulled in. put() every frame while it lasts.
+ */
+export class GravityField {
+  private readonly dash: BufferGeometry;
+  private readonly fields = new Map<string, { group: Group; rings: Mesh[]; age: number; seen: boolean }>();
+  constructor(private readonly scene: Scene) {
+    // 48 dashes on a unit circle, each a flat quad 0.6 of its arc long
+    const pos: number[] = [];
+    const N = 48;
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * Math.PI * 2;
+      const a1 = a0 + (Math.PI * 2 * 0.6) / N;
+      const [r0, r1] = [0.985, 1];
+      const P = (a: number, r: number) => [Math.cos(a) * r, 0, Math.sin(a) * r];
+      pos.push(...P(a0, r0), ...P(a0, r1), ...P(a1, r1), ...P(a0, r0), ...P(a1, r1), ...P(a1, r0));
+    }
+    this.dash = new BufferGeometry();
+    this.dash.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  }
+
+  put(key: string, at: Vector3, R: number): void {
+    let f = this.fields.get(key);
+    if (!f) {
+      const group = new Group();
+      const rings: Mesh[] = [];
+      for (let i = 0; i < 4; i++) {
+        const m = new Mesh(this.dash, new MeshBasicMaterial({ color: 0x8cff5a, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+        m.renderOrder = 2;
+        group.add(m);
+        rings.push(m);
+      }
+      this.scene.add(group);
+      f = { group, rings, age: 0, seen: true };
+      this.fields.set(key, f);
+    }
+    f.seen = true;
+    f.group.position.copy(at).setY(at.y + 0.12);
+    const on = Math.min(1, f.age / 0.6);
+    // the reach: still, turning slowly
+    const outer = f.rings[0];
+    outer.scale.setScalar(R * on);
+    outer.rotation.y = f.age * 0.08;
+    (outer.material as MeshBasicMaterial).opacity = 0.55 * on;
+    // three sweeping in, a third of a cycle apart
+    for (let i = 1; i < 4; i++) {
+      const k = (f.age / 2.4 + (i - 1) / 3) % 1;
+      const r = Math.max(1.2, R * (1 - k));
+      const m = f.rings[i];
+      m.scale.set(r, 1, r);
+      m.rotation.y = -f.age * 0.3 + i;
+      (m.material as MeshBasicMaterial).opacity = on * 0.6 * Math.sin(k * Math.PI);
+    }
+  }
+
+  step(dt: number): void {
+    for (const [key, f] of this.fields) {
+      if (f.seen) {
+        f.age += dt;
+        f.seen = false;
+        continue;
+      }
+      this.scene.remove(f.group);
+      for (const m of f.rings) (m.material as MeshBasicMaterial).dispose();
+      this.fields.delete(key);
     }
   }
 }

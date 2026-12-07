@@ -16,7 +16,7 @@ import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Flux } from './isfx';
-import { BALISE, Fronts, Lcd, Nanites, Pulses, Stasis } from './zfx';
+import { BALISE, Fronts, Lcd, Badges, GravityField, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -340,6 +340,10 @@ export class Effects {
   private readonly fronts: Fronts;
   private readonly nanites: Nanites;
   private readonly lcd: Lcd;
+  private readonly badges: Badges;
+  /** How long each socle's Patte readout has shown (s): it shows once, a few seconds. */
+  private readonly patteShown = new Map<number, number>();
+  private readonly field: GravityField;
   /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
   private later: { t: number; fn: () => void }[] = [];
   /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
@@ -528,6 +532,8 @@ export class Effects {
     this.fronts = new Fronts(scene);
     this.nanites = new Nanites(scene);
     this.lcd = new Lcd(scene);
+    this.badges = new Badges(scene);
+    this.field = new GravityField(scene);
     this.owls = new Owls(scene);
     this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
@@ -686,13 +692,6 @@ export class Effects {
       }
     }
     for (const tp of world.teleports) if (seen(tp.x1, tp.y1) || seen(tp.x2, tp.y2)) this.audio.play(tp.phase === 'start' ? 'rappel' : 'arrive');
-    // Lasting powers, shown while they last (twice a second): a Gravité alourdie's field round its socle, a Bouclier de
-    // plasma's bubble over its building.
-    if (world.tick % 10 === 0) {
-      for (const e of world.entities.values()) {
-        if (e.gravity > 0 && seen(e.x, e.y)) this.gravityField(this.at(e.x, e.y, 0.05));
-      }
-    }
     for (const d of world.deaths) {
       if (!seen(d.x, d.y)) continue;
       const size = BUILDING_SIZES[d.type];
@@ -1423,7 +1422,7 @@ export class Effects {
       }
       case 'gravite': {
         // Gravité alourdie: the weight comes down round the socle: arcs crawl over it, the dust is slammed flat and
-        // driven out along the ground, the gravel hops (the field while it lasts: Effects.gravityField).
+        // driven out along the ground, the gravel hops (the field while it lasts: zfx.ts GravityField).
         const up = p.clone().setY(p.y + 1.2);
         for (let k = 0; k < 5; k++) this.later.push({ t: k * 0.06, fn: () => this.arc(up.clone().add(rnd(0.5)), p.clone().add(rnd(1.6)).setY(p.y), 0xb89aff) });
         for (let k = 0; k < 3; k++)
@@ -1437,7 +1436,7 @@ export class Effects {
                 this.spawn(this.tex.smoke, i % 2 ? 0xc8a878 : 0xa88a60, p.clone().addScaledVector(out, 0.6 + k), out.multiplyScalar(5.5 + Math.random() * 2).setY(0.05), 0.9 + Math.random() * 0.3, 0.5, 1.4, 0.55, 0, false);
               }
               this.grains(p, 0x6a6058, 22, 5 + k * 2, 1.2, 0.07, 0.5, 0.9);
-              this.circle(p, 2 + k * 2.5, 0xa07aff, 0.3, 0.5);
+              this.circle(p, 2 + k * 2.5, 0x8cff5a, 0.3, 0.5);
             },
           });
         return true;
@@ -1673,9 +1672,7 @@ export class Effects {
       case 'decollage':
         this.cloud(p, 0xb0a090, 16, 1, 0.4, 1.2, 0.6);
         break;
-      case 'gravite': // the field gathering round the socle (gravityField keeps it while it lasts)
-        this.ring(p, 0xa07aff, 3, 1.4);
-        this.cloud(p, 0xb89aff, 30, 3, 0.2, 2, 0.7);
+      case 'gravite': // drawn by zCast; its field while it lasts: zfx.ts GravityField
         break;
       case 'cridegueurre': { // Athéna's cry: a wave of dust thrown out from her along the ground, no ring at the reach
         const n = Math.round(34 * this.density);
@@ -1865,7 +1862,7 @@ export class Effects {
     const cones = world.cones > 0 ? [...world.entities.values()].filter((c) => c.cone > 0 && c.hp > 0) : [];
     const R = BALANCE.abilities.cone.radius * FP;
     for (const e of world.entities.values()) {
-      const z = e.heavy > 0 || e.frozen > 0 || e.type === 'vacarme' || e.seizedLeft > 0 || HELD_BY.get(e.id) === 'impulsion' || (e.support & (KIT.invisibilite | KIT.reparateur)) !== 0 || cones.length > 0;
+      const z = e.heavy > 0 || e.gravity > 0 || e.frozen > 0 || e.type === 'vacarme' || e.seizedLeft > 0 || HELD_BY.get(e.id) === 'impulsion' || (e.support & (KIT.invisibilite | KIT.reparateur | KIT.patte)) !== 0 || cones.length > 0;
       if (!z || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const zz = (e.py + (e.y - e.py) * alpha) / FP;
@@ -1874,11 +1871,11 @@ export class Effects {
       const r = building ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
       const tall = building ? 1.2 + r * 0.6 : 0.9 + r * 0.8;
       const seed = e.id * 7.31;
-      const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
-      // Gravité alourdie: rings of violet light crushing down on a slowed enemy.
-      if (e.heavy > 0 && Math.floor(t / 0.35 + seed) !== Math.floor((t - dt) / 0.35 + seed)) {
-        for (let i = 0; i < 16; i++) this.spawn(this.tex.glow, 0xb89aff, onBody((i / 16) * 6.28, 1.3, 0.2), new Vector3(0, -2.4, 0), 0.5, 0.16, 0.08, 1, 0, true);
-      }
+      // Gravité alourdie (the user 07/12: electronics and LCD for the machines, no dot rings): an LCD readout of the
+      // weight over a slowed enemy, and the field round the socle drawn in dashes (render/zfx.ts Badges, GravityField).
+      const over = () => foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.7);
+      if (e.heavy > 0) this.badges.put(`${e.id}:weight`, 'weight', over());
+      if (e.gravity > 0) this.field.put(String(e.id), foot, 18);
       // Nuage de nanites: micro-machines round each allied machine it covers (render/zfx.ts Nanites: two tracks).
       if (cones.length && e.def.kind === 'unit' && (e.def as { mechanical?: boolean }).mechanical && cones.some((c) => !world.hostile(c.owner, e.owner) && Math.hypot(c.x - e.x, c.y - e.y) <= R)) {
         this.nanites.put(e.id, foot, r, this.top(e.id) ?? tall, t);
@@ -1912,10 +1909,14 @@ export class Effects {
         if (k && chance(20)) this.streaks.spawn(0x8cff5a, this.at(k.x, k.y, 2), foot.clone().setY(foot.y + tall), 0, 0.15, 0, 0.05, 0.8);
       }
       // (Kit d'invisibilité: no sparkles, the user 07/12; its LCD skeleton as it takes hold: render/units.ts lcdSkeleton.)
-      // Kit auto-réparateur: welding sparks now and then.
-      if (e.support & KIT.reparateur && chance(8)) for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9affd0, onBody(seed + t, 0.6), rnd(1.5).setY(1), 0.3, 0.09, 0.02, 1, 9, true);
+      // Kit auto-réparateur: an LCD repair bar over the socle while it mends; Kit Patte ultramécanique: the leg drawn on
+      // an LCD for a few seconds once fitted (render/zfx.ts Badges).
+      if (e.support & KIT.reparateur && e.hp < e.maxHp) this.badges.put(`${e.id}:repair`, 'repair', over(), e.hp / e.maxHp);
+      if (e.support & KIT.patte && (this.patteShown.get(e.id) ?? 0) < 3.5) this.patteShown.set(e.id, this.badges.put(`${e.id}:patte`, 'patte', over()));
     }
     this.nanites.step(dt);
+    this.badges.step(dt);
+    this.field.step(dt);
     // Balise de révélation (a Z player's scans): a radar sweep turning over the zone, thin and soft (the user, 04/12:
     // it dazzled), a short trail behind it.
     for (const sc of world.scans) {
@@ -2417,18 +2418,6 @@ export class Effects {
     this.ring(p.clone().setY(p.y + 0.05), 0xff8a30, 0.7 * m.size, 0.3);
     this.decal(p.clone().setY(p.y + 0.03), 1.3 * m.size, 0x1a0e08, 10, this.stain);
     return false;
-  }
-
-  /** A Gravité alourdie's field: a faint violet circle at its reach, glows pressed down round the socle. */
-  private gravityField(p: Vector3): void {
-    const R = 18;
-    for (let i = 0; i < 36; i++) {
-      const a = (i / 36) * Math.PI * 2 + Math.random() * 0.1;
-      this.spawn(this.tex.glow, 0x9a6aff, p.clone().add(new Vector3(Math.cos(a) * R, 1, Math.sin(a) * R)), new Vector3(0, -1.2, 0), 0.9, 0.6, 0.2, 0.55, 0, true);
-    }
-    // Round the socle, motes pressed down to the ground, and a faint ring at its feet.
-    for (let i = 0; i < 14; i++) this.spawn(this.tex.glow, 0xc8aaff, p.clone().add(rnd(3)).setY(p.y + 2 + Math.random()), new Vector3(0, -2.5, 0), 0.8, 0.45, 0.15, 0.85, 0, true);
-    this.ring(p, 0x9a6aff, 2, 0.6);
   }
 
   /** Art Deco beam: stacked gold-white glows rising from a bright disc. */
