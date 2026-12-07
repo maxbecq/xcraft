@@ -2813,6 +2813,7 @@ export class EntityRenderer {
     const flying = soars(e);
     let hover = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
     if (e.type === 'moissonneur') reaperArms(v, e);
+    if (e.type === 'orbemob') orbCharge(v, e);
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
     // slowly at first and faster as it goes.
     if (v.flight?.kind === 'up') {
@@ -4519,6 +4520,74 @@ function reaperArms(v: View, e: Entity): void {
   pos.needsUpdate = true;
   if (nrm) nrm.needsUpdate = true;
   a.mesh.geometry.computeBoundingSphere();
+}
+
+/** The Orbe on the move charging before it fires (the user 07/12: « une charge électrique entoure les anneaux avant de
+ * se transformer dans le tir »): through the wind-up, crackling arcs of violet lightning wrap its rings, more and
+ * brighter as the shot nears, and gather tight on them at the last; they are gone as the bolt leaves (Effects). */
+const CHARGE_BOLTS = 7;
+const CHARGE_STEPS = 9;
+function orbCharge(v: View, e: Entity): void {
+  const lift = Math.max(0, -blowPhase(e));
+  const m = v.model;
+  const ud = m.userData as { charge?: { lines: LineSegments; mat: LineBasicMaterial; dots: PointsMaterial; c: Vector3; r: number } };
+  if (!ud.charge) {
+    if (!lift) return;
+    m.updateMatrixWorld(true);
+    const box = new Box3();
+    m.traverse((o) => /^spin_/.test(o.name) && box.expandByObject(o));
+    if (box.isEmpty()) box.setFromObject(m);
+    box.applyMatrix4(new Matrix4().copy(m.matrixWorld).invert());
+    const size = box.getSize(new Vector3());
+    const geo = new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(CHARGE_BOLTS * CHARGE_STEPS * 6), 3));
+    const mat = new LineBasicMaterial({ color: 0xe0b8ff, transparent: true, blending: AdditiveBlending, depthWrite: false });
+    const lines = new LineSegments(geo, mat);
+    lines.userData.noPick = true;
+    lines.renderOrder = 6;
+    lines.frustumCulled = false;
+    // sparks of light strung along the arcs, so they read at the game's distance where a line is a hair
+    const dots = new PointsMaterial({ map: spark(), size: 7, sizeAttenuation: false, color: 0xd8a8ff, transparent: true, depthWrite: false, blending: AdditiveBlending });
+    const beads = new Points(geo, dots);
+    beads.userData.noPick = true;
+    beads.renderOrder = 6;
+    beads.frustumCulled = false;
+    lines.add(beads);
+    m.add(lines);
+    ud.charge = { lines, mat, dots, c: box.getCenter(new Vector3()), r: Math.max(size.x, size.y, size.z) * 0.42 };
+  }
+  const ch = ud.charge;
+  ch.lines.visible = lift > 0.02;
+  if (!ch.lines.visible) return;
+  ch.mat.opacity = 0.5 + 0.5 * lift;
+  ch.dots.opacity = 0.4 + 0.6 * lift;
+  ch.dots.size = 5 + 5 * lift;
+  ch.mat.color.setHex(Math.random() < 0.3 * lift ? 0xffffff : 0xc890ff);
+  const P = ch.lines.geometry.attributes.position as BufferAttribute;
+  const A = P.array as Float32Array;
+  const shown = Math.ceil(CHARGE_BOLTS * (0.3 + 0.7 * lift));
+  const r = ch.r * (1.05 - 0.1 * lift); // drawn in onto the rings at the last
+  const a = new Vector3(), b = new Vector3(), q = new Vector3(), w = new Vector3();
+  let n = 0;
+  for (let i = 0; i < CHARGE_BOLTS; i++) {
+    // an arc along a random great circle round the rings, jagged
+    a.randomDirection();
+    b.randomDirection().cross(a).normalize();
+    const start = Math.random() * Math.PI * 2;
+    const span = 0.8 + Math.random() * 1.2;
+    for (let k = 0; k < CHARGE_STEPS; k++) {
+      for (const j of [k, k + 1]) {
+        const ang = start + (span * j) / CHARGE_STEPS;
+        q.copy(a).multiplyScalar(Math.cos(ang)).addScaledVector(b, Math.sin(ang));
+        const jag = j === 0 || j === CHARGE_STEPS ? 0 : 0.14;
+        w.randomDirection().multiplyScalar(jag * r);
+        const p = q.multiplyScalar(r).add(w).add(ch.c);
+        if (i < shown) A.set([p.x, p.y, p.z], n);
+        else A.set([ch.c.x, ch.c.y, ch.c.z], n);
+        n += 3;
+      }
+    }
+  }
+  P.needsUpdate = true;
 }
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
