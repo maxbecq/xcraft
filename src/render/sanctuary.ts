@@ -1171,6 +1171,16 @@ export class Sanctuary {
               // Rodin's shaded material paints its stone as light (emissive): here it is the stone's colour, lit
               Object.assign(m, { map: m.map ?? m.emissiveMap, emissiveMap: null, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 });
               m.emissive.setRGB(0, 0, 0);
+              if (model === C) {
+                // the portico's stone came out greener than the arch's (the user, 07/12: « un peu trop verdâtre »): its
+                // colour mostly drained to grey, brought to the arch's and the blocks' teal-grey
+                m.color.setRGB(0.47, 0.53, 0.53);
+                m.onBeforeCompile = (sh) => {
+                  sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+                  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), diffuseColor.rgb, 0.5);`);
+                };
+                m.customProgramCacheKey = () => 'arche-c';
+              }
               fogMaterial(m, fog, map);
             });
           }
