@@ -1420,10 +1420,11 @@ export class Effects {
       }
       case 'kitdetection':
       case 'kitinvisibilite':
-      case 'kitreparateur': {
+      case 'kitreparateur':
+      case 'kitpatte': {
         // A kit from the Centre K: a pod comes down out of the sky onto the socle and is welded on in a shower of
         // sparks, a few offcuts of plate falling; each kit its colour.
-        const color = { kitdetection: 0xffe06a, kitinvisibilite: 0xb8ffc8, kitreparateur: 0x9affd0 }[c.kind]!;
+        const color = { kitdetection: 0xffe06a, kitinvisibilite: 0xb8ffc8, kitreparateur: 0x9affd0, kitpatte: 0xffa040 }[c.kind]!;
         const s = near((e) => e.def.kind === 'unit' && e.support !== 0, 2);
         const to = head(s);
         const from = to.clone().add(new Vector3(-2.5, 11, -1));

@@ -1,4 +1,4 @@
-import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferGeometry, CanvasTexture, CircleGeometry, ConeGeometry, CylinderGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, LineBasicMaterial, MathUtils, Matrix4, NearestFilter, PlaneGeometry, LineSegments, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Quaternion, RepeatWrapping, type Scene, SRGBColorSpace, Sprite, SpriteMaterial, TorusGeometry, Vector3 } from 'three';
 
 /**
  * Rings of force sent from a caster to where its spell lands (the user 07/12, Impulsion magnétique and Gel électronique:
@@ -195,6 +195,87 @@ function cutHorns(g: BufferGeometry, cut: number) {
   c = { body, horns, cx, cz };
   cuts.set(g, c);
   return c;
+}
+
+const CLAW_METAL = new MeshStandardMaterial({ color: 0x5a645e, metalness: 0.75, roughness: 0.4 });
+const CLAW_DARK = new MeshStandardMaterial({ color: 0x2a302c, metalness: 0.6, roughness: 0.55 });
+const CLAW_LIGHT = new MeshStandardMaterial({ color: 0x1a2a14, emissive: 0x8cff5a, emissiveIntensity: 1.2 });
+
+/**
+ * The Kit Patte ultramécanique fitted (the user 07/12: « pas une icône, mais un vrai ajout, comme une grande patte
+ * greffée à côté de l'arme, comme une sorte de bras agrippeur »): a long arm of Z metal on a socle's flank, shoulder,
+ * upper arm, forearm and a claw of three hooked fingers, a green light at its joints; built once, laid on the socle's
+ * model (render/units.ts), a little over its height in reach. Its pose: poseClaw.
+ */
+export function clawArm(size: number): Group {
+  const g = new Group();
+  g.name = 'clawArm';
+  const part = (geo: BufferGeometry, mat: MeshStandardMaterial, parent: Object3D, x = 0, y = 0, z = 0) => {
+    const m = new Mesh(geo, mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    m.userData.noPick = true;
+    parent.add(m);
+    return m;
+  };
+  const joint = (name: string, parent: Object3D, y: number) => {
+    const j = new Group();
+    j.name = name;
+    j.position.y = y;
+    parent.add(j);
+    part(new CylinderGeometry(0.075, 0.075, 0.13, 12).rotateZ(Math.PI / 2), CLAW_DARK, j);
+    part(new CylinderGeometry(0.03, 0.03, 0.14, 8).rotateZ(Math.PI / 2), CLAW_LIGHT, j);
+    return j;
+  };
+  // its mount, bolted to the flank, and the shoulder turning on it
+  part(new BoxGeometry(0.1, 0.22, 0.26), CLAW_DARK, g);
+  const shoulder = joint('clawShoulder', g, 0);
+  part(new BoxGeometry(0.09, 0.62, 0.1).translate(0, 0.31, 0), CLAW_METAL, shoulder);
+  part(new BoxGeometry(0.03, 0.5, 0.12).translate(0.05, 0.31, 0), CLAW_DARK, shoulder); // a piston along it
+  const elbow = joint('clawElbow', shoulder, 0.62);
+  part(new BoxGeometry(0.08, 0.56, 0.085).translate(0, 0.28, 0), CLAW_METAL, elbow);
+  const wrist = joint('clawWrist', elbow, 0.56);
+  part(new CylinderGeometry(0.06, 0.08, 0.1, 10).translate(0, 0.05, 0), CLAW_DARK, wrist);
+  // three hooked fingers round the wrist, each two links
+  for (let i = 0; i < 3; i++) {
+    const f = new Group();
+    f.name = `clawFinger${i}`;
+    f.rotation.y = (i * Math.PI * 2) / 3;
+    f.position.y = 0.09;
+    wrist.add(f);
+    const base = new Group();
+    base.position.z = 0.05;
+    f.add(base);
+    part(new BoxGeometry(0.035, 0.2, 0.035).translate(0, 0.1, 0), CLAW_METAL, base);
+    const tip = new Group();
+    tip.position.y = 0.2;
+    tip.rotation.x = -0.9;
+    base.add(tip);
+    part(new ConeGeometry(0.022, 0.14, 6).translate(0, 0.07, 0), CLAW_DARK, tip);
+  }
+  g.scale.setScalar(size);
+  return g;
+}
+
+/**
+ * The claw's pose: folded along the flank at rest (`reach` 0), its fingers half shut and stirring now and then; reaching
+ * forward and down to grip a cliff's edge as the socle climbs (`reach` 1), its fingers shut on it.
+ */
+export function poseClaw(g: Object3D, t: number, reach: number): void {
+  const s = g.getObjectByName('clawShoulder');
+  const e = g.getObjectByName('clawElbow');
+  const w = g.getObjectByName('clawWrist');
+  if (!s || !e || !w) return;
+  const k = MathUtils.smoothstep(reach, 0, 1);
+  // folded: the upper arm back and up, the forearm folded forward over it; reaching: out ahead and down
+  s.rotation.x = MathUtils.lerp(-0.93, 1.05, k) + 0.04 * Math.sin(t * 1.3);
+  e.rotation.x = MathUtils.lerp(2.8, 1.16, k);
+  w.rotation.x = MathUtils.lerp(0.3, 0.6, k);
+  const stir = Math.max(0, Math.sin(t * 0.9)) ** 8; // a flex of the fingers every few seconds
+  for (let i = 0; i < 3; i++) {
+    const f = g.getObjectByName(`clawFinger${i}`)?.children[0];
+    if (f) f.rotation.x = MathUtils.lerp(0.45 - 0.35 * stir, 0.15, k);
+  }
 }
 
 /**

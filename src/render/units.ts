@@ -1,5 +1,5 @@
 import { GaiaGrass } from './grass';
-import { spinHorns } from './zfx';
+import { clawArm, poseClaw, spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
@@ -34,7 +34,7 @@ import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, FACE_TO, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1847,6 +1847,34 @@ export class EntityRenderer {
       if (skel && !v.skel) lcdSkeleton(v);
       else if (!skel && v.skel) dropSkeleton(v);
       if (v.skel) stepSkeleton(v, dt);
+      // Kit Patte ultramécanique (the user 07/12: « une grande patte greffée à côté de l'arme, comme une sorte de bras
+      // agrippeur »): a claw arm on the socle's right flank once its kit has landed, for as long as it has it; folded at
+      // rest, it reaches out and grips the edge while the socle climbs a cliff (render/zfx.ts clawArm, poseClaw).
+      const claw = v.model.getObjectByName('clawArm');
+      const fitted = climber && (KIT_LANDS.get(`${e.id}:kitpatte`) ?? 0) <= now / 1000;
+      if (fitted && !claw) {
+        // its size from what is drawn only (a Z machine carries hidden hit boxes wider than its body), bolted beside its
+        // weapon, the topmost part: the body's own mesh reaches wider than the hull, so the hull's flank is no anchor
+        v.model.updateMatrixWorld(true);
+        const inv = v.model.matrixWorld.clone().invert();
+        const box = new Box3();
+        let gun: Box3 | undefined;
+        v.model.traverse((o) => {
+          if (!(o instanceof Mesh) || !o.visible || ![o.material].flat().every((m) => m.visible)) return;
+          const b = new Box3().setFromObject(o, true).applyMatrix4(inv);
+          box.union(b);
+          if (!gun || b.max.y > gun.max.y) gun = b;
+        });
+        const arm = clawArm((box.max.y - box.min.y) * 0.75);
+        arm.position.set(gun!.max.x + 0.06, gun!.min.y + 0.04, (gun!.min.z + gun!.max.z) * 0.5);
+        arm.userData.reach = 0;
+        v.model.add(arm);
+      } else if (!fitted && claw) claw.removeFromParent();
+      if (fitted && claw) {
+        const climbing = Math.abs(ground - v.ground) > 0.06 ? 1 : 0;
+        claw.userData.reach += (climbing - claw.userData.reach) * Math.min(1, dt * (climbing ? 10 : 3));
+        poseClaw(claw, now / 1000, claw.userData.reach);
+      }
       // Déphasage: the Béhémoth as two glitching holograms in place of see-through (render/views.ts setPhaseHolo).
       const holo = e.type === 'behemoth' && e.phased > 0;
       const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
