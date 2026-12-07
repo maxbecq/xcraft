@@ -587,7 +587,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
 }
 
 /**
- * Rock strata on a wall material: horizontal layers of light and dark rock about half a metre thick, wavy along the wall, with finer layers in them, as
+ * Rock strata on a wall material, in places only: horizontal layers of light and dark rock about half a metre thick, wavy along the wall, with finer layers in them, as
  * the planet's own rock picture has (the volcano's walls wear the plateau's picture instead, see Biome.cliff).
  */
 function strata(m: MeshStandardMaterial): void {
@@ -608,7 +608,10 @@ function strata(m: MeshStandardMaterial): void {
           // Layers of light and dark rock, each with finer beds in it.
           float layer = smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(y * 14.0));
           float fine = 0.5 + 0.5 * sin(y * 47.0 + sin(p.x * 2.3 + p.z * 2.9) * 2.0);
-          diffuseColor.rgb *= mix(0.55, 1.3, layer) * (0.9 + 0.2 * fine);
+          // Only in places: a broad mask along the walls (a few tiles), fading in and out, grain alone elsewhere.
+          float zone = 0.5 + 0.25 * sin(p.x * 0.53 + p.z * 0.31 + 1.7) + 0.25 * sin(p.z * 0.61 - p.x * 0.27 + 4.2);
+          float here = smoothstep(0.5, 0.72, zone);
+          diffuseColor.rgb *= mix(1.0, mix(0.55, 1.3, layer) * (0.9 + 0.2 * fine), here);
         }`,
       );
   };
