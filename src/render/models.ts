@@ -253,7 +253,9 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // The saurians rigged in Blender from their Rodin models (tools/meshy/saurian.py): their riders ride their spines.
   ankylosaure: { height: 1.01 },
   allosaure: { height: 1.21 },
-  belluaire: { height: 0.95, weapon: 'trident', grip: 'hast' }, // a heavy gladiator: its guard is its aim clip, its thrust its attack
+  // Mounted on a raptor (the balancer's mail 05/12, the user 07/12: piste A, teinte 1 vert mousse, « coup de lance »):
+  // Meshy t2.5, rigged as a saurian, its rider rigid on the spine, his lance couched and thrust to strike.
+  belluaire: { height: 1.15 },
   creature: { height: 0.45 }, // four legs, rigged in Blender (tools/meshy/quadruped.py)
   assassin: { height: 0.9 },
   // The Sphinx of piste F (a lion in a gold nemes, its red sash the team colour; Meshy t2.5 from a Mistral three-quarter
