@@ -25,6 +25,8 @@ his left shoulder is softened (LSH_*) and painted plain blue, so its many small 
 Then (08/12: "c'était l'autre épaule", "retire la petite pointe"): his right shoulder gets the same pass (RSH_*),
 cloth found under the marble there is pushed out of it, marble faces poking through the cloth read the blue, and on
 both shoulders vertices standing out from their neighbours in spikes (SPIKE_K) go back among them.
+Then (08/12: "la cape manque de volume sur l'épaule droite ... boa aplati"): a flattened tube (BOA_*) is laid over
+his right shoulder, from the band on his chest to the cape on his back.
 Its faces read a plain block of the cape's blue painted in an empty corner of the texture; each new vertex takes the
 skinning (and the other attributes) of the nearest vertex of the cloth left, so it moves with the cape.
 
@@ -281,6 +283,55 @@ for k in range(3): np.add.at(WN, TA[:, k], fnA)
 WN /= np.maximum(np.linalg.norm(WN, axis=1), 1e-12)[:, None]
 movedv = (d_ > 1e-7)[wA[:old_n]]; NOLD = WN[wA[:old_n]]
 NN = WN[wA[old_n:]]
+# the user (08/12): "la cape manque de volume sur l'épaule droite ... recréer une forme du type boa aplati qui joigne
+# la cape sur le devant et celle dans le dos" (the marble point by his neck shows the height it should reach). A
+# flattened tube runs over his right shoulder through BOA_PTS (glTF x,y,z; a Catmull-Rom curve from inside the band on
+# his chest to inside the cape on his back), BOA_W wide and BOA_T thick (half sizes), its ends tapering into them
+if envf('BOA', '1'):
+    CP = np.array(json.loads(os.environ.get('BOA_PTS', '[[0.02,1.48,0.09],[-0.06,1.505,0.07],[-0.12,1.53,0.01],[-0.14,1.54,-0.06],[-0.12,1.51,-0.12],[-0.07,1.47,-0.17],[-0.03,1.42,-0.19]]')))
+    BW, BT, NS, NR = envf('BOA_W', '0.058'), envf('BOA_T', '0.024'), int(envf('BOA_N', '80')), int(envf('BOA_R', '20'))
+    SC_ = np.array(json.loads(os.environ.get('BOA_C', '[-0.10,1.38,-0.05]')))
+    G = np.r_[[2 * CP[0] - CP[1]], CP, [2 * CP[-1] - CP[-2]]]; pts = []
+    for k in range(1, len(G) - 2):
+        for t in np.linspace(0, 1, 16, endpoint=False):
+            p0, p1, p2, p3 = G[k - 1:k + 3]
+            pts.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
+    pts.append(CP[-1]); pts = np.array(pts)
+    sl = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]; su = np.linspace(0, sl[-1], NS)
+    C_ = np.stack([np.interp(su, sl, pts[:, k]) for k in range(3)], 1)
+    Tg = np.gradient(C_, axis=0); Tg /= np.linalg.norm(Tg, axis=1)[:, None]
+    Nn = C_ - SC_; Nn -= (Nn * Tg).sum(1)[:, None] * Tg; Nn /= np.linalg.norm(Nn, axis=1)[:, None]; Bn = np.cross(Tg, Nn)
+    # laid on him: each section's centre goes along its normal to BOA_SINK times its thickness above the outermost
+    # surface under it (the cloth left there or his marble), across its width; then smoothed along the tube
+    tall = BVHTree.FromPolygons([Vector(p) for p in PA], [tuple(map(int, f)) for f in IA])
+    off = np.full(NS, np.nan)
+    for i in range(NS):
+        hs = [h[0] for w_ in np.linspace(-BW, BW, 7) if (h := tall.ray_cast(Vector((C_[i] + Bn[i] * w_ + Nn[i] * 0.3).tolist()), Vector((-Nn[i]).tolist()), 0.6))[0] is not None]
+        if hs: off[i] = max(float((np.array(h) - C_[i]) @ Nn[i]) for h in hs)
+    ok_ = ~np.isnan(off); off = np.interp(np.arange(NS), np.nonzero(ok_)[0], off[ok_])
+    for _ in range(int(envf('BOA_SM', '30'))): off[1:-1] = 0.5 * off[1:-1] + 0.25 * (off[:-2] + off[2:])
+    u_ = su / su[-1]; TAP = envf('BOA_TAPER', '0.15')
+    tr = np.clip(np.minimum(u_, 1 - u_) / TAP, 0, 1); tr = tr * tr * (3 - 2 * tr); ta = 0.25 + 0.75 * tr
+    # its ends sink into the band and the cape they join (BOA_END times its thickness below their surface)
+    C_ = C_ + Nn * (off + BT * (envf('BOA_SINK', '0.6') * tr - envf('BOA_END', '0.8') * (1 - tr)))[:, None]
+    ph = np.linspace(0, 2 * np.pi, NR, endpoint=False)
+    BV = (C_[:, None] + (Bn[:, None] * (BW * ta)[:, None, None] * np.cos(ph)[None, :, None]) + (Nn[:, None] * (BT * ta)[:, None, None] * np.sin(ph)[None, :, None])).reshape(-1, 3)
+    BTr = []
+    for i in range(NS - 1):
+        for j in range(NR):
+            a_, b_, c_, d_ = i * NR + j, i * NR + (j + 1) % NR, (i + 1) * NR + j, (i + 1) * NR + (j + 1) % NR
+            BTr += [(a_, b_, d_), (a_, d_, c_)]
+    BV = np.r_[BV, C_[[0, -1]]]; e0, e1 = len(BV) - 2, len(BV) - 1
+    for j in range(NR): BTr += [(e0, (j + 1) % NR, j), (e1, (NS - 1) * NR + j, (NS - 1) * NR + (j + 1) % NR)]
+    BTr = np.array(BTr)
+    fb = np.cross(BV[BTr[:, 1]] - BV[BTr[:, 0]], BV[BTr[:, 2]] - BV[BTr[:, 0]]); cen = BV[BTr].mean(1)
+    near = C_[np.clip(np.round(np.argmin(np.linalg.norm(cen[:, None] - C_[None], axis=2), axis=1)), 0, NS - 1)]
+    if ((fb * (cen - near)).sum(1) < 0).mean() > 0.5: BTr = BTr[:, [0, 2, 1]]; fb = -fb
+    BNv = np.zeros_like(BV)
+    for k in range(3): np.add.at(BNv, BTr[:, k], fb)
+    BNv /= np.maximum(np.linalg.norm(BNv, axis=1), 1e-12)[:, None]
+    tris = np.r_[tris, BTr + len(NP)]; NP = np.r_[NP, BV]; NN = np.r_[NN, BNv]
+    print('boa over his right shoulder', len(BV), 'vertices', len(BTr), 'triangles, length', round(float(su[-1]), 3))
 
 # the sheet's paint: one block of the cape's own blue (its median round the hole, times SHADE) in an empty corner
 # of the texture (no triangle within PADB texels, so mipmaps keep it pure)
