@@ -144,3 +144,21 @@ describe('Z (équilibreur 05/12, suite)', () => {
     expect(spy.order?.kind).toBe('move');
   });
 });
+
+describe('Dieux (équilibreur 05/12, suite)', () => {
+  it('a Drake géant in a wave takes its slow ground units on board and lets them out by the target', () => {
+    const { w, ai, at } = arena(['dieux', 'humains']);
+    const wave = (ai as unknown as { wave: Set<number> }).wave;
+    const g = at('drakegeant', 0, 0, 0);
+    const nains = [0, 1, 2, 3].map((i) => at('nain', 0, 1 + (i % 2), Math.floor(i / 2)));
+    for (const u of [g, ...nains]) wave.add(u.id);
+    const cmds = orders(w, ai, 5);
+    expect(cmds.some((c) => c.kind === 'smart' && c.target === g.id)).toBe(true);
+    expect(nains.filter((u) => u.inside === g.id).length).toBeGreaterThanOrEqual(3);
+    // By the target: out.
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === FACTIONS.dieux.hq)!;
+    const target = (ai as unknown as { enemyTarget(h: Entity): { x: number; y: number } }).enemyTarget(home);
+    [g.x, g.y] = [target.x + 6 * FP, target.y];
+    expect(orders(w, ai, 1).some((c) => c.kind === 'unload' && c.ids.includes(g.id))).toBe(true);
+  });
+});

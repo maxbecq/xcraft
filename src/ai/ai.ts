@@ -278,6 +278,8 @@ export class AI {
   /** Transports carrying a hunters' pack (drop): its kind, its riders, since when, under way. */
   /** Humains: the Caserne volante the AI flies (flyBarracks), its place at home, out or not. */
   private flyer: { id: number; home: [number, number]; out?: [number, number] } | undefined;
+  /** Dieux: Drakes géants taking riders on board (giants), since when. */
+  private boarding = new Map<number, number>();
   private drops = new Map<number, { key: string; ids: number[]; since: number; launched: boolean }>();
   /** Enemy fighters and armed buildings we have seen: hp and shields, damage per second, as last seen. */
   private foes = new Map<number, [number, number]>();
@@ -541,6 +543,7 @@ export class AI {
     this.withdraw(ctx);
     this.guard(ctx);
     this.advance(ctx);
+    this.giants(ctx);
     return ctx.out;
   }
 
@@ -1676,6 +1679,45 @@ export class AI {
       }
     }
     return best;
+  }
+
+  /**
+   * Dieux, the Drake géant (équilibreur 05/12: a transport, or hit points flying over the front): one in a wave still at
+   * home takes the wave's slowest ground units on board (6 of supply, no god), holding up to 10 seconds for them, when
+   * the target is far; it lets them out 8 tiles from the target, by an enemy that fights, or hurt. After advance: its
+   * orders come last.
+   */
+  private giants(ctx: Turn): void {
+    const { w, mine, home, rally } = ctx;
+    const target = this.wave.size ? this.enemyTarget(home) : undefined;
+    for (const g of mine) {
+      if (g.type !== 'drakegeant' || g.hp <= 0 || !this.wave.has(g.id)) continue;
+      const aboard = mine.filter((u) => u.inside === g.id);
+      const foes = this.visibleFoes().some((e) => dist(e.x, e.y, g.x, g.y) < 7 * FP);
+      if (aboard.length) {
+        this.boarding.delete(g.id);
+        if (!target || foes || g.hp * 2 < g.maxHp || dist(g.x, g.y, target.x, target.y) <= 8 * FP) ctx.out.push({ player: this.player, kind: 'unload', ids: [g.id] });
+        continue;
+      }
+      const since = this.boarding.get(g.id);
+      if (!target || foes || dist(g.x, g.y, rally.x, rally.y) > 6 * FP || dist(g.x, g.y, target.x, target.y) <= DROP_FROM * FP || (since !== undefined && w.tick - since >= ticks(10))) continue;
+      let room = w.room(g);
+      const riders: Entity[] = [];
+      const by = [...this.wave].map((id) => w.entities.get(id)).filter((u): u is Entity => !!u && u !== g && !u.inside && !flies(u) && !(u.def as UnitDef).levels && dist(u.x, u.y, g.x, g.y) < 6 * FP);
+      for (const u of by.sort((a, b) => a.speed - b.speed || a.id - b.id)) {
+        const need = Math.max(1, (u.def as UnitDef).supply);
+        if (need > room) continue;
+        room -= need;
+        riders.push(u);
+      }
+      if (!riders.length) continue;
+      if (since === undefined) this.boarding.set(g.id, w.tick);
+      const ids = riders.filter((u) => !(u.order?.kind === 'enter' && u.order.target === g.id)).map((u) => u.id);
+      if (ids.length) ctx.out.push({ player: this.player, kind: 'smart', ids, x: g.x, y: g.y, target: g.id });
+      // It waits for them where it is.
+      ctx.out.push({ player: this.player, kind: 'move', ids: [g.id], x: g.x, y: g.y });
+    }
+    for (const id of this.boarding.keys()) if (!this.wave.has(id)) this.boarding.delete(id);
   }
 
   /** Z: the Barge ferries a leaving wave. */
