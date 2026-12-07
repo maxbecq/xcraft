@@ -1913,7 +1913,8 @@ export class EntityRenderer {
       const holo = e.type === 'behemoth' && e.phased > 0;
       const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
       // The Espion invisible for good once its research is done (balancer 05/12: « invisibilité visible comme telle »).
-      const spy = e.type === 'zespion' && world.level(e.owner, 'invistemp') > 0;
+      // the Z Espion invisible for good, and a socle under its invisibility kit (the user 07/12: « le même rendu que pour l'espion »)
+      const spy = (e.type === 'zespion' && world.level(e.owner, 'invistemp') > 0) || !!(e.support & KIT.invisibilite);
       // Hidden by a Déflecteur (balancer 05/12: « visibles comme tels »): see-through with a refracted violet edge.
       const deflected = !veiled && world.shrouded.has(e.id) && !seeThrough(e);
       setCloak(v, (seeThrough(e) || veiled || spy || deflected) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
