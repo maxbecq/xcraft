@@ -3516,7 +3516,7 @@ export class Effects {
   }
 
   /** The Z Réparateurs' beams: a steady green ray from the muzzle to the one mended, a white core flickering along it
-   * like a welding arc, and now and then a few welding sparks — hot grains — falling off where it lands. */
+   * like a welding arc, and a steady shower of welding sparks — hot grains — falling off where it lands. */
   private repairBeams(dt: number): void {
     for (const [k, b] of this.repairs) {
       b.left -= dt;
@@ -3528,11 +3528,17 @@ export class Effects {
       }
       const fade = Math.min(1, b.left / 0.15);
       const hold = dt * 1.6;
-      this.streaks.spawn(0x3cff6e, from, to, 0, hold, 0, 0.13, 0.8 * fade);
-      this.streaks.spawn(0xe8fff0, from, to, 0, hold, 0, 0.03 * (0.7 + 0.6 * Math.random()), 0.9 * fade);
-      if (Math.random() < dt * 14) {
-        const aim = from.clone().sub(to).normalize();
-        this.streaks.spawn(Math.random() < 0.5 ? 0xffffff : 0xc8ffb0, to.clone(), to.clone().add(aim.multiplyScalar(0.2)).add(rnd(0.25)).setY(to.y - 0.15 - Math.random() * 0.25), 0.12, 0.05, 0.12, 0.025, 1);
+      // thick and bright (the user, 07/12): a wide soft green glow, the beam, and its white core
+      this.streaks.spawn(0x3cff6e, from, to, 0, hold, 0, 0.5, 0.42 * fade);
+      this.streaks.spawn(0x5cff86, from, to, 0, hold, 0, 0.22, 1 * fade);
+      this.streaks.spawn(0xf4fff6, from, to, 0, hold, 0, 0.06 * (0.7 + 0.6 * Math.random()), 1 * fade);
+      // many welding sparks off the one mended (the user, 07/12), bursts of a few at a time, falling and skipping
+      for (let n = Math.floor(dt * 40) + (Math.random() < (dt * 40) % 1 ? 1 : 0); n > 0; n--) {
+        const at = to.clone().add(rnd(0.22));
+        const off = at.clone().sub(to).setY(0).normalize().multiplyScalar(0.25 + Math.random() * 0.45);
+        const land = at.clone().add(off).setY(Math.max(0.02, to.y - 0.35 - Math.random() * 0.5));
+        const hot = Math.random();
+        this.streaks.spawn(hot < 0.4 ? 0xffffff : hot < 0.75 ? 0xd8ffb0 : 0x8aff70, at, land, 0.14 + Math.random() * 0.12, 0.04, 0.1 + Math.random() * 0.08, 0.018 + Math.random() * 0.012, 1, 0.06 + Math.random() * 0.1);
       }
     }
   }
