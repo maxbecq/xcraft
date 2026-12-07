@@ -880,6 +880,18 @@ export class Effects {
         this.grains(up, 0x8a6a40, 9, 1.1, 2, 0.08, 0.15, 1.6);
         return true;
       }
+      case 'posermine': {
+        // Mine alchimique: it drops from under the Bourdon and thuds into the ground, a little earth and dust thrown up.
+        const b = this.casterOf(world, 'bourdon', c.x, c.y, 2);
+        const mine = [...world.entities.values()].filter((e) => (e.type === 'minealchimique' || e.type === 'minechimique') && Math.hypot(e.x - c.x, e.y - c.y) <= 3 * FP).sort((a, z) => z.id - a.id)[0];
+        const to = mine ? this.at(mine.x, mine.y, 0.1) : p;
+        const g = 14;
+        const from = b ? this.at(b.x, b.y, FLY_HEIGHT - 0.25) : to;
+        const T = b ? Math.sqrt((2 * Math.max(0.1, from.y - to.y)) / g) : 0;
+        if (b) this.chips.spawn(from, to.clone().sub(from).setY(0).divideScalar(T), T / 0.78, 0.22, 0x4a5a3a, g, 0.85, to.y - 0.3);
+        this.later.push({ t: T, fn: () => (this.vapour(to, 0xb8a078, 10, 1, 0.8, 0.5, 0.05, 0.5), this.grains(to, 0x7a6a50, 10, 1.3, 1.8, 0.07, 0.5, 1)) });
+        return true;
+      }
       case 'regenerant': {
         // Régénérant: a vial of green syrup thrown at the ally; it breaks on him, the syrup runs down him in drops and a
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
