@@ -109,12 +109,13 @@ export class Flux {
  * What a hologram draws (the user 07/12: « des choses plus science-fiction » for the Isdaris, no dot rings, no balls of
  * light). hexdisc: a disc of hexagonal grid on the ground; scan: that disc climbing a body; dome / sphere: a geodesic
  * shell in thin lines; halo: two rings of dashes turning round a head; reticle: target brackets closing and locking;
- * bands: thin rings sliding up a body out of phase.
+ * bands: thin rings sliding up a body out of phase; phase: a faint hexagonal grid under a thin hexagon turning (the
+ * Porte de déphasage's own mark, the user 07/12).
  */
-export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands';
+export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase';
 
 /** A hexagonal grid drawn white on a transparent disc, fading to its rim (tinted by the material). */
-function hexTexture(): CanvasTexture {
+function hexTexture(rim = true): CanvasTexture {
   const P = 512;
   const c = document.createElement('canvas');
   c.width = c.height = P;
@@ -138,8 +139,9 @@ function hexTexture(): CanvasTexture {
       }
       g.stroke();
     }
-  // its rim, a fine solid circle
-  g.strokeStyle = 'rgba(255,255,255,0.9)';
+  // its rim, a fine solid circle (the user 07/12, on the Observatoire: « cercle extérieur … pas assez discret »)
+  if (!rim) return new CanvasTexture(c);
+  g.strokeStyle = 'rgba(255,255,255,0.5)';
   g.lineWidth = 3;
   g.beginPath();
   g.arc(P / 2, P / 2, P / 2 - 3, 0, Math.PI * 2);
@@ -179,12 +181,17 @@ type Holo = { obj: Group; kind: HoloKind; age: number; life: number; seen: boole
 
 export class Holos {
   private readonly hex = hexTexture();
+  private readonly hexBare = hexTexture(false);
+  /** A hexagon's outline, radius 1, in the XZ plane. */
+  private readonly hexagon = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(Array.from({ length: 6 }, (_, k) => [k, k + 1]).flatMap(([a, b]) => [a, b].flatMap((i) => [Math.cos((i * Math.PI) / 3), 0, Math.sin((i * Math.PI) / 3)])), 3));
   private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   private readonly dome = geodesic(true);
   private readonly ball = geodesic(false);
   // solid, never dotted (the user: no dot rings)
   private readonly dashes = dashRing(96, 1, 0.05);
   private readonly fine = dashRing(96, 1, 0.03);
+  // a zone's edge, a hair wide whatever its size (the Observatoire's 15: « trop gros », the user 07/12)
+  private readonly edge = dashRing(160, 1, 0.008);
   private readonly bracket: BufferGeometry;
   private readonly live = new Map<string, Holo>();
   private n = 0;
@@ -219,7 +226,8 @@ export class Holos {
     const obj = new Group();
     const hexMat = () => new MeshBasicMaterial({ color, map: this.hex, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
     if (kind === 'hexdisc' || kind === 'scan') obj.add(new Mesh(this.plane, hexMat()));
-    if (kind === 'hexdisc') obj.add(new Mesh(this.fine, mat()));
+    if (kind === 'hexdisc') obj.add(new Mesh(this.edge, mat()));
+    if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hexBare, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
     if (kind === 'sphere') obj.add(new LineSegments(this.ball, lines()));
     if (kind === 'halo') obj.add(new Mesh(this.dashes, mat()), new Mesh(this.fine, mat()));
@@ -248,10 +256,19 @@ export class Holos {
         const grow = Math.min(1, age / 0.6);
         kids[0].scale.setScalar(r * grow);
         kids[0].rotation.y = age * 0.05;
-        kids[1].scale.setScalar(r * grow * 1.02);
+        kids[1].scale.setScalar(r * grow);
         kids[1].rotation.y = -age * 0.15;
         obj.position.y += 0.08;
-        op(0, 0.55 * on), op(1, 0.8 * on);
+        op(0, 0.55 * on), op(1, 0.35 * on);
+        break;
+      }
+      case 'phase': {
+        const grow = Math.min(1, age / 0.5);
+        kids[0].scale.setScalar(r * grow);
+        kids[1].scale.setScalar(r * (0.6 + 0.4 * grow));
+        kids[1].rotation.y = age * 0.4;
+        obj.position.y += 0.06;
+        op(0, 0.25 * on), op(1, 0.45 * on);
         break;
       }
       case 'scan': {

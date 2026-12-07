@@ -1624,8 +1624,13 @@ export class Effects {
         // climbing through them (their see-through bodies and sparkles while it lasts: render/units.ts, Effects.isSpells).
         const R = c.kind === 'portedephasage' ? (BALANCE.abilities.portedephasage.radius ?? 6) : (near((e) => e.type === 'behemoth', 1)?.radius ?? FP) / FP + 0.4;
         const at = c.kind === 'dephasage' ? this.at(c.x, c.y, FLY_HEIGHT - 0.6) : p;
-        this.holos.flash('hexdisc', p, R + 0.3, 0, 0xdff4ff, 1.2);
-        this.rise(at, R, 0xdff4ff, c.kind === 'portedephasage' ? 60 : 22, c.kind === 'portedephasage' ? 2.2 : 1.8);
+        // (the user 07/12, on the Porte: « Enlever les traits verticaux. Quelque chose de plus discret pour l'impact que le
+        // cercle déjà utilisé par l'observatoire. Le motif hexagonal … plus discret »: its own faint mark, no lines climbing)
+        if (c.kind === 'portedephasage') this.holos.flash('phase', p, R + 0.3, 0, 0xdff4ff, 1.4);
+        else {
+          this.holos.flash('hexdisc', p, R + 0.3, 0, 0xdff4ff, 1.2);
+          this.rise(at, R, 0xdff4ff, 22, 1.8);
+        }
         return true;
       }
       case 'observatoire': {
@@ -1885,7 +1890,8 @@ export class Effects {
         this.charts.put(sc, p.clone().setY(p.y + 0.04), R, sc.left / TICK_RATE);
         continue;
       }
-      if (!z && chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
+      // (no column for the Isdaris' Observatoire either: « Enlever la colonne de lumière du milieu », the user 07/12)
+      if (!z && world.players[sc.owner]?.faction !== 'isdaris' && chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
       if (chance(2 * R)) {
         const a = Math.random() * 6.28;
         const d = Math.sqrt(Math.random()) * R;
