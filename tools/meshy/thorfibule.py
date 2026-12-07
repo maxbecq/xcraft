@@ -11,7 +11,7 @@ is painted in a free corner of the atlas (found from the UVs of the body and of 
 Meshy made from fibule2.webp, a thin curved plate, set in front of the chest as a rigid thing, its texture
 brought to Thor's gold. It keeps its own material ("fibule"), as the boots do. shortcut: one more draw call a Thor,
 merge its texture into the body's atlas if it is kept.
-Usage: Blender -b --factory-startup -P thorfibule.py -- in.glb out.glb [--pose=1|2] [--modele=fibule.glb --large=0.64 --haut=0.16]"""
+Usage: Blender -b --factory-startup -P thorfibule.py -- in.glb out.glb [--pose=1|2] [--modele=fibule.glb --large=0.64 --haut=0.16 --bz=3.16 --pans=0]"""
 import sys, math, bpy, bmesh, numpy as np
 from mathutils import Vector
 
@@ -20,6 +20,8 @@ POSE = int(next((a.split("=", 1)[1] for a in args if a.startswith("--pose=")), "
 MODELE = next((a.split("=", 1)[1] for a in args if a.startswith("--modele=")), "")
 LARGE = float(next((a.split("=", 1)[1] for a in args if a.startswith("--large=")), "0.64"))
 HAUT = float(next((a.split("=", 1)[1] for a in args if a.startswith("--haut=")), "0.16"))
+BZM = float(next((a.split("=", 1)[1] for a in args if a.startswith("--bz=")), "3.16"))  # the model's height on the chest
+PANS = float(next((a.split("=", 1)[1] for a in args if a.startswith("--pans=")), "0"))  # reach of the cape's corners drawn to it
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX, BX, BZ = 0.105, 0.27, 3.16  # the body's middle; the buttons, each side of it
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -86,7 +88,7 @@ def lay(X, Z, R=3, n=8):  # the body's front under a grid of points: the frontmo
 if MODELE:
     bm.free(); NX, NY = 72, 24
     gx, gz = np.meshgrid(np.linspace(-1, 1, NX + 1), np.linspace(-1, 1, NY + 1), indexing="ij")
-    Ys = lay(CX + gx * LARGE / 2, BZ + gz * HAUT / 2)
+    Ys = lay(CX + gx * LARGE / 2, BZM + gz * HAUT / 2)
     bpy.ops.import_scene.gltf(filepath=MODELE)
     fb = next(o for o in bpy.context.selected_objects if o.type == 'MESH')
     fb.parent = None; bpy.ops.object.select_all(action='DESELECT'); fb.select_set(True); bpy.context.view_layer.objects.active = fb
@@ -100,7 +102,23 @@ if MODELE:
     # gauche à droite, mais droite de bas en haut, pas déformée par le corps"): set as a whole just in front of the chest
     # under its middle part; its ends go over the cape's corners, and it may stand off the body here and there
     own = co[:, 1] * LARGE / np.ptp(co[:, 0]); y0 = np.percentile((ys - own)[np.abs(u) < 0.7], 5) - 0.004
-    fb.data.vertices.foreach_set("co", np.column_stack([CX + u * LARGE / 2, y0 + own, BZ + v * HAUT / 2]).ravel())
+    if PANS > 0:  # the cape's front flaps drawn down and in to the brooch's ends, to pass under them (07/12, the user:
+        # "Tenter d'adapter les pans de capes pour qu'ils rejoignent la fibule")
+        cv = np.array([v.co[:] for v in body.data.vertices]); cw = np.zeros(len(cv)); body.data.attributes["_CAPE"].data.foreach_get("value", cw)
+        front = (cw > 0.5) & (cv[:, 1] < 0.15) & (cv[:, 2] > BZM - 0.3)
+        for sg in (-1, 1):  # about the brooch's end, the flap's cloth moved down and in, so its corner tucks under it
+            C = np.array([CX + sg * (LARGE / 2 + 0.03), BZM + 0.03]); d = np.array([-sg * 0.04, 0, -0.06])
+            t = np.clip(1 - np.hypot(cv[:, 0] - C[0], cv[:, 2] - C[1]) / PANS, 0, 1); w = t * t * (3 - 2 * t) * front
+            cv += w[:, None] * d; print("flap %+d: %d points moved, up to %s" % (sg, (w > 0).sum(), d))
+        for k in np.flatnonzero(front):  # kept in front of the chest it now crosses
+            cy = chest(cv[k, 0], cv[k, 2])
+            if cy is not None and cv[k, 1] > cy - 0.006: cv[k, 1] = cy - 0.006
+        body.data.vertices.foreach_set("co", cv.ravel()); body.data.update()
+        dg.update()  # the brooch then stands in front of the flaps where they pass under it
+        yc = np.array([[chest(CX + a * LARGE / 2, BZM + b * HAUT / 2) or np.nan for b in np.linspace(-1, 1, 9)] for a in np.linspace(-1, 1, 41)])
+        ownc = np.interp(np.linspace(-1, 1, 41), np.sort(u), own[np.argsort(u)])
+        y0 = min(y0, float(np.nanmin(yc - ownc[:, None])) - 0.004)
+    fb.data.vertices.foreach_set("co", np.column_stack([CX + u * LARGE / 2, y0 + own, BZM + v * HAUT / 2]).ravel())
     m = fb.data.materials[0]; m.name = "fibule"
     img = m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image
     img.scale(512, 512); T = np.array(img.pixels[:], np.float32).reshape(-1, 4); lum = T[:, :3].mean(1, keepdims=True)
