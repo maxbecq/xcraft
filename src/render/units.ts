@@ -391,7 +391,7 @@ const RING_CLIFF = 0.6;
 /** A Caserne volante's take-off in the render (s): its rotors spool up on the spot, then it climbs. */
 export const SPOOL_S = 1;
 const CLIMB_S = 2;
-/** Its descent to the ground when it lands (s); it then settles a moment. Its paving spreads after it (paving.ts). */
+/** Its descent to the ground when it lands (s); it then settles a moment. It lays no paving there (paving.ts). */
 export const LAND_S = 1.8;
 /** How far the Ankylosaure turns from its foe to swing its tail club onto it (radians). */
 const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, crosses the foe
