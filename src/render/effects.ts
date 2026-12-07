@@ -865,6 +865,18 @@ export class Effects {
         });
         return true;
       }
+      case 'reanimation': {
+        // Réanimation: a vial of dark tincture thrown on the body; it soaks the ground black, a violet-grey vapour
+        // crawls over it, and the earth is thrown off as the body gets up.
+        const t = struck((e) => e.type === 'cadavre');
+        const at = t ? this.at(t.x, t.y, 0.1) : p;
+        this.flask(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), at, 0x5a3a78, () => {
+          this.decal(at.clone().setY(at.y - 0.07), 0.9, 0x18101c, 10);
+          this.vapour(at, 0x5a4a6a, 22, 1.3, 1.8, 1, 0.2, 0.6);
+          this.later.push({ t: 0.25, fn: () => this.grains(at, 0x5a4a38, 22, 1.6, 2.6, 0.1, 0.6, 1.4) });
+        });
+        return true;
+      }
       case 'filet': {
         // Attraper une proie: the Belluaire's net of rope, thrown spinning from his hand, opening as it flies, falling
         // over its prey and draped on it while it holds it (render/humanfx.ts Nets; Effects.lasting keeps it).
