@@ -6,7 +6,7 @@
    Every rule starts `:root body.z.z` so it wins over style.css's older Z look whatever order the sheets load in. The
    layout stays the game's: the classic console (its command card at the bottom right, as every side's: the user's
    choice after testing 0.9.204), or the experimental gameplay's, which places its own.
-   A poor transmission (the Déphasage I21's glitches, the user 07/12) plays over it: the end of this sheet, hud-z-glitch.ts. */
+   A poor transmission (the Déphasage I21's glitches, the user 07/12) plays on its LED display: the end of this sheet. */
 
 :root body.z.z {
   --g: #4dff7e;
@@ -169,17 +169,18 @@
 }
 
 /* ---------------------------------------------------------------- a poor transmission */
-/* The Déphasage I21's holograms, on the console (the user 07/12; hud-z-glitch.ts plays the bugs): each screen with a
-   faint copy of itself a little aside; during a bug (body.z-bug, a blink every 0.5 to 1.9 s) the screens jump, split in
-   colour and flicker, and torn bands of phosphor (.z-band) slide across them. */
-:root body.z.z .console > .slot, :root body.z.z .hud-bar, :root body.z.z .tools { filter: drop-shadow(5px 2px 0 rgba(143, 240, 255, 0.22)); }
-:root body.z.z.z-bug .console > .slot, :root body.z.z.z-bug .hud-bar, :root body.z.z.z-bug .tools {
+/* The Déphasage I21's glitches, on the console's LED display only (the user 07/12; hud-z-glitch.ts plays the bugs):
+   the unit's sheet, never the frames, the buttons, the tabs or the map. During a bug (body.z-bug, a blink every 1.2 to
+   3.5 s) the lines of the sheet slip apart, split in red, flicker, and a thin band of phosphor (.z-band) slides across. */
+:root body.z.z.z-bug .console > .hud-panel > * {
   transform: translate(var(--zgx, 0), var(--zgy, 0)); opacity: var(--zga, 1);
-  filter: hue-rotate(var(--zgh, 0deg)) drop-shadow(6px 0 0 rgba(255, 122, 216, 0.7)) drop-shadow(-6px 1px 0 rgba(106, 92, 255, 0.7));
+  filter: var(--zgt, contrast(1)) drop-shadow(2px 0 0 rgba(255, 50, 40, 0.45)) drop-shadow(-2px 0 0 rgba(70, 110, 255, 0.3));
+}
+:root body.z.z.z-bug .console > .hud-panel > :is(canvas.portrait, img) { /* its own green kept under the bug's */
+  filter: sepia(1) hue-rotate(70deg) saturate(2.2) brightness(1.05) contrast(1.15) var(--zgt, contrast(1)) drop-shadow(2px 0 0 rgba(255, 50, 40, 0.45)) drop-shadow(-2px 0 0 rgba(70, 110, 255, 0.3));
 }
 .z-band {
   position: fixed; z-index: 50; pointer-events: none; transform: translateX(var(--zbx, 0)); mix-blend-mode: screen;
-  background: linear-gradient(90deg, transparent, rgba(77, 255, 126, 0.5) 12%, rgba(185, 247, 201, 0.75) 50%, rgba(77, 255, 126, 0.5) 88%, transparent);
-  box-shadow: 0 0 6px rgba(77, 255, 126, 0.6);
+  background: linear-gradient(90deg, transparent, rgba(77, 255, 126, 0.3) 12%, rgba(185, 247, 201, 0.45) 50%, rgba(77, 255, 126, 0.3) 88%, transparent);
 }
 @media (prefers-reduced-motion: reduce) { .z-band { display: none; } }
