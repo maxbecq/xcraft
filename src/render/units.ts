@@ -2633,7 +2633,11 @@ export class EntityRenderer {
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
-        act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
+        // The Ankylosaure's club (the user 07/12: « le coup de massue doit arriver plus vite pour donner une impression de
+        // violence »): the clip's wind-up drawn out, its swing down into the hit (0.4 of its clip) packed into the last
+        // instants, then its follow-through.
+        const q = e.type === 'sphinx' ? (p + 0.1) % 1 : p < 0.5 ? 0.4 + 1.2 * p : 0.4 - 0.4 * ((1 - p) / 0.5) ** 0.45;
+        act.time = q * act.getClip().duration;
       } else if (attacking && has(CLIP.attack) && CLIP_IMPACT[e.type] !== undefined) {
         // Its clip held to the sim's blows, so the bite or the cut lands as the hit does (the user 07/12: « les
         // étincelles synchrones avec le coup de scie »): at the hit, the clip is at its impact.
