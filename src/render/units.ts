@@ -32,6 +32,7 @@ import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
+import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, CASTING, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
@@ -1458,6 +1459,19 @@ export class EntityRenderer {
     v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
   }
 
+  /** A Z socle evolving: shut in a steel egg, its LCD band filling (render/zshell.ts). */
+  private zShellStep(v: View, e: Entity, dt: number): void {
+    if (!v.zshell) {
+      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1), total: e.evolving };
+      v.root.add(v.zshell.shell.mesh);
+    }
+    const z = v.zshell;
+    if (!z.shell.step(1 - e.evolving / z.total, e.evolving <= 0, dt)) {
+      z.shell.dispose();
+      v.zshell = undefined;
+    }
+  }
+
   /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
    * again a moment by the Porte before it is itself. */
   private homeHolo(v: View, e: Entity, world: World, dt: number, time: number): void {
@@ -2043,6 +2057,7 @@ export class EntityRenderer {
         v.model.rotation.y = v.heading;
         this.animate(v, e, dt);
         if (e.type === 'drake' && (e.evolving > 0 || v.cocoon)) this.cocoonStep(v, e, dt);
+        else if (v.zshell || (e.evolving > 0 && (e.def as UnitDef).tiers)) this.zShellStep(v, e, dt);
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);

@@ -12,6 +12,7 @@ import type { Materialising } from './materialise';
 import type { Growing } from './grow';
 import type { Swelling } from './swell';
 import type { Cocoon } from './cocoon';
+import type { ZShell } from './zshell';
 
 /** Invisible units are drawn see-through (only their owner, or a detecting enemy, sees them at all). */
 export function ghost(body: Object3D): void {
@@ -45,6 +46,8 @@ export interface View {
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
   /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
   cocoon?: { egg: Cocoon; scale: number };
+  /** A Z socle evolving in its steel egg (render/zshell.ts), and the evolution's length (ticks) when it began. */
+  zshell?: { shell: ZShell; total: number };
   /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
   rise?: { t: number; side: number };
   /** A Sphinx in Forme de statue: drawn in grey stone; its own materials, to put back. */
