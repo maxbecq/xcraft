@@ -184,7 +184,7 @@ export const HUNTERS: Record<string, Hunt> = {
  * they light the top of a cliff the wave stands under. */
 const CARRIERS = ['dirigeable', 'barge'];
 /** Hunters a transport carries to their prey, when it is far (more than DROP_FROM tiles). */
-const DROPPED = ['legionnaire', 'phalangiste', 'belluaire'];
+const DROPPED = ['legionnaire', 'phalangiste', 'belluaire', 'kit:jetsonique'];
 const DROP_FROM = 25;
 /** Dieux of the first rank who fight with the waves all game long (équilibreur 05/12: Seth, Apollon); Thor stays home. */
 const WAVE_GODS = ['seth', 'apollon'];
@@ -659,7 +659,8 @@ export class AI {
       }
       const first = stops[0];
       const by = (list: Entity[]) => (first ? [...list].sort((a, b) => dist(a.x, a.y, first.x, first.y) - dist(b.x, b.y, first.x, first.y) || a.id - b.id)[0] : undefined);
-      const spy = SCOUT === 'spy' ? by(s.army.filter((e) => SPIES.includes(e.type))) : undefined;
+      // Z (équilibreur 05/12): its Espion scouts, the upgrades notably, till it is a Méga-espion (then a hunter).
+      const spy = SCOUT === 'spy' || (this.faction === FACTIONS.z && !w.level(this.player, 'megaespion')) ? by(s.army.filter((e) => SPIES.includes(e.type))) : undefined;
       // A soldier only out of four at home at least: never the last ones (a lone soldier waiting for the last units).
       const atHome = s.army.filter((e) => !this.wave.has(e.id) && !!w.fightsWith(e) && dist(e.x, e.y, s.home.x, s.home.y) < 20 * FP);
       const fastest = atHome.length >= 4 ? [...atHome].sort((a, b) => b.speed - a.speed || a.id - b.id)[0] : undefined;

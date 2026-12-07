@@ -116,3 +116,31 @@ describe('Humains (équilibreur 05/12, suite)', () => {
     expect(next(aux)).toBe('phalangiste');
   });
 });
+
+describe('Z (équilibreur 05/12, suite)', () => {
+  it('a Barge carries three Jet sonique socles to an enemy base far off', () => {
+    const { w, ai, at } = arena(['z', 'humains']);
+    const base = at(FACTIONS.humains.hq, 1, 30, 0);
+    base.buildLeft = 0;
+    const barge = at('barge', 0, 0, -1);
+    const socles = [0, 1, 2].map((i) => Object.assign(at('quadripode', 0, i * 0.9, 0), { kit: 'jetsonique' }));
+    const first = orders(w, ai, 2);
+    expect(first.some((c) => c.kind === 'smart' && c.target === barge.id && c.ids.length === 3)).toBe(true);
+    // Let out by the base (the Conseil shoots back: the socles may come home after).
+    let out = false;
+    for (let i = 0; i < 30 && !out; i++) out = orders(w, ai, 1).some((c) => c.kind === 'unload' && c.ids.includes(barge.id));
+    expect(out).toBe(true);
+    orders(w, ai, 2);
+    expect(socles.filter((u) => u.hp > 0 && !u.inside && near(u, base, 10)).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('the Espion scouts the enemy base before it is a Méga-espion', () => {
+    const { w, ai, at } = arena(['z', 'humains']);
+    w.players[0].minerals = 500;
+    const spy = at('zespion', 0, 0, 0);
+    while (w.tick < ticks(100)) w.tick++;
+    orders(w, ai, 1);
+    expect((ai as unknown as { scoutId: number }).scoutId).toBe(spy.id);
+    expect(spy.order?.kind).toBe('move');
+  });
+});
