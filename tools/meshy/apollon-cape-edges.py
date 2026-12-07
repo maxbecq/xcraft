@@ -18,7 +18,7 @@ import bpy
 A = sys.argv[sys.argv.index("--") + 1:]
 # (centre, radius, rounds): measured on the stills by face ids (07/12), model units at rest
 SMOOTH = [
-    ((0.323, 1.354, -0.153), 0.03, 6),  # "Le décroché de la cape est toujours là": the cloth's front edge on his left arm
+    ((0.323, 1.354, -0.153), 0.04, 10),  # (07/12, v3: "Encore une excroissance, même si plus limitée")  # "Le décroché de la cape est toujours là": the cloth's front edge on his left arm
     ((-0.150, 1.408, -0.150), 0.03, 6),  # "Petit décroché": where the cloth's edge meets his right shoulder
     ((0.173, 0.448, -0.111), 0.035, 8),  # "Il reste ce triangle": the spike behind his left calf
 ]

@@ -22,7 +22,14 @@ RING = 3  # the blot's soft rim goes with it
 NAPE = (1.7, 0.04)  # his neck's sides and back count too: below this y, behind this z (his eyes and mouth are in front)
 BACK = (0.1, 1.44)  # what is left of the cape's lining, between these heights, takes the cloth's blue (apollon-cape-sheet.py keeps it on his back)
 COLLAR = 1.4  # with COLLAR=1 in the environment, the dark band round his neck above this y takes the cloth's blue (a proposal)
-RIM = [((0.22, 1.47, 0.045), 0.1)]  # "rendre encore plus lisse le rebord de la cape" (07/12): the cloth's edge on his left shoulder, its line smoothed
+RIM = [((0.22, 1.47, 0.045), 0.1)]
+# 07/12 night, on the board v3:
+CUT = (1.3, CHIN)  # "ça doit être une coupure plus nette", "Tâche à enlever": between these heights each face is cloth or skin whole
+EYES = [(0.022, 1.734), (0.092, 1.734)]  # as APOLLON_EYES (models.ts)
+# "Enlever le doré correspondant aux anciens yeux. et recaler les sourcils dorés": the paint of his old eyes (cyan, which
+# the game turns to his hair's gold, as all on his head that is not marble) goes to skin; a brow is painted above each eye
+OLD_EYES = (1.715, 1.765, 0.06)  # heights and the depth before which his face's paint is his
+BROW = dict(up=0.018, half=0.017, thick=0.008, arch=0.004, tilt=0.08, colour=(0.59, 0.47, 0.33))  # colour: his old brows' tan, gold in the game  # "rendre encore plus lisse le rebord de la cape" (07/12): the cloth's edge on his left shoulder, its line smoothed
 
 b = open(A[0], "rb").read()
 n = struct.unpack("<I", b[12:16])[0]
@@ -150,6 +157,70 @@ if os.environ.get("COLLAR"):
     lum = new[band].mean(-1)
     new[band] = cloth * (0.8 + 0.4 * (lum - lum.min()) / max(float(np.ptp(lum)), 1e-6))[:, None]
     print("collar texels to cloth", int(band.sum()), "cloth", np.round(cloth, 3))
+# each face between CUT's heights cloth or skin whole, as most of its paint: the cloth's edge a clean cut along the mesh,
+# no orange or dark spot left in the cloth, no blue tooth on the skin
+def raster(f):
+    uv = U[I[f]] * [Wd, H]
+    x0, y0 = np.floor(uv.min(0)).astype(int) - 1
+    x1, y1 = np.ceil(uv.max(0)).astype(int) + 1
+    xs, ys = np.meshgrid(np.arange(max(x0, 0), min(x1, Wd - 1) + 1), np.arange(max(y0, 0), min(y1, H - 1) + 1))
+    p = np.stack([xs + 0.5, ys + 0.5], -1) - uv[0]
+    e1, e2 = uv[1] - uv[0], uv[2] - uv[0]
+    d = e1[0] * e2[1] - e1[1] * e2[0]
+    if abs(d) < 1e-9:
+        return None
+    s_ = (p[..., 0] * e2[1] - p[..., 1] * e2[0]) / d
+    q = (e1[0] * p[..., 1] - e1[1] * p[..., 0]) / d
+    inside = (s_ >= -0.02) & (q >= -0.02) & (s_ + q <= 1.02)
+    return ys[inside], xs[inside], s_[inside], q[inside]
+
+
+cy = tri[:, :, 1].mean(1)
+to_c = to_s = 0
+for f in np.nonzero((cy > CUT[0]) & (cy < CUT[1]))[0]:
+    r_ = raster(f)
+    if r_ is None or not len(r_[0]):
+        continue
+    ys, xs = r_[:2]
+    t = new[ys, xs]
+    bl = is_blue(t)
+    if bl.mean() >= 0.5:
+        k = ~bl
+        lum = t[k].mean(-1)
+        new[ys[k], xs[k]] = cloth * np.clip(0.8 + 0.4 * lum, 0.8, 1.15)[:, None]
+        to_c += int(k.sum())
+    else:
+        k = bl
+        if k.any():
+            own = t[~bl & (t.max(-1) > DARK)]
+            new[ys[k], xs[k]] = np.median(own, axis=0) if len(own) else np.median(new[mask & ~is_blue(new) & (new.max(-1) > DARK)], axis=0)
+            to_s += int(k.sum())
+print("cut: texels to cloth", to_c, "to skin", to_s)
+# his face: the old eyes' paint to skin, a brow above each eye
+mid = (EYES[0][0] + EYES[1][0]) / 2
+chroma = lambda t: 1 - t.min(-1) / np.maximum(t.max(-1), 1e-3)
+face_px = []
+for f in np.nonzero((np.abs(tri[:, :, 0].mean(1) - mid) < 0.09) & (np.abs(cy - EYES[0][1]) < 0.05) & (tri[:, :, 2].mean(1) > OLD_EYES[2]))[0]:
+    r_ = raster(f)
+    if r_ is None:
+        continue
+    ys, xs, s_, q = r_
+    X = tri[f][0] + s_[:, None] * (tri[f][1] - tri[f][0]) + q[:, None] * (tri[f][2] - tri[f][0])
+    face_px.append((ys, xs, X))
+ys = np.concatenate([a for a, _, _ in face_px]); xs = np.concatenate([b for _, b, _ in face_px]); X = np.concatenate([c for _, _, c in face_px])
+t = new[ys, xs]
+skin_face = np.median(t[(chroma(t) < 0.15) & (t.max(-1) > 0.5)], axis=0)
+old = (X[:, 1] > OLD_EYES[0]) & (X[:, 1] < OLD_EYES[1]) & (np.abs(X[:, 0] - mid) < 0.07) & (chroma(t) > 0.15)  # his hair's fringe at his temples kept
+new[ys[old], xs[old]] = skin_face
+brow = np.zeros(len(X), bool)
+for ex, ey in EYES:
+    side = np.sign(ex - mid)
+    u = (X[:, 0] - ex) * side / BROW["half"]  # -1 by his nose, 1 at his temple
+    line = ey + BROW["up"] + BROW["arch"] * (1 - u * u) - BROW["tilt"] * BROW["half"] * u
+    taper = BROW["thick"] * (1 - 0.5 * np.clip(u, 0, 1))  # thinner towards his temple
+    brow |= (np.abs(u) <= 1) & (np.abs(X[:, 1] - line) < taper / 2)
+new[ys[brow], xs[brow]] = BROW["colour"]
+print("face: old eyes' texels to skin", int(old.sum()), "brow texels", int(brow.sum()))
 # the cloth's edge in RIM: its line smoothed (blue or not, by the mean of a 7-texel square), its frayed rim gone
 if rim.any():
     blue_ = is_blue(new).astype(np.float32)
