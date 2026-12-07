@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { checkFiles, chunks } from './discord.mjs';
 import { announcement } from './discord-annonce.mjs';
 import { assertPublic, cleanTitle, parseBacklog, render } from './discord-backlog.mjs';
-import { formatMessages } from './discord-equilibrage.mjs';
+import { formatMessages, signed } from './discord-equilibrage.mjs';
 import { entry as inboxEntry, fileName, marker, toFile } from './discord-remarques.mjs';
 
 const entry = { version: '0.9.300', date: '2026-12-04', sections: [{ title: 'Jeu', lines: ['Un', 'Deux'] }, { title: 'Interface', lines: ['Trois'] }] };
@@ -101,5 +101,14 @@ describe('pièces jointes', () => {
     expect(() => checkFiles(['/nulle/part.xlsx'])).toThrow(/introuvable/);
     expect(() => checkFiles(['package.json'], 10)).toThrow(/trop lourdes/);
     expect(() => checkFiles(['package.json'])).not.toThrow();
+  });
+});
+
+describe('signature des réponses', () => {
+  it('signe « Bot Capitaine Blaireau », jamais « Max »', () => {
+    expect(signed('Bonjour.')).toBe('Bonjour.\n\nBot Capitaine Blaireau');
+    expect(signed('Bonne journée,\nMax\n')).toBe('Bonne journée,\n\nBot Capitaine Blaireau');
+    expect(signed('Ok.\n\nBot Capitaine Blaireau')).toBe('Ok.\n\nBot Capitaine Blaireau');
+    expect(signed('')).toBe('Bot Capitaine Blaireau');
   });
 });

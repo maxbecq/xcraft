@@ -23,6 +23,14 @@ export function formatMessages(msgs) {
     .join('\n\n');
 }
 
+export const SIGNATURE = 'Bot Capitaine Blaireau';
+
+/** Every reply ends with the bot's signature, never « Max » (Max is the user, the user 07/12): a trailing « Max » line is replaced. */
+export function signed(text) {
+  const t = text.trim().replace(/\n\s*Max\s*$/, '');
+  return t.endsWith(SIGNATURE) ? t : t ? `${t}\n\n${SIGNATURE}` : SIGNATURE;
+}
+
 const env = () => botEnv('DISCORD_SALON_EQUILIBRAGE');
 
 async function read(mark) {
@@ -37,7 +45,7 @@ async function reply(text, to, files = []) {
   const { channel, headers } = env();
   if (!text.trim() && !files.length) throw new Error('Réponse vide.');
   checkFiles(files); // before any message part goes out
-  const parts = text.trim() ? chunks(text) : [''];
+  const parts = chunks(signed(text));
   for (const [i, content] of parts.entries()) {
     const body = { content, allowed_mentions: { parse: [] } };
     if (i === 0 && to) body.message_reference = { message_id: to, fail_if_not_exists: false };
