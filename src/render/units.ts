@@ -1914,7 +1914,9 @@ export class EntityRenderer {
       const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
       // The Espion invisible for good once its research is done (balancer 05/12: « invisibilité visible comme telle »).
       const spy = e.type === 'zespion' && world.level(e.owner, 'invistemp') > 0;
-      setCloak(v, (seeThrough(e) || veiled || spy) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : '');
+      // Hidden by a Déflecteur (balancer 05/12: « visibles comme tels »): see-through with a refracted violet edge.
+      const deflected = !veiled && world.shrouded.has(e.id) && !seeThrough(e);
+      setCloak(v, (seeThrough(e) || veiled || spy || deflected) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);

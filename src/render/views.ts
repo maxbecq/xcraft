@@ -301,10 +301,13 @@ const edged = new WeakMap<Material, Material>();
 const ghosted = new WeakMap<Material, Material>();
 /** The same with a phosphor green edge and LCD scan lines (the Z Espion's invisibility, balancer 05/12). */
 const lcd = new WeakMap<Material, Material>();
-/** A see-through unit's edge: none, cyan (the Walkyrie), a white ghost (the Belluaire) or the Z's LCD green. */
-export type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd';
+/** The same with an edge refracted from violet to cyan (an Isdaris unit hidden by a Déflecteur, balancer 05/12). */
+const prism = new WeakMap<Material, Material>();
+/** A see-through unit's edge: none, cyan (the Walkyrie), a white ghost (the Belluaire), the Z's LCD green or the
+ * Déflecteur's prism. */
+export type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism';
 function cloakOf(m: Material, edge: CloakEdge = ''): Material {
-  const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : edge === 'lcd' ? lcd : cloaked;
+  const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : edge === 'lcd' ? lcd : edge === 'prism' ? prism : cloaked;
   let c = made.get(m);
   if (!c) {
     c = m.clone();
@@ -333,7 +336,14 @@ function cloakOf(m: Material, edge: CloakEdge = ''): Material {
   float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.25, 0.95, 1.0), camoEdge);
   gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.95);`
-            : edge === 'lcd'
+            : edge === 'prism'
+              ? `#include <dithering_fragment>
+  // light bent round it: the outline split from violet to cyan along the screen, a faint violet in the body
+  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+  vec3 camoPrism = mix(vec3(0.72, 0.35, 1.0), vec3(0.35, 0.95, 1.0), 0.5 + 0.5 * sin(gl_FragCoord.x * 0.045 + gl_FragCoord.y * 0.03));
+  gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(0.6, 0.45, 1.0), 0.3), camoPrism, camoEdge);
+  gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.9);`
+              : edge === 'lcd'
               ? `#include <dithering_fragment>
   // its outline in the Z phosphor, the body crossed by the screen's scan lines, as on their LCD consoles
   float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
