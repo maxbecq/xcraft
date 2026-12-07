@@ -1,0 +1,61 @@
+/**
+ * The Machines' console as a poor transmission (the user 07/12, after Isdaris's Déphasage I21: « c'est ce type d'effets
+ * que je cherchais pour la console LED des Z »; then « trop appuyé, utiliser le rouge plutôt que le rose », and only on
+ * the LED display, not the console's frame or its buttons). The same principle as render/views.ts setPhaseHolo, in the
+ * page, on the unit's sheet only: every 1.2 to 3.5 s a transmission bug plays for a blink: its lines slip sideways each
+ * by its own amount, split in red, flicker, at times all turn red, and a thin band of phosphor slides across. Nothing
+ * when the player asks for less movement.
+ */
+
+/** The lines of the LED display a bug shakes: the sheet's own parts, not its frame. */
+const PARTS = '.console > .hud-panel > *';
+/** Seconds to the next bug, and left of the one playing. */
+let next = 1.5;
+let left = 0;
+let last = 0;
+let band: HTMLElement | null = null;
+let shaken: HTMLElement[] = [];
+
+const rand = (a: number, b: number) => a + Math.random() * (b - a);
+
+function stop(): void {
+  document.body.classList.remove('z-bug');
+  for (const e of shaken) for (const k of ['--zgx', '--zgy', '--zga', '--zgt']) e.style.removeProperty(k);
+  shaken = [];
+  if (band) band.hidden = true;
+}
+
+/** Once a frame, while the local player plays the Z. */
+export function zGlitch(on: boolean, now = performance.now()): void {
+  const dt = last ? Math.min(0.1, (now - last) / 1000) : 0;
+  last = now;
+  if (!on || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (left > 0 || shaken.length) stop(), (left = 0);
+    return;
+  }
+  next -= dt;
+  if (next <= 0 && left <= 0) {
+    left = rand(0.05, 0.14);
+    next = rand(1.2, 3.5);
+    document.body.classList.add('z-bug');
+    shaken = [...document.querySelectorAll<HTMLElement>(PARTS)].filter((e) => e.getClientRects().length > 0);
+    if (!band) (band = document.createElement('div')), (band.className = 'z-band'), (band.hidden = true), document.body.append(band);
+  }
+  if (left <= 0) return;
+  left -= dt;
+  if (left <= 0) return stop();
+  // Every frame of the bug: each line slipped anew, a flicker now and then; at times the whole display red at once.
+  const tint = Math.random() < 0.3 ? 'grayscale(1) brightness(0.58) sepia(1) saturate(18) hue-rotate(-34deg)' : 'contrast(1)';
+  for (const e of shaken) {
+    e.style.setProperty('--zgx', `${rand(-3, 3).toFixed(1)}px`);
+    e.style.setProperty('--zgy', `${rand(-0.8, 0.8).toFixed(1)}px`);
+    e.style.setProperty('--zga', Math.random() < 0.2 ? '0.5' : '1');
+    e.style.setProperty('--zgt', tint);
+  }
+  const s = document.querySelector('.console > .hud-panel')?.getBoundingClientRect();
+  if (!band) return;
+  band.hidden = !s || s.height === 0 || Math.random() < 0.4;
+  if (band.hidden || !s) return;
+  const h = rand(2, 6);
+  band.style.cssText = `left:${s.left + 6}px;width:${s.width - 12}px;top:${rand(s.top + 6, s.bottom - 6 - h)}px;height:${h}px;--zbx:${rand(-10, 10).toFixed(0)}px`;
+}
