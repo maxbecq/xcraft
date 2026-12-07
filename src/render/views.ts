@@ -281,8 +281,13 @@ export function fromGhost(v: View): void {
 const cloaked = new WeakMap<Material, Material>();
 /** The same with a cyan edge (the Walkyrie's Camouflage, the user 06/12: « un liseré cyan autour d'elle lorsqu'elle est semi transparente pour qu'elle soit mieux repérable »). */
 const edged = new WeakMap<Material, Material>();
-function cloakOf(m: Material, edge = false): Material {
-  const made = edge ? edged : cloaked;
+/** The same, whitened, a white edge round it (the Belluaire's Camouflage, the user 07/12: « translucide, mais avec un
+ * côté blanc fantôme pour être visible »). */
+const ghosted = new WeakMap<Material, Material>();
+/** A see-through unit's edge: none, cyan (the Walkyrie) or a white ghost (the Belluaire). */
+export type CloakEdge = '' | 'cyan' | 'ghost';
+function cloakOf(m: Material, edge: CloakEdge = ''): Material {
+  const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : cloaked;
   let c = made.get(m);
   if (!c) {
     c = m.clone();
@@ -306,13 +311,18 @@ function cloakOf(m: Material, edge = false): Material {
         hooks.call(c, shader, r);
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <dithering_fragment>',
-          `#include <dithering_fragment>
+          edge === 'cyan'
+            ? `#include <dithering_fragment>
   float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.25, 0.95, 1.0), camoEdge);
-  gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.95);`,
+  gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.95);`
+            : `#include <dithering_fragment>
+  float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 1.8);
+  gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, vec3(0.92, 0.95, 1.0), 0.45), vec3(1.0), camoEdge);
+  gl_FragColor.a = max(gl_FragColor.a, camoEdge * 0.8);`,
         );
       };
-      c.customProgramCacheKey = () => `${key}camoedge`;
+      c.customProgramCacheKey = () => `${key}camo${edge}`;
     }
     made.set(m, c);
   }
@@ -320,7 +330,7 @@ function cloakOf(m: Material, edge = false): Material {
 }
 
 /** A unit drawn see-through (invisible to the enemy, still shown to its side and to a detector) or back to itself. */
-export function setCloak(v: View, on: boolean, edge = false): void {
+export function setCloak(v: View, on: boolean, edge: CloakEdge = ''): void {
   if (on === !!v.cloak) return;
   if (!on) {
     for (const [o, m] of v.cloak!) o.material = m;

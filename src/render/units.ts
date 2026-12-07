@@ -1720,7 +1720,7 @@ export class EntityRenderer {
       v.hp = hp;
       if (v.flash && (v.flash.left -= dt) <= 0) unflash(v);
       // Kit d'invisibilité (the user's pick, 2026-11-23): see-through for its side and for an enemy detecting it.
-      setCloak(v, seeThrough(e), e.type === 'walkyrie');
+      setCloak(v, seeThrough(e), e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);

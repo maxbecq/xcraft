@@ -1,4 +1,4 @@
-import { CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
 
 type Net = { mesh: Mesh<SphereGeometry, MeshStandardMaterial>; from: Vector3; at: Vector3; R: number; H: number; age: number; T: number; seen: boolean; gone: number };
 
@@ -84,71 +84,75 @@ export class Nets {
   }
 }
 
-const INK = '#3a2614';
-const BRASS = '#b0802c';
-
-/** One layer of the sea chart, drawn on a transparent square: 'ring' the astrolabe's graduated limb, 'rose' the
- * compass rose and its rhumb lines, 'sheet' the parchment under them. */
-function chartLayer(kind: 'ring' | 'rose' | 'sheet'): CanvasTexture {
+/**
+ * One layer of the sky chart, drawn as thin lines of light on black (its light is added to the scene): 'ring' the
+ * graduated limb and the circles of the tropics, 'sky' the ecliptic, constellations of small stars joined by lines.
+ * Lines only, no sheet nor fill (the user 07/12: « uniquement sous forme de filaments halo… Pas de texture »).
+ */
+function chartLayer(kind: 'ring' | 'sky'): CanvasTexture {
   const S = 1024;
   const c = document.createElement('canvas');
   c.width = c.height = S;
   const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, S, S);
   g.translate(S / 2, S / 2);
-  const R = S / 2 - 6;
-  const circle = (r: number, w: number, col: string) => (g.beginPath(), g.arc(0, 0, r, 0, 6.2832), (g.lineWidth = w), (g.strokeStyle = col), g.stroke());
-  if (kind === 'sheet') {
-    const grad = g.createRadialGradient(0, 0, R * 0.2, 0, 0, R);
-    grad.addColorStop(0, 'rgba(236,220,178,0.55)');
-    grad.addColorStop(0.85, 'rgba(226,204,156,0.45)');
-    grad.addColorStop(1, 'rgba(210,186,136,0)');
-    g.fillStyle = grad;
-    g.beginPath(), g.arc(0, 0, R, 0, 6.2832), g.fill();
-  } else if (kind === 'ring') {
-    // the limb: a band between two brass circles, ticks every 2 degrees, longer every 10, a lozenge every 30
-    circle(R * 0.98, 7, BRASS);
-    circle(R * 0.86, 5, BRASS);
-    circle(R * 0.83, 2, INK);
-    g.strokeStyle = INK;
+  const R = S / 2 - 8;
+  g.strokeStyle = g.fillStyle = '#fff';
+  g.shadowColor = '#fff';
+  g.shadowBlur = 6;
+  g.lineCap = 'round';
+  const circle = (r: number, w: number, dash: number[] = [], x = 0, y = 0) => (g.setLineDash(dash), g.beginPath(), g.arc(x, y, r, 0, 6.2832), (g.lineWidth = w), g.stroke());
+  if (kind === 'ring') {
+    circle(R * 0.97, 2.5);
+    circle(R * 0.9, 1.5, [10, 9]);
     for (let d = 0; d < 360; d += 2) {
       const a = (d * Math.PI) / 180;
-      const l = d % 10 === 0 ? 0.09 : 0.045;
-      g.lineWidth = d % 10 === 0 ? 3 : 1.6;
-      g.beginPath(), g.moveTo(Math.cos(a) * R * 0.97, Math.sin(a) * R * 0.97), g.lineTo(Math.cos(a) * R * (0.97 - l), Math.sin(a) * R * (0.97 - l)), g.stroke();
+      const l = d % 30 === 0 ? 0.07 : d % 10 === 0 ? 0.045 : 0.022;
+      g.lineWidth = d % 10 === 0 ? 2 : 1.2;
+      g.setLineDash([]);
+      g.beginPath(), g.moveTo(Math.cos(a) * R * 0.965, Math.sin(a) * R * 0.965), g.lineTo(Math.cos(a) * R * (0.965 - l), Math.sin(a) * R * (0.965 - l)), g.stroke();
     }
-    g.fillStyle = BRASS;
-    for (let d = 0; d < 360; d += 30) {
-      g.save(), g.rotate((d * Math.PI) / 180), g.translate(R * 0.79, 0);
-      g.beginPath(), g.moveTo(-14, 0), g.lineTo(0, -7), g.lineTo(14, 0), g.lineTo(0, 7), g.closePath(), g.fill();
-      g.restore();
+    // the tropics, and the twelve houses of the sky between the limb and them
+    circle(R * 0.62, 1.3, [4, 7]);
+    circle(R * 0.34, 1.3, [4, 7]);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      g.setLineDash([2, 6]);
+      g.lineWidth = 1.1;
+      g.beginPath(), g.moveTo(Math.cos(a) * R * 0.34, Math.sin(a) * R * 0.34), g.lineTo(Math.cos(a) * R * 0.88, Math.sin(a) * R * 0.88), g.stroke();
     }
-    circle(R * 0.75, 1.6, INK);
   } else {
-    // the rhumb lines of a portolan: 32 thin ones, every fourth in brass
-    for (let i = 0; i < 32; i++) {
-      const a = (i * Math.PI) / 16;
-      g.lineWidth = i % 4 === 0 ? 2.6 : 1.2;
-      g.strokeStyle = i % 4 === 0 ? BRASS : INK;
-      g.beginPath(), g.moveTo(0, 0), g.lineTo(Math.cos(a) * R * 0.72, Math.sin(a) * R * 0.72), g.stroke();
+    // the ecliptic, off the middle as on the old charts
+    circle(R * 0.55, 1.8, [], R * 0.12, -R * 0.06);
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // constellations: a few stars each, joined by thin lines, scattered over the sky
+    for (let k = 0; k < 9; k++) {
+      const a0 = rnd() * 6.2832;
+      const d0 = R * (0.18 + rnd() * 0.6);
+      const stars: [number, number][] = [];
+      let [x, y] = [Math.cos(a0) * d0, Math.sin(a0) * d0];
+      for (let n = 0; n < 4 + Math.floor(rnd() * 3); n++) {
+        stars.push([x, y]);
+        const a = rnd() * 6.2832;
+        x += Math.cos(a) * R * (0.06 + rnd() * 0.07);
+        y += Math.sin(a) * R * (0.06 + rnd() * 0.07);
+        if (Math.hypot(x, y) > R * 0.85) [x, y] = [x * 0.8, y * 0.8];
+      }
+      g.setLineDash([]);
+      g.lineWidth = 1.2;
+      g.beginPath();
+      stars.forEach(([sx, sy], i) => (i ? g.lineTo(sx, sy) : g.moveTo(sx, sy)));
+      g.stroke();
+      for (const [sx, sy] of stars) g.beginPath(), g.arc(sx, sy, 2.5 + rnd() * 3, 0, 6.2832), g.fill();
     }
-    circle(R * 0.72, 2.4, INK);
-    circle(R * 0.2, 2, INK);
-    // the rose: 16 points, the 8 winds long, halves in ink and in brass, the north one longest with a fleur on it
-    const point = (a: number, len: number, w: number) => {
-      g.save(), g.rotate(a);
-      g.fillStyle = INK, g.beginPath(), g.moveTo(0, 0), g.lineTo(len, 0), g.lineTo(0, -w), g.closePath(), g.fill();
-      g.fillStyle = BRASS, g.beginPath(), g.moveTo(0, 0), g.lineTo(len, 0), g.lineTo(0, w), g.closePath(), g.fill();
-      g.restore();
-    };
-    for (let i = 0; i < 16; i++) if (i % 2) point((i * Math.PI) / 8, R * 0.32, R * 0.035);
-    for (let i = 0; i < 8; i++) if (i % 2) point((i * Math.PI) / 4, R * 0.46, R * 0.055);
-    for (let i = 0; i < 8; i += 2) point((i * Math.PI) / 4, i === 6 ? R * 0.68 : R * 0.6, R * 0.07);
-    g.fillStyle = BRASS;
-    g.save(), g.translate(0, -R * 0.7);
-    g.beginPath(), g.moveTo(0, -26), g.quadraticCurveTo(14, -6, 0, 6), g.quadraticCurveTo(-14, -6, 0, -26), g.fill();
-    g.beginPath(), g.ellipse(-14, -2, 10, 5, -0.6, 0, 6.2832), g.ellipse(14, -2, 10, 5, 0.6, 0, 6.2832), g.fill();
-    g.restore();
-    circle(R * 0.05, 3, INK);
+    // loose stars, small points
+    for (let i = 0; i < 70; i++) {
+      const a = rnd() * 6.2832;
+      const d = Math.sqrt(rnd()) * R * 0.86;
+      g.beginPath(), g.arc(Math.cos(a) * d, Math.sin(a) * d, 0.8 + rnd() * 1.6, 0, 6.2832), g.fill();
+    }
   }
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
@@ -156,17 +160,16 @@ function chartLayer(kind: 'ring' | 'rose' | 'sheet'): CanvasTexture {
   return t;
 }
 
-type Chart = { group: Group; ring: Mesh; rose: Mesh; mats: MeshBasicMaterial[]; age: number; seen: boolean };
+type Chart = { group: Group; ring: Mesh; sky: Mesh; mats: MeshBasicMaterial[]; age: number; seen: boolean };
 
 /**
- * Observation céleste (the user 07/12: « une animation de cercle inspirée de l'astrolabe et de l'esthétique des cartes
- * maritimes du 16e siècle », in place of the column of light): a sea chart laid on the zone it reveals, a parchment
- * sheet, an astrolabe's graduated limb and a compass rose with its rhumb lines, in ink and brass; the limb and the rose
- * open out from the middle and turn slowly, each its own way, for as long as the zone is seen. No light.
+ * Observation céleste (the user 07/12: a circle drawn « inspiré des cartes célestes du 16e siècle, et uniquement sous
+ * forme de filaments halo »): a sky chart in thin lines of pale gold light laid on the zone it reveals, its graduated
+ * limb and tropics turning one way, the ecliptic and the constellations the other; both open out from the middle.
  */
 export class Charts {
   private readonly geo = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-  private tex?: Record<'ring' | 'rose' | 'sheet', CanvasTexture>;
+  private tex?: Record<'ring' | 'sky', CanvasTexture>;
   private readonly live = new Map<object, Chart>();
   constructor(private readonly scene: Scene) {}
 
@@ -174,11 +177,11 @@ export class Charts {
   put(key: object, p: Vector3, R: number, left: number): void {
     let c = this.live.get(key);
     if (!c) {
-      this.tex ??= { ring: chartLayer('ring'), rose: chartLayer('rose'), sheet: chartLayer('sheet') };
+      this.tex ??= { ring: chartLayer('ring'), sky: chartLayer('sky') };
       const group = new Group();
       const mats: MeshBasicMaterial[] = [];
-      const layer = (kind: 'ring' | 'rose' | 'sheet', y: number) => {
-        const m = new MeshBasicMaterial({ map: this.tex![kind], transparent: true, depthWrite: false, side: DoubleSide, opacity: 0 });
+      const layer = (kind: 'ring' | 'sky', y: number) => {
+        const m = new MeshBasicMaterial({ map: this.tex![kind], color: 0xffe6b0, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, opacity: 0 });
         mats.push(m);
         const mesh = new Mesh(this.geo, m);
         mesh.position.y = y;
@@ -186,11 +189,10 @@ export class Charts {
         group.add(mesh);
         return mesh;
       };
-      layer('sheet', 0);
-      const rose = layer('rose', 0.01);
-      const ring = layer('ring', 0.02);
+      const sky = layer('sky', 0);
+      const ring = layer('ring', 0.01);
       this.scene.add(group);
-      c = { group, ring, rose, mats, age: 0, seen: true };
+      c = { group, ring, sky, mats, age: 0, seen: true };
       this.live.set(key, c);
     }
     c.seen = true;
@@ -199,11 +201,12 @@ export class Charts {
     const open = Math.min(1, c.age / 0.9);
     const ease = 1 - (1 - open) ** 3;
     c.ring.scale.setScalar(0.35 + 0.65 * ease);
-    c.rose.scale.setScalar(0.1 + 0.9 * Math.min(1, Math.max(0, (c.age - 0.2) / 0.9)) ** 0.5);
+    c.sky.scale.setScalar(0.1 + 0.9 * Math.min(1, Math.max(0, (c.age - 0.2) / 0.9)) ** 0.5);
     const fade = Math.min(open, Math.max(0, Math.min(1, left / 0.8)));
-    c.mats[0].opacity = 0.8 * fade;
-    c.mats[1].opacity = 0.85 * fade;
-    c.mats[2].opacity = 0.9 * fade;
+    // a slow breath in their light
+    const breath = 0.85 + 0.15 * Math.sin(c.age * 2.4);
+    c.mats[0].opacity = 0.75 * fade * breath;
+    c.mats[1].opacity = 0.9 * fade;
   }
 
   /** Turns the charts and takes away those not put this frame. */
@@ -218,7 +221,7 @@ export class Charts {
       c.seen = false;
       c.age += dt;
       c.ring.rotation.y += dt * 0.12;
-      c.rose.rotation.y -= dt * 0.2;
+      c.sky.rotation.y -= dt * 0.2;
     }
   }
 }

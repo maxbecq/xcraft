@@ -70,7 +70,8 @@ const GRIPS: Record<string, [number, number, number]> = {
  * kit, an Assassin, a Double énergétique, a unit under a Manteau (or another veil), a phased unit. */
 export function seeThrough(e: Entity): boolean {
   if (e.support & KIT.invisibilite || e.type === 'assassin' || e.illusion) return true;
-  if (e.camo > 0 && e.type !== 'belluaire') return true;
+  // (the Belluaire's too since the user 07/12, as a white ghost: render/views.ts cloakOf)
+  if (e.camo > 0) return true;
   return e.phased > 0 && e.def.kind === 'unit';
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
@@ -345,6 +346,9 @@ export class Effects {
   private vials: { obj: Group; from: Vector3; vel: Vector3; age: number; flight: number; spin: Vector3; then: () => void; trail?: (at: Vector3, dt: number) => void; own: MeshStandardMaterial[] }[] = [];
   /** The Réanimation's dead rising out of the ground once the vial has broken on them: seconds since, by id (UNDERGROUND sinks them). */
   private raising: { id: number; age: number }[] = [];
+  /** Units a thrown flask or vial is still flying to: what it does on them waits for it to land (the user 07/12, Peau de
+   * roc and Régénérant: « les effets sur l'unité ne doivent commencer qu'à l'arrivée de la fiole »). */
+  private readonly awaiting = new Set<number>();
   /** Acid eating a building (Acide dissolvant): green stains and runs laid on its surface, growing, then fading. */
   private corrosion: { mesh: Mesh; age: number; grow: number; size: number; run: boolean; at: Vector3 }[] = [];
   /** The Acide dissolvant's stream: a tube of liquid along its arc, reaching out, then running out from its source. */
@@ -1032,7 +1036,9 @@ export class Effects {
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
         const t = struck((e) => e.ferveur > 0);
         const to = t ? chest(t) : p.clone().setY(p.y + 0.6);
+        if (t) this.awaiting.add(t.id);
         this.vial(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), to, 0x4fd08a, () => {
+          if (t) this.awaiting.delete(t.id);
           this.grains(to, 0x4fd08a, 14, 0.7, 0.6, 0.06, 0.5, 1.1);
           for (let i = 0; i < 10; i++) this.later.push({ t: i * 0.09, fn: () => this.spawn(this.tex.smoke, 0xb8f0c8, to.clone().add(rnd(0.3)), new Vector3((Math.random() - 0.5) * 0.3, 0.9, (Math.random() - 0.5) * 0.3), 1.1, 0.2, 0.6, 0.5, 0, false) });
         });
@@ -1119,7 +1125,9 @@ export class Effects {
         const t = struck((e) => e.skin > 0);
         const to = t ? chest(t) : p.clone().setY(p.y + 0.6);
         const r = t ? t.radius / FP : 0.4;
+        if (t) this.awaiting.add(t.id);
         this.flask(handOf(this.casterOf(world, 'soigneur', c.x, c.y)), to, 0x9a968c, () => {
+          if (t) this.awaiting.delete(t.id);
           this.vapour(to.clone().setY(to.y - 0.3), 0xa8a49a, 18, r + 0.7, 1.1, 0.8, 0.5, 0.65);
           this.grains(to, 0x8a867c, 18, 1.3, 1.6, 0.08, 0.45, 1.2);
         });
@@ -1665,7 +1673,7 @@ export class Effects {
       const seed = e.id * 7.31;
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
       // Peau de roc: stones floating a little off the body, drifting slowly round it and bobbing (the user, 07/12).
-      if (e.skin > 0) {
+      if (e.skin > 0 && !this.awaiting.has(e.id)) {
         for (let i = 0; i < 16 && rocks < MAX_ROCKS; i++) {
           const w = t * (0.5 + (i % 3) * 0.15) + i * 1.7;
           const at = onBody(seed + i * 2.39 + t * 0.25, 0.3 + ((i * 0.37) % 0.65), 0.14 + 0.05 * Math.sin(w)).add(new Vector3(0, 0.08 * Math.sin(w * 1.3), 0));
@@ -1674,7 +1682,7 @@ export class Effects {
         }
       }
       // Régénérant: green streaks running up its body.
-      if (e.ferveur > 0 && chance(10)) {
+      if (e.ferveur > 0 && !this.awaiting.has(e.id) && chance(10)) {
         const a = Math.random() * 6.28;
         this.streaks.spawn(0x5aff8a, onBody(a, 0.05, 0.02), onBody(a + 0.3, 0.9, 0.02), 0.25, 0.2, 0.35, 0.06, 1);
       }
@@ -1683,10 +1691,7 @@ export class Effects {
         // (puffs of the gas itself, not lights: the user's rule of 06/12)
         this.spawn(this.tex.smoke, 0xf09ad0, foot.clone().add(rnd(r * 0.6)).setY(foot.y + tall), new Vector3((Math.random() - 0.5) * 0.4, 0.7, 0), 1.2, 0.14, 0.34, 0.75, 0, false);
       }
-      // The Belluaire's Camouflage (seen by its own side): a pale haze wrapping its legs. Other camps' veils keep their badge.
-      if (e.camo > 0 && e.type === 'belluaire' && chance(8)) {
-        this.spawn(this.tex.smoke, 0xe8eef4, onBody(Math.random() * 6.28, 0.15, 0.1), new Vector3(0, 0.15, 0), 1.2, 0.3, 0.6, 0.45, 0, false);
-      }
+      // (The Belluaire's Camouflage: no haze round its legs any more, the user 07/12; a white ghost, render/views.ts.)
       // Poison (Lames empoisonnées): green drops falling off it.
       if (e.poison > 0 && chance(18)) {
         this.spawn(this.tex.glow, 0x9aff3a, onBody(Math.random() * 6.28, 0.6 + Math.random() * 0.3), new Vector3(), 0.6, 0.22, 0.12, 1, 6, true);
@@ -1756,7 +1761,7 @@ export class Effects {
         this.owls.put(sc, p, R);
         continue;
       }
-      // The Humans' Observation céleste: a sea chart on the zone, astrolabe and compass rose, in place of the column of
+      // The Humans' Observation céleste: a sky chart in lines of light on the zone, in place of the column of
       // light and its sparkles (the user 07/12: « Enlever la colonne de lueur »). render/humanfx.ts Charts.
       if (world.players[sc.owner]?.faction === 'humains') {
         this.charts.put(sc, p.clone().setY(p.y + 0.04), R, sc.left / TICK_RATE);
