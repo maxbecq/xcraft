@@ -153,8 +153,10 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 /** The Z's green, and its hot core. */
 const Z_GREEN = 0x8cff5a;
 const UP = new Vector3(0, 1, 0);
-/** Dieux fighters whose blow has its own matter where it lands (Effects.godBlow). */
+/** Dieux fighters whose blow has its own matter where it lands (Effects.matterBlow). */
 const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
+/** Human blows at arm's length with their own matter where they land (Effects.matterBlow). */
+const HUMAN_BLOWS = new Set(['serf', 'cadavre', 'legionnaire', 'allosaure', 'ankylosaure']);
 const SHOT_COLORS: Record<string, number> = { humains: 0xffa040, isdaris: 0x5ae0ff, z: 0x8cff5a, dieux: 0xffe28a };
 /** The Lance-flammes' cooldown (seconds, a shot keeps its jet going that long), and the flame sprites it throws a second. */
 const FLAME_COOLDOWN = BALANCE.weapons.flammes.cooldown;
@@ -2610,6 +2612,7 @@ export class Effects {
     const god = FX_STYLE !== 'avant' && s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction === 'dieux' && s.id !== undefined ? world?.entities.get(s.id) : undefined;
     if (god && this.godShot(god, s, from, to)) return;
     if (z && FX_STYLE !== 'avant' && this.zShot(z.kit || 'mitrailleuse', s, from, to, z.focusBlows)) return;
+    if (s.kind === 'melee' && s.type && HUMAN_BLOWS.has(s.type)) return this.matterBlow(s.type, from, to);
     if (s.kind === 'melee') {
       // A white flash where the blow lands and a spray of sparks.
       this.spawn(this.tex.glow, 0xfff4d8, to.clone(), new Vector3(), 0.12, 0.25, 0.55, 1, 0, true);
@@ -2672,6 +2675,7 @@ export class Effects {
       case 'carreau': // a heavy bolt: a long thick streak, then dust where it strikes
         this.streaks.spawn(0xffd9a0, from, to, flight * 1.3, 0.05, 1.6, 0.17, 1);
         this.hits.push({ at: to, color: camp, left: flight * 1.3 });
+        this.later.push({ t: flight * 1.3, fn: () => this.matterBlow('carreau', from, to) });
         return true;
     }
     const lob = LOBS[ammo]!;
@@ -2879,7 +2883,7 @@ export class Effects {
         // Their own puff of mist, their dust and rock chips (shot, at arm's length): never reached past here before.
         return false;
       } else if (GOD_BLOWS.has(type)) {
-        this.godBlow(type, from0, to);
+        this.matterBlow(type, from0, to);
       } else {
         this.spawn(this.tex.glow, 0xfff4d0, to.clone(), new Vector3(), 0.12, 0.3, 0.6, 1, 0, true);
         for (let i = 0; i < 10; i++) this.spawn(this.tex.glow, i % 2 ? GOLD : 0xffffff, to.clone(), rnd(3).setY(1 + Math.random() * 2), 0.3, 0.12, 0.02, 1, 9, true);
@@ -3125,11 +3129,11 @@ export class Effects {
    * The ground's part comes as the hammer's head meets it (thorImpact).
    */
   /**
-   * Proposal stage (07/12, « attaques manquantes »): a blow at arm's length of a Dieux fighter that had only the
-   * generic gold sparks, each in its own matter: real grains thrown and falling (smoke sprites, not additive), sparks as
+   * Proposal stage (07/12, « attaques manquantes »): a blow that had only the generic flash and sparks (a Dieux
+   * fighter's gold ones, a Human's white ones), or a round landing with nothing of its own, each in its own matter: real grains thrown and falling (smoke sprites, not additive), sparks as
    * short streaks dropping under their weight, dust low along the ground. `from`: the striker, `to`: where it lands.
    */
-  private godBlow(type: string, from: Vector3, to: Vector3): void {
+  private matterBlow(type: string, from: Vector3, to: Vector3): void {
     const ground = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.05);
     const dir = to.clone().sub(from).setY(0);
     if (dir.lengthSq() < 1e-6) dir.set(1, 0, 0);
@@ -3200,6 +3204,47 @@ export class Effects {
         grains(0x5a4630, 18, 3.6, 0.12);
         dust(0xb89a70, 16, 2.4, 0.42);
         sparks(0xfff0c8, 4, dir.clone().setY(0.6), 1);
+        return;
+      }
+      case 'serf': {
+        // A tool's knock: a little dust, a few chips of grit, a spark off the iron.
+        dust(0xb89a70, 5, 1, 0.22);
+        grains(0x6a5a48, 6, 2.2, 0.06);
+        sparks(0xfff0d0, 3, dir.clone().setY(0.6), 0.7);
+        return;
+      }
+      case 'cadavre': {
+        // A dead fist: grave earth shaken off it, dark and heavy, falling at once.
+        dust(0x6a6050, 7, 1.1, 0.28);
+        grains(0x3a3428, 9, 1.8, 0.08);
+        return;
+      }
+      case 'legionnaire': {
+        // The saw biting: a fan of hot sparks thrown out to the side of the blade, and grit.
+        sparks(0xffb050, 14, side.clone().addScaledVector(dir, 0.4).setY(0.5), 1.3);
+        grains(0x8a8070, 5, 1.6, 0.05);
+        return;
+      }
+      case 'allosaure': {
+        // The jaws snapping shut on the foe: dust kicked up, clods torn off the ground.
+        dust(0xb89a70, 8, 1.6, 0.35);
+        grains(0x5a4630, 8, 2.6, 0.09);
+        return;
+      }
+      case 'ankylosaure': {
+        // The tail club on the ground: dust rolling out all round, clods thrown high.
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2;
+          const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+          this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.4), out.clone().multiplyScalar(2.4).setY(0.4), 0.9, 0.35, 1.2, 0.55, 0, false);
+        }
+        grains(0x5a4630, 12, 3.4, 0.11);
+        return;
+      }
+      case 'carreau': {
+        // The Plésiosaure's bolt striking: dust and grit thrown back off it.
+        dust(0xb89a70, 6, 1.2, 0.28);
+        grains(0x6a5a48, 6, 2.2, 0.06);
         return;
       }
       case 'seth': {
