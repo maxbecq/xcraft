@@ -471,6 +471,8 @@ export function updateCard(h: Hud): void {
       return `<button class="cmd-menu-item${off}" data-wkey="${b.key}" title="${b.reason ?? b.label}"><kbd>${b.key}</kbd>${weaponIcon(b.weapon)}<span>${b.label}</span>${cost}</button>`;
     })
     .join('');
+  const pinned = h.tipPinned && !h.tip.hidden ? h.tipPinned : null;
+  h.tipPinned = null;
   h.tip.hidden = true; // its button may be gone
   const tree = showsTree(h);
   h.card.classList.toggle('tree', tree);
@@ -479,6 +481,15 @@ export function updateCard(h: Hud): void {
   h.card.innerHTML = tree ? treeHtml(h) : bubble ? groupedHtml(h) : h.buttons.map((b) => buttonHtml(h, b)).join('');
   if (tree) drawLinks(h.card), relinkOnResize(h.card);
   placeMenu(h);
+  // A help panel opened by a long press stays over the rebuilt card, on the same command if it is still there.
+  const again = pinned && samePlace(h, pinned);
+  if (again) showTip(h, again), (h.tipPinned = h.tip.hidden ? null : again);
+}
+
+/** The button standing, after a rebuild, where `old` stood: same key (or weapon key) and label. */
+export function samePlace(h: Pick<Hud, 'card' | 'menu'>, old: HTMLElement): HTMLElement | undefined {
+  const same = (e: HTMLElement) => e.dataset.key === old.dataset.key && e.dataset.wkey === old.dataset.wkey && e.getAttribute('aria-label') === old.getAttribute('aria-label');
+  return [...h.card.querySelectorAll<HTMLElement>('[data-key]'), ...h.menu.querySelectorAll<HTMLElement>('[data-wkey]')].find(same);
 }
 
 /** The alternative interface: the building whose commands float in a bubble above it (only buildings of ours picked). */

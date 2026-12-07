@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 // hud-card.ts listens for keys as it loads: a bare window is enough.
 (globalThis as { window?: unknown }).window ??= { addEventListener() {} };
-const { attackStat, buttonOf, tipPlace } = await import('./hud-card');
+const { attackStat, buttonOf, samePlace, tipPlace } = await import('./hud-card');
 const { DEFS } = await import('../data');
 
 const node = (key: string, label: string) => ({ dataset: { key }, getAttribute: (a: string) => (a === 'aria-label' ? label : null) }) as unknown as HTMLElement;
@@ -33,4 +33,19 @@ describe('the attack line of a tooltip', () => {
   it('shows a weapon', () => expect(attackStat((DEFS.nain as Armed).attack)).toBe('18 dégâts, mêlée'));
   // The Prêtresse's unseen 0 at 6 (équilibreur 05/12) is no weapon to show (Fable 06/12).
   it('hides an unarmed unit’s reach', () => expect(attackStat((DEFS.pretresse as Armed).attack)).toBe(''));
+});
+
+describe('the help panel a long press left open, after the card is rebuilt (backlog 247)', () => {
+  const btn = (data: Record<string, string>, label: string | null) => ({ dataset: data, getAttribute: (a: string) => (a === 'aria-label' ? label : null) }) as unknown as HTMLElement;
+  const root = (...els: HTMLElement[]) => ({ querySelectorAll: () => els }) as unknown as HTMLElement;
+  const old = btn({ key: 'M' }, 'Métallurgie');
+  it('follows its command to the new button', () => {
+    const fresh = btn({ key: 'M' }, 'Métallurgie');
+    expect(samePlace({ card: root(btn({ key: 'M' }, 'Mine'), fresh), menu: root() }, old)).toBe(fresh);
+  });
+  it('is none once the command is gone', () => expect(samePlace({ card: root(btn({ key: 'M' }, 'Mine')), menu: root() }, old)).toBeUndefined());
+  it('finds a weapon of the socle’s menu', () => {
+    const w = btn({ wkey: 'L' }, null);
+    expect(samePlace({ card: root(), menu: root(w) }, btn({ wkey: 'L' }, null))).toBe(w);
+  });
 });
