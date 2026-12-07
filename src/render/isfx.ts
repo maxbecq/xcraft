@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, Vector3 } from 'three';
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Vector3 } from 'three';
 
 /** A ribbon's length round its orbit (radians), and how many segments draw it. */
 const ARC = 3.2;
@@ -482,22 +482,46 @@ export class Holos {
  * player's colour, pulsing slowly. An enemy sees the mound alone.
  */
 export class Burrows {
-  private readonly ring = new RingGeometry(0.94, 1, 72).rotateX(-Math.PI / 2);
+  /** Segments round the outline; each of its points laid on the ground under it. */
+  private static readonly N = 96;
   private readonly live = new Map<number, { mesh: Mesh; seen: boolean }>();
-  constructor(private readonly scene: Scene) {}
+  /** `ground(x, z)`: the terrain's height there (world units). */
+  constructor(
+    private readonly scene: Scene,
+    private readonly ground: (x: number, z: number) => number,
+  ) {}
 
+  /** `at`: the mound's foot; `r`: the outline's radius (world units). */
   put(id: number, at: Vector3, r: number, color: number, t: number): void {
     let o = this.live.get(id);
     if (!o) {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(new Float32Array((Burrows.N + 1) * 2 * 3), 3));
+      const index: number[] = [];
+      for (let i = 0; i < Burrows.N; i++) index.push(2 * i, 2 * i + 1, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 2);
+      g.setIndex(index);
       const mat = new MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: DoubleSide });
-      o = { mesh: new Mesh(this.ring, mat), seen: true };
+      o = { mesh: new Mesh(g, mat), seen: true };
       o.mesh.renderOrder = 10; // over the mound's dust
+      o.mesh.frustumCulled = false;
       this.scene.add(o.mesh);
       this.live.set(id, o);
     }
     o.seen = true;
+    // It follows the ground and its relief (the user 07/12: « il faut que le repère suive le sol et son relief »): each
+    // point at the terrain's height under it, a hair above it.
     o.mesh.position.copy(at);
-    o.mesh.scale.setScalar(r * 0.8);
+    const pos = o.mesh.geometry.getAttribute('position') as Float32BufferAttribute;
+    const R = r * 0.8;
+    for (let i = 0; i <= Burrows.N; i++) {
+      const a = (i / Burrows.N) * Math.PI * 2;
+      for (const [k, rr] of [[0, R * 0.94], [1, R]] as const) {
+        const x = Math.cos(a) * rr;
+        const z = Math.sin(a) * rr;
+        pos.setXYZ(2 * i + k, x, this.ground(at.x + x, at.z + z) - at.y + 0.04, z);
+      }
+    }
+    pos.needsUpdate = true;
     const m = o.mesh.material as MeshBasicMaterial;
     m.color.setHex(color);
     m.opacity = 0.55 + 0.2 * Math.sin(t * 1.6);
@@ -508,6 +532,7 @@ export class Burrows {
       if (o.seen) { o.seen = false; continue; }
       o.mesh.removeFromParent();
       (o.mesh.material as Material).dispose();
+      o.mesh.geometry.dispose();
       this.live.delete(id);
     }
   }

@@ -551,7 +551,7 @@ export class Effects {
     this.drops = new Drops(scene);
     this.flux = new Flux(scene);
     this.holos = new Holos(scene);
-    this.burrowMarks = new Burrows(fx);
+    this.burrowMarks = new Burrows(fx, (x, z) => heightAt(this.map, x, z));
     this.smokeWalls = new SmokeWalls(scene);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
@@ -2068,7 +2068,7 @@ export class Effects {
         }
         if (chance(4)) this.spawn(this.tex.smoke, 0x9a7a58, foot.clone().add(rnd(0.3)).setY(foot.y + 0.2), new Vector3(0, 0.3, 0), 1, 0.2, 0.5, 0.7, 0, false);
         // Its owner alone sees where it lies: a fine outline round the mound (the user 07/12, « repère piste B »).
-        if (e.owner === this.player) this.burrowMarks.put(e.id, foot.clone().setY(foot.y + 0.45), r + 0.4, TEAM_COLORS[e.owner] ?? 0xffffff, t);
+        if (e.owner === this.player) this.burrowMarks.put(e.id, foot, r + 0.4, TEAM_COLORS[e.owner] ?? 0xffffff, t);
       }
     }
     // Silence des ions: a wall of light standing on the zone's edge, lit where smoke drifts through it (render/isfx.ts
