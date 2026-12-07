@@ -4524,13 +4524,23 @@ function reaperArms(v: View, e: Entity): void {
   swingPart(v.model, 'arms', -1.45 * raise, (x, y) => MathUtils.smoothstep(Math.abs(x), 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08), 0, 0);
 }
 
-/** The Drone's shovel arm in time with its zap (the user 07/12: « il faut voir la pelle s'abattre ou se lever quand le
- * coup est donné, de manière synchrone avec l'éclair »): its forearm and bucket, out in front of it (measured on
- * drone-meshy.glb), raised about the elbow through the wind-up, then slammed down past rest as the arc leaves. */
+/** The Drone's arm in time with its zap (the user 07/12: « il faut voir la pelle s'abattre ou se lever quand le coup
+ * est donné, de manière synchrone avec l'éclair », then « tout le bras doit bouger, pas seulement la pelle »): the whole
+ * arm, from its root on top of the body to its bucket out in front (measured on drone-meshy.glb), raised about its
+ * shoulder through the wind-up, then slammed down past rest as the arc leaves. */
 function droneShovel(v: View, e: Entity): void {
   const k = blowPhase(e, 380);
-  const th = k < 0 ? -1.0 * MathUtils.smoothstep(-k, 0, 1) : 0.35 * k * k;
-  swingPart(v.model, 'shovel', th, (x, y, z) => MathUtils.smoothstep(z, 0.6, 0.72) * (1 - MathUtils.smoothstep(Math.abs(x), 0.25, 0.32)) * MathUtils.smoothstep(y, -0.35, -0.25), 0.35, 0.75, 'Mesh_0');
+  const th = k < 0 ? -0.7 * MathUtils.smoothstep(-k, 0, 1) : 0.22 * k * k;
+  const ss = MathUtils.smoothstep;
+  swingPart(
+    v.model,
+    'arm',
+    th,
+    (x, y, z) => (1 - ss(Math.abs(x), 0.25, 0.32)) * Math.max(ss(y, 0.18, 0.3) * ss(z, -0.22, -0.1), ss(z, 0.6, 0.72) * ss(y, -0.35, -0.25)),
+    0.24,
+    0,
+    'Mesh_0',
+  );
 }
 
 /** The Orbe on the move charging before it fires (the user 07/12: « ça doit plutôt être comme un fluide qui court le long
