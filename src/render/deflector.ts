@@ -1,13 +1,13 @@
-import { BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
 
 /**
- * The Déflecteur's field. After a day of trials (a bubble, a cylinder of smoke, a cloud, a liquid plasma), the user 07/12:
- * « Finalement, l'effet de laser dans la fumée plaquée sur un cylindre, qui s'effiloche vers le haut, est peut-être la
- * meilleure option ». So: smoke laid on an open cylinder round the tower, from its foot to its top, drifting round and up
- * and fraying into wisps as it rises, gone at the tower's top; thin beams of light, like lasers, cross it, seen where the
- * smoke catches them. White and blue only (« je ne veux pas de rose ou de violet »), nothing on the ground (« Pas de
- * lumière sur le sol »); the tower glows a pale blue with it (`towerSurfaces`). Built in `holder`'s space round `box`
- * (the building, in that space); returns its frame update.
+ * The Déflecteur's field. After a day of trials (a bubble, a cylinder of smoke, a cloud, a liquid plasma, smoke crossed
+ * by beams), the user 07/12: « l'effet que fait un laser en traversant de la fumée ». So: a thin sheet of light on an open
+ * cylinder round the tower, seen only where it cuts the smoke: masses of smoke lit in it, grainy, with curled edges
+ * brightest where the sheet grazes them, and nothing between them; the smoke drifts slowly round and up and thins out as
+ * it rises, so the sheet frays and is gone at the tower's top. White and blue only (« je ne veux pas de rose ou de
+ * violet »), nothing on the ground (« Pas de lumière sur le sol »); the tower glows a pale blue with it (`towerSurfaces`).
+ * Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
  */
 /** The cylinder's radius, in building widths. */
 const RADIUS = 0.6;
@@ -51,52 +51,46 @@ const NOISE = `
 uniform highp sampler3D uNoise;
 float dfN(vec3 p) { return texture(uNoise, p * ${(1 / (SIDE / CELL)).toFixed(4)}).r; }`;
 
-/** The smoke on one side of the cylinder (`back`: its far half, behind the tower, dimmer). `aspect`: height / radius. */
-const smokeMat = (t: { value: number }, seed: number, aspect: number, back: boolean) =>
+/** The sheet of light on one side of the cylinder (`back`: its far half, behind the tower, dimmer). `aspect`: height / radius. */
+const sheetMat = (t: { value: number }, seed: number, aspect: number, back: boolean) =>
   new ShaderMaterial({
     uniforms: { uT: t, uNoise: { value: noise3d() } },
     transparent: true,
     depthWrite: false,
+    blending: AdditiveBlending,
     side: back ? BackSide : FrontSide,
-    vertexShader: `varying vec3 vP; varying float vRim;
+    vertexShader: `varying vec3 vP;
 void main() {
   vP = vec3(normalize(position.xz), position.y).xzy; // round it (x, z) and up it (y, 0 at the foot, 1 at the top)
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vRim = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
-  gl_Position = projectionMatrix * mv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
-    fragmentShader: `uniform float uT; varying vec3 vP; varying float vRim;
+    fragmentShader: `uniform float uT; varying vec3 vP;
 ${NOISE}
-float fbm(vec3 p) { return 0.55 * dfN(p) + 0.3 * dfN(p * 2.1 + 3.7) + 0.15 * dfN(p * 4.3 + 7.1); }
 void main() {
   float y = vP.y;
-  // the smoke drifts round the tower and rises; stretched more and more upwards, it frays into wisps at the top
-  float a = -uT * 0.2 + y * 1.1;
+  // the smoke the sheet cuts: drifting slowly round and up, curled twice over into whirls and filaments
+  float a = -uT * 0.12;
   float c = cos(a), s = sin(a);
-  vec3 q = vec3((c * vP.x - s * vP.z) * 4.0, (y * mix(1.0, 0.4, y) - uT * 0.09) * ${(aspect * 2.0).toFixed(2)}, (s * vP.x + c * vP.z) * 4.0);
-  float n = clamp((fbm(q + ${seed.toFixed(2)}) - 0.5) * 2.2 + 0.5, 0.0, 1.0);
-  float smoke = smoothstep(0.22 + 0.45 * y, 0.52 + 0.35 * y, n) * smoothstep(0.0, 0.05, y) * (1.0 - smoothstep(0.8, 1.0, y));
-  vec3 col = mix(vec3(0.008, 0.02, 0.07), vec3(0.09, 0.19, 0.44), smoke * 0.7 + 0.3 * n);
-  float alpha = 0.05 + 0.75 * smoke;
-  // beams of light, like lasers, crossing the smoke at three slants and slowly sweeping round; each comes and goes
-  // slowly; seen where the smoke catches them, faintly where it is thin
-  float u = atan(vP.z, vP.x) / 6.2832;
-  float light = 0.0;
-  for (int k = 0; k < 3; k++) {
-    float fk = float(k);
-    float d = abs(fract(u * 2.0 + y * (fk - 1.0) * 0.45 + uT * (0.015 + 0.01 * fk) + fk * 0.37) - 0.5);
-    float w = fwidth(d);
-    float beam = (1.0 - smoothstep(0.0, w * 1.5 + 0.003, d)) + 0.35 * exp(-d * 70.0);
-    float on = smoothstep(0.2, 0.7, 0.5 + 0.5 * sin(uT * (0.5 + 0.17 * fk) + fk * 2.1 + ${seed.toFixed(2)}));
-    light += beam * on;
-  }
-  light *= (0.2 + 0.8 * smoke) * smoothstep(0.0, 0.05, y) * (1.0 - smoothstep(0.75, 1.0, y));
-  col += vec3(0.7, 0.88, 1.0) * light * 1.3;
-  alpha = min(1.0, alpha + light * 0.6);
-  // a faint white-blue halo along its outline
-  float halo = smoothstep(0.88, 1.0, vRim) * smoke; // the outline only: seen from above, the whole wall is aslant
-  col = mix(col, vec3(0.7, 0.85, 1.0), halo * 0.4);
-  gl_FragColor = vec4(col, alpha * ${back ? '0.5' : '0.85'});
+  vec3 q = vec3((c * vP.x - s * vP.z) * 5.0, y * ${(aspect * 2.5).toFixed(2)} - uT * 0.22, (s * vP.x + c * vP.z) * 5.0) + ${seed.toFixed(2)};
+  vec3 w = vec3(dfN(q * 0.7 + vec3(0.0, 0.0, uT * 0.05)), dfN(q * 0.7 + vec3(5.2, 1.3, -uT * 0.05)), dfN(q * 0.7 + vec3(9.1, 4.7, 2.0))) - 0.5;
+  q += w * 2.2;
+  vec3 v = vec3(dfN(q * 1.4 + 3.3), dfN(q * 1.4 + 7.7), dfN(q * 1.4 + 1.9)) - 0.5;
+  q += v * 1.4;
+  float n = 0.55 * dfN(q) + 0.3 * dfN(q * 2.3 + 4.1) + 0.15 * dfN(q * 4.7 + 8.3);
+  // the smoke thins out as it rises: fewer and fewer filaments, gone at the tower's top
+  float th = 0.5 + 0.12 * smoothstep(0.35, 1.0, y);
+  float fade = smoothstep(0.0, 0.04, y) * (1.0 - smoothstep(0.78, 1.0, y));
+  // lit where the smoke is, dark where there is none
+  float wn = fwidth(n);
+  float grain = dfN(q * 5.0 + vec3(0.0, uT * 0.3, 0.0)); // the smoke's own fine texture in the light
+  // masses of smoke in the light, grainy, with curled edges brightest where the sheet grazes them
+  float fil = 1.0 - smoothstep(0.0, 0.045 + wn, abs(n - th));
+  fil *= fil;
+  float lit = fil * (0.3 + 0.8 * grain) + smoothstep(th - wn, th + wn, n) * (0.25 + 0.5 * smoothstep(th, th + 0.15, n)) * (0.3 + 0.9 * grain);
+  vec3 col = mix(vec3(0.1, 0.5, 1.0), vec3(0.5, 0.85, 1.0), fil) * lit * 0.7; // cyan-leaning: a deep blue on the sand reads violet
+  // the faint haze of the sheet itself, so the cylinder reads where the smoke is thin
+  col += vec3(0.02, 0.05, 0.15) * 0.1;
+  gl_FragColor = vec4(col * fade * ${back ? '0.45' : '1.0'}, 1.0);
 }`,
   });
 
@@ -111,7 +105,7 @@ export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: n
   g.translate(0, 0.5, 0);
   // Its far half on the back faces, which the tower hides where it stands before them; its near half on the front faces.
   for (const back of [true, false]) {
-    const m = new Mesh(g, smokeMat(t, ((seed * 0.618) % 1) * 40, size.y / (RADIUS * W), back));
+    const m = new Mesh(g, sheetMat(t, ((seed * 0.618) % 1) * 40, size.y / (RADIUS * W), back));
     m.userData.noPick = true;
     m.userData.noShadow = true;
     m.renderOrder = back ? 5 : 7;
