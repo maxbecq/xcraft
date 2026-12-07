@@ -22,6 +22,7 @@ RING = 3  # the blot's soft rim goes with it
 NAPE = (1.7, 0.04)  # his neck's sides and back count too: below this y, behind this z (his eyes and mouth are in front)
 BACK = (0.1, 1.44)  # what is left of the cape's lining, between these heights, takes the cloth's blue (apollon-cape-sheet.py keeps it on his back)
 COLLAR = 1.4  # with COLLAR=1 in the environment, the dark band round his neck above this y takes the cloth's blue (a proposal)
+RIM = [((0.22, 1.47, 0.045), 0.1)]  # "rendre encore plus lisse le rebord de la cape" (07/12): the cloth's edge on his left shoulder, its line smoothed
 
 b = open(A[0], "rb").read()
 n = struct.unpack("<I", b[12:16])[0]
@@ -51,6 +52,7 @@ T = np.array(im.pixels[:], np.float32).reshape(H, Wd, 4)[::-1, :, :3].copy()  # 
 mask = np.zeros((H, Wd), bool)
 high = np.zeros((H, Wd), bool)  # texels of faces wholly above COLLAR
 back = np.zeros((H, Wd), bool)  # texels of faces centred between BACK's heights
+rim = np.zeros((H, Wd), bool)  # texels of faces in RIM's balls
 tri = P[I]
 below = (tri[:, :, 1].max(1) < CHIN) | ((tri[:, :, 1].max(1) < NAPE[0]) & (tri[:, :, 2].max(1) < NAPE[1]))
 for f in np.nonzero(below)[0]:
@@ -74,6 +76,22 @@ for f in np.nonzero(below)[0]:
             back[ys[inside], xs[inside]] = True
     if tri[f][:, 1].min() > COLLAR:
         high[ys[inside], xs[inside]] = True
+for f in range(len(I)):
+    if not any(np.linalg.norm(tri[f].mean(0) - np.array(c)) < r for c, r in RIM):
+        continue
+    uv = U[I[f]] * [Wd, H]
+    x0, y0 = np.floor(uv.min(0)).astype(int) - 1
+    x1, y1 = np.ceil(uv.max(0)).astype(int) + 1
+    xs, ys = np.meshgrid(np.arange(max(x0, 0), min(x1, Wd - 1) + 1), np.arange(max(y0, 0), min(y1, H - 1) + 1))
+    p = np.stack([xs + 0.5, ys + 0.5], -1) - uv[0]
+    e1, e2 = uv[1] - uv[0], uv[2] - uv[0]
+    d = e1[0] * e2[1] - e1[1] * e2[0]
+    if abs(d) < 1e-9:
+        continue
+    s_ = (p[..., 0] * e2[1] - p[..., 1] * e2[0]) / d
+    q = (e1[0] * p[..., 1] - e1[1] * p[..., 0]) / d
+    inside = (s_ >= -0.02) & (q >= -0.02) & (s_ + q <= 1.02)
+    rim[ys[inside], xs[inside]] = True
 
 dark = T.max(-1) < DARK
 label = np.zeros((H, Wd), np.int32)
@@ -132,6 +150,30 @@ if os.environ.get("COLLAR"):
     lum = new[band].mean(-1)
     new[band] = cloth * (0.8 + 0.4 * (lum - lum.min()) / max(float(np.ptp(lum)), 1e-6))[:, None]
     print("collar texels to cloth", int(band.sum()), "cloth", np.round(cloth, 3))
+# the cloth's edge in RIM: its line smoothed (blue or not, by the mean of a 7-texel square), its frayed rim gone
+if rim.any():
+    blue_ = is_blue(new).astype(np.float32)
+    m = blue_.copy()
+    for _ in range(2):
+        acc_ = np.zeros_like(m)
+        for dy in range(-3, 4):
+            for dx in range(-3, 4):
+                acc_ += np.roll(m, (dy, dx), (0, 1))
+        m = acc_ / 49
+    want = m > 0.5
+    near = np.zeros_like(want)  # within 4 texels of the new line
+    for dy in range(-4, 5):
+        for dx in range(-4, 5):
+            near |= np.roll(want, (dy, dx), (0, 1)) != want
+    skin_ref = new[rim & ~want & ~near & (new.max(-1) > DARK)]
+    cloth_ref = new[rim & want & ~near & is_blue(new)]
+    if len(skin_ref) and len(cloth_ref):
+        sk, cl = np.median(skin_ref, axis=0), np.median(cloth_ref, axis=0)
+        to_cloth = rim & want & ~is_blue(new)
+        to_skin = rim & ~want & (is_blue(new) | (near & (np.abs(new - sk).max(-1) > 0.12)))
+        new[to_cloth] = cl
+        new[to_skin] = sk
+        print("rim texels to cloth", int(to_cloth.sum()), "to skin", int(to_skin.sum()))
 out = bpy.data.images.new("out", Wd, H)
 out.pixels.foreach_set(np.concatenate([new, np.ones((H, Wd, 1), np.float32)], -1)[::-1].ravel())
 out.filepath_raw = A[2]
