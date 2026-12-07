@@ -207,6 +207,24 @@
 :root body.z.z:not(.alt) .console::before, :root body.z.z:not(.alt) .console::after { display: none; }
 :root body.z.z .console > .map-slot { border-radius: 12px; }
 :root body.z.z.alt .console > .map-slot { border-radius: 12px !important; }
+/* The dip between the wings (the user's notes on the mechanical board, 07/12): no flat step or sharp corner. Its cut
+   rounds into the plate at the bottom and off the wings' tops; one moulded rim (ridge, shadowed groove, ridge) runs
+   down a wing, along the dip and up the other, drawn round the cut (::after, its rings falling on the plate); the keys'
+   wing is a little wider, so that rim clears the keys' bezel. The army, base and idle buttons sit in a sunk socket cut
+   into that rim, its own moulding joining it. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.z.z:not(.alt) { --wr: 326px; --zdip: calc(var(--notch) + var(--trim-top)); }
+  :root body.z.z:not(.alt) .console { clip-path: polygon(0 -80px, calc(var(--wl) - 40px) -80px, calc(var(--wl) - 40px) 0, calc(var(--wl) - 8.00px) 0.00px, calc(var(--wl) - 5.93px) 0.27px, calc(var(--wl) - 4.00px) 1.07px, calc(var(--wl) - 2.34px) 2.34px, calc(var(--wl) - 1.07px) 4.00px, calc(var(--wl) - 0.27px) 5.93px, calc(var(--wl) - 0.00px) 8.00px, calc(var(--wl) + 0.00px) calc(var(--zdip) - 12.00px), calc(var(--wl) + 0.41px) calc(var(--zdip) - 8.89px), calc(var(--wl) + 1.61px) calc(var(--zdip) - 6.00px), calc(var(--wl) + 3.51px) calc(var(--zdip) - 3.51px), calc(var(--wl) + 6.00px) calc(var(--zdip) - 1.61px), calc(var(--wl) + 8.89px) calc(var(--zdip) - 0.41px), calc(var(--wl) + 12.00px) calc(var(--zdip) - 0.00px), calc(100% - var(--wr) - 12.00px) calc(var(--zdip) - 0.00px), calc(100% - var(--wr) - 8.89px) calc(var(--zdip) - 0.41px), calc(100% - var(--wr) - 6.00px) calc(var(--zdip) - 1.61px), calc(100% - var(--wr) - 3.51px) calc(var(--zdip) - 3.51px), calc(100% - var(--wr) - 1.61px) calc(var(--zdip) - 6.00px), calc(100% - var(--wr) - 0.41px) calc(var(--zdip) - 8.89px), calc(100% - var(--wr) - 0.00px) calc(var(--zdip) - 12.00px), calc(100% - var(--wr) + 0.00px) 8.00px, calc(100% - var(--wr) + 0.27px) 5.93px, calc(100% - var(--wr) + 1.07px) 4.00px, calc(100% - var(--wr) + 2.34px) 2.34px, calc(100% - var(--wr) + 4.00px) 1.07px, calc(100% - var(--wr) + 5.93px) 0.27px, calc(100% - var(--wr) + 8.00px) 0.00px, 100% 0, 100% 100%, 0 100%); }
+  :root body.z.z:not(.alt) .console::after {
+    display: block; content: ''; position: absolute; z-index: 1; pointer-events: none; left: var(--wl); right: var(--wr); top: -90px; height: calc(var(--zdip) + 90px);
+    translate: none; background: none; border: 0; border-radius: 0 0 12px 12px;
+    box-shadow: 0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a, 0 0 0 8px #1d1d20, 0 0 0 9px #0b0b0c, 0 6px 10px 9px rgba(0, 0, 0, 0.45);
+  }
+  :root body.z.z:not(.alt) .tools {
+    left: calc(var(--wl) + 14px); bottom: calc(196px - var(--zdip)); padding: 5px 8px 4px; gap: 6px; border-radius: 9px 9px 0 0;
+    background: linear-gradient(#0c0c0d, #141416); box-shadow: 0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a, inset 0 3px 6px rgba(0, 0, 0, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  }
+}
 /* The keys' block: no screen, a recessed tray the keys are set in. */
 :root body.z.z .console > .hud-card.slot { background: linear-gradient(#18181a, #101012); background-clip: padding-box; outline: 0; }
 :root body.z.z .console > .hud-card.slot::after { content: none; }
