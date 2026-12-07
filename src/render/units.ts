@@ -23,7 +23,7 @@ import { type GameMap, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
 import { liftCape } from './cape';
 import { Serpent, type SerpentState } from './serpent';
@@ -1576,7 +1576,7 @@ export class EntityRenderer {
       let carried: View['morph'];
       const blooming = !!old && !old.ghost && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
       let bloomFrom: Object3D | undefined;
-      if (old && (old.type !== e.type || old.owner !== e.owner)) {
+      if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
         old.cocoon?.egg.dispose();
@@ -1742,7 +1742,8 @@ export class EntityRenderer {
         v.root.scale.setScalar(roi ? 1.18 : 1);
         // And a diadem on its head (the user's ask, 2026-12-02: a diadem in its colours, following its head).
         let crown = v.model.getObjectByName('crown');
-        const made = roi && !crown ? crownMesh() : undefined;
+        // (none on its own model, crowned already: board C, 07/12)
+        const made = roi && !v.roi && !crown ? crownMesh() : undefined;
         if (made) {
           crown = made;
           crown.name = 'crown';
@@ -1878,6 +1879,7 @@ export class EntityRenderer {
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
         if (e.type === 'seth' && v.rig) sethEyes(v); // after the blow's pose: they follow his head through it
+        if (v.roi && v.rig) gemHalo(v, now / 1000); // the same: on his crown's gems
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
         // After its pose and its stand-off, this frame: its fire goes with its body as drawn (the user, 05/12: it lagged).
@@ -3538,7 +3540,8 @@ export class EntityRenderer {
     const root = new Group();
     root.userData.id = e.id;
     // Mineral fields use one of several geode clusters, turned and sized at random (stable per field).
-    const variant = e.type === 'minerai' ? MINERAL_VARIANTS[e.id % MINERAL_VARIANTS.length] : e.type;
+    const roi = roiLook(e);
+    const variant = e.type === 'minerai' ? MINERAL_VARIANTS[e.id % MINERAL_VARIANTS.length] : roi ? 'minotaureroi' : e.type;
     const body = model(variant, teamMaterials[e.owner] ?? neutral, e.id);
     body.scale.multiplyScalar(LOOK_SCALE[e.type] ?? 1);
     if (e.type === 'minerai') {
@@ -3777,7 +3780,7 @@ export class EntityRenderer {
     });
     const cart = legs.length ? { legs, vat: body.getObjectByName('zvat'), pumper: body.getObjectByName('zpumper'), lever: body.getObjectByName('zlever'), roll: 0, x: NaN, z: NaN } : undefined;
     const arms = ['zarm_0', 'zarm_1'].map((n) => body.getObjectByName(n)).filter((o): o is Object3D => !!o).map((upper) => ({ upper, tip: upper.getObjectByName(`${upper.name}_tip`) }));
-    const v: View = { type: e.type, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
+    const v: View = { type: e.type, roi, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
       // Jörmungand is drawn by render/serpent.ts, not swayed by a rig.
       rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
       limbs: { legL: body.getObjectByName('leg_l'), legR: body.getObjectByName('leg_r'), armL: body.getObjectByName('arm_l'), armR: body.getObjectByName('arm_r'), insect } };
@@ -3970,6 +3973,51 @@ function sethEyes(v: View): void {
   eyes.matrixWorldNeedsUpdate = true;
 }
 const CROWN_P = new Vector3();
+
+/** A Minotaure drawn with its Roi's own model (board C, the user 07/12), once researched and the model loaded. */
+function roiLook(e: Entity): boolean {
+  return e.type === 'minotaure' && e.def === MINOTAURE_ROI && hasModel('minotaureroi');
+}
+/** The Minotaure Roi's two cyan gems, either side of the labyrinth on its crown (model frame, at rest; measured on
+ * public/models/minotaureroi-meshy.glb's texture), a little in front of them. */
+const ROI_GEMS: [number, number, number][] = [[0.128, 1.699, 0.285], [-0.127, 1.698, 0.287]];
+let gemMaterial: SpriteMaterial | undefined;
+/**
+ * A halo breathing on each of the Minotaure Roi's gems (the user, 07/12: "Animer de halo en jeu les deux bijoux
+ * cyan"): a soft cyan glow swelling and fading, out of step by a little; carried by the bone its head is skinned to,
+ * as Seth's eyes, so it follows the head as it walks and strikes.
+ */
+function gemHalo(v: View, t: number): void {
+  const r = v.rig!;
+  const bone = r.neck ?? r.torso;
+  let gems = v.model.userData.gems as Group | undefined;
+  if (!gems) {
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.skeleton.bones.includes(bone as never) && (skin = o)));
+    const i = skin ? skin.skeleton.bones.indexOf(bone as never) : -1;
+    if (!skin || i < 0) return;
+    glowMap ??= radialGlow();
+    gemMaterial ??= new SpriteMaterial({ map: glowMap, color: 0x5ff6ff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    gems = v.model.userData.gems = new Group();
+    gems.matrixAutoUpdate = false;
+    gems.userData.inverse = skin.skeleton.boneInverses[i];
+    for (const p of ROI_GEMS) {
+      const s = new Sprite(gemMaterial.clone());
+      s.position.set(...p);
+      s.userData.noPick = true;
+      s.raycast = () => {};
+      gems.add(s);
+    }
+    skin.add(gems);
+  }
+  gems.children.forEach((s, k) => {
+    const b = 0.5 + 0.5 * Math.sin(t * 3.2 + k * 0.9);
+    s.scale.setScalar(0.09 + 0.07 * b);
+    ((s as Sprite).material as SpriteMaterial).opacity = 0.45 + 0.5 * b;
+  });
+  gems.matrix.multiplyMatrices(bone.matrixWorld, gems.userData.inverse as Matrix4);
+  gems.matrixWorldNeedsUpdate = true;
+}
 
 const TOP = new Box3();
 /** The tip of Seth's fork, on his pike (model frame, at rest; tools/meshy/sethprep.py). */

@@ -323,9 +323,16 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
 const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71' };
+/** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
+const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
+/** Whether a type's model is loaded. */
+export const hasModel = (type: string): boolean => templates.has(type) || rigged.has(type);
 const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'obelisque', 'portail', 'recepteur', 'forge', 'tour', 'orbe', 'nanoassembleur', 'fortin', 'recepteurarme', 'chimere', 'metallurgie', 'bourdon', 'pegase', 'alchimisterie', 'creaturium', 'plesiosaure',
   // the Dieux redone from their concept boards (recherches-visuelles, TRELLIS.2 on this Mac)
   'minotaure', 'gaia',
+  // the Minotaure Roi « couronne labyrinthe » (board C, the user 07/12): Meshy 7.1 from its face, side and back views
+  // (xcraft-revues/dieux/eq-0512/minotaure-roi), its axe split off (heldprop.py); worn by a Minotaure once researched
+  'minotaureroi',
   // the Temple « Cercle couronné » (v3 A) and the Extracteur « Serres de marbre » (v2 B), 3 wide on their 3 tiles (the user,
   // 04/12): the Temple Meshy t2.5 with straight Blender stairs (tools/meshy/templestairs.py), the Extracteur Rodin's talons
   // round Meshy's geode (tools/meshy/extracteurhybrid.py); the Blender ones stay as temple.glb and puitsdivin.glb
@@ -509,7 +516,7 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
 /** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
 const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
-const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
+const NO_TEAM_RIM = new Set(['mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
@@ -2245,6 +2252,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
   const count = <T,>(p: Promise<T>, total: number, type: string) => p.finally(() => onProgress?.(++done, total, type));
   // A type drawn with another's model (LOOKS) is loaded only if it has a Meshy model of its own.
   const todo = types.filter((type) => !LOOKS[type] || STATIC_MESHY.includes(type));
+  for (const [look, unit] of Object.entries(MODEL_UNIT)) if (todo.includes(unit) && !todo.includes(look)) todo.push(look);
   // Isdaris in the match: the HD marble, if the pack is on, ready before fableLights hands it to the buildings.
   if (!marbleMap && todo.some(isIsdaris)) {
     const hd = await hdTexture('marbre-isdaris');
@@ -2325,7 +2333,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             }
           }
           if (PLANTED.has(type)) plantedFoot(gltf.scene);
-          if (RIGS[type] && DEFS[type]?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+          if (RIGS[type] && (DEFS[type] ?? DEFS[MODEL_UNIT[type]])?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);
