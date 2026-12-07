@@ -116,6 +116,8 @@ export class Hud {
   /** A match against a friend online: the end offers a rematch instead of a new game; a group game online offers neither. */
   online: boolean | 'group' = false;
   readonly tip = el('div', 'cmd-tip');
+  /** The button whose tooltip a long press left open (touch screens): kept until a touch elsewhere, over the card's rebuilds. */
+  tipPinned: HTMLElement | null = null;
   /** Option « Replier les panneaux » (touch screens): the sheet and the commands slide down this long after the last
    * touch on them, a new selection or a command; the tab left at the bottom brings them back. */
   readonly tab = el('button', 'console-tab');
@@ -269,6 +271,7 @@ export class Hud {
       h.timer = window.setTimeout(() => {
         h.long = true;
         showTip(this, el);
+        if (!this.tip.hidden) this.tipPinned = el;
       }, 450);
     };
     this.menu.addEventListener('pointerdown', (e) => {
@@ -279,6 +282,18 @@ export class Hud {
       if (e.pointerType !== 'touch') return pressMenu(this, item);
       hold(el, () => pressMenu(this, item));
     });
+    // A touch anywhere but on the help panel a long press opened closes it; on the map, it does nothing more.
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        const t = e.target as HTMLElement;
+        if (!this.tipPinned || this.tip.contains(t)) return;
+        this.tipPinned = null;
+        this.tip.hidden = true;
+        if (t instanceof HTMLCanvasElement) e.stopPropagation();
+      },
+      true,
+    );
     // A click or tap anywhere but the menu or its socle's button closes it.
     window.addEventListener(
       'pointerdown',
@@ -306,8 +321,8 @@ export class Hud {
     const release = (press: boolean) => {
       if (!held) return;
       clearTimeout(held.timer);
-      if (held.long) this.tip.hidden = true;
-      else if (press) held.press();
+      // A long press leaves its tooltip open, as a help panel: a touch elsewhere closes it (backlog 247).
+      if (!held.long && press) held.press();
       held = null;
     };
     // On the window: the card may be rebuilt between the press and the release, its button gone from the page.
