@@ -1691,6 +1691,10 @@ const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefine
 export let serpentShape: BufferGeometry | undefined;
 export let serpentMap: Texture | undefined;
 
+/** The Z socle's evolution egg (render/zshell.ts), Meshy's from the user's pick of 07/12: its shell in place, baked. */
+export let eggShape: BufferGeometry | undefined;
+export let eggMap: Texture | undefined;
+
 /** `onProgress`: as each type's model arrives, how many are in, of how many, and which that one is. */
 export async function loadModels(types: string[], onProgress?: (done: number, total: number, type: string) => void): Promise<void> {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // Meshy models are meshopt-compressed
@@ -1705,6 +1709,30 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       hd.wrapS = hd.wrapT = RepeatWrapping;
       hd.anisotropy = 4;
       marbleMap = hd;
+    }
+  }
+  if (!eggShape && todo.some((t) => (DEFS[t] as { faction?: string } | undefined)?.faction === 'z')) {
+    try {
+      const g = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/zoeuf-meshy.glb`)).scene;
+      g.updateMatrixWorld(true);
+      g.traverse((o) => {
+        if (!(o instanceof Mesh) || eggShape) return;
+        // to plain floats first: Meshy's quantised attributes would clip once moved off their unit range
+        const src = o.geometry as BufferGeometry;
+        const flat = new BufferGeometry();
+        for (const name of ['position', 'normal', 'uv']) {
+          const a = src.getAttribute(name);
+          if (!a) continue;
+          const out = new Float32Array(a.count * a.itemSize);
+          for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c);
+          flat.setAttribute(name, new BufferAttribute(out, a.itemSize));
+        }
+        if (src.index) flat.setIndex(src.index.clone());
+        eggShape = flat.applyMatrix4(o.matrixWorld);
+        eggMap = (o.material as MeshStandardMaterial).map ?? undefined;
+      });
+    } catch {
+      // the egg drawn as plates of its own (zshell.ts)
     }
   }
   await Promise.all(

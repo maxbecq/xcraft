@@ -1,5 +1,5 @@
-import { Box3, Color, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SphereGeometry, Vector3 } from 'three';
-import { owned } from './models';
+import { Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SphereGeometry, Vector3 } from 'three';
+import { eggMap, eggShape, owned } from './models';
 
 /**
  * A Z socle evolving (the balancer, 05/12: « socle en amélioration enfermé dans un œuf métallique »; the user, 07/12:
@@ -29,6 +29,51 @@ const GAP = 0.025;
 const HALVES = [false, true].map((upper) =>
   eggify(new SphereGeometry(1, 8, 10, GAP / 2, (Math.PI * 2) / PLATES - GAP, upper ? 0 : Math.PI / 2 + 0.006, Math.PI / 2 - 0.006)),
 );
+/**
+ * The egg of Meshy (the user 07/12: « Partie inférieure trop chargé. passer par Meshy »; reference
+ * xcraft-revues/eq-0512-effets/z/oeuf-meshy/), cut into the same plates: its triangles sorted by their middle into the
+ * eight sectors round it, above or below its waist, set in the egg's frame (1.28 up and down from its waist). Its waist
+ * radius, for the hinges. Undefined while the model is not in (the plates above are drawn then).
+ */
+let meshyPlates: { geo: BufferGeometry[][]; rim: number } | undefined;
+function cutMeshy(): typeof meshyPlates {
+  if (meshyPlates || !eggShape) return meshyPlates;
+  const g = eggShape.index ? eggShape.toNonIndexed() : eggShape;
+  g.computeBoundingBox();
+  const b = g.boundingBox!;
+  const c = b.getCenter(new Vector3());
+  const k = 2.56 / (b.max.y - b.min.y);
+  const P = g.attributes.position;
+  const N = g.attributes.normal;
+  const U = g.attributes.uv;
+  const out = [0, 1].map(() => Array.from({ length: PLATES }, () => ({ p: [] as number[], n: [] as number[], uv: [] as number[] })));
+  const at = (i: number) => new Vector3((P.getX(i) - c.x) * k, (P.getY(i) - b.min.y) * k - 1.28, (P.getZ(i) - c.z) * k);
+  let rim = 0;
+  for (let t = 0; t < P.count; t += 3) {
+    const v = [at(t), at(t + 1), at(t + 2)];
+    const m = v[0].clone().add(v[1]).add(v[2]).divideScalar(3);
+    const phi = (Math.atan2(m.z, -m.x) + Math.PI * 2) % (Math.PI * 2);
+    const bucket = out[m.y > 0 ? 1 : 0][Math.min(PLATES - 1, Math.floor((phi / (Math.PI * 2)) * PLATES))];
+    for (let j = 0; j < 3; j++) {
+      bucket.p.push(v[j].x, v[j].y, v[j].z);
+      if (N) bucket.n.push(N.getX(t + j), N.getY(t + j), N.getZ(t + j));
+      if (U) bucket.uv.push(U.getX(t + j), U.getY(t + j));
+      if (Math.abs(v[j].y) < 0.1) rim = Math.max(rim, Math.hypot(v[j].x, v[j].z));
+    }
+  }
+  const geo = out.map((half) =>
+    half.map(({ p, n, uv }) => {
+      const pg = new BufferGeometry();
+      pg.setAttribute('position', new BufferAttribute(new Float32Array(p), 3));
+      if (n.length) pg.setAttribute('normal', new BufferAttribute(new Float32Array(n), 3));
+      else pg.computeVertexNormals();
+      if (uv.length) pg.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+      return pg;
+    }),
+  );
+  return (meshyPlates = { geo, rim: rim || 1 });
+}
+
 /** Swing of a plate open (rad, about its hinge): lower ones hang out along the legs, upper ones splay out. */
 const OPEN = [-1.15, 1.35];
 
@@ -72,6 +117,29 @@ export class ZShell {
     this.mesh.position.y = 1.28 * r;
     this.mesh.userData.noPick = true;
 
+    const cut = cutMeshy();
+    if (cut) {
+      // Meshy's painted shell; its orange cells (picked out of its paint) lit as the evolution goes on, a plate's along
+      // it, its teal screens breathing; all dark once it opens.
+      this.mat = owned(new MeshStandardMaterial({ map: eggMap ?? null, color: new Color(0.78, 0.76, 0.74), metalness: 0.55, roughness: 0.5, side: DoubleSide }));
+      this.mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, this.uni);
+        sh.vertexShader = `varying vec3 vShellP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShellP = position;');
+        sh.fragmentShader = `uniform float uP; uniform float uT; uniform float uOpen; varying vec3 vShellP;\n${sh.fragmentShader}`.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+  float shA = atan(vShellP.z, vShellP.x) / 6.28318 + 0.5;
+  float shPl = fract(shA * ${PLATES}.0);
+  vec3 shC = diffuseColor.rgb;
+  float shOrange = smoothstep(0.45, 0.65, shC.r) * smoothstep(0.15, 0.3, shC.r - shC.g) * smoothstep(0.3, 0.1, shC.b);
+  float shTeal = smoothstep(0.08, 0.25, shC.g - shC.r) * smoothstep(0.35, 0.55, shC.g);
+  float shLit = step(shPl, uP);
+  float shPulse = 0.6 + 0.4 * sin(uT * 2.4);
+  totalEmissiveRadiance += (vec3(1.0, 0.36, 0.08) * shOrange * (0.05 + 1.1 * shLit * (0.75 + 0.25 * shPulse)) + vec3(0.2, 0.95, 0.8) * shTeal * (0.35 + 0.3 * shPulse)) * (1.0 - uOpen);`,
+        );
+      };
+      this.mat.customProgramCacheKey = () => 'zshell-meshy';
+    } else {
     this.mat = owned(new MeshStandardMaterial({ color: new Color(0x2c2a27), metalness: 0.72, roughness: 0.42, emissive: new Color(0x000000) }));
     this.mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uni);
@@ -154,17 +222,18 @@ ${sh.fragmentShader}`
         );
     };
     this.mat.customProgramCacheKey = () => 'zshell-plates';
+    }
 
     for (const upper of [false, true])
       for (let i = 0; i < PLATES; i++) {
         const phi = ((i + 0.5) * Math.PI * 2) / PLATES;
         // the plate's middle on the waist (three's sphere: x = -cos phi, z = sin phi), and the tangent there
-        const rim = new Vector3(-Math.cos(phi), 0, Math.sin(phi));
+        const rim = new Vector3(-Math.cos(phi), 0, Math.sin(phi)).multiplyScalar(cut?.rim ?? 1);
         const hinge = new Group();
         hinge.position.copy(rim);
-        // the plate's geometry starts at phi 0: turned to its place, then set back from the hinge
-        const plate = new Mesh(HALVES[upper ? 1 : 0], this.mat);
-        plate.rotation.y = (i * Math.PI * 2) / PLATES;
+        // the plate's geometry starts at phi 0: turned to its place, then set back from the hinge (Meshy's in place)
+        const plate = new Mesh(cut ? cut.geo[upper ? 1 : 0][i] : HALVES[upper ? 1 : 0], this.mat);
+        if (!cut) plate.rotation.y = (i * Math.PI * 2) / PLATES;
         plate.userData.noPick = true;
         const g = new Group();
         g.add(plate);
