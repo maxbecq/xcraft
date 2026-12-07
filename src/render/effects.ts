@@ -345,7 +345,7 @@ export class Effects {
   /** Apollon's arrows in flight, with the magic that goes along (Effects.arrowMagic). */
   private arrows: { from: Vector3; dir: Vector3; dist: number; flight: number; age: number; u: number }[] = [];
   /** The Sphinx's streams of sand pouring: from, to, time left, grains owed, and the way its mouth faced. */
-  private sands: { id: number; from: Vector3; to: Vector3; left: number; spill: number; out?: Vector3; ribbon?: SandRibbon }[] = [];
+  private sands: { id: number; from: Vector3; to: Vector3; left: number; spill: number; out?: Vector3; ribbon?: SandRibbon; lift?: number }[] = [];
   /** Pluies de feu seen (World.rains): where, how wide, the next wave's tick and the wave its meteors were sent for. */
   private fireRains = new Map<object, { x: number; y: number; R: number; next: number; sent: number }>();
   /** Meteors falling on a Pluie de feu: waiting while age < 0, then down along from→to in `flight` seconds. */
@@ -456,6 +456,8 @@ export class Effects {
   shift: (id: number) => [number, number] = () => [0, 0];
   /** Which way a unit's mouth faces (world, unit length): render/units.ts mouthDir. */
   mouthDir: (id: number) => Vector3 | undefined = () => undefined;
+  /** Where a unit's foe in reach stands now (world), by the unit's id: render/units.ts foeAt. */
+  foeAt: (id: number) => Vector3 | undefined = () => undefined;
   /** Lance-flammes firing, by shooter: from its nozzle to its target until `left` runs out (a shot every cooldown
    * keeps it going), `spill` the particles owed between frames. */
   private readonly jets = new Map<number, { id: number; from: Vector3; to: Vector3; left: number; spill: number; breath?: boolean }>();
@@ -2095,7 +2097,8 @@ export class Effects {
         this.hits.push({ at: to, color: GOLD, left: 0 });
         return true;
       case 'sphinx': // a thick, slow stream of sand pouring from the mouth, spreading in a cone, dust falling
-        this.sands.push({ id: e.id, from: from.clone(), to: to.clone(), left: BREATH_S, spill: 0, out: this.mouthDir(e.id) });
+        // `lift`: how far above its foe's feet the stream lands, kept as the foe moves (the stream follows it)
+        this.sands.push({ id: e.id, from: from.clone(), to: to.clone(), left: BREATH_S, spill: 0, out: this.mouthDir(e.id), lift: to.y - (this.foeAt(e.id)?.y ?? to.y) });
         return true;
       case 'branche':
       case 'protecteur': // a volley of wooden thorns from its boughs, stuck in the foe a moment
@@ -2889,6 +2892,10 @@ export class Effects {
       // from its mouth as it is now: the Sphinx turns to its foe as it breathes, and the stream follows its head
       const mouth = this.hand(sd.id, 0, 0, 0, 0);
       if (mouth) (sd.from.copy(mouth), (sd.out = this.mouthDir(sd.id) ?? sd.out));
+      // and onto its foe as it is now (the user, 06/12): the stream sweeps after a foe on the move, not where it stood
+      // when the breath began; kept where it was once the foe is out of reach or gone
+      const foe = this.foeAt(sd.id);
+      if (foe) sd.to.lerp(foe.setY(foe.y + (sd.lift ?? 0)), Math.min(1, dt * 12));
       const reach = Math.max(0.3, sd.to.distanceTo(sd.from));
       const aim = sd.to.clone().sub(sd.from).normalize();
       // The stream leaves the mouth along the head, then bends down onto its foe: a curve through a point ahead of the
