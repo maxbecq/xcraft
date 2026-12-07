@@ -140,3 +140,53 @@ describe('Humains (équilibreur 05/12)', () => {
     expect(Math.hypot(spot![0] + 1 - ramp.x / FP, spot![1] + 1 - ramp.y / FP)).toBeLessThan(8);
   });
 });
+
+describe('Z (équilibreur 05/12)', () => {
+  it('the Méga-espion goes among the enemy workers and slows them with its Impulsion', () => {
+    const { w, ai, at } = arena(['z', 'humains']);
+    w.players[0].upgrades.megaespion = 1;
+    const spy = at('zespion', 0, 0, 0);
+    const serfs = [[12, 0], [12.5, 0.3], [12, 0.6]].map(([dx, dy]) => at('serf', 1, dx, dy));
+    for (const s of serfs) s.held = ticks(60);
+    const cmds = orders(w, ai, 8);
+    expect(cmds.some((c) => c.kind === 'move' && c.ids.includes(spy.id))).toBe(true);
+    expect(cmds.some((c) => c.kind === 'ability' && c.name === 'impulsion' && c.ids.includes(spy.id))).toBe(true);
+  });
+
+  it('Jet sonique socles go in a group of three for an enemy base left unguarded', () => {
+    const { w, ai, at } = arena(['z', 'humains']);
+    const base = at(FACTIONS.humains.hq, 1, 12, 0);
+    base.buildLeft = 0;
+    const socles = [0, 1, 2].map((i) => Object.assign(at('quadripode', 0, 0, i), { kit: 'jetsonique' }));
+    const cmds = orders(w, ai, 2);
+    const sent = new Set(cmds.filter((c) => c.kind === 'attack' && Math.abs(c.x - base.x) < FP && Math.abs(c.y - base.y) < FP).flatMap((c) => c.ids));
+    expect(socles.every((u) => sent.has(u.id))).toBe(true);
+  });
+
+  it('an Accumulateur left without an armed socle near it in a wave goes home', () => {
+    const { w, ai, at } = arena(['z', 'humains']);
+    const acc = Object.assign(at('quadripode', 0, 0, 0), { kit: 'accumulateur' });
+    const far = at('quadripode', 0, 15, 0);
+    (ai as unknown as { wave: Set<number> }).wave.add(acc.id);
+    (ai as unknown as { wave: Set<number> }).wave.add(far.id);
+    const cmds = orders(w, ai, 1);
+    expect(cmds.some((c) => c.kind === 'move' && c.ids.includes(acc.id))).toBe(true);
+  });
+
+  it('the Centre de recherche comes after the Centre de socles and the Centre d’armement', () => {
+    const w = createMatch(['z', 'humains']);
+    const ai = new AI(w, 0);
+    const built: string[] = [];
+    for (let t = 0; t < ticks(18 * 60) && !built.includes('centrerecherche'); t++) {
+      // A passive enemy kept standing (the Z razed it by 8 min).
+      for (const e of w.entities.values()) if (e.owner === 1) e.hp = e.maxHp;
+      const cmds = ai.think();
+      for (const c of cmds) if (c.kind === 'build' && !built.includes(c.type)) built.push(c.type);
+      w.step(cmds);
+    }
+    expect(built).toContain('centrerecherche');
+    expect(built.indexOf('centrerecherche')).toBeGreaterThan(built.indexOf('armement'));
+    expect(built.indexOf('centrerecherche')).toBeGreaterThan(built.indexOf('centresocles'));
+    expect(built.indexOf('armement')).toBeGreaterThanOrEqual(0);
+  });
+});

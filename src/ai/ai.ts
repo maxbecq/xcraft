@@ -166,6 +166,10 @@ export const HUNTERS: Record<string, Hunt> = {
   bourdon: { pack: 1, max: 1, prey: 'workers' },
   legionnaire: { pack: 6, max: 7, prey: 'expansions' },
   phalangiste: { pack: 3, max: 3, prey: 'expansions' },
+  // Z: socles with the Jet sonique in groups of three at the enemy bases (with the army, nearly useless, even harmful);
+  // the Espion, once a Méga-espion, its Impulsion among the workers.
+  'kit:jetsonique': { pack: 3, max: Infinity, prey: 'bases' },
+  zespion: { pack: 1, max: 1, prey: 'workers' },
 };
 /** Enemy soldiers against which the Belluaires join the army (équilibreur 05/12): Créatures, Nains, Légionnaires. */
 const MASS_BIO = ['creature', 'nain', 'legionnaire'];
@@ -946,10 +950,12 @@ export class AI {
     if (floatBarracks) casernesWanted = Math.min(8, casernes.length + 1);
     if (!f.gods && count(f.barracks) < casernesWanted) wants.push(f.barracks);
     // Mid-game: a Forge, detection against an enemy that has invisible units, a defence or two.
-    if (f.forge && count(f.forge) === 0 && producers >= 2 && count(f.extractor) > 0 && !w.lacks(this.player, f.forge)) wants.push(f.forge);
+    // Z: the Centre de recherche after the Centre de socles and the Centre d'armement, not first (équilibreur 05/12).
+    const forgeAfter = f !== FACTIONS.z || (count('centresocles') > 0 && count('armement') > 0);
+    if (f.forge && count(f.forge) === 0 && producers >= 2 && count(f.extractor) > 0 && forgeAfter && !w.lacks(this.player, f.forge)) wants.push(f.forge);
     // Équilibreur 05/12: a second Forge for the hard AI, its armour and damage research twice as fast; from minute 10,
     // with minerals to spare.
-    else if (f.forge && this.hard && f === FACTIONS.humains && count(f.forge) === 1 && minute >= 10 && ctx.minerals > 400 && !building(f.forge)) wants.push(f.forge);
+    else if (f.forge && this.hard && (f === FACTIONS.humains || f === FACTIONS.z) && count(f.forge) === 1 && minute >= 10 && ctx.minerals > 400 && !building(f.forge)) wants.push(f.forge);
     // One tower late anyway: level 3 upgrades need it.
     // Flying enemies: a few more of the defence that shoots them down (Tour alchimistique, Orbe plasma).
     const detectors = f.detector && f.detector !== f.defense ? Math.max((enemyCloaks && minute > 6 ? 1 : 0) + (minute > 11 ? 1 : 0), antiAir) : 0;
@@ -2336,6 +2342,12 @@ export class AI {
     const { w, home } = ctx;
     const target = this.enemyTarget(home);
     const waveUnits = [...this.wave].map((id) => w.entities.get(id)!);
+    // Z Accumulateurs (they do not fight back) with no armed member of the wave within 8 tiles: home (équilibreur 05/12).
+    const alone = waveUnits.filter((u) => (u.kit === 'accumulateur' || u.kits.includes('accumulateur')) && !waveUnits.some((o) => o !== u && !!w.fightsWith(o) && dist(o.x, o.y, u.x, u.y) < 8 * FP));
+    if (alone.length) {
+      for (const u of alone) this.wave.delete(u.id);
+      ctx.out.push({ player: this.player, kind: 'move', ids: alone.map((u) => u.id), x: ctx.rally.x, y: ctx.rally.y });
+    }
     // Ranged units kite: a melee enemy at their throat while their weapon reloads, they step back.
     const kiters = new Set<number>();
     for (const u of waveUnits) {
@@ -2566,7 +2578,8 @@ export class AI {
     if (key === 'bourdon' && mine.filter((o) => o.type === 'bourdon').length < 2) return undefined;
     // The Z Espion once a Méga-espion (invisible for good): its Impulsion among the workers.
     if (key === 'zespion' && !w.level(this.player, 'megaespion')) return undefined;
-    if ((h.prey === 'bases' || h.prey === 'expansions') && !this.openBase(h.prey === 'expansions').length) return undefined;
+    // Those at the expansions hunt only while one is left unguarded; the Jet sonique socles wait at home for one.
+    if (h.prey === 'expansions' && !this.openBase(true).length) return undefined;
     // The first `max` of its kind by id, out of the waves.
     if (h.max < Infinity) {
       const same = mine.filter((o) => (HUNTERS[o.type] ? o.type : o.kit ? `kit:${o.kit}` : '') === key && !this.wave.has(o.id) && !o.inside).sort((a, b) => a.id - b.id);
@@ -3083,7 +3096,9 @@ export class AI {
     const acc = WEAPONS.accumulateur;
     const accCost = withKit(def, 'accumulateur');
     if (def.weapons.includes('accumulateur') && this.world.level(this.player, acc.research!) && accCost.energy <= energy && accCost.minerals <= minerals && !ordered && ![...this.world.entities.values()].some((e) => e.owner === this.player && (e.kit === 'accumulateur' || e.kits.includes('accumulateur')))) return 'accumulateur';
-    const kits = Object.entries(KITS).filter(([k]) => this.kitAllowed(def, k));
+    // Two Accumulateurs at most (équilibreur 05/12: the AI made many, left without help on the battlefield).
+    const accs = [...this.world.entities.values()].filter((e) => e.owner === this.player && (e.kit === 'accumulateur' || e.kits.includes('accumulateur'))).length;
+    const kits = Object.entries(KITS).filter(([k]) => this.kitAllowed(def, k) && !(k === 'accumulateur' && accs >= 2));
     // Energy piling up: the weapons that spend it weigh three times as much.
     // And by how it fits the enemy's army as seen (strategy's doctrine): the Z socles all share their weapons, so the
     // table of counters, which weighs unit types, never bent the Z army at all; it weighs their weapons instead.
