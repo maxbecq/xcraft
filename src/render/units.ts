@@ -547,6 +547,9 @@ function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
 
 /** Scratch vectors for a drilling Serf's hands and tool (holdBit). */
 const [HAND_R, HAND_L, HAND_S, HAND_P] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+/** How much of its attack clip's nod the Sphinx keeps as it spits (the user 07/12: « atténuer le hochement »). */
+const SPIT_NOD = 0.35;
+const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
 /** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
 const SITE_SIZES = new Map<string, Vector3>();
@@ -721,13 +724,13 @@ export class EntityRenderer {
   /** Height of the top of a view's model in the world (its full height, measured once, above where it stands);
    * undefined while it has no view yet. The overlay hangs a building's health bar just above it. */
   /** Where a Z Plate-forme's welding torch ends (world), for its sparks; none if its model has no cut-out arm. */
-  /** Which way a unit's mouth faces (world, unit length), along its head: the Sphinx's. None without a mouth bone. */
   /** Where a unit's foe in reach stands as drawn now (world, half a tile up), none with no foe in reach: the Sphinx's breath follows it. */
   foeAt(id: number): Vector3 | undefined {
     const v = this.views.get(id);
     return v?.aimAt !== undefined ? v.aimTo?.clone() : undefined;
   }
 
+  /** Which way a unit's mouth faces (world, unit length), along its head: the Sphinx's. None without a mouth bone. */
   mouthDir(id: number): Vector3 | undefined {
     const v = this.views.get(id);
     const mouth = v?.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
@@ -797,6 +800,28 @@ export class EntityRenderer {
     if (v.playing === v.clips!.get(CLIP.rest)) return play(v, CLIP.rest, 1);
     if (v.playing !== sit) return play(v, CLIP.sit, 1);
     if (sit.time >= sit.getClip().duration - 0.02) play(v, CLIP.rest, 1);
+  }
+
+  /**
+   * The Sphinx spitting (the user 07/12: « la gueule bien droite dans l'axe de son corps », « atténuer le hochement »):
+   * its spine, neck and head keep only SPIT_NOD of the attack clip's nod, and its head, modelled turned a little aside
+   * (tools/meshy/lion.py), is turned about the up axis until its mouth lies straight ahead of its neck along its heading.
+   */
+  private spitStraight(v: View): void {
+    const clip = v.clips!.get(CLIP.attack)!.getClip();
+    // The clip's first frame is its rest (lion.py attack: nothing turned at 0): each bone eased back toward it.
+    const rest = (clip.userData.rest ??= Object.fromEntries(clip.tracks.filter((k) => /^(spine|neck|head)\.quaternion$/.test(k.name)).map((k) => [k.name.split('.')[0], new Quaternion().fromArray(k.values, 0)]))) as Record<string, Quaternion>;
+    for (const [name, q] of Object.entries(rest)) v.model.getObjectByName(name)?.quaternion.slerp(q, 1 - SPIT_NOD);
+    const mouth = v.model.getObjectByName('mouth');
+    const head = mouth?.parent;
+    if (!mouth || !head?.parent) return;
+    v.root.updateWorldMatrix(true, true);
+    const at = head.getWorldPosition(HAND_P);
+    const to = mouth.getWorldPosition(HAND_Q).sub(at);
+    const turn = Math.atan2(Math.sin(v.model.rotation.y - Math.atan2(to.x, to.z)), Math.cos(v.model.rotation.y - Math.atan2(to.x, to.z)));
+    // A turn about the world's up, at the head's own pivot, said in its parent's frame.
+    const up = head.parent.getWorldQuaternion(SPIT_Q).invert();
+    head.quaternion.premultiply(SPIT_R.setFromAxisAngle(HAND_Q.set(0, 1, 0).applyQuaternion(up), turn));
   }
 
   private keepHeadOut(v: View): void {
@@ -2489,6 +2514,7 @@ export class EntityRenderer {
       v.model.position.y = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : 0;
       v.model.children[0].rotation.x = 0;
       this.pose(v, dt);
+      if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       return;
     }
