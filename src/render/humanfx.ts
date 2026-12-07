@@ -97,63 +97,77 @@ function chartLayer(kind: 'ring' | 'sky'): CanvasTexture {
   g.fillStyle = '#000';
   g.fillRect(0, 0, S, S);
   g.translate(S / 2, S / 2);
-  const R = S / 2 - 8;
+  const R = S / 2 - 24;
   g.strokeStyle = g.fillStyle = '#fff';
   g.shadowColor = '#fff';
-  g.shadowBlur = 6;
   g.lineCap = 'round';
-  const circle = (r: number, w: number, dash: number[] = [], x = 0, y = 0) => (g.setLineDash(dash), g.beginPath(), g.arc(x, y, r, 0, 6.2832), (g.lineWidth = w), g.stroke());
-  if (kind === 'ring') {
-    circle(R * 0.97, 2.5);
-    circle(R * 0.9, 1.5, [10, 9]);
-    for (let d = 0; d < 360; d += 2) {
-      const a = (d * Math.PI) / 180;
-      const l = d % 30 === 0 ? 0.07 : d % 10 === 0 ? 0.045 : 0.022;
-      g.lineWidth = d % 10 === 0 ? 2 : 1.2;
-      g.setLineDash([]);
-      g.beginPath(), g.moveTo(Math.cos(a) * R * 0.965, Math.sin(a) * R * 0.965), g.lineTo(Math.cos(a) * R * (0.965 - l), Math.sin(a) * R * (0.965 - l)), g.stroke();
-    }
-    // the tropics, and the twelve houses of the sky between the limb and them
-    circle(R * 0.62, 1.3, [4, 7]);
-    circle(R * 0.34, 1.3, [4, 7]);
-    for (let i = 0; i < 12; i++) {
-      const a = (i * Math.PI) / 6;
-      g.setLineDash([2, 6]);
-      g.lineWidth = 1.1;
-      g.beginPath(), g.moveTo(Math.cos(a) * R * 0.34, Math.sin(a) * R * 0.34), g.lineTo(Math.cos(a) * R * 0.88, Math.sin(a) * R * 0.88), g.stroke();
-    }
-  } else {
-    // the ecliptic, off the middle as on the old charts
-    circle(R * 0.55, 1.8, [], R * 0.12, -R * 0.06);
-    let seed = 11;
+  // (the user 07/12, again: « filaments halo »): every line drawn twice, a wide soft halo, then its fine bright core;
+  // nothing dotted or dashed, the stars little crosses of light, not dots
+  let k = 1;
+  const line = (w: number, path: () => void) => (g.beginPath(), path(), (g.lineWidth = w * k), g.stroke());
+  const circle = (r: number, w: number, x = 0, y = 0) => line(w, () => g.arc(x, y, r, 0, 6.2832));
+  const ray = (a: number, r0: number, r1: number, w: number) => line(w, () => (g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0), g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1)));
+  const star = (x: number, y: number, s: number) => {
+    line(1.1, () => (g.moveTo(x - s, y), g.lineTo(x + s, y), g.moveTo(x, y - s), g.lineTo(x, y + s)));
+    line(0.8, () => (g.moveTo(x - s * 0.45, y - s * 0.45), g.lineTo(x + s * 0.45, y + s * 0.45), g.moveTo(x - s * 0.45, y + s * 0.45), g.lineTo(x + s * 0.45, y - s * 0.45)));
+  };
+  const draw = () => {
+    let seed = kind === 'ring' ? 5 : 11;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    // constellations: a few stars each, joined by thin lines, scattered over the sky
-    for (let k = 0; k < 9; k++) {
-      const a0 = rnd() * 6.2832;
-      const d0 = R * (0.18 + rnd() * 0.6);
-      const stars: [number, number][] = [];
-      let [x, y] = [Math.cos(a0) * d0, Math.sin(a0) * d0];
-      for (let n = 0; n < 4 + Math.floor(rnd() * 3); n++) {
-        stars.push([x, y]);
-        const a = rnd() * 6.2832;
-        x += Math.cos(a) * R * (0.06 + rnd() * 0.07);
-        y += Math.sin(a) * R * (0.06 + rnd() * 0.07);
-        if (Math.hypot(x, y) > R * 0.85) [x, y] = [x * 0.8, y * 0.8];
+    if (kind === 'ring') {
+      // the graduated limb: two circles, a degree scale between them
+      circle(R * 0.98, 2.4);
+      circle(R * 0.9, 1.4);
+      for (let d = 0; d < 360; d += 5) ray((d * Math.PI) / 180, R * 0.9, R * (d % 30 === 0 ? 0.98 : d % 10 === 0 ? 0.945 : 0.925), d % 30 === 0 ? 1.8 : 1);
+      // the zodiac band, twelve signs, and the tropics inside it
+      circle(R * 0.8, 1.2);
+      for (let i = 0; i < 12; i++) ray((i * Math.PI) / 6, R * 0.8, R * 0.9, 1.2);
+      circle(R * 0.6, 1.1);
+      circle(R * 0.36, 1.1);
+      // the wind rose of the old charts: 8 long rays and 8 short, thin, from the middle to the band
+      for (let i = 0; i < 16; i++) ray((i * Math.PI) / 8 + Math.PI / 16, R * 0.08, R * (i % 2 ? 0.6 : 0.8), i % 2 ? 0.8 : 1.1);
+      circle(R * 0.08, 1.2);
+    } else {
+      // the ecliptic, off the middle as on the old charts, and a meridian arc through the pole
+      circle(R * 0.55, 1.6, R * 0.12, -R * 0.06);
+      line(1, () => g.arc(-R * 0.9, 0, R * 1.05, -0.7, 0.7));
+      // constellations: a few stars each, joined by thin lines
+      for (let n = 0; n < 9; n++) {
+        const a0 = rnd() * 6.2832;
+        const d0 = R * (0.18 + rnd() * 0.55);
+        const stars: [number, number][] = [];
+        let [x, y] = [Math.cos(a0) * d0, Math.sin(a0) * d0];
+        for (let i = 0; i < 4 + Math.floor(rnd() * 3); i++) {
+          stars.push([x, y]);
+          const a = rnd() * 6.2832;
+          x += Math.cos(a) * R * (0.06 + rnd() * 0.07);
+          y += Math.sin(a) * R * (0.06 + rnd() * 0.07);
+          if (Math.hypot(x, y) > R * 0.78) [x, y] = [x * 0.8, y * 0.8];
+        }
+        line(1, () => stars.forEach(([sx, sy], i) => (i ? g.lineTo(sx, sy) : g.moveTo(sx, sy))));
+        for (const [sx, sy] of stars) star(sx, sy, 6 + rnd() * 5);
       }
-      g.setLineDash([]);
-      g.lineWidth = 1.2;
-      g.beginPath();
-      stars.forEach(([sx, sy], i) => (i ? g.lineTo(sx, sy) : g.moveTo(sx, sy)));
-      g.stroke();
-      for (const [sx, sy] of stars) g.beginPath(), g.arc(sx, sy, 2.5 + rnd() * 3, 0, 6.2832), g.fill();
+      for (let i = 0; i < 26; i++) {
+        const a = rnd() * 6.2832;
+        const d = Math.sqrt(rnd()) * R * 0.8;
+        star(Math.cos(a) * d, Math.sin(a) * d, 3 + rnd() * 3);
+      }
     }
-    // loose stars, small points
-    for (let i = 0; i < 70; i++) {
-      const a = rnd() * 6.2832;
-      const d = Math.sqrt(rnd()) * R * 0.86;
-      g.beginPath(), g.arc(Math.cos(a) * d, Math.sin(a) * d, 0.8 + rnd() * 1.6, 0, 6.2832), g.fill();
-    }
-  }
+  };
+  // (the user 07/12: « Plus de halo sans être éblouissant »): a wide faint glow first, then the halo, then the core,
+  // which stays fine; the material's opacity keeps the whole from going white
+  g.globalAlpha = 0.12;
+  g.shadowBlur = 60;
+  k = 8;
+  draw();
+  g.globalAlpha = 0.34;
+  g.shadowBlur = 32;
+  k = 4;
+  draw();
+  g.globalAlpha = 1;
+  g.shadowBlur = 5;
+  k = 1;
+  draw();
   const t = new CanvasTexture(c);
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 4;
@@ -205,8 +219,8 @@ export class Charts {
     const fade = Math.min(open, Math.max(0, Math.min(1, left / 0.8)));
     // a slow breath in their light
     const breath = 0.85 + 0.15 * Math.sin(c.age * 2.4);
-    c.mats[0].opacity = 0.75 * fade * breath;
-    c.mats[1].opacity = 0.9 * fade;
+    c.mats[0].opacity = 0.68 * fade * breath;
+    c.mats[1].opacity = 0.8 * fade;
   }
 
   /** Turns the charts and takes away those not put this frame. */

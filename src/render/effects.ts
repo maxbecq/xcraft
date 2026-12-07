@@ -14,7 +14,7 @@ import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
-import { Drops, Nets } from './humanfx';
+import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { BALISE, Badges, Fronts, Lcd, Pulses, Radars, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
@@ -356,6 +356,7 @@ export class Effects {
   private readonly locks: Locks;
   /** The player this screen is (main.ts): marks only its owner sees. */
   player = 0;
+  private readonly charts: Charts;
   private readonly pulses: Pulses;
   private readonly stasis: Stasis;
   private readonly fronts: Fronts;
@@ -549,6 +550,7 @@ export class Effects {
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
     this.nets = new Nets(scene);
+    this.charts = new Charts(scene);
     this.drops = new Drops(scene);
     this.holos = new Holos(scene);
     this.burrowMarks = new Burrows(fx, (x, z) => heightAt(this.map, x, z));
@@ -1080,6 +1082,18 @@ export class Effects {
               this.grains(p, 0x8a7a62, 8, 2.4 * force, 0.8, 0.06, 0.5, 0.9);
             },
           });
+        return true;
+      }
+      case 'observation': {
+        // Observation céleste: a signal rocket leaves the Forge and climbs out of sight on its trail of smoke (the
+        // light on the zone while it lasts: Effects.lasting).
+        const forge = this.casterOf(world, 'forge', c.x, c.y, 400);
+        if (!forge) return true;
+        const from = this.at(forge.x, forge.y, 1.6);
+        const v = 11;
+        this.chips.spawn(from, new Vector3(0, v, 0), 1.4, 0.2, 0x8a3a2a, 0, 0.85, from.y - 1, 0);
+        for (let k = 0; k < 24; k++) this.later.push({ t: k * 0.05, fn: () => this.spawn(this.tex.smoke, 0xd8d0c0, from.clone().setY(from.y + v * k * 0.05).add(rnd(0.05)), new Vector3((Math.random() - 0.5) * 0.3, 0.2, (Math.random() - 0.5) * 0.3), 1.6 + Math.random() * 0.6, 0.25, 0.9, 0.6, 0, false) });
+        this.vapour(from.clone().setY(from.y - 0.3), 0xc8c0b0, 10, 1.2, 1, 0.7, 0.3, 0.5);
         return true;
       }
       case 'regenerant': {
@@ -1853,6 +1867,12 @@ export class Effects {
       // flying round the zone's edge.
       if (world.players[sc.owner]?.faction === 'dieux') {
         this.owls.put(sc, p, R);
+        continue;
+      }
+      // The Humans' Observation céleste: a sky chart in lines of light on the zone, in place of the column of
+      // light and its sparkles (the user 07/12: « Enlever la colonne de lueur »). render/humanfx.ts Charts.
+      if (world.players[sc.owner]?.faction === 'humains') {
+        this.charts.put(sc, p.clone().setY(p.y + 0.04), R, sc.left / TICK_RATE);
         continue;
       }
       // (no column for the Isdaris' Observatoire either: « Enlever la colonne de lumière du milieu », the user 07/12)
@@ -3701,6 +3721,7 @@ export class Effects {
     this.shafts.step(dt);
     this.chips.step(dt);
     this.nets.step(dt);
+    this.charts.step(dt);
     this.pulses.step(dt);
     this.stasis.step(dt);
     this.fronts.step(dt);
