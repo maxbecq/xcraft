@@ -1,120 +1,161 @@
-import { type Box3, CylinderGeometry, DoubleSide, Mesh, type Object3D, ShaderMaterial, Vector3 } from 'three';
+import { BackSide, type Box3, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
+import { isLite } from './textures';
 
 /**
  * The Déflecteur's field (the user, 07/12: « je voulais un cylindre, qui ne monte que jusqu'en haut du bâtiment, comme
- * fait de fumée de plasma qui tournoie autour du bâtiment avec halo. Rien sur le sol »; then, of a single smooth shell:
- * « je veux vraiment de la matière plasma qui tournoie, pas quelque chose uniquement en deux dimensions plaquées sur un
- * cylindre »). A volume of plasma smoke round the tower, from its foot to its top: sheets of smoke at several radii and
- * heights, each an arc twisted round the tower like a volute, turning at its own pace, so they pass before and behind one
- * another. Each is torn by a noise into dense clouds and holes, its edges ragged, its clouds of deep indigo crossed by
- * short strokes of cyan light, lit from one side, a soft cyan halo where the smoke thins. Nothing on the ground, nothing
- * above; the tower and its turning head show through. Built in `holder`'s space round `box` (the building, in that
- * space); returns its frame update.
+ * fait de fumée de plasma qui tournoie autour du bâtiment avec halo. Rien sur le sol »; then, of sheets of smoke: « que ça
+ * garde globalement la forme d'un cylindre, mais que ça soit plus épais et plus matiéré qu'un simple film 2D. Un vrai
+ * fluide/nuage plasma qui tourbillonne autour du bâtiment »). A cloud of plasma with depth: a closed cylinder only
+ * carries it, its shader marches each ray through a thick ring round the tower (from `R_IN` to `R_OUT` of the
+ * building's width, from its foot to its top) and gathers a 3D noise wound into a whirl: it turns round the tower, faster
+ * near it, twists with the height and rises slowly. Each step is lit from one side by a second, cheaper look towards the
+ * light, so the cloud has a lit flank and a dark one; deep indigo and violet, denser cyan filaments in its thick, a soft
+ * halo where it thins. The ring's edges are torn by the noise but the cylinder still reads. Its far half is drawn on the
+ * cylinder's back faces, so the tower hides it where it stands before it, its near half on the front faces; the head on top shows through the thin parts. Nothing on the
+ * ground. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
  */
+const R_IN = 0.5;
+const R_OUT = 0.86;
+
+/** Smooth value noise, one lattice cell every `CELL` texels, tiling every `SIDE`: read once a step where the shader's
+ * own would take eight hashes (ten Déflecteurs on a 1080p screen cost 31-45 ms a frame with those). Made once. */
+const SIDE = 64;
+const CELL = 8;
+let noiseTex: Data3DTexture | undefined;
+function noise3d(): Data3DTexture {
+  if (noiseTex) return noiseTex;
+  const L = SIDE / CELL;
+  let s = 0x2545f491;
+  const lattice = Float32Array.from({ length: L * L * L }, () => ((s = (s * 1103515245 + 12345) >>> 0) / 2 ** 32));
+  const at = (x: number, y: number, z: number) => lattice[(x % L) + (y % L) * L + (z % L) * L * L];
+  const fade = (f: number) => f * f * (3 - 2 * f);
+  const data = new Uint8Array(SIDE ** 3);
+  for (let z = 0; z < SIDE; z++)
+    for (let y = 0; y < SIDE; y++)
+      for (let x = 0; x < SIDE; x++) {
+        const ix = Math.floor(x / CELL), iy = Math.floor(y / CELL), iz = Math.floor(z / CELL);
+        const fx = fade((x % CELL) / CELL), fy = fade((y % CELL) / CELL), fz = fade((z % CELL) / CELL);
+        const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
+        const v = lerp(
+          lerp(lerp(at(ix, iy, iz), at(ix + 1, iy, iz), fx), lerp(at(ix, iy + 1, iz), at(ix + 1, iy + 1, iz), fx), fy),
+          lerp(lerp(at(ix, iy, iz + 1), at(ix + 1, iy, iz + 1), fx), lerp(at(ix, iy + 1, iz + 1), at(ix + 1, iy + 1, iz + 1), fx), fy),
+          fz,
+        );
+        data[x + y * SIDE + z * SIDE * SIDE] = Math.round(v * 255);
+      }
+  noiseTex = new Data3DTexture(data, SIDE, SIDE, SIDE);
+  noiseTex.format = RedFormat;
+  noiseTex.minFilter = noiseTex.magFilter = LinearFilter;
+  noiseTex.wrapS = noiseTex.wrapT = noiseTex.wrapR = RepeatWrapping;
+  noiseTex.unpackAlignment = 1;
+  noiseTex.needsUpdate = true;
+  return noiseTex;
+}
+
 const NOISE = `
-float dfH(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-float dfN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(dfH(i), dfH(i + vec3(1, 0, 0)), f.x), mix(dfH(i + vec3(0, 1, 0)), dfH(i + vec3(1, 1, 0)), f.x), f.y),
-             mix(mix(dfH(i + vec3(0, 0, 1)), dfH(i + vec3(1, 0, 1)), f.x), mix(dfH(i + vec3(0, 1, 1)), dfH(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
-float dfF(vec3 p) { return 0.5 * dfN(p) + 0.3 * dfN(p * 2.1 + 3.7) + 0.2 * dfN(p * 4.3 + 7.1); }`;
+uniform highp sampler3D uNoise;
+float dfN(vec3 p) { return texture(uNoise, p * ${(1 / (SIDE / CELL)).toFixed(4)}).r; }`;
 
-/** One sheet of smoke: `span` its arc's length over its height (for the noise's scale), `seed` its own pattern. */
-const sheetMat = (t: { value: number }, seed: number, span: number, flow: number) =>
+const fieldMat = (t: { value: number }, seed: number, steps: number, back: boolean) =>
   new ShaderMaterial({
-    uniforms: { uT: t },
+    uniforms: { uT: t, uNoise: { value: noise3d() } },
     transparent: true,
+    premultipliedAlpha: true,
     depthWrite: false,
-    side: DoubleSide,
-    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vView;
+    side: back ? BackSide : FrontSide,
+    vertexShader: `varying vec3 vPos; varying vec3 vCam;
 void main() {
-  vUv = uv;
-  vN = normalize(mat3(modelMatrix) * normal);
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vView = normalize(cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz);
-  gl_Position = projectionMatrix * mv;
+  vPos = position;
+  vCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
-    fragmentShader: `uniform float uT; varying vec2 vUv; varying vec3 vN; varying vec3 vView;
+    // Local space: the tower's axis is y, its foot at 0, its top at 1; one unit across is the building's width.
+    fragmentShader: `uniform float uT; varying vec3 vPos; varying vec3 vCam;
 ${NOISE}
+const float RI = ${R_IN.toFixed(2)}, RO = ${R_OUT.toFixed(2)};
+// the whirl: turned round the axis, faster near the tower, twisted with the height, rising slowly
+vec3 whirl(vec3 p) {
+  float r = length(p.xz);
+  float a = uT * (0.9 - 0.5 * r) + p.y * 2.2;
+  float c = cos(a), s = sin(a);
+  return vec3(c * p.x - s * p.z, p.y - uT * 0.06, s * p.x + c * p.z) * vec3(3.2, 2.4, 3.2) + ${seed.toFixed(2)};
+}
+float density(vec3 p, out float fil) {
+  vec3 q = whirl(p);
+  float n = 0.5 * dfN(q) + 0.3 * dfN(q * 2.1 + 3.7);
+  float r = length(p.xz) + (n - 0.4) * 0.14;
+  float ring = smoothstep(RI, RI + 0.08, r) * (1.0 - smoothstep(RO - 0.12, RO, r));
+  float height = smoothstep(0.0, 0.1, p.y) * (1.0 - smoothstep(0.8, 1.0, p.y + (n - 0.4) * 0.12));
+  n += 0.2 * dfN(q * 4.3 + 7.1);
+  // filaments: thin ridges of a finer noise, stretched along the whirl
+  float ridge = 1.0 - abs(2.0 * dfN(q * vec3(1.6, 5.0, 1.6) + 11.0) - 1.0);
+  fil = pow(ridge, 6.0);
+  return clamp((n - 0.43) * 4.5, 0.0, 1.0) * ring * height;
+}
+float coarse(vec3 p) { // the look towards the light: one octave
+  float r = length(p.xz);
+  return clamp((dfN(whirl(p)) - 0.35) * 2.5, 0.0, 1.0) * smoothstep(RI, RI + 0.08, r) * (1.0 - smoothstep(RO - 0.12, RO, r));
+}
 void main() {
-  // the smoke's own churning: its pattern drifts up and along the sheet, folding on itself
-  vec3 p = vec3(vUv.x * ${span.toFixed(2)} + vUv.y * 0.6, vUv.y * 1.6 - uT * ${(0.22 * flow).toFixed(3)}, ${seed.toFixed(2)} + uT * 0.07);
-  float warp = dfN(p * 1.3 + vec3(0.0, uT * 0.1, 3.0));
-  float d = dfF(p * 1.8 + warp * 1.4);
-  // ragged edges: the sheet thins out towards its ends and its top and foot, eaten by the noise
-  float ends = smoothstep(0.0, 0.42, vUv.x) * smoothstep(1.0, 0.58, vUv.x) * smoothstep(0.0, 0.25, vUv.y) * smoothstep(1.0, 0.65, vUv.y);
-  d *= 0.55 + 0.6 * ends;
-  d -= (1.0 - ends) * 0.35;
-  float dense = smoothstep(0.3, 0.7, d);
-  // short slanted strokes of cyan light in the thick of it
-  vec3 q = p * 1.2;
-  float hatch = smoothstep(0.45, 1.0, sin((q.x * 0.5 + q.y * 1.0) * 26.0 + d * 9.0))
-    * smoothstep(0.25, 0.4, fract((q.x - q.y * 0.6) * 4.0 + d * 3.0));
-  float streak = hatch * smoothstep(0.55, 0.8, d);
-  // lit as matter: brighter on the side facing the light, darker in the thick
-  vec3 n = faceDirection(vN, vView);
-  float lit = 0.55 + 0.55 * max(0.0, dot(n, normalize(vec3(0.5, 0.8, 0.3))));
-  vec3 col = mix(vec3(0.2, 0.1, 0.55), vec3(0.06, 0.03, 0.24), smoothstep(0.5, 0.9, d)) * lit;
-  col = mix(col, vec3(0.45, 0.85, 1.0), streak * 0.85);
-  // the halo: a soft cyan-white glow where the smoke thins at its edges
-  float halo = smoothstep(0.28, 0.36, d) * (1.0 - smoothstep(0.36, 0.46, d));
-  col += vec3(0.3, 0.6, 0.9) * halo * 0.45;
-  float alpha = dense * 0.78 + halo * 0.22 + streak * 0.15;
-  gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.85));
-}`.replace('faceDirection(vN, vView)', '(gl_FrontFacing ? vN : -vN)'),
+  // the ray from the eye, and where it crosses the cylinder (its wall, its top and foot)
+  vec3 o = vCam, d = normalize(vPos - vCam);
+  float a = dot(d.xz, d.xz), b = dot(o.xz, d.xz), c = dot(o.xz, o.xz) - RO * RO, disc = b * b - a * c;
+  if (disc <= 0.0 || a < 1e-6) discard;
+  float t0 = (-b - sqrt(disc)) / a, t1 = (-b + sqrt(disc)) / a;
+  if (abs(d.y) > 1e-5) { float y0 = -o.y / d.y, y1 = (1.0 - o.y) / d.y; t0 = max(t0, min(y0, y1)); t1 = min(t1, max(y0, y1)); }
+  // this mesh's half only: the near one (before the plane through the axis facing the eye) or the far one
+  float k = dot(d.xz, o.xz);
+  float tp = abs(k) > 1e-6 ? -dot(o.xz, o.xz) / k : 1e9;
+  if (${back ? '1.0' : '0.0'} > 0.5) t0 = max(t0, tp); else t1 = min(t1, tp);
+  if (t1 <= t0) discard;
+  const int N = ${steps};
+  float dt = (t1 - t0) / float(N);
+  float t = t0 + dt * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); // jittered start (gradient noise): no banding
+  vec3 L = normalize(vec3(0.5, 0.6, 0.35));
+  vec3 col = vec3(0.0);
+  float T = 1.0;
+  for (int i = 0; i < N; i++) {
+    vec3 p = o + d * t;
+    float fil;
+    float den = density(p, fil);
+    if (den > 0.01) {
+      float shade = exp(-coarse(p + L * 0.12) * 2.2);
+      float side = 0.6 + 0.4 * dot(normalize(p.xz + 1e-4), normalize(L.xz));
+      vec3 c0 = mix(vec3(0.06, 0.025, 0.2), vec3(0.38, 0.2, 0.78), shade * side);
+      c0 = mix(c0, vec3(0.45, 0.9, 1.0) * (0.7 + 0.5 * shade), fil * smoothstep(0.35, 0.8, den) * 0.9);
+      float st = 1.0 - exp(-den * dt * 20.0);
+      col += T * st * c0;
+      T *= 1.0 - st;
+      if (T < 0.03) break;
+    }
+    // the halo: a soft cyan glow where the cloud thins out
+    col += T * vec3(0.25, 0.55, 0.9) * smoothstep(0.0, 0.08, den) * (1.0 - smoothstep(0.08, 0.3, den)) * dt * 0.5;
+    t += dt;
+  }
+  gl_FragColor = vec4(col, 1.0 - T);
+}`,
   });
-
-/** The sheets: radius (of the field's), foot and top (of the tower's height), arc (turns), twist (turns over its
- * height), turning speed (rad/s, the sign its way). */
-const SHEETS: [number, number, number, number, number, number][] = [
-  [0.55, 0.0, 0.7, 0.42, 0.18, 0.55],
-  [0.62, 0.25, 1.0, 0.36, -0.15, 0.42],
-  [0.7, 0.05, 0.55, 0.3, 0.22, -0.38],
-  [0.78, 0.35, 0.95, 0.4, 0.2, 0.6],
-  [0.85, 0.0, 0.85, 0.33, -0.2, 0.48],
-  [0.9, 0.15, 0.6, 0.28, 0.25, -0.52],
-  [0.95, 0.5, 1.0, 0.3, 0.16, 0.36],
-  [1.0, 0.0, 0.45, 0.35, -0.18, 0.65],
-  [1.05, 0.3, 0.9, 0.26, 0.2, -0.44],
-  [0.6, 0.45, 0.95, 0.38, -0.22, -0.5],
-  [0.74, 0.0, 0.5, 0.45, 0.15, 0.4],
-  [0.88, 0.2, 0.75, 0.42, -0.24, 0.58],
-  [0.98, 0.05, 0.7, 0.4, 0.2, -0.36],
-  [1.08, 0.4, 1.0, 0.32, -0.16, 0.5],
-];
 
 export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: number) => void {
   const size = box.getSize(new Vector3());
-  const H = size.y;
-  const R = 0.62 * Math.max(size.x, size.z);
-  const cx = (box.min.x + box.max.x) / 2;
-  const cz = (box.min.z + box.max.z) / 2;
+  const W = Math.max(size.x, size.z);
   const t = { value: 0 };
-  const s0 = ((seed * 0.618) % 1) * 40;
-  const sheets = SHEETS.map(([rr, foot, top, arc, twist, speed], i) => {
-    const r = R * rr;
-    const h = H * (top - foot);
-    const g = new CylinderGeometry(r, r, h, 40, 12, true, 0, arc * Math.PI * 2);
-    // twisted round the tower as it rises, a volute rather than a band
-    const pos = g.attributes.position;
-    for (let k = 0; k < pos.count; k++) {
-      const y = pos.getY(k);
-      const a = (y / h + 0.5) * twist * Math.PI * 2;
-      const x = pos.getX(k);
-      const z = pos.getZ(k);
-      pos.setXYZ(k, x * Math.cos(a) - z * Math.sin(a), y + h / 2 + H * foot, x * Math.sin(a) + z * Math.cos(a));
-    }
-    g.computeVertexNormals();
-    const m = new Mesh(g, sheetMat(t, s0 + i * 7.3, (arc * Math.PI * 2 * r) / Math.max(h, 0.01) * 1.6, 0.8 + 0.4 * ((i * 0.37) % 1)));
+  // A closed cylinder a little wider than the ring, its foot at 0 and its top at 1, scaled to the building.
+  const g = new CylinderGeometry(R_OUT * 1.01, R_OUT * 1.01, 1, 32, 1, false);
+  g.translate(0, 0.5, 0);
+  // Two halves of the cloud: the far one on the cylinder's back faces, which the tower hides where it stands before
+  // them; then the near one on its front faces, before the tower.
+  const steps = isLite() ? 8 : 16;
+  for (const back of [true, false]) {
+    const m = new Mesh(g, fieldMat(t, ((seed * 0.618) % 1) * 40, steps, back));
     m.userData.noPick = true;
     m.userData.noShadow = true;
-    m.renderOrder = 5 + i;
-    m.position.set(cx, box.min.y, cz);
-    m.rotation.y = i * 2.4;
+    m.renderOrder = back ? 5 : 6;
+    m.position.set((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
+    m.scale.set(W, size.y, W);
     holder.add(m);
-    return { m, speed, phase: i * 2.4 };
-  });
+  }
   return (time: number) => {
     t.value = time;
-    for (const s of sheets) s.m.rotation.y = s.phase + time * s.speed;
   };
 }
