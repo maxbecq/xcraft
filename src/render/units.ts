@@ -810,6 +810,16 @@ export class EntityRenderer {
    * its clip's pose, about its bones' own axes as saurian.py turns them: x raises the neck (-) and opens the jaw (+).
    */
   private feast(v: View, e: Entity, world: World, dt: number): void {
+    // (the user 07/12: « sa mâchoire inférieure pend toujours après le festin »: the mixer writes a bone again only when
+    // its track's value changes, and the idle clip holds the jaw still, so the last turn laid over it stayed. Each bone
+    // turned is put back as the clip left it, unless the mixer has written it since.)
+    for (const name of ['neck', 'head', 'jaw']) {
+      const b = v.model.getObjectByName(name);
+      const was = b?.userData.feast as { base: Quaternion; left: Quaternion } | undefined;
+      if (!b || !was) continue;
+      if (b.quaternion.equals(was.left)) b.quaternion.copy(was.base);
+      delete b.userData.feast;
+    }
     if ((v.feast ?? 9) > 0.3 && world.casts.some((c) => c.kind === 'festin' && Math.hypot(c.x - e.x, c.y - e.y) <= e.radius + 2.5 * FP)) v.feast = 0;
     if (v.feast === undefined) return;
     const a = (v.feast += dt);
@@ -821,7 +831,10 @@ export class EntityRenderer {
     const open = ss(a, 0, 0.3) * (1 - ss(a, 0.5, 0.55)) + shake * 0.5 * Math.max(0, Math.sin(a * 12)); // wide, snapped shut, chewing
     const turn = (name: string, x: number, z = 0) => {
       const b = v.model.getObjectByName(name);
-      if (b) b.quaternion.multiply(FEAST_Q.setFromEuler(FEAST_E.set(x, 0, z)));
+      if (!b) return;
+      const base = b.quaternion.clone();
+      b.quaternion.multiply(FEAST_Q.setFromEuler(FEAST_E.set(x, 0, z)));
+      b.userData.feast = { base, left: b.quaternion.clone() };
     };
     turn('neck', -0.4 * back + 0.45 * lunge, 0.3 * shake * Math.sin(a * 26));
     turn('head', -0.3 * back + 0.25 * lunge, 0.15 * shake * Math.sin(a * 26 + 0.8));
