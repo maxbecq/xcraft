@@ -277,9 +277,12 @@ export class AI {
   private openBases: { tick: number; list: Entity[] } = { tick: -1, list: [] };
   /** Transports carrying a hunters' pack (drop): its kind, its riders, since when, under way. */
   /** Humains: the Caserne volante the AI flies (flyBarracks), its place at home, out or not. */
-  private flyer: { id: number; home: [number, number]; out?: [number, number] } | undefined;
+  private flyer: { id: number; home: [number, number]; out?: [number, number]; leaving?: boolean } | undefined;
   /** Dieux: Drakes géants taking riders on board (giants), since when. */
   private boarding = new Map<number, number>();
+  /** Chars Pégase: flying home (hunt), and landings tried by the prey. */
+  private homing = new Set<number>();
+  private landTries = new Map<number, number>();
   private drops = new Map<number, { key: string; ids: number[]; since: number; launched: boolean }>();
   /** Enemy fighters and armed buildings we have seen: hp and shields, damage per second, as last seen. */
   private foes = new Map<number, [number, number]>();
@@ -527,10 +530,11 @@ export class AI {
     this.place(ctx);
     this.research(ctx);
     this.morph(ctx);
+    // Before the units: a Caserne volante about to take off trains none (flyBarracks.leaving).
+    this.flyBarracks(ctx);
     this.soldiers(ctx);
     this.machines(ctx);
     this.barge(ctx);
-    this.flyBarracks(ctx);
     this.godsJoin(ctx);
     this.summon(ctx);
     this.watch(ctx);
@@ -681,6 +685,12 @@ export class AI {
         this.tourAt = w.tick + ticks(30);
       }
     }
+    // The Z Espion turned Méga-espion: a hunter now (hunt), its tour over.
+    if (u && u.type === 'zespion' && w.level(this.player, 'megaespion')) {
+      this.scoutId = 0;
+      this.tourAt = w.tick + ticks(SCOUT_EVERY * 60);
+      return;
+    }
     if (!u) return;
     // Out of the workers and the army while it tours.
     const id = u.id;
@@ -739,7 +749,7 @@ export class AI {
     const army = mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !(e.def as UnitDef).trains && !e.inside && e.type !== 'orbemob' && e.type !== 'casernevol' && !CARRIERS.includes(e.type) && !hunts.has(e.id));
     const buildings = mine.filter((e) => e.def.kind === 'building');
     // A building turned into another (Récepteur armé…) still counts as what it was.
-    const count = (type: string) => buildings.filter((b) => b.type === type || (DEFS[type] as BuildingDef | undefined)?.morphs?.includes(b.type)).length + (type === 'orbe' ? mine.filter((e) => e.type === 'orbemob').length : 0) + builders.reduce((n, s) => n + [s.order, ...s.next].filter((o) => o?.kind === 'build' && o.type === type).length, 0);
+    const count = (type: string) => buildings.filter((b) => b.type === type || (DEFS[type] as BuildingDef | undefined)?.morphs?.includes(b.type)).length + (type === 'orbe' ? mine.filter((e) => e.type === 'orbemob').length : 0) + (type === 'caserne' || type === 'casernevolante' ? mine.filter((e) => e.type === 'casernevol').length : 0) + builders.reduce((n, s) => n + [s.order, ...s.next].filter((o) => o?.kind === 'build' && o.type === type).length, 0);
     const p = w.players[this.player];
     // Resources promised to serfs walking to a construction site are already spent.
     let minerals = p.minerals;
@@ -1522,7 +1532,8 @@ export class AI {
     // anyway (the analyser's most frequent fault, « Production arrêtée »: Humans' Casernes idle a minute and more with
     // 500 to 1 700 in the bank, 2.1 times a game; 1.4 for the Isdaris). Not the Z, whose tech waits on those minerals
     // (50 wins in 96 with it, 53 without).
-    const barracks = buildings.filter((b) => !f.gods && kin(b, f.barracks) && b.buildLeft === 0);
+    // Not the Caserne volante about to take off (flyBarracks): a unit queued there kept it on the ground.
+    const barracks = buildings.filter((b) => !f.gods && kin(b, f.barracks) && b.buildLeft === 0 && !(this.flyer?.leaving && b.id === this.flyer.id));
     if (barracks.length && barracks.every((b) => b.queue.length === 0)) this.stalledSince ??= w.tick;
     else this.stalledSince = undefined;
     const held = !this.easy && f !== FACTIONS.z && this.stalledSince !== undefined && w.tick - this.stalledSince >= ticks(20) ? 0 : ctx.keep + gatewaysKeep + zKeep + advancedKeep;
@@ -1643,12 +1654,16 @@ export class AI {
     if (b.type === 'casernevolante') {
       const atHome = b.tx === fl.home[0] && b.ty === fl.home[1];
       // Landed: up when it should be elsewhere (forward, or home again), its queue emptied first.
-      if (atHome === !!fl.out) {
+      fl.leaving = atHome === !!fl.out;
+      if (fl.leaving) {
         if (b.queue.length) ctx.out.push({ player: this.player, kind: 'cancel', ids: [b.id] });
         else if (b.abilityCd === 0) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'envol' });
-      } else if (!atHome && b.rally && dist(b.rally.x, b.rally.y, b.x, b.y) > 3 * FP) {
-        // Out: its units wait by it for the next wave.
-        ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: b.x, y: b.y + (size + 1) * FP });
+      } else if (!atHome && target) {
+        // Out: its units wait by it, on its side toward the target, for the next wave.
+        const d = Math.max(dist(b.x, b.y, target.x, target.y), 1);
+        const k = ((size / 2 + 2) * FP) / d;
+        const [rx, ry] = [b.x + Math.trunc((target.x - b.x) * k), b.y + Math.trunc((target.y - b.y) * k)];
+        if (!b.rally || dist(b.rally.x, b.rally.y, rx, ry) > FP) ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: rx, y: ry });
       } else if (atHome && b.rally && dist(b.rally.x, b.rally.y, rally.x, rally.y) > 3 * FP) ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: rally.x, y: rally.y });
       return;
     }
@@ -1691,16 +1706,17 @@ export class AI {
     const { w, mine, home, rally } = ctx;
     const target = this.wave.size ? this.enemyTarget(home) : undefined;
     for (const g of mine) {
-      if (g.type !== 'drakegeant' || g.hp <= 0 || !this.wave.has(g.id)) continue;
+      if (g.type !== 'drakegeant' || g.hp <= 0) continue;
       const aboard = mine.filter((u) => u.inside === g.id);
       const foes = this.visibleFoes().some((e) => dist(e.x, e.y, g.x, g.y) < 7 * FP);
+      // Out of the wave (called home, fleeing) with riders: they get out, to defend or fall back on foot.
       if (aboard.length) {
-        this.boarding.delete(g.id);
-        if (!target || foes || g.hp * 2 < g.maxHp || dist(g.x, g.y, target.x, target.y) <= 8 * FP) ctx.out.push({ player: this.player, kind: 'unload', ids: [g.id] });
+        if (!this.wave.has(g.id) || !target || foes || g.hp * 2 < g.maxHp || dist(g.x, g.y, target.x, target.y) <= 8 * FP) ctx.out.push({ player: this.player, kind: 'unload', ids: [g.id] });
         continue;
       }
+      if (!this.wave.has(g.id)) continue;
       const since = this.boarding.get(g.id);
-      if (!target || foes || dist(g.x, g.y, rally.x, rally.y) > 6 * FP || dist(g.x, g.y, target.x, target.y) <= DROP_FROM * FP || (since !== undefined && w.tick - since >= ticks(10))) continue;
+      if (!target || foes || g.hp * 2 < g.maxHp || dist(g.x, g.y, rally.x, rally.y) > 6 * FP || dist(g.x, g.y, target.x, target.y) <= DROP_FROM * FP || (since !== undefined && w.tick - since >= ticks(10))) continue;
       let room = w.room(g);
       const riders: Entity[] = [];
       const by = [...this.wave].map((id) => w.entities.get(id)).filter((u): u is Entity => !!u && u !== g && !u.inside && !flies(u) && !(u.def as UnitDef).levels && dist(u.x, u.y, g.x, g.y) < 6 * FP);
@@ -1715,7 +1731,7 @@ export class AI {
       const ids = riders.filter((u) => !(u.order?.kind === 'enter' && u.order.target === g.id)).map((u) => u.id);
       if (ids.length) ctx.out.push({ player: this.player, kind: 'smart', ids, x: g.x, y: g.y, target: g.id });
       // It waits for them where it is.
-      ctx.out.push({ player: this.player, kind: 'move', ids: [g.id], x: g.x, y: g.y });
+      if (!(g.order?.kind === 'move' && dist(g.order.x, g.order.y, g.x, g.y) < FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [g.id], x: g.x, y: g.y });
     }
     for (const id of this.boarding.keys()) if (!this.wave.has(id)) this.boarding.delete(id);
   }
@@ -2839,7 +2855,8 @@ export class AI {
 
   /** A transport (CARRIERS) of ours with nothing on board and no pack to carry. */
   private idleCarrier(u: Entity): boolean {
-    return CARRIERS.includes(u.type) && u.owner === this.player && u.hp > 0 && !this.drops.has(u.id) && this.world.load(u) === 0;
+    // Not one wave units walk to (Barge).
+    return CARRIERS.includes(u.type) && u.owner === this.player && u.hp > 0 && !this.drops.has(u.id) && this.world.load(u) === 0 && ![...this.wave].some((id) => { const r = this.world.entities.get(id); return r?.order?.kind === 'enter' && r.order.target === u.id; });
   }
 
   /**
@@ -2861,6 +2878,8 @@ export class AI {
         if (!aboard.length) {
           for (const i of d.ids) this.hunting.delete(i);
           this.drops.delete(id);
+          // Not on board again at once: half a minute on foot first.
+          this.rest.set(d.key, w.tick + ticks(30));
           continue;
         }
         d.launched = true;
@@ -2892,9 +2911,16 @@ export class AI {
   private hunt(ctx: Turn): void {
     const { w, hunters, rally, home } = ctx;
     for (const id of this.hunting) if (!w.entities.get(id)) this.hunting.delete(id);
+    // Chars Pégase flying home land once by the rally point (tactics leaves them in the air till then).
+    for (const id of this.homing) {
+      const u = w.entities.get(id);
+      if (!u || dist(u.x, u.y, rally.x, rally.y) <= 6 * FP || this.hunting.has(id)) this.homing.delete(id);
+    }
+    for (const id of this.landTries.keys()) if (!this.hunting.has(id)) this.landTries.delete(id);
     const home1 = (us: Entity[]) => {
       // Chars Pégase landed fly home (they gather at the rally point once in the air).
       const up = us.filter((u) => u.type === 'pegase' && !u.airborne && w.ready(u, 'decollage'));
+      for (const u of us) if (u.type === 'pegase') this.homing.add(u.id);
       if (up.length) ctx.out.push({ player: this.player, kind: 'ability', ids: up.map((u) => u.id), name: 'decollage' });
       const ids = us.filter((u) => !up.includes(u) && !(u.order?.kind === 'move' && dist(u.order.x, u.order.y, rally.x, rally.y) < 3 * FP)).map((u) => u.id);
       for (const u of us) this.hunting.delete(u.id);
@@ -3004,9 +3030,16 @@ export class AI {
           if (w.busy(u) || u.held) continue;
           const d = dist(u.x, u.y, q.x, q.y);
           const o = u.order;
-          if (u.airborne && d <= 4 * FP && w.ready(u, 'decollage')) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'decollage' });
-          else if (!u.airborne && d > 6 * FP && w.ready(u, 'decollage')) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'decollage' });
-          else if (u.airborne && !(o?.kind === 'move' && dist(o.x, o.y, q.x, q.y) < 2 * FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [u.id], x: q.x, y: q.y });
+          if (!u.airborne) this.landTries.delete(u.id);
+          // Down 4 tiles short of the base, on its side; a landing refused there (no ground), 2 tiles farther each time.
+          const tries = this.landTries.get(u.id) ?? 0;
+          const k = Math.min(1, ((4 + 2 * tries) * FP) / Math.max(d, 1));
+          const [ax, ay] = [q.x + Math.trunc((u.x - q.x) * k), q.y + Math.trunc((u.y - q.y) * k)];
+          if (u.airborne && dist(u.x, u.y, ax, ay) <= FP && w.ready(u, 'decollage')) {
+            this.landTries.set(u.id, tries + 1);
+            ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'decollage' });
+          } else if (!u.airborne && d > 6 * FP && w.ready(u, 'decollage')) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'decollage' });
+          else if (u.airborne && !(o?.kind === 'move' && dist(o.x, o.y, ax, ay) < FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [u.id], x: ax, y: ay });
           else if (!u.airborne && d <= 6 * FP && !((o?.kind === 'attackMove' && dist(o.x, o.y, q.x, q.y) < 3 * FP) || o?.kind === 'attack')) ctx.out.push({ player: this.player, kind: 'attack', ids: [u.id], x: q.x, y: q.y });
         }
         continue;
@@ -3266,7 +3299,7 @@ export class AI {
           // Pégase: up against flyers only, down again once none is left.
           const air = near.some((f) => flies(f));
           const ground = near.some((f) => !flies(f));
-          if (!this.hunting.has(u.id) && (u.airborne ? !air : air && !ground)) cmd = self(u, name);
+          if (!this.hunting.has(u.id) && !this.homing.has(u.id) && (u.airborne ? !air : air && !ground)) cmd = self(u, name);
         }
         if (cmd) {
           out.push(cmd);

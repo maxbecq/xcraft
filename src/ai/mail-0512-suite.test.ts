@@ -20,10 +20,11 @@ function arena(factions: [Faction, Faction], opts: { strategy?: string } = {}): 
 }
 
 /** The AI's orders over a few seconds, the world stepping with them. */
-function orders(w: World, ai: AI, seconds = 3): Command[] {
+function orders(w: World, ai: AI, seconds = 3, before = () => {}): Command[] {
   const out: Command[] = [];
   const end = w.tick + ticks(seconds);
   while (w.tick < end) {
+    before();
     const cmds = ai.think();
     out.push(...cmds);
     w.step(cmds);
@@ -71,11 +72,15 @@ describe('Humains (équilibreur 05/12, suite)', () => {
     const wave = (ai as unknown as { wave: Set<number> }).wave;
     const army = Array.from({ length: 6 }, (_, i) => {
       const u = w.spawn('auxiliaire', 0, foe.x + (i - 3) * FP, foe.y + 12 * FP * Math.sign(home.y - foe.y || 1));
-      u.held = ticks(120);
+      u.stand = true;
       wave.add(u.id);
       return u;
     });
-    const out = orders(w, ai, 8);
+    // A unit queued there: cancelled, none queued again, then up.
+    cas.queue.push('auxiliaire');
+    const out = orders(w, ai, 8, () => army.forEach((u) => wave.add(u.id)));
+    expect(out.some((c) => c.kind === 'cancel' && c.ids.includes(cas.id))).toBe(true);
+    expect(out.some((c) => c.kind === 'train' && c.ids.includes(cas.id))).toBe(false);
     expect(out.some((c) => c.kind === 'ability' && c.name === 'envol' && c.ids.includes(cas.id))).toBe(true);
     const land = out.find((c) => c.kind === 'ability' && c.name === 'atterrissage') as Extract<Command, { kind: 'ability' }> | undefined;
     expect(land).toBeDefined();
@@ -160,5 +165,23 @@ describe('Dieux (équilibreur 05/12, suite)', () => {
     const target = (ai as unknown as { enemyTarget(h: Entity): { x: number; y: number } }).enemyTarget(home);
     [g.x, g.y] = [target.x + 6 * FP, target.y];
     expect(orders(w, ai, 1).some((c) => c.kind === 'unload' && c.ids.includes(g.id))).toBe(true);
+  });
+
+  it('a Drake géant called out of its wave lets its riders out', () => {
+    const { w, ai, at } = arena(['dieux', 'humains']);
+    const wave = (ai as unknown as { wave: Set<number> }).wave;
+    const g = at('drakegeant', 0, 0, 0);
+    const nains = [0, 1, 2].map((i) => at('nain', 0, 1, i));
+    for (const u of [g, ...nains]) wave.add(u.id);
+    orders(w, ai, 5);
+    expect(nains.some((u) => u.inside === g.id)).toBe(true);
+    // A side with income (Gaïa, an esprit, minerals): not one whose every unit leaves on a last wave.
+    w.players[0].minerals = 1000;
+    at('gaia', 0, -8, -8);
+    at('esprit', 0, -8, -6);
+    wave.clear();
+    const cmds = orders(w, ai, 1);
+    expect(wave.has(g.id), 'back in the wave').toBe(false);
+    expect(cmds.some((c) => c.kind === 'unload' && c.ids.includes(g.id))).toBe(true);
   });
 });
