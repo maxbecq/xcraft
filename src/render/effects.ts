@@ -671,7 +671,7 @@ export class Effects {
       }
       // Isdaris shoot light; the Orbe throws plasma.
       const faction = s.type && (DEFS[s.type] as { faction?: string } | undefined)?.faction;
-      this.audio.play(s.type === 'orbe' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
+      this.audio.play(s.type === 'orbe' || s.type === 'orbemob' ? 'plasma' : s.kind === 'ranged' && faction === 'isdaris' ? 'ray' : s.kind, 0.6);
       const shooter = s.id === undefined ? undefined : world.entities.get(s.id);
       if (shooter?.kit === 'flammes' && s.kind === 'ranged') {
         let to = this.at(s.x2, s.y2, 0.4 + (s.air2 ? FLY_HEIGHT : 0));
@@ -2706,6 +2706,17 @@ export class Effects {
     }
     if (kit === 'dechiqueteur' || s.kind === 'melee') {
       // A bite: a green flash; none for the Déchiqueteur, whose saw throws its sparks all the while it cuts (grind).
+      if (s.type === 'drone') {
+        // Proposal (07/12, « attaques manquantes »): the Drone's zap, a short green arc from its prod to the foe and
+        // a few square pixels of its screen crackling off where it touches, as a glitch.
+        this.bolt(muzzle, to, Z_GREEN, 0.07, 0.22, 0.12);
+        for (let i = 0; i < 10; i++) {
+          const p = to.clone().add(rnd(0.45));
+          const q = p.clone().add(Math.random() < 0.5 ? new Vector3(0.1, 0, 0) : new Vector3(0, 0.1, 0));
+          this.later.push({ t: Math.random() * 0.35, fn: () => this.streaks.spawn(i % 3 ? Z_GREEN : 0xe8ffe0, p, q, 0, 0.2, 0, 0.1, 1) });
+        }
+        return true;
+      }
       if (kit !== 'dechiqueteur') this.spawn(this.tex.glow, Z_GREEN, to.clone(), new Vector3(), 0.12, 0.3, 0.6, 0.9, 0, true);
       return true;
     }
@@ -3007,6 +3018,28 @@ export class Effects {
       if (type === 'assassin') {
         // Two crossing slashes of white light.
         for (const k of [-1, 1]) this.streaks.spawn(0xe8f8ff, to.clone().add(new Vector3(-0.35, 0.35 * k, 0.2 * k)), to.clone().add(new Vector3(0.35, -0.35 * k, -0.2 * k)), 0.06, 0.12, 0.8, 0.07, 1);
+      } else if (type === 'moissonneur') {
+        // Proposal (07/12, « attaques manquantes »): the reaper's blade of light swept through the foe, a curved cut,
+        // and a few pale shards of glass thrown off it.
+        const dir = to.clone().sub(from).setY(0).normalize();
+        const side = new Vector3(-dir.z, 0, dir.x);
+        let p = to.clone().addScaledVector(side, -0.9).setY(to.y + 0.55);
+        for (let k = 1; k <= 9; k++) {
+          const a = (k / 9 - 0.5) * Math.PI * 0.9;
+          const q = to.clone().addScaledVector(side, Math.sin(a) * 0.9).addScaledVector(dir, Math.cos(a) * 0.45 - 0.15).setY(to.y + 0.3 - Math.sin(a) * 0.25);
+          this.streaks.spawn(CYAN, p, q, 0, 0.32, 0, 0.16, 0.5);
+          this.streaks.spawn(0xffffff, p, q, 0, 0.26, 0, 0.06, 1);
+          p = q;
+        }
+        for (let i = 0; i < 9; i++) this.spawn(this.tex.smoke, 0xcfe8f0, to.clone().add(rnd(0.1)), rnd(1.6).addScaledVector(dir, 1.2).setY(1.4 + Math.random()), 0.7, 0.09, 0.07, 1, 9, false);
+      } else if (type === 'creature') {
+        // Proposal: three claw marks of cyan light raked down across the foe.
+        const dir = to.clone().sub(from).setY(0).normalize();
+        const side = new Vector3(-dir.z, 0, dir.x);
+        for (const k of [-1, 0, 1]) {
+          const o = side.clone().multiplyScalar(k * 0.18);
+          this.later.push({ t: (k + 1) * 0.04, fn: () => this.streaks.spawn(k ? CYAN : 0xffffff, to.clone().add(o).setY(to.y + 0.6), to.clone().add(o).addScaledVector(side, 0.25).setY(to.y - 0.3), 0, 0.3, 0, 0.07, 1) });
+        }
       } else {
         // A bite: a burst of cyan sparks.
         for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? CYAN : 0xffffff, to.clone(), rnd(2.5).setY(1 + Math.random() * 1.5), 0.3, 0.11, 0.02, 1, 9, true);
@@ -3051,9 +3084,10 @@ export class Effects {
         this.ring(to.clone(), CYAN, 1, 0.5);
         return true;
       case 'orbe':
+      case 'orbemob': // the Orbe on the move fires as the tower does (proposal, 07/12)
       case 'recepteurarme': // a bolt of plasma from the tower's top
-        this.streaks.spawn(type === 'orbe' ? 0xd89cff : CYAN, muzzle, to, flight, 0.06, 1.3, 0.18, 1);
-        this.hits.push({ at: to, color: type === 'orbe' ? 0xd89cff : CYAN, left: flight });
+        this.streaks.spawn(type === 'orbe' || type === 'orbemob' ? 0xd89cff : CYAN, muzzle, to, flight, 0.06, 1.3, 0.18, 1);
+        this.hits.push({ at: to, color: type === 'orbe' || type === 'orbemob' ? 0xd89cff : CYAN, left: flight });
         return true;
     }
     return false;
