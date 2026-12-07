@@ -993,6 +993,161 @@ export class Sanctuary {
     }
     this.root.add(roots.into(new Group()));
 
+    // --- great ruined gateways (the user, backlog 241 b; 07/12: the round arch B and the portico C of the board, at the
+    // bases' ways out): two tall square piers either side of a stair down from a start, clear of it, and high above a
+    // round arch broken on one side, or a lintel cracked in two, one half sagging; stones crumbled down, brambles up the
+    // piers. Their own random draw and batch: the scenery made before them does not move.
+    {
+      const archRand = rng(8642);
+      const arches = new Batch();
+      /** Each stair's head: its middle, the way up, its half width, the level it leads to. */
+      const heads: { x: number; z: number; dx: number; dy: number; half: number; top: number }[] = [];
+      const done = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) {
+        const d = map.ramp[i];
+        if (!d || done[i]) continue;
+        const run = [i];
+        done[i] = 1;
+        let [x0, x1, y0, y1] = [W, 0, H, 0];
+        for (let k = 0; k < run.length; k++) {
+          const [x, y] = [run[k] % W, Math.floor(run[k] / W)];
+          [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+          for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const j = (y + ey) * W + x + ex;
+            if (x + ex >= 0 && x + ex < W && y + ey >= 0 && y + ey < H && !done[j] && map.ramp[j] === d) (done[j] = 1), run.push(j);
+          }
+        }
+        const [dx, dy] = STEP[d];
+        const x = dy ? (x0 + x1 + 1) / 2 : dx > 0 ? x1 + 1 : x0;
+        const z = dx ? (y0 + y1 + 1) / 2 : dy > 0 ? y1 + 1 : y0;
+        heads.push({ x, z, dx, dy, half: dy ? (x1 - x0 + 1) / 2 : (y1 - y0 + 1) / 2, top: level(Math.floor(x + dx * 0.5), Math.floor(z + dy * 0.5)) });
+      }
+      // At the bases' ways out (the user, 07/12: « plutôt sur des sorties de base »): the stairs down from each start's
+      // plateau, the nearest one or two. Where a base has two, the round arch (B) over the one running along x and the
+      // portico (C) over the other, so each player has both, the same way round; where it has one, B and C in turn.
+      const chosen: { head: (typeof heads)[number]; round: boolean }[] = [];
+      for (const [si, site] of (map.sites ?? []).filter((st) => st.start).entries()) {
+        const [sx, sz] = [site.hq[0] + 2.5, site.hq[1] + 2.5];
+        const lv = level(Math.floor(sx), Math.floor(sz));
+        const ways = heads.filter((p) => p.top === lv && Math.hypot(p.x - sx, p.z - sz) < 26).sort((p, q) => Math.hypot(p.x - sx, p.z - sz) - Math.hypot(q.x - sx, q.z - sz));
+        if (!ways.length) continue;
+        const near = ways.filter((p) => Math.hypot(p.x - sx, p.z - sz) < Math.hypot(ways[0].x - sx, ways[0].z - sz) + 1).slice(0, 2);
+        for (const head of near) chosen.push({ head, round: near.length === 2 ? head.dx !== 0 : si % 2 === 0 });
+      }
+      /** Piers already standing: two gateways meeting at a corner share one. */
+      const stood: [number, number][] = [];
+      for (const { head, round } of chosen) {
+        const { dx, dy, half } = head;
+        // across the stair (u) and onto the top ground (along)
+        const [ux, uz] = [Math.abs(dy), Math.abs(dx)];
+        const span = half + 1.7;
+        const fits = ([px, pz]: readonly [number, number]) => level(Math.floor(px), Math.floor(pz)) === head.top && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz));
+        // just past the stair's head, or further on where a round top ground is too narrow there
+        const pairAt = (along: number) => [-1, 1].map((s) => [head.x + dx * along + ux * span * s, head.z + dy * along + uz * span * s] as const);
+        const along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
+        if (along === undefined) continue;
+        const [cx, cz] = [head.x + dx * along, head.z + dy * along];
+        const piers = pairAt(along);
+        const ground = h(cx, cz);
+        // the tallest god (Thor) walks under it whole: under the lintel, or under the arch springing lower
+        const tall = round ? 4.3 : 6.2;
+        const top = ground + tall;
+        const ry = ux ? 0 : -Math.PI / 2; // the lintel's length along u
+        const thick = 0.95;
+        for (const [n, [px, pz]] of piers.entries()) {
+          if (stood.some(([sx, sz]) => Math.hypot(sx - px, sz - pz) < 1.2)) continue;
+          stood.push([px, pz]);
+          const foot = Math.min(...[-0.6, 0.6].flatMap((a) => [-0.6, 0.6].map((c) => h(px + a, pz + c)))) - 0.3;
+          arches.add(bigBlocks(1.3, ground + 0.45 - foot, 1.3), darkStone, px, (foot + ground + 0.45) / 2, pz);
+          // the shaft in courses, each a little off the one below
+          // the arch's fallen side: its pier broken lower, its cap gone
+          const broken = round && n === 1;
+          const ptop = broken ? top - 0.8 : top;
+          for (let y = ground + 0.45, k = 0; y < ptop - 0.3; k++) {
+            const ch = Math.min(1.05 + archRand() * 0.3, ptop - 0.3 - y);
+            const slip = n === 1 && y + ch >= ptop - 0.35 ? 0.1 : (archRand() - 0.5) * 0.06; // the sagging side's top course pushed out
+            arches.add(bigBlocks(thick, ch, thick), stones[k % 3], px + ux * slip * (n ? 1 : -1), y + ch / 2, pz + uz * slip * (n ? 1 : -1));
+            y += ch;
+          }
+          if (!broken) arches.add(bigBlocks(1.2, 0.3, 1.2), darkStone, px, top - 0.15, pz);
+          // brambles: three thorny stems winding up the pier, leaves on its faces, a thicket at its foot, none on the stair's side
+          for (let v = 0; v < 3; v++) {
+            const a0 = archRand() * Math.PI * 2;
+            const up = tall * (0.35 + archRand() * 0.3);
+            const pts = [];
+            for (let k = 0; k <= 6; k++) {
+              const a = a0 + k * 0.9 * (v % 2 ? 1 : -1);
+              pts.push(new Vector3(px + Math.cos(a) * 0.58, ground + 0.1 + (up * k) / 6, pz + Math.sin(a) * 0.58));
+            }
+            arches.add(root(pts, 0.085, archRand), wood, 0, 0, 0);
+          }
+          const out = n ? 1 : -1;
+          for (const [fx, fz] of [[ux * out, uz * out], [uz, ux], [-uz, -ux]] as const) {
+            const len = 1 + archRand() * 1.4;
+            arches.add(new PlaneGeometry(0.75, len), leaves, px + fx * 0.5, ground + 0.45 + len / 2 + archRand() * 0.6, pz + fz * 0.5, Math.atan2(fx, fz));
+          }
+          for (let k = 0; k < 6; k++) {
+            const a = Math.atan2(uz * out, ux * out) + (archRand() - 0.5) * 2.6; // outward and sideways, away from the stair
+            const r = 0.9 + archRand() * 0.9;
+            const at = (f: number, lift: number) => new Vector3(px + Math.cos(a) * r * f, h(px + Math.cos(a) * r * f, pz + Math.sin(a) * r * f) + lift, pz + Math.sin(a) * r * f);
+            arches.add(root([at(0.55, 0.05), at(0.75, 0.45 + archRand() * 0.3), at(1, 0.05)], 0.04, archRand), wood, 0, 0, 0);
+            if (k % 2) arches.add(new PlaneGeometry(0.5, 0.45), leaves, at(0.8, 0).x, at(0.8, 0).y + 0.22, at(0.8, 0).z, a + Math.PI / 2);
+          }
+        }
+        const end = span + 0.6;
+        const at = (s: number) => [cx + ux * s, cz + uz * s] as const;
+        if (round) {
+          // the round arch (B): a ring of wedge stones from the piers' inner faces, its lowest stones on the broken
+          // pier's side fallen, the last one left hanging askew
+          const R = span - thick / 2;
+          const ring = 0.62;
+          const rm = R + ring / 2;
+          const count = 13;
+          for (let k = 0; k < count; k++) {
+            const th = (Math.PI * (k + 0.5)) / count; // 0 over the broken pier (+u)
+            if (k < 2) continue;
+            const loose = k === 2;
+            const [vx, vz] = at(Math.cos(th) * rm);
+            const len = (Math.PI * rm) / count - 0.05;
+            arches.add(bigBlocks(len, ring, 1.0), stones[k % 3], vx, top + Math.sin(th) * rm - (loose ? 0.09 : 0), vz, ry, 0, th + Math.PI / 2 + (loose ? 0.12 : 0));
+          }
+          for (let k = 0; k < 4; k++) {
+            const [fx, fz] = at(end + 0.3 + archRand() * 1.3);
+            const side = (archRand() - 0.5) * 1.8;
+            const [gx, gz] = [fx + uz * side, fz + ux * side];
+            arches.add(bigBlocks(0.5, ring, 1.0), stones[k % 3], gx, h(gx, gz) + 0.25, gz, archRand() * 6, (archRand() - 0.5) * 0.6, (archRand() - 0.5) * 0.6);
+          }
+          continue;
+        }
+        // the lintel, cracked: one half still level on its pier, the other sagging from its own
+        const crack = (archRand() - 0.5) * 1.2;
+        const gap = 0.34;
+        const deep = 0.65;
+        const lenA = crack - gap / 2 + end;
+        const [ax, az] = at(-end + lenA / 2);
+        arches.add(bigBlocks(lenA, deep, 1.0), stones[0], ax, top + deep / 2, az, ry);
+        const lenB = end - crack - gap / 2;
+        const sag = 0.14;
+        const [bx, bz] = at(end - (lenB / 2) * Math.cos(sag));
+        // rz tilts the block's length: its end nearer the crack goes down
+        arches.add(bigBlocks(lenB, deep, 1.0), stones[1], bx, top + deep / 2 - (lenB / 2) * Math.sin(sag), bz, ry, 0, sag);
+        // stones loosened under the crack, about to go
+        const [kx, kz] = at(crack + 0.25);
+        arches.add(bigBlocks(0.32, 0.26, 0.5), stones[2], kx, top - lenB * Math.sin(sag) - 0.12, kz, ry + 0.2, 0.25, 0.3);
+        // and those already down, by the sagging pier's foot, outside it
+        for (let k = 0; k < 3; k++) {
+          const [fx, fz] = at(end + 0.4 + archRand() * 1.2);
+          const side = (archRand() - 0.5) * 1.6;
+          const [gx, gz] = [fx + uz * side, fz + ux * side];
+          const sz = 0.35 + archRand() * 0.25;
+          arches.add(bigBlocks(sz * 1.8, sz, sz * 1.2), stones[k % 3], gx, h(gx, gz) + sz * 0.3, gz, archRand() * 6, (archRand() - 0.5) * 0.5, (archRand() - 0.5) * 0.5);
+        }
+      }
+      const gates = arches.into(new Group());
+      gates.traverse((o) => o instanceof Mesh && Object.assign(o, { castShadow: true, receiveShadow: true }));
+      this.root.add(gates);
+    }
+
     // Waterfalls: water spilling through a gap in a basin's parapet, from the walls the camera sees (the user, 07/12: as
     // the Fontaine du Nil's stream): a sheet curling over the coping and arcing out as it falls, wider and whiter, breaking
     // into threads; white water churning at its foot, rings of foam spreading, drops thrown up and falling back.
