@@ -1201,6 +1201,26 @@ export class Effects {
       case 'kitdetection':
       case 'kitinvisibilite':
       case 'kitreparateur':
+      case 'kitpatte': {
+        // A kit from the Centre K: a pod comes down out of the sky onto the socle and is welded on in a shower of
+        // sparks, a few offcuts of plate falling; each kit its colour.
+        const color = { kitdetection: 0xffe06a, kitinvisibilite: 0xb8ffc8, kitreparateur: 0x9affd0, kitpatte: 0xffa040 }[c.kind]!;
+        const s = near((e) => e.def.kind === 'unit' && e.support !== 0, 2);
+        const to = head(s);
+        const from = to.clone().add(new Vector3(-2.5, 11, -1));
+        const T = 0.55;
+        this.chips.spawn(from, to.clone().sub(from).divideScalar(T), T / 0.78, 0.2, 0x56635a, 0, 0.8, to.y - 0.5);
+        this.streaks.spawn(color, from, to, T, 0.15, 1.6, 0.06, 0.8);
+        this.later.push({
+          t: T,
+          fn: () => {
+            for (let k = 0; k < 4; k++) this.later.push({ t: k * 0.14, fn: () => this.weld(to.clone().add(rnd(0.25)), color, 9) });
+            this.grains(to, 0x56635a, 7, 1.4, 1.6, 0.08, 0.2, 1.4);
+            this.circle(to.clone().setY(heightAt(this.map, to.x, to.z) + 0.08), (s ? s.radius / FP : 0.6) + 0.35, color, 0.5, 0.6);
+          },
+        });
+        return true;
+      }
     }
     return false;
   }
