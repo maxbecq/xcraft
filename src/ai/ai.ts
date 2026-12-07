@@ -170,7 +170,14 @@ export const HUNTERS: Record<string, Hunt> = {
   // the Espion, once a Méga-espion, its Impulsion among the workers.
   'kit:jetsonique': { pack: 3, max: Infinity, prey: 'bases' },
   zespion: { pack: 1, max: 1, prey: 'workers' },
+  // Isdaris: two Discoboles jump to the enemy workers (the others back the army from behind its front); the Chimères
+  // harass the workers and the lone soldiers, hit and run.
+  discobole: { pack: 2, max: 2, prey: 'workers' },
+  chimere: { pack: 2, max: Infinity, prey: 'any' },
 };
+/** Isdaris Balistes plasma join only a wave of this many soldiers at least (équilibreur 05/12: home, or with an army
+ * strong enough to keep them). */
+const BALISTE_ESCORT = 12;
 /** Enemy soldiers against which the Belluaires join the army (équilibreur 05/12): Créatures, Nains, Légionnaires. */
 const MASS_BIO = ['creature', 'nain', 'legionnaire'];
 /** Units an advanced building trains no more than this many of (Réservoir de substances: 1-2, kept behind). */
@@ -923,7 +930,9 @@ export class AI {
     const supplyShort = supply.max < 200 && supply.max - supply.used <= 2 + producers * 2 && !building(f.supply);
     if (supplyShort) wants.push(f.supply);
     // Isdaris: an extra emitter whenever production grows, to widen the power field.
-    if (f.pylon && count(f.pylon) < 1 + Math.floor(count(f.barracks) / 2) && !building(f.pylon)) wants.push(f.pylon);
+    // Not in the opening (équilibreur 05/12: the Obélisque's field is enough to start, the Émetteur slowed it): one for
+    // two Portails from minute 8, sooner only when the field has no room left for a Portail.
+    if (f.pylon && count(f.pylon) < Math.floor(count(f.barracks) / 2) && !building(f.pylon) && (minute >= 8 || !this.spot(f.barracks, home))) wants.push(f.pylon);
     // Every free well by a base (energy is the Isdaris bottleneck; équilibreur 28/11: two wells a base, the second taken
     // early, not with the expansion as in StarCraft).
     const firstExtractor = count(f.extractor) === 0;
@@ -1433,8 +1442,10 @@ export class AI {
       // (Scarabée, Isdaris Espion and Voyageur).
       const own = (u: string) => mine.filter((o) => o.type === u).length;
       // The Isdaris Drone protecteur (its aura takes 2 from every blow within 4) one for every eight soldiers.
-      const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length >= 2 ? 2 : 1);
-      const trains = ((t.def as BuildingDef).trains ?? []).filter((u) => !w.lacks(this.player, u, undefined, t) && (arms((DEFS[u] as UnitDef).attack) || own(u) < unarmed(u)) && (t.type === f.tech || own(u) < 3) && own(u) < (CAPPED[u] ?? Infinity));
+      // The Observateurs' second one (Couloir temporel) with one base too from minute 12 (équilibreur 05/12: unused).
+      const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && (buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length >= 2 || ctx.minute >= 12) ? 2 : 1);
+      // The Dragon only against an enemy strong in flyers (équilibreur 05/12).
+      const trains = ((t.def as BuildingDef).trains ?? []).filter((u) => (u !== 'dragon' || this.enemyAir >= BALANCE.ai.antiAir.per) && !w.lacks(this.player, u, undefined, t) && (arms((DEFS[u] as UnitDef).attack) || own(u) < unarmed(u)) && (t.type === f.tech || own(u) < 3) && own(u) < (CAPPED[u] ?? Infinity));
       // Its two Espions first once a second base stands (the Couloir temporel, above).
       const corridor = (u: string) => abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && own(u) < unarmed(u);
       const antiAirTrains = trains.filter((u) => arms((DEFS[u] as UnitDef).attack) && reaches((DEFS[u] as UnitDef).attack!, true));
@@ -1922,6 +1933,8 @@ export class AI {
           gateKept = true;
           continue;
         }
+        // A Baliste plasma with a big enough wave only (équilibreur 05/12), else at home, a defence.
+        if (u.type === 'baliste' && atHome.filter((o) => !!w.fightsWith(o)).length < BALISTE_ESCORT) continue;
         if (this.wave.size < cap && u.type !== 'barge') this.wave.add(u.id);
       }
       // Dieux: the gods of the second and third ranks go with it (their auras, heals and spells are for the front);
@@ -2360,7 +2373,8 @@ export class AI {
       kiters.add(u.id);
     }
     // Supports (healers, casters, fragile artillery) keep a few tiles behind the front instead of leading the charge.
-    const support = (u: Entity) => !!(u.def as UnitDef).heal || ['druide', 'alchimiste', 'cuve', 'isis'].includes(u.type);
+    // The Discobole and the Baliste plasma behind the front too (équilibreur 05/12).
+    const support = (u: Entity) => !!(u.def as UnitDef).heal || ['druide', 'alchimiste', 'cuve', 'isis', 'discobole', 'baliste'].includes(u.type);
     const front = waveUnits.filter((u) => !support(u));
     if (target && front.length) {
       const cx = front.reduce((s, u) => s + u.x, 0) / front.length;

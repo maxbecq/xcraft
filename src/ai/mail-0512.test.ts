@@ -190,3 +190,50 @@ describe('Z (équilibreur 05/12)', () => {
     expect(built.indexOf('armement')).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('Isdaris (équilibreur 05/12)', () => {
+  it('two Discoboles jump to the enemy workers', () => {
+    const { w, ai, at } = arena(['isdaris', 'humains']);
+    const serf = at('serf', 1, 9, 0);
+    serf.held = ticks(60);
+    const d = [at('discobole', 0, 0, 0), at('discobole', 0, 0, 1)];
+    const cmds = orders(w, ai, 2);
+    expect(new Set(attacks(cmds, serf.id))).toEqual(new Set(d.map((u) => u.id)));
+    expect(cmds.some((c) => c.kind === 'ability' && c.name === 'teleport')).toBe(true);
+  });
+
+  it('Chimères hunt a lone soldier in pairs', () => {
+    const { w, ai, at } = arena(['isdaris', 'humains']);
+    const lone = at('auxiliaire', 1, 20, 0);
+    lone.held = ticks(60);
+    at('chimere', 0, 0, 0);
+    at('chimere', 0, 0, 1);
+    // Out of their sight: only the hunt's order sends them there.
+    expect(attacks(orders(w, ai, 2), lone.id).length).toBe(0);
+    at('serf', 1, 25, 0).held = ticks(60);
+    expect(attacks(orders(w, ai, 2), lone.id).length + (ai as unknown as { hunting: Set<number> }).hunting.size).toBeGreaterThan(0);
+  });
+
+  it('no Émetteur in the opening', () => {
+    const w = createMatch(['isdaris', 'humains']);
+    const ai = new AI(w, 0);
+    for (let t = 0; t < ticks(4 * 60); t++) {
+      for (const e of w.entities.values()) if (e.owner === 1) e.hp = e.maxHp;
+      const cmds = ai.think();
+      expect(cmds.some((c) => c.kind === 'build' && c.type === 'emetteur')).toBe(false);
+      w.step(cmds);
+    }
+  });
+
+  it('a Baliste plasma stays home when a small wave leaves', () => {
+    const { w, ai } = arena(['isdaris', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
+    const rally = (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(home);
+    const bal = w.spawn('baliste', 0, rally.x, rally.y);
+    const archers = Array.from({ length: 5 }, (_, i) => w.spawn('archer', 0, rally.x + FP, rally.y + i * FP));
+    orders(w, ai, 1);
+    const wave = (ai as unknown as { wave: Set<number> }).wave;
+    expect(archers.some((u) => wave.has(u.id))).toBe(true);
+    expect(wave.has(bal.id)).toBe(false);
+  });
+});
