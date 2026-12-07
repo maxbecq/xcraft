@@ -1866,7 +1866,9 @@ export class EntityRenderer {
           if (!gun || b.max.y > gun.max.y) gun = b;
         });
         const arm = clawArm((box.max.y - box.min.y) * 0.75);
-        arm.position.set(gun!.max.x + 0.06, gun!.min.y + 0.04, (gun!.min.z + gun!.max.z) * 0.5);
+        // flush against the weapon's flank, not out beside it (the user 07/12: « trop loin du corps … il disparaît dans la
+        // falaise parfois »)
+        arm.position.set(gun!.max.x - 0.04, gun!.min.y + 0.02, (gun!.min.z + gun!.max.z) * 0.5);
         arm.userData.reach = 0;
         v.model.add(arm);
       } else if (!fitted && claw) claw.removeFromParent();

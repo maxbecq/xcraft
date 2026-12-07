@@ -267,9 +267,10 @@ export function poseClaw(g: Object3D, t: number, reach: number): void {
   const w = g.getObjectByName('clawWrist');
   if (!s || !e || !w) return;
   const k = MathUtils.smoothstep(reach, 0, 1);
-  // folded: the upper arm back and up, the forearm folded forward over it; reaching: out ahead and down
-  s.rotation.x = MathUtils.lerp(-0.93, 1.05, k) + 0.04 * Math.sin(t * 1.3);
-  e.rotation.x = MathUtils.lerp(2.8, 1.16, k);
+  // folded: the upper arm back and up, the forearm folded forward over it; reaching: ahead and down, its claw kept
+  // close in front of the body so it grips the edge and does not plunge into the cliff (the user 07/12)
+  s.rotation.x = MathUtils.lerp(-0.93, 0.72, k) + 0.04 * Math.sin(t * 1.3);
+  e.rotation.x = MathUtils.lerp(2.8, 1.75, k);
   w.rotation.x = MathUtils.lerp(0.3, 0.6, k);
   const stir = Math.max(0, Math.sin(t * 0.9)) ** 8; // a flex of the fingers every few seconds
   for (let i = 0; i < 3; i++) {
