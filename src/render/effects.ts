@@ -54,6 +54,11 @@ export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | '
 /** Balises de révélation still flying to the ground, by the point they were fired at ("x,y"): their scan waits for the
  * pod to land (the user 07/12: « le scan ne doit pas apparaître avant impact »); render/marks.ts holds back its ring too. */
 export const BEACON_FLYING = new Set<string>();
+/** Units turned to face a spell's point a moment as they cast it, by id: where (sim x, y) and till when (performance.now()
+ * seconds); render/units.ts turns them (the simulation keeps no facing). */
+export const FACE_TO = new Map<number, { x: number; y: number; until: number; yaw?: number }>();
+/** The Espion Z's lens is not along its model's front: how far round it is (radians, render/units.ts heading). */
+export const SPY_LENS = -0.4;
 /**
  * The Alchimiste throws a spell's vial with a real gesture (the user 07/12: « l'alchimiste doit faire le geste de la
  * jeter »): its attack clip, an overhead throw, played at `rate`, the vial leaving its hand `release` s in (units.ts): when the
@@ -1347,13 +1352,21 @@ export class Effects {
         // (then « viennent encore de plus haut que la sonde et ne sont pas exactement dans son alignement »: from the
         // middle of the probe's body as drawn, bob included, on the straight line to the zone)
         const spy = near((e) => e.type === 'zespion');
-        const mid = (spy && this.centre(spy.id)) ?? head(spy);
-        // (and « un peu plus de l'avant de la sonde »: its nose, a body's radius on toward the zone, at the same height)
-        const ahead = p.clone().sub(mid).setY(0);
-        const from = mid.clone().addScaledVector(ahead.normalize(), spy ? spy.radius / FP + 0.15 : 0);
-        const T = 0.35 + from.distanceTo(p) * 0.04;
-        this.pulses.send(from, p.clone().setY(p.y + 0.4), 0x6affd8, 7, 0.07, T, 0.28, 0.75, 40);
-        this.pulses.send(from, from.clone().add(p.clone().sub(from).setLength(0.05)), 0x6affd8, 2, 0.12, 0.25, 0.15, 0.5, 40);
+        // (then « le départ semble décalé sur la droite par rapport à la sonde »: the probe kept the heading it had, so
+        // « its nose toward the zone » was off to its side; it now turns to the zone first and they leave its nose)
+        if (spy) FACE_TO.set(spy.id, { x: c.x, y: c.y, until: performance.now() / 1000 + 1.2, yaw: SPY_LENS });
+        const turn = spy ? 0.3 : 0;
+        const leave = () => {
+          const mid = (spy && this.centre(spy.id)) ?? head(spy);
+          // (and « un peu plus de l'avant de la sonde »: its lens, half a body's radius on toward the zone, at the same height)
+          const ahead = p.clone().sub(mid).setY(0);
+          const from = mid.clone().addScaledVector(ahead.normalize(), spy ? spy.radius / FP * 0.5 : 0);
+          this.pulses.send(from, p.clone().setY(p.y + 0.4), 0x6affd8, 7, 0.07, T - turn, 0.28, 0.75, 40);
+          this.pulses.send(from, from.clone().add(p.clone().sub(from).setLength(0.05)), 0x6affd8, 2, 0.12, 0.25, 0.15, 0.5, 40);
+        };
+        const T = turn + 0.35 + (spy ? Math.hypot(spy.x - c.x, spy.y - c.y) / FP : 0) * 0.04;
+        if (turn) this.later.push({ t: turn, fn: leave });
+        else leave();
         // their shells close only as the rings reach them
         const held = [...world.entities.values()].filter((e) => e.hp > 0 && HELD_BY.get(e.id) === 'impulsion' && Math.hypot(e.x - c.x, e.y - c.y) <= (R + 1) * FP).map((e) => e.id);
         for (const id of held) this.awaiting.add(id);

@@ -34,7 +34,7 @@ import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, FACE_TO, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1764,6 +1764,9 @@ export class EntityRenderer {
       }
       if (e.type === 'alchimiste') this.throwVial(v, e, world);
       if (v.throwTo) v.target = Math.atan2(v.throwTo[0] - e.x, v.throwTo[1] - e.y);
+      const face = FACE_TO.get(e.id);
+      if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
+      else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
       if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
