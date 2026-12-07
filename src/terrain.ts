@@ -228,6 +228,7 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
     : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
   weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock
+  if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (under) cliffMat.side = DoubleSide;
   const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff);
@@ -583,6 +584,36 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
       w.quad([grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]], [cols[i][j], cols[i + 1][j], cols[i + 1][j + 1], cols[i][j + 1]], facing, true);
     }
   }
+}
+
+/**
+ * Rock strata on a wall material: horizontal layers of light and dark rock about half a metre thick, wavy along the wall, with finer layers in them, as
+ * the planet's own rock picture has (the volcano's walls wear the plateau's picture instead, see Biome.cliff).
+ */
+function strata(m: MeshStandardMaterial): void {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStrata;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStrata = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStrata;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        {
+          vec3 p = vStrata;
+          float y = p.y + 0.12 * sin(p.x * 1.7 + p.z * 1.3) + 0.05 * sin(p.x * 4.1 - p.z * 3.7);
+          // Layers of light and dark rock, each with finer beds in it.
+          float layer = smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(y * 14.0));
+          float fine = 0.5 + 0.5 * sin(y * 47.0 + sin(p.x * 2.3 + p.z * 2.9) * 2.0);
+          diffuseColor.rgb *= mix(0.55, 1.3, layer) * (0.9 + 0.2 * fine);
+        }`,
+      );
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `strata${key()}`;
 }
 
 /** Accumulates triangles with colours and world-mapped UVs. */
