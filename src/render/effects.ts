@@ -1287,6 +1287,19 @@ export class Effects {
         this.rise(p, R, 0x9ac8ff, 46, 2.2, false, true);
         return true;
       }
+      case 'chocmental': {
+        // Choc mental: a violet line from the Assassin to the head it strikes, broken like a nerve, and a circle
+        // closing in on the feet of those it holds (the spiral round their heads: Effects.isSpells).
+        const from = head(near((e) => e.type === 'assassin'));
+        for (const e of world.entities.values()) {
+          if (e.hp <= 0 || HELD_BY.get(e.id) !== 'chocmental' || Math.hypot(e.x - c.x, e.y - c.y) > 4 * FP) continue;
+          const to = head(e);
+          for (let k = 0; k < 3; k++) this.later.push({ t: k * 0.06, fn: () => this.arc(from, to, 0xc08aff) });
+          const foot = this.at(e.x, e.y, 0.08);
+          for (let k = 0; k < 3; k++) this.later.push({ t: 0.1 + k * 0.1, fn: () => this.circle(foot, e.radius / FP + 0.9 - k * 0.3, 0xc08aff, 0.25, 0.6) });
+        }
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
