@@ -176,7 +176,16 @@ export const HUNTERS: Record<string, Hunt> = {
   chimere: { pack: 2, max: Infinity, prey: 'any' },
   // Dieux: the Walkyries in small groups after the workers and the lone living soldiers.
   walkyrie: { pack: 3, max: Infinity, prey: 'living' },
+  // Humains: three Chars Pégase (Décollage researched) fly to an enemy base, land there, hit it and fly home; with the
+  // army instead against an enemy strong in machines.
+  pegase: { pack: 3, max: 3, prey: 'bases' },
 };
+/** Transports that drop the hunters at the enemy bases (équilibreur 05/12: Dirigeable, Barge), out of the waves; idle,
+ * they light the top of a cliff the wave stands under. */
+const CARRIERS = ['dirigeable', 'barge'];
+/** Hunters a transport carries to their prey, when it is far (more than DROP_FROM tiles). */
+const DROPPED = ['legionnaire', 'phalangiste', 'belluaire'];
+const DROP_FROM = 25;
 /** Dieux of the first rank who fight with the waves all game long (équilibreur 05/12: Seth, Apollon); Thor stays home. */
 const WAVE_GODS = ['seth', 'apollon'];
 /** Dieux: Élémentaires wanted by form (équilibreur 05/12): fire against vehicles and buildings, earth the tank, water
@@ -195,6 +204,9 @@ const MASS_BIO = ['creature', 'nain', 'legionnaire'];
 const CAPPED: Record<string, number> = { cuve: 2 };
 /** Belluaires hunting when the enemy fields no mass of living infantry (two packs). */
 const BELLUAIRES = 4;
+/** Humains, Blindés (strategy.ts): Scarabées and Bourdons wanted; Auxiliaires, four per Fortin (four at least). */
+const BLINDES: Record<string, number> = { scarabee: 4, bourdon: 4 };
+const FORTIN_CREW = 4;
 /** Abilities the AI uses with the plain rule above (on engaging); the others go through tactics(). */
 const SIMPLE = ['stimulant', 'charge'];
 /** Area abilities aimed at enemy crowds: least enemies under the blast. */
@@ -263,6 +275,10 @@ export class AI {
   private rest = new Map<string, number>();
   private spotter: number | undefined;
   private openBases: { tick: number; list: Entity[] } = { tick: -1, list: [] };
+  /** Transports carrying a hunters' pack (drop): its kind, its riders, since when, under way. */
+  /** Humains: the Caserne volante the AI flies (flyBarracks), its place at home, out or not. */
+  private flyer: { id: number; home: [number, number]; out?: [number, number] } | undefined;
+  private drops = new Map<number, { key: string; ids: number[]; since: number; launched: boolean }>();
   /** Enemy fighters and armed buildings we have seen: hp and shields, damage per second, as last seen. */
   private foes = new Map<number, [number, number]>();
   /**
@@ -512,6 +528,7 @@ export class AI {
     this.soldiers(ctx);
     this.machines(ctx);
     this.barge(ctx);
+    this.flyBarracks(ctx);
     this.godsJoin(ctx);
     this.summon(ctx);
     this.watch(ctx);
@@ -519,6 +536,7 @@ export class AI {
     this.escort(ctx);
     this.muster(ctx);
     this.hunt(ctx);
+    this.drop(ctx);
     this.cast(ctx);
     this.withdraw(ctx);
     this.guard(ctx);
@@ -714,7 +732,7 @@ export class AI {
     if (this.danger || this.easy) this.hunting.clear();
     const hunters = this.danger || this.easy ? [] : mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !this.wave.has(e.id) && !!this.hunter(e, mine));
     const hunts = new Set(hunters.map((e) => e.id));
-    const army = mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !(e.def as UnitDef).trains && !e.inside && e.type !== 'orbemob' && !hunts.has(e.id));
+    const army = mine.filter((e) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !(e.def as UnitDef).cloaked && !(e.def as UnitDef).trains && !e.inside && e.type !== 'orbemob' && e.type !== 'casernevol' && !CARRIERS.includes(e.type) && !hunts.has(e.id));
     const buildings = mine.filter((e) => e.def.kind === 'building');
     // A building turned into another (Récepteur armé…) still counts as what it was.
     const count = (type: string) => buildings.filter((b) => b.type === type || (DEFS[type] as BuildingDef | undefined)?.morphs?.includes(b.type)).length + (type === 'orbe' ? mine.filter((e) => e.type === 'orbemob').length : 0) + builders.reduce((n, s) => n + [s.order, ...s.next].filter((o) => o?.kind === 'build' && o.type === type).length, 0);
@@ -1227,7 +1245,11 @@ export class AI {
       // Fortin by the rally point where the base has none.
       const guards = (DEFS[type] as BuildingDef).bunker || ((type === f.defense || type === f.detector) && type !== f.supply && !(DEFS[type] as BuildingDef).addon);
       const ramp = guards ? this.rampOf(home) : undefined;
-      const spot = (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, (DEFS[type] as BuildingDef).bunker ? this.rallyPoint(home) : undefined);
+      // The Fortin behind a building of ours by the ramp, if one stands there, as a shield (within 10 tiles of the ramp).
+      const shield = (DEFS[type] as BuildingDef).bunker && ramp ? this.behind(ramp, buildings, home) : undefined;
+      const sheltered = shield && this.spot(type, home, shield, true);
+      const close = sheltered && dist((sheltered[0] + def.size / 2) * FP, (sheltered[1] + def.size / 2) * FP, ramp!.x, ramp!.y) <= 10 * FP ? sheltered : null;
+      const spot = close || (ramp && this.spot(type, home, ramp, true)) || this.spot(type, home, (DEFS[type] as BuildingDef).bunker ? this.rallyPoint(home) : undefined);
       // Isdaris (fiche 2010, mod): an Obélisque at rest materialises it, on a spot its side sees; the robots only beam
       // down Obélisques and Récepteurs, for a third more, where no Obélisque can.
       // Out of the construction zone, no Obélisque raises it: a robot does (Codex 26/11: the AI asked the Obélisque again
@@ -1459,7 +1481,9 @@ export class AI {
       // The Observateurs' second one (Couloir temporel) with one base too from minute 12 (équilibreur 05/12: unused).
       const unarmed = (u: string) => ((DEFS[u] as UnitDef).passives?.includes('protection') ? Math.ceil((army.length + 1) / PROTECTED) : abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && (buildings.filter((b) => this.isBase(b) && b.buildLeft === 0).length >= 2 || ctx.minute >= 12) ? 2 : 1);
       // The Dragon only against an enemy strong in flyers (équilibreur 05/12).
-      const trains = ((t.def as BuildingDef).trains ?? []).filter((u) => (u !== 'dragon' || this.enemyAir >= BALANCE.ai.antiAir.per) && !w.lacks(this.player, u, undefined, t) && (arms((DEFS[u] as UnitDef).attack) || own(u) < unarmed(u)) && (t.type === f.tech || own(u) < 3) && own(u) < (CAPPED[u] ?? Infinity));
+      // Humains, Blindés: Scarabées and Bourdons in numbers.
+      const more = (u: string) => (this.strategy.id === 'blindes' ? (BLINDES[u] ?? 0) : 0);
+      const trains = ((t.def as BuildingDef).trains ?? []).filter((u) => (u !== 'dragon' || this.enemyAir >= BALANCE.ai.antiAir.per) && !w.lacks(this.player, u, undefined, t) && (arms((DEFS[u] as UnitDef).attack) || own(u) < Math.max(unarmed(u), more(u))) && (t.type === f.tech || own(u) < Math.max(3, more(u))) && own(u) < (CAPPED[u] ?? Infinity));
       // Its two Espions first once a second base stands (the Couloir temporel, above).
       const corridor = (u: string) => abilitiesOf(DEFS[u] as UnitDef).includes('couloir') && own(u) < unarmed(u);
       const antiAirTrains = trains.filter((u) => arms((DEFS[u] as UnitDef).attack) && reaches((DEFS[u] as UnitDef).attack!, true));
@@ -1585,6 +1609,74 @@ export class AI {
     }
   }
 
+  /**
+   * Humains, the Caserne volante (équilibreur 05/12): with a wave out near its target, it flies forward and lands 18
+   * tiles short of it, its units out by the front; the wave lost or gone, or the Caserne hurt, it flies back to its
+   * place at home. (Not the « pont-levis » at the base's entrance.)
+   */
+  private flyBarracks(ctx: Turn): void {
+    const { w, f, mine, home, rally } = ctx;
+    if (f !== FACTIONS.humains || this.easy) return;
+    let b = this.flyer ? w.entities.get(this.flyer.id) : undefined;
+    if (b && (b.hp <= 0 || b.owner !== this.player || (b.type !== 'casernevolante' && b.type !== 'casernevol'))) b = this.flyer = undefined;
+    if (!b) {
+      b = mine.find((e) => e.type === 'casernevolante' && e.buildLeft === 0);
+      if (!b) return;
+      this.flyer = { id: b.id, home: [b.tx, b.ty] };
+    }
+    const fl = this.flyer!;
+    const size = (DEFS.casernevolante as BuildingDef).size;
+    const at = ([tx, ty]: [number, number]) => ({ x: (tx + (size >> 1)) * FP + FP / 2, y: (ty + (size >> 1)) * FP + FP / 2 });
+    const wave = [...this.wave].map((id) => w.entities.get(id)).filter((u): u is Entity => !!u && !!w.fightsWith(u));
+    const body = this.body(wave);
+    const target = body && this.enemyTarget(home);
+    // Out once a wave of six stands near its target; back once the wave is lost or held, the base raided or it hurt.
+    if (!fl.out && !this.scared && !this.danger && wave.length >= 6 && body && target && dist(body.x, body.y, target.x, target.y) < 25 * FP && b.hp * 2 >= b.maxHp) {
+      const d = dist(target.x, target.y, home.x, home.y);
+      const k = Math.min(1, (18 * FP) / Math.max(d, 1));
+      fl.out = this.landing(target.x + Math.trunc((home.x - target.x) * k), target.y + Math.trunc((home.y - target.y) * k), size);
+    } else if (fl.out && (this.scared || this.danger || !wave.length || b.hp * 2 < b.maxHp)) fl.out = undefined;
+    if (b.type === 'casernevolante') {
+      const atHome = b.tx === fl.home[0] && b.ty === fl.home[1];
+      // Landed: up when it should be elsewhere (forward, or home again), its queue emptied first.
+      if (atHome === !!fl.out) {
+        if (b.queue.length) ctx.out.push({ player: this.player, kind: 'cancel', ids: [b.id] });
+        else if (b.abilityCd === 0) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'envol' });
+      } else if (!atHome && b.rally && dist(b.rally.x, b.rally.y, b.x, b.y) > 3 * FP) {
+        // Out: its units wait by it for the next wave.
+        ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: b.x, y: b.y + (size + 1) * FP });
+      } else if (atHome && b.rally && dist(b.rally.x, b.rally.y, rally.x, rally.y) > 3 * FP) ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: rally.x, y: rally.y });
+      return;
+    }
+    // Aloft: to its landing spot forward, else home to its own (or the nearest free one, its place taken meanwhile).
+    if (b.abilityCd > 0) return;
+    if (!fl.out && !w.canPlace('casernevolante', fl.home[0], fl.home[1], this.player)) {
+      const near = this.landing(at(fl.home).x, at(fl.home).y, size);
+      if (near) fl.home = near;
+    }
+    if (fl.out && !w.canPlace('casernevolante', fl.out[0], fl.out[1], this.player)) fl.out = this.landing(at(fl.out).x, at(fl.out).y, size);
+    const p = at(fl.out ?? fl.home);
+    if (!(b.order?.kind === 'cast' && b.order.x !== undefined && dist(b.order.x, b.order.y!, p.x, p.y) < FP)) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'atterrissage', x: p.x, y: p.y });
+  }
+
+  /** A footprint where a building of this size may land, nearest the point (within 6 tiles); ties toward the map's corner the point faces from, as spot() does. */
+  private landing(x: number, y: number, size: number): [number, number] | undefined {
+    const w = this.world;
+    const [cx, cy] = [Math.floor(x / FP) - (size >> 1), Math.floor(y / FP) - (size >> 1)];
+    const sx = 2 * x < w.map.width * FP ? 1 : -1;
+    const sy = 2 * y < w.map.height * FP ? 1 : -1;
+    let best: [number, number] | undefined;
+    let key = [Infinity, 0, 0];
+    for (let ty = cy - 6; ty <= cy + 6; ty++) {
+      for (let tx = cx - 6; tx <= cx + 6; tx++) {
+        if (!w.canPlace('casernevolante', tx, ty, this.player)) continue;
+        const k = [(tx - cx) * (tx - cx) + (ty - cy) * (ty - cy), (tx - cx) * sx, (ty - cy) * sy];
+        if (k[0] < key[0] || (k[0] === key[0] && (k[1] < key[1] || (k[1] === key[1] && k[2] < key[2])))) [best, key] = [[tx, ty], k];
+      }
+    }
+    return best;
+  }
+
   /** Z: the Barge ferries a leaving wave. */
   private barge(ctx: Turn): void {
     const { w, mine, home, buildings, minute, rally } = ctx;
@@ -1596,7 +1688,7 @@ export class AI {
       ctx.out.push({ player: this.player, kind: 'train', ids: [deck.id], type: 'barge' });
       ctx.minerals -= (DEFS.barge as UnitDef).cost.minerals;
     }
-    if (barge) {
+    if (barge && !this.drops.has(barge.id) && barge.id !== this.spotter) {
       this.wave.delete(barge.id);
       const aboard = mine.filter((u) => u.inside === barge.id);
       const goal = this.enemyTarget(home);
@@ -2644,6 +2736,8 @@ export class AI {
     if (key === 'belluaire' && this.massBio()) return undefined;
     // One Bourdon of two or more: the others fly over the army.
     if (key === 'bourdon' && mine.filter((o) => o.type === 'bourdon').length < 2) return undefined;
+    // Chars Pégase once they fly (Décollage), and not against an army of machines: with the army then.
+    if (key === 'pegase' && (!w.level(this.player, 'decollage') || this.mechanicalShare() >= 0.4)) return undefined;
     // The Z Espion once a Méga-espion (invisible for good): its Impulsion among the workers.
     if (key === 'zespion' && !w.level(this.player, 'megaespion')) return undefined;
     // Those at the expansions hunt only while one is left unguarded; the Jet sonique socles wait at home for one.
@@ -2700,6 +2794,52 @@ export class AI {
     });
   }
 
+  /** A transport (CARRIERS) of ours with nothing on board and no pack to carry. */
+  private idleCarrier(u: Entity): boolean {
+    return CARRIERS.includes(u.type) && u.owner === this.player && u.hp > 0 && !this.drops.has(u.id) && this.world.load(u) === 0;
+  }
+
+  /**
+   * Équilibreur 05/12: a transport (Dirigeable, Barge) with a hunters' pack on board (hunt) flies it to its prey and lets
+   * it out 4 tiles short, or where it is once hurt, then comes home. The pack waits 20 seconds at most to board.
+   */
+  private drop(ctx: Turn): void {
+    const { w, rally } = ctx;
+    for (const [id, d] of this.drops) {
+      const t = w.entities.get(id);
+      if (!t || t.hp <= 0 || t.owner !== this.player) {
+        this.drops.delete(id);
+        continue;
+      }
+      const riders = d.ids.map((i) => w.entities.get(i)).filter((u): u is Entity => !!u && u.hp > 0);
+      const aboard = riders.filter((u) => u.inside === id);
+      if (!d.launched) {
+        if (aboard.length < riders.length && w.tick - d.since < ticks(20)) continue;
+        if (!aboard.length) {
+          for (const i of d.ids) this.hunting.delete(i);
+          this.drops.delete(id);
+          continue;
+        }
+        d.launched = true;
+      }
+      if (!aboard.length) {
+        // All out: home, the pack on its own (hunt).
+        this.drops.delete(id);
+        if (!(t.order?.kind === 'move' && dist(t.order.x, t.order.y, rally.x, rally.y) < 3 * FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [id], x: rally.x, y: rally.y });
+        continue;
+      }
+      const held = this.quarry.get(d.key);
+      const q0 = held !== undefined ? w.entities.get(held) : undefined;
+      const q = q0 && q0.hp > 0 && w.hostile(q0.owner, this.player) && !q0.inside ? q0 : this.prey(HUNTERS[d.key], aboard, t);
+      if (q) this.quarry.set(d.key, q.id);
+      // No prey left: back home with them, let out there.
+      const goal = q ?? rally;
+      const there = dist(t.x, t.y, goal.x, goal.y) <= (q ? 4 : 3) * FP;
+      if (there || t.hp * 2 < t.maxHp) ctx.out.push({ player: this.player, kind: 'unload', ids: [id] });
+      else if (!(t.order?.kind === 'move' && dist(t.order.x, t.order.y, goal.x, goal.y) < 2 * FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [id], x: goal.x, y: goal.y });
+    }
+  }
+
   /**
    * Équilibreur 05/12: the hunters' packs. Each kind gathers at the rally point until a pack is there, which then goes
    * together after its prey (HUNTERS), and comes home hurt, outmatched, down to half its number or with no prey left.
@@ -2710,7 +2850,10 @@ export class AI {
     const { w, hunters, rally, home } = ctx;
     for (const id of this.hunting) if (!w.entities.get(id)) this.hunting.delete(id);
     const home1 = (us: Entity[]) => {
-      const ids = us.filter((u) => !(u.order?.kind === 'move' && dist(u.order.x, u.order.y, rally.x, rally.y) < 3 * FP)).map((u) => u.id);
+      // Chars Pégase landed fly home (they gather at the rally point once in the air).
+      const up = us.filter((u) => u.type === 'pegase' && !u.airborne && w.ready(u, 'decollage'));
+      if (up.length) ctx.out.push({ player: this.player, kind: 'ability', ids: up.map((u) => u.id), name: 'decollage' });
+      const ids = us.filter((u) => !up.includes(u) && !(u.order?.kind === 'move' && dist(u.order.x, u.order.y, rally.x, rally.y) < 3 * FP)).map((u) => u.id);
       for (const u of us) this.hunting.delete(u.id);
       if (ids.length) ctx.out.push({ player: this.player, kind: 'move', ids, x: rally.x, y: rally.y });
     };
@@ -2729,13 +2872,15 @@ export class AI {
       if (ids.length) ctx.out.push({ player: this.player, kind: 'attack', ids, x: body0.x, y: body0.y });
     } else if (this.helpers.size && w.tick >= this.helpUntil) this.helpers.clear();
     for (const id of this.helpers) if (!w.entities.get(id)) this.helpers.delete(id);
-    // A wave below a cliff its target stands on: a Plésiosaure (it flies) over the cliff's edge, for the sight.
+    // A wave below a cliff its target stands on: a transport idle (Dirigeable, Barge) or a Plésiosaure (they fly) over
+    // the cliff's edge, for the sight.
     const target = wave.length ? this.enemyTarget(home) : undefined;
     const body = this.body(wave.filter((u) => !flies(u) && !!w.fightsWith(u)));
     const level = (p: { x: number; y: number }) => w.grid.level(Math.floor(p.x / FP), Math.floor(p.y / FP));
     const spot = this.spotter !== undefined ? w.entities.get(this.spotter) : undefined;
     if (!this.danger && !(spot && hurt(spot)) && target && body && dist(body.x, body.y, target.x, target.y) < 14 * FP && level(target) > level(body)) {
-      const s = spot ?? hunters.filter((u) => u.type === 'plesiosaure' && !this.helpers.has(u.id) && !hurt(u)).sort((a, b) => dist(a.x, a.y, body.x, body.y) - dist(b.x, b.y, body.x, body.y) || a.id - b.id)[0];
+      const near = (list: Entity[]) => list.sort((a, b) => dist(a.x, a.y, body.x, body.y) - dist(b.x, b.y, body.x, body.y) || a.id - b.id)[0];
+      const s = spot ?? near(ctx.mine.filter((u) => this.idleCarrier(u) && u.hp * 10 >= u.maxHp * 6)) ?? near(hunters.filter((u) => u.type === 'plesiosaure' && !this.helpers.has(u.id) && !hurt(u)));
       if (s) {
         this.spotter = s.id;
         this.hunting.delete(s.id);
@@ -2752,6 +2897,8 @@ export class AI {
       const key = HUNTERS[u.type] ? u.type : `kit:${u.kit}`;
       packs.set(key, [...(packs.get(key) ?? []), u]);
     }
+    // Kinds a transport carries or takes on board (drop): its pack waits for it.
+    const carried = new Set([...this.drops.values()].map((d) => d.key));
     for (const [key, us] of packs) {
       const h = HUNTERS[key];
       home1(us.filter((u) => hurt(u) && this.hunting.has(u.id)));
@@ -2761,6 +2908,7 @@ export class AI {
       const ready = free.filter((u) => dist(u.x, u.y, rally.x, rally.y) <= 6 * FP);
       const far = free.filter((u) => !ready.includes(u) && !(u.order?.kind === 'move' && dist(u.order.x, u.order.y, rally.x, rally.y) < 3 * FP));
       if (far.length) ctx.out.push({ player: this.player, kind: 'move', ids: far.map((u) => u.id), x: rally.x, y: rally.y });
+      if (carried.has(key)) continue;
       // Down to half a pack: home, to leave again with the next.
       if (out.length && out.length * 2 < h.pack) {
         home1(out);
@@ -2797,6 +2945,29 @@ export class AI {
       }
       this.quarry.set(key, q.id);
       for (const u of pack) this.hunting.add(u.id);
+      // A new pack with its prey far: on board a transport idle at the rally point, if one has room (drop).
+      if (!out.length && DROPPED.includes(key) && dist(c.x, c.y, q.x, q.y) > DROP_FROM * FP) {
+        const need = pack.reduce((n, u) => n + (u.def as UnitDef).supply, 0);
+        const t = ctx.mine.filter((u) => this.idleCarrier(u) && u.id !== this.spotter && dist(u.x, u.y, rally.x, rally.y) < 8 * FP && w.room(u) >= need).sort((a, b) => dist(a.x, a.y, c.x, c.y) - dist(b.x, b.y, c.x, c.y) || a.id - b.id)[0];
+        if (t) {
+          ctx.out.push({ player: this.player, kind: 'smart', ids: pack.map((u) => u.id), x: t.x, y: t.y, target: t.id });
+          this.drops.set(t.id, { key, ids: pack.map((u) => u.id), since: w.tick, launched: false });
+          continue;
+        }
+      }
+      // Chars Pégase: in the air to the base, down by it to hit it (in the air they hit flyers only).
+      if (key === 'pegase') {
+        for (const u of pack) {
+          if (w.busy(u) || u.held) continue;
+          const d = dist(u.x, u.y, q.x, q.y);
+          const o = u.order;
+          if (u.airborne && d <= 4 * FP && w.ready(u, 'decollage')) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'decollage' });
+          else if (!u.airborne && d > 6 * FP && w.ready(u, 'decollage')) ctx.out.push({ player: this.player, kind: 'ability', ids: [u.id], name: 'decollage' });
+          else if (u.airborne && !(o?.kind === 'move' && dist(o.x, o.y, q.x, q.y) < 2 * FP)) ctx.out.push({ player: this.player, kind: 'move', ids: [u.id], x: q.x, y: q.y });
+          else if (!u.airborne && d <= 6 * FP && !((o?.kind === 'attackMove' && dist(o.x, o.y, q.x, q.y) < 3 * FP) || o?.kind === 'attack')) ctx.out.push({ player: this.player, kind: 'attack', ids: [u.id], x: q.x, y: q.y });
+        }
+        continue;
+      }
       const ids = pack.filter((u) => {
         const o = u.order;
         if (h.prey === 'bases' || h.prey === 'expansions') return !(o?.kind === 'attackMove' && (!!o.target || dist(o.x, o.y, q.x, q.y) < 3 * FP)) && o?.kind !== 'attack';
@@ -3052,7 +3223,7 @@ export class AI {
           // Pégase: up against flyers only, down again once none is left.
           const air = near.some((f) => flies(f));
           const ground = near.some((f) => !flies(f));
-          if (u.airborne ? !air : air && !ground) cmd = self(u, name);
+          if (!this.hunting.has(u.id) && (u.airborne ? !air : air && !ground)) cmd = self(u, name);
         }
         if (cmd) {
           out.push(cmd);
@@ -3263,6 +3434,15 @@ export class AI {
     // Each share bent by the read of the enemy (strategy.ts, fitSeen), as far as it is sure, against the Auxiliaire's:
     // Phalangistes against machines, Belluaires against infantry, more Légionnaires against infantry (up to twice).
     // Never fewer than usual: shares bent down too (½ to 2) cost the Humans 7 wins in 96 against the 0.9.147 AI.
+    // Blindés: Phalangistes, Soigneurs on schedule, Auxiliaires only to man the Fortins.
+    if (this.strategy.id === 'blindes' && !this.enemyAir) {
+      const healers = own.filter((u) => (u.def as UnitDef).heal).length;
+      if (energy >= 100 && minerals >= (DEFS.soigneur as UnitDef).cost.minerals && healers * 4 < own.length && !this.world.lacks(this.player, 'soigneur', undefined, at)) return 'soigneur';
+      const fortins = [...this.world.entities.values()].filter((b) => b.owner === this.player && b.type === 'fortin').length;
+      const aux = own.filter((u) => u.type === 'auxiliaire').length + [...this.world.entities.values()].filter((u) => u.owner === this.player && u.type === 'auxiliaire' && u.inside).length;
+      if (aux < FORTIN_CREW * Math.max(1, fortins) || this.world.lacks(this.player, 'phalangiste', undefined, at)) return 'auxiliaire';
+      return 'phalangiste';
+    }
     const c = confidence(this.seen);
     const base = Math.max(0.05, fitSeen('auxiliaire', this.seen));
     const bend = (t: string) => Math.min(2, Math.max(1, 1 + c * (fitSeen(t, this.seen) / base - 1)));
@@ -3599,6 +3779,17 @@ export class AI {
    * The top of the base's ramp: the ramp tile by its plateau nearest the rally point (toward the map's middle), within
    * 25 tiles of it; none for a base with no ramp.
    */
+  /** The point just behind our finished building nearest the ramp (within 8 tiles, on the base's plateau), seen from the ramp. */
+  private behind(ramp: { x: number; y: number }, buildings: Entity[], home: Entity): { x: number; y: number } | undefined {
+    const b = buildings
+      .filter((o) => o.buildLeft === 0 && !(o.def as BuildingDef).bunker && dist(o.x, o.y, ramp.x, ramp.y) < 8 * FP && this.onPlateau(home, Math.floor(o.x / FP), Math.floor(o.y / FP), 1))
+      .sort((a, c) => dist(a.x, a.y, ramp.x, ramp.y) - dist(c.x, c.y, ramp.x, ramp.y) || a.id - c.id)[0];
+    if (!b) return undefined;
+    const d = Math.max(dist(b.x, b.y, ramp.x, ramp.y), 1);
+    const k = (((b.def as BuildingDef).size / 2 + 2) * FP) / d;
+    return { x: b.x + Math.trunc((b.x - ramp.x) * k), y: b.y + Math.trunc((b.y - ramp.y) * k) };
+  }
+
   private rampOf(home: Entity): { x: number; y: number } | undefined {
     if (this.ramps.has(home.id)) return this.ramps.get(home.id);
     const w = this.world;
