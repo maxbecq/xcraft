@@ -71,7 +71,9 @@ if not quad:
     # to the hinge behind the teeth. Rodin's mesh is in pieces at its seams: a piece wholly in front of the hinge goes
     # with the side its middle lies on; a tiny one (a tooth, all of them hang from the upper jaw, their tips below the
     # line) stays up, unless it lies wholly under the teeth's tips (the chin).
-    hinge = Vector((cx, snout.y + 0.105 * L, snout.z))
+    # (the hinge well back, at the corner of the mouth: the user 07/12, « l'allosaure perd la moitié inférieure de sa
+    # mâchoire » with it at 0.105, only its front opening)
+    hinge = Vector((cx, snout.y + 0.14 * L, snout.z))
     chin = Vector((cx, snout.y + 0.035 * L, snout.z - 0.09 * h))
     def below(c):
         t = (c.y - snout.y) / (hinge.y - snout.y)
