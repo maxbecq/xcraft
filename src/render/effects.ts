@@ -1278,6 +1278,15 @@ export class Effects {
         this.later.push({ t: 0.15, fn: () => (this.rise(p, R, 0x8fe8ff, 34, 1.3, true), shards(p.clone().setY(p.y + 0.3), 0xc8f4ff, 22, R * 0.9)) });
         return true;
       }
+      case 'silence': {
+        // Silence des ions: a line from the Druide to the spot, circles of cold light running out to the zone's edge,
+        // lines of it falling all over the zone as the air goes dead (its dome while it lasts: Effects.isSpells).
+        const R = BALANCE.abilities.silence.radius ?? 6;
+        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.3), 0x9ac8ff);
+        sweep(R, 0x9ac8ff, 4, 0.4);
+        this.rise(p, R, 0x9ac8ff, 46, 2.2, false, true);
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
