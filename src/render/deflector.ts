@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, type Object3D, PlaneGeometry, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
+import { BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
 import { isLite } from './textures';
 
 /**
@@ -9,13 +9,12 @@ import { isLite } from './textures';
  * carries it, its shader marches each ray through a thick ring round the tower (from `R_IN` to `R_OUT` of the
  * building's width, from its foot to its top) and gathers a 3D noise wound into a whirl: it turns round the tower, faster
  * near it, twists with the height and rises slowly. Each step is lit from one side by a second, cheaper look towards the
- * light, so the cloud has a lit flank and a dark one; deep indigo and violet, denser cyan filaments in its thick, a soft
- * halo where it thins. The ring's edges are torn by the noise but the cylinder still reads. Its far half is drawn on the
+ * light, so the cloud has a lit flank and a dark one; white and blue (the user 07/12: « je ne veux pas de rose ou de violet, juste
+ * du blanc/bleue »): slate blue in its shade, white where lit, pale blue filaments in its thick, a soft halo where it thins. The ring's edges are torn by the noise but the cylinder still reads. Its far half is drawn on the
  * cylinder's back faces, so the tower hides it where it stands before it, its near half on the front faces; the head on top
  * shows through the thin parts. Then, of that cloud: « Mieux, mais avec des reflets blancs/bleu, plus proche du bâtiment et
  * générant de la lumière »: the ring hugs the tower, white-blue glints catch the light on its filaments, the filaments glow,
- * and the plasma lights the tower and the ground round its foot (below, `towerSurfaces` and `groundLight`). Nothing rises
- * above the tower, no ring on the ground. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
+ * and the plasma lights the tower (below, `towerSurfaces`). Nothing rises above the tower, nothing on the ground. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
  */
 const R_IN = 0.36;
 const R_OUT = 0.64;
@@ -124,20 +123,20 @@ void main() {
     if (den > 0.01) {
       float shade = exp(-coarse(p + L * 0.12) * 2.2);
       float side = 0.6 + 0.4 * dot(normalize(p.xz + 1e-4), normalize(L.xz));
-      vec3 c0 = mix(vec3(0.06, 0.025, 0.2), vec3(0.38, 0.2, 0.78), shade * side);
-      c0 = mix(c0, vec3(0.45, 0.9, 1.0) * (0.7 + 0.5 * shade), fil * smoothstep(0.35, 0.8, den) * 0.9);
+      vec3 c0 = mix(vec3(0.05, 0.13, 0.38), vec3(0.42, 0.66, 1.0), shade * side * shade);
+      c0 = mix(c0, vec3(0.55, 0.82, 1.0) * (0.8 + 0.5 * shade), fil * smoothstep(0.35, 0.8, den) * 0.9);
       // bright white-blue glints where a filament catches the light on the lit flank
       float glint = smoothstep(0.25, 0.65, fil * shade * side) * smoothstep(0.3, 0.7, den);
       c0 = mix(c0, vec3(0.88, 0.95, 1.0) * 1.8, glint);
-      float st = 1.0 - exp(-den * dt * 28.0);
+      float st = 1.0 - exp(-den * dt * 22.0);
       col += T * st * c0;
       // the plasma's own light: its filaments glow, seen through the cloud
-      col += T * vec3(0.35, 0.65, 1.0) * fil * den * dt * 3.0;
+      col += T * vec3(0.45, 0.7, 1.0) * fil * den * dt * 3.0;
       T *= 1.0 - st;
       if (T < 0.03) break;
     }
     // the halo: a soft cyan glow where the cloud thins out
-    col += T * vec3(0.25, 0.55, 0.9) * smoothstep(0.0, 0.08, den) * (1.0 - smoothstep(0.08, 0.3, den)) * dt * 0.5;
+    col += T * vec3(0.5, 0.72, 1.0) * smoothstep(0.0, 0.08, den) * (1.0 - smoothstep(0.08, 0.3, den)) * dt * 0.5;
     t += dt;
   }
   gl_FragColor = vec4(col, 1.0 - T);
@@ -166,17 +165,8 @@ export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: n
     holder.add(m);
   }
   // The plasma's light (the user 07/12: « générant de la lumière »), without a light of the renderer's (none in the game:
-  // one would weigh on every material on screen): the tower glows a pale blue that breathes with it, and a soft light
-  // lies on the ground round its foot, strongest at the tower and fading out, no ring.
-  const pool = new Mesh(new PlaneGeometry(1, 1), groundLight(t, seed));
-  pool.rotation.x = -Math.PI / 2;
-  // Laid 0.12 world units up: the building's foot sinks into the ground, which would hide it.
-  pool.position.set((box.min.x + box.max.x) / 2, box.min.y + 0.12 / holder.getWorldScale(new Vector3()).y, (box.min.z + box.max.z) / 2);
-  pool.scale.set(W * 2.6, W * 2.6, 1);
-  pool.userData.noPick = true;
-  pool.userData.noShadow = true;
-  pool.renderOrder = 4;
-  holder.add(pool);
+  // one would weigh on every material on screen): the tower glows a pale blue that breathes with it. None on the ground
+  // (the user 07/12: « Pas de lumière sur le sol »).
   const phase = ((seed * 0.618) % 1) * Math.PI * 2;
   return (time: number) => {
     t.value = time;
@@ -206,22 +196,3 @@ function towerSurfaces(holder: Object3D): MeshStandardMaterial[] {
   });
   return out;
 }
-
-/** The plasma's light on the ground: added to it, pale blue, from the tower's foot out to 1.3 of its width. */
-const groundLight = (t: { value: number }, seed: number) =>
-  new ShaderMaterial({
-    uniforms: { uT: t },
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uT; varying vec2 vUv;
-void main() {
-  float r = length(vUv - 0.5) * 2.0;
-  float fall = pow(1.0 - smoothstep(0.1, 1.0, r), 1.5);
-  float k = 0.85 + 0.12 * sin(uT * 2.3 + ${(((seed * 0.618) % 1) * Math.PI * 2).toFixed(3)}) + 0.05 * sin(uT * 7.1);
-  gl_FragColor = vec4(vec3(0.25, 0.45, 1.0) * fall * 0.9 * k, 1.0);
-}`,
-  });
