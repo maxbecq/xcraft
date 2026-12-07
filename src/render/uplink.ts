@@ -55,8 +55,10 @@ void main() {
   float bands = 0.55 + 0.45 * smoothstep(0.6, 1.0, sin(y * 1.3 - uT * 9.0));
   float twist = 0.5 + 0.5 * sin(vUv.x * 37.7 + y * 0.9 - uT * 4.0);
   float pulse = smoothstep(0.06, 0.0, abs(vUv.y - uPulse)) * step(0.0, uPulse);
-  // the tube's own fade: full at its foot, thinning out into the sky, gone well before its end
-  float fade = 1.0 - smoothstep(0.05, 0.55, vUv.y);
+  // the tube's own fade: rising softly out of the arch (the user 07/12: « il faut que la base du tube ait un dégradé
+  // pour ne pas commencer abruptement »), full a little above it, thinning out into the sky, gone well before its end
+  float foot = smoothstep(0.0, 0.13, vUv.y);
+  float fade = foot * foot * (1.0 - smoothstep(0.1, 0.6, vUv.y));
   ${core
     ? 'vec3 c = vec3(0.8, 0.85, 1.0); float a = vEdge * (0.35 + 0.2 * bands) + pulse;'
     : 'vec3 c = mix(vec3(0.6, 0.38, 1.0), vec3(0.4, 0.92, 1.0), twist); float a = pow(vEdge, 1.6) * (0.22 + 0.35 * bands) + pulse * 0.8;'}
