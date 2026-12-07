@@ -1345,7 +1345,10 @@ export class Effects {
         // (then « viennent encore de plus haut que la sonde et ne sont pas exactement dans son alignement »: from the
         // middle of the probe's body as drawn, bob included, on the straight line to the zone)
         const spy = near((e) => e.type === 'zespion');
-        const from = (spy && this.centre(spy.id)) ?? head(spy);
+        const mid = (spy && this.centre(spy.id)) ?? head(spy);
+        // (and « un peu plus de l'avant de la sonde »: its nose, a body's radius on toward the zone, at the same height)
+        const ahead = p.clone().sub(mid).setY(0);
+        const from = mid.clone().addScaledVector(ahead.normalize(), spy ? spy.radius / FP + 0.15 : 0);
         const T = 0.35 + from.distanceTo(p) * 0.04;
         this.pulses.send(from, p.clone().setY(p.y + 0.4), 0x6affd8, 7, 0.07, T, 0.28, 0.75, 40);
         this.pulses.send(from, from.clone().add(p.clone().sub(from).setLength(0.05)), 0x6affd8, 2, 0.12, 0.25, 0.15, 0.5, 40);
