@@ -17,7 +17,9 @@ Then (the user, same day: "des trous dans le pan de cape sur le côté droit ...
     the band or the cape lower down), so the boxy corner behind his shoulders rounds off;
   - the cape's free edge there (EDGE_Y) is smoothed along itself, at most EDGE_CAP, closing its notches and slits;
   - cloth faces of the upper cape painted within BLEED texels of marble read the blue block (they showed as pale
-    specks, like holes, at a distance).
+    specks, like holes, at a distance), if their own paint is mostly blue already;
+  - the middle of his back under the cape (UNDER_*) reads the blue block too: through the gap under his right arm
+    it showed as a dark grey hole, now it reads as the cape's lining ("bouche-le").
 Its faces read a plain block of the cape's blue painted in an empty corner of the texture; each new vertex takes the
 skinning (and the other attributes) of the nearest vertex of the cloth left, so it moves with the cape.
 
@@ -262,7 +264,21 @@ def texels(f):
     l = (q - uvt[0]) @ np.linalg.inv(M).T; ok = (l[:, 0] >= -0.05) & (l[:, 1] >= -0.05) & (l.sum(1) <= 1.05)
     return np.clip(q[ok, 1].astype(int), 0, TH_ - 1), np.clip(q[ok, 0].astype(int), 0, TW_ - 1)
 cand = np.nonzero(keep & cloth & (c3[:, 1] > RY0) & (c3[:, 1] < RY1))[0]
-risky = np.array([f for f in cand if wd[texels(f)].any()], int)
+blue_t = (T[..., 2] > T[..., 0] * 1.4) & (T[..., 2] > 0.15)
+risky = np.array([f for f in cand if wd[texels(f)].any() and blue_t[texels(f)].mean() > 0.6], int)  # mostly blue already
+# the middle of his back under the cape (marble facing backwards, cloth right behind it within UNDER_D) is never meant to be seen;
+# through the gap between the cape and his right side it showed as a dark grey hole. It reads the cape's blue, so the
+# gap reads as the cape's lining
+UY0, UY1 = f2('UNDER_Y', '1.16,1.55'); UD = envf('UNDER_D', '0.15')
+fnn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); fnn /= np.maximum(np.linalg.norm(fnn, axis=1), 1e-12)[:, None]
+cf = np.nonzero(keep & cloth)[0]; tcl = BVHTree.FromPolygons([Vector(p) for p in PMOD], [tuple(map(int, I[k])) for k in cf])
+und = []
+UX, UN = envf('UNDER_X', '0.12'), envf('UNDER_N', '-0.7')  # middle of his back only, facing straight back
+for f in np.nonzero(keep & ~cloth & (c3[:, 1] > UY0) & (c3[:, 1] < UY1) & (fnn[:, 2] < UN) & (np.abs(c3[:, 0] - AX[0]) < UX))[0]:
+    h = tcl.ray_cast(Vector(PMOD[I[f]].mean(0).tolist()), Vector((0, 0, -1)), UD)
+    if h[0] is not None: und.append(f)
+print('his back under the cape painted blue', len(und))
+risky = np.unique(np.r_[risky, np.array(und, int)])
 row_of = -np.ones(len(I), int); row_of[~gone] = np.arange(int((~gone).sum()))
 Ik = I[~gone].copy(); dup_src = I[risky].ravel()
 Ik[row_of[risky]] = (old_n + len(NP) + np.arange(len(dup_src))).reshape(-1, 3)
