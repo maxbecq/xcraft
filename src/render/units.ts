@@ -2814,6 +2814,7 @@ export class EntityRenderer {
     let hover = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
     if (e.type === 'moissonneur') reaperArms(v, e);
     if (e.type === 'orbemob') orbCharge(v, e);
+    if (e.type === 'drone') droneShovel(v, e);
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
     // slowly at first and faster as it goes.
     if (v.flight?.kind === 'up') {
@@ -4465,20 +4466,21 @@ function biteBlow(v: View, e: Entity): void {
   }
 }
 
-/** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
- * moment de l'arc »). Its model is one static mesh: its two thin arms, hanging clear of its body on either side, are
- * swung up and forward about their shoulders in a copy of its geometry of its own, then let down after the hit. */
-function reaperArms(v: View, e: Entity): void {
-  const k = blowPhase(e, 450);
-  const m = v.model;
-  const raise = Math.max(-k, k); // up through the wind-up, held at the hit, then down
-  const ud = m.userData as { arms?: { mesh: Mesh; base: Float32Array; nbase: Float32Array; w: Float32Array; at: number } };
-  if (!ud.arms) {
-    if (!raise) return;
-    let mesh: Mesh | undefined;
-    m.traverse((o) => (mesh ??= o instanceof Mesh ? o : undefined));
-    if (!mesh) return;
-    const g = mesh.geometry.clone();
+/**
+ * A part of a static mesh swung about a pivot line across it (the model's X axis), in a copy of its geometry of its
+ * own: `weight` picks the part's vertices (0..1, by their place in the mesh's own space, so a soft edge bends rather
+ * than tears), `py`/`pz` the pivot, `th` the angle now (negative brings what hangs below the pivot forward and up).
+ * `mesh`: the mesh's name, else the model's first. Rewritten only when the angle changes.
+ */
+function swingPart(m: Object3D, key: string, th: number, weight: (x: number, y: number, z: number) => number, py: number, pz: number, mesh?: string): void {
+  type Part = { mesh: Mesh; base: Float32Array; nbase: Float32Array; w: Float32Array; at: number };
+  const parts = (m.userData.swung ??= {}) as Record<string, Part>;
+  if (!parts[key]) {
+    if (!th) return;
+    let found: Mesh | undefined;
+    m.traverse((o) => (found ??= o instanceof Mesh && (!mesh || o.name === mesh) ? o : undefined));
+    if (!found) return;
+    const g = found.geometry.clone();
     const pos = g.attributes.position;
     const nrm = g.attributes.normal;
     const base = new Float32Array(pos.count * 3);
@@ -4487,30 +4489,26 @@ function reaperArms(v: View, e: Entity): void {
     for (let i = 0; i < pos.count; i++) {
       base.set([pos.getX(i), pos.getY(i), pos.getZ(i)], i * 3);
       if (nrm) nbase.set([nrm.getX(i), nrm.getY(i), nrm.getZ(i)], i * 3);
-      // the arms: clear of the body sideways, below the shoulders (measured on moissonneur-meshy.glb)
-      const x = Math.abs(base[i * 3]);
-      const y = base[i * 3 + 1];
-      w[i] = MathUtils.smoothstep(x, 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08);
+      w[i] = weight(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
     }
     g.setAttribute('position', new BufferAttribute(base.slice(), 3));
     if (nrm) g.setAttribute('normal', new BufferAttribute(nbase.slice(), 3));
-    mesh.geometry = g; // shortcut: the copy is not freed with the view; one per Moissonneur that ever fought
-    ud.arms = { mesh, base, nbase, w, at: -1 };
+    found.geometry = g; // shortcut: the copy is not freed with the view; one per such unit that ever fought
+    parts[key] = { mesh: found, base, nbase, w, at: 0 };
   }
-  const a = ud.arms;
-  if (Math.abs(a.at - raise) < 1e-3) return;
-  a.at = raise;
+  const a = parts[key];
+  if (Math.abs(a.at - th) < 1e-3) return;
+  a.at = th;
   const pos = a.mesh.geometry.attributes.position as BufferAttribute;
   const nrm = a.mesh.geometry.attributes.normal as BufferAttribute | undefined;
   const P = pos.array as Float32Array;
   const N = nrm?.array as Float32Array | undefined;
-  const SHOULDER_Y = 0.0;
   for (let i = 0; i < a.w.length; i++) {
-    const th = -2.3 * MathUtils.smoothstep(raise, 0, 1) * a.w[i]; // about the side axis: the hands come forward and up
-    const c = Math.cos(th), s = Math.sin(th);
-    const dy = a.base[i * 3 + 1] - SHOULDER_Y, dz = a.base[i * 3 + 2];
-    P[i * 3 + 1] = SHOULDER_Y + dy * c - dz * s;
-    P[i * 3 + 2] = dy * s + dz * c;
+    if (!a.w[i]) continue;
+    const c = Math.cos(th * a.w[i]), s = Math.sin(th * a.w[i]);
+    const dy = a.base[i * 3 + 1] - py, dz = a.base[i * 3 + 2] - pz;
+    P[i * 3 + 1] = py + dy * c - dz * s;
+    P[i * 3 + 2] = pz + dy * s + dz * c;
     if (N) {
       const ny = a.nbase[i * 3 + 1], nz = a.nbase[i * 3 + 2];
       N[i * 3 + 1] = ny * c - nz * s;
@@ -4520,6 +4518,24 @@ function reaperArms(v: View, e: Entity): void {
   pos.needsUpdate = true;
   if (nrm) nrm.needsUpdate = true;
   a.mesh.geometry.computeBoundingSphere();
+}
+
+/** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
+ * moment de l'arc »): its two thin arms, hanging clear of its body on either side (measured on moissonneur-meshy.glb),
+ * swung up and forward about their shoulders through the wind-up, held up through the hit, then let down. */
+function reaperArms(v: View, e: Entity): void {
+  const k = blowPhase(e, 450);
+  const raise = MathUtils.smoothstep(Math.max(-k, k), 0, 1);
+  swingPart(v.model, 'arms', -2.3 * raise, (x, y) => MathUtils.smoothstep(Math.abs(x), 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08), 0, 0);
+}
+
+/** The Drone's shovel arm in time with its zap (the user 07/12: « il faut voir la pelle s'abattre ou se lever quand le
+ * coup est donné, de manière synchrone avec l'éclair »): its forearm and bucket, out in front of it (measured on
+ * drone-meshy.glb), raised about the elbow through the wind-up, then slammed down past rest as the arc leaves. */
+function droneShovel(v: View, e: Entity): void {
+  const k = blowPhase(e, 380);
+  const th = k < 0 ? -1.0 * MathUtils.smoothstep(-k, 0, 1) : 0.35 * k * k;
+  swingPart(v.model, 'shovel', th, (x, y, z) => MathUtils.smoothstep(z, 0.6, 0.72) * (1 - MathUtils.smoothstep(Math.abs(x), 0.25, 0.32)) * MathUtils.smoothstep(y, -0.35, -0.25), 0.35, 0.75, 'Mesh_0');
 }
 
 /** The Orbe on the move charging before it fires (the user 07/12: « une charge électrique entoure les anneaux avant de
