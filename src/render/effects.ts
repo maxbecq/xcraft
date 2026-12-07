@@ -1354,6 +1354,16 @@ export class Effects {
         sweep(Math.min(BALANCE.abilities.observatoire.radius ?? 6, 15), 0xfff4d0, 5, 0.4);
         return true;
       }
+      case 'bouclierplasma': {
+        // Bouclier de plasma: the case closing round the building: a circle at its foot, lines climbing its walls,
+        // slivers of glass thrown off (the case of glass: render/glass.ts).
+        const b = near((e) => e.def.kind === 'building' && e.phased > 0, 3);
+        const r = (b ? (b.def as { size: number }).size * 0.5 : 1.5) * 1.3;
+        this.circle(p, r, 0x6ae8ff, 0.6);
+        this.rise(p, r, 0x6ae8ff, 40, 2.4, true);
+        this.later.push({ t: 0.4, fn: () => shards(p.clone().setY(p.y + 2), 0xc8f4ff, 16, r) });
+        return true;
+      }
     }
     return false;
   }
