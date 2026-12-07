@@ -11,7 +11,7 @@ import { checkMap, parseMap as parseMapText, PLANETS } from '../mapcheck';
 import { drawMapThumb } from '../mappicker';
 import { encodeSeats, type Seat } from '../game/seats';
 import { addMap, isImported, MAX_IMPORTED } from '../maps';
-import { unplayable } from '../mapplay';
+import { unplayable, unplayableAt } from '../mapplay';
 import { fromGameFile, gameText, MAX_PLAYERS, MAX_SIZE, parseMap, type Symmetry, blankMap, toGameFile } from './format2';
 import { act, changed, ed, onChanged, type Tool, TOOL_HELP, TOOL_NAMES } from './state';
 import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel, setPlayers } from './panels';
@@ -278,7 +278,17 @@ function fullCheck(): { format: string | null; counts: [number, string | null][]
     const { map, notes } = toGameFile(ed.f);
     const c = checkMap(JSON.parse(JSON.stringify(map)), true, false); // all but the picture, drawn at the export
     if (typeof c === 'string') return { format: c, counts: [], notes };
-    return { format: null, counts: c.players.map((k) => [k, unplayable({ ...c, players: [k] })?.replace(/^À \d+ joueurs : /, '') ?? null]), notes };
+    // A count is played if every count up to it is (a closed seat is never filled): each checked once, on one file
+    // (mapplay.ts builds its terrain once for them all).
+    const at = new Map<number, string | null>();
+    const upTo = (k: number) => {
+      for (let n = 2; n <= k; n++) {
+        if (!at.has(n)) at.set(n, unplayableAt(c, n));
+        if (at.get(n)) return at.get(n)!.replace(/^À \d+ joueurs : /, '');
+      }
+      return null;
+    };
+    return { format: null, counts: c.players.map((k) => [k, upTo(k)]), notes };
   } catch (e) {
     return { format: (e as Error).message, counts: [], notes: [] };
   }

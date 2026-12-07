@@ -1,5 +1,6 @@
 import { type BuildingDef, type Faction, FACTIONS } from './data';
-import { buildMap, type MapFile, seatAt } from './maps';
+import type { GameMap } from './map';
+import { buildMap, type MapFile, seatAt, turnsOf } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import type { Entity, World } from './sim/world';
@@ -25,7 +26,7 @@ export function unplayableAt(def: MapFile, players: number, shared = true): stri
     // The terrain is the same for every camp: built once (buildMap, the most of createMatch's time), every match on it,
     // one match of Humains for both checks (none of them changes what it reads). `shared` false: the old way, a match
     // and a terrain of its own for each (mapplay.same.test compares).
-    const built = shared ? buildMap(def, players, def.biome) : undefined;
+    const built = shared ? terrain(def, players) : undefined;
     const match = (f: Faction) => createMatch(Array(players).fill(f), undefined, def, def.biome, built);
     const w = match('humains');
     const why = check(def, players, w) ?? starts(players, shared ? w : match('humains'), match);
@@ -33,6 +34,20 @@ export function unplayableAt(def: MapFile, players: number, shared = true): stri
   } catch {
     return 'la carte ne se construit pas.';
   }
+}
+
+/** The last file's terrains, per set of parts: its text (picture aside), not the object, the key (a file changed in
+ * place is another file; unplayable's counts, and the editor's one a frame, read the same one). */
+let terrains: { file: string; byParts: Map<string, GameMap> } | null = null;
+/** buildMap(def, players): the player count changes it through its parts only (maps.ts turnsOf: an « auto » map is
+ * two halves for two, quarters beyond), so a file builds once per set of parts, not once per count. */
+function terrain(def: MapFile, players: number): GameMap {
+  const file = JSON.stringify({ ...def, thumb: '' });
+  if (terrains?.file !== file) terrains = { file, byParts: new Map() };
+  const key = turnsOf(def, players).join();
+  const built = terrains.byParts.get(key) ?? buildMap(def, players, def.biome);
+  terrains.byParts.set(key, built);
+  return built;
 }
 
 /** Every camp's first units where createMatch puts them: within the map, walkers on open ground (Codex, 2026-11-26:
