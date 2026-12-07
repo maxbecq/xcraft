@@ -834,8 +834,8 @@ export class Effects {
     const vel = to.clone().sub(from).divideScalar(T);
     vel.y += 0.5 * g * T;
     // its glass, and what is in it (each a chip; gone as it lands)
-    this.chips.spawn(from, vel, T / 0.78, 0.2, 0xd8efe6, g, 0.85, to.y - 0.3);
-    this.chips.spawn(from.clone().setY(from.y - 0.04), vel, T / 0.78, 0.16, color, g, 0.85, to.y - 0.3);
+    this.chips.spawn(from, vel, T / 0.78, 0.15, 0xd8efe6, g, 0.85, to.y - 0.3);
+    this.chips.spawn(from.clone().setY(from.y - 0.05), vel, T / 0.78, 0.2, color, g, 0.85, to.y - 0.3);
     this.later.push({
       t: T,
       fn: () => {
@@ -850,7 +850,21 @@ export class Effects {
   private humanCast(world: World, c: { kind: string; x: number; y: number }): boolean {
     const p = this.at(c.x, c.y, 0.1);
     const handOf = (e: Entity | undefined, h = 0.7) => (e && this.hand(e.id, h, 0.3, 0.3, e.radius / FP)) ?? (e ? this.at(e.x, e.y, 0.9) : p.clone().setY(p.y + 1));
+    /** The unit the spell fell on: the nearest to its point that `on` holds for. */
+    const struck = (on: (e: Entity) => boolean) => [...world.entities.values()].filter((e) => e.hp > 0 && on(e) && Math.hypot(e.x - c.x, e.y - c.y) <= e.radius + 2 * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+    const chest = (e: Entity) => this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + 0.6 * (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8));
     switch (c.kind) {
+      case 'regenerant': {
+        // Régénérant: a vial of green syrup thrown at the ally; it breaks on him, the syrup runs down him in drops and a
+        // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
+        const t = struck((e) => e.ferveur > 0);
+        const to = t ? chest(t) : p.clone().setY(p.y + 0.6);
+        this.flask(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), to, 0x4fd08a, () => {
+          this.grains(to, 0x4fd08a, 14, 0.7, 0.6, 0.06, 0.5, 1.1);
+          for (let i = 0; i < 10; i++) this.later.push({ t: i * 0.09, fn: () => this.spawn(this.tex.smoke, 0xb8f0c8, to.clone().add(rnd(0.3)), new Vector3((Math.random() - 0.5) * 0.3, 0.9, (Math.random() - 0.5) * 0.3), 1.1, 0.2, 0.6, 0.5, 0, false) });
+        });
+        return true;
+      }
       case 'filet': {
         // Attraper une proie: the Belluaire's net of rope, thrown spinning from his hand, opening as it flies, falling
         // over its prey and draped on it while it holds it (render/humanfx.ts Nets; Effects.lasting keeps it).
