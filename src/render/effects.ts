@@ -1250,6 +1250,15 @@ export class Effects {
       for (let k = 1; k <= steps; k++) this.later.push({ t: (k - 1) * 0.12, fn: () => this.circle(p, (R * k) / steps, color, life, k === steps ? 0.8 : 0.45) });
     };
     switch (c.kind) {
+      case 'enfouissement': {
+        // Enfouissement: the Créature digs itself in, or tears itself out: clods and earth thrown up round the spot,
+        // dust rolling off it (its mound while it lies under: Effects.isSpells).
+        const out = !near((e) => e.type === 'creature', 1)?.burrowed;
+        this.grains(p, 0x6a5238, out ? 26 : 18, 1.5, out ? 3.2 : 2.2, 0.11, 0.6, 1.4);
+        this.grains(p, 0x8a7050, 14, 1.1, 1.8, 0.07, 0.5, 1.1);
+        this.vapour(p, 0xb09870, 14, 1.3, 1, 0.7, 0.12, 0.55);
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
