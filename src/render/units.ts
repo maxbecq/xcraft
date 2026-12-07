@@ -1490,6 +1490,7 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
+        ANKY_COLD.delete(id);
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
         if (this.holos.delete(id)) setHolo(v.model, 0, 0);
         if (v.ghost) {
@@ -1801,7 +1802,8 @@ export class EntityRenderer {
       if (v.aimAt !== undefined) v.target = v.aimAt;
       // The Ankylosaure strikes with its tail club: the game's own turn, three-eighths round (CLUB_TURN), brings the club
       // round onto its foe; it faces it again after. Its pace is its own (ankyTurn).
-      const club = e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0 ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
+      if (e.type === 'ankylosaure') ankyColdSeen(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+      const club = e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
       if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
@@ -4645,7 +4647,19 @@ function ankyTimes(e: Entity, cooldown: number): { left: number; since: number; 
   };
 }
 /** Where in its clip (0..1) the tail is. */
+/**
+ * Ankylosaures whose coming blow, or the one just struck, had no wind-up: the game strikes at once when a fighter with
+ * its cooldown run out comes in reach, with no time to draw the club back. That blow is played without a gesture, facing
+ * its foe, only its impact seen (the user 07/12, after a half blow at the start: « B, rendu seul »). The sim lowers the
+ * cooldown at the start of a tick and strikes later in it, so a cooldown of 0 is only ever seen before such a blow.
+ */
+const ANKY_COLD = new Set<number>();
+function ankyColdSeen(e: Entity, cooldown: number): void {
+  if (e.cooldown === 0) ANKY_COLD.add(e.id);
+  else if (ankyTimes(e, cooldown).since >= ANKY_BACK_MS) ANKY_COLD.delete(e.id); // that blow's time is over: the next is drawn back
+}
 function ankyClip(e: Entity, cooldown: number): number {
+  if (ANKY_COLD.has(e.id)) return 0;
   const { left, since, cock } = ankyTimes(e, cooldown);
   if (since >= 0 && since < ANKY_BACK_MS) return 0.2 * (1 - since / ANKY_BACK_MS); // going back, evenly
   if (left < ANKY_SWING_MS) return 0.2; // drawn back, swept round by the body's turn
