@@ -895,11 +895,22 @@ export class EntityRenderer {
   private keepHeadOut(v: View): void {
     v.model.position.x = 0;
     v.model.position.z = 0;
-    if (v.aimAt === undefined || !v.aimTo) return;
+    if (v.aimAt === undefined || !v.aimTo) return void (v.headReach = undefined);
     const head = v.model.getObjectByName('snout');
     if (!head) return;
     v.model.updateMatrixWorld(true);
     const tip = head.getWorldPosition(HAND_P);
+    if (v.type === 'belluaire') {
+      // Its raptor lunges with each thrust (the user 07/12: its head went into its foe, and the hold-back, every frame,
+      // ate the lunge): held back once, by the farthest its head reaches, so the lunge shows and stops short of the foe.
+      const reach = (tip.x - v.root.position.x) * Math.sin(v.heading) + (tip.z - v.root.position.z) * Math.cos(v.heading);
+      v.headReach = Math.max(v.headReach ?? 0, reach);
+      const back = v.headReach + (v.foeRadius ?? 0.4) + 0.2 - Math.hypot(v.aimTo.x - v.root.position.x, v.aimTo.z - v.root.position.z);
+      if (back <= 0) return;
+      v.model.position.x = -Math.sin(v.heading) * back;
+      v.model.position.z = -Math.cos(v.heading) * back;
+      return;
+    }
     const dx = tip.x - v.aimTo.x;
     const dz = tip.z - v.aimTo.z;
     const into = (v.foeRadius ?? 0.4) + 0.15 - Math.hypot(dx, dz);

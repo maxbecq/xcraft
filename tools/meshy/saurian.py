@@ -297,7 +297,7 @@ for pb in arm.pose.bones:
 P = arm.pose.bones
 TAU = 2 * math.pi
 RUN_SWING = 0.85  # the raptor's legs, swung from the hip either way (radians)
-LANCE_COUCH = 1.5  # the lance lowered level, its point forward: radians about its bone's x
+LANCE_COUCH = math.pi / 2 + 0.15  # the lance lowered level, its point forward and a little down, at a foe's chest: radians about its bone's x
 JAW_OPEN = 0.8  # its jaw wide open: radians about its bone's x, + opens (the game opens it itself for the Festin)
 
 
@@ -375,19 +375,20 @@ def attack(t):
         def ease(a, b):
             k = min(1, max(0, (t - a) / (b - a)))
             return k * k * (3 - 2 * k)
-        draw = ease(0.05, 0.38) - ease(0.38, 0.5)  # 0 -> 1 (back) -> 0
-        drive = ease(0.38, 0.5) - ease(0.68, 1.0)  # 0 -> 1 (home) -> 0
+        # (the user 07/12 again: « pas assez vigoureux »): a long draw, a sharp drive, a moment held home, a slow recovery
+        draw = ease(0.05, 0.4) - ease(0.4, 0.47)  # 0 -> 1 (back) -> 0
+        drive = ease(0.4, 0.48) - ease(0.62, 1.0)  # 0 -> 1 (home) -> 0
         P["lance"].rotation_euler.x = LANCE_COUCH
-        P["lance"].location.y = 0.3 * h * drive - 0.16 * h * draw  # along the shaft, level: back, then through
-        fwd = 0.12 * h * drive - 0.07 * h * draw  # the whole beast: rocked back, then lunging
+        P["lance"].location.y = 0.42 * h * drive - 0.24 * h * draw  # along the shaft, level: back, then through
+        fwd = 0.2 * h * drive - 0.1 * h * draw  # the whole beast: rocked back, then lunging
         P["root"].location.z = fwd  # the root bone stands up: its local z is the model's forward (-y)
-        P["root"].location.y = -0.05 * h * draw  # crouched on its haunches to spring
-        P["spine"].rotation_euler.x = 0.1 * drive - 0.08 * draw
-        P["neck"].rotation_euler.x = 0.12 * drive - 0.1 * draw
+        P["root"].location.y = -0.07 * h * draw + 0.02 * h * drive  # crouched on its haunches, then sprung up
+        P["spine"].rotation_euler.x = -0.04 * draw  # the back kept level: the rider and his lance with it
+        P["neck"].rotation_euler.x = 0.14 * drive - 0.12 * draw
         for n, k in (("l", 1), ("r", -1)):  # one leg reaching, the other pushing off
-            P[f"{n}_up"].rotation_euler.x = 0.45 * k * drive - 0.2 * draw
-            P[f"{n}_low"].rotation_euler.x = -0.5 * draw
-        tail(0, 0.12 * draw - 0.15 * drive)
+            P[f"{n}_up"].rotation_euler.x = 0.55 * k * drive - 0.3 * draw
+            P[f"{n}_low"].rotation_euler.x = -0.6 * draw
+        tail(0, 0.15 * draw - 0.2 * drive)
     else:  # rears up, lunges down and bites, arms reaching
         up = math.sin(math.pi * min(1, t / 0.45))
         bite = math.sin(math.pi * min(1, max(0, (t - 0.35) / 0.5)))
