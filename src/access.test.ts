@@ -40,8 +40,8 @@ describe('colour-blind palettes', () => {
         expect(closest(colors, CVD.normal)).toBeGreaterThan(30);
       });
 
-  it('gives six team colours, one a seat, the standard ones told apart with normal sight', () => {
-    for (const id of Object.keys(PALETTES) as PaletteId[]) expect(PALETTES[id].team).toHaveLength(6);
+  it('gives eight team colours, one a seat, the standard ones told apart with normal sight', () => {
+    for (const id of Object.keys(PALETTES) as PaletteId[]) expect(PALETTES[id].team).toHaveLength(8);
     expect(closest(PALETTES.standard.team, CVD.normal)).toBeGreaterThan(30);
   });
 

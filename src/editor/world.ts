@@ -2,7 +2,7 @@ import { DEFS, FACTIONS, START } from '../data';
 import type { GameMap } from '../map';
 import { FP } from '../sim/fixed';
 import { World } from '../sim/world';
-import type { MapFile2 } from './format2';
+import { firstUnits, type MapFile2 } from './format2';
 
 /**
  * A still world for the editor's view: resources, each seat's headquarters and workers, and the units and buildings
@@ -32,9 +32,10 @@ export function previewWorld(f: MapFile2, map: GameMap): { world: World; skipped
     world.players[i].minerals = p.minerals;
     world.players[i].energy = p.energy;
     put(race.hq, i, p.start);
-    // The workers east of the headquarters, as the game puts them (setup.ts: hq slot + 5, 2 rows of two).
-    for (let k = 0; k < START.serfs; k++) put(race.worker, i, [p.start[0] + 5 + (k % 2), p.start[1] + Math.floor(k / 2)]);
-    for (const [k, type] of (race.start ?? []).entries()) put(type, i, [p.start[0] + 8 + k * 3, p.start[1] + 1]);
+    // Where the game puts them (format2.ts firstUnits): 2 rows of two, a faction's own 3 tiles on.
+    const at = firstUnits(f, i);
+    for (let k = 0; k < START.serfs; k++) put(race.worker, i, at(k % 2, Math.floor(k / 2)));
+    for (const [k, type] of (race.start ?? []).entries()) put(type, i, at(3 + k * 3, 1));
   });
   for (const u of f.units) put(u.type, u.owner, u.at);
   return { world, skipped };

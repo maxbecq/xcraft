@@ -2,15 +2,13 @@
  * The docked panels' insides: palette, players, minimap, properties of the selection, layers. Each reads the shared
  * state (state.ts) and draws itself again when it changes.
  */
+import { TEAM_COLORS } from '../render/models';
 import { Pane } from 'tweakpane';
 import type { Dir } from '../map';
-import { rotateFootprint } from '../map';
-import { CORNERS } from '../maps';
 import { BIOMES } from '../render/biome';
-import { TEAM_COLORS } from '../render/models';
 import { DEFS, type Faction, HQ_MINERAL_GAP, START } from '../data';
 import { PLANETS } from '../mapcheck';
-import { DECOR, mineralSites, RACES, SITE_MINERALS, type Symmetry } from './format2';
+import { DECOR, MAX_PLAYERS, mineralSites, partsOf, RACES, SITE_MINERALS, symmetricStart, type Symmetry } from './format2';
 import { act, changed, ed, iconOf, LAYERS, onChanged, startNumbers, type Tool, triggersOf } from './state';
 import { NAME, renameRegion, RESERVED } from '../sim/triggers';
 import { teamsWindow, techTree } from './windows';
@@ -194,15 +192,22 @@ export function palettePanel(): HTMLElement {
 }
 
 // ---- players ----
-/** Players count: the new ones start on the first's start turned, with the game's starting resources. */
+/**
+ * Players count: the new ones start where the symmetry puts them (a start of the first part turned), with the game's
+ * starting resources; a new start of the first part (players 3, 5… on two parts) beside player 1's, to move.
+ */
 export function setPlayers(n: number): void {
   const f = ed.f;
   if (n === f.players.length) return;
   act.snapshot();
   while (f.players.length > n) f.players.pop();
   while (f.players.length < n) {
-    const s0 = f.players[0].start;
-    f.players.push({ race: '', start: rotateFootprint(f.size, s0[0], s0[1], 4, CORNERS[f.players.length]), minerals: START.minerals, energy: START.energy, forbid: [] });
+    const i = f.players.length;
+    const k = Math.floor(i / partsOf(f.symmetry));
+    const [x, y] = f.players[0].start;
+    const beside = (v: number) => Math.max(0, Math.min(f.size - 4, v + 6 * k));
+    const start = i % partsOf(f.symmetry) ? symmetricStart(f, i) : ([beside(x), beside(y)] as [number, number]);
+    f.players.push({ race: '', start, minerals: START.minerals, energy: START.energy, forbid: [] });
   }
   f.units = f.units.filter((u) => u.owner < n);
   ed.seat = Math.min(ed.seat, n - 1);
@@ -212,7 +217,7 @@ export function setPlayers(n: number): void {
 }
 export function playersPanel(): HTMLElement {
   const root = h('<div class="players"></div>');
-  const head = h('<div class="row"><span class="lbl">Nombre de joueurs</span><select class="count">' + [1, 2, 3, 4].map((n) => `<option>${n}</option>`).join('') + '</select><span class="note">Un clic sur une ligne choisit le joueur (outil Départ, arbre techno, départ mis en évidence).</span></div>');
+  const head = h('<div class="row"><span class="lbl">Nombre de joueurs</span><select class="count">' + Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1).map((n) => `<option>${n}</option>`).join('') + '</select><span class="note">Un clic sur une ligne choisit le joueur (outil Départ, arbre techno, départ mis en évidence).</span></div>');
   head.querySelector('select')!.onchange = (e) => setPlayers(Number((e.target as HTMLSelectElement).value));
   const table = h('<table><thead><tr><th></th><th>Joueur</th><th>Race</th><th>Minerai</th><th>Énergie</th><th>Équipe</th><th>Départ</th><th>Arbre technologique</th></tr></thead><tbody></tbody></table>');
   root.append(head, table);

@@ -775,13 +775,17 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   if (e.type === 'fantome' && (e.dealt += dealt) >= U.fantomeDamage) e.hp = 0;
   // Z Jet sonique: every ground unit on the band from the shooter to its target is hit too, friend or foe (Z.doc), and
   // every building (équilibreur 06/12), not flyers; the band a.line wide (05/12: 1, +0.2 a socle level), a body on it
-  // once it overlaps it (a building as the circle in its footprint).
+  // once it overlaps it (a building as the circle in its footprint). On a Tourelle or an Assimilateur it spares its
+  // side's buildings, on a socle it does not (équilibreur 06/12, 19 h 52).
   if (a.line) {
+    const tower = e.def.kind === 'building' && e.owner >= 0;
     const half = toFp(a.line / 2);
     const [lx, ly] = [t.x - e.x, t.y - e.y];
     const len2 = lx * lx + ly * ly || 1;
     for (const o of [...this.entities.values()]) {
+      // The target itself (o === t) took the blow above, whoever it is: only the band's others are sorted here.
       if (o === e || o === t || (o.def.kind !== 'unit' && o.def.kind !== 'building') || o.hp <= 0 || o.inside || flies(o)) continue;
+      if (tower && o.def.kind === 'building' && o.owner >= 0 && !this.hostile(e.owner, o.owner)) continue;
       const k = (o.x - e.x) * lx + (o.y - e.y) * ly;
       if (k <= 0 || k >= len2) continue;
       const cross = Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx);

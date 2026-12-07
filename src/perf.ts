@@ -1,6 +1,8 @@
 import type { WebGLRenderer } from 'three';
 
 const KEY = 'xcraft.debug';
+/** The key of the measures' own box, merged into the debug mode's. */
+const REC_KEY = 'xcraft.perfrec';
 /** A frame this long is a freeze (ms). */
 const FREEZE = 100;
 /** Frame times kept for the averages and the worst (ms). */
@@ -9,10 +11,18 @@ const WINDOW = 3000;
 /**
  * Debug mode. A readout, a thin monospace line at the top of the screen: frame rate, frame time (average and worst
  * over the last seconds), freezes, skipped frames, simulation ticks per second, draw calls and triangles. And, under
- * the loading bar, what is loading (`loading`; the user, 06/12: one debug option, merged with the readout's).
+ * the loading bar, what is loading (`loading`; the user, 06/12: one debug option, merged with the readout's). And the
+ * game's measures recorded, to save at its end (perfrec.ts): the one box for all three.
  * On with `?debug` or the Options box (kept for this browser, under the readout's key of always: those who had it
  * keep it); a click on the line resets its counters. Off, it costs one test a frame.
  */
+/** A file's name as said under the loading bar: its path in the game, without the address nor the query. */
+export function fileName(url: string): string {
+  const u = new URL(url, 'http://x/');
+  const path = decodeURIComponent(u.pathname);
+  return u.protocol === 'blob:' ? 'blob (décodé en mémoire)' : path.replace(/^.*?\/(models|hd|icons|textures|sounds|sfx|assets|fonts)\//, '$1/').replace(/^\/(xcraft\/)?/, '');
+}
+
 export class PerfHud {
   private el: HTMLElement | null = null;
   /** Recent frames: when each ended and how long it took (ms). */
@@ -26,6 +36,10 @@ export class PerfHud {
   constructor(private readonly renderer: WebGLRenderer) {
     let stored = false;
     try {
+      // The former second box, « Enregistrer les performances de chaque partie » (xcraft.perfrec), is this one now
+      // (the user, 06/12: the debug box alone gave no measures to save): who had it ticked has the debug mode.
+      if (localStorage.getItem(REC_KEY) === '1') localStorage.setItem(KEY, '1');
+      localStorage.removeItem(REC_KEY);
       stored = localStorage.getItem(KEY) === '1';
     } catch {
       // private browsing: only ?debug turns it on
@@ -33,9 +47,14 @@ export class PerfHud {
     if (new URLSearchParams(location.search).has('debug') || stored) this.show(true);
   }
 
-  /** The Options box (`extra`: more lines in it). */
-  field(extra = ''): string {
-    return `<fieldset class="options"><legend>Débogage</legend><label><input type="checkbox" data-k="debug"${this.el ? ' checked' : ''}> Mode debug : mesures de performance en haut de l'écran, détail des chargements</label>${extra}</fieldset>`;
+  /** Whether the debug mode is on: the game's measures are recorded with it (perfrec.ts). */
+  get on(): boolean {
+    return !!this.el;
+  }
+
+  /** The Options box. */
+  field(): string {
+    return `<fieldset class="options"><legend>Débogage</legend><label><input type="checkbox" data-k="debug"${this.el ? ' checked' : ''}> Mode debug : mesures de performance en haut de l'écran, détail des chargements, et un fichier de mesures de la partie à enregistrer depuis le menu pause ou l'écran de fin (réglage gardé pour les parties suivantes)</label></fieldset>`;
   }
 
   /** Turned on or off from the Options box, and kept for this browser. */
@@ -50,12 +69,36 @@ export class PerfHud {
 
   /** What is loading now, said under the loading bar (index.html, #loading) at the game's launch and a match's;
    * nothing unless the debug mode is on. */
-  loading(what: string): void {
-    if (!this.el) return;
+  loading(what: string, kind: 'debug' | 'debug-file' = 'debug'): boolean {
+    if (!this.el) return false;
     const box = document.getElementById('loading');
-    if (!box) return;
-    const line = box.querySelector('.debug') ?? box.appendChild(Object.assign(document.createElement('div'), { className: 'debug' }));
+    if (!box) return false;
+    // The step's line first, the file's under it, whichever comes first.
+    if (!box.querySelector('.debug')) box.appendChild(Object.assign(document.createElement('div'), { className: 'debug' }));
+    const line = box.querySelector(`.${kind}`) ?? box.appendChild(Object.assign(document.createElement('div'), { className: kind }));
     line.textContent = what;
+    return true;
+  }
+
+  /** The file that has just come in (a model, a texture, a sound, a script), on a second line under the step's (the
+   * user, 07/12: « indiquer sur une seconde ligne quel est le fichier chargé en ce moment »); until the loading screen
+   * is gone. The browser's own list of files fetched: every kind, whoever asked for it. */
+  private watchFiles(): void {
+    if (this.files || typeof PerformanceObserver === 'undefined') return;
+    try {
+      this.files = new PerformanceObserver((list) => {
+        const last = list.getEntries().at(-1);
+        if (last && !this.loading(fileName(last.name), 'debug-file')) this.stopFiles();
+      });
+      this.files.observe({ type: 'resource', buffered: true });
+    } catch {
+      this.files = undefined; // no resource timing here: the step's line only
+    }
+  }
+  private files?: PerformanceObserver;
+  private stopFiles(): void {
+    this.files?.disconnect();
+    this.files = undefined;
   }
 
   private show(on: boolean): void {
@@ -63,6 +106,7 @@ export class PerfHud {
     // Draw calls and triangles add up over every pass of a frame, so the counts are reset by hand (frame()).
     this.renderer.info.autoReset = !on;
     if (!on) {
+      this.stopFiles();
       this.el?.remove();
       this.el = null;
       return;
@@ -72,6 +116,7 @@ export class PerfHud {
     this.el.title = 'Clic : remettre les compteurs à zéro';
     this.el.onclick = () => this.reset();
     this.reset();
+    this.watchFiles();
   }
 
   private reset(): void {

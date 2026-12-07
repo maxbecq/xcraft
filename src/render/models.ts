@@ -1839,6 +1839,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // The Esprit's inner light burnt white in the bloom through its veils (the user, 05/12): dimmed before the merge bakes it.
           if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().forEach((m) => m.name === 'ether' && ((m as MeshStandardMaterial).emissiveIntensity *= ESPRIT_CORE)));
           mergeBlender(gltf.scene, d.kind, amount, rim);
+          // Its veils write no depth: drawn after every see-through layer on the ground (stains, paving, creep, scorch
+          // marks, footprints, all at 1 or below), as the glass shells are, or those were laid over it (bug 245).
+          if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().some((m) => m.transparent) && (o.renderOrder = 2));
           if (isGod(d)) dropGodCircle(gltf.scene);
         }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
@@ -2695,7 +2698,14 @@ function godAura(g: Object3D, template: Object3D): void {
     auraTexture.colorSpace = SRGBColorSpace;
   }
   const glow = (size: number, y: number, opacity: number) => {
-    const s = new Sprite(owned(new SpriteMaterial({ map: auraTexture, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending })));
+    const m = new SpriteMaterial({ map: auraTexture, transparent: true, opacity, depthWrite: false, blending: AdditiveBlending });
+    // Its depth pushed back by `back`, so the body always stands in front of it: set just behind the head, the sprite
+    // faced the camera in front of the chest, and its cyan rim turned anything dark there green (Thor's dark chest
+    // plates, the user, 06/12). The game's camera is orthographic: a shift in view depth is a plain shift in clip z.
+    const back = (top! * 0.45).toFixed(2);
+    m.onBeforeCompile = (shader) => (shader.vertexShader = shader.vertexShader.replace('#include <logdepthbuf_vertex>', `gl_Position.z -= projectionMatrix[2][2] * ${back} * gl_Position.w;\n#include <logdepthbuf_vertex>`));
+    m.customProgramCacheKey = () => `aura-back-${back}`;
+    const s = new Sprite(owned(m));
     s.scale.set(size, size, 1);
     s.position.set(0, y, -0.05 * top!);
     s.userData.noPick = true;

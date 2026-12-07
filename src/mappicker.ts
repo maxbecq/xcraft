@@ -8,65 +8,94 @@ import './mappicker.css';
 /** Most players a map takes. */
 export const seatsOf = (def: MapFile) => Math.max(...def.players);
 
-/** Pictures by map file (not by id: a map imported again under its id gets its new picture). */
-const thumbs = new WeakMap<MapFile, string>();
+/**
+ * How drawThumb draws, in its plan (so in its print): change a value here, or what drawThumb does with them (then
+ * `version`), and the game's pictures are redrawn (node tools/maps/vignettes.mjs).
+ */
+const THUMB_STYLE = { version: 1, px: 192, mineral: '#6fd3ff', well: '#5be07c', free: '#ffffff', edge: '#000000' };
 
 /**
- * A top view of a map, drawn from its file: relief (in the colours of its planet), minerals, wells, the players'
- * starts and the other base spots. Returned as an image URL, made once per map.
+ * Everything a map's picture is drawn from, in tiles: each tile's colour (in its planet's colours, a cliff's top edge
+ * darker), the minerals and wells, the players' starts (with their seat's colour) and the other base spots, and the
+ * drawing's own style. Building the map is the slow part (1.7 s for Sanctuaire à six): every map file carries its
+ * picture (`thumb`), drawn when it is written.
  */
-export function mapThumb(def: MapFile, px = 192): string {
-  const done = thumbs.get(def);
-  if (done) return done;
+export function thumbPlan(def: MapFile): { style: typeof THUMB_STYLE; size: number; tiles: string[]; minerals: [number, number][]; wells: [number, number][]; sites: [number, number, string][] } {
   const players = seatsOf(def);
   const planet = biomeOf(def);
   const map = buildMap(def, players, planet.id);
-  const s = px / map.width;
-  const c = document.createElement('canvas');
-  c.width = c.height = px;
-  const g = c.getContext('2d')!;
+  const tiles: string[] = [];
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
       const col = tileColor(map, x, y, planet);
       const l = map.level[y * map.width + x];
       const edge = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => map.level[(y + dy) * map.width + x + dx] < l && !map.ramp[(y + dy) * map.width + x + dx]);
       if (edge) col.multiplyScalar(0.45);
-      g.fillStyle = `#${col.getHexString()}`;
-      g.fillRect(Math.floor(x * s), Math.floor(y * s), Math.ceil(s), Math.ceil(s));
+      tiles.push(col.getHexString());
     }
   }
+  const minerals: [number, number][] = [];
+  const wells: [number, number][] = [];
+  for (const q of turnsOf(def, players)) {
+    for (const b of def.bases) {
+      for (const [x, y] of b.minerals) minerals.push(rotateFootprint(map.width, x, y, 1, q));
+      for (const [x, y] of b.wells) wells.push(rotateFootprint(map.width, x, y, 3, q));
+    }
+  }
+  const colour = (seat: number) => (seat < 0 ? '' : `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`);
+  const sites = (map.sites ?? []).map((site): [number, number, string] => [...site.hq, colour(site.start ? seatAt(def, players, site.turn, site.k) : -1)]);
+  return { style: THUMB_STYLE, size: map.width, tiles, minerals, wells, sites };
+}
+
+/** Eight hex digits for a plan (FNV-1a): what tools/maps/vignettes.mjs drew a game map's picture from, which a test compares. */
+export function planPrint(p: ReturnType<typeof thumbPlan>): string {
+  const s = JSON.stringify(p);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+/** The picture of a plan, as an image URL. */
+function drawThumb(p: ReturnType<typeof thumbPlan>): string {
+  const px = p.style.px;
+  const s = px / p.size;
+  const c = document.createElement('canvas');
+  c.width = c.height = px;
+  const g = c.getContext('2d')!;
+  p.tiles.forEach((col, i) => {
+    g.fillStyle = `#${col}`;
+    g.fillRect(Math.floor((i % p.size) * s), Math.floor(Math.floor(i / p.size) * s), Math.ceil(s), Math.ceil(s));
+  });
   const dot = (tx: number, ty: number, size: number, color: string, r: number) => {
     g.fillStyle = color;
     g.beginPath();
     g.arc((tx + size / 2) * s, (ty + size / 2) * s, r, 0, Math.PI * 2);
     g.fill();
   };
-  for (const q of turnsOf(def, players)) {
-    for (const b of def.bases) {
-      for (const [x, y] of b.minerals) dot(...rotateFootprint(map.width, x, y, 1, q), 1, '#6fd3ff', Math.max(1, s * 0.6));
-      for (const [x, y] of b.wells) dot(...rotateFootprint(map.width, x, y, 3, q), 3, '#5be07c', Math.max(2, s * 1.4));
-    }
-  }
-  for (const site of map.sites ?? []) {
-    const [x, y] = site.hq;
-    const seat = site.start ? seatAt(def, players, site.turn, site.k) : -1;
+  for (const [x, y] of p.minerals) dot(x, y, 1, p.style.mineral, Math.max(1, s * 0.6));
+  for (const [x, y] of p.wells) dot(x, y, 3, p.style.well, Math.max(2, s * 1.4));
+  for (const [x, y, seat] of p.sites) {
     g.lineWidth = Math.max(1.5, s);
-    if (seat >= 0) {
-      g.fillStyle = `#${TEAM_COLORS[seat].toString(16).padStart(6, '0')}`;
-      g.strokeStyle = '#000';
+    if (seat) {
+      g.fillStyle = seat;
+      g.strokeStyle = p.style.edge;
       g.fillRect(x * s, y * s, 5 * s, 5 * s);
       g.strokeRect(x * s, y * s, 5 * s, 5 * s);
     } else {
-      g.strokeStyle = '#ffffff';
+      g.strokeStyle = p.style.free;
       g.beginPath();
       g.arc((x + 2.5) * s, (y + 2.5) * s, 2.6 * s, 0, Math.PI * 2);
       g.stroke();
     }
   }
-  const url = c.toDataURL();
-  thumbs.set(def, url);
-  return url;
+  return c.toDataURL();
 }
+
+/** A map's picture, for its file's `thumb` (the editor's export, tools/maps/vignettes.mjs for the game's own maps). */
+export const drawMapThumb = (def: MapFile) => drawThumb(thumbPlan(def));
+
+/** A map's picture as an image tag, from its file. */
+const thumbImg = (def: MapFile) => `<img src="${def.thumb}" alt="">`;
 
 const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.players)}–${seatsOf(m)}` : `${m.players[0]}`);
 
@@ -74,7 +103,7 @@ const playersOf = (m: MapFile) => (m.players.length > 1 ? `${Math.min(...m.playe
 function mapView(m: MapFile): string {
   // A part's bases are shared by its starts (several on a map for six).
   const bases = Math.round(m.bases.length / m.bases.filter((b) => b.start).length);
-  return `<img src="${mapThumb(m)}" alt="">
+  return `${thumbImg(m)}
     <div class="map-view-text">
       <span class="map-name">${m.name}${isImported(m) ? ' <span class="map-imported">importée</span>' : ''}</span>
       <dl>
@@ -97,7 +126,7 @@ export function mapCards(chosen: string, count?: number): string {
     .map((m) => {
       const off = count !== undefined && !m.players.includes(count);
       return `<button type="button" class="map-card${m.id === chosen ? ' chosen' : ''}" data-map="${m.id}"${off ? ` disabled title="Ne se joue pas à ${count}"` : ''}>
-        <img src="${mapThumb(m)}" alt="">
+        ${thumbImg(m)}
         <span class="map-name">${m.name}${isImported(m) ? ' <span class="map-imported">importée</span>' : ''}</span>
         <span class="map-meta">${playersOf(m)} j. · ${m.size}×${m.size}</span>
       </button>`;

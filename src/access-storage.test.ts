@@ -12,7 +12,7 @@ describe('access settings read back from storage', () => {
       vi.resetModules();
       const { ACCESS, palette } = await import('./access');
       expect(ACCESS.palette).toBe('standard');
-      expect(palette().team.length).toBe(6);
+      expect(palette().team.length).toBe(8);
       expect(Number.isFinite(ACCESS.scale)).toBe(true);
     });
   }

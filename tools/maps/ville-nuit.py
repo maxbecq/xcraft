@@ -1,7 +1,8 @@
 """The night city's map (src/maps/ville-nuit.json): a whole city of building blocks (impassable, like cliffs and
 chasms elsewhere) cut by wide avenues and squares, with raised decks for the bases and a viaduct over the lower city.
 Only player 1's part (top left) is described; the game copies it by a half turn for player 2.
-Run from the repository: python3 tools/maps/ville-nuit.py"""
+Run from the repository: python3 tools/maps/ville-nuit.py, then node tools/maps/vignettes.mjs (the map's picture,
+`thumb`, which the game requires)."""
 import json
 
 N = 120
@@ -80,7 +81,7 @@ bases = [
 ]
 
 out = {
-    "format": 1,
+    "format": 3,
     "id": "ville-nuit",
     "name": "Ville de nuit",
     "description": "Une ville entière sous la pluie : des avenues entre les immeubles, un marché au centre, un viaduc au-dessus de la ville basse.",

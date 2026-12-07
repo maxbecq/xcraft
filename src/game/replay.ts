@@ -17,7 +17,8 @@ export interface Replay {
   rules?: number;
   /** Map id; missing in replays from before map files (the original map). */
   map?: string;
-  /** An imported map, carried whole so the replay plays anywhere (checked again on reading, as any outside map). */
+  /** An imported map, carried whole so the replay plays anywhere (checked again on reading, as any outside map), but
+   * for its picture: a replay never shows it, and it weighs more than the rest of the map. */
   carte?: MapFile;
   /** A map this version does not have, replaced by the original one (said to the viewer: the game may differ). */
   lostMap?: string;
@@ -60,7 +61,7 @@ export function parseReplay(text: string): Replay | string {
   }
   if (!r || typeof r !== 'object' || r.v !== 1) return `${bad} (version inconnue).`;
   const n = Array.isArray(r.factions) ? r.factions.length : 0;
-  if (n < 1 || n > 6 || !r.factions.every((f) => typeof f === 'string' && Object.hasOwn(FACTIONS, f))) return `${bad} (camps inconnus).`;
+  if (n < 1 || n > 8 || !r.factions.every((f) => typeof f === 'string' && Object.hasOwn(FACTIONS, f))) return `${bad} (camps inconnus).`;
   const counted = (a: unknown, ok: (v: unknown) => boolean) => Array.isArray(a) && a.length === n && a.every(ok);
   if (r.teams !== undefined && !counted(r.teams, (t) => Number.isInteger(t) && (t as number) >= 0)) return `${bad} (équipes).`;
   // A harvest handicap is a whole percent (AI levels: 60 to 130).
@@ -83,7 +84,7 @@ export function parseReplay(text: string): Replay | string {
   if (r.end !== undefined && !ENDS.includes(r.end)) delete r.end;
   if (r.seed !== undefined && (!Number.isInteger(r.seed) || r.seed < 0 || r.seed > 0xffffffff)) delete r.seed;
   if (r.carte !== undefined) {
-    const def = checkMap(r.carte);
+    const def = checkMap(r.carte, true, false);
     const why = typeof def === 'string' ? def : def.id !== r.map ? 'elle ne porte pas le nom de la partie' : unplayable(def);
     if (why || typeof def === 'string') return `${bad} (carte jointe : ${why}).`;
     r.carte = def;
@@ -107,10 +108,10 @@ export function parseReplay(text: string): Replay | string {
 
 /**
  * The simulation's rules a replay is played under, raised when they change for every game (0.9.193: wells, orders'
- * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn; 4: the balance designer's 03/12 rules, zone spells that do not add up, the Peau de roc on its own, every hurt credited to its maker; 5: a walker turned along a body that is not pushed; 6: the gods' radius at 80 %; 7: a god's troops out on its own level, a walker held going round a fixed body takes the other side; 8: the magic box, a group spread out or sent inside itself gathers; 9: a flyer kept out of a god on the ground; 10: the Titan, the Immortel and the Minotaure narrower, 0.83, 0.64, 0.45; 11: the balance designer's 05/12 rules, all four camps at once: energy at 1 a 2 s, cooldowns after the effect, repairs at 1 mineral a second, the Humains' mechanics; the Dieux' Retour à Asgaard, the tree in « or », melee gods at 2.5, the Drake géant, the Tempête de Zeus 7 s late, the ultimates charged again once over, and the Minotaure, Immortel and Titan smaller still; the Z's socle ranges, Jet sonique band, Réparateur, Pod on the creep, Impulsion; the Isdaris' Moissonneur repairs, Obélisque shield and Rappel, linked Portails, several Couloirs to one Observateur, the Disque on all round; 12: up to six players, several starts in a part of the map; 13: the balance designer's answers of 06/12, linked Portails in an attack-move, a Portail rebinding once its partner falls; the Z's range tables kept, a fifth level's step, the Jet sonique on buildings; the Dieux' Jeune Drake 2 of supply, Isis without healing, the Tempête de Zeus at half for all, the Sphinx's 15 s still statue, Gaïa's artefacts kept, Transfusion and Communion; the general rules: every unarmed unit along an attack-move, anyone on foot into a Fortin, no powers from a vehicle, the Festin on the hit points left, no net on a flyer): a replay of other rules is announced, even from the same version number,
+ * numbers, the Couloir aimed at an Espion; 3: chases and walks to a building planned in the tick's turn; 4: the balance designer's 03/12 rules, zone spells that do not add up, the Peau de roc on its own, every hurt credited to its maker; 5: a walker turned along a body that is not pushed; 6: the gods' radius at 80 %; 7: a god's troops out on its own level, a walker held going round a fixed body takes the other side; 8: the magic box, a group spread out or sent inside itself gathers; 9: a flyer kept out of a god on the ground; 10: the Titan, the Immortel and the Minotaure narrower, 0.83, 0.64, 0.45; 11: the balance designer's 05/12 rules, all four camps at once: energy at 1 a 2 s, cooldowns after the effect, repairs at 1 mineral a second, the Humains' mechanics; the Dieux' Retour à Asgaard, the tree in « or », melee gods at 2.5, the Drake géant, the Tempête de Zeus 7 s late, the ultimates charged again once over, and the Minotaure, Immortel and Titan smaller still; the Z's socle ranges, Jet sonique band, Réparateur, Pod on the creep, Impulsion; the Isdaris' Moissonneur repairs, Obélisque shield and Rappel, linked Portails, several Couloirs to one Observateur, the Disque on all round; 12: up to six players, several starts in a part of the map; 13: the balance designer's answers of 06/12, linked Portails in an attack-move, a Portail rebinding once its partner falls; the Z's range tables kept, a fifth level's step, the Jet sonique on buildings; the Dieux' Jeune Drake 2 of supply, Isis without healing, the Tempête de Zeus at half for all, the Sphinx's 15 s still statue, Gaïa's artefacts kept, Transfusion and Communion; the general rules: every unarmed unit along an attack-move, anyone on foot into a Fortin, no powers from a vehicle, the Festin on the hit points left, no net on a flyer; 14: the Jet sonique of a Tourelle or an Assimilateur sparing its side's buildings): a replay of other rules is announced, even from the same version number,
  * rather than drifting silently (Codex 29/11).
  */
-export const REPLAY_RULES = 13;
+export const REPLAY_RULES = 14;
 
 /** This build's version, written into the replays it saves. */
 export const GAME_VERSION = typeof __VERSION__ === 'string' ? __VERSION__ : 'dev';

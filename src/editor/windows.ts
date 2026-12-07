@@ -4,7 +4,7 @@
  */
 import { TEAM_COLORS } from '../render/models';
 import { DEFS, type Faction } from '../data';
-import { gameCounts, RACES } from './format2';
+import { gameCounts, gameSeats, MAX_PLAYERS, RACES } from './format2';
 import { act, ed, iconOf } from './state';
 
 const h = (html: string) => {
@@ -218,9 +218,9 @@ export function mapProperties(picture: HTMLCanvasElement, planets: [string, stri
     <label>Taille <span>${f.size} × ${f.size} tuiles</span></label>
     <label>Biome <select class="biome">${planets.map(([id, name]) => `<option value="${id}"${id === f.biome ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>
     <label>Symétrie <select class="sym"><option value="none">Aucune</option><option value="rot180">Rotation 180° (2 parts)</option><option value="rot90">Rotation 90° (4 parts)</option></select></label>
-    <label>Joueurs <select class="count">${[1, 2, 3, 4].map((k) => `<option${k === f.players.length ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
-    <label>Se joue à <span class="counts">${[2, 3, 4].map((k) => `<label class="chip"><input type="checkbox" value="${k}"${gameCounts(f).includes(k) ? ' checked' : ''}> ${k}</label>`).join(' ')}</span></label>
-    <p class="note">À l'export : 2 seulement sans symétrie à quatre parts ; une carte 2 contre 2 se joue à 4 seulement.</p>
+    <label>Joueurs <select class="count">${Array.from({ length: MAX_PLAYERS }, (_, i) => i + 1).map((k) => `<option${k === f.players.length ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
+    <label>Se joue à <span class="counts">${Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => i + 2).map((k) => `<label class="chip"><input type="checkbox" value="${k}"${gameCounts(f).includes(k) ? ' checked' : ''}> ${k}</label>`).join(' ')}</span></label>
+    <p class="note">Chaque part a autant de départs que la plus remplie : 6 joueurs sur 2 parts donnent 3 départs par part (3 contre 3), 8 joueurs un 4 contre 4. Sans choix, la carte se joue de 2 à 4, ou à son nombre de joueurs au-delà ; une carte 2 contre 2 se joue à 4 seulement.</p>
   </div><div class="pic"></div></div>`);
   (body.querySelector('.sym') as HTMLSelectElement).value = f.symmetry;
   const pic = document.createElement('canvas');
@@ -243,9 +243,10 @@ export function mapProperties(picture: HTMLCanvasElement, planets: [string, stri
         const next = { name: val('.name').trim().slice(0, 60) || f.name, id, description: val('.desc').trim().slice(0, 300) || undefined, biome, symmetry: val('.sym') as typeof f.symmetry };
         const count = Number(val('.count'));
         const counts = [...body.querySelectorAll<HTMLInputElement>('.counts input:checked')].map((c) => Number(c.value));
-        const all = gameCounts({ symmetry: val('.sym') as typeof f.symmetry });
+        const asked = { symmetry: val('.sym') as typeof f.symmetry, players: Array.from({ length: count }) };
+        const all = Array.from({ length: gameSeats(asked) - 1 }, (_, i) => i + 2);
         if (!counts.some((k) => all.includes(k))) {
-          act.say(`Il faut au moins un nombre de joueurs parmi ${all.join(', ')} (selon la symétrie).`);
+          act.say(`Il faut au moins un nombre de joueurs parmi ${all.join(', ')} (selon la symétrie et le nombre de joueurs).`);
           return false;
         }
         if (Object.entries(next).some(([k, v]) => f[k as keyof typeof next] !== v)) {
@@ -257,7 +258,7 @@ export function mapProperties(picture: HTMLCanvasElement, planets: [string, stri
         const kept = counts.filter((k) => all.includes(k));
         if (kept.join() !== gameCounts(f).join()) {
           act.snapshot();
-          if (kept.join() === all.join()) delete f.counts;
+          if (kept.join() === gameCounts({ ...asked }).join()) delete f.counts;
           else f.counts = kept;
         }
         act.redrawAll();

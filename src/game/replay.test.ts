@@ -68,6 +68,13 @@ describe('replays read from storage or a file', () => {
     expect(refused({ ...good, ...four, map: 'nulle-part' })).toBe(false); // played on the original map, which has four
   });
 
+  it('reads eight sides on a map for eight (a 4 v 4), never nine', () => {
+    const n = (k: number) => ({ factions: Array.from({ length: k }, (_, i) => ['humains', 'z', 'dieux', 'isdaris'][i % 4]), teams: Array.from({ length: k }, (_, i) => i % 2), handicap: Array(k).fill(100) });
+    expect(refused({ ...good, ...n(8), map: 'quatre-contre-quatre' })).toBe(false);
+    expect(refused({ ...good, ...n(8), map: 'sanctuaire-six' })).toBe(true);
+    expect(refused({ ...good, ...n(9), map: 'quatre-contre-quatre' })).toBe(true);
+  });
+
   it('refuses an order of the wrong shape, and handicaps out of range', () => {
     const one = (c: object) => ({ ...good, ticks: [[3, [{ player: 0, ...c }]]] });
     expect(refused(one({ kind: 'move', ids: [1], x: 1, y: 2 }))).toBe(false);

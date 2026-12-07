@@ -1,5 +1,5 @@
 import { type BuildingDef, DEFS, FACTIONS, type Faction, START } from '../data';
-import { rotateFootprint, type Site } from '../map';
+import { type GameMap, rotateFootprint, type Site } from '../map';
 import { CORNERS, DEFAULT_MAP, type MapFile, buildMap, hqSlot, mapFile, placeOf, turnsOf } from '../maps';
 import { FP } from './fixed';
 import { Scenario } from './scenario';
@@ -60,14 +60,15 @@ export function expansion(world: World, owner: number): [number, number] {
 }
 
 /**
- * A new match on a map (an id from src/maps/), two to six players, each with its faction's headquarters and
+ * A new match on a map (an id from src/maps/), two to eight players, each with its faction's headquarters and
  * workers on its start; `teams[i]` puts player i in a team (default: everyone alone). `biome` picks the shapes
- * meant for that planet only.
+ * meant for that planet only. `built`: the map's terrain, buildMap(def, players, biome) built beforehand, shared by
+ * matches that only read it (mapplay.ts checks every camp on one); the game never passes it.
  */
-export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?: number[], mapId: string | MapFile = DEFAULT_MAP, biome = ''): World {
+export function createMatch(factions: Faction[] = ['humains', 'humains'], teams?: number[], mapId: string | MapFile = DEFAULT_MAP, biome = '', built?: GameMap): World {
   const def = typeof mapId === 'string' ? mapFile(mapId) : mapId; // a map not listed (yet): an imported one being checked
   factions = seatFactions(def, factions);
-  const world = new World(buildMap(def, factions.length, biome), factions.length);
+  const world = new World(built ?? buildMap(def, factions.length, biome), factions.length);
   const w = world.map.width;
   const at = (q: number, tx: number, ty: number, size: number): [number, number] => rotateFootprint(w, tx, ty, size, q);
   const starts = def.bases.filter((b) => b.start);

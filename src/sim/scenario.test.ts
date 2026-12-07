@@ -1,3 +1,4 @@
+import { TEST_THUMB } from '../testthumb';
 import { describe, expect, it } from 'vitest';
 import { AI } from '../ai/ai';
 import { checkMap } from '../mapcheck';
@@ -14,7 +15,7 @@ import type { Command, World } from './world';
 /** A small open map (as src/maprules.test.ts) with a triggers table. */
 function map(t: Partial<Triggers>): MapFile {
   const def = checkMap({
-    format: 1, id: 'scenario', name: 'Scénario', size: 64, players: [2], symmetry: 'rot180', biome: 'desert', terrain: [],
+    format: 3, thumb: TEST_THUMB, id: 'scenario', name: 'Scénario', size: 64, players: [2], symmetry: 'rot180', biome: 'desert', terrain: [],
     bases: [
       { start: true, hq: [10, 10], minerals: [[6, 6], [7, 6], [8, 6]], wells: [[16, 6]] },
       { hq: [24, 23], minerals: [[22, 30], [23, 30]], wells: [] },

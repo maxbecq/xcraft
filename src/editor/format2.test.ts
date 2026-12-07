@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { rotateFootprint, rotateTile } from '../map';
 import { checkMap, MAP_MAX_CHARS, parseMap as parseMap1, parseMap as parseMapText } from '../mapcheck';
-import { addMap, buildMap, CORNERS, type MapFile, MAPS, removeMap, turnsOf } from '../maps';
+import { addMap, buildMap, CORNERS, type MapFile, MAPS, placeOf, removeMap, turnsOf } from '../maps';
 import { createMatch } from '../sim/setup';
-import { blankMap, DECOR, fromFormat1, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, toFormat1, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import type { Faction } from '../data';
+import { unplayable } from '../mapplay';
+import { blankMap, DECOR, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { TEST_THUMB } from '../testthumb';
+import { TEAM_COLORS } from '../access';
+
+/** The export as the editor makes it: the game file, its picture drawn in (a stand-in here: no canvas in the tests). */
+const exported = (f: MapFile2) => {
+  const r = toGameFile(f);
+  return { ...r, map: { ...r.map, thumb: TEST_THUMB } as MapFile };
+};
 import { previewWorld } from './world';
 
 describe('format 2', () => {
@@ -13,7 +23,7 @@ describe('format 2', () => {
     it(`${def.id} : format 1 → format 2 → carte du jeu identique`, () => {
       const biome = def.biome;
       const players = Math.max(...def.players);
-      const f = fromFormat1(def, biome, players);
+      const f = fromGameFile(def, biome, players);
       const a = buildMap(def, players, biome);
       const b = toGameMap(parseMap(JSON.parse(JSON.stringify(f))));
       expect([...b.level]).toEqual([...a.level]);
@@ -93,7 +103,7 @@ describe('format 2', () => {
   });
 });
 
-describe('export pour le jeu (format 1)', () => {
+describe('export pour le jeu (format 3)', () => {
   /** Paints a tile and its turned copies, as the editor's brush does. */
   const paint = (f: MapFile2, x0: number, y0: number, x1: number, y1: number, c: string) => {
     for (let y = y0; y <= y1; y++) {
@@ -129,7 +139,7 @@ describe('export pour le jeu (format 1)', () => {
   for (const [symmetry, players] of [['rot180', 2], ['rot90', 4], ['rot90', 2]] as const) {
     it(`une carte de l'éditeur (${symmetry}, ${players} joueurs) passe par l'export, mapcheck et buildMap`, () => {
       const f = editorMap(symmetry, players);
-      const { map, notes } = toFormat1(f);
+      const { map, notes } = exported(f);
       const checked = parseMap1(JSON.stringify(map));
       expect(typeof checked, String(checked)).toBe('object');
       const def = checked as MapFile;
@@ -149,7 +159,7 @@ describe('export pour le jeu (format 1)', () => {
       // The players' settings and the placed units go along, and come back into the editor.
       expect(def.units).toEqual([{ type: 'caserne', owner: 0, at: [14, 14] }]);
       expect(def.seats?.[0]).toEqual({ race: 'z', minerals: 500, forbid: ['tour'] });
-      const back = fromFormat1(def, def.biome, players);
+      const back = fromGameFile(def, def.biome, players);
       expect(back.players[0]).toMatchObject({ race: 'z', minerals: 500, energy: 0, forbid: ['tour'] });
       expect(back.players[1].race).toBe('');
       expect(back.units).toEqual(f.units);
@@ -169,57 +179,215 @@ describe('export pour le jeu (format 1)', () => {
     const f = editorMap('rot180', 2);
     f.symmetry = 'none';
     f.tiles[60] = '2'.repeat(72);
-    const { map, notes } = toFormat1(f);
+    const { map, notes } = exported(f);
     expect(typeof parseMap1(JSON.stringify(map))).toBe('object');
     expect(notes.join(' ')).toContain('symétrique');
   });
 
-  // The game's own maps, opened in the editor and exported again, give the same terrain (maps for six left out, as above).
-  for (const def of Object.values(MAPS).filter((m) => Math.max(...m.players) <= 4)) {
-    it(`${def.id} : format 1 → éditeur → format 1 → mapcheck → même terrain`, () => {
+  // The game's own maps, opened in the editor and exported again, give the same terrain, at every players count they
+  // take (3 v 3, 4 v 4 and the Grand Sanctuaire, its relief in 557 rectangles, too).
+  for (const def of Object.values(MAPS)) {
+    it(`${def.id} : format 3 → éditeur → format 3 → mapcheck → même terrain`, () => {
       const players = Math.max(...def.players);
-      const f = fromFormat1(def, def.biome, players);
-      const out = parseMap1(JSON.stringify(toFormat1(f).map));
+      const f = fromGameFile(def, def.biome, players);
+      const out = parseMap1(JSON.stringify(exported(f).map));
       expect(typeof out, String(out)).toBe('object');
       const a = buildMap(def, players, def.biome);
       const b = buildMap(out as MapFile, players, def.biome);
       expect([...b.level]).toEqual([...a.level]);
       expect(b.ramp).toEqual(a.ramp);
       expect([...(b.chasm ?? new Uint8Array(a.level.length))]).toEqual([...(a.chasm ?? new Uint8Array(a.level.length))]);
-    });
+      // ...and the same match at every count: headquarters, first units (the bases' `workers`: QA, 2026-12-07, lost by
+      // the export, the Grand Sanctuaire refused at 5), minerals and wells where they were; the same verdict.
+      const things = (m: MapFile, n: number, f: Faction) =>
+        [...createMatch(Array(n).fill(f), undefined, m, def.biome).entities.values()].map((e) => `${e.type} ${e.owner} ${e.x} ${e.y}`).sort();
+      // (Not a count an « auto » map plays on two halves: the editor has no such symmetry, its export takes four parts.)
+      for (let n = 2; n <= players; n++) {
+        if (turnsOf(def, n).length !== turnsOf(out as MapFile, n).length) continue;
+        for (const r of ['humains', 'dieux'] as Faction[]) expect(things(out as MapFile, n, r), `${n} ${r}`).toEqual(things(def, n, r));
+      }
+      expect(unplayable(out as MapFile)).toBe(unplayable(def));
+    }, 120_000);
   }
+  it('les douze cartes du jeu passent toutes', () => expect(Object.keys(MAPS)).toHaveLength(12));
+  it('garde la sortie des premières unités (« workers ») : sur les sièges de la première part, à l\'enregistrement', () => {
+    const f = fromGameFile(MAPS['quatre-contre-quatre']);
+    expect(f.players.map((p, i) => !!p.workers === (i % 2 === 0))).toEqual(Array(8).fill(true));
+    expect(parseMap(JSON.parse(JSON.stringify(f))).players.map((p) => p.workers)).toEqual(f.players.map((p) => p.workers));
+    expect(() => parseMap({ ...JSON.parse(JSON.stringify(f)), players: [{ ...f.players[0], workers: [1.5, 0] }] })).toThrow(/players/);
+    // Origine in quarters, made two halves: player 3 now of the first part, at the game's own place (Fable: it took
+    // player 1's, the wrong way round for its turn).
+    const o = { ...fromGameFile(MAPS.origine), symmetry: 'rot180' as const };
+    expect(o.players[2].workers).toBeUndefined();
+    expect(exported(o).map.bases.filter((b) => b.start)[1].workers).toBeUndefined();
+  });
+
+  it('remet à l\'est du QG des premières unités que le départ déplacé met hors de la carte (ouest, sud, est), le dit, et l\'aperçu aussi', () => {
+    const def = MAPS['quatre-contre-quatre'];
+    const n = def.size;
+    const s = fromGameFile(def).players.findIndex((p) => p.workers);
+    // Where the anchor goes (the first worker): one tile past what the game's 6 workers (3 rows) and Gaïa (3 tiles on) allow.
+    for (const [ax, ay, side] of [[-1, 40, 'ouest'], [40, n - 2, 'sud'], [n - 3, 40, 'est']] as const) {
+      const f = fromGameFile(def);
+      const w = f.players[s].workers!;
+      f.players[s] = { ...f.players[s], start: [ax - w[0], ay - w[1]] };
+      const { map, notes } = exported(f);
+      expect(map.bases.filter((b) => b.start)[s / 2].workers, side).toBeUndefined();
+      expect(notes.join(' '), side).toContain(`Premières unités du joueur ${s + 1} hors de la carte`);
+      expect(typeof checkMap(map), side).toBe('object');
+      // The preview as the game: its own place, not the file's.
+      const game = createMatch(Array(8).fill('dieux'), undefined, map, map.biome);
+      const g = { ...f, players: f.players.map((p) => ({ ...p, race: 'dieux' as const })) };
+      const mine = (es: Iterable<{ def: { kind: string }; owner: number; x: number; y: number; type: string }>) => [...es].filter((e) => e.def.kind === 'unit' && e.owner === s).map((e) => `${e.type} ${e.x} ${e.y}`).sort();
+      expect(mine(previewWorld(g, toGameMap(g)).world.entities.values()), side).toEqual(mine(game.entities.values()));
+    }
+    // One tile in from each: kept.
+    for (const [ax, ay] of [[0, 40], [40, n - 3], [n - 4, 40]]) {
+      const f = fromGameFile(def);
+      const w = f.players[s].workers!;
+      f.players[s] = { ...f.players[s], start: [ax - w[0], ay - w[1]] };
+      expect(exported(f).map.bases.filter((b) => b.start)[s / 2].workers).toEqual([ax, ay]);
+    }
+  });
+
+  // The preview's first units where the game puts them, every seat, every map (Fable: 9 of 12 were not).
+  for (const def of Object.values(MAPS)) {
+    it(`${def.id} : l'aperçu met les premières unités où le jeu les met`, () => {
+      const n = Math.max(...def.players);
+      const f = fromGameFile(def, def.biome, n);
+      const at = (es: Iterable<{ def: { kind: string }; owner: number; x: number; y: number; type: string }>) => [...es].filter((e) => e.def.kind === 'unit' && e.owner >= 0 && !(def.units ?? []).some((u) => u.owner === e.owner && u.type === e.type)).map((e) => `${e.type} ${e.owner} ${e.x} ${e.y}`).sort();
+      const races = f.players.map((p) => p.race || 'humains');
+      for (const r of [undefined, 'dieux'] as const) {
+        const g = r ? { ...f, players: f.players.map((p) => ({ ...p, race: def.seats?.length ? p.race : r })) } : f;
+        const game = createMatch(r && !def.seats?.length ? Array(n).fill(r) : races, undefined, def, def.biome);
+        expect(at(previewWorld(g, toGameMap(g)).world.entities.values()), r ?? 'races').toEqual(at(game.entities.values()));
+      }
+    }, 60_000);
+  }
+  it('exporte un relief de 600 formes, pas de 601 (la borne du jeu, mapcheck)', () => {
+    // n raised tiles alone, each a rectangle of its own, in player 1's half, and their turned twins.
+    const relief = (n: number) => {
+      const f = blankMap(96);
+      const rows = f.tiles.map((r) => [...r]);
+      for (let i = 0; i < n; i++) {
+        const [x, y] = [2 * (i % 48), 2 * Math.floor(i / 48)];
+        rows[y][x] = rows[95 - y][95 - x] = '1';
+      }
+      return { ...f, tiles: rows.map((r) => r.join('')) };
+    };
+    const ok = exported(relief(600)).map;
+    expect(ok.terrain).toHaveLength(600);
+    expect(typeof checkMap(ok)).toBe('object');
+    expect(() => toGameFile(relief(601))).toThrow(/Relief trop morcelé pour le jeu : 601 formes \(600 au plus\)/);
+  });
 });
 
 describe('format 2 : équipes', () => {
-  it('passe les équipes au format 1 du jeu et les relit', () => {
-    const f = fromFormat1(MAPS.origine, MAPS.origine.biome, 2);
+  it('passe les équipes au format 3 du jeu et les relit', () => {
+    const f = fromGameFile(MAPS.origine, MAPS.origine.biome, 2);
     f.players[0].team = 1;
     f.players[1].team = 0;
-    const { map } = toFormat1(f);
+    const { map } = exported(f);
     const def = checkMap(JSON.parse(JSON.stringify(map))) as MapFile;
     expect(def.seats?.map((s) => s.team)).toEqual([1, 0]);
-    expect(fromFormat1(def).players.map((p) => p.team)).toEqual([1, 0]);
+    expect(fromGameFile(def).players.map((p) => p.team)).toEqual([1, 0]);
     // No team: the menu's, nothing written.
-    const free = fromFormat1(MAPS.origine, MAPS.origine.biome, 2);
-    expect(toFormat1(free).map.seats).toBeUndefined();
+    const free = fromGameFile(MAPS.origine, MAPS.origine.biome, 2);
+    expect(exported(free).map.seats).toBeUndefined();
   });
 
-  it('refuse une équipe hors de 0 à 3 dans un fichier de l\'éditeur', () => {
-    const f = JSON.parse(JSON.stringify(fromFormat1(MAPS.origine, MAPS.origine.biome, 2)));
-    f.players[0].team = 4;
+  it('refuse une équipe hors de 0 à 7 dans un fichier de l\'éditeur', () => {
+    const f = JSON.parse(JSON.stringify(fromGameFile(MAPS.origine, MAPS.origine.biome, 2)));
+    f.players[0].team = 8;
     expect(() => parseMap(f)).toThrow(/players/);
     f.players[0].team = 2;
     expect(parseMap(f).players[0].team).toBe(2);
   });
 });
 
+describe('format 2 : 3 contre 3 et 4 contre 4', () => {
+  /** A blank map with `n` players: the first part's starts given, the others turned as the editor turns them. */
+  const team = (n: number, symmetry: MapFile2['symmetry'], own: [number, number][]): MapFile2 => {
+    const f = { ...blankMap(128), symmetry };
+    f.players = [];
+    for (let i = 0; i < n; i++) {
+      const k = Math.floor(i / (symmetry === 'rot90' ? 4 : 2));
+      f.players.push({ ...blankMap(128).players[0], start: seatPlace(symmetry, i).turn === 0 ? own[k] : symmetricStart(f, i) });
+    }
+    return f;
+  };
+
+  it('place les joueurs comme le jeu (placeOf), jusqu\'à 8', () => {
+    for (const symmetry of ['rot180', 'rot90'] as const) {
+      for (let i = 0; i < 8; i++) expect(seatPlace(symmetry, i)).toEqual(placeOf({ ...MAPS.origine, symmetry }, 8, i));
+    }
+  });
+
+  it('propose 2 à 4 joueurs jusqu\'à 4 places, sinon son nombre de places, ou ce que la carte garde', () => {
+    expect(gameCounts({ symmetry: 'rot180', players: [1, 2] })).toEqual([2]);
+    expect(gameCounts({ symmetry: 'rot90', players: [1, 2] })).toEqual([2, 3, 4]);
+    expect(gameCounts({ symmetry: 'rot180', players: [1, 2, 3, 4] })).toEqual([2, 3, 4]);
+    expect(gameCounts({ symmetry: 'rot180', players: Array(6) })).toEqual([6]);
+    expect(gameCounts({ symmetry: 'rot180', players: Array(5) })).toEqual([6]);
+    expect(gameCounts({ symmetry: 'rot90', players: Array(8) })).toEqual([8]);
+    expect(gameCounts({ symmetry: 'rot180', players: Array(6), counts: [4, 6] })).toEqual([4, 6]);
+  });
+
+  it('rouvre le Grand Sanctuaire (3 contre 3) avec ses six départs à leur place', () => {
+    const def = MAPS['sanctuaire-six'];
+    const f = fromGameFile(def);
+    expect(f.players).toHaveLength(6);
+    expect(f.symmetry).toBe('rot180');
+    expect(f.counts).toBeUndefined();
+    expect(parseMap(JSON.parse(JSON.stringify(f))).players).toHaveLength(6);
+    // Each seat starts where it starts in the game.
+    const game = buildMap(def, 6).sites!;
+    const seat = (i: number) => game.find((s) => s.start && s.turn === placeOf(def, 6, i).turn && s.k === placeOf(def, 6, i).k)!.hq.join();
+    expect(f.players.map((p) => p.start.join())).toEqual(Array.from({ length: 6 }, (_, i) => seat(i)));
+    expect(f.players.every((p, i) => i % 2 === 0 || p.start.join() === symmetricStart(f, i).join())).toBe(true);
+  }, 60_000);
+
+  it('exporte un 4 contre 4 sur deux parts et un 8 joueurs sur quatre parts', () => {
+    const halves = team(8, 'rot180', [[8, 8], [8, 24], [24, 8], [24, 24]]);
+    const two = exported(halves).map;
+    expect(two.players).toEqual([8]);
+    expect(two.bases.filter((b) => b.start)).toHaveLength(4);
+    expect(typeof checkMap(two)).toBe('object');
+    const corners = team(8, 'rot90', [[8, 8], [8, 30]]);
+    const four = exported(corners).map;
+    expect(four.players).toEqual([8]);
+    expect(four.bases.filter((b) => b.start)).toHaveLength(2);
+    expect(typeof checkMap(four)).toBe('object');
+    // Round trip: the same starts, seat by seat.
+    expect(fromGameFile(four).players.map((p) => p.start.join())).toEqual(corners.players.map((p) => p.start.join()));
+    expect(toGameMap(corners).sites!.filter((s) => s.start).map((s) => [s.turn, s.k])).toEqual(corners.players.map((_, i) => [seatPlace('rot90', i).turn, seatPlace('rot90', i).k]));
+  });
+
+  it('montre huit joueurs dans l\'aperçu, chacun sur son départ, chacun d\'une couleur', () => {
+    const f = team(8, 'rot180', [[8, 8], [8, 24], [24, 8], [24, 24]]);
+    const { world: w } = previewWorld(f, toGameMap(f));
+    expect(w.players).toHaveLength(8);
+    const hq = (p: number) => [...w.entities.values()].find((e) => e.owner === p && e.def.kind === 'building');
+    for (let p = 0; p < 8; p++) expect(hq(p), `joueur ${p + 1}`).toBeDefined();
+    expect(new Set(TEAM_COLORS).size).toBeGreaterThanOrEqual(8);
+  });
+
+  it('prend 8 joueurs et des équipes de 0 à 7 dans un fichier de l\'éditeur, pas 9', () => {
+    const f = JSON.parse(JSON.stringify(team(8, 'rot180', [[8, 8], [8, 24], [24, 8], [24, 24]])));
+    f.players.forEach((p: { team?: number }, i: number) => (p.team = i % 2 ? 7 : 0));
+    expect(parseMap(f).players).toHaveLength(8);
+    f.players.push(f.players[0]);
+    expect(() => parseMap(f)).toThrow(/De 1 à 8 joueurs/);
+  });
+});
+
 describe('format 2 : déclencheurs', () => {
   it("garde les déclencheurs dans le fichier de l'éditeur et les passe au jeu par l'export", () => {
-    const f = JSON.parse(JSON.stringify(fromFormat1(MAPS.origine, MAPS.origine.biome, 2)));
+    const f = JSON.parse(JSON.stringify(fromGameFile(MAPS.origine, MAPS.origine.biome, 2)));
     f.triggers = { regions: [{ id: 'nid', rect: [10, 10, 4, 4] }], vars: [{ id: 'vague', value: 0 }], triggers: [{ id: 'Vague', folder: '', enabled: true, once: false, when: { every: 45 }, do: [{ spawn: 'auxiliaire', count: '2 + vague', owner: 1, in: 'nid' }] }] };
     const back = parseMap(JSON.parse(JSON.stringify(f)));
     expect(back.triggers).toEqual(f.triggers);
-    const { map, notes } = toFormat1(back);
+    const { map, notes } = exported(back);
     expect(map.triggers).toEqual(f.triggers);
     expect(notes.join(' ')).not.toMatch(/déclencheurs/);
     expect((checkMap(JSON.parse(JSON.stringify(map))) as MapFile).triggers).toEqual(f.triggers);
@@ -229,15 +397,15 @@ describe('format 2 : déclencheurs', () => {
 describe('format 2 : revue Codex', () => {
   const four = () => {
     const def = Object.values(MAPS).find((m) => m.players.includes(4))!;
-    return fromFormat1(def, def.biome, 4);
+    return fromGameFile(def, def.biome, 4);
   };
 
-  it('relit les déclencheurs et les effectifs d\'une carte exportée : format 2 → 1 → 2', () => {
+  it('relit les déclencheurs et les effectifs d\'une carte exportée : format 2 → 3 → 2', () => {
     const f = four();
     f.triggers = { regions: [{ id: 'nid', rect: [10, 10, 4, 4] }], vars: [{ id: 'vague', value: 0 }], triggers: [{ id: 'Vague', folder: '', enabled: true, once: false, when: { every: 45 }, do: [{ spawn: 'auxiliaire', count: '2 + vague', owner: 3, in: 'nid' }] }] };
     f.counts = [4];
-    const def = checkMap(JSON.parse(JSON.stringify(toFormat1(f).map))) as MapFile;
-    const back = fromFormat1(def);
+    const def = checkMap(JSON.parse(JSON.stringify(exported(f).map))) as MapFile;
+    const back = fromGameFile(def);
     expect(back.triggers).toEqual(f.triggers);
     expect(back.counts).toEqual([4]);
   });
@@ -245,9 +413,9 @@ describe('format 2 : revue Codex', () => {
   it('exporte un 2 contre 2 qui ne se joue qu\'à 4', () => {
     const f = four();
     f.players.forEach((p, i) => (p.team = i < 2 ? 0 : 1));
-    expect(checkMap(JSON.parse(JSON.stringify(toFormat1(f).map)))).toMatch(/À 2 joueurs, tous dans la même équipe/);
+    expect(checkMap(JSON.parse(JSON.stringify(exported(f).map)))).toMatch(/À 2 joueurs, tous dans la même équipe/);
     f.counts = [4];
-    const def = checkMap(JSON.parse(JSON.stringify(toFormat1(f).map))) as MapFile;
+    const def = checkMap(JSON.parse(JSON.stringify(exported(f).map))) as MapFile;
     expect(def.players).toEqual([4]);
     expect(gameCounts(f)).toEqual([4]);
     const w = createMatch(['humains', 'z', 'isdaris', 'dieux'], undefined, def);
@@ -256,8 +424,8 @@ describe('format 2 : revue Codex', () => {
 
   it('refuse à l\'export ce que le jeu refuserait à la relecture : un texte trop gros', () => {
     const f = four();
-    f.triggers = { regions: [], vars: [], triggers: Array.from({ length: 200 }, (_, i) => ({ id: `t${i}`, folder: '', enabled: true, once: false, when: { time: i }, do: [{ message: 'x'.repeat(200), to: 'all' as const }] })) };
-    const text = JSON.stringify(toFormat1(f).map);
+    f.triggers = { regions: [], vars: [], triggers: Array.from({ length: 200 }, (_, i) => ({ id: `t${i}`, folder: '', enabled: true, once: false, when: { time: i }, do: Array.from({ length: 4 }, () => ({ message: 'x'.repeat(200), to: 'all' as const })) })) };
+    const text = JSON.stringify(exported(f).map);
     expect(typeof checkMap(JSON.parse(text))).toBe('object'); // the object alone passes
     expect(parseMapText(text)).toMatch(/trop gros/); // the text the game reads does not
   });

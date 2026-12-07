@@ -1,3 +1,4 @@
+import { TEST_THUMB } from './testthumb';
 import { describe, expect, it } from 'vitest';
 import './terrain'; // terrain first: it and render/biome import each other (as in main.ts)
 import { BIOMES } from './render/biome';
@@ -5,7 +6,7 @@ import { checkMap, MAP_MAX_CHARS, mapPrint, parseMap, PLANETS } from './mapcheck
 import { addMap, buildMap, MAPS, removeMap } from './maps';
 
 const small = () => ({
-  format: 1,
+  format: 3, thumb: TEST_THUMB,
   id: 'ma-carte',
   name: 'Ma carte',
   size: 64,
@@ -65,11 +66,14 @@ describe('a map from outside the game', () => {
     expect(refused({ ...small(), biome: 'constructor' })).toMatch(/planète inconnue/);
   });
 
-  it('wants one to three starts, enough for every player count', () => {
+  it('wants one to four starts, enough for every player count', () => {
     const b = small().bases[0];
-    expect(refused({ ...small(), bases: [{ ...b, start: false }] })).toMatch(/de 1 à 3 bases de départ/);
+    expect(refused({ ...small(), bases: [{ ...b, start: false }] })).toMatch(/de 1 à 4 bases de départ/);
     const at = (x: number) => ({ ...b, hq: [x, 40] });
-    expect(refused({ ...small(), bases: [b, at(10), at(20), at(30)] })).toMatch(/de 1 à 3 bases de départ/);
+    expect(refused({ ...small(), bases: [b, at(10), at(20), at(30), at(50)] })).toMatch(/de 1 à 4 bases de départ/);
+    // Four starts on two parts: a 4 v 4.
+    expect(typeof checkMap({ ...small(), players: [8], bases: [b, at(10), at(20), at(30)] })).toBe('object');
+    expect(refused({ ...small(), players: [8], bases: [b, at(10), at(20)] })).toMatch(/À 8 joueurs il faut 8 départs/);
     // Two parts (rot180) of one start make two places: not six; three starts do.
     expect(refused({ ...small(), players: [2, 6] })).toMatch(/À 6 joueurs il faut 6 départs/);
     expect(typeof checkMap({ ...small(), players: [2, 6], bases: [b, at(10), at(20)] })).toBe('object');
@@ -87,7 +91,23 @@ describe('a map from outside the game', () => {
   });
 
   it('caps the number of things', () => {
-    expect(refused({ ...small(), terrain: Array(301).fill({ shape: 'circle', at: [5, 5], r: 2, level: 1 }) })).toMatch(/terrain/);
+    expect(refused({ ...small(), terrain: Array(601).fill({ shape: 'circle', at: [5, 5], r: 2, level: 1 }) })).toMatch(/terrain/);
+    // 600 shapes, but no costlier to build than 300 could be: a polygon counts its points, any other shape 1.
+    const circle = { shape: 'circle', at: [5, 5], r: 2, level: 1 };
+    expect(typeof checkMap({ ...small(), terrain: Array(600).fill(circle) })).toBe('object');
+    const poly = { shape: 'polygon', points: Array.from({ length: 256 }, (_, i) => [i % 2 ? 10 : 20, 10 + (i >> 4)]), level: 1 };
+    expect(typeof checkMap({ ...small(), terrain: Array(300).fill(poly) })).toBe('object');
+    expect(refused({ ...small(), terrain: [...Array(300).fill(poly), { shape: 'polygon', points: [[1, 1], [5, 1], [1, 5]], level: 1 }] })).toMatch(/76803 .*76800 au plus/);
+    expect(refused({ ...small(), terrain: [...Array(300).fill(poly), circle] })).toMatch(/76801 .*76800 au plus/);
+    // Ragged octagons test each tile against each calm point (the file's, else 2 a ramp): no more than 300 could.
+    const ragged = { shape: 'octagon', at: [32, 32], half: 20, cut: 4, ragged: 1, level: 1 };
+    const ramp = { shape: 'ramp', at: [40, 10], up: 'W', width: 1, level: 0 };
+    expect(typeof checkMap({ ...small(), terrain: [...Array(150).fill(ragged), ...Array(150).fill(ramp)] })).toBe('object');
+    expect(refused({ ...small(), terrain: [...Array(151).fill(ragged), ...Array(150).fill(ramp)] })).toMatch(/151 octogones « ragged » × 300 points calmes/);
+    expect(typeof checkMap({ ...small(), calm: [[1, 1]], terrain: [...Array(300).fill(ragged), ...Array(150).fill(ramp)] })).toBe('object');
+    expect(refused({ ...small(), calm: [[1, 1]], terrain: Array(301).fill(ragged) })).toMatch(/301 octogones « ragged » \(300 au plus\)/);
+    // An empty « calm » is no calm point, not the ramps' (as maps.ts buildMap reads it: `??`, not `||`).
+    expect(typeof checkMap({ ...small(), calm: [], terrain: [...Array(300).fill(ragged), ...Array(300).fill(ramp)] })).toBe('object');
     expect(refused({ ...small(), terrain: [{ shape: 'polygon', points: Array(257).fill([1, 1]), fill: true }] })).toMatch(/points/);
     expect(refused({ ...small(), bases: [{ ...small().bases[0], minerals: Array(33).fill([5, 5]) }] })).toMatch(/minerals/);
   });

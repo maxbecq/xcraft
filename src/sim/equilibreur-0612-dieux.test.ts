@@ -109,4 +109,21 @@ describe('Adrien 06/12, Dieux', () => {
     run(w, 3);
     expect([sphinx.x, sphinx.y]).toEqual([60 * FP, 60 * FP]);
   });
+
+  it('the statue (Adrien 06/12 19 h 52, Q3): its 25 s cooldown counts only from its return to flesh', () => {
+    const w = createMatch(['dieux', 'humains']);
+    w.players[0].upgrades.peauroc = 1;
+    const sphinx = w.spawn('sphinx', 0, 60 * FP, 60 * FP);
+    w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
+    while (sphinx.statue > 0) {
+      expect(sphinx.abilityCd).toBe(0);
+      w.step([]);
+    }
+    expect(sphinx.abilityCd).toBe(ticks(25));
+    for (let i = 1; i < ticks(25); i++) w.step([]);
+    w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
+    expect(sphinx.statue).toBe(0); // 25 s after its return, less one tick: still recharging
+    w.step([{ player: 0, kind: 'ability', ids: [sphinx.id], name: 'statue' }]);
+    expect(sphinx.statue).toBeGreaterThan(0);
+  });
 });
