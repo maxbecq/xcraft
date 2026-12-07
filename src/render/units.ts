@@ -3999,6 +3999,7 @@ function crownMesh(): Mesh | undefined {
 // Dark gold: lit by the sun and the bloom, a brighter one read as a glowing yellow crate (first film, 07/12).
 const HOWDAH_GOLD = new MeshStandardMaterial({ color: 0x9a6a22, emissive: 0x1c1004, emissiveIntensity: 0.4, metalness: 0.6, roughness: 0.45 });
 const HOWDAH_TIP = new MeshBasicMaterial({ color: 0x8ff6ff });
+const HOWDAH_WOOD = [0x7a4a26, 0x8c5a30].map((color) => new MeshStandardMaterial({ color, roughness: 0.85 }));
 const BANNERS = new Map<number, MeshStandardMaterial>();
 /** Deck: half its width, its length, how far it stands over the back's top, along the spine from its middle (z). */
 const DECK = { half: 0.1, length: 0.46, lift: 0.04, z: 0.3 };
@@ -4015,9 +4016,12 @@ function howdah(owner: number): Group {
     deck.add(b);
   };
   const { half, length } = DECK;
-  // Its floor's frame only: seen from above, a solid gold floor read as a yellow crate (second film, 07/12).
+  // Its floor's frame in gold: a solid gold floor read as a yellow crate from above (second film, 07/12).
   for (const x of [-half, half]) box(0.022, 0.022, length + 0.02, x, 0, 0);
   for (const z of [-length / 2, 0, length / 2]) box(half * 2, 0.022, 0.022, 0, 0, z);
+  // A floor of wooden planks inside it, across, two tones by turns: the Drake's back no longer seen through (the user 07/12).
+  const planks = 9;
+  for (let i = 0; i < planks; i++) box(half * 2 - 0.004, 0.012, length / planks - 0.004, 0, 0.002, (i + 0.5) / planks * length - length / 2, HOWDAH_WOOD[i % 2]);
   for (const x of [-half, half]) {
     for (let i = 0; i < 4; i++) {
       const z = (i / 3 - 0.5) * length;
@@ -4123,6 +4127,9 @@ function drakeRide(v: View): void {
       if (o instanceof Mesh && o.morphTargetInfluences && o.geometry.getAttribute('position').count > (mesh?.geometry.getAttribute('position').count ?? 0)) mesh = o;
     });
     if (!mesh) return;
+    // The Drake's own saddle (the other mesh) poked through the howdah's floor: the howdah takes its place, its banners
+    // in the player's colour (the user 07/12).
+    body.traverse((o) => o instanceof Mesh && o !== mesh && o.morphTargetInfluences && (o.visible = false));
     const pos = mesh.geometry.getAttribute('position');
     const m = toBody(mesh);
     // The spine's top over each place: on its middle line, the highest vertex near that z.
