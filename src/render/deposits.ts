@@ -28,7 +28,10 @@ export function addDeposits(scene: Scene, map: GameMap, world: World, fog: (m: M
     mesh.rotation.y = (e.id * 1.7) % (Math.PI * 2);
     mesh.position.set(x, heightAt(map, x, z) + 0.02, z);
     mesh.receiveShadow = true;
-    mesh.renderOrder = 1;
+    // Ground: among the see-through things, drawn before all that stands or floats on it (at 1 it was drawn over the
+    // Esprits' veils, which write no depth, and wiped them out where they passed over it, the user 06/12). After the
+    // Esprits' light pools (effects.ts, -2) as before, and before the Dieux units' light (groundglow.ts, -1), which brightens it.
+    mesh.renderOrder = -1.5;
     scene.add(mesh);
   }
 }

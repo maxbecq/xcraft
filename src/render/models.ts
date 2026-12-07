@@ -1839,6 +1839,9 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           // The Esprit's inner light burnt white in the bloom through its veils (the user, 05/12): dimmed before the merge bakes it.
           if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().forEach((m) => m.name === 'ether' && ((m as MeshStandardMaterial).emissiveIntensity *= ESPRIT_CORE)));
           mergeBlender(gltf.scene, d.kind, amount, rim);
+          // Its veils write no depth: drawn after every see-through layer on the ground (stains, paving, creep, scorch
+          // marks, footprints, all at 1 or below), as the glass shells are, or those were laid over it (bug 245).
+          if (type === 'esprit') gltf.scene.traverse((o) => o instanceof Mesh && [o.material].flat().some((m) => m.transparent) && (o.renderOrder = 2));
           if (isGod(d)) dropGodCircle(gltf.scene);
         }
         if (amount) gltf.scene.traverse((o) => o instanceof Mesh && weather(o.material as Material, amount));
