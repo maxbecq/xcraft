@@ -4034,16 +4034,78 @@ function howdah(owner: number): Group {
   let banner = BANNERS.get(owner);
   if (!banner) BANNERS.set(owner, (banner = new MeshStandardMaterial({ color: TEAM_COLORS[owner] ?? 0x3a7bff, roughness: 0.7, side: DoubleSide })));
   for (const x of [-1, 1]) {
-    const cloth = new Mesh(new PlaneGeometry(0.13, 0.15), banner);
-    cloth.position.set(x * (half + 0.012), -0.085, 0.05);
+    const cloth = new Mesh(new PlaneGeometry(0.2, 0.24), banner); // as on its board, half the flank's height
+    cloth.position.set(x * (half + 0.012), -0.13, 0.05);
     cloth.rotation.y = Math.PI / 2;
-    const hem = new Mesh(new BoxGeometry(0.006, 0.012, 0.14), HOWDAH_GOLD); // its gold rod
+    const hem = new Mesh(new BoxGeometry(0.006, 0.014, 0.21), HOWDAH_GOLD); // its gold rod
     hem.position.set(x * (half + 0.012), -0.006, 0.05);
     deck.add(cloth, hem);
   }
   g.add(deck);
   return g;
 }
+/**
+ * The Drake géant's gold armour, from its board (the user 07/12: « ajouter cornes et armure »): a helm over its head and
+ * horns, a plate down its chest, plates on its shoulders, harness straps round its body and gold rings down its tail. Cut out of its own
+ * skin, lifted off it a little, and sharing its shape keys: it bends with every wing beat, never through it.
+ * `toBody`: from the skin's frame to the body's (head +z, 2.1 across the wings), where its parts are told apart.
+ */
+function armour(skin: Mesh, toBody: Matrix4): Mesh {
+  const geo = skin.geometry;
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  const at = Array.from({ length: pos.count }, (_, i) => new Vector3().fromBufferAttribute(pos, i).applyMatrix4(toBody));
+  // Its trunk, not its wings: within this of the middle line.
+  const TRUNK = 0.11;
+  let headTop = -Infinity;
+  for (const p of at) if (p.z > ARMOUR.head && Math.abs(p.x) < TRUNK) headTop = Math.max(headTop, p.y);
+  const worn = (p: Vector3) =>
+    Math.abs(p.x) < TRUNK &&
+    ((p.z > ARMOUR.head && p.y > headTop - ARMOUR.helm) || // helm and horns
+      ARMOUR.straps.some((z) => Math.abs(p.z - z) < ARMOUR.strap) || // harness
+      (p.z > ARMOUR.chest[0] && p.z < ARMOUR.chest[1] && p.y > ARMOUR.chestOver && p.y < ARMOUR.chestUnder) || // chest plate, over its forelegs
+      (p.z > ARMOUR.shoulders[0] && p.z < ARMOUR.shoulders[1] && Math.abs(p.x) > ARMOUR.shoulderOut && p.y > ARMOUR.shoulderOver)); // shoulders
+  const index = geo.index;
+  const tris = index ? Array.from(index.array) : Array.from({ length: pos.count }, (_, i) => i);
+  const keep = new Map<number, number>();
+  const out: number[] = [];
+  for (let t = 0; t < tris.length; t += 3) {
+    const f = [tris[t], tris[t + 1], tris[t + 2]];
+    if (!worn(at[f[0]].clone().add(at[f[1]]).add(at[f[2]]).divideScalar(3))) continue; // its middle: its triangles are wider than a strap
+    for (const i of f) {
+      if (!keep.has(i)) keep.set(i, keep.size);
+      out.push(keep.get(i)!);
+    }
+  }
+  // Lifted off the skin along its normal, by ARMOUR.lift in the body's units.
+  const lift = ARMOUR.lift / new Vector3().setFromMatrixScale(toBody).x;
+  const src = [...keep.keys()];
+  const shell = new BufferGeometry();
+  const p = new Float32Array(src.length * 3);
+  src.forEach((i, j) => {
+    const n = nrm ? new Vector3().fromBufferAttribute(nrm, i).normalize() : new Vector3();
+    p.set([pos.getX(i) + n.x * lift, pos.getY(i) + n.y * lift, pos.getZ(i) + n.z * lift], j * 3);
+  });
+  shell.setAttribute('position', new BufferAttribute(p, 3));
+  shell.setIndex(out);
+  shell.morphTargetsRelative = geo.morphTargetsRelative;
+  shell.morphAttributes.position = (geo.morphAttributes.position ?? []).map((a) => {
+    const d = new Float32Array(src.length * 3);
+    src.forEach((i, j) => d.set([a.getX(i), a.getY(i), a.getZ(i)], j * 3));
+    return new BufferAttribute(d, 3);
+  });
+  shell.computeVertexNormals();
+  shell.setAttribute('aUnit', new BufferAttribute(new Float32Array(src.length).fill(1), 1)); // the ink pass's outline, as its body
+  const plate = new Mesh(shell, HOWDAH_GOLD);
+  plate.name = 'armour';
+  plate.morphTargetInfluences = skin.morphTargetInfluences; // the same array: its flight drives both
+  plate.morphTargetDictionary = skin.morphTargetDictionary;
+  return plate;
+}
+/** Where its armour is cut (the body's frame): past `head` its helm, the top `helm` of it; harness and tail `straps` at these z,
+ * `strap` half wide; the chest plate between `chest`, between `chestOver` and `chestUnder` (its forelegs, below, stay red as on its board); shoulder plates between `shoulders`, out past
+ * `shoulderOut`, over `shoulderOver`; `lift`, off the skin. */
+const ARMOUR = { head: 0.64, helm: 0.09, straps: [0.04, 0.2, -0.3, -0.45], strap: 0.03, chest: [0.5, 0.66], chestOver: 0.18, chestUnder: 0.3, shoulders: [0.25, 0.55], shoulderOut: 0.06, shoulderOver: 0.3, lift: 0.006 };
 const [RIDE_M, RIDE_P] = [new Matrix4(), new Vector3()];
 /** Reads its spine where the howdah sits, this frame's shape keys applied, and sets the deck on it. */
 function drakeRide(v: View): void {
@@ -4077,6 +4139,7 @@ function drakeRide(v: View): void {
     if (spine.includes(-1)) return;
     const rest = spine.map((i) => RIDE_P.fromBufferAttribute(pos, i).applyMatrix4(m).clone());
     g.userData.ride = ride = { mesh, spine, rest };
+    mesh.add(armour(mesh, m));
   }
   const m = toBody(ride.mesh);
   const [front, back] = ride.spine.map((i) => ride!.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(m));
