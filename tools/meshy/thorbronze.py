@@ -241,7 +241,7 @@ def tissu(kind):
     def weave(period, amp):  # threads: across (z) and round (along); each crossing raised a little
         a_ = np.sin(2 * math.pi * p_[:, 2] / period); b_ = np.sin(2 * math.pi * along / period)
         return (1 + amp * (0.6 * a_ * b_ + 0.4 * np.sign(a_ * b_) * np.abs(a_ * b_) ** 0.5))[:, None]
-    base = {"1": (0.96, 0.93, 0.86), "2": (0.94, 0.89, 0.79), "3": (0.96, 0.93, 0.86), "4": (0.97, 0.96, 0.93), "5": (0.98, 0.96, 0.92), "6": (0.96, 0.93, 0.86)}[kind]
+    base = {**{c_: (0.97, 0.96, 0.93) for c_ in "ABCDEF"}, "1": (0.96, 0.93, 0.86), "2": (0.94, 0.89, 0.79), "3": (0.96, 0.93, 0.86), "4": (0.97, 0.96, 0.93), "5": (0.98, 0.96, 0.92), "6": (0.96, 0.93, 0.86)}[kind]
     col = np.array(base) * np.clip(sh_, 0.55, 1.05)
     if kind in "13": col *= weave(0.014, 0.035)
     if kind == "2":  # felted wool: no threads to beat with the texels, a soft cloud of fibre at a few sizes
@@ -260,6 +260,32 @@ def tissu(kind):
         s_ = (along / (hgt * ASP)) % 1
         g_ = B[np.clip(((1 - t_[band]) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s_[band] * (wb - 1)).astype(int), 0, wb - 1), :3]
         col[band] = np.clip(g_ ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
+    k = ((ang + math.pi) / (2 * math.pi) * nb).astype(int) % nb; foot = bins(k, p_[:, 2], 2); up_ = p_[:, 2] - foot[k]
+    front_ = (p_[:, 1] < np.median(p_[:, 1])) & (np.abs(p_[:, 0] - CX) < 0.21)  # the tabard between the two gold lines
+    def knot(hgt, x0=0.0):  # the brooch's knot in rows round the robe: its lightness, 0 dark to 1 its gold strands
+        t_ = (p_[:, 2] % hgt) / hgt; s_ = (along / (hgt * ASP) + x0) % 1
+        return np.clip((B[np.clip(((1 - t_) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s_ * (wb - 1)).astype(int), 0, wb - 1), :3].mean(1) - 0.3) / 0.3, 0, 1)
+    gold_ = np.clip(GOLD ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
+    # bolder, to read in the game (07/12, the user, of 1 to 6: « fais des variantes plus tranchées, qui se voient en jeu »)
+    if kind == "A":  # a broad gold border round the foot, the brooch's band in it, a plain gold rail over it
+        hgt = 0.34; band = (up_ > 0.03) & (up_ < 0.03 + hgt); rail = (up_ >= 0.03 + hgt) & (up_ < 0.06 + hgt)
+        t_ = (up_[band] - 0.03) / hgt; s_ = (along[band] / (hgt * ASP)) % 1
+        g_ = B[np.clip(((1 - t_) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s_ * (wb - 1)).astype(int), 0, wb - 1), :3]
+        col[band] = np.clip(g_ ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1); col[rail] = gold_
+    if kind == "B":  # two tones: the tabard white, the skirt round it a deep ivory, a gold rail at the foot
+        col[~front_] *= np.array([0.86, 0.76, 0.58]); col[(up_ > 0.03) & (up_ < 0.09)] = gold_
+    if kind == "C":  # damask in pale gold over the whole robe, large
+        kn = knot(0.5)[:, None]; col = col * (1 - 0.85 * kn) + gold_ * 0.85 * np.clip(sh_, 0.6, 1.05) * 0.85 * kn
+    if kind == "D":  # the knot woven in a pale blue-grey on the white (blue kept under 1.5 red: not taken for team paint)
+        kn = knot(0.5)[:, None]; col = col * (1 - 0.6 * kn) + np.array([0.56, 0.63, 0.76]) * np.clip(sh_, 0.6, 1.05) * 0.6 * kn
+    if kind == "E":  # white at the waist to a deep ochre at the foot
+        dn = down ** 1.4; col = col * (1 - dn) + col * np.array([0.72, 0.55, 0.32]) * dn
+    if kind == "F":  # thick wool: a heavy fibre and broad folds down it, shaded in
+        rng = np.random.default_rng(11); fl = np.zeros(len(p_))
+        for _ in range(24):
+            d3 = rng.normal(size=3); d3 /= np.linalg.norm(d3); fl += np.sin(p_ @ d3 * 2 * math.pi / rng.uniform(0.04, 0.12) + rng.uniform(0, 6.3))
+        folds = np.sin(ang * 9 + 0.6 * np.sin(p_[:, 2] * 2.1)) * (0.35 + 0.65 * down[:, 0])
+        col = col * np.array([0.95, 0.91, 0.83]) * (1 + 0.07 * fl / math.sqrt(12) + 0.17 * folds)[:, None]
     C[ys_, xs_] = np.clip(col, 0, 1)
     if kind in "45":  # a little sheen: the cloth's roughness down in the metal-roughness map
         mr = next(n.image for n in body.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image.name == "metal_rough")
