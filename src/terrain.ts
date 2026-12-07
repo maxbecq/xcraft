@@ -28,6 +28,8 @@ export function setBiome(b: Biome): void {
 }
 /** How much of the lava's glow a cliff's foot takes (see Biome.cliff). */
 const EMBER = 0.3;
+/** How far every cliff-top corner sinks on a biome with painted cliffs (Biome.cliff): a worn, rounded lip. */
+const LIP = 0.5;
 /** How far a cliff's foot leans out from its top, in tiles. */
 const SLANT = 0.32;
 /** City map: height of the lower city's deck, seen through the chasms. */
@@ -417,7 +419,8 @@ function rimDrop(vx: number, vz: number): number {
   for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (m.ramp[y * m.width + x]) return 0;
   const n = noise(vx, vz, 4, 71);
   const t = Math.min(1, Math.max(0, (n - 0.42) / 0.25));
-  return t * t * (3 - 2 * t) * 0.24;
+  // Volcano: every lip worn round, so the plateau never ends on a sharp edge (see Biome.cliff).
+  return (B.cliff ? LIP : 0) + t * t * (3 - 2 * t) * 0.24;
 }
 
 /** Blur radius of the plateau outline, in tiles: staircases become slopes, square corners round off. */
