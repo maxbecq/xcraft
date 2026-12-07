@@ -9,7 +9,15 @@ dropped: the cape's torn top edge, the band's lower edge, the shoulders), seamle
   - each point sits on the map wrapped round his neck's axis, plus the rim's own offset from that wrap spread smoothly
     inside (Laplace, rim held), so the rim is met exactly and the map's even spacing is kept;
   - soft vertical folds (FOLD deep, every LAMBDA) fade in from the rim over FW; never closer than DMIN outside his own
-    surface where there is one under it.
+    surface where there is one under it; behind him it is held inside a cone hanging from the band (CONE_*), so its
+    free top edge slopes in to the band instead of standing off his back.
+Then (the user, same day: "des trous dans le pan de cape sur le côté droit ... réparer et adoucir la forme"):
+  - small closed holes in the cloth round his upper back are fanned shut (HOLE_MAX);
+  - the cloth of his upper back (SOFT_Y) is pulled into the same cone and softened (Laplace, held where it meets skin,
+    the band or the cape lower down), so the boxy corner behind his shoulders rounds off;
+  - the cape's free edge there (EDGE_Y) is smoothed along itself, at most EDGE_CAP, closing its notches and slits;
+  - cloth faces of the upper cape painted within BLEED texels of marble read the blue block (they showed as pale
+    specks, like holes, at a distance).
 Its faces read a plain block of the cape's blue painted in an empty corner of the texture; each new vertex takes the
 skinning (and the other attributes) of the nearest vertex of the cloth left, so it moves with the cape.
 
@@ -102,6 +110,19 @@ dr = segdist(V2o); w = np.clip(dr / FW, 0, 1); w = w * w * (3 - 2 * w)
 out = np.c_[np.sin(a_), np.zeros(NV), np.cos(a_)]
 X += out * (BULGE * w)[:, None]
 X += out * (FOLD * w * np.sin(2 * np.pi * V2o[:, 0] / LAMBDA))[:, None]
+# its top edge is free (Meshy's bunched cloth ended there, short of the band): behind him the sheet is kept inside a
+# cone hanging from the band, radius from his neck's axis at most CONE_R at CONE_Y and CONE_K more per metre down
+# (full within CONE_A degrees of straight behind, fading out over 20 more), so it slopes in to the band
+CA, CR, CY, CK = envf('CONE_A', '55'), envf('CONE_R', '0.12'), envf('CONE_Y', '1.50'), envf('CONE_K', '0.5')
+def cone(X_, mask):
+    av = np.degrees(np.arctan2(X_[:, 0] - AX[0], X_[:, 2] - AX[1]) % (2 * np.pi)); rv_ = np.hypot(X_[:, 0] - AX[0], X_[:, 2] - AX[1])
+    fa = np.clip((CA + 20 - np.abs(av - 180)) / 20, 0, 1); cap = CR + CK * np.maximum(CY - X_[:, 1], 0)
+    ex = np.where(mask, np.maximum(rv_ - cap, 0) * fa, 0); sc_ = (rv_ - ex) / np.maximum(rv_, 1e-9)
+    X_[:, 0] = AX[0] + (X_[:, 0] - AX[0]) * sc_; X_[:, 2] = AX[1] + (X_[:, 2] - AX[1]) * sc_
+    return int((ex > 1e-4).sum()), float(ex.max())
+print('panel pulled into the cone', cone(X, ~isrim))
+for _ in range(200):  # and smoothed again after it, rim held
+    acc_ = np.zeros((len(free), 3)); np.add.at(acc_, ri, X[ci]); X[free] = 0.5 * X[free] + 0.5 * acc_ / cn
 # never inside him: a ray from outside towards the axis; if it meets his own (non-cloth) surface outside the sheet,
 # the sheet goes DMIN beyond it
 kf = np.nonzero(keep & ~cloth)[0]; tb = BVHTree.FromPolygons([Vector(p) for p in P], [tuple(map(int, I[k])) for k in kf])
@@ -118,6 +139,90 @@ if ((fn * out[tris[:, 0]]).sum(1) < 0).mean() > 0.5: tris = tris[:, [0, 2, 1]]; 
 NN = np.zeros_like(NP); [np.add.at(NN, tris[:, k], fn) for k in range(3)]; NN /= np.maximum(np.linalg.norm(NN, axis=1), 1e-12)[:, None]
 used = np.unique(tris); remap = -np.ones(len(NP), int); remap[used] = np.arange(len(used)); NP = NP[used]; NN = NN[used]; tris = remap[tris]
 print('panel vertices', len(NP), 'triangles', len(tris))
+
+# small holes left in the cloth round his upper back and sides are closed, then that cloth is softened: plain
+# Laplace steps (SOFT_IT, SOFT_LAM) on the cape's welded vertices there, held where they meet anything else (skin,
+# the band round his neck, the cape lower down) and easing in over SOFT_RING rings, so hard corners round off
+f2 = lambda k, d: tuple(map(float, os.environ.get(k, d).split(',')))
+SY0, SY1 = f2('SOFT_Y', '1.28,1.56'); SZ_ = envf('SOFT_Z', '0.06'); SIT = int(envf('SOFT_IT', '30')); SLAM = envf('SOFT_LAM', '0.5')
+SRING = int(envf('SOFT_RING', '4')); HOLE_MAX = envf('HOLE_MAX', '0.35')
+old_n = len(P)
+def weld(X_):
+    _, w_ = np.unique(np.round(X_ * 1e5).astype(np.int64), axis=0, return_inverse=True); return w_.ravel()
+def region(PA, IA, clA):
+    cA = PA[IA].mean(1); rA = np.hypot(cA[:, 0] - AX[0], cA[:, 2] - AX[1])
+    band = (cA[:, 1] > 1.40) & (rA < 0.17)
+    return clA & (cA[:, 1] > SY0) & (cA[:, 1] < SY1) & (cA[:, 2] < AX[1] + SZ_) & ~band
+PA = np.r_[P, NP]; IA = np.r_[I[keep], tris + old_n]; clA = np.r_[cloth[keep], np.ones(len(tris), bool)]
+wA = weld(PA); TA = wA[IA]; WPA = np.zeros((wA.max() + 1, 3)); WPA[wA] = PA
+E = np.sort(np.r_[TA[:, [0, 1]], TA[:, [1, 2]], TA[:, [2, 0]]], 1); ue, ce = np.unique(E, axis=0, return_counts=True); oe = ue[ce == 1]
+m_ = WPA[oe].mean(1); oe = oe[(m_[:, 1] > SY0) & (m_[:, 1] < SY1) & (m_[:, 2] < AX[1] + SZ_)]
+from collections import defaultdict
+adj = defaultdict(list)
+for a_, c_ in oe: adj[a_].append(c_); adj[c_].append(a_)
+seen = set(); filled = 0; newP = []; newT = []
+for v0 in list(adj):
+    if v0 in seen: continue
+    comp, st = [], [v0]
+    while st:
+        x_ = st.pop()
+        if x_ in seen: continue
+        seen.add(x_); comp.append(x_); st += adj[x_]
+    if any(len(adj[x_]) != 2 for x_ in comp) or len(comp) < 3: continue
+    loop = [comp[0]]; prev = None
+    while True:
+        nx = [y_ for y_ in adj[loop[-1]] if y_ != prev][0]
+        if nx == loop[0]: break
+        prev = loop[-1]; loop.append(nx)
+    if len(loop) != len(comp): continue
+    q = WPA[loop]; per = np.linalg.norm(q - np.roll(q, -1, 0), axis=1).sum()
+    if per > HOLE_MAX: continue
+    base = len(NP) + len(newP); newP += list(q) + [q.mean(0)]; k_ = len(loop)
+    t_ = np.array([[base + i, base + (i + 1) % k_, base + k_] for i in range(k_)])
+    n_ = np.cross(q[(np.arange(k_) + 1) % k_] - q, q.mean(0) - q).sum(0); o_ = q.mean(0) - [AX[0], q.mean(0)[1], AX[1]]
+    newT += list(t_ if n_ @ o_ > 0 else t_[:, [1, 0, 2]]); filled += 1
+if newP:
+    NP = np.r_[NP, np.array(newP)]; tris = np.r_[tris, np.array(newT)]
+print('small holes closed', filled, 'new faces', len(newT))
+PA = np.r_[P, NP]; IA = np.r_[I[keep], tris + old_n]; clA = np.r_[cloth[keep], np.ones(len(tris), bool)]
+wA = weld(PA); TA = wA[IA]; NWA = wA.max() + 1; WPA = np.zeros((NWA, 3)); WPA[wA] = PA
+reg = region(PA, IA, clA)
+inreg = np.zeros(NWA, bool); inreg[TA[reg].ravel()] = True; pin = np.zeros(NWA, bool); pin[TA[~reg].ravel()] = True
+mv = inreg & ~pin
+E = np.r_[TA[reg][:, [0, 1]], TA[reg][:, [1, 2]], TA[reg][:, [2, 0]]]; E = np.unique(np.sort(E, 1), axis=0)
+ring = np.where(pin, 0, 10 ** 6)
+for d in range(1, SRING + 1):
+    nb_ = np.zeros(NWA, bool); nb_[E[ring[E[:, 0]] == d - 1, 1]] = True; nb_[E[ring[E[:, 1]] == d - 1, 0]] = True
+    ring = np.where(nb_ & (ring > d), d, ring)
+wgt = np.where(mv, np.clip(ring / SRING, 0, 1), 0.0) * SLAM
+deg = np.bincount(E.ravel(), minlength=NWA).astype(float)
+X_ = WPA.copy()
+print('cloth pulled into the cone', cone(X_, inreg & ~pin))
+# the cape's own free edge there (torn into notches and slits by Meshy) is smoothed along itself only: each of its
+# vertices moves towards its two neighbours on the edge, so notches close up instead of the edge shrinking inwards
+EY0, EY1 = f2('EDGE_Y', '1.0,1.56')
+cA_ = PA[IA].mean(1); eF = clA & (cA_[:, 1] > EY0) & (cA_[:, 1] < EY1) & (cA_[:, 2] < AX[1] + SZ_)
+inE = np.zeros(NWA, bool); inE[TA[eF].ravel()] = True; onskin = np.zeros(NWA, bool); onskin[TA[~clA].ravel()] = True
+EA = np.sort(np.r_[TA[:, [0, 1]], TA[:, [1, 2]], TA[:, [2, 0]]], 1); ua, ca = np.unique(EA, axis=0, return_counts=True)
+BE = ua[(ca == 1) & inE[ua[:, 0]] & inE[ua[:, 1]]]; bdeg = np.bincount(BE.ravel(), minlength=NWA)
+onb = bdeg > 0; bmv = (bdeg == 2) & ~onskin
+wgt = np.where(onb, np.where(bmv, SLAM, 0.0), wgt)
+print('free edge vertices smoothed', int(bmv.sum()))
+for _ in range(SIT):
+    s_ = np.zeros_like(X_); np.add.at(s_, E[:, 0], X_[E[:, 1]]); np.add.at(s_, E[:, 1], X_[E[:, 0]])
+    avg = s_ / np.maximum(deg, 1)[:, None]
+    sb = np.zeros_like(X_); np.add.at(sb, BE[:, 0], X_[BE[:, 1]]); np.add.at(sb, BE[:, 1], X_[BE[:, 0]])
+    avg[onb] = np.where(bmv[onb, None], sb[onb] / np.maximum(bdeg[onb], 1)[:, None], X_[onb])
+    X_ += wgt[:, None] * (avg - X_)
+ECAP = envf('EDGE_CAP', '0.025')  # the free edge moves at most this far: notches close, the edge's course stays
+dv = X_ - WPA; nd = np.linalg.norm(dv, axis=1); cl = onb & (nd > ECAP); X_[cl] = WPA[cl] + dv[cl] * (ECAP / nd[cl])[:, None]
+d_ = np.linalg.norm(X_ - WPA, axis=1); print('softened vertices', int(mv.sum()), 'moved max', round(float(d_.max()), 4), 'mean', round(float(d_[mv].mean()), 4))
+PA = X_[wA]; PMOD = PA[:old_n]; NP = PA[old_n:]
+fnA = np.cross(PA[IA[:, 1]] - PA[IA[:, 0]], PA[IA[:, 2]] - PA[IA[:, 0]]); WN = np.zeros((NWA, 3))
+for k in range(3): np.add.at(WN, TA[:, k], fnA)
+WN /= np.maximum(np.linalg.norm(WN, axis=1), 1e-12)[:, None]
+movedv = (d_ > 1e-7)[wA[:old_n]]; NOLD = WN[wA[:old_n]]
+NN = WN[wA[old_n:]]
 
 # the sheet's paint: one block of the cape's own blue (its median round the hole, times SHADE) in an empty corner
 # of the texture (no triangle within PADB texels, so mipmaps keep it pure)
@@ -143,14 +248,34 @@ for k, ix in enumerate(cv): kd.insert(Vector(P[ix]), k)
 kd.balance()
 src = np.array([cv[kd.find(Vector(p))[1]] for p in NP])
 old_n = len(P)
-I2 = np.concatenate([I[~gone], tris + old_n])
+# cloth faces of the upper cape whose paint lies within BLEED texels of marble: at a distance the GPU's mipmaps blend
+# that marble in and they show as pale specks (like holes) in the blue. They read the blue block instead, on copies
+# of their vertices (so the faces round them keep their paint)
+BLEED = int(envf('BLEED', '4')); RY0, RY1 = f2('BLEED_Y', '0.95,1.62')
+wd = ~((T[..., 2] > T[..., 0] * 1.4) & (T[..., 2] > 0.15))
+for _ in range(BLEED): wd = wd | np.roll(wd, 1, 0) | np.roll(wd, -1, 0) | np.roll(wd, 1, 1) | np.roll(wd, -1, 1)
+def texels(f):
+    uvt = U[I[f]] * [TW_, TH_] - 0.5; x0, y0 = np.floor(uvt.min(0)).astype(int); x1, y1 = np.ceil(uvt.max(0)).astype(int)
+    xs, ys = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); q = np.stack([xs.ravel(), ys.ravel()], 1).astype(float)
+    M = np.array([uvt[1] - uvt[0], uvt[2] - uvt[0]]).T
+    if abs(np.linalg.det(M)) < 1e-9: return np.clip(q[:, 1].astype(int), 0, TH_ - 1), np.clip(q[:, 0].astype(int), 0, TW_ - 1)
+    l = (q - uvt[0]) @ np.linalg.inv(M).T; ok = (l[:, 0] >= -0.05) & (l[:, 1] >= -0.05) & (l.sum(1) <= 1.05)
+    return np.clip(q[ok, 1].astype(int), 0, TH_ - 1), np.clip(q[ok, 0].astype(int), 0, TW_ - 1)
+cand = np.nonzero(keep & cloth & (c3[:, 1] > RY0) & (c3[:, 1] < RY1))[0]
+risky = np.array([f for f in cand if wd[texels(f)].any()], int)
+row_of = -np.ones(len(I), int); row_of[~gone] = np.arange(int((~gone).sum()))
+Ik = I[~gone].copy(); dup_src = I[risky].ravel()
+Ik[row_of[risky]] = (old_n + len(NP) + np.arange(len(dup_src))).reshape(-1, 3)
+print('cloth faces near marble paint moved to the blue block', len(risky))
+I2 = np.concatenate([Ik, tris + old_n])
 NB = bytearray(BIN) + b'\0' * (-len(BIN) % 4)
 uv = np.array([(BX + 4.5) / TW_, (BY + 4.5) / TH_])
 for name, ai in list(attrs.items()):
     a = J['accessors'][ai]; x = acc(ai); add = x[src].copy()
-    if name == 'POSITION': add = NP.astype(x.dtype)
-    if name == 'NORMAL': add = NN.astype(x.dtype)
-    if name == 'TEXCOORD_0': add = np.tile(uv, (len(NP), 1)).astype(x.dtype)
+    if name == 'POSITION': x = PMOD.astype(x.dtype); add = NP.astype(x.dtype)
+    if name == 'NORMAL': x = x.copy(); x[movedv] = NOLD[movedv]; add = NN.astype(x.dtype)
+    add = np.concatenate([add, x[dup_src]])
+    if name == 'TEXCOORD_0': add = np.tile(uv, (len(add), 1)).astype(x.dtype)
     y = np.concatenate([x, add]); by_ = y.tobytes()
     J['bufferViews'].append({'buffer': 0, 'byteOffset': len(NB), 'byteLength': len(by_)}); NB += by_ + b'\0' * (-len(by_) % 4)
     na = {k: v for k, v in a.items() if k not in ('bufferView', 'byteOffset', 'count', 'min', 'max', 'sparse')}
