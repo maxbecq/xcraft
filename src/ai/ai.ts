@@ -187,6 +187,8 @@ const GIANTS = 2;
 /** Isdaris Balistes plasma join only a wave of this many soldiers at least (équilibreur 05/12: home, or with an army
  * strong enough to keep them). */
 const BALISTE_ESCORT = 12;
+/** A hunter below 40 % of its life and shield: home. */
+const hurt = (u: Entity) => (u.hp + u.shield) * 10 < (u.maxHp + u.maxShield) * 4;
 /** Enemy soldiers against which the Belluaires join the army (équilibreur 05/12): Créatures, Nains, Légionnaires. */
 const MASS_BIO = ['creature', 'nain', 'legionnaire'];
 /** Units an advanced building trains no more than this many of (Réservoir de substances: 1-2, kept behind). */
@@ -256,6 +258,9 @@ export class AI {
   private hunting = new Set<number>();
   private quarry = new Map<string, number>();
   private helpers = new Set<number>();
+  private helpUntil = 0;
+  /** A hunter kind sent home outmatched rests till this tick. */
+  private rest = new Map<string, number>();
   private spotter: number | undefined;
   private openBases: { tick: number; list: Entity[] } = { tick: -1, list: [] };
   /** Enemy fighters and armed buildings we have seen: hp and shields, damage per second, as last seen. */
@@ -941,7 +946,7 @@ export class AI {
     // Isdaris: an extra emitter whenever production grows, to widen the power field.
     // Not in the opening (équilibreur 05/12: the Obélisque's field is enough to start, the Émetteur slowed it): one for
     // two Portails from minute 8, sooner only when the field has no room left for a Portail.
-    if (f.pylon && count(f.pylon) < Math.floor(count(f.barracks) / 2) && !building(f.pylon) && (minute >= 8 || !this.spot(f.barracks, home))) wants.push(f.pylon);
+    if (f.pylon && !building(f.pylon) && ((minute >= 8 && count(f.pylon) < Math.floor(count(f.barracks) / 2)) || (count(f.pylon) < 1 + Math.floor(count(f.barracks) / 2) && !this.spot(f.barracks, home)))) wants.push(f.pylon);
     // Every free well by a base (energy is the Isdaris bottleneck; équilibreur 28/11: two wells a base, the second taken
     // early, not with the expansion as in StarCraft).
     const firstExtractor = count(f.extractor) === 0;
@@ -1318,7 +1323,7 @@ export class AI {
     const researching = new Set<number>();
     // Équilibreur 05/12: the Trébuchet first once an Ankylosaure is out (it came late).
     const listed = mine.some((u) => u.type === 'ankylosaure') ? ['trebuchet', ...this.researchList] : this.researchList;
-    for (const t of this.easy ? [] : [...listed, ...(minute >= 10 ? LATE[p.faction] : [])]) {
+    for (const t of this.easy ? [] : [...new Set([...listed, ...(minute >= 10 ? LATE[p.faction] : [])])]) {
       // An extension goes through its own step below (the Totem, in both, was paid for twice in the turn's budget).
       if (saving || !w.researchable(this.player, t) || EXTENSIONS.includes(t)) continue;
       // Z: Attaque de proximité only serves the flame thrower; the socles' tiers wait for the first weapon.
@@ -1951,7 +1956,9 @@ export class AI {
           continue;
         }
         // A Baliste plasma with a big enough wave only (équilibreur 05/12), else at home, a defence.
-        if (u.type === 'baliste' && atHome.filter((o) => !!w.fightsWith(o)).length < BALISTE_ESCORT) continue;
+        // An Accumulateur sent home (advance) joins only once back at the rally point.
+        if ((u.kit === 'accumulateur' || u.kits.includes('accumulateur')) && dist(u.x, u.y, ctx.rally.x, ctx.rally.y) > 8 * FP) continue;
+        if (u.type === 'baliste' && atHome.filter((o) => !!w.fightsWith(o)).length < BALISTE_ESCORT && !this.starved(buildings, ctx.p.minerals)) continue;
         if (this.wave.size < cap && u.type !== 'barge') this.wave.add(u.id);
       }
       // Dieux: the gods of the second and third ranks go with it (their auras, heals and spells are for the front);
@@ -2402,13 +2409,15 @@ export class AI {
     if (this.scared) return;
     const { w, home } = ctx;
     const target = this.enemyTarget(home);
-    const waveUnits = [...this.wave].map((id) => w.entities.get(id)!);
+    const all = [...this.wave].map((id) => w.entities.get(id)!);
     // Z Accumulateurs (they do not fight back) with no armed member of the wave within 8 tiles: home (équilibreur 05/12).
-    const alone = waveUnits.filter((u) => (u.kit === 'accumulateur' || u.kits.includes('accumulateur')) && !waveUnits.some((o) => o !== u && !!w.fightsWith(o) && dist(o.x, o.y, u.x, u.y) < 8 * FP));
+    const alone = all.filter((u) => (u.kit === 'accumulateur' || u.kits.includes('accumulateur')) && !all.some((o) => o !== u && !!w.fightsWith(o) && dist(o.x, o.y, u.x, u.y) < 8 * FP));
     if (alone.length) {
       for (const u of alone) this.wave.delete(u.id);
       ctx.out.push({ player: this.player, kind: 'move', ids: alone.map((u) => u.id), x: ctx.rally.x, y: ctx.rally.y });
     }
+    // Not ordered on to the wave again in the same think (lagging, below).
+    const waveUnits = all.filter((u) => !alone.includes(u));
     // Ranged units kite: a melee enemy at their throat while their weapon reloads, they step back.
     const kiters = new Set<number>();
     for (const u of waveUnits) {
@@ -2620,17 +2629,14 @@ export class AI {
     return [...out];
   }
 
-  /**
-   * Raiders go after the enemy worker closest to them, which leads them to the mineral line; a raider already
-   * on a worker keeps at it. With no worker known, they wait at home.
-   */
   /** Équilibreur 05/12: the hunt this unit takes up (HUNTERS), if any, this think; one out already keeps it till home. */
   private hunter(e: Entity, mine: Entity[]): Hunt | undefined {
     const key = HUNTERS[e.type] ? e.type : e.kit ? `kit:${e.kit}` : '';
     const h = HUNTERS[key];
     if (!h || e.inside || e.hp <= 0) return undefined;
-    if (this.hunting.has(e.id) || e.id === this.spotter) return h;
-    if (this.helpers.has(e.id)) return undefined;
+    if (this.hunting.has(e.id) || e.id === this.spotter || this.helpers.has(e.id)) return h;
+    // Hurt at home: back in the army (no slot kept, no unit idle for good).
+    if (hurt(e)) return undefined;
     const w = this.world;
     // Légionnaires once their saw is better (Scie d'assaut); before it, they hold the front for the Auxiliaires.
     if (key === 'legionnaire' && !w.level(this.player, 'scieassaut')) return undefined;
@@ -2709,24 +2715,27 @@ export class AI {
       if (ids.length) ctx.out.push({ player: this.player, kind: 'move', ids, x: rally.x, y: rally.y });
     };
     const wave = [...this.wave].map((id) => w.entities.get(id)).filter((u): u is Entity => !!u);
-    // Plésiosaures to a wave in trouble; back to the hunt once it holds again.
-    if (this.scared && wave.length) {
-      for (const u of hunters) if (u.type === 'plesiosaure' && u.id !== this.spotter) {
+    // Plésiosaures to a wave in trouble, on their own orders (out of the wave: its power, watched, stays its own);
+    // back to the hunt 20 seconds after it holds again.
+    const body0 = this.body(wave.filter((u) => !!w.fightsWith(u)));
+    if (this.scared && body0) {
+      this.helpUntil = w.tick + ticks(20);
+      const go = hunters.filter((u) => u.type === 'plesiosaure' && u.id !== this.spotter && !hurt(u));
+      for (const u of go) {
         this.helpers.add(u.id);
         this.hunting.delete(u.id);
-        this.wave.add(u.id);
       }
-    } else if (this.helpers.size) {
-      for (const id of this.helpers) this.wave.delete(id);
-      this.helpers.clear();
-    }
+      const ids = go.filter((u) => !(u.order?.kind === 'attackMove' && dist(u.order.x, u.order.y, body0.x, body0.y) < 3 * FP)).map((u) => u.id);
+      if (ids.length) ctx.out.push({ player: this.player, kind: 'attack', ids, x: body0.x, y: body0.y });
+    } else if (this.helpers.size && w.tick >= this.helpUntil) this.helpers.clear();
+    for (const id of this.helpers) if (!w.entities.get(id)) this.helpers.delete(id);
     // A wave below a cliff its target stands on: a Plésiosaure (it flies) over the cliff's edge, for the sight.
     const target = wave.length ? this.enemyTarget(home) : undefined;
     const body = this.body(wave.filter((u) => !flies(u) && !!w.fightsWith(u)));
     const level = (p: { x: number; y: number }) => w.grid.level(Math.floor(p.x / FP), Math.floor(p.y / FP));
     const spot = this.spotter !== undefined ? w.entities.get(this.spotter) : undefined;
-    if (target && body && dist(body.x, body.y, target.x, target.y) < 14 * FP && level(target) > level(body)) {
-      const s = spot ?? hunters.filter((u) => u.type === 'plesiosaure' && !this.helpers.has(u.id)).sort((a, b) => dist(a.x, a.y, body.x, body.y) - dist(b.x, b.y, body.x, body.y) || a.id - b.id)[0];
+    if (!this.danger && !(spot && hurt(spot)) && target && body && dist(body.x, body.y, target.x, target.y) < 14 * FP && level(target) > level(body)) {
+      const s = spot ?? hunters.filter((u) => u.type === 'plesiosaure' && !this.helpers.has(u.id) && !hurt(u)).sort((a, b) => dist(a.x, a.y, body.x, body.y) - dist(b.x, b.y, body.x, body.y) || a.id - b.id)[0];
       if (s) {
         this.spotter = s.id;
         this.hunting.delete(s.id);
@@ -2743,12 +2752,15 @@ export class AI {
       const key = HUNTERS[u.type] ? u.type : `kit:${u.kit}`;
       packs.set(key, [...(packs.get(key) ?? []), u]);
     }
-    const hurt = (u: Entity) => (u.hp + u.shield) * 10 < (u.maxHp + u.maxShield) * 4;
     for (const [key, us] of packs) {
       const h = HUNTERS[key];
       home1(us.filter((u) => hurt(u) && this.hunting.has(u.id)));
       let out = us.filter((u) => this.hunting.has(u.id));
-      const ready = us.filter((u) => !this.hunting.has(u.id) && !hurt(u));
+      // Ready: at the rally point; the others gather there, whether a pack is out or not.
+      const free = us.filter((u) => !this.hunting.has(u.id) && !hurt(u));
+      const ready = free.filter((u) => dist(u.x, u.y, rally.x, rally.y) <= 6 * FP);
+      const far = free.filter((u) => !ready.includes(u) && !(u.order?.kind === 'move' && dist(u.order.x, u.order.y, rally.x, rally.y) < 3 * FP));
+      if (far.length) ctx.out.push({ player: this.player, kind: 'move', ids: far.map((u) => u.id), x: rally.x, y: rally.y });
       // Down to half a pack: home, to leave again with the next.
       if (out.length && out.length * 2 < h.pack) {
         home1(out);
@@ -2763,16 +2775,14 @@ export class AI {
         if (foes.length && power(foes, out) > 1.25 * power(out, foes)) {
           home1(out);
           out = [];
+          // Not straight back to the same prey: a minute's rest for that kind.
+          this.rest.set(key, w.tick + ticks(60));
         }
       }
       let pack = out;
       if (!out.length) {
         // A new pack: every one ready at home once there are enough of them; the others gather at the rally point.
-        if (ready.length < h.pack) {
-          const far = ready.filter((u) => !u.order && dist(u.x, u.y, rally.x, rally.y) > 6 * FP);
-          if (far.length) ctx.out.push({ player: this.player, kind: 'move', ids: far.map((u) => u.id), x: rally.x, y: rally.y });
-          continue;
-        }
+        if (ready.length < h.pack || w.tick < (this.rest.get(key) ?? 0)) continue;
         pack = ready;
         this.quarry.delete(key);
       }
@@ -2829,6 +2839,10 @@ export class AI {
     return near(lone.filter((e) => dist(e.x, e.y, c.x, c.y) < 12 * FP)) ?? near(workers) ?? near(lone);
   }
 
+  /**
+   * Raiders go after the enemy worker closest to them, which leads them to the mineral line; a raider already
+   * on a worker keeps at it. With no worker known, they wait at home.
+   */
   private raid(raiders: Entity[]): Command[] {
     const w = this.world;
     const out: Command[] = [];
@@ -3020,7 +3034,8 @@ export class AI {
           // there; else over the nearest crowd of them within 7 tiles, ahead of the enemy army, to drop it there.
           const price = BALANCE.rules.upgrades.minealchimiquePrice;
           const bank = w.players[this.player];
-          if (bank.minerals < price.minerals || bank.energy < price.energy) continue;
+          // One mine a think: the bank is checked live, not in the turn's budget.
+          if (bank.minerals < price.minerals || bank.energy < price.energy || out.some((c) => c.kind === 'ability' && c.name === name)) continue;
           const r = radius + u.radius;
           const walkers = near.filter((f) => !flies(f));
           const under = around(walkers, u.x, u.y, r);
@@ -3028,7 +3043,7 @@ export class AI {
           if ((under.length >= 3 || under.filter((f) => (f.def as UnitDef).worker).length >= 2) && ours * 2 <= under.length) cmd = self(u, name);
           else {
             const crowd = around(walkers, u.x, u.y, 7 * FP).filter((f) => around(walkers, f.x, f.y, r).length >= 3 && around(army, f.x, f.y, r).filter((a) => !flies(a)).length === 0).sort((a, b) => dist(a.x, a.y, u.x, u.y) - dist(b.x, b.y, u.x, u.y) || a.id - b.id)[0];
-            if (crowd && dist(crowd.x, crowd.y, u.x, u.y) > FP) cmd = { player: this.player, kind: 'move', ids: [u.id], x: crowd.x, y: crowd.y };
+            if (crowd && dist(crowd.x, crowd.y, u.x, u.y) > FP && !(u.order?.kind === 'move' && dist(u.order.x, u.order.y, crowd.x, crowd.y) < 2 * FP)) cmd = { player: this.player, kind: 'move', ids: [u.id], x: crowd.x, y: crowd.y };
           }
         } else if (name === 'posermine') {
           // Pégase on the ground: a mine under it when enemy walkers come close.

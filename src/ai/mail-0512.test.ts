@@ -8,13 +8,16 @@ import { AI } from './ai';
 // The balancer's « Remarque pour l'IA » of 05/12, one scene each: the AI must give the order the remark asks for.
 
 /** A match with the players' starting units gone (their buildings stay), the AI for player 0. */
-function arena(factions: [Faction, Faction], level = 'normal'): { w: World; ai: AI; at: (type: string, owner: number, dx: number, dy: number) => Entity } {
+function arena(factions: [Faction, Faction], level = 'normal', hunters = false): { w: World; ai: AI; at: (type: string, owner: number, dx: number, dy: number) => Entity } {
   const w = createMatch(factions);
   for (const e of [...w.entities.values()]) if (e.owner >= 0 && e.def.kind === 'unit') w.entities.delete(e.id);
   for (const p of w.players) [p.minerals, p.energy] = [0, 0];
   const [cx, cy] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
   const at = (type: string, owner: number, dx: number, dy: number) => Object.assign(w.spawn(type, owner, cx + dx * FP, cy + dy * FP), { mana: 1 << 30 });
-  return { w, ai: new AI(w, 0, undefined, level), at };
+  const ai = new AI(w, 0, undefined, level);
+  // Hunters leave from the rally point: there, the arena's middle.
+  if (hunters) (ai as unknown as { rallyPoint: () => { x: number; y: number } }).rallyPoint = () => ({ x: cx, y: cy });
+  return { w, ai, at };
 }
 
 /** The AI's orders over a few seconds, the world stepping with them. */
@@ -33,7 +36,7 @@ const attacks = (cmds: Command[], target: number) => cmds.filter((c) => c.kind =
 
 describe('Humains (équilibreur 05/12)', () => {
   it('Plésiosaures hunt the enemy workers in a pack of three, not alone', () => {
-    const { w, ai, at } = arena(['humains', 'humains']);
+    const { w, ai, at } = arena(['humains', 'humains'], 'normal', true);
     const serf = at('serf', 1, 20, 0);
     serf.held = ticks(60);
     const two = [at('plesiosaure', 0, 0, 0), at('plesiosaure', 0, 0, 1)];
@@ -44,7 +47,7 @@ describe('Humains (équilibreur 05/12)', () => {
   });
 
   it('Plésiosaures go for a lone living soldier near them before the workers far off', () => {
-    const { w, ai, at } = arena(['humains', 'humains']);
+    const { w, ai, at } = arena(['humains', 'humains'], 'normal', true);
     at('serf', 1, 30, 0).held = ticks(60);
     const lone = at('auxiliaire', 1, 6, 0);
     lone.held = ticks(60);
@@ -57,7 +60,7 @@ describe('Humains (équilibreur 05/12)', () => {
   });
 
   it('Belluaires hunt workers in pairs, under their Camouflage once near', () => {
-    const { w, ai, at } = arena(['humains', 'humains']);
+    const { w, ai, at } = arena(['humains', 'humains'], 'normal', true);
     const serf = at('serf', 1, 8, 0);
     serf.held = ticks(60);
     const b = [at('belluaire', 0, 0, 0), at('belluaire', 0, 0, 1)];
@@ -108,7 +111,7 @@ describe('Humains (équilibreur 05/12)', () => {
   });
 
   it('Légionnaires with the Scie d’assaut go in a group of six for an expansion left unguarded', () => {
-    const { w, ai, at } = arena(['humains', 'humains']);
+    const { w, ai, at } = arena(['humains', 'humains'], 'normal', true);
     w.players[0].upgrades.scieassaut = 1;
     const outpost = at(FACTIONS.humains.hq, 1, 10, 0);
     outpost.buildLeft = 0;
@@ -119,7 +122,7 @@ describe('Humains (équilibreur 05/12)', () => {
   });
 
   it('no hunt at a guarded expansion: the Légionnaires stay with the army', () => {
-    const { w, ai, at } = arena(['humains', 'humains']);
+    const { w, ai, at } = arena(['humains', 'humains'], 'normal', true);
     w.players[0].upgrades.scieassaut = 1;
     const outpost = at(FACTIONS.humains.hq, 1, 10, 0);
     outpost.buildLeft = 0;
@@ -143,7 +146,7 @@ describe('Humains (équilibreur 05/12)', () => {
 
 describe('Z (équilibreur 05/12)', () => {
   it('the Méga-espion goes among the enemy workers and slows them with its Impulsion', () => {
-    const { w, ai, at } = arena(['z', 'humains']);
+    const { w, ai, at } = arena(['z', 'humains'], 'normal', true);
     w.players[0].upgrades.megaespion = 1;
     const spy = at('zespion', 0, 0, 0);
     const serfs = [[12, 0], [12.5, 0.3], [12, 0.6]].map(([dx, dy]) => at('serf', 1, dx, dy));
@@ -154,7 +157,7 @@ describe('Z (équilibreur 05/12)', () => {
   });
 
   it('Jet sonique socles go in a group of three for an enemy base left unguarded', () => {
-    const { w, ai, at } = arena(['z', 'humains']);
+    const { w, ai, at } = arena(['z', 'humains'], 'normal', true);
     const base = at(FACTIONS.humains.hq, 1, 12, 0);
     base.buildLeft = 0;
     const socles = [0, 1, 2].map((i) => Object.assign(at('quadripode', 0, 0, i), { kit: 'jetsonique' }));
@@ -193,7 +196,7 @@ describe('Z (équilibreur 05/12)', () => {
 
 describe('Isdaris (équilibreur 05/12)', () => {
   it('two Discoboles jump to the enemy workers', () => {
-    const { w, ai, at } = arena(['isdaris', 'humains']);
+    const { w, ai, at } = arena(['isdaris', 'humains'], 'normal', true);
     const serf = at('serf', 1, 9, 0);
     serf.held = ticks(60);
     const d = [at('discobole', 0, 0, 0), at('discobole', 0, 0, 1)];
@@ -203,7 +206,7 @@ describe('Isdaris (équilibreur 05/12)', () => {
   });
 
   it('Chimères hunt a lone soldier in pairs', () => {
-    const { w, ai, at } = arena(['isdaris', 'humains']);
+    const { w, ai, at } = arena(['isdaris', 'humains'], 'normal', true);
     const lone = at('auxiliaire', 1, 20, 0);
     lone.held = ticks(60);
     at('chimere', 0, 0, 0);
@@ -229,6 +232,13 @@ describe('Isdaris (équilibreur 05/12)', () => {
     const { w, ai } = arena(['isdaris', 'humains']);
     const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'obelisque')!;
     const rally = (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(home);
+    // Not a side starved (no worker, an empty bank): its last units, Balistes too, leave.
+    w.players[0].minerals = 500;
+    w.spawn('moissonneur', 0, home.x + 3 * FP, home.y);
+    // Late (any wave leaves) and a wave of five due.
+    while (w.tick < ticks(25 * 60)) w.tick++;
+    const plan = ai as unknown as { plan: { wave: number } };
+    plan.plan = { ...plan.plan, wave: 5 };
     const bal = w.spawn('baliste', 0, rally.x, rally.y);
     const archers = Array.from({ length: 5 }, (_, i) => w.spawn('archer', 0, rally.x + FP, rally.y + i * FP));
     orders(w, ai, 1);
@@ -250,7 +260,7 @@ describe('Dieux (équilibreur 05/12)', () => {
   const rallyOf = (ai: AI, w: World) => (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(homeOf(w));
 
   it('Walkyries hunt the enemy workers in threes', () => {
-    const { w, ai, at } = arena(['dieux', 'humains']);
+    const { w, ai, at } = arena(['dieux', 'humains'], 'normal', true);
     const serf = at('serf', 1, 20, 0);
     serf.held = ticks(60);
     const v = [0, 1, 2].map((i) => at('walkyrie', 0, 0, i));
