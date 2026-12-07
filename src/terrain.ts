@@ -2,7 +2,7 @@ import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   type Object3D, RedFormat, Vector2, Vector3, Vector4,
 } from 'three';
-import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setRelief, tileAt, CLIFF_FOOT } from './map';
+import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, rockTextures } from './render/textures';
@@ -25,11 +25,13 @@ export function setBiome(b: Biome): void {
         }
       : null,
   );
+  // Units and decor stand on the worn lips the ground is drawn with (see rimDrop).
+  setLip((m, vx, vz) => rimDrop(vx, vz, m));
 }
 /** How much of the lava's glow a cliff's foot takes (see Biome.cliff). */
 const EMBER = 0.3;
 /** How far every cliff-top corner sinks on a biome with painted cliffs (Biome.cliff): a worn, rounded lip. */
-const LIP = 0.5;
+const LIP = 0.2;
 /** How far a cliff's foot leans out from its top, in tiles. */
 const SLANT = 0.32;
 /** City map: height of the lower city's deck, seen through the chasms. */
@@ -413,8 +415,7 @@ const rimCache = new Map<number, Vector2>();
  * How far a cliff-top corner sinks, in places: the plateau's ground slopes gently down into the wall there, so
  * the lip looks worn round instead of cut. Same rules as rimShift (none in the city, at the map's edge, by ramps).
  */
-function rimDrop(vx: number, vz: number): number {
-  const m = leanMap;
+function rimDrop(vx: number, vz: number, m = leanMap): number {
   if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height) return 0;
   for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (m.ramp[y * m.width + x]) return 0;
   const n = noise(vx, vz, 4, 71);
