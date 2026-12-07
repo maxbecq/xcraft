@@ -900,7 +900,8 @@ export class EntityRenderer {
     const tip = head.getWorldPosition(HAND_P);
     const dx = tip.x - v.aimTo.x;
     const dz = tip.z - v.aimTo.z;
-    const into = (v.foeRadius ?? 0.4) + 0.15 - Math.hypot(dx, dz);
+    // (the Allosaure's well clear, the user 07/12: « il ne faut pas que la tête de l'allosaure rentre dans sa cible »)
+    const into = (v.foeRadius ?? 0.4) + (v.model.getObjectByName('jaw') ? 0.6 : 0.15) - Math.hypot(dx, dz);
     if (into <= 0) return;
     v.model.position.x = -Math.sin(v.heading) * into;
     v.model.position.z = -Math.cos(v.heading) * into;
@@ -2665,6 +2666,7 @@ export class EntityRenderer {
       if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
+      if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -4380,7 +4382,7 @@ const STRIKES: Record<string, Strike> = {
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35 };
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
 const WALK_PACE: Record<string, number> = { legionnaire: 0.8 };
@@ -4421,6 +4423,40 @@ function swingBone(model: Object3D, bone: Object3D | undefined, axis: Vector3, a
   bone.parent.getWorldQuaternion(TURN_P);
   TURN_A.copy(axis).applyQuaternion(TURN_Q).applyQuaternion(TURN_P.invert()).normalize();
   bone.quaternion.premultiply(TURN_Q.setFromAxisAngle(TURN_A, angle));
+}
+
+const UP = new Vector3(0, 1, 0);
+/**
+ * A bite (the user 07/12, the Allosaure: « ouvrir sa gueule et la secouer un peu de côté »; the Créature: « une
+ * animation de morsure plus violente avec la gueule ouverte »). As the hit nears the head draws back and up, the jaws
+ * open wide; on the hit it snaps down onto the foe and, jaws still open on it, shakes from side to side, dying out.
+ * The Créature, which has no jaw of its own, pounces: its whole body thrown forward on the bite, then back.
+ */
+function biteBlow(v: View, e: Entity): void {
+  const k = blowPhase(e, 520);
+  const m = v.model;
+  if (!k) {
+    if (m.userData.pounced) m.position.x = m.position.z = m.userData.pounced = 0;
+    return;
+  }
+  const [jaw, head, neck] = (m.userData.biteBones ??= ['jaw', 'head', 'neck'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
+  const lift = Math.max(0, -k);
+  const hit = Math.max(0, k);
+  const shake = hit * Math.sin((1 - hit) * Math.PI * 5);
+  swingBone(m, jaw, SIDE, 0.75 * lift + 0.55 * hit);
+  swingBone(m, head, SIDE, -0.35 * lift + 0.15 * hit);
+  swingBone(m, head, UP, 0.22 * shake);
+  swingBone(m, neck, UP, 0.18 * shake);
+  if (!jaw) {
+    // the pounce, along its facing
+    const go = 0.4 * hit - 0.12 * lift;
+    m.position.x = Math.sin(v.heading) * go;
+    m.position.z = Math.cos(v.heading) * go;
+    m.userData.pounced = 1;
+    swingBone(m, neck, SIDE, -0.45 * lift + 0.5 * hit);
+    // no jaw on this model: the head reared back hard, then snapped down on the foe
+    swingBone(m, head, SIDE, -0.45 * lift + 0.35 * hit);
+  }
 }
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
