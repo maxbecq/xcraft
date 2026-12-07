@@ -32,10 +32,11 @@ import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
 import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
+import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1472,6 +1473,34 @@ export class EntityRenderer {
     }
   }
 
+  /** Portails bound to another, by id, as of tick `linkedAt` (either end of a link). */
+  private linked = new Set<number>();
+  private linkedAt = -1;
+
+  /** A Portail linked: its glass rippling, its tube of energy up to a relay satellite (render/uplink.ts). */
+  private uplinkStep(v: View, e: Entity, world: World, dt: number): void {
+    if (this.linkedAt !== world.tick) {
+      this.linkedAt = world.tick;
+      this.linked.clear();
+      for (const o of world.entities.values()) if (o.type === 'portail' && o.portalLink && world.entities.has(o.portalLink)) this.linked.add(o.id).add(o.portalLink);
+    }
+    const on = this.linked.has(e.id) && e.hp > 0;
+    if (!on && !v.uplink) return;
+    if (!v.uplink) {
+      v.uplink = new Uplink(v.model, v.root);
+      v.root.add(v.uplink.group);
+    }
+    const dir = UPLINK_PULSE.get(e.id);
+    if (dir) {
+      UPLINK_PULSE.delete(e.id);
+      v.uplink.pulse(dir);
+    }
+    if (!v.uplink.step(on, dt)) {
+      v.uplink.dispose();
+      v.uplink = undefined;
+    }
+  }
+
   /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
    * again a moment by the Porte before it is itself. */
   private homeHolo(v: View, e: Entity, world: World, dt: number, time: number): void {
@@ -2172,6 +2201,7 @@ export class EntityRenderer {
       }
       // The Balise de vacarme's horns turning while it cries (render/zfx.ts).
       if (e.type === 'vacarme' && e.buildLeft === 0) spinHorns(v.model, dt);
+      if (e.type === 'portail' && e.buildLeft === 0) this.uplinkStep(v, e, world, dt);
       if (e.def.kind === 'building') {
         const total = ticks((e.def as BuildingDef).buildTime);
         const p = e.buildLeft > 0 ? 1 - e.buildLeft / total : 1;
