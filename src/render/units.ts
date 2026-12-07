@@ -3588,7 +3588,7 @@ export class EntityRenderer {
       root.add(well.group);
       fx = well;
     }
-    fx ??= armillaries(body, e.id) ?? floaters(body, e.id) ?? undefined;
+    fx ??= armillaries(body, e.id) ?? floaters(body, e.id, e.type === 'emetteur') ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'armement') fx = forgeFx(body, e);
     if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
