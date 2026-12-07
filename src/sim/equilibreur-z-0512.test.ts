@@ -116,16 +116,31 @@ describe('équilibreur 06/12, Z (réponses aux questions 18 à 22)', () => {
     const foe = w.spawn('legionnaire', 1, 30 * FP, 60 * FP);
     const own = w.spawn('plateforme', 0, 25 * FP, 60 * FP);
     const theirs = w.spawn('caserne', 1, 27 * FP, 60 * FP);
-    for (const [type, x] of [['tourelle', 20], ['assimilateur', 20], ['quadripode', 22]] as const) {
+    for (const [type, x] of [['tourelle', 20], ['assimilateur', 20], ['quadripode', 22], ['hexapode', 22], ['octopode', 22]] as const) {
       const shooter = Object.assign(w.spawn(type, 0, x * FP, 60 * FP), { kit: 'jetsonique' });
       const [o, t] = [own.hp, theirs.hp];
       w.hit(shooter, foe, w.weapon(shooter)!);
       expect(theirs.hp).toBeLessThan(t);
-      if (type === 'quadripode') expect(own.hp).toBeLessThan(o);
+      if (type !== 'tourelle' && type !== 'assimilateur') expect(own.hp).toBeLessThan(o);
       else expect(own.hp).toBe(o);
       shooter.hp = 0;
       w.entities.delete(shooter.id);
     }
+  });
+
+  it('a Tourelle\'s Jet spares a teammate\'s buildings, still hits allied units and neutral buildings', () => {
+    const w = createMatch(['z', 'humains', 'humains']);
+    w.setTeams([0, 0, 1]);
+    const foe = w.spawn('legionnaire', 2, 30 * FP, 60 * FP);
+    const mate = w.spawn('caserne', 1, 23 * FP, 60 * FP);
+    const friend = w.spawn('legionnaire', 1, 26 * FP, 60 * FP);
+    const neutral = w.spawn('caserne', -1, 28 * FP, 60 * FP);
+    const tower = Object.assign(w.spawn('tourelle', 0, 20 * FP, 60 * FP), { kit: 'jetsonique' });
+    const [m, f, n] = [mate.hp, friend.hp, neutral.hp];
+    w.hit(tower, foe, w.weapon(tower)!);
+    expect(mate.hp).toBe(m);
+    expect(friend.hp).toBeLessThan(f);
+    expect(neutral.hp).toBeLessThan(n);
   });
 });
 

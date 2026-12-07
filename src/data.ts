@@ -46,7 +46,7 @@ export interface Attack {
   /** Its splash hurts allies too (the Baliste plasma and the Drake, équilibreur 01/12). */
   allies?: boolean;
   /** Z Jet sonique: a band this wide (tiles) from the shooter to its target; every unit on it, friend or foe, is hurt too
-   * (équilibreur 05/12: 1 wide, +0.2 a socle level). */
+   * (équilibreur 05/12: 1 wide, +0.2 a socle level); on a Tourelle or an Assimilateur, not its side's buildings (06/12). */
   line?: number;
   /** Z Lance-flammes (équilibreur 22/11): a jet along the line of its range, burning every enemy on the ground on it,
    * between the shooter and its target and behind it. */
@@ -886,7 +886,7 @@ const BASE: Record<string, object> = {
   laser: research('Laser', 'L', 'Arme laser pour les socles, choisie à leur construction.', undefined, 'z'),
   lanceflammes: research('Lance-flammes', 'F', 'Lance-flammes pour les socles, choisi à leur construction.', undefined, 'z'),
   rdechiqueteur: research('Déchiqueteur', 'D', 'Lame de corps à corps pour les socles terrestres.', undefined, 'z'),
-  rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris.', { supreme: 1 }, 'z'),
+  rjetsonique: research('Jet sonique', 'J', 'Onde qui frappe tout sur sa ligne, alliés compris ; sur Tourelle ou Assimilateur, épargne les bâtiments alliés.', { supreme: 1 }, 'z'),
   // Équilibreur 23/11: the Laser lourd (XC: 69 to 101 by the socle's level, every 3.5 s, 5 to 8 far, air and ground).
   rlaserlourd: research('Laser lourd', 'H', 'Rayon lourd et lent, air et sol.', { supreme: 1 }, 'z'),
   rarc: research('Arc électrique', 'A', 'Frappe trois cibles à la fois devant le socle.', { supreme: 1 }, 'z'),
