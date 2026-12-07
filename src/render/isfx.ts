@@ -128,8 +128,9 @@ export const HOLO_SLIDE = `  {
     transformed.x += holoShift * on * by * 2.0 / max(length(modelMatrix[0].xyz), 1e-4);
   }`;
 
-/** A hexagonal grid drawn white on a transparent disc, fading to its rim (tinted by the material). */
-function hexTexture(rim = true): CanvasTexture {
+/** A hexagonal grid drawn white on a transparent disc, fading out toward its edge, no rim drawn (the user 07/12 on the
+ * Observatoire: « Enlève le cercle »), tinted by the material. */
+function hexTexture(): CanvasTexture {
   const P = 512;
   const c = document.createElement('canvas');
   c.width = c.height = P;
@@ -153,13 +154,6 @@ function hexTexture(rim = true): CanvasTexture {
       }
       g.stroke();
     }
-  // its rim, a fine solid circle (the user 07/12, on the Observatoire: « cercle extérieur … pas assez discret »)
-  if (!rim) return new CanvasTexture(c);
-  g.strokeStyle = 'rgba(255,255,255,0.5)';
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(P / 2, P / 2, P / 2 - 3, 0, Math.PI * 2);
-  g.stroke();
   return new CanvasTexture(c);
 }
 
@@ -268,7 +262,6 @@ type Holo = { obj: Group; kind: HoloKind; age: number; life: number; seen: boole
 
 export class Holos {
   private readonly hex = hexTexture();
-  private readonly hexBare = hexTexture(false);
   /** A hexagon's outline, radius 1, in the XZ plane. */
   /** A square's outline, a band of 0.22, lying flat: Ciblage's mark over a head, turning (a diamond from the camera). */
   private readonly diamond = dashRing(4, 1, 0.32);
@@ -320,7 +313,7 @@ export class Holos {
     if (kind === 'hexdisc' || kind === 'scan') obj.add(new Mesh(this.plane, hexMat()));
     // (no edge ring of its own: the grid's fine rim is enough, the user 07/12: « deux cercles de bord … enlever le plus visible »)
     if (kind === 'mark') obj.add(new Mesh(this.diamond, mat()), new Mesh(this.diamondHalo, mat()));
-    if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hexBare, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
+    if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hex, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
     if (kind === 'veil') {
       // the dome, its ring on the ground, and its ghost: a copy split off in another colour while a bug plays
