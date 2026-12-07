@@ -112,7 +112,7 @@ export class Flux {
  * bands: thin rings sliding up a body out of phase; phase: a faint hexagonal grid under a thin hexagon turning (the
  * Porte de déphasage's own mark, the user 07/12).
  */
-export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase';
+export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase' | 'mark';
 
 /** A hexagonal grid drawn white on a transparent disc, fading to its rim (tinted by the material). */
 function hexTexture(rim = true): CanvasTexture {
@@ -183,6 +183,8 @@ export class Holos {
   private readonly hex = hexTexture();
   private readonly hexBare = hexTexture(false);
   /** A hexagon's outline, radius 1, in the XZ plane. */
+  /** A square's outline, a band of 0.22, lying flat: Ciblage's mark over a head, turning (a diamond from the camera). */
+  private readonly diamond = dashRing(4, 1, 0.22);
   private readonly hexagon = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(Array.from({ length: 6 }, (_, k) => [k, k + 1]).flatMap(([a, b]) => [a, b].flatMap((i) => [Math.cos((i * Math.PI) / 3), 0, Math.sin((i * Math.PI) / 3)])), 3));
   private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   private readonly dome = geodesic(true);
@@ -227,6 +229,7 @@ export class Holos {
     const hexMat = () => new MeshBasicMaterial({ color, map: this.hex, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
     if (kind === 'hexdisc' || kind === 'scan') obj.add(new Mesh(this.plane, hexMat()));
     if (kind === 'hexdisc') obj.add(new Mesh(this.edge, mat()));
+    if (kind === 'mark') obj.add(new Mesh(this.diamond, mat()));
     if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hexBare, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
     if (kind === 'sphere') obj.add(new LineSegments(this.ball, lines()));
@@ -260,6 +263,13 @@ export class Holos {
         kids[1].rotation.y = -age * 0.15;
         obj.position.y += 0.08;
         op(0, 0.55 * on), op(1, 0.35 * on);
+        break;
+      }
+      case 'mark': {
+        obj.position.y += h + 0.04 * Math.sin(age * 2.5);
+        kids[0].scale.setScalar(r);
+        kids[0].rotation.y = age * 1.6;
+        op(0, 0.75 * on);
         break;
       }
       case 'phase': {

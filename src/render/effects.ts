@@ -1580,15 +1580,18 @@ export class Effects {
         return true;
       }
       case 'ciblage': {
-        // Ciblage: the Observateur's thin red line falls on each one it marks, a circle closing on it.
-        const from = head(near((e) => e.type === 'espion'));
+        // Ciblage: the Observateur's red line falls on each one it marks, a target closing on it (the user 07/12: « trop
+        // discret. Le jet ne part pas de l'objet »: from the device it holds, a wider, brighter line, a bigger target).
+        const spy = near((e) => e.type === 'espion');
+        const from = (spy && (this.muzzle(spy.id) ?? this.centre(spy.id))) ?? head(spy);
         const R = BALANCE.abilities.ciblage.radius ?? 2;
         for (const e of world.entities.values()) {
           if (e.hp <= 0 || !(e.marked > 0) || Math.hypot(e.x - c.x, e.y - c.y) > (R + 2) * FP) continue;
-          beam(from, head(e), 0xff5a4a, 0.5, 0.04);
+          beam(from, head(e), 0xff4a3a, 0.9, 0.1);
+          beam(from, head(e), 0xffd0c0, 0.6, 0.035);
           const foot = this.at(e.x, e.y, 0.08);
           const r = e.def.kind === 'building' ? (e.def as { size: number }).size * 0.5 : e.radius / FP;
-          this.holos.flash('reticle', foot, r + 0.4, 0, 0xff5a4a, 1.8);
+          this.holos.flash('reticle', foot, r + 0.7, 0, 0xff5a4a, 2.2);
         }
         return true;
       }
@@ -2006,7 +2009,7 @@ export class Effects {
       // Équilibreur 01/12: the Drone protecteur's zone and the Feu circulaire's, drawn for every player who sees the unit.
       const guard = e.type === 'droneprotecteur';
       const fire = (e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
-      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.burrowed || guard || fire;
+      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.burrowed || guard || fire;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -2032,6 +2035,9 @@ export class Effects {
       if (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) for (let i = 0; i < 10; i++) this.hold(this.tex.glow, 0xc08aff, onBody(t * 4 + i * 0.6, 0.75 + i * 0.04, -r * 0.4 + i * 0.03), 0.07, 1, dt, true);
       // Sphère de renvoi: a golden geodesic shell round the unit, turning (render/isfx.ts Holos).
       if (e.reflect > 0) this.holos.put(`${e.id}:renvoi`, 'sphere', foot, Math.max(r + 0.35, ((this.top(e.id) ?? tall) + 0.3) * 0.55), (this.top(e.id) ?? tall) + 0.1, 0xffd860);
+      // Ciblage: a small red diamond turning over what is marked, as long as it is (the user 07/12: that the player
+      // knows who is marked; render/isfx.ts Holos 'mark').
+      if (e.marked > 0) this.holos.put(`${e.id}:mark`, 'mark', foot, 0.3, (this.top(e.id) ?? tall) + 0.35, 0xff5a4a);
       // Déphasage, a unit: thin rings sliding up its see-through body, out of phase (render/isfx.ts Holos).
       if (e.phased > 0 && !building) this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
       // Bouclier de plasma, a building: plasma ribbons whirling round it (render/isfx.ts Flux).
