@@ -15,7 +15,7 @@ import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
-import { Burrows, Flux, Holos } from './isfx';
+import { Burrows, Flux, Holos, SmokeWalls } from './isfx';
 import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Radars, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -347,6 +347,7 @@ export class Effects {
   /** The Isdaris' holograms (render/isfx.ts Holos): hex grids, geodesic shells, halos, reticles, phase bands. */
   private readonly holos: Holos;
   private readonly burrowMarks: Burrows;
+  private readonly smokeWalls: SmokeWalls;
   /** The player this screen is (main.ts): marks only its owner sees. */
   player = 0;
   private readonly charts: Charts;
@@ -551,6 +552,7 @@ export class Effects {
     this.flux = new Flux(scene);
     this.holos = new Holos(scene);
     this.burrowMarks = new Burrows(fx);
+    this.smokeWalls = new SmokeWalls(fx);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
@@ -1565,12 +1567,9 @@ export class Effects {
         return true;
       }
       case 'silence': {
-        // Silence des ions: a line from the Druide to the spot, circles of cold light running out to the zone's edge,
-        // lines of it falling all over the zone as the air goes dead (its dome while it lasts: Effects.isSpells).
-        const R = BALANCE.abilities.silence.radius ?? 6;
-        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.3), 0x9ac8ff);
-        sweep(R, 0x9ac8ff, 4, 0.4);
-        this.rise(p, R, 0x9ac8ff, 46, 2.2, false, true);
+        // Silence des ions: a line from the Druide to the spot (its wall of smoke and light while it lasts, standing up
+        // from the ground: Effects.isSpells; no circles or falling lines, which were the Manteau's, the user 07/12).
+        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.3), 0x5ae8c8);
         return true;
       }
       case 'chocmental': {
@@ -2074,10 +2073,11 @@ export class Effects {
         if (e.owner === this.player) this.burrowMarks.put(e.id, foot.clone().setY(foot.y + 0.45), r + 0.4, TEAM_COLORS[e.owner] ?? 0xffffff, t);
       }
     }
-    // Silence des ions: a geodesic dome of cold light over the zone (render/isfx.ts Holos).
+    // Silence des ions: a wall of light standing on the zone's edge, lit where smoke drifts through it (render/isfx.ts
+    // SmokeWalls; not the Manteau's dome, the user 07/12).
     for (const zn of world.silences) {
       if (zn.until <= world.tick) continue;
-      this.holos.put(`silence:${zn.x},${zn.y}`, 'dome', this.at(zn.x, zn.y, 0.05), zn.r / FP, (zn.r / FP) * 0.45, 0x9ac8ff);
+      this.smokeWalls.put(`silence:${zn.x},${zn.y}`, this.at(zn.x, zn.y, 0), zn.r / FP, 2.6, 0x5ae8c8);
     }
     // Mur d'énergie: lines of field running along it. Concentration énergétique: a prism over its disc.
     this.prisms.begin(dt);
@@ -3908,6 +3908,7 @@ export class Effects {
     this.flux.step(dt);
     this.holos.step(dt);
     this.burrowMarks.step();
+    this.smokeWalls.step(dt);
     this.corrosion = this.corrosion.filter((c) => {
       if (c.age < 0) return (c.age += dt), c.mesh.scale.setScalar(0.001), true;
       c.age += dt;

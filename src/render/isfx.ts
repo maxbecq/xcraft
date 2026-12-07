@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, CanvasTexture, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, Vector3 } from 'three';
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, Vector3 } from 'three';
 
 /** A ribbon's length round its orbit (radians), and how many segments draw it. */
 const ARC = 2.4;
@@ -439,6 +439,75 @@ export class Burrows {
       o.mesh.removeFromParent();
       (o.mesh.material as Material).dispose();
       this.live.delete(id);
+    }
+  }
+}
+
+/** Silence des ions (the user 07/12: « un cylindre sur la zone, avec des parois animées qui reproduisent l'effet que fait un
+ * laser traversant de la fumée »): a straight wall of light standing on the zone's edge, lit only where smoke drifts
+ * through it — slow curling volutes, uneven, a sharp line at the ground fading out upward. */
+export class SmokeWalls {
+  private readonly geo = new CylinderGeometry(1, 1, 1, 120, 1, true).translate(0, 0.5, 0);
+  private readonly live = new Map<string, { mesh: Mesh; mat: ShaderMaterial; age: number; seen: boolean }>();
+  constructor(private readonly scene: Scene) {}
+
+  /** Shows while called each frame: the zone's centre on the ground, its radius and the wall's height. */
+  put(key: string, at: Vector3, r: number, h: number, color: number): void {
+    let o = this.live.get(key);
+    if (!o) {
+      const mat = new ShaderMaterial({
+        uniforms: { time: { value: 0 }, color: { value: new Color(color) }, on: { value: 0 }, around: { value: r } },
+        vertexShader: `varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform float time; uniform vec3 color; uniform float on; uniform float around; varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { v += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return v; }
+void main() {
+  // around the wall in world-ish units (its circumference), so the volutes keep their size whatever the zone
+  float c = floor(around * 6.2832 / 1.6 + 0.5);
+  vec2 p = vec2(vUv.x * c, vUv.y * 1.4);
+  // smoke drifting up and sideways, curled by a second, slower noise
+  vec2 warp = vec2(fbm(p * 0.8 + vec2(time * 0.05, -time * 0.08)), fbm(p * 0.8 + vec2(5.2, 1.3) - time * 0.06));
+  float d = fbm(p * 1.3 + warp * 1.8 + vec2(time * 0.04, -time * 0.12));
+  d = smoothstep(0.42, 0.78, d);
+  float fade = pow(1.0 - vUv.y, 1.6);
+  float base = smoothstep(0.035, 0.0, vUv.y);
+  float a = (d * 0.75 * fade + base * 0.9) * on;
+  gl_FragColor = vec4(color * a, 1.0);
+}`,
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        side: DoubleSide,
+      });
+      const mesh = new Mesh(this.geo, mat);
+      mesh.renderOrder = 3;
+      this.scene.add(mesh);
+      o = { mesh, mat, age: 0, seen: true };
+      this.live.set(key, o);
+    }
+    o.seen = true;
+    o.mesh.position.copy(at);
+    o.mesh.scale.set(r, h, r);
+    o.mat.uniforms.around.value = r;
+  }
+
+  step(dt: number): void {
+    for (const [k, o] of this.live) {
+      if (!o.seen) {
+        this.scene.remove(o.mesh);
+        o.mat.dispose();
+        this.live.delete(k);
+        continue;
+      }
+      o.seen = false;
+      o.age += dt;
+      o.mat.uniforms.time.value = o.age;
+      // up from the ground over 0.8 s
+      o.mat.uniforms.on.value = Math.min(1, o.age / 0.8);
+      o.mesh.scale.y *= Math.min(1, 0.2 + o.age / 0.8);
     }
   }
 }
