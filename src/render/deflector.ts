@@ -20,6 +20,10 @@ import { isLite } from './textures';
  * volutes with holes between them. Its skin is shaded once a ray where the ray truly enters it (normal from the density's
  * slope): a sheen, a hard white glint, a frosted rim. Thin white-blue arcs crackle on it: level lines of a jagged noise,
  * lit in patches that jump about nine times a second and fade at once.
+ * Then (the vigie, 07/12, after the user's first wish): the cylinder must read whole, so the liquid is a continuous wall
+ * with regular edges, its volutes glowing inside its thickness and rippling its skin, never cutting holes in it; it is
+ * see-through, deep blue, white glints on its skin, a frosted rim along its outline; the arcs, in more and brighter
+ * patches, run on the skin and a little deeper in the wall, each building at its own beat.
  */
 const R_IN = 0.36;
 const R_OUT = 0.64;
@@ -88,15 +92,16 @@ vec3 flow(vec3 p) {
   vec2 w = vec2(dfN(q * 0.55 + vec3(0.0, uT * 0.09, 0.0)), dfN(q * 0.55 + vec3(5.2, -uT * 0.07, 1.3))) - 0.5;
   return q + vec3(w.x, w.y * 0.7, w.y) * 1.5;
 }
-// two smooth octaves only: rounded volutes, no streaks
-float density(vec3 p) {
+// a continuous wall, its edges regular: the volutes (two smooth octaves) live inside its thickness, never cut it
+float density(vec3 p, out float n) {
   vec3 q = flow(p);
-  float n = 0.68 * dfN(q) + 0.32 * dfN(q * 1.9 + 3.7);
-  float r = length(p.xz) + (n - 0.5) * 0.16;
-  float ring = smoothstep(RI, RI + 0.07, r) * (1.0 - smoothstep(RO - 0.1, RO, r));
-  float height = smoothstep(0.0, 0.08, p.y) * (1.0 - smoothstep(0.82, 1.0, p.y + (n - 0.5) * 0.12));
-  return smoothstep(0.5, 0.6, n) * ring * height;
+  n = 0.68 * dfN(q) + 0.32 * dfN(q * 1.9 + 3.7);
+  float r = length(p.xz) + (n - 0.5) * 0.1;
+  float ring = smoothstep(RI, RI + 0.08, r) * (1.0 - smoothstep(RO - 0.08, RO, r));
+  float height = smoothstep(0.0, 0.08, p.y) * (1.0 - smoothstep(0.86, 1.0, p.y));
+  return (0.3 + 0.7 * smoothstep(0.35, 0.72, n)) * ring * height;
 }
+float density(vec3 p) { float n; return density(p, n); }
 void main() {
   // the ray from the eye, and where it crosses the cylinder (its wall, its top and foot)
   vec3 o = vCam, d = normalize(vPos - vCam);
@@ -113,58 +118,67 @@ void main() {
   float dt = (t1 - t0) / float(N);
   float t = t0 + dt * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); // jittered start (gradient noise): no banding
   vec3 L = normalize(vec3(0.5, 0.6, 0.35));
-  vec3 deep = vec3(0.02, 0.06, 0.24), mid = vec3(0.16, 0.38, 0.9);
+  vec3 deep = vec3(0.01, 0.035, 0.16), glow = vec3(0.12, 0.38, 1.0);
   vec3 col = vec3(0.0), ps = vec3(0.0);
-  float T = 1.0, Th = 0.0, prev = 1.0;
+  float T = 1.0, Th = 0.0, prev = 0.0;
   bool hit = false;
   for (int i = 0; i < N; i++) {
     vec3 p = o + d * t;
-    float den = density(p);
+    float n;
+    float den = density(p, n);
     if (den > 0.01) {
-      if (!hit && den > 0.3 && prev < 0.3) {
+      if (!hit && den > 0.12 && prev < 0.12) {
         // the liquid's skin, once a ray where it truly enters (not where the far half starts inside it): found between
-        // this step and the last, its normal from the density's slope, a sheen, a hard glint, a frosted rim
+        // this step and the last, its normal from the density's slope, a sheen and a hard white glint
         hit = true;
-        p -= d * dt * (den - 0.3) / max(den - prev, 1e-3);
+        p -= d * dt * (den - 0.12) / max(den - prev, 1e-3);
         ps = p;
         const float e = 0.05;
-        vec3 g = vec3(density(p + vec3(e, 0, 0)), density(p + vec3(0, e, 0)), density(p + vec3(0, 0, e))) - den;
+        float d0 = density(p);
+        vec3 g = vec3(density(p + vec3(e, 0, 0)), density(p + vec3(0, e, 0)), density(p + vec3(0, 0, e))) - d0;
         vec3 nrm = dot(g, g) > 1e-6 ? -normalize(g) : normalize(vec3(p.x, 0.0, p.z));
-        float diff = 0.3 + 0.7 * max(dot(nrm, L), 0.0);
         vec3 rf = reflect(d, nrm);
-        float spec = pow(max(dot(rf, L), 0.0), 48.0);
-        float fres = pow(1.0 - abs(dot(nrm, d)), 6.0);
-        vec3 skin = mix(deep, mid * 0.65, diff * diff) + vec3(0.55, 0.75, 1.0) * 0.12 * smoothstep(-0.2, 0.7, rf.y)
-          + vec3(0.95, 0.98, 1.0) * spec * 2.2 + vec3(0.75, 0.88, 1.0) * fres * 1.3;
-        float sa = 0.55;
+        float spec = pow(max(dot(rf, L), 0.0), 40.0);
+        float sheen = pow(1.0 - abs(dot(nrm, d)), 4.0);
+        vec3 skin = deep + vec3(0.95, 0.98, 1.0) * spec * 3.0 + vec3(0.6, 0.8, 1.0) * (sheen * 0.35 + 0.08 * smoothstep(0.0, 0.8, rf.y));
+        float sa = 0.25 + 0.3 * spec;
         col += T * sa * skin;
         Th = T;
         T *= 1.0 - sa;
       }
-      // the liquid's thick body behind its skin: deep blue, a little lighter on its lit flank
-      float side = 0.5 + 0.5 * dot(normalize(p.xz + 1e-4), normalize(L.xz));
-      float st = 1.0 - exp(-den * dt * 18.0);
-      col += T * st * (mix(deep, mid * 0.45, side * den) + vec3(0.1, 0.3, 0.9) * 0.35 * den * den);
+      // the plasma's body: deep blue and see-through, its volutes glowing within the wall
+      float st = 1.0 - exp(-den * dt * 7.0);
+      col += T * st * (deep + glow * smoothstep(0.45, 0.85, n));
       T *= 1.0 - st;
-      if (T < 0.03) break;
     }
     prev = den;
-    // a faint frost where the liquid thins out
-    col += T * vec3(0.55, 0.75, 1.0) * smoothstep(0.0, 0.06, den) * (1.0 - smoothstep(0.06, 0.25, den)) * dt * 0.6;
     t += dt;
   }
+  // the frosted rim: a bright band along the cylinder's outline, whatever the view's height (near half only, once)
+  float tc = -b / a, yc = o.y + d.y * tc;
+  float dist = sqrt(max(dot(o.xz, o.xz) - b * b / a, 0.0));
+  float rim = ${back ? '0.0' : '1.0'} * smoothstep(RO * 0.8, RO * 0.97, dist) * (1.0 - smoothstep(RO * 0.97, RO, dist))
+    * smoothstep(0.0, 0.08, yc) * (1.0 - smoothstep(0.86, 1.0, yc));
+  col += vec3(0.75, 0.88, 1.0) * rim * 0.55;
+  T *= 1.0 - rim * 0.35;
   // electric arcs in the liquid: thin level lines of a jagged noise, lit in patches that jump about nine times a second
-  // and fade at once, so they crackle and branch and never stay; read out of the loop (fwidth), on the skin only
-  float tick = floor(uT * 9.0), f = fract(uT * 9.0);
-  vec3 jump = vec3(tick * 1.7, tick * 2.3, tick * 0.9);
-  vec3 ap = ps * vec3(7.0, 5.0, 7.0) + jump;
-  float ln = abs(dfN(ap) + 0.5 * dfN(ap * 2.3 + 1.7) - 0.75);
-  float w = fwidth(ln);
-  float arc = 1.0 - smoothstep(0.0, w * 2.0 + 0.016, ln);
-  float core = 1.0 - smoothstep(0.0, w + 0.003, ln);
-  float zone = smoothstep(0.55, 0.66, dfN(ps * 1.8 + jump * 0.37));
-  float flick = exp(-f * 3.5) * (0.55 + 0.45 * step(0.5, fract(sin(tick * 12.9898 + ${seed.toFixed(2)}) * 43758.5)));
-  if (hit) col += Th * (vec3(0.45, 0.72, 1.0) * arc + vec3(0.95, 0.98, 1.0) * core * 1.5) * zone * flick * 1.4;
+  // and fade at once, so they crackle and branch and never stay; read out of the loop (fwidth), on the skin and a little
+  // deeper in the wall
+  float tick = floor(uT * 9.0 + ${(seed * 0.618 % 1).toFixed(3)}), f = fract(uT * 9.0 + ${(seed * 0.618 % 1).toFixed(3)}); // each building at its own beat
+  float flick = exp(-f * 3.0) * (0.6 + 0.4 * step(0.5, fract(sin(tick * 12.9898 + ${seed.toFixed(2)}) * 43758.5)));
+  vec3 light = vec3(0.0);
+  for (int l = 0; l < 2; l++) {
+    vec3 jump = vec3(tick * 1.7, tick * 2.3, tick * 0.9) + float(l) * vec3(4.1, 2.7, 6.3);
+    vec3 at = ps + d * float(l) * 0.1;
+    vec3 ap = at * vec3(7.5, 5.0, 7.5) + jump;
+    float ln = abs(dfN(ap) + 0.5 * dfN(ap * 2.3 + 1.7) - 0.75);
+    float w = fwidth(ln);
+    float arc = 1.0 - smoothstep(0.0, w * 2.0 + 0.02, ln);
+    float core = 1.0 - smoothstep(0.0, w + 0.004, ln);
+    float zone = smoothstep(0.62, 0.7, dfN(at * 3.0 + jump * 0.37));
+    light += (vec3(0.45, 0.72, 1.0) * arc + vec3(0.95, 0.98, 1.0) * core * 1.6) * zone * (l == 0 ? 1.0 : 0.6);
+  }
+  if (hit) col += Th * light * flick * 1.8;
   gl_FragColor = vec4(col, 1.0 - T);
 }`,
   });
