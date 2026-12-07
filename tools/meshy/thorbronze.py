@@ -4,19 +4,23 @@ et texturer les protections de poignée et la ceinture en s'inspirant de la fibu
 Runs after thorfibule.py --modele (it needs the "fibule" object, its texture already brought to Thor's gold).
   --casque=1  worn bronze: the helmet's steel (its square of the atlas, thorhelmet.py) recoloured from its own light and
               dark, from a dark brown to the brooch's gold dulled, with a little verdigris in the darkest hollows
-  --casque=2  the same, lighter, nearer the brooch's gold;  --casque=0  the helmet left as it is
+  --casque=2  the same, lighter, nearer the brooch's gold;  --casque=3  lighter still (07/12, the user: « Version plus
+              claire à éclaircir encore »);  --casque=0  the helmet left as it is
   --bandes=1  the belt and the wrist guards: the brooch is drawn from the front (its own colours, no light) into a band
               image, and that band is wrapped round each of them in the atlas: round the body's axis for the belt, round
               the forearm's (its texels' main direction) for each guard. At every angle the band spans the part's own
               top and bottom there, so it follows the belt's points; it repeats a whole number of times round, its
               middle knot to the front.
-Usage: Blender -b --factory-startup -P thorbronze.py -- in.glb out.glb [--casque=1] [--bandes=1]"""
+  --brille=1.3  the guards brighter;  --niveau=g|d|gd  a guard's top edge levelled at its highest all round (g: Thor's left)
+Usage: Blender -b --factory-startup -P thorbronze.py -- in.glb out.glb [--casque=1] [--bandes=1] [--brille=1] [--niveau=]"""
 import sys, math, os, bpy, numpy as np
 from mathutils import Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 opt = lambda k, d: next((a.split("=", 1)[1] for a in args if a.startswith("--%s=" % k)), d)
 CASQUE, BANDES = int(opt("casque", "1")), int(opt("bandes", "1"))
+BRILLE = float(opt("brille", "1"))  # the guards' gold made brighter: its darks lifted, its whole raised
+NIVEAU = {"g": (1,), "d": (-1,), "gd": (-1, 1), "": ()}[opt("niveau", "")]  # guards whose top edge is levelled: g Thor's left
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX = 0.105  # the body's middle
 RECT = (0.9385, 0.1340, 0.9950, 0.1905)  # the helmet's steel in the atlas (thorhelmet.py)
@@ -36,10 +40,10 @@ if CASQUE:  # --- the helmet: its steel's light and dark kept, its colour bronze
     steel = (u > RECT[0]) & (u < RECT[2]) & (v > RECT[1]) & (v < RECT[3]) & (mx > 0.06)
     L = C[steel].mean(1); L = np.clip((L - np.percentile(L, 2)) / (np.percentile(L, 98) - np.percentile(L, 2)), 0, 1)
     # light enough: the game's metal shading darkens it much (a first try at half these looked black in the game)
-    dark = np.array([(0.30, 0.19, 0.09), (0.40, 0.27, 0.12)][CASQUE - 1])
-    lite = GOLD * (0.92, 1.0)[CASQUE - 1] + np.array([0.22, 0.20, 0.17]) * (0.15, 0.08)[CASQUE - 1]  # the gold dulled toward grey
+    dark = np.array([(0.30, 0.19, 0.09), (0.40, 0.27, 0.12), (0.52, 0.37, 0.17)][CASQUE - 1])
+    lite = GOLD * (0.92, 1.0, 1.08)[CASQUE - 1] + np.array([0.22, 0.20, 0.17]) * (0.15, 0.08, 0.06)[CASQUE - 1]  # the gold dulled toward grey
     col = np.clip(dark + (lite - dark) * (L[:, None] ** 0.7), 0, 1)
-    pat = np.clip(1 - L / 0.25, 0, 1)[:, None] * (0.25, 0.12)[CASQUE - 1]  # verdigris in the darkest
+    pat = np.clip(1 - L / 0.25, 0, 1)[:, None] * (0.25, 0.12, 0.06)[CASQUE - 1]  # verdigris in the darkest
     C[steel] = col * (1 - pat) + np.array([0.20, 0.30, 0.24]) * pat
     print("helmet: %d texels bronze (%d)" % (steel.sum(), CASQUE))
 
@@ -90,21 +94,25 @@ if BANDES:
     gold = on & (sat > 0.62) & (hue > 36) & (hue < 62) & (mx > 0.25)
     gold = ~grow(~grow(gold, 3, on), 3, on) & on  # closed: the engraved lines inside the gold kept in it
 
-    def wrap(mask, centre, axis, front, name):
-        p = P[mask] - centre; t_ax = p @ axis; q = p - np.outer(t_ax, axis)
+    nb = 72
+    def cyl(p, centre, axis, front):  # angle round the axis (0 at the front), height along it, distance from it
+        p = p - centre; t_ax = p @ axis; q = p - np.outer(t_ax, axis)
         f = front - axis * (front @ axis); f /= np.linalg.norm(f); s2 = np.cross(axis, f)
-        th = np.arctan2(q @ s2, q @ f)  # 0 at the front
-        rad = np.median(np.linalg.norm(q, axis=1))
-        nb = 72; k = ((th + math.pi) / (2 * math.pi) * nb).astype(int) % nb
-        lo_ = np.array([np.percentile(t_ax[k == i], 1) if (k == i).sum() > 20 else np.nan for i in range(nb)])
-        hi_ = np.array([np.percentile(t_ax[k == i], 99) if (k == i).sum() > 20 else np.nan for i in range(nb)])
-        for a_ in (lo_, hi_):  # bins with no texel: from their neighbours round the circle; then smoothed
-            ok = ~np.isnan(a_); a_[:] = np.interp(np.arange(nb), np.flatnonzero(ok), a_[ok], period=nb)
-            a_[:] = np.convolve(np.r_[a_[-2:], a_, a_[:2]], np.ones(5) / 5, "valid")
+        th = np.arctan2(q @ s2, q @ f); return th, t_ax, np.linalg.norm(q, axis=1), ((th + math.pi) / (2 * math.pi) * nb).astype(int) % nb
+    def bins(k, val, pc):  # a percentile of val in each angle bin; empty bins from their neighbours, then smoothed
+        a_ = np.array([np.percentile(val[k == i], pc) if (k == i).sum() > 20 else np.nan for i in range(nb)])
+        ok = ~np.isnan(a_); a_ = np.interp(np.arange(nb), np.flatnonzero(ok), a_[ok], period=nb)
+        return np.convolve(np.r_[a_[-2:], a_, a_[:2]], np.ones(5) / 5, "valid")
+    def wrap(mask, centre, axis, front, name, top=None):
+        th, t_ax, rr, k = cyl(P[mask], centre, axis, front); rad = np.median(rr)
+        lo_ = bins(k, t_ax, 1); hi_ = bins(k, t_ax, 99) if top is None else np.full(nb, top)
         h = float(np.median(hi_ - lo_)); rows = max(1, round(h / 0.17))  # about the brooch's own size: tall parts get rows
         n = max(1, round(2 * math.pi * rad / (h / rows * ASP)))
         s = (th / (2 * math.pi) * n + 0.5) % 1; t = np.clip((t_ax - lo_[k]) / (hi_[k] - lo_[k]), 0, 1) * rows % 1
-        C[mask] = B[np.clip(((1 - t) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s * (wb - 1)).astype(int), 0, wb - 1), :3]
+        c = B[np.clip(((1 - t) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s * (wb - 1)).astype(int), 0, wb - 1), :3]
+        if "guard" in name and BRILLE != 1:  # 07/12, the user, of the guard: « tenter de rendre plus brillant »
+            c = np.clip(c ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
+        C[mask] = c
         print("%s: %d texels, radius %.2f, height %.2f, %d band(s) round, %d row(s)" % (name, mask.sum(), rad, h, n, rows))
 
     z = P[..., 2]; dx = P[..., 0] - CX
@@ -115,7 +123,24 @@ if BANDES:
         g_ = gold & (z > 1.7) & (z < 2.8) & (dx * sg > 0.5)
         pts = P[g_]; c0 = pts.mean(0); ax = np.linalg.svd(pts[::50] - c0, full_matrices=False)[2][2]  # a ring: least spread along its axis
         if ax[2] < 0: ax = -ax
-        wrap(g_, c0, ax, np.array([0, -1.0, 0]), nm)
+        top = None
+        if sg in NIVEAU:  # its top edge at its highest all round (07/12, the user, of the left guard: « Forme étrange du
+            # protège poignée qui fait un décroché soudain vers le haut. Garder ce niveau haut tout autour du bras. »):
+            # the forearm's skin up to that level becomes guard, lifted out to the guard's own surface, painted with it
+            th, t_ax, rr, k = cyl(P[g_], c0, ax, np.array([0, -1.0, 0])); lo_ = bins(k, t_ax, 1); rg = bins(k, rr, 50)
+            top = float(np.percentile(bins(k, t_ax, 99), 90))
+            cand = on & ~g_ & (dx * sg > 0.35) & (z > 1.5) & (z < 3.0) & (sat > 0.2) & (hue < 70)  # skin, not robe or cape
+            th2, t2, r2, k2 = cyl(P[cand], c0, ax, np.array([0, -1.0, 0]))
+            add = (t2 > bins(k, t_ax, 50)[k2]) & (t2 <= top) & (r2 < rg[k2] * 1.2)  # above the guard's middle: not the hand; not the elbow's fold
+            ys_, xs_ = np.nonzero(cand); g_[ys_[add], xs_[add]] = True
+            vco = np.array([vx.co[:] for vx in body.data.vertices])
+            th3, t3, r3, k3 = cyl(vco, c0, ax, np.array([0, -1.0, 0]))
+            lift = (vco[:, 0] - CX) * sg > 0.35
+            lift &= (vco[:, 2] > 1.5) & (vco[:, 2] < 3.0) & (t3 >= lo_[k3] + 0.01) & (t3 <= top) & (r3 < rg[k3]) & (r3 > rg[k3] * 0.5)
+            q3 = vco - c0 - np.outer(t3, ax); vco[lift] += q3[lift] * (rg[k3[lift]] / r3[lift] - 1)[:, None]
+            body.data.vertices.foreach_set("co", vco.ravel()); body.data.update()
+            print("%s: top edge levelled at %.3f (was %.3f to %.3f), %d texels and %d points added" % (nm, top, bins(k, t_ax, 99).min(), bins(k, t_ax, 99).max(), add.sum(), lift.sum()))
+        wrap(g_, c0, ax, np.array([0, -1.0, 0]), nm, top)
 
 A[..., :3] = C; atlas.pixels = A.ravel(); atlas.update(); atlas.pack()
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85, export_apply=True, export_attributes=True)

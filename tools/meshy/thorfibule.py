@@ -107,9 +107,12 @@ if MODELE:
         cv = np.array([v.co[:] for v in body.data.vertices]); cw = np.zeros(len(cv)); body.data.attributes["_CAPE"].data.foreach_get("value", cw)
         front = (cw > 0.5) & (cv[:, 1] < 0.15) & (cv[:, 2] > BZM - 0.3)
         for sg in (-1, 1):  # about the brooch's end, the flap's cloth moved down and in, so its corner tucks under it
-            C = np.array([CX + sg * (LARGE / 2 + 0.03), BZM + 0.03]); d = np.array([-sg * 0.04, 0, -0.06])
+            C = np.array([CX + sg * (LARGE / 2 + 0.03), BZM + 0.03]); d = np.array([-sg * 0.05, 0, -0.035])  # its edge then ends behind the brooch, not below it
             t = np.clip(1 - np.hypot(cv[:, 0] - C[0], cv[:, 2] - C[1]) / PANS, 0, 1); w = t * t * (3 - 2 * t) * front
             cv += w[:, None] * d; print("flap %+d: %d points moved, up to %s" % (sg, (w > 0).sum(), d))
+            # the robe under the lowered flap pressed back, or it shows through the cloth's edge in white teeth
+            t = np.clip(1 - np.hypot(cv[:, 0] - C[0], cv[:, 2] - C[1]) / (PANS * 1.2), 0, 1)
+            w = t * t * (3 - 2 * t) * (cw < 0.5) * (cv[:, 1] < 0.15); cv[:, 1] += 0.025 * w
         for k in np.flatnonzero(front):  # kept in front of the chest it now crosses
             cy = chest(cv[k, 0], cv[k, 2])
             if cy is not None and cv[k, 1] > cy - 0.006: cv[k, 1] = cy - 0.006
