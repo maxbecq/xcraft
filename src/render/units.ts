@@ -7,7 +7,7 @@ import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils,
+  MathUtils, PlaneGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -296,8 +296,8 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // The Minotaure's 1.5 × its radius (0.4) hugged its bulky body: as roomy round it as round the Immortel and the Titan,
 // in step with its drawn size (the user, 06/12).
 // The Drake's ring hugs its drawn wings, not its sim radius (the balancer 05/12: « zone de sélection trop grande »);
-// the Drake géant is drawn at its size for now (LOOKS).
-const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
+// the Drake géant's in step with its drawn size (LOOK_SCALE).
+const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -2057,6 +2057,7 @@ export class EntityRenderer {
         v.model.rotation.y = v.heading;
         this.animate(v, e, dt);
         if (e.type === 'drake' && (e.evolving > 0 || v.cocoon)) this.cocoonStep(v, e, dt);
+        if (e.type === 'drakegeant') drakeRide(v); // after its flight's shape keys this frame
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
@@ -3612,6 +3613,7 @@ export class EntityRenderer {
     // A unit drawn with a building's model (Caserne volante in flight) keeps the building's size.
     if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.multiplyScalar(UNIT_SCALE); // on top of its LOOK_SCALE, not in its place
     if (isGod(e.def)) body.scale.multiplyScalar(GOD_SIZE);
+    if (e.type === 'drakegeant') body.add(howdah(e.owner));
     if ((e.def as UnitDef).cloaked) ghost(body);
     // Static unit models are marked for the ink pass (see Post), like the skinned characters.
     if (e.def.kind === 'unit')
@@ -3999,6 +4001,174 @@ function crownMesh(): Mesh | undefined {
 /** Where the diadem sits on the Minotaure's lowered head (the model's frame), its peak over the brow, and how big
  * (the user, 2026-12-02: on top of the skull and centred on it, checked from the front and the side, walking and
  * striking; big enough to read from the usual height). */
+/**
+ * The Drake géant's howdah, from its board (eq-0512/drake-geant/piste-1-x2-sans-drapeau.png, the user 07/12): a gold
+ * deck railed round with cyan-tipped posts, a banner in its player's colour down each flank. No crest: its head hangs
+ * low in flight, two gold horns on it read as stray cones (first film, 07/12).
+ * Simple shapes in the body's frame (the Drake's model, 2.1 across the wings, head +z): its flight is shape keys, no
+ * bones, so drakeRide carries the deck on its back as it rises and falls.
+ */
+// Dark gold: lit by the sun and the bloom, a brighter one read as a glowing yellow crate (first film, 07/12).
+const HOWDAH_GOLD = new MeshStandardMaterial({ color: 0x9a6a22, emissive: 0x1c1004, emissiveIntensity: 0.4, metalness: 0.6, roughness: 0.45 });
+const HOWDAH_TIP = new MeshBasicMaterial({ color: 0x8ff6ff });
+const HOWDAH_WOOD = [0x7a4a26, 0x8c5a30].map((color) => new MeshStandardMaterial({ color, roughness: 0.85 }));
+const BANNERS = new Map<number, MeshStandardMaterial>();
+/** Deck: half its width, its length, how far it stands over the back's top, along the spine from its middle (z). */
+const DECK = { half: 0.1, length: 0.46, lift: 0.04, z: 0.3 };
+/** Where its spine is read (z, the body's frame) to carry the deck. */
+const SPINE_AT = [0.5, 0.1];
+function howdah(owner: number): Group {
+  const g = new Group();
+  g.name = 'howdah';
+  const deck = new Group();
+  deck.name = 'deck';
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: Material = HOWDAH_GOLD) => {
+    const b = new Mesh(new BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    deck.add(b);
+  };
+  const { half, length } = DECK;
+  // Its floor's frame in gold: a solid gold floor read as a yellow crate from above (second film, 07/12).
+  for (const x of [-half, half]) box(0.022, 0.022, length + 0.02, x, 0, 0);
+  for (const z of [-length / 2, 0, length / 2]) box(half * 2, 0.022, 0.022, 0, 0, z);
+  // A floor of wooden planks inside it, across, two tones by turns: the Drake's back no longer seen through (the user 07/12).
+  const planks = 9;
+  for (let i = 0; i < planks; i++) box(half * 2 - 0.004, 0.012, length / planks - 0.004, 0, 0.002, (i + 0.5) / planks * length - length / 2, HOWDAH_WOOD[i % 2]);
+  for (const x of [-half, half]) {
+    for (let i = 0; i < 4; i++) {
+      const z = (i / 3 - 0.5) * length;
+      const post = new Mesh(new CylinderGeometry(0.008, 0.01, 0.08, 6), HOWDAH_GOLD);
+      post.position.set(x, 0.05, z);
+      const tip = new Mesh(new ConeGeometry(0.012, 0.035, 6), HOWDAH_TIP);
+      tip.position.set(x, 0.105, z);
+      deck.add(post, tip);
+    }
+    box(0.008, 0.008, length, x, 0.07, 0); // the rails, top and middle
+    box(0.006, 0.006, length, x, 0.04, 0);
+  }
+  for (const z of [-length / 2, length / 2]) box(half * 2, 0.008, 0.008, 0, 0.07, z);
+  let banner = BANNERS.get(owner);
+  if (!banner) BANNERS.set(owner, (banner = new MeshStandardMaterial({ color: TEAM_COLORS[owner] ?? 0x3a7bff, roughness: 0.7, side: DoubleSide })));
+  for (const x of [-1, 1]) {
+    const cloth = new Mesh(new PlaneGeometry(0.2, 0.24), banner); // as on its board, half the flank's height
+    cloth.position.set(x * (half + 0.012), -0.13, 0.05);
+    cloth.rotation.y = Math.PI / 2;
+    const hem = new Mesh(new BoxGeometry(0.006, 0.014, 0.21), HOWDAH_GOLD); // its gold rod
+    hem.position.set(x * (half + 0.012), -0.006, 0.05);
+    deck.add(cloth, hem);
+  }
+  g.add(deck);
+  return g;
+}
+/**
+ * The Drake géant's gold armour, from its board (the user 07/12: « ajouter cornes et armure »): a helm over its head and
+ * horns, a plate down its chest, plates on its shoulders, harness straps round its body and gold rings down its tail. Cut out of its own
+ * skin, lifted off it a little, and sharing its shape keys: it bends with every wing beat, never through it.
+ * `toBody`: from the skin's frame to the body's (head +z, 2.1 across the wings), where its parts are told apart.
+ */
+function armour(skin: Mesh, toBody: Matrix4): Mesh {
+  const geo = skin.geometry;
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  const at = Array.from({ length: pos.count }, (_, i) => new Vector3().fromBufferAttribute(pos, i).applyMatrix4(toBody));
+  // Its trunk, not its wings: within this of the middle line.
+  const TRUNK = 0.11;
+  let headTop = -Infinity;
+  for (const p of at) if (p.z > ARMOUR.head && Math.abs(p.x) < TRUNK) headTop = Math.max(headTop, p.y);
+  const worn = (p: Vector3) =>
+    Math.abs(p.x) < TRUNK &&
+    ((p.z > ARMOUR.head && p.y > headTop - ARMOUR.helm) || // helm and horns
+      ARMOUR.straps.some((z) => Math.abs(p.z - z) < ARMOUR.strap) || // harness
+      (p.z > ARMOUR.chest[0] && p.z < ARMOUR.chest[1] && p.y > ARMOUR.chestOver && p.y < ARMOUR.chestUnder) || // chest plate, over its forelegs
+      (p.z > ARMOUR.shoulders[0] && p.z < ARMOUR.shoulders[1] && Math.abs(p.x) > ARMOUR.shoulderOut && p.y > ARMOUR.shoulderOver)); // shoulders
+  const index = geo.index;
+  const tris = index ? Array.from(index.array) : Array.from({ length: pos.count }, (_, i) => i);
+  const keep = new Map<number, number>();
+  const out: number[] = [];
+  for (let t = 0; t < tris.length; t += 3) {
+    const f = [tris[t], tris[t + 1], tris[t + 2]];
+    if (!worn(at[f[0]].clone().add(at[f[1]]).add(at[f[2]]).divideScalar(3))) continue; // its middle: its triangles are wider than a strap
+    for (const i of f) {
+      if (!keep.has(i)) keep.set(i, keep.size);
+      out.push(keep.get(i)!);
+    }
+  }
+  // Lifted off the skin along its normal, by ARMOUR.lift in the body's units.
+  const lift = ARMOUR.lift / new Vector3().setFromMatrixScale(toBody).x;
+  const src = [...keep.keys()];
+  const shell = new BufferGeometry();
+  const p = new Float32Array(src.length * 3);
+  src.forEach((i, j) => {
+    const n = nrm ? new Vector3().fromBufferAttribute(nrm, i).normalize() : new Vector3();
+    p.set([pos.getX(i) + n.x * lift, pos.getY(i) + n.y * lift, pos.getZ(i) + n.z * lift], j * 3);
+  });
+  shell.setAttribute('position', new BufferAttribute(p, 3));
+  shell.setIndex(out);
+  shell.morphTargetsRelative = geo.morphTargetsRelative;
+  shell.morphAttributes.position = (geo.morphAttributes.position ?? []).map((a) => {
+    const d = new Float32Array(src.length * 3);
+    src.forEach((i, j) => d.set([a.getX(i), a.getY(i), a.getZ(i)], j * 3));
+    return new BufferAttribute(d, 3);
+  });
+  shell.computeVertexNormals();
+  shell.setAttribute('aUnit', new BufferAttribute(new Float32Array(src.length).fill(1), 1)); // the ink pass's outline, as its body
+  const plate = new Mesh(shell, HOWDAH_GOLD);
+  plate.name = 'armour';
+  plate.morphTargetInfluences = skin.morphTargetInfluences; // the same array: its flight drives both
+  plate.morphTargetDictionary = skin.morphTargetDictionary;
+  return plate;
+}
+/** Where its armour is cut (the body's frame): past `head` its helm, the top `helm` of it; harness and tail `straps` at these z,
+ * `strap` half wide; the chest plate between `chest`, between `chestOver` and `chestUnder` (its forelegs, below, stay red as on its board); shoulder plates between `shoulders`, out past
+ * `shoulderOut`, over `shoulderOver`; `lift`, off the skin. */
+const ARMOUR = { head: 0.64, helm: 0.09, straps: [0.04, 0.2, -0.3, -0.45], strap: 0.03, chest: [0.5, 0.66], chestOver: 0.18, chestUnder: 0.3, shoulders: [0.25, 0.55], shoulderOut: 0.06, shoulderOver: 0.3, lift: 0.006 };
+const [RIDE_M, RIDE_P] = [new Matrix4(), new Vector3()];
+/** Reads its spine where the howdah sits, this frame's shape keys applied, and sets the deck on it. */
+function drakeRide(v: View): void {
+  const g = v.model.getObjectByName('howdah');
+  const body = g?.parent;
+  if (!g || !body) return;
+  type Ride = { mesh: Mesh; spine: number[]; rest: Vector3[] };
+  let ride = g.userData.ride as Ride | undefined;
+  body.updateWorldMatrix(true, true);
+  const toBody = (m: Mesh) => RIDE_M.copy(body.matrixWorld).invert().multiply(m.matrixWorld);
+  if (!ride) {
+    // Its body: the mesh with most shape keys' vertices (the saddle is the other).
+    let mesh: Mesh | undefined;
+    body.traverse((o) => {
+      if (o instanceof Mesh && o.morphTargetInfluences && o.geometry.getAttribute('position').count > (mesh?.geometry.getAttribute('position').count ?? 0)) mesh = o;
+    });
+    if (!mesh) return;
+    // The Drake's own saddle (the other mesh) poked through the howdah's floor: the howdah takes its place, its banners
+    // in the player's colour (the user 07/12).
+    body.traverse((o) => o instanceof Mesh && o !== mesh && o.morphTargetInfluences && (o.visible = false));
+    const pos = mesh.geometry.getAttribute('position');
+    const m = toBody(mesh);
+    // The spine's top over each place: on its middle line, the highest vertex near that z.
+    const top = (z: number, near = 0.05) => {
+      let best = -1;
+      let y = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        RIDE_P.fromBufferAttribute(pos, i).applyMatrix4(m);
+        if (Math.abs(RIDE_P.x) < 0.04 && Math.abs(RIDE_P.z - z) < near && RIDE_P.y > y) [best, y] = [i, RIDE_P.y];
+      }
+      return best;
+    };
+    const spine = SPINE_AT.map((z) => top(z));
+    if (spine.includes(-1)) return;
+    const rest = spine.map((i) => RIDE_P.fromBufferAttribute(pos, i).applyMatrix4(m).clone());
+    g.userData.ride = ride = { mesh, spine, rest };
+    mesh.add(armour(mesh, m));
+  }
+  const m = toBody(ride.mesh);
+  const [front, back] = ride.spine.map((i) => ride!.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(m));
+  const deck = g.getObjectByName('deck')!;
+  const lean = Math.atan2(front.y - back.y, front.z - back.z) - Math.atan2(ride.rest[0].y - ride.rest[1].y, ride.rest[0].z - ride.rest[1].z);
+  // On the line between its two spine points, at the deck's middle, standing over the higher of them at rest.
+  const k = (DECK.z - back.z) / (front.z - back.z);
+  deck.position.set(0, back.y + (front.y - back.y) * k + Math.max(0, Math.max(ride.rest[0].y, ride.rest[1].y) - (ride.rest[1].y + (ride.rest[0].y - ride.rest[1].y) * k)) + DECK.lift, DECK.z);
+  deck.rotation.x = -lean;
+}
 // Set for the Minotaure drawn at 1 (its LOOK_SCALE since): scaled with it, so it stays on the head whatever its size
 // (shrunk to 0.51, the crown floated a tile over it, twice its size, its health bar with it; the user, 06/12).
 const CROWN_K = LOOK_SCALE.minotaure ?? 1;

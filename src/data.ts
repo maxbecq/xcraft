@@ -1178,7 +1178,10 @@ export const LOOK_SCALE: Record<string, number> = {
   // to 0.45 only, as the Belluaire of its height (0.35 would have been under a Nain's); its sole size (0.85 of 01/12 never applied)
   // Équilibreur 05/12, taken by the user 06/12: the Minotaure much smaller, of the Sphinx's size (drawn 1.6, the Sphinx
   // 1.73), the Immortel a little smaller (2.1), the Titan less bulky (2.4); their radius cut in proportion (0.4, 0.58, 0.74).
-  titan: 0.82, immortel: 0.73, minotaure: 0.51 };
+  titan: 0.82, immortel: 0.73, minotaure: 0.51,
+  // The Drake géant: the Jeune Drake's model and flight at twice its size, its howdah on its back (render/units.ts drakeRide;
+  // the user 07/12: « agrandir le modèle actuel, qui a un beau vol, et ajouter les ornements »).
+  drakegeant: 2 };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;

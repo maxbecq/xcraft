@@ -79,7 +79,7 @@ const ZEUS = { halo: 0x3a6cff, body: 0xa8ccff, ring: 0x8cbcff };
 // The Sphinx breathes with its head thrust down and forward (its attack clip, tools/meshy/lion.py).
 const GRIPS: Record<string, [number, number, number]> = {
   apollon: [0.82, 0.55, 0.3], isis: [0.5, 0.65, 0.3], frigg: [0.66, 0.7, 0.3], hades: [0.6, 0.6, 0.3], titan: [0.86, -1.54, 1.28],
-  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], drakegeant: [0.6, 0, 1.1], sphinx: [0.49, 0, 1.0], elementaire: [0.65, 0.3, 0.5],
+  golem: [0.9, 0, 0.3], walkyrie: [0.55, 0.4, 0.5], drake: [0.6, 0, 1.1], drakegeant: [0.6, 0, 2.2], sphinx: [0.49, 0, 1.0], elementaire: [0.65, 0.3, 0.5],
   elemeau: [0.65, 0.3, 0.5], elemair: [0.65, 0.3, 0.5], protecteur: [0.8, 0, 0.3], unit: [0.55, 0.4, 0.4],
 };
 /** Drawn see-through (render/units.ts), as its side and an enemy detecting it see it: a Z socle under its invisibility
