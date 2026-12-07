@@ -2033,7 +2033,7 @@ export class Effects {
       if (e.reflect > 0) this.holos.put(`${e.id}:renvoi`, 'sphere', foot, Math.max(r + 0.35, ((this.top(e.id) ?? tall) + 0.3) * 0.55), (this.top(e.id) ?? tall) + 0.1, 0xffd860);
       // Ciblage: a small red diamond turning over what is marked, as long as it is (the user 07/12: that the player
       // knows who is marked; render/isfx.ts Holos 'mark').
-      if (e.marked > 0) this.holos.put(`${e.id}:mark`, 'mark', foot, 0.3, (this.top(e.id) ?? tall) + 0.35, 0xff5a4a);
+      if (e.marked > 0) this.holos.put(`${e.id}:mark`, 'mark', foot, 0.5, (this.top(e.id) ?? tall) + 0.45, 0xff4030);
       // Manteau (the user 07/12: « que le manteau dure le temps de l'effet, que les fils du dôme aient plus de halo et
       // soient moins définis »): a dome of soft threads over its reach, following the Voyageur while it lasts.
       if (e.veil > 0) {

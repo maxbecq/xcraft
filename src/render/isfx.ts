@@ -223,7 +223,9 @@ export class Holos {
   private readonly hexBare = hexTexture(false);
   /** A hexagon's outline, radius 1, in the XZ plane. */
   /** A square's outline, a band of 0.22, lying flat: Ciblage's mark over a head, turning (a diamond from the camera). */
-  private readonly diamond = dashRing(4, 1, 0.22);
+  private readonly diamond = dashRing(4, 1, 0.32);
+  /** Its halo: the same square, wider and faint (the user 07/12: « Carré de cible plus visible »). */
+  private readonly diamondHalo = dashRing(4, 1, 0.75);
   private readonly hexagon = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(Array.from({ length: 6 }, (_, k) => [k, k + 1]).flatMap(([a, b]) => [a, b].flatMap((i) => [Math.cos((i * Math.PI) / 3), 0, Math.sin((i * Math.PI) / 3)])), 3));
   private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   private readonly dome = geodesic(true);
@@ -271,7 +273,7 @@ export class Holos {
     const hexMat = () => new MeshBasicMaterial({ color, map: this.hex, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
     if (kind === 'hexdisc' || kind === 'scan') obj.add(new Mesh(this.plane, hexMat()));
     if (kind === 'hexdisc') obj.add(new Mesh(this.edge, mat()));
-    if (kind === 'mark') obj.add(new Mesh(this.diamond, mat()));
+    if (kind === 'mark') obj.add(new Mesh(this.diamond, mat()), new Mesh(this.diamondHalo, mat()));
     if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hexBare, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
     if (kind === 'veil') obj.add(new Mesh(this.veil, new MeshBasicMaterial({ color, map: this.glow, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new Mesh(this.fine, mat()));
@@ -312,7 +314,9 @@ export class Holos {
         obj.position.y += h + 0.04 * Math.sin(age * 2.5);
         kids[0].scale.setScalar(r);
         kids[0].rotation.y = age * 1.6;
-        op(0, 0.75 * on);
+        kids[1].scale.setScalar(r * 1.3);
+        kids[1].rotation.y = age * 1.6;
+        op(0, 1 * on), op(1, 0.3 * on);
         break;
       }
       case 'phase': {
