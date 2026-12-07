@@ -999,7 +999,10 @@ export class Sanctuary {
     // piers. Their own random draw and batch: the scenery made before them does not move.
     {
       const archRand = rng(8642);
+      const gateways: { x: number; y: number; z: number; ry: number; round: boolean }[] = [];
       const arches = new Batch();
+      /** The gateways' stones as drawn: shown only if their models (public/models/sanctuaire-arche-B/C.glb) fail to load. */
+      const masonry = new Batch();
       /** Each stair's head: its middle, the way up, its half width, the level it leads to. */
       const heads: { x: number; z: number; dx: number; dy: number; half: number; top: number }[] = [];
       const done = new Uint8Array(W * H);
@@ -1055,12 +1058,13 @@ export class Sanctuary {
         const tall = round ? 4.3 : 6.2;
         const top = ground + tall;
         const ry = ux ? 0 : -Math.PI / 2; // the lintel's length along u
+        gateways.push({ x: cx, y: ground, z: cz, ry, round });
         const thick = 0.95;
         for (const [n, [px, pz]] of piers.entries()) {
           if (stood.some(([sx, sz]) => Math.hypot(sx - px, sz - pz) < 1.2)) continue;
           stood.push([px, pz]);
           const foot = Math.min(...[-0.6, 0.6].flatMap((a) => [-0.6, 0.6].map((c) => h(px + a, pz + c)))) - 0.3;
-          arches.add(bigBlocks(1.3, ground + 0.45 - foot, 1.3), darkStone, px, (foot + ground + 0.45) / 2, pz);
+          masonry.add(bigBlocks(1.3, ground + 0.45 - foot, 1.3), darkStone, px, (foot + ground + 0.45) / 2, pz);
           // the shaft in courses, each a little off the one below
           // the arch's fallen side: its pier broken lower, its cap gone
           const broken = round && n === 1;
@@ -1068,10 +1072,10 @@ export class Sanctuary {
           for (let y = ground + 0.45, k = 0; y < ptop - 0.3; k++) {
             const ch = Math.min(1.05 + archRand() * 0.3, ptop - 0.3 - y);
             const slip = n === 1 && y + ch >= ptop - 0.35 ? 0.1 : (archRand() - 0.5) * 0.06; // the sagging side's top course pushed out
-            arches.add(bigBlocks(thick, ch, thick), stones[k % 3], px + ux * slip * (n ? 1 : -1), y + ch / 2, pz + uz * slip * (n ? 1 : -1));
+            masonry.add(bigBlocks(thick, ch, thick), stones[k % 3], px + ux * slip * (n ? 1 : -1), y + ch / 2, pz + uz * slip * (n ? 1 : -1));
             y += ch;
           }
-          if (!broken) arches.add(bigBlocks(1.2, 0.3, 1.2), darkStone, px, top - 0.15, pz);
+          if (!broken) masonry.add(bigBlocks(1.2, 0.3, 1.2), darkStone, px, top - 0.15, pz);
           // brambles: three thorny stems winding up the pier, leaves on its faces, a thicket at its foot, none on the stair's side
           for (let v = 0; v < 3; v++) {
             const a0 = archRand() * Math.PI * 2;
@@ -1111,7 +1115,7 @@ export class Sanctuary {
             const loose = k === 2;
             const [vx, vz] = at(Math.cos(th) * rm);
             const len = (Math.PI * rm) / count - 0.05;
-            arches.add(bigBlocks(len, ring, 1.0), stones[k % 3], vx, top + Math.sin(th) * rm - (loose ? 0.09 : 0), vz, ry, 0, th + Math.PI / 2 + (loose ? 0.12 : 0));
+            masonry.add(bigBlocks(len, ring, 1.0), stones[k % 3], vx, top + Math.sin(th) * rm - (loose ? 0.09 : 0), vz, ry, 0, th + Math.PI / 2 + (loose ? 0.12 : 0));
           }
           for (let k = 0; k < 4; k++) {
             const [fx, fz] = at(end + 0.3 + archRand() * 1.3);
@@ -1127,15 +1131,15 @@ export class Sanctuary {
         const deep = 0.65;
         const lenA = crack - gap / 2 + end;
         const [ax, az] = at(-end + lenA / 2);
-        arches.add(bigBlocks(lenA, deep, 1.0), stones[0], ax, top + deep / 2, az, ry);
+        masonry.add(bigBlocks(lenA, deep, 1.0), stones[0], ax, top + deep / 2, az, ry);
         const lenB = end - crack - gap / 2;
         const sag = 0.14;
         const [bx, bz] = at(end - (lenB / 2) * Math.cos(sag));
         // rz tilts the block's length: its end nearer the crack goes down
-        arches.add(bigBlocks(lenB, deep, 1.0), stones[1], bx, top + deep / 2 - (lenB / 2) * Math.sin(sag), bz, ry, 0, sag);
+        masonry.add(bigBlocks(lenB, deep, 1.0), stones[1], bx, top + deep / 2 - (lenB / 2) * Math.sin(sag), bz, ry, 0, sag);
         // stones loosened under the crack, about to go
         const [kx, kz] = at(crack + 0.25);
-        arches.add(bigBlocks(0.32, 0.26, 0.5), stones[2], kx, top - lenB * Math.sin(sag) - 0.12, kz, ry + 0.2, 0.25, 0.3);
+        masonry.add(bigBlocks(0.32, 0.26, 0.5), stones[2], kx, top - lenB * Math.sin(sag) - 0.12, kz, ry + 0.2, 0.25, 0.3);
         // and those already down, by the sagging pier's foot, outside it
         for (let k = 0; k < 3; k++) {
           const [fx, fz] = at(end + 0.4 + archRand() * 1.2);
@@ -1146,8 +1150,47 @@ export class Sanctuary {
         }
       }
       const gates = arches.into(new Group());
+      const drawn = masonry.into(new Group());
+      drawn.traverse((o) => o instanceof Mesh && Object.assign(o, { castShadow: true, receiveShadow: true }));
       gates.traverse((o) => o instanceof Mesh && Object.assign(o, { castShadow: true, receiveShadow: true }));
       this.root.add(gates);
+      // The models (Rodin Low Poly from Codex views of the board's B and C, the user's yes of 07/12), over the stair's
+      // head, centred on it; the stones as drawn if they fail to load.
+      if (gateways.length) {
+        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+        const load = (k: 'B' | 'C') => loader.loadAsync(`${import.meta.env.BASE_URL}models/sanctuaire-arche-${k}.glb`).then((g) => g.scene);
+        Promise.all([load('B'), load('C')]).then(([B, C]) => {
+          for (const model of [B, C]) {
+            model.traverse((o) => {
+              if (!(o instanceof Mesh)) return;
+              Object.assign(o, { castShadow: true, receiveShadow: true });
+              o.userData.noPick = true;
+              // its painted stone toned down to the sanctuary's teal-grey blocks
+              const m = o.material as MeshStandardMaterial;
+              m.color.setRGB(0.5, 0.58, 0.58);
+              // Rodin's shaded material paints its stone as light (emissive): here it is the stone's colour, lit
+              Object.assign(m, { map: m.map ?? m.emissiveMap, emissiveMap: null, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 });
+              m.emissive.setRGB(0, 0, 0);
+              fogMaterial(m, fog, map);
+            });
+          }
+          for (const { x, y, z, ry, round } of gateways) {
+            const one = (round ? B : C).clone();
+            const box = new Box3().setFromObject(one);
+            // tall enough that the tallest god (Thor) walks under the arch's crown or the lintel whole
+            const s = (round ? 8.5 : 9.5) / (box.max.y - box.min.y);
+            one.scale.setScalar(s);
+            one.rotation.y = ry;
+            const [mx, mz] = [((box.min.x + box.max.x) / 2) * s, ((box.min.z + box.max.z) / 2) * s];
+            one.position.set(x - (mx * Math.cos(ry) + mz * Math.sin(ry)), y - box.min.y * s - 0.05, z - (-mx * Math.sin(ry) + mz * Math.cos(ry)));
+            one.userData.noPick = true;
+            this.root.add(one);
+          }
+        }).catch(() => {
+          drawn.traverse((o) => o instanceof Mesh && fogMaterial(o.material as Material, fog, map));
+          this.root.add(drawn);
+        });
+      }
     }
 
     // Waterfalls: water spilling through a gap in a basin's parapet, from the walls the camera sees (the user, 07/12: as
