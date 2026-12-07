@@ -1910,8 +1910,28 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   // Laid on his face (the user, 06/12, on a profile: "La lumière est loin de l'oeil..."): his head is turned a little,
   // his right eye's socket 0.04 deeper than the flat plane the light stood on, which so floated before his face from
   // the side. Each light's sheet is dropped along his gaze (-Z) onto the mesh, as loaded; seen from the front, the same.
+  // On plain meshes of the same geometry: a ray on a SkinnedMesh skins every triangle it tests, 280 rays on his
+  // 12 000 triangles held the page two seconds at each load (Fable review, 07/12). Skinned once here instead, as he stands at load.
   const skin: Object3D[] = [];
-  scene.traverse((o) => void (o instanceof SkinnedMesh && skin.push(o)));
+  scene.traverse((o) => {
+    if (!(o instanceof SkinnedMesh)) return;
+    const at = o.geometry.getAttribute('position'), posed = new BufferAttribute(new Float32Array(at.count * 3), 3), v = new Vector3();
+    // ... and only the triangles of his face round his eyes (in the model's space, as APOLLON_EYES)
+    const near = new Uint8Array(at.count), eyeY = APOLLON_EYES[0][1];
+    for (let i = 0; i < at.count; i++) {
+      posed.setXYZ(i, ...o.getVertexPosition(i, v).toArray());
+      scene.worldToLocal(v.applyMatrix4(o.matrixWorld));
+      near[i] = Math.abs(v.x - mid) < 0.12 && Math.abs(v.y - eyeY) < 0.08 ? 1 : 0;
+    }
+    const all = o.geometry.index!, face: number[] = [];
+    for (let i = 0; i < all.count; i += 3) {
+      const a = all.getX(i), b = all.getX(i + 1), c = all.getX(i + 2);
+      if (near[a] || near[b] || near[c]) face.push(a, b, c);
+    }
+    const still = new Mesh(new BufferGeometry().setAttribute('position', posed).setIndex(face), o.material);
+    still.matrixWorld.copy(o.matrixWorld);
+    skin.push(still);
+  });
   const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(0, 0, -1).transformDirection(scene.matrixWorld);
   const lay = (sheet: Mesh, out: number, fallback: number): void => {
     sheet.updateMatrix();
@@ -1942,6 +1962,7 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     s.renderOrder = 3;
     lay(iris, EYE.out, z);
     lay(s, EYE.out * 2, z);
+    iris.userData.noPick = s.userData.noPick = true; // light, not him: no part of what a click or his outline takes
     eyes.add(iris, s);
   }
   return eyes;

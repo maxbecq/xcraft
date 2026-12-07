@@ -11,6 +11,18 @@ Usage: blender -b --factory-startup -P apollonpack.py -- clips.glb walk.glb bow_
   APOLLON_SHIELD_PAINT=face.png: the shield's face painted (tools/meshy/apollontex/shieldfit.py), its disc filling the square.
 His body also carries its paint as one colour a vert (its colour attribute 'lowpaint', glTF COLOR_0): the low quality
 draws that, with no texture (models.ts apollonLook), as the Fontaine du Nil carries its own colours.
+
+DO NOT run this onto public/models/apollon-meshy.glb: the glb in the game is no longer what this script writes. Since the
+pack it was retouched in place, and a repack loses all of it. In order (git log -- public/models/apollon-meshy.glb):
+  1. the Hoplon shield in place of the packed disc (9c8cce09, CREDITS.md; no script in the repo)
+  2. the wreath's leaves flagged in _LEAF, laurel v1 to v5 (1b322695 to 8acfea21; tools/meshy/apollon-laurel.py, its
+     arguments not recorded)
+  3. the shield's motif recentred on its disc (42286569; tools/meshy/apollon-shield-uv.py)
+  4. the cape's paint cleaned of its dark stains (0d82002a; tools/meshy/apollon-cape-clean.py)
+  5. the cape's old texture dropped (8b742c70; tools/meshy/glb-drop-unread.py)
+  6. small dark blots filled, the cape made one sheet, the cloth behind his neck laid down (f0bcb2ff;
+     tools/meshy/apollon-blots-clean.py, then apollon-cape-clean.py embed with ALL=1, glb-drop-unread.py, apollon-cape-sheet.py)
+The script refuses that path unless APOLLON_REPACK=1 is set; write elsewhere, then redo the six steps and compare on stills.
 """
 import os
 import sys
@@ -22,6 +34,8 @@ from mathutils import Matrix, Quaternion, Vector
 args = sys.argv[sys.argv.index("--") + 1:]
 clips, walk, bow_from, dst = args[:4]
 tex_px = int(args[4]) if len(args) > 4 else 2048
+if os.path.realpath(dst).endswith(os.path.join("public", "models", "apollon-meshy.glb")) and not os.environ.get("APOLLON_REPACK"):
+    sys.exit("apollonpack: refusing to overwrite public/models/apollon-meshy.glb, retouched since the pack (see this file's header); APOLLON_REPACK=1 to force")
 shot_from = args[5] if len(args) > 5 else None  # another shot clip from the same rig (Archery_Shot_3, action 227)
 SHIELD_SIDES, SHIELD_DEPTH, SHIELD_DOME = 40, 0.012, 0.02  # its rim 1.2 cm thick, its face domed 2 cm (the user, 06/12: no thick medal)
 DRAW_CLEAR = 0.13  # how far his string fist keeps from his head and neck while he draws
