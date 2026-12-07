@@ -1321,6 +1321,24 @@ export class Effects {
         this.rise(p.clone().setY(p.y + 0.02), R, 0xe8f0ff, 60, 2.6, true, true);
         return true;
       }
+      case 'renvoi': {
+        // Sphère de renvoi: a golden line from the Voyageur to the one it covers, the sphere's meridians drawn round it
+        // from its feet to over its head, slivers of gold glass thrown off as it closes (the sphere: Effects.isSpells).
+        const t = near((e) => e.reflect > 0, 3);
+        const foot = t ? this.at(t.x, t.y, (soars(t) ? FLY_HEIGHT : 0) + 0.05) : p;
+        const r = (t ? t.radius / FP : 0.5) + 0.35;
+        const tall = t ? (this.top(t.id) ?? 0.9 + (t.radius / FP) * 0.8) : 1.2;
+        beam(head(near((e) => e.type === 'voyageur')), foot.clone().setY(foot.y + tall * 0.5), 0xffd860);
+        const top = foot.clone().setY(foot.y + tall + 0.3);
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * 6.2832;
+          this.streaks.spawn(0xffd860, foot.clone().add(new Vector3(Math.cos(a) * r * 0.3, 0, Math.sin(a) * r * 0.3)), top, 0.35, 0.3, 1.2, 0.05, 0.9, 0);
+          this.streaks.spawn(0xffd860, foot.clone().add(new Vector3(Math.cos(a) * r, tall * 0.5, Math.sin(a) * r)), top, 0.3, 0.25, 0.6, 0.04, 0.7, 0);
+        }
+        this.circle(foot, r, 0xffd860, 0.6);
+        this.later.push({ t: 0.35, fn: () => shards(top, 0xffe9a0, 12, 1.2) });
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
