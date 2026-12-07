@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.9.250",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "IA",
+        "lines": [
+          "Les IA suivent les remarques de l'équilibreur du 05/12 dans les quatre camps, dont la chasse en meutes.",
+          "Humains : Plésiosaures, Belluaires, Soigneurs, mines du Bourdon, Légionnaires vers les expansions, Fortin en haut de rampe.",
+          "Z : Méga-espion, Jet sonique, Accumulateurs ; le Centre de recherche vient après les Centres de socles et d'armement.",
+          "Isdaris : Émetteur plus tardif, Dragon contre l'aérien, Baliste, Discoboles, Chimères.",
+          "Dieux : Seth et Apollon dans les vagues, Élémentaires, Drake géant, Gaïa, artefacts, Walkyries."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Mobile : un appui long sur un bouton du panneau de commande affiche son aide."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Plus de gel au premier Déphasage ni d'à-coup à la première Observation céleste."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.249",
     "date": "2026-12-07",
     "sections": [
