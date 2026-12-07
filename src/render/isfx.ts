@@ -112,7 +112,7 @@ export class Flux {
  * bands: thin rings sliding up a body out of phase; phase: a faint hexagonal grid under a thin hexagon turning (the
  * Porte de déphasage's own mark, the user 07/12).
  */
-export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase' | 'mark';
+export type HoloKind = 'hexdisc' | 'scan' | 'dome' | 'sphere' | 'halo' | 'reticle' | 'bands' | 'phase' | 'mark' | 'veil';
 
 /** A hexagonal grid drawn white on a transparent disc, fading to its rim (tinted by the material). */
 function hexTexture(rim = true): CanvasTexture {
@@ -177,6 +177,45 @@ function geodesic(half: boolean): BufferGeometry {
   return g;
 }
 
+/** Soft ribbons of light along a shell's edges (lying in its surface, `w` wide, u across 0..1), for a blurred thread. */
+function ribbons(src: BufferGeometry, w: number): BufferGeometry {
+  const p = src.getAttribute('position');
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const a = new Vector3();
+  const b = new Vector3();
+  const n = new Vector3();
+  const side = new Vector3();
+  for (let i = 0; i < p.count; i += 2) {
+    a.fromBufferAttribute(p, i);
+    b.fromBufferAttribute(p, i + 1);
+    n.addVectors(a, b).normalize();
+    side.subVectors(b, a).cross(n).normalize().multiplyScalar(w);
+    const q = [a.clone().sub(side), a.clone().add(side), b.clone().add(side), b.clone().sub(side)];
+    for (const k of [0, 1, 2, 0, 2, 3]) pos.push(q[k].x, q[k].y, q[k].z), uv.push(k === 0 || k === 3 ? 0 : 1, 0);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+/** Across a ribbon: a soft core and a wide halo fading to nothing at its sides. */
+function haloTexture(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 1;
+  const g = c.getContext('2d')!;
+  const d = g.createImageData(64, 1);
+  for (let x = 0; x < 64; x++) {
+    const u = Math.abs(x / 63 - 0.5) * 2;
+    const v = Math.min(1, 0.4 * Math.exp(-u * u * 7) + 0.3 * Math.exp(-u * u * 2) * (1 - u));
+    d.data.set([255, 255, 255, Math.round(v * 255)], x * 4);
+  }
+  g.putImageData(d, 0, 0);
+  return new CanvasTexture(c);
+}
+
 type Holo = { obj: Group; kind: HoloKind; age: number; life: number; seen: boolean; at: Vector3; r: number; h: number };
 
 export class Holos {
@@ -188,6 +227,9 @@ export class Holos {
   private readonly hexagon = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(Array.from({ length: 6 }, (_, k) => [k, k + 1]).flatMap(([a, b]) => [a, b].flatMap((i) => [Math.cos((i * Math.PI) / 3), 0, Math.sin((i * Math.PI) / 3)])), 3));
   private readonly plane = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   private readonly dome = geodesic(true);
+  /** The Manteau's dome, its threads soft and haloed (the user 07/12: « plus de halo et … moins définis »). */
+  private readonly veil = ribbons(geodesic(true), 0.1);
+  private readonly glow = haloTexture();
   private readonly ball = geodesic(false);
   // solid, never dotted (the user: no dot rings)
   private readonly dashes = dashRing(96, 1, 0.05);
@@ -232,6 +274,7 @@ export class Holos {
     if (kind === 'mark') obj.add(new Mesh(this.diamond, mat()));
     if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hexBare, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
+    if (kind === 'veil') obj.add(new Mesh(this.veil, new MeshBasicMaterial({ color, map: this.glow, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new Mesh(this.fine, mat()));
     if (kind === 'sphere') obj.add(new LineSegments(this.ball, lines()));
     if (kind === 'halo') obj.add(new Mesh(this.dashes, mat()), new Mesh(this.fine, mat()));
     if (kind === 'reticle') obj.add(new LineSegments(this.bracket, lines()), new Mesh(this.dashes, mat()));
@@ -303,6 +346,15 @@ export class Holos {
           kids[1].scale.set(Math.cos(k * Math.PI * 0.5), 1, Math.cos(k * Math.PI * 0.5));
           op(1, 0.7 * on * (1 - k));
         }
+        break;
+      }
+      case 'veil': {
+        // the Manteau's dome while it lasts: let down over 0.6 s, its threads turning slowly, breathing a little
+        const k = Math.min(1, age / 0.6);
+        obj.scale.set(r * (0.3 + 0.7 * k), h * k, r * (0.3 + 0.7 * k));
+        kids[0].rotation.y = age * 0.08;
+        op(0, 0.4 * on * (0.85 + 0.15 * Math.sin(age * 1.7)));
+        op(1, 0.2 * on);
         break;
       }
       case 'halo': {

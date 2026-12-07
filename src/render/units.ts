@@ -1647,6 +1647,10 @@ export class EntityRenderer {
     this.hostile = (a, b) => world.hostile(a, b);
     const hosted = new Map<number, Entity[]>(); // Z Pod id -> its add-ons
     for (const e of world.entities.values()) if (e.host) hosted.set(e.host, [...(hosted.get(e.host) ?? []), e]);
+    // Voyageurs under their Manteau: the allied units within its reach are drawn see-through (the user 07/12).
+    const cloaks: Entity[] = [];
+    for (const d of world.entities.values()) if (d.veil > 0 && d.hp > 0) cloaks.push(d);
+    const cloakR = BALANCE.abilities.manteau.radius * FP;
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
@@ -1814,7 +1818,8 @@ export class EntityRenderer {
       if (v.skel) stepSkeleton(v, dt);
       // Déphasage: the Béhémoth as two glitching holograms in place of see-through (render/views.ts setPhaseHolo).
       const holo = e.type === 'behemoth' && e.phased > 0;
-      setCloak(v, seeThrough(e) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
+      const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
+      setCloak(v, (seeThrough(e) || veiled) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);

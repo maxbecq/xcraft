@@ -1596,10 +1596,9 @@ export class Effects {
         return true;
       }
       case 'manteau': {
-        // Manteau: a veil let down round the Voyageur: a circle traced at its reach and lines of pale light falling
-        // all along it like a curtain (the see-through bodies under it: render/units.ts).
+        // Manteau: lines of pale light falling all along its reach like a curtain (its dome while it lasts:
+        // Effects.lasting; the see-through bodies under it: render/units.ts).
         const R = BALANCE.abilities.manteau.radius ?? 5;
-        this.holos.flash('dome', p, R, R * 0.5, 0xe8f0ff, 1.6);
         this.rise(p.clone().setY(p.y + 0.02), R, 0xe8f0ff, 60, 2.6, true, true);
         return true;
       }
@@ -2006,7 +2005,7 @@ export class Effects {
       // Équilibreur 01/12: the Drone protecteur's zone and the Feu circulaire's, drawn for every player who sees the unit.
       const guard = e.type === 'droneprotecteur';
       const fire = (e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
-      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.burrowed || guard || fire;
+      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.veil > 0 || e.burrowed || guard || fire;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -2035,6 +2034,12 @@ export class Effects {
       // Ciblage: a small red diamond turning over what is marked, as long as it is (the user 07/12: that the player
       // knows who is marked; render/isfx.ts Holos 'mark').
       if (e.marked > 0) this.holos.put(`${e.id}:mark`, 'mark', foot, 0.3, (this.top(e.id) ?? tall) + 0.35, 0xff5a4a);
+      // Manteau (the user 07/12: « que le manteau dure le temps de l'effet, que les fils du dôme aient plus de halo et
+      // soient moins définis »): a dome of soft threads over its reach, following the Voyageur while it lasts.
+      if (e.veil > 0) {
+        const R = ABILITIES.manteau.radius!;
+        this.holos.put(`${e.id}:veil`, 'veil', new Vector3(x, heightAt(this.map, x, z) + 0.03, z), R, R * 0.5, 0xb8d0ff);
+      }
       // Déphasage, a unit: thin rings sliding up its see-through body, out of phase (render/isfx.ts Holos).
       if (e.phased > 0 && !building && e.type !== 'behemoth') this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
       // Bouclier de plasma, a building: plasma ribbons whirling round it (render/isfx.ts Flux).
