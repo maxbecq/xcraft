@@ -1022,17 +1022,19 @@ export class Sanctuary {
         const z = dx ? (y0 + y1 + 1) / 2 : dy > 0 ? y1 + 1 : y0;
         heads.push({ x, z, dx, dy, half: dy ? (x1 - x0 + 1) / 2 : (y1 - y0 + 1) / 2, top: level(Math.floor(x + dx * 0.5), Math.floor(z + dy * 0.5)) });
       }
-      // At the bases' ways out (the user, 07/12: « plutôt sur des sorties de base »): the stairs down from each start's
-      // plateau, the nearest one or two. Where a base has two, the round arch (B) over the one running along x and the
-      // portico (C) over the other, so each player has both, the same way round; where it has one, B and C in turn.
+      // At a few of the bases' ways out (the user, 07/12: « sur des sorties de base », « pas systématique ») : two a map,
+      // one start and its counterpart across the map, so neither side has one more; the round arch (B) at the first, the
+      // portico (C) at the second, each over its base's stair running along x where it has one (the nearest else).
+      const starts = (map.sites ?? []).filter((st) => st.start);
+      const first = Math.floor((starts.length / 2 - 1) / 2);
       const chosen: { head: (typeof heads)[number]; round: boolean }[] = [];
-      for (const [si, site] of (map.sites ?? []).filter((st) => st.start).entries()) {
+      for (const [n, site] of [starts[first], starts[first + starts.length / 2]].entries()) {
+        if (!site) continue;
         const [sx, sz] = [site.hq[0] + 2.5, site.hq[1] + 2.5];
         const lv = level(Math.floor(sx), Math.floor(sz));
         const ways = heads.filter((p) => p.top === lv && Math.hypot(p.x - sx, p.z - sz) < 26).sort((p, q) => Math.hypot(p.x - sx, p.z - sz) - Math.hypot(q.x - sx, q.z - sz));
-        if (!ways.length) continue;
-        const near = ways.filter((p) => Math.hypot(p.x - sx, p.z - sz) < Math.hypot(ways[0].x - sx, ways[0].z - sz) + 1).slice(0, 2);
-        for (const head of near) chosen.push({ head, round: near.length === 2 ? head.dx !== 0 : si % 2 === 0 });
+        const head = ways.find((p) => p.dx !== 0 && Math.hypot(p.x - sx, p.z - sz) < Math.hypot(ways[0].x - sx, ways[0].z - sz) + 1) ?? ways[0];
+        if (head) chosen.push({ head, round: n === 0 });
       }
       /** Piers already standing: two gateways meeting at a corner share one. */
       const stood: [number, number][] = [];
