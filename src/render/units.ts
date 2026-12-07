@@ -2625,7 +2625,7 @@ export class EntityRenderer {
         const pace = stride ? (def.speed * GAME_SPEED * v.clips!.get(CLIP.walk)!.getClip().duration) / stride : (def.speed * GAME_SPEED) / WALK_STRIDE;
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);
-        else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace);
+        else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace * (WALK_PACE[e.type] ?? 1));
       } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx')) {
         // Its club swept round in time with its blows: the sweep comes across as the blow lands. The Sphinx's jaws are
         // wide open as its sand leaves (its clip is open from 0.1).
@@ -2633,6 +2633,13 @@ export class EntityRenderer {
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
         act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
+      } else if (attacking && has(CLIP.attack) && CLIP_IMPACT[e.type] !== undefined) {
+        // Its clip held to the sim's blows, so the bite or the cut lands as the hit does (the user 07/12: « les
+        // étincelles synchrones avec le coup de scie »): at the hit, the clip is at its impact.
+        const act = v.clips!.get(CLIP.attack)!;
+        play(v, CLIP.attack, 0);
+        const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
+        act.time = ((p + CLIP_IMPACT[e.type]) % 1) * act.getClip().duration;
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -4372,6 +4379,11 @@ const STRIKES: Record<string, Strike> = {
   // turned away, then swung round and in onto the foe, the body leaning into it; dust and chips where it lands.
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
+/** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35 };
+/** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
+ * l'animation de marche doit être un peu ralenti »). */
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
