@@ -22,6 +22,9 @@ Then (the user, same day: "des trous dans le pan de cape sur le côté droit ...
     it showed as a dark grey hole, now it reads as the cape's lining ("bouche-le").
 Then (08/12: "adoucir encore la forme inutilement complexe du passage de la cape sur l'épaule gauche"): the cloth over
 his left shoulder is softened (LSH_*) and painted plain blue, so its many small facets no longer show.
+Then (08/12: "c'était l'autre épaule", "retire la petite pointe"): his right shoulder gets the same pass (RSH_*),
+cloth found under the marble there is pushed out of it, marble faces poking through the cloth read the blue, and on
+both shoulders vertices standing out from their neighbours in spikes (SPIKE_K) go back among them.
 Its faces read a plain block of the cape's blue painted in an empty corner of the texture; each new vertex takes the
 skinning (and the other attributes) of the nearest vertex of the cloth left, so it moves with the cape.
 
@@ -225,24 +228,52 @@ d_ = np.linalg.norm(X_ - WPA, axis=1); print('softened vertices', int(mv.sum()),
 # cloth over his left shoulder (LSH_X, LSH_Y) is softened the same way, held where it meets anything else and along
 # its free edge (moving that edge made spikes)
 LX = envf('LSH_X', '0.14'); LY0, LY1 = f2('LSH_Y', '1.28,1.62'); LIT = int(envf('LSH_IT', '300')); LRING = int(envf('LSH_RING', '2'))
-cA2 = X_[TA].mean(1); lreg = clA & (cA2[:, 0] > LX) & (cA2[:, 1] > LY0) & (cA2[:, 1] < LY1)
-inl = np.zeros(NWA, bool); inl[TA[lreg].ravel()] = True; pinl = np.zeros(NWA, bool); pinl[TA[~lreg].ravel()] = True
-El = np.unique(np.sort(np.r_[TA[lreg][:, [0, 1]], TA[lreg][:, [1, 2]], TA[lreg][:, [2, 0]]], 1), axis=0)
-rl = np.where(pinl, 0, 10 ** 6)
-for d in range(1, LRING + 1):
-    nb_ = np.zeros(NWA, bool); nb_[El[rl[El[:, 0]] == d - 1, 1]] = True; nb_[El[rl[El[:, 1]] == d - 1, 0]] = True
-    rl = np.where(nb_ & (rl > d), d, rl)
-Bl = ua[(ca == 1) & inl[ua[:, 0]] & inl[ua[:, 1]]]; bdl = np.bincount(Bl.ravel(), minlength=NWA); onbl = bdl > 0
-wl = np.where(inl & ~pinl, np.clip(rl / LRING, 0, 1), 0.0) * SLAM; wl = np.where(onbl, np.where((bdl == 2) & ~pinl, SLAM * envf('LSH_EDGE', '0'), 0.0), wl)  # its free edge stays put by default
-dgl = np.bincount(El.ravel(), minlength=NWA).astype(float); X0l = X_.copy()
-for _ in range(LIT):
-    s_ = np.zeros_like(X_); np.add.at(s_, El[:, 0], X_[El[:, 1]]); np.add.at(s_, El[:, 1], X_[El[:, 0]])
-    avg = s_ / np.maximum(dgl, 1)[:, None]
-    sb = np.zeros_like(X_); np.add.at(sb, Bl[:, 0], X_[Bl[:, 1]]); np.add.at(sb, Bl[:, 1], X_[Bl[:, 0]])
-    avg[onbl] = sb[onbl] / np.maximum(bdl[onbl], 1)[:, None]
-    X_ += wl[:, None] * (avg - X_)
-dvl = X_ - X0l; ndl = np.linalg.norm(dvl, axis=1); cl_ = onbl & (ndl > ECAP); X_[cl_] = X0l[cl_] + dvl[cl_] * (ECAP / ndl[cl_])[:, None]
-print('left shoulder softened', int((wl > 0).sum()), 'moved max', round(float(np.linalg.norm(X_ - X0l, axis=1).max()), 4))
+# the user (08/12, again): "c'était l'autre épaule que je voulais que tu traites": his right shoulder (x < RSH_X),
+# where the cloth stands up in spikes, gets the same pass
+RX = envf('RSH_X', '-0.02'); RSY0, RSY1 = f2('RSH_Y', '1.28,1.62')
+cA2 = X_[TA].mean(1); shreg = []
+for nm, ew, ecap, sreg in (('left', envf('LSH_EDGE', '0'), ECAP, clA & (cA2[:, 0] > LX) & (cA2[:, 1] > LY0) & (cA2[:, 1] < LY1)),
+                 ('right', envf('RSH_EDGE', '1'), envf('RSH_CAP', '0.04'), clA & (cA2[:, 0] < RX) & (cA2[:, 1] > RSY0) & (cA2[:, 1] < RSY1))):
+    shreg.append(sreg)
+    inl = np.zeros(NWA, bool); inl[TA[sreg].ravel()] = True; pinl = np.zeros(NWA, bool); pinl[TA[~sreg].ravel()] = True
+    El = np.unique(np.sort(np.r_[TA[sreg][:, [0, 1]], TA[sreg][:, [1, 2]], TA[sreg][:, [2, 0]]], 1), axis=0)
+    rl = np.where(pinl, 0, 10 ** 6)
+    for d in range(1, LRING + 1):
+        nb_ = np.zeros(NWA, bool); nb_[El[rl[El[:, 0]] == d - 1, 1]] = True; nb_[El[rl[El[:, 1]] == d - 1, 0]] = True
+        rl = np.where(nb_ & (rl > d), d, rl)
+    Bl = ua[(ca == 1) & inl[ua[:, 0]] & inl[ua[:, 1]]]; bdl = np.bincount(Bl.ravel(), minlength=NWA); onbl = bdl > 0
+    wl = np.where(inl & ~pinl, np.clip(rl / LRING, 0, 1), 0.0) * SLAM; wl = np.where(onbl, np.where((bdl == 2) & ~pinl, SLAM * ew, 0.0), wl)  # left: its free edge stays put; right: its spiky edge is smoothed along itself
+    dgl = np.bincount(El.ravel(), minlength=NWA).astype(float); X0l = X_.copy()
+    # right: Meshy's cloth there runs in and out of the marble of his shoulder, which shows through it in white shards;
+    # between rounds of softening, cloth found under the marble goes RSH_GAP outside it (at most RSH_PUSH a round)
+    rounds = int(envf('RSH_ROUNDS', '4')) if nm == 'right' else 1; pushed_ = 0
+    for it in range(LIT):
+        if nm == 'right' and it % (LIT // rounds) == 0:
+            sk = np.nonzero(~clA)[0]; tsk = BVHTree.FromPolygons([Vector(p) for p in X_], [tuple(map(int, TA[k])) for k in sk])
+            fnc = np.cross(X_[TA[sreg][:, 1]] - X_[TA[sreg][:, 0]], X_[TA[sreg][:, 2]] - X_[TA[sreg][:, 0]]); vn = np.zeros_like(X_)
+            for k in range(3): np.add.at(vn, TA[sreg][:, k], fnc)
+            vn /= np.maximum(np.linalg.norm(vn, axis=1), 1e-12)[:, None]; C_ = np.array([AX[0] - 0.13, 1.36, AX[1]])
+            vn *= np.where(((X_ - C_) * vn).sum(1) < 0, -1, 1)[:, None]
+            GAP, PUSH, R0 = envf('RSH_GAP', '0.006'), envf('RSH_PUSH', '0.03'), 0.08
+            for v in np.nonzero(inl & ~pinl)[0]:
+                h = tsk.ray_cast(Vector((X_[v] + vn[v] * R0).tolist()), Vector((-vn[v]).tolist()), R0 + 0.03)
+                if h[0] is not None and h[3] < R0 + GAP: X_[v] += vn[v] * min(R0 + GAP - h[3], PUSH); pushed_ += 1
+        s_ = np.zeros_like(X_); np.add.at(s_, El[:, 0], X_[El[:, 1]]); np.add.at(s_, El[:, 1], X_[El[:, 0]])
+        avg = s_ / np.maximum(dgl, 1)[:, None]
+        sb = np.zeros_like(X_); np.add.at(sb, Bl[:, 0], X_[Bl[:, 1]]); np.add.at(sb, Bl[:, 1], X_[Bl[:, 0]])
+        avg[onbl] = sb[onbl] / np.maximum(bdl[onbl], 1)[:, None]
+        X_ += wl[:, None] * (avg - X_)
+    dvl = X_ - X0l; ndl = np.linalg.norm(dvl, axis=1); cl_ = onbl & (ndl > ecap); X_[cl_] = X0l[cl_] + dvl[cl_] * (ecap / ndl[cl_])[:, None]
+    # spikes (the user, 08/12: "retire la petite pointe près du cou"): a vertex standing further than SPIKE_K times
+    # its mean edge length from the middle of its neighbours goes to that middle
+    spk = 0
+    for _ in range(3):
+        s_ = np.zeros_like(X_); np.add.at(s_, El[:, 0], X_[El[:, 1]]); np.add.at(s_, El[:, 1], X_[El[:, 0]]); mid = s_ / np.maximum(dgl, 1)[:, None]
+        le = np.linalg.norm(X_[El[:, 0]] - X_[El[:, 1]], axis=1); ml = np.zeros(NWA); np.add.at(ml, El[:, 0], le); np.add.at(ml, El[:, 1], le); ml /= np.maximum(dgl, 1)
+        sp = inl & ~pinl & (np.linalg.norm(mid - X_, axis=1) > envf('SPIKE_K', '0.4') * ml); X_[sp] = mid[sp]; spk += int(sp.sum())
+    print(nm, 'shoulder spikes flattened', spk)
+    print(nm, 'shoulder softened', int((wl > 0).sum()), 'pushed out of the marble', pushed_, 'moved max', round(float(np.linalg.norm(X_ - X0l, axis=1).max()), 4))
+lreg = shreg[0] | shreg[1]
 d_ = np.linalg.norm(X_ - WPA, axis=1)
 PA = X_[wA]; PMOD = PA[:old_n]; NP = PA[old_n:]
 fnA = np.cross(PA[IA[:, 1]] - PA[IA[:, 0]], PA[IA[:, 2]] - PA[IA[:, 0]]); WN = np.zeros((NWA, 3))
@@ -307,8 +338,17 @@ risky = np.unique(np.r_[risky, np.array(und, int)])
 # and the cloth over his left shoulder: Meshy's paint there (and the per-face refill of the band's edges) gives each
 # small facet its own shade, which is most of what made it look complicated; plain blue lets its shape show smooth
 lsf = np.nonzero(keep)[0][np.nonzero(lreg[:int(keep.sum())])[0]] if envf('LSH_PLAIN', '1') else np.zeros(0, int)
-print('left shoulder cloth painted plain', len(lsf))
+print('shoulder cloth painted plain', len(lsf))
 risky = np.unique(np.r_[risky, lsf])
+# round his right shoulder the marble of his shoulder pokes through the cloth in white shards: marble faces there
+# with the cloth within RSH_THR of them, along their normal either way, read the cape's blue
+fpm = np.cross(PMOD[I[:, 1]] - PMOD[I[:, 0]], PMOD[I[:, 2]] - PMOD[I[:, 0]]); fpm /= np.maximum(np.linalg.norm(fpm, axis=1), 1e-12)[:, None]
+cpm = PMOD[I].mean(1); RTH = envf('RSH_THR', '0.06'); thr = []
+for f in np.nonzero(keep & ~cloth & (cpm[:, 0] < RX) & (cpm[:, 1] > RSY0) & (cpm[:, 1] < RSY1))[0]:
+    o = Vector(cpm[f].tolist()); n_ = Vector(fpm[f].tolist())
+    if any(tcl.ray_cast(o + d_ * 1e-4, d_, RTH)[0] is not None for d_ in (n_, -n_)): thr.append(f)
+print('right shoulder marble through the cloth painted blue', len(thr))
+risky = np.unique(np.r_[risky, np.array(thr, int)])
 row_of = -np.ones(len(I), int); row_of[~gone] = np.arange(int((~gone).sum()))
 Ik = I[~gone].copy(); dup_src = I[risky].ravel()
 Ik[row_of[risky]] = (old_n + len(NP) + np.arange(len(dup_src))).reshape(-1, 3)
