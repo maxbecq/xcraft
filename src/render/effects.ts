@@ -1259,6 +1259,16 @@ export class Effects {
         this.vapour(p, 0xb09870, 14, 1.3, 1, 0.7, 0.12, 0.55);
         return true;
       }
+      case 'double': {
+        // Double énergétique: a line from the Druide's hand to the one it copies, and the copy drawn beside it by
+        // lines of light climbing from the ground (the copy's see-through body: render/units.ts).
+        const copy = near((e) => !!e.illusion, 3);
+        const at = copy ? this.at(copy.x, copy.y, 0.08) : p;
+        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.8), 0x7dffb0);
+        this.circle(at, (copy ? copy.radius / FP : 0.4) + 0.25, 0x7dffb0, 0.6);
+        this.rise(at, (copy ? copy.radius / FP : 0.4) + 0.1, 0x7dffb0, 16, copy ? (this.top(copy.id) ?? 1.2) : 1.2);
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
