@@ -15,6 +15,11 @@ import { isLite } from './textures';
  * shows through the thin parts. Then, of that cloud: « Mieux, mais avec des reflets blancs/bleu, plus proche du bâtiment et
  * générant de la lumière »: the ring hugs the tower, white-blue glints catch the light on its filaments, the filaments glow,
  * and the plasma lights the tower (below, `towerSurfaces`). Nothing rises above the tower, nothing on the ground. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
+ * Then: « Là ça ressemble trop à une tornade, il manque le côté liquide et électrique du plasma »: the whirl and its
+ * streaks give way to a heavy liquid, two smooth octaves under a slow warp, turning slowly and barely twisted, in rounded
+ * volutes with holes between them. Its skin is shaded once a ray where the ray truly enters it (normal from the density's
+ * slope): a sheen, a hard white glint, a frosted rim. Thin white-blue arcs crackle on it: level lines of a jagged noise,
+ * lit in patches that jump about nine times a second and fade at once.
  */
 const R_IN = 0.36;
 const R_OUT = 0.64;
@@ -75,28 +80,22 @@ void main() {
     fragmentShader: `uniform float uT; varying vec3 vPos; varying vec3 vCam;
 ${NOISE}
 const float RI = ${R_IN.toFixed(2)}, RO = ${R_OUT.toFixed(2)};
-// the whirl: turned round the axis, faster near the tower, twisted with the height, rising slowly
-vec3 whirl(vec3 p) {
-  float r = length(p.xz);
-  float a = uT * (0.9 - 0.5 * r) + p.y * 2.2;
+// the flow: a heavy liquid, turning slowly round the axis, barely twisted, its body undulating under a slow warp
+vec3 flow(vec3 p) {
+  float a = uT * 0.12 + p.y * 0.5;
   float c = cos(a), s = sin(a);
-  return vec3(c * p.x - s * p.z, p.y - uT * 0.06, s * p.x + c * p.z) * vec3(3.2, 2.4, 3.2) + ${seed.toFixed(2)};
+  vec3 q = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) * vec3(2.6, 1.7, 2.6) + ${seed.toFixed(2)};
+  vec2 w = vec2(dfN(q * 0.55 + vec3(0.0, uT * 0.09, 0.0)), dfN(q * 0.55 + vec3(5.2, -uT * 0.07, 1.3))) - 0.5;
+  return q + vec3(w.x, w.y * 0.7, w.y) * 1.5;
 }
-float density(vec3 p, out float fil) {
-  vec3 q = whirl(p);
-  float n = 0.5 * dfN(q) + 0.3 * dfN(q * 2.1 + 3.7);
-  float r = length(p.xz) + (n - 0.4) * 0.14;
-  float ring = smoothstep(RI, RI + 0.08, r) * (1.0 - smoothstep(RO - 0.12, RO, r));
-  float height = smoothstep(0.0, 0.1, p.y) * (1.0 - smoothstep(0.8, 1.0, p.y + (n - 0.4) * 0.12));
-  n += 0.2 * dfN(q * 4.3 + 7.1);
-  // filaments: thin ridges of a finer noise, stretched along the whirl
-  float ridge = 1.0 - abs(2.0 * dfN(q * vec3(1.6, 5.0, 1.6) + 11.0) - 1.0);
-  fil = pow(ridge, 6.0);
-  return clamp((n - 0.4) * 4.5, 0.0, 1.0) * ring * height;
-}
-float coarse(vec3 p) { // the look towards the light: one octave
-  float r = length(p.xz);
-  return clamp((dfN(whirl(p)) - 0.35) * 2.5, 0.0, 1.0) * smoothstep(RI, RI + 0.08, r) * (1.0 - smoothstep(RO - 0.12, RO, r));
+// two smooth octaves only: rounded volutes, no streaks
+float density(vec3 p) {
+  vec3 q = flow(p);
+  float n = 0.68 * dfN(q) + 0.32 * dfN(q * 1.9 + 3.7);
+  float r = length(p.xz) + (n - 0.5) * 0.16;
+  float ring = smoothstep(RI, RI + 0.07, r) * (1.0 - smoothstep(RO - 0.1, RO, r));
+  float height = smoothstep(0.0, 0.08, p.y) * (1.0 - smoothstep(0.82, 1.0, p.y + (n - 0.5) * 0.12));
+  return smoothstep(0.5, 0.6, n) * ring * height;
 }
 void main() {
   // the ray from the eye, and where it crosses the cylinder (its wall, its top and foot)
@@ -114,31 +113,58 @@ void main() {
   float dt = (t1 - t0) / float(N);
   float t = t0 + dt * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); // jittered start (gradient noise): no banding
   vec3 L = normalize(vec3(0.5, 0.6, 0.35));
-  vec3 col = vec3(0.0);
-  float T = 1.0;
+  vec3 deep = vec3(0.02, 0.06, 0.24), mid = vec3(0.16, 0.38, 0.9);
+  vec3 col = vec3(0.0), ps = vec3(0.0);
+  float T = 1.0, Th = 0.0, prev = 1.0;
+  bool hit = false;
   for (int i = 0; i < N; i++) {
     vec3 p = o + d * t;
-    float fil;
-    float den = density(p, fil);
+    float den = density(p);
     if (den > 0.01) {
-      float shade = exp(-coarse(p + L * 0.12) * 2.2);
-      float side = 0.6 + 0.4 * dot(normalize(p.xz + 1e-4), normalize(L.xz));
-      vec3 c0 = mix(vec3(0.05, 0.13, 0.38), vec3(0.42, 0.66, 1.0), shade * side * shade);
-      c0 = mix(c0, vec3(0.55, 0.82, 1.0) * (0.8 + 0.5 * shade), fil * smoothstep(0.35, 0.8, den) * 0.9);
-      // bright white-blue glints where a filament catches the light on the lit flank
-      float glint = smoothstep(0.25, 0.65, fil * shade * side) * smoothstep(0.3, 0.7, den);
-      c0 = mix(c0, vec3(0.88, 0.95, 1.0) * 1.8, glint);
-      float st = 1.0 - exp(-den * dt * 22.0);
-      col += T * st * c0;
-      // the plasma's own light: its filaments glow, seen through the cloud
-      col += T * vec3(0.45, 0.7, 1.0) * fil * den * dt * 3.0;
+      if (!hit && den > 0.3 && prev < 0.3) {
+        // the liquid's skin, once a ray where it truly enters (not where the far half starts inside it): found between
+        // this step and the last, its normal from the density's slope, a sheen, a hard glint, a frosted rim
+        hit = true;
+        p -= d * dt * (den - 0.3) / max(den - prev, 1e-3);
+        ps = p;
+        const float e = 0.05;
+        vec3 g = vec3(density(p + vec3(e, 0, 0)), density(p + vec3(0, e, 0)), density(p + vec3(0, 0, e))) - den;
+        vec3 nrm = dot(g, g) > 1e-6 ? -normalize(g) : normalize(vec3(p.x, 0.0, p.z));
+        float diff = 0.3 + 0.7 * max(dot(nrm, L), 0.0);
+        vec3 rf = reflect(d, nrm);
+        float spec = pow(max(dot(rf, L), 0.0), 48.0);
+        float fres = pow(1.0 - abs(dot(nrm, d)), 6.0);
+        vec3 skin = mix(deep, mid * 0.65, diff * diff) + vec3(0.55, 0.75, 1.0) * 0.12 * smoothstep(-0.2, 0.7, rf.y)
+          + vec3(0.95, 0.98, 1.0) * spec * 2.2 + vec3(0.75, 0.88, 1.0) * fres * 1.3;
+        float sa = 0.55;
+        col += T * sa * skin;
+        Th = T;
+        T *= 1.0 - sa;
+      }
+      // the liquid's thick body behind its skin: deep blue, a little lighter on its lit flank
+      float side = 0.5 + 0.5 * dot(normalize(p.xz + 1e-4), normalize(L.xz));
+      float st = 1.0 - exp(-den * dt * 18.0);
+      col += T * st * (mix(deep, mid * 0.45, side * den) + vec3(0.1, 0.3, 0.9) * 0.35 * den * den);
       T *= 1.0 - st;
       if (T < 0.03) break;
     }
-    // the halo: a soft cyan glow where the cloud thins out
-    col += T * vec3(0.5, 0.72, 1.0) * smoothstep(0.0, 0.08, den) * (1.0 - smoothstep(0.08, 0.3, den)) * dt * 0.5;
+    prev = den;
+    // a faint frost where the liquid thins out
+    col += T * vec3(0.55, 0.75, 1.0) * smoothstep(0.0, 0.06, den) * (1.0 - smoothstep(0.06, 0.25, den)) * dt * 0.6;
     t += dt;
   }
+  // electric arcs in the liquid: thin level lines of a jagged noise, lit in patches that jump about nine times a second
+  // and fade at once, so they crackle and branch and never stay; read out of the loop (fwidth), on the skin only
+  float tick = floor(uT * 9.0), f = fract(uT * 9.0);
+  vec3 jump = vec3(tick * 1.7, tick * 2.3, tick * 0.9);
+  vec3 ap = ps * vec3(7.0, 5.0, 7.0) + jump;
+  float ln = abs(dfN(ap) + 0.5 * dfN(ap * 2.3 + 1.7) - 0.75);
+  float w = fwidth(ln);
+  float arc = 1.0 - smoothstep(0.0, w * 2.0 + 0.016, ln);
+  float core = 1.0 - smoothstep(0.0, w + 0.003, ln);
+  float zone = smoothstep(0.55, 0.66, dfN(ps * 1.8 + jump * 0.37));
+  float flick = exp(-f * 3.5) * (0.55 + 0.45 * step(0.5, fract(sin(tick * 12.9898 + ${seed.toFixed(2)}) * 43758.5)));
+  if (hit) col += Th * (vec3(0.45, 0.72, 1.0) * arc + vec3(0.95, 0.98, 1.0) * core * 1.5) * zone * flick * 1.4;
   gl_FragColor = vec4(col, 1.0 - T);
 }`,
   });
