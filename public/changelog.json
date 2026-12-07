@@ -1,5 +1,25 @@
 [
   {
+    "version": "0.9.251",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "IA",
+        "lines": [
+          "Humains : le Dirigeable dépose des groupes sur les bases lointaines, trois Chars Pégase partent en raid, la Caserne volante suit la vague puis rentre, le Fortin se place derrière un bâtiment près de la rampe, nouvelle stratégie « Blindés ».",
+          "Z : la Barge dépose les Jet sonique sur les bases lointaines ; l’Espion fait la reconnaissance avant le Méga-espion.",
+          "Dieux : le Drake géant transporte les unités lentes de la vague et les dépose près de la cible."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Le cercle de sélection et la zone de clic du Drake suivent ses ailes."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.250",
     "date": "2026-12-07",
     "sections": [
