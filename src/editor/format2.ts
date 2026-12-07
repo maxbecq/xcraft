@@ -65,6 +65,9 @@ export interface Player2 {
   forbid: string[];
   /** The team the map puts this player in (0 to 7); none: picked in the game's menu. */
   team?: number;
+  /** Where its first units stand (format 3 base `workers`), from its start, as in player 1's part (turned with the
+   * seat); none: the game's default, east of the headquarters. */
+  workers?: [number, number];
 }
 
 export const RACES = Object.keys(FACTIONS) as Faction[];
@@ -231,7 +234,11 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     bases: sites.filter((s) => !seats.includes(s.hq)).map((s) => s.hq),
     players: seats.map((start, i) => {
       const s = def.seats?.[i];
-      return { race: s?.race ?? '', start, minerals: s?.minerals ?? START.minerals, energy: s?.energy ?? START.energy, forbid: [...(s?.forbid ?? [])], ...(s?.team === undefined ? {} : { team: s.team }) };
+      // Its start base's workers, from that base's headquarters as the game places it (hqSlot): the editor's start.
+      const b = def.bases.filter((b) => b.start)[placeOf(def, players, i).k];
+      const slot = b?.workers && hqSlot(def, b.hq);
+      const workers = slot ? { workers: [b.workers![0] - slot[0], b.workers![1] - slot[1]] as [number, number] } : {};
+      return { race: s?.race ?? '', start, minerals: s?.minerals ?? START.minerals, energy: s?.energy ?? START.energy, forbid: [...(s?.forbid ?? [])], ...(s?.team === undefined ? {} : { team: s.team }), ...workers };
     }),
     decor: [], units: (def.units ?? []).filter((u) => u.owner < players).map((u) => ({ ...u, at: [...u.at] as [number, number] })),
     // What the editor wrote and the game took: its counts (when not all its symmetry allows), its triggers.
@@ -278,7 +285,7 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     throw new Error(`« tiles » : ${size} lignes de ${size} caractères parmi 0, 1, 2, x.`);
   }
   const ramps = list<Ramp2>(f.ramps, (r) => pt(r?.at) && DIRS.includes(r.up) && Number.isInteger(r.width) && r.width >= 1 && r.width <= 12 && [0, 1].includes(r.level), 'ramps');
-  const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && p.forbid.every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)), 'players');
+  const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && p.forbid.every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)) && (p.workers === undefined || (Array.isArray(p.workers) && p.workers.length === 2 && p.workers.every((v) => Number.isInteger(v) && Math.abs(v) < size))), 'players');
   if (players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`De 1 à ${MAX_PLAYERS} joueurs.`);
   return {
     format: 2,
@@ -400,7 +407,11 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   }
   const spots = [...own, ...free];
   if (spots.length > MAX_BASES) throw new Error(`Trop de bases pour le jeu : ${spots.length} (${MAX_BASES} au plus).`);
-  const bases = spots.map((hq, i) => ({ ...(i < own.length ? { start: true } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));
+  const workersOf = (k: number) => {
+    const p = f.players[k * parts];
+    return p.workers ? { workers: [p.start[0] + p.workers[0], p.start[1] + p.workers[1]] as [number, number] } : {};
+  };
+  const bases = spots.map((hq, i) => ({ ...(i < own.length ? { start: true, ...workersOf(i) } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));
   // Each kept mineral and well to the nearest base with room (the game reads them all alike: the grouping only bounds a base's share).
   const centre = (hq: [number, number]) => [hq[0] + 2, hq[1] + 2];
   const give = (p: [number, number], list: 'minerals' | 'wells', max: number, what: string) => {

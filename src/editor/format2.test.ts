@@ -3,6 +3,8 @@ import { rotateFootprint, rotateTile } from '../map';
 import { checkMap, MAP_MAX_CHARS, parseMap as parseMap1, parseMap as parseMapText } from '../mapcheck';
 import { addMap, buildMap, CORNERS, type MapFile, MAPS, placeOf, removeMap, turnsOf } from '../maps';
 import { createMatch } from '../sim/setup';
+import type { Faction } from '../data';
+import { unplayable } from '../mapplay';
 import { blankMap, DECOR, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
 import { TEST_THUMB } from '../testthumb';
 import { TEAM_COLORS } from '../access';
@@ -195,9 +197,29 @@ describe('export pour le jeu (format 3)', () => {
       expect([...b.level]).toEqual([...a.level]);
       expect(b.ramp).toEqual(a.ramp);
       expect([...(b.chasm ?? new Uint8Array(a.level.length))]).toEqual([...(a.chasm ?? new Uint8Array(a.level.length))]);
-    }, 60_000);
+      // ...and the same match at every count: headquarters, first units (the bases' `workers`: QA, 2026-12-07, lost by
+      // the export, the Grand Sanctuaire refused at 5), minerals and wells where they were; the same verdict.
+      const things = (m: MapFile, n: number, f: Faction) =>
+        [...createMatch(Array(n).fill(f), undefined, m, def.biome).entities.values()].map((e) => `${e.type} ${e.owner} ${e.x} ${e.y}`).sort();
+      // (Not a count an « auto » map plays on two halves: the editor has no such symmetry, its export takes four parts.)
+      for (let n = 2; n <= players; n++) {
+        if (turnsOf(def, n).length !== turnsOf(out as MapFile, n).length) continue;
+        for (const r of ['humains', 'dieux'] as Faction[]) expect(things(out as MapFile, n, r), `${n} ${r}`).toEqual(things(def, n, r));
+      }
+      expect(unplayable(out as MapFile)).toBe(unplayable(def));
+    }, 120_000);
   }
   it('les douze cartes du jeu passent toutes', () => expect(Object.keys(MAPS)).toHaveLength(12));
+  it('garde la sortie des premières unités (« workers ») : à l\'enregistrement, et dans l\'aperçu où le jeu les met', () => {
+    const def = MAPS['quatre-contre-quatre'];
+    const f = fromGameFile(def);
+    expect(f.players.some((p) => p.workers)).toBe(true);
+    expect(parseMap(JSON.parse(JSON.stringify(f))).players.map((p) => p.workers)).toEqual(f.players.map((p) => p.workers));
+    expect(() => parseMap({ ...JSON.parse(JSON.stringify(f)), players: [{ ...f.players[0], workers: [1.5, 0] }] })).toThrow(/players/);
+    const at = (es: Iterable<{ def: { kind: string }; owner: number; x: number; y: number; type: string }>) => [...es].filter((e) => e.def.kind === 'unit' && e.owner >= 0).map((e) => `${e.type} ${e.owner} ${e.x} ${e.y}`).sort();
+    const game = createMatch(Array(8).fill('humains'), undefined, def, def.biome);
+    expect(at(previewWorld(f, toGameMap(f)).world.entities.values())).toEqual(at(game.entities.values()));
+  });
   it('exporte un relief de 600 formes, pas de 601 (la borne du jeu, mapcheck)', () => {
     // n raised tiles alone, each a rectangle of its own, in player 1's half, and their turned twins.
     const relief = (n: number) => {
