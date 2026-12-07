@@ -2,10 +2,12 @@
 raptor could not raise his lance without dragging his own knee and thigh along).
 In: the raptor out of saurian.py (raptor), its old rider still on it, and the rider alone, rigged by Meshy (A-pose).
 The old rider is cut away, the saddle kept; the new one sits in his place, his hips on the raptor's spine, legs fixed
-astride it; his right hand follows the lance's bone through IK, so the clips saurian.py gave the lance (upright, the
-overhead blow) carry his arm; the left holds the reins. One mesh, one material (both textures side by side): the game
-tints a rigged character's single skin per team (render/models.ts makeModel).
-Usage: Blender -b --factory-startup -P tools/meshy/belluaire.py -- raptor.glb rider.glb out.glb [preview.png]
+astride it; at rest his right hand holds the lance through IK, his left the reins. His blow is a Meshy clip on the same
+skeleton (the user 07/12: v5's arm « droit comme un bâton »), its upper body only (spine, right arm), the moment the
+weapon lands put at mid-clip (the game lands the blow there); the lance follows his fist. One mesh, one material (both
+textures side by side): the game tints a rigged character's single skin per team (render/models.ts makeModel).
+Usage: Blender -b --factory-startup -P tools/meshy/belluaire.py -- raptor.glb rider.glb clips.glb:Clip out.glb [preview.png]
+  (clips.glb: meshy_animate on the rider's rig, e.g. 237 Charged_Axe_Chop, 128 Heavy_Hammer_Swing)
 """
 import math
 import sys
@@ -13,17 +15,23 @@ import sys
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 RIDER_SCALE = 0.97  # of the old rider's seated height
 LEG_OUT = 0.55  # thighs spread round the flanks
 POLE = -90  # IK pole angle, degrees
 HIP_UP = 0.03  # his hip joints over the saddle
-REST_REACH = 0.8  # his fist on the shaft at rest, of his arm's length from the shoulder
+REST_REACH = 0.7  # his fist on the shaft at rest, of his arm's length from the shoulder
 MAX_REACH = 0.95  # and never further: a straight arm locks
 HELPERS = ("grip", "pole_r", "reins_l", "pole_l")  # IK targets, gone once baked
+# Meshy clips: (from, the weapon lands, to), in the clip's frames: its raise, its blow, a little after
+STRIKES = {"Charged_Axe_Chop": (72, 107, 112), "Heavy_Hammer_Swing": (9, 36, 42)}
+STRIKE_BONES = {"Spine": 0.5, "Spine01": 0.5, "Spine02": 0.5, "RightShoulder": 1, "RightArm": 1, "RightForeArm": 1,
+                "RightHand": 1}  # how much of the clip each takes: half the spine, his hips stay seated
+PALM = 0.25  # his palm past his wrist, of his arm's length
+ATTACK_FRAMES = 48  # the attack clip, sampled finer than saurian.py's 16 for the clip's quick blow
 
-src, rider_src, dst, *rest = sys.argv[sys.argv.index("--") + 1:]
+src, rider_src, strike, dst, *rest = sys.argv[sys.argv.index("--") + 1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 bpy.ops.import_scene.gltf(filepath=src)
@@ -62,7 +70,10 @@ for v in mesh.data.vertices:
     seen |= piece
     if all(lw(mesh.data.vertices[i]) >= 0.999 for i in piece):
         lance |= piece
-        if max(vs[i].z for i in piece) < fist.z:  # bits of his old right leg saurian.py took for the lance's
+        zs = [vs[i].z for i in piece]
+        if max(zs) < fist.z:  # bits of his old right leg saurian.py took for the lance's
+            debris |= piece
+        elif max(zs) - min(zs) < 0.1 and min(zs) < fist.z + 0.12:  # his old fist round the shaft
             debris |= piece
 SADDLE = 0.47  # what lies above this (of the box's height) over the back is the rider; below, the saddle
 old = []
@@ -159,7 +170,8 @@ g.head, g.tail, g.parent = L.head.copy(), L.head + (L.tail - L.head) * 0.3, L
 p = eb.new("pole_r")  # his right elbow out and back
 p.head = sh + Vector((-0.6, 0.5, -0.4)) * reach
 p.tail, p.parent = p.head + Vector((0, 0, 0.02)), eb["spine"]
-r = eb.new("reins_l")  # his left fist where the old rider held the reins
+r = eb.new("reins_l")  # his left fist on the reins, in front of his belly, elbow bent: seen from above
+reins = eb["rider_LeftArm"].head + Vector((-0.15, -0.6, -0.55)) * reach
 r.head, r.tail, r.parent = reins, reins + Vector((0, -0.02, 0)), eb["spine"]
 p = eb.new("pole_l")  # his left elbow out and back
 p.head = eb["rider_LeftArm"].head + Vector((0.6, 0.5, -0.4)) * reach
@@ -228,6 +240,97 @@ for n in HELPERS:
     arm.data.edit_bones.remove(arm.data.edit_bones[n])
 bpy.ops.object.mode_set(mode="OBJECT")
 
+
+# --- his blow: the Meshy clip's upper body on the attack, the lance in his fist
+def curves(a):
+    return [fc for ly in a.layers for st in ly.strips for cb in st.channelbags for fc in cb.fcurves]
+
+
+def use(a):
+    arm.animation_data.action = a
+    if a.slots:
+        arm.animation_data.action_slot = a.slots[0]
+
+
+clips_src, clip_name = strike.rsplit(":", 1)
+w0, land, w1 = STRIKES[clip_name]
+before = set(bpy.data.objects)
+had = set(bpy.data.actions)
+bpy.ops.import_scene.gltf(filepath=clips_src)
+extra = [o for o in bpy.data.objects if o not in before]
+sarm = next(o for o in extra if o.type == "ARMATURE")
+sact = bpy.data.actions[clip_name]
+sarm.animation_data.action = sact
+if sact.slots:
+    sarm.animation_data.action_slot = sact.slots[0]
+for n in STRIKE_BONES:  # the same skeleton: its bones rest as his do
+    a, b = sarm.data.bones[n].matrix_local.to_quaternion(), arm.data.bones["rider_" + n].matrix_local.to_quaternion()
+    assert a.rotation_difference(b).angle < 0.01, n
+
+
+def smooth(k):
+    return k * k * (3 - 2 * k)
+
+
+# each attack frame: where in the clip, and how much of it (eased in from his hold, and back)
+plan = []
+for f in range(ATTACK_FRAMES + 1):
+    p = f / ATTACK_FRAMES
+    if p < 0.12:
+        plan.append((w0, smooth(p / 0.12)))
+    elif p < 0.5:
+        plan.append((w0 + (land - w0) * (p - 0.12) / 0.38, 1))
+    elif p < 0.75:
+        plan.append((land + (w1 - land) * (p - 0.5) / 0.25, 1))
+    else:
+        plan.append((w1, 1 - smooth((p - 0.75) / 0.25)))
+taken = []
+for t, _ in plan:
+    scene.frame_set(int(t), subframe=t - int(t))
+    taken.append({n: sarm.pose.bones[n].rotation_quaternion.copy() for n in STRIKE_BONES})
+for o in extra:
+    bpy.data.objects.remove(o)
+for a in list(bpy.data.actions):
+    if a not in had:
+        bpy.data.actions.remove(a)
+
+att = next(a for a in acts if a.name.startswith("attack"))
+idl = next(a for a in acts if a.name.startswith("idle"))
+use(idl)
+scene.frame_set(0)
+hold = P["rider_RightHand"].matrix.inverted() @ P["lance"].matrix  # the lance in his fist, as he holds it at rest
+use(att)
+span = att.frame_range[1] - att.frame_range[0]
+for fc in curves(att):  # saurian.py's raptor moves stretched over the finer clip
+    for k in fc.keyframe_points:
+        for pt in (k.co, k.handle_left, k.handle_right):
+            pt.x *= ATTACK_FRAMES / span
+scene.frame_set(0)
+rest_q = {n: P["rider_" + n].rotation_quaternion.copy() for n in STRIKE_BONES}
+for f, ((_, k), q) in enumerate(zip(plan, taken)):
+    for n, w in STRIKE_BONES.items():
+        b = P["rider_" + n]
+        b.rotation_quaternion = rest_q[n].slerp(q[n], k * w)
+        b.keyframe_insert("rotation_quaternion", frame=f)
+# Held rigidly as at rest, the clip's fist (an axe's, a hammer's) would swing the point back over his shoulder: the
+# lance stays in his fist but turns, as he strikes, forward, then down at the foe before the raptor's snout.
+foe = arm.data.bones["snout"].head_local + Vector((0, -0.25, -0.1))
+up = Vector((0, 0, 1))
+rest_rot = arm.data.bones["lance"].matrix_local.to_quaternion()
+for f, (_, k) in enumerate(plan):
+    scene.frame_set(f)
+    # in his palm, not at his wrist (where the IK holds it at rest), once the blow is under way
+    palm = (P["rider_RightHand"].matrix @ Matrix.Translation((0, PALM * reach, 0))).translation
+    fist = (P["rider_RightHand"].matrix @ hold).translation.lerp(palm, k)
+    # raised, its point forward and a little up over the raptor's head; brought down onto the foe for the blow
+    b = smooth(min(1, max(0, (f / ATTACK_FRAMES - 0.32) / 0.16)))
+    aim = Vector((0, -1, 0.3)).normalized().lerp((foe - fist).normalized(), b).normalized()
+    turn = Quaternion().slerp(up.rotation_difference(aim), k)
+    P["lance"].matrix = Matrix.Translation(fist) @ (turn @ rest_rot).to_matrix().to_4x4()
+    P["lance"].keyframe_insert("location", frame=f)
+    P["lance"].keyframe_insert("rotation_quaternion", frame=f)
+print("strike", clip_name, "frames", w0, land, w1)
+
 # --- one material: the raptor's texture left, the rider's right
 def base_image(o):
     for n in o.active_material.node_tree.nodes:
@@ -286,9 +389,7 @@ if rest:  # stills: side, front, three-quarter, at rest and through the blow
     s.collection.objects.link(cam)
     s.camera = cam
     c = (lo0 + hi0) / 2
-    att = next(a for a in acts if a.name.startswith("attack"))
-    idl = next(a for a in acts if a.name.startswith("idle"))
-    for act, frames in ((idl, (1,)), (att, (1, 6, 8, 10, 12, 16))):
+    for act, frames in ((idl, (1,)), (att, tuple(round(ATTACK_FRAMES * k / 8) for k in range(1, 8)))):
         arm.animation_data.action = act
         if act.slots:
             arm.animation_data.action_slot = act.slots[0]
