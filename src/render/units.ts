@@ -3067,10 +3067,14 @@ export class EntityRenderer {
   private dwarfBlow(v: View, e: Entity, world: World, dt: number): void {
     const r = v.rig;
     if (!r) return;
-    const since = ((v.model.userData.blow as number | undefined) ?? 1e9) + dt * 1000;
-    v.model.userData.blow = since;
+    v.model.userData.blow = ((v.model.userData.blow as number | undefined) ?? 1e9) + dt * 1000;
     for (const s of world.shots) if (s.id === e.id && s.kind === 'melee') v.model.userData.blow = 0;
-    const k = (v.model.userData.blow as number) / DWARF_BLOW_MS;
+    // The hammer meets the foe (k DWARF_IMPACT) as the hit lands and its sparks fly (the user 07/12: « étincelles à
+    // synchroniser avec le coup de marteau »): raised over the last of the cooldown, the rest after the hit.
+    const a = (e.def as UnitDef).attack;
+    const o = e.order?.kind;
+    const left = a && e.cooldown > 0 && (o === 'attack' || o === 'attackMove') ? (e.cooldown / TICK_RATE) * 1000 : Infinity;
+    const k = left < DWARF_IMPACT * DWARF_BLOW_MS ? DWARF_IMPACT - left / DWARF_BLOW_MS : DWARF_IMPACT + (v.model.userData.blow as number) / DWARF_BLOW_MS;
     const arm = r.arms[1]; // the hammer's (render/godrig.ts RIGS.nain)
     if (k > 1) {
       if (arm) arm.rotation.z *= 0.85;
@@ -4194,6 +4198,8 @@ const THOR_YAW = new Quaternion();
 const Y_AXIS = new Vector3(0, 1, 0);
 /** The Nain's blow, wind-up to rest: within its second between hits. */
 const DWARF_BLOW_MS = 900;
+/** Where in the Nain's blow (0..1) the hammer lands: the end of its fall. */
+const DWARF_IMPACT = 0.53;
 /** A floater held higher off the ground (tiles; the Fantôme, the user, 03/12). Render only. */
 const LIFT: Record<string, number> = { fantome: 0.25 };
 /**
