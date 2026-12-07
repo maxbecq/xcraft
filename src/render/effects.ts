@@ -56,9 +56,11 @@ export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | '
 export const BEACON_FLYING = new Set<string>();
 /**
  * The Alchimiste throws a spell's vial with a real gesture (the user 07/12: « l'alchimiste doit faire le geste de la
- * jeter »): its attack clip, an overhead throw, played at `rate`, the vial leaving its hand `release` s in (units.ts).
+ * jeter »): its attack clip, an overhead throw, played at `rate`, the vial leaving its hand `release` s in (units.ts): when the
+ * arm reaches the top of its swing, clip time 0.78 s (the user 07/12: « le jet de la fiole n'est pas bien synchronisé
+ * avec le geste de la main »; it left at 1.2 s, the arm already coming down).
  */
-export const VIAL_THROW = { rate: 1.5, release: 0.8, spells: ['regenerant', 'reanimation'] };
+export const VIAL_THROW = { rate: 1.5, release: 0.78 / 1.5, spells: ['regenerant', 'reanimation'] };
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
 /** A bolt from the sky, its colours: Zeus's blue-white; Odin's gold, and now and then red (the user's clips, 06/12). */
@@ -1765,10 +1767,20 @@ export class Effects {
           this.rocks.setMatrixAt(rocks++, this.rockM);
         }
       }
-      // Régénérant: green streaks running up its body.
-      if (e.ferveur > 0 && !this.awaiting.has(e.id) && chance(10)) {
-        const a = Math.random() * 6.28;
-        this.streaks.spawn(0x5aff8a, onBody(a, 0.05, 0.02), onBody(a + 0.3, 0.9, 0.02), 0.25, 0.2, 0.35, 0.06, 1);
+      // Régénérant: three green lights spiralling up round it, each leaving a fine fading trail (the user 07/12: « des
+      // lumières tournoyant autour de lui », the game's code: lights turning in a spiral = healing). Each frame lays the
+      // bit of helix it went along since the last as a short beam, so the trail is drawn, not dotted with glows.
+      if (e.ferveur > 0 && !this.awaiting.has(e.id) && dt > 0) {
+        const at = (k: number, s: number) => {
+          const h = (s * 0.55 + k / 3 + seed) % 1;
+          return { h, p: onBody(seed + (k * 6.28) / 3 + s * 5, 0.04 + h * 0.96, 0.1 - h * 0.05) };
+        };
+        for (let k = 0; k < 3; k++) {
+          const a = at(k, t - dt);
+          const b = at(k, t);
+          if (b.h < a.h) continue; // (back at its feet)
+          this.streaks.spawn(0x5aff8a, a.p, b.p, 0, 0.4, 0, 0.035, Math.sin(Math.PI * b.h));
+        }
       }
       // Gaz euphorisants: pink bubbles rising off its head.
       if (e.pace > 0 && e.paceMove > 100 && chance(7)) {
