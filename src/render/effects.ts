@@ -16,7 +16,7 @@ import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
-import { BALISE, Fronts, Lcd, Pulses, Radars, Stasis } from './zfx';
+import { BALISE, Badges, Fronts, Lcd, Pulses, Radars, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -96,6 +96,9 @@ export const UNDERGROUND = new Map<number, number>();
 export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
+/** When a kit from the Centre K lands on its socle (performance.now() seconds), by "id:kit": what it shows waits for it
+ * (the user 07/12: « puis l'icône apparaît »). */
+export const KIT_LANDS = new Map<string, number>();
 /**
  * Gods leaving a place and taking shape in another (Gaïa's Téléportation), by id: seconds since each came, below zero
  * while it is still drawn leaving where it was (render/units.ts draws the hologram: turning green and going from its
@@ -505,7 +508,7 @@ export class Effects {
   /** A model's middle as drawn (render/units.ts centre). */
   centre: (id: number) => Vector3 | undefined = () => undefined;
   /** When each socle's Kit Détection pod lands (performance seconds): its radar starts only then (the user 07/12). */
-  private readonly kitLands = new Map<number, number>();
+  private readonly badges: Badges;
   /** A point on a unit's model (world), its hand say: render/units.ts handAt. */
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a bone of a unit's rigged model is now (world): its right hand as it throws, say (render/units.ts boneAt). */
@@ -556,6 +559,7 @@ export class Effects {
     this.fronts = new Fronts(scene);
     this.lcd = new Lcd(scene);
     this.radars = new Radars(scene);
+    this.badges = new Badges(scene);
     this.owls = new Owls(scene);
     this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
@@ -1415,15 +1419,16 @@ export class Effects {
         return true;
       }
       case 'kitdetection':
-      case 'kitinvisibilite': {
+      case 'kitinvisibilite':
+      case 'kitreparateur': {
         // A kit from the Centre K: a pod comes down out of the sky onto the socle and is welded on in a shower of
         // sparks, a few offcuts of plate falling; each kit its colour.
-        const color = { kitdetection: 0xffe06a, kitinvisibilite: 0xb8ffc8 }[c.kind]!;
+        const color = { kitdetection: 0xffe06a, kitinvisibilite: 0xb8ffc8, kitreparateur: 0x9affd0 }[c.kind]!;
         const s = near((e) => e.def.kind === 'unit' && e.support !== 0, 2);
         const to = head(s);
         const from = to.clone().add(new Vector3(-2.5, 11, -1));
         const T = 0.55;
-        if (s && c.kind === 'kitdetection') this.kitLands.set(s.id, performance.now() / 1000 + T);
+        if (s) KIT_LANDS.set(`${s.id}:${c.kind}`, performance.now() / 1000 + T);
         this.chips.spawn(from, to.clone().sub(from).divideScalar(T), T / 0.78, 0.2, 0x56635a, 0, 0.8, to.y - 0.5);
         this.streaks.spawn(color, from, to, T, 0.15, 1.6, 0.06, 0.8);
         this.later.push({
@@ -1901,11 +1906,15 @@ export class Effects {
       // (Kit d'invisibilité: no sparkles, the user 07/12; its LCD skeleton as it takes hold: render/units.ts lcdSkeleton.)
       // Kit Détection: its radar scope over it, turning (render/zfx.ts Radars).
       // (« l'animation ne doit commencer que lorsque le kit est tombé »)
-      if (e.support & KIT.detection && (this.kitLands.get(e.id) ?? 0) <= performance.now() / 1000) this.radars.put(e.id, foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.55), 0.5);
+      const landed = (kit: string) => (KIT_LANDS.get(`${e.id}:${kit}`) ?? 0) <= performance.now() / 1000;
+      if (e.support & KIT.detection && landed('kitdetection')) this.radars.put(e.id, foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.55), 0.5);
       // Kit auto-réparateur: welding sparks now and then.
-      if (e.support & KIT.reparateur && chance(8)) for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9affd0, onBody(seed + t, 0.6), rnd(1.5).setY(1), 0.3, 0.09, 0.02, 1, 9, true);
+      // Kit auto-réparateur: an LCD repair bar over the socle while it mends, once its kit has landed (render/zfx.ts
+      // Badges; the user 07/12: « OK pour l'icône … puis l'icône apparaît »).
+      if (e.support & KIT.reparateur && e.hp < e.maxHp && landed('kitreparateur')) this.badges.put(`${e.id}:repair`, 'repair', foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.7), e.hp / e.maxHp);
     }
     this.radars.step(dt);
+    this.badges.step(dt);
     // Balise de révélation (a Z player's scans): a radar sweep turning over the zone, thin and soft (the user, 04/12:
     // it dazzled), a short trail behind it.
     for (const sc of world.scans) {
