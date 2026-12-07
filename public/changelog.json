@@ -1,5 +1,18 @@
 [
   {
+    "version": "0.9.249",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Corrections",
+        "lines": [
+          "Mobile : en fin de partie, un toucher qui glisse sur le bouton voisin ne fait plus rien (« Terminer la partie » téléchargeait le replay, « Revenir au menu » relançait la partie).",
+          "Le plein écran ne revient plus sur un toucher de l'écran de fin ou du menu pause."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.248",
     "date": "2026-12-07",
     "sections": [
