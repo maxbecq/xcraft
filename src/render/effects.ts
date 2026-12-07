@@ -1130,39 +1130,47 @@ export class Effects {
         }
         can.scale.setScalar(1.5);
         const wick = new Vector3();
+        // (the user 07/12: the flames on the machine only once the canister is there, not from the order on)
+        if (t) this.awaiting.add(t.id);
         this.throwSolid(can, handOf(this.casterOf(world, 'phalangiste', c.x, c.y), 0.9), to, new Vector3(7, 0, 4), [], () => {
-          // the ball of fire: tongues thrown out and up, the hottest in its heart
-          for (let i = 0; i < 42 * this.density; i++) {
+          if (t) this.awaiting.delete(t.id);
+          // (then « il faut un vrai nuage de feu, pas juste orange. S'inspirer des VFX »: the flat orange vapour is gone)
+          const ground = heightAt(this.map, to.x, to.z);
+          const lick = (at: Vector3, v: Vector3, life: number, s0: number, s1: number, heart: number) => {
+            const k = Math.random();
+            // a white-yellow heart (additive) under an orange body, red at the tips (normal: additive washes out on sand)
+            if (k < heart) this.spawn(this.tex.tongue, F.core, at, v, life * 0.8, s0 * 0.85, s1 * 0.7, 1, -1.2, true);
+            else this.spawn(this.tex.tongue, k < 0.9 ? F.body[k < 0.6 ? 1 : 0] : F.tips, at, v, life, s0, s1, 0.95, -1.2, false);
+          };
+          // the fireball: tongues of fire thrown out and up from the burst, swelling and licking upward as they rise
+          for (let i = 0; i < 80 * this.density; i++) {
             const a = Math.random() * 6.2832;
             const out = Math.random();
-            const v = new Vector3(Math.cos(a) * out * 2.2, 1 + Math.random() * 2.2, Math.sin(a) * out * 2.2);
-            this.spawn(this.tex.tongue, out < 0.3 ? F.core : Math.random() < 0.5 ? F.body[0] : F.body[1], to.clone().add(rnd(0.15)), v, 0.45 + Math.random() * 0.35, 0.5 + Math.random() * 0.4, 1.1 + Math.random() * 0.6, 0.95, -1.4, false);
+            const when = Math.random() * 0.7;
+            // the first ones burst out wide, those after roll up over them, the fire climbing as it burns
+            this.later.push({ t: when, fn: () => lick(to.clone().add(rnd(0.3)).setY(to.y - 0.2 + when * 0.6), new Vector3(Math.cos(a) * out * (1.8 - when * 1.5), 1.2 + Math.random() * 1.6, Math.sin(a) * out * (1.8 - when * 1.5)), 0.7 + Math.random() * 0.5, 0.7 + Math.random() * 0.4, 1.8 + Math.random() * 0.9, 0.35) });
           }
-          // burning jelly flung about: it lands and burns on where it lies a moment
-          const ground = heightAt(this.map, to.x, to.z);
-          for (let i = 0; i < 9; i++) {
-            const a = Math.random() * 6.2832;
-            const d = 0.4 + Math.random() * 1.2;
-            const lie = new Vector3(to.x + Math.cos(a) * d, ground + 0.05, to.z + Math.sin(a) * d);
-            const T = 0.35 + Math.random() * 0.2;
-            const vel = lie.clone().sub(to).divideScalar(T);
-            vel.y += 0.5 * 14 * T;
-            this.chips.spawn(to.clone(), vel, T / 0.78, 0.09 + Math.random() * 0.05, i % 2 ? 0xff8c1a : 0xe0661a, 14, 0.5, ground);
-            for (let k = 0; k < 14; k++) this.later.push({ t: T + k * 0.12, fn: () => this.spawn(this.tex.tongue, k % 3 ? F.body[k % 2] : F.tips, lie.clone().add(rnd(0.08)), new Vector3(0, 0.9 + Math.random() * 0.5, 0), 0.4, 0.22 * (1 - k / 16), 0.08, 0.95, -0.6, false) });
-            this.later.push({ t: T, fn: () => this.decal(lie.clone().setY(ground + 0.03), 0.35 + Math.random() * 0.2, 0x1a1410, 8) });
+          // the jelly spreads over the ground and burns there: a ring of fire running out from under the machine, each
+          // spot a little blaze of wavering tongues that dies down after a while
+          for (let i = 0; i < 14; i++) {
+            const a = (i / 14) * 6.2832 + Math.random() * 0.4;
+            const d = 0.35 + Math.random() * 1.3;
+            const spot = new Vector3(to.x + Math.cos(a) * d, ground + 0.05, to.z + Math.sin(a) * d);
+            const start = d * 0.3;
+            this.later.push({ t: start, fn: () => this.decal(spot.clone().setY(ground + 0.03), 0.35 + Math.random() * 0.25, 0x1a1410, 8) });
+            for (let k = 0; k < 22; k++) {
+              const fade = 1 - k / 24;
+              this.later.push({ t: start + k * 0.11, fn: () => lick(spot.clone().add(rnd(0.12).setY(0)), new Vector3((Math.random() - 0.5) * 0.3, 0.9 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3), 0.55, 0.5 * fade, 0.2, 0.3) });
+            }
           }
           // embers: short hot streaks flying up and cooling
-          for (let i = 0; i < 16; i++) {
-            const end = to.clone().add(new Vector3((Math.random() - 0.5) * 3, 1 + Math.random() * 2.2, (Math.random() - 0.5) * 3));
-            this.streaks.spawn(i % 2 ? F.embers[0] : F.embers[1], to.clone(), end, 0.35 + Math.random() * 0.3, 0.15, 0.25, 0.035, 1);
+          for (let i = 0; i < 22; i++) {
+            const end = to.clone().add(new Vector3((Math.random() - 0.5) * 3, 1.2 + Math.random() * 2.4, (Math.random() - 0.5) * 3));
+            this.later.push({ t: Math.random() * 1.2, fn: () => this.streaks.spawn(i % 2 ? F.embers[0] : F.embers[1], to.clone().add(rnd(0.4)), end, 0.45 + Math.random() * 0.4, 0.15, 0.22, 0.03, 1) });
           }
-          // thick black smoke rolling up after it
-          for (let i = 0; i < 16; i++) this.later.push({ t: 0.1 + i * 0.09, fn: () => this.spawn(this.tex.smoke, i % 2 ? F.smoke[0] : F.smoke[1], to.clone().add(rnd(0.35)).setY(to.y + 0.3), new Vector3((Math.random() - 0.5) * 0.4, 1.3 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4), 2, 0.5, 1.8, 0.75, -0.05, false) });
+          // thick black smoke rolling up over the fire in a column, widening as it goes
+          for (let i = 0; i < 26; i++) this.later.push({ t: 0.15 + i * 0.1, fn: () => this.spawn(this.tex.smoke, i % 2 ? F.smoke[0] : F.smoke[1], to.clone().add(rnd(0.4)).setY(to.y + 0.6), new Vector3((Math.random() - 0.5) * 0.4, 1.4 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4), 2.4, 0.6, 2.2, 0.8, -0.05, false) });
           this.decal(to.clone().setY(ground + 0.03), 1.3, 0x14100c, 12);
-          // its chemical cloud (the user 07/12: « ajouter un effet de nuage chimique orange »): a thick orange vapour,
-          // heavy, rolling out low over the ground from the burst into the black smoke, slow to clear
-          const low = new Vector3(to.x, ground, to.z);
-          for (let k = 0; k < 6; k++) this.later.push({ t: 0.05 + k * 0.22, fn: () => this.vapour(low, k % 2 ? 0xd8681a : 0xb04e14, 9, 2.6 + k * 0.3, 4 + k * 0.3, 1.3, 0.04, 0.55) });
         }, (at, dt) => {
           // its wick, burning at its tail, and a thin trail of smoke behind it
           wick.set(0, 0.13 * 1.5, 0).applyQuaternion(can.quaternion).add(at);
@@ -1808,7 +1816,8 @@ export class Effects {
       // Napalm: the machine it holds burns where it stands.
       const by = HELD_BY.get(e.id);
       if (by && e.held === 0) HELD_BY.delete(e.id);
-      else if (by === 'napalm') this.burn(foot.clone().setY(foot.y + 0.3), 0.15, r * 1.6, dt, e.id);
+      // (lower and smaller than it was, so the machine is seen burning, not hidden in its flames: the user 07/12)
+      else if (by === 'napalm' && !this.awaiting.has(e.id)) this.burn(foot.clone().setY(foot.y + 0.15), 0.25, r * 1.2, dt, e.id);
       // Mines: a red light blinking, the Bourdon's quicker, and a faint circle at their trigger reach on each blink.
       if (e.type === 'minechimique' || e.type === 'minealchimique') {
         const rate = e.type === 'minealchimique' ? 3 : 1;

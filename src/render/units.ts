@@ -2615,7 +2615,9 @@ export class EntityRenderer {
     // A Z drone mining leans into the crystal with a drill's judder (the sparks come from main.ts).
     const mining = e.type === 'drone' && !moving && e.order?.kind === 'gather' && e.order.phase === 'mine';
     const fighting = !!a && !moving && e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
-    const fired = fighting && a ? e.cooldown / ticks(a.cooldown) : 0;
+    // (at most 1: a cooldown held longer than the weapon's own, as the spell bench holds them, threw the Char Pégase's
+    // hull ten tiles off on its recoil, the user 07/12 « le Char Pégase visé semble disparaître dans le plan large »)
+    const fired = fighting && a ? Math.min(1, e.cooldown / ticks(a.cooldown)) : 0;
     if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired);
     const melee = !!a && isMelee(a);
     // A turret turns to its foe while it fights, and back to the front after.
