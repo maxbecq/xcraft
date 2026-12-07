@@ -20,6 +20,8 @@ Then (the user, same day: "des trous dans le pan de cape sur le côté droit ...
     specks, like holes, at a distance), if their own paint is mostly blue already;
   - the middle of his back under the cape (UNDER_*) reads the blue block too: through the gap under his right arm
     it showed as a dark grey hole, now it reads as the cape's lining ("bouche-le").
+Then (08/12: "adoucir encore la forme inutilement complexe du passage de la cape sur l'épaule gauche"): the cloth over
+his left shoulder is softened (LSH_*) and painted plain blue, so its many small facets no longer show.
 Its faces read a plain block of the cape's blue painted in an empty corner of the texture; each new vertex takes the
 skinning (and the other attributes) of the nearest vertex of the cloth left, so it moves with the cape.
 
@@ -219,6 +221,29 @@ for _ in range(SIT):
 ECAP = envf('EDGE_CAP', '0.025')  # the free edge moves at most this far: notches close, the edge's course stays
 dv = X_ - WPA; nd = np.linalg.norm(dv, axis=1); cl = onb & (nd > ECAP); X_[cl] = WPA[cl] + dv[cl] * (ECAP / nd[cl])[:, None]
 d_ = np.linalg.norm(X_ - WPA, axis=1); print('softened vertices', int(mv.sum()), 'moved max', round(float(d_.max()), 4), 'mean', round(float(d_[mv].mean()), 4))
+# the user (08/12): "adoucir encore la forme inutilement complexe du passage de la cape sur l'épaule gauche". The
+# cloth over his left shoulder (LSH_X, LSH_Y) is softened the same way, held where it meets anything else and along
+# its free edge (moving that edge made spikes)
+LX = envf('LSH_X', '0.14'); LY0, LY1 = f2('LSH_Y', '1.28,1.62'); LIT = int(envf('LSH_IT', '300')); LRING = int(envf('LSH_RING', '2'))
+cA2 = X_[TA].mean(1); lreg = clA & (cA2[:, 0] > LX) & (cA2[:, 1] > LY0) & (cA2[:, 1] < LY1)
+inl = np.zeros(NWA, bool); inl[TA[lreg].ravel()] = True; pinl = np.zeros(NWA, bool); pinl[TA[~lreg].ravel()] = True
+El = np.unique(np.sort(np.r_[TA[lreg][:, [0, 1]], TA[lreg][:, [1, 2]], TA[lreg][:, [2, 0]]], 1), axis=0)
+rl = np.where(pinl, 0, 10 ** 6)
+for d in range(1, LRING + 1):
+    nb_ = np.zeros(NWA, bool); nb_[El[rl[El[:, 0]] == d - 1, 1]] = True; nb_[El[rl[El[:, 1]] == d - 1, 0]] = True
+    rl = np.where(nb_ & (rl > d), d, rl)
+Bl = ua[(ca == 1) & inl[ua[:, 0]] & inl[ua[:, 1]]]; bdl = np.bincount(Bl.ravel(), minlength=NWA); onbl = bdl > 0
+wl = np.where(inl & ~pinl, np.clip(rl / LRING, 0, 1), 0.0) * SLAM; wl = np.where(onbl, np.where((bdl == 2) & ~pinl, SLAM * envf('LSH_EDGE', '0'), 0.0), wl)  # its free edge stays put by default
+dgl = np.bincount(El.ravel(), minlength=NWA).astype(float); X0l = X_.copy()
+for _ in range(LIT):
+    s_ = np.zeros_like(X_); np.add.at(s_, El[:, 0], X_[El[:, 1]]); np.add.at(s_, El[:, 1], X_[El[:, 0]])
+    avg = s_ / np.maximum(dgl, 1)[:, None]
+    sb = np.zeros_like(X_); np.add.at(sb, Bl[:, 0], X_[Bl[:, 1]]); np.add.at(sb, Bl[:, 1], X_[Bl[:, 0]])
+    avg[onbl] = sb[onbl] / np.maximum(bdl[onbl], 1)[:, None]
+    X_ += wl[:, None] * (avg - X_)
+dvl = X_ - X0l; ndl = np.linalg.norm(dvl, axis=1); cl_ = onbl & (ndl > ECAP); X_[cl_] = X0l[cl_] + dvl[cl_] * (ECAP / ndl[cl_])[:, None]
+print('left shoulder softened', int((wl > 0).sum()), 'moved max', round(float(np.linalg.norm(X_ - X0l, axis=1).max()), 4))
+d_ = np.linalg.norm(X_ - WPA, axis=1)
 PA = X_[wA]; PMOD = PA[:old_n]; NP = PA[old_n:]
 fnA = np.cross(PA[IA[:, 1]] - PA[IA[:, 0]], PA[IA[:, 2]] - PA[IA[:, 0]]); WN = np.zeros((NWA, 3))
 for k in range(3): np.add.at(WN, TA[:, k], fnA)
@@ -279,6 +304,11 @@ for f in np.nonzero(keep & ~cloth & (c3[:, 1] > UY0) & (c3[:, 1] < UY1) & (fnn[:
     if h[0] is not None: und.append(f)
 print('his back under the cape painted blue', len(und))
 risky = np.unique(np.r_[risky, np.array(und, int)])
+# and the cloth over his left shoulder: Meshy's paint there (and the per-face refill of the band's edges) gives each
+# small facet its own shade, which is most of what made it look complicated; plain blue lets its shape show smooth
+lsf = np.nonzero(keep)[0][np.nonzero(lreg[:int(keep.sum())])[0]] if envf('LSH_PLAIN', '1') else np.zeros(0, int)
+print('left shoulder cloth painted plain', len(lsf))
+risky = np.unique(np.r_[risky, lsf])
 row_of = -np.ones(len(I), int); row_of[~gone] = np.arange(int((~gone).sum()))
 Ik = I[~gone].copy(); dup_src = I[risky].ravel()
 Ik[row_of[risky]] = (old_n + len(NP) + np.arange(len(dup_src))).reshape(-1, 3)
