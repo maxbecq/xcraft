@@ -14,7 +14,7 @@ import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
-import { Nets } from './humanfx';
+import { Charts, Nets } from './humanfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
 
@@ -49,6 +49,9 @@ export const FX_STYLE = PARAMS.get('fx') || 'c';
 /** Who holds a unit where it stands, by its id, as the effects saw it cast (render only): a Napalm burns, an Impulsion
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
 export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
+/** Balises de révélation still flying to the ground, by the point they were fired at ("x,y"): their scan waits for the
+ * pod to land (the user 07/12: « le scan ne doit pas apparaître avant impact »); render/marks.ts holds back its ring too. */
+export const BEACON_FLYING = new Set<string>();
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
 /** A bolt from the sky, its colours: Zeus's blue-white; Odin's gold, and now and then red (the user's clips, 06/12). */
@@ -319,6 +322,7 @@ export class Effects {
   private readonly shafts: Shafts;
   private readonly chips: Chips;
   private readonly nets: Nets;
+  private readonly charts: Charts;
   /** Things to draw a little later (a bolt's second flicker, a strike after its neighbour): seconds left, what. */
   private later: { t: number; fn: () => void }[] = [];
   /** The Tempêtes de Zeus of the last tick (their strike is told from their leaving), and each one's look so far. */
@@ -337,6 +341,11 @@ export class Effects {
   private readonly shaftMat = new MeshStandardMaterial({ color: 0xb8bcc8, metalness: 0.5, roughness: 0.45 });
   private readonly tipMat = new MeshStandardMaterial({ color: 0xe8ecf4, emissive: 0x30343c, metalness: 0.85, roughness: 0.25 });
   private stuck: { obj: Object3D; left: number }[] = [];
+  /** Vials thrown whole, turning over as they fly (the Régénérant's: the user 07/12, « le projectile doit être une fiole »). */
+  private vials: { obj: Group; from: Vector3; vel: Vector3; age: number; flight: number; spin: Vector3; then: () => void }[] = [];
+  private readonly vialGlass = new MeshStandardMaterial({ color: 0xe8f8f2, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.28 });
+  private readonly vialCork = new MeshStandardMaterial({ color: 0x8a6a44, roughness: 0.9 });
+  private readonly vialGeo = { body: new CylinderGeometry(0.07, 0.07, 0.15, 10), liquid: new CylinderGeometry(0.058, 0.058, 0.11, 10), neck: new CylinderGeometry(0.03, 0.04, 0.07, 8), cork: new CylinderGeometry(0.034, 0.03, 0.04, 8) };
   private spear(): Object3D {
     const g = new Group();
     g.add(new Mesh(this.shaftGeo, this.shaftMat), new Mesh(this.tipGeo, this.tipMat));
@@ -480,6 +489,7 @@ export class Effects {
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
     this.nets = new Nets(scene);
+    this.charts = new Charts(scene);
     this.owls = new Owls(scene);
     this.crests = new Crests(scene);
     this.hammerFlares = new HammerFlares(fx, scene);
@@ -847,6 +857,35 @@ export class Effects {
     });
   }
 
+  /** A small glass vial of `color` thrown from → to, turning over as it flies; it breaks where it lands, in slivers of
+   * glass and drops of what it held (grains of matter, no light), then `then`. */
+  private vial(from: Vector3, to: Vector3, color: number, then: () => void): void {
+    const g = 14;
+    const T = 0.3 + from.distanceTo(to) * 0.06;
+    const vel = to.clone().sub(from).divideScalar(T);
+    vel.y += 0.5 * g * T;
+    const obj = new Group();
+    const add = (geo: CylinderGeometry, mat: MeshStandardMaterial, y: number) => {
+      const m = new Mesh(geo, mat);
+      m.position.y = y;
+      m.castShadow = true;
+      obj.add(m);
+      return m;
+    };
+    add(this.vialGeo.liquid, new MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0.15 }), -0.015);
+    add(this.vialGeo.body, this.vialGlass, 0);
+    add(this.vialGeo.neck, this.vialGlass, 0.11);
+    add(this.vialGeo.cork, this.vialCork, 0.16);
+    obj.scale.setScalar(1.3);
+    obj.position.copy(from);
+    this.scene.add(obj);
+    this.vials.push({ obj, from: from.clone(), vel, age: 0, flight: T, spin: new Vector3(9 + Math.random() * 3, 0, 3 + Math.random() * 2), then: () => {
+      this.grains(to, 0xe8f6f0, 14, 1.9, 2.2, 0.06, 0.9, 1.1); // slivers of glass, flat, catching the light
+      this.grains(to, color, 18, 1.6, 1.6, 0.07, 0.3, 0.9); // drops of what it held
+      then();
+    } });
+  }
+
   /** The Humans' spells, each cast its own way; false: not one of them (Effects.ability draws it). */
   private humanCast(world: World, c: { kind: string; x: number; y: number }): boolean {
     const p = this.at(c.x, c.y, 0.1);
@@ -944,7 +983,7 @@ export class Effects {
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
         const t = struck((e) => e.ferveur > 0);
         const to = t ? chest(t) : p.clone().setY(p.y + 0.6);
-        this.flask(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), to, 0x4fd08a, () => {
+        this.vial(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), to, 0x4fd08a, () => {
           this.grains(to, 0x4fd08a, 14, 0.7, 0.6, 0.06, 0.5, 1.1);
           for (let i = 0; i < 10; i++) this.later.push({ t: i * 0.09, fn: () => this.spawn(this.tex.smoke, 0xb8f0c8, to.clone().add(rnd(0.3)), new Vector3((Math.random() - 0.5) * 0.3, 0.9, (Math.random() - 0.5) * 0.3), 1.1, 0.2, 0.6, 0.5, 0, false) });
         });
@@ -1111,7 +1150,10 @@ export class Effects {
         // Balise de révélation: the Espion fires a beacon pod into the ground; it lands in a little dust and its
         // first sweep runs out to the edge of what it reveals (its radar while it lasts: Effects.zSpells).
         const R = BALANCE.abilities.balisez.radius ?? 4;
+        const key = `${c.x},${c.y}`;
+        BEACON_FLYING.add(key);
         this.pod(head(near((e) => e.type === 'zespion')), p, () => {
+          BEACON_FLYING.delete(key);
           dust(p, 8, 0.8);
           this.weld(p.clone().setY(p.y + 0.15), 0x8cff5a, 8, 1.2);
           for (let k = 1; k <= 3; k++) this.later.push({ t: k * 0.12, fn: () => this.circle(p, (R * k) / 3, 0x8cff5a, 0.3, 0.5) });
@@ -1603,6 +1645,12 @@ export class Effects {
         this.owls.put(sc, p, R);
         continue;
       }
+      // The Humans' Observation céleste: a sea chart on the zone, astrolabe and compass rose, in place of the column of
+      // light and its sparkles (the user 07/12: « Enlever la colonne de lueur »). render/humanfx.ts Charts.
+      if (world.players[sc.owner]?.faction === 'humains') {
+        this.charts.put(sc, p.clone().setY(p.y + 0.04), R, sc.left / TICK_RATE);
+        continue;
+      }
       if (!z && chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
       if (chance(2 * R)) {
         const a = Math.random() * 6.28;
@@ -1681,7 +1729,7 @@ export class Effects {
     // Balise de révélation (a Z player's scans): a radar sweep turning over the zone, thin and soft (the user, 04/12:
     // it dazzled), a short trail behind it.
     for (const sc of world.scans) {
-      if (sc.left <= 0 || world.players[sc.owner]?.faction !== 'z') continue;
+      if (sc.left <= 0 || world.players[sc.owner]?.faction !== 'z' || BEACON_FLYING.has(`${sc.x},${sc.y}`)) continue;
       const p = this.at(sc.x, sc.y, 0.1);
       const Rs = sc.radius ?? 4;
       const a = t * 1.8;
@@ -3440,6 +3488,7 @@ export class Effects {
     this.shafts.step(dt);
     this.chips.step(dt);
     this.nets.step(dt);
+    this.charts.step(dt);
     this.owls.step(dt);
     this.crests.step();
     this.courroux = Math.max(0, this.courroux - dt);
@@ -3595,6 +3644,18 @@ export class Effects {
       this.spawn(this.tex.smoke, 0xf4f8ff, g.at, g.way.clone().multiplyScalar(2.5).add(new Vector3(0, 0.3, 0)), 0.6, 0.25, 0.7, 0.4, 0, false);
       this.spawn(this.tex.glow, 0xffffff, g.at, g.way.clone().multiplyScalar(3), 0.25, 0.15, 0.3, 0.35, 0, true);
       if (g.leaf) this.spawn(this.tex.smoke, Math.random() < 0.5 ? 0x8a9a40 : 0x9a7a50, g.at.clone().add(rnd(0.2)), g.way.clone().multiplyScalar(3).add(rnd(1).setY(1)), 0.8, 0.08, 0.08, 1, 2, false);
+      return false;
+    });
+    this.vials = this.vials.filter((v) => {
+      v.age += dt;
+      const k = Math.min(v.age, v.flight);
+      v.obj.position.copy(v.from).addScaledVector(v.vel, k).setY(v.from.y + v.vel.y * k - 7 * k * k);
+      v.obj.rotation.x += v.spin.x * dt;
+      v.obj.rotation.z += v.spin.z * dt;
+      if (v.age < v.flight) return true;
+      this.scene.remove(v.obj);
+      ((v.obj.children[0] as Mesh).material as MeshStandardMaterial).dispose(); // its liquid's own colour
+      v.then();
       return false;
     });
     this.stuck = this.stuck.filter((st) => {
