@@ -1167,6 +1167,16 @@ export class Effects {
         });
         return true;
       }
+      case 'cone': {
+        // Nuage de nanites: the Accumulateur opens and its nanites pour out, a dark swarm of grains thrown up and out
+        // over all it covers, a thin haze of them left in the air (the swarm round each machine: Effects.zSpells).
+        const R = BALANCE.abilities.cone.radius ?? 6;
+        const up = p.clone().setY(p.y + 1);
+        for (let k = 0; k < 5; k++) this.later.push({ t: k * 0.12, fn: () => this.grains(up, k % 2 ? 0x4c6a50 : 0x2e3a34, 26, R * 0.75, 4.2, 0.045, 0.8, 1.9) });
+        this.vapour(up, 0x5a7460, 26, R * 0.8, 2.4, 1.6, 0.25, 0.28);
+        this.weld(up, 0x9affb0, 10, 1.4);
+        return true;
+      }
       case 'kitdetection':
       case 'kitinvisibilite':
       case 'kitreparateur':
