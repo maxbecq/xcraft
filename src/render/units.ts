@@ -296,7 +296,8 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // The planted Furieux's socle has a 1.42 radius (its model is scaled up past the Branche's): its ring round it, not under it, clear of it once lowered (RING_LIFT; the user, 04/12).
 // The Minotaure's 1.5 × its radius (0.4) hugged its bulky body: as roomy round it as round the Immortel and the Titan,
 // in step with its drawn size (the user, 06/12).
-const RING_RADIUS: Record<string, number> = { minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
+// The Jeune Drake's 1.5 × its radius (0.9) spread past its wings, too wide for its size (the balancer, 05/12): round its body.
+const RING_RADIUS: Record<string, number> = { minotaure: 1.5 * LOOK_SCALE.minotaure, drake: 0.85, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
