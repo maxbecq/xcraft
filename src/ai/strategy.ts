@@ -95,6 +95,7 @@ export const EXPAND_MINUTE = 5;
 
 const ISDARIS_TECH = 18;
 
+// Dieux (équilibreur 05/12): the Nain, made in masses in most build orders, and the Sphinx are the base of every army.
 export const STRATEGIES: Record<Faction, Strategy[]> = {
   dieux: [
     {
@@ -103,7 +104,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       name: 'Marteau nordique',
       // Odin early for the Drakes and Corbeaux, Frigg for the Walkyries: a fast, hard-hitting army.
       gods: [['thor', 0], ['seth', 3], ['odin', 6], ['athena', 9], ['frigg', 12], ['isis', 18], ['hades', 20], ['osiris', 22], ['apollon', 24]],
-      army: { nain: 4, drake: 2, corbeau: 1, walkyrie: 2, sphinx: 1 },
+      army: { nain: 6, drake: 2, corbeau: 1, walkyrie: 2, sphinx: 2 },
       research: ['dmelee1', 'darmor1', 'offrandes', 'dranged1', 'dmelee2'],
       expandMinute: 5,
       attackMinute: 6,
@@ -116,7 +117,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       name: 'Phalange grecque',
       // Apollon and Athéna: Minotaures and Élémentaires, then Hadès for the Titans; a heavy army, later.
       gods: [['thor', 0], ['apollon', 3], ['seth', 5], ['athena', 7], ['odin', 10], ['hades', 12], ['isis', 18], ['osiris', 20], ['frigg', 22]],
-      army: { minotaure: 3, elembase: 3, titan: 2, nain: 2 },
+      army: { minotaure: 3, elembase: 3, titan: 2, nain: 4, sphinx: 2 },
       research: ['dmelee1', 'darmor1', 'celerite', 'dmelee2', 'darmor2'],
       expandMinute: 4,
       attackMinute: 8,
@@ -129,7 +130,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       name: 'Sables d’Égypte',
       // Seth, Isis, Osiris: Sphinx at range, Prêtresses, Immortels; strikes late with a big army.
       gods: [['thor', 0], ['seth', 2], ['apollon', 5], ['isis', 7], ['odin', 9], ['osiris', 11], ['athena', 18], ['hades', 20], ['frigg', 22]],
-      army: { sphinx: 3, pretresse: 2, immortel: 2, nain: 2, minotaure: 1 },
+      army: { sphinx: 3, pretresse: 2, immortel: 2, nain: 4, minotaure: 1 },
       research: ['dranged1', 'darmor1', 'offrandes', 'dranged2', 'darmor2'],
       expandMinute: 3,
       attackMinute: 9,
@@ -141,7 +142,7 @@ export const STRATEGIES: Record<Faction, Strategy[]> = {
       family: 'timing',
       name: 'Panthéon',
       // The usual gods' order, the whole arsenal in the army.
-      army: { nain: 3, minotaure: 2, sphinx: 2, elembase: 2, drake: 1, pretresse: 1, corbeau: 1, walkyrie: 1, titan: 1, immortel: 1 },
+      army: { nain: 5, minotaure: 2, sphinx: 3, elembase: 2, drake: 1, pretresse: 1, corbeau: 1, walkyrie: 1, titan: 1, immortel: 1 },
       expandMinute: 4,
       attackMinute: 7,
     },
