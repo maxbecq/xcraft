@@ -610,6 +610,9 @@ export class Effects {
       }
       // Attraper une proie: no tracer from the Belluaire, his net flies there (Effects.humanCast).
       if (s.id === undefined && world.casts.some((c) => c.kind === 'filet' && c.x === s.x2 && c.y === s.y2)) continue;
+      // Charge de napalm: the sim's shot only carries its damage; its canister flies there alone (Effects.humanCast; the
+      // user 07/12: « une animation de tir laser en parallèle du projectile en cloche »).
+      if (s.id === undefined && world.casts.some((c) => c.kind === 'napalm') && [...world.entities.values()].some((e) => e.type === 'phalangiste' && e.x === s.x1 && e.y === s.y1)) continue;
       // Tempête de Zeus, its strike (sim zeusStrike: one shot a body, from the sky): a bolt on each.
       if (s.id === undefined && this.zeusWas.some((z) => z.x === s.x1 && z.y - 8 * FP === s.y1)) {
         if (seen(s.x2, s.y2)) this.later.push({ t: Math.random() * 0.35, fn: () => this.skyBolt(this.at(s.x2, s.y2, 0.05), ZEUS, 1) });
