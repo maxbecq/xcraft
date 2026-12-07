@@ -24,6 +24,9 @@ import { isLite } from './textures';
  * with regular edges, its volutes glowing inside its thickness and rippling its skin, never cutting holes in it; it is
  * see-through, deep blue, white glints on its skin, a frosted rim along its outline; the arcs, in more and brighter
  * patches, run on the skin and a little deeper in the wall, each building at its own beat.
+ * Then: « le côté fluide plasma n'est pas trop perceptible, les animations électriques sont trop nombreuses et flashy »:
+ * the wall carries slow currents of plasma, aslant as on the reference, bright and thick with a pale vein on their edge,
+ * dark and thin between them, flowing round and up so the motion reads in the game's view; the arcs are rare, brief and dim.
  */
 const R_IN = 0.36;
 const R_OUT = 0.64;
@@ -86,11 +89,11 @@ ${NOISE}
 const float RI = ${R_IN.toFixed(2)}, RO = ${R_OUT.toFixed(2)};
 // the flow: a heavy liquid, turning slowly round the axis, barely twisted, its body undulating under a slow warp
 vec3 flow(vec3 p) {
-  float a = uT * 0.12 + p.y * 0.5;
+  float a = uT * 0.22 + p.y * 1.3; // twisted with the height: the currents run aslant, as on the reference
   float c = cos(a), s = sin(a);
-  vec3 q = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) * vec3(2.6, 1.7, 2.6) + ${seed.toFixed(2)};
-  vec2 w = vec2(dfN(q * 0.55 + vec3(0.0, uT * 0.09, 0.0)), dfN(q * 0.55 + vec3(5.2, -uT * 0.07, 1.3))) - 0.5;
-  return q + vec3(w.x, w.y * 0.7, w.y) * 1.5;
+  vec3 q = vec3(c * p.x - s * p.z, p.y - uT * 0.1, s * p.x + c * p.z) * vec3(3.4, 1.3, 3.4) + ${seed.toFixed(2)};
+  vec2 w = vec2(dfN(q * 0.5 + vec3(0.0, uT * 0.22, 0.0)), dfN(q * 0.5 + vec3(5.2, -uT * 0.18, 1.3))) - 0.5;
+  return q + vec3(w.x, w.y * 0.5, w.y) * 1.4;
 }
 // a continuous wall, its edges regular: the volutes (two smooth octaves) live inside its thickness, never cut it
 float density(vec3 p, out float n) {
@@ -99,7 +102,7 @@ float density(vec3 p, out float n) {
   float r = length(p.xz) + (n - 0.5) * 0.1;
   float ring = smoothstep(RI, RI + 0.08, r) * (1.0 - smoothstep(RO - 0.08, RO, r));
   float height = smoothstep(0.0, 0.08, p.y) * (1.0 - smoothstep(0.86, 1.0, p.y));
-  return (0.3 + 0.7 * smoothstep(0.35, 0.72, n)) * ring * height;
+  return (0.25 + 0.75 * smoothstep(0.38, 0.7, n)) * ring * height;
 }
 float density(vec3 p) { float n; return density(p, n); }
 void main() {
@@ -118,7 +121,7 @@ void main() {
   float dt = (t1 - t0) / float(N);
   float t = t0 + dt * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); // jittered start (gradient noise): no banding
   vec3 L = normalize(vec3(0.5, 0.6, 0.35));
-  vec3 deep = vec3(0.01, 0.035, 0.16), glow = vec3(0.12, 0.38, 1.0);
+  vec3 deep = vec3(0.01, 0.035, 0.16), glow = vec3(0.28, 0.6, 1.0);
   vec3 col = vec3(0.0), ps = vec3(0.0);
   float T = 1.0, Th = 0.0, prev = 0.0;
   bool hit = false;
@@ -147,8 +150,10 @@ void main() {
         T *= 1.0 - sa;
       }
       // the plasma's body: deep blue and see-through, its volutes glowing within the wall
-      float st = 1.0 - exp(-den * dt * 7.0);
-      col += T * st * (deep + glow * smoothstep(0.45, 0.85, n));
+      // the plasma's body: dark and thin between its currents, the currents thick and bright, a pale vein on their edge
+      float st = 1.0 - exp(-den * dt * 12.0);
+      float vein = 1.0 - smoothstep(0.0, 0.05, abs(n - 0.6));
+      col += T * st * (mix(deep * 0.6, glow, smoothstep(0.55, 0.72, n)) + vec3(0.6, 0.85, 1.0) * vein * 1.2);
       T *= 1.0 - st;
     }
     prev = den;
@@ -164,10 +169,10 @@ void main() {
   // electric arcs in the liquid: thin level lines of a jagged noise, lit in patches that jump about nine times a second
   // and fade at once, so they crackle and branch and never stay; read out of the loop (fwidth), on the skin and a little
   // deeper in the wall
-  float tick = floor(uT * 9.0 + ${(seed * 0.618 % 1).toFixed(3)}), f = fract(uT * 9.0 + ${(seed * 0.618 % 1).toFixed(3)}); // each building at its own beat
-  float flick = exp(-f * 3.0) * (0.6 + 0.4 * step(0.5, fract(sin(tick * 12.9898 + ${seed.toFixed(2)}) * 43758.5)));
+  float tick = floor(uT * 6.0 + ${(seed * 0.618 % 1).toFixed(3)}), f = fract(uT * 6.0 + ${(seed * 0.618 % 1).toFixed(3)}); // each building at its own beat
+  float flick = exp(-f * 5.0) * step(0.85, fract(sin(tick * 12.9898 + ${seed.toFixed(2)}) * 43758.5)); // a flash now and then, brief
   vec3 light = vec3(0.0);
-  for (int l = 0; l < 2; l++) {
+  for (int l = 0; l < 1; l++) {
     vec3 jump = vec3(tick * 1.7, tick * 2.3, tick * 0.9) + float(l) * vec3(4.1, 2.7, 6.3);
     vec3 at = ps + d * float(l) * 0.1;
     vec3 ap = at * vec3(7.5, 5.0, 7.5) + jump;
@@ -178,7 +183,7 @@ void main() {
     float zone = smoothstep(0.62, 0.7, dfN(at * 3.0 + jump * 0.37));
     light += (vec3(0.45, 0.72, 1.0) * arc + vec3(0.95, 0.98, 1.0) * core * 1.6) * zone * (l == 0 ? 1.0 : 0.6);
   }
-  if (hit) col += Th * light * flick * 1.8;
+  if (hit) col += Th * light * flick * 0.8;
   gl_FragColor = vec4(col, 1.0 - T);
 }`,
   });
