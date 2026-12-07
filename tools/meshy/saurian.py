@@ -369,26 +369,25 @@ def attack(t):
         tail(w + s if t >= 0.3 else w)
         P["spine"].rotation_euler.z = -0.12 * (s / 1.2)
         P["bl_up"].rotation_euler.x = 0.15 * (s / 1.2)
-    elif rider:  # the lance level all along (the user 07/12: « prendre l'élan avec sa lance en la tenant à
-        # l'horizontale pour planter son ennemi »): drawn back as the raptor gathers itself on its haunches, then driven
-        # forward as it springs, the point home at mid-clip (the game lands the blow there), held, and eased back
+    elif rider:  # an overhand blow (the user 07/12: « qu'il prenne la lance au-dessus de son épaule et qu'il l'abatte
+        # vers la cible »): the lance raised over his shoulder, its point forward and down, cocked back, then brought down
+        # onto the foe, home at mid-clip (the game lands the blow there), and back upright. The raptor does not lunge: its
+        # head stays out of the foe (render/units.ts keepHeadOut holds it back as it is, never by leaps).
         def ease(a, b):
             k = min(1, max(0, (t - a) / (b - a)))
             return k * k * (3 - 2 * k)
-        # (the user 07/12 again: « pas assez vigoureux »): a long draw, a sharp drive, a moment held home, a slow recovery
-        draw = ease(0.05, 0.4) - ease(0.4, 0.47)  # 0 -> 1 (back) -> 0
-        drive = ease(0.4, 0.48) - ease(0.62, 1.0)  # 0 -> 1 (home) -> 0
-        P["lance"].rotation_euler.x = LANCE_COUCH
-        P["lance"].location.y = 0.42 * h * drive - 0.24 * h * draw  # along the shaft, level: back, then through
-        fwd = 0.2 * h * drive - 0.1 * h * draw  # the whole beast: rocked back, then lunging
-        P["root"].location.z = fwd  # the root bone stands up: its local z is the model's forward (-y)
-        P["root"].location.y = -0.07 * h * draw + 0.02 * h * drive  # crouched on its haunches, then sprung up
-        P["spine"].rotation_euler.x = -0.04 * draw  # the back kept level: the rider and his lance with it
-        P["neck"].rotation_euler.x = 0.14 * drive - 0.12 * draw
-        for n, k in (("l", 1), ("r", -1)):  # one leg reaching, the other pushing off
-            P[f"{n}_up"].rotation_euler.x = 0.55 * k * drive - 0.3 * draw
-            P[f"{n}_low"].rotation_euler.x = -0.6 * draw
-        tail(0, 0.15 * draw - 0.2 * drive)
+        up = ease(0.05, 0.34) - ease(0.6, 0.95)  # over the shoulder, held there through the blow, then lowered
+        cock = ease(0.2, 0.36) - ease(0.38, 0.48)  # drawn back before the blow
+        blow = ease(0.38, 0.5) - ease(0.6, 0.95)  # brought down and forward onto the foe
+        L = P["lance"]
+        # (h is the raptor's height: the fist rises about 0.2 of the whole model, to over his shoulder by his helmet)
+        L.rotation_euler.x = (math.pi / 2 + 0.3) * up + 0.4 * blow - 0.15 * cock
+        L.location.y = 0.6 * h * up - 0.35 * h * blow  # its local y is up: the fist raised over the shoulder
+        L.location.z = 0.3 * h * blow - 0.2 * h * up * (1 - blow)  # its local z is forward: back by his head, then down
+        P["spine"].rotation_euler.x = -0.03 * cock
+        P["neck"].rotation_euler.x = 0.08 * blow - 0.06 * cock
+        P["root"].location.y = -0.03 * h * cock  # the raptor braced as the blow falls
+        tail(0, 0.08 * cock - 0.08 * blow)
     else:  # rears up, lunges down and bites, arms reaching
         up = math.sin(math.pi * min(1, t / 0.45))
         bite = math.sin(math.pi * min(1, max(0, (t - 0.35) / 0.5)))
@@ -456,7 +455,7 @@ if rest:  # preview: frames of walk and attack, from the side
     cam.location = Vector((cx, cy, (lo.z + hi.z) / 2)) + d * 6
     cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
     n = 0
-    for a, fr in ((clips[0], (1, 6, 11, 16)), (clips[2], (1, 6, 9, 11, 14, 19) if rider else (1, 8, 13, 18))):
+    for a, fr in ((clips[0], (1, 6, 11, 16)), (clips[2], (1, 6, 8, 9, 11, 15) if rider else (1, 8, 13, 18))):
         arm.animation_data.action = a
         if a.slots:
             arm.animation_data.action_slot = a.slots[0]

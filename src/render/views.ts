@@ -92,8 +92,6 @@ export interface View {
   rotors?: { list: Object3D[]; spin: number };
   /** The radius of the foe it fights (world units), to keep a saurian's head out of it. */
   foeRadius?: number;
-  /** The mounted Belluaire: how far its raptor's head reaches ahead of it this fight, at the most (render/units.ts keepHeadOut). */
-  headReach?: number;
   /** A hauled cart (the Réservoir, tools/meshy/cartparts.py): its pullers' legs, its vat, the alchemist and his pump
    * lever, and the ground its wheels have rolled (render/units.ts moves them). */
   cart?: { legs: { o: Object3D; phase: number }[]; vat?: Object3D; pumper?: Object3D; lever?: Object3D; roll: number; x: number; z: number };
