@@ -1327,7 +1327,9 @@ function fableLights(scene: Object3D): void {
       m.userData.veil = true;
       m.emissiveIntensity = 2.2;
       m.depthWrite = false;
+      m.transparent = true;
       o.userData.noShadow = true;
+      smokeVeil(m);
     } else if (o.name.startsWith('fx_cyan_bassin')) {
       // The Réserve psy's basin on its crown: a wide disc facing the sky, at the lines' strength it bloomed into a white
       // cap and blanched the building (the user's remark, 0.9.182). A deeper, fainter cyan of its own.
@@ -1619,6 +1621,49 @@ function lintelBeam(scene: Object3D, lintel: Object3D): void {
 }
 
 /** An emissive texture rippling slowly (the lightning bending, the glass shimmering), `amount` 1 for the veil. */
+/**
+ * The Déflecteur's four veils (the user, 07/12: « texture mouvante comme le laser à travers la fumée, effets de
+ * magie »): each a sheet of violet smoke curling up, warped by itself, crossed by thin cyan-white laser planes that
+ * sweep slowly through it and show only where the smoke is thick, fine grains of light twinkling up through it; its
+ * edges fade out so no hard panel is seen.
+ */
+function smokeVeil(m: MeshStandardMaterial): void {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.veinTime = veinTime;
+    shader.vertexShader = `varying vec3 vVeilP;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vVeilP = position;');
+    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vVeilP;
+float veilHash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float veilNoise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(veilHash(i), veilHash(i + vec3(1, 0, 0)), f.x), mix(veilHash(i + vec3(0, 1, 0)), veilHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(veilHash(i + vec3(0, 0, 1)), veilHash(i + vec3(1, 0, 1)), f.x), mix(veilHash(i + vec3(0, 1, 1)), veilHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+float veilFbm(vec3 p) { return veilNoise(p) * 0.55 + veilNoise(p * 2.1 + 3.7) * 0.3 + veilNoise(p * 4.3 + 7.1) * 0.15; }
+${shader.fragmentShader}`.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>
+  {
+    // across the veil (its width, about -0.43..0.43 as modelled) and up it (-1..1)
+    vec2 q = vec2(vVeilP.x + vVeilP.z, vVeilP.y);
+    float t = veinTime;
+    float s1 = veilFbm(vec3(q * 3.0 + vec2(0.0, -t * 0.35), t * 0.12));
+    float smoke = smoothstep(0.32, 0.8, veilFbm(vec3(q * 4.0 + s1 * 1.4 + vec2(t * 0.1, -t * 0.5), t * 0.2)));
+    float laser = exp(-pow((q.y - 0.85 * sin(t * 0.7)) * 22.0, 2.0))
+      + exp(-pow((q.y * 0.6 + q.x * 1.4 - 0.8 * sin(t * 0.53 + 2.0)) * 26.0, 2.0))
+      + 0.7 * exp(-pow((q.x * 2.0 - 0.7 * sin(t * 0.9 + 4.0)) * 20.0, 2.0));
+    vec2 g = vec2(q.x * 30.0, q.y * 30.0 - t * 2.0);
+    float gh = veilHash(vec3(floor(g), 1.0));
+    float grain = step(0.93, gh) * smoothstep(0.25, 0.05, length(fract(g) - 0.5)) * (0.5 + 0.5 * sin(t * 6.0 + gh * 40.0));
+    float edge = smoothstep(0.43, 0.28, abs(q.x)) * smoothstep(1.0, 0.7, abs(q.y));
+    vec3 violet = vec3(0.55, 0.3, 1.0), cyan = vec3(0.35, 0.95, 1.0);
+    totalEmissiveRadiance = (mix(violet, cyan, s1 * s1) * smoke * 1.6 + vec3(0.75, 0.95, 1.0) * laser * (0.2 + 2.6 * smoke) + cyan * grain * 2.0) * edge * 2.0;
+    // lit by its own light only, the sun's white on it would wash its colour out
+    diffuseColor.rgb *= 0.08;
+    diffuseColor.a *= edge * (0.2 + 0.8 * smoke);
+  }`,
+    );
+  };
+  m.customProgramCacheKey = () => 'smoke-veil';
+}
+
 function ripple(m: MeshStandardMaterial, amount: number, scroll = 0): void {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.veinTime = veinTime;
