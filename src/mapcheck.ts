@@ -35,12 +35,14 @@ const MAX_SIZE = 160;
 const MAX_SHAPES = 600;
 const MAX_POINTS = 256;
 /**
- * What building the map costs, bounded where the 300 shapes there were bounded it (Fable, 2026-12-07), so 600 shapes
- * build no slower than the slowest map of then: each tile is tested against each polygon point and each other shape
- * (a polygon counts its points, any other shape 1: 300 polygons of 256 points, 80 s in node for a 160 × 160 zigzag);
- * a ragged octagon tests each tile against each calm point too (the file's, else 2 a ramp: maps.ts buildMap), at most
- * 150 × 300 of them then (5 s; 300 × 150 now, 6 s: each octagon's own sums count too). A lower cost bound would
- * cut the slowest build in proportion (half of it: 40 s).
+ * What building the map costs, bounded where the 300 shapes there were bounded it (Fable, 2026-12-07): each tile is
+ * tested against each polygon point and each other shape (a polygon counts its points, any other shape 1). Its worst,
+ * 300 polygons of 256 points in zigzag over a 160 × 160 map, takes 15 s to 88 s in node: the same polygons run about
+ * five times slower in some builds than in others (with a ragged octagon among them, say; cause not found, perhaps
+ * how the engine compiles maps.ts `inside`). A lower cost bound would cut it in proportion (half: 8 to 44 s).
+ * A ragged octagon tests each tile against each calm point too (the file's, else 2 a ramp: maps.ts buildMap), at most
+ * 150 × 300 of them with 300 shapes; now 300 octagons × 150 points too, slower than any such map of then (8.9 s
+ * against 4.5 s, octagons over the whole map), though far under the worst above: each octagon's own sums count too.
  */
 const MAX_TERRAIN_COST = 300 * MAX_POINTS;
 const MAX_RAGGED = 300;

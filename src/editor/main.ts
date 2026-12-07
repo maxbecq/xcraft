@@ -162,6 +162,12 @@ let buildMs = 0;
 const times = { terrain: 0, rest: 0, sync: 0 };
 /** Bumped at each change of the file: the playability check runs again a moment after. */
 let version = 0;
+/** A change: the verdict shown is no longer the file's, at once (not a frame later, after a long rebuild of the view:
+ * a map just opened showed the last one's for its first frame, 170 ms). playcheck.ts drops its check under way. */
+function bump(): void {
+  version++;
+  ed.playable = null;
+}
 
 /** The terrain in square pieces, each drawn again alone when a stroke touches it. */
 const CHUNK = 16;
@@ -176,7 +182,7 @@ let outskirtsPart: Group | null = null;
 function redrawAll(): void {
   groundDirty = 'all';
   dirty = 'full';
-  version++;
+  bump();
 }
 /** Tiles [x0, y0, x1, y1) changed: the terrain there and around is drawn again, and the things on it. */
 function touched(x0: number, y0: number, x1: number, y1: number): void {
@@ -185,7 +191,7 @@ function touched(x0: number, y0: number, x1: number, y1: number): void {
     groundDirty = groundDirty ? [Math.min(groundDirty[0], r[0]), Math.min(groundDirty[1], r[1]), Math.max(groundDirty[2], r[2]), Math.max(groundDirty[3], r[3])] : r;
   }
   dirty ||= 'quick';
-  version++;
+  bump();
 }
 
 const freeMesh = (root: Object3D) =>
@@ -537,7 +543,7 @@ function snapshot(): void {
   if (ed.undo.length > 100) ed.undo.shift();
   ed.redo.length = 0;
   ed.saved = false;
-  version++;
+  bump();
 }
 function restore(from: string[], to: string[]): void {
   const s = from.pop();
@@ -610,12 +616,12 @@ function apply(x: number, y: number, erase: boolean, first: boolean): void {
           if (!erase && at < 0 && c[0] >= 0 && c[1] >= 0 && c[0] < f.size && c[1] < f.size) f.minerals.push(c);
         }
       }
-      version++;
+      bump();
       break;
     default:
       if (!first) return; // the other tools act once per click
       place(x, y, erase);
-      version++;
+      bump();
   }
   dirty ||= 'quick';
 }
@@ -929,7 +935,7 @@ Object.assign(act, {
   },
   redrawThings: () => {
     dirty = 'full';
-    version++;
+    bump();
     changed();
   },
   open: (next: MapFile2, name?: string) => {

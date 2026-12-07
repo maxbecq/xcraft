@@ -106,6 +106,8 @@ describe('a map from outside the game', () => {
     expect(refused({ ...small(), terrain: [...Array(151).fill(ragged), ...Array(150).fill(ramp)] })).toMatch(/151 octogones « ragged » × 300 points calmes/);
     expect(typeof checkMap({ ...small(), calm: [[1, 1]], terrain: [...Array(300).fill(ragged), ...Array(150).fill(ramp)] })).toBe('object');
     expect(refused({ ...small(), calm: [[1, 1]], terrain: Array(301).fill(ragged) })).toMatch(/301 octogones « ragged » \(300 au plus\)/);
+    // An empty « calm » is no calm point, not the ramps' (as maps.ts buildMap reads it: `??`, not `||`).
+    expect(typeof checkMap({ ...small(), calm: [], terrain: [...Array(300).fill(ragged), ...Array(300).fill(ramp)] })).toBe('object');
     expect(refused({ ...small(), terrain: [{ shape: 'polygon', points: Array(257).fill([1, 1]), fill: true }] })).toMatch(/points/);
     expect(refused({ ...small(), bases: [{ ...small().bases[0], minerals: Array(33).fill([5, 5]) }] })).toMatch(/minerals/);
   });
