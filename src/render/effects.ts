@@ -1451,15 +1451,6 @@ export class Effects {
       for (let k = 1; k <= steps; k++) this.later.push({ t: (k - 1) * 0.12, fn: () => this.circle(p, (R * k) / steps, color, life, k === steps ? 0.8 : 0.45) });
     };
     switch (c.kind) {
-      case 'enfouissement': {
-        // Enfouissement: the Créature digs itself in, or tears itself out: clods and earth thrown up round the spot,
-        // dust rolling off it (its mound while it lies under: Effects.isSpells).
-        const out = !near((e) => e.type === 'creature', 1)?.burrowed;
-        this.grains(p, 0x6a5238, out ? 26 : 18, 1.5, out ? 3.2 : 2.2, 0.11, 0.6, 1.4);
-        this.grains(p, 0x8a7050, 14, 1.1, 1.8, 0.07, 0.5, 1.1);
-        this.vapour(p, 0xb09870, 14, 1.3, 1, 0.7, 0.12, 0.55);
-        return true;
-      }
       case 'double': {
         // Double énergétique: a line from the Druide's hand to the one it copies, and the copy drawn beside it by
         // lines of light climbing from the ground (the copy's see-through body: render/units.ts).
@@ -1510,6 +1501,11 @@ export class Effects {
         }
         return true;
       }
+      case 'manteau': {
+        // Manteau: nothing but its dome, let down over its reach (the user 07/12: « Enlever les traits qui descendent »;
+        // its dome while it lasts: Effects.lasting; the see-through bodies under it: render/units.ts).
+        return true;
+      }
       case 'renvoi': {
         // Sphère de renvoi: a golden line from the Voyageur to the one it covers, the sphere's meridians drawn round it
         // from its feet to over its head, slivers of gold glass thrown off as it closes (the sphere: Effects.isSpells).
@@ -1538,6 +1534,11 @@ export class Effects {
         // discret pour l'impact que le cercle déjà utilisé par l'observatoire. Le motif hexagonal … plus discret »)
         const R = BALANCE.abilities.portedephasage.radius ?? 6;
         this.holos.flash('phase', p, R + 0.3, 0, 0xdff4ff, 1.4);
+        return true;
+      }
+      case 'bouclierplasma': {
+        // Bouclier de plasma: no case of glass; its wall of smoke-lit light stands up round the building as it comes on
+        // (render/isfx.ts SmokeWalls, Effects.lasting).
         return true;
       }
       case 'observatoire': {
@@ -1642,9 +1643,6 @@ export class Effects {
         this.cloud(p, 0xb02020, 30, 1, 0.7, 1.8, 0.7);
         for (let i = 0; i < 14; i++) this.spawn(this.tex.glow, 0xd83030, p.clone().setY(p.y + 0.4), rnd(1.8).setY(1.5 + Math.random() * 1.5), 0.7, 0.22, 0.1, 1, 9, true);
         this.decal(p.clone().setY(p.y - 0.07), 1.2, 0x4a0c0c, 20);
-        break;
-      case 'bouclierplasma': // a ring as the case of glass closes round it (render/glass.ts)
-        this.ring(p, 0x6ae8ff, 2.5, 1);
         break;
       case 'jetdesable': // sand thrown into the vehicle's works
         for (let i = 0; i < 40; i++) this.spawn(this.tex.smoke, 0xc8a86a, p.clone().add(rnd(0.4)), rnd(2.6).setY(0.5 + Math.random() * 0.8), 1.6 + Math.random() * 0.8, 0.5, 1.6, 0.9, 0, false);
@@ -1912,7 +1910,7 @@ export class Effects {
       // Équilibreur 01/12: the Drone protecteur's zone and the Feu circulaire's, drawn for every player who sees the unit.
       const guard = e.type === 'droneprotecteur';
       const fire = (e.type === 'baliste' || e.type === 'discobole') && e.owner >= 0 && world.level(e.owner, 'feucirculaire') > 0;
-      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.burrowed || guard || fire;
+      const any = (HELD_BY.get(e.id) === 'chocmental' && e.held > 0) || e.reflect > 0 || e.phased > 0 || e.marked > 0 || e.veil > 0 || e.burrowed || guard || fire;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -1943,7 +1941,16 @@ export class Effects {
       if (e.marked > 0) this.holos.put(`${e.id}:mark`, 'mark', foot, 0.5, (this.top(e.id) ?? tall) + 0.45, 0xff4030);
       // Déphasage, a unit: thin rings sliding up its see-through body, out of phase (render/isfx.ts Holos).
       if (e.phased > 0 && !building && e.type !== 'behemoth') this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
-      // Bouclier de plasma, a building: a case of glass of its shape (render/glass.ts, set in render/units.ts).
+      // Bouclier de plasma, a building (the user 07/12: « Reprendre plutôt le cylindre de fumée testé pour le sort
+      // Isdaris 4. Il entoure tous les bâtiments concernés »): a wall of light lit by drifting smoke round each one it
+      // covers, fitted to its size, while it lasts (render/isfx.ts SmokeWalls).
+      if (e.phased > 0 && building) this.smokeWalls.put(`plasma:${e.id}`, new Vector3(x, heightAt(this.map, x, z), z), r * 1.2 + 0.3, ((this.top(e.id) ?? foot.y + tall) - foot.y) * 1.1, 0x5ae8c8);
+      // Manteau (the user 07/12: « que le manteau dure le temps de l'effet, que les fils du dôme aient plus de halo et
+      // soient moins définis »): a dome of soft threads over its reach, following the Voyageur while it lasts.
+      if (e.veil > 0) {
+        const R = ABILITIES.manteau.radius!;
+        this.holos.put(`${e.id}:veil`, 'veil', new Vector3(x, heightAt(this.map, x, z) + 0.03, z), R, R * 0.5, 0xb8d0ff);
+      }
       // Enfouissement: a mound of earth over the buried Créature (it sinks under it: render/units.ts), a little dust.
       if (e.burrowed) {
         for (let i = 0; i < 14; i++) {
@@ -1952,8 +1959,6 @@ export class Effects {
           this.hold(this.tex.smoke, i % 3 ? 0xc8a878 : 0x5a3e24, foot.clone().add(new Vector3(Math.cos(a) * d, 0.12 + (0.6 - d) * 0.3, Math.sin(a) * d)), 0.45, 1, dt, false);
         }
         if (chance(4)) this.spawn(this.tex.smoke, 0x9a7a58, foot.clone().add(rnd(0.3)).setY(foot.y + 0.2), new Vector3(0, 0.3, 0), 1, 0.2, 0.5, 0.7, 0, false);
-        // Its owner alone sees where it lies: a fine outline round the mound (the user 07/12, « repère piste B »).
-        if (e.owner === this.player) this.burrowMarks.put(e.id, foot, r + 0.4, TEAM_COLORS[e.owner] ?? 0xffffff, t);
       }
     }
     // Silence des ions: a dome of cold light over the zone, a marked edge on the ground, motes drifting inside.

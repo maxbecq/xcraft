@@ -35,7 +35,6 @@ import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, CASTING, FACE_TO, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
-import { setGlass } from './glass';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1679,6 +1678,10 @@ export class EntityRenderer {
     this.hostile = (a, b) => world.hostile(a, b);
     const hosted = new Map<number, Entity[]>(); // Z Pod id -> its add-ons
     for (const e of world.entities.values()) if (e.host) hosted.set(e.host, [...(hosted.get(e.host) ?? []), e]);
+    // Voyageurs under their Manteau: the allied units within its reach are drawn see-through (the user 07/12).
+    const cloaks: Entity[] = [];
+    for (const d of world.entities.values()) if (d.veil > 0 && d.hp > 0) cloaks.push(d);
+    const cloakR = BALANCE.abilities.manteau.radius * FP;
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
@@ -1846,7 +1849,8 @@ export class EntityRenderer {
       if (v.skel) stepSkeleton(v, dt);
       // Déphasage: the Béhémoth as two glitching holograms in place of see-through (render/views.ts setPhaseHolo).
       const holo = e.type === 'behemoth' && e.phased > 0;
-      setCloak(v, seeThrough(e) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : '');
+      const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
+      setCloak(v, (seeThrough(e) || veiled) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
@@ -1890,13 +1894,7 @@ export class EntityRenderer {
         }
         if (crown) crown.visible = roi;
       }
-      // Bouclier de plasma (the user's ask, 2026-12-01): the building shut in a case of glass while it lasts, in over
-      // 0.3 s, its rim whitening in its last 0.6 s and gone in 0.5 s.
-      if (e.def.kind === 'building' && (e.phased > 0 || v.model.userData.glass)) {
-        const k = Math.max(0, Math.min(1, ((v.model.userData.glassK as number | undefined) ?? 0) + (e.phased > 0 ? dt / 0.3 : -dt / 0.5)));
-        v.model.userData.glassK = k;
-        setGlass(v.model, k, e.phased > 0 ? Math.max(0, 1 - e.phased / TICK_RATE / 0.6) : 1, performance.now() / 1000);
-      }
+      // (Bouclier de plasma: no case of glass now, the user 07/12; its wall of smoke: render/isfx.ts SmokeWalls.)
       // Enfouissement (the user's pick, 2026-11-23): a buried Créature sinks into the ground, and comes back up out of it.
       if (e.type === 'creature') {
         const k = (v.model.userData.burrow ??= 0) as number;
