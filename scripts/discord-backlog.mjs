@@ -36,6 +36,7 @@ export function parseBacklog(md) {
 /** Public title: no bracketed status notes, dates, branches, paths, hashes or remarks about people. */
 export function cleanTitle(raw) {
   const inProgress = /\[[^\]]*en cours[^\]]*\]/i.test(raw);
+  const onHold = /\[[^\]]*en suspens[^\]]*\]/i.test(raw);
   let t = raw
     .replace(/\[[^\]]*\]/g, '')
     .replace(/\([^)]*\)/g, '')
@@ -44,7 +45,7 @@ export function cleanTitle(raw) {
     .replace(/\s+([,.])/g, '$1')
     .replace(/\s{2,}/g, ' ')
     .replace(/^[\s,:;]+|[\s,:;]+$/g, '');
-  return t + (inProgress ? ' — en cours' : '');
+  return t + (inProgress ? ' — en cours' : onHold ? ' — en suspens' : '');
 }
 
 const LEAKS = [
