@@ -30,6 +30,7 @@ STRIKE_BONES = {"Spine": 0.5, "Spine01": 0.5, "Spine02": 0.5, "RightShoulder": 1
                 "RightHand": 1}  # how much of the clip each takes: half the spine, his hips stay seated
 PALM_AT, PALM_DEPTH = 0.4, 0.12  # the shaft in his palm: along his hand from the wrist, and off it on the palm side
 KNUCKLE, CURL = 0.55, 1.5  # his fingers bend there, by so much (radians), round the shaft
+POINT_LEN, HALO_PUSH, HALO_GROW = 0.095, 0.004, 1.3  # the lance's blue point, from its tip down; its halo off it
 ATTACK_FRAMES = 48  # the attack clip, sampled finer than saurian.py's 16 for the clip's quick blow
 
 src, rider_src, strike, dst, *rest = sys.argv[sys.argv.index("--") + 1:]
@@ -406,6 +407,40 @@ rmesh.select_set(True)
 mesh.select_set(True)
 bpy.context.view_layer.objects.active = mesh
 bpy.ops.object.join()
+
+# --- the halo on the lance's point (the user 07/12): its blue point copied, pushed out along its normals, a mesh of its
+# own hanging from the lance's bone (not skinned: the game gives it its glow, models.ts spearGlow, where every skinned
+# mesh takes the team's skin)
+lance_i = mesh.vertex_groups["lance"].index
+on_l = [v for v in mesh.data.vertices if any(g.group == lance_i and g.weight > 0.99 for g in v.groups)]
+top = max(v.co.z for v in on_l)
+point = {v.index for v in on_l if v.co.z > top - POINT_LEN}
+bm = bmesh.new()
+bm.from_mesh(mesh.data)
+bm.verts.ensure_lookup_table()
+bm.faces.ensure_lookup_table()
+keep = {f.index for f in bm.faces if all(v.index in point for v in f.verts)}
+bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.index not in keep], context="FACES")
+bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)  # one shell, not the split pieces' seams
+bm.normal_update()
+mid = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+for v in bm.verts:  # a little larger all round, and off its faces: the glow wraps the point, past its tip
+    v.co = mid + (v.co - mid) * HALO_GROW + v.normal * HALO_PUSH
+halo = bpy.data.objects.new("lance_halo", bpy.data.meshes.new("lance_halo"))
+bm.to_mesh(halo.data)
+halo.data.validate()
+bm.free()
+glow = bpy.data.materials.new("lance_halo")
+glow.diffuse_color = (0.3, 0.75, 1.0, 0.5)
+halo.data.materials.append(glow)
+scene.collection.objects.link(halo)
+arm.data.pose_position = "REST"
+bpy.context.view_layer.update()
+halo.parent, halo.parent_type, halo.parent_bone = arm, "BONE", "lance"
+halo.matrix_world = Matrix()
+arm.data.pose_position = "POSE"
+print("halo", len(halo.data.vertices), "vertices, point from z", round(top - POINT_LEN, 3))
 
 arm.animation_data.action = None
 bpy.ops.object.select_all(action="SELECT")
