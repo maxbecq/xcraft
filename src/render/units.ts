@@ -2657,6 +2657,7 @@ export class EntityRenderer {
       this.pose(v, dt);
       if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
+      if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -4374,6 +4375,58 @@ const STRIKES: Record<string, Strike> = {
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
+
+/**
+ * A blow's phase from the sim's cooldown, for a fighter without a rig of its own: -1 fully wound up as its hit nears,
+ * 1 the moment it lands (its shot leaves then, and the effects' sparks with it), eased back after; 0 at rest.
+ */
+function blowPhase(e: Entity, holdMs = STRIKE_HOLD_MS): number {
+  const a = (e.def as UnitDef).attack;
+  const o = e.order?.kind;
+  if (!a || e.cooldown <= 0 || (o !== 'attack' && o !== 'attackMove')) return 0;
+  const since = ((ticks(a.cooldown) - e.cooldown) / TICK_RATE) * 1000;
+  const left = (e.cooldown / TICK_RATE) * 1000;
+  const wind = Math.min(STRIKE_WIND_MS, a.cooldown * 1000 * 0.45);
+  if (since < holdMs) {
+    const u = since / holdMs;
+    return u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
+  }
+  if (left < wind) {
+    const u = 1 - left / wind;
+    return -(1 - (1 - u) * (1 - u));
+  }
+  return 0;
+}
+
+const TURN_A = new Vector3();
+const TURN_Q = new Quaternion();
+const TURN_P = new Quaternion();
+const SIDE = new Vector3(1, 0, 0);
+/** Turns a bone by `angle` about `axis`, given in the model's frame, on top of the pose its clip gave it this frame. */
+function swingBone(model: Object3D, bone: Object3D | undefined, axis: Vector3, angle: number): void {
+  if (!bone?.parent || !angle) return;
+  model.getWorldQuaternion(TURN_Q);
+  bone.parent.getWorldQuaternion(TURN_P);
+  TURN_A.copy(axis).applyQuaternion(TURN_Q).applyQuaternion(TURN_P.invert()).normalize();
+  bone.quaternion.premultiply(TURN_Q.setFromAxisAngle(TURN_A, angle));
+}
+
+/** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
+ * avec l'étincelle »): the Serf and the Cadavre réanimé, who wears its look. */
+const TOOL_BLOWS = new Set(['serf', 'cadavre']);
+/** The tool raised over the head in both hands as the hit nears, the back arched, then brought down on the foe as it
+ * lands (the effects' knock and sparks then), the chest thrown after it; over whatever clip plays. */
+function toolBlow(v: View, e: Entity): void {
+  const k = blowPhase(e);
+  if (!k) return;
+  const m = v.model;
+  const [ra, la, rf, lf, sp] = (m.userData.blowBones ??= ['RightArm', 'LeftArm', 'RightForeArm', 'LeftForeArm', 'Spine02'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
+  const lift = Math.max(0, -k);
+  const hit = Math.max(0, k);
+  for (const arm of [ra, la]) swingBone(m, arm, SIDE, -2.6 * lift - 0.9 * hit);
+  for (const fore of [rf, lf]) swingBone(m, fore, SIDE, -0.7 * lift);
+  swingBone(m, sp, SIDE, -0.3 * lift + 0.4 * hit);
+}
 
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
 const BOW_NOCKS: [number, number, number][] = [[0.95, 2.816, -0.049], [0.95, 0.585, -0.049]];
