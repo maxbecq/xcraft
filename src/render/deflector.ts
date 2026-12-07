@@ -1,4 +1,4 @@
-import { BackSide, type Box3, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, type Object3D, PlaneGeometry, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
 import { isLite } from './textures';
 
 /**
@@ -11,11 +11,14 @@ import { isLite } from './textures';
  * near it, twists with the height and rises slowly. Each step is lit from one side by a second, cheaper look towards the
  * light, so the cloud has a lit flank and a dark one; deep indigo and violet, denser cyan filaments in its thick, a soft
  * halo where it thins. The ring's edges are torn by the noise but the cylinder still reads. Its far half is drawn on the
- * cylinder's back faces, so the tower hides it where it stands before it, its near half on the front faces; the head on top shows through the thin parts. Nothing on the
- * ground. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
+ * cylinder's back faces, so the tower hides it where it stands before it, its near half on the front faces; the head on top
+ * shows through the thin parts. Then, of that cloud: « Mieux, mais avec des reflets blancs/bleu, plus proche du bâtiment et
+ * générant de la lumière »: the ring hugs the tower, white-blue glints catch the light on its filaments, the filaments glow,
+ * and the plasma lights the tower and the ground round its foot (below, `towerSurfaces` and `groundLight`). Nothing rises
+ * above the tower, no ring on the ground. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
  */
-const R_IN = 0.5;
-const R_OUT = 0.86;
+const R_IN = 0.36;
+const R_OUT = 0.64;
 
 /** Smooth value noise, one lattice cell every `CELL` texels, tiling every `SIDE`: read once a step where the shader's
  * own would take eight hashes (ten Déflecteurs on a 1080p screen cost 31-45 ms a frame with those). Made once. */
@@ -90,7 +93,7 @@ float density(vec3 p, out float fil) {
   // filaments: thin ridges of a finer noise, stretched along the whirl
   float ridge = 1.0 - abs(2.0 * dfN(q * vec3(1.6, 5.0, 1.6) + 11.0) - 1.0);
   fil = pow(ridge, 6.0);
-  return clamp((n - 0.43) * 4.5, 0.0, 1.0) * ring * height;
+  return clamp((n - 0.4) * 4.5, 0.0, 1.0) * ring * height;
 }
 float coarse(vec3 p) { // the look towards the light: one octave
   float r = length(p.xz);
@@ -123,8 +126,13 @@ void main() {
       float side = 0.6 + 0.4 * dot(normalize(p.xz + 1e-4), normalize(L.xz));
       vec3 c0 = mix(vec3(0.06, 0.025, 0.2), vec3(0.38, 0.2, 0.78), shade * side);
       c0 = mix(c0, vec3(0.45, 0.9, 1.0) * (0.7 + 0.5 * shade), fil * smoothstep(0.35, 0.8, den) * 0.9);
-      float st = 1.0 - exp(-den * dt * 20.0);
+      // bright white-blue glints where a filament catches the light on the lit flank
+      float glint = smoothstep(0.25, 0.65, fil * shade * side) * smoothstep(0.3, 0.7, den);
+      c0 = mix(c0, vec3(0.88, 0.95, 1.0) * 1.8, glint);
+      float st = 1.0 - exp(-den * dt * 28.0);
       col += T * st * c0;
+      // the plasma's own light: its filaments glow, seen through the cloud
+      col += T * vec3(0.35, 0.65, 1.0) * fil * den * dt * 3.0;
       T *= 1.0 - st;
       if (T < 0.03) break;
     }
@@ -137,6 +145,8 @@ void main() {
   });
 
 export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: number) => void {
+  // The tower's own surfaces, before the field is hung on it: they take the plasma's light (below).
+  const lit = towerSurfaces(holder);
   const size = box.getSize(new Vector3());
   const W = Math.max(size.x, size.z);
   const t = { value: 0 };
@@ -155,7 +165,63 @@ export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: n
     m.scale.set(W, size.y, W);
     holder.add(m);
   }
+  // The plasma's light (the user 07/12: « générant de la lumière »), without a light of the renderer's (none in the game:
+  // one would weigh on every material on screen): the tower glows a pale blue that breathes with it, and a soft light
+  // lies on the ground round its foot, strongest at the tower and fading out, no ring.
+  const pool = new Mesh(new PlaneGeometry(1, 1), groundLight(t, seed));
+  pool.rotation.x = -Math.PI / 2;
+  // Laid 0.12 world units up: the building's foot sinks into the ground, which would hide it.
+  pool.position.set((box.min.x + box.max.x) / 2, box.min.y + 0.12 / holder.getWorldScale(new Vector3()).y, (box.min.z + box.max.z) / 2);
+  pool.scale.set(W * 2.6, W * 2.6, 1);
+  pool.userData.noPick = true;
+  pool.userData.noShadow = true;
+  pool.renderOrder = 4;
+  holder.add(pool);
+  const phase = ((seed * 0.618) % 1) * Math.PI * 2;
   return (time: number) => {
     t.value = time;
+    const k = 0.3 + 0.08 * Math.sin(time * 2.3 + phase) + 0.04 * Math.sin(time * 7.1 + phase * 3);
+    for (const m of lit) m.emissiveIntensity = k;
   };
 }
+
+/** The tower's lit materials, its own copies (freed with the view: `owned`, as models.ts marks them), turned to glow pale
+ * blue. Not its glowing lines (`fx_*`), nor a material that glows already. */
+function towerSurfaces(holder: Object3D): MeshStandardMaterial[] {
+  const out: MeshStandardMaterial[] = [];
+  holder.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    for (let p: Object3D | null = o; p && p !== holder; p = p.parent) if (p.name.startsWith('fx_')) return;
+    const mat = mesh.material as MeshStandardMaterial;
+    if (Array.isArray(mat) || !mat.isMeshStandardMaterial || mat.emissiveMap || mat.emissive.getHex() !== 0) return;
+    const c = mat.clone();
+    c.userData.owned = true;
+    c.onBeforeCompile = mat.onBeforeCompile;
+    c.customProgramCacheKey = mat.customProgramCacheKey;
+    c.emissive = new Color(0x6a9cff);
+    c.emissiveIntensity = 0.3;
+    mesh.material = c;
+    out.push(c);
+  });
+  return out;
+}
+
+/** The plasma's light on the ground: added to it, pale blue, from the tower's foot out to 1.3 of its width. */
+const groundLight = (t: { value: number }, seed: number) =>
+  new ShaderMaterial({
+    uniforms: { uT: t },
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `uniform float uT; varying vec2 vUv;
+void main() {
+  float r = length(vUv - 0.5) * 2.0;
+  float fall = pow(1.0 - smoothstep(0.1, 1.0, r), 1.5);
+  float k = 0.85 + 0.12 * sin(uT * 2.3 + ${(((seed * 0.618) % 1) * Math.PI * 2).toFixed(3)}) + 0.05 * sin(uT * 7.1);
+  gl_FragColor = vec4(vec3(0.25, 0.45, 1.0) * fall * 0.9 * k, 1.0);
+}`,
+  });
