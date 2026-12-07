@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Vector3 } from 'three';
+import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, QuadraticBezierCurve3, Raycaster, type Scene, TubeGeometry, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
@@ -342,7 +342,19 @@ export class Effects {
   private readonly tipMat = new MeshStandardMaterial({ color: 0xe8ecf4, emissive: 0x30343c, metalness: 0.85, roughness: 0.25 });
   private stuck: { obj: Object3D; left: number }[] = [];
   /** Vials thrown whole, turning over as they fly (the Régénérant's: the user 07/12, « le projectile doit être une fiole »). */
-  private vials: { obj: Group; from: Vector3; vel: Vector3; age: number; flight: number; spin: Vector3; then: () => void }[] = [];
+  private vials: { obj: Group; from: Vector3; vel: Vector3; age: number; flight: number; spin: Vector3; then: () => void; trail?: (at: Vector3, dt: number) => void; own: MeshStandardMaterial[] }[] = [];
+  /** The Réanimation's dead rising out of the ground once the vial has broken on them: seconds since, by id (UNDERGROUND sinks them). */
+  private raising: { id: number; age: number }[] = [];
+  /** Acid eating a building (Acide dissolvant): green stains and runs laid on its surface, growing, then fading. */
+  private corrosion: { mesh: Mesh; age: number; grow: number; size: number; run: boolean; at: Vector3 }[] = [];
+  /** The Acide dissolvant's stream: a tube of liquid along its arc, reaching out, then running out from its source. */
+  private acidJets: { mesh: Mesh<TubeGeometry, MeshStandardMaterial>; age: number; reach: number; hold: number }[] = [];
+  private readonly stainGeo = new PlaneGeometry(1, 1);
+  private readonly runGeo = new PlaneGeometry(1, 1).translate(0, -0.5, 0);
+  private readonly ray = new Raycaster();
+  private readonly canisterGeo = { body: new CylinderGeometry(0.07, 0.07, 0.24, 12), band: new CylinderGeometry(0.076, 0.076, 0.03, 12), cap: new CylinderGeometry(0.03, 0.045, 0.04, 8) };
+  private readonly canisterIron = new MeshStandardMaterial({ color: 0x3a3632, roughness: 0.55, metalness: 0.7 });
+  private readonly canisterBrass = new MeshStandardMaterial({ color: 0xa8782e, roughness: 0.4, metalness: 0.8 });
   private readonly vialGlass = new MeshStandardMaterial({ color: 0xe8f8f2, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.28 });
   private readonly vialCork = new MeshStandardMaterial({ color: 0x8a6a44, roughness: 0.9 });
   private readonly vialGeo = { body: new CylinderGeometry(0.07, 0.07, 0.15, 10), liquid: new CylinderGeometry(0.058, 0.058, 0.11, 10), neck: new CylinderGeometry(0.03, 0.04, 0.07, 8), cork: new CylinderGeometry(0.034, 0.03, 0.04, 8) };
@@ -860,30 +872,67 @@ export class Effects {
   /** A small glass vial of `color` thrown from → to, turning over as it flies; it breaks where it lands, in slivers of
    * glass and drops of what it held (grains of matter, no light), then `then`. */
   private vial(from: Vector3, to: Vector3, color: number, then: () => void): void {
-    const g = 14;
-    const T = 0.3 + from.distanceTo(to) * 0.06;
-    const vel = to.clone().sub(from).divideScalar(T);
-    vel.y += 0.5 * g * T;
     const obj = new Group();
+    const liquid = new MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0.15 });
     const add = (geo: CylinderGeometry, mat: MeshStandardMaterial, y: number) => {
       const m = new Mesh(geo, mat);
       m.position.y = y;
       m.castShadow = true;
       obj.add(m);
-      return m;
     };
-    add(this.vialGeo.liquid, new MeshStandardMaterial({ color, roughness: 0.4, emissive: color, emissiveIntensity: 0.15 }), -0.015);
+    add(this.vialGeo.liquid, liquid, -0.015);
     add(this.vialGeo.body, this.vialGlass, 0);
     add(this.vialGeo.neck, this.vialGlass, 0.11);
     add(this.vialGeo.cork, this.vialCork, 0.16);
     obj.scale.setScalar(1.3);
-    obj.position.copy(from);
-    this.scene.add(obj);
-    this.vials.push({ obj, from: from.clone(), vel, age: 0, flight: T, spin: new Vector3(9 + Math.random() * 3, 0, 3 + Math.random() * 2), then: () => {
+    this.throwSolid(obj, from, to, new Vector3(9 + Math.random() * 3, 0, 3 + Math.random() * 2), [liquid], () => {
       this.grains(to, 0xe8f6f0, 14, 1.9, 2.2, 0.06, 0.9, 1.1); // slivers of glass, flat, catching the light
       this.grains(to, color, 18, 1.6, 1.6, 0.07, 0.3, 0.9); // drops of what it held
       then();
-    } });
+    });
+  }
+
+  /** Green stains and runs of acid laid on a building's own surface, where rays from all round it meet it. */
+  private corrode(b: Entity, from: Vector3): void {
+    const R = b.radius / FP;
+    const top = this.top(b.id) ?? 1.5;
+    const centre = this.at(b.x, b.y, 0);
+    const hits: { at: Vector3; n: Vector3 }[] = [];
+    // From all round it and a little above, the side facing the Réservoir first: the acid eats the whole of it.
+    const toward = Math.atan2(from.z - centre.z, from.x - centre.x);
+    for (let i = 0; i < 60 && hits.length < 32; i++) {
+      const a = i < 8 ? toward + (Math.random() - 0.5) * 1.2 : Math.random() * 6.2832;
+      const eye = centre.clone().add(new Vector3(Math.cos(a) * (R + 3), top + 1 + Math.random() * 1.5, Math.sin(a) * (R + 3)));
+      const aim = centre.clone().add(new Vector3((Math.random() - 0.5) * R * 1.2, top * (0.15 + Math.random() * 0.75), (Math.random() - 0.5) * R * 1.2));
+      this.ray.set(eye, aim.sub(eye).normalize());
+      for (const h of this.ray.intersectObjects(this.scene.children, true)) {
+        // (not the stream itself, nor flying matter, nor marks and rings)
+        if (!(h.object instanceof Mesh) || h.object instanceof InstancedMesh || h.object.geometry instanceof TubeGeometry || !(h.object.material instanceof MeshStandardMaterial) || !h.face) continue;
+        if (Math.hypot(h.point.x - centre.x, h.point.z - centre.z) > R + 0.3 || h.point.y < centre.y + 0.05) break;
+        hits.push({ at: h.point.clone(), n: h.face.normal.clone().transformDirection(h.object.matrixWorld) });
+        break;
+      }
+    }
+    for (const [i, h] of hits.entries()) {
+      const run = i % 3 === 2;
+      const mesh = new Mesh(run ? this.runGeo : this.stainGeo, new MeshBasicMaterial({ color: i % 2 ? 0x5aa818 : 0x3d7a0e, alphaMap: this.stain, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      mesh.position.copy(h.at).addScaledVector(h.n, 0.012);
+      mesh.lookAt(h.at.clone().add(h.n));
+      this.scene.add(mesh);
+      this.corrosion.push({ mesh, age: -i * 0.07, grow: 1.6 + Math.random(), size: 0.35 + Math.random() * 0.4, run, at: h.at });
+    }
+  }
+
+  /** Something solid thrown from → to on an arc, turning over by `spin` (radians a second about x, y, z); `trail` each
+   * frame of its flight where it is; `then` as it lands, when it is taken away (and its `own` materials with it). */
+  private throwSolid(obj: Group, from: Vector3, to: Vector3, spin: Vector3, own: MeshStandardMaterial[], then: () => void, trail?: (at: Vector3, dt: number) => void): void {
+    const g = 14;
+    const T = 0.3 + from.distanceTo(to) * 0.06;
+    const vel = to.clone().sub(from).divideScalar(T);
+    vel.y += 0.5 * g * T;
+    obj.position.copy(from);
+    this.scene.add(obj);
+    this.vials.push({ obj, from: from.clone(), vel, age: 0, flight: T, spin, then, trail, own });
   }
 
   /** The Humans' spells, each cast its own way; false: not one of them (Effects.ability draws it). */
@@ -990,27 +1039,77 @@ export class Effects {
         return true;
       }
       case 'reanimation': {
-        // Réanimation: a vial of dark tincture thrown on the body; it soaks the ground black, a violet-grey vapour
-        // crawls over it, and the earth is thrown off as the body gets up.
+        // Réanimation: a vial of dark tincture thrown on the body (the user 07/12: « le projectile doit être une fiole »);
+        // it soaks the ground black, a violet-grey vapour crawls over it, and the earth is thrown off as the body gets up
+        // out of it. Not seen before that (« l'unité ne doit pas apparaître avant l'animation »): under the ground till then.
         const t = struck((e) => e.type === 'cadavre');
         const at = t ? this.at(t.x, t.y, 0.1) : p;
-        this.flask(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), at, 0x5a3a78, () => {
+        if (t) UNDERGROUND.set(t.id, 3.2);
+        this.vial(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), at, 0x5a3a78, () => {
           this.decal(at.clone().setY(at.y - 0.07), 0.9, 0x18101c, 10);
           this.vapour(at, 0x5a4a6a, 22, 1.3, 1.8, 1, 0.2, 0.6);
-          this.later.push({ t: 0.25, fn: () => this.grains(at, 0x5a4a38, 22, 1.6, 2.6, 0.1, 0.6, 1.4) });
+          this.later.push({
+            t: 0.35,
+            fn: () => {
+              this.grains(at, 0x5a4a38, 22, 1.6, 2.6, 0.1, 0.6, 1.4);
+              if (t) this.raising.push({ id: t.id, age: 0 });
+            },
+          });
         });
         return true;
       }
       case 'napalm': {
-        // Charge de napalm: the Phalangiste throws an iron canister at the machine; it bursts in fire, burning jelly
-        // flung about and sticking, thick black smoke rising (its flames while it is held: Effects.lasting).
+        // Charge de napalm (the user 07/12: « pas d'éclat de verre, plus inspiré des VFX de feu. Le projectile doit être
+        // visible »): an iron canister banded in brass, big enough to follow, thrown tumbling, its wick burning at its tail
+        // and smoking all the way; on the machine it bursts in a ball of fire licking upward (the fires' painted tongues and
+        // colours, FIRE.human), burning jelly flung about that lands and burns on, embers flying, thick black smoke rolling
+        // up (its flames while it is held: Effects.lasting).
         const t = struck((e) => e.def.kind === 'unit' && !!(e.def as UnitDef).mechanical);
         const to = t ? chest(t) : p.clone().setY(p.y + 0.5);
-        this.flask(handOf(this.casterOf(world, 'phalangiste', c.x, c.y), 0.9), to, 0x3a3a40, () => {
-          this.explosion(to, 0.8);
-          this.grains(to, 0xe0661a, 20, 2, 2.2, 0.09, 0.6, 1.5);
-          this.grains(to, 0x3a3a40, 8, 2.4, 2.6, 0.08, 0.3, 1.4);
-          for (let i = 0; i < 12; i++) this.later.push({ t: i * 0.1, fn: () => this.spawn(this.tex.smoke, 0x26221e, to.clone().add(rnd(0.3)), new Vector3((Math.random() - 0.5) * 0.4, 1.4 + Math.random(), (Math.random() - 0.5) * 0.4), 1.8, 0.4, 1.5, 0.7, 0, false) });
+        const F = FIRE.human;
+        const can = new Group();
+        for (const [geo, mat, y] of [[this.canisterGeo.body, this.canisterIron, 0], [this.canisterGeo.band, this.canisterBrass, 0.07], [this.canisterGeo.band, this.canisterBrass, -0.07], [this.canisterGeo.cap, this.canisterBrass, 0.13]] as const) {
+          const m = new Mesh(geo, mat);
+          m.position.y = y;
+          m.castShadow = true;
+          can.add(m);
+        }
+        can.scale.setScalar(1.5);
+        const wick = new Vector3();
+        this.throwSolid(can, handOf(this.casterOf(world, 'phalangiste', c.x, c.y), 0.9), to, new Vector3(7, 0, 4), [], () => {
+          // the ball of fire: tongues thrown out and up, the hottest in its heart
+          for (let i = 0; i < 42 * this.density; i++) {
+            const a = Math.random() * 6.2832;
+            const out = Math.random();
+            const v = new Vector3(Math.cos(a) * out * 2.2, 1 + Math.random() * 2.2, Math.sin(a) * out * 2.2);
+            this.spawn(this.tex.tongue, out < 0.3 ? F.core : Math.random() < 0.5 ? F.body[0] : F.body[1], to.clone().add(rnd(0.15)), v, 0.45 + Math.random() * 0.35, 0.5 + Math.random() * 0.4, 1.1 + Math.random() * 0.6, 0.95, -1.4, false);
+          }
+          // burning jelly flung about: it lands and burns on where it lies a moment
+          const ground = heightAt(this.map, to.x, to.z);
+          for (let i = 0; i < 9; i++) {
+            const a = Math.random() * 6.2832;
+            const d = 0.4 + Math.random() * 1.2;
+            const lie = new Vector3(to.x + Math.cos(a) * d, ground + 0.05, to.z + Math.sin(a) * d);
+            const T = 0.35 + Math.random() * 0.2;
+            const vel = lie.clone().sub(to).divideScalar(T);
+            vel.y += 0.5 * 14 * T;
+            this.chips.spawn(to.clone(), vel, T / 0.78, 0.09 + Math.random() * 0.05, i % 2 ? 0xff8c1a : 0xe0661a, 14, 0.5, ground);
+            for (let k = 0; k < 14; k++) this.later.push({ t: T + k * 0.12, fn: () => this.spawn(this.tex.tongue, k % 3 ? F.body[k % 2] : F.tips, lie.clone().add(rnd(0.08)), new Vector3(0, 0.9 + Math.random() * 0.5, 0), 0.4, 0.22 * (1 - k / 16), 0.08, 0.95, -0.6, false) });
+            this.later.push({ t: T, fn: () => this.decal(lie.clone().setY(ground + 0.03), 0.35 + Math.random() * 0.2, 0x1a1410, 8) });
+          }
+          // embers: short hot streaks flying up and cooling
+          for (let i = 0; i < 16; i++) {
+            const end = to.clone().add(new Vector3((Math.random() - 0.5) * 3, 1 + Math.random() * 2.2, (Math.random() - 0.5) * 3));
+            this.streaks.spawn(i % 2 ? F.embers[0] : F.embers[1], to.clone(), end, 0.35 + Math.random() * 0.3, 0.15, 0.25, 0.035, 1);
+          }
+          // thick black smoke rolling up after it
+          for (let i = 0; i < 16; i++) this.later.push({ t: 0.1 + i * 0.09, fn: () => this.spawn(this.tex.smoke, i % 2 ? F.smoke[0] : F.smoke[1], to.clone().add(rnd(0.35)).setY(to.y + 0.3), new Vector3((Math.random() - 0.5) * 0.4, 1.3 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4), 2, 0.5, 1.8, 0.75, -0.05, false) });
+          this.decal(to.clone().setY(ground + 0.03), 1.3, 0x14100c, 12);
+        }, (at, dt) => {
+          // its wick, burning at its tail, and a thin trail of smoke behind it
+          wick.set(0, 0.13 * 1.5, 0).applyQuaternion(can.quaternion).add(at);
+          if (Math.random() < dt * 60) this.spawn(this.tex.tongue, Math.random() < 0.5 ? F.body[0] : F.core, wick.clone(), new Vector3(0, 0.6, 0), 0.18, 0.28, 0.1, 0.95, -0.5, false);
+          if (Math.random() < dt * 30) this.spawn(this.tex.smoke, 0x6a625a, wick.clone(), new Vector3(0, 0.25, 0), 0.8, 0.1, 0.45, 0.5, 0, false);
         });
         return true;
       }
@@ -1049,26 +1148,38 @@ export class Effects {
         return true;
       }
       case 'acidedissolvant': {
-        // Acide dissolvant: a jet of acid pumped from the Réservoir onto the building, drop after drop on an arc for a
-        // second; where it lands it splashes, pale fumes rise off what it eats, and a burnt stain is left.
+        // Acide dissolvant (the user 07/12: « Il faut un jet plus réaliste. Des effets de corrosion verts doivent apparaître
+        // sur le bâtiment »): a stream of acid pumped from the Réservoir, one unbroken rope of liquid on its arc for a
+        // second, breaking into drops at its end and as it runs out; where it lands it splashes; green stains and runs
+        // spread over the building's own walls, pale fumes rising off them, then they fade.
         const cuve = this.casterOf(world, 'cuve', c.x, c.y);
         const from = cuve ? this.at(cuve.x, cuve.y, 1.15) : p.clone().setY(p.y + 1);
-        const to = p.clone().setY(p.y + 0.5);
-        const g = 14;
-        const T = 0.35 + from.distanceTo(to) * 0.05;
-        for (let i = 0; i < 34; i++) {
+        const b = struck((e) => e.def.kind === 'building');
+        const to = b ? this.at(b.x, b.y, 0.45 * (this.top(b.id) ?? 1.5)) : p.clone().setY(p.y + 0.5);
+        // the rope of liquid: on its arc, as high as the drops' (4·arc·k(1−k) over the straight line)
+        const rise = 0.35 + from.distanceTo(to) * 0.12;
+        const mid = from.clone().lerp(to, 0.5).setY((from.y + to.y) / 2 + 2 * rise);
+        const tube = new TubeGeometry(new QuadraticBezierCurve3(from, mid, to), 48, 0.035, 6, false);
+        const jet = new Mesh(tube, new MeshStandardMaterial({ color: 0x8fd63a, emissive: 0x2a4a08, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.85 }));
+        jet.geometry.setDrawRange(0, 0);
+        this.scene.add(jet);
+        const T = 0.3;
+        this.acidJets.push({ mesh: jet, age: 0, reach: T, hold: 1.1 });
+        // drops shed off it and off its end, the splash where it lands
+        const curve = new QuadraticBezierCurve3(from, mid, to);
+        for (let i = 0; i < 40; i++) {
           this.later.push({
-            t: i * 0.03,
+            t: T * 0.5 + i * 0.03,
             fn: () => {
-              const aim = to.clone().add(rnd(0.5));
-              const vel = aim.clone().sub(from).divideScalar(T);
-              vel.y += 0.5 * g * T;
-              this.chips.spawn(from.clone().add(rnd(0.06)), vel, T / 0.78, 0.07 + Math.random() * 0.05, i % 3 ? 0x9be03a : 0xc8f060, g, 0.7, aim.y - 0.4);
+              const at = curve.getPoint(0.55 + Math.random() * 0.45);
+              this.chips.spawn(at, curve.getTangent(0.9).multiplyScalar(2 + Math.random() * 2).add(rnd(0.6)), 0.5, 0.035 + Math.random() * 0.04, i % 3 ? 0x9be03a : 0xc8f060, 14, 0.7, heightAt(this.map, at.x, at.z));
             },
           });
-          if (i % 4 === 0) this.later.push({ t: T + i * 0.03, fn: () => (this.grains(to, 0x9be03a, 4, 1.6, 1.8, 0.06, 0.5, 0.8), this.vapour(to, 0xdce8c0, 5, 1.3, 2.2, 0.9, 0.9, 0.5)) });
+          if (i % 3 === 0) this.later.push({ t: T + i * 0.03, fn: () => (this.grains(to, 0x9be03a, 5, 1.6, 1.8, 0.05, 0.5, 0.8), this.vapour(to, 0xdce8c0, 4, 1.1, 2, 0.9, 0.9, 0.45)) });
         }
-        this.later.push({ t: T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
+        this.later.push({ t: T + 1.1, fn: () => this.grains(to, 0x9be03a, 14, 1.2, 1, 0.06, 0.4, 1) });
+        if (b) this.later.push({ t: T, fn: () => this.corrode(b, from) });
+        else this.later.push({ t: T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
         return true;
       }
       case 'explosioncuve': {
@@ -3651,12 +3762,55 @@ export class Effects {
       const k = Math.min(v.age, v.flight);
       v.obj.position.copy(v.from).addScaledVector(v.vel, k).setY(v.from.y + v.vel.y * k - 7 * k * k);
       v.obj.rotation.x += v.spin.x * dt;
+      v.obj.rotation.y += v.spin.y * dt;
       v.obj.rotation.z += v.spin.z * dt;
-      if (v.age < v.flight) return true;
+      if (v.age < v.flight) return v.trail?.(v.obj.position, dt), true;
       this.scene.remove(v.obj);
-      ((v.obj.children[0] as Mesh).material as MeshStandardMaterial).dispose(); // its liquid's own colour
+      for (const m of v.own) m.dispose();
       v.then();
       return false;
+    });
+    this.raising = this.raising.filter((r) => {
+      r.age += dt;
+      const up = Math.max(0, Math.min(1, r.age / 0.9));
+      if (up >= 1) return void UNDERGROUND.delete(r.id), false;
+      UNDERGROUND.set(r.id, 3.2 * (1 - up) * (1 - up));
+      return true;
+    });
+    this.acidJets = this.acidJets.filter((j) => {
+      j.age += dt;
+      const n = j.mesh.geometry.index!.count;
+      const head = Math.min(1, j.age / j.reach);
+      const tail = Math.max(0, Math.min(1, (j.age - j.reach - j.hold) / j.reach));
+      if (tail >= 1) {
+        this.scene.remove(j.mesh);
+        j.mesh.geometry.dispose();
+        j.mesh.material.dispose();
+        return false;
+      }
+      // whole segments of 6 sides × 2 triangles × 3 indices
+      const seg = 36;
+      const start = Math.floor((tail * n) / seg) * seg;
+      j.mesh.geometry.setDrawRange(start, Math.floor((head * n) / seg) * seg - start);
+      return true;
+    });
+    this.corrosion = this.corrosion.filter((c) => {
+      if (c.age < 0) return (c.age += dt), c.mesh.scale.setScalar(0.001), true;
+      c.age += dt;
+      const g = Math.min(1, c.age / c.grow);
+      const fade = 1 - Math.max(0, (c.age - 6) / 2.5);
+      if (fade <= 0) {
+        this.scene.remove(c.mesh);
+        (c.mesh.material as MeshBasicMaterial).dispose();
+        return false;
+      }
+      // a stain spreads out; a run creeps down the wall from it
+      if (c.run) c.mesh.scale.set(c.size * 0.35, c.size * (0.3 + 1.7 * g), 1);
+      else c.mesh.scale.setScalar(c.size * (0.3 + 0.7 * Math.sqrt(g)));
+      (c.mesh.material as MeshBasicMaterial).opacity = 0.9 * Math.min(1, c.age / 0.3) * fade;
+      // pale fumes off what it eats, while it eats
+      if (!c.run && c.age < 5 && Math.random() < dt * 2.5) this.spawn(this.tex.smoke, 0xd4e4b8, c.at.clone().add(rnd(0.08)), new Vector3(0, 0.45, 0), 1.3, 0.12, 0.5, 0.4, 0, false);
+      return true;
     });
     this.stuck = this.stuck.filter((st) => {
       if ((st.left -= dt) > 0) return true;
