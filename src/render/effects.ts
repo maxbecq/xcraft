@@ -15,6 +15,7 @@ import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
+import { Flux } from './isfx';
 import { BALISE, Fronts, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -332,6 +333,7 @@ export class Effects {
   private readonly chips: Chips;
   private readonly nets: Nets;
   private readonly drops: Drops;
+  private readonly flux: Flux;
   private readonly charts: Charts;
   private readonly pulses: Pulses;
   private readonly stasis: Stasis;
@@ -520,6 +522,7 @@ export class Effects {
     this.nets = new Nets(scene);
     this.charts = new Charts(scene);
     this.drops = new Drops(scene);
+    this.flux = new Flux(scene);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
@@ -1596,13 +1599,8 @@ export class Effects {
         return true;
       }
       case 'bouclierplasma': {
-        // Bouclier de plasma: the case closing round the building: a circle at its foot, lines climbing its walls,
-        // slivers of glass thrown off (the case of glass: render/glass.ts).
-        const b = near((e) => e.def.kind === 'building' && e.phased > 0, 3);
-        const r = (b ? (b.def as { size: number }).size * 0.5 : 1.5) * 1.3;
-        this.circle(p, r, 0x6ae8ff, 0.6);
-        this.rise(p, r, 0x6ae8ff, 40, 2.4, true);
-        this.later.push({ t: 0.4, fn: () => shards(p.clone().setY(p.y + 2), 0xc8f4ff, 16, r) });
+        // Bouclier de plasma (the user 07/12: « ça ne ressemble pas du tout… flux de lumière tournoyants »): no case of
+        // glass; its plasma ribbons spin up round the building as it comes on (render/isfx.ts Flux, Effects.isSpells).
         return true;
       }
     }
@@ -1702,9 +1700,6 @@ export class Effects {
         this.cloud(p, 0xb02020, 30, 1, 0.7, 1.8, 0.7);
         for (let i = 0; i < 14; i++) this.spawn(this.tex.glow, 0xd83030, p.clone().setY(p.y + 0.4), rnd(1.8).setY(1.5 + Math.random() * 1.5), 0.7, 0.22, 0.1, 1, 9, true);
         this.decal(p.clone().setY(p.y - 0.07), 1.2, 0x4a0c0c, 20);
-        break;
-      case 'bouclierplasma': // a ring as the case of glass closes round it (render/glass.ts)
-        this.ring(p, 0x6ae8ff, 2.5, 1);
         break;
       case 'jetdesable': // sand thrown into the vehicle's works
         for (let i = 0; i < 40; i++) this.spawn(this.tex.smoke, 0xc8a86a, p.clone().add(rnd(0.4)), rnd(2.6).setY(0.5 + Math.random() * 0.8), 1.6 + Math.random() * 0.8, 0.5, 1.6, 0.9, 0, false);
@@ -1991,7 +1986,8 @@ export class Effects {
       }
       // Déphasage, a unit: cyan sparkles over its see-through body.
       if (e.phased > 0 && !building && chance(16)) this.spawn(this.tex.glow, 0x9af0ff, onBody(Math.random() * 6.28, Math.random()), new Vector3(), 0.3, 0.16, 0.03, 1, 0, true);
-      // Bouclier de plasma, a building: a case of glass of its shape (render/glass.ts, set in render/units.ts).
+      // Bouclier de plasma, a building: plasma ribbons whirling round it (render/isfx.ts Flux).
+      if (e.phased > 0 && building) this.flux.put(e.id, foot, r * 1.35, (this.top(e.id) ?? tall) * 1.15, dt);
       // Enfouissement: a mound of earth over the buried Créature (it sinks under it: render/units.ts), a little dust.
       if (e.burrowed) {
         for (let i = 0; i < 14; i++) {
@@ -3870,6 +3866,7 @@ export class Effects {
       return true;
     });
     this.drops.step(dt);
+    this.flux.step(dt);
     this.corrosion = this.corrosion.filter((c) => {
       if (c.age < 0) return (c.age += dt), c.mesh.scale.setScalar(0.001), true;
       c.age += dt;
