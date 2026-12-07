@@ -493,6 +493,10 @@ export class Effects {
   top: (id: number) => number | undefined = () => undefined;
   /** A fire Élémentaire's body as drawn (world) and its facing: render/units.ts body. */
   body: (id: number) => { at: Vector3; heading: number } | undefined = () => undefined;
+  /** A model's middle as drawn (render/units.ts centre). */
+  centre: (id: number) => Vector3 | undefined = () => undefined;
+  /** When each socle's Kit Détection pod lands (performance seconds): its radar starts only then (the user 07/12). */
+  private readonly kitLands = new Map<number, number>();
   /** A point on a unit's model (world), its hand say: render/units.ts handAt. */
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a bone of a unit's rigged model is now (world): its right hand as it throws, say (render/units.ts boneAt). */
@@ -1335,7 +1339,10 @@ export class Effects {
         const R = BALANCE.abilities.impulsion.radius ?? 2;
         // (the user 07/12: « le rayon par cercle concentrique doit bien partir de l'espion »: the rings leave its emitter
         // already lit and wide enough to be seen there, a flash of the emitter as they go)
-        const from = head(near((e) => e.type === 'zespion'));
+        // (then « viennent encore de plus haut que la sonde et ne sont pas exactement dans son alignement »: from the
+        // middle of the probe's body as drawn, bob included, on the straight line to the zone)
+        const spy = near((e) => e.type === 'zespion');
+        const from = (spy && this.centre(spy.id)) ?? head(spy);
         const T = 0.35 + from.distanceTo(p) * 0.04;
         this.pulses.send(from, p.clone().setY(p.y + 0.4), 0x6affd8, 7, 0.07, T, 0.28, 0.75, 40);
         this.pulses.send(from, from.clone().add(p.clone().sub(from).setLength(0.05)), 0x6affd8, 2, 0.12, 0.25, 0.15, 0.5, 40);
@@ -1449,6 +1456,7 @@ export class Effects {
         const to = head(s);
         const from = to.clone().add(new Vector3(-2.5, 11, -1));
         const T = 0.55;
+        if (s && c.kind === 'kitdetection') this.kitLands.set(s.id, performance.now() / 1000 + T);
         this.chips.spawn(from, to.clone().sub(from).divideScalar(T), T / 0.78, 0.2, 0x56635a, 0, 0.8, to.y - 0.5);
         this.streaks.spawn(color, from, to, T, 0.15, 1.6, 0.06, 0.8);
         this.later.push({
@@ -1911,7 +1919,8 @@ export class Effects {
       // Kit auto-réparateur: an LCD repair bar over the socle while it mends; Kit Patte ultramécanique: the leg drawn on
       // an LCD for a few seconds once fitted (render/zfx.ts Badges).
       // Kit Détection: its radar scope over it, turning (render/zfx.ts Radars).
-      if (e.support & KIT.detection) this.radars.put(e.id, foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.55), 0.5);
+      // (« l'animation ne doit commencer que lorsque le kit est tombé »)
+      if (e.support & KIT.detection && (this.kitLands.get(e.id) ?? 0) <= performance.now() / 1000) this.radars.put(e.id, foot.clone().setY(foot.y + (this.top(e.id) ?? tall) + 0.55), 0.5);
       if (e.support & KIT.reparateur && e.hp < e.maxHp) this.badges.put(`${e.id}:repair`, 'repair', over(), e.hp / e.maxHp);
       if (e.support & KIT.patte && (this.patteShown.get(e.id) ?? 0) < 3.5) this.patteShown.set(e.id, this.badges.put(`${e.id}:patte`, 'patte', over()));
     }

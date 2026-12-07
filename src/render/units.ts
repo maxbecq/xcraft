@@ -950,6 +950,20 @@ export class EntityRenderer {
     return skin.localToWorld(p);
   }
 
+  /** The middle of a model as drawn this frame (world), its bob and hover included; none out of view. */
+  centre(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v || !v.root.visible) return undefined;
+    // its drawn parts only, not a hidden hit box
+    const box = new Box3();
+    v.model.updateMatrixWorld(true);
+    v.model.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && m.visible && !o.userData.noPick) box.union(new Box3().setFromBufferAttribute(m.geometry.attributes.position as BufferAttribute).applyMatrix4(m.matrixWorld));
+    });
+    return box.isEmpty() ? undefined : box.getCenter(new Vector3());
+  }
+
   top(id: number, built = true): number | undefined {
     const v = this.views.get(id);
     if (!v) return undefined;

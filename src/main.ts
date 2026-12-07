@@ -430,6 +430,7 @@ effects.aimAt = (id) => units.aimAt(id);
 effects.shift = (id) => units.shift(id);
 effects.top = (id) => units.top(id);
 effects.body = (id) => units.body(id);
+effects.centre = (id) => units.centre(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);
 effects.mouthDir = (id) => units.mouthDir(id);
 effects.bone = (id, name) => units.boneAt(id, name);
