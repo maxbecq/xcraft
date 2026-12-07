@@ -1269,6 +1269,15 @@ export class Effects {
         this.rise(at, (copy ? copy.radius / FP : 0.4) + 0.1, 0x7dffb0, 16, copy ? (this.top(copy.id) ?? 1.2) : 1.2);
         return true;
       }
+      case 'concentration': {
+        // Concentration énergétique: a line from the Druide to the spot, the block's outline traced on the ground and
+        // its walls climbing from it, slivers of crystal thrown off as it sets (the prism while it stands: Effects.isSpells).
+        const R = BALANCE.abilities.concentration.radius ?? 3;
+        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.3), 0x8fe8ff);
+        sweep(R, 0x8fe8ff, 2, 0.5);
+        this.later.push({ t: 0.15, fn: () => (this.rise(p, R, 0x8fe8ff, 34, 1.3, true), shards(p.clone().setY(p.y + 0.3), 0xc8f4ff, 22, R * 0.9)) });
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
