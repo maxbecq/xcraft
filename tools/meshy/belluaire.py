@@ -28,7 +28,8 @@ HELPERS = ("grip", "pole_r", "reins_l", "pole_l")  # IK targets, gone once baked
 STRIKES = {"Charged_Axe_Chop": (72, 107, 112), "Heavy_Hammer_Swing": (9, 36, 42)}
 STRIKE_BONES = {"Spine": 0.5, "Spine01": 0.5, "Spine02": 0.5, "RightShoulder": 1, "RightArm": 1, "RightForeArm": 1,
                 "RightHand": 1}  # how much of the clip each takes: half the spine, his hips stay seated
-PALM = 0.25  # his palm past his wrist, of his arm's length
+PALM_AT, PALM_DEPTH = 0.4, 0.12  # the shaft in his palm: along his hand from the wrist, and off it on the palm side
+KNUCKLE, CURL = 0.55, 1.5  # his fingers bend there, by so much (radians), round the shaft
 ATTACK_FRAMES = 48  # the attack clip, sampled finer than saurian.py's 16 for the clip's quick blow
 
 src, rider_src, strike, dst, *rest = sys.argv[sys.argv.index("--") + 1:]
@@ -57,7 +58,7 @@ for e in mesh.data.edges:
     links.setdefault(x, []).append(y)
     links.setdefault(y, []).append(x)
 fist = arm.matrix_world @ arm.data.bones["lance"].head_local
-seen, lance, debris = set(), set(), set()
+seen, lance, debris, shaft = set(), set(), set(), set()
 for v in mesh.data.vertices:
     if v.index in seen or lw(v) < 0.999:
         continue
@@ -71,10 +72,18 @@ for v in mesh.data.vertices:
     if all(lw(mesh.data.vertices[i]) >= 0.999 for i in piece):
         lance |= piece
         zs = [vs[i].z for i in piece]
+        if max(zs) - min(zs) > 0.4:  # its shaft, butt to point
+            shaft |= piece
         if max(zs) < fist.z:  # bits of his old right leg saurian.py took for the lance's
             debris |= piece
         elif max(zs) - min(zs) < 0.1 and min(zs) < fist.z + 0.12:  # his old fist round the shaft
             debris |= piece
+# saurian.py set the lance's bone among his old fist's vertices, off the shaft: where the shaft really passes there
+sz = sorted((vs[i] for i in shaft), key=lambda c: c.z)
+c_lo, c_hi = (sum(h, Vector()) / len(h) for h in (sz[:len(sz) // 2], sz[len(sz) // 2:]))
+off_axis = c_lo.lerp(c_hi, (fist.z - c_lo.z) / (c_hi.z - c_lo.z)) - fist
+print("shaft", len(shaft), "off axis", tuple(round(x, 4) for x in off_axis))
+off_axis.z = 0
 SADDLE = 0.47  # what lies above this (of the box's height) over the back is the rider; below, the saddle
 old = []
 for v in mesh.data.vertices:
@@ -161,7 +170,7 @@ reach = (j[1] - j[0]).length + (j[2] - j[1]).length
 sh = eb["rider_RightArm"].head.copy()
 delta = sh + (L.head - sh).normalized() * REST_REACH * reach - L.head
 L.translate(delta)
-dl = mesh.matrix_world.inverted().to_3x3() @ delta
+dl = mesh.matrix_world.inverted().to_3x3() @ (delta - off_axis)  # its shaft through the bone
 for v in mesh.data.vertices:
     if any(g.group == lance_g for g in v.groups):
         v.co += dl
@@ -296,9 +305,6 @@ for a in list(bpy.data.actions):
 
 att = next(a for a in acts if a.name.startswith("attack"))
 idl = next(a for a in acts if a.name.startswith("idle"))
-use(idl)
-scene.frame_set(0)
-hold = P["rider_RightHand"].matrix.inverted() @ P["lance"].matrix  # the lance in his fist, as he holds it at rest
 use(att)
 span = att.frame_range[1] - att.frame_range[0]
 for fc in curves(att):  # saurian.py's raptor moves stretched over the finer clip
@@ -312,23 +318,59 @@ for f, ((_, k), q) in enumerate(zip(plan, taken)):
         b = P["rider_" + n]
         b.rotation_quaternion = rest_q[n].slerp(q[n], k * w)
         b.keyframe_insert("rotation_quaternion", frame=f)
-# Held rigidly as at rest, the clip's fist (an axe's, a hammer's) would swing the point back over his shoulder: the
-# lance stays in his fist but turns, as he strikes, forward, then down at the foe before the raptor's snout.
+# The lance in his palm, every frame of every clip: its shaft through the middle of his hand's vertices. Held rigidly
+# as at rest, the clip's fist (an axe's, a hammer's) would swing the point back over his shoulder: as he strikes it
+# turns, forward, then down at the foe before the raptor's snout.
+# Meshy's hand has no finger bones: one is added, its fingers curled round the shaft, which lies in his palm.
+hand_g = rmesh.vertex_groups["rider_RightHand"].index
+hv = [v for v in rmesh.data.vertices if any(g.group == hand_g and g.weight > 0.6 for g in v.groups)]
+wrist = arm.data.bones["rider_RightHand"].head_local
+tip = max((v.co for v in hv), key=lambda c: (c - wrist).length)
+hand_len = (tip - wrist).length
+along = (tip - wrist).normalized()
+pts = np.array([tuple(v.co) for v in hv])
+normal = Vector(np.linalg.svd(pts - pts.mean(axis=0))[2][2])  # the flat hand's thinnest direction
+if normal.x < 0:  # his palm, the side facing his thigh at rest (his right hand hangs at -x)
+    normal = -normal
+palm_local = arm.data.bones["rider_RightHand"].matrix_local.inverted() @ (
+    wrist + along * PALM_AT * hand_len + normal * PALM_DEPTH * hand_len)
+knuckle = wrist + along * KNUCKLE * hand_len
+fg = rmesh.vertex_groups.new(name="rider_RightFingers")
+for v in hv:
+    t = (v.co - wrist).dot(along) / hand_len
+    w = min(1, max(0, (t - KNUCKLE + 0.08) / 0.16))
+    if w > 0:
+        hw = next(g.weight for g in v.groups if g.group == hand_g)
+        fg.add([v.index], hw * w, "REPLACE")
+        rmesh.vertex_groups[hand_g].add([v.index], hw * (1 - w), "REPLACE")
+bpy.context.view_layer.objects.active = arm
+bpy.ops.object.mode_set(mode="EDIT")
+fb = arm.data.edit_bones.new("rider_RightFingers")
+fb.head, fb.tail, fb.parent = knuckle, tip, arm.data.edit_bones["rider_RightHand"]
+bpy.ops.object.mode_set(mode="OBJECT")
+curl_axis = arm.data.bones["rider_RightFingers"].matrix_local.to_3x3().inverted() @ along.cross(normal)
+curl = Quaternion(curl_axis.normalized(), CURL)  # turns the fingers' tips toward the palm
+P["rider_RightFingers"].rotation_mode = "QUATERNION"
 foe = arm.data.bones["snout"].head_local + Vector((0, -0.25, -0.1))
 up = Vector((0, 0, 1))
 rest_rot = arm.data.bones["lance"].matrix_local.to_quaternion()
-for f, (_, k) in enumerate(plan):
-    scene.frame_set(f)
-    # in his palm, not at his wrist (where the IK holds it at rest), once the blow is under way
-    palm = (P["rider_RightHand"].matrix @ Matrix.Translation((0, PALM * reach, 0))).translation
-    fist = (P["rider_RightHand"].matrix @ hold).translation.lerp(palm, k)
-    # raised, its point forward and a little up over the raptor's head; brought down onto the foe for the blow
-    b = smooth(min(1, max(0, (f / ATTACK_FRAMES - 0.32) / 0.16)))
-    aim = Vector((0, -1, 0.3)).normalized().lerp((foe - fist).normalized(), b).normalized()
-    turn = Quaternion().slerp(up.rotation_difference(aim), k)
-    P["lance"].matrix = Matrix.Translation(fist) @ (turn @ rest_rot).to_matrix().to_4x4()
-    P["lance"].keyframe_insert("location", frame=f)
-    P["lance"].keyframe_insert("rotation_quaternion", frame=f)
+for a in acts:
+    use(a)
+    f0, f1 = (int(x) for x in a.frame_range)
+    for f in range(f0, f1 + 1):
+        scene.frame_set(f)
+        palm = P["rider_RightHand"].matrix @ palm_local
+        k = plan[f][1] if a == att else 0
+        # raised, its point forward and a little up over the raptor's head; brought down onto the foe for the blow
+        b = smooth(min(1, max(0, (f / ATTACK_FRAMES - 0.32) / 0.16)))
+        aim = Vector((0, -1, 0.3)).normalized().lerp((foe - palm).normalized(), b).normalized()
+        turn = Quaternion().slerp(up.rotation_difference(aim), k)
+        P["lance"].matrix = Matrix.Translation(palm) @ (turn @ rest_rot).to_matrix().to_4x4()
+        P["lance"].keyframe_insert("location", frame=f)
+        P["lance"].keyframe_insert("rotation_quaternion", frame=f)
+    P["rider_RightFingers"].rotation_quaternion = curl
+    for f in (f0, f1):
+        P["rider_RightFingers"].keyframe_insert("rotation_quaternion", frame=f)
 print("strike", clip_name, "frames", w0, land, w1)
 
 # --- one material: the raptor's texture left, the rider's right
@@ -389,7 +431,7 @@ if rest:  # stills: side, front, three-quarter, at rest and through the blow
     s.collection.objects.link(cam)
     s.camera = cam
     c = (lo0 + hi0) / 2
-    for act, frames in ((idl, (1,)), (att, tuple(round(ATTACK_FRAMES * k / 8) for k in range(1, 8)))):
+    for act, frames in ((idl, (1,)), (att, tuple(range(0, ATTACK_FRAMES + 1, 3)))):
         arm.animation_data.action = act
         if act.slots:
             arm.animation_data.action_slot = act.slots[0]
