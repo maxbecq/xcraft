@@ -751,6 +751,15 @@ export class EntityRenderer {
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
   }
 
+  /** Where a bone of a unit's model is as posed now (world), by its name; none if not drawn or no such bone. */
+  boneAt(id: number, name: string): Vector3 | undefined {
+    const v = this.views.get(id);
+    const b = v?.root.visible ? v.model.getObjectByName(name) : undefined;
+    if (!b) return undefined;
+    v!.root.updateWorldMatrix(true, true);
+    return b.getWorldPosition(new Vector3());
+  }
+
   /**
    * The highest point of a unit's own body as it is posed (world): the point of Odin's lance, held upright (its bolt
    * to the sky, render/effects.ts). Its halo, circle and other effects are not its body. None if not drawn.
@@ -816,7 +825,7 @@ export class EntityRenderer {
     };
     turn('neck', -0.4 * back + 0.45 * lunge, 0.3 * shake * Math.sin(a * 26));
     turn('head', -0.3 * back + 0.25 * lunge, 0.15 * shake * Math.sin(a * 26 + 0.8));
-    turn('jaw', 0.8 * open);
+    turn('jaw', 0.65 * open); // (from above, wider swings the jaw under the head, out of sight)
   }
 
   /** The Alchimiste nearest a vial spell cast this tick throws it (Effects' vial leaves its hand VIAL_THROW.release s in). */
@@ -1765,13 +1774,15 @@ export class EntityRenderer {
       }
       v.hp = hp;
       if (v.flash && (v.flash.left -= dt) <= 0) unflash(v);
-      // Kit d'invisibilité (the user's pick, 2026-11-23): see-through for its side and for an enemy detecting it.
-      // Fitted with the kit, its LCD skeleton shows part by part first, and only then does it fade (lcdSkeleton).
+      // Kit d'invisibilité (the user 07/12: « Squelette LCD moins intense. Dure le temps de l'invisibilité pour le joueur
+      // et les alliés »): its side sees its dim LCD skeleton, solid, all the while it is invisible; an enemy detecting it
+      // sees it see-through as before, never the skeleton.
       const invis = !!(e.support & KIT.invisibilite);
-      if (invis && v.kitInvis === false) lcdSkeleton(v);
-      v.kitInvis = invis;
+      const skel = invis && !this.hostile(e.owner, player);
+      if (skel && !v.skel) lcdSkeleton(v);
+      else if (!skel && v.skel) dropSkeleton(v);
       if (v.skel) stepSkeleton(v, dt);
-      setCloak(v, seeThrough(e) && !(v.skel && v.skel.age < 1.5), e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
+      setCloak(v, seeThrough(e) && !v.skel, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
@@ -3748,7 +3759,7 @@ const EDGES = new WeakMap<BufferGeometry, EdgesGeometry>();
 /**
  * Kit d'invisibilité (the user 07/12: « des parties de squelette LCD de l'unité qui se révèlent de manière évolutive »,
  * no balls of light): the unit's own edges in the Z's LCD green, seen through its body, revealed part after part from
- * the ground up in steps as an LCD draws, flickering, then gone as it fades out.
+ * the ground up in steps as an LCD draws, then kept dim and flickering a little while the kit hides it (dropSkeleton).
  */
 function lcdSkeleton(v: View): void {
   const meshes: Mesh[] = [];
@@ -3761,7 +3772,7 @@ function lcdSkeleton(v: View): void {
   v.model.updateMatrixWorld(true);
   const y = new Map(meshes.map((m) => [m, new Box3().setFromObject(m).getCenter(new Vector3()).y]));
   meshes.sort((a, b) => y.get(a)! - y.get(b)!);
-  const mat = owned(new LineBasicMaterial({ color: 0x8cff5a, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false }));
+  const mat = owned(new LineBasicMaterial({ color: 0x5aa83c, transparent: true, opacity: 0.26, depthTest: false, depthWrite: false }));
   const parts = meshes.map((mesh, i) => {
     const line = new LineSegments(new EdgesGeometry(mesh.geometry, 30), mat);
     line.userData.noPick = true;
@@ -3780,8 +3791,11 @@ function stepSkeleton(v: View, dt: number): void {
     const k = Math.max(0, Math.min(1, (step - p.at) / 0.35));
     p.line.geometry.setDrawRange(0, Math.floor((k * p.n) / 2) * 2);
   }
-  s.mat.opacity = (s.age < 1.5 ? 0.95 : Math.max(0, 1 - (s.age - 1.5) / 0.6)) * (Math.random() < 0.1 ? 0.5 : 1);
-  if (s.age < 2.1) return;
+  s.mat.opacity = 0.26 * (Math.random() < 0.06 ? 0.6 : 1);
+}
+
+function dropSkeleton(v: View): void {
+  const s = v.skel!;
   for (const p of s.parts) {
     p.line.removeFromParent();
     p.line.geometry.dispose();

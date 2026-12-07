@@ -432,6 +432,8 @@ effects.top = (id) => units.top(id);
 effects.body = (id) => units.body(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);
 effects.mouthDir = (id) => units.mouthDir(id);
+effects.bone = (id, name) => units.boneAt(id, name);
+effects.player = PLAYER;
 effects.hammer = (id) => units.hammerAt(id);
 effects.tip = (id) => units.tipAt(id);
 units.onHammer = (at) => effects.thorImpact(at);
