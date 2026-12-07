@@ -15,7 +15,7 @@ import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
-import { Burrows, Flux, Holos, SmokeWalls } from './isfx';
+import { Burrows, Holos, Scaffolds, SmokeWalls } from './isfx';
 import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Radars, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -343,11 +343,11 @@ export class Effects {
   private readonly chips: Chips;
   private readonly nets: Nets;
   private readonly drops: Drops;
-  private readonly flux: Flux;
   /** The Isdaris' holograms (render/isfx.ts Holos): hex grids, geodesic shells, halos, reticles, phase bands. */
   private readonly holos: Holos;
   private readonly burrowMarks: Burrows;
   private readonly smokeWalls: SmokeWalls;
+  private readonly scaffolds: Scaffolds;
   /** The player this screen is (main.ts): marks only its owner sees. */
   player = 0;
   private readonly charts: Charts;
@@ -549,10 +549,10 @@ export class Effects {
     this.nets = new Nets(scene);
     this.charts = new Charts(scene);
     this.drops = new Drops(scene);
-    this.flux = new Flux(scene);
     this.holos = new Holos(scene);
     this.burrowMarks = new Burrows(fx, (x, z) => heightAt(this.map, x, z));
     this.smokeWalls = new SmokeWalls(scene);
+    this.scaffolds = new Scaffolds(scene);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
@@ -1567,9 +1567,9 @@ export class Effects {
         return true;
       }
       case 'silence': {
-        // Silence des ions: a line from the Druide to the spot (its wall of smoke and light while it lasts, standing up
-        // from the ground: Effects.isSpells; no circles or falling lines, which were the Manteau's, the user 07/12).
-        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.3), 0x5ae8c8);
+        // Silence des ions: a line from the Druide to the spot (its scaffold while it lasts, put up bar by bar:
+        // Effects.isSpells; no circles or falling lines, which were the Manteau's, the user 07/12).
+        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.3), 0x3ae6ff);
         return true;
       }
       case 'chocmental': {
@@ -1644,8 +1644,8 @@ export class Effects {
         return true;
       }
       case 'bouclierplasma': {
-        // Bouclier de plasma (the user 07/12: « ça ne ressemble pas du tout… flux de lumière tournoyants »): no case of
-        // glass; its plasma ribbons spin up round the building as it comes on (render/isfx.ts Flux, Effects.isSpells).
+        // Bouclier de plasma: no case of glass; its wall of smoke-lit light stands up round the building as it comes on
+        // (render/isfx.ts SmokeWalls, Effects.lasting).
         return true;
       }
     }
@@ -2057,8 +2057,10 @@ export class Effects {
       }
       // Déphasage, a unit: thin rings sliding up its see-through body, out of phase (render/isfx.ts Holos).
       if (e.phased > 0 && !building && e.type !== 'behemoth') this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
-      // Bouclier de plasma, a building: plasma ribbons whirling round it (render/isfx.ts Flux).
-      if (e.phased > 0 && building) this.flux.put(e.id, foot, r * 1.15, (this.top(e.id) ?? tall) * 1.1, dt);
+      // Bouclier de plasma, a building (the user 07/12: « Reprendre plutôt le cylindre de fumée testé pour le sort
+      // Isdaris 4. Il entoure tous les bâtiments concernés »): a wall of light lit by drifting smoke round each one it
+      // covers, fitted to its size, while it lasts (render/isfx.ts SmokeWalls).
+      if (e.phased > 0 && building) this.smokeWalls.put(`plasma:${e.id}`, new Vector3(x, heightAt(this.map, x, z), z), r * 1.2 + 0.3, ((this.top(e.id) ?? foot.y + tall) - foot.y) * 1.1, 0x5ae8c8);
       // Enfouissement: a mound of earth over the buried Créature (it sinks under it: render/units.ts), a little dust.
       if (e.burrowed) {
         for (let i = 0; i < 14; i++) {
@@ -2071,11 +2073,10 @@ export class Effects {
         if (e.owner === this.player) this.burrowMarks.put(e.id, foot, r + 0.4, TEAM_COLORS[e.owner] ?? 0xffffff, t);
       }
     }
-    // Silence des ions: a wall of light standing on the zone's edge, lit where smoke drifts through it (render/isfx.ts
-    // SmokeWalls; not the Manteau's dome, the user 07/12).
+    // Silence des ions: a scaffold of cyan bars over the zone, a field freezing it (render/isfx.ts Scaffolds).
     for (const zn of world.silences) {
       if (zn.until <= world.tick) continue;
-      this.smokeWalls.put(`silence:${zn.x},${zn.y}`, this.at(zn.x, zn.y, 0), zn.r / FP, 2.6, 0x5ae8c8);
+      this.scaffolds.put(`silence:${zn.x},${zn.y}`, this.at(zn.x, zn.y, 0), zn.r / FP, 2.4);
     }
     // Mur d'énergie: lines of field running along it. Concentration énergétique: a prism over its disc.
     this.prisms.begin(dt);
@@ -3903,10 +3904,10 @@ export class Effects {
       return true;
     });
     this.drops.step(dt);
-    this.flux.step(dt);
     this.holos.step(dt);
     this.burrowMarks.step();
     this.smokeWalls.step(dt);
+    this.scaffolds.step(dt);
     this.corrosion = this.corrosion.filter((c) => {
       if (c.age < 0) return (c.age += dt), c.mesh.scale.setScalar(0.001), true;
       c.age += dt;

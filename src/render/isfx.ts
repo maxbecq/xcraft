@@ -1,111 +1,4 @@
-import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Vector3 } from 'three';
-
-/** A ribbon's length round its orbit (radians), and how many segments draw it. */
-const ARC = 3.2;
-const SEG = 40;
-const RIBBONS = 5;
-
-/** A strip along a unit circle's arc in the XZ plane, `w` wide, its u running from tail (0) to head (1). */
-function arcStrip(w: number): BufferGeometry {
-  const pos: number[] = [];
-  const uv: number[] = [];
-  const index: number[] = [];
-  for (let j = 0; j <= SEG; j++) {
-    const a = (j / SEG) * ARC;
-    for (const r of [1 - w / 2, 1 + w / 2]) pos.push(Math.cos(a) * r, 0, Math.sin(a) * r);
-    uv.push(j / SEG, 0, j / SEG, 1);
-    if (j) index.push(2 * j - 2, 2 * j - 1, 2 * j + 1, 2 * j - 2, 2 * j + 1, 2 * j);
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  return g;
-}
-
-/** A trail's fade: nothing at its tail, brightening to a white-hot head, soft at both edges. */
-function trailMap(): CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 16;
-  const g = c.getContext('2d')!;
-  const along = g.createLinearGradient(0, 0, 128, 0);
-  // (no white-hot head any more: « trop feu d'artifice », the user 07/12)
-  along.addColorStop(0, 'rgba(255,255,255,0)');
-  along.addColorStop(0.5, 'rgba(255,255,255,0.35)');
-  along.addColorStop(0.88, 'rgba(255,255,255,0.65)');
-  along.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = along;
-  g.fillRect(0, 0, 128, 16);
-  g.globalCompositeOperation = 'destination-in';
-  const across = g.createLinearGradient(0, 0, 0, 16);
-  across.addColorStop(0, 'rgba(0,0,0,0)');
-  across.addColorStop(0.5, 'rgba(0,0,0,1)');
-  across.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = across;
-  g.fillRect(0, 0, 128, 16);
-  return new CanvasTexture(c);
-}
-
-type Shell = { group: Group; spins: { mesh: Mesh; speed: number }[]; mats: MeshBasicMaterial[]; age: number; seen: boolean; gone: number };
-
-/**
- * The Bouclier de plasma (the user 07/12: « S'inspirer des VFX avec des flux de lumière tournoyants », then « trop feu
- * d'artifice »: fewer, wider, slower, paler): ribbons of
- * plasma turning round the building on orbits at different tilts and speeds, each a bright head trailing off; their
- * paths together draw the shield's shell, never a solid sphere. Kept per entity: put() each frame it holds.
- */
-export class Flux {
-  private readonly shells = new Map<number, Shell>();
-  private readonly map = trailMap();
-  private readonly geo = arcStrip(0.3);
-  constructor(private readonly scene: Scene) {}
-
-  put(id: number, foot: Vector3, R: number, H: number, dt: number): void {
-    let s = this.shells.get(id);
-    if (!s) {
-      const group = new Group();
-      const mats: MeshBasicMaterial[] = [];
-      const spins: Shell['spins'] = [];
-      for (let i = 0; i < RIBBONS; i++) {
-        const mat = new MeshBasicMaterial({ map: this.map, color: i % 3 === 2 ? 0x8a8cc4 : 0x6aa8cc, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
-        const mesh = new Mesh(this.geo, mat);
-        mesh.userData.noPick = true;
-        const orbit = new Group();
-        // each orbit its own tilt (spread round so the paths cover the shell) and way round
-        orbit.rotation.set((((i * 0.9) % 1.4) - 0.7) * 0.5, (i * 2.4) % 6.28, (((i * 1.7) % 1.2) - 0.6) * 0.5);
-        mesh.rotation.y = i * 1.3;
-        orbit.add(mesh);
-        group.add(orbit);
-        mats.push(mat);
-        spins.push({ mesh, speed: (i % 2 ? -1 : 1) * (0.55 + (i % 3) * 0.2) });
-      }
-      this.scene.add(group);
-      s = { group, spins, mats, age: 0, seen: true, gone: 0 };
-      this.shells.set(id, s);
-    }
-    s.seen = true;
-    s.gone = 0;
-    s.group.position.copy(foot).setY(foot.y + H * 0.42);
-    s.group.scale.set(R, H * 0.62, R);
-    s.age += dt;
-  }
-
-  step(dt: number): void {
-    for (const [id, s] of this.shells) {
-      if (!s.seen) s.gone += dt;
-      s.seen = false;
-      const k = Math.min(1, s.age / 1.5) * Math.max(0, 1 - s.gone / 0.6);
-      // they spin up from slow as it comes on
-      for (const r of s.spins) r.mesh.rotation.y += r.speed * dt * (0.4 + 0.6 * Math.min(1, s.age / 2));
-      for (const m of s.mats) m.opacity = 0.7 * k;
-      if (k > 0 || s.gone === 0) continue;
-      this.scene.remove(s.group);
-      for (const m of s.mats) m.dispose();
-      this.shells.delete(id);
-    }
-  }
-}
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Vector3, BoxGeometry, InstancedMesh, Matrix4, Quaternion } from 'three';
 
 /**
  * What a hologram draws (the user 07/12: « des choses plus science-fiction » for the Isdaris, no dot rings, no balls of
@@ -217,19 +110,20 @@ function haloTexture(): CanvasTexture {
   const d = g.createImageData(64, 1);
   for (let x = 0; x < 64; x++) {
     const u = Math.abs(x / 63 - 0.5) * 2;
-    const v = Math.min(1, 0.4 * Math.exp(-u * u * 7) + 0.3 * Math.exp(-u * u * 2) * (1 - u));
+    // a fine, defined core (the user 07/12: « rendre les arêtes un peu plus précises, même si le halo est bien ») in its halo
+    const v = Math.min(1, 0.75 * Math.exp(-u * u * 90) + 0.22 * Math.exp(-u * u * 7) + 0.18 * Math.exp(-u * u * 2) * (1 - u));
     d.data.set([255, 255, 255, Math.round(v * 255)], x * 4);
   }
   g.putImageData(d, 0, 0);
   return new CanvasTexture(c);
 }
 
-type VeilU = { time: { value: number }; holoShift: { value: number }; holoSeed: { value: number }; split: { value: Color }; amount: { value: number } };
+type VeilU = { time: { value: number }; holoShift: { value: number }; holoSeed: { value: number } };
 
 /**
  * The Manteau's threads (the user 07/12: « faire vivre le dôme avec des variations de lumière le long des arêtes, des
  * effets d'interférence comme sur l'effet déphasage »): pulses of light running up and round along them, and while a
- * bug plays, the Béhémoth's slide (HOLO_SLIDE) and a colour cast.
+ * bug plays, the Béhémoth's slide (HOLO_SLIDE), gentler.
  */
 function veilMaterial(color: number, map: CanvasTexture, u: VeilU): MeshBasicMaterial {
   const m = new MeshBasicMaterial({ color, map, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
@@ -241,7 +135,7 @@ function veilMaterial(color: number, map: CanvasTexture, u: VeilU): MeshBasicMat
   vVeil = position;
 ${HOLO_SLIDE}`,
     );
-    shader.fragmentShader = 'uniform float time;\nuniform vec3 split;\nuniform float amount;\nvarying vec3 vVeil;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = 'uniform float time;\nvarying vec3 vVeil;\n' + shader.fragmentShader.replace(
       '#include <map_fragment>',
       `#include <map_fragment>
   {
@@ -250,7 +144,6 @@ ${HOLO_SLIDE}`,
     float p1 = pow(0.5 + 0.5 * sin(vVeil.y * 9.0 - time * 1.8 + a * 3.0), 6.0);
     float p2 = pow(0.5 + 0.5 * sin(vVeil.y * 5.0 - time * 1.1 - a * 5.0 + 1.7), 8.0);
     diffuseColor.rgb *= 0.45 + 1.3 * p1 + 0.9 * p2;
-    diffuseColor.rgb = mix(diffuseColor.rgb, split * max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), amount);
   }`,
     );
   };
@@ -316,11 +209,10 @@ export class Holos {
     if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hex, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
     if (kind === 'veil') {
-      // the dome, its ring on the ground, and its ghost: a copy split off in another colour while a bug plays
-      const u = (tint: number): VeilU => ({ time: { value: 0 }, holoShift: { value: 0 }, holoSeed: { value: 0 }, split: { value: new Color(tint) }, amount: { value: 0 } });
-      const us = [u(0xff8ad8), u(0x6a7cff)];
-      obj.add(new Mesh(this.veil, veilMaterial(color, this.glow, us[0])), new Mesh(this.fine, mat()), new Mesh(this.veil, veilMaterial(color, this.glow, us[1])));
-      obj.userData.veil = { us, next: 1 + Math.random() * 2, left: 0, jump: 0 };
+      // the dome and its ring on the ground (no ghost copy split off any more: « Enlever la copie rose », the user 07/12)
+      const us: VeilU[] = [{ time: { value: 0 }, holoShift: { value: 0 }, holoSeed: { value: 0 } }];
+      obj.add(new Mesh(this.veil, veilMaterial(color, this.glow, us[0])), new Mesh(this.fine, mat()));
+      obj.userData.veil = { us, next: 1 + Math.random() * 2, left: 0 };
     }
     if (kind === 'sphere') obj.add(new LineSegments(this.ball, lines()));
     if (kind === 'halo') obj.add(new Mesh(this.dashes, mat()), new Mesh(this.fine, mat()));
@@ -400,31 +292,26 @@ export class Holos {
         const k = Math.min(1, age / 0.6);
         obj.scale.set(r * (0.3 + 0.7 * k), h * k, r * (0.3 + 0.7 * k));
         kids[0].rotation.y = age * 0.08;
-        // now and then a bug of transmission, as on the phased Béhémoth: bands slide, a copy splits off in another
-        // colour, the whole flickers (render/views.ts setPhaseHolo)
-        const v = obj.userData.veil as { us: VeilU[]; next: number; left: number; jump: number };
+        // now and then a bug of transmission, as on the phased Béhémoth but its own, gentler (the user 07/12: « atténuer
+        // l'effet de glitch (décalage moins marqué) »): bands slide a little, the whole flickers; no colour cast
+        const v = obj.userData.veil as { us: VeilU[]; next: number; left: number };
         const dt = age - (obj.userData.was ?? age);
         obj.userData.was = age;
         v.next -= dt;
         if (v.next <= 0 && v.left <= 0) {
           v.left = 0.1 + Math.random() * 0.2;
           v.next = 1.2 + Math.random() * 2.8;
-          v.jump = (Math.random() < 0.5 ? -1 : 1) * (0.04 + Math.random() * 0.04);
           for (const x of v.us) x.holoSeed.value = Math.random() * 10;
         }
         const bug = v.left > 0;
         if (bug) v.left -= dt;
         v.us.forEach((x, i) => {
           x.time.value = age;
-          x.holoShift.value = bug ? (0.25 + 0.35 * Math.random()) * (i ? -1 : 1) : 0;
-          x.amount.value = bug ? 0.7 : 0;
+          x.holoShift.value = bug ? (0.06 + 0.08 * Math.random()) * (i ? -1 : 1) : 0;
         });
-        kids[2].rotation.y = kids[0].rotation.y;
-        kids[2].position.set(v.jump, 0, -v.jump * 0.5);
-        const flick = bug && Math.random() < 0.35 ? 0.3 : 1;
+        const flick = bug && Math.random() < 0.3 ? 0.6 : 1;
         op(0, 0.4 * on * flick * (0.85 + 0.15 * Math.sin(age * 1.7)));
         op(1, 0.2 * on);
-        op(2, bug ? 0.3 * on : 0);
         break;
       }
       case 'halo': {
@@ -538,9 +425,9 @@ export class Burrows {
   }
 }
 
-/** Silence des ions (the user 07/12: « un cylindre sur la zone, avec des parois animées qui reproduisent l'effet que fait un
- * laser traversant de la fumée »): a straight wall of light standing on the zone's edge, lit only where smoke drifts
- * through it — slow curling volutes, uneven, a sharp line at the ground fading out upward. */
+/** A wall of light lit by drifting smoke (first the Silence des ions', the user 07/12: « un cylindre … laser traversant de
+ * la fumée »; now the Bouclier de plasma's round each building it covers): a straight wall standing on a circle, lit
+ * only where smoke drifts through it — slow curling volutes, uneven, a sharp line at the ground fading out upward. */
 export class SmokeWalls {
   private readonly geo = new CylinderGeometry(1, 1, 1, 120, 1, true).translate(0, 0.5, 0);
   private readonly live = new Map<string, { mesh: Mesh; mat: ShaderMaterial; age: number; seen: boolean }>();
@@ -606,3 +493,93 @@ void main() {
     }
   }
 }
+
+type Bar = { from: Vector3; to: Vector3; at: number };
+type Scaffold = { mesh: InstancedMesh; bars: Bar[]; age: number; seen: boolean; spark: number; sparkLeft: number };
+
+/**
+ * Silence des ions (the user 07/12: « comme un champ magnétique qui gèle la zone. Comme un échafaudage carré cyan qui
+ * s'établit sur la zone et gèle tous les sorts »): a scaffold of thin cyan bars on a square lattice over the zone, put up
+ * bar by bar from the middle out in under a second, then standing still while the zone lasts; a faint shiver of light
+ * running along its bars, now and then a bar flaring as a charge runs down it.
+ */
+export class Scaffolds {
+  private readonly box = new BoxGeometry(1, 1, 1);
+  private readonly live = new Map<string, Scaffold>();
+  private readonly m = new Matrix4();
+  private readonly q = new Quaternion();
+  private readonly v = new Vector3();
+  private readonly c = new Color();
+  constructor(private readonly scene: Scene) {}
+
+  /** Shows while called each frame: the zone's centre on the ground, its radius, the scaffold's height. */
+  put(key: string, at: Vector3, r: number, h: number): void {
+    let o = this.live.get(key);
+    if (!o) {
+      const bars: Bar[] = [];
+      const step = 1.5;
+      const n = Math.floor(r / step);
+      const inside = (i: number, j: number) => Math.hypot(i * step, j * step) <= r - 0.2;
+      const levels = [0.04, h * 0.5, h];
+      for (let i = -n; i <= n; i++)
+        for (let j = -n; j <= n; j++) {
+          if (!inside(i, j)) continue;
+          const d = Math.hypot(i, j) * step / r;
+          const p = (y: number, di = 0, dj = 0) => new Vector3((i + di) * step, y, (j + dj) * step);
+          // the post, then the rails to its neighbours east and south at each level, from the middle outward
+          bars.push({ from: p(0), to: p(h), at: d * 0.55 + Math.random() * 0.12 });
+          for (const [k, y] of levels.entries()) {
+            if (inside(i + 1, j)) bars.push({ from: p(y), to: p(y, 1, 0), at: d * 0.55 + 0.08 + k * 0.06 + Math.random() * 0.1 });
+            if (inside(i, j + 1)) bars.push({ from: p(y), to: p(y, 0, 1), at: d * 0.55 + 0.08 + k * 0.06 + Math.random() * 0.1 });
+          }
+        }
+      const mat = new MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
+      const mesh = new InstancedMesh(this.box, mat, bars.length);
+      mesh.renderOrder = 3;
+      mesh.frustumCulled = false;
+      mesh.userData.noPick = true;
+      this.scene.add(mesh);
+      o = { mesh, bars, age: 0, seen: true, spark: -1, sparkLeft: 0 };
+      this.live.set(key, o);
+    }
+    o.seen = true;
+    o.mesh.position.copy(at);
+  }
+
+  step(dt: number): void {
+    for (const [k, o] of this.live) {
+      if (!o.seen) {
+        this.scene.remove(o.mesh);
+        (o.mesh.material as Material).dispose();
+        o.mesh.dispose();
+        this.live.delete(k);
+        continue;
+      }
+      o.seen = false;
+      o.age += dt;
+      // now and then a charge runs down one bar
+      o.sparkLeft -= dt;
+      if (o.sparkLeft <= -0.6 - Math.random() * 1.5) (o.spark = Math.floor(Math.random() * o.bars.length)), (o.sparkLeft = 0.14);
+      o.bars.forEach((b, i) => {
+        const grow = Math.max(0, Math.min(1, (o.age - b.at) / 0.12));
+        const len = b.from.distanceTo(b.to);
+        // the bar grows from its start toward its end, as it is put up
+        this.v.subVectors(b.to, b.from).normalize();
+        this.q.setFromUnitVectors(UP, this.v);
+        const mid = this.v.multiplyScalar(len * grow * 0.5).add(b.from);
+        this.m.compose(mid, this.q, SIZE.set(0.045, Math.max(1e-4, len * grow), 0.045));
+        o.mesh.setMatrixAt(i, this.m);
+        // a faint shiver of light along the lattice, never agitated; a flare on the bar a charge runs down
+        const shiver = 0.55 + 0.12 * Math.sin(o.age * 2.3 + (b.from.x + b.to.z) * 1.7) + 0.06 * Math.sin(o.age * 7.1 + i);
+        const flare = i === o.spark && o.sparkLeft > 0 ? 1.6 : 0;
+        const fresh = grow < 1 ? 1 + (1 - grow) * 1.5 : 1;
+        this.c.setHex(0x3ae6ff).multiplyScalar((shiver + flare) * fresh * Math.min(1, grow * 3));
+        o.mesh.setColorAt(i, this.c);
+      });
+      o.mesh.instanceMatrix.needsUpdate = true;
+      if (o.mesh.instanceColor) o.mesh.instanceColor.needsUpdate = true;
+    }
+  }
+}
+const UP = new Vector3(0, 1, 0);
+const SIZE = new Vector3();
