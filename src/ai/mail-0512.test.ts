@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest';
+import { FACTIONS, type Faction } from '../data';
+import { FP, ticks } from '../sim/fixed';
+import { createMatch } from '../sim/setup';
+import type { Command, Entity, World } from '../sim/world';
+import { AI } from './ai';
+
+// The balancer's « Remarque pour l'IA » of 05/12, one scene each: the AI must give the order the remark asks for.
+
+/** A match with the players' starting units gone (their buildings stay), the AI for player 0. */
+function arena(factions: [Faction, Faction], level = 'normal'): { w: World; ai: AI; at: (type: string, owner: number, dx: number, dy: number) => Entity } {
+  const w = createMatch(factions);
+  for (const e of [...w.entities.values()]) if (e.owner >= 0 && e.def.kind === 'unit') w.entities.delete(e.id);
+  for (const p of w.players) [p.minerals, p.energy] = [0, 0];
+  const [cx, cy] = [(w.map.width * FP) / 2, (w.map.height * FP) / 2];
+  const at = (type: string, owner: number, dx: number, dy: number) => Object.assign(w.spawn(type, owner, cx + dx * FP, cy + dy * FP), { mana: 1 << 30 });
+  return { w, ai: new AI(w, 0, undefined, level), at };
+}
+
+/** The AI's orders over a few seconds, the world stepping with them. */
+function orders(w: World, ai: AI, seconds = 3): Command[] {
+  const out: Command[] = [];
+  const end = w.tick + ticks(seconds);
+  while (w.tick < end) {
+    const cmds = ai.think();
+    out.push(...cmds);
+    w.step(cmds);
+  }
+  return out;
+}
+
+const attacks = (cmds: Command[], target: number) => cmds.filter((c) => c.kind === 'attack' && c.target === target).flatMap((c) => c.ids);
+
+describe('Humains (équilibreur 05/12)', () => {
+  it('Plésiosaures hunt the enemy workers in a pack of three, not alone', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    const serf = at('serf', 1, 20, 0);
+    serf.held = ticks(60);
+    const two = [at('plesiosaure', 0, 0, 0), at('plesiosaure', 0, 0, 1)];
+    expect(attacks(orders(w, ai), serf.id)).toEqual([]);
+    const third = at('plesiosaure', 0, 1, 0);
+    const ids = new Set(attacks(orders(w, ai), serf.id));
+    for (const p of [...two, third]) expect(ids.has(p.id)).toBe(true);
+  });
+
+  it('Plésiosaures go for a lone living soldier near them before the workers far off', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    at('serf', 1, 30, 0).held = ticks(60);
+    const lone = at('auxiliaire', 1, 6, 0);
+    lone.held = ticks(60);
+    lone.hp = lone.maxHp = 5000;
+    const p = [0, 1, 2].map((i) => at('plesiosaure', 0, 0, i));
+    orders(w, ai, 1);
+    // Sent at it, or at it on their own already (in sight): the three on it.
+    expect(p.every((u) => (u.order?.kind === 'attack' || u.order?.kind === 'attackMove') && u.order.target === lone.id)).toBe(true);
+    expect((ai as unknown as { hunting: Set<number> }).hunting.size).toBe(3);
+  });
+
+  it('Belluaires hunt workers in pairs, under their Camouflage once near', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    const serf = at('serf', 1, 8, 0);
+    serf.held = ticks(60);
+    const b = [at('belluaire', 0, 0, 0), at('belluaire', 0, 0, 1)];
+    const cmds = orders(w, ai);
+    expect(new Set(attacks(cmds, serf.id))).toEqual(new Set(b.map((u) => u.id)));
+    expect(cmds.some((c) => c.kind === 'ability' && c.name === 'camouflage')).toBe(true);
+    // Their Attraper une proie on its own.
+    expect(b.every((u) => u.autoNet)).toBe(true);
+  });
+
+  it('Soigneurs: three in four on their Soin automatique, one in four on its Peau de roc automatique', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    const s = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => at('soigneur', 0, 0, i * 0.8));
+    orders(w, ai, 2);
+    expect(s.filter((u) => u.autoSkin).length).toBe(2);
+    expect(s.filter((u) => !u.autoOff).length).toBe(6);
+    expect(s.every((u) => !(u.autoSkin && !u.autoOff))).toBe(true);
+  });
+
+  it('a Bourdon drops its bomb among enemy walkers under it', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    w.players[0].minerals = 500;
+    w.players[0].energy = 500;
+    at('bourdon', 0, 0, 0);
+    for (const [dx, dy] of [[0.5, 0], [-0.5, 0], [0, 0.5]]) at('auxiliaire', 1, dx, dy).held = ticks(60);
+    expect(orders(w, ai, 2).some((c) => c.kind === 'ability' && c.name === 'minealchimique')).toBe(true);
+  });
+
+  it('a Bourdon flies over an enemy crowd ahead to bomb it', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    w.players[0].minerals = 500;
+    w.players[0].energy = 500;
+    const b = at('bourdon', 0, 0, 0);
+    const foes = [[5, 0], [5.5, 0.3], [5, 0.6]].map(([dx, dy]) => at('auxiliaire', 1, dx, dy));
+    for (const f of foes) f.held = ticks(60);
+    const cmds = orders(w, ai, 1);
+    expect(cmds.some((c) => c.kind === 'move' && c.ids.includes(b.id) && Math.abs(c.x - foes[0].x) < 2 * FP)).toBe(true);
+  });
+
+  it('Auxiliaires at home board a Scarabée', () => {
+    const { w, ai } = arena(['humains', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    const rally = (ai as unknown as { rallyPoint(h: Entity): { x: number; y: number } }).rallyPoint(home);
+    const scar = w.spawn('scarabee', 0, rally.x, rally.y);
+    for (let i = 0; i < 2; i++) w.spawn('auxiliaire', 0, rally.x + FP, rally.y + i * FP);
+    const cmds = orders(w, ai, 1);
+    expect(cmds.some((c) => c.kind === 'smart' && c.target === scar.id && c.ids.length === 2)).toBe(true);
+  });
+
+  it('Légionnaires with the Scie d’assaut go in a group of six for an expansion left unguarded', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    w.players[0].upgrades.scieassaut = 1;
+    const outpost = at(FACTIONS.humains.hq, 1, 10, 0);
+    outpost.buildLeft = 0;
+    const legion = Array.from({ length: 6 }, (_, i) => at('legionnaire', 0, 0, i * 0.8));
+    const cmds = orders(w, ai, 2);
+    const sent = new Set(cmds.filter((c) => c.kind === 'attack' && Math.abs(c.x - outpost.x) < FP && Math.abs(c.y - outpost.y) < FP).flatMap((c) => c.ids));
+    expect(legion.every((u) => sent.has(u.id))).toBe(true);
+  });
+
+  it('no hunt at a guarded expansion: the Légionnaires stay with the army', () => {
+    const { w, ai, at } = arena(['humains', 'humains']);
+    w.players[0].upgrades.scieassaut = 1;
+    const outpost = at(FACTIONS.humains.hq, 1, 10, 0);
+    outpost.buildLeft = 0;
+    at('tour', 1, 12, 2).buildLeft = 0;
+    for (let i = 0; i < 6; i++) at('legionnaire', 0, 0, i * 0.8);
+    orders(w, ai, 2);
+    expect((ai as unknown as { hunting: Set<number> }).hunting.size).toBe(0);
+  });
+
+  it('the Fortin goes at the top of the base’s ramp, on its plateau', () => {
+    const { w, ai } = arena(['humains', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    const ramp = (ai as unknown as { rampOf(h: Entity): { x: number; y: number } | undefined }).rampOf(home);
+    if (!ramp) return; // a map with no ramp at this base
+    expect(w.map.ramp[Math.floor(ramp.y / FP) * w.map.width + Math.floor(ramp.x / FP)]).toBeTruthy();
+    const spot = (ai as unknown as { spot(t: string, h: Entity, n: unknown, p: boolean): [number, number] | null }).spot('fortin', home, ramp, true);
+    expect(spot).not.toBeNull();
+    expect(Math.hypot(spot![0] + 1 - ramp.x / FP, spot![1] + 1 - ramp.y / FP)).toBeLessThan(8);
+  });
+});
