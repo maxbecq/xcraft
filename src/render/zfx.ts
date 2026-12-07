@@ -360,30 +360,25 @@ export class Fronts {
   }
 }
 
-/** Preview only: ?nanites=b shows the Nuage de nanites' second track (a mesh of hexagonal plates), else the swarm in formation. */
-const NANITES = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('nanites') ?? 'a' : 'a';
 const MAX_FLAKES = 2400;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 /**
  * The Nuage de nanites round each machine it covers (the user 07/12: « une idée plus technologique et moins
- * basique/magique »): micro-machines, small flakes of dull metal, no glow. Two tracks to choose from:
- * - a, a swarm in formation: three bands of flakes orbiting the machine, closing every two seconds into a lattice
- *   shell over it, then opening into bands again;
- * - b, a mesh of hexagonal plates fitting themselves together over it one by one, a few flakes crawling over it.
+ * basique/magique »): micro-machines, plates of dull metal, no glow, a swarm in formation: a lattice shell over the
+ * machine, turning slowly (the user 07/12, between it and orbiting bands: « Sphère »). Its plates 0.2 across, 54 of
+ * them (« avec des plaques un peu plus grandes et moins nombreuses pour améliorer la lisibilité »).
  */
 export class Nanites {
-  private readonly flakes = new InstancedMesh(new BoxGeometry(0.12, 0.12, 0.02), new MeshStandardMaterial({ color: 0x8a9290, metalness: 0.7, roughness: 0.6 }), MAX_FLAKES);
-  private readonly plates = new InstancedMesh(new CylinderGeometry(1, 1, 0.012, 6).rotateX(Math.PI / 2), new MeshStandardMaterial({ color: 0x3e4644, metalness: 0.9, roughness: 0.3, transparent: true, opacity: 0.85 }), MAX_FLAKES);
+  private readonly flakes = new InstancedMesh(new BoxGeometry(0.2, 0.2, 0.025), new MeshStandardMaterial({ color: 0x8a9290, metalness: 0.7, roughness: 0.6 }), MAX_FLAKES);
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
   private readonly s = new Vector3();
   private readonly at = new Vector3();
   private readonly ages = new Map<number, { age: number; seen: boolean }>();
   private nf = 0;
-  private np = 0;
   constructor(scene: Scene) {
-    for (const im of [this.flakes, this.plates]) {
+    for (const im of [this.flakes]) {
       im.count = 0;
       im.frustumCulled = false;
       im.castShadow = false;
@@ -406,39 +401,11 @@ export class Nanites {
       const rr = Math.sqrt(1 - y * y);
       return out.set(Math.cos(i * GOLDEN) * rr * R, y * H, Math.sin(i * GOLDEN) * rr * R);
     };
-    if (NANITES === 'b') {
-      const n = 46;
-      for (let i = 0; i < n && this.np < MAX_FLAKES; i++) {
-        const k = Math.min(1, Math.max(0, (a.age - i * 0.035) / 0.25));
-        if (k <= 0) continue;
-        const p = point(i, n, this.s);
-        const dir = p.clone().normalize();
-        this.q.setFromUnitVectors(new Vector3(0, 0, 1), dir);
-        // each plate flies in from further out and settles
-        const pos = p.multiplyScalar(1 + (1 - k) * 0.8).add(centre);
-        const size = 0.17 * Math.min(R, 1.2) * (0.6 + 0.4 * k);
-        this.m.compose(pos, this.q, new Vector3(size, size, 1));
-        this.plates.setMatrixAt(this.np++, this.m);
-      }
-      for (let i = 0; i < 14 && this.nf < MAX_FLAKES; i++) {
-        const lat = Math.sin(t * 0.7 + i) * 0.8;
-        const lon = t * (0.8 + (i % 3) * 0.3) + i * 2.1;
-        const pos = new Vector3(Math.cos(lon) * Math.cos(lat) * R * 1.05, Math.sin(lat) * H * 1.05, Math.sin(lon) * Math.cos(lat) * R * 1.05);
-        this.q.setFromUnitVectors(new Vector3(0, 0, 1), pos.clone().normalize());
-        this.m.compose(pos.add(centre), this.q, this.s.set(grow, grow, 1));
-        this.flakes.setMatrixAt(this.nf++, this.m);
-      }
-    } else {
-      const n = 96;
-      // 0: three orbiting bands, 1: the lattice shell; two seconds each, closing and opening in half a second
-      const phase = (a.age + id * 0.37) % 4;
-      const shell = MathUtils.smoothstep(phase, 1.6, 2.1) * (1 - MathUtils.smoothstep(phase, 3.6, 4.1));
+    {
+      const n = 54;
+      // the lattice shell for as long as it lasts, turning slowly (the user 07/12 picked « Sphère », no orbiting bands)
       for (let i = 0; i < n && this.nf < MAX_FLAKES; i++) {
-        const band = i % 3;
-        const ang = (Math.floor(i / 3) / (n / 3)) * Math.PI * 2 + t * (band === 1 ? -1.6 : 1.3);
-        const ring = new Vector3(Math.cos(ang) * R * (1 + band * 0.12), (band - 1) * H * 0.55, Math.sin(ang) * R * (1 + band * 0.12));
-        const lat = point(i, n, new Vector3()).applyAxisAngle(new Vector3(0, 1, 0), t * 0.4);
-        const pos = ring.lerp(lat, shell).multiplyScalar(0.3 + 0.7 * grow);
+        const pos = point(i, n, new Vector3()).applyAxisAngle(new Vector3(0, 1, 0), t * 0.4 + id * 0.37).multiplyScalar(0.3 + 0.7 * grow);
         this.q.setFromUnitVectors(new Vector3(0, 0, 1), pos.clone().normalize());
         this.m.compose(pos.add(centre), this.q, this.s.set(1, 1, 1));
         this.flakes.setMatrixAt(this.nf++, this.m);
@@ -453,9 +420,8 @@ export class Nanites {
       else (a.age += dt), (a.seen = false);
     }
     this.flakes.count = this.nf;
-    this.plates.count = this.np;
-    this.flakes.instanceMatrix.needsUpdate = this.plates.instanceMatrix.needsUpdate = true;
-    this.nf = this.np = 0;
+    this.flakes.instanceMatrix.needsUpdate = true;
+    this.nf = 0;
   }
 }
 
@@ -621,15 +587,15 @@ export class Badges {
     };
     const t = b.age;
     if (b.kind === 'weight') {
-      // three chevrons sliding down, the lowest brightest, and a floor bar pressed under them
-      const ph = (t * 2.2) % 1;
-      for (let k = 0; k < 3; k++) {
-        const y = Math.round(1 + (k + ph) * 3.6);
-        const v = 0.35 + 0.22 * (k + ph);
-        line(3, y, 8, y + 4, v);
-        line(12, y, 8, y + 4, v);
-      }
-      line(2, 14, 13, 14, 1);
+      // (the user 07/12: « l'icône d'alourdissement mieux dessinée et sans le trait qui figure le sol »): the cartoon
+      // ton weight, a knob on a flat-topped trapezoid with a big dark T cut in it (no handle loop, never a padlock nor
+      // a bell), sinking a cell now and then as if it pressed down; no floor
+      const y0 = 1 + (Math.floor(t * 1.6) % 2);
+      line(7, y0, 8, y0), line(7, y0 + 1, 8, y0 + 1); // the knob
+      for (let r = 0; r < 11; r++) line(4 - Math.floor(r / 3), y0 + 2 + r, 11 + Math.floor(r / 3), y0 + 2 + r, 0.9);
+      const cut = (x: number, y: number) => (lit[(y0 + y) * BC + x] = 0.12);
+      for (let x = 5; x <= 10; x++) cut(x, 4), cut(x, 5); // the T's bar
+      for (let y = 6; y <= 10; y++) cut(7, y), cut(8, y); // its stem
     } else if (b.kind === 'repair') {
       // a cross, blinking, and a bar of 12 segments, the last one being filled blinking
       const blink = Math.floor(t * 3) % 2 ? 1 : 0.55;
@@ -693,26 +659,30 @@ export class Badges {
 }
 
 /**
- * A Gravité alourdie's field round its socle as an instrument would draw it (no more glows): a ring of LCD-green dashes
- * at its reach turning slowly, and rings of dashes sweeping in from the reach to the socle one after the other, the
- * field pulled in. put() every frame while it lasts.
+ * A Gravité alourdie's field round its socle as an instrument would draw it (no more glows): rings of LCD-green dashes
+ * going out of the socle one after the other, and a ring at its reach turning slowly. (The user 07/12: « Cercles
+ * concentriques plus discrets : leur épaisseur et leur alpha doit être l'inverse de leur distance »: a ring's dashes
+ * are as thick, and as opaque, as 1 over its radius.) put() every frame while it lasts.
  */
 export class GravityField {
-  private readonly dash: BufferGeometry;
   private readonly fields = new Map<string, { group: Group; rings: Mesh[]; age: number; seen: boolean }>();
-  constructor(private readonly scene: Scene) {
-    // 48 dashes on a unit circle, each a flat quad 0.6 of its arc long
-    const pos: number[] = [];
+  constructor(private readonly scene: Scene) {}
+
+  /** Lays ring m's 48 dashes on radius r (tiles), each 0.6 of its arc long, as thick as 1/r and as opaque. */
+  private static lay(m: Mesh, r: number, alpha: number): void {
     const N = 48;
+    const w = MathUtils.clamp(0.24 / r, 0.012, 0.2);
+    const pos = (m.geometry.getAttribute('position') as Float32BufferAttribute).array as Float32Array;
+    let o = 0;
+    const P = (a: number, rr: number) => ((pos[o++] = Math.cos(a) * rr), (pos[o++] = 0), (pos[o++] = Math.sin(a) * rr));
     for (let i = 0; i < N; i++) {
       const a0 = (i / N) * Math.PI * 2;
       const a1 = a0 + (Math.PI * 2 * 0.6) / N;
-      const [r0, r1] = [0.985, 1];
-      const P = (a: number, r: number) => [Math.cos(a) * r, 0, Math.sin(a) * r];
-      pos.push(...P(a0, r0), ...P(a0, r1), ...P(a1, r1), ...P(a0, r0), ...P(a1, r1), ...P(a1, r0));
+      P(a0, r - w), P(a0, r), P(a1, r), P(a0, r - w), P(a1, r), P(a1, r - w);
     }
-    this.dash = new BufferGeometry();
-    this.dash.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    m.geometry.getAttribute('position').needsUpdate = true;
+    m.geometry.computeBoundingSphere();
+    (m.material as MeshBasicMaterial).opacity = alpha * MathUtils.clamp(0.9 / r, 0.04, 0.75);
   }
 
   put(key: string, at: Vector3, R: number): void {
@@ -721,8 +691,11 @@ export class GravityField {
       const group = new Group();
       const rings: Mesh[] = [];
       for (let i = 0; i < 4; i++) {
-        const m = new Mesh(this.dash, new MeshBasicMaterial({ color: 0x8cff5a, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+        const geo = new BufferGeometry();
+        geo.setAttribute('position', new Float32BufferAttribute(new Float32Array(48 * 6 * 3), 3));
+        const m = new Mesh(geo, new MeshBasicMaterial({ color: 0x8cff5a, transparent: true, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
         m.renderOrder = 2;
+        m.frustumCulled = false;
         group.add(m);
         rings.push(m);
       }
@@ -734,18 +707,13 @@ export class GravityField {
     f.group.position.copy(at).setY(at.y + 0.12);
     const on = Math.min(1, f.age / 0.6);
     // the reach: still, turning slowly
-    const outer = f.rings[0];
-    outer.scale.setScalar(R * on);
-    outer.rotation.y = f.age * 0.08;
-    (outer.material as MeshBasicMaterial).opacity = 0.55 * on;
-    // three sweeping in, a third of a cycle apart
+    GravityField.lay(f.rings[0], Math.max(1.2, R * on), on);
+    f.rings[0].rotation.y = f.age * 0.08;
+    // three going out of the socle, a third of a cycle apart
     for (let i = 1; i < 4; i++) {
       const k = (f.age / 2.4 + (i - 1) / 3) % 1;
-      const r = Math.max(1.2, R * (1 - k));
-      const m = f.rings[i];
-      m.scale.set(r, 1, r);
-      m.rotation.y = -f.age * 0.3 + i;
-      (m.material as MeshBasicMaterial).opacity = on * 0.6 * Math.sin(k * Math.PI);
+      GravityField.lay(f.rings[i], 1.2 + (R - 1.2) * k, on * Math.min(1, k * 10));
+      f.rings[i].rotation.y = -f.age * 0.3 + i;
     }
   }
 
@@ -757,7 +725,7 @@ export class GravityField {
         continue;
       }
       this.scene.remove(f.group);
-      for (const m of f.rings) (m.material as MeshBasicMaterial).dispose();
+      for (const m of f.rings) (m.material as MeshBasicMaterial).dispose(), m.geometry.dispose();
       this.fields.delete(key);
     }
   }

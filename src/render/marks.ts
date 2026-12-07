@@ -42,10 +42,7 @@ function zones(world: World, seen: (x: number, y: number) => boolean, put: (x: n
   // (A Z player's Balise de révélation has none: its LCD's rim says where it is, the user 07/12: « retirer le cercle pointillé ».
   // Nor the Humans' Observation céleste: its sky chart's limb is its edge, no dashed ring nor pale disc under it.)
   for (const z of world.scans) if (z.left > 0 && !BEACON_FLYING.has(`${z.x},${z.y}`) && !['isdaris', 'z', 'humains'].includes(world.players[z.owner]?.faction ?? '') && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.radius ?? BALANCE.rules.observation.radius, world.players[z.owner]?.faction === 'z' ? 0x4c8a3a : 0xfff0c0);
-  for (const e of world.entities.values()) {
-    if (e.hp <= 0 || !seen(e.x, e.y)) continue;
-    if (e.gravity > 0) put(e.x / FP, e.y / FP, BALANCE.abilities.gravite.radius, 0xa07aff);
-  }
+  // (Nor the Gravité alourdie: its dotted green rings going out of the socle say where it reaches, the user 07/12.)
 }
 
 /**
