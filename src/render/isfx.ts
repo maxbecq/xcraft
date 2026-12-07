@@ -1,9 +1,9 @@
 import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, Vector3 } from 'three';
 
 /** A ribbon's length round its orbit (radians), and how many segments draw it. */
-const ARC = 2.4;
+const ARC = 3.2;
 const SEG = 40;
-const RIBBONS = 10;
+const RIBBONS = 5;
 
 /** A strip along a unit circle's arc in the XZ plane, `w` wide, its u running from tail (0) to head (1). */
 function arcStrip(w: number): BufferGeometry {
@@ -30,9 +30,10 @@ function trailMap(): CanvasTexture {
   c.height = 16;
   const g = c.getContext('2d')!;
   const along = g.createLinearGradient(0, 0, 128, 0);
+  // (no white-hot head any more: « trop feu d'artifice », the user 07/12)
   along.addColorStop(0, 'rgba(255,255,255,0)');
-  along.addColorStop(0.75, 'rgba(255,255,255,0.55)');
-  along.addColorStop(0.97, 'rgba(255,255,255,1)');
+  along.addColorStop(0.5, 'rgba(255,255,255,0.35)');
+  along.addColorStop(0.88, 'rgba(255,255,255,0.65)');
   along.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = along;
   g.fillRect(0, 0, 128, 16);
@@ -49,14 +50,15 @@ function trailMap(): CanvasTexture {
 type Shell = { group: Group; spins: { mesh: Mesh; speed: number }[]; mats: MeshBasicMaterial[]; age: number; seen: boolean; gone: number };
 
 /**
- * The Bouclier de plasma (the user 07/12: « S'inspirer des VFX avec des flux de lumière tournoyants »): ribbons of
- * plasma whirling round the building on orbits at different tilts and speeds, each a bright head trailing off; their
+ * The Bouclier de plasma (the user 07/12: « S'inspirer des VFX avec des flux de lumière tournoyants », then « trop feu
+ * d'artifice »: fewer, wider, slower, paler): ribbons of
+ * plasma turning round the building on orbits at different tilts and speeds, each a bright head trailing off; their
  * paths together draw the shield's shell, never a solid sphere. Kept per entity: put() each frame it holds.
  */
 export class Flux {
   private readonly shells = new Map<number, Shell>();
   private readonly map = trailMap();
-  private readonly geo = arcStrip(0.11);
+  private readonly geo = arcStrip(0.3);
   constructor(private readonly scene: Scene) {}
 
   put(id: number, foot: Vector3, R: number, H: number, dt: number): void {
@@ -66,17 +68,17 @@ export class Flux {
       const mats: MeshBasicMaterial[] = [];
       const spins: Shell['spins'] = [];
       for (let i = 0; i < RIBBONS; i++) {
-        const mat = new MeshBasicMaterial({ map: this.map, color: i % 3 === 2 ? 0x9a6aff : 0x3ac8ff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
+        const mat = new MeshBasicMaterial({ map: this.map, color: i % 3 === 2 ? 0x8a8cc4 : 0x6aa8cc, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, side: DoubleSide });
         const mesh = new Mesh(this.geo, mat);
         mesh.userData.noPick = true;
         const orbit = new Group();
         // each orbit its own tilt (spread round so the paths cover the shell) and way round
-        orbit.rotation.set(((i * 0.9) % 1.4) - 0.7, (i * 2.4) % 6.28, ((i * 1.7) % 1.2) - 0.6);
+        orbit.rotation.set((((i * 0.9) % 1.4) - 0.7) * 0.5, (i * 2.4) % 6.28, (((i * 1.7) % 1.2) - 0.6) * 0.5);
         mesh.rotation.y = i * 1.3;
         orbit.add(mesh);
         group.add(orbit);
         mats.push(mat);
-        spins.push({ mesh, speed: (i % 2 ? -1 : 1) * (2.2 + (i % 3) * 0.9) });
+        spins.push({ mesh, speed: (i % 2 ? -1 : 1) * (0.55 + (i % 3) * 0.2) });
       }
       this.scene.add(group);
       s = { group, spins, mats, age: 0, seen: true, gone: 0 };
@@ -93,10 +95,10 @@ export class Flux {
     for (const [id, s] of this.shells) {
       if (!s.seen) s.gone += dt;
       s.seen = false;
-      const k = Math.min(1, s.age / 0.5) * Math.max(0, 1 - s.gone / 0.4);
+      const k = Math.min(1, s.age / 1.5) * Math.max(0, 1 - s.gone / 0.6);
       // they spin up from slow as it comes on
-      for (const r of s.spins) r.mesh.rotation.y += r.speed * dt * (0.4 + 0.6 * Math.min(1, s.age / 0.8));
-      for (const m of s.mats) m.opacity = k;
+      for (const r of s.spins) r.mesh.rotation.y += r.speed * dt * (0.4 + 0.6 * Math.min(1, s.age / 2));
+      for (const m of s.mats) m.opacity = 0.7 * k;
       if (k > 0 || s.gone === 0) continue;
       this.scene.remove(s.group);
       for (const m of s.mats) m.dispose();

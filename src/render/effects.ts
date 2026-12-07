@@ -2060,7 +2060,7 @@ export class Effects {
       // Déphasage, a unit: thin rings sliding up its see-through body, out of phase (render/isfx.ts Holos).
       if (e.phased > 0 && !building && e.type !== 'behemoth') this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
       // Bouclier de plasma, a building: plasma ribbons whirling round it (render/isfx.ts Flux).
-      if (e.phased > 0 && building) this.flux.put(e.id, foot, r * 1.35, (this.top(e.id) ?? tall) * 1.15, dt);
+      if (e.phased > 0 && building) this.flux.put(e.id, foot, r * 1.15, (this.top(e.id) ?? tall) * 1.1, dt);
       // Enfouissement: a mound of earth over the buried Créature (it sinks under it: render/units.ts), a little dust.
       if (e.burrowed) {
         for (let i = 0; i < 14; i++) {
