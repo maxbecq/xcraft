@@ -1349,6 +1349,11 @@ export class Effects {
         this.rise(at, R, 0xdff4ff, c.kind === 'portedephasage' ? 60 : 22, c.kind === 'portedephasage' ? 2.2 : 1.8);
         return true;
       }
+      case 'observatoire': {
+        // Observatoire: circles of pale light running out over the zone it opens (its sparkles while it lasts).
+        sweep(Math.min(BALANCE.abilities.observatoire.radius ?? 6, 15), 0xfff4d0, 5, 0.4);
+        return true;
+      }
     }
     return false;
   }
