@@ -168,78 +168,99 @@
   :root body.z.z .hud-panel .zmod .ico-weapon { width: 14px; height: 14px; padding: 2px; }
 }
 
-/* ---------------------------------------------------------------- the panel: anthracite blocks, lit keys */
-/* After the user's inspiration board (07/12, xcraft-revues/console-z/inspiration): a matte black and anthracite panel
-   of sunk blocks with rounded corners and bevelled edges; the screens set in them keep their green lines; the commands
-   are square keys lit from behind in orange-red, their letters in cyan; an unlit key is one that cannot be pressed. */
+/* ---------------------------------------------------------------- the panel: anthracite blocks, mechanical keys */
+/* After the user's inspiration board (07/12, xcraft-revues/console-z/inspiration), then their notes on it: thick dark
+   plates with moulded rims; the screens sunk in them behind grooved, shadowed bezels, keeping their green lines; every
+   button a real part, a raised metal cap screwed into its socket, lit from behind in orange-red (its letter in cyan,
+   a lit strip at its foot); pressed, it sinks and glows; unlit, it cannot be pressed now. */
 :root body.z.z {
-  --zplate: linear-gradient(#2a2a2d, #19191b);
-  --zbevel: #3b3b3f #121214 #0c0c0d #333337;
   --zkey: #ff5f26;
   --zkey2: #ffb48f;
   --zcyan: #5fe8ff;
+  /* Screws: four small heads at a cap's corners. */
+  --zscrew: radial-gradient(circle, #77777e 0 1px, #222225 1.6px, transparent 2.3px);
+  --zscrews: var(--zscrew) 2px 2px / 6px 6px no-repeat, var(--zscrew) calc(100% - 2px) 2px / 6px 6px no-repeat,
+    var(--zscrew) 2px calc(100% - 2px) / 6px 6px no-repeat, var(--zscrew) calc(100% - 2px) calc(100% - 2px) / 6px 6px no-repeat;
+  --zcap: linear-gradient(#3e3e43, #2b2b2f 45%, #1f1f22);
+  /* A raised cap: lit top edge, dark foot, its thickness under it, the dark socket round it. */
+  --zraised: inset 0 1px 0 rgba(255, 255, 255, 0.17), inset 1px 0 0 rgba(255, 255, 255, 0.06), inset 0 -2px 0 rgba(0, 0, 0, 0.5),
+    0 3px 0 #0e0e10, 0 0 0 2px #09090a, 0 5px 5px rgba(0, 0, 0, 0.75);
+  --zpressed: inset 0 2px 3px rgba(0, 0, 0, 0.6), inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 1px 0 #0e0e10, 0 0 0 2px #09090a;
 }
+/* The plate: thick, a moulded rim along its top (light ridge, groove, ridge). */
 :root body.z.z:not(.alt) .console {
-  background: var(--zplate); border-top: 1px solid #45454a;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -2px 6px rgba(0, 0, 0, 0.6), 0 -3px 12px rgba(0, 0, 0, 0.7);
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 5px), linear-gradient(#2c2c30, #1b1b1e 60%, #151517);
+  border-top: 0;
+  box-shadow: inset 0 1px 0 #55555b, inset 0 3px 0 #0c0c0d, inset 0 4px 0 #3c3c41, inset 0 7px 0 #1a1a1c, inset 0 8px 0 #2f2f33, 0 -4px 14px rgba(0, 0, 0, 0.75);
 }
-/* Every block a sunk screen in a bevelled bezel, rounded; the green rule inside stays, the corner brackets go. */
+/* Every screen sunk in the plate: a moulded bezel (outer ridge, shadowed groove, inner ridge), its inner walls dark at
+   the top and left, lit at the bottom and right, the glass deep in shadow. The green rule inside stays. */
 :root body.z.z .console .slot {
-  border: 5px solid; border-color: var(--zbevel); border-radius: 10px;
+  border: 6px solid; border-color: #0b0b0c #3e3e43 #4a4a50 #101012; border-radius: 12px;
   background: var(--zgrid), var(--zfill); background-clip: padding-box;
-  box-shadow: 0 0 0 1px #050505, 0 2px 4px rgba(0, 0, 0, 0.7), inset 0 0 16px rgba(0, 0, 0, 0.9);
-  outline: 1px solid rgba(77, 255, 126, 0.22); outline-offset: -5px;
+  box-shadow: 0 0 0 1px #66666c, 0 0 0 4px #0e0e10, 0 0 0 5px #45454a, 0 0 0 7px #0a0a0b, 0 3px 8px 6px rgba(0, 0, 0, 0.55),
+    inset 0 8px 12px rgba(0, 0, 0, 0.95), inset 6px 0 10px rgba(0, 0, 0, 0.7), inset 0 0 22px rgba(0, 0, 0, 0.85);
+  outline: 1px solid rgba(77, 255, 126, 0.2); outline-offset: -6px;
 }
-:root body.z.z .console .slot::after { border-radius: 5px; }
-/* No hazard stripes on the panel's edge, phones included: a plain bevelled rim. */
+:root body.z.z .console .slot::after { border-radius: 6px; }
+/* No hazard stripes on the panel's edge, phones included: the moulded rim. */
 :root body.z.z:not(.alt) .console::before, :root body.z.z:not(.alt) .console::after { display: none; }
-:root body.z.z .console > .map-slot { border-radius: 10px; }
-:root body.z.z.alt .console > .map-slot { border-radius: 10px !important; }
-/* The keys' block: no screen, the dark plate the keys are set in. */
-:root body.z.z .console > .hud-card.slot { background: linear-gradient(#141416, #0d0d0e); background-clip: padding-box; outline: 0; }
+:root body.z.z .console > .map-slot { border-radius: 12px; }
+:root body.z.z.alt .console > .map-slot { border-radius: 12px !important; }
+/* The keys' block: no screen, a recessed tray the keys are set in. */
+:root body.z.z .console > .hud-card.slot { background: linear-gradient(#18181a, #101012); background-clip: padding-box; outline: 0; }
 :root body.z.z .console > .hud-card.slot::after { content: none; }
+/* The map's heading on its screen in orange, a light halo. */
+:root body.z.z .console > .map-slot::before { color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.75), 0 0 9px rgba(255, 95, 38, 0.3); border-bottom-color: rgba(255, 95, 38, 0.35); }
 
-/* A key: square, rounded, its body dark under a backlit orange-red face. */
-:root body.z.z .cmd {
-  border: 1px solid var(--zkey); border-radius: 6px; color: var(--zkey2);
-  background: radial-gradient(ellipse at 50% 40%, rgba(255, 95, 38, 0.32), rgba(255, 95, 38, 0.08) 70%), #1b100c;
-  box-shadow: inset 0 0 7px rgba(255, 95, 38, 0.5), 0 0 6px rgba(255, 95, 38, 0.35), 0 2px 0 #050505;
-  text-shadow: 0 0 4px rgba(255, 95, 38, 0.85);
+/* A key: a raised metal cap screwed in, its face lit from behind, a lit strip at its foot. */
+:root body.z.z .cmd, :root body.z.z .hud-card.tree > .node {
+  border: 1px solid #070708; border-radius: 4px; color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.85);
+  background: var(--zscrews), linear-gradient(var(--zkey), var(--zkey)) 50% calc(100% - 4px) / 38% 2px no-repeat,
+    radial-gradient(ellipse 62% 48% at 50% 50%, rgba(255, 95, 38, 0.26), transparent 75%), var(--zcap);
+  box-shadow: var(--zraised);
 }
 :root body.z.z .cmd img { filter: grayscale(1) brightness(0.7) sepia(1) saturate(12) hue-rotate(-22deg) brightness(1.35) drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)); }
 :root body.z.z .cmd img.ico-cmd { filter: grayscale(1) brightness(0.7) sepia(1) saturate(12) hue-rotate(-22deg) brightness(1.35) drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)) !important; } /* style.css keeps the drawn pictograms' own colours: here, the key's */
 :root body.z.z .cmd svg { color: var(--zkey); filter: drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)); }
 :root body.z.z .cmd kbd, :root body.z.z .cmd small { color: var(--zcyan); text-shadow: 0 0 4px rgba(95, 232, 255, 0.7); }
-/* Pointed at: pressed in, lit full. */
-:root body.z.z .cmd:is(:hover, .vhover) {
-  background: radial-gradient(ellipse at 50% 40%, #ffa070, var(--zkey) 75%); border-color: #ffc2a3; color: #200a02; text-shadow: none;
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 12px rgba(255, 95, 38, 0.8); transform: translateY(1px);
+/* Pointed at: pressed down into its socket, lit full. */
+:root body.z.z :is(.cmd, .hud-card.tree > .node):is(:hover, .vhover) {
+  color: #ffe2d2; text-shadow: 0 0 6px rgba(255, 95, 38, 1); transform: translateY(2px);
+  background: var(--zscrews), linear-gradient(#ffd0b8, #ffd0b8) 50% calc(100% - 4px) / 38% 2px no-repeat,
+    radial-gradient(ellipse 70% 58% at 50% 50%, rgba(255, 95, 38, 0.6), rgba(255, 95, 38, 0.12) 80%), var(--zcap);
+  box-shadow: var(--zpressed), 0 0 10px rgba(255, 95, 38, 0.45);
 }
-:root body.z.z .cmd:is(:hover, .vhover) img, :root body.z.z .cmd:is(:hover, .vhover) img.ico-cmd { filter: grayscale(1) brightness(0.18) !important; }
-:root body.z.z .cmd:is(:hover, .vhover) svg { color: #200a02; filter: none; }
-:root body.z.z .cmd:is(:hover, .vhover) :is(kbd, small) { color: #200a02; text-shadow: none; }
-/* Unlit: what cannot be pressed now. */
-:root body.z.z .cmd.off { opacity: 1; filter: none; color: #8f6452; border-color: #5a3426; background: #151010; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 2px 0 #050505; text-shadow: none; }
+:root body.z.z .cmd:is(:hover, .vhover) img, :root body.z.z .cmd:is(:hover, .vhover) img.ico-cmd { filter: grayscale(1) brightness(0.8) sepia(1) saturate(10) hue-rotate(-22deg) brightness(1.8) drop-shadow(0 0 4px rgba(255, 95, 38, 1)) !important; }
+:root body.z.z .cmd:is(:hover, .vhover) svg { color: #ffd0b8; }
+:root body.z.z .cmd:is(:hover, .vhover) :is(kbd, small) { color: #c8f8ff; }
+/* Unlit: what cannot be pressed now; the cap and its screws, no light. */
+:root body.z.z :is(.cmd.off, .hud-card.tree > .node.off) {
+  opacity: 1; filter: none; color: #8a7a72; text-shadow: none;
+  background: var(--zscrews), linear-gradient(#3a2a24, #3a2a24) 50% calc(100% - 4px) / 38% 2px no-repeat, var(--zcap);
+}
 :root body.z.z .cmd.off img, :root body.z.z .cmd.off img.ico-cmd { filter: grayscale(1) brightness(0.55) !important; }
-:root body.z.z .cmd.off svg { color: #5a3a2d; filter: none; }
+:root body.z.z .cmd.off svg { color: #5d5650; filter: none; }
 :root body.z.z .cmd.off :is(kbd, small) { color: #3d6a73; text-shadow: none; }
-:root body.z.z .cmd.open { outline: 1px solid var(--zcyan); box-shadow: inset 0 0 7px rgba(255, 95, 38, 0.5), 0 0 10px rgba(95, 232, 255, 0.6); }
+:root body.z.z .cmd.open { outline: 1px solid var(--zcyan); box-shadow: var(--zraised), 0 0 10px rgba(95, 232, 255, 0.6); }
+/* Built already (the experimental tree): its foot strip in cyan, the inspiration's other light. */
+:root body.z.z .hud-card.tree > .node.have { background: var(--zscrews), linear-gradient(var(--zcyan), var(--zcyan)) 50% calc(100% - 4px) / 38% 2px no-repeat, var(--zcap); }
 
-/* The tabs and the small chips above the sheet: the same keys, smaller. */
+/* The tabs and the small chips above the sheet: the same caps, smaller, no screws; a tab's light a round lamp at its
+   right end, a chip unlit but for its own picture. */
 :root body.z.z .tools .tool, :root body.z.z .chip {
-  border: 1px solid var(--zkey); border-radius: 5px; color: var(--zkey2); background: #1b100c;
-  box-shadow: inset 0 0 6px rgba(255, 95, 38, 0.4), 0 2px 0 #050505; text-shadow: 0 0 4px rgba(255, 95, 38, 0.7);
+  border: 1px solid #070708; border-radius: 4px; color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.7);
+  background: var(--zcap); box-shadow: var(--zraised);
 }
+:root body.z.z .tools .tool { padding-right: 20px; background: radial-gradient(circle at calc(100% - 9px) 50%, #ffd0b8 0 1px, var(--zkey) 2.5px, rgba(255, 95, 38, 0.35) 4px, transparent 6px), var(--zcap); }
 :root body.z.z .tools .tool svg { color: var(--zkey); filter: drop-shadow(0 0 2px rgba(255, 95, 38, 0.8)); }
-:root body.z.z .tools .tool:is(:hover, .vhover), :root body.z.z .chip:is(:hover, .vhover) { background: var(--zkey); color: #200a02; text-shadow: none; border-color: #ffc2a3; }
-:root body.z.z .tools .tool:is(:hover, .vhover) svg { color: #200a02; filter: none; }
-
-/* The build tree (experimental gameplay): its lines as keys too. */
-:root body.z.z .hud-card.tree > .node { border: 1px solid var(--zkey); border-radius: 6px; background: #1b100c; color: var(--zkey2); box-shadow: inset 0 0 6px rgba(255, 95, 38, 0.4); }
-:root body.z.z .hud-card.tree > .node:is(:hover, .vhover) { background: var(--zkey); color: #200a02; }
-:root body.z.z .hud-card.tree > .node.off { border-color: #5a3426; background: #151010; color: #8f6452; box-shadow: none; }
-/* Built already: its key edged in cyan, the inspiration's other light. */
-:root body.z.z .hud-card.tree > .node.have { border-color: var(--zcyan); box-shadow: 0 0 6px rgba(95, 232, 255, 0.35); }
+:root body.z.z :is(.tools .tool, .chip):is(:hover, .vhover) {
+  color: #ffe2d2; text-shadow: 0 0 6px rgba(255, 95, 38, 1); transform: translateY(2px); box-shadow: var(--zpressed), 0 0 8px rgba(255, 95, 38, 0.4);
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 95, 38, 0.45), transparent 80%), var(--zcap);
+}
+:root body.z.z .tools .tool:is(:hover, .vhover) {
+  background: radial-gradient(circle at calc(100% - 9px) 50%, #fff 0 1.5px, #ffd0b8 3px, rgba(255, 95, 38, 0.6) 5px, transparent 8px), radial-gradient(ellipse at 50% 50%, rgba(255, 95, 38, 0.45), transparent 80%), var(--zcap);
+}
 
 /* ---------------------------------------------------------------- a poor transmission */
 /* The Déphasage I21's glitches, on the console's LED display only (the user 07/12; hud-z-glitch.ts plays the bugs):
