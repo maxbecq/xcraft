@@ -62,6 +62,7 @@ import { GroupGame } from './game/netgroupui';
 import { ChatBox, cssColor } from './game/chatbox';
 import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
 import { autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
+import { GUARDED, guardTaps } from './game/tapguard';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, initHd } from './render/hd';
@@ -601,6 +602,7 @@ let pressedAt = 0;
 /** The match's analysis shown, on the way from its end to the menu. */
 let analysed = false;
 window.addEventListener('pointerdown', () => (pressedAt = performance.now()), true);
+guardTaps();
 document.addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLElement>('.pause [data-p], .hud-banner [data-p], .net-banner [data-p]');
   // A finger already down as the match ended, lifted where « Rejouer » came up: not a press (it relaunched the match,
@@ -855,8 +857,9 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
     // Captured, so it runs before the map's own press (which may hold the pointer). Every kind of press, until it
     // works: Firefox (Windows) refused it from the pointer's press alone and never asked again, the bug of 2026-11-24.
     const presses = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown'] as const;
-    const enter = () => {
-      if (document.fullscreenElement) return;
+    const enter = (e: Event) => {
+      // Not from the end screens or the pause menu: the page resizing under the finger slid its tap onto the next button.
+      if (document.fullscreenElement || (e.target as Element | null)?.closest?.(GUARDED)) return;
       fullscreenAsked = performance.now();
       toggleFullscreen();
     };
