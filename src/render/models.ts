@@ -1335,7 +1335,7 @@ function fableLights(scene: Object3D): void {
     } else if (m.name === 'reserve_verre' && !m.userData.dim) {
       m.userData.dim = true;
       m.emissiveIntensity = 0.45; // its pale blue-white light added to the vat's under the bloom
-    } else if (m.name === 'marbre' && !m.userData.dim) {
+    } else if ((m.name === 'marbre' || m.name === 'behemoth_marbre') && !m.userData.dim) {
       // Pure white marble flared in the bloom, past the other Isdaris buildings (the user's remark, 0.9.173).
       m.userData.dim = true;
       // Fable's marble A, toned down to 0.58, chosen by the user from the in-game board (0.9.183). One shared jpg: packed
@@ -1346,6 +1346,14 @@ function fableLights(scene: Object3D): void {
       // Matte as the Meshy buildings (0.8): at Blender's 0.42 the sun's glint on the terraces and stairs, swollen by the
       // bloom, whitened the Obélisque's whole foot (the user's captures, 0.9.174).
       m.roughness = 0.85;
+      // The Béhémoth's hull reads almost plain, as on its board (the user 07/12: « atténuer l'effet marbré »): its veins
+      // kept at a fifth of their contrast, faded into the marble's mean tone.
+      if (m.name === 'behemoth_marbre') {
+        m.customProgramCacheKey = () => 'behemoth_marbre';
+        m.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb = mix(diffuse * 0.9, diffuseColor.rgb, 0.2);');
+        };
+      }
       rimLight(m, 0.22);
     } else if (m.name.endsWith('_lueur') && !m.userData.vein) {
       m.userData.vein = true;
