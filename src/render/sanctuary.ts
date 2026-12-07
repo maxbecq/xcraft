@@ -1,6 +1,6 @@
 import {
-  Box3, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, type DataTexture, DoubleSide, type Material, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace, TubeGeometry, Vector3,
+  Box3, BoxGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, CanvasTexture, CatmullRomCurve3, CircleGeometry, Color, CylinderGeometry, DataTexture, DoubleSide, LinearFilter, type Material, Mesh, MeshBasicMaterial,
+  MeshStandardMaterial, NormalBlending, Object3D, PlaneGeometry, RepeatWrapping, RingGeometry, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
 import { fogMaterial } from '../terrain';
@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
 import { FLAME_W, FLAME_H, fireGrains, flameMaterial, ofFire, ownFire } from './ownfire';
+import { alive, basin, churning, falling, ofLife } from './waterlife';
 
 /**
  * The ruined sanctuary's own scenery (Biome.sanctuary), all of it render only, never in the way: stairs laid over the
@@ -23,9 +24,10 @@ export class Sanctuary {
   private readonly pools: MeshBasicMaterial;
   private readonly mists: CanvasTexture[] = [];
   private water: MeshBasicMaterial | null = null;
-  /** The still water's ripples (a normal map drifting) and the spray at the waterfalls' feet. */
+  /** The still water's ripples (a normal map drifting). */
   private ripples: CanvasTexture | null = null;
-  private spray: MeshBasicMaterial | null = null;
+  /** The basins' clock: the lily pads, the ripples, the falls, their foam and drops (render/waterlife.ts). */
+  private readonly lifeTime = { value: 0 };
   private time = 0;
   /** The flames' clock (render/ownfire.ts). */
   private readonly fireTime = { value: 0 };
@@ -50,7 +52,21 @@ export class Sanctuary {
     const ember = new MeshBasicMaterial({ map: coalTexture() });
     const wood = new MeshStandardMaterial({ color: 0x2f2a1f, roughness: 1, flatShading: true });
     const leaves = new MeshStandardMaterial({ color: 0x46703a, map: vineTexture(), alphaTest: 0.45, side: DoubleSide, roughness: 1 });
-    const pad = new MeshStandardMaterial({ color: 0x1f3a1e, roughness: 0.8 });
+    // lily pads, painted, turning slowly on the water, a few in flower (the user, backlog 243)
+    const pad = alive(new MeshStandardMaterial({ color: 0x739e5e, map: padTexture(), roughness: 0.6 }), this.lifeTime, 'pad');
+    const lotus = alive(new MeshStandardMaterial({ color: 0xf4d6e0, emissive: 0x3c1c28, roughness: 0.6, side: DoubleSide }), this.lifeTime, 'pad');
+    const heart = alive(new MeshBasicMaterial({ color: 0xf2d46a }), this.lifeTime, 'pad');
+    const lifeRand = rng(97531); // the flowers' own draw: the rest of the scenery does not move
+    /** A lily pad afloat at (x, y, z) turned by yaw, now and then in flower. */
+    const lily = (r: number, x: number, y: number, z: number, yaw: number) => {
+      b.add(ofLife(new CircleGeometry(r, 12, 0.4, Math.PI * 2 - 0.4), x, y, z), pad, x, y, z, yaw, -Math.PI / 2);
+      if (lifeRand() > 0.22) return;
+      const s = 0.8 + lifeRand() * 0.5;
+      const [fx, fz] = [x + Math.cos(yaw) * r * 0.2, z - Math.sin(yaw) * r * 0.2];
+      b.add(ofLife(new CylinderGeometry(0.085 * s, 0.03 * s, 0.07 * s, 8, 1, true), x, y, z), lotus, fx, y + 0.04 * s, fz, yaw);
+      b.add(ofLife(new CylinderGeometry(0.05 * s, 0.02 * s, 0.09 * s, 6, 1, true), x, y, z), lotus, fx, y + 0.05 * s, fz, yaw + 0.5);
+      b.add(ofLife(new CylinderGeometry(0.018 * s, 0.018 * s, 0.03 * s, 6), x, y, z), heart, fx, y + 0.08 * s, fz);
+    };
     this.flames = flameMaterial(this.fireTime);
     this.pools = ownFire(glow(0xff7a22, 0.38), this.fireTime);
     this.pools.fog = false;
@@ -672,9 +688,34 @@ export class Sanctuary {
     const water = new Batch();
     // Its surface stirs: a normal map of small ripples drifting (update), so the sky's sheen moves on it.
     this.ripples = rippleTexture();
-    this.ripples.repeat.set(0.14, 0.14);
-    const waterMat = new MeshStandardMaterial({ color: 0x0b2421, roughness: 0.26, metalness: 0.2, emissive: 0x041512, envMapIntensity: 1.9, normalMap: this.ripples });
-    waterMat.normalScale.set(0.12, 0.12);
+    this.ripples.repeat.set(0.42, 0.42);
+    // How far each tile is from a bank (tiles, over 4): deep and dark in the middle, clear by the walls.
+    const far = new Uint8Array(W * H * 4);
+    {
+      const d = new Float32Array(W * H).fill(4);
+      const q: number[] = [];
+      for (let i = 0; i < W * H; i++) if (chasm(i % W, Math.floor(i / W))) d[i] = 9;
+      for (let i = 0; i < W * H; i++) {
+        if (d[i] !== 9) continue;
+        const [x, y] = [i % W, Math.floor(i / W)];
+        if ([[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]].some(([ex, ey]) => !chasm(x + ex, y + ey))) (d[i] = 1), q.push(i);
+      }
+      for (let k = 0; k < q.length; k++) {
+        const [x, y] = [q[k] % W, Math.floor(q[k] / W)];
+        for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const j = (y + ey) * W + x + ex;
+          if (chasm(x + ex, y + ey) && d[j] === 9) (d[j] = Math.min(4, d[q[k]] + 1)), q.push(j);
+        }
+      }
+      for (let i = 0; i < W * H; i++) far[i * 4] = chasm(i % W, Math.floor(i / W)) ? Math.round((Math.min(4, d[i]) / 4) * 255) : 0;
+    }
+    const depth = new DataTexture(far, W, H);
+    depth.magFilter = depth.minFilter = LinearFilter;
+    depth.needsUpdate = true;
+    const surface = () => new MeshStandardMaterial({ color: 0x0b2421, roughness: 0.1, metalness: 0.1, emissive: 0x020807, envMapIntensity: 1.3, normalMap: this.ripples });
+    const waterMat = basin(surface(), this.lifeTime, blockMap, depth, [W, H]);
+    const smallWater = basin(surface(), this.lifeTime, blockMap, null, [W, H]);
+    for (const m of [waterMat, smallWater]) m.normalScale.set(0.13, 0.13);
     let basins: [number, number, number, number] | null = null;
     for (let ty = 0; ty < H; ty++) {
       for (let tx = 0; tx < W; tx++) {
@@ -685,8 +726,7 @@ export class Sanctuary {
         if (rand() < (edge ? 0.35 : 0.12)) {
           for (let n = 0; n < 1 + Math.floor(rand() * 3); n++) {
             const r = 0.12 + rand() * 0.16;
-            const disc = new CircleGeometry(r, 10, 0.4, Math.PI * 2 - 0.4);
-            b.add(disc, pad, tx + 0.2 + rand() * 0.6, waterY + 0.015, ty + 0.2 + rand() * 0.6, rand() * 6.28, -Math.PI / 2);
+            lily(r, tx + 0.2 + rand() * 0.6, waterY + 0.015, ty + 0.2 + rand() * 0.6, rand() * 6.28);
           }
         }
       }
@@ -721,10 +761,16 @@ export class Sanctuary {
         if (inner.length >= 20) {
           const [x, y] = pick();
           const s2 = 1.5;
-          // Sunk to its waist, leaning.
-          b.add(new CylinderGeometry(0.3 * s2, 0.42 * s2, 1.7 * s2, 8), patina, x + 0.5, waterY + 0.4, y + 0.5, 0, 0.12, -0.1);
-          b.add(bigBlocks(0.8 * s2, 0.25 * s2, 0.4 * s2), patina, x + 0.6, waterY + 1.55, y + 0.45, 0.2, 0.12, -0.1);
-          b.add(new CylinderGeometry(0.17 * s2, 0.2 * s2, 0.38 * s2, 7), patina, x + 0.65, waterY + 2.0, y + 0.4, 0, 0.12, -0.1);
+          // A great column fallen into it (the user, 07/12: the green statue that stood here read as nothing): its drums
+          // lying in a broken line half under the water, its capital tipped at the end, its base still standing.
+          const yaw = (x * 7 + y * 13) % 4 < 2 ? 0 : Math.PI / 2;
+          const [lx, lz] = [Math.cos(yaw), Math.sin(yaw)];
+          b.add(new CylinderGeometry(0.42 * s2, 0.46 * s2, 0.7, 10), stones[1], x + 0.5 - lx * 1.1, waterY + 0.15, y + 0.5 - lz * 1.1);
+          for (let k = 0; k < 3; k++) {
+            const along = -0.35 + k * 0.78;
+            b.add(new CylinderGeometry(0.36 * s2, 0.36 * s2, 0.72, 10), stones[k % 3], x + 0.5 + lx * along, waterY + 0.08 - k * 0.07, y + 0.5 + lz * along + (k % 2 ? 0.06 : -0.04), -yaw + (k - 1) * 0.12, 0, Math.PI / 2 + (k - 1) * 0.06);
+          }
+          b.add(bigBlocks(0.62 * s2, 0.34 * s2, 0.62 * s2), stones[2], x + 0.5 + lx * 1.85, waterY + 0.12, y + 0.5 + lz * 1.85, 0.4, 0.62, 0.3);
         }
         for (let n = 0; n < Math.floor(inner.length / 18); n++) {
           const [x, y] = pick();
@@ -735,18 +781,17 @@ export class Sanctuary {
     }
     // --- the raised basins' water and lily pads
     for (const [x, z, y, r] of rounds) {
-      water.add(worldUv(new CircleGeometry(r, 28), 2 * r, 2 * r, x - r, z - r), waterMat, x, y, z, 0, -Math.PI / 2);
+      water.add(worldUv(new CircleGeometry(r, 28), 2 * r, 2 * r, x - r, z - r), smallWater, x, y, z, 0, -Math.PI / 2);
       for (let n = 0; n < Math.round(r * r); n++) {
         const [a, d] = [rand() * 6.28, rand() * (r - 0.4)];
-        b.add(new CircleGeometry(0.12 + rand() * 0.16, 10, 0.4, Math.PI * 2 - 0.4), pad, x + Math.cos(a) * d, y + 0.015, z + Math.sin(a) * d, rand() * 6.28, -Math.PI / 2);
+        lily(0.12 + rand() * 0.16, x + Math.cos(a) * d, y + 0.015, z + Math.sin(a) * d, rand() * 6.28);
       }
     }
     for (const [x, z, w, d] of tanks) {
       const y = h(x, z);
-      water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2, z - d / 2), waterMat, x, y + 0.3, z, 0, -Math.PI / 2);
+      water.add(worldUv(new PlaneGeometry(w - 0.3, d - 0.3), w - 0.3, d - 0.3, x - w / 2, z - d / 2), smallWater, x, y + 0.3, z, 0, -Math.PI / 2);
       for (let n = 0; n < Math.round(w * d * 0.5); n++) {
-        const disc = new CircleGeometry(0.12 + rand() * 0.16, 10, 0.4, Math.PI * 2 - 0.4);
-        b.add(disc, pad, x + (rand() - 0.5) * (w - 0.8), y + 0.315, z + (rand() - 0.5) * (d - 0.8), rand() * 6.28, -Math.PI / 2);
+        lily(0.12 + rand() * 0.16, x + (rand() - 0.5) * (w - 0.8), y + 0.315, z + (rand() - 0.5) * (d - 0.8), rand() * 6.28);
       }
     }
 
@@ -822,8 +867,9 @@ export class Sanctuary {
               const len = Math.min(lv * LEVEL_HEIGHT - foot, 0.6 + rand() * 1.6);
               const wdt = 0.3 + rand() * 0.5;
               const top = h(tx + 0.5, ty + 0.5);
-              const vx = ex ? tx + 1.04 : tx + t;
-              const vz = ey ? ty + 1.04 : ty + t;
+              const off = chasm(tx + ex, ty + ey) ? 1.19 : 1.04; // in front of a basin's facing
+              const vx = ex ? tx + off : tx + t;
+              const vz = ey ? ty + off : ty + t;
               roots.add(new PlaneGeometry(wdt, len), leaves, vx, top - len / 2 + 0.05, vz, ex ? Math.PI / 2 : 0);
             }
           }
@@ -949,15 +995,230 @@ export class Sanctuary {
     }
     this.root.add(roots.into(new Group()));
 
-    // Waterfalls: water spilling from a gap in a basin's wall the camera sees, a foam pool at its foot.
+    // --- great ruined gateways (the user, backlog 241 b; 07/12: the round arch B and the portico C of the board, at the
+    // bases' ways out): two tall square piers either side of a stair down from a start, clear of it, and high above a
+    // round arch broken on one side, or a lintel cracked in two, one half sagging; stones crumbled down, brambles up the
+    // piers. Their own random draw and batch: the scenery made before them does not move.
+    {
+      const archRand = rng(8642);
+      const gateways: { x: number; y: number; z: number; ry: number; round: boolean }[] = [];
+      const arches = new Batch();
+      /** The gateways' stones as drawn: shown only if their models (public/models/sanctuaire-arche-B/C.glb) fail to load. */
+      const masonry = new Batch();
+      /** Each stair's head: its middle, the way up, its half width, the level it leads to. */
+      const heads: { x: number; z: number; dx: number; dy: number; half: number; top: number }[] = [];
+      const done = new Uint8Array(W * H);
+      for (let i = 0; i < W * H; i++) {
+        const d = map.ramp[i];
+        if (!d || done[i]) continue;
+        const run = [i];
+        done[i] = 1;
+        let [x0, x1, y0, y1] = [W, 0, H, 0];
+        for (let k = 0; k < run.length; k++) {
+          const [x, y] = [run[k] % W, Math.floor(run[k] / W)];
+          [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+          for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const j = (y + ey) * W + x + ex;
+            if (x + ex >= 0 && x + ex < W && y + ey >= 0 && y + ey < H && !done[j] && map.ramp[j] === d) (done[j] = 1), run.push(j);
+          }
+        }
+        const [dx, dy] = STEP[d];
+        const x = dy ? (x0 + x1 + 1) / 2 : dx > 0 ? x1 + 1 : x0;
+        const z = dx ? (y0 + y1 + 1) / 2 : dy > 0 ? y1 + 1 : y0;
+        heads.push({ x, z, dx, dy, half: dy ? (x1 - x0 + 1) / 2 : (y1 - y0 + 1) / 2, top: level(Math.floor(x + dx * 0.5), Math.floor(z + dy * 0.5)) });
+      }
+      // At a few of the bases' ways out (the user, 07/12: « sur des sorties de base », « pas systématique ») : two a map,
+      // one start and its counterpart across the map, so neither side has one more; the round arch (B) at the first, the
+      // portico (C) at the second, each over its base's stair running along x where it has one (the nearest else).
+      const starts = (map.sites ?? []).filter((st) => st.start);
+      const first = Math.floor((starts.length / 2 - 1) / 2);
+      const chosen: { head: (typeof heads)[number]; round: boolean }[] = [];
+      for (const [n, site] of [starts[first], starts[first + starts.length / 2]].entries()) {
+        if (!site) continue;
+        const [sx, sz] = [site.hq[0] + 2.5, site.hq[1] + 2.5];
+        const lv = level(Math.floor(sx), Math.floor(sz));
+        const ways = heads.filter((p) => p.top === lv && Math.hypot(p.x - sx, p.z - sz) < 26).sort((p, q) => Math.hypot(p.x - sx, p.z - sz) - Math.hypot(q.x - sx, q.z - sz));
+        const head = ways.find((p) => p.dx !== 0 && Math.hypot(p.x - sx, p.z - sz) < Math.hypot(ways[0].x - sx, ways[0].z - sz) + 1) ?? ways[0];
+        if (head) chosen.push({ head, round: n === 0 });
+      }
+      /** Piers already standing: two gateways meeting at a corner share one. */
+      const stood: [number, number][] = [];
+      for (const { head, round } of chosen) {
+        const { dx, dy, half } = head;
+        // across the stair (u) and onto the top ground (along)
+        const [ux, uz] = [Math.abs(dy), Math.abs(dx)];
+        const span = half + 1.7;
+        const fits = ([px, pz]: readonly [number, number]) => level(Math.floor(px), Math.floor(pz)) === head.top && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz));
+        // just past the stair's head, or further on where a round top ground is too narrow there
+        const pairAt = (along: number) => [-1, 1].map((s) => [head.x + dx * along + ux * span * s, head.z + dy * along + uz * span * s] as const);
+        const along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
+        if (along === undefined) continue;
+        const [cx, cz] = [head.x + dx * along, head.z + dy * along];
+        const piers = pairAt(along);
+        const ground = h(cx, cz);
+        // the tallest god (Thor) walks under it whole: under the lintel, or under the arch springing lower
+        const tall = round ? 4.3 : 6.2;
+        const top = ground + tall;
+        const ry = ux ? 0 : -Math.PI / 2; // the lintel's length along u
+        gateways.push({ x: cx, y: ground, z: cz, ry, round });
+        const thick = 0.95;
+        for (const [n, [px, pz]] of piers.entries()) {
+          if (stood.some(([sx, sz]) => Math.hypot(sx - px, sz - pz) < 1.2)) continue;
+          stood.push([px, pz]);
+          const foot = Math.min(...[-0.6, 0.6].flatMap((a) => [-0.6, 0.6].map((c) => h(px + a, pz + c)))) - 0.3;
+          masonry.add(bigBlocks(1.3, ground + 0.45 - foot, 1.3), darkStone, px, (foot + ground + 0.45) / 2, pz);
+          // the shaft in courses, each a little off the one below
+          // the arch's fallen side: its pier broken lower, its cap gone
+          const broken = round && n === 1;
+          const ptop = broken ? top - 0.8 : top;
+          for (let y = ground + 0.45, k = 0; y < ptop - 0.3; k++) {
+            const ch = Math.min(1.05 + archRand() * 0.3, ptop - 0.3 - y);
+            const slip = n === 1 && y + ch >= ptop - 0.35 ? 0.1 : (archRand() - 0.5) * 0.06; // the sagging side's top course pushed out
+            masonry.add(bigBlocks(thick, ch, thick), stones[k % 3], px + ux * slip * (n ? 1 : -1), y + ch / 2, pz + uz * slip * (n ? 1 : -1));
+            y += ch;
+          }
+          if (!broken) masonry.add(bigBlocks(1.2, 0.3, 1.2), darkStone, px, top - 0.15, pz);
+          // brambles: three thorny stems winding up the pier, leaves on its faces, a thicket at its foot, none on the stair's side
+          for (let v = 0; v < 3; v++) {
+            const a0 = archRand() * Math.PI * 2;
+            const up = tall * (0.35 + archRand() * 0.3);
+            const pts = [];
+            for (let k = 0; k <= 6; k++) {
+              const a = a0 + k * 0.9 * (v % 2 ? 1 : -1);
+              pts.push(new Vector3(px + Math.cos(a) * 0.58, ground + 0.1 + (up * k) / 6, pz + Math.sin(a) * 0.58));
+            }
+            arches.add(root(pts, 0.085, archRand), wood, 0, 0, 0);
+          }
+          const out = n ? 1 : -1;
+          for (const [fx, fz] of [[ux * out, uz * out], [uz, ux], [-uz, -ux]] as const) {
+            const len = 1 + archRand() * 1.4;
+            arches.add(new PlaneGeometry(0.75, len), leaves, px + fx * 0.5, ground + 0.45 + len / 2 + archRand() * 0.6, pz + fz * 0.5, Math.atan2(fx, fz));
+          }
+          for (let k = 0; k < 6; k++) {
+            const a = Math.atan2(uz * out, ux * out) + (archRand() - 0.5) * 2.6; // outward and sideways, away from the stair
+            const r = 0.9 + archRand() * 0.9;
+            const at = (f: number, lift: number) => new Vector3(px + Math.cos(a) * r * f, h(px + Math.cos(a) * r * f, pz + Math.sin(a) * r * f) + lift, pz + Math.sin(a) * r * f);
+            arches.add(root([at(0.55, 0.05), at(0.75, 0.45 + archRand() * 0.3), at(1, 0.05)], 0.04, archRand), wood, 0, 0, 0);
+            if (k % 2) arches.add(new PlaneGeometry(0.5, 0.45), leaves, at(0.8, 0).x, at(0.8, 0).y + 0.22, at(0.8, 0).z, a + Math.PI / 2);
+          }
+        }
+        const end = span + 0.6;
+        const at = (s: number) => [cx + ux * s, cz + uz * s] as const;
+        if (round) {
+          // the round arch (B): a ring of wedge stones from the piers' inner faces, its lowest stones on the broken
+          // pier's side fallen, the last one left hanging askew
+          const R = span - thick / 2;
+          const ring = 0.62;
+          const rm = R + ring / 2;
+          const count = 13;
+          for (let k = 0; k < count; k++) {
+            const th = (Math.PI * (k + 0.5)) / count; // 0 over the broken pier (+u)
+            if (k < 2) continue;
+            const loose = k === 2;
+            const [vx, vz] = at(Math.cos(th) * rm);
+            const len = (Math.PI * rm) / count - 0.05;
+            masonry.add(bigBlocks(len, ring, 1.0), stones[k % 3], vx, top + Math.sin(th) * rm - (loose ? 0.09 : 0), vz, ry, 0, th + Math.PI / 2 + (loose ? 0.12 : 0));
+          }
+          for (let k = 0; k < 4; k++) {
+            const [fx, fz] = at(end + 0.3 + archRand() * 1.3);
+            const side = (archRand() - 0.5) * 1.8;
+            const [gx, gz] = [fx + uz * side, fz + ux * side];
+            arches.add(bigBlocks(0.5, ring, 1.0), stones[k % 3], gx, h(gx, gz) + 0.25, gz, archRand() * 6, (archRand() - 0.5) * 0.6, (archRand() - 0.5) * 0.6);
+          }
+          continue;
+        }
+        // the lintel, cracked: one half still level on its pier, the other sagging from its own
+        const crack = (archRand() - 0.5) * 1.2;
+        const gap = 0.34;
+        const deep = 0.65;
+        const lenA = crack - gap / 2 + end;
+        const [ax, az] = at(-end + lenA / 2);
+        masonry.add(bigBlocks(lenA, deep, 1.0), stones[0], ax, top + deep / 2, az, ry);
+        const lenB = end - crack - gap / 2;
+        const sag = 0.14;
+        const [bx, bz] = at(end - (lenB / 2) * Math.cos(sag));
+        // rz tilts the block's length: its end nearer the crack goes down
+        masonry.add(bigBlocks(lenB, deep, 1.0), stones[1], bx, top + deep / 2 - (lenB / 2) * Math.sin(sag), bz, ry, 0, sag);
+        // stones loosened under the crack, about to go
+        const [kx, kz] = at(crack + 0.25);
+        masonry.add(bigBlocks(0.32, 0.26, 0.5), stones[2], kx, top - lenB * Math.sin(sag) - 0.12, kz, ry + 0.2, 0.25, 0.3);
+        // and those already down, by the sagging pier's foot, outside it
+        for (let k = 0; k < 3; k++) {
+          const [fx, fz] = at(end + 0.4 + archRand() * 1.2);
+          const side = (archRand() - 0.5) * 1.6;
+          const [gx, gz] = [fx + uz * side, fz + ux * side];
+          const sz = 0.35 + archRand() * 0.25;
+          arches.add(bigBlocks(sz * 1.8, sz, sz * 1.2), stones[k % 3], gx, h(gx, gz) + sz * 0.3, gz, archRand() * 6, (archRand() - 0.5) * 0.5, (archRand() - 0.5) * 0.5);
+        }
+      }
+      const gates = arches.into(new Group());
+      const drawn = masonry.into(new Group());
+      drawn.traverse((o) => o instanceof Mesh && Object.assign(o, { castShadow: true, receiveShadow: true }));
+      gates.traverse((o) => o instanceof Mesh && Object.assign(o, { castShadow: true, receiveShadow: true }));
+      this.root.add(gates);
+      // The models (Rodin Low Poly from Codex views of the board's B and C, the user's yes of 07/12), over the stair's
+      // head, centred on it; the stones as drawn if they fail to load.
+      if (gateways.length) {
+        const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+        const load = (k: 'B' | 'C') => loader.loadAsync(`${import.meta.env.BASE_URL}models/sanctuaire-arche-${k}.glb`).then((g) => g.scene);
+        Promise.all([load('B'), load('C')]).then(([B, C]) => {
+          for (const model of [B, C]) {
+            model.traverse((o) => {
+              if (!(o instanceof Mesh)) return;
+              Object.assign(o, { castShadow: true, receiveShadow: true });
+              o.userData.noPick = true;
+              // its painted stone toned down to the sanctuary's teal-grey blocks
+              const m = o.material as MeshStandardMaterial;
+              m.color.setRGB(0.5, 0.58, 0.58);
+              // Rodin's shaded material paints its stone as light (emissive): here it is the stone's colour, lit
+              Object.assign(m, { map: m.map ?? m.emissiveMap, emissiveMap: null, roughness: 0.95, metalness: 0, envMapIntensity: 0.5 });
+              m.emissive.setRGB(0, 0, 0);
+              if (model === C) {
+                // the portico's stone came out greener than the arch's (the user, 07/12: « un peu trop verdâtre »): its
+                // colour mostly drained to grey, brought to the arch's and the blocks' teal-grey
+                m.color.setRGB(0.47, 0.53, 0.53);
+                m.onBeforeCompile = (sh) => {
+                  sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+                  diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114))), diffuseColor.rgb, 0.5);`);
+                };
+                m.customProgramCacheKey = () => 'arche-c';
+              }
+              fogMaterial(m, fog, map);
+            });
+          }
+          for (const { x, y, z, ry, round } of gateways) {
+            const one = (round ? B : C).clone();
+            const box = new Box3().setFromObject(one);
+            // tall enough that the tallest god (Thor) walks under the arch's crown or the lintel whole
+            const s = (round ? 8.5 : 9.5) / (box.max.y - box.min.y);
+            one.scale.setScalar(s);
+            one.rotation.y = ry;
+            const [mx, mz] = [((box.min.x + box.max.x) / 2) * s, ((box.min.z + box.max.z) / 2) * s];
+            one.position.set(x - (mx * Math.cos(ry) + mz * Math.sin(ry)), y - box.min.y * s - 0.05, z - (-mx * Math.sin(ry) + mz * Math.cos(ry)));
+            one.userData.noPick = true;
+            this.root.add(one);
+          }
+        }).catch(() => {
+          drawn.traverse((o) => o instanceof Mesh && fogMaterial(o.material as Material, fog, map));
+          this.root.add(drawn);
+        });
+      }
+    }
+
+    // Waterfalls: water spilling through a gap in a basin's parapet, from the walls the camera sees (the user, 07/12: as
+    // the Fontaine du Nil's stream): a sheet curling over the coping and arcing out as it falls, wider and whiter, breaking
+    // into threads; white water churning at its foot, rings of foam spreading, drops thrown up and falling back.
     const falls = new Batch();
     // their own draw, so the scenery made before them can change without moving them
     const fallRand = rng(1357);
-    this.water = new MeshBasicMaterial({ map: fallTexture(), color: 0xaee2da, transparent: true, opacity: 0.9, depthWrite: false, side: DoubleSide, fog: false });
-    const foam = glow(0xbfeee6, 0.35);
-    foam.fog = false;
-    // Spray: soft round puffs of white mist at the waterfalls' feet, turned to the camera.
-    this.spray = new MeshBasicMaterial({ map: puffTexture(), color: 0xcfeee8, transparent: true, opacity: 0.32, depthWrite: false, side: DoubleSide, fog: false });
+    const dropRand = rng(2021);
+    this.water = falling(new MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: DoubleSide, fog: false }), this.lifeTime);
+    const churn = churning(new MeshBasicMaterial({ color: 0xcfe6e0, transparent: true, opacity: 0.7, depthWrite: false, fog: false }), this.lifeTime);
+    const rings = alive(new MeshBasicMaterial({ color: 0xcfeee8, transparent: true, opacity: 0.45, depthWrite: false, fog: false }), this.lifeTime, 'ring');
+    // Drops: small grains of water, lit as the water is, not glows (the user, 06/12).
+    const drops = alive(new MeshBasicMaterial({ color: 0xc8e4df, transparent: true, opacity: 0.85, depthWrite: false, side: DoubleSide, fog: false }), this.lifeTime, 'drop');
+    /** The gaps falls pour through: their land tile and way (x, y, ex, ey), kept out of the parapets. */
+    const spouts = new Set<string>();
     for (let ty = 1; ty < H - 1; ty++) {
       for (let tx = 1; tx < W - 1; tx++) {
         // Its wall: this tile high ground, the chasm south or east of it (facing the camera).
@@ -965,38 +1226,93 @@ export class Sanctuary {
         for (const [ex, ey] of [[1, 0], [0, 1]]) {
           // mostly from the high walls, where the fall is long enough to read
           if (!chasm(tx + ex, ty + ey) || fallRand() > (level(tx, ty) >= 2 ? 0.14 : 0.03)) continue;
-          const top = h(tx + 0.5, ty + 0.5);
-          const len = top - waterY;
-          const [x, z] = [tx + 0.5 + ex * 0.56, ty + 0.5 + ey * 0.56];
-          // A notch in the lip it pours from; the water curling over the lip, then falling clear of the wall and spreading
-          // as it falls; a thinner veil before it; foam and puffs of spray at its foot.
-          const turn = ex ? Math.PI / 2 : 0;
-          b.add(bigBlocks(ex ? 0.3 : 1.2, 0.14, ex ? 1.2 : 0.3), darkStone, x - ex * 0.12, top + 0.02, z - ey * 0.12);
-          falls.add(new PlaneGeometry(1, 0.42), this.water, x - ex * 0.06, top - 0.12, z - ey * 0.06, turn, -0.9);
-          const out = 0.16;
-          const sheet = (w: number, spread: number) => {
-            const g = new PlaneGeometry(w, len - 0.25, 1, 4);
-            const pos = g.getAttribute('position');
-            // wider towards its foot, and bowing outward
-            for (let i = 0; i < pos.count; i++) {
-              const t = 0.5 - pos.getY(i) / (len - 0.25);
-              pos.setX(i, pos.getX(i) * (1 + spread * t));
-              pos.setZ(i, Math.sin(t * Math.PI * 0.5) * 0.18);
-            }
-            return g;
-          };
-          falls.add(sheet(1, 0.5), this.water, x + ex * out, waterY + (len - 0.25) / 2, z + ey * out, turn);
-          falls.add(sheet(0.6, 0.7), this.water, x + ex * (out + 0.07), waterY + (len - 0.25) / 2, z + ey * (out + 0.07), turn);
-          falls.add(new PlaneGeometry(1.5, 1.1), foam, x + ex * 0.5, waterY + 0.03, z + ey * 0.5, turn, -Math.PI / 2);
-          for (let k = 0; k < 4; k++) {
-            const s2 = 0.55 + rand() * 0.45;
-            const side = (rand() - 0.5) * 1.1;
-            falls.add(new PlaneGeometry(s2 * 1.4, s2), this.spray, x + ex * (0.4 + rand() * 0.3) + ey * side, waterY + 0.25 + k * 0.18, z + ey * (0.4 + rand() * 0.3) + ex * side, YAW);
+          spouts.add(`${tx},${ty},${ex},${ey}`);
+          const lip = level(tx, ty) * LEVEL_HEIGHT + 0.1; // on the coping, in its gap
+          const len = lip - waterY;
+          const [ox, oz] = [ex ? tx + 1.2 : tx + 0.5, ey ? ty + 1.2 : ty + 0.5]; // the coping's outer edge, the gap's middle
+          const reach = 0.25 + 0.1 * len;
+          const sheet = new PlaneGeometry(1, 1, 6, 16);
+          const pos = sheet.getAttribute('position');
+          for (let i = 0; i < pos.count; i++) {
+            const u = pos.getX(i) * 2;
+            const t = 0.5 - pos.getY(i); // 0 at the lip
+            const outward = reach * Math.sqrt(t) + 0.05 * (1 - u * u) * t + (t < 0.04 ? -0.15 * (1 - t / 0.04) : 0);
+            const across = u * 0.34 * (1 + 0.35 * t);
+            pos.setXYZ(i, ox + ex * outward + ey * across, lip - len * t, oz + ey * outward + ex * across);
+          }
+          sheet.computeVertexNormals();
+          falls.add(ofLife(sheet, ox, lip, oz), this.water, 0, 0, 0);
+          // the water running over the coping to the lip
+          const run = new PlaneGeometry(0.66, 0.36).rotateX(-Math.PI / 2).rotateY(ex ? Math.PI / 2 : 0);
+          falls.add(ofLife(run, ox, lip, oz), this.water, ox - ex * 0.18, lip + 0.005, oz - ey * 0.18);
+          const [fx, fz] = [ox + ex * (reach + 0.05), oz + ey * (reach + 0.05)];
+          falls.add(ofLife(new CircleGeometry(0.7, 24), fx, waterY, fz), churn, fx, waterY + 0.03, fz, 0, -Math.PI / 2);
+          for (let n = 0; n < 2; n++) {
+            falls.add(ofLife(new RingGeometry(0.3, 0.42, 28), fx, waterY + 0.04, fz, n * 0.5), rings, fx, waterY + 0.04 + n * 0.005, fz, 0, -Math.PI / 2);
+          }
+          // the main draw as the spray's puffs took it, so the scenery after them does not move
+          for (let k = 0; k < 16; k++) {
+            const [dx, dz] = [fx + (dropRand() - 0.5) * 0.5, fz + (dropRand() - 0.5) * 0.5];
+            falls.add(ofLife(new PlaneGeometry(0.032, 0.05), dx, waterY + 0.05, dz, rand()), drops, dx, waterY + 0.05, dz, YAW);
           }
         }
       }
     }
     this.root.add(falls.into(new Group()));
+
+    // The basins' banks (the user, 07/12: « des murets, pas des falaises », as in the reference pictures): the wall down
+    // to the water faced with dressed blocks (the terrain draws it plumb, terrain.ts byBasin), a coping along the lip,
+    // and on it a low parapet, broken here and there, some of its blocks fallen into the water. Their own draw and batch.
+    {
+      const wallRand = rng(13579);
+      const banks = new Batch();
+      for (let ty = 0; ty < H; ty++) {
+        for (let tx = 0; tx < W; tx++) {
+          if (chasm(tx, ty) || !tileAt(map, tx, ty)) continue;
+          for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            if (!chasm(tx + ex, ty + ey)) continue;
+            const top = ramp(tx, ty) ? Math.min(h(tx + 0.5 + ex * 0.45, ty + 0.5 + ey * 0.45), level(tx, ty) * LEVEL_HEIGHT) : level(tx, ty) * LEVEL_HEIGHT;
+            // the edge's middle, its way out over the water and along it
+            const [mx, mz] = [tx + 0.5 + ex * 0.5, ty + 0.5 + ey * 0.5];
+            const [ax, az] = [Math.abs(ey), Math.abs(ex)];
+            // past a corner where the bank turns (the next tile along it is water too), the courses run on to meet
+            const turns = (s: number) => chasm(tx + ax * s, ty + az * s) || !tileAt(map, tx + ax * s, ty + az * s);
+            const [lo, hi] = [turns(-1) ? -0.5 - 0.2 : -0.5, turns(1) ? 0.5 + 0.2 : 0.5];
+            const span = hi - lo;
+            const mid = (lo + hi) / 2;
+            const [cx, cz] = [mx + ax * mid, mz + az * mid];
+            const ry = ax ? 0 : Math.PI / 2; // a block's length along the bank
+            const tall = top - waterY + 0.25;
+            banks.add(bigBlocks(span, tall, 0.16), stones[(tx + ty) % 3], cx + ex * 0.08, top - tall / 2, cz + ey * 0.08, ry);
+            // the coping: slabs along the lip, a little off true
+            for (const k of [0, 1]) {
+              const at = lo + span * (k + 0.5) / 2;
+              banks.add(bigBlocks(span / 2 - 0.02, 0.13, 0.42), stones[(k + tx) % 3], mx + ax * at, top + 0.06 + (wallRand() - 0.5) * 0.03, mz + az * at, ry + (wallRand() - 0.5) * 0.04);
+            }
+            if (spouts.has(`${tx},${ty},${ex},${ey}`) || ramp(tx, ty)) continue;
+            // the parapet on the coping's outer half: whole, broken low, or gone (a block of it in the water)
+            const r = wallRand();
+            const [px, pz] = [cx + ex * 0.1, cz + ey * 0.1];
+            if (r < 0.62) {
+              banks.add(bigBlocks(span - 0.04, 0.34, 0.2), stones[(tx * 3 + ty) % 3], px, top + 0.29, pz, ry);
+              if (wallRand() < 0.3) banks.add(bigBlocks(0.34, 0.1, 0.3), darkStone, px, top + 0.51, pz, ry); // a capping stone left
+            } else if (r < 0.85) {
+              const keep = 0.35 + wallRand() * 0.3;
+              const side = wallRand() < 0.5 ? -1 : 1;
+              const at = side * (span - span * keep) / 2;
+              banks.add(bigBlocks(span * keep, 0.18 + wallRand() * 0.16, 0.2), stones[(tx + 2 * ty) % 3], px + ax * at, top + 0.2, pz + az * at, ry, 0, side * 0.05);
+            } else {
+              const at = (wallRand() - 0.5) * 0.6;
+              const [fx, fz] = [mx + ex * (0.45 + wallRand() * 0.4) + ax * at, mz + ey * (0.45 + wallRand() * 0.4) + az * at];
+              banks.add(bigBlocks(0.55, 0.3, 0.22), stones[(tx + ty) % 3], fx, waterY + 0.02, fz, ry + (wallRand() - 0.5) * 1.2, (wallRand() - 0.5) * 0.6, (wallRand() - 0.5) * 0.6);
+            }
+          }
+        }
+      }
+      const built = banks.into(new Group());
+      built.traverse((o) => o instanceof Mesh && Object.assign(o, { castShadow: true, receiveShadow: true }));
+      this.root.add(built);
+    }
 
     const built = b.into(new Group());
     built.traverse((o) => o instanceof Mesh && Object.assign(o, { castShadow: true, receiveShadow: true }));
@@ -1056,7 +1372,7 @@ export class Sanctuary {
     this.fireTime.value = t; // the flames' flicker and rise, the pools' breath: each fire on its own beat, in the shader
     this.mists.forEach((m, i) => m.offset.set((t * 0.012 * (i + 1) * (i % 2 ? -1 : 1)) % 1, (t * 0.007 * (i % 3 ? 1 : -1.6)) % 1));
     if (this.ripples) this.ripples.offset.set((t * 0.021) % 1, (t * 0.013) % 1);
-    if (this.water?.map) this.water.map.offset.y = (t * 1.4) % 1;
+    this.lifeTime.value = t;
   }
 }
 
@@ -1243,25 +1559,6 @@ function root(pts: Vector3[], radius: number, rand: () => number): TubeGeometry 
   return g;
 }
 
-/** Falling water: bright streaks running down (scrolled in update). */
-function fallTexture(): CanvasTexture {
-  const [c, g] = canvas(32, 128);
-  const img = g.createImageData(32, 128);
-  for (let y = 0; y < 128; y++) {
-    for (let x = 0; x < 32; x++) {
-      const edge = Math.min(x, 31 - x) / 6;
-      const streak = fbm(x / 32, 0, 3, 8, 91) * 0.7 + fbm(x / 32, y / 128, 2, 4, 93) * 0.3; // long streaks, tiling both ways
-      const a = Math.min(1, edge) * (0.5 + Math.pow(streak, 2) * 1.5);
-      img.data.set([220, 245, 240, Math.min(255, a * 255)], (y * 32 + x) * 4);
-    }
-  }
-  g.putImageData(img, 0, 0);
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  t.wrapT = RepeatWrapping;
-  return t;
-}
-
 /** A flat piece of water's uv in world units from (x, z), so the ripples run on across pieces without a seam. */
 function worldUv<G extends PlaneGeometry | CircleGeometry>(g: G, w: number, d: number, x: number, z: number): G {
   const uv = g.getAttribute('uv');
@@ -1291,20 +1588,25 @@ function rippleTexture(): CanvasTexture {
   return t;
 }
 
-/** A soft round puff of spray: a radial falloff broken by a little noise (alpha only). */
-function puffTexture(): CanvasTexture {
-  const [c, g] = canvas(64, 64);
-  const img = g.createImageData(64, 64);
-  for (let y = 0; y < 64; y++) {
-    for (let x = 0; x < 64; x++) {
-      const d = Math.hypot(x - 31.5, y - 31.5) / 32;
-      const n = fbm(x / 64, y / 64, 3, 4, 171);
-      const a = Math.max(0, 1 - d) ** 1.6 * (0.55 + n * 0.8);
-      img.data.set([255, 255, 255, Math.min(255, a * 255)], (y * 64 + x) * 4);
+/** A lily pad's face (a disc's uv): green, darker at its heart, ribs from the middle, a paler worn rim, a few spots. */
+function padTexture(): CanvasTexture {
+  const n = 64;
+  const [c, g] = canvas(n, n);
+  const img = g.createImageData(n, n);
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const [dx, dy] = [(x + 0.5) / n - 0.5, (y + 0.5) / n - 0.5];
+      const d = Math.hypot(dx, dy) * 2;
+      const rib = Math.pow(Math.abs(Math.cos(Math.atan2(dy, dx) * 9)), 18) * (1 - d) * 0.5;
+      const spot = fbm(x / n, y / n, 3, 5, 211);
+      const k = (0.55 + d * 0.35 + spot * 0.25 - rib) * (d > 0.9 ? 1.25 : 1);
+      img.data.set([Math.min(255, 70 * k + (d > 0.9 ? 30 : 0)), Math.min(255, 150 * k), Math.min(255, 70 * k), 255], (y * n + x) * 4);
     }
   }
   g.putImageData(img, 0, 0);
-  return new CanvasTexture(c);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
 }
 
 /** Tileable wisps of mist (alpha only). */

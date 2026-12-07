@@ -39,6 +39,9 @@
  *                          et les marques d'ordre au sol des plans « marche », « virage » et « attaque »
  *   --alt m71              une autre génération du modèle (models.ts ALT_MODEL : `?alt=`)
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite lui-même, puis l'arrête)
+ *   --carte sanctuaire     une vraie carte du jeu (id de src/maps) au lieu de la carte plate du banc : pour filmer un décor
+ *   --lieu 40.5,46.5       l'emplacement (tuiles) où poser le sujet et viser, au lieu de ceux du banc
+ *   --vise 24,40           la caméra fixée sur ce point (tuiles) au lieu de suivre le sujet : un décor où le sujet ne va pas
  *
  * Il faut : les dépendances du dépôt (npm install, ou un lien vers le node_modules du dépôt principal dans un worktree),
  * ffmpeg dans le PATH, playwright ou playwright-core (FILM_PLAYWRIGHT=<node_modules>, sinon le dépôt, sinon un runtime Codex)
@@ -132,7 +135,7 @@ async function devServer() {
 
 // --- la carte de test : plate, deux départs aux coins, rien au milieu ---
 // Les emplacements de tournage (tuiles), loin des bases et l'un de l'autre : un plan ne voit pas les restes du précédent.
-const SPOTS = [[32, 32], [22, 42], [42, 22], [24, 26], [40, 38]];
+const SPOTS = opts.lieu ? [String(opts.lieu).split(',').map(Number)] : [[32, 32], [22, 42], [42, 22], [24, 26], [40, 38]];
 // Chaque emplacement de base libre (sans minerai) garde le sol nu sur 5 tuiles autour de son QG : le jeu n'y pose pas
 // de décor. Un par emplacement, un autre là où marche et virage emmènent le sujet.
 const clearings = SPOTS.flatMap(([x, y]) => [[x - 2, y - 2], [x + 2, y - 6]]).map((hq) => ({ hq, minerals: [], wells: [] }));
@@ -153,7 +156,7 @@ function initScript({ biome }) {
 }
 
 // --- la scène, dans la page ---
-function setupScene({ title, SPOTS, pick, hover, gap }) {
+function setupScene({ title, SPOTS, pick, hover, gap, aim }) {
   const X = window.xcraft, w = X.world;
   X.renderer.setAnimationLoop(null); // le jeu ne dessine plus de lui-même : le banc avance chaque image
   window.__film.freeze();
@@ -271,6 +274,7 @@ function setupScene({ title, SPOTS, pick, hover, gap }) {
     },
     /** Le point visé suit le groupe (les modèles, qui peuvent marcher ou s'envoler). */
     follow(ease) {
+      if (aim) return X.rig.lookAt(aim[0], aim[1]);
       let n = 0, x = 0, y = 0, z = 0;
       for (const e of ours) {
         const m = X.units.views.get(e.id)?.root ?? X.units.views.get(e.id)?.model;
@@ -329,11 +333,11 @@ async function openScene(g) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('pageerror', e.message));
   await page.addInitScript(initScript, { biome: benchMap(g.biome) });
-  const q = new URLSearchParams({ play: '', camp, adversaire: foe, map: 'import-banc', ai: 'you', nostats: '', quality: g.quality, pr: '1' });
+  const q = new URLSearchParams({ play: '', camp, adversaire: foe, map: opts.carte && opts.carte !== true ? String(opts.carte) : 'import-banc', ai: 'you', nostats: '', quality: g.quality, pr: '1' });
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
-  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2) });
+  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null });
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;
 }
