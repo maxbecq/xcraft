@@ -905,6 +905,27 @@ export class Effects {
         this.decal(p.clone().setY(p.y - 0.07), 1, alch ? 0x2c3a0c : 0x2a1c0c, 14);
         return true;
       }
+      case 'decollage': {
+        // Décollage / atterrissage: the Char Pégase's rotors blow the dust out along the ground in gusts, and the
+        // gravel with it; strongest as it leaves the ground, or as it comes down on it.
+        const peg = this.casterOf(world, 'pegase', c.x, c.y, 2);
+        const up = peg?.airborne ?? true;
+        for (let k = 0; k < 4; k++)
+          this.later.push({
+            t: k * 0.28,
+            fn: () => {
+              const force = up ? 1 - k * 0.2 : 0.4 + k * 0.2;
+              const n = Math.round(22 * this.density);
+              for (let i = 0; i < n; i++) {
+                const a = (i / n) * 6.2832 + Math.random() * 0.3;
+                const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+                this.spawn(this.tex.smoke, i % 2 ? 0xc8a878 : 0xa88a60, p.clone().addScaledVector(out, 0.7), out.multiplyScalar((2.6 + Math.random()) * force).setY(0.2), 0.8 + Math.random() * 0.3, 0.5, 1.5, 0.6 * force, 0, false);
+              }
+              this.grains(p, 0x8a7a62, 8, 2.4 * force, 0.8, 0.06, 0.5, 0.9);
+            },
+          });
+        return true;
+      }
       case 'regenerant': {
         // Régénérant: a vial of green syrup thrown at the ally; it breaks on him, the syrup runs down him in drops and a
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
