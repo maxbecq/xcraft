@@ -1850,7 +1850,7 @@ export class EntityRenderer {
       // Déphasage: the Béhémoth as two glitching holograms in place of see-through (render/views.ts setPhaseHolo).
       const holo = e.type === 'behemoth' && e.phased > 0;
       const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
-      setCloak(v, (seeThrough(e) || veiled) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : '');
+      setCloak(v, (seeThrough(e) || veiled) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);

@@ -86,7 +86,8 @@ const GRIPS: Record<string, [number, number, number]> = {
  * kit, an Assassin, a Double énergétique, a unit under a Manteau (or another veil), a phased unit. */
 export function seeThrough(e: Entity): boolean {
   if (e.support & KIT.invisibilite || e.type === 'assassin' || e.illusion) return true;
-  if (e.camo > 0 && e.type !== 'belluaire') return true;
+  // (the Belluaire's too since the user 07/12, as a white ghost: render/views.ts cloakOf)
+  if (e.camo > 0) return true;
   return e.phased > 0 && e.def.kind === 'unit';
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
@@ -345,6 +346,8 @@ export class Effects {
   /** The Isdaris' holograms (render/isfx.ts Holos): hex grids, geodesic shells, halos, reticles, phase bands. */
   private readonly holos: Holos;
   private readonly burrowMarks: Burrows;
+  /** When each Créature went under (lasting's clock, s): its dust settles after. */
+  private readonly buriedAt = new Map<number, number>();
   private readonly smokeWalls: SmokeWalls;
   private readonly scaffolds: Scaffolds;
   /** The player this screen is (main.ts): marks only its owner sees. */
@@ -1014,6 +1017,15 @@ export class Effects {
         this.decal(p.clone().setY(p.y - 0.07), 1.2, 0x4a0c0c, 20);
         return true;
       }
+      case 'camouflage': {
+        // Camouflage: the Belluaire throws up dust and dead leaves round himself and is lost in them (his veil while it
+        // lasts: render/units.ts).
+        const up = p.clone().setY(p.y + 0.9);
+        this.vapour(p, 0xb8a078, 24, 1.3, 1.1, 0.9, 0.5, 0.6);
+        this.grains(up, 0x6a7a3a, 14, 1.3, 2.2, 0.09, 0.15, 1.6);
+        this.grains(up, 0x8a6a40, 9, 1.1, 2, 0.08, 0.15, 1.6);
+        return true;
+      }
       case 'posermine': {
         // Mine alchimique: it drops from under the Bourdon and thuds into the ground, a little earth and dust thrown up.
         const b = this.casterOf(world, 'bourdon', c.x, c.y, 2);
@@ -1451,6 +1463,17 @@ export class Effects {
       for (let k = 1; k <= steps; k++) this.later.push({ t: (k - 1) * 0.12, fn: () => this.circle(p, (R * k) / steps, color, life, k === steps ? 0.8 : 0.45) });
     };
     switch (c.kind) {
+      case 'enfouissement': {
+        // Enfouissement: the Créature digs itself in, or tears itself out: clods and earth thrown up round the spot,
+        // dust rolling off it (its mound while it lies under: Effects.isSpells).
+        const cr = near((e) => e.type === 'creature', 1);
+        const out = !cr?.burrowed;
+        if (cr) this.buriedAt.delete(cr.id); // its dust rises again each time it goes under
+        this.grains(p, 0x6a5238, out ? 26 : 18, 1.5, out ? 3.2 : 2.2, 0.11, 0.6, 1.4);
+        this.grains(p, 0x8a7050, 14, 1.1, 1.8, 0.07, 0.5, 1.1);
+        this.vapour(p, 0xb09870, 14, 1.3, 1, 0.7, 0.12, 0.55);
+        return true;
+      }
       case 'double': {
         // Double énergétique: a line from the Druide's hand to the one it copies, and the copy drawn beside it by
         // lines of light climbing from the ground (the copy's see-through body: render/units.ts).
@@ -1716,10 +1739,7 @@ export class Effects {
         // (puffs of the gas itself, not lights: the user's rule of 06/12)
         this.spawn(this.tex.smoke, 0xf09ad0, foot.clone().add(rnd(r * 0.6)).setY(foot.y + tall), new Vector3((Math.random() - 0.5) * 0.4, 0.7, 0), 1.2, 0.14, 0.34, 0.75, 0, false);
       }
-      // The Belluaire's Camouflage (seen by its own side): a pale haze wrapping its legs. Other camps' veils keep their badge.
-      if (e.camo > 0 && e.type === 'belluaire' && chance(8)) {
-        this.spawn(this.tex.smoke, 0xe8eef4, onBody(Math.random() * 6.28, 0.15, 0.1), new Vector3(0, 0.15, 0), 1.2, 0.3, 0.6, 0.45, 0, false);
-      }
+      // (The Belluaire's Camouflage: no haze round its legs any more, the user 07/12; a white ghost, render/views.ts.)
       // Poison (Lames empoisonnées): green drops falling off it.
       if (e.poison > 0 && chance(18)) {
         this.spawn(this.tex.glow, 0x9aff3a, onBody(Math.random() * 6.28, 0.6 + Math.random() * 0.3), new Vector3(), 0.6, 0.22, 0.12, 1, 6, true);
@@ -1953,12 +1973,18 @@ export class Effects {
       }
       // Enfouissement: a mound of earth over the buried Créature (it sinks under it: render/units.ts), a little dust.
       if (e.burrowed) {
-        for (let i = 0; i < 14; i++) {
+        // (the user 07/12: « le nuage d'enfouissement doit se dissiper »: its dust settles and is gone in 2.5 s, the
+        // outline alone left for its owner)
+        const since = (this.buriedAt.get(e.id) ?? this.buriedAt.set(e.id, t).get(e.id)!) - t;
+        const k = Math.max(0, 1 + since / 2.5);
+        for (let i = 0; i < 14 && k > 0; i++) {
           const a = seed + i * 2.4;
           const d = (0.15 + ((i * 0.37) % 1) * 0.45) * (r + 0.4);
-          this.hold(this.tex.smoke, i % 3 ? 0xc8a878 : 0x5a3e24, foot.clone().add(new Vector3(Math.cos(a) * d, 0.12 + (0.6 - d) * 0.3, Math.sin(a) * d)), 0.45, 1, dt, false);
+          this.hold(this.tex.smoke, i % 3 ? 0xc8a878 : 0x5a3e24, foot.clone().add(new Vector3(Math.cos(a) * d, (0.12 + (0.6 - d) * 0.3) * k, Math.sin(a) * d)), 0.45, k * k, dt, false);
         }
-        if (chance(4)) this.spawn(this.tex.smoke, 0x9a7a58, foot.clone().add(rnd(0.3)).setY(foot.y + 0.2), new Vector3(0, 0.3, 0), 1, 0.2, 0.5, 0.7, 0, false);
+        if (k > 0.3 && chance(4)) this.spawn(this.tex.smoke, 0x9a7a58, foot.clone().add(rnd(0.3)).setY(foot.y + 0.2), new Vector3(0, 0.3, 0), 1, 0.2, 0.5, 0.7, 0, false);
+        // Its owner alone sees where it lies: a fine outline round the mound (the user 07/12, « repère piste B »).
+        if (e.owner === this.player) this.burrowMarks.put(e.id, foot, r + 0.4, TEAM_COLORS[e.owner] ?? 0xffffff, t);
       }
     }
     // Silence des ions: a dome of cold light over the zone, a marked edge on the ground, motes drifting inside.
