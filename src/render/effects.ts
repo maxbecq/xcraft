@@ -1313,6 +1313,14 @@ export class Effects {
         }
         return true;
       }
+      case 'manteau': {
+        // Manteau: a veil let down round the Voyageur: a circle traced at its reach and lines of pale light falling
+        // all along it like a curtain (the see-through bodies under it: render/units.ts).
+        const R = BALANCE.abilities.manteau.radius ?? 5;
+        this.circle(p, R, 0xe8f0ff, 0.7, 0.7);
+        this.rise(p.clone().setY(p.y + 0.02), R, 0xe8f0ff, 60, 2.6, true, true);
+        return true;
+      }
       case 'dephasage':
       case 'portedephasage': {
         // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
