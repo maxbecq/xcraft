@@ -1,5 +1,23 @@
 [
   {
+    "version": "0.9.246",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Z : le Jet sonique monté sur une Tourelle ou un Assimilateur épargne les bâtiments alliés ; monté sur un socle mobile, il les touche toujours."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Mode debug : le fichier qui vient d’être chargé s’affiche sur une seconde ligne de l’écran de chargement."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.245",
     "date": "2026-12-07",
     "sections": [
