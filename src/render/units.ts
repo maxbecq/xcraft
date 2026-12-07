@@ -1801,9 +1801,10 @@ export class EntityRenderer {
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
       if (v.aimAt !== undefined) v.target = v.aimAt;
-      // The Ankylosaure strikes with its tail club: a quarter turn to bring the club round on its foe before each
-      // blow, and back to face it after.
-      if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0) v.target = v.aimAt + CLUB_TURN * ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+      // The Ankylosaure strikes with its tail club: turned to bring the club round on its foe, and kept so from blow to
+      // blow, so each starts and ends in the same pose (the user 07/12, of a body turned back to its foe after each
+      // blow: « pourquoi la position de départ n'est-elle plus la même? »). It faces its foe again once done fighting.
+      if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0) v.target = v.aimAt + CLUB_TURN;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
       else if (v.aimAt === undefined && (e.x !== e.px || e.y !== e.py)) v.target = Math.atan2(e.x - e.px, e.y - e.py);
@@ -1818,7 +1819,7 @@ export class EntityRenderer {
       else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
-      // The Ankylosaure's turn round its blow is timed with its clip (ankyTurn), once it is about facing that way.
+      // The Ankylosaure holds its turn round its blow, once it is about facing that way.
       if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0 && off < 0.35) v.heading = v.target;
       else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
       const ground = heightAt(this.map, x, z);
@@ -4635,13 +4636,11 @@ function orbCharge(v: View, e: Entity, dt: number): void {
 const ANKY_COCK_MS = 600;
 const ANKY_SWING_MS = 220;
 const ANKY_BACK_MS = 320;
-/** The body's turn back to its foe after the hit. */
-const ANKY_UNTURN_MS = 320;
 function ankyTimes(e: Entity, cooldown: number): { left: number; since: number; cock: number } {
   return {
     left: Math.max(0, ((e.cooldown - tickAlpha) / TICK_RATE) * 1000),
     since: ((ticks(cooldown) - e.cooldown + tickAlpha) / TICK_RATE) * 1000,
-    cock: Math.max(1, Math.min(ANKY_COCK_MS, cooldown * 1000 - ANKY_SWING_MS - ANKY_UNTURN_MS)),
+    cock: Math.max(1, Math.min(ANKY_COCK_MS, cooldown * 1000 - ANKY_SWING_MS - ANKY_BACK_MS)),
   };
 }
 function ankyClip(e: Entity, cooldown: number): number {
@@ -4649,15 +4648,6 @@ function ankyClip(e: Entity, cooldown: number): number {
   if (since >= 0 && since < ANKY_BACK_MS) return 0.69 + (0.085 * since) / ANKY_BACK_MS; // going back, evenly
   if (left < ANKY_SWING_MS) return 0.2 + 0.2 * (1 - left / ANKY_SWING_MS) ** 2.2; // faster and faster into the hit
   if (left < ANKY_SWING_MS + cock) return 0.2 * MathUtils.smoothstep(ANKY_SWING_MS + cock - left, 0, cock); // drawn back slowly
-  return 0;
-}
-/** How far (0..1) of CLUB_TURN the Ankylosaure's body is turned round its blow: turned with its tail drawn back, held
- * through the swing, turned back to its foe from the hit on, at once and evenly. */
-function ankyTurn(e: Entity, cooldown: number): number {
-  const { left, since, cock } = ankyTimes(e, cooldown);
-  if (since >= 0 && since < ANKY_UNTURN_MS) return 1 - since / ANKY_UNTURN_MS;
-  if (left < ANKY_SWING_MS) return 1;
-  if (left < ANKY_SWING_MS + cock) return MathUtils.smoothstep(ANKY_SWING_MS + cock - left, 0, cock);
   return 0;
 }
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
