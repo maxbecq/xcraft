@@ -32,6 +32,8 @@
  *   --fps 30  --taille 1280x720  --qualite haute
  *   --vue 17               hauteur de vue du plan « jeu » (tuiles)
  *   --proche 4.5           hauteur de vue du plan « proche » (défaut : la hauteur du sujet ; ou FILM_PROCHE)
+ *   --cible 1.6,-1.6       où se tient la cible des plans d'attaque, par rapport au sujet (tuiles ; défaut 2.2,0.6)
+ *   --ralenti 2.5          hauteur de vue du plan « ralenti » (défaut : près du sujet)
  *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
  *   --survol               la souris sur le premier sujet pendant la seconde moitié des plans « proche » et « jeu »
@@ -255,7 +257,8 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim }) {
     },
     foe() {
       const [cx, cy] = window.__film.center;
-      const f = w.spawn('serf', 1, Math.round((cx + 2.2) * FP), Math.round((cy + 0.6) * FP));
+      const [ox, oy] = window.__film.cible ?? [2.2, 0.6];
+      const f = w.spawn('serf', 1, Math.round((cx + ox) * FP), Math.round((cy + oy) * FP));
       f.maxHp = f.hp = 1e7;
       ours.push(f);
       if (pick) X.input.selected.add(f.id);
@@ -311,7 +314,7 @@ const PLAN = {
   mort: { view: (h) => near(h) * 1.2, key: 0.3, at: (k, F, first) => k > 0.15 && first('a') && F.kill() },
   construction: { view: (h) => near(h) * 1.3, building: true, at: (k, F) => F.build(Math.min(1, k / 0.8)) },
   nuit: { view: (h) => near(h) * 1.3, at: (k, F) => (F.orbit = -0.3 + 0.6 * k) },
-  ralenti: { view: (h) => near(h), unit: true, slow: 0.5, at: (k, F, first) => first('a') && F.foe() },
+  ralenti: { view: (h) => +(opts.ralenti ?? near(h)), unit: true, slow: 0.5, at: (k, F, first) => first('a') && F.foe() },
   basse: { view: () => +opts.vue, at: (k, F, first) => (first('a') && F.move(3, -3), k > 0.5 && first('b') && F.move(0, 0)) },
 };
 PLAN.lune = PLAN.nuit;
@@ -338,6 +341,7 @@ async function openScene(g) {
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
   await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null });
+  if (opts.cible && opts.cible !== true) await page.evaluate((c) => (window.__film.cible = c), String(opts.cible).split(',').map(Number));
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;
 }

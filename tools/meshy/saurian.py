@@ -296,7 +296,8 @@ for pb in arm.pose.bones:
     pb.rotation_mode = "XYZ"
 P = arm.pose.bones
 TAU = 2 * math.pi
-LANCE_COUCH = 1.45  # the lance lowered level, its point forward: radians about its bone's x
+RUN_SWING = 0.85  # the raptor's legs, swung from the hip either way (radians)
+LANCE_COUCH = 1.5  # the lance lowered level, its point forward: radians about its bone's x
 JAW_OPEN = 0.8  # its jaw wide open: radians about its bone's x, + opens (the game opens it itself for the Festin)
 
 
@@ -331,6 +332,18 @@ def walk(t):
         P["root"].location.y = 0.02 * h * abs(math.sin(TAU * t))
         P["spine"].rotation_euler.y = 0.05 * math.sin(TAU * t)
         tail(0.22 * math.sin(TAU * t))
+    elif rider:  # a raptor's run (the user 07/12: its legs went too fast for the ground it covered): long reaching
+        # strides, the feet lifted high behind, the body bobbing once a step, the tail rippling a little side to side
+        for name, off in (("l", 0), ("r", 0.5)):
+            ph = TAU * (t + off)
+            P[f"{name}_up"].rotation_euler.x = RUN_SWING * math.sin(ph)
+            P[f"{name}_low"].rotation_euler.x = -1.2 * max(0, math.cos(ph) + 0.45) / 1.45  # down a third of the time
+        P["root"].location.y = 0.03 * h * abs(math.sin(TAU * t))
+        P["spine"].rotation_euler.x = 0.03 * math.sin(2 * TAU * t)
+        P["neck"].rotation_euler.x = -0.06 * math.sin(2 * TAU * t)
+        for i in range(3):  # a wave down the tail, each part a little later and wider than the one before
+            P[f"tail{i}"].rotation_euler.z = (0.07 + 0.05 * i) * math.sin(TAU * t - 0.9 * i)
+            P[f"tail{i}"].rotation_euler.x = 0.03 * math.sin(2 * TAU * t - 0.6 * i)
     else:  # strides on two legs, the tail swinging as a balance, the head bobbing against the steps
         for name, off in (("l", 0), ("r", 0.5)):
             ph = TAU * (t + off)
@@ -356,17 +369,25 @@ def attack(t):
         tail(w + s if t >= 0.3 else w)
         P["spine"].rotation_euler.z = -0.12 * (s / 1.2)
         P["bl_up"].rotation_euler.x = 0.15 * (s / 1.2)
-    elif rider:  # the lance couched forward, then a lunge: the raptor springs, the rider drives the point home
-        couch = min(1, t / 0.3) if t < 0.75 else max(0, 1 - (t - 0.75) / 0.25)
-        lunge = math.sin(math.pi * min(1, max(0, (t - 0.3) / 0.4)))
-        P["lance"].rotation_euler.x = LANCE_COUCH * (0.5 - 0.5 * math.cos(math.pi * couch))
-        P["lance"].location.y = 0.25 * h * lunge  # along the shaft, now level: the thrust
-        P["spine"].rotation_euler.x = 0.12 * lunge
-        P["neck"].rotation_euler.x = 0.15 * lunge
-        P["root"].location.z = -0.06 * h * lunge  # forward (the root bone stands up: its z is the model's -y)
-        for n, k in (("l", 1), ("r", -1)):
-            P[f"{n}_up"].rotation_euler.x = 0.35 * k * lunge
-        tail(0, -0.15 * lunge)
+    elif rider:  # the lance level all along (the user 07/12: « prendre l'élan avec sa lance en la tenant à
+        # l'horizontale pour planter son ennemi »): drawn back as the raptor gathers itself on its haunches, then driven
+        # forward as it springs, the point home at mid-clip (the game lands the blow there), held, and eased back
+        def ease(a, b):
+            k = min(1, max(0, (t - a) / (b - a)))
+            return k * k * (3 - 2 * k)
+        draw = ease(0.05, 0.38) - ease(0.38, 0.5)  # 0 -> 1 (back) -> 0
+        drive = ease(0.38, 0.5) - ease(0.68, 1.0)  # 0 -> 1 (home) -> 0
+        P["lance"].rotation_euler.x = LANCE_COUCH
+        P["lance"].location.y = 0.3 * h * drive - 0.16 * h * draw  # along the shaft, level: back, then through
+        fwd = 0.12 * h * drive - 0.07 * h * draw  # the whole beast: rocked back, then lunging
+        P["root"].location.z = fwd  # the root bone stands up: its local z is the model's forward (-y)
+        P["root"].location.y = -0.05 * h * draw  # crouched on its haunches to spring
+        P["spine"].rotation_euler.x = 0.1 * drive - 0.08 * draw
+        P["neck"].rotation_euler.x = 0.12 * drive - 0.1 * draw
+        for n, k in (("l", 1), ("r", -1)):  # one leg reaching, the other pushing off
+            P[f"{n}_up"].rotation_euler.x = 0.45 * k * drive - 0.2 * draw
+            P[f"{n}_low"].rotation_euler.x = -0.5 * draw
+        tail(0, 0.12 * draw - 0.15 * drive)
     else:  # rears up, lunges down and bites, arms reaching
         up = math.sin(math.pi * min(1, t / 0.45))
         bite = math.sin(math.pi * min(1, max(0, (t - 0.35) / 0.5)))
@@ -397,6 +418,22 @@ arm.animation_data.action = None
 for a in clips:
     for s in a.slots:
         s.name_display = arm.name
+if rider:
+    # Ground covered by one loop of the run, for render/units.ts SAURIAN_STRIDE, as a fraction of the model's
+    # height: the game multiplies by its drawn height (models.ts CHARACTERS).
+    arm.animation_data.action = clips[0]
+    if clips[0].slots:
+        arm.animation_data.action_slot = clips[0].slots[0]
+    foot = []
+    n = clips[0].frame_range[1] - clips[0].frame_range[0]
+    for k in range(int(n * 4)):
+        scene.frame_set(1 + k // 4, subframe=(k % 4) / 4)
+        foot.append((arm.matrix_world @ arm.pose.bones["l_low"].tail).copy())
+    # At its lowest the foot meets the ground: it must sweep back there exactly as fast as the body goes forward, so
+    # the loop covers the foot's speed at that moment times the loop's length.
+    k = min(range(len(foot)), key=lambda i: foot[i].z)
+    speed = abs(foot[(k + 1) % len(foot)].y - foot[k - 1].y) / (2 / 4)  # per frame
+    print("STRIDE", round(speed * n / (hi.z - lo.z), 3), "of the model's height")
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85, export_animation_mode="ACTIONS")
 print("SAURIAN", kind, dst, [a.name for a in clips])
@@ -418,7 +455,7 @@ if rest:  # preview: frames of walk and attack, from the side
     cam.location = Vector((cx, cy, (lo.z + hi.z) / 2)) + d * 6
     cam.rotation_euler = (-d).to_track_quat("-Z", "Y").to_euler()
     n = 0
-    for a, fr in ((clips[0], (1, 6, 11, 16)), (clips[2], (1, 8, 13, 18))):
+    for a, fr in ((clips[0], (1, 6, 11, 16)), (clips[2], (1, 6, 9, 11, 14, 19) if rider else (1, 8, 13, 18))):
         arm.animation_data.action = a
         if a.slots:
             arm.animation_data.action_slot = a.slots[0]
