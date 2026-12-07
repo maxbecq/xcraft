@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.9.247",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Grand Sanctuaire : braseros au feu animé, bassins d'eau vivante, arches B et C modélisées.",
+          "Volcan : arête des falaises variable, grain du plateau, strates par endroits, rochers nuancés.",
+          "Sphinx : la gueule suit sa cible ; Émetteur Isdaris : la partie haute tourne lentement.",
+          "Sorts Humains : Filet, Mine alchimique, Gaz euphorisants, Décollage, Explosion suicidaire, Explosif toxique, Acide dissolvant.",
+          "Sorts Isdaris : Double énergétique et Concentration énergétique."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.246",
     "date": "2026-12-07",
     "sections": [
