@@ -1353,7 +1353,8 @@ function fableLights(scene: Object3D): void {
       veinGlow(m);
     } else if (m.name === 'orbe_halo' || m.name === 'behemoth_sol') {
       // The Orbe's pool of light on the ground under it (and the Béhémoth's, under its lens): laid a little higher, so the relief does not swallow it.
-      o.material = orbGround ??= groundGlow();
+      // The Béhémoth's is added light, so its own shadow under it does not put it out (vigie 07/12).
+      o.material = m.name === 'behemoth_sol' ? (behemothGround ??= Object.assign(groundGlow(), { blending: AdditiveBlending })) : (orbGround ??= groundGlow());
       o.position.y += 0.03 / (o.parent?.getWorldScale(new Vector3()).y ?? 1);
       o.userData.noPick = true;
       o.userData.noShadow = true;
@@ -1512,6 +1513,7 @@ function glowSquare(): ShaderMaterial {
 }
 
 let orbGround: ShaderMaterial | undefined;
+let behemothGround: ShaderMaterial | undefined;
 /** A cyan pool of light on the ground, laid over it (added, it vanished on pale ground): full in the middle, fading out. */
 function groundGlow(): ShaderMaterial {
   return new ShaderMaterial({
