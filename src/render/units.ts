@@ -2634,10 +2634,7 @@ export class EntityRenderer {
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
-        // The Ankylosaure's club (the user 07/12: « le coup de massue doit arriver plus vite pour donner une impression de
-        // violence »): the clip's wind-up drawn out, its swing down into the hit (0.4 of its clip) packed into the last
-        // instants, then its follow-through.
-        const q = e.type === 'sphinx' ? (p + 0.1) % 1 : p < 0.5 ? 0.4 + 1.2 * p : 0.4 - 0.4 * ((1 - p) / 0.5) ** 0.45;
+        const q = e.type === 'sphinx' ? (p + 0.1) % 1 : ankyClip(e, def.attack?.cooldown ?? 1);
         act.time = q * act.getClip().duration;
       } else if (attacking && has(CLIP.attack) && CLIP_IMPACT[e.type] !== undefined) {
         // Its clip held to the sim's blows, so the bite or the cut lands as the hit does (the user 07/12: « les
@@ -2679,7 +2676,6 @@ export class EntityRenderer {
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
       if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
-      if (e.type === 'ankylosaure' && !moving) ankyWhip(v, e);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -4613,50 +4609,29 @@ function orbCharge(v: View, e: Entity, dt: number): void {
   for (const s of f.skins) s.visible = lift > 0.01;
 }
 
-/** The Ankylosaure's club swung into its foe (the user 07/12: « La vitesse de la queue doit s'accélérer jusqu'à l'impact
- * sous l'effet de l'élan », then « la queue saccade et n'atteint jamais sa cible »). The foe is at its snout and the club
- * behind it, so the whole body turns about as the hit nears, the tail trailing the turn; then it whips round, faster and
- * faster, the club meeting the foe as the hit lands (body turn and tail bend add up to half a turn); after, carried on a
- * little and the body turned back to face it. Timed to the frame (`tickAlpha`), not to the 50 ms ticks. */
-const WHIP_MS = 280;
-const COCK_MS = 620;
-const UNWIND_MS = 600;
-/** Body turn when cocked, and at the hit: with the tail's bend there (WHIP_HIT), half a turn. */
-const WHIP_COCK = Math.PI - 0.9;
-const WHIP_HIT = 0.15;
-function ankyWhip(v: View, e: Entity): void {
-  const a = (e.def as UnitDef).attack;
-  const o = e.order?.kind;
-  const m = v.model;
-  const bones = (m.userData.tailBones ??= ['tail0', 'tail1', 'tail2'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
-  if (!a || e.cooldown <= 0 || (o !== 'attack' && o !== 'attackMove')) return;
+/** The Ankylosaure's club, its own clip (the user 07/12: « le coup de massue doit arriver plus vite pour donner une
+ * impression de violence », « la vitesse de la queue doit s'accélérer jusqu'à l'impact », then « l'animation initiale
+ * était bien, c'est juste sa dynamique qui était à revoir »): the clip's gesture kept, only its pace changed. Its tail is
+ * drawn back slowly (clip 0 to 0.2), swung across faster and faster into the hit (0.2 to 0.4, the impact), carried on
+ * and slowed (to 0.55, the end of its sweep), then let back to rest (0.775, as at 0). Timed to the frame (`tickAlpha`).
+ * Returns where in its clip (0..1) it is. */
+const ANKY_COCK_MS = 600;
+const ANKY_SWING_MS = 220;
+const ANKY_CARRY_MS = 150;
+const ANKY_BACK_MS = 500;
+function ankyClip(e: Entity, cooldown: number): number {
   const left = Math.max(0, ((e.cooldown - tickAlpha) / TICK_RATE) * 1000);
-  const since = ((ticks(a.cooldown) - e.cooldown + tickAlpha) / TICK_RATE) * 1000;
-  const hitTurn = Math.PI - WHIP_HIT;
-  let turn = 0;
-  let bend = 0;
-  if (since >= 0 && since < UNWIND_MS) {
-    // carried on past the foe, then turned back to face it, the tail let back straight
-    const u = since / UNWIND_MS;
-    turn = u < 0.2 ? hitTurn + 0.25 * Math.sin((u / 0.2) * (Math.PI / 2)) : (hitTurn + 0.25) * (1 - MathUtils.smootherstep(u, 0.2, 1));
-    bend = (WHIP_HIT + 0.35 * Math.sin(Math.min(1, u * 3) * (Math.PI / 2))) * (1 - MathUtils.smoothstep(u, 0.3, 1));
-  } else if (left < WHIP_MS) {
-    // the whip: body and tail speeding up together into the foe
-    const u = 1 - left / WHIP_MS;
-    turn = WHIP_COCK + (hitTurn - WHIP_COCK) * u * u;
-    bend = -0.5 + (WHIP_HIT + 0.5) * u * u * u;
-  } else if (left < WHIP_MS + COCK_MS) {
-    // cocked: the body turning its back on the foe, the tail trailing
-    const u = MathUtils.smootherstep(WHIP_MS + COCK_MS - left, 0, COCK_MS);
-    turn = WHIP_COCK * u;
-    bend = -0.5 * u;
+  const since = ((ticks(cooldown) - e.cooldown + tickAlpha) / TICK_RATE) * 1000;
+  if (since >= 0 && since < ANKY_CARRY_MS) {
+    const u = since / ANKY_CARRY_MS;
+    return 0.4 + 0.15 * (1 - (1 - u) * (1 - u)); // carried on, slowing
   }
-  m.rotation.y += WHIP_SIDE * turn;
-  // the bend shared down the tail, the tip taking most
-  bones.forEach((b, i) => swingBone(m, b, UP, WHIP_SIDE * bend * [0.25, 0.35, 0.4][i]));
+  if (since >= 0 && since < ANKY_CARRY_MS + ANKY_BACK_MS) return 0.55 + 0.225 * MathUtils.smoothstep(since, ANKY_CARRY_MS, ANKY_CARRY_MS + ANKY_BACK_MS);
+  if (left < ANKY_SWING_MS) return 0.2 + 0.2 * (1 - left / ANKY_SWING_MS) ** 2.2; // faster and faster into the hit
+  const cock = Math.min(ANKY_COCK_MS, cooldown * 1000 - ANKY_SWING_MS - ANKY_CARRY_MS - ANKY_BACK_MS);
+  if (left < ANKY_SWING_MS + cock) return 0.2 * MathUtils.smoothstep(ANKY_SWING_MS + cock - left, 0, cock); // drawn back slowly
+  return 0;
 }
-/** Which way the Ankylosaure turns to swing its club. */
-const WHIP_SIDE = 1;
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
 let tickAlpha = 0;
 
