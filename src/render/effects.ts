@@ -3023,10 +3023,12 @@ export class Effects {
         // and a few pale shards of glass thrown off it.
         const dir = to.clone().sub(from).setY(0).normalize();
         const side = new Vector3(-dir.z, 0, dir.x);
-        let p = to.clone().addScaledVector(side, -0.9).setY(to.y + 0.55);
+        // Narrower (the user 07/12: « l'arc est trop large »): it spans the foe, not much past it.
+        const a0 = -Math.PI * 0.3;
+        let p = to.clone().addScaledVector(side, Math.sin(a0) * 0.45).addScaledVector(dir, Math.cos(a0) * 0.25 - 0.1).setY(to.y + 0.3 - Math.sin(a0) * 0.25);
         for (let k = 1; k <= 9; k++) {
-          const a = (k / 9 - 0.5) * Math.PI * 0.9;
-          const q = to.clone().addScaledVector(side, Math.sin(a) * 0.9).addScaledVector(dir, Math.cos(a) * 0.45 - 0.15).setY(to.y + 0.3 - Math.sin(a) * 0.25);
+          const a = (k / 9 - 0.5) * Math.PI * 0.6;
+          const q = to.clone().addScaledVector(side, Math.sin(a) * 0.45).addScaledVector(dir, Math.cos(a) * 0.25 - 0.1).setY(to.y + 0.3 - Math.sin(a) * 0.25);
           this.streaks.spawn(CYAN, p, q, 0, 0.32, 0, 0.16, 0.5);
           this.streaks.spawn(0xffffff, p, q, 0, 0.26, 0, 0.06, 1);
           p = q;

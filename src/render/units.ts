@@ -2812,6 +2812,7 @@ export class EntityRenderer {
     // Hovering robots float; walkers bounce with their stride.
     const flying = soars(e);
     let hover = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
+    if (e.type === 'moissonneur') reaperArms(v, e);
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
     // slowly at first and faster as it goes.
     if (v.flight?.kind === 'up') {
@@ -4461,6 +4462,63 @@ function biteBlow(v: View, e: Entity): void {
     // no jaw on this model: the head reared back hard, then snapped down on the foe
     swingBone(m, head, SIDE, -0.45 * lift + 0.35 * hit);
   }
+}
+
+/** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
+ * moment de l'arc »). Its model is one static mesh: its two thin arms, hanging clear of its body on either side, are
+ * swung up and forward about their shoulders in a copy of its geometry of its own, then let down after the hit. */
+function reaperArms(v: View, e: Entity): void {
+  const k = blowPhase(e, 450);
+  const m = v.model;
+  const raise = Math.max(-k, k); // up through the wind-up, held at the hit, then down
+  const ud = m.userData as { arms?: { mesh: Mesh; base: Float32Array; nbase: Float32Array; w: Float32Array; at: number } };
+  if (!ud.arms) {
+    if (!raise) return;
+    let mesh: Mesh | undefined;
+    m.traverse((o) => (mesh ??= o instanceof Mesh ? o : undefined));
+    if (!mesh) return;
+    const g = mesh.geometry.clone();
+    const pos = g.attributes.position;
+    const nrm = g.attributes.normal;
+    const base = new Float32Array(pos.count * 3);
+    const nbase = new Float32Array(pos.count * 3);
+    const w = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      base.set([pos.getX(i), pos.getY(i), pos.getZ(i)], i * 3);
+      if (nrm) nbase.set([nrm.getX(i), nrm.getY(i), nrm.getZ(i)], i * 3);
+      // the arms: clear of the body sideways, below the shoulders (measured on moissonneur-meshy.glb)
+      const x = Math.abs(base[i * 3]);
+      const y = base[i * 3 + 1];
+      w[i] = MathUtils.smoothstep(x, 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08);
+    }
+    g.setAttribute('position', new BufferAttribute(base.slice(), 3));
+    if (nrm) g.setAttribute('normal', new BufferAttribute(nbase.slice(), 3));
+    mesh.geometry = g; // shortcut: the copy is not freed with the view; one per Moissonneur that ever fought
+    ud.arms = { mesh, base, nbase, w, at: -1 };
+  }
+  const a = ud.arms;
+  if (Math.abs(a.at - raise) < 1e-3) return;
+  a.at = raise;
+  const pos = a.mesh.geometry.attributes.position as BufferAttribute;
+  const nrm = a.mesh.geometry.attributes.normal as BufferAttribute | undefined;
+  const P = pos.array as Float32Array;
+  const N = nrm?.array as Float32Array | undefined;
+  const SHOULDER_Y = 0.0;
+  for (let i = 0; i < a.w.length; i++) {
+    const th = -2.3 * MathUtils.smoothstep(raise, 0, 1) * a.w[i]; // about the side axis: the hands come forward and up
+    const c = Math.cos(th), s = Math.sin(th);
+    const dy = a.base[i * 3 + 1] - SHOULDER_Y, dz = a.base[i * 3 + 2];
+    P[i * 3 + 1] = SHOULDER_Y + dy * c - dz * s;
+    P[i * 3 + 2] = dy * s + dz * c;
+    if (N) {
+      const ny = a.nbase[i * 3 + 1], nz = a.nbase[i * 3 + 2];
+      N[i * 3 + 1] = ny * c - nz * s;
+      N[i * 3 + 2] = ny * s + nz * c;
+    }
+  }
+  pos.needsUpdate = true;
+  if (nrm) nrm.needsUpdate = true;
+  a.mesh.geometry.computeBoundingSphere();
 }
 
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
