@@ -854,6 +854,23 @@ export class Effects {
     const struck = (on: (e: Entity) => boolean) => [...world.entities.values()].filter((e) => e.hp > 0 && on(e) && Math.hypot(e.x - c.x, e.y - c.y) <= e.radius + 2 * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
     const chest = (e: Entity) => this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + 0.6 * (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8));
     switch (c.kind) {
+      case 'festin': {
+        // Festin: the Allosaure tears into its prey, three bites: blood and scraps of flesh thrown about, dust kicked
+        // up round them, a few bones left a while, the stain as it was.
+        const at = p.clone().setY(p.y + 0.4);
+        for (let k = 0; k < 3; k++)
+          this.later.push({
+            t: k * 0.3,
+            fn: () => {
+              this.grains(at, 0x8a1414, 12, 1.8, 2.6, 0.08, 0.5, 1);
+              this.grains(at, 0x5a0c0c, 4, 1.4, 2.2, 0.14, 0.4, 1.4);
+              this.vapour(p, 0xb8a078, 5, 1.4, 0.9, 0.6, 0.05, 0.45);
+            },
+          });
+        this.later.push({ t: 0.6, fn: () => this.grains(at, 0xe8dcc0, 6, 1, 1.6, 0.1, 0.3, 3) });
+        this.decal(p.clone().setY(p.y - 0.07), 1.2, 0x4a0c0c, 20);
+        return true;
+      }
       case 'regenerant': {
         // Régénérant: a vial of green syrup thrown at the ally; it breaks on him, the syrup runs down him in drops and a
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
