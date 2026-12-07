@@ -152,6 +152,8 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 }
 /** The Z's green, and its hot core. */
 const Z_GREEN = 0x8cff5a;
+/** How long a Réparateur's beam is held after a mend (s): past the second to the next, so it never breaks while it mends. */
+const REPAIR_HOLD = 1.15;
 const UP = new Vector3(0, 1, 0);
 const SHOT_COLORS: Record<string, number> = { humains: 0xffa040, isdaris: 0x5ae0ff, z: 0x8cff5a, dieux: 0xffe28a };
 /** The Lance-flammes' cooldown (seconds, a shot keeps its jet going that long), and the flame sprites it throws a second. */
@@ -516,6 +518,8 @@ export class Effects {
   hand: (id: number, h: number, side: number, fwd: number, radius: number) => Vector3 | undefined = () => undefined;
   /** Where a bone of a unit's rigged model is now (world): its right hand as it throws, say (render/units.ts boneAt). */
   bone: (id: number, name: string) => Vector3 | undefined = () => undefined;
+  /** Z Réparateurs' beams held on what they mend, by "healer:mended": seconds left (each mend, once a second, renews it). */
+  private readonly repairs = new Map<string, { from: number; to: number; left: number }>();
   /** Where a Z weapon's muzzle is (world), by the shooter's id (render/units.ts); none if it shows none. */
   muzzle: (id: number) => Vector3 | undefined = () => undefined;
   /** The middle of Thor's hammer head (world), as posed: render/units.ts hammerAt. */
@@ -2587,6 +2591,8 @@ export class Effects {
         } });
         return;
       }
+      // A Z Réparateur (balancer 05/12: « rayon vert continu »): a beam held on what it mends, renewed by each mend (repairBeams).
+      if (s.id !== undefined && s.to !== undefined && world?.entities.get(s.id)?.kit === 'reparateur') return void this.repairs.set(`${s.id}:${s.to}`, { from: s.id, to: s.to, left: REPAIR_HOLD });
       if (world) {
         const at = (x: number, y: number, but?: Entity) => [...world.entities.values()].find((e) => e !== but && e.x === x && e.y === y && e.hp > 0);
         const healer = at(s.x1, s.y1);
@@ -3437,6 +3443,28 @@ export class Effects {
     this.decals.push({ mesh, age: 0, life });
   }
 
+  /** The Z Réparateurs' beams: a steady green ray from the muzzle to the one mended, a white core flickering along it
+   * like a welding arc, and now and then a few welding sparks — hot grains — falling off where it lands. */
+  private repairBeams(dt: number): void {
+    for (const [k, b] of this.repairs) {
+      b.left -= dt;
+      const to = this.centre(b.to);
+      const from = this.muzzle(b.from) ?? this.centre(b.from);
+      if (b.left <= 0 || !to || !from) {
+        this.repairs.delete(k);
+        continue;
+      }
+      const fade = Math.min(1, b.left / 0.15);
+      const hold = dt * 1.6;
+      this.streaks.spawn(0x3cff6e, from, to, 0, hold, 0, 0.13, 0.8 * fade);
+      this.streaks.spawn(0xe8fff0, from, to, 0, hold, 0, 0.03 * (0.7 + 0.6 * Math.random()), 0.9 * fade);
+      if (Math.random() < dt * 14) {
+        const aim = from.clone().sub(to).normalize();
+        this.streaks.spawn(Math.random() < 0.5 ? 0xffffff : 0xc8ffb0, to.clone(), to.clone().add(aim.multiplyScalar(0.2)).add(rnd(0.25)).setY(to.y - 0.15 - Math.random() * 0.25), 0.12, 0.05, 0.12, 0.025, 1);
+      }
+    }
+  }
+
   /**
    * A Z Déchiqueteur biting: grinding sparks as for a Serf's jackhammer (drill), thin bright strokes, white-yellow
    * cooling to orange, thrown off the blade's rim at `p` along `dir`, the way the rim runs there; very brief, they fall
@@ -3721,6 +3749,7 @@ export class Effects {
       [this.sinceTick, this.ticksSince] = [0, 0];
     }
     this.godFalls();
+    this.repairBeams(dt);
     this.raiseCircles.step(dt);
     this.groundFx.step(dt);
     this.shafts.step(dt);
