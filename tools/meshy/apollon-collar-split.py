@@ -64,6 +64,17 @@ for f in np.nonzero(live)[0]:
 def nbs(f):
     t = TW[f]; return {g for a_, b2 in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])) for g in ed[(min(a_, b2), max(a_, b2))] if g != f}
 
+# 0. the band's underside: at its lower lip the cloth turns under, its faces looking down, and Meshy painted them the
+# marble's white: white chips all along the band's bottom edge. Faces by the band that look down (normal y under
+# -UNDY) are the band's: blue, on the band's block below. UNDER passes out from the band (it stops growing at 4).
+UNDY = float(os.environ.get('UNDY', '0.4')); ty = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+ty = ty[:, 1] / np.maximum(1e-12, np.linalg.norm(ty, axis=1))
+under = np.zeros(len(I), bool)
+for _ in range(int(os.environ.get('UNDER', '6'))):
+    new = [f for f in np.nonzero(reg & ~lab & (ty < -UNDY))[0] if any(lab[g] for g in nbs(f))]
+    lab[new] = True; under[new] = True
+print('band underside faces made blue', int(under.sum()))
+
 # 1. the cloth pushed out over the skin
 onb = np.zeros(NW, bool); onm = np.zeros(NW, bool); inr = np.zeros(NW, bool)
 for f in np.nonzero(live)[0]:
@@ -108,20 +119,31 @@ for f in front:
 # their own, on a second empty block painted the band's blue (times FOLDK).
 fb = list(map(float, os.environ.get('FOLD', '-0.17,0.03,1.49,1.60,-0.03,0.10').split(','))); FK = float(os.environ.get('FOLDK', '0.9'))
 tn = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); tn /= np.maximum(1e-12, np.linalg.norm(tn, axis=1))[:, None]
-fold = live & lab & (c[:, 0] > fb[0]) & (c[:, 0] < fb[1]) & (c[:, 1] > fb[2]) & (c[:, 1] < fb[3]) & (c[:, 2] > fb[4]) & (c[:, 2] < fb[5])
+fold = live & lab & ~under & (c[:, 0] > fb[0]) & (c[:, 0] < fb[1]) & (c[:, 1] > fb[2]) & (c[:, 1] < fb[3]) & (c[:, 2] > fb[4]) & (c[:, 2] < fb[5])
 ys2, xs2 = np.nonzero(blk == 0); far = (np.abs(ys2 - by) > SZ + 2 * PADB) | (np.abs(xs2 - bx) > SZ + 2 * PADB)
 assert far.any(), 'no second empty block'
 by2, bx2 = ys2[far][0], xs2[far][0]
 T[by2 - PADB:by2 + SZ + PADB, bx2 - PADB:bx2 + SZ + PADB] = band_col * FK
 foldf = np.nonzero(fold)[0]
+# the band's faces whose texels lie within BLEED texels of the skin's white in the texture (a UV island's border,
+# whatever face that white belongs to) on the band's block too: the mipmaps bled that white in, white streaks and
+# chips along the band's bottom edge
+BL = int(os.environ.get('BLEED', '4')); white = own & ~isblue(T); wd = white.copy()
+for _ in range(BL): wd = wd | np.roll(wd, 1, 0) | np.roll(wd, -1, 0) | np.roll(wd, 1, 1) | np.roll(wd, -1, 1)
+edge = under & ~fold
+for f in np.nonzero(reg & lab & ~fold)[0]:
+    r, cc = tri_texels(f)
+    if len(r) and wd[r, cc].any(): edge[f] = True
+underf = np.nonzero(edge)[0]
+print('band edge faces on the band block', len(underf))
 print('fold faces on their own texels', len(foldf), 'block at', (int(bx2), int(by2)))
 print('skin block at texel', (int(bx), int(by)), 'colour', np.round(skin_col, 3).tolist(), 'band', np.round(band_col, 3).tolist())
 
 # new vertices: three per moved face, copies of the old ones but for their UV
 attrs = pr['attributes']; old_n = len(P)
-moved = np.concatenate([skin, foldf]); src = I[moved].ravel()
+moved = np.concatenate([skin, foldf, underf]); src = I[moved].ravel()
 tri = lambda x0, y0: (np.array([[x0 + SZ / 2 - 1.5, y0 + SZ / 2 - 1.5], [x0 + SZ / 2 + 1.5, y0 + SZ / 2 - 1.5], [x0 + SZ / 2, y0 + SZ / 2 + 1.5]]) + 0.5) / [W, H]
-new_uv = np.concatenate([np.tile(tri(bx, by), (len(skin), 1)), np.tile(tri(bx2, by2), (len(foldf), 1))])
+new_uv = np.concatenate([np.tile(tri(bx, by), (len(skin), 1)), np.tile(tri(bx2, by2), (len(foldf) + len(underf), 1))])
 I[moved] = old_n + np.arange(len(src)).reshape(-1, 3)
 # the flap's triangles wound inwards are turned to face out (away from the neck's axis, and up). Its normals were
 # Meshy's, mostly straight up: seen from the side the cloth's sheen lit them pale lavender. They are now those of a
@@ -131,9 +153,9 @@ out = rad + [0, 0.35, 0]; out /= np.linalg.norm(out, axis=1)[:, None]
 k0 = len(skin); turn = (tn[foldf] * out).sum(1) < 0
 rows = np.arange(k0, k0 + len(foldf))[turn]
 I[moved[rows]] = I[moved[rows]][:, [0, 2, 1]]
-pc = P[src[3 * k0:]]; mid = pc.mean(0) - [0, float(os.environ.get('SPH', '0')), 0]
+pc = P[src[3 * k0:3 * (k0 + len(foldf))]]; mid = pc.mean(0) - [0, float(os.environ.get('SPH', '0')), 0]
 fold_n = pc - mid; fold_n /= np.linalg.norm(fold_n, axis=1)[:, None]
-fw = wid[src[3 * k0:]]
+fw = wid[src[3 * k0:3 * (k0 + len(foldf))]]
 acc_n = np.zeros((NW, 3)); np.add.at(acc_n, fw, fold_n); fold_n = acc_n[fw]; fold_n /= np.linalg.norm(fold_n, axis=1)[:, None]
 print('fold triangles turned outwards', int(turn.sum()), 'of', len(foldf))
 chunks = []; off = len(BIN) + (-len(BIN) % 4); NB = bytearray(BIN) + b'\0' * (-len(BIN) % 4)
@@ -142,7 +164,7 @@ for name, ai in list(attrs.items()):
     if name == 'POSITION': x = P.astype(np.float32)
     add = x[src].copy()
     if name == 'TEXCOORD_0': add = new_uv.astype(x.dtype)
-    if name == 'NORMAL': add[3 * len(skin):] = fold_n.astype(x.dtype)
+    if name == 'NORMAL': add[3 * len(skin):3 * (len(skin) + len(foldf))] = fold_n.astype(x.dtype)
     y = np.concatenate([x, add]); by_ = y.tobytes()
     J['bufferViews'].append({'buffer': 0, 'byteOffset': len(NB), 'byteLength': len(by_)}); NB += by_ + b'\0' * (-len(by_) % 4)
     na = {k: v for k, v in a.items() if k not in ('bufferView', 'byteOffset', 'count', 'min', 'max', 'sparse')}
