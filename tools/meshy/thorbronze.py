@@ -21,7 +21,8 @@ args = sys.argv[sys.argv.index("--") + 1:]
 opt = lambda k, d: next((a.split("=", 1)[1] for a in args if a.startswith("--%s=" % k)), d)
 CASQUE, BANDES = int(opt("casque", "1")), int(opt("bandes", "1"))
 BRILLE = float(opt("brille", "1"))  # the guards' gold made brighter: its darks lifted, its whole raised
-MANCHE = int(opt("manche", "0"))  # 1: the hammer's shaft dressed in the brooch's interlace
+MANCHE = int(opt("manche", "0"))
+CLAIR = int(opt("clair", "0"))  # 1: helmet, belt and brooch as light as the cuffs (BRILLE)  # 1: the hammer's shaft dressed in the brooch's interlace
 MANCHETTE = int(opt("manchette", "0"))  # 1: a regular cuff over each guard (cuff())
 NIVEAU = {"g": (1,), "d": (-1,), "gd": (-1, 1), "": ()}[opt("niveau", "")]  # guards whose top edge is levelled: g Thor's left
 src, dst = [a for a in args if not a.startswith("--")][:2]
@@ -49,6 +50,8 @@ if CASQUE:  # --- the helmet: its steel's light and dark kept, its colour bronze
     col = np.clip(dark + (lite - dark) * (L[:, None] ** 0.7), 0, 1)
     pat = np.clip(1 - L / 0.25, 0, 1)[:, None] * (0.25, 0.12, 0.06)[CASQUE - 1]  # verdigris in the darkest
     C[steel] = col * (1 - pat) + np.array([0.20, 0.30, 0.24]) * pat
+    if CLAIR:  # 07/12, the user, of the cuffs: « éclaircir les autres couleurs pour être cohérent : casque, ceinture, fibule »
+        C[steel] = np.clip(C[steel] ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
     print("helmet: %d texels bronze (%d)" % (steel.sum(), CASQUE))
 
 if BANDES:
@@ -114,7 +117,7 @@ if BANDES:
         n = max(1, round(2 * math.pi * rad / (h / rows * ASP)))
         s = (th / (2 * math.pi) * n + 0.5) % 1; t = np.clip((t_ax - lo_[k]) / (hi_[k] - lo_[k]), 0, 1) * rows % 1
         c = B[np.clip(((1 - t) * (hb - 1)).astype(int), 0, hb - 1), np.clip((s * (wb - 1)).astype(int), 0, wb - 1), :3]
-        if "guard" in name and BRILLE != 1:  # 07/12, the user, of the guard: « tenter de rendre plus brillant »
+        if ("guard" in name or CLAIR) and BRILLE != 1:  # 07/12, the user, of the guard: « tenter de rendre plus brillant »
             c = np.clip(c ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
         C[mask] = c
         print("%s: %d texels, radius %.2f, height %.2f, %d band(s) round, %d row(s)" % (name, mask.sum(), rad, h, n, rows))
@@ -243,11 +246,24 @@ if BANDES and MANCHE:  # 07/12, the user: « Le manche du marteau doit être dé
     NCOL = 3; tile = 2 * math.pi * shaft_r / NCOL * ASP; nt_ = max(1, round((tb - ta) / tile)); tile = (tb - ta) / nt_
     sL = ((tm[sh] - ta) / tile) % 1; sA = (thm[sh] / (2 * math.pi) * NCOL + 0.5) % 1
     c = B[np.clip((sA * (hb - 1)).astype(int), 0, hb - 1), np.clip((sL * (wb - 1)).astype(int), 0, wb - 1), :3]
-    c = np.clip(c ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
-    ys_, xs_ = np.nonzero(onM); was = C[ys_[sh], xs_[sh]]
-    w_ = np.clip((c.mean(1) - 0.45) / 0.2, 0, 1)[:, None]  # the knot's gold strands on the shaft's own dark wood: still a dark shaft
-    C[ys_[sh], xs_[sh]] = c * w_ + was * (1 - w_)
+    # carved in the wood, matte (07/12, the user, of the gold strands: « Le manche ne doit pas être en bronze ni brillant.
+    # Juste taillé »): the knot's strands raised, lit on one side and shaded on the other, the wood's own brown
+    bw = np.clip((B[..., :3].mean(-1) - 0.3) / 0.25, 0, 1)
+    bw = (bw + np.roll(bw, 1, 0) + np.roll(bw, -1, 0) + np.roll(bw, 1, 1) + np.roll(bw, -1, 1)) / 5  # softened edges
+    emb = bw - np.roll(np.roll(bw, 3, 0), 3, 1)  # lit where a strand rises, shaded where it falls back
+    iy, ix = np.clip((sA * (hb - 1)).astype(int), 0, hb - 1), np.clip((sL * (wb - 1)).astype(int), 0, wb - 1)
+    dark_, lit_ = np.array([0.10, 0.056, 0.03]), np.array([0.40, 0.25, 0.13])
+    c = (dark_ + (lit_ - dark_) * bw[iy, ix][:, None]) * np.clip(1 + 1.2 * emb[iy, ix], 0.4, 2.0)[:, None]
+    ys_, xs_ = np.nonzero(onM); C[ys_[sh], xs_[sh]] = np.clip(c, 0, 1)
+    mr = next(n.image for n in hm.data.materials[0].node_tree.nodes if n.type == 'TEX_IMAGE' and n.image.name == "metal_rough")
+    mw, mh = mr.size; MRp = np.array(mr.pixels[:], np.float32).reshape(mh, mw, 4)
+    my, mx_ = (ys_[sh] * mh) // H, (xs_[sh] * mw) // W; MRp[my, mx_, 2] = 0; MRp[my, mx_, 1] = 1  # not metal, fully rough
+    mr.pixels = MRp.ravel(); mr.update(); mr.pack()
     print("shaft: %d texels, radius %.3f, %.2f to %.2f along it, %d bands down it, %d round" % (sh.sum(), shaft_r, ta, tb, nt_, NCOL))
+
+if CLAIR and BRILLE != 1:  # the brooch itself as light as its band on the cuffs
+    FA = np.array(fimg.pixels[:], np.float32).reshape(-1, 4); FA[:, :3] = np.clip(FA[:, :3] ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
+    fimg.pixels = FA.ravel(); fimg.update(); fimg.pack()
 
 A[..., :3] = C; atlas.pixels = A.ravel(); atlas.update(); atlas.pack()
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85, export_apply=True, export_attributes=True)
