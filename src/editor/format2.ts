@@ -346,6 +346,18 @@ function slotOf(n: number, minerals: [number, number][], hq: [number, number]): 
   return { at: slot ?? slots[0], found: !!slot };
 }
 
+/** The tiles the first units take from their anchor, as setup.ts puts them: START.serfs workers in rows of two, then a
+ * faction's own (Gaïa) 3 tiles on each, a row down. */
+const FIRST_WIDTH = Math.max(2, ...Object.values(FACTIONS).map((r) => (r.start?.length ? 3 * r.start.length + 1 : 0)));
+const FIRST_HEIGHT = Math.max(Math.ceil(START.serfs / 2), 2);
+/** A player's `workers` as the export writes them (absolute), when all its first units stand on the map; else null:
+ * the game's own place (a start moved near an edge). The preview reads the same. */
+export function keptWorkers(f: Pick<MapFile2, 'size'>, p: Player2): [number, number] | null {
+  if (!p.workers) return null;
+  const [x, y] = [p.start[0] + p.workers[0], p.start[1] + p.workers[1]];
+  return x >= 0 && y >= 0 && x + FIRST_WIDTH <= f.size && y + FIRST_HEIGHT <= f.size ? [x, y] : null;
+}
+
 /**
  * Where player i's first units stand, as the game puts them from the export (setup.ts: from the start base's
  * `workers`, else its slot + 5, + 2; turned with the seat): the tile `dx`, `dy` from there. Without symmetry, by the
@@ -359,7 +371,7 @@ export function firstUnits(f: MapFile2, i: number): (dx: number, dy: number) => 
   const { turn, k } = f.symmetry === 'none' ? { turn: 0, k: i } : seatPlace(f.symmetry, i);
   const p = f.symmetry === 'none' ? f.players[i] : f.players[k * partsOf(f.symmetry)];
   const slot = slotOf(n, kept, p.start).at;
-  const [ax, ay] = p.workers ? [p.start[0] + p.workers[0], p.start[1] + p.workers[1]] : [slot[0] + 5, slot[1] + 2];
+  const [ax, ay] = keptWorkers(f, p) ?? [slot[0] + 5, slot[1] + 2];
   return (dx, dy) => rotateTile(n, ax + dx, ay + dy, turn);
 }
 
@@ -435,11 +447,9 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   if (spots.length > MAX_BASES) throw new Error(`Trop de bases pour le jeu : ${spots.length} (${MAX_BASES} au plus).`);
   const workersOf = (k: number) => {
     const p = f.players[k * parts];
-    if (!p.workers) return {};
-    const [x, y] = [p.start[0] + p.workers[0], p.start[1] + p.workers[1]];
-    // Its two rows of two on the map (the start moved near an edge, say), else the game's own place for them.
-    if (x >= 0 && y >= 0 && x + 1 < n && y + 1 < n) return { workers: [x, y] as [number, number] };
-    notes.push(`Premières unités du joueur ${k * parts + 1} hors de la carte : remises à l'est de son QG.`);
+    const at = keptWorkers(f, p);
+    if (at) return { workers: at };
+    if (p.workers) notes.push(`Premières unités du joueur ${k * parts + 1} hors de la carte : remises à l'est de son QG.`);
     return {};
   };
   const bases = spots.map((hq, i) => ({ ...(i < own.length ? { start: true, ...workersOf(i) } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));

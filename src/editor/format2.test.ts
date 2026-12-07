@@ -222,14 +222,32 @@ describe('export pour le jeu (format 3)', () => {
     expect(exported(o).map.bases.filter((b) => b.start)[1].workers).toBeUndefined();
   });
 
-  it('remet à l\'est du QG des premières unités que le départ déplacé met hors de la carte, et le dit', () => {
-    const f = fromGameFile(MAPS['quatre-contre-quatre']);
-    const s = f.players.findIndex((p) => p.workers && p.workers[0] < 0);
-    f.players[s] = { ...f.players[s], start: [1, f.players[s].start[1]] };
-    const { map, notes } = exported(f);
-    expect(map.bases.filter((b) => b.start)[s / 2].workers).toBeUndefined();
-    expect(notes.join(' ')).toContain(`Premières unités du joueur ${s + 1} hors de la carte`);
-    expect(typeof checkMap(map)).toBe('object');
+  it('remet à l\'est du QG des premières unités que le départ déplacé met hors de la carte (ouest, sud, est), le dit, et l\'aperçu aussi', () => {
+    const def = MAPS['quatre-contre-quatre'];
+    const n = def.size;
+    const s = fromGameFile(def).players.findIndex((p) => p.workers);
+    // Where the anchor goes (the first worker): one tile past what the game's 6 workers (3 rows) and Gaïa (3 tiles on) allow.
+    for (const [ax, ay, side] of [[-1, 40, 'ouest'], [40, n - 2, 'sud'], [n - 3, 40, 'est']] as const) {
+      const f = fromGameFile(def);
+      const w = f.players[s].workers!;
+      f.players[s] = { ...f.players[s], start: [ax - w[0], ay - w[1]] };
+      const { map, notes } = exported(f);
+      expect(map.bases.filter((b) => b.start)[s / 2].workers, side).toBeUndefined();
+      expect(notes.join(' '), side).toContain(`Premières unités du joueur ${s + 1} hors de la carte`);
+      expect(typeof checkMap(map), side).toBe('object');
+      // The preview as the game: its own place, not the file's.
+      const game = createMatch(Array(8).fill('dieux'), undefined, map, map.biome);
+      const g = { ...f, players: f.players.map((p) => ({ ...p, race: 'dieux' as const })) };
+      const mine = (es: Iterable<{ def: { kind: string }; owner: number; x: number; y: number; type: string }>) => [...es].filter((e) => e.def.kind === 'unit' && e.owner === s).map((e) => `${e.type} ${e.x} ${e.y}`).sort();
+      expect(mine(previewWorld(g, toGameMap(g)).world.entities.values()), side).toEqual(mine(game.entities.values()));
+    }
+    // One tile in from each: kept.
+    for (const [ax, ay] of [[0, 40], [40, n - 3], [n - 4, 40]]) {
+      const f = fromGameFile(def);
+      const w = f.players[s].workers!;
+      f.players[s] = { ...f.players[s], start: [ax - w[0], ay - w[1]] };
+      expect(exported(f).map.bases.filter((b) => b.start)[s / 2].workers).toEqual([ax, ay]);
+    }
   });
 
   // The preview's first units where the game puts them, every seat, every map (Fable: 9 of 12 were not).
