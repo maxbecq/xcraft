@@ -35,7 +35,7 @@ import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -818,6 +818,24 @@ export class EntityRenderer {
     turn('neck', -0.4 * back + 0.45 * lunge, 0.3 * shake * Math.sin(a * 26));
     turn('head', -0.3 * back + 0.25 * lunge, 0.15 * shake * Math.sin(a * 26 + 0.8));
     turn('jaw', 0.8 * open);
+  }
+
+  /** The Alchimiste nearest a vial spell cast this tick throws it (Effects' vial leaves its hand VIAL_THROW.release s in). */
+  private throwVial(v: View, e: Entity, world: World): void {
+    const t = performance.now() / 1000;
+    if (t - (v.throwAt ?? -9) < 0.5) return;
+    for (const c of world.casts) {
+      if (!VIAL_THROW.spells.includes(c.kind)) continue;
+      let best: Entity | undefined;
+      let bd = 14 * FP;
+      for (const a of world.entities.values()) {
+        const d = a.type === 'alchimiste' && a.hp > 0 ? Math.hypot(a.x - c.x, a.y - c.y) : Infinity;
+        if (d < bd) (bd = d), (best = a);
+      }
+      if (best !== e) continue;
+      v.throwAt = t;
+      v.throwTo = [c.x, c.y];
+    }
   }
 
   private keepHeadOut(v: View): void {
@@ -1722,6 +1740,8 @@ export class EntityRenderer {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
+      if (e.type === 'alchimiste') this.throwVial(v, e, world);
+      if (v.throwTo) v.target = Math.atan2(v.throwTo[0] - e.x, v.throwTo[1] - e.y);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
       if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
@@ -2449,6 +2469,20 @@ export class EntityRenderer {
       const def = e.def as UnitDef;
       const attacking = e.cooldown > 0 && (kind === 'attack' || kind === 'attackMove' || kind === 'heal');
       const has = (role: string) => v.clips!.has(role);
+      // A spell's vial thrown (throwVial): its throw played through once, facing where it goes.
+      if (v.throwAt !== undefined) {
+        const act = v.clips!.get(CLIP.attack);
+        const k = (t - v.throwAt) * VIAL_THROW.rate;
+        if (act && k < act.getClip().duration) {
+          play(v, CLIP.attack, 0);
+          act.time = k;
+          v.model.position.y = 0;
+          v.model.children[0].rotation.x = 0;
+          this.pose(v, dt);
+          return;
+        }
+        v.throwAt = v.throwTo = undefined;
+      }
       if (has(CLIP.aim)) {
         // A two-handed gun (the Phalangiste's launcher): held at the hip in the aim pose whether it stands or fires, its
         // arms kept in that pose over the walk's legs, the barrel along its facing (it turns to its foe to shoot).

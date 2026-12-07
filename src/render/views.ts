@@ -74,6 +74,9 @@ export interface View {
   stillSince?: number;
   /** The Allosaure's Festin under way: seconds since it began (render/units.ts feast). */
   feast?: number;
+  /** The Alchimiste's throwing gesture for a spell's vial: when it began (s) and at what (sim coordinates). */
+  throwAt?: number;
+  throwTo?: [number, number];
   /** Kit d'invisibilité on it last frame (render/units.ts lcdSkeleton). */
   kitInvis?: boolean;
   /** Its LCD skeleton showing as the kit takes hold: lines per part, revealed one after the other. */

@@ -53,6 +53,11 @@ export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | '
 /** Balises de révélation still flying to the ground, by the point they were fired at ("x,y"): their scan waits for the
  * pod to land (the user 07/12: « le scan ne doit pas apparaître avant impact »); render/marks.ts holds back its ring too. */
 export const BEACON_FLYING = new Set<string>();
+/**
+ * The Alchimiste throws a spell's vial with a real gesture (the user 07/12: « l'alchimiste doit faire le geste de la
+ * jeter »): its attack clip, an overhead throw, played at `rate`, the vial leaving its hand `release` s in (units.ts).
+ */
+export const VIAL_THROW = { rate: 1.5, release: 0.8, spells: ['regenerant', 'reanimation'] };
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
 /** A bolt from the sky, its colours: Zeus's blue-white; Odin's gold, and now and then red (the user's clips, 06/12). */
@@ -1048,11 +1053,12 @@ export class Effects {
         const t = struck((e) => e.ferveur > 0);
         const to = t ? chest(t) : p.clone().setY(p.y + 0.6);
         if (t) this.awaiting.add(t.id);
-        this.vial(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), to, 0x4fd08a, () => {
+        const thrower = this.casterOf(world, 'alchimiste', c.x, c.y);
+        this.later.push({ t: thrower ? VIAL_THROW.release : 0, fn: () => this.vial(handOf(thrower), to, 0x4fd08a, () => {
           if (t) this.awaiting.delete(t.id);
           this.grains(to, 0x4fd08a, 14, 0.7, 0.6, 0.06, 0.5, 1.1);
           for (let i = 0; i < 10; i++) this.later.push({ t: i * 0.09, fn: () => this.spawn(this.tex.smoke, 0xb8f0c8, to.clone().add(rnd(0.3)), new Vector3((Math.random() - 0.5) * 0.3, 0.9, (Math.random() - 0.5) * 0.3), 1.1, 0.2, 0.6, 0.5, 0, false) });
-        });
+        }) });
         return true;
       }
       case 'reanimation': {
@@ -1062,7 +1068,8 @@ export class Effects {
         const t = struck((e) => e.type === 'cadavre');
         const at = t ? this.at(t.x, t.y, 0.1) : p;
         if (t) UNDERGROUND.set(t.id, 3.2);
-        this.vial(handOf(this.casterOf(world, 'alchimiste', c.x, c.y)), at, 0x5a3a78, () => {
+        const thrower = this.casterOf(world, 'alchimiste', c.x, c.y);
+        this.later.push({ t: thrower ? VIAL_THROW.release : 0, fn: () => this.vial(handOf(thrower), at, 0x5a3a78, () => {
           this.decal(at.clone().setY(at.y - 0.07), 0.9, 0x18101c, 10);
           this.vapour(at, 0x5a4a6a, 22, 1.3, 1.8, 1, 0.2, 0.6);
           this.later.push({
@@ -1072,7 +1079,7 @@ export class Effects {
               if (t) this.raising.push({ id: t.id, age: 0 });
             },
           });
-        });
+        }) });
         return true;
       }
       case 'napalm': {
@@ -1122,6 +1129,10 @@ export class Effects {
           // thick black smoke rolling up after it
           for (let i = 0; i < 16; i++) this.later.push({ t: 0.1 + i * 0.09, fn: () => this.spawn(this.tex.smoke, i % 2 ? F.smoke[0] : F.smoke[1], to.clone().add(rnd(0.35)).setY(to.y + 0.3), new Vector3((Math.random() - 0.5) * 0.4, 1.3 + Math.random() * 0.8, (Math.random() - 0.5) * 0.4), 2, 0.5, 1.8, 0.75, -0.05, false) });
           this.decal(to.clone().setY(ground + 0.03), 1.3, 0x14100c, 12);
+          // its chemical cloud (the user 07/12: « ajouter un effet de nuage chimique orange »): a thick orange vapour,
+          // heavy, rolling out low over the ground from the burst into the black smoke, slow to clear
+          const low = new Vector3(to.x, ground, to.z);
+          for (let k = 0; k < 6; k++) this.later.push({ t: 0.05 + k * 0.22, fn: () => this.vapour(low, k % 2 ? 0xd8681a : 0xb04e14, 9, 2.6 + k * 0.3, 4 + k * 0.3, 1.3, 0.04, 0.55) });
         }, (at, dt) => {
           // its wick, burning at its tail, and a thin trail of smoke behind it
           wick.set(0, 0.13 * 1.5, 0).applyQuaternion(can.quaternion).add(at);
