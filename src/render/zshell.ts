@@ -9,7 +9,8 @@ import { owned } from './models';
  * plates swing in from along them and close a bowl under it; then the upper plates rise from round the body, folding
  * in like petals, and shut over it. Its look follows the Z console of the reference (xcraft-revues/console-z/
  * inspiration): dark gunmetal panels, deep grooves between, a band of orange LCD cells round the waist filling as the
- * evolution goes on, teal readouts and a teal scan line. When it is done it opens the other way and the legs come back.
+ * evolution goes on, teal readouts; worn and rusted, in relief like the console (raised keys, rivets, sunk screens).
+ * When it is done it opens the other way and the legs come back.
  */
 const PLATES = 8;
 /** The egg's shape on a unit sphere: narrower above, 1.28 tall for 1 wide. */
@@ -75,26 +76,72 @@ export class ZShell {
     this.mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uni);
       sh.vertexShader = `varying vec3 vShellP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShellP = position;');
-      sh.fragmentShader = `uniform float uP; uniform float uT; uniform float uOpen; varying vec3 vShellP;\n${sh.fragmentShader}`
+      sh.fragmentShader = `uniform float uP; uniform float uT; uniform float uOpen; varying vec3 vShellP;
+float shH3(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+float shN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(shH3(i), shH3(i + vec3(1, 0, 0)), f.x), mix(shH3(i + vec3(0, 1, 0)), shH3(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(shH3(i + vec3(0, 0, 1)), shH3(i + vec3(1, 0, 1)), f.x), mix(shH3(i + vec3(0, 1, 1)), shH3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
+/** A raised rectangle in (u, v), soft edged: 1 inside. */
+float shBox(vec2 q, vec2 lo, vec2 hi, float e) { vec2 a = smoothstep(lo, lo + e, q) * smoothstep(hi, hi - e, q); return a.x * a.y; }
+${sh.fragmentShader}`
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
   float shA = atan(vShellP.z, vShellP.x) / 6.28318 + 0.5;
   float shPl = fract(shA * ${PLATES}.0);
-  // panels: a recessed frame inside each plate, two rows of them a plate; riveted dark grooves between
-  float shRow = vShellP.y > 0.0 ? step(0.62, vShellP.y) : step(vShellP.y, -0.6);
-  float shFrame = max(smoothstep(0.1, 0.075, min(shPl, 1.0 - shPl)) * smoothstep(0.06, 0.09, min(shPl, 1.0 - shPl)),
-    smoothstep(0.03, 0.0, abs(abs(vShellP.y) - 0.6)));
+  float shY = vShellP.y;
+  // panels: a recessed frame inside each plate, two rows of them a plate; dark grooves between
+  float shRow = shY > 0.0 ? step(0.62, shY) : step(shY, -0.6);
+  float shSide = min(shPl, 1.0 - shPl);
+  float shFrame = max(smoothstep(0.1, 0.075, shSide) * smoothstep(0.06, 0.09, shSide), smoothstep(0.03, 0.0, abs(abs(shY) - 0.6)));
   // the LCD band round the waist, on the upper plates: 48 cells, six a plate, lit along each plate up to the progress
-  float shBand = step(0.04, vShellP.y) * step(vShellP.y, 0.3);
+  float shBand = step(0.04, shY) * step(shY, 0.3);
   float shCell = fract(shA * 48.0);
-  float shCellOn = shBand * step(0.16, shCell) * step(shCell, 0.84) * step(0.07, vShellP.y) * step(vShellP.y, 0.27);
-  // teal readouts: a short stack of bars high on every other plate
-  float shBars = step(0.5, fract(floor(shA * ${PLATES}.0) * 0.5)) * step(0.35, shPl) * step(shPl, 0.65) * step(0.72, vShellP.y) * step(vShellP.y, 0.98)
-    * step(0.45, fract(vShellP.y * 14.0));
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.012, 0.012), max(shFrame * 0.85, shBand));
+  float shCellOn = shBand * step(0.16, shCell) * step(shCell, 0.84) * step(0.07, shY) * step(shY, 0.27);
+  // teal readouts: a short stack of bars high on every other plate, in a recessed screen
+  float shOdd = step(0.5, fract(floor(shA * ${PLATES}.0) * 0.5));
+  float shScreen = shOdd * shBox(vec2(shPl, shY), vec2(0.3, 0.68), vec2(0.7, 1.02), 0.02);
+  float shBars = shOdd * step(0.35, shPl) * step(shPl, 0.65) * step(0.72, shY) * step(shY, 0.98) * step(0.45, fract(shY * 14.0));
+  // relief, as on the console of the reference: rows of raised keys on the lower plates, a block of keys on the
+  // others' upper panel, rivets along the frames; the band and the screens sunk in
+  vec2 shK = vec2(shPl * 3.0, (shY + 1.3) * 7.0);
+  float shKeys = step(shY, -0.1) * step(-1.0, shY) * (1.0 - step(abs(shY + 0.6), 0.07)) * shBox(fract(shK), vec2(0.16, 0.2), vec2(0.84, 0.8), 0.08) * step(0.12, shSide);
+  vec2 shK2 = vec2(shPl * 4.0, shY * 10.0);
+  float shKeys2 = (1.0 - shOdd) * step(0.34, shY) * step(shY, 0.56) * shBox(fract(shK2), vec2(0.15, 0.18), vec2(0.85, 0.82), 0.1) * step(0.12, shSide);
+  vec2 shRv = vec2(shSide * 40.0, shY * 7.0);
+  float shRivet = smoothstep(0.32, 0.18, length(vec2(shRv.x - 4.6, (fract(shRv.y) - 0.5)))) * step(abs(abs(shY) - 0.6), 0.5);
+  float shH = 0.8 * (shKeys + shKeys2) + 0.7 * shRivet - 0.9 * shFrame - 0.6 * shBand - 0.5 * shScreen;
+  // rust: patches where a noise is high, runs of it streaking down from the grooves and the keys; wear: bare
+  // metal on the raised edges
+  float shN1 = shN(vShellP * 7.0) * 0.55 + shN(vShellP * 19.0) * 0.3 + shN(vShellP * 45.0) * 0.15;
+  float shRun = shN(vec3(shA * 90.0, shY * 1.5, 0.0)) * smoothstep(0.35, 0.0, fract(shY * 1.666));
+  float shRust = clamp(smoothstep(0.6, 0.76, shN1) * 0.8 + smoothstep(0.6, 0.85, shRun) * 0.6, 0.0, 1.0) * (1.0 - shBand) * (1.0 - shScreen);
+  float shWear = clamp(fwidth(shH) * 6.0, 0.0, 1.0) * (0.5 + 0.5 * shN(vShellP * 30.0));
+  diffuseColor.rgb *= 0.8 + 0.25 * shN(vShellP * 22.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), max(shFrame * 0.85, max(shBand, shScreen)));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.075, 0.07, 0.065), (shKeys + shKeys2) * 0.6);
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.2, 0.08, 0.03), vec3(0.1, 0.045, 0.02), shN(vShellP * 40.0)), shRust * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.4, 0.37), shWear * (1.0 - shRust));
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.4, 0.12), shCellOn * step(shPl, uP) * 0.35);
-  diffuseColor.rgb *= 0.86 + 0.14 * fract(sin(floor(shA * ${PLATES}.0) * 12.9898 + shRow * 78.233) * 43758.5453);`,
+  diffuseColor.rgb *= 0.88 + 0.12 * fract(sin(floor(shA * ${PLATES}.0) * 12.9898 + shRow * 78.233) * 43758.5453);`,
+        )
+        .replace(
+          '#include <metalnessmap_fragment>',
+          `#include <metalnessmap_fragment>
+  metalnessFactor = mix(metalnessFactor, 0.12, shRust);
+  roughnessFactor = mix(roughnessFactor, 0.9, shRust);`,
+        )
+        .replace(
+          '#include <normal_fragment_maps>',
+          `#include <normal_fragment_maps>
+  {
+    // the relief as a bump on the shell's normal
+    vec3 shDx = dFdx(-vViewPosition), shDy = dFdy(-vViewPosition);
+    vec3 shR1 = cross(shDy, normal), shR2 = cross(normal, shDx);
+    float shDet = dot(shDx, shR1);
+    vec3 shG = sign(shDet) * (dFdx(shH) * shR1 + dFdy(shH) * shR2) * 0.03;
+    normal = normalize(abs(shDet) * normal - shG);
+  }`,
         )
         .replace(
           '#include <emissivemap_fragment>',
@@ -103,9 +150,7 @@ export class ZShell {
   vec3 shTl = vec3(0.2, 0.95, 0.8);
   float shLit = step(shPl, uP); // each plate's cells fill along it, so it shows from every side
   float shPulse = 0.6 + 0.4 * sin(uT * 2.4);
-  // the scan line climbing it, teal, lighting the grooves it crosses
-  float shScan = smoothstep(0.05, 0.0, abs(vShellP.y - (fract(uT * 0.3) * 2.7 - 1.35)));
-  totalEmissiveRadiance += (shO * shCellOn * (0.04 + 1.2 * shLit * (0.75 + 0.25 * shPulse)) + shTl * (shBars * (0.35 + 0.3 * shPulse) + shScan * (0.12 + 0.6 * shFrame)) + shO * shFrame * 0.05) * (1.0 - uOpen);`,
+  totalEmissiveRadiance += (shO * shCellOn * (0.04 + 1.2 * shLit * (0.75 + 0.25 * shPulse)) + shTl * shBars * (0.35 + 0.3 * shPulse) + shO * shFrame * 0.03) * (1.0 - uOpen);`,
         );
     };
     this.mat.customProgramCacheKey = () => 'zshell-plates';
