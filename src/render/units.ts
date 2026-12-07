@@ -4601,8 +4601,8 @@ function orbCharge(v: View, e: Entity): void {
 /** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
  * avec l'étincelle »): the Serf and the Cadavre réanimé, who wears its look. */
 const TOOL_BLOWS = new Set(['serf', 'cadavre']);
-/** The tool raised over the head in both hands as the hit nears, the back arched, then brought down on the foe as it
- * lands (the effects' knock and sparks then), the chest thrown after it; over whatever clip plays. */
+/** The tool drawn back low as the hit nears, then swung up from below into the foe as it lands (the effects' knock and
+ * sparks then), the chest thrown after it; over whatever clip plays. */
 function toolBlow(v: View, e: Entity): void {
   const k = blowPhase(e);
   if (!k) return;
@@ -4610,9 +4610,11 @@ function toolBlow(v: View, e: Entity): void {
   const [ra, la, rf, lf, sp] = (m.userData.blowBones ??= ['RightArm', 'LeftArm', 'RightForeArm', 'LeftForeArm', 'Spine02'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
   const lift = Math.max(0, -k);
   const hit = Math.max(0, k);
-  for (const arm of [ra, la]) swingBone(m, arm, SIDE, -2.6 * lift - 0.9 * hit);
-  for (const fore of [rf, lf]) swingBone(m, fore, SIDE, -0.7 * lift);
-  swingBone(m, sp, SIDE, -0.3 * lift + 0.4 * hit);
+  // From below, out of the rest pose (the user 07/12: « la frappe doit venir du bas, de sa position de repos »): the
+  // tool drawn back low behind the hip, then swung forward and up into the foe as the hit lands.
+  for (const arm of [ra, la]) swingBone(m, arm, SIDE, 0.55 * lift - 1.35 * hit);
+  for (const fore of [rf, lf]) swingBone(m, fore, SIDE, -0.25 * lift - 0.35 * hit);
+  swingBone(m, sp, SIDE, -0.12 * lift + 0.3 * hit);
 }
 
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
