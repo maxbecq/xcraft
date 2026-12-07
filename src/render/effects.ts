@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
@@ -67,7 +67,7 @@ export const SPY_LENS = -0.4;
  * arm reaches the top of its swing, clip time 0.78 s (the user 07/12: « le jet de la fiole n'est pas bien synchronisé
  * avec le geste de la main »; it left at 1.2 s, the arm already coming down).
  */
-export const VIAL_THROW = { rate: 1.5, release: 0.78 / 1.5, spells: ['regenerant', 'reanimation'] };
+export const VIAL_THROW = { rate: 1.5, release: 0.78 / 1.5, spells: ['regenerant', 'reanimation', 'peauderoc'], by: { regenerant: 'alchimiste', reanimation: 'alchimiste', peauderoc: 'soigneur' } as Record<string, string> };
 const CYAN = 0x5ae0ff;
 const GOLD = 0xffd060;
 /** A bolt from the sky, its colours: Zeus's blue-white; Odin's gold, and now and then red (the user's clips, 06/12). */
@@ -482,6 +482,7 @@ export class Effects {
   private readonly rocks = new InstancedMesh(new IcosahedronGeometry(1, 0), new MeshStandardMaterial({ color: 0x5e5a56, roughness: 1, flatShading: true }), MAX_ROCKS);
   private readonly rockM = new Matrix4();
   private readonly rockScale = new Vector3(0.12, 0.072, 0.12);
+  private readonly rockSpin = new Euler();
   /** A block of ice round each unit the Glace slows: one instanced mesh, laid out every frame. */
   private readonly ice = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0xc8eeff, emissive: 0x2a6a90, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.45, depthWrite: false }), MAX_ICE);
   private readonly iceM = new Matrix4();
@@ -1184,6 +1185,23 @@ export class Effects {
         });
         return true;
       }
+      case 'peauderoc': {
+        // Peau de roc: a pouch of stone powder thrown at the ally; it bursts on him in a grey dust that wraps him, chips
+        // of stone flying, and the scales are on him as it clears (Effects.lasting).
+        const t = struck((e) => e.skin > 0);
+        const to = t ? chest(t) : p.clone().setY(p.y + 0.6);
+        const r = t ? t.radius / FP : 0.4;
+        if (t) this.awaiting.add(t.id);
+        // (the user 07/12: « Le soigneur doit lancer sa bourse avec la main »: it leaves his right hand at the top of his
+        // throw, as the Alchimiste's vials do: render/units.ts throwVial)
+        const thrower = this.casterOf(world, 'soigneur', c.x, c.y);
+        this.later.push({ t: thrower ? VIAL_THROW.release : 0, fn: () => this.flask(palm(thrower), to, 0x9a968c, () => {
+          if (t) this.awaiting.delete(t.id);
+          this.vapour(to.clone().setY(to.y - 0.3), 0xa8a49a, 18, r + 0.7, 1.1, 0.8, 0.5, 0.65);
+          this.grains(to, 0x8a867c, 18, 1.3, 1.6, 0.08, 0.45, 1.2);
+        }) });
+        return true;
+      }
       case 'filet': {
         // Attraper une proie: the Belluaire's net of rope, thrown spinning from his hand, opening as it flies, falling
         // over its prey and draped on it while it holds it (render/humanfx.ts Nets; Effects.lasting keeps it).
@@ -1726,10 +1744,12 @@ export class Effects {
       const tall = 0.9 + r * 0.8;
       const seed = e.id * 7.31;
       const onBody = (a: number, h: number, out = 0.05) => foot.clone().add(new Vector3(Math.cos(a) * (r + out), h * tall, Math.sin(a) * (r + out)));
-      // Peau de roc: flat stone scales stuck all over the body.
-      if (e.skin > 0) {
+      // Peau de roc: stones floating a little off the body, drifting slowly round it and bobbing (the user, 07/12).
+      if (e.skin > 0 && !this.awaiting.has(e.id)) {
         for (let i = 0; i < 16 && rocks < MAX_ROCKS; i++) {
-          this.rockM.makeRotationY(seed + i).scale(this.rockScale).setPosition(onBody(seed + i * 2.39, 0.1 + ((i * 0.37) % 0.85), 0));
+          const w = t * (0.5 + (i % 3) * 0.15) + i * 1.7;
+          const at = onBody(seed + i * 2.39 + t * 0.25, 0.3 + ((i * 0.37) % 0.65), 0.14 + 0.05 * Math.sin(w)).add(new Vector3(0, 0.08 * Math.sin(w * 1.3), 0));
+          this.rockM.makeRotationFromEuler(this.rockSpin.set(Math.sin(w) * 0.5, seed + i + t * 0.3, Math.cos(w) * 0.4)).scale(this.rockScale).setPosition(at);
           this.rocks.setMatrixAt(rocks++, this.rockM);
         }
       }

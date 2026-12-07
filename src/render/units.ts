@@ -872,7 +872,7 @@ export class EntityRenderer {
     turn('jaw', 0.65 * open); // (from above, wider swings the jaw under the head, out of sight)
   }
 
-  /** The Alchimiste nearest a vial spell cast this tick throws it (Effects' vial leaves its hand VIAL_THROW.release s in). */
+  /** The Alchimiste (or the Soigneur, his pouch) nearest a vial spell cast this tick throws it (Effects' vial leaves its hand VIAL_THROW.release s in). */
   private throwVial(v: View, e: Entity, world: World): void {
     const t = performance.now() / 1000;
     if (t - (v.throwAt ?? -9) < 0.5) return;
@@ -881,7 +881,7 @@ export class EntityRenderer {
       let best: Entity | undefined;
       let bd = 14 * FP;
       for (const a of world.entities.values()) {
-        const d = a.type === 'alchimiste' && a.hp > 0 ? Math.hypot(a.x - c.x, a.y - c.y) : Infinity;
+        const d = a.type === VIAL_THROW.by[c.kind] && a.hp > 0 ? Math.hypot(a.x - c.x, a.y - c.y) : Infinity;
         if (d < bd) (bd = d), (best = a);
       }
       if (best !== e) continue;
@@ -1810,7 +1810,7 @@ export class EntityRenderer {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
-      if (e.type === 'alchimiste') this.throwVial(v, e, world);
+      if (e.type === 'alchimiste' || e.type === 'soigneur') this.throwVial(v, e, world);
       if (v.throwTo) v.target = Math.atan2(v.throwTo[0] - e.x, v.throwTo[1] - e.y);
       const face = FACE_TO.get(e.id);
       if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
