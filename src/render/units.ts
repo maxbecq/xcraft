@@ -3496,10 +3496,11 @@ const THOR_STRIKE_MS = 120;
 const TICK_MS = 1000 / TICK_RATE;
 /** How long the hammer stays down after a blow, at a pace (see hammer). */
 const hold0 = (pace: unknown) => ((pace as number | undefined) ?? 1400) * 0.14;
-/** How far the shaft is slid towards its head in the fist (model units): carried nearer its foot (its tail then clears
- * the cape: the user, 05/12), swung near its end. */
-const THOR_CARRY = 1.7;
-const THOR_SWING = 1.5;
+/** How far the shaft is slid towards its head in the fist (model units): held by its middle, carried and swung (the
+ * user, 07/12: « Il doit le tenir par le milieu, ce qui l'aidera à avoir moins de recul pour frapper »; it was carried
+ * near its foot, 1.7, and swung near its end, 1.5). */
+const THOR_CARRY = 0.71;
+const THOR_SWING = 0.71;
 /** The left fist's place on the shaft, below the right one: at least, at most. */
 const THOR_BELOW = [0.28, 0.55];
 const THOR_T = new Vector3();
@@ -3553,9 +3554,10 @@ const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUn
 const THOR_REST = thorTurn(0.2, 0.35, 1);
 const THOR_TOP = thorTurn(0, 1, 0.15);
 const THOR_UP = thorTurn(0, -0.3, -1);
-const THOR_DOWN = thorTurn(0, -0.3, 1);
+// struck steeper since 07/12, held by the middle: the head, nearer the fist, still down on the ground
+const THOR_DOWN = thorTurn(0, -0.41, 1);
 /** Where the head's face lands, struck, model units ahead of him (measured on the posed rig). */
-const THOR_AHEAD = 4.07;
+const THOR_AHEAD = 3.24;
 /** At most this much nearer his foe than he stands (world units), when it is further than his blow reaches. */
 const THOR_CLOSER = 2;
 const THOR_HEAD = new Vector3();

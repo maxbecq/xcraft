@@ -11,7 +11,8 @@ Runs after thorfibule.py --modele (it needs the "fibule" object, its texture alr
               the forearm's (its texels' main direction) for each guard. At every angle the band spans the part's own
               top and bottom there, so it follows the belt's points; it repeats a whole number of times round, its
               middle knot to the front.
-  --manchette=1  a regular cuff over each guard (cuff());  --brille=1.3  the guards brighter;  --niveau=g|d|gd  a guard's top edge levelled at its highest all round (g: Thor's left)
+  --manche=1  the hammer's shaft: the band down it, its gold strands on the dark shaft
+  --manchette=1  a regular cuff over each guard (cuff()), along the forearm (a cylinder fitted to the guard), over its skin too;  --brille=1.3  the guards brighter;  --niveau=g|d|gd  a guard's top edge levelled at its highest all round (g: Thor's left)
 Usage: Blender -b --factory-startup -P thorbronze.py -- in.glb out.glb [--casque=1] [--bandes=1] [--brille=1] [--niveau=]"""
 import sys, math, os, bpy, numpy as np
 from mathutils import Vector
@@ -20,10 +21,12 @@ args = sys.argv[sys.argv.index("--") + 1:]
 opt = lambda k, d: next((a.split("=", 1)[1] for a in args if a.startswith("--%s=" % k)), d)
 CASQUE, BANDES = int(opt("casque", "1")), int(opt("bandes", "1"))
 BRILLE = float(opt("brille", "1"))  # the guards' gold made brighter: its darks lifted, its whole raised
+MANCHE = int(opt("manche", "0"))  # 1: the hammer's shaft dressed in the brooch's interlace
 MANCHETTE = int(opt("manchette", "0"))  # 1: a regular cuff over each guard (cuff())
 NIVEAU = {"g": (1,), "d": (-1,), "gd": (-1, 1), "": ()}[opt("niveau", "")]  # guards whose top edge is levelled: g Thor's left
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX = 0.105  # the body's middle
+FOREARM = {-1: (np.array([-0.62, 0.25, 2.55]), np.array([-0.83, -0.05, 2.18])), 1: (np.array([0.85, 0.25, 2.5]), np.array([0.9, 0.03, 1.8]))}  # elbow, hand (godrig.ts thor grasp/hands/fore, z up)
 RECT = (0.9385, 0.1340, 0.9950, 0.1905)  # the helmet's steel in the atlas (thorhelmet.py)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -126,9 +129,20 @@ if BANDES:
         pressed in under it or cut out (spikes past its ends, a torn wrist, holes)."""
         front = np.array([0, -1.0, 0]); f = front - axis * (front @ axis); f /= np.linalg.norm(f); s2 = np.cross(axis, f)
         th, t_, r_, k_ = cyl(P[mask], centre, axis, front)
-        t0, t1 = np.percentile(t_, 0.5), np.percentile(t_, 99.5); NS = 6; ed = np.linspace(t0, t1, NS + 1)
-        prof = np.array([[ellipse(bins(k_[sl], r_[sl], 98, 5))(np.array([a]))[0] for a in np.linspace(-math.pi, math.pi, 64, endpoint=False)]
-                         for sl in [(t_ >= a0) & (t_ <= a1) for a0, a1 in zip(ed[:-1], ed[1:])]])  # slices x angles
+        t0, t1 = np.percentile(t_, 0.2), np.percentile(t_, 99.9) + 0.01; NS = 6; ed = np.linspace(t0, t1, NS + 1)
+        co = np.array([fit(bins(k_[sl], r_[sl], 98, 5)) for sl in [(t_ >= a0) & (t_ <= a1) for a0, a1 in zip(ed[:-1], ed[1:])]])
+        co[:, 3:] = co[:, 3:].mean(0)  # one offset from the forearm's axis for all heights: a straight sleeve along the forearm, not leaning across it
+        aa = np.linspace(-math.pi, math.pi, 64, endpoint=False)
+        prof = co @ np.column_stack([np.ones_like(aa), np.cos(2 * aa), np.sin(2 * aa), np.cos(aa), np.sin(aa)]).T  # slices x angles
+        vco = np.array([vx.co[:] for vx in body.data.vertices]); thv, tv, rv, _ = cyl(vco, centre, axis, front)
+        kv = ((thv + math.pi) / (2 * math.pi) * 64).astype(int) % 64
+        for i_, (a0, a1) in enumerate(zip(ed[:-1], ed[1:])):  # the forearm's own skin under it too: none of it showing through
+            sk = (tv >= a0 - 0.02) & (tv <= a1 + 0.02) & (rv < prof[i_][kv] * 1.4)  # the arm, not the chest or the robe beside it
+            top_ = np.full(64, -1.0); np.maximum.at(top_, kv[sk], rv[sk]); prof[i_] = np.maximum(prof[i_], top_ + 0.006)
+        M64 = np.column_stack([np.ones_like(aa), np.cos(2 * aa), np.sin(2 * aa), np.cos(aa), np.sin(aa)])
+        co = np.array([np.linalg.lstsq(M64, row, rcond=None)[0] for row in prof])  # an oval again, round guard and skin
+        co[:, 0] += np.array([max(0, np.percentile(row - M64 @ c_, 92)) for row, c_ in zip(prof, co)])  # out over nearly all of them
+        co[:, 3:] = co[:, 3:].mean(0); prof = co @ M64.T
         m_ = prof.mean(1, keepdims=True); prof = m_ + np.clip(prof - m_, -0.2 * m_, 0.2 * m_)  # each an oval, never pinched into an 8
         prof[0] = np.maximum(prof[0], prof[1] * 0.85)  # the lowest slice has few points: not narrower than the next one tapered
         prof = np.maximum.accumulate(prof, 0)  # widening to the elbow: no waist
@@ -164,9 +178,9 @@ if BANDES:
         m = fb.data.materials[0].copy(); m.name = "manchette"
         m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image = im
         cuff_store["m"] = m; return m
-    def ellipse(val):  # a value per angle bin kept to its mean, offset and oval (Fourier terms 0 to 2)
+    def fit(val):  # a value per angle bin kept to its mean, oval and offset (Fourier terms 0, 2 then 1)
         th = (np.arange(nb) + 0.5) / nb * 2 * math.pi - math.pi; M = np.column_stack([np.ones(nb), np.cos(2 * th), np.sin(2 * th), np.cos(th), np.sin(th)])
-        return lambda a: np.column_stack([np.ones_like(a), np.cos(2 * a), np.sin(2 * a), np.cos(a), np.sin(a)]) @ np.linalg.lstsq(M, val, rcond=None)[0]
+        return np.linalg.lstsq(M, val, rcond=None)[0]
     z = P[..., 2]; dx = P[..., 0] - CX
     gold = grow(~grow(~gold, 6, on), 6, on) & gold  # opened: the robe's thin stripes left out
     belt = gold & (z > 1.95) & (z < 2.62) & (np.abs(dx) < 0.48) & ~((np.abs(dx) > 0.14) & (np.abs(dx) < 0.27) & (z < 2.2))  # not the robe's stripes' tops
@@ -193,7 +207,47 @@ if BANDES:
             body.data.vertices.foreach_set("co", vco.ravel()); body.data.update()
             print("%s: top edge levelled at %.3f (was %.3f to %.3f), %d texels and %d points added" % (nm, top, bins(k, t_ax, 99).min(), bins(k, t_ax, 99).max(), add.sum(), lift.sum()))
         wrap(g_, c0, ax, np.array([0, -1.0, 0]), nm, top)
-        if MANCHETTE: cuff(g_, c0, ax, nm)
+        if MANCHETTE:  # along the forearm itself (07/12, the user, of the first cuff: « Mal fait, c'est en travers de son poignet »):
+            # the axis the guard's points lie round best, a cylinder fitted to them (directions tried over the half sphere)
+            q0 = pts[::max(1, len(pts) // 3000)] - c0; best = (1e9, None, None)
+            for z_ in np.linspace(0, 1, 40):
+                for ph in np.linspace(0, 2 * math.pi, max(1, int(80 * math.sqrt(1 - z_ * z_))), endpoint=False):
+                    a3 = np.array([math.sqrt(1 - z_ * z_) * math.cos(ph), math.sqrt(1 - z_ * z_) * math.sin(ph), z_])
+                    e1 = np.cross(a3, [0.3, 0.5, 0.8]); e1 /= np.linalg.norm(e1); e2 = np.cross(a3, e1); x_, y_ = q0 @ e1, q0 @ e2
+                    sol = np.linalg.lstsq(np.column_stack([2 * x_, 2 * y_, np.ones_like(x_)]), x_ * x_ + y_ * y_, rcond=None)[0]
+                    d2 = np.hypot(x_ - sol[0], y_ - sol[1]); rad_ = math.sqrt(max(1e-6, sol[2] + sol[0] ** 2 + sol[1] ** 2))
+                    if d2.std() / rad_ < best[0]: best = (d2.std() / rad_, a3, c0 + sol[0] * e1 + sol[1] * e2)
+            fa, fc = best[1], best[2]; fa = fa if fa @ (FOREARM[sg][0] - FOREARM[sg][1]) > 0 else -fa  # towards the elbow
+            print("%s: cylinder axis %s through %s (spread %.3f), %.0f degrees from the rig's forearm" % (nm, fa.round(3), fc.round(3), best[0],
+                  math.degrees(math.acos(abs(fa @ (FOREARM[sg][0] - FOREARM[sg][1])) / np.linalg.norm(FOREARM[sg][0] - FOREARM[sg][1])))))
+            cuff(g_, fc, fa, nm)
+
+if BANDES and MANCHE:  # 07/12, the user: « Le manche du marteau doit être décoré de motifs d'entrelacements »
+    hm = bpy.data.objects["marteau"]
+    assert hm.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image == atlas
+    saved = list(hm.data.materials); hm.data.materials.clear(); hm.data.materials.append(bk)
+    tgt.image = bpy.data.images.new("PM", W, H, alpha=True, float_buffer=True); tgt.image.colorspace_settings.name = 'Non-Color'
+    for o in bpy.data.objects: o.select_set(o is hm)
+    bpy.context.view_layer.objects.active = hm; bpy.ops.object.bake(type='EMIT')
+    PM = np.array(tgt.image.pixels[:], np.float32).reshape(H, W, 4); hm.data.materials.clear()
+    for mm in saved: hm.data.materials.append(mm)
+    onM = PM[..., 3] > 0.5; PM = PM[..., :3]
+    hv = np.array([vx.co[:] for vx in hm.data.vertices]); hc = hv.mean(0); ha = np.linalg.svd(hv[::5] - hc, full_matrices=False)[2][0]
+    ha = ha if ha[2] < 0 else -ha  # from the head down to the foot
+    th_, tv_, rv_, _ = cyl(hv, hc, ha, np.array([0, -1.0, 0])); foot = tv_.max()
+    edges = np.linspace(tv_.min(), foot, 60); r90 = np.array([np.percentile(rv_[(tv_ >= a) & (tv_ < b_)], 90) if ((tv_ >= a) & (tv_ < b_)).sum() > 3 else 0 for a, b_ in zip(edges[:-1], edges[1:])])
+    shaft_r = np.median(r90[r90 > 0][len(r90) // 2:]); i_ = len(r90) - 1
+    while i_ > 0 and (r90[i_] < shaft_r * 1.25): i_ -= 1
+    ta, tb = edges[i_ + 1] + 0.03, foot - 0.06  # under the head's collar to just short of the foot
+    thm, tm, rm, _ = cyl(PM[onM], hc, ha, np.array([0, -1.0, 0])); sh = (tm > ta) & (tm < tb) & (rm < shaft_r * 1.25)
+    NCOL = 3; tile = 2 * math.pi * shaft_r / NCOL * ASP; nt_ = max(1, round((tb - ta) / tile)); tile = (tb - ta) / nt_
+    sL = ((tm[sh] - ta) / tile) % 1; sA = (thm[sh] / (2 * math.pi) * NCOL + 0.5) % 1
+    c = B[np.clip((sA * (hb - 1)).astype(int), 0, hb - 1), np.clip((sL * (wb - 1)).astype(int), 0, wb - 1), :3]
+    c = np.clip(c ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
+    ys_, xs_ = np.nonzero(onM); was = C[ys_[sh], xs_[sh]]
+    w_ = np.clip((c.mean(1) - 0.45) / 0.2, 0, 1)[:, None]  # the knot's gold strands on the shaft's own dark wood: still a dark shaft
+    C[ys_[sh], xs_[sh]] = c * w_ + was * (1 - w_)
+    print("shaft: %d texels, radius %.3f, %.2f to %.2f along it, %d bands down it, %d round" % (sh.sum(), shaft_r, ta, tb, nt_, NCOL))
 
 A[..., :3] = C; atlas.pixels = A.ravel(); atlas.update(); atlas.pack()
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85, export_apply=True, export_attributes=True)
