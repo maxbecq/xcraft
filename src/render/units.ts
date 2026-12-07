@@ -4422,11 +4422,24 @@ const TURN_P = new Quaternion();
 const SIDE = new Vector3(1, 0, 0);
 /** Turns a bone by `angle` about `axis`, given in the model's frame, on top of the pose its clip gave it this frame. */
 function swingBone(model: Object3D, bone: Object3D | undefined, axis: Vector3, angle: number): void {
-  if (!bone?.parent || !angle) return;
-  model.getWorldQuaternion(TURN_Q);
-  bone.parent.getWorldQuaternion(TURN_P);
-  TURN_A.copy(axis).applyQuaternion(TURN_Q).applyQuaternion(TURN_P.invert()).normalize();
-  bone.quaternion.premultiply(TURN_Q.setFromAxisAngle(TURN_A, angle));
+  if (!bone?.parent) return;
+  // The mixer writes a bone only when its clip's value changes (three's PropertyMixer): under a clip held still, the
+  // bone keeps what we turned it to last frame, and turning it again each frame made it drift further at every blow
+  // (the Serf's chest, the user 07/12: « se penche de plus en plus vers le bas à chaque coup »). So, first time this
+  // frame, if the bone is still as we left it, start again from its pose before our turn.
+  const ud = bone.userData;
+  if (ud.swingFrame !== skinClock.frame) {
+    if (ud.swung && bone.quaternion.equals(ud.swung)) bone.quaternion.copy(ud.swingBase);
+    (ud.swingBase ??= new Quaternion()).copy(bone.quaternion);
+    ud.swingFrame = skinClock.frame;
+  }
+  if (angle) {
+    model.getWorldQuaternion(TURN_Q);
+    bone.parent.getWorldQuaternion(TURN_P);
+    TURN_A.copy(axis).applyQuaternion(TURN_Q).applyQuaternion(TURN_P.invert()).normalize();
+    bone.quaternion.premultiply(TURN_Q.setFromAxisAngle(TURN_A, angle));
+  }
+  (ud.swung ??= new Quaternion()).copy(bone.quaternion);
 }
 
 const UP = new Vector3(0, 1, 0);
@@ -4642,7 +4655,6 @@ const TOOL_BLOWS = new Set(['serf', 'cadavre']);
  * sparks then), the chest thrown after it; over whatever clip plays. */
 function toolBlow(v: View, e: Entity): void {
   const k = blowPhase(e);
-  if (!k) return;
   const m = v.model;
   const [ra, la, rf, lf, sp] = (m.userData.blowBones ??= ['RightArm', 'LeftArm', 'RightForeArm', 'LeftForeArm', 'Spine02'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
   const lift = Math.max(0, -k);
