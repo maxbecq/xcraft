@@ -1,9 +1,9 @@
-import { Color, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
+import { type BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Quaternion, type Scene, Vector3, type Material } from 'three';
 import { hdSkin } from './hd';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { type GameMap, cutCorner, heightAt, tileAt } from '../map';
 import { weather } from './weathering';
-import { outskirtHeight } from '../terrain';
+import { currentBiome, outskirtHeight } from '../terrain';
 import type { World } from '../sim/world';
 
 /** Scenery by context, as [doodad, chance per tile]. */
@@ -31,6 +31,30 @@ function rand(x: number, y: number, k: number): number {
   let h = Math.imul(x, 2246822519) ^ Math.imul(y, 3266489917) ^ Math.imul(k, 668265263);
   h = Math.imul(h ^ (h >>> 15), 2654435761);
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+
+/**
+ * A copy of a stone doodad's mesh shaded in broad patches (smooth waves across it, about a stone wide): the stones of a
+ * cluster, welded into one mesh, each come out lighter or darker, warmer or cooler.
+ */
+function shadeStones(geo: BufferGeometry): BufferGeometry {
+  const g = geo.clone();
+  g.computeBoundingBox();
+  const size = g.boundingBox!.getSize(new Vector3());
+  const k = (Math.PI * 2 * 1.4) / Math.max(size.x, size.y, size.z, 1e-3);
+  const pos = g.getAttribute('position');
+  const old = g.getAttribute('color');
+  const c = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const [x, y, z] = [pos.getX(i) * k, pos.getY(i) * k, pos.getZ(i) * k];
+    const shade = 0.97 + ((Math.sin(x + 1.3) + Math.sin(z * 1.1 + y * 0.7 + 4.1) + Math.sin((x - z) * 0.8 + 2.2)) / 3) * 0.3;
+    const warm = ((Math.sin(z * 0.9 - x * 0.6 + 0.7) + Math.sin(y * 1.2 + x + 5.3)) / 2) * 0.12;
+    c[i * 3] = (old ? old.getX(i) : 1) * shade * (1 + warm);
+    c[i * 3 + 1] = (old ? old.getY(i) : 1) * shade;
+    c[i * 3 + 2] = (old ? old.getZ(i) : 1) * shade * (1 - warm);
+  }
+  g.setAttribute('color', new Float32BufferAttribute(c, 3));
+  return g;
 }
 
 interface Placed {
@@ -232,6 +256,12 @@ export class Decor {
         const m = (part.material as MeshStandardMaterial).clone();
         m.color.multiply(this.tint);
         part.material = m;
+        // Volcano (Biome.cliff): stones shaded one by one (see below), and in broad patches across each.
+        const varied = !!currentBiome().cliff && STONES.includes(type);
+        if (varied) {
+          part.geometry = shadeStones(part.geometry);
+          m.vertexColors = true;
+        }
         if (this.greyStones && STONES.includes(type)) {
           // Grey rock (the Moon): no hue left in the colour nor the painted vertices, and no rust.
           const grey = (r: number, g: number, b: number) => 0.3 * r + 0.59 * g + 0.11 * b;
@@ -258,6 +288,14 @@ export class Decor {
         // Parts keep their offset inside the doodad (whose origin is the file origin).
         const local = part.matrixWorld.clone(); // the doodad node sits at its first part: keep that offset too
         list.forEach((p, i) => im.setMatrixAt(i, p.matrix.clone().multiply(local)));
+        // Volcano (Biome.cliff): each stone its own shade, lighter or darker, warmer or cooler, in the same range.
+        if (varied) {
+          list.forEach((p, i) => {
+            const v = 0.6 + rand(i, p.tx + p.ty * 977, 41) * 0.55;
+            const w = (rand(i, p.tx + p.ty * 977, 43) - 0.5) * 0.2;
+            im.setColorAt(i, new Color(v * (1 + w), v, v * (1 - w)));
+          });
+        }
         im.castShadow = true;
         im.receiveShadow = true;
         this.root.add(im);

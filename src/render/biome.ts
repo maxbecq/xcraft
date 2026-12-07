@@ -23,6 +23,11 @@ export interface Biome {
   ramp: Color;
   rock: Color;
   rockDark: Color;
+  /**
+   * The cliffs' own colours, where the planet's rock tint leaves them a black ribbon against the ground (the volcano):
+   * the rock at the top and at the foot, and the lava's glow on the foot and on the ground along it.
+   */
+  cliff?: { top: Color; foot: Color; ember: Color };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -154,6 +159,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0x8a807a),
     rock: new Color(0x403a38),
     rockDark: new Color(0x0e0c0c),
+    cliff: { top: new Color(0xe8e2dc), foot: new Color(0x8a7a72), ember: new Color(0xff5a14) },
     veins: new Color(0xff5a14),
     sun: { color: 0xffe0cc, intensity: 2.8 },
     sky: { color: 0x8a7a80, ground: 0x4a1c0c, intensity: 0.9 },
