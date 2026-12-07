@@ -618,7 +618,7 @@ export class Effects {
       if (!seen(c.x, c.y)) continue;
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
       // Both mines send the same blast: the Bourdon's alchemical one is the mine that died there this very tick.
-      if (this.humanCast(world, c) || this.zCast(world, c)) continue;
+      if (this.humanCast(world, c) || this.zCast(world, c) || this.isCast(world, c)) continue;
       const alch = c.kind === 'minechimique' && world.deaths.some((d) => d.type === 'minealchimique' && d.x === c.x && d.y === c.y);
       this.ability(c.kind, this.at(c.x, c.y, 0.1), alch);
     }
@@ -1219,6 +1219,45 @@ export class Effects {
             this.circle(to.clone().setY(heightAt(this.map, to.x, to.z) + 0.08), (s ? s.radius / FP : 0.6) + 0.35, color, 0.5, 0.6);
           },
         });
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // ---- The Isdaris' spells (the user 07/12, as for the Humans' and the Z's). Theirs is energy held in crystal: thin
+  // lines of light drawn clean and straight, circles traced on the ground, slivers of crystal; no cloud of round lights. ----
+
+  /** Lines of light climbing out of the ground over a disc (or on its rim alone), each a short stroke rising and gone. */
+  private rise(p: Vector3, R: number, color: number, n: number, h: number, rim = false, down = false): void {
+    for (let i = 0; i < n * this.density; i++) {
+      const a = Math.random() * 6.2832;
+      const d = rim ? R : Math.sqrt(Math.random()) * R;
+      const foot = p.clone().add(new Vector3(Math.cos(a) * d, 0, Math.sin(a) * d));
+      const top = foot.clone().setY(foot.y + h * (0.6 + Math.random() * 0.6));
+      this.later.push({ t: Math.random() * 0.35, fn: () => this.streaks.spawn(color, down ? top : foot, down ? foot : top, 0.35 + Math.random() * 0.2, 0.15, 0.5, 0.045, 0.85) });
+    }
+  }
+
+  /** The Isdaris' spells, each cast its own way; false: not one of them (Effects.ability draws it). */
+  private isCast(world: World, c: { kind: string; x: number; y: number }): boolean {
+    const p = this.at(c.x, c.y, 0.1);
+    const near = (ok: (e: Entity) => boolean, reach = 14) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e) && Math.hypot(e.x - c.x, e.y - c.y) <= reach * FP).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+    const head = (e: Entity | undefined) => (e ? this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + (this.top(e.id) ?? 0.9 + (e.radius / FP) * 0.8) * 0.85) : p.clone().setY(p.y + 1.2));
+    const beam = (a: Vector3, b: Vector3, color: number, life = 0.3, width = 0.07) => this.streaks.spawn(color, a, b, 0, life, 0, width, 0.9);
+    const shards = (at: Vector3, color: number, n: number, out = 1.6) => this.grains(at, color, n, out, 2.4, 0.07, 0.18, 1.3);
+    const sweep = (R: number, color: number, steps = 3, life = 0.35) => {
+      for (let k = 1; k <= steps; k++) this.later.push({ t: (k - 1) * 0.12, fn: () => this.circle(p, (R * k) / steps, color, life, k === steps ? 0.8 : 0.45) });
+    };
+    switch (c.kind) {
+      case 'dephasage':
+      case 'portedephasage': {
+        // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
+        // climbing through them (their see-through bodies and sparkles while it lasts: render/units.ts, Effects.isSpells).
+        const R = c.kind === 'portedephasage' ? (BALANCE.abilities.portedephasage.radius ?? 6) : (near((e) => e.type === 'behemoth', 1)?.radius ?? FP) / FP + 0.4;
+        const at = c.kind === 'dephasage' ? this.at(c.x, c.y, FLY_HEIGHT - 0.6) : p;
+        this.circle(p, R, 0xdff4ff, 0.6, 0.7);
+        this.rise(at, R, 0xdff4ff, c.kind === 'portedephasage' ? 60 : 22, c.kind === 'portedephasage' ? 2.2 : 1.8);
         return true;
       }
     }
