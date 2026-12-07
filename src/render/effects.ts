@@ -50,6 +50,8 @@ const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.se
 export const FX_STYLE = PARAMS.get('fx') || 'c';
 /** Who holds a unit where it stands, by its id, as the effects saw it cast (render only): a Napalm burns, an Impulsion
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
+/** Made-up ids, far below any entity's, for the napalm's fires on the ground (FireAuras keys its fires by id). */
+const NAPALM_FIRE_ID = -1_000_000;
 export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
 /** Balises de révélation still flying to the ground, by the point they were fired at ("x,y"): their scan waits for the
  * pod to land (the user 07/12: « le scan ne doit pas apparaître avant impact »); render/marks.ts holds back its ring too. */
@@ -331,6 +333,9 @@ export class Effects {
   /** Every particle, one draw call (render/particles.ts). */
   private readonly streaks = new Streaks(MAX_STREAKS);
   private readonly fireAuras: FireAuras;
+  /** The Charge de napalm's little fires on the ground, drawn as the fire Élémentaire's (FireAuras, by made-up ids). */
+  private napalmFires: { id: number; at: Vector3; age: number; life: number; size: number }[] = [];
+  private napalmFireN = 0;
   private readonly raiseCircles: RaiseCircles;
   private readonly sandStorms: SandStorms;
   private readonly groundFx: GroundFx;
@@ -1150,18 +1155,22 @@ export class Effects {
             // the first ones burst out wide, those after roll up over them, the fire climbing as it burns
             this.later.push({ t: when, fn: () => lick(to.clone().add(rnd(0.3)).setY(to.y - 0.2 + when * 0.6), new Vector3(Math.cos(a) * out * (1.8 - when * 1.5), 1.2 + Math.random() * 1.6, Math.sin(a) * out * (1.8 - when * 1.5)), 0.7 + Math.random() * 0.5, 0.7 + Math.random() * 0.4, 1.8 + Math.random() * 0.9, 0.35) });
           }
-          // the jelly spreads over the ground and burns there: a ring of fire running out from under the machine, each
-          // spot a little blaze of wavering tongues that dies down after a while
-          for (let i = 0; i < 14; i++) {
-            const a = (i / 14) * 6.2832 + Math.random() * 0.4;
-            const d = 0.35 + Math.random() * 1.3;
-            const spot = new Vector3(to.x + Math.cos(a) * d, ground + 0.05, to.z + Math.sin(a) * d);
+          // its chemical cloud (the user 07/12, again: « Ajouter l'effet de nuage orange pour suggérer le produit
+          // chimique »): a thick orange vapour, heavy, rolling out low round the machine and slow to clear
+          const low = new Vector3(to.x, ground, to.z);
+          for (let k = 0; k < 6; k++) this.later.push({ t: 0.05 + k * 0.22, fn: () => this.vapour(low, k % 2 ? 0xd8681a : 0xb04e14, 9, 2.6 + k * 0.3, 4 + k * 0.3, 1.3, 0.04, 0.55) });
+          // the jelly spreads over the ground and burns there: a ring of little fires running out from under the
+          // machine, each the fire Élémentaire's drawn flames (« sur le modèle des VFX de l'élémentaire de feu »:
+          // render/fireaura.ts, its flipbook and glow on the ground), dying down after a while (Effects.napalmFires)
+          for (let i = 0; i < 9; i++) {
+            const a = (i / 9) * 6.2832 + Math.random() * 0.5;
+            const d = 0.5 + Math.random() * 1.2;
+            const spot = new Vector3(to.x + Math.cos(a) * d, heightAt(this.map, to.x + Math.cos(a) * d, to.z + Math.sin(a) * d), to.z + Math.sin(a) * d);
             const start = d * 0.3;
-            this.later.push({ t: start, fn: () => this.decal(spot.clone().setY(ground + 0.03), 0.35 + Math.random() * 0.25, 0x1a1410, 8) });
-            for (let k = 0; k < 22; k++) {
-              const fade = 1 - k / 24;
-              this.later.push({ t: start + k * 0.11, fn: () => lick(spot.clone().add(rnd(0.12).setY(0)), new Vector3((Math.random() - 0.5) * 0.3, 0.9 + Math.random() * 0.6, (Math.random() - 0.5) * 0.3), 0.55, 0.5 * fade, 0.2, 0.3) });
-            }
+            this.later.push({ t: start, fn: () => {
+              this.decal(spot.clone().setY(spot.y + 0.03), 0.35 + Math.random() * 0.25, 0x1a1410, 8);
+              this.napalmFires.push({ id: NAPALM_FIRE_ID - this.napalmFireN++, at: spot, age: 0, life: 2.6 + Math.random() * 1.6, size: 0.18 + Math.random() * 0.12 });
+            } });
           }
           // embers: short hot streaks flying up and cooling
           for (let i = 0; i < 22; i++) {
@@ -1855,6 +1864,14 @@ export class Effects {
     this.zSpells(world, sees, alpha, dt);
     this.isSpells(world, sees, alpha, dt);
     this.godSpells(world, sees, alpha, dt);
+    // The napalm's little fires: up quickly, then dying down to nothing.
+    this.napalmFires = this.napalmFires.filter((f) => {
+      f.age += dt;
+      const k = Math.min(1, f.age / 0.3) * Math.min(1, (f.life - f.age) / 1.2);
+      if (k <= 0) return false;
+      this.fireAuras.step(f.id, f.at.clone().setY(f.at.y + 0.2 * k), f.at.y, f.id, 0.7 * k + 0.1, f.size * (0.4 + 0.6 * k), this.density);
+      return true;
+    });
     this.fireAuras.sweep();
     this.hammerFlares.sweep(dt);
     // Explosif toxique: a low green fog over the whole zone.
