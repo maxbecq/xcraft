@@ -2836,12 +2836,14 @@ export class EntityRenderer {
     const flying = soars(e);
     let hover = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
-    // slowly at first and faster as it goes.
+    // slowly at first, and settles gently at its cruising height (the user 07/12: no jolt there), its hover's bob
+    // faded in on the way so it carries on from there without a jump.
     if (v.flight?.kind === 'up') {
       const f = v.flight;
       f.age += dt;
       const rise = Math.max(0, Math.min(1, (f.age - SPOOL_S) / CLIMB_S));
-      hover = FLY_HEIGHT * rise * rise + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
+      const up = rise * rise * rise * (rise * (rise * 6 - 15) + 10); // smootherstep: no speed at either end
+      hover = FLY_HEIGHT * up + Math.sin(t * 1.6 + e.id) * 0.07 * up + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
       v.model.position.y = hover;
       v.model.rotation.z += Math.sin(rise * Math.PI) * 0.04;
       if (f.age > SPOOL_S + CLIMB_S) v.flight = undefined;
