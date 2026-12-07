@@ -1459,10 +1459,10 @@ export class EntityRenderer {
     v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
   }
 
-  /** A Z socle evolving: shut in a steel egg, its LCD band filling (render/zshell.ts). */
+  /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
   private zShellStep(v: View, e: Entity, dt: number): void {
     if (!v.zshell) {
-      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1), total: e.evolving };
+      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1, v.root), total: e.evolving };
       v.root.add(v.zshell.shell.mesh);
     }
     const z = v.zshell;

@@ -44,7 +44,7 @@ function veiled(m: Material, time: { value: number }): Material {
   return c;
 }
 
-export const EGG = (() => {
+const EGG = (() => {
   const g = new SphereGeometry(1, 32, 24);
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {

@@ -1,29 +1,78 @@
-import { Box3, Color, MathUtils, Mesh, MeshStandardMaterial, type Object3D, Vector3 } from 'three';
-import { EGG } from './cocoon';
+import { Box3, Color, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { owned } from './models';
 
 /**
- * A Z socle evolving (the balancer, 05/12: « socle en amélioration enfermé dans un œuf métallique »): an egg of dark
- * steel plates rises round it from the ground and shuts; its seams glow in the Z phosphor green, a scan line climbs it,
- * and a band of LCD cells round its waist fills as the evolution goes on. When it is done the shell sinks back into the
- * ground. Opaque: the machine inside is not seen.
+ * A Z socle evolving (the balancer, 05/12: « socle en amélioration enfermé dans un œuf métallique »; the user, 07/12:
+ * « l'œuf doit pouvoir tenir l'unité en lui [...] se développer à partir de l'unité comme un transformers, et pas surgir
+ * du sol. Il faut d'abord que les pattes se transforment en la coquille inférieure, puis le corps du bâtiment évolue en
+ * coquille supérieure »). The egg is built of plates, each hinged at its waist: the legs fold into the body as the lower
+ * plates swing in from along them and close a bowl under it; then the upper plates rise from round the body, folding
+ * in like petals, and shut over it. Its look follows the Z console of the reference (xcraft-revues/console-z/
+ * inspiration): dark gunmetal panels, deep grooves between, a band of orange LCD cells round the waist filling as the
+ * evolution goes on, teal readouts and a teal scan line. When it is done it opens the other way and the legs come back.
  */
+const PLATES = 8;
+/** The egg's shape on a unit sphere: narrower above, 1.28 tall for 1 wide. */
+function eggify(g: SphereGeometry): SphereGeometry {
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const k = y > 0 ? 1 - 0.22 * y : 1 + 0.04 * y;
+    p.setXYZ(i, p.getX(i) * k, y * 1.28, p.getZ(i) * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const GAP = 0.025;
+/** One plate's geometry per half (lower: theta PI/2..PI; upper: 0..PI/2), each turned into place by its hinge. */
+const HALVES = [false, true].map((upper) =>
+  eggify(new SphereGeometry(1, 8, 10, GAP / 2, (Math.PI * 2) / PLATES - GAP, upper ? 0 : Math.PI / 2 + 0.006, Math.PI / 2 - 0.006)),
+);
+/** Swing of a plate open (rad, about its hinge): lower ones hang out along the legs, upper ones splay out. */
+const OPEN = [-1.15, 1.35];
+
+/** Fold progress of each phase, closing: legs into the lower bowl, then the body into the upper dome. */
+const LOW = [0, 0.95];
+const HIGH = [0.75, 1.75];
+/** Opening, once done: the dome first, then the bowl back into legs. */
+const UNHIGH = [0, 0.7];
+const UNLOW = [0.45, 1.25];
+
+type Plate = { hinge: Object3D; upper: boolean; axis: Vector3 };
+
 export class ZShell {
-  readonly mesh: Mesh<typeof EGG, MeshStandardMaterial>;
+  readonly mesh = new Group();
+  private readonly mat: MeshStandardMaterial;
   private readonly uni = { uP: { value: 0 }, uT: { value: 0 }, uOpen: { value: 0 } };
+  private readonly plates: Plate[] = [];
+  private readonly legs: [Object3D, Vector3][] = [];
   private age = 0;
-  /** Its full size: half width (world units). */
-  private readonly r: number;
-  /** Time since the evolution ended (s), while the shell sinks; undefined before. */
+  /** Time since the evolution ended (s), while the shell opens; undefined before. */
   private gone?: number;
 
-  constructor(machine: Object3D, minR: number) {
-    machine.updateMatrixWorld(true);
-    const s = new Box3().setFromObject(machine).getSize(new Vector3());
-    // wide and tall enough to swallow the machine (the egg is 1.28 high for 1 wide, narrower up top)
-    this.r = Math.max(minR, Math.max(s.x, s.z) * 0.6, s.y * 0.44);
-    const mat = owned(new MeshStandardMaterial({ color: new Color(0x2a2f33), metalness: 0.85, roughness: 0.38, emissive: new Color(0x000000) }));
-    mat.onBeforeCompile = (sh) => {
+  /** `machine`: the socle's model, `root`: what the shell is added to (the unit's view root). */
+  constructor(machine: Object3D, minR: number, root: Object3D) {
+    root.updateMatrixWorld(true);
+    // The body without its legs, in the root's frame: what the egg must hold once they are folded.
+    const inv = new Matrix4().copy(root.matrixWorld).invert();
+    const box = new Box3();
+    const m = new Matrix4();
+    machine.traverse((o) => {
+      if (/^zleg_\d+_[lr]$/.test(o.name)) this.legs.push([o, o.scale.clone()]);
+      if (!(o instanceof Mesh)) return;
+      for (let a = o.parent; a; a = a.parent) if (/^zleg_/.test(a.name)) return;
+      o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
+      box.union(o.geometry.boundingBox!.clone().applyMatrix4(m.multiplyMatrices(inv, o.matrixWorld)));
+    });
+    const s = box.isEmpty() ? new Vector3(minR, minR, minR) : box.getSize(new Vector3());
+    // Wide enough round the body, tall enough to reach over it standing on the ground (1.28 r up to its middle).
+    const r = Math.max(minR * 0.8, Math.max(s.x, s.z) * 0.54, box.isEmpty() ? 0 : (box.max.y * 1.06) / 2.56);
+    this.mesh.scale.setScalar(r);
+    this.mesh.position.y = 1.28 * r;
+    this.mesh.userData.noPick = true;
+
+    this.mat = owned(new MeshStandardMaterial({ color: new Color(0x2c2a27), metalness: 0.72, roughness: 0.42, emissive: new Color(0x000000) }));
+    this.mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uni);
       sh.vertexShader = `varying vec3 vShellP;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vShellP = position;');
       sh.fragmentShader = `uniform float uP; uniform float uT; uniform float uOpen; varying vec3 vShellP;\n${sh.fragmentShader}`
@@ -31,49 +80,83 @@ export class ZShell {
           '#include <color_fragment>',
           `#include <color_fragment>
   float shA = atan(vShellP.z, vShellP.x) / 6.28318 + 0.5;
-  // eight plates round it, two rings across them: dark grooves between
-  float shSeam = max(smoothstep(0.035, 0.0, abs(fract(shA * 8.0 + 0.5) - 0.5)), max(smoothstep(0.03, 0.0, abs(vShellP.y - 0.62)), smoothstep(0.03, 0.0, abs(vShellP.y + 0.45))));
-  // the LCD band round the waist: 40 cells, lit up to the progress
-  float shBand = step(abs(vShellP.y - 0.08), 0.11);
-  float shCell = fract(shA * 40.0);
-  float shCellOn = shBand * step(0.14, shCell) * step(shCell, 0.86) * step(abs(vShellP.y - 0.08), 0.085);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.03, 0.025), max(shSeam, shBand));
-  // plates: a slight unevenness, brushed
-  diffuseColor.rgb *= 0.88 + 0.12 * fract(sin(floor(shA * 8.0) * 12.9898 + floor(vShellP.y * 3.0) * 78.233) * 43758.5453);`,
+  float shPl = fract(shA * ${PLATES}.0);
+  // panels: a recessed frame inside each plate, two rows of them a plate; riveted dark grooves between
+  float shRow = vShellP.y > 0.0 ? step(0.62, vShellP.y) : step(vShellP.y, -0.6);
+  float shFrame = max(smoothstep(0.1, 0.075, min(shPl, 1.0 - shPl)) * smoothstep(0.06, 0.09, min(shPl, 1.0 - shPl)),
+    smoothstep(0.03, 0.0, abs(abs(vShellP.y) - 0.6)));
+  // the LCD band round the waist, on the upper plates: 48 cells, six a plate, lit along each plate up to the progress
+  float shBand = step(0.04, vShellP.y) * step(vShellP.y, 0.3);
+  float shCell = fract(shA * 48.0);
+  float shCellOn = shBand * step(0.16, shCell) * step(shCell, 0.84) * step(0.07, vShellP.y) * step(vShellP.y, 0.27);
+  // teal readouts: a short stack of bars high on every other plate
+  float shBars = step(0.5, fract(floor(shA * ${PLATES}.0) * 0.5)) * step(0.35, shPl) * step(shPl, 0.65) * step(0.72, vShellP.y) * step(vShellP.y, 0.98)
+    * step(0.45, fract(vShellP.y * 14.0));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.012, 0.012), max(shFrame * 0.85, shBand));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.4, 0.12), shCellOn * step(shPl, uP) * 0.35);
+  diffuseColor.rgb *= 0.86 + 0.14 * fract(sin(floor(shA * ${PLATES}.0) * 12.9898 + shRow * 78.233) * 43758.5453);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-  vec3 shG = vec3(0.35, 1.0, 0.5);
-  float shLit = step(shA, uP);
-  float shPulse = 0.55 + 0.45 * sin(uT * 3.0);
-  // a scan line climbing the shell, the seams lit by it as it passes
-  float shScan = smoothstep(0.06, 0.0, abs(vShellP.y - (fract(uT * 0.35) * 2.6 - 1.3)));
-  totalEmissiveRadiance += shG * (shSeam * (0.12 + 0.2 * shPulse + 0.9 * shScan) + shCellOn * (0.06 + 0.8 * shLit) + shScan * 0.08) * (1.0 - uOpen);`,
+  vec3 shO = vec3(1.0, 0.32, 0.07);
+  vec3 shTl = vec3(0.2, 0.95, 0.8);
+  float shLit = step(shPl, uP); // each plate's cells fill along it, so it shows from every side
+  float shPulse = 0.6 + 0.4 * sin(uT * 2.4);
+  // the scan line climbing it, teal, lighting the grooves it crosses
+  float shScan = smoothstep(0.05, 0.0, abs(vShellP.y - (fract(uT * 0.3) * 2.7 - 1.35)));
+  totalEmissiveRadiance += (shO * shCellOn * (0.04 + 1.2 * shLit * (0.75 + 0.25 * shPulse)) + shTl * (shBars * (0.35 + 0.3 * shPulse) + shScan * (0.12 + 0.6 * shFrame)) + shO * shFrame * 0.05) * (1.0 - uOpen);`,
         );
     };
-    mat.customProgramCacheKey = () => 'zshell';
-    this.mesh = new Mesh(EGG, mat);
-    this.mesh.userData.noPick = true;
+    this.mat.customProgramCacheKey = () => 'zshell-plates';
+
+    for (const upper of [false, true])
+      for (let i = 0; i < PLATES; i++) {
+        const phi = ((i + 0.5) * Math.PI * 2) / PLATES;
+        // the plate's middle on the waist (three's sphere: x = -cos phi, z = sin phi), and the tangent there
+        const rim = new Vector3(-Math.cos(phi), 0, Math.sin(phi));
+        const hinge = new Group();
+        hinge.position.copy(rim);
+        // the plate's geometry starts at phi 0: turned to its place, then set back from the hinge
+        const plate = new Mesh(HALVES[upper ? 1 : 0], this.mat);
+        plate.rotation.y = (i * Math.PI * 2) / PLATES;
+        plate.userData.noPick = true;
+        const g = new Group();
+        g.add(plate);
+        g.position.copy(rim).negate();
+        hinge.add(g);
+        this.mesh.add(hinge);
+        this.plates.push({ hinge, upper, axis: new Vector3(Math.sin(phi), 0, Math.cos(phi)) });
+      }
   }
 
-  /** One frame at evolution progress p (0..1), or done (it sinks away); false once gone. */
+  /** One frame at evolution progress p (0..1), or done (it opens); false once open again. */
   step(p: number, done: boolean, dt: number): boolean {
     this.age += dt;
     this.uni.uT.value = this.age;
     if (done) this.gone = (this.gone ?? 0) + dt;
     this.uni.uP.value = done ? 1 : p;
-    // rises from the ground over 0.7 s, sinks back over 0.6 s
-    const up = MathUtils.smootherstep(this.age, 0, 0.7) * (1 - MathUtils.smootherstep(this.gone ?? 0, 0, 0.6));
-    this.uni.uOpen.value = MathUtils.smoothstep(this.gone ?? 0, 0, 0.4);
-    const h = this.r * 1.28;
-    this.mesh.scale.set(this.r, this.r, this.r);
-    this.mesh.position.y = h * 0.8 - 2 * h * (1 - up);
-    return (this.gone ?? 0) < 0.6;
+    this.uni.uOpen.value = MathUtils.smoothstep(this.gone ?? 0, 0.3, 0.9);
+    const k = (t: number, [a, b]: number[]) => MathUtils.smootherstep(t, a, b);
+    const g = this.gone;
+    const low = g === undefined ? k(this.age, LOW) : Math.min(k(this.age, LOW), 1 - k(g, UNLOW));
+    const high = g === undefined ? k(this.age, HIGH) : Math.min(k(this.age, HIGH), 1 - k(g, UNHIGH));
+    // the legs draw into the body as the bowl forms from them
+    const leg = 1 - MathUtils.smoothstep(low, 0, 0.75);
+    for (const [o, s] of this.legs) o.scale.copy(s).multiplyScalar(Math.max(leg, 0.001));
+    const q = new Quaternion();
+    for (const pl of this.plates) {
+      const f = pl.upper ? high : low;
+      pl.hinge.visible = f > 0.01;
+      pl.hinge.quaternion.copy(q.setFromAxisAngle(pl.axis, OPEN[pl.upper ? 1 : 0] * (1 - f)));
+      pl.hinge.scale.setScalar(0.25 + 0.75 * f);
+    }
+    return g === undefined || g < UNLOW[1];
   }
 
   dispose(): void {
+    for (const [o, s] of this.legs) o.scale.copy(s);
     this.mesh.removeFromParent();
-    this.mesh.material.dispose();
+    this.mat.dispose();
   }
 }
