@@ -11,7 +11,7 @@ Runs after thorfibule.py --modele (it needs the "fibule" object, its texture alr
               the forearm's (its texels' main direction) for each guard. At every angle the band spans the part's own
               top and bottom there, so it follows the belt's points; it repeats a whole number of times round, its
               middle knot to the front.
-  --brille=1.3  the guards brighter;  --niveau=g|d|gd  a guard's top edge levelled at its highest all round (g: Thor's left)
+  --manchette=1  a regular cuff over each guard (cuff());  --brille=1.3  the guards brighter;  --niveau=g|d|gd  a guard's top edge levelled at its highest all round (g: Thor's left)
 Usage: Blender -b --factory-startup -P thorbronze.py -- in.glb out.glb [--casque=1] [--bandes=1] [--brille=1] [--niveau=]"""
 import sys, math, os, bpy, numpy as np
 from mathutils import Vector
@@ -20,6 +20,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 opt = lambda k, d: next((a.split("=", 1)[1] for a in args if a.startswith("--%s=" % k)), d)
 CASQUE, BANDES = int(opt("casque", "1")), int(opt("bandes", "1"))
 BRILLE = float(opt("brille", "1"))  # the guards' gold made brighter: its darks lifted, its whole raised
+MANCHETTE = int(opt("manchette", "0"))  # 1: a regular cuff over each guard (cuff())
 NIVEAU = {"g": (1,), "d": (-1,), "gd": (-1, 1), "": ()}[opt("niveau", "")]  # guards whose top edge is levelled: g Thor's left
 src, dst = [a for a in args if not a.startswith("--")][:2]
 CX = 0.105  # the body's middle
@@ -99,8 +100,8 @@ if BANDES:
         p = p - centre; t_ax = p @ axis; q = p - np.outer(t_ax, axis)
         f = front - axis * (front @ axis); f /= np.linalg.norm(f); s2 = np.cross(axis, f)
         th = np.arctan2(q @ s2, q @ f); return th, t_ax, np.linalg.norm(q, axis=1), ((th + math.pi) / (2 * math.pi) * nb).astype(int) % nb
-    def bins(k, val, pc):  # a percentile of val in each angle bin; empty bins from their neighbours, then smoothed
-        a_ = np.array([np.percentile(val[k == i], pc) if (k == i).sum() > 20 else np.nan for i in range(nb)])
+    def bins(k, val, pc, least=20):  # a percentile of val in each angle bin; empty bins from their neighbours, then smoothed
+        a_ = np.array([np.percentile(val[k == i], pc) if (k == i).sum() > least else np.nan for i in range(nb)])
         ok = ~np.isnan(a_); a_ = np.interp(np.arange(nb), np.flatnonzero(ok), a_[ok], period=nb)
         return np.convolve(np.r_[a_[-2:], a_, a_[:2]], np.ones(5) / 5, "valid")
     def wrap(mask, centre, axis, front, name, top=None):
@@ -115,6 +116,57 @@ if BANDES:
         C[mask] = c
         print("%s: %d texels, radius %.2f, height %.2f, %d band(s) round, %d row(s)" % (name, mask.sum(), rad, h, n, rows))
 
+    def cuff(mask, centre, axis, name):
+        """A regular cuff over the guard (07/12, the user: « forme du protège poignet à rendre cohérente tout autour du
+        poignet »): at each of a few heights an oval round the guard's outermost (its plates and the « décroché »
+        included, so the level is kept all round and nothing of it shows through), the heights' ovals smoothed into
+        one profile; a rounded rim at each end, turned in a little. It keeps its own material, as the
+        brooch does, the brooch's band round it, and the game's rig moves it with the forearm by where it is. Tried
+        first: the guard's points brought onto an oval (ragged edges), a cuff from the wrist's size with the guard
+        pressed in under it or cut out (spikes past its ends, a torn wrist, holes)."""
+        front = np.array([0, -1.0, 0]); f = front - axis * (front @ axis); f /= np.linalg.norm(f); s2 = np.cross(axis, f)
+        th, t_, r_, k_ = cyl(P[mask], centre, axis, front)
+        t0, t1 = np.percentile(t_, 0.5), np.percentile(t_, 99.5); NS = 6; ed = np.linspace(t0, t1, NS + 1)
+        prof = np.array([[ellipse(bins(k_[sl], r_[sl], 98, 5))(np.array([a]))[0] for a in np.linspace(-math.pi, math.pi, 64, endpoint=False)]
+                         for sl in [(t_ >= a0) & (t_ <= a1) for a0, a1 in zip(ed[:-1], ed[1:])]])  # slices x angles
+        m_ = prof.mean(1, keepdims=True); prof = m_ + np.clip(prof - m_, -0.2 * m_, 0.2 * m_)  # each an oval, never pinched into an 8
+        prof[0] = np.maximum(prof[0], prof[1] * 0.85)  # the lowest slice has few points: not narrower than the next one tapered
+        prof = np.maximum.accumulate(prof, 0)  # widening to the elbow: no waist
+        mids = (ed[:-1] + ed[1:]) / 2; NA, RIM, LIP = 64, 0.025, 0.01
+        a_ = np.linspace(-math.pi, math.pi, NA + 1)
+        def R(t):  # the profile at height t, every angle, a little out
+            pos = np.clip(np.interp(t, mids, np.arange(NS)), 0, NS - 1); i0 = int(pos); i1 = min(i0 + 1, NS - 1); w = pos - i0
+            row = prof[i0] * (1 - w) + prof[i1] * w; return np.interp(a_, np.linspace(-math.pi, math.pi, 64, endpoint=False), row, period=2 * math.pi) + 0.008
+        rings = [(t0, R(t0) - 0.015), (t0, R(t0) + LIP * 0.4), (t0 + RIM * 0.3, R(t0) + LIP * 0.8), (t0 + RIM, R(t0 + RIM) + LIP * 0.2)]
+        rings += [(t, R(t)) for t in np.linspace(t0 + RIM, t1 - RIM, 9)[1:-1]]
+        rings += [(t1 - RIM, R(t1 - RIM) + LIP * 0.2), (t1 - RIM * 0.3, R(t1) + LIP * 0.8), (t1, R(t1) + LIP * 0.4), (t1, R(t1) - 0.015)]
+        V = np.concatenate([centre + np.outer(np.full(NA + 1, t), axis) + np.outer(rr * np.cos(a_), f) + np.outer(rr * np.sin(a_), s2) for t, rr in rings])
+        n_r = len(rings); me = bpy.data.meshes.new(name)
+        me.from_pydata(V.tolist(), [], [(r * (NA + 1) + j, r * (NA + 1) + j + 1, (r + 1) * (NA + 1) + j + 1, (r + 1) * (NA + 1) + j) for r in range(n_r - 1) for j in range(NA)])
+        me.update(); uvl = me.uv_layers.new(name="UVMap"); band0, band1 = 3, n_r - 4
+        for poly in me.polygons:
+            poly.use_smooth = True; rs = [me.loops[li].vertex_index // (NA + 1) for li in poly.loop_indices]
+            for li in poly.loop_indices:
+                r, j = divmod(me.loops[li].vertex_index, NA + 1)
+                inband = min(rs) >= band0 and max(rs) <= band1
+                uvl.data[li].uv = (j / NA * 2, 0.06 + 0.94 * 2 * (rings[r][0] - rings[band0][0]) / (rings[band1][0] - rings[band0][0])) if inband else (j / NA * 2, 0.02)
+        ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob); ob.parent = body.parent; ob.matrix_world = body.matrix_world.copy()
+        ob.data.materials.append(cuff_material())
+        print("%s cuff: %.3f to %.3f along the forearm, radius %.3f to %.3f" % (name, t0, t1, prof[0].mean(), prof[-1].mean()))
+    cuff_store = {}
+    def cuff_material():
+        if "m" in cuff_store: return cuff_store["m"]
+        b_ = np.clip(B[..., :3] ** (1 / BRILLE) * BRILLE ** 0.5, 0, 1)
+        img = np.zeros((hb + hb // 15, wb, 4), np.float32); img[..., 3] = 1
+        img[:hb // 15, :, :3] = np.clip(GOLD * 1.05, 0, 1)  # the rims' plain gold, v 0..0.06
+        img[hb // 15:, :, :3] = b_  # B's rows are Blender's, bottom-up
+        im = bpy.data.images.new("manchette", wb, img.shape[0]); im.pixels = img.ravel(); im.pack()
+        m = fb.data.materials[0].copy(); m.name = "manchette"
+        m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].links[0].from_node.image = im
+        cuff_store["m"] = m; return m
+    def ellipse(val):  # a value per angle bin kept to its mean, offset and oval (Fourier terms 0 to 2)
+        th = (np.arange(nb) + 0.5) / nb * 2 * math.pi - math.pi; M = np.column_stack([np.ones(nb), np.cos(2 * th), np.sin(2 * th), np.cos(th), np.sin(th)])
+        return lambda a: np.column_stack([np.ones_like(a), np.cos(2 * a), np.sin(2 * a), np.cos(a), np.sin(a)]) @ np.linalg.lstsq(M, val, rcond=None)[0]
     z = P[..., 2]; dx = P[..., 0] - CX
     gold = grow(~grow(~gold, 6, on), 6, on) & gold  # opened: the robe's thin stripes left out
     belt = gold & (z > 1.95) & (z < 2.62) & (np.abs(dx) < 0.48) & ~((np.abs(dx) > 0.14) & (np.abs(dx) < 0.27) & (z < 2.2))  # not the robe's stripes' tops
@@ -141,6 +193,7 @@ if BANDES:
             body.data.vertices.foreach_set("co", vco.ravel()); body.data.update()
             print("%s: top edge levelled at %.3f (was %.3f to %.3f), %d texels and %d points added" % (nm, top, bins(k, t_ax, 99).min(), bins(k, t_ax, 99).max(), add.sum(), lift.sum()))
         wrap(g_, c0, ax, np.array([0, -1.0, 0]), nm, top)
+        if MANCHETTE: cuff(g_, c0, ax, nm)
 
 A[..., :3] = C; atlas.pixels = A.ravel(); atlas.update(); atlas.pack()
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=85, export_apply=True, export_attributes=True)
