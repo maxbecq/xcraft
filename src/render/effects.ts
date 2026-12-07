@@ -1117,6 +1117,27 @@ export class Effects {
         });
         return true;
       }
+      case 'impulsion': {
+        // Impulsion magnétique: a discharge from the Espion strikes the ground, arcs leap from there to all it seizes,
+        // the iron in the dust stands up off the ground and falls back (the rings round those held: Effects.zSpells).
+        const R = BALANCE.abilities.impulsion.radius ?? 2;
+        const from = head(near((e) => e.type === 'zespion'));
+        for (let k = 0; k < 3; k++) this.later.push({ t: k * 0.07, fn: () => this.arc(from, p, 0x6affd8, 0.08) });
+        this.later.push({
+          t: 0.12,
+          fn: () => {
+            for (const e of world.entities.values()) if (e.hp > 0 && HELD_BY.get(e.id) === 'impulsion' && Math.hypot(e.x - c.x, e.y - c.y) <= (R + 1) * FP) this.arc(p.clone().setY(p.y + 0.2), head(e), 0x6affd8);
+            this.circle(p, R, 0x6affd8, 0.45);
+            this.weld(p.clone().setY(p.y + 0.2), 0x6affd8, 14);
+            for (let i = 0; i < 46 * this.density; i++) {
+              const a = Math.random() * 6.2832;
+              const d = Math.sqrt(Math.random()) * R;
+              this.chips.spawn(p.clone().add(new Vector3(Math.cos(a) * d, 0, Math.sin(a) * d)), new Vector3(0, 2.2 + Math.random() * 1.6, 0), 1 + Math.random() * 0.5, 0.04 + Math.random() * 0.03, 0x3c4244, 7, 0.3, p.y - 0.05, 0.2);
+            }
+          },
+        });
+        return true;
+      }
       case 'kitdetection':
       case 'kitinvisibilite':
       case 'kitreparateur':
