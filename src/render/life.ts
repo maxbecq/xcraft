@@ -1,5 +1,6 @@
-import { AdditiveBlending, Box3, CatmullRomCurve3, Group, Matrix4, Mesh, Quaternion, ShaderMaterial, TubeGeometry, Vector3, type Material, type MeshStandardMaterial, type Object3D } from 'three';
+import { Box3, Group, Matrix4, Quaternion, Vector3, type Mesh, type Material, type MeshStandardMaterial, type Object3D } from 'three';
 import type { Entity } from '../sim/world';
+import { deflectorField } from './deflector';
 
 /**
  * Human buildings coming alive: their brass armillary spheres turn slowly, the meridians one way and the
@@ -62,34 +63,16 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
     }
     pivot.add(v);
   }
-  // The Déflecteur's veils give way to streams of light winding slowly round it in a spiral (the user 07/12: « Au lieu
-  // des voiles qui tournent, faire un effet de flux de lumière qui tournent lentement en spirale autour »), on the same
-  // turning pivot. Violet and cyan, slow, with nothing of the heal's green or gold motes.
-  const flowTime = { value: 0 };
+  // The Déflecteur's veils give way to a field of energy round it (the user 07/12, after the spirals: « Je pensais
+  // plutôt à ce type d'animation, là c'est trop basique »): render/deflector.ts. Hung on the model, not the turning pivot.
+  let field: ((t: number) => void) | undefined;
   const veiled = top('fx_voile_');
   if (veiled.length) {
-    const pivot = veiled[0].parent!;
+    const holder = veiled[0].parent!.parent!;
     body.updateMatrixWorld(true);
-    const inv = new Matrix4().copy(pivot.matrixWorld).invert();
-    const box = new Box3();
-    for (const v of veiled) box.union(new Box3().setFromObject(v).applyMatrix4(inv));
-    const c = box.getCenter(new Vector3());
-    const size = box.getSize(new Vector3());
-    const r = Math.max(size.x, size.z) * 0.5;
     for (const v of veiled) v.visible = false;
-    for (let i = 0; i < 3; i++) {
-      const pts: Vector3[] = [];
-      for (let k = 0; k <= 48; k++) {
-        const u = k / 48;
-        const a = (i / 3 + u * 1.25) * Math.PI * 2;
-        pts.push(new Vector3(c.x + Math.cos(a) * r, box.min.y + u * size.y, c.z + Math.sin(a) * r));
-      }
-      const geo = new TubeGeometry(new CatmullRomCurve3(pts), 160, r * 0.06, 8, false);
-      const ribbon = new Mesh(geo, spiralFlow(flowTime, i));
-      ribbon.userData.noPick = true;
-      ribbon.renderOrder = 5;
-      pivot.add(ribbon);
-    }
+    const box = new Box3().setFromObject(body).applyMatrix4(new Matrix4().copy(holder.matrixWorld).invert());
+    field = deflectorField(holder, box, seed);
   }
   if (!floats.length && !spins.length && !pivots.size) return null;
   const boxes = floats.map((f) => new Box3().setFromObject(f).expandByScalar(0.1));
@@ -115,40 +98,13 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
   return {
     group: new Group(),
     update(_dt, t) {
-      flowTime.value = t;
+      field?.(t);
       const k = Math.sin(t * 0.9 + phase);
       for (const p of parts) p.o.position.y = p.y + p.amp * k;
       for (const s of spins) s.o.quaternion.copy(s.q0).multiply(turn.setFromAxisAngle(s.axis, t * s.speed + phase));
       for (const p of pivots) p.rotation.y = t * (globe.length ? 0.25 : 0.35) + phase;
     },
   };
-}
-
-/** A stream of light along one of the Déflecteur's spirals: pulses of violet to cyan climbing it slowly, soft at its
- * edges, faded at both ends. */
-function spiralFlow(t: { value: number }, i: number): ShaderMaterial {
-  return new ShaderMaterial({
-    uniforms: { uT: t },
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    vertexShader: `varying vec2 vUv; varying float vEdge;
-void main() {
-  vUv = uv;
-  vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  vEdge = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
-  gl_Position = projectionMatrix * mv;
-}`,
-    fragmentShader: `uniform float uT; varying vec2 vUv; varying float vEdge;
-void main() {
-  float s = vUv.x;
-  float run = fract(s * 3.0 - uT * 0.18 + ${(i * 0.33).toFixed(2)});
-  float pulse = smoothstep(0.0, 0.55, run) * (1.0 - smoothstep(0.7, 1.0, run));
-  float ends = smoothstep(0.0, 0.12, s) * (1.0 - smoothstep(0.85, 1.0, s));
-  vec3 c = mix(vec3(0.6, 0.35, 1.0), vec3(0.4, 0.9, 1.0), 0.5 + 0.5 * sin(s * 9.0 - uT * 0.6));
-  gl_FragColor = vec4(c * pow(vEdge, 1.5) * (0.12 + 0.75 * pulse) * ends, 1.0);
-}`,
-  });
 }
 
 /**
