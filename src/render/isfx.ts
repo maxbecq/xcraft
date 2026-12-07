@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, CanvasTexture, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, BufferGeometry, CanvasTexture, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, RingGeometry, type Scene, Vector3 } from 'three';
 
 /** A ribbon's length round its orbit (radians), and how many segments draw it. */
 const ARC = 2.4;
@@ -355,60 +355,30 @@ export class Holos {
   }
 }
 
-/** A glyph of the Isdaris, white on clear (tinted by its material): a diamond, its axis, two arcs and a point. */
-function glyphTexture(): CanvasTexture {
-  const P = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = P;
-  const g = c.getContext('2d')!;
-  g.strokeStyle = '#fff';
-  g.lineCap = 'round';
-  g.lineWidth = 6;
-  g.beginPath();
-  g.moveTo(128, 34); g.lineTo(196, 128); g.lineTo(128, 222); g.lineTo(60, 128); g.closePath();
-  g.moveTo(128, 70); g.lineTo(128, 186);
-  g.stroke();
-  g.lineWidth = 4;
-  g.beginPath();
-  g.arc(128, 128, 96, Math.PI * 0.15, Math.PI * 0.85);
-  g.moveTo(128 + 96 * Math.cos(Math.PI * 1.15), 128 + 96 * Math.sin(Math.PI * 1.15));
-  g.arc(128, 128, 96, Math.PI * 1.15, Math.PI * 1.85);
-  g.stroke();
-  g.fillStyle = '#fff';
-  g.beginPath();
-  g.arc(128, 128, 9, 0, Math.PI * 2);
-  g.fill();
-  const t = new CanvasTexture(c);
-  t.colorSpace = SRGBColorSpace;
-  return t;
-}
-
 /**
- * Enfouissement, for its owner only (the user 07/12): where its Créature lies buried. Track 'a', a fine Isdaris glyph
- * on the mound in the player's colour, pulsing slowly; track 'b', a fine outline round the mound. An enemy sees the mound alone.
+ * Enfouissement, for its owner only (the user 07/12, « repère piste B »): a fine outline round the mound in the
+ * player's colour, pulsing slowly. An enemy sees the mound alone.
  */
 export class Burrows {
-  private readonly glyph = glyphTexture();
-  private readonly plane = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   private readonly ring = new RingGeometry(0.94, 1, 72).rotateX(-Math.PI / 2);
   private readonly live = new Map<number, { mesh: Mesh; seen: boolean }>();
-  constructor(private readonly scene: Scene, private readonly track: 'a' | 'b') {}
+  constructor(private readonly scene: Scene) {}
 
   put(id: number, at: Vector3, r: number, color: number, t: number): void {
     let o = this.live.get(id);
     if (!o) {
-      const mat = new MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: DoubleSide, ...(this.track === 'a' ? { map: this.glyph } : {}) });
-      o = { mesh: new Mesh(this.track === 'a' ? this.plane : this.ring, mat), seen: true };
+      const mat = new MeshBasicMaterial({ color, transparent: true, depthWrite: false, depthTest: false, toneMapped: false, side: DoubleSide });
+      o = { mesh: new Mesh(this.ring, mat), seen: true };
       o.mesh.renderOrder = 10; // over the mound's dust
       this.scene.add(o.mesh);
       this.live.set(id, o);
     }
     o.seen = true;
     o.mesh.position.copy(at);
-    o.mesh.scale.setScalar(this.track === 'a' ? r * 1.3 : r * 0.8);
+    o.mesh.scale.setScalar(r * 0.8);
     const m = o.mesh.material as MeshBasicMaterial;
     m.color.setHex(color);
-    m.opacity = this.track === 'a' ? 0.7 + 0.25 * Math.sin(t * 1.6) : 0.55 + 0.2 * Math.sin(t * 1.6);
+    m.opacity = 0.55 + 0.2 * Math.sin(t * 1.6);
   }
 
   step(): void {

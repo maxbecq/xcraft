@@ -545,7 +545,7 @@ export class Effects {
     this.drops = new Drops(scene);
     this.flux = new Flux(scene);
     this.holos = new Holos(scene);
-    this.burrowMarks = new Burrows(fx, PARAMS.get('enfoui') === 'b' ? 'b' : 'a');
+    this.burrowMarks = new Burrows(fx);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
@@ -2050,7 +2050,7 @@ export class Effects {
           this.hold(this.tex.smoke, i % 3 ? 0xc8a878 : 0x5a3e24, foot.clone().add(new Vector3(Math.cos(a) * d, 0.12 + (0.6 - d) * 0.3, Math.sin(a) * d)), 0.45, 1, dt, false);
         }
         if (chance(4)) this.spawn(this.tex.smoke, 0x9a7a58, foot.clone().add(rnd(0.3)).setY(foot.y + 0.2), new Vector3(0, 0.3, 0), 1, 0.2, 0.5, 0.7, 0, false);
-        // Its owner alone sees where it lies (the user 07/12; ?enfoui=b for the outline instead of the glyph).
+        // Its owner alone sees where it lies: a fine outline round the mound (the user 07/12, « repère piste B »).
         if (e.owner === this.player) this.burrowMarks.put(e.id, foot.clone().setY(foot.y + 0.45), r + 0.4, TEAM_COLORS[e.owner] ?? 0xffffff, t);
       }
     }
