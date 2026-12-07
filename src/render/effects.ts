@@ -612,6 +612,9 @@ export class Effects {
     const foudre = world.casts.some((c) => c.kind === 'foudre');
     const transfusion = world.casts.some((c) => c.kind === 'transfusion');
     for (const s of world.shots) {
+      // Peau de roc's heal line from the sim (the user 07/12: « Il y a son animation d'attaque classique en parallèle, à
+      // désactiver »): its pouch thrown from the Soigneur's hand says it all (humanCast), no Soin motes besides.
+      if (s.kind === 'heal' && world.casts.some((c) => c.kind === 'peauderoc' && Math.hypot(c.x - s.x2, c.y - s.y2) <= 2 * FP)) continue;
       if (!seen(s.x1, s.y1) && !seen(s.x2, s.y2)) continue;
       if (chain.has(s)) {
         // The first hop leaves the head of Hadès's staff (the cast is where he stands).
