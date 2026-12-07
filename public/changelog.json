@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.9.245",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Parties à huit joueurs : 4 contre 4, en solo contre l’IA ou en groupe (sept invités).",
+          "Nouvelle carte de test « Quatre contre quatre », et deux couleurs d’équipe de plus.",
+          "Éditeur de cartes : 1 à 8 joueurs, 600 formes par carte, emplacement des premières unités conservé à l’export.",
+          "Les cartes portent leur vignette ; celles du jeu sont prêtes dès l’ouverture du menu."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "iPhone : une partie ne se charge plus deux fois.",
+          "Esprits des minerais : leurs voiles ne sont plus cachés par la tache du champ.",
+          "L’aura d’un dieu passe derrière son corps et ne verdit plus son torse.",
+          "Le mode debug enregistre aussi les mesures."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.244",
     "date": "2026-12-06",
     "sections": [
