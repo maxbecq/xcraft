@@ -1177,6 +1177,27 @@ export class Effects {
         this.weld(up, 0x9affb0, 10, 1.4);
         return true;
       }
+      case 'gravite': {
+        // Gravité alourdie: the weight comes down round the socle: arcs crawl over it, the dust is slammed flat and
+        // driven out along the ground, the gravel hops (the field while it lasts: Effects.gravityField).
+        const up = p.clone().setY(p.y + 1.2);
+        for (let k = 0; k < 5; k++) this.later.push({ t: k * 0.06, fn: () => this.arc(up.clone().add(rnd(0.5)), p.clone().add(rnd(1.6)).setY(p.y), 0xb89aff) });
+        for (let k = 0; k < 3; k++)
+          this.later.push({
+            t: 0.1 + k * 0.22,
+            fn: () => {
+              const n = Math.round(30 * this.density);
+              for (let i = 0; i < n; i++) {
+                const a = (i / n) * 6.2832 + Math.random() * 0.3;
+                const out = new Vector3(Math.cos(a), 0, Math.sin(a));
+                this.spawn(this.tex.smoke, i % 2 ? 0xc8a878 : 0xa88a60, p.clone().addScaledVector(out, 0.6 + k), out.multiplyScalar(5.5 + Math.random() * 2).setY(0.05), 0.9 + Math.random() * 0.3, 0.5, 1.4, 0.55, 0, false);
+              }
+              this.grains(p, 0x6a6058, 22, 5 + k * 2, 1.2, 0.07, 0.5, 0.9);
+              this.circle(p, 2 + k * 2.5, 0xa07aff, 0.3, 0.5);
+            },
+          });
+        return true;
+      }
       case 'kitdetection':
       case 'kitinvisibilite':
       case 'kitreparateur':
