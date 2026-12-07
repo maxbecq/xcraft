@@ -1157,6 +1157,16 @@ export class Effects {
         });
         return true;
       }
+      case 'vacarme': {
+        // Balise de vacarme: the Accumulateur fires the beacon; it drives into the ground in dust and gravel, and
+        // its first cry shakes the dust off the ground round it (its rings of sound while it stands: Effects.zSpells).
+        this.pod(head(near((e) => e.kit === 'accumulateur')), p, () => {
+          dust(p, 14, 1.3);
+          this.weld(p.clone().setY(p.y + 0.2), 0xd8ff8a, 8, 1.2);
+          this.later.push({ t: 0.25, fn: () => this.vapour(p, 0xc8b890, 26, BALANCE.abilities.vacarme.radius ?? 4, 0.9, 0.6, 0.04, 0.35) });
+        });
+        return true;
+      }
       case 'kitdetection':
       case 'kitinvisibilite':
       case 'kitreparateur':
