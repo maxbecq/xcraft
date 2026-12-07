@@ -1,4 +1,4 @@
-import { AdditiveBlending, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, CanvasTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
 
 type Net = { mesh: Mesh<SphereGeometry, MeshStandardMaterial>; from: Vector3; at: Vector3; R: number; H: number; age: number; T: number; seen: boolean; gone: number };
 
@@ -223,5 +223,75 @@ export class Charts {
       c.ring.rotation.y += dt * 0.12;
       c.sky.rotation.y -= dt * 0.2;
     }
+  }
+}
+
+const MAX_DROPS = 900;
+const DQ = new Quaternion();
+const DM = new Matrix4();
+const DS = new Vector3();
+const DUP = new Vector3(0, 1, 0);
+type Drop = { at: Vector3; vel: Vector3; age: number; life: number; size: number; floor: number; landed: boolean };
+
+/**
+ * Drops of a thick liquid (the Acide dissolvant, the user 07/12: « ressemble à un jet de pipi »): glossy blobs, yellow
+ * green, drawn out along their flight, falling; on the ground they spread flat into a puddle and dry away. Lit by the
+ * scene, no glow. One instanced mesh for all.
+ */
+export class Drops {
+  private readonly live: Drop[] = [];
+  private readonly mesh: InstancedMesh;
+  constructor(scene: Scene) {
+    const geo = new IcosahedronGeometry(1, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) DS.fromBufferAttribute(pos, i).multiplyScalar(0.85 + Math.random() * 0.3), pos.setXYZ(i, DS.x, DS.y, DS.z);
+    geo.computeVertexNormals();
+    this.mesh = new InstancedMesh(geo, new MeshStandardMaterial({ color: 0xa6d02a, emissive: 0x1c2a04, roughness: 0.08, metalness: 0.15 }), MAX_DROPS);
+    this.mesh.count = 0;
+    this.mesh.frustumCulled = false;
+    this.mesh.userData.noPick = true;
+    scene.add(this.mesh);
+  }
+
+  /** Its blob shape and glossy acid, for a bigger glob thrown on its own. */
+  get geometry(): IcosahedronGeometry {
+    return this.mesh.geometry as IcosahedronGeometry;
+  }
+  get material(): MeshStandardMaterial {
+    return this.mesh.material as MeshStandardMaterial;
+  }
+
+  spawn(at: Vector3, vel: Vector3, size: number, floor: number, life = 2.5): void {
+    if (this.live.length < MAX_DROPS) this.live.push({ at: at.clone(), vel: vel.clone(), age: 0, life, size, floor, landed: false });
+  }
+
+  step(dt: number): void {
+    let n = 0;
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const d = this.live[i];
+      d.age += dt;
+      if (d.age >= d.life) {
+        this.live.splice(i, 1);
+        continue;
+      }
+      if (!d.landed) {
+        d.vel.y -= 14 * dt;
+        d.at.addScaledVector(d.vel, dt);
+        if (d.at.y <= d.floor) (d.at.y = d.floor), (d.landed = true), (d.age = Math.max(d.age, d.life - 1.6));
+      }
+      const fade = Math.min(1, (d.life - d.age) / 1.2);
+      if (d.landed) {
+        DQ.identity();
+        DS.set(d.size * 2.2, d.size * 0.25, d.size * 2.2).multiplyScalar(fade);
+      } else {
+        const sp = d.vel.length();
+        DQ.setFromUnitVectors(DUP, DS.copy(d.vel).divideScalar(sp || 1));
+        DS.set(d.size, d.size * (1 + sp * 0.12), d.size);
+      }
+      DM.compose(d.at, DQ, DS);
+      this.mesh.setMatrixAt(n++, DM);
+    }
+    this.mesh.count = n;
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

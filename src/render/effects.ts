@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, QuadraticBezierCurve3, Raycaster, type Scene, TubeGeometry, Vector3 } from 'three';
+import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { Prisms } from './prism';
@@ -14,7 +14,7 @@ import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
-import { Charts, Nets } from './humanfx';
+import { Charts, Drops, Nets } from './humanfx';
 import { BALISE, Fronts, Lcd, Nanites, Pulses, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -47,6 +47,8 @@ const POOL_ALPHA = 0.45;
  * badges, is the one kept for the spells with no look of their own yet). */
 const PARAMS = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 export const FX_STYLE = PARAMS.get('fx') || 'c';
+/** Preview only, the Acide dissolvant's two tracks (the user 07/12): a = pressure spray, b = a salvo of globs. */
+const ACIDE = PARAMS.get('acide') ?? 'a';
 /** Who holds a unit where it stands, by its id, as the effects saw it cast (render only): a Napalm burns, an Impulsion
  * magnétique crackles. The sim keeps one `held` count for every hold, so the render remembers which spell set it. */
 export const HELD_BY = new Map<number, 'napalm' | 'impulsion' | 'chocmental' | 'foudre'>();
@@ -329,6 +331,7 @@ export class Effects {
   private readonly shafts: Shafts;
   private readonly chips: Chips;
   private readonly nets: Nets;
+  private readonly drops: Drops;
   private readonly charts: Charts;
   private readonly pulses: Pulses;
   private readonly stasis: Stasis;
@@ -363,7 +366,6 @@ export class Effects {
   /** Acid eating a building (Acide dissolvant): green stains and runs laid on its surface, growing, then fading. */
   private corrosion: { mesh: Mesh; age: number; grow: number; size: number; run: boolean; at: Vector3 }[] = [];
   /** The Acide dissolvant's stream: a tube of liquid along its arc, reaching out, then running out from its source. */
-  private acidJets: { mesh: Mesh<TubeGeometry, MeshStandardMaterial>; age: number; reach: number; hold: number }[] = [];
   private readonly stainGeo = new PlaneGeometry(1, 1);
   private readonly runGeo = new PlaneGeometry(1, 1).translate(0, -0.5, 0);
   private readonly ray = new Raycaster();
@@ -517,6 +519,7 @@ export class Effects {
     this.chips = new Chips(scene);
     this.nets = new Nets(scene);
     this.charts = new Charts(scene);
+    this.drops = new Drops(scene);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
@@ -927,7 +930,7 @@ export class Effects {
       this.ray.set(eye, aim.sub(eye).normalize());
       for (const h of this.ray.intersectObjects(this.scene.children, true)) {
         // (not the stream itself, nor flying matter, nor marks and rings)
-        if (!(h.object instanceof Mesh) || h.object instanceof InstancedMesh || h.object.geometry instanceof TubeGeometry || !(h.object.material instanceof MeshStandardMaterial) || !h.face) continue;
+        if (!(h.object instanceof Mesh) || h.object instanceof InstancedMesh || !(h.object.material instanceof MeshStandardMaterial) || !h.face) continue;
         if (Math.hypot(h.point.x - centre.x, h.point.z - centre.z) > R + 0.3 || h.point.y < centre.y + 0.05) break;
         hits.push({ at: h.point.clone(), n: h.face.normal.clone().transformDirection(h.object.matrixWorld) });
         break;
@@ -1186,28 +1189,55 @@ export class Effects {
         const from = cuve ? this.at(cuve.x, cuve.y, 1.15) : p.clone().setY(p.y + 1);
         const b = struck((e) => e.def.kind === 'building');
         const to = b ? this.at(b.x, b.y, 0.45 * (this.top(b.id) ?? 1.5)) : p.clone().setY(p.y + 0.5);
-        // the rope of liquid: on its arc, as high as the drops' (4·arc·k(1−k) over the straight line)
-        const rise = 0.35 + from.distanceTo(to) * 0.12;
-        const mid = from.clone().lerp(to, 0.5).setY((from.y + to.y) / 2 + 2 * rise);
-        const tube = new TubeGeometry(new QuadraticBezierCurve3(from, mid, to), 48, 0.035, 6, false);
-        const jet = new Mesh(tube, new MeshStandardMaterial({ color: 0x8fd63a, emissive: 0x2a4a08, roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.85 }));
-        jet.geometry.setDrawRange(0, 0);
-        this.scene.add(jet);
-        const T = 0.3;
-        this.acidJets.push({ mesh: jet, age: 0, reach: T, hold: 1.1 });
-        // drops shed off it and off its end, the splash where it lands
-        const curve = new QuadraticBezierCurve3(from, mid, to);
-        for (let i = 0; i < 40; i++) {
-          this.later.push({
-            t: T * 0.5 + i * 0.03,
-            fn: () => {
-              const at = curve.getPoint(0.55 + Math.random() * 0.45);
-              this.chips.spawn(at, curve.getTangent(0.9).multiplyScalar(2 + Math.random() * 2).add(rnd(0.6)), 0.5, 0.035 + Math.random() * 0.04, i % 3 ? 0x9be03a : 0xc8f060, 14, 0.7, heightAt(this.map, at.x, at.z));
-            },
-          });
-          if (i % 3 === 0) this.later.push({ t: T + i * 0.03, fn: () => (this.grains(to, 0x9be03a, 5, 1.6, 1.8, 0.05, 0.5, 0.8), this.vapour(to, 0xdce8c0, 4, 1.1, 2, 0.9, 0.9, 0.45)) });
+        // Not a thin even stream (the user 07/12: « ressemble à un jet de pipi »): thick glossy drops of a yellow-green
+        // liquid (Drops), two tracks to choose from. Where it lands it splashes and steams, a sickly green.
+        const floorAt = (v: Vector3) => heightAt(this.map, v.x, v.z) + 0.02;
+        const splash = (at: Vector3, n: number) => {
+          for (let i = 0; i < n * this.density; i++) {
+            const a = Math.random() * 6.2832;
+            const v = new Vector3(Math.cos(a) * (0.8 + Math.random() * 1.6), 1 + Math.random() * 2, Math.sin(a) * (0.8 + Math.random() * 1.6));
+            this.drops.spawn(at, v, 0.03 + Math.random() * 0.04, floorAt(at));
+          }
+          this.vapour(at.clone().setY(at.y - 0.3), i2(0xb8d070, 0x9ab84a), 5, 1.2, 2.2, 0.9, 0.7, 0.4);
+        };
+        const i2 = (x: number, y: number) => (Math.random() < 0.5 ? x : y);
+        let T: number;
+        if (ACIDE === 'b') {
+          // b: a salvo of globs of viscous acid, lobbed one after the other, bursting and splashing on the building
+          T = 0.3 + from.distanceTo(to) * 0.06;
+          for (let k = 0; k < 6; k++)
+            this.later.push({
+              t: k * 0.16,
+              fn: () => {
+                const g = new Group();
+                const m = new Mesh(this.drops.geometry, this.drops.material);
+                m.scale.set(0.16, 0.13, 0.15).multiplyScalar(0.8 + Math.random() * 0.5);
+                g.add(m);
+                const aim = to.clone().add(rnd(0.35));
+                this.throwSolid(g, from, aim, new Vector3(2, 3, 1), [], () => splash(aim, 16), (at, dt) => {
+                  if (Math.random() < dt * 25) this.drops.spawn(at, new Vector3((Math.random() - 0.5) * 0.4, -0.5, (Math.random() - 0.5) * 0.4), 0.025, floorAt(at));
+                });
+              },
+            });
+        } else {
+          // a: fired under pressure from a nozzle, three hard bursts, each a fan of drops opening as it flies and a
+          // green mist torn off it, steaming where it lands
+          T = 0.32;
+          const vel = to.clone().sub(from).divideScalar(T);
+          vel.y += 0.5 * 14 * T;
+          for (let burst = 0; burst < 3; burst++)
+            for (let i = 0; i < 26; i++)
+              this.later.push({
+                t: burst * 0.38 + i * 0.008,
+                fn: () => {
+                  const spread = 0.04 + (i / 26) * 0.16;
+                  const v = vel.clone().multiplyScalar(0.9 + Math.random() * 0.2).add(rnd(vel.length() * spread));
+                  this.drops.spawn(from, v, 0.035 + Math.random() * 0.045, floorAt(to), T + 0.03); // gone on the wall: the splash takes over
+                  if (i % 4 === 0) this.spawn(this.tex.smoke, 0xb0c878, from.clone().lerp(to, 0.2 + Math.random() * 0.5), v.clone().multiplyScalar(0.15), 1.2, 0.2, 0.8, 0.35, 0, false);
+                },
+              });
+          for (let burst = 0; burst < 3; burst++) this.later.push({ t: T + burst * 0.38, fn: () => splash(to, 10) });
         }
-        this.later.push({ t: T + 1.1, fn: () => this.grains(to, 0x9be03a, 14, 1.2, 1, 0.06, 0.4, 1) });
         if (b) this.later.push({ t: T, fn: () => this.corrode(b, from) });
         else this.later.push({ t: T, fn: () => this.decal(p.clone().setY(p.y - 0.07), 1.8, 0x2c4a0c, 20) });
         return true;
@@ -3839,23 +3869,7 @@ export class Effects {
       UNDERGROUND.set(r.id, 3.2 * (1 - up) * (1 - up));
       return true;
     });
-    this.acidJets = this.acidJets.filter((j) => {
-      j.age += dt;
-      const n = j.mesh.geometry.index!.count;
-      const head = Math.min(1, j.age / j.reach);
-      const tail = Math.max(0, Math.min(1, (j.age - j.reach - j.hold) / j.reach));
-      if (tail >= 1) {
-        this.scene.remove(j.mesh);
-        j.mesh.geometry.dispose();
-        j.mesh.material.dispose();
-        return false;
-      }
-      // whole segments of 6 sides × 2 triangles × 3 indices
-      const seg = 36;
-      const start = Math.floor((tail * n) / seg) * seg;
-      j.mesh.geometry.setDrawRange(start, Math.floor((head * n) / seg) * seg - start);
-      return true;
-    });
+    this.drops.step(dt);
     this.corrosion = this.corrosion.filter((c) => {
       if (c.age < 0) return (c.age += dt), c.mesh.scale.setScalar(0.001), true;
       c.age += dt;
