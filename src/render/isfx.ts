@@ -236,8 +236,6 @@ export class Holos {
   // solid, never dotted (the user: no dot rings)
   private readonly dashes = dashRing(96, 1, 0.05);
   private readonly fine = dashRing(96, 1, 0.03);
-  // a zone's edge, a hair wide whatever its size (the Observatoire's 15: « trop gros », the user 07/12)
-  private readonly edge = dashRing(160, 1, 0.008);
   private readonly bracket: BufferGeometry;
   private readonly live = new Map<string, Holo>();
   private n = 0;
@@ -272,7 +270,7 @@ export class Holos {
     const obj = new Group();
     const hexMat = () => new MeshBasicMaterial({ color, map: this.hex, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide });
     if (kind === 'hexdisc' || kind === 'scan') obj.add(new Mesh(this.plane, hexMat()));
-    if (kind === 'hexdisc') obj.add(new Mesh(this.edge, mat()));
+    // (no edge ring of its own: the grid's fine rim is enough, the user 07/12: « deux cercles de bord … enlever le plus visible »)
     if (kind === 'mark') obj.add(new Mesh(this.diamond, mat()), new Mesh(this.diamondHalo, mat()));
     if (kind === 'phase') obj.add(new Mesh(this.plane, new MeshBasicMaterial({ color, map: this.hexBare, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })), new LineSegments(this.hexagon, lines()));
     if (kind === 'dome') obj.add(new LineSegments(this.dome, lines()), new Mesh(this.fine, mat()));
@@ -304,10 +302,8 @@ export class Holos {
         const grow = Math.min(1, age / 0.6);
         kids[0].scale.setScalar(r * grow);
         kids[0].rotation.y = age * 0.05;
-        kids[1].scale.setScalar(r * grow);
-        kids[1].rotation.y = -age * 0.15;
         obj.position.y += 0.08;
-        op(0, 0.55 * on), op(1, 0.35 * on);
+        op(0, 0.55 * on);
         break;
       }
       case 'mark': {

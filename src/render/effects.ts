@@ -1633,8 +1633,8 @@ export class Effects {
         return true;
       }
       case 'observatoire': {
-        // Observatoire: circles of pale light running out over the zone it opens (its sparkles while it lasts).
-        sweep(Math.min(BALANCE.abilities.observatoire.radius ?? 6, 15), 0x9af0ff, 3, 0.4);
+        // Observatoire: nothing but its hexagonal grid spreading over the zone (the user 07/12: « Pas besoin d'avoir
+        // plusieurs animations de cercle. Le motif hexagonal qui s'étend est suffisant »; Effects.isSpells).
         return true;
       }
       case 'bouclierplasma': {
@@ -1891,6 +1891,7 @@ export class Effects {
       }
       // (no column for the Isdaris' Observatoire either: « Enlever la colonne de lumière du milieu », the user 07/12)
       if (!z && world.players[sc.owner]?.faction !== 'isdaris' && chance(25)) this.spawn(this.tex.glow, 0xfff0c0, p.clone().add(rnd(0.3)).setY(p.y + Math.random() * 6), new Vector3(0, -2, 0), 0.8, 1.2, 0.8, 0.45, 0, true);
+      if (world.players[sc.owner]?.faction === 'isdaris') continue;
       if (chance(2 * R)) {
         const a = Math.random() * 6.28;
         const d = Math.sqrt(Math.random()) * R;
