@@ -1799,13 +1799,10 @@ export class EntityRenderer {
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
       if (v.aimAt !== undefined) v.target = v.aimAt;
-      // The Ankylosaure strikes with its tail club: a quarter turn to bring the club round on its foe before each
-      // blow, and back to face it after. The game's own turn, kept as it was (the user 07/12: its gesture kept, only its
-      // tail's pace changed).
-      if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0) {
-        const p = 1 - e.cooldown / ticks((e.def as UnitDef).attack?.cooldown ?? 1); // 0 at the blow, up to 1 before the next
-        if (p > 0.5 || p < 0.15) v.target = v.aimAt + CLUB_TURN;
-      }
+      // The Ankylosaure strikes with its tail club: the game's own turn, three-eighths round (CLUB_TURN), brings the club
+      // round onto its foe; it faces it again after. Its pace is its own (ankyTurn).
+      const club = e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0 ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
+      if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
       else if (v.aimAt === undefined && (e.x !== e.px || e.y !== e.py)) v.target = Math.atan2(e.x - e.px, e.y - e.py);
@@ -1820,7 +1817,9 @@ export class EntityRenderer {
       else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
-      if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
+      // The Ankylosaure's swing and its hold through the club's way back are its turn itself, frame by frame; once there.
+      if (club !== undefined && (off < 0.35 || ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1).left < ANKY_SWING_MS)) v.heading = v.target;
+      else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
@@ -4623,31 +4622,43 @@ function orbCharge(v: View, e: Entity, dt: number): void {
   for (const s of f.skins) s.visible = lift > 0.01;
 }
 
-/** The Ankylosaure's club, its own clip (the user 07/12: « le coup de massue doit arriver plus vite pour donner une
- * impression de violence », « la vitesse de la queue doit s'accélérer jusqu'à l'impact », « l'animation initiale était
- * bien, c'est juste sa dynamique qui était à revoir », then « le retour doit être immédiat après le coup et sans
- * acoup », then « La boule devrait revenir immédiatement après avoir frappé. Sans amorti »): the clip's gesture kept, only
- * its pace changed. Its tail is drawn back slowly (clip 0 to 0.2) and swung across faster and faster into the hit (0.2 to
- * 0.4, the impact). On the hit it goes back at once: the clip's way back passes through the very pose of the impact at
- * 0.69 (measured: within 0.02 rad on every bone), so it goes on from there to rest (0.775, as at 0) at an even pace, with
- * no pause, no easing and no jump. Timed to the frame (`tickAlpha`). Returns where in
- * its clip (0..1) it is. */
+/** The Ankylosaure's club (the user 07/12, after « la vitesse de la queue doit s'accélérer jusqu'à l'impact », « La boule
+ * devrait revenir immédiatement après avoir frappé. Sans amorti », then, of a body turned some other way: « la position de
+ * départ n'est absolument pas celle de l'animation d'origine », and « l'animation d'impact a lieu au moment où la boule
+ * touche l'unité visée. Dès que ce contact a lieu, la boule revient, puis l'ankylosaure revient en position initiale »).
+ * The game's own gesture: facing its foe, the tail drawn back (its clip 0 to 0.2), then the body's turn of three-eighths
+ * round (CLUB_TURN) sweeps the drawn-back club onto the foe; measured, the club is nearest the foe with the turn done and
+ * the clip at 0.2. So the turn is the blow: faster and faster, it ends on the frame of the hit, the club on the foe. At
+ * once the tail goes back to rest (0.2 to 0) at an even pace, the body still turned; then only the body turns back to
+ * face its foe, at its usual pace (`TURN_SPEED`), to its pose before the blow. Timed to the frame (`tickAlpha`). */
 const ANKY_COCK_MS = 600;
-const ANKY_SWING_MS = 220;
+const ANKY_SWING_MS = 260;
 const ANKY_BACK_MS = 320;
+/** The body's turn back to its foe, at `TURN_SPEED`, after the club's way back. */
+const ANKY_UNTURN_MS = 270;
 function ankyTimes(e: Entity, cooldown: number): { left: number; since: number; cock: number } {
+  const cycle = (ticks(cooldown) / TICK_RATE) * 1000;
   return {
     left: Math.max(0, ((e.cooldown - tickAlpha) / TICK_RATE) * 1000),
     since: ((ticks(cooldown) - e.cooldown + tickAlpha) / TICK_RATE) * 1000,
-    cock: Math.max(1, Math.min(ANKY_COCK_MS, cooldown * 1000 - ANKY_SWING_MS - ANKY_BACK_MS)),
+    cock: Math.max(1, Math.min(ANKY_COCK_MS, cycle - ANKY_SWING_MS - ANKY_BACK_MS - ANKY_UNTURN_MS)),
   };
 }
+/** Where in its clip (0..1) the tail is. */
 function ankyClip(e: Entity, cooldown: number): number {
   const { left, since, cock } = ankyTimes(e, cooldown);
-  if (since >= 0 && since < ANKY_BACK_MS) return 0.69 + (0.085 * since) / ANKY_BACK_MS; // going back, evenly
-  if (left < ANKY_SWING_MS) return 0.2 + 0.2 * (1 - left / ANKY_SWING_MS) ** 2.2; // faster and faster into the hit
+  if (since >= 0 && since < ANKY_BACK_MS) return 0.2 * (1 - since / ANKY_BACK_MS); // going back, evenly
+  if (left < ANKY_SWING_MS) return 0.2; // drawn back, swept round by the body's turn
   if (left < ANKY_SWING_MS + cock) return 0.2 * MathUtils.smoothstep(ANKY_SWING_MS + cock - left, 0, cock); // drawn back slowly
   return 0;
+}
+/** How far (0..1) of CLUB_TURN the body is turned: faster and faster into the hit, held while the club goes back.
+ * Undefined otherwise: it then faces its foe, turning back at its usual pace. */
+function ankyTurn(e: Entity, cooldown: number): number | undefined {
+  const { left, since } = ankyTimes(e, cooldown);
+  if (since >= 0 && since < ANKY_BACK_MS) return 1;
+  if (left < ANKY_SWING_MS) return (1 - left / ANKY_SWING_MS) ** 2;
+  return undefined;
 }
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
 let tickAlpha = 0;
