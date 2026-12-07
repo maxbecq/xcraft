@@ -4323,6 +4323,13 @@ const STRIKES: Record<string, Strike> = {
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
+  // Proposals (07/12, « attaques manquantes »): Odin and Athéna lunge at the foe, the chest drawn back then thrown
+  // into the thrust (their spears are not on their arms: an arm moved would leave them standing); Osiris brings his
+  // flail down from over his head; the Esprit strikes with each arm in turn.
+  odin: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
+  athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
+  osiris: { arms: [1], up: -2.6, down: 0.35, lean: 0.35, twist: 0.6 },
+  esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
