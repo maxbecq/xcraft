@@ -1747,7 +1747,12 @@ export class EntityRenderer {
       v.hp = hp;
       if (v.flash && (v.flash.left -= dt) <= 0) unflash(v);
       // Kit d'invisibilité (the user's pick, 2026-11-23): see-through for its side and for an enemy detecting it.
-      setCloak(v, seeThrough(e), e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
+      // Fitted with the kit, its LCD skeleton shows part by part first, and only then does it fade (lcdSkeleton).
+      const invis = !!(e.support & KIT.invisibilite);
+      if (invis && v.kitInvis === false) lcdSkeleton(v);
+      v.kitInvis = invis;
+      if (v.skel) stepSkeleton(v, dt);
+      setCloak(v, seeThrough(e) && !(v.skel && v.skel.age < 1.5), e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
@@ -3713,6 +3718,51 @@ export class EntityRenderer {
  * was begun, 200 ms on a slow machine. Those are shared in turn, never freed with a view (as many as there are types).
  * A geometry that is one view's own (a stand-in model made for one building) gets edges of its own, freed with it. */
 const EDGES = new WeakMap<BufferGeometry, EdgesGeometry>();
+/**
+ * Kit d'invisibilité (the user 07/12: « des parties de squelette LCD de l'unité qui se révèlent de manière évolutive »,
+ * no balls of light): the unit's own edges in the Z's LCD green, seen through its body, revealed part after part from
+ * the ground up in steps as an LCD draws, flickering, then gone as it fades out.
+ */
+function lcdSkeleton(v: View): void {
+  const meshes: Mesh[] = [];
+  v.model.traverse((o) => {
+    const m = o as Mesh;
+    // its drawn parts only: no hidden hit box, no glow or glass
+    if (m.isMesh && !(o as SkinnedMesh).isSkinnedMesh && o.visible && !o.userData.noPick && [m.material].flat().every((x) => x.visible && !x.transparent)) meshes.push(m);
+  });
+  if (!meshes.length) return;
+  v.model.updateMatrixWorld(true);
+  const y = new Map(meshes.map((m) => [m, new Box3().setFromObject(m).getCenter(new Vector3()).y]));
+  meshes.sort((a, b) => y.get(a)! - y.get(b)!);
+  const mat = owned(new LineBasicMaterial({ color: 0x8cff5a, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false }));
+  const parts = meshes.map((mesh, i) => {
+    const line = new LineSegments(new EdgesGeometry(mesh.geometry, 30), mat);
+    line.userData.noPick = true;
+    line.renderOrder = 5;
+    mesh.add(line);
+    return { line, n: line.geometry.attributes.position.count, at: (i / meshes.length) * 1.0 };
+  });
+  v.skel = { age: 0, parts, mat };
+}
+
+function stepSkeleton(v: View, dt: number): void {
+  const s = v.skel!;
+  s.age += dt;
+  const step = Math.floor(s.age * 15) / 15; // an LCD's refresh
+  for (const p of s.parts) {
+    const k = Math.max(0, Math.min(1, (step - p.at) / 0.35));
+    p.line.geometry.setDrawRange(0, Math.floor((k * p.n) / 2) * 2);
+  }
+  s.mat.opacity = (s.age < 1.5 ? 0.95 : Math.max(0, 1 - (s.age - 1.5) / 0.6)) * (Math.random() < 0.1 ? 0.5 : 1);
+  if (s.age < 2.1) return;
+  for (const p of s.parts) {
+    p.line.removeFromParent();
+    p.line.geometry.dispose();
+  }
+  s.mat.dispose();
+  v.skel = undefined;
+}
+
 function edgesOf(g: BufferGeometry): EdgesGeometry {
   if (!SHARED.has(g)) return new EdgesGeometry(g, 35);
   let edges = EDGES.get(g);

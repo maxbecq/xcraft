@@ -1875,8 +1875,7 @@ export class Effects {
         const k = world.entities.get(e.seizedBy);
         if (k && chance(20)) this.streaks.spawn(0x8cff5a, this.at(k.x, k.y, 2), foot.clone().setY(foot.y + tall), 0, 0.15, 0, 0.05, 0.8);
       }
-      // Kit d'invisibilité: green sparkles flickering over the see-through socle's outline.
-      if (e.support & KIT.invisibilite && chance(40)) this.spawn(this.tex.glow, 0xb8ffc8, onBody(Math.random() * 6.28, Math.random()), new Vector3(), 0.3, 0.22, 0.04, 1, 0, true);
+      // (Kit d'invisibilité: no sparkles, the user 07/12; its LCD skeleton as it takes hold: render/units.ts lcdSkeleton.)
       // Kit auto-réparateur: welding sparks now and then.
       if (e.support & KIT.reparateur && chance(8)) for (let i = 0; i < 8; i++) this.spawn(this.tex.glow, i % 2 ? 0xffffff : 0x9affd0, onBody(seed + t, 0.6), rnd(1.5).setY(1), 0.3, 0.09, 0.02, 1, 9, true);
     }

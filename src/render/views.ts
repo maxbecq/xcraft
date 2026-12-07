@@ -74,6 +74,10 @@ export interface View {
   stillSince?: number;
   /** The Allosaure's Festin under way: seconds since it began (render/units.ts feast). */
   feast?: number;
+  /** Kit d'invisibilité on it last frame (render/units.ts lcdSkeleton). */
+  kitInvis?: boolean;
+  /** Its LCD skeleton showing as the kit takes hold: lines per part, revealed one after the other. */
+  skel?: { age: number; parts: { line: import('three').LineSegments; n: number; at: number }[]; mat: import('three').LineBasicMaterial };
   /** Its toe bones, to plant a crouching rigged model's feet (render/units.ts plantFeet). */
   toes?: Object3D[];
   /** A two-handed gunner's left arm, for its IK onto the gun's front grip (render/units.ts leftGrip). */

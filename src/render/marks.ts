@@ -1,6 +1,6 @@
 import { AdditiveBlending, ClampToEdgeWrapping, CylinderGeometry, DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type Scene, ShaderMaterial, Color, SphereGeometry } from 'three';
 import BALANCE from '../balance.json';
-import { ABILITIES, FLY_HEIGHT } from '../data';
+import { ABILITIES, FLY_HEIGHT, KIT } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
@@ -17,6 +17,8 @@ export interface Mark {
 const M = (key: string, color: number, good: boolean): Mark => ({ key, color, good });
 const BOOST = M('stimulant', 0xff5a3a, true);
 const INVULN = M('invuln', 0xfff6c0, true);
+// The Kit Détection (the user 07/12: « une icône de radar au dessus de l'unité »): its radar, in the Z's LCD green.
+const DETECTS = M('kitdetection', 0x8cff5a, true);
 
 /**
  * What lasts on this entity now and has no look of its own yet, the strongest first (at most a few are drawn): a badge
@@ -31,6 +33,7 @@ export function marksOf(e: Entity): Mark[] {
   const out: Mark[] = [];
   if (e.invuln > 0 && e.def.kind === 'unit') out.push(INVULN);
   if (e.boost > 0) out.push(BOOST);
+  if (e.support & KIT.detection) out.push(DETECTS);
   return out;
 }
 
