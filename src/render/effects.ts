@@ -926,6 +926,18 @@ export class Effects {
           });
         return true;
       }
+      case 'observation': {
+        // Observation céleste: a signal rocket leaves the Forge and climbs out of sight on its trail of smoke (the
+        // light on the zone while it lasts: Effects.lasting).
+        const forge = this.casterOf(world, 'forge', c.x, c.y, 400);
+        if (!forge) return true;
+        const from = this.at(forge.x, forge.y, 1.6);
+        const v = 11;
+        this.chips.spawn(from, new Vector3(0, v, 0), 1.4, 0.2, 0x8a3a2a, 0, 0.85, from.y - 1, 0);
+        for (let k = 0; k < 24; k++) this.later.push({ t: k * 0.05, fn: () => this.spawn(this.tex.smoke, 0xd8d0c0, from.clone().setY(from.y + v * k * 0.05).add(rnd(0.05)), new Vector3((Math.random() - 0.5) * 0.3, 0.2, (Math.random() - 0.5) * 0.3), 1.6 + Math.random() * 0.6, 0.25, 0.9, 0.6, 0, false) });
+        this.vapour(from.clone().setY(from.y - 0.3), 0xc8c0b0, 10, 1.2, 1, 0.7, 0.3, 0.5);
+        return true;
+      }
       case 'regenerant': {
         // Régénérant: a vial of green syrup thrown at the ally; it breaks on him, the syrup runs down him in drops and a
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
