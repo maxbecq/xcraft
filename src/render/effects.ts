@@ -5,12 +5,12 @@ import { Streaks } from './streaks';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, abilitiesOf, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
+import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
-import { type Entity, type Shot, type World, flies, soars } from '../sim/world';
+import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
@@ -154,6 +154,8 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 const Z_GREEN = 0x8cff5a;
 /** How long a Réparateur's beam is held after a mend (s): past the second to the next, so it never breaks while it mends. */
 const REPAIR_HOLD = 1.15;
+/** A Portail's opening: how high its middle stands (world units). */
+const GATE_Y = 1.3;
 const UP = new Vector3(0, 1, 0);
 const SHOT_COLORS: Record<string, number> = { humains: 0xffa040, isdaris: 0x5ae0ff, z: 0x8cff5a, dieux: 0xffe28a };
 /** The Lance-flammes' cooldown (seconds, a shot keeps its jet going that long), and the flame sprites it throws a second. */
@@ -760,8 +762,78 @@ export class Effects {
     }
     // Rappel: a column of light at the zone and at the Obélisque, a soft one while channelling, a flash on arrival.
     for (const t of world.teleports) {
+      if (t.phase === 'end' && this.portalPass(world, t, seen)) continue;
       for (const [x, y] of [[t.x1, t.y1], [t.x2, t.y2]]) if (seen(x, y)) this.column(this.at(x, y, 0.05), t.phase === 'end');
     }
+    this.portalLinks(world, seen);
+  }
+
+  /** Each Portail's link last seen, to show the moment two are bound; filled silently the first time (a game loaded). */
+  private links?: Map<number, number>;
+
+  /** « Lier à un autre portail » (balancer 05/12: no effect but its message): the moment two Portails are bound, a
+   * thread of light leaps from one to the other in a high arc and back, each gate's slit flaring as it leaves and lands. */
+  private portalLinks(world: World, seen: (x: number, y: number) => boolean): void {
+    const first = !this.links;
+    const links = (this.links ??= new Map());
+    for (const e of world.entities.values()) {
+      if (e.type !== 'portail') continue;
+      const was = links.get(e.id) ?? 0;
+      if (e.portalLink === was) continue;
+      links.set(e.id, e.portalLink);
+      const o = world.entities.get(e.portalLink);
+      if (first || !o || !(seen(e.x, e.y) || seen(o.x, o.y))) continue;
+      const [a, b] = [this.at(e.x, e.y, GATE_Y), this.at(o.x, o.y, GATE_Y)];
+      const d = a.distanceTo(b);
+      const flight = Math.min(1.4, Math.max(0.45, d / 22));
+      for (const [p, q, t] of [[a, b, 0], [b, a, flight + 0.1]] as const) {
+        this.later.push({ t, fn: () => {
+          this.gateSlit(p);
+          this.streaks.spawn(0xc8a8ff, p, q, flight, 0.35, Math.min(4, d * 0.3), 0.09, 1, d * 0.2);
+          this.streaks.spawn(0xffffff, p, q, flight, 0.2, Math.min(3, d * 0.2), 0.035, 1, d * 0.2);
+        } });
+      }
+      this.later.push({ t: 2 * flight + 0.1, fn: () => this.gateSlit(a) });
+    }
+  }
+
+  /** A walk through linked Portails (sim throughPortal, a teleport's end beside a Portail at each end): the unit drawn in
+   * as threads of light into the first gate's opening, its slit flaring, then the second's, and threads thrown out of it
+   * onto the unit where it stands now. True when it was one. */
+  private portalPass(world: World, t: Teleport, seen: (x: number, y: number) => boolean): boolean {
+    const gate = (x: number, y: number) => {
+      let best: Entity | undefined;
+      let bd = Infinity;
+      for (const e of world.entities.values()) {
+        if (e.type !== 'portail' || e.owner !== t.owner || e.hp <= 0) continue;
+        const d = Math.hypot(e.x - x, e.y - y);
+        if (d < bd && d <= ((e.def as BuildingDef).size * 0.75 + 1.5) * FP) [best, bd] = [e, d];
+      }
+      return best;
+    };
+    const [p, q] = [gate(t.x1, t.y1), gate(t.x2, t.y2)];
+    if (!p || !q || p === q) return false;
+    const tint = [0xb98cff, 0x7ff0ff, 0xffffff];
+    if (seen(t.x1, t.y1)) {
+      const [from, into] = [this.at(t.x1, t.y1, 0.5), this.at(p.x, p.y, GATE_Y)];
+      for (let i = 0; i < 28; i++) this.streaks.spawn(tint[i % 3], from.clone().add(rnd(0.35)).setY(from.y - 0.3 + Math.random() * 0.9), into.clone().add(rnd(0.2)), 0.3 + Math.random() * 0.2, 0.08, 0.6, 0.05, 1);
+      this.later.push({ t: 0.35, fn: () => this.gateSlit(into) });
+    }
+    if (seen(t.x2, t.y2)) {
+      const [out, to] = [this.at(q.x, q.y, GATE_Y), this.at(t.x2, t.y2, 0.5)];
+      this.later.push({ t: 0.3, fn: () => {
+        this.gateSlit(out);
+        for (let i = 0; i < 28; i++) this.streaks.spawn(tint[i % 3], out.clone().add(rnd(0.2)), to.clone().add(rnd(0.35)).setY(to.y - 0.3 + Math.random() * 0.9), 0.3 + Math.random() * 0.2, 0.08, 0.6, 0.05, 1);
+      } });
+    }
+    return true;
+  }
+
+  /** A Portail's opening flaring: a tall thin slit of white-violet light, its edges cyan, gone in a blink. */
+  private gateSlit(c: Vector3): void {
+    const [lo, hi] = [c.clone().setY(c.y - GATE_Y + 0.1), c.clone().setY(c.y + 1.4)];
+    this.streaks.spawn(0x9feaff, lo, hi, 0, 0.5, 0, 0.4, 0.55);
+    this.streaks.spawn(0xf0e8ff, lo, hi, 0, 0.4, 0, 0.12, 1);
   }
 
   /** Notes which units a Napalm or a Choc mental (the unit nearest the point) or an Impulsion magnétique (every unit of its
