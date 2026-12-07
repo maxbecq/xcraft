@@ -43,6 +43,8 @@ import type { Command, Entity, SandboxTool } from './sim/world';
 import './style.css';
 // After style.css: the Machines' retro console outweighs its older Z look.
 import './game/hud-z.css';
+// The same for the Humans' alembic console.
+import './game/hud-humains.css';
 import './game/hud-mobile.css';
 import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK } from './terrain';
 import { isImported } from './maps';

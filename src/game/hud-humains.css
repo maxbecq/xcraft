@@ -1,0 +1,184 @@
+/* The Humans' console, after the user's « alambic » maquette (ChatGPT, accepted 2026-12-07,
+   xcraft-revues/humains/interface-chatgpt/hud-alambic-4k.png): dark frames edged in copper with a thin sea-green
+   rule, an alembic pipe with two brass rings above the unit's sheet, a light running along it (the maquette's alpha
+   video, redone in CSS), the minimap circled by a glowing ring, bevelled command buttons, and copper corners at the top
+   around the menu and the counters. Layout is style.css's: only the look changes.
+   Every rule starts `:root body.humains.humains` so it wins over style.css's older « steel vaults » whatever order the
+   sheets load in. */
+
+:root body.humains.humains {
+  --cu: #c27a43;
+  --cu-lite: #e7a86c;
+  --teal: #5fd3b4;
+  --teal-lite: #c8fff0;
+  --teal-dim: rgba(95, 211, 180, 0.42);
+  --steel: #34474e;
+  --ink: #060c0f;
+  --ink2: #0d191e;
+  --lite: #f3eee3;
+  --ice: #f3eee3;
+  --rib: rgba(95, 211, 180, 0.42);
+  --float: 0 0 3px #000, 0 0 8px rgba(0, 0, 0, 0.9);
+  /* A bevelled frame: the four cut corners' copper diagonals, painted over the border the clip-path cuts away. */
+  --cut: 9px;
+  --bevel-cu:
+    linear-gradient(to bottom right, transparent 50%, var(--cu) 50% calc(50% + 2.2px), transparent calc(50% + 2.2px)) left top / var(--cut) var(--cut) no-repeat border-box,
+    linear-gradient(to top right, transparent calc(50% - 2.2px), var(--cu) calc(50% - 2.2px) 50%, transparent 50%) right top / var(--cut) var(--cut) no-repeat border-box,
+    linear-gradient(to top right, transparent 50%, var(--cu) 50% calc(50% + 2.2px), transparent calc(50% + 2.2px)) left bottom / var(--cut) var(--cut) no-repeat border-box,
+    linear-gradient(to bottom right, transparent calc(50% - 2.2px), var(--cu) calc(50% - 2.2px) 50%, transparent 50%) right bottom / var(--cut) var(--cut) no-repeat border-box;
+  --bevel-clip: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
+  /* Sea-green brackets in the corners of the unit's sheet. */
+  --tb: linear-gradient(var(--teal), var(--teal));
+  --brackets:
+    var(--tb) left 7px top 7px / 15px 2px no-repeat, var(--tb) left 7px top 7px / 2px 15px no-repeat,
+    var(--tb) right 7px top 7px / 15px 2px no-repeat, var(--tb) right 7px top 7px / 2px 15px no-repeat,
+    var(--tb) left 7px bottom 7px / 15px 2px no-repeat, var(--tb) left 7px bottom 7px / 2px 15px no-repeat,
+    var(--tb) right 7px bottom 7px / 15px 2px no-repeat, var(--tb) right 7px bottom 7px / 2px 15px no-repeat;
+  --frame-fill: linear-gradient(180deg, var(--ink2), var(--ink) 70%);
+}
+
+/* ---------------------------------------------------------------- the console */
+
+:root body.humains.humains .console {
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
+    linear-gradient(115deg, transparent 30%, rgba(140, 210, 200, 0.05) 45%, transparent 60%),
+    linear-gradient(180deg, #111e23 0%, #0a1317 45%, #05090b 100%);
+  border-top: 1px solid var(--steel);
+  box-shadow: 0 -8px 26px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(200, 240, 235, 0.12);
+}
+/* The wings' tops (minimap, commands): a steel rule over a copper one, in place of the arcade of arches. */
+:root body.humains.humains .console::before {
+  top: -12px; height: 12px;
+  background:
+    linear-gradient(#4d6168, #4d6168) 0 0 / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent, var(--cu) 4%, var(--cu) 96%, transparent) 0 6px / 100% 1px no-repeat,
+    linear-gradient(#0f1b20, #0a1317);
+}
+/* Elsewhere (phones, the narrow layout) the ::after is the same rule; in the wide layout it becomes the pipe (below). */
+:root body.humains.humains .console::after {
+  top: -12px; height: 12px;
+  background: linear-gradient(#4d6168, #4d6168) 0 0 / 100% 1px no-repeat, linear-gradient(#0f1b20, #0a1317);
+}
+
+/* ---------------------------------------------------------------- the alembic pipe */
+/* A dark glass tube with tapered ends over the unit's sheet, a sea-green liquid line inside, two brass rings, and every
+   3.2 s a light running left to right (the maquette's hud-alambic-impulsion-alpha.mov: dark 0.4 s, 2 s across, dark). */
+
+@property --alambic { syntax: '<percentage>'; inherits: false; initial-value: -40%; }
+@keyframes alambic-pulse {
+  0%, 12% { --alambic: -40%; }
+  75% { --alambic: 100%; }
+  75.01%, 100% { --alambic: 140%; }
+}
+
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.humains.humains:not(.mobile) .console::after {
+    top: -32px; height: 30px;
+    left: calc(var(--wl) + 14px); right: calc(var(--wr) + 4px);
+    padding: 0 34px 0 22px; box-sizing: border-box;
+    clip-path: polygon(0 50%, 22px calc(50% - 7px), 22px 0, calc(100% - 34px) 0, calc(100% - 34px) calc(50% - 7px), 100% 50%, calc(100% - 34px) calc(50% + 7px), calc(100% - 34px) 100%, 22px 100%, 22px calc(50% + 7px));
+    background:
+      /* the light: a bright head and its tail, and a soft glow round the head */
+      linear-gradient(90deg, transparent, rgba(95, 211, 180, 0.22) 45%, rgba(150, 250, 222, 0.8) 82%, #f4fffb 91%, rgba(150, 250, 222, 0.5) 96%, transparent)
+        var(--alambic) 50% / 300px 4px no-repeat content-box,
+      radial-gradient(closest-side at 88% 50%, rgba(140, 245, 215, 0.45), transparent)
+        var(--alambic) 50% / 300px 18px no-repeat content-box,
+      /* the brass rings, a rivet on each */
+      radial-gradient(circle, #ffe6c2 0 1px, #5a3418 1.6px, transparent 2.2px) left 57px top 3px / 6px 6px no-repeat border-box,
+      radial-gradient(circle, #ffe6c2 0 1px, #5a3418 1.6px, transparent 2.2px) right 73px top 3px / 6px 6px no-repeat border-box,
+      linear-gradient(90deg, #3b200d, #a9693a 22%, #f2c48e 42%, #c98a52 60%, #6b3d1c 85%, #2a1608) left 52px center / 16px 28px no-repeat border-box,
+      linear-gradient(90deg, #3b200d, #a9693a 22%, #f2c48e 42%, #c98a52 60%, #6b3d1c 85%, #2a1608) right 68px center / 16px 28px no-repeat border-box,
+      linear-gradient(#1a0e06, #1a0e06) left 51px center / 18px 20px no-repeat border-box,
+      linear-gradient(#1a0e06, #1a0e06) right 67px center / 18px 20px no-repeat border-box,
+      /* the liquid: a sea-green line with a lighter core and a glow */
+      linear-gradient(transparent 1px, #e2fff6 1px 2px, transparent 2px) 0 50% / 100% 3px no-repeat content-box,
+      linear-gradient(#4fbf9f, #4fbf9f) 0 50% / 100% 3px no-repeat content-box,
+      linear-gradient(transparent, rgba(95, 211, 180, 0.35), transparent) 0 50% / 100% 10px no-repeat content-box,
+      /* the glass */
+      linear-gradient(180deg, #4a5f66 0, #1a292f 18%, #070d10 50%, #101d22 82%, #3a4d54 100%) 0 50% / 100% 14px no-repeat border-box;
+    animation: alambic-pulse 3.2s linear infinite;
+    pointer-events: none;
+  }
+  /* The menu and the counters in their own copper-cornered boxes, flush with the screen's top corners. */
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { top: 0; left: 0; padding: 10px 40px 11px 18px; }
+  :root body.humains.humains:not(.mobile) .hud-bar { right: 0; padding: 9px 22px 11px 44px; }
+}
+@media (prefers-reduced-motion: reduce) { :root body.humains.humains .console::after { animation: none; } }
+
+/* ---------------------------------------------------------------- the minimap's ring */
+
+:root body.humains.humains .console > .map-slot {
+  border: 2px solid #2b3b42;
+  background: repeating-conic-gradient(from 15deg, rgba(150, 190, 195, 0.1) 0deg 1deg, transparent 1deg 30deg), radial-gradient(circle, #04090b 62%, #0d181c 63%, #070d10 100%);
+  box-shadow: 0 0 0 5px #0b1519, 0 0 0 7px var(--cu), 0 0 0 9px #070d10, 0 0 0 10px var(--steel), 0 0 26px rgba(95, 211, 180, 0.22);
+}
+/* Four glowing sea-green arcs between the map and the ring, broken at the cardinal points. */
+:root body.humains.humains .console > .map-slot::before {
+  content: ''; position: absolute; inset: 6px; z-index: 1; pointer-events: none;
+  border: 4px solid var(--teal); border-radius: 50%;
+  box-shadow: 0 0 7px rgba(95, 211, 180, 0.75), inset 0 0 6px rgba(95, 211, 180, 0.5);
+  -webkit-mask: conic-gradient(transparent 0 16deg, #000 16deg 74deg, transparent 74deg 106deg, #000 106deg 164deg, transparent 164deg 196deg, #000 196deg 254deg, transparent 254deg 286deg, #000 286deg 344deg, transparent 344deg);
+  mask: conic-gradient(transparent 0 16deg, #000 16deg 74deg, transparent 74deg 106deg, #000 106deg 164deg, transparent 164deg 196deg, #000 196deg 254deg, transparent 254deg 286deg, #000 286deg 344deg, transparent 344deg);
+}
+
+/* ---------------------------------------------------------------- the sheet and the command card: copper frames */
+
+:root body.humains.humains .console > :is(.hud-panel, .hud-card).slot {
+  border: 2px solid var(--cu); border-radius: 0; clip-path: var(--bevel-clip);
+  background: var(--bevel-cu), var(--frame-fill);
+  box-shadow: inset 0 0 0 4px var(--ink), inset 0 0 0 5px rgba(95, 211, 180, 0.24), inset 0 0 30px rgba(0, 0, 0, 0.55);
+}
+:root body.humains.humains .console > .hud-panel.slot { background: var(--bevel-cu), var(--brackets), var(--frame-fill); }
+
+:root body.humains.humains .hud-panel { color: #cfdcd8; }
+:root body.humains.humains .hud-panel .name { color: var(--lite); text-shadow: 0 1px 0 #000, 0 0 10px rgba(255, 245, 225, 0.25); }
+:root body.humains.humains .hud-panel .hp, :root body.humains.humains .hud-panel .bar { height: 4px; background: rgba(95, 211, 180, 0.12); }
+:root body.humains.humains .hud-panel .hp > div { background: var(--teal); box-shadow: 0 0 7px rgba(95, 211, 180, 0.8); }
+:root body.humains.humains .hud-panel .bar > div { background: linear-gradient(90deg, var(--cu), var(--cu-lite)); box-shadow: 0 0 7px rgba(231, 168, 108, 0.7); }
+:root body.humains.humains .hud-panel :is(.portrait, .tile, .queue span) {
+  background: radial-gradient(circle at 50% 75%, rgba(95, 211, 180, 0.16), var(--ink) 75%); border: 1px solid var(--teal-dim);
+}
+:root body.humains.humains .hud-panel .tile:is(:hover, .vhover) { border-color: var(--teal-lite); }
+
+/* ---------------------------------------------------------------- bevelled command buttons */
+/* corner-shape bevels the border itself; browsers without it keep small rounded corners. */
+
+:root body.humains.humains .cmd {
+  background: linear-gradient(180deg, #14242b, #0a1418 60%, #081013); color: var(--lite);
+  border: 1px solid var(--teal-dim); border-radius: 8px; corner-shape: bevel;
+  box-shadow: inset 0 1px 0 rgba(200, 255, 240, 0.07), inset 0 -10px 16px rgba(95, 211, 180, 0.06), 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+:root body.humains.humains .cmd.passive { border-width: 2px; }
+:root body.humains.humains .cmd:is(:hover, .vhover) { background: linear-gradient(180deg, #1b3138, #0c1a1f); border-color: var(--teal-lite); box-shadow: inset 0 0 16px rgba(95, 211, 180, 0.35), 0 0 8px rgba(95, 211, 180, 0.3); }
+:root body.humains.humains .cmd kbd { top: auto; bottom: 2px; left: 6px; color: var(--lite); }
+:root body.humains.humains .cmd small { color: var(--teal-lite); }
+:root body.humains.humains .cmd img { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)); }
+
+/* ---------------------------------------------------------------- the top: copper corners round the menu and the counters */
+
+:root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] {
+  padding-right: 30px;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 24px) 100%, 0 100%);
+  background:
+    linear-gradient(to bottom right, transparent calc(50% - 2px), var(--cu) calc(50% - 2px) 50%, transparent 50%) right top / 24px 100% no-repeat,
+    linear-gradient(var(--cu), var(--cu)) left bottom / calc(100% - 23px) 2px no-repeat,
+    linear-gradient(180deg, rgba(18, 31, 37, 0.94), rgba(6, 12, 15, 0.94));
+}
+:root body.humains.humains .hud-bar {
+  padding-left: 34px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 26px 100%);
+  background:
+    linear-gradient(to top right, transparent 50%, var(--cu) 50% calc(50% + 2px), transparent calc(50% + 2px)) left top / 26px 100% no-repeat,
+    linear-gradient(var(--cu), var(--cu)) right bottom / calc(100% - 25px) 2px no-repeat,
+    linear-gradient(180deg, rgba(18, 31, 37, 0.94), rgba(6, 12, 15, 0.94));
+}
+:root body.humains.humains .res i { background: var(--lite); filter: drop-shadow(0 0 2px #000); }
+:root body.humains.humains .res.sup.full i { background: #ff9a7a; }
+/* The army and base shortcuts on a dark plate edged in steel; the group pictures edged in copper. */
+:root body.humains.humains .tools .tool:not([data-t="menu"]), :root body.humains.humains.mobile .tools .tool[data-t="menu"] {
+  padding: 6px 12px; background: linear-gradient(180deg, rgba(18, 31, 37, 0.92), rgba(6, 12, 15, 0.92));
+  border: 1px solid var(--steel); border-radius: 5px;
+}
+:root body.humains.humains .tools .chip { border-color: var(--cu); background: radial-gradient(circle at 50% 35%, #1a2a30, #060c0f); }
+:root body.humains.humains .tools .chip:is(:hover, .vhover) { border-color: var(--cu-lite); }
