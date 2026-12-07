@@ -1,35 +1,16 @@
 import { BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
-import { isLite } from './textures';
 
 /**
- * The Déflecteur's field (the user, 07/12: « je voulais un cylindre, qui ne monte que jusqu'en haut du bâtiment, comme
- * fait de fumée de plasma qui tournoie autour du bâtiment avec halo. Rien sur le sol »; then, of sheets of smoke: « que ça
- * garde globalement la forme d'un cylindre, mais que ça soit plus épais et plus matiéré qu'un simple film 2D. Un vrai
- * fluide/nuage plasma qui tourbillonne autour du bâtiment »). A cloud of plasma with depth: a closed cylinder only
- * carries it, its shader marches each ray through a thick ring round the tower (from `R_IN` to `R_OUT` of the
- * building's width, from its foot to its top) and gathers a 3D noise wound into a whirl: it turns round the tower, faster
- * near it, twists with the height and rises slowly. Each step is lit from one side by a second, cheaper look towards the
- * light, so the cloud has a lit flank and a dark one; white and blue (the user 07/12: « je ne veux pas de rose ou de violet, juste
- * du blanc/bleue »): slate blue in its shade, white where lit, pale blue filaments in its thick, a soft halo where it thins. The ring's edges are torn by the noise but the cylinder still reads. Its far half is drawn on the
- * cylinder's back faces, so the tower hides it where it stands before it, its near half on the front faces; the head on top
- * shows through the thin parts. Then, of that cloud: « Mieux, mais avec des reflets blancs/bleu, plus proche du bâtiment et
- * générant de la lumière »: the ring hugs the tower, white-blue glints catch the light on its filaments, the filaments glow,
- * and the plasma lights the tower (below, `towerSurfaces`). Nothing rises above the tower, nothing on the ground. Built in `holder`'s space round `box` (the building, in that space); returns its frame update.
- * Then: « Là ça ressemble trop à une tornade, il manque le côté liquide et électrique du plasma »: the whirl and its
- * streaks give way to a heavy liquid, two smooth octaves under a slow warp, turning slowly and barely twisted, in rounded
- * volutes with holes between them. Its skin is shaded once a ray where the ray truly enters it (normal from the density's
- * slope): a sheen, a hard white glint, a frosted rim. Thin white-blue arcs crackle on it: level lines of a jagged noise,
- * lit in patches that jump about nine times a second and fade at once.
- * Then (the vigie, 07/12, after the user's first wish): the cylinder must read whole, so the liquid is a continuous wall
- * with regular edges, its volutes glowing inside its thickness and rippling its skin, never cutting holes in it; it is
- * see-through, deep blue, white glints on its skin, a frosted rim along its outline; the arcs, in more and brighter
- * patches, run on the skin and a little deeper in the wall, each building at its own beat.
- * Then: « le côté fluide plasma n'est pas trop perceptible, les animations électriques sont trop nombreuses et flashy »:
- * the wall carries slow currents of plasma, aslant as on the reference, bright and thick with a pale vein on their edge,
- * dark and thin between them, flowing round and up so the motion reads in the game's view; the arcs are rare, brief and dim.
+ * The Déflecteur's field. After a day of trials (a bubble, a cylinder of smoke, a cloud, a liquid plasma), the user 07/12:
+ * « Finalement, l'effet de laser dans la fumée plaquée sur un cylindre, qui s'effiloche vers le haut, est peut-être la
+ * meilleure option ». So: smoke laid on an open cylinder round the tower, from its foot to its top, drifting round and up
+ * and fraying into wisps as it rises, gone at the tower's top; thin beams of light, like lasers, cross it, seen where the
+ * smoke catches them. White and blue only (« je ne veux pas de rose ou de violet »), nothing on the ground (« Pas de
+ * lumière sur le sol »); the tower glows a pale blue with it (`towerSurfaces`). Built in `holder`'s space round `box`
+ * (the building, in that space); returns its frame update.
  */
-const R_IN = 0.36;
-const R_OUT = 0.64;
+/** The cylinder's radius, in building widths. */
+const RADIUS = 0.6;
 
 /** Smooth value noise, one lattice cell every `CELL` texels, tiling every `SIDE`: read once a step where the shader's
  * own would take eight hashes (ten Déflecteurs on a 1080p screen cost 31-45 ms a frame with those). Made once. */
@@ -70,146 +51,75 @@ const NOISE = `
 uniform highp sampler3D uNoise;
 float dfN(vec3 p) { return texture(uNoise, p * ${(1 / (SIDE / CELL)).toFixed(4)}).r; }`;
 
-const fieldMat = (t: { value: number }, seed: number, steps: number, back: boolean) =>
+/** The smoke on one side of the cylinder (`back`: its far half, behind the tower, dimmer). `aspect`: height / radius. */
+const smokeMat = (t: { value: number }, seed: number, aspect: number, back: boolean) =>
   new ShaderMaterial({
     uniforms: { uT: t, uNoise: { value: noise3d() } },
     transparent: true,
-    premultipliedAlpha: true,
     depthWrite: false,
     side: back ? BackSide : FrontSide,
-    vertexShader: `varying vec3 vPos; varying vec3 vCam;
+    vertexShader: `varying vec3 vP; varying float vRim;
 void main() {
-  vPos = position;
-  vCam = (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vP = vec3(normalize(position.xz), position.y).xzy; // round it (x, z) and up it (y, 0 at the foot, 1 at the top)
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vRim = 1.0 - abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
+  gl_Position = projectionMatrix * mv;
 }`,
-    // Local space: the tower's axis is y, its foot at 0, its top at 1; one unit across is the building's width.
-    fragmentShader: `uniform float uT; varying vec3 vPos; varying vec3 vCam;
+    fragmentShader: `uniform float uT; varying vec3 vP; varying float vRim;
 ${NOISE}
-const float RI = ${R_IN.toFixed(2)}, RO = ${R_OUT.toFixed(2)};
-// the flow: a heavy liquid, turning slowly round the axis, barely twisted, its body undulating under a slow warp
-vec3 flow(vec3 p) {
-  float a = uT * 0.22 + p.y * 1.3; // twisted with the height: the currents run aslant, as on the reference
-  float c = cos(a), s = sin(a);
-  vec3 q = vec3(c * p.x - s * p.z, p.y - uT * 0.1, s * p.x + c * p.z) * vec3(3.4, 1.3, 3.4) + ${seed.toFixed(2)};
-  vec2 w = vec2(dfN(q * 0.5 + vec3(0.0, uT * 0.22, 0.0)), dfN(q * 0.5 + vec3(5.2, -uT * 0.18, 1.3))) - 0.5;
-  return q + vec3(w.x, w.y * 0.5, w.y) * 1.4;
-}
-// a continuous wall, its edges regular: the volutes (two smooth octaves) live inside its thickness, never cut it
-float density(vec3 p, out float n) {
-  vec3 q = flow(p);
-  n = 0.68 * dfN(q) + 0.32 * dfN(q * 1.9 + 3.7);
-  float r = length(p.xz) + (n - 0.5) * 0.1;
-  float ring = smoothstep(RI, RI + 0.08, r) * (1.0 - smoothstep(RO - 0.08, RO, r));
-  float height = smoothstep(0.0, 0.08, p.y) * (1.0 - smoothstep(0.86, 1.0, p.y));
-  return (0.25 + 0.75 * smoothstep(0.38, 0.7, n)) * ring * height;
-}
-float density(vec3 p) { float n; return density(p, n); }
+float fbm(vec3 p) { return 0.55 * dfN(p) + 0.3 * dfN(p * 2.1 + 3.7) + 0.15 * dfN(p * 4.3 + 7.1); }
 void main() {
-  // the ray from the eye, and where it crosses the cylinder (its wall, its top and foot)
-  vec3 o = vCam, d = normalize(vPos - vCam);
-  float a = dot(d.xz, d.xz), b = dot(o.xz, d.xz), c = dot(o.xz, o.xz) - RO * RO, disc = b * b - a * c;
-  if (disc <= 0.0 || a < 1e-6) discard;
-  float t0 = (-b - sqrt(disc)) / a, t1 = (-b + sqrt(disc)) / a;
-  if (abs(d.y) > 1e-5) { float y0 = -o.y / d.y, y1 = (1.0 - o.y) / d.y; t0 = max(t0, min(y0, y1)); t1 = min(t1, max(y0, y1)); }
-  // this mesh's half only: the near one (before the plane through the axis facing the eye) or the far one
-  float k = dot(d.xz, o.xz);
-  float tp = abs(k) > 1e-6 ? -dot(o.xz, o.xz) / k : 1e9;
-  if (${back ? '1.0' : '0.0'} > 0.5) t0 = max(t0, tp); else t1 = min(t1, tp);
-  if (t1 <= t0) discard;
-  const int N = ${steps};
-  float dt = (t1 - t0) / float(N);
-  float t = t0 + dt * fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.0671, 0.00584)))); // jittered start (gradient noise): no banding
-  vec3 L = normalize(vec3(0.5, 0.6, 0.35));
-  vec3 deep = vec3(0.01, 0.035, 0.16), glow = vec3(0.28, 0.6, 1.0);
-  vec3 col = vec3(0.0), ps = vec3(0.0);
-  float T = 1.0, Th = 0.0, prev = 0.0;
-  bool hit = false;
-  for (int i = 0; i < N; i++) {
-    vec3 p = o + d * t;
-    float n;
-    float den = density(p, n);
-    if (den > 0.01) {
-      if (!hit && den > 0.12 && prev < 0.12) {
-        // the liquid's skin, once a ray where it truly enters (not where the far half starts inside it): found between
-        // this step and the last, its normal from the density's slope, a sheen and a hard white glint
-        hit = true;
-        p -= d * dt * (den - 0.12) / max(den - prev, 1e-3);
-        ps = p;
-        const float e = 0.05;
-        float d0 = density(p);
-        vec3 g = vec3(density(p + vec3(e, 0, 0)), density(p + vec3(0, e, 0)), density(p + vec3(0, 0, e))) - d0;
-        vec3 nrm = dot(g, g) > 1e-6 ? -normalize(g) : normalize(vec3(p.x, 0.0, p.z));
-        vec3 rf = reflect(d, nrm);
-        float spec = pow(max(dot(rf, L), 0.0), 40.0);
-        float sheen = pow(1.0 - abs(dot(nrm, d)), 4.0);
-        vec3 skin = deep + vec3(0.95, 0.98, 1.0) * spec * 3.0 + vec3(0.6, 0.8, 1.0) * (sheen * 0.35 + 0.08 * smoothstep(0.0, 0.8, rf.y));
-        float sa = 0.25 + 0.3 * spec;
-        col += T * sa * skin;
-        Th = T;
-        T *= 1.0 - sa;
-      }
-      // the plasma's body: deep blue and see-through, its volutes glowing within the wall
-      // the plasma's body: dark and thin between its currents, the currents thick and bright, a pale vein on their edge
-      float st = 1.0 - exp(-den * dt * 12.0);
-      float vein = 1.0 - smoothstep(0.0, 0.05, abs(n - 0.6));
-      col += T * st * (mix(deep * 0.6, glow, smoothstep(0.55, 0.72, n)) + vec3(0.6, 0.85, 1.0) * vein * 1.2);
-      T *= 1.0 - st;
-    }
-    prev = den;
-    t += dt;
+  float y = vP.y;
+  // the smoke drifts round the tower and rises; stretched more and more upwards, it frays into wisps at the top
+  float a = -uT * 0.2 + y * 1.1;
+  float c = cos(a), s = sin(a);
+  vec3 q = vec3((c * vP.x - s * vP.z) * 4.0, (y * mix(1.0, 0.4, y) - uT * 0.09) * ${(aspect * 2.0).toFixed(2)}, (s * vP.x + c * vP.z) * 4.0);
+  float n = clamp((fbm(q + ${seed.toFixed(2)}) - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+  float smoke = smoothstep(0.22 + 0.45 * y, 0.52 + 0.35 * y, n) * smoothstep(0.0, 0.05, y) * (1.0 - smoothstep(0.8, 1.0, y));
+  vec3 col = mix(vec3(0.008, 0.02, 0.07), vec3(0.09, 0.19, 0.44), smoke * 0.7 + 0.3 * n);
+  float alpha = 0.05 + 0.75 * smoke;
+  // beams of light, like lasers, crossing the smoke at three slants and slowly sweeping round; each comes and goes
+  // slowly; seen where the smoke catches them, faintly where it is thin
+  float u = atan(vP.z, vP.x) / 6.2832;
+  float light = 0.0;
+  for (int k = 0; k < 3; k++) {
+    float fk = float(k);
+    float d = abs(fract(u * 2.0 + y * (fk - 1.0) * 0.45 + uT * (0.015 + 0.01 * fk) + fk * 0.37) - 0.5);
+    float w = fwidth(d);
+    float beam = (1.0 - smoothstep(0.0, w * 1.5 + 0.003, d)) + 0.35 * exp(-d * 70.0);
+    float on = smoothstep(0.2, 0.7, 0.5 + 0.5 * sin(uT * (0.5 + 0.17 * fk) + fk * 2.1 + ${seed.toFixed(2)}));
+    light += beam * on;
   }
-  // the frosted rim: a bright band along the cylinder's outline, whatever the view's height (near half only, once)
-  float tc = -b / a, yc = o.y + d.y * tc;
-  float dist = sqrt(max(dot(o.xz, o.xz) - b * b / a, 0.0));
-  float rim = ${back ? '0.0' : '1.0'} * smoothstep(RO * 0.8, RO * 0.97, dist) * (1.0 - smoothstep(RO * 0.97, RO, dist))
-    * smoothstep(0.0, 0.08, yc) * (1.0 - smoothstep(0.86, 1.0, yc));
-  col += vec3(0.75, 0.88, 1.0) * rim * 0.55;
-  T *= 1.0 - rim * 0.35;
-  // electric arcs in the liquid: thin level lines of a jagged noise, lit in patches that jump about nine times a second
-  // and fade at once, so they crackle and branch and never stay; read out of the loop (fwidth), on the skin and a little
-  // deeper in the wall
-  float tick = floor(uT * 6.0 + ${(seed * 0.618 % 1).toFixed(3)}), f = fract(uT * 6.0 + ${(seed * 0.618 % 1).toFixed(3)}); // each building at its own beat
-  float flick = exp(-f * 5.0) * step(0.85, fract(sin(tick * 12.9898 + ${seed.toFixed(2)}) * 43758.5)); // a flash now and then, brief
-  vec3 light = vec3(0.0);
-  for (int l = 0; l < 1; l++) {
-    vec3 jump = vec3(tick * 1.7, tick * 2.3, tick * 0.9) + float(l) * vec3(4.1, 2.7, 6.3);
-    vec3 at = ps + d * float(l) * 0.1;
-    vec3 ap = at * vec3(7.5, 5.0, 7.5) + jump;
-    float ln = abs(dfN(ap) + 0.5 * dfN(ap * 2.3 + 1.7) - 0.75);
-    float w = fwidth(ln);
-    float arc = 1.0 - smoothstep(0.0, w * 2.0 + 0.02, ln);
-    float core = 1.0 - smoothstep(0.0, w + 0.004, ln);
-    float zone = smoothstep(0.62, 0.7, dfN(at * 3.0 + jump * 0.37));
-    light += (vec3(0.45, 0.72, 1.0) * arc + vec3(0.95, 0.98, 1.0) * core * 1.6) * zone * (l == 0 ? 1.0 : 0.6);
-  }
-  if (hit) col += Th * light * flick * 0.8;
-  gl_FragColor = vec4(col, 1.0 - T);
+  light *= (0.2 + 0.8 * smoke) * smoothstep(0.0, 0.05, y) * (1.0 - smoothstep(0.75, 1.0, y));
+  col += vec3(0.7, 0.88, 1.0) * light * 1.3;
+  alpha = min(1.0, alpha + light * 0.6);
+  // a faint white-blue halo along its outline
+  float halo = smoothstep(0.88, 1.0, vRim) * smoke; // the outline only: seen from above, the whole wall is aslant
+  col = mix(col, vec3(0.7, 0.85, 1.0), halo * 0.4);
+  gl_FragColor = vec4(col, alpha * ${back ? '0.5' : '0.85'});
 }`,
   });
 
 export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: number) => void {
-  // The tower's own surfaces, before the field is hung on it: they take the plasma's light (below).
+  // The tower's own surfaces, before the field is hung on it: they take the field's light (below).
   const lit = towerSurfaces(holder);
   const size = box.getSize(new Vector3());
   const W = Math.max(size.x, size.z);
   const t = { value: 0 };
-  // A closed cylinder a little wider than the ring, its foot at 0 and its top at 1, scaled to the building.
-  const g = new CylinderGeometry(R_OUT * 1.01, R_OUT * 1.01, 1, 32, 1, false);
+  // An open cylinder, its foot at 0 and its top at 1, scaled to the building.
+  const g = new CylinderGeometry(RADIUS, RADIUS, 1, 48, 1, true);
   g.translate(0, 0.5, 0);
-  // Two halves of the cloud: the far one on the cylinder's back faces, which the tower hides where it stands before
-  // them; then the near one on its front faces, before the tower.
-  const steps = isLite() ? 8 : 16;
+  // Its far half on the back faces, which the tower hides where it stands before them; its near half on the front faces.
   for (const back of [true, false]) {
-    const m = new Mesh(g, fieldMat(t, ((seed * 0.618) % 1) * 40, steps, back));
+    const m = new Mesh(g, smokeMat(t, ((seed * 0.618) % 1) * 40, size.y / (RADIUS * W), back));
     m.userData.noPick = true;
     m.userData.noShadow = true;
-    m.renderOrder = back ? 5 : 6;
+    m.renderOrder = back ? 5 : 7;
     m.position.set((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
     m.scale.set(W, size.y, W);
     holder.add(m);
   }
-  // The plasma's light (the user 07/12: « générant de la lumière »), without a light of the renderer's (none in the game:
+  // The field's light (the user 07/12: « générant de la lumière »), without a light of the renderer's (none in the game:
   // one would weigh on every material on screen): the tower glows a pale blue that breathes with it. None on the ground
   // (the user 07/12: « Pas de lumière sur le sol »).
   const phase = ((seed * 0.618) % 1) * Math.PI * 2;
