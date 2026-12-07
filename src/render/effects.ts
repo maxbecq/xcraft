@@ -871,6 +871,15 @@ export class Effects {
         this.decal(p.clone().setY(p.y - 0.07), 1.2, 0x4a0c0c, 20);
         return true;
       }
+      case 'camouflage': {
+        // Camouflage: the Belluaire throws up dust and dead leaves round himself and is lost in them (his veil while it
+        // lasts: render/units.ts).
+        const up = p.clone().setY(p.y + 0.9);
+        this.vapour(p, 0xb8a078, 24, 1.3, 1.1, 0.9, 0.5, 0.6);
+        this.grains(up, 0x6a7a3a, 14, 1.3, 2.2, 0.09, 0.15, 1.6);
+        this.grains(up, 0x8a6a40, 9, 1.1, 2, 0.08, 0.15, 1.6);
+        return true;
+      }
       case 'regenerant': {
         // Régénérant: a vial of green syrup thrown at the ally; it breaks on him, the syrup runs down him in drops and a
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
