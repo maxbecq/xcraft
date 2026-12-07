@@ -27,6 +27,8 @@ cloth found under the marble there is pushed out of it, marble faces poking thro
 both shoulders vertices standing out from their neighbours in spikes (SPIKE_K) go back among them.
 Then (08/12: "la cape manque de volume sur l'épaule droite ... boa aplati"): a flattened tube (BOA_*) is laid over
 his right shoulder, from the band on his chest to the cape on his back.
+Then (08/12: "l'aplatir un peu plus vers le bas ... biseaute et se fonde plus doucement ... en s'élargissant"): its
+sides fall and are laid onto the surface under it, and it thins and widens towards both ends.
 Its faces read a plain block of the cape's blue painted in an empty corner of the texture; each new vertex takes the
 skinning (and the other attributes) of the nearest vertex of the cloth left, so it moves with the cape.
 
@@ -310,12 +312,40 @@ if envf('BOA', '1'):
         if hs: off[i] = max(float((np.array(h) - C_[i]) @ Nn[i]) for h in hs)
     ok_ = ~np.isnan(off); off = np.interp(np.arange(NS), np.nonzero(ok_)[0], off[ok_])
     for _ in range(int(envf('BOA_SM', '30'))): off[1:-1] = 0.5 * off[1:-1] + 0.25 * (off[:-2] + off[2:])
-    u_ = su / su[-1]; TAP = envf('BOA_TAPER', '0.15')
-    tr = np.clip(np.minimum(u_, 1 - u_) / TAP, 0, 1); tr = tr * tr * (3 - 2 * tr); ta = 0.25 + 0.75 * tr
-    # its ends sink into the band and the cape they join (BOA_END times its thickness below their surface)
-    C_ = C_ + Nn * (off + BT * (envf('BOA_SINK', '0.6') * tr - envf('BOA_END', '0.8') * (1 - tr)))[:, None]
+    u_ = su / su[-1]; TAP = envf('BOA_TAPER', '0.3')
+    tr = np.clip(np.minimum(u_, 1 - u_) / TAP, 0, 1); tr = tr * tr * (3 - 2 * tr)
+    # the user (08/12): "biseaute et se fonde plus doucement dans les formes existantes, en s'élargissant": towards its
+    # ends it thins to almost nothing (tt) and widens (tw, up to 1 + BOA_WIDEN), lying on the band and the cape
+    tt = envf('BOA_TMIN', '0.06') + (1 - envf('BOA_TMIN', '0.06')) * tr; tw = 1 + envf('BOA_WIDEN', '0.6') * (1 - tr); ta = tt
+    C_ = C_ + Nn * (off + BT * tt * envf('BOA_SINK', '0.6'))[:, None]
     ph = np.linspace(0, 2 * np.pi, NR, endpoint=False)
-    BV = (C_[:, None] + (Bn[:, None] * (BW * ta)[:, None, None] * np.cos(ph)[None, :, None]) + (Nn[:, None] * (BT * ta)[:, None, None] * np.sin(ph)[None, :, None])).reshape(-1, 3)
+    # flattened downwards ("l'aplatir un peu plus vers le bas"): its sides fall by BOA_DROOP towards him, a cloth laid
+    # over the shoulder rather than a round tube
+    cph, sph = np.cos(ph)[None, :, None], np.sin(ph)[None, :, None]; DR = envf('BOA_DROOP', '0.03')
+    BV = (C_[:, None] + Bn[:, None] * (BW * tw)[:, None, None] * cph + Nn[:, None] * ((BT * tt)[:, None, None] * sph - (DR * tw)[:, None, None] * cph ** 2)).reshape(-1, 3)
+    # and laid onto what lies under it: each point goes down towards that surface by (1 - sin)/2 of its height above it
+    # (the underside and the sides hug it, so its edges taper onto him) and never stays below BOA_GAP over it
+    BV0 = BV.copy(); GP = envf('BOA_GAP', '0.004'); sw = np.tile(((1 - np.sin(ph)) / 2) ** envf('BOA_HUG', '1'), NS); nr_ = np.repeat(Nn, NR, axis=0); hugged = 0
+    for k in range(len(BV)):
+        h = tall.ray_cast(Vector((BV[k] + nr_[k] * 0.15).tolist()), Vector((-nr_[k]).tolist()), 0.4)
+        if h[0] is None: continue
+        d = float((BV[k] - np.array(h[0])) @ nr_[k])
+        if abs(d) > envf('BOA_REACH', '0.06'): continue  # something else (his chin, the far side): not the surface under it
+        if d > GP: BV[k] -= nr_[k] * (d - GP) * sw[k]; hugged += 1
+        else: BV[k] += nr_[k] * (GP - d)
+    print('boa points laid onto him', hugged)
+    # that move is then smoothed on the tube's grid (BOA_SMOOTH steps), so it does not copy the bumps of the old cloth
+    # under it, and the tube is lifted again wherever that let the surface come through
+    G3 = (BV - BV0).reshape(NS, NR, 3)
+    for _ in range(int(envf('BOA_SMOOTH', '25'))):
+        av = 0.25 * (np.roll(G3, 1, 1) + np.roll(G3, -1, 1)); av[1:-1] += 0.25 * (G3[:-2] + G3[2:]); av[[0, -1]] += 0.5 * G3[[0, -1]]
+        G3 = 0.5 * G3 + 0.5 * av
+    BV = BV0 + G3.reshape(-1, 3)
+    for k in range(len(BV)):
+        h = tall.ray_cast(Vector((BV[k] + nr_[k] * 0.15).tolist()), Vector((-nr_[k]).tolist()), 0.4)
+        if h[0] is None: continue
+        d = float((BV[k] - np.array(h[0])) @ nr_[k])
+        if -envf('BOA_REACH', '0.06') < d < GP: BV[k] += nr_[k] * (GP - d)
     BTr = []
     for i in range(NS - 1):
         for j in range(NR):
