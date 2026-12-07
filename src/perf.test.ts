@@ -57,3 +57,14 @@ describe('the debug mode (the user, 06/12: one option, the readout and what is l
     expect(q.store.has('xcraft.perfrec')).toBe(false);
   });
 });
+
+describe('the file just loaded, said on a second line in debug mode (the user, 07/12)', () => {
+  it('names it by its path in the game, without the address nor the query', async () => {
+    const { fileName } = await import('./perf');
+    expect(fileName('https://ex.org/xcraft/models/sphinx-meshy.glb')).toBe('models/sphinx-meshy.glb');
+    expect(fileName('http://localhost:5173/xcraft/hd/marbre-isdaris.ktx2?v=ab12')).toBe('hd/marbre-isdaris.ktx2');
+    expect(fileName('http://localhost:5173/xcraft/assets/main-1a2b.js')).toBe('assets/main-1a2b.js');
+    expect(fileName('http://localhost:5173/xcraft/sw.json')).toBe('sw.json');
+    expect(fileName('blob:http://localhost:5173/58e9')).toBe('blob (décodé en mémoire)');
+  });
+});
