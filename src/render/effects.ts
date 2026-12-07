@@ -892,6 +892,19 @@ export class Effects {
         this.later.push({ t: T, fn: () => (this.vapour(to, 0xb8a078, 10, 1, 0.8, 0.5, 0.05, 0.5), this.grains(to, 0x7a6a50, 10, 1.3, 1.8, 0.07, 0.5, 1)) });
         return true;
       }
+      case 'minechimique': {
+        // A mine goes off: fire, its casing and the earth thrown out, and what it held rolling out in a low vapour,
+        // green for the Bourdon's alchemical mine (the one that died there this very tick), amber for the Char Pégase's.
+        const alch = world.deaths.some((d) => d.type === 'minealchimique' && d.x === c.x && d.y === c.y);
+        const R = BALANCE.abilities.minealchimique.radius ?? 1.5;
+        this.explosion(p, 0.6);
+        this.grains(p, 0x4a4a44, 12, 2.6, 4, 0.1, 0.3, 1.4);
+        this.grains(p, 0x7a6a50, 14, 2, 3, 0.09, 0.5, 1.2);
+        this.vapour(p, alch ? 0x9ab83a : 0xc87a2a, 34, R + 0.5, 2, 1.4);
+        for (let i = 0; i < 5; i++) this.spawn(this.tex.smoke, 0x2e2a26, p.clone().add(rnd(0.3)).setY(p.y + 0.4), new Vector3((Math.random() - 0.5) * 0.4, 1.2 + Math.random(), (Math.random() - 0.5) * 0.4), 1.6 + Math.random(), 0.6, 1.8, 0.7, 0, false);
+        this.decal(p.clone().setY(p.y - 0.07), 1, alch ? 0x2c3a0c : 0x2a1c0c, 14);
+        return true;
+      }
       case 'regenerant': {
         // Régénérant: a vial of green syrup thrown at the ally; it breaks on him, the syrup runs down him in drops and a
         // pale green steam rises off him a moment (its veins while it lasts: Effects.lasting).
