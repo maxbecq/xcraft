@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
+import { BackSide, type Box3, Color, CylinderGeometry, Data3DTexture, FrontSide, LinearFilter, Mesh, type MeshStandardMaterial, NormalBlending, type Object3D, RedFormat, RepeatWrapping, ShaderMaterial, Vector3 } from 'three';
 
 /**
  * The Déflecteur's field. After a day of trials (a bubble, a cylinder of smoke, a cloud, a liquid plasma, smoke crossed
@@ -57,7 +57,8 @@ const sheetMat = (t: { value: number }, seed: number, aspect: number, back: bool
     uniforms: { uT: t, uNoise: { value: noise3d() } },
     transparent: true,
     depthWrite: false,
-    blending: AdditiveBlending,
+    blending: NormalBlending,
+    premultipliedAlpha: true, // light added, and the share of the background it hides in alpha
     side: back ? BackSide : FrontSide,
     vertexShader: `varying vec3 vP;
 void main() {
@@ -88,10 +89,11 @@ void main() {
   float fil = 1.0 - smoothstep(0.0, 0.045 + wn, abs(n - th));
   fil *= fil;
   float lit = fil * (0.3 + 0.8 * grain) + smoothstep(th - wn, th + wn, n) * (0.25 + 0.5 * smoothstep(th, th + 0.15, n)) * (0.3 + 0.9 * grain);
-  vec3 col = mix(vec3(0.1, 0.5, 1.0), vec3(0.5, 0.85, 1.0), fil) * lit * 0.7; // cyan-leaning: a deep blue on the sand reads violet
-  // the faint haze of the sheet itself, so the cylinder reads where the smoke is thin
-  col += vec3(0.02, 0.05, 0.15) * 0.1;
-  gl_FragColor = vec4(col * fade * ${back ? '0.45' : '1.0'}, 1.0);
+  // fluorescent cyan (the user 07/12: « légèrement fluorescent en cyan »), its curled edges paler at the heart; it hides a
+  // little of what is behind it (alpha), so it reads cyan on the warm sand instead of a milky white added to it
+  vec3 col = mix(vec3(0.0, 0.62, 0.78), vec3(0.45, 1.0, 1.0), fil * fil) * lit * 0.85;
+  float k = fade * ${back ? '0.45' : '1.0'};
+  gl_FragColor = vec4(col * k, clamp(lit * 0.55, 0.0, 0.5) * k);
 }`,
   });
 
