@@ -877,6 +877,19 @@ export class Effects {
         });
         return true;
       }
+      case 'napalm': {
+        // Charge de napalm: the Phalangiste throws an iron canister at the machine; it bursts in fire, burning jelly
+        // flung about and sticking, thick black smoke rising (its flames while it is held: Effects.lasting).
+        const t = struck((e) => e.def.kind === 'unit' && !!(e.def as UnitDef).mechanical);
+        const to = t ? chest(t) : p.clone().setY(p.y + 0.5);
+        this.flask(handOf(this.casterOf(world, 'phalangiste', c.x, c.y), 0.9), to, 0x3a3a40, () => {
+          this.explosion(to, 0.8);
+          this.grains(to, 0xe0661a, 20, 2, 2.2, 0.09, 0.6, 1.5);
+          this.grains(to, 0x3a3a40, 8, 2.4, 2.6, 0.08, 0.3, 1.4);
+          for (let i = 0; i < 12; i++) this.later.push({ t: i * 0.1, fn: () => this.spawn(this.tex.smoke, 0x26221e, to.clone().add(rnd(0.3)), new Vector3((Math.random() - 0.5) * 0.4, 1.4 + Math.random(), (Math.random() - 0.5) * 0.4), 1.8, 0.4, 1.5, 0.7, 0, false) });
+        });
+        return true;
+      }
       case 'filet': {
         // Attraper une proie: the Belluaire's net of rope, thrown spinning from his hand, opening as it flies, falling
         // over its prey and draped on it while it holds it (render/humanfx.ts Nets; Effects.lasting keeps it).
