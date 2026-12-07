@@ -16,6 +16,13 @@ const WINDOW = 3000;
  * On with `?debug` or the Options box (kept for this browser, under the readout's key of always: those who had it
  * keep it); a click on the line resets its counters. Off, it costs one test a frame.
  */
+/** A file's name as said under the loading bar: its path in the game, without the address nor the query. */
+export function fileName(url: string): string {
+  const u = new URL(url, 'http://x/');
+  const path = decodeURIComponent(u.pathname);
+  return u.protocol === 'blob:' ? 'blob (décodé en mémoire)' : path.replace(/^.*?\/(models|hd|icons|textures|sounds|sfx|assets|fonts)\//, '$1/').replace(/^\/(xcraft\/)?/, '');
+}
+
 export class PerfHud {
   private el: HTMLElement | null = null;
   /** Recent frames: when each ended and how long it took (ms). */
@@ -62,12 +69,36 @@ export class PerfHud {
 
   /** What is loading now, said under the loading bar (index.html, #loading) at the game's launch and a match's;
    * nothing unless the debug mode is on. */
-  loading(what: string): void {
-    if (!this.el) return;
+  loading(what: string, kind: 'debug' | 'debug-file' = 'debug'): boolean {
+    if (!this.el) return false;
     const box = document.getElementById('loading');
-    if (!box) return;
-    const line = box.querySelector('.debug') ?? box.appendChild(Object.assign(document.createElement('div'), { className: 'debug' }));
+    if (!box) return false;
+    // The step's line first, the file's under it, whichever comes first.
+    if (!box.querySelector('.debug')) box.appendChild(Object.assign(document.createElement('div'), { className: 'debug' }));
+    const line = box.querySelector(`.${kind}`) ?? box.appendChild(Object.assign(document.createElement('div'), { className: kind }));
     line.textContent = what;
+    return true;
+  }
+
+  /** The file that has just come in (a model, a texture, a sound, a script), on a second line under the step's (the
+   * user, 07/12: « indiquer sur une seconde ligne quel est le fichier chargé en ce moment »); until the loading screen
+   * is gone. The browser's own list of files fetched: every kind, whoever asked for it. */
+  private watchFiles(): void {
+    if (this.files || typeof PerformanceObserver === 'undefined') return;
+    try {
+      this.files = new PerformanceObserver((list) => {
+        const last = list.getEntries().at(-1);
+        if (last && !this.loading(fileName(last.name), 'debug-file')) this.stopFiles();
+      });
+      this.files.observe({ type: 'resource', buffered: true });
+    } catch {
+      this.files = undefined; // no resource timing here: the step's line only
+    }
+  }
+  private files?: PerformanceObserver;
+  private stopFiles(): void {
+    this.files?.disconnect();
+    this.files = undefined;
   }
 
   private show(on: boolean): void {
@@ -75,6 +106,7 @@ export class PerfHud {
     // Draw calls and triangles add up over every pass of a frame, so the counts are reset by hand (frame()).
     this.renderer.info.autoReset = !on;
     if (!on) {
+      this.stopFiles();
       this.el?.remove();
       this.el = null;
       return;
@@ -84,6 +116,7 @@ export class PerfHud {
     this.el.title = 'Clic : remettre les compteurs à zéro';
     this.el.onclick = () => this.reset();
     this.reset();
+    this.watchFiles();
   }
 
   private reset(): void {
