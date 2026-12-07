@@ -210,16 +210,42 @@ describe('export pour le jeu (format 3)', () => {
     }, 120_000);
   }
   it('les douze cartes du jeu passent toutes', () => expect(Object.keys(MAPS)).toHaveLength(12));
-  it('garde la sortie des premières unités (« workers ») : à l\'enregistrement, et dans l\'aperçu où le jeu les met', () => {
-    const def = MAPS['quatre-contre-quatre'];
-    const f = fromGameFile(def);
-    expect(f.players.some((p) => p.workers)).toBe(true);
+  it('garde la sortie des premières unités (« workers ») : sur les sièges de la première part, à l\'enregistrement', () => {
+    const f = fromGameFile(MAPS['quatre-contre-quatre']);
+    expect(f.players.map((p, i) => !!p.workers === (i % 2 === 0))).toEqual(Array(8).fill(true));
     expect(parseMap(JSON.parse(JSON.stringify(f))).players.map((p) => p.workers)).toEqual(f.players.map((p) => p.workers));
     expect(() => parseMap({ ...JSON.parse(JSON.stringify(f)), players: [{ ...f.players[0], workers: [1.5, 0] }] })).toThrow(/players/);
-    const at = (es: Iterable<{ def: { kind: string }; owner: number; x: number; y: number; type: string }>) => [...es].filter((e) => e.def.kind === 'unit' && e.owner >= 0).map((e) => `${e.type} ${e.owner} ${e.x} ${e.y}`).sort();
-    const game = createMatch(Array(8).fill('humains'), undefined, def, def.biome);
-    expect(at(previewWorld(f, toGameMap(f)).world.entities.values())).toEqual(at(game.entities.values()));
+    // Origine in quarters, made two halves: player 3 now of the first part, at the game's own place (Fable: it took
+    // player 1's, the wrong way round for its turn).
+    const o = { ...fromGameFile(MAPS.origine), symmetry: 'rot180' as const };
+    expect(o.players[2].workers).toBeUndefined();
+    expect(exported(o).map.bases.filter((b) => b.start)[1].workers).toBeUndefined();
   });
+
+  it('remet à l\'est du QG des premières unités que le départ déplacé met hors de la carte, et le dit', () => {
+    const f = fromGameFile(MAPS['quatre-contre-quatre']);
+    const s = f.players.findIndex((p) => p.workers && p.workers[0] < 0);
+    f.players[s] = { ...f.players[s], start: [1, f.players[s].start[1]] };
+    const { map, notes } = exported(f);
+    expect(map.bases.filter((b) => b.start)[s / 2].workers).toBeUndefined();
+    expect(notes.join(' ')).toContain(`Premières unités du joueur ${s + 1} hors de la carte`);
+    expect(typeof checkMap(map)).toBe('object');
+  });
+
+  // The preview's first units where the game puts them, every seat, every map (Fable: 9 of 12 were not).
+  for (const def of Object.values(MAPS)) {
+    it(`${def.id} : l'aperçu met les premières unités où le jeu les met`, () => {
+      const n = Math.max(...def.players);
+      const f = fromGameFile(def, def.biome, n);
+      const at = (es: Iterable<{ def: { kind: string }; owner: number; x: number; y: number; type: string }>) => [...es].filter((e) => e.def.kind === 'unit' && e.owner >= 0 && !(def.units ?? []).some((u) => u.owner === e.owner && u.type === e.type)).map((e) => `${e.type} ${e.owner} ${e.x} ${e.y}`).sort();
+      const races = f.players.map((p) => p.race || 'humains');
+      for (const r of [undefined, 'dieux'] as const) {
+        const g = r ? { ...f, players: f.players.map((p) => ({ ...p, race: def.seats?.length ? p.race : r })) } : f;
+        const game = createMatch(r && !def.seats?.length ? Array(n).fill(r) : races, undefined, def, def.biome);
+        expect(at(previewWorld(g, toGameMap(g)).world.entities.values()), r ?? 'races').toEqual(at(game.entities.values()));
+      }
+    }, 60_000);
+  }
   it('exporte un relief de 600 formes, pas de 601 (la borne du jeu, mapcheck)', () => {
     // n raised tiles alone, each a rectangle of its own, in player 1's half, and their turned twins.
     const relief = (n: number) => {

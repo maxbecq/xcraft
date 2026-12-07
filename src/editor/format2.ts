@@ -235,8 +235,9 @@ export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max
     players: seats.map((start, i) => {
       const s = def.seats?.[i];
       // Its start base's workers, from that base's headquarters as the game places it (hqSlot): the editor's start.
+      // Only on a seat of the first part, the one the export reads (the others' come turned from it).
       const b = def.bases.filter((b) => b.start)[placeOf(def, players, i).k];
-      const slot = b?.workers && hqSlot(def, b.hq);
+      const slot = i % partsOf(symmetry) === 0 && b?.workers && hqSlot(def, b.hq);
       const workers = slot ? { workers: [b.workers![0] - slot[0], b.workers![1] - slot[1]] as [number, number] } : {};
       return { race: s?.race ?? '', start, minerals: s?.minerals ?? START.minerals, energy: s?.energy ?? START.energy, forbid: [...(s?.forbid ?? [])], ...(s?.team === undefined ? {} : { team: s.team }), ...workers };
     }),
@@ -337,6 +338,31 @@ const MAX_WELLS = 4;
  * (the first in reading order): a symmetric map comes out the same, a lopsided one comes out symmetric (said in
  * `notes`, with what the game format cannot hold). Throws, in French, when the map does not fit its bounds.
  */
+/** The 5×5 slot (a game base's `hq`) whose pick by the game (maps.ts hqSlot: the corner farthest from the minerals)
+ * is the headquarters at `hq`; the first one if none (`found` false: the game moves it a tile). */
+function slotOf(n: number, minerals: [number, number][], hq: [number, number]): { at: [number, number]; found: boolean } {
+  const slots = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([ox, oy]) => [Math.min(n - 5, Math.max(0, hq[0] - ox)), Math.min(n - 5, Math.max(0, hq[1] - oy))] as [number, number]);
+  const slot = slots.find((s) => { const [x, y] = hqSlot({ bases: [{ minerals }] } as MapFile, s); return x === hq[0] && y === hq[1]; });
+  return { at: slot ?? slots[0], found: !!slot };
+}
+
+/**
+ * Where player i's first units stand, as the game puts them from the export (setup.ts: from the start base's
+ * `workers`, else its slot + 5, + 2; turned with the seat): the tile `dx`, `dy` from there. Without symmetry, by the
+ * player's own start (the export makes it symmetric: said in its notes).
+ */
+export function firstUnits(f: MapFile2, i: number): (dx: number, dy: number) => [number, number] {
+  const n = f.size;
+  const turns = turnsOfSymmetry(f.symmetry === 'none' ? 'rot180' : f.symmetry);
+  const key = ([x, y]: [number, number]) => y * n + x;
+  const kept = [...new Map(f.minerals.map(([x, y]) => turns.map((q) => rotateTile(n, x, y, q)).reduce((a, p) => (key(p) < key(a) ? p : a))).map((p) => [key(p), p])).values()];
+  const { turn, k } = f.symmetry === 'none' ? { turn: 0, k: i } : seatPlace(f.symmetry, i);
+  const p = f.symmetry === 'none' ? f.players[i] : f.players[k * partsOf(f.symmetry)];
+  const slot = slotOf(n, kept, p.start).at;
+  const [ax, ay] = p.workers ? [p.start[0] + p.workers[0], p.start[1] + p.workers[1]] : [slot[0] + 5, slot[1] + 2];
+  return (dx, dy) => rotateTile(n, ax + dx, ay + dy, turn);
+}
+
 export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   const notes: string[] = [];
   const n = f.size;
@@ -409,7 +435,12 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   if (spots.length > MAX_BASES) throw new Error(`Trop de bases pour le jeu : ${spots.length} (${MAX_BASES} au plus).`);
   const workersOf = (k: number) => {
     const p = f.players[k * parts];
-    return p.workers ? { workers: [p.start[0] + p.workers[0], p.start[1] + p.workers[1]] as [number, number] } : {};
+    if (!p.workers) return {};
+    const [x, y] = [p.start[0] + p.workers[0], p.start[1] + p.workers[1]];
+    // Its two rows of two on the map (the start moved near an edge, say), else the game's own place for them.
+    if (x >= 0 && y >= 0 && x + 1 < n && y + 1 < n) return { workers: [x, y] as [number, number] };
+    notes.push(`Premières unités du joueur ${k * parts + 1} hors de la carte : remises à l'est de son QG.`);
+    return {};
   };
   const bases = spots.map((hq, i) => ({ ...(i < own.length ? { start: true, ...workersOf(i) } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));
   // Each kept mineral and well to the nearest base with room (the game reads them all alike: the grouping only bounds a base's share).
@@ -449,11 +480,11 @@ export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   };
   // The game puts a 4×4 headquarters in a 5×5 slot, at the slot's corner nearest the minerals (maps.ts hqSlot): the
   // slot is the one whose pick is this map's headquarters, when there is one.
+  const all = bases.flatMap((b) => b.minerals);
   map.bases = bases.map((b) => {
-    const slots = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([ox, oy]) => [Math.min(n - 5, Math.max(0, b.hq[0] - ox)), Math.min(n - 5, Math.max(0, b.hq[1] - oy))] as [number, number]);
-    const slot = slots.find((s) => same(hqSlot({ ...map, bases }, s), b.hq));
-    if (!slot) notes.push(`QG en ${b.hq[0]}, ${b.hq[1]} : décalé d'une tuile par le jeu.`);
-    return { ...b, hq: slot ?? slots[0] };
+    const slot = slotOf(n, all, b.hq);
+    if (!slot.found) notes.push(`QG en ${b.hq[0]}, ${b.hq[1]} : décalé d'une tuile par le jeu.`);
+    return { ...b, hq: slot.at };
   });
   // Per seat: the race imposed, the starting resources and what is forbidden, when not the game's defaults.
   const seats = f.players.map((p) => ({
