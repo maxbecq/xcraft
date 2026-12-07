@@ -4626,16 +4626,17 @@ function orbCharge(v: View, e: Entity, dt: number): void {
 /** The Ankylosaure's club, its own clip (the user 07/12: « le coup de massue doit arriver plus vite pour donner une
  * impression de violence », « la vitesse de la queue doit s'accélérer jusqu'à l'impact », « l'animation initiale était
  * bien, c'est juste sa dynamique qui était à revoir », then « le retour doit être immédiat après le coup et sans
- * acoup »): the clip's gesture kept, only its pace changed. Its tail is drawn back slowly (clip 0 to 0.2) and swung across
- * faster and faster into the hit (0.2 to 0.4, the impact). On the hit it rebounds at once: the clip's way back passes
- * through the very pose of the impact at 0.69 (measured: within 0.02 rad on every bone), so it goes on from there, quick
- * then slowing, to rest (0.775, as at 0), with no pause and no jump. Timed to the frame (`tickAlpha`). Returns where in
+ * acoup », then « La boule devrait revenir immédiatement après avoir frappé. Sans amorti »): the clip's gesture kept, only
+ * its pace changed. Its tail is drawn back slowly (clip 0 to 0.2) and swung across faster and faster into the hit (0.2 to
+ * 0.4, the impact). On the hit it goes back at once: the clip's way back passes through the very pose of the impact at
+ * 0.69 (measured: within 0.02 rad on every bone), so it goes on from there to rest (0.775, as at 0) at an even pace, with
+ * no pause, no easing and no jump. Timed to the frame (`tickAlpha`). Returns where in
  * its clip (0..1) it is. */
 const ANKY_COCK_MS = 600;
 const ANKY_SWING_MS = 220;
-const ANKY_BACK_MS = 380;
+const ANKY_BACK_MS = 320;
 /** The body's turn back to its foe after the hit. */
-const ANKY_UNTURN_MS = 500;
+const ANKY_UNTURN_MS = 320;
 function ankyTimes(e: Entity, cooldown: number): { left: number; since: number; cock: number } {
   return {
     left: Math.max(0, ((e.cooldown - tickAlpha) / TICK_RATE) * 1000),
@@ -4645,16 +4646,16 @@ function ankyTimes(e: Entity, cooldown: number): { left: number; since: number; 
 }
 function ankyClip(e: Entity, cooldown: number): number {
   const { left, since, cock } = ankyTimes(e, cooldown);
-  if (since >= 0 && since < ANKY_BACK_MS) return 0.69 + 0.085 * (1 - (1 - since / ANKY_BACK_MS) ** 3); // rebounding
+  if (since >= 0 && since < ANKY_BACK_MS) return 0.69 + (0.085 * since) / ANKY_BACK_MS; // going back, evenly
   if (left < ANKY_SWING_MS) return 0.2 + 0.2 * (1 - left / ANKY_SWING_MS) ** 2.2; // faster and faster into the hit
   if (left < ANKY_SWING_MS + cock) return 0.2 * MathUtils.smoothstep(ANKY_SWING_MS + cock - left, 0, cock); // drawn back slowly
   return 0;
 }
 /** How far (0..1) of CLUB_TURN the Ankylosaure's body is turned round its blow: turned with its tail drawn back, held
- * through the swing, turned back to its foe from the hit on, gently. */
+ * through the swing, turned back to its foe from the hit on, at once and evenly. */
 function ankyTurn(e: Entity, cooldown: number): number {
   const { left, since, cock } = ankyTimes(e, cooldown);
-  if (since >= 0 && since < ANKY_UNTURN_MS) return 1 - MathUtils.smoothstep(since, 0, ANKY_UNTURN_MS);
+  if (since >= 0 && since < ANKY_UNTURN_MS) return 1 - since / ANKY_UNTURN_MS;
   if (left < ANKY_SWING_MS) return 1;
   if (left < ANKY_SWING_MS + cock) return MathUtils.smoothstep(ANKY_SWING_MS + cock - left, 0, cock);
   return 0;

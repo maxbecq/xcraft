@@ -3268,12 +3268,14 @@ export class Effects {
         return;
       }
       case 'ankylosaure': {
-        // The tail club on the ground: dust rolling out all round, clods thrown high.
+        // The tail club on the ground: dust rolling out all round, clods thrown high. A burst of dust where the club
+        // meets the foe too, full-sized on the very frame of the contact (the user 07/12: the impact came too late).
         for (let i = 0; i < 14; i++) {
           const a = (i / 14) * Math.PI * 2;
           const out = new Vector3(Math.cos(a), 0, Math.sin(a));
-          this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.4), out.clone().multiplyScalar(2.4).setY(0.4), 0.9, 0.35, 1.2, 0.55, 0, false);
+          this.spawn(this.tex.smoke, 0xb89a70, ground.clone().addScaledVector(out, 0.4), out.clone().multiplyScalar(2.4).setY(0.4), 0.9, 0.6, 1.2, 0.55, 0, false);
         }
+        for (let i = 0; i < 7; i++) this.spawn(this.tex.smoke, 0xc8ab80, to.clone().add(rnd(0.2)), rnd(1.4).addScaledVector(dir, 1.6).setY(0.3), 0.5, 0.55, 1.0, 0.6, 0, false);
         grains(0x5a4630, 12, 3.4, 0.11);
         return;
       }
