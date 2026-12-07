@@ -92,18 +92,22 @@ describe('the map\'s edge', () => {
   });
 });
 
-// Backlog 87: on the volcano every cliff-top corner sinks (a worn lip); units and decor must stand on it, not float.
+// Backlog 87: on the volcano the cliff-top corners sink (a worn lip, sharp in places, rounder elsewhere); units and
+// decor must stand on it, not float.
 describe('a worn lip', () => {
-  it('is where units stand: heightAt sinks at the plateau\'s edge, not inside it nor below it', () => {
+  it('is where units stand: heightAt sinks at the plateau\'s edge, by varying amounts, not inside it nor below it', () => {
     setBiome(BIOMES.volcan);
-    const N = 20;
+    const N = 40;
     const level = new Uint8Array(N * N);
-    for (let y = 5; y < 15; y++) for (let x = 5; x < 15; x++) level[y * N + x] = 1;
+    for (let y = 5; y < 35; y++) for (let x = 5; x < 35; x++) level[y * N + x] = 1;
     const map = { width: N, height: N, level, ramp: new Array(N * N).fill(null), rampStep: new Uint8Array(N * N) };
-    expect(heightAt(map, 10, 10)).toBeCloseTo(LEVEL_HEIGHT);
-    // The plateau's corner at (10, 5), from its own tile, and from the low tile beyond.
-    expect(heightAt(map, 10, 5.001)).toBeLessThan(LEVEL_HEIGHT - 0.19);
-    expect(heightAt(map, 10, 4.999)).toBeCloseTo(0);
+    expect(heightAt(map, 20, 20)).toBeCloseTo(LEVEL_HEIGHT);
+    // The plateau's north edge, from its own tiles, and from the low tiles beyond.
+    const drops = Array.from({ length: 29 }, (_, i) => LEVEL_HEIGHT - heightAt(map, 6 + i, 5.0001));
+    expect(Math.max(...drops)).toBeGreaterThan(0.12);
+    expect(Math.max(...drops)).toBeLessThan(0.3);
+    expect(Math.min(...drops)).toBeLessThan(0.06);
+    for (let i = 0; i < 29; i++) expect(heightAt(map, 6 + i, 4.9999)).toBeCloseTo(0);
     setBiome(BIOMES.desert);
   });
 });

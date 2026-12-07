@@ -3,6 +3,7 @@ import {
   type Object3D, RedFormat, Vector2, Vector3, Vector4,
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, rockTextures } from './render/textures';
@@ -30,8 +31,8 @@ export function setBiome(b: Biome): void {
 }
 /** How much of the lava's glow a cliff's foot takes (see Biome.cliff). */
 const EMBER = 0.3;
-/** How far every cliff-top corner sinks on a biome with painted cliffs (Biome.cliff): a worn, rounded lip. */
-const LIP = 0.2;
+/** How far a cliff-top corner sinks at most on a biome with painted cliffs (Biome.cliff): a worn lip, sharp in places. */
+const LIP = 0.28;
 /** How far a cliff's foot leans out from its top, in tiles. */
 const SLANT = 0.32;
 /** City map: height of the lower city's deck, seen through the chasms. */
@@ -112,7 +113,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   rimCache.clear();
   under = B.space ? undersides(map) : null;
   const ground = new Builder();
-  const cliffs = new Builder();
+  // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
+  const cliffs = new Builder(!!B.cliff);
   const up = new Vector3(0, 1, 0);
 
   // Ground vertices: tinted by level and noise, darkened along cliff edges, gently bumped away from them.
@@ -221,11 +223,14 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   }
   untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   const groundMesh = ground.mesh(groundMat);
-  const cliffMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
+  // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
+  const cliffMat = B.cliff
+    ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
+    : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
   weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (under) cliffMat.side = DoubleSide;
-  const cliffMesh = cliffs.mesh(cliffMat);
+  const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff);
   groundMesh.receiveShadow = true;
   cliffMesh.receiveShadow = true;
   cliffMesh.castShadow = true;
@@ -419,9 +424,9 @@ function rimDrop(vx: number, vz: number, m = leanMap): number {
   if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height) return 0;
   for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (m.ramp[y * m.width + x]) return 0;
   const n = noise(vx, vz, 4, 71);
-  const t = Math.min(1, Math.max(0, (n - 0.42) / 0.25));
-  // Volcano: every lip worn round, so the plateau never ends on a sharp edge (see Biome.cliff).
-  return (B.cliff ? LIP : 0) + t * t * (3 - 2 * t) * 0.24;
+  // Volcano: worn all along the edge by a broad noise, sharp in places, rounder elsewhere (see Biome.cliff).
+  const t = B.cliff ? Math.min(1, Math.max(0, (noise(vx, vz, 5, 89) - 0.55) / 0.25)) : Math.min(1, Math.max(0, (n - 0.42) / 0.25));
+  return t * t * (3 - 2 * t) * (B.cliff ? LIP : 0.24);
 }
 
 /** Blur radius of the plateau outline, in tiles: staircases become slopes, square corners round off. */
@@ -588,6 +593,9 @@ class Builder {
   private readonly a = new Vector3();
   private readonly b = new Vector3();
 
+  /** `alongFace`: walls take u along the face (by the way it faces), not along x + z, which stands still on a diagonal. */
+  constructor(private readonly alongFace = false) {}
+
   tri(p: Vector3[], c: Color[], facing: Vector3, wallUv = false): void {
     this.a.subVectors(p[1], p[0]);
     this.b.subVectors(p[2], p[0]);
@@ -596,7 +604,7 @@ class Builder {
       this.pos.push(p[i].x, p[i].y, p[i].z);
       this.col.push(c[i].r, c[i].g, c[i].b);
       // Ground: planar mapping from above. Walls: along the face, and up it.
-      if (wallUv) this.uv.push((p[i].x + p[i].z) / 3, p[i].y / 3);
+      if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? p[i].z : p[i].x) : p[i].x + p[i].z) / 3, p[i].y / 3);
       else this.uv.push(p[i].x / 5, p[i].z / 5);
     }
   }
@@ -606,11 +614,13 @@ class Builder {
     this.tri([p[0], p[2], p[3]], [c[0], c[2], c[3]], facing, wallUv);
   }
 
-  mesh(material: Material): Mesh {
-    const g = new BufferGeometry();
+  /** `smooth`: shared points merged first, so the normals are averaged across faces (no facets). */
+  mesh(material: Material, smooth = false): Mesh {
+    let g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
+    if (smooth) g = mergeVertices(g);
     g.computeVertexNormals();
     return new Mesh(g, material);
   }
