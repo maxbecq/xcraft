@@ -36,6 +36,8 @@ export interface View {
   idle?: number;
   /** Entity type it was built for: a building turned into another gets a new view. */
   type: string;
+  /** A Minotaure drawn as its Roi (board C, the user 07/12): a new view when the research makes it one. */
+  roi?: boolean;
   /** Z socle: the tier it is drawn at (each one a little larger). */
   tier?: number;
   /** Player whose colours it wears: a machine taken by a Canon IEM gets a new view. */

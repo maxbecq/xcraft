@@ -40,6 +40,7 @@
  *   --selection            les sujets sélectionnés (leur cercle de sélection), la cible du plan « attaque » aussi,
  *                          et les marques d'ordre au sol des plans « marche », « virage » et « attaque »
  *   --alt m71              une autre génération du modèle (models.ts ALT_MODEL : `?alt=`)
+ *   --recherche coupuissant  une recherche appliquée aux sujets posés (World.empower : le Minotaure Roi)
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite lui-même, puis l'arrête)
  *   --carte sanctuaire     une vraie carte du jeu (id de src/maps) au lieu de la carte plate du banc : pour filmer un décor
  *   --lieu 40.5,46.5       l'emplacement (tuiles) où poser le sujet et viser, au lieu de ceux du banc
@@ -158,7 +159,7 @@ function initScript({ biome }) {
 }
 
 // --- la scène, dans la page ---
-function setupScene({ title, SPOTS, pick, hover, gap, aim }) {
+function setupScene({ title, SPOTS, pick, hover, gap, aim, research }) {
   const X = window.xcraft, w = X.world;
   X.renderer.setAnimationLoop(null); // le jeu ne dessine plus de lui-même : le banc avance chaque image
   window.__film.freeze();
@@ -216,6 +217,7 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim }) {
         const x = cx + s / Math.SQRT2, y = cy - s / Math.SQRT2;
         const e = building ? w.site(t, 0, Math.round(x), Math.round(y)) : w.spawn(t, 0, Math.round(x * FP), Math.round(y * FP));
         if (e.ttl) e.ttl = 1e6; // une invocation (le Fantôme) dure tout le tournage
+        if (research && !building) w.empower(e, research);
         if (building && site) e.__total = e.buildLeft;
         else if (building) (e.buildLeft = 0), (e.hp = e.maxHp); // fini d'emblée hors du plan « construction »
         ours.push(e);
@@ -340,7 +342,7 @@ async function openScene(g) {
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
-  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null });
+  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null, research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined });
   if (opts.cible && opts.cible !== true) await page.evaluate((c) => (window.__film.cible = c), String(opts.cible).split(',').map(Number));
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;

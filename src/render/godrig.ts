@@ -220,6 +220,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Its arms cut off whole (tools/meshy/armsplit.py; the user, 04/12: "des bouts restent collés au corps", holes
   // where the runtime cut dropped triangles), turning about their shoulders behind the chest.
   minotaure: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.52, 1.32], armZ: -0.25, armSwing: 0.25, props: { hache: 1, brasa: 0, brasb: 1 }, bare: true },
+  // The Minotaure Roi (Meshy 7.1, board C, 07/12): its arms hang clear of the flanks (A-pose), beyond |x| 0.4 from the
+  // shoulders at 1.38; its axe, with the fist round the haft, a part of its own on arm 1 (its right hand, -x).
+  minotaureroi: { kind: 'walk', hip: 0.5, blend: 0.1, swing: 0.65, stride: 2.0, plant: true, reach: 0.7, sway: 1, arms: [0.4, 1.38], armSwing: 0.25, props: { hache: 1 } },
   // The fiche unités v11 models (Meshy t2.5; 03/12), measured on them: the Élémentaires are genies,
   // no legs, their waist at the gold ring, their thick arms hanging beyond the chest.
   // Longer strides, the torso rolling with them (the user, 03/12). Then feet planted (the user, 03/12: they slid, the
