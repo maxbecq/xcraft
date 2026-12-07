@@ -198,7 +198,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         const p1 = new Vector2(x + CORNER_POS[c[1]][0], y + CORNER_POS[c[1]][1]);
         // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
-        cliffWall(cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy));
+        const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
+        cliffWall(cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin);
       }
     }
   }
@@ -392,8 +393,20 @@ function drawnLevel(map: GameMap, x: number, y: number): number {
  * How far a cliff-top corner moves (outwards mostly, along the downhill direction): the ground's rim and the
  * cliff's top use the same shift, so they still meet. Zero at the map's edge.
  */
+/**
+ * The sanctuary's basins are built tanks (the user, 07/12: « des murets, pas des falaises »): a corner touching one keeps
+ * its place and its height, so their banks run straight and plumb along the tiles' edges, faced with masonry by
+ * render/sanctuary.ts.
+ */
+function byBasin(vx: number, vz: number): boolean {
+  if (!B.sanctuary || !leanMap.chasm) return false;
+  const w = leanMap.width;
+  for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (x >= 0 && y >= 0 && x < w && y < leanMap.height && leanMap.chasm[y * w + x]) return true;
+  return false;
+}
+
 function rimShift(vx: number, vz: number): Vector2 {
-  if (B.style === 'city' || !Number.isInteger(vx) || !Number.isInteger(vz) || vx <= 0 || vz <= 0 || vx >= leanMap.width || vz >= leanMap.height) return new Vector2();
+  if (B.style === 'city' || byBasin(vx, vz) || !Number.isInteger(vx) || !Number.isInteger(vz) || vx <= 0 || vz <= 0 || vx >= leanMap.width || vz >= leanMap.height) return new Vector2();
   const key = vz * (leanMap.width + 1) + vx;
   let s = rimCache.get(key);
   // Over space the coast is broken rock: bays bitten in and spurs pushed out, at two scales.
@@ -409,7 +422,7 @@ const rimCache = new Map<number, Vector2>();
  */
 function rimDrop(vx: number, vz: number): number {
   const m = leanMap;
-  if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height) return 0;
+  if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height || byBasin(vx, vz)) return 0;
   for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (m.ramp[y * m.width + x]) return 0;
   const n = noise(vx, vz, 4, 71);
   const t = Math.min(1, Math.max(0, (n - 0.42) / 0.25));
@@ -482,7 +495,7 @@ function byCut(c: Vector2): boolean {
  * cliff has no such band and keeps its plain lean.
  * Shared end points lean along the terrain's downhill direction, so neighbouring faces always meet.
  */
-function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true): void {
+function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true, plumb = false): void {
   // The top follows the ground's rim, pushed in and out like the plateau's edge (see rimShift).
   const [c0, c1] = [p0, p1];
   const s0 = rimShift(p0.x, p0.y);
@@ -507,7 +520,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const row: Vector3[] = [];
     const crow: Color[] = [];
     // The city's walls are built: straight and plumb, no rock noise.
-    const built = B.style === 'city' ? 0 : 1;
+    const built = B.style === 'city' || plumb ? 0 : 1;
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
