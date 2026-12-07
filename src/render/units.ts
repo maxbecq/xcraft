@@ -1,4 +1,5 @@
 import { GaiaGrass } from './grass';
+import { spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
@@ -29,13 +30,12 @@ import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
-import { setGlass } from './glass';
 import { setHolo } from './holo';
 import { Cocoon } from './cocoon';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS } from './effects';
-import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
+import { ARRIVAL, ARRIVING, CASTING, FACE_TO, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
@@ -400,6 +400,8 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
  * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
  * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little.
  */
+const FEAST_Q = new Quaternion();
+const FEAST_E = new Euler();
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
@@ -758,6 +760,15 @@ export class EntityRenderer {
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
   }
 
+  /** Where a bone of a unit's model is as posed now (world), by its name; none if not drawn or no such bone. */
+  boneAt(id: number, name: string): Vector3 | undefined {
+    const v = this.views.get(id);
+    const b = v?.root.visible ? v.model.getObjectByName(name) : undefined;
+    if (!b) return undefined;
+    v!.root.updateWorldMatrix(true, true);
+    return b.getWorldPosition(new Vector3());
+  }
+
   /**
    * The highest point of a unit's own body as it is posed (world): the point of Odin's lance, held upright (its bolt
    * to the sky, render/effects.ts). Its halo, circle and other effects are not its body. None if not drawn.
@@ -822,6 +833,61 @@ export class EntityRenderer {
     // A turn about the world's up, at the head's own pivot, said in its parent's frame.
     const up = head.parent.getWorldQuaternion(SPIT_Q).invert();
     head.quaternion.premultiply(SPIT_R.setFromAxisAngle(HAND_Q.set(0, 1, 0).applyQuaternion(up), turn));
+  }
+
+  /**
+   * The Festin (the user 07/12: « B, vraie mâchoire »): the Allosaure draws its head back, its jaws wide, lunges and
+   * snaps them shut on its prey, then shakes it, chewing, and comes back up (the blood: Effects, 'festin'). Laid over
+   * its clip's pose, about its bones' own axes as saurian.py turns them: x raises the neck (-) and opens the jaw (+).
+   */
+  private feast(v: View, e: Entity, world: World, dt: number): void {
+    // (the user 07/12: « sa mâchoire inférieure pend toujours après le festin »: the mixer writes a bone again only when
+    // its track's value changes, and the idle clip holds the jaw still, so the last turn laid over it stayed. Each bone
+    // turned is put back as the clip left it, unless the mixer has written it since.)
+    for (const name of ['neck', 'head', 'jaw']) {
+      const b = v.model.getObjectByName(name);
+      const was = b?.userData.feast as { base: Quaternion; left: Quaternion } | undefined;
+      if (!b || !was) continue;
+      if (b.quaternion.equals(was.left)) b.quaternion.copy(was.base);
+      delete b.userData.feast;
+    }
+    if ((v.feast ?? 9) > 0.3 && world.casts.some((c) => c.kind === 'festin' && Math.hypot(c.x - e.x, c.y - e.y) <= e.radius + 2.5 * FP)) v.feast = 0;
+    if (v.feast === undefined) return;
+    const a = (v.feast += dt);
+    if (a > 1.6) return void (v.feast = undefined);
+    const ss = MathUtils.smoothstep;
+    const back = ss(a, 0, 0.35) * (1 - ss(a, 0.42, 0.52)); // head drawn back
+    const lunge = ss(a, 0.42, 0.52) * (1 - ss(a, 1.25, 1.6)); // down onto the prey, held there
+    const shake = ss(a, 0.55, 0.65) * (1 - ss(a, 1.05, 1.25));
+    const open = ss(a, 0, 0.3) * (1 - ss(a, 0.5, 0.55)) + shake * 0.5 * Math.max(0, Math.sin(a * 12)); // wide, snapped shut, chewing
+    const turn = (name: string, x: number, z = 0) => {
+      const b = v.model.getObjectByName(name);
+      if (!b) return;
+      const base = b.quaternion.clone();
+      b.quaternion.multiply(FEAST_Q.setFromEuler(FEAST_E.set(x, 0, z)));
+      b.userData.feast = { base, left: b.quaternion.clone() };
+    };
+    turn('neck', -0.4 * back + 0.45 * lunge, 0.3 * shake * Math.sin(a * 26));
+    turn('head', -0.3 * back + 0.25 * lunge, 0.15 * shake * Math.sin(a * 26 + 0.8));
+    turn('jaw', 0.65 * open); // (from above, wider swings the jaw under the head, out of sight)
+  }
+
+  /** The Alchimiste nearest a vial spell cast this tick throws it (Effects' vial leaves its hand VIAL_THROW.release s in). */
+  private throwVial(v: View, e: Entity, world: World): void {
+    const t = performance.now() / 1000;
+    if (t - (v.throwAt ?? -9) < 0.5) return;
+    for (const c of world.casts) {
+      if (!VIAL_THROW.spells.includes(c.kind)) continue;
+      let best: Entity | undefined;
+      let bd = 14 * FP;
+      for (const a of world.entities.values()) {
+        const d = a.type === 'alchimiste' && a.hp > 0 ? Math.hypot(a.x - c.x, a.y - c.y) : Infinity;
+        if (d < bd) (bd = d), (best = a);
+      }
+      if (best !== e) continue;
+      v.throwAt = t;
+      v.throwTo = [c.x, c.y];
+    }
   }
 
   private keepHeadOut(v: View): void {
@@ -926,6 +992,20 @@ export class EntityRenderer {
     skin.updateWorldMatrix(true, false);
     const p = new Vector3().setFromMatrixPosition(r.hips.matrixWorld).add(new Vector3().setFromMatrixPosition(r.torso.matrixWorld)).multiplyScalar(0.5);
     return skin.localToWorld(p);
+  }
+
+  /** The middle of a model as drawn this frame (world), its bob and hover included; none out of view. */
+  centre(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v || !v.root.visible) return undefined;
+    // its drawn parts only, not a hidden hit box
+    const box = new Box3();
+    v.model.updateMatrixWorld(true);
+    v.model.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && m.visible && !o.userData.noPick) box.union(new Box3().setFromBufferAttribute(m.geometry.attributes.position as BufferAttribute).applyMatrix4(m.matrixWorld));
+    });
+    return box.isEmpty() ? undefined : box.getCenter(new Vector3());
   }
 
   top(id: number, built = true): number | undefined {
@@ -1598,6 +1678,10 @@ export class EntityRenderer {
     this.hostile = (a, b) => world.hostile(a, b);
     const hosted = new Map<number, Entity[]>(); // Z Pod id -> its add-ons
     for (const e of world.entities.values()) if (e.host) hosted.set(e.host, [...(hosted.get(e.host) ?? []), e]);
+    // Voyageurs under their Manteau: the allied units within its reach are drawn see-through (the user 07/12).
+    const cloaks: Entity[] = [];
+    for (const d of world.entities.values()) if (d.veil > 0 && d.hp > 0) cloaks.push(d);
+    const cloakR = BALANCE.abilities.manteau.radius * FP;
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
@@ -1726,6 +1810,11 @@ export class EntityRenderer {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
+      if (e.type === 'alchimiste') this.throwVial(v, e, world);
+      if (v.throwTo) v.target = Math.atan2(v.throwTo[0] - e.x, v.throwTo[1] - e.y);
+      const face = FACE_TO.get(e.id);
+      if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
+      else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
       if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
@@ -1750,8 +1839,19 @@ export class EntityRenderer {
       }
       v.hp = hp;
       if (v.flash && (v.flash.left -= dt) <= 0) unflash(v);
-      // Kit d'invisibilité (the user's pick, 2026-11-23): see-through for its side and for an enemy detecting it.
-      setCloak(v, seeThrough(e), e.type === 'walkyrie');
+      // Kit d'invisibilité (the user 07/12: « Squelette LCD moins intense. Dure le temps de l'invisibilité pour le joueur
+      // et les alliés »): its side sees its dim LCD skeleton, solid, all the while it is invisible; an enemy detecting it
+      // sees it see-through as before, never the skeleton.
+      const invis = !!(e.support & KIT.invisibilite);
+      const skel = invis && !this.hostile(e.owner, player);
+      if (skel && !v.skel) lcdSkeleton(v);
+      else if (!skel && v.skel) dropSkeleton(v);
+      if (v.skel) stepSkeleton(v, dt);
+      // Déphasage: the Béhémoth as two glitching holograms in place of see-through (render/views.ts setPhaseHolo).
+      const holo = e.type === 'behemoth' && e.phased > 0;
+      const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
+      setCloak(v, (seeThrough(e) || veiled) && !v.skel && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : '');
+      setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
@@ -1794,13 +1894,7 @@ export class EntityRenderer {
         }
         if (crown) crown.visible = roi;
       }
-      // Bouclier de plasma (the user's ask, 2026-12-01): the building shut in a case of glass while it lasts, in over
-      // 0.3 s, its rim whitening in its last 0.6 s and gone in 0.5 s.
-      if (e.def.kind === 'building' && (e.phased > 0 || v.model.userData.glass)) {
-        const k = Math.max(0, Math.min(1, ((v.model.userData.glassK as number | undefined) ?? 0) + (e.phased > 0 ? dt / 0.3 : -dt / 0.5)));
-        v.model.userData.glassK = k;
-        setGlass(v.model, k, e.phased > 0 ? Math.max(0, 1 - e.phased / TICK_RATE / 0.6) : 1, performance.now() / 1000);
-      }
+      // (Bouclier de plasma: no case of glass now, the user 07/12; its whirling plasma ribbons: render/isfx.ts Flux.)
       // Enfouissement (the user's pick, 2026-11-23): a buried Créature sinks into the ground, and comes back up out of it.
       if (e.type === 'creature') {
         const k = (v.model.userData.burrow ??= 0) as number;
@@ -1904,6 +1998,7 @@ export class EntityRenderer {
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
+        if (e.type === 'allosaure') this.feast(v, e, world, dt);
         if (e.type === 'seth' && v.rig) sethEyes(v); // after the blow's pose: they follow his head through it
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
@@ -2007,6 +2102,8 @@ export class EntityRenderer {
         const k = (left > 0.25 ? 1 : 0) + (left > 0.5 ? 1 : 0) + (left > 0.75 ? 1 : 0);
         for (const m of body.userData.geodes as Mesh[]) m.geometry.setDrawRange(0, m.userData.geodeCounts[k]);
       }
+      // The Balise de vacarme's horns turning while it cries (render/zfx.ts).
+      if (e.type === 'vacarme' && e.buildLeft === 0) spinHorns(v.model, dt);
       if (e.def.kind === 'building') {
         const total = ticks((e.def as BuildingDef).buildTime);
         const p = e.buildLeft > 0 ? 1 - e.buildLeft / total : 1;
@@ -2445,6 +2542,20 @@ export class EntityRenderer {
       const def = e.def as UnitDef;
       const attacking = e.cooldown > 0 && (kind === 'attack' || kind === 'attackMove' || kind === 'heal');
       const has = (role: string) => v.clips!.has(role);
+      // A spell's vial thrown (throwVial): its throw played through once, facing where it goes.
+      if (v.throwAt !== undefined) {
+        const act = v.clips!.get(CLIP.attack);
+        const k = (t - v.throwAt) * VIAL_THROW.rate;
+        if (act && k < act.getClip().duration) {
+          play(v, CLIP.attack, 0);
+          act.time = k;
+          v.model.position.y = 0;
+          v.model.children[0].rotation.x = 0;
+          this.pose(v, dt);
+          return;
+        }
+        v.throwAt = v.throwTo = undefined;
+      }
       if (has(CLIP.aim)) {
         // A two-handed gun (the Phalangiste's launcher): held at the hip in the aim pose whether it stands or fires, its
         // arms kept in that pose over the walk's legs, the barrel along its facing (it turns to its foe to shoot).
@@ -2544,7 +2655,9 @@ export class EntityRenderer {
     // A Z drone mining leans into the crystal with a drill's judder (the sparks come from main.ts).
     const mining = e.type === 'drone' && !moving && e.order?.kind === 'gather' && e.order.phase === 'mine';
     const fighting = !!a && !moving && e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
-    const fired = fighting && a ? e.cooldown / ticks(a.cooldown) : 0;
+    // (at most 1: a cooldown held longer than the weapon's own, as the spell bench holds them, threw the Char Pégase's
+    // hull ten tiles off on its recoil, the user 07/12 « le Char Pégase visé semble disparaître dans le plan large »)
+    const fired = fighting && a ? Math.min(1, e.cooldown / ticks(a.cooldown)) : 0;
     if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired);
     const melee = !!a && isMelee(a);
     // A turret turns to its foe while it fights, and back to the front after.
@@ -3715,6 +3828,54 @@ export class EntityRenderer {
  * was begun, 200 ms on a slow machine. Those are shared in turn, never freed with a view (as many as there are types).
  * A geometry that is one view's own (a stand-in model made for one building) gets edges of its own, freed with it. */
 const EDGES = new WeakMap<BufferGeometry, EdgesGeometry>();
+/**
+ * Kit d'invisibilité (the user 07/12: « des parties de squelette LCD de l'unité qui se révèlent de manière évolutive »,
+ * no balls of light): the unit's own edges in the Z's LCD green, seen through its body, revealed part after part from
+ * the ground up in steps as an LCD draws, then kept dim and flickering a little while the kit hides it (dropSkeleton).
+ */
+function lcdSkeleton(v: View): void {
+  const meshes: Mesh[] = [];
+  v.model.traverse((o) => {
+    const m = o as Mesh;
+    // its drawn parts only: no hidden hit box, no glow or glass
+    if (m.isMesh && !(o as SkinnedMesh).isSkinnedMesh && o.visible && !o.userData.noPick && [m.material].flat().every((x) => x.visible && !x.transparent)) meshes.push(m);
+  });
+  if (!meshes.length) return;
+  v.model.updateMatrixWorld(true);
+  const y = new Map(meshes.map((m) => [m, new Box3().setFromObject(m).getCenter(new Vector3()).y]));
+  meshes.sort((a, b) => y.get(a)! - y.get(b)!);
+  const mat = owned(new LineBasicMaterial({ color: 0x5aa83c, transparent: true, opacity: 0.26, depthTest: false, depthWrite: false }));
+  const parts = meshes.map((mesh, i) => {
+    const line = new LineSegments(new EdgesGeometry(mesh.geometry, 30), mat);
+    line.userData.noPick = true;
+    line.renderOrder = 5;
+    mesh.add(line);
+    return { line, n: line.geometry.attributes.position.count, at: (i / meshes.length) * 1.0 };
+  });
+  v.skel = { age: 0, parts, mat };
+}
+
+function stepSkeleton(v: View, dt: number): void {
+  const s = v.skel!;
+  s.age += dt;
+  const step = Math.floor(s.age * 15) / 15; // an LCD's refresh
+  for (const p of s.parts) {
+    const k = Math.max(0, Math.min(1, (step - p.at) / 0.35));
+    p.line.geometry.setDrawRange(0, Math.floor((k * p.n) / 2) * 2);
+  }
+  s.mat.opacity = 0.26 * (Math.random() < 0.06 ? 0.6 : 1);
+}
+
+function dropSkeleton(v: View): void {
+  const s = v.skel!;
+  for (const p of s.parts) {
+    p.line.removeFromParent();
+    p.line.geometry.dispose();
+  }
+  s.mat.dispose();
+  v.skel = undefined;
+}
+
 function edgesOf(g: BufferGeometry): EdgesGeometry {
   if (!SHARED.has(g)) return new EdgesGeometry(g, 35);
   let edges = EDGES.get(g);

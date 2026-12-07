@@ -124,7 +124,10 @@ export class Overlay {
       const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
       const z = (e.py + (e.y - e.py) * alpha) / FP + oz;
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;
-      this.v.set(x, heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0), z).project(camera);
+      // Above the model as drawn, not inside a tall one (the Kit Détection's radar over a socle, the user 07/12).
+      const top = this.top(e.id, e.buildLeft === 0);
+      const base = heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0);
+      this.v.set(x, top !== undefined ? Math.max(base, top + 0.45) : base, z).project(camera);
       const sx = ((this.v.x + 1) / 2) * w;
       const sy = ((1 - this.v.y) / 2) * h - 12;
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) continue;

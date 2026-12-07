@@ -1,4 +1,4 @@
-import { CanvasTexture, DoubleSide, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Quaternion, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, CanvasTexture, DoubleSide, Group, IcosahedronGeometry, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, SphereGeometry, SRGBColorSpace, Vector3 } from 'three';
 
 type Net = { mesh: Mesh<SphereGeometry, MeshStandardMaterial>; from: Vector3; at: Vector3; R: number; H: number; age: number; T: number; seen: boolean; gone: number };
 
@@ -80,6 +80,148 @@ export class Nets {
       n.mesh.scale.set(n.R * (1.2 - 0.2 * d + 0.25 * drop), h * (0.2 + 0.8 * d), n.R * (1.2 - 0.2 * d + 0.25 * drop));
       n.seen = false;
       if (n.gone > 1.2) this.ground.remove(n.mesh), this.live.delete(id);
+    }
+  }
+}
+
+/**
+ * One layer of the sky chart, drawn as thin lines of light on black (its light is added to the scene): 'ring' the
+ * graduated limb and the circles of the tropics, 'sky' the ecliptic, constellations of small stars joined by lines.
+ * Lines only, no sheet nor fill (the user 07/12: « uniquement sous forme de filaments halo… Pas de texture »).
+ */
+function chartLayer(kind: 'ring' | 'sky'): CanvasTexture {
+  const S = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, S, S);
+  g.translate(S / 2, S / 2);
+  const R = S / 2 - 8;
+  g.strokeStyle = g.fillStyle = '#fff';
+  g.shadowColor = '#fff';
+  g.shadowBlur = 6;
+  g.lineCap = 'round';
+  const circle = (r: number, w: number, dash: number[] = [], x = 0, y = 0) => (g.setLineDash(dash), g.beginPath(), g.arc(x, y, r, 0, 6.2832), (g.lineWidth = w), g.stroke());
+  if (kind === 'ring') {
+    circle(R * 0.97, 2.5);
+    circle(R * 0.9, 1.5, [10, 9]);
+    for (let d = 0; d < 360; d += 2) {
+      const a = (d * Math.PI) / 180;
+      const l = d % 30 === 0 ? 0.07 : d % 10 === 0 ? 0.045 : 0.022;
+      g.lineWidth = d % 10 === 0 ? 2 : 1.2;
+      g.setLineDash([]);
+      g.beginPath(), g.moveTo(Math.cos(a) * R * 0.965, Math.sin(a) * R * 0.965), g.lineTo(Math.cos(a) * R * (0.965 - l), Math.sin(a) * R * (0.965 - l)), g.stroke();
+    }
+    // the tropics, and the twelve houses of the sky between the limb and them
+    circle(R * 0.62, 1.3, [4, 7]);
+    circle(R * 0.34, 1.3, [4, 7]);
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6;
+      g.setLineDash([2, 6]);
+      g.lineWidth = 1.1;
+      g.beginPath(), g.moveTo(Math.cos(a) * R * 0.34, Math.sin(a) * R * 0.34), g.lineTo(Math.cos(a) * R * 0.88, Math.sin(a) * R * 0.88), g.stroke();
+    }
+  } else {
+    // the ecliptic, off the middle as on the old charts
+    circle(R * 0.55, 1.8, [], R * 0.12, -R * 0.06);
+    let seed = 11;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    // constellations: a few stars each, joined by thin lines, scattered over the sky
+    for (let k = 0; k < 9; k++) {
+      const a0 = rnd() * 6.2832;
+      const d0 = R * (0.18 + rnd() * 0.6);
+      const stars: [number, number][] = [];
+      let [x, y] = [Math.cos(a0) * d0, Math.sin(a0) * d0];
+      for (let n = 0; n < 4 + Math.floor(rnd() * 3); n++) {
+        stars.push([x, y]);
+        const a = rnd() * 6.2832;
+        x += Math.cos(a) * R * (0.06 + rnd() * 0.07);
+        y += Math.sin(a) * R * (0.06 + rnd() * 0.07);
+        if (Math.hypot(x, y) > R * 0.85) [x, y] = [x * 0.8, y * 0.8];
+      }
+      g.setLineDash([]);
+      g.lineWidth = 1.2;
+      g.beginPath();
+      stars.forEach(([sx, sy], i) => (i ? g.lineTo(sx, sy) : g.moveTo(sx, sy)));
+      g.stroke();
+      for (const [sx, sy] of stars) g.beginPath(), g.arc(sx, sy, 2.5 + rnd() * 3, 0, 6.2832), g.fill();
+    }
+    // loose stars, small points
+    for (let i = 0; i < 70; i++) {
+      const a = rnd() * 6.2832;
+      const d = Math.sqrt(rnd()) * R * 0.86;
+      g.beginPath(), g.arc(Math.cos(a) * d, Math.sin(a) * d, 0.8 + rnd() * 1.6, 0, 6.2832), g.fill();
+    }
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+type Chart = { group: Group; ring: Mesh; sky: Mesh; mats: MeshBasicMaterial[]; age: number; seen: boolean };
+
+/**
+ * Observation céleste (the user 07/12: a circle drawn « inspiré des cartes célestes du 16e siècle, et uniquement sous
+ * forme de filaments halo »): a sky chart in thin lines of pale gold light laid on the zone it reveals, its graduated
+ * limb and tropics turning one way, the ecliptic and the constellations the other; both open out from the middle.
+ */
+export class Charts {
+  private readonly geo = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  private tex?: Record<'ring' | 'sky', CanvasTexture>;
+  private readonly live = new Map<object, Chart>();
+  constructor(private readonly scene: Scene) {}
+
+  /** The chart over a zone still revealed, centre p, reach R (tiles); `left` seconds before it ends. Call every frame. */
+  put(key: object, p: Vector3, R: number, left: number): void {
+    let c = this.live.get(key);
+    if (!c) {
+      this.tex ??= { ring: chartLayer('ring'), sky: chartLayer('sky') };
+      const group = new Group();
+      const mats: MeshBasicMaterial[] = [];
+      const layer = (kind: 'ring' | 'sky', y: number) => {
+        const m = new MeshBasicMaterial({ map: this.tex![kind], color: 0xffe6b0, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, opacity: 0 });
+        mats.push(m);
+        const mesh = new Mesh(this.geo, m);
+        mesh.position.y = y;
+        mesh.renderOrder = 2;
+        group.add(mesh);
+        return mesh;
+      };
+      const sky = layer('sky', 0);
+      const ring = layer('ring', 0.01);
+      this.scene.add(group);
+      c = { group, ring, sky, mats, age: 0, seen: true };
+      this.live.set(key, c);
+    }
+    c.seen = true;
+    c.group.position.copy(p);
+    c.group.scale.setScalar(R);
+    const open = Math.min(1, c.age / 0.9);
+    const ease = 1 - (1 - open) ** 3;
+    c.ring.scale.setScalar(0.35 + 0.65 * ease);
+    c.sky.scale.setScalar(0.1 + 0.9 * Math.min(1, Math.max(0, (c.age - 0.2) / 0.9)) ** 0.5);
+    const fade = Math.min(open, Math.max(0, Math.min(1, left / 0.8)));
+    // a slow breath in their light
+    const breath = 0.85 + 0.15 * Math.sin(c.age * 2.4);
+    c.mats[0].opacity = 0.75 * fade * breath;
+    c.mats[1].opacity = 0.9 * fade;
+  }
+
+  /** Turns the charts and takes away those not put this frame. */
+  step(dt: number): void {
+    for (const [key, c] of this.live) {
+      if (!c.seen) {
+        this.scene.remove(c.group);
+        for (const m of c.mats) m.dispose();
+        this.live.delete(key);
+        continue;
+      }
+      c.seen = false;
+      c.age += dt;
+      c.ring.rotation.y += dt * 0.12;
+      c.sky.rotation.y -= dt * 0.2;
     }
   }
 }
