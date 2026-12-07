@@ -5,7 +5,7 @@ import { Streaks } from './streaks';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
-import { ABILITIES, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
+import { ABILITIES, abilitiesOf, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
 import { currentBiome, quakeGround } from '../terrain';
@@ -15,7 +15,7 @@ import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
 import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
 import { Drops, Nets } from './humanfx';
-import { Burrows, Holos, Scaffolds, SmokeWalls } from './isfx';
+import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { BALISE, Fronts, Lcd, Pulses, Radars, Stasis } from './zfx';
 import { SandStorms } from './sandstorm';
 import { SandRibbon } from './sandribbon';
@@ -350,6 +350,7 @@ export class Effects {
   private readonly buriedAt = new Map<number, number>();
   private readonly smokeWalls: SmokeWalls;
   private readonly scaffolds: Scaffolds;
+  private readonly locks: Locks;
   /** The player this screen is (main.ts): marks only its owner sees. */
   player = 0;
   private readonly pulses: Pulses;
@@ -549,6 +550,7 @@ export class Effects {
     this.burrowMarks = new Burrows(fx, (x, z) => heightAt(this.map, x, z));
     this.smokeWalls = new SmokeWalls(scene);
     this.scaffolds = new Scaffolds(scene);
+    this.locks = new Locks(scene);
     this.pulses = new Pulses(scene);
     this.stasis = new Stasis(scene);
     this.fronts = new Fronts(scene);
@@ -1493,6 +1495,12 @@ export class Effects {
         this.later.push({ t: 0.15, fn: () => (this.rise(p, R, 0x8fe8ff, 34, 1.3, true), shards(p.clone().setY(p.y + 0.3), 0xc8f4ff, 22, R * 0.9)) });
         return true;
       }
+      case 'silence': {
+        // Silence des ions: a line from the Druide to the spot (its scaffold while it lasts, put up bar by bar:
+        // Effects.isSpells; no circles or falling lines, which were the Manteau's, the user 07/12).
+        beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.3), 0x3ae6ff);
+        return true;
+      }
       case 'chocmental': {
         // Choc mental: a fine, straight violet line from the Assassin to the head it strikes, three short pulses of light
         // running down it (the user 07/12: « l'éclair, bof », something cleaner, like the orb and the drone), and a circle
@@ -1990,25 +1998,17 @@ export class Effects {
     // Silence des ions: a dome of cold light over the zone, a marked edge on the ground, motes drifting inside.
     for (const zn of world.silences) {
       if (zn.until <= world.tick) continue;
-      const p = this.at(zn.x, zn.y, 0.05);
-      const R = zn.r / FP;
-      const edge = Math.round(R * 10);
-      for (let i = 0; i < edge; i++) {
-        const a = (i / edge) * 6.28 + t * 0.15;
-        this.hold(this.tex.glow, 0xa8d0ff, p.clone().add(new Vector3(Math.cos(a) * R, 0.1, Math.sin(a) * R)), 0.32, 1, dt, true);
-      }
-      for (const [lat, n] of [[0.3, 0.8], [0.6, 0.55], [0.85, 0.3]] as const) {
-        const m = Math.round(edge * n);
-        for (let i = 0; i < m; i++) {
-          const a = (i / m) * 6.28 - t * 0.2 * (lat * 2);
-          const rr = R * Math.cos(lat * 1.4);
-          this.hold(this.tex.glow, 0x7aa8ff, p.clone().add(new Vector3(Math.cos(a) * rr, R * 0.45 * Math.sin(lat * 1.4), Math.sin(a) * rr)), 0.22, 0.65, dt, true);
-        }
-      }
-      if (chance(10 * R)) {
-        const a = Math.random() * 6.28;
-        const d = Math.sqrt(Math.random()) * R * 0.9;
-        this.spawn(this.tex.glow, 0xd8e8ff, p.clone().add(new Vector3(Math.cos(a) * d, 0.3 + Math.random() * R * 0.3, Math.sin(a) * d)), new Vector3(0, -0.15, 0), 2, 0.18, 0.12, 0.9, 0, true);
+      this.scaffolds.put(`silence:${zn.x},${zn.y}`, this.at(zn.x, zn.y, 0), zn.r / FP, 1.8);
+      // a padlock over each one in it with a spell of its own (render/isfx.ts Locks): render only, the sim's rule as it was
+      const up = this.scaffolds.age(`silence:${zn.x},${zn.y}`);
+      for (const e of world.entities.values()) {
+        if (e.hp <= 0 || e.inside || !abilitiesOf(e.def as UnitDef).length || Math.hypot(e.x - zn.x, e.y - zn.y) > zn.r || !sees(e)) continue;
+        if (up < (Math.hypot(e.x - zn.x, e.y - zn.y) / zn.r) * 0.55 + 0.2) continue; // locked as the scaffold reaches it
+        const x = (e.px + (e.x - e.px) * alpha) / FP;
+        const z = (e.py + (e.y - e.py) * alpha) / FP;
+        const base = heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0);
+        const tall = this.top(e.id) ?? base + (e.def.kind === 'building' ? 1.2 + (e.def as { size: number }).size * 0.3 : 0.9 + (e.radius / FP) * 0.8);
+        this.locks.put(e.id, new Vector3(x, Math.max(tall, base + 0.6) + 0.45, z));
       }
     }
     // Mur d'énergie: lines of field running along it. Concentration énergétique: a prism over its disc.
@@ -3857,6 +3857,7 @@ export class Effects {
     this.burrowMarks.step();
     this.smokeWalls.step(dt);
     this.scaffolds.step(dt);
+    this.locks.step(dt, this.eye);
     this.corrosion = this.corrosion.filter((c) => {
       if (c.age < 0) return (c.age += dt), c.mesh.scale.setScalar(0.001), true;
       c.age += dt;

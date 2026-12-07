@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Vector3, BoxGeometry, InstancedMesh, Matrix4, Quaternion } from 'three';
+import { AdditiveBlending, BufferGeometry, CanvasTexture, Color, CylinderGeometry, ShaderMaterial, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, LineBasicMaterial, LineSegments, type Material, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene, Vector3, BoxGeometry, InstancedMesh, Matrix4, Quaternion, TorusGeometry, type Camera } from 'three';
 
 /**
  * What a hologram draws (the user 07/12: « des choses plus science-fiction » for the Isdaris, no dot rings, no balls of
@@ -501,7 +501,8 @@ type Scaffold = { mesh: InstancedMesh; bars: Bar[]; age: number; seen: boolean; 
  * Silence des ions (the user 07/12: « comme un champ magnétique qui gèle la zone. Comme un échafaudage carré cyan qui
  * s'établit sur la zone et gèle tous les sorts »): a scaffold of thin cyan bars on a square lattice over the zone, put up
  * bar by bar from the middle out in under a second, then standing still while the zone lasts; a faint shiver of light
- * running along its bars, now and then a bar flaring as a charge runs down it.
+ * running along its bars, now and then a bar flaring as a charge runs down it. (then « beaucoup plus discret »: a wider
+ * mesh, no middle rail, bars half as thick and dim.)
  */
 export class Scaffolds {
   private readonly box = new BoxGeometry(1, 1, 1);
@@ -517,10 +518,10 @@ export class Scaffolds {
     let o = this.live.get(key);
     if (!o) {
       const bars: Bar[] = [];
-      const step = 1.5;
+      const step = 2.2;
       const n = Math.floor(r / step);
       const inside = (i: number, j: number) => Math.hypot(i * step, j * step) <= r - 0.2;
-      const levels = [0.04, h * 0.5, h];
+      const levels = [0.04, h];
       for (let i = -n; i <= n; i++)
         for (let j = -n; j <= n; j++) {
           if (!inside(i, j)) continue;
@@ -546,6 +547,11 @@ export class Scaffolds {
     o.mesh.position.copy(at);
   }
 
+  /** How long a scaffold has stood (s), 0 if none: its bars reach a point `d` of its radius out at d * 0.55 s. */
+  age(key: string): number {
+    return this.live.get(key)?.age ?? 0;
+  }
+
   step(dt: number): void {
     for (const [k, o] of this.live) {
       if (!o.seen) {
@@ -567,12 +573,12 @@ export class Scaffolds {
         this.v.subVectors(b.to, b.from).normalize();
         this.q.setFromUnitVectors(UP, this.v);
         const mid = this.v.multiplyScalar(len * grow * 0.5).add(b.from);
-        this.m.compose(mid, this.q, SIZE.set(0.045, Math.max(1e-4, len * grow), 0.045));
+        this.m.compose(mid, this.q, SIZE.set(0.022, Math.max(1e-4, len * grow), 0.022));
         o.mesh.setMatrixAt(i, this.m);
         // a faint shiver of light along the lattice, never agitated; a flare on the bar a charge runs down
-        const shiver = 0.55 + 0.12 * Math.sin(o.age * 2.3 + (b.from.x + b.to.z) * 1.7) + 0.06 * Math.sin(o.age * 7.1 + i);
-        const flare = i === o.spark && o.sparkLeft > 0 ? 1.6 : 0;
-        const fresh = grow < 1 ? 1 + (1 - grow) * 1.5 : 1;
+        const shiver = 0.16 + 0.05 * Math.sin(o.age * 2.3 + (b.from.x + b.to.z) * 1.7) + 0.03 * Math.sin(o.age * 7.1 + i);
+        const flare = i === o.spark && o.sparkLeft > 0 ? 0.6 : 0;
+        const fresh = grow < 1 ? 1 + (1 - grow) * 0.8 : 1;
         this.c.setHex(0x3ae6ff).multiplyScalar((shiver + flare) * fresh * Math.min(1, grow * 3));
         o.mesh.setColorAt(i, this.c);
       });
@@ -583,3 +589,65 @@ export class Scaffolds {
 }
 const UP = new Vector3(0, 1, 0);
 const SIZE = new Vector3();
+
+/**
+ * Silence des ions, who it holds (the user 07/12: « je retiens l'idée du cadenas sur chaque unité concernée »): a small
+ * cyan padlock over each unit or building with a spell of its own standing in the zone, for as long as it stands there,
+ * turned to the camera so its shape reads; it closes with a snap as it comes and fades as it goes.
+ */
+export class Locks {
+  private readonly body = new BoxGeometry(0.34, 0.27, 0.06);
+  private readonly hole = new BoxGeometry(0.05, 0.1, 0.065);
+  private readonly shackle = new TorusGeometry(0.11, 0.032, 8, 20, Math.PI);
+  private readonly live = new Map<number, { g: Group; mats: MeshBasicMaterial[]; age: number; seen: boolean; out: number }>();
+  constructor(private readonly scene: Scene) {}
+
+  /** Shows while called each frame: the one held, and the point over its head. */
+  put(id: number, at: Vector3): void {
+    let o = this.live.get(id);
+    if (!o) {
+      const mat = (c: number, a: number) => new MeshBasicMaterial({ color: c, transparent: true, opacity: a, depthWrite: false, depthTest: false, toneMapped: false });
+      const mats = [mat(0x3ae6ff, 0.9), mat(0x8af0ff, 0.95), mat(0x06343e, 0.95)];
+      const g = new Group();
+      const body = new Mesh(this.body, mats[0]);
+      const shackle = new Mesh(this.shackle, mats[1]);
+      shackle.position.y = 0.135;
+      shackle.name = 'shackle';
+      const hole = new Mesh(this.hole, mats[2]);
+      hole.position.set(0, -0.02, 0.01);
+      body.renderOrder = shackle.renderOrder = 5;
+      hole.renderOrder = 6;
+      g.add(body, shackle, hole);
+      g.userData.noPick = true;
+      this.scene.add(g);
+      o = { g, mats, age: 0, seen: true, out: 0 };
+      this.live.set(id, o);
+    }
+    o.seen = true;
+    o.out = 0;
+    o.g.position.copy(at);
+  }
+
+  step(dt: number, eye: Camera | null): void {
+    for (const [k, o] of this.live) {
+      if (!o.seen) o.out += dt;
+      o.seen = false;
+      if (o.out > 0.3) {
+        this.scene.remove(o.g);
+        for (const m of o.mats) m.dispose();
+        this.live.delete(k);
+        continue;
+      }
+      o.age += dt;
+      // it drops in open, its shackle snapping shut at 0.2 s; then it turns slowly and bobs a hair
+      const k2 = Math.min(1, o.age / 0.2);
+      o.g.getObjectByName('shackle')!.position.y = 0.135 + 0.08 * (1 - k2);
+      o.g.position.y += 0.15 * (1 - k2) + 0.02 * Math.sin(o.age * 2.2);
+      if (eye) o.g.quaternion.copy(eye.quaternion);
+      const fade = Math.min(1, o.age / 0.15) * (1 - o.out / 0.3);
+      o.mats[0].opacity = 0.9 * fade;
+      o.mats[1].opacity = 0.95 * fade;
+      o.mats[2].opacity = 0.95 * fade;
+    }
+  }
+}
