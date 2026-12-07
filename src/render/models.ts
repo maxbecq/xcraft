@@ -379,8 +379,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'grandconseil',
   // Isdaris buildings modelled in Blender by Fable from their chosen boards (tools/meshy/fable.mjs): see fableLights
   'trone', 'emetteur', 'deflecteur', 'reservepsy', 'pylonesanglant', 'orbecommandement',
-  // and two Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts)
-  'discobole', 'droneprotecteur',
+  // and Isdaris units: the Discobole's monowheel rolls (units.ts wheels), the Drone's plates orbit (life.ts), the
+  // Béhémoth's lens of piste C v2 (the user, 07/12)
+  'discobole', 'droneprotecteur', 'behemoth',
   // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture); their red team
   // cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
   'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'pretresse', 'fantome',
@@ -1350,8 +1351,8 @@ function fableLights(scene: Object3D): void {
       m.userData.vein = true;
       m.emissiveIntensity = Math.min(m.emissiveIntensity, 1.1); // the Portail's was 4: it whitened the lintel
       veinGlow(m);
-    } else if (m.name === 'orbe_halo') {
-      // The Orbe's pool of light on the ground under it: laid a little higher, so the relief does not swallow it.
+    } else if (m.name === 'orbe_halo' || m.name === 'behemoth_sol') {
+      // The Orbe's pool of light on the ground under it (and the Béhémoth's, under its lens): laid a little higher, so the relief does not swallow it.
       o.material = orbGround ??= groundGlow();
       o.position.y += 0.03 / (o.parent?.getWorldScale(new Vector3()).y ?? 1);
       o.userData.noPick = true;
