@@ -26,6 +26,8 @@ export function setBiome(b: Biome): void {
       : null,
   );
 }
+/** How much of the lava's glow a cliff's foot takes (see Biome.cliff). */
+const EMBER = 0.3;
 /** How far a cliff's foot leans out from its top, in tiles. */
 const SLANT = 0.32;
 /** City map: height of the lower city's deck, seen through the chasms. */
@@ -118,6 +120,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const bump = bumpAt(map, vx, vz);
     const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8);
     c.multiplyScalar(rim * (0.94 + noise(vx, vz, 2, 5) * 0.12));
+    // The ground along a glowing foot takes some of its glow (see Biome.cliff).
+    if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
     // Dune crests a little paler than the hollows.
     const dune = reliefAt(map, vx, vz);
     if (dune) c.multiplyScalar(1 + (dune / (B.dunes ?? 1)) * 0.25);
@@ -552,7 +556,14 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         if (over > knee) back += (knee + (most - knee) * (1 - Math.exp(-(over - knee) / (most - knee))) - over) * banded * Math.min(1, s * 3);
       }
       row.push(new Vector3(px + dir.x * back, y + lift, pz + dir.y * back));
-      crow.push(B.rock.clone().lerp(B.rockDark, s * 0.7).multiplyScalar(0.85 + (n + m) * 0.35));
+      const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
+      c.multiplyScalar(0.85 + (n + m) * 0.35);
+      // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
+      if (B.cliff && rock) {
+        const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;
+        c.setRGB(c.r + B.cliff.ember.r * k, c.g + B.cliff.ember.g * k, c.b + B.cliff.ember.b * k);
+      }
+      crow.push(c);
     }
     grid.push(row);
     cols.push(crow);
