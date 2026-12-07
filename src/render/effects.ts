@@ -1925,7 +1925,7 @@ export class Effects {
       if (sc.left <= 0 || world.players[sc.owner]?.faction !== 'z' || BEACON_FLYING.has(`${sc.x},${sc.y}`)) continue;
       const p = this.at(sc.x, sc.y, 0.1);
       const Rs = sc.radius ?? 4;
-      if (BALISE === 'lcd') {
+      if (BALISE !== 'radar') {
         this.lcd.put(`${sc.x},${sc.y}`, p, Rs, sc.left / TICK_RATE);
         continue;
       }

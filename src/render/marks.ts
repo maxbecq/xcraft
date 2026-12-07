@@ -39,8 +39,8 @@ export function marksOf(e: Entity): Mark[] {
 function zones(world: World, seen: (x: number, y: number) => boolean, put: (x: number, z: number, r: number, color: number) => void): void {
   // (Explosif toxique's cloud has no ring: the user 07/12, « pas besoin du cercle au sol »; its fog says where it is.)
   // Zones revealed for a while (Observation céleste, balises, Observatoire…): their reach in tiles, the Forge's by default.
-  // A Z player's Balise de révélation: a dim green ring (the user, 04/12: the bright one dazzled), its light added to the ground.
-  for (const z of world.scans) if (z.left > 0 && !BEACON_FLYING.has(`${z.x},${z.y}`) && world.players[z.owner]?.faction !== 'isdaris' && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.radius ?? BALANCE.rules.observation.radius, world.players[z.owner]?.faction === 'z' ? 0x4c8a3a : 0xfff0c0);
+  // (A Z player's Balise de révélation has none: its LCD's rim says where it is, the user 07/12: « retirer le cercle pointillé ».)
+  for (const z of world.scans) if (z.left > 0 && !BEACON_FLYING.has(`${z.x},${z.y}`) && world.players[z.owner]?.faction !== 'isdaris' && world.players[z.owner]?.faction !== 'z' && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.radius ?? BALANCE.rules.observation.radius, world.players[z.owner]?.faction === 'z' ? 0x4c8a3a : 0xfff0c0);
   for (const e of world.entities.values()) {
     if (e.hp <= 0 || !seen(e.x, e.y)) continue;
     if (e.gravity > 0) put(e.x / FP, e.y / FP, BALANCE.abilities.gravite.radius, 0xa07aff);

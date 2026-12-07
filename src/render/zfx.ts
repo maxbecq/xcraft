@@ -377,7 +377,7 @@ export class Nanites {
   }
 }
 
-/** Preview only: ?balise=lcd shows the Balise de révélation's LCD track, else the radar sweep (Effects.zSpells). */
+/** The Balise de révélation's look: its LCD (the user 07/12: « La version LCD »), or ?balise=radar for the old sweep (Effects.zSpells). */
 export const BALISE = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('balise') ?? '' : '';
 const CELLS = 40;
 const PX = 256;
@@ -389,7 +389,25 @@ const PX = 256;
  * behind, a few cells blinking where it finds something, the seconds left in big seven-segment digits, the whole
  * flickering now and then. It switches on from the centre out once the beacon is down.
  */
+/** A soft green glow round the LCD's rim and over its face (the user 07/12: « pas assez de halo »). */
+function lcdHalo(): CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(120,255,90,0)');
+  r.addColorStop(0.66, 'rgba(120,255,90,0.04)');
+  r.addColorStop(0.78, 'rgba(140,255,100,0.6)');
+  r.addColorStop(1, 'rgba(120,255,90,0)');
+  g.fillStyle = r;
+  g.fillRect(0, 0, 128, 128);
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
 export class Lcd {
+  private readonly halo = lcdHalo();
   private readonly screens = new Map<string, { mesh: Mesh; ctx: CanvasRenderingContext2D; tex: CanvasTexture; lit: Float32Array; age: number; seen: boolean; next: number; max: number }>();
   private readonly geo = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   constructor(private readonly scene: Scene) {}
@@ -404,6 +422,11 @@ export class Lcd {
       tex.magFilter = NearestFilter;
       const mesh = new Mesh(this.geo, new MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
       mesh.renderOrder = 2;
+      // its halo, a little wider than the screen (1 / 0.78 of it, so the bright band sits on the rim)
+      const glow = new Mesh(this.geo, new MeshBasicMaterial({ map: this.halo, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, opacity: 0.4 }));
+      glow.scale.set(1.28, 1, 1.28);
+      glow.position.y = -0.01;
+      mesh.add(glow);
       this.scene.add(mesh);
       s = { mesh, ctx, tex, lit: new Float32Array(CELLS * CELLS), age: 0, seen: true, next: 0, max: 0 };
       this.screens.set(key, s);
@@ -417,9 +440,9 @@ export class Lcd {
     const c = CELLS / 2;
     const on = Math.min(1, s.age / 0.7) * (c + 1); // switching on from the centre out
     const row = Math.floor(((s.age * 0.6) % 1) * CELLS);
-    for (let i = 0; i < lit.length; i++) lit[i] *= 0.82;
+    for (let i = 0; i < lit.length; i++) lit[i] *= 0.55;
     for (let x = 0; x < CELLS; x++) lit[row * CELLS + x] = 1;
-    if (Math.random() < 0.5) lit[Math.floor(Math.random() * lit.length)] = 1;
+    if (Math.random() < 0.2) lit[Math.floor(Math.random() * lit.length)] = 1;
     // The time left as a gauge of five plain bars stacked in the centre, the top ones going out as it runs down
     // (no digits: two of them side by side could read as an ugly symbol; the vigie 07/12).
     const digits = new Set<number>();
@@ -437,9 +460,10 @@ export class Lcd {
         const d = Math.hypot(x + 0.5 - c, y + 0.5 - c);
         if (d > c || d > on) continue;
         const i = y * CELLS + x;
-        const v = digits.has(i) ? 1 : lit[i] * 0.8;
+        const v = digits.has(i) ? 0.85 : lit[i] * 0.45;
         // the panel's dark green ground, its cells lit in LCD green, a black gap between cells
-        ctx.fillStyle = v > 0.05 ? `rgba(${110 + 90 * v},255,${70 + 60 * v},${(0.35 + 0.6 * v) * flicker})` : `rgba(30,70,24,${0.35 * flicker})`;
+        // (the user 07/12: « un chouilla chargé (clair) »: fewer cells lit, and dimmer)
+        ctx.fillStyle = v > 0.05 ? `rgba(${90 + 80 * v},230,${60 + 50 * v},${(0.25 + 0.5 * v) * flicker})` : `rgba(30,70,24,${0.22 * flicker})`;
         ctx.fillRect(x * cell + 0.6, y * cell + 0.6, cell - 1.2, cell - 1.2);
       }
     s.tex.needsUpdate = true;
@@ -454,6 +478,7 @@ export class Lcd {
       }
       this.scene.remove(s.mesh);
       (s.mesh.material as MeshBasicMaterial).dispose();
+      ((s.mesh.children[0] as Mesh).material as MeshBasicMaterial).dispose();
       s.tex.dispose();
       this.screens.delete(key);
     }
