@@ -50,6 +50,8 @@ export interface View {
   stone?: [Mesh, Material | Material[]][];
   /** A Z socle under its invisibility kit: drawn see-through; its own materials, to put back. */
   cloak?: [Mesh, Material | Material[]][];
+  /** The Béhémoth under its Déphasage: drawn as two glitching holograms (see setPhaseHolo); its own materials, to put back. */
+  holo?: PhaseHolo;
   /** An enemy building out of sight: drawn grey, frozen as last seen; its own materials, to put back. */
   ghost?: [Mesh, Material | Material[]][];
   /** Its lights and glows, hidden while a ghost. */
@@ -353,6 +355,130 @@ export function setCloak(v: View, on: boolean, edge: CloakEdge = ''): void {
     if (!(o instanceof Mesh) || !o.visible) return;
     v.cloak!.push([o, o.material]);
     o.material = Array.isArray(o.material) ? o.material.map((m) => cloakOf(m, edge)) : cloakOf(o.material, edge);
+  });
+}
+
+/** A phased Béhémoth (the user 07/12: « se duplique en deux hologrammes un peu superposés qui semblent avoir des glitches
+ * par intermittence, comme des bugs de transmissions »): the model and a copy of it beside, both see-through light with
+ * scan lines; now and then, for a blink, a transmission bug: bands of it slide sideways, the copies jump apart, split in
+ * colour, flicker. */
+export interface PhaseHolo {
+  saved: [Mesh, Material | Material[]][];
+  twin: Object3D;
+  /** Each copy's uniforms: its slide, its band seed, its colour, its strength. */
+  u: { shift: { value: number }; seed: { value: number }; tint: { value: Color }; alpha: { value: number } }[];
+  mats: Material[];
+  /** Seconds to the next bug, and left of the one playing. */
+  next: number;
+  left: number;
+  /** The copy's resting offset (model space, x), and the jump of the bug playing. */
+  jump: number;
+}
+
+const HOLO_TINTS = [0x8ff0ff, 0x9aa8ff];
+
+function holoOf(m: Material, u: PhaseHolo['u'][number], key: string): Material {
+  const c = m.clone();
+  c.transparent = true;
+  c.depthWrite = false;
+  c.blending = AdditiveBlending;
+  const hooks = c.onBeforeCompile;
+  const cache = c.customProgramCacheKey();
+  c.onBeforeCompile = (shader, r) => {
+    hooks.call(c, shader, r);
+    if (shader.uniforms.rimColor) shader.uniforms.rimColor.value = NO_RIM;
+    Object.assign(shader.uniforms, { holoShift: u.shift, holoSeed: u.seed, holoTint: u.tint, holoAlpha: u.alpha });
+    shader.vertexShader = 'uniform float holoShift;\nuniform float holoSeed;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+  {
+    // A bug: bands of the body slid sideways, each by its own amount (world bands, the shift in world units).
+    float hy = (modelMatrix * vec4(transformed, 1.0)).y;
+    float band = floor(hy * 4.0 + holoSeed * 7.0);
+    float on = step(0.45, fract(sin(band * 12.9898 + holoSeed * 78.233) * 43758.5453));
+    float by = fract(sin(band * 39.346 + holoSeed) * 11.135) - 0.5;
+    transformed.x += holoShift * on * by * 2.0 / max(length(modelMatrix[0].xyz), 1e-4);
+  }`,
+    );
+    shader.fragmentShader = 'uniform vec3 holoTint;\nuniform float holoAlpha;\n' + shader.fragmentShader.replace(
+      '#include <dithering_fragment>',
+      `#include <dithering_fragment>
+  float holoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+  float holoLine = 0.7 + 0.3 * step(0.5, fract(gl_FragCoord.y * 0.22));
+  float holoLum = dot(gl_FragColor.rgb, vec3(0.333));
+  gl_FragColor.rgb = holoTint * (0.04 + 0.1 * holoLum + 0.24 * holoEdge) * holoLine * holoAlpha;
+  gl_FragColor.a = 1.0;`,
+    );
+  };
+  c.customProgramCacheKey = () => `${cache}holo${key}`;
+  return c;
+}
+
+/** The phased Béhémoth drawn as two glitching holograms, or back to itself; `dt` plays its bugs. */
+export function setPhaseHolo(v: View, on: boolean, dt: number): void {
+  if (!on) {
+    if (!v.holo) return;
+    for (const [o, m] of v.holo.saved) o.material = m;
+    v.model.traverse((n) => { if (n.userData.holoShadow) { (n as Mesh).castShadow = true; delete n.userData.holoShadow; } });
+    v.holo.twin.removeFromParent();
+    for (const m of v.holo.mats) m.dispose();
+    v.holo = undefined;
+    return;
+  }
+  if (!v.holo) {
+    unflash(v);
+    const u = HOLO_TINTS.map((t, i) => ({ shift: { value: 0 }, seed: { value: i * 0.37 }, tint: { value: new Color(t) }, alpha: { value: 1 } }));
+    const mats: Material[] = [];
+    const made = [new Map<Material, Material>(), new Map<Material, Material>()];
+    const swap = (o: Object3D, i: number, save?: PhaseHolo['saved']) => o.traverse((n) => {
+      if (!(n instanceof Mesh) || !n.visible) return;
+      save?.push([n, n.material]);
+      const one = (m: Material) => {
+        let c = made[i].get(m);
+        if (!c) made[i].set(m, (c = holoOf(m, u[i], String(i))));
+        mats.push(c);
+        return c;
+      };
+      n.material = Array.isArray(n.material) ? n.material.map(one) : one(n.material);
+    });
+    const twin = v.model.clone(true);
+    const saved: PhaseHolo['saved'] = [];
+    swap(v.model, 0, saved);
+    // Light casts no shadow.
+    v.model.traverse((n) => { if (n instanceof Mesh && n.castShadow) { n.castShadow = false; n.userData.holoShadow = true; } });
+    swap(twin, 1);
+    twin.traverse((n) => { if (n instanceof Mesh) n.castShadow = false; });
+    v.model.parent?.add(twin);
+    v.holo = { saved, twin, u, mats, next: 0.4, left: 0, jump: 0 };
+  }
+  const h = v.holo;
+  // The copy beside it, following it, its parts as they move.
+  h.twin.position.copy(v.model.position);
+  h.twin.quaternion.copy(v.model.quaternion);
+  h.twin.scale.copy(v.model.scale);
+  h.twin.children.forEach((c, i) => {
+    const o = v.model.children[i];
+    if (o) { c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); }
+  });
+  h.twin.translateX((0.3 + h.jump) / Math.max(v.model.scale.x, 1e-4));
+  h.twin.translateZ(-0.2 / Math.max(v.model.scale.x, 1e-4));
+  // Its bugs: one every 0.5 to 1.9 s, for a blink; between them a faint shimmer.
+  const t = performance.now() / 1000;
+  h.next -= dt;
+  if (h.next <= 0 && h.left <= 0) {
+    h.left = 0.08 + Math.random() * 0.2;
+    h.next = 0.5 + Math.random() * 1.4;
+    h.jump = (Math.random() - 0.3) * 0.5;
+    for (const x of h.u) x.seed.value = Math.random() * 10;
+  }
+  const bug = h.left > 0;
+  if (bug) h.left -= dt;
+  else h.jump = 0;
+  h.u.forEach((x, i) => {
+    x.shift.value = bug ? 0.12 + 0.18 * Math.random() : 0;
+    // Its colour split while the bug plays: one copy toward red, the other toward blue.
+    x.tint.value.setHex(bug ? (i ? 0x6a5cff : 0xff7ad8) : HOLO_TINTS[i]);
+    x.alpha.value = bug ? (Math.random() < 0.35 ? 0.15 : 1.1) : (i ? 0.7 : 0.9) * (0.9 + 0.1 * Math.sin(t * 23 + i * 2));
   });
 }
 

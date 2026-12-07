@@ -1622,18 +1622,15 @@ export class Effects {
         return true;
       }
       case 'dephasage':
+        // Déphasage: nothing round it (the user 07/12: « Pas de cercle au sol, pas d'animation de cercles qui montent »):
+        // the Béhémoth itself turns into two glitching holograms while it lasts (render/views.ts setPhaseHolo).
+        return true;
       case 'portedephasage': {
-        // Déphasage / Porte de déphasage: the bodies slip out of phase: a circle traced under them and thin white lines
-        // climbing through them (their see-through bodies and sparkles while it lasts: render/units.ts, Effects.isSpells).
-        const R = c.kind === 'portedephasage' ? (BALANCE.abilities.portedephasage.radius ?? 6) : (near((e) => e.type === 'behemoth', 1)?.radius ?? FP) / FP + 0.4;
-        const at = c.kind === 'dephasage' ? this.at(c.x, c.y, FLY_HEIGHT - 0.6) : p;
-        // (the user 07/12, on the Porte: « Enlever les traits verticaux. Quelque chose de plus discret pour l'impact que le
-        // cercle déjà utilisé par l'observatoire. Le motif hexagonal … plus discret »: its own faint mark, no lines climbing)
-        if (c.kind === 'portedephasage') this.holos.flash('phase', p, R + 0.3, 0, 0xdff4ff, 1.4);
-        else {
-          this.holos.flash('hexdisc', p, R + 0.3, 0, 0xdff4ff, 1.2);
-          this.rise(at, R, 0xdff4ff, 22, 1.8);
-        }
+        // Porte de déphasage: the bodies slip out of phase (their see-through bodies and rings while it lasts:
+        // render/units.ts, Effects.lasting). (the user 07/12: « Enlever les traits verticaux. Quelque chose de plus
+        // discret pour l'impact que le cercle déjà utilisé par l'observatoire. Le motif hexagonal … plus discret »)
+        const R = BALANCE.abilities.portedephasage.radius ?? 6;
+        this.holos.flash('phase', p, R + 0.3, 0, 0xdff4ff, 1.4);
         return true;
       }
       case 'observatoire': {
@@ -2039,7 +2036,7 @@ export class Effects {
       // knows who is marked; render/isfx.ts Holos 'mark').
       if (e.marked > 0) this.holos.put(`${e.id}:mark`, 'mark', foot, 0.3, (this.top(e.id) ?? tall) + 0.35, 0xff5a4a);
       // Déphasage, a unit: thin rings sliding up its see-through body, out of phase (render/isfx.ts Holos).
-      if (e.phased > 0 && !building) this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
+      if (e.phased > 0 && !building && e.type !== 'behemoth') this.holos.put(`${e.id}:phase`, 'bands', foot, r + 0.15, (this.top(e.id) ?? tall) + 0.1, 0x9af0ff);
       // Bouclier de plasma, a building: plasma ribbons whirling round it (render/isfx.ts Flux).
       if (e.phased > 0 && building) this.flux.put(e.id, foot, r * 1.35, (this.top(e.id) ?? tall) * 1.15, dt);
       // Enfouissement: a mound of earth over the buried Créature (it sinks under it: render/units.ts), a little dust.
