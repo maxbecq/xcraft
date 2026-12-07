@@ -68,8 +68,12 @@ export function floaters(body: Object3D, seed: number, turnTop = false): { group
     for (let p = o.parent; p; p = p.parent) if (floats.includes(p)) return true;
     return false;
   };
+  // The Émetteur's cyan lines (their middle in its top's box: they run a little below it) are hung on its turning top,
+  // so they turn with its corners (the user, 07/12).
+  const fut = turnTop ? floats.find((f) => f.name === 'float_fut') : undefined;
+  if (fut) for (const o of top('fx_')) if (boxes[floats.indexOf(fut)].containsPoint(new Box3().setFromObject(o).getCenter(new Vector3()))) fut.attach(o);
   const riders = top('fx_').filter((o) => {
-    if (inFloat(o)) return false; // moves with its float already (the Orbe's core and rings)
+    if (inFloat(o)) return false; // moves with its float already (the Orbe's core and rings, the Émetteur's lines)
     const b = new Box3().setFromObject(o);
     return boxes.some((f) => f.containsBox(b));
   });
