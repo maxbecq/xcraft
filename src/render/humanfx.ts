@@ -191,11 +191,10 @@ export class Charts {
   put(key: object, p: Vector3, R: number, left: number): void {
     let c = this.live.get(key);
     if (!c) {
-      this.tex ??= { ring: chartLayer('ring'), sky: chartLayer('sky') };
       const group = new Group();
       const mats: MeshBasicMaterial[] = [];
       const layer = (kind: 'ring' | 'sky', y: number) => {
-        const m = new MeshBasicMaterial({ map: this.tex![kind], color: 0xffe6b0, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, opacity: 0 });
+        const m = this.material(kind);
         mats.push(m);
         const mesh = new Mesh(this.geo, m);
         mesh.position.y = y;
@@ -221,6 +220,18 @@ export class Charts {
     const breath = 0.85 + 0.15 * Math.sin(c.age * 2.4);
     c.mats[0].opacity = 0.68 * fade * breath;
     c.mats[1].opacity = 0.8 * fade;
+  }
+
+  private material(kind: 'ring' | 'sky'): MeshBasicMaterial {
+    this.tex ??= { ring: chartLayer('ring'), sky: chartLayer('sky') };
+    return new MeshBasicMaterial({ map: this.tex[kind], color: 0xffe6b0, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, opacity: 0 });
+  }
+
+  /** For the warm-up (render/prewarm.ts): the charts' two pictures drawn and sent, their program compiled behind the
+   * loading screen, not at the first Observation céleste (a frame held 0.18 to 0.3 s, QA 0.9.248). Kept: freeing its
+   * material would free the program. */
+  samples(): Mesh[] {
+    return (['ring', 'sky'] as const).map((kind) => Object.assign(new Mesh(this.geo, this.material(kind)), { userData: { keep: true } }));
   }
 
   /** Turns the charts and takes away those not put this frame. */

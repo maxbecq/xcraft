@@ -582,8 +582,9 @@ export class Effects {
   }
 
   /** One particle, one streak and the ground stains, as the effects draw them, for the warm-up to compile their programs
-   * (render/prewarm.ts): the abilities' clouds, rings and stains then cost no shader compile in play. */
-  samples(at: Vector3): Object3D[] {
+   * (render/prewarm.ts): the abilities' clouds, rings and stains then cost no shader compile in play. With `humans`
+   * (a Human player in the match), the Observation céleste's sky chart too: its pictures cost the load, not the first cast. */
+  samples(at: Vector3, humans = false): Object3D[] {
     // The particles' own geometry and material (kept: the warm-up must not free them).
     const sprite = new Mesh(this.particles.mesh.geometry, this.particles.mesh.material);
     sprite.frustumCulled = false;
@@ -607,7 +608,9 @@ export class Effects {
     stain.position.copy(at);
     mark.position.copy(at);
     bit.position.copy(at);
-    return [sprite, streak, stain, mark, bit, Prisms.sample(), glassSample()];
+    const charts = humans ? this.charts.samples() : [];
+    for (const c of charts) c.position.copy(at);
+    return [sprite, streak, stain, mark, bit, Prisms.sample(), glassSample(), ...charts];
   }
 
   /** Collects the effects of the tick that just ran. */

@@ -1415,6 +1415,24 @@ export class EntityRenderer {
   ghostAll(): void {
     for (const v of this.views.values()) if (!v.unit && !v.ghost) toGhost(v);
   }
+  /** The warm-up's (render/prewarm.ts): every Béhémoth as the two holograms of its Déphasage (views.ts setPhaseHolo),
+   * which the first Déphasage compiled in play; how many. */
+  phaseAll(): number {
+    let n = 0;
+    for (const v of this.views.values()) if (v.type === 'behemoth') setPhaseHolo(v, true, 0), n++;
+    return n;
+  }
+  /** Back from phaseAll; the holograms' materials handed out to be kept, not freed (freeing them frees their programs). */
+  unphaseAll(): Material[] {
+    const kept: Material[] = [];
+    for (const v of this.views.values()) {
+      if (!v.holo) continue;
+      kept.push(...v.holo.mats);
+      v.holo.mats = [];
+      setPhaseHolo(v, false, 0);
+    }
+    return kept;
+  }
 
   get roots(): Object3D[] {
     return [...this.views.values()].map((v) => v.root);

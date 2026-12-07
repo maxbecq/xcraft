@@ -8,8 +8,8 @@ import type { Post } from './post';
 import { stableShadowDepth } from './shadowdepth';
 import { burstSamples, EntityRenderer, toLight } from './units';
 
-/** The gods' death-light copies compiled in the warm-up, kept so their programs stay. */
-const GOD_LIGHT_KEEP: Material[] = [];
+/** The copies compiled in the warm-up (the gods' death light, the Béhémoth's holograms), kept so their programs stay. */
+const WARM_KEEP: Material[] = [];
 import { hitTint } from './views';
 import { drawXray } from './xray';
 
@@ -79,7 +79,7 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   const bursts = burstSamples(new Vector3(map.width / 2, 1, map.height / 2));
   scene.add(...bursts);
   // The effects' particles and stains too: an ability's first cloud in play compiled them.
-  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2)) ?? []), ...(m.extras ?? [])];
+  const fx = [...(m.effects?.samples(new Vector3(map.width / 2, 1, map.height / 2), world.players.some((p) => p.faction === 'humains')) ?? []), ...(m.extras ?? [])];
   scene.add(...fx);
   stableShadowDepth(scene); // the decor, deposits and ground (each entity's view gets it when made)
   // Hidden while their programs compile (hidden things are compiled too, and shown for the draws below): should the
@@ -189,13 +189,21 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
     for (const root of shapes.godRoots())
       root.traverse((o) => void (o instanceof Mesh && gods.push([o, o.material, o.castShadow])));
     if (gods.length) {
-      for (const root of shapes.godRoots()) GOD_LIGHT_KEEP.push(...toLight(root, new Vector3(), 1).mats);
+      for (const root of shapes.godRoots()) WARM_KEEP.push(...toLight(root, new Vector3(), 1).mats);
       if (m.stop?.()) return;
       renderer.render(scene, rig.camera);
       for (const [o, mat, cast] of gods) {
         o.material = mat;
         o.castShadow = cast;
       }
+    }
+    if (m.stop?.()) return;
+    // Once more with every Béhémoth under its Déphasage, as two holograms (views.ts setPhaseHolo): their programs, which
+    // the first Déphasage compiled in play (a frame held 0.9 to 1.2 s, QA 0.9.248). The copies are kept, as the gods'.
+    if (shapes.phaseAll()) {
+      if (m.stop?.()) return;
+      renderer.render(scene, rig.camera);
+      WARM_KEEP.push(...shapes.unphaseAll());
     }
     if (m.stop?.()) return;
     // And with every building as the grey ghost an enemy's turns into once out of sight (views.ts): compiled when the
