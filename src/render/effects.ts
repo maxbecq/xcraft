@@ -1138,6 +1138,25 @@ export class Effects {
         });
         return true;
       }
+      case 'gel': {
+        // Gel électronique: a cold arc from the Accumulateur to the building; frost bursts off its walls in flakes and
+        // a white cold sinks round its foot (the frozen grid while it lasts: Effects.zSpells).
+        const b = near((e) => e.def.kind === 'building' && e.frozen > 0, 6);
+        const r = b ? (b.def as { size: number }).size * 0.5 : 1;
+        const to = b ? this.at(b.x, b.y, 1.2 + r * 0.4) : p.clone().setY(p.y + 1);
+        const from = head(near((e) => e.kit === 'accumulateur'));
+        for (let k = 0; k < 4; k++) this.later.push({ t: k * 0.07, fn: () => this.arc(from, to, 0x9adfff, 0.08) });
+        this.later.push({
+          t: 0.15,
+          fn: () => {
+            const foot = to.clone().setY(heightAt(this.map, to.x, to.z) + 0.1);
+            this.grains(to, 0xd8f0ff, 34, r * 2.2 + 1, 2.2, 0.08, 0.2, 1.6);
+            this.grains(to, 0xa8d8f4, 16, r * 1.8 + 1, 1.6, 0.11, 0.2, 1.8);
+            this.vapour(foot, 0xe4f2fa, 30, r + 1.6, 2.6, 1.2, 0.03, 0.5);
+          },
+        });
+        return true;
+      }
       case 'kitdetection':
       case 'kitinvisibilite':
       case 'kitreparateur':
