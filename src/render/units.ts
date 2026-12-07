@@ -3208,8 +3208,9 @@ export class EntityRenderer {
     if (latch || ud.reach === undefined) [ud.reach, ud.aim[0]] = this.thrustReach(v, pitch, yaw, ud.aimAt as Vector3 | undefined);
     const ease = (x: number) => x * x * (3 - 2 * x);
     const g = Math.max(guard, ease(Math.min(1, Math.abs(k) * 2))); // on guard, or as he winds up and strikes
-    // The blow: the fork driven home at once and held there a moment (k from 1 down to 0.55), then back on guard.
-    fencePose(r, g, k < 0 ? ease(-k) : 0, k > 0 ? ease(Math.min(1, k / 0.55)) : 0, ud.reach as number, (ud.aim as number[])[0], yaw);
+    // The blow: the fork driven home at once, held there an instant (k from 1 down to 0.8), then snapped back on guard
+    // (the user 07/12: « le coup d'estoc doit être plus vif »).
+    fencePose(r, g, k < 0 ? ease(-k) : 0, k > 0 ? ease(Math.min(1, k / 0.8)) ** 0.5 : 0, ud.reach as number, (ud.aim as number[])[0], yaw);
   }
 
   /**
@@ -3226,51 +3227,36 @@ export class EntityRenderer {
       const tip = this.boneWorld(v, r.haft!, FORK_TIP);
       return !tip || Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z) > dist + 0.05 || tip.y < v.root.position.y - 0.03;
     };
-    const solve = () => {
-      if (!past(1)) return 1;
-      let [lo, hi] = [0, 1];
-      for (let i = 0; i < 6; i++) {
-        const mid = (lo + hi) / 2;
-        if (past(mid)) hi = mid;
-        else lo = mid;
-      }
-      return lo;
-    };
     // A foe the full thrust does not pass (a god, tall and broad): the blow as it was.
     if (!past(1)) return [1, pitch];
-    let ext = 1;
-    for (let i = 0; i < 2; i++) {
-      ext = solve();
-      fencePose(r, 1, 0, 1, ext, pitch, yaw);
-      const fist = this.boneWorld(v, r.grip, r.spec.grip);
-      if (fist) pitch = Math.max(-0.5, Math.min(0.9, Math.atan2(fist.y - at.y, Math.hypot(at.x - fist.x, at.z - fist.z))));
-    }
-    ext = solve();
-    if (!past(ext)) return [ext, pitch];
-    // A foe too close for the long pike to stop at its chest: the fork planted in the ground at its feet, the pike
-    // pitched down until the tip meets the ground, the blow as short as needed for that to be before the foe.
+    // Else the reach and the pike's pitch found together, so the fork ends on the foe's chest (the user 07/12: « le coup
+    // d'estoc [...] ne pas s'arrêter avant d'atteindre l'unité »): at each reach, the pitch that brings the tip to the
+    // chest's height; the longest reach whose tip is then not past the foe. (Shortening the reach alone at a level
+    // pitch left the arm barely moving and the fork in the air over a small foe.)
     const ground = v.root.position.y;
     const tipAt = (e: number, p: number) => {
       fencePose(r, 1, 0, 1, e, p, yaw);
       const tip = this.boneWorld(v, r.haft!, FORK_TIP);
       return tip ? [Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z), tip.y - ground] : [Infinity, 0];
     };
-    const plant = (e: number) => {
-      let [lo, hi] = [pitch, 1.45];
-      for (let i = 0; i < 7; i++) {
+    const chest = Math.max(0.05, at.y - ground);
+    const pitchFor = (e: number) => {
+      let [lo, hi] = [-0.5, 1.45];
+      for (let i = 0; i < 8; i++) {
         const mid = (lo + hi) / 2;
-        if (tipAt(e, mid)[1] > 0) lo = mid;
+        if (tipAt(e, mid)[1] > chest) lo = mid;
         else hi = mid;
       }
-      return hi;
+      return (lo + hi) / 2;
     };
+    if (tipAt(1, pitchFor(1))[0] <= dist + 0.05) return [1, pitchFor(1)];
     let [lo, hi] = [0, 1];
     for (let i = 0; i < 6; i++) {
       const mid = (lo + hi) / 2;
-      if (tipAt(mid, plant(mid))[0] > dist - 0.1) hi = mid;
+      if (tipAt(mid, pitchFor(mid))[0] > dist + 0.05) hi = mid;
       else lo = mid;
     }
-    return [lo, plant(lo)];
+    return [lo, pitchFor(lo)];
   }
 
   /**
@@ -3288,7 +3274,7 @@ export class EntityRenderer {
     const dz = foe.root.position.z - v.root.position.z;
     const off = Math.atan2(dx, dz) - v.model.rotation.y;
     const pitch = Math.atan2(shoulder - chest, Math.max(0.8, Math.hypot(dx, dz)));
-    return [Math.max(-0.5, Math.min(0.7, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off)))), new Vector3(foe.root.position.x, chest, foe.root.position.z)];
+    return [Math.max(-0.5, Math.min(1.2, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off)))), new Vector3(foe.root.position.x, chest, foe.root.position.z)];
   }
 
   /**
