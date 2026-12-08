@@ -1311,6 +1311,7 @@ export class EntityRenderer {
         // above the new one's top: its height from the old model as drawn, in the ratio of their templates (smaller)
         rig = crane((this.span(v)[1] * b.y) / a.y + 2.2, Math.hypot(w, d));
         rig.group.position.set(w, 0, -d);
+        rig.group.rotation.order = 'YXZ'; // turned to face the middle, then tilted on its foot (raised, lowered: craneUp)
         rig.group.rotation.y = Math.atan2(-d, -w);
         rig.group.visible = false;
         v.root.add(rig.group);
@@ -1332,9 +1333,10 @@ export class EntityRenderer {
     m.storeys.forEach((s, i) => (s.visible = m.down ? m.t < (n - i) * STOREY_S : m.t >= i * STOREY_S));
     // the crane put up once the scaffolding is, its hook hanging short
     if (m.rig && !m.down) {
-      const k = MathUtils.smootherstep(m.t, n * STOREY_S, n * STOREY_S + 0.9);
-      m.rig.group.visible = k > 0;
-      m.rig.group.scale.y = Math.max(0.001, k);
+      // (the user 08/12: « Elle ne doit pas apparaître et disparaître par gonflement »): laid on the ground, it is raised
+      // on its foot as such a crane was
+      const S = MathUtils.smootherstep;
+      craneUp(m.rig, S(m.t, n * STOREY_S, n * STOREY_S + 0.4), S(m.t, n * STOREY_S + 0.3, n * STOREY_S + 1.8));
       m.rig.hook.position.set(m.rig.tip.x, m.rig.tip.y - 0.35, 0);
       m.rig.rope.scale.y = 0.35;
     }
@@ -1811,9 +1813,10 @@ export class EntityRenderer {
       const hookY = c.t < end ? c.hi + off + 0.06 : MathUtils.lerp(c.hi + 0.06, rest, S(c.t, end, end + 0.6));
       r.hook.position.set(r.tip.x, hookY, 0);
       r.rope.scale.y = Math.max(0.01, r.tip.y - hookY);
-      r.group.scale.y = Math.max(0.001, 1 - S(c.t, end + 0.6, end + 1.4));
+      // lowered back on its foot, then taken away
+      craneUp(r, 1 - S(c.t, end + 1.9, end + 2.4), 1 - S(c.t, end + 0.6, end + 2.0));
     }
-    if (c.t < (c.rig ? end + 1.4 : end)) return;
+    if (c.t < (c.rig ? end + 2.4 : end)) return;
     for (const [o, y] of c.movers) o.position.y = y;
     c.old.removeFromParent();
     free(c.old);
@@ -6435,4 +6438,13 @@ function unball(saved: [Mesh, Material | Material[]][]): void {
     mesh.castShadow = !!mesh.userData.ballShadow;
     mesh.userData.noAo = false;
   }
+}
+
+/** A crane `seen` (0 to 1: its opacity) and `up` (0 lying on its side on the ground, 1 standing); its rope and hook only
+ * once it stands. */
+function craneUp(c: { group: Object3D; rope: Object3D; hook: Object3D; mats: Material[] }, seen: number, up: number): void {
+  c.group.visible = seen > 0;
+  c.group.rotation.x = (-Math.PI / 2) * (1 - up);
+  for (const m of c.mats) (m.opacity = seen), (m.transparent = seen < 1);
+  c.rope.visible = c.hook.visible = up > 0.98;
 }

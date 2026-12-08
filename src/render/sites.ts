@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RingGeometry, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture,
+  MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { owned, SHARED } from './models';
@@ -515,59 +515,111 @@ function bakeDock(arm: Object3D, key: string): void {
 }
 const _bake = new Matrix4();
 
-const CRANE_WOOD = new MeshStandardMaterial({ color: 0x6a4c33, roughness: 0.95 });
-const CRANE_BRASS = new MeshStandardMaterial({ color: 0xb08a3a, metalness: 0.8, roughness: 0.35 });
-const CRANE_ROPE = new MeshStandardMaterial({ color: 0x3a2e22, roughness: 1 });
-const CRANE_STONE = new MeshStandardMaterial({ color: 0x8a8273, roughness: 1 });
+/** Weathered timber: grain running along the beams (a canvas, light and dark streaks, a few knots), tinted by the colour. */
+let grain: Texture | null = null;
+function woodGrain(): Texture {
+  if (grain) return grain;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#b89a76';
+  g.fillRect(0, 0, 64, 256);
+  let r = 7;
+  const rand = () => (r = (r * 9301 + 49297) % 233280) / 233280;
+  for (let x = 0; x < 64; x += 1 + Math.floor(rand() * 3)) {
+    const l = 0.55 + rand() * 0.5;
+    g.fillStyle = `rgba(${Math.round(70 * l)},${Math.round(48 * l)},${Math.round(30 * l)},${0.25 + rand() * 0.35})`;
+    g.fillRect(x, 0, 1 + rand() * 1.5, 256);
+  }
+  for (let i = 0; i < 4; i++) {
+    const x = 8 + rand() * 48, y = rand() * 256;
+    g.fillStyle = 'rgba(60,38,22,0.7)';
+    g.beginPath();
+    g.ellipse(x, y, 2.5 + rand() * 2, 6 + rand() * 5, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  grain = new CanvasTexture(c);
+  grain.colorSpace = SRGBColorSpace;
+  return grain;
+}
+
+/** A round timber from `p` to `q`, octagonal, a little thinner at its top end. */
+function log(p: Vector3, q: Vector3, r: number): BufferGeometry {
+  const d = q.clone().sub(p);
+  const g = new CylinderGeometry(r * 0.88, r, d.length(), 8);
+  return g.applyMatrix4(new Matrix4().compose(p.clone().add(q).multiplyScalar(0.5), new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d.normalize()), new Vector3(1, 1, 1)));
+}
 
 /**
- * A timber crane for a Human building site (the user 08/12, on the Grand Conseil: « une grue qui se monte à un angle de
- * l'échafaudage et qui fasse descendre le dôme »): a braced lattice mast `height` tall, its jib reaching `reach` along
- * +x from the mast's top, a short counter-jib with a stone weight, a brass pulley at the tip; its rope (`rope`, one unit
- * long, hanging down from its origin: scale it) and brass hook (`hook`) hang from the tip (`tip`, in the crane's space).
- * Its geometries are its own (freed with it: models.ts free).
+ * A builders' crane of the old kind (the user 08/12: the first one « fait trop moderne. Elle est trop basique dans son
+ * design et ses textures »): a round timber mast bound with iron, four raking shores on a cross of sills, a jib braced
+ * from below with a short tail and a stone counterweight, a great treadwheel behind it whose rope runs up the mast and
+ * out along the jib to a wooden sheave; the hook iron. Its materials its own (fadeable, `mats`), the grain shared.
+ * Lies along +x from its foot at the origin; `tip`: the sheave.
  */
-export function crane(height: number, reach: number): { group: Group; rope: Mesh; hook: Object3D; tip: Vector3 } {
-  const wood: BufferGeometry[] = [];
-  const beam = (len: number, x: number, y: number, z: number, rx = 0, rz = 0, t = 0.05) => wood.push(new BoxGeometry(t, len, t).rotateX(rx).rotateZ(rz).translate(x, y, z));
-  const a = 0.16; // half the mast's side
-  for (const [x, z] of [[a, a], [a, -a], [-a, a], [-a, -a]]) beam(height, x, height / 2, z, 0, 0, 0.06);
-  // cross braces on its four faces, a bay every 0.45
-  const bays = Math.max(2, Math.round(height / 0.45));
-  const bay = height / bays;
-  const diag = Math.hypot(2 * a, bay);
-  const lean = Math.atan2(2 * a, bay);
-  for (let i = 0; i < bays; i++) {
-    const y = (i + 0.5) * bay;
-    const s = i % 2 ? 1 : -1;
-    beam(diag, 0, y, a, 0, s * lean, 0.03);
-    beam(diag, 0, y, -a, 0, -s * lean, 0.03);
-    beam(diag, a, y, 0, s * lean, 0, 0.03);
-    beam(diag, -a, y, 0, -s * lean, 0, 0.03);
-    beam(2 * a, 0, i * bay, a, 0, Math.PI / 2, 0.035);
-    beam(2 * a, 0, i * bay, -a, 0, Math.PI / 2, 0.035);
+export function crane(height: number, reach: number): { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; mats: Material[] } {
+  const wood = owned(new MeshStandardMaterial({ map: woodGrain(), color: 0x9a7a58, roughness: 0.92 }));
+  const dark = owned(new MeshStandardMaterial({ map: woodGrain(), color: 0x6e5238, roughness: 0.95 }));
+  const iron = owned(new MeshStandardMaterial({ color: 0x3a3530, metalness: 0.55, roughness: 0.55 }));
+  const hemp = owned(new MeshStandardMaterial({ color: 0x8c7552, roughness: 1 }));
+  const stone = owned(new MeshStandardMaterial({ color: 0x8a8273, roughness: 1 }));
+  const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+  const T = 1.7; // its timbers' thickness, for a building's scale
+  const timbers: BufferGeometry[] = [];
+  const sills: BufferGeometry[] = [];
+  const bands: BufferGeometry[] = [];
+  const cords: BufferGeometry[] = [];
+  // the cross of sills, squared, on the ground, and the shores raking up from their ends to the mast
+  const foot = 0.8;
+  for (const a of [Math.PI / 4, -Math.PI / 4]) sills.push(new BoxGeometry(2 * foot + 0.2, 0.14, 0.18).rotateY(a).translate(0, 0.05, 0));
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    const end = V((x * foot) / Math.SQRT2, 0.1, (z * foot) / Math.SQRT2);
+    timbers.push(log(end, V(0, Math.min(1.1, height * 0.35), 0), 0.042 * T));
   }
-  // the jib and its counter-jib, two beams side by side, and a king post with its stays
-  const jib = reach + 0.2;
-  for (const z of [0.09, -0.09]) wood.push(new BoxGeometry(jib + 0.8, 0.07, 0.05).translate((jib - 0.8) / 2, height + 0.04, z));
-  beam(0.6, 0, height + 0.3, 0, 0, 0, 0.07);
-  const stay = (x: number) => {
-    const len = Math.hypot(x, 0.55);
-    wood.push(new BoxGeometry(0.02, len, 0.02).rotateZ(Math.atan2(x, 0.55)).translate(x / 2, height + 0.6 - 0.275, 0));
-  };
-  stay(-jib);
-  stay(0.8);
+  // the mast, bound with iron at its joints
+  timbers.push(log(V(0, 0, 0), V(0, height + 0.12, 0), 0.085 * T));
+  for (const y of [0.25, Math.min(1.1, height * 0.35), height * 0.62, height - 0.12]) bands.push(new CylinderGeometry(0.094 * T, 0.094 * T, 0.06, 10).translate(0, y, 0));
+  // the jib and its tail, a brace under it, a king post with its stays
+  const tip = V(reach, height + 0.08, 0);
+  timbers.push(log(V(-0.55, height - 0.02, 0), V(reach + 0.12, height + 0.09, 0), 0.06 * T));
+  timbers.push(log(V(0, height - Math.min(1.2, height * 0.3), 0), V(reach * 0.5, height + 0.03, 0), 0.045 * T));
+  timbers.push(log(V(0, height, 0), V(0, height + 0.5, 0), 0.055 * T));
+  cords.push(log(V(0, height + 0.48, 0), V(reach + 0.05, height + 0.1, 0), 0.012 * T), log(V(0, height + 0.48, 0), V(-0.5, height + 0.02, 0), 0.012 * T));
+  bands.push(new BoxGeometry(0.16, 0.05, 0.16).translate(0, height, 0));
+  // the treadwheel behind, on two A-frames, its axle level with its middle
+  const R = 0.72, wx = -1.35, wy = R + 0.08, wz = 0.2;
+  for (const z of [-wz, wz]) {
+    const rim = new TorusGeometry(R, 0.04, 6, 28).translate(wx, wy, z);
+    timbers.push(rim);
+    for (let i = 0; i < 4; i++) timbers.push(new BoxGeometry(2 * R, 0.05, 0.05).rotateZ((i * Math.PI) / 4).translate(wx, wy, z));
+    for (const sx of [-1, 1]) timbers.push(log(V(wx + sx * 0.32, 0, z * 1.6), V(wx, wy, z * 1.6), 0.035 * T));
+  }
+  for (let i = 0; i < 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    timbers.push(new CylinderGeometry(0.024, 0.024, 2 * wz, 5).rotateX(Math.PI / 2).translate(wx + Math.cos(a) * R, wy + Math.sin(a) * R, 0));
+  }
+  bands.push(new CylinderGeometry(0.03, 0.03, 4 * wz, 8).rotateX(Math.PI / 2).translate(wx, wy, 0));
+  // the hoisting rope: off the wheel's axle, up the mast, along the jib to the sheave
+  cords.push(log(V(wx, wy, 0), V(-0.1, height - 0.05, 0.1), 0.014 * T), log(V(-0.1, height + 0.12, 0.1), V(reach, height + 0.14, 0.1), 0.014 * T));
   const group = new Group();
-  group.add(new Mesh(mergeGeometries(wood), CRANE_WOOD));
-  const weight = new Mesh(new BoxGeometry(0.34, 0.26, 0.32), CRANE_STONE);
-  weight.position.set(-0.65, height - 0.07, 0);
-  const pulley = new Mesh(new CylinderGeometry(0.12, 0.12, 0.1, 12).rotateX(Math.PI / 2), CRANE_BRASS);
-  const tip = new Vector3(reach, height - 0.03, 0);
-  pulley.position.copy(tip);
-  const rope = new Mesh(new CylinderGeometry(0.03, 0.03, 1, 6).translate(0, -0.5, 0), CRANE_ROPE);
+  const meshes = [new Mesh(mergeGeometries(timbers), wood), new Mesh(mergeGeometries(sills), dark), new Mesh(mergeGeometries(bands), iron), new Mesh(mergeGeometries(cords), hemp)];
+  const weight = new Mesh(new BoxGeometry(0.42, 0.34, 0.38), stone);
+  weight.position.set(-0.5, height - 0.2, 0);
+  const sheave = new Mesh(new CylinderGeometry(0.15, 0.15, 0.1, 12).rotateX(Math.PI / 2), dark);
+  sheave.position.copy(tip);
+  // the hanging rope (scaled to its length) and its block and hook, in iron
+  const rope = new Mesh(new CylinderGeometry(0.03, 0.03, 1, 6).translate(0, -0.5, 0), hemp);
   rope.position.copy(tip);
-  const hook = new Mesh(mergeGeometries([new CylinderGeometry(0.1, 0.1, 0.14, 10), new BoxGeometry(0.06, 0.18, 0.06).translate(0, -0.14, 0)]), CRANE_BRASS);
-  group.add(weight, pulley, rope, hook);
+  const hook = new Mesh(
+    mergeGeometries([
+      new BoxGeometry(0.11, 0.13, 0.08),
+      new CylinderGeometry(0.018, 0.018, 0.12, 6).translate(0, -0.12, 0),
+      new TorusGeometry(0.06, 0.018, 6, 12, Math.PI * 1.4).rotateZ(Math.PI * 0.8).translate(0, -0.22, 0),
+    ]),
+    iron,
+  );
+  group.add(...meshes, weight, sheave, rope, hook);
   group.traverse((o) => ((o.userData.noPick = true), (o.castShadow = true)));
-  return { group, rope, hook, tip };
+  return { group, rope, hook, tip, mats: [wood, dark, iron, hemp, stone] };
 }
