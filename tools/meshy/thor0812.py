@@ -317,6 +317,7 @@ arm_zone = (ax > 0.25) & (fcen[:, 2] > 1.6) & (fcen[:, 2] < 3.2) & ((fcen[:, 2] 
 lab = np.zeros(len(fcen), dtype=np.int8)
 lab[(fgold & by_arm & (ax > 0.4)) | (fskin & arm_zone)] = 1
 lab[(lab == 0) & ((fcol.mean(1) > 0.45) | fblue) & ~(by_arm & (ax > 0.4))] = 2  # by the forearm, the cuff's glints vote too
+lab[(lab == 0) & arm_zone & (ax > 0.4) & (fcol[:, 0] > 0.45) & (fcol[:, 0] > fcol[:, 1] + 0.07) & (fcol[:, 2] > 0.35) & ~fblue] = 1  # the arm's skin in its shade, behind: left to the body, it tore in shreds under the cape (the user, 09/12)
 lab[(lab == 0) & fblue] = 2  # the cape's blue the body's, by the forearm too: voted onto the arm, it was dragged in streaks as he struck (the user, 08/12)
 F2 = np.array([(e.link_faces[0].index, e.link_faces[1].index) for e in bm.edges if len(e.link_faces) == 2])
 for _ in range(40):
@@ -359,7 +360,7 @@ for p_ in me.polygons:
     if odd[f].any() and cape[f].sum() * 2 > len(f): cape[[i for i in f if odd[i]]] = 1
 # The body's skin-coloured corners by the arms (no robe mark, being skin) kept off the arms too: on the forearm, they tore
 # the cape faces they close (the user, 08/12).
-robe = np.where(vlimb, 0, np.maximum(robe, (cape == 0) & (V[:, 2] > 0.6))).astype(np.float32)
+robe = np.where(vlimb, 0, np.maximum(robe, (cape == 0) & (V[:, 2] > 0.6) & (V[:, 2] < 2.95))).astype(np.float32)  # not the shoulder's
 cape = cape * ~vlimb  # an arm face's blue corner on the cape's chain: the face torn between them as he struck (the user, 08/12)
 # The cuff, a tube wider than the arm at the elbow: seen from above, as in the game, its open top showed as a hole in
 # the arm (the user, 08/12). The arm's skin is swollen out to the cuff's rim inside it, fading over a fifth of a unit above.
@@ -379,6 +380,22 @@ for a_, b2 in FOREARMS:
     print("cuff top", c0.round(2), "rim", round(float(rim), 3), "skin swollen", int(S.sum()), flush=True)
 me.vertices.foreach_set("co", V.ravel()); me.update()
 print("arm parted from the body along", len(cut), "edges", flush=True)
+# Cloth sunk inside the arm (Meshy's cape and robe through the shoulder), hidden at rest: as the arm swung away it
+# showed in shreds under the cape (the user, 09/12). Those faces go; their corners stay, unused.
+from mathutils.bvhtree import BVHTree
+bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table(); bm.verts.ensure_lookup_table()
+tree = BVHTree.FromPolygons([v.co.copy() for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces if limbf[f.index]])
+gone = []
+for f in bm.faces:
+    c = f.calc_center_median()
+    if limbf[f.index] or abs(c.x) < 0.3 or not 1.6 < c.z < 3.4 or fcol[f.index, 0] > fcol[f.index, 2] + 0.2: continue  # cloth, not the shoulder's skin
+    def inside(p):
+        loc, nor, _, dist = tree.find_nearest(p)
+        return loc is not None and dist < 0.08 and (p - loc).dot(nor) < -0.008
+    if inside(c) and all(inside(v.co) for v in f.verts): gone.append(f)
+bmesh.ops.delete(bm, geom=gone, context="FACES_ONLY")
+bm.to_mesh(me); bm.free(); me.update()
+print("cloth faces inside the arms removed", len(gone), flush=True)
 me.attributes.new("_robe", "FLOAT", "POINT").data.foreach_set("value", robe)
 me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", arm)
 print("robe vertices", int(robe.sum()), "arm skin vertices", int(arm.sum()))

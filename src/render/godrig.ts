@@ -572,11 +572,14 @@ export function procRig(scene: Group, spec: RigSpec): void {
       // Marked cuffs (`_fore`, tools/meshy/thor0812.py) whole on the forearm: the props arm's (-x, grasp) or the
       // other's (fore). Half on the upper arm they twisted as he struck (the user, 08/12).
       const forearm = fores && fores.getX(i) > 0 ? (p.x < 0 ? grasp : fore) : undefined;
-      // The props arm's marks reach over its elbow: past its split only.
-      const cuff = !forearm ? 0 : fores!.getX(i) * (forearm === grasp && graspAt && graspCut ? smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut)) : 1);
+      // The props arm's marks reach over its elbow: past its split on the forearm, short of it on the arm (left to the
+      // torso there, the back of the arm tore in shreds under the cape as he struck, the user 08/12).
+      const mark = forearm ? fores!.getX(i) : 0;
+      const cuff = mark * (forearm === grasp && graspAt && graspCut ? smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut)) : 1);
       if (forearm) {
-        for (let k = 0; k < w.length; k++) w[k] *= 1 - cuff;
+        for (let k = 0; k < w.length; k++) w[k] *= 1 - mark;
         w[index(forearm)] += cuff;
+        w[index(arms[held])] += mark - cuff;
       }
       // Below cutArm a vertex is the arm's or the body's, not shared: a fist against the hem, half to each, stretched
       // eighteen times its size as the arm struck (the base elemental, 03/12). The triangles between are cut below.
