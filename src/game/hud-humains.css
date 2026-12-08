@@ -287,3 +287,8 @@
 /* …and tall enough for its picture, name, cost, time and two lines of what it needs (at 132 px its lines were squeezed
    to 12 px: the time ran under « Requiert »). */
 :root body.humains.humains.mobile .hud-card.tree.down > .node { min-height: 158px; }
+/* The build tree's heading on the console's plate (its plain middle and bottom line), not a fading shade: the cards
+   scrolled under it showed through the words (any width up to 1048 px stays inside the plate's middle). */
+:root body.humains.humains.mobile .hud-card.tree > .tree-head::before {
+  background: #0b1217 url('/hud/humains/console-fond.png') center bottom / auto 115% no-repeat;
+}
