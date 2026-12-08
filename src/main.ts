@@ -46,6 +46,8 @@ import './game/hud-z.css';
 // The same for the Humans' alembic console.
 import './game/hud-humains.css';
 import './game/hud-mobile.css';
+// The Dieux' stone and navy (A v5), over the touch layout's frames too.
+import './game/hud-dieux.css';
 import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK } from './terrain';
 import { isImported } from './maps';
 import { cityAbyss, cityRoads, cityScape, cityStreets, cityUnderdeck, pickBiome } from './render/biome';
