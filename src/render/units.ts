@@ -1925,6 +1925,90 @@ export class EntityRenderer {
    * géant climbs out of it, small at first, unfolding to its full size as it rises. Two copies of the shell (its look,
    * render/cocoon.ts), each cut by a clipping plane at the crack.
    */
+  /**
+   * An Yggdrasill uprooted (the user 08/12: something discreet; then « un saut brusque du modèle enraciné au début de
+   * l'animation, et il faut faire disparaître progressivement le socle »): the walking tree takes the planted one's place
+   * crown for crown, its roots still in the ground, and pulls itself up out of it, swaying a little; the planted one's
+   * socle stays where it stood, fading out. The socle: a copy of the planted tree cut above its foot (a clipping plane).
+   */
+  private uprootStart(v: View, old: Object3D): NonNullable<View['uproot']> {
+    // on the picture's layer only: drawn whole as a building hiding units (render/xray.ts), it would turn the new tree to a silhouette
+    old.traverse((o) => o.layers.set(0));
+    v.root.add(old);
+    v.root.updateMatrixWorld(true);
+    const was = new Box3().setFromObject(old);
+    const now = new Box3().setFromObject(v.model);
+    // (its height above the root, the plane set from it every frame: the root is not yet on the ground)
+    const top = was.min.y - v.root.position.y + (was.max.y - was.min.y) * UPROOT_SOCLE;
+    const cut = new Plane(new Vector3(0, -1, 0), v.root.position.y + top);
+    // the planted tree itself, above its socle, fading out over the walking one (its crown is bigger: no jump)
+    const crown = old.clone();
+    old.add(crown);
+    crown.position.set(0, 0, 0);
+    crown.rotation.set(0, 0, 0);
+    crown.scale.set(1, 1, 1);
+    const above = new Plane(new Vector3(0, 1, 0), -(v.root.position.y + top));
+    const fading: Material[] = [];
+    crown.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.visible = false);
+      const fadeOne = (m: Material) => {
+        const c = Object.assign(owned(m.clone()), { clippingPlanes: [above], transparent: true, depthWrite: false });
+        const prev = m.onBeforeCompile;
+        const key = m.customProgramCacheKey();
+        c.onBeforeCompile = (sh, r) => prev.call(c, sh, r);
+        c.customProgramCacheKey = () => key;
+        fading.push(c);
+        return c;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fadeOne) : fadeOne(mesh.material);
+      mesh.userData.noAo = true;
+      mesh.castShadow = false;
+    });
+    const fades: Material[] = [];
+    old.traverse((o) => {
+      if (o === crown || o.parent === crown || fading.includes((o as Mesh).material as Material)) return;
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.visible = false);
+      const cutOne = (m: Material) => {
+        const c = Object.assign(owned(m.clone()), { clippingPlanes: [cut], transparent: true, depthWrite: false });
+        const prev = m.onBeforeCompile;
+        const key = m.customProgramCacheKey();
+        c.onBeforeCompile = (sh, r) => prev.call(c, sh, r);
+        c.customProgramCacheKey = () => key;
+        fades.push(c);
+        return c;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cutOne) : cutOne(mesh.material);
+      mesh.userData.noAo = true;
+      mesh.castShadow = false;
+    });
+    // crown for crown: the walking tree stands higher on its roots, so it starts that much lower, its roots underground
+    const y = v.model.position.y;
+    return { t: 0, y, from: Math.min(0, was.max.y - now.max.y), socle: old, fades, cut, top, fading, above };
+  }
+
+  private uprootStep(v: View, dt: number): void {
+    const u = v.uproot!;
+    u.t += dt;
+    const S = MathUtils.smootherstep;
+    const k = S(u.t, 0.15, UPROOT_S);
+    v.model.position.y = u.y + u.from * (1 - k);
+    v.model.rotation.z = 0.04 * Math.sin(u.t * 8) * Math.sin(Math.PI * Math.min(1, u.t / UPROOT_S));
+    u.cut.constant = v.root.position.y + u.top;
+    u.above.constant = -(v.root.position.y + u.top);
+    for (const m of u.fading) m.opacity = 1 - S(u.t, 0.05, 0.75);
+    for (const m of u.fades) m.opacity = 1 - S(u.t, 0.2, UPROOT_S + 0.3);
+    if (u.t < UPROOT_S + 0.3) return;
+    v.model.position.y = u.y;
+    v.model.rotation.z = 0;
+    u.socle.removeFromParent();
+    free(u.socle);
+    v.uproot = undefined;
+  }
+
   private hatchStart(v: View, egg: Mesh): View['hatch'] {
     const halves = [new Plane(new Vector3(0, -1, 0)), new Plane(new Vector3(0, 1, 0))].map((plane) => {
       const m = egg.material as MeshStandardMaterial;
@@ -2443,6 +2527,7 @@ export class EntityRenderer {
       let shell: Mesh | undefined;
       // An Yggdrasill uprooted: it pulls itself up out of the ground (uproot).
       const uprooting = !!old && !old.ghost && old.owner === e.owner && `${old.type}mob` === e.type;
+      let uprootFrom: Object3D | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -2470,6 +2555,10 @@ export class EntityRenderer {
         }
         if (lasering) {
           laserFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (uprooting) {
+          uprootFrom = old.model;
           old.model.removeFromParent();
         }
         if (old.ghost) this.ghosts.push(old);
@@ -2506,8 +2595,8 @@ export class EntityRenderer {
       if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
       if (laserFrom) v.laser = this.laserStart(v, laserFrom);
       if (shell) v.hatch = this.hatchStart(v, shell);
-      if (uprooting && fresh) {
-        v.uproot = { t: 0, y: v.model.position.y };
+      if (uprootFrom) {
+        v.uproot = this.uprootStart(v, uprootFrom);
         UPROOTS.push({ at: v.root.position.clone(), r: e.radius / FP });
       }
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
@@ -2700,15 +2789,7 @@ export class EntityRenderer {
       }
       if (v.shift) this.shiftStep(v, e, dt);
       if (v.hatch) this.hatchStep(v, dt);
-      if (v.uproot) {
-        // pulled up out of the ground, swaying a little (the user 08/12: something discreet)
-        const u = v.uproot;
-        u.t += dt;
-        const k = MathUtils.smootherstep(u.t, 0, UPROOT_S);
-        v.model.position.y = u.y - UPROOT_DEPTH * (1 - k);
-        v.model.rotation.z = 0.05 * Math.sin(u.t * 9) * (1 - k);
-        if (u.t >= UPROOT_S) (v.model.position.y = u.y), (v.model.rotation.z = 0), (v.uproot = undefined);
-      }
+      if (v.uproot) this.uprootStep(v, dt);
       if (v.forming) this.formStep(v, e, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
@@ -5430,12 +5511,12 @@ const LASER_FADE = 0.2;
 const HATCH_TOP = 0.9;
 const HATCH_RISE = 1.3;
 const HATCH_S = 2.2;
-/** An Yggdrasill uprooted: how deep it starts in the ground (world units) and how long it takes to pull itself up (s). */
 /** A building destroyed: how long it takes to cave in, and to burn out and sink away (s). */
 const RUIN_FALL = 1.6;
 const RUIN_S = 8;
-const UPROOT_DEPTH = 0.35;
-const UPROOT_S = 1.0;
+/** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
+const UPROOT_S = 1.2;
+const UPROOT_SOCLE = 0.12;
 const CROWN_WAIT = 0.6;
 const CROWN_LOWER = 2.4;
 const CROWN_DROP = 1.6;

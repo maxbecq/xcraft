@@ -152,7 +152,7 @@ export interface View {
   /** A Drake géant just out of its cocoon: the shell cracked in two, the Drake climbing out (units.ts hatchStep). */
   hatch?: { t: number; halves: { half: Mesh; plane: Plane; from: Vector3 }[]; crack: number; size: number; scale: number; lift: number; low: number };
   /** An Yggdrasill just uprooted: pulling itself up out of the ground (units.ts). */
-  uproot?: { t: number; y: number };
+  uproot?: { t: number; y: number; from: number; socle: Object3D; fades: Material[]; cut: Plane; top: number; fading: Material[]; above: Plane };
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
