@@ -364,6 +364,50 @@ const MELEE = new Set(['zw_dechiqueteur']);
 /** The Déchiqueteur's saw on a walker: its radius as modelled (module units), and how much larger it is drawn. */
 const SAW_RADIUS = 0.14;
 const SAW_GROWTH = 2;
+/** The Déchiqueteur's saw node (concepts-z/splitsaw.py) holds the blade and, in the same mesh, the fork that carries it
+ * on the arm: the fork turned with the blade (the user, 08/12). Its triangles reaching wider than the blade's thickness
+ * go to a mesh of their own, set where the saw is on the arm but not spun. Call once the saw is sized and placed. */
+const sawParts = new WeakMap<BufferGeometry, [BufferGeometry, BufferGeometry]>();
+function holdSawFork(saw: Object3D): void {
+  const frame = new Group();
+  frame.position.copy(saw.position);
+  frame.quaternion.copy(saw.quaternion);
+  frame.scale.copy(saw.scale);
+  saw.parent?.add(frame);
+  for (const m of [...saw.children]) {
+    if (!(m instanceof Mesh)) continue;
+    let parts = sawParts.get(m.geometry);
+    if (!parts) {
+      const g = m.geometry as BufferGeometry;
+      const at = g.getAttribute('position');
+      g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      const cx = (min.x + max.x) / 2, wide = 0.4 * (max.x - min.x) / 2; // the blade is under a third of the fork's width
+      const count = g.index ? g.index.count : at.count;
+      const vert = (i: number) => (g.index ? g.index.getX(i) : i);
+      const blade: number[] = [], fork: number[] = [];
+      for (let i = 0; i < count; i += 3) {
+        const tri = [vert(i), vert(i + 1), vert(i + 2)];
+        (tri.some((v) => Math.abs(at.getX(v) - cx) > wide) ? fork : blade).push(...tri);
+      }
+      parts = [blade, fork].map((idx) => {
+        const part = new BufferGeometry();
+        for (const [k, a] of Object.entries(g.attributes)) part.setAttribute(k, a);
+        part.setIndex(idx);
+        return part;
+      }) as [BufferGeometry, BufferGeometry];
+      sawParts.set(m.geometry, parts);
+    }
+    m.geometry = parts[0];
+    const fork = new Mesh(parts[1], m.material);
+    fork.position.copy(m.position);
+    fork.quaternion.copy(m.quaternion);
+    fork.scale.copy(m.scale);
+    fork.castShadow = m.castShadow;
+    fork.userData.noPick = true;
+    frame.add(fork);
+  }
+}
 /** On a building's ring: larger still. */
 const RING_SAW_GROWTH = 3.4;
 /** Per module, after import: a turn about the vertical (radians) and a scale, for a model that is not to the convention. */
@@ -1158,6 +1202,15 @@ export class EntityRenderer {
       const s = (R * 0.9) / Math.max(own.max.x - own.min.x, own.max.z - own.min.z);
       mod.scale.setScalar(s);
       mod.position.set(0, R * 0.07, R);
+      if (tune.ground) {
+        // Its box (behind the arm's root) set on the ring, not inside it (the user, 08/12: on the wheel that turns it).
+        const root = mod.getObjectByName('zw_arm');
+        if (root) {
+          mod.updateWorldMatrix(true, true);
+          const rootZ = mod.worldToLocal(root.getWorldPosition(new Vector3())).z;
+          mod.position.z = R - ((own.min.z + rootZ) / 2) * s;
+        }
+      }
       pivot.add(ring, mod);
       const kit = new Group();
       kit.add(pivot);
@@ -1196,6 +1249,7 @@ export class EntityRenderer {
         const k = Math.max(0.5, Math.sqrt(Math.max(1e-4, target.y * target.y + target.z * target.z - tip.y * tip.y)) / tip.z);
         for (const c of arm.children) if (c !== saw) [c.position.z, c.scale.z] = [c.position.z * k, c.scale.z * k];
         saw.position.z *= k;
+        holdSawFork(saw);
         reach = Math.atan2(tip.y, tip.z * k) - Math.atan2(target.y, target.z);
       }
       v.weapon = { name, o: kit, arm, saw, reach, mod, sawR: sawR * bodyScale, pivot };
@@ -1246,6 +1300,7 @@ export class EntityRenderer {
       const k = Math.max(0.5, Math.sqrt(Math.max(1e-4, target.y * target.y + target.z * target.z - tip.y * tip.y)) / tip.z);
       for (const c of arm.children) if (c !== saw) [c.position.z, c.scale.z] = [c.position.z * k, c.scale.z * k];
       saw.position.z *= k;
+      holdSawFork(saw);
       reach = Math.atan2(tip.y, tip.z * k) - Math.atan2(target.y, target.z);
       sawW = sawR * bodyScale;
     }
