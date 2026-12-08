@@ -4490,6 +4490,11 @@ const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424
 const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
 const ARROW_LENGTH = 1.15;
 const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
+// The nocked arrow as bright as the one in flight (the user 08/12): its white-gold core unlit, an additive gold halo
+// round it, the colours of its streak (effects.ts 'apollon').
+const ARROW_CORE = new MeshBasicMaterial({ color: 0xfff4d0 });
+const ARROW_HALO = new MeshBasicMaterial({ color: 0xffe070, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false });
+const ARROW_HALO_WIDTH = 2.6;
 
 /**
  * Apollon's string and arrow, made once per view, in his skinned mesh's frame (the rig's): `on` a rest point carried by
@@ -4509,8 +4514,8 @@ function makeBowParts(skin: SkinnedMesh, worldRadius?: [number, number]) {
   const unit = 1 / skin.getWorldScale(new Vector3()).x;
   const thick = worldRadius ? (worldRadius[0] / 0.009) * unit : 1;
   const thickArrow = worldRadius ? (worldRadius[1] / 0.022) * unit : 1;
-  const rod = (r: number) => {
-    const m = new Mesh(new CylinderGeometry(r, r, 1, 5), BOW_GOLD);
+  const rod = (r: number, mat: Material = BOW_GOLD) => {
+    const m = new Mesh(new CylinderGeometry(r, r, 1, 5), mat);
     m.frustumCulled = false;
     skin.add(m);
     return m;
@@ -4518,13 +4523,14 @@ function makeBowParts(skin: SkinnedMesh, worldRadius?: [number, number]) {
   const span = (m: Mesh, a: Vector3, b: Vector3) => {
     m.position.copy(a).lerp(b, 0.5);
     m.quaternion.setFromUnitVectors(Y_AXIS, b.clone().sub(a).normalize());
-    const r = m === shaft ? thickArrow : thick;
+    const r = m === shaft ? thickArrow : m === halo ? thickArrow * ARROW_HALO_WIDTH : thick;
     m.scale.set(r, a.distanceTo(b), r);
   };
   const strings: Mesh[] = [];
   strings.push(rod(0.009), rod(0.009));
-  const shaft = rod(0.022);
-  const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), BOW_GOLD);
+  const shaft = rod(0.022, ARROW_CORE);
+  const halo = rod(0.022, ARROW_HALO);
+  const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), ARROW_CORE);
   head.scale.setScalar(thickArrow);
   skin.add(head);
   return {
@@ -4548,11 +4554,12 @@ function makeBowParts(skin: SkinnedMesh, worldRadius?: [number, number]) {
     },
     /** Nocked at `nock`, along `dir`; or from `nock` to `to` when given (skin frame). */
     arrow(nock: Vector3 | undefined, dir: Vector3 | undefined, to?: Vector3) {
-      shaft.visible = head.visible = !!(nock && dir);
+      shaft.visible = halo.visible = head.visible = !!(nock && dir);
       if (!nock || !dir) return;
       const tip = to ?? nock.clone().add(dir.clone().multiplyScalar(ARROW_LENGTH));
       if (to) dir = to.clone().sub(nock).normalize();
       span(shaft, nock, tip);
+      span(halo, nock, tip);
       head.position.copy(tip);
       head.quaternion.setFromUnitVectors(Y_AXIS, dir);
     },
