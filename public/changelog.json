@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.9.253",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "title": "Unités",
+        "lines": [
+          "Apollon refait en haute définition : peau de marbre, tunique sombre à méandres, cape, couronne, nouveau tir à l'arc.",
+          "Le Golem est plus massif, ses pierres tiennent aux pieds et aux mains ; il lance un vrai rocher.",
+          "L'Ankylosaure porte sa catapulte une fois le Trébuchet recherché, et son cavalier la manœuvre."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Humains : console alambic adaptée au mobile (portrait, paysage, tablette) et menu pause assorti.",
+          "Z : menu pause en console rétro ; Options lisible en mobile paysage pour tous les camps.",
+          "Mobile : en-tête de l'arbre Construire opaque et cartes lisibles dans tous les camps ; énergie sous les vignettes de sélection en paysage."
+        ]
+      },
+      {
+        "title": "Cartes",
+        "lines": [
+          "Sanctuaire abandonné : la grande arche est déplacée au passage central, et ce qu'elle cache apparaît en silhouette à la couleur du joueur."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Mesures de performance : plus de téléchargement automatique en fin de partie ni de rechargement en boucle sur iPhone."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.252",
     "date": "2026-12-08",
     "sections": [
