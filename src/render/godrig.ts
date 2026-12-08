@@ -424,6 +424,9 @@ export function procRig(scene: Group, spec: RigSpec): void {
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
   const graspAt = grasp && new Vector3(...spec.grasp!);
   const graspTo = grasp && new Vector3(...spec.grip!);
+  // The props arm's elbow split: the plane halfway between its upper arm's way and its forearm's. A ball round the
+  // elbow took the upper arm's foot onto the forearm, which tore off with it as the forearm turned (the user, 08/12).
+  const graspCut = graspAt && graspTo && new Vector3().subVectors(graspTo, graspAt).normalize().add(graspAt.clone().sub(arms[held].getWorldPosition(new Vector3())).normalize()).normalize();
   const q = new Vector3();
   const index = (o: Object3D) => bones.indexOf(o);
   const meshes: Mesh[] = [];
@@ -550,8 +553,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[index(e)] += g;
       });
       // The props arm's forearm whole, elbow to fist (its inner side, nearer than arms[0], too).
-      if (grasp && graspAt && graspTo && c < 0.5 && robe < 0.5) {
-        const f = 1 - smooth(0.22, 0.3, toSegment(p, graspAt, graspTo));
+      if (grasp && graspAt && graspTo && graspCut && c < 0.5 && robe < 0.5) {
+        const f = (1 - smooth(0.3, 0.38, toSegment(p, graspAt, graspTo))) * smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut!));
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(grasp)] += f;
@@ -568,8 +571,9 @@ export function procRig(scene: Group, spec: RigSpec): void {
       }
       // Marked cuffs (`_fore`, tools/meshy/thor0812.py) whole on the forearm: the props arm's (-x, grasp) or the
       // other's (fore). Half on the upper arm they twisted as he struck (the user, 08/12).
-      const cuff = fores ? fores.getX(i) : 0;
-      const forearm = cuff > 0 ? (p.x < 0 ? grasp : fore) : undefined;
+      const forearm = fores && fores.getX(i) > 0 ? (p.x < 0 ? grasp : fore) : undefined;
+      // The props arm's marks reach over its elbow: past its split only.
+      const cuff = !forearm ? 0 : fores!.getX(i) * (forearm === grasp && graspAt && graspCut ? smooth(-0.12, 0.02, q.copy(p).sub(graspAt).dot(graspCut)) : 1);
       if (forearm) {
         for (let k = 0; k < w.length; k++) w[k] *= 1 - cuff;
         w[index(forearm)] += cuff;
