@@ -245,9 +245,9 @@ let pending: Command[] = [];
 // Bac à sable: the options picked before the match (`&outils=unlimited,instant,reveal`), turned on at its first tick.
 if (SANDBOX) for (const tool of params.get('outils')?.split(',') ?? []) if (tool in SANDBOX_TOOLS) pending.push({ player: PLAYER, kind: 'sandbox', ids: [], tool: tool as SandboxTool, on: true });
 
+// The network banner has the measures' button: nothing saved by itself as an online game breaks off.
 const keepNetGame = () => {
   keepGame(false, 'network');
-  measuresOnce();
   return saved;
 };
 const netGame = MULTI
@@ -365,12 +365,14 @@ function saveMeasures(): void {
   measured ||= f.name; // saved again under the same name (the banner says it)
   saveFile(measured, f.text);
   showRecButtons();
-  if (world.winner !== null) hud.banner.hidden = true; // drawn again with the file's name
+  // Drawn again with the file's name; not under the analysis, whose buttons click the banner's own (rebuilt, they
+  // would be detached and do nothing).
+  if (world.winner !== null && !analysed) hud.banner.hidden = true;
 }
 /** Saved once by itself, on leaving before the end (a save by hand mid-game does not count). */
 let autoSaved = false;
-/** The tab closed, or a network game broken off: the measures saved by themselves, once, if it is not over and the
- * game is not leaving by its own buttons (see autoMeasures). */
+/** The tab closed: the measures saved by themselves, once, if the game is not over and not leaving by its own
+ * buttons (see autoMeasures). */
 function measuresOnce(): void {
   if (!autoMeasures(rec.on, autoSaved, world.winner !== null, page.leaving)) return;
   autoSaved = true;
@@ -551,7 +553,10 @@ const lostBanner = document.createElement('div');
 lostBanner.className = 'net-banner ctx-lost';
 lostBanner.hidden = true;
 lostBanner.innerHTML = `<h2>Affichage perdu</h2><p>${net ? 'La partie continue : l’image revient dès que possible.' : 'La partie est en pause : l’image revient dès que possible.'}</p><button hidden>Recharger la page</button>`;
-lostBanner.querySelector('button')!.onclick = () => location.reload();
+lostBanner.querySelector('button')!.onclick = () => {
+  page.leaving = true; // left by the game's own button: no measures saved by themselves on the way out
+  location.reload();
+};
 document.body.append(lostBanner);
 let lostTimer = 0;
 /**
