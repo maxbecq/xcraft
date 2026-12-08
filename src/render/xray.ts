@@ -21,26 +21,46 @@ const depth = new WebGLRenderTarget(1, 1, { depthBuffer: true, depthTexture: new
 const behind = { tBuild: { value: depth.depthTexture }, uSize: { value: new Vector2(1, 1) } };
 const depthOnly = new MeshBasicMaterial({ colorWrite: false });
 
+/** Scenery that hides units and buildings both (the Sanctuary's round arch): its own depth, the buildings cut by it. */
+const GATES = 29;
+let gates = false;
+const gateDepth = new WebGLRenderTarget(1, 1, { depthBuffer: true, depthTexture: new DepthTexture(1, 1) });
+const throughGate = { tBuild: { value: gateDepth.depthTexture }, uSize: behind.uSize };
+/** Each side's buildings again, on a layer of their own (21 to 28), drawn in its colour where a gate hides them. */
+const builtLayer = (owner: number) => 20 + layerOf(owner);
+const built = new Set<number>();
+
 /** Made on first use: units.ts (TEAM_COLORS) imports this module. */
 let materials: MeshBasicMaterial[] | undefined;
-const makeMaterials = () => TEAM_COLORS.map((color) => {
+let gateMaterials: MeshBasicMaterial[] | undefined;
+const makeMaterials = () => TEAM_COLORS.map((color) => cutBy(color, behind));
+const cutBy = (color: number, uniforms: typeof behind) => {
   const m = new MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, fog: false });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, behind);
+    Object.assign(sh.uniforms, uniforms);
     sh.fragmentShader = `uniform sampler2D tBuild;\nuniform vec2 uSize;\n${sh.fragmentShader.replace('void main() {', 'void main() {\n  float b = texture2D(tBuild, gl_FragCoord.xy / uSize).x;\n  if (gl_FragCoord.z <= b + 1e-5) discard;\n  gl_FragDepth = b - 1e-5;')}`;
   };
   return m;
-});
-onPalette(() => materials?.forEach((m, i) => m.color.setHex(TEAM_COLORS[i])));
+};
+onPalette(() => [materials, gateMaterials].forEach((all) => all?.forEach((m, i) => m.color.setHex(TEAM_COLORS[i]))));
 
-/** Puts a building's meshes on the layer the silhouettes are cut against. */
-export function occluder(model: Object3D): void {
+/** Puts a building's meshes on the layer the silhouettes are cut against, and on its side's (seen through a gate). */
+export function occluder(model: Object3D, owner = -1): void {
+  if (owner >= 0) built.add(builtLayer(owner));
   model.traverse((o) => {
     const m = o as Mesh;
     const mat = m.material as Material | undefined;
     if (!m.isMesh || !o.layers.isEnabled(0) || o.userData.noPick || !mat || Array.isArray(mat) || !mat.visible || mat.transparent) return;
     o.layers.enable(BUILDINGS);
+    if (owner >= 0) o.layers.enable(builtLayer(owner));
   });
+}
+
+/** Puts a piece of scenery (the Sanctuary's round arch) among what hides units, and buildings too: both show through
+ * it as silhouettes in their side's colour. */
+export function gate(model: Object3D): void {
+  gates = true;
+  model.traverse((o) => (o as Mesh).isMesh && o.layers.enable(GATES));
 }
 
 /** Puts a unit's visible meshes on its side's layer (not its pick proxy, rings or see-through glows). */
@@ -78,7 +98,7 @@ export function unxray(model: Object3D): void {
  */
 export function drawXray(renderer: WebGLRenderer, scene: Scene, camera: Camera, target: WebGLRenderTarget | null = null, stop?: () => boolean): void {
   // `stop` (the warm-up's, render/prewarm.ts): asked before each of its draws of the scene, the rest left out.
-  if (!used.size || stop?.()) return;
+  if ((!used.size && !gates) || stop?.()) return;
   const [mask, override, background, autoClear, autoUpdate] = [camera.layers.mask, scene.overrideMaterial, scene.background, renderer.autoClear, scene.matrixWorldAutoUpdate];
   scene.background = null;
   scene.matrixWorldAutoUpdate = false;
@@ -89,6 +109,7 @@ export function drawXray(renderer: WebGLRenderer, scene: Scene, camera: Camera, 
   renderer.setRenderTarget(depth);
   renderer.clear(false, true, false);
   camera.layers.set(BUILDINGS);
+  if (gates) camera.layers.enable(GATES); // the units show through a gate too, never the gate itself
   scene.overrideMaterial = depthOnly;
   // Asked again right before the draw itself; without the buildings' depth there is nothing to cut the units against.
   const cut = !!stop?.();
@@ -103,6 +124,24 @@ export function drawXray(renderer: WebGLRenderer, scene: Scene, camera: Camera, 
     scene.overrideMaterial = (materials ??= makeMaterials())[layer - 1];
     renderer.info.render.frame--; // render() counts it back up: the same frame as the scene's render
     renderer.render(scene, camera);
+  }
+  // The buildings behind a gate: cut against the gates' depth alone (a building never shows through another one).
+  if (gates && !cut && !stop?.()) {
+    if (gateDepth.width !== size.x || gateDepth.height !== size.y) gateDepth.setSize(size.x, size.y);
+    renderer.setRenderTarget(gateDepth);
+    renderer.clear(false, true, false);
+    camera.layers.set(GATES);
+    scene.overrideMaterial = depthOnly;
+    renderer.info.render.frame--;
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(target);
+    for (const layer of built) {
+      if (stop?.()) break;
+      camera.layers.set(layer);
+      scene.overrideMaterial = (gateMaterials ??= TEAM_COLORS.map((c) => cutBy(c, throughGate)))[layer - 21];
+      renderer.info.render.frame--;
+      renderer.render(scene, camera);
+    }
   }
   camera.layers.mask = mask;
   scene.overrideMaterial = override;
