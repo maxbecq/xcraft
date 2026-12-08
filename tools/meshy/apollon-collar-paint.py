@@ -7,7 +7,7 @@ given one paint: the one most of its texels already have; a face with MAJ (2) ne
 (PASSES). Texels of a face that do not match its paint are refilled with the mean of the texels that do (of the face,
 or failing that of its neighbours, or of the region). The edge between band and marble then follows the faces' edges.
 Then the whole texture is padded: texels under no triangle take their covered neighbours' paint (see PAD below).
-The new paint is written to out.png and, as JPEG, put in place of the glb's base colour image (the buffer's last view).
+The new paint is written to out.png and, as JPEG, put in place of the glb's base colour image (the views after it moved).
 
   blender -b --factory-startup --disable-autoexec --python tools/meshy/apollon-collar-paint.py -- in.glb tex.png out.glb out.png
 """
@@ -35,7 +35,8 @@ live = I[:, 0] != I[:, 1]
 c = P[I].mean(1)
 nk = live & (c[:, 1] > 1.62) & (c[:, 1] < 1.68)
 ax = c[nk][:, [0, 2]].mean(0)
-reg = live & (c[:, 1] > Y0) & (c[:, 1] < Y1) & (np.hypot(c[:, 0] - ax[0], c[:, 2] - ax[1]) < RAD)
+ZMAX = float(os.environ.get('REGION_Z', '9'))  # only faces behind this depth (his back, for his cape)
+reg = live & (c[:, 1] > Y0) & (c[:, 1] < Y1) & (np.hypot(c[:, 0] - ax[0], c[:, 2] - ax[1]) < RAD) & (c[:, 2] < ZMAX)
 F = np.nonzero(reg)[0]
 
 def texels(f):
@@ -106,10 +107,13 @@ print('texels under triangles', int(own.sum()), 'padded', padded)
 
 out = bpy.data.images.new('p', W, H, alpha=True); px = np.ones((H, W, 4), np.float32); px[:, :, :3] = T2[::-1]
 out.pixels[:] = px.ravel(); out.filepath_raw = A[3]; out.file_format = 'PNG'; out.save()
-jpg = A[3][:-4] + '.jpg'; subprocess.run(['magick', A[3], '-quality', '95', jpg], check=True); JP = open(jpg, 'rb').read()
+jpg = A[3][:-4] + '.jpg'; subprocess.run(['magick', A[3], '-quality', os.environ.get('JPGQ', '95'), jpg], check=True); JP = open(jpg, 'rb').read()
 img = [x for x in J['images'] if x.get('name') == 'Material_0_baseColor'][0]; v = J['bufferViews'][img['bufferView']]
-o = v.get('byteOffset', 0); assert o + v['byteLength'] >= max(x.get('byteOffset', 0) + x['byteLength'] for x in J['bufferViews']) - 3, 'image view is not last'
-NB = BIN[:o] + JP; v['byteLength'] = len(JP); NB += b'\0' * (-len(NB) % 4); J['buffers'][0]['byteLength'] = len(NB)
+o = v.get('byteOffset', 0); nxt = min([x.get('byteOffset', 0) for x in J['bufferViews'] if x.get('byteOffset', 0) > o] or [len(BIN)])
+NB = BIN[:o] + JP + b'\0' * (-len(JP) % 4); grow = len(NB) - nxt; NB += BIN[nxt:]  # the views after it move with it
+for x in J['bufferViews']:
+    if x.get('byteOffset', 0) > o: x['byteOffset'] = x.get('byteOffset', 0) + grow
+v['byteLength'] = len(JP); NB += b'\0' * (-len(NB) % 4); J['buffers'][0]['byteLength'] = len(NB)
 js = json.dumps(J, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
 open(A[2], 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(NB)) + struct.pack('<II', len(js), 0x4E4F534A) + js + struct.pack('<II', len(NB), 0x004E4942) + NB)
 print('wrote', A[2])

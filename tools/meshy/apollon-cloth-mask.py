@@ -44,23 +44,29 @@ side = np.abs(P[:, 0] - cx)
 hole = WIDE + (STRAP - WIDE) * np.clip((y - ARMPIT) / (NECK - ARMPIT), 0, 1)
 N = g.acc(J, BIN, at['NORMAL'])
 out = np.sign(P[:, 0] - cx) * N[:, 0]  # his flank faces out, his arm's inner side in, toward him
-cloth = np.array([(n in TRUNK and y[i] < NECK and (y[i] < ARMPIT or side[i] < hole[i])) or (n in ARM and y[i] < ARMPIT and side[i] < FLANK and out[i] > -0.2) or (n in THIGH and y[i] > HEM - HEM_PAD) for i, n in enumerate(lead)], np.float32)
+# his arms' bones lead the front and back of his armpits too: there they follow the trunk's armholes (hole), not a cut
+# at ARMPIT, which left a notch of bare skin in his tunic before his armpit (the user, 08/12 c: « un petit creux en
+# triangle qu'il faudrait combler »)
+cloth = np.array([(n in TRUNK and y[i] < NECK and (y[i] < ARMPIT or side[i] < hole[i])) or (n in ARM and y[i] < NECK and side[i] < min(FLANK, hole[i]) and out[i] > -0.2) or (n in THIGH and y[i] > HEM - HEM_PAD) for i, n in enumerate(lead)], np.float32)
 print('trunk middle x', round(cx, 4))
 print('cloth', int(cloth.sum()), 'of', len(cloth))
 
-if '_CLOTH' in at:  # masked before: its values rewritten in place
-    acc = J['accessors'][at['_CLOTH']]
-    o = J['bufferViews'][acc['bufferView']].get('byteOffset', 0) + acc.get('byteOffset', 0)
-    BIN = BIN[:o] + cloth.tobytes() + BIN[o + len(cloth) * 4:]
-    acc['min'], acc['max'] = [float(cloth.min())], [float(cloth.max())]
-else:  # appended as its own buffer view at the end of the one buffer (4-byte aligned)
-    data = cloth.tobytes()
-    pad = (-len(BIN)) % 4
-    off = len(BIN) + pad
-    BIN = BIN + b'\0' * pad + data
-    J['bufferViews'].append({'buffer': 0, 'byteOffset': off, 'byteLength': len(data)})
-    J['accessors'].append({'bufferView': len(J['bufferViews']) - 1, 'componentType': 5126, 'count': len(cloth), 'type': 'SCALAR', 'min': [float(cloth.min())], 'max': [float(cloth.max())]})
-    at['_CLOTH'] = len(J['accessors']) - 1
+def put(name, val):
+    global BIN
+    if name in at:  # written before: its values rewritten in place
+        acc = J['accessors'][at[name]]
+        o = J['bufferViews'][acc['bufferView']].get('byteOffset', 0) + acc.get('byteOffset', 0)
+        BIN = BIN[:o] + val.tobytes() + BIN[o + len(val) * 4:]
+        acc['min'], acc['max'] = [float(val.min())], [float(val.max())]
+    else:  # appended as its own buffer view at the end of the one buffer (4-byte aligned)
+        data = val.tobytes()
+        pad = (-len(BIN)) % 4
+        off = len(BIN) + pad
+        BIN = BIN + b'\0' * pad + data
+        J['bufferViews'].append({'buffer': 0, 'byteOffset': off, 'byteLength': len(data)})
+        J['accessors'].append({'bufferView': len(J['bufferViews']) - 1, 'componentType': 5126, 'count': len(val), 'type': 'SCALAR', 'min': [float(val.min())], 'max': [float(val.max())]})
+        at[name] = len(J['accessors']) - 1
+put('_CLOTH', cloth)
 J['buffers'][0]['byteLength'] = len(BIN)
 
 js = json.dumps(J, separators=(',', ':')).encode()

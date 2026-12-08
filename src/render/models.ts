@@ -1985,7 +1985,8 @@ const CAPE_INSIDE = 0.45;
  * tilt, and the glow's size over them, in the model's space. Sideways: about his nose (the user, 06/12: "par rapport au
  * nez, les yeux ne sont pas centrés, mais trop à gauche"). Measured on the mesh as loaded: his nose's ridge at x 0.063,
  * his face's middle at 0.0575, his sockets level in depth; the lights stood about 0.038. Lowered under his brows into
- * his sockets (the user, 08/12: « les pupilles lumineuses … semblent décalées … devant et vers le haut »).
+ * his sockets (the user, 08/12: « les pupilles lumineuses … semblent décalées … devant et vers le haut »). Their light
+ * bluer and softer than first (the user, 08/12: « moins éblouissant, peut-être plus bleu que blanc »).
  */
 const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: -0.008, out: 0.003, tilt: 0.08, glow: 0.034, light: 0.9, lightR: 0.03 };
 
@@ -2111,19 +2112,19 @@ const BODY = APOLLON_TRY.body;
 /** His tunic's linen (`peau`), his skin's gold (`tunique`), his tunic's cream stone (`deux`). The linen far down (the
  * user, 08/12: « encore plus sombre »): the game's sun and the bloom of his veins lift it, 0.19 still read light brown. */
 const BODY_LOOK = { linen: [0.06, 0.048, 0.033], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7], headVeins: 2.2 };
+/** His cape's edge over his shoulders (model metres): beyond `side` from his middle `cx`, in front of `back` (z, faded), above
+ * `below`, it starts at `edge` and covers him (back to `fillBack`: where the cut stopped, a V) up to `top`, its paint there `blue` of his team colour. */
+/** His skirt's hem (model metres): before and behind him, and at his sides, where its folds end on the mesh (its lip
+ * measured fold by fold, 08/12 c: 0.705 before him, 0.72 to 0.745 at his sides). */
+const HEM = { front: 0.705, side: 0.735 };
+const SHOULDER = { cx: 0.0575, side: 0.15, back: [-0.08, -0.07], fillBack: [-0.2, -0.18], edge: 1.475, below: 1.3, top: 1.56, blue: 0.22 };
+/** His face (model metres): centre and half sizes of the ellipsoid kept clear of gold cracks. */
+const FACE = { centre: [0.06, 1.72, 0.13], radii: [0.085, 0.12, 0.11] };
 /**
  * His tunic's Greek key bands (the user, 08/12: « rendu lin renforcé avec des motifs géométriques grecs en cyan avec
  * halo »): a running key between two rules, at its hem and at its belt (model metres, bottom and top of each band),
  * its cells `cell` metres, cyan with a light round it.
  */
-// its light bluer and softer than first (the user, 08/12: « moins éblouissant, peut-être plus bleu que blanc »)
-/** His face (model metres): centre and half sizes of the ellipsoid kept clear of gold cracks. */
-/** His cape's edge over his shoulders (model metres): beyond `side` from his middle `cx`, in front of `back` (z, faded), above
- * `below`, it starts at `edge` and covers him (back to `fillBack`: where the cut stopped, a V) up to `top`, its paint there `blue` of his team colour. */
-/** His skirt's hem (model metres): before and behind him, and at his sides, where its folds end on the mesh. */
-const HEM = { front: 0.705, side: 0.727 };
-const SHOULDER = { cx: 0.0575, side: 0.15, back: [-0.08, -0.07], fillBack: [-0.2, -0.18], edge: 1.475, below: 1.3, top: 1.56, blue: 0.22 };
-const FACE = { centre: [0.06, 1.72, 0.13], radii: [0.085, 0.12, 0.11] };
 const KEY = { bands: [[0.74, 0.83], [1.065, 1.13]], cell: 0.0085, cyan: [0.0, 0.62, 0.95], light: [0.02, 0.3, 1.0], glow: 0.45, halo: 0.12 };
 /** One cell of the key, row by row from the bottom, bit c for column c (8 columns): spiral hooks joined by a rule. */
 const KEY_ROWS = [0x7f, 0x41, 0x5d, 0x55, 0x51, 0x5f, 0x40, 0x7f];
@@ -2166,13 +2167,16 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
       ${BODY === 'actuel' ? '' : `{ // his cape's edge over his shoulders one clean line (the user, 08/12: « une petite pointe de la cape vers le bas »
         // where it turns down his back, a dark brown fringe painted along it): below it on his shoulders, his skin
         float capeCut = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.back[0].toFixed(2)}, ${SHOULDER.back[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${SHOULDER.below.toFixed(2)}, vMarble.y);
-        float fringe = (1.0 - teamMask) * (1.0 - smoothstep(0.12, 0.25, mMax)) * step(0.2, vMarble.y) * (1.0 - step(1.58, vMarble.y)); // dark paint on his body: a seam, not a colour
+        // only paint warmer than blue: the dark creases of his cape's folds are blue, and went white (the user, 08/12 c:
+        // « petite tache blanche à supprimer »)
+        float warm = step(paint.b, paint.r);
+        float fringe = warm * (1.0 - teamMask) * (1.0 - smoothstep(0.12, 0.25, mMax)) * step(0.2, vMarble.y) * (1.0 - step(1.58, vMarble.y)); // dark paint on his body: a seam, not a colour
         // above it, his cape whole: its painted edge was ragged
         float capeFill = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.fillBack[0].toFixed(2)}, ${SHOULDER.fillBack[1].toFixed(2)}, vMarble.z) * smoothstep(${(SHOULDER.edge + 0.005).toFixed(3)}, ${(SHOULDER.edge + 0.015).toFixed(3)}, vMarble.y) * step(vMarble.y, ${SHOULDER.top.toFixed(2)});
         diffuseColor.rgb = mix(diffuseColor.rgb, teamColor * ${SHOULDER.blue.toFixed(2)}, capeFill * (1.0 - teamMask));
         // behind, where his cape turns down his back, its pale half-painted rim below the edge his skin too: it drew a
         // point there (the user, 08/12: « il reste toujours une petite pointe ici, il faut la couper à la base »)
-        capeCut = max(capeCut, step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * step(${SHOULDER.fillBack[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${(SHOULDER.edge - 0.04).toFixed(3)}, vMarble.y) * (1.0 - smoothstep(0.4, 0.8, teamMask)));
+        capeCut = max(capeCut, step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * step(${SHOULDER.fillBack[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${(SHOULDER.edge - 0.04).toFixed(3)}, vMarble.y) * (1.0 - smoothstep(0.4, 0.8, teamMask)) * warm);
         teamMask = max(teamMask * (1.0 - capeCut), capeFill);
         marble = max(marble, max(capeCut, fringe) * (1.0 - teamMask));
       }`}
