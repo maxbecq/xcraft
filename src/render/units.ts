@@ -970,6 +970,9 @@ export class EntityRenderer {
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye.
     const tip = v && STAFF_TIPS[v.type];
     if (tip) return v.model.localToWorld(new Vector3(...tip));
+    // The Ankylosaure's catapult: its cup (tools/meshy/ankylocatapulte.py).
+    const cup = v?.model.getObjectByName('catapulte_cuiller');
+    if (cup) return cup.getWorldPosition(new Vector3());
     const held = v?.model.getObjectByName('held');
     if (held && typeof held.userData.tip === 'number') return held.localToWorld(new Vector3(0, 0, held.userData.tip));
     return v?.mixer ? v.model.getObjectByName('RightHand')?.getWorldPosition(new Vector3()) : undefined;
@@ -1869,7 +1872,7 @@ export class EntityRenderer {
       // shoot; otherwise face the way it moves. Render only: the simulation keeps no facing.
       const o = e.order;
       const foe = o && (o.kind === 'attack' || o.kind === 'attackMove' || o.kind === 'heal') && o.target ? world.entities.get(o.target) : undefined;
-      const reach = foe && ((world.weapon(e)?.range ?? 2) + 1.5) * FP + foe.radius + e.radius;
+      const reach = foe && ((world.weapon(e)?.range ?? 2) + world.rangeBonus(e, foe) + 1.5) * FP + foe.radius + e.radius;
       // A gunner's barrel points at its foe outright, even while its body is still turning to it (render/units.ts holdAim).
       v.aimAt = foe && reach && Math.hypot(foe.x - e.x, foe.y - e.y) <= reach ? Math.atan2(foe.x - e.x, foe.y - e.y) : undefined;
       v.foeRadius = foe ? foe.radius / FP : undefined;
@@ -1877,8 +1880,12 @@ export class EntityRenderer {
       if (v.aimAt !== undefined) v.target = v.aimAt;
       // The Ankylosaure strikes with its tail club: the game's own turn, three-eighths round (CLUB_TURN), brings the club
       // round onto its foe; it faces it again after. Its pace is its own (ankyTurn).
+      // With the Trébuchet intégré against a building it throws from the catapult on its back, facing its target: no
+      // club, no turn (the user 08/12: « il n'est pas censé bouger la queue en lançant la pierre »).
+      const lobbing = e.type === 'ankylosaure' && v.aimAt !== undefined && foe?.def.kind === 'building' && world.level(e.owner, 'trebuchet') > 0;
+      v.model.userData.lobbing = lobbing;
       if (e.type === 'ankylosaure') ankyColdSeen(e, (e.def as UnitDef).attack?.cooldown ?? 1);
-      const club = e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
+      const club = e.type === 'ankylosaure' && !lobbing && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
       if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
@@ -2707,6 +2714,7 @@ export class EntityRenderer {
         return;
       }
       if (moving || attacking) v.stillSince = undefined;
+      if (e.type === 'ankylosaure') catapultArm(v, e, attacking && !!v.model.userData.lobbing);
       const flying = soars(e);
       // A flyer with clips (the Drake): its wing beat, faster on the move, its breath as it attacks.
       // In its Mutation cocoon it lies still (the user 06/12: « le drake doit être immobile dedans »).
@@ -2718,6 +2726,8 @@ export class EntityRenderer {
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);
         else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace * (WALK_PACE[e.type] ?? 1));
+      } else if (attacking && v.model.userData.lobbing && has(CLIP.idle)) {
+        play(v, CLIP.idle, 1); // the catapult throws (catapultArm), the beast stands still
       } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx' || e.type === 'belluaire')) {
         // Its club swept round in time with its blows: the sweep comes across as the blow lands. The Sphinx's jaws are
         // wide open as its sand leaves (its clip is open from 0.1). The mounted Belluaire's lance is home mid-clip.
@@ -4981,6 +4991,24 @@ function ankyTurn(e: Entity, cooldown: number): number | undefined {
   if (left < ANKY_SWING_MS) return (1 - left / ANKY_SWING_MS) ** 2;
   return undefined;
 }
+/** The Ankylosaure's catapult (tools/meshy/ankylocatapulte.py): its arm at rest laid back over the tail, swung forward
+ * faster and faster onto its stop as the rock leaves (the shot comes as the cooldown runs out, so the rock leaves the
+ * cup there: muzzle), then let back down slowly. */
+const CATAPULT_SWING = 1.6; // radians, from laid back to its stop forward of upright
+const CATAPULT_THROW_MS = 220;
+const CATAPULT_BACK_MS = 900;
+function catapultArm(v: View, e: Entity, lobbing: boolean): void {
+  const arm = (v.model.userData.catapultArm ??= v.model.getObjectByName('catapulte_bras') ?? null) as Object3D | null;
+  if (!arm) return;
+  let k = 0;
+  if (lobbing && !ANKY_COLD.has(e.id)) {
+    const { left, since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+    if (since >= 0 && since < CATAPULT_BACK_MS) k = 1 - MathUtils.smoothstep(since, 0, CATAPULT_BACK_MS);
+    else if (left < CATAPULT_THROW_MS) k = (1 - left / CATAPULT_THROW_MS) ** 2;
+  }
+  arm.rotation.x = CATAPULT_SWING * k;
+}
+
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
 let tickAlpha = 0;
 
