@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.9.254",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "title": "Unités",
+        "lines": [
+          "Thor a un nouveau modèle : cape bleue flottante, marteau tenu par le milieu du manche, frappe plus franche.",
+          "Z : nouvel Assimilateur, une cuve qui bouillonne avec un halo de vapeur lumineuse."
+        ]
+      },
+      {
+        "title": "Effets",
+        "lines": [
+          "Nouvelles animations de transformation : Grand Conseil, Déflecteur, Pylône sanglant, Récepteur armé, Yggdrasill déraciné, Drake géant, Élémentaires, fusion en Golem et Forme de statue du Sphinx.",
+          "Les bâtiments très endommagés se fissurent et brûlent ; détruits, ils s'effondrent en morceaux dans les flammes, avec des flammes plus réalistes."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris : nouvelle console « Cartographe » sur vitre fumée, animée.",
+          "Dieux : nouvelle interface en pierre claire et bleu nuit.",
+          "Humains sur téléphone : bouton menu et bulle de commandes revus.",
+          "Sanctuaire : le portique s'éloigne des combats et laisse voir les unités derrière lui ; iPhone : plus de modèles noirs au retour dans le jeu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.253",
     "date": "2026-12-08",
     "sections": [
