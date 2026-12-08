@@ -168,20 +168,46 @@ void main() {
   gl_FragColor = vec4(mix(vec3(0.0, 0.4, 0.75), vec3(0.55, 1.0, 1.0), clamp(v - 0.8, 0.0, 1.0)) * v, 1.0);
 }`;
 
+/** The vapour of light rising off the Assimilateur's vat in a surge: a shell round the glass, widening as it rises,
+ * of thin strands climbing and fraying, faded out at its foot, its top and wherever the view grazes it, so it has no
+ * edge anywhere (the user, 08/12: not round balls of light). `surge` sets how much of it there is. Additive. */
+const VAPOUR_VERTEX = `varying vec2 vUv;
+varying float vFacing;
+void main() {
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vFacing = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz)));
+  gl_Position = projectionMatrix * mv;
+}`;
+const VAPOUR_FRAGMENT = `uniform float time, surge;
+varying vec2 vUv;
+varying float vFacing;
+void main() {
+  float a = vUv.x * 6.2832, h = vUv.y;
+  // strands sway as they climb, more and more the higher they get
+  float drift = sin(a * 3.0 + time * 0.7) * 0.6 + sin(h * 5.0 - time * 1.9) * 0.8 + h * h * 2.5 * sin(h * 7.0 + a * 2.0 - time * 2.4);
+  float strands = pow(0.5 + 0.5 * sin(a * 11.0 + drift), 4.0) + 0.6 * pow(0.5 + 0.5 * sin(a * 6.0 - drift * 1.3 + 2.0), 3.0);
+  float fray = smoothstep(0.2, 0.9, 0.5 + 0.5 * sin(h * 9.0 - time * 3.2 + a * 2.0 + drift)); // torn into wisps higher up
+  float fade = smoothstep(0.0, 0.2, h) * (1.0 - smoothstep(0.3, 1.0, h)) * smoothstep(0.05, 0.6, vFacing);
+  float v = strands * mix(1.0, fray, h) * fade * surge * 0.7;
+  gl_FragColor = vec4(vec3(0.25, 0.85, 1.0) * v, 1.0);
+}`;
+
 /**
  * The Z Assimilateur at work (its Blender model of 08/12, the glass vat on its lid): cyan liquid boiling hard in the
  * vat (the user, 08/12: more spectacular, eddies, a vortex, agitation, its light varying, a halo escaping now and then).
  * A vortex of bright streaks turns round the glass and a whirlpool on the surface (BOIL_FRAGMENT); bubbles sway up the
  * glass and burst at the surface; the light flickers as it boils. Every few seconds a surge: it all spins faster and
- * flares, the bubbles race, and a halo of light breaks out of the vat and drifts up, fading. Bright, but capped so the
+ * flares, the bubbles race, and a vapour of light breaks out of the vat round its glass and climbs, fraying
+ * (VAPOUR_FRAGMENT). Bright, but capped so the
  * bloom haloes without whitening. The vat as modelled, in the body's frame; nothing shows while the building is still
  * being printed. No halo on the ground: a pale ring round its foot read as an unexplained white circle (the user).
  */
 export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
   group.userData.noPick = true;
-  // The vat's liquid (radius, height, centre: tools/blender/z_assimilateur.py VR, FILL, VZ); its lid's top.
-  const [r, h, y, lid] = [0.2, 0.168, 0.867, 1.13];
+  // The vat's liquid (radius, height, centre: tools/blender/z_assimilateur.py VR, FILL, VZ).
+  const [r, h, y] = [0.2, 0.168, 0.867];
   const top = y + h / 2;
   const boil = (surface: number) =>
     owned(new ShaderMaterial({ uniforms: { time: { value: 0 }, surge: { value: 0 }, flicker: { value: 1 }, surface: { value: surface } }, vertexShader: BOIL_VERTEX, fragmentShader: BOIL_FRAGMENT, transparent: true, depthWrite: false, blending: AdditiveBlending }));
@@ -198,10 +224,12 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
   tex.repeat.set(round, h / ((2 * Math.PI * r) / round) / 2);
   const rising = new Mesh(new CylinderGeometry(r * 1.02, r * 1.02, h, 32, 1, true), owned(new MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, color: 0x30d0ff })));
   rising.position.y = y;
-  // Its light round the vat, breathing and flaring.
-  const glow = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, opacity: 0.25, depthWrite: false, blending: AdditiveBlending, color: 0x50e8ff })));
-  glow.position.y = y;
-  group.add(liquid, surface, rising, glow);
+  // The vapour of light a surge breaks out of the vat: round the glass, rising above the lid, widening.
+  const vapour = owned(new ShaderMaterial({ uniforms: { time: { value: 0 }, surge: { value: 0 } }, vertexShader: VAPOUR_VERTEX, fragmentShader: VAPOUR_FRAGMENT, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide }));
+  const vh = 0.55;
+  const plume = new Mesh(new CylinderGeometry(r * 1.9, r * 1.08, vh, 48, 8, true), vapour);
+  plume.position.y = y - h / 2 + vh / 2;
+  group.add(liquid, surface, rising, plume);
   let seed = e.id * 9301 + 49297;
   const rand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
   // Bubbles up the liquid against the glass (inside it they were hidden by the liquid's own mesh): from the bottom,
@@ -235,13 +263,6 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
   };
   pops.forEach(place);
   pops.forEach((p, i) => (p.age = (i / pops.length) * p.life));
-  // The halo escaping with a surge: soft puffs of light breaking out round the lid and drifting up, swelling, fading.
-  const puffs = Array.from({ length: 5 }, () => {
-    // Not depth-tested: their wide quads cut hard edges where they crossed the lid and the dome.
-    const s = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: AdditiveBlending, color: 0x60f0ff })));
-    group.add(s);
-    return { s, age: 9, life: 1.6, dx: 0, dz: 0 };
-  });
   let nextSurge = 1 + 2 * rand(), surgeAt = -9;
   for (const o of group.children) o.userData.noPick = true;
   body.add(group);
@@ -254,11 +275,6 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
       if (t >= nextSurge) {
         surgeAt = t;
         nextSurge = t + 2.5 + 3.5 * rand();
-        for (const [i, p] of puffs.entries()) {
-          const a = rand() * Math.PI * 2;
-          Object.assign(p, { age: -i * 0.12, life: 1.3 + 0.6 * rand(), dx: Math.cos(a) * 0.12, dz: Math.sin(a) * 0.12 });
-          p.s.position.set(Math.cos(a) * r * 0.6, lid - 0.05, Math.sin(a) * r * 0.6);
-        }
       }
       const since = t - surgeAt;
       const surge = since < 0.25 ? since / 0.25 : Math.exp(-(since - 0.25) * 2.2);
@@ -271,8 +287,8 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
       }
       tex.offset.y -= dt * (0.45 + 0.9 * surge);
       (rising.material as MeshBasicMaterial).opacity = 0.45 + 0.2 * flicker + 0.2 * surge;
-      (glow.material as SpriteMaterial).opacity = Math.min(0.45, 0.1 + 0.12 * flicker + 0.3 * surge);
-      glow.scale.set(r * (3.5 + 1.5 * surge), r * (2.6 + 1.2 * surge), 1);
+      vapour.uniforms.time.value = t + e.id * 3.1;
+      vapour.uniforms.surge.value = 0.12 * flicker + surge; // a wisp always, a plume in a surge
       for (let i = 0; i < n; i++) {
         const j = i * 3, k = i * 4;
         const up = (pos[j + 1] - (y - h / 2)) / h; // faster as it nears the top
@@ -289,21 +305,6 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
         const size = 0.02 + 0.07 * k;
         p.s.scale.set(size, size, 1);
         (p.s.material as SpriteMaterial).opacity = k < 0.85 ? 0.5 + 0.4 * k : 0; // gone at once: popped
-      }
-      for (const p of puffs) {
-        p.age += dt;
-        const k = p.age / p.life;
-        const m = p.s.material as SpriteMaterial;
-        if (k < 0 || k > 1) {
-          m.opacity = 0;
-          continue;
-        }
-        p.s.position.x += p.dx * dt;
-        p.s.position.z += p.dz * dt;
-        p.s.position.y += dt * 0.35;
-        const size = 0.2 + 0.5 * k;
-        p.s.scale.set(size, size, 1);
-        m.opacity = 0.45 * Math.sin(Math.PI * Math.sqrt(k));
       }
     },
   };
