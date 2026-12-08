@@ -278,6 +278,10 @@
   content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(-12px - var(--inset-l)); right: calc(-12px - var(--inset-r));
   background: linear-gradient(rgba(6, 9, 14, 0.85), rgba(6, 9, 14, 0)); pointer-events: none;
 }
+/* Opaque on each side's own panel matter: scrolled, the cards showed through it (08/12). The Humains' is in hud-humains.css. */
+:root body.z.mobile.mobile .hud-card.tree > .tree-head::before { background: linear-gradient(#18181a, #101012); border-bottom: 1px solid rgba(77, 255, 126, 0.45); }
+:root body.isdaris.mobile.mobile .hud-card.tree > .tree-head::before { background: var(--glass); border-bottom: 1px solid rgba(227, 196, 106, 0.6); }
+:root body.dieux.mobile.mobile .hud-card.tree > .tree-head::before { background: var(--glass); border-bottom: 1px solid var(--edge); }
 :root body.mobile.mobile .tree-head > b { font: 700 20px var(--title); letter-spacing: 0.05em; color: var(--amber); text-transform: uppercase; }
 :root body.mobile.mobile .tree-head > span { order: 3; flex-basis: 100%; font: 500 13px/1.25 var(--ui); color: #d7dde3; }
 :root body.mobile.mobile .tree-head > .cmd.close { margin-left: auto; flex: none; width: auto; height: 44px; padding: 0 16px; flex-direction: row; gap: 8px; }
