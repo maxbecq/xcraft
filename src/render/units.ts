@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1365,6 +1365,64 @@ export class EntityRenderer {
     return { g, t: 0, yaw: body.rotation.y, old, fades };
   }
 
+  /**
+   * An Élémentaire changing its form (the user 08/12, on the transitions mock-up: « fais une vidéo d'exemple »): the new
+   * body gains on the old one from the top down over SHIFT_S, the old one left below the line, cut there (clipping
+   * planes on their own copies of the materials); its matter breaks off the line (render/effects.ts SHIFT_LINES).
+   */
+  private shiftStart(v: View, old: Object3D, from: string): View['shift'] {
+    v.root.add(old);
+    // Both measured standing on the ground: the old body then keeps to the new one's height (a flyer's), so the two
+    // meet on one line.
+    const lift = v.model.position.y;
+    v.model.position.y = old.position.y = 0;
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    const base = v.root.position.y;
+    v.model.position.y = lift;
+    const above = new Plane(new Vector3(0, 1, 0), 0);
+    const below = new Plane(new Vector3(0, -1, 0), 0);
+    const cut = (m: Material, plane: Plane) => Object.assign(owned(m.clone()), { clippingPlanes: [plane], clipShadows: true });
+    const whole: Mesh[] = [];
+    const oldWhole: Mesh[] = [];
+    const saved: [Mesh, Material | Material[]][] = [];
+    v.model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      // a shader of its own (glass, flame) is not cut: shown whole once the line is half way down
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (whole.push(mesh), (mesh.visible = false));
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, above)) : cut(mesh.material, above);
+    });
+    old.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void oldWhole.push(mesh);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, below)) : cut(mesh.material, below);
+    });
+    return { old, t: 0, above, below, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.05, saved, whole, oldWhole, from };
+  }
+
+  private shiftStep(v: View, e: Entity, dt: number): void {
+    const s = v.shift!;
+    const k = Math.min(1, (s.t += dt) / SHIFT_S);
+    s.old.position.y = v.model.position.y;
+    const level = v.root.position.y + v.model.position.y + s.hi - (s.hi - s.lo) * MathUtils.smootherstep(k, 0, 1);
+    s.above.constant = -level; // keeps what is above the line: the new form
+    s.below.constant = level; // keeps what is below it: the old one
+    for (const m of s.whole) m.visible = k >= 0.5;
+    for (const m of s.oldWhole) m.visible = k < 0.5;
+    if (k < 1) return void SHIFT_LINES.set(e.id, { y: level, from: s.from, to: e.type });
+    SHIFT_LINES.delete(e.id);
+    for (const [mesh, m] of s.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
+    }
+    s.old.removeFromParent();
+    free(s.old);
+    v.shift = undefined;
+  }
+
   private bloom(v: View, dt: number): void {
     const b = v.bloom!;
     const k = Math.min(1, (b.t += dt) / BLOOM_S);
@@ -1772,6 +1830,9 @@ export class EntityRenderer {
       let carried: View['morph'];
       const blooming = !!old && !old.ghost && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
       let bloomFrom: Object3D | undefined;
+      // An Élémentaire taking another form: its old body stays a moment, to give way to the new one (shift).
+      const shifting = !!old && !old.ghost && old.owner === e.owner && old.type !== e.type && ELEM_FORMS.includes(old.type) && ELEM_FORMS.includes(e.type);
+      let shiftFrom: Object3D | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -1784,6 +1845,10 @@ export class EntityRenderer {
         // The Branche turned Protecteur: its tree stays a moment, to fade out of the new one (bloom).
         if (blooming) {
           bloomFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (shifting) {
+          shiftFrom = old.model;
           old.model.removeFromParent();
         }
         if (old.ghost) this.ghosts.push(old);
@@ -1813,6 +1878,7 @@ export class EntityRenderer {
       }
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
+      if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
       if (old && old !== v && old.rotors && v.rotors) v.rotors.spin = old.rotors.spin;
       // It keeps the way it faced: taking off, as the building stood; setting down, as it flew, turned back as it sinks.
@@ -1999,6 +2065,7 @@ export class EntityRenderer {
         if (line) STONE_LINES.set(e.id, line[0]);
         else STONE_LINES.delete(e.id);
       }
+      if (v.shift) this.shiftStep(v, e, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
         // Up off its side, slowly then steadier, as it lay where it fell.
@@ -4690,6 +4757,10 @@ const THOR_AHEAD = 4.07;
 /** At most this much nearer his foe than he stands (world units), when it is further than his blow reaches. */
 const THOR_CLOSER = 2;
 const THOR_HEAD = new Vector3();
+/** The Élémentaire's forms, the base one too: changing from one to another is drawn (shift). */
+const ELEM_FORMS = ['elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair'];
+/** Seconds an Élémentaire's new form takes to gain on the old one, top to bottom. */
+const SHIFT_S = 1.1;
 const THOR_M = new Matrix4();
 /** Model to world scale of a view's rig. */
 const thorScale = (v: View) => (v.model.userData.thorSkin as Object3D | undefined)?.matrixWorld.getMaxScaleOnAxis() ?? 1;

@@ -137,6 +137,8 @@ export interface View {
   /** The Antre swelling out of the earth while it is built (swell.ts). */
   swell?: Swelling;
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
+  /** An Élémentaire changing its form: the new one gaining on the old from the top down (units.ts shift). */
+  shift?: { old: Object3D; t: number; above: Plane; below: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Mesh[]; oldWhole: Mesh[]; from: string };
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
   /** Light pools on the ground, lit once the building stands. */

@@ -92,8 +92,12 @@ export function seeThrough(e: Entity): boolean {
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
 export const UNDERGROUND = new Map<number, number>();
+/** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
+const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
 /** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
 export const STONE_LINES = new Map<number, number>();
+/** Élémentaires changing their form (render/units.ts shift): the line where the new form meets the old (world y), and the two forms, by id. */
+export const SHIFT_LINES = new Map<number, { y: number; from: string; to: string }>();
 /** Portails a unit just walked through, for render/units.ts to send a pulse along their tubes: 1 up the first, -1 down the second. */
 export const UPLINK_PULSE = new Map<number, number>();
 /** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
@@ -2208,7 +2212,7 @@ export class Effects {
     let ice = 0;
     for (const e of world.entities.values()) {
       const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -2278,6 +2282,19 @@ export class Effects {
       // Forme de statue: stone dust falling off the petrified Sphinx.
       // The stone climbing it (or going back down, render/views.ts setStone): grit and a little dust off the line where it
       // is cut, grains of stone falling (the user 08/12, on the mock-up).
+      // An Élémentaire changing its form: the matter of both forms breaking off the line where they meet (embers, drops,
+      // clods, dust), and a puff of steam where fire meets water.
+      const shift = SHIFT_LINES.get(e.id);
+      if (shift) {
+        const h = Math.max(0, shift.y - foot.y) / tall;
+        for (const form of [shift.from, shift.to]) {
+          const [color, size] = ELEM_MATTER[form] ?? ELEM_MATTER.elembase;
+          if (chance(40)) this.grains(onBody(Math.random() * 6.28, h, -0.15 * r), color, 2, 0.6, 0.35, size, 0.5, 0.8);
+        }
+        const fw = [shift.from, shift.to].sort().join();
+        if (fw === 'elemeau,elementaire' && chance(9)) this.vapour(onBody(Math.random() * 6.28, h, -0.1 * r), 0xe8eef0, 1, 0.5, 1.1, 0.3, 0.6, 0.5);
+        else if (chance(4)) this.vapour(onBody(Math.random() * 6.28, h, -0.1 * r), 0xb8ae98, 1, 0.4, 0.8, 0.2, 0.1, 0.35);
+      }
       const line = STONE_LINES.get(e.id);
       if (line !== undefined) {
         const h = Math.max(0, line - foot.y) / tall;
