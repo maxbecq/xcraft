@@ -558,14 +558,14 @@ function log(p: Vector3, q: Vector3, r: number): BufferGeometry {
  * out along the jib to a wooden sheave; the hook iron. Its materials its own (fadeable, `mats`), the grain shared.
  * Lies along +x from its foot at the origin; `tip`: the sheave.
  */
-export function crane(height: number, reach: number): { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; mats: Material[] } {
+export function crane(height: number, reach: number): { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Mesh; mats: Material[] } {
   const wood = owned(new MeshStandardMaterial({ map: woodGrain(), color: 0x9a7a58, roughness: 0.92 }));
   const dark = owned(new MeshStandardMaterial({ map: woodGrain(), color: 0x6e5238, roughness: 0.95 }));
   const iron = owned(new MeshStandardMaterial({ color: 0x3a3530, metalness: 0.55, roughness: 0.55 }));
   const hemp = owned(new MeshStandardMaterial({ color: 0x8c7552, roughness: 1 }));
   const stone = owned(new MeshStandardMaterial({ color: 0x8a8273, roughness: 1 }));
   const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
-  const T = 1.7; // its timbers' thickness, for a building's scale
+  const T = 2.3; // its timbers' thickness, for a building's scale
   const timbers: BufferGeometry[] = [];
   const sills: BufferGeometry[] = [];
   const bands: BufferGeometry[] = [];
@@ -589,15 +589,16 @@ export function crane(height: number, reach: number): { group: Group; rope: Mesh
   bands.push(new BoxGeometry(0.16, 0.05, 0.16).translate(0, height, 0));
   // the treadwheel behind, on two A-frames, its axle level with its middle
   const R = 0.72, wx = -1.35, wy = R + 0.08, wz = 0.2;
+  // its rims, spokes and rungs turn about the axle (the user 08/12: « La roue pourrait tourner »)
+  const spokes: BufferGeometry[] = [];
   for (const z of [-wz, wz]) {
-    const rim = new TorusGeometry(R, 0.04, 6, 28).translate(wx, wy, z);
-    timbers.push(rim);
-    for (let i = 0; i < 4; i++) timbers.push(new BoxGeometry(2 * R, 0.05, 0.05).rotateZ((i * Math.PI) / 4).translate(wx, wy, z));
+    spokes.push(new TorusGeometry(R, 0.05, 6, 28).translate(0, 0, z));
+    for (let i = 0; i < 4; i++) spokes.push(new BoxGeometry(2 * R, 0.07, 0.07).rotateZ((i * Math.PI) / 4).translate(0, 0, z));
     for (const sx of [-1, 1]) timbers.push(log(V(wx + sx * 0.32, 0, z * 1.6), V(wx, wy, z * 1.6), 0.035 * T));
   }
   for (let i = 0; i < 20; i++) {
     const a = (i / 20) * Math.PI * 2;
-    timbers.push(new CylinderGeometry(0.024, 0.024, 2 * wz, 5).rotateX(Math.PI / 2).translate(wx + Math.cos(a) * R, wy + Math.sin(a) * R, 0));
+    spokes.push(new CylinderGeometry(0.03, 0.03, 2 * wz, 5).rotateX(Math.PI / 2).translate(Math.cos(a) * R, Math.sin(a) * R, 0));
   }
   bands.push(new CylinderGeometry(0.03, 0.03, 4 * wz, 8).rotateX(Math.PI / 2).translate(wx, wy, 0));
   // the hoisting rope: off the wheel's axle, up the mast, along the jib to the sheave
@@ -619,7 +620,9 @@ export function crane(height: number, reach: number): { group: Group; rope: Mesh
     ]),
     iron,
   );
-  group.add(...meshes, weight, sheave, rope, hook);
+  const wheel = new Mesh(mergeGeometries(spokes), wood);
+  wheel.position.set(wx, wy, 0);
+  group.add(...meshes, wheel, weight, sheave, rope, hook);
   group.traverse((o) => ((o.userData.noPick = true), (o.castShadow = true)));
-  return { group, rope, hook, tip, mats: [wood, dark, iron, hemp, stone] };
+  return { group, rope, hook, tip, wheel, mats: [wood, dark, iron, hemp, stone] };
 }

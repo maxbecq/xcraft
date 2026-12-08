@@ -1309,7 +1309,7 @@ export class EntityRenderer {
         // at the scaffolding's back corner, its jib reaching over the middle
         const w = size.x / 2 + 0.45, d = size.z / 2 + 0.45;
         // above the new one's top: its height from the old model as drawn, in the ratio of their templates (smaller)
-        rig = crane((this.span(v)[1] * b.y) / a.y + 2.2, Math.hypot(w, d));
+        rig = crane((this.span(v)[1] * b.y) / a.y + 0.9, Math.hypot(w, d)); // just over the new top (the user 08/12: « trop haute »)
         rig.group.position.set(w, 0, -d);
         rig.group.rotation.order = 'YXZ'; // turned to face the middle, then tilted on its foot (raised, lowered: craneUp)
         rig.group.rotation.y = Math.atan2(-d, -w);
@@ -1813,10 +1813,12 @@ export class EntityRenderer {
       const hookY = c.t < end ? c.hi + off + 0.06 : MathUtils.lerp(c.hi + 0.06, rest, S(c.t, end, end + 0.6));
       r.hook.position.set(r.tip.x, hookY, 0);
       r.rope.scale.y = Math.max(0.01, r.tip.y - hookY);
-      // lowered back on its foot, then taken away
-      craneUp(r, 1 - S(c.t, end + 1.9, end + 2.4), 1 - S(c.t, end + 0.6, end + 2.0));
+      // its wheel turning as the rope runs out, then back as it is wound up
+      r.wheel.rotation.z += dt * (c.t < CROWN_WAIT ? 0 : c.t < end ? 1.6 : c.t < end + 0.6 ? -2.2 : 0);
+      // gone at once once the dome is set (the user 08/12: « Fais-la disparaître d'un coup plutôt qu'un rapetissement »)
+      craneUp(r, c.t < end + 0.9 ? 1 : 0, 1);
     }
-    if (c.t < (c.rig ? end + 2.4 : end)) return;
+    if (c.t < (c.rig ? end + 0.9 : end)) return;
     for (const [o, y] of c.movers) o.position.y = y;
     c.old.removeFromParent();
     free(c.old);
