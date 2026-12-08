@@ -2591,13 +2591,13 @@ export class EntityRenderer {
     const cx = MathUtils.lerp(box.min.x, box.max.x, 0.4 + Math.random() * 0.2);
     const cz = MathUtils.lerp(box.min.z, box.max.z, 0.4 + Math.random() * 0.2);
     const mid = box.getCenter(new Vector3());
-    const tall = Math.floor(Math.random() * 4); // one corner left standing higher, as on the mock-up
     for (let i = 0; i < 4; i++) {
       const [ix, iz] = [i & 1, i >> 1];
       const sides = [keep(new Vector3(ix ? 1 : -1, 0, 0), new Vector3(cx, 0, 0)), keep(new Vector3(0, 0, iz ? 1 : -1), new Vector3(0, 0, cz))];
       const x0 = ix ? cx : box.min.x, x1 = ix ? box.max.x : cx, z0 = iz ? cz : box.min.z, z1 = iz ? box.max.z : cz;
       const cell = new Vector3((x0 + x1) / 2, ground, (z0 + z1) / 2);
-      const hk = i === tall ? 0.5 + Math.random() * 0.12 : 0.18 + Math.random() * 0.22;
+      // no wall left standing (the user 08/12: « qu'il ne reste aucun mur debout »): only its footing, in the heap
+      const hk = 0.04 + Math.random() * 0.05;
       const a = Math.random() * 6.28;
       const n = new Vector3(Math.cos(a) * 0.35, -1, Math.sin(a) * 0.35);
       const top = keep(n, cell.clone().setY(ground + h * hk));
