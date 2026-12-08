@@ -2502,6 +2502,7 @@ export class EntityRenderer {
       if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
       if (e.type === 'apollon') liftCape(v.model, dt, moving);
       if (e.type === 'apollon') this.carryBow(v, dt, moving);
+      if (e.type === 'apollon') this.bowString(v);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -3218,6 +3219,22 @@ export class EntityRenderer {
   }
 
   /**
+   * Apollon's bowstring (the user, 08/12: "il faut maintenant ajouter la corde"): nock to nock on his bow, straight, or
+   * through his string hand's fingers while he draws (bowShot's stringHeld). Set last, once his hand and bow are placed.
+   */
+  private bowString(v: View): void {
+    const ud = v.model.userData;
+    const bow = ud.bow as Mesh | null | undefined;
+    const parts = bow && bowParts(v, BOW_STRING_RADIUS);
+    if (!bow || !parts || !this.inView(v.root.position.x, v.root.position.z)) return;
+    const [n0, n1] = (bow.userData.nocks ??= bowNocks(bow, (bow.userData.axes ??= bowAxes(bow)) as BowAxes)) as [Vector3, Vector3];
+    v.model.updateMatrixWorld(true);
+    const held = ud.stringHeld as Vector3 | undefined;
+    parts.string(parts.local(bow.localToWorld(n0.clone())), held && parts.local(held), parts.local(bow.localToWorld(n1.clone())));
+    parts.arrow(undefined, undefined);
+  }
+
+  /**
    * Walking, his bow carried upright by his side (the user, 06/12: "l'arc traverse la cape, il faut faire en sorte
    * qu'il s'écarte lorsqu'Apollon marche"): his walk swings his bow arm back and the wrist took the bow with it, flat
    * across his hips and through the cloth. His wrist turns to hold the stave near upright, its lower limb out from his
@@ -3257,6 +3274,7 @@ export class EntityRenderer {
     if (!bow) return;
     const axes = (bow.userData.axes ??= bowAxes(bow)) as BowAxes;
     ud.unlean = undefined;
+    ud.stringHeld = undefined;
     if (foe) {
       const dx = foe.root.position.x - v.root.position.x;
       const dz = foe.root.position.z - v.root.position.z;
@@ -3347,6 +3365,12 @@ export class EntityRenderer {
         }
         // eased in and out with his shooting
         if (on < 1) for (const [b, q] of undo) b.quaternion.copy(q.clone().slerp(b.quaternion, on));
+        // his string in his fingers from the nocking to the loose (bowString)
+        if (shooting && on > 0.5 && t >= d1) {
+          v.model.updateMatrixWorld(true);
+          const wrist = lHand.getWorldPosition(new Vector3());
+          ud.stringHeld = wrist.add(wrist.clone().sub(lFore.getWorldPosition(new Vector3())).multiplyScalar(SHOT_FINGERS));
+        }
       }
     }
     v.model.updateMatrixWorld(true);
@@ -4368,6 +4392,10 @@ const SHOT_CLEAR = 0.38;
 /** At full draw his string hand this far further back along the arrow, past his chin (the user, 08/12: "reculer encore un
  * peu la main pour tendre plus la corde"). */
 const SHOT_BACK = 0.12;
+/** His fingers on the string, past his wrist bone by this share of his forearm's run to it. */
+const SHOT_FINGERS = 0.25;
+/** His bowstring's radius in the world (he stands 3.5 high). */
+const BOW_STRING_RADIUS = 0.012;
 const SHOT_LOOSE = 0.25;
 /** The share of his bow wrist's turn about the forearm that the forearm takes. */
 const SHOT_WRIST_TO_FORE = 0.6;
@@ -4395,6 +4423,22 @@ function bowAxes(bow: Mesh): BowAxes {
   const up = new Vector3().setComponent(s, 1);
   const fwd = new Vector3().setComponent(d, grip / Math.max(ng, 1) > tips / Math.max(nt, 1) ? 1 : -1);
   return { up, fwd, mid };
+}
+
+/** A bow's nocks (its local frame): the middle of each tip's last few verts, on the string's side. */
+function bowNocks(bow: Mesh, axes: BowAxes): [Vector3, Vector3] {
+  const pos = bow.geometry.attributes.position;
+  const s = axes.up.x ? 0 : axes.up.y ? 1 : 2;
+  const box = bow.geometry.boundingBox!;
+  const half = (box.max.getComponent(s) - box.min.getComponent(s)) / 2;
+  const ends = [new Vector3(), new Vector3()], n = [0, 0];
+  const p = new Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const along = (p.getComponent(s) - axes.mid.getComponent(s)) / half;
+    if (Math.abs(along) > 0.96) (ends[along > 0 ? 0 : 1].add(p), n[along > 0 ? 0 : 1]++);
+  }
+  return [ends[0].divideScalar(Math.max(1, n[0])), ends[1].divideScalar(Math.max(1, n[1]))];
 }
 
 /** The rotation taking x, y, z to up, aim and their cross. */
@@ -4444,14 +4488,17 @@ const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347,
  * a bone where it is now, `world` that point in the world, `string` the string through its three points, `arrow` the
  * arrow from its nock along `dir`, or none.
  */
-function bowParts(v: View) {
+function bowParts(v: View, worldRadius?: number) {
   const ud = v.model.userData;
   if (ud.bowParts !== undefined) return ud.bowParts as ReturnType<typeof makeBowParts> | null;
   let skin: SkinnedMesh | undefined;
   v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (skin = o)));
-  return (ud.bowParts = skin ? makeBowParts(skin) : null);
+  return (ud.bowParts = skin ? makeBowParts(skin, worldRadius) : null);
 }
-function makeBowParts(skin: SkinnedMesh) {
+/** worldRadius: its string that thick in the world, whatever its skin's scale (Meshy's glb is in centimetres). */
+function makeBowParts(skin: SkinnedMesh, worldRadius?: number) {
+  skin.updateWorldMatrix(true, false);
+  const thick = worldRadius ? worldRadius / 0.009 / skin.getWorldScale(new Vector3()).x : 1;
   const rod = (r: number) => {
     const m = new Mesh(new CylinderGeometry(r, r, 1, 5), BOW_GOLD);
     m.frustumCulled = false;
@@ -4461,9 +4508,10 @@ function makeBowParts(skin: SkinnedMesh) {
   const span = (m: Mesh, a: Vector3, b: Vector3) => {
     m.position.copy(a).lerp(b, 0.5);
     m.quaternion.setFromUnitVectors(Y_AXIS, b.clone().sub(a).normalize());
-    m.scale.set(1, a.distanceTo(b), 1);
+    m.scale.set(m === strings[0] || m === strings[1] ? thick : 1, a.distanceTo(b), m === strings[0] || m === strings[1] ? thick : 1);
   };
-  const strings = [rod(0.009), rod(0.009)];
+  const strings: Mesh[] = [];
+  strings.push(rod(0.009), rod(0.009));
   const shaft = rod(0.022);
   const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), BOW_GOLD);
   skin.add(head);
