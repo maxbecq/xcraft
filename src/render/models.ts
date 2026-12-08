@@ -265,7 +265,7 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // animated by Meshy (rest, walk, Archery Shot 1 mirrored to his right hand, a fall backwards), v4's golden bow bound
   // to his right fist, his red cape in the team colour (tools/meshy/apollonpack.py); 3.5 high as v4.
   // v6 (08/12): Meshy again, his blue cape on his back, no wreath and no shield; the Hoplon shield put back, the idle
-  // damped, scaled to v5's 1.9 (tools/meshy/apollon6pack.py). His laurel to come.
+  // damped, scaled to v5's 1.9 (tools/meshy/apollon6pack.py). His laurel: Sleepingcattoo's wreath (CC BY), its leaves in _LEAF.
   apollon: { height: 3.5 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */

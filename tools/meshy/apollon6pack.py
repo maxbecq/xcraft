@@ -7,7 +7,8 @@
   CAPE_BLUE=1 (default): his blue cape's texels turned red first, so the team pass below makes them the team blue.
 The chain (08/12):
   blender -b --factory-startup --disable-autoexec --python tools/meshy/apollon6-idle-merge.py -- clips-tir-mort.glb attente.glb clips.glb   (DAMP=0.15)
-  SHIELD_FROM=public/models/apollon-meshy.glb (v5's) blender ... --python tools/meshy/apollon6pack.py -- clips.glb marche.glb bow_from.glb packed.glb
+  SHIELD_FROM=v5.glb (git show d467fda1^:public/models/apollon-meshy.glb) LAUREL_FROM=laurel_wreath_sleepingcattoo.glb LAUREL_AT=0.75 LAUREL_GAP=0 LAUREL_TILT=18 LAUREL_NARROW=0.88 \
+    blender ... --python tools/meshy/apollon6pack.py -- clips.glb marche.glb bow_from.glb packed.glb
   <Blender's python3, numpy> tools/meshy/glb-scale.py packed.glb public/models/apollon-meshy.glb 1.1176   (1.7 high to 1.9, the game's measures: eyes, halo, cape.ts)
 bow_from.glb: git show 3c6c0c85:public/models/apollon-meshy.glb. The v5 notes follow.
 
@@ -758,6 +759,64 @@ if not SHIELD and SHIELD_FROM:
     plate.matrix_world = world
     print("shield from game: scale", round(k, 3), "centre", np.round(sc_ + [0, dy, 0], 3), "radius", round(float(rad), 3), "moved y", round(float(dy), 3))
 
+# his laurel (08/12): LAUREL_FROM=wreath.glb (Sleepingcattoo's, CC BY, xcraft-revues/dieux/apollon/lauriers/) laid
+# level, its leaves' tips meeting over his brow, LAUREL_TILT degrees lower behind, fitted round his head at LAUREL_AT of
+# its height from chin to crown, LAUREL_GAP off it; joined to his body on the head bone, its UVs on one texel of his gold
+# hair, its verts flagged in _LEAF (models.ts paints those leaves in his team's colour)
+LAUREL_FROM = os.environ.get("LAUREL_FROM")
+if LAUREL_FROM:
+    L_AT, L_TILT, L_GAP = float(os.environ.get("LAUREL_AT", "0.8")), float(os.environ.get("LAUREL_TILT", "12")), float(os.environ.get("LAUREL_GAP", "0.012"))
+    L_NARROW = float(os.environ.get("LAUREL_NARROW", "1"))  # its width only: seen from the front its sides stood out of his hair like horns
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=LAUREL_FROM)
+    new = set(bpy.data.objects) - before
+    wr = next(o for o in new if o.type == "MESH")
+    WP = np.array([wr.matrix_world @ v.co for v in wr.data.vertices])
+    for o in new - {wr}: bpy.data.objects.remove(o)
+    # level it: its ring's plane (least spread) to z up
+    c0 = WP.mean(0); _, _, vt = np.linalg.svd(WP - c0); nz = vt[2] * np.sign(vt[2][2])
+    R = np.array(Matrix.Rotation(Vector((0, 0, 1)).angle(Vector(nz)), 3, Vector(np.cross(nz, [0, 0, 1])) if abs(nz[2]) < 0.9999 else Vector((1, 0, 0))))
+    WP = (WP - c0) @ R.T
+    # its opening (the tips) to his front, -y
+    ang = np.arctan2(WP[:, 0], WP[:, 1]); h_, e_ = np.histogram(ang, 72, (-np.pi, np.pi)); gap = (e_[np.argmin(h_)] + e_[np.argmin(h_) + 1]) / 2
+    rz = np.pi - gap; WP = WP @ np.array([[np.cos(rz), np.sin(rz), 0], [-np.sin(rz), np.cos(rz), 0], [0, 0, 1]])
+    WP -= (WP.min(0) + WP.max(0)) / 2
+    # his head at that height, by its verts on the head bone
+    hg = body.vertex_groups["Head"].index
+    BP = np.array([body.matrix_world @ v.co for v in body.data.vertices])
+    onh = np.array([any(g.group == hg and g.weight > 0.5 for g in v.groups) for v in body.data.vertices])
+    zc, zt = BP[onh, 2].min(), BP[onh, 2].max(); zh = zc + L_AT * (zt - zc)
+    # ... all of it there, his hair's outer locks too (not all on the head bone), within 25 cm of its middle
+    hc0 = BP[onh & (np.abs(BP[:, 2] - zh) < 0.012)].mean(0)
+    sl = BP[(np.abs(BP[:, 2] - zh) < 0.012) & (np.hypot(BP[:, 0] - hc0[0], BP[:, 1] - hc0[1]) < 0.25)]
+    hc = (sl.min(0) + sl.max(0)) / 2; half = (sl.max(0) - sl.min(0)) / 2
+    # its stem's inner edge each way, fitted to his head's half width and half depth
+    rin = np.percentile(np.hypot(WP[:, 0], WP[:, 1]), 2)
+    s = np.array([(half[0] + L_GAP) * L_NARROW / rin, (half[1] + L_GAP) / rin, (half[0] + half[1] + 2 * L_GAP) / (2 * rin)])
+    WP *= s
+    t = np.radians(L_TILT)  # lower behind (+y)
+    WP = WP @ np.array([[1, 0, 0], [0, np.cos(t), np.sin(t)], [0, -np.sin(t), np.cos(t)]]).T
+    WP += [hc[0], hc[1], zh]
+    wr.parent = None; wr.matrix_world = Matrix(); bpy.context.view_layer.update()  # its Sketchfab parents gone: its verts are the world's
+    for v, p in zip(wr.data.vertices, WP): v.co = Vector(p)
+    nb = len(body.data.vertices)
+    bpy.ops.object.select_all(action="DESELECT"); wr.select_set(True); body.select_set(True); bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    me = body.data
+    leaf = np.zeros(len(me.vertices), np.float32); leaf[nb:] = 1
+    body.vertex_groups["Head"].add(list(range(nb, len(me.vertices))), 1.0, "REPLACE")
+    lf = me.attributes.new("_LEAF", "FLOAT", "POINT"); lf.data.foreach_set("value", leaf)
+    for p in me.polygons:
+        if p.vertices[0] >= nb: p.material_index = 0
+    while len(body.material_slots) > 1: body.active_material_index = len(body.material_slots) - 1; bpy.ops.object.material_slot_remove()
+    uvs = me.uv_layers.active.data
+    top = int(np.argmax(BP[:, 2] * onh))
+    gold_uv = next(uvs[l.index].uv[:] for l in me.loops if l.vertex_index == top)
+    for l in me.loops:
+        if l.vertex_index >= nb: uvs[l.index].uv = gold_uv
+    for n in [u.name for u in me.uv_layers if u != me.uv_layers.active]: me.uv_layers.remove(me.uv_layers[n])
+    print("laurel at", np.round([hc[0], hc[1], zh], 3), "head half", np.round(half[:2], 3), "scale", np.round(s, 4), "verts", len(me.vertices) - nb, "gold uv", np.round(gold_uv, 3))
+
 # His paint in place of Meshy's: the faces of bare gold over his upper arm (above) painted again, in this paint's cape
 # colour by his armpit
 body_img = img  # the loop over the images below takes the name
@@ -823,6 +882,6 @@ low = me.color_attributes.new("lowpaint", "BYTE_COLOR", "POINT")
 low.data.foreach_set("color_srgb", vc.ravel())
 me.color_attributes.active_color = low
 bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_image_format="JPEG", export_jpeg_quality=88,
-                          export_animation_mode="ACTIONS", export_vertex_color="ACTIVE")
+                          export_animation_mode="ACTIONS", export_vertex_color="ACTIVE", export_attributes=bool(LAUREL_FROM))
 print("packed", dst, sorted(a.name for a in bpy.data.actions))
 
