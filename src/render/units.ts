@@ -1532,16 +1532,40 @@ export class EntityRenderer {
       // nor its shadow, nor its outline (the ambient-occlusion pass draws it whole, without the planes: post.ts)
       o.traverse((m) => ((m.castShadow = false), (m.userData.noAo = true)));
       v.root.add(o);
-      // four upright guides at the prism's corners, from where the slab lands up to its foot
+      // see-through and lit cyan while it comes down; it takes on matter once set in place (the user 08/12: « translucides
+      // et ne se matérialisent progressivement qu'une fois montés »)
+      const mats: MeshStandardMaterial[] = [];
+      o.traverse((m) => {
+        if (!(m as Mesh).isMesh || !m.visible) return;
+        for (const c of [(m as Mesh).material].flat() as MeshStandardMaterial[]) {
+          if (!c.isMeshStandardMaterial) continue;
+          Object.assign(c, { transparent: true, depthWrite: false, opacity: ASSEMBLY_GHOST, emissive: new Color(0x5fe6ff), emissiveIntensity: 0.7 });
+          mats.push(c);
+        }
+      });
+      // four upright guides at the prism's corners, from where the slab lands up to its foot: a line in a soft halo (the
+      // user 08/12: « plus de halo autour des traits verticaux »)
       const from = hi - b + 0.9 + 0.4 * i;
+      const guide = new Group();
       const pts: number[] = [];
-      for (const [dx, dz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) pts.push(mid.x + dx * h * 1.4, 0, mid.z + dz * h * 1.4, mid.x + dx * h * 1.4, 1, mid.z + dz * h * 1.4);
+      const halo = (opacity: number) => new MeshBasicMaterial({ color: 0x6fe8ff, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, fog: false });
+      const glows = [halo(0.5), halo(0.16)];
+      for (const [dx, dz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        const gx = mid.x + dx * h * 1.4, gz = mid.z + dz * h * 1.4;
+        pts.push(gx, 0, gz, gx, 1, gz);
+        for (const [j, r] of [0.028, 0.075].entries()) {
+          const c = new Mesh(ASSEMBLY_ROD.get(r) ?? ASSEMBLY_ROD.set(r, new CylinderGeometry(r, r, 1, 8, 1, true).translate(0, 0.5, 0)).get(r)!, glows[j]);
+          c.position.set(gx, 0, gz);
+          guide.add(c);
+        }
+      }
       const g = new BufferGeometry();
       g.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
-      const lines = new LineSegments(g, new LineBasicMaterial({ color: 0x6fe8ff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }));
-      lines.userData.noPick = true;
-      v.root.add(lines);
-      return { o, keep, band: [b, bands[i + 1]] as [number, number], from, lines };
+      const core = new LineBasicMaterial({ color: 0xbff8ff, transparent: true, opacity: 1, blending: AdditiveBlending, depthWrite: false });
+      guide.add(new LineSegments(g, core));
+      guide.traverse((m) => ((m.userData.noPick = true), (m.userData.noAo = true), (m.castShadow = false)));
+      v.root.add(guide);
+      return { o, keep, band: [b, bands[i + 1]] as [number, number], from, guide, mats, glow: [...glows, core].map((m) => [m, m.opacity] as [Material, number]) };
     });
     return { t: 0, hide, mid, h, split: bands[0], saved, slabs };
   }
@@ -1570,18 +1594,28 @@ export class EntityRenderer {
       s.keep[4].constant = -(p.y + s.band[0] + off); // keeps what is above its band's foot
       s.keep[5].constant = p.y + s.band[1] + off; // and below its top
       // the guides run from where it lands to its foot as it comes, and fade once it is down
-      const m = s.lines.material as LineBasicMaterial;
-      m.opacity = s.o.visible ? 0.85 * (k < 1 ? Math.min(1, k * 6) : Math.max(0, 1 - (a.t - ASSEMBLY_GAP * i - ASSEMBLY_S) / 0.4)) : 0;
-      s.lines.position.y = s.band[0];
-      s.lines.scale.y = Math.max(0.001, off);
+      const since = a.t - ASSEMBLY_GAP * i - ASSEMBLY_S; // since it landed
+      const fade = s.o.visible ? (k < 1 ? Math.min(1, k * 6) : Math.max(0, 1 - since / 0.4)) : 0;
+      for (const [m, o] of s.glow) m.opacity = o * fade;
+      s.guide.position.y = s.band[0];
+      s.guide.scale.y = Math.max(0.001, off);
+      s.guide.visible = fade > 0;
+      // matter, once down
+      const solid = k < 1 ? 0 : S(since, 0, ASSEMBLY_MAT);
+      for (const m of s.mats) {
+        m.opacity = ASSEMBLY_GHOST + (1 - ASSEMBLY_GHOST) * solid;
+        m.emissiveIntensity = 0.7 * (1 - solid);
+        m.depthWrite = solid >= 1;
+        m.transparent = solid < 1;
+      }
     }
-    if (a.t < ASSEMBLY_GAP * (a.slabs.length - 1) + ASSEMBLY_S + 0.4) return;
+    if (a.t < ASSEMBLY_GAP * (a.slabs.length - 1) + ASSEMBLY_S + ASSEMBLY_MAT) return;
     for (const s of a.slabs) {
       s.o.removeFromParent();
       s.o.traverse((m) => (m as Mesh).isMesh && [(m as Mesh).material].flat().forEach((c) => c.dispose()));
-      s.lines.removeFromParent();
-      s.lines.geometry.dispose();
-      (s.lines.material as Material).dispose();
+      s.guide.removeFromParent();
+      s.guide.traverse((m) => (m as LineSegments).isLineSegments && (m as LineSegments).geometry.dispose());
+      for (const [m] of s.glow) m.dispose();
     }
     for (const [mesh, m] of a.saved) {
       for (const c of [mesh.material].flat()) c.dispose();
@@ -5007,6 +5041,11 @@ const FUSE_S = 1.6;
 const CROWN_S = 1.6;
 const CROWN_DROP = 1.6;
 const ASSEMBLY_S = 1.1;
+/** A slab's opacity while it comes down, and how long it takes on matter once landed (s). */
+const ASSEMBLY_GHOST = 0.3;
+const ASSEMBLY_MAT = 0.7;
+/** The guides' halo rods, one geometry per radius, shared. */
+const ASSEMBLY_ROD = new Map<number, CylinderGeometry>();
 const ASSEMBLY_GAP = 0.7;
 const ASSEMBLY_SPLIT = 0.7;
 /** The spire's prism, half its width across, in the building's widths. */
