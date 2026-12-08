@@ -160,6 +160,8 @@
 }
 @media (orientation: landscape) {
   :root body.mobile.mobile .prod-panel { top: calc(6px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - 24px - env(safe-area-inset-bottom)) !important; }
+  /* Under the top bar, not over its energy and supply (QA 0.9.248, backlog 252). The Humains' console is redone apart. */
+  :root body.mobile.mobile:not(.humains) .prod-panel { top: calc(36px + env(safe-area-inset-top)) !important; max-height: calc(100 * var(--vh) - 54px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
   /* Two columns of 50 px tiles, the kind's heading in the first cell. */
   :root body.mobile.mobile .prod-kind { grid-template-columns: 50px 50px; }
   :root body.mobile.mobile .prod-kind :is(.kind, .make) { width: 50px !important; height: 50px !important; }
