@@ -7,7 +7,7 @@
   CAPE_BLUE=1 (default): his blue cape's texels turned red first, so the team pass below makes them the team blue.
 The chain (08/12):
   blender -b --factory-startup --disable-autoexec --python tools/meshy/apollon6-idle-merge.py -- clips-tir-mort.glb attente.glb clips.glb   (DAMP=0.15)
-  SHIELD_FROM=v5.glb (git show d467fda1^:public/models/apollon-meshy.glb) LAUREL_FROM=laurel_wreath_sleepingcattoo.glb LAUREL_AT=0.75 LAUREL_GAP=0 LAUREL_TILT=18 LAUREL_NARROW=0.88 \
+  SHIELD_FROM=v5.glb (git show d467fda1^:public/models/apollon-meshy.glb) LAUREL_FROM=laurel_wreath_sleepingcattoo.glb LAUREL_AT=0.75 LAUREL_GAP=0 LAUREL_TILT=18 LAUREL_NARROW=0.88 BOW_UP=1 \
     blender ... --python tools/meshy/apollon6pack.py -- clips.glb marche.glb bow_from.glb packed.glb
   <Blender's python3, numpy> tools/meshy/glb-scale.py packed.glb public/models/apollon-meshy.glb 1.1176   (1.7 high to 1.9, the game's measures: eyes, halo, cape.ts)
 bow_from.glb: git show 3c6c0c85:public/models/apollon-meshy.glb. The v5 notes follow.
@@ -476,6 +476,25 @@ for fr in range(f0, f1 + 1):
         for path in ("location", "rotation_quaternion", "scale"): pb.keyframe_insert(path, frame=fr)
 print("draw push (world)", {fr: round(pushes[fr] * unit, 3) for fr in pushes if pushes[fr] > 0})
 
+# his bow upright through the shot (08/12): raised, the mirrored clip turned his bow fist so the bow lay near flat across
+# his body (frames 10 to 16). Each frame his right hand is swung about his wrist, least turn, so the bow's long axis (up,
+# at rest, as it is placed below) stands up again, BOW_CANT degrees off toward his left
+if os.environ.get("BOW_UP", "1") == "1":
+    cant = np.radians(float(os.environ.get("BOW_CANT", "0")))
+    hd = bones["RightHand"]
+    rest_axis = hd.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, 1))
+    up = (Vector((0, 0, 1)) * np.cos(cant) + rest_left * np.sin(cant)).normalized()
+    use(attack); turned = {}
+    for fr in range(f0, f1 + 1):
+        sc.frame_set(fr)
+        axis = (hd.matrix.to_3x3() @ rest_axis).normalized()
+        q = axis.rotation_difference(up).to_matrix().to_4x4()
+        turned[fr] = round(np.degrees(axis.angle(up)), 1)
+        hd.matrix = Matrix.Translation(hd.head) @ q @ Matrix.Translation(-hd.head) @ hd.matrix
+        bpy.context.view_layer.update()
+        for path in ("location", "rotation_quaternion", "scale"): hd.keyframe_insert(path, frame=fr)
+    print("bow upright, turned (deg)", turned)
+
 # rest pose to place the bow
 arm.animation_data.action = None
 for pb in arm.pose.bones: pb.matrix_basis = Matrix()
@@ -758,6 +777,22 @@ if not SHIELD and SHIELD_FROM:
     bpy.context.view_layer.update()
     plate.matrix_world = world
     print("shield from game: scale", round(k, 3), "centre", np.round(sc_ + [0, dy, 0], 3), "radius", round(float(rad), 3), "moved y", round(float(dy), 3))
+
+# his hands cut from his thighs (08/12): Meshy's mesh joins each hanging hand to the thigh beside it; raised to draw,
+# the faces between stretched into a plank of skin from his fist to his hip. Faces with a vert led by a hand or forearm
+# and another led by his hips or a leg go.
+import bmesh
+lead = {}
+for v in body.data.vertices:
+    if v.groups: lead[v.index] = body.vertex_groups[max(v.groups, key=lambda g: g.weight).group].name
+hand_side = {n for n in lead.values() if any(k in n for k in ("Hand", "ForeArm"))}
+trunk_side = {n for n in lead.values() if n == "Hips" or "Leg" in n}
+bm = bmesh.new(); bm.from_mesh(body.data)
+cut = [f for f in bm.faces if {lead.get(v.index) for v in f.verts} & hand_side and {lead.get(v.index) for v in f.verts} & trunk_side]
+bmesh.ops.delete(bm, geom=cut, context="FACES_ONLY")
+bm.to_mesh(body.data); bm.free(); body.data.update()
+uvs = body.data.uv_layers.active.data
+print("hands cut from thighs: faces", len(cut))
 
 # his laurel (08/12): LAUREL_FROM=wreath.glb (Sleepingcattoo's, CC BY, xcraft-revues/dieux/apollon/lauriers/) laid
 # level, its leaves' tips meeting over his brow, LAUREL_TILT degrees lower behind, fitted round his head at LAUREL_AT of
