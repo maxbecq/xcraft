@@ -28,7 +28,7 @@ export function ghost(body: Object3D): void {
   });
 }
 /** A building site's crane (sites.ts crane). */
-type Crane = import('./sites').CraneRig;
+type Crane = { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Mesh; mats: Material[] };
 
 export interface View {
   /** A Dieux model's made-up skeleton (render/godrig.ts): walks, floats, flies or slithers. */

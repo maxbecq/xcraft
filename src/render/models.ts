@@ -2443,9 +2443,6 @@ function physicalOf(m: MeshStandardMaterial): MeshPhysicalMaterial {
 export let serpentShape: BufferGeometry | undefined;
 export let serpentMap: Texture | undefined;
 
-/** The Grand Conseil's crane (render/sites.ts crane): « Medieval Wooden Crane » by rautkrutant055, CC BY 4.0 (CREDITS.md),
- * lightened in Blender (tools/meshy/grue.py); its treadwheel the mesh `wheel`. Loaded with the Conseil. */
-export let craneShape: Object3D | undefined;
 /** The Z socle's evolution egg (render/zshell.ts), Meshy's from the user's pick of 07/12: its shell in place, baked. */
 export let eggShape: BufferGeometry | undefined;
 export let eggMap: Texture | undefined;
@@ -2466,9 +2463,6 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       hd.anisotropy = 4;
       marbleMap = hd;
     }
-  }
-  if (!craneShape && todo.some((t) => t === 'conseil' || t === 'grandconseil')) {
-    craneShape = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/grue-cathedrale.glb`).catch(() => undefined))?.scene; // else the timber one drawn in sites.ts
   }
   if (!eggShape && todo.some((t) => (DEFS[t] as { faction?: string } | undefined)?.faction === 'z')) {
     try {
