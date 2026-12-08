@@ -2272,7 +2272,7 @@ export class EntityRenderer {
           if (p >= 1) {
             materialiseEnd(v.mat);
             v.mat = undefined;
-            occluder(v.model);
+            occluder(v.model, e.owner);
           }
         } else if (v.swell) {
           swellStep(v.swell, p, v.root, (x, z) => heightAt(this.map, x, z), now / 1000);
@@ -3956,7 +3956,7 @@ export class EntityRenderer {
     }
     if (v.unit) xrayable(pivot, e.owner);
     // A building materialising hides nothing yet: it joins the silhouettes' occluders once built (see sync).
-    else if (e.def.kind === 'building' && !mat) occluder(pivot);
+    else if (e.def.kind === 'building' && !mat) occluder(pivot, e.owner);
     stableShadowDepth(root);
     this.contacts.add(root);
     this.views.set(e.id, v);

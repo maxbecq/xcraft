@@ -46,7 +46,10 @@
  *   --lieu 40.5,46.5       l'emplacement (tuiles) où poser le sujet et viser, au lieu de ceux du banc
  *   --vise 24,40           la caméra fixée sur ce point (tuiles) au lieu de suivre le sujet : un décor où le sujet ne va pas
  *   --essai clé=valeur     posé dans localStorage avant le chargement (plusieurs : « a=1;b=2 »)
- *   --decor "b:caserne@20,14;soldat@22,15"   bâtiments (préfixe b:) et unités du camp, posés en plus du sujet
+ *   --decor "b:temple@20,14;nain@22,15;b:caserne@24,12@1"   bâtiments (préfixe b:) et unités, posés en plus du
+ *                          sujet ; « @1 » au bout : à l'adversaire (humains, ou le camp d'un second sujet)
+ *   --journal              la console de la page recopiée ici
+ *   --mesure 200          avant de filmer : 200 images rendues (le GPU attendu à chaque image), le temps moyen affiché
  *
  * Il faut : les dépendances du dépôt (npm install, ou un lien vers le node_modules du dépôt principal dans un worktree),
  * ffmpeg dans le PATH, playwright ou playwright-core (FILM_PLAYWRIGHT=<node_modules>, sinon le dépôt, sinon un runtime Codex)
@@ -370,15 +373,25 @@ try {
     if (opts.decor && opts.decor !== true)
       await page.evaluate((list) => {
         const w = window.xcraft.world;
-        for (const [t, x, y] of list) {
-          const e = w.def?.(t)?.kind === 'building' || /^b:/.test(t) ? w.site(t.replace(/^b:/, ''), 0, x, y) : w.spawn(t, 0, Math.round(x * 1024), Math.round(y * 1024));
+        for (const [t, x, y, owner] of list) {
+          const e = /^b:/.test(t) ? w.site(t.replace(/^b:/, ''), owner, x, y) : w.spawn(t, owner, Math.round(x * 1024), Math.round(y * 1024));
           if (e?.buildLeft !== undefined) (e.buildLeft = 0), (e.hp = e.maxHp);
           (window.__film.decor ??= []).push(e.id);
         }
-      }, String(opts.decor).split(';').map((d) => { const [t, xy] = d.split('@'); const [x, y] = xy.split(',').map(Number); return [t, x, y]; }));
+      }, String(opts.decor).split(';').map((d) => { const [t, xy, o] = d.split('@'); const [x, y] = xy.split(',').map(Number); return [t, x, y, +(o ?? 0)]; }));
     // Mise en place hors champ de la vidéo : le modèle chargé, la caméra sur le sujet (jusqu'à 10 s réelles).
     for (let i = 0; i < 300 && !(await page.evaluate(() => window.__film.ready())); i++) await page.evaluate(() => window.__film.step(1 / 30, 1 / 30));
     if (opts.journal) console.log('décor :', await page.evaluate(() => JSON.stringify((window.__film.decor ?? []).map((id) => { const e = window.xcraft.world.entities.get(id); return e ? [e.type ?? e.def?.name, +(e.x / 1024).toFixed(1), +(e.y / 1024).toFixed(1), !!window.xcraft.units.views.get(id)?.model] : null; }))));
+    // --mesure N : N images rendues (le GPU attendu à chaque image), le temps moyen par image affiché.
+    if (opts.mesure && opts.mesure !== true)
+      console.log(`mesure : ${await page.evaluate((n) => {
+        const gl = window.xcraft.renderer.getContext(), px = new Uint8Array(4);
+        const one = () => (window.__film.step(1 / 30, 1 / 30), gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px));
+        for (let i = 0; i < 20; i++) one();
+        const t0 = Date.now(); // performance.now est figé par le banc
+        for (let i = 0; i < n; i++) one();
+        return ((Date.now() - t0) / n).toFixed(2);
+      }, +opts.mesure)} ms par image`);
     const h = await page.evaluate(() => window.__film.height());
     await page.evaluate(([v, lift]) => {
       const F = window.__film;

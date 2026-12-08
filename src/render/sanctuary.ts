@@ -1002,8 +1002,6 @@ export class Sanctuary {
     // piers. Their own random draw and batch: the scenery made before them does not move.
     {
       const archRand = rng(8642);
-      // shortcut: dev-only trials of the round arch for the user's choice (08/12), drop once one is picked
-      const trial = import.meta.env.DEV ? localStorage.getItem('xcraft.arche-essai') : null;
       const gateways: { x: number; y: number; z: number; ry: number; round: boolean }[] = [];
       const arches = new Batch();
       /** The gateways' stones as drawn: shown only if their models (public/models/sanctuaire-arche-B/C.glb) fail to load. */
@@ -1030,9 +1028,9 @@ export class Sanctuary {
         const z = dx ? (y0 + y1 + 1) / 2 : dy > 0 ? y1 + 1 : y0;
         heads.push({ x, z, dx, dy, half: dy ? (x1 - x0 + 1) / 2 : (y1 - y0 + 1) / 2, top: level(Math.floor(x + dx * 0.5), Math.floor(z + dy * 0.5)) });
       }
-      // At a few of the bases' ways out (the user, 07/12: « sur des sorties de base », « pas systématique ») : two a map,
-      // one start and its counterpart across the map, so neither side has one more; the round arch (B) at the first, the
-      // portico (C) at the second, each over its base's stair running along x where it has one (the nearest else).
+      // Two a map (the user, 07/12: « pas systématique »): the portico (C) over a base's way out, over its stair running
+      // along x where it has one (the nearest else); the round arch (B) over the passage nearest the map's middle away
+      // from every base (08/12: at a base's way out it hid the base's buildings and units), so neither side has it.
       const starts = (map.sites ?? []).filter((st) => st.start);
       const first = Math.floor((starts.length / 2 - 1) / 2);
       const chosen: { head: (typeof heads)[number]; round: boolean }[] = [];
@@ -1044,15 +1042,10 @@ export class Sanctuary {
         const head = ways.find((p) => p.dx !== 0 && Math.hypot(p.x - sx, p.z - sz) < Math.hypot(ways[0].x - sx, ways[0].z - sz) + 1) ?? ways[0];
         if (head) chosen.push({ head, round: n === 0 });
       }
-      // trial (the user, 08/12): the round arch over a passage away from every base, where it hides no building ground
-      const far = trial?.match(/^lieu-(\d)$/);
-      if (far) {
-        const sites = map.sites ?? [];
-        const away = heads.filter((p) => sites.every((st) => Math.hypot(p.x - st.hq[0] - 2.5, p.z - st.hq[1] - 2.5) > 18)).sort((p, q) => Math.hypot(p.x - W / 2, p.z - H / 2) - Math.hypot(q.x - W / 2, q.z - H / 2));
-        console.info('passages', JSON.stringify(away.map((p) => [+p.x.toFixed(1), +p.z.toFixed(1), p.dx, p.dy, p.half])));
-        const at = chosen.findIndex((c) => c.round);
-        if (away[+far[1]] && at >= 0) chosen[at].head = away[+far[1]];
-      }
+      const sites = map.sites ?? [];
+      const away = heads.filter((p) => sites.every((st) => Math.hypot(p.x - st.hq[0] - 2.5, p.z - st.hq[1] - 2.5) > 18)).sort((p, q) => Math.hypot(p.x - W / 2, p.z - H / 2) - Math.hypot(q.x - W / 2, q.z - H / 2));
+      const at = chosen.findIndex((c) => c.round);
+      if (away[0] && at >= 0) chosen[at].head = away[0];
       /** Piers already standing: two gateways meeting at a corner share one. */
       const stood: [number, number][] = [];
       for (const { head, round } of chosen) {
@@ -1064,17 +1057,8 @@ export class Sanctuary {
         // just past the stair's head, or further on where a round top ground is too narrow there
         const pairAt = (along: number) => [-1, 1].map((s) => [head.x + dx * along + ux * span * s, head.z + dy * along + uz * span * s] as const);
         let along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
-        // trial: a passage away from the bases hemmed in by a higher cliff, the piers drawn in closer
-        if (along === undefined && round && far) (span = half + 1), (along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits)));
-        if (along === undefined && !(round && far)) continue;
-        // trial (the user, 08/12: the arch hides buildings and units): the round arch at the stair's foot, out of the base
-        if (round && (trial === 'deplacee' || (far && along === undefined))) {
-          let run = 0;
-          while (ramp(Math.floor(head.x - dx * (run + 0.5) + ux * 0.01), Math.floor(head.z - dy * (run + 0.5) + uz * 0.01))) run++;
-          const low = level(Math.floor(head.x - dx * (run + 1)), Math.floor(head.z - dy * (run + 1)));
-          const foot = [-4.2, -3.2, -2.2, -1.2].map((a) => -run + a).find((a) => pairAt(a).every(([px, pz]) => level(Math.floor(px), Math.floor(pz)) === low && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz))));
-          if (foot !== undefined) along = foot;
-        }
+        // a passage hemmed in by a higher cliff (the six-player map's middle): the piers drawn in closer
+        if (along === undefined && round) (span = half + 1), (along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits)));
         if (along === undefined) continue;
         const [cx, cz] = [head.x + dx * along, head.z + dy * along];
         const piers = pairAt(along);
@@ -1181,7 +1165,6 @@ export class Sanctuary {
       this.root.add(gates);
       // The models (Rodin Low Poly from Codex views of the board's B and C, the user's yes of 07/12), over the stair's
       // head, centred on it; the stones as drawn if they fail to load.
-      if (trial !== null) console.info('arches', JSON.stringify(gateways.map((g) => [g.round ? 'B' : 'C', +g.x.toFixed(1), +g.z.toFixed(1)])));
       if (gateways.length) {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
         const load = (k: 'B' | 'C') => loader.loadAsync(`${import.meta.env.BASE_URL}models/sanctuaire-arche-${k}.glb`).then((g) => g.scene);
@@ -1214,19 +1197,14 @@ export class Sanctuary {
             const one = (round ? B : C).clone();
             const box = new Box3().setFromObject(one);
             // tall enough that the tallest god (Thor) walks under the arch's crown or the lintel whole
-            const s = (round ? (trial === 'reduite' ? 5.6 : 8.5) : 9.5) / (box.max.y - box.min.y);
-            if (round && trial === 'fondu')
-              one.traverse((o) => {
-                if (!(o instanceof Mesh)) return;
-                Object.assign(o.material as MeshStandardMaterial, { transparent: true, opacity: 0.3, depthWrite: false }); // one round arch a map: its own
-                o.castShadow = false;
-              });
+            const s = (round ? 8.5 : 9.5) / (box.max.y - box.min.y);
             one.scale.setScalar(s);
             one.rotation.y = ry;
             const [mx, mz] = [((box.min.x + box.max.x) / 2) * s, ((box.min.z + box.max.z) / 2) * s];
             one.position.set(x - (mx * Math.cos(ry) + mz * Math.sin(ry)), y - box.min.y * s - 0.05, z - (-mx * Math.sin(ry) + mz * Math.cos(ry)));
             one.userData.noPick = true;
-            if (round && trial?.startsWith('silhouette')) seenThrough(one);
+            // what the round arch hides shows through it as the units behind a building do (the user, 08/12)
+            if (round) seenThrough(one);
             this.root.add(one);
           }
         }).catch(() => {
