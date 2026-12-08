@@ -29,6 +29,9 @@ Then (08/12: "la cape manque de volume sur l'épaule droite ... boa aplati"): a 
 his right shoulder, from the band on his chest to the cape on his back.
 Then (08/12: "l'aplatir un peu plus vers le bas ... biseaute et se fonde plus doucement ... en s'élargissant"): its
 sides fall and are laid onto the surface under it, and it thins and widens towards both ends.
+Then (08/12: "retire les pointes du cou et améliore la jonction avec le dos"): it is lifted out of what it crosses
+by BOA_LIFT at most (bigger lifts made those points), and towards its ends its whole section lies on the band and the
+cape (BOA_ENDHUG).
 Its faces read a plain block of the cape's blue painted in an empty corner of the texture; each new vertex takes the
 skinning (and the other attributes) of the nearest vertex of the cloth left, so it moves with the cape.
 
@@ -237,7 +240,7 @@ LX = envf('LSH_X', '0.14'); LY0, LY1 = f2('LSH_Y', '1.28,1.62'); LIT = int(envf(
 RX = envf('RSH_X', '-0.02'); RSY0, RSY1 = f2('RSH_Y', '1.28,1.62')
 cA2 = X_[TA].mean(1); shreg = []
 for nm, ew, ecap, sreg in (('left', envf('LSH_EDGE', '0'), ECAP, clA & (cA2[:, 0] > LX) & (cA2[:, 1] > LY0) & (cA2[:, 1] < LY1)),
-                 ('right', envf('RSH_EDGE', '1'), envf('RSH_CAP', '0.04'), clA & (cA2[:, 0] < RX) & (cA2[:, 1] > RSY0) & (cA2[:, 1] < RSY1))):
+                 ('right', envf('RSH_EDGE', '1'), envf('RSH_CAP', '0.04'), clA & (cA2[:, 0] < RX) & (cA2[:, 1] > RSY0) & (cA2[:, 1] < RSY1)),):
     shreg.append(sreg)
     inl = np.zeros(NWA, bool); inl[TA[sreg].ravel()] = True; pinl = np.zeros(NWA, bool); pinl[TA[~sreg].ravel()] = True
     El = np.unique(np.sort(np.r_[TA[sreg][:, [0, 1]], TA[sreg][:, [1, 2]], TA[sreg][:, [2, 0]]], 1), axis=0)
@@ -316,7 +319,7 @@ if envf('BOA', '1'):
     tr = np.clip(np.minimum(u_, 1 - u_) / TAP, 0, 1); tr = tr * tr * (3 - 2 * tr)
     # the user (08/12): "biseaute et se fonde plus doucement dans les formes existantes, en s'élargissant": towards its
     # ends it thins to almost nothing (tt) and widens (tw, up to 1 + BOA_WIDEN), lying on the band and the cape
-    tt = envf('BOA_TMIN', '0.06') + (1 - envf('BOA_TMIN', '0.06')) * tr; tw = 1 + envf('BOA_WIDEN', '0.6') * (1 - tr); ta = tt
+    tt = envf('BOA_TMIN', '0.03') + (1 - envf('BOA_TMIN', '0.03')) * tr; tw = 1 + envf('BOA_WIDEN', '0.6') * (1 - tr); ta = tt
     C_ = C_ + Nn * (off + BT * tt * envf('BOA_SINK', '0.6'))[:, None]
     ph = np.linspace(0, 2 * np.pi, NR, endpoint=False)
     # flattened downwards ("l'aplatir un peu plus vers le bas"): its sides fall by BOA_DROOP towards him, a cloth laid
@@ -325,14 +328,15 @@ if envf('BOA', '1'):
     BV = (C_[:, None] + Bn[:, None] * (BW * tw)[:, None, None] * cph + Nn[:, None] * ((BT * tt)[:, None, None] * sph - (DR * tw)[:, None, None] * cph ** 2)).reshape(-1, 3)
     # and laid onto what lies under it: each point goes down towards that surface by (1 - sin)/2 of its height above it
     # (the underside and the sides hug it, so its edges taper onto him) and never stays below BOA_GAP over it
-    BV0 = BV.copy(); GP = envf('BOA_GAP', '0.004'); sw = np.tile(((1 - np.sin(ph)) / 2) ** envf('BOA_HUG', '1'), NS); nr_ = np.repeat(Nn, NR, axis=0); hugged = 0
+    BV0 = BV.copy(); GE = envf('BOA_GAP_END', '0.003'); GPv = np.repeat(GE + (envf('BOA_GAP', '0.004') - GE) * tr, NR); sw = np.tile(((1 - np.sin(ph)) / 2) ** envf('BOA_HUG', '1'), NS); trr = np.repeat(tr, NR); sw = sw + (1 - sw) * (1 - trr) ** envf('BOA_ENDHUG', '1'); nr_ = np.repeat(Nn, NR, axis=0); hugged = 0
     for k in range(len(BV)):
         h = tall.ray_cast(Vector((BV[k] + nr_[k] * 0.15).tolist()), Vector((-nr_[k]).tolist()), 0.4)
         if h[0] is None: continue
         d = float((BV[k] - np.array(h[0])) @ nr_[k])
         if abs(d) > envf('BOA_REACH', '0.06'): continue  # something else (his chin, the far side): not the surface under it
+        GP = GPv[k]
         if d > GP: BV[k] -= nr_[k] * (d - GP) * sw[k]; hugged += 1
-        else: BV[k] += nr_[k] * (GP - d)
+        else: BV[k] += nr_[k] * min(GP - d, envf('BOA_LIFT', '0.003'))  # lifted out of what it crosses, a little only: a big lift made points by his neck
     print('boa points laid onto him', hugged)
     # that move is then smoothed on the tube's grid (BOA_SMOOTH steps), so it does not copy the bumps of the old cloth
     # under it, and the tube is lifted again wherever that let the surface come through
@@ -345,7 +349,7 @@ if envf('BOA', '1'):
         h = tall.ray_cast(Vector((BV[k] + nr_[k] * 0.15).tolist()), Vector((-nr_[k]).tolist()), 0.4)
         if h[0] is None: continue
         d = float((BV[k] - np.array(h[0])) @ nr_[k])
-        if -envf('BOA_REACH', '0.06') < d < GP: BV[k] += nr_[k] * (GP - d)
+        if -envf('BOA_REACH', '0.06') < d < GPv[k]: BV[k] += nr_[k] * min(GPv[k] - d, envf('BOA_LIFT', '0.003'))
     BTr = []
     for i in range(NS - 1):
         for j in range(NR):
