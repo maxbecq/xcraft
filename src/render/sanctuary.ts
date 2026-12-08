@@ -1052,6 +1052,34 @@ export class Sanctuary {
       const away = heads.filter((p) => sites.every((st) => Math.hypot(p.x - st.hq[0] - 2.5, p.z - st.hq[1] - 2.5) > 18)).sort((p, q) => Math.hypot(p.x - W / 2, p.z - H / 2) - Math.hypot(q.x - W / 2, q.z - H / 2));
       const at = chosen.findIndex((c) => c.round);
       if (away[0] && at >= 0) chosen[at].head = away[0];
+      // shortcut: dev-only trials of the portico's place (the user, 08/12: « pile devant une zone où beaucoup de combats
+      // se produisent »), drop once one is picked
+      const trial = import.meta.env.DEV ? localStorage.getItem('xcraft.portique-essai') : null;
+      const pc = chosen.findIndex((c) => !c.round);
+      if (trial && pc >= 0) {
+        const from = chosen[pc].head;
+        // ground nobody walks, with none walked behind it either (up the screen) nor at its foot: it can hide nobody
+        const blind = (x: number, y: number) => {
+          for (let j = y - 5; j <= y + 1; j++) for (let i = x - 5; i <= x + 1; i++) if (i < 0 || j < 0 || i >= W || j >= H || walked[j * W + i]) return false;
+          return true;
+        };
+        const spots: (typeof heads)[number][] = [];
+        for (let y = 8; y < H - 8; y++)
+          for (let x = 8; x < W - 8; x++) {
+            const lv = level(x, y);
+            if (lv < 0 || chasm(x, y) || ramp(x, y) || !blind(x, y)) continue;
+            if ([-3, -2, 2, 3].some((k) => level(x + k, y) !== lv || chasm(x + k, y) || ramp(x + k, y))) continue;
+            spots.push({ x: x + 0.5, z: y - 0.1, dx: 0, dy: 1, half: 1, top: lv });
+          }
+        const near = (a: number, b: number) => (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - a, p.z - b) - Math.hypot(q.x - a, q.z - b);
+        const pick =
+          trial === 'cote' ? away[away.length - 1] :
+          trial === 'cote2' ? away[away.length - 2] :
+          trial === 'inaccessible-base' ? spots.sort(near(from.x, from.z))[0] :
+          trial === 'inaccessible-centre' ? spots.sort(near(W / 2, H / 2))[0] : undefined;
+        console.info('portique', trial, pick && JSON.stringify([+pick.x.toFixed(1), +pick.z.toFixed(1)]), spots.length);
+        if (pick) chosen[pc].head = pick;
+      }
       /** Piers already standing: two gateways meeting at a corner share one. */
       const stood: [number, number][] = [];
       for (const { head, round } of chosen) {
