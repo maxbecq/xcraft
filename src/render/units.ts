@@ -6,7 +6,7 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, IcosahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, UPROOTS, RUINS, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -702,7 +702,7 @@ export class EntityRenderer {
   /** Z drones merging into the building they raised. */
   private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
   /** Élémentaires merging into a Golem (Fusion): drawn to where it rises, poured out of from the top down (fuseStep). */
-  private fusing: { v: View; age: number; from: Vector3; to: Vector3; scale: Vector3 }[] = [];
+  private fusing: { v: View; age: number; from: Vector3; to: Vector3; ball: Ball; saved: [Mesh, Material | Material[]][]; r0: number; c0: Vector3; c1: Vector3; r1: number }[] = [];
   private last = performance.now();
   /** The player plays Dieux: selection rings drawn as circles of runes (rune-ring.ts). */
   private runes = false;
@@ -1498,13 +1498,20 @@ export class EntityRenderer {
   }
 
   /**
-   * Two Élémentaires fusing into a Golem (the user 08/12, on the first video: « que les deux [élémentaires] se
-   * transforment en une espèce de masse unique en forme verte qui se transforme ensuite dans le golem »): each is drawn to where
-   * the Golem stands, slumping and shrinking into one shapeless green mass, the Golem's matter, that swells and heaves there
-   * (formStart); the Golem then rises out of it from its feet up as the mass sinks into it.
+   * Two Élémentaires fusing into a Golem (the user 08/12: « une espèce de masse unique en forme verte qui se transforme
+   * ensuite dans le golem »; then « éviter les effets de diminution, gonflement des formes et d'apparition de bas en haut.
+   * […] que les deux golems gonflent, mais forment une seule grosse boule et qui ensuite se précise dans le golem
+   * définitif »): each rounds into a ball as it goes to where the Golem stands, the two balls meeting there in one big
+   * ball, which then takes the Golem's shape, its surface drawn back to the Golem's own. A vertex shader lays each body's
+   * surface on a sphere round a point (ballOf), as much as uBallK leaves it.
    */
   private fuseStart(v: View, to: Vector3): (typeof this.fusing)[number] {
-    return { v, age: 0, from: v.root.position.clone(), to, scale: v.model.scale.clone() };
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    const r = Math.max(0.2, (box.max.y - box.min.y) * 0.35);
+    const ball = { c: { value: new Vector3() }, r: { value: r }, k: { value: 1 }, a: { value: 1 } };
+    const saved = ballOf(v.model, ball);
+    return { v, age: 0, from: v.root.position.clone(), to, ball, saved, r0: r, c0: box.getCenter(new Vector3()), c1: to.clone().setY(to.y + r * 2), r1: r * 2 };
   }
 
   private fuseStep(f: (typeof this.fusing)[number], dt: number): boolean {
@@ -1515,68 +1522,44 @@ export class EntityRenderer {
       return false;
     }
     const S = MathUtils.smootherstep;
-    // drawn into the mass, slumping (wider, lower) and shrinking into it
-    f.v.root.position.lerpVectors(f.from, f.to, S(k, 0, 0.9));
-    const slump = S(k, 0, 0.6);
-    const shrink = 1 - S(k, 0.35, 1);
-    f.v.model.scale.set(f.scale.x * (1 + 0.35 * slump) * shrink, f.scale.y * (1 - 0.55 * slump) * shrink, f.scale.z * (1 + 0.35 * slump) * shrink);
-    if (Math.random() < 0.5) FUSE_STREAMS.push({ from: f.v.root.position.clone().setY(f.v.root.position.y + 0.3), to: f.to, form: f.v.type });
+    // rounding into a ball as it goes, the ball widening to the one they make together, then letting the Golem's show
+    const go = S(k, 0.1, 0.8);
+    f.v.root.position.lerpVectors(f.from, f.to, go);
+    f.ball.k.value = 1 - S(k, 0, 0.45);
+    f.ball.c.value.lerpVectors(f.c0, f.c1, go);
+    f.ball.r.value = MathUtils.lerp(f.r0, f.r1, go);
+    f.ball.a.value = 1 - S(k, 0.82, 1);
     return true;
   }
 
-  private formStart(v: View): View['forming'] {
-    const below = new Plane(new Vector3(0, -1, 0), -1e9);
-    const saved = this.cutBy(v.model, below);
-    const [lo, hi] = this.span(v);
-    // the mass: a green lump, the Golem's own matter, its shape heaving
-    const g = new IcosahedronGeometry(1, 3);
-    const pos = g.getAttribute('position');
-    const p = new Vector3();
-    const rest = new Float32Array(pos.array as ArrayLike<number>);
-    for (let i = 0; i < pos.count; i++) {
-      p.fromBufferAttribute(pos, i);
-      const n = 0.82 + 0.12 * Math.sin(p.x * 5.1 + p.y * 2.3) * Math.cos(p.z * 4.7 - p.y * 3.1) + 0.06 * Math.sin(p.x * 13 + p.z * 11);
-      pos.setXYZ(i, p.x * n, Math.max(-0.35, p.y * n * 0.8), p.z * n);
-    }
-    rest.set(pos.array as ArrayLike<number>);
-    g.computeVertexNormals();
-    const mass = new Mesh(g, owned(new MeshStandardMaterial({ color: 0x3fa94a, roughness: 0.7, flatShading: true })));
-    mass.userData.noPick = true;
-    mass.scale.setScalar(0.001);
-    v.root.add(mass);
-    return { t: 0, below, lo, hi, saved, mass, rest, size: 0.42 * (hi - lo) };
+  private formStart(v: View, e: Entity): View['forming'] {
+    v.root.updateMatrixWorld(true);
+    // measured from its root (not yet set on the ground: the positions below are its, every frame)
+    const box = new Box3().setFromObject(v.model);
+    const h = box.max.y - box.min.y;
+    const c = box.getCenter(new Vector3()).sub(v.root.position);
+    // the big ball, resting on the ground where the Golem stands, the Élémentaires' balls going to it
+    const r = 0.42 * h;
+    for (const f of this.fusing) if (f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1) (f.c1 = f.to.clone().setY(f.to.y + r)), (f.r1 = r);
+    const ball = { c: { value: new Vector3() }, r: { value: r * 0.97 }, k: { value: 0 }, a: { value: 1 } };
+    const saved = ballOf(v.model, ball);
+    v.model.visible = false;
+    return { t: 0, ball, saved, from: new Vector3(0, r, 0), to: c, r };
   }
 
-  private formStep(v: View, e: Entity, dt: number): void {
+  private formStep(v: View, dt: number): void {
     const f = v.forming!;
     f.t += dt;
     const S = MathUtils.smootherstep;
-    // the mass swells as they melt into it, heaving; the Golem rises out of it once they are in, the mass sinking
-    const grow = S(f.t, 0.1, FUSE_MELT);
-    const rise = S(f.t, FUSE_MELT * 0.85, FUSE_MELT * 0.85 + FUSE_RISE);
-    const r = f.size * grow * (1 - 0.85 * rise);
-    const t = f.t;
-    f.mass.scale.set(r * (1 + 0.08 * Math.sin(t * 3.1)), r * (0.85 + 0.1 * Math.sin(t * 2.3 + 1)), r * (1 + 0.08 * Math.cos(t * 2.7)));
-    f.mass.position.y = f.size * 0.35 * grow - f.size * 0.6 * rise;
-    f.mass.rotation.y = t * 0.4;
-    // its surface heaving: each vertex in and out a little
-    const pos = (f.mass.geometry as BufferGeometry).getAttribute('position') as BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      const x = f.rest[i * 3], y = f.rest[i * 3 + 1], z = f.rest[i * 3 + 2];
-      const w = 1 + 0.07 * Math.sin(t * 4 + x * 6 + z * 5) * Math.sin(t * 3.3 + y * 7);
-      pos.setXYZ(i, x * w, y * w, z * w);
-    }
-    pos.needsUpdate = true;
-    const level = v.root.position.y + f.lo + (f.hi - f.lo + 0.1) * rise;
-    f.below.constant = rise > 0 ? level : -1e9;
-    if (f.t < FUSE_MELT * 0.85 + FUSE_RISE) return void (rise > 0 ? SHIFT_LINES.set(e.id, { y: level, from: 'elemterre', to: 'elemterre' }) : SHIFT_LINES.delete(e.id));
-    SHIFT_LINES.delete(e.id);
-    for (const [mesh, m] of f.saved) {
-      for (const c of [mesh.material].flat()) c.dispose();
-      mesh.material = m;
-    }
-    f.mass.removeFromParent();
-    free(f.mass);
+    // shown as the two balls are one, under theirs as they go; then the ball takes the Golem's shape
+    v.model.visible = f.t >= FUSE_MELT * 0.6;
+    f.ball.a.value = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95); // the white balls fading out as it fades in (fuseStep)
+    const k = S(f.t, FUSE_MELT, FUSE_MELT + FUSE_RISE);
+    f.ball.k.value = k;
+    f.ball.c.value.lerpVectors(f.from, f.to, k).add(v.root.position);
+    f.ball.r.value = f.r * 0.97;
+    if (f.t < FUSE_MELT + FUSE_RISE) return;
+    unball(f.saved);
     v.forming = undefined;
   }
 
@@ -2353,6 +2336,7 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
+        ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
         if (this.holos.delete(id)) setHolo(v.model, 0, 0);
@@ -2667,7 +2651,7 @@ export class EntityRenderer {
         UPROOTS.push({ at: v.root.position.clone(), r: e.radius / FP });
       }
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
-      if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
+      if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v, e);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
       if (old && old !== v && old.rotors && v.rotors) v.rotors.spin = old.rotors.spin;
       // It keeps the way it faced: taking off, as the building stood; setting down, as it flew, turned back as it sinks.
@@ -2858,7 +2842,7 @@ export class EntityRenderer {
       if (v.engulf) this.engulfStep(v, e, dt);
       if (v.hatch) this.hatchStep(v, dt);
       if (v.uproot) this.uprootStep(v, dt);
-      if (v.forming) this.formStep(v, e, dt);
+      if (v.forming) this.formStep(v, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
         // Up off its side, slowly then steadier, as it lay where it fell.
@@ -6398,4 +6382,57 @@ function reachArm(arm: Object3D, fore: Object3D, s0: Vector3, e0: Vector3, h0: V
   const lower = new Quaternion().setFromUnitVectors(rest, h.clone().sub(e).normalize()).multiply(now);
   fore.quaternion.slerp(now.invert().multiply(lower), w);
   fore.updateMatrixWorld(true);
+}
+
+/** A body's surface laid on a sphere (fusion into a Golem, units.ts fuseStep / formStep): its centre (world), radius, how
+ * much of the body's own shape shows (0: a ball, 1: itself) and its opacity. */
+export type Ball = { c: { value: Vector3 }; r: { value: number }; k: { value: number }; a: { value: number } };
+
+/** Gives `model` its own copies of its materials, their vertices laid on the ball `b` as much as b.k leaves them, a little
+ * lumpy; its shaders of their own hidden meanwhile, its shadows off. Returns the originals, for unball. */
+function ballOf(model: Object3D, b: Ball): [Mesh, Material | Material[]][] {
+  const saved: [Mesh, Material | Material[]][] = [];
+  const lay = (m: Material) => {
+    const c = Object.assign(owned(m.clone()), { transparent: true });
+    const prev = m.onBeforeCompile;
+    const key = m.customProgramCacheKey();
+    const base = m.opacity;
+    c.onBeforeCompile = (sh, r) => {
+      prev.call(c, sh, r);
+      Object.assign(sh.uniforms, { uBallC: b.c, uBallR: b.r, uBallK: b.k, uBallA: b.a });
+      sh.vertexShader = `uniform vec3 uBallC;\nuniform float uBallR;\nuniform float uBallK;\n${sh.vertexShader}`
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+  { vec3 bc = (inverse(modelMatrix) * vec4(uBallC, 1.0)).xyz; objectNormal = normalize(mix(normalize(position - bc + vec3(0.0, 1e-4, 0.0)), objectNormal, uBallK)); }`)
+        .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+  { vec3 bw = (modelMatrix * vec4(transformed, 1.0)).xyz; vec3 bd = normalize(bw - uBallC + vec3(0.0, 1e-4, 0.0));
+    // a little of how far out it was kept: its outer surfaces stay outside its inner ones (no parts fighting on one sphere)
+    float bn = (0.86 + 0.14 * clamp(length(bw - uBallC) / (uBallR * 1.3), 0.0, 1.6)) * (1.0 + 0.05 * sin(bd.x * 7.0 + bd.y * 5.0) * sin(bd.z * 6.0 - bd.y * 4.0));
+    transformed = (inverse(modelMatrix) * vec4(mix(uBallC + bd * uBallR * bn, bw, uBallK), 1.0)).xyz; }`);
+      sh.fragmentShader = `uniform float uBallA;\n${sh.fragmentShader}`.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a *= uBallA;');
+    };
+    c.customProgramCacheKey = () => `${key}|ball`;
+    c.opacity = base;
+    return c;
+  };
+  model.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.visible = false);
+    saved.push([mesh, mesh.material]);
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(lay) : lay(mesh.material);
+    mesh.userData.ballShadow = mesh.castShadow;
+    mesh.castShadow = false;
+    mesh.userData.noAo = true;
+  });
+  return saved;
+}
+
+/** Puts back what ballOf changed. */
+function unball(saved: [Mesh, Material | Material[]][]): void {
+  for (const [mesh, m] of saved) {
+    for (const c of [mesh.material].flat()) c.dispose();
+    mesh.material = m;
+    mesh.castShadow = !!mesh.userData.ballShadow;
+    mesh.userData.noAo = false;
+  }
 }
