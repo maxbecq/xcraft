@@ -10,8 +10,9 @@ its edges split from its neighbours', each open rim closed by a cap of smoothed 
 stone, never its hollow), its vertices carrying `_stone` (its number from 1). The blue belt (the team colour, its texels
 blue) is worn rigid on the chest (`_stone` -1). No cracks and no light: the stones are not joined (the user 08/12). The
 board's two cyan eye slits are painted on the head (Meshy lost them), and lit by an emissive map of them alone.
+Fuller (the user 08/12): each stone swollen about its middle into the gaps, the Golem brought back to its height.
 
-Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5; EYE_GLOW: the eyes' emission strength, 1)
+Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5; CAP_D, CAP_HIT: their depth, 1.6 of the rim and at most 0.7 of the way across; GROW: each stone swollen, 1.12; EYE_GLOW: the eyes' emission strength, 1)
 """
 import math
 import sys
@@ -344,6 +345,8 @@ loops = {}
 for e in rim:
     loops.setdefault(find(e.verts[0].index), []).append(e)
 fan = 0
+CAP_D = float(__import__("os").environ.get("CAP_D", 1.6))  # the cap's depth, in the rim's size
+CAP_HIT = float(__import__("os").environ.get("CAP_HIT", 0.7))
 CAP_T = [float(t) for t in __import__("os").environ.get("CAP_T", "0.1,0.5").split(",")]  # the rings' depth, 0 rim to 1 middle
 
 
@@ -377,7 +380,11 @@ for es in loops.values():
     k, f0 = es[0].link_faces[0][sl], es[0].link_faces[0]
     # deep enough that the cap is the stone's rounded back, not a flat cut when it turns (the user 08/12); a dome in
     # rings, not one fan to a point: a fan's long thin faces showed as a star once the stone turned (the user 08/12)
-    centre = bm.verts.new(c - nn * 0.7 * size)
+    # deeper caps for a fuller Golem, but never out through the far side: no deeper than CAP_HIT of the way to the
+    # surface across (the body as it stood before the split, `bvh`)
+    _, _, _, across = bvh.ray_cast(c, -nn) if nn.length else (None, None, None, None)
+    depth = CAP_D * size if across is None else min(CAP_D * size, CAP_HIT * across)
+    centre = bm.verts.new(c - nn * depth)
     if not ok:
         for x, y in succ.items():
             cap_face((x, y, centre), k, f0)
@@ -390,7 +397,7 @@ for es in loops.values():
         sm = {x: 0.5 * sm[x] + 0.25 * (sm[pred[x]] + sm[succ[x]]) for x in succ}
     ring = {x: x for x in succ}
     for t in CAP_T:
-        nxt = {x: bm.verts.new(c + (sm[x] - c) * (1 - t) - nn * 0.7 * size * t) for x in succ}
+        nxt = {x: bm.verts.new(c + (sm[x] - c) * (1 - t) - nn * depth * t) for x in succ}
         for x, y in succ.items():
             cap_face((ring[x], ring[y], nxt[y], nxt[x]), k, f0)
         ring = nxt
@@ -398,6 +405,32 @@ for es in loops.values():
         cap_face((ring[x], ring[y], centre), k, f0)
 open_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
 print(f"CLOSED {len(faces)} parts, {len(loops)} rims, {fan} fan faces, open edges left {open_edges}")
+# fuller (the user 08/12: "moins creux, les blocs plus gros"): each stone swollen about its own middle by GROW, into
+# the gaps round it, then the whole Golem brought back to its height and feet so it keeps its size in game
+GROW = float(__import__("os").environ.get("GROW", 1.12))
+if GROW != 1:
+    lo0 = Vector([min(v.co[i] for v in bm.verts) for i in range(3)])
+    hi0 = Vector([max(v.co[i] for v in bm.verts) for i in range(3)])
+    of = {}
+    for f in bm.faces:
+        for v in f.verts:
+            of[v] = f[sl]
+    mid = {}
+    for v, k in of.items():
+        mid.setdefault(k, []).append(v.co)
+    mid = {k: sum(cs, Vector()) / len(cs) for k, cs in mid.items()}
+    for v, k in of.items():
+        if k != -1:
+            v.co = mid[k] + (v.co - mid[k]) * GROW
+    lo1 = Vector([min(v.co[i] for v in bm.verts) for i in range(3)])
+    hi1 = Vector([max(v.co[i] for v in bm.verts) for i in range(3)])
+    z = 2 if (hi0 - lo0).z > (hi0 - lo0).y else 1  # up: z in Blender, y if the import left it so
+    k_ = (hi0[z] - lo0[z]) / (hi1[z] - lo1[z])
+    foot0, foot1 = (lo0 + hi0) / 2, (lo1 + hi1) / 2
+    foot0[z], foot1[z] = lo0[z], lo1[z]
+    for v in bm.verts:
+        v.co = foot0 + (v.co - foot1) * k_
+    print(f"GROW {GROW}: back to height by {k_:.3f}")
 stone = [f[sl] for f in bm.faces]
 
 bm.to_mesh(me)

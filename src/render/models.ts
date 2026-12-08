@@ -330,7 +330,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // (xcraft-revues/dieux/eq-0512/minotaure-roi), its axe split off (heldprop.py); worn by a Minotaure once researched
   'minotaureroi',
   // the Golem of the eq-0512 board (golem-final/ceinture, the user 08/12): Meshy 7.1 from its three views, cut down to
-  // 12 000 faces, then 24 828 once each stone is closed into a solid of its own (tools/meshy/golemstones.py); the Blender Golem D3 stays as golem.glb
+  // 12 000 faces, then 24 828 once each stone is closed into a solid of its own and swollen into the gaps round it (tools/meshy/golemstones.py); the Blender Golem D3 stays as golem.glb
   'golem',
   // the Temple « Cercle couronné » (v3 A) and the Extracteur « Serres de marbre » (v2 B), 3 wide on their 3 tiles (the user,
   // 04/12): the Temple Meshy t2.5 with straight Blender stairs (tools/meshy/templestairs.py), the Extracteur Rodin's talons
