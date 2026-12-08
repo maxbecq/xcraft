@@ -291,12 +291,10 @@ NN = WN[wA[old_n:]]
 # the user (08/12): "la cape manque de volume sur l'épaule droite ... recréer une forme du type boa aplati qui joigne
 # la cape sur le devant et celle dans le dos" (the marble point by his neck shows the height it should reach). A
 # flattened tube runs over his right shoulder through BOA_PTS (glTF x,y,z; a Catmull-Rom curve from inside the band on
-# his chest to inside the cape on his back), BOA_W wide and BOA_T thick (half sizes), its ends tapering into them.
-# Then (08/12): "qu'il remonte encore sur le cou : il y a un trou entre le boa et le haut de l'épaule" and "simplifier la
-# forme de la jonction sur le haut du torse": its crest runs by the neck, wider, and its ends barely widen (no tab on the chest)
+# his chest to inside the cape on his back), BOA_W wide and BOA_T thick (half sizes), its ends tapering into them
 if envf('BOA', '1'):
-    CP = np.array(json.loads(os.environ.get('BOA_PTS', '[[0.03,1.50,0.085],[-0.02,1.525,0.07],[-0.06,1.55,0.02],[-0.08,1.548,-0.05],[-0.09,1.51,-0.12],[-0.06,1.45,-0.17],[-0.02,1.38,-0.19]]')))
-    BW, BT, NS, NR = envf('BOA_W', '0.075'), envf('BOA_T', '0.018'), int(envf('BOA_N', '80')), int(envf('BOA_R', '20'))
+    CP = np.array(json.loads(os.environ.get('BOA_PTS', '[[0.03,1.50,0.085],[-0.05,1.525,0.06],[-0.10,1.55,0.0],[-0.12,1.555,-0.06],[-0.10,1.52,-0.12],[-0.06,1.46,-0.17],[-0.02,1.39,-0.19]]')))
+    BW, BT, NS, NR = envf('BOA_W', '0.058'), envf('BOA_T', '0.024'), int(envf('BOA_N', '80')), int(envf('BOA_R', '20'))
     SC_ = np.array(json.loads(os.environ.get('BOA_C', '[-0.10,1.38,-0.05]')))
     G = np.r_[[2 * CP[0] - CP[1]], CP, [2 * CP[-1] - CP[-2]]]; pts = []
     for k in range(1, len(G) - 2):
@@ -318,16 +316,16 @@ if envf('BOA', '1'):
         if hs: off[i] = max(hs)
     ok_ = ~np.isnan(off); off = np.interp(np.arange(NS), np.nonzero(ok_)[0], off[ok_])
     for _ in range(int(envf('BOA_SM', '30'))): off[1:-1] = 0.5 * off[1:-1] + 0.25 * (off[:-2] + off[2:])
-    u_ = su / su[-1]; TAP = envf('BOA_TAPER', '0.4')
+    u_ = su / su[-1]; TAP = envf('BOA_TAPER', '0.3')
     tr = np.clip(np.minimum(u_, 1 - u_) / TAP, 0, 1); tr = tr * tr * (3 - 2 * tr)
     # the user (08/12): "biseaute et se fonde plus doucement dans les formes existantes, en s'élargissant": towards its
     # ends it thins to almost nothing (tt) and widens (tw, up to 1 + BOA_WIDEN), lying on the band and the cape
-    tt = envf('BOA_TMIN', '0.03') + (1 - envf('BOA_TMIN', '0.03')) * tr; tw = 1 + envf('BOA_WIDEN', '0.15') * (1 - tr); ta = tt
+    tt = envf('BOA_TMIN', '0.03') + (1 - envf('BOA_TMIN', '0.03')) * tr; tw = 1 + envf('BOA_WIDEN', '0.6') * (1 - tr); ta = tt
     C_ = C_ + Nn * (off + BT * tt * envf('BOA_SINK', '0.6'))[:, None]
     ph = np.linspace(0, 2 * np.pi, NR, endpoint=False)
     # flattened downwards ("l'aplatir un peu plus vers le bas"): its sides fall by BOA_DROOP towards him, a cloth laid
     # over the shoulder rather than a round tube
-    cph, sph = np.cos(ph)[None, :, None], np.sin(ph)[None, :, None]; DR = envf('BOA_DROOP', '0.045')
+    cph, sph = np.cos(ph)[None, :, None], np.sin(ph)[None, :, None]; DR = envf('BOA_DROOP', '0.03')
     BV = (C_[:, None] + Bn[:, None] * (BW * tw)[:, None, None] * cph + Nn[:, None] * ((BT * tt)[:, None, None] * sph - (DR * tw)[:, None, None] * cph ** 2)).reshape(-1, 3)
     # and laid onto what lies under it: each point goes down towards that surface by (1 - sin)/2 of its height above it
     # (the underside and the sides hug it, so its edges taper onto him) and never stays below BOA_GAP over it
