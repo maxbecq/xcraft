@@ -183,7 +183,13 @@ function lendPlanes(mesh: Mesh, normal: Material): void {
   mesh.onBeforeRender = function (r, sc, cam, g, mat, grp) {
     before.call(this, r, sc, cam, g, mat, grp);
     const own = mesh.material as Material;
-    if (mat === normal && !Array.isArray(own) && own.clippingPlanes?.length) [normal.clippingPlanes, normal.clipIntersection] = [own.clippingPlanes, own.clipIntersection];
+    if (mat === normal && !Array.isArray(own) && own.clippingPlanes?.length) {
+      [normal.clippingPlanes, normal.clipIntersection] = [own.clippingPlanes, own.clipIntersection];
+      // its planes projected anew: the one material drawing mesh after mesh, three.js would keep the planes projected
+      // for the mesh before (WebGLClipping's cache), cutting this one by another's (the user 08/12: still a jump of
+      // light at the hand-off, « dans l'espace entre le socle et le corps principal »)
+      (r.properties.get(normal) as { clippingState?: Float32Array | null }).clippingState = null;
+    }
   };
   mesh.onAfterRender = function (r, sc, cam, g, mat, grp) {
     after.call(this, r, sc, cam, g, mat, grp);
