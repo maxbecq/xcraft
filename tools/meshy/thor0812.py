@@ -338,13 +338,30 @@ from mathutils.kdtree import KDTree
 kd = KDTree(len(V))
 for i, v in enumerate(V): kd.insert(v, i)
 kd.balance()
-V2, cape, _, robe, _ = marks(me)
+V2, cape, cuff0, robe, _ = marks(me)
 old = np.array([kd.find(v)[1] for v in V2])
 # Every vertex of an arm face is the arm's: by the forearm its cuff (the rim short of |x| 0.45 too), else the arm.
 near = np.min([seg(V2, a_, b2) for a_, b2 in FOREARMS], axis=0) < 0.4
 fore = (vlimb & (arm[old] == 0) & near).astype(np.float32)
 arm = np.maximum(arm[old] * vlimb, vlimb & (fore == 0)).astype(np.float32)  # the rest of an arm face: the arm's, its shoulder
 robe = robe * ~vlimb; V = V2
+# The cuff, a tube wider than the arm at the elbow: seen from above, as in the game, its open top showed as a hole in
+# the arm (the user, 08/12). The arm's skin is swollen out to the cuff's rim inside it, fading over a fifth of a unit above.
+for a_, b2 in FOREARMS:
+    side = np.sign(a_[0]) * V[:, 0] > 0
+    C = (cuff0 > 0) & side & (seg(V, a_, b2) < 0.34)
+    u = np.subtract(b2, a_); u = u / np.linalg.norm(u); t = (V - a_) @ u
+    top, bot = np.percentile(t[C], 2), np.percentile(t[C], 98)
+    c0, c1 = V[C & (t < top + 0.05)].mean(0), V[C & (t > bot - 0.05)].mean(0)
+    u = (c1 - c0) / np.linalg.norm(c1 - c0); t = (V - c0) @ u
+    off = V - c0 - np.outer(t, u); r = np.linalg.norm(off, axis=1)
+    rim = np.median(r[C & (t < 0.05)])
+    k = np.clip((t + 0.2) / 0.2, 0, 1); k = k * k * (3 - 2 * k)
+    want = rim * k * (t < 0.2)
+    S = vlimb & (cuff0 == 0) & side & (r < want) & (r > 1e-4)
+    V[S] = c0 + np.outer(t[S], u) + off[S] * (want[S] / r[S])[:, None]
+    print("cuff top", c0.round(2), "rim", round(float(rim), 3), "skin swollen", int(S.sum()), flush=True)
+me.vertices.foreach_set("co", V.ravel()); me.update()
 print("arm parted from the body along", len(cut), "edges", flush=True)
 me.attributes.new("_robe", "FLOAT", "POINT").data.foreach_set("value", robe)
 me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", arm)
