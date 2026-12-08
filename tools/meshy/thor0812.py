@@ -15,12 +15,14 @@ the mesh and texture at once. Made ready for the game as thordavid.py made the 0
   dropped; the hammer's dark steel brought to a neutral slate and its pale edge greyed, out of the team mask;
 - the cape marked `_cape` (1 on its blue texels) and the gold cuffs `_fore` (1), which the rig puts whole on the
   forearm: Meshy's cuffs stand wider than the rig's forearm reach, and half on the upper arm they twisted as he struck.
+- the robe and its gold marked `_robe` (1), kept off the arms, and the arms' skin `_arm` (1), whole on them.
 Usage: Blender -b --factory-startup -P thor0812.py -- in.glb out.glb"""
 import sys, bpy, bmesh, numpy as np
 from mathutils import Matrix, Vector
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
 BODY_FACES, HAMMER_FACES, TOP, CX, CY = 38000, 4000, 4.18, 0.0, 0.065
 # The forearms (Blender frame, z up, front -y), as godrig's RIGS.thor has them: right elbow to fist, left elbow to hand.
+HANDS = ((-0.83, -0.05, 2.18), (-0.73, 0.1, 2.36), (0.9, 0.03, 1.8))  # godrig RIGS.thor.hands, Blender frame
 FOREARMS = (((-0.62, 0.25, 2.55), (-0.85, -0.14, 2.18)), ((0.85, 0.25, 2.5), (0.9, 0.03, 1.8)))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
@@ -151,6 +153,14 @@ for ob, keep, faces, crumb in ((o, False, BODY_FACES, 25), (hm, True, HAMMER_FAC
     print(ob.name, "crumbs", len(gone), "faces left", len(bm.faces), flush=True)
     bm.to_mesh(ob.data); bm.free()
 
+# The head stood askew on the straight shaft (the user, 08/12): turned round the ring so the line from the ring to its
+# middle runs on along the shaft.
+hv = np.empty(len(hm.data.vertices) * 3); hm.data.vertices.foreach_get("co", hv); hv = hv.reshape(-1, 3)
+mid = hv[hv[:, 2] > ring[2] + 0.1].mean(0)
+rot = np.array(Vector(mid - ring).rotation_difference(Vector(d2)).to_matrix())
+print("head turned by %.1f degrees" % np.degrees(np.arccos(np.clip((mid - ring) @ d2 / np.linalg.norm(mid - ring), -1, 1))), flush=True)
+hm.data.vertices.foreach_set("co", ((hv - ring) @ rot.T + ring).ravel()); hm.data.update()
+
 # The shaft: a clean round from the ground into the gold ring, 16 sides. Its carving is Meshy's, unrolled into a strip
 # of its own (a cylinder's map, sampled on Meshy's shaft where it is nearest), so no seam of Meshy's islands shows on
 # it; that strip matte wood in the metal and roughness maps too.
@@ -231,20 +241,80 @@ with bpy.context.temp_override(active_object=hm, selected_editable_objects=[hm, 
 print("shaft radius %.3f from t %.2f to %.2f, its strip in %d rows over the atlas" % (R, t0, t1, EXT), flush=True)
 
 # The body's vertex marks, on its decimated mesh: the cape's blue texels, the cuffs' gold by the forearms.
-me = o.data
-V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
-uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
-lv = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get("vertex_index", lv)
-lc = texels(uv)
-cape = np.zeros(len(V), dtype=np.float32)
-cape[lv[(lc[:, 2] > lc[:, 0] + 0.15) & (lc[:, 2] > lc[:, 1] + 0.1)]] = 1
-gold = np.zeros(len(V), dtype=bool)
-gold[lv[(lc[:, 0] > 0.55) & (lc[:, 1] > 0.4) & (lc[:, 2] < 0.35) & (lc[:, 0] > lc[:, 2] + 0.3)]] = True
 def seg(p, a, b):
     a, b = np.array(a), np.array(b); s = np.clip(((p - a) @ (b - a)) / ((b - a) @ (b - a)), 0, 1)
     return np.linalg.norm(p - (a + np.outer(s, b - a)), axis=1)
-fore = np.zeros(len(V), dtype=np.float32)
-for a_, b2 in FOREARMS: fore[gold & (seg(V, a_, b2) < 0.34) & (np.abs(V[:, 0]) > 0.45)] = 1
+def marks(me):
+    V = np.empty(len(me.vertices) * 3); me.vertices.foreach_get("co", V); V = V.reshape(-1, 3)
+    uv = np.empty(len(me.loops) * 2); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2)
+    lv = np.empty(len(me.loops), dtype=np.int64); me.loops.foreach_get("vertex_index", lv)
+    lc = texels(uv)
+    cape = np.zeros(len(V), dtype=np.float32)
+    cape[lv[(lc[:, 2] > lc[:, 0] + 0.15) & (lc[:, 2] > lc[:, 1] + 0.1)]] = 1
+    gold = np.zeros(len(V), dtype=bool)
+    gold[lv[(lc[:, 0] > 0.55) & (lc[:, 1] > 0.4) & (lc[:, 2] < 0.35) & (lc[:, 0] > lc[:, 2] + 0.3)]] = True
+    fore = np.zeros(len(V), dtype=np.float32)
+    for a_, b2 in FOREARMS: fore[gold & (seg(V, a_, b2) < 0.34) & (np.abs(V[:, 0]) > 0.45)] = 1
+    # The sleeveless robe and its gold (not the cuffs) never on the arms: its side under the armpit, past the rig's |x|
+    # cut, stretched in a band as he raised the hammer (the user, 08/12). The arms' skin whole on them instead, its inner
+    # side too, which stayed with the chest; not the neck's.
+    skin = np.zeros(len(V), dtype=bool)
+    skin[lv[(lc[:, 0] > 0.8) & (lc[:, 1] > 0.55) & (lc[:, 1] < 0.78) & (lc[:, 2] > 0.33) & (lc[:, 2] < 0.55)]] = True
+    # Not white or gold only: its cream trim and its shade too, all of the body that is not skin, cape or a hand.
+    hand = np.min([np.linalg.norm(V - c, axis=1) for c in HANDS], axis=0) < 0.25
+    robe = (~skin & (cape == 0) & (V[:, 2] > 0.6) & ~hand).astype(np.float32)
+    arm = (skin & (np.abs(V[:, 0]) > 0.25) & (V[:, 2] > 1.6) & ((V[:, 2] < 3.0) | (np.abs(V[:, 0]) > 0.45)) & (V[:, 2] < 3.2)).astype(np.float32)
+    return V, cape, fore, robe, arm
+me = o.data
+V, cape, fore, robe, arm = marks(me)
+# The arm (its skin, its cuff) and the robe share edges where Meshy's arm lies against the body: those triangles,
+# half on the chest and half on the raised arm, stretched in a band (the user, 08/12). Each face goes to the arm or the
+# body, the edges between doubled, and the marks taken again on the parted mesh.
+bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+fcen, fcol = face_data(me)
+fgold = (fcol[:, 0] > 0.55) & (fcol[:, 1] > 0.4) & (fcol[:, 2] < 0.35) & (fcol[:, 0] > fcol[:, 2] + 0.3)
+fskin = (fcol[:, 0] > 0.8) & (fcol[:, 1] > 0.55) & (fcol[:, 1] < 0.78) & (fcol[:, 2] > 0.33) & (fcol[:, 2] < 0.55)
+fblue = (fcol[:, 2] > fcol[:, 0] + 0.15) & (fcol[:, 2] > fcol[:, 1] + 0.1)
+ax = np.abs(fcen[:, 0])
+by_arm = np.min([seg(fcen, a_, b2) for a_, b2 in FOREARMS], axis=0) < 0.34
+arm_zone = (ax > 0.25) & (fcen[:, 2] > 1.6) & (fcen[:, 2] < 3.2) & ((fcen[:, 2] < 3.0) | (ax > 0.45))
+# The arm's faces: its cuff's gold and its skin; the body's: the light ones (robe, its trim, its gold) and the cape.
+# The dark ones (the cuff's engraving, the robe's shade) take their neighbours' side, step by step.
+lab = np.zeros(len(fcen), dtype=np.int8)
+lab[(fgold & by_arm & (ax > 0.4)) | (fskin & arm_zone)] = 1
+lab[(lab == 0) & ((fcol.mean(1) > 0.45) | fblue) & ~(by_arm & (ax > 0.4))] = 2  # by the forearm, the cuff's glints vote too
+F2 = np.array([(e.link_faces[0].index, e.link_faces[1].index) for e in bm.edges if len(e.link_faces) == 2])
+for _ in range(40):
+    todo = lab == 0
+    if not todo.any(): break
+    votes = np.zeros((len(lab), 3), dtype=np.int32)
+    for x_, y_ in ((0, 1), (1, 0)): np.add.at(votes, (F2[:, x_], lab[F2[:, y_]]), 1)
+    pick = todo & (votes[:, 1:].sum(1) > 0)
+    lab[pick] = np.where(votes[pick, 1] > votes[pick, 2], 1, 2)
+lab[lab == 0] = 2
+limbf = lab == 1
+# Skin to skin stays whole (the shoulder would open); only arm against cloth parts.
+def parts(f0, f1): return limbf[f0] and not limbf[f1] and not fskin[f1]
+cut = [e for e in bm.edges if len(e.link_faces) == 2 and (parts(e.link_faces[0].index, e.link_faces[1].index) or parts(e.link_faces[1].index, e.link_faces[0].index))]
+bmesh.ops.split_edges(bm, edges=cut)  # the faces keep their order; the doubled vertices come last
+vlimb = np.array([any(limbf[f.index] for f in v.link_faces) for v in bm.verts])
+bm.to_mesh(me); bm.free(); me.update()
+# A parted vertex's arm copy keeps the arm skin mark it had whole; its body copy has none of the arm's marks.
+from mathutils.kdtree import KDTree
+kd = KDTree(len(V))
+for i, v in enumerate(V): kd.insert(v, i)
+kd.balance()
+V2, cape, _, robe, _ = marks(me)
+old = np.array([kd.find(v)[1] for v in V2])
+# Every vertex of an arm face is the arm's: by the forearm its cuff (the rim short of |x| 0.45 too), else the arm.
+near = np.min([seg(V2, a_, b2) for a_, b2 in FOREARMS], axis=0) < 0.4
+fore = (vlimb & (arm[old] == 0) & near).astype(np.float32)
+arm = np.maximum(arm[old] * vlimb, vlimb & (fore == 0)).astype(np.float32)  # the rest of an arm face: the arm's, its shoulder
+robe = robe * ~vlimb; V = V2
+print("arm parted from the body along", len(cut), "edges", flush=True)
+me.attributes.new("_robe", "FLOAT", "POINT").data.foreach_set("value", robe)
+me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", arm)
+print("robe vertices", int(robe.sum()), "arm skin vertices", int(arm.sum()))
 me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", cape)
 me.attributes.new("_fore", "FLOAT", "POINT").data.foreach_set("value", fore)
 print("cape vertices", int(cape.sum()), "cuff vertices", int(fore.sum()), "of", len(V))

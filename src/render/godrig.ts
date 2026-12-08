@@ -445,6 +445,9 @@ export function procRig(scene: Group, spec: RigSpec): void {
     // Marked cloth (tools/meshy/thor-capemask.py): none of it on the arms, which swing in front of it.
     const cape = g.getAttribute('_cape');
     const fores = g.getAttribute('_fore');
+    // The robe and its gold (`_robe`) never on the arms; the arms' skin (`_arm`) whole on them (tools/meshy/thor0812.py).
+    const robes = g.getAttribute('_robe');
+    const armSkin = g.getAttribute('_arm');
     const n = pos.count;
     // Bytes: a few bones, weights to 1/255.
     const skinIndex = new Uint8Array(n * 4);
@@ -455,12 +458,21 @@ export function procRig(scene: Group, spec: RigSpec): void {
       weigh(spec, p, w, { root, hips, torso, tail, neck, paws, legs, arms, wings, segs, tents, angles, reach, index, top, half, blend, low: box.min.y });
       // Before the hands: the cloth welded to a hand still goes with it.
       const c = cape ? cape.getX(i) : 0;
-      if (c > 0)
+      const robe = robes ? robes.getX(i) : 0;
+      const off = Math.max(c, robe);
+      if (off > 0)
         for (const arm of arms) {
           const a = index(arm);
-          w[index(torso)] += w[a] * c;
-          w[a] *= 1 - c;
+          w[index(torso)] += w[a] * off;
+          w[a] *= 1 - off;
         }
+      // The arm's skin whole on it, its inner side short of the |x| cut too: left behind, it stayed on the chest as he
+      // raised the hammer (the user, 08/12).
+      const sk = armSkin ? armSkin.getX(i) : 0;
+      if (sk > 0 && arms.length > 1) {
+        for (let k = 0; k < w.length; k++) w[k] *= 1 - sk;
+        w[index(arms[p.x > 0 ? 0 : 1])] += sk;
+      }
       // The cloth below the shoulders onto its chain: none at the top, all of it a fifth of the way down; each vertex
       // on the joints above and below it, so the cape bends smoothly along its length.
       if (c > 0 && capeAt) {
@@ -496,7 +508,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
         }
       for (const [arm, x, y, z, r] of spec.hands ?? []) {
         const f = 1 - smooth(r * 0.7, r, q.set(x, y, z).distanceTo(p));
-        if (f <= 0 || !arms[arm]) continue;
+        if (f <= 0 || !arms[arm] || robe >= 0.5) continue;
         for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
         w[index(arms[arm])] += f;
       }
@@ -513,7 +525,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       // The reaching arm whole, shoulder to elbow to hand (its cut at |x| > arms[0] leaves the inner side behind).
       if (fore && shoulder && elbow) {
         const d = Math.min(toSegment(p, shoulder, elbow), toSegment(p, elbow, q.set(...spec.fore!.hand)));
-        const f = 1 - smooth(0.17, 0.24, d);
+        const f = (1 - smooth(0.17, 0.24, d)) * (1 - robe);
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(arms[spec.fore!.arm])] += f;
@@ -536,7 +548,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[index(e)] += g;
       });
       // The props arm's forearm whole, elbow to fist (its inner side, nearer than arms[0], too).
-      if (grasp && graspAt && graspTo && c < 0.5) {
+      if (grasp && graspAt && graspTo && c < 0.5 && robe < 0.5) {
         const f = 1 - smooth(0.22, 0.3, toSegment(p, graspAt, graspTo));
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
