@@ -327,4 +327,35 @@ describe('the Golem of stones (RigSpec.stones)', () => {
       expect(s.bone.position.y).toBeLessThan(RIGS.golem.hip * 0.6);
     }
   });
+
+  it('keeps its feet and hands with their limbs as it walks (the user 08/12: the feet went under the ground)', () => {
+    const scene = new Group();
+    const mat = new MeshStandardMaterial();
+    const part = (stone: number, y: number, x: number) => {
+      const g = new BoxGeometry(0.3, 0.3, 0.3);
+      g.setAttribute('_stone', new BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(stone), 1));
+      const m = new Mesh(g, mat);
+      m.position.set(x, y, 0);
+      scene.add(m);
+    };
+    part(1, 0.15, 0.25); // a foot, on the ground
+    part(2, 0.45, 0.6); // a hand, out at the side, low
+    part(3, 0.7, 0.2); // a thigh
+    part(4, 1.6, 0); // the chest
+    procRig(scene, RIGS.golem);
+    const r = findRig(scene, 1, 0)!;
+    for (let i = 0; i <= 40; i++) {
+      r.phase = Math.PI / 2 + (Math.PI * i) / 40;
+      r.walk = 1;
+      stepRig(r, 0, 0, 1 / 60, i / 60, true, 0, false);
+    }
+    const [foot, hand, thigh] = r.stones!;
+    for (const s of [foot, hand]) {
+      expect(s.held).toBe(true);
+      expect(s.bone.position.distanceTo(s.rest)).toBeLessThan(1e-6);
+      expect(s.bone.quaternion.w).toBeCloseTo(1);
+    }
+    expect(thigh.held).toBe(false);
+    expect(thigh.bone.position.distanceTo(thigh.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
+  });
 });

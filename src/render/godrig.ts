@@ -236,7 +236,8 @@ export const RIGS: Record<string, RigSpec> = {
   // The Golem of the eq-0512 board (golem-final/ceinture, Meshy 7.1, tools/meshy/golemstones.py, the user 08/12),
   // squat: legs pivot under the belt, 0.85; shoulders at 1.42 beyond |x| 0.38; its long arms hang to fists by the
   // knees (limb, each arm whole to its fist); each of its 24 stones, a solid, on a bone of its own, parting and rocking
-  // ±30° as it walks (the user 08/12: turned round, the big stones showed their backs).
+  // ±30° as it walks (the user 08/12: turned round, the big stones showed their backs), but for its feet and hands,
+  // kept with their limbs (the user 08/12: the feet went under the ground).
   golem: { kind: 'walk', hip: 0.85, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.38, 1.42, 1.62], armSwing: 0.35,
     limb: [0.48, 1.42, 0, 0.55, 0.42, 0.15, 0.2], stones: { gap: 0.17, turn: Math.PI / 6 } },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
@@ -320,7 +321,7 @@ export interface Rig {
   tail?: Object3D;
   /** RigSpec.stones: each stone's bone, its rest place under its parent, the way it parts, its turn's axis and pace
    * (rad per rad of walk phase, signed), how far it has turned, its float's axis and phase, and the way it bobs. */
-  stones?: { bone: Object3D; rest: Vector3; out: Vector3; axis: Vector3; pace: number; angle: number; wobble: Vector3; ph: number; lift: Vector3 }[];
+  stones?: { bone: Object3D; rest: Vector3; out: Vector3; axis: Vector3; pace: number; angle: number; wobble: Vector3; ph: number; lift: Vector3; held: boolean }[];
   /** The walk phase the stones last turned with. */
   stonePhase?: number;
   /** A flyer's neck, and its fore and hind legs (RigSpec.flight). */
@@ -612,10 +613,13 @@ export function procRig(scene: Group, spec: RigSpec): void {
  * RigSpec.stones: a bone for each stone (`_stone` > 0), at its vertices' centre, under the bone that held most of
  * their weight, and every vertex of the stone bound wholly to it, so a stone moves rigid. `_stone` -1: wholly the
  * torso's. A stone under the sash or beside it keeps, in its bone's `userData.sash`, the way to the sash from it.
+ * A foot (its lowest point on the ground) or a hand (out at the side, low) is `userData.held`: it keeps with its limb
+ * as it walks, never turning or parting (the user 08/12: the feet went under the ground).
  */
 function bindStones(made: SkinnedMesh[], bones: Object3D[], node: (name: string, parent: Object3D | null, x: number, y: number, z?: number) => Object3D, torso: number): void {
-  const acc = new Map<number, { w: number[]; c: Vector3; n: number }>();
+  const acc = new Map<number, { w: number[]; c: Vector3; n: number; low: number }>();
   const p = new Vector3();
+  const box = new Box3();
   for (const skin of made) {
     const g = skin.geometry;
     const mark = g.getAttribute('_stone');
@@ -626,8 +630,10 @@ function bindStones(made: SkinnedMesh[], bones: Object3D[], node: (name: string,
     for (let i = 0; i < pos.count; i++) {
       const k = Math.round(mark.getX(i));
       if (k <= 0) continue;
-      const a = acc.get(k) ?? acc.set(k, { w: new Array<number>(bones.length).fill(0), c: new Vector3(), n: 0 }).get(k)!;
+      const a = acc.get(k) ?? acc.set(k, { w: new Array<number>(bones.length).fill(0), c: new Vector3(), n: 0, low: Infinity }).get(k)!;
       a.c.add(p.fromBufferAttribute(pos, i));
+      a.low = Math.min(a.low, p.y);
+      box.expandByPoint(p);
       a.n++;
       for (let j = 0; j < 4; j++) a.w[si[i * 4 + j]] += sw[i * 4 + j];
     }
@@ -668,6 +674,9 @@ function bindStones(made: SkinnedMesh[], bones: Object3D[], node: (name: string,
     // under the sash or within its reach (a stone turning, loosened, sweeps about this far beyond itself)
     const n = near.get(k);
     if (n && n.d < 0.2 * 0.2) bone.userData.sash = n.at.clone().sub(a.c).normalize().toArray();
+    const h = box.max.y; // the model stands on y = 0
+    const mid = (box.min.x + box.max.x) / 2;
+    if (a.low < 0.03 * h || (Math.abs(a.c.x - mid) > 0.17 * h && a.c.y < 0.3 * h)) bone.userData.held = true;
     bones.push(bone);
   }
   for (const skin of made) {
@@ -893,7 +902,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
     }
     // a step is pi of phase: a pace of 0.5 to 1 turns a quarter to half a turn a step
     return { bone, rest: bone.position.clone(), out, axis, pace: (0.5 + 0.5 * rnd(8)) * (rnd(9) < 0.5 ? -1 : 1),
-      angle: 0, wobble: wobble.normalize(), ph: rnd(4) * Math.PI * 2, lift };
+      angle: 0, wobble: wobble.normalize(), ph: rnd(4) * Math.PI * 2, lift, held: !!bone.userData.held };
   });
   return { spec, root, hips, torso, tail, neck, paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
@@ -980,6 +989,7 @@ function avalanche(r: Rig, dt: number, t: number): void {
   const still = 1 - r.walk;
   const settle = 1 - Math.exp(-1.2 * still * dt);
   for (const s of r.stones!) {
+    if (s.held) continue; // a foot or a hand keeps with its limb (bindStones)
     s.angle += s.pace * dph;
     // back square at rest: towards the nearest whole turn
     s.angle = ((s.angle % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
