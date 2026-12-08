@@ -37,8 +37,8 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
-import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
+import { ARRIVAL, ARRIVING, CASTING, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
@@ -1993,7 +1993,12 @@ export class EntityRenderer {
       setCloak(v, ((seeThrough(e) && !kitFalling) || veiled || spy || deflected) && (!v.skel || spy) && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
-      if (e.type === 'sphinx') setStone(v, e.statue > 0);
+      if (e.type === 'sphinx') {
+        setStone(v, e.statue > 0, dt);
+        const line = stoneLine(v);
+        if (line) STONE_LINES.set(e.id, line[0]);
+        else STONE_LINES.delete(e.id);
+      }
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
         // Up off its side, slowly then steadier, as it lay where it fell.

@@ -2,7 +2,7 @@ import type { Rig } from './godrig';
 import type { Serpent } from './serpent';
 import {
   Quaternion, SpriteMaterial, AdditiveBlending, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
-  ShaderMaterial, type Material, PointsMaterial,
+  ShaderMaterial, type Material, PointsMaterial, Box3, SkinnedMesh,
 } from 'three';
 import { owned } from './models';
 import { HOLO_SLIDE } from './isfx';
@@ -55,8 +55,8 @@ export interface View {
   uplink?: Uplink;
   /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
   rise?: { t: number; side: number };
-  /** A Sphinx in Forme de statue: drawn in grey stone; its own materials, to put back. */
-  stone?: [Mesh, Material | Material[]][];
+  /** A Sphinx in Forme de statue: a grey stone skin over it, climbing from its paws (see setStone). */
+  stone?: { skins: Mesh[]; level: { value: number }; k: number; lo: number; hi: number };
   /** A Z socle under its invisibility kit: drawn see-through; its own materials, to put back. */
   cloak?: [Mesh, Material | Material[]][];
   /** The Béhémoth under its Déphasage: drawn as two glitching holograms (see setPhaseHolo); its own materials, to put back. */
@@ -533,21 +533,72 @@ function stoneOf(m: Material): Material {
   return c;
 }
 
-/** A unit drawn in grey stone (a Sphinx in Forme de statue) or back to itself. */
-export function setStone(v: View, on: boolean): void {
-  if (on === !!v.stone) return;
-  if (!on) {
-    for (const [o, m] of v.stone!) o.material = m;
+/** Seconds the stone takes to climb from the paws to the top (and to fall back down when it ends). */
+export const STONE_S = 1.4;
+
+/**
+ * A unit turning to grey stone (a Sphinx in Forme de statue) or back to itself (the user 08/12, on the mock-up: the stone
+ * creeping up from its paws). A stone skin over each of its meshes, cut above a level that climbs its height over
+ * STONE_S, with a pale dusty line where it is cut; back to itself the level goes down again. `dt` left out: at once.
+ */
+export function setStone(v: View, on: boolean, dt?: number): void {
+  if (on && !v.stone) {
+    unflash(v);
+    v.model.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    const base = v.root.position.y;
+    const level = { value: -1e9 };
+    const skins: Mesh[] = [];
+    v.model.traverse((o) => {
+      if (!(o instanceof Mesh) || !o.visible || o.userData.stoneSkin) return;
+      const mats = [o.material].flat().map((m) => creeping(m as Material, level));
+      const skin = o instanceof SkinnedMesh ? new SkinnedMesh(o.geometry, mats.length > 1 ? mats : mats[0]) : new Mesh(o.geometry, mats.length > 1 ? mats : mats[0]);
+      if (skin instanceof SkinnedMesh) skin.bind((o as SkinnedMesh).skeleton, (o as SkinnedMesh).bindMatrix);
+      skin.userData.stoneSkin = true;
+      skin.castShadow = false;
+      skin.renderOrder = o.renderOrder;
+      o.add(skin);
+      skins.push(skin);
+    });
+    v.stone = { skins, level, k: dt === undefined ? 1 : 0, lo: box.min.y - base - 0.02, hi: box.max.y - base + 0.02 };
+  }
+  const s = v.stone;
+  if (!s) return;
+  s.k = dt === undefined ? (on ? 1 : 0) : Math.min(1, Math.max(0, s.k + (on ? dt : -dt) / STONE_S));
+  if (!on && s.k <= 0) {
+    for (const m of s.skins) {
+      m.removeFromParent();
+      for (const x of [m.material].flat()) x.dispose();
+    }
     v.stone = undefined;
     return;
   }
-  unflash(v);
-  v.stone = [];
-  v.model.traverse((o) => {
-    if (!(o instanceof Mesh) || !o.visible) return;
-    v.stone!.push([o, o.material]);
-    o.material = Array.isArray(o.material) ? o.material.map(stoneOf) : stoneOf(o.material);
-  });
+  const e = s.k * s.k * (3 - 2 * s.k);
+  // past the top once climbed, so its dusty line is not left on the crown
+  s.level.value = v.root.position.y + s.lo + (s.hi - s.lo + 0.2) * e;
+}
+
+/** Where a unit's stone has climbed to (world y), and how far (0 to 1); undefined if it has none. */
+export function stoneLine(v: View): [number, number] | undefined {
+  return v.stone && v.stone.k > 0 && v.stone.k < 1 ? [v.stone.level.value, v.stone.k] : undefined;
+}
+
+/** The stone look of `m`, cut above `level` (world y), a pale dusty line along the cut; the view's own. */
+function creeping(m: Material, level: { value: number }): Material {
+  const c = stoneOf(m).clone();
+  c.polygonOffset = true;
+  c.polygonOffsetFactor = -1;
+  c.polygonOffsetUnits = -4;
+  c.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneLevel = level;
+    sh.vertexShader = 'varying float vStoneY;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vStoneY = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = 'uniform float uStoneLevel;\nvarying float vStoneY;\n' + sh.fragmentShader
+      .replace('void main() {', 'void main() {\n  if (vStoneY > uStoneLevel) discard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.82, 0.72), smoothstep(uStoneLevel - 0.07, uStoneLevel, vStoneY));');
+  };
+  c.customProgramCacheKey = () => 'stonecreep';
+  c.userData.owned = true;
+  return c;
 }
 
 export function unflash(v: View): void {

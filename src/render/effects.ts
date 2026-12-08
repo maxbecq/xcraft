@@ -92,6 +92,8 @@ export function seeThrough(e: Entity): boolean {
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
 export const UNDERGROUND = new Map<number, number>();
+/** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
+export const STONE_LINES = new Map<number, number>();
 /** Portails a unit just walked through, for render/units.ts to send a pulse along their tubes: 1 up the first, -1 down the second. */
 export const UPLINK_PULSE = new Map<number, number>();
 /** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
@@ -2206,7 +2208,7 @@ export class Effects {
     let ice = 0;
     for (const e of world.entities.values()) {
       const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -2274,6 +2276,14 @@ export class Effects {
       // ennemis » — which seeThrough and the sim's detection already give her.)
       if (e.camo > 0 && e.type !== 'belluaire' && e.type !== 'walkyrie' && chance(6)) this.spawn(this.tex.smoke, 0xf4f8ff, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.5, 0.15), new Vector3(0.1, 0.1, 0), 1.6, 0.3, 0.6, 0.55, 0, false);
       // Forme de statue: stone dust falling off the petrified Sphinx.
+      // The stone climbing it (or going back down, render/views.ts setStone): grit and a little dust off the line where it
+      // is cut, grains of stone falling (the user 08/12, on the mock-up).
+      const line = STONE_LINES.get(e.id);
+      if (line !== undefined) {
+        const h = Math.max(0, line - foot.y) / tall;
+        if (chance(26)) this.grains(onBody(Math.random() * 6.28, h, -0.1 * r), Math.random() < 0.6 ? 0x8e8a82 : 0xb8ae98, 2, 0.5, 0.4, 0.05, 0.5, 0.9);
+        if (chance(7)) this.vapour(onBody(Math.random() * 6.28, h, -0.1 * r), 0xb8ae98, 1, 0.4, 0.9, 0.18, 0.05, 0.45);
+      }
       if (e.statue > 0 && chance(10)) this.spawn(this.tex.smoke, 0x8a8478, onBody(Math.random() * 6.28, 0.7, -0.05), new Vector3(0, 0, 0), 1, 0.2, 0.35, 0.8, 3, false);
       if (e.pace > 0 && e.paceMove < 100) {
         if ((e.def as UnitDef).mechanical) {
