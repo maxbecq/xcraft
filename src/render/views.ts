@@ -139,8 +139,8 @@ export interface View {
   grow?: Growing;
   /** The Antre swelling out of the earth while it is built (swell.ts). */
   swell?: Swelling;
-  /** A Golem just made by a Fusion: rising out of the ground from its feet up (units.ts formStep). */
-  forming?: { t: number; below: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][] };
+  /** A Golem just made by a Fusion: rising out of the mass the Élémentaires melted into (units.ts formStep). */
+  forming?: { t: number; below: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; mass: Mesh; rest: Float32Array; size: number };
   /** An Élémentaire changing its form: the new one gaining on the old from the top down (units.ts shift). */
   shift?: { old: Object3D; t: number; mode: 'up' | 'down' | 'belly' | 'vapour'; fresh: Plane[]; gone: Plane[]; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Mesh[]; oldWhole: Mesh[]; from: string; ao: [Object3D, boolean][] };
   /** The Récepteur just armed: its weapon set down from above in slabs, along cyan lines (units.ts assemblyStep). */

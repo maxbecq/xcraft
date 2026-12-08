@@ -6,7 +6,7 @@ import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, IcosahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -700,7 +700,7 @@ export class EntityRenderer {
   /** Z drones merging into the building they raised. */
   private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
   /** Élémentaires merging into a Golem (Fusion): drawn to where it rises, poured out of from the top down (fuseStep). */
-  private fusing: { v: View; age: number; from: Vector3; to: Vector3; below: Plane; lo: number; hi: number; whole: Mesh[] }[] = [];
+  private fusing: { v: View; age: number; from: Vector3; to: Vector3; scale: Vector3 }[] = [];
   private last = performance.now();
   /** The player plays Dieux: selection rings drawn as circles of runes (rune-ring.ts). */
   private runes = false;
@@ -1461,29 +1461,30 @@ export class EntityRenderer {
     return [box.min.y - v.root.position.y - 0.05, box.max.y - v.root.position.y + 0.05];
   }
 
+  /**
+   * Two Élémentaires fusing into a Golem (the user 08/12, on the first video: « que les deux [élémentaires] se
+   * transforment en une espèce de masse unique en forme verte qui se transforme ensuite dans le golem »): each is drawn to where
+   * the Golem stands, slumping and shrinking into one shapeless green mass, the Golem's matter, that swells and heaves there
+   * (formStart); the Golem then rises out of it from its feet up as the mass sinks into it.
+   */
   private fuseStart(v: View, to: Vector3): (typeof this.fusing)[number] {
-    const below = new Plane(new Vector3(0, -1, 0), 1e9);
-    this.cutBy(v.model, below);
-    const [lo, hi] = this.span(v);
-    const whole: Mesh[] = [];
-    v.model.traverse((o) => void ((o as Mesh).isMesh && [(o as Mesh).material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial) && whole.push(o as Mesh)));
-    return { v, age: 0, from: v.root.position.clone(), to, below, lo, hi, whole };
+    return { v, age: 0, from: v.root.position.clone(), to, scale: v.model.scale.clone() };
   }
 
   private fuseStep(f: (typeof this.fusing)[number], dt: number): boolean {
-    const k = Math.min(1, (f.age += dt) / FUSE_S);
+    const k = Math.min(1, (f.age += dt) / FUSE_MELT);
     if (k >= 1) {
       this.scene.remove(f.v.root);
       this.release(f.v);
       return false;
     }
     const S = MathUtils.smootherstep;
-    // half way to where the Golem rises, as it pours out of itself from the top down
-    f.v.root.position.lerpVectors(f.from, f.to, 0.55 * S(k, 0, 0.8));
-    const level = f.v.root.position.y + f.hi - (f.hi - f.lo) * S(k, 0.1, 1);
-    f.below.constant = level;
-    for (const m of f.whole) m.visible = k < 0.45; // a shader of its own, not cut: gone half way
-    FUSE_STREAMS.push({ from: new Vector3(f.v.root.position.x, level, f.v.root.position.z), to: f.to, form: f.v.type });
+    // drawn into the mass, slumping (wider, lower) and shrinking into it
+    f.v.root.position.lerpVectors(f.from, f.to, S(k, 0, 0.9));
+    const slump = S(k, 0, 0.6);
+    const shrink = 1 - S(k, 0.35, 1);
+    f.v.model.scale.set(f.scale.x * (1 + 0.35 * slump) * shrink, f.scale.y * (1 - 0.55 * slump) * shrink, f.scale.z * (1 + 0.35 * slump) * shrink);
+    if (Math.random() < 0.5) FUSE_STREAMS.push({ from: f.v.root.position.clone().setY(f.v.root.position.y + 0.3), to: f.to, form: f.v.type });
     return true;
   }
 
@@ -1491,21 +1492,55 @@ export class EntityRenderer {
     const below = new Plane(new Vector3(0, -1, 0), -1e9);
     const saved = this.cutBy(v.model, below);
     const [lo, hi] = this.span(v);
-    return { t: 0, below, lo, hi, saved };
+    // the mass: a green lump, the Golem's own matter, its shape heaving
+    const g = new IcosahedronGeometry(1, 3);
+    const pos = g.getAttribute('position');
+    const p = new Vector3();
+    const rest = new Float32Array(pos.array as ArrayLike<number>);
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i);
+      const n = 0.82 + 0.12 * Math.sin(p.x * 5.1 + p.y * 2.3) * Math.cos(p.z * 4.7 - p.y * 3.1) + 0.06 * Math.sin(p.x * 13 + p.z * 11);
+      pos.setXYZ(i, p.x * n, Math.max(-0.35, p.y * n * 0.8), p.z * n);
+    }
+    rest.set(pos.array as ArrayLike<number>);
+    g.computeVertexNormals();
+    const mass = new Mesh(g, owned(new MeshStandardMaterial({ color: 0x3fa94a, roughness: 0.7, flatShading: true })));
+    mass.userData.noPick = true;
+    mass.scale.setScalar(0.001);
+    v.root.add(mass);
+    return { t: 0, below, lo, hi, saved, mass, rest, size: 0.42 * (hi - lo) };
   }
 
   private formStep(v: View, e: Entity, dt: number): void {
     const f = v.forming!;
-    // it rises as they pour into it, a little behind them, from its feet up
-    const k = Math.min(1, (f.t += dt) / (FUSE_S * 1.25));
-    const level = v.root.position.y + f.lo + (f.hi - f.lo + 0.1) * MathUtils.smootherstep(k, 0.15, 1);
-    f.below.constant = level;
-    if (k < 1) return void SHIFT_LINES.set(e.id, { y: level, from: 'elemterre', to: 'elemterre' });
+    f.t += dt;
+    const S = MathUtils.smootherstep;
+    // the mass swells as they melt into it, heaving; the Golem rises out of it once they are in, the mass sinking
+    const grow = S(f.t, 0.1, FUSE_MELT);
+    const rise = S(f.t, FUSE_MELT * 0.85, FUSE_MELT * 0.85 + FUSE_RISE);
+    const r = f.size * grow * (1 - 0.85 * rise);
+    const t = f.t;
+    f.mass.scale.set(r * (1 + 0.08 * Math.sin(t * 3.1)), r * (0.85 + 0.1 * Math.sin(t * 2.3 + 1)), r * (1 + 0.08 * Math.cos(t * 2.7)));
+    f.mass.position.y = f.size * 0.35 * grow - f.size * 0.6 * rise;
+    f.mass.rotation.y = t * 0.4;
+    // its surface heaving: each vertex in and out a little
+    const pos = (f.mass.geometry as BufferGeometry).getAttribute('position') as BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const x = f.rest[i * 3], y = f.rest[i * 3 + 1], z = f.rest[i * 3 + 2];
+      const w = 1 + 0.07 * Math.sin(t * 4 + x * 6 + z * 5) * Math.sin(t * 3.3 + y * 7);
+      pos.setXYZ(i, x * w, y * w, z * w);
+    }
+    pos.needsUpdate = true;
+    const level = v.root.position.y + f.lo + (f.hi - f.lo + 0.1) * rise;
+    f.below.constant = rise > 0 ? level : -1e9;
+    if (f.t < FUSE_MELT * 0.85 + FUSE_RISE) return void (rise > 0 ? SHIFT_LINES.set(e.id, { y: level, from: 'elemterre', to: 'elemterre' }) : SHIFT_LINES.delete(e.id));
     SHIFT_LINES.delete(e.id);
     for (const [mesh, m] of f.saved) {
       for (const c of [mesh.material].flat()) c.dispose();
       mesh.material = m;
     }
+    f.mass.removeFromParent();
+    free(f.mass);
     v.forming = undefined;
   }
 
@@ -5141,7 +5176,9 @@ const SHIFT_S = 1.1;
 const VAPOUR_GO = 1.0;
 const VAPOUR_FORM = 1.0;
 /** Seconds two Élémentaires take to pour into the Golem they make. */
-const FUSE_S = 1.6;
+/** A Fusion: the Élémentaires melting into one mass (s), then the Golem rising out of it. */
+const FUSE_MELT = 1.4;
+const FUSE_RISE = 1.3;
 /** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */
 /** The Conseil crowned: how long the old dome takes to go (s), and from how high the new one comes down (world units). */
 /** The new dome waits (s) while the old one goes, then is let down so long; without a crane it comes down from so high. Its scaffolding
