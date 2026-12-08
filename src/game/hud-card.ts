@@ -590,8 +590,8 @@ function treeHtml(h: Hud): string {
   const top = h.mobile ? 2 : 1;
   const per = h.mobile ? 0 : gridWidth(ns);
   // An upright phone: a band per step of requirements, four cards a row, no links (05/12: the tree ran off the right).
-  // The Humains' cards on a phone (≤ 520 px wide) three a row (hud-humains.css): at four their names broke and their costs were cut.
-  const fl = down ? floors(ns, h.world.players[h.player].faction === 'humains' && matchMedia('(max-width: 520px)').matches ? 3 : 4) : undefined;
+  // On a phone (≤ 520 px wide) three cards a row (hud-mobile.css, hud-humains.css): at four their names broke and their costs were cut.
+  const fl = down ? floors(ns, matchMedia('(max-width: 520px)').matches ? 3 : 4) : undefined;
   const cell = (i: number, x: TreeNode) => (per ? [i % per, Math.floor(i / per)] : fl ? fl.at.get(x)! : [x.depth, x.row]);
   const at = (x: TreeNode, i: number) => ` style="grid-column:${cell(i, x)[0] + 1};grid-row:${cell(i, x)[1] + top}" data-t="${x.t}" data-req="${x.needs.join(' ')}"${x.any.length ? ` data-any="${x.any.join(' ')}"` : ''}`;
   const html = ns.map((x, i) => {

@@ -319,6 +319,18 @@
 :root body.mobile.mobile .hud-card.tree.down > .node span { text-align: center; font-size: 12px !important; }
 :root body.mobile.mobile .hud-card.tree.down > .node i.s { justify-self: center; }
 :root body.mobile.mobile .hud-card.tree.down > .node em { text-align: center; }
+/* The other sides' cards as the Humains' (hud-humains.css): what a locked one needs on two lines of its own, never over the
+   name or the time; upright, three a row and taller (hud-card.ts places them so); on its side, four columns, not five,
+   and a smaller picture: the name had 50 px and broke mid-word (« Obélisqu / e »). */
+:root body.mobile.mobile:not(.humains) .hud-card.tree > .node { padding-bottom: 8px; }
+:root body.mobile.mobile:not(.humains) .hud-card.tree > .node em { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+@media (max-width: 520px) {
+  :root body.mobile.mobile:not(.humains) .console > .hud-card.tree.down { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+:root body.mobile.mobile:not(.humains) .hud-card.tree.down > .node { min-height: 158px; }
+:root body.mobile.mobile:not(.humains) .console > .hud-card.tree:not(.down) { grid-template-columns: none; grid-auto-columns: calc(clamp(140px, (100 * var(--vw) - 24px - var(--inset-l, 0px) - var(--inset-r, 0px) - 3 * 14px) / 4, 170px) * var(--tk, 1)); }
+:root body.mobile.mobile:not(.humains) .hud-card.tree:not(.down) > .node { grid-template-columns: calc(42px * var(--tk, 1)) 1fr; }
+:root body.mobile.mobile:not(.humains) .hud-card.tree:not(.down) > .node :is(img, svg) { width: calc(42px * var(--tk, 1)); height: calc(42px * var(--tk, 1)); }
 /* Links: amber; dashed towards a locked building; dotted, lighter, for « one of » (requiresAny). */
 :root body.mobile.mobile .hud-card.tree > svg.links { position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; }
 :root body.mobile.mobile .hud-card.tree > svg.links path { fill: none; stroke: #ffb43a; stroke-width: 1.8; }
