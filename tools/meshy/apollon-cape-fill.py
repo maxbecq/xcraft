@@ -293,7 +293,7 @@ NN = WN[wA[old_n:]]
 # flattened tube runs over his right shoulder through BOA_PTS (glTF x,y,z; a Catmull-Rom curve from inside the band on
 # his chest to inside the cape on his back), BOA_W wide and BOA_T thick (half sizes), its ends tapering into them
 if envf('BOA', '1'):
-    CP = np.array(json.loads(os.environ.get('BOA_PTS', '[[0.02,1.48,0.09],[-0.06,1.505,0.07],[-0.12,1.53,0.01],[-0.14,1.54,-0.06],[-0.12,1.51,-0.12],[-0.07,1.47,-0.17],[-0.03,1.42,-0.19]]')))
+    CP = np.array(json.loads(os.environ.get('BOA_PTS', '[[0.03,1.50,0.085],[-0.05,1.525,0.06],[-0.10,1.55,0.0],[-0.12,1.555,-0.06],[-0.10,1.52,-0.12],[-0.06,1.46,-0.17],[-0.02,1.39,-0.19]]')))
     BW, BT, NS, NR = envf('BOA_W', '0.058'), envf('BOA_T', '0.024'), int(envf('BOA_N', '80')), int(envf('BOA_R', '20'))
     SC_ = np.array(json.loads(os.environ.get('BOA_C', '[-0.10,1.38,-0.05]')))
     G = np.r_[[2 * CP[0] - CP[1]], CP, [2 * CP[-1] - CP[-2]]]; pts = []
@@ -312,7 +312,8 @@ if envf('BOA', '1'):
     off = np.full(NS, np.nan)
     for i in range(NS):
         hs = [h[0] for w_ in np.linspace(-BW, BW, 7) if (h := tall.ray_cast(Vector((C_[i] + Bn[i] * w_ + Nn[i] * 0.3).tolist()), Vector((-Nn[i]).tolist()), 0.6))[0] is not None]
-        if hs: off[i] = max(float((np.array(h) - C_[i]) @ Nn[i]) for h in hs)
+        hs = [o_ for h in hs if abs(o_ := float((np.array(h) - C_[i]) @ Nn[i])) < envf('BOA_OFFMAX', '0.08')]  # not his chin or hair, by the neck
+        if hs: off[i] = max(hs)
     ok_ = ~np.isnan(off); off = np.interp(np.arange(NS), np.nonzero(ok_)[0], off[ok_])
     for _ in range(int(envf('BOA_SM', '30'))): off[1:-1] = 0.5 * off[1:-1] + 0.25 * (off[:-2] + off[2:])
     u_ = su / su[-1]; TAP = envf('BOA_TAPER', '0.3')
@@ -364,6 +365,7 @@ if envf('BOA', '1'):
     BNv = np.zeros_like(BV)
     for k in range(3): np.add.at(BNv, BTr[:, k], fb)
     BNv /= np.maximum(np.linalg.norm(BNv, axis=1), 1e-12)[:, None]
+    BOA0, BOAC = len(NP), np.r_[np.repeat(C_, NR, axis=0), C_[[0, -1]]]  # where it starts in NP; each vertex's ring centre (for its skin)
     tris = np.r_[tris, BTr + len(NP)]; NP = np.r_[NP, BV]; NN = np.r_[NN, BNv]
     print('boa over his right shoulder', len(BV), 'vertices', len(BTr), 'triangles, length', round(float(su[-1]), 3))
 
@@ -391,6 +393,30 @@ for k, ix in enumerate(cv): kd.insert(Vector(P[ix]), k)
 kd.balance()
 src = np.array([cv[kd.find(Vector(p))[1]] for p in NP])
 old_n = len(P)
+# the user (08/12): the boa "est détaché du dos et rencontre même le bouclier": copied from the nearest cloth, its skin
+# mixed the arm's, the hips' and the shoulder's from one vertex to the next, and in his poses its back stood off him.
+# Its rings take instead the mean skin of the BOA_SK vertices of his body nearest their centre, smoothed along it
+# (BOA_SKS steps): the boa moves as one piece with the back and chest under it
+BSK = {}
+if envf('BOA', '1') and 'JOINTS_0' in attrs:
+    Jo, Wo = acc(attrs['JOINTS_0']).astype(int), acc(attrs['WEIGHTS_0']).astype(float); wct = J['accessors'][attrs['WEIGHTS_0']]['componentType']
+    Wo = Wo / Wo.sum(1, keepdims=True)
+    jn = [J['nodes'][j]['name'] for j in J['skins'][0]['joints']]; hj = np.array(['head' in x.lower() for x in jn])
+    body = np.unique(I[keep & ~cloth].ravel()); body = body[(Wo[body] * hj[Jo[body]]).sum(1) < 0.2]  # not his head's: the boa must not turn with it
+    kb = KDTree(len(body))
+    for k, ix in enumerate(body): kb.insert(Vector(P[ix]), k)
+    kb.balance(); NJ = int(Jo.max()) + 1; K = int(envf('BOA_SK', '24'))
+    rings = np.r_[BOAC[:-2:NR], BOAC[-2:]]; D = np.zeros((len(rings), NJ))
+    for r, c in enumerate(rings):
+        for _, ix, _ in kb.find_n(Vector(c.tolist()), K): np.add.at(D[r], Jo[body[ix]], Wo[body[ix]])
+    D /= D.sum(1, keepdims=True)
+    for _ in range(int(envf('BOA_SKS', '20'))): D[1:NS - 1] = 0.5 * D[1:NS - 1] + 0.25 * (D[:NS - 2] + D[2:NS])
+    D[NS], D[NS + 1] = D[0], D[NS - 1]
+    top = np.argsort(-D, 1)[:, :4]; tw_ = np.take_along_axis(D, top, 1); tw_ /= tw_.sum(1, keepdims=True)
+    per = np.r_[np.repeat(np.arange(NS), NR), NS, NS + 1]
+    BSK = {'JOINTS_0': top[per], 'WEIGHTS_0': tw_[per] * {5126: 1, 5121: 255, 5123: 65535}[wct]}
+    if wct != 5126: BSK['WEIGHTS_0'] = np.round(BSK['WEIGHTS_0'])
+    print('boa skin from his body', [(J['nodes'][J['skins'][0]['joints'][j]]['name'], round(float(w), 2)) for j, w in zip(top[NS // 2], tw_[NS // 2])])
 # cloth faces of the upper cape whose paint lies within BLEED texels of marble: at a distance the GPU's mipmaps blend
 # that marble in and they show as pale specks (like holes) in the blue. They read the blue block instead, on copies
 # of their vertices (so the faces round them keep their paint)
@@ -447,6 +473,7 @@ for name, ai in list(attrs.items()):
     if name == 'NORMAL': x = x.copy(); x[movedv] = NOLD[movedv]; add = NN.astype(x.dtype)
     add = np.concatenate([add, x[dup_src]])
     if name == 'TEXCOORD_0': add = np.tile(uv, (len(add), 1)).astype(x.dtype)
+    if name in BSK: add[BOA0:BOA0 + len(BOAC)] = BSK[name].astype(x.dtype)
     y = np.concatenate([x, add]); by_ = y.tobytes()
     J['bufferViews'].append({'buffer': 0, 'byteOffset': len(NB), 'byteLength': len(by_)}); NB += by_ + b'\0' * (-len(by_) % 4)
     na = {k: v for k, v in a.items() if k not in ('bufferView', 'byteOffset', 'count', 'min', 'max', 'sparse')}
