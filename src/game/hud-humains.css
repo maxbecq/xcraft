@@ -58,6 +58,8 @@
 }
 /* Phones: the three square shortcuts (menu, army, base) in the group cells' copper frame. */
 :root body.humains.humains.mobile .tools .tool { border-image: none; background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; }
+/* The menu too, hovered or not (a tap leaves iOS hovering: the desktop plate's border-image came back, 08/12), its burger centred. */
+:root body.humains.humains.mobile .tools .tool[data-t="menu"]:is(*, :hover, .vhover) { border-image: none; justify-content: center; }
 :root body.humains.humains .tools .chip {
   background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; border: 0; border-radius: 0; box-shadow: none;
 }
