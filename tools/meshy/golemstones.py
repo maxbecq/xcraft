@@ -9,10 +9,10 @@ the smallest join theirs until COUNT are left, within an arm, a leg or the trunk
 its edges split from its neighbours', each open rim closed by a cap of smoothed rings sunk inside it (a solid: parted, it shows
 stone, never its hollow), its vertices carrying `_stone` (its number from 1). The blue belt (the team colour, its texels
 blue) is worn rigid on the chest (`_stone` -1). No cracks and no light: the stones are not joined (the user 08/12). The
-board's two cyan eye slits are painted on the head (Meshy lost them), and lit by an emissive map of them alone.
+board's two cyan eye slits are sheets laid on the head (Meshy lost them), lit by an emissive map of their cyan alone.
 Fuller (the user 08/12): each stone swollen about its middle into the gaps, the Golem brought back to its height.
 
-Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5; CAP_D, CAP_HIT: their depth, 1.6 of the rim and at most 0.7 of the way across; GROW: each stone swollen, 1.12; EYE_GLOW: the eyes' emission strength, 1)
+Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5; CAP_D, CAP_HIT: their depth, 1.6 of the rim and at most 0.7 of the way across; GROW: each stone swollen, 1.12; EYE: the eyes' height, offset, width, height in shares of the Golem's, 0.746,0.031,0.025,0.009; EYE_GLOW: their emission strength, 1)
 """
 import math
 import sys
@@ -247,49 +247,40 @@ ids = {r: i + 1 for i, r in enumerate(sorted(set(r for r in region if r >= 0)))}
 stone = [(-1 if f.index in belt else ids[region[f.index]]) for f in bm.faces]
 print(f"STONES {len(ids)} belt faces {len(belt)}")
 
-glow = np.zeros((H, W), dtype=np.float32)
-# the eyes: two cyan slits under the brow, as on the board (Meshy lost them), cast onto the head from the front (-y);
-# their place and size in shares of the Golem's height, read on the board's front view
-from mathutils import geometry
+# the eyes: two cyan slits under the brow, as on the board (Meshy lost them); their place and size in shares of the
+# Golem's height, read on the board's front view. Each is a little sheet of its own laid on the head (eye_sheets, once
+# the stones are closed), so its edges are the sheet's, straight and sharp (the user 08/12: painted on the texture,
+# their edges were jagged); the sheet's UVs all point to a strip of plain cyan that no face of the model reads
 from mathutils.bvhtree import BVHTree
-EZ, EX, EW, EH = (float(x) for x in __import__("os").environ.get("EYE", "0.746,0.031,0.022,0.0075").split(","))
-bvh = BVHTree.FromBMesh(bm)
+EZ, EX, EW, EH = (float(x) for x in __import__("os").environ.get("EYE", "0.746,0.031,0.025,0.009").split(","))
 lo3 = Vector(lp.min(axis=0))
 hi3 = Vector(lp.max(axis=0))
 h3 = hi3.z - lo3.z
-eyes = 0
-for side in (-1, 1):
-    cx = (lo3.x + hi3.x) / 2 + side * EX * h3
-    for i in range(80):
-        for j in range(20):
-            x = cx + (i / 79 - 0.5) * EW * h3
-            z = lo3.z + EZ * h3 + (j / 19 - 0.5) * EH * h3
-            hit, _, fi, _ = bvh.ray_cast(Vector((x, lo3.y - 1, z)), Vector((0, 1, 0)))
-            if hit is None:
-                continue
-            f = bm.faces[fi]
-            vs = [l.vert.co for l in f.loops[:3]]
-            us = [Vector((*l[uv].uv, 0)) for l in f.loops[:3]]
-            t = geometry.barycentric_transform(hit, *vs, *us)
-            xi, yi = int(t.x * W), int(t.y * H)
-            for dy in (-1, 0, 1):
-                for dx in (-1, 0, 1):
-                    if 0 <= xi + dx < W and 0 <= yi + dy < H:
-                        glow[yi + dy, xi + dx] = 1.0
-            eyes += 1
-print(f"EYES {eyes} hits")
+bvh = BVHTree.FromBMesh(bm)  # the body as it stands, whole
+# their cyan: a strip added along the top of the texture (every UV squeezed under it), wide, so the texture's smaller
+# mipmaps far off still read cyan; Meshy's atlas has no room of its own left for it
+H0, H2 = H, H + H // 16
+for f in bm.faces:
+    for l in f.loops:
+        l[uv].uv.y *= H / H2
 lin = CYAN ** 2.2 * 0.25  # dim under its light: lit cyan on full cyan washed out to white
-px[..., :3] = px[..., :3] * (1 - glow[..., None]) + lin * glow[..., None]
-img.pixels.foreach_set(px.ravel())
+px2 = np.ones((H2, W, 4), dtype=np.float32)
+px2[:H] = px
+px2[H:, :, :3] = lin
+EYE_UV = Vector((0.5, (H + H2) / 2 / H2))
+img = bpy.data.images.new("golem_colour", W, H2)
+img.pixels.foreach_set(px2.ravel())
 img.pack()
-# and lit (the user 08/12, "lueur oui"): an emissive map that is black but for the two slits, so the light stays in the
+tex_node.image = img
+px, H = px2, H2  # texel() reads the new one, its UVs squeezed
+# and lit (the user 08/12, "lueur oui"): an emissive map that is black but for that strip, so the light stays in the
 # eye, no halo round it; in the cyan of the Minotaure Roi's crown gems (render/units.ts gemHalo, 0x5ff6ff)
 GEM = np.array([0x5F, 0xF6, 0xFF]) / 255
 EYE_GLOW = float(__import__("os").environ.get("EYE_GLOW", 1.0))
-lit = np.zeros((H, W, 4), dtype=np.float32)
-lit[..., :3] = (GEM ** 2.2)[None, None, :] * glow[..., None]
+lit = np.zeros((H2, W, 4), dtype=np.float32)
 lit[..., 3] = 1
-eye_img = bpy.data.images.new("golem_eyes", W, H)
+lit[H0:, :, :3] = GEM ** 2.2
+eye_img = bpy.data.images.new("golem_eyes", W, H2)
 eye_img.pixels.foreach_set(lit.ravel())
 eye_img.pack()
 bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
@@ -403,8 +394,40 @@ for es in loops.values():
         ring = nxt
     for x, y in succ.items():
         cap_face((ring[x], ring[y], centre), k, f0)
+
+
+def eye_sheets():
+    """Each eye a flat rectangle facing the front, just before the frontmost point of the head behind it (cast from
+    -y over the slit), of the stone it lies on, every UV on the cyan block: four straight edges, whatever the stone's
+    relief (laid on the surface, its lower edge sank under the brow)."""
+    bvh_ = BVHTree.FromBMesh(bm)
+    bm.faces.ensure_lookup_table()
+    lift = 0.003 * h3
+    z = lo3.z + EZ * h3
+    for side in (-1, 1):
+        cx = (lo3.x + hi3.x) / 2 + side * EX * h3
+        hits = [bvh_.ray_cast(Vector((cx + (i / 8 - 0.5) * EW * h3, lo3.y - 1, z + (j / 3 - 0.5) * EH * h3)), Vector((0, 1, 0)))
+                for i in range(9) for j in range(4)]
+        assert all(h[0] is not None for h in hits), "an eye missed the head"
+        y = min(h[0].y for h in hits) - lift
+        bm.faces.ensure_lookup_table()
+        k_ = bm.faces[hits[len(hits) // 2][2]][sl]
+        x0, x1 = cx - EW * h3 / 2, cx + EW * h3 / 2
+        z0, z1 = z - EH * h3 / 2, z + EH * h3 / 2
+        f = bm.faces.new([bm.verts.new(Vector(p)) for p in ((x0, y, z0), (x0, y, z1), (x1, y, z1), (x1, y, z0))])
+        f.normal_update()
+        if f.normal.y > 0:
+            f.normal_flip()
+        f[sl] = k_
+        f.smooth = False
+        for lo in f.loops:
+            lo[uv].uv = EYE_UV
+
+
 open_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
 print(f"CLOSED {len(faces)} parts, {len(loops)} rims, {fan} fan faces, open edges left {open_edges}")
+bm.faces.ensure_lookup_table()
+eye_sheets()  # before the swelling, so the eyes swell with the head
 # fuller (the user 08/12: "moins creux, les blocs plus gros"): each stone swollen about its own middle by GROW, into
 # the gaps round it, then the whole Golem brought back to its height and feet so it keeps its size in game
 GROW = float(__import__("os").environ.get("GROW", 1.12))
