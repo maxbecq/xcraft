@@ -2107,8 +2107,9 @@ const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; 
  */
 type ApollonBody = 'actuel' | 'partout' | 'peau' | 'tunique' | 'deux';
 const BODY = APOLLON_TRY.body;
-/** His tunic's linen (`peau`), his skin's gold (`tunique`), his tunic's cream stone (`deux`). */
-const BODY_LOOK = { linen: [0.48, 0.41, 0.3], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7], headVeins: 2.2 };
+/** His tunic's linen (`peau`), his skin's gold (`tunique`), his tunic's cream stone (`deux`). The linen far down (the
+ * user, 08/12: « encore plus sombre »): the game's sun and the bloom of his veins lift it, 0.19 still read light brown. */
+const BODY_LOOK = { linen: [0.06, 0.048, 0.033], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7], headVeins: 2.2 };
 /**
  * His tunic's Greek key bands (the user, 08/12: « rendu lin renforcé avec des motifs géométriques grecs en cyan avec
  * halo »): a running key between two rules, at its hem and at its belt (model metres, bottom and top of each band),
