@@ -18,3 +18,4 @@
   par Alexander Golubeff (alexgol). Source : https://alexgol.gumroad.com/l/greektemple
   Aucune licence écrite sur la page ni dans le fichier ; libre d'utilisation selon l'utilisateur (06/12/2026).
   Modifié : fût refait en cylindre lisse, base et chapiteau allégés, marbre veiné procédural (tools/meshy/primordial_ionic.py).
+- Grue de chantier du Grand Conseil : « Medieval Wooden Crane » par rautkrutant055, licence CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source : https://sketchfab.com/3d-models/medieval-wooden-crane-6bf347756e374d17ab4cbf3fb33f6a10. Modifié : allégée (~7 900 triangles), corde pendante et crochet retirés (ceux du jeu), roue séparée pour tourner, textures de couleur seules en 512 px.

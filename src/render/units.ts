@@ -39,7 +39,7 @@ import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
-import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
+import { scaffoldMaterial, buildingSite, crane, type CraneRig, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
 // Kept for main.ts, which imports them from here.
@@ -1310,7 +1310,9 @@ export class EntityRenderer {
         const w = size.x / 2 + 0.45, d = size.z / 2 + 0.45;
         // above the new one's top: its height from the old model as drawn, in the ratio of their templates (smaller)
         rig = crane((this.span(v)[1] * b.y) / a.y + 0.9, Math.hypot(w, d)); // just over the new top (the user 08/12: « trop haute »)
-        rig.group.position.set(w, 0, -d);
+        // its foot as far back as its jib reaches (the cathedral crane's own length, from its model)
+        const back = rig.tip.x / Math.hypot(w, d);
+        rig.group.position.set(w * back, 0, -d * back);
         rig.group.rotation.order = 'YXZ'; // turned to face the middle, then tilted on its foot (raised, lowered: craneUp)
         rig.group.rotation.y = Math.atan2(-d, -w);
         rig.group.visible = false;
@@ -1927,7 +1929,8 @@ export class EntityRenderer {
       r.hook.position.set(r.tip.x, hookY, 0);
       r.rope.scale.y = Math.max(0.01, r.tip.y - hookY);
       // its wheel turning only as the rope runs out (the user 08/12: « la roue doit tourner dans l'autre sens, et uniquement quand le dôme descend »)
-      if (c.t >= CROWN_WAIT && c.t < end) r.wheel.rotation.z -= dt * 1.6;
+      if (c.t >= CROWN_WAIT && c.t < end) if (r.axis === 'x') r.wheel.rotation.x -= dt * 1.6;
+      else r.wheel.rotation.z -= dt * 1.6;
       // gone at once once the dome is set (the user 08/12: « Fais-la disparaître d'un coup plutôt qu'un rapetissement »)
       craneUp(r, c.t < end + 0.9 ? 1 : 0, 1);
     }
@@ -6118,7 +6121,7 @@ const NO_CRACK = { value: 0 };
 /** The new dome waits (s) while the old one goes, then is let down so long; without a crane it comes down from so high. Its scaffolding
  * stays up the while, and keeps to that much of the building's height (the user 08/12: « l'échafaudage monte trop haut »). */
 /** A building site's crane (sites.ts crane). */
-type Crane = ReturnType<typeof crane>;
+type Crane = CraneRig;
 /** The Émetteur's change: held in stasis (s), then the line of laser climbing it. */
 const LASER_STASIS = 0.8;
 const LASER_S = 2.6;

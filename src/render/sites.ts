@@ -1,9 +1,9 @@
 import {
   AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture,
+  MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture, MathUtils,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { owned, SHARED } from './models';
+import { craneShape, owned, SHARED } from './models';
 import type { View } from './views';
 
 export const scaffoldMaterial = new LineBasicMaterial({ color: 0xd9a420 });
@@ -558,7 +558,11 @@ function log(p: Vector3, q: Vector3, r: number): BufferGeometry {
  * out along the jib to a wooden sheave; the hook iron. Its materials its own (fadeable, `mats`), the grain shared.
  * Lies along +x from its foot at the origin; `tip`: the sheave.
  */
-export function crane(height: number, reach: number): { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Mesh; mats: Material[] } {
+/** A crane drawn for a yard: its rope and hook hang from `tip`; its `wheel` turns about its `axis`. */
+export type CraneRig = { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Object3D; axis: 'x' | 'z'; mats: Material[] };
+
+export function crane(height: number, reach: number): CraneRig {
+  if (craneShape) return cathedralCrane(craneShape, height, reach);
   const wood = owned(new MeshStandardMaterial({ map: woodGrain(), color: 0x9a7a58, roughness: 0.92 }));
   const dark = owned(new MeshStandardMaterial({ map: woodGrain(), color: 0x6e5238, roughness: 0.95 }));
   const iron = owned(new MeshStandardMaterial({ color: 0x3a3530, metalness: 0.55, roughness: 0.55 }));
@@ -624,5 +628,56 @@ export function crane(height: number, reach: number): { group: Group; rope: Mesh
   wheel.position.set(wx, wy, 0);
   group.add(...meshes, wheel, weight, sheave, rope, hook);
   group.traverse((o) => ((o.userData.noPick = true), (o.castShadow = true)));
-  return { group, rope, hook, tip, wheel, mats: [wood, dark, iron, hemp, stone] };
+  return { group, rope, hook, tip, wheel, axis: 'z', mats: [wood, dark, iron, hemp, stone] };
+}
+
+/** The crane model's measures (Y up, as exported): its jib towards -x, its mast's foot at x = CRANE_MAST, the sheave
+ * at its jib's end at CRANE_TIP. */
+const CRANE_MAST = -0.9;
+const CRANE_TIP = new Vector3(-4.56, 11.24, -0.17);
+
+/**
+ * The crane of a cathedral yard (the user 08/12 chose « Medieval Wooden Crane », rautkrutant055, CC BY 4.0): the model
+ * turned to reach along +x from its mast's foot at the origin, made as tall as `height` to its sheave and as long as
+ * `reach` to it (stretched along its jib only, its wheel kept round), its materials its own (fadeable); the rope and hook
+ * hanging from the sheave drawn here, as for the timber one.
+ */
+function cathedralCrane(shape: Object3D, height: number, reach: number): CraneRig {
+  const sy = height / CRANE_TIP.y;
+  const sx = MathUtils.clamp(reach / (CRANE_MAST - CRANE_TIP.x), sy * 0.5, sy * 3);
+  const body = shape.clone(true);
+  const mats: Material[] = [];
+  body.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    m.material = [m.material].flat().map((x) => (mats.push(owned(x.clone())), mats[mats.length - 1]));
+    if (m.material.length === 1) m.material = m.material[0];
+    m.castShadow = true;
+  });
+  body.rotation.y = Math.PI;
+  body.position.x = CRANE_MAST;
+  const scaled = new Group();
+  scaled.scale.set(sx, sy, sy);
+  scaled.add(body);
+  const tip = new Vector3((CRANE_MAST - CRANE_TIP.x) * sx, CRANE_TIP.y * sy, -CRANE_TIP.z * sy);
+  const iron = owned(new MeshStandardMaterial({ color: 0x3a3530, metalness: 0.55, roughness: 0.55 }));
+  const hemp = owned(new MeshStandardMaterial({ color: 0x8c7552, roughness: 1 }));
+  mats.push(iron, hemp);
+  const rope = new Mesh(new CylinderGeometry(0.03, 0.03, 1, 6).translate(0, -0.5, 0), hemp);
+  rope.position.copy(tip);
+  const hook = new Mesh(
+    mergeGeometries([
+      new BoxGeometry(0.11, 0.13, 0.08),
+      new CylinderGeometry(0.018, 0.018, 0.12, 6).translate(0, -0.12, 0),
+      new TorusGeometry(0.06, 0.018, 6, 12, Math.PI * 1.4).rotateZ(Math.PI * 0.8).translate(0, -0.22, 0),
+    ]),
+    iron,
+  );
+  const group = new Group();
+  group.add(scaled, rope, hook);
+  group.traverse((o) => ((o.userData.noPick = true), (o.castShadow = true)));
+  scaled.updateMatrixWorld(true);
+  // its treadwheel, turning on its axle (the model's x)
+  const wheel = body.getObjectByName('wheel') ?? new Group();
+  return { group, rope, hook, tip, wheel, axis: 'x', mats };
 }
