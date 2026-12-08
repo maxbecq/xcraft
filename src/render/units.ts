@@ -1493,6 +1493,103 @@ export class EntityRenderer {
     v.shift = undefined;
   }
 
+  /**
+   * The Récepteur armed (the user 08/12, on the transitions mock-up: « Ok, à tester en vidéo »): the base and the dish
+   * are the same; the weapon, a spire standing in the dish, comes down from the air in three slabs, one after the other,
+   * each guided by four cyan lines down to where it lands. The spire is not a part of its own in the model: the model
+   * hides a narrow upright prism round its axis above the dish (clipping planes, intersected), and each slab is a copy of
+   * it showing only that prism within its band, its planes travelling with it.
+   */
+  private assemblyStart(v: View): View['assembly'] {
+    // measured in its root's space: the view is not yet where it stands (the planes, in the world's, follow it: step)
+    const [lo, hi] = this.span(v);
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    const mid = v.root.worldToLocal(box.getCenter(new Vector3()));
+    const h = ASSEMBLY_PRISM * Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    const at = (f: number) => lo + (hi - lo) * f;
+    // the prism's four sides, each keeping what is on its inner side (constants set by step)
+    const sides = () => [new Plane(new Vector3(1, 0, 0)), new Plane(new Vector3(-1, 0, 0)), new Plane(new Vector3(0, 0, 1)), new Plane(new Vector3(0, 0, -1))];
+    // the model, all but the prism above the dish: clipped where inside all four sides and above the split
+    const hide = [...sides(), new Plane(new Vector3(0, -1, 0))];
+    const saved = this.cutBy(v.model, hide[4]);
+    // (its shadow left whole: the shadow pass does not intersect the planes)
+    for (const [mesh] of saved) for (const m of [mesh.material].flat()) Object.assign(m, { clippingPlanes: hide, clipIntersection: true, clipShadows: false });
+    const bands = [ASSEMBLY_SPLIT, 0.8, 0.9, 1.02].map(at);
+    const slabs = bands.slice(0, -1).map((b, i) => {
+      const keep = [...sides(), new Plane(new Vector3(0, 1, 0)), new Plane(new Vector3(0, -1, 0))];
+      const o = v.model.clone(true);
+      o.traverse((m) => {
+        const mesh = m as Mesh;
+        if (!mesh.isMesh) return;
+        // from the originals: the model's own are cut just above
+        const orig = saved.find(([s]) => s.name === mesh.name && s.geometry === mesh.geometry)?.[1];
+        if (!orig) return void (mesh.visible = false); // a shader of its own (halo): the model's is enough
+        const cut = (x: Material) => Object.assign(owned(x.clone()), { clippingPlanes: keep, clipShadows: true });
+        mesh.material = Array.isArray(orig) ? orig.map(cut) : cut(orig);
+      });
+      o.visible = false;
+      // nor its shadow, nor its outline (the ambient-occlusion pass draws it whole, without the planes: post.ts)
+      o.traverse((m) => ((m.castShadow = false), (m.userData.noAo = true)));
+      v.root.add(o);
+      // four upright guides at the prism's corners, from where the slab lands up to its foot
+      const from = hi - b + 0.9 + 0.4 * i;
+      const pts: number[] = [];
+      for (const [dx, dz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) pts.push(mid.x + dx * h * 1.4, 0, mid.z + dz * h * 1.4, mid.x + dx * h * 1.4, 1, mid.z + dz * h * 1.4);
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
+      const lines = new LineSegments(g, new LineBasicMaterial({ color: 0x6fe8ff, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false }));
+      lines.userData.noPick = true;
+      v.root.add(lines);
+      return { o, keep, band: [b, bands[i + 1]] as [number, number], from, lines };
+    });
+    return { t: 0, hide, mid, h, split: bands[0], saved, slabs };
+  }
+
+  private assemblyStep(v: View, dt: number): void {
+    const a = v.assembly!;
+    a.t += dt;
+    const S = MathUtils.smootherstep;
+    const p = v.root.position;
+    const x = p.x + a.mid.x, z = p.z + a.mid.z;
+    // the prism's sides where it stands now: inner side kept (the slabs), negated for the model (hidden inside)
+    const place = (q: Plane[], sign: number) => {
+      q[0].set(new Vector3(sign, 0, 0), -sign * (x - a.h));
+      q[1].set(new Vector3(-sign, 0, 0), sign * (x + a.h));
+      q[2].set(new Vector3(0, 0, sign), -sign * (z - a.h));
+      q[3].set(new Vector3(0, 0, -sign), sign * (z + a.h));
+    };
+    place(a.hide, -1);
+    a.hide[4].constant = p.y + a.split; // clipped above it (with the sides: intersected)
+    for (const [i, s] of a.slabs.entries()) {
+      const k = Math.min(1, Math.max(0, (a.t - ASSEMBLY_GAP * i) / ASSEMBLY_S));
+      const off = s.from * (1 - S(k, 0, 1));
+      s.o.visible = a.t >= ASSEMBLY_GAP * i;
+      s.o.position.y = v.model.position.y + off;
+      place(s.keep, 1);
+      s.keep[4].constant = -(p.y + s.band[0] + off); // keeps what is above its band's foot
+      s.keep[5].constant = p.y + s.band[1] + off; // and below its top
+      // the guides run from where it lands to its foot as it comes, and fade once it is down
+      const m = s.lines.material as LineBasicMaterial;
+      m.opacity = s.o.visible ? 0.85 * (k < 1 ? Math.min(1, k * 6) : Math.max(0, 1 - (a.t - ASSEMBLY_GAP * i - ASSEMBLY_S) / 0.4)) : 0;
+      s.lines.position.y = s.band[0];
+      s.lines.scale.y = Math.max(0.001, off);
+    }
+    if (a.t < ASSEMBLY_GAP * (a.slabs.length - 1) + ASSEMBLY_S + 0.4) return;
+    for (const s of a.slabs) {
+      s.o.removeFromParent();
+      s.o.traverse((m) => (m as Mesh).isMesh && [(m as Mesh).material].flat().forEach((c) => c.dispose()));
+      s.lines.removeFromParent();
+      s.lines.geometry.dispose();
+      (s.lines.material as Material).dispose();
+    }
+    for (const [mesh, m] of a.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
+    }
+    v.assembly = undefined;
+  }
+
   private bloom(v: View, dt: number): void {
     const b = v.bloom!;
     const k = Math.min(1, (b.t += dt) / BLOOM_S);
@@ -1913,6 +2010,8 @@ export class EntityRenderer {
       // An Élémentaire taking another form: its old body stays a moment, to give way to the new one (shift).
       const shifting = !!old && !old.ghost && old.owner === e.owner && old.type !== e.type && ELEM_FORMS.includes(old.type) && ELEM_FORMS.includes(e.type);
       let shiftFrom: Object3D | undefined;
+      // The Récepteur armed: its weapon is set down on it from above (assembly).
+      const arming = !!old && !old.ghost && old.owner === e.owner && old.type === 'recepteur' && e.type === 'recepteurarme';
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -1959,6 +2058,7 @@ export class EntityRenderer {
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
       if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
+      if (arming && fresh) v.assembly = this.assemblyStart(v);
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
       if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
@@ -2469,6 +2569,7 @@ export class EntityRenderer {
         }
         if (v.scaffold) v.scaffold.visible = e.buildLeft > 0;
         if (e.buildLeft === 0 && (v.morph || (e.def as { faction?: string }).faction === 'humains')) this.morphSite(v, e, dt);
+        if (v.assembly) this.assemblyStep(v, dt);
         if (v.bloom) this.bloom(v, dt);
         else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
@@ -4846,6 +4947,12 @@ const ELEM_FORMS = ['elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair'
 const SHIFT_S = 1.1;
 /** Seconds two Élémentaires take to pour into the Golem they make. */
 const FUSE_S = 1.6;
+/** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */
+const ASSEMBLY_S = 1.1;
+const ASSEMBLY_GAP = 0.7;
+const ASSEMBLY_SPLIT = 0.7;
+/** The spire's prism, half its width across, in the building's widths. */
+const ASSEMBLY_PRISM = 0.07;
 const THOR_M = new Matrix4();
 /** Model to world scale of a view's rig. */
 const thorScale = (v: View) => (v.model.userData.thorSkin as Object3D | undefined)?.matrixWorld.getMaxScaleOnAxis() ?? 1;

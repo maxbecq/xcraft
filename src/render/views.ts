@@ -136,11 +136,13 @@ export interface View {
   grow?: Growing;
   /** The Antre swelling out of the earth while it is built (swell.ts). */
   swell?: Swelling;
-  /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
-  /** An Élémentaire changing its form: the new one gaining on the old from the top down (units.ts shift). */
   /** A Golem just made by a Fusion: rising out of the ground from its feet up (units.ts formStep). */
   forming?: { t: number; below: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][] };
+  /** An Élémentaire changing its form: the new one gaining on the old from the top down (units.ts shift). */
   shift?: { old: Object3D; t: number; above: Plane; below: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Mesh[]; oldWhole: Mesh[]; from: string };
+  /** The Récepteur just armed: its weapon set down from above in slabs, along cyan lines (units.ts assemblyStep). */
+  assembly?: { t: number; hide: Plane[]; mid: Vector3; h: number; split: number; saved: [Mesh, Material | Material[]][]; slabs: { o: Object3D; keep: Plane[]; band: [number, number]; from: number; lines: LineSegments }[] };
+  /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
   /** Light pools on the ground, lit once the building stands. */
