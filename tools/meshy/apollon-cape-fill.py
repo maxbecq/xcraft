@@ -326,7 +326,11 @@ if envf('BOA', '1'):
     # flattened downwards ("l'aplatir un peu plus vers le bas"): its sides fall by BOA_DROOP towards him, a cloth laid
     # over the shoulder rather than a round tube
     cph, sph = np.cos(ph)[None, :, None], np.sin(ph)[None, :, None]; DR = envf('BOA_DROOP', '0.03')
-    BV = (C_[:, None] + Bn[:, None] * (BW * tw)[:, None, None] * cph + Nn[:, None] * ((BT * tt)[:, None, None] * sph - (DR * tw)[:, None, None] * cph ** 2)).reshape(-1, 3)
+    # the user (08/12): "il y a un trou entre le boa et le haut de l'épaule", "seulement le bord du haut": its edge on
+    # the neck's side reaches BOA_INNER further towards the neck (most in the middle, none at its ends); it is not raised
+    ins = np.sign(((np.array([0.0, 0.0, -0.02]) - C_) * [1, 0, 1] * Bn).sum(1))  # +1 where +Bn points to his neck
+    cin = cph * (1 + envf('BOA_INNER', '0.6') * tr[:, None, None] * (cph * ins[:, None, None] > 0))
+    BV = (C_[:, None] + Bn[:, None] * (BW * tw)[:, None, None] * cin + Nn[:, None] * ((BT * tt)[:, None, None] * sph - (DR * tw)[:, None, None] * cph ** 2)).reshape(-1, 3)
     # and laid onto what lies under it: each point goes down towards that surface by (1 - sin)/2 of its height above it
     # (the underside and the sides hug it, so its edges taper onto him) and never stays below BOA_GAP over it
     BV0 = BV.copy(); GE = envf('BOA_GAP_END', '0.003'); GPv = np.repeat(GE + (envf('BOA_GAP', '0.004') - GE) * tr, NR); sw = np.tile(((1 - np.sin(ph)) / 2) ** envf('BOA_HUG', '1'), NS); trr = np.repeat(tr, NR); sw = sw + (1 - sw) * (1 - trr) ** envf('BOA_ENDHUG', '1'); nr_ = np.repeat(Nn, NR, axis=0); hugged = 0
