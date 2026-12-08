@@ -514,3 +514,60 @@ function bakeDock(arm: Object3D, key: string): void {
   live.visible = false;
 }
 const _bake = new Matrix4();
+
+const CRANE_WOOD = new MeshStandardMaterial({ color: 0x6a4c33, roughness: 0.95 });
+const CRANE_BRASS = new MeshStandardMaterial({ color: 0xb08a3a, metalness: 0.8, roughness: 0.35 });
+const CRANE_ROPE = new MeshStandardMaterial({ color: 0x3a2e22, roughness: 1 });
+const CRANE_STONE = new MeshStandardMaterial({ color: 0x8a8273, roughness: 1 });
+
+/**
+ * A timber crane for a Human building site (the user 08/12, on the Grand Conseil: « une grue qui se monte à un angle de
+ * l'échafaudage et qui fasse descendre le dôme »): a braced lattice mast `height` tall, its jib reaching `reach` along
+ * +x from the mast's top, a short counter-jib with a stone weight, a brass pulley at the tip; its rope (`rope`, one unit
+ * long, hanging down from its origin: scale it) and brass hook (`hook`) hang from the tip (`tip`, in the crane's space).
+ * Its geometries are its own (freed with it: models.ts free).
+ */
+export function crane(height: number, reach: number): { group: Group; rope: Mesh; hook: Object3D; tip: Vector3 } {
+  const wood: BufferGeometry[] = [];
+  const beam = (len: number, x: number, y: number, z: number, rx = 0, rz = 0, t = 0.05) => wood.push(new BoxGeometry(t, len, t).rotateX(rx).rotateZ(rz).translate(x, y, z));
+  const a = 0.16; // half the mast's side
+  for (const [x, z] of [[a, a], [a, -a], [-a, a], [-a, -a]]) beam(height, x, height / 2, z, 0, 0, 0.06);
+  // cross braces on its four faces, a bay every 0.45
+  const bays = Math.max(2, Math.round(height / 0.45));
+  const bay = height / bays;
+  const diag = Math.hypot(2 * a, bay);
+  const lean = Math.atan2(2 * a, bay);
+  for (let i = 0; i < bays; i++) {
+    const y = (i + 0.5) * bay;
+    const s = i % 2 ? 1 : -1;
+    beam(diag, 0, y, a, 0, s * lean, 0.03);
+    beam(diag, 0, y, -a, 0, -s * lean, 0.03);
+    beam(diag, a, y, 0, s * lean, 0, 0.03);
+    beam(diag, -a, y, 0, -s * lean, 0, 0.03);
+    beam(2 * a, 0, i * bay, a, 0, Math.PI / 2, 0.035);
+    beam(2 * a, 0, i * bay, -a, 0, Math.PI / 2, 0.035);
+  }
+  // the jib and its counter-jib, two beams side by side, and a king post with its stays
+  const jib = reach + 0.2;
+  for (const z of [0.09, -0.09]) wood.push(new BoxGeometry(jib + 0.8, 0.07, 0.05).translate((jib - 0.8) / 2, height + 0.04, z));
+  beam(0.6, 0, height + 0.3, 0, 0, 0, 0.07);
+  const stay = (x: number) => {
+    const len = Math.hypot(x, 0.55);
+    wood.push(new BoxGeometry(0.02, len, 0.02).rotateZ(Math.atan2(x, 0.55)).translate(x / 2, height + 0.6 - 0.275, 0));
+  };
+  stay(-jib);
+  stay(0.8);
+  const group = new Group();
+  group.add(new Mesh(mergeGeometries(wood), CRANE_WOOD));
+  const weight = new Mesh(new BoxGeometry(0.34, 0.26, 0.32), CRANE_STONE);
+  weight.position.set(-0.65, height - 0.07, 0);
+  const pulley = new Mesh(new CylinderGeometry(0.12, 0.12, 0.1, 12).rotateX(Math.PI / 2), CRANE_BRASS);
+  const tip = new Vector3(reach, height - 0.03, 0);
+  pulley.position.copy(tip);
+  const rope = new Mesh(new CylinderGeometry(0.03, 0.03, 1, 6).translate(0, -0.5, 0), CRANE_ROPE);
+  rope.position.copy(tip);
+  const hook = new Mesh(mergeGeometries([new CylinderGeometry(0.1, 0.1, 0.14, 10), new BoxGeometry(0.06, 0.18, 0.06).translate(0, -0.14, 0)]), CRANE_BRASS);
+  group.add(weight, pulley, rope, hook);
+  group.traverse((o) => ((o.userData.noPick = true), (o.castShadow = true)));
+  return { group, rope, hook, tip };
+}

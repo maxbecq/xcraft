@@ -39,7 +39,7 @@ import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
 import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
-import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
+import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
 // Kept for main.ts, which imports them from here.
@@ -1289,16 +1289,31 @@ export class EntityRenderer {
     const morphing = !!to && !!(e.def as BuildingDef).morphs?.includes(to);
     if (morphing && !v.morph) {
       const a = siteSize(e.type), b = siteSize(to);
+      // The Grand Conseil's dome is set down by a crane at a corner: its scaffolding keeps to the walls.
+      const crowned = e.type === 'conseil' && to === 'grandconseil';
+      const tall = Math.max(a.y, b.y);
       // Across, held to the footprint (less its poles' margin): the Silo's depth, its walkways and poles round it, spilled
       // well past the Grenier's two cells (the user: out of proportion with both). Up, the taller of the two.
       const fp = (e.def as BuildingDef).size - 0.1;
-      const made = buildingSite((e.def as BuildingDef).size, new Vector3(Math.min(fp, Math.max(a.x, b.x)), Math.max(a.y, b.y), Math.min(fp, Math.max(a.z, b.z))));
+      const size = new Vector3(Math.min(fp, Math.max(a.x, b.x)), tall * (crowned ? CROWN_SITE : 1), Math.min(fp, Math.max(a.z, b.z)));
+      const made = buildingSite((e.def as BuildingDef).size, size);
       for (const s of made.storeys) {
         s.visible = false;
         s.traverse((o) => (o.userData.noPick = true));
       }
       v.root.add(...made.storeys);
-      v.morph = { storeys: made.storeys, t: 0, down: false };
+      let rig: Crane | undefined;
+      if (crowned) {
+        // at the scaffolding's back corner, its jib reaching over the middle
+        const w = size.x / 2 + 0.45, d = size.z / 2 + 0.45;
+        // above the new one's top: its height from the old model as drawn, in the ratio of their templates (smaller)
+        rig = crane((this.span(v)[1] * b.y) / a.y + 2.2, Math.hypot(w, d));
+        rig.group.position.set(w, 0, -d);
+        rig.group.rotation.y = Math.atan2(-d, -w);
+        rig.group.visible = false;
+        v.root.add(rig.group);
+      }
+      v.morph = { storeys: made.storeys, t: 0, down: false, rig };
     }
     const m = v.morph;
     if (!m) return;
@@ -1308,10 +1323,19 @@ export class EntityRenderer {
     m.t += dt;
     if (m.down ? m.t > n * STOREY_S + 0.1 : m.t === Infinity) {
       for (const s of m.storeys) s.removeFromParent();
+      if (m.rig && !m.down) (m.rig.group.removeFromParent(), free(m.rig.group));
       v.morph = undefined;
       return;
     }
     m.storeys.forEach((s, i) => (s.visible = m.down ? m.t < (n - i) * STOREY_S : m.t >= i * STOREY_S));
+    // the crane put up once the scaffolding is, its hook hanging short
+    if (m.rig && !m.down) {
+      const k = MathUtils.smootherstep(m.t, n * STOREY_S, n * STOREY_S + 0.9);
+      m.rig.group.visible = k > 0;
+      m.rig.group.scale.y = Math.max(0.001, k);
+      m.rig.hook.position.set(m.rig.tip.x, m.rig.tip.y - 0.35, 0);
+      m.rig.rope.scale.y = 0.35;
+    }
   }
 
   /**
@@ -1629,12 +1653,14 @@ export class EntityRenderer {
    * comes down, the old glass dome (the Conseil is one mesh: its copy cut above the new base's top) is lifted away and
    * fades, and the new dome, its gilding, ribs and glass, is set down in its place from above. No crane: a model to make.
    */
-  private crownStart(v: View, old: Object3D): View['crown'] {
+  private crownStart(v: View, old: Object3D, rig?: Crane): View['crown'] {
     v.root.add(old);
+    if (rig) v.root.add(rig.group);
     v.root.updateMatrixWorld(true);
     const y0 = v.root.position.y;
     const base = v.model.getObjectByName('base');
     const split = (base ? new Box3().setFromObject(base).max.y : y0) - y0;
+    const hi = this.span(v)[1];
     const above = new Plane(new Vector3(0, 1, 0));
     const saved = this.cutBy(old, above);
     for (const [mesh] of saved) for (const m of [mesh.material].flat()) Object.assign(m, { transparent: true });
@@ -1646,8 +1672,10 @@ export class EntityRenderer {
       if (b.isEmpty() || b.min.y - y0 < split - 0.05) return;
       movers.push([o, o.position.y, o.parent ? o.parent.getWorldScale(new Vector3()).y : 1]);
     });
-    for (const [o, y, sc] of movers) o.position.y = y + CROWN_DROP / sc;
-    return { t: 0, old, above, split, saved, movers };
+    // hung from the crane's hook, just below its pulley
+    const drop = rig ? Math.max(0.5, rig.tip.y - 0.45 - hi) : CROWN_DROP;
+    for (const [o, y, sc] of movers) o.position.y = y + drop / sc;
+    return { t: 0, old, above, split, saved, movers, rig, hi, drop };
   }
 
   private crownStep(v: View, dt: number): void {
@@ -1655,18 +1683,31 @@ export class EntityRenderer {
     c.t += dt;
     const S = MathUtils.smootherstep;
     const y0 = v.root.position.y;
-    // the old dome goes up and fades
-    const up = S(c.t, 0, CROWN_S);
-    c.old.position.y = CROWN_DROP * 1.2 * up;
+    // the old dome rises a little off its walls and fades
+    c.old.position.y = 0.5 * S(c.t, 0, 1);
     c.above.constant = -(y0 + c.split + c.old.position.y);
-    for (const [mesh] of c.saved) for (const m of [mesh.material].flat()) m.opacity = 1 - S(c.t, CROWN_S * 0.3, CROWN_S * 0.9);
-    // the new one comes down, a little after
-    const down = 1 - S(c.t, CROWN_S * 0.35, CROWN_S * 1.35);
-    for (const [o, y, sc] of c.movers) o.position.y = y + (CROWN_DROP * down) / sc;
-    if (c.t < CROWN_S * 1.35) return;
+    for (const [mesh] of c.saved) for (const m of [mesh.material].flat()) m.opacity = 1 - S(c.t, 0.1, 0.9);
+    // the new one is let down on the crane's rope, a little after
+    const end = CROWN_WAIT + CROWN_LOWER;
+    const off = c.drop * (1 - S(c.t, CROWN_WAIT, end));
+    for (const [o, y, sc] of c.movers) o.position.y = y + off / sc;
+    if (c.rig) {
+      const r = c.rig;
+      // the hook on the dome's top while it comes down, then wound back up; the crane folds down once it is set
+      const rest = r.tip.y - 0.35;
+      const hookY = c.t < end ? c.hi + off + 0.06 : MathUtils.lerp(c.hi + 0.06, rest, S(c.t, end, end + 0.6));
+      r.hook.position.set(r.tip.x, hookY, 0);
+      r.rope.scale.y = Math.max(0.01, r.tip.y - hookY);
+      r.group.scale.y = Math.max(0.001, 1 - S(c.t, end + 0.6, end + 1.4));
+    }
+    if (c.t < (c.rig ? end + 1.4 : end)) return;
     for (const [o, y] of c.movers) o.position.y = y;
     c.old.removeFromParent();
     free(c.old);
+    if (c.rig) {
+      c.rig.group.removeFromParent();
+      free(c.rig.group);
+    }
     v.crown = undefined;
   }
 
@@ -2103,6 +2144,7 @@ export class EntityRenderer {
         if (old.morph && !old.ghost && old.owner === e.owner) {
           carried = old.morph;
           for (const s of carried.storeys) s.removeFromParent();
+          carried.rig?.group.removeFromParent();
         }
         // The Branche turned Protecteur: its tree stays a moment, to fade out of the new one (bloom).
         if (blooming) {
@@ -2140,13 +2182,15 @@ export class EntityRenderer {
       if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
-        v.morph = { storeys: carried.storeys, t: 0, down: true };
+        // under a crane, it stays up until the new dome is set (CROWN_WAIT + CROWN_LOWER)
+        v.morph = { storeys: carried.storeys, t: crownFrom && carried.rig ? -(CROWN_WAIT + CROWN_LOWER + 0.2) : 0, down: true };
+        if (carried.rig && !crownFrom) free(carried.rig.group);
       }
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
       if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
       if (arming && fresh) v.assembly = this.assemblyStart(v);
-      if (crownFrom) v.crown = this.crownStart(v, crownFrom);
+      if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
       if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
@@ -5038,8 +5082,14 @@ const SHIFT_S = 1.1;
 const FUSE_S = 1.6;
 /** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */
 /** The Conseil crowned: how long the old dome takes to go (s), and from how high the new one comes down (world units). */
-const CROWN_S = 1.6;
+/** The new dome waits (s) while the old one goes, then is let down so long; without a crane it comes down from so high. Its scaffolding
+ * stays up the while, and keeps to that much of the building's height (the user 08/12: « l'échafaudage monte trop haut »). */
+/** A building site's crane (sites.ts crane). */
+type Crane = ReturnType<typeof crane>;
+const CROWN_WAIT = 0.6;
+const CROWN_LOWER = 2.4;
 const CROWN_DROP = 1.6;
+const CROWN_SITE = 0.5;
 const ASSEMBLY_S = 1.1;
 /** A slab's opacity while it comes down, and how long it takes on matter once landed (s). */
 const ASSEMBLY_GHOST = 0.3;

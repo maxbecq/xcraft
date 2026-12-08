@@ -27,6 +27,9 @@ export function ghost(body: Object3D): void {
     o.castShadow = false;
   });
 }
+/** A building site's crane (sites.ts crane). */
+type Crane = { group: Group; rope: Mesh; hook: Object3D; tip: Vector3 };
+
 export interface View {
   /** A Dieux model's made-up skeleton (render/godrig.ts): walks, floats, flies or slithers. */
   rig?: Rig;
@@ -116,7 +119,7 @@ export interface View {
   /** Human building site: the footing, and the scaffolding storeys from the ground up. */
   site?: { footing: Object3D; storeys: Object3D[] };
   /** Human building evolving (a morph in its queue): scaffolding storeys going up round it, then down from the top. */
-  morph?: { storeys: Object3D[]; t: number; down: boolean };
+  morph?: { storeys: Object3D[]; t: number; down: boolean; rig?: Crane };
   /** Z building being fabricated: a ring of cyan light at the height being laid. */
   seam?: Mesh;
   /** Z building being fabricated: its own materials cut by a plane rising from `bottom` to `top`. */
@@ -143,7 +146,7 @@ export interface View {
   /** The Récepteur just armed: its weapon set down from above in slabs, along cyan lines (units.ts assemblyStep). */
   assembly?: { t: number; hide: Plane[]; mid: Vector3; h: number; split: number; saved: [Mesh, Material | Material[]][]; slabs: { o: Object3D; keep: Plane[]; band: [number, number]; from: number; guide: Group; mats: MeshStandardMaterial[]; glow: [Material, number][] }[] };
   /** The Conseil just become Grand Conseil: its old dome lifted away, the new one set down (units.ts crownStep). */
-  crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][] };
+  crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][]; rig?: Crane; hi: number; drop: number };
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
