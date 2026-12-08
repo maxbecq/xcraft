@@ -279,3 +279,8 @@
 :root body.humains.humains.mobile .hud-panel .prod .queue { position: static !important; margin-top: 3px; }
 :root body.humains.humains.mobile .hud-panel :is(.queue span, .tile) { width: 36px !important; height: 36px !important; }
 :root body.humains.humains.mobile .hud-panel :is(.queue img, .tile img) { width: 32px !important; height: 32px !important; }
+/* Upright on a phone, three cards a row (hud-card.ts places them so): at four their names broke mid-word, their costs
+   were cut and what they need ran into their time. */
+@media (max-width: 520px) {
+  :root body.humains.humains.mobile .console > .hud-card.tree.down { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
