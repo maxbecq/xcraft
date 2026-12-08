@@ -108,7 +108,7 @@ hg = head & gold; zr = float(np.percentile(cen[hg, 2], 2))
 ring = cen[hg & (cen[:, 2] < zr + 0.06)].mean(0); foot = c0 + t0 * d
 d2 = (ring - foot) / np.linalg.norm(ring - foot); t2 = (cen - foot) @ d2
 dist2 = np.linalg.norm((cen - foot) - np.outer(t2, d2), axis=1)
-neck = sel & ~gold & (cen[:, 2] < zr) & (t > t_top - 0.1)
+neck = (sel & ~gold & (cen[:, 2] < zr) & (t > t_top - 0.1)) | (sel & white & (cen[:, 2] < zr + 0.15))  # a white chip by the ring too
 sel &= ~neck
 stub |= neck | (~sel & ~skin & ~gold & ~blue & ~white & (dist2 < R_ + 0.05) & (cen[:, 2] > 0.35) & (cen[:, 2] < zr))
 print("ring", ring.round(3), "neck faces", int(neck.sum()))
@@ -153,12 +153,14 @@ for ob, keep, faces, crumb in ((o, False, BODY_FACES, 25), (hm, True, HAMMER_FAC
     print(ob.name, "crumbs", len(gone), "faces left", len(bm.faces), flush=True)
     bm.to_mesh(ob.data); bm.free()
 
-# The head stood askew on the straight shaft (the user, 08/12): turned round the ring so the line from the ring to its
-# middle runs on along the shaft.
+# The head square to the straight shaft (the user, 09/12: « correctement orientée par rapport à son manche »): turned round
+# the ring so the block's own axis nearest the shaft (of its three, by its spread) runs along it.
 hv = np.empty(len(hm.data.vertices) * 3); hm.data.vertices.foreach_get("co", hv); hv = hv.reshape(-1, 3)
-mid = hv[hv[:, 2] > ring[2] + 0.1].mean(0)
-rot = np.array(Vector(mid - ring).rotation_difference(Vector(d2)).to_matrix())
-print("head turned by %.1f degrees" % np.degrees(np.arccos(np.clip((mid - ring) @ d2 / np.linalg.norm(mid - ring), -1, 1))), flush=True)
+blk = hv[(hv - ring) @ d2 > 0.3]
+_, vec = np.linalg.eigh(np.cov((blk - blk.mean(0)).T))
+up = vec[:, np.argmax(np.abs(vec.T @ d2))]; up = up if up @ d2 > 0 else -up
+rot = np.array(Vector(up).rotation_difference(Vector(d2)).to_matrix())
+print("head turned by %.1f degrees" % np.degrees(np.arccos(np.clip(up @ d2, -1, 1))), flush=True)
 hm.data.vertices.foreach_set("co", ((hv - ring) @ rot.T + ring).ravel()); hm.data.update()
 
 # The shaft: a clean round from the ground into the gold ring, 16 sides. Its carving is Meshy's, unrolled into a strip

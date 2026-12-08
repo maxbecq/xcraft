@@ -38,6 +38,8 @@ export interface RigSpec {
   armBack?: number;
   /** How far arms swing, against the legs' swing (default 0.6): less for a long weapon held low. */
   armSwing?: number;
+  /** The arm holding nothing swings this much instead (Thor, the user, 09/12: « le bras qui ne porte pas le marteau se balance très légèrement »). */
+  freeSwing?: number;
   /** Wings: beyond |x| > [0], their root at height [1], up to [2] (default just above). */
   wings?: [number, number, number?];
   /** quad: shoulders and hips at |x| = [0], fore legs at z = [1], hind legs at z = [2] (a tail behind stays on the hips). */
@@ -185,7 +187,7 @@ export const RIGS: Record<string, RigSpec> = {
   // hand, -x, as on the board: units.ts hammer swings arm 1). His fist round the shaft at (-0.85, 2.18, 0.14), the
   // forearm up to the elbow at (-0.62, 2.55, -0.25); the left hand open by the thigh, a little out from it. Hips and
   // knees as the B3's, the robe's hem as low.
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.4, 2.95, 3.5], armSwing: 0.4, props: { marteau: 1 }, grip: [-0.85, 2.18, 0.14], grasp: [-0.62, 2.55, -0.25], armBack: -0.25, pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.4, 2.95, 3.5], armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.85, 2.18, 0.14], grasp: [-0.62, 2.55, -0.25], armBack: -0.25, pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
     hands: [[1, -0.83, 2.18, 0.05, 0.22], [1, -0.73, 2.36, -0.1, 0.18], [0, 0.9, 1.8, -0.03, 0.2]],
     fore: { arm: 0, elbow: [0.85, 2.5, -0.25], hand: [0.9, 1.8, -0.03] }, ring: true, heavy: true, flutter: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -1084,7 +1086,11 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         const holds = Object.values(s.props ?? {}).includes(i);
         ease(a, 'z', (i ? 1 : -1) * (holds ? s.armsIn! * (1.7 - 0.7 * k) : s.armsIn! * k), 10);
       });
-    } else r.arms.forEach((a, i) => ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * (s.armSwing ?? 0.6) * k + (fighting ? -0.25 : 0), 10));
+    } else
+      r.arms.forEach((a, i) => {
+        const free = s.freeSwing !== undefined && !Object.values(s.props ?? {}).includes(i);
+        ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * ((free ? s.freeSwing : s.armSwing) ?? 0.6) * k + (fighting ? -0.25 : 0), 10);
+      });
     if (s.armsDown) r.arms.forEach((a, i) => ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
     r.elbows?.forEach((e) => (ease(e, 'x', -0.2, 10), ease(e, 'y', 0, 10), ease(e, 'z', 0, 10))); // a little bent, at ease
     return;
