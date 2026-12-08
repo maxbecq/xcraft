@@ -1203,8 +1203,9 @@ export class Sanctuary {
             const [mx, mz] = [((box.min.x + box.max.x) / 2) * s, ((box.min.z + box.max.z) / 2) * s];
             one.position.set(x - (mx * Math.cos(ry) + mz * Math.sin(ry)), y - box.min.y * s - 0.05, z - (-mx * Math.sin(ry) + mz * Math.cos(ry)));
             one.userData.noPick = true;
-            // what the round arch hides shows through it as the units behind a building do (the user, 08/12)
-            if (round) seenThrough(one);
+            // what a gateway hides shows through it as the units behind a building do (the user, 08/12: the arch, then
+            // « derrière l'autre portail, les unités n'apparaissent pas en bleu »: the portico too)
+            seenThrough(one);
             this.root.add(one);
           }
         }).catch(() => {
