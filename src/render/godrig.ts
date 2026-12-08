@@ -233,7 +233,7 @@ export const RIGS: Record<string, RigSpec> = {
   immortel: { kind: 'walk', hip: 0.62, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.22, 1.42], props: { brasa: 0, brasb: 1 }, bare: true },
   // The Golem of the eq-0512 board (golem-final/ceinture, Meshy 7.1, tools/meshy/golemstones.py, the user 08/12),
   // squat: legs pivot under the belt, 0.85; shoulders at 1.42 beyond |x| 0.38; its long arms hang to fists by the
-  // knees (limb, each arm whole to its fist); each stone on a bone of its own, parting and rolling as it walks.
+  // knees (limb, each arm whole to its fist); each stone, a solid, on a bone of its own, parting and rolling as it walks.
   golem: { kind: 'walk', hip: 0.85, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.38, 1.42, 1.62], armSwing: 0.35,
     limb: [0.48, 1.42, 0, 0.55, 0.42, 0.15, 0.2], stones: { gap: 0.17 } },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },

@@ -330,8 +330,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // (xcraft-revues/dieux/eq-0512/minotaure-roi), its axe split off (heldprop.py); worn by a Minotaure once researched
   'minotaureroi',
   // the Golem of the eq-0512 board (golem-final/ceinture, the user 08/12): Meshy 7.1 from its three views, cut down to
-  // 12 000 faces, its stones parts of their own and the cyan light painted back in their cracks
-  // (tools/meshy/golemstones.py); the Blender Golem D3 stays as golem.glb
+  // 12 000 faces, its stones solids of their own (tools/meshy/golemstones.py); the Blender Golem D3 stays as golem.glb
   'golem',
   // the Temple « Cercle couronné » (v3 A) and the Extracteur « Serres de marbre » (v2 B), 3 wide on their 3 tiles (the user,
   // 04/12): the Temple Meshy t2.5 with straight Blender stairs (tools/meshy/templestairs.py), the Extracteur Rodin's talons
@@ -513,9 +512,8 @@ function flatBand(m: MeshStandardMaterial): void {
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
- * not a dark hole (the Immortel, the user, 03/12). The Golem's stones are shells cut from one surface: parted, or
- * heaped when it dies, their inside shows stone, not a hole (08/12). */
-const TWO_SIDED = new Set(['immortel', 'elemterre', 'golem']);
+ * not a dark hole (the Immortel, the user, 03/12). */
+const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Thor B3 (the user, 03/12): the team outline drew a blue edge round his dark hammer; his great cape carries the team colour.
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from

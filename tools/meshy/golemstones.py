@@ -1,14 +1,14 @@
 """The Golem of the eq-0512 board (golem-final/ceinture, Meshy 7.1 from three views, cut down to 12 000 faces, the user
-08/12): its stones made parts of their own for the game's rig (render/godrig.ts RigSpec.stones), and the cyan light of
-the board painted back into the cracks between them (Meshy lost it).
+08/12): its stones made solid parts of their own for the game's rig (render/godrig.ts RigSpec.stones), which rolls
+them as it walks.
 
 Stones: read on the full Meshy model HI, whose grooves are sharp: its vertices sunk deepest below their neighbourhood
 (the lowest GROOVE share) are groove, the rest falls into connected pieces; each face of the cut-down model takes the
-piece nearest it. Pieces under MIN faces join the neighbour they share most edges with. Each region becomes a stone: its edges split
-from its neighbours', its vertices carrying `_stone` (its number from 1). The blue belt (the team colour, its texels
-blue) is worn rigid on the chest (`_stone` -1). The cracks: every edge between two stones is drawn in cyan, a few
-texels wide, on the base colour and on an emissive map, so they glow. A cyan core (`ether`), the body shrunk inward,
-shows between the stones as they part.
+piece nearest it. Pieces under MIN faces join the neighbour they share most edges with. Each region becomes a stone:
+its edges split from its neighbours', its open rim closed by a fan to a point inside it (the belt left open) (a solid: parted, it shows
+stone, never its hollow), its vertices carrying `_stone` (its number from 1). The blue belt (the team colour, its texels
+blue) is worn rigid on the chest (`_stone` -1). No cracks and no light: the stones are not joined (the user 08/12). The
+board's two cyan eye slits are painted on the head (Meshy lost them), in colour only.
 
 Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]
 """
@@ -27,9 +27,6 @@ MIN = int(args[3]) if len(args) > 3 else 40
 CORE = float(args[4]) if len(args) > 4 else 0.6
 RINGS = int(args[5]) if len(args) > 5 else 6
 SEED = int(args[6]) if len(args) > 6 else 300
-DARK = 0.78  # the stone a little darker: the game's light made Meshy's green read lime beside the board's
-NEAR = 0.045  # how far from a crack the core is kept
-GLOW = 0.5  # the cracks' light: at 1 the bloom haloed the whole Golem
 CYAN = np.array([0.35, 1.0, 0.92])  # sRGB, greener than blue so the team mask (blue > green) leaves it alone
 
 # the stones read on the full Meshy model, whose grooves are sharp (at 12 000 faces they blur into the stones):
@@ -191,52 +188,90 @@ ids = {r: i + 1 for i, r in enumerate(sorted(set(r for r in region if r >= 0)))}
 stone = [(-1 if f.index in belt else ids[region[f.index]]) for f in bm.faces]
 print(f"STONES {len(ids)} belt faces {len(belt)}")
 
-# the cracks: edges between two stones, painted in the texture (base colour and emission)
 glow = np.zeros((H, W), dtype=np.float32)
-R = max(1.0, W / 512 * 0.9)  # half-width in texels: a thin line, as on the board
-rr = int(math.ceil(R)) + 1
-cut = []
-for e in bm.edges:
-    fs = e.link_faces
-    if len(fs) != 2 or stone[fs[0].index] == stone[fs[1].index]:
-        continue
-    if stone[fs[0].index] == -1 or stone[fs[1].index] == -1:
-        cut.append(e)
-        continue  # no light along the belt
-    cut.append(e)
-    for f in fs:
-        ls = {l.vert: l[uv].uv for l in f.loops}
-        a, b = ls[e.verts[0]], ls[e.verts[1]]
-        steps = max(2, int(math.hypot((b.x - a.x) * W, (b.y - a.y) * H)))
-        for t in np.linspace(0, 1, steps):
-            x = (a.x + (b.x - a.x) * t) * W
-            y = (a.y + (b.y - a.y) * t) * H
-            for dy in range(-rr, rr + 1):
-                for dx in range(-rr, rr + 1):
-                    xi, yi = int(x) + dx, int(y) + dy
-                    if 0 <= xi < W and 0 <= yi < H:
-                        d = math.hypot(xi + 0.5 - x, yi + 0.5 - y)
-                        if d < R + 1:
-                            glow[yi, xi] = max(glow[yi, xi], min(1.0, R + 1 - d))
+# the eyes: two cyan slits under the brow, as on the board (Meshy lost them), cast onto the head from the front (-y);
+# their place and size in shares of the Golem's height, read on the board's front view
+from mathutils import geometry
+from mathutils.bvhtree import BVHTree
+EZ, EX, EW, EH = (float(x) for x in __import__("os").environ.get("EYE", "0.746,0.031,0.022,0.0075").split(","))
+bvh = BVHTree.FromBMesh(bm)
+lo3 = Vector(lp.min(axis=0))
+hi3 = Vector(lp.max(axis=0))
+h3 = hi3.z - lo3.z
+eyes = 0
+for side in (-1, 1):
+    cx = (lo3.x + hi3.x) / 2 + side * EX * h3
+    for i in range(80):
+        for j in range(20):
+            x = cx + (i / 79 - 0.5) * EW * h3
+            z = lo3.z + EZ * h3 + (j / 19 - 0.5) * EH * h3
+            hit, _, fi, _ = bvh.ray_cast(Vector((x, lo3.y - 1, z)), Vector((0, 1, 0)))
+            if hit is None:
+                continue
+            f = bm.faces[fi]
+            vs = [l.vert.co for l in f.loops[:3]]
+            us = [Vector((*l[uv].uv, 0)) for l in f.loops[:3]]
+            t = geometry.barycentric_transform(hit, *vs, *us)
+            xi, yi = int(t.x * W), int(t.y * H)
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    if 0 <= xi + dx < W and 0 <= yi + dy < H:
+                        glow[yi + dy, xi + dx] = 1.0
+            eyes += 1
+print(f"EYES {eyes} hits")
 lin = CYAN ** 2.2
-px[..., :3] = px[..., :3] * DARK * (1 - glow[..., None]) + lin * glow[..., None]
+px[..., :3] = px[..., :3] * (1 - glow[..., None]) + lin * glow[..., None]
 img.pixels.foreach_set(px.ravel())
 img.pack()
-em = bpy.data.images.new("golem_glow", W, H)
-e_px = np.zeros((H, W, 4), dtype=np.float32)
-e_px[..., :3] = lin * glow[..., None]
-e_px[..., 3] = 1
-em.pixels.foreach_set(e_px.ravel())
-em.pack()
-bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-en = mat.node_tree.nodes.new("ShaderNodeTexImage")
-en.image = em
-mat.node_tree.links.new(en.outputs["Color"], bsdf.inputs["Emission Color"])
-bsdf.inputs["Emission Strength"].default_value = GLOW
 
 # each stone apart: split the edges between them
-crack_at = [v.co.copy() for e in cut for v in e.verts]
+sl = bm.faces.layers.int.new("stone")
+for f in bm.faces:
+    f[sl] = stone[f.index]
+cut = [e for e in bm.edges if len(e.link_faces) == 2 and stone[e.link_faces[0].index] != stone[e.link_faces[1].index]]
 bmesh.ops.split_edges(bm, edges=cut)
+
+# each stone closed into a solid (the user 08/12: parted, the stones showed hollow): its open rim fanned to a point
+# inside it, under the middle of its face, the fan in the colour of the stone's own middle
+faces = {}
+for f in bm.faces:
+    faces.setdefault(f[sl], []).append(f)
+inner, inner_uv = {}, {}
+for k, fs in faces.items():
+    if k == -1:
+        continue
+    vs = {v for f in fs for v in f.verts}
+    c = sum((v.co for v in vs), Vector()) / len(vs)
+    n = sum((f.normal * f.calc_area() for f in fs), Vector())
+    r = max((v.co - c).length for v in vs)
+    # as deep under the face as the stone is wide, in proportion to how domed it is (a flat stone, a shallow solid)
+    depth = 0.35 * r * min(1.0, n.length / max(1e-9, sum(f.calc_area() for f in fs)) + 0.3)
+    inner[k] = bm.verts.new(c - (n.normalized() if n.length > 1e-9 else Vector()) * depth)
+    mid = min(fs, key=lambda f: (f.calc_center_median() - c).length)
+    inner_uv[k] = mid.loops[0][uv].uv.copy()
+fan = 0
+for e in list(bm.edges):
+    if len(e.link_faces) != 1:
+        continue
+    f = e.link_faces[0]
+    if f[sl] == -1:
+        continue  # the belt, a band worn on the chest, is no solid: fanned, it hung blue shards between the legs
+    l = next(l for l in f.loops if l.edge == e)
+    a, b = l.vert, l.link_loop_next.vert
+    try:
+        nf = bm.faces.new((b, a, inner[f[sl]]))
+    except ValueError:
+        continue
+    nf[sl] = f[sl]
+    nf.material_index = f.material_index
+    nf.smooth = False
+    for lo in nf.loops:
+        lo[uv].uv = inner_uv[f[sl]]
+    fan += 1
+open_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
+print(f"CLOSED {len(faces)} parts, {fan} fan faces, open edges left {open_edges}")
+stone = [f[sl] for f in bm.faces]
+
 bm.to_mesh(me)
 bm.free()
 attr = me.attributes.new("_stone", "FLOAT", "POINT")
@@ -245,38 +280,6 @@ for p in me.polygons:
     for v in p.vertices:
         vals[v] = float(stone[p.index])
 attr.data.foreach_set("value", vals)
-
-# the cyan core: the body shrunk inward, soft-weighted like the body (_stone 0)
-core = o.copy()
-core.data = me.copy()
-bpy.context.scene.collection.objects.link(core)
-cm = core.data
-# seen only through the cracks: only its part within NEAR of one is kept (cut down by decimation instead, its big
-# triangles bridged the gaps between arm and body, cyan sheets across the Golem)
-cbm = bmesh.new()
-cbm.from_mesh(cm)
-bmesh.ops.remove_doubles(cbm, verts=cbm.verts, dist=1e-3)
-cbm.normal_update()
-for v in cbm.verts:
-    v.co -= v.normal * 0.04
-crack = kdtree.KDTree(len(crack_at))
-for i, c in enumerate(crack_at):
-    crack.insert(c, i)
-crack.balance()
-far = [f for f in cbm.faces if all(crack.find(v.co)[2] > NEAR for v in f.verts)]
-bmesh.ops.delete(cbm, geom=far, context="FACES")
-cbm.to_mesh(cm)
-cbm.free()
-cm.attributes["_stone"].data.foreach_set("value", [0.0] * len(cm.vertices))
-ether = bpy.data.materials.new("ether")
-ether.use_nodes = True
-eb = ether.node_tree.nodes["Principled BSDF"]
-eb.inputs["Base Color"].default_value = (*(CYAN ** 2.2), 1)
-eb.inputs["Emission Color"].default_value = (*(CYAN ** 2.2), 1)
-eb.inputs["Emission Strength"].default_value = 0.55  # as the Golem D3's core (golem_d3.py)
-cm.materials.clear()
-cm.materials.append(ether)
-core.name = "ether"
 mat.name = "meshy"
 
 bpy.ops.object.select_all(action="SELECT")
