@@ -4041,7 +4041,7 @@ export class Effects {
     // matter only (the user 08/12: « Pas de cercle de lumière au moment de la brisure »): the egg's fluid splashing out,
     // small bits of shell, no flash, no ring, no glows
     for (let i = 0; i < 26; i++) this.spawn(this.tex.smoke, i % 3 ? 0xb8ac78 : 0x8a7a50, at.clone().add(rnd(size * 0.6)), rnd(3.5 * size).setY(1.5 + Math.random() * 3), 0.9 + Math.random() * 0.5, 0.18 * size, 0.12 * size, 1, 9, false);
-    for (let i = 0; i < 20; i++) this.chips.spawn(at.clone().add(rnd(size * 0.5)), rnd(3 * size).setY(1.5 + Math.random() * 2.5), 1 + Math.random() * 0.5, 0.03 + Math.random() * 0.04, i % 2 ? 0xc8e0a0 : 0x9ab870, 9, 0.5, at.y - size);
+    for (let i = 0; i < 20; i++) this.chips.spawn(at.clone().add(rnd(size * 0.5)), rnd(3 * size).setY(1.5 + Math.random() * 2.5), 1 + Math.random() * 0.5, 0.03 + Math.random() * 0.04, i % 2 ? 0xc8e0a0 : 0x9ab870, 9, 0.5, heightAt(this.map, at.x, at.z) + 0.03); // down to the ground, the egg being in the air
   }
 
   /** A soldier raised by Isis, getting up: a column of white and blue rays rising round it, a wave of halo widening at

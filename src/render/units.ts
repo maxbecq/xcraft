@@ -2207,7 +2207,7 @@ export class EntityRenderer {
     return [...this.views.values()].map((v) => v.root);
   }
 
-  /** Mutation (the user, 06/12): the Jeune Drake curled up in a translucent egg on the ground, swelling and beating. */
+  /** Mutation (the user, 06/12; 08/12: « En l'air »): the Jeune Drake curled up in a translucent egg where it flies, swelling and beating. */
   private cocoonStep(v: View, e: Entity, dt: number): void {
     if (e.evolving <= 0) {
       v.cocoon!.egg.dispose();
@@ -2216,7 +2216,7 @@ export class EntityRenderer {
       return;
     }
     if (!v.cocoon) {
-      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model), scale: v.model.scale.x };
+      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model, FLY_HEIGHT), scale: v.model.scale.x };
       v.root.add(v.cocoon.egg.mesh);
     }
     const egg = v.cocoon.egg;

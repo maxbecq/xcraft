@@ -4,7 +4,7 @@ import { owned } from './models';
 /**
  * A Jeune Drake's Mutation cocoon (the user, 06/12: « un cocon comme un oeuf translucide de dinosaure qui enfle et
  * bouge »; then « le drake doit être immobile dedans et n'apparaitre que comme une onde. Le mouvement de l'oeuf doit
- * être doux et continu »): an egg of pale shell on the ground round the curled-up Drake, its veins dark, its edges lit,
+ * être doux et continu »): an egg of pale shell in the air where it flies (08/12: « En l'air ») round the curled-up Drake, its veins dark, its edges lit,
  * a warm glow breathing inside, a little quicker as the hatching nears; it swells over the 40 s, breathing and rocking
  * slowly, never with a start. The Drake inside, still (render/units.ts stops its clip), is only a shape guessed in the
  * light: its materials swapped for a dark see-through silhouette that wavers (LOOK 'ombre'), or one seen only where
@@ -69,6 +69,8 @@ export class Cocoon {
   constructor(
     private readonly radius: number,
     drake: Object3D,
+    /** Its centre's height: in the air where the Drake flies (the user 08/12: « En l'air »), or 0 to sit on the ground. */
+    private readonly height = 0,
   ) {
     drake.traverse((o) => {
       if (!(o instanceof Mesh)) return;
@@ -122,7 +124,7 @@ ${sh.fragmentShader}`
     this.beat.value = 0.35 + 0.45 * breath;
     const s = this.radius * form * (0.78 + 0.32 * MathUtils.smoothstep(p, 0, 1)) * (1 + 0.035 * breath);
     this.mesh.scale.set(s * (1 + 0.015 * breath), s * (1 - 0.01 * breath), s);
-    this.mesh.position.y = s * 1.28 * 0.97;
+    this.mesh.position.y = this.height || s * 1.28 * 0.97;
     const t = this.age + this.phase;
     this.mesh.rotation.z = 0.04 * Math.sin(t * 0.7);
     this.mesh.rotation.x = 0.03 * Math.sin(t * 0.5 + 1.3);
