@@ -4672,10 +4672,10 @@ const STRIKES: Record<string, Strike> = {
   // then whipped forward over the last part of the wind-up (`release`), the arm reaching at the foe as the spear
   // leaves (throwSpear hides the one in her fist); the spear in it kept level, point first (`aim`, its haft's pitch).
   walkyrie: { arms: [1], up: -3.3, down: -1.25, lean: 0.35, twist: 0.6, release: 0.4, aim: -0.8 },
-  // The Golem fires its gold cannon (golem-D3-taillees.png): the arm holding it raised to lob, then thrown back by
-  // the recoil, the chest rocking back. Its boulder leaves 0.6 s before the sim's shot (render/effects.ts AHEAD):
-  // the blow run that far ahead (lag), from the muzzle (tip, the model's).
-  golem: { arms: [0], up: -0.85, down: 0.45, lean: -0.25, twist: 0.3, tip: [0.5, 1.05, 0.51], lag: -1.33 },
+  // The Golem of the eq-0512 board has no cannon (the user 08/12): it hurls its boulder overhand, the arm drawn up
+  // and back over its shoulder, then swung forward at the foe, the body thrown into it. Its boulder leaves 0.6 s
+  // before the sim's shot (render/effects.ts AHEAD): the blow run that far ahead (lag), from the fist (tip, the model's).
+  golem: { arms: [0], up: -2.6, down: -1.2, lean: 0.35, twist: 0.4, tip: [0.55, 0.42, 0.15], lag: -1.33 },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },

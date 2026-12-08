@@ -228,12 +228,14 @@ export const RIGS: Record<string, RigSpec> = {
   // Longer strides, the torso rolling with them (the user, 03/12). Then feet planted (the user, 03/12: they slid, the
   // body going on while a foot was down), the Titan swaying hard from one foot to the other.
   titan: { kind: 'walk', hip: 0.6, blend: 0.1, swing: 0.55, stride: 2.4, plant: true, reach: 0.7, sway: 2.3, roll: 0.12, arms: [0.45, 1.35], heavy: true, props: { baton: 1 } },
-  immortel: { kind: 'walk', hip: 0.5, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.4, 1.3], props: { brasa: 0, brasb: 1 }, bare: true },
-  // The Golem D3, cut stones (tools/blender/dieux/golem_d3.py, the user 06/12), squat: legs pivot at the hip blocks'
-  // tops, 0.8; shoulders at 1.42 beyond |x| 0.36; its right arm (-x) hangs to a fist by the hip (limb, mirrored on
-  // the cannon arm, its forearm held level); each stone on a bone of its own, parting and rolling as it walks.
-  golem: { kind: 'walk', hip: 0.8, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.36, 1.42, 1.6], armSwing: 0.35,
-    limb: [0.44, 1.41, 0, 0.6, 0.77, 0, 0.22], stones: { gap: 0.17 } },
+  // The stocky Immortel of the eq-0512 board (immortel-inca/turnaround-droit, Meshy t2.5, the user 08/12): legs from
+  // the loincloth's hem, 0.62; its arms cut off whole (armsplit.py) from shoulders at 1.42 beyond |x| 0.22.
+  immortel: { kind: 'walk', hip: 0.62, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.22, 1.42], props: { brasa: 0, brasb: 1 }, bare: true },
+  // The Golem of the eq-0512 board (golem-final/ceinture, Meshy 7.1, tools/meshy/golemstones.py, the user 08/12),
+  // squat: legs pivot under the belt, 0.85; shoulders at 1.42 beyond |x| 0.38; its long arms hang to fists by the
+  // knees (limb, each arm whole to its fist); each stone on a bone of its own, parting and rolling as it walks.
+  golem: { kind: 'walk', hip: 0.85, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.38, 1.42, 1.62], armSwing: 0.35,
+    limb: [0.48, 1.42, 0, 0.55, 0.42, 0.15, 0.2], stones: { gap: 0.17 } },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
   // Light and floating (the user, 05/12): it gathers way, sails a little past where it stops, held close to its place.
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45], inertia: 9, lag: 0.35, bounce: 0.6 },
