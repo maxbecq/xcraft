@@ -171,7 +171,11 @@
   content: ''; position: absolute; left: calc(50% - 56.5px); top: 18px; width: 113px; height: 128px; pointer-events: none;
   background: url('/hud/humains/portrait-cadre.png') 0 0 / 100% 100% no-repeat;
 }
-:root body.humains.humains.alt .console > .map-slot { width: 225px !important; height: 225px !important; border-radius: 0 !important; }
+/* Its round map in the console's ring (minimap-anneau.png), the same size as there. */
+:root body.humains.humains.alt .console > .map-slot {
+  width: 225px !important; height: 225px !important; padding: 0; border: 0; border-radius: 50% !important; box-shadow: none; outline: 0;
+  background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat;
+}
 :root body.humains.humains.alt .console > .map-slot > .minimap { width: 168px !important; height: 168px !important; }
 /* Phones: the sheet's frame drawn smaller (its 105 px corners at 32 px, not 52.5) so a 112 px sheet keeps room inside,
    and the text held clear of its corner brackets. */
@@ -181,23 +185,3 @@
   :root body.humains.humains.mobile .hud-panel:has(.details > .name) .portrait { left: 16px; top: 36px; }
   :root body.humains.humains.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 64px !important; }
 }
-
-/* ---------------------------------------------------------------- the experimental gameplay's minimap: a diamond frame
-   on the map's own shape (the classic console keeps its round ring, phones their square). minimap-fond.png behind (the
-   dark plate in the four corners), the map, then minimap-cadre.png over its edge, whose window is the map's diamond:
-   336 of 450 picture pixels, the map's 168 px in the 225 px slot. The slot keeps that size in narrow windows too
-   (style.css), so the frame never reaches past it. In an attack alert (main.ts, hud.ping) minimap-alerte.png glows on
-   the frame for the alert's 3 s. */
-:root body.humains.humains.alt:not(.mobile) .console > .map-slot {
-  overflow: visible; clip-path: none; border: 0; box-shadow: none;
-  background: url('/hud/humains/minimap-fond.png') 0 0 / 100% 100% no-repeat;
-}
-:root body.humains.humains.alt:not(.mobile) .console > .map-slot > .minimap { clip-path: none; border-radius: 0; }
-:root body.humains.humains.alt:not(.mobile) .console > .map-slot::after, :root body.humains.humains.alt:not(.mobile) .console > .map-slot::before {
-  content: ''; position: absolute; inset: 0; z-index: 2; margin: 0; border: 0; border-radius: 0; translate: none; pointer-events: none;
-  background: url('/hud/humains/minimap-cadre.png') 0 0 / 100% 100% no-repeat;
-}
-:root body.humains.humains.alt:not(.mobile) .console > .map-slot::before { z-index: 3; opacity: 0; background-image: url('/hud/humains/minimap-alerte.png'); }
-:root body.humains.humains.alt:not(.mobile) .console > .map-slot.alerte::before { animation: alambic-alerte 0.5s ease-in-out 6 alternate; }
-@keyframes alambic-alerte { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { :root body.humains.humains.alt:not(.mobile) .console > .map-slot.alerte::before { animation: none; opacity: 1; } }
