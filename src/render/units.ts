@@ -1887,6 +1887,62 @@ export class EntityRenderer {
     v.laser = undefined;
   }
 
+  /**
+   * A Drake géant out of its cocoon (the user 08/12, on the mock-up: « vidéo demandée »): the shell cracks in two round
+   * its middle, its top thrown off and falling away, its bottom left on the ground a moment, open, fading; the Drake
+   * géant climbs out of it, small at first, unfolding to its full size as it rises. Two copies of the shell (its look,
+   * render/cocoon.ts), each cut by a clipping plane at the crack.
+   */
+  private hatchStart(v: View, egg: Mesh): View['hatch'] {
+    const halves = [new Plane(new Vector3(0, -1, 0)), new Plane(new Vector3(0, 1, 0))].map((plane) => {
+      const m = egg.material as MeshStandardMaterial;
+      const c = Object.assign(owned(m.clone()), { clippingPlanes: [plane], side: DoubleSide });
+      c.onBeforeCompile = m.onBeforeCompile;
+      c.customProgramCacheKey = () => 'cocoon|half';
+      const half = new Mesh(egg.geometry, c);
+      half.position.copy(egg.position);
+      half.scale.copy(egg.scale);
+      half.rotation.copy(egg.rotation);
+      half.renderOrder = 3;
+      half.userData.noPick = true;
+      half.userData.noAo = true;
+      v.root.add(half);
+      return { half, plane, from: egg.position.clone() };
+    });
+    const size = egg.scale.x;
+    return { t: 0, halves, crack: egg.position.y, size, scale: v.model.scale.x, lift: v.model.position.y, low: Math.max(0.05, egg.position.y - size * 0.35) };
+  }
+
+  private hatchStep(v: View, dt: number): void {
+    const h = v.hatch!;
+    h.t += dt;
+    const S = MathUtils.smootherstep;
+    const y0 = v.root.position.y;
+    const [bottom, top] = h.halves;
+    bottom.plane.constant = y0 + h.crack; // keeps what is below the crack
+    // the top thrown up and off to one side, turning over, then falling, fading
+    const u = Math.min(1, h.t / HATCH_TOP);
+    top.half.position.set(top.from.x + 0.9 * h.size * u, top.from.y + h.size * (2.2 * u - 2.6 * u * u), top.from.z + 0.4 * h.size * u);
+    top.half.rotation.z = -2.2 * u;
+    // the top half's plane follows it: its crack, in its own frame
+    top.half.updateMatrixWorld(true);
+    top.plane.setFromNormalAndCoplanarPoint(new Vector3(0, 1, 0).applyQuaternion(top.half.getWorldQuaternion(new Quaternion())), top.half.localToWorld(new Vector3(0, (h.crack - top.from.y) / h.size, 0)));
+    (top.half.material as MeshStandardMaterial).opacity = 0.32 * (1 - S(u, 0.6, 1));
+    (bottom.half.material as MeshStandardMaterial).opacity = 0.32 * (1 - S(h.t, HATCH_S * 0.6, HATCH_S));
+    bottom.half.position.y = bottom.from.y - h.size * 0.4 * S(h.t, HATCH_S * 0.5, HATCH_S);
+    // the Drake géant climbing out: from curled in the shell to its height, small then full size
+    const k = S(h.t, 0.05, HATCH_RISE);
+    v.model.scale.setScalar(h.scale * (0.45 + 0.55 * k));
+    v.model.position.y = MathUtils.lerp(h.low, Math.max(h.lift, v.model.position.y), k);
+    if (h.t < HATCH_S) return;
+    for (const { half } of h.halves) {
+      half.removeFromParent();
+      (half.material as Material).dispose();
+    }
+    v.model.scale.setScalar(h.scale);
+    v.hatch = undefined;
+  }
+
   private bloom(v: View, dt: number): void {
     const b = v.bloom!;
     const k = Math.min(1, (b.t += dt) / BLOOM_S);
@@ -2315,9 +2371,12 @@ export class EntityRenderer {
       // The Émetteur become Pylône sanglant or Déflecteur: held in stasis, then cut anew by a ring of laser climbing it.
       const lasering = !!old && !old.ghost && old.owner === e.owner && old.type === 'emetteur' && (e.type === 'pylonesanglant' || e.type === 'deflecteur');
       let laserFrom: Object3D | undefined;
+      let shell: Mesh | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
+        // its shell kept a moment, cracked in two: the Drake géant climbs out of it (hatch)
+        if (old.cocoon && e.type === 'drakegeant') shell = old.cocoon.egg.mesh;
         old.cocoon?.egg.dispose();
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
@@ -2375,6 +2434,7 @@ export class EntityRenderer {
       if (arming && fresh) v.assembly = this.assemblyStart(v);
       if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
       if (laserFrom) v.laser = this.laserStart(v, laserFrom);
+      if (shell) v.hatch = this.hatchStart(v, shell);
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
       if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
@@ -2564,6 +2624,7 @@ export class EntityRenderer {
         else STONE_LINES.delete(e.id);
       }
       if (v.shift) this.shiftStep(v, e, dt);
+      if (v.hatch) this.hatchStep(v, dt);
       if (v.forming) this.formStep(v, e, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
@@ -5279,6 +5340,10 @@ type Crane = ReturnType<typeof crane>;
 /** The Émetteur's change: held in stasis (s), then the line of laser climbing it. */
 const LASER_STASIS = 0.8;
 const LASER_S = 2.6;
+/** A Drake géant hatching: its shell's top thrown off (s), the Drake climbing out, the shell's bottom gone. */
+const HATCH_TOP = 0.9;
+const HATCH_RISE = 1.3;
+const HATCH_S = 2.2;
 const CROWN_WAIT = 0.6;
 const CROWN_LOWER = 2.4;
 const CROWN_DROP = 1.6;

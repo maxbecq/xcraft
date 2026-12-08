@@ -149,6 +149,8 @@ export interface View {
   crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][]; rig?: Crane; hi: number; drop: number };
   /** The Émetteur just changed: held in stasis, then cut anew by a line of laser climbing it (units.ts laserStep). */
   laser?: { t: number; old: Object3D; level: { value: number }; below: Plane; above: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Object3D[]; stasis: MeshStandardMaterial[]; ao: [Object3D, boolean][] };
+  /** A Drake géant just out of its cocoon: the shell cracked in two, the Drake climbing out (units.ts hatchStep). */
+  hatch?: { t: number; halves: { half: Mesh; plane: Plane; from: Vector3 }[]; crack: number; size: number; scale: number; lift: number; low: number };
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
