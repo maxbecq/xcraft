@@ -1,4 +1,5 @@
 import {
+  MathUtils,
   AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, BoxGeometry, LineBasicMaterial, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RingGeometry, TorusGeometry, Quaternion, InstancedMesh, Matrix4, type Scene, BufferGeometry, SphereGeometry, type Material, type Texture,
 } from 'three';
@@ -552,10 +553,12 @@ function log(p: Vector3, q: Vector3, r: number): BufferGeometry {
 }
 
 /**
- * A builders' crane of the old kind (the user 08/12: the first one « fait trop moderne. Elle est trop basique dans son
- * design et ses textures »): a round timber mast bound with iron, four raking shores on a cross of sills, a jib braced
- * from below with a short tail and a stone counterweight, a great treadwheel behind it whose rope runs up the mast and
- * out along the jib to a wooden sheave; the hook iron. Its materials its own (fadeable, `mats`), the grain shared.
+ * A builders' crane of the cathedral yards (the user 08/12: « une version plus complexe de la grue, adaptée à la taille,
+ * une machinerie de bois comme une grue de cathédrale du moyen-âge, pas une simple potence »): a square timber tower of
+ * four posts on sills, girt and braced in X on each face, a ladder up its front; on it a jib of two beams trussed with
+ * struts, a king post and its stays, a stone counterweight on a short tail; at its foot a great treadwheel, two rims
+ * of spokes and rungs, in a frame of its own, whose rope runs up the tower over a pulley and out along the jib to a
+ * sheave. Sized from its height (its timbers and wheel). Its materials its own (fadeable, `mats`), the grain shared.
  * Lies along +x from its foot at the origin; `tip`: the sheave.
  */
 export function crane(height: number, reach: number): { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Mesh; mats: Material[] } {
@@ -563,50 +566,82 @@ export function crane(height: number, reach: number): { group: Group; rope: Mesh
   const dark = owned(new MeshStandardMaterial({ map: woodGrain(), color: 0x6e5238, roughness: 0.95 }));
   const iron = owned(new MeshStandardMaterial({ color: 0x3a3530, metalness: 0.55, roughness: 0.55 }));
   const hemp = owned(new MeshStandardMaterial({ color: 0x8c7552, roughness: 1 }));
-  const stone = owned(new MeshStandardMaterial({ color: 0x8a8273, roughness: 1 }));
+  const stone = owned(new MeshStandardMaterial({ color: 0x6e675c, roughness: 1 }));
   const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
-  const T = 2.3; // its timbers' thickness, for a building's scale
+  const k = MathUtils.clamp(height / 3, 0.7, 1.4); // its timbers' and wheel's size, with its height
+  const t = 0.075 * k; // a post's half thickness: heavy squared timbers
   const timbers: BufferGeometry[] = [];
   const sills: BufferGeometry[] = [];
   const bands: BufferGeometry[] = [];
   const cords: BufferGeometry[] = [];
-  // the cross of sills, squared, on the ground, and the shores raking up from their ends to the mast
-  const foot = 0.8;
-  for (const a of [Math.PI / 4, -Math.PI / 4]) sills.push(new BoxGeometry(2 * foot + 0.2, 0.14, 0.18).rotateY(a).translate(0, 0.05, 0));
-  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-    const end = V((x * foot) / Math.SQRT2, 0.1, (z * foot) / Math.SQRT2);
-    timbers.push(log(end, V(0, Math.min(1.1, height * 0.35), 0), 0.042 * T));
+  const beam = (a: Vector3, b: Vector3, r = t * 0.7, into = timbers) => into.push(log(a, b, r));
+  // the tower: four posts, a little splayed at their feet, on two crossed sills
+  const s = 0.26 * k, sb = s * 1.35;
+  const post = (x: number, z: number, y: number) => V(x * MathUtils.lerp(sb, s, y / height), y, z * MathUtils.lerp(sb, s, y / height));
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) beam(post(x, z, 0), post(x, z, height + 0.05), t);
+  for (const a of [0, Math.PI / 2]) sills.push(new BoxGeometry(2 * sb + 0.5 * k, 0.12 * k, 0.16 * k).rotateY(a).translate(0, 0.05, 0));
+  // girts every storey, braced in X on each face
+  const storeys = Math.max(2, Math.round(height / (1.15 * k)));
+  const faces: [number, number, number, number][] = [[1, 1, 1, -1], [1, -1, -1, -1], [-1, -1, -1, 1], [-1, 1, 1, 1]];
+  for (let i = 0; i <= storeys; i++) {
+    const y = (height * i) / storeys;
+    for (const [x0, z0, x1, z1] of faces) {
+      if (i > 0) beam(post(x0, z0, y), post(x1, z1, y), t * 0.6);
+      // one long brace a face a storey, turning each storey (not a lattice of iron)
+      if (i < storeys) {
+        const y1 = (height * (i + 1)) / storeys;
+        if (i % 2) beam(post(x0, z0, y), post(x1, z1, y1), t * 0.55);
+        else beam(post(x1, z1, y), post(x0, z0, y1), t * 0.55);
+      }
+    }
   }
-  // the mast, bound with iron at its joints
-  timbers.push(log(V(0, 0, 0), V(0, height + 0.12, 0), 0.085 * T));
-  for (const y of [0.25, Math.min(1.1, height * 0.35), height * 0.62, height - 0.12]) bands.push(new CylinderGeometry(0.094 * T, 0.094 * T, 0.06, 10).translate(0, y, 0));
-  // the jib and its tail, a brace under it, a king post with its stays
-  const tip = V(reach, height + 0.08, 0);
-  timbers.push(log(V(-0.55, height - 0.02, 0), V(reach + 0.12, height + 0.09, 0), 0.06 * T));
-  timbers.push(log(V(0, height - Math.min(1.2, height * 0.3), 0), V(reach * 0.5, height + 0.03, 0), 0.045 * T));
-  timbers.push(log(V(0, height, 0), V(0, height + 0.5, 0), 0.055 * T));
-  cords.push(log(V(0, height + 0.48, 0), V(reach + 0.05, height + 0.1, 0), 0.012 * T), log(V(0, height + 0.48, 0), V(-0.5, height + 0.02, 0), 0.012 * T));
-  bands.push(new BoxGeometry(0.16, 0.05, 0.16).translate(0, height, 0));
-  // the treadwheel behind, on two A-frames, its axle level with its middle
-  const R = 0.72, wx = -1.35, wy = R + 0.08, wz = 0.2;
-  // its rims, spokes and rungs turn about the axle (the user 08/12: « La roue pourrait tourner »)
+  // a ladder up its front (towards +x)
+  for (const z of [-0.09 * k, 0.09 * k]) beam(V(sb + 0.06, 0, z), V(s + 0.06, height, z), t * 0.3);
+  for (let y = 0.2; y < height; y += 0.22 * k) beam(V(MathUtils.lerp(sb, s, y / height) + 0.06, y, -0.09 * k), V(MathUtils.lerp(sb, s, y / height) + 0.06, y, 0.09 * k), t * 0.22);
+  // the jib: two beams out to the sheave and back to a short tail, trussed from the tower's top below it
+  const top = height + 0.06;
+  const tip = V(reach, top + 0.04, 0);
+  for (const z of [-s * 0.6, s * 0.6]) {
+    beam(V(-0.75 * k, top, z), V(reach + 0.1, top + 0.04, z * 0.4), t * 0.8);
+    const under = height - Math.min(1.0 * k, height * 0.3);
+    for (let i = 1; i <= 3; i++) beam(V(s, under, z), V(s + ((reach - s) * i) / 3.5, top, z * (1 - 0.15 * i)), t * 0.4);
+  }
+  for (let i = 0; i <= 4; i++) beam(V(-0.6 * k + ((reach + 0.6 * k) * i) / 4, top, -s * 0.6 * (1 - 0.15 * i)), V(-0.6 * k + ((reach + 0.6 * k) * i) / 4, top, s * 0.6 * (1 - 0.15 * i)), t * 0.35);
+  // the king post on the tower, its stays to the tip and the tail
+  beam(V(0, top, 0), V(0, top + 0.7 * k, 0), t * 0.8);
+  cords.push(log(V(0, top + 0.68 * k, 0), V(reach + 0.05, top + 0.06, 0), 0.012 * k), log(V(0, top + 0.68 * k, 0), V(-0.7 * k, top + 0.02, 0), 0.012 * k));
+  bands.push(new BoxGeometry(2 * s + 0.08, 0.06, 2 * s + 0.08).translate(0, height, 0));
+  // a planked floor on the tower's top, and a little roof of boards over the pulley
+  sills.push(new BoxGeometry(2 * s + 0.3 * k, 0.05 * k, 2 * s + 0.3 * k).translate(0, height - 0.02, 0));
+  for (const z of [-1, 1]) sills.push(new BoxGeometry(0.55 * k, 0.03 * k, 0.32 * k).rotateX(z * 0.5).translate(0, top + 0.42 * k, z * 0.13 * k));
+  bands.push(new CylinderGeometry(0.1 * k, 0.1 * k, 0.08, 12).rotateX(Math.PI / 2).translate(0, top + 0.12, 0)); // the pulley on the top
+  // the great treadwheel at its foot, behind (-x), in a frame of its own
+  const R = MathUtils.clamp(height * 0.32, 0.6, 1.2), wx = -sb - R - 0.25 * k, wy = R + 0.1, wz = 0.26 * k;
   const spokes: BufferGeometry[] = [];
   for (const z of [-wz, wz]) {
-    spokes.push(new TorusGeometry(R, 0.05, 6, 28).translate(0, 0, z));
-    for (let i = 0; i < 4; i++) spokes.push(new BoxGeometry(2 * R, 0.07, 0.07).rotateZ((i * Math.PI) / 4).translate(0, 0, z));
-    for (const sx of [-1, 1]) timbers.push(log(V(wx + sx * 0.32, 0, z * 1.6), V(wx, wy, z * 1.6), 0.035 * T));
+    spokes.push(new TorusGeometry(R, 0.045 * k, 6, 32).translate(0, 0, z), new TorusGeometry(R * 0.86, 0.03 * k, 6, 32).translate(0, 0, z));
+    for (let i = 0; i < 6; i++) spokes.push(new BoxGeometry(2 * R, 0.06 * k, 0.06 * k).rotateZ((i * Math.PI) / 6).translate(0, 0, z));
+    // its frame: two raking legs each side and a sill
+    for (const sx of [-1, 1]) beam(V(wx + sx * R * 0.75, 0, z * 1.7), V(wx, wy + 0.06, z * 1.7), t * 0.6);
+    sills.push(new BoxGeometry(R * 1.8, 0.1 * k, 0.12 * k).translate(wx, 0.05, z * 1.7));
   }
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2;
-    spokes.push(new CylinderGeometry(0.03, 0.03, 2 * wz, 5).rotateX(Math.PI / 2).translate(Math.cos(a) * R, Math.sin(a) * R, 0));
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    spokes.push(new CylinderGeometry(0.025 * k, 0.025 * k, 2 * wz, 5).rotateX(Math.PI / 2).translate(Math.cos(a) * R, Math.sin(a) * R, 0));
   }
+  spokes.push(new CylinderGeometry(0.09 * k, 0.09 * k, 2 * wz, 10).rotateX(Math.PI / 2)); // the drum the rope winds on
   bands.push(new CylinderGeometry(0.03, 0.03, 4 * wz, 8).rotateX(Math.PI / 2).translate(wx, wy, 0));
-  // the hoisting rope: off the wheel's axle, up the mast, along the jib to the sheave
-  cords.push(log(V(wx, wy, 0), V(-0.1, height - 0.05, 0.1), 0.014 * T), log(V(-0.1, height + 0.12, 0.1), V(reach, height + 0.14, 0.1), 0.014 * T));
+  for (const z of [-1, 1]) sills.push(new BoxGeometry(R * 2.1, 0.035 * k, wz * 1.9 + 0.1).rotateX(z * 0.55).translate(wx, 2 * R + 0.28 * k, (z * (wz * 1.9 + 0.1)) / 2 * 0.86));
+  for (const sx of [-1, 1]) for (const z of [-1, 1]) beam(V(wx + sx * R * 1.0, 0, z * wz * 1.7), V(wx + sx * R * 1.0, 2 * R + 0.22 * k, z * wz * 1.7), t * 0.5);
+  // the frame's head beam and a brace from it to the tower
+  beam(V(wx, wy + 0.06, -wz * 1.7), V(wx, wy + 0.06, wz * 1.7), t * 0.6);
+  beam(V(wx, wy + 0.06, 0), post(-1, 1, Math.min(height, wy + 0.6)), t * 0.5);
+  // the hoisting rope: off the drum, up the tower to the pulley, along the jib to the sheave
+  cords.push(log(V(wx, wy + 0.09 * k, 0), V(0, top + 0.12, 0.06), 0.014 * k), log(V(0, top + 0.12, 0.06), V(reach, top + 0.1, 0.06), 0.014 * k));
   const group = new Group();
   const meshes = [new Mesh(mergeGeometries(timbers), wood), new Mesh(mergeGeometries(sills), dark), new Mesh(mergeGeometries(bands), iron), new Mesh(mergeGeometries(cords), hemp)];
-  const weight = new Mesh(new BoxGeometry(0.42, 0.34, 0.38), stone);
-  weight.position.set(-0.5, height - 0.2, 0);
+  const weight = new Mesh(new BoxGeometry(0.42 * k, 0.34 * k, 2 * s * 0.9), stone);
+  weight.position.set(-0.55 * k, top + 0.2 * k, 0);
   const sheave = new Mesh(new CylinderGeometry(0.15, 0.15, 0.1, 12).rotateX(Math.PI / 2), dark);
   sheave.position.copy(tip);
   // the hanging rope (scaled to its length) and its block and hook, in iron
