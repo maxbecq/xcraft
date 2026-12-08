@@ -7,7 +7,7 @@ import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils, PlaneGeometry, InstancedMesh, DodecahedronGeometry,
+  MathUtils, PlaneGeometry, InstancedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -1535,11 +1535,10 @@ export class EntityRenderer {
   }
 
   /**
-   * The Golem out of the Élémentaires' ball (the user 08/12: « que la transformation de la boule verte au golem se fasse
-   * par lézarde qui donne des cailloux qui se reforment en golem »): the ball, the Golem laid on a sphere (ballOf), cracks
-   * all over, bursts into stones, and the stones fly to their places on the Golem's body, which shows as they settle,
-   * the stones fading into it. The stones: an instanced mesh on the view's root, their places taken from the Golem's
-   * vertices (relative to its root, which is not yet on the ground).
+   * The Golem out of the Élémentaires' ball, made simple (the user 08/12: « la boule verte fait apparaître des fissures,
+   * puis se transforme en golem » and « un halo autour de la boule verte peut aussi aider à faire passer l'effet et la
+   * transition vers le golem »): the ball, the Golem laid on a sphere (ballOf), cracks all over, light showing in its
+   * cracks, a green halo swelling round it; then it takes the Golem's shape, its cracks closing and the halo dying out.
    */
   private formStart(v: View, e: Entity): View['forming'] {
     v.root.updateMatrixWorld(true);
@@ -1548,73 +1547,44 @@ export class EntityRenderer {
     // the big ball, resting on the ground where the Golem stands, the Élémentaires' balls going to it
     const r = 0.42 * h;
     for (const f of this.fusing) if (f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1) (f.c1 = f.to.clone().setY(f.to.y + r)), (f.r1 = r);
+    // measured from its root (not yet set on the ground: the positions below are its, every frame)
+    const to = box.getCenter(new Vector3()).sub(v.root.position);
     const ball = { c: { value: new Vector3() }, r: { value: r * 0.97 }, k: { value: 0 }, a: { value: 1 }, cr: { value: 0 } };
     const saved = ballOf(v.model, ball);
-    // its stones' places: points of its surface
-    const spots: Vector3[] = [];
-    const meshes: Mesh[] = [];
-    v.model.traverse((o) => void ((o as Mesh).isMesh && o.visible && meshes.push(o as Mesh)));
-    for (let i = 0; i < FORM_STONES * 4 && meshes.length; i++) {
-      const m = meshes[i % meshes.length];
-      const pos = m.geometry.attributes.position;
-      spots.push(new Vector3().fromBufferAttribute(pos, Math.floor(Math.random() * pos.count)).applyMatrix4(m.matrixWorld).sub(v.root.position));
-    }
-    spots.sort(() => Math.random() - 0.5).length = Math.min(spots.length, FORM_STONES);
-    // the Golem's green (its models are painted by texture: their materials' colour is white)
-    const mat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true, transparent: true });
-    const stones = new InstancedMesh(FORM_STONE, mat, spots.length);
-    for (let i = 0; i < spots.length; i++) stones.setColorAt(i, FORM_C.setHex(0x2f9a3c).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12));
-    stones.visible = false;
-    stones.frustumCulled = false;
-    stones.castShadow = true;
-    stones.userData.noPick = true;
-    stones.userData.noAo = true;
-    v.root.add(stones);
-    const centre = new Vector3(0, r, 0);
-    const flights = spots.map((to) => {
-      const d = new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
-      const at = centre.clone().addScaledVector(d, r * 0.9);
-      return { at, burst: at.clone().addScaledVector(d, r * (0.35 + Math.random() * 0.5)).setY(at.y + r * (0.2 + Math.random() * 0.4)), to, go: 0.15 + Math.random() * 0.35, size: h * (0.035 + Math.random() * 0.035), spin: new Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6) };
-    });
+    const glow = { value: 0 };
+    const halo = new Mesh(FORM_HALO_GEO, new ShaderMaterial({ vertexShader: FORM_HALO_VERT, fragmentShader: FORM_HALO_FRAG, uniforms: { uK: glow }, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
+    halo.position.set(0, r, 0);
+    halo.scale.setScalar(r * 2.6);
+    halo.frustumCulled = false;
+    halo.renderOrder = 5;
+    halo.userData.noPick = true;
+    halo.userData.noAo = true;
+    v.root.add(halo);
     v.model.visible = false;
-    return { t: 0, ball, saved, from: centre, r, stones, flights };
+    return { t: 0, ball, saved, from: new Vector3(0, r, 0), to, r, halo, glow };
   }
 
   private formStep(v: View, dt: number): void {
     const f = v.forming!;
     f.t += dt;
     const S = MathUtils.smootherstep;
-    const broke = FUSE_MELT + FORM_CRACK; // the ball breaks
+    const broke = FUSE_MELT + FORM_CRACK; // cracked all over
     // shown as the two balls are one, under theirs as they go (fuseStep); then cracking all over, shaking a little
-    v.model.visible = f.t >= FUSE_MELT * 0.6 && (f.t < broke || f.t >= broke + FORM_GATHER * 0.55);
-    f.ball.c.value.copy(f.from).add(v.root.position);
+    v.model.visible = f.t >= FUSE_MELT * 0.6;
+    f.ball.a.value = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95); // the white balls fading out as it fades in
+    const k = S(f.t, broke, broke + FORM_SHAPE);
+    f.ball.k.value = k;
+    f.ball.c.value.lerpVectors(f.from, f.to, k).add(v.root.position);
     f.ball.r.value = f.r * 0.97;
-    if (f.t < broke) {
-      f.ball.a.value = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95); // the white balls fading out as it fades in
-      f.ball.cr!.value = S(f.t, FUSE_MELT, broke);
-      f.ball.c.value.x += Math.sin(f.t * 47) * 0.02 * f.ball.cr!.value;
-      return;
-    }
-    // broken into stones: thrown out a little, then each flying to its place on the Golem, which shows as they settle
-    const g = f.t - broke;
-    f.ball.k.value = 1;
-    f.ball.cr!.value = 0;
-    f.ball.a.value = S(g, FORM_GATHER * 0.55, FORM_GATHER);
-    f.stones.visible = g < FORM_GATHER + 0.4;
-    (f.stones.material as MeshStandardMaterial).opacity = 1 - S(g, FORM_GATHER * 0.8, FORM_GATHER + 0.4);
-    f.flights.forEach((s, i) => {
-      const out = S(g, 0, s.go);
-      const home = S(g, s.go, FORM_GATHER * (0.6 + 0.4 * (s.go / 0.5)));
-      FORM_P.lerpVectors(s.at, s.burst, out).lerp(s.to, home);
-      FORM_P.y += Math.sin(Math.PI * home) * f.r * 0.25; // an arc on the way
-      FORM_E.set(s.spin.x * (1 - home), s.spin.y * (1 - home), s.spin.z * (1 - home));
-      f.stones.setMatrixAt(i, FORM_M.compose(FORM_P, FORM_Q.setFromEuler(FORM_E), FORM_S.setScalar(s.size)));
-    });
-    f.stones.instanceMatrix.needsUpdate = true;
-    if (g < FORM_GATHER + 0.4) return;
-    f.stones.removeFromParent();
-    f.stones.dispose();
-    (f.stones.material as Material).dispose();
+    f.ball.cr!.value = S(f.t, FUSE_MELT, broke) * (1 - S(k, 0, 0.6));
+    f.ball.c.value.x += Math.sin(f.t * 47) * 0.02 * f.ball.cr!.value * (1 - k);
+    // the halo: swelling with the cracks, at its brightest as the ball gives way, gone as the Golem stands
+    f.glow.value = S(f.t, FUSE_MELT * 0.9, broke) * (1 - S(k, 0.25, 1));
+    f.halo.position.copy(f.from).lerp(f.to, k);
+    f.halo.scale.setScalar(f.r * (2.4 + 0.5 * S(f.t, FUSE_MELT, broke) + 0.6 * k));
+    if (f.t < broke + FORM_SHAPE) return;
+    f.halo.removeFromParent();
+    (f.halo.material as Material).dispose();
     unball(f.saved);
     v.forming = undefined;
   }
@@ -5837,17 +5807,30 @@ const VAPOUR_FORM = 1.0;
 /** Seconds two Élémentaires take to pour into the Golem they make. */
 /** A Fusion: the Élémentaires melting into one mass (s), then the Golem rising out of it. */
 const FUSE_MELT = 1.4;
-/** The Golem's ball cracking, then its stones flying to their places (s), how many stones. */
-const FORM_CRACK = 0.8;
-const FORM_GATHER = 1.3;
-const FORM_STONES = 90;
-const FORM_STONE = new DodecahedronGeometry(1, 0);
-const FORM_P = new Vector3();
-const FORM_S = new Vector3();
-const FORM_Q = new Quaternion();
-const FORM_E = new Euler();
-const FORM_M = new Matrix4();
-const FORM_C = new Color();
+/** The Golem's ball cracking (s), then taking the Golem's shape (s). */
+const FORM_CRACK = 0.9;
+const FORM_SHAPE = 1.1;
+/** Its halo: a soft green ring of light round the ball, a quad turned to the camera. */
+const FORM_HALO_GEO = new PlaneGeometry(1, 1);
+const FORM_HALO_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float s = length(modelMatrix[0].xyz);
+  gl_Position = projectionMatrix * (c + vec4(position.xy * s, 0.0, 0.0));
+}`;
+const FORM_HALO_FRAG = /* glsl */ `
+uniform float uK;
+varying vec2 vUv;
+void main() {
+  float d = length(vUv - 0.5) * 2.0;
+  // brightest just out of the ball's edge (0.38 of the quad), fading out softly beyond
+  float ring = exp(-pow((d - 0.42) / 0.16, 2.0)) * 0.9 + exp(-pow((d - 0.42) / 0.38, 2.0)) * 0.35;
+  float a = ring * smoothstep(1.0, 0.8, d) * uK;
+  if (a < 0.003) discard;
+  gl_FragColor = vec4(vec3(0.35, 1.0, 0.45) * a, a);
+}`;
 const NO_CRACK = { value: 0 };
 /** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */
 /** The Conseil crowned: how long the old dome takes to go (s), and from how high the new one comes down (world units). */
@@ -6758,7 +6741,10 @@ function ballOf(model: Object3D, b: Ball): [Mesh, Material | Material[]][] {
     vec3 q = vBallD * 3.0;
     float l = min(abs(sin(q.x * 2.3 + sin(q.y * 3.1) * 1.4) * cos(q.z * 1.7 + sin(q.x * 2.9))), abs(sin(q.y * 2.9 + sin(q.z * 2.2) * 1.6)));
     float reach = 1.0 - smoothstep(uBallCr * 2.4 - 0.4, uBallCr * 2.4, vBallD.x + 1.0);
-    gl_FragColor.rgb *= 1.0 - 0.85 * reach * (1.0 - smoothstep(0.03, 0.03 + 0.07 * uBallCr, l));
+    float crk = reach * (1.0 - smoothstep(0.03, 0.03 + 0.07 * uBallCr, l));
+    gl_FragColor.rgb *= 1.0 - 0.85 * crk;
+    // light from inside showing in the cracks' hearts
+    gl_FragColor.rgb += vec3(0.45, 1.0, 0.5) * 1.6 * reach * uBallCr * (1.0 - smoothstep(0.0, 0.025 + 0.03 * uBallCr, l));
   }
   gl_FragColor.a *= uBallA;`);
     };
