@@ -4,13 +4,14 @@ them as it walks.
 
 Stones: read on the full Meshy model HI, whose grooves are sharp: its vertices sunk deepest below their neighbourhood
 (the lowest GROOVE share) are groove, the rest falls into connected pieces; each face of the cut-down model takes the
-piece nearest it. Pieces under MIN faces join the neighbour they share most edges with. Each region becomes a stone:
-its edges split from its neighbours', its open rim closed by a fan to a point inside it (the belt left open) (a solid: parted, it shows
+piece nearest it. Pieces under MIN faces join the neighbour they share most edges with, then
+the smallest join theirs until COUNT are left, within an arm, a leg or the trunk. Each region becomes a stone:
+its edges split from its neighbours', each open rim closed by a fan to a point inside it (a solid: parted, it shows
 stone, never its hollow), its vertices carrying `_stone` (its number from 1). The blue belt (the team colour, its texels
 blue) is worn rigid on the chest (`_stone` -1). No cracks and no light: the stones are not joined (the user 08/12). The
 board's two cyan eye slits are painted on the head (Meshy lost them), in colour only.
 
-Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]
+Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24)
 """
 import math
 import sys
@@ -109,6 +110,24 @@ for f in bm.faces:
     r, g, b = texel(f)[:3]
     if b - max(r * 1.5, g) > 0.02:
         belt.add(f.index)
+# only the band itself: stray blue faces elsewhere (between the legs) go to the stones
+bm.faces.ensure_lookup_table()
+parts, seen = [], set()
+for i in belt:
+    if i in seen:
+        continue
+    seen.add(i)
+    todo, part = [i], []
+    while todo:
+        j = todo.pop()
+        part.append(j)
+        for e in bm.faces[j].edges:
+            for g in e.link_faces:
+                if g.index in belt and g.index not in seen:
+                    seen.add(g.index)
+                    todo.append(g.index)
+    parts.append(part)
+belt = set(max(parts, key=len)) if parts else set()
 
 # each face takes the piece of the full model's vertex nearest its centre (the two boxes matched: the cut-down model
 # was scaled and set on the ground)
@@ -183,6 +202,45 @@ while True:
     for i, r in grown.items():
         region[i] = r
 
+# then fewer, bigger stones (the user 08/12: too many loose ones): the smallest joins the neighbour it shares most
+# edges with, until COUNT are left; never across the body's parts (an arm, a leg, the trunk), or a stone would span a
+# joint and stiffen it (godrig binds each stone whole to one bone)
+COUNT = int(__import__("os").environ.get("COUNT", 24))
+
+
+def part_of(c):
+    if abs(c.x) > 0.38 * (lhi[2] - llo[2]) / 1.9:
+        return "arm+" if c.x > 0 else "arm-"
+    if c.z < llo[2] + 0.85 * (lhi[2] - llo[2]) / 1.9:
+        return "leg+" if c.x > 0 else "leg-"
+    return "trunk"
+
+
+fpart = [part_of(f.calc_center_median()) for f in bm.faces]
+while True:
+    size = Counter(r for r in region if r >= 0)
+    if len(size) <= COUNT:
+        break
+    rpart = {r: Counter(fpart[i] for i, x in enumerate(region) if x == r).most_common(1)[0][0] for r in size}
+    done = False
+    for _, r in sorted((n, r) for r, n in size.items()):
+        shared = Counter()
+        for f in bm.faces:
+            if region[f.index] != r:
+                continue
+            for e in f.edges:
+                for g in e.link_faces:
+                    k = region[g.index]
+                    if k >= 0 and k != r and rpart[k] == rpart[r]:
+                        shared[k] += 1
+        if shared:
+            k = shared.most_common(1)[0][0]
+            region = [k if x == r else x for x in region]
+            done = True
+            break
+    if not done:
+        break
+
 # number the stones from 1
 ids = {r: i + 1 for i, r in enumerate(sorted(set(r for r in region if r >= 0)))}
 stone = [(-1 if f.index in belt else ids[region[f.index]]) for f in bm.faces]
@@ -228,7 +286,8 @@ img.pack()
 sl = bm.faces.layers.int.new("stone")
 for f in bm.faces:
     f[sl] = stone[f.index]
-cut = [e for e in bm.edges if len(e.link_faces) == 2 and stone[e.link_faces[0].index] != stone[e.link_faces[1].index]]
+# (and Meshy's non-manifold edges, three faces or more on one edge: split, they become rims the fans close)
+cut = [e for e in bm.edges if len(e.link_faces) > 2 or len(e.link_faces) == 2 and stone[e.link_faces[0].index] != stone[e.link_faces[1].index]]
 bmesh.ops.split_edges(bm, edges=cut)
 
 # each stone closed into a solid (the user 08/12: parted, the stones showed hollow): its open rim fanned to a point
@@ -236,40 +295,59 @@ bmesh.ops.split_edges(bm, edges=cut)
 faces = {}
 for f in bm.faces:
     faces.setdefault(f[sl], []).append(f)
-inner, inner_uv = {}, {}
+inner_uv = {}
 for k, fs in faces.items():
-    if k == -1:
-        continue
-    vs = {v for f in fs for v in f.verts}
-    c = sum((v.co for v in vs), Vector()) / len(vs)
-    n = sum((f.normal * f.calc_area() for f in fs), Vector())
-    r = max((v.co - c).length for v in vs)
-    # as deep under the face as the stone is wide, in proportion to how domed it is (a flat stone, a shallow solid)
-    depth = 0.35 * r * min(1.0, n.length / max(1e-9, sum(f.calc_area() for f in fs)) + 0.3)
-    inner[k] = bm.verts.new(c - (n.normalized() if n.length > 1e-9 else Vector()) * depth)
-    mid = min(fs, key=lambda f: (f.calc_center_median() - c).length)
-    inner_uv[k] = mid.loops[0][uv].uv.copy()
+    c = sum((f.calc_center_median() for f in fs), Vector()) / len(fs)
+    # its middle in stone green: never the blue of the belt or the gold of a band (seen down a gap, the caps read as
+    # the stone's inside); the belt's caps in the green of the biggest stone
+    green = [f for f in fs if (lambda t: t[1] - max(t[0], t[2]) > 0.25)(texel(f)[:3])]
+    mid = min(green, key=lambda f: (f.calc_center_median() - c).length) if green else None
+    if mid is not None:
+        inner_uv[k] = sum((l[uv].uv for l in mid.loops), Vector((0, 0))) / len(mid.loops)  # its middle, not a corner on the island's edge
+big = max((k for k in faces if k != -1), key=lambda k: len(faces[k]))
+for k in faces:
+    inner_uv.setdefault(k, inner_uv[big])
+# the open rims: boundary edges in connected loops, each closed by a fan to its own middle, a little inside
+rim = [e for e in bm.edges if len(e.link_faces) == 1]
+up = {}
+
+
+def find(x):
+    while up.get(x, x) != x:
+        x = up[x]
+    return x
+
+
+for e in rim:
+    a, b = (find(v.index) for v in e.verts)
+    if a != b:
+        up[a] = b
+loops = {}
+for e in rim:
+    loops.setdefault(find(e.verts[0].index), []).append(e)
 fan = 0
-for e in list(bm.edges):
-    if len(e.link_faces) != 1:
-        continue
-    f = e.link_faces[0]
-    if f[sl] == -1:
-        continue  # the belt, a band worn on the chest, is no solid: fanned, it hung blue shards between the legs
-    l = next(l for l in f.loops if l.edge == e)
-    a, b = l.vert, l.link_loop_next.vert
-    try:
-        nf = bm.faces.new((b, a, inner[f[sl]]))
-    except ValueError:
-        continue
-    nf[sl] = f[sl]
-    nf.material_index = f.material_index
-    nf.smooth = False
-    for lo in nf.loops:
-        lo[uv].uv = inner_uv[f[sl]]
-    fan += 1
+for es in loops.values():
+    vs = {v for e in es for v in e.verts}
+    c = sum((v.co for v in vs), Vector()) / len(vs)
+    n = sum((e.link_faces[0].normal for e in es), Vector())
+    size = max((v.co - c).length for v in vs)
+    # deep enough that the cap is a cone, the stone's rounded back, not a flat cut when it turns (the user 08/12)
+    tip = bm.verts.new(c - (n.normalized() * 0.7 * size if n.length > 1e-9 else Vector()))
+    for e in es:
+        f = e.link_faces[0]
+        l = next(l for l in f.loops if l.edge == e)
+        try:
+            nf = bm.faces.new((l.link_loop_next.vert, l.vert, tip))
+        except ValueError:
+            continue
+        nf[sl] = f[sl]
+        nf.material_index = f.material_index
+        nf.smooth = True
+        for lo in nf.loops:
+            lo[uv].uv = inner_uv[f[sl]]
+        fan += 1
 open_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
-print(f"CLOSED {len(faces)} parts, {fan} fan faces, open edges left {open_edges}")
+print(f"CLOSED {len(faces)} parts, {len(loops)} rims, {fan} fan faces, open edges left {open_edges}")
 stone = [f[sl] for f in bm.faces]
 
 bm.to_mesh(me)
