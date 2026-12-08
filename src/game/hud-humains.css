@@ -250,12 +250,26 @@
 /* The pause menu: every button the same width, on one line; on its side, two columns so it stays on the screen. */
 :root body.humains.humains.mobile .pause-box { max-height: calc(100 * var(--vh) - 16px); padding: 14px 16px; }
 :root body.humains.humains.mobile .pause-box h2 { font-size: 34px; }
-:root body.humains.humains.mobile .pause-box button { min-width: 0; width: 100%; min-height: 36px; padding: 6px 10px; font-size: 17px; letter-spacing: 0.06em; white-space: nowrap; }
+:root body.humains.humains.mobile .pause-box button { min-width: 0; width: 100%; min-height: 36px; }
+:root body.humains.humains.mobile .pause-box:not(:has(> .pause-options:not([hidden]))) button { padding: 6px 10px; font-size: 17px; letter-spacing: 0.06em; white-space: nowrap; }
 @media (orientation: landscape) and (max-height: 560px) {
   :root body.humains.humains.mobile .pause-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; width: min(560px, calc(100 * var(--vw) - 32px)); }
   :root body.humains.humains.mobile .pause-box > :not(button) { grid-column: 1 / -1; }
   :root body.humains.humains.mobile .pause-box h2 { margin: 0; font-size: 28px; text-align: center; }
+  /* Options open on its side: no title, the buttons four by four, so the options keep most of the 300 px (they had a
+     strip of 40 between two rows of buttons). */
+  :root body.humains.humains.mobile .pause-box:has(> .pause-options:not([hidden])) { grid-template-columns: repeat(4, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; width: calc(100 * var(--vw) - 16px); }
+  :root body.humains.humains.mobile .pause-box:has(> .pause-options:not([hidden])) > h2 { display: none; }
+  :root body.humains.humains.mobile .pause-box:has(> .pause-options:not([hidden])) > [data-p="options"] { grid-column: auto; }
 }
+/* The options' rows a finger high: their sliders, boxes and lists (rows of 18 to 23 px, boxes of 20). */
+:root body.humains.humains.mobile .pause-options label { min-height: 36px; }
+:root body.humains.humains.mobile .pause-options input[type='range'] { height: 36px; }
+:root body.humains.humains.mobile .pause-options input[type='checkbox'] { width: 24px; height: 24px; }
+:root body.humains.humains.mobile .pause-options select { min-height: 36px; }
+/* The build tree's cards: what a locked one needs on two lines at most, inside its frame (it ran under the bottom). */
+:root body.humains.humains.mobile .hud-card.tree > .node { padding: 6px 7px 10px !important; }
+:root body.humains.humains.mobile .hud-card.tree > .node em { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
 /* The analysis: its tabs and its way back to the menu 36 px high (45 under the finger; they were 36 and 37). */
 :root body.humains.humains.mobile .recap .tabs button { min-height: 36px; }
