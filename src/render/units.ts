@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, UPROOTS, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, UPROOTS, RUINS, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -694,6 +694,8 @@ export class EntityRenderer {
   private readonly warps = new Map<View, Warp>();
   /** Past the first frame: what is there then was there from the start, and does not come in. */
   private live = false;
+  /** Buildings destroyed: caving in, burning, then sinking away (ruinStep). */
+  private ruins: { v: View; age: number; h: number; size: number; isdaris: boolean; lean: number; id: number }[] = [];
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -2130,6 +2132,28 @@ export class EntityRenderer {
     setHolo(v.model, Math.min(1, s.t / 0.15) * (0.75 + 0.25 * Math.sin(time * 40)), time);
   }
 
+  /**
+   * One frame of a destroyed building (fire B, the user 08/12): a judder, then it caves in, squashed and leaning, down to
+   * a low charred heap; it burns on with tall flames (RUINS, effects.ts), the fire dying down, then the heap sinks away.
+   */
+  private ruinStep(r: { v: View; age: number; h: number; size: number; isdaris: boolean; lean: number; id: number }, dt: number): boolean {
+    r.age += dt;
+    const { v } = r;
+    const k = MathUtils.smootherstep(r.age, 0.25, RUIN_FALL);
+    const gone = MathUtils.smootherstep(r.age, RUIN_S - 1.5, RUIN_S);
+    const shake = r.age < 0.4 ? Math.sin(r.age * 70) * 0.03 * (1 - r.age / 0.4) : 0;
+    v.model.position.set(shake, -r.h * (0.12 * k + 0.6 * gone), 0);
+    v.model.scale.y = 1 - 0.5 * k;
+    v.model.rotation.x = Math.cos(r.lean) * 0.12 * k;
+    v.model.rotation.z = Math.sin(r.lean) * 0.12 * k;
+    const p = v.root.position;
+    RUINS.push({ at: p.clone().setY(p.y + r.h * 0.25 * (1 - k) + 0.15), size: r.size, heat: 1 - MathUtils.smoothstep(r.age, RUIN_S - 3.5, RUIN_S - 1), fall: r.age < 0.1 ? 1 : 0, isdaris: r.isdaris, seed: r.id });
+    if (r.age < RUIN_S) return true;
+    this.scene.remove(v.root);
+    this.release(v);
+    return false;
+  }
+
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
     tickAlpha = alpha;
     skinClock.frame++;
@@ -2221,12 +2245,27 @@ export class EntityRenderer {
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
+        } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
+          // A building destroyed (the user 08/12, fire B: « l'effondrement de type B avec les flammes du feu A »): it caves
+          // in, charred, into a low heap that burns on a while with tall flames, then sinks away.
+          v.ring.visible = false;
+          unflash(v);
+          unxray(v.model);
+          toCorpse(v.model);
+          v.model.traverse((o) => void (o instanceof Mesh && (o.userData.noAo = true)));
+          v.root.updateMatrixWorld(true);
+          const box = new Box3().setFromObject(v.model);
+          const h = box.isEmpty() ? 1 : box.max.y - box.min.y;
+          const size = (DEFS[v.type] as { size?: number }).size ?? 2;
+          const isdaris = (DEFS[v.type] as { faction?: string }).faction === 'isdaris';
+          this.ruins.push({ v, age: 0, h, size, isdaris, lean: (id % 7) / 7 * Math.PI * 2, id });
         } else {
           this.scene.remove(v.root);
           this.release(v);
         }
       }
     }
+    this.ruins = this.ruins.filter((r) => this.ruinStep(r, dt));
     this.fusing = this.fusing.filter((f) => this.fuseStep(f, dt));
     this.merging = this.merging.filter((m) => {
       // A Z drone becomes the base of the building it raised: it scuttles to the site's centre, settles on
@@ -5360,6 +5399,9 @@ const HATCH_TOP = 0.9;
 const HATCH_RISE = 1.3;
 const HATCH_S = 2.2;
 /** An Yggdrasill uprooted: how deep it starts in the ground (world units) and how long it takes to pull itself up (s). */
+/** A building destroyed: how long it takes to cave in, and to burn out and sink away (s). */
+const RUIN_FALL = 1.6;
+const RUIN_S = 8;
 const UPROOT_DEPTH = 0.35;
 const UPROOT_S = 1.0;
 const CROWN_WAIT = 0.6;

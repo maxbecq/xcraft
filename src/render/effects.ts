@@ -95,6 +95,9 @@ export const UNDERGROUND = new Map<number, number>();
 /** Élémentaires pouring into the Golem they make (render/units.ts fuseStep), this frame: where their matter leaves them, where it goes, and their form. */
 export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
+/** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
+ * just fell (1 on its first frame), and their fire's colours. */
+export const RUINS: { at: Vector3; size: number; heat: number; fall: number; isdaris: boolean; seed: number }[] = [];
 export const UPROOTS: { at: Vector3; r: number }[] = [];
 /** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
 const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
@@ -2214,6 +2217,26 @@ export class Effects {
     const [odins, athenas] = ['odin', 'athena'].map((type) => [...world.entities.values()].filter((g) => g.type === type && g.hp > 0 && !g.inside));
     const lords = odins.length + athenas.length > 0;
     let ice = 0;
+    // A building caved in (fire B, the user 08/12): dust and charred beams thrown as it falls, then the flames of the
+    // fires (burn) standing tall on the heap, cinders falling back and flakes of ash drifting, dying down with its heat.
+    for (const r of RUINS.splice(0)) {
+      const c = r.isdaris ? FIRE.isdaris : FIRE.human;
+      if (r.fall) {
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * 6.28;
+          const v = new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(1 + Math.random() * 2).setY(2 + Math.random() * 3);
+          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)), v, 0.9 + Math.random() * 0.5, 0.08 + Math.random() * 0.1, i % 3 ? 0x2a2420 : 0x4a3a2c, 9, 0.5, r.at.y - 0.15);
+        }
+        for (let i = 0; i < 10; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.4)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.5);
+      }
+      if (r.heat <= 0) continue;
+      this.burn(r.at, 0.5 - 0.45 * r.heat, r.size, dt, r.seed, r.isdaris);
+      if (Math.random() < dt * 6 * r.heat) {
+        const v = rnd(0.8).setY(1.5 + Math.random());
+        this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), v, 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, r.at.y - 0.15);
+      }
+      if (Math.random() < dt * 4 * r.heat) this.spawn(this.tex.smoke, 0x9a948c, r.at.clone().add(rnd(r.size * 0.3)), new Vector3(0.3, 0.6, 0.1), 2.4, 0.25, 1.2, 0.35, 0, false);
+    }
     // An Yggdrasill uprooted (the user 08/12: something discreet): a few clods of earth popping up round its roots and
     // falling back, a little dust.
     for (const u of UPROOTS.splice(0)) {
