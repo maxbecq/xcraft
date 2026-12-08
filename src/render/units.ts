@@ -366,7 +366,60 @@ const SAW_RADIUS = 0.14;
 const SAW_GROWTH = 2;
 /** The Déchiqueteur's saw node (concepts-z/splitsaw.py) holds the blade and, in the same mesh, the fork that carries it
  * on the arm: the fork turned with the blade (the user, 08/12). Its triangles reaching wider than the blade's thickness
- * go to a mesh of their own, set where the saw is on the arm but not spun. Call once the saw is sized and placed. */
+ * go to a mesh of their own, set where the saw is on the arm but not spun. The blade as modelled has no teeth where the
+ * fork crosses it, a gap that showed once the fork stood still: filled from the blade itself, turned a whole number of
+ * teeth (fullBlade). Call once the saw is sized and placed. */
+/** A saw blade's triangles (`tris`, indices into `g`) with the widest empty sector round its axis (through `c`, along
+ * x) filled by the blade's own triangles turned onto it by a whole number of teeth, so the teeth meet. */
+function fullBlade(g: BufferGeometry, tris: number[], c: Vector3): BufferGeometry {
+  const pos = g.getAttribute('position');
+  const angle = (v: number) => Math.atan2(pos.getZ(v) - c.z, pos.getY(v) - c.y);
+  const radius = (v: number) => Math.hypot(pos.getY(v) - c.y, pos.getZ(v) - c.z);
+  const rMax = Math.max(...tris.map(radius));
+  const centre = (t: number) => Math.atan2((pos.getZ(tris[t]) + pos.getZ(tris[t + 1]) + pos.getZ(tris[t + 2])) / 3 - c.z, (pos.getY(tris[t]) + pos.getY(tris[t + 1]) + pos.getY(tris[t + 2])) / 3 - c.y);
+  // The gap: the widest angle between the outer triangles' centres.
+  const outer: number[] = [];
+  for (let t = 0; t < tris.length; t += 3) if (Math.max(radius(tris[t]), radius(tris[t + 1]), radius(tris[t + 2])) > 0.8 * rMax) outer.push(centre(t));
+  outer.sort((x, y) => x - y);
+  let from = 0, span = 0;
+  outer.forEach((x, i) => {
+    const d = (i + 1 < outer.length ? outer[i + 1] : outer[0] + 2 * Math.PI) - x;
+    if (d > span) [from, span] = [x, d];
+  });
+  // The teeth's pitch: the spacing of their tips.
+  const tips = [...new Set(tris.filter((v) => radius(v) > 0.97 * rMax))].map(angle).sort((x, y) => x - y);
+  const steps = tips.slice(1).map((x, i) => x - tips[i]).filter((d) => d > 0.05 && d < 0.6).sort((x, y) => x - y);
+  if (span < 0.3 || !steps.length) return withIndex(g, tris);
+  const pitch = (2 * Math.PI) / Math.round((2 * Math.PI) / steps[Math.floor(steps.length / 2)]);
+  const turn = Math.round(Math.PI / pitch) * pitch;
+  const inGap = (a: number) => ((((a - from) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) < span;
+  const fill: number[] = [];
+  for (let t = 0; t < tris.length; t += 3) if (inGap(centre(t) + turn)) fill.push(tris[t], tris[t + 1], tris[t + 2]);
+  // Flat arrays: the blade's triangles as they are, then the filling ones turned about the axis.
+  const out = new BufferGeometry();
+  const all = [...tris, ...fill];
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const n = a.itemSize;
+    const data = new Float32Array(all.length * n);
+    all.forEach((v, i) => {
+      for (let j = 0; j < n; j++) data[i * n + j] = a.getComponent(v, j);
+      if (i >= tris.length && (name === 'position' || name === 'normal')) {
+        const [y0, z0] = name === 'position' ? [data[i * n + 1] - c.y, data[i * n + 2] - c.z] : [data[i * n + 1], data[i * n + 2]];
+        const [y1, z1] = [y0 * cos - z0 * sin, y0 * sin + z0 * cos];
+        [data[i * n + 1], data[i * n + 2]] = name === 'position' ? [y1 + c.y, z1 + c.z] : [y1, z1];
+      }
+    });
+    out.setAttribute(name, new BufferAttribute(data, n));
+  }
+  return out;
+}
+function withIndex(g: BufferGeometry, idx: number[]): BufferGeometry {
+  const part = new BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) part.setAttribute(k, a);
+  part.setIndex(idx);
+  return part;
+}
 const sawParts = new WeakMap<BufferGeometry, [BufferGeometry, BufferGeometry]>();
 function holdSawFork(saw: Object3D): void {
   const frame = new Group();
@@ -390,11 +443,10 @@ function holdSawFork(saw: Object3D): void {
         const tri = [vert(i), vert(i + 1), vert(i + 2)];
         (tri.some((v) => Math.abs(at.getX(v) - cx) > wide) ? fork : blade).push(...tri);
       }
-      parts = [blade, fork].map((idx) => {
-        const part = new BufferGeometry();
-        for (const [k, a] of Object.entries(g.attributes)) part.setAttribute(k, a);
-        part.setIndex(idx);
-        return part;
+      m.updateMatrix();
+      const spin = new Vector3().applyMatrix4(m.matrix.clone().invert()); // the saw's axis (its x) in the mesh's frame
+      parts = [blade, fork].map((idx, k) => {
+        return k === 0 ? fullBlade(g, idx, spin) : withIndex(g, idx);
       }) as [BufferGeometry, BufferGeometry];
       sawParts.set(m.geometry, parts);
     }
