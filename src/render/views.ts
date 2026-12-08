@@ -147,6 +147,8 @@ export interface View {
   assembly?: { t: number; hide: Plane[]; mid: Vector3; h: number; split: number; saved: [Mesh, Material | Material[]][]; slabs: { o: Object3D; keep: Plane[]; band: [number, number]; from: number; guide: Group; mats: MeshStandardMaterial[]; glow: [Material, number][] }[] };
   /** The Conseil just become Grand Conseil: its old dome lifted away, the new one set down (units.ts crownStep). */
   crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][]; rig?: Crane; hi: number; drop: number };
+  /** The Émetteur just changed: held in stasis, then cut anew by a line of laser climbing it (units.ts laserStep). */
+  laser?: { t: number; old: Object3D; level: { value: number }; below: Plane; above: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Object3D[]; stasis: MeshStandardMaterial[]; ao: [Object3D, boolean][] };
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };

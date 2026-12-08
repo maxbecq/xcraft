@@ -1805,6 +1805,88 @@ export class EntityRenderer {
     v.crown = undefined;
   }
 
+  /**
+   * The Émetteur become Pylône sanglant or Déflecteur (the user 08/12: « mise en stase, avec des rayons laser qui
+   * parcourent tout le profil du bâtiment de bas en haut, comme une sorte de cercle coupe-laser qui monte »; on the
+   * mock-up: « plutôt [...] un halo qui souligne la ligne du laser »): the old building stops still and glows a pale
+   * cyan a moment (its floating parts held where they were), then a line of laser climbs it from its foot to its top,
+   * drawn on both buildings' surfaces where they meet it, in a soft halo: the new one below it, the old one above. Both
+   * cut by clipping planes on their own copies of the materials, those copies drawing the line (onBeforeCompile).
+   */
+  private laserStart(v: View, old: Object3D): View['laser'] {
+    v.root.add(old);
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    const base = v.root.position.y;
+    const level = { value: -1e4 };
+    const below = new Plane(new Vector3(0, -1, 0));
+    const above = new Plane(new Vector3(0, 1, 0));
+    const lit = (m: Material, plane: Plane) => {
+      const c = Object.assign(owned(m.clone()), { clippingPlanes: [plane], clipShadows: true });
+      const prev = m.onBeforeCompile;
+      const key = m.customProgramCacheKey();
+      c.onBeforeCompile = (sh, r) => {
+        prev.call(c, sh, r);
+        sh.uniforms.uLaserY = level;
+        sh.vertexShader = `varying float vLaserY;\n${sh.vertexShader}`.replace('#include <project_vertex>', '#include <project_vertex>\n  vLaserY = (modelMatrix * vec4(transformed, 1.0)).y;');
+        // the line, white-cyan, and its halo fading off it up and down the walls
+        sh.fragmentShader = `uniform float uLaserY;\nvarying float vLaserY;\n${sh.fragmentShader}`.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+  { float d = abs(vLaserY - uLaserY); totalEmissiveRadiance += vec3(0.75, 1.0, 1.0) * 4.0 * (1.0 - smoothstep(0.0, 0.03, d)) + vec3(0.2, 0.85, 1.0) * 1.1 * exp(-d * 14.0); }`,
+        );
+      };
+      c.customProgramCacheKey = () => `${key}|laser`;
+      return c;
+    };
+    const saved: [Mesh, Material | Material[]][] = [];
+    const whole: Object3D[] = [];
+    v.model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      // a shader of its own (the Déflecteur's field) is not cut: shown once the line is at the top
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (whole.push(mesh), (mesh.visible = false));
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => lit(m, below)) : lit(mesh.material, below);
+    });
+    const stasis: MeshStandardMaterial[] = [];
+    old.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return;
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => lit(m, above)) : lit(mesh.material, above);
+      for (const m of [mesh.material].flat() as MeshStandardMaterial[]) if (m.isMeshStandardMaterial && !m.emissiveMap) stasis.push(m);
+    });
+    for (const m of stasis) m.emissive = new Color(0x4fd8ff);
+    // neither drawn in the ambient-occlusion pass meanwhile: it draws them whole, without the planes (post.ts)
+    const ao: [Object3D, boolean][] = [];
+    for (const body of [v.model, old]) body.traverse((o) => void ((o as Mesh).isMesh && (ao.push([o, !!o.userData.noAo]), (o.userData.noAo = true))));
+    return { t: 0, old, level, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao };
+  }
+
+  private laserStep(v: View, dt: number): void {
+    const l = v.laser!;
+    l.t += dt;
+    const S = MathUtils.smootherstep;
+    const k = S(l.t, LASER_STASIS, LASER_STASIS + LASER_S);
+    // held: a pale cyan glow that breathes, fading as the line takes it
+    for (const m of l.stasis) m.emissiveIntensity = S(l.t, 0, 0.4) * (0.35 + 0.1 * Math.sin(l.t * 9));
+    const y = v.root.position.y + l.lo + (l.hi - l.lo) * k;
+    l.level.value = l.t < LASER_STASIS ? -1e4 : y;
+    l.below.constant = l.t < LASER_STASIS ? -1e4 : y; // the new one: what is below the line
+    l.above.constant = l.t < LASER_STASIS ? 1e4 : -y; // the old one: what is above it
+    if (l.t < LASER_STASIS + LASER_S) return;
+    for (const [mesh, m] of l.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
+    }
+    for (const o of l.whole) o.visible = true;
+    for (const [o, was] of l.ao) o.userData.noAo = was;
+    l.old.removeFromParent();
+    free(l.old);
+    v.laser = undefined;
+  }
+
   private bloom(v: View, dt: number): void {
     const b = v.bloom!;
     const k = Math.min(1, (b.t += dt) / BLOOM_S);
@@ -2230,6 +2312,9 @@ export class EntityRenderer {
       // The Conseil become Grand Conseil: its old dome is lifted away and the new one set down in its place (crown).
       const crowning = !!old && !old.ghost && old.owner === e.owner && old.type === 'conseil' && e.type === 'grandconseil';
       let crownFrom: Object3D | undefined;
+      // The Émetteur become Pylône sanglant or Déflecteur: held in stasis, then cut anew by a ring of laser climbing it.
+      const lasering = !!old && !old.ghost && old.owner === e.owner && old.type === 'emetteur' && (e.type === 'pylonesanglant' || e.type === 'deflecteur');
+      let laserFrom: Object3D | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -2251,6 +2336,10 @@ export class EntityRenderer {
         }
         if (crowning) {
           crownFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (lasering) {
+          laserFrom = old.model;
           old.model.removeFromParent();
         }
         if (old.ghost) this.ghosts.push(old);
@@ -2285,6 +2374,7 @@ export class EntityRenderer {
       if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
       if (arming && fresh) v.assembly = this.assemblyStart(v);
       if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
+      if (laserFrom) v.laser = this.laserStart(v, laserFrom);
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
       if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
@@ -2797,6 +2887,7 @@ export class EntityRenderer {
         if (e.buildLeft === 0 && (v.morph || (e.def as { faction?: string }).faction === 'humains')) this.morphSite(v, e, dt);
         if (v.assembly) this.assemblyStep(v, dt);
         if (v.crown) this.crownStep(v, dt);
+        if (v.laser) this.laserStep(v, dt);
         if (v.bloom) this.bloom(v, dt);
         else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
@@ -5185,6 +5276,9 @@ const FUSE_RISE = 1.3;
  * stays up the while, and keeps to that much of the building's height (the user 08/12: « l'échafaudage monte trop haut »). */
 /** A building site's crane (sites.ts crane). */
 type Crane = ReturnType<typeof crane>;
+/** The Émetteur's change: held in stasis (s), then the line of laser climbing it. */
+const LASER_STASIS = 0.8;
+const LASER_S = 2.6;
 const CROWN_WAIT = 0.6;
 const CROWN_LOWER = 2.4;
 const CROWN_DROP = 1.6;
