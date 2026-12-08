@@ -1550,20 +1550,50 @@ export class EntityRenderer {
     const r = 0.42 * h;
     for (const f of this.fusing) if (f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1) (f.c1 = f.to.clone().setY(f.to.y + r)), (f.r1 = r);
     const crack = { value: 0 };
-    const mat = new MeshStandardMaterial({ color: FORM_GREEN, roughness: 0.75, transparent: true, opacity: 0 });
+    const time = { value: Math.random() * 10 };
+    // a lump of green energy (the user 08/12: « mieux texturer la boule, comme un grumeau d'énergie verte »): matter, not a
+    // glow; lumpy and boiling slowly, deep green in its hollows, bright on its lumps, veins of light running in it
+    const mat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, transparent: true, opacity: 0 });
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uCrack = crack;
-      sh.vertexShader = `varying vec3 vFormD;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFormD = normalize(position);');
-      // cracks spreading over it from one side: dark jagged lines, light from inside in their hearts
-      sh.fragmentShader = `uniform float uCrack;\nvarying vec3 vFormD;\n${sh.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      sh.uniforms.uTime = time;
+      sh.vertexShader = `uniform float uTime;\nvarying vec3 vFormD;\nvarying float vLump;\n${FORM_NOISE}\n${sh.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+  vFormD = normalize(position);
+  vLump = fbm3(vFormD * 2.6 + vec3(0.0, uTime * 0.35, uTime * 0.2));
+  transformed += normal * (vLump - 0.5) * 0.22;`,
+      );
+      sh.fragmentShader = `uniform float uCrack;\nuniform float uTime;\nvarying vec3 vFormD;\nvarying float vLump;\n${FORM_NOISE}\n${sh.fragmentShader}`
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+  float fine = fbm3(vFormD * 7.0 - vec3(uTime * 0.25, 0.0, uTime * 0.3));
+  float lump = clamp(vLump * 0.8 + fine * 0.4, 0.0, 1.0);
+  diffuseColor.rgb = mix(vec3(0.02, 0.1, 0.03), vec3(0.22, 0.6, 0.16), smoothstep(0.3, 0.75, lump));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.85, 0.25), smoothstep(0.8, 0.95, lump) * 0.5);`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+  // veins of light running through it, brightest in its hollows
+  { float v = abs(fbm3(vFormD * 4.2 + vec3(uTime * 0.5, -uTime * 0.4, 0.0)) - 0.5);
+    float vein = 1.0 - smoothstep(0.0, 0.045, v);
+    totalEmissiveRadiance += vec3(0.35, 1.0, 0.3) * (0.75 * vein * (1.2 - vLump) + 0.03 * (1.0 - vLump)); }`,
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `#include <dithering_fragment>
   if (uCrack > 0.0) {
     vec3 q = vFormD * 3.0;
     float l = min(abs(sin(q.x * 2.3 + sin(q.y * 3.1) * 1.4) * cos(q.z * 1.7 + sin(q.x * 2.9))), abs(sin(q.y * 2.9 + sin(q.z * 2.2) * 1.6)));
     float reach = 1.0 - smoothstep(uCrack * 2.4 - 0.4, uCrack * 2.4, vFormD.x + 1.0);
     gl_FragColor.rgb *= 1.0 - 0.85 * reach * (1.0 - smoothstep(0.03, 0.03 + 0.07 * uCrack, l));
     gl_FragColor.rgb += vec3(0.45, 1.0, 0.5) * 1.6 * reach * uCrack * (1.0 - smoothstep(0.0, 0.025 + 0.03 * uCrack, l));
-  }`);
+  }`,
+        );
     };
+    mat.customProgramCacheKey = () => 'formball';
     const ball = new Mesh(FORM_BALL, mat);
     ball.position.set(0, r, 0);
     ball.scale.setScalar(r);
@@ -1596,11 +1626,11 @@ export class EntityRenderer {
       const at = d.clone().multiplyScalar(r).setY(r + d.y * r);
       const vel = d.clone().multiplyScalar(2 + 2.5 * Math.random()).add(new Vector3(0, 2 + 2 * Math.random(), 0));
       bits.push({ at, vel, spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), size: r * (0.2 + 0.12 * Math.random()), q: new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d), landed: -1 });
-      pieces.setColorAt(i, FORM_C.setHex(FORM_GREEN).offsetHSL(0, 0, (Math.random() - 0.5) * 0.1));
+      pieces.setColorAt(i, FORM_C.setHex(Math.random() < 0.5 ? 0x1f5a22 : FORM_GREEN).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12)); // the lump's greens, dark to bright
     }
     v.root.add(pieces);
     v.model.visible = false;
-    return { t: 0, ball, mat, crack, r, halo, glow, pieces, bits, scale: v.model.scale.x };
+    return { t: 0, ball, mat, crack, time, r, halo, glow, pieces, bits, scale: v.model.scale.x };
   }
 
   private formStep(v: View, dt: number): void {
@@ -1612,6 +1642,7 @@ export class EntityRenderer {
     // shown as the two balls are one, under theirs as they go (fuseStep), cracking all over and shaking a little
     f.mat.opacity = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95);
     f.mat.transparent = f.mat.opacity < 1;
+    f.time.value += dt;
     f.crack.value = S(f.t, FUSE_MELT, burst);
     f.ball.position.x = Math.sin(f.t * 47) * 0.02 * f.crack.value;
     f.ball.visible = g < 0;
@@ -6044,6 +6075,16 @@ const FORM_BALL = (() => {
   return g;
 })();
 const FORM_PIECE = new IcosahedronGeometry(1, 0);
+/** 3D value noise and its fractal sum, for the ball's matter (GLSL). */
+const FORM_NOISE = /* glsl */ `
+float h31(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float n3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm3(vec3 p) { return 0.5 * n3(p) + 0.25 * n3(p * 2.03 + 1.7) + 0.125 * n3(p * 4.01 + 3.1) + 0.0625 * n3(p * 8.05 + 5.3); }`;
 const FORM_P = new Vector3();
 const FORM_S = new Vector3();
 const FORM_Q = new Quaternion();

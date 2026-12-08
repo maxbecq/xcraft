@@ -140,7 +140,7 @@ export interface View {
   /** The Antre swelling out of the earth while it is built (swell.ts). */
   swell?: Swelling;
   /** A Golem just made by a Fusion: rising out of the mass the Élémentaires melted into (units.ts formStep). */
-  forming?: { t: number; ball: Mesh; mat: MeshStandardMaterial; crack: { value: number }; r: number; halo: Mesh; glow: { value: number }; pieces: InstancedMesh; bits: { at: Vector3; vel: Vector3; spin: Vector3; size: number; q: Quaternion; landed: number }[]; scale: number };
+  forming?: { t: number; ball: Mesh; mat: MeshStandardMaterial; crack: { value: number }; time: { value: number }; r: number; halo: Mesh; glow: { value: number }; pieces: InstancedMesh; bits: { at: Vector3; vel: Vector3; spin: Vector3; size: number; q: Quaternion; landed: number }[]; scale: number };
   /** An Élémentaire changing its form: the new one gaining on the old from the top down (units.ts shift). */
   /** An Élémentaire catching fire, turning to the fire form in its flames (units.ts engulfStep). */
   engulf?: { old: Object3D; t: number; lo: number; h: number; r: number };
