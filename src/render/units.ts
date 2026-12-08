@@ -1884,6 +1884,18 @@ export class EntityRenderer {
       // club, no turn (the user 08/12: « il n'est pas censé bouger la queue en lançant la pierre »).
       const lobbing = e.type === 'ankylosaure' && v.aimAt !== undefined && foe?.def.kind === 'building' && world.level(e.owner, 'trebuchet') > 0;
       v.model.userData.lobbing = lobbing;
+      // The catapult on its back, and its lever, only once the Trébuchet intégré is researched (the user 08/12).
+      if (e.type === 'ankylosaure') {
+        const ud = v.model.userData;
+        const armed = e.owner >= 0 && world.level(e.owner, 'trebuchet') > 0;
+        if (ud.trebuchetShown !== armed) {
+          ud.trebuchetShown = armed;
+          for (const n of ['catapulte', 'cavalier_levier']) {
+            const o = v.model.getObjectByName(n);
+            if (o) o.visible = armed;
+          }
+        }
+      }
       if (e.type === 'ankylosaure') ankyColdSeen(e, (e.def as UnitDef).attack?.cooldown ?? 1);
       const club = e.type === 'ankylosaure' && !lobbing && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
       if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
