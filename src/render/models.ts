@@ -2096,7 +2096,7 @@ const LAUREL = { z: -0.04, cyan: [0.0, 0.62, 0.85], glow: 0.18 };
  * and slubbed), `satin` (smooth, light where it faces the eye, a fine twill), `velours` (deep where it faces the eye,
  * a soft light along its folds' edges).
  */
-const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; teamLaurel: boolean; body: ApollonBody } = { cape: 'physical', teamLaurel: true, body: 'actuel' };
+const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; teamLaurel: boolean; body: ApollonBody } = { cape: 'toile', teamLaurel: true, body: 'peau' };
 /**
  * His body's matter, tunic apart from bare skin (the user, 08/12: « distinguer … les parties sous vêtements … et les
  * parties qui sont nues »; « est-ce qu'il faut la mettre partout ? … uniquement sur les parties à nu … ou inversement ? »).
@@ -2108,7 +2108,15 @@ const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; 
 type ApollonBody = 'actuel' | 'partout' | 'peau' | 'tunique' | 'deux';
 const BODY = APOLLON_TRY.body;
 /** His tunic's linen (`peau`), his skin's gold (`tunique`), his tunic's cream stone (`deux`). */
-const BODY_LOOK = { linen: [0.9, 0.86, 0.76], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7] };
+const BODY_LOOK = { linen: [0.86, 0.8, 0.66], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7], headVeins: 2.2 };
+/**
+ * His tunic's Greek key bands (the user, 08/12: « rendu lin renforcé avec des motifs géométriques grecs en cyan avec
+ * halo »): a running key between two rules, at its hem and at its belt (model metres, bottom and top of each band),
+ * its cells `cell` metres, cyan with a light round it.
+ */
+const KEY = { bands: [[0.74, 0.83], [1.065, 1.13]], cell: 0.0085, cyan: [0.0, 0.7, 0.95], glow: 1.2, halo: 0.3 };
+/** One cell of the key, row by row from the bottom, bit c for column c (8 columns): spiral hooks joined by a rule. */
+const KEY_ROWS = [0x7f, 0x41, 0x5d, 0x55, 0x51, 0x5f, 0x40, 0x7f];
 const HOLO = { strength: 0.55, bands: 1.6, own: 0.6 };
 const CLOTH = APOLLON_TRY.cape === 'toile' || APOLLON_TRY.cape === 'satin' || APOLLON_TRY.cape === 'velours';
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
@@ -2154,7 +2162,8 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         normal = normalize(normal + gn * 0.5 * marble);
       }` : ''}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       {
-        vec3 q = vMarble * ${MARBLE.scale.toFixed(1)};
+        // his head and neck, skin (the user 08/12): their veins closer set, so a few cross his face and not none
+        vec3 q = vMarble * ${MARBLE.scale.toFixed(1)}${BODY === 'actuel' ? '' : ` * mix(1.0, ${BODY_LOOK.headVeins.toFixed(1)}, smoothstep(1.42, 1.55, vMarble.y))`};
         // two octaves of ridged noise: a line where the noise crosses its middle
         float n1 = vatNoise(q) * 0.65 + vatNoise(q * 2.3 + 7.1) * 0.35;
         float n2 = vatNoise(q * 3.1 + 3.7) * 0.6 + vatNoise(q * 6.7) * 0.4;
@@ -2175,13 +2184,30 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         diffuseColor.rgb = mix(diffuseColor.rgb, stone * ${APOLLON_MATTE.tone.toFixed(2)}, veined);
         totalEmissiveRadiance += stone * veined * 0.05; // a cool light of its own against the warm sun
         totalEmissiveRadiance += vec3(${MARBLE.goldColour.join(', ')}) * gold * veined * ${MARBLE.glow.toFixed(2)} * (0.85 + 0.15 * sin(veinTime * 1.3 + n1 * 20.0));
-        ${BODY === 'peau' ? `{ // his tunic ivory linen: warp over weft where a thread is wider than a pixel, a slub here and there
+        ${BODY === 'peau' ? `{ // his tunic a heavy linen: thick threads, warp over weft where a thread is wider than a pixel, slubs
           float lAcross = (vMarble.x + vMarble.z) * 0.7071;
-          float lFine = 1.0 - smoothstep(0.5, 1.5, fwidth(vMarble.y * 700.0));
-          float lWeave = sin(vMarble.y * 700.0) * sin(lAcross * 700.0) * lFine;
-          float lSlub = vatNoise(vec3(lAcross * 200.0, vMarble.y * 25.0, 5.0)) - 0.5;
-          vec3 linen = vec3(${BODY_LOOK.linen.join(', ')}) * (1.0 + 0.12 * lWeave + 0.1 * lSlub) * (0.94 + 0.08 * cloud);
+          float lFine = 1.0 - smoothstep(0.5, 1.5, fwidth(vMarble.y * 320.0));
+          float lWeave = sin(vMarble.y * 320.0) * sin(lAcross * 320.0) * lFine;
+          float lSlub = vatNoise(vec3(lAcross * 120.0, vMarble.y * 18.0, 5.0)) - 0.5;
+          vec3 linen = vec3(${BODY_LOOK.linen.join(', ')}) * (1.0 + 0.22 * lWeave + 0.16 * lSlub) * (0.92 + 0.1 * cloud);
+          // the Greek key: around him (arc length about his axis), in cells; a rule, a gap, the key, a gap, a rule
+          float kU = atan(vMarble.x, vMarble.z) * length(vMarble.xz) / ${KEY.cell.toFixed(4)};
+          float kLine = 0.0, kBand = 0.0;
+          ${KEY.bands.map(([a, b]) => `{
+            float kv = (vMarble.y - ${a.toFixed(3)}) / ${((b - a) / 12).toFixed(5)}; // 12 cells high
+            float inBand = step(0.0, kv) * step(kv, 12.0);
+            int row = int(floor(kv));
+            int col = int(mod(floor(kU), 8.0));
+            int bits = row == 0 || row == 11 ? 255 : row >= 2 && row <= 9 ? int[8](${KEY_ROWS.join(', ')})[row - 2] : 0;
+            float on = float((bits >> col) & 1) * inBand;
+            float fine = 1.0 - smoothstep(0.35, 0.9, max(fwidth(kv), fwidth(kU))); // its cells under a pixel: the band's mean, not noise
+            kLine = max(kLine, mix(0.45 * inBand, on, fine));
+            kBand = max(kBand, inBand);
+          }`).join('\n          ')}
+          vec3 kCyan = vec3(${KEY.cyan.join(', ')});
+          linen = mix(linen, kCyan, kLine);
           diffuseColor.rgb = mix(diffuseColor.rgb, linen * ${APOLLON_MATTE.tone.toFixed(2)}, tunic);
+          totalEmissiveRadiance += kCyan * tunic * (kLine * ${KEY.glow.toFixed(2)} + kBand * ${KEY.halo.toFixed(2)}) * (0.85 + 0.15 * sin(veinTime * 1.1 + kU * 0.05));
         }` : ''}
         ${BODY === 'tunique' ? `{ // his skin polished gold, a little light of its own
           vec3 skinGold = vec3(${BODY_LOOK.skinGold.join(', ')}) * (0.92 + 0.1 * cloud);
