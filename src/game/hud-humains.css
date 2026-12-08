@@ -98,7 +98,7 @@
 
   :root body.humains.humains:not(.mobile, .alt) .console > .map-slot {
     position: absolute; left: 12.5px; top: -28.5px; width: 225px; height: 225px; margin: 0;
-    background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat; border: 0; border-radius: 50%; box-shadow: none;
+    border: 0; border-radius: 0; box-shadow: none;
   }
   :root body.humains.humains:not(.mobile, .alt) .console > .map-slot > .minimap { width: 168px; height: 168px; }
 
@@ -171,11 +171,7 @@
   content: ''; position: absolute; left: calc(50% - 56.5px); top: 18px; width: 113px; height: 128px; pointer-events: none;
   background: url('/hud/humains/portrait-cadre.png') 0 0 / 100% 100% no-repeat;
 }
-/* Its round map in the console's ring (minimap-anneau.png), the same size as there. */
-:root body.humains.humains.alt .console > .map-slot {
-  width: 225px !important; height: 225px !important; padding: 0; border: 0; border-radius: 50% !important; box-shadow: none; outline: 0;
-  background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat;
-}
+:root body.humains.humains.alt .console > .map-slot { width: 225px !important; height: 225px !important; border-radius: 0 !important; }
 :root body.humains.humains.alt .console > .map-slot > .minimap { width: 168px !important; height: 168px !important; }
 /* Phones: the sheet's frame drawn smaller (its 105 px corners at 32 px, not 52.5) so a 112 px sheet keeps room inside,
    and the text held clear of its corner brackets. */
@@ -184,4 +180,31 @@
 @media (orientation: portrait) and (max-width: 520px) {
   :root body.humains.humains.mobile .hud-panel:has(.details > .name) .portrait { left: 16px; top: 36px; }
   :root body.humains.humains.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 64px !important; }
+}
+
+/* ---------------------------------------------------------------- the minimap: a diamond frame on the map's own shape
+   minimap-fond.png behind (the dark plate in the four corners), the map, then minimap-cadre.png over its edge, whose
+   window is the map's diamond: 336 of 450 picture pixels, so the map takes 74.67 % of the frame's side. In an attack
+   alert (main.ts, hud.ping) minimap-alerte.png glows on the frame for the alert's 3 s. */
+:root body.humains.humains .console > .map-slot {
+  position: relative; overflow: visible; clip-path: none; border: 0; box-shadow: none;
+  background: url('/hud/humains/minimap-fond.png') 0 0 / 100% 100% no-repeat;
+}
+:root body.humains.humains .console > .map-slot > .minimap { clip-path: none; border-radius: 0; }
+:root body.humains.humains .console > .map-slot::after, :root body.humains.humains .console > .map-slot::before {
+  content: ''; position: absolute; inset: 0; z-index: 2; margin: 0; border: 0; border-radius: 0; translate: none; pointer-events: none;
+  background: url('/hud/humains/minimap-cadre.png') 0 0 / 100% 100% no-repeat;
+}
+:root body.humains.humains .console > .map-slot::before { z-index: 3; opacity: 0; background-image: url('/hud/humains/minimap-alerte.png'); }
+:root body.humains.humains .console > .map-slot.alerte::before { animation: alambic-alerte 0.5s ease-in-out 6 alternate; }
+@keyframes alambic-alerte { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { :root body.humains.humains .console > .map-slot.alerte::before { animation: none; opacity: 1; } }
+/* Phones: the frame on the whole square, the map inside its window. */
+:root body.humains.humains.mobile .console > .map-slot { border-radius: 0 !important; }
+:root body.humains.humains.mobile .console > .map-slot > .minimap { width: 74.67% !important; height: 74.67% !important; }
+/* Narrow windows: the slot is only as large as the map, so the frame reaches out around it (57 of 336 on each side). */
+@media (max-height: 560px), (max-width: 820px) {
+  :root body.humains.humains:not(.mobile, .alt) .console > .map-slot { background: none; }
+  :root body.humains.humains:not(.mobile, .alt) .console > .map-slot::after { inset: -16.96%; }
+  :root body.humains.humains:not(.mobile, .alt) .console > .map-slot::before { inset: -16.96%; }
 }

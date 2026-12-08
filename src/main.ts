@@ -420,9 +420,16 @@ window.addEventListener('keydown', (e) => {
     toggleBigMap(false);
   }
 }, true);
+let alertTimer = 0;
 hud.ping = (x, y) => {
   minimap.ping(x, y);
   bigMap.ping(x, y);
+  // The map's frame glows as long as the rings spread (the Humans' minimap-alerte.png, hud-humains.css); restarted.
+  hud.mapSlot.classList.remove('alerte');
+  void hud.mapSlot.offsetWidth;
+  hud.mapSlot.classList.add('alerte');
+  clearTimeout(alertTimer);
+  alertTimer = window.setTimeout(() => hud.mapSlot.classList.remove('alerte'), 3000);
 };
 hud.focus = (x, y) => rig.lookAt(x, y);
 minimap.intercept = (x, y) => hud.minimapClick(x, y);
