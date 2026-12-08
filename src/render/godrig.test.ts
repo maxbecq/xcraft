@@ -296,6 +296,9 @@ describe('the Golem of stones (RigSpec.stones)', () => {
       if (!s.bone.userData.sash) expect(s.bone.position.distanceTo(s.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
     }
     expect(r.stones![0].axis.dot(r.stones![1].axis)).toBeLessThan(0.99);
+    // the Golem's big stones rock within ±turn (and the float's small wobble), never turned round
+    const turn = RIGS.golem.stones!.turn!;
+    for (const s of r.stones!) expect(2 * Math.acos(Math.min(1, Math.abs(s.bone.quaternion.w)))).toBeLessThan(turn + 0.08);
     // the chest stone, beside the sash (the user 06/12: stones went through it), stays in place and turns only about
     // the way to it; the thigh stone, far from it, is free
     const [thigh, chest] = r.stones!;

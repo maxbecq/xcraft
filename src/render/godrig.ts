@@ -164,9 +164,11 @@ export interface RigSpec {
    * vertices marked by the model (`_stone`, its number from 1, tools/blender/dieux/golem_d3.py), bound whole to a
    * bone of its own under the bone it mostly sat on. Each step ("avalanche"): compact as the foot lands, the stones
    * part by `gap` (model units) as it walks and each turns slowly on itself, its own axis and pace (the user 06/12:
-   * "rotations indépendantes", "plus lentement, et en continu"); standing, they float a little.
+   * "rotations indépendantes", "plus lentement, et en continu"); standing, they float a little. `turn` (radians), if
+   * set, holds each stone's turn within ±turn, rocking to and fro instead of turning round (big stones, whose backs
+   * would show, the user 08/12).
    */
-  stones?: { gap: number };
+  stones?: { gap: number; turn?: number };
 }
 
 /**
@@ -233,9 +235,10 @@ export const RIGS: Record<string, RigSpec> = {
   immortel: { kind: 'walk', hip: 0.62, blend: 0.12, swing: 0.6, stride: 2.0, plant: true, reach: 0.7, sway: 1, armSwing: 0.9, arms: [0.22, 1.42], props: { brasa: 0, brasb: 1 }, bare: true },
   // The Golem of the eq-0512 board (golem-final/ceinture, Meshy 7.1, tools/meshy/golemstones.py, the user 08/12),
   // squat: legs pivot under the belt, 0.85; shoulders at 1.42 beyond |x| 0.38; its long arms hang to fists by the
-  // knees (limb, each arm whole to its fist); each stone, a solid, on a bone of its own, parting and rolling as it walks.
+  // knees (limb, each arm whole to its fist); each of its 24 stones, a solid, on a bone of its own, parting and rocking
+  // ±30° as it walks (the user 08/12: turned round, the big stones showed their backs).
   golem: { kind: 'walk', hip: 0.85, blend: 0.12, swing: 0.3, heavy: true, plant: true, reach: 0.5, arms: [0.38, 1.42, 1.62], armSwing: 0.35,
-    limb: [0.48, 1.42, 0, 0.55, 0.42, 0.15, 0.2], stones: { gap: 0.17 } },
+    limb: [0.48, 1.42, 0, 0.55, 0.42, 0.15, 0.2], stones: { gap: 0.17, turn: Math.PI / 6 } },
   pretresse: { kind: 'walk', hip: 0.42, blend: 0.12, swing: 0.14, plant: true, arms: [0.11, 0.7] },
   // Light and floating (the user, 05/12): it gathers way, sails a little past where it stops, held close to its place.
   esprit: { kind: 'float', hip: 0.35, arms: [0.12, 0.45], inertia: 9, lag: 0.35, bounce: 0.6 },
@@ -970,7 +973,7 @@ const WOBBLE_Q = new Quaternion();
  * moment. The walk's own blend (`walk`) eases one into the other.
  */
 function avalanche(r: Rig, dt: number, t: number): void {
-  const { gap } = r.spec.stones!;
+  const { gap, turn } = r.spec.stones!;
   let dph = r.phase - (r.stonePhase ?? r.phase);
   if (Math.abs(dph) > 1) dph = 0; // a jump (set by hand), not a step
   r.stonePhase = r.phase;
@@ -985,7 +988,7 @@ function avalanche(r: Rig, dt: number, t: number): void {
     const float = 0.35 + 0.65 * still;
     s.bone.position.copy(s.rest).addScaledVector(s.out, gap * (0.15 * still + r.walk));
     s.bone.position.addScaledVector(s.lift, gap * 0.18 * float * Math.sin(w));
-    STONE_Q.setFromAxisAngle(s.axis, s.angle);
+    STONE_Q.setFromAxisAngle(s.axis, turn === undefined ? s.angle : turn * Math.sin(s.angle));
     s.bone.quaternion.copy(WOBBLE_Q.setFromAxisAngle(s.wobble, 0.07 * float * Math.sin(w * 0.8 + 1))).multiply(STONE_Q);
   }
 }
