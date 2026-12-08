@@ -46,8 +46,22 @@ N = g.acc(J, BIN, at['NORMAL'])
 out = np.sign(P[:, 0] - cx) * N[:, 0]  # his flank faces out, his arm's inner side in, toward him
 # his arms' bones lead the front and back of his armpits too: there they follow the trunk's armholes (hole), not a cut
 # at ARMPIT, which left a notch of bare skin in his tunic before his armpit (the user, 08/12 c: « un petit creux en
-# triangle qu'il faudrait combler »)
+# triangle qu'il faudrait combler »), its hollow first smoothed (apollon-armpit-fill.py)
 cloth = np.array([(n in TRUNK and y[i] < NECK and (y[i] < ARMPIT or side[i] < hole[i])) or (n in ARM and y[i] < NECK and side[i] < min(FLANK, hole[i]) and out[i] > -0.2) or (n in THIGH and y[i] > HEM - HEM_PAD) for i, n in enumerate(lead)], np.float32)
+# round his armpits the 0/1 mask is averaged with its neighbours' (SOFT passes): the shader cuts it at 0.5, so its edge
+# then runs smooth across the triangles there instead of stepping along their sides
+SOFT = int(os.environ.get('SOFT', 3))
+I = g.acc(J, BIN, prim['indices']).astype(int).reshape(-1, 3)
+_, wid = np.unique(np.round(P, 5), axis=0, return_inverse=True); wid = wid.ravel()
+box = (y > 1.2) & (y < 1.46) & (side > 0.1) & (side < 0.26) & (P[:, 2] > -0.03)
+cw = np.zeros(wid.max() + 1); cw[wid] = cloth
+E = np.concatenate([wid[I][:, [0, 1]], wid[I][:, [1, 2]], wid[I][:, [2, 0]]]); E = np.concatenate([E, E[:, ::-1]])
+inb = np.zeros(len(cw), bool); inb[wid[box]] = True
+for _ in range(SOFT):
+    s_, c_ = np.zeros(len(cw)), np.zeros(len(cw))
+    np.add.at(s_, E[:, 0], cw[E[:, 1]]); np.add.at(c_, E[:, 0], 1)
+    cw = np.where(inb, (cw + s_) / (1 + c_), cw)
+cloth = cw[wid].astype(np.float32)
 print('trunk middle x', round(cx, 4))
 print('cloth', int(cloth.sum()), 'of', len(cloth))
 

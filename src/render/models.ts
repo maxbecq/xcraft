@@ -2186,7 +2186,9 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
       // band: « le motif des clés et le masque de la tunique ne sont pas encore bien positionnés »); its edges elsewhere
       // (his armholes, the user: « l'ourlet de la tunique qui entoure les aisselles … propre ») a line, not a blur
       float hemY = ${HEM.front.toFixed(3)} + ${(HEM.side - HEM.front).toFixed(3)} * pow(sin(atan(vMarble.x - ${SHOULDER.cx.toFixed(4)}, vMarble.z)), 2.0);
-      float tunic = marble * (vMarble.y < ${(KEY.bands[0][0] + 0.15).toFixed(2)} ? step(0.5, vCloth) * step(hemY, vMarble.y) : smoothstep(0.42, 0.58, vCloth)), bare = marble - tunic;
+      // a pixel wide (its mask averaged round his armpits there, tools/meshy/apollon-cloth-mask.py SOFT, it varies slowly)
+      float clothAa = min(0.08, fwidth(vCloth) * 0.75 + 1e-4);
+      float tunic = marble * (vMarble.y < ${(KEY.bands[0][0] + 0.15).toFixed(2)} ? step(0.5, vCloth) * step(hemY, vMarble.y) : smoothstep(0.5 - clothAa, 0.5 + clothAa, vCloth)), bare = marble - tunic;
       ${MARBLE_LOOK.polish ? `// polished in places, duller in others: his cloth stays matte
       roughnessFactor = mix(1.0, 0.28 + 0.4 * vatNoise(vMarble * 6.0 + 2.0), marble);` : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${MARBLE_LOOK.grain ? `{ // the stone's crystals: its surface broken finely
