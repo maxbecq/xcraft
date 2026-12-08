@@ -142,6 +142,8 @@ export interface View {
   /** A Golem just made by a Fusion: rising out of the mass the Élémentaires melted into (units.ts formStep). */
   forming?: { t: number; below: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; mass: Mesh; rest: Float32Array; size: number };
   /** An Élémentaire changing its form: the new one gaining on the old from the top down (units.ts shift). */
+  /** An Élémentaire catching fire, turning to the fire form in its flames (units.ts engulfStep). */
+  engulf?: { old: Object3D; t: number; lo: number; h: number; r: number };
   shift?: { old: Object3D; t: number; mode: 'up' | 'down' | 'belly' | 'vapour'; fresh: Plane[]; gone: Plane[]; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Mesh[]; oldWhole: Mesh[]; from: string; ao: [Object3D, boolean][] };
   /** The Récepteur just armed: its weapon set down from above in slabs, along cyan lines (units.ts assemblyStep). */
   assembly?: { t: number; hide: Plane[]; mid: Vector3; h: number; split: number; saved: [Mesh, Material | Material[]][]; slabs: { o: Object3D; keep: Plane[]; band: [number, number]; from: number; guide: Group; mats: MeshStandardMaterial[]; glow: [Material, number][] }[] };

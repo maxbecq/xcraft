@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, UPROOTS, RUINS, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, UPROOTS, RUINS, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -1401,6 +1401,40 @@ export class EntityRenderer {
    * the top down; into air (or back to its base), from the top down. Both bodies are cut on the lines by clipping
    * planes on their own copies of the materials; their matter breaks off the lines (render/effects.ts SHIFT_LINES).
    */
+  /**
+   * An Élémentaire turning to fire (the user 08/12: « comme si vraiment l'élémentaire prenait feu et qu'il était mangé par
+   * des flammes qui lui masquent tout le corps et hop ça devient l'élémentaire de feu »): flames catch at its feet and
+   * spread over it until they hide all of it (ENGULF, render/effects.ts); hidden in them, the old body gives way to the
+   * fire form; the flames then die down off it. Nothing cut: both bodies stay whole, one hidden while the other shows.
+   */
+  private engulfStart(v: View, old: Object3D): NonNullable<View['engulf']> {
+    v.root.add(old);
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    const size = box.getSize(new Vector3());
+    v.model.visible = false;
+    return { old, t: 0, lo: box.min.y - v.root.position.y, h: size.y, r: Math.max(size.x, size.z) * 0.5 };
+  }
+
+  private engulfStep(v: View, e: Entity, dt: number): void {
+    const g = v.engulf!;
+    g.t += dt;
+    const S = MathUtils.smootherstep;
+    // caught at the feet, all over it in a moment; held while the bodies swap; dying down off the fire form
+    const cover = S(g.t, 0, ENGULF_CATCH);
+    const k = Math.min(S(g.t, 0, ENGULF_CATCH * 0.6), 1 - S(g.t, ENGULF_SWAP + 0.15, ENGULF_S));
+    if (g.t >= ENGULF_SWAP && g.old.parent) {
+      g.old.removeFromParent();
+      free(g.old);
+      v.model.visible = true;
+    }
+    const p = v.root.position;
+    ENGULF.set(e.id, { at: new Vector3(p.x, p.y + g.lo, p.z), h: g.h * (0.25 + 0.75 * cover), r: g.r, k });
+    if (g.t < ENGULF_S) return;
+    ENGULF.delete(e.id);
+    v.engulf = undefined;
+  }
+
   private shiftStart(v: View, old: Object3D, from: string): View['shift'] {
     const to = v.type;
     const mode: NonNullable<View['shift']>['mode'] = to === 'elementaire' ? 'up' : to === 'elemterre' ? 'belly' : to === 'elemeau' ? 'vapour' : 'down';
@@ -2621,7 +2655,9 @@ export class EntityRenderer {
       }
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
-      if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
+      // into fire, it catches fire and is eaten by its flames (engulf); the other forms, by lines (shift)
+      if (shiftFrom && v.type === 'elementaire') v.engulf = this.engulfStart(v, shiftFrom);
+      else if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
       if (arming && fresh) v.assembly = this.assemblyStart(v);
       if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
       if (laserFrom) v.laser = this.laserStart(v, laserFrom);
@@ -2819,6 +2855,7 @@ export class EntityRenderer {
         else STONE_LINES.delete(e.id);
       }
       if (v.shift) this.shiftStep(v, e, dt);
+      if (v.engulf) this.engulfStep(v, e, dt);
       if (v.hatch) this.hatchStep(v, dt);
       if (v.uproot) this.uprootStep(v, dt);
       if (v.forming) this.formStep(v, e, dt);
@@ -5541,6 +5578,10 @@ const LASER_FADE = 0.2;
 /** A Drake géant hatching: its shell's top thrown off (s), the Drake climbing out, the shell's bottom gone. */
 /** The Drake's egg bursting: in how many bands of height and shards round each it breaks. */
 const HATCH_BANDS = 3;
+/** An Élémentaire catching fire: the flames all over it (s), the old body giving way in them (s), all over (s). */
+const ENGULF_CATCH = 0.7;
+const ENGULF_SWAP = 0.95;
+const ENGULF_S = 2.2;
 const HATCH_SECTORS = 6;
 const HATCH_RISE = 1.3;
 const HATCH_S = 3;

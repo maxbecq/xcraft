@@ -98,6 +98,9 @@ export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
  * just fell (1 on its first frame), and their fire's colours. */
 export const RUINS: { at: Vector3; size: number; heat: number; fall: number; isdaris: boolean; seed: number }[] = [];
+/** Élémentaires catching fire (render/units.ts engulfStep), by id: their feet, the height and width the flames cover,
+ * and how strong they burn (0-1). */
+export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
 export const UPROOTS: { at: Vector3; r: number }[] = [];
 /** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
 const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
@@ -2219,6 +2222,21 @@ export class Effects {
     let ice = 0;
     // A building caved in (fire B, the user 08/12): dust and charred beams thrown as it falls, then the flames of the
     // fires (burn) standing tall on the heap, cinders falling back and flakes of ash drifting, dying down with its heat.
+    // An Élémentaire turning to fire, eaten by flames that hide all of it (the fires' own: FIRE.human).
+    for (const g of ENGULF.values()) {
+      const c = FIRE.human;
+      const n = dt * 240 * g.k;
+      for (let i = Math.floor(n + Math.random()); i > 0; i--) {
+        const a = Math.random() * 6.28;
+        const d = g.r * Math.sqrt(Math.random());
+        const at = g.at.clone().add(new Vector3(Math.cos(a) * d, g.h * Math.random() * 0.9, Math.sin(a) * d));
+        const big = (0.55 + 0.4 * Math.random()) * Math.max(0.7, g.r * 2);
+        this.spawn(this.tex.flame, Math.random() < 0.5 ? c.body[0] : c.body[1], at, new Vector3(0, 1.2 + Math.random() * 0.6, 0).add(rnd(0.2)), 0.45, big, big * 0.2, 0.95, -0.6, false);
+        if (Math.random() < 0.5) this.spawn(this.tex.flame, c.core, at.clone().add(rnd(0.05)), new Vector3(0, 1, 0), 0.3, big * 0.55, big * 0.1, 1, -0.4, true);
+        if (Math.random() < 0.25) this.spawn(this.tex.flame, c.tips, at.clone().setY(at.y + big * 0.4), new Vector3(0, 1.6, 0).add(rnd(0.25)), 0.4, big * 0.4, big * 0.05, 0.85, -0.5, false);
+      }
+      if (Math.random() < dt * 8 * g.k) this.spawn(this.tex.smoke, c.smoke[0], g.at.clone().setY(g.at.y + g.h).add(rnd(g.r * 0.5)), new Vector3(0.2, 1, 0.1), 1.6, 0.3, 1.2, 0.45 * g.k, -0.05, false);
+    }
     for (const r of RUINS.splice(0)) {
       const c = r.isdaris ? FIRE.isdaris : FIRE.human;
       if (r.fall) {
