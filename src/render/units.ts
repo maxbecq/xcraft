@@ -1942,10 +1942,11 @@ export class EntityRenderer {
   }
 
   /**
-   * An Yggdrasill uprooted (the user 08/12: something discreet; then « un saut brusque du modèle enraciné au début de
-   * l'animation, et il faut faire disparaître progressivement le socle »): the walking tree takes the planted one's place
-   * crown for crown, its roots still in the ground, and pulls itself up out of it, swaying a little; the planted one's
-   * socle stays where it stood, fading out. The socle: a copy of the planted tree cut above its foot (a clipping plane).
+   * An Yggdrasill uprooted (the user 08/12: « la terre se soulève, recouvre le socle et les racines, puis s'évacue pour
+   * laisser voir les nouvelles racines à l'air »): a mound of earth heaves up round its foot, clods thrown off it, and
+   * covers the planted tree's socle and roots; under it, the walking tree takes the planted one's place, the planted
+   * crown fading out over the walking one (a copy cut above the mound); then the mound crumbles away into the ground,
+   * clods and dust thrown out, and the walking tree stands on its roots in the open, swaying a little.
    */
   private uprootStart(v: View, old: Object3D): NonNullable<View['uproot']> {
     // on the picture's layer only: drawn whole as a building hiding units (render/xray.ts), it would turn the new tree to a silhouette
@@ -1954,16 +1955,37 @@ export class EntityRenderer {
     v.root.updateMatrixWorld(true);
     const was = new Box3().setFromObject(old);
     const now = new Box3().setFromObject(v.model);
-    // (its height above the root, the plane set from it every frame: the root is not yet on the ground)
-    const top = was.min.y - v.root.position.y + (was.max.y - was.min.y) * UPROOT_SOCLE;
-    const cut = new Plane(new Vector3(0, -1, 0), v.root.position.y + top);
-    // the planted tree itself, above its socle, fading out over the walking one (its crown is bigger: no jump)
+    const foot = v.root.position.y;
+    // high enough to bury the planted socle and the walking tree's roots, wide enough round both
+    const high = Math.max(was.min.y - foot + (was.max.y - was.min.y) * UPROOT_SOCLE, (now.max.y - now.min.y) * UPROOT_ROOTS) + 0.05;
+    const reach = (b: Box3, h: number) => {
+      let r = 0;
+      v.root.updateMatrixWorld(true);
+      for (const body of [old, v.model])
+        body.traverse((o) => {
+          const mesh = o as Mesh;
+          if (!mesh.isMesh || !mesh.visible) return;
+          const bb = new Box3().setFromObject(mesh);
+          if (bb.min.y - foot > h) return;
+          r = Math.max(r, Math.hypot(bb.max.x - v.root.position.x, bb.max.z - v.root.position.z), Math.hypot(bb.min.x - v.root.position.x, bb.min.z - v.root.position.z));
+        });
+      return r || Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+    };
+    const r = Math.min(reach(was, high), 2.5) * 1.1;
+    const mound = new Mesh(UPROOT_MOUND, UPROOT_EARTH);
+    mound.scale.set(r, Math.max(high, Math.min(r * 0.24, high * 1.6)), r); // a heap, not a flat plate, up to the trunk only
+    mound.rotation.y = Math.random() * 6.28;
+    mound.position.y = -mound.scale.y * 1.1;
+    mound.castShadow = mound.receiveShadow = true;
+    mound.userData.noPick = true;
+    v.root.add(mound);
+    // the planted tree's crown, above the mound, fading out over the walking one (its crown is bigger: no jump)
     const crown = old.clone();
     old.add(crown);
     crown.position.set(0, 0, 0);
     crown.rotation.set(0, 0, 0);
     crown.scale.set(1, 1, 1);
-    const above = new Plane(new Vector3(0, 1, 0), -(v.root.position.y + top));
+    const above = new Plane(new Vector3(0, 1, 0), -(foot + high));
     const fading: Material[] = [];
     crown.traverse((o) => {
       const mesh = o as Mesh;
@@ -1973,7 +1995,7 @@ export class EntityRenderer {
         const c = Object.assign(owned(m.clone()), { clippingPlanes: [above], transparent: true, depthWrite: false });
         const prev = m.onBeforeCompile;
         const key = m.customProgramCacheKey();
-        c.onBeforeCompile = (sh, r) => prev.call(c, sh, r);
+        c.onBeforeCompile = (sh, rd) => prev.call(c, sh, rd);
         c.customProgramCacheKey = () => key;
         fading.push(c);
         return c;
@@ -1982,44 +2004,36 @@ export class EntityRenderer {
       mesh.userData.noAo = true;
       mesh.castShadow = false;
     });
-    const fades: Material[] = [];
-    old.traverse((o) => {
-      if (o === crown || o.parent === crown || fading.includes((o as Mesh).material as Material)) return;
-      const mesh = o as Mesh;
-      if (!mesh.isMesh) return;
-      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.visible = false);
-      const cutOne = (m: Material) => {
-        const c = Object.assign(owned(m.clone()), { clippingPlanes: [cut], transparent: true, depthWrite: false });
-        const prev = m.onBeforeCompile;
-        const key = m.customProgramCacheKey();
-        c.onBeforeCompile = (sh, r) => prev.call(c, sh, r);
-        c.customProgramCacheKey = () => key;
-        fades.push(c);
-        return c;
-      };
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cutOne) : cutOne(mesh.material);
-      mesh.userData.noAo = true;
-      mesh.castShadow = false;
-    });
-    // crown for crown: the walking tree stands higher on its roots, so it starts that much lower, its roots underground
-    const y = v.model.position.y;
-    return { t: 0, y, from: Math.min(0, was.max.y - now.max.y), socle: old, fades, cut, top, fading, above };
+    v.model.visible = false; // until the mound covers the foot
+    // the planted tree itself, whole under the crown's copy, gone once it is buried
+    const buried: Object3D[] = [];
+    old.traverse((o) => void ((o as Mesh).isMesh && !fading.includes((o as Mesh).material as Material) && buried.push(o)));
+    return { t: 0, y: v.model.position.y, socle: old, buried, fading, above, high, mound, cleared: false };
   }
 
   private uprootStep(v: View, dt: number): void {
     const u = v.uproot!;
     u.t += dt;
     const S = MathUtils.smootherstep;
-    const k = S(u.t, 0.15, UPROOT_S);
-    v.model.position.y = u.y + u.from * (1 - k);
-    v.model.rotation.z = 0.04 * Math.sin(u.t * 8) * Math.sin(Math.PI * Math.min(1, u.t / UPROOT_S));
-    u.cut.constant = v.root.position.y + u.top;
-    u.above.constant = -(v.root.position.y + u.top);
-    for (const m of u.fading) m.opacity = 1 - S(u.t, 0.05, 0.75);
-    for (const m of u.fades) m.opacity = 1 - S(u.t, 0.2, UPROOT_S + 0.3);
-    if (u.t < UPROOT_S + 0.3) return;
-    v.model.position.y = u.y;
+    const foot = v.root.position.y;
+    // heaving up, holding, then crumbling back into the ground
+    const up = S(u.t, 0.05, UPROOT_COVER) * (1 - S(u.t, UPROOT_CLEAR, UPROOT_S));
+    u.mound.position.y = -u.mound.scale.y * 1.1 * (1 - up) + Math.sin(u.t * 23) * 0.015 * up * (u.t < UPROOT_CLEAR ? 1 : 0);
+    u.above.constant = -(foot + u.high * up);
+    // covered: the planted tree is gone under the earth, the walking one there instead, only its crown above
+    const covered = u.t >= UPROOT_COVER;
+    v.model.visible = covered;
+    for (const o of u.buried) o.visible = !covered;
+    for (const m of u.fading) m.opacity = 1 - S(u.t, UPROOT_COVER, UPROOT_COVER + 0.5);
+    if (!u.cleared && u.t >= UPROOT_CLEAR) {
+      u.cleared = true;
+      UPROOTS.push({ at: v.root.position.clone(), r: u.mound.scale.x * 0.9 });
+    }
+    // standing on its roots in the open, swaying a little
+    v.model.rotation.z = 0.04 * Math.sin(u.t * 8) * S(u.t, UPROOT_CLEAR, UPROOT_S) * (1 - S(u.t, UPROOT_S, UPROOT_S + 0.6));
+    if (u.t < UPROOT_S + 0.6) return;
     v.model.rotation.z = 0;
+    u.mound.removeFromParent();
     u.socle.removeFromParent();
     free(u.socle);
     v.uproot = undefined;
@@ -2819,7 +2833,7 @@ export class EntityRenderer {
       if (shell) v.hatch = this.hatchStart(v, shell);
       if (uprootFrom) {
         v.uproot = this.uprootStart(v, uprootFrom);
-        UPROOTS.push({ at: v.root.position.clone(), r: e.radius / FP });
+        UPROOTS.push({ at: v.root.position.clone(), r: (e.radius / FP) * 0.8 });
       }
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
       if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v, e);
@@ -5759,8 +5773,33 @@ type Ruin = {
   embers: MeshBasicMaterial;
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
-const UPROOT_S = 1.2;
+/** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
+const UPROOT_COVER = 0.75;
+const UPROOT_CLEAR = 1.5;
+const UPROOT_S = 2.4;
+/** How high the mound buries the planted tree (its socle) and the walking one (its roots), as parts of their heights. */
 const UPROOT_SOCLE = 0.12;
+const UPROOT_ROOTS = 0.16;
+/** The mound of earth: a lumpy dome, its rim under the ground. */
+const UPROOT_MOUND = (() => {
+  const g = new SphereGeometry(1, 30, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  const p = g.attributes.position;
+  const colour: number[] = [];
+  const c = new Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.16 * Math.sin(x * 7.1 + z * 3.3) * Math.cos(z * 6.2 - y * 4.1) + 0.1 * Math.sin(x * 17 + y * 13) * Math.cos(z * 11);
+    p.setXYZ(i, x * k, y * (0.8 + 0.35 * k) - 0.05, z * k);
+    // turned earth: dark and damp, lighter crumbs, a stone here and there
+    const n = 0.5 + 0.5 * Math.sin(x * 23 + z * 19) * Math.sin(y * 29 + x * 7);
+    c.setHex(n > 0.92 ? 0x8a7e70 : 0x4a3424).lerp(new Color(0x6e5236), n < 0.92 ? n * 0.6 : 0);
+    colour.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new BufferAttribute(new Float32Array(colour), 3));
+  g.computeVertexNormals();
+  return g;
+})();
+const UPROOT_EARTH = new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
 const CROWN_WAIT = 0.6;
 const CROWN_LOWER = 2.4;
 const CROWN_DROP = 1.6;
