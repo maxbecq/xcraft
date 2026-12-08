@@ -4599,18 +4599,22 @@ export class EntityRenderer {
     else THOR_Q.copy(THOR_DOWN).slerp(THOR_REST, arc - 2);
     // Carried, it turns with his shoulders as he walks (render/godrig.ts sway).
     if (rest > 0) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
-    // Through the swing the right fist goes to the middle, before his body (the user, 03/12: both hands on the shaft,
-    // one above the other): overhead raised, low in front struck.
-    if (r.grasp && r.spec.grasp && r.spec.grip && up + down > 0) {
-      const [g, q] = [r.spec.grip, r.spec.grasp];
-      const fist = THOR_T.copy(THOR_FIST_UP).multiplyScalar(up).addScaledVector(THOR_FIST_DOWN, down).divideScalar(up + down);
-      const elbow = fist.sub(THOR_H.set(g[0] - q[0], g[1] - q[1], g[2] - q[2]).applyQuaternion(THOR_Q));
-      thorAim(right1, r.grasp, elbow, up + down);
-    }
-    // Fist and forearm turn with the shaft (the user, 03/12: the shaft across the closed fingers, as a real hold).
+    // Fist and forearm turn with the shaft at rest and walking (the user, 03/12: the shaft across the closed fingers,
+    // as a real hold).
     const turned = r.grasp ?? r.grip;
     turned.parent!.getWorldQuaternion(THOR_ARM);
     turned.quaternion.copy(THOR_ARM.invert()).multiply(THOR_Q);
+    // Through the swing the right fist goes to the middle, before his body (the user, 03/12: both hands on the shaft,
+    // one above the other): overhead raised, low in front struck. Shoulder and elbow reach it as one arm, and the wrist
+    // (grip) takes the shaft's turn: turned whole with the shaft, the forearm swung loose at the elbow (the user, 08/12).
+    if (r.grasp && r.spec.grasp && r.spec.grip && up + down > 0) {
+      const [g, q] = [r.spec.grip, r.spec.grasp];
+      const fist = THOR_T.copy(THOR_FIST_UP).multiplyScalar(up).addScaledVector(THOR_FIST_DOWN, down).divideScalar(up + down);
+      thorReach(right1, r.grasp, THOR_H.set(g[0] - q[0], g[1] - q[1], g[2] - q[2]), fist, up + down, THOR_POLE_R);
+      r.root.updateMatrixWorld(true);
+      r.grip.parent!.getWorldQuaternion(THOR_ARM);
+      r.grip.quaternion.copy(THOR_ARM.invert()).multiply(THOR_Q);
+    } else if (r.grasp) r.grip.quaternion.identity();
     // Held near its middle when carried; for the blow, the fist nearer its end so the head reaches the ground.
     r.haft.position.copy(THOR_SHAFT).multiplyScalar(THOR_CARRY * rest + THOR_SWING * (up + down));
     r.root.updateMatrixWorld(true);
@@ -6101,9 +6105,11 @@ const THOR_STRIKE_MS = 120;
 const TICK_MS = 1000 / TICK_RATE;
 /** How long the hammer stays down after a blow, at a pace (see hammer). */
 const hold0 = (pace: unknown) => ((pace as number | undefined) ?? 1400) * 0.14;
-/** How far the shaft is slid towards its head in the fist (model units): carried near its middle, swung near its end. */
-const THOR_CARRY = 0.8;
-const THOR_SWING = 1.5;
+/** How far the shaft is slid towards its head in the fist (model units): held by its middle, carried and swung (the
+ * user, 07/12: « Il doit le tenir par le milieu, ce qui l'aidera à avoir moins de recul pour frapper »; it was carried
+ * near its foot, 1.7, and swung near its end, 1.5). */
+const THOR_CARRY = 0.71;
+const THOR_SWING = 0.71;
 /** The left fist's place on the shaft, below the right one: at least, at most. */
 const THOR_BELOW = [0.28, 0.55];
 const THOR_T = new Vector3();
@@ -6118,11 +6124,13 @@ const TK_P = new Quaternion();
 const TK_W = new Quaternion();
 /** The left arm reaching across: elbow out, down and back from the shoulder-to-target line. */
 const TK_POLE = new Vector3(1, -0.5, -0.6).normalize();
+/** The right (hammer) arm's elbow: out to his right, down and back. */
+const THOR_POLE_R = new Vector3(-1, -0.5, -0.6).normalize();
 /**
  * Two-bone reach: `arm` and its child `fore` (rest frames as the model's, render/godrig.ts RigSpec.fore) turned so
  * the hand (`hand`: from the elbow, at rest) reaches `target` (rig space: the model's frame), blended in by `k`.
  */
-function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3, k: number): void {
+function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3, k: number, pole = TK_POLE): void {
   const a = fore.position.length();
   const b = hand.length();
   if (!b) return;
@@ -6130,7 +6138,7 @@ function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3
   const toT = TK_U.copy(target).sub(TK_S);
   const d = Math.min(a + b - 1e-3, Math.max(Math.abs(a - b) + 1e-3, toT.length()));
   toT.normalize();
-  TK_V.copy(TK_POLE).addScaledVector(toT, -TK_POLE.dot(toT)).normalize();
+  TK_V.copy(pole).addScaledVector(toT, -pole.dot(toT)).normalize();
   const cos = (a * a + d * d - b * b) / (2 * a * d);
   const sin = Math.sqrt(Math.max(0, 1 - cos * cos));
   const elbow = TK_E.copy(TK_S).addScaledVector(toT, a * cos).addScaledVector(TK_V, a * sin);
@@ -6149,17 +6157,19 @@ function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3
   const nowF = THOR_DIR.copy(hand).normalize().applyQuaternion(TK_Q);
   TK_W.setFromUnitVectors(nowF, TK_U.copy(target).sub(TK_E).normalize()).multiply(TK_Q);
   arm.getWorldQuaternion(TK_P);
+  const wasF = fore.quaternion.clone();
   fore.quaternion.copy(TK_P.invert().multiply(TK_W));
-  fore.quaternion.copy(new Quaternion().slerp(fore.quaternion, k));
+  fore.quaternion.copy(wasF.slerp(fore.quaternion, k));
 }
 /** The shaft's way at rest (level, head ahead), raised (head up over his right shoulder, across him) and struck (ahead, low, to his right). */
 const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
-const THOR_REST = thorTurn(0.2, 0.25, 1);
+const THOR_REST = thorTurn(0.2, 0.35, 1);
 const THOR_TOP = thorTurn(0, 1, 0.15);
 const THOR_UP = thorTurn(0, -0.3, -1);
-const THOR_DOWN = thorTurn(0, -0.3, 1);
+// struck steeper since 07/12, held by the middle: the head, nearer the fist, still down on the ground
+const THOR_DOWN = thorTurn(0, -0.41, 1);
 /** Where the head's face lands, struck, model units ahead of him (measured on the posed rig). */
-const THOR_AHEAD = 4.07;
+const THOR_AHEAD = 3.24;
 /** At most this much nearer his foe than he stands (world units), when it is further than his blow reaches. */
 const THOR_CLOSER = 2;
 const THOR_HEAD = new Vector3();
@@ -6348,19 +6358,6 @@ const THOR_FIST_DOWN = new Vector3(-0.1, 1.35, 1.25);
 function thorArc(from: Quaternion, via: Quaternion, to: Quaternion, t: number): void {
   if (t < 0.5) THOR_Q.copy(from).slerp(via, t * 2);
   else THOR_Q.copy(via).slerp(to, t * 2 - 1);
-}
-/** `arm` turned about its shoulder so its child `elbow` bone reaches towards `target` (rig space), blended in by `k`. */
-function thorAim(arm: Object3D, elbow: Object3D, target: Vector3, k: number): void {
-  arm.updateMatrixWorld(true);
-  const s = arm.getWorldPosition(TK_S);
-  const now = elbow.getWorldPosition(TK_E).sub(s).normalize();
-  arm.getWorldQuaternion(TK_Q);
-  TK_W.setFromUnitVectors(now, TK_U.copy(target).sub(s).normalize()).multiply(TK_Q);
-  arm.parent!.getWorldQuaternion(TK_P);
-  const was = arm.quaternion.clone();
-  arm.quaternion.copy(TK_P.invert().multiply(TK_W));
-  arm.quaternion.copy(was.slerp(arm.quaternion, k));
-  arm.updateMatrixWorld(true);
 }
 const THOR_Q = new Quaternion();
 const THOR_ARM = new Quaternion();

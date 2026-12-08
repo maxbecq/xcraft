@@ -365,7 +365,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // a clump of papyrus cards as parts of their own that fontaineFx brings to life (xcraft-revues/dieux/batiments/
   // fontaine-nil, tools/blender/dieux/fontaine_nil); 2 wide on its 2 tiles; the Blender fountain stays as fontaine.glb
   'fontaine',
-  // Thor B3 (03/12): OpenAI's board refined from the B3 Thor, Meshy t2.5, 4.1 high as the Blender one (recherches-visuelles/dieux/concepts/thor-b3)
+  // Thor at the David canon, option B (05/12): Meshy 7.1 from the board's face, 3/4, profile and back views, a meshy-7 4K
+  // texture, 4.1 high as before (tools/meshy/thordavid.py; xcraft-revues/dieux/canon-david/thor)
   'thor',
   // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
   // t2.5, his forked sceptre a part of its own (tools/meshy/sethprep.py), as tall as the Blender one; his texture
@@ -513,6 +514,53 @@ function flatBand(m: MeshStandardMaterial): void {
         #include <opaque_fragment>`);
   };
 }
+/** Thor's cape (the user, 06/12: "un vrai rendu de tissu qui flotte … une petite couche holographique cyan
+ * discrète"), on the cloth marked `_cape` (tools/meshy/thor-capemask.py) in the team colour: a darker lining on the
+ * side turned to the body, a soft sheen along its grazing edges (folds and sheen halved, 06/12: "plis verticaux
+ * marqués, longs reflets blancs"), and over it a faint cyan iridescence with thin
+ * lines climbing it on the veinTime clock. The blue stays the cloth's colour. */
+function capeCloth(m: MeshStandardMaterial): void {
+  if (m.userData.capeCloth) return; // once per material, whichever of its meshes calls first
+  m.userData.capeCloth = true;
+  const key = m.customProgramCacheKey();
+  m.customProgramCacheKey = () => `${key}capecloth`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.uniforms.veinTime = veinTime;
+    const decl = 'varying float vCape;\nvarying float vLining;\nvarying vec3 vCapeW;\nvarying float vFoldA;\nvarying vec3 vFoldT;\n';
+    shader.vertexShader = `attribute float _cape;\n${decl}${shader.vertexShader}`
+      .replace('#include <project_vertex>', `#include <project_vertex>
+        vCape = _cape;
+        vLining = smoothstep(0.0, 0.5, objectNormal.z); // the model faces +Z, the cape hangs behind it
+        vCapeW = (modelMatrix * vec4(transformed, 1.0)).xyz - modelMatrix[3].xyz;
+        vFoldA = atan(position.x, -position.z); // angle round the body, 0 at the middle of the back
+        vFoldT = normalize(normalMatrix * normalize(cross(vec3(0.0, 1.0, 0.0), objectNormal) + 1e-4));`);
+    shader.fragmentShader = `uniform float veinTime;\n${decl}${shader.fragmentShader}`
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        float cloth = smoothstep(0.5, 0.9, vCape) * teamMask;
+        // folds falling down the cloth, swaying slowly: a wave across it bends the normal and shades the hollows
+        float foldP = vFoldA * 12.0 + 0.9 * sin(veinTime * 1.1 + vFoldA * 2.5 + vCapeW.y * 0.8);
+        roughnessFactor = mix(roughnessFactor, 0.75, cloth);`)
+      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+        metalnessFactor = mix(metalnessFactor, 0.0, cloth);
+        diffuseColor.rgb *= (1.0 - 0.5 * vLining * cloth) * (1.0 - 0.28 * cloth * pow(0.5 - 0.5 * cos(foldP), 1.5));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal = normalize(normal + vFoldT * sin(foldP) * 0.5 * cloth);`)
+      .replace('#include <opaque_fragment>', `{
+          vec3 cView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float cFres = 1.0 - clamp(abs(dot(normal, cView)), 0.0, 1.0);
+          // a soft sheen on the outer face, in a paler team colour, brightest along the folds' ridges
+          outgoingLight += mix(teamColor, vec3(1.0), 0.3) * (pow(cFres, 3.0) * 0.16 + 0.03 * (0.5 + 0.5 * cos(foldP))) * (1.0 - 0.8 * vLining) * cloth;
+          // the holographic layer: cyan to pale violet with the angle, thin lines and a wider band rising the cloth
+          vec3 holo = mix(vec3(0.1, 0.95, 1.0), vec3(0.55, 0.55, 1.0), 0.5 + 0.5 * sin(cFres * 7.0 + foldP * 0.5 + vCapeW.y * 2.0 - veinTime * 0.8));
+          float lines = pow(0.5 + 0.5 * sin((vCapeW.y * 1.2 - veinTime * 0.25) * 6.2832), 80.0);
+          float sweep = 1.0 - smoothstep(0.0, 0.07, abs(fract(vCapeW.y * 0.3 - veinTime * 0.2) - 0.5));
+          outgoingLight += holo * (pow(cFres, 2.0) * 0.16 + lines * 0.07 + sweep * 0.05) * (1.0 - 0.7 * vLining) * cloth;
+        }
+        #include <opaque_fragment>`);
+  };
+}
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
@@ -529,6 +577,10 @@ const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'seth', 'apollon', '
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
 // 2026-12-03; with no rim, no line and no veil left, the room's reflections and the bloom alone showing nothing).
+/** Models whose own metallicRoughness map marks a true metal (Thor's steel helmet, tools/meshy/thorhelmet.py
+ * --metal): there the shiny units' generic steel (a fixed grey, roughness 0.3, metalness 0.6) gives way to the map's
+ * metal and the texture's own colour, so its finish reads in game. */
+const OWN_METAL = new Set(['thor']);
 const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain', 'gaia']);
 /** Models that keep their own paint, with no team colour. None now: the Assimilateur's Blender model (08/12) takes the
  * team colour on its blue windows. */
@@ -551,7 +603,7 @@ const meshySkins = new Map<string, MeshStandardMaterial[]>();
  * too, white or in the team colour; their side reads from their team paint and their ring on the ground). */
 const noRim = (type: string): boolean => NO_RIM.has(type) || DEFS[type]?.kind === 'unit';
 
-function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number): MeshStandardMaterial {
+function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid = false, unit = false, ivory = false, matte = false, human = false, unitRim?: number, ownMetal = false): MeshStandardMaterial {
   const m = source.clone();
   const team = new Color(color);
   m.userData.teamColor = team;
@@ -573,6 +625,9 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         ${shiny ? `// Human soldiers: livelier colours, and polished steel that catches the light.
         float lum0 = dot(paint, vec3(0.3, 0.59, 0.11));
         float steel = (1.0 - smoothstep(0.04, 0.1, max(paint.r, max(paint.g, paint.b)) - min(paint.r, min(paint.g, paint.b)))) * smoothstep(0.12, 0.3, lum0) * (1.0 - smoothstep(0.45, 0.6, lum0));
+        ${ownMetal ? `#ifdef USE_METALNESSMAP
+        steel *= 1.0 - texture2D(metalnessMap, vMetalnessMapUv).b; // its own metal (OWN_METAL) keeps its paint and PBR
+        #endif` : ''}
         // Steel brighter; dark warm tones (leather, straps) pushed back, so steel and team colour stand out.
         // Pale cloth (the Soigneur's ivory robe) is left alone: saturated, it turned yellow.
         float leather = smoothstep(0.04, 0.12, paint.r - paint.b) * (1.0 - smoothstep(0.35, 0.5, lum0)) * (1.0 - teamMask);
@@ -610,7 +665,7 @@ function teamSkin(source: MeshStandardMaterial, color: number, rim = 0.45, vivid
         metalnessFactor = mix(metalnessFactor, 0.6, steel);`);
     };
   }
-  m.customProgramCacheKey = () => `team-${color}-${vivid}-${unit}-${ivory}-${matte}`;
+  m.customProgramCacheKey = () => `team-${color}-${vivid}-${unit}-${ivory}-${matte}-${ownMetal}`;
   // Units glow in their team colour along the silhouette, so sides read at a glance in a melee. Human soldiers
   // are at 0.3: at 1.0 a bright blue outline ran round every figure and vehicle, which read as dirty from afar.
   // The Dieux keep 1.0: on their white marble (the Minotaure) it is most of their team colour.
@@ -2514,6 +2569,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
+            if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(capeCloth);
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
               // in the mesh's own (quantised) units: from its lowest point, SOCLE_TOP model units up
               o.geometry.computeBoundingBox();
@@ -2637,7 +2693,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               scene: share(gltf.scene),
               clips: gltf.animations,
               // The ivory tint is the Isdaris armour's; the Sphinx's ivory fur stays ivory, its sash alone in the team colour.
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, type === 'apollon' ? apollonSkin(teamSkin(skin!, c, 0)) : teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, type === 'apollon' ? apollonSkin(teamSkin(skin!, c, 0)) : teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim, OWN_METAL.has(type)))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });
