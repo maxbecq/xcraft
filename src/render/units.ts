@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, UPROOTS, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -2372,6 +2372,8 @@ export class EntityRenderer {
       const lasering = !!old && !old.ghost && old.owner === e.owner && old.type === 'emetteur' && (e.type === 'pylonesanglant' || e.type === 'deflecteur');
       let laserFrom: Object3D | undefined;
       let shell: Mesh | undefined;
+      // An Yggdrasill uprooted: it pulls itself up out of the ground (uproot).
+      const uprooting = !!old && !old.ghost && old.owner === e.owner && `${old.type}mob` === e.type;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -2435,6 +2437,10 @@ export class EntityRenderer {
       if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
       if (laserFrom) v.laser = this.laserStart(v, laserFrom);
       if (shell) v.hatch = this.hatchStart(v, shell);
+      if (uprooting && fresh) {
+        v.uproot = { t: 0, y: v.model.position.y };
+        UPROOTS.push({ at: v.root.position.clone(), r: e.radius / FP });
+      }
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
       if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
@@ -2625,6 +2631,15 @@ export class EntityRenderer {
       }
       if (v.shift) this.shiftStep(v, e, dt);
       if (v.hatch) this.hatchStep(v, dt);
+      if (v.uproot) {
+        // pulled up out of the ground, swaying a little (the user 08/12: something discreet)
+        const u = v.uproot;
+        u.t += dt;
+        const k = MathUtils.smootherstep(u.t, 0, UPROOT_S);
+        v.model.position.y = u.y - UPROOT_DEPTH * (1 - k);
+        v.model.rotation.z = 0.05 * Math.sin(u.t * 9) * (1 - k);
+        if (u.t >= UPROOT_S) (v.model.position.y = u.y), (v.model.rotation.z = 0), (v.uproot = undefined);
+      }
       if (v.forming) this.formStep(v, e, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
@@ -5344,6 +5359,9 @@ const LASER_S = 2.6;
 const HATCH_TOP = 0.9;
 const HATCH_RISE = 1.3;
 const HATCH_S = 2.2;
+/** An Yggdrasill uprooted: how deep it starts in the ground (world units) and how long it takes to pull itself up (s). */
+const UPROOT_DEPTH = 0.35;
+const UPROOT_S = 1.0;
 const CROWN_WAIT = 0.6;
 const CROWN_LOWER = 2.4;
 const CROWN_DROP = 1.6;

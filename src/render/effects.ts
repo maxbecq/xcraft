@@ -94,6 +94,8 @@ export function seeThrough(e: Entity): boolean {
 export const UNDERGROUND = new Map<number, number>();
 /** Élémentaires pouring into the Golem they make (render/units.ts fuseStep), this frame: where their matter leaves them, where it goes, and their form. */
 export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
+/** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
+export const UPROOTS: { at: Vector3; r: number }[] = [];
 /** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
 const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
 /** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
@@ -2212,6 +2214,16 @@ export class Effects {
     const [odins, athenas] = ['odin', 'athena'].map((type) => [...world.entities.values()].filter((g) => g.type === type && g.hp > 0 && !g.inside));
     const lords = odins.length + athenas.length > 0;
     let ice = 0;
+    // An Yggdrasill uprooted (the user 08/12: something discreet): a few clods of earth popping up round its roots and
+    // falling back, a little dust.
+    for (const u of UPROOTS.splice(0)) {
+      for (let i = 0; i < 18; i++) {
+        const a = Math.random() * 6.28, d = u.r * (0.4 + 0.5 * Math.random());
+        const at = u.at.clone().add(new Vector3(Math.cos(a) * d, 0.05, Math.sin(a) * d));
+        this.chips.spawn(at, new Vector3(Math.cos(a) * 0.6, 1.6 + Math.random() * 1.4, Math.sin(a) * 0.6), 0.6 + Math.random() * 0.3, 0.07 + Math.random() * 0.06, i % 3 ? 0x6a5238 : 0x8a6a48, 9, 0.5, u.at.y);
+      }
+      for (let i = 0; i < 4; i++) this.vapour(u.at.clone().add(rnd(u.r * 0.6)).setY(u.at.y + 0.1), 0xc8b090, 1, 0.3, 1.0, 0.35, 0.15, 0.35);
+    }
     // Élémentaires pouring into a Golem: their matter thrown in arcs from the line where they empty to where it rises.
     for (const f of FUSE_STREAMS.splice(0)) {
       const [color, size] = ELEM_MATTER[f.form] ?? ELEM_MATTER.elembase;
