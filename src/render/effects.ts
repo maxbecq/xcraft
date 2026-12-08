@@ -2759,7 +2759,10 @@ export class Effects {
     } else if (ammo === 'roquette') {
       this.flash(muzzle, camp, 1.2);
     }
-    this.lobs.push({ ammo, from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * lob.pace), arc: Math.max(0.3, dist * lob.arc), chem, spill: 0 });
+    // The Ankylosaure's Trébuchet: the Golem's lumpy block (the user 08/12), not a dark round puff; the same arc.
+    const solid = ammo === 'rocher' ? new Mesh(this.boulderGeo, this.boulderMat) : undefined;
+    if (solid) (solid.scale.setScalar(lob.size * 0.5), (solid.castShadow = true), solid.rotation.set(Math.random() * 6, Math.random() * 6, 0));
+    this.lobs.push({ ammo, from: from.clone(), to: to.clone(), age: 0, flight: Math.max(0.15, dist * lob.pace), arc: Math.max(0.3, dist * lob.arc), chem, spill: 0, solid });
     return true;
   }
 
