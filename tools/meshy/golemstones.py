@@ -6,12 +6,12 @@ Stones: read on the full Meshy model HI, whose grooves are sharp: its vertices s
 (the lowest GROOVE share) are groove, the rest falls into connected pieces; each face of the cut-down model takes the
 piece nearest it. Pieces under MIN faces join the neighbour they share most edges with, then
 the smallest join theirs until COUNT are left, within an arm, a leg or the trunk. Each region becomes a stone:
-its edges split from its neighbours', each open rim closed by a fan to a point inside it (a solid: parted, it shows
+its edges split from its neighbours', each open rim closed by a cap of smoothed rings sunk inside it (a solid: parted, it shows
 stone, never its hollow), its vertices carrying `_stone` (its number from 1). The blue belt (the team colour, its texels
 blue) is worn rigid on the chest (`_stone` -1). No cracks and no light: the stones are not joined (the user 08/12). The
 board's two cyan eye slits are painted on the head (Meshy lost them), in colour only.
 
-Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24)
+Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5)
 """
 import math
 import sys
@@ -326,26 +326,58 @@ loops = {}
 for e in rim:
     loops.setdefault(find(e.verts[0].index), []).append(e)
 fan = 0
+CAP_T = [float(t) for t in __import__("os").environ.get("CAP_T", "0.1,0.5").split(",")]  # the rings' depth, 0 rim to 1 middle
+
+
+def cap_face(vs_, k_, f_):
+    global fan
+    try:
+        nf = bm.faces.new(vs_)
+    except ValueError:
+        return
+    nf[sl] = k_
+    nf.material_index = f_.material_index
+    nf.smooth = True
+    for lo in nf.loops:
+        lo[uv].uv = inner_uv[k_]
+    fan += 1
+
+
 for es in loops.values():
     vs = {v for e in es for v in e.verts}
     c = sum((v.co for v in vs), Vector()) / len(vs)
     n = sum((e.link_faces[0].normal for e in es), Vector())
+    nn = n.normalized() if n.length > 1e-9 else Vector()
     size = max((v.co - c).length for v in vs)
-    # deep enough that the cap is a cone, the stone's rounded back, not a flat cut when it turns (the user 08/12)
-    tip = bm.verts.new(c - (n.normalized() * 0.7 * size if n.length > 1e-9 else Vector()))
+    # the rim walked the way its faces wind: x -> succ[x], so (x, succ[x], inside) faces the right way
+    succ, ok = {}, True
     for e in es:
         f = e.link_faces[0]
         l = next(l for l in f.loops if l.edge == e)
-        try:
-            nf = bm.faces.new((l.link_loop_next.vert, l.vert, tip))
-        except ValueError:
-            continue
-        nf[sl] = f[sl]
-        nf.material_index = f.material_index
-        nf.smooth = True
-        for lo in nf.loops:
-            lo[uv].uv = inner_uv[f[sl]]
-        fan += 1
+        ok = ok and l.link_loop_next.vert not in succ
+        succ[l.link_loop_next.vert] = l.vert
+    k, f0 = es[0].link_faces[0][sl], es[0].link_faces[0]
+    # deep enough that the cap is the stone's rounded back, not a flat cut when it turns (the user 08/12); a dome in
+    # rings, not one fan to a point: a fan's long thin faces showed as a star once the stone turned (the user 08/12)
+    centre = bm.verts.new(c - nn * 0.7 * size)
+    if not ok:
+        for x, y in succ.items():
+            cap_face((x, y, centre), k, f0)
+        continue
+    # the rim zigzags at Meshy's triangle scale: its strips fanned to the middle showed as pleats, so a ring just
+    # inside it follows the rim smoothed along itself, and the rings further in shrink that smooth one
+    pred = {y: x for x, y in succ.items()}
+    sm = {x: x.co.copy() for x in succ}
+    for _ in range(40):
+        sm = {x: 0.5 * sm[x] + 0.25 * (sm[pred[x]] + sm[succ[x]]) for x in succ}
+    ring = {x: x for x in succ}
+    for t in CAP_T:
+        nxt = {x: bm.verts.new(c + (sm[x] - c) * (1 - t) - nn * 0.7 * size * t) for x in succ}
+        for x, y in succ.items():
+            cap_face((ring[x], ring[y], nxt[y], nxt[x]), k, f0)
+        ring = nxt
+    for x, y in succ.items():
+        cap_face((ring[x], ring[y], centre), k, f0)
 open_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
 print(f"CLOSED {len(faces)} parts, {len(loops)} rims, {fan} fan faces, open edges left {open_edges}")
 stone = [f[sl] for f in bm.faces]
