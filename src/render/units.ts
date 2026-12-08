@@ -1930,9 +1930,7 @@ export class EntityRenderer {
     const ao: [Object3D, boolean][] = [];
     for (const body of [v.model, old]) body.traverse((o) => void ((o as Mesh).isMesh && (ao.push([o, !!o.userData.noAo]), (o.userData.noAo = true))));
     for (const m of rising) m.userData.reveal.value = -1;
-    const oldSet = new Set<Object3D>();
-    old.traverse((o) => void oldSet.add(o));
-    return { t: 0, old, level, glow, rising, glows, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao, oldSet, restored: false };
+    return { t: 0, old, level, glow, rising, glows, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao };
   }
 
   private laserStep(v: View, dt: number): void {
@@ -1945,61 +1943,23 @@ export class EntityRenderer {
     const y = v.root.position.y + l.lo + (l.hi - l.lo) * k;
     l.level.value = l.t < LASER_STASIS ? -1e4 : y;
     l.below.constant = l.t < LASER_STASIS ? -1e4 : y; // the new one: what is below the line
-    // the old one is no longer cut: whole until the line is at the top, what of it stands out of the new one then fading
-    // (the user 08/12: the jump in brightness « correspond au moment où les volumes 3D de l'émetteur disparaissent »)
-    l.above.constant = 1e4;
+    l.above.constant = l.t < LASER_STASIS ? 1e4 : -y; // the old one: what is above it
     // the line dies out as it reaches the top, so that nothing jumps when the building's own materials come back
     // (the user 08/12: « un saut de luminosité brusque lors du relai avec le modèle du bâtiment cible »)
-    // the old one's glows (its crystal) stay until the line is at the top, then dwindle with the rest of it, below
+    for (const [o, mid] of l.glows) o.visible = l.t < LASER_STASIS || y < mid;
     for (const m of l.rising) {
       const foot = m.getWorldPosition(new Vector3()).y;
       const tall = m.getWorldScale(new Vector3()).y;
       m.userData.reveal.value = l.t < LASER_STASIS ? -1 : k >= 1 ? 2 : (y - foot) / tall;
     }
     l.glow.value = 1 - S(k, 0.72, 0.97);
-    // what is left of the old one once the line is at the top (its thin and floating parts, its glows) fades away, not
-    // gone at once (the user 08/12: « qu'ils disparaissent progressivement à partir du moment où l'intégralité du pylône
-    // sanglant est apparue et que la coupe laser est parvenue au sommet »)
-    const top = LASER_STASIS + LASER_S;
-    if (l.t >= top) {
-      const f = S(l.t, top, top + LASER_OLD_FADE);
-      if (!l.fading) {
-        const fading: [Material, number][] = (l.fading = []);
-        l.old.traverse((o) => {
-          const mesh = o as Mesh;
-          if (!mesh.isMesh) return;
-          for (const m of [mesh.material].flat()) {
-            if ((m as ShaderMaterial).isShaderMaterial) continue;
-            fading.push([m, m.opacity]);
-            if (!m.transparent) ((m.transparent = true), (m.depthWrite = true), (m.needsUpdate = true));
-          }
-        });
-        for (const [o] of l.glows) {
-          const c = o.parent!.worldToLocal(new Box3().setFromObject(o).getCenter(new Vector3()));
-          o.userData.laserFrom = [o.scale.clone(), o.position.clone(), c];
-        }
-      }
-      for (const [m, a] of l.fading) m.opacity = a * (1 - f);
-      // a glow of its own (a shader) cannot fade: it dwindles into its own middle
-      for (const [o] of l.glows) {
-        const [sc, at, c] = o.userData.laserFrom as Vector3[];
-        const k1 = Math.max(1e-3, 1 - f);
-        o.scale.copy(sc).multiplyScalar(k1);
-        o.position.copy(at).sub(c).multiplyScalar(k1).add(c);
-      }
+    if (l.t < LASER_STASIS + LASER_S + LASER_FADE) return;
+    for (const [mesh, m] of l.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
     }
-    if (l.t < top + LASER_FADE) return;
-    if (!l.restored) {
-      l.restored = true;
-      for (const [mesh, m] of l.saved) {
-        for (const c of [mesh.material].flat()) c.dispose();
-        mesh.material = m;
-      }
-      for (const o of l.whole) o.visible = true;
-      // the old one stays out of the ambient-occlusion pass until it is gone: that pass would draw it whole
-      for (const [o, was] of l.ao) if (!l.oldSet.has(o)) o.userData.noAo = was;
-    }
-    if (l.t < top + LASER_OLD_FADE) return;
+    for (const o of l.whole) o.visible = true;
+    for (const [o, was] of l.ao) o.userData.noAo = was;
     l.old.removeFromParent();
     free(l.old);
     v.laser = undefined;
@@ -6040,8 +6000,6 @@ const LASER_STASIS = 0.8;
 const LASER_S = 2.6;
 /** The laser line dying out once it has reached the top (s). */
 const LASER_FADE = 0.2;
-/** What is left of the old one fading out once the line has reached the top (s). */
-const LASER_OLD_FADE = 1.2;
 /** A Drake géant hatching: its shell's top thrown off (s), the Drake climbing out, the shell's bottom gone. */
 /** The Drake's egg bursting: in how many bands of height and shards round each it breaks. */
 const HATCH_BANDS = 3;
