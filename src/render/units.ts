@@ -7,7 +7,7 @@ import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils, PlaneGeometry,
+  MathUtils, PlaneGeometry, InstancedMesh,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -694,8 +694,8 @@ export class EntityRenderer {
   private readonly warps = new Map<View, Warp>();
   /** Past the first frame: what is there then was there from the start, and does not come in. */
   private live = false;
-  /** Buildings destroyed: caving in, burning, then sinking away (ruinStep). */
-  private ruins: { v: View; age: number; h: number; size: number; isdaris: boolean; lean: number; id: number }[] = [];
+  /** Buildings destroyed: broken into chunks that topple and crash, stumps of wall left in a heap of rubble (ruinStep). */
+  private ruins: Ruin[] = [];
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
@@ -2298,24 +2298,196 @@ export class EntityRenderer {
   }
 
   /**
-   * One frame of a destroyed building (fire B, the user 08/12): a judder, then it caves in, squashed and leaning, down to
-   * a low charred heap; it burns on with tall flames (RUINS, effects.ts), the fire dying down, then the heap sinks away.
+   * A building destroyed (fire B, the user 08/12: « ça ressemble pas vraiment à la 2D [...] un écroulement réaliste avec
+   * juste le bâtiment qui plonge sous le sable, c'est pas du tout réaliste »), after the mock-up B-effondrement-realiste:
+   * the building, darkened by the fire, is cut by clipping planes into four stumps of wall, each broken off at its own
+   * height and slant, and sixteen chunks above them that judder, topple outwards and crash in dust; stones and charred
+   * beams fall in a heap among the stumps, embers glowing red in it, on a scorched ground; it burns on with tall flames
+   * (RUINS, effects.ts), the fire dying down, and the heap stays a long while, fading away only at the end.
    */
-  private ruinStep(r: { v: View; age: number; h: number; size: number; isdaris: boolean; lean: number; id: number }, dt: number): boolean {
+  private ruinStart(v: View, id: number): Ruin {
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    if (box.isEmpty()) box.setFromCenterAndSize(v.root.position, new Vector3(1, 1, 1));
+    const ground = v.root.position.y;
+    const h = Math.max(0.5, box.max.y - ground);
+    const size = (DEFS[v.type] as { size?: number }).size ?? 2;
+    const isdaris = (DEFS[v.type] as { faction?: string }).faction === 'isdaris';
+    const r: Ruin = { v, age: 0, h, size, isdaris, id, ground, at: v.root.position.clone(), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }) };
+    // A copy of the building in world space, burnt (its colours kept, darker), cut by `planes`.
+    const cut = (planes: Plane[], mats: Material[]): Object3D => {
+      const c = v.model.clone(true);
+      v.model.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+      c.traverse((o) => {
+        o.layers.set(0);
+        if (!(o instanceof Mesh)) return;
+        o.userData.noAo = true;
+        o.userData.noPick = true;
+        const burn = (m: Material): Material => {
+          if (m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite)) {
+            o.visible = false;
+            return m;
+          }
+          const k = m.clone() as MeshStandardMaterial;
+          k.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(k, shader, rd);
+          k.customProgramCacheKey = () => m.customProgramCacheKey();
+          k.color?.multiplyScalar(0.72).lerp(RUIN_SOOT, 0.15);
+          if (k.emissiveIntensity !== undefined) k.emissiveIntensity *= 0.1;
+          Object.assign(k, { clippingPlanes: planes, clipShadows: true, side: DoubleSide });
+          mats.push(k);
+          r.mats.push(k);
+          return k;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(burn) : burn(o.material);
+      });
+      return c;
+    };
+    const keep = (n: Vector3, at: Vector3) => new Plane(n.clone().normalize(), -n.clone().normalize().dot(at));
+    const cx = MathUtils.lerp(box.min.x, box.max.x, 0.4 + Math.random() * 0.2);
+    const cz = MathUtils.lerp(box.min.z, box.max.z, 0.4 + Math.random() * 0.2);
+    const mid = box.getCenter(new Vector3());
+    const tall = Math.floor(Math.random() * 4); // one corner left standing higher, as on the mock-up
+    for (let i = 0; i < 4; i++) {
+      const [ix, iz] = [i & 1, i >> 1];
+      const sides = [keep(new Vector3(ix ? 1 : -1, 0, 0), new Vector3(cx, 0, 0)), keep(new Vector3(0, 0, iz ? 1 : -1), new Vector3(0, 0, cz))];
+      const x0 = ix ? cx : box.min.x, x1 = ix ? box.max.x : cx, z0 = iz ? cz : box.min.z, z1 = iz ? box.max.z : cz;
+      const cell = new Vector3((x0 + x1) / 2, ground, (z0 + z1) / 2);
+      const hk = i === tall ? 0.5 + Math.random() * 0.12 : 0.18 + Math.random() * 0.22;
+      const a = Math.random() * 6.28;
+      const n = new Vector3(Math.cos(a) * 0.35, -1, Math.sin(a) * 0.35);
+      const top = keep(n, cell.clone().setY(ground + h * hk));
+      const stumpPlanes = [...sides, top];
+      const stump = cut(stumpPlanes, []);
+      this.scene.add(stump);
+      r.pieces.push({ obj: stump, inner: stump, local: [], planes: stumpPlanes, mats: [], vel: null, spin: null, delay: 0, landed: -1, rest: 0 });
+      // above it, four chunks: two bands, split in two by a wall at a slant
+      const yMid = ground + h * (hk + (1 - hk) * (0.35 + Math.random() * 0.3));
+      const b = Math.random() * 6.28;
+      const split = new Vector3(Math.cos(b), 0, Math.sin(b));
+      for (let j = 0; j < 4; j++) {
+        const up = j >> 1, half = j & 1 ? 1 : -1;
+        const planes = [...sides.map((q) => q.clone()), top.clone().negate(), keep(new Vector3(0, up ? 1 : -1, 0), new Vector3(0, yMid, 0)), keep(split.clone().multiplyScalar(half), cell)];
+        const y0 = up ? yMid : ground + h * hk, y1 = up ? box.max.y : yMid;
+        const centre = cell.clone().addScaledVector(split, half * Math.min(x1 - x0, z1 - z0) * 0.25).setY((y0 + y1) / 2);
+        const mats: Material[] = [];
+        const inner = cut(planes, mats);
+        inner.position.sub(centre);
+        const pivot = new Group();
+        pivot.position.copy(centre);
+        pivot.add(inner);
+        this.scene.add(pivot);
+        pivot.updateMatrixWorld(true);
+        const inv = inner.matrixWorld.clone().invert();
+        const local = planes.map((q) => q.clone().applyMatrix4(inv));
+        const out = centre.clone().sub(mid).setY(0);
+        if (out.lengthSq() < 1e-4) out.set(Math.cos(b), 0, Math.sin(b));
+        out.normalize();
+        const vel = out.clone().multiplyScalar(0.4 + Math.random() * 1.1).setY(Math.random() * 0.6);
+        const spin = new Vector3(0, 1, 0).cross(out).multiplyScalar(-(1.2 + Math.random() * 2.2)).add(new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5));
+        const delay = (up ? 0.2 : 0.4) + Math.random() * 0.35;
+        r.pieces.push({ obj: pivot, inner, local, planes, mats, vel, spin, delay, landed: -1, rest: ground + (y1 - y0) * 0.2 });
+      }
+    }
+    // The heap: stones and charred beams thrown down among the stumps and a little past them, embers glowing in it.
+    const R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    const heap = (geo: BufferGeometry, mat: Material, n: number, look: (s: Vector3, i: number) => number | null) => {
+      const mesh = new InstancedMesh(geo, mat, n);
+      mesh.castShadow = mesh.receiveShadow = !(mat instanceof MeshBasicMaterial);
+      mesh.userData.noPick = true;
+      mesh.userData.noAo = true;
+      mesh.frustumCulled = false;
+      const items: Ruin['rubble'][number]['items'] = [];
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * 6.28, d = R * Math.sqrt(Math.random()) * (Math.random() < 0.2 ? 1.25 : 0.95);
+        const scale = new Vector3();
+        const colour = look(scale, i);
+        if (colour !== null) mesh.setColorAt(i, RUIN_C.setHex(colour));
+        const lift = h * (mat instanceof MeshBasicMaterial ? 0.05 : 0.32) * Math.max(0, 1 - (d / R) ** 2) * Math.random();
+        const rest = new Vector3(mid.x + Math.cos(a) * d, ground + lift + scale.y * 0.4, mid.z + Math.sin(a) * d);
+        const from = new Vector3(mid.x + Math.cos(a) * d * 0.6, ground + h * (0.4 + Math.random() * 0.5), mid.z + Math.sin(a) * d * 0.6);
+        const T = 0.4 + Math.random() * 0.35;
+        const vel = rest.clone().sub(from).divideScalar(T).setY((rest.y - from.y) / T + 4.5 * T);
+        items.push({ from, vel, t0: 0.3 + Math.random() * 1.4, T, rot: new Euler(Math.random() * 0.6, Math.random() * 6.28, Math.random() * 0.6), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(10), scale });
+        mesh.setMatrixAt(i, RUIN_M.makeScale(0, 0, 0));
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      this.scene.add(mesh);
+      r.rubble.push({ mesh, items });
+    };
+    const stone = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    const wood = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+    r.mats.push(stone, wood, r.embers);
+    const k = Math.sqrt(size / 2);
+    heap(new BoxGeometry(1, 1, 1), stone, Math.round(46 * size), (s, i) => (s.set(0.14 + Math.random() * 0.2, 0.1 + Math.random() * 0.12, 0.12 + Math.random() * 0.16).multiplyScalar(k), RUIN_STONES[i % RUIN_STONES.length]));
+    heap(new BoxGeometry(1, 1, 1), wood, Math.round(7 * size), (s, i) => (s.set(0.07, 0.07, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
+    heap(new BoxGeometry(1, 1, 1), r.embers, Math.round(12 * size), (s) => (s.set(0.08 + Math.random() * 0.1, 0.04, 0.08 + Math.random() * 0.1).multiplyScalar(k), null));
+    v.model.visible = false;
+    return r;
+  }
+
+  /** One frame of a destroyed building (ruinStart). */
+  private ruinStep(r: Ruin, dt: number): boolean {
     r.age += dt;
-    const { v } = r;
-    const k = MathUtils.smootherstep(r.age, 0.25, RUIN_FALL);
-    const gone = MathUtils.smootherstep(r.age, RUIN_S - 1.5, RUIN_S);
-    const shake = r.age < 0.4 ? Math.sin(r.age * 70) * 0.03 * (1 - r.age / 0.4) : 0;
-    v.model.position.set(shake, -r.h * (0.12 * k + 0.6 * gone), 0);
-    v.model.scale.y = 1 - 0.5 * k;
-    v.model.rotation.x = Math.cos(r.lean) * 0.12 * k;
-    v.model.rotation.z = Math.sin(r.lean) * 0.12 * k;
-    const p = v.root.position;
-    RUINS.push({ at: p.clone().setY(p.y + r.h * 0.25 * (1 - k) + 0.15), size: r.size, heat: 1 - MathUtils.smoothstep(r.age, RUIN_S - 3.5, RUIN_S - 1), fall: r.age < 0.1 ? 1 : 0, isdaris: r.isdaris, seed: r.id });
+    const S = MathUtils.smootherstep;
+    const heat = 1 - MathUtils.smoothstep(r.age, 9, 18);
+    const fade = 1 - S(r.age, RUIN_S - 2, RUIN_S);
+    for (const p of r.pieces) {
+      if (!p.vel) continue;
+      const o = p.obj;
+      if (o.parent && r.age < p.delay) {
+        // the judder before it goes
+        o.position.x += Math.sin(r.age * 80 + p.delay * 9) * 0.004;
+      } else if (o.parent && p.landed < 0) {
+        p.vel.y -= 9 * dt;
+        o.position.addScaledVector(p.vel, dt);
+        o.rotation.x += p.spin!.x * dt;
+        o.rotation.y += p.spin!.y * dt;
+        o.rotation.z += p.spin!.z * dt;
+        if (o.position.y <= p.rest && p.vel.y < 0) {
+          p.landed = r.age;
+          CRASHES.push({ at: o.position.clone().setY(r.ground), size: r.size });
+        }
+      } else if (o.parent) {
+        // broken up where it fell, gone in its dust
+        o.position.y -= dt * 0.4;
+        const a = 1 - S(r.age - p.landed, 0, 0.45);
+        for (const m of p.mats) Object.assign(m, { transparent: true, opacity: a });
+        if (a <= 0) {
+          o.removeFromParent();
+          p.mats.forEach((m) => m.dispose());
+        }
+      }
+      if (o.parent) {
+        p.inner.updateMatrixWorld(true);
+        p.local.forEach((q, i) => p.planes[i].copy(q).applyMatrix4(p.inner.matrixWorld));
+      }
+    }
+    for (const { mesh, items } of r.rubble) {
+      if (r.age > 2.6) continue;
+      items.forEach((it, i) => {
+        const t = Math.min(it.T, r.age - it.t0);
+        if (t < 0) return;
+        RUIN_P.copy(it.from).addScaledVector(it.vel, t);
+        RUIN_P.y -= 4.5 * t * t;
+        RUIN_E.set(it.rot.x + it.spin.x * (it.T - t), it.rot.y + it.spin.y * (it.T - t), it.rot.z + it.spin.z * (it.T - t));
+        mesh.setMatrixAt(i, RUIN_M.compose(RUIN_P, RUIN_Q.setFromEuler(RUIN_E), it.scale));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    r.embers.color.setHex(0xff5a1a).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
+    if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, heat, fall: r.age === dt ? 1 : 0, isdaris: r.isdaris, seed: r.id });
     if (r.age < RUIN_S) return true;
-    this.scene.remove(v.root);
-    this.release(v);
+    for (const p of r.pieces) p.obj.removeFromParent();
+    for (const { mesh } of r.rubble) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    r.mats.forEach((m) => m.dispose());
+    r.v.model.visible = true;
+    this.scene.remove(r.v.root);
+    this.release(r.v);
     return false;
   }
 
@@ -2412,19 +2584,11 @@ export class EntityRenderer {
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
         } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
-          // A building destroyed (the user 08/12, fire B: « l'effondrement de type B avec les flammes du feu A »): it caves
-          // in, charred, into a low heap that burns on a while with tall flames, then sinks away.
+          // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinStart).
           v.ring.visible = false;
           unflash(v);
           unxray(v.model);
-          toCorpse(v.model);
-          v.model.traverse((o) => void (o instanceof Mesh && (o.userData.noAo = true)));
-          v.root.updateMatrixWorld(true);
-          const box = new Box3().setFromObject(v.model);
-          const h = box.isEmpty() ? 1 : box.max.y - box.min.y;
-          const size = (DEFS[v.type] as { size?: number }).size ?? 2;
-          const isdaris = (DEFS[v.type] as { faction?: string }).faction === 'isdaris';
-          this.ruins.push({ v, age: 0, h, size, isdaris, lean: (id % 7) / 7 * Math.PI * 2, id });
+          this.ruins.push(this.ruinStart(v, id));
         } else {
           this.scene.remove(v.root);
           this.release(v);
@@ -5573,8 +5737,23 @@ const HATCH_SECTORS = 6;
 const HATCH_RISE = 1.3;
 const HATCH_S = 3;
 /** A building destroyed: how long it takes to cave in, and to burn out and sink away (s). */
-const RUIN_FALL = 1.6;
-const RUIN_S = 8;
+/** How long a destroyed building's heap stays, fading out at the end (s). */
+const RUIN_S = 45;
+const RUIN_SOOT = new Color(0x1a1410);
+const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
+const RUIN_C = new Color();
+const RUIN_M = new Matrix4();
+const RUIN_P = new Vector3();
+const RUIN_Q = new Quaternion();
+const RUIN_E = new Euler();
+type Ruin = {
+  v: View; age: number; h: number; size: number; isdaris: boolean; id: number; ground: number; at: Vector3;
+  /** stumps (no `vel`) and chunks falling: `obj` in the scene, `inner` the cut copy, its planes from `local` every frame */
+  pieces: { obj: Object3D; inner: Object3D; local: Plane[]; planes: Plane[]; mats: Material[]; vel: Vector3 | null; spin: Vector3 | null; delay: number; landed: number; rest: number }[];
+  mats: Material[];
+  rubble: { mesh: InstancedMesh; items: { from: Vector3; vel: Vector3; t0: number; T: number; rot: Euler; spin: Vector3; scale: Vector3 }[] }[];
+  embers: MeshBasicMaterial;
+};
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 const UPROOT_S = 1.2;
 const UPROOT_SOCLE = 0.12;

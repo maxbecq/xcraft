@@ -102,6 +102,8 @@ export const RUINS: { at: Vector3; size: number; heat: number; fall: number; isd
  * and how strong they burn (0-1). */
 export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
 export const UPROOTS: { at: Vector3; r: number }[] = [];
+/** Chunks of a destroyed building crashing to the ground this frame (render/units.ts ruinStep): where, the building's size. */
+export const CRASHES: { at: Vector3; size: number }[] = [];
 /** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
 const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
 /** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
@@ -2246,14 +2248,27 @@ export class Effects {
           this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)), v, 0.9 + Math.random() * 0.5, 0.08 + Math.random() * 0.1, i % 3 ? 0x2a2420 : 0x4a3a2c, 9, 0.5, r.at.y - 0.15);
         }
         for (let i = 0; i < 10; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.4)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.5);
+        this.decal(new Vector3(r.at.x, heightAt(this.map, r.at.x, r.at.z) + 0.04, r.at.z), r.size * 1.7, 0x1a1410, 45);
       }
       if (r.heat <= 0) continue;
-      this.burn(r.at, 0.5 - 0.45 * r.heat, r.size, dt, r.seed, r.isdaris);
+      // burning in three places over the heap, as on the mock-up, not one blaze over all of it
+      for (let i = 0; i < 3; i++) {
+        const a = r.seed * 1.7 + i * 2.1;
+        this.burn(r.at.clone().add(new Vector3(Math.cos(a) * r.size * 0.25, 0, Math.sin(a) * r.size * 0.25)), 0.5 - 0.45 * r.heat, r.size * 0.6, dt, r.seed * 3 + i, r.isdaris);
+      }
       if (Math.random() < dt * 6 * r.heat) {
         const v = rnd(0.8).setY(1.5 + Math.random());
         this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), v, 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, r.at.y - 0.15);
       }
-      if (Math.random() < dt * 4 * r.heat) this.spawn(this.tex.smoke, 0x9a948c, r.at.clone().add(rnd(r.size * 0.3)), new Vector3(0.3, 0.6, 0.1), 2.4, 0.25, 1.2, 0.35, 0, false);
+      if (Math.random() < dt * 7 * r.heat) this.spawn(this.tex.smoke, 0x3e3632, r.at.clone().add(rnd(r.size * 0.3)), new Vector3(0.3, 0.6, 0.1), 2.4, 0.25, 1.2, 0.35, 0, false);
+    }
+    // A chunk of a destroyed building crashing down: stones and splinters bursting from where it hits, a cloud of dust.
+    for (const c of CRASHES.splice(0)) {
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * 6.28, v = 0.8 + Math.random() * 1.8;
+        this.chips.spawn(c.at.clone().add(rnd(0.3)).setY(c.at.y + 0.15), new Vector3(Math.cos(a) * v, 1.5 + Math.random() * 2.5, Math.sin(a) * v), 0.8 + Math.random() * 0.5, 0.06 + Math.random() * 0.09, i % 4 ? 0x7d7264 : 0x2a1d14, 9, 0.5, c.at.y);
+      }
+      for (let i = 0; i < 5; i++) this.vapour(c.at.clone().add(rnd(c.size * 0.3)).setY(c.at.y + 0.1), 0xa89a86, 1.4, 0.4, 1.6, 0.5, 0.2, 0.45);
     }
     // An Yggdrasill uprooted (the user 08/12: something discreet): a few clods of earth popping up round its roots and
     // falling back, a little dust.
