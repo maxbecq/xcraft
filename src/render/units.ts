@@ -1867,8 +1867,8 @@ export class EntityRenderer {
       const hookY = c.t < end ? c.hi + off + 0.06 : MathUtils.lerp(c.hi + 0.06, rest, S(c.t, end, end + 0.6));
       r.hook.position.set(r.tip.x, hookY, 0);
       r.rope.scale.y = Math.max(0.01, r.tip.y - hookY);
-      // its wheel turning as the rope runs out, then back as it is wound up
-      r.wheel.rotation.z += dt * (c.t < CROWN_WAIT ? 0 : c.t < end ? 1.6 : c.t < end + 0.6 ? -2.2 : 0);
+      // its wheel turning only as the rope runs out (the user 08/12: « la roue doit tourner dans l'autre sens, et uniquement quand le dôme descend »)
+      if (c.t >= CROWN_WAIT && c.t < end) r.wheel.rotation.z -= dt * 1.6;
       // gone at once once the dome is set (the user 08/12: « Fais-la disparaître d'un coup plutôt qu'un rapetissement »)
       craneUp(r, c.t < end + 0.9 ? 1 : 0, 1);
     }
@@ -1960,7 +1960,9 @@ export class EntityRenderer {
     const ao: [Object3D, boolean][] = [];
     for (const body of [v.model, old]) body.traverse((o) => void ((o as Mesh).isMesh && (ao.push([o, !!o.userData.noAo]), (o.userData.noAo = true))));
     for (const m of rising) m.userData.reveal.value = -1;
-    return { t: 0, old, level, glow, rising, glows, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao };
+    const oldSet = new Set<Object3D>();
+    old.traverse((o) => void oldSet.add(o));
+    return { t: 0, old, level, glow, rising, glows, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao, oldSet, restored: false };
   }
 
   private laserStep(v: View, dt: number): void {
@@ -1973,23 +1975,61 @@ export class EntityRenderer {
     const y = v.root.position.y + l.lo + (l.hi - l.lo) * k;
     l.level.value = l.t < LASER_STASIS ? -1e4 : y;
     l.below.constant = l.t < LASER_STASIS ? -1e4 : y; // the new one: what is below the line
-    l.above.constant = l.t < LASER_STASIS ? 1e4 : -y; // the old one: what is above it
+    // the old one is no longer cut: whole until the line is at the top, what of it stands out of the new one then fading
+    // (the user 08/12: the jump in brightness « correspond au moment où les volumes 3D de l'émetteur disparaissent »)
+    l.above.constant = 1e4;
     // the line dies out as it reaches the top, so that nothing jumps when the building's own materials come back
     // (the user 08/12: « un saut de luminosité brusque lors du relai avec le modèle du bâtiment cible »)
-    for (const [o, mid] of l.glows) o.visible = l.t < LASER_STASIS || y < mid;
+    // the old one's glows (its crystal) stay until the line is at the top, then dwindle with the rest of it, below
     for (const m of l.rising) {
       const foot = m.getWorldPosition(new Vector3()).y;
       const tall = m.getWorldScale(new Vector3()).y;
       m.userData.reveal.value = l.t < LASER_STASIS ? -1 : k >= 1 ? 2 : (y - foot) / tall;
     }
     l.glow.value = 1 - S(k, 0.72, 0.97);
-    if (l.t < LASER_STASIS + LASER_S + LASER_FADE) return;
-    for (const [mesh, m] of l.saved) {
-      for (const c of [mesh.material].flat()) c.dispose();
-      mesh.material = m;
+    // what is left of the old one once the line is at the top (its thin and floating parts, its glows) fades away, not
+    // gone at once (the user 08/12: « qu'ils disparaissent progressivement à partir du moment où l'intégralité du pylône
+    // sanglant est apparue et que la coupe laser est parvenue au sommet »)
+    const top = LASER_STASIS + LASER_S;
+    if (l.t >= top) {
+      const f = S(l.t, top, top + LASER_OLD_FADE);
+      if (!l.fading) {
+        const fading: [Material, number][] = (l.fading = []);
+        l.old.traverse((o) => {
+          const mesh = o as Mesh;
+          if (!mesh.isMesh) return;
+          for (const m of [mesh.material].flat()) {
+            if ((m as ShaderMaterial).isShaderMaterial) continue;
+            fading.push([m, m.opacity]);
+            if (!m.transparent) ((m.transparent = true), (m.depthWrite = true), (m.needsUpdate = true));
+          }
+        });
+        for (const [o] of l.glows) {
+          const c = o.parent!.worldToLocal(new Box3().setFromObject(o).getCenter(new Vector3()));
+          o.userData.laserFrom = [o.scale.clone(), o.position.clone(), c];
+        }
+      }
+      for (const [m, a] of l.fading) m.opacity = a * (1 - f);
+      // a glow of its own (a shader) cannot fade: it dwindles into its own middle
+      for (const [o] of l.glows) {
+        const [sc, at, c] = o.userData.laserFrom as Vector3[];
+        const k1 = Math.max(1e-3, 1 - f);
+        o.scale.copy(sc).multiplyScalar(k1);
+        o.position.copy(at).sub(c).multiplyScalar(k1).add(c);
+      }
     }
-    for (const o of l.whole) o.visible = true;
-    for (const [o, was] of l.ao) o.userData.noAo = was;
+    if (l.t < top + LASER_FADE) return;
+    if (!l.restored) {
+      l.restored = true;
+      for (const [mesh, m] of l.saved) {
+        for (const c of [mesh.material].flat()) c.dispose();
+        mesh.material = m;
+      }
+      for (const o of l.whole) o.visible = true;
+      // the old one stays out of the ambient-occlusion pass until it is gone: that pass would draw it whole
+      for (const [o, was] of l.ao) if (!l.oldSet.has(o)) o.userData.noAo = was;
+    }
+    if (l.t < top + LASER_OLD_FADE) return;
     l.old.removeFromParent();
     free(l.old);
     v.laser = undefined;
@@ -2282,21 +2322,32 @@ export class EntityRenderer {
     if (e.evolving <= 0) {
       v.cocoon!.egg.dispose();
       v.model.scale.setScalar(v.cocoon!.scale);
+      v.model.rotation.x = v.model.rotation.z = 0;
       v.cocoon = undefined;
       return;
     }
     if (!v.cocoon) {
-      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model, FLY_HEIGHT), scale: v.model.scale.x, y: v.model.position.y };
+      // the egg wide enough for the Drake at its own size (the user 08/12: « le Drake, une fois pris dans l'œuf, ne devrait
+      // pas diminuer de taille »): its body's half-length, the egg at its smallest (0.78 of its radius) still round it
+      v.root.updateMatrixWorld(true);
+      const box = solidBounds(v.model, true, new Box3());
+      const half = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) / 2;
+      const mid = box.getCenter(new Vector3()).y - v.root.position.y - v.model.position.y;
+      v.cocoon = { egg: new Cocoon(Math.max((e.radius / FP) * 0.95, (half * 0.95) / 0.78), v.model, FLY_HEIGHT), scale: v.model.scale.x, y: v.model.position.y, mid, t: Math.random() * 10 };
       v.root.add(v.cocoon.egg.mesh);
     }
-    const egg = v.cocoon.egg;
+    const c = v.cocoon;
+    const egg = c.egg;
     egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), dt, e.evolving / ticks(1));
-    // Down from the air and curled up inside, sized with the shell (small while it closes, growing as it swells) so no
-    // wing pokes out, even in a flap.
-    // curling up as the shell closes round it, from its own size and height
-    const curled = 0.34 * (egg.size / ((e.radius / FP) * 0.95 * 0.78));
-    v.model.scale.setScalar(v.cocoon.scale * MathUtils.lerp(1, curled, egg.form));
-    v.model.position.y = MathUtils.lerp(v.cocoon.y, Math.max(0.05, egg.centre - egg.size * 0.35), egg.form);
+    c.t += dt;
+    // at its own size, its middle at the egg's, stirring in it like an embryo (the user 08/12: « sa forme devrait bouger
+    // dans l'œuf pour donner l'illusion de l'embryon qui bouge »): a slow roll and pitch, and now and then a kick
+    v.model.scale.setScalar(c.scale);
+    v.model.position.y = MathUtils.lerp(c.y, egg.centre - c.mid, egg.form);
+    const kick = Math.max(0, Math.sin(c.t * 2.4)) ** 6 * Math.sin(c.t * 19);
+    v.model.rotation.x = egg.form * (0.16 * Math.sin(c.t * 0.9) + 0.06 * kick);
+    v.model.rotation.z = egg.form * (0.2 * Math.sin(c.t * 0.63 + 1.1) + 0.08 * kick);
+    v.model.rotation.y += egg.form * 0.35 * Math.sin(c.t * 0.41);
   }
 
   /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
@@ -5809,6 +5860,8 @@ const LASER_STASIS = 0.8;
 const LASER_S = 2.6;
 /** The laser line dying out once it has reached the top (s). */
 const LASER_FADE = 0.2;
+/** What is left of the old one fading out once the line has reached the top (s). */
+const LASER_OLD_FADE = 1.2;
 /** A Drake géant hatching: its shell's top thrown off (s), the Drake climbing out, the shell's bottom gone. */
 /** The Drake's egg bursting: in how many bands of height and shards round each it breaks. */
 const HATCH_BANDS = 3;
