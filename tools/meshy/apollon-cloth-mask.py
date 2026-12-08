@@ -13,6 +13,12 @@ import gltf_nodes as g
 
 HEM = float(os.environ.get('HEM', 0.74))  # his skirt's hem, model metres (he is 1.9 high)
 NECK = float(os.environ.get('NECK', 1.47))  # his neckline
+# a tank top (the user, 08/12: « enlever la tunique du haut des épaules … c'est comme un débardeur »): above his armpits
+# its armholes: from WIDE either side of his trunk's middle at his armpits up to STRAP at his neckline, his shoulders
+# bare outside them
+ARMPIT = float(os.environ.get('ARMPIT', 1.36))
+WIDE = float(os.environ.get('WIDE', 0.2))
+STRAP = float(os.environ.get('STRAP', 0.12))
 TRUNK = {'Hips', 'Spine', 'Spine01', 'Spine02', 'LeftShoulder', 'RightShoulder'}
 THIGH = {'LeftUpLeg', 'RightUpLeg'}
 
@@ -26,18 +32,26 @@ WE = g.acc(J, BIN, at['WEIGHTS_0'])
 names = [J['nodes'][j]['name'] for j in J['skins'][0]['joints']]
 lead = [names[JO[i, int(np.argmax(WE[i]))]] for i in range(len(P))]
 y = P[:, 1]
-cloth = np.array([(n in TRUNK and y[i] < NECK) or (n in THIGH and y[i] > HEM) for i, n in enumerate(lead)], np.float32)
+cx = float(np.median(P[[i for i, n in enumerate(lead) if n == 'Spine'], 0]))  # his trunk's middle
+side = np.abs(P[:, 0] - cx)
+hole = WIDE + (STRAP - WIDE) * np.clip((y - ARMPIT) / (NECK - ARMPIT), 0, 1)
+cloth = np.array([(n in TRUNK and y[i] < NECK and (y[i] < ARMPIT or side[i] < hole[i])) or (n in THIGH and y[i] > HEM) for i, n in enumerate(lead)], np.float32)
+print('trunk middle x', round(cx, 4))
 print('cloth', int(cloth.sum()), 'of', len(cloth))
 
-# appended as its own buffer view at the end of the one buffer (4-byte aligned)
-assert '_CLOTH' not in at, 'already masked: run it on the glb without _CLOTH'
-data = cloth.tobytes()
-pad = (-len(BIN)) % 4
-off = len(BIN) + pad
-BIN = BIN + b'\0' * pad + data
-J['bufferViews'].append({'buffer': 0, 'byteOffset': off, 'byteLength': len(data)})
-J['accessors'].append({'bufferView': len(J['bufferViews']) - 1, 'componentType': 5126, 'count': len(cloth), 'type': 'SCALAR', 'min': [float(cloth.min())], 'max': [float(cloth.max())]})
-at['_CLOTH'] = len(J['accessors']) - 1
+if '_CLOTH' in at:  # masked before: its values rewritten in place
+    acc = J['accessors'][at['_CLOTH']]
+    o = J['bufferViews'][acc['bufferView']].get('byteOffset', 0) + acc.get('byteOffset', 0)
+    BIN = BIN[:o] + cloth.tobytes() + BIN[o + len(cloth) * 4:]
+    acc['min'], acc['max'] = [float(cloth.min())], [float(cloth.max())]
+else:  # appended as its own buffer view at the end of the one buffer (4-byte aligned)
+    data = cloth.tobytes()
+    pad = (-len(BIN)) % 4
+    off = len(BIN) + pad
+    BIN = BIN + b'\0' * pad + data
+    J['bufferViews'].append({'buffer': 0, 'byteOffset': off, 'byteLength': len(data)})
+    J['accessors'].append({'bufferView': len(J['bufferViews']) - 1, 'componentType': 5126, 'count': len(cloth), 'type': 'SCALAR', 'min': [float(cloth.min())], 'max': [float(cloth.max())]})
+    at['_CLOTH'] = len(J['accessors']) - 1
 J['buffers'][0]['byteLength'] = len(BIN)
 
 js = json.dumps(J, separators=(',', ':')).encode()

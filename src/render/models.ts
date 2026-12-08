@@ -1832,7 +1832,6 @@ function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
 const APOLLON_EYES: [number, number, number][] = [[0.027, 1.742, 0.122], [0.092, 1.742, 0.12]];
 let eyeGlow: MeshBasicMaterial | undefined;
 let irisMaterial: MeshBasicMaterial | undefined;
-let eyeLeak: SpriteMaterial | undefined;
 /**
  * His eyes' light, the shape of his carved eyes (the user, 06/12: "ça ne suit pas la forme de l'oeil, seulement de son
  * iris. Il faut que ça aie la forme de son oeil"): an almond of soft cyan light, brighter to its middle, a streaked iris
@@ -1910,15 +1909,7 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     // light showed past the bridge of his nose, off his face; the glow was a sprite, turned to the camera whatever the side.
     eyeGlow = new MeshBasicMaterial({ map: new CanvasTexture(cv), color: new Color(0.2, 0.9, 1.1), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
     // (drawn a little before the face they lie on, or the socket's facets cut into them)
-    // laid over (not added: on his white marble added cyan was white)
-    eyeLeak = new SpriteMaterial({ map: eyeGlow.map, color: new Color(0.0, 0.66, 1.0), opacity: EYE.leak, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
-    // faded by how much his face (+Z of his model, the sprite's frame) turns to the eye: in the shader, as a unit's
-    // copy of him (SkeletonUtils) keeps no onBeforeRender
-    eyeLeak.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vFacing;\nvoid main() {\n  vFacing = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz).z;');
-      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vFacing;\nvoid main() {').replace('#include <tonemapping_fragment>', 'gl_FragColor.a *= clamp((vFacing - 0.15) / 0.35, 0.0, 1.0);\n  #include <tonemapping_fragment>');
-    };
-    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.3, 1.3, 1.3), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.8, 1.8, 1.8), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   }
   // in the model's space
   const eyes = new Group();
@@ -1981,15 +1972,7 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     lay(iris, EYE.out, z);
     lay(s, EYE.out * 2, z);
     iris.userData.noPick = s.userData.noPick = true; // light, not him: no part of what a click or his outline takes
-    // Their light seen from the game's camera too (the user, 08/12: « ajouter les yeux luminescents … pour se rendre
-    // compte »): from 45° above, v6's fringe and brows hide his eyes. A glow over each, drawn over his hair, only while
-    // he faces the camera (from the side it showed off his face, 06/12).
-    const leak = new Sprite(eyeLeak);
-    leak.position.set(x + EYE.dx + side * EYE.apart, y + EYE.up, z + EYE.leakOut); // (lay has put the iris's own at 0)
-    leak.scale.setScalar(EYE.leakSize);
-    leak.renderOrder = 4;
-    leak.userData.noPick = true;
-    eyes.add(iris, s, leak);
+    eyes.add(iris, s);
   }
   return eyes;
 }
@@ -2003,7 +1986,7 @@ const CAPE_INSIDE = 0.45;
  * nez, les yeux ne sont pas centrés, mais trop à gauche"). Measured on the mesh as loaded: his nose's ridge at x 0.063,
  * his face's middle at 0.0575, his sockets level in depth; the lights stood about 0.038.
  */
-const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.024, leak: 1, leakSize: 0.08, leakOut: 0.03 };
+const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.034, light: 0.9, lightR: 0.03 };
 
 /** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
 const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
@@ -2258,6 +2241,15 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         vec3 leafColour = ${APOLLON_TRY.teamLaurel ? 'teamColor' : `vec3(${LAUREL.cyan.join(', ')})`};
         diffuseColor.rgb = mix(diffuseColor.rgb, leafColour * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
         totalEmissiveRadiance += leafColour * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
+        ${BODY === 'actuel' ? '' : `{ // his eyes' light on his face round them (the user, 08/12: « les yeux plus forts », but no ball of light
+          // floating before them): on his skin, so the brow and cheekbones still lit when his eyes are hidden from above
+          float eyeLit = 0.0;
+          ${APOLLON_EYES.map(([x, y, z]) => `{ vec3 ed = (vMarble - vec3(${x.toFixed(4)}, ${(y + EYE.up).toFixed(4)}, ${z.toFixed(4)})) / ${EYE.lightR.toFixed(3)}; eyeLit += exp(-dot(ed, ed)); }`).join('\n          ')}
+          eyeLit = min(eyeLit, 1.0) * marble;
+          // tinted, not only lit: cyan added to his white marble stayed white
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.45, 0.8) * ${APOLLON_MATTE.tone.toFixed(2)}, eyeLit * 0.85);
+          totalEmissiveRadiance += vec3(0.05, 0.6, 1.0) * eyeLit * ${EYE.light.toFixed(2)};
+        }`}
         ${APOLLON_TRY.cape === 'holo' ? `{ // his cape's rainbow sheen: its hue turning with the angle it is seen at, strongest along its folds' edges
           vec3 hv = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
           float hf = 1.0 - abs(dot(normal, hv));
