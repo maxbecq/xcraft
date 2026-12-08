@@ -4005,10 +4005,10 @@ export class Effects {
    */
   /** A Drake géant hatching: its shell bursting in pale shards thrown out and falling, a warm flash, drops of the egg. */
   hatch(at: Vector3, size: number): void {
-    this.flash(at, 0xffa050, 1.2 * size);
+    // matter only (the user 08/12: « Pas de cercle de lumière au moment de la brisure »): the egg's fluid splashing out,
+    // small bits of shell, no flash, no ring, no glows
     for (let i = 0; i < 26; i++) this.spawn(this.tex.smoke, i % 3 ? 0xb8ac78 : 0x8a7a50, at.clone().add(rnd(size * 0.6)), rnd(3.5 * size).setY(1.5 + Math.random() * 3), 0.9 + Math.random() * 0.5, 0.18 * size, 0.12 * size, 1, 9, false);
-    for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, 0xb8e070, at.clone().add(rnd(size * 0.4)), rnd(2.2).setY(1 + Math.random() * 2), 0.8, 0.1, 0.05, 0.8, 9, true);
-    this.ring(at.clone().setY(at.y - size * 1.1), 0xff9a40, size * 1.1, 0.4);
+    for (let i = 0; i < 20; i++) this.chips.spawn(at.clone().add(rnd(size * 0.5)), rnd(3 * size).setY(1.5 + Math.random() * 2.5), 1 + Math.random() * 0.5, 0.03 + Math.random() * 0.04, i % 2 ? 0xc8e0a0 : 0x9ab870, 9, 0.5, at.y - size);
   }
 
   /** A soldier raised by Isis, getting up: a column of white and blue rays rising round it, a wave of halo widening at

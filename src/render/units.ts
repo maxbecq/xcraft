@@ -1920,12 +1920,6 @@ export class EntityRenderer {
   }
 
   /**
-   * A Drake géant out of its cocoon (the user 08/12, on the mock-up: « vidéo demandée »): the shell cracks in two round
-   * its middle, its top thrown off and falling away, its bottom left on the ground a moment, open, fading; the Drake
-   * géant climbs out of it, small at first, unfolding to its full size as it rises. Two copies of the shell (its look,
-   * render/cocoon.ts), each cut by a clipping plane at the crack.
-   */
-  /**
    * An Yggdrasill uprooted (the user 08/12: something discreet; then « un saut brusque du modèle enraciné au début de
    * l'animation, et il faut faire disparaître progressivement le socle »): the walking tree takes the planted one's place
    * crown for crown, its roots still in the ground, and pulls itself up out of it, swaying a little; the planted one's
@@ -2009,53 +2003,90 @@ export class EntityRenderer {
     v.uproot = undefined;
   }
 
+  /**
+   * A Drake géant out of its cocoon (the user 08/12, on the mock-up: « vidéo demandée »; then « L'œuf doit éclater en
+   * plein de morceaux différents. Pas de cercle de lumière au moment de la brisure »): the shell bursts into shards,
+   * thrown out round it, turning over, falling to the ground and fading there, while the Drake géant, curled in it,
+   * stands up. Each shard is a copy of the shell (its look, render/cocoon.ts) cut to a piece of it by four clipping
+   * planes, between two heights and two bearings, made again every frame from where the shard has flown.
+   */
   private hatchStart(v: View, egg: Mesh): View['hatch'] {
-    const halves = [new Plane(new Vector3(0, -1, 0)), new Plane(new Vector3(0, 1, 0))].map((plane) => {
-      const m = egg.material as MeshStandardMaterial;
-      const c = Object.assign(owned(m.clone()), { clippingPlanes: [plane], side: DoubleSide });
-      c.onBeforeCompile = m.onBeforeCompile;
-      c.customProgramCacheKey = () => 'cocoon|half';
-      const half = new Mesh(egg.geometry, c);
-      half.position.copy(egg.position);
-      half.scale.copy(egg.scale);
-      half.rotation.copy(egg.rotation);
-      half.renderOrder = 3;
-      half.userData.noPick = true;
-      half.userData.noAo = true;
-      v.root.add(half);
-      return { half, plane, from: egg.position.clone() };
-    });
+    egg.geometry.computeBoundingBox();
+    const gb = egg.geometry.boundingBox!;
+    const m = egg.material as MeshStandardMaterial;
+    const ground = v.root.position.y;
+    const shards: NonNullable<View['hatch']>['shards'] = [];
+    const bands = [gb.min.y - 0.01, MathUtils.lerp(gb.min.y, gb.max.y, 0.3), MathUtils.lerp(gb.min.y, gb.max.y, 0.62), gb.max.y + 0.01];
+    for (let b = 0; b < HATCH_BANDS; b++) {
+      const turn = Math.random() * 6.28;
+      for (let i = 0; i < HATCH_SECTORS; i++) {
+        // ragged: the bands' edges and the bearings jittered shard by shard (shared edges would show the grid)
+        const a0 = turn + (i / HATCH_SECTORS) * Math.PI * 2;
+        const a1 = turn + ((i + 1) / HATCH_SECTORS) * Math.PI * 2;
+        const y0 = bands[b] + (b ? (Math.random() - 0.5) * 0.08 : 0);
+        const y1 = bands[b + 1] + (b < HATCH_BANDS - 1 ? (Math.random() - 0.5) * 0.08 : 0);
+        const local = [
+          new Plane(new Vector3(0, 1, 0), -y0),
+          new Plane(new Vector3(0, -1, 0), y1),
+          new Plane(new Vector3(-Math.sin(a0), 0, Math.cos(a0)), 0),
+          new Plane(new Vector3(Math.sin(a1), 0, -Math.cos(a1)), 0),
+        ];
+        const planes = local.map((q) => q.clone());
+        const c = Object.assign(owned(m.clone()), { clippingPlanes: planes, side: DoubleSide });
+        c.onBeforeCompile = m.onBeforeCompile;
+        c.customProgramCacheKey = () => 'cocoon|shard';
+        // turned about its own middle: the shell inside a pivot set there
+        const am = (a0 + a1) / 2;
+        const ym = (y0 + y1) / 2;
+        const r = 0.5 * Math.sqrt(Math.max(0, 1 - (2 * (ym - (gb.min.y + gb.max.y) / 2) / (gb.max.y - gb.min.y)) ** 2));
+        const mid = new Vector3(Math.cos(am) * r * (gb.max.x - gb.min.x), ym, Math.sin(am) * r * (gb.max.z - gb.min.z));
+        const shell = new Mesh(egg.geometry, c);
+        shell.position.copy(mid).negate();
+        shell.renderOrder = 3;
+        shell.userData.noPick = true;
+        shell.userData.noAo = true;
+        const pivot = new Group();
+        pivot.add(shell);
+        pivot.scale.copy(egg.scale);
+        pivot.rotation.copy(egg.rotation);
+        pivot.position.copy(egg.position).add(mid.clone().multiply(egg.scale));
+        v.root.add(pivot);
+        const out = new Vector3(Math.cos(am), 0, Math.sin(am));
+        const vel = out.multiplyScalar(egg.scale.x * (1.6 + Math.random() * 1.4)).setY(egg.scale.y * (1.2 + 1.6 * (b / HATCH_BANDS) + Math.random()));
+        const spin = new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
+        shards.push({ pivot, shell, local, planes, vel, spin, rest: 0.02 + Math.random() * 0.04, landed: -1 });
+      }
+    }
     const size = egg.scale.x;
-    return { t: 0, halves, crack: egg.position.y, size, scale: v.model.scale.x, lift: v.model.position.y, low: Math.max(0.05, egg.position.y - size * 0.35) };
+    return { t: 0, shards, ground, size, lift: v.model.position.y, low: v.model.position.y - size * 0.35 };
   }
 
   private hatchStep(v: View, dt: number): void {
     const h = v.hatch!;
     h.t += dt;
     const S = MathUtils.smootherstep;
-    const y0 = v.root.position.y;
-    const [bottom, top] = h.halves;
-    bottom.plane.constant = y0 + h.crack; // keeps what is below the crack
-    // the top thrown up and off to one side, turning over, then falling, fading
-    const u = Math.min(1, h.t / HATCH_TOP);
-    top.half.position.set(top.from.x + 0.9 * h.size * u, top.from.y + h.size * (2.2 * u - 2.6 * u * u), top.from.z + 0.4 * h.size * u);
-    top.half.rotation.z = -2.2 * u;
-    // the top half's plane follows it: its crack, in its own frame
-    top.half.updateMatrixWorld(true);
-    top.plane.setFromNormalAndCoplanarPoint(new Vector3(0, 1, 0).applyQuaternion(top.half.getWorldQuaternion(new Quaternion())), top.half.localToWorld(new Vector3(0, (h.crack - top.from.y) / h.size, 0)));
-    (top.half.material as MeshStandardMaterial).opacity = 0.32 * (1 - S(u, 0.6, 1));
-    (bottom.half.material as MeshStandardMaterial).opacity = 0.32 * (1 - S(h.t, HATCH_S * 0.6, HATCH_S));
-    bottom.half.position.y = bottom.from.y - h.size * 0.4 * S(h.t, HATCH_S * 0.5, HATCH_S);
-    // the Drake géant climbing out: from curled in the shell to its height, small then full size
-    const k = S(h.t, 0.05, HATCH_RISE);
-    v.model.scale.setScalar(h.scale * (0.45 + 0.55 * k));
-    v.model.position.y = MathUtils.lerp(h.low, Math.max(h.lift, v.model.position.y), k);
-    if (h.t < HATCH_S) return;
-    for (const { half } of h.halves) {
-      half.removeFromParent();
-      (half.material as Material).dispose();
+    for (const s of h.shards) {
+      const p = s.pivot.position;
+      if (s.landed < 0) {
+        s.vel.y -= 9 * dt;
+        p.addScaledVector(s.vel, dt);
+        s.pivot.rotation.x += s.spin.x * dt;
+        s.pivot.rotation.y += s.spin.y * dt;
+        s.pivot.rotation.z += s.spin.z * dt;
+        if (p.y <= s.rest && s.vel.y < 0) (p.y = s.rest), (s.landed = h.t);
+      }
+      // lying on the ground a moment, then gone
+      (s.shell.material as MeshStandardMaterial).opacity = 0.32 * (s.landed < 0 ? 1 : 1 - S(h.t - s.landed, 0.3, 1.1));
+      s.shell.updateMatrixWorld(true);
+      s.local.forEach((q, i) => s.planes[i].copy(q).applyMatrix4(s.shell.matrixWorld));
     }
-    v.model.scale.setScalar(h.scale);
+    // the Drake géant, curled in the shell, standing up as it bursts (its own size throughout: nothing swells)
+    v.model.position.y = MathUtils.lerp(h.low, Math.max(h.lift, v.model.position.y), S(h.t, 0.05, HATCH_RISE));
+    if (h.t < HATCH_S) return;
+    for (const s of h.shards) {
+      s.pivot.removeFromParent();
+      (s.shell.material as Material).dispose();
+    }
     v.hatch = undefined;
   }
 
@@ -5508,9 +5539,11 @@ const LASER_S = 2.6;
 /** The laser line dying out once it has reached the top (s). */
 const LASER_FADE = 0.2;
 /** A Drake géant hatching: its shell's top thrown off (s), the Drake climbing out, the shell's bottom gone. */
-const HATCH_TOP = 0.9;
+/** The Drake's egg bursting: in how many bands of height and shards round each it breaks. */
+const HATCH_BANDS = 3;
+const HATCH_SECTORS = 6;
 const HATCH_RISE = 1.3;
-const HATCH_S = 2.2;
+const HATCH_S = 3;
 /** A building destroyed: how long it takes to cave in, and to burn out and sink away (s). */
 const RUIN_FALL = 1.6;
 const RUIN_S = 8;
