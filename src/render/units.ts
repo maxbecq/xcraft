@@ -3338,10 +3338,11 @@ export class EntityRenderer {
           rHand.updateMatrixWorld(true);
           // the string hand on the line: at the string by the bow, drawn to his chin, flung back loosed
           const nock = anchor.clone().lerp(grip, SHOT_NOCK);
-          const loose = anchor.clone().addScaledVector(aim, -SHOT_LOOSE).addScaledVector(UP, 0.05).addScaledVector(side, -0.08);
-          const hold = t < d0 ? anchor.clone().lerp(loose, ease(t / d0))
+          const full = anchor.clone().addScaledVector(aim, -SHOT_BACK);
+          const loose = full.clone().addScaledVector(aim, -SHOT_LOOSE).addScaledVector(UP, 0.05).addScaledVector(side, -0.08);
+          const hold = t < d0 ? full.clone().lerp(loose, ease(t / d0))
             : t < d1 ? loose.clone().lerp(nock, ease((t - d0) / (d1 - d0)))
-            : t < d2 ? nock.clone().lerp(anchor, ease((t - d1) / (d2 - d1))) : anchor;
+            : t < d2 ? nock.clone().lerp(full, ease((t - d1) / (d2 - d1))) : full;
           twoBone(lArm, lFore, lHand, hold, aim.clone().negate().addScaledVector(UP, -0.7), turnWorld);
         }
         // eased in and out with his shooting
@@ -4361,8 +4362,12 @@ const SHOT_NOCK = 0.8;
 const SHOT_CHIN = 0.6;
 /** His string hand at his chin, this far toward its own shoulder. */
 const SHOT_CHEEK = 0.2;
-/** How far the string runs before his chest and face (world units, across the arrow). */
-const SHOT_CLEAR = 0.3;
+/** How far the string runs before his chest and face (world units, across the arrow): 0.3 put his string hand in his
+ * chin (the user, 08/12, on v6: "elle tend à entrer encore dans le menton"). */
+const SHOT_CLEAR = 0.38;
+/** At full draw his string hand this far further back along the arrow, past his chin (the user, 08/12: "reculer encore un
+ * peu la main pour tendre plus la corde"). */
+const SHOT_BACK = 0.12;
 const SHOT_LOOSE = 0.25;
 /** The share of his bow wrist's turn about the forearm that the forearm takes. */
 const SHOT_WRIST_TO_FORE = 0.6;
