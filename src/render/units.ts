@@ -4993,21 +4993,47 @@ function ankyTurn(e: Entity, cooldown: number): number | undefined {
 }
 /** The Ankylosaure's catapult (tools/meshy/ankylocatapulte.py): its arm at rest laid back over the tail, swung forward
  * faster and faster onto its stop as the rock leaves (the shot comes as the cooldown runs out, so the rock leaves the
- * cup there: muzzle), then let back down slowly. */
+ * cup there: muzzle), then let back down slowly. Just before, its driver throws himself back pulling the lever in his
+ * right fist, which sets it off (the user 08/12: « que le chevalier tire une sorte de manette au moment où le trébuchet
+ * se déclenche »); he lets it go as the arm comes back. */
 const CATAPULT_SWING = 1.6; // radians, from laid back to its stop forward of upright
 const CATAPULT_THROW_MS = 220;
 const CATAPULT_BACK_MS = 900;
+const LEVER_PULL_MS = 260; // the pull, ending as the arm starts
+const LEVER_LEAN = -0.26; // radians the driver leans back by, as built (tools/meshy/ankylocatapulte.py LEAN)
+const LEVER_TILT = -0.55; // radians the lever is pulled back by, towards him
+const LEVER_HOLD_MS = 350;
+const LEVER_LET_MS = 400;
+const _lean = new Quaternion();
 function catapultArm(v: View, e: Entity, lobbing: boolean): void {
-  const arm = (v.model.userData.catapultArm ??= v.model.getObjectByName('catapulte_bras') ?? null) as Object3D | null;
+  const ud = v.model.userData;
+  const arm = (ud.catapultArm ??= v.model.getObjectByName('catapulte_bras') ?? null) as Object3D | null;
   if (!arm) return;
+  const driver = (ud.catapultDriver ??= v.model.getObjectByName('cavalier') ?? null) as Object3D | null;
+  const lever = (ud.catapultLever ??= v.model.getObjectByName('cavalier_levier') ?? null) as Object3D | null;
   let k = 0;
+  let pull = 0;
   if (lobbing && !ANKY_COLD.has(e.id)) {
     const { left, since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
-    if (since >= 0 && since < CATAPULT_BACK_MS) k = 1 - MathUtils.smoothstep(since, 0, CATAPULT_BACK_MS);
-    else if (left < CATAPULT_THROW_MS) k = (1 - left / CATAPULT_THROW_MS) ** 2;
+    if (since >= 0 && since < CATAPULT_BACK_MS) {
+      k = 1 - MathUtils.smoothstep(since, 0, CATAPULT_BACK_MS);
+      pull = 1 - MathUtils.smoothstep(since, LEVER_HOLD_MS, LEVER_HOLD_MS + LEVER_LET_MS);
+    } else {
+      if (left < CATAPULT_THROW_MS) k = (1 - left / CATAPULT_THROW_MS) ** 2;
+      pull = MathUtils.smoothstep(CATAPULT_THROW_MS + LEVER_PULL_MS - left, 0, LEVER_PULL_MS);
+    }
   }
   arm.rotation.x = CATAPULT_SWING * k;
+  // both hang from bones, so each keeps its rest turn: turned from it about x, the model's own
+  tilt(driver, LEVER_LEAN * pull);
+  tilt(lever, LEVER_TILT * pull); // further than his fist goes: seen from the game's height
 }
+function tilt(o: Object3D | null, angle: number): void {
+  if (!o) return;
+  const rest = (o.userData.rest ??= o.quaternion.clone()) as Quaternion;
+  o.quaternion.copy(rest).multiply(_lean.setFromAxisAngle(X_AXIS, angle));
+}
+const X_AXIS = new Vector3(1, 0, 0);
 
 /** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
 let tickAlpha = 0;

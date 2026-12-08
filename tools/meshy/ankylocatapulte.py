@@ -53,6 +53,7 @@ bm = bmesh.new()
 bm.from_mesh(body.data)
 bm.verts.ensure_lookup_table()
 backs = rails = 0
+throne = set()  # the backrest's and the rails' vertices, kept out of the driver's arm
 for comp in loose_parts(bm):
     lo = Vector([min(v.co[i] for v in comp) for i in range(3)])
     hi = Vector([max(v.co[i] for v in comp) for i in range(3)])
@@ -67,6 +68,7 @@ for comp in loose_parts(bm):
         k, rails = 0.4, rails + 1
     else:
         continue
+    throne.update(v.index for v in comp)
     for v in comp:
         if v.co.z > SEAT:
             v.co.z = SEAT + (v.co.z - SEAT) * k
@@ -74,6 +76,63 @@ bm.to_mesh(body.data)
 bm.free()
 body.data.update()
 print(f"THRONE top now {max(v.co.z for v in body.data.vertices):.3f}; {backs} backrest parts, {rails} rail parts brought down")
+
+# --- the driver, a bone of his own to throw himself back as he pulls the lever in his right fist (-x; the head is -y) ---
+# The Rodin driver is one with the beast, broken into small pieces: his arm alone tears when turned, so his whole body
+# above the lap leans back about his hips, softly from the lap up; the throne, the lanterns and the seat kept still.
+HIP = Vector((0.0, -0.06, 0.79))
+LEAN = -0.26  # radians the game throws him back by (render/units.ts LEVER_LEAN), for the previews
+grp = body.vertex_groups.new(name="cavalier")
+cl = lambda t: max(0.0, min(1.0, t))
+lean_w = {}
+for v in body.data.vertices:
+    p = v.co
+    if v.index in throne or not (-0.16 < p.x < 0.16 and -0.34 < p.y < 0.0 and p.z < 1.2):
+        continue
+    w = cl((p.z - 0.8) / 0.06)
+    if w > 0:
+        lean_w[v.index] = w
+for i, w in lean_w.items():
+    for g in body.data.vertices[i].groups:
+        g.weight *= 1 - w
+    grp.add([i], w, "REPLACE")
+hand = Vector((-0.1, -0.32, 0.95))  # the lever's knob, before his right knee by his fist, high enough to be seen (by eye: the arm's pieces are no guide)
+print(f"DRIVER {len(lean_w)} vertices, right fist at {tuple(round(x, 3) for x in hand)}")
+bpy.context.view_layer.objects.active = arm_obj
+bpy.ops.object.mode_set(mode="EDIT")
+eb = arm_obj.data.edit_bones.new("cavalier")
+eb.head, eb.tail, eb.roll = HIP, HIP + Vector((0, 0.06, 0)), 0  # along +y: its own x the model's
+eb.parent = arm_obj.data.edit_bones["spine"]
+bpy.ops.object.mode_set(mode="OBJECT")
+# the lever: a wooden haft from the seat's floor up into his hand, a dark knob on it
+base = Vector((hand.x, hand.y, SEAT - 0.015))
+length = hand.z - base.z + 0.05  # its knob above the rails, seen from above
+bm = bmesh.new()
+bmesh.ops.create_cone(bm, segments=6, radius1=0.013, radius2=0.011, depth=length, cap_ends=True, matrix=Matrix.Translation((0, 0, length / 2)))
+knob = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.024, matrix=Matrix.Translation((0, 0, length)))
+lm = bpy.data.meshes.new("cavalier_levier")
+bm.to_mesh(lm)
+bm.free()
+wood, iron = bpy.data.materials.new("levier_bois"), bpy.data.materials.new("levier_fer")
+wood.diffuse_color, iron.diffuse_color = (0.42, 0.24, 0.1, 1), (0.75, 0.55, 0.2, 1)
+for m, c in ((wood, (0.42, 0.24, 0.1, 1)), (iron, (0.75, 0.55, 0.2, 1))):
+    m.use_nodes = True
+    m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = c
+lm.materials.append(wood)
+lm.materials.append(iron)
+for f in lm.polygons:
+    f.material_index = 1 if sum((lm.vertices[i].co.z for i in f.vertices), 0) / len(f.vertices) > length - 0.02 else 0
+lever = bpy.data.objects.new("cavalier_levier", lm)
+bpy.context.scene.collection.objects.link(lever)
+lever.location = base
+print(f"LEVER {length:.3f} long")
+bpy.context.view_layer.update()
+lever.parent = arm_obj
+lever.parent_type = "BONE"
+lever.parent_bone = "spine"
+spine = arm_obj.data.bones["spine"]
+lever.matrix_parent_inverse = (arm_obj.matrix_world @ spine.matrix_local @ Matrix.Translation((0, spine.length, 0))).inverted()
+bpy.context.view_layer.update()
 
 # --- the catapult ---
 before = set(bpy.data.objects)
