@@ -7,7 +7,7 @@ import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils, PlaneGeometry,
+  MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
 } from 'three';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -37,9 +37,9 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
-import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
-import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
+import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
+import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
 // Kept for main.ts, which imports them from here.
@@ -793,11 +793,15 @@ export class EntityRenderer {
   private readonly warps = new Map<View, Warp>();
   /** Past the first frame: what is there then was there from the start, and does not come in. */
   private live = false;
+  /** Buildings destroyed: broken into chunks that topple and crash, stumps of wall left in a heap of rubble (ruinStep). */
+  private ruins: Ruin[] = [];
   private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
   private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
+  /** Élémentaires merging into a Golem (Fusion): drawn to where it rises, poured out of from the top down (fuseStep). */
+  private fusing: { v: View; age: number; from: Vector3; to: Vector3; ball: Ball; saved: [Mesh, Material | Material[]][]; r0: number; c0: Vector3; c1: Vector3; r1: number }[] = [];
   private last = performance.now();
   /** The player plays Dieux: selection rings drawn as circles of runes (rune-ring.ts). */
   private runes = false;
@@ -1403,16 +1407,32 @@ export class EntityRenderer {
     const morphing = !!to && !!(e.def as BuildingDef).morphs?.includes(to);
     if (morphing && !v.morph) {
       const a = siteSize(e.type), b = siteSize(to);
+      // The Grand Conseil's dome is set down by a crane at a corner: its scaffolding keeps to the walls.
+      const crowned = e.type === 'conseil' && to === 'grandconseil';
+      const tall = Math.max(a.y, b.y);
       // Across, held to the footprint (less its poles' margin): the Silo's depth, its walkways and poles round it, spilled
       // well past the Grenier's two cells (the user: out of proportion with both). Up, the taller of the two.
       const fp = (e.def as BuildingDef).size - 0.1;
-      const made = buildingSite((e.def as BuildingDef).size, new Vector3(Math.min(fp, Math.max(a.x, b.x)), Math.max(a.y, b.y), Math.min(fp, Math.max(a.z, b.z))));
+      const size = new Vector3(Math.min(fp, Math.max(a.x, b.x)), tall * (crowned ? CROWN_SITE : 1), Math.min(fp, Math.max(a.z, b.z)));
+      const made = buildingSite((e.def as BuildingDef).size, size);
       for (const s of made.storeys) {
         s.visible = false;
         s.traverse((o) => (o.userData.noPick = true));
       }
       v.root.add(...made.storeys);
-      v.morph = { storeys: made.storeys, t: 0, down: false };
+      let rig: Crane | undefined;
+      if (crowned) {
+        // at the scaffolding's back corner, its jib reaching over the middle
+        const w = size.x / 2 + 0.45, d = size.z / 2 + 0.45;
+        // above the new one's top: its height from the old model as drawn, in the ratio of their templates (smaller)
+        rig = crane((this.span(v)[1] * b.y) / a.y + 0.9, Math.hypot(w, d)); // just over the new top (the user 08/12: « trop haute »)
+        rig.group.position.set(w, 0, -d);
+        rig.group.rotation.order = 'YXZ'; // turned to face the middle, then tilted on its foot (raised, lowered: craneUp)
+        rig.group.rotation.y = Math.atan2(-d, -w);
+        rig.group.visible = false;
+        v.root.add(rig.group);
+      }
+      v.morph = { storeys: made.storeys, t: 0, down: false, rig };
     }
     const m = v.morph;
     if (!m) return;
@@ -1422,10 +1442,20 @@ export class EntityRenderer {
     m.t += dt;
     if (m.down ? m.t > n * STOREY_S + 0.1 : m.t === Infinity) {
       for (const s of m.storeys) s.removeFromParent();
+      if (m.rig && !m.down) (m.rig.group.removeFromParent(), free(m.rig.group));
       v.morph = undefined;
       return;
     }
     m.storeys.forEach((s, i) => (s.visible = m.down ? m.t < (n - i) * STOREY_S : m.t >= i * STOREY_S));
+    // the crane put up once the scaffolding is, its hook hanging short
+    if (m.rig && !m.down) {
+      // (the user 08/12: « Elle ne doit pas apparaître et disparaître par gonflement »): laid on the ground, it is raised
+      // on its foot as such a crane was
+      const S = MathUtils.smootherstep;
+      craneUp(m.rig, S(m.t, n * STOREY_S, n * STOREY_S + 0.4), S(m.t, n * STOREY_S + 0.3, n * STOREY_S + 1.8));
+      m.rig.hook.position.set(m.rig.tip.x, m.rig.tip.y - 0.35, 0);
+      m.rig.rope.scale.y = 0.35;
+    }
   }
 
   /**
@@ -1481,6 +1511,893 @@ export class EntityRenderer {
     return { g, t: 0, yaw: body.rotation.y, old, fades };
   }
 
+  /**
+   * An Élémentaire changing its form (the user 08/12, on the transitions mock-up: « fais une vidéo d'exemple »; then, on
+   * the video, a way of its own for each form): into fire, the new body gains on the old from its feet up; into earth,
+   * from its belly outwards, up and down at once, « comme s'ils se solidifiaient »; into water, the old body goes up in
+   * a cloud of water from its feet, the cloud rises to the water form's height and the new body takes shape in it from
+   * the top down; into air (or back to its base), from the top down. Both bodies are cut on the lines by clipping
+   * planes on their own copies of the materials; their matter breaks off the lines (render/effects.ts SHIFT_LINES).
+   */
+  /**
+   * An Élémentaire turning to fire (the user 08/12: « comme si vraiment l'élémentaire prenait feu et qu'il était mangé par
+   * des flammes qui lui masquent tout le corps et hop ça devient l'élémentaire de feu »): flames catch at its feet and
+   * spread over it until they hide all of it (ENGULF, render/effects.ts); hidden in them, the old body gives way to the
+   * fire form; the flames then die down off it. Nothing cut: both bodies stay whole, one hidden while the other shows.
+   */
+  private engulfStart(v: View, old: Object3D): NonNullable<View['engulf']> {
+    v.root.add(old);
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    const size = box.getSize(new Vector3());
+    v.model.visible = false;
+    return { old, t: 0, lo: box.min.y - v.root.position.y, h: size.y, r: Math.max(size.x, size.z) * 0.5 };
+  }
+
+  private engulfStep(v: View, e: Entity, dt: number): void {
+    const g = v.engulf!;
+    g.t += dt;
+    const S = MathUtils.smootherstep;
+    // caught at the feet, all over it in a moment; held while the bodies swap; dying down off the fire form
+    const cover = S(g.t, 0, ENGULF_CATCH);
+    const k = Math.min(S(g.t, 0, ENGULF_CATCH * 0.6), 1 - S(g.t, ENGULF_SWAP + 0.15, ENGULF_S));
+    if (g.t >= ENGULF_SWAP && g.old.parent) {
+      g.old.removeFromParent();
+      free(g.old);
+      v.model.visible = true;
+    }
+    const p = v.root.position;
+    ENGULF.set(e.id, { at: new Vector3(p.x, p.y + g.lo, p.z), h: g.h * (0.25 + 0.75 * cover), r: g.r, k });
+    if (g.t < ENGULF_S) return;
+    ENGULF.delete(e.id);
+    v.engulf = undefined;
+  }
+
+  private shiftStart(v: View, old: Object3D, from: string): View['shift'] {
+    const to = v.type;
+    const mode: NonNullable<View['shift']>['mode'] = to === 'elementaire' ? 'up' : to === 'elemterre' ? 'belly' : to === 'elemeau' ? 'vapour' : 'down';
+    v.root.add(old);
+    // Both measured standing on the ground: the old body then keeps to the new one's height (a flyer's), so the two
+    // meet on one line; going up in a cloud, the old one keeps to its own.
+    const lift = v.model.position.y;
+    const oldLift = old.position.y;
+    v.model.position.y = old.position.y = 0;
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    const base = v.root.position.y;
+    v.model.position.y = lift;
+    old.position.y = mode === 'vapour' ? oldLift : lift;
+    // the new body's planes and the old one's: each keeps what is on its plane's normal side
+    const fresh = [new Plane(new Vector3(0, 1, 0)), new Plane(new Vector3(0, -1, 0))];
+    const gone = [new Plane(new Vector3(0, 1, 0)), new Plane(new Vector3(0, -1, 0))];
+    const cut = (m: Material, planes: Plane[], clipIntersection = false) => Object.assign(owned(m.clone()), { clippingPlanes: planes, clipIntersection, clipShadows: !clipIntersection });
+    const whole: Mesh[] = [];
+    const oldWhole: Mesh[] = [];
+    const saved: [Mesh, Material | Material[]][] = [];
+    v.model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      // a shader of its own (glass, flame) is not cut: shown whole once the line is half way
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (whole.push(mesh), (mesh.visible = false));
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, fresh)) : cut(mesh.material, fresh);
+    });
+    // neither drawn in the ambient-occlusion pass meanwhile: it draws them whole, without the planes (post.ts)
+    const ao: [Object3D, boolean][] = [];
+    for (const body of [v.model, old]) body.traverse((o) => void ((o as Mesh).isMesh && (ao.push([o, !!o.userData.noAo]), (o.userData.noAo = true))));
+    // into earth, the old body is hidden in the band between the two planes (both clip: intersected)
+    old.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void oldWhole.push(mesh);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, gone, mode === 'belly')) : cut(mesh.material, gone, mode === 'belly');
+    });
+    return { old, t: 0, mode, fresh, gone, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.05, saved, whole, oldWhole, from, ao };
+  }
+
+  /** Its own copies of `model`'s materials (not a shader's own: left whole), cut by `plane`; the originals, to put back. */
+  private cutBy(model: Object3D, plane: Plane): [Mesh, Material | Material[]][] {
+    const saved: [Mesh, Material | Material[]][] = [];
+    const cut = (m: Material) => Object.assign(owned(m.clone()), { clippingPlanes: [plane], clipShadows: true });
+    model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh || [mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return;
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cut) : cut(mesh.material);
+    });
+    return saved;
+  }
+
+  /** Its height, feet to top, from its root (world units). */
+  private span(v: View): [number, number] {
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    return [box.min.y - v.root.position.y - 0.05, box.max.y - v.root.position.y + 0.05];
+  }
+
+  /**
+   * Two Élémentaires fusing into a Golem (the user 08/12: « une espèce de masse unique en forme verte qui se transforme
+   * ensuite dans le golem »; then « éviter les effets de diminution, gonflement des formes et d'apparition de bas en haut.
+   * […] que les deux golems gonflent, mais forment une seule grosse boule et qui ensuite se précise dans le golem
+   * définitif »): each rounds into a ball as it goes to where the Golem stands, the two balls meeting there in one big
+   * ball, which then takes the Golem's shape, its surface drawn back to the Golem's own. A vertex shader lays each body's
+   * surface on a sphere round a point (ballOf), as much as uBallK leaves it.
+   */
+  private fuseStart(v: View, to: Vector3): (typeof this.fusing)[number] {
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    const r = Math.max(0.2, (box.max.y - box.min.y) * 0.35);
+    const ball = { c: { value: new Vector3() }, r: { value: r }, k: { value: 1 }, a: { value: 1 } };
+    const saved = ballOf(v.model, ball);
+    return { v, age: 0, from: v.root.position.clone(), to, ball, saved, r0: r, c0: box.getCenter(new Vector3()), c1: to.clone().setY(to.y + r * 2), r1: r * 2 };
+  }
+
+  private fuseStep(f: (typeof this.fusing)[number], dt: number): boolean {
+    const k = Math.min(1, (f.age += dt) / FUSE_MELT);
+    if (k >= 1) {
+      this.scene.remove(f.v.root);
+      this.release(f.v);
+      return false;
+    }
+    const S = MathUtils.smootherstep;
+    // rounding into a ball as it goes, the ball widening to the one they make together, then letting the Golem's show
+    const go = S(k, 0.1, 0.8);
+    f.v.root.position.lerpVectors(f.from, f.to, go);
+    f.ball.k.value = 1 - S(k, 0, 0.45);
+    f.ball.c.value.lerpVectors(f.c0, f.c1, go);
+    f.ball.r.value = MathUtils.lerp(f.r0, f.r1, go);
+    f.ball.a.value = 1 - S(k, 0.82, 1);
+    return true;
+  }
+
+  /**
+   * The Golem out of the Élémentaires' ball (the user 08/12: « la boule verte fait apparaître des fissures » and « un
+   * halo autour de la boule verte »; then « Plutôt que la boule explose en morceau et laisse apparaître le golem au
+   * milieu. Ne pas utiliser la texture du golem pour habiller la boule »): a ball of its own green matter, lumpy, not the
+   * Golem laid on a sphere; it cracks all over, light showing in its cracks, a green halo swelling round it; then it
+   * bursts into pieces thrown out round it, turning, falling to the ground and sinking there, and the Golem stands in
+   * its middle, the halo dying out.
+   */
+  private formStart(v: View, e: Entity): View['forming'] {
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    const h = box.max.y - box.min.y;
+    // the big ball, resting on the ground where the Golem stands, the Élémentaires' balls going to it
+    const r = 0.42 * h;
+    for (const f of this.fusing) if (f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1) (f.c1 = f.to.clone().setY(f.to.y + r)), (f.r1 = r);
+    const crack = { value: 0 };
+    const time = { value: Math.random() * 10 };
+    // a lump of green energy (the user 08/12: « mieux texturer la boule, comme un grumeau d'énergie verte »): matter, not a
+    // glow; lumpy and boiling slowly, deep green in its hollows, bright on its lumps, veins of light running in it
+    const mat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, transparent: true, opacity: 0 });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uCrack = crack;
+      sh.uniforms.uTime = time;
+      sh.vertexShader = `uniform float uTime;\nvarying vec3 vFormD;\nvarying float vLump;\n${FORM_NOISE}\n${sh.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+  vFormD = normalize(position);
+  vLump = fbm3(vFormD * 2.6 + vec3(0.0, uTime * 0.35, uTime * 0.2));
+  transformed += normal * (vLump - 0.5) * 0.22;`,
+      );
+      sh.fragmentShader = `uniform float uCrack;\nuniform float uTime;\nvarying vec3 vFormD;\nvarying float vLump;\n${FORM_NOISE}\n${sh.fragmentShader}`
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+  float fine = fbm3(vFormD * 7.0 - vec3(uTime * 0.25, 0.0, uTime * 0.3));
+  float lump = clamp(vLump * 0.8 + fine * 0.4, 0.0, 1.0);
+  diffuseColor.rgb = mix(vec3(0.02, 0.1, 0.03), vec3(0.22, 0.6, 0.16), smoothstep(0.3, 0.75, lump));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.85, 0.25), smoothstep(0.8, 0.95, lump) * 0.5);`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+  // veins of light running through it, brightest in its hollows
+  { float v = abs(fbm3(vFormD * 4.2 + vec3(uTime * 0.5, -uTime * 0.4, 0.0)) - 0.5);
+    float vein = 1.0 - smoothstep(0.0, 0.045, v);
+    totalEmissiveRadiance += vec3(0.35, 1.0, 0.3) * (0.75 * vein * (1.2 - vLump) + 0.03 * (1.0 - vLump)); }`,
+        )
+        .replace(
+          '#include <dithering_fragment>',
+          `#include <dithering_fragment>
+  if (uCrack > 0.0) {
+    vec3 q = vFormD * 3.0;
+    float l = min(abs(sin(q.x * 2.3 + sin(q.y * 3.1) * 1.4) * cos(q.z * 1.7 + sin(q.x * 2.9))), abs(sin(q.y * 2.9 + sin(q.z * 2.2) * 1.6)));
+    float reach = 1.0 - smoothstep(uCrack * 2.4 - 0.4, uCrack * 2.4, vFormD.x + 1.0);
+    gl_FragColor.rgb *= 1.0 - 0.85 * reach * (1.0 - smoothstep(0.03, 0.03 + 0.07 * uCrack, l));
+    gl_FragColor.rgb += vec3(0.45, 1.0, 0.5) * 1.6 * reach * uCrack * (1.0 - smoothstep(0.0, 0.025 + 0.03 * uCrack, l));
+  }`,
+        );
+    };
+    mat.customProgramCacheKey = () => 'formball';
+    const ball = new Mesh(FORM_BALL, mat);
+    ball.position.set(0, r, 0);
+    ball.scale.setScalar(r);
+    ball.castShadow = true;
+    ball.userData.noPick = true;
+    ball.userData.noAo = true;
+    v.root.add(ball);
+    const glow = { value: 0 };
+    const halo = new Mesh(FORM_HALO_GEO, new ShaderMaterial({ vertexShader: FORM_HALO_VERT, fragmentShader: FORM_HALO_FRAG, uniforms: { uK: glow }, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
+    halo.position.set(0, r, 0);
+    halo.scale.setScalar(r * 2.6);
+    halo.frustumCulled = false;
+    halo.renderOrder = 5;
+    halo.userData.noPick = true;
+    halo.userData.noAo = true;
+    v.root.add(halo);
+    // its pieces: chips of its shell, all over it, thrown out when it bursts
+    const pieceMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true, transparent: true });
+    const pieces = new InstancedMesh(FORM_PIECE, pieceMat, FORM_PIECES);
+    pieces.frustumCulled = false;
+    pieces.castShadow = true;
+    pieces.userData.noPick = true;
+    pieces.userData.noAo = true;
+    pieces.visible = false;
+    const bits: NonNullable<View['forming']>['bits'] = [];
+    for (let i = 0; i < FORM_PIECES; i++) {
+      // spread evenly over the sphere (a spiral)
+      const y = 1 - (2 * (i + 0.5)) / FORM_PIECES, rr = Math.sqrt(1 - y * y), a = i * 2.39996;
+      const d = new Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
+      const at = d.clone().multiplyScalar(r).setY(r + d.y * r);
+      const vel = d.clone().multiplyScalar(2 + 2.5 * Math.random()).add(new Vector3(0, 2 + 2 * Math.random(), 0));
+      bits.push({ at, vel, spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), size: r * (0.2 + 0.12 * Math.random()), q: new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d), landed: -1 });
+      pieces.setColorAt(i, FORM_C.setHex(Math.random() < 0.5 ? 0x1f5a22 : FORM_GREEN).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12)); // the lump's greens, dark to bright
+    }
+    v.root.add(pieces);
+    v.model.visible = false;
+    return { t: 0, ball, mat, crack, time, r, halo, glow, pieces, bits, scale: v.model.scale.x };
+  }
+
+  private formStep(v: View, dt: number): void {
+    const f = v.forming!;
+    f.t += dt;
+    const S = MathUtils.smootherstep;
+    const burst = FUSE_MELT + FORM_CRACK;
+    const g = f.t - burst;
+    // shown as the two balls are one, under theirs as they go (fuseStep), cracking all over and shaking a little
+    f.mat.opacity = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95);
+    f.mat.transparent = f.mat.opacity < 1;
+    f.time.value += dt;
+    f.crack.value = S(f.t, FUSE_MELT, burst);
+    f.ball.position.x = Math.sin(f.t * 47) * 0.02 * f.crack.value;
+    f.ball.visible = g < 0;
+    // the halo: swelling with the cracks, a flash as it bursts, gone as the Golem stands
+    f.glow.value = S(f.t, FUSE_MELT * 0.9, burst) * (1 - S(g, 0.1, 0.9));
+    f.halo.scale.setScalar(f.r * (2.4 + 0.5 * S(f.t, FUSE_MELT, burst) + 0.8 * S(g, 0, 0.6)));
+    // the Golem in its middle once it bursts, a little crouched, standing up
+    v.model.visible = g >= 0;
+    if (g >= 0) v.model.scale.setScalar(f.scale * (0.92 + 0.08 * S(g, 0, 0.5)));
+    f.pieces.visible = g >= 0;
+    if (g >= 0) {
+      const ground = 0;
+      f.bits.forEach((b, i) => {
+        let p = FORM_P.copy(b.at).addScaledVector(b.vel, Math.min(g, b.landed < 0 ? g : b.landed));
+        const tt = b.landed < 0 ? g : b.landed;
+        p.y -= 4.5 * tt * tt;
+        if (b.landed < 0 && p.y <= ground + b.size * 0.3) b.landed = g;
+        const sink = b.landed < 0 ? 0 : S(g - b.landed, 0.2, 0.9);
+        if (b.landed >= 0) p = p.setY(ground + b.size * 0.3 - b.size * sink);
+        FORM_Q.setFromEuler(FORM_E.set(b.spin.x * tt, b.spin.y * tt, b.spin.z * tt)).premultiply(b.q);
+        const sz = b.size * (1 - sink);
+        f.pieces.setMatrixAt(i, FORM_M.compose(p, FORM_Q, FORM_S.set(sz, sz * 0.35, sz)));
+      });
+      f.pieces.instanceMatrix.needsUpdate = true;
+    }
+    if (g < FORM_DONE) return;
+    v.model.scale.setScalar(f.scale);
+    for (const o of [f.ball, f.halo, f.pieces]) {
+      o.removeFromParent();
+      (o.material as Material).dispose();
+    }
+    f.pieces.dispose();
+    v.forming = undefined;
+  }
+
+  private shiftStep(v: View, e: Entity, dt: number): void {
+    const s = v.shift!;
+    s.t += dt;
+    const S = MathUtils.smootherstep;
+    const far = 1e4;
+    const foot = v.root.position.y + v.model.position.y; // the new body's feet
+    const span = s.hi - s.lo;
+    // a plane keeping what is above y (up) or below it (down)
+    const above = (p: Plane, y: number) => p.set(new Vector3(0, 1, 0), -y);
+    const below = (p: Plane, y: number) => p.set(new Vector3(0, -1, 0), y);
+    let k: number;
+    let line: { y: number; y2?: number; cloud?: number } | undefined;
+    if (s.mode === 'vapour') {
+      // the old body goes up from its feet in a cloud, the cloud rises to the new one's height, which takes shape in it
+      const oldFoot = v.root.position.y + s.old.position.y;
+      const a = S(s.t, 0, VAPOUR_GO);
+      const b = S(s.t, VAPOUR_GO * 0.8, VAPOUR_GO * 0.8 + VAPOUR_FORM);
+      const goneY = oldFoot + s.lo + (span + 0.1) * a;
+      above(s.gone[0], goneY);
+      below(s.gone[1], far);
+      const formY = foot + s.hi - (span + 0.1) * b;
+      above(s.fresh[0], formY);
+      below(s.fresh[1], far);
+      for (const m of s.whole) m.visible = b >= 0.5;
+      for (const m of s.oldWhole) m.visible = a < 0.5;
+      k = Math.min(1, s.t / (VAPOUR_GO * 0.8 + VAPOUR_FORM));
+      // the cloud: on the old body's line, then rising to where the new one takes shape
+      line = { y: a < 1 ? goneY : MathUtils.lerp(goneY, formY, S(s.t, VAPOUR_GO, VAPOUR_GO * 0.8 + VAPOUR_FORM * 0.4)), cloud: b < 1 ? Math.max(a < 1 ? a : 0, 1 - b) : 0 };
+    } else {
+      s.old.position.y = v.model.position.y;
+      k = Math.min(1, s.t / SHIFT_S);
+      const e2 = S(k, 0, 1);
+      if (s.mode === 'belly') {
+        // a band from the belly, widening up and down: the new body within it, the old one outside it
+        const mid = foot + (s.lo + s.hi) / 2;
+        const r = (span / 2 + 0.1) * e2;
+        above(s.fresh[0], mid - r);
+        below(s.fresh[1], mid + r);
+        s.gone[0].set(new Vector3(0, 1, 0), -(mid - r));
+        s.gone[1].set(new Vector3(0, -1, 0), mid + r);
+        // (intersected: hidden where inside both, the band)
+        s.gone[0].negate();
+        s.gone[1].negate();
+        line = { y: mid + r, y2: mid - r };
+      } else {
+        const up = s.mode === 'up';
+        const y = up ? foot + s.lo + (span + 0.1) * e2 : foot + s.hi - (span + 0.1) * e2;
+        // up: the new below the line, the old above it; down: the other way round
+        if (up) (below(s.fresh[0], y), below(s.fresh[1], far), above(s.gone[0], y), above(s.gone[1], -far));
+        else (above(s.fresh[0], y), above(s.fresh[1], -far), below(s.gone[0], y), below(s.gone[1], far));
+        line = { y };
+      }
+      for (const m of s.whole) m.visible = k >= 0.5;
+      for (const m of s.oldWhole) m.visible = k < 0.5;
+    }
+    if (k < 1) return void SHIFT_LINES.set(e.id, { ...line, from: s.from, to: e.type });
+    SHIFT_LINES.delete(e.id);
+    for (const [mesh, m] of s.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
+    }
+    for (const [o, was] of s.ao) o.userData.noAo = was;
+    s.old.removeFromParent();
+    free(s.old);
+    v.shift = undefined;
+  }
+
+  /**
+   * The Récepteur armed (the user 08/12, on the transitions mock-up: « Ok, à tester en vidéo »): the base and the dish
+   * are the same; the weapon, a spire standing in the dish, comes down from the air in three slabs, one after the other,
+   * each guided by four cyan lines down to where it lands. The spire is not a part of its own in the model: the model
+   * hides a narrow upright prism round its axis above the dish (clipping planes, intersected), and each slab is a copy of
+   * it showing only that prism within its band, its planes travelling with it.
+   */
+  private assemblyStart(v: View): View['assembly'] {
+    // measured in its root's space: the view is not yet where it stands (the planes, in the world's, follow it: step)
+    const [lo, hi] = this.span(v);
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    const mid = v.root.worldToLocal(box.getCenter(new Vector3()));
+    const h = ASSEMBLY_PRISM * Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    const at = (f: number) => lo + (hi - lo) * f;
+    // the prism's four sides, each keeping what is on its inner side (constants set by step)
+    const sides = () => [new Plane(new Vector3(1, 0, 0)), new Plane(new Vector3(-1, 0, 0)), new Plane(new Vector3(0, 0, 1)), new Plane(new Vector3(0, 0, -1))];
+    // the model, all but the prism above the dish: clipped where inside all four sides and above the split
+    const hide = [...sides(), new Plane(new Vector3(0, -1, 0))];
+    const saved = this.cutBy(v.model, hide[4]);
+    // (its shadow left whole: the shadow pass does not intersect the planes)
+    for (const [mesh] of saved) for (const m of [mesh.material].flat()) Object.assign(m, { clippingPlanes: hide, clipIntersection: true, clipShadows: false });
+    const bands = [ASSEMBLY_SPLIT, 0.8, 0.9, 1.02].map(at);
+    const slabs = bands.slice(0, -1).map((b, i) => {
+      const keep = [...sides(), new Plane(new Vector3(0, 1, 0)), new Plane(new Vector3(0, -1, 0))];
+      const o = v.model.clone(true);
+      o.traverse((m) => {
+        const mesh = m as Mesh;
+        if (!mesh.isMesh) return;
+        // from the originals: the model's own are cut just above
+        const orig = saved.find(([s]) => s.name === mesh.name && s.geometry === mesh.geometry)?.[1];
+        if (!orig) return void (mesh.visible = false); // a shader of its own (halo): the model's is enough
+        const cut = (x: Material) => Object.assign(owned(x.clone()), { clippingPlanes: keep, clipShadows: true });
+        mesh.material = Array.isArray(orig) ? orig.map(cut) : cut(orig);
+      });
+      o.visible = false;
+      // nor its shadow, nor its outline (the ambient-occlusion pass draws it whole, without the planes: post.ts)
+      o.traverse((m) => ((m.castShadow = false), (m.userData.noAo = true)));
+      v.root.add(o);
+      // see-through and lit cyan while it comes down; it takes on matter once set in place (the user 08/12: « translucides
+      // et ne se matérialisent progressivement qu'une fois montés »)
+      const mats: MeshStandardMaterial[] = [];
+      o.traverse((m) => {
+        if (!(m as Mesh).isMesh || !m.visible) return;
+        for (const c of [(m as Mesh).material].flat() as MeshStandardMaterial[]) {
+          if (!c.isMeshStandardMaterial) continue;
+          Object.assign(c, { transparent: true, depthWrite: false, opacity: ASSEMBLY_GHOST, emissive: new Color(0x5fe6ff), emissiveIntensity: 0.7 });
+          mats.push(c);
+        }
+      });
+      // four upright guides at the prism's corners, from where the slab lands up to its foot: a line in a soft halo (the
+      // user 08/12: « plus de halo autour des traits verticaux »)
+      const from = hi - b + 0.9 + 0.4 * i;
+      const guide = new Group();
+      const pts: number[] = [];
+      const halo = (opacity: number) => new MeshBasicMaterial({ color: 0x6fe8ff, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, fog: false });
+      const glows = [halo(0.5), halo(0.16)];
+      for (const [dx, dz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        const gx = mid.x + dx * h * 1.4, gz = mid.z + dz * h * 1.4;
+        pts.push(gx, 0, gz, gx, 1, gz);
+        for (const [j, r] of [0.028, 0.075].entries()) {
+          const c = new Mesh(ASSEMBLY_ROD.get(r) ?? ASSEMBLY_ROD.set(r, new CylinderGeometry(r, r, 1, 8, 1, true).translate(0, 0.5, 0)).get(r)!, glows[j]);
+          c.position.set(gx, 0, gz);
+          guide.add(c);
+        }
+      }
+      const g = new BufferGeometry();
+      g.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
+      const core = new LineBasicMaterial({ color: 0xbff8ff, transparent: true, opacity: 1, blending: AdditiveBlending, depthWrite: false });
+      guide.add(new LineSegments(g, core));
+      guide.traverse((m) => ((m.userData.noPick = true), (m.userData.noAo = true), (m.castShadow = false)));
+      v.root.add(guide);
+      return { o, keep, band: [b, bands[i + 1]] as [number, number], from, guide, mats, glow: [...glows, core].map((m) => [m, m.opacity] as [Material, number]) };
+    });
+    return { t: 0, hide, mid, h, split: bands[0], saved, slabs };
+  }
+
+  private assemblyStep(v: View, dt: number): void {
+    const a = v.assembly!;
+    a.t += dt;
+    const S = MathUtils.smootherstep;
+    const p = v.root.position;
+    const x = p.x + a.mid.x, z = p.z + a.mid.z;
+    // the prism's sides where it stands now: inner side kept (the slabs), negated for the model (hidden inside)
+    const place = (q: Plane[], sign: number) => {
+      q[0].set(new Vector3(sign, 0, 0), -sign * (x - a.h));
+      q[1].set(new Vector3(-sign, 0, 0), sign * (x + a.h));
+      q[2].set(new Vector3(0, 0, sign), -sign * (z - a.h));
+      q[3].set(new Vector3(0, 0, -sign), sign * (z + a.h));
+    };
+    place(a.hide, -1);
+    a.hide[4].constant = p.y + a.split; // clipped above it (with the sides: intersected)
+    for (const [i, s] of a.slabs.entries()) {
+      const k = Math.min(1, Math.max(0, (a.t - ASSEMBLY_GAP * i) / ASSEMBLY_S));
+      const off = s.from * (1 - S(k, 0, 1));
+      s.o.visible = a.t >= ASSEMBLY_GAP * i;
+      s.o.position.y = v.model.position.y + off;
+      place(s.keep, 1);
+      s.keep[4].constant = -(p.y + s.band[0] + off); // keeps what is above its band's foot
+      s.keep[5].constant = p.y + s.band[1] + off; // and below its top
+      // the guides run from where it lands to its foot as it comes, and fade once it is down
+      const since = a.t - ASSEMBLY_GAP * i - ASSEMBLY_S; // since it landed
+      const fade = s.o.visible ? (k < 1 ? Math.min(1, k * 6) : Math.max(0, 1 - since / 0.4)) : 0;
+      for (const [m, o] of s.glow) m.opacity = o * fade;
+      s.guide.position.y = s.band[0];
+      s.guide.scale.y = Math.max(0.001, off);
+      s.guide.visible = fade > 0;
+      // matter, once down
+      const solid = k < 1 ? 0 : S(since, 0, ASSEMBLY_MAT);
+      for (const m of s.mats) {
+        m.opacity = ASSEMBLY_GHOST + (1 - ASSEMBLY_GHOST) * solid;
+        m.emissiveIntensity = 0.7 * (1 - solid);
+        m.depthWrite = solid >= 1;
+        m.transparent = solid < 1;
+      }
+    }
+    if (a.t < ASSEMBLY_GAP * (a.slabs.length - 1) + ASSEMBLY_S + ASSEMBLY_MAT) return;
+    for (const s of a.slabs) {
+      s.o.removeFromParent();
+      s.o.traverse((m) => (m as Mesh).isMesh && [(m as Mesh).material].flat().forEach((c) => c.dispose()));
+      s.guide.removeFromParent();
+      s.guide.traverse((m) => (m as LineSegments).isLineSegments && (m as LineSegments).geometry.dispose());
+      for (const [m] of s.glow) m.dispose();
+    }
+    for (const [mesh, m] of a.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
+    }
+    v.assembly = undefined;
+  }
+
+  /**
+   * The Conseil become Grand Conseil (the user 08/12, transition 01: « si l'animation est faisable »): as the scaffolding
+   * comes down, the old glass dome (the Conseil is one mesh: its copy cut above the new base's top) is lifted away and
+   * fades, and the new dome, its gilding, ribs and glass, is set down in its place from above. No crane: a model to make.
+   */
+  private crownStart(v: View, old: Object3D, rig?: Crane): View['crown'] {
+    v.root.add(old);
+    if (rig) v.root.add(rig.group);
+    v.root.updateMatrixWorld(true);
+    const y0 = v.root.position.y;
+    const base = v.model.getObjectByName('base');
+    const split = (base ? new Box3().setFromObject(base).max.y : y0) - y0;
+    const hi = this.span(v)[1];
+    const above = new Plane(new Vector3(0, 1, 0));
+    const saved = this.cutBy(old, above);
+    for (const [mesh] of saved) for (const m of [mesh.material].flat()) Object.assign(m, { transparent: true });
+    // the old one's body below the cut: the new base stands there already
+    const movers: [Object3D, number, number][] = [];
+    v.model.traverse((o) => {
+      if (!(o as Mesh).isMesh) return;
+      const b = new Box3().setFromObject(o);
+      if (b.isEmpty() || b.min.y - y0 < split - 0.05) return;
+      movers.push([o, o.position.y, o.parent ? o.parent.getWorldScale(new Vector3()).y : 1]);
+    });
+    // hung from the crane's hook, just below its pulley
+    const drop = rig ? Math.max(0.5, rig.tip.y - 0.45 - hi) : CROWN_DROP;
+    for (const [o, y, sc] of movers) o.position.y = y + drop / sc;
+    return { t: 0, old, above, split, saved, movers, rig, hi, drop };
+  }
+
+  private crownStep(v: View, dt: number): void {
+    const c = v.crown!;
+    c.t += dt;
+    const S = MathUtils.smootherstep;
+    const y0 = v.root.position.y;
+    // the old dome rises a little off its walls and fades
+    c.old.position.y = 0.5 * S(c.t, 0, 1);
+    c.above.constant = -(y0 + c.split + c.old.position.y);
+    for (const [mesh] of c.saved) for (const m of [mesh.material].flat()) m.opacity = 1 - S(c.t, 0.1, 0.9);
+    // the new one is let down on the crane's rope, a little after
+    const end = CROWN_WAIT + CROWN_LOWER;
+    const off = c.drop * (1 - S(c.t, CROWN_WAIT, end));
+    for (const [o, y, sc] of c.movers) o.position.y = y + off / sc;
+    if (c.rig) {
+      const r = c.rig;
+      // the hook on the dome's top while it comes down, then wound back up; the crane folds down once it is set
+      const rest = r.tip.y - 0.35;
+      const hookY = c.t < end ? c.hi + off + 0.06 : MathUtils.lerp(c.hi + 0.06, rest, S(c.t, end, end + 0.6));
+      r.hook.position.set(r.tip.x, hookY, 0);
+      r.rope.scale.y = Math.max(0.01, r.tip.y - hookY);
+      // its wheel turning only as the rope runs out (the user 08/12: « la roue doit tourner dans l'autre sens, et uniquement quand le dôme descend »)
+      if (c.t >= CROWN_WAIT && c.t < end) r.wheel.rotation.z -= dt * 1.6;
+      // gone at once once the dome is set (the user 08/12: « Fais-la disparaître d'un coup plutôt qu'un rapetissement »)
+      craneUp(r, c.t < end + 0.9 ? 1 : 0, 1);
+    }
+    if (c.t < (c.rig ? end + 0.9 : end)) return;
+    for (const [o, y] of c.movers) o.position.y = y;
+    c.old.removeFromParent();
+    free(c.old);
+    if (c.rig) {
+      c.rig.group.removeFromParent();
+      free(c.rig.group);
+    }
+    v.crown = undefined;
+  }
+
+  /**
+   * The Émetteur become Pylône sanglant or Déflecteur (the user 08/12: « mise en stase, avec des rayons laser qui
+   * parcourent tout le profil du bâtiment de bas en haut, comme une sorte de cercle coupe-laser qui monte »; on the
+   * mock-up: « plutôt [...] un halo qui souligne la ligne du laser »): the old building stops still and glows a pale
+   * cyan a moment (its floating parts held where they were), then a line of laser climbs it from its foot to its top,
+   * drawn on both buildings' surfaces where they meet it, in a soft halo: the new one below it, the old one above. Both
+   * cut by clipping planes on their own copies of the materials, those copies drawing the line (onBeforeCompile).
+   */
+  private laserStart(v: View, old: Object3D): View['laser'] {
+    v.root.add(old);
+    v.root.updateMatrixWorld(true);
+    // the bodies only: not a tall beam of light or glow of their own (a shader), which the line would climb in empty air
+    // (nor a thin shaft, as the Pylône sanglant's beam: narrower than a sixth of the building)
+    const all = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    const wide = Math.max(all.max.x - all.min.x, all.max.z - all.min.z) / 6;
+    const box = new Box3();
+    for (const body of [old, v.model])
+      body.traverse((o) => {
+        if (!(o as Mesh).isMesh || !o.visible || [(o as Mesh).material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial || m.blending === AdditiveBlending || (m.transparent && !m.depthWrite))) return;
+        const b = new Box3().setFromObject(o, true);
+        if (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > wide) box.union(b);
+      });
+    if (box.isEmpty()) box.copy(all);
+    const base = v.root.position.y;
+    const level = { value: -1e4 };
+    const glow = { value: 1 };
+    const below = new Plane(new Vector3(0, -1, 0));
+    const above = new Plane(new Vector3(0, 1, 0));
+    const lit = (m: Material, plane: Plane) => {
+      const c = Object.assign(owned(m.clone()), { clippingPlanes: [plane], clipShadows: true });
+      const prev = m.onBeforeCompile;
+      const key = m.customProgramCacheKey();
+      c.onBeforeCompile = (sh, r) => {
+        prev.call(c, sh, r);
+        sh.uniforms.uLaserY = level;
+        sh.uniforms.uLaserA = glow;
+        sh.vertexShader = `varying float vLaserY;\n${sh.vertexShader}`.replace('#include <project_vertex>', '#include <project_vertex>\n  vLaserY = (modelMatrix * vec4(transformed, 1.0)).y;');
+        // the line, white-cyan, and its halo fading off it up and down the walls
+        sh.fragmentShader = `uniform float uLaserY;\nuniform float uLaserA;\nvarying float vLaserY;\n${sh.fragmentShader}`.replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+  // on the walls only: a flat roof the line crosses all at once would flash whole (fwidth: how fast it climbs the screen)
+  { float d = abs(vLaserY - uLaserY); float wall = smoothstep(0.0005, 0.004, fwidth(vLaserY));
+    totalEmissiveRadiance += uLaserA * (vec3(0.75, 1.0, 1.0) * 4.0 * wall * (1.0 - smoothstep(0.0, 0.03, d)) + vec3(0.2, 0.85, 1.0) * 1.1 * (0.25 + 0.75 * wall) * exp(-d * 14.0)); }`,
+        );
+      };
+      c.customProgramCacheKey = () => `${key}|laser`;
+      return c;
+    };
+    const saved: [Mesh, Material | Material[]][] = [];
+    const whole: Object3D[] = [];
+    const rising: Mesh[] = [];
+    v.model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      // a shader of its own (the Déflecteur's field) is not cut: shown once the line is at the top
+      // (the Déflecteur's field rises with the line, the user 08/12: « Le cylindre de plasma doit apparaître progressivement
+      // du bas vers le haut en même temps que le rayon laser de scan »)
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.userData.reveal ? rising.push(mesh) : (whole.push(mesh), (mesh.visible = false)));
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => lit(m, below)) : lit(mesh.material, below);
+    });
+    const stasis: MeshStandardMaterial[] = [];
+    // the old one's own shaders (its glowing crystal) cannot be cut: each goes as the line passes its middle
+    const glows: [Object3D, number][] = [];
+    old.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void glows.push([mesh, new Box3().setFromObject(mesh).getCenter(new Vector3()).y]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => lit(m, above)) : lit(mesh.material, above);
+      for (const m of [mesh.material].flat() as MeshStandardMaterial[]) if (m.isMeshStandardMaterial && !m.emissiveMap) stasis.push(m);
+    });
+    for (const m of stasis) m.emissive = new Color(0x4fd8ff);
+    // neither drawn in the ambient-occlusion pass meanwhile: it draws them whole, without the planes (post.ts)
+    const ao: [Object3D, boolean][] = [];
+    for (const body of [v.model, old]) body.traverse((o) => void ((o as Mesh).isMesh && (ao.push([o, !!o.userData.noAo]), (o.userData.noAo = true))));
+    for (const m of rising) m.userData.reveal.value = -1;
+    return { t: 0, old, level, glow, rising, glows, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao };
+  }
+
+  private laserStep(v: View, dt: number): void {
+    const l = v.laser!;
+    l.t += dt;
+    const S = MathUtils.smootherstep;
+    const k = S(l.t, LASER_STASIS, LASER_STASIS + LASER_S);
+    // held: a pale cyan glow that breathes, fading as the line takes it
+    for (const m of l.stasis) m.emissiveIntensity = S(l.t, 0, 0.4) * (1 - 0.85 * S(l.t, LASER_STASIS + LASER_S * 0.4, LASER_STASIS + LASER_S * 0.9)) * (0.35 + 0.1 * Math.sin(l.t * 9));
+    const y = v.root.position.y + l.lo + (l.hi - l.lo) * k;
+    l.level.value = l.t < LASER_STASIS ? -1e4 : y;
+    l.below.constant = l.t < LASER_STASIS ? -1e4 : y; // the new one: what is below the line
+    l.above.constant = l.t < LASER_STASIS ? 1e4 : -y; // the old one: what is above it
+    // the line dies out as it reaches the top, so that nothing jumps when the building's own materials come back
+    // (the user 08/12: « un saut de luminosité brusque lors du relai avec le modèle du bâtiment cible »)
+    for (const [o, mid] of l.glows) o.visible = l.t < LASER_STASIS || y < mid;
+    for (const m of l.rising) {
+      const foot = m.getWorldPosition(new Vector3()).y;
+      const tall = m.getWorldScale(new Vector3()).y;
+      m.userData.reveal.value = l.t < LASER_STASIS ? -1 : k >= 1 ? 2 : (y - foot) / tall;
+    }
+    l.glow.value = 1 - S(k, 0.72, 0.97);
+    if (l.t < LASER_STASIS + LASER_S + LASER_FADE) return;
+    for (const [mesh, m] of l.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
+    }
+    for (const o of l.whole) o.visible = true;
+    for (const [o, was] of l.ao) o.userData.noAo = was;
+    l.old.removeFromParent();
+    free(l.old);
+    v.laser = undefined;
+  }
+
+  /**
+   * An Yggdrasill uprooted (the user 08/12: « la terre se soulève, recouvre le socle et les racines, puis s'évacue pour
+   * laisser voir les nouvelles racines à l'air »): a mound of earth heaves up round its foot, clods thrown off it, and
+   * covers the planted tree's socle and roots; under it, the walking tree takes the planted one's place, the planted
+   * crown fading out over the walking one (a copy cut above the mound); then the mound crumbles away into the ground,
+   * clods and dust thrown out, and the walking tree stands on its roots in the open, swaying a little.
+   */
+  private uprootStart(v: View, old: Object3D): NonNullable<View['uproot']> {
+    // on the picture's layer only: drawn whole as a building hiding units (render/xray.ts), it would turn the new tree to a silhouette
+    old.traverse((o) => o.layers.set(0));
+    v.root.add(old);
+    v.root.updateMatrixWorld(true);
+    const was = new Box3().setFromObject(old);
+    const now = new Box3().setFromObject(v.model);
+    const foot = v.root.position.y;
+    // high enough to bury the planted socle and the walking tree's roots, wide enough round both
+    const high = Math.max(was.min.y - foot + (was.max.y - was.min.y) * UPROOT_SOCLE, (now.max.y - now.min.y) * UPROOT_ROOTS) + 0.05;
+    const reach = (b: Box3, h: number) => {
+      let r = 0;
+      v.root.updateMatrixWorld(true);
+      for (const body of [old, v.model])
+        body.traverse((o) => {
+          const mesh = o as Mesh;
+          if (!mesh.isMesh || !mesh.visible) return;
+          const bb = new Box3().setFromObject(mesh);
+          if (bb.min.y - foot > h) return;
+          r = Math.max(r, Math.hypot(bb.max.x - v.root.position.x, bb.max.z - v.root.position.z), Math.hypot(bb.min.x - v.root.position.x, bb.min.z - v.root.position.z));
+        });
+      return r || Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
+    };
+    const r = Math.min(reach(was, high), 2.2) * 1.02;
+    // a thin bed of earth, low (the user 08/12: « moins massif, et puis surtout beaucoup plus fin »), and on it clods of
+    // all sizes heaped up round the trunk, which crumble away in falls, side by side, showing the roots as they go
+    const mound = new Mesh(UPROOT_MOUND, UPROOT_EARTH);
+    mound.scale.set(r * 0.92, high * 0.7, r * 0.92);
+    mound.rotation.y = Math.random() * 6.28;
+    mound.position.y = -mound.scale.y * 1.1;
+    mound.receiveShadow = true;
+    mound.userData.noPick = true;
+    v.root.add(mound);
+    const n = Math.round(MathUtils.clamp(r * r * 70, 80, 320));
+    const clods = new InstancedMesh(UPROOT_CLOD, UPROOT_CLOD_MAT, n);
+    clods.frustumCulled = false;
+    clods.castShadow = clods.receiveShadow = true;
+    clods.userData.noPick = true;
+    clods.userData.noAo = true;
+    const fall0 = Math.random() * 6.28;
+    const bits: NonNullable<View['uproot']>['bits'] = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28;
+      const d = r * Math.sqrt(Math.random()) * 0.97;
+      const dn = d / r;
+      const size = r * (0.035 + 0.075 * Math.random() ** 1.6) * (1.1 - 0.4 * dn);
+      // the heap: highest at the trunk, its clods sitting on one another
+      const y = high * (0.35 + 0.75 * (1 - dn * dn)) * (0.75 + 0.35 * Math.random());
+      const at = new Vector3(Math.cos(a) * d, y, Math.sin(a) * d);
+      // it falls with its side of the heap: falls one after the other round it, ragged
+      const side = ((((a - fall0) % 6.28) + 6.28) % 6.28) / 6.28;
+      bits.push({ at, size, rise: 0.05 + 0.25 * Math.random(), fall: UPROOT_CLEAR + 0.7 * side + 0.15 * Math.random() - 0.1 * (1 - dn), out: new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(r * (0.12 + 0.25 * Math.random())), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9), flat: 0.55 + 0.3 * Math.random(), turn: Math.random() * 6.28, hop: high * (1.2 + 1.6 * Math.random()) * (1.1 - 0.5 * dn) });
+      clods.setColorAt(i, UPROOT_C.setHex(Math.random() < 0.08 ? 0x8a7e70 : Math.random() < 0.5 ? 0x4a3424 : 0x5e4430).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08));
+    }
+    v.root.add(clods);
+    // the planted tree's crown, above the mound, fading out over the walking one (its crown is bigger: no jump)
+    const crown = old.clone();
+    old.add(crown);
+    crown.position.set(0, 0, 0);
+    crown.rotation.set(0, 0, 0);
+    crown.scale.set(1, 1, 1);
+    const above = new Plane(new Vector3(0, 1, 0), -(foot + high));
+    const fading: Material[] = [];
+    crown.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.visible = false);
+      const fadeOne = (m: Material) => {
+        const c = Object.assign(owned(m.clone()), { clippingPlanes: [above], transparent: true, depthWrite: false });
+        const prev = m.onBeforeCompile;
+        const key = m.customProgramCacheKey();
+        c.onBeforeCompile = (sh, rd) => prev.call(c, sh, rd);
+        c.customProgramCacheKey = () => key;
+        fading.push(c);
+        return c;
+      };
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(fadeOne) : fadeOne(mesh.material);
+      mesh.userData.noAo = true;
+      mesh.castShadow = false;
+    });
+    v.model.visible = false; // until the mound covers the foot
+    // the planted tree itself, whole under the crown's copy, gone once it is buried
+    const buried: Object3D[] = [];
+    old.traverse((o) => void ((o as Mesh).isMesh && !fading.includes((o as Mesh).material as Material) && buried.push(o)));
+    return { t: 0, y: v.model.position.y, socle: old, buried, fading, above, high, mound, cleared: false, clods, bits };
+  }
+
+  private uprootStep(v: View, dt: number): void {
+    const u = v.uproot!;
+    u.t += dt;
+    const S = MathUtils.smootherstep;
+    const foot = v.root.position.y;
+    // heaving up, holding, then crumbling back into the ground
+    const up = S(u.t, 0.05, UPROOT_COVER) * (1 - S(u.t, UPROOT_CLEAR, UPROOT_S));
+    u.mound.position.y = -u.mound.scale.y * 1.1 * (1 - up) + Math.sin(u.t * 23) * 0.01 * up * (u.t < UPROOT_CLEAR ? 1 : 0);
+    // the clods: pushed up out of the ground from the trunk outwards, shaken; then each sliding off its side of the
+    // heap, tumbling outwards and down, and sinking into the ground
+    u.bits.forEach((b, i) => {
+      // spurting out of the ground (the user 08/12: « que la terre qui recouvre les racines semble jaillir de terre »):
+      // thrown up from near the trunk in an arc, falling onto the heap where it lands
+      const k = MathUtils.clamp((u.t - b.rise) / 0.5, 0, 1);
+      const f = MathUtils.clamp((u.t - b.fall) / 0.7, 0, 1);
+      UPROOT_P.set(b.at.x * (0.25 + 0.75 * k), 0, b.at.z * (0.25 + 0.75 * k)).addScaledVector(b.out, f);
+      UPROOT_P.y = (b.at.y * k - b.size * (1 - k) + Math.sin(Math.PI * k) * b.hop) * (1 - f) - b.size * 1.2 * f * f + Math.sin(u.t * 31 + i) * 0.008 * (k >= 1 ? 1 : 0) * (1 - f);
+      UPROOT_E.set(b.spin.x * (f + 0.4 * (1 - k)), b.turn + b.spin.y * (f + 0.4 * (1 - k)), b.spin.z * f);
+      const sz = b.size * (k > 0 ? 1 : 0) * (1 - S(f, 0.6, 1));
+      UPROOT_S3.set(sz, sz * b.flat, sz);
+      u.clods.setMatrixAt(i, UPROOT_M.compose(UPROOT_P, UPROOT_Q.setFromEuler(UPROOT_E), UPROOT_S3));
+    });
+    u.clods.instanceMatrix.needsUpdate = true;
+    // a spray of earth and dust as it bursts out
+    if (u.t - dt < 0.08 && u.t >= 0.08) UPROOTS.push({ at: v.root.position.clone(), r: u.mound.scale.x * 0.6 });
+    u.above.constant = -(foot + u.high * up);
+    // covered: the planted tree is gone under the earth, the walking one there instead, only its crown above
+    const covered = u.t >= UPROOT_COVER;
+    v.model.visible = covered;
+    for (const o of u.buried) o.visible = !covered;
+    for (const m of u.fading) m.opacity = 1 - S(u.t, UPROOT_COVER, UPROOT_COVER + 0.5);
+    if (!u.cleared && u.t >= UPROOT_CLEAR) {
+      u.cleared = true;
+      UPROOTS.push({ at: v.root.position.clone(), r: u.mound.scale.x * 0.9 });
+    }
+    // standing on its roots in the open, swaying a little
+    v.model.rotation.z = 0.04 * Math.sin(u.t * 8) * S(u.t, UPROOT_CLEAR, UPROOT_S) * (1 - S(u.t, UPROOT_S, UPROOT_S + 0.6));
+    if (u.t < UPROOT_S + 0.6) return;
+    v.model.rotation.z = 0;
+    u.clods.removeFromParent();
+    u.clods.dispose();
+    u.mound.removeFromParent();
+    u.socle.removeFromParent();
+    free(u.socle);
+    v.uproot = undefined;
+  }
+
+  /**
+   * A Drake géant out of its cocoon (the user 08/12, on the mock-up: « vidéo demandée »; then « L'œuf doit éclater en
+   * plein de morceaux différents. Pas de cercle de lumière au moment de la brisure »): the shell bursts into shards,
+   * thrown out round it, turning over, falling to the ground and fading there, while the Drake géant, curled in it,
+   * stands up. Each shard is a copy of the shell (its look, render/cocoon.ts) cut to a piece of it by four clipping
+   * planes, between two heights and two bearings, made again every frame from where the shard has flown.
+   */
+  private hatchStart(v: View, egg: Mesh): View['hatch'] {
+    egg.geometry.computeBoundingBox();
+    const gb = egg.geometry.boundingBox!;
+    const m = egg.material as MeshStandardMaterial;
+    const ground = v.root.position.y;
+    const shards: NonNullable<View['hatch']>['shards'] = [];
+    const bands = [gb.min.y - 0.01, MathUtils.lerp(gb.min.y, gb.max.y, 0.3), MathUtils.lerp(gb.min.y, gb.max.y, 0.62), gb.max.y + 0.01];
+    for (let b = 0; b < HATCH_BANDS; b++) {
+      const turn = Math.random() * 6.28;
+      for (let i = 0; i < HATCH_SECTORS; i++) {
+        // ragged: the bands' edges and the bearings jittered shard by shard (shared edges would show the grid)
+        const a0 = turn + (i / HATCH_SECTORS) * Math.PI * 2;
+        const a1 = turn + ((i + 1) / HATCH_SECTORS) * Math.PI * 2;
+        const y0 = bands[b] + (b ? (Math.random() - 0.5) * 0.08 : 0);
+        const y1 = bands[b + 1] + (b < HATCH_BANDS - 1 ? (Math.random() - 0.5) * 0.08 : 0);
+        const local = [
+          new Plane(new Vector3(0, 1, 0), -y0),
+          new Plane(new Vector3(0, -1, 0), y1),
+          new Plane(new Vector3(-Math.sin(a0), 0, Math.cos(a0)), 0),
+          new Plane(new Vector3(Math.sin(a1), 0, -Math.cos(a1)), 0),
+        ];
+        const planes = local.map((q) => q.clone());
+        const c = Object.assign(owned(m.clone()), { clippingPlanes: planes, side: DoubleSide });
+        c.onBeforeCompile = m.onBeforeCompile;
+        c.customProgramCacheKey = () => 'cocoon|shard';
+        // turned about its own middle: the shell inside a pivot set there
+        const am = (a0 + a1) / 2;
+        const ym = (y0 + y1) / 2;
+        const r = 0.5 * Math.sqrt(Math.max(0, 1 - (2 * (ym - (gb.min.y + gb.max.y) / 2) / (gb.max.y - gb.min.y)) ** 2));
+        const mid = new Vector3(Math.cos(am) * r * (gb.max.x - gb.min.x), ym, Math.sin(am) * r * (gb.max.z - gb.min.z));
+        const shell = new Mesh(egg.geometry, c);
+        shell.position.copy(mid).negate();
+        shell.renderOrder = 3;
+        shell.userData.noPick = true;
+        shell.userData.noAo = true;
+        const pivot = new Group();
+        pivot.add(shell);
+        pivot.scale.copy(egg.scale);
+        pivot.rotation.copy(egg.rotation);
+        pivot.position.copy(egg.position).add(mid.clone().multiply(egg.scale));
+        v.root.add(pivot);
+        const out = new Vector3(Math.cos(am), 0, Math.sin(am));
+        const vel = out.multiplyScalar(egg.scale.x * (1.6 + Math.random() * 1.4)).setY(egg.scale.y * (1.2 + 1.6 * (b / HATCH_BANDS) + Math.random()));
+        const spin = new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9);
+        shards.push({ pivot, shell, local, planes, vel, spin, rest: 0.02 + Math.random() * 0.04, landed: -1 });
+      }
+    }
+    const size = egg.scale.x;
+    return { t: 0, shards, ground, size, lift: v.model.position.y, low: v.model.position.y - size * 0.35 };
+  }
+
+  private hatchStep(v: View, dt: number): void {
+    const h = v.hatch!;
+    h.t += dt;
+    const S = MathUtils.smootherstep;
+    for (const s of h.shards) {
+      const p = s.pivot.position;
+      if (s.landed < 0) {
+        s.vel.y -= 9 * dt;
+        p.addScaledVector(s.vel, dt);
+        s.pivot.rotation.x += s.spin.x * dt;
+        s.pivot.rotation.y += s.spin.y * dt;
+        s.pivot.rotation.z += s.spin.z * dt;
+        if (p.y <= s.rest && s.vel.y < 0) (p.y = s.rest), (s.landed = h.t);
+      }
+      // lying on the ground a moment, then gone
+      (s.shell.material as MeshStandardMaterial).opacity = 0.32 * (s.landed < 0 ? 1 : 1 - S(h.t - s.landed, 0.3, 1.1));
+      s.shell.updateMatrixWorld(true);
+      s.local.forEach((q, i) => s.planes[i].copy(q).applyMatrix4(s.shell.matrixWorld));
+    }
+    // the Drake géant, curled in the shell, standing up as it bursts (its own size throughout: nothing swells)
+    v.model.position.y = MathUtils.lerp(h.low, Math.max(h.lift, v.model.position.y), S(h.t, 0.05, HATCH_RISE));
+    if (h.t < HATCH_S) return;
+    for (const s of h.shards) {
+      s.pivot.removeFromParent();
+      (s.shell.material as Material).dispose();
+    }
+    v.hatch = undefined;
+  }
+
   private bloom(v: View, dt: number): void {
     const b = v.bloom!;
     const k = Math.min(1, (b.t += dt) / BLOOM_S);
@@ -1533,6 +2450,7 @@ export class EntityRenderer {
   }
 
   private release(v: View): void {
+    this.unwreck(v);
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
     this.warps.delete(v);
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
@@ -1578,24 +2496,37 @@ export class EntityRenderer {
     return [...this.views.values()].map((v) => v.root);
   }
 
-  /** Mutation (the user, 06/12): the Jeune Drake curled up in a translucent egg on the ground, swelling and beating. */
+  /** Mutation (the user, 06/12; 08/12: « En l'air »): the Jeune Drake curled up in a translucent egg where it flies, swelling and beating. */
   private cocoonStep(v: View, e: Entity, dt: number): void {
     if (e.evolving <= 0) {
       v.cocoon!.egg.dispose();
       v.model.scale.setScalar(v.cocoon!.scale);
+      v.model.rotation.x = v.model.rotation.z = 0;
       v.cocoon = undefined;
       return;
     }
     if (!v.cocoon) {
-      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model), scale: v.model.scale.x };
+      // the egg wide enough for the Drake at its own size (the user 08/12: « le Drake, une fois pris dans l'œuf, ne devrait
+      // pas diminuer de taille »): its body's half-length, the egg at its smallest (0.78 of its radius) still round it
+      v.root.updateMatrixWorld(true);
+      const box = solidBounds(v.model, true, new Box3());
+      const half = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) / 2;
+      const mid = box.getCenter(new Vector3()).y - v.root.position.y - v.model.position.y;
+      v.cocoon = { egg: new Cocoon(Math.max((e.radius / FP) * 0.95, (half * 0.95) / 0.78), v.model, FLY_HEIGHT), scale: v.model.scale.x, y: v.model.position.y, mid, t: Math.random() * 10 };
       v.root.add(v.cocoon.egg.mesh);
     }
-    const egg = v.cocoon.egg;
-    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), dt);
-    // Down from the air and curled up inside, sized with the shell (small while it closes, growing as it swells) so no
-    // wing pokes out, even in a flap.
-    v.model.scale.setScalar(v.cocoon.scale * 0.34 * (egg.size / ((e.radius / FP) * 0.95 * 0.78)));
-    v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
+    const c = v.cocoon;
+    const egg = c.egg;
+    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), dt, e.evolving / ticks(1));
+    c.t += dt;
+    // at its own size, its middle at the egg's, stirring in it like an embryo (the user 08/12: « sa forme devrait bouger
+    // dans l'œuf pour donner l'illusion de l'embryon qui bouge »): a slow roll and pitch, and now and then a kick
+    v.model.scale.setScalar(c.scale);
+    v.model.position.y = MathUtils.lerp(c.y, egg.centre - c.mid, egg.form);
+    const kick = Math.max(0, Math.sin(c.t * 2.4)) ** 6 * Math.sin(c.t * 19);
+    v.model.rotation.x = egg.form * (0.16 * Math.sin(c.t * 0.9) + 0.06 * kick);
+    v.model.rotation.z = egg.form * (0.2 * Math.sin(c.t * 0.63 + 1.1) + 0.08 * kick);
+    v.model.rotation.y += egg.form * 0.35 * Math.sin(c.t * 0.41);
   }
 
   /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
@@ -1668,6 +2599,356 @@ export class EntityRenderer {
     setHolo(v.model, Math.min(1, s.t / 0.15) * (0.75 + 0.25 * Math.sin(time * 40)), time);
   }
 
+  /**
+   * A building badly damaged (the user 08/12, fire B: « une version du bâtiment qui soit partiellement effondrée et
+   * enflammée »): below WRECK_HP of its hp, one corner of it breaks off at a slant (its materials' copies cut there by
+   * three clipping planes, clipIntersection: only what is past all three goes), the broken piece toppling off it and
+   * crashing in dust, stones heaped at its foot, the building sooted; it burns where it broke with drawn flames (WRECKS,
+   * effects.ts). Repaired above WRECK_MEND, it is whole again.
+   */
+  private wreckStep(v: View, e: Entity, dt: number): void {
+    const hp = e.hp / e.maxHp;
+    const busy = e.buildLeft > 0 || !!(v.crown || v.laser || v.assembly || v.bloom || v.ghost);
+    if (v.wreck && (busy || hp > WRECK_MEND || v.wreck.model !== v.model)) this.unwreck(v);
+    if (busy) return;
+    if (!v.wreck && hp < WRECK_HP && hp > 0) v.wreck = this.wreckStart(v, e);
+    const w = v.wreck;
+    if (!w) return;
+    w.age += dt;
+    const c = w.chunk;
+    if (c) {
+      const S = MathUtils.smootherstep;
+      if (w.age < 0.3) c.pivot.position.x = c.from.x + Math.sin(w.age * 80) * 0.006;
+      else if (c.landed < 0) {
+        c.vel.y -= 9 * dt;
+        c.pivot.position.addScaledVector(c.vel, dt);
+        c.pivot.rotation.x += c.spin.x * dt;
+        c.pivot.rotation.y += c.spin.y * dt;
+        c.pivot.rotation.z += c.spin.z * dt;
+        if (c.pivot.position.y <= c.rest && c.vel.y < 0) {
+          c.landed = w.age;
+          CRASHES.push({ at: c.pivot.position.clone().setY(v.root.position.y), size: (DEFS[v.type] as { size?: number }).size ?? 2 });
+        }
+      } else {
+        c.pivot.position.y -= dt * 0.4;
+        const a = 1 - S(w.age - c.landed, 0, 0.45);
+        for (const m of c.mats) Object.assign(m, { transparent: true, opacity: a });
+        if (a <= 0) {
+          c.pivot.removeFromParent();
+          c.mats.forEach((m) => m.dispose());
+          w.chunk = undefined;
+        }
+      }
+      if (w.chunk) {
+        c.inner.updateMatrixWorld(true);
+        c.local.forEach((q, i) => c.planes[i].copy(q).applyMatrix4(c.inner.matrixWorld));
+      }
+      // the stones at its foot come down with it
+      w.heap.visible = !w.chunk || c.landed >= 0;
+    }
+    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size: (DEFS[v.type] as { size?: number }).size ?? 2, seed: e.id, isdaris: (DEFS[v.type] as { faction?: string }).faction === 'isdaris' });
+  }
+
+  private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {
+    v.root.updateMatrixWorld(true);
+    const box = solidBounds(v.model, false, new Box3());
+    if (box.isEmpty()) box.setFromObject(v.model);
+    const ground = v.root.position.y;
+    const h = Math.max(0.4, box.max.y - ground);
+    // which corner breaks, and how: fixed per building
+    const rnd = (i: number) => ((Math.sin(e.id * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1;
+    // a front corner, towards the camera (the game's view looks north): the break seen, not hidden behind the building
+    const ix = rnd(1) < 0.5 ? 1 : -1, iz = 1;
+    const cx = MathUtils.lerp(box.min.x, box.max.x, 0.5 + ix * (0.02 + 0.12 * rnd(3)));
+    const cz = MathUtils.lerp(box.min.z, box.max.z, 0.5 + iz * (0.02 + 0.12 * rnd(4)));
+    const cornerX = ix > 0 ? box.max.x : box.min.x, cornerZ = iz > 0 ? box.max.z : box.min.z;
+    const cell = new Vector3((cx + cornerX) / 2, ground, (cz + cornerZ) / 2);
+    // broken at a slant, lower at the corner
+    const yAt = ground + h * (0.3 + 0.15 * rnd(5));
+    const n = new Vector3(ix * (0.5 + 0.4 * rnd(6)), -1, iz * (0.5 + 0.4 * rnd(7))).normalize();
+    const keep = (k: Vector3, at: Vector3) => new Plane(k.clone().normalize(), -k.clone().normalize().dot(at));
+    // the corner's three faces: what is past all three is gone
+    const planes = [keep(new Vector3(-ix, 0, 0), new Vector3(cx, 0, 0)), keep(new Vector3(0, 0, -iz), new Vector3(0, 0, cz)), keep(n, cell.clone().setY(yAt))];
+    const saved: [Mesh, Material | Material[]][] = [];
+    const mats: Material[] = [];
+    const soot = (m: Material, ps: Plane[], union: boolean, into: Material[]): Material => {
+      if (m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite)) return m;
+      const k = owned(m.clone()) as MeshStandardMaterial;
+      k.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(k, shader, rd);
+      k.customProgramCacheKey = () => m.customProgramCacheKey();
+      k.color?.multiplyScalar(0.82).lerp(RUIN_SOOT, 0.1);
+      Object.assign(k, { clippingPlanes: ps, clipIntersection: !union, clipShadows: true, side: DoubleSide });
+      into.push(k);
+      return k;
+    };
+    v.model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => soot(m, planes, false, mats)) : soot(mesh.material, planes, false, mats);
+    });
+    // the piece broken off: a copy kept only past all three planes (the planes turned round, any one cuts), toppling outwards
+    const lost = planes.map((q) => q.clone().negate());
+    const chunkMats: Material[] = [];
+    const inner = v.model.clone(true);
+    v.model.matrixWorld.decompose(inner.position, inner.quaternion, inner.scale);
+    let n0 = 0;
+    inner.traverse((o) => {
+      o.layers.set(0);
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.userData.noAo = true;
+      mesh.userData.noPick = true;
+      // a clone's meshes come in the same order as the model's
+      const orig = saved[n0++]?.[1] ?? mesh.material;
+      if ([orig].flat().some((m) => m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite))) return void (mesh.visible = false);
+      mesh.material = Array.isArray(orig) ? orig.map((m) => soot(m, lost, true, chunkMats)) : soot(orig, lost, true, chunkMats);
+    });
+    const centre = new Vector3((cx + cornerX) / 2, (yAt + box.max.y) / 2, (cz + cornerZ) / 2);
+    inner.position.sub(centre);
+    const pivot = new Group();
+    pivot.position.copy(centre);
+    pivot.add(inner);
+    this.scene.add(pivot);
+    pivot.updateMatrixWorld(true);
+    const inv = inner.matrixWorld.clone().invert();
+    const local = lost.map((q) => q.clone().applyMatrix4(inv));
+    const out = new Vector3(ix, 0, iz).normalize();
+    const chunk = { pivot, inner, local, planes: lost, mats: chunkMats, from: centre.clone(), vel: out.clone().multiplyScalar(0.6 + 0.6 * rnd(8)).setY(0.4), spin: new Vector3(iz, 0, -ix).multiplyScalar(-(1.5 + 1.5 * rnd(9))), landed: -1, rest: ground + (box.max.y - yAt) * 0.15 };
+    // stones heaped at the broken corner's foot, a little past it
+    const R = Math.max(0.3, Math.min(Math.abs(cornerX - cx), Math.abs(cornerZ - cz)));
+    const size = (DEFS[v.type] as { size?: number }).size ?? 2;
+    const count = Math.round(16 * size);
+    const heap = new InstancedMesh(WRECK_STONE, WRECK_STONE_MAT, count);
+    heap.castShadow = heap.receiveShadow = true;
+    heap.userData.noPick = true;
+    heap.userData.noAo = true;
+    heap.frustumCulled = false;
+    const k = Math.sqrt(size / 2);
+    for (let i = 0; i < count; i++) {
+      const a = rnd(20 + i) * 6.28, d = R * Math.sqrt(rnd(40 + i)) * 1.1;
+      const p = new Vector3(cell.x + out.x * R * 0.6 + Math.cos(a) * d, 0, cell.z + out.z * R * 0.6 + Math.sin(a) * d);
+      const sc = new Vector3(0.12 + 0.2 * rnd(60 + i), 0.08 + 0.12 * rnd(80 + i), 0.1 + 0.16 * rnd(100 + i)).multiplyScalar(k);
+      p.y = ground + sc.y * 0.4 + h * 0.12 * Math.max(0, 1 - d / R) * rnd(120 + i);
+      heap.setMatrixAt(i, RUIN_M.compose(p.sub(v.root.position), RUIN_Q.setFromEuler(RUIN_E.set(rnd(140 + i) * 0.6, rnd(160 + i) * 6.28, rnd(180 + i) * 0.6)), sc));
+      heap.setColorAt(i, RUIN_C.setHex(RUIN_STONES[i % RUIN_STONES.length]));
+    }
+    heap.visible = false;
+    v.root.add(heap);
+    return { model: v.model, age: 0, saved, mats, chunk, heap, fire: cell.clone().setY(yAt - h * 0.05), foot: new Vector3(cell.x + out.x * R * 0.5, ground, cell.z + out.z * R * 0.5) };
+  }
+
+  /** Whole again (repaired, changed, destroyed or gone): its own materials back, its broken piece and stones taken off. */
+  private unwreck(v: View): void {
+    const w = v.wreck;
+    if (!w) return;
+    for (const [mesh, m] of w.saved) mesh.material = m;
+    w.mats.forEach((m) => m.dispose());
+    if (w.chunk) (w.chunk.pivot.removeFromParent(), w.chunk.mats.forEach((m) => m.dispose()));
+    w.heap.removeFromParent();
+    w.heap.dispose();
+    v.wreck = undefined;
+  }
+
+  /**
+   * A building destroyed (fire B, the user 08/12: « ça ressemble pas vraiment à la 2D [...] un écroulement réaliste avec
+   * juste le bâtiment qui plonge sous le sable, c'est pas du tout réaliste »), after the mock-up B-effondrement-realiste:
+   * the building, darkened by the fire, is cut by clipping planes into four stumps of wall, each broken off at its own
+   * height and slant, and sixteen chunks above them that judder, topple outwards and crash in dust; stones and charred
+   * beams fall in a heap among the stumps, embers glowing red in it, on a scorched ground; it burns on with tall flames
+   * (RUINS, effects.ts), the fire dying down, and the heap stays a long while, fading away only at the end.
+   */
+  private ruinStart(v: View, id: number): Ruin {
+    this.unwreck(v);
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    if (box.isEmpty()) box.setFromCenterAndSize(v.root.position, new Vector3(1, 1, 1));
+    const ground = v.root.position.y;
+    const h = Math.max(0.5, box.max.y - ground);
+    const size = (DEFS[v.type] as { size?: number }).size ?? 2;
+    const isdaris = (DEFS[v.type] as { faction?: string }).faction === 'isdaris';
+    const r: Ruin = { v, age: 0, h, size, isdaris, id, ground, at: v.root.position.clone(), pieces: [], mats: [], rubble: [], embers: new MeshBasicMaterial({ color: 0xff5a1a }) };
+    // A copy of the building in world space, burnt (its colours kept, darker), cut by `planes`.
+    const cut = (planes: Plane[], mats: Material[]): Object3D => {
+      const c = v.model.clone(true);
+      v.model.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+      c.traverse((o) => {
+        o.layers.set(0);
+        if (!(o instanceof Mesh)) return;
+        o.userData.noAo = true;
+        o.userData.noPick = true;
+        const burn = (m: Material): Material => {
+          if (m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite)) {
+            o.visible = false;
+            return m;
+          }
+          const k = m.clone() as MeshStandardMaterial;
+          k.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(k, shader, rd);
+          k.customProgramCacheKey = () => m.customProgramCacheKey();
+          k.color?.multiplyScalar(0.72).lerp(RUIN_SOOT, 0.15);
+          if (k.emissiveIntensity !== undefined) k.emissiveIntensity *= 0.1;
+          Object.assign(k, { clippingPlanes: planes, clipShadows: true, side: DoubleSide });
+          mats.push(k);
+          r.mats.push(k);
+          return k;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(burn) : burn(o.material);
+      });
+      return c;
+    };
+    const keep = (n: Vector3, at: Vector3) => new Plane(n.clone().normalize(), -n.clone().normalize().dot(at));
+    const cx = MathUtils.lerp(box.min.x, box.max.x, 0.4 + Math.random() * 0.2);
+    const cz = MathUtils.lerp(box.min.z, box.max.z, 0.4 + Math.random() * 0.2);
+    const mid = box.getCenter(new Vector3());
+    for (let i = 0; i < 4; i++) {
+      const [ix, iz] = [i & 1, i >> 1];
+      const sides = [keep(new Vector3(ix ? 1 : -1, 0, 0), new Vector3(cx, 0, 0)), keep(new Vector3(0, 0, iz ? 1 : -1), new Vector3(0, 0, cz))];
+      const x0 = ix ? cx : box.min.x, x1 = ix ? box.max.x : cx, z0 = iz ? cz : box.min.z, z1 = iz ? box.max.z : cz;
+      const cell = new Vector3((x0 + x1) / 2, ground, (z0 + z1) / 2);
+      // no wall left standing (the user 08/12: « qu'il ne reste aucun mur debout »): only its footing, in the heap
+      const hk = 0.04 + Math.random() * 0.05;
+      const a = Math.random() * 6.28;
+      const n = new Vector3(Math.cos(a) * 0.35, -1, Math.sin(a) * 0.35);
+      const top = keep(n, cell.clone().setY(ground + h * hk));
+      const stumpPlanes = [...sides, top];
+      const stump = cut(stumpPlanes, []);
+      this.scene.add(stump);
+      r.pieces.push({ obj: stump, inner: stump, local: [], planes: stumpPlanes, mats: [], vel: null, spin: null, delay: 0, landed: -1, rest: 0 });
+      // above it, four chunks: two bands, split in two by a wall at a slant
+      const yMid = ground + h * (hk + (1 - hk) * (0.35 + Math.random() * 0.3));
+      const b = Math.random() * 6.28;
+      const split = new Vector3(Math.cos(b), 0, Math.sin(b));
+      for (let j = 0; j < 4; j++) {
+        const up = j >> 1, half = j & 1 ? 1 : -1;
+        const planes = [...sides.map((q) => q.clone()), top.clone().negate(), keep(new Vector3(0, up ? 1 : -1, 0), new Vector3(0, yMid, 0)), keep(split.clone().multiplyScalar(half), cell)];
+        const y0 = up ? yMid : ground + h * hk, y1 = up ? box.max.y : yMid;
+        const centre = cell.clone().addScaledVector(split, half * Math.min(x1 - x0, z1 - z0) * 0.25).setY((y0 + y1) / 2);
+        const mats: Material[] = [];
+        const inner = cut(planes, mats);
+        inner.position.sub(centre);
+        const pivot = new Group();
+        pivot.position.copy(centre);
+        pivot.add(inner);
+        this.scene.add(pivot);
+        pivot.updateMatrixWorld(true);
+        const inv = inner.matrixWorld.clone().invert();
+        const local = planes.map((q) => q.clone().applyMatrix4(inv));
+        const out = centre.clone().sub(mid).setY(0);
+        if (out.lengthSq() < 1e-4) out.set(Math.cos(b), 0, Math.sin(b));
+        out.normalize();
+        const vel = out.clone().multiplyScalar(0.4 + Math.random() * 1.1).setY(Math.random() * 0.6);
+        const spin = new Vector3(0, 1, 0).cross(out).multiplyScalar(-(1.2 + Math.random() * 2.2)).add(new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5));
+        const delay = (up ? 0.2 : 0.4) + Math.random() * 0.35;
+        r.pieces.push({ obj: pivot, inner, local, planes, mats, vel, spin, delay, landed: -1, rest: ground + (y1 - y0) * 0.2 });
+      }
+    }
+    // The heap: stones and charred beams thrown down among the stumps and a little past them, embers glowing in it.
+    const R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2;
+    const heap = (geo: BufferGeometry, mat: Material, n: number, look: (s: Vector3, i: number) => number | null) => {
+      const mesh = new InstancedMesh(geo, mat, n);
+      mesh.castShadow = mesh.receiveShadow = !(mat instanceof MeshBasicMaterial);
+      mesh.userData.noPick = true;
+      mesh.userData.noAo = true;
+      mesh.frustumCulled = false;
+      const items: Ruin['rubble'][number]['items'] = [];
+      for (let i = 0; i < n; i++) {
+        const a = Math.random() * 6.28, d = R * Math.sqrt(Math.random()) * (Math.random() < 0.2 ? 1.25 : 0.95);
+        const scale = new Vector3();
+        const colour = look(scale, i);
+        if (colour !== null) mesh.setColorAt(i, RUIN_C.setHex(colour));
+        const lift = h * (mat instanceof MeshBasicMaterial ? 0.05 : 0.32) * Math.max(0, 1 - (d / R) ** 2) * Math.random();
+        const rest = new Vector3(mid.x + Math.cos(a) * d, ground + lift + scale.y * 0.4, mid.z + Math.sin(a) * d);
+        const from = new Vector3(mid.x + Math.cos(a) * d * 0.6, ground + h * (0.4 + Math.random() * 0.5), mid.z + Math.sin(a) * d * 0.6);
+        const T = 0.4 + Math.random() * 0.35;
+        const vel = rest.clone().sub(from).divideScalar(T).setY((rest.y - from.y) / T + 4.5 * T);
+        items.push({ from, vel, t0: 0.3 + Math.random() * 1.4, T, rot: new Euler(Math.random() * 0.6, Math.random() * 6.28, Math.random() * 0.6), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(10), scale });
+        mesh.setMatrixAt(i, RUIN_M.makeScale(0, 0, 0));
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      this.scene.add(mesh);
+      r.rubble.push({ mesh, items });
+    };
+    const stone = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    const wood = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+    r.mats.push(stone, wood, r.embers);
+    const k = Math.sqrt(size / 2);
+    heap(new BoxGeometry(1, 1, 1), stone, Math.round(46 * size), (s, i) => (s.set(0.14 + Math.random() * 0.2, 0.1 + Math.random() * 0.12, 0.12 + Math.random() * 0.16).multiplyScalar(k), RUIN_STONES[i % RUIN_STONES.length]));
+    heap(new BoxGeometry(1, 1, 1), wood, Math.round(7 * size), (s, i) => (s.set(0.07, 0.07, 0.6 + Math.random() * 0.7).multiplyScalar(k), i % 2 ? 0x2a1d14 : 0x3e2b1c));
+    heap(new BoxGeometry(1, 1, 1), r.embers, Math.round(12 * size), (s) => (s.set(0.08 + Math.random() * 0.1, 0.04, 0.08 + Math.random() * 0.1).multiplyScalar(k), null));
+    v.model.visible = false;
+    return r;
+  }
+
+  /** One frame of a destroyed building (ruinStart). */
+  private ruinStep(r: Ruin, dt: number): boolean {
+    r.age += dt;
+    const S = MathUtils.smootherstep;
+    // shorter (the user 08/12: « une animation d'effondrement total plus courte lors de la mort du bâtiment »): down and
+    // burnt out in some 5 s, its heap greying to ashes, then gone quickly
+    const heat = 1 - MathUtils.smoothstep(r.age, 2.5, 4.8);
+    const fade = 1 - S(r.age, RUIN_S - 2, RUIN_S);
+    r.base ??= r.mats.map((m) => (m as MeshStandardMaterial).color?.clone());
+    r.mats.forEach((m, i) => r.base![i] && (m as MeshStandardMaterial).color.copy(r.base![i]!).lerp(RUIN_ASH, 0.6 * (1 - heat)));
+    for (const p of r.pieces) {
+      if (!p.vel) continue;
+      const o = p.obj;
+      if (o.parent && r.age < p.delay) {
+        // the judder before it goes
+        o.position.x += Math.sin(r.age * 80 + p.delay * 9) * 0.004;
+      } else if (o.parent && p.landed < 0) {
+        p.vel.y -= 9 * dt;
+        o.position.addScaledVector(p.vel, dt);
+        o.rotation.x += p.spin!.x * dt;
+        o.rotation.y += p.spin!.y * dt;
+        o.rotation.z += p.spin!.z * dt;
+        if (o.position.y <= p.rest && p.vel.y < 0) {
+          p.landed = r.age;
+          CRASHES.push({ at: o.position.clone().setY(r.ground), size: r.size });
+        }
+      } else if (o.parent) {
+        // broken up where it fell, gone in its dust
+        o.position.y -= dt * 0.4;
+        const a = 1 - S(r.age - p.landed, 0, 0.45);
+        for (const m of p.mats) Object.assign(m, { transparent: true, opacity: a });
+        if (a <= 0) {
+          o.removeFromParent();
+          p.mats.forEach((m) => m.dispose());
+        }
+      }
+      if (o.parent) {
+        p.inner.updateMatrixWorld(true);
+        p.local.forEach((q, i) => p.planes[i].copy(q).applyMatrix4(p.inner.matrixWorld));
+      }
+    }
+    for (const { mesh, items } of r.rubble) {
+      if (r.age > 2.6) continue;
+      items.forEach((it, i) => {
+        const t = Math.min(it.T, r.age - it.t0);
+        if (t < 0) return;
+        RUIN_P.copy(it.from).addScaledVector(it.vel, t);
+        RUIN_P.y -= 4.5 * t * t;
+        RUIN_E.set(it.rot.x + it.spin.x * (it.T - t), it.rot.y + it.spin.y * (it.T - t), it.rot.z + it.spin.z * (it.T - t));
+        mesh.setMatrixAt(i, RUIN_M.compose(RUIN_P, RUIN_Q.setFromEuler(RUIN_E), it.scale));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+    r.embers.color.setHex(0xff5a1a).multiplyScalar((0.25 + 0.75 * heat) * (0.85 + 0.15 * Math.sin(r.age * 7 + r.id)));
+    if (fade < 1) for (const m of r.mats) Object.assign(m, { transparent: true, opacity: fade });
+    RUINS.push({ at: r.at.clone().setY(r.ground + 0.1), size: r.size, heat, fall: r.age === dt ? 1 : 0, isdaris: r.isdaris, seed: r.id });
+    if (r.age < RUIN_S) return true;
+    for (const p of r.pieces) p.obj.removeFromParent();
+    for (const { mesh } of r.rubble) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+      mesh.dispose();
+    }
+    r.mats.forEach((m) => m.dispose());
+    r.v.model.visible = true;
+    this.scene.remove(r.v.root);
+    this.release(r.v);
+    return false;
+  }
+
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
     tickAlpha = alpha;
     skinClock.frame++;
@@ -1688,11 +2969,21 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
+        ENGULF.delete(id); // its flames go with it, mid-change or not
         ANKY_COLD.delete(id);
         // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
         if (this.holos.delete(id)) setHolo(v.model, 0, 0);
         if (v.ghost) {
           this.ghosts.push(v);
+          continue;
+        }
+        // Two Élémentaires fused into a Golem (the user 08/12, on the transitions mock-up: « fais une vidéo d'exemple »):
+        // drawn to where it rises, their matter pouring out of them into it.
+        // (a Golem of its side just made beside it, not drawn yet: the casts of a tick between two frames are not seen)
+        const fusion = v.unit && v.root.visible && ELEM_FORMS.includes(v.type) ? [...world.entities.values()].find((g) => g.type === 'golem' && g.owner === v.owner && !this.views.has(g.id) && Math.hypot(g.x / FP - v.root.position.x, g.y / FP - v.root.position.z) < 3) : undefined;
+        if (fusion) {
+          v.ring.visible = false;
+          this.fusing.push(this.fuseStart(v, new Vector3(fusion.x / FP, v.root.position.y, fusion.y / FP)));
           continue;
         }
         // Fallen soldiers topple over and sink into the ground; buildings just go (they explode).
@@ -1750,12 +3041,20 @@ export class EntityRenderer {
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
+        } else if (!v.unit && v.root.visible && DEFS[v.type]?.kind === 'building') {
+          // A building destroyed (the user 08/12, fire B): broken down into a burning heap of rubble (ruinStart).
+          v.ring.visible = false;
+          unflash(v);
+          unxray(v.model);
+          this.ruins.push(this.ruinStart(v, id));
         } else {
           this.scene.remove(v.root);
           this.release(v);
         }
       }
     }
+    this.ruins = this.ruins.filter((r) => this.ruinStep(r, dt));
+    this.fusing = this.fusing.filter((f) => this.fuseStep(f, dt));
     this.merging = this.merging.filter((m) => {
       // A Z drone becomes the base of the building it raised: it scuttles to the site's centre, settles on
       // the ground and stretches its legs out flat to the footprint's corners as anchoring struts, and
@@ -1888,18 +3187,52 @@ export class EntityRenderer {
       let carried: View['morph'];
       const blooming = !!old && !old.ghost && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
       let bloomFrom: Object3D | undefined;
+      // An Élémentaire taking another form: its old body stays a moment, to give way to the new one (shift).
+      const shifting = !!old && !old.ghost && old.owner === e.owner && old.type !== e.type && ELEM_FORMS.includes(old.type) && ELEM_FORMS.includes(e.type);
+      let shiftFrom: Object3D | undefined;
+      // The Récepteur armed: its weapon is set down on it from above (assembly).
+      const arming = !!old && !old.ghost && old.owner === e.owner && old.type === 'recepteur' && e.type === 'recepteurarme';
+      // The Conseil become Grand Conseil: its old dome is lifted away and the new one set down in its place (crown).
+      const crowning = !!old && !old.ghost && old.owner === e.owner && old.type === 'conseil' && e.type === 'grandconseil';
+      let crownFrom: Object3D | undefined;
+      // The Émetteur become Pylône sanglant or Déflecteur: held in stasis, then cut anew by a ring of laser climbing it.
+      const lasering = !!old && !old.ghost && old.owner === e.owner && old.type === 'emetteur' && (e.type === 'pylonesanglant' || e.type === 'deflecteur');
+      let laserFrom: Object3D | undefined;
+      let shell: Mesh | undefined;
+      // An Yggdrasill uprooted: it pulls itself up out of the ground (uproot).
+      const uprooting = !!old && !old.ghost && old.owner === e.owner && `${old.type}mob` === e.type;
+      let uprootFrom: Object3D | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
+        // its shell kept a moment, cracked in two: the Drake géant climbs out of it (hatch)
+        if (old.cocoon && e.type === 'drakegeant') shell = old.cocoon.egg.mesh;
         old.cocoon?.egg.dispose();
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
           carried = old.morph;
           for (const s of carried.storeys) s.removeFromParent();
+          carried.rig?.group.removeFromParent();
         }
         // The Branche turned Protecteur: its tree stays a moment, to fade out of the new one (bloom).
         if (blooming) {
           bloomFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (shifting) {
+          shiftFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (crowning) {
+          crownFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (lasering) {
+          laserFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (uprooting) {
+          uprootFrom = old.model;
           old.model.removeFromParent();
         }
         if (old.ghost) this.ghosts.push(old);
@@ -1922,13 +3255,28 @@ export class EntityRenderer {
       }
       // A Dieux unit new in the match (not one there from the start, nor one changing its form): it comes in from
       // another world (warpIn). Jörmungand rises from the ground its own way.
-      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
+      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
-        v.morph = { storeys: carried.storeys, t: 0, down: true };
+        // under a crane, it stays up until the new dome is set (CROWN_WAIT + CROWN_LOWER)
+        v.morph = { storeys: carried.storeys, t: crownFrom && carried.rig ? -(CROWN_WAIT + CROWN_LOWER + 0.2) : 0, down: true };
+        if (carried.rig && !crownFrom) free(carried.rig.group);
       }
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
+      // into fire, it catches fire and is eaten by its flames (engulf); the other forms, by lines (shift)
+      if (shiftFrom && v.type === 'elementaire') v.engulf = this.engulfStart(v, shiftFrom);
+      else if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
+      if (arming && fresh) v.assembly = this.assemblyStart(v);
+      if (crownFrom) v.crown = this.crownStart(v, crownFrom, carried?.rig);
+      if (laserFrom) v.laser = this.laserStart(v, laserFrom);
+      if (shell) v.hatch = this.hatchStart(v, shell);
+      if (uprootFrom) {
+        v.uproot = this.uprootStart(v, uprootFrom);
+        UPROOTS.push({ at: v.root.position.clone(), r: (e.radius / FP) * 0.8 });
+      }
+      // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
+      if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v, e);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
       if (old && old !== v && old.rotors && v.rotors) v.rotors.spin = old.rotors.spin;
       // It keeps the way it faced: taking off, as the building stood; setting down, as it flew, turned back as it sinks.
@@ -2109,7 +3457,17 @@ export class EntityRenderer {
       setCloak(v, ((seeThrough(e) && !kitFalling) || veiled || spy || deflected) && (!v.skel || spy) && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
-      if (e.type === 'sphinx') setStone(v, e.statue > 0);
+      if (e.type === 'sphinx') {
+        setStone(v, e.statue > 0, dt);
+        const line = stoneLine(v);
+        if (line) STONE_LINES.set(e.id, line[0]);
+        else STONE_LINES.delete(e.id);
+      }
+      if (v.shift) this.shiftStep(v, e, dt);
+      if (v.engulf) this.engulfStep(v, e, dt);
+      if (v.hatch) this.hatchStep(v, dt);
+      if (v.uproot) this.uprootStep(v, dt);
+      if (v.forming) this.formStep(v, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
         // Up off its side, slowly then steadier, as it lay where it fell.
@@ -2430,6 +3788,10 @@ export class EntityRenderer {
         }
         if (v.scaffold) v.scaffold.visible = e.buildLeft > 0;
         if (e.buildLeft === 0 && (v.morph || (e.def as { faction?: string }).faction === 'humains')) this.morphSite(v, e, dt);
+        if (v.assembly) this.assemblyStep(v, dt);
+        if (v.crown) this.crownStep(v, dt);
+        if (v.laser) this.laserStep(v, dt);
+        this.wreckStep(v, e, dt);
         if (v.bloom) this.bloom(v, dt);
         else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
@@ -4801,6 +6163,181 @@ const THOR_AHEAD = 4.07;
 /** At most this much nearer his foe than he stands (world units), when it is further than his blow reaches. */
 const THOR_CLOSER = 2;
 const THOR_HEAD = new Vector3();
+/** The Élémentaire's forms, the base one too: changing from one to another is drawn (shift). */
+const ELEM_FORMS = ['elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair'];
+/** Seconds an Élémentaire's new form takes to gain on the old one, top to bottom. */
+const SHIFT_S = 1.1;
+/** Into water: the old body going up in its cloud (s), then the new one taking shape in it. */
+const VAPOUR_GO = 1.0;
+const VAPOUR_FORM = 1.0;
+/** Seconds two Élémentaires take to pour into the Golem they make. */
+/** A Fusion: the Élémentaires melting into one mass (s), then the Golem rising out of it. */
+const FUSE_MELT = 1.4;
+/** The Golem's ball cracking (s), then all over this long after it bursts (s); its colour, how many pieces it breaks into. */
+const FORM_CRACK = 0.9;
+const FORM_DONE = 1.6;
+const FORM_GREEN = 0x4f9a4c;
+const FORM_PIECES = 70;
+/** The ball: a lumpy sphere. A piece of it: a chip, flattened when placed. */
+const FORM_BALL = (() => {
+  const g = new SphereGeometry(1, 48, 32);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.035 * Math.sin(x * 9.1 + y * 4.3) * Math.cos(z * 7.7 - x * 3.1) + 0.02 * Math.sin(x * 23 + z * 19);
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+const FORM_PIECE = new IcosahedronGeometry(1, 0);
+/** 3D value noise and its fractal sum, for the ball's matter (GLSL). */
+const FORM_NOISE = /* glsl */ `
+float h31(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float n3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h31(i), h31(i + vec3(1, 0, 0)), f.x), mix(h31(i + vec3(0, 1, 0)), h31(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(h31(i + vec3(0, 0, 1)), h31(i + vec3(1, 0, 1)), f.x), mix(h31(i + vec3(0, 1, 1)), h31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float fbm3(vec3 p) { return 0.5 * n3(p) + 0.25 * n3(p * 2.03 + 1.7) + 0.125 * n3(p * 4.01 + 3.1) + 0.0625 * n3(p * 8.05 + 5.3); }`;
+const FORM_P = new Vector3();
+const FORM_S = new Vector3();
+const FORM_Q = new Quaternion();
+const FORM_E = new Euler();
+const FORM_M = new Matrix4();
+const FORM_C = new Color();
+/** Its halo: a soft green ring of light round the ball, a quad turned to the camera. */
+const FORM_HALO_GEO = new PlaneGeometry(1, 1);
+const FORM_HALO_VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+  float s = length(modelMatrix[0].xyz);
+  gl_Position = projectionMatrix * (c + vec4(position.xy * s, 0.0, 0.0));
+}`;
+const FORM_HALO_FRAG = /* glsl */ `
+uniform float uK;
+varying vec2 vUv;
+void main() {
+  float d = length(vUv - 0.5) * 2.0;
+  // brightest just out of the ball's edge (0.38 of the quad), fading out softly beyond
+  float ring = exp(-pow((d - 0.42) / 0.16, 2.0)) * 0.9 + exp(-pow((d - 0.42) / 0.38, 2.0)) * 0.35;
+  float a = ring * smoothstep(1.0, 0.8, d) * uK;
+  if (a < 0.003) discard;
+  gl_FragColor = vec4(vec3(0.35, 1.0, 0.45) * a, a);
+}`;
+const NO_CRACK = { value: 0 };
+/** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */
+/** The Conseil crowned: how long the old dome takes to go (s), and from how high the new one comes down (world units). */
+/** The new dome waits (s) while the old one goes, then is let down so long; without a crane it comes down from so high. Its scaffolding
+ * stays up the while, and keeps to that much of the building's height (the user 08/12: « l'échafaudage monte trop haut »). */
+/** A building site's crane (sites.ts crane). */
+type Crane = ReturnType<typeof crane>;
+/** The Émetteur's change: held in stasis (s), then the line of laser climbing it. */
+const LASER_STASIS = 0.8;
+const LASER_S = 2.6;
+/** The laser line dying out once it has reached the top (s). */
+const LASER_FADE = 0.2;
+/** A Drake géant hatching: its shell's top thrown off (s), the Drake climbing out, the shell's bottom gone. */
+/** The Drake's egg bursting: in how many bands of height and shards round each it breaks. */
+const HATCH_BANDS = 3;
+/** An Élémentaire catching fire: the flames all over it (s), the old body giving way in them (s), all over (s). */
+const ENGULF_CATCH = 0.7;
+const ENGULF_SWAP = 0.95;
+const ENGULF_S = 2.2;
+const HATCH_SECTORS = 6;
+const HATCH_RISE = 1.3;
+const HATCH_S = 3;
+/** A building destroyed: how long it takes to cave in, and to burn out and sink away (s). */
+/** How long a destroyed building's heap stays, fading out at the end (s). */
+const RUIN_S = 7;
+/** A building badly damaged: broken below this share of its hp (provisional, the user 08/12 gave none), whole again
+ * once repaired past WRECK_MEND. */
+const WRECK_HP = 0.25;
+const WRECK_MEND = 0.3;
+const WRECK_STONE = new BoxGeometry(1, 1, 1);
+const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+const RUIN_SOOT = new Color(0x1a1410);
+const RUIN_ASH = new Color(0x6e6862);
+const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
+const RUIN_C = new Color();
+const RUIN_M = new Matrix4();
+const RUIN_P = new Vector3();
+const RUIN_Q = new Quaternion();
+const RUIN_E = new Euler();
+type Ruin = {
+  v: View; age: number; h: number; size: number; isdaris: boolean; id: number; ground: number; at: Vector3;
+  /** stumps (no `vel`) and chunks falling: `obj` in the scene, `inner` the cut copy, its planes from `local` every frame */
+  pieces: { obj: Object3D; inner: Object3D; local: Plane[]; planes: Plane[]; mats: Material[]; vel: Vector3 | null; spin: Vector3 | null; delay: number; landed: number; rest: number }[];
+  mats: Material[];
+  rubble: { mesh: InstancedMesh; items: { from: Vector3; vel: Vector3; t0: number; T: number; rot: Euler; spin: Vector3; scale: Vector3 }[] }[];
+  embers: MeshBasicMaterial;
+  /** its materials' colours, before they grey to ashes */
+  base?: (Color | undefined)[];
+};
+/** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
+/** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
+const UPROOT_COVER = 0.75;
+const UPROOT_CLEAR = 1.5;
+const UPROOT_S = 2.4;
+/** How high the mound buries the planted tree (its socle) and the walking one (its roots), as parts of their heights. */
+const UPROOT_SOCLE = 0.12;
+const UPROOT_ROOTS = 0.16;
+/** The mound of earth: a lumpy dome, its rim under the ground. */
+const UPROOT_MOUND = (() => {
+  const g = new SphereGeometry(1, 30, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+  const p = g.attributes.position;
+  const colour: number[] = [];
+  const c = new Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.16 * Math.sin(x * 7.1 + z * 3.3) * Math.cos(z * 6.2 - y * 4.1) + 0.1 * Math.sin(x * 17 + y * 13) * Math.cos(z * 11);
+    p.setXYZ(i, x * k, y * (0.8 + 0.35 * k) - 0.05, z * k);
+    // turned earth: dark and damp, lighter crumbs, a stone here and there
+    const n = 0.5 + 0.5 * Math.sin(x * 23 + z * 19) * Math.sin(y * 29 + x * 7);
+    c.setHex(n > 0.92 ? 0x8a7e70 : 0x4a3424).lerp(new Color(0x6e5236), n < 0.92 ? n * 0.6 : 0);
+    colour.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new BufferAttribute(new Float32Array(colour), 3));
+  g.computeVertexNormals();
+  return g;
+})();
+const UPROOT_EARTH = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+/** A clod of earth: a lumpy little stone. */
+const UPROOT_CLOD = (() => {
+  const g = new IcosahedronGeometry(1, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 0.8 + 0.3 * (0.5 + 0.5 * Math.sin(x * 5.3 + y * 3.1) * Math.cos(z * 4.7 - x * 2.2));
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  return g;
+})();
+UPROOT_CLOD.computeVertexNormals();
+const UPROOT_CLOD_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+const UPROOT_C = new Color();
+const UPROOT_P = new Vector3();
+const UPROOT_S3 = new Vector3();
+const UPROOT_Q = new Quaternion();
+const UPROOT_E = new Euler();
+const UPROOT_M = new Matrix4();
+const CROWN_WAIT = 0.6;
+const CROWN_LOWER = 2.4;
+const CROWN_DROP = 1.6;
+const CROWN_SITE = 0.5;
+const ASSEMBLY_S = 1.1;
+/** A slab's opacity while it comes down, and how long it takes on matter once landed (s). */
+const ASSEMBLY_GHOST = 0.3;
+const ASSEMBLY_MAT = 0.7;
+/** The guides' halo rods, one geometry per radius, shared. */
+const ASSEMBLY_ROD = new Map<number, CylinderGeometry>();
+const ASSEMBLY_GAP = 0.7;
+const ASSEMBLY_SPLIT = 0.7;
+/** The spire's prism, half its width across, in the building's widths. */
+const ASSEMBLY_PRISM = 0.07;
 const THOR_M = new Matrix4();
 /** Model to world scale of a view's rig. */
 const thorScale = (v: View) => (v.model.userData.thorSkin as Object3D | undefined)?.matrixWorld.getMaxScaleOnAxis() ?? 1;
@@ -5594,4 +7131,69 @@ function reachArm(arm: Object3D, fore: Object3D, s0: Vector3, e0: Vector3, h0: V
   const lower = new Quaternion().setFromUnitVectors(rest, h.clone().sub(e).normalize()).multiply(now);
   fore.quaternion.slerp(now.invert().multiply(lower), w);
   fore.updateMatrixWorld(true);
+}
+
+/** A body's surface laid on a sphere (fusion into a Golem, units.ts fuseStep / formStep): its centre (world), radius, how
+ * much of the body's own shape shows (0: a ball, 1: itself) and its opacity. */
+export type Ball = { c: { value: Vector3 }; r: { value: number }; k: { value: number }; a: { value: number }; cr?: { value: number } };
+
+/** Gives `model` its own copies of its materials, their vertices laid on the ball `b` as much as b.k leaves them, a little
+ * lumpy; its shaders of their own hidden meanwhile, its shadows off. Returns the originals, for unball. */
+function ballOf(model: Object3D, b: Ball): [Mesh, Material | Material[]][] {
+  const saved: [Mesh, Material | Material[]][] = [];
+  const lay = (m: Material) => {
+    const c = Object.assign(owned(m.clone()), { transparent: true });
+    const prev = m.onBeforeCompile;
+    const key = m.customProgramCacheKey();
+    const base = m.opacity;
+    c.onBeforeCompile = (sh, r) => {
+      prev.call(c, sh, r);
+      Object.assign(sh.uniforms, { uBallC: b.c, uBallR: b.r, uBallK: b.k, uBallA: b.a, uBallCr: b.cr ?? NO_CRACK });
+      sh.vertexShader = `uniform vec3 uBallC;\nuniform float uBallR;\nuniform float uBallK;\nvarying vec3 vBallD;\n${sh.vertexShader}`
+        .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+  { vec3 bc = (inverse(modelMatrix) * vec4(uBallC, 1.0)).xyz; objectNormal = normalize(mix(normalize(position - bc + vec3(0.0, 1e-4, 0.0)), objectNormal, uBallK)); }`)
+        .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+  { vec3 bw = (modelMatrix * vec4(transformed, 1.0)).xyz; vec3 bd = normalize(bw - uBallC + vec3(0.0, 1e-4, 0.0));
+    // a little of how far out it was kept: its outer surfaces stay outside its inner ones (no parts fighting on one sphere)
+    float bn = (0.86 + 0.14 * clamp(length(bw - uBallC) / (uBallR * 1.3), 0.0, 1.6)) * (1.0 + 0.05 * sin(bd.x * 7.0 + bd.y * 5.0) * sin(bd.z * 6.0 - bd.y * 4.0));
+    vBallD = bd;
+    transformed = (inverse(modelMatrix) * vec4(mix(uBallC + bd * uBallR * bn, bw, uBallK), 1.0)).xyz; }`);
+      // cracks spreading over the ball before it breaks into stones (formStep): dark jagged lines, from one side
+      sh.fragmentShader = `uniform float uBallA;\nuniform float uBallCr;\nvarying vec3 vBallD;\n${sh.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  if (uBallCr > 0.0) {
+    vec3 q = vBallD * 3.0;
+    float l = min(abs(sin(q.x * 2.3 + sin(q.y * 3.1) * 1.4) * cos(q.z * 1.7 + sin(q.x * 2.9))), abs(sin(q.y * 2.9 + sin(q.z * 2.2) * 1.6)));
+    float reach = 1.0 - smoothstep(uBallCr * 2.4 - 0.4, uBallCr * 2.4, vBallD.x + 1.0);
+    float crk = reach * (1.0 - smoothstep(0.03, 0.03 + 0.07 * uBallCr, l));
+    gl_FragColor.rgb *= 1.0 - 0.85 * crk;
+    // light from inside showing in the cracks' hearts
+    gl_FragColor.rgb += vec3(0.45, 1.0, 0.5) * 1.6 * reach * uBallCr * (1.0 - smoothstep(0.0, 0.025 + 0.03 * uBallCr, l));
+  }
+  gl_FragColor.a *= uBallA;`);
+    };
+    c.customProgramCacheKey = () => `${key}|ball`;
+    c.opacity = base;
+    return c;
+  };
+  model.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.visible = false);
+    saved.push([mesh, mesh.material]);
+    mesh.material = Array.isArray(mesh.material) ? mesh.material.map(lay) : lay(mesh.material);
+    mesh.userData.ballShadow = mesh.castShadow;
+    mesh.castShadow = false;
+    mesh.userData.noAo = true;
+  });
+  return saved;
+}
+
+
+/** A crane `seen` (0 to 1: its opacity) and `up` (0 lying on its side on the ground, 1 standing); its rope and hook only
+ * once it stands. */
+function craneUp(c: { group: Object3D; rope: Object3D; hook: Object3D; mats: Material[] }, seen: number, up: number): void {
+  c.group.visible = seen > 0;
+  c.group.rotation.x = (-Math.PI / 2) * (1 - up);
+  for (const m of c.mats) (m.opacity = seen), (m.transparent = seen < 1);
+  c.rope.visible = c.hook.visible = up > 0.98;
 }

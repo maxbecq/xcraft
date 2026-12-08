@@ -8,6 +8,7 @@ import type { Audio, Sfx } from '../audio';
 import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
+import { FireSheets } from './firesheet';
 import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
@@ -92,6 +93,27 @@ export function seeThrough(e: Entity): boolean {
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
 export const UNDERGROUND = new Map<number, number>();
+/** Élémentaires pouring into the Golem they make (render/units.ts fuseStep), this frame: where their matter leaves them, where it goes, and their form. */
+export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
+/** Yggdrasills pulling themselves out of the ground this frame (render/units.ts uproot): where, and their roots' reach. */
+/** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
+ * just fell (1 on its first frame), and their fire's colours. */
+export const RUINS: { at: Vector3; size: number; heat: number; fall: number; isdaris: boolean; seed: number }[] = [];
+/** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
+ * corner, their size, and their fire's colours. */
+export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean }[] = [];
+/** Élémentaires catching fire (render/units.ts engulfStep), by id: their feet, the height and width the flames cover,
+ * and how strong they burn (0-1). */
+export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
+export const UPROOTS: { at: Vector3; r: number }[] = [];
+/** Chunks of a destroyed building crashing to the ground this frame (render/units.ts ruinStep): where, the building's size. */
+export const CRASHES: { at: Vector3; size: number }[] = [];
+/** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
+const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
+/** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
+export const STONE_LINES = new Map<number, number>();
+/** Élémentaires changing their form (render/units.ts shift): the line where the new form meets the old (world y), and the two forms, by id. */
+export const SHIFT_LINES = new Map<number, { y: number; y2?: number; cloud?: number; from: string; to: string }>();
 /** Portails a unit just walked through, for render/units.ts to send a pulse along their tubes: 1 up the first, -1 down the second. */
 export const UPLINK_PULSE = new Map<number, number>();
 /** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
@@ -567,6 +589,8 @@ export class Effects {
   /** Concentrations énergétiques standing, and which of them are in sight (as `collect` last saw it). */
   private readonly prisms: Prisms;
   private readonly fieldSeen = new WeakMap<object, boolean>();
+  /** Drawn fires (render/firesheet.ts) burning this frame, by who burns; those not kept up a frame are put out. */
+  private readonly sheets = new Map<string, { f: FireSheets; seen: boolean }>();
 
   constructor(fx: Scene, private readonly scene: Scene, private readonly map: GameMap, private readonly audio: Audio) {
     this.prisms = new Prisms(scene);
@@ -769,7 +793,7 @@ export class Effects {
       if (isGod(DEFS[d.type])) continue; // its light (godFall, from render/units.ts), no dust and no blot
       if (size) {
         this.explosion(this.at(d.x, d.y, 0.5), size);
-        this.decal(this.at(d.x, d.y, 0.04), size * 1.1, 0x1a1410, 40);
+        this.decal(this.at(d.x, d.y, 0.04), size * 1.1, 0x1a1410, 9);
       } else if (d.type === 'elemair') {
         // The air elemental thins into mist where it stood (the user, 04/12: no fall, nothing on the ground): pale puffs
         // swelling and rising, no blast, no debris, no mark.
@@ -2204,9 +2228,90 @@ export class Effects {
     const [odins, athenas] = ['odin', 'athena'].map((type) => [...world.entities.values()].filter((g) => g.type === type && g.hp > 0 && !g.inside));
     const lords = odins.length + athenas.length > 0;
     let ice = 0;
+    // A building caved in (fire B, the user 08/12): dust and charred beams thrown as it falls, then the flames of the
+    // fires (burn) standing tall on the heap, cinders falling back and flakes of ash drifting, dying down with its heat.
+    // An Élémentaire turning to fire, eaten by flames that hide all of it (the fires' own: FIRE.human).
+    for (const [id, g] of ENGULF) {
+      const c = FIRE.human;
+      // drawn flames over all of it (the user 08/12: « plus réaliste », not big sprites pasted on), a few sparks off them
+      this.sheet(`e${id}`, 24, g.at, g.r * 0.85, g.h * 1.6, g.k, dt);
+      if (Math.random() < dt * 14 * g.k) this.chips.spawn(g.at.clone().add(rnd(g.r * 0.6)).setY(g.at.y + g.h * Math.random()), rnd(0.6).setY(1.6 + Math.random() * 1.4), 0.9, 0.025, Math.random() < 0.5 ? c.embers[0] : c.embers[1], -0.5, 0.5, g.at.y - 1);
+      if (Math.random() < dt * 8 * g.k) this.spawn(this.tex.smoke, c.smoke[0], g.at.clone().setY(g.at.y + g.h * 1.1).add(rnd(g.r * 0.5)), new Vector3(0.2, 1, 0.1), 1.6, 0.3, 1.2, 0.45 * g.k, -0.05, false);
+    }
+    for (const r of RUINS.splice(0)) {
+      const c = r.isdaris ? FIRE.isdaris : FIRE.human;
+      if (r.fall) {
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * 6.28;
+          const v = new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(1 + Math.random() * 2).setY(2 + Math.random() * 3);
+          this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)), v, 0.9 + Math.random() * 0.5, 0.08 + Math.random() * 0.1, i % 3 ? 0x2a2420 : 0x4a3a2c, 9, 0.5, r.at.y - 0.15);
+        }
+        for (let i = 0; i < 10; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.4)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.5);
+        this.decal(new Vector3(r.at.x, heightAt(this.map, r.at.x, r.at.z) + 0.04, r.at.z), r.size * 1.7, 0x1a1410, 9);
+      }
+      if (r.heat <= 0) continue;
+      // burning in three places over the heap, as on the mock-up, not one blaze over all of it: drawn flames (the user
+      // 08/12: « un enflammement encore plus réaliste »), embers flying, thick smoke over each
+      for (let i = 0; i < 3; i++) {
+        const a = r.seed * 1.7 + i * 2.1;
+        const at = r.at.clone().add(new Vector3(Math.cos(a) * r.size * 0.25, 0, Math.sin(a) * r.size * 0.25));
+        const tall = r.size * (i ? 0.55 : 0.8);
+        this.sheet(`r${r.seed}.${i}`, 11, at, r.size * 0.2, tall, r.heat, dt);
+        if (Math.random() < dt * 5 * r.heat) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], at.clone().add(rnd(0.2)).setY(at.y + tall * 0.9), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 1.8 + r.heat, 0.5 + 0.2 * r.heat, -0.05, false);
+      }
+      if (Math.random() < dt * 6 * r.heat) {
+        const v = rnd(0.8).setY(1.5 + Math.random());
+        this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), v, 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, r.at.y - 0.15);
+      }
+      if (Math.random() < dt * 7 * r.heat) this.spawn(this.tex.smoke, 0x3e3632, r.at.clone().add(rnd(r.size * 0.3)), new Vector3(0.3, 0.6, 0.1), 2.4, 0.25, 1.2, 0.35, 0, false);
+    }
+    // A building badly damaged: burning where it broke, drawn flames (the user 08/12, fire B), and a little at the foot
+    // of the broken corner, embers and thick smoke
+    for (const w of WRECKS.splice(0)) {
+      const c = w.isdaris ? FIRE.isdaris : FIRE.human;
+      const flick = 0.85 + 0.15 * Math.sin(performance.now() / 300 + w.seed);
+      this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt);
+      this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt);
+      if (Math.random() < dt * 6) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
+      if (Math.random() < dt * 6) this.chips.spawn(w.at.clone().add(rnd(w.size * 0.15)), rnd(0.8).setY(1.5 + Math.random()), 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, w.foot.y - 0.15);
+    }
+    for (const [key, s] of this.sheets) {
+      if (!s.seen) (s.f.dispose(), this.sheets.delete(key));
+      else s.seen = false;
+    }
+    // A chunk of a destroyed building crashing down: stones and splinters bursting from where it hits, a cloud of dust.
+    for (const c of CRASHES.splice(0)) {
+      for (let i = 0; i < 14; i++) {
+        const a = Math.random() * 6.28, v = 0.8 + Math.random() * 1.8;
+        this.chips.spawn(c.at.clone().add(rnd(0.3)).setY(c.at.y + 0.15), new Vector3(Math.cos(a) * v, 1.5 + Math.random() * 2.5, Math.sin(a) * v), 0.8 + Math.random() * 0.5, 0.06 + Math.random() * 0.09, i % 4 ? 0x7d7264 : 0x2a1d14, 9, 0.5, c.at.y);
+      }
+      for (let i = 0; i < 5; i++) this.vapour(c.at.clone().add(rnd(c.size * 0.3)).setY(c.at.y + 0.1), 0xa89a86, 1.4, 0.4, 1.6, 0.5, 0.2, 0.45);
+    }
+    // An Yggdrasill uprooted (the user 08/12: something discreet): a few clods of earth popping up round its roots and
+    // falling back, a little dust.
+    for (const u of UPROOTS.splice(0)) {
+      for (let i = 0; i < 18; i++) {
+        const a = Math.random() * 6.28, d = u.r * (0.4 + 0.5 * Math.random());
+        const at = u.at.clone().add(new Vector3(Math.cos(a) * d, 0.05, Math.sin(a) * d));
+        this.chips.spawn(at, new Vector3(Math.cos(a) * 0.6, 1.6 + Math.random() * 1.4, Math.sin(a) * 0.6), 0.6 + Math.random() * 0.3, 0.07 + Math.random() * 0.06, i % 3 ? 0x6a5238 : 0x8a6a48, 9, 0.5, u.at.y);
+      }
+      for (let i = 0; i < 4; i++) this.vapour(u.at.clone().add(rnd(u.r * 0.6)).setY(u.at.y + 0.1), 0xc8b090, 1, 0.3, 1.0, 0.35, 0.15, 0.35);
+    }
+    // Élémentaires pouring into a Golem: their matter thrown in arcs from the line where they empty to where it rises.
+    for (const f of FUSE_STREAMS.splice(0)) {
+      const [color, size] = ELEM_MATTER[f.form] ?? ELEM_MATTER.elembase;
+      for (const [c, s] of [[color, size], [0x6a5238, 0.08]] as const) {
+        if (!(Math.random() < dt * 30 * this.density)) continue;
+        const at = f.from.clone().add(rnd(0.25));
+        const T = 0.45 + Math.random() * 0.2;
+        const vel = f.to.clone().setY(f.to.y + 0.6 + Math.random() * 0.8).sub(at).divideScalar(T);
+        vel.y += 0.5 * 9 * T;
+        this.chips.spawn(at, vel, T, s * (0.7 + Math.random() * 0.6), c, 9, 0.5, f.to.y + 0.3);
+      }
+    }
     for (const e of world.entities.values()) {
       const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
-      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
+      const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
       if (!any || e.inside || e.hp <= 0 || !sees(e)) continue;
       const x = (e.px + (e.x - e.px) * alpha) / FP;
       const z = (e.py + (e.y - e.py) * alpha) / FP;
@@ -2274,6 +2379,38 @@ export class Effects {
       // ennemis » — which seeThrough and the sim's detection already give her.)
       if (e.camo > 0 && e.type !== 'belluaire' && e.type !== 'walkyrie' && chance(6)) this.spawn(this.tex.smoke, 0xf4f8ff, onBody(Math.random() * 6.28, 0.2 + Math.random() * 0.5, 0.15), new Vector3(0.1, 0.1, 0), 1.6, 0.3, 0.6, 0.55, 0, false);
       // Forme de statue: stone dust falling off the petrified Sphinx.
+      // The stone climbing it (or going back down, render/views.ts setStone): grit and a little dust off the line where it
+      // is cut, grains of stone falling (the user 08/12, on the mock-up).
+      // An Élémentaire changing its form: the matter of both forms breaking off the line where they meet (embers, drops,
+      // clods, dust), and a puff of steam where fire meets water.
+      const shift = SHIFT_LINES.get(e.id);
+      if (shift) {
+        // on its line(s), where they are (a flyer's line may be below its feet: going up in a cloud)
+        const at = (y: number, out: number) => {
+          const p = onBody(Math.random() * 6.28, Math.min(1, Math.max(0, (y - foot.y) / tall)), out);
+          p.y = y;
+          return p;
+        };
+        if (shift.cloud !== undefined) {
+          // into water: no matter falling, a cloud of water going up from the old body, then round the new one
+          if (chance(45 * Math.max(0.15, shift.cloud))) this.vapour(at(shift.y, 0.1 * r), 0xdfeaf0, 1, 0.6, 1.3, 0.45, 0.7, 0.6);
+        } else
+          for (const y of shift.y2 === undefined ? [shift.y] : [shift.y, shift.y2]) {
+            for (const form of [shift.from, shift.to]) {
+              const [color, size] = ELEM_MATTER[form] ?? ELEM_MATTER.elembase;
+              if (chance(40)) this.grains(at(y, -0.15 * r), color, 2, 0.6, 0.35, size, 0.5, 0.8);
+            }
+            const fw = [shift.from, shift.to].sort().join();
+            if (fw === 'elemeau,elementaire' && chance(9)) this.vapour(at(y, -0.1 * r), 0xe8eef0, 1, 0.5, 1.1, 0.3, 0.6, 0.5);
+            else if (chance(4)) this.vapour(at(y, -0.1 * r), 0xb8ae98, 1, 0.4, 0.8, 0.2, 0.1, 0.35);
+          }
+      }
+      const line = STONE_LINES.get(e.id);
+      if (line !== undefined) {
+        const h = Math.max(0, line - foot.y) / tall;
+        if (chance(26)) this.grains(onBody(Math.random() * 6.28, h, -0.1 * r), Math.random() < 0.6 ? 0x8e8a82 : 0xb8ae98, 2, 0.5, 0.4, 0.05, 0.5, 0.9);
+        if (chance(7)) this.vapour(onBody(Math.random() * 6.28, h, -0.1 * r), 0xb8ae98, 1, 0.4, 0.9, 0.18, 0.05, 0.45);
+      }
       if (e.statue > 0 && chance(10)) this.spawn(this.tex.smoke, 0x8a8478, onBody(Math.random() * 6.28, 0.7, -0.05), new Vector3(0, 0, 0), 1, 0.2, 0.35, 0.8, 3, false);
       if (e.pace > 0 && e.paceMove < 100) {
         if ((e.def as UnitDef).mechanical) {
@@ -3778,6 +3915,14 @@ export class Effects {
     }
   }
 
+  /** A drawn fire (render/firesheet.ts) kept burning this frame, under `key`; made the first time. */
+  private sheet(key: string, n: number, at: Vector3, r: number, h: number, k: number, dt: number): void {
+    let s = this.sheets.get(key);
+    if (!s) this.sheets.set(key, (s = { f: new FireSheets(this.scene, n), seen: true }));
+    s.seen = true;
+    s.f.place(at, r, h, k, dt);
+  }
+
   /**
    * A damaged building on fire; call every frame with its hp fraction. Below half its hp it smokes and burns
    * in one spot, more spots as it gets worse (fixed per building, from `seed`): layered flames (white-yellow
@@ -3918,10 +4063,10 @@ export class Effects {
    */
   /** A Drake géant hatching: its shell bursting in pale shards thrown out and falling, a warm flash, drops of the egg. */
   hatch(at: Vector3, size: number): void {
-    this.flash(at, 0xffa050, 1.2 * size);
+    // matter only (the user 08/12: « Pas de cercle de lumière au moment de la brisure »): the egg's fluid splashing out,
+    // small bits of shell, no flash, no ring, no glows
     for (let i = 0; i < 26; i++) this.spawn(this.tex.smoke, i % 3 ? 0xb8ac78 : 0x8a7a50, at.clone().add(rnd(size * 0.6)), rnd(3.5 * size).setY(1.5 + Math.random() * 3), 0.9 + Math.random() * 0.5, 0.18 * size, 0.12 * size, 1, 9, false);
-    for (let i = 0; i < 12; i++) this.spawn(this.tex.glow, 0xb8e070, at.clone().add(rnd(size * 0.4)), rnd(2.2).setY(1 + Math.random() * 2), 0.8, 0.1, 0.05, 0.8, 9, true);
-    this.ring(at.clone().setY(at.y - size * 1.1), 0xff9a40, size * 1.1, 0.4);
+    for (let i = 0; i < 20; i++) this.chips.spawn(at.clone().add(rnd(size * 0.5)), rnd(3 * size).setY(1.5 + Math.random() * 2.5), 1 + Math.random() * 0.5, 0.03 + Math.random() * 0.04, i % 2 ? 0xc8e0a0 : 0x9ab870, 9, 0.5, heightAt(this.map, at.x, at.z) + 0.03); // down to the ground, the egg being in the air
   }
 
   /** A soldier raised by Isis, getting up: a column of white and blue rays rising round it, a wave of halo widening at

@@ -52,9 +52,9 @@ uniform highp sampler3D uNoise;
 float dfN(vec3 p) { return texture(uNoise, p * ${(1 / (SIDE / CELL)).toFixed(4)}).r; }`;
 
 /** The sheet of light on one side of the cylinder (`back`: its far half, behind the tower, dimmer). `aspect`: height / radius. */
-const sheetMat = (t: { value: number }, seed: number, aspect: number, back: boolean) =>
+const sheetMat = (t: { value: number }, reveal: { value: number }, seed: number, aspect: number, back: boolean) =>
   new ShaderMaterial({
-    uniforms: { uT: t, uNoise: { value: noise3d() } },
+    uniforms: { uT: t, uReveal: reveal, uNoise: { value: noise3d() } },
     transparent: true,
     depthWrite: false,
     blending: NormalBlending,
@@ -65,7 +65,7 @@ void main() {
   vP = vec3(normalize(position.xz), position.y).xzy; // round it (x, z) and up it (y, 0 at the foot, 1 at the top)
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`,
-    fragmentShader: `uniform float uT; varying vec3 vP;
+    fragmentShader: `uniform float uT; uniform float uReveal; varying vec3 vP;
 ${NOISE}
 void main() {
   float y = vP.y;
@@ -92,7 +92,8 @@ void main() {
   // fluorescent cyan (the user 07/12: « légèrement fluorescent en cyan »), its curled edges paler at the heart; it hides a
   // little of what is behind it (alpha), so it reads cyan on the warm sand instead of a milky white added to it
   vec3 col = mix(vec3(0.0, 0.62, 0.78), vec3(0.45, 1.0, 1.0), fil * fil) * lit * 0.85;
-  float k = fade * ${back ? '0.45' : '1.0'};
+  // shown up to uReveal only (render/units.ts laserStep: the field rising with the Émetteur's laser as it turns Déflecteur)
+  float k = fade * ${back ? '0.45' : '1.0'} * (1.0 - smoothstep(uReveal - 0.04, uReveal, y));
   gl_FragColor = vec4(col * k, clamp(lit * 0.55, 0.0, 0.5) * k);
 }`,
   });
@@ -103,14 +104,16 @@ export function deflectorField(holder: Object3D, box: Box3, seed: number): (t: n
   const size = box.getSize(new Vector3());
   const W = Math.max(size.x, size.z);
   const t = { value: 0 };
+  const reveal = { value: 2 };
   // An open cylinder, its foot at 0 and its top at 1, scaled to the building.
   const g = new CylinderGeometry(RADIUS, RADIUS, 1, 48, 1, true);
   g.translate(0, 0.5, 0);
   // Its far half on the back faces, which the tower hides where it stands before them; its near half on the front faces.
   for (const back of [true, false]) {
-    const m = new Mesh(g, sheetMat(t, ((seed * 0.618) % 1) * 40, size.y / (RADIUS * W), back));
+    const m = new Mesh(g, sheetMat(t, reveal, ((seed * 0.618) % 1) * 40, size.y / (RADIUS * W), back));
     m.userData.noPick = true;
     m.userData.noShadow = true;
+    m.userData.reveal = reveal; // how high it is shown, in its own height (0 foot, 1 top)
     m.renderOrder = back ? 5 : 7;
     m.position.set((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2);
     m.scale.set(W, size.y, W);

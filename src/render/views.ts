@@ -2,7 +2,7 @@ import type { Rig } from './godrig';
 import type { Serpent } from './serpent';
 import {
   Quaternion, SpriteMaterial, AdditiveBlending, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
-  ShaderMaterial, type Material, PointsMaterial,
+  ShaderMaterial, type Material, PointsMaterial, Box3, SkinnedMesh, type InstancedMesh,
 } from 'three';
 import { owned } from './models';
 import { HOLO_SLIDE } from './isfx';
@@ -27,6 +27,9 @@ export function ghost(body: Object3D): void {
     o.castShadow = false;
   });
 }
+/** A building site's crane (sites.ts crane). */
+type Crane = { group: Group; rope: Mesh; hook: Object3D; tip: Vector3; wheel: Mesh; mats: Material[] };
+
 export interface View {
   /** A Dieux model's made-up skeleton (render/godrig.ts): walks, floats, flies or slithers. */
   rig?: Rig;
@@ -48,15 +51,15 @@ export interface View {
   hp?: number;
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
   /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
-  cocoon?: { egg: Cocoon; scale: number };
+  cocoon?: { egg: Cocoon; scale: number; y: number; mid: number; t: number };
   /** A Z socle evolving in its steel egg (render/zshell.ts), and the evolution's length (ticks) when it began. */
   zshell?: { shell: ZShell; total: number };
   /** A Portail linked to another: its glass rippling and its tube of energy up to a satellite (render/uplink.ts). */
   uplink?: Uplink;
   /** Raised by Isis's Résurrection: getting up off its side, how far along (s) and which side it lay on. */
   rise?: { t: number; side: number };
-  /** A Sphinx in Forme de statue: drawn in grey stone; its own materials, to put back. */
-  stone?: [Mesh, Material | Material[]][];
+  /** A Sphinx in Forme de statue: a grey stone skin over it, climbing from its paws (see setStone). */
+  stone?: { skins: Mesh[]; level: { value: number }; k: number; lo: number; hi: number };
   /** A Z socle under its invisibility kit: drawn see-through; its own materials, to put back. */
   cloak?: [Mesh, Material | Material[]][];
   /** The Béhémoth under its Déphasage: drawn as two glitching holograms (see setPhaseHolo); its own materials, to put back. */
@@ -116,7 +119,7 @@ export interface View {
   /** Human building site: the footing, and the scaffolding storeys from the ground up. */
   site?: { footing: Object3D; storeys: Object3D[] };
   /** Human building evolving (a morph in its queue): scaffolding storeys going up round it, then down from the top. */
-  morph?: { storeys: Object3D[]; t: number; down: boolean };
+  morph?: { storeys: Object3D[]; t: number; down: boolean; rig?: Crane };
   /** Z building being fabricated: a ring of cyan light at the height being laid. */
   seam?: Mesh;
   /** Z building being fabricated: its own materials cut by a plane rising from `bottom` to `top`. */
@@ -136,6 +139,24 @@ export interface View {
   grow?: Growing;
   /** The Antre swelling out of the earth while it is built (swell.ts). */
   swell?: Swelling;
+  /** A Golem just made by a Fusion: rising out of the mass the Élémentaires melted into (units.ts formStep). */
+  forming?: { t: number; ball: Mesh; mat: MeshStandardMaterial; crack: { value: number }; time: { value: number }; r: number; halo: Mesh; glow: { value: number }; pieces: InstancedMesh; bits: { at: Vector3; vel: Vector3; spin: Vector3; size: number; q: Quaternion; landed: number }[]; scale: number };
+  /** An Élémentaire changing its form: the new one gaining on the old from the top down (units.ts shift). */
+  /** An Élémentaire catching fire, turning to the fire form in its flames (units.ts engulfStep). */
+  engulf?: { old: Object3D; t: number; lo: number; h: number; r: number };
+  shift?: { old: Object3D; t: number; mode: 'up' | 'down' | 'belly' | 'vapour'; fresh: Plane[]; gone: Plane[]; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Mesh[]; oldWhole: Mesh[]; from: string; ao: [Object3D, boolean][] };
+  /** The Récepteur just armed: its weapon set down from above in slabs, along cyan lines (units.ts assemblyStep). */
+  assembly?: { t: number; hide: Plane[]; mid: Vector3; h: number; split: number; saved: [Mesh, Material | Material[]][]; slabs: { o: Object3D; keep: Plane[]; band: [number, number]; from: number; guide: Group; mats: MeshStandardMaterial[]; glow: [Material, number][] }[] };
+  /** A building badly damaged: a corner broken off, burning there (units.ts wreckStep). */
+  wreck?: { model: Object3D; age: number; saved: [Mesh, Material | Material[]][]; mats: Material[]; heap: InstancedMesh; fire: Vector3; foot: Vector3; chunk?: { pivot: Object3D; inner: Object3D; local: Plane[]; planes: Plane[]; mats: Material[]; from: Vector3; vel: Vector3; spin: Vector3; landed: number; rest: number } };
+  /** The Conseil just become Grand Conseil: its old dome lifted away, the new one set down (units.ts crownStep). */
+  crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][]; rig?: Crane; hi: number; drop: number };
+  /** The Émetteur just changed: held in stasis, then cut anew by a line of laser climbing it (units.ts laserStep). */
+  laser?: { t: number; old: Object3D; level: { value: number }; glow: { value: number }; rising: Mesh[]; glows: [Object3D, number][]; below: Plane; above: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Object3D[]; stasis: MeshStandardMaterial[]; ao: [Object3D, boolean][] };
+  /** A Drake géant just out of its cocoon: the shell cracked in two, the Drake climbing out (units.ts hatchStep). */
+  hatch?: { t: number; shards: { pivot: Object3D; shell: Mesh; local: Plane[]; planes: Plane[]; vel: Vector3; spin: Vector3; rest: number; landed: number }[]; ground: number; size: number; lift: number; low: number };
+  /** An Yggdrasill just uprooted: pulling itself up out of the ground (units.ts). */
+  uproot?: { t: number; y: number; socle: Object3D; buried: Object3D[]; fading: Material[]; above: Plane; high: number; mound: Mesh; cleared: boolean; clods: InstancedMesh; bits: { at: Vector3; size: number; rise: number; fall: number; out: Vector3; spin: Vector3; flat: number; turn: number; hop: number }[] };
   /** The Branche just turned Yggdrasill protecteur: the new tree opening out of the old one (units.ts bloom). */
   bloom?: { g: Growing; t: number; yaw: number; old?: { pivot: Object3D; g: Growing }; fades: [Object3D, Material, number][] };
   print?: { plane: Plane; frame: Plane; frameMaterial: LineBasicMaterial; lines: LineSegments[]; bottom: number; top: number; originals: [Mesh, Material | Material[]][] };
@@ -533,21 +554,72 @@ function stoneOf(m: Material): Material {
   return c;
 }
 
-/** A unit drawn in grey stone (a Sphinx in Forme de statue) or back to itself. */
-export function setStone(v: View, on: boolean): void {
-  if (on === !!v.stone) return;
-  if (!on) {
-    for (const [o, m] of v.stone!) o.material = m;
+/** Seconds the stone takes to climb from the paws to the top (and to fall back down when it ends). */
+export const STONE_S = 1.4;
+
+/**
+ * A unit turning to grey stone (a Sphinx in Forme de statue) or back to itself (the user 08/12, on the mock-up: the stone
+ * creeping up from its paws). A stone skin over each of its meshes, cut above a level that climbs its height over
+ * STONE_S, with a pale dusty line where it is cut; back to itself the level goes down again. `dt` left out: at once.
+ */
+export function setStone(v: View, on: boolean, dt?: number): void {
+  if (on && !v.stone) {
+    unflash(v);
+    v.model.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    const base = v.root.position.y;
+    const level = { value: -1e9 };
+    const skins: Mesh[] = [];
+    v.model.traverse((o) => {
+      if (!(o instanceof Mesh) || !o.visible || o.userData.stoneSkin) return;
+      const mats = [o.material].flat().map((m) => creeping(m as Material, level));
+      const skin = o instanceof SkinnedMesh ? new SkinnedMesh(o.geometry, mats.length > 1 ? mats : mats[0]) : new Mesh(o.geometry, mats.length > 1 ? mats : mats[0]);
+      if (skin instanceof SkinnedMesh) skin.bind((o as SkinnedMesh).skeleton, (o as SkinnedMesh).bindMatrix);
+      skin.userData.stoneSkin = true;
+      skin.castShadow = false;
+      skin.renderOrder = o.renderOrder;
+      o.add(skin);
+      skins.push(skin);
+    });
+    v.stone = { skins, level, k: dt === undefined ? 1 : 0, lo: box.min.y - base - 0.02, hi: box.max.y - base + 0.02 };
+  }
+  const s = v.stone;
+  if (!s) return;
+  s.k = dt === undefined ? (on ? 1 : 0) : Math.min(1, Math.max(0, s.k + (on ? dt : -dt) / STONE_S));
+  if (!on && s.k <= 0) {
+    for (const m of s.skins) {
+      m.removeFromParent();
+      for (const x of [m.material].flat()) x.dispose();
+    }
     v.stone = undefined;
     return;
   }
-  unflash(v);
-  v.stone = [];
-  v.model.traverse((o) => {
-    if (!(o instanceof Mesh) || !o.visible) return;
-    v.stone!.push([o, o.material]);
-    o.material = Array.isArray(o.material) ? o.material.map(stoneOf) : stoneOf(o.material);
-  });
+  const e = s.k * s.k * (3 - 2 * s.k);
+  // past the top once climbed, so its dusty line is not left on the crown
+  s.level.value = v.root.position.y + s.lo + (s.hi - s.lo + 0.2) * e;
+}
+
+/** Where a unit's stone has climbed to (world y), and how far (0 to 1); undefined if it has none. */
+export function stoneLine(v: View): [number, number] | undefined {
+  return v.stone && v.stone.k > 0 && v.stone.k < 1 ? [v.stone.level.value, v.stone.k] : undefined;
+}
+
+/** The stone look of `m`, cut above `level` (world y), a pale dusty line along the cut; the view's own. */
+function creeping(m: Material, level: { value: number }): Material {
+  const c = stoneOf(m).clone();
+  c.polygonOffset = true;
+  c.polygonOffsetFactor = -1;
+  c.polygonOffsetUnits = -4;
+  c.onBeforeCompile = (sh) => {
+    sh.uniforms.uStoneLevel = level;
+    sh.vertexShader = 'varying float vStoneY;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  vStoneY = (modelMatrix * vec4(transformed, 1.0)).y;');
+    sh.fragmentShader = 'uniform float uStoneLevel;\nvarying float vStoneY;\n' + sh.fragmentShader
+      .replace('void main() {', 'void main() {\n  if (vStoneY > uStoneLevel) discard;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.82, 0.72), smoothstep(uStoneLevel - 0.07, uStoneLevel, vStoneY));');
+  };
+  c.customProgramCacheKey = () => 'stonecreep';
+  c.userData.owned = true;
+  return c;
 }
 
 export function unflash(v: View): void {

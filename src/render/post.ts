@@ -61,12 +61,20 @@ export class Post {
     // there as solid, a ring floating over the ground came out as a pale shaded disc, inked too.
     const ao = this.ao as unknown as { _overrideVisibility(): void; _visibilityCache: Object3D[] };
     const hideLines = ao._overrideVisibility.bind(ao);
+    const normal = this.ao.normalMaterial;
     ao._overrideVisibility = () => {
       hideLines();
       scene.traverse((o) => {
         const m = (o as Mesh).material as Material | undefined;
         // So does a painted scenery (render/painted.ts): its shading and its lines are in the picture already; and an
         // Isdaris building materialising (render/materialise.ts), cut at its front, which this pass would draw whole.
+        // A body cut by clipping planes (a transition, render/units.ts) is drawn cut, its planes lent to the normal material
+        // while it is drawn: hidden, it would lose its occlusion and its ink until its last frame, then jump back to them
+        // (the user 08/12: « un saut de luminosité brusque lors du relai avec le modèle du bâtiment cible »).
+        if (o.visible && (o as Mesh).isMesh && m && !Array.isArray(m) && o.userData.noAo && m.clippingPlanes?.length && !(m.transparent && !m.depthWrite)) {
+          lendPlanes(o as Mesh, normal);
+          return;
+        }
         if (o.visible && ((o as Mesh).isMesh || (o as Sprite).isSprite) && m && !Array.isArray(m) && ((m.transparent && !m.depthWrite) || o.userData.painted || o.userData.noAo)) {
           o.visible = false;
           ao._visibilityCache.push(o);
@@ -163,4 +171,28 @@ export class Post {
       this.renderer.autoClear = true;
     }
   }
+}
+
+/** Draws `mesh` cut by its own material's clipping planes when the override material `normal` stands in for it (the
+ * ambient occlusion's depth-and-normal render). Hooked once; the planes are taken back as soon as it is drawn. */
+function lendPlanes(mesh: Mesh, normal: Material): void {
+  if (mesh.userData.lendsPlanes) return;
+  mesh.userData.lendsPlanes = true;
+  const before = mesh.onBeforeRender;
+  const after = mesh.onAfterRender;
+  mesh.onBeforeRender = function (r, sc, cam, g, mat, grp) {
+    before.call(this, r, sc, cam, g, mat, grp);
+    const own = mesh.material as Material;
+    if (mat === normal && !Array.isArray(own) && own.clippingPlanes?.length) {
+      [normal.clippingPlanes, normal.clipIntersection] = [own.clippingPlanes, own.clipIntersection];
+      // its planes projected anew: the one material drawing mesh after mesh, three.js would keep the planes projected
+      // for the mesh before (WebGLClipping's cache), cutting this one by another's (the user 08/12: still a jump of
+      // light at the hand-off, « dans l'espace entre le socle et le corps principal »)
+      (r.properties.get(normal) as { clippingState?: Float32Array | null }).clippingState = null;
+    }
+  };
+  mesh.onAfterRender = function (r, sc, cam, g, mat, grp) {
+    after.call(this, r, sc, cam, g, mat, grp);
+    if (mat === normal) [normal.clippingPlanes, normal.clipIntersection] = [null, false];
+  };
 }
