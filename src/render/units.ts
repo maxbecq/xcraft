@@ -7,7 +7,7 @@ import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils, PlaneGeometry, InstancedMesh,
+  MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -2035,14 +2035,38 @@ export class EntityRenderer {
         });
       return r || Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2;
     };
-    const r = Math.min(reach(was, high), 2.5) * 1.1;
+    const r = Math.min(reach(was, high), 2.2) * 1.02;
+    // a thin bed of earth, low (the user 08/12: « moins massif, et puis surtout beaucoup plus fin »), and on it clods of
+    // all sizes heaped up round the trunk, which crumble away in falls, side by side, showing the roots as they go
     const mound = new Mesh(UPROOT_MOUND, UPROOT_EARTH);
-    mound.scale.set(r, Math.max(high, Math.min(r * 0.24, high * 1.6)), r); // a heap, not a flat plate, up to the trunk only
+    mound.scale.set(r * 0.92, high * 0.7, r * 0.92);
     mound.rotation.y = Math.random() * 6.28;
     mound.position.y = -mound.scale.y * 1.1;
-    mound.castShadow = mound.receiveShadow = true;
+    mound.receiveShadow = true;
     mound.userData.noPick = true;
     v.root.add(mound);
+    const n = Math.round(MathUtils.clamp(r * r * 70, 80, 320));
+    const clods = new InstancedMesh(UPROOT_CLOD, UPROOT_CLOD_MAT, n);
+    clods.frustumCulled = false;
+    clods.castShadow = clods.receiveShadow = true;
+    clods.userData.noPick = true;
+    clods.userData.noAo = true;
+    const fall0 = Math.random() * 6.28;
+    const bits: NonNullable<View['uproot']>['bits'] = [];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.28;
+      const d = r * Math.sqrt(Math.random()) * 0.97;
+      const dn = d / r;
+      const size = r * (0.035 + 0.075 * Math.random() ** 1.6) * (1.1 - 0.4 * dn);
+      // the heap: highest at the trunk, its clods sitting on one another
+      const y = high * (0.35 + 0.75 * (1 - dn * dn)) * (0.75 + 0.35 * Math.random());
+      const at = new Vector3(Math.cos(a) * d, y, Math.sin(a) * d);
+      // it falls with its side of the heap: falls one after the other round it, ragged
+      const side = ((((a - fall0) % 6.28) + 6.28) % 6.28) / 6.28;
+      bits.push({ at, size, rise: 0.05 + 0.3 * dn + 0.1 * Math.random(), fall: UPROOT_CLEAR + 0.7 * side + 0.15 * Math.random() - 0.1 * (1 - dn), out: new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(r * (0.12 + 0.25 * Math.random())), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9), flat: 0.55 + 0.3 * Math.random(), turn: Math.random() * 6.28 });
+      clods.setColorAt(i, UPROOT_C.setHex(Math.random() < 0.08 ? 0x8a7e70 : Math.random() < 0.5 ? 0x4a3424 : 0x5e4430).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08));
+    }
+    v.root.add(clods);
     // the planted tree's crown, above the mound, fading out over the walking one (its crown is bigger: no jump)
     const crown = old.clone();
     old.add(crown);
@@ -2072,7 +2096,7 @@ export class EntityRenderer {
     // the planted tree itself, whole under the crown's copy, gone once it is buried
     const buried: Object3D[] = [];
     old.traverse((o) => void ((o as Mesh).isMesh && !fading.includes((o as Mesh).material as Material) && buried.push(o)));
-    return { t: 0, y: v.model.position.y, socle: old, buried, fading, above, high, mound, cleared: false };
+    return { t: 0, y: v.model.position.y, socle: old, buried, fading, above, high, mound, cleared: false, clods, bits };
   }
 
   private uprootStep(v: View, dt: number): void {
@@ -2082,7 +2106,20 @@ export class EntityRenderer {
     const foot = v.root.position.y;
     // heaving up, holding, then crumbling back into the ground
     const up = S(u.t, 0.05, UPROOT_COVER) * (1 - S(u.t, UPROOT_CLEAR, UPROOT_S));
-    u.mound.position.y = -u.mound.scale.y * 1.1 * (1 - up) + Math.sin(u.t * 23) * 0.015 * up * (u.t < UPROOT_CLEAR ? 1 : 0);
+    u.mound.position.y = -u.mound.scale.y * 1.1 * (1 - up) + Math.sin(u.t * 23) * 0.01 * up * (u.t < UPROOT_CLEAR ? 1 : 0);
+    // the clods: pushed up out of the ground from the trunk outwards, shaken; then each sliding off its side of the
+    // heap, tumbling outwards and down, and sinking into the ground
+    u.bits.forEach((b, i) => {
+      const k = S(u.t, b.rise, b.rise + 0.45);
+      const f = MathUtils.clamp((u.t - b.fall) / 0.7, 0, 1);
+      UPROOT_P.copy(b.at).addScaledVector(b.out, f);
+      UPROOT_P.y = b.at.y * (1 - f) - (b.size + b.at.y) * (1 - k) - b.size * 1.2 * f * f + Math.sin(u.t * 31 + i) * 0.008 * k * (1 - f);
+      UPROOT_E.set(b.spin.x * f, b.turn + b.spin.y * f, b.spin.z * f);
+      const sz = b.size * (k > 0 ? 1 : 0) * (1 - S(f, 0.6, 1));
+      UPROOT_S3.set(sz, sz * b.flat, sz);
+      u.clods.setMatrixAt(i, UPROOT_M.compose(UPROOT_P, UPROOT_Q.setFromEuler(UPROOT_E), UPROOT_S3));
+    });
+    u.clods.instanceMatrix.needsUpdate = true;
     u.above.constant = -(foot + u.high * up);
     // covered: the planted tree is gone under the earth, the walking one there instead, only its crown above
     const covered = u.t >= UPROOT_COVER;
@@ -2097,6 +2134,8 @@ export class EntityRenderer {
     v.model.rotation.z = 0.04 * Math.sin(u.t * 8) * S(u.t, UPROOT_CLEAR, UPROOT_S) * (1 - S(u.t, UPROOT_S, UPROOT_S + 0.6));
     if (u.t < UPROOT_S + 0.6) return;
     v.model.rotation.z = 0;
+    u.clods.removeFromParent();
+    u.clods.dispose();
     u.mound.removeFromParent();
     u.socle.removeFromParent();
     free(u.socle);
@@ -5900,7 +5939,26 @@ const UPROOT_MOUND = (() => {
   g.computeVertexNormals();
   return g;
 })();
-const UPROOT_EARTH = new MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+const UPROOT_EARTH = new MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+/** A clod of earth: a lumpy little stone. */
+const UPROOT_CLOD = (() => {
+  const g = new IcosahedronGeometry(1, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 0.8 + 0.3 * (0.5 + 0.5 * Math.sin(x * 5.3 + y * 3.1) * Math.cos(z * 4.7 - x * 2.2));
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  return g;
+})();
+UPROOT_CLOD.computeVertexNormals();
+const UPROOT_CLOD_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+const UPROOT_C = new Color();
+const UPROOT_P = new Vector3();
+const UPROOT_S3 = new Vector3();
+const UPROOT_Q = new Quaternion();
+const UPROOT_E = new Euler();
+const UPROOT_M = new Matrix4();
 const CROWN_WAIT = 0.6;
 const CROWN_LOWER = 2.4;
 const CROWN_DROP = 1.6;
