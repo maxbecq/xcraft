@@ -9,9 +9,9 @@ the smallest join theirs until COUNT are left, within an arm, a leg or the trunk
 its edges split from its neighbours', each open rim closed by a cap of smoothed rings sunk inside it (a solid: parted, it shows
 stone, never its hollow), its vertices carrying `_stone` (its number from 1). The blue belt (the team colour, its texels
 blue) is worn rigid on the chest (`_stone` -1). No cracks and no light: the stones are not joined (the user 08/12). The
-board's two cyan eye slits are painted on the head (Meshy lost them), in colour only.
+board's two cyan eye slits are painted on the head (Meshy lost them), and lit by an emissive map of them alone.
 
-Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5)
+Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5; EYE_GLOW: the eyes' emission strength, 1)
 """
 import math
 import sys
@@ -277,10 +277,28 @@ for side in (-1, 1):
                         glow[yi + dy, xi + dx] = 1.0
             eyes += 1
 print(f"EYES {eyes} hits")
-lin = CYAN ** 2.2
+lin = CYAN ** 2.2 * 0.25  # dim under its light: lit cyan on full cyan washed out to white
 px[..., :3] = px[..., :3] * (1 - glow[..., None]) + lin * glow[..., None]
 img.pixels.foreach_set(px.ravel())
 img.pack()
+# and lit (the user 08/12, "lueur oui"): an emissive map that is black but for the two slits, so the light stays in the
+# eye, no halo round it; in the cyan of the Minotaure Roi's crown gems (render/units.ts gemHalo, 0x5ff6ff)
+GEM = np.array([0x5F, 0xF6, 0xFF]) / 255
+EYE_GLOW = float(__import__("os").environ.get("EYE_GLOW", 1.0))
+lit = np.zeros((H, W, 4), dtype=np.float32)
+lit[..., :3] = (GEM ** 2.2)[None, None, :] * glow[..., None]
+lit[..., 3] = 1
+eye_img = bpy.data.images.new("golem_eyes", W, H)
+eye_img.pixels.foreach_set(lit.ravel())
+eye_img.pack()
+bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+eye_node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+eye_node.image = eye_img
+uv_in = tex_node.inputs["Vector"].links
+if uv_in:
+    mat.node_tree.links.new(uv_in[0].from_socket, eye_node.inputs["Vector"])
+mat.node_tree.links.new(eye_node.outputs["Color"], bsdf.inputs["Emission Color"])
+bsdf.inputs["Emission Strength"].default_value = EYE_GLOW
 
 # each stone apart: split the edges between them
 sl = bm.faces.layers.int.new("stone")
