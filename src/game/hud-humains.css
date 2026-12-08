@@ -127,31 +127,51 @@
   }
 
   /* Armée and Base on one plate, half each; the group cells after it. */
-  :root body.humains.humains:not(.mobile, .alt) .tools { left: 246px; bottom: 201px; gap: 0; align-items: flex-start; }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool[data-t="menu"] { top: 0; left: 0; width: 185px; height: 42.5px; box-sizing: border-box; }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool:is([data-t="army"], [data-t="home"]) {
+  :root body.humains.humains:not(.mobile, .alt) .tools { left: 246px; bottom: 201px; }
+  /* The experimental gameplay keeps its own place for them (top left, top right, style.css) and the same plates. */
+  :root body.humains.humains:not(.mobile) .tools { gap: 0; align-items: flex-start; }
+  :root body.humains.humains.alt:not(.mobile) .tools { top: 0 !important; left: 0 !important; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { top: 0; left: 0; width: 185px; height: 42.5px; box-sizing: border-box; }
+  :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]) {
     --plate-x: 0px;
     display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: 95px; height: 40px; padding: 0 0 0 11.5px; box-sizing: border-box; overflow: visible; white-space: nowrap;
     border: 0; border-radius: 0; box-shadow: none; clip-path: none; border-image: none;
     background: url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
   }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool[data-t="home"] { --plate-x: -95px; margin-right: -4px; padding-left: 23px; }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool svg { flex: none; }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool:is([data-t="army"], [data-t="home"]):is(:hover, .vhover) {
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="home"] { --plate-x: -95px; margin-right: -4px; padding-left: 23px; }
+  :root body.humains.humains:not(.mobile) .tools .tool svg { flex: none; }
+  :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]):is(:hover, .vhover) {
     background: url('/hud/humains/raccourci-survol.png') 0 0 / 95px 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
   }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool:is([data-t="army"], [data-t="home"]):active {
+  :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]):active {
     background: url('/hud/humains/raccourci-appui.png') 0 0 / 95px 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
   }
-  :root body.humains.humains:not(.mobile, .alt) .tools .chip { width: 40px; height: 41px; margin: 0 0 0 9px; }
-  :root body.humains.humains:not(.mobile, .alt) .tools .groups { gap: 0; }
+  :root body.humains.humains:not(.mobile) .tools .chip { width: 40px; height: 41px; margin: 0 0 0 9px; }
+  :root body.humains.humains:not(.mobile) .tools .groups { gap: 0; }
 
-  :root body.humains.humains:not(.mobile, .alt) .hud-bar { top: 0; right: 0; height: 42.5px; box-sizing: border-box; padding: 0 20px 7px 60px; }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool[data-t="menu"] { padding: 0 58px 4px 19px; }
-  :root body.humains.humains:not(.mobile, .alt) .tools .tool[data-t="menu"] .burger { margin-right: 4px; }
+  :root body.humains.humains:not(.mobile) .hud-bar { top: 0; right: 0; height: 42.5px; box-sizing: border-box; padding: 0 20px 7px 60px; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 58px 4px 19px; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] .burger { margin-right: 4px; }
 }
 @media (prefers-reduced-motion: reduce) { :root body.humains.humains .console::before { animation: none; } }
 /* Phones and narrow windows: no pipe, no vault arcade over the console. */
 @media (max-height: 560px), (max-width: 820px) {
   :root body.humains.humains .console::before, :root body.humains.humains .console::after { display: none; }
 }
+/* The experimental gameplay's sheet (right edge, style.css): its text kept inside the frame's corner brackets. */
+:root body.humains.humains.alt .console > .hud-panel { padding: 18px 20px 22px !important; box-sizing: border-box; width: 220px !important; }
+/* Its portrait in the console's arched mask and frame, at the frame's own proportions (95 × 108). */
+:root body.humains.humains.alt .hud-panel .portrait {
+  width: 113px !important; height: 128px !important; object-fit: cover; border: 0; border-radius: 0; clip-path: none; box-shadow: none;
+  -webkit-mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%; mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%;
+}
+:root body.humains.humains.alt .console > .hud-panel::after {
+  content: ''; position: absolute; left: calc(50% - 56.5px); top: 18px; width: 113px; height: 128px; pointer-events: none;
+  background: url('/hud/humains/portrait-cadre.png') 0 0 / 100% 100% no-repeat;
+}
+/* Its round map in the console's ring (minimap-anneau.png), the same size as there. */
+:root body.humains.humains.alt .console > .map-slot {
+  width: 225px !important; height: 225px !important; padding: 0; border: 0; border-radius: 50% !important; box-shadow: none; outline: 0;
+  background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat;
+}
+:root body.humains.humains.alt .console > .map-slot > .minimap { width: 168px !important; height: 168px !important; }
