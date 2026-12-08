@@ -317,6 +317,7 @@ arm_zone = (ax > 0.25) & (fcen[:, 2] > 1.6) & (fcen[:, 2] < 3.2) & ((fcen[:, 2] 
 lab = np.zeros(len(fcen), dtype=np.int8)
 lab[(fgold & by_arm & (ax > 0.4)) | (fskin & arm_zone)] = 1
 lab[(lab == 0) & ((fcol.mean(1) > 0.45) | fblue) & ~(by_arm & (ax > 0.4))] = 2  # by the forearm, the cuff's glints vote too
+lab[(lab == 0) & fblue] = 2  # the cape's blue the body's, by the forearm too: voted onto the arm, it was dragged in streaks as he struck (the user, 08/12)
 F2 = np.array([(e.link_faces[0].index, e.link_faces[1].index) for e in bm.edges if len(e.link_faces) == 2])
 for _ in range(40):
     todo = lab == 0
@@ -331,6 +332,11 @@ limbf = lab == 1
 def parts(f0, f1): return limbf[f0] and not limbf[f1] and not fskin[f1]
 cut = [e for e in bm.edges if len(e.link_faces) == 2 and (parts(e.link_faces[0].index, e.link_faces[1].index) or parts(e.link_faces[1].index, e.link_faces[0].index))]
 bmesh.ops.split_edges(bm, edges=cut)  # the faces keep their order; the doubled vertices come last
+# Where a cloth face touches the arm by a corner alone, no edge between them: that corner the arm's, the cape was dragged
+# in streaks as he struck (the user, 08/12). Those corners parted too.
+corner = [v for v in bm.verts if any(limbf[f.index] for f in v.link_faces) and any(not limbf[f.index] and not fskin[f.index] for f in v.link_faces)]
+for v in corner: bmesh.utils.vert_separate(v, list(v.link_edges))
+print("arm corners parted", len(corner), flush=True)
 vlimb = np.array([any(limbf[f.index] for f in v.link_faces) for v in bm.verts])
 bm.to_mesh(me); bm.free(); me.update()
 # A parted vertex's arm copy keeps the arm skin mark it had whole; its body copy has none of the arm's marks.
@@ -345,6 +351,16 @@ near = np.min([seg(V2, a_, b2) for a_, b2 in FOREARMS], axis=0) < 0.4
 fore = (vlimb & (arm[old] == 0) & near).astype(np.float32)
 arm = np.maximum(arm[old] * vlimb, vlimb & (fore == 0)).astype(np.float32)  # the rest of an arm face: the arm's, its shoulder
 robe = robe * ~vlimb; V = V2
+# A cape face's odd corner, neither blue nor robe (its shade, its edge) on the chain with the rest of the face: left on
+# the chest, it stretched (the user, 08/12).
+odd = ~vlimb & (robe == 0) & (cape == 0)
+for p_ in me.polygons:
+    f = list(p_.vertices)
+    if odd[f].any() and cape[f].sum() * 2 > len(f): cape[[i for i in f if odd[i]]] = 1
+# The body's skin-coloured corners by the arms (no robe mark, being skin) kept off the arms too: on the forearm, they tore
+# the cape faces they close (the user, 08/12).
+robe = np.where(vlimb, 0, np.maximum(robe, (cape == 0) & (V[:, 2] > 0.6))).astype(np.float32)
+cape = cape * ~vlimb  # an arm face's blue corner on the cape's chain: the face torn between them as he struck (the user, 08/12)
 # The cuff, a tube wider than the arm at the elbow: seen from above, as in the game, its open top showed as a hole in
 # the arm (the user, 08/12). The arm's skin is swollen out to the cuff's rim inside it, fading over a fifth of a unit above.
 for a_, b2 in FOREARMS:

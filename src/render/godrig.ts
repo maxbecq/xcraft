@@ -513,7 +513,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
         }
       for (const [arm, x, y, z, r] of spec.hands ?? []) {
         const f = 1 - smooth(r * 0.7, r, q.set(x, y, z).distanceTo(p));
-        if (f <= 0 || !arms[arm] || robe >= 0.5) continue;
+        if (f <= 0 || !arms[arm] || Math.max(c, robe) >= 0.5) continue;
         for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
         w[index(arms[arm])] += f;
       }
@@ -530,7 +530,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
       // The reaching arm whole, shoulder to elbow to hand (its cut at |x| > arms[0] leaves the inner side behind).
       if (fore && shoulder && elbow) {
         const d = Math.min(toSegment(p, shoulder, elbow), toSegment(p, elbow, q.set(...spec.fore!.hand)));
-        const f = (1 - smooth(0.17, 0.24, d)) * (1 - robe);
+        const f = (1 - smooth(0.17, 0.24, d)) * (1 - Math.max(c, robe)); // nor the cape behind the arm: dragged as he struck (the user, 08/12)
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(arms[spec.fore!.arm])] += f;
