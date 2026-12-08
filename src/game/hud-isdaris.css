@@ -1,0 +1,171 @@
+/* The Isdaris console « Cartographe sur vitre sombre », the maquette the user validated for production on 2026-12-08
+   (xcraft-revues/isdaris/interface-0812/isdaris-cartographe-ambiance-video.mp4, its source maquette-animee/index.html).
+   Light drawn in hairlines on near-black smoked glass: a band hung from the top edge for the menu and the resources,
+   the console flush with the bottom. Veins of marble drift slowly in the glass (public/hud/isdaris/marbre.png, from
+   tools/hud/isdaris-marbre.mjs), the minimap's graduated crown turns, the command grid breathes, a ruler scrolls, a
+   light sweeps the resources. A command hovered stays sharp, the others go slightly out of focus. A new selection's
+   sheet writes itself in (hud-panel.ts restarts `.details.ecrit`).
+   The classic desktop interface only: phones (`mobile`) and the alternative interface (`alt`) keep theirs.
+   Every animation is transform or opacity (composited), and stops under prefers-reduced-motion.
+   Every rule starts `:root body.isdaris.isdaris:not(.mobile, .alt, .attract)` so it wins over style.css's older Art Deco rules. */
+
+/* ---------------------------------------------------------------- top band: menu and resources hung from the edge */
+
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract)::before {
+  content: ''; position: fixed; left: 0; right: 0; top: 0; height: 50px; pointer-events: none;
+  background: linear-gradient(rgba(3, 9, 11, 0.9), rgba(5, 13, 16, 0.82));
+  border-bottom: 1px solid rgba(190, 236, 245, 0.32);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(5px);
+}
+/* The light that sweeps the band, every 6 s. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract)::after {
+  content: ''; position: fixed; left: -280px; top: 0; width: 280px; height: 50px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(191, 246, 255, 0.1), transparent);
+  animation: isd-balai 6s linear infinite;
+}
+@keyframes isd-balai { 0%, 8% { transform: translateX(0); } 45%, 100% { transform: translateX(calc(100vw + 280px)); } }
+
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools { top: 6px; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tool {
+  padding: 6px 10px 5px; background: none; border: 0; border-bottom: 1px solid rgba(190, 236, 245, 0.45); border-radius: 0;
+  font: 300 18px/1 var(--deco-text); letter-spacing: 0.3em; color: #eafcff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.35); box-shadow: none;
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tool:is(:hover, .vhover) { color: #fff; border-bottom-color: #38e6ff; text-shadow: 0 0 10px rgba(56, 230, 255, 0.7); }
+
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar { top: 0; right: 16px; gap: 0; padding: 4px 0 0; font: 400 21px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.02em; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res { position: relative; gap: 8px; padding: 13px 18px 6px; color: #eafcff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res + .res { border-left: 1px solid rgba(190, 236, 245, 0.3); }
+/* The small label above each value, as on the maquette. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res::before {
+  position: absolute; top: 2px; left: 50%; transform: translateX(-50%);
+  font: 600 9px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.2em; color: rgba(207, 239, 255, 0.62); white-space: nowrap;
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res.clock::before { content: 'TEMPS'; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res.min::before { content: 'CRISTAL'; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res.nrg::before { content: 'ÉNERGIE'; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res.sup::before { content: 'POPULATION'; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res i { filter: drop-shadow(0 0 3px rgba(56, 230, 255, 0.55)); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-bar .res.sup.full { color: #ff8a70; }
+
+/* ---------------------------------------------------------------- the console: smoked glass, drifting marble */
+
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console {
+  background:
+    url('/hud/isdaris/marbre.png') 140px 60px / 760px 380px repeat,
+    linear-gradient(rgba(5, 13, 16, 0.9), rgba(2, 6, 8, 0.95));
+  background-blend-mode: soft-light, normal;
+  border-top: 1px solid rgba(190, 236, 245, 0.38);
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+}
+/* The drifting layer of veins: wider than the console by one tile, slid by one tile, so it loops without a jump. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console::before {
+  top: 0; bottom: 0; left: 0; right: auto; width: calc(100% + 512px); height: auto; border: 0; pointer-events: none;
+  background: url('/hud/isdaris/marbre.png') 0 0 / 512px 256px repeat; opacity: 0.28;
+  animation: isd-marbre 150s linear infinite;
+}
+@keyframes isd-marbre { from { transform: translateX(0); } to { transform: translateX(-512px); } }
+/* A graduated ruler under the commands, scrolling. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console::after {
+  top: auto; bottom: 7px; left: auto; right: 16px; width: 290px; height: 6px; border: 0; overflow: hidden; pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(207, 239, 255, 0.4) 0 1px, transparent 1px 12px) 0 0 / 300px 4px no-repeat,
+    repeating-linear-gradient(90deg, rgba(207, 239, 255, 0.4) 0 1px, transparent 1px 60px) 0 0 / 300px 6px no-repeat;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+  animation: isd-regle 1.2s linear infinite;
+}
+@keyframes isd-regle { from { background-position: 0 0, 0 0; } to { background-position: -12px 0, -12px 0; } }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .slot { background: none; border: 0; border-radius: 0; box-shadow: none; clip-path: none; outline: 0; }
+
+/* ---------------------------------------------------------------- minimap: a round disc, its crown turning */
+
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot {
+  justify-self: center; align-self: center; height: 100%; width: auto; aspect-ratio: 1; max-width: 100%;
+  border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px rgba(207, 239, 255, 0.55), 0 0 14px rgba(56, 230, 255, 0.12);
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot .minimap { width: 100%; height: 100%; }
+/* Graduations inside the rim, turning slowly; two cyan arcs turning the other way. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::before, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 1;
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::before {
+  background: repeating-conic-gradient(rgba(207, 239, 255, 0.6) 0 0.6deg, transparent 0.6deg 5deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 93%, #000 94%, #000 98%, transparent 99%);
+  mask: radial-gradient(closest-side, transparent 93%, #000 94%, #000 98%, transparent 99%);
+  animation: isd-tour 72s linear infinite;
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after {
+  background: conic-gradient(rgba(56, 230, 255, 0.75) 0 26deg, transparent 26deg 150deg, rgba(56, 230, 255, 0.75) 150deg 158deg, transparent 158deg);
+  -webkit-mask: radial-gradient(closest-side, transparent 88.5%, #000 89.5%, #000 90.5%, transparent 91.5%);
+  mask: radial-gradient(closest-side, transparent 88.5%, #000 89.5%, #000 90.5%, transparent 91.5%);
+  animation: isd-tour 40s linear infinite reverse;
+}
+@keyframes isd-tour { to { transform: rotate(1turn); } }
+
+/* ---------------------------------------------------------------- the sheet: light written on the glass */
+
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel { font: 400 13px/1.45 ui-monospace, Menlo, monospace; color: #dffaff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name {
+  margin: 4px 0 6px; font: 300 22px/1 var(--deco-text); letter-spacing: 0.32em; color: #eafcff; text-shadow: 0 0 8px rgba(56, 230, 255, 0.45);
+}
+/* The selection's mark: the corner bracket the maquette puts before the name. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .name::before {
+  content: ''; display: inline-block; width: 9px; height: 9px; margin: 0 12px 0 0; vertical-align: top;
+  border-left: 2px solid #38e6ff; border-top: 2px solid #38e6ff;
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.hp, .bar) {
+  height: 5px; max-width: 360px; background: repeating-linear-gradient(90deg, rgba(207, 239, 255, 0.12) 0 22px, transparent 22px 28px);
+  border: 0; border-radius: 0; box-shadow: none;
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.hp, .bar) > div { background: repeating-linear-gradient(90deg, #38e6ff 0 22px, transparent 22px 28px); box-shadow: none; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .hp.shield > div { background: repeating-linear-gradient(90deg, #d8f8ff 0 22px, transparent 22px 28px); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .hp.mana > div { background: repeating-linear-gradient(90deg, #b58cff 0 22px, transparent 22px 28px); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .bar > div { background: repeating-linear-gradient(90deg, #eafcff 0 22px, transparent 22px 28px); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .portrait {
+  background: radial-gradient(ellipse at 50% 88%, rgba(56, 230, 255, 0.2), transparent 62%); border: 0; border-radius: 0; box-shadow: none;
+  filter: drop-shadow(0 0 6px rgba(56, 230, 255, 0.35));
+}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel :is(.tile, .queue span) { background: rgba(56, 230, 255, 0.05); border: 1px solid rgba(207, 239, 255, 0.35); border-radius: 0; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .tile:is(:hover, .vhover, .active) { border-color: #38e6ff; }
+/* A new selection writes itself in, left to right; the portrait fades in. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details.ecrit { animation: isd-ecrit 0.7s steps(24, end); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .portrait:has(+ .details.ecrit) { animation: isd-apparait 0.5s ease-out; }
+@keyframes isd-ecrit { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes isd-apparait { from { opacity: 0; } }
+
+/* ---------------------------------------------------------------- commands: hairline circles over a breathing grid */
+
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card::before {
+  content: ''; position: absolute; inset: 4px; pointer-events: none; z-index: -1;
+  background: radial-gradient(circle, rgba(207, 239, 255, 0.3) 0 1px, transparent 1.5px) 0 0 / 14px 14px;
+  animation: isd-respire 5s ease-in-out infinite alternate;
+}
+@keyframes isd-respire { from { opacity: 0.35; } to { opacity: 0.9; } }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card { isolation: isolate; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd {
+  background: none; border: 1px solid rgba(207, 239, 255, 0.55); border-radius: 50%; box-shadow: none; color: #dffaff;
+  aspect-ratio: 1; height: 100%; width: auto; justify-self: center;
+  font: 400 11px/1.05 ui-monospace, Menlo, monospace; text-shadow: 0 0 6px rgba(56, 230, 255, 0.35);
+  transition: filter 0.18s, transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+/* Words, not a picture: they need the cell's width. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:not(.has-icon) { aspect-ratio: auto; width: 100%; border-radius: 26px; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:is(:hover, .vhover) { background: none; border-color: #38e6ff; box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd:active { transform: scale(0.96); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.open { outline: 0; border-color: #38e6ff; box-shadow: 0 0 12px rgba(56, 230, 255, 0.55); }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.off { filter: none; opacity: 0.4; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd kbd { top: 2px; left: 50%; transform: translateX(-50%); font: 600 9px ui-monospace, Menlo, monospace; color: #bff6ff; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd small { color: #8fe8ff; }
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7) drop-shadow(0 0 3px rgba(56, 230, 255, 0.6)); }
+/* Focus: the command under the cursor stays sharp, the others fall slightly out of focus and apart. */
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:has(.cmd:is(:hover, .vhover)) .cmd:not(:hover, .vhover) {
+  filter: blur(1.3px) brightness(0.6) drop-shadow(1.5px 0 0 rgba(255, 70, 70, 0.22)) drop-shadow(-1.5px 0 0 rgba(70, 220, 255, 0.22));
+  transform: translate(1px, 1px) scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract)::after, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console::before, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console::after, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::before, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .map-slot::after,
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card::before, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details.ecrit, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .portrait:has(+ .details.ecrit) { animation: none; }
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:has(.cmd:is(:hover, .vhover)) .cmd:not(:hover, .vhover) { transform: none; }
+}

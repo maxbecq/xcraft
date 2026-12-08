@@ -426,6 +426,8 @@ export class Hud {
 
   /** The selection's details, rebuilt only when more than its bars changed (so a hover or a tooltip on them holds). */
   detailsKey = '';
+  /** The selection the sheet last wrote itself in for (Isdaris, hud-isdaris.css): its text redrawn keeps still. */
+  writtenSel = '';
 
   /** Mouse clicks on the map while placing a building or choosing an attack target. */
   click(button: number, ground: Vector3 | null, shift: boolean, target?: Entity): boolean {

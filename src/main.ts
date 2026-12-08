@@ -45,6 +45,8 @@ import './style.css';
 import './game/hud-z.css';
 // The same for the Humans' alembic console.
 import './game/hud-humains.css';
+// And the Isdaris « Cartographe » console (classic desktop interface only).
+import './game/hud-isdaris.css';
 import './game/hud-mobile.css';
 import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK } from './terrain';
 import { isImported } from './maps';
