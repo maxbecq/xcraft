@@ -1590,6 +1590,52 @@ export class EntityRenderer {
     v.assembly = undefined;
   }
 
+  /**
+   * The Conseil become Grand Conseil (the user 08/12, transition 01: « si l'animation est faisable »): as the scaffolding
+   * comes down, the old glass dome (the Conseil is one mesh: its copy cut above the new base's top) is lifted away and
+   * fades, and the new dome, its gilding, ribs and glass, is set down in its place from above. No crane: a model to make.
+   */
+  private crownStart(v: View, old: Object3D): View['crown'] {
+    v.root.add(old);
+    v.root.updateMatrixWorld(true);
+    const y0 = v.root.position.y;
+    const base = v.model.getObjectByName('base');
+    const split = (base ? new Box3().setFromObject(base).max.y : y0) - y0;
+    const above = new Plane(new Vector3(0, 1, 0));
+    const saved = this.cutBy(old, above);
+    for (const [mesh] of saved) for (const m of [mesh.material].flat()) Object.assign(m, { transparent: true });
+    // the old one's body below the cut: the new base stands there already
+    const movers: [Object3D, number, number][] = [];
+    v.model.traverse((o) => {
+      if (!(o as Mesh).isMesh) return;
+      const b = new Box3().setFromObject(o);
+      if (b.isEmpty() || b.min.y - y0 < split - 0.05) return;
+      movers.push([o, o.position.y, o.parent ? o.parent.getWorldScale(new Vector3()).y : 1]);
+    });
+    for (const [o, y, sc] of movers) o.position.y = y + CROWN_DROP / sc;
+    return { t: 0, old, above, split, saved, movers };
+  }
+
+  private crownStep(v: View, dt: number): void {
+    const c = v.crown!;
+    c.t += dt;
+    const S = MathUtils.smootherstep;
+    const y0 = v.root.position.y;
+    // the old dome goes up and fades
+    const up = S(c.t, 0, CROWN_S);
+    c.old.position.y = CROWN_DROP * 1.2 * up;
+    c.above.constant = -(y0 + c.split + c.old.position.y);
+    for (const [mesh] of c.saved) for (const m of [mesh.material].flat()) m.opacity = 1 - S(c.t, CROWN_S * 0.3, CROWN_S * 0.9);
+    // the new one comes down, a little after
+    const down = 1 - S(c.t, CROWN_S * 0.35, CROWN_S * 1.35);
+    for (const [o, y, sc] of c.movers) o.position.y = y + (CROWN_DROP * down) / sc;
+    if (c.t < CROWN_S * 1.35) return;
+    for (const [o, y] of c.movers) o.position.y = y;
+    c.old.removeFromParent();
+    free(c.old);
+    v.crown = undefined;
+  }
+
   private bloom(v: View, dt: number): void {
     const b = v.bloom!;
     const k = Math.min(1, (b.t += dt) / BLOOM_S);
@@ -2012,6 +2058,9 @@ export class EntityRenderer {
       let shiftFrom: Object3D | undefined;
       // The Récepteur armed: its weapon is set down on it from above (assembly).
       const arming = !!old && !old.ghost && old.owner === e.owner && old.type === 'recepteur' && e.type === 'recepteurarme';
+      // The Conseil become Grand Conseil: its old dome is lifted away and the new one set down in its place (crown).
+      const crowning = !!old && !old.ghost && old.owner === e.owner && old.type === 'conseil' && e.type === 'grandconseil';
+      let crownFrom: Object3D | undefined;
       if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
         // A Drake out of its cocoon: the shell bursts.
         if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
@@ -2028,6 +2077,10 @@ export class EntityRenderer {
         }
         if (shifting) {
           shiftFrom = old.model;
+          old.model.removeFromParent();
+        }
+        if (crowning) {
+          crownFrom = old.model;
           old.model.removeFromParent();
         }
         if (old.ghost) this.ghosts.push(old);
@@ -2059,6 +2112,7 @@ export class EntityRenderer {
       else if (bloomFrom) free(bloomFrom);
       if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
       if (arming && fresh) v.assembly = this.assemblyStart(v);
+      if (crownFrom) v.crown = this.crownStart(v, crownFrom);
       // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
       if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
@@ -2570,6 +2624,7 @@ export class EntityRenderer {
         if (v.scaffold) v.scaffold.visible = e.buildLeft > 0;
         if (e.buildLeft === 0 && (v.morph || (e.def as { faction?: string }).faction === 'humains')) this.morphSite(v, e, dt);
         if (v.assembly) this.assemblyStep(v, dt);
+        if (v.crown) this.crownStep(v, dt);
         if (v.bloom) this.bloom(v, dt);
         else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
@@ -4948,6 +5003,9 @@ const SHIFT_S = 1.1;
 /** Seconds two Élémentaires take to pour into the Golem they make. */
 const FUSE_S = 1.6;
 /** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */
+/** The Conseil crowned: how long the old dome takes to go (s), and from how high the new one comes down (world units). */
+const CROWN_S = 1.6;
+const CROWN_DROP = 1.6;
 const ASSEMBLY_S = 1.1;
 const ASSEMBLY_GAP = 0.7;
 const ASSEMBLY_SPLIT = 0.7;
