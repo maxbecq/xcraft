@@ -1,5 +1,6 @@
 import { type BuildingDef, type Faction, FACTIONS } from './data';
-import { CORNERS, type MapFile } from './maps';
+import type { GameMap } from './map';
+import { buildMap, type MapFile, seatAt, turnsOf } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import type { Entity, World } from './sim/world';
@@ -10,23 +11,50 @@ import type { Entity, World } from './sim/world';
  * spot on foot, every free spot has room for a headquarters, every resource stands on flat ground near a base and
  * can be walked up to. Null if it can, else why not (in French). Its format is checked first (mapcheck.ts checkMap).
  */
-export function unplayable(def: MapFile): string | null {
+export function unplayable(def: MapFile, shared = true): string | null {
+  // Every count up to its most, not only those it lists: a closed seat is never filled (config.ts seatsForMap).
+  for (let players = 2; players <= Math.max(...def.players); players++) {
+    const why = unplayableAt(def, players, shared);
+    if (why) return why;
+  }
+  return null;
+}
+
+/** unplayable at one player count only (the editor checks them one at a time, between two frames). */
+export function unplayableAt(def: MapFile, players: number, shared = true): string | null {
   try {
-    for (const players of def.players) {
-      const why = check(def, players) ?? starts(def, players);
-      if (why) return `À ${players} joueurs : ${why}`;
-    }
-    return null;
+    // The terrain is the same for every camp: built once (buildMap, the most of createMatch's time), every match on it,
+    // one match of Humains for both checks (none of them changes what it reads). `shared` false: the old way, a match
+    // and a terrain of its own for each (mapplay.same.test compares).
+    const built = shared ? terrain(def, players) : undefined;
+    const match = (f: Faction) => createMatch(Array(players).fill(f), undefined, def, def.biome, built);
+    const w = match('humains');
+    const why = check(def, players, w) ?? starts(players, shared ? w : match('humains'), match);
+    return why ? `À ${players} joueurs : ${why}` : null;
   } catch {
     return 'la carte ne se construit pas.';
   }
 }
 
+/** The last file's terrains, per set of parts: its text (picture aside), not the object, the key (a file changed in
+ * place is another file; unplayable's counts, and the editor's one a frame, read the same one). */
+let terrains: { file: string; byParts: Map<string, GameMap> } | null = null;
+/** buildMap(def, players): the player count changes it through its parts only (maps.ts turnsOf: an « auto » map is
+ * two halves for two, quarters beyond), so a file builds once per set of parts, not once per count. */
+function terrain(def: MapFile, players: number): GameMap {
+  const file = JSON.stringify({ ...def, thumb: '' });
+  if (terrains?.file !== file) terrains = { file, byParts: new Map() };
+  const key = turnsOf(def, players).join();
+  const built = terrains.byParts.get(key) ?? buildMap(def, players, def.biome);
+  terrains.byParts.set(key, built);
+  return built;
+}
+
 /** Every camp's first units where createMatch puts them: within the map, walkers on open ground (Codex, 2026-11-26:
  * the Humains' alone were built, and Gaïa came out past the map's edge). */
-function starts(def: MapFile, players: number): string | null {
+function starts(players: number, humains: World, match: (f: Faction) => World): string | null {
   for (const f of Object.keys(FACTIONS) as Faction[]) {
-    const m = createMatch(Array(players).fill(f), undefined, def, def.biome);
+    const m = f === 'humains' ? humains : match(f);
     const [W, H] = [m.map.width * FP, m.map.height * FP];
     for (const e of m.entities.values()) {
       if (e.owner < 0 || e.def.kind !== 'unit') continue;
@@ -56,8 +84,7 @@ function starts(def: MapFile, players: number): string | null {
   return null;
 }
 
-function check(def: MapFile, players: number): string | null {
-  const w = createMatch(Array(players).fill('humains'), undefined, def, def.biome);
+function check(def: MapFile, players: number, w: World): string | null {
   // Each player's first headquarters, of its race (a map may impose one), the others placed by the map aside.
   const first = w.players.map((p) => [...w.entities.values()].find((e) => e.owner === p.id && e.type === FACTIONS[p.faction].hq));
   if (first.some((h) => !h)) return "un départ n'a pas la place pour un QG.";
@@ -100,7 +127,7 @@ function check(def: MapFile, players: number): string | null {
     // A start holds its headquarters (walked round, not through); a free spot is walked onto.
     const held = hqs.some((h) => h.tx === s.hq[0] && h.ty === s.hq[1]);
     if (held ? !beside(s.hq[0], s.hq[1], 4) : !from[(s.hq[1] + 2) * W + s.hq[0] + 2]) return `la base en (${s.hq[0]}, ${s.hq[1]}) n'est pas reliée aux départs.`;
-    if (!(s.start && CORNERS.indexOf(s.turn) < players) && !w.canPlace('conseil', s.hq[0], s.hq[1], 0)) return `pas la place pour un QG à la base en (${s.hq[0]}, ${s.hq[1]}).`;
+    if (!(s.start && seatAt(def, players, s.turn, s.k) >= 0) && !w.canPlace('conseil', s.hq[0], s.hq[1], 0)) return `pas la place pour un QG à la base en (${s.hq[0]}, ${s.hq[1]}).`;
   }
   for (const e of w.entities.values()) {
     if (e.def.kind !== 'resource') continue;

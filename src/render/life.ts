@@ -1,5 +1,6 @@
-import { Box3, Group, Quaternion, Vector3, type Material, type Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { Box3, Group, Matrix4, Quaternion, Vector3, type Mesh, type Material, type MeshStandardMaterial, type Object3D } from 'three';
 import type { Entity } from '../sim/world';
+import { deflectorField } from './deflector';
 
 /**
  * Human buildings coming alive: their brass armillary spheres turn slowly, the meridians one way and the
@@ -24,7 +25,7 @@ export function armillaries(body: Object3D, seed: number): { group: Group; updat
  * Isdaris buildings modelled by Fable (tools/meshy/fable.mjs): their floating parts (`float_*`), with the glowing lines laid
  * on them (`fx_*` inside their box), rise and sink slowly, each building at its own pace. Null when the model has none.
  */
-export function floaters(body: Object3D, seed: number): { group: Group; update(dt: number, t: number): void } | null {
+export function floaters(body: Object3D, seed: number, turnTop = false): { group: Group; update(dt: number, t: number): void } | null {
   // The named node only, not the meshes the loader splits it into (one per material), which carry its name too.
   const top = (prefix: string) => {
     const found = new Set<Object3D>();
@@ -43,6 +44,8 @@ export function floaters(body: Object3D, seed: number): { group: Group; update(d
   const spins = top('spin_').filter((o) => o.name !== 'spin_anneau').sort((a, b) => a.name.localeCompare(b.name)).map((o, i) => ({
     o, q0: o.quaternion.clone(), axis: o.name === 'spin_plaques' ? new Vector3(0, 1, 0) : new Vector3(i % 2 ? 0 : 1, 0, i % 2 ? 1 : 0), speed: i % 2 ? -1.25 : 0.8,
   }));
+  // The Émetteur's top (`float_fut`, its origin on the building's axis) turns slowly on itself (the user, 07/12).
+  if (turnTop) for (const o of floats.filter((f) => f.name === 'float_fut')) spins.push({ o, q0: o.quaternion.clone(), axis: new Vector3(0, 1, 0), speed: 0.35 });
   // The Déflecteur's veils (`fx_voile_*`) turn slowly round the building (the user's wish, 2026-11-27): hung on a
   // pivot at their parent's origin, the building's axis, since meshopt leaves each mesh's own origin elsewhere.
   // The Orbe de commandement's black globe turns slowly on itself (an annotation on its board), on the same kind of pivot.
@@ -60,14 +63,29 @@ export function floaters(body: Object3D, seed: number): { group: Group; update(d
     }
     pivot.add(v);
   }
+  // The Déflecteur's veils give way to a field of energy round it (the user 07/12, after the spirals: « Je pensais
+  // plutôt à ce type d'animation, là c'est trop basique »): render/deflector.ts. Hung on the model, not the turning pivot.
+  let field: ((t: number) => void) | undefined;
+  const veiled = top('fx_voile_');
+  if (veiled.length) {
+    const holder = veiled[0].parent!.parent!;
+    body.updateMatrixWorld(true);
+    for (const v of veiled) v.visible = false;
+    const box = new Box3().setFromObject(body).applyMatrix4(new Matrix4().copy(holder.matrixWorld).invert());
+    field = deflectorField(holder, box, seed);
+  }
   if (!floats.length && !spins.length && !pivots.size) return null;
   const boxes = floats.map((f) => new Box3().setFromObject(f).expandByScalar(0.1));
   const inFloat = (o: Object3D) => {
     for (let p = o.parent; p; p = p.parent) if (floats.includes(p)) return true;
     return false;
   };
+  // The Émetteur's cyan lines (their middle in its top's box: they run a little below it) are hung on its turning top,
+  // so they turn with its corners (the user, 07/12).
+  const fut = turnTop ? floats.find((f) => f.name === 'float_fut') : undefined;
+  if (fut) for (const o of top('fx_')) if (boxes[floats.indexOf(fut)].containsPoint(new Box3().setFromObject(o).getCenter(new Vector3()))) fut.attach(o);
   const riders = top('fx_').filter((o) => {
-    if (inFloat(o)) return false; // moves with its float already (the Orbe's core and rings)
+    if (inFloat(o)) return false; // moves with its float already (the Orbe's core and rings, the Émetteur's lines)
     const b = new Box3().setFromObject(o);
     return boxes.some((f) => f.containsBox(b));
   });
@@ -80,6 +98,7 @@ export function floaters(body: Object3D, seed: number): { group: Group; update(d
   return {
     group: new Group(),
     update(_dt, t) {
+      field?.(t);
       const k = Math.sin(t * 0.9 + phase);
       for (const p of parts) p.o.position.y = p.y + p.amp * k;
       for (const s of spins) s.o.quaternion.copy(s.q0).multiply(turn.setFromAxisAngle(s.axis, t * s.speed + phase));

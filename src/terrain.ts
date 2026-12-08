@@ -2,7 +2,8 @@ import {
   BufferGeometry, Color, DataTexture, DoubleSide, type Texture, Float32BufferAttribute, Group, LinearFilter, type Material, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
   type Object3D, RedFormat, Vector2, Vector3, Vector4,
 } from 'three';
-import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setRelief, tileAt, CLIFF_FOOT } from './map';
+import { type GameMap, LEVEL_HEIGHT, cornerHeights, cutCorner, cutLevel, reliefAt, setLip, setRelief, tileAt, CLIFF_FOOT } from './map';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { type Biome, BIOMES } from './render/biome';
 import { weather } from './render/weathering';
 import { crackMask, fbm, groundImages, groundTextures, isLite, lavaTexture, noiseTexture, rockTextures } from './render/textures';
@@ -25,7 +26,13 @@ export function setBiome(b: Biome): void {
         }
       : null,
   );
+  // Units and decor stand on the worn lips the ground is drawn with (see rimDrop).
+  setLip((m, vx, vz) => rimDrop(vx, vz, m));
 }
+/** How much of the lava's glow a cliff's foot takes (see Biome.cliff). */
+const EMBER = 0.3;
+/** How far a cliff-top corner sinks at most on a biome with painted cliffs (Biome.cliff): a worn lip, sharp in places. */
+const LIP = 0.28;
 /** How far a cliff's foot leans out from its top, in tiles. */
 const SLANT = 0.32;
 /** City map: height of the lower city's deck, seen through the chasms. */
@@ -83,7 +90,7 @@ const pictures = new Map<string, Texture[]>();
 function terrainPictures(): Texture[] {
   const key = `${B.id}:${B.style ?? ''}:${B.ground ?? ''}`;
   let p = pictures.get(key);
-  if (!p) pictures.set(key, (p = [...(B.ground ? groundImages(B.ground) : groundTextures(B.style)), ...rockTextures(B.style), ...(B.veins ? [crackMask(B.style)] : [])]));
+  if (!p) pictures.set(key, (p = [...(B.ground ? groundImages(B.ground) : B.sanctuary ? groundImages('sanctuaire', 0.4) : groundTextures(B.style)), ...rockTextures(B.style), ...(B.veins ? [crackMask(B.style)] : [])]));
   return p;
 }
 
@@ -106,7 +113,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
   rimCache.clear();
   under = B.space ? undersides(map) : null;
   const ground = new Builder();
-  const cliffs = new Builder();
+  // Volcano: the ground's picture on the walls, laid along each face so a diagonal one does not smear it.
+  const cliffs = new Builder(!!B.cliff);
   const up = new Vector3(0, 1, 0);
 
   // Ground vertices: tinted by level and noise, darkened along cliff edges, gently bumped away from them.
@@ -118,6 +126,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     const bump = bumpAt(map, vx, vz);
     const c = B.levels[Math.min(2, level)].clone().lerp(B.patch, Math.max(0, noise(vx, vz, 9, 3) - 0.3) * 1.6).lerp(B.sand, Math.max(0, noise(vx, vz, 14, 9) - 0.55) * 1.8);
     c.multiplyScalar(rim * (0.94 + noise(vx, vz, 2, 5) * 0.12));
+    // The ground along a glowing foot takes some of its glow (see Biome.cliff).
+    if (B.cliff && edge && level < Math.max(...ls)) c.lerp(B.cliff.ember, 0.15);
     // Dune crests a little paler than the hollows.
     const dune = reliefAt(map, vx, vz);
     if (dune) c.multiplyScalar(1 + (dune / (B.dunes ?? 1)) * 0.25);
@@ -198,7 +208,8 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
         const p1 = new Vector2(x + CORNER_POS[c[1]][0], y + CORNER_POS[c[1]][1]);
         // At the map's edge the ground has its bumps and dunes: the skirt's top follows it, or it would stand proud of it.
         const off = tileAt(map, x + dx, y + dy) || chasm(x, y) ? [0, 0] : [v0, v1].map(([vx, vz]) => bumpAt(map, vx, vz) + reliefAt(map, vx, vz));
-        cliffWall(cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy));
+        const basin = !!B.sanctuary && !chasm(x, y) && !!tileAt(map, x + dx, y + dy) && chasm(x + dx, y + dy);
+        cliffWall(cliffs, p0, p1, ta + off[0], tb + off[1], Math.min(ta, ba), Math.min(tb, bb), new Vector2(dx, dy), !basin, basin);
       }
     }
   }
@@ -211,13 +222,17 @@ export function buildTerrain(map: GameMap, roads?: Texture, part: TerrainPart = 
     groundMat.emissive = B.veins;
     groundMat.emissiveIntensity = B.style === 'city' ? 1.2 : B.ground === 'volcan' ? 1.6 : 2.2;
   }
-  untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city', roads, map);
+  untile(groundMat, rMap, B.rock.clone().lerp(new Color(B.greyStones || B.style ? 0x86888d : 0x8a8378), 0.55), B.style === 'city' || !!B.sanctuary, roads, map);
   const groundMesh = ground.mesh(groundMat);
-  const cliffMat = new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
+  // Volcano (Biome.cliff): the walls wear the plateau's own picture, fine-grained, smooth-shaded instead of faceted.
+  const cliffMat = B.cliff
+    ? new MeshStandardMaterial({ vertexColors: true, map: gMap, normalMap: gNormal, normalScale: new Vector2(1.5, 1.5), roughness: 0.95 })
+    : new MeshStandardMaterial({ vertexColors: true, map: rMap, normalMap: rNormal, normalScale: new Vector2(1.4, 1.4), roughness: 0.9, flatShading: true });
   weather(cliffMat, 0.45); // mineral stains and damp streaks down the rock
+  if (B.cliff) strata(cliffMat); // after weather, so its shader cache key tells the two apart
   // Over space a one-tile notch in the coast has its two walls crossing: both sides drawn, so no slit shows the void through.
   if (under) cliffMat.side = DoubleSide;
-  const cliffMesh = cliffs.mesh(cliffMat);
+  const cliffMesh = cliffs.mesh(cliffMat, !!B.cliff);
   groundMesh.receiveShadow = true;
   cliffMesh.receiveShadow = true;
   cliffMesh.castShadow = true;
@@ -392,8 +407,20 @@ function drawnLevel(map: GameMap, x: number, y: number): number {
  * How far a cliff-top corner moves (outwards mostly, along the downhill direction): the ground's rim and the
  * cliff's top use the same shift, so they still meet. Zero at the map's edge.
  */
+/**
+ * The sanctuary's basins are built tanks (the user, 07/12: « des murets, pas des falaises »): a corner touching one keeps
+ * its place and its height, so their banks run straight and plumb along the tiles' edges, faced with masonry by
+ * render/sanctuary.ts.
+ */
+function byBasin(vx: number, vz: number): boolean {
+  if (!B.sanctuary || !leanMap.chasm) return false;
+  const w = leanMap.width;
+  for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (x >= 0 && y >= 0 && x < w && y < leanMap.height && leanMap.chasm[y * w + x]) return true;
+  return false;
+}
+
 function rimShift(vx: number, vz: number): Vector2 {
-  if (B.style === 'city' || !Number.isInteger(vx) || !Number.isInteger(vz) || vx <= 0 || vz <= 0 || vx >= leanMap.width || vz >= leanMap.height) return new Vector2();
+  if (B.style === 'city' || byBasin(vx, vz) || !Number.isInteger(vx) || !Number.isInteger(vz) || vx <= 0 || vz <= 0 || vx >= leanMap.width || vz >= leanMap.height) return new Vector2();
   const key = vz * (leanMap.width + 1) + vx;
   let s = rimCache.get(key);
   // Over space the coast is broken rock: bays bitten in and spurs pushed out, at two scales.
@@ -407,13 +434,13 @@ const rimCache = new Map<number, Vector2>();
  * How far a cliff-top corner sinks, in places: the plateau's ground slopes gently down into the wall there, so
  * the lip looks worn round instead of cut. Same rules as rimShift (none in the city, at the map's edge, by ramps).
  */
-function rimDrop(vx: number, vz: number): number {
-  const m = leanMap;
-  if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height) return 0;
+function rimDrop(vx: number, vz: number, m = leanMap): number {
+  if (B.style === 'city' || vx <= 0 || vz <= 0 || vx >= m.width || vz >= m.height || byBasin(vx, vz)) return 0;
   for (let y = vz - 1; y <= vz; y++) for (let x = vx - 1; x <= vx; x++) if (m.ramp[y * m.width + x]) return 0;
   const n = noise(vx, vz, 4, 71);
-  const t = Math.min(1, Math.max(0, (n - 0.42) / 0.25));
-  return t * t * (3 - 2 * t) * 0.24;
+  // Volcano: worn all along the edge by a broad noise, sharp in places, rounder elsewhere (see Biome.cliff).
+  const t = B.cliff ? Math.min(1, Math.max(0, (noise(vx, vz, 5, 89) - 0.55) / 0.25)) : Math.min(1, Math.max(0, (n - 0.42) / 0.25));
+  return t * t * (3 - 2 * t) * (B.cliff ? LIP : 0.24);
 }
 
 /** Blur radius of the plateau outline, in tiles: staircases become slopes, square corners round off. */
@@ -482,7 +509,7 @@ function byCut(c: Vector2): boolean {
  * cliff has no such band and keeps its plain lean.
  * Shared end points lean along the terrain's downhill direction, so neighbouring faces always meet.
  */
-function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true): void {
+function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number, b0: number, b1: number, out: Vector2, strip = true, plumb = false): void {
   // The top follows the ground's rim, pushed in and out like the plateau's edge (see rimShift).
   const [c0, c1] = [p0, p1];
   const s0 = rimShift(p0.x, p0.y);
@@ -507,7 +534,7 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
     const row: Vector3[] = [];
     const crow: Color[] = [];
     // The city's walls are built: straight and plumb, no rock noise.
-    const built = B.style === 'city' ? 0 : 1;
+    const built = B.style === 'city' || plumb ? 0 : 1;
     // How far out the wall reaches at height s, past the blocked tile's edge (its own lean and its rim's shift).
     const reach = (s: number, y: number): [number, number, number] => {
       // Position-only noise: two faces sharing a point displace it the same way.
@@ -552,7 +579,14 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
         if (over > knee) back += (knee + (most - knee) * (1 - Math.exp(-(over - knee) / (most - knee))) - over) * banded * Math.min(1, s * 3);
       }
       row.push(new Vector3(px + dir.x * back, y + lift, pz + dir.y * back));
-      crow.push(B.rock.clone().lerp(B.rockDark, s * 0.7).multiplyScalar(0.85 + (n + m) * 0.35));
+      const c = B.cliff ? B.cliff.top.clone().lerp(B.cliff.foot, Math.pow(s, 0.7)) : B.rock.clone().lerp(B.rockDark, s * 0.7);
+      c.multiplyScalar(0.85 + (n + m) * 0.35);
+      // The lava's glow licks the foot, more in places (above 1: it shows in the wall's own shadow).
+      if (B.cliff && rock) {
+        const k = Math.pow(s, 3) * EMBER * (0.35 + 0.65 * noise(px * 0.7, pz * 0.7, 1, 59)) * tall;
+        c.setRGB(c.r + B.cliff.ember.r * k, c.g + B.cliff.ember.g * k, c.b + B.cliff.ember.b * k);
+      }
+      crow.push(c);
     }
     grid.push(row);
     cols.push(crow);
@@ -565,6 +599,39 @@ function cliffWall(w: Builder, p0: Vector2, p1: Vector2, t0: number, t1: number,
   }
 }
 
+/**
+ * Rock strata on a wall material, in places only: horizontal layers of light and dark rock about half a metre thick, wavy along the wall, with finer layers in them, as
+ * the planet's own rock picture has (the volcano's walls wear the plateau's picture instead, see Biome.cliff).
+ */
+function strata(m: MeshStandardMaterial): void {
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev?.call(m, shader, r);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStrata;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStrata = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vStrata;')
+      .replace(
+        '#include <map_fragment>',
+        `#include <map_fragment>
+        {
+          vec3 p = vStrata;
+          float y = p.y + 0.12 * sin(p.x * 1.7 + p.z * 1.3) + 0.05 * sin(p.x * 4.1 - p.z * 3.7);
+          // Layers of light and dark rock, each with finer beds in it.
+          float layer = smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(y * 14.0));
+          float fine = 0.5 + 0.5 * sin(y * 47.0 + sin(p.x * 2.3 + p.z * 2.9) * 2.0);
+          // Only in places: a broad mask along the walls (a few tiles), fading in and out, grain alone elsewhere.
+          float zone = 0.5 + 0.25 * sin(p.x * 0.53 + p.z * 0.31 + 1.7) + 0.25 * sin(p.z * 0.61 - p.x * 0.27 + 4.2);
+          float here = smoothstep(0.5, 0.72, zone);
+          diffuseColor.rgb *= mix(1.0, mix(0.55, 1.3, layer) * (0.9 + 0.2 * fine), here);
+        }`,
+      );
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `strata${key()}`;
+}
+
 /** Accumulates triangles with colours and world-mapped UVs. */
 class Builder {
   private readonly pos: number[] = [];
@@ -572,6 +639,9 @@ class Builder {
   private readonly uv: number[] = [];
   private readonly a = new Vector3();
   private readonly b = new Vector3();
+
+  /** `alongFace`: walls take u along the face (by the way it faces), not along x + z, which stands still on a diagonal. */
+  constructor(private readonly alongFace = false) {}
 
   tri(p: Vector3[], c: Color[], facing: Vector3, wallUv = false): void {
     this.a.subVectors(p[1], p[0]);
@@ -581,7 +651,7 @@ class Builder {
       this.pos.push(p[i].x, p[i].y, p[i].z);
       this.col.push(c[i].r, c[i].g, c[i].b);
       // Ground: planar mapping from above. Walls: along the face, and up it.
-      if (wallUv) this.uv.push((p[i].x + p[i].z) / 3, p[i].y / 3);
+      if (wallUv) this.uv.push((this.alongFace ? (Math.abs(facing.x) > Math.abs(facing.z) ? p[i].z : p[i].x) : p[i].x + p[i].z) / 3, p[i].y / 3);
       else this.uv.push(p[i].x / 5, p[i].z / 5);
     }
   }
@@ -591,11 +661,13 @@ class Builder {
     this.tri([p[0], p[2], p[3]], [c[0], c[2], c[3]], facing, wallUv);
   }
 
-  mesh(material: Material): Mesh {
-    const g = new BufferGeometry();
+  /** `smooth`: shared points merged first, so the normals are averaged across faces (no facets). */
+  mesh(material: Material, smooth = false): Mesh {
+    let g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
+    if (smooth) g = mergeVertices(g);
     g.computeVertexNormals();
     return new Mesh(g, material);
   }
@@ -605,11 +677,11 @@ class Builder {
 function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = false, roads?: Texture, map?: GameMap): void {
   // grid: deck plates, kept aligned (no rotated second sample, no bedrock slabs, only darker grimy plates).
   // A ground picture (B.ground) has its own rock and stones: no painted bedrock slabs over it.
-  const plain = !!B.ground;
+  const plain = !!B.ground || !!B.sanctuary; // the sanctuary's paving: no bedrock either
   // The basse level reads the same noise from a texture (render/textures.ts): the slabs and gravel are as many and as
   // large, laid out differently.
   const lite = isLite();
-  m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '');
+  m.customProgramCacheKey = () => (grid ? 'untile-grid' : 'untile') + (roads ? '-roads' : '') + (plain ? '-plain' : '') + (lite ? '-lite' : '') + (B.sanctuary ? '-paved' : '');
   const prev = m.onBeforeCompile;
   m.onBeforeCompile = (shader, r) => {
     prev?.call(m, shader, r);
@@ -653,8 +725,8 @@ function untile(m: MeshStandardMaterial, rock: Texture, slab: Color, grid = fals
         vec4 rockTex = texture2D(rockMap, vGround * 0.33);
         texelColor.rgb = ${grid ? 'texelColor.rgb * (1.0 - slab * 0.3)' : 'mix(texelColor.rgb, rockTex.rgb * slabColor * 1.6, slab)'};
         texelColor.rgb *= 1.0 - rim * 0.55;
-        // Small scattered gravel.
-        texelColor.rgb *= 1.0 - smoothstep(0.82, 0.86, gNoise(vGround * 3.7)) * 0.25;
+        // Small scattered gravel; on the sanctuary's paving none, only some wide zones of darker slabs.
+        ${B.sanctuary ? 'texelColor.rgb *= 1.0 - smoothstep(0.58, 0.68, gFbm(vGround * 0.06)) * 0.24;' : 'texelColor.rgb *= 1.0 - smoothstep(0.82, 0.86, gNoise(vGround * 3.7)) * 0.25;'}
         ${roads ? `// Streets: worn asphalt, faded white dashes and yellow edge lines, paint gone in patches.
         vec3 road = texture2D(roadMap, vGround / mapSize).rgb;
         float wear = smoothstep(0.3, 0.55, gNoise(vGround * 1.7));

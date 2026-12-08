@@ -148,6 +148,11 @@ Chaque arme a quatre niveaux (`levels`, `Z.doc`) : pour chacun, les dégâts con
 | `peauDeRoc` | portée et réduction de dégâts de Peau de roc |
 | `stimulantHp` | PV coûtés par le Stimulant |
 | `creepRepair` | PV rendus chaque seconde aux unités et bâtiments Z au sol sur leur creep (`Z.doc` : 1) |
+| `repairMinerals` | minerai payé chaque seconde par un ouvrier qui répare, tous camps (équilibreur 05/12 : 1) ; `repair.*.percent` ne sert plus qu'à l'IA |
+| `helperMinerals` | Humains : minerai payé chaque seconde par Serf qui aide le constructeur (équilibreur 05/12 : 1) |
+| `escort` | attaque invisible du Scarabée sans canon (0 à portée 6, équilibreur 05/12) ; la Prêtresse a la même dans sa fiche |
+| `upgrades.lunettes` | Lunettes alchimistiques : rayon de détection du Bourdon et du Plésiosaure |
+| `upgrades.charlourd.hp` | Char lourd : PV gagnés par le Char Pégase |
 | `z` | camp Z (`Z.doc`) : `repairHp`, `repairPercent` (réparation par les drones), `megaEspion`, `kitRepair`, `beaconPercent`, `beaconSplash` (kits du Centre K), `optimisationSpeedup` (% de vitesse d'évolution des socles par Optimisation perfectionnée), `titaneArmor` (blindage des bâtiments par Blindage de titane), `deploiementSpeedup` (% de vitesse de construction par Déploiement rapide), `sondeRobusteHp` (PV des drones par Sonde robuste), `supremeSpeedup` (% de temps de production des drones gagné à l'Intelligence suprême) |
 | `upgrades.courroux` | Courroux du marteau (Thor) : multiplicateur de son prochain coup au corps à corps |
 | `upgrades.celerite` | Célérité naine : un Nain bondit vers l'ennemi à moins de `range` cases, vitesse ×`speed` pendant `seconds`, une fois toutes les `cooldown` secondes |

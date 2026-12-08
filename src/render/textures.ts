@@ -123,6 +123,29 @@ function plateHeight(u: number, v: number): number {
   return seam + rivet + tread + fbm(u, v, 4, 6, 11) * 0.25 - fbm(u, v, 2, 40, 37) * 0.08;
 }
 
+/** Dressed masonry for the sanctuary's walls: courses of blocks, sunk joints, some blocks gone or shifted. u along, v up. */
+function masonryHeight(u: number, v: number): number {
+  const rows = 8;
+  const row = Math.floor(v * rows) % rows;
+  const s = u * 4 + (row % 2) * 0.5 + hash(row, 0, 9) * 0.3;
+  const col = ((Math.floor(s) % 4) + 4) % 4;
+  const fx = s - Math.floor(s);
+  const fy = v * rows - Math.floor(v * rows);
+  const id = row * 8 + col;
+  const edge = Math.min(Math.min(fx, 1 - fx) * 2, Math.min(fy, 1 - fy));
+  const joint = edge < 0.07 ? -0.7 : 0;
+  const gone = hash(id, 1, 9) < 0.07 ? -0.6 : 0;
+  const bulge = (hash(id, 2, 9) - 0.5) * 0.3 + Math.sin(fx * Math.PI) * Math.sin(fy * Math.PI) * 0.15;
+  return 0.3 + joint + gone + bulge + fbm(u, v, 4, 16, 13) * 0.2;
+}
+function masonryShade(h: number, u: number, v: number): number {
+  const rows = 8;
+  const row = Math.floor(v * rows) % rows;
+  const s = u * 4 + (row % 2) * 0.5 + hash(row, 0, 9) * 0.3;
+  const id = row * 8 + (((Math.floor(s) % 4) + 4) % 4);
+  return 0.6 + (hash(id, 3, 9) - 0.5) * 0.3 + h * 0.5 + (fbm(u, v, 3, 6, 61) - 0.5) * 0.25;
+}
+
 export function groundTextures(style?: string): [Texture, Texture] {
   if (style === 'city') return bake(512, plateHeight, (h, u, v) => 0.7 + h * 0.35 + (fbm(u, v, 3, 5, 41) - 0.5) * 0.35, 5);
   const height = (u: number, v: number) => {
@@ -146,9 +169,9 @@ export function picture(name: string, colour: boolean, repeat = 1, ext = 'jpg'):
   return t;
 }
 
-/** Ground pictures of a planet (tools/biomes/textures.sh): colour and normal map, one picture over 8 tiles. */
-export function groundImages(name: string): [Texture, Texture] {
-  return [picture(`${name}-sol`, true, 0.62), picture(`${name}-sol-n`, false, 0.62)];
+/** Ground pictures of a planet (tools/biomes/textures.sh): colour and normal map, one picture over 8 tiles by default. */
+export function groundImages(name: string, repeat = 0.62): [Texture, Texture] {
+  return [picture(`${name}-sol`, true, repeat), picture(`${name}-sol-n`, false, repeat)];
 }
 
 /** Molten lava under a crust: dark plates, bright seams between them, brighter where the crust thins. */
@@ -213,6 +236,7 @@ export function crackMask(style?: string): Texture {
 
 /** Layered rock for cliff faces: horizontal strata broken by noise. u runs along the cliff, v up it. */
 export function rockTextures(style?: string): [Texture, Texture] {
+  if (style === 'masonry') return bake(512, masonryHeight, masonryShade, 8);
   if (style === 'city') {
     // Wall cladding: tall panels between ribs, with vents and grime streaks running down.
     const wall = (u: number, v: number) => {

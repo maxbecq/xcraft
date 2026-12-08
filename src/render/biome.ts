@@ -23,6 +23,11 @@ export interface Biome {
   ramp: Color;
   rock: Color;
   rockDark: Color;
+  /**
+   * The cliffs' own colours, where the planet's rock tint leaves them a black ribbon against the ground (the volcano):
+   * the rock at the top and at the foot, and the lava's glow on the foot and on the ground along it.
+   */
+  cliff?: { top: Color; foot: Color; ember: Color };
   /** Glow in the ground's cracks, or null for none. */
   veins: Color | null;
   sun: { color: number; intensity: number };
@@ -51,7 +56,12 @@ export interface Biome {
    * Chasms on natural ground (the city has its own void): how deep the floor lies, in levels; its colour; a glow
    * from below (or none); and a smooth, glossy floor (ice).
    */
-  chasm: { depth: number; floor: Color; glow?: Color; glossy?: boolean; lava?: boolean };
+  chasm: { depth: number; floor: Color; glow?: Color; glossy?: boolean; lava?: boolean; water?: boolean };
+  /**
+   * The ruined sanctuary (render/sanctuary.ts): paved ground, cliffs built as masonry, stairs on the ramps, still water
+   * in the chasms, braziers, roots, a low mist and a darkened frame.
+   */
+  sanctuary?: boolean;
 }
 
 export const BIOMES: Record<string, Biome> = {
@@ -149,6 +159,7 @@ export const BIOMES: Record<string, Biome> = {
     ramp: new Color(0x8a807a),
     rock: new Color(0x403a38),
     rockDark: new Color(0x0e0c0c),
+    cliff: { top: new Color(0xe8e2dc), foot: new Color(0x8a7a72), ember: new Color(0xff5a14) },
     veins: new Color(0xff5a14),
     sun: { color: 0xffe0cc, intensity: 2.8 },
     sky: { color: 0x8a7a80, ground: 0x4a1c0c, intensity: 0.9 },
@@ -207,6 +218,35 @@ export const BIOMES: Record<string, Biome> = {
     decorTint: new Color(0.55, 0.57, 0.66),
     style: 'city',
     chasm: { depth: 6, floor: new Color(0x050409) }, // unused: the lower city is part of the painting
+  },
+  // A sacred sanctuary sunk in a swamp, long abandoned: worn green-grey paving, walls and stairs fallen in, roots
+  // over everything, black water in the basins, a low mist and braziers still burning (piste 4b, the user, 2026-12-06).
+  sanctuaire: {
+    id: 'sanctuaire',
+    name: 'Sanctuaire',
+    special: true,
+    levels: [new Color(0x506e68), new Color(0x66857f), new Color(0x7f9c96)],
+    patch: new Color(0x45605a),
+    sand: new Color(0x55706c),
+    ramp: new Color(0x87a09d),
+    rock: new Color(0x6c8381),
+    rockDark: new Color(0x1a2c2e),
+    veins: null,
+    // More contrast, as on the chosen target (the user, 2026-12-06): a stronger sun, a weaker sky fill, so the shadows
+    // sink and the lit stone stands out.
+    sun: { color: 0xb4e4e0, intensity: 2.25 },
+    sky: { color: 0x528f86, ground: 0x061210, intensity: 0.7 },
+    background: 0x050d0f,
+    exposure: 1.08,
+    warmShadows: 0,
+    decorTint: new Color(0.56, 0.7, 0.7),
+    // Grey gravel only: the fallen stones are its own (render/sanctuary.ts), not the planets' boulders.
+    greyStones: true,
+    // and no pebbles either: the field of stones over the paving (the user, 2026-12-06)
+    decorSkip: ['rocks_a', 'rocks_b', 'pebbles'],
+    sanctuary: true,
+    // Black water a short way down: the basins.
+    chasm: { depth: 0.7, floor: new Color(0x0e1e1c), water: true },
   },
   ville: {
     id: 'ville',
@@ -287,7 +327,7 @@ export function cityAbyss(width: number, height: number): Mesh {
 // ---------------------------------------------------------------- the dead megacity (render only)
 
 /** Seeded random numbers, 0..1. */
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let r = seed;
   return () => (r = (r * 9301 + 49297) % 233280) / 233280;
 }
@@ -319,7 +359,7 @@ function flicker<M extends MeshBasicMaterial>(m: M, kind: 'buzz' | 'blink', seed
  * Static scenery collected by material and merged into one mesh each at the end: thousands of railing posts,
  * slabs and windows in a few dozen draw calls.
  */
-class Batch {
+export class Batch {
   private readonly parts = new Map<Material, BufferGeometry[]>();
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
@@ -367,7 +407,7 @@ const texture = (c: HTMLCanvasElement, repeat = false): CanvasTexture => {
 
 /** A soft round glow, white in the middle: light pools on the ground and halos round neon. */
 let glowTexture: CanvasTexture | null = null;
-function glow(color: number, opacity = 1): MeshBasicMaterial {
+export function glow(color: number, opacity = 1): MeshBasicMaterial {
   if (!glowTexture) {
     const [c, g] = canvas(64, 64);
     const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);

@@ -21,13 +21,15 @@ describe('Dieux, by XC.doc 2008', () => {
   it('the spells grow with the god: Marteau de Thor reach and stun, Pluie de feu damage', () => {
     expect([1, 2, 3].map((l) => spell('foudre', l).range)).toEqual([5, 5.75, 6.5]);
     expect([1, 2, 3].map((l) => spell('foudre', l).duration)).toEqual([3, 4, 5]);
-    // Équilibreur 26/11: XC's 20, 25 and 35 a wave, 3, 4 or 5 waves 3.5, 3 or 2.5 s apart, on 2, 2.5 or 3, from 7, 7.5 or 8.
+    // Équilibreur 26/11: XC's 20, 25 and 35 a wave, 3, 4 or 5 waves 3.5, 3 or 2.5 s apart, on 2, 2.5 or 3; from 7, 8 or 9
+    // since the équilibreur's 05/12 (+1 of reach a level for Apollon's spells).
     expect([1, 2, 3].map((l) => spell('pluiedefeu', l).damage)).toEqual([20, 25, 35]);
-    expect([1, 2, 3].map((l) => [spell('pluiedefeu', l).max, spell('pluiedefeu', l).duration, spell('pluiedefeu', l).radius, spell('pluiedefeu', l).range])).toEqual([[3, 3.5, 2, 7], [4, 3, 2.5, 7.5], [5, 2.5, 3, 8]]);
+    expect([1, 2, 3].map((l) => [spell('pluiedefeu', l).max, spell('pluiedefeu', l).duration, spell('pluiedefeu', l).radius, spell('pluiedefeu', l).range])).toEqual([[3, 3.5, 2, 7], [4, 3, 2.5, 8], [5, 2.5, 3, 9]]);
   });
 
   it('the units: Drake, Walkyrie, Titan', () => {
-    expect((DEFS.drake as UnitDef).cost).toEqual({ minerals: 850, energy: 50 });
+    // The Jeune Drake (équilibreur 05/12).
+    expect((DEFS.drake as UnitDef).cost).toEqual({ minerals: 425, energy: 150 });
     expect((DEFS.walkyrie as UnitDef).armor).toBe(4);
     expect((DEFS.titan as UnitDef).buildTime).toBe(66);
   });

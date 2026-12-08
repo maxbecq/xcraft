@@ -6,6 +6,7 @@ import math
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -14,7 +15,7 @@ models, out, *types = sys.argv[sys.argv.index("--") + 1:]
 # scutum in its idle (the user: crouched, head down); its death's first frame stands upright, head up. The Auxiliaire,
 # Phalangiste and Belluaire hold in their idle a weapon the model does not carry (the game adds it): an arm reached
 # into the void, a leg raised; an early frame of their walk stands upright, arms down.
-POSE = {"legionnaire": ("die", 0), "auxiliaire": ("walk", 3), "phalangiste": ("walk", 3), "belluaire": ("walk", 3)}
+POSE = {"legionnaire": ("die", 0), "auxiliaire": ("walk", 3), "phalangiste": ("walk", 3)}
 
 for name in types:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -37,6 +38,15 @@ for name in types:
         for o in meshes:
             o.hide_render = o not in skinned
         meshes = skinned
+    # Parts the game hides unless tried (models.ts): the Temple primordial's flame.
+    for o in meshes:
+        drop = {i for i, m in enumerate(o.data.materials) if m and m.name.startswith("primordial_flamme")}
+        if drop:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in drop], context="FACES")
+            bm.to_mesh(o.data)
+            bm.free()
     corners = []
     for o in meshes:
         ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get())

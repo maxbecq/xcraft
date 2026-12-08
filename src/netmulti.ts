@@ -6,7 +6,7 @@ import { MAX_IDS } from './sim/validate';
 import type { Command } from './sim/world';
 
 /**
- * Network games of 2 to 4 seats, humans and AIs mixed (docs/reseau-multi.md). The host's page is the hub: every guest
+ * Network games of 2 to 6 seats, humans and AIs mixed (docs/reseau-multi.md). The host's page is the hub: every guest
  * sends it its orders for each tick; once it holds every human seat's orders for a tick, it seals them into that tick's
  * bundle, runs it and sends it to every guest, which runs the tick only once the bundle is in. AI seats are computed on
  * every page, after the bundle's orders, from the same seed; a seat left (on purpose, or too long silent) is handed to
@@ -16,10 +16,11 @@ import type { Command } from './sim/world';
  * into PeerJS. The two-player mode (net.ts) is untouched.
  */
 
-/** Seats in a group game. */
-export const MAX_SEATS = 4;
-/** Each seat's orders for one tick, and one order, within these (bytes): a bundle of four stays under PeerJS's 16 300. */
-const BATCH_BYTES = 3_000;
+/** Seats in a group game (a 4 v 4). */
+export const MAX_SEATS = 8;
+/** Each seat's orders for one tick, and one order, within these (bytes): a bundle of eight stays under PeerJS's 16 300
+ * (2 400 for six seats until 2026-12-06: the same 14 400 in all). */
+const BATCH_BYTES = 1_800;
 // One order goes whole as long as it fits a seat's share; a bigger one crosses in parts (`more`: another follows), joined
 // again into one order on every page before it runs (Joiner): cut, each part would lay out its own formation.
 const ORDER_BYTES = BATCH_BYTES;
@@ -245,7 +246,7 @@ function rejecter(): { count: number; reject: (why: string, m: unknown) => void 
   return r;
 }
 
-/** A guest's orders as the host takes them: checked, within a seat's share of a bundle, forced to its seat. */
+/** A guest's orders as the host takes them: checked, within a seat's share of a bundle (and each its own seat's: Hub.receive). */
 function ordersOk(c: unknown): c is Part[] {
   return Array.isArray(c) && c.length <= MAX_ORDERS && c.every((x) => partOk(x)) && bytes(c) <= BATCH_BYTES + 2;
 }
@@ -351,8 +352,11 @@ export class Hub {
       if (!int(t) || t > this.sealed + WINDOW) return this.r.reject('tick out of reach', m);
       // Checked even for a tick already here (a resend): only a well-formed message is a sign of life.
       if (!ordersOk(m.c)) return this.r.reject('malformed orders', m);
+      // Each order names its own seat, as Outbox writes it: one without, or another's, refuses the whole message (it was
+      // rewritten to the seat until 2026-12-06: the few bytes added could take eight full shares past PeerJS's bound).
+      if (!m.c.every((cmd) => cmd.player === seat)) return this.r.reject('orders for another seat', m);
       if (t >= g.missing && !g.theirs.has(t)) {
-        g.theirs.set(t, m.c.map((cmd) => ({ ...cmd, player: seat })));
+        g.theirs.set(t, m.c);
         while (g.theirs.has(g.missing)) g.missing++;
         g.started = true;
       }
@@ -1088,7 +1092,7 @@ export function groupLobbyOk(m: Record<string, unknown>): m is GroupLobbyMessage
   if ('setup' in m) return isRecord(m.setup) && Array.isArray(m.setup.seats) && m.setup.seats.length === MAX_SEATS && m.setup.seats.every(seatOk) && id(m.setup.map) && int(m.you) && m.you >= -1 && m.you < MAX_SEATS;
   if ('go' in m) {
     const g = m.go;
-    return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,3}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && keyOk(g.key) && int(m.id);
+    return isRecord(g) && typeof g.p === 'string' && /^[a-z]+\.[a-z0-9-]+\.\d(,[a-z]+\.[a-z0-9-]+\.\d){1,7}$/.test(g.p) && id(g.map) && int(g.seed) && g.seed >= 0 && int(g.seat) && g.seat > 0 && g.seat < MAX_SEATS && keyOk(g.key) && int(m.id);
   }
   if ('full' in m) return m.full === 1;
   if ('hi' in m) return typeof m.hi === 'string' && /^[a-z0-9]{1,40}$/.test(m.hi) && typeof m.v === 'string' && (m.n === undefined || nonceOk(m.n));

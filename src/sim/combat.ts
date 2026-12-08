@@ -1,10 +1,16 @@
 /** Combat: weapons and their upgrades, target search, attacks, damage, regeneration. */
 import BALANCE from '../balance.json';
-import { type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
+import { arms, type Attack, type BuildingDef, CLASSES, type DamageClass, DEFS, isMelee, MINOTAURE_ROI, reaches, SKIN_REDUCTION, spell, type UnitDef, type TierStats, type UpgradeLine, weaponAt, WEAPONS, ABILITIES } from '../data';
 import { FP, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
 import { type Order, flies, type Entity, type World } from './world';
 
 /** A target's armour class; a Sphinx turned to stone is a heavy machine (équilibreur 2026-11-22). */
+/** What the Belluaire's net may catch (équilibreur 05/12): light infantry (I) or a machine (M), of 1 supply, on the ground (06/12), not held yet. */
+export const netted = (t: Entity): boolean => t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.held === 0 && !flies(t) && (clsOf(t) === 'BL' || clsOf(t) === 'M') && (t.def as UnitDef).supply === 1;
+
+/** The Scarabée's reach without its gun (équilibreur 05/12): 0 at 6, never shown, to keep up with an attack-move. */
+const ESCORT: Attack = { ...(BALANCE.rules.escort as Attack), escort: true };
+
 export const clsOf = (t: Entity): DamageClass => (t.statue > 0 ? 'MM' : ((t.def as UnitDef | BuildingDef).cls ?? 'BL'));
 
 /** A machine for healing: mechanical, or of a machine's class (the Golem, a Sphinx turned to stone: MM); the Titan too,
@@ -41,8 +47,8 @@ export function nearCouncil(this: World, e: Entity): boolean {
 export function attackLine(this: World, e: Entity, a: Attack): UpgradeLine {
   if (this.players[e.owner].faction === 'isdaris') return (e.def as UnitDef).mechanical ? 'assembleuratk' : 'portailatk';
   // Z.doc: the flame thrower follows Attaque de proximité, like any melee weapon.
-  if (this.players[e.owner].faction === 'z') return a.range < 1 || e.kit === 'flammes' ? 'zproxi' : 'zdist';
-  return a.range < 1 ? 'melee' : 'ranged';
+  if (this.players[e.owner].faction === 'z') return isMelee(a) || e.kit === 'flammes' ? 'zproxi' : 'zdist';
+  return isMelee(a) ? 'melee' : 'ranged';
 }
 
 /** Cercle d'énergie: the Obélisques get a stronger shield; Boost génétique: Créatures get hp and speed (2010 sheet). */
@@ -53,17 +59,20 @@ export function empower(this: World, u: Entity, type: string): void {
     u.maxShield += extra;
     u.shield += extra;
     this.unlist(); // the lists of what carries a shield (World.listed)
-  } else if ((type === 'drakegeant' && u.type === 'drake') || (type === 'auraputride' && u.type === 'immortel')) {
-    // Drake géant, Aura putride: more health, the wounds kept (the Immortel's speed is read in baseSpeed).
-    const extra = type === 'drakegeant' ? idiv((u.def as UnitDef).hp * U.drakegeant.hp, 100) : U.auraputride.hp;
-    u.maxHp += extra;
-    u.hp += extra;
-    if (type === 'auraputride' && u.boost === 0) u.speed = this.baseSpeed(u);
+  } else if (type === 'auraputride' && u.type === 'immortel') {
+    // Aura putride: more health, the wounds kept (the Immortel's speed is read in baseSpeed).
+    u.maxHp += U.auraputride.hp;
+    u.hp += U.auraputride.hp;
+    if (u.boost === 0) u.speed = this.baseSpeed(u);
   } else if (type === 'coupuissant' && u.type === 'minotaure' && u.def !== MINOTAURE_ROI) {
-    // Minotaure Roi (équilibreur 01/12): heavy infantry, +130 hp (the wounds kept), a harder blow.
+    // Minotaure Roi (équilibreur 01/12): heavy infantry, a harder blow; no more hit points since 05/12 (rule kept at 0).
     u.def = MINOTAURE_ROI;
     u.maxHp += U.minotaureRoi.hp;
     u.hp += U.minotaureRoi.hp;
+  } else if (type === 'charlourd' && u.type === 'pegase') {
+    // Char lourd (équilibreur 05/12): +50 hp too, the wounds kept.
+    u.maxHp += U.charlourd.hp;
+    u.hp += U.charlourd.hp;
   } else if (type === 'boostgenetique' && u.type === 'creature') {
     u.maxHp += U.boost.hp;
     u.hp += U.boost.hp;
@@ -112,7 +121,6 @@ export function evolved(this: World, e: Entity): void {
 /** Extra range from research (Canons sciés: Auxiliaires; Trébuchet intégré: Ankylosaures against buildings). */
 export function rangeBonus(this: World, e: Entity, t?: Entity): number {
   if (e.type === 'ankylosaure' && t?.def.kind === 'building' && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetRange;
-  if (e.type === 'baliste' && this.level(e.owner, 'canonlourd')) return BALANCE.rules.upgrades.canonlourdRange;
   if (e.type === 'archer' && this.level(e.owner, 'archerscomposites')) return BALANCE.rules.upgrades.archersComposites.range;
   return e.type === 'auxiliaire' ? this.level(e.owner, 'canonsscies') : 0;
 }
@@ -124,28 +132,56 @@ export function weapon(this: World, e: Entity): Attack | undefined {
   return this.ownWeapon(e);
 }
 
+/** The weapon it fights with, if it is one: not an unarmed unit's reach (équilibreur 05/12), for what counts the armed. */
+export function fightsWith(this: World, e: Entity): Attack | undefined {
+  const a = this.weapon(e);
+  return arms(a) ? a : undefined;
+}
+
 /** The weapon a unit fights with, before any kit. */
 export function ownWeapon(this: World, e: Entity): Attack | undefined {
   // Z socles: the weapon chosen at the Plate-forme, or the machine gun, as strong as the socle's level.
   // Z Tourelle and Assimilateur: the weapon bought for them, or the Tourelle's machine gun, at their level.
   const level = (e.def as UnitDef | BuildingDef).weaponLevel;
+  // Its range grows with its level (équilibreur 05/12): a tower's at its weapon level 2 (provisional, as its Réparateur).
   if (level && (e.kit || e.def.kind === 'unit' || (e.def as BuildingDef).attack)) return weaponAt(e.kit || 'mitrailleuse', level + e.tier - 1);
   if (level) return undefined;
-  if (e.type === 'scarabee') return this.level(e.owner, 'scarabeassaut') ? BALANCE.rules.upgrades.scarabeAttack : undefined;
+  if (e.type === 'scarabee') {
+    if (this.level(e.owner, 'scarabeassaut')) return BALANCE.rules.upgrades.scarabeAttack;
+    // Loaded, it closes in to its shortest-reaching armed passenger's range, else they never fire (revue 06/12).
+    // And it takes for a target only what one of them hits: not a Dirigeable over Phalangistes (Fable 06/12).
+    let reach = Infinity;
+    let [air, ground] = [false, false];
+    for (const p of this.entities.values()) {
+      if (p.inside !== e.id || (p.def as UnitDef).worker) continue;
+      const pa = this.weapon(p);
+      if (!pa || pa.escort) continue;
+      reach = Math.min(reach, pa.range);
+      [air, ground] = [air || reaches(pa, true), ground || reaches(pa, false)];
+    }
+    return reach === Infinity ? ESCORT : { ...ESCORT, range: Math.min(reach, ESCORT.range), air, ground };
+  }
   const a = (e.def as UnitDef | BuildingDef).attack;
   const lv = (e.def as UnitDef).levels;
-  if (a && lv?.damage && e.lvl > 1) return levelled(a, lv.damage[e.lvl - 1]);
-  return a && e.airborne ? aloft(a) : a;
+  if (a && (lv?.damage || lv?.range) && e.lvl > 1) return levelled(a, lv.damage?.[e.lvl - 1] ?? a.damage, lv.range?.[e.lvl - 1] ?? a.range);
+  // A Sphinx in stone reaches 1 further (Adrien 06/12).
+  if (a && e.statue > 0) return levelled(a, a.damage, a.range + BALANCE.rules.upgrades.statue.range);
+  if (a) return e.airborne ? aloft(a) : a;
+  // Équilibreur 06/12: every unit with no attack, of any side (Dirigeable, Espion, Voyageur, Drone protecteur, Yggdrasill
+  // uprooted…), keeps up with an attack-move as the Scarabée does; not a worker, a mine nor the Caserne volante aloft.
+  const d = e.def as UnitDef;
+  return d.kind === 'unit' && !d.worker && d.speed > 0 && e.type !== 'casernevol' ? ESCORT : undefined;
 }
 
 /**
  * A god's attack at a higher level: the same, harder (one object per attack and damage, not one per call). Its values by
- * class (équilibreur 01/12, given at level 1) grow as its damage does, rounded down.
+ * class (équilibreur 01/12, given at level 1) grow as its damage does, rounded down; its reach by level too (05/12).
  */
-const LEVELLED = new Map<Attack, Map<number, Attack>>();
-function levelled(a: Attack, damage: number): Attack {
+const LEVELLED = new Map<Attack, Map<string, Attack>>();
+function levelled(a: Attack, damage: number, range: number): Attack {
   const by = LEVELLED.get(a) ?? LEVELLED.set(a, new Map()).get(a)!;
-  return by.get(damage) ?? by.set(damage, { ...a, damage, vs: a.vs?.map((v) => Math.floor((v * damage) / a.damage)) }).get(damage)!;
+  const key = `${damage}:${range}`;
+  return by.get(key) ?? by.set(key, { ...a, damage, range, vs: a.vs?.map((v) => Math.floor((v * damage) / a.damage)) }).get(key)!;
 }
 
 /** Walking speed per tick out of any boost: a god's that of its level. */
@@ -167,7 +203,7 @@ export function baseSpeed(this: World, e: Entity): number {
 }
 
 /** A god goes up a level: more hp (its wounds kept), armour, damage and speed (armour and damage are read at their use). */
-export function ascend(this: World, g: Entity): void {
+export function ascend(this: World, g: Entity, quiet = false): void {
   const lv = (g.def as UnitDef).levels;
   if (!lv || g.lvl >= lv.hp.length) return;
   g.lvl++;
@@ -175,7 +211,7 @@ export function ascend(this: World, g: Entity): void {
   g.maxHp += extra;
   g.hp += extra;
   if (g.boost === 0) g.speed = this.baseSpeed(g);
-  this.say(g.owner, `${g.def.name} passe au niveau ${g.lvl}.`, 'done');
+  if (!quiet) this.say(g.owner, `${g.def.name} passe au niveau ${g.lvl}.`, 'done');
 }
 
 /**
@@ -186,6 +222,16 @@ export function ascend(this: World, g: Entity): void {
  */
 export function pulse(this: World, e: Entity): void {
   const U = BALANCE.rules.upgrades;
+  // Communion avec les Esprits (Adrien 06/12): her side's Esprits round Gaïa take back 0.5 / 1 / 1.5 hp a second over their
+  // own regeneration (the half every other second); one Gaïa a side, so never twice.
+  if (e.type === 'gaia' && e.hp > 0 && !e.inside) {
+    const C = U.communion;
+    const halves = Math.round(C.hp[e.lvl - 1] * 2);
+    const hp = (halves >> 1) + (halves & 1 && idiv(this.tick, ticks(1)) % 2 === 0 ? 1 : 0);
+    if (hp > 0)
+      for (const t of this.entities.values())
+        if (t.type === 'esprit' && t.owner === e.owner && t.hp > 0 && !t.inside && dist(t.x, t.y, e.x, e.y) <= toFp(C.radius[e.lvl - 1])) t.hp = Math.min(t.maxHp, t.hp + hp);
+  }
   // Peau de roc on its own (équilibreur 03/12): on an ally just attacked by an enemy, in the Soigneur's sight, as a
   // heal would go; never else. It does not walk for it: only one within the spell's reach.
   if (e.autoSkin && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'peauderoc')) {
@@ -194,6 +240,12 @@ export function pulse(this: World, e: Entity): void {
       .filter((t) => t.owner === e.owner && t.def.kind === 'unit' && t.hp > 0 && !t.inside && t.skin === 0 && this.tick - t.lastHit < ticks(2) && t.lastHitBy >= 0 && this.hostile(t.lastHitBy, e.owner) && dist(t.x, t.y, e.x, e.y) <= reach)
       .sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
     if (t) this.castAt(e, 'peauderoc', t.x, t.y);
+  }
+  // Attraper une proie on its own (équilibreur 05/12): on the nearest enemy it may net, within the spell's reach.
+  if (e.autoNet && e.hp > 0 && !e.inside && e.held === 0 && this.ready(e, 'filet')) {
+    const reach = toFp(ABILITIES.filet.range!);
+    const t = [...this.entities.values()].filter((t) => this.hostile(t.owner, e.owner) && netted(t) && this.sees(e.owner, t) && dist(t.x, t.y, e.x, e.y) <= reach).sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || a.id - b.id)[0];
+    if (t) this.castAt(e, 'filet', t.x, t.y);
   }
   // Biological only (équilibreur 26/11): no machine, nor a Golem, Titan or Sphinx in stone (massive mechanical).
   const living = (t: Entity) => t.def.kind === 'unit' && t.hp > 0 && !t.inside && !(t.def as UnitDef).mechanical && clsOf(t) !== 'MM' && t.type !== 'titan';
@@ -240,7 +292,7 @@ export function pulse(this: World, e: Entity): void {
           this.say(t.owner, 'Vos troupes sont attaquées !', 'alert');
         }
         const td = t.def as UnitDef;
-        if (!t.order && !t.held && td.attack && !td.worker && hits(td.attack, e)) this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
+        if (!t.order && !t.held && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e)) this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
       }
   }
   if (e.statue > 0) e.hp = Math.min(e.maxHp, e.hp + U.statue.regen);
@@ -275,7 +327,7 @@ export function fortify(this: World, u: Entity): void {
 
 /** Damage that goes through shields first; armour only protects hp. */
 /** Damage taken, and what it really took off (shield and hit points), protections and armour counted. */
-export function hurt(this: World, t: Entity, damage: number, by?: number): number {
+export function hurt(this: World, t: Entity, damage: number, by?: number, pierce = false): number {
   t.lastHit = this.tick;
   // Who hurt it, when known (a spell's or a splash's owner too, équilibreur 03/12: the Soigneur's Peau de roc answers
   // an enemy's hurt only, and a kill is credited to its maker).
@@ -291,14 +343,14 @@ export function hurt(this: World, t: Entity, damage: number, by?: number): numbe
   // Régénérant (the balancer, 2026-11-22): the host takes 5 % of the damage.
   if (t.ferveur > 0) damage = Math.max(1, idiv(damage * BALANCE.rules.upgrades.regenerantTaken, 100));
   // Bouclier psychique (2010 sheet): +1 to the shield's armour a level.
-  if (damage > 0 && t.shield > 0 && t.owner >= 0 && this.players[t.owner]?.faction === 'isdaris') damage = Math.max(1, damage - this.level(t.owner, 'bouclier') * BALANCE.rules.upgrades.bouclierArmor);
+  if (damage > 0 && !pierce && t.shield > 0 && t.owner >= 0 && this.players[t.owner]?.faction === 'isdaris') damage = Math.max(1, damage - this.level(t.owner, 'bouclier') * BALANCE.rules.upgrades.bouclierArmor);
   const absorbed = Math.min(t.shield, damage);
   t.shield -= absorbed;
   if (damage > absorbed) {
     // Z buildings too: Blindage de titane (+2, équilibreur 22/11; it was neither applied nor shown before).
     const armor = ('armor' in t.def ? t.def.armor : 0) + (t.owner >= 0 && (t.def.kind === 'unit' || (t.def.kind === 'building' && this.players[t.owner].faction === 'z')) ? this.armorBonus(t) : 0);
     // Each armour point blocks 5 % of the blow, at least the armour's value, rounded down; 1 point always gets through (équilibreur 01/12).
-    const blocked = absorbed > 0 || armor <= 0 ? 0 : Math.max(armor, idiv(damage * armor * 5, 100));
+    const blocked = absorbed > 0 || armor <= 0 || pierce ? 0 : Math.max(armor, idiv(damage * armor * 5, 100));
     const lost = Math.max(1, damage - absorbed - blocked);
     const had = Math.max(0, t.hp);
     t.hp -= lost;
@@ -395,6 +447,33 @@ export function healReach(this: World, e: Entity): number {
   return toFp(range ? range[Math.min(range.length, kitLevel(e)) - 1] : ((e.def as UnitDef).healRange ?? 2));
 }
 
+/**
+ * Z Réparateur (équilibreur 05/12), on a socle or a Tourelle: once a second, 4 hp to each of the most hurt machines and
+ * finished buildings of its side within its reach, as many as its level (1 to 5). On its own, whatever its order, and
+ * without following one that walks away (no heal order reaches it: the right click gives one to healers only). True
+ * when it mended something.
+ */
+export function mendAround(this: World, e: Entity): boolean {
+  if (e.kit !== 'reparateur' || e.cooldown > 0 || e.hp <= 0) return false;
+  const reach = this.healReach(e);
+  const hurt: [Entity, number][] = [];
+  for (const t of this.entities.values()) {
+    if (t === e || t.owner !== e.owner || t.hp <= 0 || t.hp >= t.maxHp || t.inside) continue;
+    if (t.def.kind === 'building' ? t.buildLeft > 0 : t.def.kind !== 'unit' || !machineLike(t)) continue;
+    if (this.gap(e, t) > reach) continue;
+    hurt.push([t, t.hp / t.maxHp]);
+  }
+  if (!hurt.length) return false;
+  hurt.sort((a, b) => a[1] - b[1] || a[0].id - b[0].id);
+  const many = WEAPONS.reparateur.healTargets!;
+  for (const [t] of hurt.slice(0, many[Math.min(many.length, kitLevel(e)) - 1])) {
+    t.hp = Math.min(t.maxHp, t.hp + this.healRate(e));
+    this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: 'heal', id: e.id, to: t.id });
+  }
+  e.cooldown = ticks(1);
+  return true;
+}
+
 /** Inside a Nuage de nanites (Z Accumulateur): a unit of a caster's team within its radius, the caster excepted. */
 export function coned(this: World, t: Entity): boolean {
   if (!this.cones) return false;
@@ -407,19 +486,24 @@ export function coned(this: World, t: Entity): boolean {
 export function acquire(this: World, e: Entity): void {
   const def = e.def as UnitDef;
   if (def.worker) return;
-  const patient = this.healRate(e) && !e.autoOff ? this.patient(e) : undefined;
+  // A Réparateur mends what comes into its reach by itself (mendAround) and goes after nothing (équilibreur 05/12).
+  const patient = this.healRate(e) && !e.autoOff && e.kit !== 'reparateur' ? this.patient(e) : undefined;
   if (patient) return this.setOrder(e, { kind: 'heal', target: patient.id });
   // Réanimation on its own (the balancer, 2026-11-22): a fresh body in reach rises.
-  if (e.autoRaise && this.ready(e, 'reanimation')) {
+  // The switch is Isis's too (Résurrection): each its own spell.
+  if (e.autoRaise && e.type !== 'isis' && this.ready(e, 'reanimation')) {
     const reach = toFp(spell('reanimation', e.lvl).range ?? 0);
     const c = this.corpses.filter((c) => dist(c.x, c.y, e.x, e.y) <= reach).sort((a, b) => dist(a.x, a.y, e.x, e.y) - dist(b.x, b.y, e.x, e.y) || b.tick - a.tick)[0];
     if (c) this.castAt(e, 'reanimation', c.x, c.y); // its own mana spent there
   }
+  // Isis's Résurrection on its own (équilibreur 05/12): a fallen soldier in reach rises.
+  if (e.autoRaise && e.type === 'isis' && this.ready(e, 'resurrection') && this.raisable(e).length) this.cast(e, 'resurrection');
   // The weapon it has now, not only its sheet's (the Scarabée's cannon comes with a research).
   const a = this.weapon(e);
-  if (!a) return;
+  // An unarmed unit's reach (Scarabée, Prêtresse) only keeps it with an attack-move: at rest it seeks no enemy.
+  if (!a || a.escort) return;
   // Holding position: only what is already within reach.
-  const t = this.enemyNear(e, e.stand ? toFp(a.range) + e.radius + FP : def.sight * FP, false, a);
+  const t = this.enemyNear(e, e.stand || e.statue > 0 ? toFp(a.range) + e.radius + FP : def.sight * FP, false, a);
   if (t) this.setOrder(e, { kind: 'attack', target: t.id, auto: true, lx: e.x, ly: e.y });
 }
 
@@ -442,7 +526,7 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
   }
   if (o.kind === 'attackMove') {
     // Heal on the way if needed, otherwise engage what comes into sight, then carry on.
-    if (this.healRate(e) && !e.autoOff && (this.tick + e.id) % 4 === 0) {
+    if (this.healRate(e) && !e.autoOff && e.kit !== 'reparateur' && (this.tick + e.id) % 4 === 0) {
       const p = this.patient(e);
       if (p) {
         if (this.gap(e, p) > this.healReach(e)) return this.chase(e, p);
@@ -453,6 +537,22 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
         }
         return;
       }
+    }
+    // An unarmed unit (équilibreur 05/12) keeps with the army: by what the armed allies near it fight, else on to the
+    // point, never held by a foe the army leaves be (a Dirigeable over Nains). Not a Scarabée carrying soldiers: it closes
+    // in for them, whatever their reach.
+    const a = this.weapon(e);
+    if (a?.escort && !this.carriesArms(e)) {
+      const f = this.fought(e);
+      if (o.target !== (f?.id ?? 0)) [o.target, e.goal] = [f?.id ?? 0, null];
+      if (f) return this.strike(e, f);
+      if (o.via && this.throughPortal(e, o)) return; // linked Portails (06/12, question 26)
+      if (this.goTo(e, o.x, o.y)) {
+        if (!o.back) return this.setOrder(e, null);
+        [o.x, o.y, o.back] = [o.back[0], o.back[1], [o.x, o.y]];
+        e.goal = null;
+      }
+      return;
     }
     let t = this.entities.get(o.target);
     // Hitting a building or a worker: switch to a more urgent enemy that comes into sight.
@@ -468,8 +568,14 @@ export function fight(this: World, e: Entity, o: Extract<Order, { kind: 'attack'
       // Lost to distance while still in view (fled, or the path to it winds away round a cliff): leave it be for a
       // while, else the unit walks back to its goal, sees it again and turns round, for ever.
       if (t && t.hp > 0 && this.sees(e.owner, t)) [e.ignore, e.ignoreUntil] = [t.id, this.tick + ticks(10)];
-      t = (this.tick + e.id) % 4 === 0 && this.tick >= e.calmUntil ? this.enemyNear(e, def.sight * FP) : undefined;
+      t = (this.tick + e.id) % 4 === 0 && this.tick >= e.calmUntil ? this.enemyNear(e, def.sight * FP, false, this.weapon(e), true) : undefined;
+      // A target just lost: the shortcut weighed again from where the chase left it (Fable review of 7984caf0).
+      if (!t && o.target && o.via) {
+        o.via = o.out = undefined;
+        this.routeByPortal(e, o);
+      }
       o.target = t?.id ?? 0;
+      if (!t && o.via && this.throughPortal(e, o)) return; // linked Portails (06/12, question 26)
       if (!t && this.goTo(e, o.x, o.y)) {
         if (!o.back) return this.setOrder(e, null);
         // A patrol turns round at each end.
@@ -500,15 +606,17 @@ export function strike(this: World, e: Entity, t: Entity): void {
   const a = this.weapon(e);
   if (!a) return;
   if (!hits(a, t)) return this.setOrder(e, null);
-  if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand ? this.setOrder(e, null) : this.chase(e, t);
+  if (this.gap(e, t) > toFp(a.range + this.rangeBonus(e, t)) + FP / 8) return e.stand || e.statue > 0 ? this.setOrder(e, null) : this.chase(e, t);
   e.shortTicks = 0;
   e.goal = null;
   e.path = [];
+  // An unarmed unit's reach (équilibreur 05/12): it stands there with the army, and strikes nothing.
+  if (a.escort) return;
   if (e.cooldown > 0 || e.frozen > 0 || e.muted > 0) return;
   // Stimulant: attacks 50 % faster.
   if (e.phased > 0) return;
   // Inside an enemy Tempête de sable, ranged weapons are useless.
-  if (a.range >= 1 && this.storms.some((z) => this.hostile(z.owner, e.owner) && dist(z.x, z.y, e.x, e.y) <= z.r)) return;
+  if (!isMelee(a) && this.storms.some((z) => this.hostile(z.owner, e.owner) && dist(z.x, z.y, e.x, e.y) <= z.r)) return;
   e.cooldown = e.boost > 0 && (e.def as UnitDef).ability === 'stimulant' ? idiv(ticks(a.cooldown) * 2, 3) : ticks(a.cooldown);
   // Boost génétique: the Créature strikes every 0.9 s (équilibreur 24/11).
   if (e.type === 'creature' && this.level(e.owner, 'boostgenetique')) e.cooldown = ticks(BALANCE.rules.upgrades.boost.cooldown);
@@ -544,12 +652,11 @@ export function blow(this: World, e: Entity, t: Entity, a: Attack): number {
   const U = BALANCE.rules.upgrades;
   const machine = t.def.kind === 'building' || !!(t.def as UnitDef).mechanical || t.statue > 0;
   // Fiches 2010: the attack's value against the target's class; else the plain damage, more or less against machines.
-  const cls = CLASSES.indexOf(clsOf(t));
+  // The Walkyrie's Chasseuse (équilibreur 05/12): every side's harvesters struck as light infantry.
+  const cls = CLASSES.indexOf(e.type === 'walkyrie' && (t.def as UnitDef).worker ? 'BL' : clsOf(t));
   // The Trébuchet's 88 is for buildings only, not the gods of class S (Fable 02/12).
   const base = e.type === 'ankylosaure' && t.def.kind !== 'building' && a.vs ? a.vs[cls] : this.classValue(e, a, cls);
   let bonus = a.vs ? 0 : (machine ? (a.vsMechanical ?? 0) : 0) + (t.def.kind === 'building' ? (a.vsStructure ?? 0) : 0);
-  // Scie d'assaut (2010 sheet): +5 against structures and heavy machines.
-  if ((CLASSES[cls] === 'S' || CLASSES[cls] === 'MM') && e.type === 'legionnaire' && this.level(e.owner, 'scieassaut')) bonus += U.scieassautBonus;
   let upgrade = 0;
   // +10 % a level of the value against the target's class (2010 sheets). Z: the upgrade follows the weapon, so the armed
   // Tourelle and Assimilateur and the Sonde get it too (Z.doc); the Serf too (the Humans' sheet). Not the Robot moissonneur.
@@ -572,7 +679,10 @@ export function classValue(this: World, e: Entity, a: Attack, cls: number): numb
   if (e.type === 'pegase' && !e.airborne && e.owner >= 0 && this.level(e.owner, 'charlourd')) return BALANCE.rules.upgrades.charlourd.vs[cls];
   // Trébuchet (équilibreur 01/12): the Ankylosaure's blow on a structure, 11 without it, 88 with it.
   if (e.type === 'ankylosaure' && CLASSES[cls] === 'S' && e.owner >= 0 && this.level(e.owner, 'trebuchet')) return BALANCE.rules.upgrades.trebuchetStructure;
-  return a.vs ? a.vs[cls] : a.damage;
+  // Scie d'assaut (2010 sheet): more against structures and heavy machines, in its values so the panel shows it
+  // (équilibreur 05/12).
+  const saw = (CLASSES[cls] === 'S' || CLASSES[cls] === 'MM') && e.type === 'legionnaire' && e.owner >= 0 && this.level(e.owner, 'scieassaut') ? BALANCE.rules.upgrades.scieassautBonus : 0;
+  return (a.vs ? a.vs[cls] : a.damage) + saw;
 }
 
 /** The attack research's share of a blow worth `value` (+10 % a level), for an attacker that gets it. */
@@ -605,6 +715,7 @@ export function aside(this: World, e: Entity, o: Entity, a: Attack): number {
 /** Deals one attack's damage (with the attacker's Forge upgrades), alerts the victim and lets it fight back. */
 export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // A Mur d'énergie stops shots: they flare on it.
+  // A god's long melee reach (2,5) does not go over a Mur d'énergie either: it stops any blow from 1 or more.
   const stop = a.range >= 1 && this.walled(e.x, e.y, t.x, t.y);
   if (stop) return void this.shots.push({ x1: e.x, y1: e.y, x2: stop.x, y2: stop.y, kind: 'ranged', type: e.type, air1: flies(e), air2: false });
   const U = BALANCE.rules.upgrades;
@@ -621,7 +732,7 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     damage += idiv(damage * e.focusBlows * BALANCE.rules.z.focusPct, 100);
   }
   // Courroux du marteau: the charged blow.
-  if (e.charged > 0 && a.range < 1) {
+  if (e.charged > 0 && isMelee(a)) {
     damage *= U.courroux;
     e.charged = 0;
     // Thor evolved (notice): the blow sends a shock wave through the enemies on the ground round the target.
@@ -644,32 +755,42 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     if ((t.reflectLeft -= back) <= 0) t.reflect = 0;
   }
   const hp0 = Math.max(0, t.hp);
-  const dealt = this.hurt(t, damage);
+  // The Walkyrie's Pourfendeuse (équilibreur 05/12): the armour of what she strikes counts for nothing, gods' too, not buildings'.
+  const dealt = this.hurt(t, damage, undefined, e.type === 'walkyrie' && t.def.kind === 'unit');
   // Attaque de singularité (équilibreur 24/11): the Druide's blow drains as much energy as it takes hit points (not
   // shield, Codex 26/11).
   if (e.type === 'druide' && t.mana > 0) t.mana = Math.max(0, t.mana - toFp(hp0 - Math.max(0, t.hp)));
-  // Disque tournoyant (équilibreur 24/11; built in, no research since 28/11): 15 % of what the target took to the enemies round it.
+  // Disque tournoyant (équilibreur 24/11; built in, no research since 28/11): a share of what the target took to all
+  // round it. Équilibreur 05/12: 30 %, to units and buildings, allies as well as enemies (not the Discobole itself).
   if (e.type === 'discobole' && e.owner >= 0) {
     const D = ABILITIES.disquetournoyant;
     const share = idiv(dealt * D.damage!, 100);
     if (share > 0)
       for (const o of [...this.entities.values()]) {
-        if (o === t || o.def.kind === 'resource' || o.hp <= 0 || o.inside || flies(o) || !this.hostile(o.owner, e.owner) || this.gap(t, o) > toFp(D.radius!)) continue;
+        if (o === t || o === e || o.def.kind === 'resource' || o.owner < 0 || o.hp <= 0 || o.inside || flies(o) || this.gap(t, o) > toFp(D.radius!)) continue;
         this.hurt(o, share, e.owner);
       }
   }
   // Armée des enfers (notice): a ghost vanishes once it has dealt its share of damage (or when its time is up).
   if (e.type === 'fantome' && (e.dealt += dealt) >= U.fantomeDamage) e.hp = 0;
-  // Z Jet sonique: every ground unit on the line from the shooter to its target is hit too, friend or foe (Z.doc).
+  // Z Jet sonique: every ground unit on the band from the shooter to its target is hit too, friend or foe (Z.doc), and
+  // every building (équilibreur 06/12), not flyers; the band a.line wide (05/12: 1, +0.2 a socle level), a body on it
+  // once it overlaps it (a building as the circle in its footprint). On a Tourelle or an Assimilateur it spares its
+  // side's buildings, on a socle it does not (équilibreur 06/12, 19 h 52).
   if (a.line) {
+    const tower = e.def.kind === 'building' && e.owner >= 0;
+    const half = toFp(a.line / 2);
     const [lx, ly] = [t.x - e.x, t.y - e.y];
     const len2 = lx * lx + ly * ly || 1;
     for (const o of [...this.entities.values()]) {
-      if (o === e || o === t || o.def.kind !== 'unit' || o.hp <= 0 || o.inside || flies(o)) continue;
+      // The target itself (o === t) took the blow above, whoever it is: only the band's others are sorted here.
+      if (o === e || o === t || (o.def.kind !== 'unit' && o.def.kind !== 'building') || o.hp <= 0 || o.inside || flies(o)) continue;
+      if (tower && o.def.kind === 'building' && o.owner >= 0 && !this.hostile(e.owner, o.owner)) continue;
       const k = (o.x - e.x) * lx + (o.y - e.y) * ly;
       if (k <= 0 || k >= len2) continue;
       const cross = Math.abs((o.x - e.x) * ly - (o.y - e.y) * lx);
-      if (cross * cross <= (o.radius + FP / 4) * (o.radius + FP / 4) * len2) this.hurt(o, this.aside(e, o, a), e.owner);
+      const r = o.radius + half; // a building's: half its size
+      if (cross * cross <= r * r * len2) this.hurt(o, this.aside(e, o, a), e.owner);
     }
   }
   // Z Lance-flammes (équilibreur 22/11): a jet the length of its range from the shooter's edge, through the target and
@@ -735,18 +856,18 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
     this.say(t.owner, t.def.kind === 'building' ? 'Votre base est attaquée !' : 'Vos troupes sont attaquées !', 'alert');
   }
   // The Ankylosaure's Trébuchet throws its rock at a building (équilibreur 01/12): a shot, not a blow.
-  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: a.range + this.rangeBonus(e, t) < 1 ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
+  this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
   if (own) return;
   // Idle soldiers hit from afar fight back; against a soldier shooting out of a bunker, at the bunker.
   if (e.inside) e = this.entities.get(e.inside) ?? e;
   const td = t.def as UnitDef;
-  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.worker && hits(td.attack, e)) {
+  if (!t.order && !t.held && t.def.kind === 'unit' && td.attack && !td.attack.escort && !td.worker && hits(td.attack, e)) {
     this.setOrder(t, { kind: 'attack', target: e.id, auto: true, lx: t.x, ly: t.y });
   }
   // So do soldiers attack-moving that are not already fighting a soldier, even while walking on past an
   // unreachable target (calmUntil), unless the shooter is the very one they just gave up on.
   const o = t.order;
-  if (o?.kind === 'attackMove' && !t.held && td.attack && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil)) {
+  if (o?.kind === 'attackMove' && !t.held && arms(td.attack) && hits(td.attack, e) && !(e.id === t.ignore && this.tick < t.ignoreUntil)) {
     const current = this.entities.get(o.target);
     if (!current || current.hp <= 0 || this.rank(current) > this.rank(e)) {
       o.target = e.id;
@@ -822,17 +943,49 @@ export function gap(this: World, e: Entity, t: Entity): number {
   return dist(e.x, e.y, nx, ny) - e.radius;
 }
 
+/** A transport with a shooter aboard (a Scarabée's passengers shoot out of it; nobody out of a flyer, revue 06/12). */
+export function carriesArms(this: World, e: Entity): boolean {
+  if ((!(e.def as UnitDef).bunker && !(e.def as UnitDef).transport) || flies(e)) return false;
+  for (const p of this.entities.values()) if (p.inside === e.id && p.hp > 0 && !(p.def as UnitDef).worker && (this.fightsWith(p)?.range ?? 0) > 1) return true;
+  return false;
+}
+
+/** What the armed allies within an unarmed unit's sight fight (équilibreur 05/12): the nearest of their targets it sees. */
+export function fought(this: World, e: Entity): Entity | undefined {
+  const reach = (e.def as UnitDef).sight * FP;
+  let best: Entity | undefined;
+  let near = Infinity;
+  for (const u of this.around(e.x, e.y, reach)) {
+    const o = u.order;
+    if (u === e || u.owner !== e.owner || u.def.kind !== 'unit' || u.hp <= 0 || u.inside || (u.def as UnitDef).worker || (o?.kind !== 'attack' && o?.kind !== 'attackMove') || !o.target) continue;
+    if (dist(u.x, u.y, e.x, e.y) > reach || !arms(this.weapon(u))) continue;
+    const t = this.entities.get(o.target);
+    if (!t || t.hp <= 0 || t.inside || !this.hostile(t.owner, e.owner) || !this.sees(e.owner, t)) continue;
+    const d = this.gap(e, t);
+    if (d < near || (d === near && t.id < best!.id)) [best, near] = [t, d];
+  }
+  return best;
+}
+
 /** How urgent an enemy is to hit: 0 what shoots back (soldiers, defences), 1 other units (workers), 2 buildings. */
 export function rank(this: World, t: Entity): number {
   // A Double énergétique looks armed like the unit it copies: the enemy cannot tell it apart.
-  const armed = !!(t.illusion ? this.ownWeapon(t) : this.weapon(t)) && !(t.def as UnitDef).worker;
+  // An unarmed unit's reach (Prêtresse, Scarabée, équilibreur 05/12) is no weapon.
+  const armed = arms(t.illusion ? this.ownWeapon(t) : this.weapon(t)) && !(t.def as UnitDef).worker;
   return armed ? 0 : t.def.kind === 'unit' ? 1 : 2;
 }
 
 /** Most threatening visible enemy within range: armed units and defences first, then workers, then buildings. */
-export function enemyNear(this: World, e: Entity, range: number, unitsOnly = false, a = this.weapon(e)): Entity | undefined {
+/**
+ * `strongest` (an attack-move, équilibreur 05/12): of the nearest, the one this weapon hits hardest by its class; two
+ * enemies are as near when within half a tile of each other.
+ */
+export function enemyNear(this: World, e: Entity, range: number, unitsOnly = false, a = this.weapon(e), strongest = false): Entity | undefined {
   let best: Entity | undefined;
   let bestScore = Infinity;
+  const slack = strongest && a ? FP / 2 : 0;
+  // `strongest`: every one within reach of the best kept, to choose among them after (the same whatever the scan's order).
+  const near: [Entity, number][] = [];
   for (const t of this.around(e.x, e.y, range)) {
     if (!this.hostile(t.owner, e.owner) || t.def.kind === 'resource' || t.hp <= 0 || (unitsOnly && t.def.kind !== 'unit')) continue;
     if (a && !hits(a, t)) continue;
@@ -840,12 +993,24 @@ export function enemyNear(this: World, e: Entity, range: number, unitsOnly = fal
     if (t.inside || (t.phased > 0 && t.def.kind === 'building')) continue; // sheltering in a bunker: hit the bunker; a plasma shield: another
     const d = this.gap(e, t);
     // No rank brings the score under d: past the best already, it cannot win (rank costs a weapon lookup).
-    if (d > range || d > bestScore || !this.sees(e.owner, t)) continue;
+    if (d > range || d > bestScore + slack || !this.sees(e.owner, t)) continue;
     const score = d + [0, 3 * FP, 8 * FP][this.rank(t)];
+    if (slack) near.push([t, score]);
     // Ties go to the oldest entity, as when every entity was scanned in order.
     if (score < bestScore || (score === bestScore && t.id < best!.id)) [best, bestScore] = [t, score];
   }
-  return best;
+  if (!slack || near.length < 2) return best;
+  // As near as the nearest: the one hit hardest by its class, then the nearer, then the oldest.
+  const blow = (t: Entity) => this.classValue(e, a!, CLASSES.indexOf(clsOf(t)));
+  let top = best!;
+  let topBlow = blow(top);
+  for (const [t, score] of near) {
+    if (score > bestScore + slack || t === top) continue;
+    const b = blow(t);
+    const ts = near.find(([o]) => o === top)![1];
+    if (b > topBlow || (b === topBlow && (score < ts || (score === ts && t.id < top.id)))) [top, topBlow] = [t, b];
+  }
+  return top;
 }
 
 /** Most wounded friendly unit in sight. */

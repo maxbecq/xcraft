@@ -1,17 +1,25 @@
+import { TEST_THUMB } from './testthumb';
 import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import { START } from './data';
 import { checkMap } from './mapcheck';
-import { unplayable } from './mapplay';
+import { unplayable as verdict } from './mapplay';
 import { MAPS, type MapFile } from './maps';
 import { fingerprint } from './sim/fingerprint';
 import { ticks } from './sim/fixed';
 import { createMatch, seatFactions } from './sim/setup';
 import type { Command, World } from './sim/world';
 
+/** The verdict, checked against the old way (a match of its own for each check, before the Humains' was shared). */
+const unplayable = (def: MapFile): string | null => {
+  const now = verdict(def);
+  expect(verdict(def, false)).toBe(now);
+  return now;
+};
+
 /** A small open map with the rules a scenario gives (MapFile.seats, MapFile.units). */
 const raw = () => ({
-  format: 1,
+  format: 3, thumb: TEST_THUMB,
   id: 'regles',
   name: 'Règles',
   size: 64,
@@ -58,7 +66,7 @@ describe('règles de carte : import (mapcheck)', () => {
     expect(seat({ forbid: Array(301).fill('caserne') })).toMatch(/forbid/);
     expect(seat({ couleur: 'rouge' })).toMatch(/champ inconnu/);
     expect(seat('z')).toMatch(/objet/);
-    expect(rules({ seats: [{}, {}, {}, {}, {}] })).toMatch(/seats/);
+    expect(rules({ seats: [{}, {}, {}, {}, {}, {}, {}, {}, {}] })).toMatch(/seats/);
     expect(rules({ seats: { race: 'z' } })).toMatch(/seats/);
   });
 
@@ -67,7 +75,7 @@ describe('règles de carte : import (mapcheck)', () => {
     expect(unit({ type: 'dragonrouge', owner: 0, at: [5, 5] })).toMatch(/inconnu/);
     expect(unit({ type: 'minerai', owner: 0, at: [5, 5] })).toMatch(/inconnu/);
     expect(unit({ type: 'boostgenetique', owner: 0, at: [5, 5] })).toMatch(/inconnu/); // a research
-    expect(unit({ type: 'auxiliaire', owner: 4, at: [5, 5] })).toMatch(/owner/);
+    expect(unit({ type: 'auxiliaire', owner: 8, at: [5, 5] })).toMatch(/owner/);
     expect(unit({ type: 'auxiliaire', owner: -2, at: [5, 5] })).toMatch(/owner/);
     expect(unit({ type: 'auxiliaire', owner: 0, at: [64, 5] })).toMatch(/at/);
     expect(unit({ type: 'caserne', owner: 0, at: [62, 5] })).toMatch(/at/); // 3×3: its footprint off the map
@@ -128,7 +136,8 @@ describe('règles de carte : partie (createMatch)', () => {
 
   it('sans règles, une carte du jeu reste la même partie', () => {
     for (const def of Object.values(MAPS)) {
-      expect(def.seats).toBeUndefined();
+      // a seat may only fix its team (Le Grand Sanctuaire, 2 contre 2), never a rule
+      for (const seat of def.seats ?? []) expect(Object.keys(seat).filter((k) => k !== 'team'), def.id).toEqual([]);
       expect(def.units).toBeUndefined();
       const w = createMatch(['humains', 'z'], undefined, def.id, def.biome);
       expect(w.players.every((p) => p.forbid === undefined)).toBe(true);
@@ -164,11 +173,11 @@ describe('règles de carte : partie (createMatch)', () => {
 });
 
 describe('règles de carte : équipes imposées', () => {
-  it('prend une équipe de 0 à 3 par joueur et refuse le reste', () => {
+  it('prend une équipe de 0 à 7 par joueur et refuse le reste', () => {
     const seat = (s: unknown) => rules({ seats: [s, { team: 1 }] });
     expect((seat({ team: 0 }) as MapFile).seats?.[0]).toEqual({ team: 0 });
-    expect((seat({ team: 3 }) as MapFile).seats?.[0]).toEqual({ team: 3 });
-    expect(seat({ team: 4 })).toMatch(/team/);
+    expect((seat({ team: 7 }) as MapFile).seats?.[0]).toEqual({ team: 7 });
+    expect(seat({ team: 8 })).toMatch(/team/);
     expect(seat({ team: -1 })).toMatch(/team/);
     expect(seat({ team: 1.5 })).toMatch(/team/);
     expect(seat({ team: '1' })).toMatch(/team/);

@@ -10,7 +10,8 @@ import type { Audio } from '../audio';
 import type { Input } from './input';
 import { Portrait } from '../render/portrait';
 import { materialisationReady, showEnd, showEvents } from './hud-toasts';
-import { updatePanel } from './hud-panel';
+import { updatePanel, zConsole } from './hud-panel';
+import { zGlitch } from './hud-z-glitch';
 import { cancelSlot, toggleProd, updateBar, updateGroups, updateIdle, updateIdleProd, updateProd } from './hud-bar';
 import { makePinUi, place, spotAt, updateGhost } from './hud-place';
 import { leaveAlt, slideAlt, updateAlt } from './hud-alt';
@@ -115,6 +116,8 @@ export class Hud {
   /** A match against a friend online: the end offers a rematch instead of a new game; a group game online offers neither. */
   online: boolean | 'group' = false;
   readonly tip = el('div', 'cmd-tip');
+  /** The button whose tooltip a long press left open (touch screens): kept until a touch elsewhere, over the card's rebuilds. */
+  tipPinned: HTMLElement | null = null;
   /** Option « Replier les panneaux » (touch screens): the sheet and the commands slide down this long after the last
    * touch on them, a new selection or a command; the tab left at the bottom brings them back. */
   readonly tab = el('button', 'console-tab');
@@ -166,6 +169,14 @@ export class Hud {
     this.panel.append(this.portrait.canvas, this.details, drop);
     this.card.classList.add('slot');
     this.console.append(this.mapSlot, this.panel, this.card);
+    // Phones upright: the production column stops above the drawer of commands instead of covering it (hud-mobile.css).
+    const drawer = () => {
+      const r = this.card.getBoundingClientRect();
+      const on = document.body.classList.contains('mobile') && r.height > 0 && innerHeight > innerWidth && !this.card.matches('.bubble, .tree, .gone');
+      document.body.style.setProperty('--drawer-top', on ? `${r.top / uiScale()}px` : '');
+    };
+    new ResizeObserver(drawer).observe(this.card);
+    new MutationObserver(drawer).observe(this.card, { attributes: true, attributeFilter: ['class'] });
     document.body.append(this.bar, this.console, this.toasts, this.banner, this.tab);
     this.tab.hidden = true;
     this.tab.title = 'Afficher les panneaux';
@@ -260,6 +271,7 @@ export class Hud {
       h.timer = window.setTimeout(() => {
         h.long = true;
         showTip(this, el);
+        if (!this.tip.hidden) this.tipPinned = el;
       }, 450);
     };
     this.menu.addEventListener('pointerdown', (e) => {
@@ -270,6 +282,18 @@ export class Hud {
       if (e.pointerType !== 'touch') return pressMenu(this, item);
       hold(el, () => pressMenu(this, item));
     });
+    // A touch anywhere but on the help panel a long press opened closes it; on the map, it does nothing more.
+    window.addEventListener(
+      'pointerdown',
+      (e) => {
+        const t = e.target as HTMLElement;
+        if (!this.tipPinned || this.tip.contains(t)) return;
+        this.tipPinned = null;
+        this.tip.hidden = true;
+        if (t instanceof HTMLCanvasElement) e.stopPropagation();
+      },
+      true,
+    );
     // A click or tap anywhere but the menu or its socle's button closes it.
     window.addEventListener(
       'pointerdown',
@@ -297,22 +321,22 @@ export class Hud {
     const release = (press: boolean) => {
       if (!held) return;
       clearTimeout(held.timer);
-      if (held.long) this.tip.hidden = true;
-      else if (press) held.press();
+      // A long press leaves its tooltip open, as a help panel: a touch elsewhere closes it (backlog 247).
+      if (!held.long && press) held.press();
       held = null;
     };
     // On the window: the card may be rebuilt between the press and the release, its button gone from the page.
     window.addEventListener('pointerup', () => release(true));
     window.addEventListener('pointercancel', () => release(false));
     // A passenger's picture (the panel's, or the alternative interface's bubble): out, or picked for its powers.
-    const unload = (out: HTMLElement) => {
+    const unload = (out: HTMLElement, ev: PointerEvent) => {
       const of = Number(out.dataset.of);
       if (this.world.entities.get(of)?.owner !== this.player || this.spectator) return;
       this.audio.play('click');
-      // A passenger with powers (notice: they use them from a Fortin or a Scarabée) is picked: its card shows them,
-      // and a Sortir button; the others step out at once.
+      // Équilibreur 05/12: a click on a portrait lets that one out, whoever it is. A passenger with powers (notice: they
+      // use them from a Fortin, équilibreur 06/12: not from a vehicle) is picked by a right click or Shift + click: its card shows them, and Sortir.
       const u = this.world.entities.get(Number(out.dataset.unload));
-      if (u && this.world.abilitiesFor(u).length && out.dataset.pick) {
+      if (u && this.world.abilitiesFor(u).length && out.dataset.pick && (ev.button === 2 || ev.shiftKey)) {
         this.input.selected.clear();
         this.input.selected.add(u.id);
         return;
@@ -321,13 +345,13 @@ export class Hud {
     };
     this.card.addEventListener('pointerdown', (e) => {
       const out = (e.target as HTMLElement).closest<HTMLElement>('[data-unload]');
-      if (out) unload(out);
+      if (out) unload(out, e);
     });
     this.panel.addEventListener('pointerdown', (e) => {
       const q = (e.target as HTMLElement).closest<HTMLElement>('[data-slot]');
       if (q) return cancelSlot(this, q);
       const out = (e.target as HTMLElement).closest<HTMLElement>('[data-unload]');
-      if (out) return unload(out);
+      if (out) return unload(out, e);
       const id = Number((e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id);
       if (!id) return;
       this.input.selected.clear();
@@ -583,6 +607,7 @@ export class Hud {
       this.groupsAt = this.input.groupSet.time;
       updateGroups(this);
     }
+    zGlitch(zConsole(this) && !this.spectator);
     if (this.alt) slideAlt(this);
     updateCard(this);
     if (this.alt) updateAlt(this);

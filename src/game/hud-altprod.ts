@@ -40,7 +40,7 @@ export function updateAltProd(h: Hud): void {
   const key = KEY + list.map(({ type, es, can }) => `${type}:${es.map((e) => `${e.id}=${e.queue.join(',')}`).join(';')}:${can.map((t) => t + afford(p, (DEFS[t] as UnitDef).cost)).join(',')}`).join('|');
   if (key !== h.prodKey) {
     h.prodKey = key;
-    h.tip.hidden = true; // its button may be gone
+    if (!h.tipPinned) h.tip.hidden = true; // its button may be gone (not a command's help panel, a long press's)
     h.prodList.innerHTML = list.length
       ? list
           .map(({ type, es, can }) => {

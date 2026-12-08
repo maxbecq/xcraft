@@ -30,11 +30,13 @@ export interface GameMap {
   sites?: Site[];
 }
 
-/** A base spot: its headquarters' top-left tile (5×5), the quarter turn it belongs to (-1: the middle, everyone's), and whether players start there. */
+/** A base spot: its headquarters' top-left tile (5×5), the quarter turn it belongs to (-1: the middle, everyone's), and whether players start there
+ * (`k`: which of the file's starts, in its order; 0 for any other spot). */
 export interface Site {
   hq: [number, number];
   turn: number;
   start: boolean;
+  k: number;
 }
 
 export const LEVEL_HEIGHT = 1.25;
@@ -169,6 +171,33 @@ function computeRelief(map: GameMap, vx: number, vz: number): number {
   return relief!(vx, vz) * [1, 0.35, 0.2][Math.min(2, level)];
 }
 
+/** Rendering only: how far a cliff-top corner sinks (the worn lip the ground is drawn with), set with the planet's look. */
+let lip: ((map: GameMap, vx: number, vz: number) => number) | null = null;
+/** Per map, the sink at each tile's four corners (heightAt's order), only on the corners of the highest tiles there. */
+let lipCache = new WeakMap<GameMap, Float32Array>();
+export function setLip(f: ((map: GameMap, vx: number, vz: number) => number) | null): void {
+  lip = f;
+  lipCache = new WeakMap();
+}
+
+function lips(map: GameMap): Float32Array {
+  let c = lipCache.get(map);
+  if (c) return c;
+  c = new Float32Array(map.width * map.height * 4);
+  const lv = (x: number, y: number) => {
+    const [cx, cy] = [Math.min(map.width - 1, Math.max(0, x)), Math.min(map.height - 1, Math.max(0, y))];
+    return map.chasm?.[cy * map.width + cx] ? -1 : tileAt(map, cx, cy)!.level;
+  };
+  for (let ty = 0; ty < map.height; ty++)
+    for (let tx = 0; tx < map.width; tx++)
+      [[tx, ty], [tx + 1, ty], [tx + 1, ty + 1], [tx, ty + 1]].forEach(([vx, vz], k) => {
+        const ls = [lv(vx, vz), lv(vx - 1, vz), lv(vx, vz - 1), lv(vx - 1, vz - 1)];
+        if (Math.min(...ls) !== Math.max(...ls) && lv(tx, ty) >= Math.max(...ls)) c![(ty * map.width + tx) * 4 + k] = lip!(map, vx, vz);
+      });
+  lipCache.set(map, c);
+  return c;
+}
+
 /**
  * Per map, what heightAt needs of each tile, worked out on first use: its cut corner (-1: none), the height the cut
  * part drops to, and its four corner heights. heightAt is asked every frame for every unit; working these out each
@@ -203,9 +232,16 @@ export function heightAt(map: GameMap, x: number, y: number): number {
   const cut = d.cut[i];
   if (cut >= 0 && inCut(cut, u, v)) return d.cutHeight[i];
   const c = d.corners;
-  const nw = c[i * 4] + (relief ? reliefAt(map, tx, ty) : 0);
-  const ne = c[i * 4 + 1] + (relief ? reliefAt(map, tx + 1, ty) : 0);
-  const se = c[i * 4 + 2] + (relief ? reliefAt(map, tx + 1, ty + 1) : 0);
-  const sw = c[i * 4 + 3] + (relief ? reliefAt(map, tx, ty + 1) : 0);
+  let nw = c[i * 4] + (relief ? reliefAt(map, tx, ty) : 0);
+  let ne = c[i * 4 + 1] + (relief ? reliefAt(map, tx + 1, ty) : 0);
+  let se = c[i * 4 + 2] + (relief ? reliefAt(map, tx + 1, ty + 1) : 0);
+  let sw = c[i * 4 + 3] + (relief ? reliefAt(map, tx, ty + 1) : 0);
+  if (lip) {
+    const l = lips(map);
+    nw -= l[i * 4];
+    ne -= l[i * 4 + 1];
+    se -= l[i * 4 + 2];
+    sw -= l[i * 4 + 3];
+  }
   return (nw * (1 - u) + ne * u) * (1 - v) + (sw * (1 - u) + se * u) * v;
 }

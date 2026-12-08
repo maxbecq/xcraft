@@ -24,3 +24,16 @@ AST="$SRC/../asteroides-carte/sols/sol-b-basalte-1-raccord-v2.png"
 magick "$AST" -resize 1024x1024! -modulate 100,40 -quality 88 "$OUT/asteroides-sol.jpg"
 normal "$AST" "$OUT/asteroides-sol-n.jpg" 3
 ls -l "$OUT"
+# Sanctuaire: the paving of irregular slabs (codex imagegen after the chosen target 4b, xcraft-revues, out of git), already
+# seamless. Its teal taken out channel by channel, so the planet's level colours still tint it (grass in the joints stays
+# greener than the stone); as bright on average as the drawn paving it replaces.
+PAV="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/../xcraft-revues/idees/sanctuaire-sacre/grand-sanctuaire-3v3/pavage-4b/codex-dalles-texture.png"
+k() { magick "$PAV" -format "%[fx:0.59/mean.$1]" info:; }
+magick "$PAV" -resize 1024x1024! -channel R -evaluate Multiply "$(k r)" -channel G -evaluate Multiply "$(k g)" -channel B -evaluate Multiply "$(k b)" +channel -quality 88 "$OUT/sanctuaire-sol.jpg"
+normal "$PAV" "$OUT/sanctuaire-sol-n.jpg" 2.5
+# Its masonry (walls, buildings, fallen blocks): courses of dressed blocks (codex imagegen after target 4b), seamless; grey
+# on average like the drawn blocks it replaces (0.8), so the stones' own colours tint it.
+BLC="$(dirname "$PAV")/../retouches-0612b/codex-blocs.png"
+kb() { magick "$BLC" -format "%[fx:0.8/mean.$1]" info:; }
+magick "$BLC" -resize 512x512! -channel R -evaluate Multiply "$(kb r)" -channel G -evaluate Multiply "$(kb g)" -channel B -evaluate Multiply "$(kb b)" +channel -quality 88 "$OUT/sanctuaire-blocs.jpg"
+normal "$BLC" "$OUT/sanctuaire-blocs-n.jpg" 2.5

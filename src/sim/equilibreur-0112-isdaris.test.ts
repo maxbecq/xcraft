@@ -17,7 +17,7 @@ describe('équilibreur 01/12, Isdaris: the numbers', () => {
     expect(unit('discobole').attack!.vs).toEqual([30, 30, 40, 40, 40]);
     expect(unit('baliste').attack).toMatchObject({ damage: 20, vs: [20, 40, 40, 80, 160], cooldown: 5, range: 16, splash: 1, allies: true });
     expect(unit('baliste').speed).toBe(1.5);
-    expect(unit('baliste').cost).toEqual({ minerals: 500, energy: 250 });
+    expect(unit('baliste').cost).toEqual({ minerals: 600, energy: 200 }); // 05/12
     expect(unit('chimere').attack!.vs).toEqual([18, 18, 24, 24, 24]);
     expect(unit('assassin').cls).toBe('BL');
     expect(unit('assassin').attack!.vs).toEqual([84, 56, 28, 14, 14]);
@@ -101,7 +101,7 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     expect(other.maxHp).toBe(hp);
   });
 
-  it("Cercle d'énergie: +500 shield a level, one more materialisation at once, each slot on the building's full rest", () => {
+  it("Cercle d'énergie: +750 shield a level (05/12), one more materialisation at once, each slot on the building's full rest", () => {
     const w = createMatch(['isdaris', 'humains']);
     w.players[0].minerals = 50000;
     w.players[0].energy = 50000;
@@ -114,19 +114,19 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     expect(sites()).toBe(1); // one slot without the Cercle
     expect(ob.spellCd.materialisation - w.tick).toBeGreaterThan(ticks(12)); // 12.5, not halved
     w.finish(ob, 'cercle1');
-    expect(ob.maxShield).toBe(sh + 500);
+    expect(ob.maxShield).toBe(sh + 750);
     raise(21);
     raise(24);
     expect(sites()).toBe(2); // the second slot
     expect(ob.spellCd.materialisation2 - w.tick).toBeGreaterThan(ticks(12));
     w.finish(ob, 'cercle2');
-    expect(ob.maxShield).toBe(sh + 1000);
+    expect(ob.maxShield).toBe(sh + 1500);
     raise(24);
     raise(27);
     expect(sites()).toBe(3);
   });
 
-  it('Rappel: free, 50 s, any Isdaris unit but the Robots moissonneurs and the Créatures', () => {
+  it('Rappel: free, 100 s since 05/12, any Isdaris unit but the Robots moissonneurs and the Créatures', () => {
     const w = createMatch(['isdaris', 'humains']);
     const [ob] = of(w, 0, 'obelisque');
     const [x, y] = [40 * FP, 40 * FP];
@@ -142,8 +142,9 @@ describe('équilibreur 01/12, Isdaris: the mechanics', () => {
     expect(ids).not.toContain(creature.id);
     expect(ids).not.toContain(robot.id);
     expect(w.players[0].energy).toBe(energy);
-    expect(cdOf(ob, 'rappel', w.tick)).toBeGreaterThan(ticks(49));
-    expect(cdOf(ob, 'rappel', w.tick)).toBeLessThanOrEqual(ticks(50));
+    // Équilibreur 05/12: its 100 s (Isdaris lot) from the end of its 4 s of channel (general rule, Humains lot).
+    expect(cdOf(ob, 'rappel', w.tick)).toBeGreaterThan(ticks(103));
+    expect(cdOf(ob, 'rappel', w.tick)).toBeLessThanOrEqual(ticks(100) + ticks(4));
   });
 
   it('Recharge de bouclier: the Voyageur reaches 6, the Réserve psy still 3', () => {

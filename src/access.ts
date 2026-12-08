@@ -10,16 +10,18 @@ export type PaletteId = 'standard' | 'deuteranopie' | 'protanopie' | 'tritanopie
  * from full to low. */
 export type Palette = { name: string; team: number[]; own: number; enemy: number; ally: number; neutral: number; hp: [number, number, number] };
 
-/** Red-green (deuteranopia and protanopia, one palette tested for both): blue, red, yellow, teal; we go blue, an ally
- * white, the health bar blue → yellow → red. Blue-yellow (tritanopia): blue, red, cyan, yellow; we go cyan, an ally
+/** Eight team colours each, one a seat (a 4 v 4); seats 7 and 8 chosen by the user on 2026-12-06 (pairs recommended on
+ * xcraft-revues/interface/couleurs-joueurs-7-8: standard B, red-green A, blue-yellow A).
+ * Red-green (deuteranopia and protanopia, one palette tested for both): blue, red, yellow, teal, violet, orange; we go blue, an ally
+ * white, the health bar blue → yellow → red. Blue-yellow (tritanopia): blue, red, cyan, yellow, pink, violet; we go cyan, an ally
  * violet, the bar cyan → white → red. Each kept at least 20 ΔE (CIELAB) apart once seen through the deficiency
  * (Machado 2009, full severity), and 30 for normal sight: access.test.ts. */
-const RED_GREEN: Omit<Palette, 'name'> = { team: [0x2f7fe0, 0xe03a2f, 0xf0e442, 0x1fb5a8], own: 0x3fa9ff, enemy: 0xff4a3a, ally: 0xf2f2f2, neutral: 0xffe27a, hp: [0x3fa9ff, 0xf0e442, 0xe03a2f] };
+const RED_GREEN: Omit<Palette, 'name'> = { team: [0x2f7fe0, 0xe03a2f, 0xf0e442, 0x1fb5a8, 0x9000f0, 0xffa860, 0xf4c4f4, 0x9464a0], own: 0x3fa9ff, enemy: 0xff4a3a, ally: 0xf2f2f2, neutral: 0xffe27a, hp: [0x3fa9ff, 0xf0e442, 0xe03a2f] };
 export const PALETTES: Record<PaletteId, Palette> = {
-  standard: { name: 'Standard', team: [0x3a7bd5, 0xc8402f, 0x38b04c, 0x9a52d8], own: 0x4dff6a, enemy: 0xff4a3a, ally: 0x5ad8ff, neutral: 0xffe27a, hp: [0x5fd35f, 0xe0c04f, 0xe0503f] },
+  standard: { name: 'Standard', team: [0x3a7bd5, 0xc8402f, 0x38b04c, 0x9a52d8, 0xf0b428, 0x2cc8d2, 0xf43488, 0xa06404], own: 0x4dff6a, enemy: 0xff4a3a, ally: 0x5ad8ff, neutral: 0xffe27a, hp: [0x5fd35f, 0xe0c04f, 0xe0503f] },
   deuteranopie: { name: 'Deutéranopie (rouge-vert)', ...RED_GREEN },
   protanopie: { name: 'Protanopie (rouge-vert)', ...RED_GREEN },
-  tritanopie: { name: 'Tritanopie (bleu-jaune)', team: [0x3a5ad5, 0xe03a2f, 0x30e0f0, 0xf0e442], own: 0x30e0f0, enemy: 0xff4a3a, ally: 0xb070ff, neutral: 0xffe27a, hp: [0x30e0f0, 0xf2f2f2, 0xff4a3a] },
+  tritanopie: { name: 'Tritanopie (bleu-jaune)', team: [0x3a5ad5, 0xe03a2f, 0x30e0f0, 0xf0e442, 0xf07cbc, 0x9a28f0, 0xacd088, 0x40a04c], own: 0x30e0f0, enemy: 0xff4a3a, ally: 0xb070ff, neutral: 0xffe27a, hp: [0x30e0f0, 0xf2f2f2, 0xff4a3a] },
 };
 
 /** The interface's size, as a fraction (Options' slider). Touch screens start larger: some texts there were 9 px. */

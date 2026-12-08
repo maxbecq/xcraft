@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Mesh } from 'three';
-import { cutCorner, LEVEL_HEIGHT } from './map';
+import { cutCorner, heightAt, LEVEL_HEIGHT } from './map';
 import { buildTerrain, setBiome } from './terrain';
 import { BIOMES } from './render/biome';
 
@@ -89,5 +89,25 @@ describe('the map\'s edge', () => {
       if (Math.abs(hs[0] - Math.round(hs[0] / LEVEL_HEIGHT) * LEVEL_HEIGHT) > 0.1) uneven++;
     }
     expect(uneven).toBeGreaterThan(20); // the edge does roll
+  });
+});
+
+// Backlog 87: on the volcano the cliff-top corners sink (a worn lip, sharp in places, rounder elsewhere); units and
+// decor must stand on it, not float.
+describe('a worn lip', () => {
+  it('is where units stand: heightAt sinks at the plateau\'s edge, by varying amounts, not inside it nor below it', () => {
+    setBiome(BIOMES.volcan);
+    const N = 40;
+    const level = new Uint8Array(N * N);
+    for (let y = 5; y < 35; y++) for (let x = 5; x < 35; x++) level[y * N + x] = 1;
+    const map = { width: N, height: N, level, ramp: new Array(N * N).fill(null), rampStep: new Uint8Array(N * N) };
+    expect(heightAt(map, 20, 20)).toBeCloseTo(LEVEL_HEIGHT);
+    // The plateau's north edge, from its own tiles, and from the low tiles beyond.
+    const drops = Array.from({ length: 29 }, (_, i) => LEVEL_HEIGHT - heightAt(map, 6 + i, 5.0001));
+    expect(Math.max(...drops)).toBeGreaterThan(0.12);
+    expect(Math.max(...drops)).toBeLessThan(0.3);
+    expect(Math.min(...drops)).toBeLessThan(0.06);
+    for (let i = 0; i < 29; i++) expect(heightAt(map, 6 + i, 4.9999)).toBeCloseTo(0);
+    setBiome(BIOMES.desert);
   });
 });

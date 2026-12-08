@@ -363,7 +363,7 @@ export class Input {
   /** Ours that fight or cast: not workers or builders, nor what can do neither (transports, unarmed scouts). */
   private fighter(e: Entity): boolean {
     const d = e.def as UnitDef;
-    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.weapon(e) || this.world.abilitiesFor(e).length > 0);
+    return e.owner === this.player && d.kind === 'unit' && !d.worker && !d.builder && !e.inside && (!!this.world.fightsWith(e) || this.world.abilitiesFor(e).length > 0);
   }
 
   /**
@@ -546,9 +546,8 @@ export class Input {
     if (into) return this.orderAt(ground.x, ground.z, into);
     // Our site left half built, tapped with a worker selected: it goes back to finish it (as a right click does).
     if (target && target.owner === this.player && target.buildLeft > 0 && ground && this.own().some((e) => (e.def as UnitDef).worker)) {
+      // Back on the site, still selected (équilibreur 05/12: the builder stays selected after its order).
       this.orderAt(ground.x, ground.z, target);
-      // Back on the site: out of the selection, as after a build order.
-      for (const e of this.own()) if ((e.def as UnitDef).worker) this.selected.delete(e.id);
       return;
     }
     // A tap on one of ours counts as a click for the interface that follows them (hud-alt.ts: its panel back).
@@ -670,7 +669,7 @@ export class Input {
     const fx = Math.round(x * FP);
     const fy = Math.round(z * FP);
     // Option: the fighters attack instead of a plain move (on the ground, a resource or a foe; not on our own things).
-    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.weapon(e);
+    const armed = (e: Entity) => e.def.kind === 'unit' && !(e.def as UnitDef).worker && !!this.world.fightsWith(e);
     const foe = !!target && this.world.hostile(this.player, target.owner);
     const attack = this.rattack && (!target || target.def.kind === 'resource' || foe) ? own.filter(armed) : [];
     if (attack.length) this.hooks.issue({ player: this.player, kind: 'attack', ids: attack.map((e) => e.id), x: fx, y: fy, target: foe ? target!.id : undefined, queue });
@@ -934,7 +933,7 @@ export class Input {
   private enters(u: Entity, t: Entity): boolean {
     if (u === t || t.owner !== u.owner || t.buildLeft > 0 || !this.world.room(t) || !this.world.boards(u, t)) return false;
     const worker = !!(u.def as UnitDef).worker;
-    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drake') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
+    return ((!worker || !!(t.def as UnitDef).transport || t.type === 'drakegeant' || t.type === 'fortin') && !flies(u)) || (worker && !!(t.def as BuildingDef).energyRate);
   }
 
   /** What a click picks among the ray's `hits` (see entityAt); `at`: the cursor's surroundings, shared between picks. */
@@ -989,7 +988,7 @@ export class Input {
       const root = roots.get(e.id);
       if (resource && root && !root.visible) continue; // a field the fog still hides
       if (resource && occupant(e)) continue; // a well taken: its extractor is picked by the ray
-      const box = root && this.modelBox(root);
+      const box = resource && root ? this.modelBox(root) : null;
       if (resource) {
         // A resource only within the ring its stones make on the ground (a well's boulders, a field's geodes), never
         // its screen box's corners nor a margin round it: the veins and glow spread past it (remark, 0.9.174).
@@ -1007,7 +1006,7 @@ export class Input {
         if (inEllipse(x, y, r)) catches.push({ e, r, margin: 0, min: 0 });
         continue;
       }
-      const r = box ? this.rectOf(box) : { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
+      const r = (root && this.modelRect(root)) ?? { x0: feet.x, y0: feet.y, x1: feet.x, y1: feet.y };
       catches.push({ e, r, margin: PICK_MARGIN_PX, min: PICK_MIN_PX });
     }
     return godOrNearer(x, y, catches, god);
@@ -1032,9 +1031,11 @@ export class Input {
     return atLeast(ringRect(project, x, heightAt(this.map, x, z) + (soars(e) ? FLY_HEIGHT : 0), z, feet * ringRadius(e)), GOD_MIN_PX);
   }
 
-  /** The world box an entity's drawn model fills (rings, halos and other see-through parts left out), or null. */
-  private modelBox(root: Object3D): Box3 | null {
-    const box = new Box3();
+  /**
+   * The parts of an entity's drawn model (rings, halos and other see-through parts left out): each bone of a skinned
+   * mesh (`bone`, a shared vector), the world box of each other mesh (`solid`, a shared box).
+   */
+  private eachPart(root: Object3D, bone: (p: Vector3) => void, solid: (b: Box3) => void): void {
     const v = new Vector3();
     const walk = (o: Object3D): void => {
       if (!o.visible || o.userData.noPick) return;
@@ -1044,22 +1045,51 @@ export class Input {
         // A detached skeleton (the Dieux's godrig) has its bones out of the scene, in the mesh's own frame: brought
         // into the world by the mesh's matrix, or its box sat at the map's corner (QA 0.9.225, G1).
         const detached = skin.bindMode === 'detached';
-        for (const b of skin.skeleton.bones) box.expandByPoint(detached ? b.getWorldPosition(v).applyMatrix4(skin.matrixWorld) : b.getWorldPosition(v));
-        const pad = BONE_PAD * root.scale.x;
-        if (!box.isEmpty()) box.expandByVector(v.set(pad, pad, pad));
+        for (const b of skin.skeleton.bones) bone(detached ? b.getWorldPosition(v).applyMatrix4(skin.matrixWorld) : b.getWorldPosition(v));
       } else if ((o as Mesh).isMesh && ([] as { visible: boolean }[]).concat((o as Mesh).material).every((m) => m.visible)) {
         // A mesh whose material is hidden (a Z machine's hull box) is not drawn: it does not widen the catch.
         const g = (o as Mesh).geometry;
         if (!g.boundingBox) g.computeBoundingBox();
-        box.union(scratch.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
+        solid(scratch.copy(g.boundingBox!).applyMatrix4(o.matrixWorld));
       }
       for (const c of o.children) walk(c);
     };
     walk(root);
+  }
+
+  /** The world box an entity's drawn model fills, or null (see eachPart). */
+  private modelBox(root: Object3D): Box3 | null {
+    const box = new Box3();
+    const pad = BONE_PAD * root.scale.x;
+    this.eachPart(root, (p) => box.expandByPoint(p.addScalar(pad)).expandByPoint(p.addScalar(-2 * pad)), (b) => box.union(b));
     return box.isEmpty() ? null : box;
   }
 
-  /** The screen box a world box fills. */
+  /**
+   * The screen box a unit's drawn model fills, or null: its bones each where the screen shows them, BONE_PAD round them,
+   * not the screen box of their world box. A long body seen along the diagonal (the Sphinx, 2.4 tiles from nose to
+   * tail) had a world box far deeper than itself, whose far top corner stood some 0.7 tile over its head: it was
+   * caught by the empty air above it (the user, 06/12: « la zone de sélection du sphinx est trop haute… la zone clicable »).
+   */
+  private modelRect(root: Object3D): Catch['r'] | null {
+    const camera = this.hooks.camera();
+    const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const grow = (x0: number, y0: number, x1: number, y1: number) => ([r.x0, r.y0, r.x1, r.y1] = [Math.min(r.x0, x0), Math.min(r.y0, y0), Math.max(r.x1, x1), Math.max(r.y1, y1)]);
+    // Pixels a world unit spans across the view (the camera is orthographic: its projection's scale).
+    const pad = BONE_PAD * root.scale.x * camera.projectionMatrix.elements[5] * (window.innerHeight / 2);
+    this.eachPart(root, (p) => {
+      p.project(camera);
+      const sx = ((p.x + 1) / 2) * window.innerWidth;
+      const sy = ((1 - p.y) / 2) * window.innerHeight;
+      grow(sx - pad, sy - pad, sx + pad, sy + pad);
+    }, (b) => {
+      const s = this.rectOf(b);
+      grow(s.x0, s.y0, s.x1, s.y1);
+    });
+    return r.x0 > r.x1 ? null : r;
+  }
+
+  /** The screen box of a world box. */
   private rectOf(box: Box3): { x0: number; y0: number; x1: number; y1: number } {
     const v = new Vector3();
     const camera = this.hooks.camera();

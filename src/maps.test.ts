@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMap, rotateFootprint } from './map';
-import { CORNERS, MAPS, buildMap, hqSlot, turnsOf } from './maps';
+import { MAPS, buildMap, hqSlot, seatAt, turnsOf } from './maps';
 import { createMatch, expansions } from './sim/setup';
 import type { World } from './sim/world';
 
@@ -35,6 +35,15 @@ describe('map files', () => {
     expect([fingerprint(2, false), fingerprint(4, false), fingerprint(2, true)]).toEqual([2462163747, 3023734073, 2017821987]);
   });
 
+  it('Le Grand Sanctuaire (2 contre 2): its centre plateau is reached on foot by its four ramps, round the ruined shrine on its island', () => {
+    const w = createMatch(Array(4).fill('humains'), undefined, 'sanctuaire-grand');
+    const hq = [...w.entities.values()].find((e) => e.type === 'conseil')!;
+    const from = reach(w, hq.tx + 2, hq.ty + 5);
+    expect(w.map.level[66 * w.map.width + 72]).toBe(1);
+    expect(from[66 * w.map.width + 72]).toBe(1);
+    expect(from[72 * w.map.width + 72]).toBe(0);
+  });
+
   for (const def of Object.values(MAPS)) {
     for (const players of def.players) {
       describe(`${def.id}, ${players} players`, () => {
@@ -53,7 +62,7 @@ describe('map files', () => {
 
         it('has room for a headquarters on every free base spot', () => {
           for (const s of w.map.sites!) {
-            if (s.start && CORNERS.indexOf(s.turn) < players) continue;
+            if (s.start && seatAt(def, players, s.turn, s.k) >= 0) continue;
             expect(w.canPlace('conseil', s.hq[0], s.hq[1], 0), `site ${s.hq}`).toBe(true);
           }
         });
@@ -104,6 +113,30 @@ describe('map files', () => {
       });
     }
   }
+
+  it('seats six on a two-part map of three starts: even seats in one half, odd in the other, each facing its mirror', () => {
+    const def = MAPS['trois-contre-trois'];
+    const w = createMatch(Array(6).fill('humains'), [0, 1, 0, 1, 0, 1], def.id);
+    const hq = (p: number) => [...w.entities.values()].find((e) => e.owner === p && e.type === 'conseil')!;
+    const n = w.map.width;
+    for (let p = 0; p < 6; p++) {
+      expect(hq(p).ty < n / 2, `seat ${p}`).toBe(p % 2 === 0);
+      // Its mirror: the same start turned 180°.
+      const m = hq(p % 2 ? p - 1 : p + 1);
+      expect([hq(p).tx + m.tx + 4, hq(p).ty + m.ty + 4]).toEqual([n, n]);
+    }
+    expect(new Set([0, 1, 2, 3, 4, 5].map((p) => `${hq(p).tx},${hq(p).ty}`)).size).toBe(6);
+    // Each its own natural first, never an ally's (Fable 06/12: the middle seat went for its neighbour's).
+    expect(new Set([0, 1, 2, 3, 4, 5].map((p) => `${expansions(w, p)[0]}`)).size).toBe(6);
+    // Fewer players: still the natural first, never a free start across the half (Fable 06/12).
+    for (const n of [2, 4]) {
+      const few = createMatch(Array(n).fill('humains'), undefined, def.id);
+      for (let p = 0; p < n; p++) {
+        const [x, y] = expansions(few, p)[0];
+        expect(few.map.sites!.find((s) => s.hq[0] === x && s.hq[1] === y)!.start, `${n} players, seat ${p}`).toBe(false);
+      }
+    }
+  });
 
   it('Carrefour is also symmetric across its diagonal, so neighbouring corners fight on equal terms', () => {
     // Quarter turns alone give each base a clockwise exit and a different anticlockwise one: in a four-player
@@ -160,5 +193,5 @@ describe('the Volcan and Astéroïdes planets', () => {
         expect(createMatch(['humains', 'z'], undefined, def.id, biome).entities.size).toBeGreaterThan(0);
       }
     }
-  });
+    }, 120_000); // every map three times: 12 s alone, past 30 s in the full suite on a loaded machine
 });

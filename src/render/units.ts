@@ -1,33 +1,46 @@
 import { GaiaGrass } from './grass';
+import { clawArm, poseClaw, spinHorns } from './zfx';
+import { runeDialMaterial, runeReach } from './rune-ring';
+import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
+  MathUtils, PlaneGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, cultureOf, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
-import { grow, growEnd, growStep, grows } from './grow';
-import { type GameMap, heightAt } from '../map';
+import { isLite } from './textures';
+import { WARP_FORM_S, WARP_S, WARP_SPARK_S, warpEdge, warpGold } from './warpin';
+import { BLOOM_S, type Growing, grow, growEnd, growStep, grows } from './grow';
+import { swell, swellEnd, swellStep } from './swell';
+import { currentBiome } from '../terrain';
+import { type GameMap, heightAt, tileAt } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
-import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock } from './models';
-import { findRig, stepRig, type Rig } from './godrig';
+import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel } from './models';
+import { crumble, findRig, stepRig, type Rig } from './godrig';
+import { liftCape } from './cape';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
 import { boxInParent } from './pivots';
-import { setGlass } from './glass';
+import { setHolo } from './holo';
+import { Cocoon } from './cocoon';
+import { Uplink } from './uplink';
+import { ZShell } from './zshell';
+import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { lobLaunch, seeThrough } from './effects';
-import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setStone, dropCorpse } from './views';
+import { ARRIVAL, ARRIVING, CASTING, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, forgeFx, thrusterFx, wellFx, rallyFlag, animateRally } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
 // Kept for main.ts, which imports them from here.
 
@@ -102,6 +115,8 @@ export const haloBand = (r: number): [number, number] => [r + RING_LINE, r + TIC
 /** Sides of a ring round radius r: enough that a wide one stays round (48 on any unit, about 24 a tile beyond). */
 const ringSides = (r: number) => Math.max(48, Math.ceil(r * 24));
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
+/** A Dieux unit's light on the ground, its reach as a share of its selection ring's radius (it has no edge: it fades out). */
+const GLOW_R = 1.7;
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_DRAWN : 1);
 /** How long a selection's opening lasts (ms): its dial and halo fading out. */
 const OPEN_MS = 1200;
@@ -281,7 +296,11 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
 // Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
 // The planted Furieux's socle has a 1.42 radius (its model is scaled up past the Branche's): its ring round it, not under it, clear of it once lowered (RING_LIFT; the user, 04/12).
-const RING_RADIUS: Record<string, number> = { furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
+// The Minotaure's 1.5 × its radius (0.4) hugged its bulky body: as roomy round it as round the Immortel and the Titan,
+// in step with its drawn size (the user, 06/12).
+// The Drake's ring hugs its drawn wings, not its sim radius (the balancer 05/12: « zone de sélection trop grande »);
+// the Drake géant's in step with its drawn size (LOOK_SCALE).
+const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -359,7 +378,8 @@ function weaponModule(e: Entity, _world?: World): string {
 /** Buildings seated into the ground (how far they sink, in tiles, and their contact shadow's width, by default their
  * footprint): the Z headquarters looked set down on the sand, the slim Tourelle as if it hovered. */
 // Selection rings held lower than the 0.3 of buildings: the planted Furieux's flat socle, its ring round it near the ground (the user, 04/12).
-const RING_LIFT: Record<string, number> = { furieux: 0.05 };
+// The Branche d'Yggdrasill's a touch lower than a building's 0.3 (the user, 06/12: « baisser un chouilla vers le bas »).
+const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18 };
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
@@ -376,7 +396,7 @@ const RING_CLIFF = 0.6;
 /** A Caserne volante's take-off in the render (s): its rotors spool up on the spot, then it climbs. */
 export const SPOOL_S = 1;
 const CLIMB_S = 2;
-/** Its descent to the ground when it lands (s); it then settles a moment. Its paving spreads after it (paving.ts). */
+/** Its descent to the ground when it lands (s); it then settles a moment. It lays no paving there (paving.ts). */
 export const LAND_S = 1.8;
 /** How far the Ankylosaure turns from its foe to swing its tail club onto it (radians). */
 const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, crosses the foe
@@ -385,7 +405,12 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
  * covers 0.9 (tools/meshy/lion.py STRIDE): at its 3.4 tiles/s that is near four strides a second, a scurry, so it is
  * played as if it covered 1.25, slower and more like a stalk, its paws slipping a little.
  */
-const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25 };
+const FEAST_Q = new Quaternion();
+const FEAST_E = new Euler();
+const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.1 };
+/** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
+ * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -419,21 +444,26 @@ function toMist(root: Object3D): Material[] {
   return out;
 }
 
+/** A Dieux unit coming in (EntityRenderer.warpIn). */
+type Warp = { age: number; reach: number; at: Vector3; off: Vector3; ao: [Mesh, unknown][]; worn: Object3D[]; light?: GodLight };
 /** A god's death (the user, 04/12: a light exploding inwards, ~1.5 s): it freezes and whitens to gold over GOD_GOLD_S,
  * then its body dissolves from its edges in to its chest by GOD_GONE_S; render/effects.ts godFall draws the light that
  * gathers there, and the spark. */
 const GOD_GOLD_S = 0.22;
 const GOD_GONE_S = 1.0;
-type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; floor: { value: number }; reach: number };
+type GodLight = { mats: Material[]; gold: { value: number }; edge: { value: number }; centre: { value: Vector3 }; floor: { value: number }; reach: number; back: [Mesh, Material | Material[], boolean][]; whole: Mesh[] };
 /** Its own materials (the living ones are shared by every unit of a team), turning white-gold by `gold` and cut away
  * beyond `edge` (world units) of `centre`, the cut ragged and glowing. What lies on the ground at `floor`, flat or away
  * from its feet, goes at once: nothing of a god's death on
  * the ground (the user, 04/12). A material whose shader has no skinning chunk (a hand-made one) only turns to gold, and goes with the
  * rest at the end. */
 export function toLight(root: Object3D, centre: Vector3, reach: number, floor = -1e9): GodLight {
-  const light: GodLight = { mats: [], gold: { value: 0 }, edge: { value: reach }, centre: { value: centre }, floor: { value: floor }, reach };
+  const light: GodLight = { mats: [], gold: { value: 0 }, edge: { value: reach }, centre: { value: centre }, floor: { value: floor }, reach, back: [], whole: [] };
   root.traverse((o) => {
     if (!(o instanceof Mesh)) return;
+    // What it wore, to be put back once it has come in (warpIn).
+    light.back.push([o, o.material, o.castShadow]);
+    if ((Array.isArray(o.material) ? o.material : [o.material]).some((m) => (m as ShaderMaterial).isShaderMaterial)) light.whole.push(o);
     o.castShadow = false; // a shadow would stay whole as the body goes
     const lit = (m: Material): Material => {
       const c = m.clone();
@@ -527,6 +557,9 @@ function turnBone(bone: Object3D, from: Vector3, to: Vector3): void {
 
 /** Scratch vectors for a drilling Serf's hands and tool (holdBit). */
 const [HAND_R, HAND_L, HAND_S, HAND_P] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+/** How much of its attack clip's nod the Sphinx keeps as it spits (the user 07/12: « atténuer le hochement »). */
+const SPIT_NOD = 0.35;
+const [HAND_Q, SPIT_Q, SPIT_R] = [new Vector3(), new Quaternion(), new Quaternion()];
 
 /** A building model's size as drawn (its template, at its look scale), cached: a morph's scaffolding fits the larger. */
 const SITE_SIZES = new Map<string, Vector3>();
@@ -544,6 +577,10 @@ function siteSize(type: string): Vector3 {
 /** Z buildings whose texture is their painted picture, cast onto the model from the game's camera: it reads true from
  * that one side, so they are not turned to the map's centre. */
 const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
+
+/** Isis's Résurrection: how far from her a new unit counts as raised (tiles, past her largest radius), how long it takes to stand. */
+const RAISE_REACH = 14;
+const RISE_S = 1.2;
 
 /** How far a drifting body may trail its place (tiles); past DRIFT_SNAP (a recall, a teleport) it is there at once. */
 const DRIFT_MAX = 0.6;
@@ -644,12 +681,27 @@ export class EntityRenderer {
   onHammer?: (at: Vector3) => void;
   /** A god dying (render/effects.ts godFall): where its chest is, and how tall it stands. */
   onGodFall?: (chest: Vector3, height: number) => void;
-  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight }[] = [];
+  /** A Drake géant out of its cocoon: the egg's middle and size. */
+  onHatch?: (at: Vector3, size: number) => void;
+  /** A soldier raised by Isis (Résurrection): where it gets up. */
+  onRaise?: (at: Vector3) => void;
+  /** A god back by its Porte d'Asgaard (Retour à Asgaard): where it stands. */
+  onHome?: (at: Vector3) => void;
+  /** Gods on their Retour à Asgaard: how long they have been a hologram, waiting or just arrived. */
+  private readonly holos = new Map<number, { t: number; arrive: boolean }>();
+  /** Dieux units coming in from another world (warpIn): since when, their body's light, where their chest is (world, and
+   * off their model), what of them the ambient occlusion skipped before. */
+  private readonly warps = new Map<View, Warp>();
+  /** Past the first frame: what is there then was there from the start, and does not come in. */
+  private live = false;
+  private dying: { v: View; age: number; side: number; mist?: Material[]; light?: GodLight; crumble?: Parameters<typeof crumble>[2] }[] = [];
   /** Death bursts: a few dark drops for the living, sparks for machines. */
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
   private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
   private last = performance.now();
+  /** The player plays Dieux: selection rings drawn as circles of runes (rune-ring.ts). */
+  private runes = false;
 
   /** Called when a building first appears (to clear scenery under it). */
   onBuilding: (e: Entity) => void = () => {};
@@ -661,10 +713,13 @@ export class EntityRenderer {
   private readonly contacts: ContactShadows;
   /** The ivy Gaïa leaves on the ground as she walks, one pool for all. */
   private readonly grass: GaiaGrass;
+  /** The light each Dieux unit casts on the ground, in its player's colour. */
+  private readonly glow: GroundGlow;
 
   constructor(private readonly scene: Scene, private readonly map: GameMap) {
     this.contacts = new ContactShadows(scene);
     this.grass = new GaiaGrass(scene, (x, z) => heightAt(map, x, z));
+    this.glow = new GroundGlow(scene, (x, z) => heightAt(map, x, z));
   }
 
   /** A view gone for good: what it allocated for itself (not what it shares with the models) is freed. */
@@ -679,6 +734,12 @@ export class EntityRenderer {
   /** Height of the top of a view's model in the world (its full height, measured once, above where it stands);
    * undefined while it has no view yet. The overlay hangs a building's health bar just above it. */
   /** Where a Z Plate-forme's welding torch ends (world), for its sparks; none if its model has no cut-out arm. */
+  /** Where a unit's foe in reach stands as drawn now (world, half a tile up), none with no foe in reach: the Sphinx's breath follows it. */
+  foeAt(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    return v?.aimAt !== undefined ? v.aimTo?.clone() : undefined;
+  }
+
   /** Which way a unit's mouth faces (world, unit length), along its head: the Sphinx's. None without a mouth bone. */
   mouthDir(id: number): Vector3 | undefined {
     const v = this.views.get(id);
@@ -707,6 +768,33 @@ export class EntityRenderer {
     return v.root.position.clone().add(new Vector3(Math.sin(a) * fwd * radius + Math.cos(a) * side * radius, low + h * height, Math.cos(a) * fwd * radius - Math.sin(a) * side * radius));
   }
 
+  /** Where a bone of a unit's model is as posed now (world), by its name; none if not drawn or no such bone. */
+  boneAt(id: number, name: string): Vector3 | undefined {
+    const v = this.views.get(id);
+    const b = v?.root.visible ? v.model.getObjectByName(name) : undefined;
+    if (!b) return undefined;
+    v!.root.updateWorldMatrix(true, true);
+    return b.getWorldPosition(new Vector3());
+  }
+
+  /**
+   * The highest point of a unit's own body as it is posed (world): the point of Odin's lance, held upright (its bolt
+   * to the sky, render/effects.ts). Its halo, circle and other effects are not its body. None if not drawn.
+   */
+  tipAt(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v || !v.root.visible) return undefined;
+    v.root.updateWorldMatrix(true, true);
+    const best = new Vector3(0, -Infinity, 0), p = new Vector3();
+    v.model.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh || !m.visible || m.name.startsWith('fx_') || m.userData.noPick || m.userData.noShadow) return;
+      const pos = m.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i += 2) if (m.localToWorld(m.getVertexPosition(i, p)).y > best.y) best.copy(p);
+    });
+    return best.y > -Infinity ? best : undefined;
+  }
+
   /** The middle of Thor's hammer head (world), as posed: the sparks crackling round it (render/effects.ts). None if not drawn. */
   hammerAt(id: number): Vector3 | undefined {
     const v = this.views.get(id);
@@ -733,6 +821,83 @@ export class EntityRenderer {
     if (sit.time >= sit.getClip().duration - 0.02) play(v, CLIP.rest, 1);
   }
 
+  /**
+   * The Sphinx spitting (the user 07/12: « la gueule bien droite dans l'axe de son corps », « atténuer le hochement »):
+   * its spine, neck and head keep only SPIT_NOD of the attack clip's nod, and its head, modelled turned a little aside
+   * (tools/meshy/lion.py), is turned about the up axis until its mouth lies straight ahead of its neck along its heading.
+   */
+  private spitStraight(v: View): void {
+    const clip = v.clips!.get(CLIP.attack)!.getClip();
+    // The clip's first frame is its rest (lion.py attack: nothing turned at 0): each bone eased back toward it.
+    const rest = (clip.userData.rest ??= Object.fromEntries(clip.tracks.filter((k) => /^(spine|neck|head)\.quaternion$/.test(k.name)).map((k) => [k.name.split('.')[0], new Quaternion().fromArray(k.values, 0)]))) as Record<string, Quaternion>;
+    for (const [name, q] of Object.entries(rest)) v.model.getObjectByName(name)?.quaternion.slerp(q, 1 - SPIT_NOD);
+    const mouth = v.model.getObjectByName('mouth');
+    const head = mouth?.parent;
+    if (!mouth || !head?.parent) return;
+    v.root.updateWorldMatrix(true, true);
+    const at = head.getWorldPosition(HAND_P);
+    const to = mouth.getWorldPosition(HAND_Q).sub(at);
+    const turn = Math.atan2(Math.sin(v.model.rotation.y - Math.atan2(to.x, to.z)), Math.cos(v.model.rotation.y - Math.atan2(to.x, to.z)));
+    // A turn about the world's up, at the head's own pivot, said in its parent's frame.
+    const up = head.parent.getWorldQuaternion(SPIT_Q).invert();
+    head.quaternion.premultiply(SPIT_R.setFromAxisAngle(HAND_Q.set(0, 1, 0).applyQuaternion(up), turn));
+  }
+
+  /**
+   * The Festin (the user 07/12: « B, vraie mâchoire »): the Allosaure draws its head back, its jaws wide, lunges and
+   * snaps them shut on its prey, then shakes it, chewing, and comes back up (the blood: Effects, 'festin'). Laid over
+   * its clip's pose, about its bones' own axes as saurian.py turns them: x raises the neck (-) and opens the jaw (+).
+   */
+  private feast(v: View, e: Entity, world: World, dt: number): void {
+    // (the user 07/12: « sa mâchoire inférieure pend toujours après le festin »: the mixer writes a bone again only when
+    // its track's value changes, and the idle clip holds the jaw still, so the last turn laid over it stayed. Each bone
+    // turned is put back as the clip left it, unless the mixer has written it since.)
+    for (const name of ['neck', 'head', 'jaw']) {
+      const b = v.model.getObjectByName(name);
+      const was = b?.userData.feast as { base: Quaternion; left: Quaternion } | undefined;
+      if (!b || !was) continue;
+      if (b.quaternion.equals(was.left)) b.quaternion.copy(was.base);
+      delete b.userData.feast;
+    }
+    if ((v.feast ?? 9) > 0.3 && world.casts.some((c) => c.kind === 'festin' && Math.hypot(c.x - e.x, c.y - e.y) <= e.radius + 2.5 * FP)) v.feast = 0;
+    if (v.feast === undefined) return;
+    const a = (v.feast += dt);
+    if (a > 1.6) return void (v.feast = undefined);
+    const ss = MathUtils.smoothstep;
+    const back = ss(a, 0, 0.35) * (1 - ss(a, 0.42, 0.52)); // head drawn back
+    const lunge = ss(a, 0.42, 0.52) * (1 - ss(a, 1.25, 1.6)); // down onto the prey, held there
+    const shake = ss(a, 0.55, 0.65) * (1 - ss(a, 1.05, 1.25));
+    const open = ss(a, 0, 0.3) * (1 - ss(a, 0.5, 0.55)) + shake * 0.5 * Math.max(0, Math.sin(a * 12)); // wide, snapped shut, chewing
+    const turn = (name: string, x: number, z = 0) => {
+      const b = v.model.getObjectByName(name);
+      if (!b) return;
+      const base = b.quaternion.clone();
+      b.quaternion.multiply(FEAST_Q.setFromEuler(FEAST_E.set(x, 0, z)));
+      b.userData.feast = { base, left: b.quaternion.clone() };
+    };
+    turn('neck', -0.4 * back + 0.45 * lunge, 0.3 * shake * Math.sin(a * 26));
+    turn('head', -0.3 * back + 0.25 * lunge, 0.15 * shake * Math.sin(a * 26 + 0.8));
+    turn('jaw', 0.65 * open); // (from above, wider swings the jaw under the head, out of sight)
+  }
+
+  /** The Alchimiste (or the Soigneur, his pouch) nearest a vial spell cast this tick throws it (Effects' vial leaves its hand VIAL_THROW.release s in). */
+  private throwVial(v: View, e: Entity, world: World): void {
+    const t = performance.now() / 1000;
+    if (t - (v.throwAt ?? -9) < 0.5) return;
+    for (const c of world.casts) {
+      if (!VIAL_THROW.spells.includes(c.kind)) continue;
+      let best: Entity | undefined;
+      let bd = 14 * FP;
+      for (const a of world.entities.values()) {
+        const d = a.type === VIAL_THROW.by[c.kind] && a.hp > 0 ? Math.hypot(a.x - c.x, a.y - c.y) : Infinity;
+        if (d < bd) (bd = d), (best = a);
+      }
+      if (best !== e) continue;
+      v.throwAt = t;
+      v.throwTo = [c.x, c.y];
+    }
+  }
+
   private keepHeadOut(v: View): void {
     v.model.position.x = 0;
     v.model.position.z = 0;
@@ -743,7 +908,20 @@ export class EntityRenderer {
     const tip = head.getWorldPosition(HAND_P);
     const dx = tip.x - v.aimTo.x;
     const dz = tip.z - v.aimTo.z;
-    const into = (v.foeRadius ?? 0.4) + 0.15 - Math.hypot(dx, dz);
+    // (the Allosaure's well clear, the user 07/12: « il ne faut pas que la tête de l'allosaure rentre dans sa cible »)
+    const into = (v.foeRadius ?? 0.4) + (v.model.getObjectByName('jaw') ? 0.6 : 0.15) - Math.hypot(dx, dz);
+    if (v.type === 'belluaire') {
+      // Its raptor's head is a long way ahead of it, and a foe may be beside it (the user 07/12: its head went into
+      // its foe): drawn back along its facing just as far as takes the head out of a ring round the foe, its own
+      // radius and 0.3, whatever side the foe is on. Every frame, as the head moves, so it never jumps.
+      const r = (v.foeRadius ?? 0.4) + 0.3;
+      const along = dx * Math.sin(v.heading) + dz * Math.cos(v.heading);
+      const s = along + Math.sqrt(Math.max(0, along * along - dx * dx - dz * dz + r * r));
+      if (dx * dx + dz * dz >= r * r || s <= 0) return;
+      v.model.position.x = -Math.sin(v.heading) * s;
+      v.model.position.z = -Math.cos(v.heading) * s;
+      return;
+    }
     if (into <= 0) return;
     v.model.position.x = -Math.sin(v.heading) * into;
     v.model.position.z = -Math.cos(v.heading) * into;
@@ -796,6 +974,9 @@ export class EntityRenderer {
     // A static model holding a staff (no rig, no weapon of its own): the staff's head, found in its mesh by eye.
     const tip = v && STAFF_TIPS[v.type];
     if (tip) return v.model.localToWorld(new Vector3(...tip));
+    // The Ankylosaure's catapult: its cup (tools/meshy/ankylocatapulte.py).
+    const cup = v?.model.getObjectByName('catapulte_cuiller');
+    if (cup) return cup.getWorldPosition(new Vector3());
     const held = v?.model.getObjectByName('held');
     if (held && typeof held.userData.tip === 'number') return held.localToWorld(new Vector3(0, 0, held.userData.tip));
     return v?.mixer ? v.model.getObjectByName('RightHand')?.getWorldPosition(new Vector3()) : undefined;
@@ -835,6 +1016,20 @@ export class EntityRenderer {
     skin.updateWorldMatrix(true, false);
     const p = new Vector3().setFromMatrixPosition(r.hips.matrixWorld).add(new Vector3().setFromMatrixPosition(r.torso.matrixWorld)).multiplyScalar(0.5);
     return skin.localToWorld(p);
+  }
+
+  /** The middle of a model as drawn this frame (world), its bob and hover included; none out of view. */
+  centre(id: number): Vector3 | undefined {
+    const v = this.views.get(id);
+    if (!v || !v.root.visible) return undefined;
+    // its drawn parts only, not a hidden hit box
+    const box = new Box3();
+    v.model.updateMatrixWorld(true);
+    v.model.traverse((o) => {
+      const m = o as Mesh;
+      if (m.isMesh && m.visible && !o.userData.noPick) box.union(new Box3().setFromBufferAttribute(m.geometry.attributes.position as BufferAttribute).applyMatrix4(m.matrixWorld));
+    });
+    return box.isEmpty() ? undefined : box.getCenter(new Vector3());
   }
 
   top(id: number, built = true): number | undefined {
@@ -879,6 +1074,7 @@ export class EntityRenderer {
     this.views.clear();
     this.contacts.dispose();
     this.grass.dispose();
+    this.glow.dispose();
   }
 
   /**
@@ -1116,6 +1312,91 @@ export class EntityRenderer {
     m.storeys.forEach((s, i) => (s.visible = m.down ? m.t < (n - i) * STOREY_S : m.t >= i * STOREY_S));
   }
 
+  /**
+   * The Branche d'Yggdrasill becoming the Yggdrasill protecteur (the user 05/12, softened the same day: "plus douce,
+   * sans accoups"), over the sim's morph: it swells a little and sways slowly, more as the end nears (effects.ts
+   * treeMotes adds its motes). Its progress is eased in, not taken raw, so a morph started or cancelled never jumps.
+   */
+  private swell(v: View, e: Entity, t: number, dt: number): void {
+    const to = e.queue[0];
+    const raw = to === 'protecteur' ? Math.min(1, Math.max(0, 1 - e.trainLeft / ticks((DEFS.protecteur as BuildingDef).buildTime))) : 0;
+    const body = v.model.children[0];
+    const was = (body.userData.swell as number | undefined) ?? 0;
+    if (raw === 0 && was < 1e-3) {
+      if (body.userData.swellYaw !== undefined) body.rotation.y = body.userData.swellYaw as number;
+      body.userData.swell = body.userData.swellYaw = undefined;
+      return;
+    }
+    const p = (body.userData.swell = was + (raw - was) * (1 - Math.exp(-dt * 1.5)));
+    body.userData.swellYaw ??= body.rotation.y;
+    const s = 1 + 0.06 * MathUtils.smoothstep(p, 0, 1);
+    v.model.scale.set(s, s * (1 + 0.03 * p), s);
+    body.rotation.y = (body.userData.swellYaw as number) + 0.04 * p * Math.sin(t * 1.1);
+  }
+
+  /**
+   * Morph done: the Protecteur opens out of the Branche (bloom). The old tree is kept and grows back the way it came,
+   * its leaves closing then its wood sinking, while the new one rises from the ground through it, unwinding a twist
+   * and thickening, its leaves opening gold and cooling to their silver (grow.ts). Every curve starts and ends at rest.
+   */
+  private bloomStart(v: View, from: Object3D | undefined): NonNullable<View['bloom']> {
+    const body = v.model.children[0];
+    const g = grow(body, v.root);
+    let old: { pivot: Object3D; g: Growing } | undefined;
+    if (from) {
+      v.root.add(from);
+      old = { pivot: from, g: grow(from.children[0], v.root) };
+      old.g.sap.value = 0;
+      growStep(old.g, 1, v.root);
+      for (const [mesh, , shadow] of old.g.originals) mesh.castShadow = shadow; // its shadow until the two trees swap
+    }
+    // The new tree's own lights (its rune ring's glow…) fade in instead of appearing at the end.
+    const fades: [Object3D, Material, number][] = [];
+    for (const o of g.hidden) {
+      const m = (o as Mesh).material as Material | undefined;
+      if (!m || Array.isArray(m) || (m as { isShaderMaterial?: boolean }).isShaderMaterial) continue;
+      const c = owned(m.clone());
+      c.transparent = true;
+      c.opacity = 0;
+      (o as Mesh).material = c;
+      o.visible = true;
+      fades.push([o, m, m.opacity]);
+    }
+    return { g, t: 0, yaw: body.rotation.y, old, fades };
+  }
+
+  private bloom(v: View, dt: number): void {
+    const b = v.bloom!;
+    const k = Math.min(1, (b.t += dt) / BLOOM_S);
+    const S = MathUtils.smootherstep;
+    growStep(b.g, S(k, 0, 0.92), v.root);
+    b.g.gild.value = 1 - S(k, 0.5, 1);
+    if (b.old) growStep(b.old.g, 1 - S(k, 0.04, 0.85), v.root);
+    const swap = k >= 0.45; // the shadows pass from the old tree to the new one when both are about half there
+    for (const [mesh, , shadow] of b.g.originals) mesh.castShadow = swap && shadow;
+    if (b.old) for (const [mesh, , shadow] of b.old.g.originals) mesh.castShadow = !swap && shadow;
+    const body = v.model.children[0];
+    const turn = S(k, 0, 1);
+    body.rotation.y = b.yaw - 0.5 * (1 - turn);
+    const w = 0.82 + 0.18 * turn;
+    v.model.scale.set(w, 0.92 + 0.08 * turn, w);
+    for (const [o, , opacity] of b.fades) ((o as Mesh).material as Material).opacity = opacity * S(k, 0.55, 1);
+    if (k < 1) return;
+    growEnd(b.g);
+    for (const [o, m] of b.fades) {
+      ((o as Mesh).material as Material).dispose();
+      (o as Mesh).material = m;
+    }
+    if (b.old) {
+      growEnd(b.old.g);
+      b.old.pivot.removeFromParent();
+      free(b.old.pivot);
+    }
+    body.rotation.y = b.yaw;
+    v.model.scale.setScalar(1);
+    v.bloom = undefined;
+  }
+
   /** What Jörmungand's serpent (render/serpent.ts) needs of its unit this frame. */
   private serpentState(v: View, e: Entity, heading: number, world?: World): SerpentState {
     const x = v.root.position.x || e.x / FP;
@@ -1136,6 +1417,8 @@ export class EntityRenderer {
   }
 
   private release(v: View): void {
+    this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
+    this.warps.delete(v);
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
   }
 
@@ -1148,25 +1431,137 @@ export class EntityRenderer {
   rootsOf(faction: string): Object3D[] {
     return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === faction).map((v) => v.root);
   }
-  /** The warm-up's (render/prewarm.ts): the gods' roots, to compile their death's light (toLight) before the match. */
+  /** The warm-up's (render/prewarm.ts): the Dieux units' roots, to compile the light of a god's death and of their
+   * coming in (toLight) before the match. */
   godRoots(): Object3D[] {
-    return [...this.views.values()].filter((v) => v.unit && isGod(DEFS[v.type])).map((v) => v.root);
+    return [...this.views.values()].filter((v) => v.unit && (DEFS[v.type] as { faction?: string }).faction === 'dieux').map((v) => v.root);
   }
   ghostAll(): void {
     for (const v of this.views.values()) if (!v.unit && !v.ghost) toGhost(v);
+  }
+  /** The warm-up's (render/prewarm.ts): every Béhémoth as the two holograms of its Déphasage (views.ts setPhaseHolo),
+   * which the first Déphasage compiled in play; how many. */
+  phaseAll(): number {
+    let n = 0;
+    for (const v of this.views.values()) if (v.type === 'behemoth') setPhaseHolo(v, true, 0), n++;
+    return n;
+  }
+  /** Back from phaseAll; the holograms' materials handed out to be kept, not freed (freeing them frees their programs). */
+  unphaseAll(): Material[] {
+    const kept: Material[] = [];
+    for (const v of this.views.values()) {
+      if (!v.holo) continue;
+      kept.push(...v.holo.mats);
+      v.holo.mats = [];
+      setPhaseHolo(v, false, 0);
+    }
+    return kept;
   }
 
   get roots(): Object3D[] {
     return [...this.views.values()].map((v) => v.root);
   }
 
+  /** Mutation (the user, 06/12): the Jeune Drake curled up in a translucent egg on the ground, swelling and beating. */
+  private cocoonStep(v: View, e: Entity, dt: number): void {
+    if (e.evolving <= 0) {
+      v.cocoon!.egg.dispose();
+      v.model.scale.setScalar(v.cocoon!.scale);
+      v.cocoon = undefined;
+      return;
+    }
+    if (!v.cocoon) {
+      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model), scale: v.model.scale.x };
+      v.root.add(v.cocoon.egg.mesh);
+    }
+    const egg = v.cocoon.egg;
+    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), dt);
+    // Down from the air and curled up inside, sized with the shell (small while it closes, growing as it swells) so no
+    // wing pokes out, even in a flap.
+    v.model.scale.setScalar(v.cocoon.scale * 0.34 * (egg.size / ((e.radius / FP) * 0.95 * 0.78)));
+    v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
+  }
+
+  /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
+  private zShellStep(v: View, e: Entity, dt: number): void {
+    if (!v.zshell) {
+      v.zshell = { shell: new ZShell(v.model, (e.radius / FP) * 1.1, v.root), total: e.evolving };
+      v.root.add(v.zshell.shell.mesh);
+    }
+    const z = v.zshell;
+    if (!z.shell.step(1 - e.evolving / z.total, e.evolving <= 0, dt)) {
+      z.shell.dispose();
+      v.zshell = undefined;
+    }
+  }
+
+  /** Portails bound to another, by id, as of tick `linkedAt` (either end of a link). */
+  private linked = new Set<number>();
+  private linkedAt = -1;
+
+  /** A Portail linked: its glass rippling, its tube of energy up to a relay satellite (render/uplink.ts). */
+  private uplinkStep(v: View, e: Entity, world: World, dt: number): void {
+    if (this.linkedAt !== world.tick) {
+      this.linkedAt = world.tick;
+      this.linked.clear();
+      for (const o of world.entities.values()) if (o.type === 'portail' && o.portalLink && world.entities.has(o.portalLink)) this.linked.add(o.id).add(o.portalLink);
+    }
+    const on = this.linked.has(e.id) && e.hp > 0;
+    if (!on && !v.uplink) return;
+    if (!v.uplink) {
+      v.uplink = new Uplink(v.model, v.root);
+      v.root.add(v.uplink.group);
+    }
+    const dir = UPLINK_PULSE.get(e.id);
+    if (dir) {
+      UPLINK_PULSE.delete(e.id);
+      v.uplink.pulse(dir);
+    }
+    if (!v.uplink.step(on, dt)) {
+      v.uplink.dispose();
+      v.uplink = undefined;
+    }
+  }
+
+  /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
+   * again a moment by the Porte before it is itself. */
+  private homeHolo(v: View, e: Entity, world: World, dt: number, time: number): void {
+    const h = world.homings.find((o) => o.id === e.id && o.at > world.tick);
+    let s = this.holos.get(e.id);
+    if (h && e.hp > 0) {
+      if (!s || s.arrive) this.holos.set(e.id, (s = { t: 0, arrive: false }));
+      s.t += dt;
+      const left = (h.at - world.tick) / TICK_RATE;
+      unflash(v);
+      setHolo(v.model, Math.min(1, s.t / 0.2) * (left < 0.35 ? 0.55 + 0.45 * Math.sin(time * 70) : 1), time);
+      return;
+    }
+    if (!s) return;
+    if (!s.arrive && e.hp > 0) {
+      s.arrive = true;
+      s.t = 0;
+      const x = e.x / FP, z = e.y / FP;
+      this.onHome?.(new Vector3(x, heightAt(this.map, x, z), z));
+    }
+    s.t += dt;
+    if (s.t >= 0.7 || e.hp <= 0) {
+      setHolo(v.model, 0, time);
+      this.holos.delete(e.id);
+      return;
+    }
+    setHolo(v.model, Math.min(1, s.t / 0.15) * (0.75 + 0.25 * Math.sin(time * 40)), time);
+  }
+
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
+    tickAlpha = alpha;
     skinClock.frame++;
     const now = performance.now();
     veinTime.value = now / 1000;
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.grass.update(now / 1000);
+    this.glow.begin();
+    this.runes = world.players[player]?.faction === 'dieux';
     this.syncRallyFlags(world, selected, player, now);
     this.ghosts = this.ghosts.filter((v) => {
       if (!seenAt(v.root.position.x * FP, v.root.position.z * FP)) return true;
@@ -1177,6 +1572,9 @@ export class EntityRenderer {
     for (const [id, v] of this.views) {
       if (!world.entities.has(id)) {
         this.views.delete(id);
+        ANKY_COLD.delete(id);
+        // Gone mid Retour à Asgaard: its own materials back first, or it would die (and turn to light) a hologram.
+        if (this.holos.delete(id)) setHolo(v.model, 0, 0);
         if (v.ghost) {
           this.ghosts.push(v);
           continue;
@@ -1190,6 +1588,7 @@ export class EntityRenderer {
         } else if (v.unit && v.root.visible) {
           // Out of the fight at once: no ring, a quick fall (a quarter of a second), a dark corpse and a burst.
           v.ring.visible = false;
+          this.unwarp(v); // killed as it came in: whole again, to die as any other
           if (isGod(DEFS[v.type])) {
             // A god does not fall: it stands frozen in its last pose (its clip and rig no longer stepped) and turns to light.
             // What it wears beside the model goes at once: its blade's trail, its charging orb (not left frozen in the air).
@@ -1230,7 +1629,8 @@ export class EntityRenderer {
             this.dying.push({ v, age: 0, side: 0, mist });
             continue;
           }
-          toCorpse(v.model);
+          // The Golem's stones keep their own colour as they fall, not the corpse's (render/godrig.ts crumble).
+          if (!v.rig?.stones?.length) toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
           this.dying.push({ v, age: 0, side: id % 2 ? 1 : -1 });
@@ -1321,6 +1721,10 @@ export class EntityRenderer {
         const e = Math.min(1, d.age / DIE_S);
         d.v.model.scale.y = (d.v.model.userData.sy ??= d.v.model.scale.y) * (1 - 0.3 * e);
         d.v.model.position.y = -sink;
+      } else if (d.v.rig?.stones?.length) {
+        // The Golem's stones tumble down into a heap (render/godrig.ts crumble).
+        crumble(d.v.rig, dt, (d.crumble ??= {}));
+        d.v.model.position.y = -sink;
       } else {
         // The others give way: they slump, flatten and tilt in a fifth of a second.
         const f = Math.min(1, d.age / 0.2);
@@ -1359,14 +1763,28 @@ export class EntityRenderer {
     this.hostile = (a, b) => world.hostile(a, b);
     const hosted = new Map<number, Entity[]>(); // Z Pod id -> its add-ons
     for (const e of world.entities.values()) if (e.host) hosted.set(e.host, [...(hosted.get(e.host) ?? []), e]);
+    // Voyageurs under their Manteau: the allied units within its reach are drawn see-through (the user 07/12).
+    const cloaks: Entity[] = [];
+    for (const d of world.entities.values()) if (d.veil > 0 && d.hp > 0) cloaks.push(d);
+    const cloakR = BALANCE.abilities.manteau.radius * FP;
     for (const e of world.entities.values()) {
       const old = this.views.get(e.id);
       let carried: View['morph'];
-      if (old && (old.type !== e.type || old.owner !== e.owner)) {
+      const blooming = !!old && !old.ghost && old.type === 'branche' && e.type === 'protecteur' && old.owner === e.owner;
+      let bloomFrom: Object3D | undefined;
+      if (old && (old.type !== e.type || old.owner !== e.owner || !!old.roi !== roiLook(e))) {
+        // A Drake out of its cocoon: the shell bursts.
+        if (old.cocoon && e.type === 'drakegeant') this.onHatch?.(old.root.position.clone().setY(old.root.position.y + old.cocoon.egg.centre), old.cocoon.egg.size);
+        old.cocoon?.egg.dispose();
         // A Human morph done: its scaffolding passes to the new model, to come down from the top.
         if (old.morph && !old.ghost && old.owner === e.owner) {
           carried = old.morph;
           for (const s of carried.storeys) s.removeFromParent();
+        }
+        // The Branche turned Protecteur: its tree stays a moment, to fade out of the new one (bloom).
+        if (blooming) {
+          bloomFrom = old.model;
+          old.model.removeFromParent();
         }
         if (old.ghost) this.ghosts.push(old);
         else {
@@ -1375,11 +1793,26 @@ export class EntityRenderer {
         }
         this.views.delete(e.id);
       }
+      const fresh = !this.views.has(e.id);
       const v = this.views.get(e.id) ?? this.create(e, player);
+      // Raised by Isis this tick (a Résurrection cast near where it stands): it gets up off the ground.
+      if (fresh && e.def.kind === 'unit' && world.casts.some((c) => c.kind === 'resurrection' && Math.hypot(c.x - e.x, c.y - e.y) <= RAISE_REACH * FP)) {
+        const x = e.x / FP, z = e.y / FP;
+        // It is the body that lay there: that body goes, this one gets up from its side.
+        const body = this.dying.find((d) => d.v.type === e.type && d.v.root.position.distanceToSquared(new Vector3(x, d.v.root.position.y, z)) < 0.36);
+        v.rise = { t: 0, side: body?.side || (e.id % 2 ? 1 : -1) };
+        if (body) body.age = 99;
+        this.onRaise?.(new Vector3(x, heightAt(this.map, x, z), z));
+      }
+      // A Dieux unit new in the match (not one there from the start, nor one changing its form): it comes in from
+      // another world (warpIn). Jörmungand rises from the ground its own way.
+      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
         v.morph = { storeys: carried.storeys, t: 0, down: true };
       }
+      if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
+      else if (bloomFrom) free(bloomFrom);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
       if (old && old !== v && old.rotors && v.rotors) v.rotors.spin = old.rotors.spin;
       // It keeps the way it faced: taking off, as the building stood; setting down, as it flew, turned back as it sinks.
@@ -1443,18 +1876,33 @@ export class EntityRenderer {
       // shoot; otherwise face the way it moves. Render only: the simulation keeps no facing.
       const o = e.order;
       const foe = o && (o.kind === 'attack' || o.kind === 'attackMove' || o.kind === 'heal') && o.target ? world.entities.get(o.target) : undefined;
-      const reach = foe && ((world.weapon(e)?.range ?? 2) + 1.5) * FP + foe.radius + e.radius;
+      const reach = foe && ((world.weapon(e)?.range ?? 2) + world.rangeBonus(e, foe) + 1.5) * FP + foe.radius + e.radius;
       // A gunner's barrel points at its foe outright, even while its body is still turning to it (render/units.ts holdAim).
       v.aimAt = foe && reach && Math.hypot(foe.x - e.x, foe.y - e.y) <= reach ? Math.atan2(foe.x - e.x, foe.y - e.y) : undefined;
       v.foeRadius = foe ? foe.radius / FP : undefined;
       if (v.aimAt !== undefined && foe) (v.aimTo ??= new Vector3()).set(foe.x / FP, heightAt(this.map, foe.x / FP, foe.y / FP) + 0.5, foe.y / FP);
       if (v.aimAt !== undefined) v.target = v.aimAt;
-      // The Ankylosaure strikes with its tail club: a quarter turn to bring the club round on its foe before each
-      // blow, and back to face it after.
-      if (e.type === 'ankylosaure' && v.aimAt !== undefined && e.cooldown > 0) {
-        const p = 1 - e.cooldown / ticks((e.def as UnitDef).attack?.cooldown ?? 1); // 0 at the blow, up to 1 before the next
-        if (p > 0.5 || p < 0.15) v.target = v.aimAt + CLUB_TURN;
+      // The Ankylosaure strikes with its tail club: the game's own turn, three-eighths round (CLUB_TURN), brings the club
+      // round onto its foe; it faces it again after. Its pace is its own (ankyTurn).
+      // With the Trébuchet intégré against a building it throws from the catapult on its back, facing its target: no
+      // club, no turn (the user 08/12: « il n'est pas censé bouger la queue en lançant la pierre »).
+      const lobbing = e.type === 'ankylosaure' && v.aimAt !== undefined && foe?.def.kind === 'building' && world.level(e.owner, 'trebuchet') > 0;
+      v.model.userData.lobbing = lobbing;
+      // The catapult on its back, and its lever, only once the Trébuchet intégré is researched (the user 08/12).
+      if (e.type === 'ankylosaure') {
+        const ud = v.model.userData;
+        const armed = e.owner >= 0 && world.level(e.owner, 'trebuchet') > 0;
+        if (ud.trebuchetShown !== armed) {
+          ud.trebuchetShown = armed;
+          for (const n of ['catapulte', 'cavalier_levier']) {
+            const o = v.model.getObjectByName(n);
+            if (o) o.visible = armed;
+          }
+        }
       }
+      if (e.type === 'ankylosaure') ankyColdSeen(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+      const club = e.type === 'ankylosaure' && !lobbing && v.aimAt !== undefined && e.cooldown > 0 && !ANKY_COLD.has(e.id) ? ankyTurn(e, (e.def as UnitDef).attack?.cooldown ?? 1) : undefined;
+      if (club !== undefined) v.target = v.aimAt! + CLUB_TURN * club;
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
       else if (v.aimAt === undefined && (e.x !== e.px || e.y !== e.py)) v.target = Math.atan2(e.x - e.px, e.y - e.py);
@@ -1462,16 +1910,23 @@ export class EntityRenderer {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
       }
+      if (e.type === 'alchimiste' || e.type === 'soigneur') this.throwVial(v, e, world);
+      if (v.throwTo) v.target = Math.atan2(v.throwTo[0] - e.x, v.throwTo[1] - e.y);
+      const face = FACE_TO.get(e.id);
+      if (face && face.until < performance.now() / 1000) FACE_TO.delete(e.id);
+      else if (face) v.target = Math.atan2(face.x - e.x, face.y - e.y) + (face.yaw ?? 0);
       // Striking, it holds its heading over planted feet, unless it is not yet facing its foe.
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
-      if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
+      // The Ankylosaure's swing and its hold through the club's way back are its turn itself, frame by frame; once there.
+      if (club !== undefined && (off < 0.35 || ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1).left < ANKY_SWING_MS)) v.heading = v.target;
+      else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
       v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       v.root.position.set(x, v.ground, z);
       const hp = e.hp + e.shield;
-      if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash) {
+      if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash && !this.warps.has(v)) {
         const saved: [Mesh, Material | Material[]][] = [];
         v.model.traverse((o) => {
           // Only what is drawn: not the hidden boxes some models carry (a Z machine's material.visible = false hull), nor
@@ -1486,17 +1941,76 @@ export class EntityRenderer {
       }
       v.hp = hp;
       if (v.flash && (v.flash.left -= dt) <= 0) unflash(v);
-      // Kit d'invisibilité (the user's pick, 2026-11-23): see-through for its side and for an enemy detecting it.
-      setCloak(v, seeThrough(e));
+      // Kit d'invisibilité (the user 07/12: « Squelette LCD moins intense. Dure le temps de l'invisibilité pour le joueur
+      // et les alliés »): its side sees its dim LCD skeleton, solid, all the while it is invisible; an enemy detecting it
+      // sees it see-through as before, never the skeleton.
+      // (once its kit has landed, the user 07/12: « on ne voit pas le kit tomber »)
+      const invis = !!(e.support & KIT.invisibilite) && (KIT_LANDS.get(`${e.id}:kitinvisibilite`) ?? 0) <= now / 1000;
+      const skel = invis && !this.hostile(e.owner, player);
+      if (skel && !v.skel) lcdSkeleton(v);
+      else if (!skel && v.skel) dropSkeleton(v);
+      if (v.skel) stepSkeleton(v, dt);
+      // Kit Patte ultramécanique (the user 07/12: « une grande patte greffée à côté de l'arme, comme une sorte de bras
+      // agrippeur »): a claw arm on the socle's right flank once its kit has landed, for as long as it has it; folded at
+      // rest, it reaches out and grips the edge while the socle climbs a cliff (render/zfx.ts clawArm, poseClaw).
+      const claw = v.model.getObjectByName('clawArm');
+      const fitted = climber && (KIT_LANDS.get(`${e.id}:kitpatte`) ?? 0) <= now / 1000;
+      if (fitted && !claw) {
+        // its size from what is drawn only (a Z machine carries hidden hit boxes wider than its body), bolted beside its
+        // weapon, the topmost part: the body's own mesh reaches wider than the hull, so the hull's flank is no anchor
+        v.model.updateMatrixWorld(true);
+        const inv = v.model.matrixWorld.clone().invert();
+        const box = new Box3();
+        let gun: Box3 | undefined;
+        v.model.traverse((o) => {
+          if (!(o instanceof Mesh) || !o.visible || ![o.material].flat().every((m) => m.visible)) return;
+          const b = new Box3().setFromObject(o, true).applyMatrix4(inv);
+          box.union(b);
+          if (!gun || b.max.y > gun.max.y) gun = b;
+        });
+        const arm = clawArm((box.max.y - box.min.y) * 0.75);
+        // flush against the weapon's flank, not out beside it (the user 07/12: « trop loin du corps … il disparaît dans la
+        // falaise parfois »)
+        arm.position.set(gun!.max.x - 0.04, gun!.min.y + 0.02, (gun!.min.z + gun!.max.z) * 0.5);
+        arm.userData.reach = 0;
+        v.model.add(arm);
+      } else if (!fitted && claw) claw.removeFromParent();
+      if (fitted && claw) {
+        const climbing = Math.abs(ground - v.ground) > 0.06 ? 1 : 0;
+        claw.userData.reach += (climbing - claw.userData.reach) * Math.min(1, dt * (climbing ? 10 : 3));
+        poseClaw(claw, now / 1000, claw.userData.reach);
+      }
+      // Déphasage: the Béhémoth as two glitching holograms in place of see-through (render/views.ts setPhaseHolo).
+      const holo = e.type === 'behemoth' && e.phased > 0;
+      const veiled = cloaks.length > 0 && e.def.kind === 'unit' && cloaks.some((d) => d !== e && d.owner === e.owner && Math.hypot(e.x - d.x, e.y - d.y) <= cloakR);
+      // The Espion invisible for good once its research is done (balancer 05/12: « invisibilité visible comme telle »).
+      // the Z Espion invisible for good, and a socle under its invisibility kit, its weapon with it (the user 07/12: « le
+      // même rendu que pour l'espion », « l'arme aussi doit être invisible »), its LCD skeleton kept inside
+      const spy = (e.type === 'zespion' && world.level(e.owner, 'invistemp') > 0) || invis;
+      const kitFalling = !!(e.support & KIT.invisibilite) && !invis; // seen as it is until its kit lands
+      // Hidden by a Déflecteur (balancer 05/12: « visibles comme tels »): see-through with a refracted violet edge.
+      const deflected = !veiled && world.shrouded.has(e.id) && !seeThrough(e);
+      setCloak(v, ((seeThrough(e) && !kitFalling) || veiled || spy || deflected) && (!v.skel || spy) && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
+      setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') setStone(v, e.statue > 0);
+      if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
+      if (v.rise) {
+        // Up off its side, slowly then steadier, as it lay where it fell.
+        v.rise.t += dt;
+        const k = MathUtils.smootherstep(v.rise.t, 0, RISE_S);
+        v.model.rotation.z = v.rise.side * (Math.PI / 2) * 0.85 * (1 - k);
+        v.model.position.y = -0.12 * (1 - k);
+        if (v.rise.t >= RISE_S) v.rise = undefined;
+      }
       // Minotaure Roi (équilibreur 01/12): a heavier body, grown a size over its kin.
       if (e.type === 'minotaure') {
         const roi = e.def === MINOTAURE_ROI;
         v.root.scale.setScalar(roi ? 1.18 : 1);
         // And a diadem on its head (the user's ask, 2026-12-02: a diadem in its colours, following its head).
         let crown = v.model.getObjectByName('crown');
-        const made = roi && !crown ? crownMesh() : undefined;
+        // (none on its own model, crowned already: board C, 07/12)
+        const made = roi && !v.roi && !crown ? crownMesh() : undefined;
         if (made) {
           crown = made;
           crown.name = 'crown';
@@ -1521,19 +2035,39 @@ export class EntityRenderer {
         }
         if (crown) crown.visible = roi;
       }
-      // Bouclier de plasma (the user's ask, 2026-12-01): the building shut in a case of glass while it lasts, in over
-      // 0.3 s, its rim whitening in its last 0.6 s and gone in 0.5 s.
-      if (e.def.kind === 'building' && (e.phased > 0 || v.model.userData.glass)) {
-        const k = Math.max(0, Math.min(1, ((v.model.userData.glassK as number | undefined) ?? 0) + (e.phased > 0 ? dt / 0.3 : -dt / 0.5)));
-        v.model.userData.glassK = k;
-        setGlass(v.model, k, e.phased > 0 ? Math.max(0, 1 - e.phased / TICK_RATE / 0.6) : 1, performance.now() / 1000);
-      }
+      // (Bouclier de plasma: no case of glass now, the user 07/12; its wall of smoke: render/isfx.ts SmokeWalls.)
       // Enfouissement (the user's pick, 2026-11-23): a buried Créature sinks into the ground, and comes back up out of it.
       if (e.type === 'creature') {
         const k = (v.model.userData.burrow ??= 0) as number;
         v.model.userData.burrow = k + ((e.burrowed ? 1 : 0) - k) * Math.min(1, dt * 4);
         v.root.position.y -= v.model.userData.burrow * 0.6;
       }
+      // Gaïa's Téléportation (Effects.bloom): still drawn where she was, she turns into a greenish hologram that goes
+      // from her head down; then where she comes, the hologram climbs her from her feet and turns solid.
+      const came = ARRIVING.get(e.id);
+      if (came !== undefined) {
+        const left = came < 0 ? LEFT.get(e.id) : undefined;
+        if (left) v.root.position.copy(left);
+        const [low, height] = span(v);
+        // leaving: seconds since she began to go
+        const gone = came + ARRIVAL.fade + ARRIVAL.drop;
+        const up = came < 0 ? 1 - Math.max(0, (gone - ARRIVAL.fade) / ARRIVAL.drop) : Math.min(1, came / ARRIVAL.sweep);
+        const solid = came < 0 ? 1 - smoothstep(gone / ARRIVAL.fade) : smoothstep((came - ARRIVAL.sweep) / ARRIVAL.solid);
+        setHolo(v.model, 1, now / 1000, { top: v.root.position.y + low + (height + 0.4) * up, solid });
+        v.model.visible = up > 0.12; // nothing of her shows yet, or any more: nor her shadow, left alone on the ground
+        v.model.userData.arriving = true;
+      } else if (v.model.userData.arriving) {
+        v.model.userData.arriving = false;
+        setHolo(v.model, 0, 0);
+        v.model.visible = true;
+      }
+      // Voyage souterrain: Hadès under the ground until he comes up (Effects.voyage).
+      const under = UNDERGROUND.get(e.id) ?? 0;
+      v.root.position.y -= under;
+      // Deep under, his light too is out of sight (it shows through the ground).
+      if (under > 2.4 !== !!v.model.userData.under) v.model.visible = !(v.model.userData.under = under > 2.4);
+      if (v.model.userData.under) v.root.visible = false; // his halo and his bar with him
+      else if (under > 0) v.root.visible = true;
       if (v.emerge) {
         // Off the deck: a ramp down from where it was built to where the simulation put it.
         v.emerge.age += dt;
@@ -1562,19 +2096,23 @@ export class EntityRenderer {
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
+        const runes = !!d.uAge; // a Dieux player's rune ring (rune-ring.ts): under the mouse and on an order's target too
+        if (runes && hover && !u.hover) v.ring.userData.hoverAt = now;
         const look = ringLook(u, picked, hover, lit, now, e.def.kind === 'building');
         const coreMat = v.ring.userData.core as MeshBasicMaterial;
         const haloMat = v.ring.userData.halo as MeshBasicMaterial;
         coreMat.opacity = look.core;
         haloMat.opacity = look.halo;
         // Selected: the dial alone, one draw. Else the ring's line (and an order's target's halo) on their own.
-        dial.visible = picked;
-        d.uDial.value = look.dial;
+        dial.visible = picked || runes;
+        d.uDial.value = picked || !runes ? look.dial : 0.6 * look.core; // not picked: its runes faint, with its rings
         d.uCore.value = look.core;
         d.uHalo.value = look.halo;
         d.uCrown.value = look.crown;
-        (v.ring.userData.coreMesh as Mesh).visible = !picked && look.core > 0;
-        (v.ring.userData.haloMesh as Mesh).visible = !picked && look.halo > 0;
+        // The rune ring draws itself round from the click, the mouse coming over it, or the order striking it.
+        if (runes) d.uAge.value = (now - (picked ? u.since ?? now : hover ? (v.ring.userData.hoverAt as number) ?? now : shot ?? now)) / 1000;
+        (v.ring.userData.coreMesh as Mesh).visible = !picked && !runes && look.core > 0;
+        (v.ring.userData.haloMesh as Mesh).visible = !picked && !runes && look.halo > 0;
         const air = soars(e);
         if (air !== !!v.ring.userData.air) this.airRing(v.ring, air);
         // The ring goes with a body drawn off its place (shift): a weighty god trailing it, Thor standing back to
@@ -1597,14 +2135,24 @@ export class EntityRenderer {
       if (e.def.kind === 'unit') {
         v.model.rotation.y = v.heading;
         this.animate(v, e, dt);
+        if (e.type === 'drake' && (e.evolving > 0 || v.cocoon)) this.cocoonStep(v, e, dt);
+        else if (v.zshell || (e.evolving > 0 && (e.def as UnitDef).tiers)) this.zShellStep(v, e, dt);
+        if (e.type === 'drakegeant') drakeRide(v); // after its flight's shape keys this frame
         if (e.type === 'thor') this.hammer(v, e, world, dt);
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
+        if (e.type === 'allosaure') this.feast(v, e, world, dt);
         if (e.type === 'seth' && v.rig) sethEyes(v); // after the blow's pose: they follow his head through it
+        if (v.roi && v.rig) gemHalo(v, now / 1000); // the same: on his crown's gems
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
         // After its pose and its stand-off, this frame: its fire goes with its body as drawn (the user, 05/12: it lagged).
         if (e.type === 'elementaire') fireHalo(v, now, this.bodyOf(v));
+        // Its light on the ground in its player's colour (Dieux units on the ground): under its body as drawn, after its drift this frame.
+        // Coming in from another world: its body forms (warpIn), its light on the ground only once it stands whole.
+        const warp = this.warps.get(v);
+        if (warp) this.warpIn(v, warp, dt);
+        else if (v.root.visible && castsGlow(e)) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
@@ -1698,6 +2246,9 @@ export class EntityRenderer {
         const k = (left > 0.25 ? 1 : 0) + (left > 0.5 ? 1 : 0) + (left > 0.75 ? 1 : 0);
         for (const m of body.userData.geodes as Mesh[]) m.geometry.setDrawRange(0, m.userData.geodeCounts[k]);
       }
+      // The Balise de vacarme's horns turning while it cries (render/zfx.ts).
+      if (e.type === 'vacarme' && e.buildLeft === 0) spinHorns(v.model, dt);
+      if (e.type === 'portail' && e.buildLeft === 0) this.uplinkStep(v, e, world, dt);
       if (e.def.kind === 'building') {
         const total = ticks((e.def as BuildingDef).buildTime);
         const p = e.buildLeft > 0 ? 1 - e.buildLeft / total : 1;
@@ -1744,7 +2295,13 @@ export class EntityRenderer {
           if (p >= 1) {
             materialiseEnd(v.mat);
             v.mat = undefined;
-            occluder(v.model);
+            occluder(v.model, e.owner);
+          }
+        } else if (v.swell) {
+          swellStep(v.swell, p, v.root, (x, z) => heightAt(this.map, x, z), now / 1000);
+          if (p >= 1) {
+            swellEnd(v.swell);
+            v.swell = undefined;
           }
         } else if (v.grow) {
           growStep(v.grow, p, v.root);
@@ -1757,12 +2314,83 @@ export class EntityRenderer {
         }
         if (v.scaffold) v.scaffold.visible = e.buildLeft > 0;
         if (e.buildLeft === 0 && (v.morph || (e.def as { faction?: string }).faction === 'humains')) this.morphSite(v, e, dt);
+        if (v.bloom) this.bloom(v, dt);
+        else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
         if (e.exts.length || v.extMarks) this.extensionMarks(v, e);
         // The Plate-forme builds on its deck, with its robot arms when its model has them (the Blender one did).
         if (v.arms || e.type === 'plateforme') this.assemble(v, e, now / 1000);
       }
     }
+    this.glow.end();
+    this.live = true;
+  }
+
+  /**
+   * A Dieux unit coming in from another world (backlog 196, 05/12), its god's death run backwards (render/warpin.ts):
+   * its body forms from its chest out, white-gold, the front glowing, and the gold fades; no light thrown round it (the
+   * user, 06/12: no balls of light flying about). Its own copies of its materials meanwhile, as in its death (toLight),
+   * its own put back after; no draw more. On the low graphics level, no copies (no shaders of their own): it just shows.
+   */
+  private warpIn(v: View, w: Warp, dt: number): void {
+    const model = v.model.getWorldPosition(new Vector3());
+    if (!w.reach) {
+      unflash(v);
+      v.root.updateMatrixWorld(true);
+      // Its body only, as in its death: not the glows round it.
+      const box = new Box3();
+      v.model.traverse((o) => o instanceof Mesh && o.castShadow && box.expandByObject(o));
+      if (box.isEmpty()) box.setFromObject(v.model);
+      const h = Math.max(0.5, box.max.y - box.min.y);
+      w.at.copy(box.getCenter(new Vector3()).setY(box.min.y + h * 0.6));
+      w.off.copy(w.at).sub(model);
+      w.reach = Math.max(h, box.max.x - box.min.x, box.max.z - box.min.z) * 0.7;
+      // What it wears beside its model (Thor's halo…) only once it stands whole, as it goes at once when it dies.
+      for (const o of v.root.children) if (o !== v.model && o !== v.ring && o.visible) (o.visible = false), w.worn.push(o);
+      // And its own glows (a god's halo, sprites; no cut in their shader).
+      v.model.traverse((o) => void ((o as Sprite).isSprite && o.visible && ((o.visible = false), w.worn.push(o))));
+      if (isLite()) v.model.visible = false;
+      else {
+        w.light = toLight(v.model, w.at, w.reach, v.root.position.y);
+        w.light.edge.value = warpEdge(0, w.reach);
+        for (const o of w.light.whole) o.visible = false;
+        // Out of the occlusion's depth while it forms (its cut body darkened the ground where nothing stood yet).
+        v.model.traverse((o) => void (o instanceof Mesh && (w.ao.push([o, o.userData.noAo]), (o.userData.noAo = true))));
+      }
+    }
+    w.age += dt;
+    // Its chest follows it as it moves off (the effects hold the same point).
+    w.at.copy(model).add(w.off);
+    const l = w.light;
+    if (l) {
+      l.floor.value = v.root.position.y;
+      l.edge.value = warpEdge(w.age, w.reach);
+      l.gold.value = warpGold(w.age);
+      // Its hand-made parts (no cut in their shader) once it is half formed.
+      for (const o of l.whole) o.visible = w.age > WARP_SPARK_S + WARP_FORM_S * 0.5;
+      // Its shadow once its body is all there (as the gold fades), not a whole one under a body half formed.
+      if (w.age >= WARP_SPARK_S + WARP_FORM_S) for (const [o, , cast] of l.back) o.castShadow = cast;
+    } else v.model.visible = w.age > WARP_SPARK_S + 0.1;
+    if (w.age >= WARP_SPARK_S + WARP_FORM_S) {
+      for (const o of w.worn) o.visible = true;
+      w.worn.length = 0;
+    }
+    if (w.age >= WARP_S) this.unwarp(v);
+  }
+
+  /** Whole again: its own materials, shadows and occlusion back, the copies freed. */
+  private unwarp(v: View): void {
+    const w = this.warps.get(v);
+    if (!w) return;
+    this.warps.delete(v);
+    v.model.visible = true;
+    for (const o of w.worn) o.visible = true;
+    if (!w.light) return;
+    unflash(v);
+    for (const [o, m, cast] of w.light.back) [o.material, o.castShadow] = [m, cast];
+    for (const o of w.light.whole) o.visible = true;
+    for (const [o, ao] of w.ao) o.userData.noAo = ao;
+    w.light.mats.forEach((m) => m.dispose());
   }
 
   /**
@@ -2059,6 +2687,20 @@ export class EntityRenderer {
       const def = e.def as UnitDef;
       const attacking = e.cooldown > 0 && (kind === 'attack' || kind === 'attackMove' || kind === 'heal');
       const has = (role: string) => v.clips!.has(role);
+      // A spell's vial thrown (throwVial): its throw played through once, facing where it goes.
+      if (v.throwAt !== undefined) {
+        const act = v.clips!.get(CLIP.attack);
+        const k = (t - v.throwAt) * VIAL_THROW.rate;
+        if (act && k < act.getClip().duration) {
+          play(v, CLIP.attack, 0);
+          act.time = k;
+          v.model.position.y = 0;
+          v.model.children[0].rotation.x = 0;
+          this.pose(v, dt);
+          return;
+        }
+        v.throwAt = v.throwTo = undefined;
+      }
       if (has(CLIP.aim)) {
         // A two-handed gun (the Phalangiste's launcher): held at the hip in the aim pose whether it stands or fires, its
         // arms kept in that pose over the walk's legs, the barrel along its facing (it turns to its foe to shoot).
@@ -2088,23 +2730,42 @@ export class EntityRenderer {
         return;
       }
       if (moving || attacking) v.stillSince = undefined;
+      if (e.type === 'ankylosaure') catapultArm(v, e, attacking && !!v.model.userData.lobbing);
       const flying = soars(e);
       // A flyer with clips (the Drake): its wing beat, faster on the move, its breath as it attacks.
-      if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, moving || attacking ? 1.3 : 1);
+      // In its Mutation cocoon it lies still (the user 06/12: « le drake doit être immobile dedans »).
+      if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, v.cocoon ? 0 : moving || attacking ? 1.3 : 1);
       else if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.
-        const stride = SAURIAN_STRIDE[e.type];
+        const stride = SAURIAN_STRIDE[e.type] ?? CLIP_STRIDE[e.type];
         const pace = stride ? (def.speed * GAME_SPEED * v.clips!.get(CLIP.walk)!.getClip().duration) / stride : (def.speed * GAME_SPEED) / WALK_STRIDE;
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);
-        else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace);
-      } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx')) {
+        else play(v, attacking && has(CLIP.fire) ? CLIP.fire : CLIP.walk, pace * (WALK_PACE[e.type] ?? 1));
+      } else if (attacking && v.model.userData.lobbing && has(CLIP.idle)) {
+        play(v, CLIP.idle, 1); // the catapult throws (catapultArm), the beast stands still
+      } else if (attacking && has(CLIP.attack) && (e.type === 'ankylosaure' || e.type === 'sphinx' || e.type === 'belluaire')) {
         // Its club swept round in time with its blows: the sweep comes across as the blow lands. The Sphinx's jaws are
-        // wide open as its sand leaves (its clip is open from 0.1).
+        // wide open as its sand leaves (its clip is open from 0.1). The mounted Belluaire's lance is home mid-clip.
         const act = v.clips!.get(CLIP.attack)!;
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
-        act.time = ((p + (e.type === 'sphinx' ? 0.1 : 0.4)) % 1) * act.getClip().duration;
+        const q = e.type === 'sphinx' ? (p + 0.1) % 1 : e.type === 'belluaire' ? (p + 0.5) % 1 : ankyClip(e, def.attack?.cooldown ?? 1);
+        act.time = q * act.getClip().duration;
+      } else if (attacking && has(CLIP.attack) && CLIP_IMPACT[e.type] !== undefined) {
+        // Its clip held to the sim's blows, so the bite or the cut lands as the hit does (the user 07/12: « les
+        // étincelles synchrones avec le coup de scie »): at the hit, the clip is at its impact.
+        const act = v.clips!.get(CLIP.attack)!;
+        play(v, CLIP.attack, 0);
+        const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
+        act.time = ((p + CLIP_IMPACT[e.type]) % 1) * act.getClip().duration;
+      } else if (e.type === 'apollon' && (attacking || kind === 'attack')) {
+        // His shot is his own (bowShot): held still in his idle's first frame (shoulders level), side on to his foe, his
+        // arms set on the line to his foe, in time with his arrows. No clip runs under it.
+        play(v, CLIP.idle, 0);
+        v.clips!.get(CLIP.idle)!.time = 0;
+        const cd = def.attack?.cooldown ?? 1;
+        v.model.userData.since = Math.max(0, 1 - e.cooldown / ticks(cd)) * (cd / GAME_SPEED); // seconds since his last arrow
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -2123,11 +2784,27 @@ export class EntityRenderer {
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
       // Sat down as on its board after 3 s still (the Sphinx: it sits down, then breathes), at once in stone, held still.
       else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) this.sitDown(v, e.statue > 0);
-      else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
+      else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
+        // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers
+        // sa cible lorsqu'il attaque, au lieu de tourner son torse de gauche à droite »): the idle's sway let back to its
+        // first pose and held there, under the blow.
+        play(v, CLIP.idle, 0);
+        const idle = v.clips!.get(CLIP.idle)!;
+        idle.time *= Math.max(0, 1 - dt * 6);
+      } else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
       v.model.position.y = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : 0;
       v.model.children[0].rotation.x = 0;
+      // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
+      for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
       this.pose(v, dt);
+      if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
+      if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
+      if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
+      if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
+      if (e.type === 'apollon') liftCape(v.model, dt, moving);
+      if (e.type === 'apollon') this.carryBow(v, dt, moving);
+      if (e.type === 'apollon') this.bowString(v);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -2156,9 +2833,11 @@ export class EntityRenderer {
     // A Z drone mining leans into the crystal with a drill's judder (the sparks come from main.ts).
     const mining = e.type === 'drone' && !moving && e.order?.kind === 'gather' && e.order.phase === 'mine';
     const fighting = !!a && !moving && e.cooldown > 0 && (e.order?.kind === 'attack' || e.order?.kind === 'attackMove');
-    const fired = fighting && a ? e.cooldown / ticks(a.cooldown) : 0;
+    // (at most 1: a cooldown held longer than the weapon's own, as the spell bench holds them, threw the Char Pégase's
+    // hull ten tiles off on its recoil, the user 07/12 « le Char Pégase visé semble disparaître dans le plan large »)
+    const fired = fighting && a ? Math.min(1, e.cooldown / ticks(a.cooldown)) : 0;
     if (v.weapon?.rings) pulseRings(v.weapon.rings, fighting, fired);
-    const melee = !!a && a.range < 1;
+    const melee = !!a && isMelee(a);
     // A turret turns to its foe while it fights, and back to the front after.
     const turret: Object3D | null = (v.model.userData.turret ??= v.model.getObjectByName('zturret') ?? null);
     if (turret) {
@@ -2267,13 +2946,18 @@ export class EntityRenderer {
     // Hovering robots float; walkers bounce with their stride.
     const flying = soars(e);
     let hover = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : e.type === 'moissonneur' ? 0.12 + Math.sin(t * 2.5 + e.id) * 0.04 : 0;
+    if (e.type === 'moissonneur') reaperArms(v, e);
+    if (e.type === 'orbemob') orbCharge(v, e, dt);
+    if (e.type === 'drone') droneShovel(v, e);
     // A Caserne volante lifting off: its rotors spool up on the spot while it shudders, then it tears free and climbs,
-    // slowly at first and faster as it goes.
+    // slowly at first, and settles gently at its cruising height (the user 07/12: no jolt there), its hover's bob
+    // faded in on the way so it carries on from there without a jump.
     if (v.flight?.kind === 'up') {
       const f = v.flight;
       f.age += dt;
       const rise = Math.max(0, Math.min(1, (f.age - SPOOL_S) / CLIMB_S));
-      hover = FLY_HEIGHT * rise * rise + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
+      const up = rise * rise * rise * (rise * (rise * 6 - 15) + 10); // smootherstep: no speed at either end
+      hover = FLY_HEIGHT * up + Math.sin(t * 1.6 + e.id) * 0.07 * up + (rise < 1 ? Math.sin(t * 41 + e.id) * 0.012 * (1 - rise) : 0);
       v.model.position.y = hover;
       v.model.rotation.z += Math.sin(rise * Math.PI) * 0.04;
       if (f.age > SPOOL_S + CLIMB_S) v.flight = undefined;
@@ -2308,9 +2992,14 @@ export class EntityRenderer {
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+      // An arm stretched out to cast (Effects, the Prêtresse's Dissipation): out in 0.15 s, back in 0.3.
+      const casting = CASTING.get(e.id);
+      if (casting && v.rig.arms[1]) v.rig.arms[1].rotation.x = -1.5 * Math.min(1, (0.8 - casting) / 0.15, casting / 0.3);
       if (e.type === 'gaia') {
         // under her body, which trails her place (drift)
         this.grass.sow(e.id, v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, v.heading, v.rig.scale, v.rig.walk, t);
+        // Her Transfusion: the same runners, grown to the god she feeds (Effects).
+        for (let i = VEINS.length - 1; i >= 0; i--) if (VEINS[i].id === e.id) this.grass.vein(v.root.position.x, v.root.position.z, VEINS[i].x, VEINS[i].z, v.rig.scale, t), VEINS.splice(i, 1);
       }
       const crown = v.model.userData.crown as Object3D | undefined;
       // The Minotaure Roi's crown follows its head (the user, 2026-12-02): where the torso bone carries its offset (model
@@ -2518,10 +3207,14 @@ export class EntityRenderer {
   private dwarfBlow(v: View, e: Entity, world: World, dt: number): void {
     const r = v.rig;
     if (!r) return;
-    const since = ((v.model.userData.blow as number | undefined) ?? 1e9) + dt * 1000;
-    v.model.userData.blow = since;
+    v.model.userData.blow = ((v.model.userData.blow as number | undefined) ?? 1e9) + dt * 1000;
     for (const s of world.shots) if (s.id === e.id && s.kind === 'melee') v.model.userData.blow = 0;
-    const k = (v.model.userData.blow as number) / DWARF_BLOW_MS;
+    // The hammer meets the foe (k DWARF_IMPACT) as the hit lands and its sparks fly (the user 07/12: « étincelles à
+    // synchroniser avec le coup de marteau »): raised over the last of the cooldown, the rest after the hit.
+    const a = (e.def as UnitDef).attack;
+    const o = e.order?.kind;
+    const left = a && e.cooldown > 0 && (o === 'attack' || o === 'attackMove') ? (e.cooldown / TICK_RATE) * 1000 : Infinity;
+    const k = left < DWARF_IMPACT * DWARF_BLOW_MS ? DWARF_IMPACT - left / DWARF_BLOW_MS : DWARF_IMPACT + (v.model.userData.blow as number) / DWARF_BLOW_MS;
     const arm = r.arms[1]; // the hammer's (render/godrig.ts RIGS.nain)
     if (k > 1) {
       if (arm) arm.rotation.z *= 0.85;
@@ -2585,7 +3278,9 @@ export class EntityRenderer {
       // A blade (trail) or a throw (`sweep`) goes from its raised pose through its arc over the first part, so it is seen.
       const w = s.sweep ?? (s.trail ? 0.35 : 0);
       k = w ? (u < w ? -1 + (2 * u) / w : 1 - (u - w) / (1 - w)) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
-    } else if (engaged && left + lag < wind) {
+    } else if (engaged && left + lag >= 0 && left + lag < wind) {
+      // Not once the blow begun ahead (`pre`) is over: u past 1 made k infinite and the torso NaN, gone from view
+      // between two throws (the Golem, 08/12).
       const u = 1 - (left + lag) / wind;
       const d = 1 - (s.release ?? 0);
       // A throw's arm whipped forward before the shot (`release`): the missile leaves the fist as the arm reaches out.
@@ -2659,8 +3354,9 @@ export class EntityRenderer {
     if (latch || ud.reach === undefined) [ud.reach, ud.aim[0]] = this.thrustReach(v, pitch, yaw, ud.aimAt as Vector3 | undefined);
     const ease = (x: number) => x * x * (3 - 2 * x);
     const g = Math.max(guard, ease(Math.min(1, Math.abs(k) * 2))); // on guard, or as he winds up and strikes
-    // The blow: the fork driven home at once and held there a moment (k from 1 down to 0.55), then back on guard.
-    fencePose(r, g, k < 0 ? ease(-k) : 0, k > 0 ? ease(Math.min(1, k / 0.55)) : 0, ud.reach as number, (ud.aim as number[])[0], yaw);
+    // The blow: the fork driven home at once, held there an instant (k from 1 down to 0.8), then snapped back on guard
+    // (the user 07/12: « le coup d'estoc doit être plus vif »).
+    fencePose(r, g, k < 0 ? ease(-k) : 0, k > 0 ? ease(Math.min(1, k / 0.8)) ** 0.5 : 0, ud.reach as number, (ud.aim as number[])[0], yaw);
   }
 
   /**
@@ -2677,51 +3373,36 @@ export class EntityRenderer {
       const tip = this.boneWorld(v, r.haft!, FORK_TIP);
       return !tip || Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z) > dist + 0.05 || tip.y < v.root.position.y - 0.03;
     };
-    const solve = () => {
-      if (!past(1)) return 1;
-      let [lo, hi] = [0, 1];
-      for (let i = 0; i < 6; i++) {
-        const mid = (lo + hi) / 2;
-        if (past(mid)) hi = mid;
-        else lo = mid;
-      }
-      return lo;
-    };
     // A foe the full thrust does not pass (a god, tall and broad): the blow as it was.
     if (!past(1)) return [1, pitch];
-    let ext = 1;
-    for (let i = 0; i < 2; i++) {
-      ext = solve();
-      fencePose(r, 1, 0, 1, ext, pitch, yaw);
-      const fist = this.boneWorld(v, r.grip, r.spec.grip);
-      if (fist) pitch = Math.max(-0.5, Math.min(0.9, Math.atan2(fist.y - at.y, Math.hypot(at.x - fist.x, at.z - fist.z))));
-    }
-    ext = solve();
-    if (!past(ext)) return [ext, pitch];
-    // A foe too close for the long pike to stop at its chest: the fork planted in the ground at its feet, the pike
-    // pitched down until the tip meets the ground, the blow as short as needed for that to be before the foe.
+    // Else the reach and the pike's pitch found together, so the fork ends on the foe's chest (the user 07/12: « le coup
+    // d'estoc [...] ne pas s'arrêter avant d'atteindre l'unité »): at each reach, the pitch that brings the tip to the
+    // chest's height; the longest reach whose tip is then not past the foe. (Shortening the reach alone at a level
+    // pitch left the arm barely moving and the fork in the air over a small foe.)
     const ground = v.root.position.y;
     const tipAt = (e: number, p: number) => {
       fencePose(r, 1, 0, 1, e, p, yaw);
       const tip = this.boneWorld(v, r.haft!, FORK_TIP);
       return tip ? [Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z), tip.y - ground] : [Infinity, 0];
     };
-    const plant = (e: number) => {
-      let [lo, hi] = [pitch, 1.45];
-      for (let i = 0; i < 7; i++) {
+    const chest = Math.max(0.05, at.y - ground);
+    const pitchFor = (e: number) => {
+      let [lo, hi] = [-0.5, 1.45];
+      for (let i = 0; i < 8; i++) {
         const mid = (lo + hi) / 2;
-        if (tipAt(e, mid)[1] > 0) lo = mid;
+        if (tipAt(e, mid)[1] > chest) lo = mid;
         else hi = mid;
       }
-      return hi;
+      return (lo + hi) / 2;
     };
+    if (tipAt(1, pitchFor(1))[0] <= dist + 0.05) return [1, pitchFor(1)];
     let [lo, hi] = [0, 1];
     for (let i = 0; i < 6; i++) {
       const mid = (lo + hi) / 2;
-      if (tipAt(mid, plant(mid))[0] > dist - 0.1) hi = mid;
+      if (tipAt(mid, pitchFor(mid))[0] > dist + 0.05) hi = mid;
       else lo = mid;
     }
-    return [lo, plant(lo)];
+    return [lo, pitchFor(lo)];
   }
 
   /**
@@ -2739,7 +3420,7 @@ export class EntityRenderer {
     const dz = foe.root.position.z - v.root.position.z;
     const off = Math.atan2(dx, dz) - v.model.rotation.y;
     const pitch = Math.atan2(shoulder - chest, Math.max(0.8, Math.hypot(dx, dz)));
-    return [Math.max(-0.5, Math.min(0.7, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off)))), new Vector3(foe.root.position.x, chest, foe.root.position.z)];
+    return [Math.max(-0.5, Math.min(1.2, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off)))), new Vector3(foe.root.position.x, chest, foe.root.position.z)];
   }
 
   /**
@@ -2840,6 +3521,170 @@ export class EntityRenderer {
       ud.bowAt = skin.world(at.add(from)); // where the arrow goes (effects aimAt)
     }
     return aim;
+  }
+
+  /**
+   * Apollon's bowstring (the user, 08/12: "il faut maintenant ajouter la corde"): nock to nock on his bow, straight, or
+   * through his string hand's fingers while he draws (bowShot's stringHeld). Set last, once his hand and bow are placed.
+   */
+  private bowString(v: View): void {
+    const ud = v.model.userData;
+    const bow = ud.bow as Mesh | null | undefined;
+    const parts = bow && bowParts(v, [BOW_STRING_RADIUS, ARROW_RADIUS]);
+    if (!bow || !parts || !this.inView(v.root.position.x, v.root.position.z)) return;
+    const [n0, n1] = (bow.userData.nocks ??= bowNocks(bow, (bow.userData.axes ??= bowAxes(bow)) as BowAxes)) as [Vector3, Vector3];
+    v.model.updateMatrixWorld(true);
+    const held = ud.stringHeld as Vector3 | undefined;
+    parts.string(parts.local(bow.localToWorld(n0.clone())), held && parts.local(held), parts.local(bow.localToWorld(n1.clone())));
+    // his arrow on the string from the nocking to the loose, resting on his bow by his fist, its head past it
+    if (held) {
+      const rest = bow.localToWorld(((bow.userData.axes as BowAxes).mid).clone());
+      const tip = rest.clone().addScaledVector(rest.clone().sub(held).normalize(), ARROW_PAST);
+      parts.arrow(parts.local(held), UP, parts.local(tip));
+    } else parts.arrow(undefined, undefined);
+  }
+
+  /**
+   * Walking, his bow carried upright by his side (the user, 06/12: "l'arc traverse la cape, il faut faire en sorte
+   * qu'il s'écarte lorsqu'Apollon marche"): his walk swings his bow arm back and the wrist took the bow with it, flat
+   * across his hips and through the cloth. His wrist turns to hold the stave near upright, its lower limb out from his
+   * leg, whatever his arm does; eased in and out, nothing of it standing or shooting.
+   */
+  private carryBow(v: View, dt: number, moving: boolean): void {
+    const ud = v.model.userData;
+    const was = (ud.carry as number | undefined) ?? 0;
+    const k = (ud.carry = was + ((moving ? 1 : 0) - was) * Math.min(1, dt * CARRY.ease));
+    const bow = ud.bow as Mesh | null | undefined;
+    const hand = (ud.bowHand ??= v.model.getObjectByName('RightHand') ?? null) as Object3D | null;
+    if (!bow || !hand?.parent || k < 1e-3 || !this.inView(v.root.position.x, v.root.position.z)) return;
+    v.model.updateMatrixWorld(true);
+    const axes = bow.userData.axes as BowAxes;
+    const facing = v.model.getWorldQuaternion(new Quaternion());
+    const up = new Vector3(...CARRY.up).normalize().applyQuaternion(facing);
+    const aim = new Vector3(...CARRY.aim).applyQuaternion(facing);
+    aim.addScaledVector(up, -aim.dot(up)).normalize();
+    const held = basis(up, aim).multiply(basis(axes.up, axes.fwd).invert()).multiply(bow.quaternion.clone().invert());
+    const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
+    if (!undo.some(([b]) => b === hand)) undo.push([hand, hand.quaternion.clone()]);
+    hand.quaternion.slerp(hand.parent.getWorldQuaternion(new Quaternion()).invert().multiply(held), k);
+  }
+
+  /**
+   * Apollon v5's shot, his own (no clip: Meshy's put the arrow off his foe): side on to his foe (SHOT_TURN), his chest
+   * leaning part of the way, his arms set each frame on one straight line from his chin (SHOT_ANCHOR) to his foe's
+   * middle (0.6 of its height, a flyer's where it flies): the bow hand out along it, the string hand on it, at the
+   * string by the bow, drawn to his chin, or flung back as the arrow goes (SHOT_DRAW, in time with his arrows). The
+   * arrow leaves the middle of his bow for there (handAt's tip, aimAt's bowAt), on his line at any height.
+   */
+  private bowShot(v: View, e: Entity, shooting: boolean, dt: number): void {
+    const ud = v.model.userData;
+    const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
+    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    const bow = (ud.bow ??= v.model.getObjectByName('arc') ?? null) as Mesh | null;
+    if (!bow) return;
+    const axes = (bow.userData.axes ??= bowAxes(bow)) as BowAxes;
+    ud.unlean = undefined;
+    ud.stringHeld = undefined;
+    if (foe) {
+      const dx = foe.root.position.x - v.root.position.x;
+      const dz = foe.root.position.z - v.root.position.z;
+      ud.shotYaw = Math.atan2(dx, dz);
+      // Its height above its root, measured once (a skinned body's box is costly).
+      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
+      ud.bowAt = new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z);
+    }
+    const yaw = (ud.shotYaw as number | undefined) ?? v.heading;
+    const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
+    v.model.rotation.y = v.heading + (turn + SHOT_TURN - SHOT_OPEN / 2) * on; // his legs halfway: his chest turns the rest
+    v.model.updateMatrixWorld(true);
+    const at = ud.bowAt as Vector3 | undefined;
+    // Off screen the mixer is not run: what is set here would pile up on the last pose.
+    if (on > 1e-3 && at && this.inView(v.root.position.x, v.root.position.z)) {
+      const bones = (ud.shotBones ??= SHOT_BONES.map((n) => v.model.getObjectByName(n))) as (Object3D | undefined)[];
+      if (bones.every((b) => b?.parent)) {
+        const [head, rArm, rFore, rHand, lArm, lFore, lHand] = bones as Object3D[];
+        const undo = (ud.unlean = [] as [Object3D, Quaternion][]);
+        const keep = (b: Object3D) => undo.some(([k]) => k === b) || undo.push([b, b.quaternion.clone()]);
+        const turnWorld = (b: Object3D, q: Quaternion) => {
+          keep(b);
+          const parent = b.parent!.getWorldQuaternion(new Quaternion());
+          b.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
+          b.updateMatrixWorld(true);
+        };
+        // his chest to his foe to nock, turning side on as he draws (SHOT_OPEN), side on as the arrow goes; his head on his foe
+        const t = shooting ? ((ud.since as number | undefined) ?? 9) : 9;
+        const [d0, d1, d2] = SHOT_DRAW;
+        const open = t < d0 ? 1 : t < d1 ? 1 - ease((t - d0) / (d1 - d0)) : t < d2 ? ease((t - d1) / (d2 - d1)) : 1;
+        for (const [name, share] of SHOT_LEAN) {
+          const bone = v.model.getObjectByName(name);
+          if (bone?.parent) turnWorld(bone, new Quaternion().setFromAxisAngle(UP, (open - 0.5) * SHOT_OPEN * share));
+        }
+        turnWorld(head, new Quaternion().setFromAxisAngle(UP, -open * SHOT_OPEN * SHOT_HEAD));
+        // his chest leans part of the way: his arms take the rest
+        const chest = bowAnchor(head, lArm);
+        const pitch = Math.atan2(at.y - chest.y, Math.hypot(at.x - chest.x, at.z - chest.z));
+        const lean = Math.max(-SHOT_LEAN_MAX, Math.min(SHOT_LEAN_MAX, pitch * SHOT_LEAN_SHARE));
+        const axis = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).cross(UP).normalize(); // turned about it, the shot goes up
+        for (const [name, share] of SHOT_LEAN) {
+          const bone = v.model.getObjectByName(name);
+          if (bone?.parent) turnWorld(bone, new Quaternion().setFromAxisAngle(axis, lean * share));
+        }
+        const reach = (ud.reach ??= armLength(rArm, rFore, rHand) * 0.92) as number;
+        for (let pass = 0; pass < 2; pass++) {
+          // the string clear of his chest and face: the whole line a little before him, on his chest's side
+          const facing = v.model.rotation.y + (open - 0.5) * SHOT_OPEN;
+          const front = new Vector3(Math.sin(facing), 0, Math.cos(facing));
+          const anchor = bowAnchor(head, lArm);
+          const across = at.clone().sub(anchor).cross(UP).normalize();
+          anchor.addScaledVector(across.dot(front) < 0 ? across.negate() : across, SHOT_CLEAR);
+          const aim = at.clone().sub(anchor).normalize();
+          // the bow hand where the line from his chin meets the reach of his arm
+          const w = anchor.clone().sub(rArm.getWorldPosition(new Vector3()));
+          const wa = w.dot(aim);
+          const grip = anchor.clone().addScaledVector(aim, -wa + Math.sqrt(Math.max(0, wa * wa - w.lengthSq() + reach * reach)));
+          const side = aim.clone().cross(UP).normalize(); // to his bow side, away from his chest
+          twoBone(rArm, rFore, rHand, grip.clone().sub(bow.localToWorld(axes.mid.clone()).sub(rHand.getWorldPosition(new Vector3()))), new Vector3(0, -1, 0).addScaledVector(side, 0.6), turnWorld);
+          // the bow upright across the line, its belly to the foe
+          const up = UP.clone().addScaledVector(aim, -aim.y).normalize();
+          const want = basis(up, aim).multiply(basis(axes.up, axes.fwd).invert());
+          const hand = want.multiply(bow.quaternion.clone().invert());
+          keep(rHand);
+          const was = rHand.quaternion.clone();
+          rHand.quaternion.copy(rHand.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(hand));
+          // part of the wrist's turn about the forearm goes to the forearm: a wrist alone wrung that far tears the skin
+          const along = rHand.position.clone().normalize(); // the forearm, in its own frame
+          const delta = was.clone().invert().multiply(rHand.quaternion);
+          const ax = along.clone().applyQuaternion(was.clone().invert());
+          const d = ax.dot(new Vector3(delta.x, delta.y, delta.z));
+          const twist = new Quaternion(ax.x * d, ax.y * d, ax.z * d, delta.w);
+          if (twist.lengthSq() > 1e-8) {
+            twist.normalize();
+            const onFore = new Quaternion().slerp(was.clone().multiply(twist).multiply(was.clone().invert()), SHOT_WRIST_TO_FORE);
+            rFore.quaternion.multiply(onFore);
+            rHand.quaternion.premultiply(onFore.invert());
+          }
+          rHand.updateMatrixWorld(true);
+          // the string hand on the line: at the string by the bow, drawn to his chin, flung back loosed
+          const nock = anchor.clone().lerp(grip, SHOT_NOCK);
+          const full = anchor.clone().addScaledVector(aim, -SHOT_BACK);
+          const loose = full.clone().addScaledVector(aim, -SHOT_LOOSE).addScaledVector(UP, 0.05).addScaledVector(side, -0.08);
+          const hold = t < d0 ? full.clone().lerp(loose, ease(t / d0))
+            : t < d1 ? loose.clone().lerp(nock, ease((t - d0) / (d1 - d0)))
+            : t < d2 ? nock.clone().lerp(full, ease((t - d1) / (d2 - d1))) : full;
+          twoBone(lArm, lFore, lHand, hold, aim.clone().negate().addScaledVector(UP, -0.7), turnWorld);
+        }
+        // eased in and out with his shooting
+        if (on < 1) for (const [b, q] of undo) b.quaternion.copy(q.clone().slerp(b.quaternion, on));
+        // his string in his fingers from the nocking to the loose (bowString)
+        if (shooting && on > 0.5 && t >= d1) {
+          v.model.updateMatrixWorld(true);
+          const wrist = lHand.getWorldPosition(new Vector3());
+          ud.stringHeld = wrist.add(wrist.clone().sub(lFore.getWorldPosition(new Vector3())).multiplyScalar(SHOT_FINGERS));
+        }
+      }
+    }
+    v.model.updateMatrixWorld(true);
+    ud.tip = bow.localToWorld(axes.mid.clone());
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -3030,7 +3875,8 @@ export class EntityRenderer {
     const root = new Group();
     root.userData.id = e.id;
     // Mineral fields use one of several geode clusters, turned and sized at random (stable per field).
-    const variant = e.type === 'minerai' ? MINERAL_VARIANTS[e.id % MINERAL_VARIANTS.length] : e.type;
+    const roi = roiLook(e);
+    const variant = e.type === 'minerai' ? MINERAL_VARIANTS[e.id % MINERAL_VARIANTS.length] : roi ? 'minotaureroi' : e.type;
     const body = model(variant, teamMaterials[e.owner] ?? neutral, e.id);
     body.scale.multiplyScalar(LOOK_SCALE[e.type] ?? 1);
     if (e.type === 'minerai') {
@@ -3046,8 +3892,9 @@ export class EntityRenderer {
     }
     // Units are drawn larger than their collision size, as in classic RTS, to stay readable.
     // A unit drawn with a building's model (Caserne volante in flight) keeps the building's size.
-    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.setScalar(UNIT_SCALE);
+    if (e.def.kind === 'unit' && DEFS[LOOKS[e.type] ?? e.type]?.kind !== 'building') body.scale.multiplyScalar(UNIT_SCALE); // on top of its LOOK_SCALE, not in its place
     if (isGod(e.def)) body.scale.multiplyScalar(GOD_SIZE);
+    if (e.type === 'drakegeant') body.add(howdah(e.owner));
     if ((e.def as UnitDef).cloaked) ghost(body);
     // Static unit models are marked for the ink pass (see Post), like the skinned characters.
     if (e.def.kind === 'unit')
@@ -3089,8 +3936,10 @@ export class EntityRenderer {
     // Selected: the dial draws the ring's line, halo, ticks and crowns in one pass, in place of the two above (see sync).
     // A ring, not a square: a flat quad shows up in the ambient occlusion and ink passes as a pale rectangle.
     // It turns by its uniforms, so the mesh itself can follow the terrain too.
-    const outer = r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
-    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(dialMaterial(core.color, r, outer)));
+    const outer = this.runes ? Math.max(runeReach(r), r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3) : r + TICK_GAP + TICK_LONG + CROWN_OUT + 0.3;
+    // A Dieux player's: the circle of runes of the building pose instead, in the same colour, its glyphs those of the
+    // unit's culture (data.ts CULTURE; runes round the other sides' units) (rune-ring.ts).
+    const dial = new Mesh(new RingGeometry(Math.max(0.02, r - 0.08), outer, ringSides(outer)).rotateX(-Math.PI / 2), owned(this.runes ? runeDialMaterial(core.color, r, outer, (e.def as { faction?: string }).faction === 'dieux' ? cultureOf(e.type) : 'scandinave') : dialMaterial(core.color, r, outer)));
     dial.userData.lift = lift + 0.01;
     dial.onBeforeRender = (renderer) => (DIAL_RATIO.value = renderer.getPixelRatio());
     dial.renderOrder = 2;
@@ -3119,6 +3968,7 @@ export class EntityRenderer {
     let print: View['print'];
     let mat: View['mat'];
     let growing: View['grow'];
+    let swelling: View['swell'];
     if (e.def.kind === 'building' && (e.def as BuildingDef).absorbs) {
       // Z: assembled by the drone merged into it, it unfolds by itself (see sync); no site, no frame.
       if (e.buildLeft > 0) {
@@ -3170,6 +4020,11 @@ export class EntityRenderer {
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (e.def as { faction?: string }).faction === 'isdaris') {
       // Isdaris: its skeleton grows, then the marble rises (render/materialise.ts; the user's pick B, 2026-11-26).
       mat = materialise(body, root);
+    } else if (e.def.kind === 'building' && e.buildLeft > 0 && e.type === 'antre') {
+      // The Antre: a mound of the local earth swells, then the rock pierces it (render/swell.ts; the user, 05/12).
+      const b = currentBiome();
+      const t = tileAt(this.map, Math.floor(e.x / FP), Math.floor(e.y / FP));
+      swelling = swell(body, root, b.levels[Math.min(2, t?.level ?? 0)].clone().lerp(b.patch, 0.3), e.id);
     } else if (e.def.kind === 'building' && e.buildLeft > 0 && (grows(body) || (e.def as { faction?: string }).faction === 'dieux')) {
       // A Dieux tree grows, trunk, branches, then leaves; the other Dieux buildings appear the same way, from the
       // ground up and out (render/grow.ts; backlog 176, the user 04/12).
@@ -3191,14 +4046,20 @@ export class EntityRenderer {
       root.add(well.group);
       fx = well;
     }
-    fx ??= armillaries(body, e.id) ?? floaters(body, e.id) ?? undefined;
+    fx ??= armillaries(body, e.id) ?? floaters(body, e.id, e.type === 'emetteur' || e.type === 'deflecteur') ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
     if (e.type === 'armement') fx = forgeFx(body, e);
+    if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
     if (e.type === 'droneprotecteur') {
       // Hovering, it cast its plates and body as hard dark squares on the ground (0.9.182): a soft disc under it instead.
       body.traverse((o) => { o.castShadow = false; });
       root.add(contactShadow(0.75));
+    }
+    if (e.type === 'behemoth') {
+      // Its halo lights the ground under it (the board C v2): left on the ground while the lens flies, not lifted with it.
+      const halo = body.getObjectByName('fx_halo');
+      if (halo) { root.updateMatrixWorld(true); root.attach(halo); halo.position.y = 0.03; }
     }
     if (e.type === 'reservepsy' && !body.getObjectByName('fx_cuve')) { // the old model's rings and halo; Fable's has its own
       const reserve = reserveFx(body, e.id);
@@ -3206,6 +4067,8 @@ export class EntityRenderer {
       fx = reserve;
     }
     if (body.getObjectByName('float_robot')) fx = assemblerFx(body, e); // the Psycho-assembleur's tube at work
+    if (e.type === 'primordial') fx = primordialFx(body, e) ?? fx; // its fountain's magic water (render only)
+    if (e.type === 'fontaine') fx = fontaineFx(body, e) ?? fx; // its pool, stream and papyrus alive (render only)
     const insect = insectLegs(body);
     // Measured before the view is placed or turned; the first move is a jump from the origin, not a step.
     const wheels: { o: Object3D; r: number }[] = [];
@@ -3258,7 +4121,7 @@ export class EntityRenderer {
     });
     const cart = legs.length ? { legs, vat: body.getObjectByName('zvat'), pumper: body.getObjectByName('zpumper'), lever: body.getObjectByName('zlever'), roll: 0, x: NaN, z: NaN } : undefined;
     const arms = ['zarm_0', 'zarm_1'].map((n) => body.getObjectByName(n)).filter((o): o is Object3D => !!o).map((upper) => ({ upper, tip: upper.getObjectByName(`${upper.name}_tip`) }));
-    const v: View = { type: e.type, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
+    const v: View = { type: e.type, roi, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
       // Jörmungand is drawn by render/serpent.ts, not swayed by a rig.
       rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
       limbs: { legL: body.getObjectByName('leg_l'), legR: body.getObjectByName('leg_r'), armL: body.getObjectByName('arm_l'), armR: body.getObjectByName('arm_r'), insect } };
@@ -3302,7 +4165,7 @@ export class EntityRenderer {
     }
     if (v.unit) xrayable(pivot, e.owner);
     // A building materialising hides nothing yet: it joins the silhouettes' occluders once built (see sync).
-    else if (e.def.kind === 'building' && !mat) occluder(pivot);
+    else if (e.def.kind === 'building' && !mat) occluder(pivot, e.owner);
     stableShadowDepth(root);
     this.contacts.add(root);
     this.views.set(e.id, v);
@@ -3315,6 +4178,54 @@ export class EntityRenderer {
  * was begun, 200 ms on a slow machine. Those are shared in turn, never freed with a view (as many as there are types).
  * A geometry that is one view's own (a stand-in model made for one building) gets edges of its own, freed with it. */
 const EDGES = new WeakMap<BufferGeometry, EdgesGeometry>();
+/**
+ * Kit d'invisibilité (the user 07/12: « des parties de squelette LCD de l'unité qui se révèlent de manière évolutive »,
+ * no balls of light): the unit's own edges in the Z's LCD green, seen through its body, revealed part after part from
+ * the ground up in steps as an LCD draws, then kept dim and flickering a little while the kit hides it (dropSkeleton).
+ */
+function lcdSkeleton(v: View): void {
+  const meshes: Mesh[] = [];
+  v.model.traverse((o) => {
+    const m = o as Mesh;
+    // its drawn parts only: no hidden hit box, no glow or glass
+    if (m.isMesh && !(o as SkinnedMesh).isSkinnedMesh && o.visible && !o.userData.noPick && [m.material].flat().every((x) => x.visible && !x.transparent)) meshes.push(m);
+  });
+  if (!meshes.length) return;
+  v.model.updateMatrixWorld(true);
+  const y = new Map(meshes.map((m) => [m, new Box3().setFromObject(m).getCenter(new Vector3()).y]));
+  meshes.sort((a, b) => y.get(a)! - y.get(b)!);
+  const mat = owned(new LineBasicMaterial({ color: 0x5aa83c, transparent: true, opacity: 0.26, depthTest: false, depthWrite: false }));
+  const parts = meshes.map((mesh, i) => {
+    const line = new LineSegments(new EdgesGeometry(mesh.geometry, 30), mat);
+    line.userData.noPick = true;
+    line.renderOrder = 5;
+    mesh.add(line);
+    return { line, n: line.geometry.attributes.position.count, at: (i / meshes.length) * 1.0 };
+  });
+  v.skel = { age: 0, parts, mat };
+}
+
+function stepSkeleton(v: View, dt: number): void {
+  const s = v.skel!;
+  s.age += dt;
+  const step = Math.floor(s.age * 15) / 15; // an LCD's refresh
+  for (const p of s.parts) {
+    const k = Math.max(0, Math.min(1, (step - p.at) / 0.35));
+    p.line.geometry.setDrawRange(0, Math.floor((k * p.n) / 2) * 2);
+  }
+  s.mat.opacity = 0.26 * (Math.random() < 0.06 ? 0.6 : 1);
+}
+
+function dropSkeleton(v: View): void {
+  const s = v.skel!;
+  for (const p of s.parts) {
+    p.line.removeFromParent();
+    p.line.geometry.dispose();
+  }
+  s.mat.dispose();
+  v.skel = undefined;
+}
+
 function edgesOf(g: BufferGeometry): EdgesGeometry {
   if (!SHARED.has(g)) return new EdgesGeometry(g, 35);
   let edges = EDGES.get(g);
@@ -3371,8 +4282,179 @@ function crownMesh(): Mesh | undefined {
 /** Where the diadem sits on the Minotaure's lowered head (the model's frame), its peak over the brow, and how big
  * (the user, 2026-12-02: on top of the skull and centred on it, checked from the front and the side, walking and
  * striking; big enough to read from the usual height). */
-const CROWN_AT: [number, number, number] = [0, 3.02, 0.2];
-const CROWN_SIZE = 1.2;
+/**
+ * The Drake géant's howdah, from its board (eq-0512/drake-geant/piste-1-x2-sans-drapeau.png, the user 07/12): a gold
+ * deck railed round with cyan-tipped posts, a banner in its player's colour down each flank. No crest: its head hangs
+ * low in flight, two gold horns on it read as stray cones (first film, 07/12).
+ * Simple shapes in the body's frame (the Drake's model, 2.1 across the wings, head +z): its flight is shape keys, no
+ * bones, so drakeRide carries the deck on its back as it rises and falls.
+ */
+// Dark gold: lit by the sun and the bloom, a brighter one read as a glowing yellow crate (first film, 07/12).
+const HOWDAH_GOLD = new MeshStandardMaterial({ color: 0x9a6a22, emissive: 0x1c1004, emissiveIntensity: 0.4, metalness: 0.6, roughness: 0.45 });
+const HOWDAH_TIP = new MeshBasicMaterial({ color: 0x8ff6ff });
+const HOWDAH_WOOD = [0x7a4a26, 0x8c5a30].map((color) => new MeshStandardMaterial({ color, roughness: 0.85 }));
+const BANNERS = new Map<number, MeshStandardMaterial>();
+/** Deck: half its width, its length, how far it stands over the back's top, along the spine from its middle (z). */
+const DECK = { half: 0.1, length: 0.46, lift: 0.04, z: 0.3 };
+/** Where its spine is read (z, the body's frame) to carry the deck. */
+const SPINE_AT = [0.5, 0.1];
+function howdah(owner: number): Group {
+  const g = new Group();
+  g.name = 'howdah';
+  const deck = new Group();
+  deck.name = 'deck';
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, m: Material = HOWDAH_GOLD) => {
+    const b = new Mesh(new BoxGeometry(w, h, d), m);
+    b.position.set(x, y, z);
+    deck.add(b);
+  };
+  const { half, length } = DECK;
+  // Its floor's frame in gold: a solid gold floor read as a yellow crate from above (second film, 07/12).
+  for (const x of [-half, half]) box(0.022, 0.022, length + 0.02, x, 0, 0);
+  for (const z of [-length / 2, 0, length / 2]) box(half * 2, 0.022, 0.022, 0, 0, z);
+  // A floor of wooden planks inside it, across, two tones by turns: the Drake's back no longer seen through (the user 07/12).
+  const planks = 9;
+  for (let i = 0; i < planks; i++) box(half * 2 - 0.004, 0.012, length / planks - 0.004, 0, 0.002, (i + 0.5) / planks * length - length / 2, HOWDAH_WOOD[i % 2]);
+  for (const x of [-half, half]) {
+    for (let i = 0; i < 4; i++) {
+      const z = (i / 3 - 0.5) * length;
+      const post = new Mesh(new CylinderGeometry(0.008, 0.01, 0.08, 6), HOWDAH_GOLD);
+      post.position.set(x, 0.05, z);
+      const tip = new Mesh(new ConeGeometry(0.012, 0.035, 6), HOWDAH_TIP);
+      tip.position.set(x, 0.105, z);
+      deck.add(post, tip);
+    }
+    box(0.008, 0.008, length, x, 0.07, 0); // the rails, top and middle
+    box(0.006, 0.006, length, x, 0.04, 0);
+  }
+  for (const z of [-length / 2, length / 2]) box(half * 2, 0.008, 0.008, 0, 0.07, z);
+  let banner = BANNERS.get(owner);
+  if (!banner) BANNERS.set(owner, (banner = new MeshStandardMaterial({ color: TEAM_COLORS[owner] ?? 0x3a7bff, roughness: 0.7, side: DoubleSide })));
+  for (const x of [-1, 1]) {
+    const cloth = new Mesh(new PlaneGeometry(0.2, 0.24), banner); // as on its board, half the flank's height
+    cloth.position.set(x * (half + 0.012), -0.13, 0.05);
+    cloth.rotation.y = Math.PI / 2;
+    const hem = new Mesh(new BoxGeometry(0.006, 0.014, 0.21), HOWDAH_GOLD); // its gold rod
+    hem.position.set(x * (half + 0.012), -0.006, 0.05);
+    deck.add(cloth, hem);
+  }
+  g.add(deck);
+  return g;
+}
+/**
+ * The Drake géant's gold armour, from its board (the user 07/12: « ajouter cornes et armure »): a helm over its head and
+ * horns, a plate down its chest, plates on its shoulders, harness straps round its body and gold rings down its tail. Cut out of its own
+ * skin, lifted off it a little, and sharing its shape keys: it bends with every wing beat, never through it.
+ * `toBody`: from the skin's frame to the body's (head +z, 2.1 across the wings), where its parts are told apart.
+ */
+function armour(skin: Mesh, toBody: Matrix4): Mesh {
+  const geo = skin.geometry;
+  const pos = geo.getAttribute('position');
+  const nrm = geo.getAttribute('normal');
+  const at = Array.from({ length: pos.count }, (_, i) => new Vector3().fromBufferAttribute(pos, i).applyMatrix4(toBody));
+  // Its trunk, not its wings: within this of the middle line.
+  const TRUNK = 0.11;
+  let headTop = -Infinity;
+  for (const p of at) if (p.z > ARMOUR.head && Math.abs(p.x) < TRUNK) headTop = Math.max(headTop, p.y);
+  const worn = (p: Vector3) =>
+    Math.abs(p.x) < TRUNK &&
+    ((p.z > ARMOUR.head && p.y > headTop - ARMOUR.helm) || // helm and horns
+      ARMOUR.straps.some((z) => Math.abs(p.z - z) < ARMOUR.strap) || // harness
+      (p.z > ARMOUR.chest[0] && p.z < ARMOUR.chest[1] && p.y > ARMOUR.chestOver && p.y < ARMOUR.chestUnder) || // chest plate, over its forelegs
+      (p.z > ARMOUR.shoulders[0] && p.z < ARMOUR.shoulders[1] && Math.abs(p.x) > ARMOUR.shoulderOut && p.y > ARMOUR.shoulderOver)); // shoulders
+  const index = geo.index;
+  const tris = index ? Array.from(index.array) : Array.from({ length: pos.count }, (_, i) => i);
+  const keep = new Map<number, number>();
+  const out: number[] = [];
+  for (let t = 0; t < tris.length; t += 3) {
+    const f = [tris[t], tris[t + 1], tris[t + 2]];
+    if (!worn(at[f[0]].clone().add(at[f[1]]).add(at[f[2]]).divideScalar(3))) continue; // its middle: its triangles are wider than a strap
+    for (const i of f) {
+      if (!keep.has(i)) keep.set(i, keep.size);
+      out.push(keep.get(i)!);
+    }
+  }
+  // Lifted off the skin along its normal, by ARMOUR.lift in the body's units.
+  const lift = ARMOUR.lift / new Vector3().setFromMatrixScale(toBody).x;
+  const src = [...keep.keys()];
+  const shell = new BufferGeometry();
+  const p = new Float32Array(src.length * 3);
+  src.forEach((i, j) => {
+    const n = nrm ? new Vector3().fromBufferAttribute(nrm, i).normalize() : new Vector3();
+    p.set([pos.getX(i) + n.x * lift, pos.getY(i) + n.y * lift, pos.getZ(i) + n.z * lift], j * 3);
+  });
+  shell.setAttribute('position', new BufferAttribute(p, 3));
+  shell.setIndex(out);
+  shell.morphTargetsRelative = geo.morphTargetsRelative;
+  shell.morphAttributes.position = (geo.morphAttributes.position ?? []).map((a) => {
+    const d = new Float32Array(src.length * 3);
+    src.forEach((i, j) => d.set([a.getX(i), a.getY(i), a.getZ(i)], j * 3));
+    return new BufferAttribute(d, 3);
+  });
+  shell.computeVertexNormals();
+  shell.setAttribute('aUnit', new BufferAttribute(new Float32Array(src.length).fill(1), 1)); // the ink pass's outline, as its body
+  const plate = new Mesh(shell, HOWDAH_GOLD);
+  plate.name = 'armour';
+  plate.morphTargetInfluences = skin.morphTargetInfluences; // the same array: its flight drives both
+  plate.morphTargetDictionary = skin.morphTargetDictionary;
+  return plate;
+}
+/** Where its armour is cut (the body's frame): past `head` its helm, the top `helm` of it; harness and tail `straps` at these z,
+ * `strap` half wide; the chest plate between `chest`, between `chestOver` and `chestUnder` (its forelegs, below, stay red as on its board); shoulder plates between `shoulders`, out past
+ * `shoulderOut`, over `shoulderOver`; `lift`, off the skin. */
+const ARMOUR = { head: 0.64, helm: 0.09, straps: [0.04, 0.2, -0.3, -0.45], strap: 0.03, chest: [0.5, 0.66], chestOver: 0.18, chestUnder: 0.3, shoulders: [0.25, 0.55], shoulderOut: 0.06, shoulderOver: 0.3, lift: 0.006 };
+const [RIDE_M, RIDE_P] = [new Matrix4(), new Vector3()];
+/** Reads its spine where the howdah sits, this frame's shape keys applied, and sets the deck on it. */
+function drakeRide(v: View): void {
+  const g = v.model.getObjectByName('howdah');
+  const body = g?.parent;
+  if (!g || !body) return;
+  type Ride = { mesh: Mesh; spine: number[]; rest: Vector3[] };
+  let ride = g.userData.ride as Ride | undefined;
+  body.updateWorldMatrix(true, true);
+  const toBody = (m: Mesh) => RIDE_M.copy(body.matrixWorld).invert().multiply(m.matrixWorld);
+  if (!ride) {
+    // Its body: the mesh with most shape keys' vertices (the saddle is the other).
+    let mesh: Mesh | undefined;
+    body.traverse((o) => {
+      if (o instanceof Mesh && o.morphTargetInfluences && o.geometry.getAttribute('position').count > (mesh?.geometry.getAttribute('position').count ?? 0)) mesh = o;
+    });
+    if (!mesh) return;
+    // The Drake's own saddle (the other mesh) poked through the howdah's floor: the howdah takes its place, its banners
+    // in the player's colour (the user 07/12).
+    body.traverse((o) => o instanceof Mesh && o !== mesh && o.morphTargetInfluences && (o.visible = false));
+    const pos = mesh.geometry.getAttribute('position');
+    const m = toBody(mesh);
+    // The spine's top over each place: on its middle line, the highest vertex near that z.
+    const top = (z: number, near = 0.05) => {
+      let best = -1;
+      let y = -Infinity;
+      for (let i = 0; i < pos.count; i++) {
+        RIDE_P.fromBufferAttribute(pos, i).applyMatrix4(m);
+        if (Math.abs(RIDE_P.x) < 0.04 && Math.abs(RIDE_P.z - z) < near && RIDE_P.y > y) [best, y] = [i, RIDE_P.y];
+      }
+      return best;
+    };
+    const spine = SPINE_AT.map((z) => top(z));
+    if (spine.includes(-1)) return;
+    const rest = spine.map((i) => RIDE_P.fromBufferAttribute(pos, i).applyMatrix4(m).clone());
+    g.userData.ride = ride = { mesh, spine, rest };
+    mesh.add(armour(mesh, m));
+  }
+  const m = toBody(ride.mesh);
+  const [front, back] = ride.spine.map((i) => ride!.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(m));
+  const deck = g.getObjectByName('deck')!;
+  const lean = Math.atan2(front.y - back.y, front.z - back.z) - Math.atan2(ride.rest[0].y - ride.rest[1].y, ride.rest[0].z - ride.rest[1].z);
+  // On the line between its two spine points, at the deck's middle, standing over the higher of them at rest.
+  const k = (DECK.z - back.z) / (front.z - back.z);
+  deck.position.set(0, back.y + (front.y - back.y) * k + Math.max(0, Math.max(ride.rest[0].y, ride.rest[1].y) - (ride.rest[1].y + (ride.rest[0].y - ride.rest[1].y) * k)) + DECK.lift, DECK.z);
+  deck.rotation.x = -lean;
+}
+// Set for the Minotaure drawn at 1 (its LOOK_SCALE since): scaled with it, so it stays on the head whatever its size
+// (shrunk to 0.51, the crown floated a tile over it, twice its size, its health bar with it; the user, 06/12).
+const CROWN_K = LOOK_SCALE.minotaure ?? 1;
+const CROWN_AT: [number, number, number] = [0, 3.02 * CROWN_K, 0.2 * CROWN_K];
+const CROWN_SIZE = 1.2 * CROWN_K;
 /** Level in the model's frame, whatever the bone's lean. */
 const CROWN_LEVEL = new Quaternion();
 const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
@@ -3448,6 +4530,51 @@ function sethEyes(v: View): void {
   eyes.matrixWorldNeedsUpdate = true;
 }
 const CROWN_P = new Vector3();
+
+/** A Minotaure drawn with its Roi's own model (board C, the user 07/12), once researched and the model loaded. */
+function roiLook(e: Entity): boolean {
+  return e.type === 'minotaure' && e.def === MINOTAURE_ROI && hasModel('minotaureroi');
+}
+/** The Minotaure Roi's two cyan gems, either side of the labyrinth on its crown (model frame, at rest; measured on
+ * public/models/minotaureroi-meshy.glb's texture), a little in front of them. */
+const ROI_GEMS: [number, number, number][] = [[0.128, 1.699, 0.285], [-0.127, 1.698, 0.287]];
+let gemMaterial: SpriteMaterial | undefined;
+/**
+ * A halo breathing on each of the Minotaure Roi's gems (the user, 07/12: "Animer de halo en jeu les deux bijoux
+ * cyan"): a soft cyan glow swelling and fading, out of step by a little; carried by the bone its head is skinned to,
+ * as Seth's eyes, so it follows the head as it walks and strikes.
+ */
+function gemHalo(v: View, t: number): void {
+  const r = v.rig!;
+  const bone = r.neck ?? r.torso;
+  let gems = v.model.userData.gems as Group | undefined;
+  if (!gems) {
+    let skin: SkinnedMesh | undefined;
+    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.skeleton.bones.includes(bone as never) && (skin = o)));
+    const i = skin ? skin.skeleton.bones.indexOf(bone as never) : -1;
+    if (!skin || i < 0) return;
+    glowMap ??= radialGlow();
+    gemMaterial ??= new SpriteMaterial({ map: glowMap, color: 0x5ff6ff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
+    gems = v.model.userData.gems = new Group();
+    gems.matrixAutoUpdate = false;
+    gems.userData.inverse = skin.skeleton.boneInverses[i];
+    for (const p of ROI_GEMS) {
+      const s = new Sprite(gemMaterial.clone());
+      s.position.set(...p);
+      s.userData.noPick = true;
+      s.raycast = () => {};
+      gems.add(s);
+    }
+    skin.add(gems);
+  }
+  gems.children.forEach((s, k) => {
+    const b = 0.5 + 0.5 * Math.sin(t * 3.2 + k * 0.9);
+    s.scale.setScalar(0.09 + 0.07 * b);
+    ((s as Sprite).material as SpriteMaterial).opacity = 0.45 + 0.5 * b;
+  });
+  gems.matrix.multiplyMatrices(bone.matrixWorld, gems.userData.inverse as Matrix4);
+  gems.matrixWorldNeedsUpdate = true;
+}
 
 const TOP = new Box3();
 /** The tip of Seth's fork, on his pike (model frame, at rest; tools/meshy/sethprep.py). */
@@ -3585,6 +4712,8 @@ const THOR_YAW = new Quaternion();
 const Y_AXIS = new Vector3(0, 1, 0);
 /** The Nain's blow, wind-up to rest: within its second between hits. */
 const DWARF_BLOW_MS = 900;
+/** Where in the Nain's blow (0..1) the hammer lands: the end of its fall. */
+const DWARF_IMPACT = 0.53;
 /** A floater held higher off the ground (tiles; the Fantôme, the user, 03/12). Render only. */
 const LIFT: Record<string, number> = { fantome: 0.25 };
 /**
@@ -3717,6 +4846,13 @@ const STRIKES: Record<string, Strike> = {
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
+  // Proposals (07/12, « attaques manquantes »): Odin and Athéna lunge at the foe, the chest drawn back then thrown
+  // into the thrust (their spears are not on their arms: an arm moved would leave them standing); Osiris brings his
+  // flail down from over his head; the Esprit strikes with each arm in turn.
+  odin: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
+  athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
+  osiris: { arms: [1], up: -2.6, down: 0.35, lean: 0.35, twist: 0.6 },
+  esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
@@ -3738,6 +4874,10 @@ const STRIKES: Record<string, Strike> = {
   // then whipped forward over the last part of the wind-up (`release`), the arm reaching at the foe as the spear
   // leaves (throwSpear hides the one in her fist); the spear in it kept level, point first (`aim`, its haft's pitch).
   walkyrie: { arms: [1], up: -3.3, down: -1.25, lean: 0.35, twist: 0.6, release: 0.4, aim: -0.8 },
+  // The Golem of the eq-0512 board has no cannon (the user 08/12): it hurls its boulder overhand, the arm drawn up
+  // and back over its shoulder, then swung forward at the foe, the body thrown into it. Its boulder leaves 0.6 s
+  // before the sim's shot (render/effects.ts AHEAD): the blow run that far ahead (lag), from the fist (tip, the model's).
+  golem: { arms: [0], up: -2.6, down: -1.2, lean: 0.35, twist: 0.4, tip: [0.55, 0.42, 0.15], lag: -1.33 },
   // Great fists, one then the other, the torso swinging behind each.
   // its long arms swung back, then forward and up to the foe in turn: raised overhead, its mesh opened at the armpit (03/12)
   immortel: { arms: [0, 1], up: 0.55, down: -1.35, lean: 0.3, twist: 0.5, alternate: true },
@@ -3754,31 +4894,506 @@ const STRIKES: Record<string, Strike> = {
   // turned away, then swung round and in onto the foe, the body leaning into it; dust and chips where it lands.
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
+/** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95 };
+/** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
+ * l'animation de marche doit être un peu ralenti »). */
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
 
+/**
+ * A blow's phase from the sim's cooldown, for a fighter without a rig of its own: -1 fully wound up as its hit nears,
+ * 1 the moment it lands (its shot leaves then, and the effects' sparks with it), eased back after; 0 at rest.
+ */
+function blowPhase(e: Entity, holdMs = STRIKE_HOLD_MS): number {
+  const a = (e.def as UnitDef).attack;
+  const o = e.order?.kind;
+  if (!a || e.cooldown <= 0 || (o !== 'attack' && o !== 'attackMove')) return 0;
+  const since = ((ticks(a.cooldown) - e.cooldown) / TICK_RATE) * 1000;
+  const left = (e.cooldown / TICK_RATE) * 1000;
+  const wind = Math.min(STRIKE_WIND_MS, a.cooldown * 1000 * 0.45);
+  if (since < holdMs) {
+    const u = since / holdMs;
+    return u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
+  }
+  if (left < wind) {
+    const u = 1 - left / wind;
+    return -(1 - (1 - u) * (1 - u));
+  }
+  return 0;
+}
+
+const TURN_A = new Vector3();
+const TURN_Q = new Quaternion();
+const TURN_P = new Quaternion();
+const SIDE = new Vector3(1, 0, 0);
+/** Turns a bone by `angle` about `axis`, given in the model's frame, on top of the pose its clip gave it this frame. */
+function swingBone(model: Object3D, bone: Object3D | undefined, axis: Vector3, angle: number): void {
+  if (!bone?.parent) return;
+  // The mixer writes a bone only when its clip's value changes (three's PropertyMixer): under a clip held still, the
+  // bone keeps what we turned it to last frame, and turning it again each frame made it drift further at every blow
+  // (the Serf's chest, the user 07/12: « se penche de plus en plus vers le bas à chaque coup »). So, first time this
+  // frame, if the bone is still as we left it, start again from its pose before our turn.
+  const ud = bone.userData;
+  if (ud.swingFrame !== skinClock.frame) {
+    if (ud.swung && bone.quaternion.equals(ud.swung)) bone.quaternion.copy(ud.swingBase);
+    (ud.swingBase ??= new Quaternion()).copy(bone.quaternion);
+    ud.swingFrame = skinClock.frame;
+  }
+  if (angle) {
+    model.getWorldQuaternion(TURN_Q);
+    bone.parent.getWorldQuaternion(TURN_P);
+    TURN_A.copy(axis).applyQuaternion(TURN_Q).applyQuaternion(TURN_P.invert()).normalize();
+    bone.quaternion.premultiply(TURN_Q.setFromAxisAngle(TURN_A, angle));
+  }
+  (ud.swung ??= new Quaternion()).copy(bone.quaternion);
+}
+
+const UP = new Vector3(0, 1, 0);
+/**
+ * A bite (the user 07/12, the Allosaure: « ouvrir sa gueule et la secouer un peu de côté »; the Créature: « une
+ * animation de morsure plus violente avec la gueule ouverte »). As the hit nears the head draws back and up, the jaws
+ * open wide; on the hit it snaps down onto the foe and, jaws still open on it, shakes from side to side, dying out.
+ * The Créature, which has no jaw of its own, pounces: its whole body thrown forward on the bite, then back.
+ */
+function biteBlow(v: View, e: Entity): void {
+  const k = blowPhase(e, 520);
+  const m = v.model;
+  if (!k) {
+    if (m.userData.pounced) m.position.x = m.position.z = m.userData.pounced = 0;
+    return;
+  }
+  const [jaw, head, neck] = (m.userData.biteBones ??= ['jaw', 'head', 'neck'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
+  const lift = Math.max(0, -k);
+  const hit = Math.max(0, k);
+  const shake = hit * Math.sin((1 - hit) * Math.PI * 5);
+  swingBone(m, jaw, SIDE, 0.75 * lift + 0.55 * hit);
+  swingBone(m, head, SIDE, -0.35 * lift + 0.15 * hit);
+  swingBone(m, head, UP, 0.22 * shake);
+  swingBone(m, neck, UP, 0.18 * shake);
+  if (!jaw) {
+    // the pounce, along its facing
+    const go = 0.4 * hit - 0.12 * lift;
+    m.position.x = Math.sin(v.heading) * go;
+    m.position.z = Math.cos(v.heading) * go;
+    m.userData.pounced = 1;
+    swingBone(m, neck, SIDE, -0.45 * lift + 0.5 * hit);
+    // no jaw on this model: the head reared back hard, then snapped down on the foe
+    swingBone(m, head, SIDE, -0.45 * lift + 0.35 * hit);
+  }
+}
+
+/**
+ * A part of a static mesh swung about a pivot line across it (the model's X axis), in a copy of its geometry of its
+ * own: `weight` picks the part's vertices (0..1, by their place in the mesh's own space, so a soft edge bends rather
+ * than tears), `py`/`pz` the pivot, `th` the angle now (negative brings what hangs below the pivot forward and up).
+ * `mesh`: the mesh's name, else the model's first. Rewritten only when the angle changes.
+ */
+function swingPart(m: Object3D, key: string, th: number, weight: (x: number, y: number, z: number) => number, py: number, pz: number, mesh?: string): void {
+  type Part = { mesh: Mesh; base: Float32Array; nbase: Float32Array; w: Float32Array; at: number };
+  const parts = (m.userData.swung ??= {}) as Record<string, Part>;
+  if (!parts[key]) {
+    if (!th) return;
+    let found: Mesh | undefined;
+    m.traverse((o) => (found ??= o instanceof Mesh && (!mesh || o.name === mesh) ? o : undefined));
+    if (!found) return;
+    const g = found.geometry.clone();
+    const pos = g.attributes.position;
+    const nrm = g.attributes.normal;
+    const base = new Float32Array(pos.count * 3);
+    const nbase = new Float32Array(pos.count * 3);
+    const w = new Float32Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      base.set([pos.getX(i), pos.getY(i), pos.getZ(i)], i * 3);
+      if (nrm) nbase.set([nrm.getX(i), nrm.getY(i), nrm.getZ(i)], i * 3);
+      w[i] = weight(base[i * 3], base[i * 3 + 1], base[i * 3 + 2]);
+    }
+    g.setAttribute('position', new BufferAttribute(base.slice(), 3));
+    if (nrm) g.setAttribute('normal', new BufferAttribute(nbase.slice(), 3));
+    found.geometry = g; // shortcut: the copy is not freed with the view; one per such unit that ever fought
+    parts[key] = { mesh: found, base, nbase, w, at: 0 };
+  }
+  const a = parts[key];
+  if (Math.abs(a.at - th) < 1e-3) return;
+  a.at = th;
+  const pos = a.mesh.geometry.attributes.position as BufferAttribute;
+  const nrm = a.mesh.geometry.attributes.normal as BufferAttribute | undefined;
+  const P = pos.array as Float32Array;
+  const N = nrm?.array as Float32Array | undefined;
+  for (let i = 0; i < a.w.length; i++) {
+    if (!a.w[i]) continue;
+    const c = Math.cos(th * a.w[i]), s = Math.sin(th * a.w[i]);
+    const dy = a.base[i * 3 + 1] - py, dz = a.base[i * 3 + 2] - pz;
+    P[i * 3 + 1] = py + dy * c - dz * s;
+    P[i * 3 + 2] = pz + dy * s + dz * c;
+    if (N) {
+      const ny = a.nbase[i * 3 + 1], nz = a.nbase[i * 3 + 2];
+      N[i * 3 + 1] = ny * c - nz * s;
+      N[i * 3 + 2] = ny * s + nz * c;
+    }
+  }
+  pos.needsUpdate = true;
+  if (nrm) nrm.needsUpdate = true;
+  a.mesh.geometry.computeBoundingSphere();
+}
+
+/** The Moissonneur raising its arms as its blade of light sweeps (the user 07/12: « le robot doit lever les bras au
+ * moment de l'arc »): its two thin arms, hanging clear of its body on either side (measured on moissonneur-meshy.glb),
+ * swung forward about their shoulders to point level at the foe as the hit lands, then let down. */
+function reaperArms(v: View, e: Entity): void {
+  const k = blowPhase(e, 450);
+  // brought up level at the foe as the spark flies, not raised overhead (the user 07/12: « il doit juste les placer à
+  // l'horizontal vers sa cible au moment de l'étincelle, pas les lever verticalement »)
+  const raise = MathUtils.smoothstep(k < 0 ? -k * -k : k, 0, 1);
+  swingPart(v.model, 'arms', -1.45 * raise, (x, y) => MathUtils.smoothstep(Math.abs(x), 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08), 0, 0);
+}
+
+/** The Drone's arm in time with its zap (the user 07/12: « il faut voir la pelle s'abattre ou se lever quand le coup
+ * est donné, de manière synchrone avec l'éclair », then « tout le bras doit bouger, pas seulement la pelle »): the whole
+ * arm, from its root on top of the body to its bucket out in front (measured on drone-meshy.glb), raised about its
+ * shoulder through the wind-up, then slammed down past rest as the arc leaves. */
+function droneShovel(v: View, e: Entity): void {
+  const k = blowPhase(e, 380);
+  const th = k < 0 ? -0.7 * MathUtils.smoothstep(-k, 0, 1) : 0.22 * k * k;
+  const ss = MathUtils.smoothstep;
+  swingPart(
+    v.model,
+    'arm',
+    th,
+    (x, y, z) => (1 - ss(Math.abs(x), 0.25, 0.32)) * Math.max(ss(y, 0.18, 0.3) * ss(z, -0.22, -0.1), ss(z, 0.6, 0.72) * ss(y, -0.35, -0.25)),
+    0.24,
+    0,
+    'Mesh_0',
+  );
+}
+
+/** The Orbe on the move charging before it fires (the user 07/12: « ça doit plutôt être comme un fluide qui court le long
+ * des anneaux avant de former le tir »): through the wind-up, streams of violet plasma run round each ring, an additive
+ * skin over it that turns with it; faster, longer and brighter as the shot nears, gone as the bolt leaves (Effects). */
+const RING_FLOW_VS = `varying vec3 vRingP; void main() { vRingP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const RING_FLOW_FS = `uniform float uT; uniform float uCharge; uniform vec3 uC; uniform vec3 uA; uniform vec3 uB; varying vec3 vRingP;
+void main() {
+  vec3 d = vRingP - uC;
+  float ang = atan(dot(d, uB), dot(d, uA)) / 6.2831853 + 0.5;
+  // three streams running round, longer as it charges, with a ripple through them
+  float run = fract(ang * 3.0 - uT);
+  float len = 0.25 + 0.6 * uCharge;
+  float body = smoothstep(0.0, 0.08, run) * (1.0 - smoothstep(len - 0.12, len, run));
+  float head = smoothstep(len - 0.18, len, run) * (1.0 - smoothstep(len, len + 0.02, run));
+  float ripple = 0.7 + 0.3 * sin(ang * 70.0 - uT * 25.0);
+  vec3 c = mix(vec3(0.5, 0.12, 1.0), vec3(0.85, 0.55, 1.0), head);
+  gl_FragColor = vec4(c * (body * ripple * 0.42 + head * 0.85) * uCharge, 1.0);
+}`;
+function orbCharge(v: View, e: Entity, dt: number): void {
+  const lift = Math.max(0, -blowPhase(e, 450));
+  const m = v.model;
+  const ud = m.userData as { flow?: { mats: ShaderMaterial[]; skins: Mesh[]; t: { value: number }; charge: { value: number } } };
+  if (!ud.flow) {
+    if (!lift) return;
+    const t = { value: 0 };
+    const charge = { value: 0 };
+    const mats: ShaderMaterial[] = [];
+    const skins: Mesh[] = [];
+    m.traverse((o) => {
+      if (!/^spin_/.test(o.name)) return;
+      o.traverse((r) => {
+        if (!(r instanceof Mesh) || r.userData.flowSkin) return;
+        r.geometry.computeBoundingBox();
+        const box = r.geometry.boundingBox!;
+        const size = box.getSize(new Vector3());
+        // the ring's plane: its two widest extents; its axis the thinnest
+        const axes = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)];
+        const order = [0, 1, 2].sort((i, j) => size.getComponent(j) - size.getComponent(i));
+        const mat = new ShaderMaterial({
+          uniforms: { uT: t, uCharge: charge, uC: { value: box.getCenter(new Vector3()) }, uA: { value: axes[order[0]] }, uB: { value: axes[order[1]] } },
+          vertexShader: RING_FLOW_VS,
+          fragmentShader: RING_FLOW_FS,
+          transparent: true,
+          depthWrite: false,
+          blending: AdditiveBlending,
+        });
+        const skin = new Mesh(r.geometry, mat);
+        skin.userData.noPick = skin.userData.flowSkin = true;
+        skin.scale.setScalar(1.015);
+        skin.renderOrder = 6;
+        r.add(skin);
+        mats.push(mat);
+        skins.push(skin);
+      });
+    });
+    ud.flow = { mats, skins, t, charge };
+  }
+  const f = ud.flow;
+  f.charge.value = lift;
+  f.t.value += dt * (0.6 + 2.6 * lift * lift); // the streams race round faster as the shot nears
+  for (const s of f.skins) s.visible = lift > 0.01;
+}
+
+/** The Ankylosaure's club (the user 07/12, after « la vitesse de la queue doit s'accélérer jusqu'à l'impact », « La boule
+ * devrait revenir immédiatement après avoir frappé. Sans amorti », then, of a body turned some other way: « la position de
+ * départ n'est absolument pas celle de l'animation d'origine », and « l'animation d'impact a lieu au moment où la boule
+ * touche l'unité visée. Dès que ce contact a lieu, la boule revient, puis l'ankylosaure revient en position initiale »).
+ * The game's own gesture: facing its foe, the tail drawn back (its clip 0 to 0.2), then the body's turn of three-eighths
+ * round (CLUB_TURN) sweeps the drawn-back club onto the foe; measured, the club is nearest the foe with the turn done and
+ * the clip at 0.2. So the turn is the blow: faster and faster, it ends on the frame of the hit, the club on the foe. At
+ * once the tail goes back to rest (0.2 to 0) at an even pace, the body still turned; then only the body turns back to
+ * face its foe, at its usual pace (`TURN_SPEED`), to its pose before the blow. Timed to the frame (`tickAlpha`). */
+const ANKY_COCK_MS = 600;
+const ANKY_SWING_MS = 260;
+const ANKY_BACK_MS = 320;
+/** The body's turn back to its foe, at `TURN_SPEED`, after the club's way back. */
+const ANKY_UNTURN_MS = 270;
+function ankyTimes(e: Entity, cooldown: number): { left: number; since: number; cock: number } {
+  const cycle = (ticks(cooldown) / TICK_RATE) * 1000;
+  return {
+    left: Math.max(0, ((e.cooldown - tickAlpha) / TICK_RATE) * 1000),
+    since: ((ticks(cooldown) - e.cooldown + tickAlpha) / TICK_RATE) * 1000,
+    cock: Math.max(1, Math.min(ANKY_COCK_MS, cycle - ANKY_SWING_MS - ANKY_BACK_MS - ANKY_UNTURN_MS)),
+  };
+}
+/** Where in its clip (0..1) the tail is. */
+/**
+ * Ankylosaures whose coming blow, or the one just struck, had no wind-up: the game strikes at once when a fighter with
+ * its cooldown run out comes in reach, with no time to draw the club back. That blow is played without a gesture, facing
+ * its foe, only its impact seen (the user 07/12, after a half blow at the start: « B, rendu seul »). The sim lowers the
+ * cooldown at the start of a tick and strikes later in it, so a cooldown of 0 is only ever seen before such a blow.
+ */
+const ANKY_COLD = new Set<number>();
+function ankyColdSeen(e: Entity, cooldown: number): void {
+  if (e.cooldown === 0) ANKY_COLD.add(e.id);
+  else if (ankyTimes(e, cooldown).since >= ANKY_BACK_MS) ANKY_COLD.delete(e.id); // that blow's time is over: the next is drawn back
+}
+function ankyClip(e: Entity, cooldown: number): number {
+  if (ANKY_COLD.has(e.id)) return 0;
+  const { left, since, cock } = ankyTimes(e, cooldown);
+  if (since >= 0 && since < ANKY_BACK_MS) return 0.2 * (1 - since / ANKY_BACK_MS); // going back, evenly
+  if (left < ANKY_SWING_MS) return 0.2; // drawn back, swept round by the body's turn
+  if (left < ANKY_SWING_MS + cock) return 0.2 * MathUtils.smoothstep(ANKY_SWING_MS + cock - left, 0, cock); // drawn back slowly
+  return 0;
+}
+/** How far (0..1) of CLUB_TURN the body is turned: faster and faster into the hit, held while the club goes back.
+ * Undefined otherwise: it then faces its foe, turning back at its usual pace. */
+function ankyTurn(e: Entity, cooldown: number): number | undefined {
+  const { left, since } = ankyTimes(e, cooldown);
+  if (since >= 0 && since < ANKY_BACK_MS) return 1;
+  if (left < ANKY_SWING_MS) return (1 - left / ANKY_SWING_MS) ** 2;
+  return undefined;
+}
+/** The Ankylosaure's catapult (tools/meshy/ankylocatapulte.py): its arm at rest laid back over the tail, swung forward
+ * faster and faster onto its stop as the rock leaves (the shot comes as the cooldown runs out, so the rock leaves the
+ * cup there: muzzle), then let back down slowly. Just before, its driver throws himself back pulling the lever in his
+ * right fist, which sets it off (the user 08/12: « que le chevalier tire une sorte de manette au moment où le trébuchet
+ * se déclenche »); he lets it go as the arm comes back. */
+const CATAPULT_SWING = 1.6; // radians, from laid back to its stop forward of upright
+const CATAPULT_THROW_MS = 220;
+const CATAPULT_BACK_MS = 900;
+const LEVER_PULL_MS = 260; // the pull, ending as the arm starts
+const LEVER_LEAN = -0.26; // radians the driver leans back by, as built (tools/meshy/ankylocatapulte.py LEAN)
+const LEVER_TILT = -0.55; // radians the lever is pulled back by, towards him
+const LEVER_HOLD_MS = 350;
+const LEVER_LET_MS = 400;
+const _lean = new Quaternion();
+function catapultArm(v: View, e: Entity, lobbing: boolean): void {
+  const ud = v.model.userData;
+  const arm = (ud.catapultArm ??= v.model.getObjectByName('catapulte_bras') ?? null) as Object3D | null;
+  if (!arm) return;
+  const driver = (ud.catapultDriver ??= v.model.getObjectByName('cavalier') ?? null) as Object3D | null;
+  const lever = (ud.catapultLever ??= v.model.getObjectByName('cavalier_levier') ?? null) as Object3D | null;
+  let k = 0;
+  let pull = 0;
+  if (lobbing && !ANKY_COLD.has(e.id)) {
+    const { left, since } = ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1);
+    if (since >= 0 && since < CATAPULT_BACK_MS) {
+      k = 1 - MathUtils.smoothstep(since, 0, CATAPULT_BACK_MS);
+      pull = 1 - MathUtils.smoothstep(since, LEVER_HOLD_MS, LEVER_HOLD_MS + LEVER_LET_MS);
+    } else {
+      if (left < CATAPULT_THROW_MS) k = (1 - left / CATAPULT_THROW_MS) ** 2;
+      pull = MathUtils.smoothstep(CATAPULT_THROW_MS + LEVER_PULL_MS - left, 0, LEVER_PULL_MS);
+    }
+  }
+  arm.rotation.x = CATAPULT_SWING * k;
+  // both hang from bones, so each keeps its rest turn: turned from it about x, the model's own
+  tilt(driver, LEVER_LEAN * pull);
+  tilt(lever, LEVER_TILT * pull); // further than his fist goes: seen from the game's height
+}
+function tilt(o: Object3D | null, angle: number): void {
+  if (!o) return;
+  const rest = (o.userData.rest ??= o.quaternion.clone()) as Quaternion;
+  o.quaternion.copy(rest).multiply(_lean.setFromAxisAngle(X_AXIS, angle));
+}
+const X_AXIS = new Vector3(1, 0, 0);
+
+/** How far the world has gone past its last tick (0..1), set each frame by `sync`: blows timed to the frame. */
+let tickAlpha = 0;
+
+/** Fighters striking with their tool in both hands (the user 07/12: « un geste de frappe avec son outil, synchronisé
+ * avec l'étincelle »): the Serf and the Cadavre réanimé, who wears its look. */
+const TOOL_BLOWS = new Set(['serf', 'cadavre']);
+/** The tool drawn back low as the hit nears, then swung up from below into the foe as it lands (the effects' knock and
+ * sparks then), the chest thrown after it; over whatever clip plays. */
+function toolBlow(v: View, e: Entity): void {
+  const k = blowPhase(e);
+  const m = v.model;
+  const [ra, rf, sp] = (m.userData.blowBones ??= ['RightArm', 'RightForeArm', 'Spine02'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
+  const lift = Math.max(0, -k);
+  const hit = Math.max(0, k);
+  // From below, out of the rest pose (the user 07/12: « la frappe doit venir du bas, de sa position de repos »): the
+  // tool drawn back low behind the hip, then swung forward and up into the foe as the hit lands. The arm holding it only,
+  // the right (models.ts arm): the left one stays as at rest (the user 07/12: « Il ne faut pas qu'il lève sa main
+  // gauche, seulement la main avec son outil »).
+  swingBone(m, ra, SIDE, 0.55 * lift - 1.35 * hit);
+  swingBone(m, rf, SIDE, -0.25 * lift - 0.35 * hit);
+  swingBone(m, sp, SIDE, -0.12 * lift + 0.3 * hit);
+}
+
+/** Apollon v5's turn to shoot (rad), from his idle's facing: side on, his bow shoulder to his foe. */
+const SHOT_TURN = Math.PI / 2;
+/** How his lean to his foe's height is shared down his spine, the lowest bone first (Meshy's rig). */
+const SHOT_LEAN: [string, number][] = [['Spine02', 0.5], ['Spine01', 0.3], ['Spine', 0.2]];
+/** How far his chest turns as he draws (rad): to his foe at the string, side on at full draw; his legs stay halfway. */
+const SHOT_OPEN = Math.PI / 2;
+/** The share of that turn his head takes back, to keep his foe in sight. */
+const SHOT_HEAD = 0.5;
+/** He bends from the waist this share of the angle to his foe, at most SHOT_LEAN_MAX (rad), his arms kept a T along
+ * the arrow (an archer's form); his arms take the rest. */
+const SHOT_LEAN_SHARE = 0.4;
+const SHOT_LEAN_MAX = 0.4;
+/** Head, bow arm, string arm (Meshy's rig). */
+const SHOT_BONES = ['Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand'];
+/** His string hand, seconds after an arrow: flung back by (SHOT_LOOSE back from his chin), at the string by the bow
+ * (SHOT_NOCK of the way from his chin to his bow, his chest to his foe), drawn to his chin, where it holds until the next. */
+const SHOT_DRAW = [0.1, 0.45, 0.95];
+const SHOT_NOCK = 0.8;
+/** His chin, from his head bone (0) down to his neck bone (1). */
+const SHOT_CHIN = 0.6;
+/** His string hand at his chin, this far toward its own shoulder. */
+const SHOT_CHEEK = 0.2;
+/** How far the string runs before his chest and face (world units, across the arrow): 0.3 put his string hand in his
+ * chin (the user, 08/12, on v6: "elle tend à entrer encore dans le menton"). */
+const SHOT_CLEAR = 0.38;
+/** At full draw his string hand this far further back along the arrow, past his chin (the user, 08/12: "reculer encore un
+ * peu la main pour tendre plus la corde"). */
+const SHOT_BACK = 0.12;
+/** His fingers on the string, past his wrist bone by this share of his forearm's run to it. */
+const SHOT_FINGERS = 0.25;
+/** His bowstring's radius in the world (he stands 3.5 high). */
+const BOW_STRING_RADIUS = 0.012;
+/** His arrow (world, he stands 3.5 high): how far its tip stands past his bow, and its shaft's radius. */
+const ARROW_PAST = 0.4;
+const ARROW_RADIUS = 0.018;
+const SHOT_LOOSE = 0.25;
+/** The share of his bow wrist's turn about the forearm that the forearm takes. */
+const SHOT_WRIST_TO_FORE = 0.6;
+
+type BowAxes = { up: Vector3; fwd: Vector3; mid: Vector3 };
+/** His bow as he walks, in his own frame (facing +Z, his bow hand at -X): its upper tip a little forward and in to
+ * his shoulder, so its lower limb stands out from his leg and his cape; its belly ahead. */
+const CARRY = { up: [0.25, 0.85, 0.45], aim: [-0.2, 0, 1], ease: 6 };
+
+/** A bow's own axes (its local frame): along its stave, the way its arrow flies (from its tips to its grip), its middle. */
+function bowAxes(bow: Mesh): BowAxes {
+  const pos = bow.geometry.attributes.position;
+  bow.geometry.computeBoundingBox();
+  const box = bow.geometry.boundingBox!;
+  const size = box.getSize(new Vector3()).toArray();
+  const mid = box.getCenter(new Vector3());
+  const order = [0, 1, 2].sort((a, b) => size[b] - size[a]); // stave, depth, thickness
+  const [s, d] = order;
+  let tips = 0, nt = 0, grip = 0, ng = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const along = Math.abs(pos.getComponent(i, s) - mid.getComponent(s)) / (size[s] / 2);
+    if (along > 0.85) { tips += pos.getComponent(i, d); nt++; } else if (along < 0.15) { grip += pos.getComponent(i, d); ng++; }
+  }
+  const up = new Vector3().setComponent(s, 1);
+  const fwd = new Vector3().setComponent(d, grip / Math.max(ng, 1) > tips / Math.max(nt, 1) ? 1 : -1);
+  return { up, fwd, mid };
+}
+
+/** A bow's nocks (its local frame): the middle of each tip's last few verts, on the string's side. */
+function bowNocks(bow: Mesh, axes: BowAxes): [Vector3, Vector3] {
+  const pos = bow.geometry.attributes.position;
+  const s = axes.up.x ? 0 : axes.up.y ? 1 : 2;
+  const box = bow.geometry.boundingBox!;
+  const half = (box.max.getComponent(s) - box.min.getComponent(s)) / 2;
+  const ends = [new Vector3(), new Vector3()], n = [0, 0];
+  const p = new Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const along = (p.getComponent(s) - axes.mid.getComponent(s)) / half;
+    if (Math.abs(along) > 0.96) (ends[along > 0 ? 0 : 1].add(p), n[along > 0 ? 0 : 1]++);
+  }
+  return [ends[0].divideScalar(Math.max(1, n[0])), ends[1].divideScalar(Math.max(1, n[1]))];
+}
+
+/** The rotation taking x, y, z to up, aim and their cross. */
+function basis(up: Vector3, aim: Vector3): Quaternion {
+  const m = new Matrix4().makeBasis(up.clone().normalize(), aim.clone().normalize(), up.clone().cross(aim).normalize());
+  return new Quaternion().setFromRotationMatrix(m);
+}
+
+/** Where his arrow's line starts: by his chin, on his string hand's side (world). */
+function bowAnchor(head: Object3D, stringArm: Object3D): Vector3 {
+  const h = head.getWorldPosition(new Vector3()).lerp(head.parent!.getWorldPosition(new Vector3()), SHOT_CHIN); // his head bone is at its base: the chin is lower
+  return h.lerp(stringArm.getWorldPosition(new Vector3()), SHOT_CHEEK);
+}
+
+function armLength(arm: Object3D, fore: Object3D, hand: Object3D): number {
+  const a = arm.getWorldPosition(new Vector3()), f = fore.getWorldPosition(new Vector3()), h = hand.getWorldPosition(new Vector3());
+  return a.distanceTo(f) + f.distanceTo(h);
+}
+
+function ease(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/** An arm's hand to a point (world), its elbow toward pole: each bone turned in the world by turn. */
+function twoBone(arm: Object3D, fore: Object3D, hand: Object3D, target: Vector3, pole: Vector3, turn: (b: Object3D, q: Quaternion) => void): void {
+  const s = arm.getWorldPosition(new Vector3()), el = fore.getWorldPosition(new Vector3()), h = hand.getWorldPosition(new Vector3());
+  const a = s.distanceTo(el), b = el.distanceTo(h);
+  const to = target.clone().sub(s);
+  const d = Math.min(Math.max(to.length(), Math.abs(a - b) + 1e-3), a + b - 1e-3);
+  const dir = to.normalize();
+  const x = (a * a - b * b + d * d) / (2 * d);
+  const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const elbow = s.clone().addScaledVector(dir, x).addScaledVector(bend, Math.sqrt(Math.max(0, a * a - x * x)));
+  turn(arm, new Quaternion().setFromUnitVectors(el.sub(s).normalize(), elbow.clone().sub(s).normalize()));
+  const e2 = fore.getWorldPosition(new Vector3()), h2 = hand.getWorldPosition(new Vector3());
+  turn(fore, new Quaternion().setFromUnitVectors(h2.sub(e2).normalize(), s.addScaledVector(dir, d).sub(e2).normalize()));
+}
+
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
-const BOW_NOCKS: [number, number, number][] = [[0.95, 2.816, -0.049], [0.95, 0.585, -0.049]];
-const BOW_ANCHOR: [number, number, number] = [-0.1, 3.0, 0.14];
+const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424, -0.279]];
+const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
 const ARROW_LENGTH = 1.15;
 const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
+// The nocked arrow as bright as the one in flight (the user 08/12): its white-gold core unlit, an additive gold halo
+// round it, the colours of its streak (effects.ts 'apollon').
+const ARROW_CORE = new MeshBasicMaterial({ color: 0xfff4d0 });
+const ARROW_HALO = new MeshBasicMaterial({ color: 0xffe070, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false });
+const ARROW_HALO_WIDTH = 2.6;
 
 /**
  * Apollon's string and arrow, made once per view, in his skinned mesh's frame (the rig's): `on` a rest point carried by
  * a bone where it is now, `world` that point in the world, `string` the string through its three points, `arrow` the
  * arrow from its nock along `dir`, or none.
  */
-function bowParts(v: View) {
+function bowParts(v: View, worldRadius?: [number, number]) {
   const ud = v.model.userData;
   if (ud.bowParts !== undefined) return ud.bowParts as ReturnType<typeof makeBowParts> | null;
   let skin: SkinnedMesh | undefined;
   v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (skin = o)));
-  return (ud.bowParts = skin ? makeBowParts(skin) : null);
+  return (ud.bowParts = skin ? makeBowParts(skin, worldRadius) : null);
 }
-function makeBowParts(skin: SkinnedMesh) {
-  const rod = (r: number) => {
-    const m = new Mesh(new CylinderGeometry(r, r, 1, 5), BOW_GOLD);
+/** worldRadius: its string's and its arrow's radii in the world, whatever its skin's scale (Meshy's glb is in centimetres). */
+function makeBowParts(skin: SkinnedMesh, worldRadius?: [number, number]) {
+  skin.updateWorldMatrix(true, false);
+  const unit = 1 / skin.getWorldScale(new Vector3()).x;
+  const thick = worldRadius ? (worldRadius[0] / 0.009) * unit : 1;
+  const thickArrow = worldRadius ? (worldRadius[1] / 0.022) * unit : 1;
+  const rod = (r: number, mat: Material = BOW_GOLD) => {
+    const m = new Mesh(new CylinderGeometry(r, r, 1, 5), mat);
     m.frustumCulled = false;
     skin.add(m);
     return m;
@@ -3786,11 +5401,15 @@ function makeBowParts(skin: SkinnedMesh) {
   const span = (m: Mesh, a: Vector3, b: Vector3) => {
     m.position.copy(a).lerp(b, 0.5);
     m.quaternion.setFromUnitVectors(Y_AXIS, b.clone().sub(a).normalize());
-    m.scale.set(1, a.distanceTo(b), 1);
+    const r = m === shaft ? thickArrow : m === halo ? thickArrow * ARROW_HALO_WIDTH : thick;
+    m.scale.set(r, a.distanceTo(b), r);
   };
-  const strings = [rod(0.009), rod(0.009)];
-  const shaft = rod(0.022);
-  const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), BOW_GOLD);
+  const strings: Mesh[] = [];
+  strings.push(rod(0.009), rod(0.009));
+  const shaft = rod(0.022, ARROW_CORE);
+  const halo = rod(0.022, ARROW_HALO);
+  const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), ARROW_CORE);
+  head.scale.setScalar(thickArrow);
   skin.add(head);
   return {
     on(bone: Object3D, p: [number, number, number] | Vector3) {
@@ -3811,11 +5430,14 @@ function makeBowParts(skin: SkinnedMesh) {
       span(strings[0], top, m);
       span(strings[1], m, bottom);
     },
-    arrow(nock: Vector3 | undefined, dir: Vector3 | undefined) {
-      shaft.visible = head.visible = !!(nock && dir);
+    /** Nocked at `nock`, along `dir`; or from `nock` to `to` when given (skin frame). */
+    arrow(nock: Vector3 | undefined, dir: Vector3 | undefined, to?: Vector3) {
+      shaft.visible = halo.visible = head.visible = !!(nock && dir);
       if (!nock || !dir) return;
-      const tip = nock.clone().add(dir.clone().multiplyScalar(ARROW_LENGTH));
+      const tip = to ?? nock.clone().add(dir.clone().multiplyScalar(ARROW_LENGTH));
+      if (to) dir = to.clone().sub(nock).normalize();
       span(shaft, nock, tip);
+      span(halo, nock, tip);
       head.position.copy(tip);
       head.quaternion.setFromUnitVectors(Y_AXIS, dir);
     },

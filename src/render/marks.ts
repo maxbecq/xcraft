@@ -4,6 +4,7 @@ import { ABILITIES, FLY_HEIGHT } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
+import { BEACON_FLYING } from './effects';
 import { picture } from './textures';
 
 /** A lasting effect on a unit, as shown: its key (an ability's, for its pictogram), colour, and whether it helps. */
@@ -30,19 +31,18 @@ export function marksOf(e: Entity): Mark[] {
   const out: Mark[] = [];
   if (e.invuln > 0 && e.def.kind === 'unit') out.push(INVULN);
   if (e.boost > 0) out.push(BOOST);
+  // (the Kit Détection's radar: a 3D scope over the socle, render/zfx.ts Radars)
   return out;
 }
 
 /** Zones that last on the ground: their centre, reach (tiles) and colour. */
 function zones(world: World, seen: (x: number, y: number) => boolean, put: (x: number, z: number, r: number, color: number) => void): void {
-  for (const z of world.clouds) if (z.hits > 0 && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.r / FP, 0x8aff4a);
+  // (Explosif toxique's cloud has no ring: the user 07/12, « pas besoin du cercle au sol »; its fog says where it is.)
   // Zones revealed for a while (Observation céleste, balises, Observatoire…): their reach in tiles, the Forge's by default.
-  // A Z player's Balise de révélation: a dim green ring (the user, 04/12: the bright one dazzled), its light added to the ground.
-  for (const z of world.scans) if (z.left > 0 && world.players[z.owner]?.faction !== 'isdaris' && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.radius ?? BALANCE.rules.observation.radius, world.players[z.owner]?.faction === 'z' ? 0x4c8a3a : 0xfff0c0);
-  for (const e of world.entities.values()) {
-    if (e.hp <= 0 || !seen(e.x, e.y)) continue;
-    if (e.gravity > 0) put(e.x / FP, e.y / FP, BALANCE.abilities.gravite.radius, 0xa07aff);
-  }
+  // (A Z player's Balise de révélation has none: its LCD's rim says where it is, the user 07/12: « retirer le cercle pointillé ».
+  // Nor the Humans' Observation céleste: its sky chart's limb is its edge, no dashed ring nor pale disc under it.)
+  for (const z of world.scans) if (z.left > 0 && !BEACON_FLYING.has(`${z.x},${z.y}`) && !['isdaris', 'z', 'humains'].includes(world.players[z.owner]?.faction ?? '') && seen(z.x, z.y)) put(z.x / FP, z.y / FP, z.radius ?? BALANCE.rules.observation.radius, world.players[z.owner]?.faction === 'z' ? 0x4c8a3a : 0xfff0c0);
+  // (Nor the Gravité alourdie: its dotted green rings going out of the socle say where it reaches, the user 07/12.)
 }
 
 /**

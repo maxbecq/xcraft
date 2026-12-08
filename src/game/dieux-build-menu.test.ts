@@ -52,7 +52,8 @@ describe('Menu de construction des Dieux (gameplay expérimental)', () => {
     expect(makesUnit(esprit)).toBe(true);
     for (let i = 0; i < 3; i++) pressButton(h, esprit);
     expect(h.altGone).toBe(false);
-    const porte = bs.find((b) => b.icon === 'asgaard' && !b.reason)!;
+    // A Branche: the Porte, one per player since the équilibreur's 05/12, is already up.
+    const porte = bs.find((b) => b.icon === 'branche' && !b.reason)!;
     expect(makesUnit(porte)).toBe(false);
     pressButton(h, porte);
     expect(h.altGone).toBe(true);

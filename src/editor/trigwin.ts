@@ -31,7 +31,7 @@ const ACTION_NAMES: Record<(typeof ACTION_KINDS)[number], string> = {
 
 export function triggersWindow(): void {
   const f = ed.f;
-  // As many as the game will take: the export plays at 2, or up to 4 with four parts (format2.ts toFormat1).
+  // As many as the game will take: the export plays at 2, or up to 4 with four parts (format2.ts toGameFile).
   const players = Math.min(f.players.length, gamePlayers(f));
   const t: Triggers = structuredClone(f.triggers ?? { regions: [], vars: [], triggers: [] });
   let cur = 0;

@@ -12,7 +12,7 @@ L'id `origine` est la carte d'origine : la carte par défaut, et celle des repla
 
 ```json
 {
-  "format": 1,
+  "format": 3,
   "id": "le-col",
   "name": "Le Col",
   "description": "Une phrase affichée sous les miniatures.",
@@ -21,19 +21,21 @@ L'id `origine` est la carte d'origine : la carte par défaut, et celle des repla
   "symmetry": "rot180",
   "biome": "volcan",
   "terrain": [ … ],
-  "bases": [ … ]
+  "bases": [ … ],
+  "thumb": "data:image/png;base64,…"
 }
 ```
 
 | Champ | Rôle |
 |---|---|
-| `format` | Toujours `1`. Un fichier d'un autre format est ignoré, avec un avertissement dans la console. |
+| `format` | Toujours `3` (depuis la 0.9.245, qui a mis la vignette dans le fichier). Les formats 1 et plus anciens ne sont plus lus : une carte du dossier d'un autre format est ignorée, avec un avertissement dans la console ; une carte importée est refusée, en le disant. Le format 2 est celui du fichier de travail de l'éditeur, que le jeu ne lit pas. |
+| `thumb` | Obligatoire : la vignette de la carte dans le menu, une image PNG de 192 × 192 en data URL (`data:image/png;base64,…`), 120 Ko au plus. Le jeu ne la calcule jamais : l'éditeur la dessine à l'export, et `node tools/maps/vignettes.mjs` la redessine pour les cartes de ce dossier (Google Chrome sans fenêtre, avec le code du jeu, `src/mappicker.ts`). À relancer après chaque changement d'une carte : le test `src/mappicker.test.ts` échoue tant qu'une vignette manque ou ne correspond plus à sa carte (il compare le plan qu'elle dessine, `src/maps/vignettes/index.json`). |
 | `id` | Identifiant unique ; il sert dans l'URL (`?map=le-col`) et dans les replays. |
 | `size` | Côté de la carte en tuiles (la carte est carrée). Prenez une taille impaire si une base doit se trouver pile au centre d'une carte `rot90`. |
 | `players` | Nombres de joueurs possibles, par exemple `[2]` ou `[2, 3, 4]`. Le menu n'ouvre pas plus de places que le plus grand. |
 | `symmetry` | On ne décrit que la part du joueur 1, en haut à gauche ; le jeu la recopie par rotation pour les autres. `rot180` : deux parts (le joueur 2 en bas à droite). `rot90` : quatre parts, une par coin (à deux joueurs, ils sont dans les coins opposés et les deux autres coins restent des bases libres). `auto` : deux parts à deux joueurs, quatre au-delà. |
 | `calm` | Facultatif : les points près desquels les bords irréguliers (`ragged`) restent droits. Par défaut, les deux bouts de chaque rampe. |
-| `biome` | La planète de la carte, comme un tileset : le menu ne propose pas d'en changer. Planètes communes : `desert` (Désert), `lune` (Lune), `alien` (Monde étrange), `glace` (Glace), `volcan` (Volcan), `ville` (Ville futuriste). Planètes spéciales, réservées à la carte dessinée pour elles : `asteroides`, `villenuit`. Un lien ou un replay d'avant les planètes par carte (`?biome=`) garde la planète qu'il nomme, sauf une planète spéciale. |
+| `biome` | La planète de la carte, comme un tileset : le menu ne propose pas d'en changer. Planètes communes : `desert` (Désert), `lune` (Lune), `alien` (Monde étrange), `glace` (Glace), `volcan` (Volcan), `ville` (Ville futuriste). Planètes spéciales, réservées à la carte dessinée pour elles : `asteroides`, `villenuit`, `sanctuaire`. Un lien ou un replay d'avant les planètes par carte (`?biome=`) garde la planète qu'il nomme, sauf une planète spéciale. |
 
 Coordonnées : `[x, y]` en tuiles, x vers l'est (la droite), y vers le sud (le bas), `[0, 0]` en haut à gauche.
 
@@ -65,7 +67,7 @@ Le gouffre prend l'aspect de la planète : une crevasse dans le désert et sur l
 
 ### `bases`
 
-La liste des emplacements de base du joueur 1, dans l'ordre où l'IA s'étend. Une seule base a `"start": true` : c'est le départ.
+La liste des emplacements de base du joueur 1, dans l'ordre où l'IA s'étend. Les bases marquées `"start": true` sont les départs de la part du joueur 1, de 1 à 4, dans l'ordre du fichier. Les parts se remplissent d'abord : sur deux parts, les joueurs 1, 3, 5 et 7 prennent les départs de la première, dans cet ordre, les joueurs 2, 4, 6 et 8 ceux de l'autre (trois départs par part : un 3 contre 3 ; quatre : un 4 contre 4). Il faut au moins autant de départs, parts comprises, que de joueurs.
 
 | Champ | Rôle |
 |---|---|
@@ -87,7 +89,7 @@ Pour un scénario ou une campagne. Les cartes du jeu n'en ont pas : sans ces cha
 | `race` | `humains`, `z`, `isdaris` ou `dieux` : la race que ce joueur joue, quel que soit le choix du menu. |
 | `minerals`, `energy` | Minerai et énergie de départ (0 à 100 000). Par défaut : ceux des règles. |
 | `forbid` | Les unités, bâtiments et recherches interdits à ce joueur (ids du jeu, 300 au plus). Ils sont grisés dans l'interface avec « Interdit sur cette carte. », refusés par la simulation, et l'IA ne les demande pas. |
-| `team` | L'équipe de ce joueur, de 0 à 3, quel que soit le choix du menu. Les joueurs d'une même équipe partagent leur vision et ne se combattent pas. |
+| `team` | L'équipe de ce joueur, de 0 à 7, quel que soit le choix du menu. Les joueurs d'une même équipe partagent leur vision et ne se combattent pas. |
 
 `units` : les unités et bâtiments présents au départ, 200 au plus. Ils sont donnés **pour toute la carte**, sans rotation : `{ "type": "caserne", "owner": 0, "at": [20, 14] }`. `owner` est un joueur (0 pour le joueur 1) ou `-1` pour un neutre ; les unités d'un joueur absent de la partie ne sont pas posées. `at` est la tuile d'une unité, ou la tuile en haut à gauche d'un bâtiment, qui est posé déjà construit. Les neutres restent passifs.
 
@@ -101,20 +103,22 @@ Le bouton « Importer une carte », sous les cartes de l'écran « Nouvelle part
 
 | Quoi | Borne |
 |---|---|
-| Fichier | 64 Ko au plus, du JSON |
+| Fichier | 160 Ko au plus, du JSON (la vignette en fait la plus grosse part) |
+| `format`, `thumb` | `format` vaut 3 ; `thumb`, une image PNG en data URL, 120 Ko et 512 × 512 pixels au plus |
 | Champs | seulement ceux décrits ici, nulle part un champ inconnu |
 | `id` | 1 à 32 lettres minuscules, chiffres ou tirets |
 | `name`, `description` | 40 et 200 caractères au plus, sans `<`, `>`, `"` ni `&` |
 | `size` | entier de 32 à 160 |
-| `players` | 1 à 3 nombres de joueurs, de 2 à 4, sans doublon |
+| `players` | 1 à 7 nombres de joueurs, de 2 à 8, sans doublon |
 | `biome` | une planète connue (voir plus haut) |
-| `terrain` | 300 formes au plus ; un `polygon` ou une rue, 256 points au plus ; chaque forme fait exactement une chose (`level` de 0 à 2, `chasm` ou `fill`) |
-| `bases` | 1 à 16 bases, une seule de départ ; 32 minerais et 4 puits au plus par base |
+| `terrain` | 600 formes au plus ; un `polygon` ou une rue, 256 points au plus ; chaque forme fait exactement une chose (`level` de 0 à 2, `chasm` ou `fill`). Pour que la carte ne soit pas plus longue à construire qu'avec les 300 formes d'avant : 76 800 au plus en comptant 1 par forme et 1 par point de polygone ; 300 octogones `ragged` au plus, et au plus 45 000 pour leur nombre × les points calmes (`calm`, sinon 2 par rampe) |
+| `bases` | 1 à 16 bases, dont 1 à 4 de départ ; 32 minerais et 4 puits au plus par base |
 | Coordonnées | toutes sur la carte : une tuile de 0 à `size - 1`, un QG de 0 à `size - 5`, un puits de 0 à `size - 3` ; les points (polygones, centres, rues) de 0 à `size` |
 
 Le jeu vérifie ensuite qu'elle se joue, à chaque nombre de joueurs qu'elle propose : chaque départ a son QG, rejoint les autres départs et chaque base à pied ; chaque base libre a la place pour un QG ; chaque minerai et chaque puits est sur un sol plat, au-dessus d'aucun gouffre, sans chevaucher autre chose, à moins de 12 cases d'une base, et s'atteint à pied. Sinon la carte est refusée avec la raison (par exemple « À 2 joueurs : la base en (24, 24) n'est pas reliée aux départs. »).
 
 Une carte acceptée prend l'id `import-<id>` (jamais celui d'une carte du jeu) et reste dans ce navigateur (20 au plus). Elle apparaît dans la liste, marquée « importée », et le bouton « Supprimer cette carte » l'efface quand elle est choisie.
 
-- **Partie entre amis** : quand l'hôte choisit une carte importée, son fichier part vers l'invité avant la partie, qui le vérifie de la même façon et le garde. Si l'invité a déjà une autre carte du même id, la sienne reste telle quelle et celle de l'hôte est gardée à côté, sous l'id suivi de six lettres de son empreinte. Les cartes reçues d'amis sont gardées à part, les 5 dernières seulement (la plus ancienne est remplacée), et ne comptent pas dans les 20 imports du joueur ; un salon ne vérifie pas plus de 10 cartes différentes. Les deux comparent ensuite l'empreinte de la carte (son contenu, pas son id) ; si elles diffèrent, la partie ne démarre pas.
-- **Replays** : le replay d'une partie sur une carte importée emporte la carte entière (`carte`), vérifiée de nouveau à la lecture. Il se rejoue donc dans un navigateur qui ne l'a jamais eue.
+- **Partie entre amis** : quand l'hôte choisit une carte importée, son fichier part vers l'invité avant la partie, qui le vérifie de la même façon et le garde. Si l'invité a déjà une autre carte du même id, la sienne reste telle quelle et celle de l'hôte est gardée à côté, sous l'id suivi de six lettres de son empreinte. Les cartes reçues d'amis sont gardées à part, les 5 dernières seulement (la plus ancienne est remplacée), et ne comptent pas dans les 20 imports du joueur ; un salon ne vérifie pas plus de 10 cartes différentes. Les deux comparent ensuite l'empreinte de la carte (son contenu, ni son id ni sa vignette) ; si elles diffèrent, la partie ne démarre pas.
+- **Replays** : le replay d'une partie sur une carte importée emporte la carte entière (`carte`) sauf sa vignette (`thumb` vide : un replay ne la montre pas), vérifiée de nouveau à la lecture. Il se rejoue donc dans un navigateur qui ne l'a jamais eue. Un replay d'avant le format 3 sur une carte importée est refusé (sa carte est au format 1) ; sur une carte du jeu, il se relit comme avant (il ne la porte pas, il la nomme).
+- **Cartes importées avant le format 3** : gardées par le navigateur à l'ancien format, elles ne se relisent plus. Au chargement du jeu, elles sont effacées du navigateur (un avertissement dans la console), sans gêner le menu. Une carte refusée pour une autre raison est seulement ignorée, et reste rangée. Qui a gardé le fichier d'éditeur d'une ancienne carte peut la réexporter depuis l'éditeur.

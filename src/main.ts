@@ -1,4 +1,4 @@
-import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Clock, Color, DirectionalLight, Fog, HemisphereLight, Mesh, PCFShadowMap, Scene, ShadowMaterial, Vector3, WebGLRenderer } from 'three';
 import { AI, DIFFICULTY } from './ai/ai';
 import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
@@ -21,6 +21,7 @@ import { EntityRenderer, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
+import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
 import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
@@ -33,14 +34,17 @@ import { ambientEffects } from './render/ambient';
 import { Space } from './render/space';
 import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
+import { SANCTUARY_HAZE, Sanctuary } from './render/sanctuary';
 import { PaintedCity, Rain } from './render/painted';
 import { PerfRecorder } from './perfrec';
 import { AdaptiveRatio, detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
-import { heightAt } from './map';
+import { LEVEL_HEIGHT, heightAt } from './map';
 import type { Command, Entity, SandboxTool } from './sim/world';
 import './style.css';
 // After style.css: the Machines' retro console outweighs its older Z look.
 import './game/hud-z.css';
+// The same for the Humans' alembic console.
+import './game/hud-humains.css';
 import './game/hud-mobile.css';
 import { addFog, buildTerrain, createFog, fogMaterial, lavaTime, setBiome, UNDER_DECK } from './terrain';
 import { isImported } from './maps';
@@ -59,12 +63,12 @@ import { NetGame } from './game/netui';
 import { GroupGame } from './game/netgroupui';
 import { ChatBox, cssColor } from './game/chatbox';
 import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
-import { downloadReplay, GAME_VERSION, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
+import { analysisMore, autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
+import { GUARDED, guardTaps } from './game/tapguard';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
 import { doneHd, initHd } from './render/hd';
 import { offerHd } from './game/hdoffer';
-import { offerNews } from './game/news';
 
 /** The game just played has been kept as the last game. */
 let saved = false;
@@ -111,7 +115,7 @@ document.body.appendChild(renderer.domElement);
 const world = createMatch(factions, slots.map((s) => s.team), MAP, biome.id); // the map itself: a replay's own copy
 /** The end-of-game analysis being gathered (none on the title screen). */
 const recap = ATTRACT ? null : new Recorder(world);
-/** `?perf=rec` or the Options box: frame-by-frame telemetry of this game, to send at the end. */
+/** `?perf=rec` or the debug mode (the Options box): frame-by-frame telemetry of this game, to save at the end. */
 const rec = new PerfRecorder(renderer, {
   version: typeof __VERSION__ === 'string' ? __VERSION__ : 'dev',
   mode: ATTRACT ? 'titre' : REPLAY ? 'replay' : NET_ROLE ? 'en-ligne' : SANDBOX ? 'bac-a-sable' : SPECTATE ? 'spectateur' : 'solo',
@@ -119,7 +123,7 @@ const rec = new PerfRecorder(renderer, {
   factions,
   quality: QUALITY_LEVEL,
   touch: TOUCH,
-});
+}, perf.on);
 registerWorker();
 // Title screen: a still scene, not a running match (no simulation, no AI, so no fights and no sound).
 if (ATTRACT) stageAttract(world);
@@ -149,7 +153,7 @@ if (!REPLAY && (!NET_ROLE || MULTI)) slots.forEach((s, i) => (world.players[i].h
 if (REPLAY) REPLAY.handicap.forEach((h, i) => (world.players[i].handicap = h));
 /** Every command the simulation took, by tick: the whole game, since it is deterministic. */
 const record: Replay = { v: 1, version: GAME_VERSION, rules: REPLAY_RULES, map: MAP.id, factions, teams: slots.map((s) => s.team), biome: biome.id, handicap: world.players.map((p) => p.handicap), ticks: [], seed: AI_SEED };
-if (isImported(MAP)) record.carte = MAP; // the replay carries the imported map: it plays on another browser too
+if (isImported(MAP)) record.carte = { ...MAP, thumb: '' }; // the replay carries the imported map (not its picture): it plays on another browser too
 const replayed = new Map(REPLAY?.ticks ?? []);
 let replayEnded = false;
 /** Keeps the game as the last game, once: a write that fails (storage full or blocked) is not tried again every tick,
@@ -178,6 +182,7 @@ window.addEventListener('beforeunload', (e) => {
 // A game left before its end is kept too.
 window.addEventListener('pagehide', () => keepGame(true));
 // The tab closed while measuring: the measures handed to the downloads, if the browser still takes them (no dialog).
+// Not when the game itself leaves the page (page.leaving): the analysis and the pause menu have the button.
 window.addEventListener('pagehide', () => measuresOnce());
 const map = world.map;
 const scene = new Scene();
@@ -207,6 +212,12 @@ if (space) scene.add(space.root);
 // Over the volcano's lava, embers and smoke (fewer at the basse level).
 const embers = biome.chasm.lava ? new Embers(map, fog, biome.chasm.depth, QUALITY_LEVEL === 'basse' ? 120 : 320, QUALITY_LEVEL !== 'basse') : null;
 if (embers) scene.add(embers.root);
+// The ruined sanctuary: its stairs, water, braziers, roots and mist, and a teal haze deepening into the distance.
+const sanctuary = biome.sanctuary ? new Sanctuary(map, fog, -biome.chasm.depth * LEVEL_HEIGHT) : null;
+if (sanctuary) {
+  scene.add(sanctuary.root);
+  scene.fog = new Fog(SANCTUARY_HAZE, 90, 150);
+}
 if (biome.style === 'city' && !painted) scene.add(cityAbyss(map.width, map.height), cityScape(map.width, map.height, 0), cityUnderdeck(map, UNDER_DECK), cityStreets(map, (x, z) => heightAt(map, x, z)));
 addDeposits(scene, map, world, (m) => fogMaterial(m, fog, map));
 // Over the mineral fields and the energy wells, slow veils of light (none at the basse level).
@@ -234,9 +245,9 @@ let pending: Command[] = [];
 // Bac à sable: the options picked before the match (`&outils=unlimited,instant,reveal`), turned on at its first tick.
 if (SANDBOX) for (const tool of params.get('outils')?.split(',') ?? []) if (tool in SANDBOX_TOOLS) pending.push({ player: PLAYER, kind: 'sandbox', ids: [], tool: tool as SandboxTool, on: true });
 
+// The network banner has the measures' button: nothing saved by itself as an online game breaks off.
 const keepNetGame = () => {
   keepGame(false, 'network');
-  measuresOnce();
   return saved;
 };
 const netGame = MULTI
@@ -342,11 +353,11 @@ function answer(kind: 'ack' | 'go'): void {
 /** The telemetry's buttons, in the pause menu and the end-of-game banner, while it records. */
 function showRecButtons(): void {
   pause.querySelector<HTMLElement>('[data-p="perfrec"]')!.hidden = !rec.on;
-  hud.endButtons = !rec.on ? '' : measured ? `<p class="measures">Les mesures de la partie sont dans le dossier Téléchargements : <b>${measured}</b>.<br>Envoyez ce fichier à l'équipe du jeu. Rien ne s'est téléchargé ? « Enregistrer à nouveau ».</p><button data-p="perfrec">Enregistrer à nouveau</button>` : '<button data-p="perfrec">Enregistrer les mesures</button>';
+  hud.endButtons = measuresButtons(rec.on, measured);
   netGame.endButtons = hud.endButtons; // the network's own end banner shows them too
 }
-/** The measures file's name once saved (« Enregistrer les performances »): saved by itself at the end of the game,
- * or on leaving it, once; the banner then says where it went. */
+/** The measures file's name once saved (« Enregistrer les performances »): by the end banner's button, or by itself
+ * on leaving the game before its end, once; the banner then says where it went. */
 let measured = '';
 function saveMeasures(): void {
   if (!rec.on || ATTRACT) return;
@@ -354,14 +365,16 @@ function saveMeasures(): void {
   measured ||= f.name; // saved again under the same name (the banner says it)
   saveFile(measured, f.text);
   showRecButtons();
-  if (world.winner !== null) hud.banner.hidden = true; // drawn again with the file's name
+  // Drawn again with the file's name; not under the analysis, whose buttons click the banner's own (rebuilt, they
+  // would be detached and do nothing).
+  if (world.winner !== null && !analysed) hud.banner.hidden = true;
 }
-/** Saved once by itself: at the end, or on leaving before it (a save by hand mid-game does not count). */
+/** Saved once by itself, on leaving before the end (a save by hand mid-game does not count). */
 let autoSaved = false;
-/** The game has just ended: the measures are saved at the end of this frame. */
-let measuresDue = false;
+/** The tab closed: the measures saved by themselves, once, if the game is not over and not leaving by its own
+ * buttons (see autoMeasures). */
 function measuresOnce(): void {
-  if (autoSaved || !rec.on) return;
+  if (!autoMeasures(rec.on, autoSaved, world.winner !== null, page.leaving)) return;
   autoSaved = true;
   saveMeasures();
 }
@@ -422,17 +435,27 @@ effects.aimAt = (id) => units.aimAt(id);
 effects.shift = (id) => units.shift(id);
 effects.top = (id) => units.top(id);
 effects.body = (id) => units.body(id);
+effects.centre = (id) => units.centre(id);
 effects.hand = (id, h, side, fwd, radius) => units.handAt(id, h, side, fwd, radius);
 effects.mouthDir = (id) => units.mouthDir(id);
+effects.foeAt = (id) => units.foeAt(id);
+effects.bone = (id, name) => units.boneAt(id, name);
+effects.player = PLAYER;
 effects.hammer = (id) => units.hammerAt(id);
+effects.tip = (id) => units.tipAt(id);
 units.onHammer = (at) => effects.thorImpact(at);
 units.onGodFall = (chest, h) => effects.godFall(chest, h);
+units.onHome = (at) => effects.homeArrive(at);
+units.onRaise = (at) => effects.raise(at);
+units.onHatch = (at, size) => effects.hatch(at, size);
 effects.density = GFX.particles;
 hammerLite.value = GFX.lite;
+poseLite.value = GFX.lite;
 effects.eye = rig.camera;
 setFxLite(GFX.particles < 1);
 const overlay = new Overlay(map);
 const orderMarks = new OrderMarks(scene, map);
+orderMarks.runes = factions[PLAYER] === 'dieux'; // its marks in runes, as its selection rings (render/rune-ring.ts)
 const marks = new Marks(scene, map, FX_STYLE);
 overlay.top = (id, built) => units.top(id, built);
 overlay.shift = (id) => units.shift(id);
@@ -456,6 +479,7 @@ hud.glide = (px) => {
 input.rattack = SCROLL.rattack;
 input.army = TOUCH ? SCROLL.armytap : SCROLL.alt && SCROLL.army;
 overlay.player = SPECTATE ? -1 : PLAYER;
+overlay.thick = TOUCH;
 const power = new PowerNet(scene, map, fog);
 const paving = new Paving(scene, map, fog, QUALITY_LEVEL !== 'basse');
 const footprints = new Footprints(scene, map, biome.id, QUALITY_LEVEL !== 'basse');
@@ -483,7 +507,7 @@ const viewH = () => Math.max(1, window.innerHeight);
 renderer.setSize(viewW(), viewH());
 const rain = painted ? new Rain() : null;
 if (rain) fxScene.add(rain.mesh);
-const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows);
+const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 1 : 0);
 post.xray = GFX.xray;
 if (!GFX.ao && !params.has('ao')) post.noOcclusion(); // `?ao`: kept, to compare
 const resize = () => {
@@ -529,11 +553,32 @@ const lostBanner = document.createElement('div');
 lostBanner.className = 'net-banner ctx-lost';
 lostBanner.hidden = true;
 lostBanner.innerHTML = `<h2>Affichage perdu</h2><p>${net ? 'La partie continue : l’image revient dès que possible.' : 'La partie est en pause : l’image revient dès que possible.'}</p><button hidden>Recharger la page</button>`;
-lostBanner.querySelector('button')!.onclick = () => location.reload();
+lostBanner.querySelector('button')!.onclick = () => {
+  page.leaving = true; // left by the game's own button: no measures saved by themselves on the way out
+  location.reload();
+};
 document.body.append(lostBanner);
 let lostTimer = 0;
+/**
+ * The page is left for another of the game (a match launched from the title screen, « Quitter », « Rejouer »): its
+ * scene is given back to the graphics chip at once, not when the browser gets round to dropping the page. On an
+ * iPhone a match loaded twice in a row (backlog 239, the user 06/12): most likely the tab killed for want of memory
+ * while the match loaded with the title screen's scene (a whole match behind the menu) still held, then loaded again
+ * by Safari. Never a match under way that the game is not leaving itself: a browser that hides the page without
+ * leaving it would lose the game.
+ */
+let released = false;
+window.addEventListener('pagehide', () => {
+  if (!ATTRACT && !page.leaving) return;
+  released = true;
+  renderer.setAnimationLoop(null);
+  renderer.forceContextLoss();
+  renderer.dispose();
+});
+// Back by the browser's « previous page », kept whole but for its picture: loaded again rather than shown black.
+window.addEventListener('pageshow', () => released && location.reload());
 renderer.domElement.addEventListener('webglcontextlost', () => {
-  if (ATTRACT) return; // the title screen: a backdrop only
+  if (ATTRACT || released) return; // the title screen: a backdrop only; a page being left: given back on purpose
   if (!net && !paused) setPaused(true);
   lostBanner.hidden = false;
   lostTimer = window.setTimeout(() => (lostBanner.querySelector('button')!.hidden = false), 3000);
@@ -564,6 +609,7 @@ let pressedAt = 0;
 /** The match's analysis shown, on the way from its end to the menu. */
 let analysed = false;
 window.addEventListener('pointerdown', () => (pressedAt = performance.now()), true);
+guardTaps();
 document.addEventListener('click', (e) => {
   const button = (e.target as HTMLElement).closest<HTMLElement>('.pause [data-p], .hud-banner [data-p], .net-banner [data-p]');
   // A finger already down as the match ended, lifted where « Rejouer » came up: not a press (it relaunched the match,
@@ -577,16 +623,14 @@ document.addEventListener('click', (e) => {
     if (!helpText.hidden) pauseOptions.hidden = true;
   } else if (p === 'options') {
     // Built on opening, so the fields show the values in force.
-    if (pauseOptions.hidden) pauseOptions.innerHTML = sandboxFields(world) + controlFields(true) + perf.field(rec.field());
+    if (pauseOptions.hidden) pauseOptions.innerHTML = sandboxFields(world) + controlFields(true) + perf.field();
     pauseOptions.hidden = !pauseOptions.hidden;
     if (!pauseOptions.hidden) helpText.hidden = true;
   }
   else if (p === 'fullscreen') toggleFullscreen();
   else if (p === 'restart' && !net) {
-    const fresh = rec.on && !autoSaved;
-    measuresOnce();
     page.leaving = true;
-    setTimeout(() => location.reload(), fresh ? 400 : 0);
+    location.reload();
   }
   else if (p === 'restart' && link && !button?.closest('.hud-banner')) return;
   else if (p === 'restart' && link && !netGame.rematchAsked) {
@@ -607,18 +651,17 @@ document.addEventListener('click', (e) => {
       netGame.stopNetClock?.();
       link.leave();
     }
-    // From the end banner, its other buttons come along to the analysis' bar.
-    const more = button.closest('.hud-banner') ? [...button.parentElement!.querySelectorAll<HTMLElement>('button[data-p]')].filter((b) => b !== button) : [];
+    // From the end banner, its other buttons come along to the analysis' bar; from the pause menu, its measures button.
+    const fromBanner = !!button.closest('.hud-banner');
+    const others = fromBanner ? [...button.parentElement!.querySelectorAll<HTMLElement>('button[data-p]')].filter((b) => b !== button) : [];
+    const more = analysisMore(fromBanner, others, pause.querySelector<HTMLElement>('[data-p="perfrec"]'), rec.on);
     void askPersist(); // a calm moment, on a click: keep the game's files on this device
     showRecap(recap, world, world.players.map((q) => FACTIONS[q.faction].name), () => button.click(), more);
   }
   else if (p === 'quit' || p === 'restart') {
     link?.leave();
-    // Left before the end, measuring: the measures saved first, the page left a moment later so the download goes through.
-    const fresh = rec.on && !autoSaved;
-    measuresOnce();
     page.leaving = true;
-    setTimeout(() => (location.search = `?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`), fresh ? 400 : 0);
+    location.search = `?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`;
   }
 });
 // Captured first: while paused, game hotkeys do nothing; F1, F10 and Escape close the menu.
@@ -656,13 +699,20 @@ const shown = ATTRACT
   : Object.keys(DEFS).filter((t) => DEFS[t].kind !== 'upgrade' && (!('faction' in DEFS[t]) || factions.includes(DEFS[t].faction)));
 /** Bumped as files arrive: a loading that stops moving for STALL_MS is given up. */
 let stirred = 0;
+/** Debug mode: said under the loading bar once `p` is in (perf.ts loading). */
+const told = <T,>(what: string, p: T): T => {
+  void Promise.resolve(p).then(() => perf.loading(`${what} : chargé`), () => {});
+  return p;
+};
+perf.loading('Modèles, décor');
 const loaded = Promise.all([
-  loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total) => {
+  loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
     stirred++;
     loading?.style.setProperty('--p', String(0.9 * (done / total)));
+    perf.loading(`Modèle ${done}/${total} : ${type}`);
   }),
-  decor.load(scene, (m) => fogMaterial(m, fog, map)),
-  painted?.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`))),
+  told(`Décor (${biome.id})`, decor.load(scene, (m) => fogMaterial(m, fog, map))),
+  painted && told('Ville de nuit', painted.load(renderer).catch((e: Error) => Promise.reject(new Error(`Ville de nuit : ${e.message}`)))),
 ]);
 void loaded.finally(doneHd).catch(() => {}); // the HD transcoder is not needed once everything is in
 const STALL_MS = 30_000;
@@ -745,7 +795,9 @@ if (!ATTRACT) {
     deadline = performance.now() + limit;
     return warmed((async () => {
       await new Promise((r) => setTimeout(r)); // the timer armed first: what follows runs inside the wait
+      perf.loading('Pavage des Humains');
       if (factions.includes('humains') && !late()) paving.warm();
+      perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(portraits, late);
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: power.samples(), stop: late, stopped, ghosts: !SPECTATE }, portraits).then(rehearse);
@@ -757,16 +809,16 @@ if (!ATTRACT) {
   countTitle();
   document.body.classList.add('attract');
   // Shaders compiled in the background (parallel compile where the browser has it) rather than in one long first frame.
-  ready.then(() => renderer.compileAsync(scene, rig.camera)).catch(() => {}).then(start);
-  initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange, recField: () => rec.field() });
+  ready.then(() => (perf.loading('Shaders de la scène du menu'), renderer.compileAsync(scene, rig.camera))).catch(() => {}).then(start);
+  initMenus({ myFaction, foeFaction, MAP, perf, DETECTED, controlFields, controlChange });
   const friend = readRoom(params.get('ami') ?? '');
   const group = readRoom(params.get('groupe') ?? '');
   if (group) showGroup(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), group, params.has('hote'), readPrint(location.search));
   else if (friend) showLobby(document.body.appendChild(Object.assign(document.createElement('div'), { className: 'menu' })), friend, params.has('hote'));
   else {
     showHome();
-    // Over the home menu: what changed since the last visit, else the HD offer (once a week at most).
-    void offerNews(showHome).then((shown) => { if (!shown) void offerHd(QUALITY_LEVEL, TOUCH); });
+    // Over the home menu: the HD offer (once a week at most).
+    void offerHd(QUALITY_LEVEL, TOUCH);
   }
   // The title screen's loading screen stays whole until the menu's fonts are in and the scene behind it has drawn its
   // first pictures (start), so the menu comes up at once, complete. Never longer than TITLE_WAIT_MS: past it the menu
@@ -811,8 +863,9 @@ if (document.fullscreenEnabled) { // phones too (Android; an iPhone has no fulls
     // Captured, so it runs before the map's own press (which may hold the pointer). Every kind of press, until it
     // works: Firefox (Windows) refused it from the pointer's press alone and never asked again, the bug of 2026-11-24.
     const presses = ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'keydown'] as const;
-    const enter = () => {
-      if (document.fullscreenElement) return;
+    const enter = (e: Event) => {
+      // Not from the end screens or the pause menu: the page resizing under the finger slid its tap onto the next button.
+      if (document.fullscreenElement || (e.target as Element | null)?.closest?.(GUARDED)) return;
       fullscreenAsked = performance.now();
       toggleFullscreen();
     };
@@ -845,10 +898,8 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
     return true;
   }
   if (field.dataset.k === 'debug') {
+    // One box (the user, 06/12): the readout, and the game's measures with their button in the pause menu and on the end banner.
     perf.toggle((field as HTMLInputElement).checked);
-    return true;
-  }
-  if (field.dataset.k === 'perfrec') {
     rec.toggle((field as HTMLInputElement).checked);
     showRecButtons();
     return true;
@@ -879,6 +930,7 @@ function controlChange(field: HTMLInputElement | HTMLSelectElement): boolean {
 }
 
 function start(): void {
+  perf.loading(ATTRACT ? 'Polices du menu, premières images' : 'Premières images');
   clock.getDelta();
   showRecButtons();
   if (ATTRACT) updateFog(); // the simulation never runs to do it
@@ -938,7 +990,6 @@ function start(): void {
         // The end checked against the other side's (a duel): its last ticks fall between the fingerprints every 100.
         if (net instanceof Lockstep) net.ended(world.tick, fingerprint(world));
         keepGame();
-        measuresDue = true; // saved once this frame is measured (rec.end), so the file holds the winning frame
       }
       pending = [];
       hud.notify(world.events);
@@ -978,6 +1029,7 @@ function start(): void {
     if (!TOUCH) rig.maxView = rig.overview(window.innerWidth / window.innerHeight);
     rig.update(window.innerWidth / window.innerHeight);
     space?.update(rig.target);
+    sanctuary?.update(dt);
     embers?.update(dt, renderer.domElement.height / (rig.camera.top - rig.camera.bottom));
     aurora?.update(dt, wellFree); // a well's light: found, and free as last seen
     rain?.update(renderer.domElement.width, renderer.domElement.height);
@@ -1062,10 +1114,7 @@ function start(): void {
     }
     lap('render');
     if (rec.on) rec.end(`${rig.target.x.toFixed(2)},${rig.target.z.toFixed(2)},${rig.viewHeight.toFixed(1)}`, { tick: world.tick, ticks: stepped, events: { ...happened }, entities: world.entities.size, particles: effects.live }, unitsOnScreen);
-    if (measuresDue) {
-      measuresDue = false;
-      measuresOnce();
-    }
+    if (world.winner !== null) rec.close(); // the winning frame is in; what is drawn behind the banner is not measured
     stepped = 0;
     for (const k in happened) delete happened[k];
   };
@@ -1081,7 +1130,7 @@ function start(): void {
     return n;
   };
   // Dev: xcraft.frame(dt) advances one frame by hand (handy when the browser throttles animation frames).
-  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units });
+  if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud });
   // Two frames on (the first compiles the shaders), the picture is ready: the loading screen fades away.
   rec.loaded('ready');
   requestAnimationFrame(() => requestAnimationFrame(() => {

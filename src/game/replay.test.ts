@@ -4,7 +4,7 @@ import { AI } from '../ai/ai';
 import { MAPS, mapFile } from '../maps';
 import { commandOk } from '../net';
 import { createMatch } from '../sim/setup';
-import { GAME_VERSION, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
+import { analysisMore, autoMeasures, GAME_VERSION, measuresButtons, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
 
 const good = { v: 1, map: 'origine', factions: ['humains', 'z'], teams: [0, 1], biome: 'glace', handicap: [100, 100], ticks: [[3, [{ player: 0, kind: 'stop', ids: [1] }]], [9, [{ player: 1, kind: 'stop', ids: [2] }]]] };
 const text = (r: object) => JSON.stringify(r);
@@ -66,6 +66,13 @@ describe('replays read from storage or a file', () => {
     expect(refused({ ...good, ...four, map: 'origine' })).toBe(false);
     expect(refused({ ...good, factions: ['humains', 'z', 'z'], teams: [0, 1, 1], handicap: [100, 100, 100], map: 'l-anneau' })).toBe(true);
     expect(refused({ ...good, ...four, map: 'nulle-part' })).toBe(false); // played on the original map, which has four
+  });
+
+  it('reads eight sides on a map for eight (a 4 v 4), never nine', () => {
+    const n = (k: number) => ({ factions: Array.from({ length: k }, (_, i) => ['humains', 'z', 'dieux', 'isdaris'][i % 4]), teams: Array.from({ length: k }, (_, i) => i % 2), handicap: Array(k).fill(100) });
+    expect(refused({ ...good, ...n(8), map: 'quatre-contre-quatre' })).toBe(false);
+    expect(refused({ ...good, ...n(8), map: 'sanctuaire-six' })).toBe(true);
+    expect(refused({ ...good, ...n(9), map: 'quatre-contre-quatre' })).toBe(true);
   });
 
   it('refuses an order of the wrong shape, and handicaps out of range', () => {
@@ -164,5 +171,35 @@ describe('measures file (telemetry and replay in one)', () => {
     const { perf: _, ...replay } = both;
     expect(replay).toEqual(good);
     expect(parseReplay(f.text)).toEqual(good); // « Ouvrir un replay » takes it, the telemetry left out
+  });
+});
+
+describe('measures at the end of a game (the user, 06/12: a button, no download by itself)', () => {
+  it('shows a save button only when the game is measured, then where the file went', () => {
+    expect(measuresButtons(false, '')).toBe('');
+    expect(measuresButtons(false, 'x.json')).toBe('');
+    expect(measuresButtons(true, '')).toBe('<button data-p="perfrec">Enregistrer les mesures</button>');
+    const saved = measuresButtons(true, 'x.json');
+    expect(saved).toContain('<b>x.json</b>');
+    expect(saved).toContain('Enregistrer à nouveau');
+  });
+  it('saves by itself only when the tab closes on a measured game before its end, once', () => {
+    expect(autoMeasures(true, false, false, false)).toBe(true);
+    expect(autoMeasures(true, true, false, false)).toBe(false);
+    expect(autoMeasures(false, false, false, false)).toBe(false);
+  });
+  it('never saves by itself at the end of a game won or lost, nor when the game leaves by its own buttons (the user, 08/12)', () => {
+    for (const autoSaved of [false, true]) {
+      expect(autoMeasures(true, autoSaved, true, false)).toBe(false); // won or lost: the button
+      expect(autoMeasures(true, autoSaved, true, true)).toBe(false);
+      expect(autoMeasures(true, autoSaved, false, true)).toBe(false); // Quitter, Recommencer, the analysis' way to the menu
+    }
+  });
+  it('the analysis keeps a measures button, from the end banner or from the pause menu', () => {
+    const banner = ['restart', 'replay', 'perfrec'];
+    expect(analysisMore(true, banner, 'pause-perfrec', true)).toEqual(banner);
+    expect(analysisMore(false, [], 'pause-perfrec', true)).toEqual(['pause-perfrec']);
+    expect(analysisMore(false, [], 'pause-perfrec', false)).toEqual([]);
+    expect(analysisMore(false, [], null, true)).toEqual([]);
   });
 });

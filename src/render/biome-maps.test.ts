@@ -42,5 +42,5 @@ describe('one planet per map', () => {
       for (const b of Object.keys(BIOMES)) if (!(m.id === 'origine' && b === 'ville')) expect(createMatch(['humains', 'z'], undefined, m.id, b).hash()).toBe(own);
     }
     expect(buildMap(MAPS.origine, 2, 'ville').chasm).not.toEqual(buildMap(MAPS.origine, 2, 'desert').chasm);
-  });
+  }, 120_000); // every map on every planet: past 30 s in the full suite since the Sanctuaire maps
 });

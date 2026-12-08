@@ -1,15 +1,15 @@
 import { DEFS, type Faction, FACTIONS, HQ_MINERAL_GAP, START } from '../data';
 import { readTriggers, type Triggers } from '../sim/triggers';
 import { type Dir, type GameMap, RAMP_LENGTH, STEP, rotateFootprint, rotateTile } from '../map';
-import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, turnsOf } from '../maps';
+import { CORNERS, type MapFile, type Shape, buildMap, hqSlot, placeOf, turnsOf } from '../maps';
 import { parseMap as parseMapText, PLANETS } from '../mapcheck';
 
 /**
- * Map file format 2: a tile grid, made for the editor (format 1, src/maps.ts, is made to be written by hand).
+ * Map file format 2: a tile grid, made for the editor (the game's format 3, src/maps.ts, is made to be written by hand).
  * The whole map is stored as it is: the editor applies the symmetry while painting, so a reader never turns anything.
  *
- * The game reads format 1 only: « Exporter pour le jeu » (toFormat1) writes one, with the players' rules, the units
- * placed and the triggers; the scenery placed by hand stays here. `toGameMap` gives the game's own map structure
+ * The game reads its format 3 only: « Exporter pour le jeu » (toGameFile, then the picture drawn in) writes one, with the
+ * players' rules, the units placed and the triggers; the scenery placed by hand stays here. `toGameMap` gives the game's own map structure
  * (relief, ramps, chasms, base spots), so the editor's view is the game's renderer.
  */
 export interface MapFile2 {
@@ -40,13 +40,13 @@ export interface MapFile2 {
   units: { type: string; owner: number; at: [number, number] }[];
   /** Regions, variables and triggers (sim/triggers.ts), passed to the game by the export, which runs them (sim/scenario.ts). */
   triggers?: Triggers;
-  /** The players counts the game file offers (format 1 `players`), when not all those its symmetry allows (gameCounts). */
+  /** The players counts the game file offers (format 3 `players`), when not all those its symmetry allows (gameCounts). */
   counts?: number[];
 }
 
 export type Symmetry = 'none' | 'rot180' | 'rot90';
 
-/** A ramp as in format 1: `at` the tile touching the higher ground, `up` towards it, `width` tiles wide, `level` its foot. */
+/** A ramp as in the game format (3): `at` the tile touching the higher ground, `up` towards it, `width` tiles wide, `level` its foot. */
 export interface Ramp2 {
   at: [number, number];
   up: Dir;
@@ -63,8 +63,11 @@ export interface Player2 {
   energy: number;
   /** Units, buildings and research this player may not have (DEFS ids). */
   forbid: string[];
-  /** The team the map puts this player in (0 to 3); none: picked in the game's menu. */
+  /** The team the map puts this player in (0 to 7); none: picked in the game's menu. */
   team?: number;
+  /** Where its first units stand (format 3 base `workers`), from its start, as in player 1's part (turned with the
+   * seat); none: the game's default, east of the headquarters. */
+  workers?: [number, number];
 }
 
 export const RACES = Object.keys(FACTIONS) as Faction[];
@@ -86,6 +89,28 @@ export function turnDir(d: Dir, q: number): Dir {
 /** The quarter turns a symmetry copies a stroke to. */
 export function turnsOfSymmetry(s: Symmetry): number[] {
   return s === 'rot90' ? [0, 1, 2, 3] : s === 'rot180' ? [0, 2] : [0];
+}
+
+/** Most players a map takes (a 4 v 4). */
+export const MAX_PLAYERS = 8;
+
+/** The parts the game file has (no symmetry: exported as 180°, two parts). */
+export const partsOf = (s: Symmetry) => (s === 'rot90' ? 4 : 2);
+
+/**
+ * Where player i starts, as the game seats it (maps.ts placeOf): the part (a quarter turn, in CORNERS order) and which
+ * of the part's starts. The parts fill first: on two parts, players 1, 3, 5… are in the first half (a 3 v 3).
+ */
+export function seatPlace(s: Symmetry, i: number): { turn: number; k: number } {
+  const turns = CORNERS.filter((q) => turnsOfSymmetry(s === 'rot90' ? 'rot90' : 'rot180').includes(q));
+  return { turn: turns[i % turns.length], k: Math.floor(i / turns.length) };
+}
+
+/** Player i's start as the symmetry puts it: the same start of the first part (a player's own when i < parts), turned. */
+export function symmetricStart(f: Pick<MapFile2, 'symmetry' | 'size' | 'players'>, i: number): [number, number] {
+  const { turn, k } = seatPlace(f.symmetry, i);
+  const [x, y] = f.players[k * partsOf(f.symmetry)].start;
+  return rotateFootprint(f.size, x, y, 4, turn);
 }
 
 /** The step-0 tiles of a ramp (those touching the higher ground). */
@@ -153,8 +178,8 @@ export function toGameMap(f: MapFile2): GameMap {
   const starts = f.players.map((p) => p.start);
   const nearest = (b: [number, number]) => starts.reduce((a, s, i) => (dist(b, s) < dist(b, starts[a]) ? i : a), 0);
   map.sites = [
-    ...f.players.map((p, i) => ({ hq: p.start, turn: CORNERS[i], start: true })),
-    ...f.bases.map((b) => ({ hq: b, turn: CORNERS[nearest(b)], start: false })),
+    ...f.players.map((p, i) => ({ hq: p.start, ...seatPlace(f.symmetry, i), start: true })),
+    ...f.bases.map((b) => ({ hq: b, turn: seatPlace(f.symmetry, nearest(b)).turn, start: false, k: 0 })),
   ];
   return map;
 }
@@ -162,10 +187,10 @@ export function toGameMap(f: MapFile2): GameMap {
 const dist = (a: [number, number], b: [number, number]) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
 
 /**
- * A format 1 map as a format 2 file, for `players` seats (default: the most it takes) on planet `biome`: the game's
+ * A game map (format 3) as a format 2 file, for `players` seats (default: the most it takes) on planet `biome`: the game's
  * own reader turns it, then the grid is read back. Free corners' starts become free bases.
  */
-export function fromFormat1(def: MapFile, biome = def.biome, players = Math.max(...def.players)): MapFile2 {
+export function fromGameFile(def: MapFile, biome = def.biome, players = Math.max(...def.players)): MapFile2 {
   const map = buildMap(def, players, biome);
   const n = def.size;
   const tiles = Array.from({ length: n }, (_, y) =>
@@ -191,35 +216,44 @@ export function fromFormat1(def: MapFile, biome = def.biome, players = Math.max(
     }
   }
   const turns = turnsOf(def, players);
+  const symmetry = turns.length === 4 ? 'rot90' : 'rot180';
   const key = new Set<string>();
   const once = (list: [number, number][]) => list.filter(([x, y]) => !key.has(`${x},${y}`) && !!key.add(`${x},${y}`));
   const minerals = once(turns.flatMap((q) => def.bases.flatMap((b) => b.minerals.map(([x, y]) => rotateTile(n, x, y, q)))));
   key.clear();
   const wells = once(turns.flatMap((q) => def.bases.flatMap((b) => b.wells.map(([x, y]) => rotateFootprint(n, x, y, 3, q)))));
   const sites = map.sites ?? [];
-  const seats = Array.from({ length: players }, (_, i) => sites.find((s) => s.start && s.turn === CORNERS[i])?.hq ?? sites[0].hq);
+  const seats = Array.from({ length: players }, (_, i) => {
+    const at = placeOf(def, players, i);
+    return sites.find((s) => s.start && s.turn === at.turn && s.k === at.k)?.hq ?? sites[0].hq;
+  });
   return {
     format: 2, id: def.id, name: def.name, description: def.description, size: n, biome,
-    symmetry: turns.length === 4 ? 'rot90' : 'rot180',
+    symmetry,
     tiles, ramps, minerals, wells,
     bases: sites.filter((s) => !seats.includes(s.hq)).map((s) => s.hq),
     players: seats.map((start, i) => {
       const s = def.seats?.[i];
-      return { race: s?.race ?? '', start, minerals: s?.minerals ?? START.minerals, energy: s?.energy ?? START.energy, forbid: [...(s?.forbid ?? [])], ...(s?.team === undefined ? {} : { team: s.team }) };
+      // Its start base's workers, from that base's headquarters as the game places it (hqSlot): the editor's start.
+      // Only on a seat of the first part, the one the export reads (the others' come turned from it).
+      const b = def.bases.filter((b) => b.start)[placeOf(def, players, i).k];
+      const slot = i % partsOf(symmetry) === 0 && b?.workers && hqSlot(def, b.hq);
+      const workers = slot ? { workers: [b.workers![0] - slot[0], b.workers![1] - slot[1]] as [number, number] } : {};
+      return { race: s?.race ?? '', start, minerals: s?.minerals ?? START.minerals, energy: s?.energy ?? START.energy, forbid: [...(s?.forbid ?? [])], ...(s?.team === undefined ? {} : { team: s.team }), ...workers };
     }),
     decor: [], units: (def.units ?? []).filter((u) => u.owner < players).map((u) => ({ ...u, at: [...u.at] as [number, number] })),
     // What the editor wrote and the game took: its counts (when not all its symmetry allows), its triggers.
-    ...(def.players.join() !== (turns.length === 4 ? [2, 3, 4] : [2]).join() ? { counts: [...def.players] } : {}),
+    ...(def.players.join() !== gameCounts({ symmetry, players: seats }).join() ? { counts: [...def.players] } : {}),
     ...(def.triggers ? { triggers: structuredClone(def.triggers) } : {}),
   };
 }
 
 /**
- * Reads an untrusted file (an import): a format 2 file checked field by field, or a format 1 file converted.
+ * Reads an untrusted file (an import): a format 2 file checked field by field, or a game file (format 3) converted.
  * Throws a message in French on anything wrong.
  */
 const badCounts = (): never => {
-  throw new Error('« counts » : des nombres de joueurs parmi 2, 3 et 4.');
+  throw new Error(`« counts » : des nombres de joueurs de 2 à ${MAX_PLAYERS}.`);
 };
 
 /** A map's scenery without the pieces the game no longer has (car hulks, scrap, barrels, tyres: 2026-11-29): left out
@@ -233,8 +267,9 @@ export function knownDecor(decor: MapFile2['decor']): MapFile2['decor'] {
 export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): MapFile2 {
   const f = json as Omit<Partial<MapFile2>, 'format'> & { format?: number };
   if (!f || typeof f !== 'object') throw new Error('Fichier illisible : pas un objet JSON.');
-  if (f.format === 1) {
-    if (!maps1) throw new Error('Format 1 non pris en charge ici.');
+  // The game's format (3), or an older one its own check refuses, saying why.
+  if (f.format === 1 || f.format === 3) {
+    if (!maps1) throw new Error('Format du jeu non pris en charge ici.');
     return maps1(json as MapFile);
   }
   if (f.format !== 2) throw new Error(`Format inconnu : ${String(f.format)}.`);
@@ -251,8 +286,8 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     throw new Error(`« tiles » : ${size} lignes de ${size} caractères parmi 0, 1, 2, x.`);
   }
   const ramps = list<Ramp2>(f.ramps, (r) => pt(r?.at) && DIRS.includes(r.up) && Number.isInteger(r.width) && r.width >= 1 && r.width <= 12 && [0, 1].includes(r.level), 'ramps');
-  const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && p.forbid.every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team <= 3)), 'players');
-  if (players.length < 1 || players.length > 4) throw new Error('De 1 à 4 joueurs.');
+  const players = list<Player2>(f.players, (p) => (p?.race === '' || RACES.includes(p?.race)) && pt(p.start) && p.start[0] <= size - 4 && p.start[1] <= size - 4 && [p.minerals, p.energy].every((v) => Number.isInteger(v) && v >= 0 && v <= MAX_START) && Array.isArray(p.forbid) && p.forbid.length <= 300 && p.forbid.every((t) => known(t, ['unit', 'building', 'upgrade'])) && (p.team === undefined || (Number.isInteger(p.team) && p.team >= 0 && p.team < MAX_PLAYERS)) && (p.workers === undefined || (Array.isArray(p.workers) && p.workers.length === 2 && p.workers.every((v) => Number.isInteger(v) && Math.abs(v) < size))), 'players');
+  if (players.length < 1 || players.length > MAX_PLAYERS) throw new Error(`De 1 à ${MAX_PLAYERS} joueurs.`);
   return {
     format: 2,
     id: typeof f.id === 'string' && /^[a-z0-9-]{1,40}$/.test(f.id) ? f.id : 'carte-importee',
@@ -270,35 +305,77 @@ export function parseMap(json: unknown, maps1?: (def: MapFile) => MapFile2): Map
     decor: knownDecor(list<MapFile2['decor'][number]>(f.decor, (d) => typeof d?.type === 'string' && pt(d.at) && (d.yaw === undefined || (typeof d.yaw === 'number' && Number.isFinite(d.yaw) && Math.abs(d.yaw) <= 7)), 'decor')),
     units: list<MapFile2['units'][number]>(f.units, (u) => known(u?.type, ['unit', 'building']) && Number.isInteger(u.owner) && u.owner >= -1 && u.owner < players.length && pt(u.at), 'units'),
     ...(f.triggers === undefined ? {} : { triggers: readTriggers(f.triggers, size, players.length) }),
-    ...(f.counts === undefined ? {} : { counts: Array.isArray(f.counts) && f.counts.length >= 1 && f.counts.length <= 3 && f.counts.every((c) => [2, 3, 4].includes(c)) ? [...new Set(f.counts)] : badCounts() }),
+    ...(f.counts === undefined ? {} : { counts: Array.isArray(f.counts) && f.counts.length >= 1 && f.counts.length < MAX_PLAYERS && f.counts.every((c) => Number.isInteger(c) && c >= 2 && c <= MAX_PLAYERS) ? [...new Set(f.counts)] : badCounts() }),
   };
 }
 
+/** The seats the game file made from `f` has: its parts × the starts in each (a part has as many as its fullest needs). */
+export const gameSeats = (f: Pick<MapFile2, 'symmetry'> & { players: unknown[] }) => partsOf(f.symmetry) * Math.ceil(Math.max(1, f.players.length) / partsOf(f.symmetry));
+
 /**
- * The players counts the game file made from `f` offers: those its symmetry allows (four parts: 2 to 4; else 2), or
- * the ones the map keeps (`counts`), say 4 only for a 2 v 2 scenario.
+ * The players counts the game file made from `f` offers: the ones the map keeps (`counts`), say 4 only for a 2 v 2
+ * scenario; else 2 up to its seats when they are 4 at most (a duel map, a four-corner map), its seats alone beyond
+ * (a 3 v 3, a 4 v 4: each count is built and checked, and a team map is not played lopsided).
  */
-export function gameCounts(f: Pick<MapFile2, 'symmetry' | 'counts'>): number[] {
-  const all = f.symmetry === 'rot90' ? [2, 3, 4] : [2];
+export function gameCounts(f: Pick<MapFile2, 'symmetry' | 'counts'> & { players: unknown[] }): number[] {
+  const most = gameSeats(f);
+  const all = Array.from({ length: most - 1 }, (_, i) => i + 2);
   const kept = (f.counts ?? []).filter((n) => all.includes(n)).sort((a, b) => a - b);
-  return kept.length ? [...new Set(kept)] : all;
+  return kept.length ? [...new Set(kept)] : most <= 4 ? all : [most];
 }
 /** The most players the game file made from `f` takes. */
-export const gamePlayers = (f: Pick<MapFile2, 'symmetry' | 'counts'>) => Math.max(...gameCounts(f));
+export const gamePlayers = (f: Pick<MapFile2, 'symmetry' | 'counts'> & { players: unknown[] }) => Math.max(...gameCounts(f));
 
-/** The format 1 bounds the game checks (mapcheck.ts). */
-const MAX_SHAPES = 300;
+/** The game format bounds the game checks (mapcheck.ts). */
+const MAX_SHAPES = 600;
 const MAX_BASES = 16;
 const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
 
 /**
- * A format 2 map as a format 1 file the game imports (mapcheck.ts): relief, ramps, chasms, bases, minerals and wells.
- * Format 1 describes player 1's part and turns it for the others, so the part kept is one tile of each turned group
+ * A format 2 map as a game file (format 3, its `thumb` still to draw) the game imports (mapcheck.ts): relief, ramps, chasms, bases, minerals and wells.
+ * The game format describes player 1's part and turns it for the others, so the part kept is one tile of each turned group
  * (the first in reading order): a symmetric map comes out the same, a lopsided one comes out symmetric (said in
- * `notes`, with what format 1 cannot hold). Throws, in French, when the map does not fit format 1's bounds.
+ * `notes`, with what the game format cannot hold). Throws, in French, when the map does not fit its bounds.
  */
-export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
+/** The 5×5 slot (a game base's `hq`) whose pick by the game (maps.ts hqSlot: the corner farthest from the minerals)
+ * is the headquarters at `hq`; the first one if none (`found` false: the game moves it a tile). */
+function slotOf(n: number, minerals: [number, number][], hq: [number, number]): { at: [number, number]; found: boolean } {
+  const slots = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([ox, oy]) => [Math.min(n - 5, Math.max(0, hq[0] - ox)), Math.min(n - 5, Math.max(0, hq[1] - oy))] as [number, number]);
+  const slot = slots.find((s) => { const [x, y] = hqSlot({ bases: [{ minerals }] } as MapFile, s); return x === hq[0] && y === hq[1]; });
+  return { at: slot ?? slots[0], found: !!slot };
+}
+
+/** The tiles the first units take from their anchor, as setup.ts puts them: START.serfs workers in rows of two, then a
+ * faction's own (Gaïa) 3 tiles on each, a row down. */
+const FIRST_WIDTH = Math.max(2, ...Object.values(FACTIONS).map((r) => (r.start?.length ? 3 * r.start.length + 1 : 0)));
+const FIRST_HEIGHT = Math.max(Math.ceil(START.serfs / 2), 2);
+/** A player's `workers` as the export writes them (absolute), when all its first units stand on the map; else null:
+ * the game's own place (a start moved near an edge). The preview reads the same. */
+export function keptWorkers(f: Pick<MapFile2, 'size'>, p: Player2): [number, number] | null {
+  if (!p.workers) return null;
+  const [x, y] = [p.start[0] + p.workers[0], p.start[1] + p.workers[1]];
+  return x >= 0 && y >= 0 && x + FIRST_WIDTH <= f.size && y + FIRST_HEIGHT <= f.size ? [x, y] : null;
+}
+
+/**
+ * Where player i's first units stand, as the game puts them from the export (setup.ts: from the start base's
+ * `workers`, else its slot + 5, + 2; turned with the seat): the tile `dx`, `dy` from there. Without symmetry, by the
+ * player's own start (the export makes it symmetric: said in its notes).
+ */
+export function firstUnits(f: MapFile2, i: number): (dx: number, dy: number) => [number, number] {
+  const n = f.size;
+  const turns = turnsOfSymmetry(f.symmetry === 'none' ? 'rot180' : f.symmetry);
+  const key = ([x, y]: [number, number]) => y * n + x;
+  const kept = [...new Map(f.minerals.map(([x, y]) => turns.map((q) => rotateTile(n, x, y, q)).reduce((a, p) => (key(p) < key(a) ? p : a))).map((p) => [key(p), p])).values()];
+  const { turn, k } = f.symmetry === 'none' ? { turn: 0, k: i } : seatPlace(f.symmetry, i);
+  const p = f.symmetry === 'none' ? f.players[i] : f.players[k * partsOf(f.symmetry)];
+  const slot = slotOf(n, kept, p.start).at;
+  const [ax, ay] = keptWorkers(f, p) ?? [slot[0] + 5, slot[1] + 2];
+  return (dx, dy) => rotateTile(n, ax + dx, ay + dy, turn);
+}
+
+export function toGameFile(f: MapFile2): { map: MapFile; notes: string[] } {
   const notes: string[] = [];
   const n = f.size;
   if (n < 32 || n > MAX_SIZE) throw new Error(`Taille ${n} : le jeu prend de 32 à ${MAX_SIZE} tuiles.`);
@@ -352,11 +429,13 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
   if (terrain.length > MAX_SHAPES) throw new Error(`Relief trop morcelé pour le jeu : ${terrain.length} formes (${MAX_SHAPES} au plus).`);
   if (lopsided && f.symmetry !== 'none') notes.push('Relief ou rampes pas tout à fait symétriques : la part du joueur 1 fait foi.');
 
-  // Bases: player 1's start, then one free base of each turned group (other seats' starts come from turning the first).
-  const start = f.players[0].start;
-  const starts = footOrbit(start, 4);
+  // Bases: the first part's starts (players 1, 1 + parts…: maps.ts placeOf), then one free base of each turned group
+  // (the other seats' starts come from turning the first part's).
+  const parts = partsOf(f.symmetry);
+  const own = Array.from({ length: Math.ceil(f.players.length / parts) }, (_, k) => f.players[k * parts].start);
+  const starts = own.flatMap((s) => footOrbit(s, 4));
   f.players.forEach((p, i) => {
-    if (i && turns.includes(CORNERS[i]) && !same(p.start, rotateFootprint(n, start[0], start[1], 4, CORNERS[i]))) notes.push(`Départ du joueur ${i + 1} : placé par symétrie depuis celui du joueur 1.`);
+    if (i % parts && !same(p.start, symmetricStart(f, i))) notes.push(`Départ du joueur ${i + 1} : placé par symétrie depuis celui du joueur ${(i - (i % parts)) + 1}.`);
   });
   const free: [number, number][] = [];
   for (const b of f.bases) {
@@ -364,9 +443,16 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
     if (starts.some((s) => orbit.some((o) => same(o, s))) || free.some((k) => orbit.some((o) => same(o, k)))) continue;
     free.push(first(orbit));
   }
-  const spots = [start, ...free];
+  const spots = [...own, ...free];
   if (spots.length > MAX_BASES) throw new Error(`Trop de bases pour le jeu : ${spots.length} (${MAX_BASES} au plus).`);
-  const bases = spots.map((hq, i) => ({ ...(i === 0 ? { start: true } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));
+  const workersOf = (k: number) => {
+    const p = f.players[k * parts];
+    const at = keptWorkers(f, p);
+    if (at) return { workers: at };
+    if (p.workers) notes.push(`Premières unités du joueur ${k * parts + 1} hors de la carte : remises à l'est de son QG.`);
+    return {};
+  };
+  const bases = spots.map((hq, i) => ({ ...(i < own.length ? { start: true, ...workersOf(i) } : {}), hq, minerals: [] as [number, number][], wells: [] as [number, number][] }));
   // Each kept mineral and well to the nearest base with room (the game reads them all alike: the grouping only bounds a base's share).
   const centre = (hq: [number, number]) => [hq[0] + 2, hq[1] + 2];
   const give = (p: [number, number], list: 'minerals' | 'wells', max: number, what: string) => {
@@ -390,7 +476,7 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
     if (!seen.has(key(p)) && seen.add(key(p))) give(p, 'wells', MAX_WELLS, 'puits');
   }
   const map: MapFile = {
-    format: 1,
+    format: 3,
     id: f.id.toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 32) || 'carte-editeur',
     name: f.name.replace(/[<>"&]/g, '').slice(0, 40) || 'Carte de l\'éditeur',
     ...(f.description ? { description: f.description.replace(/[<>"&]/g, '').slice(0, 200) } : {}),
@@ -400,16 +486,16 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
     biome: PLANETS.includes(f.biome) ? f.biome : 'desert',
     terrain,
     bases: [],
+    thumb: '', // drawn at the export (a canvas: the editor's page), never needed by the checks
   };
   // The game puts a 4×4 headquarters in a 5×5 slot, at the slot's corner nearest the minerals (maps.ts hqSlot): the
   // slot is the one whose pick is this map's headquarters, when there is one.
+  const all = bases.flatMap((b) => b.minerals);
   map.bases = bases.map((b) => {
-    const slots = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([ox, oy]) => [Math.min(n - 5, Math.max(0, b.hq[0] - ox)), Math.min(n - 5, Math.max(0, b.hq[1] - oy))] as [number, number]);
-    const slot = slots.find((s) => same(hqSlot({ ...map, bases }, s), b.hq));
-    if (!slot) notes.push(`QG en ${b.hq[0]}, ${b.hq[1]} : décalé d'une tuile par le jeu.`);
-    return { ...b, hq: slot ?? slots[0] };
+    const slot = slotOf(n, all, b.hq);
+    if (!slot.found) notes.push(`QG en ${b.hq[0]}, ${b.hq[1]} : décalé d'une tuile par le jeu.`);
+    return { ...b, hq: slot.at };
   });
-  if (f.players.length > 1 && symmetry === 'rot180' && f.players.length > 2) notes.push('Symétrie 2 parts : la carte se joue à 2.');
   // Per seat: the race imposed, the starting resources and what is forbidden, when not the game's defaults.
   const seats = f.players.map((p) => ({
     ...(p.race ? { race: p.race } : {}),
@@ -426,7 +512,7 @@ export function toFormat1(f: MapFile2): { map: MapFile; notes: string[] } {
 }
 
 /**
- * The exact text of a format 1 file the game imports, read back as the game reads it: written once, the text checked is
+ * The exact text of a game file (format 3, its picture drawn in) the game imports, read back as the game reads it: written once, the text checked is
  * the text saved (Codex, 2026-11-26: the compact text was checked, an indented one saved, and refused at the import
  * when the indentation took it past the size bound). Throws why the game would refuse it.
  */
@@ -451,7 +537,7 @@ export interface MineralSite {
   tooClose: number[];
 }
 /**
- * The map's bases and the minerals each one gets: a mineral goes to the base whose centre is nearest, as `toFormat1`
+ * The map's bases and the minerals each one gets: a mineral goes to the base whose centre is nearest, as `toGameFile`
  * gives them; one nearer a headquarters than the game lets a headquarters stand (sim/buildings.ts nearMinerals) is
  * counted too close, whichever base it goes to.
  */

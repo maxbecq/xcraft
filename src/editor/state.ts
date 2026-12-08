@@ -6,7 +6,7 @@
 import type { Dir } from '../map';
 import { LOOKS } from '../data';
 import { MAPS } from '../maps';
-import { fromFormat1, type MapFile2 } from './format2';
+import { fromGameFile, type MapFile2 } from './format2';
 import type { Triggers } from '../sim/triggers';
 
 export type Tool = 'select' | 'relief' | 'ramp' | 'minerai' | 'puits' | 'base' | 'depart' | 'decor' | 'unite' | 'region';
@@ -50,7 +50,7 @@ export type Selection =
   | { kind: 'start'; i: number };
 
 export const ed = {
-  f: fromFormat1(MAPS.origine, MAPS.origine.biome, 2) as MapFile2,
+  f: fromGameFile(MAPS.origine, MAPS.origine.biome, 2) as MapFile2,
   tool: 'relief' as Tool,
   brush: 3,
   /** The mineral brush: a square of 1 to 4 tiles a side, one field per tile; `mineErase`: the eraser. */
@@ -132,7 +132,7 @@ export function triggersOf(f: MapFile2): Triggers {
 export const REGION_COLORS = [0x6fb3ff, 0xd9534f, 0x5fbf6a, 0xe3a33b, 0xb05fd6, 0x3fc7c7, 0xd6d65f, 0xd67fa8];
 
 /** Types with no picture of their own in public/icons: they show the one of the type they look like (LOOKS). */
-const NO_ICON = new Set(['casernevol', 'cadavre', 'orbemob', 'podsup', 'elembase', 'fantome', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob']);
+const NO_ICON = new Set(['casernevol', 'cadavre', 'orbemob', 'podsup', 'elembase', 'fantome', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob', 'drakegeant']);
 /** The icon file's name for a type (no request for a file that is not there: QA, 2026-11-27, three 404 online). */
 export function iconOf(type: string): string {
   while (NO_ICON.has(type) && LOOKS[type]) type = LOOKS[type];

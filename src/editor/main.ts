@@ -14,7 +14,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { buildTerrain, setBiome, tileColor } from '../terrain';
 import { CameraRig } from '../camera';
 import { type GameMap, heightAt, rotateFootprint, rotateTile } from '../map';
-import { CORNERS } from '../maps';
 import { BIOMES } from '../render/biome';
 import { registerWorker } from '../storage';
 import { lightByRoom } from '../render/post';
@@ -25,8 +24,8 @@ import { EntityRenderer, WEAPON_MODELS } from '../render/units';
 import { Space } from '../render/space';
 import { DEFS, FACTIONS, LOOKS } from '../data';
 import { checkMap } from '../mapcheck';
-import { unplayable } from '../mapplay';
-import { DECOR, type MapFile2, mineralSites, type Ramp2, rampTiles, tileOf, toFormat1, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { DECOR, type MapFile2, mineralSites, partsOf, type Ramp2, rampTiles, seatPlace, symmetricStart, tileOf, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
+import { playChecker } from './playcheck';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
 import { buildShell, type Shell } from './shell';
@@ -163,6 +162,12 @@ let buildMs = 0;
 const times = { terrain: 0, rest: 0, sync: 0 };
 /** Bumped at each change of the file: the playability check runs again a moment after. */
 let version = 0;
+/** A change: the verdict shown is no longer the file's, at once (not a frame later, after a long rebuild of the view:
+ * a map just opened showed the last one's for its first frame, 170 ms). playcheck.ts drops its check under way. */
+function bump(): void {
+  version++;
+  ed.playable = null;
+}
 
 /** The terrain in square pieces, each drawn again alone when a stroke touches it. */
 const CHUNK = 16;
@@ -177,7 +182,7 @@ let outskirtsPart: Group | null = null;
 function redrawAll(): void {
   groundDirty = 'all';
   dirty = 'full';
-  version++;
+  bump();
 }
 /** Tiles [x0, y0, x1, y1) changed: the terrain there and around is drawn again, and the things on it. */
 function touched(x0: number, y0: number, x1: number, y1: number): void {
@@ -186,7 +191,7 @@ function touched(x0: number, y0: number, x1: number, y1: number): void {
     groundDirty = groundDirty ? [Math.min(groundDirty[0], r[0]), Math.min(groundDirty[1], r[1]), Math.max(groundDirty[2], r[2]), Math.max(groundDirty[3], r[3])] : r;
   }
   dirty ||= 'quick';
-  version++;
+  bump();
 }
 
 const freeMesh = (root: Object3D) =>
@@ -538,7 +543,7 @@ function snapshot(): void {
   if (ed.undo.length > 100) ed.undo.shift();
   ed.redo.length = 0;
   ed.saved = false;
-  version++;
+  bump();
 }
 function restore(from: string[], to: string[]): void {
   const s = from.pop();
@@ -611,12 +616,12 @@ function apply(x: number, y: number, erase: boolean, first: boolean): void {
           if (!erase && at < 0 && c[0] >= 0 && c[1] >= 0 && c[0] < f.size && c[1] < f.size) f.minerals.push(c);
         }
       }
-      version++;
+      bump();
       break;
     default:
       if (!first) return; // the other tools act once per click
       place(x, y, erase);
-      version++;
+      bump();
   }
   dirty ||= 'quick';
 }
@@ -665,9 +670,10 @@ function place(x: number, y: number, erase: boolean): void {
     case 'depart': {
       const s: [number, number] = [x - 2, y - 2];
       f.players[ed.seat].start = s;
-      if (ed.seat === 0 && f.symmetry !== 'none') {
+      // A start of the first part moves its turned copies (the same start of each other part).
+      if (ed.seat % partsOf(f.symmetry) === 0 && f.symmetry !== 'none') {
         f.players.forEach((p, i) => {
-          if (i && turns().includes(CORNERS[i])) p.start = rotateFootprint(f.size, s[0], s[1], 4, CORNERS[i]);
+          if (seatPlace(f.symmetry, i).k === seatPlace(f.symmetry, ed.seat).k && i % partsOf(f.symmetry)) p.start = symmetricStart(f, i);
         });
       }
       changed();
@@ -853,20 +859,14 @@ function say(text: string): void {
   shell.say(text);
 }
 
-// ---- the game's check, a moment after each change ----
-let checked = -1;
-let checkAt = 0;
-function checkPlayable(): void {
-  checked = version;
-  try {
-    const { map: def } = toFormat1(f);
-    const c = checkMap(JSON.parse(JSON.stringify(def)));
-    ed.playable = typeof c === 'string' ? c : (unplayable(c) ?? true);
-  } catch (e) {
-    ed.playable = (e as Error).message;
-  }
-  changed();
-}
+// ---- the game's check, once the edits have stopped (playcheck.ts) ----
+const checkTick = playChecker(
+  () => checkMap(JSON.parse(JSON.stringify(toGameFile(f).map)), true, false), // all but the picture, drawn at the export
+  (v) => {
+    ed.playable = v;
+    changed();
+  },
+);
 
 /** A new file: a new camera for its size, the view rebuilt. */
 function reframe(): void {
@@ -915,10 +915,7 @@ const frame = (now: number) => {
     lastBuild = now;
     void rebuild(things);
   }
-  if (version !== checked && painting < 0 && now > checkAt) {
-    checkAt = now + 1500;
-    if (now - lastBuild > 400) checkPlayable();
-  }
+  checkTick(now, version, painting < 0, now - lastBuild > 400);
   const ts = performance.now();
   if (world && units) units.sync(world, 1, new Set(), 0, () => true, () => true);
   times.sync = Math.max(times.sync * 0.9, performance.now() - ts);
@@ -938,7 +935,7 @@ Object.assign(act, {
   },
   redrawThings: () => {
     dirty = 'full';
-    version++;
+    bump();
     changed();
   },
   open: (next: MapFile2, name?: string) => {
@@ -974,5 +971,5 @@ requestAnimationFrame(frame);
 addEventListener('beforeunload', (e) => {
   if (!ed.saved) e.preventDefault();
 });
-// The format 1 export and a few probes, from the browser's console (to build a scenario by script): dev only.
-if (import.meta.env.DEV) Object.assign(window, { editor: { get file() { return f; }, get rig() { return rig; }, get state() { return { building, dirty, groundDirty, buildMs, times, chunks: chunks.length, tool: TOOL_NAMES[ed.tool] }; }, gameFile: () => toFormat1(f), set: (next: MapFile2) => act.open(next) } });
+// The game file export and a few probes, from the browser's console (to build a scenario by script): dev only.
+if (import.meta.env.DEV) Object.assign(window, { editor: { get file() { return f; }, get rig() { return rig; }, get state() { return { building, dirty, groundDirty, buildMs, times, chunks: chunks.length, tool: TOOL_NAMES[ed.tool] }; }, gameFile: () => toGameFile(f), set: (next: MapFile2) => act.open(next) } });

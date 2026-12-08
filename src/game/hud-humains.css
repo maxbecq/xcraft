@@ -1,0 +1,326 @@
+/* The Humans' console, the user's « alambic » maquette (xcraft-revues/humains/interface-chatgpt/hud-alambic-4k.png,
+   accepted 2026-12-07) laid with its own pictures: public/hud/humains/, exported empty on a transparent ground at the
+   maquette's 4K scale (2 picture pixels to 1 CSS pixel at 1080p), so every size below is half the picture's.
+   Frames are 9-slice (border-image: the slice in picture pixels, then the drawn width in CSS pixels); fixed parts are
+   plain backgrounds. On wide screens the console takes the maquette's own geometry; phones and narrow windows keep
+   their layout and only take the frames, buttons and bars.
+   Every rule starts `:root body.humains.humains` so it wins over style.css's older « steel vaults ». */
+
+/* ---------------------------------------------------------------- everywhere: frames, buttons, cells, bars */
+
+:root body.humains.humains .console > :is(.hud-panel, .hud-card).slot {
+  background: none; border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: none; outline: 0;
+}
+:root body.humains.humains .console > .hud-panel.slot { border-image: url('/hud/humains/fiche-cadre.png') 105 fill / 52.5px stretch; }
+:root body.humains.humains .console > .hud-card.slot { border-image: url('/hud/humains/commandes-cadre.png') 48 fill / 24px stretch; }
+
+:root body.humains.humains .cmd {
+  background: none; border: 0 solid transparent; border-radius: 0; box-shadow: none;
+  border-image: url('/hud/humains/bouton-normal.png') 18 fill / 9px stretch;
+}
+:root body.humains.humains .cmd:is(:hover, .vhover) { background: none; box-shadow: none; border-image-source: url('/hud/humains/bouton-survol.png'); }
+:root body.humains.humains .cmd:active { border-image-source: url('/hud/humains/bouton-appui.png'); }
+:root body.humains.humains .cmd.open { outline: 0; box-shadow: none; border-image-source: url('/hud/humains/bouton-ouvert.png'); }
+:root body.humains.humains .cmd.off { filter: none; opacity: 1; border-image-source: url('/hud/humains/bouton-indisponible.png'); }
+:root body.humains.humains .cmd.off > :is(img, svg, span) { opacity: 0.45; }
+:root body.humains.humains .cmd kbd { top: auto; bottom: 3px; left: 6px; color: #f3eee3; }
+:root body.humains.humains .cmd img { filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.9)); }
+
+:root body.humains.humains .hud-panel :is(.tile, .queue span) {
+  background: none; border: 0 solid transparent; border-radius: 0; clip-path: none;
+  border-image: url('/hud/humains/case-normal.png') 10 fill / 5px stretch;
+}
+:root body.humains.humains .hud-panel .tile:is(:hover, .vhover) { border-image-source: url('/hud/humains/case-survol.png'); }
+
+:root body.humains.humains .hud-panel :is(.hp, .bar) {
+  height: 6px; background: none; border: 0 solid transparent; border-radius: 0;
+  border-image: url('/hud/humains/barre-fond.png') 0 6 fill / 0 3px stretch;
+}
+:root body.humains.humains .hud-panel :is(.hp:not(.shield, .mana), .bar) > div { background: none; box-shadow: none; border: 0 solid transparent; }
+:root body.humains.humains .hud-panel .hp:not(.shield, .mana) > div { border-image: url('/hud/humains/barre-vie.png') 0 6 fill / 0 3px stretch; }
+:root body.humains.humains .hud-panel .bar > div { border-image: url('/hud/humains/barre-prod.png') 0 6 fill / 0 3px stretch; }
+
+/* The top: the menu's plate and the counters' plate, stretched sideways only. */
+:root body.humains.humains .tools .tool[data-t="menu"] {
+  display: inline-flex; align-items: center; justify-content: flex-start; padding: 0 58px 0 9px;
+  background: none; border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: none;
+  border-image: url('/hud/humains/menu-plaque.png') 0 110 0 20 fill / 0 55px 0 10px stretch;
+}
+:root body.humains.humains .tools .tool[data-t="menu"]:is(:hover, .vhover) { border-image-source: url('/hud/humains/menu-plaque-survol.png'); }
+:root body.humains.humains .hud-bar {
+  align-items: center; padding: 0 12px 0 65px;
+  background: none; border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: none;
+  border-image: url('/hud/humains/ressources-plaque.png') 0 20 0 120 fill / 0 10px 0 60px stretch;
+}
+:root body.humains.humains .tools .tool:is([data-t="army"], [data-t="home"]) {
+  background: none; border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: none;
+  border-image: url('/hud/humains/raccourcis-plaque.png') 0 24 0 24 fill / 0 12px 0 12px stretch;
+}
+/* Phones: the three square shortcuts (menu, army, base) in the group cells' copper frame. */
+:root body.humains.humains.mobile .tools .tool { border-image: none; background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; }
+:root body.humains.humains .tools .chip {
+  background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; border: 0; border-radius: 0; box-shadow: none;
+}
+:root body.humains.humains .tools .chip:is(:hover, .vhover) { filter: none; background-image: url('/hud/humains/groupe-case-survol.png'); }
+
+/* ---------------------------------------------------------------- the pause menu */
+/* The menu in a match, Humains side, in the console's own pieces (the user 08/12: « adapter le menu humain au nouveau
+   look »): the box in the command card's copper frame, its controls and options in the sheet's frame, every button a
+   console button, keys in the group cells; copper headings, teal knobs. Looks only: sizes and layout stay style.css's. */
+:root body.humains.humains .pause-box {
+  background: none; border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: 0 14px 40px 10px rgba(0, 0, 0, 0.75);
+  border-image: url('/hud/humains/commandes-cadre.png') 48 fill / 24px stretch;
+}
+:root body.humains.humains .pause-box h2 { color: #f3eee3; text-shadow: 0 0 10px rgba(95, 227, 192, 0.55), 0 2px 0 #4a2a14; }
+:root body.humains.humains .pause-box button {
+  color: #f3eee3; background: none; border: 0 solid transparent; border-radius: 0; box-shadow: none; text-shadow: 0 1px 2px #000;
+  border-image: url('/hud/humains/bouton-normal.png') 18 fill / 9px stretch;
+}
+:root body.humains.humains .pause-box button:is(:hover, .vhover) { color: #fff; background: none; box-shadow: none; border-image-source: url('/hud/humains/bouton-survol.png'); }
+:root body.humains.humains .pause-box button:active { border-image-source: url('/hud/humains/bouton-appui.png'); }
+:root body.humains.humains .pause-box :is(.help, .pause-options) { border: 0 solid transparent; border-image: url('/hud/humains/fiche-cadre.png') 105 fill / 32px stretch; padding: 14px 18px 18px; }
+:root body.humains.humains .help h3, :root body.humains.humains .pause-options legend { color: #c8743c; text-shadow: 0 1px 2px #000; }
+:root body.humains.humains .help { color: #e6e0d2; }
+:root body.humains.humains .help kbd { color: #f3eee3; background: none; border: 0 solid transparent; border-radius: 0; border-image: url('/hud/humains/case-normal.png') 10 fill / 5px stretch; }
+:root body.humains.humains .pause-options fieldset { border-color: rgba(200, 116, 60, 0.55); background: rgba(0, 0, 0, 0.25); }
+:root body.humains.humains .pause-options label { color: #e6e0d2; }
+:root body.humains.humains .pause-options output { color: #5fe3c0; }
+:root body.humains.humains .pause-options input[type='checkbox'] { accent-color: #5fe3c0; }
+:root body.humains.humains .pause-options :is(select, option) { color: #f3eee3; background: #0b1217; border-color: rgba(200, 116, 60, 0.7); }
+:root body.humains.humains .pause-options input[type='range']::-webkit-slider-runnable-track { background: #0b1217; border-color: rgba(200, 116, 60, 0.7); }
+:root body.humains.humains .pause-options input[type='range']::-moz-range-track { background: #0b1217; border-color: rgba(200, 116, 60, 0.7); }
+:root body.humains.humains .pause-options input[type='range']::-webkit-slider-thumb { background: radial-gradient(circle, #e8fff8 0 2px, #5fe3c0 3.5px, #1d5a4c); border-color: #4a2a14; box-shadow: 0 0 6px rgba(95, 227, 192, 0.6); }
+:root body.humains.humains .pause-options input[type='range']::-moz-range-thumb { background: radial-gradient(circle, #e8fff8 0 2px, #5fe3c0 3.5px, #1d5a4c); border-color: #4a2a14; box-shadow: 0 0 6px rgba(95, 227, 192, 0.6); }
+/* Phones: thinner frames, the box's padding being smaller there. */
+:root body.humains.humains.mobile .pause-box { border-image-width: 16px; }
+:root body.humains.humains.mobile .pause-box :is(.help, .pause-options) { border-image-width: 14px; padding: 6px 4px 8px; }
+
+/* ---------------------------------------------------------------- wide screens: the maquette's geometry */
+/* Measured on hud-alambic-4k.png, halved: console from y 875 (205 tall), minimap ring 225 at (12.5, 846.5), pipe
+   1350 × 35 at (250, 887.5), sheet 1355 × 140 at (246, 927.5), command card 305 × 192.5 at (1609, 877.5), buttons
+   65 × 58 every 70 × 60 from (1621.5, 892.5), Armée / Base plate 190 × 40 at (246, 839), group cells 40 × 41 every 49. */
+
+@property --alambic { syntax: '<percentage>'; inherits: false; initial-value: -40%; }
+@keyframes alambic-pulse {
+  0%, 12% { --alambic: -40%; }
+  75% { --alambic: 100%; }
+  75.01%, 100% { --alambic: 140%; }
+}
+
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.humains.humains:not(.mobile, .alt) { --wl: 240px; --wr: 320px; }
+  :root body.humains.humains:not(.mobile, .alt) .console {
+    height: 205px; padding: 0; display: block;
+    background: none; border: 0 solid transparent; box-shadow: none;
+    border-image: url('/hud/humains/console-fond.png') 0 640 0 500 fill / 0 320px 0 250px stretch;
+  }
+  /* The pipe, stretched between its ends and rings. */
+  :root body.humains.humains:not(.mobile, .alt) .console::after {
+    left: 250px; right: 320px; top: 12.5px; height: 35px; translate: none; clip-path: none;
+    background: none; border: 0 solid transparent;
+    border-image: url('/hud/humains/tuyau.png') 0 200 0 180 fill / 0 100px 0 90px stretch;
+  }
+  /* The light running along its liquid every 3.2 s, as the maquette's alpha video: dark 0.4 s, 2 s across, dark. */
+  :root body.humains.humains:not(.mobile, .alt) .console::before {
+    left: 275.5px; right: 348px; top: 14px; height: 32px; z-index: 1; translate: none; clip-path: none; border: 0;
+    background: url('/hud/humains/tuyau-lueur.png') var(--alambic) 50% / 300px 32px no-repeat;
+    mix-blend-mode: screen; pointer-events: none;
+    animation: alambic-pulse 3.2s linear infinite;
+  }
+
+  :root body.humains.humains:not(.mobile, .alt) .console > .map-slot {
+    position: absolute; left: 12.5px; top: -28.5px; width: 225px; height: 225px; margin: 0;
+    background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat; border: 0; border-radius: 50%; box-shadow: none;
+  }
+  :root body.humains.humains:not(.mobile, .alt) .console > .map-slot > .minimap { width: 168px; height: 168px; }
+
+  :root body.humains.humains:not(.mobile, .alt) .console > .hud-panel {
+    position: absolute; left: 246px; right: 319px; top: 52.5px; height: 140px; margin: 0; padding: 23px 24px 0 123px; box-sizing: border-box;
+  }
+  /* The maquette's lettering: a larger name, hit points and stats. */
+  :root body.humains.humains:not(.mobile, .alt) .console > .hud-panel .name { font-size: 25px; }
+  :root body.humains.humains:not(.mobile, .alt) .console > .hud-panel .hpnum { font-size: 18px; margin: -2px 0 2px; }
+  :root body.humains.humains:not(.mobile, .alt) .console > .hud-panel .stats { font-size: 12px; margin-top: -1px; }
+  :root body.humains.humains:not(.mobile, .alt) .hud-panel .portrait {
+    position: absolute; left: 15px; top: 17.5px; width: 95px; height: 108px; margin: 0;
+    object-fit: cover; border: 0; border-radius: 0; clip-path: none; box-shadow: none;
+    -webkit-mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%; mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%;
+  }
+  :root body.humains.humains:not(.mobile, .alt) .console > .hud-panel::after {
+    content: ''; position: absolute; left: 15px; top: 17.5px; width: 95px; height: 108px; pointer-events: none;
+    background: url('/hud/humains/portrait-cadre.png') 0 0 / 100% 100% no-repeat;
+  }
+
+  :root body.humains.humains:not(.mobile, .alt) .console > .hud-card {
+    position: absolute; left: auto; right: 6px; top: 2.5px; width: 305px; height: 192.5px; margin: 0; box-sizing: border-box; padding: 15px 12.5px 0;
+  }
+  :root body.humains.humains:not(.mobile, .alt) .console > .hud-card:not(.tree):not(:has(> :nth-child(13))) {
+    grid-template-columns: repeat(4, 65px); grid-auto-rows: 58px; gap: 2px 5px;
+  }
+
+  /* Armée and Base on one plate, half each; the group cells after it. */
+  :root body.humains.humains:not(.mobile, .alt) .tools { left: 246px; bottom: 201px; }
+  /* The experimental gameplay keeps its own place for them (top left, top right, style.css) and the same plates. */
+  :root body.humains.humains:not(.mobile) .tools { gap: 0; align-items: flex-start; }
+  :root body.humains.humains.alt:not(.mobile) .tools { top: 0 !important; left: 0 !important; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { top: 0; left: 0; width: 185px; height: 42.5px; box-sizing: border-box; }
+  :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]) {
+    --plate-x: 0px;
+    display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: 95px; height: 40px; padding: 0 0 0 11.5px; box-sizing: border-box; overflow: visible; white-space: nowrap;
+    border: 0; border-radius: 0; box-shadow: none; clip-path: none; border-image: none;
+    background: url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
+  }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="home"] { --plate-x: -95px; margin-right: -4px; padding-left: 23px; }
+  :root body.humains.humains:not(.mobile) .tools .tool svg { flex: none; }
+  :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]):is(:hover, .vhover) {
+    background: url('/hud/humains/raccourci-survol.png') 0 0 / 95px 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
+  }
+  :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]):active {
+    background: url('/hud/humains/raccourci-appui.png') 0 0 / 95px 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
+  }
+  :root body.humains.humains:not(.mobile) .tools .chip { width: 40px; height: 41px; margin: 0 0 0 9px; }
+  :root body.humains.humains:not(.mobile) .tools .groups { gap: 0; }
+
+  :root body.humains.humains:not(.mobile) .hud-bar { top: 0; right: 0; height: 42.5px; box-sizing: border-box; padding: 0 20px 7px 60px; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 58px 4px 19px; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] .burger { margin-right: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { :root body.humains.humains .console::before { animation: none; } }
+/* Phones and narrow windows: no pipe, no vault arcade over the console. */
+@media (max-height: 560px), (max-width: 820px) {
+  :root body.humains.humains .console::before, :root body.humains.humains .console::after { display: none; }
+}
+/* The experimental gameplay's sheet (right edge, style.css): its text kept inside the frame's corner brackets. */
+:root body.humains.humains.alt .console > .hud-panel { padding: 20px 22px 28px !important; box-sizing: border-box; width: 220px !important; }
+/* A long name wraps inside it, even one long word. */
+:root body.humains.humains:is(.alt, .mobile) .hud-panel .name { overflow-wrap: anywhere; }
+/* Its portrait in the console's arched mask and frame, at the frame's own proportions (95 × 108). */
+:root body.humains.humains.alt .hud-panel .portrait {
+  width: 113px !important; height: 128px !important; object-fit: cover; border: 0; border-radius: 0; clip-path: none; box-shadow: none;
+  -webkit-mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%; mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%;
+}
+/* Only over a picture: a multiple selection hides it and its tiles take that place. */
+:root body.humains.humains.alt .console > .hud-panel:has(.portrait:not([hidden]))::after {
+  content: ''; position: absolute; left: calc(50% - 56.5px); top: 20px; width: 113px; height: 128px; pointer-events: none;
+  background: url('/hud/humains/portrait-cadre.png') 0 0 / 100% 100% no-repeat;
+}
+/* Its round map in the console's ring (minimap-anneau.png), the same size as there. */
+:root body.humains.humains.alt .console > .map-slot {
+  width: 225px !important; height: 225px !important; padding: 0; border: 0; border-radius: 50% !important; box-shadow: none; outline: 0;
+  background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat;
+}
+:root body.humains.humains.alt .console > .map-slot > .minimap { width: 168px !important; height: 168px !important; }
+/* Phones: the sheet's frame drawn smaller (its 105 px corners at 32 px, not 52.5) so a 112 px sheet keeps room inside,
+   and the text held clear of its corner brackets. */
+:root body.humains.humains.mobile .console > .hud-panel.slot { border-image-width: 32px; padding: 12px 16px 18px !important; }
+
+/* ---------------------------------------------------------------- phones and tablets (body.mobile), checked in play
+   2026-12-08 at 375 × 812, 812 × 375 and 1024 × 768. Sizes are CSS pixels inside the 1.25 interface zoom of a touch
+   screen: 36 px here is 45 px under the finger, over the 44 px floor. */
+/* The counters' plate as tall as its picture asks (it was 15 px: the figures cut at the top), figures on its band. */
+:root body.humains.humains.mobile .hud-bar { height: 30px; box-sizing: border-box; padding-top: 0 !important; padding-bottom: 5px !important; align-items: center; }
+/* On its side the production column stood on that plate, over the energy and supply figures: it starts under it. */
+@media (orientation: landscape) {
+  :root body.humains.humains.mobile .prod-panel {
+    top: calc(36px + env(safe-area-inset-top)) !important;
+    max-height: calc(100 * var(--vh) - 54px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+  }
+}
+/* The production column in the console's own frame and cells, not the old gold edges. */
+:root body.humains.humains.mobile .prod-panel {
+  background: none; border: 0 solid transparent; border-radius: 0; box-shadow: none; padding: 8px !important;
+  border-image: url('/hud/humains/commandes-cadre.png') 48 fill / 12px stretch;
+}
+:root body.humains.humains.mobile .prod-kind :is(.kind, .make) {
+  background: none !important; border: 0 solid transparent !important; border-radius: 0;
+  border-image: url('/hud/humains/case-normal.png') 10 fill / 5px stretch;
+}
+:root body.humains.humains.mobile .prod-kind :is(.kind, .make):is(:hover, .vhover) { border-image-source: url('/hud/humains/case-survol.png'); }
+:root body.humains.humains.mobile .prod-kind :is(.kind, .make) img { padding: 3px; box-sizing: border-box; }
+
+/* The sheet's × : 36 px (45 under the finger, it was 40), a console button, inside the frame's corner brackets. */
+:root body.humains.humains.mobile .hud-panel > .deselect {
+  width: 36px; height: 36px; display: grid !important; place-items: center; color: #f3eee3;
+  background: none; border: 0 solid transparent; border-radius: 0; box-shadow: none;
+  border-image: url('/hud/humains/bouton-normal.png') 18 fill / 9px stretch;
+}
+:root body.humains.humains.mobile .hud-panel > .deselect:active { border-image-source: url('/hud/humains/bouton-appui.png'); }
+:root body.humains.humains.mobile .hud-panel .name { letter-spacing: 0.06em; line-height: 1.25 !important; }
+/* Upright: the picture under a name of two lines, not across its second line, off the frame's left bracket. */
+@media (orientation: portrait) and (max-width: 520px) {
+  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .portrait { left: 16px; top: 44px; width: 52px !important; height: 52px !important; }
+  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 60px !important; }
+}
+/* The × in the free corner beside the picture, so the name has the whole width (it kept « Conseil des… », and on its
+   side broke « Cons / eil… »). */
+:root body.humains.humains.mobile .hud-panel > .deselect { top: auto; bottom: 12px; right: 12px; }
+:root body.humains.humains.mobile .hud-panel .details > .name { margin-right: 0 !important; }
+/* While it produces the queue takes that corner: the × goes back up, the name keeps one line, and the queue's
+   finger-sized tiles get the whole width, the picture set aside while it lasts (the sheet is 112 px high upright,
+   128 on its side: beside the picture two tiles did not fit and it scrolled). */
+:root body.humains.humains.mobile .hud-panel:has(.queue) > .deselect { top: 8px; bottom: auto; }
+/* So does a production line or cargo without a queue (the name already keeps 44 px for it); a multiple selection's
+   tiles keep the × column free. */
+:root body.humains.humains.mobile .hud-panel:has(.details > .prod, .cargo) > .deselect { top: 8px; bottom: auto; }
+:root body.humains.humains.mobile .hud-panel.slot:has(.tile) { padding-right: 52px !important; }
+:root body.humains.humains.mobile .hud-panel:has(.queue) .details > .name {
+  margin-right: 44px !important; line-height: 1.2 !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; display: block !important;
+}
+:root body.humains.humains.mobile .hud-panel.slot:has(.queue) { padding: 10px 14px 10px !important; }
+:root body.humains.humains.mobile .hud-panel:has(.queue) .portrait { display: none !important; }
+:root body.humains.humains.mobile .hud-panel:has(.queue):has(.details > .name) .details > :not(.name) { margin-left: 0 !important; }
+/* The production line under the name, the whole width (on its side it stood at the top right, across the name). */
+:root body.humains.humains.mobile .hud-panel .details > .prod { position: static !important; width: auto !important; }
+:root body.humains.humains.mobile .hud-panel .details:has(> .prod) > :not(.prod) { margin-right: 0; }
+:root body.humains.humains.mobile .hud-panel .details:has(> .prod) > .name { margin-right: 44px !important; }
+/* On its side the sheet is 128 px high at most: the picture beside the name, not above it, so nothing runs under the
+   bottom bracket (it scrolled there). */
+@media (orientation: landscape) {
+  :root body.humains.humains.mobile .hud-panel .portrait { float: left !important; display: block; width: 56px !important; height: 56px !important; margin: 0 8px 4px 0 !important; }
+}
+
+/* The pause menu: every button the same width, on one line; on its side, two columns so it stays on the screen. */
+:root body.humains.humains.mobile .pause-box { max-height: calc(100 * var(--vh) - 16px); overflow: hidden auto; padding: 14px 16px; }
+:root body.humains.humains.mobile .pause-box h2 { font-size: 34px; }
+:root body.humains.humains.mobile .pause-box button { min-width: 0; width: 100%; min-height: 36px; }
+:root body.humains.humains.mobile .pause-box:not(:has(> .pause-options:not([hidden]))) button { padding: 6px 4px; font-size: 17px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (orientation: landscape) and (max-height: 560px) {
+  :root body.humains.humains.mobile .pause-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; width: min(560px, calc(100 * var(--vw) - 32px)); }
+  :root body.humains.humains.mobile .pause-box > :not(button) { grid-column: 1 / -1; }
+  :root body.humains.humains.mobile .pause-box h2 { margin: 0; font-size: 28px; text-align: center; }
+  /* Options open on its side: no title, the buttons four by four, so the options keep most of the 300 px (they had a
+     strip of 40 between two rows of buttons). */
+  :root body.humains.humains.mobile .pause-box:has(> .pause-options:not([hidden])) { grid-template-columns: repeat(4, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; width: calc(100 * var(--vw) - 16px); }
+  :root body.humains.humains.mobile .pause-box:has(> .pause-options:not([hidden])) > h2 { display: none; }
+  :root body.humains.humains.mobile .pause-box:has(> .pause-options:not([hidden])) > [data-p="options"] { grid-column: auto; }
+}
+/* The options' rows a finger high: their sliders, boxes and lists (rows of 18 to 23 px, boxes of 20). */
+:root body.humains.humains.mobile .pause-options label { min-height: 36px; }
+:root body.humains.humains.mobile .pause-options input[type='range'] { height: 36px; }
+:root body.humains.humains.mobile .pause-options input[type='checkbox']:not(.switch *) { width: 24px; height: 24px; }
+:root body.humains.humains.mobile .pause-options select { min-height: 36px; }
+/* The build tree's cards: what a locked one needs on two lines at most, inside its frame (it ran under the bottom). */
+:root body.humains.humains.mobile .hud-card.tree > .node { padding: 6px 7px 10px !important; }
+:root body.humains.humains.mobile .hud-card.tree > .node em { grid-column: 1 / -1; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+
+/* The analysis: its tabs and its way back to the menu 36 px high (45 under the finger; they were 36 and 37). */
+:root body.humains.humains.mobile .recap .tabs button { min-height: 36px; }
+:root body.humains.humains.mobile .recap .end-row button { min-height: 36px; }
+/* …its queue in that line too (on its side it was lifted to the top right, over the name), and the queued and the
+   picked tiles 36 px, a finger's size (they were 32: 40 under the finger). */
+:root body.humains.humains.mobile .hud-panel .prod .queue { position: static !important; margin-top: 3px; }
+:root body.humains.humains.mobile .hud-panel :is(.queue span, .tile) { width: 36px !important; height: 36px !important; }
+:root body.humains.humains.mobile .hud-panel :is(.queue img, .tile img) { width: 32px !important; height: 32px !important; }
+/* Upright on a phone, three cards a row (hud-card.ts places them so): at four their names broke mid-word, their costs
+   were cut and what they need ran into their time. */
+@media (max-width: 520px) {
+  :root body.humains.humains.mobile .console > .hud-card.tree.down { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* …and tall enough for its picture, name, cost, time and two lines of what it needs (at 132 px its lines were squeezed
+   to 12 px: the time ran under « Requiert »). */
+:root body.humains.humains.mobile .hud-card.tree.down > .node { min-height: 158px; }
+/* The build tree's heading on the console's plate (its plain middle and bottom line), not a fading shade: the cards
+   scrolled under it showed through the words (any width up to 1048 px stays inside the plate's middle). */
+:root body.humains.humains.mobile .hud-card.tree > .tree-head::before {
+  background: #0b1217 url('/hud/humains/console-fond.png') center bottom / auto 115% no-repeat;
+}

@@ -12,6 +12,8 @@ import { DIEUX_GLYPHS, HUMAINS_GLYPHS, ISDARIS_GLYPHS } from '../game/glyphs-cam
 /** Bars held lower than a model's top (height above the ground): the Fable Obélisque's tip, 6.9 up, left its bar
  * off the screen at the usual zoom (QA B2, 2026-11-27): it sits on the shaft, above the terrace, instead. */
 const BAR_CAP: Record<string, number> = { obelisque: 3.4 };
+/** How much thicker the bars over things are on a touch screen. */
+const THICK = 1.4;
 
 /**
  * The Dieux's frame round their stacked bars (x, y, w, h: its outer edge, CSS px): 2 px of gold where the dark outline
@@ -98,6 +100,8 @@ export class Overlay {
 
   /** Alt held: every bar shows, unhurt too. */
   showAll = false;
+  /** The touch interface: bars a little thicker (the user, 06/12), heights × THICK. */
+  thick = false;
   /** Shift held: the selected units' orders show as a path of waypoints. */
   showQueue = false;
   /** Setting a rally point: where the cursor is (tiles), which the selected producers' lines go to instead. */
@@ -120,7 +124,10 @@ export class Overlay {
       const x = (e.px + (e.x - e.px) * alpha) / FP + ox;
       const z = (e.py + (e.y - e.py) * alpha) / FP + oz;
       const size = e.def.kind === 'building' ? (e.def as BuildingDef).size : 0;
-      this.v.set(x, heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0), z).project(camera);
+      // Above the model as drawn, not inside a tall one (the Kit Détection's radar over a socle, the user 07/12).
+      const top = this.top(e.id, e.buildLeft === 0);
+      const base = heightAt(this.map, x, z) + (size ? 1.2 + size * 0.45 : 1.05) + (soars(e) ? FLY_HEIGHT : 0);
+      this.v.set(x, top !== undefined ? Math.max(base, top + 0.45) : base, z).project(camera);
       const sx = ((this.v.x + 1) / 2) * w;
       const sy = ((1 - this.v.y) / 2) * h - 12;
       if (sx < -50 || sy < -20 || sx > w + 50 || sy > h + 20) continue;
@@ -198,7 +205,8 @@ export class Overlay {
         const perTile = Math.hypot(((b.x - a.x) / 2) * w, ((b.y - a.y) / 2) * h); // pixels per world unit, across
         bw = size ? Math.max(30, 0.7 * Math.SQRT2 * size * perTile) : Math.max(26, 0.7 * 2 * (e.def as UnitDef).radius * perTile);
       }
-      const bh = size || tall ? Math.max(3, Math.min(6, bw / 30)) : 3; // thicker on the big ones
+      const k = this.thick ? THICK : 1;
+      const bh = Math.round(k * (size || tall ? Math.max(3, Math.min(6, bw / 30)) : 3)); // thicker on the big ones
       const f = Math.max(0, e.hp / e.maxHp);
       // The dark outline round each bar (CSS px, so scaled by the canvas's devicePixelRatio): 2, was 1 (the user's
       // choice of 2026-11-28). Stacked bars share their outline's edge.
@@ -236,7 +244,7 @@ export class Overlay {
       if (making) {
         // Our building at work (a unit or a research), or a god summoning: how far the first in its queue has come, in
         // amber, and how many wait behind it (the user's choice of 2026-11-28); read as the panel reads it.
-        const ph = 2;
+        const ph = Math.round(2 * k);
         const done = Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, world.trainTime(e, e.queue[0]))));
         ground(under, ph);
         ctx.fillStyle = '#ffb43a';

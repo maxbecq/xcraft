@@ -1,5 +1,399 @@
 [
   {
+    "version": "0.9.253",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "title": "Unités",
+        "lines": [
+          "Apollon refait en haute définition : peau de marbre, tunique sombre à méandres, cape, couronne, nouveau tir à l'arc.",
+          "Le Golem est plus massif, ses pierres tiennent aux pieds et aux mains ; il lance un vrai rocher.",
+          "L'Ankylosaure porte sa catapulte une fois le Trébuchet recherché, et son cavalier la manœuvre."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Humains : console alambic adaptée au mobile (portrait, paysage, tablette) et menu pause assorti.",
+          "Z : menu pause en console rétro ; Options lisible en mobile paysage pour tous les camps.",
+          "Mobile : en-tête de l'arbre Construire opaque et cartes lisibles dans tous les camps ; énergie sous les vignettes de sélection en paysage."
+        ]
+      },
+      {
+        "title": "Cartes",
+        "lines": [
+          "Sanctuaire abandonné : la grande arche est déplacée au passage central, et ce qu'elle cache apparaît en silhouette à la couleur du joueur."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Mesures de performance : plus de téléchargement automatique en fin de partie ni de rechargement en boucle sur iPhone."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.252",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "title": "Interface",
+        "lines": [
+          "Humains : nouvelle console « alambic » en cuivre et verre, avec son tuyau de liquide vert animé."
+        ]
+      },
+      {
+        "title": "Unités",
+        "lines": [
+          "Le Belluaire monte un raptor et frappe de sa lance, la pointe luisante.",
+          "Le Drake géant est deux fois plus grand, en armure dorée, avec sa nacelle.",
+          "Le Minotaure Roi a son propre modèle, aux gemmes lumineuses.",
+          "Attaques revues : Ankylosaure, Allosaure, Serf, Cadavre, Légionnaire, Seth, Nain, Odin, Athéna, Osiris, Moissonneur, Orbe, Drone…"
+        ]
+      },
+      {
+        "title": "Effets",
+        "lines": [
+          "Déflecteur : champ de fumée cyan vivante ; les unités qu'il cache se voient mieux.",
+          "Z : l'œuf d'évolution du socle, le rayon du Réparateur, le kit d'invisibilité et l'Espion invisible refaits ; Portails reliés par un tube d'énergie.",
+          "Humains : la Caserne volante se pose en douceur ; nouvelles icônes Filet, Festin, Lunettes."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.251",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "IA",
+        "lines": [
+          "Humains : le Dirigeable dépose des groupes sur les bases lointaines, trois Chars Pégase partent en raid, la Caserne volante suit la vague puis rentre, le Fortin se place derrière un bâtiment près de la rampe, nouvelle stratégie « Blindés ».",
+          "Z : la Barge dépose les Jet sonique sur les bases lointaines ; l’Espion fait la reconnaissance avant le Méga-espion.",
+          "Dieux : le Drake géant transporte les unités lentes de la vague et les dépose près de la cible."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Le cercle de sélection et la zone de clic du Drake suivent ses ailes."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.250",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "IA",
+        "lines": [
+          "Les IA suivent les remarques de l'équilibreur du 05/12 dans les quatre camps, dont la chasse en meutes.",
+          "Humains : Plésiosaures, Belluaires, Soigneurs, mines du Bourdon, Légionnaires vers les expansions, Fortin en haut de rampe.",
+          "Z : Méga-espion, Jet sonique, Accumulateurs ; le Centre de recherche vient après les Centres de socles et d'armement.",
+          "Isdaris : Émetteur plus tardif, Dragon contre l'aérien, Baliste, Discoboles, Chimères.",
+          "Dieux : Seth et Apollon dans les vagues, Élémentaires, Drake géant, Gaïa, artefacts, Walkyries."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Mobile : un appui long sur un bouton du panneau de commande affiche son aide."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Plus de gel au premier Déphasage ni d'à-coup à la première Observation céleste."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.249",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Corrections",
+        "lines": [
+          "Mobile : en fin de partie, un toucher qui glisse sur le bouton voisin ne fait plus rien (« Terminer la partie » téléchargeait le replay, « Revenir au menu » relançait la partie).",
+          "Le plein écran ne revient plus sur un toucher de l'écran de fin ou du menu pause."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.248",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Sorts Z : Balise de révélation, Impulsion magnétique, Gel électronique, Vacarme, Nuage de nanites, Gravité alourdie, kits Détection, Invisibilité, Auto-réparateur et Patte ultramécanique.",
+          "Sorts Humains : Peau de roc, Napalm, Observation céleste, Régénérant, Réanimation, Festin, Camouflage.",
+          "Sorts Isdaris : Enfouissement, Choc mental, Silence des ions, Bouclier de plasma, Observatoire, Porte de déphasage, Ciblage, Manteau, Sphère de renvoi, Déphasage.",
+          "Béhémoth Isdaris : nouveau modèle 3D d'après sa planche « œil et rayon »."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Console Z : panneau mécanique anthracite, touches rétroéclairées, écrans renfoncés, rebords moulurés, glitch rouge discret sur la fiche."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.247",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Grand Sanctuaire : braseros au feu animé, bassins d'eau vivante, arches B et C modélisées.",
+          "Volcan : arête des falaises variable, grain du plateau, strates par endroits, rochers nuancés.",
+          "Sphinx : la gueule suit sa cible ; Émetteur Isdaris : la partie haute tourne lentement.",
+          "Sorts Humains : Filet, Mine alchimique, Gaz euphorisants, Décollage, Explosion suicidaire, Explosif toxique, Acide dissolvant.",
+          "Sorts Isdaris : Double énergétique et Concentration énergétique."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.246",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Z : le Jet sonique monté sur une Tourelle ou un Assimilateur épargne les bâtiments alliés ; monté sur un socle mobile, il les touche toujours."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Mode debug : le fichier qui vient d’être chargé s’affiche sur une seconde ligne de l’écran de chargement."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.245",
+    "date": "2026-12-07",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Parties à huit joueurs : 4 contre 4, en solo contre l’IA ou en groupe (sept invités).",
+          "Nouvelle carte de test « Quatre contre quatre », et deux couleurs d’équipe de plus.",
+          "Éditeur de cartes : 1 à 8 joueurs, 600 formes par carte, emplacement des premières unités conservé à l’export.",
+          "Les cartes portent leur vignette ; celles du jeu sont prêtes dès l’ouverture du menu."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "iPhone : une partie ne se charge plus deux fois.",
+          "Esprits des minerais : leurs voiles ne sont plus cachés par la tache du champ.",
+          "L’aura d’un dieu passe derrière son corps et ne verdit plus son torse.",
+          "Le mode debug enregistre aussi les mesures."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.244",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Dieux, nouveaux effets de pouvoirs : Tempête de Zeus, rayon d'Amon-Râ, Nuée, Lumière ardente, Cri de guerre, Auras, Communion, Soin automatique, Soumission.",
+          "Et aussi : Foudre d'Odin, Courroux de Thor, Dissipation, Transfusion, Chouette, Voyage souterrain, Camouflage.",
+          "Gaïa se téléporte en hologramme vert : elle s'efface de la tête aux pieds, puis réapparaît des pieds à la tête.",
+          "Les unités des Dieux arrivent d'un autre monde quand elles sont produites.",
+          "Les feux du Sanctuaire abandonné vacillent chacun à leur rythme."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "On sélectionne une unité là où son corps se voit, plus dans le vide au-dessus d'elle (Sphinx).",
+          "Anneau de sélection de la Branche d'Yggdrasill un peu plus bas.",
+          "Un seul mode debug ; les mesures de performance s'enregistrent par un bouton sur la bannière de fin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.243",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Corrections",
+        "lines": [
+          "Le jeu ne plante plus quand on place un Yggdrasill."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.242",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Dieux, nouveaux effets de pouvoirs : Pluie de feu d'Apollon en météores, Retour à Asgaard en hologramme, Résurrection d'Isis en colonne de rayons, cocon de Mutation du Jeune Drake.",
+          "Aura putride d'Osiris et de l'Immortel : nuage de mouches qui couvre toute la zone de dégâts.",
+          "Tempête de sable de Seth : nuage de sable vivant en spirale, avec des grains d'or.",
+          "Flèches d'Apollon accompagnées d'une traînée de magie violette.",
+          "Le pollen d'un nouvel Yggdrasill tombe d'abord du haut de sa couronne."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Couronne, barre de vie et cercle de sélection du Minotaure suivent sa nouvelle taille."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.241",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Toute unité sans attaque, dans tous les camps, suit l'armée lors d'un A+clic (hors ouvriers et mines) ; plus de pouvoirs depuis un véhicule, toujours depuis un Fortin.",
+          "Humains : toute unité à pied entre dans le Fortin, seuls les tireurs tirent de l'intérieur. La Forge céleste reste une Forge, sans PV en plus. Le Festin compte les PV restants de la proie, le Filet ne prend plus les volants, le Dirigeable n'est plus détecteur.",
+          "Dieux : Jeune Drake à 2 de ravitaillement, Isis sans soin, Tempête de Zeus à moitié pour tous, statue du Sphinx immobile 15 s avec +1 de portée, Gaïa garde ses artefacts, Transfusion et Communion selon l'équilibreur.",
+          "Z : Lance-roquettes, Laser lourd et Canon X-04 retrouvent leurs tables de portée ; au niveau 5, même pas de progression qu'entre les niveaux 3 et 4 ; le Jet sonique touche aussi les bâtiments.",
+          "Isdaris : les Portails liés servent aussi en A+clic ; un Portail dont le partenaire est détruit peut se lier à nouveau."
+        ]
+      },
+      {
+        "title": "Graphismes",
+        "lines": [
+          "Le jet de sable du Sphinx éblouit moins ; les glyphes du cercle de sélection font tout le tour de l'anneau."
+        ]
+      },
+      {
+        "title": "Mobile",
+        "lines": [
+          "Barres de vie, d'énergie et de production plus épaisses ; toucher la minimap ne déplace la vue qu'au relâchement."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Plus de fenêtre « Nouveautés » au lancement (elles sont sur le Discord) ; le panneau de la carte ne change qu'une fois la ligne relâchée."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.240",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Dieux",
+        "lines": [
+          "Le cercle de sélection suit la culture de l'unité : lettres grecques pour Apollon, Athéna, Hadès et le Minotaure, hiéroglyphes pour Seth, Isis, Osiris et le Sphinx, runes pour les autres."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Fermer des places avant une partie ne rajoute plus d'IA : seules les places ouvertes jouent.",
+          "La liste des cartes garde sa position quand on choisit une carte plus bas."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.239",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouvelle planète : le Sanctuaire sacré, temples en ruine, bassins d'eau noire, chutes d'eau, braseros et arbres noueux.",
+          "Le Grand Sanctuaire : une carte en 2 contre 2 et une en 3 contre 3, avec une pyramide à degrés modélisée.",
+          "Parties jusqu'à six joueurs (3 contre 3), en local comme en ligne, avec les IA."
+        ]
+      },
+      {
+        "title": "Dieux",
+        "lines": [
+          "Pose d'un bâtiment : cercle blanc qui reste sous le chantier et s'estompe pendant la construction.",
+          "Cercle de sélection en runes, avec une seconde rangée inverse au survol ; marques du curseur en runes.",
+          "Les lumières au sol empilées n'éblouissent plus."
+        ]
+      },
+      {
+        "title": "Corrections",
+        "lines": [
+          "Les traces de pas pointent dans le sens de la marche."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.238",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Règles générales : énergie +1 toutes les 2 s, recharge comptée après l'effet, réparation à 1 minerai par seconde, priorité de cible en attaque-déplacement.",
+          "Humains : Serfs qui accélèrent les chantiers, Filet du Belluaire, Festin refait, Forge céleste, Lunettes alchimistiques ; Prêtresse et Scarabée suivent l'armée.",
+          "Z : portée +10 % par niveau de socle, creep étendu par les add-ons, ordres repris après l'Impulsion, Réparateur automatique, Barge T1/T2.",
+          "Isdaris : réparation entre Moissonneurs, Couloirs temporels, Portails liés, Rappel en petite zone.",
+          "Dieux : mêlée à 2,5, Retour à Asgaard (Z), Drake géant, Walkyrie Chasseuse et Pourfendeuse, 2 artefacts par dieu, Minotaure, Immortel et Titan redimensionnés."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Clic sur le portrait d'un passager : il débarque seul ; clic droit ou Maj + clic pour utiliser ses pouvoirs.",
+          "Nouveaux coûts, PV et portées sur toutes les fiches, selon les règles du 05/12."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.9.237",
+    "date": "2026-12-06",
+    "sections": [
+      {
+        "title": "Nouveautés",
+        "lines": [
+          "Nouveaux bâtiments des Dieux : le Temple primordial en péristyle de marbre ionique, l'Artefacterie de Frigg en cadre de métier à l'anneau cyan, la Fontaine du Nil en mare turquoise aux papyrus.",
+          "Le Golem des Dieux : des pierres taillées qui roulent sur elles-mêmes à chaque pas et se remettent en place.",
+          "Le souffle du Sphinx devient un flot de grains d'or, et son némès rayé d'or et de lapis s'anime d'une lueur.",
+          "Un cercle de runes se dessine au sol quand on pose un bâtiment des Dieux ; la Branche d'Yggdrasill devient Protecteur sans à-coup.",
+          "Titan, Immortel et Minotaure sont dessinés à la taille de leur puissance, l'Ankylosaure sous l'Allosaure."
+        ]
+      },
+      {
+        "title": "Équilibrage",
+        "lines": [
+          "Titan, Immortel et Minotaure ont un rayon plus petit (0,83, 0,64, 0,45) : leur portée, comptée depuis leur bord, baisse un peu."
+        ]
+      },
+      {
+        "title": "Correctifs",
+        "lines": [
+          "Mobile : colonne de production, fiche et actions rapides ne se chevauchent plus ; menus et éditeur mieux rangés sur petit écran.",
+          "Raccourcis sans doublon (Festin sur I, Peau de roc sur O) ; la fiche d'un dieu indique Dieu ; un pictogramme pour la Mine alchimique."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.236",
     "date": "2026-12-05",
     "sections": [

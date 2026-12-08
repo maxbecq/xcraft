@@ -1,10 +1,9 @@
 import { BufferAttribute, BufferGeometry, CanvasTexture, type DataTexture, Group, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, RepeatWrapping, SRGBColorSpace } from 'three';
-import { type BuildingDef, DEFS } from '../data';
+import type { BuildingDef } from '../data';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import type { Entity, World } from '../sim/world';
 import { fogMaterial } from '../terrain';
-import { LAND_S, SPOOL_S } from './units';
 
 /** Texture size in pixels, and the world tiles one repeat covers. */
 const S = 512;
@@ -104,41 +103,31 @@ function cobbles(relief: boolean): [CanvasTexture, CanvasTexture | null] {
  * neighbour, like a town growing out of the ground. Decoration only. One draped mesh per player, rebuilt
  * when their buildings change.
  */
-/** A Caserne volante's paving spreads from its middle to its rim once it is down (LAND_S after the simulation sets
- * it down), and shrinks away once it leaves the ground (after its rotors spool up, SPOOL_S), slowly, in GROW_S (4 s, the user). */
-const GROW_S = 4;
-
+/** A Caserne volante paves only where it was built (the balancer, 05/12: « pas de dallage à l'atterrissage, l'ancien
+ * dallage reste au décollage »): its first paving stays when it lifts off, and it lays none where it lands. */
 export class Paving {
   private readonly root = new Group();
   private material: MeshStandardMaterial | null = null;
   private key = '';
   /** Each building's type last time: a Caserne volante landing or lifting off shows as a change of type. */
   private readonly was = new Map<number, string>();
-  /** Pavings spreading (in) or shrinking (out), from when (s); a shrinking one keeps where it was. */
-  private readonly grow = new Map<number, { kind: 'in' | 'out'; t0: number; e: Entity }>();
+  /** Each Caserne volante where it was built: its paving, kept there whatever it does after. */
+  private readonly home = new Map<number, Entity>();
 
   constructor(scene: Object3D, private readonly map: GameMap, private readonly fog: DataTexture, private readonly relief: boolean) {
     scene.add(this.root);
   }
 
   update(world: World, sees: (e: Entity) => boolean): void {
-    const now = performance.now() / 1000;
     for (const e of world.entities.values()) {
-      const before = this.was.get(e.id);
-      if (before === 'casernevol' && e.type === 'casernevolante') this.grow.set(e.id, { kind: 'in', t0: now + LAND_S, e });
-      if (before === 'casernevolante' && e.type === 'casernevol') this.grow.set(e.id, { kind: 'out', t0: now + SPOOL_S, e: { ...e, type: 'casernevolante', def: DEFS.casernevolante } as Entity });
-      if (e.type === 'casernevol' || e.type === 'casernevolante') this.was.set(e.id, e.type);
+      if (e.type === 'casernevolante' && e.buildLeft <= 0 && !this.was.has(e.id)) this.home.set(e.id, { ...e });
+      if (e.type === 'casernevol') this.was.set(e.id, e.type);
     }
-    // How much of each paving shows: 0 none, 1 all of it.
+    for (const id of this.home.keys()) if (!world.entities.get(id)) this.home.delete(id);
+    // a Caserne volante that has flown paves nothing where it stands; its first paving shows instead
+    const built = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && (e.def as BuildingDef).faction === 'humains' && !this.was.has(e.id) && !this.home.has(e.id) && sees(e));
+    for (const h of this.home.values()) if (sees(h)) built.push(h);
     const share = new Map<number, number>();
-    for (const [id, g] of this.grow) {
-      const k = Math.max(0, Math.min(1, (now - g.t0) / GROW_S));
-      const soft = k * k * (3 - 2 * k); // eased at both ends
-      share.set(id, g.kind === 'in' ? soft : 1 - soft);
-      if (k >= 1) this.grow.delete(id);
-    }
-    const built = [...world.entities.values()].filter((e) => e.def.kind === 'building' && e.buildLeft <= 0 && (e.def as BuildingDef).faction === 'humains' && sees(e));
-    for (const [id, g] of this.grow) if (g.kind === 'out' && !built.some((e) => e.id === id)) built.push(g.e);
     const key = built.map((e) => `${e.id}:${(share.get(e.id) ?? 1).toFixed(2)}`).join(',');
     if (key === this.key) return;
     this.key = key;

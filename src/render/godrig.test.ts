@@ -1,6 +1,6 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Object3D, SkinnedMesh, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, Group, Mesh, MeshStandardMaterial, Object3D, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { procRig, RIGS, type Rig, stepRig } from './godrig';
+import { crumble, findRig, procRig, RIGS, type Rig, stepRig } from './godrig';
 
 /** A bare Nain skeleton (hips, torso, two legs, two arms), as procRig builds it, walked straight ahead along +z. */
 function walk(speed: number, seconds: number) {
@@ -239,5 +239,123 @@ describe('procRig merging parts of one material', () => {
     for (const name of ['position', 'skinIndex', 'skinWeight'])
       expect(Array.from(merged[0].geometry.getAttribute(name).array)).toEqual(apart.slice(0, 3).flatMap((o) => Array.from(o.geometry.getAttribute(name).array)));
     expect(merged[0].skeleton).toBe(merged[1].skeleton);
+  });
+});
+
+describe('the Golem of stones (RigSpec.stones)', () => {
+  /** A Golem of boxes: a thigh stone, a chest stone, a core between them that is no stone, and its sash. */
+  function golem() {
+    const scene = new Group();
+    const mat = new MeshStandardMaterial();
+    const part = (stone: number, y: number, x: number) => {
+      const g = new BoxGeometry(0.3, 0.3, 0.3);
+      g.setAttribute('_stone', new BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(stone), 1));
+      const m = new Mesh(g, mat);
+      m.position.set(x, y, 0);
+      scene.add(m);
+    };
+    part(1, 0.6, 0.25);
+    part(2, 1.3, 0);
+    part(0, 1.0, 0);
+    part(-1, 1.2, 0.3); // the sash, worn on the chest
+    procRig(scene, RIGS.golem);
+    const skin = scene.children.find((o): o is SkinnedMesh => o instanceof SkinnedMesh)!;
+    return { scene, skin };
+  }
+
+  it('binds each stone whole to a bone of its own, under the bone it sat on', () => {
+    const { skin } = golem();
+    const bones = skin.skeleton.bones;
+    expect(bones.filter((b) => b.name.startsWith('grig_stone_')).length).toBe(2);
+    const si = skin.geometry.getAttribute('skinIndex');
+    const sw = skin.geometry.getAttribute('skinWeight');
+    const n = si.count / 4; // four boxes, merged in order
+    for (const [box, name, parent] of [[0, 'grig_stone_0', 'grig_leg_0'], [1, 'grig_stone_1', 'grig_torso']] as const)
+      for (let i = box * n; i < (box + 1) * n; i++) {
+        expect(bones[si.getX(i)].name).toBe(name);
+        expect(sw.getX(i)).toBeCloseTo(1);
+        expect(bones[si.getX(i)].parent!.name).toBe(parent);
+      }
+    for (let i = 3 * n; i < 4 * n; i++) expect([bones[si.getX(i)].name, sw.getX(i)]).toEqual(['grig_torso', 1]);
+    expect(skin.geometry.getAttribute('_stone')).toBeUndefined();
+  });
+
+  it('turns its stones slowly as it walks, floats them standing, and falls into a heap on the ground', () => {
+    const { scene } = golem();
+    const r = findRig(scene, 1, 0)!;
+    expect(r.stones!.length).toBe(2);
+    // one step walking: loose, each stone a quarter to half a turn on its own axis, not back square
+    for (let i = 0; i <= 40; i++) {
+      r.phase = Math.PI / 2 + (Math.PI * i) / 40;
+      r.walk = 1; // held walking, the phase set by hand
+      stepRig(r, 0, 0, 1 / 60, i / 60, true, 0, false);
+    }
+    for (const s of r.stones!) {
+      expect(Math.abs(s.angle)).toBeGreaterThan(Math.PI / 2 - 0.01);
+      expect(Math.abs(s.angle)).toBeLessThanOrEqual(Math.PI + 0.01);
+      if (!s.bone.userData.sash) expect(s.bone.position.distanceTo(s.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
+    }
+    expect(r.stones![0].axis.dot(r.stones![1].axis)).toBeLessThan(0.99);
+    // the Golem's big stones rock within ±turn (and the float's small wobble), never turned round
+    const turn = RIGS.golem.stones!.turn!;
+    for (const s of r.stones!) expect(2 * Math.acos(Math.min(1, Math.abs(s.bone.quaternion.w)))).toBeLessThan(turn + 0.08);
+    // the chest stone, beside the sash (the user 06/12: stones went through it), stays in place and turns only about
+    // the way to it; the thigh stone, far from it, is free
+    const [thigh, chest] = r.stones!;
+    expect(thigh.bone.userData.sash).toBeUndefined();
+    const n = new Vector3(...(chest.bone.userData.sash as [number, number, number]));
+    expect(n.x).toBeGreaterThan(0.5);
+    expect(chest.axis.dot(n)).toBeCloseTo(1);
+    expect(chest.bone.position.distanceTo(chest.rest)).toBeLessThan(1e-6);
+    // standing: slowly back square, floating a little
+    const ys: number[] = [];
+    for (let i = 0; i < 600; i++) {
+      r.walk = 0;
+      stepRig(r, 0, 0, 1 / 60, 1 + i / 60, false, 0, false);
+      ys.push(r.stones![0].bone.position.y);
+    }
+    for (const s of r.stones!) {
+      expect(Math.abs(s.angle)).toBeLessThan(0.05);
+      expect(s.bone.position.distanceTo(s.rest)).toBeLessThan(RIGS.golem.stones!.gap * 0.4);
+    }
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.01);
+    const state = {};
+    for (let i = 0; i < 240; i++) crumble(r, 1 / 60, state);
+    for (const s of r.stones!) {
+      expect(s.bone.parent).toBe(r.root);
+      expect(s.bone.position.y).toBeGreaterThan(0);
+      expect(s.bone.position.y).toBeLessThan(RIGS.golem.hip * 0.6);
+    }
+  });
+
+  it('keeps its feet and hands with their limbs as it walks (the user 08/12: the feet went under the ground)', () => {
+    const scene = new Group();
+    const mat = new MeshStandardMaterial();
+    const part = (stone: number, y: number, x: number) => {
+      const g = new BoxGeometry(0.3, 0.3, 0.3);
+      g.setAttribute('_stone', new BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(stone), 1));
+      const m = new Mesh(g, mat);
+      m.position.set(x, y, 0);
+      scene.add(m);
+    };
+    part(1, 0.15, 0.25); // a foot, on the ground
+    part(2, 0.45, 0.6); // a hand, out at the side, low
+    part(3, 0.7, 0.2); // a thigh
+    part(4, 1.6, 0); // the chest
+    procRig(scene, RIGS.golem);
+    const r = findRig(scene, 1, 0)!;
+    for (let i = 0; i <= 40; i++) {
+      r.phase = Math.PI / 2 + (Math.PI * i) / 40;
+      r.walk = 1;
+      stepRig(r, 0, 0, 1 / 60, i / 60, true, 0, false);
+    }
+    const [foot, hand, thigh] = r.stones!;
+    for (const s of [foot, hand]) {
+      expect(s.held).toBe(true);
+      expect(s.bone.position.distanceTo(s.rest)).toBeLessThan(1e-6);
+      expect(s.bone.quaternion.w).toBeCloseTo(1);
+    }
+    expect(thigh.held).toBe(false);
+    expect(thigh.bone.position.distanceTo(thigh.rest)).toBeGreaterThan(RIGS.golem.stones!.gap * 0.5);
   });
 });

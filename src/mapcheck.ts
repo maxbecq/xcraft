@@ -9,20 +9,53 @@ import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
  * reason in French when it is refused.
  */
 
-/** Largest map file taken, in characters (the game's own are 2 to 8 KB). */
-export const MAP_MAX_CHARS = 64 * 1024;
+/** Largest map file taken, in characters (the game's own are 25 to 80 KB, their picture 25 to 60 KB of it). */
+export const MAP_MAX_CHARS = 160 * 1024;
+/** Largest picture (`thumb`), in characters: the game's own 192 px pictures are 60 KB at most. */
+export const MAX_THUMB = 120 * 1024;
+/** A map picture's largest side, in pixels (the game draws them 192 wide). */
+export const MAX_THUMB_PX = 512;
+
+/** A PNG data URL's width and height, read in its header (signature, then the IHDR chunk: 24 bytes, 32 base64 characters), or none. */
+export function pngSize(url: string): [number, number] | undefined {
+  try {
+    const b = atob(url.slice(url.indexOf(',') + 1).slice(0, 32));
+    if (b.length < 24 || b.slice(0, 8) !== '\x89PNG\r\n\x1a\n' || b.slice(12, 16) !== 'IHDR') return undefined;
+    const u32 = (i: number) => ((b.charCodeAt(i) << 24) | (b.charCodeAt(i + 1) << 16) | (b.charCodeAt(i + 2) << 8) | b.charCodeAt(i + 3)) >>> 0;
+    return [u32(16), u32(20)];
+  } catch {
+    return undefined;
+  }
+}
 /** The planets a map may name (render/biome.ts BIOMES; a test keeps the two lists the same). */
-export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville'];
+export const PLANETS = ['desert', 'lune', 'alien', 'glace', 'volcan', 'asteroides', 'villenuit', 'ville', 'sanctuaire'];
 const MIN_SIZE = 32;
 const MAX_SIZE = 160;
-const MAX_SHAPES = 300;
+/** 600 (300 until 2026-12-07): the Grand Sanctuaire through the editor, its relief in 557 rectangles, with room left. */
+const MAX_SHAPES = 600;
 const MAX_POINTS = 256;
+/**
+ * What building the map costs, bounded where the 300 shapes there were bounded it (Fable, 2026-12-07): each tile is
+ * tested against each polygon point and each other shape (a polygon counts its points, any other shape 1). Its worst,
+ * 300 polygons of 256 points in zigzag over a 160 × 160 map, takes 15 s to 88 s in node: the same polygons run about
+ * five times slower in some builds than in others (with a ragged octagon among them, say; cause not found, perhaps
+ * how the engine compiles maps.ts `inside`). A lower cost bound would cut it in proportion (half: 8 to 44 s).
+ * A ragged octagon tests each tile against each calm point too (the file's, else 2 a ramp: maps.ts buildMap), at most
+ * 150 × 300 of them with 300 shapes; now 300 octagons × 150 points too, slower than any such map of then (8.9 s
+ * against 4.5 s, octagons over the whole map), though far under the worst above: each octagon's own sums count too.
+ */
+const MAX_TERRAIN_COST = 300 * MAX_POINTS;
+const MAX_RAGGED = 300;
+const MAX_RAGGED_CALM = 150 * 300;
 const MAX_BASES = 16;
 const MAX_MINERALS = 32;
 const MAX_WELLS = 4;
 const MAX_CALM = 64;
 const MAX_STREETS = 64;
-const MAX_SEATS = 4;
+/** Players a map may take (a 4 v 4: maps.ts placeOf). */
+const MAX_SEATS = 8;
+/** Start bases in player 0's part (several per part: eight players on a two-part map). */
+const MAX_STARTS = 4;
 /** Starting minerals or energy a map may give a seat. */
 const MAX_START = 100_000;
 const MAX_FORBID = 300;
@@ -209,12 +242,24 @@ function placed(v: unknown, size: number, n: number): PlacedUnit {
   return { type: v.type as string, owner: int(v.owner, -1, MAX_SEATS - 1, `${what}, owner`), at: tile(v.at, size, `${what}, at`, d.kind === 'building' ? d.size : 1) };
 }
 
-/** A checked copy of a map, or why it is refused. `id` keeps its own (the game's maps, a replay's) or takes the imported prefix. */
-export function checkMap(v: unknown, prefix = true): MapFile | string {
+/**
+ * A checked copy of a map, or why it is refused. `id` keeps its own (the game's maps, a replay's) or takes the imported
+ * prefix. Without `thumb`, the picture is not asked for and the copy has none ('': a replay's map, the editor's checks).
+ */
+export function checkMap(v: unknown, prefix = true, thumb = true): MapFile | string {
   try {
     if (!isRecord(v)) return refuse("Ce n'est pas une carte Xcraft (un objet JSON est attendu).");
-    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'bases', 'seats', 'units', 'triggers'], 'Carte');
-    if (v.format !== 1) refuse('Format de carte inconnu (« format » vaut 1).');
+    only(v, ['format', 'id', 'name', 'description', 'size', 'players', 'symmetry', 'biome', 'calm', 'terrain', 'streets', 'bases', 'seats', 'units', 'triggers', 'thumb'], 'Carte');
+    if (v.format === 1) refuse("Carte à l'ancien format (1), que le jeu ne lit plus.");
+    if (v.format !== 3) refuse('Format de carte inconnu (« format » vaut 3).');
+    if (thumb && (typeof v.thumb !== 'string' || v.thumb.length > MAX_THUMB || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(v.thumb))) {
+      refuse('« thumb » : la vignette de la carte (une image PNG en data URL), écrite par l\'éditeur à l\'export, manque ou est invalide.');
+    }
+    // A small file may declare a huge picture, which the page would then decode (a hostile host's map: Fable, 2026-12-06).
+    const px = thumb ? pngSize(v.thumb as string) : undefined;
+    if (thumb && (!px || px[0] < 1 || px[1] < 1 || px[0] > MAX_THUMB_PX || px[1] > MAX_THUMB_PX)) {
+      refuse(`« thumb » : la vignette doit être une image PNG de ${MAX_THUMB_PX} × ${MAX_THUMB_PX} pixels au plus.`);
+    }
     // A file's own id up to 32; once kept, the prefix and maybe a friend's copy's suffix (maps.ts receiveMap) come on top,
     // within MAX_MAP_ID in all.
     if (typeof v.id !== 'string' || v.id.length > MAX_MAP_ID || !/^[a-z0-9-]+$/.test(v.id)) refuse('« id » : de 1 à 32 lettres minuscules, chiffres ou tirets.');
@@ -222,16 +267,22 @@ export function checkMap(v: unknown, prefix = true): MapFile | string {
     if (!own && (v.id as string).length > 32) refuse('« id » : de 1 à 32 lettres minuscules, chiffres ou tirets.');
     const id = prefix && !own ? IMPORTED + (v.id as string) : (v.id as string);
     const size = int(v.size, MIN_SIZE, MAX_SIZE, '« size »');
-    const players = list(v.players, 3, '« players »', 1).map((p) => int(p, 2, 4, '« players »'));
+    const players = list(v.players, MAX_SEATS - 1, '« players »', 1).map((p) => int(p, 2, MAX_SEATS, '« players »'));
     if (new Set(players).size !== players.length) refuse('« players » : chaque nombre de joueurs une seule fois.');
     if (!['rot180', 'rot90', 'auto'].includes(v.symmetry as string)) refuse('« symmetry » vaut rot180, rot90 ou auto.');
     if (!PLANETS.includes(v.biome as string)) refuse(`« biome » : planète inconnue (${PLANETS.join(', ')}).`);
     const bases = list(v.bases, MAX_BASES, '« bases »', 1).map((b, i) => base(b, size, i));
-    if (bases.filter((b) => b.start).length !== 1) refuse('Il faut exactement une base de départ (« start »: true).');
+    const starts = bases.filter((b) => b.start).length;
+    if (starts < 1 || starts > MAX_STARTS) refuse(`Il faut de 1 à ${MAX_STARTS} bases de départ (« start »: true).`);
+    // Each part copies the starts (maps.ts turnsOf: four parts for rot90, and for auto beyond two players; two else).
+    for (const n of players) {
+      const parts = v.symmetry === 'rot90' || (v.symmetry === 'auto' && n > 2) ? 4 : 2;
+      if (parts * starts < n) refuse(`À ${n} joueurs il faut ${n} départs : ${starts} par part × ${parts} parts n'en donnent que ${parts * starts}.`);
+    }
     const seats = v.seats === undefined ? undefined : list(v.seats, MAX_SEATS, '« seats »').map((p, i) => seat(p, i));
     if (seats) teams(seats, players);
     return {
-      format: 1,
+      format: 3,
       id,
       name: text(v.name, 40, '« name »') || refuse('« name » ne peut pas être vide.'),
       ...(v.description === undefined ? {} : { description: text(v.description, 200, '« description »') }),
@@ -240,17 +291,29 @@ export function checkMap(v: unknown, prefix = true): MapFile | string {
       symmetry: v.symmetry as MapFile['symmetry'],
       biome: v.biome as string,
       ...(v.calm === undefined ? {} : { calm: list(v.calm, MAX_CALM, '« calm »').map((p, i) => point(p, size, `« calm » ${i + 1}`)) }),
-      terrain: list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)),
+      terrain: bounded(list(v.terrain, MAX_SHAPES, '« terrain »').map((s, i) => shape(s, size, i)), (v.calm as unknown[] | undefined)?.length),
       ...(v.streets === undefined ? {} : { streets: list(v.streets, MAX_STREETS, '« streets »').map((s, i) => street(s, size, i)) }),
       bases,
       ...(seats ? { seats } : {}),
       ...(v.units === undefined ? {} : { units: list(v.units, MAX_UNITS, '« units »').map((u, i) => placed(u, size, i)) }),
       ...(v.triggers === undefined ? {} : { triggers: triggers(v.triggers, size, Math.max(...players)) }),
+      thumb: thumb ? (v.thumb as string) : '',
     };
   } catch (e) {
     if (e instanceof Refused) return e.message;
     throw e;
   }
+}
+
+/** The shapes, if the map they make costs no more to build than it could with 300 (MAX_TERRAIN_COST, MAX_RAGGED_CALM). */
+function bounded(shapes: Shape[], calm: number | undefined): Shape[] {
+  const cost = shapes.reduce((k, s) => k + (s.shape === 'polygon' ? s.points.length : 1), 0);
+  if (cost > MAX_TERRAIN_COST) refuse(`« terrain » trop lourd à construire : ${cost} (un par forme, un par point de polygone ; ${MAX_TERRAIN_COST} au plus).`);
+  const ragged = shapes.filter((s) => s.shape === 'octagon' && s.ragged !== undefined).length;
+  if (ragged > MAX_RAGGED) refuse(`« terrain » : ${ragged} octogones « ragged » (${MAX_RAGGED} au plus).`);
+  const still = calm ?? 2 * shapes.filter((s) => s.shape === 'ramp').length;
+  if (ragged * still > MAX_RAGGED_CALM) refuse(`« terrain » : ${ragged} octogones « ragged » × ${still} points calmes (« calm », sinon 2 par rampe), ${MAX_RAGGED_CALM} au plus.`);
+  return shapes;
 }
 
 /** A map file's text, checked: the map, or why it is refused. */
@@ -268,9 +331,9 @@ export function parseMap(json: string): MapFile | string {
   return def;
 }
 
-/** Eight hex digits that tell two maps apart by what they hold, not their id (FNV-1a over the checked copy): both sides of a network game compare them. */
+/** Eight hex digits that tell two maps apart by what they hold, not their id nor their picture (FNV-1a over the checked copy): both sides of a network game compare them. */
 export function mapPrint(def: MapFile): string {
-  const s = JSON.stringify({ ...def, id: '' });
+  const s = JSON.stringify({ ...def, id: '', thumb: '' });
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(16).padStart(8, '0');

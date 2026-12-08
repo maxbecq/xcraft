@@ -8,6 +8,9 @@ export const THOR_SHAFT = new Vector3(-0.13, 1, 0.2).normalize();
 export const THOR_HEAD_LENGTH = 0.7;
 /** Low quality (mobile): the rim alone, no veins (main.ts sets it from the quality). */
 export const hammerLite = { value: false };
+/** How white-hot the hammer's head is (0 to some 1.5): his Courroux charged, and its blow landing (render/effects.ts).
+ * shortcut: one value for every Thor on screen; a per-model uniform if two charged Thors must differ. */
+export const hammerWhite = { value: 0 };
 
 /**
  * Marks the head of Thor's hammer on its mesh, once (models.ts, as loaded): how far along the shaft each vertex lies,
@@ -59,6 +62,7 @@ function shell(): MeshBasicMaterial {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.veinTime = veinTime;
     shader.uniforms.hammerLite = hammerLite;
+    shader.uniforms.hammerWhite = hammerWhite;
     shader.vertexShader = `attribute float aHead;\nvarying float vHeadS;\nvarying vec3 vP;\nvarying vec3 vN;\n${shader.vertexShader}`.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
@@ -68,7 +72,7 @@ function shell(): MeshBasicMaterial {
       vP = position;
       vN = normalize(normalMatrix * objectNormal);`,
     );
-    shader.fragmentShader = `uniform float veinTime;\nuniform bool hammerLite;\nvarying float vHeadS;\nvarying vec3 vP;\nvarying vec3 vN;\n${VEINS}\n${shader.fragmentShader}`.replace(
+    shader.fragmentShader = `uniform float veinTime;\nuniform bool hammerLite;\nuniform float hammerWhite;\nvarying float vHeadS;\nvarying vec3 vP;\nvarying vec3 vN;\n${VEINS}\n${shader.fragmentShader}`.replace(
       '#include <dithering_fragment>',
       `#include <dithering_fragment>
       if (vHeadS < 0.02) discard;
@@ -90,6 +94,7 @@ function shell(): MeshBasicMaterial {
         float there = smoothstep(0.5, 0.62, hNoise(vP * 2.4 + vec3(0.0, t * 0.8, t * 0.5)));
         c += (vec3(0.25, 0.55, 1.2) * edge + vec3(0.9, 0.95, 1.0) * core * 1.8) * there * (0.7 + 0.6 * rim);
       }
+      c += vec3(0.8, 0.9, 1.0) * hammerWhite * (0.5 + 1.2 * rim);
       gl_FragColor = vec4(c * vHeadS, 1.0);`,
     );
   };

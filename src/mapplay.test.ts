@@ -1,14 +1,22 @@
+import { TEST_THUMB } from './testthumb';
 import { describe, expect, it } from 'vitest';
 import { checkMap } from './mapcheck';
-import { unplayable } from './mapplay';
+import { unplayable as verdict } from './mapplay';
 import { MAPS, type MapFile } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
 
+/** The verdict, checked against the old way (a match of its own for each check, before the Humains' was shared). */
+const unplayable = (def: MapFile): string | null => {
+  const now = verdict(def);
+  expect(verdict(def, false)).toBe(now);
+  return now;
+};
+
 /** A small open map: one start in a corner, minerals and a well beside it, a free base further on. */
 const open = (): MapFile =>
   checkMap({
-    format: 1,
+    format: 3, thumb: TEST_THUMB,
     id: 'essai',
     name: 'Essai',
     size: 64,
@@ -31,7 +39,7 @@ describe('whether an imported map can be played', () => {
   it('takes every map of the game, and a small open one', () => {
     for (const m of Object.values(MAPS)) expect(unplayable(m), m.id).toBeNull();
     expect(unplayable(open())).toBeNull();
-  });
+  }, 240_000); // every map at every player count: past 30 s in the full suite since the Sanctuaire maps; 53 s alone with the map for eight
 
   // Codex, 2026-11-26 (final review): only the Humains' starts were built, so a start whose workers stood at the map's
   // east edge passed, and Gaïa (a Dieux start) came out past it.
@@ -99,11 +107,11 @@ describe('whether an imported map can be played', () => {
     expect(unplayable(withBase(0, { wells: [[6, 5]] }))).toMatch(/chevauche/);
   });
 
-  it('checks every player count the map offers', () => {
+  it('checks every player count up to the most it offers, those between too (a closed seat is never filled)', () => {
     const m = { ...open(), players: [2, 4], symmetry: 'auto' as const };
     expect(unplayable(m)).toBeNull();
     m.bases = [m.bases[0], { hq: [50, 10], minerals: [[48, 6]], wells: [] }];
-    expect(unplayable(m)).toMatch(/^À 4 joueurs : /);
+    expect(unplayable(m)).toMatch(/^À 3 joueurs : /);
   });
 });
 
