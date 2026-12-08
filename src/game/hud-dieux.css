@@ -1,0 +1,168 @@
+/* ---------------------------------------------------------------- Dieux screens: proposal A v5 « Frise gravée »
+   Validated by the user on 08/12 (xcraft-revues/dieux/interface-0812/A-v5-pc.png, A-v5-mobile.png; the pause menu
+   of A-v4-extension.png). Pale matte limestone, navy wells edged with a gold hairline, one thin bas-relief procession
+   over the selection (as the Parthenon frieze, no letters), the minimap in a thin carved wheel with an arc of runes,
+   a small glyph in the corner of each button. The top counters and MENU on navy tabs, legible over any ground.
+   Pictures: public/hud/dieux/calcaire.webp, frise-procession.webp (codex-imagegen), anneau-carte.svg, glyphes/*.svg.
+   Loaded after hud-mobile.css: the touch rules there carry !important, the matter here overrides them where needed. */
+
+:root body.dieux.dieux {
+  --stone: url('/hud/dieux/calcaire.webp') 0 0 / 256px, #e6d6b4;
+  --stone-flat: #e2d3ae;
+  --navy-well: linear-gradient(#152851, #0a1430 72%, #070d20);
+  --navy-key: linear-gradient(#1b2e58, #0b1530);
+  --hair: rgba(216, 180, 90, 0.85);
+}
+/* The glyphs taken in turn: a rune, two Greek letters, two hieroglyphs (the three scripts of the selection circles). */
+:root body.dieux.dieux :is(.cmd, .pause-box > button):nth-of-type(5n + 1) { --glyph: url('/hud/dieux/glyphes/fehu.svg'); }
+:root body.dieux.dieux :is(.cmd, .pause-box > button):nth-of-type(5n + 2) { --glyph: url('/hud/dieux/glyphes/delta.svg'); }
+:root body.dieux.dieux :is(.cmd, .pause-box > button):nth-of-type(5n + 3) { --glyph: url('/hud/dieux/glyphes/omega.svg'); }
+:root body.dieux.dieux :is(.cmd, .pause-box > button):nth-of-type(5n + 4) { --glyph: url('/hud/dieux/glyphes/oeil.svg'); }
+:root body.dieux.dieux :is(.cmd, .pause-box > button):nth-of-type(5n + 5) { --glyph: url('/hud/dieux/glyphes/ankh.svg'); }
+
+/* ---------------------------------------------------------------- the console: limestone, the procession in the dip */
+:root body.dieux.dieux .console {
+  background:
+    linear-gradient(90deg, rgba(60, 42, 14, 0.38), transparent 18px) var(--wl) 0 / 18px 100% no-repeat,
+    linear-gradient(270deg, rgba(60, 42, 14, 0.38), transparent 18px) calc(100% - var(--wr)) 0 / 18px 100% no-repeat,
+    var(--stone);
+  border-top: 0; box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.5);
+}
+/* The wings' cap: the same stone, a gold hairline and a light arris on top. */
+:root body.dieux.dieux .console::before {
+  top: var(--trim-top); height: calc(-1 * var(--trim-top)); border: 0; filter: none;
+  background:
+    linear-gradient(var(--hair), var(--hair)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(rgba(255, 250, 235, 0.6), transparent) 0 1px / 100% 4px no-repeat,
+    var(--stone);
+}
+/* Above the selection: the procession, between two gold hairlines, set back between the wings. */
+:root body.dieux.dieux .console::after {
+  top: var(--trim-top); height: calc(-1 * var(--trim-top)); border: 0; filter: none;
+  background:
+    linear-gradient(90deg, rgba(60, 42, 14, 0.45), transparent 16px) 0 0 / 16px 100% no-repeat,
+    linear-gradient(270deg, rgba(60, 42, 14, 0.45), transparent 16px) 100% 0 / 16px 100% no-repeat,
+    linear-gradient(var(--hair), var(--hair)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--hair), var(--hair)) 0 100% / 100% 1px no-repeat,
+    url('/hud/dieux/frise-procession.webp') 0 50% / auto calc(-1 * var(--trim-top) - 4px) repeat-x,
+    var(--stone);
+}
+
+/* Wells (minimap, selection, commands): navy, a gold hairline, a dark inner line. */
+:root body.dieux.dieux .slot {
+  background: radial-gradient(ellipse at 50% 0, rgba(127, 240, 220, 0.07), transparent 60%), var(--navy-well);
+  border: 1px solid var(--edge); border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(6, 10, 22, 0.9), inset 0 0 0 2px rgba(216, 180, 90, 0.22), inset 0 0 18px rgba(0, 0, 0, 0.7), 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------------------------------------------------------------- command buttons: navy keys, a glyph in the corner */
+:root body.dieux.dieux .cmd {
+  border-radius: 4px; background: var(--navy-key); border: 1px solid var(--hair);
+  box-shadow: inset 0 1px 0 rgba(255, 243, 207, 0.16), inset 0 0 8px rgba(0, 0, 0, 0.5);
+}
+:root body.dieux.dieux .cmd:is(:hover, .vhover) {
+  background: linear-gradient(#22396a, #0e1c3c); border-color: var(--ivory);
+  box-shadow: inset 0 0 12px rgba(127, 240, 220, 0.28), 0 0 8px rgba(216, 180, 90, 0.45);
+}
+:root body.dieux.dieux .cmd kbd { top: 2px; left: 4px; transform: none; }
+:root body.dieux.dieux .cmd::before {
+  content: ''; position: absolute; top: 3px; right: 3px; width: 11px; height: 11px; pointer-events: none;
+  background: var(--gold); opacity: 0.85;
+  -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat;
+}
+/* No glyph where the cells are small (many gods' commands at once) or on the build tree's cards. */
+:root body.dieux.dieux :is(.hud-card:has(> :nth-child(13)), .hud-card.tree) .cmd::before { display: none; }
+
+/* ---------------------------------------------------------------- computers: the wheel round the minimap */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.dieux.dieux:not(.mobile) { --wl: 262px; }
+  :root body.dieux.dieux:not(.mobile) .console { grid-template-columns: 240px minmax(260px, 1fr) 290px; }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot {
+    z-index: 0; overflow: visible; translate: 0 -30px; background: none; border: 0; border-radius: 50%; box-shadow: none;
+  }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot::before {
+    content: ''; position: absolute; z-index: -1; left: 50%; top: 50%; width: 244px; height: 244px; translate: -50% -50%;
+    background: url('/hud/dieux/anneau-carte.svg') 0 0 / 100% 100% no-repeat; filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.5)); pointer-events: none;
+  }
+  :root body.dieux.dieux:not(.mobile, .alt) .console > .map-slot > .minimap { width: 204px; height: 204px; clip-path: circle(50%); }
+
+  /* The top tabs: MENU in the top left corner, the counters in the top right one, each with a slanted inner end. */
+  :root body.dieux.dieux:not(.mobile) .tools .tool[data-t="menu"] {
+    top: 0; left: 0; padding: 7px 34px 8px 16px; border-radius: 0;
+    background:
+      linear-gradient(to top left, transparent calc(50% - 1px), var(--edge) 50%, transparent calc(50% + 1px)) 100% 0 / 18px 100% no-repeat,
+      linear-gradient(var(--edge), var(--edge)) 0 100% / calc(100% - 18px) 1px no-repeat,
+      var(--navy-key);
+    clip-path: polygon(0 0, 100% 0, calc(100% - 18px) 100%, 0 100%);
+  }
+  :root body.dieux.dieux:not(.mobile) .hud-bar {
+    top: 0; right: 0; padding: 6px 18px 8px 34px; border-radius: 0;
+    background:
+      linear-gradient(to top right, transparent calc(50% - 1px), var(--edge) 50%, transparent calc(50% + 1px)) 0 0 / 18px 100% no-repeat,
+      linear-gradient(var(--edge), var(--edge)) 18px 100% / 100% 1px no-repeat,
+      var(--navy-key);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 18px 100%);
+  }
+}
+/* Small windows: the cap thins to a ledge; no procession (the dip is gone). */
+@media (max-height: 560px), (max-width: 820px) {
+  :root body.dieux.dieux:not(.mobile) .console::before { top: -6px; height: 6px; }
+}
+
+/* ---------------------------------------------------------------- pause: a navy tablet framed in stone (A v4) */
+:root body.dieux.dieux .pause-box {
+  background: var(--navy-well); border: 1px solid var(--edge); border-radius: 8px; padding-top: 22px;
+  box-shadow: 0 0 0 5px var(--stone-flat), 0 0 0 6px var(--edge), 0 12px 40px rgba(0, 0, 0, 0.75),
+    inset 0 0 0 1px rgba(6, 10, 22, 0.9), inset 0 0 0 2px rgba(216, 180, 90, 0.28);
+}
+:root body.dieux.dieux .pause-box h2 { font: 400 46px/1 var(--antique); letter-spacing: 0.06em; text-transform: none; color: var(--ivory); text-shadow: 0 0 12px rgba(216, 180, 90, 0.35); }
+:root body.dieux.dieux .pause-box > button {
+  position: relative; min-width: 280px; padding: 9px 46px; border-radius: 6px; background: var(--navy-key); border: 1px solid var(--edge);
+  font: 400 21px/1 var(--antique); letter-spacing: 0.04em; text-transform: none; color: var(--ivory); box-shadow: inset 0 1px 0 rgba(255, 243, 207, 0.14);
+}
+:root body.dieux.dieux .pause-box > button::after {
+  content: ''; position: absolute; right: 14px; top: 50%; width: 16px; height: 16px; translate: 0 -50%; pointer-events: none;
+  background: var(--gold); -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat;
+}
+:root body.dieux.dieux .pause-box > button:is(:hover, .vhover) {
+  color: #fff; background: linear-gradient(#22396a, #0e1c3c); border-color: #c9e48a;
+  box-shadow: 0 0 0 1px rgba(201, 228, 138, 0.45), 0 0 10px rgba(201, 228, 138, 0.4), inset 0 0 10px rgba(127, 240, 220, 0.2);
+}
+:root body.dieux.dieux .pause-box > button:is(:hover, .vhover)::after { background: #e4f5b8; }
+
+/* ---------------------------------------------------------------- touch screens (hud-mobile.css): the same matter, thin */
+:root body.dieux.dieux.mobile .hud-bar {
+  background: var(--navy-key) !important; border: 1px solid var(--edge) !important; border-top: 0 !important;
+  border-radius: 0 0 12px 12px !important; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55) !important;
+}
+:root body.dieux.dieux.mobile .tools :is(.tool, .chip) {
+  background: var(--navy-key) !important; border: 1px solid var(--edge) !important; border-radius: 8px !important;
+  color: var(--gold); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5) !important;
+}
+/* What can be produced: stone around navy tiles. */
+:root body.dieux.dieux.mobile .prod-panel {
+  background: var(--stone) !important; border: 1px solid var(--edge) !important; border-radius: 8px !important; box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5) !important;
+}
+:root body.dieux.dieux.mobile .prod-kind :is(.kind, .make) { background: var(--navy-well) !important; border: 1px solid var(--edge) !important; border-radius: 5px !important; }
+/* The drawer and the bubble: stone around the keys. */
+:root body.dieux.dieux.mobile .console > .hud-card:not(.tree) {
+  background: var(--stone) !important; border: 1px solid var(--edge) !important; box-shadow: 0 3px 12px rgba(0, 0, 0, 0.55) !important;
+}
+/* A short drawer (up to eight orders): four wide keys a row, each named under its picture (A v5 mobile). */
+:root body.dieux.dieux.mobile .console > .hud-card:not(.bubble, .tree):not(:has(> :nth-child(9))) .cmd.has-icon:not(:has(small)):not([aria-label="Construire"]) {
+  width: calc((100% - 18px) / 4); height: 60px; gap: 2px; justify-content: center;
+}
+:root body.dieux.dieux.mobile .console > .hud-card:not(.bubble, .tree):not(:has(> :nth-child(9))) .cmd.has-icon:not(:has(small)):not([aria-label="Construire"]) img { width: 30px; height: 30px; }
+:root body.dieux.dieux.mobile .console > .hud-card:not(.bubble, .tree):not(:has(> :nth-child(9))) .cmd.has-icon:not(:has(small)) span {
+  display: -webkit-box !important; -webkit-line-clamp: 1; line-clamp: 1; font: 700 13px/1.1 var(--script) !important; text-transform: none; letter-spacing: 0;
+}
+/* The minimap in a thin wheel; the selection's sheet in a thin stone frame. */
+:root body.dieux.dieux.mobile .console > .map-slot {
+  border-radius: 50% !important; background: var(--navy-well) !important; border: 1px solid var(--edge) !important;
+  box-shadow: 0 0 0 4px var(--stone-flat), 0 0 0 5px var(--edge), 0 3px 10px rgba(0, 0, 0, 0.5) !important;
+}
+:root body.dieux.dieux.mobile .console > .map-slot > .minimap { clip-path: circle(50%); }
+:root body.dieux.dieux.mobile .console > .hud-panel {
+  box-shadow: 0 0 0 3px var(--stone-flat), 0 0 0 4px var(--edge), 0 3px 10px rgba(0, 0, 0, 0.5) !important;
+}
+:root body.dieux.dieux.mobile .hud-panel > .deselect { background: var(--navy-key); border-color: var(--edge); color: var(--ivory); }
