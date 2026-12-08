@@ -45,6 +45,8 @@
  *   --carte sanctuaire     une vraie carte du jeu (id de src/maps) au lieu de la carte plate du banc : pour filmer un décor
  *   --lieu 40.5,46.5       l'emplacement (tuiles) où poser le sujet et viser, au lieu de ceux du banc
  *   --vise 24,40           la caméra fixée sur ce point (tuiles) au lieu de suivre le sujet : un décor où le sujet ne va pas
+ *   --essai clé=valeur     posé dans localStorage avant le chargement (plusieurs : « a=1;b=2 »)
+ *   --decor "b:caserne@20,14;soldat@22,15"   bâtiments (préfixe b:) et unités du camp, posés en plus du sujet
  *
  * Il faut : les dépendances du dépôt (npm install, ou un lien vers le node_modules du dépôt principal dans un worktree),
  * ffmpeg dans le PATH, playwright ou playwright-core (FILM_PLAYWRIGHT=<node_modules>, sinon le dépôt, sinon un runtime Codex)
@@ -150,7 +152,8 @@ const benchMap = (biome) => ({
 });
 
 // Avant tout script de la page : l'horloge (figée puis avancée à la main) et la carte, rangée comme une carte importée.
-function initScript({ biome }) {
+function initScript({ biome, essai }) {
+  for (const [k, v] of essai) localStorage.setItem(k, v);
   const real = performance.now.bind(performance);
   let now = null;
   performance.now = () => now ?? real();
@@ -227,7 +230,7 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research }) {
       X.rig.lookAt(cx, cy);
       return { kinds: ours.map((e) => e.def.kind), ids: ours.map((e) => e.id) };
     },
-    ready: () => ours.every((e) => !w.entities.has(e.id) || X.units.views.get(e.id)?.model),
+    ready: () => [...ours.map((e) => e.id), ...(window.__film.decor ?? [])].every((id) => !w.entities.has(id) || X.units.views.get(id)?.model),
     /** Hauteur du sujet (unités du monde), pour cadrer de près. */
     height() {
       let h = 1;
@@ -337,7 +340,8 @@ async function openScene(g) {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.error('pageerror', e.message));
-  await page.addInitScript(initScript, { biome: benchMap(g.biome) });
+  if (opts.journal) page.on('console', (m) => console.log('page:', m.text()));
+  await page.addInitScript(initScript, { biome: benchMap(g.biome), essai: opts.essai && opts.essai !== true ? String(opts.essai).split(';').map((kv) => kv.split('=')) : [] });
   const q = new URLSearchParams({ play: '', camp, adversaire: foe, map: opts.carte && opts.carte !== true ? String(opts.carte) : 'import-banc', ai: 'you', nostats: '', quality: g.quality, pr: '1' });
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
@@ -362,8 +366,19 @@ try {
     const plan = PLAN[name];
     if ((plan.unit && building) || (plan.building && !building)) console.warn(`  ${name} : fait pour ${plan.unit ? 'une unité' : 'un bâtiment'}, filmé quand même`);
     await page.evaluate(([types, n, b, site, label]) => (window.__film.say(label), window.__film.place(types, n, b, site)), [subjects, +opts.nombre, building, !!plan.building, `${subjects.join(', ')} — ${name}`]);
+    // Le décor demandé (--decor "type@x,y;…") : des bâtiments finis et des unités du camp, posés tels quels.
+    if (opts.decor && opts.decor !== true)
+      await page.evaluate((list) => {
+        const w = window.xcraft.world;
+        for (const [t, x, y] of list) {
+          const e = w.def?.(t)?.kind === 'building' || /^b:/.test(t) ? w.site(t.replace(/^b:/, ''), 0, x, y) : w.spawn(t, 0, Math.round(x * 1024), Math.round(y * 1024));
+          if (e?.buildLeft !== undefined) (e.buildLeft = 0), (e.hp = e.maxHp);
+          (window.__film.decor ??= []).push(e.id);
+        }
+      }, String(opts.decor).split(';').map((d) => { const [t, xy] = d.split('@'); const [x, y] = xy.split(',').map(Number); return [t, x, y]; }));
     // Mise en place hors champ de la vidéo : le modèle chargé, la caméra sur le sujet (jusqu'à 10 s réelles).
     for (let i = 0; i < 300 && !(await page.evaluate(() => window.__film.ready())); i++) await page.evaluate(() => window.__film.step(1 / 30, 1 / 30));
+    if (opts.journal) console.log('décor :', await page.evaluate(() => JSON.stringify((window.__film.decor ?? []).map((id) => { const e = window.xcraft.world.entities.get(id); return e ? [e.type ?? e.def?.name, +(e.x / 1024).toFixed(1), +(e.y / 1024).toFixed(1), !!window.xcraft.units.views.get(id)?.model] : null; }))));
     const h = await page.evaluate(() => window.__film.height());
     await page.evaluate(([v, lift]) => {
       const F = window.__film;

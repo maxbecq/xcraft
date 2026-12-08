@@ -1001,6 +1001,8 @@ export class Sanctuary {
     // piers. Their own random draw and batch: the scenery made before them does not move.
     {
       const archRand = rng(8642);
+      // shortcut: dev-only trials of the round arch for the user's choice (08/12), drop once one is picked
+      const trial = import.meta.env.DEV ? localStorage.getItem('xcraft.arche-essai') : null;
       const gateways: { x: number; y: number; z: number; ry: number; round: boolean }[] = [];
       const arches = new Batch();
       /** The gateways' stones as drawn: shown only if their models (public/models/sanctuaire-arche-B/C.glb) fail to load. */
@@ -1051,8 +1053,16 @@ export class Sanctuary {
         const fits = ([px, pz]: readonly [number, number]) => level(Math.floor(px), Math.floor(pz)) === head.top && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz));
         // just past the stair's head, or further on where a round top ground is too narrow there
         const pairAt = (along: number) => [-1, 1].map((s) => [head.x + dx * along + ux * span * s, head.z + dy * along + uz * span * s] as const);
-        const along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
+        let along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
         if (along === undefined) continue;
+        // trial (the user, 08/12: the arch hides buildings and units): the round arch at the stair's foot, out of the base
+        if (round && trial === 'deplacee') {
+          let run = 0;
+          while (ramp(Math.floor(head.x - dx * (run + 0.5) + ux * 0.01), Math.floor(head.z - dy * (run + 0.5) + uz * 0.01))) run++;
+          const low = level(Math.floor(head.x - dx * (run + 1)), Math.floor(head.z - dy * (run + 1)));
+          const foot = [-4.2, -3.2, -2.2, -1.2].map((a) => -run + a).find((a) => pairAt(a).every(([px, pz]) => level(Math.floor(px), Math.floor(pz)) === low && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz))));
+          if (foot !== undefined) along = foot;
+        }
         const [cx, cz] = [head.x + dx * along, head.z + dy * along];
         const piers = pairAt(along);
         const ground = h(cx, cz);
@@ -1158,6 +1168,7 @@ export class Sanctuary {
       this.root.add(gates);
       // The models (Rodin Low Poly from Codex views of the board's B and C, the user's yes of 07/12), over the stair's
       // head, centred on it; the stones as drawn if they fail to load.
+      if (trial !== null) console.info('arches', JSON.stringify(gateways.map((g) => [g.round ? 'B' : 'C', +g.x.toFixed(1), +g.z.toFixed(1)])));
       if (gateways.length) {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
         const load = (k: 'B' | 'C') => loader.loadAsync(`${import.meta.env.BASE_URL}models/sanctuaire-arche-${k}.glb`).then((g) => g.scene);
@@ -1190,7 +1201,13 @@ export class Sanctuary {
             const one = (round ? B : C).clone();
             const box = new Box3().setFromObject(one);
             // tall enough that the tallest god (Thor) walks under the arch's crown or the lintel whole
-            const s = (round ? 8.5 : 9.5) / (box.max.y - box.min.y);
+            const s = (round ? (trial === 'reduite' ? 5.6 : 8.5) : 9.5) / (box.max.y - box.min.y);
+            if (round && trial === 'fondu')
+              one.traverse((o) => {
+                if (!(o instanceof Mesh)) return;
+                Object.assign(o.material as MeshStandardMaterial, { transparent: true, opacity: 0.3, depthWrite: false }); // one round arch a map: its own
+                o.castShadow = false;
+              });
             one.scale.setScalar(s);
             one.rotation.y = ry;
             const [mx, mz] = [((box.min.x + box.max.x) / 2) * s, ((box.min.z + box.max.z) / 2) * s];
