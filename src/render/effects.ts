@@ -8,6 +8,7 @@ import type { Audio, Sfx } from '../audio';
 import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
 import { type GameMap, heightAt } from '../map';
+import { FireSheets } from './firesheet';
 import { currentBiome, quakeGround } from '../terrain';
 import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
@@ -585,6 +586,8 @@ export class Effects {
   /** Concentrations énergétiques standing, and which of them are in sight (as `collect` last saw it). */
   private readonly prisms: Prisms;
   private readonly fieldSeen = new WeakMap<object, boolean>();
+  /** Drawn fires (render/firesheet.ts) burning this frame, by who burns; those not kept up a frame are put out. */
+  private readonly sheets = new Map<string, { f: FireSheets; seen: boolean }>();
 
   constructor(fx: Scene, private readonly scene: Scene, private readonly map: GameMap, private readonly audio: Audio) {
     this.prisms = new Prisms(scene);
@@ -2225,19 +2228,12 @@ export class Effects {
     // A building caved in (fire B, the user 08/12): dust and charred beams thrown as it falls, then the flames of the
     // fires (burn) standing tall on the heap, cinders falling back and flakes of ash drifting, dying down with its heat.
     // An Élémentaire turning to fire, eaten by flames that hide all of it (the fires' own: FIRE.human).
-    for (const g of ENGULF.values()) {
+    for (const [id, g] of ENGULF) {
       const c = FIRE.human;
-      const n = dt * 240 * g.k;
-      for (let i = Math.floor(n + Math.random()); i > 0; i--) {
-        const a = Math.random() * 6.28;
-        const d = g.r * Math.sqrt(Math.random());
-        const at = g.at.clone().add(new Vector3(Math.cos(a) * d, g.h * Math.random() * 0.9, Math.sin(a) * d));
-        const big = (0.55 + 0.4 * Math.random()) * Math.max(0.7, g.r * 2);
-        this.spawn(this.tex.flame, Math.random() < 0.5 ? c.body[0] : c.body[1], at, new Vector3(0, 1.2 + Math.random() * 0.6, 0).add(rnd(0.2)), 0.45, big, big * 0.2, 0.95, -0.6, false);
-        if (Math.random() < 0.5) this.spawn(this.tex.flame, c.core, at.clone().add(rnd(0.05)), new Vector3(0, 1, 0), 0.3, big * 0.55, big * 0.1, 1, -0.4, true);
-        if (Math.random() < 0.25) this.spawn(this.tex.flame, c.tips, at.clone().setY(at.y + big * 0.4), new Vector3(0, 1.6, 0).add(rnd(0.25)), 0.4, big * 0.4, big * 0.05, 0.85, -0.5, false);
-      }
-      if (Math.random() < dt * 8 * g.k) this.spawn(this.tex.smoke, c.smoke[0], g.at.clone().setY(g.at.y + g.h).add(rnd(g.r * 0.5)), new Vector3(0.2, 1, 0.1), 1.6, 0.3, 1.2, 0.45 * g.k, -0.05, false);
+      // drawn flames over all of it (the user 08/12: « plus réaliste », not big sprites pasted on), a few sparks off them
+      this.sheet(`e${id}`, 24, g.at, g.r * 0.85, g.h * 1.6, g.k, dt);
+      if (Math.random() < dt * 14 * g.k) this.chips.spawn(g.at.clone().add(rnd(g.r * 0.6)).setY(g.at.y + g.h * Math.random()), rnd(0.6).setY(1.6 + Math.random() * 1.4), 0.9, 0.025, Math.random() < 0.5 ? c.embers[0] : c.embers[1], -0.5, 0.5, g.at.y - 1);
+      if (Math.random() < dt * 8 * g.k) this.spawn(this.tex.smoke, c.smoke[0], g.at.clone().setY(g.at.y + g.h * 1.1).add(rnd(g.r * 0.5)), new Vector3(0.2, 1, 0.1), 1.6, 0.3, 1.2, 0.45 * g.k, -0.05, false);
     }
     for (const r of RUINS.splice(0)) {
       const c = r.isdaris ? FIRE.isdaris : FIRE.human;
@@ -2251,16 +2247,24 @@ export class Effects {
         this.decal(new Vector3(r.at.x, heightAt(this.map, r.at.x, r.at.z) + 0.04, r.at.z), r.size * 1.7, 0x1a1410, 45);
       }
       if (r.heat <= 0) continue;
-      // burning in three places over the heap, as on the mock-up, not one blaze over all of it
+      // burning in three places over the heap, as on the mock-up, not one blaze over all of it: drawn flames (the user
+      // 08/12: « un enflammement encore plus réaliste »), embers flying, thick smoke over each
       for (let i = 0; i < 3; i++) {
         const a = r.seed * 1.7 + i * 2.1;
-        this.burn(r.at.clone().add(new Vector3(Math.cos(a) * r.size * 0.25, 0, Math.sin(a) * r.size * 0.25)), 0.5 - 0.45 * r.heat, r.size * 0.6, dt, r.seed * 3 + i, r.isdaris);
+        const at = r.at.clone().add(new Vector3(Math.cos(a) * r.size * 0.25, 0, Math.sin(a) * r.size * 0.25));
+        const tall = r.size * (i ? 0.55 : 0.8);
+        this.sheet(`r${r.seed}.${i}`, 11, at, r.size * 0.2, tall, r.heat, dt);
+        if (Math.random() < dt * 5 * r.heat) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], at.clone().add(rnd(0.2)).setY(at.y + tall * 0.9), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 1.8 + r.heat, 0.5 + 0.2 * r.heat, -0.05, false);
       }
       if (Math.random() < dt * 6 * r.heat) {
         const v = rnd(0.8).setY(1.5 + Math.random());
         this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), v, 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, r.at.y - 0.15);
       }
       if (Math.random() < dt * 7 * r.heat) this.spawn(this.tex.smoke, 0x3e3632, r.at.clone().add(rnd(r.size * 0.3)), new Vector3(0.3, 0.6, 0.1), 2.4, 0.25, 1.2, 0.35, 0, false);
+    }
+    for (const [key, s] of this.sheets) {
+      if (!s.seen) (s.f.dispose(), this.sheets.delete(key));
+      else s.seen = false;
     }
     // A chunk of a destroyed building crashing down: stones and splinters bursting from where it hits, a cloud of dust.
     for (const c of CRASHES.splice(0)) {
@@ -3896,6 +3900,14 @@ export class Effects {
     if (Math.random() < dt * 3) {
       this.spawn(this.tex.smoke, dark ? 0x3a3430 : 0xb8b0a4, p.clone().add(rnd(0.08)), new Vector3(0.25, 0.9, 0.1), 2.5, 0.15, 0.9, dark ? 0.45 : 0.3, 0, false);
     }
+  }
+
+  /** A drawn fire (render/firesheet.ts) kept burning this frame, under `key`; made the first time. */
+  private sheet(key: string, n: number, at: Vector3, r: number, h: number, k: number, dt: number): void {
+    let s = this.sheets.get(key);
+    if (!s) this.sheets.set(key, (s = { f: new FireSheets(this.scene, n), seen: true }));
+    s.seen = true;
+    s.f.place(at, r, h, k, dt);
   }
 
   /**
