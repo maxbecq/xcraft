@@ -63,6 +63,38 @@
 }
 :root body.humains.humains .tools .chip:is(:hover, .vhover) { filter: none; background-image: url('/hud/humains/groupe-case-survol.png'); }
 
+/* ---------------------------------------------------------------- the pause menu */
+/* The menu in a match, Humains side, in the console's own pieces (the user 08/12: « adapter le menu humain au nouveau
+   look »): the box in the command card's copper frame, its controls and options in the sheet's frame, every button a
+   console button, keys in the group cells; copper headings, teal knobs. Looks only: sizes and layout stay style.css's. */
+:root body.humains.humains .pause-box {
+  background: none; border: 0 solid transparent; border-radius: 0; clip-path: none; box-shadow: 0 14px 40px 10px rgba(0, 0, 0, 0.75);
+  border-image: url('/hud/humains/commandes-cadre.png') 48 fill / 24px stretch;
+}
+:root body.humains.humains .pause-box h2 { color: #f3eee3; text-shadow: 0 0 10px rgba(95, 227, 192, 0.55), 0 2px 0 #4a2a14; }
+:root body.humains.humains .pause-box button {
+  color: #f3eee3; background: none; border: 0 solid transparent; border-radius: 0; box-shadow: none; text-shadow: 0 1px 2px #000;
+  border-image: url('/hud/humains/bouton-normal.png') 18 fill / 9px stretch;
+}
+:root body.humains.humains .pause-box button:is(:hover, .vhover) { color: #fff; background: none; box-shadow: none; border-image-source: url('/hud/humains/bouton-survol.png'); }
+:root body.humains.humains .pause-box button:active { border-image-source: url('/hud/humains/bouton-appui.png'); }
+:root body.humains.humains .pause-box :is(.help, .pause-options) { border: 0 solid transparent; border-image: url('/hud/humains/fiche-cadre.png') 105 fill / 32px stretch; padding: 14px 18px 18px; }
+:root body.humains.humains .help h3, :root body.humains.humains .pause-options legend { color: #c8743c; text-shadow: 0 1px 2px #000; }
+:root body.humains.humains .help { color: #e6e0d2; }
+:root body.humains.humains .help kbd { color: #f3eee3; background: none; border: 0 solid transparent; border-radius: 0; border-image: url('/hud/humains/case-normal.png') 10 fill / 5px stretch; }
+:root body.humains.humains .pause-options fieldset { border-color: rgba(200, 116, 60, 0.55); background: rgba(0, 0, 0, 0.25); }
+:root body.humains.humains .pause-options label { color: #e6e0d2; }
+:root body.humains.humains .pause-options output { color: #5fe3c0; }
+:root body.humains.humains .pause-options input[type='checkbox'] { accent-color: #5fe3c0; }
+:root body.humains.humains .pause-options :is(select, option) { color: #f3eee3; background: #0b1217; border-color: rgba(200, 116, 60, 0.7); }
+:root body.humains.humains .pause-options input[type='range']::-webkit-slider-runnable-track { background: #0b1217; border-color: rgba(200, 116, 60, 0.7); }
+:root body.humains.humains .pause-options input[type='range']::-moz-range-track { background: #0b1217; border-color: rgba(200, 116, 60, 0.7); }
+:root body.humains.humains .pause-options input[type='range']::-webkit-slider-thumb { background: radial-gradient(circle, #e8fff8 0 2px, #5fe3c0 3.5px, #1d5a4c); border-color: #4a2a14; box-shadow: 0 0 6px rgba(95, 227, 192, 0.6); }
+:root body.humains.humains .pause-options input[type='range']::-moz-range-thumb { background: radial-gradient(circle, #e8fff8 0 2px, #5fe3c0 3.5px, #1d5a4c); border-color: #4a2a14; box-shadow: 0 0 6px rgba(95, 227, 192, 0.6); }
+/* Phones: thinner frames, the box's padding being smaller there. */
+:root body.humains.humains.mobile .pause-box { border-image-width: 16px; }
+:root body.humains.humains.mobile .pause-box :is(.help, .pause-options) { border-image-width: 14px; padding: 6px 4px 8px; }
+
 /* ---------------------------------------------------------------- wide screens: the maquette's geometry */
 /* Measured on hud-alambic-4k.png, halved: console from y 875 (205 tall), minimap ring 225 at (12.5, 846.5), pipe
    1350 × 35 at (250, 887.5), sheet 1355 × 140 at (246, 927.5), command card 305 × 192.5 at (1609, 877.5), buttons
