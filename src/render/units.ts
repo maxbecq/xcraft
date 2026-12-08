@@ -2023,7 +2023,7 @@ export class EntityRenderer {
       const at = new Vector3(Math.cos(a) * d, y, Math.sin(a) * d);
       // it falls with its side of the heap: falls one after the other round it, ragged
       const side = ((((a - fall0) % 6.28) + 6.28) % 6.28) / 6.28;
-      bits.push({ at, size, rise: 0.05 + 0.3 * dn + 0.1 * Math.random(), fall: UPROOT_CLEAR + 0.7 * side + 0.15 * Math.random() - 0.1 * (1 - dn), out: new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(r * (0.12 + 0.25 * Math.random())), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9), flat: 0.55 + 0.3 * Math.random(), turn: Math.random() * 6.28 });
+      bits.push({ at, size, rise: 0.05 + 0.25 * Math.random(), fall: UPROOT_CLEAR + 0.7 * side + 0.15 * Math.random() - 0.1 * (1 - dn), out: new Vector3(Math.cos(a), 0, Math.sin(a)).multiplyScalar(r * (0.12 + 0.25 * Math.random())), spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(9), flat: 0.55 + 0.3 * Math.random(), turn: Math.random() * 6.28, hop: high * (1.2 + 1.6 * Math.random()) * (1.1 - 0.5 * dn) });
       clods.setColorAt(i, UPROOT_C.setHex(Math.random() < 0.08 ? 0x8a7e70 : Math.random() < 0.5 ? 0x4a3424 : 0x5e4430).offsetHSL(0, 0, (Math.random() - 0.5) * 0.08));
     }
     v.root.add(clods);
@@ -2070,16 +2070,20 @@ export class EntityRenderer {
     // the clods: pushed up out of the ground from the trunk outwards, shaken; then each sliding off its side of the
     // heap, tumbling outwards and down, and sinking into the ground
     u.bits.forEach((b, i) => {
-      const k = S(u.t, b.rise, b.rise + 0.45);
+      // spurting out of the ground (the user 08/12: « que la terre qui recouvre les racines semble jaillir de terre »):
+      // thrown up from near the trunk in an arc, falling onto the heap where it lands
+      const k = MathUtils.clamp((u.t - b.rise) / 0.5, 0, 1);
       const f = MathUtils.clamp((u.t - b.fall) / 0.7, 0, 1);
-      UPROOT_P.copy(b.at).addScaledVector(b.out, f);
-      UPROOT_P.y = b.at.y * (1 - f) - (b.size + b.at.y) * (1 - k) - b.size * 1.2 * f * f + Math.sin(u.t * 31 + i) * 0.008 * k * (1 - f);
-      UPROOT_E.set(b.spin.x * f, b.turn + b.spin.y * f, b.spin.z * f);
+      UPROOT_P.set(b.at.x * (0.25 + 0.75 * k), 0, b.at.z * (0.25 + 0.75 * k)).addScaledVector(b.out, f);
+      UPROOT_P.y = (b.at.y * k - b.size * (1 - k) + Math.sin(Math.PI * k) * b.hop) * (1 - f) - b.size * 1.2 * f * f + Math.sin(u.t * 31 + i) * 0.008 * (k >= 1 ? 1 : 0) * (1 - f);
+      UPROOT_E.set(b.spin.x * (f + 0.4 * (1 - k)), b.turn + b.spin.y * (f + 0.4 * (1 - k)), b.spin.z * f);
       const sz = b.size * (k > 0 ? 1 : 0) * (1 - S(f, 0.6, 1));
       UPROOT_S3.set(sz, sz * b.flat, sz);
       u.clods.setMatrixAt(i, UPROOT_M.compose(UPROOT_P, UPROOT_Q.setFromEuler(UPROOT_E), UPROOT_S3));
     });
     u.clods.instanceMatrix.needsUpdate = true;
+    // a spray of earth and dust as it bursts out
+    if (u.t - dt < 0.08 && u.t >= 0.08) UPROOTS.push({ at: v.root.position.clone(), r: u.mound.scale.x * 0.6 });
     u.above.constant = -(foot + u.high * up);
     // covered: the planted tree is gone under the earth, the walking one there instead, only its crown above
     const covered = u.t >= UPROOT_COVER;
