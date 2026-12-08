@@ -96,17 +96,22 @@ for i, w in lean_w.items():
     for g in body.data.vertices[i].groups:
         g.weight *= 1 - w
     grp.add([i], w, "REPLACE")
-hand = Vector((-0.1, -0.32, 0.95))  # the lever's knob, before his right knee by his fist, high enough to be seen (by eye: the arm's pieces are no guide)
-print(f"DRIVER {len(lean_w)} vertices, right fist at {tuple(round(x, 3) for x in hand)}")
+# the lever stands on his right armrest, by his fist (the user 08/12: before his knee it seemed to float from some
+# angles): the top of the right rail, about the middle of its length
+rest_top = [body.data.vertices[i].co for i in throne if body.data.vertices[i].co.x < -0.12 and abs(body.data.vertices[i].co.y + 0.18) < 0.04]
+top_z = max(p.z for p in rest_top)
+bar = [p for p in rest_top if p.z > top_z - 0.012]
+hand = Vector((sum(p.x for p in bar) / len(bar), -0.18, top_z))
+print(f"DRIVER {len(lean_w)} vertices, lever on the armrest at {tuple(round(x, 3) for x in hand)}")
 bpy.context.view_layer.objects.active = arm_obj
 bpy.ops.object.mode_set(mode="EDIT")
 eb = arm_obj.data.edit_bones.new("cavalier")
 eb.head, eb.tail, eb.roll = HIP, HIP + Vector((0, 0.06, 0)), 0  # along +y: its own x the model's
 eb.parent = arm_obj.data.edit_bones["spine"]
 bpy.ops.object.mode_set(mode="OBJECT")
-# the lever: a wooden haft from the seat's floor up into his hand, a dark knob on it
-base = Vector((hand.x, hand.y, SEAT - 0.015))
-length = hand.z - base.z + 0.05  # its knob above the rails, seen from above
+# the lever: a wooden haft standing on the armrest, a golden knob on it
+base = hand.copy()
+length = 0.11
 bm = bmesh.new()
 bmesh.ops.create_cone(bm, segments=6, radius1=0.013, radius2=0.011, depth=length, cap_ends=True, matrix=Matrix.Translation((0, 0, length / 2)))
 knob = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.024, matrix=Matrix.Translation((0, 0, length)))
