@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, FUSE_STREAMS, SHIFT_LINES, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -699,6 +699,8 @@ export class EntityRenderer {
   private bursts: { pts: Points; vel: Float32Array; age: number }[] = [];
   /** Z drones merging into the building they raised. */
   private merging: { v: View; age: number; building: number; from: Vector3; to: Vector3 }[] = [];
+  /** Élémentaires merging into a Golem (Fusion): drawn to where it rises, poured out of from the top down (fuseStep). */
+  private fusing: { v: View; age: number; from: Vector3; to: Vector3; below: Plane; lo: number; hi: number; whole: Mesh[] }[] = [];
   private last = performance.now();
   /** The player plays Dieux: selection rings drawn as circles of runes (rune-ring.ts). */
   private runes = false;
@@ -1403,6 +1405,74 @@ export class EntityRenderer {
     return { old, t: 0, above, below, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.05, saved, whole, oldWhole, from };
   }
 
+  /** Its own copies of `model`'s materials (not a shader's own: left whole), cut by `plane`; the originals, to put back. */
+  private cutBy(model: Object3D, plane: Plane): [Mesh, Material | Material[]][] {
+    const saved: [Mesh, Material | Material[]][] = [];
+    const cut = (m: Material) => Object.assign(owned(m.clone()), { clippingPlanes: [plane], clipShadows: true });
+    model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh || [mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return;
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cut) : cut(mesh.material);
+    });
+    return saved;
+  }
+
+  /** Its height, feet to top, from its root (world units). */
+  private span(v: View): [number, number] {
+    v.root.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(v.model);
+    return [box.min.y - v.root.position.y - 0.05, box.max.y - v.root.position.y + 0.05];
+  }
+
+  private fuseStart(v: View, to: Vector3): (typeof this.fusing)[number] {
+    const below = new Plane(new Vector3(0, -1, 0), 1e9);
+    this.cutBy(v.model, below);
+    const [lo, hi] = this.span(v);
+    const whole: Mesh[] = [];
+    v.model.traverse((o) => void ((o as Mesh).isMesh && [(o as Mesh).material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial) && whole.push(o as Mesh)));
+    return { v, age: 0, from: v.root.position.clone(), to, below, lo, hi, whole };
+  }
+
+  private fuseStep(f: (typeof this.fusing)[number], dt: number): boolean {
+    const k = Math.min(1, (f.age += dt) / FUSE_S);
+    if (k >= 1) {
+      this.scene.remove(f.v.root);
+      this.release(f.v);
+      return false;
+    }
+    const S = MathUtils.smootherstep;
+    // half way to where the Golem rises, as it pours out of itself from the top down
+    f.v.root.position.lerpVectors(f.from, f.to, 0.55 * S(k, 0, 0.8));
+    const level = f.v.root.position.y + f.hi - (f.hi - f.lo) * S(k, 0.1, 1);
+    f.below.constant = level;
+    for (const m of f.whole) m.visible = k < 0.45; // a shader of its own, not cut: gone half way
+    FUSE_STREAMS.push({ from: new Vector3(f.v.root.position.x, level, f.v.root.position.z), to: f.to, form: f.v.type });
+    return true;
+  }
+
+  private formStart(v: View): View['forming'] {
+    const below = new Plane(new Vector3(0, -1, 0), -1e9);
+    const saved = this.cutBy(v.model, below);
+    const [lo, hi] = this.span(v);
+    return { t: 0, below, lo, hi, saved };
+  }
+
+  private formStep(v: View, e: Entity, dt: number): void {
+    const f = v.forming!;
+    // it rises as they pour into it, a little behind them, from its feet up
+    const k = Math.min(1, (f.t += dt) / (FUSE_S * 1.25));
+    const level = v.root.position.y + f.lo + (f.hi - f.lo + 0.1) * MathUtils.smootherstep(k, 0.15, 1);
+    f.below.constant = level;
+    if (k < 1) return void SHIFT_LINES.set(e.id, { y: level, from: 'elemterre', to: 'elemterre' });
+    SHIFT_LINES.delete(e.id);
+    for (const [mesh, m] of f.saved) {
+      for (const c of [mesh.material].flat()) c.dispose();
+      mesh.material = m;
+    }
+    v.forming = undefined;
+  }
+
   private shiftStep(v: View, e: Entity, dt: number): void {
     const s = v.shift!;
     const k = Math.min(1, (s.t += dt) / SHIFT_S);
@@ -1637,6 +1707,15 @@ export class EntityRenderer {
           this.ghosts.push(v);
           continue;
         }
+        // Two Élémentaires fused into a Golem (the user 08/12, on the transitions mock-up: « fais une vidéo d'exemple »):
+        // drawn to where it rises, their matter pouring out of them into it.
+        // (a Golem of its side just made beside it, not drawn yet: the casts of a tick between two frames are not seen)
+        const fusion = v.unit && v.root.visible && ELEM_FORMS.includes(v.type) ? [...world.entities.values()].find((g) => g.type === 'golem' && g.owner === v.owner && !this.views.has(g.id) && Math.hypot(g.x / FP - v.root.position.x, g.y / FP - v.root.position.z) < 3) : undefined;
+        if (fusion) {
+          v.ring.visible = false;
+          this.fusing.push(this.fuseStart(v, new Vector3(fusion.x / FP, v.root.position.y, fusion.y / FP)));
+          continue;
+        }
         // Fallen soldiers topple over and sink into the ground; buildings just go (they explode).
         const into = v.unit && [...world.entities.values()].find((b) => b.absorbed === id);
         if (into && v.root.visible) {
@@ -1698,6 +1777,7 @@ export class EntityRenderer {
         }
       }
     }
+    this.fusing = this.fusing.filter((f) => this.fuseStep(f, dt));
     this.merging = this.merging.filter((m) => {
       // A Z drone becomes the base of the building it raised: it scuttles to the site's centre, settles on
       // the ground and stretches its legs out flat to the footprint's corners as anchoring struts, and
@@ -1871,7 +1951,7 @@ export class EntityRenderer {
       }
       // A Dieux unit new in the match (not one there from the start, nor one changing its form): it comes in from
       // another world (warpIn). Jörmungand rises from the ground its own way.
-      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
+      if (!old && this.live && e.def.kind === 'unit' && (e.def as { faction?: string }).faction === 'dieux' && !v.serpent && !v.rise && !(e.type === 'golem' && this.fusing.some((f) => f.age < 0.1))) this.warps.set(v, { age: 0, reach: 0, at: new Vector3(), off: new Vector3(), ao: [], worn: [] });
       if (carried) {
         v.root.add(...carried.storeys);
         v.morph = { storeys: carried.storeys, t: 0, down: true };
@@ -1879,6 +1959,8 @@ export class EntityRenderer {
       if (blooming && !v.grow && !v.bloom) v.bloom = this.bloomStart(v, bloomFrom);
       else if (bloomFrom) free(bloomFrom);
       if (shiftFrom) v.shift = this.shiftStart(v, shiftFrom, old!.type);
+      // A Golem made by a Fusion this tick: it rises out of the ground where the two Élémentaires meet.
+      if (fresh && e.type === 'golem' && this.fusing.some((f) => f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1)) v.forming = this.formStart(v);
       // A Caserne volante taking off or landing is a new view: its rotors keep the pace they had, to spin up or down.
       if (old && old !== v && old.rotors && v.rotors) v.rotors.spin = old.rotors.spin;
       // It keeps the way it faced: taking off, as the building stood; setting down, as it flew, turned back as it sinks.
@@ -2066,6 +2148,7 @@ export class EntityRenderer {
         else STONE_LINES.delete(e.id);
       }
       if (v.shift) this.shiftStep(v, e, dt);
+      if (v.forming) this.formStep(v, e, dt);
       if (world.homings.length || this.holos.size) this.homeHolo(v, e, world, dt, now / 1000);
       if (v.rise) {
         // Up off its side, slowly then steadier, as it lay where it fell.
@@ -4761,6 +4844,8 @@ const THOR_HEAD = new Vector3();
 const ELEM_FORMS = ['elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair'];
 /** Seconds an Élémentaire's new form takes to gain on the old one, top to bottom. */
 const SHIFT_S = 1.1;
+/** Seconds two Élémentaires take to pour into the Golem they make. */
+const FUSE_S = 1.6;
 const THOR_M = new Matrix4();
 /** Model to world scale of a view's rig. */
 const thorScale = (v: View) => (v.model.userData.thorSkin as Object3D | undefined)?.matrixWorld.getMaxScaleOnAxis() ?? 1;

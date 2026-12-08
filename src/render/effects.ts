@@ -92,6 +92,8 @@ export function seeThrough(e: Entity): boolean {
 }
 /** Gods under the ground a moment (Voyage souterrain): how deep each stands, world units, by id (render/units.ts sinks them). */
 export const UNDERGROUND = new Map<number, number>();
+/** Élémentaires pouring into the Golem they make (render/units.ts fuseStep), this frame: where their matter leaves them, where it goes, and their form. */
+export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** What each of the Élémentaire's forms sheds as it changes: colour and size of its grains (embers, drops, clods, dust). */
 const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 0.05], elemeau: [0x5aa8e0, 0.05], elemterre: [0x6a5238, 0.08], elemair: [0xdfe6ea, 0.04], elembase: [0xb8b0c8, 0.05] };
 /** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
@@ -2210,6 +2212,18 @@ export class Effects {
     const [odins, athenas] = ['odin', 'athena'].map((type) => [...world.entities.values()].filter((g) => g.type === type && g.hp > 0 && !g.inside));
     const lords = odins.length + athenas.length > 0;
     let ice = 0;
+    // Élémentaires pouring into a Golem: their matter thrown in arcs from the line where they empty to where it rises.
+    for (const f of FUSE_STREAMS.splice(0)) {
+      const [color, size] = ELEM_MATTER[f.form] ?? ELEM_MATTER.elembase;
+      for (const [c, s] of [[color, size], [0x6a5238, 0.08]] as const) {
+        if (!(Math.random() < dt * 30 * this.density)) continue;
+        const at = f.from.clone().add(rnd(0.25));
+        const T = 0.45 + Math.random() * 0.2;
+        const vel = f.to.clone().setY(f.to.y + 0.6 + Math.random() * 0.8).sub(at).divideScalar(T);
+        vel.y += 0.5 * 9 * T;
+        this.chips.spawn(at, vel, T, s * (0.7 + Math.random() * 0.6), c, 9, 0.5, f.to.y + 0.3);
+      }
+    }
     for (const e of world.entities.values()) {
       const aura = lords && e.def.kind === 'unit' && world.players[e.owner]?.faction === 'dieux';
       const any = aura || this.treeMorphs(e) || e.type === 'elementaire' || e.type === 'thor' || e.type === 'fontaine' || e.charged > 0 || e.war > 0 || e.charm > 0 || (e.camo > 0 && e.type !== 'belluaire') || e.swarm > 0 || e.statue > 0 || STONE_LINES.has(e.id) || SHIFT_LINES.has(e.id) || (e.pace > 0 && e.paceMove < 100) || e.blind > 0 || HELD_BY.get(e.id) === 'foudre' || e.chill > 0;
