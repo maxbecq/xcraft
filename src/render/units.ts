@@ -26,6 +26,7 @@ import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
+import { liftCape } from './cape';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
 import { GAUGE } from './footprints';
@@ -407,6 +408,9 @@ const CLUB_TURN = -Math.PI * 0.75; // three-eighths round: the club, swept, cros
 const FEAST_Q = new Quaternion();
 const FEAST_E = new Euler();
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.1 };
+/** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
+ * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -2733,7 +2737,7 @@ export class EntityRenderer {
       if (flying) play(v, attacking && has(CLIP.attack) ? CLIP.attack : CLIP.idle, v.cocoon ? 0 : moving || attacking ? 1.3 : 1);
       else if (moving) {
         // A saurian's walk clip is one full stride of its own length: played so its feet keep pace with the ground.
-        const stride = SAURIAN_STRIDE[e.type];
+        const stride = SAURIAN_STRIDE[e.type] ?? CLIP_STRIDE[e.type];
         const pace = stride ? (def.speed * GAME_SPEED * v.clips!.get(CLIP.walk)!.getClip().duration) / stride : (def.speed * GAME_SPEED) / WALK_STRIDE;
         // Serfs keep walking with their jackhammer when loaded (their carry clip has no legs moving).
         if (e.carry > 0 && has(CLIP.carry) && CHARACTERS[e.type]?.grip !== 'drill') play(v, CLIP.carry, pace);
@@ -2755,6 +2759,13 @@ export class EntityRenderer {
         play(v, CLIP.attack, 0);
         const p = 1 - e.cooldown / ticks(def.attack?.cooldown ?? 1);
         act.time = ((p + CLIP_IMPACT[e.type]) % 1) * act.getClip().duration;
+      } else if (e.type === 'apollon' && (attacking || kind === 'attack')) {
+        // His shot is his own (bowShot): held still in his idle's first frame (shoulders level), side on to his foe, his
+        // arms set on the line to his foe, in time with his arrows. No clip runs under it.
+        play(v, CLIP.idle, 0);
+        v.clips!.get(CLIP.idle)!.time = 0;
+        const cd = def.attack?.cooldown ?? 1;
+        v.model.userData.since = Math.max(0, 1 - e.cooldown / ticks(cd)) * (cd / GAME_SPEED); // seconds since his last arrow
       } else if (attacking && has(CLIP.attack)) {
         // One swing or cast per attack.
         const clip = v.clips!.get(CLIP.attack)!.getClip();
@@ -2783,11 +2794,17 @@ export class EntityRenderer {
       } else play(v, CLIP.idle, attacking ? 1.4 : 0.8);
       v.model.position.y = flying ? FLY_HEIGHT + Math.sin(t * 1.6 + e.id) * 0.07 : 0;
       v.model.children[0].rotation.x = 0;
+      // The mixer only rewrites a bone whose clip value changed: a held pose would keep last frame's lean and pile it up.
+      for (const [bone, q] of (v.model.userData.unlean as [Object3D, Quaternion][] | undefined) ?? []) bone.quaternion.copy(q);
       this.pose(v, dt);
       if (e.type === 'sphinx' && attacking && !moving && has(CLIP.attack)) this.spitStraight(v);
       if (SAURIAN_STRIDE[e.type]) this.keepHeadOut(v);
       if (TOOL_BLOWS.has(e.type) && !moving) toolBlow(v, e);
       if ((e.type === 'allosaure' || e.type === 'creature') && !moving) biteBlow(v, e);
+      if (e.type === 'apollon') this.bowShot(v, e, (attacking || kind === 'attack') && !moving, dt);
+      if (e.type === 'apollon') liftCape(v.model, dt, moving);
+      if (e.type === 'apollon') this.carryBow(v, dt, moving);
+      if (e.type === 'apollon') this.bowString(v);
       return;
     }
     const speed = (e.def as UnitDef).speed;
@@ -3500,6 +3517,170 @@ export class EntityRenderer {
       ud.bowAt = skin.world(at.add(from)); // where the arrow goes (effects aimAt)
     }
     return aim;
+  }
+
+  /**
+   * Apollon's bowstring (the user, 08/12: "il faut maintenant ajouter la corde"): nock to nock on his bow, straight, or
+   * through his string hand's fingers while he draws (bowShot's stringHeld). Set last, once his hand and bow are placed.
+   */
+  private bowString(v: View): void {
+    const ud = v.model.userData;
+    const bow = ud.bow as Mesh | null | undefined;
+    const parts = bow && bowParts(v, [BOW_STRING_RADIUS, ARROW_RADIUS]);
+    if (!bow || !parts || !this.inView(v.root.position.x, v.root.position.z)) return;
+    const [n0, n1] = (bow.userData.nocks ??= bowNocks(bow, (bow.userData.axes ??= bowAxes(bow)) as BowAxes)) as [Vector3, Vector3];
+    v.model.updateMatrixWorld(true);
+    const held = ud.stringHeld as Vector3 | undefined;
+    parts.string(parts.local(bow.localToWorld(n0.clone())), held && parts.local(held), parts.local(bow.localToWorld(n1.clone())));
+    // his arrow on the string from the nocking to the loose, resting on his bow by his fist, its head past it
+    if (held) {
+      const rest = bow.localToWorld(((bow.userData.axes as BowAxes).mid).clone());
+      const tip = rest.clone().addScaledVector(rest.clone().sub(held).normalize(), ARROW_PAST);
+      parts.arrow(parts.local(held), UP, parts.local(tip));
+    } else parts.arrow(undefined, undefined);
+  }
+
+  /**
+   * Walking, his bow carried upright by his side (the user, 06/12: "l'arc traverse la cape, il faut faire en sorte
+   * qu'il s'écarte lorsqu'Apollon marche"): his walk swings his bow arm back and the wrist took the bow with it, flat
+   * across his hips and through the cloth. His wrist turns to hold the stave near upright, its lower limb out from his
+   * leg, whatever his arm does; eased in and out, nothing of it standing or shooting.
+   */
+  private carryBow(v: View, dt: number, moving: boolean): void {
+    const ud = v.model.userData;
+    const was = (ud.carry as number | undefined) ?? 0;
+    const k = (ud.carry = was + ((moving ? 1 : 0) - was) * Math.min(1, dt * CARRY.ease));
+    const bow = ud.bow as Mesh | null | undefined;
+    const hand = (ud.bowHand ??= v.model.getObjectByName('RightHand') ?? null) as Object3D | null;
+    if (!bow || !hand?.parent || k < 1e-3 || !this.inView(v.root.position.x, v.root.position.z)) return;
+    v.model.updateMatrixWorld(true);
+    const axes = bow.userData.axes as BowAxes;
+    const facing = v.model.getWorldQuaternion(new Quaternion());
+    const up = new Vector3(...CARRY.up).normalize().applyQuaternion(facing);
+    const aim = new Vector3(...CARRY.aim).applyQuaternion(facing);
+    aim.addScaledVector(up, -aim.dot(up)).normalize();
+    const held = basis(up, aim).multiply(basis(axes.up, axes.fwd).invert()).multiply(bow.quaternion.clone().invert());
+    const undo = (ud.unlean ??= []) as [Object3D, Quaternion][];
+    if (!undo.some(([b]) => b === hand)) undo.push([hand, hand.quaternion.clone()]);
+    hand.quaternion.slerp(hand.parent.getWorldQuaternion(new Quaternion()).invert().multiply(held), k);
+  }
+
+  /**
+   * Apollon v5's shot, his own (no clip: Meshy's put the arrow off his foe): side on to his foe (SHOT_TURN), his chest
+   * leaning part of the way, his arms set each frame on one straight line from his chin (SHOT_ANCHOR) to his foe's
+   * middle (0.6 of its height, a flyer's where it flies): the bow hand out along it, the string hand on it, at the
+   * string by the bow, drawn to his chin, or flung back as the arrow goes (SHOT_DRAW, in time with his arrows). The
+   * arrow leaves the middle of his bow for there (handAt's tip, aimAt's bowAt), on his line at any height.
+   */
+  private bowShot(v: View, e: Entity, shooting: boolean, dt: number): void {
+    const ud = v.model.userData;
+    const on = (ud.shooting = ((ud.shooting as number | undefined) ?? 0) + ((shooting ? 1 : 0) - ((ud.shooting as number | undefined) ?? 0)) * Math.min(1, dt * 6));
+    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
+    const bow = (ud.bow ??= v.model.getObjectByName('arc') ?? null) as Mesh | null;
+    if (!bow) return;
+    const axes = (bow.userData.axes ??= bowAxes(bow)) as BowAxes;
+    ud.unlean = undefined;
+    ud.stringHeld = undefined;
+    if (foe) {
+      const dx = foe.root.position.x - v.root.position.x;
+      const dz = foe.root.position.z - v.root.position.z;
+      ud.shotYaw = Math.atan2(dx, dz);
+      // Its height above its root, measured once (a skinned body's box is costly).
+      const span = (foe.model.userData.span ??= (TOP.setFromObject(foe.model, true), [TOP.min.y - foe.root.position.y, TOP.max.y - TOP.min.y])) as number[];
+      ud.bowAt = new Vector3(foe.root.position.x, foe.root.position.y + span[0] + span[1] * 0.6, foe.root.position.z);
+    }
+    const yaw = (ud.shotYaw as number | undefined) ?? v.heading;
+    const turn = Math.atan2(Math.sin(yaw - v.heading), Math.cos(yaw - v.heading));
+    v.model.rotation.y = v.heading + (turn + SHOT_TURN - SHOT_OPEN / 2) * on; // his legs halfway: his chest turns the rest
+    v.model.updateMatrixWorld(true);
+    const at = ud.bowAt as Vector3 | undefined;
+    // Off screen the mixer is not run: what is set here would pile up on the last pose.
+    if (on > 1e-3 && at && this.inView(v.root.position.x, v.root.position.z)) {
+      const bones = (ud.shotBones ??= SHOT_BONES.map((n) => v.model.getObjectByName(n))) as (Object3D | undefined)[];
+      if (bones.every((b) => b?.parent)) {
+        const [head, rArm, rFore, rHand, lArm, lFore, lHand] = bones as Object3D[];
+        const undo = (ud.unlean = [] as [Object3D, Quaternion][]);
+        const keep = (b: Object3D) => undo.some(([k]) => k === b) || undo.push([b, b.quaternion.clone()]);
+        const turnWorld = (b: Object3D, q: Quaternion) => {
+          keep(b);
+          const parent = b.parent!.getWorldQuaternion(new Quaternion());
+          b.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
+          b.updateMatrixWorld(true);
+        };
+        // his chest to his foe to nock, turning side on as he draws (SHOT_OPEN), side on as the arrow goes; his head on his foe
+        const t = shooting ? ((ud.since as number | undefined) ?? 9) : 9;
+        const [d0, d1, d2] = SHOT_DRAW;
+        const open = t < d0 ? 1 : t < d1 ? 1 - ease((t - d0) / (d1 - d0)) : t < d2 ? ease((t - d1) / (d2 - d1)) : 1;
+        for (const [name, share] of SHOT_LEAN) {
+          const bone = v.model.getObjectByName(name);
+          if (bone?.parent) turnWorld(bone, new Quaternion().setFromAxisAngle(UP, (open - 0.5) * SHOT_OPEN * share));
+        }
+        turnWorld(head, new Quaternion().setFromAxisAngle(UP, -open * SHOT_OPEN * SHOT_HEAD));
+        // his chest leans part of the way: his arms take the rest
+        const chest = bowAnchor(head, lArm);
+        const pitch = Math.atan2(at.y - chest.y, Math.hypot(at.x - chest.x, at.z - chest.z));
+        const lean = Math.max(-SHOT_LEAN_MAX, Math.min(SHOT_LEAN_MAX, pitch * SHOT_LEAN_SHARE));
+        const axis = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).cross(UP).normalize(); // turned about it, the shot goes up
+        for (const [name, share] of SHOT_LEAN) {
+          const bone = v.model.getObjectByName(name);
+          if (bone?.parent) turnWorld(bone, new Quaternion().setFromAxisAngle(axis, lean * share));
+        }
+        const reach = (ud.reach ??= armLength(rArm, rFore, rHand) * 0.92) as number;
+        for (let pass = 0; pass < 2; pass++) {
+          // the string clear of his chest and face: the whole line a little before him, on his chest's side
+          const facing = v.model.rotation.y + (open - 0.5) * SHOT_OPEN;
+          const front = new Vector3(Math.sin(facing), 0, Math.cos(facing));
+          const anchor = bowAnchor(head, lArm);
+          const across = at.clone().sub(anchor).cross(UP).normalize();
+          anchor.addScaledVector(across.dot(front) < 0 ? across.negate() : across, SHOT_CLEAR);
+          const aim = at.clone().sub(anchor).normalize();
+          // the bow hand where the line from his chin meets the reach of his arm
+          const w = anchor.clone().sub(rArm.getWorldPosition(new Vector3()));
+          const wa = w.dot(aim);
+          const grip = anchor.clone().addScaledVector(aim, -wa + Math.sqrt(Math.max(0, wa * wa - w.lengthSq() + reach * reach)));
+          const side = aim.clone().cross(UP).normalize(); // to his bow side, away from his chest
+          twoBone(rArm, rFore, rHand, grip.clone().sub(bow.localToWorld(axes.mid.clone()).sub(rHand.getWorldPosition(new Vector3()))), new Vector3(0, -1, 0).addScaledVector(side, 0.6), turnWorld);
+          // the bow upright across the line, its belly to the foe
+          const up = UP.clone().addScaledVector(aim, -aim.y).normalize();
+          const want = basis(up, aim).multiply(basis(axes.up, axes.fwd).invert());
+          const hand = want.multiply(bow.quaternion.clone().invert());
+          keep(rHand);
+          const was = rHand.quaternion.clone();
+          rHand.quaternion.copy(rHand.parent!.getWorldQuaternion(new Quaternion()).invert().multiply(hand));
+          // part of the wrist's turn about the forearm goes to the forearm: a wrist alone wrung that far tears the skin
+          const along = rHand.position.clone().normalize(); // the forearm, in its own frame
+          const delta = was.clone().invert().multiply(rHand.quaternion);
+          const ax = along.clone().applyQuaternion(was.clone().invert());
+          const d = ax.dot(new Vector3(delta.x, delta.y, delta.z));
+          const twist = new Quaternion(ax.x * d, ax.y * d, ax.z * d, delta.w);
+          if (twist.lengthSq() > 1e-8) {
+            twist.normalize();
+            const onFore = new Quaternion().slerp(was.clone().multiply(twist).multiply(was.clone().invert()), SHOT_WRIST_TO_FORE);
+            rFore.quaternion.multiply(onFore);
+            rHand.quaternion.premultiply(onFore.invert());
+          }
+          rHand.updateMatrixWorld(true);
+          // the string hand on the line: at the string by the bow, drawn to his chin, flung back loosed
+          const nock = anchor.clone().lerp(grip, SHOT_NOCK);
+          const full = anchor.clone().addScaledVector(aim, -SHOT_BACK);
+          const loose = full.clone().addScaledVector(aim, -SHOT_LOOSE).addScaledVector(UP, 0.05).addScaledVector(side, -0.08);
+          const hold = t < d0 ? full.clone().lerp(loose, ease(t / d0))
+            : t < d1 ? loose.clone().lerp(nock, ease((t - d0) / (d1 - d0)))
+            : t < d2 ? nock.clone().lerp(full, ease((t - d1) / (d2 - d1))) : full;
+          twoBone(lArm, lFore, lHand, hold, aim.clone().negate().addScaledVector(UP, -0.7), turnWorld);
+        }
+        // eased in and out with his shooting
+        if (on < 1) for (const [b, q] of undo) b.quaternion.copy(q.clone().slerp(b.quaternion, on));
+        // his string in his fingers from the nocking to the loose (bowString)
+        if (shooting && on > 0.5 && t >= d1) {
+          v.model.updateMatrixWorld(true);
+          const wrist = lHand.getWorldPosition(new Vector3());
+          ud.stringHeld = wrist.add(wrist.clone().sub(lFore.getWorldPosition(new Vector3())).multiplyScalar(SHOT_FINGERS));
+        }
+      }
+    }
+    v.model.updateMatrixWorld(true);
+    ud.tip = bow.localToWorld(axes.mid.clone());
   }
 
   /** A point held on an arm (model frame, at rest) where it is now, in the world: handAt answers it for this unit. */
@@ -5070,27 +5251,152 @@ function toolBlow(v: View, e: Entity): void {
   swingBone(m, sp, SIDE, -0.12 * lift + 0.3 * hit);
 }
 
+/** Apollon v5's turn to shoot (rad), from his idle's facing: side on, his bow shoulder to his foe. */
+const SHOT_TURN = Math.PI / 2;
+/** How his lean to his foe's height is shared down his spine, the lowest bone first (Meshy's rig). */
+const SHOT_LEAN: [string, number][] = [['Spine02', 0.5], ['Spine01', 0.3], ['Spine', 0.2]];
+/** How far his chest turns as he draws (rad): to his foe at the string, side on at full draw; his legs stay halfway. */
+const SHOT_OPEN = Math.PI / 2;
+/** The share of that turn his head takes back, to keep his foe in sight. */
+const SHOT_HEAD = 0.5;
+/** He bends from the waist this share of the angle to his foe, at most SHOT_LEAN_MAX (rad), his arms kept a T along
+ * the arrow (an archer's form); his arms take the rest. */
+const SHOT_LEAN_SHARE = 0.4;
+const SHOT_LEAN_MAX = 0.4;
+/** Head, bow arm, string arm (Meshy's rig). */
+const SHOT_BONES = ['Head', 'RightArm', 'RightForeArm', 'RightHand', 'LeftArm', 'LeftForeArm', 'LeftHand'];
+/** His string hand, seconds after an arrow: flung back by (SHOT_LOOSE back from his chin), at the string by the bow
+ * (SHOT_NOCK of the way from his chin to his bow, his chest to his foe), drawn to his chin, where it holds until the next. */
+const SHOT_DRAW = [0.1, 0.45, 0.95];
+const SHOT_NOCK = 0.8;
+/** His chin, from his head bone (0) down to his neck bone (1). */
+const SHOT_CHIN = 0.6;
+/** His string hand at his chin, this far toward its own shoulder. */
+const SHOT_CHEEK = 0.2;
+/** How far the string runs before his chest and face (world units, across the arrow): 0.3 put his string hand in his
+ * chin (the user, 08/12, on v6: "elle tend à entrer encore dans le menton"). */
+const SHOT_CLEAR = 0.38;
+/** At full draw his string hand this far further back along the arrow, past his chin (the user, 08/12: "reculer encore un
+ * peu la main pour tendre plus la corde"). */
+const SHOT_BACK = 0.12;
+/** His fingers on the string, past his wrist bone by this share of his forearm's run to it. */
+const SHOT_FINGERS = 0.25;
+/** His bowstring's radius in the world (he stands 3.5 high). */
+const BOW_STRING_RADIUS = 0.012;
+/** His arrow (world, he stands 3.5 high): how far its tip stands past his bow, and its shaft's radius. */
+const ARROW_PAST = 0.4;
+const ARROW_RADIUS = 0.018;
+const SHOT_LOOSE = 0.25;
+/** The share of his bow wrist's turn about the forearm that the forearm takes. */
+const SHOT_WRIST_TO_FORE = 0.6;
+
+type BowAxes = { up: Vector3; fwd: Vector3; mid: Vector3 };
+/** His bow as he walks, in his own frame (facing +Z, his bow hand at -X): its upper tip a little forward and in to
+ * his shoulder, so its lower limb stands out from his leg and his cape; its belly ahead. */
+const CARRY = { up: [0.25, 0.85, 0.45], aim: [-0.2, 0, 1], ease: 6 };
+
+/** A bow's own axes (its local frame): along its stave, the way its arrow flies (from its tips to its grip), its middle. */
+function bowAxes(bow: Mesh): BowAxes {
+  const pos = bow.geometry.attributes.position;
+  bow.geometry.computeBoundingBox();
+  const box = bow.geometry.boundingBox!;
+  const size = box.getSize(new Vector3()).toArray();
+  const mid = box.getCenter(new Vector3());
+  const order = [0, 1, 2].sort((a, b) => size[b] - size[a]); // stave, depth, thickness
+  const [s, d] = order;
+  let tips = 0, nt = 0, grip = 0, ng = 0;
+  for (let i = 0; i < pos.count; i++) {
+    const along = Math.abs(pos.getComponent(i, s) - mid.getComponent(s)) / (size[s] / 2);
+    if (along > 0.85) { tips += pos.getComponent(i, d); nt++; } else if (along < 0.15) { grip += pos.getComponent(i, d); ng++; }
+  }
+  const up = new Vector3().setComponent(s, 1);
+  const fwd = new Vector3().setComponent(d, grip / Math.max(ng, 1) > tips / Math.max(nt, 1) ? 1 : -1);
+  return { up, fwd, mid };
+}
+
+/** A bow's nocks (its local frame): the middle of each tip's last few verts, on the string's side. */
+function bowNocks(bow: Mesh, axes: BowAxes): [Vector3, Vector3] {
+  const pos = bow.geometry.attributes.position;
+  const s = axes.up.x ? 0 : axes.up.y ? 1 : 2;
+  const box = bow.geometry.boundingBox!;
+  const half = (box.max.getComponent(s) - box.min.getComponent(s)) / 2;
+  const ends = [new Vector3(), new Vector3()], n = [0, 0];
+  const p = new Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const along = (p.getComponent(s) - axes.mid.getComponent(s)) / half;
+    if (Math.abs(along) > 0.96) (ends[along > 0 ? 0 : 1].add(p), n[along > 0 ? 0 : 1]++);
+  }
+  return [ends[0].divideScalar(Math.max(1, n[0])), ends[1].divideScalar(Math.max(1, n[1]))];
+}
+
+/** The rotation taking x, y, z to up, aim and their cross. */
+function basis(up: Vector3, aim: Vector3): Quaternion {
+  const m = new Matrix4().makeBasis(up.clone().normalize(), aim.clone().normalize(), up.clone().cross(aim).normalize());
+  return new Quaternion().setFromRotationMatrix(m);
+}
+
+/** Where his arrow's line starts: by his chin, on his string hand's side (world). */
+function bowAnchor(head: Object3D, stringArm: Object3D): Vector3 {
+  const h = head.getWorldPosition(new Vector3()).lerp(head.parent!.getWorldPosition(new Vector3()), SHOT_CHIN); // his head bone is at its base: the chin is lower
+  return h.lerp(stringArm.getWorldPosition(new Vector3()), SHOT_CHEEK);
+}
+
+function armLength(arm: Object3D, fore: Object3D, hand: Object3D): number {
+  const a = arm.getWorldPosition(new Vector3()), f = fore.getWorldPosition(new Vector3()), h = hand.getWorldPosition(new Vector3());
+  return a.distanceTo(f) + f.distanceTo(h);
+}
+
+function ease(t: number): number {
+  return t * t * (3 - 2 * t);
+}
+
+/** An arm's hand to a point (world), its elbow toward pole: each bone turned in the world by turn. */
+function twoBone(arm: Object3D, fore: Object3D, hand: Object3D, target: Vector3, pole: Vector3, turn: (b: Object3D, q: Quaternion) => void): void {
+  const s = arm.getWorldPosition(new Vector3()), el = fore.getWorldPosition(new Vector3()), h = hand.getWorldPosition(new Vector3());
+  const a = s.distanceTo(el), b = el.distanceTo(h);
+  const to = target.clone().sub(s);
+  const d = Math.min(Math.max(to.length(), Math.abs(a - b) + 1e-3), a + b - 1e-3);
+  const dir = to.normalize();
+  const x = (a * a - b * b + d * d) / (2 * d);
+  const bend = pole.clone().addScaledVector(dir, -pole.dot(dir)).normalize();
+  const elbow = s.clone().addScaledVector(dir, x).addScaledVector(bend, Math.sqrt(Math.max(0, a * a - x * x)));
+  turn(arm, new Quaternion().setFromUnitVectors(el.sub(s).normalize(), elbow.clone().sub(s).normalize()));
+  const e2 = fore.getWorldPosition(new Vector3()), h2 = hand.getWorldPosition(new Vector3());
+  turn(fore, new Quaternion().setFromUnitVectors(h2.sub(e2).normalize(), s.addScaledVector(dir, d).sub(e2).normalize()));
+}
+
 /** Apollon's bow (tools/meshy/apollonprep.py, model frame at rest): its nocks, and where his right hand draws to. */
-const BOW_NOCKS: [number, number, number][] = [[0.95, 2.816, -0.049], [0.95, 0.585, -0.049]];
-const BOW_ANCHOR: [number, number, number] = [-0.1, 3.0, 0.14];
+const BOW_NOCKS: [number, number, number][] = [[0.7, 2.655, -0.279], [0.7, 0.424, -0.279]];
+const BOW_ANCHOR: [number, number, number] = [-0.1, 2.93, 0.08];
 const ARROW_LENGTH = 1.15;
 const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
+// The nocked arrow as bright as the one in flight (the user 08/12): its white-gold core unlit, an additive gold halo
+// round it, the colours of its streak (effects.ts 'apollon').
+const ARROW_CORE = new MeshBasicMaterial({ color: 0xfff4d0 });
+const ARROW_HALO = new MeshBasicMaterial({ color: 0xffe070, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false });
+const ARROW_HALO_WIDTH = 2.6;
 
 /**
  * Apollon's string and arrow, made once per view, in his skinned mesh's frame (the rig's): `on` a rest point carried by
  * a bone where it is now, `world` that point in the world, `string` the string through its three points, `arrow` the
  * arrow from its nock along `dir`, or none.
  */
-function bowParts(v: View) {
+function bowParts(v: View, worldRadius?: [number, number]) {
   const ud = v.model.userData;
   if (ud.bowParts !== undefined) return ud.bowParts as ReturnType<typeof makeBowParts> | null;
   let skin: SkinnedMesh | undefined;
   v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (skin = o)));
-  return (ud.bowParts = skin ? makeBowParts(skin) : null);
+  return (ud.bowParts = skin ? makeBowParts(skin, worldRadius) : null);
 }
-function makeBowParts(skin: SkinnedMesh) {
-  const rod = (r: number) => {
-    const m = new Mesh(new CylinderGeometry(r, r, 1, 5), BOW_GOLD);
+/** worldRadius: its string's and its arrow's radii in the world, whatever its skin's scale (Meshy's glb is in centimetres). */
+function makeBowParts(skin: SkinnedMesh, worldRadius?: [number, number]) {
+  skin.updateWorldMatrix(true, false);
+  const unit = 1 / skin.getWorldScale(new Vector3()).x;
+  const thick = worldRadius ? (worldRadius[0] / 0.009) * unit : 1;
+  const thickArrow = worldRadius ? (worldRadius[1] / 0.022) * unit : 1;
+  const rod = (r: number, mat: Material = BOW_GOLD) => {
+    const m = new Mesh(new CylinderGeometry(r, r, 1, 5), mat);
     m.frustumCulled = false;
     skin.add(m);
     return m;
@@ -5098,11 +5404,15 @@ function makeBowParts(skin: SkinnedMesh) {
   const span = (m: Mesh, a: Vector3, b: Vector3) => {
     m.position.copy(a).lerp(b, 0.5);
     m.quaternion.setFromUnitVectors(Y_AXIS, b.clone().sub(a).normalize());
-    m.scale.set(1, a.distanceTo(b), 1);
+    const r = m === shaft ? thickArrow : m === halo ? thickArrow * ARROW_HALO_WIDTH : thick;
+    m.scale.set(r, a.distanceTo(b), r);
   };
-  const strings = [rod(0.009), rod(0.009)];
-  const shaft = rod(0.022);
-  const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), BOW_GOLD);
+  const strings: Mesh[] = [];
+  strings.push(rod(0.009), rod(0.009));
+  const shaft = rod(0.022, ARROW_CORE);
+  const halo = rod(0.022, ARROW_HALO);
+  const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), ARROW_CORE);
+  head.scale.setScalar(thickArrow);
   skin.add(head);
   return {
     on(bone: Object3D, p: [number, number, number] | Vector3) {
@@ -5123,11 +5433,14 @@ function makeBowParts(skin: SkinnedMesh) {
       span(strings[0], top, m);
       span(strings[1], m, bottom);
     },
-    arrow(nock: Vector3 | undefined, dir: Vector3 | undefined) {
-      shaft.visible = head.visible = !!(nock && dir);
+    /** Nocked at `nock`, along `dir`; or from `nock` to `to` when given (skin frame). */
+    arrow(nock: Vector3 | undefined, dir: Vector3 | undefined, to?: Vector3) {
+      shaft.visible = halo.visible = head.visible = !!(nock && dir);
       if (!nock || !dir) return;
-      const tip = nock.clone().add(dir.clone().multiplyScalar(ARROW_LENGTH));
+      const tip = to ?? nock.clone().add(dir.clone().multiplyScalar(ARROW_LENGTH));
+      if (to) dir = to.clone().sub(nock).normalize();
       span(shaft, nock, tip);
+      span(halo, nock, tip);
       head.position.copy(tip);
       head.quaternion.setFromUnitVectors(Y_AXIS, dir);
     },

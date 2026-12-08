@@ -35,6 +35,11 @@
  *   --cible 1.6,-1.6       où se tient la cible des plans d'attaque, par rapport au sujet (tuiles ; défaut 2.2,0.6)
  *   --ralenti 2.5          hauteur de vue du plan « ralenti » (défaut : près du sujet)
  *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
+ *   FILM_ANGLE=90          la caméra tournée de tant de degrés autour du sujet, fixe pendant chaque plan (plusieurs angles :
+ *                          un tournage par angle, puis ffmpeg concat)
+ *   FILM_VUE=7             hauteur de vue de tous les plans (tuiles), à la place de celle de chaque plan
+ *   FILM_PLONGEE=15        la caméra à tant de degrés au-dessus de l'horizon (défaut : celle du jeu), pour voir un visage de face
+ *   FILM_CIBLE=5           la cible factice des plans « attaque » et « ralenti » à tant de tuiles (défaut 2,2)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
  *   --survol               la souris sur le premier sujet pendant la seconde moitié des plans « proche » et « jeu »
  *   --selection            les sujets sélectionnés (leur cercle de sélection), la cible du plan « attaque » aussi,
@@ -165,7 +170,7 @@ function initScript({ biome, essai }) {
 }
 
 // --- la scène, dans la page ---
-function setupScene({ title, SPOTS, pick, hover, gap, aim, research }) {
+function setupScene({ title, SPOTS, pick, hover, gap, aim, research, PLONGEE }) {
   const X = window.xcraft, w = X.world;
   X.renderer.setAnimationLoop(null); // le jeu ne dessine plus de lui-même : le banc avance chaque image
   window.__film.freeze();
@@ -183,8 +188,13 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research }) {
   const update = X.rig.update.bind(X.rig);
   X.rig.update = (aspect) => {
     update(aspect);
-    if (!window.__film.orbit) return;
-    const c = X.rig.camera, t = X.rig.target, a = window.__film.orbit;
+    const c = X.rig.camera, t = X.rig.target, a = window.__film.orbit || 0;
+    if (!a && !PLONGEE) return;
+    if (PLONGEE) {
+      // FILM_PLONGEE : la caméra à tant de degrés au-dessus de l'horizon, même distance (le jeu garde la sienne)
+      const d = c.position.distanceTo(t), h = Math.hypot(c.position.x - t.x, c.position.z - t.z) || 1, e = (PLONGEE * Math.PI) / 180;
+      c.position.set(t.x + ((c.position.x - t.x) / h) * d * Math.cos(e), t.y + d * Math.sin(e), t.z + ((c.position.z - t.z) / h) * d * Math.cos(e));
+    }
     const dx = c.position.x - t.x, dz = c.position.z - t.z;
     c.position.x = t.x + dx * Math.cos(a) + dz * Math.sin(a);
     c.position.z = t.z - dx * Math.sin(a) + dz * Math.cos(a);
@@ -265,7 +275,7 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research }) {
     },
     foe() {
       const [cx, cy] = window.__film.center;
-      const [ox, oy] = window.__film.cible ?? [2.2, 0.6];
+      const [ox, oy] = window.__film.cible ?? [window.__film.foeDist ?? 2.2, 0.6];
       const f = w.spawn('serf', 1, Math.round((cx + ox) * FP), Math.round((cy + oy) * FP));
       f.maxHp = f.hp = 1e7;
       ours.push(f);
@@ -349,7 +359,7 @@ async function openScene(g) {
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
-  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null, research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined });
+  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null, research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined, PLONGEE: +(process.env.FILM_PLONGEE ?? 0) });
   if (opts.cible && opts.cible !== true) await page.evaluate((c) => (window.__film.cible = c), String(opts.cible).split(',').map(Number));
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;
@@ -393,13 +403,14 @@ try {
         return ((Date.now() - t0) / n).toFixed(2);
       }, +opts.mesure)} ms par image`);
     const h = await page.evaluate(() => window.__film.height());
-    await page.evaluate(([v, lift]) => {
+    await page.evaluate(([v, lift, angle, foeDist]) => {
       const F = window.__film;
-      F.orbit = 0;
+      F.orbit = angle;
+      if (foeDist) F.foeDist = foeDist; // FILM_CIBLE : la cible factice à tant de tuiles (défaut 2,2) // FILM_ANGLE : la caméra tournée d'autant de degrés autour du sujet, fixe pendant le plan
       F.lift = lift;
       window.xcraft.rig.viewHeight = v;
       F.follow(1);
-    }, [plan.view(h), +(opts.haut ?? process.env.FILM_HAUT ?? h * 0.45)]);
+    }, [+(process.env.FILM_VUE ?? plan.view(h)), +(opts.haut ?? process.env.FILM_HAUT ?? h * 0.45), (+(process.env.FILM_ANGLE ?? 0) * Math.PI) / 180, +(process.env.FILM_CIBLE ?? 0)]);
     const n = Math.round(seconds * fps), dt = 1 / fps;
     // Par lots de 10 images : l'encodage JPEG d'une image se fait pendant le rendu des suivantes.
     for (let f = 0; f < n; f += 10) {

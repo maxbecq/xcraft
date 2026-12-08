@@ -5,8 +5,8 @@ import { gaiaDress } from './gaia';
 import { hammerAura, hammerHead } from './thorhammer';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
-  Sprite, SpriteMaterial, TextureLoader, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
+  Sprite, SpriteMaterial, TextureLoader, Points, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
+  MeshBasicMaterial, MeshStandardMaterial, MeshPhysicalMaterial, type MeshStandardMaterialParameters, Object3D, AnimationMixer, type AnimationClip, SkinnedMesh, Skeleton, Matrix4, RingGeometry, SphereGeometry, BufferGeometry,
   ShaderMaterial, ShaderChunk, LessEqualDepth, Sphere, InstancedBufferGeometry, InstancedBufferAttribute, Raycaster, PlaneGeometry, type Material, type Texture, LatheGeometry, TorusGeometry, IcosahedronGeometry, Vector2, TubeGeometry, CatmullRomCurve3,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -16,8 +16,10 @@ import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferG
 import { DEFS, isGod, LOOKS } from '../data';
 import { godShine } from './godshine';
 import { graffiti, rimLight, weather } from './weathering';
+import { isLite } from './textures';
 import { LIFE_GLSL } from './life';
 import { procRig, RIGS } from './godrig';
+import { rigCape } from './cape';
 
 /** Player colours: blue, red, green, purple (or a colour-blind palette: access.ts). */
 export { TEAM_COLORS };
@@ -261,6 +263,12 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // The Sphinx of piste F (a lion in a gold nemes, its red sash the team colour; Meshy t2.5 from a Mistral three-quarter
   // view, the user, 04/12), rigged as a feline in Blender (tools/meshy/lion.py): a stalking walk, sat at rest as on its board.
   sphinx: { height: 1.05 },
+  // Apollon v5 (05/12): the four ChatGPT views v5 (one-piece cape, his right fist empty), Meshy multi-image, rigged and
+  // animated by Meshy (rest, walk, Archery Shot 1 mirrored to his right hand, a fall backwards), v4's golden bow bound
+  // to his right fist, his red cape in the team colour (tools/meshy/apollonpack.py); 3.5 high as v4.
+  // v6 (08/12): Meshy again, his blue cape on his back, no wreath and no shield; the Hoplon shield put back, the idle
+  // damped, scaled to v5's 1.9 (tools/meshy/apollon6pack.py). His laurel: Sleepingcattoo's wreath (CC BY), its leaves in _LEAF.
+  apollon: { height: 3.5 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
@@ -364,10 +372,6 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // worked in detail (tools/meshy/sethtex.py: the user's ChatGPT gold, linen and fur reliefs, worn edges, inlaid
   // borders), 2048 px as Gaïa's
   'seth',
-  // Apollon v2 (04/12): from a ChatGPT front view made for the 3D (xcraft-revues/dieux/apollon/apollon-face-v3.png),
-  // Meshy t2.5 with a meshy-7 4K texture (its drapery, friezes and embroidery), 3.5 high as the Blender one; his red cape in the team colour (teamred.py), the sun disc on his back, his
-  // golden bow a part of its own in his left hand (tools/meshy/apollonprep.py)
-  'apollon',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -518,6 +522,8 @@ const TWO_SIDED = new Set(['immortel', 'elemterre']);
 // Gaïa F (03/12) likewise: a blue edge all down her robe of leaves read as a blue robe; her cape carries the team colour.
 // The Dieux units of the fiche v11 (the user, 03/12): no edge at all, team-coloured or white; their side reads from
 // their cloth band in the team colour (teamred.py, the Walkyrie's pauldrons) and their ring on the ground.
+/** Apollon's matte skin (models.ts loadModels): roughness, the sky's reflection, the texture's tone. */
+const APOLLON_MATTE = { roughness: 1, env: 0, tone: 0.4 };
 const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'seth', 'apollon', 'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'minotaure', 'minotaureroi', 'titan', 'immortel', 'pretresse', 'fantome', 'walkyrie', 'gaia']);
 /** The Z buildings painted texel by texel: no bright silhouette edge, which washed their saturated paint out to a
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
@@ -759,6 +765,44 @@ const WEAVE_GLSL = `
       totalEmissiveRadiance += vec3(0.88, 1.0, 0.9) * wMotif * wBody * wFar * 0.16;
       diffuseColor.rgb *= 1.0 - 0.05 * wBody * wFar * (1.0 - wMotif);`;
 
+/** The gods' own light for their cel shading (godToon), in view space: up and to the left of the camera, so both tones
+ * show on every limb whatever the sun (the game's sun comes from nearly behind the camera: almost all lit). */
+const GOD_LIGHT = new Vector3(-0.55, 0.6, 0.58).normalize();
+/**
+ * A god's two-tone cel shading (the user, 05/12, on Apollon v4: track B of the RTS study, xcraft-revues/dieux/apollon/
+ * references-rts/avis.md): the direct light from GOD_LIGHT turning softly from lit to shade (06/12: two flat tones lacked finesse), the sun's
+ * shadow kept, no sheen; and a pale edge on gold along the silhouette, as Warcraft III's painted metal (the painted gold,
+ * found as fixgold.py found it, or all of the material when `allGold`). The sky's light and colour stay the engine's.
+ */
+function godToon(m: MeshStandardMaterial, allGold = false): void {
+  if (m.userData.toon) return; // the model's mesh comes in parts, each wearing the skin
+  m.userData.toon = true;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${key()}toon${allGold}`;
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.uniforms.godLight = { value: GOD_LIGHT };
+    shader.fragmentShader = `uniform vec3 godLight;\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      {
+        vec3 toonFull = BRDF_Lambert(diffuseColor.rgb) * directionalLights[0].color;
+        float sunNL = dot(normal, directionalLights[0].direction);
+        // the sun's shadow (the shadow map) out of its light: what is left once its angle is taken away
+        float sunLit = sunNL > 0.1 ? clamp(dot(reflectedLight.directDiffuse, vec3(0.3, 0.59, 0.11)) / max(dot(toonFull, vec3(0.3, 0.59, 0.11)) * sunNL, 1e-4), 0.0, 1.0) : 1.0;
+        float toonTone = smoothstep(-0.35, 0.65, dot(normal, godLight)) * smoothstep(0.3, 0.6, sunLit); // a soft turn, not two flat tones (the user, 06/12: "ce rendu bicolore qui manque de finesse")
+        reflectedLight.directDiffuse = toonFull * (0.28 + 0.54 * toonTone); // as bright on the whole as the engine's light
+        reflectedLight.directSpecular = vec3(0.0);
+        reflectedLight.indirectDiffuse *= 0.6;
+        ${allGold ? 'float toonGold = 1.0;' : `vec3 g = paint;
+        float gr = max(g.r, 1e-3);
+        float toonGold = step(0.12, g.r) * (1.0 - smoothstep(0.45, 0.55, g.b / gr)) * smoothstep(0.3, 0.4, g.g / gr) * (1.0 - smoothstep(0.85, 0.95, g.g / gr));`}
+        float toonEdge = pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 3.0);
+        reflectedLight.directDiffuse += vec3(1.0, 0.86, 0.55) * toonGold * toonEdge * (0.45 + 0.45 * toonTone);
+      }
+      #endif`);
+  };
+}
 function paleGlow(m: MeshStandardMaterial): void {
   if (m.userData.pale) return;
   m.userData.pale = true;
@@ -1726,6 +1770,674 @@ const isZ = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.
 const isHuman = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'humains';
 const isDieux = (type: string) => (DEFS[type] as { faction?: string } | undefined)?.faction === 'dieux';
 
+/**
+ * Apollon's bow, polished gold (its part of v4, tools/meshy/apollonprep.py): the sky's reflections on it, and its gold
+ * lit a little from within, or bare metal under a dark sky reads brown, not shining. His sun shield, matte.
+ */
+function apollonLook(scene: Object3D): void {
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    if (o instanceof SkinnedMesh && o.geometry.getAttribute('color')) {
+      // His paint twice (tools/meshy/apollonpack.py): its 1024 texture on high, one colour a vert on low (the Fontaine
+      // du Nil's way), with no texture to read.
+      rigCape(o); // by his paint's colours, before the high tier drops them
+      const m = o.material as MeshStandardMaterial;
+      if (isLite()) Object.assign(m, { map: null, vertexColors: true, userData: { ...m.userData, lowPaint: true } });
+      else {
+        m.vertexColors = false;
+        o.geometry.deleteAttribute('color');
+      }
+      return;
+    }
+    if (o.material.name === 'bouclier') {
+      // His sun shield, a rigid plate of its own in relief (the pick A3, 05/12): polished bronze (the user, 06/12: "doit
+      // être brillant (bronze), avec une animation"), the sky's reflections on it and a glint sweeping across it.
+      const m = o.material as MeshStandardMaterial;
+      Object.assign(m, { roughness: 0.22, metalness: 0.9, envMapIntensity: 3, side: DoubleSide });
+      m.color.setRGB(SHIELD_BRONZE[0], SHIELD_BRONZE[1], SHIELD_BRONZE[2]);
+      sweepGlint(m, o.geometry);
+      godToon(m, true); // all gold: the toon's gold test reads a colour map it has not
+      return;
+    }
+    if (o.material.name !== 'arc') return;
+    leatherBow(o.material as MeshStandardMaterial, o.geometry);
+  });
+  const head = scene.getObjectByName('Head');
+  if (head) {
+    scene.updateMatrixWorld(true);
+    head.add(apollonEyes(scene, head), apollonHalo(scene, head));
+  }
+}
+
+const SHIELD_BRONZE = [0.85, 0.6, 0.4];
+/**
+ * His shield's motifs (the user, 06/12: "une couleur cyan au lieu du vert et me montrer une animation en shader des
+ * motifs"; on the two tries: "Effet soleil OK. Flux cyan pas assez précis : ce sont les motifs cyan qui doivent
+ * s'illuminer avec halo, comme s'ils étaient en LED"; then "renforcer la lumière des LED", only their lighting as the wave passes, not the cyan at rest): the meander cyan, not the bronze's green, its own lines lit
+ * like LEDs, a wave of full light running round them, a halo spilling onto the bronze; and the sun breathing slowly.
+ */
+const SHIELD = { cyan: [0.3, 1.0, 1.6], led: [0.08, 0.85, 1.3], ledOn: 0.4, ledHot: [0.0, 0.45, 1.0], ledPeak: 2.6, halo: 0.010, haloSpill: 1.6, sun: [1.0, 0.72, 0.28] };
+/** The model's space (glTF, Y up, facing +Z) to `bone`'s. */
+const intoBone = (scene: Object3D, bone: Object3D, x: number, y: number, z: number) => bone.worldToLocal(scene.localToWorld(new Vector3(x, y, z)));
+
+/**
+ * A glint of light sweeping across the shield every few seconds, along its face (the user, 06/12: "avec une animation").
+ */
+function sweepGlint(m: MeshStandardMaterial, geo: BufferGeometry): void {
+  geo.computeBoundingBox();
+  const box = geo.boundingBox!, mid = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
+  const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    prev.call(m, shader, r);
+    shader.uniforms.veinTime = veinTime;
+    shader.uniforms.glintMid = { value: mid };
+    shader.uniforms.glintSize = { value: Math.max(size.x, size.y, size.z) };
+    shader.vertexShader = `varying vec3 vGlint;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vGlint = position;`);
+    shader.fragmentShader = `uniform float veinTime;\nuniform vec3 glintMid;\nuniform float glintSize;\nvarying vec3 vGlint;\n${shader.fragmentShader}`.replace('#include <map_fragment>', `#include <map_fragment>
+      // the painted turquoise (its blue and green over its red), out from under the bronze's tint: cyan
+      float shieldTeal = smoothstep(0.04, 0.16, min(sampledDiffuseColor.g, sampledDiffuseColor.b) - sampledDiffuseColor.r);
+      // the sun's gold, yellower than the bronze field (its green near its red)
+      float shieldSun = smoothstep(0.62, 0.74, sampledDiffuseColor.g / max(sampledDiffuseColor.r, 0.01)) * (1.0 - shieldTeal);
+      diffuseColor.rgb = mix(diffuseColor.rgb, sampledDiffuseColor.rgb * vec3(${SHIELD.cyan.join(', ')}), shieldTeal);`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        vec2 sp = vMapUv - 0.5; float sr = length(sp);
+        // the cyan lines lit like LEDs: always on, a wave of full light running round the meander and out along the rays
+        float ledWave = smoothstep(0.75, 1.0, sin(atan(sp.y, sp.x) * 2.0 - veinTime * 1.7)) * smoothstep(0.36, 0.4, sr)
+          + smoothstep(0.8, 1.0, sin(sr * 18.0 - veinTime * 2.2)) * (1.0 - smoothstep(0.36, 0.4, sr));
+        // their halo: the cyan around this texel, a ring of taps, spilt on the bronze beside them; a second, wider ring
+        // only for the wave's light
+        float ledNear = 0.0, ledFar = 0.0;
+        for (int i = 0; i < 8; i++) {
+          float a = float(i) * 0.785398;
+          vec3 t = texture2D(map, vMapUv + vec2(cos(a), sin(a)) * ${SHIELD.halo.toFixed(3)}).rgb;
+          ledNear += smoothstep(0.04, 0.16, min(t.g, t.b) - t.r);
+          t = texture2D(map, vMapUv + vec2(cos(a + 0.392699), sin(a + 0.392699)) * ${(SHIELD.halo * 2.4).toFixed(3)}).rgb;
+          ledFar += smoothstep(0.04, 0.16, min(t.g, t.b) - t.r);
+        }
+        ledNear /= 8.0; ledFar /= 8.0;
+        // at rest as before; where the wave passes, the LEDs light up, bluer so as to stay cyan through the bloom
+        totalEmissiveRadiance += vec3(${SHIELD.led.join(', ')}) * (shieldTeal + 0.45 * ledNear * (1.0 - shieldTeal)) * ${SHIELD.ledOn.toFixed(2)};
+        totalEmissiveRadiance += vec3(${SHIELD.ledHot.join(', ')}) * (shieldTeal + ${SHIELD.haloSpill.toFixed(2)} * (0.65 * ledNear + 0.35 * ledFar) * (1.0 - shieldTeal)) * ${SHIELD.ledPeak.toFixed(2)} * ledWave;
+        // the sun breathing, a ripple running out along its rays
+        float breath = 0.5 + 0.5 * sin(veinTime * 1.6);
+        float ripple = 0.5 + 0.5 * sin(sr * 40.0 - veinTime * 3.0);
+        totalEmissiveRadiance += vec3(${SHIELD.sun.join(', ')}) * shieldSun * (0.2 + 0.8 * breath) * (0.5 + 0.5 * ripple);
+      }
+      {
+        vec3 q = (vGlint - glintMid) / glintSize; // about -0.5..0.5 across the plate
+        float across = q.x + q.y + q.z;           // a diagonal of the plate, whichever axis is its thickness
+        float at = mod(veinTime * 0.45, 2.4) - 1.2; // a pass every 5.3 s, off the plate between passes
+        float band = exp(-pow((across - at) / 0.06, 2.0));
+        totalEmissiveRadiance += vec3(1.0, 0.82, 0.5) * band * 1.4;
+      }`);
+  };
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${key()}glintled`;
+}
+
+/**
+ * His bow in leather (the user, 06/12: "une texture plus intéressante pour son arc : cuir ?"): brown leather wound
+ * round its limbs, a darker grip wrapped tight in the middle, its tips in gold. Along the bow's length, in its own space.
+ */
+function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
+  geo.computeBoundingBox();
+  const box = geo.boundingBox!, mid = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
+  const axis = size.x >= size.y && size.x >= size.z ? new Vector3(1, 0, 0) : size.y >= size.z ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1);
+  const half = Math.max(size.x, size.y, size.z) / 2;
+  Object.assign(m, { map: null, envMapIntensity: 1.2, roughness: 0.62, metalness: 0, emissiveIntensity: 1 });
+  m.color.setRGB(1, 1, 1);
+  m.emissive.setRGB(0, 0, 0);
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.bowMid = { value: mid };
+    shader.uniforms.bowAxis = { value: axis };
+    shader.uniforms.bowHalf = { value: half };
+    shader.vertexShader = `varying vec3 vBow;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vBow = position;`);
+    shader.fragmentShader = `uniform vec3 bowMid;\nuniform vec3 bowAxis;\nuniform float bowHalf;\nvarying vec3 vBow;\n${shader.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      vec3 bq = vBow - bowMid;
+      float bt = dot(bq, bowAxis) / bowHalf; // -1..1 tip to tip
+      float side = length(bq - bowAxis * dot(bq, bowAxis)) / bowHalf;
+      float grain = fract(sin(dot(floor(vBow * 900.0), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+      // the leather strip wound round the limbs: a slanted seam every few cm
+      float wind = smoothstep(0.0, 0.12, abs(fract(bt * 34.0 + side * 6.0) - 0.5) - 0.32);
+      vec3 leather = mix(vec3(0.30, 0.16, 0.07), vec3(0.42, 0.24, 0.11), grain * 0.5) * (1.0 - 0.35 * wind);
+      // the grip, tighter and darker
+      float grip = 1.0 - smoothstep(0.1, 0.13, abs(bt));
+      float gripWind = smoothstep(0.0, 0.08, abs(fract(bt * 90.0) - 0.5) - 0.38);
+      leather = mix(leather, vec3(0.18, 0.09, 0.04) * (1.0 - 0.4 * gripWind) * (0.9 + 0.2 * grain), grip);
+      // gold at both tips and a ring at each end of the grip
+      float gold = smoothstep(0.84, 0.86, abs(bt)) + smoothstep(0.012, 0.0, abs(abs(bt) - 0.14));
+      gold = clamp(gold, 0.0, 1.0);
+      diffuseColor.rgb = mix(leather, vec3(1.0, 0.72, 0.25), gold);
+      float bowGold = gold;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance += vec3(0.95, 0.66, 0.2) * 0.35 * bowGold;`).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      roughnessFactor = mix(roughnessFactor, 0.28, bowGold);`);
+  };
+  m.customProgramCacheKey = () => 'apollonbow';
+}
+
+/** His eyes (v6, 08/12: found on the front render as loaded, the model 1.9 high), in the model's space. */
+const APOLLON_EYES: [number, number, number][] = [[0.027, 1.742, 0.122], [0.092, 1.742, 0.12]];
+let eyeGlow: MeshBasicMaterial | undefined;
+let irisMaterial: MeshBasicMaterial | undefined;
+/**
+ * His eyes' light, the shape of his carved eyes (the user, 06/12: "ça ne suit pas la forme de l'oeil, seulement de son
+ * iris. Il faut que ça aie la forme de son oeil"): an almond of soft cyan light, brighter to its middle, a streaked iris
+ * and a light pupil in it, a darker line along its lids.
+ */
+function irisTexture(): CanvasTexture {
+  const Wd = 256, Ht = 128, cv = document.createElement('canvas');
+  cv.width = Wd;
+  cv.height = Ht;
+  const g = cv.getContext('2d')!, cx = Wd / 2, cy = Ht / 2;
+  const almond = () => {
+    g.beginPath();
+    g.moveTo(Wd * 0.03, cy + Ht * 0.04);
+    g.quadraticCurveTo(cx - Wd * 0.05, -Ht * 0.32, Wd * 0.97, cy - Ht * 0.06); // the upper lid, higher and fuller
+    g.quadraticCurveTo(cx + Wd * 0.05, Ht * 1.18, Wd * 0.03, cy + Ht * 0.04); // the lower lid, flatter
+    g.closePath();
+  };
+  g.save();
+  almond();
+  g.clip();
+  const glow = g.createRadialGradient(cx, cy, 0, cx, cy, Wd * 0.5);
+  glow.addColorStop(0, 'rgba(150,240,255,1)');
+  glow.addColorStop(0.35, 'rgba(40,190,230,0.95)');
+  glow.addColorStop(1, 'rgba(10,90,140,0.85)');
+  g.fillStyle = glow;
+  g.fillRect(0, 0, Wd, Ht);
+  const r = Ht * 0.4;
+  const iris = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+  iris.addColorStop(0, 'rgba(240,255,255,1)');
+  iris.addColorStop(0.22, 'rgba(180,250,255,1)');
+  iris.addColorStop(0.45, 'rgba(50,210,240,1)');
+  iris.addColorStop(0.85, 'rgba(15,130,180,1)');
+  iris.addColorStop(1, 'rgba(10,60,90,1)');
+  g.fillStyle = iris;
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.fill();
+  // fine streaks of light running out from the pupil
+  g.globalCompositeOperation = 'lighter';
+  g.strokeStyle = 'rgba(120,235,255,0.35)';
+  g.lineWidth = 1.5;
+  for (let k = 0; k < 24; k++) {
+    const a = (k / 24) * Math.PI * 2 + Math.sin(k * 7.3) * 0.08;
+    g.beginPath();
+    g.moveTo(cx + Math.cos(a) * r * 0.25, cy + Math.sin(a) * r * 0.25);
+    g.lineTo(cx + Math.cos(a) * r * 0.8, cy + Math.sin(a) * r * 0.8);
+    g.stroke();
+  }
+  g.restore();
+  // the lids' line
+  g.strokeStyle = 'rgba(8,40,60,0.9)';
+  g.lineWidth = 5;
+  almond();
+  g.stroke();
+  return new CanvasTexture(cv);
+}
+/**
+ * A cyan light in his eyes (the user, 06/12: "lueur cyan dans le regard (effet halo en jeu)"; then "on a l'impression
+ * de voir deux boules lumineuses, mais pas ses pupilles lumineuses"): an iris on each eye, facing out of his face, its
+ * pupil and iris lit and its rim dark, so a gaze reads; a small glow over it, held in. Follows the head.
+ */
+function apollonEyes(scene: Object3D, head: Object3D): Object3D {
+  if (!eyeGlow) {
+    const S = 64, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d')!;
+    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.18, 'rgba(255,255,255,0.6)');
+    grad.addColorStop(0.45, 'rgba(255,255,255,0.12)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+    // Both seen from their front only (the user, 06/12, on a profile: "La lumière est loin de l'oeil..."): the far eye's
+    // light showed past the bridge of his nose, off his face; the glow was a sprite, turned to the camera whatever the side.
+    eyeGlow = new MeshBasicMaterial({ map: new CanvasTexture(cv), color: new Color(0.2, 0.9, 1.1), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+    // (drawn a little before the face they lie on, or the socket's facets cut into them)
+    irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.8, 1.8, 1.8), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+  }
+  // in the model's space
+  const eyes = new Group();
+  eyes.name = 'fx_yeux';
+  new Matrix4().copy(head.matrixWorld).invert().multiply(scene.matrixWorld).decompose(eyes.position, eyes.quaternion, eyes.scale);
+  const mid = (APOLLON_EYES[0][0] + APOLLON_EYES[1][0]) / 2;
+  // Laid on his face (the user, 06/12, on a profile: "La lumière est loin de l'oeil..."): his head is turned a little,
+  // his right eye's socket 0.04 deeper than the flat plane the light stood on, which so floated before his face from
+  // the side. Each light's sheet is dropped along his gaze (-Z) onto the mesh, as loaded; seen from the front, the same.
+  // On plain meshes of the same geometry: a ray on a SkinnedMesh skins every triangle it tests, 280 rays on his
+  // 12 000 triangles held the page two seconds at each load (Fable review, 07/12). Skinned once here instead, as he stands at load.
+  const skin: Object3D[] = [];
+  scene.traverse((o) => {
+    if (!(o instanceof SkinnedMesh)) return;
+    const at = o.geometry.getAttribute('position'), posed = new BufferAttribute(new Float32Array(at.count * 3), 3), v = new Vector3();
+    // ... and only the triangles of his face round his eyes (in the model's space, as APOLLON_EYES)
+    const near = new Uint8Array(at.count), eyeY = APOLLON_EYES[0][1];
+    for (let i = 0; i < at.count; i++) {
+      posed.setXYZ(i, ...o.getVertexPosition(i, v).toArray());
+      scene.worldToLocal(v.applyMatrix4(o.matrixWorld));
+      near[i] = Math.abs(v.x - mid) < 0.12 && Math.abs(v.y - eyeY) < 0.08 ? 1 : 0;
+    }
+    const all = o.geometry.index!, face: number[] = [];
+    for (let i = 0; i < all.count; i += 3) {
+      const a = all.getX(i), b = all.getX(i + 1), c = all.getX(i + 2);
+      if (near[a] || near[b] || near[c]) face.push(a, b, c);
+    }
+    const still = new Mesh(new BufferGeometry().setAttribute('position', posed).setIndex(face), o.material);
+    still.matrixWorld.copy(o.matrixWorld);
+    skin.push(still);
+  });
+  const ray = new Raycaster(), from = new Vector3(), dir = new Vector3(0, 0, -1).transformDirection(scene.matrixWorld);
+  const lay = (sheet: Mesh, out: number, fallback: number): void => {
+    sheet.updateMatrix();
+    const at = sheet.geometry.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      from.fromBufferAttribute(at, i).applyMatrix4(sheet.matrix);
+      const px = from.x, py = from.y;
+      ray.set(scene.localToWorld(from.setZ(1)), dir);
+      const hit = ray.intersectObjects(skin, false)[0];
+      at.setXYZ(i, px, py, (hit ? scene.worldToLocal(hit.point).z : fallback) + out);
+    }
+    sheet.position.set(0, 0, 0);
+    sheet.rotation.set(0, 0, 0);
+    sheet.geometry.computeBoundingSphere();
+  };
+  for (const [x, y, z] of APOLLON_EYES) {
+    const side = Math.sign(x - mid);
+    const iris = new Mesh(new PlaneGeometry(EYE.w, EYE.h, 12, 6), irisMaterial);
+    iris.position.set(x + EYE.dx + side * EYE.apart, y + EYE.up, z);
+    iris.rotation.set(0, 0, side * EYE.tilt);
+    if (side < 0) {
+      const uv = iris.geometry.getAttribute('uv'); // the almond's inner corner towards his nose
+      for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
+    }
+    iris.renderOrder = 2;
+    const s = new Mesh(new PlaneGeometry(EYE.glow, EYE.glow, 6, 6), eyeGlow);
+    s.position.copy(iris.position);
+    s.renderOrder = 3;
+    lay(iris, EYE.out, z);
+    lay(s, EYE.out * 2, z);
+    iris.userData.noPick = s.userData.noPick = true; // light, not him: no part of what a click or his outline takes
+    eyes.add(iris, s);
+  }
+  return eyes;
+}
+/** How much darker the inside of his cape is than its outside (the user, 07/12: "L'intérieur de la cape doit être
+ * retexturé et retravaillé"): the same cloth, in his team's colour, in its own shade. */
+const CAPE_INSIDE = 0.45;
+
+/**
+ * His eyes' almond (width, height), where they sit on the eyes found (sideways, further apart, up, out of them), their
+ * tilt, and the glow's size over them, in the model's space. Sideways: about his nose (the user, 06/12: "par rapport au
+ * nez, les yeux ne sont pas centrés, mais trop à gauche"). Measured on the mesh as loaded: his nose's ridge at x 0.063,
+ * his face's middle at 0.0575, his sockets level in depth; the lights stood about 0.038. Lowered under his brows into
+ * his sockets (the user, 08/12: « les pupilles lumineuses … semblent décalées … devant et vers le haut »). Their light
+ * bluer and softer than first (the user, 08/12: « moins éblouissant, peut-être plus bleu que blanc »).
+ */
+const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: -0.008, out: 0.003, tilt: 0.08, glow: 0.034, light: 0.9, lightR: 0.03 };
+
+/** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
+const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
+let haloMaterial: ShaderMaterial | undefined;
+let glitterMaterial: ShaderMaterial | undefined;
+/**
+ * A thin ring of sunlight behind his head, upright, breathing a little, and a few motes of light twinkling round it
+ * (the user, 06/12: "un fin halo solaire derrière la tête et quelques paillettes"). Past white, so the bloom softens
+ * them. Follows the head.
+ */
+function apollonHalo(scene: Object3D, head: Object3D): Group {
+  haloMaterial ??= new ShaderMaterial({
+    uniforms: { veinTime },
+    vertexShader: 'varying vec2 vUv;\nvoid main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float veinTime;\nvarying vec2 vUv;
+      void main() {
+        float d = abs(vUv.y - 0.5) * 2.0;  // 0 on the ring's line, 1 at its soft edges
+        float a = (pow(1.0 - d, 6.0) + 0.25 * pow(1.0 - d, 2.0)) * (0.85 + 0.15 * sin(veinTime * 1.1 + vUv.x * 18.0));
+        gl_FragColor = vec4(vec3(2.2, 1.7, 0.9) * a, 1.0);
+      }`,
+    blending: AdditiveBlending, depthWrite: false, transparent: true, side: DoubleSide, toneMapped: false,
+  });
+  glitterMaterial ??= new ShaderMaterial({
+    uniforms: { veinTime, size: { value: 6 } },
+    vertexShader: `uniform float veinTime;\nuniform float size;\nattribute float aPhase;\nvarying float vTw;
+      void main() {
+        vTw = pow(max(0.0, sin(veinTime * 2.3 + aPhase)), 6.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = size * (0.4 + vTw);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vTw;
+      void main() {
+        vec2 q = gl_PointCoord - 0.5;
+        float a = max(0.0, 1.0 - length(q) * 2.0);
+        a = a * a + max(0.0, 1.0 - abs(q.x) * 14.0) * max(0.0, 1.0 - abs(q.y) * 2.0) * 0.6 + max(0.0, 1.0 - abs(q.y) * 14.0) * max(0.0, 1.0 - abs(q.x) * 2.0) * 0.6;
+        gl_FragColor = vec4(vec3(2.4, 2.0, 1.2) * a * (0.15 + vTw), 1.0);
+      }`,
+    blending: AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false,
+  });
+  const g = new Group();
+  g.name = 'fx_halo';
+  // the ring, upright behind his head, facing his front: on his chest's bone, which turns with his body (on the head's,
+  // his head turning in the idle showed it edge on)
+  const chest = scene.getObjectByName('Spine02') ?? head;
+  const N = 64, w = 0.032, pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let i = 0; i <= N; i++) {
+    const a = (i / N) * Math.PI * 2;
+    for (const [k, v] of [[-1, 0], [1, 1]]) {
+      const r = HALO.r + (k * w) / 2;
+      const q = intoBone(scene, chest, HALO.at.x + Math.cos(a) * r, HALO.at.y + Math.sin(a) * r, HALO.at.z);
+      pos.push(q.x, q.y, q.z);
+      uv.push(i / N, v);
+    }
+    if (i < N) idx.push(2 * i, 2 * i + 1, 2 * i + 3, 2 * i, 2 * i + 3, 2 * i + 2);
+  }
+  const ringGeo = new BufferGeometry();
+  ringGeo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  ringGeo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  ringGeo.setIndex(idx);
+  ringGeo.computeBoundingSphere();
+  const band = new Mesh(ringGeo, haloMaterial);
+  band.name = 'fx_halo_anneau';
+  band.renderOrder = 2;
+  chest.add(band);
+  // the motes: on and about the ring, a little in front of it
+  let seed = 13;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const mp: number[] = [], ph: number[] = [];
+  for (let i = 0; i < 14; i++) {
+    const a = rnd() * Math.PI * 2, r = HALO.r * (0.75 + rnd() * 0.6);
+    const q = intoBone(scene, head, HALO.at.x + Math.cos(a) * r, HALO.at.y + Math.sin(a) * r, HALO.at.z + 0.03 + rnd() * 0.12);
+    mp.push(q.x, q.y, q.z);
+    ph.push(rnd() * 6.28);
+  }
+  const motes = new BufferGeometry();
+  motes.setAttribute('position', new BufferAttribute(new Float32Array(mp), 3));
+  motes.setAttribute('aPhase', new BufferAttribute(new Float32Array(ph), 1));
+  motes.computeBoundingSphere();
+  const glitter = new Points(motes, glitterMaterial);
+  glitter.renderOrder = 2;
+  g.add(glitter);
+  return g;
+}
+
+/** Apollon's drawn marble (apollonSkin): veins per unit of his height (1.85), colours before APOLLON_MATTE.tone. */
+const MARBLE = { scale: 4.0, gold: 0.022, minPx: 2.6, glow: 1.0, white: [0.8, 0.85, 0.94], vein: [0.5, 0.56, 0.68], goldColour: [1.0, 0.76, 0.2] };
+/**
+ * His marble's matter (the user, 06/12: "ça rend toujours un peu basique, cela manque du grain. Peut-être est-ce le type
+ * de matériau"): a fine crystalline grain on his stone (`grain`), polished stone catching the sun, more in some places
+ * than others (`polish`: the god's toon drops all of the sun's sheen), the light going a little into it (`sss`), and
+ * the engine's physical material with its clear coat and sheen (`physical`).
+ */
+const MARBLE_LOOK = { grain: false, polish: false, sss: false, physical: true };
+/** His head's gold (hair and laurel): within r of at, in his model's space. */
+const HAIR = { above: 1.64, crown: [0.06, 1.87, -0.05], gold: [0.62, 0.3, 0.07], glow: 0.25 };
+/**
+ * His laurel wreath's leaves, cyan (the user, 06/12: "peindre en cyan les feuilles du laurier (pas une bande, les
+ * feuilles)"): each leaf of the sculpted wreath flagged in the model (its `_LEAF` attribute), the rest of his hair gold.
+ */
+const LAUREL = { z: -0.04, cyan: [0.0, 0.62, 0.85], glow: 0.18 };
+/**
+ * Variants to try beside his current look (the user, 06/12). `teamLaurel`, "les lauriers couleur joueur": his laurel's
+ * leaves in his player's colour, his hair still gold. `cape`, how his cape reads: `physical` (the engine's clear coat
+ * and sheen, as his marble), `holo` (a rainbow sheen turning with the angle he is seen at; set aside: "pas d'effet
+ * holographique, mais un effet tissu"), and three cloths without the clear coat: `toile` (matte, its threads woven
+ * and slubbed), `satin` (smooth, light where it faces the eye, a fine twill), `velours` (deep where it faces the eye,
+ * a soft light along its folds' edges).
+ */
+const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; teamLaurel: boolean; body: ApollonBody } = { cape: 'toile', teamLaurel: true, body: 'peau' };
+/**
+ * His body's matter, tunic apart from bare skin (the user, 08/12: « distinguer … les parties sous vêtements … et les
+ * parties qui sont nues »; « est-ce qu'il faut la mettre partout ? … uniquement sur les parties à nu … ou inversement ? »).
+ * His tunic is flagged in his model (`_CLOTH`, tools/meshy/apollon-cloth-mask.py). `actuel`: as before, his v6 peach
+ * paint left as it is (the marble's paleness test misses it). `partout`: veined gold marble on all of him. `peau`: the
+ * marble on his skin, his tunic ivory linen. `tunique`: the marble on his tunic, his skin polished gold. `deux`: two
+ * stones, his skin white veined with gold, his tunic a warmer cream marble with grey veins only.
+ */
+type ApollonBody = 'actuel' | 'partout' | 'peau' | 'tunique' | 'deux';
+const BODY = APOLLON_TRY.body;
+/** His tunic's linen (`peau`), his skin's gold (`tunique`), his tunic's cream stone (`deux`). The linen far down (the
+ * user, 08/12: « encore plus sombre »): the game's sun and the bloom of his veins lift it, 0.19 still read light brown. */
+const BODY_LOOK = { linen: [0.06, 0.048, 0.033], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7], headVeins: 2.2 };
+/** His cape's edge over his shoulders (model metres): beyond `side` from his middle `cx`, in front of `back` (z, faded), above
+ * `below`, it starts at `edge` and covers him (back to `fillBack`: where the cut stopped, a V) up to `top`, its paint there `blue` of his team colour. */
+/** His skirt's hem (model metres): before and behind him, and at his sides, where its folds end on the mesh (its lip
+ * measured fold by fold, 08/12 c: 0.705 before him, 0.72 to 0.745 at his sides). */
+const HEM = { front: 0.705, side: 0.735 };
+const SHOULDER = { cx: 0.0575, side: 0.15, back: [-0.08, -0.07], fillBack: [-0.2, -0.18], edge: 1.475, below: 1.3, top: 1.56, blue: 0.22 };
+/** His face (model metres): centre and half sizes of the ellipsoid kept clear of gold cracks. */
+const FACE = { centre: [0.06, 1.72, 0.13], radii: [0.085, 0.12, 0.11] };
+/**
+ * His tunic's Greek key bands (the user, 08/12: « rendu lin renforcé avec des motifs géométriques grecs en cyan avec
+ * halo »): a running key between two rules, at its hem and at its belt (model metres, bottom and top of each band),
+ * its cells `cell` metres, cyan with a light round it.
+ */
+const KEY = { bands: [[0.74, 0.83], [1.065, 1.13]], cell: 0.0085, cyan: [0.0, 0.62, 0.95], light: [0.02, 0.3, 1.0], glow: 0.45, halo: 0.12 };
+/** One cell of the key, row by row from the bottom, bit c for column c (8 columns): spiral hooks joined by a rule. */
+const KEY_ROWS = [0x7f, 0x41, 0x5d, 0x55, 0x51, 0x5f, 0x40, 0x7f];
+const HOLO = { strength: 0.55, bands: 1.6, own: 0.6 };
+const CLOTH = APOLLON_TRY.cape === 'toile' || APOLLON_TRY.cape === 'satin' || APOLLON_TRY.cape === 'velours';
+/** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
+function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
+  const m = MARBLE_LOOK.physical ? physicalOf(skin) : skin;
+  Object.assign(m, { roughness: MARBLE_LOOK.polish ? 0.5 : APOLLON_MATTE.roughness, metalness: 0, envMapIntensity: MARBLE_LOOK.polish ? 0.25 : APOLLON_MATTE.env, side: DoubleSide });
+  m.color.multiplyScalar(APOLLON_MATTE.tone);
+  if (m.userData.lowPaint) {
+    // his verts' colours read before the team mask and the toon's gold test read his paint (they read it after the map)
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '').replace('#include <map_fragment>', '#include <color_fragment>\n#include <map_fragment>');
+      prev.call(m, shader, r);
+    };
+    const key = m.customProgramCacheKey.bind(m);
+    m.customProgramCacheKey = () => `${key()}lowpaint`;
+  }
+  // His marble and his hair, drawn rather than painted (the user, 06/12, on T5: "le côté blanc marbré d'or ne se voit
+  // absolument pas … jaunâtre et bicolore"; "les cheveux ne font pas bien"). Every pale texel one cool white, its grey
+  // veins and kintsugi gold cracks laid in his model's own space (no seam, they do not swim as he moves), the gold
+  // never thinner than MARBLE.minPx on screen so it still reads at game size. The gold of his head (hair and laurel):
+  // sculpted gold, its curls' grooves cut in it, lit from within, a shimmer running down it now and then.
+  const veins = m.onBeforeCompile;
+  m.onBeforeCompile = (shader, r) => {
+    veins.call(m, shader, r);
+    shader.uniforms.veinTime = veinTime;
+    shader.vertexShader = `attribute float _leaf;\n${BODY === 'actuel' ? '' : 'attribute float _cloth;\n'}varying vec3 vMarble;\nvarying float vLeaf;\nvarying float vCloth;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vMarble = position;
+      vLeaf = _leaf;
+      vCloth = ${BODY === 'actuel' ? '0.0' : '_cloth'};`);
+    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vMarble;\nvarying float vLeaf;\nvarying float vCloth;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vec3 mp = paint / ${APOLLON_MATTE.tone.toFixed(2)};
+      float mMax = max(mp.r, max(mp.g, mp.b));
+      float mChroma = 1.0 - min(mp.r, min(mp.g, mp.b)) / max(mMax, 1e-3);
+      // v6's skin and tunic are peach (chroma 0.6 in linear light), his hair's gold far more (0.95): the bar between them
+      float marble = smoothstep(0.12, 0.25, mMax) * (1.0 - smoothstep(${BODY === 'actuel' ? '0.2, 0.3' : '0.72, 0.82'}, mChroma)) * (1.0 - teamMask);
+      ${BODY === 'actuel' ? '' : `{ // his cape's edge over his shoulders one clean line (the user, 08/12: « une petite pointe de la cape vers le bas »
+        // where it turns down his back, a dark brown fringe painted along it): below it on his shoulders, his skin
+        float capeCut = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.back[0].toFixed(2)}, ${SHOULDER.back[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${SHOULDER.below.toFixed(2)}, vMarble.y);
+        // only paint warmer than blue: the dark creases of his cape's folds are blue, and went white (the user, 08/12 c:
+        // « petite tache blanche à supprimer »)
+        float warm = step(paint.b, paint.r);
+        float fringe = warm * (1.0 - teamMask) * (1.0 - smoothstep(0.12, 0.25, mMax)) * step(0.2, vMarble.y) * (1.0 - step(1.58, vMarble.y)); // dark paint on his body: a seam, not a colour
+        // above it, his cape whole: its painted edge was ragged
+        float capeFill = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.fillBack[0].toFixed(2)}, ${SHOULDER.fillBack[1].toFixed(2)}, vMarble.z) * smoothstep(${(SHOULDER.edge + 0.005).toFixed(3)}, ${(SHOULDER.edge + 0.015).toFixed(3)}, vMarble.y) * step(vMarble.y, ${SHOULDER.top.toFixed(2)});
+        diffuseColor.rgb = mix(diffuseColor.rgb, teamColor * ${SHOULDER.blue.toFixed(2)}, capeFill * (1.0 - teamMask));
+        // behind, where his cape turns down his back, its pale half-painted rim below the edge his skin too: it drew a
+        // point there (the user, 08/12: « il reste toujours une petite pointe ici, il faut la couper à la base »)
+        capeCut = max(capeCut, step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * step(${SHOULDER.fillBack[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${(SHOULDER.edge - 0.04).toFixed(3)}, vMarble.y) * (1.0 - smoothstep(0.4, 0.8, teamMask)) * warm);
+        teamMask = max(teamMask * (1.0 - capeCut), capeFill);
+        marble = max(marble, max(capeCut, fringe) * (1.0 - teamMask));
+      }`}
+      // his skirt cut sharp at its hem (the user, 08/12: the mask « ne s'arrête pas net au bord de la tunique »): its mask
+      // reaches below the hem (tools/meshy/apollon-cloth-mask.py HEM_PAD), the hem drawn here at the key's lower rule
+      // its hem where his skirt's folds end, lower before and behind him than at his sides (the user, 08/12, on the key
+      // band: « le motif des clés et le masque de la tunique ne sont pas encore bien positionnés »); its edges elsewhere
+      // (his armholes, the user: « l'ourlet de la tunique qui entoure les aisselles … propre ») a line, not a blur
+      float hemY = ${HEM.front.toFixed(3)} + ${(HEM.side - HEM.front).toFixed(3)} * pow(sin(atan(vMarble.x - ${SHOULDER.cx.toFixed(4)}, vMarble.z)), 2.0);
+      // a pixel wide (its mask averaged round his armpits there, tools/meshy/apollon-cloth-mask.py SOFT, it varies slowly)
+      float clothAa = min(0.08, fwidth(vCloth) * 0.75 + 1e-4);
+      float tunic = marble * (vMarble.y < ${(KEY.bands[0][0] + 0.15).toFixed(2)} ? step(0.5, vCloth) * step(hemY, vMarble.y) : smoothstep(0.5 - clothAa, 0.5 + clothAa, vCloth)), bare = marble - tunic;
+      ${MARBLE_LOOK.polish ? `// polished in places, duller in others: his cloth stays matte
+      roughnessFactor = mix(1.0, 0.28 + 0.4 * vatNoise(vMarble * 6.0 + 2.0), marble);` : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${MARBLE_LOOK.grain ? `{ // the stone's crystals: its surface broken finely
+        vec3 gq = vMarble * 140.0;
+        vec3 gn = vec3(vatNoise(gq), vatNoise(gq + 17.0), vatNoise(gq + 31.0)) - 0.5;
+        normal = normalize(normal + gn * 0.5 * marble);
+      }` : ''}`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      {
+        // his head and neck, skin (the user 08/12): their veins closer set, so a few cross his face and not none
+        vec3 q = vMarble * ${MARBLE.scale.toFixed(1)}${BODY === 'actuel' ? '' : ` * mix(1.0, ${BODY_LOOK.headVeins.toFixed(1)}, smoothstep(1.42, 1.55, vMarble.y))`};
+        // two octaves of ridged noise: a line where the noise crosses its middle
+        float n1 = vatNoise(q) * 0.65 + vatNoise(q * 2.3 + 7.1) * 0.35;
+        float n2 = vatNoise(q * 3.1 + 3.7) * 0.6 + vatNoise(q * 6.7) * 0.4;
+        float d1 = abs(n1 - 0.5), d2 = abs(n2 - 0.5);
+        float w1 = max(${MARBLE.gold.toFixed(3)}, fwidth(n1) * ${MARBLE.minPx.toFixed(1)});
+        float gold = 1.0 - smoothstep(w1 * 0.6, w1, d1);${BODY === 'actuel' ? '' : `
+        // no gold crack across his face (the user, 08/12: it « nuit à la visibilité des traits du visage »)
+        gold *= smoothstep(0.8, 1.0, length((vMarble - vec3(${FACE.centre.join(', ')})) / vec3(${FACE.radii.join(', ')})));`}
+        float grey = (1.0 - smoothstep(0.006, 0.014, d2)) * (1.0 - gold) * (1.0 - smoothstep(0.01, 0.03, fwidth(n2))); // gone where it would be noise
+        float cloud = vatNoise(q * 0.7 + 11.0);
+        vec3 stone = vec3(${MARBLE.white.join(', ')}) * (0.93 + 0.1 * cloud);
+        ${MARBLE_LOOK.grain ? `// its grain: a fine mottle, and a crystal glinting here and there
+        stone *= 0.9 + 0.14 * vatNoise(vMarble * 70.0);
+        float crystal = step(0.985, vatHash(floor(vMarble * 260.0))) * marble * (1.0 - gold);
+        totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * crystal * 0.35 * (0.5 + 0.5 * sin(veinTime * 2.0 + vatHash(floor(vMarble * 260.0) + 3.0) * 30.0));` : ''}
+        stone = mix(stone, vec3(${MARBLE.vein.join(', ')}), grey * 0.55);
+        vec3 plain = stone; // his stone with its grey veins only
+        stone = mix(stone, vec3(${MARBLE.goldColour.join(', ')}), gold);
+        float veined = ${{ actuel: 'marble', partout: 'marble', peau: 'bare', tunique: 'tunic', deux: 'bare' }[BODY]}; // where the gold-veined marble is
+        diffuseColor.rgb = mix(diffuseColor.rgb, stone * ${APOLLON_MATTE.tone.toFixed(2)}, veined);
+        totalEmissiveRadiance += stone * veined * 0.05; // a cool light of its own against the warm sun
+        totalEmissiveRadiance += vec3(${MARBLE.goldColour.join(', ')}) * gold * veined * ${MARBLE.glow.toFixed(2)} * (0.85 + 0.15 * sin(veinTime * 1.3 + n1 * 20.0));
+        ${BODY === 'peau' ? `{ // his tunic a heavy linen: thick threads, warp over weft where a thread is wider than a pixel, slubs
+          float lAcross = (vMarble.x + vMarble.z) * 0.7071;
+          float lFine = 1.0 - smoothstep(0.5, 1.5, fwidth(vMarble.y * 320.0));
+          float lWeave = sin(vMarble.y * 320.0) * sin(lAcross * 320.0) * lFine;
+          float lSlub = vatNoise(vec3(lAcross * 120.0, vMarble.y * 18.0, 5.0)) - 0.5;
+          vec3 linen = vec3(${BODY_LOOK.linen.join(', ')}) * (1.0 + 0.22 * lWeave + 0.16 * lSlub) * (0.92 + 0.1 * cloud);
+          // the Greek key: around him (arc length about his axis), in cells; a rule, a gap, the key, a gap, a rule
+          float kU = atan(vMarble.x, vMarble.z) * length(vMarble.xz) / ${KEY.cell.toFixed(4)};
+          float kLine = 0.0, kBand = 0.0;
+          ${KEY.bands.map(([a, b], i) => `{
+            float kv = (vMarble.y - ${i === 0 ? 'hemY' : a.toFixed(3)}) / ${((b - a) / 12).toFixed(5)}; // 12 cells high, the lower band on his hem
+            float inBand = step(0.0, kv) * step(kv, 12.0);
+            int row = int(floor(kv));
+            int col = int(mod(floor(kU), 8.0));
+            int bits = row == 0 || row == 11 ? 255 : row >= 2 && row <= 9 ? int[8](${KEY_ROWS.join(', ')})[row - 2] : 0;
+            float on = float((bits >> col) & 1) * inBand;
+            float fine = 1.0 - smoothstep(0.35, 0.9, max(fwidth(kv), fwidth(kU))); // its cells under a pixel: the band's mean, not noise
+            kLine = max(kLine, mix(0.45 * inBand, on, fine));
+            kBand = max(kBand, inBand);
+          }`).join('\n          ')}
+          vec3 kCyan = vec3(${KEY.cyan.join(', ')});
+          linen = mix(linen, kCyan, kLine);
+          diffuseColor.rgb = mix(diffuseColor.rgb, linen * ${APOLLON_MATTE.tone.toFixed(2)}, tunic);
+          totalEmissiveRadiance += vec3(${KEY.light.join(', ')}) * tunic * (kLine * ${KEY.glow.toFixed(2)} + kBand * ${KEY.halo.toFixed(2)}) * (0.85 + 0.15 * sin(veinTime * 1.1 + kU * 0.05));
+        }` : ''}
+        ${BODY === 'tunique' ? `{ // his skin polished gold, a little light of its own
+          vec3 skinGold = vec3(${BODY_LOOK.skinGold.join(', ')}) * (0.92 + 0.1 * cloud);
+          diffuseColor.rgb = mix(diffuseColor.rgb, skinGold * ${APOLLON_MATTE.tone.toFixed(2)}, bare);
+          totalEmissiveRadiance += skinGold * bare * ${BODY_LOOK.skinGlow.toFixed(2)};
+        }` : ''}
+        ${BODY === 'deux' ? `{ // his tunic a warmer cream stone, its grey veins only
+          vec3 cream = plain / vec3(${MARBLE.white.join(', ')}) * vec3(${BODY_LOOK.cream.join(', ')});
+          diffuseColor.rgb = mix(diffuseColor.rgb, cream * ${APOLLON_MATTE.tone.toFixed(2)}, tunic);
+          totalEmissiveRadiance += cream * tunic * 0.04;
+        }` : ''}
+        // his head's gold: sculpted, grooved, lit from within
+        float onHead = smoothstep(${HAIR.above.toFixed(2)}, ${(HAIR.above + 0.02).toFixed(2)}, vMarble.y);
+        float headGold = (1.0 - marble) * (1.0 - teamMask) * onHead; // all of his head that is not his face
+        // his wreath's leaves apart from his hair, leaf by leaf (the user, 06/12: "faire ressortir les lauriers dans une autre texture")
+        float laurel = headGold * smoothstep(0.8, 0.98, vLeaf); // tight: only round its flagged verts, not across the locks they share a triangle with
+        float hair = headGold - laurel;
+        // strands running out from his crown, waved a little
+        vec3 fromCrown = vMarble - vec3(${HAIR.crown.join(', ')});
+        float strand = atan(fromCrown.x, fromCrown.z) * 22.0 + vatNoise(vMarble * 25.0) * 5.0 + length(fromCrown) * 30.0;
+        float groove = smoothstep(-0.6, 0.8, sin(strand)); // 0 in a groove, 1 on a ridge
+        vec3 hairGold = vec3(${HAIR.gold.join(', ')}) * (0.78 + 0.22 * groove);
+        diffuseColor.rgb = mix(diffuseColor.rgb, hairGold * ${APOLLON_MATTE.tone.toFixed(2)}, hair);
+        float shimmer = smoothstep(0.85, 1.0, sin((vMarble.y * 9.0 + veinTime * 1.4)));
+        totalEmissiveRadiance += vec3(${HAIR.gold.join(', ')}) * hair * (${HAIR.glow.toFixed(2)} * (0.4 + 0.6 * groove) + 0.5 * shimmer * groove);
+        // the laurel: cyan, each leaf's facet catching the light on its own, a glint running round it
+        vec3 leafN = normalize(cross(dFdx(vMarble), dFdy(vMarble)));
+        float facet = 0.75 + 0.25 * abs(leafN.y) + 0.15 * vatHash(floor(vMarble * 60.0));
+        float ringGlint = smoothstep(0.92, 1.0, sin(atan(vMarble.x - ${HAIR.crown[0].toFixed(3)}, vMarble.z - (${LAUREL.z.toFixed(3)})) * 1.0 - veinTime * 1.1));
+        vec3 leafColour = ${APOLLON_TRY.teamLaurel ? 'teamColor' : `vec3(${LAUREL.cyan.join(', ')})`};
+        diffuseColor.rgb = mix(diffuseColor.rgb, leafColour * facet * ${APOLLON_MATTE.tone.toFixed(2)}, laurel);
+        totalEmissiveRadiance += leafColour * laurel * (${LAUREL.glow.toFixed(2)} * facet + 0.5 * ringGlint);
+        ${BODY === 'actuel' ? '' : `{ // his eyes' light on his face round them (the user, 08/12: « les yeux plus forts », but no ball of light
+          // floating before them): on his skin, so the brow and cheekbones still lit when his eyes are hidden from above
+          float eyeLit = 0.0;
+          ${APOLLON_EYES.map(([x, y, z]) => `{ vec3 ed = (vMarble - vec3(${x.toFixed(4)}, ${(y + EYE.up).toFixed(4)}, ${z.toFixed(4)})) / ${EYE.lightR.toFixed(3)}; eyeLit += exp(-dot(ed, ed)); }`).join('\n          ')}
+          eyeLit = min(eyeLit, 1.0) * marble;
+          // tinted, not only lit: cyan added to his white marble stayed white
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.02, 0.45, 0.8) * ${APOLLON_MATTE.tone.toFixed(2)}, eyeLit * 0.85);
+          totalEmissiveRadiance += vec3(0.05, 0.6, 1.0) * eyeLit * ${EYE.light.toFixed(2)};
+        }`}
+        ${APOLLON_TRY.cape === 'holo' ? `{ // his cape's rainbow sheen: its hue turning with the angle it is seen at, strongest along its folds' edges
+          vec3 hv = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float hf = 1.0 - abs(dot(normal, hv));
+          vec3 rainbow = 0.5 + 0.5 * cos(6.2832 * (hf * ${HOLO.bands.toFixed(2)} + dot(vMarble, vec3(0.6, 1.4, 0.8)) + vec3(0.0, 0.33, 0.67)));
+          rainbow = mix(rainbow, teamColor * 1.3, ${HOLO.own.toFixed(2)}); // its hues held near his own colour: on a red cape the full rainbow went pink and yellow
+          totalEmissiveRadiance += rainbow * teamMask * (0.15 + 0.85 * hf * hf) * ${HOLO.strength.toFixed(2)};
+        }` : ''}
+        ${CLOTH ? `{ // his cape as cloth, in his model's own space so its threads hold as he moves
+          vec3 cv = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
+          float facing = abs(dot(normal, cv));
+          float across = (vMarble.x + vMarble.z) * 0.7071;
+          ${APOLLON_TRY.cape === 'toile' ? `// warp over weft, gone where a thread is finer than a pixel; a slub running down it here and there
+          float fine = 1.0 - smoothstep(0.5, 1.5, fwidth(vMarble.y * 900.0));
+          float weave = sin(vMarble.y * 900.0) * sin(across * 900.0) * fine;
+          float slub = vatNoise(vec3(across * 260.0, vMarble.y * 30.0, 3.0)) - 0.5;
+          diffuseColor.rgb *= 1.0 + teamMask * (0.16 * weave + 0.14 * slub - 0.06);` : ''}
+          ${APOLLON_TRY.cape === 'satin' ? `// smooth: light where it faces the eye, deep where it turns away, a fine twill across it
+          float fine = 1.0 - smoothstep(0.5, 1.5, fwidth((vMarble.y + across) * 1300.0));
+          float twill = sin((vMarble.y + across) * 1300.0) * fine;
+          diffuseColor.rgb *= 1.0 + teamMask * (mix(-0.34, 0.12, facing * facing) + 0.05 * twill);
+          totalEmissiveRadiance += (teamColor * 0.5 + 0.5) * teamMask * 0.2 * pow(facing, 5.0);` : ''}
+          ${APOLLON_TRY.cape === 'velours' ? `// its pile: deep where it faces the eye, a soft light along its folds' edges
+          float pile = vatNoise(vMarble * 420.0) - 0.5;
+          diffuseColor.rgb *= 1.0 + teamMask * (mix(0.05, -0.42, pow(facing, 1.5)) + 0.08 * pile);
+          totalEmissiveRadiance += (teamColor * 0.6 + 0.3) * teamMask * 0.45 * pow(1.0 - facing, 2.5);` : ''}
+        }` : ''}
+      }`).replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+      // His cape is one sheet (tools/meshy/apollon-cape-sheet.py): its inside is its own cloth seen from behind, in shade.
+      if (!gl_FrontFacing) {
+        material.diffuseColor *= 1.0 - teamMask * ${CAPE_INSIDE.toFixed(2)};
+        material.diffuseContribution *= 1.0 - teamMask * ${CAPE_INSIDE.toFixed(2)};
+        totalEmissiveRadiance *= 1.0 - teamMask * ${CAPE_INSIDE.toFixed(2)};
+      }
+      ${CLOTH ? `material.clearcoat *= 1.0 - teamMask;${APOLLON_TRY.cape === 'velours' ? '' : '\n      material.sheenColor *= 1.0 - teamMask;'}` : ''}`);
+  };
+  const veinKey = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}${APOLLON_TRY.cape}${+APOLLON_TRY.teamLaurel}${BODY}`;
+  godToon(m);
+  if (MARBLE_LOOK.polish || MARBLE_LOOK.sss) {
+    const toon = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => {
+      toon.call(m, shader, r);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('reflectedLight.directSpecular = vec3(0.0);', MARBLE_LOOK.polish ? 'reflectedLight.directSpecular *= marble * 0.9; // the polished stone keeps its sheen' : 'reflectedLight.directSpecular = vec3(0.0);')
+        .replace('reflectedLight.indirectDiffuse *= 0.6;', `reflectedLight.indirectDiffuse *= 0.6;
+        ${MARBLE_LOOK.sss ? `// light going into the stone: its shade lifted softly and warmed, its edges lit through
+        float sssWrap = clamp((dot(normal, godLight) + 0.7) / 1.7, 0.0, 1.0);
+        reflectedLight.directDiffuse += toonFull * marble * (1.0 - toonTone) * sssWrap * 0.45 * vec3(1.0, 0.9, 0.82);
+        reflectedLight.directDiffuse += toonFull * marble * pow(1.0 - clamp(abs(normal.z), 0.0, 1.0), 2.0) * 0.3 * vec3(1.0, 0.95, 0.9);` : ''}`);
+    };
+  }
+  return m;
+}
+
+/** The engine's physical material wearing `m`'s paint and shaders, a light clear coat and sheen on it. */
+function physicalOf(m: MeshStandardMaterial): MeshPhysicalMaterial {
+  const p = new MeshPhysicalMaterial();
+  MeshStandardMaterial.prototype.copy.call(p, m);
+  Object.assign(p, { onBeforeCompile: m.onBeforeCompile, customProgramCacheKey: m.customProgramCacheKey, userData: m.userData, clearcoat: 0.35, clearcoatRoughness: 0.35, sheen: 0.5, sheenRoughness: 0.6 });
+  p.sheenColor.setRGB(0.85, 0.9, 1.0);
+  return p;
+}
+
 /** Loads the Blender models; types without one keep their placeholder. */
 /** Jörmungand's straight body, loaded with its model. */
 export let serpentShape: BufferGeometry | undefined;
@@ -1818,13 +2530,6 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveMap: m.map, emissiveIntensity: 0.45 });
               m.emissive.setRGB(1, 0.85, 0.55);
             }
-            // Apollon's bow, polished gold (tools/meshy/apollonprep.py): the sky's reflections on it, and its gold lit a
-            // little from within, or bare metal under a dark sky reads brown, not shining.
-            if (type === 'apollon' && o instanceof Mesh && o.material.name === 'arc') {
-              const m = o.material as MeshStandardMaterial;
-              Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveIntensity: 0.35 });
-              m.emissive.setRGB(0.95, 0.66, 0.2);
-            }
             // The Temple primordial's flame over its fountain: hidden unless tried (unitfx.ts primordialFx), no shadow, no click.
             if (o instanceof Mesh && o.material.name === 'primordial_flamme') Object.assign(o, { visible: false, castShadow: false, receiveShadow: false }).userData.noPick = true;
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
@@ -1896,6 +2601,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           gltf.scene.traverse((o) => {
             if (o instanceof SkinnedMesh) skin = o.material as MeshStandardMaterial;
           });
+          if (skin && type === 'apollon') apollonLook(gltf.scene);
           if (skin && character.weapon) {
             const weapon = (await loader.loadAsync(`${import.meta.env.BASE_URL}models/${character.weapon}-meshy.glb`)).scene;
             await hdSkin(character.weapon, weapon);
@@ -1931,7 +2637,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
               scene: share(gltf.scene),
               clips: gltf.animations,
               // The ivory tint is the Isdaris armour's; the Sphinx's ivory fur stays ivory, its sash alone in the team colour.
-              skins: TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
+              skins: TEAM_COLORS.map((c, i) => follow(i, true, type === 'apollon' ? apollonSkin(teamSkin(skin!, c, 0)) : teamSkin(skin!, c, 0.45, false, true, !isHuman(type) && !isDieux(type), false, isHuman(type), noRim(type) ? 0 : character.rim))),
               // The shield's blue face in each team's colour, as the body's tabard (no rim: the body has one).
               shields: shield && TEAM_COLORS.map((c, i) => follow(i, true, teamSkin(shield!, c, 0))),
             });

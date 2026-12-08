@@ -5,6 +5,12 @@
 - Drake : « Dragon flying » par NORBERTO-3D (@norberto3d), licence CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
   Source : https://sketchfab.com/3d-models/dragon-flying-78f809b98bbe426e94d4024dc894b206
   Modifié : cavalier retiré, couleurs plus rouges, selle et bande dorsale unie à la couleur du joueur (tools/meshy/drakeprep.py).
+- Bouclier d'Apollon : « Hoplon » par Baey (@Baey), licence CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Source : https://sketchfab.com/3d-models/hoplon-8c7a2261a3d74daf8385c81d6ea000a3
+  Modifié : seule la forme est gardée, mise à la taille et à la place de l'ancien bouclier, repeinte du soleil et du méandre d'Apollon (bronze poli, reflet animé) ; sa texture d'origine n'est pas utilisée.
+- Couronne de laurier d'Apollon : « Laurel Wreath » par Sleepingcattoo (@Sleepingcattoo), licence CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+  Source : https://sketchfab.com/3d-models/laurel-wreath-3f68ca39015b421299d2b05a9ae189af
+  Modifié : mise à l'horizontale, ajustée autour de sa tête, ses feuilles à la couleur du joueur ; sa texture d'origine n'est pas utilisée (tools/meshy/apollon6pack.py).
 - Chouette d'Athéna : « Flying Owl » par Google Data Arts Team, licence CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
   Source : https://poly.pizza/m/LxDvGVarJ2
   Fichier non modifié (public/models/chouette.glb) ; en jeu, teinte pâle bleutée, translucide, lumière propre (src/render/godfx.ts).
