@@ -2116,6 +2116,11 @@ const BODY_LOOK = { linen: [0.06, 0.048, 0.033], skinGold: [0.95, 0.68, 0.3], sk
  * its cells `cell` metres, cyan with a light round it.
  */
 // its light bluer and softer than first (the user, 08/12: « moins éblouissant, peut-être plus bleu que blanc »)
+/** His face (model metres): centre and half sizes of the ellipsoid kept clear of gold cracks. */
+/** His cape's edge over his shoulders (model metres): beyond `side` from his middle `cx`, in front of `back` (z, faded), above
+ * `below`, it starts at `edge` and covers him up to `top`, its paint there `blue` of his team colour. */
+const SHOULDER = { cx: 0.0575, side: 0.15, back: [-0.07, -0.04], edge: 1.455, below: 1.3, top: 1.56, blue: 0.22 };
+const FACE = { centre: [0.06, 1.72, 0.13], radii: [0.085, 0.12, 0.11] };
 const KEY = { bands: [[0.74, 0.83], [1.065, 1.13]], cell: 0.0085, cyan: [0.0, 0.62, 0.95], light: [0.02, 0.3, 1.0], glow: 0.45, halo: 0.12 };
 /** One cell of the key, row by row from the bottom, bit c for column c (8 columns): spiral hooks joined by a rule. */
 const KEY_ROWS = [0x7f, 0x41, 0x5d, 0x55, 0x51, 0x5f, 0x40, 0x7f];
@@ -2155,7 +2160,19 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
       float mChroma = 1.0 - min(mp.r, min(mp.g, mp.b)) / max(mMax, 1e-3);
       // v6's skin and tunic are peach (chroma 0.6 in linear light), his hair's gold far more (0.95): the bar between them
       float marble = smoothstep(0.12, 0.25, mMax) * (1.0 - smoothstep(${BODY === 'actuel' ? '0.2, 0.3' : '0.72, 0.82'}, mChroma)) * (1.0 - teamMask);
-      float tunic = marble * vCloth, bare = marble - tunic;
+      ${BODY === 'actuel' ? '' : `{ // his cape's edge over his shoulders one clean line (the user, 08/12: « une petite pointe de la cape vers le bas »
+        // where it turns down his back, a dark brown fringe painted along it): below it on his shoulders, his skin
+        float capeCut = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.back[0].toFixed(2)}, ${SHOULDER.back[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${SHOULDER.below.toFixed(2)}, vMarble.y);
+        float fringe = (1.0 - teamMask) * (1.0 - smoothstep(0.12, 0.25, mMax)) * step(0.2, vMarble.y) * (1.0 - step(1.58, vMarble.y)); // dark paint on his body: a seam, not a colour
+        // above it, his cape whole: its painted edge was ragged
+        float capeFill = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.back[0].toFixed(2)}, ${SHOULDER.back[1].toFixed(2)}, vMarble.z) * smoothstep(${(SHOULDER.edge + 0.005).toFixed(3)}, ${(SHOULDER.edge + 0.015).toFixed(3)}, vMarble.y) * step(vMarble.y, ${SHOULDER.top.toFixed(2)});
+        diffuseColor.rgb = mix(diffuseColor.rgb, teamColor * ${SHOULDER.blue.toFixed(2)}, capeFill * (1.0 - teamMask));
+        teamMask = max(teamMask * (1.0 - capeCut), capeFill);
+        marble = max(marble, max(capeCut, fringe) * (1.0 - teamMask));
+      }`}
+      // his skirt cut sharp at its hem (the user, 08/12: the mask « ne s'arrête pas net au bord de la tunique »): its mask
+      // reaches below the hem (tools/meshy/apollon-cloth-mask.py HEM_PAD), the hem drawn here at the key's lower rule
+      float tunic = marble * (vMarble.y < ${(KEY.bands[0][0] + 0.15).toFixed(2)} ? step(0.5, vCloth) * step(${KEY.bands[0][0].toFixed(3)}, vMarble.y) : vCloth), bare = marble - tunic;
       ${MARBLE_LOOK.polish ? `// polished in places, duller in others: his cloth stays matte
       roughnessFactor = mix(1.0, 0.28 + 0.4 * vatNoise(vMarble * 6.0 + 2.0), marble);` : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${MARBLE_LOOK.grain ? `{ // the stone's crystals: its surface broken finely
@@ -2171,7 +2188,9 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         float n2 = vatNoise(q * 3.1 + 3.7) * 0.6 + vatNoise(q * 6.7) * 0.4;
         float d1 = abs(n1 - 0.5), d2 = abs(n2 - 0.5);
         float w1 = max(${MARBLE.gold.toFixed(3)}, fwidth(n1) * ${MARBLE.minPx.toFixed(1)});
-        float gold = 1.0 - smoothstep(w1 * 0.6, w1, d1);
+        float gold = 1.0 - smoothstep(w1 * 0.6, w1, d1);${BODY === 'actuel' ? '' : `
+        // no gold crack across his face (the user, 08/12: it « nuit à la visibilité des traits du visage »)
+        gold *= smoothstep(0.8, 1.0, length((vMarble - vec3(${FACE.centre.join(', ')})) / vec3(${FACE.radii.join(', ')})));`}
         float grey = (1.0 - smoothstep(0.006, 0.014, d2)) * (1.0 - gold) * (1.0 - smoothstep(0.01, 0.03, fwidth(n2))); // gone where it would be noise
         float cloud = vatNoise(q * 0.7 + 11.0);
         vec3 stone = vec3(${MARBLE.white.join(', ')}) * (0.93 + 0.1 * cloud);

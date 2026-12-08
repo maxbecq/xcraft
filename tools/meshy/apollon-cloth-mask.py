@@ -19,6 +19,13 @@ NECK = float(os.environ.get('NECK', 1.47))  # his neckline
 ARMPIT = float(os.environ.get('ARMPIT', 1.36))
 WIDE = float(os.environ.get('WIDE', 0.2))
 STRAP = float(os.environ.get('STRAP', 0.12))
+# his flanks under his armpits led by his upper arms' bones: tunic too where they lie against his trunk (the user, 08/12:
+# « cette partie latérale du buste sous l'aisselle doit également être en tunique »), his arms themselves further out
+FLANK = float(os.environ.get('FLANK', 0.2))
+# the skirt's mask reaches a little below its hem: the shader cuts it there sharp, at HEM (the user, 08/12: the mask
+# « ne s'arrête pas net au bord de la tunique »); interpolated between verts, its edge faded over a whole triangle
+HEM_PAD = float(os.environ.get('HEM_PAD', 0.06))
+ARM = {'LeftArm', 'RightArm', 'LeftShoulder', 'RightShoulder'}
 TRUNK = {'Hips', 'Spine', 'Spine01', 'Spine02', 'LeftShoulder', 'RightShoulder'}
 THIGH = {'LeftUpLeg', 'RightUpLeg'}
 
@@ -35,7 +42,9 @@ y = P[:, 1]
 cx = float(np.median(P[[i for i, n in enumerate(lead) if n == 'Spine'], 0]))  # his trunk's middle
 side = np.abs(P[:, 0] - cx)
 hole = WIDE + (STRAP - WIDE) * np.clip((y - ARMPIT) / (NECK - ARMPIT), 0, 1)
-cloth = np.array([(n in TRUNK and y[i] < NECK and (y[i] < ARMPIT or side[i] < hole[i])) or (n in THIGH and y[i] > HEM) for i, n in enumerate(lead)], np.float32)
+N = g.acc(J, BIN, at['NORMAL'])
+out = np.sign(P[:, 0] - cx) * N[:, 0]  # his flank faces out, his arm's inner side in, toward him
+cloth = np.array([(n in TRUNK and y[i] < NECK and (y[i] < ARMPIT or side[i] < hole[i])) or (n in ARM and y[i] < ARMPIT and side[i] < FLANK and out[i] > -0.2) or (n in THIGH and y[i] > HEM - HEM_PAD) for i, n in enumerate(lead)], np.float32)
 print('trunk middle x', round(cx, 4))
 print('cloth', int(cloth.sum()), 'of', len(cloth))
 
