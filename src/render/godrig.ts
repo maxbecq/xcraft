@@ -444,6 +444,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
     const pos = g.getAttribute('position');
     // Marked cloth (tools/meshy/thor-capemask.py): none of it on the arms, which swing in front of it.
     const cape = g.getAttribute('_cape');
+    const fores = g.getAttribute('_fore');
     const n = pos.count;
     // Bytes: a few bones, weights to 1/255.
     const skinIndex = new Uint8Array(n * 4);
@@ -541,6 +542,14 @@ export function procRig(scene: Group, spec: RigSpec): void {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(grasp)] += f;
         }
+      }
+      // Marked cuffs (`_fore`, tools/meshy/thor0812.py) whole on the forearm: the props arm's (-x, grasp) or the
+      // other's (fore). Half on the upper arm they twisted as he struck (the user, 08/12).
+      const cuff = fores ? fores.getX(i) : 0;
+      const forearm = cuff > 0 ? (p.x < 0 ? grasp : fore) : undefined;
+      if (forearm) {
+        for (let k = 0; k < w.length; k++) w[k] *= 1 - cuff;
+        w[index(forearm)] += cuff;
       }
       // Below cutArm a vertex is the arm's or the body's, not shared: a fist against the hem, half to each, stretched
       // eighteen times its size as the arm struck (the base elemental, 03/12). The triangles between are cut below.
