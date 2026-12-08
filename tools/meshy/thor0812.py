@@ -153,15 +153,47 @@ for ob, keep, faces, crumb in ((o, False, BODY_FACES, 25), (hm, True, HAMMER_FAC
     print(ob.name, "crumbs", len(gone), "faces left", len(bm.faces), flush=True)
     bm.to_mesh(ob.data); bm.free()
 
-# The head square to the straight shaft (the user, 09/12: « correctement orientée par rapport à son manche »): turned round
-# the ring so the block's own axis nearest the shaft (of its three, by its spread) runs along it.
+# The head rebuilt square to the shaft (the user, 09/12: Meshy's, turned, still leaned some 15 degrees in profile, its
+# block near a cube in two of its sides for its own axes to be found): a bevelled block at Meshy's size and place on
+# the shaft, three square steps down to a gold ring, in Meshy's steel and gold texels.
 hv = np.empty(len(hm.data.vertices) * 3); hm.data.vertices.foreach_get("co", hv); hv = hv.reshape(-1, 3)
 blk = hv[(hv - ring) @ d2 > 0.3]
 _, vec = np.linalg.eigh(np.cov((blk - blk.mean(0)).T))
-up = vec[:, np.argmax(np.abs(vec.T @ d2))]; up = up if up @ d2 > 0 else -up
-rot = np.array(Vector(up).rotation_difference(Vector(d2)).to_matrix())
-print("head turned by %.1f degrees" % np.degrees(np.arccos(np.clip(up @ d2, -1, 1))), flush=True)
-hm.data.vertices.foreach_set("co", ((hv - ring) @ rot.T + ring).ravel()); hm.data.update()
+ext = [float(np.ptp(np.percentile((blk - blk.mean(0)) @ vec[:, k], [2, 98]))) for k in range(3)]
+k_up = int(np.argmax(np.abs(vec.T @ d2)))
+k_len = max((k for k in range(3) if k != k_up), key=lambda k: ext[k])
+k_dep = 3 - k_up - k_len
+L_, D_, H_ = ext[k_len], ext[k_dep], ext[k_up]
+lx = vec[:, k_len] - (vec[:, k_len] @ d2) * d2; lx /= np.linalg.norm(lx); dz = np.cross(d2, lx)
+mid = float(((blk - ring) @ d2).mean())
+hl = np.empty(len(hm.data.loops) * 2); hm.data.uv_layers.active.data.foreach_get("uv", hl); hl = hl.reshape(-1, 2)
+hc = texels(hl)
+steel_uv = hl[np.argmin(np.abs(hc.mean(1) - np.median(hc.mean(1)[hc.mean(1) < 0.3])))]
+gm = (hc[:, 0] > 0.55) & (hc[:, 1] > 0.4) & (hc[:, 2] < 0.35)
+gold_uv = hl[gm][np.argmax(hc[gm, 0] + hc[gm, 1])] if gm.any() else steel_uv
+print("head %.2f long, %.2f deep, %.2f high, its middle %.2f up the shaft from the ring" % (L_, D_, H_, mid), flush=True)
+bm = bmesh.new(); uvl = bm.loops.layers.uv.verify()
+def part(cx, sx, sy, sz, uvp, bevel=0.0, cyl=False):
+    before = set(bm.faces)
+    if cyl: g = bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=sx, radius2=sx, depth=sz)
+    else: g = bmesh.ops.create_cube(bm, size=1.0)
+    vs = g["verts"]
+    M = np.column_stack([lx, dz, d2])
+    for v in vs:
+        q = np.array(v.co) * ((1, 1, 1) if cyl else (sx, sy, sz))
+        v.co = Vector(ring + d2 * cx + M @ q)
+    bm.normal_update()  # placed: the bevel reads the faces' normals
+    if bevel: bmesh.ops.bevel(bm, geom=list({e for v in vs for e in v.link_edges}) + list(vs), offset=bevel, segments=1, affect="EDGES")  # with its corners, or half its edges stay sharp
+    for f in set(bm.faces) - before:
+        for l in f.loops: l[uvl].uv = Vector(uvp)
+part(mid, L_, D_, H_, steel_uv, bevel=0.05)
+bot, top = 0.04, mid - H_ / 2  # the ring's top, the block's foot
+for i, w_ in enumerate((0.36, 0.43, 0.5)):
+    h_ = (top - bot) / 3
+    part(bot + h_ * (i + 0.5), D_ * w_, D_ * w_, h_ + 0.002, steel_uv)
+part(0.0, R_ + 0.028, 0, 0.08, gold_uv, cyl=True)
+for f in bm.faces: f.smooth = False
+bm.normal_update(); bm.to_mesh(hm.data); bm.free(); hm.data.update()
 
 # The shaft: a clean round from the ground into the gold ring, 16 sides. Its carving is Meshy's, unrolled into a strip
 # of its own (a cylinder's map, sampled on Meshy's shaft where it is nearest), so no seam of Meshy's islands shows on

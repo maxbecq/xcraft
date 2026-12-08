@@ -187,7 +187,7 @@ export const RIGS: Record<string, RigSpec> = {
   // hand, -x, as on the board: units.ts hammer swings arm 1). His fist round the shaft at (-0.85, 2.18, 0.14), the
   // forearm up to the elbow at (-0.62, 2.55, -0.25); the left hand open by the thigh, a little out from it. Hips and
   // knees as the B3's, the robe's hem as low.
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.4, 2.95, 3.5], armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.85, 2.18, 0.14], grasp: [-0.62, 2.55, -0.25], armBack: -0.25, pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 3.1, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.85, 2.18, 0.14], grasp: [-0.56, 2.56, -0.33], armBack: -0.25, pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
     hands: [[1, -0.83, 2.18, 0.05, 0.22], [1, -0.73, 2.36, -0.1, 0.18], [0, 0.9, 1.8, -0.03, 0.2]],
     fore: { arm: 0, elbow: [0.85, 2.5, -0.25], hand: [0.9, 1.8, -0.03] }, ring: true, heavy: true, flutter: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
@@ -555,6 +555,15 @@ export function procRig(scene: Group, spec: RigSpec): void {
         if (f > 0) {
           for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
           w[index(grasp)] += f;
+        }
+      }
+      // The props fist on the wrist (grip), which takes the shaft's turn through the swing (render/units.ts): on the
+      // forearm, the shaft swung out through the fingers as the wrist bent.
+      if (grasp && grip && graspTo && c < 0.5 && robe < 0.5 && p.x < 0) {
+        const f = 1 - smooth(0.15, 0.24, p.distanceTo(graspTo));
+        if (f > 0) {
+          for (let k = 0; k < w.length; k++) w[k] *= 1 - f;
+          w[index(grip)] += f;
         }
       }
       // Marked cuffs (`_fore`, tools/meshy/thor0812.py) whole on the forearm: the props arm's (-x, grasp) or the
