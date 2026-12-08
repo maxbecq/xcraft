@@ -3235,7 +3235,9 @@ export class EntityRenderer {
       // A blade (trail) or a throw (`sweep`) goes from its raised pose through its arc over the first part, so it is seen.
       const w = s.sweep ?? (s.trail ? 0.35 : 0);
       k = w ? (u < w ? -1 + (2 * u) / w : 1 - (u - w) / (1 - w)) : u < 0.12 ? 1 : 1 - (u - 0.12) / 0.88;
-    } else if (engaged && left + lag < wind) {
+    } else if (engaged && left + lag >= 0 && left + lag < wind) {
+      // Not once the blow begun ahead (`pre`) is over: u past 1 made k infinite and the torso NaN, gone from view
+      // between two throws (the Golem, 08/12).
       const u = 1 - (left + lag) / wind;
       const d = 1 - (s.release ?? 0);
       // A throw's arm whipped forward before the shot (`release`): the missile leaves the fist as the arm reaches out.
