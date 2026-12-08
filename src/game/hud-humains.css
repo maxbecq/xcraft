@@ -284,3 +284,6 @@
 @media (max-width: 520px) {
   :root body.humains.humains.mobile .console > .hud-card.tree.down { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* …and tall enough for its picture, name, cost, time and two lines of what it needs (at 132 px its lines were squeezed
+   to 12 px: the time ran under « Requiert »). */
+:root body.humains.humains.mobile .hud-card.tree.down > .node { min-height: 158px; }
