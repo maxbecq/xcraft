@@ -167,8 +167,9 @@
   width: 113px !important; height: 128px !important; object-fit: cover; border: 0; border-radius: 0; clip-path: none; box-shadow: none;
   -webkit-mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%; mask: url('/hud/humains/portrait-masque.png') 0 0 / 100% 100%;
 }
-:root body.humains.humains.alt .console > .hud-panel::after {
-  content: ''; position: absolute; left: calc(50% - 56.5px); top: 18px; width: 113px; height: 128px; pointer-events: none;
+/* Only over a picture: a multiple selection hides it and its tiles take that place. */
+:root body.humains.humains.alt .console > .hud-panel:has(.portrait:not([hidden]))::after {
+  content: ''; position: absolute; left: calc(50% - 56.5px); top: 20px; width: 113px; height: 128px; pointer-events: none;
   background: url('/hud/humains/portrait-cadre.png') 0 0 / 100% 100% no-repeat;
 }
 /* Its round map in the console's ring (minimap-anneau.png), the same size as there. */
@@ -180,11 +181,6 @@
 /* Phones: the sheet's frame drawn smaller (its 105 px corners at 32 px, not 52.5) so a 112 px sheet keeps room inside,
    and the text held clear of its corner brackets. */
 :root body.humains.humains.mobile .console > .hud-panel.slot { border-image-width: 32px; padding: 12px 16px 18px !important; }
-/* …upright, the picture under the name moved off the frame's left bracket. */
-@media (orientation: portrait) and (max-width: 520px) {
-  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .portrait { left: 16px; top: 36px; }
-  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 64px !important; }
-}
 
 /* ---------------------------------------------------------------- phones and tablets (body.mobile), checked in play
    2026-12-08 at 375 × 812, 812 × 375 and 1024 × 768. Sizes are CSS pixels inside the 1.25 interface zoom of a touch
@@ -212,15 +208,15 @@
 
 /* The sheet's × : 36 px (45 under the finger, it was 40), a console button, inside the frame's corner brackets. */
 :root body.humains.humains.mobile .hud-panel > .deselect {
-  top: 8px; right: 8px; width: 36px; height: 36px; display: grid !important; place-items: center; color: #f3eee3;
+  width: 36px; height: 36px; display: grid !important; place-items: center; color: #f3eee3;
   background: none; border: 0 solid transparent; border-radius: 0; box-shadow: none;
   border-image: url('/hud/humains/bouton-normal.png') 18 fill / 9px stretch;
 }
 :root body.humains.humains.mobile .hud-panel > .deselect:active { border-image-source: url('/hud/humains/bouton-appui.png'); }
-:root body.humains.humains.mobile .hud-panel .name { margin-right: 44px !important; letter-spacing: 0.06em; line-height: 1.25 !important; }
-/* Upright: the picture under a name of two lines, not across its second line. */
+:root body.humains.humains.mobile .hud-panel .name { letter-spacing: 0.06em; line-height: 1.25 !important; }
+/* Upright: the picture under a name of two lines, not across its second line, off the frame's left bracket. */
 @media (orientation: portrait) and (max-width: 520px) {
-  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .portrait { top: 44px; width: 52px !important; height: 52px !important; }
+  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .portrait { left: 16px; top: 44px; width: 52px !important; height: 52px !important; }
   :root body.humains.humains.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 60px !important; }
 }
 /* The × in the free corner beside the picture, so the name has the whole width (it kept « Conseil des… », and on its
@@ -231,6 +227,10 @@
    finger-sized tiles get the whole width, the picture set aside while it lasts (the sheet is 112 px high upright,
    128 on its side: beside the picture two tiles did not fit and it scrolled). */
 :root body.humains.humains.mobile .hud-panel:has(.queue) > .deselect { top: 8px; bottom: auto; }
+/* So does a production line or cargo without a queue (the name already keeps 44 px for it); a multiple selection's
+   tiles keep the × column free. */
+:root body.humains.humains.mobile .hud-panel:has(.details > .prod, .cargo) > .deselect { top: 8px; bottom: auto; }
+:root body.humains.humains.mobile .hud-panel.slot:has(.tile) { padding-right: 52px !important; }
 :root body.humains.humains.mobile .hud-panel:has(.queue) .details > .name {
   margin-right: 44px !important; line-height: 1.2 !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; display: block !important;
 }
@@ -248,10 +248,10 @@
 }
 
 /* The pause menu: every button the same width, on one line; on its side, two columns so it stays on the screen. */
-:root body.humains.humains.mobile .pause-box { max-height: calc(100 * var(--vh) - 16px); padding: 14px 16px; }
+:root body.humains.humains.mobile .pause-box { max-height: calc(100 * var(--vh) - 16px); overflow: hidden auto; padding: 14px 16px; }
 :root body.humains.humains.mobile .pause-box h2 { font-size: 34px; }
 :root body.humains.humains.mobile .pause-box button { min-width: 0; width: 100%; min-height: 36px; }
-:root body.humains.humains.mobile .pause-box:not(:has(> .pause-options:not([hidden]))) button { padding: 6px 10px; font-size: 17px; letter-spacing: 0.06em; white-space: nowrap; }
+:root body.humains.humains.mobile .pause-box:not(:has(> .pause-options:not([hidden]))) button { padding: 6px 4px; font-size: 17px; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (orientation: landscape) and (max-height: 560px) {
   :root body.humains.humains.mobile .pause-box { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; width: min(560px, calc(100 * var(--vw) - 32px)); }
   :root body.humains.humains.mobile .pause-box > :not(button) { grid-column: 1 / -1; }
@@ -265,7 +265,7 @@
 /* The options' rows a finger high: their sliders, boxes and lists (rows of 18 to 23 px, boxes of 20). */
 :root body.humains.humains.mobile .pause-options label { min-height: 36px; }
 :root body.humains.humains.mobile .pause-options input[type='range'] { height: 36px; }
-:root body.humains.humains.mobile .pause-options input[type='checkbox'] { width: 24px; height: 24px; }
+:root body.humains.humains.mobile .pause-options input[type='checkbox']:not(.switch *) { width: 24px; height: 24px; }
 :root body.humains.humains.mobile .pause-options select { min-height: 36px; }
 /* The build tree's cards: what a locked one needs on two lines at most, inside its frame (it ran under the bottom). */
 :root body.humains.humains.mobile .hud-card.tree > .node { padding: 6px 7px 10px !important; }
