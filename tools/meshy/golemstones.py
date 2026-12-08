@@ -12,7 +12,7 @@ blue) is worn rigid on the chest (`_stone` -1). No cracks and no light: the ston
 board's two cyan eye slits are sheets laid on the head (Meshy lost them), lit by an emissive map of their cyan alone.
 Fuller (the user 08/12): each stone swollen about its middle into the gaps, the Golem brought back to its height.
 
-Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.1,0.5; CAP_D, CAP_HIT: their depth, 1.6 of the rim and at most 0.7 of the way across; GROW: each stone swollen, 1.12; EYE: the eyes' height, offset, width, height in shares of the Golem's, 0.746,0.031,0.025,0.009; EYE_GLOW: their emission strength, 1)
+Usage: Blender -b --factory-startup -P tools/meshy/golemstones.py -- in.glb out.glb hi.glb [MIN CORE RINGS SEED]  (env COUNT: stones left, 24; CAP_T: the cap rings, 0.25,0.5,0.75; CAP_D, CAP_HIT: their depth, 0.6 of the rim and at most 0.7 of the way across; GROW: each stone swollen, 1.12; EYE: the eyes' height, offset, width, height in shares of the Golem's, 0.746,0.031,0.025,0.009; EYE_GLOW: their emission strength, 1)
 """
 import math
 import sys
@@ -336,9 +336,9 @@ loops = {}
 for e in rim:
     loops.setdefault(find(e.verts[0].index), []).append(e)
 fan = 0
-CAP_D = float(__import__("os").environ.get("CAP_D", 1.6))  # the cap's depth, in the rim's size
+CAP_D = float(__import__("os").environ.get("CAP_D", 0.6))  # the cap's depth, in the rim's size
 CAP_HIT = float(__import__("os").environ.get("CAP_HIT", 0.7))
-CAP_T = [float(t) for t in __import__("os").environ.get("CAP_T", "0.1,0.5").split(",")]  # the rings' depth, 0 rim to 1 middle
+CAP_T = [float(t) for t in __import__("os").environ.get("CAP_T", "0.25,0.5,0.75").split(",")]  # the rings' depth, 0 rim to 1 middle
 
 
 def cap_face(vs_, k_, f_):
@@ -369,6 +369,7 @@ for es in loops.values():
         ok = ok and l.link_loop_next.vert not in succ
         succ[l.link_loop_next.vert] = l.vert
     k, f0 = es[0].link_faces[0][sl], es[0].link_faces[0]
+    # (was 1.6 deep, a cone: its point stood out as a spike when the stone tumbled; now a dome, 0.6)
     # deep enough that the cap is the stone's rounded back, not a flat cut when it turns (the user 08/12); a dome in
     # rings, not one fan to a point: a fan's long thin faces showed as a star once the stone turned (the user 08/12)
     # deeper caps for a fuller Golem, but never out through the far side: no deeper than CAP_HIT of the way to the
@@ -387,8 +388,10 @@ for es in loops.values():
     for _ in range(40):
         sm = {x: 0.5 * sm[x] + 0.25 * (sm[pred[x]] + sm[succ[x]]) for x in succ}
     ring = {x: x for x in succ}
+    # a dome, round to its middle: a cone's point came out as a great green spike once the stone tumbled (the user 08/12)
     for t in CAP_T:
-        nxt = {x: bm.verts.new(c + (sm[x] - c) * (1 - t) - nn * depth * t) for x in succ}
+        a = t * math.pi / 2
+        nxt = {x: bm.verts.new(c + (sm[x] - c) * math.cos(a) - nn * depth * math.sin(a)) for x in succ}
         for x, y in succ.items():
             cap_face((ring[x], ring[y], nxt[y], nxt[x]), k, f0)
         ring = nxt

@@ -110,6 +110,23 @@ export const ARRIVING = new Map<number, number>();
 /** Where each of them was (world), while it is drawn leaving. */
 export const LEFT = new Map<number, Vector3>();
 /** How long she takes to turn into the hologram and the hologram to go, head to feet; then to climb her, and to turn solid (seconds). */
+/**
+ * The Golem's boulder: a lumpy block of stone, not a ball (the user 08/12): an icosahedron's corners pushed in and out
+ * by a fixed hash of where they are (the same corner on each face it is shared by), then squashed on one axis.
+ */
+export function rockGeometry(): IcosahedronGeometry {
+  const g = new IcosahedronGeometry(1, 1);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+    const h = Math.sin(Math.round(x * 97) * 12.9898 + Math.round(y * 97) * 78.233 + Math.round(z * 97) * 37.719) * 43758.5453;
+    const r = 0.72 + 0.5 * (h - Math.floor(h));
+    p.setXYZ(i, x * r * 1.2, y * r * 0.78, z * r);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 export const ARRIVAL = { fade: 0.3, drop: 0.45, sweep: 0.75, solid: 0.65 };
 /** A shot's colour by the shooter's camp: Humans' powder orange, Isdaris' cyan light, Z's green, the Gods' gold. */
 /**
@@ -384,7 +401,7 @@ export class Effects {
   private lobs: { ammo: Ammo; from: Vector3; to: Vector3; age: number; flight: number; arc: number; chem: boolean; spill: number; prev?: Vector3; color?: number; solid?: Object3D }[] = [];
   /** Solid projectiles (the Golem's boulder, the Walkyrie's spear): shared geometry and materials, and spears stuck
    * in what they hit a moment. */
-  private readonly boulderGeo = new IcosahedronGeometry(1, 1);
+  private readonly boulderGeo = rockGeometry();
   private readonly boulderMat = new MeshStandardMaterial({ color: 0x7a6e5e, roughness: 1, flatShading: true });
   private readonly shaftGeo = new CylinderGeometry(0.03, 0.03, 1.3, 6).rotateX(Math.PI / 2);
   private readonly tipGeo = new ConeGeometry(0.07, 0.3, 6).rotateX(Math.PI / 2).translate(0, 0, 0.8);
