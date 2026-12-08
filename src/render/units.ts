@@ -1535,10 +1535,12 @@ export class EntityRenderer {
   }
 
   /**
-   * The Golem out of the Élémentaires' ball, made simple (the user 08/12: « la boule verte fait apparaître des fissures,
-   * puis se transforme en golem » and « un halo autour de la boule verte peut aussi aider à faire passer l'effet et la
-   * transition vers le golem »): the ball, the Golem laid on a sphere (ballOf), cracks all over, light showing in its
-   * cracks, a green halo swelling round it; then it takes the Golem's shape, its cracks closing and the halo dying out.
+   * The Golem out of the Élémentaires' ball (the user 08/12: « la boule verte fait apparaître des fissures » and « un
+   * halo autour de la boule verte »; then « Plutôt que la boule explose en morceau et laisse apparaître le golem au
+   * milieu. Ne pas utiliser la texture du golem pour habiller la boule »): a ball of its own green matter, lumpy, not the
+   * Golem laid on a sphere; it cracks all over, light showing in its cracks, a green halo swelling round it; then it
+   * bursts into pieces thrown out round it, turning, falling to the ground and sinking there, and the Golem stands in
+   * its middle, the halo dying out.
    */
   private formStart(v: View, e: Entity): View['forming'] {
     v.root.updateMatrixWorld(true);
@@ -1547,10 +1549,28 @@ export class EntityRenderer {
     // the big ball, resting on the ground where the Golem stands, the Élémentaires' balls going to it
     const r = 0.42 * h;
     for (const f of this.fusing) if (f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1) (f.c1 = f.to.clone().setY(f.to.y + r)), (f.r1 = r);
-    // measured from its root (not yet set on the ground: the positions below are its, every frame)
-    const to = box.getCenter(new Vector3()).sub(v.root.position);
-    const ball = { c: { value: new Vector3() }, r: { value: r * 0.97 }, k: { value: 0 }, a: { value: 1 }, cr: { value: 0 } };
-    const saved = ballOf(v.model, ball);
+    const crack = { value: 0 };
+    const mat = new MeshStandardMaterial({ color: FORM_GREEN, roughness: 0.75, transparent: true, opacity: 0 });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uCrack = crack;
+      sh.vertexShader = `varying vec3 vFormD;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFormD = normalize(position);');
+      // cracks spreading over it from one side: dark jagged lines, light from inside in their hearts
+      sh.fragmentShader = `uniform float uCrack;\nvarying vec3 vFormD;\n${sh.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  if (uCrack > 0.0) {
+    vec3 q = vFormD * 3.0;
+    float l = min(abs(sin(q.x * 2.3 + sin(q.y * 3.1) * 1.4) * cos(q.z * 1.7 + sin(q.x * 2.9))), abs(sin(q.y * 2.9 + sin(q.z * 2.2) * 1.6)));
+    float reach = 1.0 - smoothstep(uCrack * 2.4 - 0.4, uCrack * 2.4, vFormD.x + 1.0);
+    gl_FragColor.rgb *= 1.0 - 0.85 * reach * (1.0 - smoothstep(0.03, 0.03 + 0.07 * uCrack, l));
+    gl_FragColor.rgb += vec3(0.45, 1.0, 0.5) * 1.6 * reach * uCrack * (1.0 - smoothstep(0.0, 0.025 + 0.03 * uCrack, l));
+  }`);
+    };
+    const ball = new Mesh(FORM_BALL, mat);
+    ball.position.set(0, r, 0);
+    ball.scale.setScalar(r);
+    ball.castShadow = true;
+    ball.userData.noPick = true;
+    ball.userData.noAo = true;
+    v.root.add(ball);
     const glow = { value: 0 };
     const halo = new Mesh(FORM_HALO_GEO, new ShaderMaterial({ vertexShader: FORM_HALO_VERT, fragmentShader: FORM_HALO_FRAG, uniforms: { uK: glow }, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
     halo.position.set(0, r, 0);
@@ -1560,32 +1580,70 @@ export class EntityRenderer {
     halo.userData.noPick = true;
     halo.userData.noAo = true;
     v.root.add(halo);
+    // its pieces: chips of its shell, all over it, thrown out when it bursts
+    const pieceMat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, flatShading: true, transparent: true });
+    const pieces = new InstancedMesh(FORM_PIECE, pieceMat, FORM_PIECES);
+    pieces.frustumCulled = false;
+    pieces.castShadow = true;
+    pieces.userData.noPick = true;
+    pieces.userData.noAo = true;
+    pieces.visible = false;
+    const bits: NonNullable<View['forming']>['bits'] = [];
+    for (let i = 0; i < FORM_PIECES; i++) {
+      // spread evenly over the sphere (a spiral)
+      const y = 1 - (2 * (i + 0.5)) / FORM_PIECES, rr = Math.sqrt(1 - y * y), a = i * 2.39996;
+      const d = new Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
+      const at = d.clone().multiplyScalar(r).setY(r + d.y * r);
+      const vel = d.clone().multiplyScalar(2 + 2.5 * Math.random()).add(new Vector3(0, 2 + 2 * Math.random(), 0));
+      bits.push({ at, vel, spin: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), size: r * (0.2 + 0.12 * Math.random()), q: new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), d), landed: -1 });
+      pieces.setColorAt(i, FORM_C.setHex(FORM_GREEN).offsetHSL(0, 0, (Math.random() - 0.5) * 0.1));
+    }
+    v.root.add(pieces);
     v.model.visible = false;
-    return { t: 0, ball, saved, from: new Vector3(0, r, 0), to, r, halo, glow };
+    return { t: 0, ball, mat, crack, r, halo, glow, pieces, bits, scale: v.model.scale.x };
   }
 
   private formStep(v: View, dt: number): void {
     const f = v.forming!;
     f.t += dt;
     const S = MathUtils.smootherstep;
-    const broke = FUSE_MELT + FORM_CRACK; // cracked all over
-    // shown as the two balls are one, under theirs as they go (fuseStep); then cracking all over, shaking a little
-    v.model.visible = f.t >= FUSE_MELT * 0.6;
-    f.ball.a.value = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95); // the white balls fading out as it fades in
-    const k = S(f.t, broke, broke + FORM_SHAPE);
-    f.ball.k.value = k;
-    f.ball.c.value.lerpVectors(f.from, f.to, k).add(v.root.position);
-    f.ball.r.value = f.r * 0.97;
-    f.ball.cr!.value = S(f.t, FUSE_MELT, broke) * (1 - S(k, 0, 0.6));
-    f.ball.c.value.x += Math.sin(f.t * 47) * 0.02 * f.ball.cr!.value * (1 - k);
-    // the halo: swelling with the cracks, at its brightest as the ball gives way, gone as the Golem stands
-    f.glow.value = S(f.t, FUSE_MELT * 0.9, broke) * (1 - S(k, 0.25, 1));
-    f.halo.position.copy(f.from).lerp(f.to, k);
-    f.halo.scale.setScalar(f.r * (2.4 + 0.5 * S(f.t, FUSE_MELT, broke) + 0.6 * k));
-    if (f.t < broke + FORM_SHAPE) return;
-    f.halo.removeFromParent();
-    (f.halo.material as Material).dispose();
-    unball(f.saved);
+    const burst = FUSE_MELT + FORM_CRACK;
+    const g = f.t - burst;
+    // shown as the two balls are one, under theirs as they go (fuseStep), cracking all over and shaking a little
+    f.mat.opacity = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95);
+    f.mat.transparent = f.mat.opacity < 1;
+    f.crack.value = S(f.t, FUSE_MELT, burst);
+    f.ball.position.x = Math.sin(f.t * 47) * 0.02 * f.crack.value;
+    f.ball.visible = g < 0;
+    // the halo: swelling with the cracks, a flash as it bursts, gone as the Golem stands
+    f.glow.value = S(f.t, FUSE_MELT * 0.9, burst) * (1 - S(g, 0.1, 0.9));
+    f.halo.scale.setScalar(f.r * (2.4 + 0.5 * S(f.t, FUSE_MELT, burst) + 0.8 * S(g, 0, 0.6)));
+    // the Golem in its middle once it bursts, a little crouched, standing up
+    v.model.visible = g >= 0;
+    if (g >= 0) v.model.scale.setScalar(f.scale * (0.92 + 0.08 * S(g, 0, 0.5)));
+    f.pieces.visible = g >= 0;
+    if (g >= 0) {
+      const ground = 0;
+      f.bits.forEach((b, i) => {
+        let p = FORM_P.copy(b.at).addScaledVector(b.vel, Math.min(g, b.landed < 0 ? g : b.landed));
+        const tt = b.landed < 0 ? g : b.landed;
+        p.y -= 4.5 * tt * tt;
+        if (b.landed < 0 && p.y <= ground + b.size * 0.3) b.landed = g;
+        const sink = b.landed < 0 ? 0 : S(g - b.landed, 0.2, 0.9);
+        if (b.landed >= 0) p = p.setY(ground + b.size * 0.3 - b.size * sink);
+        FORM_Q.setFromEuler(FORM_E.set(b.spin.x * tt, b.spin.y * tt, b.spin.z * tt)).premultiply(b.q);
+        const sz = b.size * (1 - sink);
+        f.pieces.setMatrixAt(i, FORM_M.compose(p, FORM_Q, FORM_S.set(sz, sz * 0.35, sz)));
+      });
+      f.pieces.instanceMatrix.needsUpdate = true;
+    }
+    if (g < FORM_DONE) return;
+    v.model.scale.setScalar(f.scale);
+    for (const o of [f.ball, f.halo, f.pieces]) {
+      o.removeFromParent();
+      (o.material as Material).dispose();
+    }
+    f.pieces.dispose();
     v.forming = undefined;
   }
 
@@ -5968,9 +6026,30 @@ const VAPOUR_FORM = 1.0;
 /** Seconds two Élémentaires take to pour into the Golem they make. */
 /** A Fusion: the Élémentaires melting into one mass (s), then the Golem rising out of it. */
 const FUSE_MELT = 1.4;
-/** The Golem's ball cracking (s), then taking the Golem's shape (s). */
+/** The Golem's ball cracking (s), then all over this long after it bursts (s); its colour, how many pieces it breaks into. */
 const FORM_CRACK = 0.9;
-const FORM_SHAPE = 1.1;
+const FORM_DONE = 1.6;
+const FORM_GREEN = 0x4f9a4c;
+const FORM_PIECES = 70;
+/** The ball: a lumpy sphere. A piece of it: a chip, flattened when placed. */
+const FORM_BALL = (() => {
+  const g = new SphereGeometry(1, 48, 32);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.035 * Math.sin(x * 9.1 + y * 4.3) * Math.cos(z * 7.7 - x * 3.1) + 0.02 * Math.sin(x * 23 + z * 19);
+    p.setXYZ(i, x * k, y * k, z * k);
+  }
+  g.computeVertexNormals();
+  return g;
+})();
+const FORM_PIECE = new IcosahedronGeometry(1, 0);
+const FORM_P = new Vector3();
+const FORM_S = new Vector3();
+const FORM_Q = new Quaternion();
+const FORM_E = new Euler();
+const FORM_M = new Matrix4();
+const FORM_C = new Color();
 /** Its halo: a soft green ring of light round the ball, a quad turned to the camera. */
 const FORM_HALO_GEO = new PlaneGeometry(1, 1);
 const FORM_HALO_VERT = /* glsl */ `
@@ -6952,15 +7031,6 @@ function ballOf(model: Object3D, b: Ball): [Mesh, Material | Material[]][] {
   return saved;
 }
 
-/** Puts back what ballOf changed. */
-function unball(saved: [Mesh, Material | Material[]][]): void {
-  for (const [mesh, m] of saved) {
-    for (const c of [mesh.material].flat()) c.dispose();
-    mesh.material = m;
-    mesh.castShadow = !!mesh.userData.ballShadow;
-    mesh.userData.noAo = false;
-  }
-}
 
 /** A crane `seen` (0 to 1: its opacity) and `up` (0 lying on its side on the ground, 1 standing); its rope and hook only
  * once it stands. */
