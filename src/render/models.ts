@@ -2096,7 +2096,19 @@ const LAUREL = { z: -0.04, cyan: [0.0, 0.62, 0.85], glow: 0.18 };
  * and slubbed), `satin` (smooth, light where it faces the eye, a fine twill), `velours` (deep where it faces the eye,
  * a soft light along its folds' edges).
  */
-const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; teamLaurel: boolean } = { cape: 'physical', teamLaurel: true };
+const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; teamLaurel: boolean; body: ApollonBody } = { cape: 'physical', teamLaurel: true, body: 'actuel' };
+/**
+ * His body's matter, tunic apart from bare skin (the user, 08/12: « distinguer … les parties sous vêtements … et les
+ * parties qui sont nues »; « est-ce qu'il faut la mettre partout ? … uniquement sur les parties à nu … ou inversement ? »).
+ * His tunic is flagged in his model (`_CLOTH`, tools/meshy/apollon-cloth-mask.py). `actuel`: as before, his v6 peach
+ * paint left as it is (the marble's paleness test misses it). `partout`: veined gold marble on all of him. `peau`: the
+ * marble on his skin, his tunic ivory linen. `tunique`: the marble on his tunic, his skin polished gold. `deux`: two
+ * stones, his skin white veined with gold, his tunic a warmer cream marble with grey veins only.
+ */
+type ApollonBody = 'actuel' | 'partout' | 'peau' | 'tunique' | 'deux';
+const BODY = APOLLON_TRY.body;
+/** His tunic's linen (`peau`), his skin's gold (`tunique`), his tunic's cream stone (`deux`). */
+const BODY_LOOK = { linen: [0.9, 0.86, 0.76], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7] };
 const HOLO = { strength: 0.55, bands: 1.6, own: 0.6 };
 const CLOTH = APOLLON_TRY.cape === 'toile' || APOLLON_TRY.cape === 'satin' || APOLLON_TRY.cape === 'velours';
 /** Apollon's skin and cloth matte (the user, 05/12: v4 looked like plastic): no sheen, little of the sky's reflection, his near-white a shade down so the bloom leaves his forms; both faces of his cape. */
@@ -2123,14 +2135,17 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
   m.onBeforeCompile = (shader, r) => {
     veins.call(m, shader, r);
     shader.uniforms.veinTime = veinTime;
-    shader.vertexShader = `attribute float _leaf;\nvarying vec3 vMarble;\nvarying float vLeaf;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
+    shader.vertexShader = `attribute float _leaf;\n${BODY === 'actuel' ? '' : 'attribute float _cloth;\n'}varying vec3 vMarble;\nvarying float vLeaf;\nvarying float vCloth;\n${shader.vertexShader}`.replace('#include <begin_vertex>', `#include <begin_vertex>
       vMarble = position;
-      vLeaf = _leaf;`);
-    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vMarble;\nvarying float vLeaf;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      vLeaf = _leaf;
+      vCloth = ${BODY === 'actuel' ? '0.0' : '_cloth'};`);
+    shader.fragmentShader = `uniform float veinTime;\nvarying vec3 vMarble;\nvarying float vLeaf;\nvarying float vCloth;\n${NOISE_GLSL}\n${shader.fragmentShader}`.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
       vec3 mp = paint / ${APOLLON_MATTE.tone.toFixed(2)};
       float mMax = max(mp.r, max(mp.g, mp.b));
       float mChroma = 1.0 - min(mp.r, min(mp.g, mp.b)) / max(mMax, 1e-3);
-      float marble = smoothstep(0.12, 0.25, mMax) * (1.0 - smoothstep(0.2, 0.3, mChroma)) * (1.0 - teamMask);
+      // v6's skin and tunic are peach (chroma 0.6 in linear light), his hair's gold far more (0.95): the bar between them
+      float marble = smoothstep(0.12, 0.25, mMax) * (1.0 - smoothstep(${BODY === 'actuel' ? '0.2, 0.3' : '0.72, 0.82'}, mChroma)) * (1.0 - teamMask);
+      float tunic = marble * vCloth, bare = marble - tunic;
       ${MARBLE_LOOK.polish ? `// polished in places, duller in others: his cloth stays matte
       roughnessFactor = mix(1.0, 0.28 + 0.4 * vatNoise(vMarble * 6.0 + 2.0), marble);` : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${MARBLE_LOOK.grain ? `{ // the stone's crystals: its surface broken finely
@@ -2154,10 +2169,30 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         float crystal = step(0.985, vatHash(floor(vMarble * 260.0))) * marble * (1.0 - gold);
         totalEmissiveRadiance += vec3(0.9, 0.95, 1.0) * crystal * 0.35 * (0.5 + 0.5 * sin(veinTime * 2.0 + vatHash(floor(vMarble * 260.0) + 3.0) * 30.0));` : ''}
         stone = mix(stone, vec3(${MARBLE.vein.join(', ')}), grey * 0.55);
+        vec3 plain = stone; // his stone with its grey veins only
         stone = mix(stone, vec3(${MARBLE.goldColour.join(', ')}), gold);
-        diffuseColor.rgb = mix(diffuseColor.rgb, stone * ${APOLLON_MATTE.tone.toFixed(2)}, marble);
-        totalEmissiveRadiance += stone * marble * 0.05; // a cool light of its own against the warm sun
-        totalEmissiveRadiance += vec3(${MARBLE.goldColour.join(', ')}) * gold * marble * ${MARBLE.glow.toFixed(2)} * (0.85 + 0.15 * sin(veinTime * 1.3 + n1 * 20.0));
+        float veined = ${{ actuel: 'marble', partout: 'marble', peau: 'bare', tunique: 'tunic', deux: 'bare' }[BODY]}; // where the gold-veined marble is
+        diffuseColor.rgb = mix(diffuseColor.rgb, stone * ${APOLLON_MATTE.tone.toFixed(2)}, veined);
+        totalEmissiveRadiance += stone * veined * 0.05; // a cool light of its own against the warm sun
+        totalEmissiveRadiance += vec3(${MARBLE.goldColour.join(', ')}) * gold * veined * ${MARBLE.glow.toFixed(2)} * (0.85 + 0.15 * sin(veinTime * 1.3 + n1 * 20.0));
+        ${BODY === 'peau' ? `{ // his tunic ivory linen: warp over weft where a thread is wider than a pixel, a slub here and there
+          float lAcross = (vMarble.x + vMarble.z) * 0.7071;
+          float lFine = 1.0 - smoothstep(0.5, 1.5, fwidth(vMarble.y * 700.0));
+          float lWeave = sin(vMarble.y * 700.0) * sin(lAcross * 700.0) * lFine;
+          float lSlub = vatNoise(vec3(lAcross * 200.0, vMarble.y * 25.0, 5.0)) - 0.5;
+          vec3 linen = vec3(${BODY_LOOK.linen.join(', ')}) * (1.0 + 0.12 * lWeave + 0.1 * lSlub) * (0.94 + 0.08 * cloud);
+          diffuseColor.rgb = mix(diffuseColor.rgb, linen * ${APOLLON_MATTE.tone.toFixed(2)}, tunic);
+        }` : ''}
+        ${BODY === 'tunique' ? `{ // his skin polished gold, a little light of its own
+          vec3 skinGold = vec3(${BODY_LOOK.skinGold.join(', ')}) * (0.92 + 0.1 * cloud);
+          diffuseColor.rgb = mix(diffuseColor.rgb, skinGold * ${APOLLON_MATTE.tone.toFixed(2)}, bare);
+          totalEmissiveRadiance += skinGold * bare * ${BODY_LOOK.skinGlow.toFixed(2)};
+        }` : ''}
+        ${BODY === 'deux' ? `{ // his tunic a warmer cream stone, its grey veins only
+          vec3 cream = plain / vec3(${MARBLE.white.join(', ')}) * vec3(${BODY_LOOK.cream.join(', ')});
+          diffuseColor.rgb = mix(diffuseColor.rgb, cream * ${APOLLON_MATTE.tone.toFixed(2)}, tunic);
+          totalEmissiveRadiance += cream * tunic * 0.04;
+        }` : ''}
         // his head's gold: sculpted, grooved, lit from within
         float onHead = smoothstep(${HAIR.above.toFixed(2)}, ${(HAIR.above + 0.02).toFixed(2)}, vMarble.y);
         float headGold = (1.0 - marble) * (1.0 - teamMask) * onHead; // all of his head that is not his face
@@ -2215,7 +2250,7 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
       ${CLOTH ? `material.clearcoat *= 1.0 - teamMask;${APOLLON_TRY.cape === 'velours' ? '' : '\n      material.sheenColor *= 1.0 - teamMask;'}` : ''}`);
   };
   const veinKey = m.customProgramCacheKey.bind(m);
-  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}${APOLLON_TRY.cape}${+APOLLON_TRY.teamLaurel}`;
+  m.customProgramCacheKey = () => `${veinKey()}veins${Object.values(MARBLE_LOOK).map(Number).join('')}${APOLLON_TRY.cape}${+APOLLON_TRY.teamLaurel}${BODY}`;
   godToon(m);
   if (MARBLE_LOOK.polish || MARBLE_LOOK.sss) {
     const toon = m.onBeforeCompile;
