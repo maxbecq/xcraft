@@ -5,6 +5,7 @@ import { addMap, buildMap, CORNERS, type MapFile, MAPS, placeOf, removeMap, turn
 import { createMatch } from '../sim/setup';
 import type { Faction } from '../data';
 import { unplayable } from '../mapplay';
+import { SLOW_OFF } from '../slow-tests';
 import { blankMap, DECOR, fromGameFile, gameCounts, gameText, type MapFile2, mineralSites, parseMap, rampTiles, seatPlace, symmetricStart, toGameFile, toGameMap, turnRamp, turnsOfSymmetry } from './format2';
 import { TEST_THUMB } from '../testthumb';
 import { TEAM_COLORS } from '../access';
@@ -187,7 +188,8 @@ describe('export pour le jeu (format 3)', () => {
   // The game's own maps, opened in the editor and exported again, give the same terrain, at every players count they
   // take (3 v 3, 4 v 4 and the Grand Sanctuaire, its relief in 557 rectangles, too).
   for (const def of Object.values(MAPS)) {
-    it(`${def.id} : format 3 → éditeur → format 3 → mapcheck → même terrain`, () => {
+    // The Grand Sanctuaire's (~35 s): each night only (src/slow-tests.ts).
+    it.skipIf(SLOW_OFF && def.id === 'sanctuaire-six')(`${def.id} : format 3 → éditeur → format 3 → mapcheck → même terrain`, () => {
       const players = Math.max(...def.players);
       const f = fromGameFile(def, def.biome, players);
       const out = parseMap1(JSON.stringify(exported(f).map));

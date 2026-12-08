@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { AI } from './ai/ai';
 import { type Faction, FACTIONS } from './data';
 import { unplayable } from './mapplay';
+import { SLOW_OFF } from './slow-tests';
 import { buildMap, MAPS, type MapFile } from './maps';
 import { ticks } from './sim/fixed';
 import { createMatch } from './sim/setup';
 
 // unplayable builds the terrain once per player count and checks every camp on it, one match of Humains for both its
 // checks (it built a terrain and a match for each): the same verdicts.
-describe('whether a map can be played, its terrain built once', () => {
+// The same verdicts as before the optimisation, every map again (~70 s): each night only (src/slow-tests.ts).
+describe.skipIf(SLOW_OFF)('whether a map can be played, its terrain built once', () => {
   for (const m of Object.values(MAPS)) it(`gives the old verdict on ${m.id}`, () => expect(unplayable(m)).toBe(unplayable(m, false)), 120_000);
 
   it('gives the old verdict on the 4 v 4 as it was, its forward start\'s workers in their default place', () => {
