@@ -35,6 +35,16 @@ export function updatePanel(h: Hud): void {
     return;
   }
   h.panelKey = key;
+  if (h.selKey !== h.writtenSel) {
+    h.writtenSel = h.selKey;
+    // Isdaris: a new selection's sheet writes itself in (hud-isdaris.css), restarted here and not at each redraw of
+    // its text (a hit changes the hit points, which rebuilds it).
+    if (document.body.classList.contains('isdaris')) {
+      h.details.classList.remove('ecrit');
+      void h.details.offsetWidth;
+      h.details.classList.add('ecrit');
+    }
+  }
   const sel = [...h.input.selected].map((id) => h.world.entities.get(id)).filter((e): e is Entity => !!e);
   h.portrait.show(sel.length === 1 ? sel[0].type : null, sel[0]?.owner);
   h.portrait.canvas.hidden = sel.length !== 1;
