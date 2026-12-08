@@ -7,7 +7,7 @@ import {
   Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
-  MathUtils, PlaneGeometry, InstancedMesh,
+  MathUtils, PlaneGeometry, InstancedMesh, DodecahedronGeometry,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -1534,33 +1534,87 @@ export class EntityRenderer {
     return true;
   }
 
+  /**
+   * The Golem out of the Élémentaires' ball (the user 08/12: « que la transformation de la boule verte au golem se fasse
+   * par lézarde qui donne des cailloux qui se reforment en golem »): the ball, the Golem laid on a sphere (ballOf), cracks
+   * all over, bursts into stones, and the stones fly to their places on the Golem's body, which shows as they settle,
+   * the stones fading into it. The stones: an instanced mesh on the view's root, their places taken from the Golem's
+   * vertices (relative to its root, which is not yet on the ground).
+   */
   private formStart(v: View, e: Entity): View['forming'] {
     v.root.updateMatrixWorld(true);
-    // measured from its root (not yet set on the ground: the positions below are its, every frame)
     const box = new Box3().setFromObject(v.model);
     const h = box.max.y - box.min.y;
-    const c = box.getCenter(new Vector3()).sub(v.root.position);
     // the big ball, resting on the ground where the Golem stands, the Élémentaires' balls going to it
     const r = 0.42 * h;
     for (const f of this.fusing) if (f.age < 0.1 && Math.hypot(f.to.x - e.x / FP, f.to.z - e.y / FP) < 1) (f.c1 = f.to.clone().setY(f.to.y + r)), (f.r1 = r);
-    const ball = { c: { value: new Vector3() }, r: { value: r * 0.97 }, k: { value: 0 }, a: { value: 1 } };
+    const ball = { c: { value: new Vector3() }, r: { value: r * 0.97 }, k: { value: 0 }, a: { value: 1 }, cr: { value: 0 } };
     const saved = ballOf(v.model, ball);
+    // its stones' places: points of its surface
+    const spots: Vector3[] = [];
+    const meshes: Mesh[] = [];
+    v.model.traverse((o) => void ((o as Mesh).isMesh && o.visible && meshes.push(o as Mesh)));
+    for (let i = 0; i < FORM_STONES * 4 && meshes.length; i++) {
+      const m = meshes[i % meshes.length];
+      const pos = m.geometry.attributes.position;
+      spots.push(new Vector3().fromBufferAttribute(pos, Math.floor(Math.random() * pos.count)).applyMatrix4(m.matrixWorld).sub(v.root.position));
+    }
+    spots.sort(() => Math.random() - 0.5).length = Math.min(spots.length, FORM_STONES);
+    // the Golem's green (its models are painted by texture: their materials' colour is white)
+    const mat = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, flatShading: true, transparent: true });
+    const stones = new InstancedMesh(FORM_STONE, mat, spots.length);
+    for (let i = 0; i < spots.length; i++) stones.setColorAt(i, FORM_C.setHex(0x2f9a3c).offsetHSL(0, 0, (Math.random() - 0.5) * 0.12));
+    stones.visible = false;
+    stones.frustumCulled = false;
+    stones.castShadow = true;
+    stones.userData.noPick = true;
+    stones.userData.noAo = true;
+    v.root.add(stones);
+    const centre = new Vector3(0, r, 0);
+    const flights = spots.map((to) => {
+      const d = new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
+      const at = centre.clone().addScaledVector(d, r * 0.9);
+      return { at, burst: at.clone().addScaledVector(d, r * (0.35 + Math.random() * 0.5)).setY(at.y + r * (0.2 + Math.random() * 0.4)), to, go: 0.15 + Math.random() * 0.35, size: h * (0.035 + Math.random() * 0.035), spin: new Euler(Math.random() * 6, Math.random() * 6, Math.random() * 6) };
+    });
     v.model.visible = false;
-    return { t: 0, ball, saved, from: new Vector3(0, r, 0), to: c, r };
+    return { t: 0, ball, saved, from: centre, r, stones, flights };
   }
 
   private formStep(v: View, dt: number): void {
     const f = v.forming!;
     f.t += dt;
     const S = MathUtils.smootherstep;
-    // shown as the two balls are one, under theirs as they go; then the ball takes the Golem's shape
-    v.model.visible = f.t >= FUSE_MELT * 0.6;
-    f.ball.a.value = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95); // the white balls fading out as it fades in (fuseStep)
-    const k = S(f.t, FUSE_MELT, FUSE_MELT + FUSE_RISE);
-    f.ball.k.value = k;
-    f.ball.c.value.lerpVectors(f.from, f.to, k).add(v.root.position);
+    const broke = FUSE_MELT + FORM_CRACK; // the ball breaks
+    // shown as the two balls are one, under theirs as they go (fuseStep); then cracking all over, shaking a little
+    v.model.visible = f.t >= FUSE_MELT * 0.6 && (f.t < broke || f.t >= broke + FORM_GATHER * 0.55);
+    f.ball.c.value.copy(f.from).add(v.root.position);
     f.ball.r.value = f.r * 0.97;
-    if (f.t < FUSE_MELT + FUSE_RISE) return;
+    if (f.t < broke) {
+      f.ball.a.value = S(f.t, FUSE_MELT * 0.6, FUSE_MELT * 0.95); // the white balls fading out as it fades in
+      f.ball.cr!.value = S(f.t, FUSE_MELT, broke);
+      f.ball.c.value.x += Math.sin(f.t * 47) * 0.02 * f.ball.cr!.value;
+      return;
+    }
+    // broken into stones: thrown out a little, then each flying to its place on the Golem, which shows as they settle
+    const g = f.t - broke;
+    f.ball.k.value = 1;
+    f.ball.cr!.value = 0;
+    f.ball.a.value = S(g, FORM_GATHER * 0.55, FORM_GATHER);
+    f.stones.visible = g < FORM_GATHER + 0.4;
+    (f.stones.material as MeshStandardMaterial).opacity = 1 - S(g, FORM_GATHER * 0.8, FORM_GATHER + 0.4);
+    f.flights.forEach((s, i) => {
+      const out = S(g, 0, s.go);
+      const home = S(g, s.go, FORM_GATHER * (0.6 + 0.4 * (s.go / 0.5)));
+      FORM_P.lerpVectors(s.at, s.burst, out).lerp(s.to, home);
+      FORM_P.y += Math.sin(Math.PI * home) * f.r * 0.25; // an arc on the way
+      FORM_E.set(s.spin.x * (1 - home), s.spin.y * (1 - home), s.spin.z * (1 - home));
+      f.stones.setMatrixAt(i, FORM_M.compose(FORM_P, FORM_Q.setFromEuler(FORM_E), FORM_S.setScalar(s.size)));
+    });
+    f.stones.instanceMatrix.needsUpdate = true;
+    if (g < FORM_GATHER + 0.4) return;
+    f.stones.removeFromParent();
+    f.stones.dispose();
+    (f.stones.material as Material).dispose();
     unball(f.saved);
     v.forming = undefined;
   }
@@ -5732,7 +5786,18 @@ const VAPOUR_FORM = 1.0;
 /** Seconds two Élémentaires take to pour into the Golem they make. */
 /** A Fusion: the Élémentaires melting into one mass (s), then the Golem rising out of it. */
 const FUSE_MELT = 1.4;
-const FUSE_RISE = 1.3;
+/** The Golem's ball cracking, then its stones flying to their places (s), how many stones. */
+const FORM_CRACK = 0.8;
+const FORM_GATHER = 1.3;
+const FORM_STONES = 90;
+const FORM_STONE = new DodecahedronGeometry(1, 0);
+const FORM_P = new Vector3();
+const FORM_S = new Vector3();
+const FORM_Q = new Quaternion();
+const FORM_E = new Euler();
+const FORM_M = new Matrix4();
+const FORM_C = new Color();
+const NO_CRACK = { value: 0 };
 /** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */
 /** The Conseil crowned: how long the old dome takes to go (s), and from how high the new one comes down (world units). */
 /** The new dome waits (s) while the old one goes, then is let down so long; without a crane it comes down from so high. Its scaffolding
@@ -6611,7 +6676,7 @@ function reachArm(arm: Object3D, fore: Object3D, s0: Vector3, e0: Vector3, h0: V
 
 /** A body's surface laid on a sphere (fusion into a Golem, units.ts fuseStep / formStep): its centre (world), radius, how
  * much of the body's own shape shows (0: a ball, 1: itself) and its opacity. */
-export type Ball = { c: { value: Vector3 }; r: { value: number }; k: { value: number }; a: { value: number } };
+export type Ball = { c: { value: Vector3 }; r: { value: number }; k: { value: number }; a: { value: number }; cr?: { value: number } };
 
 /** Gives `model` its own copies of its materials, their vertices laid on the ball `b` as much as b.k leaves them, a little
  * lumpy; its shaders of their own hidden meanwhile, its shadows off. Returns the originals, for unball. */
@@ -6624,16 +6689,25 @@ function ballOf(model: Object3D, b: Ball): [Mesh, Material | Material[]][] {
     const base = m.opacity;
     c.onBeforeCompile = (sh, r) => {
       prev.call(c, sh, r);
-      Object.assign(sh.uniforms, { uBallC: b.c, uBallR: b.r, uBallK: b.k, uBallA: b.a });
-      sh.vertexShader = `uniform vec3 uBallC;\nuniform float uBallR;\nuniform float uBallK;\n${sh.vertexShader}`
+      Object.assign(sh.uniforms, { uBallC: b.c, uBallR: b.r, uBallK: b.k, uBallA: b.a, uBallCr: b.cr ?? NO_CRACK });
+      sh.vertexShader = `uniform vec3 uBallC;\nuniform float uBallR;\nuniform float uBallK;\nvarying vec3 vBallD;\n${sh.vertexShader}`
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
   { vec3 bc = (inverse(modelMatrix) * vec4(uBallC, 1.0)).xyz; objectNormal = normalize(mix(normalize(position - bc + vec3(0.0, 1e-4, 0.0)), objectNormal, uBallK)); }`)
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
   { vec3 bw = (modelMatrix * vec4(transformed, 1.0)).xyz; vec3 bd = normalize(bw - uBallC + vec3(0.0, 1e-4, 0.0));
     // a little of how far out it was kept: its outer surfaces stay outside its inner ones (no parts fighting on one sphere)
     float bn = (0.86 + 0.14 * clamp(length(bw - uBallC) / (uBallR * 1.3), 0.0, 1.6)) * (1.0 + 0.05 * sin(bd.x * 7.0 + bd.y * 5.0) * sin(bd.z * 6.0 - bd.y * 4.0));
+    vBallD = bd;
     transformed = (inverse(modelMatrix) * vec4(mix(uBallC + bd * uBallR * bn, bw, uBallK), 1.0)).xyz; }`);
-      sh.fragmentShader = `uniform float uBallA;\n${sh.fragmentShader}`.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a *= uBallA;');
+      // cracks spreading over the ball before it breaks into stones (formStep): dark jagged lines, from one side
+      sh.fragmentShader = `uniform float uBallA;\nuniform float uBallCr;\nvarying vec3 vBallD;\n${sh.fragmentShader}`.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+  if (uBallCr > 0.0) {
+    vec3 q = vBallD * 3.0;
+    float l = min(abs(sin(q.x * 2.3 + sin(q.y * 3.1) * 1.4) * cos(q.z * 1.7 + sin(q.x * 2.9))), abs(sin(q.y * 2.9 + sin(q.z * 2.2) * 1.6)));
+    float reach = 1.0 - smoothstep(uBallCr * 2.4 - 0.4, uBallCr * 2.4, vBallD.x + 1.0);
+    gl_FragColor.rgb *= 1.0 - 0.85 * reach * (1.0 - smoothstep(0.03, 0.03 + 0.07 * uBallCr, l));
+  }
+  gl_FragColor.a *= uBallA;`);
     };
     c.customProgramCacheKey = () => `${key}|ball`;
     c.opacity = base;
