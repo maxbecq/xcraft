@@ -264,6 +264,8 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // Apollon v5 (05/12): the four ChatGPT views v5 (one-piece cape, his right fist empty), Meshy multi-image, rigged and
   // animated by Meshy (rest, walk, Archery Shot 1 mirrored to his right hand, a fall backwards), v4's golden bow bound
   // to his right fist, his red cape in the team colour (tools/meshy/apollonpack.py); 3.5 high as v4.
+  // v6 (08/12): Meshy again, his blue cape on his back, no wreath and no shield; the Hoplon shield put back, the idle
+  // damped, scaled to v5's 1.9 (tools/meshy/apollon6pack.py). His laurel to come.
   apollon: { height: 3.5 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
@@ -1826,8 +1828,8 @@ function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
   m.customProgramCacheKey = () => 'apollonbow';
 }
 
-/** His eyes (tools/meshy/apollontex: found on the front render at rest), in the model's space. */
-const APOLLON_EYES: [number, number, number][] = [[0.022, 1.734, 0.112], [0.092, 1.734, 0.112]];
+/** His eyes (v6, 08/12: found on the front render as loaded, the model 1.9 high), in the model's space. */
+const APOLLON_EYES: [number, number, number][] = [[0.027, 1.742, 0.122], [0.092, 1.742, 0.12]];
 let eyeGlow: MeshBasicMaterial | undefined;
 let irisMaterial: MeshBasicMaterial | undefined;
 /**
