@@ -37,7 +37,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -2281,6 +2281,7 @@ export class EntityRenderer {
   }
 
   private release(v: View): void {
+    this.unwreck(v);
     this.warps.get(v)?.light?.mats.forEach((m) => m.dispose());
     this.warps.delete(v);
     free(v.root, [...(v.flash?.saved ?? []), ...(v.ghost ?? [])].map(([, m]) => m));
@@ -2430,6 +2431,157 @@ export class EntityRenderer {
   }
 
   /**
+   * A building badly damaged (the user 08/12, fire B: « une version du bâtiment qui soit partiellement effondrée et
+   * enflammée »): below WRECK_HP of its hp, one corner of it breaks off at a slant (its materials' copies cut there by
+   * three clipping planes, clipIntersection: only what is past all three goes), the broken piece toppling off it and
+   * crashing in dust, stones heaped at its foot, the building sooted; it burns where it broke with drawn flames (WRECKS,
+   * effects.ts). Repaired above WRECK_MEND, it is whole again.
+   */
+  private wreckStep(v: View, e: Entity, dt: number): void {
+    const hp = e.hp / e.maxHp;
+    const busy = e.buildLeft > 0 || !!(v.crown || v.laser || v.assembly || v.bloom || v.ghost);
+    if (v.wreck && (busy || hp > WRECK_MEND || v.wreck.model !== v.model)) this.unwreck(v);
+    if (busy) return;
+    if (!v.wreck && hp < WRECK_HP && hp > 0) v.wreck = this.wreckStart(v, e);
+    const w = v.wreck;
+    if (!w) return;
+    w.age += dt;
+    const c = w.chunk;
+    if (c) {
+      const S = MathUtils.smootherstep;
+      if (w.age < 0.3) c.pivot.position.x = c.from.x + Math.sin(w.age * 80) * 0.006;
+      else if (c.landed < 0) {
+        c.vel.y -= 9 * dt;
+        c.pivot.position.addScaledVector(c.vel, dt);
+        c.pivot.rotation.x += c.spin.x * dt;
+        c.pivot.rotation.y += c.spin.y * dt;
+        c.pivot.rotation.z += c.spin.z * dt;
+        if (c.pivot.position.y <= c.rest && c.vel.y < 0) {
+          c.landed = w.age;
+          CRASHES.push({ at: c.pivot.position.clone().setY(v.root.position.y), size: (DEFS[v.type] as { size?: number }).size ?? 2 });
+        }
+      } else {
+        c.pivot.position.y -= dt * 0.4;
+        const a = 1 - S(w.age - c.landed, 0, 0.45);
+        for (const m of c.mats) Object.assign(m, { transparent: true, opacity: a });
+        if (a <= 0) {
+          c.pivot.removeFromParent();
+          c.mats.forEach((m) => m.dispose());
+          w.chunk = undefined;
+        }
+      }
+      if (w.chunk) {
+        c.inner.updateMatrixWorld(true);
+        c.local.forEach((q, i) => c.planes[i].copy(q).applyMatrix4(c.inner.matrixWorld));
+      }
+      // the stones at its foot come down with it
+      w.heap.visible = !w.chunk || c.landed >= 0;
+    }
+    WRECKS.push({ at: w.fire.clone(), foot: w.foot.clone(), size: (DEFS[v.type] as { size?: number }).size ?? 2, seed: e.id, isdaris: (DEFS[v.type] as { faction?: string }).faction === 'isdaris' });
+  }
+
+  private wreckStart(v: View, e: Entity): NonNullable<View['wreck']> {
+    v.root.updateMatrixWorld(true);
+    const box = solidBounds(v.model, false, new Box3());
+    if (box.isEmpty()) box.setFromObject(v.model);
+    const ground = v.root.position.y;
+    const h = Math.max(0.4, box.max.y - ground);
+    // which corner breaks, and how: fixed per building
+    const rnd = (i: number) => ((Math.sin(e.id * 12.9898 + i * 78.233) * 43758.5453) % 1 + 1) % 1;
+    // a front corner, towards the camera (the game's view looks north): the break seen, not hidden behind the building
+    const ix = rnd(1) < 0.5 ? 1 : -1, iz = 1;
+    const cx = MathUtils.lerp(box.min.x, box.max.x, 0.5 + ix * (0.02 + 0.12 * rnd(3)));
+    const cz = MathUtils.lerp(box.min.z, box.max.z, 0.5 + iz * (0.02 + 0.12 * rnd(4)));
+    const cornerX = ix > 0 ? box.max.x : box.min.x, cornerZ = iz > 0 ? box.max.z : box.min.z;
+    const cell = new Vector3((cx + cornerX) / 2, ground, (cz + cornerZ) / 2);
+    // broken at a slant, lower at the corner
+    const yAt = ground + h * (0.3 + 0.15 * rnd(5));
+    const n = new Vector3(ix * (0.5 + 0.4 * rnd(6)), -1, iz * (0.5 + 0.4 * rnd(7))).normalize();
+    const keep = (k: Vector3, at: Vector3) => new Plane(k.clone().normalize(), -k.clone().normalize().dot(at));
+    // the corner's three faces: what is past all three is gone
+    const planes = [keep(new Vector3(-ix, 0, 0), new Vector3(cx, 0, 0)), keep(new Vector3(0, 0, -iz), new Vector3(0, 0, cz)), keep(n, cell.clone().setY(yAt))];
+    const saved: [Mesh, Material | Material[]][] = [];
+    const mats: Material[] = [];
+    const soot = (m: Material, ps: Plane[], union: boolean, into: Material[]): Material => {
+      if (m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite)) return m;
+      const k = owned(m.clone()) as MeshStandardMaterial;
+      k.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(k, shader, rd);
+      k.customProgramCacheKey = () => m.customProgramCacheKey();
+      k.color?.multiplyScalar(0.82).lerp(RUIN_SOOT, 0.1);
+      Object.assign(k, { clippingPlanes: ps, clipIntersection: !union, clipShadows: true, side: DoubleSide });
+      into.push(k);
+      return k;
+    };
+    v.model.traverse((o) => {
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      saved.push([mesh, mesh.material]);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => soot(m, planes, false, mats)) : soot(mesh.material, planes, false, mats);
+    });
+    // the piece broken off: a copy kept only past all three planes (the planes turned round, any one cuts), toppling outwards
+    const lost = planes.map((q) => q.clone().negate());
+    const chunkMats: Material[] = [];
+    const inner = v.model.clone(true);
+    v.model.matrixWorld.decompose(inner.position, inner.quaternion, inner.scale);
+    let n0 = 0;
+    inner.traverse((o) => {
+      o.layers.set(0);
+      const mesh = o as Mesh;
+      if (!mesh.isMesh) return;
+      mesh.userData.noAo = true;
+      mesh.userData.noPick = true;
+      // a clone's meshes come in the same order as the model's
+      const orig = saved[n0++]?.[1] ?? mesh.material;
+      if ([orig].flat().some((m) => m.blending === AdditiveBlending || (m as ShaderMaterial).isShaderMaterial || (m.transparent && !m.depthWrite))) return void (mesh.visible = false);
+      mesh.material = Array.isArray(orig) ? orig.map((m) => soot(m, lost, true, chunkMats)) : soot(orig, lost, true, chunkMats);
+    });
+    const centre = new Vector3((cx + cornerX) / 2, (yAt + box.max.y) / 2, (cz + cornerZ) / 2);
+    inner.position.sub(centre);
+    const pivot = new Group();
+    pivot.position.copy(centre);
+    pivot.add(inner);
+    this.scene.add(pivot);
+    pivot.updateMatrixWorld(true);
+    const inv = inner.matrixWorld.clone().invert();
+    const local = lost.map((q) => q.clone().applyMatrix4(inv));
+    const out = new Vector3(ix, 0, iz).normalize();
+    const chunk = { pivot, inner, local, planes: lost, mats: chunkMats, from: centre.clone(), vel: out.clone().multiplyScalar(0.6 + 0.6 * rnd(8)).setY(0.4), spin: new Vector3(iz, 0, -ix).multiplyScalar(-(1.5 + 1.5 * rnd(9))), landed: -1, rest: ground + (box.max.y - yAt) * 0.15 };
+    // stones heaped at the broken corner's foot, a little past it
+    const R = Math.max(0.3, Math.min(Math.abs(cornerX - cx), Math.abs(cornerZ - cz)));
+    const size = (DEFS[v.type] as { size?: number }).size ?? 2;
+    const count = Math.round(16 * size);
+    const heap = new InstancedMesh(WRECK_STONE, WRECK_STONE_MAT, count);
+    heap.castShadow = heap.receiveShadow = true;
+    heap.userData.noPick = true;
+    heap.userData.noAo = true;
+    heap.frustumCulled = false;
+    const k = Math.sqrt(size / 2);
+    for (let i = 0; i < count; i++) {
+      const a = rnd(20 + i) * 6.28, d = R * Math.sqrt(rnd(40 + i)) * 1.1;
+      const p = new Vector3(cell.x + out.x * R * 0.6 + Math.cos(a) * d, 0, cell.z + out.z * R * 0.6 + Math.sin(a) * d);
+      const sc = new Vector3(0.12 + 0.2 * rnd(60 + i), 0.08 + 0.12 * rnd(80 + i), 0.1 + 0.16 * rnd(100 + i)).multiplyScalar(k);
+      p.y = ground + sc.y * 0.4 + h * 0.12 * Math.max(0, 1 - d / R) * rnd(120 + i);
+      heap.setMatrixAt(i, RUIN_M.compose(p.sub(v.root.position), RUIN_Q.setFromEuler(RUIN_E.set(rnd(140 + i) * 0.6, rnd(160 + i) * 6.28, rnd(180 + i) * 0.6)), sc));
+      heap.setColorAt(i, RUIN_C.setHex(RUIN_STONES[i % RUIN_STONES.length]));
+    }
+    heap.visible = false;
+    v.root.add(heap);
+    return { model: v.model, age: 0, saved, mats, chunk, heap, fire: cell.clone().setY(yAt - h * 0.05), foot: new Vector3(cell.x + out.x * R * 0.5, ground, cell.z + out.z * R * 0.5) };
+  }
+
+  /** Whole again (repaired, changed, destroyed or gone): its own materials back, its broken piece and stones taken off. */
+  private unwreck(v: View): void {
+    const w = v.wreck;
+    if (!w) return;
+    for (const [mesh, m] of w.saved) mesh.material = m;
+    w.mats.forEach((m) => m.dispose());
+    if (w.chunk) (w.chunk.pivot.removeFromParent(), w.chunk.mats.forEach((m) => m.dispose()));
+    w.heap.removeFromParent();
+    w.heap.dispose();
+    v.wreck = undefined;
+  }
+
+  /**
    * A building destroyed (fire B, the user 08/12: « ça ressemble pas vraiment à la 2D [...] un écroulement réaliste avec
    * juste le bâtiment qui plonge sous le sable, c'est pas du tout réaliste »), after the mock-up B-effondrement-realiste:
    * the building, darkened by the fire, is cut by clipping planes into four stumps of wall, each broken off at its own
@@ -2438,6 +2590,7 @@ export class EntityRenderer {
    * (RUINS, effects.ts), the fire dying down, and the heap stays a long while, fading away only at the end.
    */
   private ruinStart(v: View, id: number): Ruin {
+    this.unwreck(v);
     v.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(v.model);
     if (box.isEmpty()) box.setFromCenterAndSize(v.root.position, new Vector3(1, 1, 1));
@@ -2561,8 +2714,12 @@ export class EntityRenderer {
   private ruinStep(r: Ruin, dt: number): boolean {
     r.age += dt;
     const S = MathUtils.smootherstep;
-    const heat = 1 - MathUtils.smoothstep(r.age, 9, 18);
+    // shorter (the user 08/12: « une animation d'effondrement total plus courte lors de la mort du bâtiment »): down and
+    // burnt out in some 5 s, its heap greying to ashes, then gone quickly
+    const heat = 1 - MathUtils.smoothstep(r.age, 2.5, 4.8);
     const fade = 1 - S(r.age, RUIN_S - 2, RUIN_S);
+    r.base ??= r.mats.map((m) => (m as MeshStandardMaterial).color?.clone());
+    r.mats.forEach((m, i) => r.base![i] && (m as MeshStandardMaterial).color.copy(r.base![i]!).lerp(RUIN_ASH, 0.6 * (1 - heat)));
     for (const p of r.pieces) {
       if (!p.vel) continue;
       const o = p.obj;
@@ -3465,6 +3622,7 @@ export class EntityRenderer {
         if (v.assembly) this.assemblyStep(v, dt);
         if (v.crown) this.crownStep(v, dt);
         if (v.laser) this.laserStep(v, dt);
+        this.wreckStep(v, e, dt);
         if (v.bloom) this.bloom(v, dt);
         else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
@@ -5896,8 +6054,15 @@ const HATCH_RISE = 1.3;
 const HATCH_S = 3;
 /** A building destroyed: how long it takes to cave in, and to burn out and sink away (s). */
 /** How long a destroyed building's heap stays, fading out at the end (s). */
-const RUIN_S = 45;
+const RUIN_S = 7;
+/** A building badly damaged: broken below this share of its hp (provisional, the user 08/12 gave none), whole again
+ * once repaired past WRECK_MEND. */
+const WRECK_HP = 0.25;
+const WRECK_MEND = 0.3;
+const WRECK_STONE = new BoxGeometry(1, 1, 1);
+const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
 const RUIN_SOOT = new Color(0x1a1410);
+const RUIN_ASH = new Color(0x6e6862);
 const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
 const RUIN_C = new Color();
 const RUIN_M = new Matrix4();
@@ -5911,6 +6076,8 @@ type Ruin = {
   mats: Material[];
   rubble: { mesh: InstancedMesh; items: { from: Vector3; vel: Vector3; t0: number; T: number; rot: Euler; spin: Vector3; scale: Vector3 }[] }[];
   embers: MeshBasicMaterial;
+  /** its materials' colours, before they grey to ashes */
+  base?: (Color | undefined)[];
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */

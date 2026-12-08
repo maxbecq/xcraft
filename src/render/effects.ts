@@ -99,6 +99,9 @@ export const FUSE_STREAMS: { from: Vector3; to: Vector3; form: string }[] = [];
 /** Buildings destroyed this frame (render/units.ts ruinStep): their heap, size, how hot it still burns (0-1), whether it
  * just fell (1 on its first frame), and their fire's colours. */
 export const RUINS: { at: Vector3; size: number; heat: number; fall: number; isdaris: boolean; seed: number }[] = [];
+/** Buildings badly damaged this frame (render/units.ts wreckStep): where they broke (their fire), the foot of the broken
+ * corner, their size, and their fire's colours. */
+export const WRECKS: { at: Vector3; foot: Vector3; size: number; seed: number; isdaris: boolean }[] = [];
 /** Élémentaires catching fire (render/units.ts engulfStep), by id: their feet, the height and width the flames cover,
  * and how strong they burn (0-1). */
 export const ENGULF = new Map<number, { at: Vector3; h: number; r: number; k: number }>();
@@ -790,7 +793,7 @@ export class Effects {
       if (isGod(DEFS[d.type])) continue; // its light (godFall, from render/units.ts), no dust and no blot
       if (size) {
         this.explosion(this.at(d.x, d.y, 0.5), size);
-        this.decal(this.at(d.x, d.y, 0.04), size * 1.1, 0x1a1410, 40);
+        this.decal(this.at(d.x, d.y, 0.04), size * 1.1, 0x1a1410, 9);
       } else if (d.type === 'elemair') {
         // The air elemental thins into mist where it stood (the user, 04/12: no fall, nothing on the ground): pale puffs
         // swelling and rising, no blast, no debris, no mark.
@@ -2244,7 +2247,7 @@ export class Effects {
           this.chips.spawn(r.at.clone().add(rnd(r.size * 0.3)), v, 0.9 + Math.random() * 0.5, 0.08 + Math.random() * 0.1, i % 3 ? 0x2a2420 : 0x4a3a2c, 9, 0.5, r.at.y - 0.15);
         }
         for (let i = 0; i < 10; i++) this.vapour(r.at.clone().add(rnd(r.size * 0.4)).setY(r.at.y), 0x8a8078, 1.6, 0.4, 1.8, 0.5, 0.2, 0.5);
-        this.decal(new Vector3(r.at.x, heightAt(this.map, r.at.x, r.at.z) + 0.04, r.at.z), r.size * 1.7, 0x1a1410, 45);
+        this.decal(new Vector3(r.at.x, heightAt(this.map, r.at.x, r.at.z) + 0.04, r.at.z), r.size * 1.7, 0x1a1410, 9);
       }
       if (r.heat <= 0) continue;
       // burning in three places over the heap, as on the mock-up, not one blaze over all of it: drawn flames (the user
@@ -2261,6 +2264,16 @@ export class Effects {
         this.chips.spawn(r.at.clone().add(rnd(r.size * 0.25)), v, 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, r.at.y - 0.15);
       }
       if (Math.random() < dt * 7 * r.heat) this.spawn(this.tex.smoke, 0x3e3632, r.at.clone().add(rnd(r.size * 0.3)), new Vector3(0.3, 0.6, 0.1), 2.4, 0.25, 1.2, 0.35, 0, false);
+    }
+    // A building badly damaged: burning where it broke, drawn flames (the user 08/12, fire B), and a little at the foot
+    // of the broken corner, embers and thick smoke
+    for (const w of WRECKS.splice(0)) {
+      const c = w.isdaris ? FIRE.isdaris : FIRE.human;
+      const flick = 0.85 + 0.15 * Math.sin(performance.now() / 300 + w.seed);
+      this.sheet(`w${w.seed}`, 12, w.at, w.size * 0.17, w.size * 0.42, flick, dt);
+      this.sheet(`w${w.seed}.f`, 7, w.foot, w.size * 0.12, w.size * 0.3, 0.8, dt);
+      if (Math.random() < dt * 6) this.spawn(this.tex.smoke, Math.random() < 0.5 ? c.smoke[0] : c.smoke[1], w.at.clone().add(rnd(0.2)).setY(w.at.y + w.size * 0.5), new Vector3(0.35 + Math.random() * 0.2, 0.9 + Math.random() * 0.5, 0.12), 3.2, 0.45, 2.4, 0.6, -0.05, false);
+      if (Math.random() < dt * 6) this.chips.spawn(w.at.clone().add(rnd(w.size * 0.15)), rnd(0.8).setY(1.5 + Math.random()), 1.4, 0.03, Math.random() < 0.5 ? c.embers[0] : c.embers[1], 3, 0.5, w.foot.y - 0.15);
     }
     for (const [key, s] of this.sheets) {
       if (!s.seen) (s.f.dispose(), this.sheets.delete(key));

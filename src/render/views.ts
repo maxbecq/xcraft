@@ -147,6 +147,8 @@ export interface View {
   shift?: { old: Object3D; t: number; mode: 'up' | 'down' | 'belly' | 'vapour'; fresh: Plane[]; gone: Plane[]; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Mesh[]; oldWhole: Mesh[]; from: string; ao: [Object3D, boolean][] };
   /** The Récepteur just armed: its weapon set down from above in slabs, along cyan lines (units.ts assemblyStep). */
   assembly?: { t: number; hide: Plane[]; mid: Vector3; h: number; split: number; saved: [Mesh, Material | Material[]][]; slabs: { o: Object3D; keep: Plane[]; band: [number, number]; from: number; guide: Group; mats: MeshStandardMaterial[]; glow: [Material, number][] }[] };
+  /** A building badly damaged: a corner broken off, burning there (units.ts wreckStep). */
+  wreck?: { model: Object3D; age: number; saved: [Mesh, Material | Material[]][]; mats: Material[]; heap: InstancedMesh; fire: Vector3; foot: Vector3; chunk?: { pivot: Object3D; inner: Object3D; local: Plane[]; planes: Plane[]; mats: Material[]; from: Vector3; vel: Vector3; spin: Vector3; landed: number; rest: number } };
   /** The Conseil just become Grand Conseil: its old dome lifted away, the new one set down (units.ts crownStep). */
   crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][]; rig?: Crane; hi: number; drop: number };
   /** The Émetteur just changed: held in stasis, then cut anew by a line of laser climbing it (units.ts laserStep). */
