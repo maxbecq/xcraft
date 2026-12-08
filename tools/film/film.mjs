@@ -36,6 +36,7 @@
  *   FILM_ANGLE=90          la caméra tournée de tant de degrés autour du sujet, fixe pendant chaque plan (plusieurs angles :
  *                          un tournage par angle, puis ffmpeg concat)
  *   FILM_VUE=7             hauteur de vue de tous les plans (tuiles), à la place de celle de chaque plan
+ *   FILM_PLONGEE=15        la caméra à tant de degrés au-dessus de l'horizon (défaut : celle du jeu), pour voir un visage de face
  *   FILM_CIBLE=5           la cible factice des plans « attaque » et « ralenti » à tant de tuiles (défaut 2,2)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
  *   --survol               la souris sur le premier sujet pendant la seconde moitié des plans « proche » et « jeu »
@@ -156,7 +157,7 @@ function initScript({ biome }) {
 }
 
 // --- la scène, dans la page ---
-function setupScene({ title, SPOTS, pick, hover, gap, research }) {
+function setupScene({ title, SPOTS, pick, hover, gap, research, PLONGEE }) {
   const X = window.xcraft, w = X.world;
   X.renderer.setAnimationLoop(null); // le jeu ne dessine plus de lui-même : le banc avance chaque image
   window.__film.freeze();
@@ -174,8 +175,13 @@ function setupScene({ title, SPOTS, pick, hover, gap, research }) {
   const update = X.rig.update.bind(X.rig);
   X.rig.update = (aspect) => {
     update(aspect);
-    if (!window.__film.orbit) return;
-    const c = X.rig.camera, t = X.rig.target, a = window.__film.orbit;
+    const c = X.rig.camera, t = X.rig.target, a = window.__film.orbit || 0;
+    if (!a && !PLONGEE) return;
+    if (PLONGEE) {
+      // FILM_PLONGEE : la caméra à tant de degrés au-dessus de l'horizon, même distance (le jeu garde la sienne)
+      const d = c.position.distanceTo(t), h = Math.hypot(c.position.x - t.x, c.position.z - t.z) || 1, e = (PLONGEE * Math.PI) / 180;
+      c.position.set(t.x + ((c.position.x - t.x) / h) * d * Math.cos(e), t.y + d * Math.sin(e), t.z + ((c.position.z - t.z) / h) * d * Math.cos(e));
+    }
     const dx = c.position.x - t.x, dz = c.position.z - t.z;
     c.position.x = t.x + dx * Math.cos(a) + dz * Math.sin(a);
     c.position.z = t.z - dx * Math.sin(a) + dz * Math.cos(a);
@@ -337,7 +343,7 @@ async function openScene(g) {
   if (opts.alt) q.set('alt', String(opts.alt));
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
-  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined });
+  await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined, PLONGEE: +(process.env.FILM_PLONGEE ?? 0) });
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;
 }

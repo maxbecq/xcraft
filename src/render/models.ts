@@ -1832,6 +1832,7 @@ function leatherBow(m: MeshStandardMaterial, geo: BufferGeometry): void {
 const APOLLON_EYES: [number, number, number][] = [[0.027, 1.742, 0.122], [0.092, 1.742, 0.12]];
 let eyeGlow: MeshBasicMaterial | undefined;
 let irisMaterial: MeshBasicMaterial | undefined;
+let eyeLeak: SpriteMaterial | undefined;
 /**
  * His eyes' light, the shape of his carved eyes (the user, 06/12: "ça ne suit pas la forme de l'oeil, seulement de son
  * iris. Il faut que ça aie la forme de son oeil"): an almond of soft cyan light, brighter to its middle, a streaked iris
@@ -1909,6 +1910,14 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     // light showed past the bridge of his nose, off his face; the glow was a sprite, turned to the camera whatever the side.
     eyeGlow = new MeshBasicMaterial({ map: new CanvasTexture(cv), color: new Color(0.2, 0.9, 1.1), transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
     // (drawn a little before the face they lie on, or the socket's facets cut into them)
+    // laid over (not added: on his white marble added cyan was white)
+    eyeLeak = new SpriteMaterial({ map: eyeGlow.map, color: new Color(0.0, 0.66, 1.0), opacity: EYE.leak, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
+    // faded by how much his face (+Z of his model, the sprite's frame) turns to the eye: in the shader, as a unit's
+    // copy of him (SkeletonUtils) keeps no onBeforeRender
+    eyeLeak.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('void main() {', 'varying float vFacing;\nvoid main() {\n  vFacing = normalize((modelViewMatrix * vec4(0.0, 0.0, 1.0, 0.0)).xyz).z;');
+      shader.fragmentShader = shader.fragmentShader.replace('void main() {', 'varying float vFacing;\nvoid main() {').replace('#include <tonemapping_fragment>', 'gl_FragColor.a *= clamp((vFacing - 0.15) / 0.35, 0.0, 1.0);\n  #include <tonemapping_fragment>');
+    };
     irisMaterial = new MeshBasicMaterial({ map: irisTexture(), color: new Color(1.3, 1.3, 1.3), transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
   }
   // in the model's space
@@ -1972,7 +1981,15 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
     lay(iris, EYE.out, z);
     lay(s, EYE.out * 2, z);
     iris.userData.noPick = s.userData.noPick = true; // light, not him: no part of what a click or his outline takes
-    eyes.add(iris, s);
+    // Their light seen from the game's camera too (the user, 08/12: « ajouter les yeux luminescents … pour se rendre
+    // compte »): from 45° above, v6's fringe and brows hide his eyes. A glow over each, drawn over his hair, only while
+    // he faces the camera (from the side it showed off his face, 06/12).
+    const leak = new Sprite(eyeLeak);
+    leak.position.set(x + EYE.dx + side * EYE.apart, y + EYE.up, z + EYE.leakOut); // (lay has put the iris's own at 0)
+    leak.scale.setScalar(EYE.leakSize);
+    leak.renderOrder = 4;
+    leak.userData.noPick = true;
+    eyes.add(iris, s, leak);
   }
   return eyes;
 }
@@ -1986,7 +2003,7 @@ const CAPE_INSIDE = 0.45;
  * nez, les yeux ne sont pas centrés, mais trop à gauche"). Measured on the mesh as loaded: his nose's ridge at x 0.063,
  * his face's middle at 0.0575, his sockets level in depth; the lights stood about 0.038.
  */
-const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.024 };
+const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.024, leak: 1, leakSize: 0.08, leakOut: 0.03 };
 
 /** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
 const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
@@ -2108,13 +2125,14 @@ const APOLLON_TRY: { cape: 'physical' | 'holo' | 'toile' | 'satin' | 'velours'; 
 type ApollonBody = 'actuel' | 'partout' | 'peau' | 'tunique' | 'deux';
 const BODY = APOLLON_TRY.body;
 /** His tunic's linen (`peau`), his skin's gold (`tunique`), his tunic's cream stone (`deux`). */
-const BODY_LOOK = { linen: [0.86, 0.8, 0.66], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7], headVeins: 2.2 };
+const BODY_LOOK = { linen: [0.48, 0.41, 0.3], skinGold: [0.95, 0.68, 0.3], skinGlow: 0.18, cream: [0.92, 0.85, 0.7], headVeins: 2.2 };
 /**
  * His tunic's Greek key bands (the user, 08/12: « rendu lin renforcé avec des motifs géométriques grecs en cyan avec
  * halo »): a running key between two rules, at its hem and at its belt (model metres, bottom and top of each band),
  * its cells `cell` metres, cyan with a light round it.
  */
-const KEY = { bands: [[0.74, 0.83], [1.065, 1.13]], cell: 0.0085, cyan: [0.0, 0.7, 0.95], glow: 1.2, halo: 0.3 };
+// its light bluer and softer than first (the user, 08/12: « moins éblouissant, peut-être plus bleu que blanc »)
+const KEY = { bands: [[0.74, 0.83], [1.065, 1.13]], cell: 0.0085, cyan: [0.0, 0.62, 0.95], light: [0.02, 0.3, 1.0], glow: 0.45, halo: 0.12 };
 /** One cell of the key, row by row from the bottom, bit c for column c (8 columns): spiral hooks joined by a rule. */
 const KEY_ROWS = [0x7f, 0x41, 0x5d, 0x55, 0x51, 0x5f, 0x40, 0x7f];
 const HOLO = { strength: 0.55, bands: 1.6, own: 0.6 };
@@ -2207,7 +2225,7 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
           vec3 kCyan = vec3(${KEY.cyan.join(', ')});
           linen = mix(linen, kCyan, kLine);
           diffuseColor.rgb = mix(diffuseColor.rgb, linen * ${APOLLON_MATTE.tone.toFixed(2)}, tunic);
-          totalEmissiveRadiance += kCyan * tunic * (kLine * ${KEY.glow.toFixed(2)} + kBand * ${KEY.halo.toFixed(2)}) * (0.85 + 0.15 * sin(veinTime * 1.1 + kU * 0.05));
+          totalEmissiveRadiance += vec3(${KEY.light.join(', ')}) * tunic * (kLine * ${KEY.glow.toFixed(2)} + kBand * ${KEY.halo.toFixed(2)}) * (0.85 + 0.15 * sin(veinTime * 1.1 + kU * 0.05));
         }` : ''}
         ${BODY === 'tunique' ? `{ // his skin polished gold, a little light of its own
           vec3 skinGold = vec3(${BODY_LOOK.skinGold.join(', ')}) * (0.92 + 0.1 * cloud);
