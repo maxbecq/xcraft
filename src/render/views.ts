@@ -51,7 +51,7 @@ export interface View {
   hp?: number;
   flash?: { left: number; saved: [Mesh, Material | Material[]][] };
   /** A Jeune Drake in its Mutation cocoon (render/cocoon.ts), and its own scale to put back. */
-  cocoon?: { egg: Cocoon; scale: number };
+  cocoon?: { egg: Cocoon; scale: number; y: number };
   /** A Z socle evolving in its steel egg (render/zshell.ts), and the evolution's length (ticks) when it began. */
   zshell?: { shell: ZShell; total: number };
   /** A Portail linked to another: its glass rippling and its tube of energy up to a satellite (render/uplink.ts). */

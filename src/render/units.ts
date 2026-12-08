@@ -2218,15 +2218,17 @@ export class EntityRenderer {
       return;
     }
     if (!v.cocoon) {
-      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model, FLY_HEIGHT), scale: v.model.scale.x };
+      v.cocoon = { egg: new Cocoon((e.radius / FP) * 0.95, v.model, FLY_HEIGHT), scale: v.model.scale.x, y: v.model.position.y };
       v.root.add(v.cocoon.egg.mesh);
     }
     const egg = v.cocoon.egg;
-    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), dt);
+    egg.step(1 - e.evolving / ticks(BALANCE.abilities.mutationdrake.duration), dt, e.evolving / ticks(1));
     // Down from the air and curled up inside, sized with the shell (small while it closes, growing as it swells) so no
     // wing pokes out, even in a flap.
-    v.model.scale.setScalar(v.cocoon.scale * 0.34 * (egg.size / ((e.radius / FP) * 0.95 * 0.78)));
-    v.model.position.y = Math.max(0.05, egg.centre - egg.size * 0.35);
+    // curling up as the shell closes round it, from its own size and height
+    const curled = 0.34 * (egg.size / ((e.radius / FP) * 0.95 * 0.78));
+    v.model.scale.setScalar(v.cocoon.scale * MathUtils.lerp(1, curled, egg.form));
+    v.model.position.y = MathUtils.lerp(v.cocoon.y, Math.max(0.05, egg.centre - egg.size * 0.35), egg.form);
   }
 
   /** A Z socle evolving: its legs and body folding into a steel egg, its LCD band filling (render/zshell.ts). */
