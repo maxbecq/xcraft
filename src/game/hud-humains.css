@@ -159,7 +159,9 @@
   :root body.humains.humains .console::before, :root body.humains.humains .console::after { display: none; }
 }
 /* The experimental gameplay's sheet (right edge, style.css): its text kept inside the frame's corner brackets. */
-:root body.humains.humains.alt .console > .hud-panel { padding: 18px 20px 22px !important; box-sizing: border-box; width: 220px !important; }
+:root body.humains.humains.alt .console > .hud-panel { padding: 20px 22px 28px !important; box-sizing: border-box; width: 220px !important; }
+/* A long name wraps inside it, even one long word. */
+:root body.humains.humains:is(.alt, .mobile) .hud-panel .name { overflow-wrap: anywhere; }
 /* Its portrait in the console's arched mask and frame, at the frame's own proportions (95 × 108). */
 :root body.humains.humains.alt .hud-panel .portrait {
   width: 113px !important; height: 128px !important; object-fit: cover; border: 0; border-radius: 0; clip-path: none; box-shadow: none;
@@ -175,3 +177,11 @@
   background: url('/hud/humains/minimap-anneau.png') 0 0 / 100% 100% no-repeat;
 }
 :root body.humains.humains.alt .console > .map-slot > .minimap { width: 168px !important; height: 168px !important; }
+/* Phones: the sheet's frame drawn smaller (its 105 px corners at 32 px, not 52.5) so a 112 px sheet keeps room inside,
+   and the text held clear of its corner brackets. */
+:root body.humains.humains.mobile .console > .hud-panel.slot { border-image-width: 32px; padding: 12px 16px 18px !important; }
+/* …upright, the picture under the name moved off the frame's left bracket. */
+@media (orientation: portrait) and (max-width: 520px) {
+  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .portrait { left: 16px; top: 36px; }
+  :root body.humains.humains.mobile .hud-panel:has(.details > .name) .details > :not(.name) { margin-left: 64px !important; }
+}
