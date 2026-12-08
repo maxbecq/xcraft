@@ -995,7 +995,7 @@ function avalanche(r: Rig, dt: number, t: number): void {
 
 /**
  * The Golem's death (RigSpec.stones): its stones let go and tumble down into a heap round its feet, each falling,
- * bouncing once and rolling to a stop; its light and sash go out. `state` holds each stone's flight, made at the
+ * bouncing once and rolling to a stop; its belt goes out. `state` holds each stone's flight, made at the
  * first call. Render only.
  */
 export function crumble(r: Rig, dt: number, state: { v?: Vector3[]; w?: Vector3[]; rest?: number[] }): void {
@@ -1017,9 +1017,8 @@ export function crumble(r: Rig, dt: number, state: { v?: Vector3[]; w?: Vector3[
       // a heap: the higher stones come to rest on the lower ones
       state.rest!.push(r.spec.hip * (0.12 + 0.35 * Math.min(1, s.bone.position.y / (r.spec.hip * 2.3))));
     });
-    // What is not a stone (its light inside, the sash on its chest) goes out with it: merged with the stones in one
-    // mesh (models.ts mergeBlender), it cannot be hidden, so its bones shrink to nothing. Squashed onto the heap,
-    // it read as a machine part.
+    // What is not a stone (the belt on its chest) goes out with it: one mesh with the stones, it cannot be hidden,
+    // so its bones shrink to nothing. Squashed onto the heap, it read as a machine part.
     r.hips.scale.setScalar(1e-3);
   }
   r.stones!.forEach((s, i) => {

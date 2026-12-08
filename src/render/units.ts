@@ -1622,7 +1622,7 @@ export class EntityRenderer {
             this.dying.push({ v, age: 0, side: 0, mist });
             continue;
           }
-          // The Golem's stones keep their turquoise as they fall (its light goes out: render/godrig.ts crumble).
+          // The Golem's stones keep their own colour as they fall, not the corpse's (render/godrig.ts crumble).
           if (!v.rig?.stones?.length) toCorpse(v.model);
           const d = DEFS[v.type] as UnitDef | undefined;
           this.burst(v.root.position.clone().setY(v.root.position.y + (v.model.position.y > 0.5 ? v.model.position.y : 0) + 0.5), !!d?.mechanical || d?.faction === 'z');
