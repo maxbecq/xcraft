@@ -63,7 +63,7 @@ import { NetGame } from './game/netui';
 import { GroupGame } from './game/netgroupui';
 import { ChatBox, cssColor } from './game/chatbox';
 import { controlFields, PAUSE_HTML, sandboxFields, TOOLS_HTML } from './game/pausemenu';
-import { autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
+import { analysisMore, autoMeasures, downloadReplay, GAME_VERSION, measuresButtons, measuresFile, type Replay, type ReplayEnd, REPLAY_RULES, replaySource, saveFile, saveReplay, withReplayBiome } from './game/replay';
 import { GUARDED, guardTaps } from './game/tapguard';
 import { ATTRACT, factions, foeFaction, gameSpeed, MAP, myFaction, MULTI, NET_ROLE, page, params, PLAYER, REPLAY, SANDBOX, slots, SPECTATE, TOUCH } from './game/config';
 import { askPersist, registerWorker } from './storage';
@@ -182,6 +182,7 @@ window.addEventListener('beforeunload', (e) => {
 // A game left before its end is kept too.
 window.addEventListener('pagehide', () => keepGame(true));
 // The tab closed while measuring: the measures handed to the downloads, if the browser still takes them (no dialog).
+// Not when the game itself leaves the page (page.leaving): the analysis and the pause menu have the button.
 window.addEventListener('pagehide', () => measuresOnce());
 const map = world.map;
 const scene = new Scene();
@@ -244,9 +245,9 @@ let pending: Command[] = [];
 // Bac à sable: the options picked before the match (`&outils=unlimited,instant,reveal`), turned on at its first tick.
 if (SANDBOX) for (const tool of params.get('outils')?.split(',') ?? []) if (tool in SANDBOX_TOOLS) pending.push({ player: PLAYER, kind: 'sandbox', ids: [], tool: tool as SandboxTool, on: true });
 
+// The network banner has the measures' button: nothing saved by itself as an online game breaks off.
 const keepNetGame = () => {
   keepGame(false, 'network');
-  measuresOnce();
   return saved;
 };
 const netGame = MULTI
@@ -364,17 +365,18 @@ function saveMeasures(): void {
   measured ||= f.name; // saved again under the same name (the banner says it)
   saveFile(measured, f.text);
   showRecButtons();
-  if (world.winner !== null) hud.banner.hidden = true; // drawn again with the file's name
+  // Drawn again with the file's name; not under the analysis, whose buttons click the banner's own (rebuilt, they
+  // would be detached and do nothing).
+  if (world.winner !== null && !analysed) hud.banner.hidden = true;
 }
 /** Saved once by itself, on leaving before the end (a save by hand mid-game does not count). */
 let autoSaved = false;
-/** Leaving the game (tab closed, quit, restart): the measures saved by themselves, once, if it is not over (see
- * autoMeasures). Whether a file went, so the page waits a moment for the download. */
-function measuresOnce(): boolean {
-  if (!autoMeasures(rec.on, autoSaved, world.winner !== null)) return false;
+/** The tab closed: the measures saved by themselves, once, if the game is not over and not leaving by its own
+ * buttons (see autoMeasures). */
+function measuresOnce(): void {
+  if (!autoMeasures(rec.on, autoSaved, world.winner !== null, page.leaving)) return;
   autoSaved = true;
   saveMeasures();
-  return true;
 }
 const hud = new Hud(world, map, PLAYER, input, scene, issue, audio, SPECTATE);
 const wellFree = (w: Entity) => freeAsSeen(hud, w);
@@ -551,7 +553,10 @@ const lostBanner = document.createElement('div');
 lostBanner.className = 'net-banner ctx-lost';
 lostBanner.hidden = true;
 lostBanner.innerHTML = `<h2>Affichage perdu</h2><p>${net ? 'La partie continue : l’image revient dès que possible.' : 'La partie est en pause : l’image revient dès que possible.'}</p><button hidden>Recharger la page</button>`;
-lostBanner.querySelector('button')!.onclick = () => location.reload();
+lostBanner.querySelector('button')!.onclick = () => {
+  page.leaving = true; // left by the game's own button: no measures saved by themselves on the way out
+  location.reload();
+};
 document.body.append(lostBanner);
 let lostTimer = 0;
 /**
@@ -624,9 +629,8 @@ document.addEventListener('click', (e) => {
   }
   else if (p === 'fullscreen') toggleFullscreen();
   else if (p === 'restart' && !net) {
-    const fresh = measuresOnce();
     page.leaving = true;
-    setTimeout(() => location.reload(), fresh ? 400 : 0);
+    location.reload();
   }
   else if (p === 'restart' && link && !button?.closest('.hud-banner')) return;
   else if (p === 'restart' && link && !netGame.rematchAsked) {
@@ -647,17 +651,17 @@ document.addEventListener('click', (e) => {
       netGame.stopNetClock?.();
       link.leave();
     }
-    // From the end banner, its other buttons come along to the analysis' bar.
-    const more = button.closest('.hud-banner') ? [...button.parentElement!.querySelectorAll<HTMLElement>('button[data-p]')].filter((b) => b !== button) : [];
+    // From the end banner, its other buttons come along to the analysis' bar; from the pause menu, its measures button.
+    const fromBanner = !!button.closest('.hud-banner');
+    const others = fromBanner ? [...button.parentElement!.querySelectorAll<HTMLElement>('button[data-p]')].filter((b) => b !== button) : [];
+    const more = analysisMore(fromBanner, others, pause.querySelector<HTMLElement>('[data-p="perfrec"]'), rec.on);
     void askPersist(); // a calm moment, on a click: keep the game's files on this device
     showRecap(recap, world, world.players.map((q) => FACTIONS[q.faction].name), () => button.click(), more);
   }
   else if (p === 'quit' || p === 'restart') {
     link?.leave();
-    // Left before the end, measuring: the measures saved first, the page left a moment later so the download goes through.
-    const fresh = measuresOnce();
     page.leaving = true;
-    setTimeout(() => (location.search = `?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`), fresh ? 400 : 0);
+    location.search = `?biome=${biome.id}&camp=${myFaction}&adversaire=${foeFaction}&map=${MAP.id}`;
   }
 });
 // Captured first: while paused, game hotkeys do nothing; F1, F10 and Escape close the menu.

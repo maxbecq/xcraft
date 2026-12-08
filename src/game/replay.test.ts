@@ -4,7 +4,7 @@ import { AI } from '../ai/ai';
 import { MAPS, mapFile } from '../maps';
 import { commandOk } from '../net';
 import { createMatch } from '../sim/setup';
-import { autoMeasures, GAME_VERSION, measuresButtons, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
+import { analysisMore, autoMeasures, GAME_VERSION, measuresButtons, measuresFile, parseReplay, type Replay, REPLAY_KEY, REPLAY_MAX_BYTES, REPLAY_RULES, readReplay, replaySource, versionNote, withReplayBiome } from './replay';
 
 const good = { v: 1, map: 'origine', factions: ['humains', 'z'], teams: [0, 1], biome: 'glace', handicap: [100, 100], ticks: [[3, [{ player: 0, kind: 'stop', ids: [1] }]], [9, [{ player: 1, kind: 'stop', ids: [2] }]]] };
 const text = (r: object) => JSON.stringify(r);
@@ -183,10 +183,23 @@ describe('measures at the end of a game (the user, 06/12: a button, no download 
     expect(saved).toContain('<b>x.json</b>');
     expect(saved).toContain('Enregistrer à nouveau');
   });
-  it('saves by itself only on leaving a measured game before its end, once', () => {
-    expect(autoMeasures(true, false, false)).toBe(true);
-    expect(autoMeasures(true, false, true)).toBe(false); // over: the button
-    expect(autoMeasures(true, true, false)).toBe(false);
-    expect(autoMeasures(false, false, false)).toBe(false);
+  it('saves by itself only when the tab closes on a measured game before its end, once', () => {
+    expect(autoMeasures(true, false, false, false)).toBe(true);
+    expect(autoMeasures(true, true, false, false)).toBe(false);
+    expect(autoMeasures(false, false, false, false)).toBe(false);
+  });
+  it('never saves by itself at the end of a game won or lost, nor when the game leaves by its own buttons (the user, 08/12)', () => {
+    for (const autoSaved of [false, true]) {
+      expect(autoMeasures(true, autoSaved, true, false)).toBe(false); // won or lost: the button
+      expect(autoMeasures(true, autoSaved, true, true)).toBe(false);
+      expect(autoMeasures(true, autoSaved, false, true)).toBe(false); // Quitter, Recommencer, the analysis' way to the menu
+    }
+  });
+  it('the analysis keeps a measures button, from the end banner or from the pause menu', () => {
+    const banner = ['restart', 'replay', 'perfrec'];
+    expect(analysisMore(true, banner, 'pause-perfrec', true)).toEqual(banner);
+    expect(analysisMore(false, [], 'pause-perfrec', true)).toEqual(['pause-perfrec']);
+    expect(analysisMore(false, [], 'pause-perfrec', false)).toEqual([]);
+    expect(analysisMore(false, [], null, true)).toEqual([]);
   });
 });

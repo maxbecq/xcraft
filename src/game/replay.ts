@@ -231,10 +231,21 @@ export function measuresButtons(on: boolean, saved: string): string {
 }
 
 /**
- * Whether the measures are saved by themselves as the game is left (tab closed, quit, restart): only before its end,
- * once, or they would be lost. Once the game is `over`, the end banner's button alone saves them.
+ * Whether the measures are saved by themselves as the game is left: only when the tab is closed before the game's end,
+ * once, or they would be lost. Left by the game's own buttons (`leaving`: Quitter, Recommencer, the analysis' way to the
+ * menu), never: the analysis and the pause menu have the button (the user, 08/12: the file saved by itself again, and on
+ * an iPhone its download dialog, cancelled, relaunched the match over and over).
  */
-export const autoMeasures = (on: boolean, autoSaved: boolean, over: boolean): boolean => on && !autoSaved && !over;
+export const autoMeasures = (on: boolean, autoSaved: boolean, over: boolean, leaving: boolean): boolean => on && !autoSaved && !over && !leaving;
+
+/**
+ * The buttons the analysis' bar takes along on the way to the menu: from the end banner, its others (« Enregistrer les
+ * mesures » among them); from the pause menu's « Quitter la partie », its measures button if the game is measured.
+ */
+export function analysisMore<T>(fromBanner: boolean, bannerOthers: T[], pauseMeasures: T | null, on: boolean): T[] {
+  if (fromBanner) return bannerOthers;
+  return on && pauseMeasures ? [pauseMeasures] : [];
+}
 
 /** Lets the player pick a replay file, then plays it. */
 export function openReplayFile(): void {
