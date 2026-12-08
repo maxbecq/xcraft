@@ -1984,9 +1984,10 @@ const CAPE_INSIDE = 0.45;
  * His eyes' almond (width, height), where they sit on the eyes found (sideways, further apart, up, out of them), their
  * tilt, and the glow's size over them, in the model's space. Sideways: about his nose (the user, 06/12: "par rapport au
  * nez, les yeux ne sont pas centrés, mais trop à gauche"). Measured on the mesh as loaded: his nose's ridge at x 0.063,
- * his face's middle at 0.0575, his sockets level in depth; the lights stood about 0.038.
+ * his face's middle at 0.0575, his sockets level in depth; the lights stood about 0.038. Lowered under his brows into
+ * his sockets (the user, 08/12: « les pupilles lumineuses … semblent décalées … devant et vers le haut »).
  */
-const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: 0.006, out: 0.003, tilt: 0.08, glow: 0.034, light: 0.9, lightR: 0.03 };
+const EYE = { w: 0.03, h: 0.013, dx: 0.003, apart: 0.0015, up: -0.008, out: 0.003, tilt: 0.08, glow: 0.034, light: 0.9, lightR: 0.03 };
 
 /** His sun halo (the user's references, 06/12: "Holy light", "2"): its middle behind his head, in the model's space. */
 const HALO = { at: new Vector3(0.057, 1.75, -0.07), r: 0.16 };
@@ -2118,8 +2119,10 @@ const BODY_LOOK = { linen: [0.06, 0.048, 0.033], skinGold: [0.95, 0.68, 0.3], sk
 // its light bluer and softer than first (the user, 08/12: « moins éblouissant, peut-être plus bleu que blanc »)
 /** His face (model metres): centre and half sizes of the ellipsoid kept clear of gold cracks. */
 /** His cape's edge over his shoulders (model metres): beyond `side` from his middle `cx`, in front of `back` (z, faded), above
- * `below`, it starts at `edge` and covers him up to `top`, its paint there `blue` of his team colour. */
-const SHOULDER = { cx: 0.0575, side: 0.15, back: [-0.07, -0.04], edge: 1.455, below: 1.3, top: 1.56, blue: 0.22 };
+ * `below`, it starts at `edge` and covers him (back to `fillBack`: where the cut stopped, a V) up to `top`, its paint there `blue` of his team colour. */
+/** His skirt's hem (model metres): before and behind him, and at his sides, where its folds end on the mesh. */
+const HEM = { front: 0.705, side: 0.727 };
+const SHOULDER = { cx: 0.0575, side: 0.15, back: [-0.08, -0.07], fillBack: [-0.2, -0.18], edge: 1.475, below: 1.3, top: 1.56, blue: 0.22 };
 const FACE = { centre: [0.06, 1.72, 0.13], radii: [0.085, 0.12, 0.11] };
 const KEY = { bands: [[0.74, 0.83], [1.065, 1.13]], cell: 0.0085, cyan: [0.0, 0.62, 0.95], light: [0.02, 0.3, 1.0], glow: 0.45, halo: 0.12 };
 /** One cell of the key, row by row from the bottom, bit c for column c (8 columns): spiral hooks joined by a rule. */
@@ -2165,14 +2168,21 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
         float capeCut = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.back[0].toFixed(2)}, ${SHOULDER.back[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${SHOULDER.below.toFixed(2)}, vMarble.y);
         float fringe = (1.0 - teamMask) * (1.0 - smoothstep(0.12, 0.25, mMax)) * step(0.2, vMarble.y) * (1.0 - step(1.58, vMarble.y)); // dark paint on his body: a seam, not a colour
         // above it, his cape whole: its painted edge was ragged
-        float capeFill = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.back[0].toFixed(2)}, ${SHOULDER.back[1].toFixed(2)}, vMarble.z) * smoothstep(${(SHOULDER.edge + 0.005).toFixed(3)}, ${(SHOULDER.edge + 0.015).toFixed(3)}, vMarble.y) * step(vMarble.y, ${SHOULDER.top.toFixed(2)});
+        float capeFill = step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * smoothstep(${SHOULDER.fillBack[0].toFixed(2)}, ${SHOULDER.fillBack[1].toFixed(2)}, vMarble.z) * smoothstep(${(SHOULDER.edge + 0.005).toFixed(3)}, ${(SHOULDER.edge + 0.015).toFixed(3)}, vMarble.y) * step(vMarble.y, ${SHOULDER.top.toFixed(2)});
         diffuseColor.rgb = mix(diffuseColor.rgb, teamColor * ${SHOULDER.blue.toFixed(2)}, capeFill * (1.0 - teamMask));
+        // behind, where his cape turns down his back, its pale half-painted rim below the edge his skin too: it drew a
+        // point there (the user, 08/12: « il reste toujours une petite pointe ici, il faut la couper à la base »)
+        capeCut = max(capeCut, step(${SHOULDER.side.toFixed(2)}, abs(vMarble.x - ${SHOULDER.cx.toFixed(4)})) * step(${SHOULDER.fillBack[1].toFixed(2)}, vMarble.z) * (1.0 - smoothstep(${SHOULDER.edge.toFixed(3)}, ${(SHOULDER.edge + 0.01).toFixed(3)}, vMarble.y)) * step(${(SHOULDER.edge - 0.04).toFixed(3)}, vMarble.y) * (1.0 - smoothstep(0.4, 0.8, teamMask)));
         teamMask = max(teamMask * (1.0 - capeCut), capeFill);
         marble = max(marble, max(capeCut, fringe) * (1.0 - teamMask));
       }`}
       // his skirt cut sharp at its hem (the user, 08/12: the mask « ne s'arrête pas net au bord de la tunique »): its mask
       // reaches below the hem (tools/meshy/apollon-cloth-mask.py HEM_PAD), the hem drawn here at the key's lower rule
-      float tunic = marble * (vMarble.y < ${(KEY.bands[0][0] + 0.15).toFixed(2)} ? step(0.5, vCloth) * step(${KEY.bands[0][0].toFixed(3)}, vMarble.y) : vCloth), bare = marble - tunic;
+      // its hem where his skirt's folds end, lower before and behind him than at his sides (the user, 08/12, on the key
+      // band: « le motif des clés et le masque de la tunique ne sont pas encore bien positionnés »); its edges elsewhere
+      // (his armholes, the user: « l'ourlet de la tunique qui entoure les aisselles … propre ») a line, not a blur
+      float hemY = ${HEM.front.toFixed(3)} + ${(HEM.side - HEM.front).toFixed(3)} * pow(sin(atan(vMarble.x - ${SHOULDER.cx.toFixed(4)}, vMarble.z)), 2.0);
+      float tunic = marble * (vMarble.y < ${(KEY.bands[0][0] + 0.15).toFixed(2)} ? step(0.5, vCloth) * step(hemY, vMarble.y) : smoothstep(0.42, 0.58, vCloth)), bare = marble - tunic;
       ${MARBLE_LOOK.polish ? `// polished in places, duller in others: his cloth stays matte
       roughnessFactor = mix(1.0, 0.28 + 0.4 * vatNoise(vMarble * 6.0 + 2.0), marble);` : ''}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       ${MARBLE_LOOK.grain ? `{ // the stone's crystals: its surface broken finely
@@ -2214,8 +2224,8 @@ function apollonSkin(skin: MeshStandardMaterial): MeshStandardMaterial {
           // the Greek key: around him (arc length about his axis), in cells; a rule, a gap, the key, a gap, a rule
           float kU = atan(vMarble.x, vMarble.z) * length(vMarble.xz) / ${KEY.cell.toFixed(4)};
           float kLine = 0.0, kBand = 0.0;
-          ${KEY.bands.map(([a, b]) => `{
-            float kv = (vMarble.y - ${a.toFixed(3)}) / ${((b - a) / 12).toFixed(5)}; // 12 cells high
+          ${KEY.bands.map(([a, b], i) => `{
+            float kv = (vMarble.y - ${i === 0 ? 'hemY' : a.toFixed(3)}) / ${((b - a) / 12).toFixed(5)}; // 12 cells high, the lower band on his hem
             float inBand = step(0.0, kv) * step(kv, 12.0);
             int row = int(floor(kv));
             int col = int(mod(floor(kU), 8.0));
