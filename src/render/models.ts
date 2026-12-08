@@ -530,9 +530,9 @@ const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'seth', 'apollon', '
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
 // 2026-12-03; with no rim, no line and no veil left, the room's reflections and the bloom alone showing nothing).
 const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain', 'gaia']);
-/** Models that keep their own paint, with no team colour: the Assimilateur's tank is painted its living green, and its
- * blue windows and lens stay blue (a fixed green over every blue part turned them green too). */
-const OWN_PAINT = new Set(['assimilateur']);
+/** Models that keep their own paint, with no team colour. None now: the Assimilateur's Blender model (08/12) takes the
+ * team colour on its blue windows. */
+const OWN_PAINT = new Set<string>();
 /** Meshy buildings with Blender parts fitted on them (`<type>-dress.glb`, tools/blender/models.py DRESS). */
 // The Alchimisterie redone from its chosen board (Rodin) carries its own cyan lines: its old dress no longer fits it.
 // The Conseil rebuilt as an arcaded civic hall (Rodin): its old dress no longer fits it.

@@ -136,43 +136,48 @@ function bubbles(): CanvasTexture {
 }
 
 /**
- * The Z Assimilateur at work: bubbles rising in the green liquid of its tank (a strip scrolling up round the glass, a
- * few loose ones in front), the liquid lit from within, and a wide halo round the tank that swells and fades in a slow,
- * deep pulse, both kept dim enough not to flare under the bloom. The tank is the glass cylinder on top of the model,
- * in the body's frame; nothing shows while the building is still being printed.
+ * The Z Assimilateur at work (its cap-dome model of 08/12, the glass vat on its top): cyan liquid boiling in the vat,
+ * bubbles climbing the glass all round (a strip scrolling up a cylinder over it, a few loose ones) and its light
+ * breathing, and a thin cyan halo on the ground round its foot that swells and fades in a slow, deep pulse, both kept
+ * dim enough not to flare under the bloom. The vat as modelled, in the body's frame; nothing shows while the building
+ * is still being printed.
  */
 export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
   group.userData.noPick = true;
-  const [r, h, y] = [0.47, 0.64, 2.14]; // the tank's glass (from 1.82 to 2.46 up the model), a hair outside it
-  const w = 2 * Math.PI * r;
+  // The vat's liquid (radius, height, centre: tools/blender/z_assimilateur.py VR, FILL, VZ) and the halo's radius, clear
+  // of the base plate's rim (1).
+  const [r, h, y, foot] = [0.2, 0.168, 0.867, 1.12];
   const tex = owned(bubbles().clone());
   tex.needsUpdate = true;
-  tex.repeat.set(4, (h / w) * 2);
-  const glass = () => new CylinderGeometry(r, r, h, 16, 1, true);
-  const rising = new Mesh(glass(), owned(new MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, color: 0xa8ffc8 })));
-  rising.position.set(0, y, 0);
+  tex.wrapS = RepeatWrapping;
+  const round = 6; // bubble strips round the glass, each the texture's 1:2
+  tex.repeat.set(round, h / ((2 * Math.PI * r) / round) / 2);
+  const rising = new Mesh(new CylinderGeometry(r * 1.02, r * 1.02, h, 32, 1, true), owned(new MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, color: 0x30d0ff })));
+  rising.position.y = y;
   // The liquid's own light, under the bubbles.
-  const liquid = new Mesh(glass(), owned(new MeshBasicMaterial({ transparent: true, opacity: 0.5, depthWrite: false, blending: AdditiveBlending, color: 0x2fe070 })));
-  liquid.position.set(0, y, 0);
-  liquid.scale.setScalar(0.995);
-  // The halo: facing the camera, so it reads from the game's view whatever the side.
-  const halo = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, opacity: 0.4, depthWrite: false, blending: AdditiveBlending, color: 0x40f088 })));
-  halo.position.set(0, y, 0);
-  group.add(liquid, rising, halo);
-  const n = 10;
+  const liquid = new Mesh(new CylinderGeometry(r * 1.01, r * 1.01, h, 32, 1, true), owned(new MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false, blending: AdditiveBlending, color: 0x00a0e8 })));
+  liquid.position.y = y;
+  const glow = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, opacity: 0.25, depthWrite: false, blending: AdditiveBlending, color: 0x50e8ff })));
+  glow.scale.set(r * 4, r * 3, 1);
+  glow.position.y = y;
+  // The halo on the ground: a thin ring, and a wider soft one under it.
+  const ring = new Mesh(new RingGeometry(foot - 0.035, foot + 0.035, 64).rotateX(-Math.PI / 2), owned(new MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false, blending: AdditiveBlending, color: 0x40e8ff, side: DoubleSide })));
+  const soft = new Mesh(new RingGeometry(foot - 0.12, foot + 0.12, 64).rotateX(-Math.PI / 2), owned(new MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false, blending: AdditiveBlending, color: 0x30c8ff, side: DoubleSide })));
+  ring.position.y = soft.position.y = 0.03;
+  group.add(liquid, rising, glow, soft, ring);
+  const n = 14;
   const pos = new Float32Array(n * 3);
   let seed = e.id * 9301 + 49297;
   const rand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
-  // Loose bubbles: on the glass, all round.
   const reset = (i: number, any?: boolean) => {
     const a = rand() * Math.PI * 2;
-    pos.set([Math.sin(a) * (r + 0.02), y - h / 2 + (any ? rand() * h : 0), Math.cos(a) * (r + 0.02)], i * 3);
+    pos.set([Math.cos(a) * r * 1.04, y - h / 2 + (any ? rand() * h : 0), Math.sin(a) * r * 1.04], i * 3);
   };
   for (let i = 0; i < n; i++) reset(i, true);
   const geom = new BufferGeometry();
   geom.setAttribute('position', new BufferAttribute(pos, 3));
-  const loose = new Points(geom, owned(new PointsMaterial({ map: spark(), size: 0.07, transparent: true, depthWrite: false, blending: AdditiveBlending, color: 0xc8ffd8 })));
+  const loose = new Points(geom, owned(new PointsMaterial({ map: spark(), size: 0.06, transparent: true, depthWrite: false, blending: AdditiveBlending, color: 0xc8f8ff })));
   loose.frustumCulled = false;
   group.add(loose);
   for (const o of group.children) o.userData.noPick = true;
@@ -182,18 +187,21 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
     update(dt, t) {
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
-      tex.offset.y -= dt * 0.18;
+      tex.offset.y -= dt * 0.35; // a boil: faster than a simmer
       // About 3.7 s a beat, eased so it lingers bright and dark.
       const pulse = smoothstep(0.5 + 0.5 * Math.sin(t * 1.7 + e.id));
-      (liquid.material as MeshBasicMaterial).opacity = 0.2 + 0.25 * pulse;
-      (halo.material as SpriteMaterial).opacity = 0.1 + 0.5 * pulse;
-      // A thin aura round the glass. At six radii across it lay over the drum's top as a wide green shell (the tank
-      // hides the middle of the sprite, so only what spills past the glass shows).
-      halo.scale.set(r * (2.7 + 0.4 * pulse), h * (1.3 + 0.2 * pulse), 1);
-      (rising.material as MeshBasicMaterial).opacity = 0.5 + 0.2 * pulse;
+      const boil = 0.5 + 0.5 * Math.sin(t * 9 + e.id) * Math.sin(t * 5.3); // the liquid's light flickering as it boils
+      (liquid.material as MeshBasicMaterial).opacity = 0.3 + 0.15 * boil + 0.15 * pulse;
+      (glow.material as SpriteMaterial).opacity = 0.08 + 0.15 * pulse;
+      (rising.material as MeshBasicMaterial).opacity = 0.5 + 0.2 * boil;
+      (ring.material as MeshBasicMaterial).opacity = 0.4 + 0.6 * pulse;
+      (soft.material as MeshBasicMaterial).opacity = 0.1 + 0.3 * pulse;
+      const swell = 1 + 0.05 * pulse;
+      ring.scale.set(swell, 1, swell);
+      soft.scale.set(swell, 1, swell);
       for (let i = 0; i < n; i++) {
         const j = i * 3;
-        pos[j + 1] += dt * (0.12 + (i % 3) * 0.04);
+        pos[j + 1] += dt * (0.15 + (i % 3) * 0.06);
         if (pos[j + 1] > y + h / 2) reset(i);
       }
       geom.getAttribute('position').needsUpdate = true;

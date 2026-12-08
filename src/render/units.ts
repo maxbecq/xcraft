@@ -329,16 +329,17 @@ function pulseRings(rings: MeshStandardMaterial[], fighting: boolean, fired: num
  */
 export const WEAPON_MODELS = [...Object.keys(WEAPONS), 'mitrailleuse'].map((k) => `zw_${k}`);
 /** Buildings that buy a weapon carry it on a mount of their own (tools/blender/models.py zsupport_<type>): built 1
- * across for the building's width, its origin on the roof, the weapon on its plate `top` higher. */
-const ZSUPPORTS: Record<string, { model: string; top: number }> = {
-  assimilateur: { model: 'zsupport_assimilateur', top: 0.068 },
+ * across for the building's width (times `fit`), its origin on the roof, the weapon on its plate `top` higher. */
+const ZSUPPORTS: Record<string, { model: string; top: number; fit?: number }> = {
+  // On the lid of its vat: its turntable (tools/blender/z_assimilateur.py), its origin on the vent cap it hides.
+  assimilateur: { model: 'zsupport_assimilateur', top: 0.1613, fit: 0.155 },
   tourelle: { model: 'zsupport_tourelle', top: 0.085 },
 };
 WEAPON_MODELS.push(...Object.values(ZSUPPORTS).map((s) => s.model));
 /** Per socle: how wide its module is against the body's own width, and how far forward of the back's centre it sits. */
 const WEAPON_MOUNTS: Record<
   string,
-  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; tools?: number; grow?: Record<string, number>; sink?: Record<string, number> }
+  { size?: number; forward?: number; apex?: boolean; meleeSize?: number; saw?: number; tools?: number; grow?: Record<string, number>; sink?: Record<string, number>; ring?: number; ground?: boolean }
 > = {
   // Its modules sank onto its back where they stood on its ridge (module units), the Jet sonique a little smaller.
   mastodonte: { size: 0.5, grow: { zw_jetsonique: 0.85 }, sink: { zw_laser: 0.08, zw_arc: 0.12 } },
@@ -350,8 +351,10 @@ const WEAPON_MOUNTS: Record<
   hexapode: { saw: 1.22, grow: { '*': 1.18, zw_jetsonique: 1, zw_reparateur: 1 } },
   scarabee: { size: 0.45 },
   // Buildings: a turret on the roof, not a module the width of the whole building.
-  // Centred on its dome's axis: its bounding box takes in the capsules on its sides.
-  assimilateur: { size: 0.4, apex: true },
+  // Centred on its dome's axis, on its vat's lid, as wide as on its Blender renders (0.6 of 2). The Arc's body stands
+  // over its feet at the back: sunk onto the plate (the user, 08/12: it seemed to float). Its Déchiqueteur's ring round
+  // the crown, above the pipes, the arm reaching the ground past the base plate all round (the user: it reached nothing).
+  assimilateur: { size: 0.21, apex: true, sink: { zw_arc: 0.16 }, ring: 0.58, ground: true },
   tourelle: { size: 0.6 },
 };
 /** The steel of the ring a building's Déchiqueteur turns on. */
@@ -576,7 +579,7 @@ function siteSize(type: string): Vector3 {
 
 /** Z buildings whose texture is their painted picture, cast onto the model from the game's camera: it reads true from
  * that one side, so they are not turned to the map's centre. */
-const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup']);
+const PAINTED_VIEW = new Set(['intelligence', 'supreme', 'plateforme', 'podsup']);
 
 /** Isis's Résurrection: how far from her a new unit counts as raised (tiles, past her largest radius), how long it takes to stand. */
 const RAISE_REACH = 14;
@@ -1143,7 +1146,7 @@ export class EntityRenderer {
     // A building's Déchiqueteur: not on its roof, where a blade reaches nothing, but on a ring round its body at
     // mid-height, which turns to bring its arm and saw onto its foe (see ringFight).
     if (MELEE.has(name) && ZSUPPORTS[e.type]) {
-      const midY = box.min.y + 0.45 * size.y;
+      const midY = box.min.y + (tune.ring ?? 0.45) * size.y;
       const band = points.filter((p) => Math.abs(p.y - midY) < 0.06 * size.y);
       const R = Math.max(0.1 * size.x, ...band.map((p) => Math.hypot(p.x - centre.x, p.z - centre.z))) * 1.04;
       const pivot = new Group();
@@ -1163,7 +1166,7 @@ export class EntityRenderer {
       if (templates.has(support.model)) {
         const cap = model(support.model, teamMaterials[e.owner] ?? teamMaterials[0]);
         cap.position.copy(body.worldToLocal(at.clone()));
-        cap.scale.setScalar(across / bodyScale);
+        cap.scale.setScalar((across / bodyScale) * (support.fit ?? 1));
         kit.add(cap);
       }
       kit.traverse((m) => (m.userData.noPick = true));
@@ -1183,7 +1186,12 @@ export class EntityRenderer {
         const blade = (boxInParent(saw).getSize(new Vector3()).y / 2) * s;
         // Above the ground (y 0 in the body's frame; some models are sunk below it), with a margin.
         const lift = Math.max(0, blade + 0.04 * size.y - midY);
-        const target = new Vector3(0, lift, R + sawR * 1.05).sub(mod.position).divideScalar(s).sub(arm.position);
+        // `ground`: down past the foot's widest point to just over the ground, not level with the ring.
+        const foot = Math.max(...points.filter((p) => p.y - box.min.y < 0.1 * size.y).map((p) => Math.hypot(p.x - centre.x, p.z - centre.z)));
+        const target = (tune.ground ? new Vector3(0, blade + 0.03 * size.y - midY, foot + sawR * 1.3) : new Vector3(0, lift, R + sawR * 1.05))
+          .sub(mod.position)
+          .divideScalar(s)
+          .sub(arm.position);
         const tip = saw.position.clone();
         const k = Math.max(0.5, Math.sqrt(Math.max(1e-4, target.y * target.y + target.z * target.z - tip.y * tip.y)) / tip.z);
         for (const c of arm.children) if (c !== saw) [c.position.z, c.scale.z] = [c.position.z * k, c.scale.z * k];
@@ -1205,9 +1213,10 @@ export class EntityRenderer {
       // On the building's mount: the weapon is the mount's child, at its plate.
       const holder = model(support.model, teamMaterials[e.owner] ?? teamMaterials[0]);
       holder.position.copy(body.worldToLocal(at.clone()));
-      holder.scale.setScalar(across / bodyScale);
-      o.position.set(0, support.top, 0);
-      o.scale.setScalar((scale * bodyScale) / across);
+      const wide = across * (support.fit ?? 1);
+      holder.scale.setScalar(wide / bodyScale);
+      o.scale.setScalar((scale * bodyScale) / wide);
+      o.position.set(0, support.top - (tune.sink?.[name] ?? 0) * o.scale.x, 0);
       holder.add(o);
       o = holder;
     } else {
