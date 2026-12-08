@@ -3225,13 +3225,18 @@ export class EntityRenderer {
   private bowString(v: View): void {
     const ud = v.model.userData;
     const bow = ud.bow as Mesh | null | undefined;
-    const parts = bow && bowParts(v, BOW_STRING_RADIUS);
+    const parts = bow && bowParts(v, [BOW_STRING_RADIUS, ARROW_RADIUS]);
     if (!bow || !parts || !this.inView(v.root.position.x, v.root.position.z)) return;
     const [n0, n1] = (bow.userData.nocks ??= bowNocks(bow, (bow.userData.axes ??= bowAxes(bow)) as BowAxes)) as [Vector3, Vector3];
     v.model.updateMatrixWorld(true);
     const held = ud.stringHeld as Vector3 | undefined;
     parts.string(parts.local(bow.localToWorld(n0.clone())), held && parts.local(held), parts.local(bow.localToWorld(n1.clone())));
-    parts.arrow(undefined, undefined);
+    // his arrow on the string from the nocking to the loose, resting on his bow by his fist, its head past it
+    if (held) {
+      const rest = bow.localToWorld(((bow.userData.axes as BowAxes).mid).clone());
+      const tip = rest.clone().addScaledVector(rest.clone().sub(held).normalize(), ARROW_PAST);
+      parts.arrow(parts.local(held), UP, parts.local(tip));
+    } else parts.arrow(undefined, undefined);
   }
 
   /**
@@ -4396,6 +4401,9 @@ const SHOT_BACK = 0.12;
 const SHOT_FINGERS = 0.25;
 /** His bowstring's radius in the world (he stands 3.5 high). */
 const BOW_STRING_RADIUS = 0.012;
+/** His arrow (world, he stands 3.5 high): how far its tip stands past his bow, and its shaft's radius. */
+const ARROW_PAST = 0.4;
+const ARROW_RADIUS = 0.018;
 const SHOT_LOOSE = 0.25;
 /** The share of his bow wrist's turn about the forearm that the forearm takes. */
 const SHOT_WRIST_TO_FORE = 0.6;
@@ -4488,17 +4496,19 @@ const BOW_GOLD = new MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347,
  * a bone where it is now, `world` that point in the world, `string` the string through its three points, `arrow` the
  * arrow from its nock along `dir`, or none.
  */
-function bowParts(v: View, worldRadius?: number) {
+function bowParts(v: View, worldRadius?: [number, number]) {
   const ud = v.model.userData;
   if (ud.bowParts !== undefined) return ud.bowParts as ReturnType<typeof makeBowParts> | null;
   let skin: SkinnedMesh | undefined;
   v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && (skin = o)));
   return (ud.bowParts = skin ? makeBowParts(skin, worldRadius) : null);
 }
-/** worldRadius: its string that thick in the world, whatever its skin's scale (Meshy's glb is in centimetres). */
-function makeBowParts(skin: SkinnedMesh, worldRadius?: number) {
+/** worldRadius: its string's and its arrow's radii in the world, whatever its skin's scale (Meshy's glb is in centimetres). */
+function makeBowParts(skin: SkinnedMesh, worldRadius?: [number, number]) {
   skin.updateWorldMatrix(true, false);
-  const thick = worldRadius ? worldRadius / 0.009 / skin.getWorldScale(new Vector3()).x : 1;
+  const unit = 1 / skin.getWorldScale(new Vector3()).x;
+  const thick = worldRadius ? (worldRadius[0] / 0.009) * unit : 1;
+  const thickArrow = worldRadius ? (worldRadius[1] / 0.022) * unit : 1;
   const rod = (r: number) => {
     const m = new Mesh(new CylinderGeometry(r, r, 1, 5), BOW_GOLD);
     m.frustumCulled = false;
@@ -4508,12 +4518,14 @@ function makeBowParts(skin: SkinnedMesh, worldRadius?: number) {
   const span = (m: Mesh, a: Vector3, b: Vector3) => {
     m.position.copy(a).lerp(b, 0.5);
     m.quaternion.setFromUnitVectors(Y_AXIS, b.clone().sub(a).normalize());
-    m.scale.set(m === strings[0] || m === strings[1] ? thick : 1, a.distanceTo(b), m === strings[0] || m === strings[1] ? thick : 1);
+    const r = m === shaft ? thickArrow : thick;
+    m.scale.set(r, a.distanceTo(b), r);
   };
   const strings: Mesh[] = [];
   strings.push(rod(0.009), rod(0.009));
   const shaft = rod(0.022);
   const head = new Mesh(new ConeGeometry(0.05, 0.16, 5), BOW_GOLD);
+  head.scale.setScalar(thickArrow);
   skin.add(head);
   return {
     on(bone: Object3D, p: [number, number, number] | Vector3) {
@@ -4534,10 +4546,12 @@ function makeBowParts(skin: SkinnedMesh, worldRadius?: number) {
       span(strings[0], top, m);
       span(strings[1], m, bottom);
     },
-    arrow(nock: Vector3 | undefined, dir: Vector3 | undefined) {
+    /** Nocked at `nock`, along `dir`; or from `nock` to `to` when given (skin frame). */
+    arrow(nock: Vector3 | undefined, dir: Vector3 | undefined, to?: Vector3) {
       shaft.visible = head.visible = !!(nock && dir);
       if (!nock || !dir) return;
-      const tip = nock.clone().add(dir.clone().multiplyScalar(ARROW_LENGTH));
+      const tip = to ?? nock.clone().add(dir.clone().multiplyScalar(ARROW_LENGTH));
+      if (to) dir = to.clone().sub(nock).normalize();
       span(shaft, nock, tip);
       head.position.copy(tip);
       head.quaternion.setFromUnitVectors(Y_AXIS, dir);
