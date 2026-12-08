@@ -1,10 +1,9 @@
 import {
-  Sprite, SpriteMaterial, AdditiveBlending, CircleGeometry, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
+  Sprite, SpriteMaterial, AdditiveBlending, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, PlaneGeometry, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   MeshStandardMaterial, Object3D, RepeatWrapping, RingGeometry, SphereGeometry, BufferGeometry, type Texture, Points, PointsMaterial, ShaderMaterial,
 } from 'three';
 import type { Entity } from '../sim/world';
 import { owned } from './models';
-import { smoothstep } from './gait';
 
 /** A drop for death bursts: deep red ringed with near black, so it shows on pale sand, ice and dark rock alike. */
 let dropTex: CanvasTexture | undefined;
@@ -135,20 +134,63 @@ function bubbles(): CanvasTexture {
   return bubbleTexture;
 }
 
+/** The Assimilateur's boiling liquid, drawn over its glass and its surface: bright churning streaks twisted into a
+ * vortex that turns round the vat (faster and tighter at the top), eddies breaking across it, a light flickering as it
+ * boils and flaring with each surge. `surface` 1: the top, a spiral whirlpool round its middle. Additive. */
+const BOIL_VERTEX = `varying vec2 vUv;
+void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const BOIL_FRAGMENT = `uniform float time, surge, flicker, surface;
+varying vec2 vUv;
+void main() {
+  float a, h;
+  if (surface > 0.5) {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    if (r > 1.0) discard;
+    a = atan(p.y, p.x);
+    h = 1.0 - r; // the whirlpool's arms wind in towards the middle
+    float arms = 0.5 + 0.5 * sin(3.0 * (a + 5.0 * r - time * (3.0 + 3.0 * surge)));
+    float eddy = 0.5 + 0.5 * sin(a * 7.0 + r * 22.0 - time * 6.0) * sin(r * 13.0 + time * 3.1);
+    float eye = smoothstep(0.0, 0.25, r); // a darker eye
+    float v = (0.15 + 0.85 * pow(arms, 2.0) * eye + 0.35 * eddy) * (0.65 + 0.35 * flicker) * (1.0 + 0.9 * surge);
+    v = min(v, 1.25);
+    gl_FragColor = vec4(mix(vec3(0.0, 0.45, 0.8), vec3(0.55, 1.0, 1.0), clamp(v - 0.8, 0.0, 1.0)) * v, 1.0);
+    return;
+  }
+  a = vUv.x * 6.2832;
+  h = vUv.y;
+  float twist = a + h * h * 4.0 + time * (1.6 + 2.5 * surge); // the vortex: turning, tighter towards the top
+  float band = pow(0.5 + 0.5 * sin(twist * 3.0 + sin(h * 9.0 - time * 5.0) * 1.4), 3.0);
+  float churn = 0.5 + 0.5 * sin(twist * 7.0 - h * 17.0 + time * 4.3) * sin(a * 5.0 + h * 11.0 - time * 7.1);
+  float rise = pow(0.5 + 0.5 * sin(h * 26.0 - time * 9.0 + sin(a * 4.0 + time) * 2.0), 6.0); // gushes running up
+  float v = (0.2 + 0.7 * band + 0.45 * churn * churn + 0.5 * rise) * (0.55 + 0.45 * flicker) * (1.0 + 0.9 * surge);
+  v = min(v * (0.75 + 0.5 * h), 1.25); // brightest under the surface; capped, or a surge washed it white
+  gl_FragColor = vec4(mix(vec3(0.0, 0.4, 0.75), vec3(0.55, 1.0, 1.0), clamp(v - 0.8, 0.0, 1.0)) * v, 1.0);
+}`;
+
 /**
  * The Z Assimilateur at work (its Blender model of 08/12, the glass vat on its lid): cyan liquid boiling hard in the
- * vat. Bubbles climb the glass all round (a strip scrolling up a cylinder over it, and loose ones, each swaying as it
- * rises, faster near the top); its surface churns (a disc of froth turning, its light flickering) and bubbles burst
- * at it, swelling then popping; the liquid's light breathes. Kept dim enough not to flare under the
- * bloom. The vat as modelled, in the body's frame; nothing shows while the building is still being printed.
- * No halo on the ground: a pale ring round its foot read as an unexplained white circle (the user, 08/12).
+ * vat (the user, 08/12: more spectacular, eddies, a vortex, agitation, its light varying, a halo escaping now and then).
+ * A vortex of bright streaks turns round the glass and a whirlpool on the surface (BOIL_FRAGMENT); bubbles sway up the
+ * glass and burst at the surface; the light flickers as it boils. Every few seconds a surge: it all spins faster and
+ * flares, the bubbles race, and a halo of light breaks out of the vat and drifts up, fading. Bright, but capped so the
+ * bloom haloes without whitening. The vat as modelled, in the body's frame; nothing shows while the building is still
+ * being printed. No halo on the ground: a pale ring round its foot read as an unexplained white circle (the user).
  */
 export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: number, t: number): void } {
   const group = new Group();
   group.userData.noPick = true;
-  // The vat's liquid (radius, height, centre: tools/blender/z_assimilateur.py VR, FILL, VZ).
-  const [r, h, y] = [0.2, 0.168, 0.867];
+  // The vat's liquid (radius, height, centre: tools/blender/z_assimilateur.py VR, FILL, VZ); its lid's top.
+  const [r, h, y, lid] = [0.2, 0.168, 0.867, 1.13];
   const top = y + h / 2;
+  const boil = (surface: number) =>
+    owned(new ShaderMaterial({ uniforms: { time: { value: 0 }, surge: { value: 0 }, flicker: { value: 1 }, surface: { value: surface } }, vertexShader: BOIL_VERTEX, fragmentShader: BOIL_FRAGMENT, transparent: true, depthWrite: false, blending: AdditiveBlending }));
+  const wall = boil(0);
+  const liquid = new Mesh(new CylinderGeometry(r * 1.01, r * 1.01, h, 48, 1, true), wall);
+  liquid.position.y = y;
+  const pool = boil(1);
+  const surface = new Mesh(new PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2), pool);
+  surface.position.y = top + 0.003;
   const tex = owned(bubbles().clone());
   tex.needsUpdate = true;
   tex.wrapS = RepeatWrapping;
@@ -156,25 +198,15 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
   tex.repeat.set(round, h / ((2 * Math.PI * r) / round) / 2);
   const rising = new Mesh(new CylinderGeometry(r * 1.02, r * 1.02, h, 32, 1, true), owned(new MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending, color: 0x30d0ff })));
   rising.position.y = y;
-  // The liquid's own light, under the bubbles.
-  const liquid = new Mesh(new CylinderGeometry(r * 1.01, r * 1.01, h, 32, 1, true), owned(new MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false, blending: AdditiveBlending, color: 0x00a0e8 })));
-  liquid.position.y = y;
+  // Its light round the vat, breathing and flaring.
   const glow = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, opacity: 0.25, depthWrite: false, blending: AdditiveBlending, color: 0x50e8ff })));
-  glow.scale.set(r * 4, r * 3, 1);
   glow.position.y = y;
-  // The churning surface: froth turning on it.
-  const froth = owned(bubbles().clone());
-  froth.needsUpdate = true;
-  froth.wrapS = RepeatWrapping;
-  froth.repeat.set(3, 3);
-  const surface = new Mesh(new CircleGeometry(r * 0.98, 32).rotateX(-Math.PI / 2), owned(new MeshBasicMaterial({ map: froth, transparent: true, opacity: 0.6, depthWrite: false, blending: AdditiveBlending, color: 0x60e8ff })));
-  surface.position.y = top + 0.003;
-  group.add(liquid, rising, glow, surface);
+  group.add(liquid, surface, rising, glow);
   let seed = e.id * 9301 + 49297;
   const rand = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
   // Bubbles up the liquid against the glass (inside it they were hidden by the liquid's own mesh): from the bottom,
   // all round, each its own speed and sway.
-  const n = 44;
+  const n = 54;
   const pos = new Float32Array(n * 3);
   const home = new Float32Array(n * 4); // x, z, speed, phase
   const reset = (i: number, any?: boolean) => {
@@ -190,19 +222,27 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
   group.add(loose);
   // Bubbles bursting at the surface, along the glass where the game's camera sees them: each swells over a short
   // while, then pops and comes back elsewhere.
-  const pops = Array.from({ length: 10 }, (_, i) => {
+  const pops = Array.from({ length: 12 }, (_, i) => {
     const s = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, depthWrite: false, blending: AdditiveBlending, color: 0xd8fcff })));
     group.add(s);
-    return { s, age: i / 8, life: 0.4 + 0.4 * rand() };
+    return { s, age: i / 12, life: 0.4 + 0.4 * rand() };
   });
   const place = (p: (typeof pops)[number]) => {
     const a = rand() * Math.PI * 2, d = r * (0.8 + 0.25 * rand());
     p.s.position.set(Math.cos(a) * d, top - 0.005, Math.sin(a) * d);
-    p.life = 0.4 + 0.4 * rand();
+    p.life = 0.3 + 0.4 * rand();
     p.age = 0;
   };
   pops.forEach(place);
   pops.forEach((p, i) => (p.age = (i / pops.length) * p.life));
+  // The halo escaping with a surge: soft puffs of light breaking out round the lid and drifting up, swelling, fading.
+  const puffs = Array.from({ length: 5 }, () => {
+    // Not depth-tested: their wide quads cut hard edges where they crossed the lid and the dome.
+    const s = new Sprite(owned(new SpriteMaterial({ map: spark(), transparent: true, opacity: 0, depthWrite: false, depthTest: false, blending: AdditiveBlending, color: 0x60f0ff })));
+    group.add(s);
+    return { s, age: 9, life: 1.6, dx: 0, dz: 0 };
+  });
+  let nextSurge = 1 + 2 * rand(), surgeAt = -9;
   for (const o of group.children) o.userData.noPick = true;
   body.add(group);
   return {
@@ -210,32 +250,60 @@ export function assimFx(body: Object3D, e: Entity): { group: Group; update(dt: n
     update(dt, t) {
       group.visible = e.buildLeft === 0;
       if (!group.visible) return;
-      tex.offset.y -= dt * 0.45; // a boil: faster than a simmer
-      froth.offset.x += dt * 0.05;
-      surface.rotation.y += dt * 0.6;
-      // About 3.7 s a beat, eased so it lingers bright and dark.
-      const pulse = smoothstep(0.5 + 0.5 * Math.sin(t * 1.7 + e.id));
-      const boil = 0.5 + 0.5 * Math.sin(t * 9 + e.id) * Math.sin(t * 5.3); // the liquid's light flickering as it boils
-      (liquid.material as MeshBasicMaterial).opacity = 0.3 + 0.15 * boil + 0.15 * pulse;
-      (glow.material as SpriteMaterial).opacity = 0.08 + 0.15 * pulse;
-      (rising.material as MeshBasicMaterial).opacity = 0.5 + 0.2 * boil;
-      (surface.material as MeshBasicMaterial).opacity = 0.4 + 0.35 * boil;
+      // A surge every 2.5 to 6 s: up in a quarter second, down over about a second and a half.
+      if (t >= nextSurge) {
+        surgeAt = t;
+        nextSurge = t + 2.5 + 3.5 * rand();
+        for (const [i, p] of puffs.entries()) {
+          const a = rand() * Math.PI * 2;
+          Object.assign(p, { age: -i * 0.12, life: 1.3 + 0.6 * rand(), dx: Math.cos(a) * 0.12, dz: Math.sin(a) * 0.12 });
+          p.s.position.set(Math.cos(a) * r * 0.6, lid - 0.05, Math.sin(a) * r * 0.6);
+        }
+      }
+      const since = t - surgeAt;
+      const surge = since < 0.25 ? since / 0.25 : Math.exp(-(since - 0.25) * 2.2);
+      // Its light flickering as it boils: three beats out of step, never quite repeating.
+      const flicker = Math.min(1, Math.max(0, 0.55 + 0.25 * Math.sin(t * 11 + e.id) + 0.2 * Math.sin(t * 6.3 + 1.7) + 0.15 * Math.sin(t * 17.9)));
+      for (const m of [wall, pool]) {
+        m.uniforms.time.value = t + e.id * 3.1;
+        m.uniforms.surge.value = surge;
+        m.uniforms.flicker.value = flicker;
+      }
+      tex.offset.y -= dt * (0.45 + 0.9 * surge);
+      (rising.material as MeshBasicMaterial).opacity = 0.45 + 0.2 * flicker + 0.2 * surge;
+      (glow.material as SpriteMaterial).opacity = Math.min(0.45, 0.1 + 0.12 * flicker + 0.3 * surge);
+      glow.scale.set(r * (3.5 + 1.5 * surge), r * (2.6 + 1.2 * surge), 1);
       for (let i = 0; i < n; i++) {
         const j = i * 3, k = i * 4;
         const up = (pos[j + 1] - (y - h / 2)) / h; // faster as it nears the top
-        pos[j + 1] += dt * home[k + 2] * (0.6 + up);
-        pos[j] = home[k] + 0.012 * Math.sin(t * 7 + home[k + 3]);
-        pos[j + 2] = home[k + 1] + 0.012 * Math.cos(t * 6 + home[k + 3]);
+        pos[j + 1] += dt * home[k + 2] * (0.6 + up) * (1 + 2 * surge);
+        pos[j] = home[k] + 0.014 * Math.sin(t * 9 + home[k + 3]);
+        pos[j + 2] = home[k + 1] + 0.014 * Math.cos(t * 8 + home[k + 3]);
         if (pos[j + 1] > top) reset(i);
       }
       geom.getAttribute('position').needsUpdate = true;
       for (const p of pops) {
-        p.age += dt;
+        p.age += dt * (1 + surge);
         if (p.age > p.life) place(p);
         const k = p.age / p.life;
-        const size = 0.02 + 0.06 * k;
+        const size = 0.02 + 0.07 * k;
         p.s.scale.set(size, size, 1);
         (p.s.material as SpriteMaterial).opacity = k < 0.85 ? 0.5 + 0.4 * k : 0; // gone at once: popped
+      }
+      for (const p of puffs) {
+        p.age += dt;
+        const k = p.age / p.life;
+        const m = p.s.material as SpriteMaterial;
+        if (k < 0 || k > 1) {
+          m.opacity = 0;
+          continue;
+        }
+        p.s.position.x += p.dx * dt;
+        p.s.position.z += p.dz * dt;
+        p.s.position.y += dt * 0.35;
+        const size = 0.2 + 0.5 * k;
+        p.s.scale.set(size, size, 1);
+        m.opacity = 0.45 * Math.sin(Math.PI * Math.sqrt(k));
       }
     },
   };
