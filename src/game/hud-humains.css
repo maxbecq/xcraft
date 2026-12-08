@@ -58,6 +58,26 @@
 }
 /* Phones: the three square shortcuts (menu, army, base) in the group cells' copper frame. */
 :root body.humains.humains.mobile .tools .tool { border-image: none; background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; }
+/* The menu too, hovered or not (a tap leaves iOS hovering: the desktop plate's border-image came back, 08/12), its burger centred. */
+:root body.humains.humains.mobile .tools .tool[data-t="menu"]:is(*, :hover, .vhover) { border-image: none; justify-content: center; }
+/* Phones: the command bubble over the building with its groups side by side (board A, chosen 08/12). Stacked, two
+   tiles a row, it ran down the screen; on its side it scrolled sideways under the production column. At most 236 px
+   wide, its middle held 126 px from the left and 176 px from the right so it clears the right-hand buttons; 48 px
+   tiles (60 under the finger), the tile with two costs wider so they show whole. */
+:root body.humains.humains.mobile.mobile .console > .hud-card.bubble {
+  left: clamp(126px, var(--bx), calc(100 * var(--vw) - 176px)) !important; width: max-content !important; max-width: 236px !important;
+  flex-direction: row !important; flex-wrap: wrap !important; align-items: flex-start; gap: 4px 10px !important; overflow: visible !important;
+  padding: 8px 10px !important; border-image-width: 12px !important;
+}
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd-group > em { height: 15px; line-height: 15px; }
+/* A group without a heading keeps its line, so its tiles stand level with their neighbours'. */
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd-group > em:empty { display: block; visibility: hidden; }
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd-group > div { flex-wrap: wrap !important; max-width: none !important; gap: 5px !important; }
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd-group + .cmd-group { padding-left: 0 !important; border-left: 0 !important; }
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd { width: 48px; height: 48px; }
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd img { width: 42px; height: 42px; }
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd:has(> small.two) { width: 66px; padding-inline: 4px; }
+:root body.humains.humains.mobile.mobile .hud-card.bubble .cmd > small { white-space: nowrap; }
 :root body.humains.humains .tools .chip {
   background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; border: 0; border-radius: 0; box-shadow: none;
 }
