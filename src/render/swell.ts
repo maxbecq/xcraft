@@ -25,6 +25,8 @@ export interface Swelling {
   bodyY: number;
   /** Height the rock rises by, from under the ground. */
   depth: number;
+  /** The risen rock's top above the root: the bar's height while it is still under the ground (units.ts top). */
+  top: number;
   hidden: Object3D[];
   /** The rock's meshes and whether they skipped ambient occlusion before. */
   shadows: [Mesh, boolean][];
@@ -124,7 +126,7 @@ export function swell(body: Object3D, root: Object3D, earth: Color, seed: number
     g.computeBoundingBox();
     high = Math.max(high, root.worldToLocal(top.copy(g.boundingBox!.max).applyMatrix4(o.matrixWorld)).y);
   });
-  const s: Swelling = { mound, clods, dust, group, disc, earth, body, bodyY: body.position.y, depth: Math.max(1, high) + 0.15, hidden, shadows, seed };
+  const s: Swelling = { mound, clods, dust, group, disc, earth, body, bodyY: body.position.y, depth: Math.max(1, high) + 0.15, top: high, hidden, shadows, seed };
   body.visible = false;
   return s;
 }
