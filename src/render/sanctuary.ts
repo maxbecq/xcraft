@@ -4,6 +4,7 @@ import {
 } from 'three';
 import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
 import { fogMaterial } from '../terrain';
+import { gate as seenThrough } from './xray';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -1043,26 +1044,38 @@ export class Sanctuary {
         const head = ways.find((p) => p.dx !== 0 && Math.hypot(p.x - sx, p.z - sz) < Math.hypot(ways[0].x - sx, ways[0].z - sz) + 1) ?? ways[0];
         if (head) chosen.push({ head, round: n === 0 });
       }
+      // trial (the user, 08/12): the round arch over a passage away from every base, where it hides no building ground
+      const far = trial?.match(/^lieu-(\d)$/);
+      if (far) {
+        const sites = map.sites ?? [];
+        const away = heads.filter((p) => sites.every((st) => Math.hypot(p.x - st.hq[0] - 2.5, p.z - st.hq[1] - 2.5) > 18)).sort((p, q) => Math.hypot(p.x - W / 2, p.z - H / 2) - Math.hypot(q.x - W / 2, q.z - H / 2));
+        console.info('passages', JSON.stringify(away.map((p) => [+p.x.toFixed(1), +p.z.toFixed(1), p.dx, p.dy, p.half])));
+        const at = chosen.findIndex((c) => c.round);
+        if (away[+far[1]] && at >= 0) chosen[at].head = away[+far[1]];
+      }
       /** Piers already standing: two gateways meeting at a corner share one. */
       const stood: [number, number][] = [];
       for (const { head, round } of chosen) {
         const { dx, dy, half } = head;
         // across the stair (u) and onto the top ground (along)
         const [ux, uz] = [Math.abs(dy), Math.abs(dx)];
-        const span = half + 1.7;
+        let span = half + 1.7;
         const fits = ([px, pz]: readonly [number, number]) => level(Math.floor(px), Math.floor(pz)) === head.top && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz));
         // just past the stair's head, or further on where a round top ground is too narrow there
         const pairAt = (along: number) => [-1, 1].map((s) => [head.x + dx * along + ux * span * s, head.z + dy * along + uz * span * s] as const);
         let along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
-        if (along === undefined) continue;
+        // trial: a passage away from the bases hemmed in by a higher cliff, the piers drawn in closer
+        if (along === undefined && round && far) (span = half + 1), (along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits)));
+        if (along === undefined && !(round && far)) continue;
         // trial (the user, 08/12: the arch hides buildings and units): the round arch at the stair's foot, out of the base
-        if (round && trial === 'deplacee') {
+        if (round && (trial === 'deplacee' || (far && along === undefined))) {
           let run = 0;
           while (ramp(Math.floor(head.x - dx * (run + 0.5) + ux * 0.01), Math.floor(head.z - dy * (run + 0.5) + uz * 0.01))) run++;
           const low = level(Math.floor(head.x - dx * (run + 1)), Math.floor(head.z - dy * (run + 1)));
           const foot = [-4.2, -3.2, -2.2, -1.2].map((a) => -run + a).find((a) => pairAt(a).every(([px, pz]) => level(Math.floor(px), Math.floor(pz)) === low && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz))));
           if (foot !== undefined) along = foot;
         }
+        if (along === undefined) continue;
         const [cx, cz] = [head.x + dx * along, head.z + dy * along];
         const piers = pairAt(along);
         const ground = h(cx, cz);
@@ -1213,6 +1226,7 @@ export class Sanctuary {
             const [mx, mz] = [((box.min.x + box.max.x) / 2) * s, ((box.min.z + box.max.z) / 2) * s];
             one.position.set(x - (mx * Math.cos(ry) + mz * Math.sin(ry)), y - box.min.y * s - 0.05, z - (-mx * Math.sin(ry) + mz * Math.cos(ry)));
             one.userData.noPick = true;
+            if (round && trial?.startsWith('silhouette')) seenThrough(one);
             this.root.add(one);
           }
         }).catch(() => {
