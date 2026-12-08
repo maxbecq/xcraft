@@ -1392,41 +1392,53 @@ export class EntityRenderer {
   }
 
   /**
-   * An Élémentaire changing its form (the user 08/12, on the transitions mock-up: « fais une vidéo d'exemple »): the new
-   * body gains on the old one from the top down over SHIFT_S, the old one left below the line, cut there (clipping
-   * planes on their own copies of the materials); its matter breaks off the line (render/effects.ts SHIFT_LINES).
+   * An Élémentaire changing its form (the user 08/12, on the transitions mock-up: « fais une vidéo d'exemple »; then, on
+   * the video, a way of its own for each form): into fire, the new body gains on the old from its feet up; into earth,
+   * from its belly outwards, up and down at once, « comme s'ils se solidifiaient »; into water, the old body goes up in
+   * a cloud of water from its feet, the cloud rises to the water form's height and the new body takes shape in it from
+   * the top down; into air (or back to its base), from the top down. Both bodies are cut on the lines by clipping
+   * planes on their own copies of the materials; their matter breaks off the lines (render/effects.ts SHIFT_LINES).
    */
   private shiftStart(v: View, old: Object3D, from: string): View['shift'] {
+    const to = v.type;
+    const mode: NonNullable<View['shift']>['mode'] = to === 'elementaire' ? 'up' : to === 'elemterre' ? 'belly' : to === 'elemeau' ? 'vapour' : 'down';
     v.root.add(old);
     // Both measured standing on the ground: the old body then keeps to the new one's height (a flyer's), so the two
-    // meet on one line.
+    // meet on one line; going up in a cloud, the old one keeps to its own.
     const lift = v.model.position.y;
+    const oldLift = old.position.y;
     v.model.position.y = old.position.y = 0;
     v.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
     const base = v.root.position.y;
     v.model.position.y = lift;
-    const above = new Plane(new Vector3(0, 1, 0), 0);
-    const below = new Plane(new Vector3(0, -1, 0), 0);
-    const cut = (m: Material, plane: Plane) => Object.assign(owned(m.clone()), { clippingPlanes: [plane], clipShadows: true });
+    old.position.y = mode === 'vapour' ? oldLift : lift;
+    // the new body's planes and the old one's: each keeps what is on its plane's normal side
+    const fresh = [new Plane(new Vector3(0, 1, 0)), new Plane(new Vector3(0, -1, 0))];
+    const gone = [new Plane(new Vector3(0, 1, 0)), new Plane(new Vector3(0, -1, 0))];
+    const cut = (m: Material, planes: Plane[], clipIntersection = false) => Object.assign(owned(m.clone()), { clippingPlanes: planes, clipIntersection, clipShadows: !clipIntersection });
     const whole: Mesh[] = [];
     const oldWhole: Mesh[] = [];
     const saved: [Mesh, Material | Material[]][] = [];
     v.model.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
-      // a shader of its own (glass, flame) is not cut: shown whole once the line is half way down
+      // a shader of its own (glass, flame) is not cut: shown whole once the line is half way
       if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (whole.push(mesh), (mesh.visible = false));
       saved.push([mesh, mesh.material]);
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, above)) : cut(mesh.material, above);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, fresh)) : cut(mesh.material, fresh);
     });
+    // neither drawn in the ambient-occlusion pass meanwhile: it draws them whole, without the planes (post.ts)
+    const ao: [Object3D, boolean][] = [];
+    for (const body of [v.model, old]) body.traverse((o) => void ((o as Mesh).isMesh && (ao.push([o, !!o.userData.noAo]), (o.userData.noAo = true))));
+    // into earth, the old body is hidden in the band between the two planes (both clip: intersected)
     old.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
       if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void oldWhole.push(mesh);
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, below)) : cut(mesh.material, below);
+      mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => cut(m, gone, mode === 'belly')) : cut(mesh.material, gone, mode === 'belly');
     });
-    return { old, t: 0, above, below, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.05, saved, whole, oldWhole, from };
+    return { old, t: 0, mode, fresh, gone, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.05, saved, whole, oldWhole, from, ao };
   }
 
   /** Its own copies of `model`'s materials (not a shader's own: left whole), cut by `plane`; the originals, to put back. */
@@ -1499,19 +1511,66 @@ export class EntityRenderer {
 
   private shiftStep(v: View, e: Entity, dt: number): void {
     const s = v.shift!;
-    const k = Math.min(1, (s.t += dt) / SHIFT_S);
-    s.old.position.y = v.model.position.y;
-    const level = v.root.position.y + v.model.position.y + s.hi - (s.hi - s.lo) * MathUtils.smootherstep(k, 0, 1);
-    s.above.constant = -level; // keeps what is above the line: the new form
-    s.below.constant = level; // keeps what is below it: the old one
-    for (const m of s.whole) m.visible = k >= 0.5;
-    for (const m of s.oldWhole) m.visible = k < 0.5;
-    if (k < 1) return void SHIFT_LINES.set(e.id, { y: level, from: s.from, to: e.type });
+    s.t += dt;
+    const S = MathUtils.smootherstep;
+    const far = 1e4;
+    const foot = v.root.position.y + v.model.position.y; // the new body's feet
+    const span = s.hi - s.lo;
+    // a plane keeping what is above y (up) or below it (down)
+    const above = (p: Plane, y: number) => p.set(new Vector3(0, 1, 0), -y);
+    const below = (p: Plane, y: number) => p.set(new Vector3(0, -1, 0), y);
+    let k: number;
+    let line: { y: number; y2?: number; cloud?: number } | undefined;
+    if (s.mode === 'vapour') {
+      // the old body goes up from its feet in a cloud, the cloud rises to the new one's height, which takes shape in it
+      const oldFoot = v.root.position.y + s.old.position.y;
+      const a = S(s.t, 0, VAPOUR_GO);
+      const b = S(s.t, VAPOUR_GO * 0.8, VAPOUR_GO * 0.8 + VAPOUR_FORM);
+      const goneY = oldFoot + s.lo + (span + 0.1) * a;
+      above(s.gone[0], goneY);
+      below(s.gone[1], far);
+      const formY = foot + s.hi - (span + 0.1) * b;
+      above(s.fresh[0], formY);
+      below(s.fresh[1], far);
+      for (const m of s.whole) m.visible = b >= 0.5;
+      for (const m of s.oldWhole) m.visible = a < 0.5;
+      k = Math.min(1, s.t / (VAPOUR_GO * 0.8 + VAPOUR_FORM));
+      // the cloud: on the old body's line, then rising to where the new one takes shape
+      line = { y: a < 1 ? goneY : MathUtils.lerp(goneY, formY, S(s.t, VAPOUR_GO, VAPOUR_GO * 0.8 + VAPOUR_FORM * 0.4)), cloud: b < 1 ? Math.max(a < 1 ? a : 0, 1 - b) : 0 };
+    } else {
+      s.old.position.y = v.model.position.y;
+      k = Math.min(1, s.t / SHIFT_S);
+      const e2 = S(k, 0, 1);
+      if (s.mode === 'belly') {
+        // a band from the belly, widening up and down: the new body within it, the old one outside it
+        const mid = foot + (s.lo + s.hi) / 2;
+        const r = (span / 2 + 0.1) * e2;
+        above(s.fresh[0], mid - r);
+        below(s.fresh[1], mid + r);
+        s.gone[0].set(new Vector3(0, 1, 0), -(mid - r));
+        s.gone[1].set(new Vector3(0, -1, 0), mid + r);
+        // (intersected: hidden where inside both, the band)
+        s.gone[0].negate();
+        s.gone[1].negate();
+        line = { y: mid + r, y2: mid - r };
+      } else {
+        const up = s.mode === 'up';
+        const y = up ? foot + s.lo + (span + 0.1) * e2 : foot + s.hi - (span + 0.1) * e2;
+        // up: the new below the line, the old above it; down: the other way round
+        if (up) (below(s.fresh[0], y), below(s.fresh[1], far), above(s.gone[0], y), above(s.gone[1], -far));
+        else (above(s.fresh[0], y), above(s.fresh[1], -far), below(s.gone[0], y), below(s.gone[1], far));
+        line = { y };
+      }
+      for (const m of s.whole) m.visible = k >= 0.5;
+      for (const m of s.oldWhole) m.visible = k < 0.5;
+    }
+    if (k < 1) return void SHIFT_LINES.set(e.id, { ...line, from: s.from, to: e.type });
     SHIFT_LINES.delete(e.id);
     for (const [mesh, m] of s.saved) {
       for (const c of [mesh.material].flat()) c.dispose();
       mesh.material = m;
     }
+    for (const [o, was] of s.ao) o.userData.noAo = was;
     s.old.removeFromParent();
     free(s.old);
     v.shift = undefined;
@@ -5078,6 +5137,9 @@ const THOR_HEAD = new Vector3();
 const ELEM_FORMS = ['elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair'];
 /** Seconds an Élémentaire's new form takes to gain on the old one, top to bottom. */
 const SHIFT_S = 1.1;
+/** Into water: the old body going up in its cloud (s), then the new one taking shape in it. */
+const VAPOUR_GO = 1.0;
+const VAPOUR_FORM = 1.0;
 /** Seconds two Élémentaires take to pour into the Golem they make. */
 const FUSE_S = 1.6;
 /** The Récepteur armed: its weapon's slabs, each so long (s) coming down, one after the other every ASSEMBLY_GAP; below ASSEMBLY_SPLIT of its height, and outside its spire's prism, the dish and the base, the same as the Récepteur's. */

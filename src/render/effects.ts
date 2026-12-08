@@ -99,7 +99,7 @@ const ELEM_MATTER: Record<string, [number, number]> = { elementaire: [0xff7a20, 
 /** Units turning to stone or back (render/views.ts setStone): where the stone has climbed to (world y), by id. */
 export const STONE_LINES = new Map<number, number>();
 /** Élémentaires changing their form (render/units.ts shift): the line where the new form meets the old (world y), and the two forms, by id. */
-export const SHIFT_LINES = new Map<number, { y: number; from: string; to: string }>();
+export const SHIFT_LINES = new Map<number, { y: number; y2?: number; cloud?: number; from: string; to: string }>();
 /** Portails a unit just walked through, for render/units.ts to send a pulse along their tubes: 1 up the first, -1 down the second. */
 export const UPLINK_PULSE = new Map<number, number>();
 /** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
@@ -2300,14 +2300,25 @@ export class Effects {
       // clods, dust), and a puff of steam where fire meets water.
       const shift = SHIFT_LINES.get(e.id);
       if (shift) {
-        const h = Math.max(0, shift.y - foot.y) / tall;
-        for (const form of [shift.from, shift.to]) {
-          const [color, size] = ELEM_MATTER[form] ?? ELEM_MATTER.elembase;
-          if (chance(40)) this.grains(onBody(Math.random() * 6.28, h, -0.15 * r), color, 2, 0.6, 0.35, size, 0.5, 0.8);
-        }
-        const fw = [shift.from, shift.to].sort().join();
-        if (fw === 'elemeau,elementaire' && chance(9)) this.vapour(onBody(Math.random() * 6.28, h, -0.1 * r), 0xe8eef0, 1, 0.5, 1.1, 0.3, 0.6, 0.5);
-        else if (chance(4)) this.vapour(onBody(Math.random() * 6.28, h, -0.1 * r), 0xb8ae98, 1, 0.4, 0.8, 0.2, 0.1, 0.35);
+        // on its line(s), where they are (a flyer's line may be below its feet: going up in a cloud)
+        const at = (y: number, out: number) => {
+          const p = onBody(Math.random() * 6.28, Math.min(1, Math.max(0, (y - foot.y) / tall)), out);
+          p.y = y;
+          return p;
+        };
+        if (shift.cloud !== undefined) {
+          // into water: no matter falling, a cloud of water going up from the old body, then round the new one
+          if (chance(45 * Math.max(0.15, shift.cloud))) this.vapour(at(shift.y, 0.1 * r), 0xdfeaf0, 1, 0.6, 1.3, 0.45, 0.7, 0.6);
+        } else
+          for (const y of shift.y2 === undefined ? [shift.y] : [shift.y, shift.y2]) {
+            for (const form of [shift.from, shift.to]) {
+              const [color, size] = ELEM_MATTER[form] ?? ELEM_MATTER.elembase;
+              if (chance(40)) this.grains(at(y, -0.15 * r), color, 2, 0.6, 0.35, size, 0.5, 0.8);
+            }
+            const fw = [shift.from, shift.to].sort().join();
+            if (fw === 'elemeau,elementaire' && chance(9)) this.vapour(at(y, -0.1 * r), 0xe8eef0, 1, 0.5, 1.1, 0.3, 0.6, 0.5);
+            else if (chance(4)) this.vapour(at(y, -0.1 * r), 0xb8ae98, 1, 0.4, 0.8, 0.2, 0.1, 0.35);
+          }
       }
       const line = STONE_LINES.get(e.id);
       if (line !== undefined) {
