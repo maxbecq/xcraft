@@ -341,16 +341,6 @@
   :root body.z.z .pause-box:has(> .pause-options:not([hidden])) h2 { border-width: 3px; padding: 0 16px; font-size: 28px; }
   :root body.z.z .pause-box .pause-options:not([hidden]) { margin: 2px -12px; border-width: 4px; padding: 0 2px; }
 }
-/* A phone on its side wider than 820 px: style.css lays the options out as on a computer there, and with the room so
-   short the options' screen came out crushed to nothing. The phone's own layout instead (style.css, max-width 820 px):
-   the buttons two by two round the screen, which takes the room left and scrolls alone. */
-@media (max-height: 560px) and (min-width: 821px) {
-  :root body.z.z .pause-box:has(> .pause-options:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, auto) minmax(0, 1fr); height: calc(96 * var(--vh)); padding: 8px 10px; }
-  :root body.z.z .pause-box:has(> .pause-options:not([hidden])) > :is(h2, [data-p="options"], .pause-options) { grid-column: 1 / -1; }
-  :root body.z.z .pause-box:has(> .pause-options:not([hidden])) h2 { text-align: center; font-size: 26px; }
-  :root body.z.z .pause-box:has(> .pause-options:not([hidden])) > button { min-width: 0; padding: 6px 4px; font-size: 13px; line-height: 1.1; letter-spacing: 0.06em; }
-  :root body.z.z .pause-options:not([hidden]) { columns: auto; }
-}
 /* A button: a key of the console, its cap screwed in, lit from behind, a lit strip at its foot. */
 :root body.z.z .pause-box button {
   border: 1px solid #070708; border-radius: 5px; color: var(--zkey2); text-shadow: 0 0 4px rgba(255, 95, 38, 0.85);

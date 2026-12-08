@@ -799,8 +799,9 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 .pause-box:has(> .pause-options:not([hidden])) > button { flex: none; padding-top: 4px; padding-bottom: 4px; }
 .pause-options:not([hidden]) { display: block; columns: 3 300px; column-gap: 10px; align-self: stretch; flex: 0 1 auto; min-height: 0; overflow: auto; }
 .pause-options:not([hidden]) > * { break-inside: avoid; margin-bottom: 8px; }
-/* A phone: the buttons two by two around the options, which take the room left and scroll alone if they must. */
-@media (max-width: 820px) {
+/* A phone, upright or on its side (wider than 820 px, the computer's layout crushed the options to nothing): the
+   buttons two by two around the options, which take the room left and scroll alone if they must. */
+@media (max-width: 820px), (max-height: 560px) {
   .pause-box:has(> .pause-options:not([hidden])) { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, auto) minmax(0, 1fr); height: calc(96 * var(--vh)); padding: 8px 10px; }
   .pause-box:has(> .pause-options:not([hidden])) > :is(h2, [data-p="options"], .pause-options) { grid-column: 1 / -1; }
   .pause-box:has(> .pause-options:not([hidden])) h2 { text-align: center; font-size: 26px; }
