@@ -148,7 +148,7 @@ export interface View {
   /** The Conseil just become Grand Conseil: its old dome lifted away, the new one set down (units.ts crownStep). */
   crown?: { t: number; old: Object3D; above: Plane; split: number; saved: [Mesh, Material | Material[]][]; movers: [Object3D, number, number][]; rig?: Crane; hi: number; drop: number };
   /** The Émetteur just changed: held in stasis, then cut anew by a line of laser climbing it (units.ts laserStep). */
-  laser?: { t: number; old: Object3D; level: { value: number }; below: Plane; above: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Object3D[]; stasis: MeshStandardMaterial[]; ao: [Object3D, boolean][] };
+  laser?: { t: number; old: Object3D; level: { value: number }; glow: { value: number }; rising: Mesh[]; glows: [Object3D, number][]; below: Plane; above: Plane; lo: number; hi: number; saved: [Mesh, Material | Material[]][]; whole: Object3D[]; stasis: MeshStandardMaterial[]; ao: [Object3D, boolean][] };
   /** A Drake géant just out of its cocoon: the shell cracked in two, the Drake climbing out (units.ts hatchStep). */
   hatch?: { t: number; halves: { half: Mesh; plane: Plane; from: Vector3 }[]; crack: number; size: number; scale: number; lift: number; low: number };
   /** An Yggdrasill just uprooted: pulling itself up out of the ground (units.ts). */

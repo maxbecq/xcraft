@@ -1818,9 +1818,21 @@ export class EntityRenderer {
   private laserStart(v: View, old: Object3D): View['laser'] {
     v.root.add(old);
     v.root.updateMatrixWorld(true);
-    const box = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    // the bodies only: not a tall beam of light or glow of their own (a shader), which the line would climb in empty air
+    // (nor a thin shaft, as the Pylône sanglant's beam: narrower than a sixth of the building)
+    const all = new Box3().setFromObject(old).union(new Box3().setFromObject(v.model));
+    const wide = Math.max(all.max.x - all.min.x, all.max.z - all.min.z) / 6;
+    const box = new Box3();
+    for (const body of [old, v.model])
+      body.traverse((o) => {
+        if (!(o as Mesh).isMesh || !o.visible || [(o as Mesh).material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial || m.blending === AdditiveBlending || (m.transparent && !m.depthWrite))) return;
+        const b = new Box3().setFromObject(o, true);
+        if (Math.max(b.max.x - b.min.x, b.max.z - b.min.z) > wide) box.union(b);
+      });
+    if (box.isEmpty()) box.copy(all);
     const base = v.root.position.y;
     const level = { value: -1e4 };
+    const glow = { value: 1 };
     const below = new Plane(new Vector3(0, -1, 0));
     const above = new Plane(new Vector3(0, 1, 0));
     const lit = (m: Material, plane: Plane) => {
@@ -1830,12 +1842,15 @@ export class EntityRenderer {
       c.onBeforeCompile = (sh, r) => {
         prev.call(c, sh, r);
         sh.uniforms.uLaserY = level;
+        sh.uniforms.uLaserA = glow;
         sh.vertexShader = `varying float vLaserY;\n${sh.vertexShader}`.replace('#include <project_vertex>', '#include <project_vertex>\n  vLaserY = (modelMatrix * vec4(transformed, 1.0)).y;');
         // the line, white-cyan, and its halo fading off it up and down the walls
-        sh.fragmentShader = `uniform float uLaserY;\nvarying float vLaserY;\n${sh.fragmentShader}`.replace(
+        sh.fragmentShader = `uniform float uLaserY;\nuniform float uLaserA;\nvarying float vLaserY;\n${sh.fragmentShader}`.replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-  { float d = abs(vLaserY - uLaserY); totalEmissiveRadiance += vec3(0.75, 1.0, 1.0) * 4.0 * (1.0 - smoothstep(0.0, 0.03, d)) + vec3(0.2, 0.85, 1.0) * 1.1 * exp(-d * 14.0); }`,
+  // on the walls only: a flat roof the line crosses all at once would flash whole (fwidth: how fast it climbs the screen)
+  { float d = abs(vLaserY - uLaserY); float wall = smoothstep(0.0005, 0.004, fwidth(vLaserY));
+    totalEmissiveRadiance += uLaserA * (vec3(0.75, 1.0, 1.0) * 4.0 * wall * (1.0 - smoothstep(0.0, 0.03, d)) + vec3(0.2, 0.85, 1.0) * 1.1 * (0.25 + 0.75 * wall) * exp(-d * 14.0)); }`,
         );
       };
       c.customProgramCacheKey = () => `${key}|laser`;
@@ -1843,19 +1858,24 @@ export class EntityRenderer {
     };
     const saved: [Mesh, Material | Material[]][] = [];
     const whole: Object3D[] = [];
+    const rising: Mesh[] = [];
     v.model.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
       // a shader of its own (the Déflecteur's field) is not cut: shown once the line is at the top
-      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (whole.push(mesh), (mesh.visible = false));
+      // (the Déflecteur's field rises with the line, the user 08/12: « Le cylindre de plasma doit apparaître progressivement
+      // du bas vers le haut en même temps que le rayon laser de scan »)
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void (mesh.userData.reveal ? rising.push(mesh) : (whole.push(mesh), (mesh.visible = false)));
       saved.push([mesh, mesh.material]);
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => lit(m, below)) : lit(mesh.material, below);
     });
     const stasis: MeshStandardMaterial[] = [];
+    // the old one's own shaders (its glowing crystal) cannot be cut: each goes as the line passes its middle
+    const glows: [Object3D, number][] = [];
     old.traverse((o) => {
       const mesh = o as Mesh;
       if (!mesh.isMesh) return;
-      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return;
+      if ([mesh.material].flat().some((m) => (m as ShaderMaterial).isShaderMaterial)) return void glows.push([mesh, new Box3().setFromObject(mesh).getCenter(new Vector3()).y]);
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => lit(m, above)) : lit(mesh.material, above);
       for (const m of [mesh.material].flat() as MeshStandardMaterial[]) if (m.isMeshStandardMaterial && !m.emissiveMap) stasis.push(m);
     });
@@ -1863,7 +1883,8 @@ export class EntityRenderer {
     // neither drawn in the ambient-occlusion pass meanwhile: it draws them whole, without the planes (post.ts)
     const ao: [Object3D, boolean][] = [];
     for (const body of [v.model, old]) body.traverse((o) => void ((o as Mesh).isMesh && (ao.push([o, !!o.userData.noAo]), (o.userData.noAo = true))));
-    return { t: 0, old, level, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao };
+    for (const m of rising) m.userData.reveal.value = -1;
+    return { t: 0, old, level, glow, rising, glows, below, above, lo: box.min.y - base - 0.05, hi: box.max.y - base + 0.1, saved, whole, stasis, ao };
   }
 
   private laserStep(v: View, dt: number): void {
@@ -1872,12 +1893,21 @@ export class EntityRenderer {
     const S = MathUtils.smootherstep;
     const k = S(l.t, LASER_STASIS, LASER_STASIS + LASER_S);
     // held: a pale cyan glow that breathes, fading as the line takes it
-    for (const m of l.stasis) m.emissiveIntensity = S(l.t, 0, 0.4) * (0.35 + 0.1 * Math.sin(l.t * 9));
+    for (const m of l.stasis) m.emissiveIntensity = S(l.t, 0, 0.4) * (1 - 0.85 * S(l.t, LASER_STASIS + LASER_S * 0.4, LASER_STASIS + LASER_S * 0.9)) * (0.35 + 0.1 * Math.sin(l.t * 9));
     const y = v.root.position.y + l.lo + (l.hi - l.lo) * k;
     l.level.value = l.t < LASER_STASIS ? -1e4 : y;
     l.below.constant = l.t < LASER_STASIS ? -1e4 : y; // the new one: what is below the line
     l.above.constant = l.t < LASER_STASIS ? 1e4 : -y; // the old one: what is above it
-    if (l.t < LASER_STASIS + LASER_S) return;
+    // the line dies out as it reaches the top, so that nothing jumps when the building's own materials come back
+    // (the user 08/12: « un saut de luminosité brusque lors du relai avec le modèle du bâtiment cible »)
+    for (const [o, mid] of l.glows) o.visible = l.t < LASER_STASIS || y < mid;
+    for (const m of l.rising) {
+      const foot = m.getWorldPosition(new Vector3()).y;
+      const tall = m.getWorldScale(new Vector3()).y;
+      m.userData.reveal.value = l.t < LASER_STASIS ? -1 : k >= 1 ? 2 : (y - foot) / tall;
+    }
+    l.glow.value = 1 - S(k, 0.72, 0.97);
+    if (l.t < LASER_STASIS + LASER_S + LASER_FADE) return;
     for (const [mesh, m] of l.saved) {
       for (const c of [mesh.material].flat()) c.dispose();
       mesh.material = m;
@@ -5394,6 +5424,8 @@ type Crane = ReturnType<typeof crane>;
 /** The Émetteur's change: held in stasis (s), then the line of laser climbing it. */
 const LASER_STASIS = 0.8;
 const LASER_S = 2.6;
+/** The laser line dying out once it has reached the top (s). */
+const LASER_FADE = 0.2;
 /** A Drake géant hatching: its shell's top thrown off (s), the Drake climbing out, the shell's bottom gone. */
 const HATCH_TOP = 0.9;
 const HATCH_RISE = 1.3;
