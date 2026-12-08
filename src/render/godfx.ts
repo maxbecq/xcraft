@@ -1,4 +1,4 @@
-import { type GLTF, GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { type GLTF, GLTFLoader } from './gltf';
 import { AdditiveBlending, AnimationMixer, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, Vector3 } from 'three';
 
 /**

@@ -1,5 +1,5 @@
 import { AdditiveBlending, type DataArrayTexture, type DataTexture, DataTexture as Data, GLSL3, Group, LinearFilter, Mesh, NearestFilter, PlaneGeometry, RGFormat, ShaderMaterial, SRGBColorSpace, Texture, TextureLoader, UnsignedByteType, Vector2, Vector3, Vector4, WebGLArrayRenderTarget, type WebGLRenderer } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { type CameraRig, PITCH } from '../camera';
 import type { GameMap } from '../map';

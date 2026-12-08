@@ -6,7 +6,7 @@ import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '.
 import { fogMaterial } from '../terrain';
 import { gate as seenThrough } from './xray';
 import { Batch, glow, rng } from './biome';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { YAW } from '../camera';
 import { fbm, isLite, picture } from './textures';
