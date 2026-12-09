@@ -3801,6 +3801,11 @@ export class EntityRenderer {
       }
     }
     this.glow.end();
+    // Off the view and its margin, a model's matrices wait as its skeleton does: three.js worked out every part's and
+    // every bone's place again at each frame, for the whole map (with 300 units, a sixth of a frame's work on a phone,
+    // whose view is a small part of the map). Back in view they are worked out again; who asks for a part's place
+    // meanwhile (getWorldPosition, boneAt) gets it worked out on the spot.
+    for (const v of this.views.values()) v.root.matrixWorldAutoUpdate = this.inView(v.root.position.x, v.root.position.z);
     this.live = true;
   }
 
