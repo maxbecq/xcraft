@@ -513,8 +513,9 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
 /** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
  * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. The Titan's heavy walk covers
  * 2.0 at 2.07 high (tools/blender/dieux/titan_rig.py), drawn 2.4: 2.32, about one loop a second at his pace (the user,
- * 09/12: « ralentir son animation de marche »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32 };
+ * 09/12: « ralentir son animation de marche »). Odin E2's covers 2.62 (two steps of 0.72 at 1.9 high, his spear's 2.2
+ * drawn 4.0; the user 09/12: « son animation de marche est trop rapide »). */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32, odin: 2.62 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -6542,10 +6543,10 @@ const STRIKES: Record<string, Strike> = {
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
-  // Proposals (07/12, « attaques manquantes »): Odin and Athéna lunge at the foe, the chest drawn back then thrown
-  // into the thrust (their spears are not on their arms: an arm moved would leave them standing); Osiris brings his
+  // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
+  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin strikes in his own clip
+  // (CHARACTERS, CLIP_IMPACT); Osiris brings his
   // flail down from over his head; the Esprit strikes with each arm in turn.
-  odin: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   osiris: { arms: [1], up: -2.6, down: 0.35, lean: 0.35, twist: 0.6 },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
@@ -6588,11 +6589,13 @@ const STRIKES: Record<string, Strike> = {
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
-// the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61 };
+// the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point;
+// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61, odin: 0.46 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
-const WALK_PACE: Record<string, number> = { legionnaire: 0.8 };
+// Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8, odin: 0.75 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;

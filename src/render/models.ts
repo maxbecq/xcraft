@@ -272,6 +272,10 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // The Titan as a hoplite (piste A, the user 08/12): Meshy's rig posed and animated in Blender (rest, walk, an overhand
   // spear thrust, a fall backwards), his crested helmet, spear and shield bound to its bones; 2.4 drawn with LOOK_SCALE.
   titan: { height: 1.78 },
+  // Odin E2 (the user 09/12: rest and walk grip v9, short strike v12): Meshy's rig posed and animated in Blender, Gungnir
+  // on a bone of its own (tools/blender/dieux/odin_rig.py): upright in his right fist, turned point down to strike the
+  // ground before him. 4.0 with the spear (his helmet at about 3.45, as the old model's).
+  odin: { height: 4.0 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
