@@ -1,3 +1,4 @@
+import { YAW as CAMERA_YAW } from '../camera';
 import { GaiaGrass } from './grass';
 import { clawArm, poseClaw, spinHorns } from './zfx';
 import { runeDialMaterial, runeReach } from './rune-ring';
@@ -3390,6 +3391,8 @@ export class EntityRenderer {
       // Moving with no foe in reach: the way it goes (this once followed the Ankylosaure's test alone, so a fighter
       // nudged aside turned its back to its foe: the water Élémentaire, the user, 03/12).
       else if (v.aimAt === undefined && (e.x !== e.px || e.y !== e.py)) v.target = Math.atan2(e.x - e.px, e.y - e.py);
+      // the uprooted Furieux, come to a halt with no foe, turns its face back to the player's camera (the user, 09/12)
+      else if (v.aimAt === undefined && e.type === 'furieuxmob') v.target = CAMERA_YAW;
       else if ((o?.kind === 'gather' && o.phase === 'mine') || o?.kind === 'construct') {
         const field = world.entities.get(o.target);
         if (field) v.target = Math.atan2(field.x - e.x, field.y - e.y); // a miner faces the crystal it works, a builder its site
@@ -5528,6 +5531,9 @@ export class EntityRenderer {
     });
     const cart = legs.length ? { legs, vat: body.getObjectByName('zvat'), pumper: body.getObjectByName('zpumper'), lever: body.getObjectByName('zlever'), roll: 0, x: NaN, z: NaN } : undefined;
     const arms = ['zarm_0', 'zarm_1'].map((n) => body.getObjectByName(n)).filter((o): o is Object3D => !!o).map((upper) => ({ upper, tip: upper.getObjectByName(`${upper.name}_tip`) }));
+    // The planted Furieux (a building, never turned otherwise) shows its screaming face (glTF +Z) to the player's camera,
+    // which looks from +x +z (src/camera.ts) (the user, 09/12: « le visage orienté vers nous »).
+    if (e.type === 'furieux') pivot.rotation.y = CAMERA_YAW;
     const v: View = { type: e.type, roi, owner: e.owner, gait, wheels: wheels.length ? wheels : undefined, arms: arms.length ? arms : undefined, root, model: pivot, ring, scaffold, site, seam, print, mat, grow: growing, swell: swelling, pools, fx, dock, rotors: rotors.length ? { list: rotors, spin: e.def.kind === 'building' ? 0 : 7 } : undefined, cart, heading: facing, target: facing, cargo: pivot.getObjectByName('cargo'), seen: false, unit: e.def.kind === 'unit',
       // Jörmungand is drawn by render/serpent.ts, not swayed by a rig.
       rig: e.type === 'jormungandr' ? undefined : findRig(body, body.getWorldScale(new Vector3()).x, e.id),
