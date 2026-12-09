@@ -1,7 +1,7 @@
 """Titan v7 (piste A, 08-09/12): the Meshy rig posed and animated in Blender, then packed for the game (models.ts CHARACTERS).
   Carry: forearm level and forward, thumb-up fist turned over and raised ~20 deg in the ZY plane, the spear following the
   fist (leaning ~22 deg back), its shaft cut where the fingers close; crest straightened and turned front to back.
-  Clips: idle, walk (Meshy walk, arms held in the carry), attack (an overhand thrust, the body lunging; the strike at frame
+  Clips: idle, walk (a heavy walk made here: ankles on exact paths, 2.0 a loop, knees bent; units.ts CLIP_STRIDE 2.32), attack (an overhand thrust, the body lunging; the strike at frame
   29 of 47: units.ts CLIP_IMPACT 0.61), die (a fall backwards). The node lance_pointe is the spear point (handAt).
 Inputs: xcraft-revues/dieux/eq-0512/lot-0812/3d/ (rig/titan-marche.glb, titan-casque.glb, titan-bouclier.glb, titan-lance.glb).
 Usage: blender -b --factory-startup -P titan_rig.py -- <mode> <out>
@@ -331,7 +331,7 @@ if mode=='matprobe':
         if o.type=='MESH':
             for m in o.data.materials:
                 if m: print('MAT',o.name,m.name,getattr(m,'surface_render_method',None),getattr(m,'blend_method',None),m.use_backface_culling)
-if mode in ('attack','attackstills','export'):
+if mode in ('attack','attackstills','export','walkcheck'):
     import json
     PR=json.loads(os.environ.get('TITAN_ATK','{}'))
     AW=arm.matrix_world; AWi=AW.inverted()
@@ -341,7 +341,12 @@ if mode in ('attack','attackstills','export'):
     # spear direction in the forearm's frame (the validated grip, wrist untouched)
     S0=spear_dir(); Mf0=pbs['RightForeArm'].matrix.to_3x3().normalized(); s_loc=(Mf0.transposed()@S0).normalized()
     print('GRIP ANGLE',math.degrees(Vector((0,1,0)).angle(s_loc)))
-    act.name='walk'
+    # the walk resampled on a 24-frame loop, its legs' swing and its hips' bob amplified: longer, heavier strides
+    WS=[]
+    for k in range(24):
+        tt=0.8+k*24.8/24; sc.frame_set(int(tt),subframe=tt-int(tt))
+        WS.append({pb.name:(pb.rotation_quaternion.copy(),pb.location.copy()) for pb in pbs})
+    act.name='walk_meshy'
     arm.animation_data.action=None
     for pb in pbs:
         pb.rotation_mode='QUATERNION'; pb.location=(0,0,0)
@@ -353,6 +358,7 @@ if mode in ('attack','attackstills','export'):
     ANK={s:W(s+'Foot') for s in ('Left','Right')}
     HIPS0=pbs['Hips'].matrix.copy()
     FEET={'Left':ANK['Left']+Vector(PR.get('lf',(0.02,-0.22,0))),'Right':ANK['Right']+Vector(PR.get('rf',(-0.02,0.20,0)))}
+    FPITCH={}; FEET0=dict(FEET)
     def rotw(n,R):
         pb=pbs[n]; h=pb.head.copy()
         pb.matrix=Matrix.Translation(h)@R.to_4x4()@Matrix.Translation(-h)@pb.matrix; bpy.context.view_layer.update()
@@ -371,7 +377,7 @@ if mode in ('attack','attackstills','export'):
             fw=Vector((0,-1,0)); n=(fw-u*u.dot(fw)).normalized()
             knee=hip+a*(cA*u+sA*n)
             aim(s+'UpLeg',knee-hip); aim(s+'Leg',hip+u*dl-knee)
-            aim(s+'Foot',rest_dir[s+'Foot']); aim(s+'ToeBase',rest_dir[s+'ToeBase'])
+            aim(s+'Foot',Matrix.Rotation(FPITCH.get(s,0),3,'X')@rest_dir[s+'Foot']); aim(s+'ToeBase',rest_dir[s+'ToeBase'])
     def pose(K):
         for pb in pbs:
             if pb.name not in hand_q: pb.rotation_quaternion=(1,0,0,0)
@@ -408,6 +414,42 @@ if mode in ('attack','attackstills','export'):
         for fr,K in keys:
             sc.frame_set(fr); print('KEY',name,fr); pose(K)
         return A
+    if mode in ('export','walkcheck'):
+        # A heavy colossus's walk, made here: each ankle on an exact path (planted feet slide back at the body's speed, so
+        # nothing slips once the game plays the clip at CLIP_STRIDE), knees bent low, the hips dipping at each footfall.
+        WS_=float(os.environ.get('TITAN_STRIDE','2.0')); BETA=float(os.environ.get('TITAN_BETA','0.52')); DROP=float(os.environ.get('TITAN_DROP','0.16')); MID=0.03; LIFT=0.12; HEEL=0.09; NW=24
+        def foot(ph):
+            # the heel rising over the last third of the stance (the foot rolls onto its ball), falling back through the swing
+            if ph<BETA:
+                r=max(0,(ph-BETA*0.65)/(BETA*0.35)); hz=HEEL*r*r*(3-2*r)
+                return -WS_*BETA/2+WS_*ph,hz,hz
+            u=(ph-BETA)/(1-BETA); sm=u*u*(3-2*u); hz=HEEL*(1-u)**2
+            return WS_*BETA/2-WS_*BETA*sm, LIFT*math.sin(math.pi*u)+hz, hz*(1-u)
+        A=bpy.data.actions.new('walk'); arm.animation_data.action=A
+        worst=0
+        for k in range(NW+1):
+            ph=(k%NW)/NW
+            for sd,q in (('Left',ph),('Right',(ph+0.5)%1)):
+                dy,dz,hl=foot(q); FEET[sd]=ANK[sd]+Vector((0,dy,dz)); FPITCH[sd]=math.asin(min(0.9,hl/0.17))
+            hz=-MID-(DROP-MID)*(1+math.cos(4*math.pi*ph))/2
+            K=dict(IDLE,hip=(0.035*math.cos(2*math.pi*(ph-BETA/2)),0,hz),twist=6*math.cos(2*math.pi*ph),lean=5)
+            sc.frame_set(k+1); pose(K)
+            for sd in ('Left','Right'):
+                d=(FEET[sd]-W(sd+'UpLeg')).length/sum(LEN[sd]); worst=max(worst,d)
+                err=(W(sd+'Foot')-FEET[sd]).length
+                if err>0.01: print('FOOT MISS',k,sd,round(err,3))
+        print('WALKCHECK stride',WS_,'drop',DROP,'max reach',round(worst,3))
+        FEET.update(FEET0); FPITCH.clear()  # the other clips stand in the stance again
+        bpy.data.actions.remove(act)
+        if mode=='walkcheck':
+            for fr,tag in ((1,'w01'),(7,'w07'),(13,'w13')):
+                sc.frame_set(fr)
+                for name,az in [('face',0),('profil',90)]:
+                    r=math.radians(az); cam.data.type='ORTHO'; cam.data.ortho_scale=3.0; sc.render.resolution_x=sc.render.resolution_y=512
+                    cam.location=Vector((0,0,1.1))+Vector((-math.sin(r)*8,-math.cos(r)*8,0)); cam.rotation_euler=(math.radians(90),0,-r)
+                    sun.rotation_euler=(math.radians(50),0,-r+0.5)
+                    sc.render.filepath=f"{out}-{tag}-{name}.png"; bpy.ops.render.render(write_still=True)
+            raise SystemExit
     if mode=='export':
         bake('idle',[(1,IDLE),(25,dict(IDLE,hip=(0,0,-0.065),lean=1.5)),(49,IDLE)])
         bake('die',[(1,IDLE),(9,dict(IDLE,hip=(0,0.08,-0.38),lean=-12)),(22,dict(IDLE,hip=(0,0.55,-0.93),lean=0,fall=-84)),(26,dict(IDLE,hip=(0,0.58,-0.95),lean=0,fall=-88))])

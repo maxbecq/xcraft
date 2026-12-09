@@ -508,8 +508,10 @@ const FEAST_Q = new Quaternion();
 const FEAST_E = new Euler();
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.1 };
 /** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
- * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06 };
+ * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. The Titan's heavy walk covers
+ * 2.0 at 2.07 high (tools/blender/dieux/titan_rig.py), drawn 2.4: 2.32, about one loop a second at his pace (the user,
+ * 09/12: « ralentir son animation de marche »). */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, titan: 2.32 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
