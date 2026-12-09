@@ -21,12 +21,15 @@ const THEMES = [
   ['Graphismes', /sol|falaise|texture|3d|modèle|liseré|rendu|extension/i],
 ];
 
-/** Numbered items of the memory backlog: { n, title, body }. */
+/** Numbered items of the memory backlog: { n, title, body, section } (section: the « ## » heading above, if any). */
 export function parseBacklog(md) {
   const items = [];
+  let section;
   for (const line of md.replace(/^---[\s\S]*?\n---\n/, '').split('\n')) {
+    const h = /^##\s+(.+)$/.exec(line);
+    if (h) section = h[1].trim();
     const m = /^(\d+)\.\s+\*\*(.+?)\*\*\s*:?\s*(.*)$/.exec(line);
-    if (m) items.push({ n: +m[1], title: m[2], body: m[3] });
+    if (m) items.push({ n: +m[1], title: m[2], body: m[3], ...(section ? { section } : {}) });
     else if (/^\s+\S/.test(line) && items.length) items[items.length - 1].body += '\n' + line.trim();
     else if (line.trim() && items.length) items.push(null); // a non-indented line ends the item
   }
@@ -66,15 +69,17 @@ export function assertPublic(n, title) {
 }
 
 export function render(items, today = new Date()) {
-  const groups = new Map(THEMES.map(([name]) => [name, []]).concat([['Divers', []]]));
+  const groups = new Map();
   for (const it of items) {
     const title = cleanTitle(it.title);
     assertPublic(it.n, title);
     // The public detail: only an indented « Public : … » line under the item, never the private notes.
     const detail = /(?:^|\n)Public\s*:\s*(.+)/.exec(it.body)?.[1].trim();
     if (detail) assertPublic(it.n, detail);
-    const theme = (THEMES.find(([, re]) => re.test(it.title)) ?? THEMES.find(([, re]) => re.test(it.body)))?.[0] ?? 'Divers';
-    groups.get(theme).push(`• ${title}`, ...(detail ? [`  ◦ ${detail}`] : []));
+    // The backlog's own « ## » section is the theme; the guess by keywords only for an item above any section.
+    const theme = it.section ?? (THEMES.find(([, re]) => re.test(it.title)) ?? THEMES.find(([, re]) => re.test(it.body)))?.[0] ?? 'Divers';
+    if (!groups.has(theme)) groups.set(theme, []);
+    groups.get(theme).push(`• n°${it.n} · ${title}`, ...(detail ? [`  ◦ ${detail}`] : []));
   }
   const out = [`# Backlog Xcraft`, `-# Mis à jour le ${today.toLocaleDateString('fr-FR')}`, '', '## À faire'];
   for (const [name, lines] of groups) if (lines.length) out.push('', `**${name}**`, ...lines);
