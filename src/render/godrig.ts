@@ -283,7 +283,9 @@ export const RIGS: Record<string, RigSpec> = {
   // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.
   branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7 },
   protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 8 },
-  furieuxmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 6 },
+  // The Furieux, an Ent since 09/12 (tools/blender/dieux/furieux_ent.py): it walks, heavy, on its two root legs from
+  // the crotch at 1.3, its arms hanging beyond |x| 0.54 from shoulders at 2.45; its pennant pole on its back.
+  furieuxmob: { kind: 'walk', hip: 1.3, blend: 0.2, swing: 0.35, stride: 3.2, plant: true, reach: 0.5, heavy: true, arms: [0.54, 2.45], armSwing: 0.35 },
 };
 
 const TANGENT = new Vector3();

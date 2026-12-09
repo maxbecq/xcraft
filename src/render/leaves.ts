@@ -1,4 +1,4 @@
-import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { veinTime } from './models';
 
@@ -364,7 +364,11 @@ export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver'
     box.min = Math.min(box.min, b.min.y);
     box.max = Math.max(box.max, b.max.y);
   }
-  const clumps = takeClumps(scene, meshes, () => (tone === 'silver' ? SILVER : GOLD), box.min + (box.max - box.min) * (tone === 'silver' ? 0.4 : 0.55));
+  // The Furieux Ent (tools/blender/dieux/furieux_ent.py): its clumps a part of their own, down to its wrist, none from its body.
+  const own = meshes.filter((o) => (o.material as Material).name === 'ent_feuilles');
+  const clumps = own.length
+    ? takeClumps(scene, own, () => GOLD)
+    : takeClumps(scene, meshes, () => (tone === 'silver' ? SILVER : GOLD), box.min + (box.max - box.min) * (tone === 'silver' ? 0.4 : 0.55));
   if (tone === 'ember') clumps.forEach((k, i) => i % 5 === 2 && (k.tint = EMBER));
   if (clumps.length) scene.add(cards(clumps, box.min, tone === 'ember' ? EMBER : tone === 'silver' ? new Color(0xc8e0ff) : new Color(0xffc850)));
 }
