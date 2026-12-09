@@ -94,6 +94,9 @@ function initScript({ essai }) {
   for (const [k, v] of essai) localStorage.setItem(k, v);
   // Le serveur de dev recharge la page quand un fichier change : pas pendant une mesure.
   window.WebSocket = class { addEventListener() {} removeEventListener() {} send() {} close() {} };
+  // Un téléphone : le jeu le reconnaît à son pointeur (le Chromium du banc ne le dit pas de lui-même).
+  const media = window.matchMedia.bind(window);
+  window.matchMedia = (q) => (q === '(pointer: coarse)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} } : media(q));
   let s = 0x9e3779b9;
   crypto.getRandomValues = (a) => {
     for (let i = 0; i < a.length; i++) a[i] = s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x297a2d39) >>> 0;
