@@ -285,7 +285,9 @@ export const RIGS: Record<string, RigSpec> = {
   protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 8 },
   // The Furieux, an Ent since 09/12 (tools/blender/dieux/furieux_ent.py): it walks, heavy, on its two root legs from
   // the crotch at 1.3, its arms hanging beyond |x| 0.54 from shoulders at 2.45; its pennant on its left thigh.
-  furieuxmob: { kind: 'walk', hip: 1.3, blend: 0.2, swing: 0.35, stride: 3.2, plant: true, reach: 0.5, heavy: true, arms: [0.54, 2.45], armSwing: 0.35 },
+  // Then its steps a little slower (the user 09/12: « marche un tout petit peu plus lente »): its planted gait reaches
+  // further, 0.56 not 0.5, so each step covers 10 % more ground at the same speed (its cycle, 2.08 then 2.30 at 1.68/s).
+  furieuxmob: { kind: 'walk', hip: 1.3, blend: 0.2, swing: 0.35, stride: 3.2, plant: true, reach: 0.56, heavy: true, arms: [0.54, 2.45], armSwing: 0.35 },
 };
 
 const TANGENT = new Vector3();
