@@ -185,26 +185,28 @@
   :root body.humains.humains.alt:not(.mobile) .tools { top: 0 !important; left: 0 !important; }
   :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { top: 0; left: 0; width: 185px; height: 42.5px; box-sizing: border-box; }
   :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]) {
+    /* Each tab as wide as its icon and word plus 9 px a side, so its capsule sits on them; 104 + 86 = the plate's 190 (09/12). */
     --plate-x: 0px;
-    display: inline-flex; align-items: center; justify-content: flex-start; gap: 6px; width: 95px; height: 40px; padding: 0 0 0 11.5px; box-sizing: border-box; overflow: visible; white-space: nowrap;
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 104px; height: 40px; padding: 0 0 0 1.5px; box-sizing: border-box; overflow: visible; white-space: nowrap;
     border: 0; border-radius: 0; box-shadow: none; clip-path: none; border-image: none;
     background: url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
   }
-  :root body.humains.humains:not(.mobile) .tools .tool[data-t="home"] { --plate-x: -95px; margin-right: -4px; padding-left: 23px; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="home"] { --plate-x: -104px; width: 86px; margin-right: -4px; }
   :root body.humains.humains:not(.mobile) .tools .tool svg { flex: none; }
   :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]):is(:hover, .vhover) {
-    background: url('/hud/humains/raccourci-survol.png') 0 0 / 95px 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
+    background: url('/hud/humains/raccourci-survol.png') 0 0 / 100% 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
   }
   :root body.humains.humains:not(.mobile) .tools .tool:is([data-t="army"], [data-t="home"]):active {
-    background: url('/hud/humains/raccourci-appui.png') 0 0 / 95px 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
+    background: url('/hud/humains/raccourci-appui.png') 0 0 / 100% 40px no-repeat, url('/hud/humains/raccourcis-plaque.png') var(--plate-x) 0 / 190px 40px no-repeat;
   }
   :root body.humains.humains:not(.mobile) .tools .chip { width: 40px; height: 41px; margin: 0 0 0 9px; }
   :root body.humains.humains:not(.mobile) .tools .groups { gap: 0; }
 
   :root body.humains.humains:not(.mobile) .hud-bar { top: 0; right: 0; height: 42.5px; box-sizing: border-box; padding: 0 20px 7px 60px; }
   /* Word and burger on the Armée tab's line (09/12: the word sat 2 px high, the burger 1.5 px under the word). */
-  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 58px 0 19px; }
-  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] .burger { margin-right: 4px; position: relative; top: -1.5px; }
+  /* Word and burger centred between the plate's top edge and its copper line (34.3 px down), 09/12. */
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 58px 6px 19px; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] .burger { margin-right: 4px; position: relative; top: -0.5px; }
 }
 @media (prefers-reduced-motion: reduce) { :root body.humains.humains .console::before { animation: none; } }
 /* Phones and narrow windows: no pipe, no vault arcade over the console. */
