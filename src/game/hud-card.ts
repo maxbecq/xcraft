@@ -467,10 +467,12 @@ export function materialiseRest(_w: World, _player: number, type: string): numbe
   return (BALANCE.rules.materialisation.cooldown as Record<string, number>)[type];
 }
 
-/** The buildings whose card folds its units and research into sub-menus, with the pictures of those two buttons. */
-const FOLDED: Record<string, { unit: string; research: string }> = {
+/** The buildings whose card folds its research (and its units, with `unit`) into sub-menus, with the pictures of those buttons. */
+const FOLDED: Record<string, { unit?: string; research: string }> = {
   nanoassembleur: { unit: 'discobole', research: 'assembleuratk1' },
-  portail: { unit: 'archer', research: 'portailatk1' }, // équilibreur 01/12
+  // équilibreur 01/12; its four units back on the card itself (the user, 09/12: « il ne faut pas que les unités soient
+  // classées dans un sous-menu »), only its 14 research folded.
+  portail: { research: 'portailatk1' },
 };
 
 
@@ -478,8 +480,8 @@ const FOLDED: Record<string, { unit: string; research: string }> = {
  * The Psycho-assembleur's card (équilibreur 24/11: too many buttons), the Portail's too (01/12): its units under
  * « Unités », its research (not its extensions) under « Recherches », each a sub-menu with a way back; the rest as it was.
  */
-function folded(h: Hud, b: Entity, list: Button[], pics: { unit: string; research: string }): Button[] {
-  const unit = (x: Button) => !!x.icon && !!(b.def as BuildingDef).trains?.includes(x.icon);
+function folded(h: Hud, b: Entity, list: Button[], pics: { unit?: string; research: string }): Button[] {
+  const unit = (x: Button) => !!pics.unit && !!x.icon && !!(b.def as BuildingDef).trains?.includes(x.icon);
   const research = (x: Button) => !!x.type && DEFS[x.type]?.kind === 'upgrade' && !(DEFS[x.type] as UpgradeDef).host;
   const open = h.subMenu && h.subMenu.sel === h.selKey ? h.subMenu.kind : null;
   const back: Button = { label: 'Retour', cmd: 'retour', key: 'Escape', action: () => (h.subMenu = null) };
@@ -487,7 +489,7 @@ function folded(h: Hud, b: Entity, list: Button[], pics: { unit: string; researc
   if (open === 'research') return [...list.filter(research), back];
   const rest = list.filter((x) => !unit(x) && !research(x));
   const sub = (kind: 'units' | 'research') => () => (h.subMenu = { sel: h.selKey, kind });
-  const lead: Button[] = [{ label: 'Unités', icon: pics.unit, key: 'U', action: sub('units') }];
+  const lead: Button[] = pics.unit ? [{ label: 'Unités', icon: pics.unit, key: 'U', action: sub('units') }] : [];
   if (list.some(research)) lead.push({ label: 'Recherches', type: pics.research, key: 'R', action: sub('research') });
   return [...lead, ...rest];
 }
