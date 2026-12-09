@@ -2,10 +2,10 @@
 the Meshy rig with its clips renamed to the game's roles (idle, walk, attack), and his forked sceptre, cut from the old
 static model (its 'sceptre' part, tools/meshy/sethprep.py), on a bone of its own ('Sceptre', child of Hips) keyed every
 frame on his right fist: not in the body's mesh (the user 09/12). At rest and walking it hangs from the fist, fork
-down, forward and out to his right, its fork just over the ground, clear of his legs in every frame; striking, it swings
-with his fist, raised only as far as keeps its fork over the ground (step 3, which prints its least distance to his legs
-and to the ground, frame by frame). Its texture baked off the old atlas onto a 512 px one of its own. Prints the walk's
-stride and the attack's swing, for units.ts CLIP_STRIDE and CLIP_IMPACT.
+down, forward and out to his right, its fork just over the ground, clear of his legs in every frame (step 3, which prints
+its least distance to his legs and to the ground, frame by frame). His attack is an estoc keyed here by hand (step 3b,
+the user 09/12), Meshy's swing dropped. Its texture baked off the old atlas onto a 512 px one of its own. Prints the
+walk's stride and the attack's tip frame by frame, for units.ts CLIP_STRIDE and CLIP_IMPACT.
 Usage: blender -b --factory-startup --disable-autoexec --python sethrigpack.py -- seth-anims.glb seth-marche.glb old.glb out.glb
   seth-anims.glb: the rig with Idle and Attack (meshy_animate, actions 0 and 4); seth-marche.glb: the rig's walk
   old.glb: git show 9173d213:public/models/seth-meshy.glb (the static Seth of 04/12, 3.23 high, its 'sceptre' part)
@@ -83,14 +83,12 @@ bpy.ops.object.bake(type='DIFFUSE', pass_filter={'COLOR'}, margin=4, use_clear=T
 bsdf.inputs['Metallic'].default_value = metal
 src.image = img; nt.nodes.remove(dst); sp.data.uv_layers.remove(sp.data.uv_layers[old_uv]); img.pack()
 # 3. where it goes, frame by frame: its grip in his fist; at rest and walking hung down and out from it (HEADINGS: how far
-# from his facing towards his right, degrees), as steep as leaves its fork GROUND over the ground; striking, as his fist
-# swings it, raised about its grip only as far as keeps the fork GROUND over the ground; in every frame turned out (another
-# heading, or TURNS about its grip striking) if it came within CLEAR of his legs and feet (the user 09/12: « Corriger le
-# sceptre et sa position s'il rentre dans la jambe »). Distances to the legs' vertices, dense enough (about 1 cm) to stand
+# from his facing towards his right, degrees), as steep as leaves its fork GROUND over the ground, turned out (another
+# heading) if it came within CLEAR of his legs and feet (the user 09/12: « Corriger le sceptre et sa position s'il rentre
+# dans la jambe »); striking, on the estoc's line (3b). Distances to the legs' vertices, dense enough (about 1 cm) to stand
 # for their surface.
 GROUND, CLEAR = 0.015, 0.03
 HEADINGS = [35, 50, 65, 80, 95, 20, 110]
-TURNS = [0, -15, 15, -30, 30, -45, 45, -60, 60]
 u = (OLD_TIP - OLD_GRIP).normalized()
 V = np.array([v.co[:] for v in sp.data.vertices])
 LEGS = ('UpLeg', 'Leg', 'Foot', 'ToeBase')
@@ -116,27 +114,93 @@ def hung(G, deg):  # down and out from the fist, as steep as the ground lets it
     ok = lambda th: low(at(th)) >= GROUND
     top = math.radians(85)
     return at(top if ok(top) else bisect(ok, math.radians(-40), top))
-def lifted(S):  # raised about its grip, as little as keeps it over the ground
-    if low(S) >= GROUND: return S
-    G = S.to_translation(); d = (S.to_3x3() @ u).normalized()
-    ax = d.cross(Vector((0, 0, 1)))
-    ax = ax.normalized() if ax.length > 1e-4 else Vector((1, 0, 0))
-    at = lambda ph: Matrix.Translation(G) @ Matrix.Rotation(ph, 4, ax) @ Matrix.Translation(-G) @ S
-    return at(bisect(lambda ph: low(at(ph)) < GROUND, 0, math.radians(120)) + 1e-4)
-def turned(S, deg):
-    G = S.to_translation()
-    return Matrix.Translation(G) @ Matrix.Rotation(math.radians(deg), 4, 'Z') @ Matrix.Translation(-G) @ S
 hand = lambda: A @ pb['RightHand'].matrix
 use(idle); sc.frame_set(span(idle)[0]); bpy.context.view_layer.update()
 grip = hand().inverted() @ G  # the fist's point, on the hand bone
-off = hand().inverted() @ hung(G, HEADINGS[0])
+# 3b. the attack: an estoc keyed by hand (the user 09/12, as Odin's short blow), Meshy's swing dropped. In guard he stands
+# left foot forward, his fist drawn back by his right hip, the fork forward; he draws back a little, then drives it
+# straight at his foe, arm out, chest and front knee in the blow, no turn of his body; then back to guard. His fist and
+# the sceptre run on one line, the sceptre's own (AIM: where the fork's tip goes, in his heights, before him); at the
+# impact frame (IMPACT of LEN, units.ts CLIP_IMPACT) the tip at its farthest. Each frame set from his idle's first: hips,
+# spine, legs and arm aimed by hand (Meshy's bones' tails are not on the next joint)
+from mathutils import Quaternion
+LEN, IMPACT = 36, 14
+AIM = Vector((0, -0.62, 0.3))  # the foe 2.2 tiles before him (film.mjs), he 4.26 tiles high (CHARACTERS 3.23 x 1.65 x 0.8)
+H = height
+order = []; todo = [b for b in pb if not b.parent]
+while todo: b = todo.pop(0); order.append(b); todo += list(b.children)
+use(idle); sc.frame_set(span(idle)[0]); bpy.context.view_layer.update()
+BASE = {b.name: b.matrix_basis.copy() for b in order}
+arm.animation_data.action = None  # set by hand from here, no clip under it
+FEET0 = {s_: wpos(s_ + 'Foot') for s_ in ('Left', 'Right')}
+def turn(b, frm, to):  # the bone (its children with it) turned about its head so that frm points along to
+    h = A @ b.head
+    b.matrix = Ai @ Matrix.Translation(h) @ frm.rotation_difference(to).to_matrix().to_4x4() @ Matrix.Translation(-h) @ A @ b.matrix
+    bpy.context.view_layer.update()
+def reach(top, mid, end, T, pole):  # two bones aimed so that end's head comes on T, the middle joint towards pole
+    S, E, W = wpos(top), wpos(mid), wpos(end)
+    la, lb = (E - S).length, (W - E).length
+    d = min((T - S).length, (la + lb) * 0.999); ax = (T - S).normalized()
+    x = (la * la - lb * lb + d * d) / (2 * d); y = math.sqrt(max(la * la - x * x, 0))
+    up = pole - S; up = (up - ax * up.dot(ax)).normalized()
+    turn(pb[top], E - S, ax * x + up * y)
+    turn(pb[mid], wpos(end) - wpos(mid), T - wpos(mid))
+def pose(p):  # p: -1 drawn back, 0 guard, 1 the blow home; his right shoulder returned
+    for b in order: b.matrix_basis = BASE[b.name]
+    bpy.context.view_layer.update()
+    fwd, back = max(p, 0), max(-p, 0)
+    hp = pb['Hips']
+    hp.matrix = Ai @ Matrix.Translation(Vector((0, -0.05 * fwd + 0.015 * back, -0.012 - 0.025 * fwd)) * H) @ A @ hp.matrix
+    bpy.context.view_layer.update()
+    lean = math.radians(3 + 7 * fwd - 3 * back)
+    for n, w in (('Spine', 0.4), ('Spine01', 0.3), ('Spine02', 0.3)):
+        turn(pb[n], Vector((0, 0, 1)), Quaternion((1, 0, 0), lean * w) @ Vector((0, 0, 1)))
+    feet = {'Left': FEET0['Left'] + Vector((0, -0.08, 0)) * H, 'Right': FEET0['Right'] + Vector((0, 0.03, 0)) * H}
+    for s_ in ('Left', 'Right'):
+        rot = (A @ pb[s_ + 'Foot'].matrix).to_quaternion()
+        hip = wpos(s_ + 'UpLeg')
+        reach(s_ + 'UpLeg', s_ + 'Leg', s_ + 'Foot', feet[s_], (hip + feet[s_]) / 2 + Vector((0, -0.4, 0)) * H)
+        f = pb[s_ + 'Foot']; m = A @ f.matrix
+        f.matrix = Ai @ Matrix.Translation(m.to_translation()) @ rot.to_matrix().to_4x4(); bpy.context.view_layer.update()
+    return wpos('RightArm')
+PATH = [(0, 0), (7, -1), (IMPACT, 1), (IMPACT + 4, 1), (LEN - 6, 0), (LEN, 0)]
+def p_at(f):
+    for (fa, va), (fb, vb) in zip(PATH, PATH[1:]):
+        if fa <= f <= fb: t = (f - fa) / (fb - fa); t = t * t * (3 - 2 * t); return va + (vb - va) * t
+    return 0
+grip_hand = hand().inverted() @ G  # the fist's point on the hand bone, from the idle
+S1 = pose(1)
+la = (wpos('RightForeArm') - wpos('RightArm')).length; lb = (wpos('RightHand') - wpos('RightForeArm')).length
+TIP = (OLD_TIP - OLD_GRIP) * k
+F1 = S1 + (la + lb) * 0.99 * Vector((0.2, -1, -1)).normalized()  # his arm out before him, down and a little in
+D = (AIM * H - F1).normalized()
+DRAW = 0.12 * H  # the fist's travel, guard to blow
+def fist_at(p): return F1 - D * (DRAW * (1 - p) if p >= 0 else DRAW + 0.05 * H * -p)
+rot_d = u.rotation_difference(D).to_matrix().to_4x4()
+estoc, basis = {}, {}
+for f in range(LEN + 1):
+    p = p_at(f); S = pose(p); T = fist_at(p)
+    for _ in range(4):  # the hand along the sceptre moves the fist: aimed again
+        reach('RightArm', 'RightForeArm', 'RightHand', T - (hand() @ grip_hand - wpos('RightHand')), S + Vector((-0.35, 0.15, -0.35)) * H)
+        turn(pb['RightHand'], hand().to_3x3() @ Vector((0, 1, 0)), D)
+    basis[f] = {b.name: b.matrix_basis.copy() for b in order}
+    Gf = hand() @ grip_hand
+    estoc[f] = Matrix.Translation(Gf) @ rot_d @ Matrix.Scale(k, 4)
+    if f in (0, 7, IMPACT, LEN): print('ESTOC f %d p %.2f fist %s off by %.3f tip %s' % (f, p, tuple(round(c, 3) for c in Gf), (Gf - T).length, tuple(round(c, 3) for c in Gf + rot_d.to_3x3() @ TIP)))
+bpy.data.actions.remove(attack)
+attack = bpy.data.actions.new('attack'); use(attack)
+for f in range(LEN + 1):
+    for b in order:
+        b.matrix_basis = basis[f][b.name]
+        b.keyframe_insert('location', frame=f); b.keyframe_insert('rotation_quaternion', frame=f)
+print('ESTOC aim', tuple(round(c, 3) for c in AIM * H), 'dir', tuple(round(c, 3) for c in D), 'H', round(H, 3), 'sceptre', round(TIP.length, 3))
 keys = {}
 for act in (idle, walk, attack):
     use(act); keys[act.name] = []; prev = HEADINGS[0]
     for f in span(act):
         sc.frame_set(f); bpy.context.view_layer.update(); t = legs()
         if act is attack:
-            S = next((x for x in (lifted(turned(hand() @ off, a)) for a in TURNS) if clearance(t, x) >= CLEAR), None) or lifted(hand() @ off)
+            S = estoc[f]
         else:
             Gf = hand() @ grip
             a = next((a for a in [prev] + HEADINGS if clearance(t, hung(Gf, a)) >= CLEAR), prev)
@@ -170,7 +234,7 @@ print('WALK step', round(step, 3), 'stride (two steps)', round(2 * step, 3), 'hi
 use(attack); fr = list(span(attack))
 for f in fr:
     sc.frame_set(f); bpy.context.view_layer.update()
-    print('ATTACK f %d (%.2f) fist %.2f %.2f %.2f' % (f, (f - fr[0]) / (fr[-1] - fr[0]), *(hand() @ grip)))
+    print('ATTACK f %d (%.2f) tip %.2f %.2f %.2f' % (f, (f - fr[0]) / (fr[-1] - fr[0]), *(estoc[f] @ (OLD_TIP - OLD_GRIP))))
 # 6. the sceptre bound to its bone at the rest pose, where S0 puts it; the game's clips only
 arm.animation_data.action = None
 for b in pb: b.matrix_basis = Matrix.Identity(4)

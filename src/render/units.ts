@@ -6366,9 +6366,9 @@ const STRIKES: Record<string, Strike> = {
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
-// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py); Seth's fist down at the
-// end of his blow (frame 33 of 84, tools/meshy/sethrigpack.py); Osiris's fists the same, on Meshy's same blow
-// (tools/meshy/osirisrigpack.py)
+// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py); Seth's fork at its
+// farthest in his estoc (frame 14 of 36, tools/meshy/sethrigpack.py); Osiris's fists down at the end of Meshy's blow
+// (frame 33 of 84, tools/meshy/osirisrigpack.py)
 const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, odin: 0.46, seth: 0.39, osiris: 0.39 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
