@@ -1151,6 +1151,9 @@ export class EntityRenderer {
       // then it is asked for every frame its bar shows: from each part's bounds, not vertex by vertex (that was most
       // of the overlay's time, 6 ms a frame with a few sites up).
       h = solidBounds(v.model, built, TOP).max.y - v.root.position.y;
+      // The Antre's rock rises from under the ground (swell.ts): measured there, its bar sat halfway down the building
+      // (the user, 2026-12-09). Where it will stand instead, as the other sites' bars are.
+      if (!built && v.swell) h = Math.max(h, v.swell.top);
       if (built) (v.model.userData.top = h), (v.model.userData.topAt = now);
     }
     return v.root.position.y + h;
