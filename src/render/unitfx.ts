@@ -990,9 +990,9 @@ export function centreFx(
     // deeper cyan, the sky's sheen cut down and a faint cyan glow of its own, kept under the bloom's threshold and thin
     // enough to see the gyroscope through.
     if (name === 'centre_verre') {
-      Object.assign(mat, { opacity: 0.3, envMapIntensity: 0.25, roughness: 0.12, metalness: 0, emissiveIntensity: 0.22 });
-      mat.color.setRGB(0.12, 0.72, 0.85);
-      mat.emissive.setRGB(0.0, 0.42, 0.5);
+      Object.assign(mat, { opacity: 0.42, envMapIntensity: 0.15, roughness: 0.12, metalness: 0, emissiveIntensity: 0.32 });
+      mat.color.setRGB(0.02, 0.7, 0.88); // the user, again: « renforcer encore le cyan »
+      mat.emissive.setRGB(0.0, 0.5, 0.62);
     }
     if (name === 'centre_halo') Object.assign(mat, { blending: AdditiveBlending, depthWrite: false, transparent: true });
     parts.push([mesh, mat, name, src!.emissiveIntensity || 1]);
