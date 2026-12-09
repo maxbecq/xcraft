@@ -863,7 +863,8 @@ export class EntityRenderer {
     if (v.model.userData.tip) return (v.model.userData.tip as Vector3).clone(); // a staff's tip, followed (rigStrike)
     v.root.updateWorldMatrix(true, true);
     // The Sphinx's sand leaves its open mouth: a bone of its own between its jaws (tools/meshy/lion.py).
-    const mouth = v.type === 'sphinx' ? v.model.getObjectByName('mouth') : undefined;
+    // The Titan's bolts leave his spear's point, a node of its own (tools/blender/dieux/titan_rig.py).
+    const mouth = v.type === 'sphinx' ? v.model.getObjectByName('mouth') : v.type === 'titan' ? v.model.getObjectByName('lance_pointe') : undefined;
     if (mouth) return mouth.getWorldPosition(new Vector3());
     const [low, height] = span(v);
     if (isGod(DEFS[v.type])) radius *= GOD_DRAWN; // its hand out from its drawn body, not the sim's radius
@@ -5179,11 +5180,9 @@ export class EntityRenderer {
     if (!skin || i < 0) return undefined;
     const p = new Vector3(...rest).applyMatrix4(skin.skeleton.boneInverses[i]).applyMatrix4(bone.matrixWorld);
     // In the skinned mesh's own frame, where its vertices are: taken in the model's, the point was off by the model's
-    // inner offset, the fire's ball born at its chest while its hand was up (the user, 04/12). The Titan, validated
-    // with its bolts as they leave now, keeps the old frame.
-    const frame = v.type === 'titan' ? v.model : skin;
-    frame.updateWorldMatrix(true, false);
-    return frame.localToWorld(p);
+    // inner offset, the fire's ball born at its chest while its hand was up (the user, 04/12).
+    skin.updateWorldMatrix(true, false);
+    return skin.localToWorld(p);
   }
 
   /** A building's Déchiqueteur: its ring turns to its last foe, the saw spins and comes down as it strikes. */
@@ -6506,9 +6505,6 @@ const STRIKES: Record<string, Strike> = {
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   osiris: { arms: [1], up: -2.6, down: 0.35, lean: 0.35, twist: 0.6 },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
-  // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
-  // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
-  titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
   // Seth thrusts his sceptre's fork like a fencer (the user, 04/12): on guard, the arm drawn back, then thrust out
   // with the weight onto the front foot (fence).
   seth: { arms: [1], up: 0, down: 0, lean: 0, twist: 0, fence: true },
@@ -6548,7 +6544,8 @@ const STRIKES: Record<string, Strike> = {
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95 };
+// the Titan's spear at the end of its thrust (frame 29 of 47) as his bolts leave its point
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, titan: 0.61 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
 const WALK_PACE: Record<string, number> = { legionnaire: 0.8 };

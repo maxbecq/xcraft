@@ -269,6 +269,9 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // v6 (08/12): Meshy again, his blue cape on his back, no wreath and no shield; the Hoplon shield put back, the idle
   // damped, scaled to v5's 1.9 (tools/meshy/apollon6pack.py). His laurel: Sleepingcattoo's wreath (CC BY), its leaves in _LEAF.
   apollon: { height: 3.5 },
+  // The Titan as a hoplite (piste A, the user 08/12): Meshy's rig posed and animated in Blender (rest, walk, an overhand
+  // spear thrust, a fall backwards), his crested helmet, spear and shield bound to its bones; 2.4 drawn with LOOK_SCALE.
+  titan: { height: 1.78 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
@@ -401,7 +404,7 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'discobole', 'droneprotecteur', 'behemoth',
   // the Dieux units from the fiche unités v11 (the user, 03/12): Meshy t2.5 (3000 faces, n1 texture); their red team
   // cloth turned to the blue the team paint reads (tools/meshy/teamred.py)
-  'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'titan', 'immortel', 'pretresse', 'fantome',
+  'elembase', 'elementaire', 'elemeau', 'elemterre', 'elemair', 'immortel', 'pretresse', 'fantome',
   // the violet Walkyrie of the user's ChatGPT boards (03/12), Meshy t2.5 from the three-quarter view: its blue
   // pauldrons are already the team paint
   'walkyrie',
