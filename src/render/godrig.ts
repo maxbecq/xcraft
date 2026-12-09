@@ -128,6 +128,8 @@ export interface RigSpec {
   /**
    * A massive walker's weight going from foot to foot (Thor, 03/12), this much: the hips shifted and rolled over the
    * planted foot, the chest leaning over it, the shoulders turned against the hips, a rise and fall with each step.
+   * roots: how far the trunk rocks as it crawls (rad), about its foot, the roots left where they grip (the Furieux, the
+   * user 09/12: « le tronc doit se balancer pendant la marche »); none, the trunk rigid (the Yggdrasills, 04/12).
    */
   sway?: number;
   /** A planted walk turned on the foot on the ground, hips and chest about the vertical (rad, each way). */
@@ -283,7 +285,14 @@ export const RIGS: Record<string, RigSpec> = {
   // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.
   branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7 },
   protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 8 },
-  furieuxmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 6 },
+  // The Furieux E3a (tools/blender/dieux/furieux_e3a.py, 09/12): a screaming tree with neither arms nor legs (the user:
+  // « on reconnaît trop un corps et puis 2 jambes »), so it crawls like the uprooted Yggdrasills, on the roots its trunk
+  // flares into below 0.8 (from 0.75 out of its axis; they spread to 1.25), its trunk and crown carried along.
+  // Its trunk rocks as it goes; it turns slowly, not on the spot as soon as it is uprooted (the user, 09/12).
+  // The planted one, for its strike only (units.ts furieuxStrike): its trunk leans to its foe over its roots and socle,
+  // which never move (the user, 09/12: « un mouvement de l'ensemble du furieux pour montrer son engagement »).
+  furieux: { kind: 'roots', hip: 0.75, trunk: 0.6, tentacles: 7, sway: 0.13 },
+  furieuxmob: { kind: 'roots', hip: 0.8, trunk: 0.7, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7, sway: 0.08, turn: 1.5 },
 };
 
 const TANGENT = new Vector3();
@@ -368,7 +377,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
   };
   const root = node('root', null, 0, 0);
   const hips = node('hips', root, 0, spec.hip);
-  const torso = node('torso', hips, 0, spec.hip);
+  // (a tree's at its trunk's foot, which it rocks about: RigSpec.sway)
+  const torso = node('torso', hips, 0, spec.kind === 'roots' ? 0 : spec.hip);
   const bones: Object3D[] = [root, hips, torso];
   const legs: Object3D[] = [];
   const blend = spec.blend ?? half * 0.2;
@@ -884,7 +894,10 @@ function weigh(spec: RigSpec, p: Vector3, w: number[], b: Parts): void {
         if (i2 !== i1) w[b.index(b.tents[i2][j])] += root * (1 - f) * chain[j];
       }
     }
-    w[b.index(b.hips)] += 1 - root;
+    // its trunk and crown on the torso, which rocks (RigSpec.sway), eased in up the trunk from its foot
+    const up = spec.sway ? smooth(hip * 0.9, hip * 1.6, p.y) : 0;
+    w[b.index(b.torso)] += (1 - root) * up;
+    w[b.index(b.hips)] += (1 - root) * (1 - up);
     return;
   }
   if (spec.kind === 'serpent') {
@@ -1406,6 +1419,11 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
     // for DUTY of each cycle its tip stays where it gripped while the trunk goes on over the ground it covers (the phase
     // runs with the distance): the root shrinks back as the trunk is pulled on (along it) and swings about its foot
     // (across it); then it lifts, stretches ahead and grips again. The trunk itself never bends.
+    // RigSpec.sway: the trunk rocks side to side once a cycle and nods forward with each pull, a slow breath at rest.
+    if (s.sway) {
+      ease(torso, 'z', Math.sin(ph) * s.sway * k + breathe * s.sway * 0.15 * (1 - k), 6);
+      ease(torso, 'x', (0.35 + 0.65 * Math.cos(ph * 2)) * s.sway * 0.6 * k, 6);
+    }
     const DUTY = 0.6;
     const span = (DUTY * cycle * k) / r.scale;
     r.tents.forEach((chain, i) => {

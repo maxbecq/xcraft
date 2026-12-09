@@ -1,4 +1,4 @@
-import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
+import { AdditiveBlending, Box3, BufferAttribute, BufferGeometry, CanvasTexture, Color, DoubleSide, ExtrudeGeometry, Group, type Material, Mesh, MeshBasicMaterial, MeshLambertMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, RepeatWrapping, ShaderMaterial, Shape, SRGBColorSpace, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { veinTime } from './models';
 
@@ -351,7 +351,7 @@ const EMBER = new Color(0xe0702a);
 const SILVER = new Color(0xa8c0e8);
 
 /** The Yggdrasills (one textured mesh each, tools/meshy/ygghybrid.py): their crown's clumps, above the trunk. Gold the
- * Branche; `ember` the Furieux, one clump in five glowing deep orange and orange pollen under its crown; `silver` the
+ * Branche; `ember` the Furieux, one clump in five glowing deep orange, no pollen; `silver` the
  * planted Protecteur, its three tiers silver-blue (the user, 04/12: a colour for each rank), the lowest one lower down. */
 export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver' = 'gold'): void {
   const meshes: Mesh[] = [];
@@ -364,9 +364,14 @@ export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver'
     box.min = Math.min(box.min, b.min.y);
     box.max = Math.max(box.max, b.max.y);
   }
-  const clumps = takeClumps(scene, meshes, () => (tone === 'silver' ? SILVER : GOLD), box.min + (box.max - box.min) * (tone === 'silver' ? 0.4 : 0.55));
+  // The Furieux Ent (tools/blender/dieux/furieux_ent.py): its clumps a part of their own, down to its wrist, none from its body.
+  const own = meshes.filter((o) => (o.material as Material).name === 'ent_feuilles');
+  const clumps = own.length
+    ? takeClumps(scene, own, () => GOLD)
+    : takeClumps(scene, meshes, () => (tone === 'silver' ? SILVER : GOLD), box.min + (box.max - box.min) * (tone === 'silver' ? 0.4 : 0.55));
   if (tone === 'ember') clumps.forEach((k, i) => i % 5 === 2 && (k.tint = EMBER));
-  if (clumps.length) scene.add(cards(clumps, box.min, tone === 'ember' ? EMBER : tone === 'silver' ? new Color(0xc8e0ff) : new Color(0xffc850)));
+  // none of the pollen under the Furieux's crown (the user, 09/12: « enlever l'effet de pollen magique »)
+  if (clumps.length) scene.add(cards(clumps, box.min, tone === 'ember' ? EMBER : tone === 'silver' ? new Color(0xc8e0ff) : new Color(0xffc850), tone !== 'ember'));
 }
 
 /** Rune glyphs (ansuz, algiz, othala, tiwaz) cut into the stone: a dark groove, a pale blue stroke in it, a soft halo. */
