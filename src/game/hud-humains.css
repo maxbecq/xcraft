@@ -203,8 +203,9 @@
 
   :root body.humains.humains:not(.mobile) .hud-bar { top: 0; right: 0; height: 42.5px; box-sizing: border-box; padding: 0 20px 7px 60px; }
   /* Word and burger on the Armée tab's line (09/12: the word sat 2 px high, the burger 1.5 px under the word). */
-  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 58px 0 19px; }
-  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] .burger { margin-right: 4px; position: relative; top: -1.5px; }
+  /* Word and burger centred between the plate's top edge and its copper line (34.3 px down), 09/12. */
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 58px 6px 19px; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] .burger { margin-right: 4px; position: relative; top: -0.5px; }
 }
 @media (prefers-reduced-motion: reduce) { :root body.humains.humains .console::before { animation: none; } }
 /* Phones and narrow windows: no pipe, no vault arcade over the console. */
