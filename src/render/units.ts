@@ -2649,7 +2649,7 @@ export class EntityRenderer {
         for (const m of c.mats) Object.assign(m, { transparent: true, opacity: a });
         if (a <= 0) {
           c.pivot.removeFromParent();
-          c.mats.forEach((m) => m.dispose());
+          c.mats.forEach(letGo);
           w.chunk = undefined;
         }
       }
@@ -2692,7 +2692,8 @@ export class EntityRenderer {
       k.customProgramCacheKey = () => m.customProgramCacheKey();
       k.color?.multiplyScalar(0.82).lerp(RUIN_SOOT, 0.1);
       // On a phone or a tablet, no cut (PLAIN_WRECKS): the sooted copy draws with the building's own program.
-      if (!PLAIN_WRECKS) Object.assign(k, { clippingPlanes: ps, clipIntersection: !union, clipShadows: true, side: DoubleSide });
+      if (!PLAIN_WRECKS) Object.assign(k, { clippingPlanes: wreckPlanes(ps, !union), clipIntersection: !union, clipShadows: true, side: DoubleSide });
+      keepable(k, m, union);
       into.push(k);
       return k;
     };
@@ -2760,8 +2761,8 @@ export class EntityRenderer {
     const w = v.wreck;
     if (!w) return;
     for (const [mesh, m] of w.saved) mesh.material = m;
-    w.mats.forEach((m) => m.dispose());
-    if (w.chunk) (w.chunk.pivot.removeFromParent(), w.chunk.mats.forEach((m) => m.dispose()));
+    w.mats.forEach(letGo);
+    if (w.chunk) (w.chunk.pivot.removeFromParent(), w.chunk.mats.forEach(letGo));
     w.heap.removeFromParent();
     w.heap.dispose();
     v.wreck = undefined;
@@ -2804,7 +2805,8 @@ export class EntityRenderer {
           k.customProgramCacheKey = () => m.customProgramCacheKey();
           k.color?.multiplyScalar(0.72).lerp(RUIN_SOOT, 0.15);
           if (k.emissiveIntensity !== undefined) k.emissiveIntensity *= 0.1;
-          Object.assign(k, { clippingPlanes: planes, clipShadows: true, side: DoubleSide });
+          Object.assign(k, { clippingPlanes: wreckPlanes(planes, false), clipShadows: true, side: DoubleSide });
+          keepable(k, m, true);
           mats.push(k);
           r.mats.push(k);
           return k;
@@ -2930,7 +2932,7 @@ export class EntityRenderer {
         for (const m of p.mats) Object.assign(m, { transparent: true, opacity: a });
         if (a <= 0) {
           o.removeFromParent();
-          p.mats.forEach((m) => m.dispose());
+          p.mats.forEach(letGo);
         }
       }
       if (o.parent) {
@@ -2960,7 +2962,7 @@ export class EntityRenderer {
       mesh.geometry.dispose();
       mesh.dispose();
     }
-    r.mats.forEach((m) => m.dispose());
+    r.mats.forEach(letGo);
     r.v.model.visible = true;
     this.scene.remove(r.v.root);
     this.release(r.v);
@@ -6134,6 +6136,33 @@ const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0
  * rubble, embers and flames, no wall toppling.
  */
 const PLAIN_WRECKS = SMALL;
+/**
+ * A damaged or destroyed building's cut copies always carry WRECK_PLANES clipping planes, the ones they need and planes
+ * that change nothing: the number of planes is part of a shader program, and the wreck's 3, its ruin's stumps' 3 and its
+ * chunks' 5 were three programs per material of the building. Union planes (any one cuts) are padded with planes that
+ * keep everything, intersection ones (all must cut) with planes that cut everything, so the others decide.
+ */
+const WRECK_PLANES = 5;
+const KEEP_ALL = new Plane(new Vector3(0, 1, 0), 1e5);
+const CUT_ALL = new Plane(new Vector3(0, 1, 0), -1e5);
+export function wreckPlanes(planes: Plane[], intersection: boolean): Plane[] {
+  return [...planes, ...Array<Plane>(Math.max(0, WRECK_PLANES - planes.length)).fill(intersection ? CUT_ALL : KEEP_ALL)];
+}
+/**
+ * One cut copy kept, never freed, per material of a building and way of cutting: freeing the last copy freed its
+ * programs, compiled again by the next building of that kind damaged or destroyed. On a Mac under Safari each time held a
+ * frame 1 to 8 s, 22 of the 49 s of freezes in the user's Isdaris against Dieux game (09/12). Its programs, solid and
+ * fading, stay for the rest of the match.
+ */
+const KEPT_CUTS = new Map<string, Material>();
+function keepable(copy: Material, of: Material, union: boolean): void {
+  copy.userData.cut = `${of.uuid}:${union ? 'u' : 'i'}`;
+}
+function letGo(m: Material): void {
+  const key = m.userData.cut as string | undefined;
+  if (key && !KEPT_CUTS.has(key)) KEPT_CUTS.set(key, m);
+  else m.dispose();
+}
 const RUBBLE_FADING = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, transparent: true });
 const EMBERS = [new MeshBasicMaterial({ color: 0xff5a1a }), new MeshBasicMaterial({ color: 0xff5a1a, transparent: true })];
 
