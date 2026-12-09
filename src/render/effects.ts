@@ -496,7 +496,7 @@ export class Effects {
   private vines: { obj: Group; age: number }[] = [];
   // the wood of the branch it plunged into the ground (render/units.ts BRANCH_MAT), not green (the user, 09/12)
   private readonly vineMat = new MeshStandardMaterial({ color: 0x9a7048, roughness: 0.95, flatShading: true });
-  private readonly spikeGeo = new ConeGeometry(0.04, 0.17, 4).translate(0, 0.085, 0);
+  private readonly spikeGeo = new ConeGeometry(0.065, 0.3, 4).translate(0, 0.15, 0);
   /** Volleys launched ahead (AHEAD), by shooter: its target, the tick of the blow, where the target stood last tick. */
   private readonly ahead = new Map<number, { target: number; due: number; at: Vector3; items: Flying[] }>();
   /** Seconds a tick lasts on screen (game speed included), measured; ticks since the last frame, and that frame's time. */
