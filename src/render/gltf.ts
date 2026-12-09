@@ -5,7 +5,7 @@ import { GLTFLoader as Base, type GLTFParser } from 'three/examples/jsm/loaders/
 export const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(navigator.userAgent);
 
 /** Phones and tablets (touch): their graphics memory is the page's own, and a page that takes too much is killed. */
-const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+export const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 /** A model's picture is no wider or taller than this on a phone or tablet (pixels). */
 export const SMALL_TEXTURE = 1024;
 

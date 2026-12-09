@@ -17,7 +17,7 @@ import { Paving } from './render/paving';
 import { PowerNet } from './render/power';
 import { Overlay } from './render/overlay';
 import { HELD_RADIUS, OrderMarks, destinations, orderKind } from './render/ordermarks';
-import { EntityRenderer, WEAPON_MODELS } from './render/units';
+import { EntityRenderer, rubbleSamples, WEAPON_MODELS } from './render/units';
 import { accessChange, TEAM_COLORS } from './access';
 import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
@@ -827,7 +827,7 @@ if (!ATTRACT) {
       perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late);
-      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: power.samples(), stop: late, stopped, ghosts: !SPECTATE }, portraits).then(rehearse);
+      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE }, portraits).then(rehearse);
       await Promise.all([faces, shapes]);
     })());
   }).then(start);

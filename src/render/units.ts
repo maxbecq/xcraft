@@ -9,7 +9,7 @@ import {
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
 } from 'three';
-import { GLTFLoader } from './gltf';
+import { GLTFLoader, SMALL } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, cultureOf, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
@@ -2677,7 +2677,8 @@ export class EntityRenderer {
       k.onBeforeCompile = (shader, rd) => m.onBeforeCompile.call(k, shader, rd);
       k.customProgramCacheKey = () => m.customProgramCacheKey();
       k.color?.multiplyScalar(0.82).lerp(RUIN_SOOT, 0.1);
-      Object.assign(k, { clippingPlanes: ps, clipIntersection: !union, clipShadows: true, side: DoubleSide });
+      // On a phone or a tablet, no cut (PLAIN_WRECKS): the sooted copy draws with the building's own program.
+      if (!PLAIN_WRECKS) Object.assign(k, { clippingPlanes: ps, clipIntersection: !union, clipShadows: true, side: DoubleSide });
       into.push(k);
       return k;
     };
@@ -2687,7 +2688,9 @@ export class EntityRenderer {
       saved.push([mesh, mesh.material]);
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => soot(m, planes, false, mats)) : soot(mesh.material, planes, false, mats);
     });
+    const out = new Vector3(ix, 0, iz).normalize();
     // the piece broken off: a copy kept only past all three planes (the planes turned round, any one cuts), toppling outwards
+    const chunk = PLAIN_WRECKS ? undefined : (() => {
     const lost = planes.map((q) => q.clone().negate());
     const chunkMats: Material[] = [];
     const inner = v.model.clone(true);
@@ -2713,8 +2716,8 @@ export class EntityRenderer {
     pivot.updateMatrixWorld(true);
     const inv = inner.matrixWorld.clone().invert();
     const local = lost.map((q) => q.clone().applyMatrix4(inv));
-    const out = new Vector3(ix, 0, iz).normalize();
-    const chunk = { pivot, inner, local, planes: lost, mats: chunkMats, from: centre.clone(), vel: out.clone().multiplyScalar(0.6 + 0.6 * rnd(8)).setY(0.4), spin: new Vector3(iz, 0, -ix).multiplyScalar(-(1.5 + 1.5 * rnd(9))), landed: -1, rest: ground + (box.max.y - yAt) * 0.15 };
+    return { pivot, inner, local, planes: lost, mats: chunkMats, from: centre.clone(), vel: out.clone().multiplyScalar(0.6 + 0.6 * rnd(8)).setY(0.4), spin: new Vector3(iz, 0, -ix).multiplyScalar(-(1.5 + 1.5 * rnd(9))), landed: -1, rest: ground + (box.max.y - yAt) * 0.15 };
+    })();
     // stones heaped at the broken corner's foot, a little past it
     const R = Math.max(0.3, Math.min(Math.abs(cornerX - cx), Math.abs(cornerZ - cz)));
     const size = (DEFS[v.type] as { size?: number }).size ?? 2;
@@ -2800,7 +2803,8 @@ export class EntityRenderer {
     const cx = MathUtils.lerp(box.min.x, box.max.x, 0.4 + Math.random() * 0.2);
     const cz = MathUtils.lerp(box.min.z, box.max.z, 0.4 + Math.random() * 0.2);
     const mid = box.getCenter(new Vector3());
-    for (let i = 0; i < 4; i++) {
+    // On a phone or a tablet, neither stumps nor chunks (PLAIN_WRECKS): the building goes into its falling heap.
+    for (let i = 0; i < (PLAIN_WRECKS ? 0 : 4); i++) {
       const [ix, iz] = [i & 1, i >> 1];
       const sides = [keep(new Vector3(ix ? 1 : -1, 0, 0), new Vector3(cx, 0, 0)), keep(new Vector3(0, 0, iz ? 1 : -1), new Vector3(0, 0, cz))];
       const x0 = ix ? cx : box.min.x, x1 = ix ? box.max.x : cx, z0 = iz ? cz : box.min.z, z1 = iz ? box.max.z : cz;
@@ -6274,6 +6278,33 @@ const WRECK_HP = 0.25;
 const WRECK_MEND = 0.3;
 const WRECK_STONE = new BoxGeometry(1, 1, 1);
 const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+/**
+ * Phones and tablets: a damaged or destroyed building is not cut by clipping planes. Each cut is a new shader program per
+ * material of the building, compiled when it first shows, given back at the end and compiled again the next time: on an
+ * iPhone a frame held 0.6 to 6.8 s each time, 26 s of a 317 s game (the user's recording, 09/12). There the damaged
+ * building is sooted, stones at its foot, burning, its corner not broken off; destroyed, it goes into its heap of
+ * rubble, embers and flames, no wall toppling.
+ */
+const PLAIN_WRECKS = SMALL;
+const RUBBLE_FADING = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, transparent: true });
+const EMBERS = [new MeshBasicMaterial({ color: 0xff5a1a }), new MeshBasicMaterial({ color: 0xff5a1a, transparent: true })];
+
+/**
+ * A heap of rubble's programs, for the warm-up (render/prewarm.ts): stones and embers, solid then fading out, which the
+ * first building damaged or destroyed compiled in play. Their materials are kept: freeing them would free the programs.
+ */
+export function rubbleSamples(): Object3D[] {
+  return [WRECK_STONE_MAT, RUBBLE_FADING, ...EMBERS].map((m) => {
+    const mesh = new InstancedMesh(WRECK_STONE, m, 1);
+    mesh.setMatrixAt(0, new Matrix4().makeScale(0.01, 0.01, 0.01));
+    if (m instanceof MeshStandardMaterial) mesh.setColorAt(0, new Color(0xffffff));
+    mesh.castShadow = mesh.receiveShadow = m instanceof MeshStandardMaterial;
+    mesh.frustumCulled = false;
+    Object.assign(mesh.userData, { keep: true, noPick: true, noAo: true });
+    mesh.visible = false;
+    return mesh;
+  });
+}
 const RUIN_SOOT = new Color(0x1a1410);
 const RUIN_ASH = new Color(0x6e6862);
 const RUIN_STONES = [0x9c8f7c, 0x7d7264, 0x5a5048, 0x2e2824, 0x8a7e6c];
