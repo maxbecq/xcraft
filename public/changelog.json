@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.9.256",
+    "date": "2026-12-10",
+    "sections": [
+      {
+        "title": "Unités",
+        "lines": [
+          "Dieux : le Furieux montre son visage face à la caméra.",
+          "Isdaris : l'Archer marche un peu plus lentement ; le Double énergétique apparaît en hologramme mal transmis, cyan et brouillé.",
+          "Z : le Centre de recherche est en jeu, sous son dôme de verre cyan."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris : interface plus proche de la maquette, minicarte en hologramme, menu pause à contreforts, icône pour « Lier à un autre portail ».",
+          "Humains : bouton menu centré en hauteur ; onglets Armée et Base calés sur leur texte. Z sur téléphone : la bulle ne passe plus sous les actions rapides."
+        ]
+      },
+      {
+        "title": "Performances",
+        "lines": [
+          "Chargement plus court : seuls les éléments présents sur la carte sont préparés au départ, le reste pendant les premières minutes.",
+          "Fin des longs blocages quand des bâtiments sont détruits ; les bâtiments abîmés ou détruits s'effondrent en gravats, comme sur téléphone."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.255",
     "date": "2026-12-09",
     "sections": [
