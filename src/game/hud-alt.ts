@@ -142,7 +142,9 @@ function touchBubble(h: Hud, b: Entity, tail: HTMLElement): void {
   const { width: w, height: hh } = h.card.getBoundingClientRect();
   const bar = document.querySelector('.hud-bar')?.getBoundingClientRect().bottom ?? 0;
   const keepOut: Rect[] = [...document.querySelectorAll<HTMLElement>('.tools, .prod-panel, .console > .hud-panel, .console > .map-slot')]
-    .filter((e) => !e.hidden && e.offsetParent !== null)
+    // Shown by its boxes, not offsetParent (null for the fixed quick actions, which the bubble then covered); not what is
+    // there but unseen (the production column, hidden under an upright bubble by hud-mobile.css).
+    .filter((e) => !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')
     .map((e) => e.getBoundingClientRect());
   const spot = bubbleSpot(s.x, s.y, w, hh, { width: innerWidth, top: bar + 6, edge: EDGE }, keepOut);
   if (spot.glide > 0 && glidedFor !== h.selKey) h.glide(spot.glide);

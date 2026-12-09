@@ -146,6 +146,11 @@
     --isd-rond: min(60px, calc((var(--isd-r) - var(--isd-cf) - 26px - 48px) / 5));
     grid-template-columns: repeat(5, var(--isd-rond)); grid-auto-rows: var(--isd-rond); justify-content: center; gap: 12px;
   }
+  /* Three rows (the Psycho-assembleur's eight units and its extensions, the user 09/12): smaller circles, closer, so
+     they stand in the console's height. */
+  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card:not(.tree):has(> .cmd:nth-of-type(11)) {
+    --isd-rond: min(46px, calc((var(--isd-r) - var(--isd-cf) - 26px - 32px) / 5)); gap: 7px 8px; padding-top: 8px; padding-bottom: 12px;
+  }
   /* Army, base, idle workers and groups: along the top of the sheet's pane, clear of its left buttress. */
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .tools {
     left: calc(var(--isd-l) + (100 * var(--vw) - var(--isd-l) - var(--isd-r) - min(580px, 100 * var(--vw) - var(--isd-l) - var(--isd-r) - 48px)) / 2 + var(--isd-cf) + 10px);
@@ -343,6 +348,12 @@
   }
   :root body.isdaris.isdaris.mobile.mobile.gaucher:not(.attract) .console > .map-slot { left: auto !important; right: 0 !important; padding: 0 var(--inset-r) env(safe-area-inset-bottom) 0 !important; width: calc(140px + var(--inset-r)) !important; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot > .minimap { width: 126px !important; height: 126px !important; }
+  /* The bubble over a building: four 52 px tiles a row, narrow enough to stand clear of the quick actions' column on the
+     right (hud-alt.ts keeps it out of their way when it fits; the Portail's four units and the Psycho-assembleur's eight
+     on the card itself, the user 09/12, made it too wide). */
+  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd-group > div { max-width: calc(4 * 52px + 3 * 6px); }
+  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd { width: 52px; height: 52px; }
+  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd img { width: 44px; height: 44px; }
   /* The minimap's depth of field, as on the computer: its middle sharp, its rim blurred with soft light dots. */
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot > .minimap { grid-area: 1 / 1; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot::after {

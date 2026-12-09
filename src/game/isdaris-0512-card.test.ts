@@ -54,6 +54,19 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it('the Psycho-assembleur: its eight units on the card itself too (the user, 09/12), no two keys alike', async () => {
+    const { DEFS } = await import('../data');
+    const w = createMatch(['isdaris', 'humains']);
+    const nano = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
+    const list = card(w, [nano]);
+    const trains = (DEFS.nanoassembleur as { trains: string[] }).trains;
+    expect(trains.length).toBe(8);
+    for (const u of trains) expect(list.some((b) => b.icon === u), u).toBe(true);
+    expect(list.some((b) => b.label === 'Unités')).toBe(false);
+    const keys = list.map((b) => b.key).filter(Boolean);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
   it('« Lier à un autre portail » once: gone from the Portail once bought', () => {
     const w = createMatch(['isdaris', 'humains']);
     const a = w.spawn('portail', 0, 30 * FP + FP / 2, 30 * FP + FP / 2);

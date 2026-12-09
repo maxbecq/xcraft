@@ -469,9 +469,9 @@ export function materialiseRest(_w: World, _player: number, type: string): numbe
 
 /** The buildings whose card folds its research (and its units, with `unit`) into sub-menus, with the pictures of those buttons. */
 const FOLDED: Record<string, { unit?: string; research: string }> = {
-  nanoassembleur: { unit: 'discobole', research: 'assembleuratk1' },
-  // équilibreur 01/12; its four units back on the card itself (the user, 09/12: « il ne faut pas que les unités soient
-  // classées dans un sous-menu »), only its 14 research folded.
+  // équilibreur 24/11 and 01/12; their units back on the card itself (the user, 09/12: « il ne faut pas que les unités
+  // soient classées dans un sous-menu », the Portail's four, then the Psycho-assembleur's eight), only the research folded.
+  nanoassembleur: { research: 'assembleuratk1' },
   portail: { research: 'portailatk1' },
 };
 
