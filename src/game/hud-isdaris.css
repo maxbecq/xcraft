@@ -75,8 +75,9 @@
 :root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res.min::before { content: 'CRISTAL'; }
 :root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res.nrg::before { content: 'ÉNERGIE'; }
 :root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res.sup::before { content: 'POPULATION'; }
-/* The icons in hairlines (v7): a crystal shard, a spiral, a cube. */
-:root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res i {
+/* The icons in hairlines (v7): a crystal shard, a spiral, a cube. The three resources only: the watched side's dot
+   (spectator, .res.side) keeps its team colour, not a white disc (revue 0.9.256, B1). */
+:root body.isdaris.isdaris:is(:not(.mobile, .alt, .attract), .mobile.mobile:not(.attract)) .hud-bar .res:is(.min, .nrg, .sup) i {
   width: 22px; height: 22px; background: #e6fbff; clip-path: none; filter: drop-shadow(0 0 3px rgba(56, 230, 255, 0.55));
   -webkit-mask: var(--isd-icone) center / contain no-repeat; mask: var(--isd-icone) center / contain no-repeat;
 }
@@ -287,7 +288,7 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res { position: relative; justify-content: center; margin: 0 !important; padding: 13px 8px 3px; color: #eafcff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.3); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res:nth-child(even) { border-left: 1px solid rgba(190, 236, 245, 0.3); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res::before { font-size: 7.5px; top: 3px; letter-spacing: 0.14em; }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res i { width: 17px; height: 17px; }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res:is(.min, .nrg, .sup) i { width: 17px; height: 17px; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-bar .res.sup.full { color: #ff8a70; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .tools .tool[data-t="menu"] {
   position: fixed !important; top: 0 !important; left: 0 !important; z-index: 7;
@@ -377,9 +378,11 @@
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .prod-panel { max-height: calc(var(--drawer-top, calc(100 * var(--vh) - 140px - 22px - env(safe-area-inset-bottom))) - 110px - env(safe-area-inset-top) - 12px) !important; top: calc(110px + env(safe-area-inset-top)) !important; }
 }
 
+/* !important: the animated rules carry :not(.mobile, .alt, .attract), one class more than these; without it none
+   stopped (revue 0.9.256, B2). */
 @media (prefers-reduced-motion: reduce) {
   :root body.isdaris.isdaris .hud-bar::after, :root body.isdaris.isdaris .console::before, :root body.isdaris.isdaris .console::after, :root body.isdaris.isdaris .console > .map-slot::before, :root body.isdaris.isdaris .console > .map-slot::after,
-  :root body.isdaris.isdaris .console > .hud-card::before, :root body.isdaris.isdaris .hud-panel .details.ecrit, :root body.isdaris.isdaris .hud-panel .portrait:has(+ .details.ecrit) { animation: none; }
+  :root body.isdaris.isdaris .console > .hud-card::before, :root body.isdaris.isdaris .hud-panel .details.ecrit, :root body.isdaris.isdaris .hud-panel .portrait:has(+ .details.ecrit) { animation: none !important; }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:has(.cmd:is(:hover, .vhover)) .cmd:not(:hover, .vhover) { transform: none; }
 }
 /* The Obélisque's Rappel and Matérialiser at rest (the user, 09/12): a dark clock sector over the button, emptying
