@@ -1,5 +1,5 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, type Curve, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { vineGeometry, vineGrow } from './vine';
@@ -494,7 +494,9 @@ export class Effects {
   private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number; top: number }[] = [];
   /** The Furieux's lianas, wound up round their foe out of the ground under it, and back down. */
   private vines: { obj: Group; age: number }[] = [];
-  private readonly vineMat = new MeshStandardMaterial({ color: 0x5a6a2a, emissive: 0x141a06, roughness: 0.85 });
+  // the wood of the branch it plunged into the ground (render/units.ts BRANCH_MAT), not green (the user, 09/12)
+  private readonly vineMat = new MeshStandardMaterial({ color: 0x9a7048, roughness: 0.95, flatShading: true });
+  private readonly spikeGeo = new ConeGeometry(0.04, 0.17, 4).translate(0, 0.085, 0);
   /** Volleys launched ahead (AHEAD), by shooter: its target, the tick of the blow, where the target stood last tick. */
   private readonly ahead = new Map<number, { target: number; due: number; at: Vector3; items: Flying[] }>();
   /** Seconds a tick lasts on screen (game speed included), measured; ticks since the last frame, and that frame's time. */
@@ -3231,25 +3233,45 @@ export class Effects {
   }
 
   /**
-   * The Furieux's lianas (the user, 09/12): three, out of the ground round `at`, each winding up `high` round it
-   * in a spiral a turn and a half long, closing in as it climbs; thick at the ground, thin at the tip.
+   * The Furieux's lianas (the user, 09/12): three, out of the ground round `at`, each winding up `high` round it,
+   * closing in as it climbs; thick at the ground, thin at the tip. Gnarled and thorny like its branch (the user,
+   * 09/12): no two alike, each off its spiral a new way at every point, swollen at a few knots, small thorns all along.
    */
   private lianas(at: Vector3, high: number): Group {
     const g = new Group();
     g.position.copy(at);
+    const j = (a: number) => (Math.random() - 0.5) * a;
     for (let n = 0; n < 3; n++) {
       const a0 = (n * Math.PI * 2) / 3 + Math.random() * 0.5;
+      const turns = 1.2 + Math.random() * 0.6;
       const pts: Vector3[] = [];
-      for (let k = 0; k <= 14; k++) {
-        const u = k / 14;
-        const a = a0 + u * Math.PI * 3;
-        const r = 0.6 - 0.32 * u + 0.04 * Math.sin(u * 17 + n);
-        pts.push(new Vector3(Math.cos(a) * r, -0.15 + u * high, Math.sin(a) * r));
+      for (let k = 0, a = a0; k <= 11; k++) {
+        const u = k / 11;
+        if (k) a += (turns * Math.PI * 2 / 11) * (0.6 + Math.random() * 0.8);
+        const r = (0.6 - 0.32 * u) * (0.8 + Math.random() * 0.4);
+        pts.push(new Vector3(Math.cos(a) * r, -0.15 + u * high + (k && k < 11 ? j(0.18) : 0), Math.sin(a) * r));
       }
-      const m = new Mesh(vineGeometry(pts, 0.075, 0.025), this.vineMat);
+      const knots = [0.15 + Math.random() * 0.15, 0.45 + Math.random() * 0.15, 0.72 + Math.random() * 0.15];
+      const geo = vineGeometry(pts, 0.085, 0.025, 48, 6, knots);
+      const m = new Mesh(geo, this.vineMat);
       m.castShadow = true;
       m.userData.noPick = true;
-      vineGrow(m.geometry as TubeGeometry, 0);
+      vineGrow(geo, 0);
+      // its thorns, out from its side, shown as it grows past them (see the vines' step)
+      const path = (geo.userData.vine as { path: Curve<Vector3> }).path;
+      for (let t = 0; t < 10; t++) {
+        const u = 0.06 + (t + Math.random() * 0.8) * (0.9 / 10);
+        const p = path.getPointAt(u);
+        const tan = path.getTangentAt(u);
+        const out = new Vector3(j(2), j(2), j(2)).cross(tan).normalize();
+        const th = new Mesh(this.spikeGeo, this.vineMat);
+        th.position.copy(p).addScaledVector(out, (0.085 + (0.025 - 0.085) * u) * 0.8);
+        th.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), out.addScaledVector(tan, 0.35).normalize());
+        th.scale.setScalar(1 - 0.5 * u);
+        th.userData.u = u;
+        th.visible = false;
+        m.add(th);
+      }
       g.add(m);
     }
     this.scene.add(g);
@@ -4337,7 +4359,11 @@ export class Effects {
       v.age += dt;
       // up round the foe in 0.35 s, wrung tight a moment, then drawn back down into the ground by 1.6 s
       const f = v.age < 0.35 ? 1 - (1 - v.age / 0.35) ** 2 : v.age < 1.1 ? 1 : 1 - MathUtils.smoothstep(v.age, 1.1, 1.6);
-      v.obj.children.forEach((c, i) => vineGrow((c as Mesh).geometry as TubeGeometry, f * (1 - 0.06 * i)));
+      v.obj.children.forEach((c, i) => {
+        const fi = f * (1 - 0.06 * i);
+        vineGrow((c as Mesh).geometry as TubeGeometry, fi);
+        for (const th of c.children) th.visible = th.userData.u <= fi;
+      });
       v.obj.rotation.y = 0.25 * Math.min(1, v.age / 0.9); // tightening
       if (v.age < 1.6) return true;
       this.scene.remove(v.obj);
