@@ -129,14 +129,20 @@ TAU = 2 * math.pi
 
 
 def walk(t):
-    for name, off in (("fl", 0), ("br", 0), ("fr", 0.5), ("bl", 0.5)):
-        ph = TAU * (t + off)
-        P[f"{name}_up"].rotation_euler.x = 0.5 * math.sin(ph)
-        P[f"{name}_low"].rotation_euler.x = -0.6 * max(0, math.cos(ph))  # the knee folds while the paw comes forward
-    P["root"].location.y = 0.03 * h * abs(math.sin(TAU * t))
-    P["spine"].rotation_euler.x = 0.04 * math.sin(2 * TAU * t)
-    P["neck"].rotation_euler.x = 0.08 * math.sin(2 * TAU * t)
-    P["tail"].rotation_euler.z = 0.25 * math.sin(TAU * t)
+    # A bound, one per cycle (the user 09/12, the Créature: « qu'elle saute un peu, ait une grande foulée »): the hind
+    # pair pushes off almost together, the body flies a moment, the front pair lands, the hind pair swings past it.
+    for name, off in (("bl", 0.0), ("br", 0.06), ("fl", 0.42), ("fr", 0.48)):
+        ph = TAU * (t - off)
+        P[f"{name}_up"].rotation_euler.x = 0.75 * math.sin(ph)
+        P[f"{name}_low"].rotation_euler.x = -0.65 * max(0, math.cos(ph))  # tucked as the paw swings forward
+    # Off the ground after the hind push (t ~ 0.1 to 0.4), a lower dip as the front lands.
+    fly = max(0.0, math.sin(TAU * (t - 0.1) / 0.6)) if 0.1 <= t <= 0.4 else 0.0
+    P["root"].location.y = 0.14 * h * fly - 0.03 * h * max(0.0, math.sin(TAU * (t - 0.45) / 1.1))
+    # The back stretches in flight, gathers on the landing; the head held level against it, the tail streaming out.
+    P["spine"].rotation_euler.x = 0.13 * math.sin(TAU * (t - 0.05))
+    P["neck"].rotation_euler.x = -0.1 * math.sin(TAU * (t - 0.05))
+    P["tail"].rotation_euler.x = -0.15 - 0.12 * math.sin(TAU * (t - 0.15))
+    P["tail"].rotation_euler.z = 0.08 * math.sin(TAU * t)
 
 
 def idle(t):
@@ -166,7 +172,7 @@ def die(t):
     P["neck"].rotation_euler.x = 0.4 * k
 
 
-clips = [clip("walk", 18, walk), clip("idle", 60, idle), clip("attack", 15, attack), clip("die", 30, die)]
+clips = [clip("walk", 24, walk), clip("idle", 60, idle), clip("attack", 15, attack), clip("die", 30, die)]
 arm.animation_data.action = None
 for a in clips:
     for s in a.slots:

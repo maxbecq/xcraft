@@ -508,8 +508,9 @@ const FEAST_Q = new Quaternion();
 const FEAST_E = new Euler();
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.1 };
 /** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
- * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06 };
+ * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. The Créature bounds
+ * (tools/meshy/quadruped.py walk): one long leap a cycle, at a slower beat than the 1.1 of the walkers (the user 09/12). */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, creature: 1.4 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
