@@ -679,6 +679,170 @@ elif INT == "B":
             sheaths[i].inputs["Emission Strength"].default_value = 0.4 + 2.2 * q
         set_glow(base_ring, 1.0 + 3.0 * p)
     ANIM.append(anim_b)
+
+    # research props round the floor (chunky, to read at game size): an alembic boiling cyan, a cabinet of dials
+    # under a coil, a rack of test tubes by a centrifuge
+    import bmesh
+    rnd = random.Random(7)
+
+    def spot(deg, r):
+        a = math.radians(deg)
+        return Vector((r * math.cos(a), r * math.sin(a), ZD[0] + 0.02)), -Vector((math.cos(a), math.sin(a), 0))
+
+    def sphere(r, loc, mat, cut=None, seg=32):
+        """A sphere; cut: keep only what lies below that height above its centre (a liquid's flat surface)."""
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=loc, segments=seg, ring_count=seg // 2)
+        o = bpy.context.object
+        if cut is not None:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            res = bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=(0, 0, cut),
+                                         plane_no=(0, 0, 1), clear_outer=True)
+            bmesh.ops.contextual_create(bm, geom=[e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)])
+            bm.to_mesh(o.data)
+            bm.free()
+        return finish(o, mat, 0, True)
+
+    def tube(points, r, mat):
+        """A pipe along a polyline (a curve with a round bevel)."""
+        cu = bpy.data.curves.new("tube", "CURVE")
+        cu.dimensions, cu.bevel_depth, cu.bevel_resolution = "3D", r, 4
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(points) - 1)
+        for q, pt in zip(sp.points, points):
+            q.co = (*pt, 1)
+        o = bpy.data.objects.new("tube", cu)
+        bpy.context.collection.objects.link(o)
+        o.data.materials.append(mat)
+        return o
+
+    G = 1.35  # each prop built at a natural size, then grown about its spot so it reads at game size
+
+    def grow(before, p):
+        for o in set(bpy.data.objects) - before:
+            o.location = p + (o.location - p) * G
+            o.scale = o.scale * G
+
+    bub_m = plain("bulle_matiere", (0.75, 1.0, 1.0), glow=0.5, rough=0.15)  # small beads of matter, not lights
+    LAB = plain("liquide_labo", (0.02, 0.75, 0.9), glow=1.3, rough=0.1)  # a bright cyan (the vat's dark one reads grey here)
+    _n, _l = LAB.node_tree.nodes, LAB.node_tree.links  # partly see-through, so the beads rising in it show
+    _tr, _mx = _n.new("ShaderNodeBsdfTransparent"), _n.new("ShaderNodeMixShader")
+    _tr.inputs["Color"].default_value = (0.3, 0.95, 1.0, 1)
+    _mx.inputs[0].default_value = 0.55
+    _l.new(_tr.outputs[0], _mx.inputs[1])
+    _l.new(_n["Principled BSDF"].outputs[0], _mx.inputs[2])
+    _l.new(_mx.outputs[0], _n["Material Output"].inputs["Surface"])
+    cam_dir = Vector((math.cos(math.radians(-62)), math.sin(math.radians(-62)), 0))
+    heat = plain("resistance", (1.0, 0.25, 0.03), glow=3)
+
+    # the alembic: a big round flask on a ring stand over a glowing coil, a swan neck to a small receiver flask
+    p, inn = spot(-100, 0.66)
+    pa, seen = p, set(bpy.data.objects)
+    side = inn.cross(Vector((0, 0, 1)))
+    box((0.42, 0.06, 0.24), frame(p + Vector((0, 0, 0.03)), Vector((0, 0, 1)), inn), GUN, 0.01)  # bench slab
+    fc = p + side * 0.08 + Vector((0, 0, 0.27))
+    for k in range(3):  # the stand's legs
+        a = 2 * math.pi * k / 3
+        foot = p + side * 0.08 + Vector((0.12 * math.cos(a), 0.12 * math.sin(a), 0.06))
+        tube([foot, fc + Vector((0.09 * math.cos(a), 0.09 * math.sin(a), -0.08))], 0.009, GUN)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.1, minor_radius=0.01, location=fc + Vector((0, 0, -0.08)))
+    finish(bpy.context.object, GUN, 0, True)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.05, minor_radius=0.012, location=fc + Vector((0, 0, -0.17)))
+    finish(bpy.context.object, heat, 0, True)  # the heating coil under it
+    FR = 0.14
+    sphere(FR, fc, GLASS)
+    liq = sphere(FR - 0.01, fc, LAB, cut=0.05)
+    cyl(0.035, 0.2, at(*(fc + Vector((0, 0, FR + 0.08)))), GLASS, 24, 0.0)  # its neck
+    top = fc + Vector((0, 0, FR + 0.19))
+    rec = p - side * 0.14 + Vector((0, 0, 0.14))  # the receiver, on the bench
+    neck = [top, top + Vector((0, 0, 0.05)), top + Vector((0, 0, 0.07)) - side * 0.06,
+            rec + Vector((0, 0, 0.19)) + side * 0.03, rec + Vector((0, 0, 0.09))]
+    tube(neck, 0.013, GLASS)
+    tube(neck, 0.006, LAB)  # a thread of distillate in the swan neck
+    sphere(0.075, rec, GLASS)
+    sphere(0.068, rec, LAB, cut=0.0)
+    bubbles = []  # (object, start, phase, speed, radius, flask centre, flask radius, surface height)
+    for i in range(16):
+        big = i < 12
+        c, R, surf = (fc, FR - 0.02, 0.05) if big else (rec, 0.06, 0.0)
+        b = sphere(1.0, c, bub_m, seg=10)
+        ang, rr = rnd.uniform(0, 2 * math.pi), rnd.uniform(0, 0.6)
+        bubbles.append((b, Vector((rr * R * math.cos(ang), rr * R * math.sin(ang), 0)), rnd.random(),
+                        rnd.choice((3, 4, 5)) if big else 2, rnd.uniform(0.013, 0.022) if big else 0.01, c, R, surf))
+
+    grow(seen, pa)
+
+    # the cabinet: a tall box of dials and lamps, a coil on top, cables down to the floor
+    p, inn = spot(15, 0.74)
+    inn = (inn + cam_dir).normalized()  # its dials turned half towards the viewer
+    seen = set(bpy.data.objects)
+    box((0.26, 0.5, 0.2), frame(p + Vector((0, 0, 0.25)), inn), GUN, 0.012)
+    face = p + inn * 0.101
+    lamps = []
+    for j in range(4):
+        lm = glow(f"voyant_labo{j}", (1.0, 0.3, 0.05) if j % 2 else (0.1, 0.85, 1.0), 3)
+        box((0.035, 0.035, 0.012), frame(face + Vector((0, 0, 0.36)) +
+                                         inn.cross(Vector((0, 0, 1))) * (j - 1.5) * 0.05, inn), lm, 0.0)
+        lamps.append(lm)
+    for j in range(2):  # two round gauges
+        g = face + Vector((0, 0, 0.2)) + inn.cross(Vector((0, 0, 1))) * (j - 0.5) * 0.11
+        cyl(0.04, 0.012, frame(g, inn), DOOR, 24, 0.003)
+        box((0.004, 0.03, 0.004), frame(g + inn * 0.008 + Vector((0, 0, 0.01)), inn), ORANGE, 0.0)
+    cz2 = p + Vector((0, 0, 0.5))
+    cyl(0.05, 0.16, at(*(cz2 + Vector((0, 0, 0.08)))), PIPE, 16, 0.004)
+    coil_m = glow("bobine", (0.1, 0.85, 1.0), 2)
+    for k in range(4):
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.06, minor_radius=0.009,
+                                         location=cz2 + Vector((0, 0, 0.03 + k * 0.035)))
+        finish(bpy.context.object, coil_m, 0, True)
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.075, minor_radius=0.025, location=cz2 + Vector((0, 0, 0.19)))
+    finish(bpy.context.object, GUN, 0, True)
+    for k in (-1, 1):
+        a0 = p - inn * 0.06 + inn.cross(Vector((0, 0, 1))) * k * 0.1 + Vector((0, 0, 0.3))
+        tube([a0, a0 - inn * 0.06, a0 - inn * 0.08 + Vector((0, 0, -0.25)), Vector((a0.x * 0.75, a0.y * 0.75, ZD[0] + 0.035))],
+             0.014, PIPE)
+
+    # the rack: four test tubes of cyan by a lidded centrifuge drum, on a low bench
+    grow(seen, p)
+    p, inn = spot(172, 0.7)
+    inn = (inn + cam_dir).normalized()
+    seen = set(bpy.data.objects)
+    side = inn.cross(Vector((0, 0, 1)))
+    box((0.4, 0.14, 0.2), frame(p + Vector((0, 0, 0.07)), Vector((0, 0, 1)), inn), GUN, 0.01)
+    box((0.2, 0.03, 0.08), frame(p + side * 0.07 + Vector((0, 0, 0.22)), Vector((0, 0, 1)), inn), PIPE, 0.005)
+    tubes = []
+    for j in range(4):
+        q = p + side * (0.07 + (j - 1.5) * 0.045) + Vector((0, 0, 0.14))
+        cyl(0.017, 0.2, at(*(q + Vector((0, 0, 0.1)))), GLASS, 16, 0.0)
+        tm = glow(f"eprouvette{j}", (0.05, 0.85, 1.0), 2.5)
+        cyl(0.013, 0.08 + 0.025 * j, at(*(q + Vector((0, 0, 0.005 + (0.08 + 0.025 * j) / 2)))), tm, 16, 0.0)
+        tubes.append(tm)
+    drum = p - side * 0.11 + Vector((0, 0, 0.14))
+    cyl(0.085, 0.14, at(*(drum + Vector((0, 0, 0.07)))), DOOR, 24, 0.01)
+    lid = cyl(0.07, 0.025, at(*(drum + Vector((0, 0, 0.155)))), BLUEP, 6, 0.004)
+    bpy.context.view_layer.objects.active = lid
+    bpy.ops.object.origin_set(type="ORIGIN_GEOMETRY")  # spin about its own axis
+    lid.rotation_mode = "XYZ"
+    grow(seen, p)
+
+    def anim_lab(t):  # the alembic boils: beads rise and swell, the surface shivers; lamps and tubes blink slowly
+        for b, st, ph, k, r, c, R, surf in bubbles:
+            u = (k * t + ph) % 1.0
+            zb = -R * 0.85 + (surf + 0.012 + R * 0.85) * u  # the last of the rise breaks the surface
+            wob = Vector((0.006 * math.sin(2 * math.pi * (3 * u + ph)), 0.006 * math.cos(2 * math.pi * (2 * u + ph)), 0))
+            lim = math.sqrt(max(R * R - zb * zb, 0.0)) * 0.9 / max(st.length, 1e-6) if st.length else 1.0
+            b.location = pa + (c + st * min(1.0, lim) + wob + Vector((0, 0, zb)) - pa) * G
+            sc_ = G * r * (0.6 + 0.6 * u) * (1.0 if u < 0.93 else (1 - u) / 0.07)  # bursts at the surface
+            b.scale = (sc_, sc_, sc_)
+        liq.scale = (G, G, G + 0.04 * math.sin(2 * math.pi * 8 * t))
+        for j, m in enumerate(lamps):
+            set_glow(m, 0.5 + 4 * (wave(t, 2, 0, 1, j / 4) > 0.5))
+        for j, m in enumerate(tubes):
+            set_glow(m, wave(t, 1, 0.8, 2.6, j / 4))
+        lid.rotation_euler = (0, 0, 2 * math.pi * 2 * t)
+        set_glow(heat, wave(t, 1, 2.0, 4.0))
+    ANIM.append(anim_lab)
+    anim_lab(0.5)
     anim_b(0.5)  # the still: at the top of the breath
 
 elif INT == "C":
