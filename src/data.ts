@@ -1181,7 +1181,10 @@ export const LOOK_SCALE: Record<string, number> = {
   titan: 0.82, immortel: 0.73, minotaure: 0.51,
   // The Drake géant: the Jeune Drake's model and flight at twice its size, its howdah on its back (render/units.ts drakeRide;
   // the user 07/12: « agrandir le modèle actuel, qui a un beau vol, et ajouter les ornements »).
-  drakegeant: 2 };
+  drakegeant: 2,
+  // the Assimilateur drawn 2.02 wide on its 3 tiles, under its 2.8-wide neighbours (Centre de recherche, d'armement):
+  // brought to their width (the user, 09/12: « il est trop petit »), its footprint unchanged
+  assimilateur: 1.4 };
 
 /** Altitude of flying units above the ground, in tiles (render only). */
 export const FLY_HEIGHT = 2.2;
