@@ -2037,6 +2037,62 @@ function irisTexture(): CanvasTexture {
  * de voir deux boules lumineuses, mais pas ses pupilles lumineuses"): an iris on each eye, facing out of his face, its
  * pupil and iris lit and its rim dark, so a gaze reads; a small glow over it, held in. Follows the head.
  */
+let furieuxGlow: MeshBasicMaterial[] | undefined;
+/**
+ * The Furieux's eyes glowing cyan (the user, 09/12: « souligner les yeux de fluorescence cyan »): its eyes ('ent_yeux',
+ * tools/blender/dieux/furieux_e3a.py) are a few small faces under its brow, lost at the game's distance. On each, facing
+ * ahead (+Z), a bright core and a wide soft halo; drawn over what is behind, added light. On the uprooted one they
+ * sway with its trunk (units.ts trunkFx).
+ */
+function furieuxEyes(scene: Object3D): void {
+  const pts: Vector3[] = [];
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => {
+    if (!(o instanceof Mesh) || (o.material as Material).name !== 'ent_yeux') return;
+    // its own faces dimmed: at 6 they bloomed into a white spark seen through the crown from behind
+    (o.material as MeshStandardMaterial).emissiveIntensity = 1.2;
+    const a = o.geometry.getAttribute('position');
+    // a skinned copy (godrig.ts procRig) has its geometry in the scene's frame already
+    for (let i = 0; i < a.count; i++) pts.push(new Vector3().fromBufferAttribute(a, i).applyMatrix4(o instanceof SkinnedMesh ? IDENTITY : o.matrixWorld));
+  });
+  if (!pts.length) return;
+  if (!furieuxGlow) {
+    const S = 64, cv = document.createElement('canvas');
+    cv.width = cv.height = S;
+    const g = cv.getContext('2d')!;
+    const grad = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.3, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, S, S);
+    const map = new CanvasTexture(cv);
+    const glow = (r: number, gr: number, b: number, opacity: number) => new MeshBasicMaterial({ map, color: new Color(r, gr, b), opacity, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
+    furieuxGlow = [glow(0.3, 1.9, 2.4, 1), glow(0.05, 0.7, 1.0, 0.55)];
+  }
+  // its two eyes, either side of the middle of all their faces
+  const lo = Math.min(...pts.map((p) => p.x)), hi = Math.max(...pts.map((p) => p.x));
+  const eyes = new Group();
+  eyes.name = 'fx_yeux';
+  for (const side of [pts.filter((p) => p.x < (lo + hi) / 2), pts.filter((p) => p.x >= (lo + hi) / 2)]) {
+    if (!side.length) continue;
+    const c = side.reduce((t, p) => t.add(p), new Vector3()).divideScalar(side.length);
+    const w = Math.max(0.12, (hi - lo) * 0.55);
+    for (const [m, sx, sy] of [[furieuxGlow[0], 1, 0.45], [furieuxGlow[1], 2.4, 1.4]] as const) {
+      const q = new Mesh(new PlaneGeometry(w * sx, w * sy), m);
+      q.position.set(c.x, c.y, c.z + 0.03);
+      q.renderOrder = 5;
+      q.userData.noPick = true;
+      q.userData.noShadow = true;
+      q.userData.noAo = true;
+      q.castShadow = false;
+      eyes.add(q);
+    }
+  }
+  scene.add(eyes);
+}
+const IDENTITY = new Matrix4();
+
 function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   if (!eyeGlow) {
     const S = 64, cv = document.createElement('canvas');
@@ -2625,6 +2681,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           fableLights(gltf.scene);
           // after fableLights, which would light its leaves
           if (YGG.includes(type)) plantedLeaves(gltf.scene, type.startsWith('furieux') ? 'ember' : type.startsWith('protecteur') ? 'silver' : 'gold');
+          if (type.startsWith('furieux')) furieuxEyes(gltf.scene);
           // on the uprooted one too (the user, 04/12): the trunk stays rigid as the roots crawl, so the ring rides with it
           if (type.startsWith('protecteur')) runeRing(gltf.scene);
           if (type === 'gaia') gaiaDress(gltf.scene);

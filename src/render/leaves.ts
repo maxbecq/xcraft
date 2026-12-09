@@ -351,7 +351,7 @@ const EMBER = new Color(0xe0702a);
 const SILVER = new Color(0xa8c0e8);
 
 /** The Yggdrasills (one textured mesh each, tools/meshy/ygghybrid.py): their crown's clumps, above the trunk. Gold the
- * Branche; `ember` the Furieux, one clump in five glowing deep orange and orange pollen under its crown; `silver` the
+ * Branche; `ember` the Furieux, one clump in five glowing deep orange, no pollen; `silver` the
  * planted Protecteur, its three tiers silver-blue (the user, 04/12: a colour for each rank), the lowest one lower down. */
 export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver' = 'gold'): void {
   const meshes: Mesh[] = [];
@@ -370,7 +370,8 @@ export function plantedLeaves(scene: Object3D, tone: 'gold' | 'ember' | 'silver'
     ? takeClumps(scene, own, () => GOLD)
     : takeClumps(scene, meshes, () => (tone === 'silver' ? SILVER : GOLD), box.min + (box.max - box.min) * (tone === 'silver' ? 0.4 : 0.55));
   if (tone === 'ember') clumps.forEach((k, i) => i % 5 === 2 && (k.tint = EMBER));
-  if (clumps.length) scene.add(cards(clumps, box.min, tone === 'ember' ? EMBER : tone === 'silver' ? new Color(0xc8e0ff) : new Color(0xffc850)));
+  // none of the pollen under the Furieux's crown (the user, 09/12: « enlever l'effet de pollen magique »)
+  if (clumps.length) scene.add(cards(clumps, box.min, tone === 'ember' ? EMBER : tone === 'silver' ? new Color(0xc8e0ff) : new Color(0xffc850), tone !== 'ember'));
 }
 
 /** Rune glyphs (ansuz, algiz, othala, tiwaz) cut into the stone: a dark groove, a pale blue stroke in it, a soft halo. */

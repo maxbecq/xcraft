@@ -3272,6 +3272,8 @@ export class EntityRenderer {
       if (laserFrom) v.laser = this.laserStart(v, laserFrom);
       if (shell) v.hatch = this.hatchStart(v, shell);
       if (uprootFrom) {
+        // the Furieux climbs out facing the way it stood planted, not turned at once to the map's centre (the user, 09/12)
+        if (e.type === 'furieuxmob') v.heading = v.target = uprootFrom.rotation.y;
         v.uproot = this.uprootStart(v, uprootFrom);
         UPROOTS.push({ at: v.root.position.clone(), r: (e.radius / FP) * 0.8 });
       }
@@ -3383,6 +3385,8 @@ export class EntityRenderer {
       const off = Math.abs(Math.atan2(Math.sin(v.target - v.heading), Math.cos(v.target - v.heading)));
       // The Ankylosaure's swing and its hold through the club's way back are its turn itself, frame by frame; once there.
       if (club !== undefined && (off < 0.35 || ankyTimes(e, (e.def as UnitDef).attack?.cooldown ?? 1).left < ANKY_SWING_MS)) v.heading = v.target;
+      // The Furieux keeps the way it stood while it climbs out of the ground (the user, 09/12: no turn on the spot as soon as it is uprooted).
+      else if (v.uproot && e.type === 'furieuxmob' && v.uproot.t < UPROOT_CLEAR) v.target = v.heading;
       else if (e.def.kind === 'unit' && (!v.model.userData.striking || off > 0.35)) v.heading = turnToward(v.heading, v.target, dt * (v.rig?.spec.turn ?? TURN_SPEED));
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
@@ -4470,6 +4474,7 @@ export class EntityRenderer {
     if (v.rig && this.inView(v.root.position.x, v.root.position.z)) {
       if (v.rig.spec.inertia) drift(v, v.rig.spec.inertia, dt, v.rig.spec.lag, v.rig.spec.bounce);
       stepRig(v.rig, v.root.position.x, v.root.position.z, dt, t, moving, turn, fighting);
+      if (v.rig.spec.kind === 'roots' && v.rig.spec.sway) trunkFx(v.model, v.rig);
       // An arm stretched out to cast (Effects, the Prêtresse's Dissipation): out in 0.15 s, back in 0.3.
       const casting = CASTING.get(e.id);
       if (casting && v.rig.arms[1]) v.rig.arms[1].rotation.x = -1.5 * Math.min(1, (0.8 - casting) / 0.15, casting / 0.3);
@@ -6289,6 +6294,21 @@ type Ruin = {
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
+const TRUNK_M = new Matrix4();
+const TRUNK_FX = new WeakMap<Object3D, Object3D[]>();
+/** RigSpec.sway: what is drawn apart from the skinned trunk, the Furieux's leaf cards and eye lights, rocks with it on its torso bone. */
+function trunkFx(model: Object3D, rig: Rig): void {
+  let fx = TRUNK_FX.get(model);
+  if (!fx) TRUNK_FX.set(model, (fx = ['fx_leaves', 'fx_yeux'].map((n) => model.getObjectByName(n)).filter((o): o is Object3D => !!o)));
+  // the bone's pose against its rest, in the skinned scene's frame, which these hang in
+  TRUNK_M.makeTranslation(0, -(rig.rest[0] + rig.rest[1]), 0).premultiply(rig.torso.matrixWorld);
+  for (const o of fx) {
+    o.matrixAutoUpdate = false;
+    o.matrix.copy(TRUNK_M);
+    o.matrixWorldNeedsUpdate = true;
+  }
+}
+
 const UPROOT_COVER = 0.75;
 const UPROOT_CLEAR = 1.5;
 const UPROOT_S = 2.4;
