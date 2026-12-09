@@ -16,6 +16,9 @@
  *   --taille 844x390    fenêtre en pixels CSS (défaut : un iPhone couché), densité 3
  *   --vitesse 8         ticks joués par image, en multiple de la vitesse normale (longue : 8 ; armee : 1)
  *   --capture f.png     l'image de la fin du banc
+ *   --joueurs normal.isdaris.0,normal.z.1   les camps de la partie longue
+ *   --carte sanctuaire  sa carte
+ *   --params ink,xray   des paramètres d'adresse en plus (ici : l'encre et les silhouettes gardées sur téléphone)
  *   --profil            profil échantillonné du processeur (les 40 fonctions les plus coûteuses)
  *   --essai clé=valeur  posé dans localStorage avant le chargement (plusieurs : « a=1;b=2 »)
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite, puis l'arrête)
@@ -111,6 +114,8 @@ async function slice({ until, dt, army, units }) {
   X.renderer.setAnimationLoop(null);
   const ms = [];
   let calls = 0, triangles = 0, maxCalls = 0;
+  const compiled = [];
+  let freed = 0;
   const FP = 1024;
   const mid = [w.map.width / 2, w.map.height / 2];
   const count = (o) => { let n = 0; o.traverse(() => n++); return n; };
@@ -138,6 +143,13 @@ async function slice({ until, dt, army, units }) {
     const a = performance.now();
     X.frame(dt);
     ms.push(performance.now() - a);
+    // Les programmes compilés en pleine partie (chacun retient une image), et ceux rendus : un programme rendu puis
+    // redemandé se recompile.
+    const now = new Set(X.renderer.info.programs);
+    const made = [...now].filter((p) => !S.programs?.has(p));
+    if (S.programs && made.length) compiled.push({ tick: w.tick, ms: Math.round(ms[ms.length - 1]), names: made.map((p) => `${p.name || '?'}${/materialise|laser|ball|mist|godlight/.exec(p.cacheKey)?.[0] ? '+' + /materialise|laser|ball|mist|godlight/.exec(p.cacheKey)[0] : ''}`) });
+    if (S.programs) for (const p of S.programs) if (!now.has(p)) freed++;
+    S.programs = now;
     const r = X.renderer.info.render;
     calls += r.calls; triangles += r.triangles; maxCalls = Math.max(maxCalls, r.calls);
     if (++S.frames % 40 === 0) await new Promise((r) => setTimeout(r, 0));
@@ -170,13 +182,13 @@ async function slice({ until, dt, army, units }) {
     geometries: mem.geometries, textures: mem.textures, texMb: Math.round(texMb), programs: X.renderer.info.programs?.length ?? 0,
     heapMb: +((performance.memory?.usedJSHeapSize ?? 0) / 1048576).toFixed(1),
     scene: count(X.scene) + count(X.fxScene), dom: document.getElementsByTagName('*').length, particles: X.effects?.live ?? 0,
-    sizes, big,
+    sizes, big, compiled, freed,
   };
 }
 
 const pw = loadPlaywright();
 const server = await devServer();
-const browser = await pw.chromium.launch({ ...browserOptions(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--autoplay-policy=user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
+const browser = await pw.chromium.launch({ ...browserOptions(), args: ['--use-gl=angle', '--use-angle=metal', '--ignore-gpu-blocklist', '--mute-audio', '--disable-gpu-shader-disk-cache', '--autoplay-policy=user-gesture-required', '--enable-precise-memory-info', '--js-flags=--expose-gc'] });
 try {
   const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 3, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
@@ -187,7 +199,8 @@ try {
   await page.addInitScript(initScript, { essai: opts.essai && opts.essai !== true ? String(opts.essai).split(';').map((kv) => kv.split('=')) : [] });
   const q = army
     ? new URLSearchParams({ play: '', camp: 'humains', adversaire: 'isdaris', map: 'carrefour', ai: 'you', nostats: '', perf: 'rec', quality: String(opts.qualite ?? 'moyenne') })
-    : new URLSearchParams({ spectate: '', p: 'normal.humains.0,normal.isdaris.1,normal.z.2,normal.dieux.3', map: 'carrefour', speed: String(speed), nostats: '', perf: 'rec', quality: String(opts.qualite ?? 'moyenne') });
+    : new URLSearchParams({ spectate: '', p: String(opts.joueurs ?? 'normal.humains.0,normal.isdaris.1,normal.z.2,normal.dieux.3'), map: String(opts.carte ?? 'carrefour'), speed: String(speed), nostats: '', perf: 'rec', quality: String(opts.qualite ?? 'moyenne') });
+  for (const k of opts.params && opts.params !== true ? String(opts.params).split(',') : []) q.set(k, '');
   await page.goto(`${server.url}?${q}`.replace(/=(&|$)/g, '$1'));
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 240000 });
   const cdp = await ctx.newCDPSession(page);
@@ -206,6 +219,8 @@ try {
     const s = await page.evaluate(slice, { until, dt: (speed / 20) * (army ? 1 / 3 : 1 / 6), army, units: Number(opts.unites ?? 150) });
     samples.push(s);
     console.log(`[${lap()}] tick ${s.tick} ent ${s.entities} | image ${s.ms.avg} ms p95 ${s.ms.p95} max ${s.ms.max} | appels ${s.calls} tri ${s.triangles} | géo ${s.geometries} tex ${s.textures} (${s.texMb} Mo) prog ${s.programs} | tas ${s.heapMb} Mo | scène ${s.scene} dom ${s.dom}`);
+    const made = s.compiled.reduce((n, c) => n + c.names.length, 0);
+    if (made || s.freed) console.log(`    programmes compilés en jeu : ${made} (rendus : ${s.freed}) ; pires images : ${[...s.compiled].sort((x, y) => y.ms - x.ms).slice(0, 4).map((c) => `${c.ms} ms tick ${c.tick} ${c.names.slice(0, 6).join(',')}`).join(' | ')}`);
     if (s.tick < until) break; // la partie est finie
   }
   let profile = null;
