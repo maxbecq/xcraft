@@ -6496,7 +6496,8 @@ const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95
  * l'animation de marche doit être un peu ralenti »). */
 // Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers;
 // Osiris's the same (the user 09/12: « marche plus lente »), his feet slipping a quarter of the ground covered
-const WALK_PACE: Record<string, number> = { legionnaire: 0.8, odin: 0.75, osiris: 0.75 };
+// The Isdaris Archer's a touch slower (the user 09/12: « ralentir très légèrement l'animation de marche de l'archer »)
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8, odin: 0.75, osiris: 0.75, archer: 0.9 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
