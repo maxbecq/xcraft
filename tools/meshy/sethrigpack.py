@@ -125,7 +125,7 @@ grip = hand().inverted() @ G  # the fist's point, on the hand bone
 # spine, legs and arm aimed by hand (Meshy's bones' tails are not on the next joint)
 from mathutils import Quaternion
 LEN, IMPACT = 36, 14
-AIM = Vector((0, -0.62, 0.3))  # the foe 2.2 tiles before him (film.mjs), he 4.26 tiles high (CHARACTERS 3.23 x 1.65 x 0.8)
+AIM = Vector((0, -0.52, 0.15))  # the foe 2.2 tiles before him (film.mjs), he 4.26 tiles high (CHARACTERS 3.23 x 1.65 x 0.8)
 H = height
 order = []; todo = [b for b in pb if not b.parent]
 while todo: b = todo.pop(0); order.append(b); todo += list(b.children)
@@ -150,9 +150,9 @@ def pose(p):  # p: -1 drawn back, 0 guard, 1 the blow home; his right shoulder r
     bpy.context.view_layer.update()
     fwd, back = max(p, 0), max(-p, 0)
     hp = pb['Hips']
-    hp.matrix = Ai @ Matrix.Translation(Vector((0, -0.05 * fwd + 0.015 * back, -0.012 - 0.025 * fwd)) * H) @ A @ hp.matrix
+    hp.matrix = Ai @ Matrix.Translation(Vector((0, -0.07 * fwd + 0.015 * back, -0.015 - 0.04 * fwd)) * H) @ A @ hp.matrix
     bpy.context.view_layer.update()
-    lean = math.radians(3 + 7 * fwd - 3 * back)
+    lean = math.radians(4 + 12 * fwd - 3 * back)
     for n, w in (('Spine', 0.4), ('Spine01', 0.3), ('Spine02', 0.3)):
         turn(pb[n], Vector((0, 0, 1)), Quaternion((1, 0, 0), lean * w) @ Vector((0, 0, 1)))
     feet = {'Left': FEET0['Left'] + Vector((0, -0.08, 0)) * H, 'Right': FEET0['Right'] + Vector((0, 0.03, 0)) * H}
@@ -172,8 +172,10 @@ grip_hand = hand().inverted() @ G  # the fist's point on the hand bone, from the
 S1 = pose(1)
 la = (wpos('RightForeArm') - wpos('RightArm')).length; lb = (wpos('RightHand') - wpos('RightForeArm')).length
 TIP = (OLD_TIP - OLD_GRIP) * k
-F1 = S1 + (la + lb) * 0.99 * Vector((0.2, -1, -1)).normalized()  # his arm out before him, down and a little in
+F1 = S1 + (la + lb) * 0.99 * Vector((0.2, -1, -0.8)).normalized()  # his arm out before him, down and a little in
 D = (AIM * H - F1).normalized()
+# held up its shaft, as a spear for a thrust, so that the tip comes just on AIM at the blow; the butt out behind his fist
+SLIDE = max(0.0, TIP.length - (AIM * H - F1).length)
 DRAW = 0.12 * H  # the fist's travel, guard to blow
 def fist_at(p): return F1 - D * (DRAW * (1 - p) if p >= 0 else DRAW + 0.05 * H * -p)
 rot_d = u.rotation_difference(D).to_matrix().to_4x4()
@@ -185,15 +187,15 @@ for f in range(LEN + 1):
         turn(pb['RightHand'], hand().to_3x3() @ Vector((0, 1, 0)), D)
     basis[f] = {b.name: b.matrix_basis.copy() for b in order}
     Gf = hand() @ grip_hand
-    estoc[f] = Matrix.Translation(Gf) @ rot_d @ Matrix.Scale(k, 4)
-    if f in (0, 7, IMPACT, LEN): print('ESTOC f %d p %.2f fist %s off by %.3f tip %s' % (f, p, tuple(round(c, 3) for c in Gf), (Gf - T).length, tuple(round(c, 3) for c in Gf + rot_d.to_3x3() @ TIP)))
+    estoc[f] = Matrix.Translation(Gf - D * SLIDE) @ rot_d @ Matrix.Scale(k, 4)
+    if f in (0, 7, IMPACT, LEN): print('ESTOC f %d p %.2f fist %s off by %.3f tip %s' % (f, p, tuple(round(c, 3) for c in Gf), (Gf - T).length, tuple(round(c, 3) for c in estoc[f] @ (OLD_TIP - OLD_GRIP))))
 bpy.data.actions.remove(attack)
 attack = bpy.data.actions.new('attack'); use(attack)
 for f in range(LEN + 1):
     for b in order:
         b.matrix_basis = basis[f][b.name]
         b.keyframe_insert('location', frame=f); b.keyframe_insert('rotation_quaternion', frame=f)
-print('ESTOC aim', tuple(round(c, 3) for c in AIM * H), 'dir', tuple(round(c, 3) for c in D), 'H', round(H, 3), 'sceptre', round(TIP.length, 3))
+print('ESTOC slide', round(SLIDE, 3), 'aim', tuple(round(c, 3) for c in AIM * H), 'dir', tuple(round(c, 3) for c in D), 'H', round(H, 3), 'sceptre', round(TIP.length, 3))
 keys = {}
 for act in (idle, walk, attack):
     use(act); keys[act.name] = []; prev = HEADINGS[0]
