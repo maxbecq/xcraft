@@ -295,13 +295,14 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // LOOK_SCALE (2026-11-28, the user's remark on the Grenier à silo): the ring 1.2 × their widest half, as on the Grenier
 // or the Caserne. Grenier à silo 2.2 by 1.9 across; Créaturium 2.8 across, × 1.3; Portail 2.8 across, × 1.18;
 // Intelligence suprême 4.8 across (rebuilt on the Intelligence centrale's base, 2026-12-02), × 1.1.
-// The Émetteur's slab is about 1.3 across from its middle (emetteur-meshy.glb): its ring 1.2 × that, round the slab (the user, 09/12).
+// The Émetteur's slab is about 1.3 across from its middle (emetteur-meshy.glb, the same under the Déflecteur and the Pylône
+// sanglant): its ring 1.2 × that, round the slab (the user, 09/12).
 // The planted Furieux's socle has a 1.42 radius (its model is scaled up past the Branche's): its ring round it, not under it, clear of it once lowered (RING_LIFT; the user, 04/12).
 // The Minotaure's 1.5 × its radius (0.4) hugged its bulky body: as roomy round it as round the Immortel and the Titan,
 // in step with its drawn size (the user, 06/12).
 // The Drake's ring hugs its drawn wings, not its sim radius (the balancer 05/12: « zone de sélection trop grande »);
 // the Drake géant's in step with its drawn size (LOOK_SCALE).
-const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55 };
+const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -479,8 +480,8 @@ function weaponModule(e: Entity, _world?: World): string {
  * footprint): the Z headquarters looked set down on the sand, the slim Tourelle as if it hovered. */
 // Selection rings held lower than the 0.3 of buildings: the planted Furieux's flat socle, its ring round it near the ground (the user, 04/12).
 // The Branche d'Yggdrasill's a touch lower than a building's 0.3 (the user, 06/12: « baisser un chouilla vers le bas »).
-// The Émetteur's flat on the ground: at 0.3 it crossed its slab (about 0.5 high) halfway up and seemed to float (the user, 09/12).
-const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05 };
+// The Émetteur's (and its two morphs', same slab) flat on the ground: at 0.3 it crossed its slab (about 0.5 high) halfway up and seemed to float (the user, 09/12).
+const RING_LIFT: Record<string, number> = { furieux: 0.05, branche: 0.18, emetteur: 0.05, deflecteur: 0.05, pylonesanglant: 0.05 };
 const SEATED: Record<string, { sink: number; shadow?: number }> = { intelligence: { sink: 0.08 }, supreme: { sink: 0.08 }, tourelle: { sink: 0.05, shadow: 1.5 } };
 /** Seconds a Z drone takes to scuttle to the centre of the site it raised. */
 const DEPLOY_WALK = 0.6;
