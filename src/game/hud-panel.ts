@@ -8,9 +8,14 @@ import { img, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { subTabs } from './hud-ergo';
 
+/** `sheet`: a group's tiles as hit points and « hurt » marks ([hp share, hurt] each), in the tiles' order. */
+export const tilesOf = (html: string): [string, boolean][] => [...html.matchAll(/class="tile([^"]*)"[^>]*style="--hp:([\d.e+-]+)"/g)].map((m) => [m[2], m[1].includes(' hurt')]);
+
 function setDetails(h: Hud, html: string): void {
   const bars = /width:[\d.e+-]+%/g;
-  const key = html.replace(bars, '');
+  // A group's tiles too: their hit points and their « hurt » mark change at every hit, and the sheet (up to 24 tiles,
+  // a picture each) was written out whole each time, at every tick of a fight.
+  const key = html.replace(bars, '').replace(/--hp:[\d.e+-]+/g, '').replace(/(class="tile[^"]*) hurt"/g, '$1"');
   if (key !== h.detailsKey) {
     h.detailsKey = key;
     h.details.innerHTML = html;
@@ -19,6 +24,12 @@ function setDetails(h: Hud, html: string): void {
   const widths = html.match(bars) ?? [];
   h.details.querySelectorAll<HTMLElement>('[style*="width"]').forEach((el, i) => {
     if (widths[i]) el.style.width = widths[i].slice(6);
+  });
+  const tiles = tilesOf(html);
+  if (tiles.length) h.details.querySelectorAll<HTMLElement>('.tile').forEach((el, i) => {
+    if (!tiles[i]) return;
+    el.style.setProperty('--hp', tiles[i][0]);
+    el.classList.toggle('hurt', tiles[i][1]);
   });
 }
 
