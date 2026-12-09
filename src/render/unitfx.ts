@@ -968,3 +968,49 @@ export function artefactFx(body: Object3D, e: Entity): { group: Group; update(dt
     },
   };
 }
+
+/**
+ * The Centre de recherche Z built in Blender (09/12, tools/blender/z_centrerecherche.py game=): under its dome a
+ * crystal in a gyroscope of three rings. The rings (spin_*) turn in `inner` (life.ts floaters); here the light breathes
+ * slowly, once in 8 s as on its validated video: the cyan glows (centre_glow) swell and ebb, the halo round each ring
+ * (centre_halo, additive) with them, the alembic's liquid (centre_liquide) flickering as it boils. Only this view's
+ * copies of those materials change, put back each frame like fontaineFx's (the growth swaps the materials while it is
+ * built, so nothing moves then).
+ */
+export function centreFx(
+  body: Object3D, e: Entity, inner?: { group: Object3D; update(dt: number, t: number): void },
+): { group: Object3D; update(dt: number, t: number): void } {
+  const parts: [Mesh, MeshStandardMaterial, string, number][] = [];
+  body.traverse((o) => {
+    const mesh = o as Mesh, src = mesh.material as MeshStandardMaterial | undefined;
+    const name = src?.name;
+    if (name !== 'centre_glow' && name !== 'centre_halo' && name !== 'centre_liquide' && name !== 'centre_verre') return;
+    const mat = owned(src!.clone());
+    // The dome's glass read pale grey in game, the sky's reflection washing it out (the user, 09/12: « plus cyan »): a
+    // deeper cyan, the sky's sheen cut down and a faint cyan glow of its own, kept under the bloom's threshold and thin
+    // enough to see the gyroscope through.
+    if (name === 'centre_verre') {
+      Object.assign(mat, { opacity: 0.42, envMapIntensity: 0.15, roughness: 0.12, metalness: 0, emissiveIntensity: 0.32 });
+      mat.color.setRGB(0.02, 0.7, 0.88); // the user, again: « renforcer encore le cyan »
+      mat.emissive.setRGB(0.0, 0.5, 0.62);
+    }
+    if (name === 'centre_halo') Object.assign(mat, { blending: AdditiveBlending, depthWrite: false, transparent: true });
+    parts.push([mesh, mat, name, src!.emissiveIntensity || 1]);
+  });
+  const phase = (e.id * 0.618) % 1;
+  return {
+    group: inner?.group ?? new Group(),
+    update(dt, t) {
+      inner?.update(dt, t);
+      if (e.buildLeft > 0) return;
+      const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 8 + phase));
+      for (const [mesh, mat, name, base] of parts) {
+        if (mesh.material !== mat) mesh.material = mat;
+        if (name === 'centre_verre') continue;
+        if (name === 'centre_glow') mat.emissiveIntensity = base * (0.12 + 0.3 * breath); // the game's bloom whitened its 3.0 to milk
+        else if (name === 'centre_halo') (mat.emissiveIntensity = base * (0.2 + 0.5 * breath)), (mat.opacity = 0.06 + 0.24 * breath);
+        else mat.emissiveIntensity = base * (0.3 + 0.06 * Math.sin(t * 9 + phase * 20) * Math.sin(t * 5.3));
+      }
+    },
+  };
+}

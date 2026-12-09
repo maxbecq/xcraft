@@ -27,6 +27,8 @@ export const HD_TYPES = [
   'barge', 'tourelle', 'zespion',
   // Z buildings repainted from their painted picture: the 2048 px image the shipped 1024 one was cut from
   'intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup',
+  // the Centre de recherche built in Blender (09/12): its 2048 px bake
+  'centrerecherche',
 ];
 
 export function wantsHd(): boolean {

@@ -391,7 +391,10 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // Furieux and the uprooted trees on the same golden tree (the user, 03/12), as their Mistral boards
   ...YGG,
   // Z redone from their chosen boards (concepts-z, TRELLIS.2 on this Mac), sized like the Blender sketches
-  'barge', 'zespion', 'centrerecherche', 'pod', 'tourelle',
+  'barge', 'zespion', 'pod', 'tourelle',
+  // the Centre de recherche built in Blender from board B (09/12, tools/blender/z_centrerecherche.py game=): 2.8 across,
+  // its gyroscope's rings spin_* turning, its light breathing (unitfx.ts centreFx)
+  'centrerecherche',
   // and with Meshy (smart topology t2.5 for units, t2 for buildings, 3000 faces, n1 texture)
   'octopode', 'mastodonte', 'centrek', 'supreme', 'centresocles', 'optimisation',
   // and with Rodin (fal) or Tripo: the last Blender sketches
@@ -591,7 +594,7 @@ const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'seth', 'apollon', '
  * --metal): there the shiny units' generic steel (a fixed grey, roughness 0.3, metalness 0.6) gives way to the map's
  * metal and the texture's own colour, so its finish reads in game. */
 const OWN_METAL = new Set(['thor']);
-const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'podsup', 'nain', 'gaia']);
+const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'nain', 'gaia']);
 /** Models that keep their own paint, with no team colour. None now: the Assimilateur's Blender model (08/12) takes the
  * team colour on its blue windows. */
 const OWN_PAINT = new Set<string>();
