@@ -78,6 +78,10 @@ for n in segs:
     mesh.vertex_groups.new(name=n)
 for v in mesh.data.vertices:
     p = v.co
+    # The back between shoulders and hips (the Créature's gem, its shell) is rigid: the spine alone, or it creases.
+    if p.z > hip_z and min(front_y, back_y) <= p.y <= max(front_y, back_y):
+        mesh.vertex_groups["spine"].add([v.index], 1.0, "REPLACE")
+        continue
     ds = []
     for n, (a, b) in segs.items():
         if n.endswith(("_up", "_low")) and p.z > hip_z + 0.05 * h:
@@ -122,17 +126,27 @@ def clip(name, frames, pose):
 
 P = arm.pose.bones
 TAU = 2 * math.pi
+REAR = -1  # spine turned this way lifts the front
+HIND = -1  # a hind leg turned this way against the spine's turn stays upright
 
 
 def walk(t):
-    for name, off in (("fl", 0), ("br", 0), ("fr", 0.5), ("bl", 0.5)):
-        ph = TAU * (t + off)
-        P[f"{name}_up"].rotation_euler.x = 0.5 * math.sin(ph)
-        P[f"{name}_low"].rotation_euler.x = -0.6 * max(0, math.cos(ph))  # the knee folds while the paw comes forward
-    P["root"].location.y = 0.03 * h * abs(math.sin(TAU * t))
-    P["spine"].rotation_euler.x = 0.04 * math.sin(2 * TAU * t)
-    P["neck"].rotation_euler.x = 0.08 * math.sin(2 * TAU * t)
-    P["tail"].rotation_euler.z = 0.25 * math.sin(TAU * t)
+    # A bound, one per cycle (the user 09/12, the Créature: « qu'elle saute un peu, ait une grande foulée »): the hind
+    # pair pushes off almost together, the body flies a moment, the front pair lands, the hind pair swings past it.
+    for name, off in (("bl", 0.0), ("br", 0.06), ("fl", 0.42), ("fr", 0.48)):
+        ph = TAU * (t - off)
+        # Wide swings (the user 09/12: « davantage d'ampleur »): flung far back on the push, thrown far forward to land.
+        P[f"{name}_up"].rotation_euler.x = 1.15 * math.sin(ph)
+        # Folded hard as the paw swings forward, opened straight behind on the push.
+        P[f"{name}_low"].rotation_euler.x = -1.15 * max(0, math.cos(ph)) + 0.3 * max(0, -math.sin(ph))
+    # Off the ground after the hind push (t ~ 0.1 to 0.4), a lower dip as the front lands.
+    fly = max(0.0, math.sin(TAU * (t - 0.1) / 0.6)) if 0.1 <= t <= 0.4 else 0.0
+    P["root"].location.y = 0.14 * h * fly - 0.03 * h * max(0.0, math.sin(TAU * (t - 0.45) / 1.1))
+    # The back stretches in flight, gathers on the landing; the head held level against it, the tail streaming out.
+    P["spine"].rotation_euler.x = 0.18 * math.sin(TAU * (t - 0.05))
+    P["neck"].rotation_euler.x = -0.14 * math.sin(TAU * (t - 0.05))
+    P["tail"].rotation_euler.x = -0.15 - 0.12 * math.sin(TAU * (t - 0.15))
+    P["tail"].rotation_euler.z = 0.08 * math.sin(TAU * t)
 
 
 def idle(t):
@@ -142,15 +156,38 @@ def idle(t):
     P["tail"].rotation_euler.z = 0.3 * math.sin(TAU * t)
 
 
+def keys(t, ks):
+    """The value at t between key poses [(time, value), ...], eased in and out between each pair."""
+    for (t0, a), (t1, b) in zip(ks, ks[1:]):
+        if t <= t1:
+            u = max(0.0, min(1.0, (t - t0) / (t1 - t0)))
+            return a + (b - a) * u * u * (3 - 2 * u)
+    return ks[-1][1]
+
+
 def attack(t):
-    k = math.sin(math.pi * t)  # 0 -> 1 -> 0
-    P["spine"].rotation_euler.x = -0.12 * k
-    P["neck"].rotation_euler.x = -0.5 * k
-    P["head"].rotation_euler.x = 0.4 * k
-    for n in ("bl", "br"):
-        P[f"{n}_up"].rotation_euler.x = -0.35 * k
-    for n in ("fl", "fr"):
-        P[f"{n}_up"].rotation_euler.x = 0.3 * k
+    # A strike with the fore claws, in place (the user 09/12: « pas de bond d'attaque. Elle doit attaquer avec ses
+    # pattes avant. »; then « ses deux pattes avant se rabattent en décalé et de manière un peu plus violente »): reared
+    # up, the scythe claws raised and cocked, then slammed down one after the other, the left on the hit (0.68, the hit
+    # in game: units.ts plays it along the blow), the right 0.1 later, each snapped in a few frames, flung past and
+    # bounced back; the body jolts down with each blow, then back on its feet.
+    def at(ts, *v):
+        return keys(t, list(zip(ts, v)))
+
+    # On this rig a leg turned the negative way swings forward, the positive way back; a lower leg turned negative folds.
+    for n, d in (("fl", 0.0), ("fr", 0.1)):
+        ts = (0, 0.35, 0.6 + d, 0.68 + d, 0.74 + d, 0.86 + d, 1)
+        P[f"{n}_up"].rotation_euler.x = at(ts, 0, -1.45, -1.75, -0.22, -0.34, -0.1, 0)
+        P[f"{n}_low"].rotation_euler.x = at(ts, 0, -0.5, -0.65, 0.18, 0.0, 0.0, 0)
+    ts = (0, 0.35, 0.6, 0.68, 0.73, 0.78, 0.83, 1)
+    # The body rears and jolts about the hips (the spine's root), not lifted off the ground: the hind legs stay planted
+    # straight in it (the user 09/12: « ses pattes arrières doivent rester droit dans le sol »).
+    rear = REAR * at(ts, 0, 0.38, 0.45, -0.12, -0.03, -0.09, -0.03, 0)
+    P["spine"].rotation_euler.x = rear
+    P["neck"].rotation_euler.x = at(ts, 0, -0.15, -0.22, 0.2, 0.08, 0.2, 0.08, 0)
+    P["tail"].rotation_euler.x = at(ts, 0, 0.2, 0.28, -0.15, 0.0, -0.12, 0.0, 0)
+    for n in ("bl", "br"):  # turned back against the spine: still upright, feet where they stood
+        P[f"{n}_up"].rotation_euler.x = HIND * rear
 
 
 def die(t):
@@ -162,7 +199,7 @@ def die(t):
     P["neck"].rotation_euler.x = 0.4 * k
 
 
-clips = [clip("walk", 18, walk), clip("idle", 60, idle), clip("attack", 15, attack), clip("die", 30, die)]
+clips = [clip("walk", 24, walk), clip("idle", 60, idle), clip("attack", 30, attack), clip("die", 30, die)]
 arm.animation_data.action = None
 for a in clips:
     for s in a.slots:
