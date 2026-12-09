@@ -162,8 +162,9 @@ ey=[]
 dg=bpy.context.evaluated_depsgraph_get()
 for (x,z) in ((-0.0625,0.694),(0.069,0.696)):
     h,loc,*_=bpy.context.scene.ray_cast(dg,E((x,-3,z)),Vector((0,1,0)))
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=0.026*k,location=loc+Vector((0,0.002*k,0)))
-    o=bpy.context.object; o.scale=(1,0.5,0.75); o.data.materials.append(eye); ey.append(o)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=0.026*k,location=loc+Vector((0,-0.006*k,0)))
+    # standing a little out of its sockets, so the far eye still shows past the brow on a turned head (vigie 09/12)
+    o=bpy.context.object; o.scale=(1,0.7,0.75); o.data.materials.append(eye); ey.append(o)
 bpy.ops.object.select_all(action='DESELECT')
 for o in ey: o.select_set(True)
 bpy.context.view_layer.objects.active=ey[0]; bpy.ops.object.join(); ey[0].name='yeux'
