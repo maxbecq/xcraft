@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, SRGBColorSpace, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, type BufferGeometry, MeshLambertMaterial, type DataTexture, type Material, Vector2, CatmullRomCurve3, MeshStandardMaterial, TubeGeometry, CanvasTexture, RepeatWrapping, SRGBColorSpace, Color, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 import type { BuildingDef } from '../data';
 import { type GameMap, heightAt, LEVEL_HEIGHT } from '../map';
 import { FP } from '../sim/fixed';
@@ -418,6 +418,9 @@ export class PowerNet {
   private readonly beamFoe = this.beamMaterial.clone();
   private readonly glowFoe = this.glowMaterial.clone();
   private key = '';
+  /** The zones' discs and the wires' tubes on view, by building and place (see rebuild). */
+  private shapes = new Map<string, BufferGeometry>();
+  private shape: (k: string, make: () => BufferGeometry) => BufferGeometry = (_k, make) => make();
   /** The sim tick, and the time, the network was last looked for at. */
   private tick = -1;
   private lookedAt = -Infinity;
@@ -574,14 +577,39 @@ export class PowerNet {
   private rebuild(nodes: Entity[], world: World, fed: Entity[], key: string): void {
     const creep = (e: Entity) => world.players[e.owner].faction === 'z';
     this.key = key;
-    // Discs, wires and beams are built anew each time; only the plugs share one geometry. Materials are shared.
-    for (const m of this.root.children as Mesh[]) if (m.geometry !== this.plugGeometry) m.geometry.dispose();
+    // The meshes are laid out anew each time; a zone's disc and a wire's tube, draped over the ground point by point,
+    // are kept from one time to the next while their buildings stand where they were (a building gained or lost
+    // rebuilt every zone and wire of every side on view: 20 ms of one frame, four times that on a phone). The beams
+    // are built anew; the plugs share one geometry. Materials are shared.
+    const kept = this.shapes;
+    this.shapes = new Map();
+    for (const m of this.root.children as Mesh[]) if (m.geometry !== this.plugGeometry && !m.userData.kept) m.geometry.dispose();
     this.root.clear();
-    const at = (e: Entity) => new Vector3(e.x / FP, heightAt(this.map, e.x / FP, e.y / FP), e.y / FP);
+    const shape = (k: string, make: () => BufferGeometry): BufferGeometry => {
+      const g = kept.get(k) ?? this.shapes.get(k) ?? make();
+      kept.delete(k);
+      this.shapes.set(k, g);
+      return g;
+    };
+    this.shape = shape;
     for (const e of nodes) {
       const r = (e.def as BuildingDef).power!;
       // Draped over the ground, so it runs down cliffs and ramps instead of hanging in the air.
       const segments = Math.ceil(r * 4);
+      const geo = shape(`${e.id},${e.x},${e.y},${r}`, () => this.zone(e, r, segments, creep(e)));
+      const disc = new Mesh(geo, creep(e) ? (this.foe(e.owner) ? this.creepFoe : this.creepMaterial) : this.foe(e.owner) ? this.fieldFoe : this.fieldMaterial);
+      disc.userData.kept = true;
+      disc.renderOrder = 1;
+      disc.receiveShadow = creep(e); // lit and shaded like the ground it lies on
+      this.root.add(disc);
+    }
+    this.links(nodes, fed, creep);
+    for (const g of kept.values()) g.dispose();
+  }
+
+  /** A zone's disc, draped over the ground. */
+  private zone(e: Entity, r: number, segments: number, isCreep: boolean): BufferGeometry {
+    {
       const geo = new PlaneGeometry(r * 2, r * 2, segments, segments);
       const pos = geo.getAttribute('position');
       const cx = e.x / FP;
@@ -592,7 +620,7 @@ export class PowerNet {
         pos.setXYZ(i, x, heightAt(this.map, x, z) + 0.08, z);
       }
       geo.computeBoundingSphere();
-      if (creep(e)) {
+      if (isCreep) {
         // World-space UVs, so overlapping zones line up; the rim frays out unevenly into the ground.
         const uv = geo.getAttribute('uv');
         const rim = new Float32Array(pos.count);
@@ -616,11 +644,13 @@ export class PowerNet {
         geo.setAttribute('aRim', new BufferAttribute(rim, 1));
         geo.setAttribute('aDist', new BufferAttribute(dist, 1));
       }
-      const disc = new Mesh(geo, creep(e) ? (this.foe(e.owner) ? this.creepFoe : this.creepMaterial) : this.foe(e.owner) ? this.fieldFoe : this.fieldMaterial);
-      disc.renderOrder = 1;
-      disc.receiveShadow = creep(e); // lit and shaded like the ground it lies on
-      this.root.add(disc);
+      return geo;
     }
+  }
+
+  /** The wires and beams between the buildings. */
+  private links(nodes: Entity[], fed: Entity[], creep: (e: Entity) => boolean): void {
+    const at = (e: Entity) => new Vector3(e.x / FP, heightAt(this.map, e.x / FP, e.y / FP), e.y / FP);
     // Z: a wire from each node to the nearest node already linked whose creep touches its own, and from every
     // other building to the nearest node whose creep it stands on. A far expansion gets no wire home: nothing
     // across open ground gives it away.
@@ -711,8 +741,10 @@ export class PowerNet {
     const radius = 0.07;
     const curve = new CatmullRomCurve3(kept.filter((_, i) => i % 2 === 0 || i === kept.length - 1).map(([x, z]) => new Vector3(x, heightAt(this.map, x, z) + radius + 0.03, z)));
     const length = curve.getLength();
-    const geo = new TubeGeometry(curve, Math.ceil(length * 4), radius, 6);
-    this.root.add(new Mesh(geo, foe ? this.wireFoe : this.wireMaterial));
+    const geo = this.shape(`w${a.id},${a.x},${a.y},${b.id},${b.x},${b.y}`, () => new TubeGeometry(curve, Math.ceil(length * 4), radius, 6));
+    const tube = new Mesh(geo, foe ? this.wireFoe : this.wireMaterial);
+    tube.userData.kept = true;
+    this.root.add(tube);
     for (const [t, dir] of [[0, 1], [1, -1]] as const) {
       const at = curve.getPointAt(t);
       const tangent = curve.getTangentAt(t).multiplyScalar(dir);
