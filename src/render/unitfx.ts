@@ -984,8 +984,16 @@ export function centreFx(
   body.traverse((o) => {
     const mesh = o as Mesh, src = mesh.material as MeshStandardMaterial | undefined;
     const name = src?.name;
-    if (name !== 'centre_glow' && name !== 'centre_halo' && name !== 'centre_liquide') return;
+    if (name !== 'centre_glow' && name !== 'centre_halo' && name !== 'centre_liquide' && name !== 'centre_verre') return;
     const mat = owned(src!.clone());
+    // The dome's glass read pale grey in game, the sky's reflection washing it out (the user, 09/12: « plus cyan »): a
+    // deeper cyan, the sky's sheen cut down and a faint cyan glow of its own, kept under the bloom's threshold and thin
+    // enough to see the gyroscope through.
+    if (name === 'centre_verre') {
+      Object.assign(mat, { opacity: 0.3, envMapIntensity: 0.25, roughness: 0.12, metalness: 0, emissiveIntensity: 0.22 });
+      mat.color.setRGB(0.12, 0.72, 0.85);
+      mat.emissive.setRGB(0.0, 0.42, 0.5);
+    }
     if (name === 'centre_halo') Object.assign(mat, { blending: AdditiveBlending, depthWrite: false, transparent: true });
     parts.push([mesh, mat, name, src!.emissiveIntensity || 1]);
   });
@@ -998,6 +1006,7 @@ export function centreFx(
       const breath = 0.5 - 0.5 * Math.cos(2 * Math.PI * (t / 8 + phase));
       for (const [mesh, mat, name, base] of parts) {
         if (mesh.material !== mat) mesh.material = mat;
+        if (name === 'centre_verre') continue;
         if (name === 'centre_glow') mat.emissiveIntensity = base * (0.12 + 0.3 * breath); // the game's bloom whitened its 3.0 to milk
         else if (name === 'centre_halo') (mat.emissiveIntensity = base * (0.2 + 0.5 * breath)), (mat.opacity = 0.06 + 0.24 * breath);
         else mat.emissiveIntensity = base * (0.3 + 0.06 * Math.sin(t * 9 + phase * 20) * Math.sin(t * 5.3));
