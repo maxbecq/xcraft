@@ -36,7 +36,7 @@ import { Aurora } from './render/aurora';
 import { Embers } from './render/embers';
 import { SANCTUARY_HAZE, Sanctuary } from './render/sanctuary';
 import { PaintedCity, Rain } from './render/painted';
-import { PerfRecorder } from './perfrec';
+import { dropMeasures, forgetRescued, keepMeasures, PerfRecorder, rescuedMeasures } from './perfrec';
 import { AdaptiveRatio, detectQuality, pickQuality, pixelRatioFor, QUALITY, QUALITY_KEY } from './quality';
 import { LEVEL_HEIGHT, heightAt } from './map';
 import type { Command, Entity, SandboxTool } from './sim/world';
@@ -188,6 +188,25 @@ window.addEventListener('pagehide', () => keepGame(true));
 // The tab closed while measuring: the measures handed to the downloads, if the browser still takes them (no dialog).
 // Not when the game itself leaves the page (page.leaving): the analysis and the pause menu have the button.
 window.addEventListener('pagehide', () => measuresOnce());
+// The measures so far wait in the browser while the game runs, and go when the page is left the usual way: those
+// still there at the next start are a game's that stopped by itself (an iPhone killing the page for want of memory:
+// the user, 08/12, « j'ai même pas pu enregistrer les mesures »).
+if (!ATTRACT) rec.onKeep = () => world.winner === null && keepMeasures(rec.report({ ticks: world.tick, winner: world.winner, density: densities, interrupted: true }));
+window.addEventListener('pagehide', () => dropMeasures());
+const rescued = rescuedMeasures();
+if (rescued) {
+  const box = document.createElement('div');
+  box.className = 'rescued';
+  box.innerHTML = '<p>La dernière partie mesurée s’est arrêtée sans prévenir. Ses mesures ont été récupérées.</p><button data-r="save">Enregistrer les mesures</button><button data-r="drop">Ignorer</button>';
+  box.onclick = (e) => {
+    const act = (e.target as HTMLElement).dataset.r;
+    if (!act) return;
+    if (act === 'save') saveFile(`xcraft-mesures-recuperees-${new Date().toISOString().slice(0, 16).replace(':', 'h')}.json`, rescued);
+    forgetRescued();
+    box.remove();
+  };
+  document.body.append(box);
+}
 const map = world.map;
 const scene = new Scene();
 scene.background = new Color(biome.background);
@@ -766,8 +785,11 @@ function loadFailed(why: string): void {
 }
 ready.then(() => loading?.style.setProperty('--p', '1'));
 if (!ATTRACT) {
-  // Every portrait the match can show is readied behind the loading screen (render/portrait.ts).
-  const portraits = world.players.flatMap((p, i) => shown.filter((t) => (!('faction' in DEFS[t]) ? i === 0 : DEFS[t].faction === p.faction)).map((t): [string, number] => [t, 'faction' in DEFS[t] ? i : -1]));
+  // Every portrait the match can show is readied behind the loading screen (render/portrait.ts). On a phone or tablet,
+  // only our own side's and the neutral ones: the portrait is a second graphics context, which holds its own copy of
+  // every picture readied in it, and there the page's memory is short (a long game loaded again by itself, the user
+  // 08/12). An opponent's portrait is readied at the first click on one of its units.
+  const portraits = world.players.flatMap((p, i) => shown.filter((t) => (!('faction' in DEFS[t]) ? i === 0 : DEFS[t].faction === p.faction && (!TOUCH || i === PLAYER))).map((t): [string, number] => [t, 'faction' in DEFS[t] ? i : -1]));
   // Never waited for more than 3 s: a page the browser does not draw (a tab opened behind, never shown) may never
   // finish compiling shaders, and its match, so the other player's too, would not start until it is shown.
   // Online that is 3 s, the other player waiting; alone it is 20 s: a slow graphics chip (an Intel HD compiles a

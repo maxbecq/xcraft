@@ -1504,3 +1504,8 @@ body.tactile:not(.lcd) .chat { bottom: max(calc(250px + env(safe-area-inset-bott
 /* In a waiting room: in the page's flow, always open, the last lines above the line to write in. */
 .chat.chat-inline { position: static; width: auto; flex: 1 1 100%;pointer-events: auto; zoom: 1; }
 .chat.chat-inline .chat-history { max-height: 140px; min-height: 48px; }
+
+/* Measures of a game the browser killed, offered at the next start (perfrec.ts rescuedMeasures). */
+.rescued { position: fixed; z-index: 1000; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); max-width: min(92vw, 34em); padding: 10px 14px; border-radius: 8px; background: rgba(12, 14, 20, 0.94); border: 1px solid var(--amber); color: #f2ead8; font: 600 14px/1.4 var(--ui, sans-serif); text-align: center; }
+.rescued p { margin: 0 0 8px; }
+.rescued button { margin: 0 4px; padding: 6px 12px; font: inherit; }

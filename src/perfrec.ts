@@ -7,6 +7,60 @@ const MAX_SPIKES = 200;
 /** Frame interval buckets (ms) for the histogram. */
 const BUCKETS = [17, 25, 34, 50, 100, 250];
 
+/** Between two lines of the memory's course, and two copies of the measures kept in the browser (ms). */
+const KEEP_MS = 20_000;
+/** Lines of the memory's course kept: full, every other one goes and they come half as often. */
+const MAX_COURSE = 240;
+/** Where the measures of the game under way wait, and those of a game that stopped without warning. */
+const KEPT_KEY = 'xcraft.mesures.encours';
+const RESCUED_KEY = 'xcraft.mesures.recuperees';
+
+/** The measures of the game under way, kept in the browser (false: storage full or blocked). */
+export function keepMeasures(text: string, store: Pick<Storage, 'setItem'> = localStorage): boolean {
+  try {
+    store.setItem(KEPT_KEY, text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The page is left the usual way: its measures are no longer those of a game that stopped by itself. */
+export function dropMeasures(store: Pick<Storage, 'removeItem'> = localStorage): void {
+  try {
+    store.removeItem(KEPT_KEY);
+  } catch {
+    // storage blocked: nothing was kept either
+  }
+}
+
+/**
+ * At the page's start: the measures of a game that stopped without leaving the page (the browser killed it: on an
+ * iPhone, a page that loads again by itself for want of memory), or null. Put aside under their own key, so that the
+ * game starting now does not write over them before the player has saved them.
+ */
+export function rescuedMeasures(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage): string | null {
+  try {
+    const left = store.getItem(KEPT_KEY);
+    if (left) {
+      store.setItem(RESCUED_KEY, left);
+      store.removeItem(KEPT_KEY);
+    }
+    return store.getItem(RESCUED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** The rescued measures are saved, or not wanted. */
+export function forgetRescued(store: Pick<Storage, 'removeItem'> = localStorage): void {
+  try {
+    store.removeItem(RESCUED_KEY);
+  } catch {
+    // storage blocked
+  }
+}
+
 /** What the game says about the moment of a spike. */
 export interface SpikeContext {
   tick: number;
@@ -110,6 +164,17 @@ export class PerfRecorder {
   private camera = '';
   private prev: FrameDone | null = null;
   private unitsOnScreen: (() => number) | null = null;
+  /**
+   * The memory's course, a line every 20 s: seconds, tick, entities, particles, then what the renderer holds
+   * (textures, geometries, programs), the heap (MB, Chrome only), draw calls and thousands of triangles of that frame.
+   * What grows through a game shows here, on a phone too (a page killed for want of memory leaves no other trace).
+   */
+  private course: number[][] = [];
+  private courseEvery = KEEP_MS;
+  private courseAt = 0;
+  private keptAt = 0;
+  /** Called every 20 s while recording: the game keeps the measures so far in the browser (they outlive a page killed). */
+  onKeep: (() => void) | null = null;
 
   constructor(
     private readonly renderer: WebGLRenderer,
@@ -270,6 +335,18 @@ export class PerfRecorder {
     this.textures = textures;
     this.lastStart = this.frameStart;
     this.lastEnd = now;
+    if (now - this.courseAt >= this.courseEvery) {
+      this.courseAt = now;
+      this.course.push([Math.round((now - this.t0) / 1000), facts.tick, facts.entities ?? 0, facts.particles ?? 0, textures, info.memory.geometries, programs, Math.round(heap / 1048576), calls, Math.round(triangles / 1000)]);
+      if (this.course.length > MAX_COURSE) {
+        this.course = this.course.filter((_, i) => i % 2 === 0);
+        this.courseEvery *= 2;
+      }
+    }
+    if (now - this.keptAt >= KEEP_MS) {
+      this.keptAt = now;
+      this.onKeep?.();
+    }
   }
 
   /** The frame before came this late: what it did, and what the browser did after it. */
@@ -326,6 +403,8 @@ export class PerfRecorder {
       hist: Object.fromEntries(this.hist.map((n, i) => [i < BUCKETS.length ? `<${BUCKETS[i]}` : `>=${BUCKETS[BUCKETS.length - 1]}`, n])),
       steps: Object.fromEntries(Object.entries(this.totals).map(([k, t]) => [k, { avg: r(t.sum / Math.max(1, this.frames)), max: r(t.max) }])),
       gc: { count: this.gcCount, mb: Math.round(this.gcMb) },
+      /** By line: seconds, tick, entities, particles, textures, geometries, programs, heap MB, draw calls, thousands of triangles. */
+      course: this.course,
       spikes: this.spikeCount,
       worst: [...this.spikes].sort((a, b) => a.t - b.t),
     });

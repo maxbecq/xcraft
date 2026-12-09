@@ -78,3 +78,24 @@ it('records with the debug mode on, its one box (the user, 06/12), and from the 
   Object.assign(renderer, { getContext: () => ({ getExtension: () => null, getParameter: () => 'test', RENDERER: 0 }), domElement: { width: 1, height: 1 } });
   expect(JSON.parse(late.report()).seconds).toBe(10);
 });
+
+it('measures kept by a game the browser killed are found at the next start, and not those of a page left the usual way', async () => {
+  const { keepMeasures, dropMeasures, rescuedMeasures, forgetRescued } = await import('./perfrec');
+  const data = new Map<string, string>();
+  const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+  expect(rescuedMeasures(store)).toBeNull();
+  // Left the usual way: nothing to rescue.
+  keepMeasures('{"a":1}', store);
+  dropMeasures(store);
+  expect(rescuedMeasures(store)).toBeNull();
+  // Killed: found, and still there after the next game has kept its own (put aside), until saved or refused.
+  keepMeasures('{"a":2}', store);
+  expect(rescuedMeasures(store)).toBe('{"a":2}');
+  keepMeasures('{"a":3}', store);
+  dropMeasures(store);
+  expect(rescuedMeasures(store)).toBe('{"a":2}');
+  forgetRescued(store);
+  expect(rescuedMeasures(store)).toBeNull();
+  // Storage full or blocked: no throw.
+  expect(keepMeasures('x', { setItem: () => { throw new Error('full'); } })).toBe(false);
+});
