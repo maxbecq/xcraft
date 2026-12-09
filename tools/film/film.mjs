@@ -17,6 +17,7 @@
  *        marche        aller-retour
  *        virage        départ, virage serré, arrêt
  *        attaque       contre une cible factice (un Serf adverse increvable, qui ne riposte pas)
+ *        racines       un Yggdrasill planté se déracine, puis reprend racine (pouvoirs déraciner, enraciner)
  *        mort          le sujet meurt
  *        construction  un chantier qui monte jusqu'au bâtiment fini (bâtiments)
  *        nuit / lune   sur la Lune, vue rapprochée
@@ -70,7 +71,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const PLANS = ['proche', 'jeu', 'marche', 'virage', 'attaque', 'mort', 'construction', 'nuit', 'lune', 'ralenti', 'basse'];
+const PLANS = ['proche', 'jeu', 'marche', 'virage', 'attaque', 'racines', 'mort', 'construction', 'nuit', 'lune', 'ralenti', 'basse'];
 
 // --- options ---
 const opts = { plans: 'proche,jeu,attaque', duree: '4', nombre: '1', biome: 'desert', fps: '30', taille: '1280x720', qualite: 'haute', vue: '17' };
@@ -287,6 +288,14 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research, kits, PLONG
       if (pick) X.input.hooks.ordered?.(f.x / FP, f.y / FP, f, false, true);
     },
     kill: () => ours.forEach((e) => w.entities.has(e.id) && (e.hp = 0)),
+    /** Le pouvoir `name` des sujets, à (dx, dy) tuiles du centre : déraciner, enraciner (les Yggdrasill). */
+    ability(name, dx = 0, dy = 0) {
+      const [cx, cy] = window.__film.center;
+      w.players[0].minerals += 1e4;
+      w.players[0].upgrades.deracinement = 1; // la recherche du Déracinement, faite d’emblée
+      const ids = ours.filter((e) => w.entities.has(e.id)).map((e) => e.id);
+      X.issue({ player: 0, kind: 'ability', ids, name, x: Math.round((cx + dx) * FP), y: Math.round((cy + dy) * FP) });
+    },
     /** Le chantier à la part `k` (0 à 1) de sa construction ; fini à 1. */
     build(k) {
       for (const e of ours) {
@@ -331,6 +340,8 @@ const PLAN = {
   marche: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(4, -4), k > 0.5 && first('b') && F.move(0, 0)) },
   virage: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(5, -5), k > 0.35 && first('b') && F.move(1, -6)) },
   attaque: { view: (h) => near(h) * 1.5, unit: true, at: (k, F, first) => first('a') && F.foe() },
+  // Un Yggdrasill planté qui se déracine, puis reprend racine où il est.
+  racines: { view: (h) => near(h) * 1.3, at: (k, F, first) => (k > 0.15 && first('a') && F.ability('deraciner'), k > 0.55 && first('b') && F.ability('enraciner')) },
   mort: { view: (h) => near(h) * 1.2, key: 0.3, at: (k, F, first) => k > 0.15 && first('a') && F.kill() },
   construction: { view: (h) => near(h) * 1.3, building: true, at: (k, F) => F.build(Math.min(1, k / 0.8)) },
   nuit: { view: (h) => near(h) * 1.3, at: (k, F) => (F.orbit = -0.3 + 0.6 * k) },
