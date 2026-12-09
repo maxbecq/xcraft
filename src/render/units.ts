@@ -6372,8 +6372,9 @@ const STRIKES: Record<string, Strike> = {
 const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, odin: 0.46, seth: 0.39, osiris: 0.39 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
-// Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers
-const WALK_PACE: Record<string, number> = { legionnaire: 0.8, odin: 0.75 };
+// Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers;
+// Osiris's the same (the user 09/12: « marche plus lente »), his feet slipping a quarter of the ground covered
+const WALK_PACE: Record<string, number> = { legionnaire: 0.8, odin: 0.75, osiris: 0.75 };
 /** Most of the wind-up before a hit lands (ms), and the follow-through after it. */
 const STRIKE_WIND_MS = 450;
 const STRIKE_HOLD_MS = 350;
