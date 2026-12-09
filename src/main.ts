@@ -786,10 +786,11 @@ function loadFailed(why: string): void {
 ready.then(() => loading?.style.setProperty('--p', '1'));
 if (!ATTRACT) {
   // Every portrait the match can show is readied behind the loading screen (render/portrait.ts). On a phone or tablet,
-  // only our own side's and the neutral ones: the portrait is a second graphics context, which holds its own copy of
-  // every picture readied in it, and there the page's memory is short (a long game loaded again by itself, the user
-  // 08/12). An opponent's portrait is readied at the first click on one of its units.
-  const portraits = world.players.flatMap((p, i) => shown.filter((t) => (!('faction' in DEFS[t]) ? i === 0 : DEFS[t].faction === p.faction && (!TOUCH || i === PLAYER))).map((t): [string, number] => [t, 'faction' in DEFS[t] ? i : -1]));
+  // only our own side's and the neutral ones (below): the portrait is a second graphics context, which holds its own
+  // copy of every picture readied in it, and there the page's memory is short (a long game loaded again by itself, the
+  // user 08/12). An opponent's portrait is readied at the first click on one of its units. The scene's own warm-up
+  // takes them all.
+  const portraits = world.players.flatMap((p, i) => shown.filter((t) => (!('faction' in DEFS[t]) ? i === 0 : DEFS[t].faction === p.faction)).map((t): [string, number] => [t, 'faction' in DEFS[t] ? i : -1]));
   // Never waited for more than 3 s: a page the browser does not draw (a tab opened behind, never shown) may never
   // finish compiling shaders, and its match, so the other player's too, would not start until it is shown.
   // Online that is 3 s, the other player waiting; alone it is 20 s: a slow graphics chip (an Intel HD compiles a
@@ -825,7 +826,7 @@ if (!ATTRACT) {
       if (factions.includes('humains') && !late()) paving.warm();
       perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
-      const faces = late() ? undefined : hud.portrait.prewarm(portraits, late);
+      const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late);
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: power.samples(), stop: late, stopped, ghosts: !SPECTATE }, portraits).then(rehearse);
       await Promise.all([faces, shapes]);
     })());
