@@ -240,6 +240,21 @@ export class Overlay {
         ctx.fillRect(sx - bw / 2, under, (bw * e.mana) / (mana[0] * FP), mh);
         under += gold ? mh : mh + O;
       }
+      if (e.owner === this.player && e.buildLeft === 0 && (e.def as BuildingDef).builds) {
+        // The Obélisque's materialisation (the user, 09/12): a segment per slot (one, and one a level of Cercle
+        // d'énergie), filling in teal while it rests, full and bright once it may materialise again.
+        const slots = world.matSlots(e);
+        const ph = Math.round(2 * k);
+        const gap = 2;
+        const sw = (bw - gap * (slots.length - 1)) / slots.length;
+        ground(under, ph);
+        slots.forEach((key, i) => {
+          const f = this.rested(`${e.id}/${key}`, e.spellCd[key] ?? 0, world.tick);
+          ctx.fillStyle = f >= 1 ? '#9ffff0' : '#2fb3a3';
+          ctx.fillRect(sx - bw / 2 + i * (sw + gap), under, sw * f, ph);
+        });
+        under += gold ? ph : ph + O;
+      }
       const making = e.owner === this.player && e.buildLeft === 0 && e.queue.length > 0;
       if (making) {
         // Our building at work (a unit or a research), or a god summoning: how far the first in its queue has come, in
@@ -282,6 +297,20 @@ export class Overlay {
     this.drawRallies(world, camera, selected, sees, w, h);
     if (this.showQueue) this.drawQueue(world, camera, selected, w, h);
     this.drawMarks(camera, w, h);
+  }
+
+  /** Each materialisation slot's rest as first seen: its start (tick) and end. The sim keeps only the end. */
+  private readonly rests = new Map<string, [number, number]>();
+
+  /**
+   * How far a slot's rest has come, 0..1 (1: ready). Its start is the tick its end was first seen at: the frame after it
+   * began. shortcut: a rest already running when first seen (a game joined late) starts its bar there, short of right.
+   */
+  private rested(key: string, end: number, tick: number): number {
+    if (end <= tick) return 1;
+    let r = this.rests.get(key);
+    if (!r || r[1] !== end) this.rests.set(key, (r = [tick, end]));
+    return r[1] > r[0] ? (tick - r[0]) / (r[1] - r[0]) : 1;
   }
 
   /** Whose buildings show their rally line; set by the game (none when watching). */
