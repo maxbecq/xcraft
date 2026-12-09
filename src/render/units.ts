@@ -510,8 +510,9 @@ const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.
 /** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
  * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. Odin E2's covers 2.62 (two
  * steps of 0.72 at 1.9 high, his spear's 2.2 drawn 4.0; the user 09/12: « son animation de marche est trop rapide »).
- * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, odin: 2.62, seth: 2.86 };
+ * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py), Osiris v2's 2.77
+ * (two steps of 0.80, drawn 3.29; tools/meshy/osirisrigpack.py). */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, odin: 2.62, seth: 2.86, osiris: 2.77 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -3618,7 +3619,7 @@ export class EntityRenderer {
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
         if (e.type === 'allosaure') this.feast(v, e, world, dt);
-        if (e.type === 'seth' && v.mixer) sethEyes(v, now / 1000); // carried by his head's bone through every clip
+        if (EYES[e.type] && v.mixer) eyeHalo(v, now / 1000, EYES[e.type]); // carried by the head's bone through every clip
         if (v.roi && v.rig) gemHalo(v, now / 1000); // the same: on his crown's gems
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
@@ -5832,25 +5833,27 @@ const CROWN_SIZE = 1.2 * CROWN_K;
 const CROWN_LEVEL = new Quaternion();
 const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
 const CROWN_M = new Matrix4();
-/** Seth v1's eyes, a little before their cyan slits, in his Head bone's own frame at rest (tools/meshy/sethrigpack.py:
- * Meshy's rig is in centimetres, 0.01 of the model's units). Not from the bone's inverse bind matrix: compress.sh's
- * quantisation folds the mesh's scale into it. */
-const SETH_EYES: [number, number, number][] = [[4.83, 15.01, 14.17], [-3.97, 13.81, 15.5]];
-let eyeMaterial: SpriteMaterial | undefined;
+/** Glowing eyes, a little before them, in the Head bone's own frame at rest (Meshy's rigs are in centimetres, 0.01 of
+ * the model's units), and their colour: Seth v1's cyan slits (tools/meshy/sethrigpack.py), Osiris v2's green-cyan eyes
+ * (tools/meshy/osirisrigpack.py). Not from the bone's inverse bind matrix: compress.sh's quantisation folds the mesh's
+ * scale into it. */
+const EYES: Record<string, { at: [number, number, number][]; color: number }> = {
+  seth: { at: [[4.83, 15.01, 14.17], [-3.97, 13.81, 15.5]], color: 0x3ff0ff },
+  osiris: { at: [[4.45, 14.06, 12.32], [-3.67, 13.49, 13.04]], color: 0x5affd8 },
+};
 /**
- * A cyan halo on each of Seth's eyes (the user 09/12: « un effet de halo sur ses yeux en jeu »), the colour of their
- * slits, breathing a little: on his Head bone, so they follow it through every clip.
+ * A halo on each of a rigged god's eyes, their own colour, breathing a little (the user 09/12, Seth: « un effet de halo
+ * sur ses yeux en jeu »; Osiris the same): on the Head bone, so they follow it through every clip.
  */
-function sethEyes(v: View, t: number): void {
+function eyeHalo(v: View, t: number, look: (typeof EYES)[string]): void {
   let eyes = v.model.userData.eyes as Group | undefined;
   if (!eyes) {
     const head = v.model.getObjectByName('Head');
     if (!head) return;
     glowMap ??= radialGlow();
-    eyeMaterial ??= new SpriteMaterial({ map: glowMap, color: 0x3ff0ff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
     eyes = v.model.userData.eyes = new Group();
-    for (const p of SETH_EYES) {
-      const s = new Sprite(eyeMaterial.clone());
+    for (const p of look.at) {
+      const s = new Sprite(new SpriteMaterial({ map: glowMap, color: look.color, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
       s.position.set(...p);
       s.userData.noPick = true;
       s.raycast = () => {};
@@ -6320,11 +6323,9 @@ const STRIKES: Record<string, Strike> = {
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
-  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin and Seth strike in their own
-  // clips (CHARACTERS, CLIP_IMPACT); Osiris brings his
-  // flail down from over his head; the Esprit strikes with each arm in turn.
+  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin, Seth and Osiris strike in their
+  // own clips (CHARACTERS, CLIP_IMPACT); the Esprit strikes with each arm in turn.
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
-  osiris: { arms: [1], up: -2.6, down: 0.35, lean: 0.35, twist: 0.6 },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
@@ -6366,8 +6367,9 @@ const STRIKES: Record<string, Strike> = {
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
 // Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py); Seth's fist down at the
-// end of his blow (frame 33 of 84, tools/meshy/sethrigpack.py)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, odin: 0.46, seth: 0.39 };
+// end of his blow (frame 33 of 84, tools/meshy/sethrigpack.py); Osiris's fists the same, on Meshy's same blow
+// (tools/meshy/osirisrigpack.py)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, odin: 0.46, seth: 0.39, osiris: 0.39 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
 // Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers

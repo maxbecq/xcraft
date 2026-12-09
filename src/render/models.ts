@@ -277,6 +277,10 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // before him), his texture 2048 px as before; his forked sceptre off his mesh, cut from the old static model (04/12),
   // on a bone of its own keyed on his right fist, the fork down (tools/meshy/sethrigpack.py). 3.23 high as the old one.
   seth: { height: 3.23 },
+  // Osiris v2 (the user 09/12: « OK pour test en jeu et d'animations »): rigged and animated by Meshy as Seth (rest, walk,
+  // the same blow), no weapon for now (tools/meshy/osirisrigpack.py); his cyan lines and eyes in his texture, 2048 px.
+  // 3.29 high, the old Blender one's crown.
+  osiris: { height: 3.29 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
