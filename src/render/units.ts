@@ -6499,10 +6499,10 @@ const STRIKES: Record<string, Strike> = {
   // axe over the head); the other arm stays down (the user, 04/12: "Le minotaure n'a besoin de lever que le bras
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
-  // Proposals (07/12, « attaques manquantes »): Odin and Athéna lunge at the foe, the chest drawn back then thrown
-  // into the thrust (their spears are not on their arms: an arm moved would leave them standing); Osiris brings his
+  // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
+  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin strikes in his own clip
+  // (CHARACTERS, CLIP_IMPACT); Osiris brings his
   // flail down from over his head; the Esprit strikes with each arm in turn.
-  odin: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   osiris: { arms: [1], up: -2.6, down: 0.35, lean: 0.35, twist: 0.6 },
   esprit: { arms: [0, 1], up: 0.6, down: -1.3, lean: 0.3, twist: 0.4, alternate: true },
@@ -6548,7 +6548,8 @@ const STRIKES: Record<string, Strike> = {
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95 };
+// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, odin: 0.46 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
 const WALK_PACE: Record<string, number> = { legionnaire: 0.8 };
