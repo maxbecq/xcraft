@@ -1,7 +1,8 @@
 import { TEAM_COLORS } from './models';
-import { BoxGeometry, type Camera, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
+import { BoxGeometry, type Camera, type TubeGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, Euler, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Raycaster, type Scene, Vector3 } from 'three';
 import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
+import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
 import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
@@ -120,6 +121,11 @@ export const UPLINK_PULSE = new Map<number, number>();
 export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
 export const CASTING = new Map<number, number>();
+/** The Furieux striking (the user, 09/12): the way to its foe (world x, z, unit length) and seconds since, by id (render/units.ts
+ * leans it and plunges its branch into the ground). */
+export const LUNGES = new Map<number, { x: number; z: number; t: number }>();
+/** Seconds the Furieux's branch takes to reach down into the ground, before its liana sets off under it. */
+export const BRANCH_S = 0.3;
 /** When a kit from the Centre K lands on its socle (performance.now() seconds), by "id:kit": what it shows waits for it
  * (the user 07/12: « puis l'icône apparaît »). */
 export const KIT_LANDS = new Map<string, number>();
@@ -485,18 +491,18 @@ export class Effects {
   private readonly owls: Owls;
   private readonly godWas = new Map<number, { x: number; y: number }>();
   private tunnels: { id: number; from: Vector3; to: Vector3; age: number; flight: number; mark: number; earth: [number, number] }[] = [];
-  private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number }[] = [];
+  private burrows: { from: Vector3; to: Vector3; age: number; flight: number; mark: number; top: number }[] = [];
+  /** The Furieux's lianas, wound up round their foe out of the ground under it, and back down. */
+  private vines: { obj: Group; age: number }[] = [];
+  private readonly vineMat = new MeshStandardMaterial({ color: 0x5a6a2a, emissive: 0x141a06, roughness: 0.85 });
   /** Volleys launched ahead (AHEAD), by shooter: its target, the tick of the blow, where the target stood last tick. */
   private readonly ahead = new Map<number, { target: number; due: number; at: Vector3; items: Flying[] }>();
   /** Seconds a tick lasts on screen (game speed included), measured; ticks since the last frame, and that frame's time. */
   private tickLen = 1 / TICK_RATE;
   private ticksSince = 0;
   private sinceTick = 0;
-  private roots: { obj: Object3D; age: number }[] = [];
   private readonly thornGeo = new ConeGeometry(0.1, 0.9, 5).rotateX(Math.PI / 2);
   private readonly thornMat = new MeshStandardMaterial({ color: 0x8a9a3a, emissive: 0x2a3a08, roughness: 0.7 });
-  private readonly rootGeo = new ConeGeometry(0.4, 2.4, 6).translate(0, 1.2, 0);
-  private readonly rootMat = new MeshStandardMaterial({ color: 0x8a5a30, emissive: 0x2a1408, roughness: 1, flatShading: true });
   /** Frigg's frost bolt on its way: shards and mist to shed along it, and the frost where it lands, in how long. */
   private frost: { at: Vector3; left: number; impact?: boolean }[] = [];
   /** How hard the view shakes (1 at a hammer blow, fading): main.ts nudges the camera by it. */
@@ -3211,13 +3217,43 @@ export class Effects {
           this.lobs.push({ ammo: 'epine', from: from.clone().add(rnd(0.35)), to: to.clone().add(rnd(0.25)).setY(to.y + Math.random() * 0.3), age: -k * 0.05, flight: Math.max(0.25, dist * 0.06), arc: Math.max(0.3, dist * 0.08), chem: false, spill: 0, solid: th });
         }
         return true;
-      case 'furieux': { // a root burrowing under the ground from the tree to the foe, then bursting out
+      case 'furieux': {
+        // A branch reaching down from its trunk into the ground (render/units.ts, with its lean), a liana burrowing under
+        // the ground from there to the foe, then winding up round it out of the ground under it, a flier too (the user, 09/12).
         const start = from.clone().lerp(to, Math.min(0.9, (e.radius / FP + 0.3) / Math.max(0.1, dist)));
-        this.burrows.push({ from: start.setY(0), to: to.clone().setY(0), age: 0, flight: Math.max(0.5, dist * 0.1), mark: 0 });
+        const way = to.clone().sub(from).setY(0).normalize();
+        LUNGES.set(e.id, { x: way.x, z: way.z, t: 0 });
+        this.burrows.push({ from: start.setY(0), to: to.clone().setY(0), age: -BRANCH_S, flight: Math.max(0.3, dist * 0.05), mark: 0, top: to.y });
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * The Furieux's lianas (the user, 09/12): three, out of the ground round `at`, each winding up `high` round it
+   * in a spiral a turn and a half long, closing in as it climbs; thick at the ground, thin at the tip.
+   */
+  private lianas(at: Vector3, high: number): Group {
+    const g = new Group();
+    g.position.copy(at);
+    for (let n = 0; n < 3; n++) {
+      const a0 = (n * Math.PI * 2) / 3 + Math.random() * 0.5;
+      const pts: Vector3[] = [];
+      for (let k = 0; k <= 14; k++) {
+        const u = k / 14;
+        const a = a0 + u * Math.PI * 3;
+        const r = 0.6 - 0.32 * u + 0.04 * Math.sin(u * 17 + n);
+        pts.push(new Vector3(Math.cos(a) * r, -0.15 + u * high, Math.sin(a) * r));
+      }
+      const m = new Mesh(vineGeometry(pts, 0.075, 0.025), this.vineMat);
+      m.castShadow = true;
+      m.userData.noPick = true;
+      vineGrow(m.geometry as TubeGeometry, 0);
+      g.add(m);
+    }
+    this.scene.add(g);
+    return g;
   }
 
   private isShot(type: string, s: Shot, from: Vector3, to: Vector3): boolean {
@@ -4274,6 +4310,7 @@ export class Effects {
     });
     this.burrows = this.burrows.filter((b) => {
       b.age += dt;
+      if (b.age < 0) return true; // the branch still on its way into the ground
       const k = Math.min(1, b.age / b.flight);
       const head = b.from.clone().lerp(b.to, k);
       // The root's head winds under the ground: off the line in waves.
@@ -4291,24 +4328,20 @@ export class Effects {
         }
         return true;
       }
-      // Out it bursts: a root thrusting up, earth flying, a ring of it.
-      const root = new Mesh(this.rootGeo, this.rootMat);
-      root.position.copy(head);
-      root.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * 6.28, (Math.random() - 0.5) * 0.4);
-      root.castShadow = true;
-      this.scene.add(root);
-      this.roots.push({ obj: root, age: 0 });
-      for (let i = 0; i < 14; i++) this.spawn(this.tex.smoke, i % 2 ? 0x4a3420 : 0x7a9a40, head.clone().add(rnd(0.3)).setY(head.y + 0.2), rnd(1.5).setY(2.5 + Math.random() * 1.5), 0.9, 0.3, 0.18, 1, 7, false);
-      this.ring(head.clone().setY(head.y + 0.05), 0x9ad060, 1.25, 0.5);
+      // Out they burst under the foe: three lianas winding up round it, earth flying.
+      this.vines.push({ obj: this.lianas(head, Math.max(b.top - head.y, 0.5) + 0.35), age: 0 });
+      for (let i = 0; i < 14; i++) this.spawn(this.tex.smoke, i % 2 ? 0x4a3420 : 0x6a5a38, head.clone().add(rnd(0.3)).setY(head.y + 0.2), rnd(1.5).setY(2.5 + Math.random() * 1.5), 0.9, 0.3, 0.18, 1, 7, false);
       return false;
     });
-    this.roots = this.roots.filter((r) => {
-      r.age += dt;
-      // Up in 0.12 s, held, back down by 1 s.
-      const sc = r.age < 0.12 ? r.age / 0.12 : r.age < 1.2 ? 1 : Math.max(0, 1 - (r.age - 1.2) / 0.5);
-      r.obj.scale.set(1, Math.max(0.01, sc), 1);
-      if (r.age < 1.7) return true;
-      this.scene.remove(r.obj);
+    this.vines = this.vines.filter((v) => {
+      v.age += dt;
+      // up round the foe in 0.35 s, wrung tight a moment, then drawn back down into the ground by 1.6 s
+      const f = v.age < 0.35 ? 1 - (1 - v.age / 0.35) ** 2 : v.age < 1.1 ? 1 : 1 - MathUtils.smoothstep(v.age, 1.1, 1.6);
+      v.obj.children.forEach((c, i) => vineGrow((c as Mesh).geometry as TubeGeometry, f * (1 - 0.06 * i)));
+      v.obj.rotation.y = 0.25 * Math.min(1, v.age / 0.9); // tightening
+      if (v.age < 1.6) return true;
+      this.scene.remove(v.obj);
+      v.obj.children.forEach((c) => (c as Mesh).geometry.dispose());
       return false;
     });
     this.arrowMagic(dt);

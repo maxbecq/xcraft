@@ -2671,7 +2671,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             }
           }
           if (PLANTED.has(type)) plantedFoot(gltf.scene);
-          if (RIGS[type] && (DEFS[type] ?? DEFS[MODEL_UNIT[type]])?.kind === 'unit') procRig(gltf.scene, RIGS[type]);
+          if (RIGS[type] && ((DEFS[type] ?? DEFS[MODEL_UNIT[type]])?.kind === 'unit' || type === 'furieux')) procRig(gltf.scene, RIGS[type]);
           // A Z machine's parts (body, legs, shins…) as one skinned mesh per material, as the Blender ones.
           if (isZ(type) && DEFS[type]?.kind === 'unit' && !STATIC_YAW[type]) rigidSkin(gltf.scene);
           if (type === 'grandconseil') grandDome(gltf.scene);

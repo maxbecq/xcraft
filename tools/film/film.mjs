@@ -41,6 +41,7 @@
  *   FILM_VUE=7             hauteur de vue de tous les plans (tuiles), à la place de celle de chaque plan
  *   FILM_PLONGEE=15        la caméra à tant de degrés au-dessus de l'horizon (défaut : celle du jeu), pour voir un visage de face
  *   FILM_CIBLE=5           la cible factice des plans « attaque » et « ralenti » à tant de tuiles (défaut 2,2)
+ *   FILM_CIBLE_TYPE=bourdon  le type de cette cible (défaut serf ; un volant pour une attaque contre l'air)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
  *   --survol               la souris sur le premier sujet pendant la seconde moitié des plans « proche » et « jeu »
  *   --selection            les sujets sélectionnés (leur cercle de sélection), la cible du plan « attaque » aussi,
@@ -279,7 +280,7 @@ function setupScene({ title, SPOTS, pick, hover, gap, aim, research, kits, PLONG
     foe() {
       const [cx, cy] = window.__film.center;
       const [ox, oy] = window.__film.cible ?? [window.__film.foeDist ?? 2.2, 0.6];
-      const f = w.spawn('serf', 1, Math.round((cx + ox) * FP), Math.round((cy + oy) * FP));
+      const f = w.spawn(window.__film.foeType || 'serf', 1, Math.round((cx + ox) * FP), Math.round((cy + oy) * FP));
       f.maxHp = f.hp = 1e7;
       ours.push(f);
       if (pick) X.input.selected.add(f.id);
@@ -416,14 +417,15 @@ try {
         return ((Date.now() - t0) / n).toFixed(2);
       }, +opts.mesure)} ms par image`);
     const h = await page.evaluate(() => window.__film.height());
-    await page.evaluate(([v, lift, angle, foeDist]) => {
+    await page.evaluate(([v, lift, angle, foeDist, foeType]) => {
       const F = window.__film;
       F.orbit = angle;
+      if (foeType) F.foeType = foeType; // FILM_CIBLE_TYPE : le type de la cible factice (défaut serf ; un volant : bourdon)
       if (foeDist) F.foeDist = foeDist; // FILM_CIBLE : la cible factice à tant de tuiles (défaut 2,2) // FILM_ANGLE : la caméra tournée d'autant de degrés autour du sujet, fixe pendant le plan
       F.lift = lift;
       window.xcraft.rig.viewHeight = v;
       F.follow(1);
-    }, [+(process.env.FILM_VUE ?? plan.view(h)), +(opts.haut ?? process.env.FILM_HAUT ?? h * 0.45), (+(process.env.FILM_ANGLE ?? 0) * Math.PI) / 180, +(process.env.FILM_CIBLE ?? 0)]);
+    }, [+(process.env.FILM_VUE ?? plan.view(h)), +(opts.haut ?? process.env.FILM_HAUT ?? h * 0.45), (+(process.env.FILM_ANGLE ?? 0) * Math.PI) / 180, +(process.env.FILM_CIBLE ?? 0), process.env.FILM_CIBLE_TYPE ?? '']);
     const n = Math.round(seconds * fps), dt = 1 / fps;
     // Par lots de 10 images : l'encodage JPEG d'une image se fait pendant le rendu des suivantes.
     for (let f = 0; f < n; f += 10) {

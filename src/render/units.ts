@@ -4,7 +4,7 @@ import { runeDialMaterial, runeReach } from './rune-ring';
 import { castsGlow, GroundGlow } from './groundglow';
 import { occluder, unxray, xrayable } from './xray';
 import {
-  Quaternion, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
+  Quaternion, type TubeGeometry, Sprite, SpriteMaterial, ConeGeometry, Euler, CanvasTexture,
   AdditiveBlending, Box3, Matrix4, TorusGeometry, MeshStandardMaterial, Plane, BufferAttribute, DoubleSide, BoxGeometry, EdgesGeometry, LineBasicMaterial, LineSegments, Vector3, CylinderGeometry, Group, Mesh, MeshBasicMaterial,
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
@@ -26,6 +26,7 @@ import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel } from './models';
 import { crumble, findRig, stepRig, type Rig } from './godrig';
+import { vineGeometry, vineGrow } from './vine';
 import { liftCape } from './cape';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
@@ -37,7 +38,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, CASTING, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -3632,6 +3633,8 @@ export class EntityRenderer {
         if (warp) this.warpIn(v, warp, dt);
         else if (v.root.visible && castsGlow(e)) this.glow.add(v.root.position.x + v.model.position.x, v.root.position.z + v.model.position.z, ringRadius(e) * GLOW_R, TEAM_COLORS[e.owner] ?? 0xffffff, picked);
         if (v.serpent) v.serpent.step(this.serpentState(v, e, v.heading, world), dt, v.root.position, v.model);
+      } else if (v.rig && e.type === 'furieux') {
+        furieuxStrike(v, e.id, dt);
       } else if (v.weapon?.pivot) {
         this.ringFight(v, e, world, dt);
       } else if (v.weapon?.rings) {
@@ -6294,12 +6297,61 @@ type Ruin = {
 };
 /** An Yggdrasill uprooted: how long it takes to pull itself up (s), and its socle's height (share of the planted tree's). */
 /** An Yggdrasill uprooted (uprootStep): the mound up over its foot, then crumbling away, then gone (s). */
+const BRANCH_MAT = new MeshStandardMaterial({ color: 0x9a7048, roughness: 0.95, flatShading: true });
+const BRANCH_Q = new Quaternion();
+const BRANCHES = new WeakMap<View, { frame: Object3D; mesh?: Mesh; lunge?: object }>();
+/**
+ * The planted Furieux striking (the user, 09/12, effects.ts LUNGES): it draws back a little, then leans to its foe over
+ * its socle and roots, which stay, as a branch reaches out of its trunk down into the ground towards it (its liana
+ * sets off from there, effects.ts); held as the liana strikes, then it rights itself and the branch draws back.
+ */
+function furieuxStrike(v: View, id: number, dt: number): void {
+  const r = v.rig!;
+  const l = LUNGES.get(id);
+  if (l && (l.t += dt) > 2.4) LUNGES.delete(id);
+  const t = l?.t ?? 9;
+  const S = MathUtils.smootherstep;
+  const lean = (r.spec.sway ?? 0) * (-0.3 * S(t, 0, 0.12) * (1 - S(t, 0.12, 0.3)) + S(t, 0.12, 0.35) * (1 - S(t, 1.3, 2.2)));
+  let b = BRANCHES.get(v);
+  if (!b) {
+    let skin: Object3D | undefined;
+    v.model.traverse((o) => void (!skin && (o as SkinnedMesh).isSkinnedMesh && (skin = o)));
+    if (!skin?.parent) return;
+    BRANCHES.set(v, (b = { frame: skin.parent }));
+  }
+  // the way to its foe in its own frame
+  const d = new Vector3(l?.x ?? 0, 0, l?.z ?? 1).applyQuaternion(BRANCH_Q.copy(b.frame.getWorldQuaternion(BRANCH_Q)).invert());
+  if (l && b.lunge !== l) {
+    // a new strike: its branch, out of the trunk's side towards the foe, arching down into the ground past the socle
+    // (made at the first strike: an empty mesh would give the model a bounding box without end)
+    b.lunge = l;
+    if (!b.mesh) {
+      b.mesh = new Mesh(undefined, BRANCH_MAT);
+      b.mesh.name = 'fx_branche';
+      b.mesh.castShadow = true;
+      b.mesh.userData.noPick = true;
+      b.frame.add(b.mesh);
+      TRUNK_FX.delete(v.model); // it leans with the trunk too
+    }
+    b.mesh.geometry.dispose();
+    // gnarled: off its arc a little at each knot, a new way each strike
+    const s = new Vector3(-d.z, 0, d.x);
+    const pts = [[0.25, 1.45], [0.55, 1.52], [0.85, 1.42], [1.1, 1.18], [1.3, 0.85], [1.45, 0.45], [1.52, 0.05], [1.56, -0.35]].map(([out, y], i) =>
+      d.clone().multiplyScalar(out).addScaledVector(s, i && i < 7 ? (Math.random() - 0.5) * 0.16 : 0).setY(y + (i && i < 7 ? (Math.random() - 0.5) * 0.08 : 0)));
+    b.mesh.geometry = vineGeometry(pts, 0.12, 0.035, 40, 6);
+  }
+  if (b.mesh) vineGrow(b.mesh.geometry as TubeGeometry, S(t, 0, BRANCH_S) * (1 - S(t, 1.4, 2.0)));
+  r.torso.rotation.set(lean * d.z, 0, -lean * d.x);
+  r.root.updateMatrixWorld(true);
+  trunkFx(v.model, r);
+}
+
 const TRUNK_M = new Matrix4();
 const TRUNK_FX = new WeakMap<Object3D, Object3D[]>();
 /** RigSpec.sway: what is drawn apart from the skinned trunk, the Furieux's leaf cards and eye lights, rocks with it on its torso bone. */
 function trunkFx(model: Object3D, rig: Rig): void {
   let fx = TRUNK_FX.get(model);
-  if (!fx) TRUNK_FX.set(model, (fx = ['fx_leaves', 'fx_yeux'].map((n) => model.getObjectByName(n)).filter((o): o is Object3D => !!o)));
+  if (!fx) TRUNK_FX.set(model, (fx = ['fx_leaves', 'fx_yeux', 'fx_branche'].map((n) => model.getObjectByName(n)).filter((o): o is Object3D => !!o)));
   // the bone's pose against its rest, in the skinned scene's frame, which these hang in
   TRUNK_M.makeTranslation(0, -(rig.rest[0] + rig.rest[1]), 0).premultiply(rig.torso.matrixWorld);
   for (const o of fx) {

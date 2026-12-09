@@ -289,6 +289,9 @@ export const RIGS: Record<string, RigSpec> = {
   // « on reconnaît trop un corps et puis 2 jambes »), so it crawls like the uprooted Yggdrasills, on the roots its trunk
   // flares into below 0.8 (from 0.75 out of its axis; they spread to 1.25), its trunk and crown carried along.
   // Its trunk rocks as it goes; it turns slowly, not on the spot as soon as it is uprooted (the user, 09/12).
+  // The planted one, for its strike only (units.ts furieuxStrike): its trunk leans to its foe over its roots and socle,
+  // which never move (the user, 09/12: « un mouvement de l'ensemble du furieux pour montrer son engagement »).
+  furieux: { kind: 'roots', hip: 0.75, trunk: 0.6, tentacles: 7, sway: 0.13 },
   furieuxmob: { kind: 'roots', hip: 0.8, trunk: 0.7, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7, sway: 0.08, turn: 1.5 },
 };
 
