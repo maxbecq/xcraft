@@ -3498,14 +3498,18 @@ export class Effects {
         return;
       }
       case 'seth': {
-        // The fork's cut: a curved slash of dark red light across the foe, sand thrown off it.
-        let p = to.clone().addScaledVector(side, -0.55).setY(to.y + 0.35);
-        for (let k = 1; k <= 6; k++) {
-          const u = k / 6, a = (u - 0.5) * Math.PI * 0.9;
-          const q = to.clone().addScaledVector(side, Math.sin(a) * 0.6).addScaledVector(dir, Math.cos(a) * 0.25 - 0.1).setY(to.y + 0.35 - u * 0.6);
-          this.streaks.spawn(k % 2 ? 0xff5a3a : 0xa01a10, p, q, 0, 0.16, 0, 0.07, 1);
-          p = q;
-        }
+        // The fork going home (the user 09/12: « un peu d'éclair et de halo sur le point d'impact »): a few short
+        // jagged arcs, red and white, crackling out of the point it strikes, a second crackle just after, and a small
+        // dark red ring opening on the ground under it; sand thrown off it. No glow: the arcs and the ring only.
+        const crackle = (n: number, life: number) => {
+          for (let k = 0; k < n; k++) {
+            const out = rnd(1).normalize();
+            this.bolt(to, to.clone().addScaledVector(out, 0.4 + Math.random() * 0.4), k % 2 ? 0xff3a20 : 0xc01810, 0.05, life, 0.12);
+          }
+        };
+        crackle(2 + Math.floor(Math.random() * 3), 0.18);
+        this.later.push({ t: 0.08, fn: () => crackle(2, 0.15) });
+        this.groundFx.burst('ering', ground, 1.3, 0xa01408, 0.45, 1);
         grains(0xd8b880, 8, 1.8);
         return;
       }

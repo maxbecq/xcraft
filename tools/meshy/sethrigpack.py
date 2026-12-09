@@ -174,10 +174,14 @@ def pose(w):  # w: 0 armed, 1 the blow home; his right shoulder returned
         f = pb[s_ + 'Foot']; m = A @ f.matrix
         f.matrix = Ai @ Matrix.Translation(m.to_translation()) @ rot.to_matrix().to_4x4(); bpy.context.view_layer.update()
     return wpos('RightArm')
-PATH = [(0, 0), (8, 0), (IMPACT, 1), (IMPACT + 4, 1), (LEN, 0)]  # armed, held, the blow, held home, back to armed
+# armed, held long, the blow, held home, back to armed. The blow itself fast (the user 09/12, « plus de rapidité sur le
+# coup lui même »): held armed to f10, then gone in 4 frames, quickening to the impact (ease-in), smoothstep elsewhere
+PATH = [(0, 0), (10, 0), (IMPACT, 1), (IMPACT + 4, 1), (LEN, 0)]
 def w_at(f):
     for (fa, va), (fb, vb) in zip(PATH, PATH[1:]):
-        if fa <= f <= fb: t = (f - fa) / (fb - fa); t = t * t * (3 - 2 * t); return va + (vb - va) * t
+        if fa <= f <= fb:
+            t = (f - fa) / (fb - fa); t = t * t if fb == IMPACT else t * t * (3 - 2 * t)
+            return va + (vb - va) * t
     return 0
 grip_hand = hand().inverted() @ G  # the fist's point on the hand bone, from the idle
 TIP = (OLD_TIP - OLD_GRIP) * k
@@ -210,7 +214,7 @@ for f in range(LEN + 1):
     kd.balance(); ev.to_mesh_clear()
     near.append(min(kd.find(Vector(q))[2] for q in place(estoc[f])))
     E = wpos('RightForeArm'); elbow = math.degrees((E - S).angle(wpos('RightHand') - E))
-    if f in (0, 8, 11, IMPACT, 24, LEN): print('ESTOC %s f %d w %.2f fist off by %.3f elbow bent %.0f deg, arm to sceptre %.0f deg, tip %s, body %.3f' % (ESTOC, f, w, (Gf - T).length, elbow, math.degrees((Gf - S).angle(d)), tuple(round(c, 3) for c in estoc[f] @ (OLD_TIP - OLD_GRIP)), near[-1]))
+    if f in (0, 10, 11, 12, 13, IMPACT, 24, LEN): print('ESTOC %s f %d w %.2f fist off by %.3f elbow bent %.0f deg, arm to sceptre %.0f deg, tip %s, body %.3f' % (ESTOC, f, w, (Gf - T).length, elbow, math.degrees((Gf - S).angle(d)), tuple(round(c, 3) for c in estoc[f] @ (OLD_TIP - OLD_GRIP)), near[-1]))
 print('ESTOC %s slide %.3f, sceptre to the rest of him min %.3f (frame %d)' % (ESTOC, SLIDE, min(near), near.index(min(near))))
 bpy.data.actions.remove(attack)
 attack = bpy.data.actions.new('attack'); use(attack)
