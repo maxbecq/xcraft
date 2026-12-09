@@ -1,4 +1,5 @@
 # Furieux Ent (09/12): the Ent v3 on the Branche d'Yggdrasill's marble socle, a team-colour pennant on its back.
+# v2 (09/12): the pennant hangs on its chest, cyan eyes, the socle toned down, more leaves.
 # Builds furieux-meshy.glb (on its socle) and furieuxmob-meshy.glb (no socle), one 'meshy' material on a 2x1 atlas
 # (Ent left, Branche right) + the leaf clumps in 'ent_feuilles' (src/render/leaves.ts turns them into cards).
 import bpy, bmesh, sys, math
@@ -23,6 +24,9 @@ def px(img,S):
     c=img.copy(); c.scale(S,S); a=np.empty(S*S*4,np.float32); c.pixels.foreach_get(a); return a.reshape(S,S,4)
 S=1024
 atlas=np.concatenate([px(eimg,S),px(bimg,S)],axis=1)
+# the socle's white marble toned down (the user 09/12: « rendre le socle moins éblouissant »), not its blue nor gold
+R=atlas[:,S:,:3]; lum=R.mean(axis=2); sat=R.max(axis=2)-R.min(axis=2)
+atlas[:,S:,:3]=np.where(((lum>0.55)&(sat<0.18))[...,None],R*0.52,R)
 A=bpy.data.images.new('atlas',2*S,S,alpha=False); A.pixels.foreach_set(atlas.ravel()); A.file_format='PNG'
 def tex(u,v): # sample atlas colour at uv
     x=min(2*S-1,int(u*2*S)); y=min(S-1,int(v*S)); return atlas[y,x,:3]
@@ -72,37 +76,54 @@ print('SOIL',soil,tex(*soil))
 print('BLUE',blue,tex(*blue),'GOLD',gold,tex(*gold) if gold else None)
 if not socle: bpy.data.objects.remove(br)
 # --- one material 'meshy' on the atlas
+for m in list(bpy.data.materials):  # the imported ones were 'meshy' too: ours would be 'meshy.001', unknown to the game
+    if m.name.startswith('meshy'): m.name='old_'+m.name
 mat=bpy.data.materials.new('meshy'); mat.use_nodes=True; nt=mat.node_tree; bs=nt.nodes['Principled BSDF']
 t=nt.nodes.new('ShaderNodeTexImage'); t.image=A; nt.links.new(t.outputs['Color'],bs.inputs['Base Color'])
 bs.inputs['Roughness'].default_value=0.85
-# --- the pennant: a pole up its back, a swallow-tailed flag above its head, gold tip
+# --- the pennant (the user 09/12: « pas un drapeau, mais plutôt un fanion qui pend sur lui comme d'autres bâtiments
+# Dieux »): a pointed team banner hung down its chest from a gold bar under its chin, a gold rune on it, draped over the
+# body (each point in front of the frontmost bark round it, so it hangs over the roots instead of following them)
 bmp=bmesh.new(); uvp=bmp.loops.layers.uv.new(ent.data.uv_layers.active.name)
 def paint(faces,uv):
     for f in faces:
         for l in f.loops: l[uvp].uv=uv
-wood=(0.25,0.5)  # Ent bark, left half
-# its back, along the spine: y about +0.2 in the Ent's frame
-base=E((0.12,0.22,0.15)); top=E((0.12,0.22,1.55))
-rp=0.022*k
-g=bmesh.ops.create_cone(bmp,cap_ends=True,segments=8,radius1=rp,radius2=rp*0.8,depth=(top-base).length)
-for v in g['verts']: v.co+= (base+top)/2
-paint(bmp.faces[:],wood)
+dg=bpy.context.evaluated_depsgraph_get(); sc0=bpy.context.scene
+def front(x,z):  # the body's frontmost y at (x, z), Ent frame, over a small neighbourhood
+    best=0.5
+    for dx in (-0.03,0,0.03):
+        for dz in (-0.03,0,0.03):
+            h,loc,*_=sc0.ray_cast(dg,E((x+dx,-3,z+dz)),Vector((0,1,0)))
+            if h: best=min(best,(loc.y)/k)
+    return best
+W0,Z0,Z1,NX,NZ=0.11,0.47,-0.06,6,14
+grid=[]
+for j in range(NZ+1):
+    z=Z0+(Z1-Z0)*j/NZ; t=j/NZ
+    hw=W0 if t<0.8 else W0*(1-(t-0.8)/0.2*0.999)   # its point at the bottom
+    grid.append([(-hw+2*hw*i/NX, z) for i in range(NX+1)])
+ys=[[front(x,z) for (x,z) in row] for row in grid]
+for _ in range(3):  # a cloth's ease: smoothed, never back into the body
+    ys=[[min(ys[j][i], (ys[j][i]+sum(ys[jj][ii] for jj,ii in ((j-1,i),(j+1,i),(j,i-1),(j,i+1)) if 0<=jj<=NZ and 0<=ii<=NX)/max(1,sum(1 for jj,ii in ((j-1,i),(j+1,i),(j,i-1),(j,i+1)) if 0<=jj<=NZ and 0<=ii<=NX)))/2) for i in range(NX+1)] for j in range(NZ+1)]
+off=0.018
+vs=[[bmp.verts.new(E((x,ys[j][i]-off,z))) for i,(x,z) in enumerate(row)] for j,row in enumerate(grid)]
+for j in range(NZ):
+    for i in range(NX): bmp.faces.new([vs[j][i],vs[j][i+1],vs[j+1][i+1],vs[j+1][i]])
+bmp.faces.ensure_lookup_table(); paint(bmp.faces[:],blue)
+cloth=list(bmp.faces)
+bmesh.ops.solidify(bmp,geom=cloth,thickness=0.008*k)
+bmp.faces.ensure_lookup_table(); paint([f for f in bmp.faces if f not in set(cloth)],blue)
 nf=len(bmp.faces)
-g=bmesh.ops.create_uvsphere(bmp,u_segments=8,v_segments=6,radius=rp*2.0)
-for v in g['verts']: v.co+=top+Vector((0,0,rp*1.5))
-bmp.faces.ensure_lookup_table(); paint(bmp.faces[nf:],gold or wood)
-nf=len(bmp.faces)
-# flag: hangs from the pole's top, flying out to the creature's left (+X) and a little back
-L=0.62*k; h=0.34*k; th=0.012*k
-y0=top.z-0.04*k
-pts=[(0,y0),(L,y0-0.03*k),(L*0.72,y0-h*0.5),(L,y0-h+0.02*k),(0,y0-h)]
-def ring(dy):
-    return [bmp.verts.new(Vector((top.x+rp+x*math.cos(0.35), top.y+dy+x*math.sin(0.35), z+0.04*k*math.sin(x/L*math.pi)))) for x,z in pts]
-fr=ring(-th); bk=ring(th)
-bmp.faces.new(fr[::-1]); bmp.faces.new(bk)
-for i in range(len(pts)):
-    j=(i+1)%len(pts); bmp.faces.new([fr[i],fr[j],bk[j],bk[i]])
-bmp.faces.ensure_lookup_table(); paint(bmp.faces[nf:],blue)
+# the gold bar it hangs from
+yb=min(ys[0])-off-0.01
+g=bmesh.ops.create_cone(bmp,cap_ends=True,segments=8,radius1=0.012*k,radius2=0.012*k,depth=(2*W0+0.06)*k)
+for v in g['verts']: v.co=Vector((v.co.z, v.co.y, v.co.x))+E((0,yb,Z0+0.005))
+# a gold rune (a lozenge with a stroke through it), laid just in front of the cloth at its middle
+jm=NZ//2; ym=min(ys[jm][NX//2-1:NX//2+2])-off-0.012
+for (cx,cz,sx,sz) in ((0,Z0+(Z1-Z0)*0.45,0.045,0.07),(0,Z0+(Z1-Z0)*0.45,0.008,0.11)):
+    q=[bmp.verts.new(E((cx+dx*sx,ym,cz+dz*sz))) for dx,dz in ((0,-1),(1,0),(0,1),(-1,0))]
+    bmp.faces.new(q[::-1])
+bmp.faces.ensure_lookup_table(); paint(bmp.faces[nf:],gold)
 pm=bpy.data.meshes.new('fanion'); bmp.to_mesh(pm); bmp.free()
 po=bpy.data.objects.new('fanion',pm); bpy.context.scene.collection.objects.link(po)
 # join Ent (+ socle) + pennant into one mesh 'meshy'
@@ -119,7 +140,11 @@ CL=[((0.0,0.06,0.86),0.11),((-0.12,0.05,0.84),0.10),((0.12,0.06,0.83),0.09),((-0
     ((-0.36,0.02,0.52),0.13),((-0.46,0.03,0.44),0.10),((0.36,0.03,0.53),0.12),((0.45,0.03,0.45),0.09),
     ((0.24,-0.18,0.30),0.06),((-0.52,-0.02,-0.02),0.07),((-0.50,0.0,0.15),0.06),
     ((-0.18,0.25,0.48),0.10),((0.16,0.25,0.50),0.10),((0.0,0.27,0.36),0.09)]
-if not socle: CL=[c for c in CL if c[0][0]>-0.5]
+# more (the user 09/12: « mettre plus de végétation »): on its crown, both shoulders, its back, its hips
+CL+=[((0.08,0.12,0.90),0.09),((-0.08,0.18,0.88),0.09),((0.20,0.08,0.76),0.08),((0.28,0.12,0.60),0.10),
+     ((0.42,0.15,0.38),0.08),((-0.30,0.15,0.42),0.09),((-0.10,0.28,0.20),0.09),((0.12,0.28,0.12),0.08),
+     ((0.0,0.30,0.62),0.10),((-0.24,-0.02,-0.12),0.07),((0.24,0.04,-0.18),0.07),((-0.55,0.0,0.30),0.06)]
+if not socle: CL=[c for c in CL if c[0][0]>-0.5 and abs(c[0][0])<0.45 or c[0][2]>0.35]
 leaf=bpy.data.materials.new('ent_feuilles'); leaf.use_nodes=True
 leaf.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value=(0.85,0.45,0.1,1)
 cl=[]
@@ -129,6 +154,20 @@ for (c,r) in CL:
 bpy.ops.object.select_all(action='DESELECT')
 for o in cl: o.select_set(True)
 bpy.context.view_layer.objects.active=cl[0]; bpy.ops.object.join(); cl[0].name='feuilles'
+# cyan light in its eyes (the user 09/12), on its carved eyes found on a front render of ent-corps.glb (enteyes.py)
+# not '_lueur': models.ts fableLights caps those at 1.1
+eye=bpy.data.materials.new('ent_yeux'); eye.use_nodes=True; eb=eye.node_tree.nodes['Principled BSDF']
+eb.inputs['Base Color'].default_value=(0.3,0.95,1,1); eb.inputs['Emission Color'].default_value=(0.3,0.95,1,1); eb.inputs['Emission Strength'].default_value=6.0
+ey=[]
+dg=bpy.context.evaluated_depsgraph_get()
+for (x,z) in ((-0.0625,0.694),(0.069,0.696)):
+    h,loc,*_=bpy.context.scene.ray_cast(dg,E((x,-3,z)),Vector((0,1,0)))
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=0.026*k,location=loc+Vector((0,0.002*k,0)))
+    o=bpy.context.object; o.scale=(1,0.5,0.75); o.data.materials.append(eye); ey.append(o)
+bpy.ops.object.select_all(action='DESELECT')
+for o in ey: o.select_set(True)
+bpy.context.view_layer.objects.active=ey[0]; bpy.ops.object.join(); ey[0].name='yeux'
+bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
 A.filepath_raw=out+'-atlas.png'; A.save()
 bpy.ops.export_scene.gltf(filepath=out+'.glb',export_format='GLB',export_image_format='AUTO')
 # --- renders
