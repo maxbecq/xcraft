@@ -39,6 +39,7 @@
  *                          un tournage par angle, puis ffmpeg concat)
  *   FILM_VUE=7             hauteur de vue de tous les plans (tuiles), à la place de celle de chaque plan
  *   FILM_PLONGEE=15        la caméra à tant de degrés au-dessus de l'horizon (défaut : celle du jeu), pour voir un visage de face
+ *   FILM_PAS=9             l'aller du plan « marche » à tant de tuiles en x et en y (défaut 4), pour une longue marche
  *   FILM_CIBLE=5           la cible factice des plans « attaque » et « ralenti » à tant de tuiles (défaut 2,2)
  *   --sans-titre           sans le cartouche « sujet — plan » en haut à gauche
  *   --survol               la souris sur le premier sujet pendant la seconde moitié des plans « proche » et « jeu »
@@ -328,7 +329,7 @@ const PLAN = {
   // De près : la vue à peu près à la hauteur du sujet (un grand dieu en entier, pas ses pieds de loin).
   proche: { view: (h) => +(opts.proche ?? process.env.FILM_PROCHE ?? Math.min(14, Math.max(3, h * 1.1))), at: (k, F) => ((F.orbit = -0.9 + 1.8 * k), (F.hover = k > 0.5)) },
   jeu: { view: () => +opts.vue, at: (k, F) => (F.hover = k > 0.5) },
-  marche: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(4, -4), k > 0.5 && first('b') && F.move(0, 0)) },
+  marche: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(F.pas ?? 4, -(F.pas ?? 4)), k > 0.5 && first('b') && F.move(0, 0)) },
   virage: { view: (h) => near(h) * 1.6, unit: true, at: (k, F, first) => (first('a') && F.move(5, -5), k > 0.35 && first('b') && F.move(1, -6)) },
   attaque: { view: (h) => near(h) * 1.5, unit: true, at: (k, F, first) => first('a') && F.foe() },
   mort: { view: (h) => near(h) * 1.2, key: 0.3, at: (k, F, first) => k > 0.15 && first('a') && F.kill() },
@@ -363,6 +364,7 @@ async function openScene(g) {
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 180000 });
   await page.evaluate(setupScene, { title: !opts['sans-titre'], SPOTS, pick: !!opts.selection, hover: !!opts.survol, gap: +(opts.ecart ?? 2.2), aim: opts.vise && opts.vise !== true ? String(opts.vise).split(',').map(Number) : null, research: opts.recherche && opts.recherche !== true ? String(opts.recherche) : undefined, kits: opts.kit && opts.kit !== true ? String(opts.kit).split(',') : [], PLONGEE: +(process.env.FILM_PLONGEE ?? 0) });
   if (opts.cible && opts.cible !== true) await page.evaluate((c) => (window.__film.cible = c), String(opts.cible).split(',').map(Number));
+  if (process.env.FILM_PAS) await page.evaluate((p) => (window.__film.pas = p), +process.env.FILM_PAS); // the « marche » plan's way out (tiles)
   console.log(`[${lap()}] scène prête (${g.biome}, qualité ${g.quality}) en ${((Date.now() - l0) / 1000).toFixed(1)} s`);
   return page;
 }

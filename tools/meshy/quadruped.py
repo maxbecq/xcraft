@@ -166,21 +166,27 @@ def keys(t, ks):
 
 def attack(t):
     # A strike with the fore claws, in place (the user 09/12: « pas de bond d'attaque. Elle doit attaquer avec ses
-    # pattes avant. »): reared up, the scythe claws raised and cocked (0 to 0.62), struck down on the prey (0.7, the
-    # hit in game: units.ts plays it along the blow), held a moment, back on its feet.
-    T = (0, 0.35, 0.62, 0.7, 0.8, 1)
-    k = lambda *v: keys(t, list(zip(T, v)))
+    # pattes avant. »; then « ses deux pattes avant se rabattent en décalé et de manière un peu plus violente »): reared
+    # up, the scythe claws raised and cocked, then slammed down one after the other, the left on the hit (0.68, the hit
+    # in game: units.ts plays it along the blow), the right 0.1 later, each snapped in a few frames, flung past and
+    # bounced back; the body jolts down with each blow, then back on its feet.
+    def at(ts, *v):
+        return keys(t, list(zip(ts, v)))
+
     # On this rig a leg turned the negative way swings forward, the positive way back; a lower leg turned negative folds.
-    P["root"].location.y = h * k(0, 0.06, 0.08, 0.0, -0.02, 0)
-    P["spine"].rotation_euler.x = k(0, REAR * 0.35, REAR * 0.42, -REAR * 0.06, -REAR * 0.08, 0)
-    P["neck"].rotation_euler.x = k(0, -0.15, -0.2, 0.15, 0.12, 0)
-    P["tail"].rotation_euler.x = k(0, 0.2, 0.25, -0.1, 0.0, 0)
+    for n, d in (("fl", 0.0), ("fr", 0.1)):
+        ts = (0, 0.35, 0.6 + d, 0.68 + d, 0.74 + d, 0.86 + d, 1)
+        P[f"{n}_up"].rotation_euler.x = at(ts, 0, -1.45, -1.75, -0.22, -0.34, -0.1, 0)
+        P[f"{n}_low"].rotation_euler.x = at(ts, 0, -0.5, -0.65, 0.18, 0.0, 0.0, 0)
+    ts = (0, 0.35, 0.6, 0.68, 0.73, 0.78, 0.83, 1)
+    P["root"].location.y = h * at(ts, 0, 0.07, 0.09, -0.01, 0.01, -0.015, 0.0, 0)
+    P["spine"].rotation_euler.x = REAR * at(ts, 0, 0.38, 0.45, -0.12, -0.03, -0.09, -0.03, 0)
+    P["neck"].rotation_euler.x = at(ts, 0, -0.15, -0.22, 0.2, 0.08, 0.2, 0.08, 0)
+    P["spine"].rotation_euler.z = at(ts, 0, 0, 0, -0.08, 0.0, 0.08, 0.0, 0)  # the shoulders roll into each blow
+    P["tail"].rotation_euler.x = at(ts, 0, 0.2, 0.28, -0.15, 0.0, -0.12, 0.0, 0)
     for n in ("bl", "br"):  # braced under the body to hold it up
-        P[f"{n}_up"].rotation_euler.x = k(0, -0.15, -0.2, 0.05, 0.05, 0)
-        P[f"{n}_low"].rotation_euler.x = k(0, 0.25, 0.3, 0.0, 0.0, 0)
-    for n in ("fl", "fr"):  # raised high and cocked, then struck down and out onto the prey
-        P[f"{n}_up"].rotation_euler.x = k(0, -1.3, -1.5, -0.25, -0.15, 0)
-        P[f"{n}_low"].rotation_euler.x = k(0, -0.45, -0.55, 0.15, 0.05, 0)
+        P[f"{n}_up"].rotation_euler.x = at(ts, 0, -0.15, -0.2, 0.08, 0.05, 0.08, 0.05, 0)
+        P[f"{n}_low"].rotation_euler.x = at(ts, 0, 0.25, 0.3, 0.0, 0.0, 0.0, 0.0, 0)
 
 
 def die(t):
