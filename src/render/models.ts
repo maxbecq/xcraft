@@ -273,6 +273,10 @@ export const CHARACTERS: Record<string, { height: number; weapon?: string; grip?
   // on a bone of its own (tools/blender/dieux/odin_rig.py): upright in his right fist, turned point down to strike the
   // ground before him. 4.0 with the spear (his helmet at about 3.45, as the old model's).
   odin: { height: 4.0 },
+  // Seth v1 (the user 09/12): rigged and animated by Meshy (rest, walk, a one-handed blow brought down to the ground
+  // before him), his texture 2048 px as before; his forked sceptre off his mesh, cut from the old static model (04/12),
+  // on a bone of its own keyed on his right fist, the fork down (tools/meshy/sethrigpack.py). 3.23 high as the old one.
+  seth: { height: 3.23 },
 };
 /** Every Yggdrasill, planted and uprooted, on the golden tree with alpha-card leaves (tools/meshy/ygghybrid.py). */
 const YGG = ['branche', 'protecteur', 'furieux', 'branchemob', 'protecteurmob', 'furieuxmob'];
@@ -372,11 +376,6 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // Thor at the David canon, option B (05/12): Meshy 7.1 from the board's face, 3/4, profile and back views, a meshy-7 4K
   // texture, 4.1 high as before (tools/meshy/thordavid.py; xcraft-revues/dieux/canon-david/thor)
   'thor',
-  // Seth of the gods' board v5 (04/12): jackal head, night-blue and gold armour, team-coloured scarf and greaves; Meshy
-  // t2.5, his forked sceptre a part of its own (tools/meshy/sethprep.py), as tall as the Blender one; his texture
-  // worked in detail (tools/meshy/sethtex.py: the user's ChatGPT gold, linen and fur reliefs, worn edges, inlaid
-  // borders), 2048 px as Gaïa's
-  'seth',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
   'asgaard',
@@ -2583,13 +2582,6 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (ETHER[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => m.transparent || etherSkin(m, ETHER[type], ETHER_FLOW[type]));
             if (type === 'creaturium' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(eggGlow);
             if (type === 'gaia' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(paleGlow);
-            // Seth's sceptre, polished gold (tools/meshy/sethprep.py): the sky's reflections on it, and its own gold lit
-            // a little from within, or bare metal under a dark sky reads brown, not shining (the user, 04/12).
-            if (type === 'seth' && o instanceof Mesh && o.material.name === 'sceptre') {
-              const m = o.material as MeshStandardMaterial;
-              Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveMap: m.map, emissiveIntensity: 0.45 });
-              m.emissive.setRGB(1, 0.85, 0.55);
-            }
             // The Temple primordial's flame over its fountain: hidden unless tried (unitfx.ts primordialFx), no shadow, no click.
             if (o instanceof Mesh && o.material.name === 'primordial_flamme') Object.assign(o, { visible: false, castShadow: false, receiveShadow: false }).userData.noPick = true;
             if (type === 'conseil' && o instanceof Mesh && o.material.name === 'meshy') {
@@ -2660,6 +2652,13 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
           let skin: MeshStandardMaterial | undefined;
           gltf.scene.traverse((o) => {
             if (o instanceof SkinnedMesh) skin = o.material as MeshStandardMaterial;
+            // Seth's sceptre, polished gold (tools/meshy/sethrigpack.py): the sky's reflections on it, and its own gold lit
+            // a little from within, or bare metal under a dark sky reads brown, not shining (the user, 04/12).
+            if (type === 'seth' && o instanceof Mesh && !(o instanceof SkinnedMesh) && o.material.name === 'sceptre') {
+              const m = o.material as MeshStandardMaterial;
+              Object.assign(m, { envMapIntensity: 8, roughness: 0.28, emissiveMap: m.map, emissiveIntensity: 0.45 });
+              m.emissive.setRGB(1, 0.85, 0.55);
+            }
           });
           if (skin && type === 'apollon') apollonLook(gltf.scene);
           if (skin && character.weapon) {

@@ -25,7 +25,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { type Entity, type World, soars } from '../sim/world';
 import { onPalette, palette } from '../access';
 import { MINERAL_VARIANTS, serpentShape, serpentMap, teamMaterials, TEAM_COLORS, veinTime, neutral, ore, templates, SHARED, free, owned, CHARACTERS, model, CLIP, skinClock, hasModel } from './models';
-import { crumble, findRig, stepRig, type Rig } from './godrig';
+import { crumble, findRig, stepRig } from './godrig';
 import { liftCape } from './cape';
 import { Serpent, type SerpentState } from './serpent';
 import { THOR_HEAD_LENGTH, THOR_SHAFT } from './thorhammer';
@@ -509,8 +509,9 @@ const FEAST_E = new Euler();
 const SAURIAN_STRIDE: Record<string, number> = { allosaure: 2.2, ankylosaure: 1.5, sphinx: 1.25, belluaire: 2.1 };
 /** Walkers on clips with a stride of their own, as the saurians: Apollon v5's Meshy walk covers 3.06 (its feet, two
  * steps of 0.83 at 1.9 high, drawn 3.5 high); the human stride had him run on the spot. Odin E2's covers 2.62 (two
- * steps of 0.72 at 1.9 high, his spear's 2.2 drawn 4.0; the user 09/12: « son animation de marche est trop rapide »). */
-const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, odin: 2.62 };
+ * steps of 0.72 at 1.9 high, his spear's 2.2 drawn 4.0; the user 09/12: « son animation de marche est trop rapide »).
+ * Seth v1's covers 2.86 (two steps of 0.84 at 1.9 high, drawn 3.23; tools/meshy/sethrigpack.py). */
+const CLIP_STRIDE: Record<string, number> = { apollon: 3.06, odin: 2.62, seth: 2.86 };
 /** Human machines on tracks: they jolt and rock as they roll, instead of bouncing like walkers. */
 const TRACKED = new Set(['scarabee', 'pegase']);
 /** Those that go up in mist where they die, without falling or leaving a body (the user, 04/12, the air Élémentaire). */
@@ -3617,7 +3618,7 @@ export class EntityRenderer {
         else if (e.type === 'nain') this.dwarfBlow(v, e, world, dt);
         else if (STRIKES[e.type]) this.rigStrike(v, e, world, dt, STRIKES[e.type]);
         if (e.type === 'allosaure') this.feast(v, e, world, dt);
-        if (e.type === 'seth' && v.rig) sethEyes(v); // after the blow's pose: they follow his head through it
+        if (e.type === 'seth' && v.mixer) sethEyes(v, now / 1000); // carried by his head's bone through every clip
         if (v.roi && v.rig) gemHalo(v, now / 1000); // the same: on his crown's gems
         if (e.type === 'walkyrie') throwSpear(v, e.id, world, dt);
         this.standOff(v, e, e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined, world.entities.get(e.order?.kind === 'attack' ? e.order.target : -1), dt);
@@ -4771,7 +4772,6 @@ export class EntityRenderer {
     if (s.orb !== undefined && (!k || tail)) chargeOrb(v, 0, s.orb);
     if (s.trail && !k) bladeTrail(v, 0);
     if (s.aim !== undefined && r.haft) r.haft.rotation.x = k ? (s.aim - r.arms[s.arms[0]].rotation.x) * Math.min(1, Math.abs(k) * 2) : 0;
-    if (s.fence) return this.fence(v, e, k, engaged, dt);
     if (s.bow) return this.drawBow(v, e, k, engaged, dt);
     if (!k) return;
     // This blow's number: the one landed while it follows through, the next one while it winds up.
@@ -4794,112 +4794,6 @@ export class EntityRenderer {
     if (s.tip) this.followTip(v, r.arms[s.arms[0]], s.tip);
     if (s.trail) bladeTrail(v, since < STRIKE_HOLD_MS ? 1 - since / STRIKE_HOLD_MS : 0);
     if (s.orb !== undefined) chargeOrb(v, tail ? 0 : k, s.orb);
-  }
-
-  /**
-   * Seth's thrust, a fencer's (the user, 04/12: "les jambes un peu écartées comme un escrimeur et reculer son bras pour
-   * porter le coup", not leaning back). While he fights, on guard: his right foot ahead, the left behind, both knees a
-   * little bent, the hips lowered and turned, the chest upright and square to the foe (his head on it), the pike held
-   * level at it. Winding up (k to -1) his right arm draws back, the pike sliding back along his side; on the blow (k 1)
-   * the arm thrusts out straight, his weight onto the front leg, the back leg straightened, the chest after the arm;
-   * then back on guard. The pike stays level throughout (its haft turned against the arm).
-   */
-  private fence(v: View, e: Entity, k: number, engaged: boolean, dt: number): void {
-    const r = v.rig!;
-    const ud = v.model.userData;
-    // Where he thrusts (the user, 04/12: "Au sol, ou contre un Dieu, ce n'est pas la même direction"): at the middle
-    // of his foe's chest, followed on guard, set as he winds up and kept through the blow (no shaking if it moves).
-    const prev = (ud.fenceK as number | undefined) ?? 0;
-    ud.fenceK = k;
-    const latch = k < 0 && prev >= 0;
-    if (!k || latch || !ud.aim) {
-      const want = this.thrustAim(v, e);
-      const aim = ud.aim as [number, number] | undefined;
-      if (want && aim && !k) for (const i of [0, 1] as const) aim[i] += (want[i] - aim[i]) * Math.min(1, dt * 6);
-      else if (want) ud.aim = [want[0], want[1]];
-      if (want) ud.aimAt = want[2];
-    }
-    ud.aim ??= [0, 0];
-    const [pitch, yaw] = ud.aim as [number, number];
-    const guard = (ud.guard = ((ud.guard as number | undefined) ?? 0) + ((engaged ? 1 : 0) - ((ud.guard as number | undefined) ?? 0)) * Math.min(1, dt * 5));
-    if (!k && guard < 0.01) {
-      // At rest: the walk has the legs, arms and hips; only what nothing else sets is put back.
-      r.hips.position.z = 0;
-      if (r.haft) r.haft.rotation.x = 0;
-      return;
-    }
-    // How far the blow reaches (the user, 04/12: "l'estoc va trop loin, bien au delà de l'unité"): set as he winds
-    // up, so the fork stops at the foe's chest, or in the ground before a small one, never past it.
-    if (latch || ud.reach === undefined) [ud.reach, ud.aim[0]] = this.thrustReach(v, pitch, yaw, ud.aimAt as Vector3 | undefined);
-    const ease = (x: number) => x * x * (3 - 2 * x);
-    const g = Math.max(guard, ease(Math.min(1, Math.abs(k) * 2))); // on guard, or as he winds up and strikes
-    // The blow: the fork driven home at once, held there an instant (k from 1 down to 0.8), then snapped back on guard
-    // (the user 07/12: « le coup d'estoc doit être plus vif »).
-    fencePose(r, g, k < 0 ? ease(-k) : 0, k > 0 ? ease(Math.min(1, k / 0.8)) ** 0.5 : 0, ud.reach as number, (ud.aim as number[])[0], yaw);
-  }
-
-  /**
-   * The share of his full thrust (0 to 1) that brings the fork's tip to `at` and no further, nor into the ground, and
-   * the pike's pitch from his fist in that pose through `at`: the blow's pose tried at a few reaches, the tip read off
-   * his rig (FORK_TIP on the pike's bone), the pitch set again from where the fist ends up.
-   */
-  private thrustReach(v: View, pitch: number, yaw: number, at: Vector3 | undefined): [number, number] {
-    const r = v.rig!;
-    if (!at || !r.haft || !r.grip || !r.spec.grip) return [1, pitch];
-    const dist = Math.hypot(at.x - v.root.position.x, at.z - v.root.position.z);
-    const past = (ext: number) => {
-      fencePose(r, 1, 0, 1, ext, pitch, yaw);
-      const tip = this.boneWorld(v, r.haft!, FORK_TIP);
-      return !tip || Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z) > dist + 0.05 || tip.y < v.root.position.y - 0.03;
-    };
-    // A foe the full thrust does not pass (a god, tall and broad): the blow as it was.
-    if (!past(1)) return [1, pitch];
-    // Else the reach and the pike's pitch found together, so the fork ends on the foe's chest (the user 07/12: « le coup
-    // d'estoc [...] ne pas s'arrêter avant d'atteindre l'unité »): at each reach, the pitch that brings the tip to the
-    // chest's height; the longest reach whose tip is then not past the foe. (Shortening the reach alone at a level
-    // pitch left the arm barely moving and the fork in the air over a small foe.)
-    const ground = v.root.position.y;
-    const tipAt = (e: number, p: number) => {
-      fencePose(r, 1, 0, 1, e, p, yaw);
-      const tip = this.boneWorld(v, r.haft!, FORK_TIP);
-      return tip ? [Math.hypot(tip.x - v.root.position.x, tip.z - v.root.position.z), tip.y - ground] : [Infinity, 0];
-    };
-    const chest = Math.max(0.05, at.y - ground);
-    const pitchFor = (e: number) => {
-      let [lo, hi] = [-0.5, 1.45];
-      for (let i = 0; i < 8; i++) {
-        const mid = (lo + hi) / 2;
-        if (tipAt(e, mid)[1] > chest) lo = mid;
-        else hi = mid;
-      }
-      return (lo + hi) / 2;
-    };
-    if (tipAt(1, pitchFor(1))[0] <= dist + 0.05) return [1, pitchFor(1)];
-    let [lo, hi] = [0, 1];
-    for (let i = 0; i < 6; i++) {
-      const mid = (lo + hi) / 2;
-      if (tipAt(mid, pitchFor(mid))[0] > dist + 0.05) hi = mid;
-      else lo = mid;
-    }
-    return [lo, pitchFor(lo)];
-  }
-
-  /**
-   * Seth's thrust's aim at his foe (rad): how far below level his shoulder sees the middle of its chest (0.6 of its
-   * height), up for a tall one, and how far off his facing; bounded so the pose stays natural. None without a foe drawn.
-   */
-  private thrustAim(v: View, e: Entity): [number, number, Vector3] | undefined {
-    const foe = e.order?.kind === 'attack' ? this.views.get(e.order.target) : undefined;
-    if (!foe) return undefined;
-    const [low, height] = span(v);
-    const [foeLow, foeHeight] = span(foe);
-    const shoulder = v.root.position.y + low + height * (2.3 / 3.23); // his rig's shoulders (godrig.ts) on his 3.23
-    const chest = foe.root.position.y + foeLow + foeHeight * 0.6;
-    const dx = foe.root.position.x - v.root.position.x;
-    const dz = foe.root.position.z - v.root.position.z;
-    const off = Math.atan2(dx, dz) - v.model.rotation.y;
-    const pitch = Math.atan2(shoulder - chest, Math.max(0.8, Math.hypot(dx, dz)));
-    return [Math.max(-0.5, Math.min(1.2, pitch)), Math.max(-0.6, Math.min(0.6, Math.atan2(Math.sin(off), Math.cos(off)))), new Vector3(foe.root.position.x, chest, foe.root.position.z)];
   }
 
   /**
@@ -5938,75 +5832,37 @@ const CROWN_SIZE = 1.2 * CROWN_K;
 const CROWN_LEVEL = new Quaternion();
 const CROWN_SCALE = new Vector3(CROWN_SIZE, CROWN_SIZE, CROWN_SIZE);
 const CROWN_M = new Matrix4();
+/** Seth v1's eyes, a little before their cyan slits, in his Head bone's own frame at rest (tools/meshy/sethrigpack.py:
+ * Meshy's rig is in centimetres, 0.01 of the model's units). Not from the bone's inverse bind matrix: compress.sh's
+ * quantisation folds the mesh's scale into it. */
+const SETH_EYES: [number, number, number][] = [[4.83, 15.01, 14.17], [-3.97, 13.81, 15.5]];
+let eyeMaterial: SpriteMaterial | undefined;
 /**
- * Seth's eyes (model frame, at rest, on tools/meshy/sethprep.py's model): where each sits on its socket, the way it
- * faces, and its slit, from the inner corner to the outer one (raised towards the ears, as a jackal's).
+ * A cyan halo on each of Seth's eyes (the user 09/12: « un effet de halo sur ses yeux en jeu »), the colour of their
+ * slits, breathing a little: on his Head bone, so they follow it through every clip.
  */
-const SETH_EYES: [number, number, number][][] = [
-  [[-0.0896, 2.82, 0.2617], [-0.4434, -0.191, 0.8758], [-0.8595, 0.3677, -0.355]],
-  [[0.0567, 2.8221, 0.2521], [0.4434, -0.191, 0.8758], [0.8595, 0.3677, -0.355]],
-];
-let eyeGeometry: [BufferGeometry, BufferGeometry] | undefined;
-let eyeMaterials: [MeshBasicMaterial, MeshBasicMaterial] | undefined;
-/** Both eyes' almond, `grow` times its size: a thin lens along each slit, just off the skin. */
-function eyeLens(grow: number, lift: number): BufferGeometry {
-  const pos: number[] = [];
-  const index: number[] = [];
-  const N = 12;
-  const [L, H] = [0.075 * (1 + (grow - 1) * 0.35), 0.009 * grow];
-  for (const [c, n, slit] of SETH_EYES) {
-    const [C, Nn, S] = [new Vector3(...c), new Vector3(...n).normalize(), new Vector3(...slit).normalize()];
-    const up = new Vector3().crossVectors(Nn, S).normalize();
-    if (up.y < 0) up.negate();
-    const base = pos.length / 3;
-    for (let i = 0; i <= N; i++) {
-      const u = (i / N - 0.5) * L;
-      const h = H * Math.pow(Math.max(0, 1 - (2 * u / L) ** 2), 0.8);
-      for (const sign of [1, -1]) {
-        const p = C.clone().addScaledVector(Nn, lift).addScaledVector(S, u).addScaledVector(up, sign * h);
-        pos.push(p.x, p.y, p.z);
-      }
-      if (i < N) index.push(base + 2 * i, base + 2 * i + 1, base + 2 * i + 2, base + 2 * i + 1, base + 2 * i + 3, base + 2 * i + 2);
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setIndex(index);
-  SHARED.add(g);
-  return g;
-}
-/**
- * Seth's eyes glow yellow, whatever his side (the user, 04/12): a thin almond along each slit, no ball of light over
- * them; carried whole by the bone his head is skinned to, so they follow it as he walks and strikes.
- */
-function sethEyes(v: View): void {
-  const r = v.rig!;
-  const bone = r.neck ?? r.torso;
+function sethEyes(v: View, t: number): void {
   let eyes = v.model.userData.eyes as Group | undefined;
   if (!eyes) {
-    let skin: SkinnedMesh | undefined;
-    v.model.traverse((o) => void (!skin && o instanceof SkinnedMesh && o.name === 'seth' && (skin = o)));
-    const i = skin ? skin.skeleton.bones.indexOf(bone as never) : -1;
-    if (!skin || i < 0) return;
-    eyeGeometry ??= [eyeLens(1, 0.004), eyeLens(1.8, 0.006)];
-    eyeMaterials ??= [
-      new MeshBasicMaterial({ color: 0xffe066, toneMapped: false, side: DoubleSide }), // the right eye, a mirror, winds the other way
-      new MeshBasicMaterial({ color: 0xffb000, transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false, toneMapped: false, side: DoubleSide }),
-    ];
+    const head = v.model.getObjectByName('Head');
+    if (!head) return;
+    glowMap ??= radialGlow();
+    eyeMaterial ??= new SpriteMaterial({ map: glowMap, color: 0x3ff0ff, transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
     eyes = v.model.userData.eyes = new Group();
-    eyes.matrixAutoUpdate = false;
-    eyes.userData.inverse = skin.skeleton.boneInverses[i];
-    for (const k of [0, 1]) {
-      const m = new Mesh(eyeGeometry[k], eyeMaterials[k]);
-      m.userData.noPick = true;
-      m.raycast = () => {};
-      eyes.add(m);
+    for (const p of SETH_EYES) {
+      const s = new Sprite(eyeMaterial.clone());
+      s.position.set(...p);
+      s.userData.noPick = true;
+      s.raycast = () => {};
+      eyes.add(s);
     }
-    skin.add(eyes);
+    head.add(eyes);
   }
-  // In the skinned mesh's frame, where its vertices are: the bone's move from the rest pose (followTip).
-  eyes.matrix.multiplyMatrices(bone.matrixWorld, eyes.userData.inverse as Matrix4);
-  eyes.matrixWorldNeedsUpdate = true;
+  const b = 0.5 + 0.5 * Math.sin(t * 2.4);
+  for (const s of eyes.children) {
+    s.scale.setScalar(6 + 2 * b); // 0.06 to 0.08 of the model's units, the bone's frame in centimetres
+    ((s as Sprite).material as SpriteMaterial).opacity = 0.6 + 0.35 * b;
+  }
 }
 const CROWN_P = new Vector3();
 
@@ -6056,42 +5912,6 @@ function gemHalo(v: View, t: number): void {
 }
 
 const TOP = new Box3();
-/** The tip of Seth's fork, on his pike (model frame, at rest; tools/meshy/sethprep.py). */
-const FORK_TIP: [number, number, number] = [-0.788, 0.095, 0.818];
-/**
- * Seth's fencer's pose (units.ts fence): `g` on guard, `back` the arm drawn back, `lunge` the blow, `ext` how far of
- * his full thrust it reaches, at `pitch` below level and `yaw` off his facing. A short reach thrusts the arm less far
- * and shifts less weight, not only a bent arm.
- */
-function fencePose(r: Rig, g: number, back: number, lunge: number, ext: number, pitch: number, yaw: number): void {
-  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-  const low = Math.min(1, Math.max(0, pitch) / 0.7); // 0 at chest height, 1 at the lowest
-  const w = lunge * ext; // the weight carried forward
-  // Legs (thigh from the vertical, - ahead; knee bend): on guard, then with the weight on the front one.
-  // Low, the front knee bends deeper rather than the chest bowing alone.
-  const front = [lerp(-0.42, -0.55, w) - 0.2 * low, lerp(0.2, 0.5, w) + 0.45 * low];
-  const rear = [lerp(0.2, 0.42, w), lerp(0.25, 0, w)];
-  const { hip, knee = hip * 0.66 } = r.spec;
-  const [l1, l2] = [hip - knee, knee];
-  const reach = ([t, b]: number[]) => l1 * Math.cos(t * g) + l2 * Math.cos((t + b) * g);
-  r.legs[1]?.rotation.set(front[0] * g, 0, 0);
-  r.legs[0]?.rotation.set(rear[0] * g, 0, 0);
-  if (r.shins[1]) r.shins[1].rotation.x = front[1] * g;
-  if (r.shins[0]) r.shins[0].rotation.x = rear[1] * g;
-  r.hips.position.y = r.rest[0] - (hip - Math.max(reach(front), reach(rear)));
-  r.hips.position.z = 0.12 * w * g;
-  r.hips.rotation.set(0, (0.35 + 0.4 * yaw) * g, 0);
-  // Square to the foe, the shoulder after the arm on the blow, bowed a little to a low one.
-  r.torso.rotation.set((0.12 * w + 0.25 * low * (0.4 + 0.6 * lunge)) * g, (-0.25 + 0.35 * w - 0.1 * back + 0.6 * yaw) * g, 0);
-  const arm = r.arms[1];
-  // The arm thrust down to a small foe, up to a tall one, as far as the blow reaches; the chest's bow takes part of it.
-  const drawn = lerp(-0.7 + pitch * 0.5, 0.45, back);
-  if (arm) arm.rotation.set(lerp(drawn, lerp(0.45, -1.45 + pitch - 0.25 * low, ext), lunge) * g, 0, 0);
-  if (r.arms[0]) r.arms[0].rotation.set((0.3 + 0.2 * w) * g, 0, 0); // the free arm back, for balance
-  if (r.haft && arm) r.haft.rotation.x = (-1.5 + pitch - 0.25 * low - arm.rotation.x) * g; // the pike at the foe
-  // The rig's bones are out of the scene (render/godrig.ts): their matrices are only refreshed by hand.
-  r.root.updateMatrixWorld(true);
-}
 /** A view's model, from its lowest point above its root to its top, and its height: measured once, at rest. */
 function span(v: View): [number, number] {
   if (v.model.userData.span === undefined) {
@@ -6490,8 +6310,7 @@ function fireHalo(v: View, now: number, body: Vector3 | undefined): void {
  */
 /** A rigged fighter's blow: `tip` (model frame, at rest) a point on arms[0] that the view follows (a staff's tip,
  * where the bolts leave: handAt). */
-/** `fence`: a fencer's thrust (units.ts fence). */
-interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; fence?: boolean; bow?: boolean }
+interface Strike { arms: number[]; up: number; down: number; lean: number; twist: number; alternate?: boolean; out?: number; tip?: [number, number, number]; trail?: boolean; orb?: number; outUp?: number; sweep?: number; release?: number; aim?: number; lag?: number; bow?: boolean }
 const STRIKES: Record<string, Strike> = {
   // Apollon looses an arrow of sunlight (the user, 04/12: the body in it, not only the arm): drawBow. The arrow leaves
   // the bow, its head where drawBow keeps `tip` (handAt), as the string is loosed, on the shot.
@@ -6501,8 +6320,8 @@ const STRIKES: Record<string, Strike> = {
   // droit lorsqu'il attaque, celui qui tient la double hache").
   minotaure: { arms: [1], up: -2.7, down: 0.45, lean: 0.35, twist: 0.75, out: -0.5 },
   // Proposals (07/12, « attaques manquantes »): Athéna lunges at the foe, the chest drawn back then thrown into the
-  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin strikes in his own clip
-  // (CHARACTERS, CLIP_IMPACT); Osiris brings his
+  // thrust (her spear is not on her arms: an arm moved would leave it standing); Odin and Seth strike in their own
+  // clips (CHARACTERS, CLIP_IMPACT); Osiris brings his
   // flail down from over his head; the Esprit strikes with each arm in turn.
   athena: { arms: [], up: 0, down: 0, lean: 0.45, twist: 0.35 },
   osiris: { arms: [1], up: -2.6, down: 0.35, lean: 0.35, twist: 0.6 },
@@ -6510,9 +6329,6 @@ const STRIKES: Record<string, Strike> = {
   // the Titan points his staff at the foe as the bolts leave it, then draws it back (the user, 03/12): the arm
   // raised a little, then levered forward and down, the chest leaning after it; the tip followed (handAt)
   titan: { arms: [1], up: -0.35, down: 0.6, lean: 0.3, twist: 0.35, tip: [-0.838, 1.528, 0.699] },
-  // Seth thrusts his sceptre's fork like a fencer (the user, 04/12): on guard, the arm drawn back, then thrust out
-  // with the weight onto the front foot (fence).
-  seth: { arms: [1], up: 0, down: 0, lean: 0, twist: 0, fence: true },
   // the air one thrusts both arms at its foe, a gust, as its blow leaves (the user, 03/12: it had no attack at all)
   elemair: { arms: [0, 1], up: 0.5, down: -1.3, lean: 0.25, twist: 0 },
   // Throwers (the user, 03/12): fire throws overhand, the ball formed in its hand drawn back behind its shoulder, then
@@ -6549,8 +6365,9 @@ const STRIKES: Record<string, Strike> = {
   elemterre: { arms: [0, 1], up: 0.75, down: -1.25, lean: 0.5, twist: 0.85, alternate: true, outUp: 0.65, out: -0.3 },
 };
 /** Where in its attack clip (0..1) a fighter's blow lands, for those whose clip is held to the sim's blows. */
-// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py)
-const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, odin: 0.46 };
+// Odin's spear at the ground before him (frame 26 of 56, tools/blender/dieux/odin_rig.py); Seth's fist down at the
+// end of his blow (frame 33 of 84, tools/meshy/sethrigpack.py)
+const CLIP_IMPACT: Record<string, number> = { legionnaire: 0.35, allosaure: 0.95, odin: 0.46, seth: 0.39 };
 /** A walk clip played slower than its stride would have it (the user 07/12, the Légionnaire: « le rythme de
  * l'animation de marche doit être un peu ralenti »). */
 // Odin's on top of his own stride (the user 09/12: « ralentir encore la marche d'Odin »): his steps longer than the ground he covers

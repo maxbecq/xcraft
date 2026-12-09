@@ -207,9 +207,6 @@ export const RIGS: Record<string, RigSpec> = {
   // forearm, its grip in his palm; knees at 1.0, the legs within 0.3 of z = 0, the cape past it with the hips.
   apollon: { kind: 'walk', depth: 0.3, hip: 1.6, blend: 0.2, swing: 0.32, plant: true, reach: 0.6, knee: 1.0, arms: [0.42, 2.6], armBack: -0.25, armSwing: 0.4,
     limb: [0.48, 2.55, -0.2, 0.7, 1.4, -0.14, 0.12], elbows: { elbow: [0.63, 2.11, -0.19], hand: [0.7, 1.54, -0.14] }, props: { arc: 0 }, grip: [0.7, 1.54, -0.14], head: [2.95, -0.1, 0.21], ring: true },
-  // Seth of board v5 (Meshy, 04/12): shoulders at 2.3, arms beyond |x| 0.4; his forked sceptre a part of its own, whole
-  // on arm 1 (his right hand, -x), the fork on the ground before his right foot at rest.
-  seth: { kind: 'walk', depth: 0.4, hip: 1.2, blend: 0.25, swing: 0.3, arms: [0.4, 2.3], armSwing: 0.4, props: { sceptre: 1 }, grip: [-0.72, 1.32, 0.08], plant: true, reach: 0.6, knee: 0.8, ring: true },
   athena: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.2], ring: true },
   isis: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.45, swing: 0.16, plant: true, reach: 0.6, arms: [0.5, 2.25], ring: true },
   hades: { kind: 'walk', depth: 0.4, hip: 1.25, blend: 0.35, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
