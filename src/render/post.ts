@@ -1,4 +1,4 @@
-import { type Camera, type Material, type Mesh, type Object3D, type OrthographicCamera, PMREMGenerator, type Scene, type Sprite, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
+import { type Camera, type Material, type Mesh, type Object3D, type OrthographicCamera, PMREMGenerator, type Scene, ShaderMaterial, type Sprite, Vector2, type WebGLRenderer, type WebGLRenderTarget } from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { VignetteShader } from 'three/examples/jsm/shaders/VignetteShader.js';
 import { inkPass } from './ink';
@@ -26,6 +26,42 @@ export function lightByRoom(renderer: WebGLRenderer, scene: Scene): void {
     scene.environment = environment();
   });
 }
+
+const KEPT = new WeakSet<object>();
+let keptCount = 0;
+/**
+ * A shader program once compiled is kept for the whole match. Three gives a program back when the last material using
+ * it is freed, and compiles it again for the next one alike: an effect that makes its own material each time (a damaged
+ * building's cut copies, a smoke wall, a sheet of fire) compiled its shaders at every use, a frame held each time (on
+ * an iPhone 0.6 to 6.8 s: the user's recordings, 08 and 09/12; 157 programs compiled and 110 given back in a 12 min
+ * Isdaris–Z game on the bench). Counted as used once more, a program is never given back.
+ */
+export function keepPrograms(renderer: WebGLRenderer): void {
+  const programs = renderer.info.programs as unknown as { usedTimes: number }[] | null;
+  if (!programs || programs.length === keptCount) return;
+  for (const p of programs) {
+    if (KEPT.has(p) || typeof p.usedTimes !== 'number') continue;
+    KEPT.add(p);
+    p.usedTimes++;
+  }
+  keptCount = programs.length;
+}
+
+const PINNED = new Set<string>();
+const PINS = new WeakSet<ShaderMaterial>();
+const freeMaterial = ShaderMaterial.prototype.dispose;
+/**
+ * The same for a shader written by hand (ShaderMaterial): three numbers its two sources, forgets the numbers when the
+ * last material with them is freed and gives new ones to the next, whose program then counts as another and compiles
+ * again. The first material freed of each pair of sources is therefore not freed: it holds their numbers, and its
+ * program, for good. The others are freed as before; the pairs are few (one per kind of effect), capped all the same.
+ */
+ShaderMaterial.prototype.dispose = function (this: ShaderMaterial): void {
+  const sources = `${this.vertexShader}\n${this.fragmentShader}`;
+  if (PINS.has(this)) return;
+  if (!PINNED.has(sources) && PINNED.size < 500) return void (PINNED.add(sources), PINS.add(this));
+  freeMaterial.call(this);
+};
 
 /**
  * Rendering pipeline: ambient occlusion for contact shadows, bloom for glowing chemicals and fire,
@@ -181,6 +217,7 @@ export class Post {
       this.renderer.render(this.fx, this.camera);
       this.renderer.autoClear = true;
     }
+    keepPrograms(this.renderer);
   }
 }
 

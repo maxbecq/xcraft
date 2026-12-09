@@ -4,7 +4,7 @@ import { DEFS } from '../data';
 import { FP } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
 import type { Effects } from './effects';
-import type { Post } from './post';
+import { keepPrograms, type Post } from './post';
 import { stableShadowDepth } from './shadowdepth';
 import { burstSamples, EntityRenderer, toLight } from './units';
 
@@ -89,6 +89,7 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   const drop = () => {
     if (dropped) return;
     dropped = true;
+    keepPrograms(renderer); // before the catalogue's own materials go: their programs stay
     shapes.clear();
     for (const b of bursts) {
       scene.remove(b);
