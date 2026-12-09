@@ -169,3 +169,9 @@
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .console > .hud-card::before, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .details.ecrit, :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-panel .portrait:has(+ .details.ecrit) { animation: none; }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:has(.cmd:is(:hover, .vhover)) .cmd:not(:hover, .vhover) { transform: none; }
 }
+/* The Obélisque's Rappel and Matérialiser at rest (the user, 09/12): a dark clock sector over the button, emptying
+   clockwise from noon as the rest runs (hud-card.ts dial), gone once ready. On the computer and the phone. */
+:root body.isdaris.isdaris .cmd > .cd-dial {
+  position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
+  background: conic-gradient(transparent calc(100% - var(--dial, 0%)), rgba(2, 10, 18, 0.66) 0);
+}

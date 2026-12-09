@@ -1,7 +1,9 @@
 /** The command card: its buttons for the selection, their keys, presses and tooltips, and a Z socle's weapon panel. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, arms, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { type Command, cdOf, type Entity, type World } from '../sim/world';
+import { recharge as rechargeTicks } from '../sim/abilities';
+import { ticks } from '../sim/fixed';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { aboardTiles, insideLabel, secondsLeft, ultimatePct } from './hud-panel';
@@ -29,6 +31,8 @@ export interface Button {
   weapon?: string;
   /** Isdaris: the Obélisque's rest (seconds) once it has materialised this building, for the tooltip. */
   recharge?: number;
+  /** Isdaris Obélisque (the user, 09/12): the share of its rest still to run, 0..1, a dark clock sector over the button. */
+  dial?: number;
   /** A switch for an ability going on its own (autosoin, autoreanimation): whether it is on, a gold light round it. */
   auto?: boolean;
   /** Right click: the spell on its own or not, on its one button (équilibreur 03/12: Peau de roc, Réanimation). */
@@ -317,9 +321,10 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const ready = slots.filter((t) => t <= h.world.tick).length;
     const rest = ready ? '' : ` (recharge ${secondsLeft(Math.min(...slots) - h.world.tick)} s)`;
     const count = slots.length > same.length ? ` : ${ready}/${slots.length} prêtes` : '';
+    const dial = ready ? undefined : matDial(h.world, same);
     // Beside its tree (backlog 146) only what is left to say: the rest while it lasts, the slots ready with the Cercle.
-    if (!obeliskOnly(h)) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: 'B', action: () => (h.buildMenu = 'basic') });
-    else if (rest || count) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: '', reason: ready ? 'Matérialisations simultanées (Cercle d’énergie)' : 'Obélisque en recharge', action: () => {} });
+    if (!obeliskOnly(h)) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: 'B', dial, action: () => (h.buildMenu = 'basic') });
+    else if (rest || count) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: '', reason: ready ? 'Matérialisations simultanées (Cercle d’énergie)' : 'Obélisque en recharge', dial, action: () => {} });
   }
   if (b.def.bunker) {
     const ids = same.map((o) => o.id);
@@ -342,7 +347,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const wait = ready ? '' : ` (recharge ${secondsLeft(Math.min(...able.map((o) => cdOf(o, name, h.world.tick))))} s)`;
     // Its own switch, as the Soin's (équilibreur 24/11: Recharge de bouclier on by default).
     const auto = name === 'autorecharge' ? able.some((o) => !o.autoOff) : undefined;
-    list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name });
+    // The Obélisque's Rappel: its rest as a clock (the user, 09/12), its length as the sim sets it (commands.ts).
+    const dial = name === 'rappel' && !ready ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown: a.cooldown - RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') }) : undefined;
+    list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial });
   }
   // Passive effects (the Humains' Échevins, Planification, Tour's detector): an icon that does nothing, its effect in the tooltip.
   for (const p of (b.def as BuildingDef).passives ?? []) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
@@ -419,6 +426,34 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   return FOLDED[b.type] ? folded(h, b, list, FOLDED[b.type]) : list;
 }
 
+/** Each materialisation rest's end as first seen, when its site is gone: the tick seen at (matDial). */
+const restSeen = new Map<string, number>();
+
+/**
+ * The share of the Obélisques' soonest materialisation rest still to run, 0..1. The sim keeps only its end: its length
+ * is the rest of the site it materialised (begun that tick, still rising: the rest is half its time); that site gone,
+ * from when the end was first seen (shortcut: short of right if first seen late, as when it was razed).
+ */
+export function matDial(w: World, obelisks: Entity[]): number {
+  let o = obelisks[0];
+  let end = Infinity;
+  for (const x of obelisks) for (const k of w.matSlots(x)) if ((x.spellCd[k] ?? 0) < end) (end = x.spellCd[k] ?? 0), (o = x);
+  const left = end - w.tick;
+  if (left <= 0) return 0;
+  for (const s of w.entities.values()) {
+    const rest = s.owner === o.owner && s.buildLeft > 0 ? materialiseRest(w, o.owner, s.type) : undefined;
+    if (rest === undefined) continue;
+    const begun = w.tick - (w.buildTicks(s) - s.buildLeft);
+    if (Math.abs(begun + ticks(rest) - end) <= 2) return Math.min(1, left / ticks(rest));
+  }
+  const key = `${o.id}/${end}`;
+  if (!restSeen.has(key)) {
+    if (restSeen.size > 32) restSeen.clear();
+    restSeen.set(key, w.tick);
+  }
+  return left / Math.max(1, end - restSeen.get(key)!);
+}
+
 /** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it (the Cercle d'énergie adds
  * slots, équilibreur 01/12, the rest stays). */
 export function materialiseRest(_w: World, _player: number, type: string): number | undefined {
@@ -461,8 +496,8 @@ export function updateCard(h: Hud): void {
   const bubble = !!bubbleOf(h);
   // The touch interface: the tree turns with the phone; the bubble's tiles show their queues and progress.
   const touch = h.mobile ? `${upright()}${bubble ? h.buttons.map((b) => queueFacts(h, b)).join('') : ''}` : '';
-  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '') + touch;
-  if (key === h.cardKey) return placeMenu(h);
+  const key = [...h.buttons, ...h.menuItems].map((b) => `${b.key}${b.label}${b.cost && afford(p, b.cost)}${b.reason}${!!b.dial}`).join('|') + h.gridKeys + h.weaponMenu + ticks + h.alt + bubble + (bubble ? aboardKey(h) : '') + touch;
+  if (key === h.cardKey) return turnDials(h), placeMenu(h);
   h.cardKey = key;
   h.menu.innerHTML = h.menuItems
     .map((b) => {
@@ -570,7 +605,17 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
   const pic = picture(h, b);
   const anim = b.key === h.pressed.key && performance.now() - h.pressed.at < 150 ? ` ${h.pressed.anim}` : '';
   const open = h.weaponMenu && b.icon === h.weaponMenu ? ' open' : '';
-  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}><kbd>${keyLabel(h, b)}</kbd>${pic}<span>${b.label}</span>${cost}${extra}</button>`;
+  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}><kbd>${keyLabel(h, b)}</kbd>${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd}" style="--dial:${dialPct(b.dial)}"></i>` : ''}</button>`;
+}
+
+const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)}%`;
+
+/** The dials turn in place, the card not rebuilt for them (a rebuild under the pointer loses a click). */
+function turnDials(h: Hud): void {
+  for (const b of h.buttons) {
+    if (!b.dial) continue;
+    h.card.querySelector<HTMLElement>(`.cd-dial[data-dial="${b.ability ?? b.cmd}"]`)?.style.setProperty('--dial', dialPct(b.dial));
+  }
 }
 
 /**
