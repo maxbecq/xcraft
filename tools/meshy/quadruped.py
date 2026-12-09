@@ -126,6 +126,7 @@ def clip(name, frames, pose):
 
 P = arm.pose.bones
 TAU = 2 * math.pi
+REAR = -1  # spine turned this way lifts the front
 
 
 def walk(t):
@@ -164,23 +165,22 @@ def keys(t, ks):
 
 
 def attack(t):
-    # A leap on its prey (the user 09/12: « tenter un bond ? »): crouched (0 to 0.3), in the air (to 0.7), landing
-    # claws first (0.78), the bite (0.88), back on its feet. The game plays it along the blow (units.ts, biteBlow),
-    # the jump's ground distance is the model's own move there; here its height and its pose.
-    T = (0, 0.3, 0.5, 0.7, 0.78, 0.88, 1)
+    # A strike with the fore claws, in place (the user 09/12: « pas de bond d'attaque. Elle doit attaquer avec ses
+    # pattes avant. »): reared up, the scythe claws raised and cocked (0 to 0.62), struck down on the prey (0.7, the
+    # hit in game: units.ts plays it along the blow), held a moment, back on its feet.
+    T = (0, 0.35, 0.62, 0.7, 0.8, 1)
     k = lambda *v: keys(t, list(zip(T, v)))
-    # On this rig a leg turned the negative way swings forward, the positive way back.
-    P["root"].location.y = h * k(0, -0.03, 0.6, 0.2, -0.02, -0.03, 0)
-    P["spine"].rotation_euler.x = k(0, -0.12, 0.22, 0.1, -0.1, -0.08, 0)
-    P["neck"].rotation_euler.x = k(0, -0.2, -0.15, -0.1, 0.12, 0.28, 0)
-    P["head"].rotation_euler.x = k(0, 0.05, 0.0, 0.08, 0.08, 0.12, 0)
-    P["tail"].rotation_euler.x = k(0, 0.15, -0.4, -0.3, 0.1, 0.05, 0)
-    for n in ("bl", "br"):  # gathered under to spring, flung far back in the air, swung under for the landing
-        P[f"{n}_up"].rotation_euler.x = k(0, -0.3, 1.1, 0.5, -0.2, -0.1, 0)
-        P[f"{n}_low"].rotation_euler.x = k(0, -0.4, 0.3, -0.5, -0.3, -0.2, 0)
-    for n in ("fl", "fr"):  # the scythe claws drawn back, thrown far forward, struck down on the prey
-        P[f"{n}_up"].rotation_euler.x = k(0, 0.35, -1.2, -1.0, -0.5, 0.15, 0)
-        P[f"{n}_low"].rotation_euler.x = k(0, -0.3, 0.0, -0.2, 0.0, -0.3, 0)
+    # On this rig a leg turned the negative way swings forward, the positive way back; a lower leg turned negative folds.
+    P["root"].location.y = h * k(0, 0.06, 0.08, 0.0, -0.02, 0)
+    P["spine"].rotation_euler.x = k(0, REAR * 0.35, REAR * 0.42, -REAR * 0.06, -REAR * 0.08, 0)
+    P["neck"].rotation_euler.x = k(0, -0.15, -0.2, 0.15, 0.12, 0)
+    P["tail"].rotation_euler.x = k(0, 0.2, 0.25, -0.1, 0.0, 0)
+    for n in ("bl", "br"):  # braced under the body to hold it up
+        P[f"{n}_up"].rotation_euler.x = k(0, -0.15, -0.2, 0.05, 0.05, 0)
+        P[f"{n}_low"].rotation_euler.x = k(0, 0.25, 0.3, 0.0, 0.0, 0)
+    for n in ("fl", "fr"):  # raised high and cocked, then struck down and out onto the prey
+        P[f"{n}_up"].rotation_euler.x = k(0, -1.3, -1.5, -0.25, -0.15, 0)
+        P[f"{n}_low"].rotation_euler.x = k(0, -0.45, -0.55, 0.15, 0.05, 0)
 
 
 def die(t):
