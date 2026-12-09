@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.9.255",
+    "date": "2026-12-09",
+    "sections": [
+      {
+        "title": "Unités",
+        "lines": [
+          "Dieux : nouveaux modèles animés pour Odin (lance Gungnir), le Titan en hoplite, Seth (estoc au sceptre) et Osiris (momie aux bras croisés).",
+          "Le Furieux devient un arbre hurlant qui rampe sur ses racines ; son attaque fait jaillir du sol des lianes épineuses autour de l'ennemi.",
+          "Isdaris : Archer et Créature refaits ; la Créature bondit et frappe de ses griffes avant.",
+          "Z : l'Assimilateur est plus grand, le Centre de recherche a un nouvel intérieur."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris : nouvelle interface à contreforts, sur ordinateur et téléphone ; Dieux : la vraie touche de raccourci s'affiche sur chaque commande.",
+          "Obélisque : un cadran montre la recharge de Rappel et Matérialiser, grisés tant qu'ils ne sont pas prêts ; barre de recharge sous l'Obélisque.",
+          "Humains : bouton menu recentré ; barre de l'Antre au-dessus du bâtiment pendant sa construction ; cercles de sélection de l'Émetteur, du Déflecteur et du Pylône sanglant à plat au sol."
+        ]
+      },
+      {
+        "title": "Performances",
+        "lines": [
+          "Téléphones et tablettes : textures plus légères, moins de calculs hors champ et pour les bâtiments abîmés, interface plus rapide."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.254",
     "date": "2026-12-09",
     "sections": [
