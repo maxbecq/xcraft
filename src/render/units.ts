@@ -3479,7 +3479,7 @@ export class EntityRenderer {
       const kitFalling = !!(e.support & KIT.invisibilite) && !invis; // seen as it is until its kit lands
       // Hidden by a Déflecteur (balancer 05/12: « visibles comme tels »): see-through with a refracted violet edge.
       const deflected = !veiled && world.shrouded.has(e.id) && !seeThrough(e);
-      setCloak(v, ((seeThrough(e) && !kitFalling) || veiled || spy || deflected) && (!v.skel || spy) && !holo, e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
+      setCloak(v, ((seeThrough(e) && !kitFalling) || veiled || spy || deflected) && (!v.skel || spy) && !holo, e.illusion ? 'signal' : e.type === 'walkyrie' ? 'cyan' : e.type === 'belluaire' ? 'ghost' : spy ? 'lcd' : deflected ? 'prism' : '');
       setPhaseHolo(v, holo, dt);
       // Forme de statue (the user's pick, 2026-11-23): the Sphinx turned to grey stone while it lasts.
       if (e.type === 'sphinx') {

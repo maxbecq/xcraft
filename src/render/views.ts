@@ -4,7 +4,7 @@ import {
   Quaternion, SpriteMaterial, AdditiveBlending, Plane, Color, LineBasicMaterial, LineSegments, Vector3, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, AnimationMixer, type AnimationAction,
   ShaderMaterial, type Material, PointsMaterial, Box3, SkinnedMesh, type InstancedMesh,
 } from 'three';
-import { owned } from './models';
+import { owned, veinTime } from './models';
 import { HOLO_SLIDE } from './isfx';
 import { dropGlass } from './glass';
 import type { InsectLeg } from './gait';
@@ -329,11 +329,14 @@ const ghosted = new WeakMap<Material, Material>();
 const lcd = new WeakMap<Material, Material>();
 /** The same with an edge refracted from violet to cyan (an Isdaris unit hidden by a Déflecteur, balancer 05/12). */
 const prism = new WeakMap<Material, Material>();
-/** A see-through unit's edge: none, cyan (the Walkyrie), a white ghost (the Belluaire), the Z's LCD green or the
- * Déflecteur's prism. */
-export type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism';
+/** The same as a hologram badly received (a Double énergétique, the user 09/12: « un effet du type "mauvaise
+ * transmission de l'hologramme", une sorte de fluctuation qui rende l'effet reconnaissable »). */
+const signal = new WeakMap<Material, Material>();
+/** A see-through unit's edge: none, cyan (the Walkyrie), a white ghost (the Belluaire), the Z's LCD green, the
+ * Déflecteur's prism or a Double's faulty signal. */
+export type CloakEdge = '' | 'cyan' | 'ghost' | 'lcd' | 'prism' | 'signal';
 function cloakOf(m: Material, edge: CloakEdge = ''): Material {
-  const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : edge === 'lcd' ? lcd : edge === 'prism' ? prism : cloaked;
+  const made = edge === 'cyan' ? edged : edge === 'ghost' ? ghosted : edge === 'lcd' ? lcd : edge === 'prism' ? prism : edge === 'signal' ? signal : cloaked;
   let c = made.get(m);
   if (!c) {
     c = m.clone();
@@ -355,9 +358,44 @@ function cloakOf(m: Material, edge: CloakEdge = ''): Material {
       const key = c.customProgramCacheKey();
       c.onBeforeCompile = (shader, r) => {
         hooks.call(c, shader, r);
+        if (edge === 'signal') {
+          // Its glitches run in the shader on the game's clock, each Double at its own moments (from where it stands):
+          // about once a second, for a blink, bands of it slip sideways, its colour splits and it flickers.
+          shader.uniforms.veinTime = veinTime;
+          const bug = `uniform float veinTime;
+varying float vSigBug;
+varying float vSigSeed;
+`;
+          shader.vertexShader = bug + shader.vertexShader.replace(
+            // after the skinning: before it, a skinned mesh's vertices are in its bind space, not its own (the slide flung them away)
+            '#include <skinning_vertex>',
+            `#include <skinning_vertex>
+  {
+    float sigCyc = veinTime * 0.85 + fract(sin(dot(floor(modelMatrix[3].xz * 0.5), vec2(12.9898, 78.233))) * 43758.5453) * 9.0;
+    vSigBug = step(fract(sigCyc), 0.13);
+    vSigSeed = floor(sigCyc);
+    float holoShift = 0.16 * vSigBug;
+    float holoSeed = vSigSeed;
+${HOLO_SLIDE}
+  }`,
+          );
+          shader.fragmentShader = bug + shader.fragmentShader;
+        }
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <dithering_fragment>',
-          edge === 'cyan'
+          edge === 'signal'
+            ? `#include <dithering_fragment>
+  // a hologram badly received: tinted cyan, crossed by scan lines climbing up it, a bright band rolling through, a
+  // shimmer; in a glitch its colour splits (magenta), it flickers out and back
+  float sigEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 1.6);
+  float sigScan = step(0.45, fract((gl_FragCoord.y - veinTime * 30.0) / 4.0));
+  float sigRoll = smoothstep(0.9, 1.0, fract(gl_FragCoord.y / 180.0 - veinTime * 0.7));
+  float sigFlick = fract(sin(vSigSeed * 91.7 + floor(veinTime * 40.0)) * 4375.85);
+  vec3 sigTint = mix(vec3(0.35, 0.95, 1.0), vec3(1.0, 0.35, 0.85), vSigBug * step(0.5, fract(gl_FragCoord.y / 9.0 + vSigSeed)));
+  gl_FragColor.rgb = mix(mix(gl_FragColor.rgb, sigTint, 0.55), vec3(0.8, 1.0, 1.0), max(sigEdge, sigRoll * 0.6));
+  gl_FragColor.a = (max(gl_FragColor.a * 1.4, sigEdge * 0.85) * (0.55 + 0.45 * sigScan) + sigRoll * 0.2)
+    * (0.88 + 0.12 * sin(veinTime * 23.0)) * (1.0 - vSigBug * step(0.55, sigFlick) * 0.75);`
+            : edge === 'cyan'
             ? `#include <dithering_fragment>
   float camoEdge = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(0.25, 0.95, 1.0), camoEdge);
