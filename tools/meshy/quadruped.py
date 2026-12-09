@@ -127,6 +127,7 @@ def clip(name, frames, pose):
 P = arm.pose.bones
 TAU = 2 * math.pi
 REAR = -1  # spine turned this way lifts the front
+HIND = -1  # a hind leg turned this way against the spine's turn stays upright
 
 
 def walk(t):
@@ -179,14 +180,14 @@ def attack(t):
         P[f"{n}_up"].rotation_euler.x = at(ts, 0, -1.45, -1.75, -0.22, -0.34, -0.1, 0)
         P[f"{n}_low"].rotation_euler.x = at(ts, 0, -0.5, -0.65, 0.18, 0.0, 0.0, 0)
     ts = (0, 0.35, 0.6, 0.68, 0.73, 0.78, 0.83, 1)
-    P["root"].location.y = h * at(ts, 0, 0.07, 0.09, -0.01, 0.01, -0.015, 0.0, 0)
-    P["spine"].rotation_euler.x = REAR * at(ts, 0, 0.38, 0.45, -0.12, -0.03, -0.09, -0.03, 0)
+    # The body rears and jolts about the hips (the spine's root), not lifted off the ground: the hind legs stay planted
+    # straight in it (the user 09/12: « ses pattes arrières doivent rester droit dans le sol »).
+    rear = REAR * at(ts, 0, 0.38, 0.45, -0.12, -0.03, -0.09, -0.03, 0)
+    P["spine"].rotation_euler.x = rear
     P["neck"].rotation_euler.x = at(ts, 0, -0.15, -0.22, 0.2, 0.08, 0.2, 0.08, 0)
-    P["spine"].rotation_euler.z = at(ts, 0, 0, 0, -0.08, 0.0, 0.08, 0.0, 0)  # the shoulders roll into each blow
     P["tail"].rotation_euler.x = at(ts, 0, 0.2, 0.28, -0.15, 0.0, -0.12, 0.0, 0)
-    for n in ("bl", "br"):  # braced under the body to hold it up
-        P[f"{n}_up"].rotation_euler.x = at(ts, 0, -0.15, -0.2, 0.08, 0.05, 0.08, 0.05, 0)
-        P[f"{n}_low"].rotation_euler.x = at(ts, 0, 0.25, 0.3, 0.0, 0.0, 0.0, 0.0, 0)
+    for n in ("bl", "br"):  # turned back against the spine: still upright, feet where they stood
+        P[f"{n}_up"].rotation_euler.x = HIND * rear
 
 
 def die(t):
