@@ -9,7 +9,7 @@ import {
   Object3D, Raycaster, AnimationMixer, Color, ShaderMaterial, type AnimationClip, LoopOnce, SkinnedMesh, RingGeometry, SphereGeometry, OctahedronGeometry, TetrahedronGeometry, BufferGeometry, type Material, type Scene, Points, PointsMaterial,
   MathUtils, PlaneGeometry, InstancedMesh, IcosahedronGeometry,
 } from 'three';
-import { GLTFLoader, SMALL } from './gltf';
+import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
 import { type BuildingDef, cultureOf, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
@@ -6129,13 +6129,14 @@ const WRECK_MEND = 0.3;
 const WRECK_STONE = new BoxGeometry(1, 1, 1);
 const WRECK_STONE_MAT = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
 /**
- * Phones and tablets: a damaged or destroyed building is not cut by clipping planes. Each cut is a new shader program per
+ * Everywhere since the user's choice (09/12, option A; at first phones and tablets only): a damaged or destroyed
+ * building is not cut by clipping planes. Each cut is a new shader program per
  * material of the building, compiled when it first shows, given back at the end and compiled again the next time: on an
  * iPhone a frame held 0.6 to 6.8 s each time, 26 s of a 317 s game (the user's recording, 09/12). There the damaged
  * building is sooted, stones at its foot, burning, its corner not broken off; destroyed, it goes into its heap of
  * rubble, embers and flames, no wall toppling.
  */
-const PLAIN_WRECKS = SMALL;
+const PLAIN_WRECKS = true;
 /**
  * A damaged or destroyed building's cut copies always carry WRECK_PLANES clipping planes, the ones they need and planes
  * that change nothing: the number of planes is part of a shader program, and the wreck's 3, its ruin's stumps' 3 and its

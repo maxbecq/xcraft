@@ -23,12 +23,12 @@ import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
-import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
+import { type BuildingDef, DEFS, FACTIONS, isGod, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
 import { Footprints } from './render/footprints';
-import { compileScene } from './render/prewarm';
+import { compileScene, LateWarm } from './render/prewarm';
 import { setFxLite } from './render/unitfx';
 import { ambientEffects } from './render/ambient';
 import { Space } from './render/space';
@@ -160,6 +160,10 @@ const record: Replay = { v: 1, version: GAME_VERSION, rules: REPLAY_RULES, map: 
 if (isImported(MAP)) record.carte = { ...MAP, thumb: '' }; // the replay carries the imported map (not its picture): it plays on another browser too
 const replayed = new Map(REPLAY?.ticks ?? []);
 let replayEnded = false;
+/** The warm-up's rest, readied in play (render/prewarm.ts LateWarm): null once done, and on the title screen. */
+let lateWarm: LateWarm | null = null;
+/** A frame drawn within this (seconds) is calm: the next pass of the warm-up's rest may follow it. */
+const LATE_CALM_S = 0.025;
 /** Keeps the game as the last game, once: a write that fails (storage full or blocked) is not tried again every tick,
  * and the player is told, quietly, unless the page is going. */
 let keepTried = false;
@@ -833,7 +837,13 @@ if (!ATTRACT) {
       perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late);
-      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE }, portraits).then(rehearse);
+      // Only the types on the map at the start (the user 09/12, loading path 1); the rest of the catalogue and the gods'
+      // death light are readied in play, on calm frames (LateWarm, prewarm.ts).
+      const here = new Set([...world.entities.values()].map((e) => `${e.type}:${e.owner}`));
+      const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
+      const now = portraits.filter(([t, o]) => onMap(t, o));
+      lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => isGod(DEFS[t])));
+      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE }, now).then(rehearse);
       await Promise.all([faces, shapes]);
     })());
   }).then(start);
@@ -1199,6 +1209,8 @@ function start(): void {
         densities.push([world.tick, adaptive.ratio]);
       }
       frame(dt);
+      // The rest of the warm-up, a pass of one type at a time, only after a frame drawn in time (LATE_CALM_S).
+      if (lateWarm && dt < LATE_CALM_S && !lateWarm.step()) lateWarm = null;
     }
     perf.frame(world.tick);
     rec.tail();

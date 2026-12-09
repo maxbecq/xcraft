@@ -1,4 +1,4 @@
-import { type DirectionalLight, DoubleSide, type Material, Mesh, type Object3D, Plane, type Scene, Vector3, type WebGLRenderer } from 'three';
+import { type DirectionalLight, DoubleSide, type Material, Mesh, type Object3D, Plane, Scene, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
 import { DEFS } from '../data';
 import { FP } from '../sim/fixed';
@@ -49,7 +49,7 @@ export interface Prewarm {
  * shadowed) are built too.
  */
 export async function compileScene(m: Prewarm, catalog: [string, number][]): Promise<void> {
-  const { renderer, scene, world, units, rig, sun, sunOffset: SUN_OFFSET, post } = m;
+  const { renderer, scene, world, units, rig, post } = m;
   const map = world.map;
   if (m.stop?.()) return;
   units.sync(world, 0, m.selected, m.player, m.sees, m.seenAt);
@@ -118,15 +118,44 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   }
   // Failed, or stopped meanwhile (the match may be running): the catalogue goes, nothing else is touched.
   if (failed || m.stop?.()) return drop();
+  const ctx: PassContext = { m, scene, shapes, into, gods: false };
+  try {
+    overview(m, scene, into, () => {
+      for (const pass of PASSES) {
+        if (m.stop?.()) return;
+        pass(ctx);
+      }
+    });
+  } finally {
+    drop();
+  }
+}
+
+/** What a warm-up pass draws: the scene (the match's, or a small one of the type being readied in play), its catalogue. */
+interface PassContext {
+  m: Prewarm;
+  scene: Scene;
+  shapes: EntityRenderer;
+  into: Post['sceneTarget'];
+  /** The gods' death light too (not at loading: their programs come in play, the gods never fall that early). */
+  gods: boolean;
+}
+
+/**
+ * Draws `body` with the camera over the whole map and the sun's shadow box over all of it, through an empty scissor
+ * (drawn, nothing shows), every hidden object of `scene` shown for it; all put back as it was before returning.
+ */
+function overview(m: Prewarm, scene: Scene, into: PassContext['into'], body: () => void, reveal = true): void {
+  const { renderer, rig, sun, sunOffset: SUN_OFFSET, world } = m;
+  const map = world.map;
   const aspect = window.innerWidth / window.innerHeight;
   const [target, view, box] = [rig.target.clone(), rig.viewHeight, { ...sun.shadow.camera }];
-  // An empty scissor: drawn, nothing shows.
   const scissor = (on: boolean) => {
     if (into) [into.scissorTest, into.scissor.x, into.scissor.y, into.scissor.z, into.scissor.w] = on ? [true, 0, 0, 0, 0] : [false, 0, 0, into.width, into.height];
     else renderer.setScissorTest(on);
   };
   const hidden: Object3D[] = [];
-  scene.traverse((o) => {
+  if (reveal) scene.traverse((o) => {
     if (o.visible) return;
     hidden.push(o);
     o.visible = true;
@@ -143,85 +172,7 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
     renderer.setScissor(0, 0, 0, 0);
     renderer.setRenderTarget(into);
     scissor(true);
-    renderer.shadowMap.needsUpdate = true; // its programs too (the map is only drawn when asked for)
-    // The rule from here on: the time is asked right before every draw of the scene, never only before what readies it.
-    if (m.stop?.()) return;
-    renderer.render(scene, rig.camera);
-    // The buildings' depth and the silhouettes, one per side; not where they are off (the basse level): their programs
-    // and their depth buffer, the size of the picture, would be kept for nothing.
-    if (post.xray) drawXray(renderer, scene, rig.camera, into, m.stop);
-    if (m.stop?.()) return;
-    // Once more with every unit of the catalogue lit by a hit (views.ts hitTint): a material that loses its emissive
-    // map then needs a program of its own, which the first hits of a fight compiled.
-    const lit: [Mesh, Material | Material[]][] = [];
-    for (const root of shapes.roots)
-      root.traverse((o) => {
-        if (!(o instanceof Mesh)) return;
-        lit.push([o, o.material]);
-        o.material = Array.isArray(o.material) ? o.material.map(hitTint) : hitTint(o.material);
-      });
-    if (m.stop?.()) return;
-    renderer.render(scene, rig.camera);
-    for (const [o, mat] of lit) o.material = mat;
-    if (m.stop?.()) return;
-    // Once more with every Z unit cut by a plane, as a Plate-forme fabricates it layer by layer (units.ts): a cut,
-    // two-sided material is a program of its own, which the first socle of each kind compiled in play (0.5 s of one
-    // frame on an Intel HD). The copies are kept: freeing them would free their programs.
-    const plane = new Plane(new Vector3(0, -1, 0), 1e6);
-    const cut = (mat: Material) => Object.assign(mat.clone(), { clippingPlanes: [plane], clipShadows: true, side: DoubleSide });
-    const whole: [Mesh, Material | Material[]][] = [];
-    for (const root of shapes.rootsOf('z'))
-      root.traverse((o) => {
-        if (!(o instanceof Mesh) || o.userData.noPick) return;
-        whole.push([o, o.material]);
-        o.material = Array.isArray(o.material) ? o.material.map(cut) : cut(o.material);
-      });
-    if (whole.length) {
-      if (m.stop?.()) return;
-      renderer.shadowMap.needsUpdate = true;
-      renderer.render(scene, rig.camera);
-      for (const [o, mat] of whole) o.material = mat;
-    }
-    if (m.stop?.()) return;
-    // Once more with every god turned to light, as when one dies (units.ts toLight): its own programs, which the first
-    // god to fall compiled in play, a second's freeze just as its death began. The copies are kept: freeing them would
-    // free their programs.
-    const gods: [Mesh, Material | Material[], boolean][] = [];
-    for (const root of shapes.godRoots())
-      root.traverse((o) => void (o instanceof Mesh && gods.push([o, o.material, o.castShadow])));
-    if (gods.length) {
-      for (const root of shapes.godRoots()) WARM_KEEP.push(...toLight(root, new Vector3(), 1).mats);
-      if (m.stop?.()) return;
-      renderer.render(scene, rig.camera);
-      for (const [o, mat, cast] of gods) {
-        o.material = mat;
-        o.castShadow = cast;
-      }
-    }
-    if (m.stop?.()) return;
-    // Once more with every Béhémoth under its Déphasage, as two holograms (views.ts setPhaseHolo): their programs, which
-    // the first Déphasage compiled in play (a frame held 0.9 to 1.2 s, QA 0.9.248). The copies are kept, as the gods'.
-    if (shapes.phaseAll()) {
-      if (m.stop?.()) return;
-      renderer.render(scene, rig.camera);
-      WARM_KEEP.push(...shapes.unphaseAll());
-    }
-    if (m.stop?.()) return;
-    // And with every building as the grey ghost an enemy's turns into once out of sight (views.ts): compiled when the
-    // first enemy building left the view.
-    if (m.ghosts) {
-      shapes.ghostAll();
-      if (m.stop?.()) return;
-      renderer.render(scene, rig.camera);
-    }
-    if (m.stop?.()) return;
-    // Once more through the ambient occlusion's normal pass (post.ts): its skinned variant compiled in play when the
-    // first animated character (a Human soldier, under a Z player's first Lance-flammes jet) came into view.
-    if (post.normalMaterial) {
-      scene.overrideMaterial = post.normalMaterial;
-      renderer.render(scene, rig.camera);
-      scene.overrideMaterial = null;
-    }
+    body();
   } finally {
     scissor(false);
     renderer.setScissorTest(false);
@@ -232,6 +183,196 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
     rig.target.copy(target);
     rig.viewHeight = view;
     rig.update(aspect);
-    drop();
+  }
+}
+
+/** The warm-up's draws, each the programs of one way of showing the catalogue. */
+const PASSES: ((c: PassContext) => void)[] = [
+  // the scene as it is, and the shadow pass's programs (the map is only drawn when asked for)
+  ({ m, scene }) => {
+    m.renderer.shadowMap.needsUpdate = true;
+    m.renderer.render(scene, m.rig.camera);
+  },
+  // The buildings' depth and the silhouettes, one per side; not where they are off (the basse level): their programs
+  // and their depth buffer, the size of the picture, would be kept for nothing.
+  ({ m, scene, into }) => {
+    if (m.post.xray) drawXray(m.renderer, scene, m.rig.camera, into, m.stop);
+  },
+  // Every unit of the catalogue lit by a hit (views.ts hitTint): a material that loses its emissive map then needs a
+  // program of its own, which the first hits of a fight compiled.
+  ({ m, scene, shapes }) => {
+    const lit: [Mesh, Material | Material[]][] = [];
+    for (const root of shapes.roots)
+      root.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        lit.push([o, o.material]);
+        o.material = Array.isArray(o.material) ? o.material.map(hitTint) : hitTint(o.material);
+      });
+    m.renderer.render(scene, m.rig.camera);
+    for (const [o, mat] of lit) o.material = mat;
+  },
+  // Every Z unit cut by a plane, as a Plate-forme fabricates it layer by layer (units.ts): a cut, two-sided material is
+  // a program of its own, which the first socle of each kind compiled in play (0.5 s of one frame on an Intel HD). The
+  // copies are kept: freeing them would free their programs.
+  ({ m, scene, shapes }) => {
+    const plane = new Plane(new Vector3(0, -1, 0), 1e6);
+    const cut = (mat: Material) => Object.assign(mat.clone(), { clippingPlanes: [plane], clipShadows: true, side: DoubleSide });
+    const whole: [Mesh, Material | Material[]][] = [];
+    for (const root of shapes.rootsOf('z'))
+      root.traverse((o) => {
+        if (!(o instanceof Mesh) || o.userData.noPick) return;
+        whole.push([o, o.material]);
+        o.material = Array.isArray(o.material) ? o.material.map(cut) : cut(o.material);
+      });
+    if (!whole.length) return;
+    m.renderer.shadowMap.needsUpdate = true;
+    m.renderer.render(scene, m.rig.camera);
+    for (const [o, mat] of whole) o.material = mat;
+  },
+  // Every god turned to light, as when one dies (units.ts toLight): its own programs, which the first god to fall
+  // compiled in play, a second's freeze just as its death began. The copies are kept: freeing them would free their
+  // programs.
+  ({ m, scene, shapes, gods: wanted }) => {
+    if (!wanted) return;
+    const gods: [Mesh, Material | Material[], boolean][] = [];
+    for (const root of shapes.godRoots())
+      root.traverse((o) => void (o instanceof Mesh && gods.push([o, o.material, o.castShadow])));
+    if (!gods.length) return;
+    for (const root of shapes.godRoots()) WARM_KEEP.push(...toLight(root, new Vector3(), 1).mats);
+    m.renderer.render(scene, m.rig.camera);
+    for (const [o, mat, cast] of gods) {
+      o.material = mat;
+      o.castShadow = cast;
+    }
+  },
+  // Every Béhémoth under its Déphasage, as two holograms (views.ts setPhaseHolo): their programs, which the first
+  // Déphasage compiled in play (a frame held 0.9 to 1.2 s, QA 0.9.248). The copies are kept, as the gods'.
+  ({ m, scene, shapes }) => {
+    if (!shapes.phaseAll()) return;
+    m.renderer.render(scene, m.rig.camera);
+    WARM_KEEP.push(...shapes.unphaseAll());
+  },
+  // Through the ambient occlusion's normal pass (post.ts): its skinned variant compiled in play when the first animated
+  // character (a Human soldier, under a Z player's first Lance-flammes jet) came into view.
+  ({ m, scene }) => {
+    if (!m.post.normalMaterial) return;
+    scene.overrideMaterial = m.post.normalMaterial;
+    m.renderer.render(scene, m.rig.camera);
+    scene.overrideMaterial = null;
+  },
+  // Last, as it greys the catalogue for good: every building as the grey ghost an enemy's turns into once out of sight
+  // (views.ts), compiled when the first enemy building left the view.
+  ({ m, scene, shapes }) => {
+    if (!m.ghosts) return;
+    shapes.ghostAll();
+    m.renderer.render(scene, m.rig.camera);
+  },
+];
+
+/**
+ * The rest of the catalogue, readied in play (the user 09/12, loading paths 1 and 4): the loading screen readies only
+ * the types on the map at the start; every other type, and the gods' death light, is readied after the match has
+ * started, one type and one pass of it at a time (step), on calm frames only (main.ts), in a small scene of its own
+ * lit by the match's lights, borrowed for the draw. A type the game shows before its turn compiles then, as before.
+ */
+export class LateWarm {
+  private readonly queue: [string, number][];
+  private readonly scene = new Scene();
+  private shapes: EntityRenderer | null = null;
+  /** The type's meshes, drawn one at a time: each draw compiles one mesh's programs at most. */
+  private meshes: Mesh[] = [];
+  private pass = 0;
+  private mesh = 0;
+
+  constructor(private readonly m: Prewarm, rest: [string, number][], gods: [string, number][]) {
+    this.queue = [...rest.filter(([t]) => DEFS[t].kind !== 'resource'), ...gods];
+  }
+
+  /**
+   * Draws on until a draw has compiled something (a mesh's programs for one pass), or STEP_MS have gone: a frame holds
+   * one mesh's compiling at most. False once all is ready (or the context is lost).
+   */
+  step(): boolean {
+    const t0 = performance.now();
+    const count = () => this.m.renderer.info.programs?.length ?? 0;
+    do {
+      if (!this.shapes && !this.next()) return false;
+      if (!this.shapes) continue;
+      const before = count();
+      this.draw();
+      if (count() > before) break;
+    } while (performance.now() - t0 < LateWarm.STEP_MS);
+    return true;
+  }
+
+  static readonly STEP_MS = 4;
+
+  /** The next type of the queue built, hidden, in the warm-up's own scene; false when there is none left. */
+  private next(): boolean {
+    const { m } = this;
+    const item = this.queue.shift();
+    if (!item) return false;
+    const [type, owner] = item;
+    const map = m.world.map;
+    const spare = new World(map, m.world.players.length);
+    spare.players.forEach((p, i) => (p.faction = m.world.players[i].faction));
+    const at = [(map.width / 2) * FP, (map.height / 2) * FP] as const;
+    spare.spawn(type, owner, ...at);
+    for (const kit of (DEFS[type] as { weapons?: string[] }).weapons ?? []) spare.spawn(type, owner, ...at).kit = kit;
+    if (DEFS[type].kind === 'building') spare.spawn(type, owner, ...at).buildLeft = 1;
+    this.scene.fog = m.scene.fog;
+    this.scene.environment = m.scene.environment;
+    this.shapes = new EntityRenderer(this.scene, map);
+    try {
+      this.shapes.sync(spare, 0, new Set(), m.player, () => true, () => true);
+    } catch {
+      this.done(); // that type is left to compile when it shows
+      return true;
+    }
+    stableShadowDepth(this.scene);
+    this.meshes = [];
+    this.scene.traverse((o) => void (o instanceof Mesh && this.meshes.push(o)));
+    for (const o of this.shapes.roots) o.visible = false;
+    [this.pass, this.mesh] = [0, 0];
+    if (!this.meshes.length) this.done();
+    return true;
+  }
+
+  /** One pass drawn with one of the type's meshes alone shown. */
+  private draw(): void {
+    const { m } = this;
+    const shapes = this.shapes!;
+    // The ghosts' pass, last: the whole type greyed before its first draw (toGhost greys only what is shown).
+    if (this.pass === PASSES.length - 1 && this.mesh === 0 && m.ghosts) shapes.ghostAll();
+    const solo = this.meshes[this.mesh];
+    const hidden: Object3D[] = [];
+    this.scene.traverse((o) => {
+      const show = !(o instanceof Mesh) || o === solo;
+      if (o.visible === show) return;
+      hidden.push(o);
+      o.visible = show;
+    });
+    const lights = m.scene.children.filter((o) => (o as { isLight?: boolean }).isLight);
+    try {
+      this.scene.add(...lights); // taken from the match's scene for this draw, given back below
+      overview(m, this.scene, m.post.sceneTarget, () => PASSES[this.pass]({ m, scene: this.scene, shapes, into: m.post.sceneTarget, gods: true }), false);
+    } catch {
+      this.queue.length = 0; // a lost context: nothing more to ready
+      this.done();
+      return;
+    } finally {
+      m.scene.add(...lights);
+      for (const o of hidden) o.visible = !o.visible;
+    }
+    if (++this.mesh < this.meshes.length) return;
+    this.mesh = 0;
+    if (++this.pass >= PASSES.length) this.done();
+  }
+
+  private done(): void {
+    keepPrograms(this.m.renderer); // before the type's own materials go: their programs stay
+    this.shapes?.clear();
+    this.shapes = null;
+    this.meshes = [];
   }
 }
