@@ -8,6 +8,13 @@ export const WEBKIT = typeof navigator !== 'undefined' && /AppleWebKit/.test(nav
 export const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 /** A model's picture is no wider or taller than this on a phone or tablet (pixels). */
 export const SMALL_TEXTURE = 1024;
+/**
+ * The same on a computer, null for none. Study of 10/12 (Thor's 4096 picture and nine of 2048): 287 MB on the graphics
+ * chip down to 52 at 1024, the board of before and after waiting for the user; until then, none.
+ */
+export const DESKTOP_TEXTURE: number | null = null;
+/** The bound for this device, null for none. */
+const TEXTURE_CAP = SMALL ? SMALL_TEXTURE : DESKTOP_TEXTURE;
 
 /** A picture of `w` by `h` brought within `max` a side, its shape kept. */
 export function fit(w: number, h: number, max: number): [number, number] {
@@ -62,7 +69,7 @@ export class GLTFLoader extends Base {
   }
 
   override parse(data: ArrayBuffer | string, path: string, onLoad: (gltf: GLTF) => void, onError?: (event: ErrorEvent) => void): void {
-    super.parse(data, path, SMALL ? (gltf) => (shrink(gltf.scenes, SMALL_TEXTURE), onLoad(gltf)) : onLoad, onError);
+    super.parse(data, path, TEXTURE_CAP ? (gltf) => (shrink(gltf.scenes, TEXTURE_CAP), onLoad(gltf)) : onLoad, onError);
   }
 }
 export type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
