@@ -59,7 +59,18 @@ export class Post {
     this.ao.blendIntensity = 0.85;
     // Its depth-and-normal render also skips see-through overlays (selection rings, halos, effects): drawn
     // there as solid, a ring floating over the ground came out as a pale shaded disc, inked too.
-    const ao = this.ao as unknown as { _overrideVisibility(): void; _visibilityCache: Object3D[] };
+    const ao = this.ao as unknown as { _overrideVisibility(): void; _visibilityCache: Object3D[]; _renderOverride(r: WebGLRenderer, m: Material, t: WebGLRenderTarget, color: number, alpha: number): void };
+    // Its draw of the scene comes right after the picture's own, nothing moved in between: as the silhouettes' (xray.ts),
+    // counted as the same frame, so the scene's matrices are not worked out again nor every skeleton's bones sent again.
+    // With 300 units on a phone that draw was 29 % of the frame's work, a third of it those two.
+    const drawOver = ao._renderOverride.bind(ao);
+    ao._renderOverride = (r, m, t, color, alpha) => {
+      const auto = scene.matrixWorldAutoUpdate;
+      scene.matrixWorldAutoUpdate = false;
+      r.info.render.frame--;
+      drawOver(r, m, t, color, alpha);
+      scene.matrixWorldAutoUpdate = auto;
+    };
     const hideLines = ao._overrideVisibility.bind(ao);
     const normal = this.ao.normalMaterial;
     ao._overrideVisibility = () => {
