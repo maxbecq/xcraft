@@ -203,8 +203,7 @@
 
   :root body.humains.humains:not(.mobile) .hud-bar { top: 0; right: 0; height: 42.5px; box-sizing: border-box; padding: 0 20px 7px 60px; }
   /* Word and burger on the Armée tab's line (09/12: the word sat 2 px high, the burger 1.5 px under the word). */
-  /* Burger and word centred on the plate's face: the copper slant stands at 148 px on the word's line (09/12). */
-  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 56px 0 21px; justify-content: center; }
+  :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] { padding: 0 58px 0 19px; }
   :root body.humains.humains:not(.mobile) .tools .tool[data-t="menu"] .burger { margin-right: 4px; position: relative; top: -1.5px; }
 }
 @media (prefers-reduced-motion: reduce) { :root body.humains.humains .console::before { animation: none; } }
