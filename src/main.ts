@@ -533,6 +533,12 @@ if (rain) fxScene.add(rain.mesh);
 const post = new Post(renderer, scene, fxScene, rig.camera, GFX.post !== 'off', GFX.post === 'light', biome.warmShadows, biome.sanctuary ? 1 : 0);
 post.xray = GFX.xray;
 if (!GFX.ao && !params.has('ao')) post.noOcclusion(); // `?ao`: kept, to compare
+// A phone or a tablet below the haute level: neither the silhouettes behind buildings nor the ink lines, each a draw or
+// two of the whole scene (the user's go, 09/12, after his iPhone's recordings). `?ink` and `?xray` keep them, to compare.
+if (TOUCH && QUALITY_LEVEL !== 'haute') {
+  if (!params.has('xray')) post.xray = false;
+  if (!params.has('ink')) post.noInk();
+}
 const resize = () => {
   adaptive?.setTop(pixelRatio());
   renderer.setPixelRatio(adaptive?.ratio ?? pixelRatio()); // the basse level's depends on the window's size

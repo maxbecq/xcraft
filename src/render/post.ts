@@ -74,6 +74,7 @@ export class Post {
   /** The silhouettes of units behind buildings (render/xray.ts); off at the basse level, where they cost two more
    * draws of the scene with no early depth test. */
   xray = true;
+  private readonly xrayPass: XrayPass | null = null;
 
   /** `fx` holds particles: drawn after ambient occlusion, which would otherwise shade their quads. */
   /** `light` (phones and tablets): fewer occlusion samples, half-size bloom, no SMAA (the ink line already hides most jaggies). */
@@ -89,7 +90,7 @@ export class Post {
     const size = renderer.getSize(new Vector2());
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new XrayPass(scene, camera));
+    composer.addPass((this.xrayPass = new XrayPass(scene, camera)));
     this.ao = new GTAOPass(scene, camera, size.x, size.y);
     this.ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1.2, samples: light ? 8 : 16 });
     this.ao.blendIntensity = 0.85;
@@ -187,6 +188,16 @@ export class Post {
     this.ao.needsSwap = false; // it writes nothing to the picture
   }
 
+  /**
+   * Phones and tablets below the haute level: no ink lines at all, so the scene's depth and normals are no longer drawn
+   * (one whole draw of the scene less; on an iPhone the frame waits on the graphics chip, not on the script: the user's
+   * recordings, 08 and 09/12). What goes: the dark outline round units and buildings.
+   */
+  noInk(): void {
+    if (this.ao) this.ao.enabled = false;
+    if (this.ink) this.ink.enabled = false;
+  }
+
   setSize(w: number, h: number): void {
     // The composer keeps a pixel ratio of its own, taken when it was made: the renderer's may have changed since (the
     // window moved to a screen of another density, or the basse level's cap), and its buffers would stay at the old one.
@@ -198,7 +209,7 @@ export class Post {
   /** The ambient occlusion's depth-and-normal material, drawn over the whole scene: the warm-up draws with it too
    * (render/prewarm.ts), or its skinned variant compiled when the first animated character came into view. */
   get normalMaterial(): Material | null {
-    return this.ao?.normalMaterial ?? null;
+    return this.ao?.enabled ? this.ao.normalMaterial : null;
   }
 
   /** Where the scene itself is drawn: the composer's buffer, else the screen. Its programs differ (tone mapping,
@@ -209,6 +220,7 @@ export class Post {
 
   render(): void {
     this.renderer.shadowMap.needsUpdate = true;
+    if (this.xrayPass) this.xrayPass.enabled = this.xray;
     if (this.composer) this.composer.render();
     else {
       this.renderer.render(this.scene, this.camera);
