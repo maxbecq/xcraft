@@ -283,11 +283,10 @@ export const RIGS: Record<string, RigSpec> = {
   // Tentacles reaching far (the user, 04/12); as in a45b2c13, short steps of straight roots: stride 1.2, no arch nor curl.
   branchemob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7 },
   protecteurmob: { kind: 'roots', hip: 0.42, trunk: 0.3, stride: 3, arch: 0.35, curl: 0.5, tentacles: 8 },
-  // The Furieux, an Ent since 09/12 (tools/blender/dieux/furieux_ent.py): it walks, heavy, on its two root legs from
-  // the crotch at 1.3, its arms hanging beyond |x| 0.54 from shoulders at 2.45; its pennant on its left thigh.
-  // Then its steps a little slower (the user 09/12: « marche un tout petit peu plus lente »): its planted gait reaches
-  // further, 0.56 not 0.5, so each step covers 10 % more ground at the same speed (its cycle, 2.08 then 2.30 at 1.68/s).
-  furieuxmob: { kind: 'walk', hip: 1.3, blend: 0.2, swing: 0.35, stride: 3.2, plant: true, reach: 0.56, heavy: true, arms: [0.54, 2.45], armSwing: 0.35 },
+  // The Furieux E3a (tools/blender/dieux/furieux_e3a.py, 09/12): a screaming tree with neither arms nor legs (the user:
+  // « on reconnaît trop un corps et puis 2 jambes »), so it crawls like the uprooted Yggdrasills, on the roots its trunk
+  // flares into below 0.8 (from 0.75 out of its axis; they spread to 1.25), its trunk and crown carried along.
+  furieuxmob: { kind: 'roots', hip: 0.8, trunk: 0.7, stride: 3, arch: 0.35, curl: 0.5, tentacles: 7 },
 };
 
 const TANGENT = new Vector3();
