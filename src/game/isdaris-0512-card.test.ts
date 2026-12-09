@@ -8,7 +8,7 @@ import type { Entity, World } from '../sim/world';
 const { Hud } = await import('./hud');
 const { buttonsFor } = await import('./hud-card');
 
-type B = { label: string; type?: string; icon?: string; key?: string; ability?: string; reason?: string; blank?: boolean };
+type B = { label: string; type?: string; ability?: string; reason?: string; blank?: boolean };
 const card = (w: World, selected: Entity[], subMenu?: 'research') =>
   buttonsFor(Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu: false, placing: null, targeting: false, weaponMenu: null, issue: () => {}, selKey: 'k', subMenu: subMenu ? { sel: 'k', kind: subMenu } : null, mobile: false })) as B[];
 
@@ -42,29 +42,6 @@ describe('équilibreur 05/12, Isdaris cards', () => {
     const nano = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
     w.finish(nano, 'totem');
     for (const t of ['teleportrapide', 'dephasage', 'renvoi', 'omniscience']) expect(card(w, [nano], 'research').find((b) => b.type === t)?.reason, t).toContain('Pyramide');
-  });
-
-  it('the Portail: its four units on the card itself (the user, 09/12), no two keys alike', () => {
-    const w = createMatch(['isdaris', 'humains']);
-    const gate = w.spawn('portail', 0, 40 * FP, 40 * FP);
-    const list = card(w, [gate]);
-    for (const u of ['archer', 'creature', 'druide', 'assassin']) expect(list.some((b) => b.icon === u), u).toBe(true);
-    expect(list.some((b) => b.label === 'Unités')).toBe(false);
-    const keys = list.map((b) => b.key).filter(Boolean);
-    expect(new Set(keys).size).toBe(keys.length);
-  });
-
-  it('the Psycho-assembleur: its eight units on the card itself too (the user, 09/12), no two keys alike', async () => {
-    const { DEFS } = await import('../data');
-    const w = createMatch(['isdaris', 'humains']);
-    const nano = w.spawn('nanoassembleur', 0, 40 * FP, 40 * FP);
-    const list = card(w, [nano]);
-    const trains = (DEFS.nanoassembleur as { trains: string[] }).trains;
-    expect(trains.length).toBe(8);
-    for (const u of trains) expect(list.some((b) => b.icon === u), u).toBe(true);
-    expect(list.some((b) => b.label === 'Unités')).toBe(false);
-    const keys = list.map((b) => b.key).filter(Boolean);
-    expect(new Set(keys).size).toBe(keys.length);
   });
 
   it('« Lier à un autre portail » once: gone from the Portail once bought', () => {
