@@ -154,15 +154,33 @@ def idle(t):
     P["tail"].rotation_euler.z = 0.3 * math.sin(TAU * t)
 
 
+def keys(t, ks):
+    """The value at t between key poses [(time, value), ...], eased in and out between each pair."""
+    for (t0, a), (t1, b) in zip(ks, ks[1:]):
+        if t <= t1:
+            u = max(0.0, min(1.0, (t - t0) / (t1 - t0)))
+            return a + (b - a) * u * u * (3 - 2 * u)
+    return ks[-1][1]
+
+
 def attack(t):
-    k = math.sin(math.pi * t)  # 0 -> 1 -> 0
-    P["spine"].rotation_euler.x = -0.12 * k
-    P["neck"].rotation_euler.x = -0.5 * k
-    P["head"].rotation_euler.x = 0.4 * k
-    for n in ("bl", "br"):
-        P[f"{n}_up"].rotation_euler.x = -0.35 * k
-    for n in ("fl", "fr"):
-        P[f"{n}_up"].rotation_euler.x = 0.3 * k
+    # A leap on its prey (the user 09/12: « tenter un bond ? »): crouched (0 to 0.3), in the air (to 0.7), landing
+    # claws first (0.78), the bite (0.88), back on its feet. The game plays it along the blow (units.ts, biteBlow),
+    # the jump's ground distance is the model's own move there; here its height and its pose.
+    T = (0, 0.3, 0.5, 0.7, 0.78, 0.88, 1)
+    k = lambda *v: keys(t, list(zip(T, v)))
+    # On this rig a leg turned the negative way swings forward, the positive way back.
+    P["root"].location.y = h * k(0, -0.03, 0.6, 0.2, -0.02, -0.03, 0)
+    P["spine"].rotation_euler.x = k(0, -0.12, 0.22, 0.1, -0.1, -0.08, 0)
+    P["neck"].rotation_euler.x = k(0, -0.2, -0.15, -0.1, 0.12, 0.28, 0)
+    P["head"].rotation_euler.x = k(0, 0.05, 0.0, 0.08, 0.08, 0.12, 0)
+    P["tail"].rotation_euler.x = k(0, 0.15, -0.4, -0.3, 0.1, 0.05, 0)
+    for n in ("bl", "br"):  # gathered under to spring, flung far back in the air, swung under for the landing
+        P[f"{n}_up"].rotation_euler.x = k(0, -0.3, 1.1, 0.5, -0.2, -0.1, 0)
+        P[f"{n}_low"].rotation_euler.x = k(0, -0.4, 0.3, -0.5, -0.3, -0.2, 0)
+    for n in ("fl", "fr"):  # the scythe claws drawn back, thrown far forward, struck down on the prey
+        P[f"{n}_up"].rotation_euler.x = k(0, 0.35, -1.2, -1.0, -0.5, 0.15, 0)
+        P[f"{n}_low"].rotation_euler.x = k(0, -0.3, 0.0, -0.2, 0.0, -0.3, 0)
 
 
 def die(t):
@@ -174,7 +192,7 @@ def die(t):
     P["neck"].rotation_euler.x = 0.4 * k
 
 
-clips = [clip("walk", 24, walk), clip("idle", 60, idle), clip("attack", 15, attack), clip("die", 30, die)]
+clips = [clip("walk", 24, walk), clip("idle", 60, idle), clip("attack", 30, attack), clip("die", 30, die)]
 arm.animation_data.action = None
 for a in clips:
     for s in a.slots:

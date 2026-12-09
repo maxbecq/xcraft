@@ -4263,7 +4263,15 @@ export class EntityRenderer {
       } else if ((kind === 'gather' || kind === 'construct' || kind === 'build') && has(CLIP.work)) play(v, CLIP.work, 1.6);
       // Sat down as on its board after 3 s still (the Sphinx: it sits down, then breathes), at once in stone, held still.
       else if (has(CLIP.rest) && !attacking && (e.statue > 0 || t - (v.stillSince ??= t) > 3)) this.sitDown(v, e.statue > 0);
-      else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
+      else if (e.type === 'creature' && attacking && !moving && has(CLIP.attack) && blowPhase(e, BITE_HOLD_MS)) {
+        // The Créature leaps on its prey (the user 09/12: « tenter un bond ? »): its attack clip (tools/meshy/quadruped.py)
+        // played along the blow, crouched and in the air through the wind-up, landing claws first as the hit falls (0.7),
+        // then the bite and back on its feet. Range, damage and rate are the sim's, untouched.
+        play(v, CLIP.attack, 0);
+        const leap = v.clips!.get(CLIP.attack)!;
+        const k = blowPhase(e, BITE_HOLD_MS);
+        leap.time = leap.getClip().duration * (k < 0 ? -0.7 * k : 0.7 + 0.3 * (1 - k));
+      } else if (attacking && !moving && TOOL_BLOWS.has(e.type)) {
         // Striking, the Serf and the Cadavre keep facing their foe (the user 07/12: « il doit continuer de regarder vers
         // sa cible lorsqu'il attaque, au lieu de tourner son torse de gauche à droite »): the idle's sway let back to its
         // first pose and held there, under the blow.
@@ -6612,16 +6620,27 @@ const UP = new Vector3(0, 1, 0);
  * open wide; on the hit it snaps down onto the foe and, jaws still open on it, shakes from side to side, dying out.
  * The Créature, which has no jaw of its own, pounces: its whole body thrown forward on the bite, then back.
  */
+const BITE_HOLD_MS = 520;
 function biteBlow(v: View, e: Entity): void {
-  const k = blowPhase(e, 520);
+  const k = blowPhase(e, BITE_HOLD_MS);
   const m = v.model;
   if (!k) {
     if (m.userData.pounced) m.position.x = m.position.z = m.userData.pounced = 0;
     return;
   }
-  const [jaw, head, neck] = (m.userData.biteBones ??= ['jaw', 'head', 'neck'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
   const lift = Math.max(0, -k);
   const hit = Math.max(0, k);
+  if (e.type === 'creature' && v.clips?.has(CLIP.attack)) {
+    // Its leap clip does the pose (see the attack branch): here the ground it covers, a hop back as it crouches to make room for
+    // the jump (in melee it already touches its prey), to 0.43 of the wind-up (the clip's 0.3), then the leap onto it as the hit falls.
+    const air = smoothstep(Math.max(0, (lift - 0.43) / 0.57));
+    const go = hit ? 0.12 * hit : lift < 0.43 ? (-0.4 * smoothstep(lift / 0.43)) : -0.4 + 0.52 * air;
+    m.position.x = Math.sin(v.heading) * go;
+    m.position.z = Math.cos(v.heading) * go;
+    m.userData.pounced = 1;
+    return;
+  }
+  const [jaw, head, neck] = (m.userData.biteBones ??= ['jaw', 'head', 'neck'].map((n) => m.getObjectByName(n) ?? undefined)) as (Object3D | undefined)[];
   const shake = hit * Math.sin((1 - hit) * Math.PI * 5);
   swingBone(m, jaw, SIDE, 0.75 * lift + 0.55 * hit);
   swingBone(m, head, SIDE, -0.35 * lift + 0.15 * hit);
