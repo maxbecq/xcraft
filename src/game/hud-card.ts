@@ -215,7 +215,10 @@ export function buttonsFor(h: Hud): Button[] {
       // A countdown only while a cooldown runs; else what is missing is energy (Codex 26/11).
       const cd = Math.min(...casters.map((u) => Math.max(ab === 'filet' ? 0 : u.abilityCd, (u.spellCd[ab] ?? 0) - h.world.tick)));
       const wait = ready ? '' : cd > 0 ? ` (recharge ${secondsLeft(cd)} s)` : ' (énergie insuffisante)';
-      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason, action, ability: ab, auto, toggle });
+      // At rest, greyed and dead to clicks and keys till it is back (the user, 09/12); a switch (Soin automatique)
+      // still switches: it casts nothing.
+      const resting = !ready && cd > 0 && (auto === undefined || !!self) ? RESTING : undefined;
+      list.push({ label: `${a.name}${on}${mana}${wait}`, key: a.hotkey, reason: reason ?? resting, action, ability: ab, auto, toggle });
     }
     // Passive effects (Odin's war aura, Athéna's protection): an icon that does nothing, its effect in the tooltip.
     // The Laser lourd's Focus (équilibreur 01/12) comes with the weapon; the Feu circulaire with its research.
@@ -323,7 +326,8 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const count = slots.length > same.length ? ` : ${ready}/${slots.length} prêtes` : '';
     const dial = ready ? undefined : matDial(h.world, same);
     // Beside its tree (backlog 146) only what is left to say: the rest while it lasts, the slots ready with the Cercle.
-    if (!obeliskOnly(h)) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: 'B', dial, action: () => (h.buildMenu = 'basic') });
+    // At rest, every slot: greyed till one is back (the user, 09/12).
+    if (!obeliskOnly(h)) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: 'B', reason: ready ? undefined : RESTING, dial, action: () => (h.buildMenu = 'basic') });
     else if (rest || count) list.push({ label: `Matérialiser${count}${rest}`, cmd: 'construire', key: '', reason: ready ? 'Matérialisations simultanées (Cercle d’énergie)' : 'Obélisque en recharge', dial, action: () => {} });
   }
   if (b.def.bunker) {
@@ -349,7 +353,7 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
     const auto = name === 'autorecharge' ? able.some((o) => !o.autoOff) : undefined;
     // The Obélisque's Rappel: its rest as a clock (the user, 09/12), its length as the sim sets it (commands.ts).
     const dial = name === 'rappel' && !ready ? Math.min(...able.map((o) => cdOf(o, name, h.world.tick))) / rechargeTicks(name, { ...a, cooldown: a.cooldown - RAPPEL.cercleCooldown * h.world.level(h.player, 'cercle') }) : undefined;
-    list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial });
+    list.push({ label: `${a.name}${auto === undefined ? '' : auto ? ' : oui' : ' : non'}${wait}`, key: a.hotkey, auto, reason: ready || auto !== undefined ? undefined : RESTING, cost: { minerals: a.minerals ?? 0, energy: a.energy ?? 0 }, action: go, ability: name, dial });
   }
   // Passive effects (the Humains' Échevins, Planification, Tour's detector): an icon that does nothing, its effect in the tooltip.
   for (const p of (b.def as BuildingDef).passives ?? []) list.push({ label: `${ABILITIES[p].name} (passif)`, key: '', reason: 'Effet permanent', passive: true, ability: p, action: () => {} });
@@ -425,6 +429,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
   }
   return FOLDED[b.type] ? folded(h, b, list, FOLDED[b.type]) : list;
 }
+
+/** Why a command at rest is greyed (its tooltip; its label says how long). */
+const RESTING = 'En recharge';
 
 /** Each materialisation rest's end as first seen, when its site is gone: the tick seen at (matDial). */
 const restSeen = new Map<string, number>();
