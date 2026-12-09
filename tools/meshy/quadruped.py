@@ -133,14 +133,16 @@ def walk(t):
     # pair pushes off almost together, the body flies a moment, the front pair lands, the hind pair swings past it.
     for name, off in (("bl", 0.0), ("br", 0.06), ("fl", 0.42), ("fr", 0.48)):
         ph = TAU * (t - off)
-        P[f"{name}_up"].rotation_euler.x = 0.75 * math.sin(ph)
-        P[f"{name}_low"].rotation_euler.x = -0.65 * max(0, math.cos(ph))  # tucked as the paw swings forward
+        # Wide swings (the user 09/12: « davantage d'ampleur »): flung far back on the push, thrown far forward to land.
+        P[f"{name}_up"].rotation_euler.x = 1.15 * math.sin(ph)
+        # Folded hard as the paw swings forward, opened straight behind on the push.
+        P[f"{name}_low"].rotation_euler.x = -1.15 * max(0, math.cos(ph)) + 0.3 * max(0, -math.sin(ph))
     # Off the ground after the hind push (t ~ 0.1 to 0.4), a lower dip as the front lands.
     fly = max(0.0, math.sin(TAU * (t - 0.1) / 0.6)) if 0.1 <= t <= 0.4 else 0.0
     P["root"].location.y = 0.14 * h * fly - 0.03 * h * max(0.0, math.sin(TAU * (t - 0.45) / 1.1))
     # The back stretches in flight, gathers on the landing; the head held level against it, the tail streaming out.
-    P["spine"].rotation_euler.x = 0.13 * math.sin(TAU * (t - 0.05))
-    P["neck"].rotation_euler.x = -0.1 * math.sin(TAU * (t - 0.05))
+    P["spine"].rotation_euler.x = 0.18 * math.sin(TAU * (t - 0.05))
+    P["neck"].rotation_euler.x = -0.14 * math.sin(TAU * (t - 0.05))
     P["tail"].rotation_euler.x = -0.15 - 0.12 * math.sin(TAU * (t - 0.15))
     P["tail"].rotation_euler.z = 0.08 * math.sin(TAU * t)
 
