@@ -72,6 +72,8 @@ SOURCES.update({'intelligence': Z + 'intelligence-v19.png', 'supreme': Z + 'inte
                 'podsup': Z + 'podsup-v5.png'})
 # the Assimilateur built in Blender (08/12, tools/blender/z_assimilateur.py game=): its 2048 px bake, before compression
 SOURCES['assimilateur'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments-0812/assimilateur-blender/jeu/assim-hd-source.glb'
+# the Centre de recherche built in Blender (09/12, tools/blender/z_centrerecherche.py game=): the same
+SOURCES['centrerecherche'] = '~/Documents/INFORMATIQUE/xcraft-revues/z/batiments-0812/centrerecherche-blender/jeu/centre-hd-source.glb'
 
 
 def base_colour(path):

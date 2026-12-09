@@ -438,6 +438,9 @@ for z, a, w in ((ZD[0] + 0.04, AD[0] - 0.02, 0.13), (ZD[2], AD[2], RIB_W * 1.1))
 #   B "gyroscope": a tall crystal floating in three nested light rings that turn on their own axes.
 #   C "scanner": the holographic column, a band of light sweeping up and down it, a gridded floor, flickering screens.
 INT = next((x[4:] for x in args[2:] if x.startswith("int=")), "v27")
+GAME = next((x[5:] for x in args[2:] if x.startswith("game=")), None)  # the game's model: interior B (09/12)
+if GAME:
+    INT = "B"
 ANIM = []  # callables f(t), t the loop's phase in [0, 1)
 
 
@@ -882,6 +885,121 @@ bpy.context.object.data.energy, bpy.context.object.data.color = 30, (0.3, 0.9, 1
 bpy.context.object.data.shadow_soft_size = 0.05
 bpy.context.object.data.use_soft_falloff = False
 
+
+if GAME and "list" in args[2:]:
+    from collections import Counter
+    print("MATS", Counter(m.name for o in bpy.data.objects if o.type == "MESH" for m in o.data.materials))
+    sys.exit(0)
+
+if GAME:
+    # The game's model (public/models/centrerecherche-meshy.glb, then tools/meshy/compress.sh), as the Assimilateur's
+    # (z_assimilateur.py game=, whose join, flat, bake and export it borrows): 2.8 across like its Z neighbours, the
+    # ground at its origin, its front (Blender -Y) to glTF +Z. The body baked into one texture with a normal map and
+    # an emission map (the floor's engraved cyan lines); its blue plates take the team colour. Apart, for the game to
+    # bring alive (render/unitfx.ts centreFx; render/life.ts floaters for spin_*): the three gyroscope rings spin_0..2,
+    # each flat in its own XZ plane with its halo (centre_halo), the cyan glows (centre_glow), the orange lamps, the
+    # alembic's liquid, the dome's glass and the lab glass. The haze, the rings' volume halo and the bubbles are left out.
+    os.makedirs(GAME, exist_ok=True)
+    _fn = _src[_src.index("def join(objs, name):"):_src.index("\nif GAME:")]
+    _fn = _fn.replace('f"assimilateur-{name}.png"', 'f"centrerecherche-{name}.png"').replace('f"assim_{name}"', 'f"centre_{name}"')
+    # and an emission bake: the floor's glowing lines, which a diffuse bake drops
+    _fn = _fn.replace('    nrm = target("normale", True)\n', '    emi = target("emission", False)\n    bpy.ops.object.bake(type="EMIT")\n    nrm = target("normale", True)\n')
+    _fn = _fn.replace('    tn = nt.nodes.new("ShaderNodeTexImage")\n', '    te = nt.nodes.new("ShaderNodeTexImage")\n    te.image = emi\n    nt.links.new(te.outputs["Color"], b.inputs["Emission Color"])\n    b.inputs["Emission Strength"].default_value = 1.0\n    tn = nt.nodes.new("ShaderNodeTexImage")\n')
+    _fn = _fn.replace('for img, name in ((col, "couleur"), (nrm, "normale")):', 'for img, name in ((col, "couleur"), (emi, "emission"), (nrm, "normale")):')
+    assert "EMIT" in _fn and "te.image" in _fn and "emi, " in _fn
+    BAKE = 2048
+    exec(_fn)
+    for o in list(bpy.data.objects):  # lights, cutters, the haze, the volume haloes, the bubbles
+        mats = [m.name for m in o.data.materials] if o.type in ("MESH", "CURVE") else []
+        if o.type not in ("MESH", "CURVE") or o.hide_render or any(n.startswith(("brume", "halo", "bulle")) for n in mats):
+            if o.type == "MESH" and not o.data.materials and not o.hide_render:  # the rivets
+                o.data.materials.append(GUN)
+                continue
+            bpy.data.objects.remove(o, do_unlink=True)
+    meshes = [o for o in bpy.data.objects if o.type in ("MESH", "CURVE")]
+    bpy.context.view_layer.update()
+    pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    k = 2.8 / max(max(p.x for p in pts) - min(p.x for p in pts), max(p.y for p in pts) - min(p.y for p in pts))
+    print("scale", round(k, 4), "height", round(max(p.z for p in pts) * k, 3))
+    for o in meshes:  # brought to the game's size about the ground's centre
+        if o.parent is None:
+            o.matrix_world = Matrix.Scale(k, 4) @ o.matrix_world
+    bpy.context.view_layer.update()
+    cyan = flat("centre_glow", (0.1, 0.85, 1.0), 3.0)
+    orange = flat("voyant", (1.0, 0.3, 0.05), 3.0)
+    liquid = flat("centre_liquide", (0.02, 0.75, 0.9), 1.6, 0.0, 0.15)
+    dome = flat("centre_verre", (0.5, 0.88, 0.94), 0, 0, 0.06)
+    lab = flat("verre_labo", (0.7, 0.95, 1.0), 0, 0, 0.06)
+    for m, a in ((dome, 0.22), (lab, 0.18)):
+        m.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = a
+        m.surface_render_method = "BLENDED"
+    halo = flat("centre_halo", (0.1, 0.85, 1.0), 2.0, 0, 0.5)
+    halo.node_tree.nodes["Principled BSDF"].inputs["Alpha"].default_value = 0.3
+    halo.surface_render_method = "BLENDED"
+
+    def kind(o):
+        n = o.data.materials[0].name if o.data.materials else ""
+        if o.data.materials and o.data.materials[0] == GLASSC:
+            return dome
+        if o.data.materials and o.data.materials[0] == GLASS:
+            return lab
+        if n.startswith("liquide_labo"):
+            return liquid
+        if n.startswith(("voyant", "resistance")):
+            p = o.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Color"].default_value
+            return orange if p[0] > p[2] else cyan
+        if n.startswith(("cristal", "anneau_socle", "holo", "ecran", "bobine", "eprouvette")):
+            return cyan
+        return None
+    # the rings, each its own node turning about its centre (life.ts floaters spins spin_*), at rest flat
+    spins = []
+    for i, (o, _) in enumerate(rings):
+        o.rotation_euler = (0, 0, 0)
+        bpy.context.view_layer.update()
+        c = o.matrix_world.translation.copy()
+        g = join([o], f"spin_{i}")
+        g.data.materials.clear()
+        g.data.materials.append(cyan)
+        g.data.transform(Matrix.Translation(-c))
+        g.location = c
+        rad = (0.42, 0.34, 0.27)[i] * k
+        bpy.ops.mesh.primitive_torus_add(major_radius=rad, minor_radius=0.045 * k, major_segments=48, minor_segments=10,
+                                         location=c)
+        h = bpy.context.object
+        h.name = f"halo_{i}"
+        h.data.materials.append(halo)
+        h.data.transform(Matrix.Translation(Vector()))  # its origin at the ring's centre already
+        h.parent = g
+        h.matrix_parent_inverse = g.matrix_world.inverted()
+        spins += [g, h]
+    meshes = [o for o in bpy.data.objects if o.type in ("MESH", "CURVE") and o not in spins]
+    parts = []
+    kinds = {o.name: kind(o) for o in meshes}  # before any join removes them
+    groups = {m: [o for o in meshes if kinds[o.name] == m] for m in (cyan, orange, liquid, dome, lab)}
+    rest = [o for o in meshes if kinds[o.name] is None]
+    for m, group in groups.items():
+        if group:
+            g = join(group, m.name)
+            g.data.materials.clear()
+            g.data.materials.append(m)
+            parts.append(g)
+    body = join(rest, "corps")
+    bpy.ops.object.mode_set(mode="EDIT")  # below the ground: nothing seen
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.bisect(plane_co=(0, 0, 0), plane_no=(0, 0, 1), clear_inner=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    print("triangles before", tris(body), "+", sum(tris(p) for p in parts))
+    if tris(body) > 24000:
+        d = body.modifiers.new("dec", "DECIMATE")
+        d.ratio = 24000 / tris(body)
+        bpy.ops.object.modifier_apply(modifier="dec")
+    print("triangles after", tris(body))
+    for i, m in enumerate(body.data.materials):  # an empty slot (a pipe's curve) baked as the gunmetal
+        if m is None:
+            body.data.materials[i] = GUN
+    bake_body(body)
+    export([body] + parts + spins, os.path.join(GAME, "centrerecherche-meshy.glb"))
+    sys.exit(0)
 
 # ---------------------------------------------------------------- render
 sc = bpy.context.scene

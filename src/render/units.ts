@@ -41,7 +41,7 @@ import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, pla
 import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
-import { dropTexture, spark, reserveFx, assimFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
+import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
 
 // Kept for main.ts, which imports them from here.
 
@@ -5455,6 +5455,7 @@ export class EntityRenderer {
     }
     fx ??= armillaries(body, e.id) ?? floaters(body, e.id, e.type === 'emetteur' || e.type === 'deflecteur') ?? undefined;
     if (e.type === 'assimilateur') fx = assimFx(body, e);
+    if (e.type === 'centrerecherche') fx = centreFx(body, e, fx); // its gyroscope (spin_*, floaters) and its light breathing
     if (e.type === 'armement') fx = forgeFx(body, e);
     if (e.type === 'artefacterie') fx = artefactFx(body, e) ?? fx; // its frame alive (render only)
     if (e.type === 'mastodonte') fx = thrusterFx(body, e);
