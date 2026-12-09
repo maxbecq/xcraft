@@ -252,6 +252,13 @@ const PASSES: ((c: PassContext) => void)[] = [
     m.renderer.render(scene, m.rig.camera);
     WARM_KEEP.push(...shapes.unphaseAll());
   },
+  // Every unit a Druide may copy as a Double (views.ts setCloak 'signal'): its programs, which the first Double
+  // énergétique of the match compiled in play.
+  ({ m, scene, shapes }) => {
+    if (!shapes.signalAll(true)) return;
+    m.renderer.render(scene, m.rig.camera);
+    shapes.signalAll(false);
+  },
   // Through the ambient occlusion's normal pass (post.ts): its skinned variant compiled in play when the first animated
   // character (a Human soldier, under a Z player's first Lance-flammes jet) came into view.
   ({ m, scene }) => {

@@ -2495,6 +2495,17 @@ export class EntityRenderer {
     for (const v of this.views.values()) if (v.type === 'behemoth') setPhaseHolo(v, true, 0), n++;
     return n;
   }
+  /** The warm-up's (render/prewarm.ts): every unit a Druide may copy (Isdaris, not a worker; a skinned one is never
+   * see-through) drawn as a Double (views.ts setCloak 'signal'), or back; how many. Its programs compiled at the first
+   * Double of the match (Fable's review of 0.9.256). The copies stay in views.ts's own table, their programs with them. */
+  signalAll(on: boolean): number {
+    let n = 0;
+    for (const v of this.views.values()) {
+      const d = DEFS[v.type] as UnitDef;
+      if (v.unit && d.faction === 'isdaris' && !d.worker && !v.skel) setCloak(v, on, 'signal'), n++;
+    }
+    return n;
+  }
   /** Back from phaseAll; the holograms' materials handed out to be kept, not freed (freeing them frees their programs). */
   unphaseAll(): Material[] {
     const kept: Material[] = [];

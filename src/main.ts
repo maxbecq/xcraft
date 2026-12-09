@@ -23,7 +23,7 @@ import { loadModels, MINERAL_VARIANTS } from './render/models';
 import { hammerLite } from './render/thorhammer';
 import { poseLite } from './game/pose-runes';
 import { setLite } from './render/textures';
-import { type BuildingDef, DEFS, FACTIONS, isGod, LOOKS } from './data';
+import { type BuildingDef, DEFS, FACTIONS, LOOKS } from './data';
 import { FP, TICK_RATE } from './sim/fixed';
 import { createMatch } from './sim/setup';
 import { PerfHud } from './perf';
@@ -164,6 +164,16 @@ let replayEnded = false;
 let lateWarm: LateWarm | null = null;
 /** A frame drawn within this (seconds) is calm: the next pass of the warm-up's rest may follow it. */
 const LATE_CALM_S = 0.025;
+/** A frame within this of the machine's own pace is calm too: under 40 frames a second no frame was ever within
+ * LATE_CALM_S and the rest never got ready (Fable's review of 0.9.256, R1). */
+const LATE_PACE = 1.25;
+/** And a pass at least this often (seconds), calm or not, so all is ready in a bounded time (a long battle). */
+const LATE_FORCE_S = 0.5;
+/** The frames' usual length (seconds, a slow average), the frames that follow a pass and the overlong left out. */
+let latePace = 1 / 60;
+/** When the last pass was made (performance.now, ms), and whether it was the frame before this one. */
+let lateLast = 0;
+let lateJust = false;
 /** Keeps the game as the last game, once: a write that fails (storage full or blocked) is not tried again every tick,
  * and the player is told, quietly, unless the page is going. */
 let keepTried = false;
@@ -838,11 +848,12 @@ if (!ATTRACT) {
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late);
       // Only the types on the map at the start (the user 09/12, loading path 1); the rest of the catalogue and the gods'
-      // death light are readied in play, on calm frames (LateWarm, prewarm.ts).
+      // light are readied in play, on calm frames (LateWarm, prewarm.ts): every Dieux unit's, not only the gods' (a
+      // god's death, but also any Dieux unit coming in, as units.ts godRoots; Fable's review of 0.9.256: the Esprit).
       const here = new Set([...world.entities.values()].map((e) => `${e.type}:${e.owner}`));
       const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
       const now = portraits.filter(([t, o]) => onMap(t, o));
-      lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => isGod(DEFS[t])));
+      lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
       const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE }, now).then(rehearse);
       await Promise.all([faces, shapes]);
     })());
@@ -1204,13 +1215,24 @@ function start(): void {
     else {
       // Before the frame is drawn: resizing the canvas clears it, so a change made after drawing showed a blank (black)
       // picture for that frame (the user's black flashes, 05/12).
-      if (adaptive?.frame(dt * 1000)) {
+      // The frame after a pass of the warm-up's rest carries its compiling: not the machine's pace (R3).
+      if (!lateJust && adaptive?.frame(dt * 1000)) {
         resize();
         densities.push([world.tick, adaptive.ratio]);
       }
       frame(dt);
-      // The rest of the warm-up, a pass of one type at a time, only after a frame drawn in time (LATE_CALM_S).
-      if (lateWarm && dt < LATE_CALM_S && !lateWarm.step()) lateWarm = null;
+      // The rest of the warm-up, a pass of one type at a time: after a frame drawn in time (LATE_CALM_S or the
+      // machine's own pace), or after LATE_FORCE_S without one.
+      if (!lateJust && dt < 0.25) latePace += (dt - latePace) * 0.05;
+      lateJust = false;
+      if (lateWarm) {
+        const at = performance.now();
+        if (dt < Math.max(LATE_CALM_S, latePace * LATE_PACE) || at - lateLast > LATE_FORCE_S * 1000) {
+          lateLast = at;
+          lateJust = true;
+          if (!lateWarm.step()) lateWarm = null;
+        }
+      }
     }
     perf.frame(world.tick);
     rec.tail();
