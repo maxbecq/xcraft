@@ -38,7 +38,9 @@ export class Minimap {
   /** The player's fog of war as last drawn (0 never explored, 1 explored, 2 in sight). */
   private known?: Uint8Array;
 
-  constructor(map: GameMap, private readonly rig: CameraRig, size = 200) {
+  /** `holo` (Isdaris, maquette v7): the map as a hologram on the glass, its outline and cliffs in lines of light over a
+   * faint dotted ground, the void see-through. */
+  constructor(map: GameMap, private readonly rig: CameraRig, size = 200, private readonly holo = false) {
     this.canvas.width = this.canvas.height = size;
     this.canvas.className = 'minimap';
     this.ctx = this.canvas.getContext('2d')!;
@@ -59,6 +61,27 @@ export class Minimap {
           const ny = y + dy;
           return nx >= 0 && ny >= 0 && nx < map.width && ny < map.height && map.level[ny * map.width + nx] < l && !map.ramp[ny * map.width + nx];
         });
+        if (holo) {
+          const i = y * map.width + x;
+          // A line on both sides of a change of level (or of the void), so it stays two tiles thick once shrunk.
+          const line = [[1, 0], [0, 1], [-1, 0], [0, -1]].some(([dx, dy]) => {
+            const nx = x + dx;
+            const ny = y + dy;
+            if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) return false;
+            const j = ny * map.width + nx;
+            return !!map.chasm?.[i] !== !!map.chasm?.[j] || (map.level[j] !== l && !map.ramp[j] && !map.ramp[i]);
+          });
+          const twoFromBorder = x <= 1 || y <= 1 || x >= map.width - 2 || y >= map.height - 2;
+          img.data.set(
+            map.chasm?.[i] && !line ? [0, 0, 0, 0]
+              : line || twoFromBorder ? [238, 232, 220, 255]
+              : x % 4 === 0 && y % 4 === 0 ? [120, 200, 214, 200]
+              : map.ramp[i] ? [30, 80, 92, 110]
+              : [8 + l * 6, 34 + l * 10, 40 + l * 10, 90],
+            i * 4,
+          );
+          continue;
+        }
         if (edge) c.multiplyScalar(0.45);
         img.data.set([c.r * 255, c.g * 255, c.b * 255, 255], (y * map.width + x) * 4);
       }
@@ -176,6 +199,12 @@ export class Minimap {
         d[i * 4] = r;
         d[i * 4 + 1] = g;
         d[i * 4 + 2] = b;
+      } else if (this.holo) {
+        // The hologram keeps its lines readable under the fog, only dimmer.
+        const k = tiles[i] === 1 ? 0.88 : 0.72;
+        d[i * 4] = r * k;
+        d[i * 4 + 1] = g * k;
+        d[i * 4 + 2] = b * k;
       } else if (tiles[i] === 1) {
         const grey = (0.3 * r + 0.59 * g + 0.11 * b) * 0.55;
         d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = grey;
@@ -233,7 +262,7 @@ export class Minimap {
     ctx.resetTransform();
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.setTransform(this.toCanvas);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = this.holo; // the hologram's lines smoothed, not stair-stepped
     ctx.drawImage(this.tiles, 0, 0);
 
     for (const e of world.entities.values()) {

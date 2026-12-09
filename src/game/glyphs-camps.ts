@@ -77,6 +77,8 @@ export const ISDARIS_GLYPHS: Record<string, string> = {
   enfouissement: 'M4 14h16M6 18h12M9 21h6M12 3v8M9 8l3 3 3-3',
   // Feu circulaire (équilibreur 01/12, a lasting zone): the unit in a ring of flames.
   feucirculaire: 'M12 10a2 2 0 1 0 0 4 2 2 0 1 0 0-4M12 5a7 7 0 1 0 0 14 7 7 0 1 0 0-14M10.7 5.1L14.5 1.8L13.3 5.1M16.0 6.2L21.0 6.6L17.8 8.0M18.9 10.7L22.2 14.5L18.9 13.3M17.8 16.0L17.4 21.0L16.0 17.8M13.3 18.9L9.5 22.2L10.7 18.9M8.0 17.8L3.0 17.4L6.2 16.0M5.1 13.3L1.8 9.5L5.1 10.7M6.2 8.0L6.6 3.0L8.0 6.2',
+  // Lier à un autre portail (the user, 09/12: it needed its own picture): two portals joined by an arc of light.
+  lierportail: 'M2 21v-7a3.5 3.5 0 0 1 7 0v7M15 21v-7a3.5 3.5 0 0 1 7 0v7M1 21h9M14 21h9M5.5 17.5v.01M18.5 17.5v.01M5.5 8c1.5-5 11.5-5 13 0M12 2.4l1.3 1.3-1.3 1.3-1.3-1.3z',
   manteau: 'M12 3l7 6-2 12H7L5 9zM12 3v18M8 9h8',
   murenergie: 'M3 21h18M4 21V9h16v12M4 13h16M4 17h16M10 9v4M14 13v4M8 17v4M16 17v4M12 3v3M9 5l3-2 3 2',
   portedephasage: 'M5 21V10a7 7 0 0 1 14 0v11M3 21h18M12 15a3 3 0 1 0-3-3M12 12h.01',

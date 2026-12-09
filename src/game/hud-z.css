@@ -372,3 +372,15 @@
 :root body.z.z .pause-options input[type='range']::-moz-range-track { background: #0a0a0b; border-color: #45454a; box-shadow: inset 0 1px 2px #000; }
 :root body.z.z .pause-options input[type='range']::-webkit-slider-thumb { background: radial-gradient(circle, #ffd0b8 0 2px, var(--zkey) 3.5px, #3e3e43 5px, #1f1f22); border-color: #070708; box-shadow: 0 0 6px rgba(255, 95, 38, 0.6); }
 :root body.z.z .pause-options input[type='range']::-moz-range-thumb { background: radial-gradient(circle, #ffd0b8 0 2px, var(--zkey) 3.5px, #3e3e43 5px, #1f1f22); border-color: #070708; box-shadow: 0 0 6px rgba(255, 95, 38, 0.6); }
+
+/* Phone upright, the bubble over a building: four 48 px tiles a row, as the Humains'. At 62 px (hud-mobile.css) the
+   Plate-forme's bubble, 368 px wide on a 390 px screen, had no room left of the quick actions' column and hid half a
+   button under it (09/12); at 52 px, with the Z frame's padding, it still ran 5 px into the column. Narrower,
+   hud-alt.ts touchBubble keeps it clear. */
+@media (orientation: portrait) {
+  :root body.z.z.mobile.mobile .hud-card.bubble .cmd-group > div { max-width: calc(4 * 48px + 3 * 6px); }
+  :root body.z.z.mobile.mobile .hud-card.bubble .cmd { width: 48px; height: 48px; }
+  :root body.z.z.mobile.mobile .hud-card.bubble .cmd img { width: 42px; height: 42px; }
+  /* Two costs in 48 px: smaller dot-matrix figures, or « ◆675 ⚡250 » lost its last ones. */
+  :root body.z.z.mobile.mobile .hud-card.bubble .cmd small { font-size: 9px !important; }
+}
