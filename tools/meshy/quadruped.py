@@ -78,6 +78,10 @@ for n in segs:
     mesh.vertex_groups.new(name=n)
 for v in mesh.data.vertices:
     p = v.co
+    # The back between shoulders and hips (the Créature's gem, its shell) is rigid: the spine alone, or it creases.
+    if p.z > hip_z and min(front_y, back_y) <= p.y <= max(front_y, back_y):
+        mesh.vertex_groups["spine"].add([v.index], 1.0, "REPLACE")
+        continue
     ds = []
     for n, (a, b) in segs.items():
         if n.endswith(("_up", "_low")) and p.z > hip_z + 0.05 * h:

@@ -50,14 +50,14 @@ SOURCES = {
     'scie': R + 'p9/glaive.glb',
     # Isdaris: the units (and the staff and rifle they carry), and the marble of every building and unit, made again
     # at 2048 px from its own recipe (tools/hd/marbre_a.py, run in Blender)
-    'archer': 'tools/meshy/out/archer-walk.glb',
+    'archer': 'tools/meshy/out/archer-a2.glb',
     'assassin': 'tools/meshy/out/assassin-walk.glb',
     'chimere': 'tools/meshy/out/chimere-img.glb',
-    'creature': 'tools/meshy/out/creature-img.glb',
+    'creature': 'tools/meshy/out/creature-b3.glb',
     'druide': 'tools/meshy/out/druide-attack.glb',
     'moissonneur': 'tools/meshy/out/moissonneur-img.glb',
     'baton': 'tools/meshy/out/baton.glb',
-    'rayon': 'tools/meshy/out/rayon.glb',
+    'rayon': 'tools/meshy/out/arc-a2.glb',
     'marbre-isdaris': 'tools/hd/marbre_a.py',
     # Z: the three models redone with TRELLIS.2 on this Mac, whose sources are 1024 px (twice the shipped 512); the
     # others have no source above what ships.
