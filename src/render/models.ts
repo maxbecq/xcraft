@@ -2102,14 +2102,16 @@ function apollonEyes(scene: Object3D, head: Object3D): Object3D {
   // On plain meshes of the same geometry: a ray on a SkinnedMesh skins every triangle it tests, 280 rays on his
   // 12 000 triangles held the page two seconds at each load (Fable review, 07/12). Skinned once here instead, as he stands at load.
   const skin: Object3D[] = [];
+  const toScene = scene.matrixWorld.clone().invert(); // what worldToLocal worked out again for every vertex
   scene.traverse((o) => {
     if (!(o instanceof SkinnedMesh)) return;
     const at = o.geometry.getAttribute('position'), posed = new BufferAttribute(new Float32Array(at.count * 3), 3), v = new Vector3();
     // ... and only the triangles of his face round his eyes (in the model's space, as APOLLON_EYES)
     const near = new Uint8Array(at.count), eyeY = APOLLON_EYES[0][1];
     for (let i = 0; i < at.count; i++) {
-      posed.setXYZ(i, ...o.getVertexPosition(i, v).toArray());
-      scene.worldToLocal(v.applyMatrix4(o.matrixWorld));
+      o.getVertexPosition(i, v);
+      posed.setXYZ(i, v.x, v.y, v.z);
+      v.applyMatrix4(o.matrixWorld).applyMatrix4(toScene);
       near[i] = Math.abs(v.x - mid) < 0.12 && Math.abs(v.y - eyeY) < 0.08 ? 1 : 0;
     }
     const all = o.geometry.index!, face: number[] = [];
