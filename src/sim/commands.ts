@@ -1,6 +1,6 @@
 /** Players' commands into orders: what World.step applies first each tick. */
 import BALANCE from '../balance.json';
-import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
+import { ABILITIES, abilitiesOf, ARTEFACTS, type BuildingDef, DEFS, type Faction, FACTIONS, RAPPEL, raises, reaches, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { onMap, recharge } from './abilities';
 import { healable, hits } from './combat';
 import { commandOk } from './validate';
@@ -328,6 +328,12 @@ export function apply(this: World, c: Command): void {
         if (b.def.kind !== 'building' && !(b.def as UnitDef).trains) continue;
         if (b.def.kind === 'building' && b.buildLeft > 0) {
           this.refund(c.player, b.def);
+          // Équilibreur 10/12: the Z drone absorbed into a site cancelled comes back out beside it, on its level (the
+          // site's ground still shut, so not on it; walled in, the nearest open tile).
+          if (b.absorbed !== undefined) {
+            const [x, y] = this.besideTile(b, { x: idiv(this.map.width * FP, 2), y: idiv(this.map.height * FP, 2) }, this.grid.level(b.tx, b.ty));
+            this.spawn(FACTIONS.z.worker, b.owner, x * FP + FP / 2, y * FP + FP / 2);
+          }
           this.remove(b);
         } else if (b.queue.length) {
           const i = c.slot ?? b.queue.length - 1;
