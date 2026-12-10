@@ -119,6 +119,8 @@ const ringSides = (r: number) => Math.max(48, Math.ceil(r * 24));
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
 /** A Dieux unit's light on the ground, its reach as a share of its selection ring's radius (it has no edge: it fades out). */
 const GLOW_R = 1.7;
+/** The Portail's ring with its Cuve génétique, whose niche reaches past the socle: so much wider (2.25 tiles). */
+export const CUVE_RING = 2.25 / 1.95;
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_DRAWN : 1);
 /** How long a selection's opening lasts (ms): its dial and halo fading out. */
 const OPEN_MS = 1200;
@@ -304,7 +306,7 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // in step with its drawn size (the user, 06/12).
 // The Drake's ring hugs its drawn wings, not its sim radius (the balancer 05/12: « zone de sélection trop grande »);
 // the Drake géant's in step with its drawn size (LOOK_SCALE).
-const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 2.25, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55 };
+const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -3690,7 +3692,7 @@ export class EntityRenderer {
         d.uRot.value += turn / (d.uR.value + TICK_GAP);
         d.uRot2.value -= (0.7 * turn) / (d.uR.value + TICK_GAP + TICK_LONG + CROWN_OUT);
         // Round a human building site it widens to take in the scaffolding while it stands.
-        const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
+        const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : e.type === 'portail' && (e.exts.includes('cuvegenetique') || e.queue[0] === 'cuvegenetique') ? CUVE_RING : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
