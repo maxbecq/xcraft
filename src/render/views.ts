@@ -166,7 +166,7 @@ export interface View {
   extMarks?: Mesh[];
   /** Isdaris: the extensions modelled on the building (the Portail's Miniportail, `ext_<type>`), each on a pivot at its
    * own centre, with its beam (`fx_faisceau`); null once looked for and none. */
-  extParts?: { type: string; pivot: Object3D; y: number; beam?: Object3D }[] | null;
+  extParts?: { type: string; pivot: Object3D; y: number; beam?: Object3D; rise?: ExtRise }[] | null;
   /** Energy well: its living pool (see wellFx). */
   fx?: { group: Object3D; update(dt: number, t: number): void };
   heading: number;
@@ -678,3 +678,20 @@ export function dropCorpse(root: Object3D): void {
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.userData.corpse) m.dispose();
   });
 }
+
+/** An Isdaris extension being researched, taking shape where it will stand (render/units.ts extensionRise): its meshes
+ * cut by `plane` at the height reached, `line` the blue edge at that height, `grains` the marble chips rising to it from
+ * the pad; all in the pivot's own frame, from `lo` to `hi` up, `pad` the height the chips leave from. */
+export interface ExtRise {
+  plane: Plane;
+  originals: [Mesh, Material | Material[]][];
+  cuts: Material[];
+  extras: Group;
+  line: Mesh;
+  grains: InstancedMesh;
+  lo: number;
+  hi: number;
+  pad: number;
+  reach: number;
+}
+
