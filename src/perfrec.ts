@@ -62,7 +62,7 @@ export function forgetRescued(store: Pick<Storage, 'removeItem'> = localStorage)
 }
 
 /** What the game says about the moment of a spike. */
-export interface SpikeContext {
+interface SpikeContext {
   tick: number;
   /** Simulation steps run this frame (more than one: it was catching up). */
   ticks: number;
@@ -78,7 +78,7 @@ export interface SpikeContext {
 }
 
 /** What a frame knows of itself when it ends (the rest is worked out only for a spike). */
-export type FrameFacts = Pick<SpikeContext, 'tick' | 'ticks' | 'events' | 'entities' | 'particles'>;
+type FrameFacts = Pick<SpikeContext, 'tick' | 'ticks' | 'events' | 'entities' | 'particles'>;
 
 /** A frame's work, kept until the next frame shows whether it came late. */
 interface FrameDone {

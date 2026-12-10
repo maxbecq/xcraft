@@ -12,9 +12,9 @@ import { readTriggers, triggerProblems, type Triggers } from './sim/triggers';
 /** Largest map file taken, in characters (the game's own are 25 to 80 KB, their picture 25 to 60 KB of it). */
 export const MAP_MAX_CHARS = 160 * 1024;
 /** Largest picture (`thumb`), in characters: the game's own 192 px pictures are 60 KB at most. */
-export const MAX_THUMB = 120 * 1024;
+const MAX_THUMB = 120 * 1024;
 /** A map picture's largest side, in pixels (the game draws them 192 wide). */
-export const MAX_THUMB_PX = 512;
+const MAX_THUMB_PX = 512;
 
 /** A PNG data URL's width and height, read in its header (signature, then the IHDR chunk: 24 bytes, 32 base64 characters), or none. */
 export function pngSize(url: string): [number, number] | undefined {

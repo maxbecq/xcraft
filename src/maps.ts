@@ -255,7 +255,7 @@ export function removeMap(id: string): void {
 
 /** The map with this id, or the original map (said in the console when an id was given: a network game checks it first). */
 /** The main buildings' size (the balancer, 2026-11-22: 4x4, in the 5x5 slots the map files keep). */
-export const HQ_SIZE = 4;
+const HQ_SIZE = 4;
 
 /**
  * Where a main building goes in a map file's 5x5 slot: of the corners a 4x4 may take, the one nearest the file's

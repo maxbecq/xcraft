@@ -65,6 +65,8 @@ describe('replays checked every 30 s of play', () => {
       return [`on ${map}`, [all[i % 4], all[(i + 3) % 4]], undefined, map, 240];
     }),
     ['Dieux against Dieux', ['dieux', 'dieux'], undefined, 'origine', 300],
+    // Taken over from sim/replay.test.ts (backlog 174): a mirror of another faction, and a duel past 5 minutes.
+    ['Isdaris against Isdaris', ['isdaris', 'isdaris'], undefined, 'origine', 360],
     ['three players, two against one, Dieux among them', ['dieux', 'z', 'humains'], [0, 1, 0], 'carrefour', 360],
     ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour', 360],
   ];

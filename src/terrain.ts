@@ -80,7 +80,7 @@ function drawnEdge(map: GameMap, x: number, y: number, edge: number): [number, n
  * drawn, each exactly as in a whole build (every tile reads the whole map), so parts meet without a seam;
  * `outskirts` the land beyond the edges (default: with a whole build only).
  */
-export interface TerrainPart {
+interface TerrainPart {
   area?: [number, number, number, number];
   outskirts?: boolean;
 }

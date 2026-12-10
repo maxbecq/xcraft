@@ -17,6 +17,7 @@ import { act, changed, ed, onChanged, type Tool, TOOL_HELP, TOOL_NAMES } from '.
 import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel, setPlayers } from './panels';
 import { dialog, keysHelp, mapProperties, playability, teamsWindow, techTree } from './windows';
 import { triggersWindow } from './trigwin';
+import { esc, h } from './dom';
 import './editor.css';
 
 export interface Shell {
@@ -41,12 +42,6 @@ interface ViewHooks {
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 /** A shortcut as shown in menus: ⌘ on a Mac, Ctrl elsewhere. */
 const keyName = (k: string) => (MAC ? k : k.replace('⌘', 'Ctrl+').replace('⇧', 'Maj+').replace('⌥', 'Alt+'));
-const h = (html: string) => {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild as HTMLElement;
-};
-export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---- files ----
 function download(name: string, data: Blob): void {
@@ -293,7 +288,7 @@ function fullCheck(): { format: string | null; counts: [number, string | null][]
     return { format: (e as Error).message, counts: [], notes: [] };
   }
 }
-export const SYM: Record<Symmetry, string> = { none: 'Aucune', rot180: 'Rotation 180° (2 parts)', rot90: 'Rotation 90° (4 parts)' };
+const SYM: Record<Symmetry, string> = { none: 'Aucune', rot180: 'Rotation 180° (2 parts)', rot90: 'Rotation 90° (4 parts)' };
 function setBiome(id: string): void {
   act.snapshot();
   ed.f.biome = id;

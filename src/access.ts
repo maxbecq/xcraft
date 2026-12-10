@@ -27,7 +27,7 @@ export const PALETTES: Record<PaletteId, Palette> = {
 /** The interface's size, as a fraction (Options' slider). Touch screens start larger: some texts there were 9 px. */
 export const UI_RANGE = [0.8, 1.5] as const;
 const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-export const UI_DEFAULT = TOUCH ? 1.25 : 1;
+const UI_DEFAULT = TOUCH ? 1.25 : 1;
 
 const KEY = 'xcraft.access';
 const kept = (() => {
@@ -86,7 +86,7 @@ export function setPalette(id: PaletteId): void {
 
 /** The interface's size now (1 = as designed). Elements placed in screen pixels inside a zoomed panel divide by it. */
 export const uiScale = () => ACCESS.scale;
-export function applyScale(): void {
+function applyScale(): void {
   if (typeof document !== 'undefined') document.documentElement.style.setProperty('--ui-scale', String(ACCESS.scale));
 }
 export function setScale(v: number): void {

@@ -163,7 +163,7 @@ export interface UnitDef {
   hotkey: string;
 }
 
-export interface GodLevels {
+interface GodLevels {
   hp: number[];
   armor: number[];
   speed: number[];
@@ -249,7 +249,7 @@ export interface BuildingDef {
   hotkey: string;
 }
 
-export interface ResourceDef {
+interface ResourceDef {
   kind: 'resource';
   name: string;
   size: number;
@@ -1045,7 +1045,7 @@ export interface TierStats {
 }
 
 /** Z weapons (Z.doc), chosen for a socle when it is built, in place of its machine gun: stats and cost in balance.json. */
-export interface WeaponDef {
+interface WeaponDef {
   name: string;
   hotkey: string;
   /** At level 1 (the weakest socle): what the AI and the cards go by; none for the Réparateur and the Accumulateur. */
@@ -1090,7 +1090,7 @@ const WEAPON_STATS = BALANCE.weapons as unknown as Record<string, WeaponStats>;
 /** Équilibreur 01/12: each Z socle level above 1 adds 10 % of the level-1 damage, truncated, at least 1 (66: +6). */
 export const socleLevel = (base: number, level: number) => base + (level - 1) * (base > 0 ? Math.max(1, Math.trunc(base / 10)) : 0);
 /** Équilibreur 05/12: each socle level above 1 adds 10 % of the level-1 range (4, 4.4, 4.8, 5.2, 5.6), up to level 5. */
-export const socleRange = (base: number, level: number) => Math.round(base * (100 + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.socleRangePct)) / 100;
+const socleRange = (base: number, level: number) => Math.round(base * (100 + (Math.min(5, Math.max(1, level)) - 1) * BALANCE.rules.z.socleRangePct)) / 100;
 /** A level of a table, the table's last step repeated past its end (équilibreur 06/12: a 4-level weapon's level 5 adds
  * what its level 4 added to its level 3). */
 const extend = (table: number[], level: number) => {
@@ -1194,9 +1194,6 @@ export function isGod(def: unknown): boolean {
   const d = def as UnitDef | undefined;
   return !!d && d.kind === 'unit' && !!d.unique && d.faction === 'dieux' && !!d.levels;
 }
-
-export const unitDef = (type: string) => DEFS[type] as UnitDef;
-export const buildingDef = (type: string) => DEFS[type] as BuildingDef;
 
 /** Minerals carried per worker trip, and mining time per trip. */
 export const HARVEST = BALANCE.rules.harvest;

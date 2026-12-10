@@ -6,16 +6,7 @@ import { TEAM_COLORS } from '../render/models';
 import { DEFS, type Faction } from '../data';
 import { gameCounts, gameSeats, MAX_PLAYERS, RACES } from './format2';
 import { act, ed, iconOf } from './state';
-
-const h = (html: string) => {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild as HTMLElement;
-};
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-const RACE_NAMES: Record<Faction, string> = { humains: 'Humains', z: 'Z', isdaris: 'Isdaris', dieux: 'Dieux' };
-const ICONS = `${import.meta.env.BASE_URL}icons/`;
+import { ICONS, RACE_NAMES, esc, h, hex } from './dom';
 
 export interface Button {
   label: string;

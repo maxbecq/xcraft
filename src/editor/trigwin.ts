@@ -3,7 +3,7 @@
  * ALORS with its fields inline (or as JSON), and beside it the regions, variables and the check. It works on a copy
  * of the table: OK keeps it, Annuler drops it.
  */
-import { DEFS, type Faction } from '../data';
+import { DEFS } from '../data';
 import { gamePlayers, RACES } from './format2';
 import { act, ed, REGION_COLORS } from './state';
 import {
@@ -11,15 +11,8 @@ import {
   type Trigger, triggerFaults, triggerProblems, type Triggers, WHEN_KINDS,
 } from '../sim/triggers';
 import { dialog } from './windows';
+import { RACE_NAMES, esc, h, hex } from './dom';
 
-const h = (html: string) => {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild as HTMLElement;
-};
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-const RACE_NAMES: Record<Faction, string> = { humains: 'Humains', z: 'Z', isdaris: 'Isdaris', dieux: 'Dieux' };
 const WHEN_NAMES: Record<(typeof WHEN_KINDS)[number], string> = {
   time: 'À un moment de la partie', every: 'Régulièrement', enter: 'Entrée dans une région', leave: 'Sortie d\'une région',
   killed: 'Unité ou bâtiment détruit', built: 'Bâtiment terminé', check: 'Condition remplie',

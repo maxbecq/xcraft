@@ -12,20 +12,12 @@ import { DECOR, MAX_PLAYERS, mineralSites, partsOf, RACES, SITE_MINERALS, symmet
 import { act, changed, ed, iconOf, LAYERS, onChanged, startNumbers, type Tool, triggersOf } from './state';
 import { NAME, renameRegion, RESERVED } from '../sim/triggers';
 import { teamsWindow, techTree } from './windows';
+import { ICONS, RACE_NAMES, esc, h, hex } from './dom';
 
-const h = (html: string) => {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild as HTMLElement;
-};
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
-export const RACE_NAMES: Record<Faction, string> = { humains: 'Humains', z: 'Z', isdaris: 'Isdaris', dieux: 'Dieux' };
-const ICONS = `${import.meta.env.BASE_URL}icons/`;
 /** The game's icon for a type, or its initials when it has none. */
 const icon = (type: string) => `<img src="${ICONS}${iconOf(type)}.png" alt="" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:${esc(JSON.stringify((DEFS[type]?.name ?? type).slice(0, 2)))}}))">`;
 /** Names shown for the doodads file's pieces. */
-export const DECOR_NAMES: Record<string, string> = {
+const DECOR_NAMES: Record<string, string> = {
   barrier: 'Barrière', billboard: 'Panneau', bones: 'Ossements', cables: 'Câbles', crates: 'Caisses', dead_tree: 'Arbre extraterrestre', dry_bush: 'Buisson sec',
   fossil: 'Squelette fossile', hoodoos: 'Cheminées de fée', hovercar: 'Glisseur', mesa: 'Mesa', pebbles: 'Cailloux', pillars: 'Piliers érodés',
   rocks_a: 'Rochers', rocks_b: 'Rochers (2)', rubble: 'Gravats', shopfront: 'Devanture', streetlamp: 'Lampadaire', techbox: 'Boîtier', terminal: 'Terminal',

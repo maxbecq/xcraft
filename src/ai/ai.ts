@@ -103,8 +103,7 @@ export const teamFocus = (w: World) => focuses.get(w) ?? focuses.set(w, new Map(
  */
 const GANG_UP = (30 * FP) / 20;
 /**
- * The AI's own settings the local search plays with (scripts/arena.test.ts, ARENA_SET), by camp: none is a balance
- * number.
+ * The AI's own settings, by camp: none is a balance number.
  * - waveScared, waveBrave, waveToTheEnd: the wave's power against its peak: it holds below waveScared, fights on again
  *   above waveBrave; from minute waveToTheEnd it fights to the end (watch).
  * - waveRest: after a wave beaten (result below 0.8), the next one only 1.33 times as strong, for twice as many seconds.
@@ -113,7 +112,7 @@ const GANG_UP = (30 * FP) / 20;
  * - gangUp: GANG_UP's share (1: as it is).
  * - fieldRoads: roads to fields searched in one thought, at most (see `tend`).
  */
-export interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number; fieldRoads: number }
+interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number; fieldRoads: number }
 const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15, waveRest: 120, rejoin: 4, stray: 12, gangUp: 1, fieldRoads: 12 };
 export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS } };
 /**
@@ -155,8 +154,8 @@ const SHARED = ['phalangiste', 'belluaire'];
  * a lone soldier, living ('living'), of 1 supply ('small') or any ('any'); the workers only ('workers'); an enemy base
  * no armed enemy guards ('bases', an expansion only for 'expansions'). Keyed by type, or `kit:` and a Z socle's weapon.
  */
-export interface Hunt { pack: number; max: number; prey: 'living' | 'small' | 'any' | 'workers' | 'bases' | 'expansions' }
-export const HUNTERS: Record<string, Hunt> = {
+interface Hunt { pack: number; max: number; prey: 'living' | 'small' | 'any' | 'workers' | 'bases' | 'expansions' }
+const HUNTERS: Record<string, Hunt> = {
   // Humains: the Plésiosaure in groups of 3-4 after the workers and lone living soldiers; the Belluaire after the
   // workers and small soldiers alone (in the army only against masses of Créatures, Nains, Légionnaires); one Bourdon
   // drops its bombs on the workers; Légionnaires (Scie d'assaut) in groups of 6-7 and Phalangistes in small groups
@@ -397,7 +396,7 @@ export class AI {
    * soldiers focus their fire on the enemy they can finish.
    */
   /**
-   * Strategies and doctrine (strategy.ts): by default for the camps whose tournament showed a gain (ON_BY_DEFAULT);
+   * Strategies and doctrine (strategy.ts): by default for the camps in ON_BY_DEFAULT;
    * the others play as before (`legacy`) until theirs do.
    * `opts.strategies` or `opts.strategy` turns them on, `opts.legacy` off.
    * `opts.seed`: the game's seed the strategy is drawn with (by default one from the sides and the map).
@@ -653,15 +652,7 @@ export class AI {
     }
     if (this.doctrine === LEGACY) return;
     // The enemy's fighters and armed buildings, as last seen, for `sends` (dominates keeps the same memory).
-    const seen = this.visibleFoes();
-    for (const e of seen) {
-      this.foes.set(e.id, [e.hp + e.shield, this.dps(e)]);
-      this.foeTypes.set(e.id, e.type);
-    }
-    for (const id of this.foes.keys()) {
-      const e = w.entities.get(id);
-      if (!e || (w.sees(this.player, e) && !seen.includes(e))) this.foes.delete(id);
-    }
+    this.knowFoes();
   }
 
   /**
