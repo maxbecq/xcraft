@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { chunkStatic } from './chunks';
+import { chunkStatic, pickCopy } from './chunks';
 
 describe('chunkStatic', () => {
   const ground = () => new PlaneGeometry(96, 96, 96, 96).rotateX(-Math.PI / 2).translate(48, 0, 48);
@@ -33,5 +33,25 @@ describe('chunkStatic', () => {
     root.add(multi, new Mesh(small), new Mesh(ground()));
     expect(chunkStatic(root, 24, 2000)).toBe(0); // 18 432 triangles over 16 squares: 1 152 a square
     expect(root.children).toHaveLength(3);
+  });
+});
+
+describe('pickCopy', () => {
+  it('meets the same ground as the meshes it copies, moved and cut or not', async () => {
+    const { Raycaster, Vector3, DoubleSide } = await import('three');
+    const root = new Group();
+    const land = new Mesh(new PlaneGeometry(96, 96, 48, 48).rotateX(-Math.PI / 2).translate(48, 0, 48), new MeshBasicMaterial());
+    const wall = new Mesh(new PlaneGeometry(10, 4).toNonIndexed().translate(30, 2, 0), new MeshBasicMaterial({ side: DoubleSide }));
+    wall.position.set(0, 0, 40);
+    root.add(land, wall);
+    const copy = pickCopy(root, 8);
+    expect(copy.children.length).toBeGreaterThan(2);
+    const ray = new Raycaster();
+    for (const [o, d] of [[[60, 50, 90], [-0.5, -0.6, -0.6]], [[30, 3, 60], [0, -0.1, -1]], [[10, 30, 10], [0.3, -1, 0.2]]] as const) {
+      ray.set(new Vector3(...o), new Vector3(...d).normalize());
+      const want = ray.intersectObject(root)[0]?.point;
+      const got = ray.intersectObject(copy)[0]?.point;
+      expect(got && want && got.distanceTo(want)).toBeLessThan(1e-6);
+    }
   });
 });

@@ -6,7 +6,7 @@ import { showRecap } from './game/recap';
 import { Recorder } from './game/recap-data';
 import { CameraRig, isoOffset, MAX_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
-import { chunkStatic } from './render/chunks';
+import { chunkStatic, pickCopy } from './render/chunks';
 import { stageAttract } from './game/attract';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
@@ -346,7 +346,7 @@ const issue = (c: Command) => {
 };
 const input = new Input(world, map, PLAYER, {
   camera: () => rig.camera,
-  terrain,
+  terrain: pickCopy(terrain, 8),
   roots: () => units.roots,
   shift: (id) => units.shift(id),
   issue,
@@ -387,6 +387,7 @@ const pointer = holdPointer(
   () => SCROLL.mouse,
 );
 const audio = new Audio();
+audio.prepare(); // behind the loading screen, not on the first tap (see Audio.prepare)
 /** Our units' wordless answer, at most every 0.3 s so a burst of clicks does not chatter. */
 let lastAnswer = 0;
 let lastPicked = new Set<number>();

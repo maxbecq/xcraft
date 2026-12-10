@@ -1,4 +1,4 @@
-import { Box3, Raycaster, Vector2, Vector3, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
+import { Box3, Raycaster, Vector2, Vector3, type Bone, type Camera, type Mesh, type Object3D, type SkinnedMesh } from 'three';
 import { type GameMap, heightAt } from '../map';
 import { FP } from '../sim/fixed';
 import { type Command, type Entity, type World, flies, soars } from '../sim/world';
@@ -1045,7 +1045,13 @@ export class Input {
         // A detached skeleton (the Dieux's godrig) has its bones out of the scene, in the mesh's own frame: brought
         // into the world by the mesh's matrix, or its box sat at the map's corner (QA 0.9.225, G1).
         const detached = skin.bindMode === 'detached';
-        for (const b of skin.skeleton.bones) bone(detached ? b.getWorldPosition(v).applyMatrix4(skin.matrixWorld) : b.getWorldPosition(v));
+        // Each bone's chain brought up to date once from its root bone, not once a bone (getWorldPosition redid every
+        // ancestor for each: most of a tap's time in a fight, tools/perf/input.mjs).
+        for (const b of skin.skeleton.bones) if (!(b.parent as Bone | null)?.isBone) b.updateWorldMatrix(true, true);
+        for (const b of skin.skeleton.bones) {
+          v.setFromMatrixPosition(b.matrixWorld);
+          bone(detached ? v.applyMatrix4(skin.matrixWorld) : v);
+        }
       } else if ((o as Mesh).isMesh && ([] as { visible: boolean }[]).concat((o as Mesh).material).every((m) => m.visible)) {
         // A mesh whose material is hidden (a Z machine's hull box) is not drawn: it does not widen the catch.
         const g = (o as Mesh).geometry;
@@ -1072,6 +1078,21 @@ export class Input {
    * caught by the empty air above it (the user, 06/12: « la zone de sélection du sphinx est trop haute… la zone clicable »).
    */
   private modelRect(root: Object3D): Catch['r'] | null {
+    // Asked again and again by one tap (the pick, the order's target, the hover: each looks at every unit on screen):
+    // worked out once per unit until the handler returns (a microtask), the models still where they were.
+    if (!this.rects) {
+      this.rects = new Map();
+      queueMicrotask(() => (this.rects = null));
+    }
+    if (this.rects.has(root)) return this.rects.get(root)!;
+    const rect = this.measureRect(root);
+    this.rects.set(root, rect);
+    return rect;
+  }
+
+  private rects: Map<Object3D, Catch['r'] | null> | null = null;
+
+  private measureRect(root: Object3D): Catch['r'] | null {
     const camera = this.hooks.camera();
     const r = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     const grow = (x0: number, y0: number, x1: number, y1: number) => ([r.x0, r.y0, r.x1, r.y1] = [Math.min(r.x0, x0), Math.min(r.y0, y0), Math.max(r.x1, x1), Math.max(r.y1, y1)]);

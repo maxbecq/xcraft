@@ -81,3 +81,29 @@ function split(g: BufferGeometry, size: number, perSquare: number): BufferGeomet
     return part;
   });
 }
+
+/**
+ * A copy of `root`'s still meshes for rays only (the ground under a click or a tap), in squares of `size` tiles: the
+ * same triangles, so a ray meets the same points, but tested only in the squares it crosses. On the whole cliff mesh,
+ * a ray tried every one of its triangles: three rays a tap, a fifth of a second on a slowed phone (input.mjs). Never
+ * drawn: not in the scene. Built once, `root` standing still from then on.
+ */
+export function pickCopy(root: Object3D, size: number): Object3D {
+  const copy = new Object3D();
+  root.updateMatrixWorld(true);
+  root.traverse((o) => {
+    if (!(o instanceof Mesh) || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh || (o as { isInstancedMesh?: boolean }).isInstancedMesh) return;
+    const g = o.geometry as BufferGeometry;
+    const plain = !Array.isArray(o.material) && !g.groups.length && g.drawRange.start === 0 && g.drawRange.count === Infinity;
+    for (const part of (plain && split(g, size, 0)) || [g]) {
+      const m = new Mesh(part, o.material);
+      m.matrixAutoUpdate = false;
+      m.matrix.copy(o.matrixWorld);
+      m.matrixWorld.copy(o.matrixWorld);
+      m.layers.mask = o.layers.mask;
+      copy.add(m);
+    }
+  });
+  copy.matrixAutoUpdate = false;
+  return copy;
+}

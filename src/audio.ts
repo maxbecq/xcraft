@@ -22,23 +22,36 @@ export class Audio {
   private readonly files = new Map(BAKED.map((n) => [n, fetch(`${import.meta.env.BASE_URL}sfx/${n}.mp3`).then((r) => r.arrayBuffer()).catch(() => null)]));
   private readonly baked = new Map<Sfx, AudioBuffer>();
 
+  /** A context made ahead (prepare), not yet unlocked by a gesture: `ctx` stays null till then, so nothing queues. */
+  private made: AudioContext | null = null;
+
+  /**
+   * Makes the sound context ahead, behind the loading screen: made at the first tap, it held that tap's frame a fifth
+   * of a second on a slowed phone (tools/perf/input.mjs). It stays suspended, silent, until start().
+   */
+  prepare(): void {
+    if (this.made || this.ctx) return;
+    this.made = new AudioContext();
+    this.master = this.made.createGain();
+    this.master.connect(this.made.destination);
+    this.noise = this.made.createBuffer(1, this.made.sampleRate / 4, this.made.sampleRate);
+    const d = this.noise.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const made = this.made;
+    for (const [name, file] of this.files) {
+      file.then((b) => b && made.decodeAudioData(b)).then((buf) => buf && this.baked.set(name, buf)).catch(() => {});
+    }
+  }
+
   /** Must be called from a user gesture (browsers keep audio locked until then). */
   start(): void {
     // iOS only unlocks audio at the end of a touch: a context made earlier stays suspended until then.
-    if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
-      return;
+    if (!this.ctx) {
+      this.prepare();
+      this.ctx = this.made;
+      this.level();
     }
-    this.ctx = new AudioContext();
-    this.master = this.ctx.createGain();
-    this.level();
-    this.master.connect(this.ctx.destination);
-    this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate / 4, this.ctx.sampleRate);
-    const d = this.noise.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    for (const [name, file] of this.files) {
-      file.then((b) => b && this.ctx!.decodeAudioData(b)).then((buf) => buf && this.baked.set(name, buf)).catch(() => {});
-    }
+    if (this.ctx!.state === 'suspended') void this.ctx!.resume();
   }
 
   /** The player's volume and mute (Options, pause menu), applied to everything played. */
