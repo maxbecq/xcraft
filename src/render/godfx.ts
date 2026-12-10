@@ -564,13 +564,14 @@ export class Crests {
 const TETHER_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW; uniform float uTime; varying vec2 vUv;
 void main() {
   // A ribbon from uA to uB turned to the camera (position.x -0.5..0.5 along it, position.y across), bent into a slow
-  // sinuous wave running along it towards its far end, still at both ends (the user 10/12: « plus vivant et organique »).
+  // sinuous wave running along it towards its far end, still at both ends (the user 10/12: « plus vivant et organique »;
+  // then « La variation sinusoïde du rayon est trop appuyée »: a slight quiver, near straight).
   vec4 a = viewMatrix * vec4(uA, 1.0), b = viewMatrix * vec4(uB, 1.0);
   vec2 d = b.xy - a.xy;
   float len = max(length(d), 1e-4);
   vec2 across = vec2(-d.y, d.x) / len;
   float u = position.x + 0.5;
-  float wave = sin(3.1416 * u) * uW * 0.16 * (sin(u * len * 0.9 - uTime * 5.0) + 0.45 * sin(u * len * 2.3 - uTime * 8.0 + 1.7));
+  float wave = sin(3.1416 * u) * uW * 0.06 * (sin(u * len * 0.9 - uTime * 5.0) + 0.45 * sin(u * len * 2.3 - uTime * 8.0 + 1.7));
   vec4 mv = mix(a, b, u);
   mv.xy += across * (position.y * uW + wave);
   gl_Position = projectionMatrix * mv;
