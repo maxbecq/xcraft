@@ -112,6 +112,12 @@ export interface RigSpec {
    */
   fore?: { arm: number; elbow: [number, number, number]; hand: [number, number, number] };
   /**
+   * Walking, the forearms bend at the elbow and swing a little after their arm (rad, the most it bends past its rest):
+   * the free arm's on its `fore` bone, the props arm's within its hold (Rig.elbowFlex, render/units.ts hammer). Thor of
+   * 10/12, the user: « Les bras sont trop rigides pendant le déplacement. Il manque une articulation entre l'avant bras et le bras. »
+   */
+  elbowSwing?: number;
+  /**
    * The props arm's elbow (model frame): its forearm and fist past it go on a bone of their own carrying the grip, so
    * the view turns fist and forearm with the shaft and the shaft stays across the fist as made (Thor, 03/12).
    */
@@ -121,8 +127,12 @@ export interface RigSpec {
    * frame; arm 1 mirrored in x). Each forearm and hand on a bone of its own (`elbows`), the props' grip on arm 0's.
    */
   elbows?: { elbow: [number, number, number]; hand: [number, number, number] };
-  /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike. */
+  /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike; only
+   * the free ones (holding no props) when it has props. */
   armsDown?: number;
+  /** The reaching arm's forearm (`fore`) at rest, unbent this far (rad) from its modelled pose: a hand held up and
+   * out let down (Thor, the user 10/12: « bras droit plus proche du corps et moins levé »). */
+  foreRest?: number;
   /** A short, stocky walker: the body bobs deeper on each step and the shoulders roll against the hips. */
   stocky?: boolean;
   /**
@@ -173,6 +183,13 @@ export interface RigSpec {
    */
   flutter?: boolean;
   /**
+   * The robe's middle panels, before and behind, between the legs (`_robe`, below the hips): each on two bones, at the
+   * hips and at the knees. Walking they go as the legs between them did (half each); as Thor kneels to strike
+   * (units.ts hammer) the front one follows the forward thigh and falls again from the knee, the back one the back leg
+   * down to the ground (the user, 11/12: « la robe reste trop droite lorsque Thor se penche pour frapper »).
+   */
+  skirt?: boolean;
+  /**
    * A body of loose stones (the Golem D3, the user 06/12: "pierres taillées" that roll as it walks): each stone, its
    * vertices marked by the model (`_stone`, its number from 1, tools/blender/dieux/golem_d3.py), bound whole to a
    * bone of its own under the bone it mostly sat on. Each step ("avalanche"): compact as the foot lands, the stones
@@ -194,14 +211,18 @@ const STANCE = 0.6;
 export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
   // Feet planted on all but Gaïa (the user, 03/12: they slid, the body going on while a foot was down).
-  // Thor at the David canon, option B (Meshy 7.1 Ultra from the board's four views, 05/12, tools/meshy/thordavid.py):
-  // his shoulders at 2.95, arms beyond the chest (|x| 0.4); his hammer a part of its own, whole on arm 1 (his right
-  // hand, -x, as on the board: units.ts hammer swings arm 1). His fist round the shaft at (-0.85, 2.18, 0.14), the
-  // forearm up to the elbow at (-0.62, 2.55, -0.25); the left hand open by the thigh, a little out from it. Hips and
-  // knees as the B3's, the robe's hem as low.
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 3.1, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.85, 2.18, 0.14], grasp: [-0.56, 2.56, -0.33], armBack: -0.25, pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
-    hands: [[1, -0.83, 2.18, 0.05, 0.22], [1, -0.73, 2.36, -0.1, 0.18], [0, 0.9, 1.8, -0.03, 0.2]],
-    fore: { arm: 0, elbow: [0.85, 2.5, -0.25], hand: [0.9, 1.8, -0.03] }, ring: true, heavy: true, flutter: true },
+  // Thor of 10/12 (the user: « générer une alternative à partir des planches 2D »): Meshy t2.5 from the face view of the
+  // painted board v2 (tools/meshy/thornouveau.py), since 10/12 in the armour of board 5 (thorarmure.py: its fist where the
+  // robe's was, within 0.05; the rest of the rig kept), his cloth cape in the team colour on its chain (flutter,
+  // tools/meshy/thornouveau-cape.py; the user 11/12: « la cape simple blender », « la couleur joueur »). His
+  // shoulders at 2.95, arms beyond the chest (|x| 0.45); his hammer a part of its own, whole on arm 1 (his right hand,
+  // -x): the shaft upright in his fist at (-0.86, 2.39, 0.59), held out before him, the forearm level back to the
+  // elbow at (-0.8, 2.42, -0.04); the left hand open by the thigh, out from it and forward, its elbow at (0.82, 2.42,
+  // -0.02) (the armour's gauntlets, measured on thorarmure.py's model). Hips and knees as before.
+  thor: { kind: 'walk', hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 0.8, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.8, 2.42, -0.04], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
+    // the free arm in against the body, its hand let down, its elbow bending through the walk (no stiff stick, 10/12)
+    hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.4, armsDown: 0.22, foreRest: 0.4,
+    fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, heavy: true, flutter: true, skirt: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
@@ -328,12 +349,18 @@ export interface Rig {
   fore?: Object3D;
   /** The props arm's forearm and fist (RigSpec.grasp), carrying the grip. */
   grasp?: Object3D;
+  /** How far the props arm's forearm bends this frame, walking (RigSpec.elbowSwing; rad, about the model's x). */
+  elbowFlex?: number;
   /** Each arm's forearm and hand (RigSpec.elbows), under its arm. */
   elbows?: Object3D[];
   /** Rest heights of hips and torso; gait phase; how much it walks (0..1); last place; ground speed; world size of a model unit. */
   rest: [number, number];
   phase: number;
   walk: number;
+  /** The cape's stand-off while fighting, eased (flutter). */
+  capeFight?: number;
+  /** How far forward the chest leans in a pose of the view's own (units.ts hammer): the cape falls back from it. */
+  capeDroop?: number;
   at: [number, number] | undefined;
   speed: number;
   scale: number;
@@ -352,6 +379,8 @@ export interface Rig {
   flap?: { ph: number; amp: number; rate: number; boost: number; was: boolean };
   /** The cape's chain (RigSpec.flutter), shoulders to hem. */
   capes?: Object3D[];
+  /** The robe's panels (RigSpec.skirt): front at the hips, front at the knees, back at the hips, back at the knees. */
+  skirt?: Object3D[];
 }
 
 /**
@@ -454,7 +483,13 @@ export function procRig(scene: Group, spec: RigSpec): void {
     let parent: Object3D = torso;
     for (const f of CAPE_JOINTS) capes.push((parent = node(`cape_${capes.length}`, parent, 0, capeAt.top + (capeAt.hem - capeAt.top) * f, capeAt.z(f))));
   }
-  bones.push(...capes, ...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
+  const skirt: Object3D[] = [];
+  if (spec.skirt && spec.knee)
+    for (let k = 0; k < 2; k++) {
+      const top = node(`skirt_${skirt.length}`, hips, 0, spec.hip);
+      skirt.push(top, node(`skirt_${skirt.length + 1}`, top, 0, spec.knee));
+    }
+  bones.push(...capes, ...skirt, ...(tail ? [tail] : []), ...(neck ? [neck] : []), ...paws, ...legs, ...shins, ...arms, ...wings, ...segs, ...tents.flat(), ...(grip ? [grip, haft!] : []), ...(fore ? [fore] : []), ...(grasp ? [grasp] : []), ...elbows);
   const shoulder = spec.fore && arms[spec.fore.arm] ? arms[spec.fore.arm].getWorldPosition(new Vector3()) : undefined;
   const along = shoulder && new Vector3(...spec.fore!.hand).sub(shoulder).normalize();
   const elbow = spec.fore && new Vector3(...spec.fore.elbow);
@@ -535,6 +570,18 @@ export function procRig(scene: Group, spec: RigSpec): void {
         w[index(sh)] += w[l] * f;
         w[l] *= 1 - f;
       });
+      // The robe's middle, between the legs, onto its panels: off the legs (and shins), on the hips' bone of its panel
+      // down to the knee, its knee's below.
+      if (skirt.length && robe > 0 && p.y < spec.hip + 0.05) {
+        const share = robe * (1 - smooth(0.18, 0.38, Math.abs(p.x))) * smooth(spec.hip + 0.05, spec.hip - 0.15, p.y);
+        if (share > 0) {
+          for (let k = 0; k < w.length; k++) w[k] *= 1 - share;
+          const at = p.z >= 0 ? 0 : 2;
+          const u = smooth(spec.knee! + 0.15, spec.knee! - 0.15, p.y);
+          w[index(skirt[at])] += share * (1 - u);
+          w[index(skirt[at + 1])] += share * u;
+        }
+      }
       if (spec.armLow !== undefined && p.y < spec.armLow)
         for (const arm of arms) {
           const a = index(arm);
@@ -1015,7 +1062,7 @@ export function findRig(body: Object3D, scale: number, seed: number): Rig | unde
     return { bone, rest: bone.position.clone(), out, axis, pace: (0.5 + 0.5 * rnd(8)) * (rnd(9) < 0.5 ? -1 : 1),
       angle: 0, wobble: wobble.normalize(), ph: rnd(4) * Math.PI * 2, lift, held: !!bone.userData.held };
   });
-  return { spec, root, hips, torso, tail, neck, capes: all('cape'), paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
+  return { spec, root, hips, torso, tail, neck, capes: all('cape'), skirt: all('skirt'), paws: all('paw'), grip, haft, fore, grasp, elbows: all('elbow'), legs: all('leg'), shins: all('shin'), arms: all('arm'), wings: all('wing'), segs: all('seg'), tents, stones, rest: [hips.position.y, torso.position.y], phase: seed, walk: 0, at: undefined, speed: 0, scale, seed };
 }
 
 const HIPS_Q = new Quaternion();
@@ -1080,23 +1127,36 @@ function ground(r: Rig, lean: number[], k: number): void {
  */
 export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, moving: boolean, turn: number, fighting: boolean): void {
   pose(r, x, z, dt, t, moving, turn, fighting);
-  if (r.capes?.length) flutter(r, dt, t);
+  if (r.capes?.length) flutter(r, dt, t, fighting);
+  // the robe's middle panels as the legs between them (RigSpec.skirt); units.ts hammer poses them as he kneels
+  if (r.skirt?.length === 4) {
+    const between = (r.legs[0].rotation.x + r.legs[1].rotation.x) / 2;
+    r.skirt[0].rotation.x = r.skirt[2].rotation.x = between;
+    r.skirt[1].rotation.x = r.skirt[3].rotation.x = r.shins.length > 1 ? (r.shins[0].rotation.x + r.shins[1].rotation.x) / 2 : 0;
+  }
   if (r.stones?.length) avalanche(r, dt, t);
   r.root.updateMatrixWorld(true); // out of the scene: three does not
 }
 
 /**
- * The cape (RigSpec.flutter): a slow wave running down it at rest; walking, it flies back further the lower down, with
- * a quicker, livelier wave and a lift on each step. Never forward of its rest, so it does not go through the legs.
+ * The cape (RigSpec.flutter), hanging with its weight (the user, 11/12: walking, its hem stayed lifted, « pas
+ * réaliste »): at rest a slow wave running down it; walking, its top and middle lift a little and swing with the step,
+ * each joint lower down a little later and slower, the lowest turning back down so the hem hangs; fighting, it stands
+ * off the back a little (the haft's foot pushes it further: units.ts hammer). Never forward of its rest, past its top joint.
  */
-function flutter(r: Rig, dt: number, t: number): void {
+function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const k = r.walk;
-  const step = Math.sin(r.phase * 2);
+  const f = (r.capeFight = (r.capeFight ?? 0) + ((fighting ? 1 : 0) - (r.capeFight ?? 0)) * Math.min(1, dt * 4));
   r.capes!.forEach((c, i) => {
-    const wave = Math.sin(t * (1.3 + 0.9 * k) - i * 1.1 + r.seed) * (0.035 + 0.05 * k);
-    const back = (0.03 + i * 0.015) + (0.1 + 0.07 * i) * k + step * 0.03 * k;
-    c.rotation.x += (Math.max(0, back + wave) - c.rotation.x) * Math.min(1, dt * 6);
-    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.02 + 0.02 * k);
+    const step = Math.sin(r.phase * 2 - i * 0.9) * (0.035 - i * 0.008) * k;
+    const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k);
+    const lift = [0.07, 0.04, -0.05][i] ?? 0;
+    const fight = [0.12, -0.03, -0.05][i] ?? 0;
+    // below its top, it falls back towards the ground as he leans forward (struck, it lay flat over his back)
+    const droop = i === 1 ? -0.85 * (r.capeDroop ?? 0) : 0;
+    const want = (i ? 0 : 0.03) + lift * k + step + wave + fight * f + droop;
+    c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4));
+    c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.015 + 0.015 * k);
   });
 }
 
@@ -1339,7 +1399,14 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         const free = s.freeSwing !== undefined && !Object.values(s.props ?? {}).includes(i);
         ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * ((free ? s.freeSwing : s.armSwing) ?? 0.6) * k + (fighting ? -0.25 : 0), 10);
       });
-    if (s.armsDown) r.arms.forEach((a, i) => ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
+    if (s.armsDown) r.arms.forEach((a, i) => !Object.values(s.props ?? {}).includes(i) && ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
+    if (s.elbowSwing) {
+      // Each forearm bends most a little after its arm has swung forward (its arm's sway, a quarter beat late).
+      const bend = (i: number) => -s.elbowSwing! * (0.5 + 0.5 * (i ? 1 : -1) * -Math.sin(ph - 0.9)) * k;
+      if (r.fore && s.fore) r.fore.rotation.set(bend(s.fore.arm) + (s.foreRest ?? 0), 0, 0);
+      const held = Object.values(s.props ?? {})[0];
+      if (held !== undefined) r.elbowFlex = bend(held) * 0.5;
+    }
     r.elbows?.forEach((e) => (ease(e, 'x', -0.2, 10), ease(e, 'y', 0, 10), ease(e, 'z', 0, 10))); // a little bent, at ease
     return;
   }

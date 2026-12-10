@@ -2,10 +2,10 @@ import { AdditiveBlending, BufferAttribute, CanvasTexture, Mesh, MeshBasicMateri
 import { veinTime } from './models';
 import { RIGS } from './godrig';
 
-/** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thordavid.py, held upright). */
-export const THOR_SHAFT = new Vector3(-0.13, 1, 0.2).normalize();
+/** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thornouveau.py, held upright). */
+export const THOR_SHAFT = new Vector3(0, 1, 0);
 /** How far the hammer's head reaches down the shaft from its far end (model units, measured on its mesh). */
-export const THOR_HEAD_LENGTH = 0.7;
+export const THOR_HEAD_LENGTH = 0.45;
 /** Low quality (mobile): the rim alone, no veins (main.ts sets it from the quality). */
 export const hammerLite = { value: false };
 /** How white-hot the hammer's head is (0 to some 1.5): his Courroux charged, and its blow landing (render/effects.ts).
@@ -47,7 +47,7 @@ float hLin(vec3 x) {
 }`;
 
 /** How far the aura's shell stands off the head's surface (model units: some 5 % of the head's width). */
-const SHELL_PUSH = 0.045;
+const SHELL_PUSH = 0.02; // (0.045: a pale envelope round the light grey head, read as ice, the vigie 10/12)
 
 let shellMaterial: MeshBasicMaterial | undefined;
 
@@ -78,9 +78,11 @@ function shell(): MeshBasicMaterial {
       if (vHeadS < 0.02) discard;
       float t = veinTime;
       // The camera is orthographic: its view along z in view space.
-      float rim = pow(1.0 - clamp(abs(normalize(vN).z), 0.0, 1.0), 2.6);
+      // (a thin rim: wide and bright over the light grey steel it read as glass, as ice, the vigie 10/12)
+      // (still milky on its edges against the grey: narrower and bluer, the user 10/12)
+      float rim = pow(1.0 - clamp(abs(normalize(vN).z), 0.0, 1.0), 6.0);
       float breath = 0.85 + 0.15 * sin(t * 2.6) + 0.06 * sin(t * 7.1);
-      vec3 c = vec3(0.22, 0.5, 1.0) * (rim * 2.0 + 0.02) * breath;
+      vec3 c = vec3(0.12, 0.38, 1.0) * rim * 0.45 * breath;
       if (!hammerLite) {
         // v7 (the user 05/12: fluid, not electric): a few short arcs, sharp and kinked, white-blue at heart, blue at
         // their edges; v8 (not intermittent): always there, drifting and redrawn without a break, never blinking.

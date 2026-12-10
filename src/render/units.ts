@@ -4728,9 +4728,10 @@ export class EntityRenderer {
     else if (since < hold + rise) down = 1 - smoothstep((since - hold) / rise);
     const rest = 1 - up - down;
     if (since >= 0) arc = 2 + rest;
-    // Blended with the walk's pose (stepRig, which eases back from here); the arms' inward turn is the swing's alone.
-    const mix = (o: Object3D, axis: 'x' | 'z', poseUp: number, poseDown: number) => (o.rotation[axis] = (axis === 'z' ? 0 : o.rotation[axis] * rest) + poseUp * up + poseDown * down);
+    // Blended with the walk's pose (stepRig, which eases back from here); the arms' inward turn is the swing's alone,
+    // but for the free arm's, let down against his side (RigSpec.armsDown, the user 10/12).
     const [left0, right1] = r.arms;
+    const mix = (o: Object3D, axis: 'x' | 'z', poseUp: number, poseDown: number) => (o.rotation[axis] = (axis === 'z' && o !== left0 ? 0 : o.rotation[axis] * rest) + poseUp * up + poseDown * down);
     left0.rotation.y = 0; // the left arm's reach for the shaft (below) is worked out afresh each frame
     {
       // Both arms on the shaft, his left (+x, arm 0) reaching across to it.
@@ -4740,20 +4741,33 @@ export class EntityRenderer {
       mix(right1, 'z', 0.9, 0.65);
       // Raised, the back arched a little; struck, the chest well forward over the blow.
       mix(r.torso, 'x', -0.16, 0.75);
+      r.capeDroop = Math.max(0, r.torso.rotation.x);
       // Down on his right knee: the left leg (leg 0, +x) forward, the right back, the hips dropped.
       mix(r.legs[0], 'x', 0, -0.95);
       mix(r.legs[1], 'x', 0, 1.2);
       r.hips.position.y -= r.spec.hip * 0.4 * down;
+      // The robe's middle (godrig.ts RigSpec.skirt): before, over the forward thigh and down again from the knee;
+      // behind, along the back leg to the ground.
+      if (r.skirt?.length === 4) {
+        mix(r.skirt[0], 'x', 0, -0.8);
+        mix(r.skirt[1], 'x', 0, 0.75);
+        mix(r.skirt[2], 'x', 0, 0.6);
+        mix(r.skirt[3], 'x', 0, 0.5);
+      }
     }
-    // The hammer: in the fist, level and head forward at rest and walking (as the Nain carries his, the user 03/12:
-    // never dragged), behind his back raised, ahead struck.
+    // The hammer: in the fist, upright at his side at rest and walking (as on the board, the user 10/12; its foot off
+    // the ground, never dragged), behind his back raised, ahead struck.
     r.root.updateMatrixWorld(true);
     // Through the top each way: straight from behind his head to the ground ahead would swing it under him.
     if (arc <= 1) thorArc(THOR_REST, THOR_TOP, THOR_UP, arc);
     else if (arc <= 2) thorArc(THOR_UP, THOR_TOP, THOR_DOWN, arc - 1);
     else THOR_Q.copy(THOR_DOWN).slerp(THOR_REST, arc - 2);
-    // Carried, it turns with his shoulders as he walks (render/godrig.ts sway).
-    if (rest > 0) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
+    // Carried, it turns with his shoulders as he walks (render/godrig.ts sway), and swings a little with his forearm
+    // bending at the elbow (RigSpec.elbowSwing), within his hold.
+    if (rest > 0) {
+      if (r.elbowFlex) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(X_AXIS, r.elbowFlex * rest));
+      THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
+    }
     // Fist and forearm turn with the shaft at rest and walking (the user, 03/12: the shaft across the closed fingers,
     // as a real hold).
     const turned = r.grasp ?? r.grip;
@@ -4776,7 +4790,7 @@ export class EntityRenderer {
     // Through the swing the left fist holds the shaft under the right: a two-bone reach (arm, forearm) to it.
     const fore = r.spec.fore;
     if (r.fore && fore) {
-      r.fore.quaternion.identity();
+      // From the walk's pose (stepRig bends it at the elbow, render/godrig.ts elbowSwing), reaching for the shaft as he swings.
       const k = up + down;
       const hand = THOR_H.set(fore.hand[0] - fore.elbow[0], fore.hand[1] - fore.elbow[1], fore.hand[2] - fore.elbow[2]);
       if (k > 0) {
@@ -4787,6 +4801,62 @@ export class EntityRenderer {
         thorReach(left0, r.fore, hand, at.addScaledVector(dir, t), k);
       }
       r.root.updateMatrixWorld(true);
+    }
+    // His cloth cape (godrig.ts flutter) stands off his back where the haft's foot would come through it (the user,
+    // 11/12: it pierced the cape as he struck): its top joint turned back just past the foot, then let fall slowly.
+    const cape = r.capes?.[0];
+    if (cape && up + down > 0 && this.thorHead(v, r.haft, THOR_T, true) && ud.thorButt) {
+      const foot = (cape.parent as Object3D).worldToLocal(THOR_T.copy(ud.thorButt as Vector3).applyMatrix4(THOR_M)).sub(cape.position);
+      const hang = r.capes![1]?.position;
+      if (hang && foot.y < -0.2 && Math.abs(foot.x) < 1) {
+        // Only while it is raised behind him: struck, the foot rides over his bent back and the cape lies under it
+        // (lifted to it, the cape stood flat above his back at the blow, the user 10/12).
+        const need = (Math.atan2(-foot.z, -foot.y) - Math.atan2(-hang.z, -hang.y) + 0.12) * (1 - down);
+        if (need > cape.rotation.x) {
+          cape.rotation.x = need;
+          r.root.updateMatrixWorld(true);
+        }
+      }
+      // Struck, its top laid back on his shoulders (no fighting stand-off), the rest falling from there below.
+      if (down > 0) {
+        cape.rotation.x *= 1 - down;
+        r.root.updateMatrixWorld(true);
+      }
+      // Below that, the cloth falls: each lower joint turned no further out than straight down (the user, 10/12: it
+      // stood out flat behind him at the blow).
+      for (let i = 1; i < r.capes!.length; i++) {
+        const c = r.capes![i];
+        const seg = (r.capes![i + 1] ?? c).position;
+        c.getWorldPosition(CAPE_W).y -= 1;
+        const fall = (c.parent as Object3D).worldToLocal(CAPE_W).sub(c.position);
+        const hang = Math.atan2(-fall.z, -fall.y) - Math.atan2(-seg.z, -seg.y);
+        if (hang < c.rotation.x) {
+          c.rotation.x = hang;
+          c.updateMatrixWorld(true);
+        }
+      }
+      // Nor through him: bent over the blow, his plated hips and the leg knelt behind came out through it as it hung
+      // (the user, 10/12): each joint, top down, turned out just enough for its stretch of cloth to pass behind them.
+      const obs = (ud.capeObs ??= capeObstacles(v.model, r.capes![0])) as [SkinnedMesh, number][];
+      const clear = new URLSearchParams(location.search).get('alt') === 'clair' ? CAPE_CLEAR_ROBE : CAPE_CLEAR;
+      for (let i = 0; i < r.capes!.length; i++) {
+        const c = r.capes![i];
+        const next = r.capes![i + 1];
+        const seg = (next ?? c).position;
+        const len = seg.length() * (next ? 1 : CAPE_HEM);
+        const at = Math.atan2(-seg.z, -seg.y);
+        let turn = 0;
+        for (const [m, k] of obs) {
+          const p = c.worldToLocal(m.getVertexPosition(k, CAPE_W));
+          const along = (p.y * seg.y + p.z * seg.z) / seg.length();
+          if (along < 0 || along > len || Math.abs(p.x) > 0.55) continue;
+          turn = Math.max(turn, Math.atan2(-p.z, -p.y) - at + clear / Math.max(0.3, Math.hypot(p.y, p.z)));
+        }
+        if (turn > 0) {
+          c.rotation.x += turn;
+          c.updateMatrixWorld(true);
+        }
+      }
     }
     // The head meets the ground: the impact goes where it is, as posed (the user, 03/12), once per blow.
     if (since >= 0 && since < hold) {
@@ -4820,6 +4890,13 @@ export class EntityRenderer {
       const head = new Box3();
       for (let i = 0; i < pos.count; i++) if (p.fromBufferAttribute(pos, i).clone().sub(g).dot(THOR_SHAFT) > far - THOR_HEAD_LENGTH) head.expandByPoint(p);
       ud.thorMiddle = head.getCenter(new Vector3());
+      // The haft's foot: the points within a little of its near end (the cape stands off it, hammer()).
+      let near = Infinity;
+      for (let i = 0; i < pos.count; i++) near = Math.min(near, p.fromBufferAttribute(pos, i).sub(g).dot(THOR_SHAFT));
+      const foot = new Vector3();
+      let m = 0;
+      for (let i = 0; i < pos.count; i++) if (p.fromBufferAttribute(pos, i).clone().sub(g).dot(THOR_SHAFT) < near + 0.06) (foot.add(p), m++);
+      ud.thorButt = foot.divideScalar(Math.max(1, m));
       ud.thorSkin = skin;
       ud.thorBone = skin.skeleton.bones.indexOf(haft as never);
     }
@@ -6105,11 +6182,44 @@ const hold0 = (pace: unknown) => ((pace as number | undefined) ?? 1400) * 0.14;
 /** How far the shaft is slid towards its head in the fist (model units): held by its middle, carried and swung (the
  * user, 07/12: « Il doit le tenir par le milieu, ce qui l'aidera à avoir moins de recul pour frapper »; it was carried
  * near its foot, 1.7, and swung near its end, 1.5). */
-const THOR_CARRY = 0.71;
+// Carried upright (10/12), its foot just off the ground: held where it was made, a little up the shaft.
+const THOR_CARRY = 0.12;
 const THOR_SWING = 0.71;
 /** The left fist's place on the shaft, below the right one: at least, at most. */
 const THOR_BELOW = [0.28, 0.55];
 const THOR_T = new Vector3();
+const CAPE_W = new Vector3();
+/** The cape's last joint to its hem, against that joint's own stretch (CAPE_JOINTS 0.4, 0.75; the hem at 1). */
+const CAPE_HEM = 0.25 / 0.35;
+/** How far the cape keeps off his body as it clears it (model units): its cloth's thickness and a little more. The
+ * light-robed Thor (models.ts ALT_MODEL, ?alt=clair) further: round under his robe, his hips showed through it. */
+const CAPE_CLEAR = 0.07;
+const CAPE_CLEAR_ROBE = 0.16;
+
+/**
+ * Thor's body behind him, off the cape's cloth and below its top: a few hundred of its skinned vertices (mesh and
+ * index), worked out once, which the cape is kept behind as he strikes. His hammer apart.
+ */
+function capeObstacles(model: Object3D, top: Object3D): [SkinnedMesh, number][] {
+  const all: [SkinnedMesh, number][] = [];
+  model.traverse((o) => {
+    if (!(o instanceof SkinnedMesh)) return;
+    if ((Array.isArray(o.material) ? o.material[0] : o.material)?.name === 'marteau') return;
+    const bone = o.skeleton.bones.indexOf(top as never);
+    if (bone < 0) return;
+    // the cape's top at rest, in the mesh's bound frame
+    const y = new Matrix4().copy(o.skeleton.boneInverses[bone]).invert().elements[13];
+    const pos = o.geometry.getAttribute('position');
+    const cape = o.geometry.getAttribute('_cape');
+    for (let i = 0; i < pos.count; i++) {
+      if (cape && cape.getX(i) > 0.3) continue;
+      if (pos.getZ(i) > 0.05 || Math.abs(pos.getX(i)) > 0.55 || pos.getY(i) > y - 0.1 || pos.getY(i) < 0.1) continue;
+      all.push([o, i]);
+    }
+  });
+  const step = Math.max(1, Math.floor(all.length / 500));
+  return all.filter((_, i) => i % step === 0);
+}
 const THOR_H = new Vector3();
 const THOR_DIR = new Vector3();
 const TK_S = new Vector3();
@@ -6160,7 +6270,8 @@ function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3
 }
 /** The shaft's way at rest (level, head ahead), raised (head up over his right shoulder, across him) and struck (ahead, low, to his right). */
 const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
-const THOR_REST = thorTurn(0.2, 0.35, 1);
+// at rest and walking upright at his side, in his right fist, as on the board (the user, 10/12); it was carried level
+const THOR_REST = thorTurn(0, 1, 0.06);
 const THOR_TOP = thorTurn(0, 1, 0.15);
 const THOR_UP = thorTurn(0, -0.3, -1);
 // struck steeper since 07/12, held by the middle: the head, nearer the fist, still down on the ground

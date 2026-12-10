@@ -341,7 +341,8 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
-const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71' };
+// Thor in his light paint of 10/12 (white robe, gold runes), beside his armour of board 5 (tools/meshy/thorarmure.py).
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
@@ -380,8 +381,11 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // a clump of papyrus cards as parts of their own that fontaineFx brings to life (xcraft-revues/dieux/batiments/
   // fontaine-nil, tools/blender/dieux/fontaine_nil); 2 wide on its 2 tiles; the Blender fountain stays as fontaine.glb
   'fontaine',
-  // Thor at the David canon, option B (05/12): Meshy 7.1 from the board's face, 3/4, profile and back views, a meshy-7 4K
-  // texture, 4.1 high as before (tools/meshy/thordavid.py; xcraft-revues/dieux/canon-david/thor)
+  // Thor of 10/12: Meshy t2.5 from the face view of the painted board v2, a meshy-n1 2K
+  // texture, 4.18 high as before (tools/meshy/thornouveau.py; xcraft-revues/dieux/thor/nouveau-2d), his cloth cape added
+  // in Blender (tools/meshy/thornouveau-cape.py); since 10/12 in the armour of board 5 « Roi en armure », its skirt
+  // anthracite (tools/meshy/thorarmure.py; xcraft-revues/dieux/thor/tenues-1012/roi-armure), the robe in its light
+  // paint kept as thor-clair.glb (?alt=clair)
   'thor',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
@@ -527,53 +531,6 @@ function flatBand(m: MeshStandardMaterial): void {
         #include <opaque_fragment>`);
   };
 }
-/** Thor's cape (the user, 06/12: "un vrai rendu de tissu qui flotte … une petite couche holographique cyan
- * discrète"), on the cloth marked `_cape` (tools/meshy/thor-capemask.py) in the team colour: a darker lining on the
- * side turned to the body, a soft sheen along its grazing edges (folds and sheen halved, 06/12: "plis verticaux
- * marqués, longs reflets blancs"), and over it a faint cyan iridescence with thin
- * lines climbing it on the veinTime clock. The blue stays the cloth's colour. */
-function capeCloth(m: MeshStandardMaterial): void {
-  if (m.userData.capeCloth) return; // once per material, whichever of its meshes calls first
-  m.userData.capeCloth = true;
-  const key = m.customProgramCacheKey();
-  m.customProgramCacheKey = () => `${key}capecloth`;
-  const prev = m.onBeforeCompile;
-  m.onBeforeCompile = (shader, r) => {
-    prev.call(m, shader, r);
-    shader.uniforms.veinTime = veinTime;
-    const decl = 'varying float vCape;\nvarying float vLining;\nvarying vec3 vCapeW;\nvarying float vFoldA;\nvarying vec3 vFoldT;\n';
-    shader.vertexShader = `attribute float _cape;\n${decl}${shader.vertexShader}`
-      .replace('#include <project_vertex>', `#include <project_vertex>
-        vCape = _cape;
-        vLining = smoothstep(0.0, 0.5, objectNormal.z); // the model faces +Z, the cape hangs behind it
-        vCapeW = (modelMatrix * vec4(transformed, 1.0)).xyz - modelMatrix[3].xyz;
-        vFoldA = atan(position.x, -position.z); // angle round the body, 0 at the middle of the back
-        vFoldT = normalize(normalMatrix * normalize(cross(vec3(0.0, 1.0, 0.0), objectNormal) + 1e-4));`);
-    shader.fragmentShader = `uniform float veinTime;\n${decl}${shader.fragmentShader}`
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float cloth = smoothstep(0.5, 0.9, vCape) * teamMask;
-        // folds falling down the cloth, swaying slowly: a wave across it bends the normal and shades the hollows
-        float foldP = vFoldA * 12.0 + 0.9 * sin(veinTime * 1.1 + vFoldA * 2.5 + vCapeW.y * 0.8);
-        roughnessFactor = mix(roughnessFactor, 0.75, cloth);`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-        metalnessFactor = mix(metalnessFactor, 0.0, cloth);
-        diffuseColor.rgb *= (1.0 - 0.5 * vLining * cloth) * (1.0 - 0.28 * cloth * pow(0.5 - 0.5 * cos(foldP), 1.5));`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal = normalize(normal + vFoldT * sin(foldP) * 0.5 * cloth);`)
-      .replace('#include <opaque_fragment>', `{
-          vec3 cView = isOrthographic ? vec3(0.0, 0.0, 1.0) : normalize(vViewPosition);
-          float cFres = 1.0 - clamp(abs(dot(normal, cView)), 0.0, 1.0);
-          // a soft sheen on the outer face, in a paler team colour, brightest along the folds' ridges
-          outgoingLight += mix(teamColor, vec3(1.0), 0.3) * (pow(cFres, 3.0) * 0.16 + 0.03 * (0.5 + 0.5 * cos(foldP))) * (1.0 - 0.8 * vLining) * cloth;
-          // the holographic layer: cyan to pale violet with the angle, thin lines and a wider band rising the cloth
-          vec3 holo = mix(vec3(0.1, 0.95, 1.0), vec3(0.55, 0.55, 1.0), 0.5 + 0.5 * sin(cFres * 7.0 + foldP * 0.5 + vCapeW.y * 2.0 - veinTime * 0.8));
-          float lines = pow(0.5 + 0.5 * sin((vCapeW.y * 1.2 - veinTime * 0.25) * 6.2832), 80.0);
-          float sweep = 1.0 - smoothstep(0.0, 0.07, abs(fract(vCapeW.y * 0.3 - veinTime * 0.2) - 0.5));
-          outgoingLight += holo * (pow(cFres, 2.0) * 0.16 + lines * 0.07 + sweep * 0.05) * (1.0 - 0.7 * vLining) * cloth;
-        }
-        #include <opaque_fragment>`);
-  };
-}
 /** Units whose silhouette keeps a plain rim, not one in the team colour: the large Mastodonte, its team colour on one
  * wide band only (a coloured outline round it read as a border). */
 /** Opaque bodies whose arms were cut from their legs (godrig cut): the openings show their own wrapping inside,
@@ -590,10 +547,12 @@ const NO_TEAM_RIM = new Set(['golem', 'mastodonte', 'thor', 'seth', 'apollon', '
  * pale veil (the Assimilateur's lit shaft measured at saturation 0.62 with the edge, 0.96 without). */
 // The Nain too: its edge lit white all round it and veiled its tunic, a light that is nowhere in the scene (the user,
 // 2026-12-03; with no rim, no line and no veil left, the room's reflections and the bloom alone showing nothing).
-/** Models whose own metallicRoughness map marks a true metal (Thor's steel helmet, tools/meshy/thorhelmet.py
- * --metal): there the shiny units' generic steel (a fixed grey, roughness 0.3, metalness 0.6) gives way to the map's
- * metal and the texture's own colour, so its finish reads in game. */
-const OWN_METAL = new Set(['thor']);
+/** Models whose own metallicRoughness map marks a true metal: there the shiny units' generic steel (a fixed grey,
+ * roughness 0.3, metalness 0.6) gives way to the map's metal and the texture's own colour, so its finish reads in game.
+ * None now: Thor of 10/12 is painted and matte (the user: « sans métal ni reflets calculés »). */
+const OWN_METAL = new Set<string>();
+/** How bright Thor's runes glow (their emissive map, tools/meshy/thornouveau.py). */
+const THOR_RUNES = 1.6;
 const NO_RIM = new Set(['intelligence', 'supreme', 'plateforme', 'assimilateur', 'centrerecherche', 'podsup', 'nain', 'gaia']);
 /** Models that keep their own paint, with no team colour. None now: the Assimilateur's Blender model (08/12) takes the
  * team colour on its blue windows. */
@@ -2646,7 +2605,8 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
             if (VATS[type] && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => vatGlow(m, VATS[type]));
             if (TWO_SIDED.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.side = DoubleSide));
             if (FLAT_BAND.has(type) && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(flatBand);
-            if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach(capeCloth);
+            // Thor's gold runes, his texture's only light of its own (tools/meshy/thornouveau.py: their glyphs' emissive map).
+            if (type === 'thor' && o instanceof Mesh && o.material.name === 'meshy') meshySkins.get(type)!.forEach((m) => (m.emissiveIntensity = THOR_RUNES));
             if (SOCLE_DIM.has(type) && o instanceof Mesh && o.material.name === 'meshy') {
               // in the mesh's own (quantised) units: from its lowest point, SOCLE_TOP model units up
               o.geometry.computeBoundingBox();
@@ -2711,7 +2671,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       }
       if (meshy && character) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
           await hdSkin(type, gltf.scene);
           // the Belluaire's halo (past the tip of his upright lance) out of the measure of his height
           const halo = gltf.scene.getObjectByName('lance_halo');
