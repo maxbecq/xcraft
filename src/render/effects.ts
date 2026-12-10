@@ -2418,7 +2418,7 @@ export class Effects {
           const end = to && Math.hypot(to.x - x, to.z - z) < 2.5 ? to : mid;
           // (the orb at the head of her staff, by eye on her model: a little under where her frost bolts leave, GRIPS)
           const tip = this.hand(frigg.id, 0.6, 0.62, 0.3, frigg.radius / FP) ?? this.muzzle(frigg.id) ?? this.at(frigg.x, frigg.y, 1.6);
-          this.tethers.put(e.id, tip, end, 0xc890ff, 0.5, near ? k : 0);
+          this.tethers.put(e.id, tip, end, 0xc890ff, 0.95, near ? k : 0);
         }
       }
       // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.

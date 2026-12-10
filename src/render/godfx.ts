@@ -561,7 +561,7 @@ export class Crests {
   }
 }
 
-const TETHER_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW; uniform float uTime; varying vec2 vUv;
+const TETHER_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW; uniform float uTime; varying vec2 vUv; varying float vLen;
 void main() {
   // A ribbon from uA to uB turned to the camera (position.x -0.5..0.5 along it, position.y across), bent into a slow
   // sinuous wave running along it towards its far end, still at both ends (the user 10/12: « plus vivant et organique »;
@@ -576,51 +576,65 @@ void main() {
   mv.xy += across * (position.y * uW + wave);
   gl_Position = projectionMatrix * mv;
   vUv = vec2(u, position.y * 2.0);
+  vLen = distance(uA, uB);
 }`;
 
-const TETHER_FRAG = /* glsl */ `uniform float uK; uniform float uHead; uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
+const TETHER_FRAG = /* glsl */ `uniform float uK; uniform float uHead; uniform float uTime; uniform vec3 uColor; varying vec2 vUv; varying float vLen;
 ${NOISE}
+// smoke in curls: four octaves, the field itself bent by a coarser noise so its streaks curl and come apart
+float curl(vec2 p) {
+  vec2 q = vec2(gN(p * 0.7 + vec2(0.0, uTime * 0.35)), gN(p * 0.7 + vec2(5.2, -uTime * 0.3)));
+  p += (q - 0.5) * 1.6;
+  return 0.5 * gN(p) + 0.25 * gN(p * 2.03 + 1.7) + 0.15 * gN(p * 4.01 + 3.1) + 0.1 * gN(p * 8.07 + 5.9);
+}
 void main() {
-  // Layers of light that do not run at the same pace: a soft, frayed sheath of violet, its noise streaming fast to the far
-  // end; a brighter body inside, slower; a thin pale thread at its heart. Thickest in its middle, its width breathing
-  // along it, its edges soft and ragged; thin at both ends. Lights still run along it. No ball of light.
+  // A stream of glowing mist (the user 11/12, Thresh's hook: « ça fait pas très nuage, c'est pas très organique »): no
+  // line in it and no edge to it. Smoke in curls stretched along it, two layers streaming at their own paces, eaten into
+  // rags at its sides; dense and bright at the staff, thinning like a comet's tail to the one it holds; a wide, milky
+  // heart melting into a wider violet haze. CORE: that heart alone, added to the light; else the haze, laid over the ground.
   float u = vUv.x;
   if (u > uHead) discard;
-  float y = abs(vUv.y);
   float v = u / max(uHead, 1e-3);
-  float shape = pow(sin(3.1416 * clamp(v, 0.0, 1.0)), 0.55) * (0.8 + 0.2 * sin(3.1416 * v));
-  float breathe = 0.75 + 0.35 * gN(vec2(u * 5.0 - uTime * 2.2, 3.7));
-  // wisps: noise stretched along it, streaming fast to the far end; a slower, coarser one under it
-  float fast = gF(vec2(u * 16.0 - uTime * 7.0, vUv.y * 4.5 + uTime * 0.9));
-  float slow = gF(vec2(u * 4.0 - uTime * 1.8 + 11.0, vUv.y * 1.5));
-  float w = shape * breathe;
-  // the sheath: frayed into wisps at its edge, see-through between them
-  float edge = w * (0.6 + 0.55 * fast);
-  float sheath = (1.0 - smoothstep(edge * 0.7, edge, y)) * smoothstep(0.25, 0.75, fast + 0.35 * (1.0 - y / max(w, 1e-3)));
-  // the body: about half as wide, wavering on the slow noise
-  float body = 1.0 - smoothstep(w * (0.2 + 0.22 * slow), w * (0.34 + 0.24 * slow), y);
-  // the thread, a little off the middle, wandering
-  float off = (slow - 0.5) * 0.25 * w;
-  float thread = 1.0 - smoothstep(0.015, 0.05 * w + 0.02, abs(vUv.y - off));
-  float run = 0.0;
-  for (int i = 0; i < 3; i++) run += exp(-pow((u - fract(uTime * 1.3 + float(i) / 3.0) * uHead) / 0.06, 2.0));
-  // deep violet in its wisps, lilac in its body, near white in its thread
-  vec3 deep = vec3(0.42, 0.16, 0.78);
-  vec3 col = mix(deep, uColor, body * (0.7 + 0.3 * slow));
-  col = mix(col, vec3(1.0, 0.94, 1.0), clamp(thread * (0.5 + 0.6 * run) * shape, 0.0, 1.0));
-  float alpha = max(sheath * 0.7, body * (0.75 + 0.25 * run));
-  alpha = max(alpha, thread * shape) * smoothstep(0.0, 0.04, v);
+  float y = vUv.y;
+  // its width along it: born in a moment at the staff, widest a third of the way, drawn out to a point at its far end
+  float w = smoothstep(0.0, 0.1, v) * pow(1.0 - v, 0.45) * (0.75 + 0.25 * smoothstep(0.0, 0.35, v));
+  float x = y / max(w, 1e-3);
+  // the smoke: stretched along the stream, the two layers running at their own speeds, a little against each other
+  // (its curls sized in the world, about a tile long and a third as wide, whatever its length)
+  float L = u * vLen;
+  float a = curl(vec2(L * 0.6 - uTime * 1.3, y * 1.5));
+  float b = curl(vec2(L * 1.2 - uTime * 2.6 + 7.0, y * 2.6 + uTime * 0.3));
+  // (fbm gathers round its middle: spread out again, so its dense and thin parts show)
+  float smoke = smoothstep(0.3, 0.7, 0.55 * a + 0.45 * b);
+  // soft across, its sides eroded by the smoke into rags drifting off it, holes in it here and there
+  float across = exp(-x * x * 2.0);
+  float rags = smoothstep(0.15, 0.85, smoke + 0.25 * across - 0.3 * abs(x)) * (0.35 + 0.65 * smoke);
+  // the comet: denser and brighter at the staff, see-through at its tail
+  float comet = mix(1.0, 0.35, v);
+#ifdef CORE
+  float heart = exp(-x * x * 10.0) * (0.2 + 0.8 * smoke) * comet;
+  vec3 c = mix(uColor, vec3(1.0, 0.95, 1.0), 0.5) * heart * 0.55;
+  gl_FragColor = vec4(c * uK, 1.0);
+#else
+  // (a thin veil under the rags all along, so the stream holds together from staff to target)
+  float haze = across * max(rags, 0.22 * exp(-x * x * 3.0)) * comet;
+  float milk = exp(-x * x * 6.0) * (0.15 + 0.85 * smoke) * comet;
+  vec3 deep = vec3(0.45, 0.18, 0.8);
+  vec3 c = mix(deep, uColor, 0.4 + 0.6 * smoke);
+  c = mix(c, vec3(0.96, 0.88, 1.0), milk * 0.6);
+  float alpha = clamp(haze * 0.9 + milk * 0.3, 0.0, 1.0);
   if (alpha < 0.01) discard;
-  gl_FragColor = vec4(col, clamp(alpha * uK, 0.0, 1.0));
+  gl_FragColor = vec4(c, alpha * uK);
+#endif
 }`;
 
-type Tether = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; k: number; alpha: number; seen: boolean };
+type Tether = { meshes: Mesh<PlaneGeometry, ShaderMaterial>[]; u: Record<string, { value: unknown }>; age: number; k: number; alpha: number; seen: boolean };
 
 /**
- * Tethers: a soft beam, thin at both ends, from one body to another, lights running along it (Frigg's Soumission, the
- * user 09/12 after a LoL hook, held while it lasts, 10/12). Plain blending, to read on pale sand. Kept while it is asked
- * for each frame: it runs out to its far end when first asked for, fades in and out with `alpha`, and fades out once no
- * longer asked for.
+ * Tethers: a stream of glowing mist from one body to another (Frigg's Soumission, the user 09/12 after a LoL hook, held
+ * while it lasts, 10/12, made of smoke 11/12). Two layers on one ribbon: its haze in plain blending, to read on pale sand,
+ * its heart added to the light. Kept while it is asked for each frame: it runs out to its far end when first asked for,
+ * fades in and out with `alpha`, and fades out once no longer asked for.
  */
 export class Tethers {
   private readonly keyed = new Map<unknown, Tether>();
@@ -632,27 +646,33 @@ export class Tethers {
   put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number): void {
     let t = this.keyed.get(key);
     if (!t) {
-      const mesh = new Mesh(
-        this.geo,
-        new ShaderMaterial({
-          vertexShader: TETHER_VERT,
-          fragmentShader: TETHER_FRAG,
-          uniforms: { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: 0 }, uColor: { value: new Color(color) } },
-          transparent: true,
-          depthWrite: false,
-          toneMapped: false,
-          side: DoubleSide,
-        }),
-      );
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 4;
-      mesh.userData.noPick = true;
-      this.scene.add(mesh);
-      this.keyed.set(key, (t = { mesh, age: 0, k: 0, alpha, seen: true }));
+      const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) } };
+      const meshes = [false, true].map((core, i) => {
+        const mesh = new Mesh(
+          this.geo,
+          new ShaderMaterial({
+            vertexShader: TETHER_VERT,
+            fragmentShader: TETHER_FRAG,
+            defines: core ? { CORE: '' } : {},
+            uniforms: u,
+            transparent: true,
+            blending: core ? AdditiveBlending : NormalBlending,
+            depthWrite: false,
+            toneMapped: false,
+            side: DoubleSide,
+          }),
+        );
+        mesh.frustumCulled = false;
+        mesh.renderOrder = 4 + i;
+        mesh.userData.noPick = true;
+        this.scene.add(mesh);
+        return mesh;
+      });
+      this.keyed.set(key, (t = { meshes, u, age: 0, k: 0, alpha, seen: true }));
     }
     // its ends set as soon as asked for: drawn before, it would stand from the world's origin (a stray upright stroke)
-    t.mesh.material.uniforms.uA.value.copy(from);
-    t.mesh.material.uniforms.uB.value.copy(to);
+    (t.u.uA.value as Vector3).copy(from);
+    (t.u.uB.value as Vector3).copy(to);
     t.alpha = alpha;
     t.seen = true;
   }
@@ -663,15 +683,16 @@ export class Tethers {
       t.k += Math.sign(want - t.k) * Math.min(Math.abs(want - t.k), dt / 0.4);
       t.age += dt;
       if (!t.seen && t.k <= 0) {
-        t.mesh.removeFromParent();
-        t.mesh.material.dispose();
+        for (const m of t.meshes) {
+          m.removeFromParent();
+          m.material.dispose();
+        }
         this.keyed.delete(key);
         continue;
       }
-      const u = t.mesh.material.uniforms;
-      u.uHead.value = Math.min(1, t.age / 0.22);
-      u.uTime.value = t.age;
-      u.uK.value = MathUtils.smoothstep(t.k, 0, 1);
+      t.u.uHead.value = Math.min(1, t.age / 0.22);
+      (t.u.uTime.value as number) += dt;
+      t.u.uK.value = MathUtils.smoothstep(t.k, 0, 1);
       t.seen = false;
     }
   }
