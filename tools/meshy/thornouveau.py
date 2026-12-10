@@ -196,6 +196,29 @@ rune = box(rune, 1) > 0  # a texel wider, so the stroke's soft edge glows too
 print("rune glyphs", int(glyph.sum()), "texels", int(rune.sum()), flush=True)
 em = np.zeros_like(px); em[..., 3] = 1
 em[rune, :3] = px[rune, :3]
+# The eyes' glow (the user, 10/12 then 11/12, after the board 1c « Peint électrique »: « la lumière dans l'emplacement des
+# yeux du casque »): the helmet's T-shaped slit, dark on the mesh, lit cyan, its bar across the eyes the brightest, a
+# faint glow on the gold round it; no ball of light, the slit's own shape.
+at2 = np.full((h, w, 3), np.nan, dtype=np.float32)
+hf = raster(o, lambda c: c.y < 0.04 and c.z > 3.2 and abs(c.x) < 0.3, at2)
+# (the slit's opening: whatever is not the helmet's gold there, the face's shadowed skin inside it included)
+pr, pg, pb = px[..., 0], px[..., 1], px[..., 2]
+helmgold = (pr > 0.5) & (pg > 0.3) & (pr - pb > 0.3) & (pg - pb > 0.12)
+slit = hf & ~helmgold & (at2[..., 2] > 3.3) & (at2[..., 2] < 3.66) & (np.abs(at2[..., 0] - 0.07) < 0.17)
+sz = at2[slit][:, 2]
+print("eye slit texels", int(slit.sum()), "height", np.round(np.percentile(sz, [2, 50, 98]), 2).tolist() if len(sz) else None, flush=True)
+if len(sz):
+    top = np.percentile(sz, 98)
+    bar = slit & (at2[..., 2] > top - 0.1)
+    cyan = np.array([0.25, 0.9, 1.0])
+    em[slit, :3] = cyan * 0.35  # its stem dim, as on the board: the bar across the eyes lit
+    em[bar, :3] = cyan
+    ring = (box(bar, 7) > 0) & ~slit & hf
+    em[ring, :3] = np.maximum(em[ring, :3], cyan * 0.35)
+    em[bar, :3] = cyan * 1.3
+    px[slit, :3] = [0.05, 0.2, 0.26]
+    px[bar, :3] = [0.3, 0.85, 0.95]
+    img.pixels.foreach_set(px.ravel()); img.pack()
 ei = bpy.data.images.new("thor_runes", w, h); ei.pixels.foreach_set(em.ravel()); ei.pack()
 tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = ei
 tn.interpolation = "Linear"

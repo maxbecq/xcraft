@@ -41,8 +41,12 @@ const TINTS = {
   bleu: { deep: [0.0, 0.06, 0.42], main: [0.04, 0.28, 0.9], rim: [0.3, 0.62, 1.0], bolt: [0.7, 0.9, 1.0] },
   or: { deep: [0.42, 0.2, 0.02], main: [0.92, 0.58, 0.1], rim: [1.0, 0.84, 0.42], bolt: [0.7, 0.9, 1.0] },
   lumiere: { deep: [0.78, 0.55, 0.24], main: [1.0, 0.86, 0.56], rim: [1.0, 0.94, 0.76], bolt: [0.6, 0.82, 1.0] },
+  // a storm cloud: anthracite, barely blue, lit by white-blue lightning (no player palette holds a grey, render/access)
+  orage: { deep: [0.07, 0.08, 0.1], main: [0.26, 0.28, 0.33], rim: [0.55, 0.6, 0.68], bolt: [0.78, 0.9, 1.0] },
+  // dark copper, amber: away from the players' red (c8402f) and the yellows
+  cuivre: { deep: [0.28, 0.09, 0.02], main: [0.72, 0.32, 0.08], rim: [0.95, 0.58, 0.28], bolt: [0.7, 0.9, 1.0] },
 };
-const TINT = Object.fromEntries(Object.entries(TINTS.or).map(([k, c]) => [k, `vec3(${c.join(', ')})`])) as Record<keyof typeof TINTS.or, string>;
+const TINT = Object.fromEntries(Object.entries(TINTS.orage).map(([k, c]) => [k, `vec3(${c.join(', ')})`])) as Record<keyof typeof TINTS.or, string>;
 
 let material: MeshBasicMaterial | undefined;
 const textures = new Map<string, Texture>();
