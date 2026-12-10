@@ -12,6 +12,7 @@ the cloth cape in the team colour is put back after (thornouveau-cape.py). Made 
 - the marks for godrig.ts procRig: the arms' skin `_arm`, the gauntlets `_fore`, the skirt and the torso's plates `_robe`.
 Usage: Blender -b --factory-startup -P thorarmure.py -- in.glb out.glb board-lut.json profil-anthracite.png"""
 import sys, bpy, bmesh, numpy as np
+from mathutils import Vector
 src, dst, lutf = sys.argv[sys.argv.index("--") + 1:][:3]
 TOP = 4.18
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -220,7 +221,110 @@ for pl in wme.polygons: pl.use_smooth = True
 # Meshy's wings off the helmet: beyond its sides (|x| 0.2, the face view's helmet), above 3.45, behind its visor
 bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
 gone = [v for v in bm.verts if v.co.y > -0.2 and ((v.co.z > 3.45 and abs(v.co.x) > 0.2) or (v.co.z > 3.72 and abs(v.co.x) > 0.12))]  # (their roots up over the dome too)
-bmesh.ops.delete(bm, geom=gone, context="VERTS"); bm.to_mesh(o.data); bm.free(); o.data.update()
+rim = {n for v in gone for e in v.link_edges for n in e.verts} - set(gone)
+bmesh.ops.delete(bm, geom=gone, context="VERTS")
+# their roots left a hole in each side of the dome, ringed with their torn stubs (user, 10/12). Per side: the dome round the
+# hole fitted with a sphere, the faces off it (stubs) cleared, the hole filled with a fan of rings laid on that sphere, each
+# new face taking the UV of the nearest gold dome corner.
+uvd = bm.loops.layers.uv.active
+bimg = next(n for n in o.data.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
+bw, bh = bimg.size; bpx = np.array(bimg.pixels[:], dtype=np.float32).reshape(bh, bw, 4)
+def gold(uv):
+    c = bpx[min(bh - 1, int(uv[1] * bh)) % bh, min(bw - 1, int(uv[0] * bw)) % bw]
+    return c[0] > 0.35 and c[0] > c[1] > c[2] * 1.3
+def fit(P, N):  # the dome as a height field over the ring's mean plane: h(u, v) quadratic
+    o_ = P.mean(0); n_ = N.mean(0); n_ /= np.linalg.norm(n_)
+    u_ = np.cross(n_, [0, 0, 1.0]); u_ /= np.linalg.norm(u_); v_ = np.cross(n_, u_)
+    def uvh(Q): d = Q - o_; return d @ u_, d @ v_, d @ n_
+    def A(u, v): return np.c_[np.ones_like(u), u, v, u * u, u * v, v * v]
+    u, v, hh = uvh(P); k_ = np.linalg.lstsq(A(u, v), hh, rcond=None)[0]
+    def onto(Q):  # Q (n, 3) moved along n_ onto the field
+        u, v, hh = uvh(Q); return Q + np.outer(A(u, v) @ k_ - hh, n_)
+    def off(Q): u, v, hh = uvh(Q); return hh - A(u, v) @ k_
+    return onto, off, n_
+patched = 0
+for side in (-1, 1):
+    # (the +x one was already open in Meshy's mesh, not only where its wing was cut)
+    hole = {v for e in bm.edges if e.is_boundary for v in e.verts if 3.4 < v.co.z < 3.8 and 0.08 < v.co.x * side < 0.3
+            and v.co.y > -0.12}
+    print("helmet hole", side, "rim", len(hole), flush=True)
+    if not hole: continue
+    hc = np.mean([v.co[:] for v in hole], 0); print("  centre", np.round(hc, 3).tolist(), flush=True)
+    rv = [v for v in bm.verts if 0.11 < np.linalg.norm(np.array(v.co[:]) - hc) < 0.2 and v.co.z > 3.4 and v.co.y > -0.15
+          and v.co.x * side > 0 and v.link_faces]
+    RV, RN = np.array([v.co[:] for v in rv]), np.array([v.normal[:] for v in rv])
+    keep_ = np.ones(len(RV), bool)
+    for _ in range(4):  # the ring holds the stubs' and a tunnel's corners too: refit on the outer dome alone
+        onto, off, n_ = fit(RV[keep_], RN[keep_])
+        sg = 1 if np.dot(n_, hc - [0, 0, 3.55]) > 0 else -1
+        keep_ = sg * off(RV) > -0.008
+        keep_ &= np.abs(off(RV)) < 0.02
+    print("  dome ring", int(keep_.sum()), "of", len(RV), flush=True)
+    if np.dot(n_, hc - [0, 0, 3.55]) < 0: n_ = -n_
+    for _ in range(4):  # stubs: faces near the hole off the dome or not facing out
+        bad = []
+        for f in bm.faces:
+            m = np.array(f.calc_center_median()[:])
+            if np.linalg.norm(m - hc) > 0.16 or m[1] < -0.12: continue
+            if abs(off(m[None])[0]) > 0.012 or abs(np.dot(n_, f.normal[:])) < 0.6: bad.append(f)
+        if not bad: break
+        bmesh.ops.delete(bm, geom=bad, context="FACES")
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    for _ in range(12):  # each open loop there (the hole pinches into two)
+      near = [e for e in bm.edges if e.is_boundary and np.linalg.norm(np.array(((e.verts[0].co + e.verts[1].co) / 2)[:]) - hc) < 0.2]
+      if not near: break
+      edges = {near[0]}; grow = [near[0]]
+      while grow:  # the whole open loop
+          for x in grow.pop().verts:
+              for e in x.link_edges:
+                  if e.is_boundary and e not in edges: edges.add(e); grow.append(e)
+      edges = list(edges)
+      pinch = {v for e in edges for v in e.verts if sum(x.is_boundary for x in v.link_edges) > 2}
+      if pinch:  # two loops touching at a corner: the faces round it cleared, one loop left
+          bmesh.ops.delete(bm, geom=list({f for v in pinch for f in v.link_faces}), context="FACES")
+          bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+          continue
+      # the loop in order, then rings drawn in from it to its middle, laid on the dome
+      loop = [edges[0].verts[0]]; prev = None
+      while True:
+          e = next(e for e in loop[-1].link_edges if e.is_boundary and e in edges and e.other_vert(loop[-1]) is not prev)
+          nxt = e.other_vert(loop[-1])
+          if nxt is loop[0]: break
+          prev = loop[-1]; loop.append(nxt)
+      print("  loop", len(loop), "of", len(edges), flush=True)
+      if len(loop) != len(edges): break
+      # the loop (stubs' torn edge, off the dome) and the dome round it eased onto the field, fully at the loop
+      L0 = np.array([v.co[:] for v in loop])
+      for v in bm.verts:
+          if v in loop or (v.link_faces and np.dot(v.normal[:], n_) > 0.3):
+              d = np.sqrt(((L0 - np.array(v.co[:])) ** 2).sum(1)).min()
+              if d < 0.05:
+                  w_ = 1 - d / 0.05; q = np.array(v.co[:]); v.co = Vector(q + w_ * (onto(q[None])[0] - q))
+      B = np.array([v.co[:] for v in loop]); c0 = onto(B.mean(0)[None])[0]
+      K = 5; rings = [loop]
+      for k in range(1, K):
+          t = k / K
+          rings.append([bm.verts.new(onto(((1 - t) * B[i] + t * c0)[None])[0]) for i in range(len(loop))])
+      cv = bm.verts.new(c0)
+      filled = []
+      for k in range(K - 1):
+          a_, b_ = rings[k], rings[k + 1]
+          for i in range(len(loop)):
+              j = (i + 1) % len(loop); filled.append(bm.faces.new((a_[i], a_[j], b_[j], b_[i])))
+      for i in range(len(loop)): filled.append(bm.faces.new((rings[-1][i], rings[-1][(i + 1) % len(loop)], cv)))
+      bm.normal_update()
+      ref = [(np.array(l.vert.co[:]), l[uvd].uv.copy()) for f in bm.faces if f not in filled for l in f.loops
+             if np.linalg.norm(np.array(l.vert.co[:]) - hc) < 0.22 and gold(l[uvd].uv)]
+      RP = np.array([r[0] for r in ref])
+      for f in filled:
+          if np.dot(f.normal[:], n_) < 0: f.normal_flip()
+          # one texel a face (its corners' own nearest would span the atlas between islands and paint over other parts)
+          uv_ = ref[int(np.argmin(((RP - np.array(f.calc_center_median()[:])) ** 2).sum(1)))][1]
+          for l in f.loops: l[uvd].uv = uv_.copy()
+          f.smooth = True
+      patched += len(filled)
+      print("  patch faces", len(filled), flush=True)
+bm.to_mesh(o.data); bm.free(); o.data.update()
 print("wing faces", len(wme.polygons), "old wing vertices cut", len(gone), flush=True)
 H = np.array([v.co[:] for v in hm.data.vertices])
 shaft = H[H[:, 2] < 3.1]
