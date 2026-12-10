@@ -341,7 +341,8 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
-const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71' };
+// Thor in his light paint of 10/12 (white robe, gold runes), beside his dark one of board B v1 (tools/meshy/thorsombre.py).
+const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
 /** Whether a type's model is loaded. */
@@ -382,7 +383,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'fontaine',
   // Thor of 10/12: Meshy t2.5 from the face view of the painted board v2, a meshy-n1 2K
   // texture, 4.18 high as before (tools/meshy/thornouveau.py; xcraft-revues/dieux/thor/nouveau-2d), his cloth cape added
-  // in Blender (tools/meshy/thornouveau-cape.py)
+  // in Blender (tools/meshy/thornouveau-cape.py); repainted dark as board B v1 (tools/meshy/thorsombre.py), the light
+  // paint kept as thor-clair.glb (?alt=clair)
   'thor',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
@@ -2657,7 +2659,7 @@ export async function loadModels(types: string[], onProgress?: (done: number, to
       }
       if (meshy && character) {
         try {
-          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-meshy.glb`);
+          const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${type}-${ALT_MODEL[type] && new URLSearchParams(location.search).get('alt') === ALT_MODEL[type] ? ALT_MODEL[type] : 'meshy'}.glb`);
           await hdSkin(type, gltf.scene);
           // the Belluaire's halo (past the tip of his upright lance) out of the measure of his height
           const halo = gltf.scene.getObjectByName('lance_halo');
