@@ -213,10 +213,11 @@ export const RIGS: Record<string, RigSpec> = {
   // tools/meshy/thornouveau-cape.py; the user 11/12: « la cape simple blender », « la couleur joueur »). His
   // shoulders at 2.95, arms beyond the chest (|x| 0.45); his hammer a part of its own, whole on arm 1 (his right hand,
   // -x): the shaft upright in his fist at (-0.86, 2.39, 0.59), held out before him, the forearm level back to the
-  // elbow at (-0.72, 2.5, -0.12); the left hand open by the thigh, out from it. Hips and knees as before.
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.72, 2.5, -0.12], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
-    hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.03, 1.8, -0.05, 0.2]], elbowSwing: 0.45,
-    fore: { arm: 0, elbow: [0.88, 2.5, -0.2], hand: [1.03, 1.8, -0.05] }, ring: true, heavy: true, flutter: true, skirt: true },
+  // elbow at (-0.8, 2.42, -0.04); the left hand open by the thigh, out from it and forward, its elbow at (0.82, 2.42,
+  // -0.02) (the armour's gauntlets, measured on thorarmure.py's model). Hips and knees as before.
+  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.8, 2.42, -0.04], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
+    hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.45,
+    fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, ring: true, heavy: true, flutter: true, skirt: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),

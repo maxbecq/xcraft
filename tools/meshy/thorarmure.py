@@ -58,6 +58,28 @@ bm.select_flush(True); bm.to_mesh(me); bm.free()
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.separate(type="SELECTED"); bpy.ops.object.mode_set(mode="OBJECT")
 hm = next(x for x in bpy.context.scene.objects if x.type == "MESH" and x is not o)
 hm.name = "marteau"; o.name = "corps"
+# The helmet's wings swept back (the vigie, 10/12: in profile and in 3/4 they read crushed, set in the face's plane,
+# edge on): each turned WING about the upright through its root (|x| ROOT, at the helmet's side), its tip going back,
+# and a little larger, eased in over the root so the helmet stays whole.
+import math
+WING, ROOT, GROW = math.radians(28), 0.22, 1.15
+W_ = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get("co", W_); W_ = W_.reshape(-1, 3)
+sel = (W_[:, 2] > 3.45) & (np.abs(W_[:, 0]) > ROOT - 0.02)
+side = np.sign(W_[:, 0])
+k = np.clip((np.abs(W_[:, 0]) - (ROOT - 0.02)) / 0.06, 0, 1); k = k * k * (3 - 2 * k)
+dx, dy = np.abs(W_[:, 0]) - ROOT, W_[:, 1] - 0.05
+c, s_ = math.cos(WING * 1), math.sin(WING * 1)
+nx = ROOT + GROW * (dx * c - dy * s_)
+ny = 0.05 + GROW * (dx * s_ + dy * c)
+nz = 3.45 + (W_[:, 2] - 3.45) * GROW
+# and tilted outward, their tips away from the helmet, as the board's spread wings
+TILT = math.radians(18)
+ox, oz = nx - ROOT, nz - 3.55
+nx, nz = ROOT + ox * math.cos(TILT) + oz * math.sin(TILT), 3.55 - ox * math.sin(TILT) + oz * math.cos(TILT)
+new = np.stack([side * nx, ny, nz], -1)
+W_[sel] = W_[sel] + (new[sel] - W_[sel]) * k[sel, None]
+o.data.vertices.foreach_set("co", W_.ravel()); o.data.update()
+print("wing vertices swept back", int((sel & (k > 0)).sum()), flush=True)
 H = np.array([v.co[:] for v in hm.data.vertices])
 shaft = H[H[:, 2] < 3.1]
 # its axis from the middle of its foot to the middle of its top (a fit over its vertices leant to its rings' dense ends)
@@ -139,13 +161,16 @@ for k, m in kinds.items():
     print(k, int(m.sum()), "texels", "mean before", np.round(px[..., :3][m].mean(0), 3).tolist() if False else "", "after", np.round(rgb[m].mean(0), 3).tolist(), "board v median", round(L["q"][50], 2), flush=True)
 # Under the game's sun the board's gold read lemon and its steel a pale lavender (film, 10/12): the gold taken toward
 # amber, the greys darker and warmer.
-TINT = {"gold": [1.0, 0.86, 0.6], "neutral": [0.82, 0.78, 0.72], "warm": [0.95, 0.88, 0.8]}
-for k, m in kinds.items(): rgb[m] = np.clip(rgb[m] * TINT[k], 0, 1)
-# The hammer's head the dark violet grey of the game's hammer (thornouveau.py: the user, 10/12, it read as ice), its
-# shading kept.
-head = raster(hm, lambda c: c.z > 3.15) & (sat < 0.3)
-lum = rgb[head].mean(-1, keepdims=True)
-rgb[head] = np.clip([0.16, 0.14, 0.23] * lum / max(1e-3, float(lum.mean())), 0, 1)
+# Then (the vigie, 10/12: « l'or se lit jaune vif, la planche montre un or bronze plus sombre ») the gold taken
+# further to bronze and its shadows deepened by rank, as the board's dark edges.
+TINT = {"gold": [0.88, 0.76, 0.58], "neutral": [0.64, 0.64, 0.6], "warm": [0.95, 0.88, 0.8]}
+for k, m in kinds.items():
+    rgb[m] = np.clip(rgb[m] * TINT[k], 0, 1)
+    if k == "gold":
+        v = rgb[m].max(-1); r = np.argsort(np.argsort(v)) / max(1, len(v) - 1)
+        rgb[m] = rgb[m] * (0.45 + 0.55 * r ** 0.8)[:, None]
+# The hammer's head left the board's light grey (the user, 10/12: « le fait que le marteau soit gris clair ne me
+# gêne pas, ça fait contraste avec le vêtement »), its steel opaque under its aura (thorhammer.ts).
 px[..., :3] = rgb
 img.pixels.foreach_set(px.ravel()); img.pack()
 em = np.zeros_like(px); em[..., 3] = 1
@@ -188,12 +213,38 @@ li = (np.clip((uv[:, 1] * h).astype(int), 0, h - 1), np.clip((uv[:, 0] * w).asty
 def per_vertex(mask):
     out = np.zeros(len(V), dtype=bool); out[lv[mask]] = True; return out
 skin = per_vertex(kinds["warm"][li])
+# (orange-leaning gold on the skirt and belt reads as warm too: within the skirt's width below the armpits it is
+# trim, not skin, and stays on the skirt; left to the arm, it stretched up to the fist in a gold flap, the vigie 10/12)
+skin &= (np.abs(V[:, 0]) > 0.6) | (V[:, 2] > 2.3)
 # the gauntlets beyond |x| HAND: the skirt reaches |x| 0.5 below the belt
 LIMB, HAND, ELBOW = 0.45, 0.6, 2.6
 limb = (np.abs(V[:, 0]) > LIMB) & (V[:, 2] > 1.6) & (V[:, 2] < 3.1)
-arm = (skin & limb).astype(np.float32)
-fore = (limb & ~skin & (np.abs(V[:, 0]) > HAND) & (V[:, 2] < ELBOW)).astype(np.float32)
-robe = (~skin & (fore == 0) & (V[:, 2] > 0.4) & (V[:, 2] < 3.05) & ((np.abs(V[:, 0]) < HAND) | (V[:, 2] < 1.6))).astype(np.float32)
+# Marked part by part (Meshy's smart topology comes in loose parts): a gauntlet's inner side, within |x| HAND, marked
+# with the skirt stayed with the torso as the arm rose and stretched in a dark band and a gold blade (the vigie, 10/12).
+bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table()
+lab = -np.ones(len(V), dtype=np.int64); n = 0
+for v in bm.verts:
+    if lab[v.index] >= 0: continue
+    st = [v]; lab[v.index] = n
+    while st:
+        x = st.pop()
+        for e in x.link_edges:
+            y = e.other_vert(x)
+            if lab[y.index] < 0: lab[y.index] = n; st.append(y)
+    n += 1
+bm.free()
+cen = np.stack([np.bincount(lab, V[:, j], n) for j in range(3)], -1) / np.bincount(lab, minlength=n)[:, None]
+pc = cen[lab]
+gaunt = (np.abs(pc[:, 0]) > HAND) & (pc[:, 2] > 1.5) & (pc[:, 2] < ELBOW + 0.1)
+onarm = (np.abs(pc[:, 0]) > LIMB) & (pc[:, 2] >= ELBOW + 0.1) & (pc[:, 2] < 3.3)  # the pauldrons and upper arms
+# the arms' skin whole on them, their inner side too: the torso is all armour, so bare skin out past |x| 0.36 at the
+# arms' height is the arm's (left on the torso, it hung from the raised arm to the belt in dark strands, the vigie 10/12)
+arm = (skin & (np.abs(V[:, 0]) > 0.36) & (V[:, 2] > 1.6) & (V[:, 2] < 3.1)).astype(np.float32)
+fore = (gaunt & ~skin).astype(np.float32)
+# (the skirt and torso's plates by their part's centre as well as their place: the gauntlets' and pauldrons' parts kept whole)
+robe = (~skin & ~gaunt & ~onarm & (pc[:, 2] > 0.4) & (pc[:, 2] < 3.05) & ((np.abs(pc[:, 0]) < HAND) | (pc[:, 2] < 1.6))
+        & (V[:, 2] > 0.4) & (V[:, 2] < 3.05) & ((np.abs(V[:, 0]) < HAND) | (V[:, 2] < 1.6))).astype(np.float32)
+print("parts", n, "gauntlet parts", len(np.unique(lab[gaunt])), "arm parts", len(np.unique(lab[onarm])), flush=True)
 me.attributes.new("_robe", "FLOAT", "POINT").data.foreach_set("value", robe)
 me.attributes.new("_arm", "FLOAT", "POINT").data.foreach_set("value", arm)
 me.attributes.new("_fore", "FLOAT", "POINT").data.foreach_set("value", fore)

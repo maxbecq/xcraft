@@ -47,7 +47,7 @@ float hLin(vec3 x) {
 }`;
 
 /** How far the aura's shell stands off the head's surface (model units: some 5 % of the head's width). */
-const SHELL_PUSH = 0.045;
+const SHELL_PUSH = 0.02; // (0.045: a pale envelope round the light grey head, read as ice, the vigie 10/12)
 
 let shellMaterial: MeshBasicMaterial | undefined;
 
@@ -78,9 +78,10 @@ function shell(): MeshBasicMaterial {
       if (vHeadS < 0.02) discard;
       float t = veinTime;
       // The camera is orthographic: its view along z in view space.
-      float rim = pow(1.0 - clamp(abs(normalize(vN).z), 0.0, 1.0), 2.6);
+      // (a thin rim: wide and bright over the light grey steel it read as glass, as ice, the vigie 10/12)
+      float rim = pow(1.0 - clamp(abs(normalize(vN).z), 0.0, 1.0), 4.0);
       float breath = 0.85 + 0.15 * sin(t * 2.6) + 0.06 * sin(t * 7.1);
-      vec3 c = vec3(0.22, 0.5, 1.0) * (rim * 2.0 + 0.02) * breath;
+      vec3 c = vec3(0.22, 0.5, 1.0) * rim * 0.6 * breath;
       if (!hammerLite) {
         // v7 (the user 05/12: fluid, not electric): a few short arcs, sharp and kinked, white-blue at heart, blue at
         // their edges; v8 (not intermittent): always there, drifting and redrawn without a break, never blinking.

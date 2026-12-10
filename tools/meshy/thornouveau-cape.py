@@ -12,7 +12,7 @@ Two gold clasps hold it at the shoulders; its inside a lining of its own (`--dou
 none). A motif can be laid over its outside (`--motif=over.png`: RGBA, its width along the cape from the collar to the
 hem, its height across it, left to right seen from behind), and lit (`--lueur=glow.png`, the same layout).
 Usage: Blender -b --factory-startup -P thornouveau-cape.py -- in.glb out.glb [--motif=over.png] [--lueur=glow.png]
-[--doublure=0.7,0.5,0.15]"""
+[--doublure=0.7,0.5,0.15] [--dos=0.4]"""
 import sys, math, bpy, bmesh, numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
 src, dst = args[:2]
@@ -65,6 +65,10 @@ FOLDS = 3.5
 OUT, LIN = 440, 448
 CLASP = W - 64
 mid = np.median(torso[(torso[:, 2] > 0.8) & (torso[:, 2] < 1.6), 0])
+# (--dos=0.4) how far out from the spine the back sets the cape's clearance and its yoke rests on the body: on the
+# armour of board 5 the pauldrons' backs held it off the back as a panel, and its yoke climbing over them tore its top
+# edge (the vigie, 10/12); beyond, the cape tucks under them, its sides kept off the body by the push below
+DOS = float(opt("dos") or 9)
 
 
 def half(v):  # half its width: the shoulders' breadth, flaring to the hem
@@ -82,7 +86,7 @@ for r in range(ROWS + 1):
     v = r / ROWS
     z = ZT + (ZH - ZT) * v
     hw = half(v)
-    b = behind(z, mid - hw, mid + hw)
+    b = behind(z, mid - min(hw, DOS), mid + min(hw, DOS))
     clear = max(clear - 0.012, b if b is not None else clear)  # never coming back in much further down
     for c in range(COLS + 1):
         u = c / COLS
@@ -116,9 +120,13 @@ for c in range(COLS + 1):
     for k in range(YOKE):
         t = (YOKE - k) / YOKE  # the first row the furthest forward
         y = y0 + (yf - y0) * t
-        top = surface(x0, y)
+        top = surface(x0, y) if abs(x0 - mid) < DOS else None
         z = max(z0, top + 0.035) if top is not None else z0
         yoke[k, c] = (x0, y, z)
+if DOS < 9:  # its top edge clean (the vigie, 10/12: resting on the armour's collar it came out torn): smoothed across
+    for _ in range(8):
+        p = np.pad(yoke, ((0, 0), (1, 1), (0, 0)), mode="edge")
+        yoke[:, :, 1:] = (p[:, :-2, 1:] + 2 * yoke[:, :, 1:] + p[:, 2:, 1:]) / 4
 grid = np.concatenate([yoke, grid])
 ROWS += YOKE
 
