@@ -105,10 +105,27 @@ def blur(v, m, rad):  # the mean of v over m round each texel (within the cloth:
     return box(v * m, rad) / np.maximum(box(m, rad), 1e-6)
 cloth = robe_cloth.astype(np.float32)
 broad = blur(shade, cloth, 24)
-crest = shade - blur(shade, cloth, 6)
-# the folds: the cloth's own light, pushed apart, its small crests sharpened
-t = np.clip(0.5 + 1.5 * (shade - 1) + 0.6 * (broad - 1) + 2.2 * crest, 0, 1)
-DEEP, MID, HIGH = np.array([0.075, 0.045, 0.03]), np.array([0.3, 0.175, 0.095]), np.array([0.5, 0.33, 0.19])
+# the folds drawn by hand, not read off Meshy's shading (its slants made feathers and wood grain, the vigie, 10/12):
+# hanging folds, upright, from the belt, opening out to the hem (lines of the same bearing round his middle, the
+# robe widening below), each its own width and depth, a little wavering; deep narrow hollows, broad lit crests
+mx0, my0 = float(np.median(X[robe_cloth])), float(np.median(Y[robe_cloth]))
+bearing = np.arctan2(X - mx0, -(Y - my0))  # 0 before him
+rngf = np.random.default_rng(11)
+FOLDS_ROUND = 14  # 5 or 6 across his front
+# each fold its own width round him: the bearing mapped through uneven steps
+widths = 0.6 + 0.8 * rngf.random(FOLDS_ROUND)
+edges = np.concatenate([[0], np.cumsum(widths)]) / widths.sum() * 2 * np.pi - np.pi
+wob = 0.05 * noise(P * [0.3, 0.3, 1], (4,), 12)
+phase = np.interp(np.clip(bearing + wob, -np.pi, np.pi), edges, np.arange(FOLDS_ROUND + 1))
+k = np.floor(phase).astype(np.int64) % FOLDS_ROUND
+depth = (0.6 + 0.4 * rngf.random(FOLDS_ROUND))[k]
+fr = phase - np.floor(phase)
+v = np.cos(2 * np.pi * fr)
+fold = np.where(v > 0, v ** 0.7, -((-v) ** 0.45))  # crests broad, hollows narrow and deep
+grow = np.clip((ROBE_TOP - 0.05 - Z) / 0.55, 0, 1) ** 0.8  # from nothing under the belt, full by the thighs
+crest = np.clip(fold, 0, 1) * grow * depth
+t = np.clip(0.5 + 0.42 * fold * grow * depth + 0.25 * (broad - 1) + 0.1 * (shade - broad), 0, 1)
+DEEP, MID, HIGH = np.array([0.07, 0.042, 0.028]), np.array([0.29, 0.17, 0.092]), np.array([0.44, 0.285, 0.165])
 tt = t[..., None]
 leather = np.where(tt < 0.5, DEEP + (MID - DEEP) * (tt / 0.5), MID + (HIGH - MID) * ((tt - 0.5) / 0.5))
 # its hue: warm brown here, brown-black there, in broad patches
@@ -117,14 +134,14 @@ leather *= (1 + 0.22 * hue)[..., None] * np.where(hue[..., None] > 0, [1.04, 1.0
 grain = noise(P, (140, 300), 1)
 mottle = noise(P, (28, 60), 6)
 hem = float(np.percentile(Z[robe_cloth], 2)) if robe_cloth.any() else 0.3
-seam_w = 0.005
+seam_w = 0.008
 # wear: along the hem, the robe's edges and trims, over the knees, on the folds' crests; patchy
-near_trim = box(robe_gold | glyph, 7) > 0
-knee = np.exp(-(((np.abs(X - np.median(X[robe_cloth])) - 0.2) / 0.14) ** 2 + ((Z - 1.25) / 0.16) ** 2)) * (Y < 0)
-wear = np.clip(1 - (Z - hem) / 0.14, 0, 1) + 0.6 * near_trim + 0.8 * knee + np.clip(crest * 6, 0, 0.6)
-wear = np.clip(wear * (0.55 + 0.6 * mottle), 0, 1)
-WORN = np.array([0.56, 0.4, 0.25])
-leather += (WORN - leather) * (0.45 * wear)[..., None]
+near_trim = box(robe_gold | glyph, 12) > 0
+knee = np.exp(-(((np.abs(X - np.median(X[robe_cloth])) - 0.24) / 0.15) ** 2 + ((Z - 1.2) / 0.18) ** 2)) * (Y < 0)
+wear = 1.2 * np.clip(1 - (Z - hem) / 0.22, 0, 1) + 0.75 * near_trim + 2.0 * knee + 0.15 * crest
+wear = np.clip(wear * (0.6 + 0.55 * mottle), 0, 1)
+WORN = np.array([0.6, 0.43, 0.27])
+leather += (WORN - leather) * (0.6 * wear)[..., None]
 # the pieces and their seams: down his sides and the back, across above the knees (not over the apron's band)
 R = np.nonzero(robe_cloth)
 Xr, Yr, Zr = X[R], Y[R], Z[R]
@@ -134,8 +151,8 @@ def seam(dist, along, ok_):
     """A sewn seam where dist (metres from its line) is 0: a dark groove, a lit lip, a row of stitches beside it."""
     groove = ok_ & (np.abs(dist) < seam_w)
     lip = ok_ & (dist > seam_w) & (dist < seam_w + 0.004)
-    stitch = ok_ & (np.abs(dist + 0.013) < 0.0028) & ((along / 0.021) % 1 < 0.55)
-    add[groove] = -0.6; add[lip] = np.maximum(add[lip], 0.25); add[stitch] = np.maximum(add[stitch], 0.7)
+    stitch = ok_ & (np.abs(np.abs(dist) - 0.018) < 0.004) & ((along / 0.026) % 1 < 0.55)  # a row each side
+    add[groove] = -0.85; add[lip] = np.maximum(add[lip], 0.25); add[stitch] = np.maximum(add[stitch], 0.7)
 for sx in (-1, 1):
     seam(sx * (Xr - mx - sx * 0.45), Zr, (Yr < 0.05) & (Zr > hem + 0.1))  # before him, the front panel's sides
     seam(sx * (Xr - mx - sx * 0.26), Zr, (Yr > 0.05) & (Zr > hem + 0.1))  # behind him
@@ -160,6 +177,8 @@ for _ in range(170):
     add[idx[lit]] = np.maximum(add[idx[lit]], 0.55)
     dark = (d >= wdt) & (d < wdt + 0.0035) & (ez < 0)
     add[idx[dark]] = np.minimum(add[idx[dark]], -0.35)
+side_panel = np.abs(Xr - mx) > 0.45
+lr0 = leather[R]; lr0[side_panel] *= [0.82, 0.8, 0.8]; leather[R] = lr0
 lr = leather[R]
 up, dn = np.clip(add, 0, None), np.clip(-add, 0, None)
 lr = lr + (WORN * 1.05 - lr) * up - lr * 0.75 * dn
