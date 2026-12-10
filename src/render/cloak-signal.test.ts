@@ -1,5 +1,7 @@
 import { Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, ShaderLib, SphereGeometry, type WebGLRenderer } from 'three';
 import { describe, expect, it } from 'vitest';
+import type { Entity, World } from '../sim/world';
+import { knownDouble } from './effects';
 import { setCloak, type View } from './views';
 
 // A Double's see-through copy (views.ts setCloak 'signal'), its shader as three would hand it to onBeforeCompile.
@@ -31,5 +33,20 @@ describe('le rendu « signal » du Double', () => {
     expect(shader.fragmentShader).not.toContain('vViewPosition');
     expect(shader.fragmentShader).not.toContain('sigEdge');
     expect(shader.vertexShader).not.toContain('vSigBug');
+  });
+});
+
+describe('qui voit le Double en hologramme (Adrien, 1B)', () => {
+  const team = [0, 0, 1]; // joueurs 0 et 1 alliés, 2 adverse
+  const world = { hostile: (a: number, b: number) => team[a] !== team[b] } as unknown as World;
+  const double = { owner: 0, illusion: true } as Entity;
+  it('son camp et ses alliés, pas l adversaire', () => {
+    expect(knownDouble(world, double, 0, false)).toBe(true);
+    expect(knownDouble(world, double, 1, false)).toBe(true);
+    expect(knownDouble(world, double, 2, false)).toBe(false);
+  });
+  it('le spectateur ou le replay le voit toujours ; une vraie unité jamais', () => {
+    expect(knownDouble(world, double, 2, true)).toBe(true);
+    expect(knownDouble(world, { owner: 0, illusion: false } as Entity, 0, true)).toBe(false);
   });
 });
