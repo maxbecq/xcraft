@@ -385,11 +385,22 @@
   :root body.isdaris.isdaris .console > .hud-card::before, :root body.isdaris.isdaris .hud-panel .details.ecrit, :root body.isdaris.isdaris .hud-panel .portrait:has(+ .details.ecrit) { animation: none !important; }
   :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:has(.cmd:is(:hover, .vhover)) .cmd:not(:hover, .vhover) { transform: none; }
 }
-/* The Obélisque's Rappel and Matérialiser at rest (the user, 09/12): a dark clock sector over the button, emptying
-   clockwise from noon as the rest runs (hud-card.ts dial), gone once ready. On the computer and the phone. */
+/* The Obélisque's Rappel and Matérialiser at rest (the user, 09/12; a dark sector too faint on the phone, 10/12): the
+   button dimmed, a bright cyan ring round its edge filling clockwise from noon as the rest runs (hud-card.ts dial), the
+   seconds left in the middle; gone once ready. On the computer and the phone. */
 :root body.isdaris.isdaris .cmd > .cd-dial {
   position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none;
-  background: conic-gradient(transparent calc(100% - var(--dial, 0%)), rgba(2, 10, 18, 0.66) 0);
+  display: grid; place-items: center; background: rgba(2, 10, 18, 0.5);
+}
+:root body.isdaris.isdaris .cmd > .cd-dial::before {
+  content: ''; position: absolute; inset: 0; padding: 3px; border-radius: inherit;
+  background: conic-gradient(#8ee8ff calc(100% - var(--dial, 0%)), rgba(142, 232, 255, 0.16) 0);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  filter: drop-shadow(0 0 3px rgba(142, 232, 255, 0.8));
+}
+:root body.isdaris.isdaris .cmd > .cd-dial > b {
+  position: relative; font: 700 1.35em/1 Rajdhani, system-ui, sans-serif; color: #eafaff;
+  text-shadow: 0 0 4px #000, 0 0 8px rgba(142, 232, 255, 0.7);
 }
 
 /* ---------------------------------------------------------------- the pause menu (maquettes isdaris-contreforts-menu-pause-ordinateur
