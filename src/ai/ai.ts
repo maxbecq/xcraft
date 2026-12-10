@@ -103,8 +103,7 @@ export const teamFocus = (w: World) => focuses.get(w) ?? focuses.set(w, new Map(
  */
 const GANG_UP = (30 * FP) / 20;
 /**
- * The AI's own settings the local search plays with (scripts/arena.test.ts, ARENA_SET), by camp: none is a balance
- * number.
+ * The AI's own settings, by camp: none is a balance number.
  * - waveScared, waveBrave, waveToTheEnd: the wave's power against its peak: it holds below waveScared, fights on again
  *   above waveBrave; from minute waveToTheEnd it fights to the end (watch).
  * - waveRest: after a wave beaten (result below 0.8), the next one only 1.33 times as strong, for twice as many seconds.
@@ -397,7 +396,7 @@ export class AI {
    * soldiers focus their fire on the enemy they can finish.
    */
   /**
-   * Strategies and doctrine (strategy.ts): by default for the camps whose tournament showed a gain (ON_BY_DEFAULT);
+   * Strategies and doctrine (strategy.ts): by default for the camps in ON_BY_DEFAULT;
    * the others play as before (`legacy`) until theirs do.
    * `opts.strategies` or `opts.strategy` turns them on, `opts.legacy` off.
    * `opts.seed`: the game's seed the strategy is drawn with (by default one from the sides and the map).
