@@ -361,6 +361,9 @@ function cloakOf(m: Material, edge: CloakEdge = ''): Material {
       const key = c.customProgramCacheKey();
       c.onBeforeCompile = (shader, r) => {
         hooks.call(c, shader, r);
+        // An unlit material (MeshBasicMaterial: a glow) has neither: its edge would not compile, the piece not drawn
+        // (Fable's review of 0.9.256). It stays a plain see-through copy.
+        if (!shader.fragmentShader.includes('vViewPosition')) return;
         if (edge === 'signal') {
           // Its glitches run in the shader on the game's clock, each Double at its own moments (from where it stands):
           // about once a second, for a blink, bands of it slip sideways, its colour splits and it flickers.
