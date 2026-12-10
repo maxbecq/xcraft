@@ -29,6 +29,7 @@ import { playChecker } from './playcheck';
 import { previewWorld } from './world';
 import { act, changed, ed, REGION_COLORS, type Selection, startNumbers, TOOL_LAYER, TOOL_NAMES, triggersOf } from './state';
 import { buildShell, type Shell } from './shell';
+import { hex } from './dom';
 
 Cache.enabled = true; // the doodads file, read again at each rebuild
 
@@ -103,7 +104,6 @@ function applyBiome(): void {
 
 const noFog = (_m: Material) => {};
 const markMat = (c: number, opacity = 0.35) => new MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false, side: DoubleSide });
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 function label(text: string, color: number): Sprite {
   const c = document.createElement('canvas');

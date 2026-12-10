@@ -18,6 +18,7 @@ import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel,
 import { dialog, keysHelp, mapProperties, playability, teamsWindow, techTree } from './windows';
 import { triggersWindow } from './trigwin';
 import './editor.css';
+import { esc, h } from './dom';
 
 export interface Shell {
   /** The minimap's canvas. */
@@ -41,12 +42,6 @@ interface ViewHooks {
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 /** A shortcut as shown in menus: ⌘ on a Mac, Ctrl elsewhere. */
 const keyName = (k: string) => (MAC ? k : k.replace('⌘', 'Ctrl+').replace('⇧', 'Maj+').replace('⌥', 'Alt+'));
-const h = (html: string) => {
-  const t = document.createElement('template');
-  t.innerHTML = html.trim();
-  return t.content.firstElementChild as HTMLElement;
-};
-export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---- files ----
 function download(name: string, data: Blob): void {
