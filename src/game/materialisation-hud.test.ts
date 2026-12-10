@@ -15,7 +15,7 @@ const hud = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advance
   Object.assign(Object.create(Hud.prototype), { world: w, player: 0, input: { own: () => selected }, activeType: null, buildMenu, placing: null, targeting: false, weaponMenu: null, issue: () => {}, alt }) as InstanceType<typeof Hud>;
 // The Obélisque's tree (backlog 146) is the experimental interface's: these cards are read there unless told otherwise.
 const card = (w: World, selected: Entity[], buildMenu: false | 'basic' | 'advanced' = false, alt = true) =>
-  buttonsFor(hud(w, selected, buildMenu, alt)) as { label: string; icon?: string; type?: string; key: string; recharge?: number; reason?: string; side?: boolean }[];
+  buttonsFor(hud(w, selected, buildMenu, alt)) as { label: string; icon?: string; type?: string; key: string; recharge?: number; reason?: string; side?: boolean; dial?: number }[];
 const REST = BALANCE.rules.materialisation.cooldown as Record<string, number>;
 
 // Backlog 139: the Obélisque's rest after a materialisation was invisible.
@@ -68,6 +68,22 @@ describe('Matérialisation : sa recharge à l’écran', () => {
     for (const b of card(w, obs, 'basic').filter((b) => b.icon && !b.side)) expect(b.recharge, b.icon).toBe(REST[b.icon!]);
     expect(rechargeText(17.5)).toBe('↻ recharge 17,5 s');
     expect(rechargeText(30)).toBe('↻ recharge 30 s');
+  });
+
+  // The user, 10/12: at rest, the buildings in its list greyed with the rest's dial, as a spell's button.
+  it('Obélisque en recharge : chaque bâtiment de sa liste grisé, avec le cadran', () => {
+    const { w, obs } = world();
+    const tree = (sel: Entity[]) => card(w, sel, 'basic').filter((b) => b.icon && !b.side) as { reason?: string; dial?: number }[];
+    expect(tree([obs[0]]).some((b) => b.dial)).toBe(false);
+    obs[0].spellCd.materialisation = w.tick + ticks(20);
+    const resting = tree([obs[0]]);
+    expect(resting.length).toBeGreaterThan(0);
+    for (const b of resting) {
+      expect(b.reason).toBeTruthy();
+      expect(b.dial).toBeGreaterThan(0);
+    }
+    // Another Obélisque ready: the list stays open, no dial.
+    expect(tree(obs).some((b) => b.dial || b.reason === 'Matérialisation en recharge')).toBe(false);
   });
 
   it('avec le Cercle (01/12) : combien de matérialisations sont prêtes, la recharge quand aucune', () => {

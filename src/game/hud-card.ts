@@ -3,10 +3,9 @@ import BALANCE from '../balance.json';
 import { ABILITIES, abilitiesOf, arms, RAPPEL, type Attack, type BuildingDef, type Cost, DEFS, FACTIONS, isMelee, raises, spell, type UnitDef, type UpgradeDef, WEAPONS, withKit } from '../data';
 import { type Command, cdOf, type Entity, type World } from '../sim/world';
 import { recharge as rechargeTicks } from '../sim/abilities';
-import { ticks } from '../sim/fixed';
 import { GLYPHS, img, pictogram, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
-import { aboardTiles, insideLabel, secondsLeft, ultimatePct } from './hud-panel';
+import { aboardTiles, insideLabel, restShare, secondsLeft, ultimatePct } from './hud-panel';
 import { uiScale } from '../access';
 import { lacking, lockWord, zConsole } from './hud-z';
 import { techTree, type TreeNode } from './techtree';
@@ -136,12 +135,17 @@ export function buttonsFor(h: Hud): Button[] {
   // The build list: a worker's, Gaïa's or a god's, or the Isdaris Obélisque's (it materialises them).
   if (h.buildMenu && h.workers().length) {
     const f = FACTIONS[h.world.players[h.player].faction];
+    // Built only by Obélisques, none of them with a slot ready (the user, 10/12): every building greyed, the rest's
+    // dial on it, as on a spell's button.
+    const obs = h.workers().filter((w) => w.def.kind === 'building' && (w.def as BuildingDef).builds);
+    const resting = obs.length > 0 && obs.length === h.workers().length && !obs.some((o) => h.world.matSlot(o));
+    const restDial = resting ? matDial(h.world, obs) : undefined;
     const tree: Button[] = f.buildable.filter((t) => h.workers().some((w) => raises(w.def as UnitDef, t)) && (h.alt || onlyOwn(h) || f.advanced.includes(t) === (h.buildMenu === 'advanced'))).map((t) => {
         const d = DEFS[t] as BuildingDef;
         // An Isdaris robot beams it down on itself for a third more (fiche 2010); the Obélisque at its price.
         const beacon = d.faction === 'isdaris' && !h.workers().some((w) => w.def.kind === 'building');
         const recharge = h.workers().some((w) => w.def.kind === 'building' && raises(w.def as BuildingDef, t)) ? materialiseRest(h.world, h.player, t) : undefined;
-        return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || undefined, recharge, action: () => (h.placing = t) };
+        return { label: d.name, icon: t, key: d.hotkey, cost: beacon ? h.world.beaconCost(d) : d.cost, reason: h.world.lacks(h.player, t, built(h)) || (resting ? MAT_RESTING : undefined), recharge, dial: restDial, action: () => (h.placing = t) };
       });
     // The experimental interface: what the builders picked make (Gaïa's Esprit) in their tree too, one click from it,
     // in the least busy of them (the user's remark of 05/12).
@@ -432,9 +436,9 @@ function buildingButtons(h: Hud, own: Entity[], cmd: (c: Order) => unknown): But
 
 /** Why a command at rest is greyed (its tooltip; its label says how long). */
 const RESTING = 'En recharge';
+/** A building's, in the Obélisque's list, while no slot is ready. */
+const MAT_RESTING = 'Matérialisation en recharge';
 
-/** Each materialisation rest's end as first seen, when its site is gone: the tick seen at (matDial). */
-const restSeen = new Map<string, number>();
 
 /**
  * The share of the Obélisques' soonest materialisation rest still to run, 0..1. The sim keeps only its end: its length
@@ -445,20 +449,7 @@ export function matDial(w: World, obelisks: Entity[]): number {
   let o = obelisks[0];
   let end = Infinity;
   for (const x of obelisks) for (const k of w.matSlots(x)) if ((x.spellCd[k] ?? 0) < end) (end = x.spellCd[k] ?? 0), (o = x);
-  const left = end - w.tick;
-  if (left <= 0) return 0;
-  for (const s of w.entities.values()) {
-    const rest = s.owner === o.owner && s.buildLeft > 0 ? materialiseRest(w, o.owner, s.type) : undefined;
-    if (rest === undefined) continue;
-    const begun = w.tick - (w.buildTicks(s) - s.buildLeft);
-    if (Math.abs(begun + ticks(rest) - end) <= 2) return Math.min(1, left / ticks(rest));
-  }
-  const key = `${o.id}/${end}`;
-  if (!restSeen.has(key)) {
-    if (restSeen.size > 32) restSeen.clear();
-    restSeen.set(key, w.tick);
-  }
-  return left / Math.max(1, end - restSeen.get(key)!);
+  return restShare(w, o, end);
 }
 
 /** The Obélisque's rest after materialising `type`, in seconds: as World.materialise sets it (the Cercle d'énergie adds
@@ -612,7 +603,7 @@ export function buttonHtml(h: Hud, b: Button, extra = '', cls = '', style = ''):
   const pic = picture(h, b);
   const anim = b.key === h.pressed.key && performance.now() - h.pressed.at < 150 ? ` ${h.pressed.anim}` : '';
   const open = h.weaponMenu && b.icon === h.weaponMenu ? ' open' : '';
-  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}><kbd>${keyLabel(h, b)}</kbd>${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd}" style="--dial:${dialPct(b.dial)}"></i>` : ''}</button>`;
+  return `<button class="cmd${off}${anim}${open}${pic ? ' has-icon' : ''}${b.auto ? ' autocast' : ''}${cls}" data-key="${b.key}" aria-label="${b.label}"${b.reason ? ' aria-disabled="true"' : ''}${style}><kbd>${keyLabel(h, b)}</kbd>${pic}<span>${b.label}</span>${cost}${extra}${b.dial ? `<i class="cd-dial" data-dial="${b.ability ?? b.cmd ?? b.icon}" style="--dial:${dialPct(b.dial)}"></i>` : ''}</button>`;
 }
 
 const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)}%`;
@@ -621,7 +612,7 @@ const dialPct = (f: number) => `${(Math.min(1, Math.max(0, f)) * 100).toFixed(1)
 function turnDials(h: Hud): void {
   for (const b of h.buttons) {
     if (!b.dial) continue;
-    h.card.querySelector<HTMLElement>(`.cd-dial[data-dial="${b.ability ?? b.cmd}"]`)?.style.setProperty('--dial', dialPct(b.dial));
+    h.card.querySelector<HTMLElement>(`.cd-dial[data-dial="${b.ability ?? b.cmd ?? b.icon}"]`)?.style.setProperty('--dial', dialPct(b.dial));
   }
 }
 
