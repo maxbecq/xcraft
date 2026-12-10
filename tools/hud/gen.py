@@ -5,8 +5,8 @@ Needs: brew install --cask draw-things && brew install draw-things-cli, a model 
 draw-things-cli models ensure --model flux_2_klein_4b_q8p.ckpt), ImageMagick.
 
 Run:  python3 tools/hud/gen.py dieux               -> every material, 3 seeds each, raw images in recherches-visuelles/<camp>/generations/
-      python3 tools/hud/gen.py dieux arche-carte --seeds 5
-      python3 tools/hud/gen.py dieux --pick arche-carte=2 mur=1   -> prepares the chosen seeds into public/hud/<camp>/
+      python3 tools/hud/gen.py dieux frise --seeds 5
+      python3 tools/hud/gen.py dieux --pick frise=2 mur=1   -> prepares the chosen seeds into public/hud/<camp>/
       python3 tools/hud/gen.py dieux --column arche-commandes=2:845  -> colonne.webp: the right column of that picture,
           its right half from x (the shaft's axis, in the generated image) mirrored into a whole symmetric column
 About 35 s an image on an M1 Max.
@@ -31,7 +31,6 @@ CUT = 'strict front orthographic elevation view, symmetrical, isolated on a plai
 MATERIALS = {
     'dieux': {
         'mur': (2048, 256, f'A long low horizontal strip of weathered ancient limestone wall, dressed ashlar blocks in regular courses, warm ivory and pale grey stone, fine chisel marks, a little moss in the joints, orthographic front view, {LOOK}', 'plain'),
-        'arche-carte': (1024, 832, f'A single wide Romanesque round stone arch, perfect semicircle of carved limestone voussoirs with a keystone, springing from two very short Corinthian columns with acanthus capitals, the arch almost as wide as tall, ivy climbing one column and draping over the arch, {CUT}, {LOOK}', 'cut'),
         'arche-commandes': (1024, 576, f'A very wide and low segmental stone arch of carved limestone voussoirs with a keystone, its span five times wider than its supports, resting on two slender Corinthian columns with acanthus capitals at the far left and far right edges, thin ivy draping over one end, {CUT}, {LOOK}', 'cut'),
         'frise': (1536, 256, f'Seamless horizontal frieze band of small Romanesque blind arches on carved corbels, a Lombard band, limestone, a course of dressed stones above, a few ivy tendrils, orthographic front view, {LOOK}', 'tile-x'),
     },
