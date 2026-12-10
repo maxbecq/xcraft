@@ -561,32 +561,56 @@ export class Crests {
   }
 }
 
-const TETHER_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW; varying vec2 vUv;
+const TETHER_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW; uniform float uTime; varying vec2 vUv;
 void main() {
-  // A ribbon from uA to uB turned to the camera (position.x -0.5..0.5 along it, position.y across).
+  // A ribbon from uA to uB turned to the camera (position.x -0.5..0.5 along it, position.y across), bent into a slow
+  // sinuous wave running along it towards its far end, still at both ends (the user 10/12: « plus vivant et organique »).
   vec4 a = viewMatrix * vec4(uA, 1.0), b = viewMatrix * vec4(uB, 1.0);
   vec2 d = b.xy - a.xy;
-  vec2 across = vec2(-d.y, d.x) / max(length(d), 1e-4);
-  vec4 mv = mix(a, b, position.x + 0.5);
-  mv.xy += across * position.y * uW;
+  float len = max(length(d), 1e-4);
+  vec2 across = vec2(-d.y, d.x) / len;
+  float u = position.x + 0.5;
+  float wave = sin(3.1416 * u) * uW * 0.16 * (sin(u * len * 0.9 - uTime * 5.0) + 0.45 * sin(u * len * 2.3 - uTime * 8.0 + 1.7));
+  vec4 mv = mix(a, b, u);
+  mv.xy += across * (position.y * uW + wave);
   gl_Position = projectionMatrix * mv;
-  vUv = vec2(position.x + 0.5, position.y * 2.0);
+  vUv = vec2(u, position.y * 2.0);
 }`;
 
 const TETHER_FRAG = /* glsl */ `uniform float uK; uniform float uHead; uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
+${NOISE}
 void main() {
-  // Tapered at both ends, soft across with a white thread, lights running along it to its head.
+  // Layers of light that do not run at the same pace: a soft, frayed sheath of violet, its noise streaming fast to the far
+  // end; a brighter body inside, slower; a thin pale thread at its heart. Thickest in its middle, its width breathing
+  // along it, its edges soft and ragged; thin at both ends. Lights still run along it. No ball of light.
   float u = vUv.x;
   if (u > uHead) discard;
-  float taper = pow(sin(3.1416 * clamp(u / max(uHead, 1e-3), 0.0, 1.0)), 0.6);
-  float x = abs(vUv.y) / max(taper, 1e-3);
-  if (x > 1.0) discard;
-  float body = 1.0 - smoothstep(0.15, 1.0, x);
-  float core = smoothstep(0.3, 0.0, x);
+  float y = abs(vUv.y);
+  float v = u / max(uHead, 1e-3);
+  float shape = pow(sin(3.1416 * clamp(v, 0.0, 1.0)), 0.55) * (0.8 + 0.2 * sin(3.1416 * v));
+  float breathe = 0.75 + 0.35 * gN(vec2(u * 5.0 - uTime * 2.2, 3.7));
+  // wisps: noise stretched along it, streaming fast to the far end; a slower, coarser one under it
+  float fast = gF(vec2(u * 16.0 - uTime * 7.0, vUv.y * 4.5 + uTime * 0.9));
+  float slow = gF(vec2(u * 4.0 - uTime * 1.8 + 11.0, vUv.y * 1.5));
+  float w = shape * breathe;
+  // the sheath: frayed into wisps at its edge, see-through between them
+  float edge = w * (0.6 + 0.55 * fast);
+  float sheath = (1.0 - smoothstep(edge * 0.7, edge, y)) * smoothstep(0.25, 0.75, fast + 0.35 * (1.0 - y / max(w, 1e-3)));
+  // the body: about half as wide, wavering on the slow noise
+  float body = 1.0 - smoothstep(w * (0.2 + 0.22 * slow), w * (0.34 + 0.24 * slow), y);
+  // the thread, a little off the middle, wandering
+  float off = (slow - 0.5) * 0.25 * w;
+  float thread = 1.0 - smoothstep(0.015, 0.05 * w + 0.02, abs(vUv.y - off));
   float run = 0.0;
-  for (int i = 0; i < 3; i++) run += exp(-pow((u - fract(uTime * 1.6 + float(i) / 3.0) * uHead) / 0.05, 2.0));
-  vec3 c = mix(uColor, vec3(1.0), clamp(core * (0.5 + run), 0.0, 1.0));
-  gl_FragColor = vec4(c, clamp(body * (0.55 + 0.45 * run) * uK, 0.0, 1.0));
+  for (int i = 0; i < 3; i++) run += exp(-pow((u - fract(uTime * 1.3 + float(i) / 3.0) * uHead) / 0.06, 2.0));
+  // deep violet in its wisps, lilac in its body, near white in its thread
+  vec3 deep = vec3(0.42, 0.16, 0.78);
+  vec3 col = mix(deep, uColor, body * (0.7 + 0.3 * slow));
+  col = mix(col, vec3(1.0, 0.94, 1.0), clamp(thread * (0.5 + 0.6 * run) * shape, 0.0, 1.0));
+  float alpha = max(sheath * 0.7, body * (0.75 + 0.25 * run));
+  alpha = max(alpha, thread * shape) * smoothstep(0.0, 0.04, v);
+  if (alpha < 0.01) discard;
+  gl_FragColor = vec4(col, clamp(alpha * uK, 0.0, 1.0));
 }`;
 
 type Tether = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; k: number; alpha: number; seen: boolean };
@@ -599,7 +623,7 @@ type Tether = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; k: numbe
  */
 export class Tethers {
   private readonly keyed = new Map<unknown, Tether>();
-  private readonly geo = new PlaneGeometry(1, 1, 24, 1);
+  private readonly geo = new PlaneGeometry(1, 1, 64, 1);
 
   constructor(private readonly scene: Scene) {}
 
