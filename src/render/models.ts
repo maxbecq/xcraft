@@ -3,7 +3,6 @@ import { hdSkin, hdTexture } from './hd';
 import { blenderLeaves, plantedLeaves, runeRing } from './leaves';
 import { gaiaDress } from './gaia';
 import { hammerAura, hammerHead } from './thorhammer';
-import { energyCape } from './thorcape';
 import { TEAM_COLORS, onPalette } from '../access';
 import {
   Sprite, SpriteMaterial, TextureLoader, Points, CircleGeometry, RepeatWrapping, AdditiveBlending, Box3, BufferAttribute, DoubleSide, CanvasTexture, SRGBColorSpace, Color, BoxGeometry, CapsuleGeometry, Vector3, ConeGeometry, CylinderGeometry, Group, Mesh,
@@ -381,8 +380,9 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   // a clump of papyrus cards as parts of their own that fontaineFx brings to life (xcraft-revues/dieux/batiments/
   // fontaine-nil, tools/blender/dieux/fontaine_nil); 2 wide on its 2 tiles; the Blender fountain stays as fontaine.glb
   'fontaine',
-  // Thor of 10/12: Meshy t2.5 from the face view of the painted board v2 (no cape: render/thorcape.ts), a meshy-n1 2K
-  // texture, 4.18 high as before (tools/meshy/thornouveau.py; xcraft-revues/dieux/thor/nouveau-2d)
+  // Thor of 10/12: Meshy t2.5 from the face view of the painted board v2, a meshy-n1 2K
+  // texture, 4.18 high as before (tools/meshy/thornouveau.py; xcraft-revues/dieux/thor/nouveau-2d), his cloth cape added
+  // in Blender (tools/meshy/thornouveau-cape.py)
   'thor',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
   // 4 tiles like the Blender one, which stays as asgaard.glb (recherches-visuelles/dieux/concepts/porte-b3)
@@ -3438,7 +3438,7 @@ function onceAFrame(s: Skeleton): Skeleton {
 export function model(type: string, team: Material, seed = 0): Group {
   const g = makeModel(type, team, seed);
   if (isGod(DEFS[type])) godShine(g, type, veinTime);
-  if (type === 'thor') (hammerAura(g), energyCape(g));
+  if (type === 'thor') hammerAura(g);
   return g;
 }
 
