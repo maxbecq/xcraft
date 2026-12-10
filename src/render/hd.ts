@@ -22,7 +22,7 @@ export const HD_TYPES = [
   // the Humans' weapons
   'fusil', 'piqueur', 'scie',
   // Isdaris: units, their staff and rifle, and the marble of every building and unit (models.ts marble())
-  'archer', 'assassin', 'chimere', 'creature', 'druide', 'moissonneur', 'baton', 'rayon', 'marbre-isdaris',
+  'archer', 'assassin', 'chimere', 'creature', 'druide', 'baton', 'rayon', 'marbre-isdaris',
   // Z: the three with a source above the shipped texture (1024 px, twice the 512 shipped)
   'barge', 'tourelle', 'zespion',
   // Z buildings repainted from their painted picture: the 2048 px image the shipped 1024 one was cut from

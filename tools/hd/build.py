@@ -55,7 +55,6 @@ SOURCES = {
     'chimere': 'tools/meshy/out/chimere-img.glb',
     'creature': 'tools/meshy/out/creature-b3.glb',
     'druide': 'tools/meshy/out/druide-attack.glb',
-    'moissonneur': 'tools/meshy/out/moissonneur-img.glb',
     'baton': 'tools/meshy/out/baton.glb',
     'rayon': 'tools/meshy/out/arc-a2.glb',
     'marbre-isdaris': 'tools/hd/marbre_a.py',

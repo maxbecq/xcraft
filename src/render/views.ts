@@ -164,6 +164,9 @@ export interface View {
   pools?: Object3D;
   /** Isdaris: one small light per extension the building carries (no model of their own yet). */
   extMarks?: Mesh[];
+  /** Isdaris: the extensions modelled on the building (the Portail's Miniportail, `ext_<type>`), each on a pivot at its
+   * own centre, with its beam (`fx_faisceau`); null once looked for and none. */
+  extParts?: { type: string; pivot: Object3D; y: number; beam?: Object3D }[] | null;
   /** Energy well: its living pool (see wellFx). */
   fx?: { group: Object3D; update(dt: number, t: number): void };
   heading: number;

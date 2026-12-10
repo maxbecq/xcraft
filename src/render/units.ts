@@ -3824,6 +3824,8 @@ export class EntityRenderer {
         if (v.bloom) this.bloom(v, dt);
         else if (e.type === 'branche' && e.buildLeft === 0) this.swell(v, e, now / 1000, dt);
         if (v.pools) v.pools.visible = e.buildLeft === 0;
+        if (v.extParts === undefined) v.extParts = extensionParts(v.model);
+        if (v.extParts) this.extensionSpin(v, e, dt, now / 1000);
         if (e.exts.length || v.extMarks) this.extensionMarks(v, e);
         // The Plate-forme builds on its deck, with its robot arms when its model has them (the Blender one did).
         if (v.arms || e.type === 'plateforme') this.assemble(v, e, now / 1000);
@@ -3911,7 +3913,8 @@ export class EntityRenderer {
    * one from another). Render only; no model of their own yet.
    */
   private extensionMarks(v: View, e: Entity): void {
-    if ((v.extMarks?.length ?? 0) === e.exts.length) return;
+    const marked = e.exts.filter((type) => !v.extParts?.some((p) => p.type === type));
+    if ((v.extMarks?.length ?? 0) === marked.length) return;
     for (const m of v.extMarks ?? []) {
       m.removeFromParent();
       m.geometry.dispose();
@@ -3922,16 +3925,31 @@ export class EntityRenderer {
     v.model.updateWorldMatrix(true, true);
     const box = new Box3().setFromObject(v.model);
     const [lo, hi] = [v.model.worldToLocal(box.min.clone()), v.model.worldToLocal(box.max.clone())];
-    v.extMarks = e.exts.map((type, i) => {
+    v.extMarks = marked.map((type, i) => {
       const [shape, color] = EXT_LOOKS[type] ?? [0, 0x5ae0ff];
       const geo = shape === 0 ? new OctahedronGeometry(0.3) : shape === 1 ? new TetrahedronGeometry(0.32) : new SphereGeometry(0.22, 12, 8);
       const m = new Mesh(geo, new MeshBasicMaterial({ color, blending: AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false }));
       // In a row over the top's middle, close together: spread along the whole width, the outer ones hung in the air.
-      m.position.set((lo.x + hi.x) / 2 + (i - (e.exts.length - 1) / 2) * 0.7, hi.y + 0.4, (lo.z + hi.z) / 2);
+      m.position.set((lo.x + hi.x) / 2 + (i - (marked.length - 1) / 2) * 0.7, hi.y + 0.4, (lo.z + hi.z) / 2);
       m.userData.noPick = true;
       v.model.add(m);
       return m;
     });
+  }
+
+  /**
+   * The extensions modelled on the building, shown once built: the Portail's Miniportail floats over its pad and turns
+   * slowly (the user 10/12: « Il lévitera et tournera lentement »), bobbing a little, at its own pace.
+   */
+  private extensionSpin(v: View, e: Entity, dt: number, t: number): void {
+    for (const p of v.extParts!) {
+      const on = e.buildLeft === 0 && e.exts.includes(p.type);
+      p.pivot.visible = on;
+      if (p.beam) p.beam.visible = on;
+      if (!on) continue;
+      p.pivot.rotation.y += dt * 0.45;
+      p.pivot.position.y = p.y + Math.sin(t * 1.3 + e.id) * 0.04 / (p.pivot.parent?.getWorldScale(new Vector3()).y || 1);
+    }
   }
 
   /**
@@ -5655,6 +5673,25 @@ function edgesOf(g: BufferGeometry): EdgesGeometry {
 
 /** Isdaris extensions' marks (render/units.ts extensionMarks): a shape (0 octahedron, 1 tetrahedron, 2 sphere) and a colour,
  * the three a building can carry each apart. */
+/** The building's modelled extensions (`ext_<type>`, render/models via tools/meshy/fable.mjs): each hung on a pivot at
+ * its box's centre, since meshopt leaves a node's own origin elsewhere; its beam (`fx_faisceau`) beside. Null when none. */
+function extensionParts(model: Object3D): View['extParts'] {
+  const found: Object3D[] = [];
+  model.traverse((o) => void (o.name.startsWith('ext_') && !o.parent?.name.startsWith('ext_') && found.push(o)));
+  if (!found.length) return null;
+  model.updateWorldMatrix(true, true);
+  const beam = model.getObjectByName('fx_faisceau');
+  return found.map((o) => {
+    const parent = o.parent!;
+    const pivot = new Group();
+    pivot.position.copy(parent.worldToLocal(new Box3().setFromObject(o).getCenter(new Vector3())));
+    parent.add(pivot);
+    pivot.updateWorldMatrix(true, false);
+    pivot.attach(o);
+    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam };
+  });
+}
+
 const EXT_LOOKS: Record<string, [number, number]> = {
   miniportail: [0, 0x5ae0ff], cuvegenetique: [2, 0x8aff7a], laboratoire: [1, 0xc08aff],
   assembleur: [0, 0x5ae0ff], balise: [1, 0xffd060], totem: [2, 0xc08aff],
@@ -6687,6 +6724,12 @@ function reaperArms(v: View, e: Entity): void {
   // brought up level at the foe as the spark flies, not raised overhead (the user 07/12: « il doit juste les placer à
   // l'horizontal vers sa cible au moment de l'étincelle, pas les lever verticalement »)
   const raise = MathUtils.smoothstep(k < 0 ? -k * -k : k, 0, 1);
+  // The Sonde (Fable's model, 10/12): its two arms are parts of their own, turned about their shoulders.
+  const arms = (v.model.userData.reaperArms ??= ['bras_g', 'bras_d'].map((n) => v.model.getObjectByName(n)).filter(Boolean)) as Object3D[];
+  if (arms.length) {
+    for (const a of arms) a.rotation.x = (a.userData.rx0 ??= a.rotation.x) - 1.45 * raise;
+    return;
+  }
   swingPart(v.model, 'arms', -1.45 * raise, (x, y) => MathUtils.smoothstep(Math.abs(x), 0.55, 0.62) * MathUtils.smoothstep(-y, -0.05, 0.08), 0, 0);
 }
 

@@ -38,6 +38,7 @@
  *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
  *   FILM_ANGLE=90          la caméra tournée de tant de degrés autour du sujet, fixe pendant chaque plan (plusieurs angles :
  *                          un tournage par angle, puis ffmpeg concat)
+" *   FILM_EXTS=miniportail  les sujets portent ces extensions Isdaris (séparées par des virgules)
  *   FILM_DOUBLE=1          le dernier sujet en Double énergétique (avec --nombre 2 : un vrai à côté de son double)
  *   FILM_VUE=7             hauteur de vue de tous les plans (tuiles), à la place de celle de chaque plan
  *   FILM_PLONGEE=15        la caméra à tant de degrés au-dessus de l'horizon (défaut : celle du jeu), pour voir un visage de face
@@ -397,6 +398,8 @@ try {
     if ((plan.unit && building) || (plan.building && !building)) console.warn(`  ${name} : fait pour ${plan.unit ? 'une unité' : 'un bâtiment'}, filmé quand même`);
     const placed = await page.evaluate(([types, n, b, site, label]) => (window.__film.say(label), window.__film.place(types, n, b, site)), [subjects, +opts.nombre, building, !!plan.building, `${subjects.join(', ')} — ${name}`]);
     // FILM_DOUBLE=1 : le dernier sujet en Double énergétique (une illusion, render/views.ts « signal »)
+    // FILM_EXTS=miniportail : les sujets portent ces extensions Isdaris (le Miniportail modélisé du Portail)
+    if (process.env.FILM_EXTS) await page.evaluate(([ids, exts]) => { for (const id of ids) window.xcraft.world.entities.get(id).exts = exts; }, [placed.ids, process.env.FILM_EXTS.split(',')]);
     if (process.env.FILM_DOUBLE) await page.evaluate((id) => { const e = window.xcraft.world.entities.get(id); e.illusion = true; e.ttl = 1e6; }, placed.ids[placed.ids.length - 1]);
     // Le décor demandé (--decor "type@x,y;…") : des bâtiments finis et des unités du camp, posés tels quels.
     if (opts.decor && opts.decor !== true)

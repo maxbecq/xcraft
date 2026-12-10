@@ -9,7 +9,8 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 
 // footprint: the widest side, in tiles; yaw: degrees about +Y to bring the façade to +Z.
 const MODELS = {
-  portail: { footprint: 2.76 }, // as the Meshy one it replaces (size 3)
+  // The Portail redone 10/12 from its board C (« Monolithe fendu »), its Miniportail (`ext_miniportail`) floating over its pad
+  portail: { footprint: 2.76, file: 'portailc' }, // as the Meshy one it replaces (size 3)
   trone: { footprint: 3.9, yaw: -45 }, // modelled turned 45° for its board's three-quarter view; size 4
   obelisque: { footprint: 4.7 }, // its own terrace now, as wide as the plaza it stood on (size 4)
   orbe: { footprint: 1.6 }, // the Orbe plasma, a unit now (orbemob, drawn with orbe's model); 2.0 high, the old one 1.73
@@ -23,6 +24,7 @@ const MODELS = {
   nanoassembleur: { footprint: 3.3 }, // the Psycho-assembleur, size 3; 4.7 high with its glass tube
   // Units (fable.mjs does not compress them: meshopt would move the pivots their turning parts spin about).
   discobole: { footprint: 1.1 }, // a monowheel 1.1 high, 1.8 in the game (units are drawn 1.65 times larger); the old Discobole stood 1.0
+  moissonneur: { footprint: 0.6 }, // the Sonde (board B, 10/12), its arms (`bras_g`, `bras_d`) turned about their shoulders; the old one 0.6 across
   droneprotecteur: { footprint: 0.7 }, // its plates 0.7 across, its top 0.6 above the ground (1.15 and 1.0 in the game)
   behemoth: { footprint: 1.9 }, // its lens 1.9 across (3.1 in the game, radius 1.1 against the Drone's 0.4), its halo on the ground
 };
@@ -30,9 +32,9 @@ const TEAM = new Set(['bleu', 'obelisque_bleu', 'orbe_bleu', 'emetteur_bleu', 'r
 
 const [src, out, ...only] = process.argv.slice(2);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-for (const [type, { footprint, yaw = 0, ownColours = false }] of Object.entries(MODELS)) {
+for (const [type, { footprint, yaw = 0, ownColours = false, file = type }] of Object.entries(MODELS)) {
   if (only.length && !only.includes(type)) continue;
-  const doc = await io.read(`${src}/${type}.glb`);
+  const doc = await io.read(`${src}/${file}.glb`);
   const scene = doc.getRoot().listScenes()[0];
   if (!ownColours) for (const m of doc.getRoot().listMaterials()) if (TEAM.has(m.getName())) m.setName('team');
   const root = doc.createNode(type);
