@@ -33,6 +33,17 @@ float cLin(vec3 x) {
              mix(mix(cHash(i + vec3(0, 0, 1)), cHash(i + vec3(1, 0, 1)), f.x), mix(cHash(i + vec3(0, 1, 1)), cHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
 }`;
 
+/**
+ * Its colour (the user, 11/12: blue is the players' colour, « ça pourrait être une cape dorée ou de lumière »): its thin
+ * parts, its folds, its rags' rims, its arcs of lightning.
+ */
+const TINTS = {
+  bleu: { deep: [0.0, 0.06, 0.42], main: [0.04, 0.28, 0.9], rim: [0.3, 0.62, 1.0], bolt: [0.7, 0.9, 1.0] },
+  or: { deep: [0.42, 0.2, 0.02], main: [0.92, 0.58, 0.1], rim: [1.0, 0.84, 0.42], bolt: [0.7, 0.9, 1.0] },
+  lumiere: { deep: [0.78, 0.55, 0.24], main: [1.0, 0.86, 0.56], rim: [1.0, 0.94, 0.76], bolt: [0.6, 0.82, 1.0] },
+};
+const TINT = Object.fromEntries(Object.entries(TINTS.or).map(([k, c]) => [k, `vec3(${c.join(', ')})`])) as Record<keyof typeof TINTS.or, string>;
+
 let material: MeshBasicMaterial | undefined;
 const textures = new Map<string, Texture>();
 
@@ -78,23 +89,27 @@ function capeMaterial(): MeshBasicMaterial {
         // the cape's painted shape (public/textures/fx-cape-forme.png: dense at the shoulders, folds down it, rags at
         // its hem), still on the sheet; the painted flow (fx-cape-flux.png) streaming down it at two paces, the second
         // mirrored (the doubling of Frigg's Soumission v7, render/godfx.ts); no computed noise
-        float shape = texture2D(uForme, vec2(u, 1.0 - v)).r;
+        // (the painting's dense part drawn down to the hem: its rags left below it, the user 11/12: no trailing strands)
+        float shape = texture2D(uForme, vec2(u, 1.0 - v * 0.68)).r;
         float f1 = texture2D(uFlux, vec2(u, (1.0 - v) * 1.1 + t * 0.42)).r;
         float f2 = texture2D(uFlux, vec2(1.0 - u, (1.0 - v) * 0.75 + t * 0.26 + 0.37)).r;
         // dense and broad at the shoulders whatever the painting holds there, its sides soft
         float across = 1.0 - smoothstep(0.72, 1.0, abs(X));
-        float top = (1.0 - smoothstep(0.05, 0.55, v)) * across;
+        float top = (1.0 - smoothstep(0.2, 0.95, v)) * across;
         float body = clamp(shape * (0.55 + 0.45 * f1) + 0.45 * top, 0.0, 1.0);
         // eroded by the second flow, the more so down it and out to its sides, a thin lit rim on its rags
-        float th = 0.08 + 0.45 * v * v + 0.12 * abs(X);
+        float th = 0.06 + 0.12 * v + 0.1 * abs(X);
         float e = 0.35 * f2 + 0.8 * body + 0.1;
         float keep = smoothstep(th, th + 0.25, e);
         float rim = smoothstep(th, th + 0.04, e) - smoothstep(th + 0.06, th + 0.12, e);
-        float a = min(0.97, max(keep * (0.72 + 0.25 * body), 0.95 * top) * smoothstep(0.0, 0.04, v));
-        // one hue, Thor's deep blue: deeper in its thin parts, brighter on its folds and its rags' rims (no violet)
-        vec3 col = mix(vec3(0.0, 0.06, 0.42), vec3(0.04, 0.28, 0.9), body * (0.6 + 0.4 * f1));
-        col = mix(col, vec3(0.3, 0.62, 1.0), clamp(rim * 0.6, 0.0, 1.0));
-        a = max(a, rim * 0.45 * (1.0 - v));
+        // its hem, at the robe's: undone into a few broad rags (a coarse, slow read of the flow), fading softly
+        float broad = texture2D(uFlux, vec2(u * 0.35 + 0.2, 0.3 + t * 0.05)).r;
+        float hem = smoothstep(0.8, 1.0, v + (broad - 0.5) * 0.22);
+        float a = min(0.97, max(keep * (0.78 + 0.2 * body), 0.95 * top) * (1.0 - hem) * smoothstep(0.0, 0.04, v));
+        // one hue (TINT): deeper in its thin parts, brighter on its folds and its rags' rims
+        vec3 col = mix(${TINT.deep}, ${TINT.main}, body * (0.6 + 0.4 * f1));
+        col = mix(col, ${TINT.rim}, clamp(rim * 0.6, 0.0, 1.0));
+        a = max(a, rim * 0.45 * (1.0 - v) * (1.0 - hem));
         // arcs of lightning running down it in jolts, over the smoke: thin kinked lines, each lit for a stretch
         float bolt = 0.0;
         for (int i = 0; i < 4; i++) {
@@ -108,7 +123,7 @@ function capeMaterial(): MeshBasicMaterial {
           float flicker = step(0.3, cHash(vec3(jolt, 1.0, fi)));
           bolt = max(bolt, line * stretch * flicker * (0.4 + 0.6 * keep));
         }
-        col = mix(col, vec3(0.7, 0.9, 1.0), bolt);
+        col = mix(col, ${TINT.bolt}, bolt);
         a = max(a, bolt * 0.9 * pow(1.0 - v, 0.6));
         outgoingLight = col;
         diffuseColor.a = a * opacity;
