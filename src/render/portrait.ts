@@ -1,4 +1,5 @@
 import { AmbientLight, AnimationMixer, Box3, DirectionalLight, Group, Mesh, type Object3D, PerspectiveCamera, Scene, Texture, Vector3, WebGLRenderer } from 'three';
+import { programsSince, sliced, useOnce } from './firstuse';
 import { freePreview, preview } from './models';
 
 /**
@@ -86,12 +87,13 @@ export class Portrait {
       if (!(o instanceof Mesh)) return;
       for (const m of [o.material].flat()) for (const v of Object.values(m)) if (v instanceof Texture) textures.add(v);
     });
-    for (const t of textures) {
-      if (stop()) break;
-      renderer.initTexture(t);
-    }
+    await sliced(textures, (t) => renderer.initTexture(t), stop);
     try {
+      const known = new Set(renderer.info.programs);
       if (!stop()) await renderer.compileAsync(warm, this.camera);
+      // The programs' first use a slice at a time, the page breathing in between (the loading bar moves): in the draw
+      // below, all in one, it held the page 1.5 s (CPU slowed 4 times).
+      await sliced(programsSince(renderer, known), useOnce, stop);
       // A first draw through an empty scissor: the programs' first use (uniforms, link check) is paid now too.
       if (!stop()) {
         renderer.setScissorTest(true);

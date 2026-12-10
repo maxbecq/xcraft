@@ -732,6 +732,20 @@ document.addEventListener('change', (e) => {
 
 // The loading screen (index.html) fills as the models arrive and lifts once the first pictures are drawn.
 const loading = document.getElementById('loading');
+/**
+ * The loading bar's share of each stage, as long as it takes (prod build, phone-sized, CPU slowed 4 times, 10/12: 44 %,
+ * 26 % and 28 % of the time): the page and its scripts up to the first model in (nothing is drawn meanwhile: the bar
+ * shows it in one step), the models and decor, then the match's warm-up (its shaders, portraits, first picture). It
+ * reaches the end only as the match is playable: before, it stood full through the whole warm-up, a third of the wait.
+ */
+const BAR = { start: 0.35, models: 0.6, warm: 0.97 };
+let barAt = 0;
+/** The bar moved on to `p`, never back. */
+const bar = (p: number) => {
+  if (p <= barAt) return;
+  barAt = p;
+  loading?.style.setProperty('--p', String(p));
+};
 /** Title screen: the longest the loading screen waits for the menu's fonts and the scene behind it. */
 const TITLE_WAIT_MS = 6000;
 /** Title screen: settled once the fonts the menu asked for are in (or failed). */
@@ -751,7 +765,7 @@ perf.loading('Modèles, décor');
 const loaded = Promise.all([
   loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
     stirred++;
-    loading?.style.setProperty('--p', String(0.9 * (done / total)));
+    bar(BAR.start + (BAR.models - BAR.start) * (done / total));
     perf.loading(`Modèle ${done}/${total} : ${type}`);
   }),
   told(`Décor (${biome.id})`, decor.load(scene, (m) => fogMaterial(m, fog, map))),
@@ -803,7 +817,10 @@ function loadFailed(why: string): void {
   });
   document.body.append(d);
 }
-ready.then(() => loading?.style.setProperty('--p', '1'));
+ready.then(() => {
+  bar(BAR.models);
+  rec.loaded('models');
+});
 if (!ATTRACT) {
   // Every portrait the match can show is readied behind the loading screen (render/portrait.ts). On a phone or tablet,
   // only our own side's and the neutral ones (below): the portrait is a second graphics context, which holds its own
@@ -827,6 +844,8 @@ if (!ATTRACT) {
   const stopped = new Promise<void>((r) => (started = r));
   // Then the match's first picture, drawn once behind the loading screen: the power network and the paving as they
   // stand, and the post-processing's own programs and buffers, which the first frame in play built (80 to 130 ms).
+  /** The warm-up's share of the bar, `f` from 0 to 1. */
+  const warming = (f: number) => bar(BAR.models + (BAR.warm - BAR.models) * f);
   const rehearse = () => {
     if (late()) return;
     power.update(world, sees, false, (o) => !SPECTATE && world.hostile(o, PLAYER));
@@ -844,6 +863,7 @@ if (!ATTRACT) {
       await new Promise((r) => setTimeout(r)); // the timer armed first: what follows runs inside the wait
       perf.loading('Pavage des Humains');
       if (factions.includes('humains') && !late()) paving.warm();
+      warming(0.05);
       perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late);
@@ -854,8 +874,10 @@ if (!ATTRACT) {
       const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
       const now = portraits.filter(([t, o]) => onMap(t, o));
       lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
-      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE }, now).then(rehearse);
+      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);
+      warming(1);
+      rec.loaded('warm');
     })());
   }).then(start);
   if (!net) ready.then(() => countMatch(REPLAY ? 'replay' : SPECTATE ? 'spectateur' : 'ia', MAP.id, factions[PLAYER]));
@@ -1187,8 +1209,10 @@ function start(): void {
   if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud });
   // Two frames on (the first compiles the shaders), the picture is ready: the loading screen fades away.
   rec.loaded('ready');
+  bar(0.99);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     rec.loaded('playable');
+    bar(1);
     void menuFonts.then(() => {
       loading?.classList.add('done');
       setTimeout(() => loading?.remove(), 500);
@@ -1230,7 +1254,10 @@ function start(): void {
         if (dt < Math.max(LATE_CALM_S, latePace * LATE_PACE) || at - lateLast > LATE_FORCE_S * 1000) {
           lateLast = at;
           lateJust = true;
-          if (!lateWarm.step()) lateWarm = null;
+          if (!lateWarm.step()) {
+            lateWarm = null;
+            rec.loaded('warmed', true); // the warm-up's rest all ready (the measures' load.warmed)
+          }
         }
       }
     }

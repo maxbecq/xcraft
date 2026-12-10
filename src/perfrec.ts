@@ -215,8 +215,9 @@ export class PerfRecorder {
   }
 
   /** A stage of loading reached (kept even when not recording yet: the Options box may turn it on later). */
-  loaded(stage: string): void {
+  loaded(stage: string, inPlay = false): void {
     this.load[stage] ??= Math.round(performance.now());
+    if (inPlay) return; // a stage reached in play (the warm-up's rest done): its frame keeps what it compiled
     // What loading itself compiled and sent to the graphics chip is not the first frame's doing.
     this.programs = this.renderer.info.programs?.length ?? 0;
     this.textures = this.renderer.info.memory.textures;

@@ -1,6 +1,6 @@
-import { type DirectionalLight, DoubleSide, type Material, Mesh, type Object3D, Plane, Scene, Vector3, type WebGLRenderer } from 'three';
+import { type DirectionalLight, DoubleSide, type Material, Mesh, type Object3D, Plane, Scene, type Texture, Vector3, type WebGLRenderer } from 'three';
 import type { CameraRig } from '../camera';
-import { DEFS } from '../data';
+import { type Cost, DEFS } from '../data';
 import { FP } from '../sim/fixed';
 import { type Entity, World } from '../sim/world';
 import type { Effects } from './effects';
@@ -11,6 +11,7 @@ import { burstSamples, EntityRenderer, toLight } from './units';
 /** The copies compiled in the warm-up (the gods' death light, the Béhémoth's holograms), kept so their programs stay. */
 const WARM_KEEP: Material[] = [];
 import { hitTint } from './views';
+import { picturesOf, type Program, programsSince, sliced, useOnce } from './firstuse';
 import { drawXray } from './xray';
 
 /** What the match's warm-up draws with: the match's own renderer, scene, camera and sun. */
@@ -38,7 +39,12 @@ export interface Prewarm {
   stopped?: Promise<void>;
   /** Whether the viewer has a fog of war (not a spectator): enemy buildings then turn to grey ghosts out of sight. */
   ghosts?: boolean;
+  /** How far the warm-up has gone, 0 to 1 (the loading bar). */
+  progress?: (f: number) => void;
 }
+
+/** compileScene's stages, as shares of its time (the loading bar; prod build, CPU slowed 4 times, 10/12). */
+const SHARE = { views: 0.05, catalogue: 0.15, linked: 0.45, uploaded: 0.65, compiled: 0.8 };
 
 /**
  * The match's own shader programs, compiled behind the loading screen: what lies off screen at first (decor,
@@ -53,6 +59,7 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   const map = world.map;
   if (m.stop?.()) return;
   units.sync(world, 0, m.selected, m.player, m.sees, m.seenAt);
+  m.progress?.(SHARE.views);
   if (m.stop?.()) return;
   // Every type the match can show (`catalog`: type and owner, for its colours), built and, for buildings, being built,
   // in a world of its own never stepped (the match's ids and simulation untouched), drawn by a renderer of its own:
@@ -74,6 +81,7 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
     shapes.clear(); // a view that failed to build must not leave the catalogue standing in the middle of the map
     throw e;
   }
+  m.progress?.(SHARE.catalogue);
   if (m.stop?.()) return shapes.clear();
   // The death bursts' points too: the first death of a match compiled their two programs.
   const bursts = burstSamples(new Vector3(map.width / 2, 1, map.height / 2));
@@ -109,10 +117,24 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   try {
     // The programs are made as the call begins, for the target then set (tone mapping and colour space differ by
     // target); it is let go before waiting for them, so a match started meanwhile draws where it should.
+    const known = new Set(renderer.info.programs);
     renderer.setRenderTarget(into);
     const compiled = renderer.compileAsync(scene, rig.camera);
     renderer.setRenderTarget(null);
-    await compiled;
+    // The bar moves as the programs come ready (asked without waiting, where the browser compiles in parallel).
+    const fresh = programsSince(renderer, known);
+    const ticker = setInterval(() => {
+      const done = fresh.filter((p) => p.isReady()).length / Math.max(1, fresh.length);
+      m.progress?.(SHARE.catalogue + (SHARE.linked - SHARE.catalogue) * done);
+    }, 100);
+    await compiled.finally(() => clearInterval(ticker));
+    // Each program's first use (2.6 s of the loading, CPU slowed 4 times) and every picture sent to the graphics chip
+    // (in the first draw: 1.2 s of it), a slice at a time between which the page breathes: the bar moves, rather than
+    // standing through the first draw.
+    await sliced(fresh, useOnce, m.stop, (i) => m.progress?.(SHARE.linked + ((SHARE.uploaded - SHARE.linked) * i) / fresh.length));
+    const pictures = picturesOf(scene);
+    await sliced(pictures, (t) => renderer.initTexture(t), m.stop, (i) => m.progress?.(SHARE.uploaded + ((SHARE.compiled - SHARE.uploaded) * i) / pictures.length));
+    m.progress?.(SHARE.compiled);
   } catch {
     failed = true; // a lost context: nothing more to ready
   }
@@ -120,12 +142,16 @@ export async function compileScene(m: Prewarm, catalog: [string, number][]): Pro
   if (failed || m.stop?.()) return drop();
   const ctx: PassContext = { m, scene, shapes, into, gods: false };
   try {
-    overview(m, scene, into, () => {
-      for (const pass of PASSES) {
-        if (m.stop?.()) return;
-        pass(ctx);
-      }
-    });
+    for (const [i, pass] of PASSES.entries()) {
+      if (m.stop?.()) return;
+      // Each pass's own programs first, in parallel where the browser can (compiling()), then its draw: drawn at once,
+      // it compiled them one after the other.
+      const pending = compiling(renderer, () => overview(m, scene, into, () => pass(ctx)));
+      if (pending) await sliced(await pending, useOnce, m.stop);
+      if (m.stop?.()) return;
+      overview(m, scene, into, () => pass(ctx));
+      m.progress?.(SHARE.compiled + ((1 - SHARE.compiled) * (i + 1)) / PASSES.length);
+    }
   } finally {
     drop();
   }
@@ -184,6 +210,45 @@ function overview(m: Prewarm, scene: Scene, into: PassContext['into'], body: () 
     rig.viewHeight = view;
     rig.update(aspect);
   }
+}
+
+/** Longest wait for programs compiled in parallel: past it (a lost context never says they are ready) the draw goes on. */
+const COMPILE_WAIT_MS = 4000;
+
+/**
+ * `body` run with the renderer's draws turned into compiles (the scene's override material, as the normal and
+ * silhouette passes set it, compiled for what the camera's layers show): the programs a draw of it needs are linked
+ * in parallel where the browser can (KHR_parallel_shader_compile) and the frame goes on. Settled when they are ready,
+ * so the real draw that follows holds no frame up for them (on an iPhone each held one 0.2 to 0.8 s, mesures 10/12).
+ * Null when nothing new was asked for. Without the extension the programs are ready at once, the draw compiles them.
+ */
+export function compiling(renderer: WebGLRenderer, body: () => void): Promise<Program[]> | null {
+  const known = new Set(renderer.info.programs);
+  const waits: Promise<unknown>[] = [];
+  const render = renderer.render;
+  renderer.render = (scene, camera) => {
+    const over = (scene as Scene).overrideMaterial;
+    const swapped: [Mesh, Material | Material[]][] = [];
+    if (over)
+      scene.traverse((o) => {
+        if (!(o instanceof Mesh) || !o.layers.test(camera.layers)) return;
+        swapped.push([o, o.material]);
+        o.material = over;
+      });
+    try {
+      waits.push(renderer.compileAsync(scene, camera));
+    } finally {
+      for (const [o, mat] of swapped) o.material = mat;
+    }
+  };
+  try {
+    body();
+  } finally {
+    renderer.render = render;
+  }
+  const fresh = programsSince(renderer, known);
+  if (!fresh.length) return null;
+  return Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, COMPILE_WAIT_MS))]).then(() => fresh);
 }
 
 /** The warm-up's draws, each the programs of one way of showing the catalogue. */
@@ -276,6 +341,20 @@ const PASSES: ((c: PassContext) => void)[] = [
   },
 ];
 
+/** What a type costs (its first level's, for a god), minerals and energy together. */
+export function priceOf(type: string): number {
+  const cost = [(DEFS[type] as { cost?: Cost | Cost[] }).cost ?? []].flat()[0];
+  return cost ? cost.minerals + cost.energy : 0;
+}
+
+/** How many buildings stand in the way of a type, one behind the other (its tech tree's depth): 0 for what needs none. */
+export function techDepth(type: string, seen = new Set<string>()): number {
+  const needs = Object.keys((DEFS[type] as { requires?: Record<string, number> }).requires ?? {}).filter((t) => t in DEFS && !seen.has(t));
+  if (!needs.length) return 0;
+  seen.add(type);
+  return 1 + Math.max(...needs.map((t) => techDepth(t, seen)));
+}
+
 /**
  * The rest of the catalogue, readied in play (the user 09/12, loading paths 1 and 4): the loading screen readies only
  * the types on the map at the start; every other type, and the gods' death light, is readied after the match has
@@ -291,23 +370,65 @@ export class LateWarm {
   private meshes: Mesh[] = [];
   private pass = 0;
   private mesh = 0;
+  /** The programs of the draw under way, compiling in parallel: nothing is drawn until they are ready. */
+  private waiting: Promise<unknown> | null = null;
+  /** The type's pictures not yet sent to the graphics chip, sent before its first draw, a few a frame: sent by the draw,
+   * a type's all went in one frame (30 to 110 ms of it, CPU slowed 4 times). */
+  private pictures: Texture[] = [];
+  /** Programs just compiled in parallel, not used yet: their first use asks the graphics driver for their uniforms one
+   * by one, each answer awaited (up to 140 ms of a frame for one, CPU slowed 4 times); asked a program a frame here. */
+  private fresh: Program[] = [];
+  /** The draw under way's programs are ready: it is drawn for real next. */
+  private compiled = false;
+  /** One world for every type, emptied between them: a world of its own per type built the map's grid each time
+   * (40 to 75 ms of a frame, CPU slowed 4 times). */
+  private spare: World | null = null;
 
   constructor(private readonly m: Prewarm, rest: [string, number][], gods: [string, number][]) {
-    this.queue = [...rest.filter(([t]) => DEFS[t].kind !== 'resource'), ...gods];
+    // What can come in soonest first (fewest buildings needed before it, then the cheapest): in order of the catalogue, a
+    // Yggdrasill raised in the first half-minute compiled in play, its turn not come (mesures 10/12).
+    const order = rest.filter(([t]) => DEFS[t].kind !== 'resource').map((item, i) => [item, techDepth(item[0]) * 1e6 + priceOf(item[0]), i] as const);
+    order.sort((a, b) => a[1] - b[1] || a[2] - b[2]);
+    this.queue = [...order.map(([item]) => item), ...gods];
   }
 
   /**
-   * Draws on until a draw has compiled something (a mesh's programs for one pass), or STEP_MS have gone: a frame holds
-   * one mesh's compiling at most. False once all is ready (or the context is lost).
+   * Works on until STEP_MS have gone, or a draw has compiled something: a type's pictures sent to the graphics chip, then
+   * for each pass and mesh its programs asked for (compiling(): linked in parallel, the next frames go on meanwhile),
+   * each new program's first use, one a frame, and the draw itself, which then compiles at most the shadow pass's own.
+   * False once all is ready (or the context is lost).
    */
   step(): boolean {
+    if (this.waiting) return true; // programs still compiling, off this frame
     const t0 = performance.now();
     const count = () => this.m.renderer.info.programs?.length ?? 0;
     do {
       if (!this.shapes && !this.next()) return false;
       if (!this.shapes) continue;
+      if (this.pictures.length) {
+        this.m.renderer.initTexture(this.pictures.pop()!);
+        continue;
+      }
+      if (this.fresh.length) {
+        useOnce(this.fresh.pop()!);
+        continue;
+      }
+      if (!this.compiled) {
+        // First its programs, compiled in parallel; the draw waits for them, a later frame.
+        const pending = this.draw(true);
+        if (pending) {
+          const waiting = (this.waiting = pending.then((fresh) => {
+            if (this.waiting !== waiting) return;
+            this.waiting = null;
+            this.compiled = true;
+            this.fresh = fresh;
+          }));
+          return true;
+        }
+      }
+      this.compiled = false;
       const before = count();
-      this.draw();
+      this.draw(false);
       if (count() > before) break;
     } while (performance.now() - t0 < LateWarm.STEP_MS);
     return true;
@@ -322,8 +443,9 @@ export class LateWarm {
     if (!item) return false;
     const [type, owner, kit] = item;
     const map = m.world.map;
-    const spare = new World(map, m.world.players.length);
+    const spare = (this.spare ??= new World(map, m.world.players.length));
     spare.players.forEach((p, i) => (p.faction = m.world.players[i].faction));
+    for (const e of [...spare.entities.values()]) spare.remove(e);
     const at = [(map.width / 2) * FP, (map.height / 2) * FP] as const;
     if (kit) spare.spawn(type, owner, ...at).kit = kit;
     else {
@@ -344,14 +466,16 @@ export class LateWarm {
     stableShadowDepth(this.scene);
     this.meshes = [];
     this.scene.traverse((o) => void (o instanceof Mesh && this.meshes.push(o)));
+    this.pictures = picturesOf(this.scene);
     for (const o of this.shapes.roots) o.visible = false;
     [this.pass, this.mesh] = [0, 0];
     if (!this.meshes.length) this.done();
     return true;
   }
 
-  /** One pass drawn with one of the type's meshes alone shown. */
-  private draw(): void {
+  /** One pass drawn with one of the type's meshes alone shown; or, `compile`, its programs only asked for (compiling()),
+   * the pass not moved on. */
+  private draw(compile = false): Promise<Program[]> | null {
     const { m } = this;
     const shapes = this.shapes!;
     // The ghosts' pass, last: the whole type greyed before its first draw (toGhost greys only what is shown).
@@ -365,20 +489,25 @@ export class LateWarm {
       o.visible = show;
     });
     const lights = m.scene.children.filter((o) => (o as { isLight?: boolean }).isLight);
+    let pending: Promise<Program[]> | null = null;
     try {
       this.scene.add(...lights); // taken from the match's scene for this draw, given back below
-      overview(m, this.scene, m.post.sceneTarget, () => PASSES[this.pass]({ m, scene: this.scene, shapes, into: m.post.sceneTarget, gods: true }), false);
+      const run = () => overview(m, this.scene, m.post.sceneTarget, () => PASSES[this.pass]({ m, scene: this.scene, shapes, into: m.post.sceneTarget, gods: true }), false);
+      if (compile) pending = compiling(m.renderer, run);
+      else run();
     } catch {
       this.queue.length = 0; // a lost context: nothing more to ready
       this.done();
-      return;
+      return null;
     } finally {
       m.scene.add(...lights);
       for (const o of hidden) o.visible = !o.visible;
     }
-    if (++this.mesh < this.meshes.length) return;
+    if (compile) return pending;
+    if (++this.mesh < this.meshes.length) return null;
     this.mesh = 0;
     if (++this.pass >= PASSES.length) this.done();
+    return null;
   }
 
   private done(): void {
@@ -386,5 +515,6 @@ export class LateWarm {
     this.shapes?.clear();
     this.shapes = null;
     this.meshes = [];
+    this.pictures = [];
   }
 }
