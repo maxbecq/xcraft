@@ -45,11 +45,16 @@ for (const [type, { footprint, yaw = 0, ownColours = false, file = type }] of Ob
   scene.addChild(root);
   const a = (yaw * Math.PI) / 360;
   root.setRotation([0, Math.sin(a), 0, Math.cos(a)]);
+  // Sized and centred without its extensions (`ext_*`): one reaching past the socle (the Portail's Cuve génétique) must
+  // not shrink or shift the building.
+  const exts = root.listChildren().filter((n) => n.getName().startsWith('ext_'));
+  for (const n of exts) root.removeChild(n);
   let b = getBounds(scene);
   const s = footprint / Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]);
   root.setScale([s, s, s]);
   b = getBounds(scene);
   root.setTranslation([-(b.min[0] + b.max[0]) / 2, -b.min[1], -(b.min[2] + b.max[2]) / 2]);
+  for (const n of exts) root.addChild(n);
   b = getBounds(scene);
   console.log(type, 'scale', s.toFixed(3), 'size', b.max.map((v, i) => (v - b.min[i]).toFixed(2)).join(' x '));
   await io.write(`${out}/${type}-meshy.glb`, doc);

@@ -304,7 +304,7 @@ function dialMaterial(color: Color, r: number, outer: number): ShaderMaterial {
 // in step with its drawn size (the user, 06/12).
 // The Drake's ring hugs its drawn wings, not its sim radius (the balancer 05/12: « zone de sélection trop grande »);
 // the Drake géant's in step with its drawn size (LOOK_SCALE).
-const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 1.95, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55 };
+const RING_RADIUS: Record<string, number> = { drake: 0.95, drakegeant: 0.95 * LOOK_SCALE.drakegeant, minotaure: 1.5 * LOOK_SCALE.minotaure, furieux: 1.75, reservepsy: 1.4, trone: 2.5, conseil: 2.9, grandconseil: 2.9, obelisque: 3.4, silo: 1.3, creaturium: 2.2, portail: 2.25, supreme: 3.2, emetteur: 1.55, deflecteur: 1.55, pylonesanglant: 1.55 };
 
 /** Not drawn, but hit by the click raycast. */
 const PICK_PROXY = new MeshBasicMaterial({ visible: false });
@@ -4058,6 +4058,7 @@ export class EntityRenderer {
       }
       p.pivot.visible = on || rising;
       if (p.beam) p.beam.visible = on;
+      if (on) for (const [i, r] of p.rings.entries()) r.o.position.y = r.y + Math.sin(t * 1.1 + i * 1.9) * 0.05 / (r.o.parent?.getWorldScale(new Vector3()).y || 1);
       if (!on || !p.beam) continue;
       p.pivot.rotation.y += dt * 0.45;
       p.pivot.position.y = p.y + Math.sin(t * 1.3 + e.id) * 0.04 / (p.pivot.parent?.getWorldScale(new Vector3()).y || 1);
@@ -5878,7 +5879,9 @@ function extensionParts(model: Object3D): View['extParts'] {
     pivot.updateWorldMatrix(true, false);
     pivot.attach(o);
     // The beam is the Miniportail's: it alone floats; the Cuve génétique and the Laboratoire stand on the building.
-    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam: o.name === 'ext_miniportail' ? beam : undefined };
+    // Its rings (`anneau_*`, the Laboratoire's) float over it, each from its own height.
+    const rings = o.children.filter((c) => c.name.startsWith('anneau_')).map((c) => ({ o: c, y: c.position.y }));
+    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam: o.name === 'ext_miniportail' ? beam : undefined, rings };
   });
 }
 
