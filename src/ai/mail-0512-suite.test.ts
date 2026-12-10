@@ -69,6 +69,8 @@ describe('Humains (équilibreur 05/12, suite)', () => {
     const cas = w.spawn('casernevolante', 0, (spot[0] + 1.5) * FP, (spot[1] + 1.5) * FP);
     cas.buildLeft = 0;
     const [tx, ty] = [cas.tx, cas.ty];
+    // Its rush played already (the rush has its own test).
+    (ai as unknown as { rushed: boolean }).rushed = true;
     const wave = (ai as unknown as { wave: Set<number> }).wave;
     const army = Array.from({ length: 6 }, (_, i) => {
       const u = w.spawn('auxiliaire', 0, foe.x + (i - 3) * FP, foe.y + 12 * FP * Math.sign(home.y - foe.y || 1));
@@ -91,6 +93,69 @@ describe('Humains (équilibreur 05/12, suite)', () => {
     expect(back.length).toBeGreaterThan(0);
     expect(Math.floor(back.at(-1)!.x! / FP) - 1).toBe(tx);
     expect(Math.floor(back.at(-1)!.y! / FP) - 1).toBe(ty);
+  });
+
+  it('rush: the Caserne volante lands near the enemy base, a Fortin raised by it, and home at minute 12', () => {
+    const { w, ai } = arena(['humains', 'humains']);
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    const foe = [...w.entities.values()].find((e) => e.owner === 1 && e.type === 'conseil')!;
+    while (w.tick < ticks(6 * 60)) w.tick++;
+    w.players[0].minerals = 1000;
+    const spot = (ai as unknown as { spot(t: string, h: Entity): [number, number] | null }).spot('casernevolante', home)!;
+    const cas = w.spawn('casernevolante', 0, (spot[0] + 1.5) * FP, (spot[1] + 1.5) * FP);
+    cas.buildLeft = 0;
+    const [tx, ty] = [cas.tx, cas.ty];
+    // Workers mining at home: one goes to raise the Fortin.
+    for (let i = 0; i < 3; i++) Object.assign(w.spawn('serf', 0, home.x + (i - 1) * FP, home.y + 3 * FP), { order: { kind: 'gather', target: 0 } });
+    const cmds = orders(w, ai, 100);
+    expect(cmds.some((c) => c.kind === 'ability' && c.name === 'envol' && c.ids.includes(cas.id))).toBe(true);
+    // Landed by the enemy: 25 tiles short of its base, give or take the ground.
+    expect(cas.type).toBe('casernevolante');
+    expect(Math.hypot(cas.x - foe.x, cas.y - foe.y) / FP).toBeLessThan(32);
+    expect(cmds.some((c) => c.kind === 'build' && c.type === 'fortin' && Math.hypot((c.tx + 1) * FP - cas.x, (c.ty + 1) * FP - cas.y) <= 9 * FP)).toBe(true);
+    // Minute 12: home again.
+    while (w.tick < ticks(12 * 60)) w.tick++;
+    const back = orders(w, ai, 4).filter((c) => c.kind === 'ability' && (c.name === 'envol' || c.name === 'atterrissage')) as Extract<Command, { kind: 'ability' }>[];
+    expect(back.some((c) => c.name === 'envol')).toBe(true);
+    const land = back.find((c) => c.name === 'atterrissage');
+    expect(land).toBeDefined();
+    // Its place, or the nearest free one (a worker standing on it).
+    expect(Math.abs(Math.floor(land!.x! / FP) - 1 - tx) + Math.abs(Math.floor(land!.y! / FP) - 1 - ty)).toBeLessThanOrEqual(2);
+  });
+
+  it('pont-levis: enemies near the ramp, the Caserne volante lands at its top; gone, it rises and goes home', () => {
+    const { w, ai } = arena(['humains', 'humains']);
+    (ai as unknown as { rushed: boolean }).rushed = true;
+    const home = [...w.entities.values()].find((e) => e.owner === 0 && e.type === 'conseil')!;
+    const priv = ai as unknown as { rampOf(h: Entity): { x: number; y: number } | undefined; spot(t: string, h: Entity): [number, number] | null; onPlateau(h: Entity, x: number, y: number, s: number): boolean };
+    const ramp = priv.rampOf(home);
+    if (!ramp) return; // a map with no ramp at this base
+    const spot = priv.spot('casernevolante', home)!;
+    const cas = w.spawn('casernevolante', 0, (spot[0] + 1.5) * FP, (spot[1] + 1.5) * FP);
+    cas.buildLeft = 0;
+    const [tx, ty] = [cas.tx, cas.ty];
+    // A side that plays on (with no worker nor minerals, it resigns).
+    w.players[0].minerals = 1000;
+    w.spawn('serf', 0, home.x, home.y + 3 * FP);
+    // Enemy soldiers coming up the ramp, in sight, held there.
+    const [dx, dy] = [Math.sign(ramp.x - home.x), Math.sign(ramp.y - home.y)];
+    const foes = Array.from({ length: 4 }, (_, i) => Object.assign(w.spawn('legionnaire', 1, ramp.x + (2 + (i % 2)) * dx * FP, ramp.y + (2 + (i >> 1)) * dy * FP), { held: ticks(600) }));
+    // In sight: a Dirigeable of ours over the ramp (it flies: not one of ours below the gate).
+    w.spawn('dirigeable', 0, ramp.x, ramp.y);
+    const cmds = orders(w, ai, 60);
+    const land = (cmds.filter((c) => c.kind === 'ability' && c.name === 'atterrissage') as Extract<Command, { kind: 'ability' }>[])[0];
+    expect(land).toBeDefined();
+    expect(Math.hypot(land.x! - ramp.x, land.y! - ramp.y) / FP).toBeLessThan(6);
+    expect(cas.type).toBe('casernevolante');
+    expect(priv.onPlateau(home, cas.tx, cas.ty, 3)).toBe(true);
+    expect(Math.hypot(cas.x - ramp.x, cas.y - ramp.y) / FP).toBeLessThan(6);
+    // Gone: up after 15 s, home again.
+    for (const e of foes) w.entities.delete(e.id);
+    const back = orders(w, ai, 60);
+    expect(back.some((c) => c.kind === 'ability' && c.name === 'envol' && c.ids.includes(cas.id))).toBe(true);
+    // Its place, or the nearest free one (a worker standing on it).
+    expect(cas.type).toBe('casernevolante');
+    expect(Math.abs(cas.tx - tx) + Math.abs(cas.ty - ty)).toBeLessThanOrEqual(2);
   });
 
   it('the Fortin goes behind a building of ours by the ramp, as a shield', () => {
