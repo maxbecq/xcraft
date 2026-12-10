@@ -115,9 +115,7 @@ export function updateIdle(h: Hud): void {
   h.idle.lastChild!.textContent = String(n);
   h.idle.hidden = n === 0;
   if (n > h.idleCount) {
-    h.idle.classList.remove('flash');
-    void h.idle.offsetWidth;
-    h.idle.classList.add('flash');
+    replay(h.idle, 'flash');
   }
   h.idleCount = n;
 }
@@ -130,9 +128,7 @@ export function updateIdleProd(h: Hud): void {
     h.idleProd.lastChild!.textContent = String(p);
     h.idleProd.hidden = p === 0;
     if (p > h.idleProdCount) {
-      h.idleProd.classList.remove('flash');
-      void h.idleProd.offsetWidth;
-      h.idleProd.classList.add('flash');
+      replay(h.idleProd, 'flash');
     }
     h.idleProdCount = p;
   }
@@ -147,9 +143,25 @@ function count(span: HTMLElement, value: number): void {
   text.textContent = shortCount(value);
   if (Number.isNaN(before)) return;
   const dir = value > before ? 'gain' : 'spend';
-  span.classList.remove('gain', 'spend');
-  void span.offsetWidth;
-  span.classList.add(dir);
+  replay(span, dir, value > before ? 'spend' : 'gain');
+}
+
+/**
+ * Plays a class's CSS animation again without reading the layout (`void el.offsetWidth` made the browser lay out the
+ * whole page on every count change: 2 % of a phone's frame in a match). The class goes once its animation ends, so
+ * adding it again restarts it; one still running is rewound.
+ */
+export function replay(el: HTMLElement, cls: string, other?: string): void {
+  if (other) el.classList.remove(other);
+  if (el.classList.contains(cls)) {
+    for (const a of el.getAnimations()) {
+      a.currentTime = 0;
+      a.play();
+    }
+    return;
+  }
+  el.classList.add(cls);
+  el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
 }
 
 /** Sets a text node's text if it differs; true when it did. */

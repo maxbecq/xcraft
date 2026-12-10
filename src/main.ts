@@ -4,7 +4,8 @@ import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
 import { showRecap } from './game/recap';
 import { Recorder } from './game/recap-data';
-import { CameraRig, MAX_VIEW } from './camera';
+import { CameraRig, isoOffset, MAX_VIEW } from './camera';
+import { fitShadow } from './render/shadowfit';
 import { stageAttract } from './game/attract';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
@@ -265,6 +266,7 @@ if (aurora) scene.add(aurora.root);
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
 const sun = new DirectionalLight(biome.sun.color, biome.sun.intensity);
 const SUN_OFFSET = new Vector3(-22, 40, -12);
+const TO_CAMERA = isoOffset(1);
 /** A hammer blow's shake of the view at its strongest, as a share of the view's height (Thor, render/effects.ts quake). */
 const SHAKE = 0.012;
 const SHAKE_V = new Vector3();
@@ -527,8 +529,12 @@ function updateFog(): void {
   const t0 = performance.now();
   const tiles = revealed() ? world.vision[PLAYER].tiles.map(() => 2) : world.vision[PLAYER].tiles;
   const data = fog.image.data as Uint8Array;
-  for (let i = 0; i < tiles.length; i++) data[i] = tiles[i] === 2 ? 255 : tiles[i] === 1 ? 128 : 0;
-  fog.needsUpdate = true;
+  let changed = false;
+  for (let i = 0; i < tiles.length; i++) {
+    const v = tiles[i] === 2 ? 255 : tiles[i] === 1 ? 128 : 0;
+    if (data[i] !== v) [data[i], changed] = [v, true];
+  }
+  if (changed) fog.needsUpdate = true; // the whole map sent to the graphics chip again: only when sight changed
   minimap.fog(tiles);
   if (!bigBox.hidden) bigMap.fog(tiles);
   rec.add('fog', performance.now() - t0);
@@ -1164,12 +1170,13 @@ function start(): void {
     lap('minimap');
     sun.target.position.copy(rig.target);
     sun.position.copy(rig.target).add(SUN_OFFSET);
-    // Zoomed out past the usual range, the shadow box widens with the view (softer shadows, none cut off).
+    // Zoomed out past the usual range, the shadow box may widen with the view (softer shadows, none cut off); within
+    // that, it holds only what the camera sees (render/shadowfit.ts).
     const reach = 34 * Math.max(1, rig.viewHeight / MAX_VIEW);
-    if (sun.shadow.camera.right !== reach) {
-      Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far: 140 * reach / 34 });
-      sun.shadow.camera.updateProjectionMatrix();
-    }
+    const far = 140 * reach / 34;
+    const deeper = sun.shadow.camera.far !== far;
+    sun.shadow.camera.far = far;
+    if (fitShadow(sun.shadow.camera, sun.position, rig.target, seen, TO_CAMERA, 8, 2, reach) || deeper) sun.shadow.camera.updateProjectionMatrix();
     // Thor's hammer blows shake the whole view a moment, as in StarCraft II (the user, 03/12): only a blow on screen,
     // fainter towards its edges, at most one blow's worth however many land, none for players who asked their system
     // for less motion. Moved only for the drawing: picking, aiming and the view's footprint keep the still camera.
