@@ -3,7 +3,7 @@ import BALANCE from '../balance.json';
 import { ABILITIES, type BuildingDef, CLASSES, type DamageClass, DEFS, isGod, isMelee, KIT, MYTHS, type Mythology, type UnitDef, type UpgradeDef, WEAPONS } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, ticks } from '../sim/fixed';
 import { clsOf } from '../sim/combat';
-import type { Entity } from '../sim/world';
+import type { Entity, World } from '../sim/world';
 import { img, weaponIcon } from './glyphs';
 import type { Hud } from './hud';
 import { subTabs } from './hud-ergo';
@@ -110,6 +110,19 @@ export function updatePanel(h: Hud): void {
         })
         .join('')}</div></div>`;
     }
+  }
+  // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): each slot, ready or at
+  // rest with its time left, for its side and spectators. The same sheet in both interfaces (the console's middle, or
+  // the experimental one's on the right).
+  if ((e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
+    const slots = h.world.matSlots(e);
+    html += `<div class="prod mat">${slots
+      .map((k, i) => {
+        const end = e.spellCd[k] ?? 0;
+        const n = slots.length > 1 ? ` ${i + 1}` : '';
+        return end <= h.world.tick ? progress(`Matérialisation${n} · prête`, 1) : progress(`Matérialisation${n} · recharge ${secondsLeft(end - h.world.tick)} s`, 1 - restShare(h.world, e, end));
+      })
+      .join('')}</div>`;
   }
   // The Temple primordial: each mythology's ultimate, charging while its three gods stand.
   if (e.type === 'primordial' && e.buildLeft === 0 && e.owner === h.player) {
@@ -275,4 +288,25 @@ export function moduleHtml(h: Hud, e: Entity): string {
   const reach = a ? (a.air && a.ground === false ? 'AIR' : a.air ? 'AIR/SOL' : 'SOL') : '';
   const nums = a ? `${a.damage} DÉGÂTS · PORTÉE ${String(Math.round(a.range * 10) / 10).replace('.', ',')} · ${reach}` : '';
   return `<div class="zmod-h">Module monté</div><div class="zmod">${weaponIcon(k)}<div><b>${name}</b><small>${nums}</small></div></div>`;
+}
+
+/** Each materialisation rest's end as first seen, when its site is gone: the tick seen at (matDial). */
+const restSeen = new Map<string, number>();
+
+/** The share still to run of one of `o`'s materialisation rests, ending at tick `end`, 0..1 (matDial). */
+export function restShare(w: World, o: Entity, end: number): number {
+  const left = end - w.tick;
+  if (left <= 0) return 0;
+  for (const s of w.entities.values()) {
+    const rest = s.owner === o.owner && s.buildLeft > 0 ? (BALANCE.rules.materialisation.cooldown as Record<string, number>)[s.type] : undefined;
+    if (rest === undefined) continue;
+    const begun = w.tick - (w.buildTicks(s) - s.buildLeft);
+    if (Math.abs(begun + ticks(rest) - end) <= 2) return Math.min(1, left / ticks(rest));
+  }
+  const key = `${o.id}/${end}`;
+  if (!restSeen.has(key)) {
+    if (restSeen.size > 32) restSeen.clear();
+    restSeen.set(key, w.tick);
+  }
+  return left / Math.max(1, end - restSeen.get(key)!);
 }
