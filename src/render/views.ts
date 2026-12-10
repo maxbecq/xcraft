@@ -75,7 +75,11 @@ export interface View {
   /** `sawR`: the Déchiqueteur's blade radius, world units. `pivot`: a building's ring carrying its Déchiqueteur, turned to `aim` (world x, z), its last foe. */
   weapon?: { name: string; o: Object3D; arm?: Object3D; saw?: Object3D; reach?: number; mod?: Object3D; tip?: Vector3; sawR?: number; pivot?: Object3D; aim?: [number, number]; rings?: MeshStandardMaterial[] };
   /** A rigged character's hand tool and the hand holding it; `bit` (world), the tool's point while it drills, where its sparks fly. */
-  held?: { tool: Object3D; right: Object3D; moved: boolean; bit?: Vector3 };
+  held?: { tool: Object3D; right: Object3D; moved: boolean; bit?: Vector3 } | null;
+  /** Bones looked up by name once (units.ts boneOf), found or not: a rig gains none later. */
+  bones?: Map<string, Object3D | null>;
+  /** The Kit Patte's claw arm bolted on the model, while it has it (units.ts). */
+  claw?: Object3D;
   /** A two-handed gunner's aim pose for its spine and arms (render/units.ts aimArms), laid over its walk. */
   aimPose?: [Object3D, Quaternion][];
   /** Toward its foe (yaw, as `heading`) while one is within reach, for a gunner's barrel. */

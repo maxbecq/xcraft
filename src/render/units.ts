@@ -3530,7 +3530,8 @@ export class EntityRenderer {
       // Kit Patte ultramécanique (the user 07/12: « une grande patte greffée à côté de l'arme, comme une sorte de bras
       // agrippeur »): a claw arm on the socle's right flank once its kit has landed, for as long as it has it; folded at
       // rest, it reaches out and grips the edge while the socle climbs a cliff (render/zfx.ts clawArm, poseClaw).
-      const claw = v.model.getObjectByName('clawArm');
+      // Kept on the model as it is bolted on: looked for by name, every unit's whole model was walked every frame.
+      const claw = v.claw;
       const fitted = climber && (KIT_LANDS.get(`${e.id}:kitpatte`) ?? 0) <= now / 1000;
       if (fitted && !claw) {
         // its size from what is drawn only (a Z machine carries hidden hit boxes wider than its body), bolted beside its
@@ -3551,7 +3552,11 @@ export class EntityRenderer {
         arm.position.set(gun!.max.x - 0.04, gun!.min.y + 0.02, (gun!.min.z + gun!.max.z) * 0.5);
         arm.userData.reach = 0;
         v.model.add(arm);
-      } else if (!fitted && claw) claw.removeFromParent();
+        v.claw = arm;
+      } else if (!fitted && claw) {
+        claw.removeFromParent();
+        v.claw = undefined;
+      }
       if (fitted && claw) {
         const climbing = Math.abs(ground - v.ground) > 0.06 ? 1 : 0;
         claw.userData.reach += (climbing - claw.userData.reach) * Math.min(1, dt * (climbing ? 10 : 3));
@@ -4140,7 +4145,7 @@ export class EntityRenderer {
     v.held ??= (() => {
       const tool = m.getObjectByName('held');
       const right = m.getObjectByName('RightHand');
-      return tool && right ? { tool, right, moved: false } : undefined;
+      return tool && right ? { tool, right, moved: false } : null; // null: none, not looked for again each frame
     })();
     const h = v.held;
     if (!h || !this.inView(v.root.position.x, v.root.position.z)) return;
@@ -4195,7 +4200,7 @@ export class EntityRenderer {
     v.held ??= (() => {
       const tool = m.getObjectByName('held');
       const right = m.getObjectByName('RightHand');
-      return tool && right ? { tool, right, moved: false } : undefined;
+      return tool && right ? { tool, right, moved: false } : null; // null: none, not looked for again each frame
     })();
     const h = v.held;
     if (!h || !this.inView(v.root.position.x, v.root.position.z)) return;
@@ -4221,10 +4226,10 @@ export class EntityRenderer {
     v.held ??= (() => {
       const tool = m.getObjectByName('held');
       const right = m.getObjectByName('RightHand');
-      return tool && right ? { tool, right, moved: false } : undefined;
+      return tool && right ? { tool, right, moved: false } : null; // null: none, not looked for again each frame
     })();
     const h = v.held;
-    const left = m.getObjectByName('LeftHand');
+    const left = boneOf(v, 'LeftHand');
     if (!h || !left || !this.inView(v.root.position.x, v.root.position.z)) return;
     m.updateMatrixWorld(true);
     const r = h.right.getWorldPosition(HAND_R);
@@ -5222,7 +5227,7 @@ export class EntityRenderer {
         const [d0, d1, d2] = SHOT_DRAW;
         const open = t < d0 ? 1 : t < d1 ? 1 - ease((t - d0) / (d1 - d0)) : t < d2 ? ease((t - d1) / (d2 - d1)) : 1;
         for (const [name, share] of SHOT_LEAN) {
-          const bone = v.model.getObjectByName(name);
+          const bone = boneOf(v, name);
           if (bone?.parent) turnWorld(bone, new Quaternion().setFromAxisAngle(UP, (open - 0.5) * SHOT_OPEN * share));
         }
         turnWorld(head, new Quaternion().setFromAxisAngle(UP, -open * SHOT_OPEN * SHOT_HEAD));
@@ -5232,7 +5237,7 @@ export class EntityRenderer {
         const lean = Math.max(-SHOT_LEAN_MAX, Math.min(SHOT_LEAN_MAX, pitch * SHOT_LEAN_SHARE));
         const axis = new Vector3(Math.sin(yaw), 0, Math.cos(yaw)).cross(UP).normalize(); // turned about it, the shot goes up
         for (const [name, share] of SHOT_LEAN) {
-          const bone = v.model.getObjectByName(name);
+          const bone = boneOf(v, name);
           if (bone?.parent) turnWorld(bone, new Quaternion().setFromAxisAngle(axis, lean * share));
         }
         const reach = (ud.reach ??= armLength(rArm, rFore, rHand) * 0.92) as number;
@@ -7431,4 +7436,12 @@ function craneUp(c: { group: Object3D; rope: Object3D; hook: Object3D; mats: Mat
   c.group.rotation.x = (-Math.PI / 2) * (1 - up);
   for (const m of c.mats) (m.opacity = seen), (m.transparent = seen < 1);
   c.rope.visible = c.hook.visible = up > 0.98;
+}
+
+/** A bone of a view's rig by name, looked for once (found or not): getObjectByName walked the whole model every frame. */
+function boneOf(v: View, name: string): Object3D | undefined {
+  const bones = (v.bones ??= new Map());
+  let b = bones.get(name);
+  if (b === undefined) bones.set(name, (b = v.model.getObjectByName(name) ?? null));
+  return b ?? undefined;
 }
