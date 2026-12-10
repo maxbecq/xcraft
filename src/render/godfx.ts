@@ -1,5 +1,5 @@
 import { type GLTF, GLTFLoader } from './gltf';
-import { AdditiveBlending, AnimationMixer, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, Vector3 } from 'three';
+import { AdditiveBlending, AnimationMixer, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, NormalBlending, PlaneGeometry, Quaternion, RepeatWrapping, type Scene, ShaderMaterial, type Texture, TextureLoader, Vector3 } from 'three';
 
 /**
  * The Dieux's spells, their drawn shapes (the user 06/12, his notes on the 18 mock-up sheets and his reference clips):
@@ -579,52 +579,60 @@ void main() {
   vLen = distance(uA, uB);
 }`;
 
-const TETHER_FRAG = /* glsl */ `uniform float uK; uniform float uHead; uniform float uTime; uniform vec3 uColor; varying vec2 vUv; varying float vLen;
-${NOISE}
-// smoke in curls: four octaves, the field itself bent by a coarser noise so its streaks curl and come apart
-float curl(vec2 p) {
-  vec2 q = vec2(gN(p * 0.7 + vec2(0.0, uTime * 0.35)), gN(p * 0.7 + vec2(5.2, -uTime * 0.3)));
-  p += (q - 0.5) * 1.6;
-  return 0.5 * gN(p) + 0.25 * gN(p * 2.03 + 1.7) + 0.15 * gN(p * 4.01 + 3.1) + 0.1 * gN(p * 8.07 + 5.9);
-}
+const TETHER_FRAG = /* glsl */ `uniform float uK; uniform float uHead; uniform float uTime; uniform vec3 uColor; uniform sampler2D uMist; uniform sampler2D uErode; varying vec2 vUv; varying float vLen;
+// A painted band of mist (u along it, tiling; v across it, black at its edges) and a painted map of curls to erode it
+// with (both public/textures/fx-brume-*.png): LoL's way, painted shapes streamed along a ribbon, not mathematical noise.
+float mist(float L, float speed, float y, float spread) { return texture2D(uMist, vec2(L * 0.09 - uTime * speed, 0.5 + 0.5 * y / spread)).r; }
+float erode(float L, float speed, float y) { return texture2D(uErode, vec2(L * 0.11 - uTime * speed, 0.5 + 0.35 * y)).r; }
 void main() {
-  // A stream of glowing mist (the user 11/12, Thresh's hook: « ça fait pas très nuage, c'est pas très organique »): no
-  // line in it and no edge to it. Smoke in curls stretched along it, two layers streaming at their own paces, eaten into
-  // rags at its sides; dense and bright at the staff, thinning like a comet's tail to the one it holds; a wide, milky
-  // heart melting into a wider violet haze. CORE: that heart alone, added to the light; else the haze, laid over the ground.
+  // A stream of glowing mist (the user 11/12, Thresh's hook: « ça fait pas très nuage, c'est pas très organique »), in
+  // layers from its heart out, each its own painted band at its own pace: a vivid violet heart lit in its middle, a full
+  // violet body, its edges torn into rags by the erosion map (a thin lit rim on its rags), a wide, faint haze. Thickest at the
+  // staff, drawn out to a point at the one it holds; faded at both ends. CORE: the heart alone, added to the light; else
+  // the rest, laid over the ground (it reads on pale sand).
   float u = vUv.x;
   if (u > uHead) discard;
   float v = u / max(uHead, 1e-3);
-  float y = vUv.y;
-  // its width along it: born in a moment at the staff, widest a third of the way, drawn out to a point at its far end
-  float w = smoothstep(0.0, 0.1, v) * pow(1.0 - v, 0.45) * (0.75 + 0.25 * smoothstep(0.0, 0.35, v));
-  float x = y / max(w, 1e-3);
-  // the smoke: stretched along the stream, the two layers running at their own speeds, a little against each other
-  // (its curls sized in the world, about a tile long and a third as wide, whatever its length)
-  float L = u * vLen;
-  float a = curl(vec2(L * 0.6 - uTime * 1.3, y * 1.5));
-  float b = curl(vec2(L * 1.2 - uTime * 2.6 + 7.0, y * 2.6 + uTime * 0.3));
-  // (fbm gathers round its middle: spread out again, so its dense and thin parts show)
-  float smoke = smoothstep(0.3, 0.7, 0.55 * a + 0.45 * b);
-  // soft across, its sides eroded by the smoke into rags drifting off it, holes in it here and there
-  float across = exp(-x * x * 2.0);
-  float rags = smoothstep(0.15, 0.85, smoke + 0.25 * across - 0.3 * abs(x)) * (0.35 + 0.65 * smoke);
-  // the comet: denser and brighter at the staff, see-through at its tail
-  float comet = mix(1.0, 0.35, v);
+  float L = u * vLen; // in the world: the painted shapes keep their size whatever its length
+  float w = smoothstep(0.0, 0.12, v) * pow(1.0 - v, 0.4);
+  float y = vUv.y / max(w, 1e-3);
+  if (abs(y) > 1.0) discard;
+  float ends = smoothstep(0.0, 0.08, v) * smoothstep(1.0, 0.82, v);
+  float comet = mix(1.0, 0.5, v);
+  // (the user 11/12: « le rendu n'est pas très dynamique parce que le rayon se déplace lentement »: it streams to the
+  // target two to three times as fast as before, its heart the fastest, its haze the slowest; and surges of light run
+  // from the staff to the target, one every few tiles, drawn out along it)
+  float ph = fract((L - uTime * 12.0) / 5.0);
+  float surge = smoothstep(0.0, 0.1, ph) * smoothstep(0.5, 0.1, ph);
 #ifdef CORE
-  float heart = exp(-x * x * 10.0) * (0.2 + 0.8 * smoke) * comet;
-  vec3 c = mix(uColor, vec3(1.0, 0.95, 1.0), 0.5) * heart * 0.55;
+  // the heart: vivid violet, a real rise of light in its middle (Thresh's cyan heart), brighter where a surge runs
+  float hm = mist(L, 0.75, y, 0.5);
+  float heart = exp(-y * y * 6.0) * smoothstep(0.1, 0.8, hm) * ends * comet * (0.75 + 0.6 * surge);
+  vec3 c = vec3(0.55, 0.18, 1.0) * heart * 0.8 + vec3(0.95, 0.8, 1.0) * pow(heart, 3.0) * 0.75;
   gl_FragColor = vec4(c * uK, 1.0);
 #else
-  // (a thin veil under the rags all along, so the stream holds together from staff to target)
-  float haze = across * max(rags, 0.22 * exp(-x * x * 3.0)) * comet;
-  float milk = exp(-x * x * 6.0) * (0.15 + 0.85 * smoke) * comet;
-  vec3 deep = vec3(0.45, 0.18, 0.8);
-  vec3 c = mix(deep, uColor, 0.4 + 0.6 * smoke);
-  c = mix(c, vec3(0.96, 0.88, 1.0), milk * 0.6);
-  float alpha = clamp(haze * 0.9 + milk * 0.3, 0.0, 1.0);
-  if (alpha < 0.01) discard;
-  gl_FragColor = vec4(c, alpha * uK);
+  float e = erode(L, 0.45, y);
+  // the body: full, soft across, its density painted (the band, low along it so its masses read), never a line
+  float bm = mist(L, 0.5, y, 0.8);
+  float body = exp(-y * y * 2.2) * smoothstep(0.08, 0.75, bm);
+  // its edges: the same band, mirrored, at another pace (the doubling), torn into rags by the erosion map farther out,
+  // a thin lit rim on its rags
+  float th = 0.2 + 0.6 * abs(y);
+  float edgeM = mist(-L, -0.35, y, 1.0);
+  float soft = 1.0 - smoothstep(0.3, 1.0, abs(y));
+  float edge = edgeM * smoothstep(th, th + 0.2, e) * soft;
+  float rim = (smoothstep(th, th + 0.05, e) - smoothstep(th + 0.05, th + 0.12, e)) * soft * edgeM;
+  // deep, saturated violets that stand out on pale sand (the v6 came out milky pink on it), one hue throughout
+  vec3 deep = vec3(0.24, 0.04, 0.55), violet = vec3(0.46, 0.12, 0.88), bright = vec3(0.72, 0.42, 1.0);
+  vec3 c = mix(deep, violet, body);
+  c = mix(c, bright, clamp(rim * 1.4 + 0.4 * surge * body, 0.0, 1.0) * 0.55);
+  // a wide, faint haze of deep violet round it all, slow (the halo that makes it stand out on the sand)
+  float haze = exp(-y * y * 1.3) * (0.6 + 0.4 * mist(L, 0.25, y, 1.6)) * 0.28;
+  float a = max(haze, max(body * 0.85, edge * 0.75));
+  a = max(a, rim * 0.5);
+  a *= ends * comet;
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(c, a * uK);
 #endif
 }`;
 
@@ -640,13 +648,26 @@ export class Tethers {
   private readonly keyed = new Map<unknown, Tether>();
   private readonly geo = new PlaneGeometry(1, 1, 64, 1);
 
+  private readonly textures = new Map<string, Texture>();
+
   constructor(private readonly scene: Scene) {}
+
+  /** A painted texture (public/textures), loaded the first time, tiling along the beam, its values as painted (data). */
+  private painted(name: string): Texture {
+    let t = this.textures.get(name);
+    if (!t) {
+      t = new TextureLoader().load(`${import.meta.env.BASE_URL}textures/${name}`);
+      t.wrapS = RepeatWrapping;
+      this.textures.set(name, t);
+    }
+    return t;
+  }
 
   /** This frame: from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to). */
   put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number): void {
     let t = this.keyed.get(key);
     if (!t) {
-      const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) } };
+      const u = { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: Math.random() * 10 }, uColor: { value: new Color(color) }, uMist: { value: this.painted('fx-brume-bande.png') }, uErode: { value: this.painted('fx-brume-erosion.png') } };
       const meshes = [false, true].map((core, i) => {
         const mesh = new Mesh(
           this.geo,
