@@ -117,6 +117,15 @@ export const STONE_LINES = new Map<number, number>();
 export const SHIFT_LINES = new Map<number, { y: number; y2?: number; cloud?: number; from: string; to: string }>();
 /** Portails a unit just walked through, for render/units.ts to send a pulse along their tubes: 1 up the first, -1 down the second. */
 export const UPLINK_PULSE = new Map<number, number>();
+/** Each new Portail's slit (render/uplink.ts, world): its front at its foot, where a unit steps in and out, and its foot
+ * and top on its axis; kept by render/units.ts while the Portail's lights are at work, by id. */
+export const SLITS = new Map<number, { front: Vector3; lo: Vector3; hi: Vector3 }>();
+/** Units to be drawn stepping out of a Portail's slit (made there, or through linked Portails): the Portail's id, and
+ * seconds hidden first (the pulse running up the first column and down the second), by id (render/units.ts). */
+export const SLIT_OUT = new Map<number, { portal: number; wait: number }>();
+/** Units stepping out of a slit this frame (render/units.ts): the slit, and the unit's place (world), for the slit's
+ * flash and the threads it is drawn out of. */
+export const GATE_OUT: { slit: { front: Vector3; lo: Vector3; hi: Vector3 }; to: Vector3 }[] = [];
 /** Transfusions just cast, for render/units.ts to grow Gaïa's own runners along (render/grass.ts vein): her id, and the god's place (world x, z). */
 export const VEINS: { id: number; x: number; z: number }[] = [];
 /** Units stretching an arm out to cast (the Prêtresse's Dissipation): seconds left of the 0.8 it takes, by id (render/units.ts poses the arm). */
@@ -201,8 +210,8 @@ export function lobLaunch(type: string, from: Vector3, to: Vector3, out: Vector3
 const Z_GREEN = 0x8cff5a;
 /** How long a Réparateur's beam is held after a mend (s): past the second to the next, so it never breaks while it mends. */
 const REPAIR_HOLD = 1.15;
-/** A Portail's opening: how high its middle stands (world units). */
-const GATE_Y = 1.3;
+/** The threads of a unit going into a Portail's slit or out of it: deep blue, a lighter blue, near white. */
+const SLIT_TINT = [0x1a5cff, 0x5a9cff, 0xd0e4ff];
 const UP = new Vector3(0, 1, 0);
 /** Dieux fighters whose blow has its own matter where it lands (Effects.matterBlow). */
 const GOD_BLOWS = new Set(['odin', 'athena', 'osiris', 'esprit', 'immortel', 'nain', 'minotaure', 'seth']);
@@ -816,15 +825,17 @@ export class Effects {
       }
     }
     // Rappel: a column of light at the zone and at the Obélisque, a soft one while channelling, a flash on arrival.
+    this.gateOut();
     for (const t of world.teleports) {
       if (t.phase === 'end' && this.portalPass(world, t, seen)) continue;
       for (const [x, y] of [[t.x1, t.y1], [t.x2, t.y2]]) if (seen(x, y)) this.column(this.at(x, y, 0.05), t.phase === 'end');
     }
   }
 
-  /** A walk through linked Portails (sim throughPortal, a teleport's end beside a Portail at each end): the unit drawn in
-   * as threads of light into the first gate's opening, its slit flaring, then the second's, and threads thrown out of it
-   * onto the unit where it stands now. True when it was one. */
+  /** A walk through linked Portails (sim throughPortal, a teleport's end beside a Portail at each end): the unit drawn
+   * undone into threads of deep blue light drawn into the first one's slit, its slit flashing; a pulse up that one's
+   * column and down the other's; then the unit stepping out of the other's slit (render/units.ts, SLIT_OUT). True when
+   * it was one. */
   private portalPass(world: World, t: Teleport, seen: (x: number, y: number) => boolean): boolean {
     const gate = (x: number, y: number) => {
       let best: Entity | undefined;
@@ -839,27 +850,35 @@ export class Effects {
     const [p, q] = [gate(t.x1, t.y1), gate(t.x2, t.y2)];
     if (!p || !q || p === q) return false;
     UPLINK_PULSE.set(p.id, 1).set(q.id, -1);
-    const tint = [0xb98cff, 0x7ff0ff, 0xffffff];
-    if (seen(t.x1, t.y1)) {
-      const [from, into] = [this.at(t.x1, t.y1, 0.5), this.at(p.x, p.y, GATE_Y)];
-      for (let i = 0; i < 28; i++) this.streaks.spawn(tint[i % 3], from.clone().add(rnd(0.35)).setY(from.y - 0.3 + Math.random() * 0.9), into.clone().add(rnd(0.2)), 0.3 + Math.random() * 0.2, 0.08, 0.6, 0.05, 1);
-      this.later.push({ t: 0.35, fn: () => this.gateSlit(into) });
-    }
-    if (seen(t.x2, t.y2)) {
-      const [out, to] = [this.at(q.x, q.y, GATE_Y), this.at(t.x2, t.y2, 0.5)];
-      this.later.push({ t: 0.3, fn: () => {
-        this.gateSlit(out);
-        for (let i = 0; i < 28; i++) this.streaks.spawn(tint[i % 3], out.clone().add(rnd(0.2)), to.clone().add(rnd(0.35)).setY(to.y - 0.3 + Math.random() * 0.9), 0.3 + Math.random() * 0.2, 0.08, 0.6, 0.05, 1);
-      } });
+    for (const id of t.ids) SLIT_OUT.set(id, { portal: q.id, wait: 0.45 });
+    const slit = SLITS.get(p.id);
+    if (seen(t.x1, t.y1) && slit) {
+      const from = this.at(t.x1, t.y1, 0.5);
+      for (let i = 0; i < 30; i++) {
+        const into = slit.lo.clone().lerp(slit.hi, Math.random() * 0.45).lerp(slit.front, 0.5);
+        this.streaks.spawn(SLIT_TINT[i % 3], from.clone().add(rnd(0.3)).setY(from.y - 0.4 + Math.random() * 1.0), into, 0.25 + Math.random() * 0.2, 0.08, 0.5, 0.04, 1);
+      }
+      this.later.push({ t: 0.3, fn: () => this.gateSlit(slit) });
     }
     return true;
   }
 
-  /** A Portail's opening flaring: a tall thin slit of white-violet light, its edges cyan, gone in a blink. */
-  private gateSlit(c: Vector3): void {
-    const [lo, hi] = [c.clone().setY(c.y - GATE_Y + 0.1), c.clone().setY(c.y + 1.4)];
-    this.streaks.spawn(0x9feaff, lo, hi, 0, 0.5, 0, 0.4, 0.55);
-    this.streaks.spawn(0xf0e8ff, lo, hi, 0, 0.4, 0, 0.12, 1);
+  /** A unit stepping out of a Portail's slit (GATE_OUT): the slit flashing, threads of light out of it onto the unit. */
+  private gateOut(): void {
+    for (const { slit, to } of GATE_OUT.splice(0)) {
+      this.gateSlit(slit);
+      for (let i = 0; i < 24; i++) {
+        const from = slit.lo.clone().lerp(slit.hi, Math.random() * 0.45).lerp(slit.front, 0.5);
+        this.streaks.spawn(SLIT_TINT[i % 3], from, to.clone().add(rnd(0.25)).setY(to.y + 0.1 + Math.random() * 0.9), 0.3 + Math.random() * 0.2, 0.1, 0.5, 0.04, 1);
+      }
+    }
+  }
+
+  /** A Portail's slit flaring, foot to top: deep blue, a paler core, gone in a blink. */
+  private gateSlit(slit: { front: Vector3; lo: Vector3; hi: Vector3 }): void {
+    const [lo, hi] = [slit.lo.clone().lerp(slit.front, 0.6), slit.hi.clone().lerp(slit.front, 0.6)];
+    this.streaks.spawn(0x1a5cff, lo, hi, 0, 0.5, 0, 0.26, 0.85);
+    this.streaks.spawn(0x3f7fff, lo, hi, 0, 0.35, 0, 0.08, 0.8);
   }
 
   /** Notes which units a Napalm or a Choc mental (the unit nearest the point) or an Impulsion magnétique (every unit of its

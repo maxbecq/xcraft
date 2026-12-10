@@ -39,7 +39,7 @@ import { Uplink } from './uplink';
 import { ZShell } from './zshell';
 import BALANCE from '../balance.json';
 import { smoothstep, GAIT_SWING, gaitCycle, insectLegs, legRig, WALK_STRIDE, play, stepGait, walk, walkCrouch } from './gait';
-import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
+import { ARRIVAL, ARRIVING, BRANCH_S, CASTING, LUNGES, SHIFT_LINES, UPROOTS, RUINS, WRECKS, CRASHES, ENGULF, STONE_LINES, UPLINK_PULSE, SLITS, SLIT_OUT, GATE_OUT, FACE_TO, KIT_LANDS, LEFT, lobLaunch, seeThrough, UNDERGROUND, VEINS, VIAL_THROW } from './effects';
 import { ghost, type View, FLASH_S, hitTint, toCorpse, toGhost, fromGhost, unflash, setCloak, setPhaseHolo, setStone, stoneLine, dropCorpse } from './views';
 import { scaffoldMaterial, buildingSite, crane, POOLS, PLAZAS, plaza, pool, contactShadow, ContactShadows, podDock, bendDock, dockArm } from './sites';
 import { dropTexture, spark, reserveFx, assimFx, centreFx, forgeFx, artefactFx, thrusterFx, wellFx, primordialFx, fontaineFx, rallyFlag, animateRally } from './unitfx';
@@ -2561,7 +2561,8 @@ export class EntityRenderer {
   private linked = new Set<number>();
   private linkedAt = -1;
 
-  /** A Portail linked: its glass rippling, its tube of energy up to a relay satellite (render/uplink.ts). */
+  /** A Portail's lights at work (render/uplink.ts): its slit and ring throbbing while it makes a unit, and the unit made
+   * drawn stepping out of the slit (SLIT_OUT); linked, its column of light into the sky. */
   private uplinkStep(v: View, e: Entity, world: World, dt: number): void {
     if (this.linkedAt !== world.tick) {
       this.linkedAt = world.tick;
@@ -2569,20 +2570,66 @@ export class EntityRenderer {
       for (const o of world.entities.values()) if (o.type === 'portail' && o.portalLink && world.entities.has(o.portalLink)) this.linked.add(o.id).add(o.portalLink);
     }
     const on = this.linked.has(e.id) && e.hp > 0;
-    if (!on && !v.uplink) return;
+    const making = e.hp > 0 && e.queue.length > 0 && DEFS[e.queue[0]]?.kind === 'unit' ? e.queue[0] : '';
+    // A unit just made (the queue shorter than the last frame, a unit at its head then): the newest of its kind beside
+    // the Portail.
+    const [was, n] = (v.model.userData.making ?? ['', 0]) as [string, number];
+    if (was && e.queue.length < n) {
+      let best: Entity | undefined;
+      for (const o of world.entities.values())
+        if (o.type === was && o.owner === e.owner && o.id > (best?.id ?? 0) && Math.hypot(o.x - e.x, o.y - e.y) <= 4 * FP) best = o;
+      if (best) SLIT_OUT.set(best.id, { portal: e.id, wait: 0 });
+    }
+    v.model.userData.making = [making, e.queue.length];
+    if (!on && !making && !v.uplink) return;
     if (!v.uplink) {
       v.uplink = new Uplink(v.model, v.root);
       v.root.add(v.uplink.group);
     }
+    const s = v.uplink.slit;
+    SLITS.set(e.id, { front: v.root.localToWorld(s.front.clone()), lo: v.root.localToWorld(s.lo.clone()), hi: v.root.localToWorld(s.hi.clone()) });
     const dir = UPLINK_PULSE.get(e.id);
     if (dir) {
       UPLINK_PULSE.delete(e.id);
       v.uplink.pulse(dir);
     }
-    if (!v.uplink.step(on, dt)) {
+    // Kept a moment past the last unit made, for it to step out of the slit.
+    if (!v.uplink.step(on, !!making, dt) && ![...SLIT_OUT.values()].some((o) => o.portal === e.id)) {
       v.uplink.dispose();
       v.uplink = undefined;
+      SLITS.delete(e.id);
     }
+  }
+
+  /** A unit stepping out of a Portail's slit (SLIT_OUT): hidden while it waits, then down from the slit's foot to where
+   * the simulation put it, the slit flashing and threads of light drawing it out (Effects, GATE_OUT). */
+  private slitOut(v: View, e: Entity, dt: number): void {
+    const o = SLIT_OUT.get(e.id)!;
+    const slit = SLITS.get(o.portal);
+    if (!slit) return void SLIT_OUT.delete(e.id);
+    o.wait -= dt;
+    if (o.wait > 0) {
+      v.root.visible = false;
+      return;
+    }
+    SLIT_OUT.delete(e.id);
+    v.root.visible = true;
+    const to = v.root.position.clone();
+    // Down the ramp to its foot, then round the base if the place is aside or behind (not through the stone).
+    const out = slit.front.clone().sub(slit.lo).setY(0).normalize();
+    const foot = slit.front.clone().addScaledVector(out, 2.4).setY(to.y);
+    const via = [foot];
+    const back = to.clone().sub(slit.lo).dot(out);
+    if (back < 2.4) {
+      const side = new Vector3(out.z, 0, -out.x);
+      const s = Math.sign(to.clone().sub(slit.lo).dot(side)) || 1;
+      via.push(foot.clone().addScaledVector(side, s * 3.2), slit.lo.clone().setY(to.y).addScaledVector(side, s * 3.2).addScaledVector(out, Math.max(back, -1.6)));
+    }
+    const length = [slit.front, ...via, to].slice(1).reduce((a, p, i, all) => a + p.distanceTo(i ? all[i - 1] : slit.front), 0);
+    v.emerge = { from: slit.front.clone(), age: 0, time: Math.min(3.2, Math.max(0.8, length / 2.2)), via };
+    v.heading = v.target = Math.atan2(out.x, out.z);
+    if (v.gait) [v.gait.x, v.gait.z] = [slit.front.x, slit.front.z];
+    GATE_OUT.push({ slit, to: slit.front.clone().lerp(foot, 0.5) });
   }
 
   /** Retour à Asgaard (the user, 06/12): the god a hologram the 2 s it waits, flickering out at the end, and a hologram
@@ -3569,11 +3616,21 @@ export class EntityRenderer {
       if (under > 2.4 !== !!v.model.userData.under) v.model.visible = !(v.model.userData.under = under > 2.4);
       if (v.model.userData.under) v.root.visible = false; // his halo and his bar with him
       else if (under > 0) v.root.visible = true;
+      if (SLIT_OUT.has(e.id)) this.slitOut(v, e, dt);
       if (v.emerge) {
         // Off the deck: a ramp down from where it was built to where the simulation put it.
         v.emerge.age += dt;
         const k = smoothstep(v.emerge.age / v.emerge.time);
-        v.root.position.lerpVectors(v.emerge.from, v.root.position, k);
+        if (v.emerge.via) {
+          // along a way (out of a Portail's slit: down its ramp, round its base), at an even pace
+          const pts = [v.emerge.from, ...v.emerge.via, v.root.position.clone()];
+          const legs = pts.slice(1).map((p, i) => p.distanceTo(pts[i]));
+          let d = k * legs.reduce((a, b) => a + b, 0);
+          let i = 0;
+          while (i < legs.length - 1 && d > legs[i]) d -= legs[i++];
+          v.root.position.lerpVectors(pts[i], pts[i + 1], legs[i] ? Math.min(1, d / legs[i]) : 1);
+          if (k < 1) v.target = Math.atan2(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z);
+        } else v.root.position.lerpVectors(v.emerge.from, v.root.position, k);
         if (k >= 1) v.emerge = undefined;
       }
       const picked = selected.has(e.id);
