@@ -4628,10 +4628,19 @@ export class EntityRenderer {
       mix(right1, 'z', 0.9, 0.65);
       // Raised, the back arched a little; struck, the chest well forward over the blow.
       mix(r.torso, 'x', -0.16, 0.75);
+      r.capeDroop = Math.max(0, r.torso.rotation.x);
       // Down on his right knee: the left leg (leg 0, +x) forward, the right back, the hips dropped.
       mix(r.legs[0], 'x', 0, -0.95);
       mix(r.legs[1], 'x', 0, 1.2);
       r.hips.position.y -= r.spec.hip * 0.4 * down;
+      // The robe's middle (godrig.ts RigSpec.skirt): before, over the forward thigh and down again from the knee;
+      // behind, along the back leg to the ground.
+      if (r.skirt?.length === 4) {
+        mix(r.skirt[0], 'x', 0, -0.8);
+        mix(r.skirt[1], 'x', 0, 0.75);
+        mix(r.skirt[2], 'x', 0, 0.6);
+        mix(r.skirt[3], 'x', 0, 0.5);
+      }
     }
     // The hammer: in the fist, upright at his side at rest and walking (as on the board, the user 10/12; its foot off
     // the ground, never dragged), behind his back raised, ahead struck.
@@ -4691,6 +4700,19 @@ export class EntityRenderer {
         if (need > cape.rotation.x) {
           cape.rotation.x = need;
           r.root.updateMatrixWorld(true);
+        }
+      }
+      // Below that, the cloth falls: each lower joint turned no further out than straight down (the user, 10/12: it
+      // stood out flat behind him at the blow).
+      for (let i = 1; i < r.capes!.length; i++) {
+        const c = r.capes![i];
+        const seg = (r.capes![i + 1] ?? c).position;
+        c.getWorldPosition(CAPE_W).y -= 1;
+        const fall = (c.parent as Object3D).worldToLocal(CAPE_W).sub(c.position);
+        const hang = Math.atan2(-fall.z, -fall.y) - Math.atan2(-seg.z, -seg.y);
+        if (hang < c.rotation.x) {
+          c.rotation.x = hang;
+          c.updateMatrixWorld(true);
         }
       }
     }
@@ -6005,6 +6027,7 @@ const THOR_SWING = 0.71;
 /** The left fist's place on the shaft, below the right one: at least, at most. */
 const THOR_BELOW = [0.28, 0.55];
 const THOR_T = new Vector3();
+const CAPE_W = new Vector3();
 const THOR_H = new Vector3();
 const THOR_DIR = new Vector3();
 const TK_S = new Vector3();
