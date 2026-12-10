@@ -4633,15 +4633,19 @@ export class EntityRenderer {
       mix(r.legs[1], 'x', 0, 1.2);
       r.hips.position.y -= r.spec.hip * 0.4 * down;
     }
-    // The hammer: in the fist, level and head forward at rest and walking (as the Nain carries his, the user 03/12:
-    // never dragged), behind his back raised, ahead struck.
+    // The hammer: in the fist, upright at his side at rest and walking (as on the board, the user 10/12; its foot off
+    // the ground, never dragged), behind his back raised, ahead struck.
     r.root.updateMatrixWorld(true);
     // Through the top each way: straight from behind his head to the ground ahead would swing it under him.
     if (arc <= 1) thorArc(THOR_REST, THOR_TOP, THOR_UP, arc);
     else if (arc <= 2) thorArc(THOR_UP, THOR_TOP, THOR_DOWN, arc - 1);
     else THOR_Q.copy(THOR_DOWN).slerp(THOR_REST, arc - 2);
-    // Carried, it turns with his shoulders as he walks (render/godrig.ts sway).
-    if (rest > 0) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
+    // Carried, it turns with his shoulders as he walks (render/godrig.ts sway), and swings a little with his forearm
+    // bending at the elbow (RigSpec.elbowSwing), within his hold.
+    if (rest > 0) {
+      if (r.elbowFlex) THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(X_AXIS, r.elbowFlex * rest));
+      THOR_Q.premultiply(THOR_YAW.setFromAxisAngle(Y_AXIS, (r.hips.rotation.y + r.torso.rotation.y) * rest));
+    }
     // Fist and forearm turn with the shaft at rest and walking (the user, 03/12: the shaft across the closed fingers,
     // as a real hold).
     const turned = r.grasp ?? r.grip;
@@ -4664,7 +4668,7 @@ export class EntityRenderer {
     // Through the swing the left fist holds the shaft under the right: a two-bone reach (arm, forearm) to it.
     const fore = r.spec.fore;
     if (r.fore && fore) {
-      r.fore.quaternion.identity();
+      // From the walk's pose (stepRig bends it at the elbow, render/godrig.ts elbowSwing), reaching for the shaft as he swings.
       const k = up + down;
       const hand = THOR_H.set(fore.hand[0] - fore.elbow[0], fore.hand[1] - fore.elbow[1], fore.hand[2] - fore.elbow[2]);
       if (k > 0) {
@@ -5974,7 +5978,8 @@ const hold0 = (pace: unknown) => ((pace as number | undefined) ?? 1400) * 0.14;
 /** How far the shaft is slid towards its head in the fist (model units): held by its middle, carried and swung (the
  * user, 07/12: « Il doit le tenir par le milieu, ce qui l'aidera à avoir moins de recul pour frapper »; it was carried
  * near its foot, 1.7, and swung near its end, 1.5). */
-const THOR_CARRY = 0.71;
+// Carried upright (10/12), its foot just off the ground: held where it was made, a little up the shaft.
+const THOR_CARRY = 0.12;
 const THOR_SWING = 0.71;
 /** The left fist's place on the shaft, below the right one: at least, at most. */
 const THOR_BELOW = [0.28, 0.55];
@@ -6029,7 +6034,8 @@ function thorReach(arm: Object3D, fore: Object3D, hand: Vector3, target: Vector3
 }
 /** The shaft's way at rest (level, head ahead), raised (head up over his right shoulder, across him) and struck (ahead, low, to his right). */
 const thorTurn = (x: number, y: number, z: number) => new Quaternion().setFromUnitVectors(THOR_SHAFT, new Vector3(x, y, z).normalize());
-const THOR_REST = thorTurn(0.2, 0.35, 1);
+// at rest and walking upright at his side, in his right fist, as on the board (the user, 10/12); it was carried level
+const THOR_REST = thorTurn(0, 1, 0.06);
 const THOR_TOP = thorTurn(0, 1, 0.15);
 const THOR_UP = thorTurn(0, -0.3, -1);
 // struck steeper since 07/12, held by the middle: the head, nearer the fist, still down on the ground

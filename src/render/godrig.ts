@@ -112,6 +112,12 @@ export interface RigSpec {
    */
   fore?: { arm: number; elbow: [number, number, number]; hand: [number, number, number] };
   /**
+   * Walking, the forearms bend at the elbow and swing a little after their arm (rad, the most it bends past its rest):
+   * the free arm's on its `fore` bone, the props arm's within its hold (Rig.elbowFlex, render/units.ts hammer). Thor of
+   * 10/12, the user: « Les bras sont trop rigides pendant le déplacement. Il manque une articulation entre l'avant bras et le bras. »
+   */
+  elbowSwing?: number;
+  /**
    * The props arm's elbow (model frame): its forearm and fist past it go on a bone of their own carrying the grip, so
    * the view turns fist and forearm with the shaft and the shaft stays across the fist as made (Thor, 03/12).
    */
@@ -200,7 +206,7 @@ export const RIGS: Record<string, RigSpec> = {
   // -x): the shaft upright in his fist at (-0.86, 2.39, 0.59), held out before him, the forearm level back to the
   // elbow at (-0.72, 2.5, -0.12); the left hand open by the thigh, out from it. Hips and knees as before.
   thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.72, 2.5, -0.12], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
-    hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.03, 1.8, -0.05, 0.2]],
+    hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.03, 1.8, -0.05, 0.2]], elbowSwing: 0.45,
     fore: { arm: 0, elbow: [0.88, 2.5, -0.2], hand: [1.03, 1.8, -0.05] }, ring: true, heavy: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
@@ -328,6 +334,8 @@ export interface Rig {
   fore?: Object3D;
   /** The props arm's forearm and fist (RigSpec.grasp), carrying the grip. */
   grasp?: Object3D;
+  /** How far the props arm's forearm bends this frame, walking (RigSpec.elbowSwing; rad, about the model's x). */
+  elbowFlex?: number;
   /** Each arm's forearm and hand (RigSpec.elbows), under its arm. */
   elbows?: Object3D[];
   /** Rest heights of hips and torso; gait phase; how much it walks (0..1); last place; ground speed; world size of a model unit. */
@@ -1340,6 +1348,13 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * ((free ? s.freeSwing : s.armSwing) ?? 0.6) * k + (fighting ? -0.25 : 0), 10);
       });
     if (s.armsDown) r.arms.forEach((a, i) => ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
+    if (s.elbowSwing) {
+      // Each forearm bends most a little after its arm has swung forward (its arm's sway, a quarter beat late).
+      const bend = (i: number) => -s.elbowSwing! * (0.5 + 0.5 * (i ? 1 : -1) * -Math.sin(ph - 0.9)) * k;
+      if (r.fore && s.fore) r.fore.rotation.set(bend(s.fore.arm), 0, 0);
+      const held = Object.values(s.props ?? {})[0];
+      if (held !== undefined) r.elbowFlex = bend(held) * 0.5;
+    }
     r.elbows?.forEach((e) => (ease(e, 'x', -0.2, 10), ease(e, 'y', 0, 10), ease(e, 'z', 0, 10))); // a little bent, at ease
     return;
   }

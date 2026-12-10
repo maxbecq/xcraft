@@ -14,6 +14,8 @@ Usage: Blender -b --factory-startup -P thornouveau.py -- in.glb out.glb"""
 import sys, bpy, bmesh, numpy as np
 src, dst = sys.argv[sys.argv.index("--") + 1:][:2]
 TOP = 4.18
+# The height where the apron's point begins, under its rune columns (measured on the fitted mesh).
+POINT = 0.6
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
@@ -79,9 +81,11 @@ img = bsdf.inputs["Base Color"].links[0].from_node.image
 w, h = img.size
 px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
 
-def raster(ob, keep):
-    """The texels under the UV triangles of `ob`'s faces where keep(face centre) holds, a texel wider all round."""
+def raster(ob, keep, at=None):
+    """The texels under the UV triangles of `ob`'s faces where keep(face centre) holds, a texel wider all round; `at`
+    (h, w, 3), if given, takes each texel's place on the mesh."""
     m = np.zeros((h, w), dtype=bool)
+    co = ob.data.vertices
     uvl = ob.data.uv_layers.active.data
     for f in ob.data.polygons:
         if not keep(f.center): continue
@@ -97,7 +101,13 @@ def raster(ob, keep):
             l1 = ((b_[1] - c[1]) * (xx - c[0]) + (c[0] - b_[0]) * (yy - c[1])) / d
             l2 = ((c[1] - a[1]) * (xx - c[0]) + (a[0] - c[0]) * (yy - c[1])) / d
             e = 1.5 / max(1.0, np.ptp(t[:, 0]), np.ptp(t[:, 1]))  # a texel and a half past each edge
-            m[y0:y1 + 1, x0:x1 + 1] |= (l1 > -e) & (l2 > -e) & (1 - l1 - l2 > -e)
+            inside = (l1 > -e) & (l2 > -e) & (1 - l1 - l2 > -e)
+            m[y0:y1 + 1, x0:x1 + 1] |= inside
+            if at is not None:
+                vi = [ob.data.loops[i].vertex_index for i in f.loop_indices]
+                pa, pb, pc = (np.array(co[vi[j]].co[:]) for j in (0, k, k + 1))
+                pos = l1[..., None] * pa + l2[..., None] * pb + (1 - l1 - l2)[..., None] * pc
+                at[y0:y1 + 1, x0:x1 + 1][inside] = pos[inside]
     return m
 
 # The board's colours (the vigie, 10/12: « l'or est terne et ocre … la robe sort gris-bleu au lieu de blanc »): Meshy's
@@ -120,6 +130,39 @@ for _ in range(40):
     nb = (np.roll(fill, 1, 0) + np.roll(fill, -1, 0) + np.roll(fill, 1, 1) + np.roll(fill, -1, 1)) / 4
     fill[stripe] = nb[stripe]
 rgb[stripe] = fill[stripe]
+# The hammer's head in a dark violet grey (the user, 10/12: it read as ice; darker still, it read lavender in the
+# sun), as on the boards 1b and S2; its shading
+# kept, its aura of lightning (thorhammer.ts) the brighter on it.
+head = raster(hm, lambda c: c.z > 3.15) & (rgb.max(-1) - rgb.min(-1) < 0.2)
+lum = rgb[head].mean(-1, keepdims=True)
+rgb[head] = np.clip([0.16, 0.14, 0.23] * lum / max(1e-3, float(lum.mean())), 0, 1)
+# The team colour on the apron (the user, 10/12: « elle pourrait être placée sur le tablier, entre les deux lignes d'or
+# verticales »): its white panel between the two rune columns, painted the deep blue teamSkin (models.ts) takes for
+# the team's, its folds' shading kept; the runes and the gold untouched. Read off the texels' place on the body, not
+# flooded across the atlas (the panel lies over several UV islands): row by row up the apron, everything between its
+# two outer gold edges that is not gold itself (the whites, warmed above, run up to 0.13 redder than blue); the hem's
+# band of runes, gold right across the robe, left out by its width.
+at = np.full((h, w, 3), np.nan, dtype=np.float32)
+front = raster(o, lambda c: c.y < -0.03 and 0.4 < c.z < 2.25 and abs(c.x) < 0.6, at)
+gold = front & (rgb[..., 0] - rgb[..., 2] >= 0.28)
+notgold = front & ~gold
+panel = np.zeros((h, w), bool)
+step = 0.012
+for z0 in np.arange(0.4, 2.12, step):
+    row = (at[..., 2] >= z0) & (at[..., 2] < z0 + step)
+    gx = at[gold & row & (np.abs(at[..., 0]) < 0.5)][:, 0]
+    if len(gx) < 20: continue
+    lo, hi = np.percentile(gx, [1, 99])
+    if hi - lo > 0.8: continue
+    # on the point (below POINT, under the columns' last runes), up to its slanting edges' inner side, so as not to
+    # spill past its corners
+    if z0 < POINT:
+        mid = (lo + hi) / 2
+        lo, hi = gx[gx < mid].max(initial=lo), gx[gx > mid].min(initial=hi)
+    panel |= notgold & row & (at[..., 0] > lo + 0.012) & (at[..., 0] < hi - 0.012)
+pl = rgb[panel].mean(-1, keepdims=True)
+rgb[panel] = np.clip([0.15, 0.3, 1.0] * pl * 0.6, 0, 1)  # darker: teamSkin brightens it by its light
+print("hammer head texels", int(head.sum()), "apron texels in the team colour", int(panel.sum()), flush=True)
 px[..., :3] = rgb
 img.pixels.foreach_set(px.ravel()); img.pack()
 print("pale texels warmed", int(pale.sum()), "gold lightened", int(warm.sum()), "back stripe texels filled", int(stripe.sum()), flush=True)

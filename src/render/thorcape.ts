@@ -11,7 +11,7 @@ import { veinTime } from './models';
 
 /** How many bands, and each one's share of its slot across the back (the rest, the gap to the next). */
 const BANDS = 5;
-const FILL = 0.82;
+const FILL = 0.93;
 /** Where they hang from (model frame: the shoulders' height, half the span across the back there) and down to. */
 const TOP = 2.92;
 const HEM = 0.3;
@@ -57,13 +57,13 @@ function capeMaterial(): MeshBasicMaterial {
       `{
         float u = vCape.x, v = vCape.y, b = vCape.z;
         float t = veinTime;
-        // translucent blue, fading out down to the hem and soft where it leaves the shoulders; its edges brighter
-        float fade = pow(1.0 - v, 1.1) * smoothstep(0.0, 0.08, v);
+        // translucent deep blue (the vigie, 10/12: too faint from behind), fading out down to the hem and soft where it leaves the shoulders; its edges brighter
+        float fade = pow(1.0 - v, 0.75) * smoothstep(0.0, 0.06, v);
         float rim = smoothstep(0.3, 0.5, abs(u - 0.5));
         // energy flowing down it: soft streaks of brighter blue, sliding down and drifting across
         float flow = 0.5 + 0.5 * sin(v * 18.0 - t * 4.0 + sin(u * 6.2832 + b * 1.7 + t * 0.7) * 1.5 + b * 2.0);
-        vec3 col = mix(vec3(0.02, 0.16, 0.85), vec3(0.2, 0.55, 1.0), max(rim, flow * 0.45));
-        float a = fade * (0.58 + 0.12 * flow + 0.25 * rim);
+        vec3 col = mix(vec3(0.0, 0.07, 0.55), vec3(0.1, 0.45, 1.0), max(rim, flow * 0.4));
+        float a = min(0.92, fade * (0.8 + 0.1 * flow + 0.15 * rim));
         // two arcs of lightning on each band, running down it in jolts: thin kinked lines, each lit for a stretch
         float bolt = 0.0;
         for (int i = 0; i < 2; i++) {
@@ -170,7 +170,7 @@ export function energyCape(g: Object3D): void {
   cape.bind(body.skeleton, body.bindMatrix);
   cape.frustumCulled = false;
   cape.castShadow = false;
-  cape.renderOrder = 2;
+  cape.renderOrder = 4; // after his halo (thorhammer.ts, 2) and the strike's flash (3): their additive light washed it out
   cape.userData.noPick = true;
   body.parent.add(cape);
 }
