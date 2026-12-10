@@ -23,8 +23,8 @@ const SPAN_HEM = 1;
 /** How far off the back they stand, at the shoulders and at the hem (model units). */
 const OFF_TOP = 0.06;
 const OFF_HEM = 0.68;
-const ROWS = 16;
-const COLS = 12;
+const ROWS = 24;
+const COLS = 32;
 
 /** Value noise, straight between its lattice points: a line bent by it bends in kinks, as lightning does. */
 const NOISE = `float cHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -97,17 +97,18 @@ function capeMaterial(): MeshBasicMaterial {
         float shape = texture2D(uForme, vec2(u, 1.0 - v)).r;
         float f1 = texture2D(uFlux, vec2(u, (1.0 - v) * 1.1 + t * 0.42)).r;
         float f2 = texture2D(uFlux, vec2(1.0 - u, (1.0 - v) * 0.75 + t * 0.26 + 0.37)).r;
-        // its sides soft but whole; its hem a clean edge, gently waving, underlined by a lighter border
-        float across = 1.0 - smoothstep(0.84, 1.0, abs(X));
-        float hemAt = 0.975 + 0.012 * sin(u * 18.8 + 0.6 + sin(t * 0.8) * 0.4);
-        float hem = smoothstep(hemAt - 0.008, hemAt, v);
-        float border = smoothstep(hemAt - 0.05, hemAt - 0.018, v) * (1.0 - hem);
+        // its sides whole and clean; its hem a sharp edge like a sewn hem (the user, 3rd time: « un ourlet franc », no rag,
+        // no tooth, no fade eating it), barely waving, with a lighter band of cloth along it
+        float across = 1.0 - smoothstep(0.97, 1.0, abs(X));
+        float hemAt = 0.978 + 0.006 * sin(u * 12.6 + 0.6 + sin(t * 0.8) * 0.4);
+        float hem = smoothstep(hemAt - 0.003, hemAt, v);
+        float border = smoothstep(hemAt - 0.042, hemAt - 0.036, v) * (1.0 - hem);
         float body = shape * (0.8 + 0.2 * f1);
-        float a = min(0.96, across * (0.92 + 0.08 * (f2 - 0.5)) * (1.0 - hem) * smoothstep(0.0, 0.04, v));
+        float a = min(0.97, across * (0.93 + 0.06 * (f2 - 0.5)) * (1.0 - hem) * smoothstep(0.0, 0.04, v));
         float keep = a;
         // one hue (TINT): deeper in the folds' hollows, brighter on their ridges and along the hem's border
         vec3 col = mix(${TINT.deep}, ${TINT.main}, smoothstep(0.62, 0.98, body));
-        col = mix(col, ${TINT.rim}, clamp(border * 0.85, 0.0, 1.0));
+        col = mix(col, ${TINT.rim}, border * 0.8);
         // arcs of lightning running down it in jolts, over the smoke: thin kinked lines, each lit for a stretch
         float bolt = 0.0;
         for (int i = 0; i < 4; i++) {
@@ -119,7 +120,7 @@ function capeMaterial(): MeshBasicMaterial {
           float s = fract(v * 1.2 - t * 0.85 + fi * 0.37);
           float stretch = smoothstep(0.0, 0.06, s) * smoothstep(0.55, 0.35, s);
           float flicker = step(0.3, cHash(vec3(jolt, 1.0, fi)));
-          bolt = max(bolt, line * stretch * flicker * (0.4 + 0.6 * keep));
+          bolt = max(bolt, line * stretch * flicker * (0.4 + 0.6 * keep) * (1.0 - smoothstep(hemAt - 0.1, hemAt - 0.05, v)));
         }
         col = mix(col, ${TINT.bolt}, bolt);
         a = max(a, bolt * 0.9 * pow(1.0 - v, 0.6) * (1.0 - hem));
