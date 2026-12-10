@@ -4041,10 +4041,21 @@ export class EntityRenderer {
   private extensionSpin(v: View, e: Entity, dt: number, t: number): void {
     for (const p of v.extParts!) {
       const on = e.buildLeft === 0 && e.exts.includes(p.type);
-      // Being researched: it takes shape where it will stand (the user 10/12: an animation on the building, where the
-      // Miniportail is to appear). An extension is the first of its queue and the only thing its building does.
+      // Being researched: it materialises where it will stand, as an Isdaris building does on its site (the user 10/12:
+      // « On est plutôt dans la matérialisation »), at the research's pace. An extension is the first of its queue and
+      // the only thing its building does. Cancelled or done: its own materials back.
       const rising = !on && e.buildLeft === 0 && e.queue[0] === p.type;
-      if (rising || p.rise) extensionRise(p, rising ? Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, ticks((DEFS[p.type] as { buildTime: number }).buildTime)))) : -1, t);
+      if (rising) {
+        if (!p.rise) {
+          p.pivot.visible = true;
+          p.pivot.position.y = p.y;
+          p.rise = materialise(p.pivot, v.root);
+        }
+        materialiseStep(p.rise, Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, ticks((DEFS[p.type] as { buildTime: number }).buildTime)))), v.root.position.y);
+      } else if (p.rise) {
+        materialiseEnd(p.rise);
+        p.rise = undefined;
+      }
       p.pivot.visible = on || rising;
       if (p.beam) p.beam.visible = on;
       if (!on) continue;
@@ -5868,98 +5879,6 @@ function extensionParts(model: Object3D): View['extParts'] {
     pivot.attach(o);
     return { type: o.name.slice(4), pivot, y: pivot.position.y, beam };
   });
-}
-
-const [RISE_M, RISE_Q, RISE_P, RISE_V, RISE_E] = [new Matrix4(), new Quaternion(), new Vector3(), new Vector3(), new Euler()];
-/** White marble chips, lit by the scene: matter, not lights (the user's rule on particles). */
-const RISE_MARBLE = new MeshStandardMaterial({ color: 0xb8b4ab, roughness: 0.85, metalness: 0 }); // greyed: pure white bloomed into sparks
-const RISE_GRAINS = 26;
-
-/**
- * An Isdaris extension taking shape on its building while it is researched, `done` from 0 to 1 (-1: over, built or
- * cancelled): the part itself, in its own marble, laid from its foot up to the height reached, a blue edge round it at
- * that height, and chips of marble rising to that edge from the pad below, turning in as they go.
- */
-function extensionRise(p: NonNullable<View['extParts']>[number], done: number, t: number): void {
-  if (done < 0) {
-    const r = p.rise!;
-    for (const [mesh, m] of r.originals) mesh.material = m;
-    r.extras.removeFromParent();
-    free(r.extras, r.cuts);
-    p.rise = undefined;
-    return;
-  }
-  if (!p.rise) {
-    p.pivot.position.y = p.y;
-    p.pivot.updateWorldMatrix(true, true);
-    const inv = new Matrix4().copy(p.pivot.matrixWorld).invert();
-    // The part's box in the pivot's own frame (the building may be turned and its model scaled).
-    const box = new Box3();
-    const originals: [Mesh, Material | Material[]][] = [];
-    const cuts: Material[] = [];
-    const plane = new Plane(new Vector3(0, -1, 0), 0);
-    const cut = (m: Material) => {
-      const c = owned(m.clone());
-      // clone() leaves the shader hooks behind: the marble's veins and blue light stay as on the finished part
-      c.onBeforeCompile = m.onBeforeCompile;
-      c.customProgramCacheKey = m.customProgramCacheKey;
-      c.clippingPlanes = [plane];
-      c.clipShadows = true;
-      c.side = DoubleSide;
-      cuts.push(c);
-      return c;
-    };
-    p.pivot.traverse((o) => {
-      const mesh = o as Mesh;
-      if (!mesh.isMesh) return;
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      box.union(new Box3().copy(mesh.geometry.boundingBox!).applyMatrix4(RISE_M.multiplyMatrices(inv, mesh.matrixWorld)));
-      originals.push([mesh, mesh.material]);
-      mesh.material = Array.isArray(mesh.material) ? mesh.material.map(cut) : cut(mesh.material);
-    });
-    const size = box.getSize(new Vector3());
-    const centre = box.getCenter(new Vector3());
-    const extras = new Group();
-    extras.position.set(centre.x, 0, centre.z);
-    // The edge: a square outline a little wider than the part, flat at the height reached.
-    const line = new Mesh(new RingGeometry(Math.SQRT2 * 1.03, Math.SQRT2 * 1.26, 4, 1).rotateZ(Math.PI / 4), owned(new MeshBasicMaterial({ color: 0x4aa8ff, transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide })));
-    line.rotation.x = -Math.PI / 2;
-    line.userData.half = [size.x / 2, size.z / 2];
-    const grains = new InstancedMesh(new BoxGeometry(1, 1, 1), RISE_MARBLE, RISE_GRAINS);
-    grains.frustumCulled = false;
-    grains.castShadow = true;
-    // The pad: the foot of the beam the finished part floats on, or a little under the part.
-    const pad = p.beam ? p.pivot.worldToLocal(new Box3().setFromObject(p.beam).min).y : box.min.y - size.y * 0.5;
-    // The cut's top, closed: the part is hollow, and its blue light lies on the layer being laid.
-    const cap = new Mesh(new PlaneGeometry(1.94, 1.94), owned(new MeshBasicMaterial({ color: 0x8fd0ff, transparent: true, opacity: 0.9, side: DoubleSide })));
-    line.add(cap);
-    extras.add(line, grains);
-    extras.traverse((o) => (o.userData.noPick = true));
-    p.pivot.add(extras);
-    p.pivot.rotation.y = 0;
-    p.rise = { plane, originals, cuts, extras, line, grains, lo: box.min.y, hi: box.max.y, pad, reach: Math.max(size.x, size.z) };
-  }
-  const r = p.rise;
-  const y = r.lo + (r.hi - r.lo) * done;
-  p.pivot.updateWorldMatrix(true, false);
-  r.plane.constant = RISE_P.set(0, y, 0).applyMatrix4(p.pivot.matrixWorld).y;
-  r.line.position.y = y;
-  // The part narrows to its foot: the edge and the layer's top start narrow and widen over the first two thirds.
-  const wide = Math.min(1, 0.15 + done * 1.3);
-  const [hx, hz] = r.line.userData.half as [number, number];
-  r.line.scale.set(hx * wide, hz * wide, 1);
-  (r.line.material as MeshBasicMaterial).opacity = 0.55 + 0.3 * Math.sin(t * 5);
-  const scale = p.pivot.getWorldScale(RISE_V).y || 1;
-  for (let i = 0; i < RISE_GRAINS; i++) {
-    // Each chip its own pace and start, all round the pad; in to the part's edge as it climbs, then gone into it.
-    const u = (t * (0.32 + (i % 5) * 0.05) + i * 0.381) % 1;
-    const a = i * 2.399 + u * 1.9;
-    const rad = r.reach * (0.95 - 0.42 * u ** 0.7);
-    const g = (0.045 + (i % 3) * 0.015) * Math.min(1, u * 8, (1 - u) * 5) / scale;
-    RISE_M.compose(RISE_P.set(Math.cos(a) * rad, r.pad + (y - r.pad) * u ** 1.4, Math.sin(a) * rad), RISE_Q.setFromEuler(RISE_E.set(t * 2 + i, t * 1.3 + i * 2, i)), RISE_V.setScalar(g));
-    r.grains.setMatrixAt(i, RISE_M);
-  }
-  r.grains.instanceMatrix.needsUpdate = true;
 }
 
 const EXT_LOOKS: Record<string, [number, number]> = {
