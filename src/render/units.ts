@@ -119,6 +119,8 @@ const ringSides = (r: number) => Math.max(48, Math.ceil(r * 24));
 /** A selection ring's radius (tiles): its own for squat wide buildings, else from the body's radius. */
 /** A Dieux unit's light on the ground, its reach as a share of its selection ring's radius (it has no edge: it fades out). */
 const GLOW_R = 1.7;
+/** The Portail's ring with its Cuve génétique, whose niche reaches past the socle: so much wider (2.25 tiles). */
+export const CUVE_RING = 2.25 / 1.95;
 export const ringRadius = (e: { type: string; radius: number; def: { kind: string } }) => RING_RADIUS[e.type] ?? (e.radius / FP) * (e.def.kind === 'unit' ? 1.5 : 1.1) * (isGod(e.def) ? GOD_DRAWN : 1);
 /** How long a selection's opening lasts (ms): its dial and halo fading out. */
 const OPEN_MS = 1200;
@@ -3707,7 +3709,7 @@ export class EntityRenderer {
         d.uRot.value += turn / (d.uR.value + TICK_GAP);
         d.uRot2.value -= (0.7 * turn) / (d.uR.value + TICK_GAP + TICK_LONG + CROWN_OUT);
         // Round a human building site it widens to take in the scaffolding while it stands.
-        const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : 1;
+        const wide = v.site?.storeys.some((s) => s.visible) ? (v.ring.userData.site as number) : e.type === 'portail' && (e.exts.includes('cuvegenetique') || e.queue[0] === 'cuvegenetique') ? CUVE_RING : 1;
         v.ring.userData.wide = v.ring.userData.wide === undefined ? wide : v.ring.userData.wide + (wide - v.ring.userData.wide) * Math.min(1, dt * 5);
         const k = v.ring.userData.wide;
         v.ring.scale.set(k, 1, k);
@@ -4065,9 +4067,25 @@ export class EntityRenderer {
   private extensionSpin(v: View, e: Entity, dt: number, t: number): void {
     for (const p of v.extParts!) {
       const on = e.buildLeft === 0 && e.exts.includes(p.type);
-      p.pivot.visible = on;
+      // Being researched: it materialises where it will stand, as an Isdaris building does on its site (the user 10/12:
+      // « On est plutôt dans la matérialisation »), at the research's pace. An extension is the first of its queue and
+      // the only thing its building does. Cancelled or done: its own materials back.
+      const rising = !on && e.buildLeft === 0 && e.queue[0] === p.type;
+      if (rising) {
+        if (!p.rise) {
+          p.pivot.visible = true;
+          p.pivot.position.y = p.y;
+          p.rise = materialise(p.pivot, v.root);
+        }
+        materialiseStep(p.rise, Math.min(1, Math.max(0, 1 - e.trainLeft / Math.max(1, ticks((DEFS[p.type] as { buildTime: number }).buildTime)))), v.root.position.y);
+      } else if (p.rise) {
+        materialiseEnd(p.rise);
+        p.rise = undefined;
+      }
+      p.pivot.visible = on || rising;
       if (p.beam) p.beam.visible = on;
-      if (!on) continue;
+      if (on) for (const [i, r] of p.rings.entries()) r.o.position.y = r.y + Math.sin(t * 1.1 + i * 1.9) * 0.05 / (r.o.parent?.getWorldScale(new Vector3()).y || 1);
+      if (!on || !p.beam) continue;
       p.pivot.rotation.y += dt * 0.45;
       p.pivot.position.y = p.y + Math.sin(t * 1.3 + e.id) * 0.04 / (p.pivot.parent?.getWorldScale(new Vector3()).y || 1);
     }
@@ -5894,7 +5912,10 @@ function extensionParts(model: Object3D): View['extParts'] {
     parent.add(pivot);
     pivot.updateWorldMatrix(true, false);
     pivot.attach(o);
-    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam };
+    // The beam is the Miniportail's: it alone floats; the Cuve génétique and the Laboratoire stand on the building.
+    // Its rings (`anneau_*`, the Laboratoire's) float over it, each from its own height.
+    const rings = o.children.filter((c) => c.name.startsWith('anneau_')).map((c) => ({ o: c, y: c.position.y }));
+    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam: o.name === 'ext_miniportail' ? beam : undefined, rings };
   });
 }
 

@@ -2,7 +2,7 @@ import { Box3, Matrix4, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DEFS, LOOK_SCALE } from '../data';
 import { FP } from '../sim/fixed';
-import { dialThickening, haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './units';
+import { CUVE_RING, dialThickening, haloBand, pixelsAlong, ringRadius, TICK_GAP, TICK_LONG, TICK_SPACING, tickFade } from './units';
 // Node's file system, reached at run time (the project carries no Node types), as in pivots.test.ts.
 const fs = 'node:fs';
 const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string): Uint8Array };
@@ -78,6 +78,7 @@ describe('the selection ring of a model wider than its footprint', () => {
     const b = bounds(`public/models/${type}-meshy.glb`);
     const half = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z) * (LOOK_SCALE[type] ?? 1);
     const d = DEFS[type] as { size: number; kind: string };
-    expect(ringRadius({ type, radius: (d.size * FP) / 2, def: d })).toBeGreaterThanOrEqual(1.15 * half);
+    // The Portail's file holds its extensions: its ring is the wider one it takes with the Cuve génétique, the widest of them.
+    expect(ringRadius({ type, radius: (d.size * FP) / 2, def: d }) * (type === 'portail' ? CUVE_RING : 1)).toBeGreaterThanOrEqual(1.15 * half);
   });
 });
