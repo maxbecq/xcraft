@@ -1489,7 +1489,9 @@ function fableLights(scene: Object3D): void {
       m.userData.vein = true;
       // The Portail's was 4: it whitened the lintel. The new Portail's slit and rings, a deep blue, stay as bright as on
       // their board (the user's rule, 10/12: the 3D as its board).
-      m.emissiveIntensity = Math.min(m.emissiveIntensity, m.name === 'portailc_lueur' ? 1.4 : 1.1);
+      m.emissiveIntensity = Math.min(m.emissiveIntensity, m.name === 'portailc_lueur' ? 1.6 : 1.1);
+      // a deep blue, not the cyan the bloom whitens
+      if (m.name === 'portailc_lueur') m.emissive.setRGB(0.02, 0.22, 1.0), m.color.setRGB(0.02, 0.2, 0.9);
       veinGlow(m);
     } else if (m.name === 'orbe_halo' || m.name === 'behemoth_sol') {
       // The Orbe's pool of light on the ground under it (and the Béhémoth's, under its lens): laid a little higher, so the relief does not swallow it.
