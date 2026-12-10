@@ -44,7 +44,12 @@ export function goNear(this: World, e: Entity, tx: number, ty: number, size: num
     const closed = this.shutAt === this.tick ? this.shut.get((ty * this.grid.width + tx) * 8 + size) : undefined;
     // From every tile the body touches, as doorstep adds them.
     const shut = !!closed && startTiles(this.grid, e).every((t) => closed.has(t));
-    if (!(!shut && this.grid.open(tileOf(ox), tileOf(oy)) && this.grid.canStep(tileOf(ox), tileOf(oy), ...rectTile(tx, ty, size, ox, oy), true) && this.planned(e, ox, oy))) this.doorstep(e, tx, ty, size, nx, ny);
+    // Held so far, held for doorstep's plan too: planned's own plan set the count back (Fable review).
+    const blocked = e.blockedTicks;
+    if (!(!shut && this.grid.open(tileOf(ox), tileOf(oy)) && this.grid.canStep(tileOf(ox), tileOf(oy), ...rectTile(tx, ty, size, ox, oy), true) && this.planned(e, ox, oy))) {
+      e.blockedTicks = blocked;
+      this.doorstep(e, tx, ty, size, nx, ny);
+    }
   };
   if (!e.goal && !this.planIn(e, planNear)) return;
   if (!this.follow(e)) return;
@@ -411,6 +416,9 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // (Codex review 2: an ore field on the way replanned it, and a retreat kept that way 178 FP toward the foe).
   // Its way round a body chosen afresh too (roundBody).
   if (!e.goal || e.goal.x !== x || e.goal.y !== y) [e.wn, e.chases, e.side, e.sideStall] = [-1, false, 0, 0];
+  // Planned again after its steps were refused a while (follow, goNear): its lines kept to where its body may stand.
+  // At 10 too: a blocked replan refused its turn sets it back to 10, and the still-replan may come first (Fable review).
+  const held = e.blockedTicks >= 10;
   e.goal = { x, y };
   e.blockedTicks = 0;
   e.wayAt = g.changes;
@@ -520,7 +528,19 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   // The tile whose (kept off) middle the line starts from; none for the body's own point.
   let at = -1;
   const clear = Math.min(e.radius, KEEP_OFF);
-  const sees = (k: number) => (at >= 0 && of[k >> 1] >= 0 && !climbs(e) ? g.lineKept(at, of[k >> 1], clear, ax, ay, pts[k], pts[k + 1]) : g.lineWalkable(ax, ay, pts[k], pts[k + 1], climbs(e)));
+  // A line is that of a point: one along a ramp's side ran inside the band a body keeps off the cliff beside it, and a
+  // worker on L'Anneau, held at the ramp's foot, was given that line again at every plan, its building never raised
+  // (Emplacement inaccessible). Once held, a line is seen only if its body may stand all along it, by quarter tiles.
+  const keeps = (bx: number, by: number) => {
+    const n = Math.max(1, idiv(4 * dist(ax, ay, bx, by) + FP - 1, FP));
+    for (let k = 1; k < n; k++) {
+      const [px, py] = [ax + idiv((bx - ax) * k, n), ay + idiv((by - ay) * k, n)];
+      const [kx, ky] = g.keepOff(px, py, e.radius);
+      if (Math.abs(kx - px) + Math.abs(ky - py) > FP / 64) return false;
+    }
+    return true;
+  };
+  const sees = (k: number) => (at >= 0 && of[k >> 1] >= 0 && !climbs(e) ? g.lineKept(at, of[k >> 1], clear, ax, ay, pts[k], pts[k + 1]) : g.lineWalkable(ax, ay, pts[k], pts[k + 1], climbs(e))) && (!held || climbs(e) || keeps(pts[k], pts[k + 1]));
   while (i < pts.length) {
     // The last waypoint if in a straight line, else back from it by 1, 2, 4... waypoints to one that is, then halving
     // between it and the last one found hidden. Every waypoint tried in turn from the far end took as many lines as the
