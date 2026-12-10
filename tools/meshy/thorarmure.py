@@ -10,7 +10,7 @@ the cloth cape in the team colour is put back after (thornouveau-cape.py). Made 
   per kind, its brightness at each percentile and its mean colour at each brightness);
 - the helmet's eye slit lit cyan, its only light of its own;
 - the marks for godrig.ts procRig: the arms' skin `_arm`, the gauntlets `_fore`, the skirt and the torso's plates `_robe`.
-Usage: Blender -b --factory-startup -P thorarmure.py -- in.glb out.glb board-lut.json"""
+Usage: Blender -b --factory-startup -P thorarmure.py -- in.glb out.glb board-lut.json profil-anthracite.png"""
 import sys, bpy, bmesh, numpy as np
 src, dst, lutf = sys.argv[sys.argv.index("--") + 1:][:3]
 TOP = 4.18
@@ -58,28 +58,133 @@ bm.select_flush(True); bm.to_mesh(me); bm.free()
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.separate(type="SELECTED"); bpy.ops.object.mode_set(mode="OBJECT")
 hm = next(x for x in bpy.context.scene.objects if x.type == "MESH" and x is not o)
 hm.name = "marteau"; o.name = "corps"
-# The helmet's wings swept back (the vigie, 10/12: in profile and in 3/4 they read crushed, set in the face's plane,
-# edge on): each turned WING about the upright through its root (|x| ROOT, at the helmet's side), its tip going back,
-# and a little larger, eased in over the root so the helmet stays whole.
+# The helmet's wings made anew from the board's profile (the user, 10/12: « refaire toi-même de zéro les ailettes du
+# casque en reprenant très exactement le relief et le détail de la vue de profil en 2D »): Meshy's wings cut off the
+# helmet; each new wing the profile's own outline (the crevices between its feathers in), a slab thicker at its middle
+# than at its edges and raised where the board paints it bright, its faces painted with the profile itself projected
+# across: from the side it is the board. Its plane turned out from the helmet as the face view spreads them (its tips
+# some 0.22 beyond the root, the board's fan); x plays no part in the profile, which stays exact.
 import math
-WING, ROOT, GROW = math.radians(28), 0.22, 1.15
-W_ = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get("co", W_); W_ = W_.reshape(-1, 3)
-sel = (W_[:, 2] > 3.45) & (np.abs(W_[:, 0]) > ROOT - 0.02)
-side = np.sign(W_[:, 0])
-k = np.clip((np.abs(W_[:, 0]) - (ROOT - 0.02)) / 0.06, 0, 1); k = k * k * (3 - 2 * k)
-dx, dy = np.abs(W_[:, 0]) - ROOT, W_[:, 1] - 0.05
-c, s_ = math.cos(WING * 1), math.sin(WING * 1)
-nx = ROOT + GROW * (dx * c - dy * s_)
-ny = 0.05 + GROW * (dx * s_ + dy * c)
-nz = 3.45 + (W_[:, 2] - 3.45) * GROW
-# and tilted outward, their tips away from the helmet, as the board's spread wings
-TILT = math.radians(40)  # (18: a high V, not the board's fan, the user 10/12)
-ox, oz = nx - ROOT, nz - 3.55
-nx, nz = ROOT + ox * math.cos(TILT) + oz * math.sin(TILT), 3.55 - ox * math.sin(TILT) + oz * math.cos(TILT)
-new = np.stack([side * nx, ny, nz], -1)
-W_[sel] = W_[sel] + (new[sel] - W_[sel]) * k[sel, None]
-o.data.vertices.foreach_set("co", W_.ravel()); o.data.update()
-print("wing vertices swept back", int((sel & (k > 0)).sum()), flush=True)
+PROF = sys.argv[sys.argv.index("--") + 1:][3]
+# the board's profile on the model: 0.0029867 a pixel (helmet's top over the feet), the visor's front at x 481 on y -0.301
+SC, PX0, PY0, Y0 = 0.0029867, 481, 1468, -0.301
+def to_y(px): return Y0 + (px - PX0) * SC
+def to_z(py): return (PY0 - py) * SC
+pim = bpy.data.images.load(PROF)
+PW, PH = pim.size
+P = np.array(pim.pixels[:], dtype=np.float32).reshape(PH, PW, 4)[::-1, :, :3]  # rows top down
+mx = P.max(-1); mn = P.min(-1); sat = (mx - mn) / np.maximum(mx, 1e-6)
+bg = (sat < 0.12) & (mx > 0.3) & (mx < 0.62)
+# the wing's hull on the profile (pixels), the helmet's dome and neck guard left out
+HULL = [(556, 292), (563, 262), (580, 232), (603, 200), (628, 168), (658, 125), (708, 66), (724, 72), (722, 140),
+        (724, 190), (698, 262), (658, 300), (598, 306)]
+yy, xx = np.mgrid[0:PH, 0:PW]
+inside = np.zeros((PH, PW), bool)
+n_ = len(HULL)
+for i in range(n_):  # even-odd fill
+    (x1, y1), (x2, y2) = HULL[i], HULL[(i + 1) % n_]
+    c = ((y1 > yy) != (y2 > yy)) & (xx < (x2 - x1) * (yy - y1) / ((y2 - y1) or 1e-9) + x1)
+    inside ^= c
+mask = inside & ~bg
+# its distance in from the outline (pixels, to 12), for the slab's taper
+d = mask.astype(np.float32); cur = mask.copy()
+for k_ in range(12):
+    cur = cur & np.roll(cur, 1, 0) & np.roll(cur, -1, 0) & np.roll(cur, 1, 1) & np.roll(cur, -1, 1)
+    d += cur
+lum = P.mean(-1)
+def blur(a, r):
+    c_ = np.pad(a, r + 1, mode="edge").cumsum(0).cumsum(1); n2 = 2 * r + 1
+    return (c_[n2:, n2:] - c_[:-n2, n2:] - c_[n2:, :-n2] + c_[:-n2, :-n2])[:PH, :PW] / n2 / n2
+rel = blur(lum, 1) - blur(lum, 6)  # the ridges against their surroundings: the feathers' bright edges raised
+G = 5  # grid step (pixels): some 3 000 faces for both
+x0_, x1_ = min(p[0] for p in HULL) - G, max(p[0] for p in HULL) + G
+y0_, y1_ = min(p[1] for p in HULL) - G, max(p[1] for p in HULL) + G
+cols = np.arange(x0_, x1_ + 1, G); rows = np.arange(y0_, y1_ + 1, G)
+cell = np.zeros((len(rows) - 1, len(cols) - 1), bool)
+for i in range(len(rows) - 1):
+    for j in range(len(cols) - 1):
+        cell[i, j] = mask[rows[i]:rows[i + 1], cols[j]:cols[j + 1]].mean() > 0.5
+ROOTX, RY, RZ = 0.15, to_y(573), to_z(285)  # (0.2: a gap to the helmet, face on)
+def place(px, py, side):
+    y, z = to_y(px), to_z(py)
+    # (a cone round the root instead: the face view's fan closed to a narrow V; flat, the far wing stands edge on in
+    # one 3/4, as any flat wing would)
+    out = max(0.0, 0.8 * (y - RY) - 0.05 * (z - RZ))
+    return ROOTX + out
+# the texture: the profile's wing, its box
+bx0, by0, bx1, by1 = x0_ - 4, y0_ - 4, x1_ + 4, y1_ + 4
+tw, th = bx1 - bx0, by1 - by0
+wimg = bpy.data.images.new("thor_ailes", tw, th)
+crop = np.ones((th, tw, 4), np.float32); crop[..., :3] = P[by0:by1, bx0:bx1]
+wimg.pixels.foreach_set(crop[::-1].ravel()); wimg.pack()
+wm = bpy.data.materials.new("ailes"); wm.use_nodes = True
+wb = wm.node_tree.nodes["Principled BSDF"]
+wb.inputs["Metallic"].default_value = 0.0; wb.inputs["Roughness"].default_value = 1.0
+wt = wm.node_tree.nodes.new("ShaderNodeTexImage"); wt.image = wimg
+wm.node_tree.links.new(wt.outputs["Color"], wb.inputs["Base Color"])
+def uvof(px, py): return ((px - bx0) / tw, 1 - (py - by0) / th)
+bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
+# the outline's vertices drawn onto the board's edge (the mask half way), off the grid's steps
+ms = blur(mask.astype(np.float32), 2)
+def snap(px, py):
+    x, y = float(px), float(py)
+    for _ in range(8):
+        cx, cy = int(min(PW - 2, max(1, round(x)))), int(min(PH - 2, max(1, round(y))))
+        gx, gy = (ms[cy, cx + 1] - ms[cy, cx - 1]) / 2, (ms[cy + 1, cx] - ms[cy - 1, cx]) / 2
+        g2 = gx * gx + gy * gy
+        if g2 < 1e-6: break
+        st = (0.5 - ms[cy, cx]) / g2
+        dx, dy = st * gx, st * gy
+        n = math.hypot(dx, dy)
+        if n > 1.5: dx, dy = dx * 1.5 / n, dy * 1.5 / n
+        x, y = x + dx, y + dy
+    return x, y
+def edge(i, j):  # a grid corner with a cell out beside it
+    cs = [(i - 1, j - 1), (i - 1, j), (i, j - 1), (i, j)]
+    return any(not (0 <= a < cell.shape[0] and 0 <= b < cell.shape[1] and cell[a, b]) for a, b in cs)
+def wing(side):
+    T0, TR = 0.022, 0.009  # half thickness at its middle; relief
+    front, back, pix = {}, {}, {}
+    def vert(i, j):
+        if (i, j) in front: return front[(i, j)], back[(i, j)]
+        px, py = (snap(cols[j], rows[i]) if edge(i, j) else (cols[j], rows[i]))
+        cy, cx = int(min(PH - 1, round(py))), int(min(PW - 1, round(px)))
+        t = T0 * (0.35 + 0.65 * min(1.0, d[cy, cx] / 8)) + TR * float(np.clip(rel[cy, cx] * 6, -1, 1))
+        x = place(px, py, side)
+        y, z = to_y(px), to_z(py)
+        f = bm.verts.new((side * (x + t), y, z)); b_ = bm.verts.new((side * (x - t * 0.6), y, z))
+        front[(i, j)], back[(i, j)] = f, b_
+        pix[(i, j)] = (px, py)
+        return f, b_
+    def face(vs, pts):
+        if side < 0: vs, pts = vs[::-1], pts[::-1]
+        try: fc = bm.faces.new(vs)
+        except ValueError: return
+        fc.material_index = 0
+        for l, p in zip(fc.loops, pts): l[uvl].uv = uvof(*p)
+    for i in range(cell.shape[0]):
+        for j in range(cell.shape[1]):
+            if not cell[i, j]: continue
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            F = [vert(*c_)[0] for c_ in q]; B = [vert(*c_)[1] for c_ in q]
+            pts = [pix[c_] for c_ in q]
+            face(F[::-1], pts[::-1]); face(B, pts)
+            # walls where the next cell is out
+            for (a, b), (c_, e) in (((0, 1), (-1, 0)), ((1, 2), (0, 1)), ((2, 3), (1, 0)), ((3, 0), (0, -1))):
+                ni, nj = i + c_, j + e
+                if 0 <= ni < cell.shape[0] and 0 <= nj < cell.shape[1] and cell[ni, nj]: continue
+                face([F[a], F[b], B[b], B[a]][::-1] if True else None, [pts[a], pts[b], pts[b], pts[a]][::-1])
+wing(1); wing(-1)
+bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+wme = bpy.data.meshes.new("ailes"); bm.to_mesh(wme); bm.free()
+wme.materials.append(wm)
+wo = bpy.data.objects.new("ailes", wme); bpy.context.scene.collection.objects.link(wo)
+for pl in wme.polygons: pl.use_smooth = True
+# Meshy's wings off the helmet: beyond its sides (|x| 0.2, the face view's helmet), above 3.45, behind its visor
+bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+gone = [v for v in bm.verts if v.co.y > -0.2 and ((v.co.z > 3.45 and abs(v.co.x) > 0.2) or (v.co.z > 3.72 and abs(v.co.x) > 0.12))]  # (their roots up over the dome too)
+bmesh.ops.delete(bm, geom=gone, context="VERTS"); bm.to_mesh(o.data); bm.free(); o.data.update()
+print("wing faces", len(wme.polygons), "old wing vertices cut", len(gone), flush=True)
 H = np.array([v.co[:] for v in hm.data.vertices])
 shaft = H[H[:, 2] < 3.1]
 # its axis from the middle of its foot to the middle of its top (a fit over its vertices leant to its rings' dense ends)
