@@ -4058,7 +4058,7 @@ export class EntityRenderer {
       }
       p.pivot.visible = on || rising;
       if (p.beam) p.beam.visible = on;
-      if (!on) continue;
+      if (!on || !p.beam) continue;
       p.pivot.rotation.y += dt * 0.45;
       p.pivot.position.y = p.y + Math.sin(t * 1.3 + e.id) * 0.04 / (p.pivot.parent?.getWorldScale(new Vector3()).y || 1);
     }
@@ -5877,7 +5877,8 @@ function extensionParts(model: Object3D): View['extParts'] {
     parent.add(pivot);
     pivot.updateWorldMatrix(true, false);
     pivot.attach(o);
-    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam };
+    // The beam is the Miniportail's: it alone floats; the Cuve génétique and the Laboratoire stand on the building.
+    return { type: o.name.slice(4), pivot, y: pivot.position.y, beam: o.name === 'ext_miniportail' ? beam : undefined };
   });
 }
 
