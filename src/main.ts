@@ -1136,6 +1136,10 @@ function start(): void {
     const [x0, x1] = [Math.min(...seen.map((p) => p.x)) - 4, Math.max(...seen.map((p) => p.x)) + 4];
     const [z0, z1] = [Math.min(...seen.map((p) => p.z)) - 4, Math.max(...seen.map((p) => p.z)) + 4];
     units.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+    // Round the middle of the view, a third of its narrow side across: kept at full rate in a crowd (units.halfAt).
+    const r = (rig.viewHeight * Math.min(1, window.innerWidth / window.innerHeight)) / 6;
+    const { x: cx, z: cz } = rig.target;
+    units.near = (x, z) => (x - cx) ** 2 + (z - cz) ** 2 < r * r;
     lap('select');
     const hovered = input.hovered;
     units.hoverId = !TOUCH && !ATTRACT && hovered && world.entities.has(hovered.id) && sees(hovered) ? hovered.id : null;

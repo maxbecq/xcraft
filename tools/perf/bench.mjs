@@ -21,6 +21,7 @@
  *   --params ink,xray   des paramètres d'adresse en plus (ici : l'encre et les silhouettes gardées sur téléphone)
  *   --profil            profil échantillonné du processeur (les 40 fonctions les plus coûteuses)
  *   --essai clé=valeur  posé dans localStorage avant le chargement (plusieurs : « a=1;b=2 »)
+ *   --demi Infinity     seuil de la demi-cadence des squelettes (units.halfAt ; Infinity : coupée, l'« avant »)
  *   --url http://localhost:5173/   un serveur de dev déjà lancé (sinon le banc lance vite, puis l'arrête)
  *
  * Le hasard de la page est figé (la graine des IA vient de crypto.getRandomValues) : deux passages jouent la même
@@ -205,6 +206,7 @@ try {
   await page.waitForFunction(() => window.xcraft?.frame && (!document.getElementById('loading') || document.getElementById('loading').classList.contains('done')), null, { timeout: 240000 });
   const cdp = await ctx.newCDPSession(page);
   if (cpu > 1) await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  if (opts.demi !== undefined) await page.evaluate((n) => (window.xcraft.units.halfAt = Number(n)), opts.demi);
   if (army) await page.evaluate(() => (window.__bench = { cam: { x: 0, z: 0 }, frames: 0, kinds: [['auxiliaire', 'legionnaire', 'phalangiste'], ['creature', 'archer', 'druide']] }, (window.__bench.cam = { x: window.xcraft.rig.target.x, z: window.xcraft.rig.target.z })));
   console.log(`[${lap()}] chargé (${scenario}, ${W}x${H}, cpu ÷${cpu}, vitesse ×${speed})`);
   if (opts.profil) {

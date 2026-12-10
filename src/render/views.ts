@@ -39,6 +39,8 @@ export interface View {
   drift?: { x: number; z: number; vx: number; vz: number; px: number; pz: number };
   /** Animation time not yet played while the view was off screen (s), caught up when it comes back. */
   idle?: number;
+  /** Time skipped while its skeleton waits a frame in a crowd (EntityRenderer.halfAt), given back on its next. */
+  lag?: number;
   /** Entity type it was built for: a building turned into another gets a new view. */
   type: string;
   /** A Minotaure drawn as its Roi (board C, the user 07/12): a new view when the research makes it one. */

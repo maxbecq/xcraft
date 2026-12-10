@@ -789,6 +789,16 @@ export class EntityRenderer {
    * map, seen or not, cost a share of the frame and the most garbage left (about 10 MB a second in a fight).
    */
   inView: (x: number, z: number) => boolean = () => true;
+  /** Near the middle of the view: kept at full rate however big the crowd. */
+  near: (x: number, z: number) => boolean = () => false;
+  /**
+   * Past this many skeletons in view, those away from the middle of the view and not selected move every other frame,
+   * each half on its own frame, the frame skipped given back on the next: their clip (and its IK) cost half as much in
+   * a big fight. Infinity turns it off (the benches' "before").
+   */
+  halfAt = 40;
+  private crowd = 0;
+  private crowdNext = 0;
   /** What lies under the mouse (none on a touch screen): its ring shows, faint, and a selected one replays its opening
    * as the mouse comes onto it (see sync; it replaced the buildings' hover halo, the user's choice of 2026-11-28). */
   hoverId: number | null = null;
@@ -3059,6 +3069,8 @@ export class EntityRenderer {
   sync(world: World, alpha: number, selected: ReadonlySet<number>, player: number, sees: (e: Entity) => boolean, seenAt: (x: number, y: number) => boolean): void {
     tickAlpha = alpha;
     skinClock.frame++;
+    this.crowd = this.crowdNext;
+    this.crowdNext = 0;
     const now = performance.now();
     veinTime.value = now / 1000;
     const dt = Math.min(0.1, (now - this.last) / 1000);
@@ -3737,7 +3749,14 @@ export class EntityRenderer {
       }
       if (e.def.kind === 'unit') {
         v.model.rotation.y = v.heading;
-        this.animate(v, e, dt);
+        const seen = !!v.mixer && this.inView(v.root.position.x, v.root.position.z);
+        if (seen) this.crowdNext++;
+        // Its whole step skipped, IK included: its bones hold last frame's finished pose, nothing piles up on them.
+        if (seen && this.crowd > this.halfAt && !picked && (e.id + skinClock.frame) & 1 && !this.near(v.root.position.x, v.root.position.z)) v.lag = (v.lag ?? 0) + dt;
+        else {
+          this.animate(v, e, dt + (v.lag ?? 0));
+          v.lag = 0;
+        }
         if (e.type === 'drake' && (e.evolving > 0 || v.cocoon)) this.cocoonStep(v, e, dt);
         else if (v.zshell || (e.evolving > 0 && (e.def as UnitDef).tiers)) this.zShellStep(v, e, dt);
         if (e.type === 'drakegeant') drakeRide(v); // after its flight's shape keys this frame
