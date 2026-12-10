@@ -68,6 +68,11 @@ MARTEAU = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--marteau=")),
 if MARTEAU:
     # Meshy's hammer out, the robe Thor's in, where it was (its shaft in this fist too); its old UVs kept aside to copy
     # its paint, a new UV unwrap of its own for this atlas
+    def shaft_at(P, z):  # the shaft's middle at height z, on its axis from its foot to its neck
+        sh = P[P[:, 2] < 3.1]; a, b = sh[sh[:, 2] < 0.6].mean(0), sh[sh[:, 2] > 2.6].mean(0)
+        return a + (b - a) * (z - a[2]) / (b[2] - a[2])
+    GRIP_Z = 2.4  # the fist's middle (Meshy made its hammer through it: its shaft there is where the fist closes)
+    fist_at = shaft_at(np.array([v.co[:] for v in hm.data.vertices]), GRIP_Z)
     bpy.data.objects.remove(hm, do_unlink=True)
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=MARTEAU)
@@ -78,6 +83,11 @@ if MARTEAU:
     hm.parent = None; hm.name = "marteau"
     bpy.ops.object.select_all(action="DESELECT"); hm.select_set(True); bpy.context.view_layer.objects.active = hm
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    # (the robe's fist was 0.19 further back: its shaft passed behind this one's knuckles, the user, 10/12) moved
+    # across, not up, to run through this fist where Meshy's did
+    d_ = fist_at - shaft_at(np.array([v.co[:] for v in hm.data.vertices]), GRIP_Z); d_[2] = 0
+    for v in hm.data.vertices: v.co += Vector(d_)
+    print("hammer moved into the fist by", np.round(d_, 3).tolist(), flush=True)
     oldmat = hm.data.materials[0]
     oldimg = next(n for n in oldmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
     ow, oh = oldimg.size; opx = np.array(oldimg.pixels[:], dtype=np.float32).reshape(oh, ow, 4)
@@ -259,9 +269,12 @@ bmesh.ops.delete(bm, geom=gone, context="VERTS")
 uvd = bm.loops.layers.uv.active
 bimg = next(n for n in o.data.materials[0].node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
 bw, bh = bimg.size; bpx = np.array(bimg.pixels[:], dtype=np.float32).reshape(bh, bw, 4)
-def gold(uv):
-    c = bpx[min(bh - 1, int(uv[1] * bh)) % bh, min(bw - 1, int(uv[0] * bw)) % bw]
-    return c[0] > 0.35 and c[0] > c[1] > c[2] * 1.3
+def gold(uv):  # gold there and 3 texels round (deep in a gold island: its paint not filtered in from its neighbours')
+    for dy in (-3, 0, 3):
+        for dx in (-3, 0, 3):
+            c = bpx[min(bh - 1, max(0, int(uv[1] * bh) + dy)), min(bw - 1, max(0, int(uv[0] * bw) + dx))]
+            if not (c[0] > 0.35 and c[0] > c[1] > c[2] * 1.3): return False
+    return True
 def fit(P, N):  # the dome as a height field over the ring's mean plane: h(u, v) quadratic
     o_ = P.mean(0); n_ = N.mean(0); n_ /= np.linalg.norm(n_)
     u_ = np.cross(n_, [0, 0, 1.0]); u_ /= np.linalg.norm(u_); v_ = np.cross(n_, u_)
@@ -344,7 +357,8 @@ for side in (-1, 1):
       for i in range(len(loop)): filled.append(bm.faces.new((rings[-1][i], rings[-1][(i + 1) % len(loop)], cv)))
       bm.normal_update()
       ref = [(np.array(l.vert.co[:]), l[uvd].uv.copy()) for f in bm.faces if f not in filled for l in f.loops
-             if np.linalg.norm(np.array(l.vert.co[:]) - hc) < 0.22 and gold(l[uvd].uv)]
+             if np.linalg.norm(np.array(l.vert.co[:]) - hc) < 0.22 and gold(l[uvd].uv)
+             and f.calc_center_median().y > -0.09]  # (not the visor's: its texels go to the eye slit, cyan)
       RP = np.array([r[0] for r in ref])
       for f in filled:
           if np.dot(f.normal[:], n_) < 0: f.normal_flip()
@@ -424,7 +438,8 @@ hsv = np.array(np.vectorize(colorsys.rgb_to_hsv, otypes=[float, float, float])(r
 hue, sat, val = hsv[..., 0] * 360, hsv[..., 1], hsv[..., 2]
 used = raster(o, lambda c: True) | (raster(hm, lambda c: True) if not MARTEAU else False)  # (its paint its own: below)
 kinds = {
-    "neutral": used & ((sat < 0.3) | ((hue >= 180) & (hue < 280))),  # the skirt's cloth came out navy
+    # (the skirt's cloth came out navy; a few gauntlet texels olive, left raw and green in the palm, the user, 10/12)
+    "neutral": used & ((sat < 0.3) | ((hue >= 60) & (hue < 280))),
     "gold": used & (sat >= 0.3) & (hue >= 28) & (hue < 60),
     "warm": used & (sat >= 0.3) & ((hue < 28) | (hue >= 340)),
 }
@@ -536,7 +551,11 @@ if MARTEAU:
     hm.data.uv_layers.remove(hm.data.uv_layers["old"])
 em = np.zeros_like(px); em[..., 3] = 1
 at2 = np.full((h, w, 3), np.nan, dtype=np.float32)
-hf = raster(o, lambda c: c.y < 0.04 and c.z > 3.2 and abs(c.x) < 0.3, at2)
+# (its front only: past y -0.115 the helmet's flank under the wing's root was taken for the slit, cyan, the user, 10/12)
+# (and not its cheeks' inner walls, facing sideways: seen from the side they showed cyan, the user, 10/12)
+SN = {f.center[:]: abs(f.normal.x) for f in o.data.polygons}
+hf = raster(o, lambda c: c.y < -0.115 and c.z > 3.2 and abs(c.x) < 0.3 and SN[c[:]] < 0.5, at2)
+cheek = raster(o, lambda c: c.y < -0.115 and c.z > 3.2 and abs(c.x) < 0.3 and SN[c[:]] >= 0.5)
 # (the slit's opening: whatever is not the helmet's gold there, the face's shadowed skin inside it included)
 pr, pg, pb = px[..., 0], px[..., 1], px[..., 2]
 helmgold = (pr > 0.5) & (pg > 0.3) & (pr - pb > 0.3) & (pg - pb > 0.12)
@@ -554,7 +573,18 @@ if len(sz):
     em[bar, :3] = cyan * 1.3
     px[slit, :3] = [0.05, 0.2, 0.26]
     px[bar, :3] = [0.3, 0.85, 0.95]
-    img.pixels.foreach_set(px.ravel()); img.pack()
+# The helmet's flanks behind the visor gold and unlit (the user, 10/12: « on voit encore du cyan » under the wing's root):
+# their texels sit by the slit's in the atlas, its glow's spread and linear filtering reached them, some were dark.
+flank = raster(o, lambda c: c.z > 3.33 and c.y > -0.1 and 0.12 < abs(c.x) < 0.32)
+fl = (flank | cheek) & ~slit
+em[(box(fl, 2) > 0) & ~slit, :3] = 0
+dull = fl & ~helmgold
+hg = raster(o, lambda c: c.z > 3.33 and abs(c.x) < 0.32) & helmgold
+gc = np.median(px[hg, :3], 0)
+lf = np.clip(N_[dull] @ Ld, 0, 1)
+px[dull, :3] = np.clip(gc[None] * (0.75 + 0.45 * lf)[:, None], 0, 1)
+print("helmet flank texels", int(fl.sum()), "dull ones gilded", int(dull.sum()), "gold", np.round(gc, 3).tolist(), flush=True)
+img.pixels.foreach_set(px.ravel()); img.pack()
 ei = bpy.data.images.new("thor_eyes", w, h); ei.pixels.foreach_set(em.ravel()); ei.pack()
 tn = nt.nodes.new("ShaderNodeTexImage"); tn.image = ei
 tn.interpolation = "Linear"
