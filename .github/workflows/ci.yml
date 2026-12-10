@@ -13,7 +13,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  # npm test split by file into two runners side by side (vitest --shard); the build runs beside them. The workflow
+  # is green, and deploy.yml goes on, only once all three jobs pass.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npx -y npm@11.6.2 ci
+      # Whole AI games skipped here (src/slow-tests.ts); nightly.yml runs them.
+      - run: npm test -- --shard=${{ matrix.shard }}/2
+        env:
+          CI_FAST: 1
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -23,9 +43,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npx -y npm@11.6.2 ci
-      # Whole AI games skipped here (src/slow-tests.ts); nightly.yml runs them.
-      - run: npm test
-        env:
-          CI_FAST: 1
       # npm run build is tsc --noEmit then vite build.
       - run: npm run build
