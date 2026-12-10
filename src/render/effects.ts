@@ -15,7 +15,7 @@ import { FP, GAME_SPEED, TICK_RATE, ticks, toFp } from '../sim/fixed';
 import { type Entity, type Shot, type Teleport, type World, flies, soars } from '../sim/world';
 import { FireAuras } from './fireaura';
 import { RaiseCircles } from './risecircle';
-import { Chips, Crests, GroundFx, Owls, Shafts } from './godfx';
+import { Chips, Crests, GroundFx, Owls, Shafts, Tethers } from './godfx';
 import { Charts, Drops, Nets } from './humanfx';
 import { Burrows, Holos, Locks, Scaffolds, SmokeWalls } from './isfx';
 import { BALISE, Badges, Fronts, GravityField, Lcd, Nanites, Pulses, Radars, Stasis } from './zfx';
@@ -406,6 +406,8 @@ export class Effects {
   private readonly raiseCircles: RaiseCircles;
   private readonly sandStorms: SandStorms;
   private readonly groundFx: GroundFx;
+  /** Frigg's Soumission: the beam thrown to the one it takes (render/godfx.ts). */
+  private readonly tethers: Tethers;
   private readonly shafts: Shafts;
   private readonly chips: Chips;
   private readonly nets: Nets;
@@ -618,6 +620,7 @@ export class Effects {
     this.raiseCircles = new RaiseCircles(scene);
     this.sandStorms = new SandStorms(scene);
     this.groundFx = new GroundFx(scene);
+    this.tethers = new Tethers(scene);
     this.shafts = new Shafts(scene);
     this.chips = new Chips(scene);
     this.nets = new Nets(scene);
@@ -785,6 +788,10 @@ export class Effects {
       if (c.kind !== 'rappel') this.audio.play(c.kind as Sfx, 0.9); // the recall sounds with its teleport
       // Both mines send the same blast: the Bourdon's alchemical one is the mine that died there this very tick.
       if (this.humanCast(world, c) || this.zCast(world, c) || this.isCast(world, c)) continue;
+      if (c.kind === 'soumission') {
+        this.soumission(world, c);
+        continue;
+      }
       const alch = c.kind === 'minechimique' && world.deaths.some((d) => d.type === 'minealchimique' && d.x === c.x && d.y === c.y);
       this.ability(c.kind, this.at(c.x, c.y, 0.1), alch);
     }
@@ -1762,6 +1769,18 @@ export class Effects {
     return false;
   }
 
+  /** Frigg's Soumission: which Frigg holds each unit it took (the sim keeps only its old side), by the unit's id. */
+  private readonly heldBy = new Map<number, number>();
+
+  /** Frigg's Soumission cast: the Frigg nearest the point holds the unit taken there (its beam: Effects.godSpells). */
+  private soumission(world: World, c: { x: number; y: number }): void {
+    const by = (ok: (e: Entity) => boolean) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
+    const held = by((e) => e.charm > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 2 * FP);
+    const frigg = by((e) => e.type === 'frigg');
+    for (const id of this.heldBy.keys()) if (!(world.entities.get(id)?.charm ?? 0)) this.heldBy.delete(id); // those let go
+    if (held && frigg) this.heldBy.set(held.id, frigg.id);
+  }
+
   private ability(kind: string, p: Vector3, alch = false): void {
     switch (kind) {
       case 'explosiftoxique': // a sickly green cloud spreading over the zone
@@ -2397,9 +2416,30 @@ export class Effects {
         const head = (this.top(e.id) ?? foot.y + tall) - 0.08 + 0.03 * Math.sin(t * 3 + seed);
         this.crests.put(new Vector3(x, head, z), (0.26 + Math.min(r, 0.9) * 0.28) * k, 0.6 + 0.12 * Math.sin(t * 2.2 + seed));
       }
-      // Soumission (the user 06/12: « tourbillon perpétuel autour de l'unité », his clip soumission-tourbillon): a
-      // level disc of mist round the body (not leaning, the user on run 2), white arcs turning on it without end, bright heads and thinning tails.
-      if (e.charm > 0) this.groundFx.put(e, 'vortex', foot.clone().setY(foot.y + tall * 0.45), r * 2 + 1.5, 0xe0a8ff, 0, Math.min(1, e.charm / TICK_RATE));
+      // Soumission (the user 09/12, after a LoL hook he likes, in place of his 06/12 whirl): a ring on the ground under the
+      // one held, its rim thin and sharp, its inside darkening the ground (plain blending: it reads on pale sand), bands
+      // of light turning slowly in it; and a crescent of light running round the body.
+      if (e.charm > 0) {
+        const k = Math.min(1, e.charm / TICK_RATE);
+        const ground = foot.clone().setY(heightAt(this.map, x, z) + 0.06);
+        this.groundFx.put(e, 'bind', ground, r * 2 + 2.6, 0xc890ff, 0, k);
+        this.groundFx.put(`cres${e.id}`, 'crescent', foot.clone().setY(foot.y + tall * 0.35), r * 2 + 0.9, 0xe4c8ff, 0, k);
+        // The beam from the head of Frigg's staff to it, held while it lasts (the user 10/12: « on garde le rayon
+        // permanent »), following both; faded out past the spell's reach between them (« il s'efface si Frigg s'éloigne
+        // trop »: render only, the sim holds it at any distance), and back in nearer; never drawn while Frigg is hidden
+        // from this side (it would show where she stands).
+        const frigg = world.entities.get(this.heldBy.get(e.id) ?? -1);
+        if (frigg && frigg.hp > 0 && !frigg.inside && sees(frigg)) {
+          const near = Math.hypot(frigg.x - e.x, frigg.y - e.y) <= (BALANCE.abilities.soumission.range ?? 7) * FP;
+          const to = this.centre(e.id);
+          const mid = foot.clone().setY(foot.y + tall * 0.5);
+          // (not a model being made again as it changes side, standing a moment at the world's origin)
+          const end = to && Math.hypot(to.x - x, to.z - z) < 2.5 ? to : mid;
+          // (the orb at the head of her staff, by eye on her model: a little under where her frost bolts leave, GRIPS)
+          const tip = this.hand(frigg.id, 0.6, 0.62, 0.3, frigg.radius / FP) ?? this.muzzle(frigg.id) ?? this.at(frigg.x, frigg.y, 1.6);
+          this.tethers.put(e.id, tip, end, 0xc890ff, 1.25, near ? k : 0);
+        }
+      }
       // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.
       // (Not the Walkyrie's own Camouflage, the user 06/12: « je ne vois rien. Il faut juste reprendre le sort
       // d'invisibilité des autres RTS : elle devient translucide pour son joueur et ses alliés, invisible pour les
@@ -4233,6 +4273,7 @@ export class Effects {
     this.repairBeams(dt);
     this.raiseCircles.step(dt);
     this.groundFx.step(dt);
+    this.tethers.step(dt);
     this.shafts.step(dt);
     this.chips.step(dt);
     this.nets.step(dt);
