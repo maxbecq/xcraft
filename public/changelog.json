@@ -1,5 +1,36 @@
 [
   {
+    "version": "0.9.257",
+    "date": "2026-12-10",
+    "sections": [
+      {
+        "title": "Unités",
+        "lines": [
+          "Dieux : Thor change d'allure, en roi en armure d'acier et d'or, jupe anthracite, ailettes dorées et cape à la couleur du joueur qui suit sa frappe.",
+          "Isdaris : nouveau Portail en monolithe fendu, qui s'illumine quand il produit une unité ou quand on le lie à un autre ; nouveau Robot moissonneur en sonde flottante."
+        ]
+      },
+      {
+        "title": "Effets",
+        "lines": [
+          "Dieux : la Soumission de Frigg devient un rayon de brume violette vivante, qui tient l'unité tant que le sort dure."
+        ]
+      },
+      {
+        "title": "Performances",
+        "lines": [
+          "Textures des modèles générés allégées ; armes et lumières des unités préparées en fond pour éviter les à-coups en début de partie."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Spectateur Isdaris, mouvements réduits et bulle Z sur petit téléphone corrigés."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.256",
     "date": "2026-12-10",
     "sections": [
