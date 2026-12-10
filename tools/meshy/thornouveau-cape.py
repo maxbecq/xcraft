@@ -93,7 +93,7 @@ for r in range(ROWS + 1):
         fold = math.cos(2 * math.pi * FOLDS * u) * (0.025 + 0.13 * v ** 1.1)
         y = clear + 0.05 + 0.1 * v - 0.26 * X * X * (0.35 + 0.65 * v) + fold
         near = behind(z, x - 0.1, x + 0.1)  # its sides, wrapping round, kept off the robe
-        if near is not None: y = max(y, near + 0.04)
+        if near is not None: y = max(y, near + 0.075)  # its thickness (0.03, laid inward) and a clear gap: at 0.04 the robe's white showed through its folds' hollows as buttons (the vigie, 10/12)
         grid[r, c] = (x, y, z)
 
 # Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
@@ -121,6 +121,39 @@ for c in range(COLS + 1):
         yoke[k, c] = (x0, y, z)
 grid = np.concatenate([yoke, grid])
 ROWS += YOKE
+
+# Its sides nowhere closer to the robe than its thickness and a little (the vigie, 10/12: in 3/4 back a column of the robe's
+# white showed through its side, as buttons): each point below the yoke too near the body (arms apart), or inside it,
+# set out along the body's surface normal.
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+keep = np.ones(len(V), bool) if not arm.any() else arm < 0.5
+idx = np.cumsum(keep) - 1
+tris = [[int(idx[i]) for i in p.vertices] for p in me.polygons if all(keep[i] for i in p.vertices)]
+tree = BVHTree.FromPolygons([Vector(v) for v in V[keep]], tris)
+GAP = 0.065  # the cape 0.03 thick, laid inward of these points
+def push():
+    n = 0
+    for r in range(YOKE, ROWS + 1):
+        for c in range(COLS + 1):
+            if abs(grid[r, c][0] - mid) < 0.35: continue  # its back clear already (pushed there, it dented)
+            q = Vector(grid[r, c])
+            loc, nrm, _i, d = tree.find_nearest(q)
+            if loc is None: continue
+            if nrm.dot(q - loc) < 0 or d < GAP:
+                grid[r, c] = loc + nrm * GAP; n += 1
+    return n
+# pushed point by point it dented: the push spread over its neighbours (a soft swell), then pushed again to be sure
+start = grid.copy()
+pushed = push()
+delta = grid - start
+for _ in range(6):
+    p = np.pad(delta, ((1, 1), (1, 1), (0, 0)), mode="edge")
+    soft = (p[:-2, 1:-1] + p[2:, 1:-1] + p[1:-1, :-2] + p[1:-1, 2:] + 2 * delta) / 6
+    delta = np.where(np.abs(soft) > np.abs(delta), soft, delta)
+delta[:YOKE] = 0
+grid = start + delta
+print("cape points set off the robe", pushed, "after smoothing", push(), flush=True)
 
 bm = bmesh.new()
 vs = [[bm.verts.new(grid[r, c]) for c in range(COLS + 1)] for r in range(ROWS + 1)]

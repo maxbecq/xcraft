@@ -50,31 +50,29 @@ def m1(d):
 
 
 def mjollnir(d, cx, cy, k=1.0):
-    # a broad, flared head on a short wrapped haft with a round pommel: reads as a hammer, not a "T" (vigie, 10/12)
-    hw, hh, sw, sl, pr = 128 * k, 48 * k, 13 * k, 58 * k, 19 * k
-    def head(g):
-        fl, mid = hh + g, hh * 0.86 + g
-        return [(cx - hw - g, cy - fl), (cx - hw * 0.55, cy - mid), (cx + hw * 0.55, cy - mid), (cx + hw + g, cy - fl),
-                (cx + hw + g, cy + fl), (cx + hw * 0.55, cy + mid), (cx - hw * 0.55, cy + mid), (cx - hw - g, cy + fl)]
-    py = cy + hh * 0.86 + sl + pr
+    # a Norse hammer about a third of the cape's width (vigie, 10/12): a thick head, its ends a little flared, a fine
+    # rim inset; a haft about as long as the head is high, wrapped, and a round pommel; nothing across the head
+    hw, hh, sw, sl, pr = 74 * k, 40 * k, 11 * k, 78 * k, 13 * k
+    def head(g, inset=0.0):
+        e, m = hh + g - inset, hh * 0.88 + g - inset
+        x = hw + g - inset
+        return [(cx - x, cy - e), (cx - hw * 0.5, cy - m), (cx + hw * 0.5, cy - m), (cx + x, cy - e),
+                (cx + x, cy + e), (cx + hw * 0.5, cy + m), (cx - hw * 0.5, cy + m), (cx - x, cy + e)]
+    top = cy + hh * 0.88
+    py = top + sl + pr * 0.6
     for g, col in ((5, DARK), (0, GOLD)):
         d.polygon(head(g), fill=col)
-        d.rectangle([cx - sw - g, cy + hh * 0.7, cx + sw + g, py - pr * 0.6], fill=col)
+        d.rectangle([cx - sw - g, top - 2, cx + sw + g, py - pr * 0.5], fill=col)
         d.ellipse([cx - pr - g, py - pr - g, cx + pr + g, py + pr + g], fill=col)
-    # the head's knotwork: a dark band, two studs, the faces' rims; the haft's wraps
-    d.line([(cx - hw * 0.5, cy), (cx + hw * 0.5, cy)], fill=DARK, width=int(4 * k))
-    for sx in (-1, 1):
-        d.ellipse([cx + sx * hw * 0.32 - 7 * k, cy - 7 * k, cx + sx * hw * 0.32 + 7 * k, cy + 7 * k], fill=DARK)
-        d.line([(cx + sx * (hw - 9 * k), cy - hh + 6 * k), (cx + sx * (hw - 9 * k), cy + hh - 6 * k)], fill=DARK, width=int(3 * k))
-    for i in range(5):
-        y = cy + hh * 0.86 + 10 * k + i * (sl - 14 * k) / 4
-        d.line([(cx - sw, y), (cx + sw, y + 5 * k)], fill=DARK, width=int(3 * k))
-    d.ellipse([cx - pr * 0.4, py - pr * 0.4, cx + pr * 0.4, py + pr * 0.4], fill=DARK)
+    d.polygon(head(0, 9 * k), outline=DARK, width=max(2, int(3 * k)))
+    for i in range(4):
+        y = top + 12 * k + i * (sl - 22 * k) / 3
+        d.line([(cx - sw, y), (cx + sw, y + 5 * k)], fill=DARK, width=max(2, int(3 * k)))
 
 
 def m2(d, stretch=1.5):
     # the band's UVs squash the drawing's height on the cape: drawn taller so it reads at its true shape there
-    tmp = canvas(); mjollnir(ImageDraw.Draw(tmp), WA / 2, H / 2, k=0.9)
+    tmp = canvas(); mjollnir(ImageDraw.Draw(tmp), WA / 2, H / 2)
     tmp = tmp.resize((WA, int(H * stretch)), Image.LANCZOS)
     top = int(0.31 * H - H * stretch / 2)
     d._image.alpha_composite(tmp.crop((0, max(0, -top), WA, max(0, -top) + H - max(0, top))), (0, max(0, top)))
