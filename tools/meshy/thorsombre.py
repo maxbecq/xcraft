@@ -1,7 +1,8 @@
 """Thor's dark version, board B v1 (the user, 10/12: « gardons la v1 de la B … au moins sur la V1 ça ressemble à des
 motifs »; xcraft-revues/dieux/thor/version-sombre/thor-sombre-B-*.png): the same mesh (thornouveau.py's, before its
 cape), repainted:
-- the robe in dark brown leather, grained and scratched, its folds' shading kept; the apron's team panel leather too;
+- the robe in dark brown leather, painted: drawn folds, worn edges and knees, scratches, sewn panels, a hue from warm
+  brown to brown-black and a fine grain; the apron's team panel leather too;
 - the chest a sober dark steel plate, a cyan chevron pointing up on it;
 - the belt and the cuffs dark iron with cyan knotwork (two strands over and under);
 - the robe's rune columns and hem runes cyan, in the emissive map, at their own size; the apron's outline cyan;
@@ -93,20 +94,81 @@ def noise(p, scales, seed):
     return out
 P = np.nan_to_num(at)
 
-# The leather: dark brown, the folds' light kept (each source's own mean as its middle), a fine grain and a few long
-# pale scratches.
-LEATHER = np.array([0.3, 0.185, 0.105])
+# The leather, painted as a hand-painted game texture would be (the user, 10/12: « trop un espèce d'aplat brun avec
+# vaguement quelques ombres de plissement … un peu plus matiéré »): the folds drawn (their hollows near black, their
+# crests lit), its edges and the knees worn paler, scratches like the board's, panels sewn together, a hue running
+# from warm brown to brown-black; the fine grain last and least.
 shade = np.ones((h, w), np.float32)
 for m in (pale & robe_cloth, blue & robe_cloth):
     if m.any(): shade[m] = lum[m] / lum[m].mean()
+def blur(v, m, rad):  # the mean of v over m round each texel (within the cloth: its islands' edges not bleeding in)
+    return box(v * m, rad) / np.maximum(box(m, rad), 1e-6)
+cloth = robe_cloth.astype(np.float32)
+broad = blur(shade, cloth, 24)
+crest = shade - blur(shade, cloth, 6)
+# the folds: the cloth's own light, pushed apart, its small crests sharpened
+t = np.clip(0.5 + 1.5 * (shade - 1) + 0.6 * (broad - 1) + 2.2 * crest, 0, 1)
+DEEP, MID, HIGH = np.array([0.075, 0.045, 0.03]), np.array([0.3, 0.175, 0.095]), np.array([0.5, 0.33, 0.19])
+tt = t[..., None]
+leather = np.where(tt < 0.5, DEEP + (MID - DEEP) * (tt / 0.5), MID + (HIGH - MID) * ((tt - 0.5) / 0.5))
+# its hue: warm brown here, brown-black there, in broad patches
+hue = noise(P, (3.5, 7), 5)
+leather *= (1 + 0.22 * hue)[..., None] * np.where(hue[..., None] > 0, [1.04, 1.0, 0.94], [0.92, 0.95, 1.0])
 grain = noise(P, (140, 300), 1)
-cut = noise(P, (9,), 2)
-scratch = (np.abs(np.sin(P @ np.array([9.0, 4.0, 22.0]) + 4 * cut)) > 0.997) & (noise(P, (5,), 4) > 0.15)
-leather = LEATHER * np.clip(0.45 + 0.55 * shade, 0.3, 1.3)[..., None] * (1 + 0.1 * grain)[..., None]
-leather[scratch] *= 1.25
+mottle = noise(P, (28, 60), 6)
+hem = float(np.percentile(Z[robe_cloth], 2)) if robe_cloth.any() else 0.3
+seam_w = 0.005
+# wear: along the hem, the robe's edges and trims, over the knees, on the folds' crests; patchy
+near_trim = box(robe_gold | glyph, 7) > 0
+knee = np.exp(-(((np.abs(X - np.median(X[robe_cloth])) - 0.2) / 0.14) ** 2 + ((Z - 1.25) / 0.16) ** 2)) * (Y < 0)
+wear = np.clip(1 - (Z - hem) / 0.14, 0, 1) + 0.6 * near_trim + 0.8 * knee + np.clip(crest * 6, 0, 0.6)
+wear = np.clip(wear * (0.55 + 0.6 * mottle), 0, 1)
+WORN = np.array([0.56, 0.4, 0.25])
+leather += (WORN - leather) * (0.45 * wear)[..., None]
+# the pieces and their seams: down his sides and the back, across above the knees (not over the apron's band)
+R = np.nonzero(robe_cloth)
+Xr, Yr, Zr = X[R], Y[R], Z[R]
+mx = float(np.median(Xr))
+add = np.zeros((len(Xr), 3), np.float32)
+def seam(dist, along, ok_):
+    """A sewn seam where dist (metres from its line) is 0: a dark groove, a lit lip, a row of stitches beside it."""
+    groove = ok_ & (np.abs(dist) < seam_w)
+    lip = ok_ & (dist > seam_w) & (dist < seam_w + 0.004)
+    stitch = ok_ & (np.abs(dist + 0.013) < 0.0028) & ((along / 0.021) % 1 < 0.55)
+    add[groove] = -0.6; add[lip] = np.maximum(add[lip], 0.25); add[stitch] = np.maximum(add[stitch], 0.7)
+for sx in (-1, 1):
+    seam(sx * (Xr - mx - sx * 0.45), Zr, (Yr < 0.05) & (Zr > hem + 0.1))  # before him, the front panel's sides
+    seam(sx * (Xr - mx - sx * 0.26), Zr, (Yr > 0.05) & (Zr > hem + 0.1))  # behind him
+seam(Zr - 1.48, Xr + 3 * (Yr > 0), (np.abs(Xr - mx) > 0.33) | (Yr > 0.05))  # across, above the knees
+# scratches, as on the board: short, slanting, pale with a dark lower lip, more of them low down
+rng = np.random.default_rng(7)
+for _ in range(170):
+    side = rng.choice((-1, 1))
+    z0 = hem + 0.05 + (ROBE_TOP - hem - 0.1) * rng.random() ** 1.4
+    x0 = mx + rng.uniform(-0.6, 0.6)
+    ang = rng.uniform(-0.9, 0.9) + (np.pi / 2 if rng.random() < 0.3 else 0)
+    L = rng.uniform(0.04, 0.13)
+    dx, dz = np.cos(ang) * L, np.sin(ang) * L
+    near = (np.sign(Yr) == side) & (np.abs(Zr - z0) < L) & (np.abs(Xr - x0) < L)
+    if not near.any(): continue
+    tx = np.clip(((Xr[near] - x0) * dx + (Zr[near] - z0) * dz) / (L * L), 0, 1)
+    ex, ez = Xr[near] - x0 - tx * dx, Zr[near] - z0 - tx * dz
+    d = np.hypot(ex, ez)
+    wdt = 0.0032 * (1 - np.abs(tx - 0.5) * 1.6)  # tapering to its ends
+    idx = np.nonzero(near)[0]
+    lit = d < wdt
+    add[idx[lit]] = np.maximum(add[idx[lit]], 0.55)
+    dark = (d >= wdt) & (d < wdt + 0.0035) & (ez < 0)
+    add[idx[dark]] = np.minimum(add[idx[dark]], -0.35)
+lr = leather[R]
+up, dn = np.clip(add, 0, None), np.clip(-add, 0, None)
+lr = lr + (WORN * 1.05 - lr) * up - lr * 0.75 * dn
+leather[R] = lr
+leather *= (1 + 0.06 * grain)[..., None]
 apron = blue & robe_cloth
-leather[apron] *= 0.9
-rgb[robe_cloth] = leather[robe_cloth]
+leather[apron] *= 0.92
+rgb[robe_cloth] = np.clip(leather[robe_cloth], 0, 1)
+LEATHER = MID
 # The robe's gold trims and hem band: a darker leather, their edges kept by their light.
 trim = LEATHER * 0.7 * np.clip(lum / max(1e-3, float(lum[robe_gold].mean() if robe_gold.any() else 1)), 0.5, 1.3)[..., None]
 rgb[robe_gold] = trim[robe_gold]
