@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, type Material, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three';
+import { Box3, BufferAttribute, DetachedBindMode, BufferGeometry, type Group, type Material, Matrix4, Mesh, Object3D, Quaternion, Skeleton, SkinnedMesh, Sphere, Vector3 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
@@ -383,6 +383,9 @@ export interface Rig {
   skirt?: Object3D[];
 }
 
+/** A vertex where its rest pose puts it (procRig's bounds). */
+const REST = new Vector3();
+
 /**
  * Turns a Dieux model into skinned meshes bound to a skeleton made from `spec` (one mesh per material still: no
  * draw call added). The bones stand apart from the scene, in the model's own frame, bound detached: every mesh of
@@ -543,6 +546,8 @@ export function procRig(scene: Group, spec: RigSpec): void {
       return new Vector3(m * el!.hand[0], el!.hand[1], el!.hand[2]).sub(arms[i].getWorldPosition(new Vector3())).normalize();
     });
     const rel = new Vector3();
+    const bestV = [0, 0, 0, 0];
+    const bestK = [0, 0, 0, 0];
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
@@ -690,17 +695,30 @@ export function procRig(scene: Group, spec: RigSpec): void {
         } else for (const i of ai) w[i] = 0;
       }
       // The four strongest, normalised.
-      const best = w.map((v, k) => [v, k] as const).filter(([v]) => v > 1e-3).sort((a, b) => b[0] - a[0]).slice(0, 4);
-      const sum = best.reduce((s, [v]) => s + v, 0) || 1;
+      // (Picked in place, as a stable sort would order them: no arrays made a vertex, a good part of the rigging's time.)
+      let nb = 0;
+      for (let k = 0; k < w.length; k++) {
+        const v = w[k];
+        if (!(v > 1e-3)) continue;
+        let at = 0;
+        while (at < nb && bestV[at] >= v) at++;
+        if (at >= 4) continue;
+        for (let j = Math.min(nb, 3); j > at; j--) [bestV[j], bestK[j]] = [bestV[j - 1], bestK[j - 1]];
+        [bestV[at], bestK[at]] = [v, k];
+        nb = Math.min(4, nb + 1);
+      }
+      let sum = 0;
+      for (let j = 0; j < nb; j++) sum += bestV[j];
+      sum ||= 1;
       let left = 255;
-      best.forEach(([v, k], j) => {
-        skinIndex[i * 4 + j] = k;
+      for (let j = 0; j < nb; j++) {
+        skinIndex[i * 4 + j] = bestK[j];
         // rounding can overshoot 255: a negative remainder would wrap the Uint8 to ~255 (the elembase spike, 03/12)
-        const q = j === best.length - 1 ? left : Math.min(left, Math.round((v / sum) * 255));
+        const q = j === nb - 1 ? left : Math.min(left, Math.round((bestV[j] / sum) * 255));
         skinWeight[i * 4 + j] = q;
         left -= q;
-      });
-      if (!best.length) skinWeight[i * 4] = 255; // the root
+      }
+      if (!nb) skinWeight[i * 4] = 255; // the root
     }
     const prop = Object.entries(spec.props ?? {}).find(([p]) => mesh.name.startsWith(p) || !!mesh.parent?.name.startsWith(p));
     if (prop && arms[prop[1]]) {
@@ -744,9 +762,14 @@ export function procRig(scene: Group, spec: RigSpec): void {
     if (!(o instanceof SkinnedMesh)) return;
     o.bindMode = DetachedBindMode;
     o.bind(skeleton, new Matrix4());
-    o.computeBoundingBox();
-    o.computeBoundingSphere();
-    o.boundingSphere!.radius *= 1.3; // limbs swing out of the rest pose
+    // Bound in the rest pose it was just bound in: its geometry's own bounds (the skinned ones ran every vertex through
+    // its bones, twice, for the same box to a millionth: a third of the gods' rigging at loading).
+    // Grown point by point in the same order as three's own, so the very same sphere.
+    const pos = o.geometry.getAttribute('position');
+    o.boundingBox = new Box3().setFromBufferAttribute(pos as BufferAttribute);
+    o.boundingSphere = new Sphere().makeEmpty();
+    for (let i = 0; i < pos.count; i++) o.boundingSphere.expandByPoint(REST.fromBufferAttribute(pos, i));
+    o.boundingSphere.radius *= 1.3; // limbs swing out of the rest pose
     o.userData.godRig = true;
   });
   scene.userData.rig = spec;
