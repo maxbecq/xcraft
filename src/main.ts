@@ -6,6 +6,7 @@ import { showRecap } from './game/recap';
 import { Recorder } from './game/recap-data';
 import { CameraRig, isoOffset, MAX_VIEW } from './camera';
 import { fitShadow } from './render/shadowfit';
+import { chunkStatic } from './render/chunks';
 import { stageAttract } from './game/attract';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
@@ -231,6 +232,8 @@ const fog = createFog(map);
 // to be clicked on.
 const painted = biome.id === 'villenuit' ? new PaintedCity(map, fog, QUALITY_LEVEL === 'haute' ? 24 : 16) : null;
 const roads = biome.style === 'city' && !painted ? cityRoads(world) : undefined;
+/** The side of the squares the terrain's meshes are cut into, in tiles (render/chunks.ts). */
+const CHUNK_TILES = 24;
 const terrain = buildTerrain(map, roads?.texture);
 scene.add(terrain);
 addFog(terrain, fog, map);
@@ -243,6 +246,9 @@ if (painted) {
   terrain.visible = GFX.shadows > 0;
   scene.add(painted.root);
 }
+// The terrain in squares the view and the shadow box can leave out. Not the sanctuary's merged stonework: spread
+// over the whole map, a square of it would hold a few hundred triangles, cheaper drawn than one more draw call.
+chunkStatic(terrain, CHUNK_TILES);
 const decor = new Decor(map, world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
 // The asteroids float over space, seen through the chasms and past the edges.
 const space = biome.space ? new Space(map.width, map.height) : null;
