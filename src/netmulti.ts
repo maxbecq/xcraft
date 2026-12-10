@@ -72,7 +72,7 @@ const bytes = (v: unknown) => {
 };
 
 /** One tick's orders as the host sealed them, and the seats handed to an AI from that tick on. */
-export interface Bundle {
+interface Bundle {
   c: Part[];
   ai: number[];
 }
@@ -139,9 +139,9 @@ export type GroupMessage =
   | { ok: string }
   | { no: NoWhy };
 /** Why a seat was handed to an AI: it left, it was waited on too long, or its game was not the host's any more. */
-export type OutWhy = 'left' | 'late' | 'desync';
+type OutWhy = 'left' | 'late' | 'desync';
 /** Why the host turned a page away: another build, no such seat (or no key for it), a seat another page holds, or let go. */
-export type NoWhy = 'version' | 'seat' | 'taken' | OutWhy;
+type NoWhy = 'version' | 'seat' | 'taken' | OutWhy;
 
 /** A random word: a page's id, a challenge. */
 const nonce = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => (b % 36).toString(36)).join('');
@@ -1057,7 +1057,7 @@ export function connectGroup(
 /* ---------------------------------------------------------------- the waiting room */
 
 /** One seat of the waiting room: who plays it ('host', 'net': a player online, an AI level, 'none': closed). */
-export interface GroupSeat {
+interface GroupSeat {
   control: string;
   faction: string;
   team: number;
@@ -1074,12 +1074,12 @@ export interface GroupGo {
   seat: number;
   key: string;
 }
-export const SEAT_CONTROLS = ['host', 'net', 'easy', 'normal', 'hard', 'none'];
+const SEAT_CONTROLS = ['host', 'net', 'easy', 'normal', 'hard', 'none'];
 /**
  * Host to guest: `v` its build, `setup` with `you` (the guest's seat, -1: none free), `go` the match, `full` no room.
  * Guest to host: `hi`, `camp`, `went`. Either way `say`, a chat line to everybody (chat.ts), passed on by the host with `from`.
  */
-export type GroupLobbyMessage = ChatWire | { v: string; host?: string; pub?: string; sig?: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string; n?: string } | { camp: string } | { went: number };
+type GroupLobbyMessage = ChatWire | { v: string; host?: string; pub?: string; sig?: string } | { setup: GroupSetup; you: number } | { go: GroupGo; id: number } | { full: 1 } | { hi: string; v: string; n?: string } | { camp: string } | { went: number };
 
 const id = (v: unknown) => typeof v === 'string' && v.length <= MAX_MAP_ID && /^[a-z0-9-]+$/.test(v);
 /** A waiting room's message, checked for shape (either way). */
@@ -1152,7 +1152,7 @@ async function hostIdentity(room: string): Promise<{ pub: string; print: string;
   return { pub: toB64(raw), print: await printOf(raw), sign: async (n, guest) => toB64(await crypto.subtle.sign(SIG, key, signed(room, n, guest))) };
 }
 /** Whether `pub` is the key of `print`, and `sig` its signature of this guest's challenge. */
-export async function hostProven(print: string, room: string, n: string, guest: string, pub: unknown, sig: unknown): Promise<boolean> {
+async function hostProven(print: string, room: string, n: string, guest: string, pub: unknown, sig: unknown): Promise<boolean> {
   try {
     if (typeof pub !== 'string' || typeof sig !== 'string') return false;
     const raw = fromB64(pub);

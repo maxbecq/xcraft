@@ -288,7 +288,7 @@ function fullCheck(): { format: string | null; counts: [number, string | null][]
     return { format: (e as Error).message, counts: [], notes: [] };
   }
 }
-export const SYM: Record<Symmetry, string> = { none: 'Aucune', rot180: 'Rotation 180° (2 parts)', rot90: 'Rotation 90° (4 parts)' };
+const SYM: Record<Symmetry, string> = { none: 'Aucune', rot180: 'Rotation 180° (2 parts)', rot90: 'Rotation 90° (4 parts)' };
 function setBiome(id: string): void {
   act.snapshot();
   ed.f.biome = id;

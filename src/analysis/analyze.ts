@@ -41,7 +41,7 @@ export const FAULTS: Record<FaultKind, { family: Family; label: string }> = {
   'composition-inadaptee': { family: 'tactique', label: 'Composition mal adaptée à l’adversaire' },
 };
 
-export interface Fault {
+interface Fault {
   player: number;
   kind: FaultKind;
   /** When it began, and for a lasting state when it ended (ticks). */
@@ -55,7 +55,7 @@ export interface Fault {
 
 /** Something worth seeing in the game's story that is not a fault: `echange-de-bases`, the army away at the enemy's
  * while its own base is under attack (a race may be a choice, so no penalty). */
-export interface GameNote {
+interface GameNote {
   player: number;
   kind: 'echange-de-bases';
   tick: number;
@@ -63,7 +63,7 @@ export interface GameNote {
 }
 
 /** Every ten seconds, each player's state: for an end-of-game screen's curves. */
-export interface Sample {
+interface Sample {
   tick: number;
   players: { army: number; workers: number; minerals: number; energy: number; supply: number; supplyMax: number }[];
 }

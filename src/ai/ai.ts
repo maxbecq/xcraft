@@ -113,7 +113,7 @@ const GANG_UP = (30 * FP) / 20;
  * - gangUp: GANG_UP's share (1: as it is).
  * - fieldRoads: roads to fields searched in one thought, at most (see `tend`).
  */
-export interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number; fieldRoads: number }
+interface Knobs { waveScared: number; waveBrave: number; waveToTheEnd: number; waveRest: number; rejoin: number; stray: number; gangUp: number; fieldRoads: number }
 const USUAL_KNOBS: Knobs = { waveScared: 0.75, waveBrave: 0.9, waveToTheEnd: 15, waveRest: 120, rejoin: 4, stray: 12, gangUp: 1, fieldRoads: 12 };
 export const KNOBS: Record<Faction, Knobs> = { humains: { ...USUAL_KNOBS }, isdaris: { ...USUAL_KNOBS }, z: { ...USUAL_KNOBS }, dieux: { ...USUAL_KNOBS } };
 /**
@@ -155,8 +155,8 @@ const SHARED = ['phalangiste', 'belluaire'];
  * a lone soldier, living ('living'), of 1 supply ('small') or any ('any'); the workers only ('workers'); an enemy base
  * no armed enemy guards ('bases', an expansion only for 'expansions'). Keyed by type, or `kit:` and a Z socle's weapon.
  */
-export interface Hunt { pack: number; max: number; prey: 'living' | 'small' | 'any' | 'workers' | 'bases' | 'expansions' }
-export const HUNTERS: Record<string, Hunt> = {
+interface Hunt { pack: number; max: number; prey: 'living' | 'small' | 'any' | 'workers' | 'bases' | 'expansions' }
+const HUNTERS: Record<string, Hunt> = {
   // Humains: the Plésiosaure in groups of 3-4 after the workers and lone living soldiers; the Belluaire after the
   // workers and small soldiers alone (in the army only against masses of Créatures, Nains, Légionnaires); one Bourdon
   // drops its bombs on the workers; Légionnaires (Scie d'assaut) in groups of 6-7 and Phalangistes in small groups

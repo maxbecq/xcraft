@@ -398,7 +398,7 @@ export function waitVerdict(started: boolean, cutSince: number, stalledSince: nu
 /** 'again': the other side wants a rematch; 'go': both do, the detail is the new room. */
 export type NetStatus = 'waiting' | 'connecting' | 'connected' | 'reconnecting' | 'left' | 'error' | 'again' | 'go';
 /** Silence after which the link is taken as cut (each side pings every second, even from a background tab). */
-export const SILENCE_MS = 5000;
+const SILENCE_MS = 5000;
 /** A first connection to a room nobody has opened is tried again for this long. */
 const FIND_MS = 60_000;
 
@@ -725,7 +725,7 @@ export const MAX_PINGS = 64;
  */
 // Long enough for a page only suspended a moment (a phone locked, another app in front) whose link to the server
 // closed with it, to be back: a tab really closed is still found gone well within the minute a cut is given.
-export const ABSENT_MS = 20_000;
+const ABSENT_MS = 20_000;
 /**
  * A page that said it went to the background (`away`) may be suspended, its link to the server closed with it: it is
  * given the whole minute a cut is given before its absence counts as leaving.
@@ -912,7 +912,7 @@ export interface LobbySetup {
 /** The host owns the setup and sends it whole on every change; the guest only says its faction; `go` starts the match, with the setup both pages load. */
 type LobbyMessage = ChatWire | { setup: LobbySetup } | { carte: string; part: number; parts: number } | { camp: string } | { go: LobbySetup; id: number } | { went: number } | { goOk: number } | { v: string };
 /** 'trouble': not working yet but still trying (the detail says why); 'error': given up. */
-export type LobbyStatus = 'waiting' | 'here' | 'gone' | 'trouble' | 'error';
+type LobbyStatus = 'waiting' | 'here' | 'gone' | 'trouble' | 'error';
 /**
  * The introduction server only passes the two browsers each other's addresses; they then connect directly. Some
  * networks (a strict firewall, a box that will not loop back) never let that through, and the browser just keeps

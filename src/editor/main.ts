@@ -64,7 +64,7 @@ scene.add(layer);
 
 // Placed scenery: the game's doodads file, cloned by name.
 let doodads: Object3D | null = null;
-export const doodadNames: string[] = [];
+const doodadNames: string[] = [];
 registerWorker();
 new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}models/doodads.glb`).then((g) => {
   doodads = g.scene;

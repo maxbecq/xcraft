@@ -389,10 +389,10 @@ export function remember(seen: Seen, now: Seen): void {
 }
 
 /** How sure the AI is of its read: none with nothing seen, half at CONFIDENT units, nearly all with many more. */
-export const CONFIDENT = 8;
+const CONFIDENT = 8;
 /** Counters (counter, adapt): an enemy type seen fewer than COUNTER_MIN times is ignored; no type is bent past COUNTER_CAP. */
 export const COUNTER_MIN = 3;
-export const COUNTER_CAP = 0.25;
+const COUNTER_CAP = 0.25;
 export function confidence(seen: Seen): number {
   let total = 0;
   for (const [t, n] of seen) if ((DEFS[t] as UnitDef | undefined)?.kind === 'unit' && !(DEFS[t] as UnitDef).worker) total += n;

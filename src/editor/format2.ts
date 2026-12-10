@@ -54,7 +54,7 @@ export interface Ramp2 {
   level: number;
 }
 
-export interface Player2 {
+interface Player2 {
   /** The race the map imposes on this seat, or '' for the player's pick. */
   race: Faction | '';
   /** Top-left tile of the starting headquarters (4×4). */
@@ -81,7 +81,7 @@ export const MAX_SIZE = 160;
 const DIRS: Dir[] = ['N', 'E', 'S', 'W'];
 const TURN: Record<Dir, Dir> = { N: 'E', E: 'S', S: 'W', W: 'N' };
 
-export function turnDir(d: Dir, q: number): Dir {
+function turnDir(d: Dir, q: number): Dir {
   for (let n = 0; n < q % 4; n++) d = TURN[d];
   return d;
 }
@@ -114,7 +114,7 @@ export function symmetricStart(f: Pick<MapFile2, 'symmetry' | 'size' | 'players'
 }
 
 /** The step-0 tiles of a ramp (those touching the higher ground). */
-export function rampTop(r: Ramp2): [number, number][] {
+function rampTop(r: Ramp2): [number, number][] {
   const [dx, dy] = STEP[r.up];
   return Array.from({ length: r.width }, (_, w) => [r.at[0] + (dx === 0 ? w : 0), r.at[1] + (dy === 0 ? w : 0)] as [number, number]);
 }
@@ -258,7 +258,7 @@ const badCounts = (): never => {
 
 /** A map's scenery without the pieces the game no longer has (car hulks, scrap, barrels, tyres: 2026-11-29): left out
  * with a warning, the rest of the map loads. */
-export function knownDecor(decor: MapFile2['decor']): MapFile2['decor'] {
+function knownDecor(decor: MapFile2['decor']): MapFile2['decor'] {
   const kept = decor.filter((d) => DECOR.includes(d.type));
   if (kept.length < decor.length) console.warn(`Décor : ${decor.length - kept.length} objet(s) inconnu(s) ignoré(s) (${[...new Set(decor.filter((d) => !DECOR.includes(d.type)).map((d) => d.type))].join(', ')}).`);
   return kept;
@@ -352,7 +352,7 @@ const FIRST_WIDTH = Math.max(2, ...Object.values(FACTIONS).map((r) => (r.start?.
 const FIRST_HEIGHT = Math.max(Math.ceil(START.serfs / 2), 2);
 /** A player's `workers` as the export writes them (absolute), when all its first units stand on the map; else null:
  * the game's own place (a start moved near an edge). The preview reads the same. */
-export function keptWorkers(f: Pick<MapFile2, 'size'>, p: Player2): [number, number] | null {
+function keptWorkers(f: Pick<MapFile2, 'size'>, p: Player2): [number, number] | null {
   if (!p.workers) return null;
   const [x, y] = [p.start[0] + p.workers[0], p.start[1] + p.workers[1]];
   return x >= 0 && y >= 0 && x + FIRST_WIDTH <= f.size && y + FIRST_HEIGHT <= f.size ? [x, y] : null;
@@ -526,7 +526,7 @@ export function gameText(map: MapFile): string {
 /** Mineral fields a base should have (the balancer, 2026-11-26: 10 fields of 2,500). */
 export const SITE_MINERALS = 10;
 /** One base of the map, start or free, with the minerals nearest it. */
-export interface MineralSite {
+interface MineralSite {
   /** « Joueur 2 », « Base 1 ». */
   name: string;
   /** Its headquarters' tile (4 × 4). */
