@@ -1752,7 +1752,7 @@ export class Effects {
 
   /**
    * Frigg's Soumission cast (the user 09/12, after a LoL hook he likes): a soft beam, thin at both ends, thrown from
-   * Frigg to the one she takes, lights running along it, its ends on their bodies while it lasts (the ring under the
+   * the head of Frigg's staff to the one she takes, lights running along it, its ends on their bodies while it lasts (the ring under the
    * one held: Effects.godSpells).
    */
   private soumission(world: World, c: { x: number; y: number }): void {
@@ -1761,9 +1761,19 @@ export class Effects {
     const frigg = by((e) => e.type === 'frigg');
     if (!frigg) return;
     // the middle of each body as drawn (they may walk while it lasts); the point itself if no one is held
-    const body = (e: Entity | undefined) => (e && this.centre(e.id)?.clone()) || (e ? this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + 0.8) : this.at(c.x, c.y, 0.5));
-    // from the front of Frigg's body, towards the one she takes (not from inside her, hidden by her robe)
+    const body = (e: Entity | undefined) => {
+      if (!e) return this.at(c.x, c.y, 0.5);
+      const at = this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + 0.8);
+      // (not a model being made again as it changes side, standing a moment at the world's origin: a stray upright stroke)
+      const m = this.centre(e.id);
+      return m && Math.hypot(m.x - at.x, m.z - at.z) < 2.5 ? m.clone() : at;
+    };
+    // from the head of her staff, followed as she moves and turns (the user 10/12: « il faut que le rayon parte du haut
+    // de la baguette »); the front of her body if her model shows no staff
     const from = () => {
+      // (the orb at the head of her staff, by eye on her model: a little under where her frost bolts leave, GRIPS)
+      const tip = this.hand(frigg.id, 0.6, 0.62, 0.3, frigg.radius / FP) ?? this.muzzle(frigg.id);
+      if (tip) return tip;
       const [a, b] = [body(frigg), body(held)];
       return a.add(b.sub(a).setY(0).normalize().multiplyScalar(frigg.radius / FP + 0.15));
     };

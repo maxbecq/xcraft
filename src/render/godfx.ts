@@ -106,9 +106,13 @@ void main() {
     float bands = 0.0;
     for (int i = 0; i < 3; i++) {
       float fi = float(i);
-      float s = fract(turn * 2.0 - uTime * (0.05 + 0.02 * fi) * (i == 1 ? -1.0 : 1.0) + fi * 0.37 + uSeed);
-      float ri = 0.5 + 0.12 * fi + 0.04 * sin(turn * TAU * 2.0 + uTime * 0.3 + fi);
-      bands += exp(-pow((r - ri) / 0.014, 2.0)) * smoothstep(0.0, 0.08, s) * smoothstep(0.42, 0.18, s);
+      // each band turning on its own, the middle one the other way, about a turn every 4 to 6 s (the user 10/12: « que
+      // les traits à l'intérieur du cercle restent en rotation, sinon ça fait vraiment très statique »)
+      float s = fract(turn * 2.0 - uTime * (0.5 - 0.08 * fi) * (i == 1 ? -1.0 : 1.0) + fi * 0.37 + uSeed);
+      float ri = 0.5 + 0.12 * fi + 0.04 * sin(turn * TAU * 2.0 + uTime * 0.8 + fi);
+      // a bright head, a tail thinning behind it: the way it turns shows
+      float head = i == 1 ? 1.0 - s : s;
+      bands += exp(-pow((r - ri) / (0.008 + 0.012 * head), 2.0)) * smoothstep(0.0, 0.04, s) * smoothstep(0.42, 0.36, s) * (0.35 + 0.65 * head / 0.42);
     }
     float lit = clamp(rim + halo + inner + bands * 0.75, 0.0, 1.0);
     float dark = 0.62 * smoothstep(0.95, 0.88, r) * (0.8 + 0.2 * gF(p * 3.0 + uTime * 0.15));
@@ -614,6 +618,9 @@ export class Tethers {
     mesh.frustumCulled = false;
     mesh.renderOrder = 4;
     mesh.userData.noPick = true;
+    // its ends set now: drawn before its first step, it would stand from the world's origin (a stray upright stroke)
+    mesh.material.uniforms.uA.value.copy(from());
+    mesh.material.uniforms.uB.value.copy(to());
     this.scene.add(mesh);
     this.live.push({ mesh, from, to, age: 0, life });
   }
