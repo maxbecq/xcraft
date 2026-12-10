@@ -1478,9 +1478,18 @@ function fableLights(scene: Object3D): void {
         };
       }
       rimLight(m, 0.22);
+    } else if (m.name === 'portailc_faisceau' && !m.userData.beam) {
+      // The beam under the Portail's floating Miniportail: see-through light, no shadow.
+      m.userData.beam = true;
+      m.depthWrite = false;
+      m.emissiveIntensity = 1.4;
+      o.userData.noShadow = true;
+      o.userData.noPick = true;
     } else if (m.name.endsWith('_lueur') && !m.userData.vein) {
       m.userData.vein = true;
-      m.emissiveIntensity = Math.min(m.emissiveIntensity, 1.1); // the Portail's was 4: it whitened the lintel
+      // The Portail's was 4: it whitened the lintel. The new Portail's slit and rings, a deep blue, stay as bright as on
+      // their board (the user's rule, 10/12: the 3D as its board).
+      m.emissiveIntensity = Math.min(m.emissiveIntensity, m.name === 'portailc_lueur' ? 1.4 : 1.1);
       veinGlow(m);
     } else if (m.name === 'orbe_halo' || m.name === 'behemoth_sol') {
       // The Orbe's pool of light on the ground under it (and the Béhémoth's, under its lens): laid a little higher, so the relief does not swallow it.
