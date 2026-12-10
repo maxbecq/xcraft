@@ -653,15 +653,7 @@ export class AI {
     }
     if (this.doctrine === LEGACY) return;
     // The enemy's fighters and armed buildings, as last seen, for `sends` (dominates keeps the same memory).
-    const seen = this.visibleFoes();
-    for (const e of seen) {
-      this.foes.set(e.id, [e.hp + e.shield, this.dps(e)]);
-      this.foeTypes.set(e.id, e.type);
-    }
-    for (const id of this.foes.keys()) {
-      const e = w.entities.get(id);
-      if (!e || (w.sees(this.player, e) && !seen.includes(e))) this.foes.delete(id);
-    }
+    this.knowFoes();
   }
 
   /**
