@@ -1,5 +1,38 @@
 [
   {
+    "version": "0.9.258",
+    "date": "2026-12-10",
+    "sections": [
+      {
+        "title": "Règles",
+        "lines": [
+          "Z : annuler un bâtiment en construction rend le Drone qui l'avait pris, à côté du chantier, en plus du remboursement complet.",
+          "Isdaris : l'adversaire voit le Double énergétique comme une unité normale ; seuls son camp, ses alliés et les spectateurs voient l'hologramme."
+        ]
+      },
+      {
+        "title": "IA",
+        "lines": [
+          "Humains : la Caserne volante apprend le rush en difficulté Difficile (elle se pose près de la base ennemie avec un Fortin) et le pont-levis en Normal et Difficile (elle ferme la rampe face aux attaquants)."
+        ]
+      },
+      {
+        "title": "Déplacements",
+        "lines": [
+          "Une unité bloquée au pied d'une rampe, le long de la falaise, trouve un autre passage au lieu de rester coincée."
+        ]
+      },
+      {
+        "title": "Performances",
+        "lines": [
+          "Plus de gels en début de partie : les shaders sont préparés en parallèle.",
+          "La barre de chargement suit le vrai travail et n'atteint 100 % qu'une fois la partie jouable.",
+          "Interface, brouillard, ombres et sol plus légers : moins de triangles et des images plus régulières, surtout sur téléphone."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.257",
     "date": "2026-12-10",
     "sections": [
