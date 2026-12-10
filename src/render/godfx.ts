@@ -589,58 +589,65 @@ void main() {
   gl_FragColor = vec4(c, clamp(body * (0.55 + 0.45 * run) * uK, 0.0, 1.0));
 }`;
 
-type Tether = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; from: () => Vector3; to: () => Vector3; age: number; life: number };
+type Tether = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; age: number; k: number; alpha: number; seen: boolean };
 
 /**
- * Tethers: a soft beam, thin at both ends, thrown from one body to another, lights running along it (Frigg's Soumission,
- * the user 09/12 after a LoL hook). Plain blending, to read on pale sand. Its ends follow the bodies while it lasts.
+ * Tethers: a soft beam, thin at both ends, from one body to another, lights running along it (Frigg's Soumission, the
+ * user 09/12 after a LoL hook, held while it lasts, 10/12). Plain blending, to read on pale sand. Kept while it is asked
+ * for each frame: it runs out to its far end when first asked for, fades in and out with `alpha`, and fades out once no
+ * longer asked for.
  */
 export class Tethers {
-  private readonly live: Tether[] = [];
+  private readonly keyed = new Map<unknown, Tether>();
   private readonly geo = new PlaneGeometry(1, 1, 24, 1);
 
   constructor(private readonly scene: Scene) {}
 
-  /** From `from()` to `to()` (read each frame), `width` across, over `life` s: it runs out in its first fifth. */
-  add(from: () => Vector3, to: () => Vector3, color: number, width = 0.32, life = 0.9): void {
-    const mesh = new Mesh(
-      this.geo,
-      new ShaderMaterial({
-        vertexShader: TETHER_VERT,
-        fragmentShader: TETHER_FRAG,
-        uniforms: { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: 0 }, uColor: { value: new Color(color) } },
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-        side: DoubleSide,
-      }),
-    );
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 4;
-    mesh.userData.noPick = true;
-    // its ends set now: drawn before its first step, it would stand from the world's origin (a stray upright stroke)
-    mesh.material.uniforms.uA.value.copy(from());
-    mesh.material.uniforms.uB.value.copy(to());
-    this.scene.add(mesh);
-    this.live.push({ mesh, from, to, age: 0, life });
+  /** This frame: from `from` to `to`, `width` across, at strength `alpha` (0 to 1, eased to). */
+  put(key: unknown, from: Vector3, to: Vector3, color: number, width: number, alpha: number): void {
+    let t = this.keyed.get(key);
+    if (!t) {
+      const mesh = new Mesh(
+        this.geo,
+        new ShaderMaterial({
+          vertexShader: TETHER_VERT,
+          fragmentShader: TETHER_FRAG,
+          uniforms: { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: 0 }, uColor: { value: new Color(color) } },
+          transparent: true,
+          depthWrite: false,
+          toneMapped: false,
+          side: DoubleSide,
+        }),
+      );
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 4;
+      mesh.userData.noPick = true;
+      this.scene.add(mesh);
+      this.keyed.set(key, (t = { mesh, age: 0, k: 0, alpha, seen: true }));
+    }
+    // its ends set as soon as asked for: drawn before, it would stand from the world's origin (a stray upright stroke)
+    t.mesh.material.uniforms.uA.value.copy(from);
+    t.mesh.material.uniforms.uB.value.copy(to);
+    t.alpha = alpha;
+    t.seen = true;
   }
 
   step(dt: number): void {
-    for (let i = this.live.length - 1; i >= 0; i--) {
-      const t = this.live[i];
+    for (const [key, t] of this.keyed) {
+      const want = t.seen ? t.alpha : 0;
+      t.k += Math.sign(want - t.k) * Math.min(Math.abs(want - t.k), dt / 0.4);
       t.age += dt;
-      if (t.age >= t.life) {
+      if (!t.seen && t.k <= 0) {
         t.mesh.removeFromParent();
         t.mesh.material.dispose();
-        this.live.splice(i, 1);
+        this.keyed.delete(key);
         continue;
       }
       const u = t.mesh.material.uniforms;
-      u.uA.value.copy(t.from());
-      u.uB.value.copy(t.to());
-      u.uHead.value = Math.min(1, t.age / (t.life * 0.2));
+      u.uHead.value = Math.min(1, t.age / 0.22);
       u.uTime.value = t.age;
-      u.uK.value = MathUtils.smoothstep(t.age, 0, 0.05) * (1 - MathUtils.smoothstep(t.age, t.life * 0.55, t.life));
+      u.uK.value = MathUtils.smoothstep(t.k, 0, 1);
+      t.seen = false;
     }
   }
 }

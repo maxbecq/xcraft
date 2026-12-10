@@ -1750,34 +1750,16 @@ export class Effects {
     return false;
   }
 
-  /**
-   * Frigg's Soumission cast (the user 09/12, after a LoL hook he likes): a soft beam, thin at both ends, thrown from
-   * the head of Frigg's staff to the one she takes, lights running along it, its ends on their bodies while it lasts (the ring under the
-   * one held: Effects.godSpells).
-   */
+  /** Frigg's Soumission: which Frigg holds each unit it took (the sim keeps only its old side), by the unit's id. */
+  private readonly heldBy = new Map<number, number>();
+
+  /** Frigg's Soumission cast: the Frigg nearest the point holds the unit taken there (its beam: Effects.godSpells). */
   private soumission(world: World, c: { x: number; y: number }): void {
     const by = (ok: (e: Entity) => boolean) => [...world.entities.values()].filter((e) => e.hp > 0 && ok(e)).sort((a, b) => Math.hypot(a.x - c.x, a.y - c.y) - Math.hypot(b.x - c.x, b.y - c.y))[0];
     const held = by((e) => e.charm > 0 && Math.hypot(e.x - c.x, e.y - c.y) <= 2 * FP);
     const frigg = by((e) => e.type === 'frigg');
-    if (!frigg) return;
-    // the middle of each body as drawn (they may walk while it lasts); the point itself if no one is held
-    const body = (e: Entity | undefined) => {
-      if (!e) return this.at(c.x, c.y, 0.5);
-      const at = this.at(e.x, e.y, (soars(e) ? FLY_HEIGHT : 0) + 0.8);
-      // (not a model being made again as it changes side, standing a moment at the world's origin: a stray upright stroke)
-      const m = this.centre(e.id);
-      return m && Math.hypot(m.x - at.x, m.z - at.z) < 2.5 ? m.clone() : at;
-    };
-    // from the head of her staff, followed as she moves and turns (the user 10/12: « il faut que le rayon parte du haut
-    // de la baguette »); the front of her body if her model shows no staff
-    const from = () => {
-      // (the orb at the head of her staff, by eye on her model: a little under where her frost bolts leave, GRIPS)
-      const tip = this.hand(frigg.id, 0.6, 0.62, 0.3, frigg.radius / FP) ?? this.muzzle(frigg.id);
-      if (tip) return tip;
-      const [a, b] = [body(frigg), body(held)];
-      return a.add(b.sub(a).setY(0).normalize().multiplyScalar(frigg.radius / FP + 0.15));
-    };
-    this.tethers.add(from, () => body(held), 0xc890ff, 0.45, 1.1);
+    for (const id of this.heldBy.keys()) if (!(world.entities.get(id)?.charm ?? 0)) this.heldBy.delete(id); // those let go
+    if (held && frigg) this.heldBy.set(held.id, frigg.id);
   }
 
   private ability(kind: string, p: Vector3, alch = false): void {
@@ -2423,6 +2405,21 @@ export class Effects {
         const ground = foot.clone().setY(heightAt(this.map, x, z) + 0.06);
         this.groundFx.put(e, 'bind', ground, r * 2 + 2.6, 0xc890ff, 0, k);
         this.groundFx.put(`cres${e.id}`, 'crescent', foot.clone().setY(foot.y + tall * 0.35), r * 2 + 0.9, 0xe4c8ff, 0, k);
+        // The beam from the head of Frigg's staff to it, held while it lasts (the user 10/12: « on garde le rayon
+        // permanent »), following both; faded out past the spell's reach between them (« il s'efface si Frigg s'éloigne
+        // trop »: render only, the sim holds it at any distance), and back in nearer; never drawn while Frigg is hidden
+        // from this side (it would show where she stands).
+        const frigg = world.entities.get(this.heldBy.get(e.id) ?? -1);
+        if (frigg && frigg.hp > 0 && !frigg.inside && sees(frigg)) {
+          const near = Math.hypot(frigg.x - e.x, frigg.y - e.y) <= (BALANCE.abilities.soumission.range ?? 7) * FP;
+          const to = this.centre(e.id);
+          const mid = foot.clone().setY(foot.y + tall * 0.5);
+          // (not a model being made again as it changes side, standing a moment at the world's origin)
+          const end = to && Math.hypot(to.x - x, to.z - z) < 2.5 ? to : mid;
+          // (the orb at the head of her staff, by eye on her model: a little under where her frost bolts leave, GRIPS)
+          const tip = this.hand(frigg.id, 0.6, 0.62, 0.3, frigg.radius / FP) ?? this.muzzle(frigg.id) ?? this.at(frigg.x, frigg.y, 1.6);
+          this.tethers.put(e.id, tip, end, 0xc890ff, 0.45, near ? k : 0);
+        }
       }
       // Voile de nuage (any veil but the Belluaire's): cloud puffs round the see-through unit.
       // (Not the Walkyrie's own Camouflage, the user 06/12: « je ne vois rien. Il faut juste reprendre le sort
