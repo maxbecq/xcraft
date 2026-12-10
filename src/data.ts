@@ -1195,7 +1195,6 @@ export function isGod(def: unknown): boolean {
   return !!d && d.kind === 'unit' && !!d.unique && d.faction === 'dieux' && !!d.levels;
 }
 
-
 /** Minerals carried per worker trip, and mining time per trip. */
 export const HARVEST = BALANCE.rules.harvest;
 export const START = BALANCE.rules.start;

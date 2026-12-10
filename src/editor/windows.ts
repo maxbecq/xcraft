@@ -8,7 +8,6 @@ import { gameCounts, gameSeats, MAX_PLAYERS, RACES } from './format2';
 import { act, ed, iconOf } from './state';
 import { ICONS, RACE_NAMES, esc, h, hex } from './dom';
 
-
 export interface Button {
   label: string;
   main?: boolean;

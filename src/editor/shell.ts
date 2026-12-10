@@ -17,8 +17,8 @@ import { act, changed, ed, onChanged, type Tool, TOOL_HELP, TOOL_NAMES } from '.
 import { layersPanel, minimapPanel, palettePanel, playersPanel, propertiesPanel, setPlayers } from './panels';
 import { dialog, keysHelp, mapProperties, playability, teamsWindow, techTree } from './windows';
 import { triggersWindow } from './trigwin';
-import './editor.css';
 import { esc, h } from './dom';
+import './editor.css';
 
 export interface Shell {
   /** The minimap's canvas. */
