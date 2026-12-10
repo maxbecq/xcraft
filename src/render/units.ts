@@ -4697,11 +4697,18 @@ export class EntityRenderer {
       const foot = (cape.parent as Object3D).worldToLocal(THOR_T.copy(ud.thorButt as Vector3).applyMatrix4(THOR_M)).sub(cape.position);
       const hang = r.capes![1]?.position;
       if (hang && foot.y < -0.2 && Math.abs(foot.x) < 1) {
-        const need = Math.atan2(-foot.z, -foot.y) - Math.atan2(-hang.z, -hang.y) + 0.12;
+        // Only while it is raised behind him: struck, the foot rides over his bent back and the cape lies under it
+        // (lifted to it, the cape stood flat above his back at the blow, the user 10/12).
+        const need = (Math.atan2(-foot.z, -foot.y) - Math.atan2(-hang.z, -hang.y) + 0.12) * (1 - down);
         if (need > cape.rotation.x) {
           cape.rotation.x = need;
           r.root.updateMatrixWorld(true);
         }
+      }
+      // Struck, its top laid back on his shoulders (no fighting stand-off), the rest falling from there below.
+      if (down > 0) {
+        cape.rotation.x *= 1 - down;
+        r.root.updateMatrixWorld(true);
       }
       // Below that, the cloth falls: each lower joint turned no further out than straight down (the user, 10/12: it
       // stood out flat behind him at the blow).
