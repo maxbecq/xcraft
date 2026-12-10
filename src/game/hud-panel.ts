@@ -117,8 +117,8 @@ export function updatePanel(h: Hud): void {
     html += `<div class="prod">${(Object.keys(MYTHS) as Mythology[]).map((m) => `<div title="${ABILITIES[MYTHS[m].spell].name} (${MYTHS[m].gods.map((g) => DEFS[g].name).join(', ')})">${progress(`${MYTHS[m].name[0].toUpperCase()}${MYTHS[m].name.slice(1)} · ${ultimatePct(h, m)} %`, ultimatePct(h, m) / 100)}</div>`).join('')}</div>`;
   }
   if (e.def.kind === 'unit' && e.carry) html += `<div class="info">Transporte ${e.carry} minerai</div>`;
-  // Druide's Double énergétique: its owner alone knows it is a decoy, and for how long.
-  if (e.illusion && e.owner === h.player) html += `<div class="info">Double énergétique · disparaît dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
+  // Druide's Double énergétique: its side alone knows it is a decoy, and for how long (spectators too).
+  if (e.illusion && (h.spectator || !h.world.hostile(e.owner, h.player))) html += `<div class="info">Double énergétique · disparaît dans ${Math.ceil(e.ttl / TICK_RATE)} s</div>`;
   // The Cadavre réanimé's time left, to every player who looks at it (équilibreur 05/12).
   if (e.type === 'cadavre' && e.ttl > 0) html += `<div class="info">Cadavre réanimé · tombe dans ${secondsLeft(e.ttl)} s</div>`;
   // Carriers and bunkers: who is inside, each with its health; a click on one lets it out (as in SC2).

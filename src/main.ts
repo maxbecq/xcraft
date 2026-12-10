@@ -478,6 +478,7 @@ effects.mouthDir = (id) => units.mouthDir(id);
 effects.foeAt = (id) => units.foeAt(id);
 effects.bone = (id, name) => units.boneAt(id, name);
 effects.player = PLAYER;
+effects.allSeeing = units.allSeeing = SPECTATE;
 effects.hammer = (id) => units.hammerAt(id);
 effects.tip = (id) => units.tipAt(id);
 units.onHammer = (at) => effects.thorImpact(at);

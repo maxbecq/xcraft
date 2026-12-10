@@ -86,8 +86,14 @@ const GRIPS: Record<string, [number, number, number]> = {
 };
 /** Drawn see-through (render/units.ts), as its side and an enemy detecting it see it: a Z socle under its invisibility
  * kit, an Assassin, a Double énergétique, a unit under a Manteau (or another veil), a phased unit. */
+/** A Double énergétique shows as one (its see-through body, its cast) to its own side and to spectators only:
+ *  an opponent sees a unit like the one it copies (Adrien, 1B). */
+export function knownDouble(world: World, e: Entity, player: number, allSeeing: boolean): boolean {
+  return e.illusion && (allSeeing || !world.hostile(e.owner, player));
+}
+
 export function seeThrough(e: Entity): boolean {
-  if (e.support & KIT.invisibilite || e.type === 'assassin' || e.illusion) return true;
+  if (e.support & KIT.invisibilite || e.type === 'assassin') return true;
   // (the Belluaire's too since the user 07/12, as a white ghost: render/views.ts cloakOf)
   if (e.camo > 0) return true;
   return e.phased > 0 && e.def.kind === 'unit';
@@ -422,6 +428,8 @@ export class Effects {
   private readonly locks: Locks;
   /** The player this screen is (main.ts): marks only its owner sees. */
   player = 0;
+  /** Spectator or replay (main.ts): every side's secrets shown, the Doubles' hologram among them. */
+  allSeeing = false;
   private readonly charts: Charts;
   private readonly pulses: Pulses;
   private readonly stasis: Stasis;
@@ -1668,6 +1676,7 @@ export class Effects {
         // Double énergétique: a line from the Druide's hand to the one it copies, and the copy drawn beside it by
         // lines of light climbing from the ground (the copy's see-through body: render/units.ts).
         const copy = near((e) => !!e.illusion, 3);
+        if (copy && !knownDouble(world, copy, this.player, this.allSeeing)) return true; // an opponent sees no cast
         const at = copy ? this.at(copy.x, copy.y, 0.08) : p;
         beam(head(near((e) => e.type === 'druide')), p.clone().setY(p.y + 0.8), 0x7dffb0);
         this.circle(at, (copy ? copy.radius / FP : 0.4) + 0.25, 0x7dffb0, 0.6);
