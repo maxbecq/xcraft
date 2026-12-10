@@ -76,8 +76,10 @@ P = np.array(pim.pixels[:], dtype=np.float32).reshape(PH, PW, 4)[::-1, :, :3]  #
 mx = P.max(-1); mn = P.min(-1); sat = (mx - mn) / np.maximum(mx, 1e-6)
 bg = (sat < 0.12) & (mx > 0.3) & (mx < 0.62)
 # the wing's hull on the profile (pixels), the helmet's dome and neck guard left out
-HULL = [(556, 292), (563, 262), (580, 232), (603, 200), (628, 168), (658, 125), (708, 66), (724, 72), (722, 140),
-        (724, 190), (698, 262), (658, 300), (598, 306)]
+# (its front on the leading feather's white rim, over the dome: drawn inside it, a strip of that feather was lost, the
+# user 10/12; above the dome the background trims it)
+HULL = [(554, 298), (556, 280), (559, 268), (564, 250), (571, 230), (581, 210), (592, 190), (590, 175), (606, 140),
+        (652, 88), (700, 52), (724, 72), (722, 140), (724, 190), (698, 262), (658, 300), (598, 307)]
 yy, xx = np.mgrid[0:PH, 0:PW]
 inside = np.zeros((PH, PW), bool)
 n_ = len(HULL)
@@ -105,12 +107,18 @@ for i in range(len(rows) - 1):
     for j in range(len(cols) - 1):
         cell[i, j] = mask[rows[i]:rows[i + 1], cols[j]:cols[j + 1]].mean() > 0.5
 ROOTX, RY, RZ = 0.15, to_y(573), to_z(285)  # (0.2: a gap to the helmet, face on)
+# the helmet's surface under the wing (Meshy's wings left out): no part of the wing inside it, its feathers born on the
+# dome as on the board (laid at x 0.15, the wing's front ran inside the helmet and was hidden, the user 10/12)
+Vb = np.array([v.co[:] for v in o.data.vertices])
+hv = Vb[(Vb[:, 2] > 3.2) & ~((Vb[:, 1] > -0.2) & (((Vb[:, 2] > 3.45) & (np.abs(Vb[:, 0]) > 0.2)) | ((Vb[:, 2] > 3.72) & (np.abs(Vb[:, 0]) > 0.12))))]
 def place(px, py, side):
     y, z = to_y(px), to_z(py)
+    near = hv[(np.abs(hv[:, 1] - y) < 0.04) & (np.abs(hv[:, 2] - z) < 0.04) & (hv[:, 0] * side > 0)]
+    surf = float(np.abs(near[:, 0]).max()) + 0.03 if len(near) else 0.0
     # (a cone round the root instead: the face view's fan closed to a narrow V; flat, the far wing stands edge on in
     # one 3/4, as any flat wing would)
     out = max(0.0, 0.8 * (y - RY) - 0.05 * (z - RZ))
-    return ROOTX + out
+    return max(ROOTX + out, surf)
 # the texture: the profile's wing, its box
 bx0, by0, bx1, by1 = x0_ - 4, y0_ - 4, x1_ + 4, y1_ + 4
 tw, th = bx1 - bx0, by1 - by0
