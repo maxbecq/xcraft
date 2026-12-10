@@ -4149,7 +4149,9 @@ export class EntityRenderer {
     })();
     const h = v.held;
     if (!h || !this.inView(v.root.position.x, v.root.position.z)) return;
-    m.updateMatrixWorld(true);
+    // Only the chains read here (hand, tool's parent), not the whole model: the same matrices, a tenth of the work.
+    h.right.updateWorldMatrix(true, false);
+    h.tool.parent!.updateWorldMatrix(true, false);
     // Gripped in the right hand, swung the way the Serf faces (it turns to its field or site), its point down on the
     // ground: the haft as long as the tool is, so it reaches the ground ahead of the feet at that length.
     const r = h.right.getWorldPosition(HAND_R);
@@ -4204,7 +4206,9 @@ export class EntityRenderer {
     })();
     const h = v.held;
     if (!h || !this.inView(v.root.position.x, v.root.position.z)) return;
-    m.updateMatrixWorld(true);
+    // Only the chains read here (hand, tool's parent), not the whole model: the same matrices, a tenth of the work.
+    h.right.updateWorldMatrix(true, false);
+    h.tool.parent!.updateWorldMatrix(true, false);
     const r = h.right.getWorldPosition(HAND_R);
     const firing = kick > 0 && v.aimAt !== undefined;
     // Firing: at the foe, not only where it faces yet. Otherwise carried a little across the body (towards its left),
@@ -4231,7 +4235,9 @@ export class EntityRenderer {
     const h = v.held;
     const left = boneOf(v, 'LeftHand');
     if (!h || !left || !this.inView(v.root.position.x, v.root.position.z)) return;
-    m.updateMatrixWorld(true);
+    h.right.updateWorldMatrix(true, false);
+    h.tool.parent!.updateWorldMatrix(true, false);
+    left.updateWorldMatrix(true, false);
     const r = h.right.getWorldPosition(HAND_R);
     const ahead = left.getWorldPosition(HAND_L).sub(r).normalize();
     h.tool.position.copy(h.tool.parent!.worldToLocal(HAND_P.copy(r)));
@@ -4253,7 +4259,9 @@ export class EntityRenderer {
     })();
     const a = v.leftArm;
     if (!a) return;
-    m.updateMatrixWorld(true);
+    // The arm's chain and the tool, not the whole model (see holdAim).
+    a.arm.updateWorldMatrix(true, true);
+    tool.updateWorldMatrix(true, false);
     const s = a.arm.getWorldPosition(IK_S);
     const e = a.fore.getWorldPosition(IK_E);
     const h = a.hand.getWorldPosition(IK_H);
