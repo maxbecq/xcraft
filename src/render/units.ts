@@ -4723,6 +4723,27 @@ export class EntityRenderer {
           c.updateMatrixWorld(true);
         }
       }
+      // Nor through him: bent over the blow, his plated hips and the leg knelt behind came out through it as it hung
+      // (the user, 10/12): each joint, top down, turned out just enough for its stretch of cloth to pass behind them.
+      const obs = (ud.capeObs ??= capeObstacles(v.model, r.capes![0])) as [SkinnedMesh, number][];
+      for (let i = 0; i < r.capes!.length; i++) {
+        const c = r.capes![i];
+        const next = r.capes![i + 1];
+        const seg = (next ?? c).position;
+        const len = seg.length() * (next ? 1 : CAPE_HEM);
+        const at = Math.atan2(-seg.z, -seg.y);
+        let turn = 0;
+        for (const [m, k] of obs) {
+          const p = c.worldToLocal(m.getVertexPosition(k, CAPE_W));
+          const along = (p.y * seg.y + p.z * seg.z) / seg.length();
+          if (along < 0 || along > len || Math.abs(p.x) > 0.55) continue;
+          turn = Math.max(turn, Math.atan2(-p.z, -p.y) - at + CAPE_CLEAR / Math.max(0.3, Math.hypot(p.y, p.z)));
+        }
+        if (turn > 0) {
+          c.rotation.x += turn;
+          c.updateMatrixWorld(true);
+        }
+      }
     }
     // The head meets the ground: the impact goes where it is, as posed (the user, 03/12), once per blow.
     if (since >= 0 && since < hold) {
@@ -6036,6 +6057,35 @@ const THOR_SWING = 0.71;
 const THOR_BELOW = [0.28, 0.55];
 const THOR_T = new Vector3();
 const CAPE_W = new Vector3();
+/** The cape's last joint to its hem, against that joint's own stretch (CAPE_JOINTS 0.4, 0.75; the hem at 1). */
+const CAPE_HEM = 0.25 / 0.35;
+/** How far the cape keeps off his body as it clears it (model units): its cloth's thickness and a little more. */
+const CAPE_CLEAR = 0.07;
+
+/**
+ * Thor's body behind him, off the cape's cloth and below its top: a few hundred of its skinned vertices (mesh and
+ * index), worked out once, which the cape is kept behind as he strikes. His hammer apart.
+ */
+function capeObstacles(model: Object3D, top: Object3D): [SkinnedMesh, number][] {
+  const all: [SkinnedMesh, number][] = [];
+  model.traverse((o) => {
+    if (!(o instanceof SkinnedMesh)) return;
+    if ((Array.isArray(o.material) ? o.material[0] : o.material)?.name === 'marteau') return;
+    const bone = o.skeleton.bones.indexOf(top as never);
+    if (bone < 0) return;
+    // the cape's top at rest, in the mesh's bound frame
+    const y = new Matrix4().copy(o.skeleton.boneInverses[bone]).invert().elements[13];
+    const pos = o.geometry.getAttribute('position');
+    const cape = o.geometry.getAttribute('_cape');
+    for (let i = 0; i < pos.count; i++) {
+      if (cape && cape.getX(i) > 0.3) continue;
+      if (pos.getZ(i) > 0.05 || Math.abs(pos.getX(i)) > 0.55 || pos.getY(i) > y - 0.1 || pos.getY(i) < 0.1) continue;
+      all.push([o, i]);
+    }
+  });
+  const step = Math.max(1, Math.floor(all.length / 500));
+  return all.filter((_, i) => i % step === 0);
+}
 const THOR_H = new Vector3();
 const THOR_DIR = new Vector3();
 const TK_S = new Vector3();
