@@ -147,8 +147,12 @@ function pcbTextures(): NonNullable<typeof pcb> {
   const NC = S / C;
   const taken = new Uint8Array(NC * NC);
   type P = [number, number];
+  // Each cell once (a stamp per call, not a Set: this ran a third of a second of the loading on a slowed phone).
+  const stamp = new Int32Array(NC * NC);
+  let call = 0;
   const cellsOf = (pts: P[], r: number) => {
-    const out = new Set<number>();
+    const out: number[] = [];
+    call++;
     const rc = Math.ceil(r / C);
     for (let i = 1; i < pts.length; i++) {
       const [x0, y0] = pts[i - 1];
@@ -158,10 +162,14 @@ function pcbTextures(): NonNullable<typeof pcb> {
         const cx = Math.floor((x0 + ((x1 - x0) * k) / n) / C);
         const cy = Math.floor((y0 + ((y1 - y0) * k) / n) / C);
         for (let dy = -rc; dy <= rc; dy++)
-          for (let dx = -rc; dx <= rc; dx++) if (dx * dx + dy * dy <= rc * rc) out.add((((cy + dy) % NC) + NC) % NC * NC + ((((cx + dx) % NC) + NC) % NC));
+          for (let dx = -rc; dx <= rc; dx++) {
+            if (dx * dx + dy * dy > rc * rc) continue;
+            const c = (((cy + dy) % NC) + NC) % NC * NC + ((((cx + dx) % NC) + NC) % NC);
+            if (stamp[c] !== call) (stamp[c] = call), out.push(c);
+          }
       }
     }
-    return [...out];
+    return out;
   };
   const free = (cells: number[]) => cells.every((c) => !taken[c]);
   const take = (cells: number[]) => cells.forEach((c) => (taken[c] = 1));

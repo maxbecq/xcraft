@@ -499,7 +499,16 @@ export function procRig(scene: Group, spec: RigSpec): void {
   // elbow took the upper arm's foot onto the forearm, which tore off with it as the forearm turned (the user, 08/12).
   const graspCut = graspAt && graspTo && new Vector3().subVectors(graspTo, graspAt).normalize().add(graspAt.clone().sub(arms[held].getWorldPosition(new Vector3())).normalize()).normalize();
   const q = new Vector3();
-  const index = (o: Object3D) => bones.indexOf(o);
+  // Asked many times a vertex: each bone's place found once (the bones are only ever added to, at the end).
+  const places = new Map<Object3D, number>();
+  const index = (o: Object3D) => {
+    let at = places.get(o);
+    if (at === undefined) {
+      at = bones.indexOf(o);
+      if (at >= 0) places.set(o, at);
+    }
+    return at;
+  };
   const meshes: Mesh[] = [];
   scene.traverse((o) => void (o instanceof Mesh && !(o instanceof SkinnedMesh) && meshes.push(o)));
   const w = new Array<number>(bones.length);
@@ -528,6 +537,12 @@ export function procRig(scene: Group, spec: RigSpec): void {
     // Bytes: a few bones, weights to 1/255.
     const skinIndex = new Uint8Array(n * 4);
     const skinWeight = new Uint8Array(n * 4);
+    // Each elbow's line from its shoulder to the palm, once a mesh, not once a vertex (most of the loading's rigging).
+    const alongs = elbows.map((_, i) => {
+      const m = i ? -1 : 1;
+      return new Vector3(m * el!.hand[0], el!.hand[1], el!.hand[2]).sub(arms[i].getWorldPosition(new Vector3())).normalize();
+    });
+    const rel = new Vector3();
     for (let i = 0; i < n; i++) {
       p.fromBufferAttribute(pos, i);
       w.fill(0);
@@ -630,8 +645,7 @@ export function procRig(scene: Group, spec: RigSpec): void {
         const m = i ? -1 : 1;
         const a = index(arms[i]);
         const at = q.set(m * el!.elbow[0], el!.elbow[1], el!.elbow[2]);
-        const along = new Vector3(m * el!.hand[0], el!.hand[1], el!.hand[2]).sub(arms[i].getWorldPosition(new Vector3())).normalize();
-        const g = w[a] * smooth(-0.05, 0.05, p.clone().sub(at).dot(along));
+        const g = w[a] * smooth(-0.05, 0.05, rel.copy(p).sub(at).dot(alongs[i]));
         w[a] -= g;
         w[index(e)] += g;
       });

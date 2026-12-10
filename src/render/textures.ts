@@ -16,9 +16,15 @@ function valueNoise(x: number, y: number, period: number, seed: number): number 
   const fy = y - yi;
   const u = fx * fx * (3 - 2 * fx);
   const v = fy * fy * (3 - 2 * fy);
-  const h = (a: number, b: number) => hash(((a % period) + period) % period, ((b % period) + period) % period, seed);
-  const a = h(xi, yi) + (h(xi + 1, yi) - h(xi, yi)) * u;
-  const b = h(xi, yi + 1) + (h(xi + 1, yi + 1) - h(xi, yi + 1)) * u;
+  // Each corner's hash once, no closure: this ran a good part of the loading (every procedural picture, pixel by pixel).
+  const x0 = ((xi % period) + period) % period;
+  const y0 = ((yi % period) + period) % period;
+  const x1 = (((xi + 1) % period) + period) % period;
+  const y1 = (((yi + 1) % period) + period) % period;
+  const h00 = hash(x0, y0, seed);
+  const h01 = hash(x0, y1, seed);
+  const a = h00 + (hash(x1, y0, seed) - h00) * u;
+  const b = h01 + (hash(x1, y1, seed) - h01) * u;
   return a + (b - a) * v;
 }
 

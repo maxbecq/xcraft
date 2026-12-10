@@ -1,7 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, Mesh, Object3D, Sphere, Vector3 } from 'three';
 
-const V = new Vector3();
-
 /**
  * Cuts the big still meshes under `root` (the terrain's ground: one mesh over the whole
  * map) into squares of `size` tiles, so the camera and the sun's shadow box skip the squares they do not see: whole,
@@ -53,12 +51,12 @@ function split(g: BufferGeometry, size: number, perSquare: number): BufferGeomet
   if (!pos) return null;
   const n = g.index ? g.index.count : pos.count;
   const vertex = (i: number) => (g.index ? g.index.getX(i) : i);
-  const cells = new Map<string, number[]>();
+  const cells = new Map<number, number[]>();
   for (let t = 0; t + 2 < n; t += 3) {
-    const [a, b, c] = [vertex(t), vertex(t + 1), vertex(t + 2)];
+    const a = vertex(t), b = vertex(t + 1), c = vertex(t + 2);
     const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
     const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
-    const key = `${Math.floor(x / size)},${Math.floor(z / size)}`;
+    const key = (Math.floor(x / size) + 4096) * 8192 + Math.floor(z / size) + 4096;
     let list = cells.get(key);
     if (!list) cells.set(key, (list = []));
     list.push(a, b, c);
@@ -69,11 +67,21 @@ function split(g: BufferGeometry, size: number, perSquare: number): BufferGeomet
     for (const [name, attr] of Object.entries(g.attributes)) part.setAttribute(name, attr);
     part.setIndex(new BufferAttribute(pos.count > 65535 ? new Uint32Array(list) : new Uint16Array(list), 1));
     // Its own bounds: three's would take every vertex of the shared list, the whole map.
-    const box = new Box3();
-    for (const i of list) box.expandByPoint(V.fromBufferAttribute(pos, i));
+    let [x0, y0, z0, x1, y1, z1] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+    for (const i of list) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      if (z < z0) z0 = z;
+      if (z > z1) z1 = z;
+    }
+    const box = new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1));
     const sphere = box.getBoundingSphere(new Sphere());
+    const { x: cx, y: cy, z: cz } = sphere.center;
     let r2 = 0;
-    for (const i of list) r2 = Math.max(r2, sphere.center.distanceToSquared(V.fromBufferAttribute(pos, i)));
+    for (const i of list) r2 = Math.max(r2, (pos.getX(i) - cx) ** 2 + (pos.getY(i) - cy) ** 2 + (pos.getZ(i) - cz) ** 2);
     sphere.radius = Math.sqrt(r2);
     part.boundingBox = box;
     part.boundingSphere = sphere;
