@@ -10,7 +10,11 @@ the cloth cape in the team colour is put back after (thornouveau-cape.py). Made 
   per kind, its brightness at each percentile and its mean colour at each brightness);
 - the helmet's eye slit lit cyan, its only light of its own;
 - the marks for godrig.ts procRig: the arms' skin `_arm`, the gauntlets `_fore`, the skirt and the torso's plates `_robe`.
-Usage: Blender -b --factory-startup -P thorarmure.py -- in.glb out.glb board-lut.json profil-anthracite.png"""
+- the hammer the robe Thor's (the user, 10/12: « reprendre le marteau de la version d'avant (manche et masse) »: Meshy's
+  head came out uneven), taken from that glb (--marteau=, its node "marteau", in this same frame and in the fist), its
+  own paint copied into a free square of this atlas, its head steel grey as before (--marteau-peint keeps its own).
+Usage: Blender -b --factory-startup -P thorarmure.py -- in.glb out.glb board-lut.json profil-anthracite.png
+       [--marteau=thor-robe.glb] [--marteau-peint]"""
 import sys, bpy, bmesh, numpy as np
 from mathutils import Vector
 src, dst, lutf = sys.argv[sys.argv.index("--") + 1:][:3]
@@ -59,6 +63,32 @@ bm.select_flush(True); bm.to_mesh(me); bm.free()
 bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.separate(type="SELECTED"); bpy.ops.object.mode_set(mode="OBJECT")
 hm = next(x for x in bpy.context.scene.objects if x.type == "MESH" and x is not o)
 hm.name = "marteau"; o.name = "corps"
+ARGS = sys.argv[sys.argv.index("--") + 1:]
+MARTEAU = next((a.split("=", 1)[1] for a in ARGS if a.startswith("--marteau=")), None)
+if MARTEAU:
+    # Meshy's hammer out, the robe Thor's in, where it was (its shaft in this fist too); its old UVs kept aside to copy
+    # its paint, a new UV unwrap of its own for this atlas
+    bpy.data.objects.remove(hm, do_unlink=True)
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=MARTEAU)
+    new = [x for x in bpy.data.objects if x not in before]
+    hm = next(x for x in new if x.type == "MESH" and x.name.startswith("marteau"))
+    for x in new:
+        if x is not hm: bpy.data.objects.remove(x, do_unlink=True)
+    hm.parent = None; hm.name = "marteau"
+    bpy.ops.object.select_all(action="DESELECT"); hm.select_set(True); bpy.context.view_layer.objects.active = hm
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    oldmat = hm.data.materials[0]
+    oldimg = next(n for n in oldmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].links[0].from_node.image
+    ow, oh = oldimg.size; opx = np.array(oldimg.pixels[:], dtype=np.float32).reshape(oh, ow, 4)
+    hm.data.materials.clear(); bpy.data.materials.remove(oldmat)  # (its name "meshy" would push the body's to "meshy.001")
+    hm.data.uv_layers[0].name = "old"
+    nu = hm.data.uv_layers.new(name="UVMap"); hm.data.uv_layers.active = nu
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.01)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.view_layer.objects.active = o
+    print("hammer: the robe Thor's", len(hm.data.vertices), "vertices", flush=True)
 # The helmet's wings made anew from the board's profile (the user, 10/12: « refaire toi-même de zéro les ailettes du
 # casque en reprenant très exactement le relief et le détail de la vue de profil en 2D »): Meshy's wings cut off the
 # helmet; each new wing the profile's own outline (the crevices between its feathers in), a slab thicker at its middle
@@ -392,7 +422,7 @@ lut = json.load(open(lutf))
 rgb = px[..., :3]
 hsv = np.array(np.vectorize(colorsys.rgb_to_hsv, otypes=[float, float, float])(rgb[..., 0], rgb[..., 1], rgb[..., 2])).transpose(1, 2, 0)
 hue, sat, val = hsv[..., 0] * 360, hsv[..., 1], hsv[..., 2]
-used = raster(o, lambda c: True) | raster(hm, lambda c: True)
+used = raster(o, lambda c: True) | (raster(hm, lambda c: True) if not MARTEAU else False)  # (its paint its own: below)
 kinds = {
     "neutral": used & ((sat < 0.3) | ((hue >= 180) & (hue < 280))),  # the skirt's cloth came out navy
     "gold": used & (sat >= 0.3) & (hue >= 28) & (hue < 60),
@@ -425,7 +455,8 @@ for k, m in kinds.items():
 # modèle ? »): the matte texture lit as the board is, from above, front and his right, a bright streak where a
 # curve faces the light and its gold darkening to brown where it turns away; the game's light then falls on that.
 P_ = np.full((h, w, 3), np.nan, dtype=np.float32); N_ = np.zeros((h, w, 3), dtype=np.float32)
-raster(o, lambda c: True, P_, N_); raster(hm, lambda c: True, P_, N_)
+raster(o, lambda c: True, P_, N_)
+if not MARTEAU: raster(hm, lambda c: True, P_, N_)
 N_ /= np.maximum(np.linalg.norm(N_, axis=-1, keepdims=True), 1e-6)
 Ld = np.array([-0.45, -0.55, 0.7]); Ld /= np.linalg.norm(Ld)  # Blender frame: front -y, up z, his right -x
 Vd = np.array([0.0, -0.75, 0.66]); Vd /= np.linalg.norm(Vd)  # the game's camera, from the front and above
@@ -440,7 +471,7 @@ rgb[g] = np.clip(rgb[g], 0, 1)
 print("gold texels shone", int(g.sum()), "mean", np.round(rgb[g].mean(0), 3).tolist(), flush=True)
 # The hammer's head: the board's light grey steel, its lavender cast taken out and its bevels darkened (the vigie,
 # 10/12: pale and lilac under the aura, it still read as ice), lit the same way, a cold streak on its faces.
-hh = raster(hm, lambda c: c.z > 3.12) & used
+hh = (raster(hm, lambda c: c.z > 3.12) & used) if not MARTEAU else np.zeros((h, w), bool)  # (its own image: below)
 v = rgb[hh].mean(-1)
 r = np.argsort(np.argsort(v)) / max(1, len(v) - 1)
 grey = 0.15 + 0.3 * r ** 1.3  # (0.28 to 0.7: white as chalk under the game's sun)
@@ -450,6 +481,59 @@ rgb[hh] = np.clip(grey[:, None] * np.array([0.98, 0.99, 1.0]), 0, 1)
 print("hammer head texels", int(hh.sum()), "mean", np.round(rgb[hh].mean(0), 3).tolist(), flush=True)
 px[..., :3] = rgb
 img.pixels.foreach_set(px.ravel()); img.pack()
+if MARTEAU:
+    # The robe Thor's hammer on a material and an image of its own (the wings' way: this atlas has no room left to hold
+    # it sharp): its own paint copied texel by texel from its old UVs, bled past its islands' edges; its head the
+    # steel grey above, by its texels' own place and normal (--marteau-peint: its own paint kept, for the comparison).
+    S_ = 1024
+    new_uv, old_uv = hm.data.uv_layers["UVMap"].data, hm.data.uv_layers["old"].data
+    hrgb = np.zeros((S_, S_, 3), np.float32); got = np.zeros((S_, S_), bool)
+    hP = np.zeros((S_, S_, 3), np.float32); hN = np.zeros((S_, S_, 3), np.float32)
+    hv = hm.data.vertices
+    for f in hm.data.polygons:
+        t = np.array([new_uv[i].uv[:] for i in f.loop_indices]) * S_
+        q = np.array([old_uv[i].uv[:] for i in f.loop_indices])
+        vp = np.array([hv[hm.data.loops[i].vertex_index].co[:] for i in f.loop_indices])
+        vn = np.array([hv[hm.data.loops[i].vertex_index].normal[:] for i in f.loop_indices])
+        for k_ in range(1, len(t) - 1):
+            ix = (0, k_, k_ + 1); A_, B2, C_ = t[0], t[k_], t[k_ + 1]
+            xa, xb = int(max(0, min(A_[0], B2[0], C_[0]) - 1)), int(min(S_ - 1, max(A_[0], B2[0], C_[0]) + 1))
+            ya, yb = int(max(0, min(A_[1], B2[1], C_[1]) - 1)), int(min(S_ - 1, max(A_[1], B2[1], C_[1]) + 1))
+            den = (B2[1] - C_[1]) * (A_[0] - C_[0]) + (C_[0] - B2[0]) * (A_[1] - C_[1])
+            if abs(den) < 1e-9 or xb < xa or yb < ya: continue
+            yy, xx = np.mgrid[ya:yb + 1, xa:xb + 1] + 0.5
+            l1 = ((B2[1] - C_[1]) * (xx - C_[0]) + (C_[0] - B2[0]) * (yy - C_[1])) / den
+            l2 = ((C_[1] - A_[1]) * (xx - C_[0]) + (A_[0] - C_[0]) * (yy - C_[1])) / den
+            L_ = np.stack([l1, l2, 1 - l1 - l2], -1)
+            ins = (L_ >= -0.05).all(-1)
+            Li = L_[ins]
+            ou = Li @ q[list(ix)]
+            ox = np.clip((ou[:, 0] * ow).astype(int), 0, ow - 1); oy = np.clip((ou[:, 1] * oh).astype(int), 0, oh - 1)
+            hrgb[ya:yb + 1, xa:xb + 1][ins] = opx[oy, ox, :3]; got[ya:yb + 1, xa:xb + 1][ins] = True
+            hP[ya:yb + 1, xa:xb + 1][ins] = Li @ vp[list(ix)]; hN[ya:yb + 1, xa:xb + 1][ins] = Li @ vn[list(ix)]
+    painted = got.copy()
+    for _ in range(6):
+        grow_ = ~got & (np.roll(got, 1, 0) | np.roll(got, -1, 0) | np.roll(got, 1, 1) | np.roll(got, -1, 1))
+        acc = np.zeros((S_, S_, 3), np.float32); cnt = np.zeros((S_, S_), np.float32)
+        for ax_, d_ in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            gg = np.roll(got, d_, ax_); acc += np.roll(hrgb, d_, ax_) * gg[..., None]; cnt += gg
+        hrgb[grow_] = acc[grow_] / cnt[grow_][:, None]; got |= grow_
+    hh2 = painted & (hP[..., 2] > 3.12)
+    if "--marteau-peint" not in ARGS and hh2.any():
+        nh = hN[hh2] / np.maximum(np.linalg.norm(hN[hh2], axis=-1, keepdims=True), 1e-6)
+        v = hrgb[hh2].mean(-1); r = np.argsort(np.argsort(v)) / max(1, len(v) - 1)
+        grey = (0.15 + 0.3 * r ** 1.3) * (0.65 + 0.4 * np.clip(nh @ Ld, 0, 1)) + np.clip(nh @ Hd, 0, 1) ** 24 * 0.15
+        hrgb[hh2] = np.clip(grey[:, None] * np.array([0.98, 0.99, 1.0]), 0, 1)
+    print("hammer texels", int(painted.sum()), "head", int(hh2.sum()), "mean", np.round(hrgb[hh2].mean(0), 3).tolist(), flush=True)
+    himg = bpy.data.images.new("thor_marteau", S_, S_)
+    himg.pixels.foreach_set(np.concatenate([hrgb, np.ones((S_, S_, 1), np.float32)], -1).ravel()); himg.pack()
+    hmat = bpy.data.materials.new("marteau"); hmat.use_nodes = True
+    hb = next(n for n in hmat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    ht = hmat.node_tree.nodes.new("ShaderNodeTexImage"); ht.image = himg
+    hmat.node_tree.links.new(ht.outputs["Color"], hb.inputs["Base Color"])
+    hb.inputs["Metallic"].default_value = 0.0; hb.inputs["Roughness"].default_value = 1.0
+    hm.data.materials.clear(); hm.data.materials.append(hmat)
+    hm.data.uv_layers.remove(hm.data.uv_layers["old"])
 em = np.zeros_like(px); em[..., 3] = 1
 at2 = np.full((h, w, 3), np.nan, dtype=np.float32)
 hf = raster(o, lambda c: c.y < 0.04 and c.z > 3.2 and abs(c.x) < 0.3, at2)

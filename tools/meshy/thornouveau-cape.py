@@ -46,6 +46,7 @@ def taller(img, fill):
 nbase, B = taller(base, [0.05, 0.1, 0.5, 1])
 nglow, G = taller(glow, [0, 0, 0, 1]) if glow else (None, None)
 for o in parts:
+    if o.data.materials and o.data.materials[0].name == "marteau": continue  # (thorarmure.py: on an image of its own)
     uv = o.data.uv_layers.active.data
     a = np.empty(len(uv) * 2); uv.foreach_get("uv", a); a = a.reshape(-1, 2)
     a[:, 1] = BAND / NH + a[:, 1] * S
