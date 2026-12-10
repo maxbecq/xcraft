@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.9.259",
+    "date": "2026-12-11",
+    "sections": [
+      {
+        "title": "Bâtiments",
+        "lines": [
+          "Isdaris : le Miniportail se matérialise sur le Portail pendant sa recherche, comme un bâtiment Isdaris.",
+          "Isdaris : la Cuve génétique (deux capsules jumelles dans une niche) et le Laboratoire (stèle aux anneaux flottants) apparaissent sur le Portail, avec la même matérialisation ; les trois extensions peuvent coexister."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Isdaris : la recharge de matérialisation de l'Obélisque est écrite dans la fiche, et les boutons de construction se grisent avec un cadran tant qu'aucun emplacement n'est prêt.",
+          "Isdaris : les cadrans de recharge (Rappel, Matérialiser) deviennent un anneau lumineux avec les secondes restantes au centre."
+        ]
+      },
+      {
+        "title": "Performances",
+        "lines": [
+          "Un tap ou un clic sur la carte répond trois à quatre fois plus vite.",
+          "Combats plus fluides : animations des unités allégées, et dans les très grosses mêlées, les unités loin du centre de la vue s'animent à demi-cadence.",
+          "Chargement plus court d'environ une seconde."
+        ]
+      },
+      {
+        "title": "Code",
+        "lines": [
+          "Ménage : code, images et outils inutilisés retirés, sans changement en jeu."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.258",
     "date": "2026-12-10",
     "sections": [
