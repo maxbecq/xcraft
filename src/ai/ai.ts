@@ -186,6 +186,14 @@ const CARRIERS = ['dirigeable', 'barge'];
 /** Hunters a transport carries to their prey, when it is far (more than DROP_FROM tiles). */
 const DROPPED = ['legionnaire', 'phalangiste', 'belluaire', 'kit:jetsonique'];
 const DROP_FROM = 25;
+/** Humains, Caserne volante (flyBarracks): the rush from this minute (two Casernes), till this one; it lands this many
+ * tiles short of the enemy's base. The pont-levis rises this many seconds after the last enemy near the ramp. */
+const RUSH_FROM = 5;
+const RUSH_UNTIL = 12;
+const RUSH_SHORT = 25;
+const RAISE_AFTER = 15;
+const GATE_AFTER = 3;
+const GATE_HOLD = 20;
 /** Dieux of the first rank who fight with the waves all game long (équilibreur 05/12: Seth, Apollon); Thor stays home. */
 const WAVE_GODS = ['seth', 'apollon'];
 /** Dieux: Élémentaires wanted by form (équilibreur 05/12): fire against vehicles and buildings, earth the tank, water
@@ -277,7 +285,24 @@ export class AI {
   private openBases: { tick: number; list: Entity[] } = { tick: -1, list: [] };
   /** Transports carrying a hunters' pack (drop): its kind, its riders, since when, under way. */
   /** Humains: the Caserne volante the AI flies (flyBarracks), its place at home, out or not. */
-  private flyer: { id: number; home: [number, number]; out?: [number, number]; leaving?: boolean } | undefined;
+  private flyer: { id: number; home: [number, number]; out?: [number, number]; leaving?: boolean; rush?: [number, number] | 'due'; gate?: [number, number]; seen?: number; shutUntil?: number; gateAt?: number; post?: [number, number] } | undefined;
+  /** The Caserne volante's rush is played once a game (flyBarracks). */
+  private rushed = false;
+  /** A builder that must cross the ramp the Caserne volante shuts (the tick it asked): the way opened for it. */
+  private wayOut?: number;
+  /** The Caserne volante stands on the top of the ramp (flyBarracks' pont-levis). */
+  private gateShut(): boolean {
+    const fl = this.flyer;
+    const b = fl?.gate && this.world.entities.get(fl.id);
+    return !!b && b.type === 'casernevolante' && b.tx === fl!.gate![0] && b.ty === fl!.gate![1];
+  }
+  /** Away from the base (flyBarracks): the Caserne volante landed out, and the Fortin raised by it at its rush spot. Not the base to guard nor to man from home. */
+  private outpost(e: Entity): boolean {
+    const fl = this.flyer;
+    if (!fl) return false;
+    if (e.id === fl.id) return e.type === 'casernevolante' && !(e.tx === fl.home[0] && e.ty === fl.home[1]) && !(fl.gate && e.tx === fl.gate[0] && e.ty === fl.gate[1]);
+    return e.type === 'fortin' && !!fl.post && dist(e.x, e.y, (fl.post[0] + 1.5) * FP, (fl.post[1] + 1.5) * FP) < 9 * FP;
+  }
   /** Dieux: Drakes géants taking riders on board (giants), since when. */
   private boarding = new Map<number, number>();
   /** Chars Pégase: flying home (hunt), and landings tried by the prey. */
@@ -1046,7 +1071,7 @@ export class AI {
     for (const [type, from] of [...(EXTRA[p.faction] ?? []), ...(MORE_EXTRA[p.faction] ?? []), ...(this.strategy.extra ?? [])]) if (minute >= from && count(type) === 0 && !w.lacks(this.player, type) && !(f.tech && (DEFS[type] as BuildingDef).requires?.[f.tech] && !this.fielded)) wants.push(type);
     // Humans: a Fortin by the rally point, manned by four soldiers kept back from the waves.
     const bunker = f.buildable.find((t) => (DEFS[t] as BuildingDef).bunker && !(DEFS[t] as BuildingDef).dropoff && !(DEFS[t] as BuildingDef).energyRate);
-    if (bunker && minute > 5 && count(bunker) === 0 && count(f.barracks) >= 2 && !building(bunker)) wants.push(bunker);
+    if (bunker && minute > 5 && count(bunker) - buildings.filter((b) => b.type === bunker && this.outpost(b)).length === 0 && count(f.barracks) >= 2 && !building(bunker)) wants.push(bunker);
     // Expand to the natural once the main is running, then to the map's next free base every few minutes, or
     // sooner when the bases run dry (as many as the map offers, up to MAX_BASES).
     // What the map forbids this player is never saved for nor planned (Codex, 2026-11-26: a Humain AI the map denied the
@@ -1326,6 +1351,12 @@ export class AI {
         if (type === outpost) continue;
         break; // save up for it, as for the building's own price
       }
+      // Humains, the ramp shut by the Caserne volante (flyBarracks): a builder on the other side of it waits, the way
+      // opened for it (sent anyway, it failed: « Emplacement inaccessible »).
+      if (this.gateShut() && builder.def.kind === 'unit' && this.onPlateau(home, Math.floor(builder.x / FP), Math.floor(builder.y / FP), 1) !== this.onPlateau(home, spot[0], spot[1], def.size)) {
+        this.wayOut = w.tick;
+        continue;
+      }
       ctx.out.push({ player: this.player, kind: 'build', ids: [builder.id], type, tx: spot[0], ty: spot[1], queue: !!chained });
       // A god out with the wave leaves it to build (Frigg's Artefacterie): kept in it, it was sent back to the front.
       this.wave.delete(builder.id);
@@ -1424,12 +1455,13 @@ export class AI {
         // The Caserne volante is a raiding tool the AI does not play: its casernes stay on the ground.
         // The Intelligence suprême comes before the energy kept for units: the Z tech waits on it.
         if (b.buildLeft > 0 || b.queue.length || w.lacks(this.player, m) || ctx.minerals - gatewaysKeep < d.cost.minerals || (d.cost.energy > 0 && ctx.energy - (m === 'supreme' ? 0 : unitReserve) < d.cost.energy)) return false;
-        const have = buildings.filter((o) => o.type === m || o.queue.includes(m)).length;
+        const have = buildings.filter((o) => o.type === m || o.queue.includes(m)).length + (m === 'casernevolante' ? mine.filter((e) => e.type === 'casernevol').length : 0);
         // Z: the Intelligence suprême and the Pods supérieurs are where its spare energy goes (Z.doc).
         if (m === 'supreme') return have === 0 && minute > 6;
         if (m === 'podsup') return minute > 8 && have < 3;
         // Humans: one Caserne volante late, the Grand Conseil and the Grande Alchimisterie (its Cuves) mid-game.
-        if (m === 'casernevolante') return minute > 15 && have === 0;
+        // Humains: one Caserne volante, early with two Casernes for its rush (flyBarracks), else late.
+        if (m === 'casernevolante') return have === 0 && (minute > 15 || (this.hard && minute >= RUSH_FROM && buildings.filter((o) => o.type === 'caserne' && o.buildLeft === 0).length >= 2));
         if (m === 'grandconseil' || m === 'grandealchimisterie') return minute > 12 && have === 0;
         return d.energyRate ? minute > 6 && have === 0 : f.gods ? minute > 6 && have < 4 : minute > 9 && have < 2;
       });
@@ -1470,7 +1502,7 @@ export class AI {
       const taken = new Set<number>();
       for (const b of [...bunkers, ...scarabs]) {
         const room = ((b.def as BuildingDef | UnitDef).bunker ?? 0) - mine.filter((u) => u.inside === b.id || (u.order?.kind === 'enter' && u.order.target === b.id)).length;
-        const crew = army.filter((u) => !taken.has(u.id) && !this.wave.has(u.id) && (b.def.kind === 'building' || (u.def as UnitDef).supply <= 1) && arms((u.def as UnitDef).attack) && (u.def as UnitDef).attack!.range > 1 && u.order?.kind !== 'enter').slice(0, Math.max(0, room));
+        const crew = army.filter((u) => !taken.has(u.id) && !this.wave.has(u.id) && (!this.outpost(b) || dist(u.x, u.y, b.x, b.y) < 12 * FP) && (b.def.kind === 'building' || (u.def as UnitDef).supply <= 1) && arms((u.def as UnitDef).attack) && (u.def as UnitDef).attack!.range > 1 && u.order?.kind !== 'enter').slice(0, Math.max(0, room));
         for (const u of crew) taken.add(u.id);
         if (crew.length) ctx.out.push({ player: this.player, kind: 'smart', ids: crew.map((u) => u.id), x: b.x, y: b.y, target: b.id });
       }
@@ -1625,61 +1657,132 @@ export class AI {
   }
 
   /**
-   * Humains, the Caserne volante (équilibreur 05/12): with a wave out near its target, it flies forward and lands 18
-   * tiles short of it, its units out by the front; the wave lost or gone, or the Caserne hurt, it flies back to its
-   * place at home. (Not the « pont-levis » at the base's entrance.)
+   * Humains, the Caserne volante (équilibreur 05/12, « 3A pour tester », Adrien 10/12): where it stands, first that
+   * holds:
+   * - rush: morphed early (minute RUSH_FROM), it lands RUSH_SHORT tiles short of the enemy's base and trains there, a
+   *   Fortin raised by it; brought home at minute RUSH_UNTIL, hurt, or the base raided, once a game;
+   * - forward: a wave of six near its target, it lands 18 tiles short of it, its units out by the front; back once the
+   *   wave is lost or held, the base raided or it hurt;
+   * - pont-levis: two walkers or more below the ramp for GATE_AFTER seconds (none of ours below it), it lands at the
+   *   top of the ramp and shuts it; up again RAISE_AFTER seconds after the last one and GATE_HOLD after landing;
+   * - home, its own place.
+   * Landed elsewhere than where it should be: its queue emptied, up.
    */
   private flyBarracks(ctx: Turn): void {
-    const { w, f, mine, home, rally } = ctx;
+    const { w, f, mine, home, rally, minute } = ctx;
     if (f !== FACTIONS.humains || this.easy) return;
     let b = this.flyer ? w.entities.get(this.flyer.id) : undefined;
     if (b && (b.hp <= 0 || b.owner !== this.player || (b.type !== 'casernevolante' && b.type !== 'casernevol'))) b = this.flyer = undefined;
     if (!b) {
       b = mine.find((e) => e.type === 'casernevolante' && e.buildLeft === 0);
       if (!b) return;
-      this.flyer = { id: b.id, home: [b.tx, b.ty] };
+      this.flyer = { id: b.id, home: [b.tx, b.ty], rush: minute < RUSH_UNTIL && !this.rushed ? 'due' : undefined };
+      this.rushed = true;
     }
     const fl = this.flyer!;
     const size = (DEFS.casernevolante as BuildingDef).size;
     const at = ([tx, ty]: [number, number]) => ({ x: (tx + (size >> 1)) * FP + FP / 2, y: (ty + (size >> 1)) * FP + FP / 2 });
     const wave = [...this.wave].map((id) => w.entities.get(id)).filter((u): u is Entity => !!u && !!w.fightsWith(u));
     const body = this.body(wave);
-    const target = body && this.enemyTarget(home);
-    // Out once a wave of six stands near its target; back once the wave is lost or held, the base raided or it hurt.
-    if (!fl.out && !this.scared && !this.danger && wave.length >= 6 && body && target && dist(body.x, body.y, target.x, target.y) < 25 * FP && b.hp * 2 >= b.maxHp) {
-      const d = dist(target.x, target.y, home.x, home.y);
-      const k = Math.min(1, (18 * FP) / Math.max(d, 1));
-      fl.out = this.landing(target.x + Math.trunc((home.x - target.x) * k), target.y + Math.trunc((home.y - target.y) * k), size);
-    } else if (fl.out && (this.scared || this.danger || !wave.length || b.hp * 2 < b.maxHp)) fl.out = undefined;
+    const enemy = this.enemyTarget(home);
+    const target = body && enemy;
+    const short = (tiles: number) => {
+      const d = dist(enemy!.x, enemy!.y, home.x, home.y);
+      const k = Math.min(1, (tiles * FP) / Math.max(d, 1));
+      return this.landing(enemy!.x + Math.trunc((home.x - enemy!.x) * k), enemy!.y + Math.trunc((home.y - enemy!.y) * k), size);
+    };
+    const hurtB = b.hp * 2 < b.maxHp;
+    // Rush: its spot once, kept; over at RUSH_UNTIL, hurt or raided.
+    if (fl.rush === 'due') fl.rush = enemy ? short(RUSH_SHORT) : undefined;
+    if (fl.rush && (minute >= RUSH_UNTIL || hurtB || this.danger)) fl.rush = undefined;
+    // Forward: out once a wave of six stands near its target.
+    if (!fl.rush && !fl.out && !this.scared && !this.danger && wave.length >= 6 && body && target && dist(body.x, body.y, target.x, target.y) < 25 * FP && !hurtB) {
+      fl.out = short(18);
+    } else if (fl.out && (this.scared || this.danger || !wave.length || hurtB)) fl.out = undefined;
+    // Pont-levis: armed enemies within 20 tiles of the ramp's top, none of our soldiers below it within 15.
+    const ramp = this.rampOf(home);
+    if (ramp && !fl.gate) fl.gate = this.landing(ramp.x, ramp.y, size, home);
+    const below = (u: Entity) => !this.onPlateau(home, Math.floor(u.x / FP), Math.floor(u.y / FP), 1);
+    // Walkers below the plateau only (not flyers, not a raid already in), two at least, seen GATE_AFTER seconds on end;
+    // once shut, held RAISE_AFTER seconds past the last of them and GATE_HOLD seconds past its landing (a scout seen
+    // once, or one of ours stepping down, had it flying to and fro: 20 lifts in a game).
+    const threat = !!ramp && this.visibleFoes().filter((e) => e.def.kind === 'unit' && !flies(e) && below(e) && dist(e.x, e.y, ramp.x, ramp.y) < 20 * FP).length >= 2;
+    // Ours below: soldiers and workers by the ramp, or a builder asking the way (it opens at once, whatever the hold).
+    const way = this.wayOut !== undefined && w.tick - this.wayOut < ticks(10);
+    const oursBelow = !!ramp && (way || [...ctx.army, ...ctx.serfs].some((u) => !flies(u) && dist(u.x, u.y, ramp.x, ramp.y) < 15 * FP && below(u)));
+    if (!threat) fl.seen = undefined;
+    else if (!oursBelow && w.tick - (fl.seen ??= w.tick) >= ticks(GATE_AFTER)) fl.shutUntil = Math.max(fl.shutUntil ?? 0, w.tick + ticks(RAISE_AFTER));
+    const onGate = b.type === 'casernevolante' && !!fl.gate && b.tx === fl.gate[0] && b.ty === fl.gate[1];
+    if (!onGate) fl.gateAt = undefined;
+    else if (fl.gateAt === undefined) fl.shutUntil = Math.max(fl.shutUntil ?? 0, (fl.gateAt = w.tick) + ticks(GATE_HOLD));
+    const shut = !!fl.gate && !hurtB && !way && (fl.shutUntil ?? 0) > w.tick;
+    const dest = fl.rush ?? fl.out ?? (shut ? fl.gate : undefined) ?? fl.home;
     if (b.type === 'casernevolante') {
-      const atHome = b.tx === fl.home[0] && b.ty === fl.home[1];
-      // Landed: up when it should be elsewhere (forward, or home again), its queue emptied first.
-      fl.leaving = atHome === !!fl.out;
+      const there = b.tx === dest[0] && b.ty === dest[1];
+      // Landed: up when it should be elsewhere, its queue emptied first.
+      fl.leaving = !there;
       if (fl.leaving) {
         if (b.queue.length) ctx.out.push({ player: this.player, kind: 'cancel', ids: [b.id] });
         else if (b.abilityCd === 0) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'envol' });
-      } else if (!atHome && target) {
-        // Out: its units wait by it, on its side toward the target, for the next wave.
-        const d = Math.max(dist(b.x, b.y, target.x, target.y), 1);
+      } else if ((dest === fl.rush || dest === fl.out) && enemy) {
+        // Out: its units wait by it, on its side toward the enemy, for the next wave.
+        const d = Math.max(dist(b.x, b.y, enemy.x, enemy.y), 1);
         const k = ((size / 2 + 2) * FP) / d;
-        const [rx, ry] = [b.x + Math.trunc((target.x - b.x) * k), b.y + Math.trunc((target.y - b.y) * k)];
+        const [rx, ry] = [b.x + Math.trunc((enemy.x - b.x) * k), b.y + Math.trunc((enemy.y - b.y) * k)];
         if (!b.rally || dist(b.rally.x, b.rally.y, rx, ry) > FP) ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: rx, y: ry });
-      } else if (atHome && b.rally && dist(b.rally.x, b.rally.y, rally.x, rally.y) > 3 * FP) ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: rally.x, y: rally.y });
+        // Rush: a Fortin raised by it (a worker sent from home), asked again a minute later if none stands.
+        if (dest === fl.rush) {
+          fl.post = dest;
+          this.rushFortin(ctx, b);
+        }
+      } else if (!b.rally || dist(b.rally.x, b.rally.y, rally.x, rally.y) > 3 * FP) ctx.out.push({ player: this.player, kind: 'smart', ids: [b.id], x: rally.x, y: rally.y });
       return;
     }
-    // Aloft: to its landing spot forward, else home to its own (or the nearest free one, its place taken meanwhile).
+    // Aloft: to where it should be (its place taken meanwhile: the nearest free one).
+    fl.leaving = false;
     if (b.abilityCd > 0) return;
-    if (!fl.out && !w.canPlace('casernevolante', fl.home[0], fl.home[1], this.player)) {
-      const near = this.landing(at(fl.home).x, at(fl.home).y, size);
-      if (near) fl.home = near;
+    if (!w.canPlace('casernevolante', dest[0], dest[1], this.player)) {
+      const near = this.landing(at(dest).x, at(dest).y, size, dest === fl.gate ? home : undefined);
+      if (!near) {
+        if (dest === fl.rush) fl.rush = undefined;
+        else if (dest === fl.out) fl.out = undefined;
+        else if (dest === fl.gate) fl.shutUntil = undefined;
+        return;
+      }
+      if (dest === fl.home) fl.home = near;
+      else if (dest === fl.rush) fl.rush = near;
+      else if (dest === fl.out) fl.out = near;
+      else fl.gate = near;
+      return;
     }
-    if (fl.out && !w.canPlace('casernevolante', fl.out[0], fl.out[1], this.player)) fl.out = this.landing(at(fl.out).x, at(fl.out).y, size);
-    const p = at(fl.out ?? fl.home);
+    const p = at(dest);
     if (!(b.order?.kind === 'cast' && b.order.x !== undefined && dist(b.order.x, b.order.y!, p.x, p.y) < FP)) ctx.out.push({ player: this.player, kind: 'ability', ids: [b.id], name: 'atterrissage', x: p.x, y: p.y });
   }
 
+  /** Rush (flyBarracks): a Fortin by the Caserne volante landed near the enemy, by a worker from home, one at a time, its price kept back while it walks. */
+  private rushFortin(ctx: Turn, b: Entity): void {
+    const { w, serfs, home } = ctx;
+    const fort = DEFS.fortin as BuildingDef;
+    if (w.lacks(this.player, 'fortin')) return;
+    if ([...w.entities.values()].some((e) => e.owner === this.player && e.type === 'fortin' && dist(e.x, e.y, b.x, b.y) < 8 * FP)) return;
+    // A worker on its way: its price kept back until it arrives (the world takes it there), none sent after it.
+    if (serfs.some((s) => s.order?.kind === 'build' && s.order.type === 'fortin' && dist((s.order.tx! + fort.size / 2) * FP, (s.order.ty! + fort.size / 2) * FP, b.x, b.y) < 9 * FP)) {
+      ctx.minerals -= fort.cost.minerals;
+      ctx.energy -= fort.cost.energy;
+      return;
+    }
+    if (ctx.minerals < fort.cost.minerals || ctx.energy < fort.cost.energy) return;
+    const spot = this.spot('fortin', home, { x: b.x, y: b.y });
+    if (!spot || dist((spot[0] + fort.size / 2) * FP, (spot[1] + fort.size / 2) * FP, b.x, b.y) > 8 * FP || this.underFire({ x: (spot[0] + fort.size / 2) * FP, y: (spot[1] + fort.size / 2) * FP })) return;
+    const worker = serfs.filter((s) => s.order?.kind === 'gather' && s.carry === 0).sort((a, c) => dist(a.x, a.y, b.x, b.y) - dist(c.x, c.y, b.x, b.y) || a.id - c.id)[0];
+    if (!worker) return;
+    ctx.out.push({ player: this.player, kind: 'build', ids: [worker.id], type: 'fortin', tx: spot[0], ty: spot[1] });
+    ctx.minerals -= fort.cost.minerals;
+    ctx.energy -= fort.cost.energy;
+  }
+
   /** A footprint where a building of this size may land, nearest the point (within 6 tiles); ties toward the map's corner the point faces from, as spot() does. */
-  private landing(x: number, y: number, size: number): [number, number] | undefined {
+  private landing(x: number, y: number, size: number, plateau?: Entity): [number, number] | undefined {
     const w = this.world;
     const [cx, cy] = [Math.floor(x / FP) - (size >> 1), Math.floor(y / FP) - (size >> 1)];
     const sx = 2 * x < w.map.width * FP ? 1 : -1;
@@ -1688,7 +1791,7 @@ export class AI {
     let key = [Infinity, 0, 0];
     for (let ty = cy - 6; ty <= cy + 6; ty++) {
       for (let tx = cx - 6; tx <= cx + 6; tx++) {
-        if (!w.canPlace('casernevolante', tx, ty, this.player)) continue;
+        if (!w.canPlace('casernevolante', tx, ty, this.player) || (plateau && !this.onPlateau(plateau, tx, ty, size))) continue;
         const k = [(tx - cx) * (tx - cx) + (ty - cy) * (ty - cy), (tx - cx) * sx, (ty - cy) * sy];
         if (k[0] < key[0] || (k[0] === key[0] && (k[1] < key[1] || (k[1] === key[1] && k[2] < key[2])))) [best, key] = [[tx, ty], k];
       }
@@ -1947,7 +2050,7 @@ export class AI {
     const allied = [...w.entities.values()].filter((b) => b.def.kind === 'building' && b.owner !== this.player && b.owner >= 0 && !w.hostile(b.owner, this.player));
     // Dieux: their esprits at work count as the base too (raids killed them by waves, up to 33 in a game, while the
     // army stayed out: the fields lie beyond the reach watched around the buildings).
-    const guarded = this.faction.gods ? [...buildings, ...serfs.filter((s) => s.order?.kind === 'gather')] : buildings;
+    const guarded = this.faction.gods ? [...buildings, ...serfs.filter((s) => s.order?.kind === 'gather')] : buildings.filter((b) => !this.outpost(b));
     const raid = this.threat(guarded) ?? (allied.length ? this.threat(allied) : undefined);
     // A raid of flyers none of the army can shoot holds no wave home (a flyer watching a Pod kept a full wave of
     // ground socles there).
