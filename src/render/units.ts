@@ -4726,6 +4726,7 @@ export class EntityRenderer {
       // Nor through him: bent over the blow, his plated hips and the leg knelt behind came out through it as it hung
       // (the user, 10/12): each joint, top down, turned out just enough for its stretch of cloth to pass behind them.
       const obs = (ud.capeObs ??= capeObstacles(v.model, r.capes![0])) as [SkinnedMesh, number][];
+      const clear = new URLSearchParams(location.search).get('alt') === 'clair' ? CAPE_CLEAR_ROBE : CAPE_CLEAR;
       for (let i = 0; i < r.capes!.length; i++) {
         const c = r.capes![i];
         const next = r.capes![i + 1];
@@ -4737,7 +4738,7 @@ export class EntityRenderer {
           const p = c.worldToLocal(m.getVertexPosition(k, CAPE_W));
           const along = (p.y * seg.y + p.z * seg.z) / seg.length();
           if (along < 0 || along > len || Math.abs(p.x) > 0.55) continue;
-          turn = Math.max(turn, Math.atan2(-p.z, -p.y) - at + CAPE_CLEAR / Math.max(0.3, Math.hypot(p.y, p.z)));
+          turn = Math.max(turn, Math.atan2(-p.z, -p.y) - at + clear / Math.max(0.3, Math.hypot(p.y, p.z)));
         }
         if (turn > 0) {
           c.rotation.x += turn;
@@ -6059,8 +6060,10 @@ const THOR_T = new Vector3();
 const CAPE_W = new Vector3();
 /** The cape's last joint to its hem, against that joint's own stretch (CAPE_JOINTS 0.4, 0.75; the hem at 1). */
 const CAPE_HEM = 0.25 / 0.35;
-/** How far the cape keeps off his body as it clears it (model units): its cloth's thickness and a little more. */
+/** How far the cape keeps off his body as it clears it (model units): its cloth's thickness and a little more. The
+ * light-robed Thor (models.ts ALT_MODEL, ?alt=clair) further: round under his robe, his hips showed through it. */
 const CAPE_CLEAR = 0.07;
+const CAPE_CLEAR_ROBE = 0.16;
 
 /**
  * Thor's body behind him, off the cape's cloth and below its top: a few hundred of its skinned vertices (mesh and
