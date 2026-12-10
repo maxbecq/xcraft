@@ -143,9 +143,13 @@ sol = cape.modifiers.new("epaisseur", "SOLIDIFY"); sol.thickness = 0.03; sol.off
 bpy.context.view_layer.objects.active = cape
 bpy.ops.object.modifier_apply(modifier="epaisseur")
 cm.materials.append(mat)
-# its inside and its rim on the lining's rows
+# its inside and its rim on the lining's rows: the faces turned towards the body (from a point inside it, under the
+# collar, its outside faces away)
 uvd = cm.uv_layers.active.data
-for p in cm.polygons[n_out:]:
+for p in cm.polygons:
+    c = p.center
+    away = (c.x - mid) * p.normal.x + (c.y - 0.05) * p.normal.y + (c.z - min(c.z, 2.9)) * p.normal.z
+    if away > 0 and abs(p.normal.length) > 0: continue
     for li in p.loop_indices:
         u, v = uvd[li].uv
         uvd[li].uv = (min(u, (CLASP - 8) / W), (LIN + 2 + (v * NH - 2) / (OUT - 4) * (BAND - LIN - 4)) / NH)

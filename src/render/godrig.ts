@@ -1100,7 +1100,7 @@ export function stepRig(r: Rig, x: number, z: number, dt: number, t: number, mov
  * The cape (RigSpec.flutter), hanging with its weight (the user, 11/12: walking, its hem stayed lifted, « pas
  * réaliste »): at rest a slow wave running down it; walking, its top and middle lift a little and swing with the step,
  * each joint lower down a little later and slower, the lowest turning back down so the hem hangs; fighting, it stands
- * off the back (his swing's haft and his bent robe went through it). Never forward of its rest, past its top joint.
+ * off the back a little (the haft's foot pushes it further: units.ts hammer). Never forward of its rest, past its top joint.
  */
 function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
   const k = r.walk;
@@ -1109,7 +1109,7 @@ function flutter(r: Rig, dt: number, t: number, fighting: boolean): void {
     const step = Math.sin(r.phase * 2 - i * 0.9) * (0.035 - i * 0.008) * k;
     const wave = Math.sin(t * 1.3 - i * 1.1 + r.seed) * 0.03 * (1 - 0.6 * k);
     const lift = [0.07, 0.04, -0.05][i] ?? 0;
-    const fight = [0.42, -0.06, -0.12][i] ?? 0;
+    const fight = [0.12, -0.03, -0.05][i] ?? 0;
     const want = (i ? 0 : 0.03) + lift * k + step + wave + fight * f;
     c.rotation.x += ((i ? want : Math.max(0, want)) - c.rotation.x) * Math.min(1, dt * (5 - i * 1.4));
     c.rotation.z = Math.sin(t * 0.9 - i * 0.8 + r.seed * 1.7) * (0.015 + 0.015 * k);
