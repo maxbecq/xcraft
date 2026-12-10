@@ -21,16 +21,17 @@ const raise = () => {
   const site = of(w, 0, 'intelligence').find((e) => e.buildLeft > 0)!;
   expect(site.buildLeft).toBeGreaterThan(0);
   expect(w.entities.has(drone.id)).toBe(false);
-  return { w, site, drones: of(w, 0, 'drone').length, bank: w.players[0].minerals };
+  return { w, site, drones: of(w, 0, 'drone').length, bank: w.players[0].minerals, energy: w.players[0].energy };
 };
 
 describe('a Z site cancelled (équilibreur 10/12)', () => {
   it('gives its drone back beside it, on an open tile off its ground, and its full price', () => {
-    const { w, site, drones, bank } = raise();
+    const { w, site, drones, bank, energy } = raise();
     const size = (DEFS.intelligence as BuildingDef).size;
     w.step([{ player: 0, kind: 'cancel', ids: [site.id] }]);
     expect(w.entities.has(site.id)).toBe(false);
     expect(w.players[0].minerals).toBe(bank + (DEFS.intelligence as BuildingDef).cost.minerals);
+    expect(w.players[0].energy).toBe(energy + (DEFS.intelligence as BuildingDef).cost.energy);
     const back = of(w, 0, 'drone');
     expect(back).toHaveLength(drones + 1);
     const d = back.find((e) => Math.abs(tileOf(e.x) - (site.tx + size / 2)) <= size && Math.abs(tileOf(e.y) - (site.ty + size / 2)) <= size)!;
@@ -38,6 +39,15 @@ describe('a Z site cancelled (équilibreur 10/12)', () => {
     const [x, y] = [tileOf(d.x), tileOf(d.y)];
     expect(x >= site.tx && x < site.tx + size && y >= site.ty && y < site.ty + size).toBe(false);
     expect(w.grid.open(x, y)).toBe(true);
+    expect(w.grid.level(x, y)).toBe(w.grid.level(site.tx, site.ty));
+  });
+
+  it('a site destroyed, not cancelled, gives no drone back', () => {
+    const { w, site, drones } = raise();
+    site.hp = 0;
+    run(w, 1);
+    expect(w.entities.has(site.id)).toBe(false);
+    expect(of(w, 0, 'drone')).toHaveLength(drones);
   });
 
   it('walled in all round: out on the nearest open tile all the same', () => {

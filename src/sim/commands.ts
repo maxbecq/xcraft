@@ -329,7 +329,8 @@ export function apply(this: World, c: Command): void {
         if (b.def.kind === 'building' && b.buildLeft > 0) {
           this.refund(c.player, b.def);
           // Équilibreur 10/12: the Z drone absorbed into a site cancelled comes back out beside it, on its level (the
-          // site's ground still shut, so not on it; walled in, the nearest open tile).
+          // site's ground still shut, so not on it; walled in, the nearest open tile, as a unit trained there). Back even
+          // over the supply cap, as an absorbed drone no longer counts (provisional: question to the balance designer).
           if (b.absorbed !== undefined) {
             const [x, y] = this.besideTile(b, { x: idiv(this.map.width * FP, 2), y: idiv(this.map.height * FP, 2) }, this.grid.level(b.tx, b.ty));
             this.spawn(FACTIONS.z.worker, b.owner, x * FP + FP / 2, y * FP + FP / 2);
