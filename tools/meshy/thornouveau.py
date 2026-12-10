@@ -78,6 +78,51 @@ bsdf.inputs["Roughness"].default_value = 1.0
 img = bsdf.inputs["Base Color"].links[0].from_node.image
 w, h = img.size
 px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
+
+def raster(ob, keep):
+    """The texels under the UV triangles of `ob`'s faces where keep(face centre) holds, a texel wider all round."""
+    m = np.zeros((h, w), dtype=bool)
+    uvl = ob.data.uv_layers.active.data
+    for f in ob.data.polygons:
+        if not keep(f.center): continue
+        t = np.array([uvl[i].uv[:] for i in f.loop_indices]) * [w, h]
+        for k in range(1, len(t) - 1):
+            a, b_, c = t[0], t[k], t[k + 1]
+            x0, x1 = int(max(0, min(a[0], b_[0], c[0]) - 2)), int(min(w - 1, max(a[0], b_[0], c[0]) + 2))
+            y0, y1 = int(max(0, min(a[1], b_[1], c[1]) - 2)), int(min(h - 1, max(a[1], b_[1], c[1]) + 2))
+            if x1 < x0 or y1 < y0: continue
+            yy, xx = np.mgrid[y0:y1 + 1, x0:x1 + 1] + 0.5
+            d = (b_[1] - c[1]) * (a[0] - c[0]) + (c[0] - b_[0]) * (a[1] - c[1])
+            if abs(d) < 1e-9: continue
+            l1 = ((b_[1] - c[1]) * (xx - c[0]) + (c[0] - b_[0]) * (yy - c[1])) / d
+            l2 = ((c[1] - a[1]) * (xx - c[0]) + (a[0] - c[0]) * (yy - c[1])) / d
+            e = 1.5 / max(1.0, np.ptp(t[:, 0]), np.ptp(t[:, 1]))  # a texel and a half past each edge
+            m[y0:y1 + 1, x0:x1 + 1] |= (l1 > -e) & (l2 > -e) & (1 - l1 - l2 > -e)
+    return m
+
+# The board's colours (the vigie, 10/12: « l'or est terne et ocre … la robe sort gris-bleu au lieu de blanc »): Meshy's
+# whites came out cool, (0.81, 0.83, 0.83) on average against the board's warm (0.89, 0.85, 0.80); its gold a little
+# deeper. The body's pale texels warmed and lifted to the board's, its gold lightened; the hammer's grey stone kept.
+stone = raster(hm, lambda c: True)
+rgb = px[..., :3]
+pale = (rgb.min(-1) > 0.3) & (rgb.max(-1) - rgb.min(-1) < 0.2) & ~stone
+rgb[pale] = np.clip(rgb[pale] * [1.09, 1.03, 0.96], 0, 1)
+warm = (rgb[..., 0] > 0.55) & (rgb[..., 1] > 0.3) & (rgb[..., 2] < 0.3) & (rgb[..., 0] - rgb[..., 2] > 0.35) & ~stone
+rgb[warm] = np.clip(rgb[warm] * [1.04, 1.07, 1.0] + [0, 0, 0.05], 0, 1)
+# The two gold stripes down his back, which Meshy drew on from the front band's edges and the board has not (the vigie,
+# 10/12: « retire-les dans la texture »): on the back of the robe between the belt and the hem's runes, every warm texel
+# filled from the white round it.
+back = raster(o, lambda c: c.y > 0.12 and 0.75 < c.z < 2.15 and abs(c.x) < 0.6) & ~stone
+stripe = back & (rgb[..., 0] - rgb[..., 2] > 0.12)
+fill = rgb.copy()
+fill[stripe] = rgb[back & ~stripe].mean(0)
+for _ in range(40):
+    nb = (np.roll(fill, 1, 0) + np.roll(fill, -1, 0) + np.roll(fill, 1, 1) + np.roll(fill, -1, 1)) / 4
+    fill[stripe] = nb[stripe]
+rgb[stripe] = fill[stripe]
+px[..., :3] = rgb
+img.pixels.foreach_set(px.ravel()); img.pack()
+print("pale texels warmed", int(pale.sum()), "gold lightened", int(warm.sum()), "back stripe texels filled", int(stripe.sum()), flush=True)
 r, g, b = px[..., 0], px[..., 1], px[..., 2]
 gold = (r > 0.55) & (g > 0.35) & (b < 0.45) & (r - b > 0.3)
 white = (px[..., :3].min(-1) > 0.62) & (px[..., :3].max(-1) - px[..., :3].min(-1) < 0.15)
