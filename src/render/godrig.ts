@@ -127,8 +127,12 @@ export interface RigSpec {
    * frame; arm 1 mirrored in x). Each forearm and hand on a bone of its own (`elbows`), the props' grip on arm 0's.
    */
   elbows?: { elbow: [number, number, number]; hand: [number, number, number] };
-  /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike. */
+  /** Arms posed held out (an A pose) brought down alongside the body this far (rad), at rest and walking alike; only
+   * the free ones (holding no props) when it has props. */
   armsDown?: number;
+  /** The reaching arm's forearm (`fore`) at rest, unbent this far (rad) from its modelled pose: a hand held up and
+   * out let down (Thor, the user 10/12: « bras droit plus proche du corps et moins levé »). */
+  foreRest?: number;
   /** A short, stocky walker: the body bobs deeper on each step and the shoulders roll against the hips. */
   stocky?: boolean;
   /**
@@ -215,9 +219,10 @@ export const RIGS: Record<string, RigSpec> = {
   // -x): the shaft upright in his fist at (-0.86, 2.39, 0.59), held out before him, the forearm level back to the
   // elbow at (-0.8, 2.42, -0.04); the left hand open by the thigh, out from it and forward, its elbow at (0.82, 2.42,
   // -0.02) (the armour's gauntlets, measured on thorarmure.py's model). Hips and knees as before.
-  thor: { kind: 'walk', depth: 0.4, hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.8, 2.42, -0.04], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
-    hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.45,
-    fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, ring: true, heavy: true, flutter: true, skirt: true },
+  thor: { kind: 'walk', hip: 1.25, top: 4.1, blend: 0.25, swing: 0.3, arms: [0.45, 2.95, 3.5], armZ: -0.15, armSwing: 0.4, freeSwing: 1, props: { marteau: 1 }, grip: [-0.86, 2.39, 0.59], grasp: [-0.8, 2.42, -0.04], pivot: 0.12, grounded: true, plant: true, reach: 0.6, knee: 0.62,
+    // the free arm in against the body, its hand let down, its elbow bending through the walk (no stiff stick, 10/12)
+    hands: [[1, -0.86, 2.39, 0.59, 0.22], [0, 1.07, 1.9, 0.3, 0.2]], elbowSwing: 0.75, armsDown: 0.22, foreRest: 0.4,
+    fore: { arm: 0, elbow: [0.82, 2.42, -0.02], hand: [1.07, 1.9, 0.3] }, heavy: true, flutter: true, skirt: true },
   odin: { kind: 'walk', depth: 0.4, hip: 1.3, blend: 0.4, swing: 0.2, plant: true, reach: 0.6, arms: [0.48, 2.25], ring: true },
   // Apollon v4 (Meshy 7.1 from the four views of chatgpt-fiche-david/, the David's canon, 05/12): shoulders at 2.6,
   // arms beyond |x| 0.42 hanging as modelled (no armsDown), bent at the elbows; each arm whole to its fingertips (limb),
@@ -1394,11 +1399,11 @@ function pose(r: Rig, x: number, z: number, dt: number, t: number, moving: boole
         const free = s.freeSwing !== undefined && !Object.values(s.props ?? {}).includes(i);
         ease(a, 'x', (i ? 1 : -1) * Math.sin(ph) * swing * ((free ? s.freeSwing : s.armSwing) ?? 0.6) * k + (fighting ? -0.25 : 0), 10);
       });
-    if (s.armsDown) r.arms.forEach((a, i) => ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
+    if (s.armsDown) r.arms.forEach((a, i) => !Object.values(s.props ?? {}).includes(i) && ease(a, 'z', (i ? 1 : -1) * s.armsDown!, 10));
     if (s.elbowSwing) {
       // Each forearm bends most a little after its arm has swung forward (its arm's sway, a quarter beat late).
       const bend = (i: number) => -s.elbowSwing! * (0.5 + 0.5 * (i ? 1 : -1) * -Math.sin(ph - 0.9)) * k;
-      if (r.fore && s.fore) r.fore.rotation.set(bend(s.fore.arm), 0, 0);
+      if (r.fore && s.fore) r.fore.rotation.set(bend(s.fore.arm) + (s.foreRest ?? 0), 0, 0);
       const held = Object.values(s.props ?? {})[0];
       if (held !== undefined) r.elbowFlex = bend(held) * 0.5;
     }

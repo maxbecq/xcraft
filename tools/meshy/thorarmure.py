@@ -73,7 +73,7 @@ nx = ROOT + GROW * (dx * c - dy * s_)
 ny = 0.05 + GROW * (dx * s_ + dy * c)
 nz = 3.45 + (W_[:, 2] - 3.45) * GROW
 # and tilted outward, their tips away from the helmet, as the board's spread wings
-TILT = math.radians(18)
+TILT = math.radians(40)  # (18: a high V, not the board's fan, the user 10/12)
 ox, oz = nx - ROOT, nz - 3.55
 nx, nz = ROOT + ox * math.cos(TILT) + oz * math.sin(TILT), 3.55 - ox * math.sin(TILT) + oz * math.cos(TILT)
 new = np.stack([side * nx, ny, nz], -1)
@@ -101,9 +101,9 @@ img = bsdf.inputs["Base Color"].links[0].from_node.image
 w, h = img.size
 px = np.array(img.pixels[:], dtype=np.float32).reshape(h, w, 4)
 
-def raster(ob, keep, at=None):
+def raster(ob, keep, at=None, nrm=None):
     """The texels under the UV triangles of `ob`'s faces where keep(face centre) holds, a texel wider all round; `at`
-    (h, w, 3), if given, takes each texel's place on the mesh."""
+    (h, w, 3), if given, takes each texel's place on the mesh, `nrm` its smooth normal there."""
     m = np.zeros((h, w), dtype=bool)
     co = ob.data.vertices
     uvl = ob.data.uv_layers.active.data
@@ -123,11 +123,17 @@ def raster(ob, keep, at=None):
             e = 1.5 / max(1.0, np.ptp(t[:, 0]), np.ptp(t[:, 1]))  # a texel and a half past each edge
             inside = (l1 > -e) & (l2 > -e) & (1 - l1 - l2 > -e)
             m[y0:y1 + 1, x0:x1 + 1] |= inside
-            if at is not None:
+            if at is not None or nrm is not None:
                 vi = [ob.data.loops[i].vertex_index for i in f.loop_indices]
-                pa, pb, pc = (np.array(co[vi[j]].co[:]) for j in (0, k, k + 1))
+                tri = (0, k, k + 1)
+            if at is not None:
+                pa, pb, pc = (np.array(co[vi[j]].co[:]) for j in tri)
                 pos = l1[..., None] * pa + l2[..., None] * pb + (1 - l1 - l2)[..., None] * pc
                 at[y0:y1 + 1, x0:x1 + 1][inside] = pos[inside]
+            if nrm is not None:
+                na, nb, nc = (np.array(co[vi[j]].normal[:]) for j in tri)
+                nn = l1[..., None] * na + l2[..., None] * nb + (1 - l1 - l2)[..., None] * nc
+                nrm[y0:y1 + 1, x0:x1 + 1][inside] = nn[inside]
     return m
 def box(m, rad):  # share of the square of side 2 rad + 1 round each texel where m holds
     c = np.pad(m.astype(np.float32), rad + 1).cumsum(0).cumsum(1)
@@ -169,8 +175,33 @@ for k, m in kinds.items():
     if k == "gold":
         v = rgb[m].max(-1); r = np.argsort(np.argsort(v)) / max(1, len(v) - 1)
         rgb[m] = rgb[m] * (0.45 + 0.55 * r ** 0.8)[:, None]
-# The hammer's head left the board's light grey (the user, 10/12: « le fait que le marteau soit gris clair ne me
-# gêne pas, ça fait contraste avec le vêtement »), its steel opaque under its aura (thorhammer.ts).
+# The board's shine painted in (the user, 10/12: « est-ce possible de "peindre" la brillance que l'on a sur le
+# modèle ? »): the matte texture lit as the board is, from above, front and his right, a bright streak where a
+# curve faces the light and its gold darkening to brown where it turns away; the game's light then falls on that.
+P_ = np.full((h, w, 3), np.nan, dtype=np.float32); N_ = np.zeros((h, w, 3), dtype=np.float32)
+raster(o, lambda c: True, P_, N_); raster(hm, lambda c: True, P_, N_)
+N_ /= np.maximum(np.linalg.norm(N_, axis=-1, keepdims=True), 1e-6)
+Ld = np.array([-0.45, -0.55, 0.7]); Ld /= np.linalg.norm(Ld)  # Blender frame: front -y, up z, his right -x
+Vd = np.array([0.0, -0.75, 0.66]); Vd /= np.linalg.norm(Vd)  # the game's camera, from the front and above
+Hd = (Ld + Vd) / np.linalg.norm(Ld + Vd)
+lam = np.clip(N_ @ Ld, 0, 1); spec = np.clip(N_ @ Hd, 0, 1)
+g = kinds["gold"] & (np.abs(N_).sum(-1) > 0.5)
+shade = 0.62 + 0.55 * lam[g]
+rgb[g] = rgb[g] * shade[:, None]
+rgb[g] = rgb[g] + (spec[g] ** 18 * 0.55)[:, None] * np.array([1.0, 0.86, 0.55])  # the streak, pale gold
+rgb[g] = rgb[g] + (spec[g] ** 60 * 0.35)[:, None]  # its white heart
+rgb[g] = np.clip(rgb[g], 0, 1)
+print("gold texels shone", int(g.sum()), "mean", np.round(rgb[g].mean(0), 3).tolist(), flush=True)
+# The hammer's head: the board's light grey steel, its lavender cast taken out and its bevels darkened (the vigie,
+# 10/12: pale and lilac under the aura, it still read as ice), lit the same way, a cold streak on its faces.
+hh = raster(hm, lambda c: c.z > 3.12) & used
+v = rgb[hh].mean(-1)
+r = np.argsort(np.argsort(v)) / max(1, len(v) - 1)
+grey = 0.15 + 0.3 * r ** 1.3  # (0.28 to 0.7: white as chalk under the game's sun)
+nh = N_[hh]; lh = np.clip(nh @ Ld, 0, 1); sh = np.clip(nh @ Hd, 0, 1)
+grey = grey * (0.65 + 0.4 * lh) + sh ** 24 * 0.15
+rgb[hh] = np.clip(grey[:, None] * np.array([0.98, 0.99, 1.0]), 0, 1)
+print("hammer head texels", int(hh.sum()), "mean", np.round(rgb[hh].mean(0), 3).tolist(), flush=True)
 px[..., :3] = rgb
 img.pixels.foreach_set(px.ravel()); img.pack()
 em = np.zeros_like(px); em[..., 3] = 1

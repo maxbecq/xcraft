@@ -4616,9 +4616,10 @@ export class EntityRenderer {
     else if (since < hold + rise) down = 1 - smoothstep((since - hold) / rise);
     const rest = 1 - up - down;
     if (since >= 0) arc = 2 + rest;
-    // Blended with the walk's pose (stepRig, which eases back from here); the arms' inward turn is the swing's alone.
-    const mix = (o: Object3D, axis: 'x' | 'z', poseUp: number, poseDown: number) => (o.rotation[axis] = (axis === 'z' ? 0 : o.rotation[axis] * rest) + poseUp * up + poseDown * down);
+    // Blended with the walk's pose (stepRig, which eases back from here); the arms' inward turn is the swing's alone,
+    // but for the free arm's, let down against his side (RigSpec.armsDown, the user 10/12).
     const [left0, right1] = r.arms;
+    const mix = (o: Object3D, axis: 'x' | 'z', poseUp: number, poseDown: number) => (o.rotation[axis] = (axis === 'z' && o !== left0 ? 0 : o.rotation[axis] * rest) + poseUp * up + poseDown * down);
     left0.rotation.y = 0; // the left arm's reach for the shaft (below) is worked out afresh each frame
     {
       // Both arms on the shaft, his left (+x, arm 0) reaching across to it.

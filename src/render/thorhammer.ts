@@ -79,9 +79,10 @@ function shell(): MeshBasicMaterial {
       float t = veinTime;
       // The camera is orthographic: its view along z in view space.
       // (a thin rim: wide and bright over the light grey steel it read as glass, as ice, the vigie 10/12)
-      float rim = pow(1.0 - clamp(abs(normalize(vN).z), 0.0, 1.0), 4.0);
+      // (still milky on its edges against the grey: narrower and bluer, the user 10/12)
+      float rim = pow(1.0 - clamp(abs(normalize(vN).z), 0.0, 1.0), 6.0);
       float breath = 0.85 + 0.15 * sin(t * 2.6) + 0.06 * sin(t * 7.1);
-      vec3 c = vec3(0.22, 0.5, 1.0) * rim * 0.6 * breath;
+      vec3 c = vec3(0.12, 0.38, 1.0) * rim * 0.45 * breath;
       if (!hammerLite) {
         // v7 (the user 05/12: fluid, not electric): a few short arcs, sharp and kinked, white-blue at heart, blue at
         // their edges; v8 (not intermittent): always there, drifting and redrawn without a break, never blinking.
