@@ -38,7 +38,8 @@
  *   --haut 2.3             hauteur visée au-dessus du sol (défaut : 45 % de la hauteur du sujet ; ou FILM_HAUT)
  *   FILM_ANGLE=90          la caméra tournée de tant de degrés autour du sujet, fixe pendant chaque plan (plusieurs angles :
  *                          un tournage par angle, puis ffmpeg concat)
-" *   FILM_EXTS=miniportail  les sujets portent ces extensions Isdaris (séparées par des virgules)
+ *   FILM_JS=script.js      une fonction (k, F, first, w) jouée à la mise en place (k = -1) puis à chaque image du plan
+ *   FILM_EXTS=miniportail  les sujets portent ces extensions Isdaris (séparées par des virgules)
  *   FILM_DOUBLE=1          le dernier sujet en Double énergétique (avec --nombre 2 : un vrai à côté de son double)
  *   FILM_VUE=7             hauteur de vue de tous les plans (tuiles), à la place de celle de chaque plan
  *   FILM_PLONGEE=15        la caméra à tant de degrés au-dessus de l'horizon (défaut : celle du jeu), pour voir un visage de face
@@ -411,6 +412,15 @@ try {
           (window.__film.decor ??= []).push(e.id);
         }
       }, String(opts.decor).split(';').map((d) => { const [t, xy, o] = d.split('@'); const [x, y] = xy.split(',').map(Number); return [t, x, y, +(o ?? 0)]; }));
+    // FILM_JS=script.js : une fonction (k, F, first, w) appelée une fois à la mise en place (k = -1, F.ids : les sujets
+    // posés), puis à chaque image (k de 0 à 1 dans le plan) : une file de production, deux Portails liés, un passage…
+    if (process.env.FILM_JS)
+      await page.evaluate(([src, ids]) => {
+        const F = window.__film;
+        F.ids = ids;
+        F.script = new Function('k', 'F', 'first', 'w', `(${src})(k, F, first, w)`);
+        F.script(-1, F, () => true, window.xcraft.world);
+      }, [readFileSync(resolve(process.env.FILM_JS), 'utf8'), placed.ids]);
     // Mise en place hors champ de la vidéo : le modèle chargé, la caméra sur le sujet (jusqu'à 10 s réelles).
     for (let i = 0; i < 300 && !(await page.evaluate(() => window.__film.ready())); i++) await page.evaluate(() => window.__film.step(1 / 30, 1 / 30));
     if (opts.journal) console.log('décor :', await page.evaluate(() => JSON.stringify((window.__film.decor ?? []).map((id) => { const e = window.xcraft.world.entities.get(id); return e ? [e.type ?? e.def?.name, +(e.x / 1024).toFixed(1), +(e.y / 1024).toFixed(1), !!window.xcraft.units.views.get(id)?.model] : null; }))));
@@ -446,6 +456,7 @@ try {
           const shots = [];
           for (let f = f0; f < f0 + count; f++) {
             F.at?.(f / n, F, first);
+            F.script?.(f / n, F, first, window.xcraft.world);
             F.follow(0.12);
             F.step(dt, play);
             shots.push(F.grab());
