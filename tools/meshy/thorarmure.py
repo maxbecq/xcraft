@@ -124,6 +124,25 @@ bx0, by0, bx1, by1 = x0_ - 4, y0_ - 4, x1_ + 4, y1_ + 4
 tw, th = bx1 - bx0, by1 - by0
 wimg = bpy.data.images.new("thor_ailes", tw, th)
 crop = np.ones((th, tw, 4), np.float32); crop[..., :3] = P[by0:by1, bx0:bx1]
+# The wing's gold run out over the board's grey round it (the user, 10/12: « le dessus de l'aile paraît gris et non
+# doré »): its edges and their walls sit on the outline, where the texels are the background's, or half so. Only the
+# wing's texels two in from its edge kept, the rest filled ring by ring from their neighbours.
+keep = mask[by0:by1, bx0:bx1].copy()
+for _ in range(2):
+    keep = keep & np.roll(keep, 1, 0) & np.roll(keep, -1, 0) & np.roll(keep, 1, 1) & np.roll(keep, -1, 1)
+col = crop[..., :3] * keep[..., None]; w_ = keep.astype(np.float32)
+for _ in range(40):
+    if w_.min() > 0: break
+    sc_ = sum(np.roll(np.roll(col, a_, 0), b_, 1) for a_ in (-1, 0, 1) for b_ in (-1, 0, 1))
+    sw_ = sum(np.roll(np.roll(w_, a_, 0), b_, 1) for a_ in (-1, 0, 1) for b_ in (-1, 0, 1))
+    grow = (w_ == 0) & (sw_ > 0)
+    col[grow] = sc_[grow] / sw_[grow][:, None]; w_[grow] = 1
+crop[..., :3] = np.where(keep[..., None], crop[..., :3], col)
+# The board's gold as raw paint read cream under the game's sun (its leading feather near white, the user 10/12): taken
+# to the body's gold (TINT below), its shadows deepened by rank the same way, the board's shine kept on top.
+cg = crop[..., :3] * np.array([0.88, 0.76, 0.58], np.float32)
+v_ = cg.max(-1); rk = np.argsort(np.argsort(v_.ravel())).reshape(v_.shape) / max(1, v_.size - 1)
+crop[..., :3] = np.clip(cg * (0.7 + 0.3 * rk ** 0.8)[..., None], 0, 1)
 wimg.pixels.foreach_set(crop[::-1].ravel()); wimg.pack()
 wm = bpy.data.materials.new("ailes"); wm.use_nodes = True
 wb = wm.node_tree.nodes["Principled BSDF"]
@@ -131,6 +150,16 @@ wb.inputs["Metallic"].default_value = 0.0; wb.inputs["Roughness"].default_value 
 wt = wm.node_tree.nodes.new("ShaderNodeTexImage"); wt.image = wimg
 wm.node_tree.links.new(wt.outputs["Color"], wb.inputs["Base Color"])
 def uvof(px, py): return ((px - bx0) / tw, 1 - (py - by0) / th)
+# The walls (the slab's edges) on one texel of the wing's own mid gold, deep inside it: on the outline's texels they
+# took the board's grey, then its feathers' white rim (the user, 10/12: « le dessus de l'aile paraît gris »).
+deep = mask.copy()
+for _ in range(6):
+    deep = deep & np.roll(deep, 1, 0) & np.roll(deep, -1, 0) & np.roll(deep, 1, 1) & np.roll(deep, -1, 1)
+dy_, dx_ = np.nonzero(deep)
+dc = P[dy_, dx_]; med = np.median(dc, 0)
+k_ = int(np.argmin(((dc - med) ** 2).sum(-1)))
+GOLD_PX = (float(dx_[k_]) + 0.5, float(dy_[k_]) + 0.5)
+print("wing wall gold", np.round(P[dy_[k_], dx_[k_]], 3).tolist(), "at", GOLD_PX, flush=True)
 bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
 # the outline's vertices drawn onto the board's edge (the mask half way), off the grid's steps
 ms = blur(mask.astype(np.float32), 2)
@@ -181,7 +210,7 @@ def wing(side):
             for (a, b), (c_, e) in (((0, 1), (-1, 0)), ((1, 2), (0, 1)), ((2, 3), (1, 0)), ((3, 0), (0, -1))):
                 ni, nj = i + c_, j + e
                 if 0 <= ni < cell.shape[0] and 0 <= nj < cell.shape[1] and cell[ni, nj]: continue
-                face([F[a], F[b], B[b], B[a]][::-1] if True else None, [pts[a], pts[b], pts[b], pts[a]][::-1])
+                face([F[a], F[b], B[b], B[a]][::-1], [GOLD_PX] * 4)
 wing(1); wing(-1)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 wme = bpy.data.meshes.new("ailes"); bm.to_mesh(wme); bm.free()
