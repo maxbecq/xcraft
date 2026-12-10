@@ -283,7 +283,8 @@ const PASSES: ((c: PassContext) => void)[] = [
  * lit by the match's lights, borrowed for the draw. A type the game shows before its turn compiles then, as before.
  */
 export class LateWarm {
-  private readonly queue: [string, number][];
+  /** Type, owner and, for one of its weapons alone (a building's kit), that weapon. */
+  private readonly queue: [string, number, string?][];
   private readonly scene = new Scene();
   private shapes: EntityRenderer | null = null;
   /** The type's meshes, drawn one at a time: each draw compiles one mesh's programs at most. */
@@ -319,14 +320,18 @@ export class LateWarm {
     const { m } = this;
     const item = this.queue.shift();
     if (!item) return false;
-    const [type, owner] = item;
+    const [type, owner, kit] = item;
     const map = m.world.map;
     const spare = new World(map, m.world.players.length);
     spare.players.forEach((p, i) => (p.faction = m.world.players[i].faction));
     const at = [(map.width / 2) * FP, (map.height / 2) * FP] as const;
-    spare.spawn(type, owner, ...at);
-    for (const kit of (DEFS[type] as { weapons?: string[] }).weapons ?? []) spare.spawn(type, owner, ...at).kit = kit;
-    if (DEFS[type].kind === 'building') spare.spawn(type, owner, ...at).buildLeft = 1;
+    if (kit) spare.spawn(type, owner, ...at).kit = kit;
+    else {
+      spare.spawn(type, owner, ...at);
+      if (DEFS[type].kind === 'building') spare.spawn(type, owner, ...at).buildLeft = 1;
+      // Each weapon a step of its own, next: built all in one, the Assimilateur's eight held a frame 400 ms (QA 0.9.256).
+      this.queue.unshift(...((DEFS[type] as { weapons?: string[] }).weapons ?? []).map((k): [string, number, string] => [type, owner, k]));
+    }
     this.scene.fog = m.scene.fog;
     this.scene.environment = m.scene.environment;
     this.shapes = new EntityRenderer(this.scene, map);

@@ -368,6 +368,21 @@ const MELEE = new Set(['zw_dechiqueteur']);
 /** The Déchiqueteur's saw on a walker: its radius as modelled (module units), and how much larger it is drawn. */
 const SAW_RADIUS = 0.14;
 const SAW_GROWTH = 2;
+/**
+ * mount()'s measures, which hang only on the body's shape and the weapon, not on the unit: its body's every point in its
+ * own frame (by type and the sizes of its parts: an HD swap measures again), the height the rays find under each weapon,
+ * each weapon model's own box. Measured each time, an Assimilateur's 36 000 points and 9 rays took 25 to 39 ms a weapon
+ * (a frame of 400 ms when the warm-up built its eight, QA 0.9.256).
+ */
+const MOUNT_BODY = new Map<string, { box: Box3; points: Vector3[] }>();
+const MOUNT_TOP = new Map<string, number>();
+const MODEL_BOX = new Map<string, Box3>();
+/** A weapon model's own box (as model() makes it, before it is placed), measured once a weapon. */
+function modelBox(name: string, o: Object3D): Box3 {
+  let b = MODEL_BOX.get(name);
+  if (!b) MODEL_BOX.set(name, (b = new Box3().setFromObject(o, true)));
+  return b.clone();
+}
 /** The Déchiqueteur's saw node (concepts-z/splitsaw.py) holds the blade and, in the same mesh, the fork that carries it
  * on the arm: the fork turned with the blade (the user, 08/12). Its triangles reaching wider than the blade's thickness
  * go to a mesh of their own, set where the saw is on the arm but not spun. The blade as modelled has no teeth where the
@@ -1216,16 +1231,22 @@ export class EntityRenderer {
       if ((o as Mesh).isMesh && !o.userData.rigid && !fx.has(o) && !/^z(leg|shin|rotor|wheel)_/.test(o.name) && !/^z(leg|shin|rotor|wheel)_/.test(o.parent?.name ?? '')) parts.push(o);
     });
     v.root.updateMatrixWorld(true);
-    // Measured in the body's own frame (glTF +Z forward), whatever way the unit faces.
-    const toBody = body.matrixWorld.clone().invert();
-    const box = new Box3();
-    const points: Vector3[] = [];
-    for (const o of parts) {
-      const m = o as Mesh;
-      const local = new Matrix4().multiplyMatrices(toBody, m.matrixWorld);
-      for (let i = 0; i < m.geometry.getAttribute('position').count; i++) points.push(m.getVertexPosition(i, new Vector3()).applyMatrix4(local));
+    // Measured in the body's own frame (glTF +Z forward), whatever way the unit faces; once a type (MOUNT_BODY), told
+    // apart by its parts' sizes (each unit has its own copies of the geometries; an HD swap changes their sizes).
+    const shapeKey = `${e.type}:${parts.map((o) => (o as Mesh).geometry.getAttribute('position').count).join(',')}`;
+    let measured = MOUNT_BODY.get(shapeKey);
+    if (!measured) {
+      const toBody = body.matrixWorld.clone().invert();
+      const points: Vector3[] = [];
+      for (const o of parts) {
+        const m = o as Mesh;
+        const local = new Matrix4().multiplyMatrices(toBody, m.matrixWorld);
+        for (let i = 0; i < m.geometry.getAttribute('position').count; i++) points.push(m.getVertexPosition(i, new Vector3()).applyMatrix4(local));
+      }
+      MOUNT_BODY.set(shapeKey, (measured = { box: new Box3().setFromPoints(points), points }));
     }
-    box.setFromPoints(points);
+    const { points } = measured;
+    const box = measured.box.clone();
     const centre = box.getCenter(new Vector3());
     const tune = WEAPON_MOUNTS[e.type] ?? {};
     if (tune.apex) {
@@ -1246,16 +1267,21 @@ export class EntityRenderer {
     const scale = ((((melee ? tune.meleeSize : undefined) ?? tune.size ?? 0.7) * grow * across) / 0.64 / bodyScale) * (fit.scale ?? 1);
     const spot = new Vector3(centre.x, 0, melee ? box.max.z - 0.2 * scale : centre.z + (tune.forward ?? 0) * size.z);
     // On the highest of the rays dropped round its foot: on a mounting ring's rim, not down its hole.
-    const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
-    let top = -Infinity;
-    for (let k = 0; k <= 8; k++) {
-      const a = (k * Math.PI) / 4;
-      const r = k ? (melee ? 0.1 : 0.25) * scale : 0;
-      const from = body.localToWorld(new Vector3(spot.x + r * Math.cos(a), box.max.y + 1, spot.z + r * Math.sin(a)));
-      const ray = new Raycaster(from, down);
-      ray.layers.enableAll(); // the unseen parts too
-      const hit = ray.intersectObjects(parts, false)[0];
-      if (hit) top = Math.max(top, body.worldToLocal(hit.point.clone()).y);
+    // once a type and weapon (MOUNT_TOP): the spot and the rays' spread hang on nothing else
+    const topKey = `${shapeKey}|${name}`;
+    let top = MOUNT_TOP.get(topKey) ?? -Infinity;
+    if (!MOUNT_TOP.has(topKey)) {
+      const down = new Vector3(0, -1, 0).transformDirection(body.matrixWorld);
+      for (let k = 0; k <= 8; k++) {
+        const a = (k * Math.PI) / 4;
+        const r = k ? (melee ? 0.1 : 0.25) * scale : 0;
+        const from = body.localToWorld(new Vector3(spot.x + r * Math.cos(a), box.max.y + 1, spot.z + r * Math.sin(a)));
+        const ray = new Raycaster(from, down);
+        ray.layers.enableAll(); // the unseen parts too
+        const hit = ray.intersectObjects(parts, false)[0];
+        if (hit) top = Math.max(top, body.worldToLocal(hit.point.clone()).y);
+      }
+      MOUNT_TOP.set(topKey, top);
     }
     const at = body.localToWorld(spot.setY(top > -Infinity ? top : box.max.y));
     // A building's Déchiqueteur: not on its roof, where a blade reaches nothing, but on a ring round its body at
@@ -1269,7 +1295,7 @@ export class EntityRenderer {
       const ring = new Mesh(new TorusGeometry(R, R * 0.07, 8, 40), RING_STEEL);
       ring.rotation.x = Math.PI / 2;
       const mod = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
-      const own = new Box3().setFromObject(mod, true);
+      const own = modelBox(name, mod);
       const s = (R * 0.9) / Math.max(own.max.x - own.min.x, own.max.z - own.min.z);
       mod.scale.setScalar(s);
       mod.position.set(0, R * 0.07, R);
@@ -1329,7 +1355,7 @@ export class EntityRenderer {
     let o: Object3D = model(name, teamMaterials[e.owner] ?? teamMaterials[0]);
     // Its muzzle, in its own frame: the middle of its front, halfway up (the Lance-flammes' jet starts there).
     const mod = o;
-    const own = new Box3().setFromObject(mod, true);
+    const own = modelBox(name, mod);
     const tip = new Vector3((own.min.x + own.max.x) / 2, (own.min.y + own.max.y) / 2, own.max.z);
     // In the body's frame (which faces glTF +Z, as the module does): it follows its heading, gait, lean, tier and fall.
     o.rotation.y = fit.yaw ?? 0;
