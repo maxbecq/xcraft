@@ -1195,8 +1195,6 @@ export function isGod(def: unknown): boolean {
   return !!d && d.kind === 'unit' && !!d.unique && d.faction === 'dieux' && !!d.levels;
 }
 
-export const unitDef = (type: string) => DEFS[type] as UnitDef;
-export const buildingDef = (type: string) => DEFS[type] as BuildingDef;
 
 /** Minerals carried per worker trip, and mining time per trip. */
 export const HARVEST = BALANCE.rules.harvest;
