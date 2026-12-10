@@ -378,7 +378,14 @@
    button under it (09/12); at 52 px, with the Z frame's padding, it still ran 5 px into the column. Narrower,
    hud-alt.ts touchBubble keeps it clear. */
 @media (orientation: portrait) {
-  :root body.z.z.mobile.mobile .hud-card.bubble .cmd-group > div { max-width: calc(4 * 48px + 3 * 6px); }
+  /* At most the room left of the quick actions' column (96 px: that column, the edges and the Z frame, in the
+     console's zoomed pixels): three tiles a row on a 375 px or narrower screen, or a larger interface size, where
+     four ran under the column again (revue 0.9.256, R4: 38-336 px against the column at 308 on a 375 px screen). */
+  :root body.z.z.mobile.mobile .hud-card.bubble .cmd-group > div {
+    max-width: min(calc(4 * 48px + 3 * 6px), calc(100 * var(--vw) - 96px));
+    /* Down to whole tiles (48 px and a 6 px gap), so three a row leave no empty strip at the right. */
+    max-width: min(calc(4 * 48px + 3 * 6px), calc(round(down, 100 * var(--vw) - 90px, 54px) - 6px));
+  }
   :root body.z.z.mobile.mobile .hud-card.bubble .cmd { width: 48px; height: 48px; }
   :root body.z.z.mobile.mobile .hud-card.bubble .cmd img { width: 42px; height: 42px; }
   /* Two costs in 48 px: smaller dot-matrix figures, or « ◆675 ⚡250 » lost its last ones. */
