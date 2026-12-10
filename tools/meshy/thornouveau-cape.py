@@ -8,10 +8,15 @@ top, every UV brought into it, the cape painted in the new band below (the glow 
 Marked `_cape` (1): godrig.ts procRig hangs it on a chain of three bones down the back (RigSpec.flutter), the arms
 take none of it.
 Runs on the game's model (thornouveau.py's output); the result goes to public/models as it is (not compress.sh).
-Usage: Blender -b --factory-startup -P thornouveau-cape.py -- in.glb out.glb [preview.png]"""
+Two gold clasps hold it at the shoulders; its inside a lining of its own (`--doublure=r,g,b`, the outside's blue if
+none). A motif can be laid over its outside (`--motif=over.png`: RGBA, its width along the cape from the collar to the
+hem, its height across it, left to right seen from behind), and lit (`--lueur=glow.png`, the same layout).
+Usage: Blender -b --factory-startup -P thornouveau-cape.py -- in.glb out.glb [--motif=over.png] [--lueur=glow.png]
+[--doublure=0.7,0.5,0.15]"""
 import sys, math, bpy, bmesh, numpy as np
 args = sys.argv[sys.argv.index("--") + 1:]
 src, dst = args[:2]
+opt = lambda k: next((a.split("=", 1)[1] for a in args if a.startswith(f"--{k}=")), None)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=src)
 body = bpy.data.objects["corps"]
@@ -56,6 +61,9 @@ ZT, ZH = 3.22, 0.34  # from the collar to a hand above the ground
 DROP = 0.16  # its top edge falling from the collar over the shoulders
 ROWS, COLS = 30, 44
 FOLDS = 3.5
+# the band's rows: the outside, then the lining and the clasps' gold side by side
+OUT, LIN = 440, 448
+CLASP = W - 64
 mid = np.median(torso[(torso[:, 2] > 0.8) & (torso[:, 2] < 1.6), 0])
 
 
@@ -82,7 +90,7 @@ for r in range(ROWS + 1):
         x = mid + X * hw
         zt = ZT - DROP * X * X
         z = zt + (ZH - zt) * v
-        fold = math.cos(2 * math.pi * FOLDS * u) * (0.015 + 0.1 * v ** 1.1)
+        fold = math.cos(2 * math.pi * FOLDS * u) * (0.025 + 0.13 * v ** 1.1)
         y = clear + 0.05 + 0.1 * v - 0.26 * X * X * (0.35 + 0.65 * v) + fold
         near = behind(z, x - 0.1, x + 0.1)  # its sides, wrapping round, kept off the robe
         if near is not None: y = max(y, near + 0.04)
@@ -91,7 +99,7 @@ for r in range(ROWS + 1):
 # Its yoke: the top edge carried forward over the shoulders (seen from above, as the game's camera does, a cape
 # starting behind them left their tops bare), resting on them; at the neck it stays at its back.
 YOKE = 4
-lid = torso[torso[:, 2] < 3.32]
+lid = torso[torso[:, 2] < 3.36]
 
 
 def surface(x, y):  # the body's top there
@@ -103,7 +111,8 @@ yoke = np.zeros((YOKE, COLS + 1, 3))
 for c in range(COLS + 1):
     x0, y0, z0 = grid[0, c]
     side = min(1.0, max(0.0, (abs(x0 - mid) - 0.22) / 0.28))
-    yf = y0 - (y0 - 0.1) * side * side * (3 - 2 * side) - 0.05
+    # (at the neck it comes up to it too: the robe's white collar showed in a jagged line over its edge)
+    yf = y0 - (y0 - 0.1) * side * side * (3 - 2 * side) - 0.05 - 0.1 * (1 - side)
     for k in range(YOKE):
         t = (YOKE - k) / YOKE  # the first row the furthest forward
         y = y0 + (yf - y0) * t
@@ -121,7 +130,7 @@ for r in range(ROWS):
         f = bm.faces.new((vs[r][c], vs[r][c + 1], vs[r + 1][c + 1], vs[r + 1][c]))
         for loop, (rr, cc) in zip(f.loops, ((r, c), (r, c + 1), (r + 1, c + 1), (r + 1, c))):
             # the band lies along the cape: its length across the atlas, its width up the band
-            loop[uvl].uv = ((rr / ROWS) * 0.998 + 0.001, (0.004 + 0.992 * cc / COLS) * BAND / NH)
+            loop[uvl].uv = ((rr / ROWS) * 0.998 + 0.001, (2 + (OUT - 4) * cc / COLS) / NH)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 cm = bpy.data.meshes.new("cape"); bm.to_mesh(cm); bm.free()
 cape = bpy.data.objects.new("cape", cm); bpy.context.scene.collection.objects.link(cape)
@@ -129,14 +138,45 @@ for p in cm.polygons: p.use_smooth = True
 # facing out behind him
 cm.calc_loop_triangles()
 if np.mean([p.normal.y for p in cm.polygons]) < 0: cm.flip_normals()
+n_out = len(cm.polygons)
 sol = cape.modifiers.new("epaisseur", "SOLIDIFY"); sol.thickness = 0.03; sol.offset = -1; sol.use_rim = True
 bpy.context.view_layer.objects.active = cape
 bpy.ops.object.modifier_apply(modifier="epaisseur")
 cm.materials.append(mat)
-n_cape = len(cm.vertices)
+# its inside and its rim on the lining's rows
+uvd = cm.uv_layers.active.data
+for p in cm.polygons[n_out:]:
+    for li in p.loop_indices:
+        u, v = uvd[li].uv
+        uvd[li].uv = (min(u, (CLASP - 8) / W), (LIN + 2 + (v * NH - 2) / (OUT - 4) * (BAND - LIN - 4)) / NH)
+
+
+def clasp(x, y, z, tilt):  # a gold disc with a boss, lying on the shoulder
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=0.085, radius2=0.075, depth=0.035)
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=16, radius1=0.045, radius2=0.03, depth=0.03, matrix=__import__("mathutils").Matrix.Translation((0, 0, 0.03)))
+    uvc = bm.loops.layers.uv.new("UVMap")
+    for f in bm.faces:
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uvc].uv = ((CLASP + 32 + co.x / 0.09 * 28) / W, (LIN + 32 + co.y / 0.09 * 28) / NH)
+    m = bpy.data.meshes.new("fermoir"); bm.to_mesh(m); bm.free()
+    o = bpy.data.objects.new("fermoir", m); bpy.context.scene.collection.objects.link(o)
+    o.location = (x, y, z); o.rotation_euler = tilt
+    m.materials.append(mat)
+    for p in m.polygons: p.use_smooth = True
+    return o
+
+
+# where the yoke's front edge rests on each shoulder
+clasps = []
+for sgn in (-1, 1):
+    c = int(round((0.5 + sgn * 0.33) * COLS))
+    x, y, z = grid[0, c]
+    clasps.append(clasp(x, y - 0.01, z + 0.02, (-0.55, sgn * 0.25, 0)))
 
 # --- its paint: team blue, the folds' lights and shadows, a lighter band along the hem
-L, A = W, BAND  # along its length (columns), across it (rows)
+L, A = W, OUT  # along its length (columns), across it (rows)
 s = (np.arange(L) + 0.5) / L
 a = (np.arange(A) + 0.5) / A
 SS, AA = np.meshgrid(s, a)
@@ -169,7 +209,25 @@ seam = (SS > HEM0 - 0.006) & ~band
 trim = np.array([0.36, 0.55, 1.0]) * (0.9 + 0.1 * ridge[..., None])
 col = np.where(band[..., None], trim, col)
 col = np.where(seam[..., None], deep * 0.8, col)
-B[:BAND, :, :3] = col
+over = opt("motif")
+if over:
+    o = bpy.data.images.load(over); O = np.array(o.pixels[:], np.float32).reshape(o.size[1], o.size[0], 4)[:A, :L]
+    col = col * (1 - O[..., 3:]) + O[..., :3] * O[..., 3:]
+B[:A, :, :3] = col
+lining = opt("doublure")
+lin = np.array([float(t) for t in lining.split(",")]) if lining else None
+# the lining: its own colour, or the outside's blue a little darker, its folds' shading kept
+fold_l = 0.75 + 0.25 * np.cos(2 * np.pi * FOLDS * (np.arange(BAND - LIN) + 0.5) / (BAND - LIN))[:, None]
+B[LIN:BAND, :CLASP, :3] = (lin if lin is not None else deep + (light - deep) * 0.4) * fold_l[..., None]
+# the clasps' gold: bright in its middle, a dark ring, a lit rim
+cy, cx = np.mgrid[0:64, 0:64]; rr = np.hypot(cx - 32, cy - 32) / 28
+gold = np.array([0.95, 0.74, 0.28]) * (1.05 - 0.45 * np.clip(rr, 0, 1))[..., None]
+gold = np.where(((rr > 0.55) & (rr < 0.68))[..., None], np.array([0.45, 0.28, 0.06]), gold)
+B[LIN:LIN + 64, CLASP:, :3] = np.clip(gold, 0, 1)
+glow_over = opt("lueur")
+if glow_over and nglow:
+    o = bpy.data.images.load(glow_over); E = np.array(o.pixels[:], np.float32).reshape(o.size[1], o.size[0], 4)[:A, :L]
+    G[:A, :, :3] = E[..., :3] * E[..., 3:]
 nbase.pixels.foreach_set(B.ravel()); nbase.pack()
 bsdf.inputs["Base Color"].links[0].from_node.image = nbase
 if nglow:
@@ -182,13 +240,22 @@ for img in (nbase, nglow):
 
 # --- joined to the body; marked `_cape` for the rig
 n_body = len(me.vertices)
+n_cape = len(cm.vertices)
 bpy.ops.object.select_all(action="DESELECT")
 cape.select_set(True); body.select_set(True)
 bpy.context.view_layer.objects.active = body
 bpy.ops.object.join()
+bpy.ops.object.select_all(action="DESELECT")
+for c in clasps: c.select_set(True)
+body.select_set(True)
+bpy.ops.object.join()
 me = body.data
-mark = np.zeros(len(me.vertices), np.float32); mark[n_body:] = 1
+mark = np.zeros(len(me.vertices), np.float32); mark[n_body:n_body + n_cape] = 1
 me.attributes.new("_cape", "FLOAT", "POINT").data.foreach_set("value", mark)
+# the clasps on the chest, none of them on the arms (the robe's mark: godrig.ts)
+robe = np.zeros(len(me.vertices), np.float32); me.attributes["_ROBE"].data.foreach_get("value", robe)
+robe[n_body + n_cape:] = 1
+me.attributes["_ROBE"].data.foreach_set("value", robe)
 print("cape vertices", int(mark.sum()), "of", len(mark), "top", ZT, "hem", ZH, "mid", round(float(mid), 3), flush=True)
 
 bpy.ops.object.select_all(action="SELECT")

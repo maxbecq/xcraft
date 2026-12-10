@@ -4680,6 +4680,20 @@ export class EntityRenderer {
       }
       r.root.updateMatrixWorld(true);
     }
+    // His cloth cape (godrig.ts flutter) stands off his back where the haft's foot would come through it (the user,
+    // 11/12: it pierced the cape as he struck): its top joint turned back just past the foot, then let fall slowly.
+    const cape = r.capes?.[0];
+    if (cape && up + down > 0 && this.thorHead(v, r.haft, THOR_T, true) && ud.thorButt) {
+      const foot = (cape.parent as Object3D).worldToLocal(THOR_T.copy(ud.thorButt as Vector3).applyMatrix4(THOR_M)).sub(cape.position);
+      const hang = r.capes![1]?.position;
+      if (hang && foot.y < -0.2 && Math.abs(foot.x) < 1) {
+        const need = Math.atan2(-foot.z, -foot.y) - Math.atan2(-hang.z, -hang.y) + 0.12;
+        if (need > cape.rotation.x) {
+          cape.rotation.x = need;
+          r.root.updateMatrixWorld(true);
+        }
+      }
+    }
     // The head meets the ground: the impact goes where it is, as posed (the user, 03/12), once per blow.
     if (since >= 0 && since < hold) {
       if (!ud.slammed && this.thorHead(v, r.haft, THOR_HEAD)) this.onHammer?.(THOR_HEAD);
@@ -4712,6 +4726,13 @@ export class EntityRenderer {
       const head = new Box3();
       for (let i = 0; i < pos.count; i++) if (p.fromBufferAttribute(pos, i).clone().sub(g).dot(THOR_SHAFT) > far - THOR_HEAD_LENGTH) head.expandByPoint(p);
       ud.thorMiddle = head.getCenter(new Vector3());
+      // The haft's foot: the points within a little of its near end (the cape stands off it, hammer()).
+      let near = Infinity;
+      for (let i = 0; i < pos.count; i++) near = Math.min(near, p.fromBufferAttribute(pos, i).sub(g).dot(THOR_SHAFT));
+      const foot = new Vector3();
+      let m = 0;
+      for (let i = 0; i < pos.count; i++) if (p.fromBufferAttribute(pos, i).clone().sub(g).dot(THOR_SHAFT) < near + 0.06) (foot.add(p), m++);
+      ud.thorButt = foot.divideScalar(Math.max(1, m));
       ud.thorSkin = skin;
       ud.thorBone = skin.skeleton.bones.indexOf(haft as never);
     }
