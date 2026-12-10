@@ -2,10 +2,10 @@ import { AdditiveBlending, BufferAttribute, CanvasTexture, Mesh, MeshBasicMateri
 import { veinTime } from './models';
 import { RIGS } from './godrig';
 
-/** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thordavid.py, held upright). */
-export const THOR_SHAFT = new Vector3(-0.13, 1, 0.2).normalize();
+/** Thor's hammer shaft, from his fist to the head (model frame, as made: tools/meshy/thornouveau.py, held upright). */
+export const THOR_SHAFT = new Vector3(0, 1, 0);
 /** How far the hammer's head reaches down the shaft from its far end (model units, measured on its mesh). */
-export const THOR_HEAD_LENGTH = 0.7;
+export const THOR_HEAD_LENGTH = 0.45;
 /** Low quality (mobile): the rim alone, no veins (main.ts sets it from the quality). */
 export const hammerLite = { value: false };
 /** How white-hot the hammer's head is (0 to some 1.5): his Courroux charged, and its blow landing (render/effects.ts).
