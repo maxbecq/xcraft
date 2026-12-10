@@ -208,7 +208,8 @@ export const RIGS: Record<string, RigSpec> = {
   // Gods: robed, legs under the robe; their circle on the ground.
   // Feet planted on all but Gaïa (the user, 03/12: they slid, the body going on while a foot was down).
   // Thor of 10/12 (the user: « générer une alternative à partir des planches 2D »): Meshy t2.5 from the face view of the
-  // painted board v2 (tools/meshy/thornouveau.py), his cloth cape in the team colour on its chain (flutter,
+  // painted board v2 (tools/meshy/thornouveau.py), since 10/12 in the armour of board 5 (thorarmure.py: its fist where the
+  // robe's was, within 0.05; the rest of the rig kept), his cloth cape in the team colour on its chain (flutter,
   // tools/meshy/thornouveau-cape.py; the user 11/12: « la cape simple blender », « la couleur joueur »). His
   // shoulders at 2.95, arms beyond the chest (|x| 0.45); his hammer a part of its own, whole on arm 1 (his right hand,
   // -x): the shaft upright in his fist at (-0.86, 2.39, 0.59), held out before him, the forearm level back to the

@@ -341,7 +341,7 @@ function socleDim(m: MeshStandardMaterial, top: number, fade: number): void {
 // Other generations kept to compare in game: `?alt=<suffix>` loads `<type>-<suffix>.glb` in place of `<type>-meshy.glb`.
 // The Temple and the Extracteur straight from Meshy t2.5 smart topology (04/12), before their stairs and hybrid.
 // The Temple primordial as Meshy 7.1 made it, before its Ionic columns (tools/meshy/primordial_meshy.py).
-// Thor in his light paint of 10/12 (white robe, gold runes), beside his dark one of board B v1 (tools/meshy/thorsombre.py).
+// Thor in his light paint of 10/12 (white robe, gold runes), beside his armour of board 5 (tools/meshy/thorarmure.py).
 const ALT_MODEL: Record<string, string> = { temple: 't25', puitsdivin: 't25', primordial: 'm71', thor: 'clair' };
 /** Models with no unit of their own, worn by a unit in some state (units.ts): loaded with it. */
 const MODEL_UNIT: Record<string, string> = { minotaureroi: 'minotaure' };
@@ -383,7 +383,8 @@ const STATIC_MESHY = ['moissonneur', 'conseil', 'grenier', 'caserne', 'mine', 'o
   'fontaine',
   // Thor of 10/12: Meshy t2.5 from the face view of the painted board v2, a meshy-n1 2K
   // texture, 4.18 high as before (tools/meshy/thornouveau.py; xcraft-revues/dieux/thor/nouveau-2d), his cloth cape added
-  // in Blender (tools/meshy/thornouveau-cape.py); repainted dark as board B v1 (tools/meshy/thorsombre.py), the light
+  // in Blender (tools/meshy/thornouveau-cape.py); since 10/12 in the armour of board 5 « Roi en armure », its skirt
+  // anthracite (tools/meshy/thorarmure.py; xcraft-revues/dieux/thor/tenues-1012/roi-armure), the robe in its light
   // paint kept as thor-clair.glb (?alt=clair)
   'thor',
   // the Porte d'Asgaard of board B in white marble (the user, 03/12), Rodin Low Poly (fal) as it is, 4.6 wide on its
