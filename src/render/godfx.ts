@@ -19,7 +19,9 @@ float box(vec2 p, vec2 lo, vec2 hi) { vec2 s = step(lo, p) * step(p, hi); return
 `;
 
 /** The kinds of mark, by number in the shader. */
-const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8 } as const;
+const KIND = { meander: 0, hiero: 1, sun: 2, ering: 3, vortex: 4, crack: 5, disc: 6, glyph: 7, rim: 8, bind: 9, crescent: 10 } as const;
+/** Kinds laid over the ground in plain blending (they darken it, or must read on pale sand), not added to it. */
+const OPAQUE: GroundKind[] = ['crack', 'rim', 'bind', 'crescent'];
 export type GroundKind = keyof typeof KIND;
 
 const GROUND = /* glsl */ `uniform int uKind; uniform float uK; uniform float uTime; uniform float uP; uniform float uSeed; uniform float uN; uniform vec3 uColor; varying vec2 vUv;
@@ -95,6 +97,36 @@ void main() {
     float hole = 1.0 - smoothstep(0.24 * o, 0.4 * o + 0.03 * gN(vec2(a * 4.0, uSeed)), r);
     gl_FragColor = vec4(uColor, clamp(max(crack, hole) * uK, 0.0, 1.0));
     return;
+  } else if (uKind == 9) {
+    // A ring that binds (Frigg's Soumission, after the user's pick of a LoL hook 09/12): a thin, sharp rim of light, a
+    // fainter one inside it, and inside them the ground darkened, see-through, a few bands of light turning slowly in it.
+    float rim = smoothstep(0.016, 0.006, abs(r - 0.94));
+    float halo = exp(-pow((r - 0.94) / 0.035, 2.0)) * 0.45;
+    float inner = smoothstep(0.01, 0.003, abs(r - 0.86)) * 0.55;
+    float bands = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float s = fract(turn * 2.0 - uTime * (0.05 + 0.02 * fi) * (i == 1 ? -1.0 : 1.0) + fi * 0.37 + uSeed);
+      float ri = 0.5 + 0.12 * fi + 0.04 * sin(turn * TAU * 2.0 + uTime * 0.3 + fi);
+      bands += exp(-pow((r - ri) / 0.014, 2.0)) * smoothstep(0.0, 0.08, s) * smoothstep(0.42, 0.18, s);
+    }
+    float lit = clamp(rim + halo + inner + bands * 0.75, 0.0, 1.0);
+    float dark = 0.62 * smoothstep(0.95, 0.88, r) * (0.8 + 0.2 * gF(p * 3.0 + uTime * 0.15));
+    vec3 c = mix(uColor * 0.08, mix(uColor, vec3(1.0), rim * 0.55), lit / max(lit + dark * (1.0 - lit), 1e-3));
+    gl_FragColor = vec4(c, clamp((lit + dark * (1.0 - lit)) * uK, 0.0, 1.0));
+    return;
+  } else if (uKind == 10) {
+    // A crescent of light running round a body: a sharp bright head, its body narrowing behind it into a tail.
+    float t = fract((a - uTime * 2.4) / TAU);
+    float span = 0.42;
+    float u = t / span;
+    float w = 0.09 * pow(1.0 - min(u, 1.0), 0.7) * smoothstep(0.0, 0.03, u);
+    float d = abs(r - 0.8);
+    float body = step(u, 1.0) * smoothstep(w + 0.008, w * 0.6, d);
+    float edge = step(u, 1.0) * smoothstep(0.012, 0.0, abs(d - w * 0.85)) * (1.0 - u);
+    vec3 c = mix(uColor, vec3(1.0), clamp(0.35 + edge, 0.0, 1.0));
+    gl_FragColor = vec4(c, clamp((body * (0.55 + 0.45 * (1.0 - u)) + edge) * uK, 0.0, 1.0));
+    return;
   } else if (uKind == 8) {
     // A thin line round a spot on the ground, drawn in the earth: where something went under.
     float line = exp(-pow((r - 0.86 + 0.03 * gN(vec2(a * 3.0, uSeed))) / 0.035, 2.0));
@@ -135,7 +167,7 @@ export class GroundFx {
   constructor(private readonly ground: Scene) {}
 
   private make(kind: GroundKind, color: number): Mark {
-    const dark = kind === 'crack' || kind === 'rim';
+    const dark = OPAQUE.includes(kind);
     const mesh = new Mesh(
       this.geo,
       new ShaderMaterial({
@@ -522,5 +554,86 @@ export class Crests {
     this.mesh.count = this.n;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.n = 0;
+  }
+}
+
+const TETHER_VERT = /* glsl */ `uniform vec3 uA; uniform vec3 uB; uniform float uW; varying vec2 vUv;
+void main() {
+  // A ribbon from uA to uB turned to the camera (position.x -0.5..0.5 along it, position.y across).
+  vec4 a = viewMatrix * vec4(uA, 1.0), b = viewMatrix * vec4(uB, 1.0);
+  vec2 d = b.xy - a.xy;
+  vec2 across = vec2(-d.y, d.x) / max(length(d), 1e-4);
+  vec4 mv = mix(a, b, position.x + 0.5);
+  mv.xy += across * position.y * uW;
+  gl_Position = projectionMatrix * mv;
+  vUv = vec2(position.x + 0.5, position.y * 2.0);
+}`;
+
+const TETHER_FRAG = /* glsl */ `uniform float uK; uniform float uHead; uniform float uTime; uniform vec3 uColor; varying vec2 vUv;
+void main() {
+  // Tapered at both ends, soft across with a white thread, lights running along it to its head.
+  float u = vUv.x;
+  if (u > uHead) discard;
+  float taper = pow(sin(3.1416 * clamp(u / max(uHead, 1e-3), 0.0, 1.0)), 0.6);
+  float x = abs(vUv.y) / max(taper, 1e-3);
+  if (x > 1.0) discard;
+  float body = 1.0 - smoothstep(0.15, 1.0, x);
+  float core = smoothstep(0.3, 0.0, x);
+  float run = 0.0;
+  for (int i = 0; i < 3; i++) run += exp(-pow((u - fract(uTime * 1.6 + float(i) / 3.0) * uHead) / 0.05, 2.0));
+  vec3 c = mix(uColor, vec3(1.0), clamp(core * (0.5 + run), 0.0, 1.0));
+  gl_FragColor = vec4(c, clamp(body * (0.55 + 0.45 * run) * uK, 0.0, 1.0));
+}`;
+
+type Tether = { mesh: Mesh<PlaneGeometry, ShaderMaterial>; from: () => Vector3; to: () => Vector3; age: number; life: number };
+
+/**
+ * Tethers: a soft beam, thin at both ends, thrown from one body to another, lights running along it (Frigg's Soumission,
+ * the user 09/12 after a LoL hook). Plain blending, to read on pale sand. Its ends follow the bodies while it lasts.
+ */
+export class Tethers {
+  private readonly live: Tether[] = [];
+  private readonly geo = new PlaneGeometry(1, 1, 24, 1);
+
+  constructor(private readonly scene: Scene) {}
+
+  /** From `from()` to `to()` (read each frame), `width` across, over `life` s: it runs out in its first fifth. */
+  add(from: () => Vector3, to: () => Vector3, color: number, width = 0.32, life = 0.9): void {
+    const mesh = new Mesh(
+      this.geo,
+      new ShaderMaterial({
+        vertexShader: TETHER_VERT,
+        fragmentShader: TETHER_FRAG,
+        uniforms: { uA: { value: new Vector3() }, uB: { value: new Vector3() }, uW: { value: width }, uK: { value: 0 }, uHead: { value: 0 }, uTime: { value: 0 }, uColor: { value: new Color(color) } },
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        side: DoubleSide,
+      }),
+    );
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 4;
+    mesh.userData.noPick = true;
+    this.scene.add(mesh);
+    this.live.push({ mesh, from, to, age: 0, life });
+  }
+
+  step(dt: number): void {
+    for (let i = this.live.length - 1; i >= 0; i--) {
+      const t = this.live[i];
+      t.age += dt;
+      if (t.age >= t.life) {
+        t.mesh.removeFromParent();
+        t.mesh.material.dispose();
+        this.live.splice(i, 1);
+        continue;
+      }
+      const u = t.mesh.material.uniforms;
+      u.uA.value.copy(t.from());
+      u.uB.value.copy(t.to());
+      u.uHead.value = Math.min(1, t.age / (t.life * 0.2));
+      u.uTime.value = t.age;
+      u.uK.value = MathUtils.smoothstep(t.age, 0, 0.05) * (1 - MathUtils.smoothstep(t.age, t.life * 0.55, t.life));
+    }
   }
 }
