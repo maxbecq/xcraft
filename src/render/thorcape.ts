@@ -4,10 +4,11 @@ import { veinTime } from './models';
 /**
  * Thor's energy cape (the user, 10/12: « je choisis de partir sur la variante avec la cape d'énergie »), an effect,
  * not cloth: one sheet from his shoulders down his back, on his rig's chest and hips so it follows his body. Made of
- * painted blue energy (the user, 11/12, after Frigg's Soumission v7, render/godfx.ts Tethers: painted textures, not
- * computed noise): its painted shape (dense and broad at the shoulders, folds down it, rags at its hem) and a painted
- * flow streaming down it at two paces, eroding its sides and hem into rags with a thin lit rim; one hue, deep blue; sharp arcs of lightning running down it, its edges rippling (in the vertex shader: no cloth
- * simulation). No additive balls of light (the spells' style). Render only; one draw more a Thor (models.ts model,
+ * energy (the user, 11/12, after Frigg's Soumission v7, render/godfx.ts Tethers: painted textures, not computed
+ * noise): one smooth, continuous sheet with a few broad soft folds, a painted flow streaming down inside it as light
+ * changes of density, a real hem (a clean, gently waving edge with a lighter border, no rags: « pas en filament »);
+ * one hue (TINTS: not blue, the players' colour); sharp arcs of lightning running down it, its edges rippling (in the
+ * vertex shader: no cloth simulation). No additive balls of light (the spells' style). Render only; one draw more a Thor (models.ts model,
  * per copy).
  */
 
@@ -90,30 +91,23 @@ function capeMaterial(): MeshBasicMaterial {
         float t = veinTime;
         // across the sheet (X, -1..1 from its middle); the painted textures' rows run top down (flipped: v 0 at the top)
         float X = (u - 0.5) * 2.0;
-        // the cape's painted shape (public/textures/fx-cape-forme.png: dense at the shoulders, folds down it, rags at
-        // its hem), still on the sheet; the painted flow (fx-cape-flux.png) streaming down it at two paces, the second
-        // mirrored (the doubling of Frigg's Soumission v7, render/godfx.ts); no computed noise
-        // (the painting's dense part drawn down to the hem: its rags left below it, the user 11/12: no trailing strands)
-        float shape = texture2D(uForme, vec2(u, 1.0 - v * 0.68)).r;
+        // one smooth, continuous sheet (the user, 11/12: « pas en filament mais avec un véritable ourlet »): its painted
+        // shape a few broad soft folds down it (public/textures/fx-cape-forme.png), the painted flow
+        // (fx-cape-flux.png) streaming down inside it at two paces as light changes of density, never cutting its edges
+        float shape = texture2D(uForme, vec2(u, 1.0 - v)).r;
         float f1 = texture2D(uFlux, vec2(u, (1.0 - v) * 1.1 + t * 0.42)).r;
         float f2 = texture2D(uFlux, vec2(1.0 - u, (1.0 - v) * 0.75 + t * 0.26 + 0.37)).r;
-        // dense and broad at the shoulders whatever the painting holds there, its sides soft
-        float across = 1.0 - smoothstep(0.72, 1.0, abs(X));
-        float top = (1.0 - smoothstep(0.2, 0.95, v)) * across;
-        float body = clamp(shape * (0.55 + 0.45 * f1) + 0.45 * top, 0.0, 1.0);
-        // eroded by the second flow, the more so down it and out to its sides, a thin lit rim on its rags
-        float th = 0.06 + 0.12 * v + 0.1 * abs(X);
-        float e = 0.35 * f2 + 0.8 * body + 0.1;
-        float keep = smoothstep(th, th + 0.25, e);
-        float rim = smoothstep(th, th + 0.04, e) - smoothstep(th + 0.06, th + 0.12, e);
-        // its hem, at the robe's: undone into a few broad rags (a coarse, slow read of the flow), fading softly
-        float broad = texture2D(uFlux, vec2(u * 0.35 + 0.2, 0.3 + t * 0.05)).r;
-        float hem = smoothstep(0.8, 1.0, v + (broad - 0.5) * 0.22);
-        float a = min(0.97, max(keep * (0.78 + 0.2 * body), 0.95 * top) * (1.0 - hem) * smoothstep(0.0, 0.04, v));
-        // one hue (TINT): deeper in its thin parts, brighter on its folds and its rags' rims
-        vec3 col = mix(${TINT.deep}, ${TINT.main}, body * (0.6 + 0.4 * f1));
-        col = mix(col, ${TINT.rim}, clamp(rim * 0.6, 0.0, 1.0));
-        a = max(a, rim * 0.45 * (1.0 - v) * (1.0 - hem));
+        // its sides soft but whole; its hem a clean edge, gently waving, underlined by a lighter border
+        float across = 1.0 - smoothstep(0.84, 1.0, abs(X));
+        float hemAt = 0.975 + 0.012 * sin(u * 18.8 + 0.6 + sin(t * 0.8) * 0.4);
+        float hem = smoothstep(hemAt - 0.008, hemAt, v);
+        float border = smoothstep(hemAt - 0.05, hemAt - 0.018, v) * (1.0 - hem);
+        float body = shape * (0.8 + 0.2 * f1);
+        float a = min(0.96, across * (0.92 + 0.08 * (f2 - 0.5)) * (1.0 - hem) * smoothstep(0.0, 0.04, v));
+        float keep = a;
+        // one hue (TINT): deeper in the folds' hollows, brighter on their ridges and along the hem's border
+        vec3 col = mix(${TINT.deep}, ${TINT.main}, smoothstep(0.62, 0.98, body));
+        col = mix(col, ${TINT.rim}, clamp(border * 0.85, 0.0, 1.0));
         // arcs of lightning running down it in jolts, over the smoke: thin kinked lines, each lit for a stretch
         float bolt = 0.0;
         for (int i = 0; i < 4; i++) {
@@ -128,7 +122,7 @@ function capeMaterial(): MeshBasicMaterial {
           bolt = max(bolt, line * stretch * flicker * (0.4 + 0.6 * keep));
         }
         col = mix(col, ${TINT.bolt}, bolt);
-        a = max(a, bolt * 0.9 * pow(1.0 - v, 0.6));
+        a = max(a, bolt * 0.9 * pow(1.0 - v, 0.6) * (1.0 - hem));
         outgoingLight = col;
         diffuseColor.a = a * opacity;
       }
