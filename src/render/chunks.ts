@@ -1,0 +1,83 @@
+import { Box3, BufferAttribute, BufferGeometry, Mesh, Object3D, Sphere, Vector3 } from 'three';
+
+const V = new Vector3();
+
+/**
+ * Cuts the big still meshes under `root` (the terrain's ground: one mesh over the whole
+ * map) into squares of `size` tiles, so the camera and the sun's shadow box skip the squares they do not see: whole,
+ * each was drawn every frame, twice (picture and shadow map), wherever the view stood. The squares share the mesh's
+ * vertices and material; only its triangle list is split. Left whole: meshes with groups, bones, morphs, children or
+ * a hook before drawing, and those that would give squares of under `perSquare` triangles on average (each square is
+ * one more draw call). Call it before the first drawing (the vertices are not yet on the graphics chip). The number
+ * of meshes cut.
+ */
+export function chunkStatic(root: Object3D, size: number, perSquare = 3000): number {
+  const meshes: Mesh[] = [];
+  root.traverse((o) => {
+    if (!(o instanceof Mesh) || (o as { isInstancedMesh?: boolean }).isInstancedMesh || (o as { isSkinnedMesh?: boolean }).isSkinnedMesh) return;
+    const g = o.geometry as BufferGeometry;
+    if (Array.isArray(o.material) || g.groups.length || Object.keys(g.morphAttributes).length || o.children.length) return;
+    if (!o.frustumCulled || o.onBeforeRender !== Object3D.prototype.onBeforeRender || g.drawRange.start !== 0 || g.drawRange.count !== Infinity) return;
+    if (o.parent) meshes.push(o);
+  });
+  let cut = 0;
+  for (const m of meshes) {
+    const squares = split(m.geometry, size, perSquare);
+    if (!squares) continue;
+    const parent = m.parent!;
+    const at = parent.children.indexOf(m);
+    const parts = squares.map((g) => {
+      const p = new Mesh(g, m.material);
+      p.name = m.name;
+      p.userData = { ...m.userData };
+      p.position.copy(m.position);
+      p.quaternion.copy(m.quaternion);
+      p.scale.copy(m.scale);
+      p.matrixAutoUpdate = m.matrixAutoUpdate;
+      p.matrix.copy(m.matrix);
+      p.layers.mask = m.layers.mask;
+      Object.assign(p, { castShadow: m.castShadow, receiveShadow: m.receiveShadow, renderOrder: m.renderOrder, visible: m.visible, customDepthMaterial: m.customDepthMaterial, customDistanceMaterial: m.customDistanceMaterial });
+      p.parent = parent;
+      return p;
+    });
+    parent.children.splice(at, 1, ...parts);
+    m.parent = null;
+    cut++;
+  }
+  return cut;
+}
+
+/** The geometry's triangles by square of `size` (by their centre), or null when not worth it. */
+function split(g: BufferGeometry, size: number, perSquare: number): BufferGeometry[] | null {
+  const pos = g.attributes.position;
+  if (!pos) return null;
+  const n = g.index ? g.index.count : pos.count;
+  const vertex = (i: number) => (g.index ? g.index.getX(i) : i);
+  const cells = new Map<string, number[]>();
+  for (let t = 0; t + 2 < n; t += 3) {
+    const [a, b, c] = [vertex(t), vertex(t + 1), vertex(t + 2)];
+    const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+    const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+    const key = `${Math.floor(x / size)},${Math.floor(z / size)}`;
+    let list = cells.get(key);
+    if (!list) cells.set(key, (list = []));
+    list.push(a, b, c);
+  }
+  if (cells.size < 2 || n / 3 / cells.size < perSquare) return null;
+  return [...cells.values()].map((list) => {
+    const part = new BufferGeometry();
+    for (const [name, attr] of Object.entries(g.attributes)) part.setAttribute(name, attr);
+    part.setIndex(new BufferAttribute(pos.count > 65535 ? new Uint32Array(list) : new Uint16Array(list), 1));
+    // Its own bounds: three's would take every vertex of the shared list, the whole map.
+    const box = new Box3();
+    for (const i of list) box.expandByPoint(V.fromBufferAttribute(pos, i));
+    const sphere = box.getBoundingSphere(new Sphere());
+    let r2 = 0;
+    for (const i of list) r2 = Math.max(r2, sphere.center.distanceToSquared(V.fromBufferAttribute(pos, i)));
+    sphere.radius = Math.sqrt(r2);
+    part.boundingBox = box;
+    part.boundingSphere = sphere;
+    part.userData = g.userData;
+    return part;
+  });
+}

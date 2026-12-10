@@ -4,7 +4,9 @@ import { Audio, type Sfx } from './audio';
 import { holdPointer } from './game/pointerlock';
 import { showRecap } from './game/recap';
 import { Recorder } from './game/recap-data';
-import { CameraRig, MAX_VIEW } from './camera';
+import { CameraRig, isoOffset, MAX_VIEW } from './camera';
+import { fitShadow } from './render/shadowfit';
+import { chunkStatic } from './render/chunks';
 import { stageAttract } from './game/attract';
 import { Hud } from './game/hud';
 import { freeAsSeen } from './game/hud-place';
@@ -230,6 +232,8 @@ const fog = createFog(map);
 // to be clicked on.
 const painted = biome.id === 'villenuit' ? new PaintedCity(map, fog, QUALITY_LEVEL === 'haute' ? 24 : 16) : null;
 const roads = biome.style === 'city' && !painted ? cityRoads(world) : undefined;
+/** The side of the squares the terrain's meshes are cut into, in tiles (render/chunks.ts). */
+const CHUNK_TILES = 24;
 const terrain = buildTerrain(map, roads?.texture);
 scene.add(terrain);
 addFog(terrain, fog, map);
@@ -242,6 +246,9 @@ if (painted) {
   terrain.visible = GFX.shadows > 0;
   scene.add(painted.root);
 }
+// The terrain in squares the view and the shadow box can leave out. Not the sanctuary's merged stonework: spread
+// over the whole map, a square of it would hold a few hundred triangles, cheaper drawn than one more draw call.
+chunkStatic(terrain, CHUNK_TILES);
 const decor = new Decor(map, world, biome.decorTint, !!biome.greyStones, painted ? [] : roads?.streets, !!biome.space, biome.decorSkip, biome.decorAdd);
 // The asteroids float over space, seen through the chasms and past the edges.
 const space = biome.space ? new Space(map.width, map.height) : null;
@@ -265,6 +272,7 @@ if (aurora) scene.add(aurora.root);
 scene.add(new HemisphereLight(biome.sky.color, biome.sky.ground, biome.sky.intensity));
 const sun = new DirectionalLight(biome.sun.color, biome.sun.intensity);
 const SUN_OFFSET = new Vector3(-22, 40, -12);
+const TO_CAMERA = isoOffset(1);
 /** A hammer blow's shake of the view at its strongest, as a share of the view's height (Thor, render/effects.ts quake). */
 const SHAKE = 0.012;
 const SHAKE_V = new Vector3();
@@ -528,8 +536,12 @@ function updateFog(): void {
   const t0 = performance.now();
   const tiles = revealed() ? world.vision[PLAYER].tiles.map(() => 2) : world.vision[PLAYER].tiles;
   const data = fog.image.data as Uint8Array;
-  for (let i = 0; i < tiles.length; i++) data[i] = tiles[i] === 2 ? 255 : tiles[i] === 1 ? 128 : 0;
-  fog.needsUpdate = true;
+  let changed = false;
+  for (let i = 0; i < tiles.length; i++) {
+    const v = tiles[i] === 2 ? 255 : tiles[i] === 1 ? 128 : 0;
+    if (data[i] !== v) [data[i], changed] = [v, true];
+  }
+  if (changed) fog.needsUpdate = true; // the whole map sent to the graphics chip again: only when sight changed
   minimap.fog(tiles);
   if (!bigBox.hidden) bigMap.fog(tiles);
   rec.add('fog', performance.now() - t0);
@@ -733,6 +745,20 @@ document.addEventListener('change', (e) => {
 
 // The loading screen (index.html) fills as the models arrive and lifts once the first pictures are drawn.
 const loading = document.getElementById('loading');
+/**
+ * The loading bar's share of each stage, as long as it takes (prod build, phone-sized, CPU slowed 4 times, 10/12: 44 %,
+ * 26 % and 28 % of the time): the page and its scripts up to the first model in (nothing is drawn meanwhile: the bar
+ * shows it in one step), the models and decor, then the match's warm-up (its shaders, portraits, first picture). It
+ * reaches the end only as the match is playable: before, it stood full through the whole warm-up, a third of the wait.
+ */
+const BAR = { start: 0.35, models: 0.6, warm: 0.97 };
+let barAt = 0;
+/** The bar moved on to `p`, never back. */
+const bar = (p: number) => {
+  if (p <= barAt) return;
+  barAt = p;
+  loading?.style.setProperty('--p', String(p));
+};
 /** Title screen: the longest the loading screen waits for the menu's fonts and the scene behind it. */
 const TITLE_WAIT_MS = 6000;
 /** Title screen: settled once the fonts the menu asked for are in (or failed). */
@@ -752,7 +778,7 @@ perf.loading('Modèles, décor');
 const loaded = Promise.all([
   loadModels([...shown, ...shown.flatMap((t) => LOOKS[t] ?? []), ...MINERAL_VARIANTS, ...(factions.includes('z') ? WEAPON_MODELS : [])], (done, total, type) => {
     stirred++;
-    loading?.style.setProperty('--p', String(0.9 * (done / total)));
+    bar(BAR.start + (BAR.models - BAR.start) * (done / total));
     perf.loading(`Modèle ${done}/${total} : ${type}`);
   }),
   told(`Décor (${biome.id})`, decor.load(scene, (m) => fogMaterial(m, fog, map))),
@@ -804,7 +830,10 @@ function loadFailed(why: string): void {
   });
   document.body.append(d);
 }
-ready.then(() => loading?.style.setProperty('--p', '1'));
+ready.then(() => {
+  bar(BAR.models);
+  rec.loaded('models');
+});
 if (!ATTRACT) {
   // Every portrait the match can show is readied behind the loading screen (render/portrait.ts). On a phone or tablet,
   // only our own side's and the neutral ones (below): the portrait is a second graphics context, which holds its own
@@ -828,6 +857,8 @@ if (!ATTRACT) {
   const stopped = new Promise<void>((r) => (started = r));
   // Then the match's first picture, drawn once behind the loading screen: the power network and the paving as they
   // stand, and the post-processing's own programs and buffers, which the first frame in play built (80 to 130 ms).
+  /** The warm-up's share of the bar, `f` from 0 to 1. */
+  const warming = (f: number) => bar(BAR.models + (BAR.warm - BAR.models) * f);
   const rehearse = () => {
     if (late()) return;
     power.update(world, sees, false, (o) => !SPECTATE && world.hostile(o, PLAYER));
@@ -845,6 +876,7 @@ if (!ATTRACT) {
       await new Promise((r) => setTimeout(r)); // the timer armed first: what follows runs inside the wait
       perf.loading('Pavage des Humains');
       if (factions.includes('humains') && !late()) paving.warm();
+      warming(0.05);
       perf.loading('Portraits, shaders de la partie');
       // Each begins with work of its own before it first waits: the time is asked again between them.
       const faces = late() ? undefined : hud.portrait.prewarm(TOUCH ? portraits.filter(([, owner]) => owner === PLAYER || owner < 0) : portraits, late);
@@ -855,8 +887,10 @@ if (!ATTRACT) {
       const onMap = (t: string, owner: number) => here.has(`${t}:${owner}`) || (owner < 0 && [...here].some((k) => k.startsWith(`${t}:`)));
       const now = portraits.filter(([t, o]) => onMap(t, o));
       lateWarm = new LateWarm({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, ghosts: !SPECTATE }, portraits.filter(([t, o]) => !onMap(t, o)), now.filter(([t]) => DEFS[t].kind === 'unit' && (DEFS[t] as { faction?: string }).faction === 'dieux'));
-      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE }, now).then(rehearse);
+      const shapes = late() ? undefined : compileScene({ renderer, scene, world, units, selected: input.selected, player: PLAYER, sees, seenAt, rig, sun, sunOffset: SUN_OFFSET, post, effects, extras: [...power.samples(), ...rubbleSamples()], stop: late, stopped, ghosts: !SPECTATE, progress: (f) => warming(0.05 + 0.85 * f) }, now).then(rehearse);
       await Promise.all([faces, shapes]);
+      warming(1);
+      rec.loaded('warm');
     })());
   }).then(start);
   if (!net) ready.then(() => countMatch(REPLAY ? 'replay' : SPECTATE ? 'spectateur' : 'ia', MAP.id, factions[PLAYER]));
@@ -1143,12 +1177,13 @@ function start(): void {
     lap('minimap');
     sun.target.position.copy(rig.target);
     sun.position.copy(rig.target).add(SUN_OFFSET);
-    // Zoomed out past the usual range, the shadow box widens with the view (softer shadows, none cut off).
+    // Zoomed out past the usual range, the shadow box may widen with the view (softer shadows, none cut off); within
+    // that, it holds only what the camera sees (render/shadowfit.ts).
     const reach = 34 * Math.max(1, rig.viewHeight / MAX_VIEW);
-    if (sun.shadow.camera.right !== reach) {
-      Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, far: 140 * reach / 34 });
-      sun.shadow.camera.updateProjectionMatrix();
-    }
+    const far = 140 * reach / 34;
+    const deeper = sun.shadow.camera.far !== far;
+    sun.shadow.camera.far = far;
+    if (fitShadow(sun.shadow.camera, sun.position, rig.target, seen, TO_CAMERA, 8, 2, reach) || deeper) sun.shadow.camera.updateProjectionMatrix();
     // Thor's hammer blows shake the whole view a moment, as in StarCraft II (the user, 03/12): only a blow on screen,
     // fainter towards its edges, at most one blow's worth however many land, none for players who asked their system
     // for less motion. Moved only for the drawing: picking, aiming and the view's footprint keep the still camera.
@@ -1188,8 +1223,10 @@ function start(): void {
   if (import.meta.env.DEV) Object.assign((window as unknown as { xcraft: object }).xcraft, { frame, effects, fxScene, scene, input, renderer, rec, units, hud });
   // Two frames on (the first compiles the shaders), the picture is ready: the loading screen fades away.
   rec.loaded('ready');
+  bar(0.99);
   requestAnimationFrame(() => requestAnimationFrame(() => {
     rec.loaded('playable');
+    bar(1);
     void menuFonts.then(() => {
       loading?.classList.add('done');
       setTimeout(() => loading?.remove(), 500);
@@ -1231,7 +1268,10 @@ function start(): void {
         if (dt < Math.max(LATE_CALM_S, latePace * LATE_PACE) || at - lateLast > LATE_FORCE_S * 1000) {
           lateLast = at;
           lateJust = true;
-          if (!lateWarm.step()) lateWarm = null;
+          if (!lateWarm.step()) {
+            lateWarm = null;
+            rec.loaded('warmed', true); // the warm-up's rest all ready (the measures' load.warmed)
+          }
         }
       }
     }

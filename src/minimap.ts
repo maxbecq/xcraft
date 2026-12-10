@@ -20,6 +20,8 @@ export class Minimap {
   private readonly scale: number;
   private readonly image: ImageData;
   private readonly base: Uint8ClampedArray;
+  /** The fog last drawn into `image`, tile by tile. */
+  private drawn: Uint8Array | null = null;
 
   /** Called with a right-clicked map point, in tiles. */
   onOrder: (x: number, y: number) => void = () => {};
@@ -188,10 +190,15 @@ export class Minimap {
   fog(tiles: Uint8Array): void {
     this.known = tiles;
     const d = this.image.data;
+    // Only the tiles whose sight changed since the last call: most of the map stays as it was between two calls.
+    const was = this.drawn?.length === tiles.length ? this.drawn : null;
+    let changed = !was;
     // Grey where explored but out of sight (as on the terrain, FOG_GLSL); where never explored, the map's layout
     // stays readable, very dark (the terrain itself is black there).
     // No little arrays per tile: this runs every few ticks over the whole map (it was 7 MB of garbage a second).
     for (let i = 0; i < tiles.length; i++) {
+      if (was && was[i] === tiles[i]) continue;
+      changed = true;
       const r = this.base[i * 4];
       const g = this.base[i * 4 + 1];
       const b = this.base[i * 4 + 2];
@@ -214,6 +221,9 @@ export class Minimap {
         d[i * 4 + 2] = b * 0.35;
       }
     }
+    if (!changed) return;
+    if (!was) this.drawn = new Uint8Array(tiles.length);
+    this.drawn!.set(tiles);
     this.tiles.getContext('2d')!.putImageData(this.image, 0, 0);
   }
 
