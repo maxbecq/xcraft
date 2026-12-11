@@ -2800,6 +2800,19 @@ const inCargo = (o: Object3D | null): boolean => !!o && (/^cargo/.test(o.name) |
 /** Layer no camera draws: parts kept only to be measured (legs, wheels, the body's box). */
 const MEASURED_ONLY = 31;
 
+/** A mesh's geometry copied in floats throughout (the packed models quantise normals), placed where the node puts it. */
+function worldCopy(o: Mesh): BufferGeometry {
+  const g = new BufferGeometry();
+  for (const [name, a] of Object.entries(o.geometry.attributes as Record<string, BufferAttribute>)) {
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+  }
+  g.setIndex(o.geometry.index ? Array.from(o.geometry.index.array) : null);
+  g.applyMatrix4(o.matrixWorld);
+  return g;
+}
+
 /**
  * A Z machine as one skinned mesh per material: a Hexapode's 51 parts become 10 draw calls. Each part is a bone
  * moving only its own vertices, so the legs, shins and wheels the animation turns carry their parts as before.
@@ -2823,14 +2836,7 @@ function rigidSkin(scene: Group): void {
     // A node with several materials loads as a group of meshes that do not move on their own: the group is the bone.
     const node = o.parent !== scene && o.matrix.equals(new Matrix4()) ? o.parent! : o;
     const bone = bones.includes(node) ? bones.indexOf(node) : bones.push(node) - 1;
-    const g = new BufferGeometry();
-    for (const [name, a] of Object.entries(o.geometry.attributes as Record<string, BufferAttribute>)) {
-      const out = new Float32Array(a.count * a.itemSize);
-      for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
-      g.setAttribute(name, new BufferAttribute(out, a.itemSize));
-    }
-    g.setIndex(o.geometry.index ? Array.from(o.geometry.index.array) : null);
-    g.applyMatrix4(o.matrixWorld);
+    const g = worldCopy(o);
     const n = g.getAttribute('position').count;
     g.setAttribute('skinIndex', new BufferAttribute(new Uint16Array(n * 4).fill(0).map((_, i) => (i % 4 ? 0 : bone)), 4));
     g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 ? 0 : 1)), 4));
@@ -2875,14 +2881,7 @@ function mergeGeodes(scene: Group): Group {
     while (p && !order.includes(p.name)) p = p.parent;
     const slot = Math.max(0, order.indexOf(p?.name ?? ''));
     // Floats throughout (the packed models quantise normals), placed where the node puts them.
-    const g = new BufferGeometry();
-    for (const [name, a] of Object.entries(o.geometry.attributes as Record<string, BufferAttribute>)) {
-      const out = new Float32Array(a.count * a.itemSize);
-      for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
-      g.setAttribute(name, new BufferAttribute(out, a.itemSize));
-    }
-    g.setIndex(o.geometry.index ? Array.from(o.geometry.index.array) : null);
-    g.applyMatrix4(o.matrixWorld);
+    const g = worldCopy(o);
     const slots = parts.get(o.material as Material) ?? parts.set(o.material as Material, [[], [], [], []]).get(o.material as Material)!;
     slots[slot].push(g);
   });
