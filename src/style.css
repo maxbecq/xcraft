@@ -967,14 +967,14 @@ body:has(.prod-panel:not([hidden])) .perf { display: none; }
 }
 /* Computers (as in StarCraft II): the picture fills the button, the hotkey stays in its corner, and the cost is left to the
    tooltip. */
-@media (min-height: 561px) and (min-width: 821px) {
-  .hud-card:not(.tree) .cmd small { display: none; }
-  body[class] .hud-card:not(.tree) .cmd.has-icon > :is(img, svg) { flex: 1 1 0; min-height: 0; width: 100%; height: auto; max-width: 100%; object-fit: contain; }
-  body[class] .hud-card:not(.tree) .cmd.has-icon { padding: 2px; }
+@media (min-height: 561px) and (min-width: 821px) { /* not touch tablets: their mobile interface keeps its costs */
+  body:not(.mobile) .hud-card:not(.tree) .cmd small { display: none; }
+  body:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > :is(img, svg) { flex: 1 1 0; min-height: 0; width: 100%; height: auto; max-width: 100%; object-fit: contain; }
+  body:not(.mobile) .hud-card:not(.tree) .cmd.has-icon { padding: 2px; }
   /* Units' and buildings' pictures: each brought to the same box (icon-fit.json, as in the build tree), so the drawing and not its margins fills the button. */
-  .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: var(--fit, 1); translate: var(--fx, 0) var(--fy, 0); }
-  .hud-card:not(.tree) .cmd.has-icon:not(.autocast):has(> img[data-icon]) { overflow: hidden; }
-  .hud-card:not(.tree) .cmd.has-icon kbd { z-index: 1; text-shadow: 0 0 3px #000, 0 0 2px #000, 0 1px 1px #000; }
+  body:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: var(--fit, 1); translate: var(--fx, 0) var(--fy, 0); }
+  body:not(.mobile) .hud-card:not(.tree) .cmd.has-icon:not(.autocast):has(> img[data-icon]) { overflow: hidden; }
+  body:not(.mobile) .hud-card:not(.tree) .cmd.has-icon kbd { z-index: 1; text-shadow: 0 0 3px #000, 0 0 2px #000, 0 1px 1px #000; }
 }
 /* Phones: a command with both a picture and a cost keeps the picture at the top, so the cost below never covers it. */
 @media (max-height: 560px), (max-width: 820px) {
