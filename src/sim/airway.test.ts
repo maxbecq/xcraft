@@ -69,6 +69,16 @@ describe('the great gateways flyers go round', () => {
     expect(Math.hypot(f.x - 46 * FP, f.y - 35 * FP)).toBeLessThan(FP);
   });
 
+  it('bring a goal within a body of the far side to that side, not back to the flyer\'s (Fable, 12/12)', () => {
+    for (const [[x, y], [gx, gy]] of [[[46, 55], [46, 40.3]], [[60, 42.6], [40.3, 42.6]]]) {
+      const w = new World(sanctuary());
+      const f = w.spawn('coleoptere', 0, x * FP, y * FP);
+      w.step([{ player: 0, kind: 'move', ids: [f.id], x: Math.round(gx * FP), y: Math.round(gy * FP) }]);
+      for (let i = 0; i < ticks(40) && f.order; i++) w.step([]);
+      expect(Math.hypot(f.x - gx * FP, f.y - gy * FP)).toBeLessThan(FP);
+    }
+  });
+
   it('take a goal inside a gateway out by the flyer\'s side, and let an idle flyer left in the stone fly out', () => {
     const w = new World(sanctuary());
     const r = FP / 2;

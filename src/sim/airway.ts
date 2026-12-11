@@ -66,10 +66,12 @@ export function airExit(blocks: readonly Block[], r: number, x: number, y: numbe
  * in the way, else by the blocks' corners, the shortest (blocks are few: a sanctuary has two). A block whose stone it is
  * in is left out (it flies straight out); one it only grazes (within its body and margin of the stone) it first leaves
  * by the nearest side, then goes round: left out too, it went straight at the stone and stuck there (Fable, 12/12). A
- * goal inside one is moved out by the side that costs the flyer least.
+ * goal inside one is moved out: by the side nearest the goal when it is only within a body of the stone, by the side
+ * that costs the flyer least when it is in the stone (Fable, 12/12: a goal grazing the far side came back to the near).
  */
 export function airPath(blocks: readonly Block[], r: number, x: number, y: number, gx: number, gy: number, width: number, height: number): number[] {
-  const all = blocks.filter((b) => !inside(b, x, y)).map((b) => grown(b, r));
+  const kept = blocks.filter((b) => !inside(b, x, y));
+  const all = kept.map((b) => grown(b, r));
   if (!all.length) return [gx, gy];
   const head: number[] = [];
   for (const b of all) {
@@ -78,10 +80,11 @@ export function airPath(blocks: readonly Block[], r: number, x: number, y: numbe
     [x, y] = least(exits(b, sx, sy), ([px, py]) => dist(sx, sy, px, py));
     head.push(x, y);
   }
-  for (const b of all) {
+  for (const [i, b] of all.entries()) {
     if (!inside(b, gx, gy)) continue;
     const [tx, ty] = [gx, gy];
-    [gx, gy] = least(exits(b, tx, ty), ([px, py]) => dist(x, y, px, py) + dist(px, py, tx, ty));
+    const stone = inside(kept[i], tx, ty);
+    [gx, gy] = least(exits(b, tx, ty), ([px, py]) => (stone ? dist(x, y, px, py) : 0) + dist(px, py, tx, ty));
   }
   gx = Math.max(0, Math.min(width - 1, gx));
   gy = Math.max(0, Math.min(height - 1, gy));
