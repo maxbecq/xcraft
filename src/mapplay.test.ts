@@ -5,6 +5,7 @@ import { unplayable as verdict } from './mapplay';
 import { MAPS, type MapFile } from './maps';
 import { FP } from './sim/fixed';
 import { createMatch } from './sim/setup';
+import { SLOW_OFF } from './slow-tests';
 
 /** The verdict, checked against the old way (a match of its own for each check, before the Humains' was shared). */
 const unplayable = (def: MapFile): string | null => {
@@ -36,10 +37,11 @@ const withBase = (i: number, b: Partial<MapFile['bases'][number]>): MapFile => {
 };
 
 describe('whether an imported map can be played', () => {
-  it('takes every map of the game, and a small open one', () => {
-    for (const m of Object.values(MAPS)) expect(unplayable(m), m.id).toBeNull();
-    expect(unplayable(open())).toBeNull();
-  }, 240_000); // every map at every player count: past 30 s in the full suite since the Sanctuaire maps; 53 s alone with the map for eight
+  // One test per map, every player count. The old way's verdict (36 s on sanctuaire-six) only at night under CI_FAST:
+  // mapplay.same.test compares it on every map there.
+  for (const m of Object.values(MAPS))
+    it(`takes ${m.id}`, () => expect(SLOW_OFF ? verdict(m) : unplayable(m)).toBeNull(), 120_000);
+  it('takes a small open one', () => expect(unplayable(open())).toBeNull());
 
   // Codex, 2026-11-26 (final review): only the Humains' starts were built, so a start whose workers stood at the map's
   // east edge passed, and Gaïa (a Dieux start) came out past it.

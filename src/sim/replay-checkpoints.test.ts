@@ -4,6 +4,7 @@ import type { Faction } from '../data';
 import { MAPS } from '../maps';
 import { ticks } from './fixed';
 import { fingerprint } from './fingerprint';
+import { SLOW_OFF } from '../slow-tests';
 import { createMatch } from './setup';
 import type { Command, World } from './world';
 
@@ -71,7 +72,8 @@ describe('replays checked every 30 s of play', () => {
     ['four players, two against two', ['humains', 'dieux', 'isdaris', 'z'], [0, 1, 0, 1], 'carrefour', 360],
   ];
   for (const [name, factions, teams, map, seconds] of cases)
-    it(`match at every checkpoint ${name}`, () => {
+    // The 6-minute Isdaris mirror: at night only (nightly.yml), the push CI keeps the shorter ones.
+    it.skipIf(SLOW_OFF && name === 'Isdaris against Isdaris')(`match at every checkpoint ${name}`, () => {
       const live = play(factions, teams, map, seconds);
       expect(live.record.length).toBeGreaterThan(20); // the AIs did play
       expect(parting(live.marks, replay(factions, teams, map, live))).toBeNull();

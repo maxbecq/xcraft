@@ -3,6 +3,7 @@ import '../terrain'; // terrain first: it and render/biome import each other (as
 import { BIOMES, biomeOf, pickBiome } from './biome';
 import { buildMap, MAPS } from '../maps';
 import { createMatch } from '../sim/setup';
+import { SLOW_OFF } from '../slow-tests';
 
 describe('one planet per map', () => {
   it('every map names a planet this build has, as chosen for it', () => {
@@ -36,7 +37,8 @@ describe('one planet per map', () => {
     expect(biomeOf({ biome: 'nulle-part' }).id).toBe('desert');
   });
 
-  it('the planet shapes the map only where the file says so (Origine\'s city): the same match on every other planet', () => {
+  // Slow (27 s): every map on every planet; at night only (nightly.yml).
+  it.skipIf(SLOW_OFF)('the planet shapes the map only where the file says so (Origine\'s city): the same match on every other planet', () => {
     for (const m of Object.values(MAPS)) {
       const own = createMatch(['humains', 'z'], undefined, m.id, m.biome).hash();
       for (const b of Object.keys(BIOMES)) if (!(m.id === 'origine' && b === 'ville')) expect(createMatch(['humains', 'z'], undefined, m.id, b).hash()).toBe(own);
