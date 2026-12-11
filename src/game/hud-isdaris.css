@@ -349,6 +349,15 @@
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd-group > div { max-width: calc(4 * 52px + 3 * 6px); }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd { width: 52px; height: 52px; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd img { width: 44px; height: 44px; }
+  /* Its groups side by side, wrapping onto a second level, not stacked (the user, 11/12: « menus de commande Isdaris
+     verticaux, pas ergonomique, préférer une distribution horizontale en deux niveaux »). As wide as four tiles at most,
+     and never into the quick actions' column (66 px: that column and the edges, in the console's zoomed pixels): an
+     Obélisque's Produire (3) above, its Pouvoirs (2) and Recherches (1) beside each other below. */
+  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .hud-card.bubble {
+    flex-direction: row !important; flex-wrap: wrap !important; align-items: flex-start; gap: 6px 14px !important;
+    max-width: min(calc(4 * 52px + 3 * 6px + 16px), calc(100 * var(--vw) - 66px)) !important;
+  }
+  :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card.bubble .cmd-group { flex: 0 1 auto; min-width: 0; }
   /* The minimap's depth of field, as on the computer: its middle sharp, its rim blurred with soft light dots. */
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot > .minimap { grid-area: 1 / 1; }
   :root body.isdaris.isdaris.mobile.mobile:not(.attract) .console > .map-slot::after {
