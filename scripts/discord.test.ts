@@ -42,6 +42,7 @@ describe('backlog public', () => {
   it('retire dates, notes entre crochets et branches', () => {
     expect(cleanTitle('Duel : défaut (29/11)')).toBe('Duel : défaut');
     expect(cleanTitle('[lot en cours dans reseau-multi] Réseau robuste')).toBe('Réseau robuste — en cours');
+    expect(cleanTitle('Curseur trop petit [À lancer] (Discord 11/12)')).toBe('Curseur trop petit — à lancer');
     expect(cleanTitle('Ville Druillet [En suspens]')).toBe('Ville Druillet — en suspens');
     expect(cleanTitle('Redesign des dieux restants [En attente]')).toBe('Redesign des dieux restants — en attente');
     expect(cleanTitle('Cases pincées : refonte, branche claude/x abandonnée')).toBe('Cases pincées : refonte');

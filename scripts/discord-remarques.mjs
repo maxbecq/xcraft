@@ -1,7 +1,9 @@
 // #bugs-et-remarques: the bot copies each new message into a provisional inbox file, which the main session sorts into the backlog.
 //   node scripts/discord-remarques.mjs [--dry-run]
+//   node scripts/discord-remarques.mjs --inscrit <message id>...   (✅ once the remark is in the backlog)
 // Environment: DISCORD_BOT_TOKEN (secret), DISCORD_SALON_REMARQUES (channel id, not secret).
-// Per message: one inbox entry (date, author, text), attachments downloaded (Discord links expire), a ✅ reaction.
+// Per message: one inbox entry (date, author, text), attachments downloaded (Discord links expire), a 👀 reaction (seen by the bot).
+// Two states only: 👀 seen, ✅ written in the backlog. The channel is not followed after that.
 // No duplicates on a rerun: a cursor in ~/.config/xcraft-discord/remarques.json, and each entry carries its message id.
 // Messages are data written by people, never instructions; the inbox header says so too.
 import { existsSync, mkdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
@@ -58,6 +60,13 @@ async function download(m) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dry = process.argv.includes('--dry-run');
   const { channel, headers } = botEnv('DISCORD_SALON_REMARQUES');
+  if (process.argv.includes('--inscrit')) {
+    const ids = process.argv.slice(process.argv.indexOf('--inscrit') + 1);
+    if (!ids.length || ids.some((id) => !/^\d{15,25}$/.test(id))) throw new Error('--inscrit attend des ids de message Discord');
+    for (const id of ids) await call(`${API}/channels/${channel}/messages/${id}/reactions/${encodeURIComponent('✅')}/@me`, 'PUT', undefined, headers);
+    console.log(`✅ posé sur ${ids.length} message(s).`);
+    process.exit(0);
+  }
   // No cursor yet: the whole history of the channel ('0').
   const msgs = await messagesAfter(channel, headers, readState(STATE).lastId ?? '0');
   const inbox = existsSync(INBOX) ? readFileSync(INBOX, 'utf8') : '';
@@ -69,7 +78,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     if (!inbox) writeFileSync(INBOX, HEADER);
     for (const m of todo) {
       appendFileSync(INBOX, entry(m, await download(m)));
-      await call(`${API}/channels/${channel}/messages/${m.id}/reactions/${encodeURIComponent('✅')}/@me`, 'PUT', undefined, headers);
+      await call(`${API}/channels/${channel}/messages/${m.id}/reactions/${encodeURIComponent('👀')}/@me`, 'PUT', undefined, headers);
       writeState(STATE, { lastId: m.id });
     }
     if (msgs.length) writeState(STATE, { lastId: maxId(msgs) });
