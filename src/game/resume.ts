@@ -1,0 +1,73 @@
+import type { Command } from '../sim/world';
+
+/**
+ * A match against the AIs taken up again where it was, after the browser loaded its page again by itself. On an iPhone,
+ * the screenshot's editor or a download's sheet coming over the game can make iOS end the tab for want of memory; Safari
+ * then loads the same address again, and the match started over (the user 11/12: « Partie qui redémarre sur iPhone
+ * lorsque je fais une impression d'écran ou après avoir exporté le replay »).
+ *
+ * The simulation and the AIs are deterministic: the page keeps, every few seconds, our own orders by tick and the AIs'
+ * seed; loaded again, the match is played on from its start to that tick, our orders given back at their ticks, the AIs
+ * thinking as they did. Nothing of the simulation changes.
+ */
+export interface Resume {
+  /** The page's address (its query): the match's options. */
+  at: string;
+  version: string;
+  seed: number;
+  tick: number;
+  /** Our orders, by tick (the AIs' are thought again). */
+  mine: [number, Command[]][];
+  /** The world's fingerprint at `tick`: told apart if the match played again does not come out the same. */
+  fp: number;
+  cam: [number, number];
+  saved: number;
+}
+
+const KEY = 'xcraft.reprise';
+/** Older than this, a match kept is not taken up again. */
+export const RESUME_MAX_AGE_MS = 2 * 3600_000;
+
+export function keepResume(r: Resume): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(r));
+  } catch {
+    // storage full or blocked: the match just cannot be taken up again
+  }
+}
+
+export function dropResume(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // storage blocked
+  }
+}
+
+/**
+ * The match to take up again on this page, or null: only a page loaded again (`navigation` 'reload', which is how
+ * Safari brings a tab back after ending it, or 'back_forward'), at the same address and version, kept recently. A
+ * match launched from the menu is a new navigation, never taken for an old one with the same options.
+ */
+export function takeResume(raw: string | null, at: string, version: string, navigation: string, now = Date.now()): Resume | null {
+  if (!raw || (navigation !== 'reload' && navigation !== 'back_forward')) return null;
+  try {
+    const r = JSON.parse(raw) as Resume;
+    if (r.at !== at || r.version !== version || !(now - r.saved < RESUME_MAX_AGE_MS) || !Number.isSafeInteger(r.tick) || r.tick <= 0 || !Array.isArray(r.mine)) return null;
+    return r;
+  } catch {
+    return null;
+  }
+}
+
+/** What `takeResume` reads: the kept match and how this page was loaded. */
+export function readResume(at: string, version: string): Resume | null {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+  const nav = (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type ?? '';
+  return takeResume(raw, at, version, nav);
+}
