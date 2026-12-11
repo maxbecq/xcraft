@@ -378,7 +378,6 @@ export const ABILITIES: Record<string, AbilityDef> = {
   stimulant: { name: 'Stimulant', effect: 'Coûte un peu de vie : l\'unité attaque et se déplace bien plus vite un moment.', hotkey: 'T', ...BALANCE.abilities.stimulant },
   /** Légionnaire: runs twice as fast to close in. */
   charge: { name: 'Charge', effect: 'Court deux fois plus vite pour fondre sur l\'ennemi.', hotkey: 'C', ...BALANCE.abilities.charge },
-  /** Soigneur (notice, mod « Peau de roc »): an ally within 4 tiles takes 5 less damage per hit. */
   // The balancer (2026-11-22): the Alchimiste's Réanimation goes on its own or not, switched from this button; off at
   // first, as it was cast by hand.
   autoreanimation: { name: 'Réanimation automatique', effect: 'Active ou coupe la réanimation automatique des corps tombés à portée.', hotkey: 'W', target: 'self', cooldown: 0, duration: 0 } as AbilityDef,
@@ -490,7 +489,7 @@ export const ABILITIES: Record<string, AbilityDef> = {
   dansesoldat: { name: 'Danse du soldat', effect: `Effet permanent : l'Assassin ne subit que ${BALANCE.rules.upgrades.danseDuSoldat} % des dégâts.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   voiledeflecteur: { name: 'Voile', effect: `Effet permanent : rend invisibles les unités alliées au sol à ${BALANCE.units.deflecteur.cloakAura} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
   detecteurorbe: { name: 'Détecteur', effect: `Effet permanent : révèle les unités invisibles à ${BALANCE.units.orbe.detector} cases.`, hotkey: '', cooldown: 0, duration: 0 } as AbilityDef,
-  double: { name: 'Double énergétique', effect: 'Crée un leurre de l\'allié visé : mêmes points de vie, mais il n\'attaque pas.', hotkey: 'O', target: 'point', ...BALANCE.abilities.double },
+  double: { name: 'Double énergétique', effect: 'Crée un leurre de l\'allié visé : mêmes points de vie, il fait semblant d\'attaquer mais n\'inflige aucun dégât.', hotkey: 'O', target: 'point', ...BALANCE.abilities.double },
   /** Druide (notice): a bolt of plasma on the enemy nearest the point. */
   deflagration: { name: 'Déflagration', effect: 'Un trait de plasma sur l\'ennemi visé.', hotkey: 'G', target: 'point', research: 'deflagration', ...BALANCE.abilities.deflagration },
   /** Druide (notice): no ability can be used inside the zone for a while. */
@@ -598,7 +597,6 @@ export const ABILITIES: Record<string, AbilityDef> = {
 };
 export const OBSERVATION = BALANCE.rules.observation;
 export const RAPPEL = BALANCE.rules.rappel;
-export const SKIN_RANGE = BALANCE.rules.peauDeRoc.range;
 export const SKIN_REDUCTION = BALANCE.rules.peauDeRoc.reduction;
 export const STIM_HP = BALANCE.rules.stimulantHp;
 

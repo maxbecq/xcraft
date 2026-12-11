@@ -145,7 +145,8 @@ Chaque arme a quatre niveaux (`levels`, `Z.doc`) : pour chacun, les dégâts con
 | `harvest` | minerai par voyage, secondes de minage par voyage |
 | `observation.radius` | rayon révélé par l'Observation céleste |
 | `rappel` | rayon de ramassage, unités rappelées au plus, secondes d'étourdissement à l'arrivée |
-| `peauDeRoc` | portée et réduction de dégâts de Peau de roc |
+| `peauDeRoc` | armure ajoutée par Peau de roc (+5 pendant le sort) |
+| `cancelRefund` | part du prix (en %, arrondie vers le bas) rendue à l’annulation d’un bâtiment en construction, tous camps |
 | `stimulantHp` | PV coûtés par le Stimulant |
 | `creepRepair` | PV rendus chaque seconde aux unités et bâtiments Z au sol sur leur creep (`Z.doc` : 1) |
 | `repairMinerals` | minerai payé chaque seconde par un ouvrier qui répare, tous camps (équilibreur 05/12 : 1) ; `repair.*.percent` ne sert plus qu'à l'IA |

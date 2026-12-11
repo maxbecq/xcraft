@@ -25,13 +25,14 @@ const raise = () => {
 };
 
 describe('a Z site cancelled (équilibreur 10/12)', () => {
-  it('gives its drone back beside it, on an open tile off its ground, and its full price', () => {
+  it('gives its drone back beside it, on an open tile off its ground, and 75 % of its price', () => {
     const { w, site, drones, bank, energy } = raise();
     const size = (DEFS.intelligence as BuildingDef).size;
     w.step([{ player: 0, kind: 'cancel', ids: [site.id] }]);
     expect(w.entities.has(site.id)).toBe(false);
-    expect(w.players[0].minerals).toBe(bank + (DEFS.intelligence as BuildingDef).cost.minerals);
-    expect(w.players[0].energy).toBe(energy + (DEFS.intelligence as BuildingDef).cost.energy);
+    // Équilibreur 11/12: 75 % of the price, rounded down, as in SC2.
+    expect(w.players[0].minerals).toBe(bank + Math.floor(((DEFS.intelligence as BuildingDef).cost.minerals * 75) / 100));
+    expect(w.players[0].energy).toBe(energy + Math.floor(((DEFS.intelligence as BuildingDef).cost.energy * 75) / 100));
     const back = of(w, 0, 'drone');
     expect(back).toHaveLength(drones + 1);
     const d = back.find((e) => Math.abs(tileOf(e.x) - (site.tx + size / 2)) <= size && Math.abs(tileOf(e.y) - (site.ty + size / 2)) <= size)!;

@@ -127,14 +127,14 @@ export function rangeBonus(this: World, e: Entity, t?: Entity): number {
 
 /** The weapon a unit fights with now: Scarabées get one by research, a Char Pégase in the air shoots only at flyers. */
 export function weapon(this: World, e: Entity): Attack | undefined {
-  // Double énergétique (fiche « Hallucination », mod): an illusion has no attack.
-  if (e.illusion) return undefined;
+  // Double énergétique: an illusion swings its original's weapon for show (équilibreur 11/12), `hit` deals nothing.
   return this.ownWeapon(e);
 }
 
 /** The weapon it fights with, if it is one: not an unarmed unit's reach (équilibreur 05/12), for what counts the armed. */
 export function fightsWith(this: World, e: Entity): Attack | undefined {
-  const a = this.weapon(e);
+  // A Double énergétique is not counted among the armed (the AI's army, a garrison's fire).
+  const a = e.illusion ? undefined : this.weapon(e);
   return arms(a) ? a : undefined;
 }
 
@@ -154,7 +154,7 @@ export function ownWeapon(this: World, e: Entity): Attack | undefined {
     let [air, ground] = [false, false];
     for (const p of this.entities.values()) {
       if (p.inside !== e.id || (p.def as UnitDef).worker) continue;
-      const pa = this.weapon(p);
+      const pa = this.fightsWith(p);
       if (!pa || pa.escort) continue;
       reach = Math.min(reach, pa.range);
       [air, ground] = [air || reaches(pa, true), ground || reaches(pa, false)];
@@ -221,6 +221,8 @@ export function ascend(this: World, g: Entity, quiet = false): void {
  * allies round it.
  */
 export function pulse(this: World, e: Entity): void {
+  // A Double énergétique's auras and zones are for show too: none of them acts (équilibreur 11/12).
+  if (e.illusion) return;
   const U = BALANCE.rules.upgrades;
   // Communion avec les Esprits (Adrien 06/12): her side's Esprits round Gaïa take back 0.5 / 1 / 1.5 hp a second over their
   // own regeneration (the half every other second); one Gaïa a side, so never twice.
@@ -428,6 +430,8 @@ export function mends(this: World, e: Entity): boolean {
 
 /** Hit points a second a unit gives back: a healer's, or a Z Réparateur's by its level (équilibreur 22/11: 2, 4, 8, 16). */
 export function healRate(this: World, e: Entity): number {
+  // A Double énergétique heals nothing, as it hurts nothing (équilibreur 11/12).
+  if (e.illusion) return 0;
   const def = e.def as UnitDef;
   if (def.levels?.heal) return def.levels.heal[e.lvl - 1];
   const heal = e.kit ? WEAPONS[e.kit]?.heal : undefined;
@@ -718,6 +722,8 @@ export function hit(this: World, e: Entity, t: Entity, a: Attack): void {
   // A god's long melee reach (2,5) does not go over a Mur d'énergie either: it stops any blow from 1 or more.
   const stop = a.range >= 1 && this.walled(e.x, e.y, t.x, t.y);
   if (stop) return void this.shots.push({ x1: e.x, y1: e.y, x2: stop.x, y2: stop.y, kind: 'ranged', type: e.type, air1: flies(e), air2: false });
+  // A Double énergétique's blow (équilibreur 11/12): seen, as its original's, and nothing more.
+  if (e.illusion) return void this.shots.push({ x1: e.x, y1: e.y, x2: t.x, y2: t.y, kind: isMelee(a) && !this.rangeBonus(e, t) ? 'melee' : 'ranged', type: e.type, id: e.id, air1: flies(e), air2: flies(t) });
   const U = BALANCE.rules.upgrades;
   const machine = t.def.kind === 'building' || !!(t.def as UnitDef).mechanical;
   const value = this.blow(e, t, a);
@@ -958,7 +964,7 @@ export function fought(this: World, e: Entity): Entity | undefined {
   for (const u of this.around(e.x, e.y, reach)) {
     const o = u.order;
     if (u === e || u.owner !== e.owner || u.def.kind !== 'unit' || u.hp <= 0 || u.inside || (u.def as UnitDef).worker || (o?.kind !== 'attack' && o?.kind !== 'attackMove') || !o.target) continue;
-    if (dist(u.x, u.y, e.x, e.y) > reach || !arms(this.weapon(u))) continue;
+    if (dist(u.x, u.y, e.x, e.y) > reach || !this.fightsWith(u)) continue;
     const t = this.entities.get(o.target);
     if (!t || t.hp <= 0 || t.inside || !this.hostile(t.owner, e.owner) || !this.sees(e.owner, t)) continue;
     const d = this.gap(e, t);
@@ -971,7 +977,7 @@ export function fought(this: World, e: Entity): Entity | undefined {
 export function rank(this: World, t: Entity): number {
   // A Double énergétique looks armed like the unit it copies: the enemy cannot tell it apart.
   // An unarmed unit's reach (Prêtresse, Scarabée, équilibreur 05/12) is no weapon.
-  const armed = arms(t.illusion ? this.ownWeapon(t) : this.weapon(t)) && !(t.def as UnitDef).worker;
+  const armed = arms(this.weapon(t)) && !(t.def as UnitDef).worker;
   return armed ? 0 : t.def.kind === 'unit' ? 1 : 2;
 }
 

@@ -419,7 +419,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     if (!t) return false;
     t.held = Math.max(t.held, ticks(ab.duration));
   } else if (name === 'double') {
-    // An illusion (fiche « Hallucination », mod): a decoy with the same hit points, which neither attacks nor casts.
+    // An illusion (fiche « Hallucination », mod): a decoy with the same hit points, which seems to attack but deals no
+    // damage (équilibreur 11/12) and does not cast.
     // Not of a worker, whose copy would still mine and build.
     const t = near((t) => t.owner === e.owner && t.type !== 'cadavre' && !(t.def as UnitDef).worker)[0];
     if (!t) return false;
@@ -427,6 +428,8 @@ export function castAt(this: World, e: Entity, name: string, x: number, y: numbe
     const copy = this.spawn(t.type, e.owner, t.x + (t.x < idiv(this.map.width * FP, 2) ? FP : -FP), t.y);
     copy.ttl = ticks(ab.duration);
     copy.illusion = true;
+    // Équilibreur 11/12: as hurt as the original when it is made, not whole.
+    [copy.maxHp, copy.hp] = [t.maxHp, t.hp];
   } else if (name === 'redeploiement') {
     // The floating Orbe plasma (équilibreur 26/11): to a spot of the zone, 17 s still and silent, there, 17 s more.
     if (e.muted > 0) return true;

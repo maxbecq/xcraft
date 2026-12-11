@@ -147,7 +147,7 @@ export interface Entity {
   spellCd: Record<string, number>;
   /** A Humans site: progress in thousandths of a tick, carried over from one tick to the next. */
   buildFrac: number;
-  /** Druide's Double énergétique: an illusion, which neither attacks nor casts. */
+  /** Druide's Double énergétique: an illusion, which strikes for show only (no damage, équilibreur 11/12) and neither heals nor casts. */
   illusion: boolean;
   /** Portail with the Miniportail: ticks left on the unit second in the queue, made alongside the first (0 = idle). */
   trainLeft2: number;
@@ -277,8 +277,10 @@ export interface Entity {
   arts: string[];
   /** Isdaris major building: the extensions built onto it (notice), its own, gone with it. */
   exts: string[];
-  /** Z building: id of the drone that merged into it (a hint for the renderer, not game state). */
+  /** Z building: id of the drone that merged into it (the renderer's hint; a cancelled site gives a drone back by it). */
   absorbed?: number;
+  /** Z building: that drone's hit points as it went in, given back to it if the site is cancelled (équilibreur 11/12). */
+  absorbedHp?: number;
 }
 
 /** The Yggdrasill's three forms (Prescience d'Yggdrasill makes them detectors). */
@@ -771,8 +773,8 @@ export class World {
       // A unit taken for a while (Soumission, Canon IEM) dies its own player's.
       const owner = e.charm ? e.charmOwner : e.seizedLeft ? e.seizedFrom : e.owner;
       this.deaths.push({ id: e.id, x: e.x, y: e.y, type: e.type, owner, air: flies(e), ...(e.illusion ? { illusion: true } : {}) });
-      // Living units leave a body an Alchimiste can raise for a while.
-      if (e.def.kind === 'unit' && !e.def.mechanical && !flies(e) && e.type !== 'cadavre') this.corpses.push({ x: e.x, y: e.y, tick: this.tick, owner, type: e.type });
+      // Living units leave a body an Alchimiste can raise for a while; a Double énergétique none (Fable 11/12).
+      if (e.def.kind === 'unit' && !e.def.mechanical && !flies(e) && e.type !== 'cadavre' && !e.illusion) this.corpses.push({ x: e.x, y: e.y, tick: this.tick, owner, type: e.type });
       // Pillage: the player who brings an enemy building down takes a share of what it cost.
       if (e.def.kind === 'building' && e.lastHitBy >= 0 && this.hostile(e.lastHitBy, e.owner) && this.level(e.lastHitBy, 'pillage')) {
         const share = BALANCE.rules.upgrades.pillageShare;
@@ -1268,6 +1270,7 @@ export class World {
         if (def.absorbs) {
           // The drone becomes part of the structure, which then assembles itself.
           b.absorbed = e.id;
+          b.absorbedHp = e.hp;
           this.setOrder(e, null);
           this.remove(e);
           return;

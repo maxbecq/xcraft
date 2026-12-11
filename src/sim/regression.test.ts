@@ -17,7 +17,7 @@ describe('regressions', () => {
     const site = [...w.entities.values()].find((e) => e.type === 'grenier')!;
     const before = w.players[0].minerals;
     w.step([{ player: 0, kind: 'cancel', ids: [site.id, site.id] }]);
-    expect(w.players[0].minerals - before).toBe(200);
+    expect(w.players[0].minerals - before).toBe(150); // 75 % of 200 (équilibreur 11/12)
     expect(w.grid.blocked[18 * w.grid.width + 18]).toBe(0);
   });
 

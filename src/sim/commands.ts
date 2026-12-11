@@ -182,8 +182,9 @@ export function apply(this: World, c: Command): void {
         for (const e of fighters) {
           if (e === t) continue; // no unit strikes itself
           // An unarmed unit's reach (every unit with no attack, équilibreur 05/12 and 06/12): with the army to where it is, healing on the way.
-          const a = this.fightsWith(e);
-          if (a && reaches(a, t.def.kind === 'unit' && flies(t))) this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
+          // A Double énergétique takes on its target for show (équilibreur 11/12).
+          const a = e.illusion ? this.weapon(e) : this.fightsWith(e);
+          if (a && !a.escort && reaches(a, t.def.kind === 'unit' && flies(t))) this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
           else this.setOrder(e, { kind: 'attackMove', x: t.x, y: t.y, target: 0 });
         }
       } else {
@@ -327,13 +328,19 @@ export function apply(this: World, c: Command): void {
       for (const b of mine) {
         if (b.def.kind !== 'building' && !(b.def as UnitDef).trains) continue;
         if (b.def.kind === 'building' && b.buildLeft > 0) {
-          this.refund(c.player, b.def);
+          // Équilibreur 11/12, as in SC2: a site cancelled, in every camp, gives back 75 % of what was paid for it (a
+          // robot's beacon with its surcharge), rounded down.
+          const { minerals, energy } = b.byRobot ? this.beaconCost(b.def) : b.def.cost;
+          const back = BALANCE.rules.cancelRefund;
+          this.refund(c.player, { cost: { minerals: idiv(minerals * back, 100), energy: idiv(energy * back, 100) } });
           // Équilibreur 10/12: the Z drone absorbed into a site cancelled comes back out beside it, on its level (the
           // site's ground still shut, so not on it; walled in, the nearest open tile, as a unit trained there). Back even
           // over the supply cap, as an absorbed drone no longer counts (provisional: question to the balance designer).
           if (b.absorbed !== undefined) {
             const [x, y] = this.besideTile(b, { x: idiv(this.map.width * FP, 2), y: idiv(this.map.height * FP, 2) }, this.grid.level(b.tx, b.ty));
-            this.spawn(FACTIONS.z.worker, b.owner, x * FP + FP / 2, y * FP + FP / 2);
+            const d = this.spawn(FACTIONS.z.worker, b.owner, x * FP + FP / 2, y * FP + FP / 2);
+            // Équilibreur 11/12: with the hit points it went in with, not whole.
+            if (b.absorbedHp) d.hp = Math.min(d.maxHp, b.absorbedHp);
           }
           this.remove(b);
         } else if (b.queue.length) {
@@ -569,7 +576,9 @@ export function smart(this: World, c: Extract<Command, { kind: 'smart' }>, units
   const movers: Entity[] = [];
   for (const e of units) {
     const worker = (e.def as UnitDef).worker;
-    if (t && this.hostile(t.owner, e.owner) && this.fightsWith(e) && reaches(this.fightsWith(e)!, t.def.kind === 'unit' && flies(t))) {
+    // A Double énergétique takes on its target for show (équilibreur 11/12).
+    const a = e.illusion ? this.weapon(e) : this.fightsWith(e);
+    if (t && this.hostile(t.owner, e.owner) && a && !a.escort && reaches(a, t.def.kind === 'unit' && flies(t))) {
       this.setOrder(e, { kind: 'attack', target: t.id, auto: false, lx: e.x, ly: e.y });
     } else if (!worker && t && t.owner === e.owner && (e.def as UnitDef).heal && healable(t) && t.hp < t.maxHp) {
       this.setOrder(e, { kind: 'heal', target: t.id });
