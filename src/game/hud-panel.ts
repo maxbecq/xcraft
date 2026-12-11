@@ -114,7 +114,7 @@ export function updatePanel(h: Hud): void {
   // The Obélisque's materialisation (the user, 10/12: the bar under its health was not enough): each slot, ready or at
   // rest with its time left, for its side and spectators. The same sheet in both interfaces (the console's middle, or
   // the experimental one's on the right).
-  if ((e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
+  if (e.def.kind === 'building' && (e.def as BuildingDef).builds && e.buildLeft === 0 && (e.owner === h.player || h.spectator)) {
     const slots = h.world.matSlots(e);
     html += `<div class="prod mat">${slots
       .map((k, i) => {
