@@ -57,9 +57,10 @@
   border-image: url('/hud/humains/raccourcis-plaque.png') 0 24 0 24 fill / 0 12px 0 12px stretch;
 }
 /* Phones: the three square shortcuts (menu, army, base) in the group cells' copper frame. */
-:root body.humains.humains.mobile .tools .tool { border-image: none; background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; }
+/* border-image-source, not the border-image shorthand: the build's minifier turns "border-image: none" into an empty, dropped declaration (11/12). */
+:root body.humains.humains.mobile .tools .tool { border-image-source: none; background: url('/hud/humains/groupe-case.png') 0 0 / 100% 100% no-repeat; }
 /* The menu too, hovered or not (a tap leaves iOS hovering: the desktop plate's border-image came back, 08/12), its burger centred. */
-:root body.humains.humains.mobile .tools .tool[data-t="menu"]:is(*, :hover, .vhover) { border-image: none; justify-content: center; }
+:root body.humains.humains.mobile .tools .tool[data-t="menu"]:is(*, :hover, .vhover) { border-image-source: none; justify-content: center; }
 /* Phones: the command bubble over the building with its groups side by side (board A, chosen 08/12). Stacked, two
    tiles a row, it ran down the screen; on its side it scrolled sideways under the production column. At most 236 px
    wide, its middle held 126 px from the left and 176 px from the right so it clears the right-hand buttons; 48 px
