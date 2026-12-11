@@ -148,6 +148,8 @@
     mix-blend-mode: screen; pointer-events: none;
     animation: alambic-pulse 3.2s linear infinite;
   }
+  /* …very strongly toned down (the user, 11/12): a faint glint, slower, the pipe itself as lit as before. */
+  :root body.humains.humains:not(.mobile, .alt) .console::before { opacity: 0.15; animation-duration: 8s; }
 
   :root body.humains.humains:not(.mobile, .alt) .console > .map-slot {
     position: absolute; left: 12.5px; top: -28.5px; width: 225px; height: 225px; margin: 0;
