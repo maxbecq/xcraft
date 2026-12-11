@@ -243,21 +243,19 @@ export class Hud {
     makePinUi(this);
     wireErgo(this, this.panel);
 
-    // Tooltip: shown almost at once (80 ms) over a command, with its cost, what it is and what it still needs.
+    // Tooltip: shown at once over a command, with its cost, what it is and what it still needs.
     this.tip.hidden = true;
     document.body.append(this.tip);
-    let tipTimer = 0;
     // The same over a unit to make in the alternative interface's production column (the user's choice of 2026-11-24).
     for (const [root, sel] of [[this.card, '.cmd'], [this.prodList, '.make']] as const) {
       root.addEventListener('pointerover', (e) => {
         const el = (e.target as HTMLElement).closest<HTMLElement>(sel);
         if (!el || e.pointerType === 'touch') return;
-        clearTimeout(tipTimer);
-        tipTimer = window.setTimeout(() => (root === this.card ? showTip(this, el) : altProdTip(this, el)), 80);
+        if (root === this.card) showTip(this, el);
+        else altProdTip(this, el);
       });
       root.addEventListener('pointerout', (e) => {
         if ((e.relatedTarget as HTMLElement | null)?.closest(sel) === (e.target as HTMLElement).closest(sel)) return;
-        clearTimeout(tipTimer);
         this.tip.hidden = true;
       });
     }

@@ -240,7 +240,7 @@ export class Overlay {
         ctx.fillRect(sx - bw / 2, under, (bw * e.mana) / (mana[0] * FP), mh);
         under += gold ? mh : mh + O;
       }
-      if (e.owner === this.player && e.buildLeft === 0 && (e.def as BuildingDef).builds) {
+      if (e.owner === this.player && e.def.kind === 'building' && e.buildLeft === 0 && (e.def as BuildingDef).builds) {
         // The Obélisque's materialisation (the user, 09/12): a segment per slot (one, and one a level of Cercle
         // d'énergie), filling in teal while it rests, full and bright once it may materialise again.
         const slots = world.matSlots(e);

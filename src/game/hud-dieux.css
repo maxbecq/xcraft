@@ -75,6 +75,11 @@
   background: var(--gold); opacity: 0.4;
   -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat;
 }
+/* Desktop: the gods' pictures fill the keys a little more than the other camps' (user, 12/12); the key clips the overflow. */
+@media (min-height: 561px) and (min-width: 821px) {
+  :root body.dieux.dieux:not(.mobile) .hud-card:not(.tree) .cmd.has-icon { padding: 0; }
+  :root body.dieux.dieux:not(.mobile) .hud-card:not(.tree) .cmd.has-icon > img[data-icon] { scale: calc(var(--fit, 1) * 1.22); }
+}
 /* No glyph where the cells are small (many gods' commands at once) or on the build tree's cards. */
 :root body.dieux.dieux :is(.hud-card:has(> :nth-child(13)), .hud-card.tree) .cmd::before { display: none; }
 
