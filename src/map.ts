@@ -1,4 +1,3 @@
-import { FLY_HEIGHT } from './data';
 import { DEFAULT_MAP, buildMap, mapFile } from './maps';
 
 export type Dir = 'N' | 'E' | 'S' | 'W';
@@ -29,6 +28,8 @@ export interface GameMap {
   streets?: Street[];
   /** Base spots (from the map file), turned for each quarter of the map. */
   sites?: Site[];
+  /** A sanctuary (map file biome `sanctuaire`): its great gateways stand (gateways.ts), and flyers go round them. */
+  sanctuary?: boolean;
 }
 
 /** A base spot: its headquarters' top-left tile (5×5), the quarter turn it belongs to (-1: the middle, everyone's), and whether players start there
@@ -225,13 +226,17 @@ function tileData(map: GameMap): { cut: Int8Array; cutHeight: Float64Array; corn
 
 const flyCache = new WeakMap<GameMap, number>();
 
+/** Flyers' cruising height over the map's highest ground (flyTop). */
+export const FLY_CRUISE = 5.7;
+
 /**
- * Flyers' cruising height (world height): one for the whole map, FLY_HEIGHT over its highest ground, kept over every
- * level as in SC2 (the user, 12/12: no ups and downs from plateau to plateau).
+ * Flyers' cruising height (world height): one for the whole map, FLY_CRUISE over its highest ground, kept over every
+ * level as in SC2 (the user, 12/12: no ups and downs from plateau to plateau), and over all the scenery but the
+ * sanctuary's great gateways, which they go round (sim/airway.ts).
  */
 export function flyTop(map: GameMap): number {
   let y = flyCache.get(map);
-  if (y === undefined) flyCache.set(map, (y = tileData(map).corners.reduce((a, b) => Math.max(a, b), 0) + FLY_HEIGHT));
+  if (y === undefined) flyCache.set(map, (y = tileData(map).corners.reduce((a, b) => Math.max(a, b), 0) + FLY_CRUISE));
   return y;
 }
 

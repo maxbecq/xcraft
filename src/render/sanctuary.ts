@@ -5,6 +5,7 @@ import {
 import { type GameMap, LEVEL_HEIGHT, STEP, cutCorner, heightAt, tileAt } from '../map';
 import { fogMaterial } from '../terrain';
 import { gate as seenThrough } from './xray';
+import { gatewaysOf, walkedTiles } from '../gateways';
 import { Batch, glow, rng } from './biome';
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -20,6 +21,13 @@ import { canvas2d } from './canvas';
  * warm light, roots crawling over the walls, hanging vines, broken columns on the fallen walls, a small shrine in the
  * middle, and a low mist drifting over the whole ground.
  */
+/**
+ * The scenery's ceiling (world height): under the flyers' cruising height (map.ts flyTop, 8.2 over the highest
+ * ground) by half a unit, the tall pieces scaled down whole to it (the user, 12/12: « C »). The great gateways only stand
+ * above it: flyers go round them (sim/airway.ts).
+ */
+const CEILING = 7.7;
+
 export class Sanctuary {
   readonly root = new Object3D();
   private readonly flames: MeshBasicMaterial;
@@ -120,23 +128,7 @@ export class Sanctuary {
     // --- the ground nobody can reach: ruined temples, statues, giant stumps and their roots
     const patina = new MeshStandardMaterial({ color: 0x5d8574, roughness: 0.8, metalness: 0.2 });
     // Where units can go: from every base, over level ground and up or down the ramps.
-    const walked = new Uint8Array(W * H);
-    const todo: number[] = [];
-    for (const st of map.sites ?? []) {
-      const i = (st.hq[1] + 2) * W + st.hq[0] + 2;
-      if (!walked[i]) (walked[i] = 1), todo.push(i);
-    }
-    while (todo.length) {
-      const i = todo.pop()!;
-      const [x, y] = [i % W, Math.floor(i / W)];
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const [nx, ny] = [x + dx, y + dy];
-        const j = ny * W + nx;
-        if (nx < 0 || ny < 0 || nx >= W || ny >= H || walked[j] || chasm(nx, ny)) continue;
-        const [lo, hi] = [level(x, y), level(nx, ny)];
-        if (lo === hi || (ramp(x, y) && hi === lo + 1) || (ramp(nx, ny) && lo === hi + 1)) (walked[j] = 1), todo.push(j);
-      }
-    }
+    const walked = walkedTiles(map);
     const seen = new Uint8Array(W * H);
     /** The ground nobody reaches, each piece with the room its temple or stump keeps round its heart. */
     const wild: { tiles: [number, number][]; cx: number; cz: number; keep: number; depth: Map<number, number> }[] = [];
@@ -223,6 +215,7 @@ export class Sanctuary {
     const room = (x: number, z: number) => !planted.some(([a, c]) => Math.hypot(a - x, c - z) < 6);
     const oldTree = (x: number, z: number, s: number, kind = Math.floor(rand() * 3)) => {
       planted.push([x, z]);
+      s = Math.min(s, (CEILING - h(x, z)) / 4.6);
       const hgt = 4.6 * s;
       const g = new PlaneGeometry(hgt * treeAspect[kind], hgt).translate(0, hgt / 2 - 0.12 * s, 0);
       if (rand() < 0.5) g.scale(-1, 1, 1);
@@ -487,6 +480,18 @@ export class Sanctuary {
       }
     }
 
+    /**
+     * The batch a piece `tall` high, standing at (cx, y, cz), adds to: as it is if it stays under the CEILING, else
+     * scaled down whole about its foot (its proportions kept) to reach it.
+     */
+    function under(cx: number, y: number, cz: number, tall: number): Pick<Batch, 'add'> {
+      const k = Math.min(1, (CEILING - y) / tall);
+      if (k >= 1) return b;
+      return {
+        add: (geo, mat, x, yy, z, ry = 0, rx = 0, rz = 0) => b.add(geo.clone().scale(k, k, k), mat, cx + (x - cx) * k, y + (yy - y) * k, cz + (z - cz) * k, ry, rx, rz),
+      };
+    }
+
     /** A little shrine on a building's top: thick walls, a dark doorway to the front, a roof in steps and a crest. */
     function shrine(cx: number, cz: number, y: number, s: number): void {
       const wall = (w: number, hh: number, d: number, x: number, z: number) => b.add(bigBlocks(w, hh, d), stones[Math.floor(rand() * 3)], x, y + hh / 2, z);
@@ -572,6 +577,7 @@ export class Sanctuary {
     /** A roofless nave: two rows of slender piers under pointed arches, an end wall with a tall window, a tree grown inside. */
     function nave(cx: number, cz: number, r: number, _fires: unknown): void {
       const y = h(cx, cz);
+      const b = under(cx, y, cz, 5.4); // its piers' caps
       const [L, Wd] = [Math.min(2 * r - 0.6, 8), Math.min(r * 1.1, 4)];
       b.add(bigBlocks(L + 0.6, 0.2, Wd + 0.6), darkStone, cx, y + 0.1, cz);
       const span = L / Math.max(2, Math.round(L / 1.7));
@@ -602,6 +608,7 @@ export class Sanctuary {
     /** A gate to nowhere: two giant columns, a broken lintel, stones hanging in the air between them, a stair up to it. */
     function gate(cx: number, cz: number, r: number, fires: [number, number, number?][]): void {
       const y = h(cx, cz);
+      const b = under(cx, y, cz, 7.65); // its lintel
       const gap = Math.min(r * 0.7, 2.4);
       b.add(bigBlocks(2 * gap + 2.2, 0.5, 2.4), darkStone, cx, y + 0.25, cz - 0.4);
       for (const sgn of [-1, 1]) {
@@ -997,87 +1004,12 @@ export class Sanctuary {
       const arches = new Batch();
       /** The gateways' stones as drawn: shown only if their models (public/models/sanctuaire-arche-B/C.glb) fail to load. */
       const masonry = new Batch();
-      /** Each stair's head: its middle, the way up, its half width, the level it leads to. */
-      const heads: { x: number; z: number; dx: number; dy: number; half: number; top: number }[] = [];
-      const done = new Uint8Array(W * H);
-      for (let i = 0; i < W * H; i++) {
-        const d = map.ramp[i];
-        if (!d || done[i]) continue;
-        const run = [i];
-        done[i] = 1;
-        let [x0, x1, y0, y1] = [W, 0, H, 0];
-        for (let k = 0; k < run.length; k++) {
-          const [x, y] = [run[k] % W, Math.floor(run[k] / W)];
-          [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
-          for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const j = (y + ey) * W + x + ex;
-            if (x + ex >= 0 && x + ex < W && y + ey >= 0 && y + ey < H && !done[j] && map.ramp[j] === d) (done[j] = 1), run.push(j);
-          }
-        }
-        const [dx, dy] = STEP[d];
-        const x = dy ? (x0 + x1 + 1) / 2 : dx > 0 ? x1 + 1 : x0;
-        const z = dx ? (y0 + y1 + 1) / 2 : dy > 0 ? y1 + 1 : y0;
-        heads.push({ x, z, dx, dy, half: dy ? (x1 - x0 + 1) / 2 : (y1 - y0 + 1) / 2, top: level(Math.floor(x + dx * 0.5), Math.floor(z + dy * 0.5)) });
-      }
-      // Two a map (the user, 07/12: « pas systématique »): the portico (C) over a base's way out, over its stair running
-      // along x where it has one (the nearest else); the round arch (B) over the passage nearest the map's middle away
-      // from every base (08/12: at a base's way out it hid the base's buildings and units), so neither side has it.
-      const starts = (map.sites ?? []).filter((st) => st.start);
-      const first = Math.floor((starts.length / 2 - 1) / 2);
-      const chosen: { head: (typeof heads)[number]; round: boolean }[] = [];
-      for (const [n, site] of [starts[first], starts[first + starts.length / 2]].entries()) {
-        if (!site) continue;
-        const [sx, sz] = [site.hq[0] + 2.5, site.hq[1] + 2.5];
-        const lv = level(Math.floor(sx), Math.floor(sz));
-        const ways = heads.filter((p) => p.top === lv && Math.hypot(p.x - sx, p.z - sz) < 26).sort((p, q) => Math.hypot(p.x - sx, p.z - sz) - Math.hypot(q.x - sx, q.z - sz));
-        const head = ways.find((p) => p.dx !== 0 && Math.hypot(p.x - sx, p.z - sz) < Math.hypot(ways[0].x - sx, ways[0].z - sz) + 1) ?? ways[0];
-        if (head) chosen.push({ head, round: n === 0 });
-      }
-      const sites = map.sites ?? [];
-      const away = heads.filter((p) => sites.every((st) => Math.hypot(p.x - st.hq[0] - 2.5, p.z - st.hq[1] - 2.5) > 18)).sort((p, q) => Math.hypot(p.x - W / 2, p.z - H / 2) - Math.hypot(q.x - W / 2, q.z - H / 2));
-      const at = chosen.findIndex((c) => c.round);
-      if (away[0] && at >= 0) chosen[at].head = away[0];
-      // The portico (C) away from the fighting (the user, 08/12: « pile devant une zone où beaucoup de combats se
-      // produisent », piste A): on the ground nobody walks nearest its base's way out, else on the side passage farthest
-      // from the map's middle (the 1v1 has no such ground).
-      const pc = chosen.findIndex((c) => !c.round);
-      if (pc >= 0) {
-        const from = chosen[pc].head;
-        // ground nobody walks, with none walked behind it either (up the screen) nor at its foot: it can hide nobody
-        const blind = (x: number, y: number) => {
-          for (let j = y - 5; j <= y + 1; j++) for (let i = x - 5; i <= x + 1; i++) if (i < 0 || j < 0 || i >= W || j >= H || walked[j * W + i]) return false;
-          return true;
-        };
-        const spots: (typeof heads)[number][] = [];
-        for (let y = 8; y < H - 8; y++)
-          for (let x = 8; x < W - 8; x++) {
-            const lv = level(x, y);
-            if (lv < 0 || chasm(x, y) || ramp(x, y) || !blind(x, y)) continue;
-            if ([-3, -2, 2, 3].some((k) => level(x + k, y) !== lv || chasm(x + k, y) || ramp(x + k, y))) continue;
-            spots.push({ x: x + 0.5, z: y - 0.1, dx: 0, dy: 1, half: 1, top: lv });
-          }
-        const pick = spots.sort((p, q) => Math.hypot(p.x - from.x, p.z - from.z) - Math.hypot(q.x - from.x, q.z - from.z))[0] ?? away[away.length - 1];
-        if (pick) chosen[pc].head = pick;
-      }
-      for (const { head, round } of chosen) {
-        const { dx, dy, half } = head;
-        // across the stair (u) and onto the top ground (along)
-        const [ux, uz] = [Math.abs(dy), Math.abs(dx)];
-        let span = half + 1.7;
-        const fits = ([px, pz]: readonly [number, number]) => level(Math.floor(px), Math.floor(pz)) === head.top && !chasm(Math.floor(px), Math.floor(pz)) && !ramp(Math.floor(px), Math.floor(pz));
-        // just past the stair's head, or further on where a round top ground is too narrow there
-        const pairAt = (along: number) => [-1, 1].map((s) => [head.x + dx * along + ux * span * s, head.z + dy * along + uz * span * s] as const);
-        let along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits));
-        // a passage hemmed in by a higher cliff (the six-player map's middle): the piers drawn in closer
-        if (along === undefined && round) (span = half + 1), (along = [0.6, 1.6, 2.6].find((a) => pairAt(a).every(fits)));
-        if (along === undefined) continue;
-        const [cx, cz] = [head.x + dx * along, head.z + dy * along];
-        const piers = pairAt(along);
+      for (const { head, round, x: cx, z: cz, piers, span, ry } of gatewaysOf(map, walked)) {
+        const [ux, uz] = [Math.abs(head.dy), Math.abs(head.dx)];
         const ground = h(cx, cz);
         // the tallest god (Thor) walks under it whole: under the lintel, or under the arch springing lower
         const tall = round ? 4.3 : 6.2;
         const top = ground + tall;
-        const ry = ux ? 0 : -Math.PI / 2; // the lintel's length along u
         gateways.push({ x: cx, y: ground, z: cz, ry, round });
         const thick = 0.95;
         for (const [n, [px, pz]] of piers.entries()) {
@@ -1409,7 +1341,7 @@ export class Sanctuary {
           fogMaterial(o.material as Material, fog, map);
         });
         for (const [x, y, z, r] of pyramids) {
-          const s = (r * 2 * 0.95) / Math.max(size.x, size.z);
+          const s = Math.min((r * 2 * 0.95) / Math.max(size.x, size.z), (CEILING + 0.05 - y) / size.y);
           const one = model.clone();
           one.scale.setScalar(s);
           one.position.set(x - ((box.min.x + box.max.x) / 2) * s, y - box.min.y * s - 0.05, z - ((box.min.z + box.max.z) / 2) * s);

@@ -1,4 +1,5 @@
 import BALANCE from '../balance.json';
+import { type Block, airBlocks } from './airway';
 import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
@@ -436,6 +437,8 @@ export class World {
   tick = 0;
   readonly entities = new Map<number, Entity>();
   readonly grid: Grid;
+  /** What flyers go round: the sanctuary's great gateways (airway.ts). */
+  readonly airBlocks: Block[];
   readonly players: Player[];
   /** Messages for the players, cleared at each tick. */
   events: GameEvent[] = [];
@@ -495,6 +498,7 @@ export class World {
 
   constructor(readonly map: GameMap, playerCount = 2) {
     this.grid = new Grid(map);
+    this.airBlocks = airBlocks(map);
     this.players = Array.from({ length: playerCount }, (_, id) => ({ id, faction: 'humains' as Faction, minerals: 0, energy: 0, handicap: 100, upgrades: { melee: 0, ranged: 0, armor: 0 }, team: id }));
     this.vision = this.players.map(() => new Vision(this.grid));
     this.team = this.players.map((p) => [p.id]);

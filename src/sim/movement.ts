@@ -1,6 +1,7 @@
 /** Movement: paths, following them, pace, stepping aside, separation. */
 import { isGod, KIT, type UnitDef } from '../data';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, isqrt, tileOf } from './fixed';
+import { airPath, crosses, inside } from './airway';
 import { KEEP_OFF } from './grid';
 import { startSite } from './setup';
 import { soars, type Entity, type World } from './world';
@@ -423,7 +424,8 @@ export function plan(this: World, e: Entity, x: number, y: number): void {
   e.blockedTicks = 0;
   e.wayAt = g.changes;
   if (soars(e)) {
-    e.path = [Math.max(0, Math.min(g.width * FP - 1, x)), Math.max(0, Math.min(g.height * FP - 1, y))];
+    // Straight on, or round the great gateways (airway.ts).
+    e.path = airPath(this.airBlocks, e.radius, e.x, e.y, Math.max(0, Math.min(g.width * FP - 1, x)), Math.max(0, Math.min(g.height * FP - 1, y)), g.width * FP, g.height * FP);
     return;
   }
   const w = g.width;
@@ -610,7 +612,7 @@ export function follow(this: World, e: Entity, replan = true): boolean {
   }
   // Intermediate waypoints count as reached within half a tile, so a crowd never circles one point.
   // Only skip when the next waypoint is in straight reach, so corners around cliffs are still respected.
-  if (e.path.length > 2 && dist(e.x, e.y, e.path[0], e.path[1]) <= FP / 2 && this.grid.lineWalkable(e.x, e.y, e.path[2], e.path[3], climbs(e))) e.path.splice(0, 2);
+  if (e.path.length > 2 && dist(e.x, e.y, e.path[0], e.path[1]) <= FP / 2 && (soars(e) ? this.airBlocks.every((b) => !crosses(b, e.x, e.y, e.path[2], e.path[3])) : this.grid.lineWalkable(e.x, e.y, e.path[2], e.path[3], climbs(e)))) e.path.splice(0, 2);
   const tx = e.path[0];
   const ty = e.path[1];
   const d = dist(e.x, e.y, tx, ty);
@@ -761,6 +763,8 @@ export function tryMove(this: World, e: Entity, nx: number, ny: number, throughB
   this.heldOff = false;
   if (soars(e)) {
     if (nx < 0 || ny < 0 || nx >= this.grid.width * FP || ny >= this.grid.height * FP) return false;
+    // Never into a great gateway (one already in it flies out freely).
+    if (this.airBlocks.some((b) => inside(b, nx, ny) && !inside(b, e.x, e.y))) return false;
     e.x = nx;
     e.y = ny;
     return true;
