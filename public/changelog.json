@@ -6,8 +6,7 @@
       {
         "title": "Équilibrage",
         "lines": [
-          "Tous camps : annuler un bâtiment en construction rend 75 % de ce qui a été payé, arrondi vers le bas. Les files d’unités, les améliorations et les transformations restent remboursées à 100 %.",
-          "Z : le Drone rendu à l’annulation garde les PV qu’il avait en entrant.",
+          "Tous camps : annuler un bâtiment en construction rend 75 % de ce qui a été payé (arrondi vers le bas) ; files, améliorations et transformations restent à 100 %. Le Drone Z rendu garde ses PV.",
           "Double énergétique : il copie les PV de l’original et fait semblant d’attaquer (tir visible, aucun dégât). Il ne soigne pas, n’a ni aura ni zone et ne laisse pas de corps."
         ]
       },
@@ -29,8 +28,7 @@
       {
         "title": "Graphismes",
         "lines": [
-          "Au Grand Sanctuaire, tous les volants passent au-dessus du grand décor au lieu de le traverser, et montent ou descendent en douceur.",
-          "Un modèle hors de la vue n’est plus dessiné à une place figée (QG Z construit loin qui apparaissait au coin nord de la carte)."
+          "Au Grand Sanctuaire, les volants passent au-dessus du grand décor au lieu de le traverser ; un modèle hors de la vue n’est plus dessiné figé à sa dernière place."
         ]
       }
     ]
