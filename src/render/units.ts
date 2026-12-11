@@ -788,12 +788,17 @@ function solidBounds(model: Object3D, precise: boolean, box: Box3): Box3 {
   return box;
 }
 
+/** How far above the scenery's top the Caserne volante's hull keeps. */
+const SKY_CLEAR = 0.4;
+
 export class EntityRenderer {
   /**
    * Whether a ground point (tiles) is in view or near it: off screen, skeletons wait. Animating every unit of the
    * map, seen or not, cost a share of the frame and the most garbage left (about 10 MB a second in a fight).
    */
   inView: (x: number, z: number) => boolean = () => true;
+  /** How high the map's scenery stands near a point (render/sanctuary.ts): the Caserne volante flies over it. */
+  skyline: (x: number, z: number) => number = () => -Infinity;
   /** Near the middle of the view: kept at full rate however big the crowd. */
   near: (x: number, z: number) => boolean = () => false;
   /**
@@ -3413,7 +3418,8 @@ export class EntityRenderer {
         v.flight = { kind: 'up', age: 0, from: 0 };
         v.heading = v.target = old.model.rotation.y;
       }
-      if (old && old !== v && old.type === 'casernevol' && e.type === 'casernevolante') v.flight = { kind: 'down', age: 0, from: old.model.position.y, yaw: old.heading };
+      // From as high as it flew, over the scenery too: its root comes back down to the ground at once.
+      if (old && old !== v && old.type === 'casernevol' && e.type === 'casernevolante') v.flight = { kind: 'down', age: 0, from: old.model.position.y + old.root.position.y - heightAt(this.map, old.root.position.x, old.root.position.z), yaw: old.heading };
       // Setting down: it sinks fast then slower and slower near the ground, floats a moment just above it, touches
       // and settles a little on its feet; only then do the rotors wind down to a stop.
       if (v.flight?.kind === 'down') {
@@ -3520,7 +3526,10 @@ export class EntityRenderer {
       const ground = heightAt(this.map, x, z);
       // A socle with the Patte ultramécanique (équilibreur 22/11) climbs a cliff in a quick stride, not a jump.
       const climber = !!(e.support & KIT.patte);
-      v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (ground - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
+      // The Caserne volante, big and low, climbs over the tall scenery rather than through it (the user, 11/12), a margin
+      // above its top; only its look: the sim flies it straight on.
+      const aloft = e.type === 'casernevol' ? Math.max(ground, this.skyline(x, z) + SKY_CLEAR - FLY_HEIGHT) : ground;
+      v.ground = (!soars(e) && !climber) || v.ground === undefined ? ground : v.ground + (aloft - v.ground) * Math.min(1, dt * (climber ? 8 : 3));
       v.root.position.set(x, v.ground, z);
       const hp = e.hp + e.shield;
       if (e.def.kind === 'unit' && v.hp !== undefined && hp < v.hp && !v.flash && !this.warps.has(v)) {
