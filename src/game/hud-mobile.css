@@ -88,6 +88,14 @@
 /* …and never widens the sheet's text (the name then ran under the × again). */
 :root body.mobile.mobile .hud-panel .details { min-width: 0; max-width: 100%; }
 :root body.mobile.mobile .hud-panel .prod:has(.queue) { flex-wrap: wrap; }
+/* The × keeps its corner and covers nothing (the user, 11/12: it covered the queue): the queue stays in the sheet's flow,
+   never lifted to the top right under it (style.css, short screens), and the name's line is as tall as the × so the bar
+   and the queue start below it. While it produces the picture is set aside, as the Humains' sheet already did, so the
+   queue gets the whole width and shows without scrolling. */
+:root body.mobile.mobile .hud-panel .prod .queue { position: static !important; }
+:root body.mobile.mobile .hud-panel:has(.details > .prod) .details > .name { min-height: 32px; }
+:root body.mobile.mobile .hud-panel:has(.queue) .portrait { display: none !important; }
+:root body.mobile.mobile .hud-panel:has(.queue):has(.details > .name) .details > :not(.name) { margin-left: 0 !important; }
 :root body.mobile.mobile .hud-panel .bar { height: 7px !important; background: #1b2a36 !important; }
 :root body.mobile.mobile .hud-panel .bar > div { background: linear-gradient(#9fdcff, #2f8fd0) !important; }
 /* Upright on a phone, at the touch screens' 125 %, the sheet is ~165 px wide: beside the picture the name kept two or
