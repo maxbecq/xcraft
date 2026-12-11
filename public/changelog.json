@@ -1,5 +1,28 @@
 [
   {
+    "version": "0.9.262",
+    "date": "2026-12-12",
+    "sections": [
+      {
+        "title": "Déplacements",
+        "lines": [
+          "Volants : une seule hauteur de vol, sans monter ni descendre avec le relief ; ils contournent l’arche et le portique des sanctuaires au lieu de les survoler.",
+          "Au Grand Sanctuaire et aux Six Sanctuaires, les pièces de décor les plus hautes sont abaissées sous la hauteur de vol."
+        ]
+      },
+      {
+        "title": "Interface",
+        "lines": [
+          "Ordinateur : les images des unités et bâtiments remplissent les boutons de commande, le coût passe dans l’infobulle, qui s’affiche tout de suite au-dessus du panneau.",
+          "Isdaris : panneau central élargi, le nom de l’unité ne chevauche plus son statut ; Dieux : images de commande agrandies.",
+          "Le statut « Matérialisation » ne s’affiche plus sur un ouvrier, seulement sur les bâtiments.",
+          "Ordinateur : le défilement vers le bas se fait au bas de l’écran, avec un dégradé doré.",
+          "Mobile : sur la grande minimap, la vue est un rectangle et non plus une grosse cible."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.9.261",
     "date": "2026-12-11",
     "sections": [
