@@ -1,5 +1,5 @@
 import BALANCE from '../balance.json';
-import { type Block, airBlocks } from './airway';
+import { type Block, airBlocks, airExit } from './airway';
 import { ABILITIES, type BuildingDef, type Cost, DEFS, type Def, type Faction, FACTIONS, MYTHS, type Mythology, OBSERVATION, spell, KIT, type UnitDef, type UpgradeDef, type UpgradeLine } from '../data';
 import type { GameMap } from '../map';
 import { FP, GAME_SPEED, TICK_RATE, dist, idiv, speedPerTick, ticks, tileOf, toFp } from './fixed';
@@ -1147,6 +1147,9 @@ export class World {
     if (!o) {
       if ((this.tick + e.id) % 4 === 0) this.acquire(e);
       if (!e.order && !soars(e)) this.evict(e);
+      // A flyer left standing in a gateway's stone (set down or turned into one there) flies out of it.
+      const out = !e.order && soars(e) ? airExit(this.airBlocks, e.radius, e.x, e.y) : null;
+      if (out) this.setOrder(e, { kind: 'move', x: out[0], y: out[1], arrive: FP / 4 });
       return;
     }
     switch (o.kind) {

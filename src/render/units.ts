@@ -13,7 +13,7 @@ import {
 import { GLTFLoader } from './gltf';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { stableShadowDepth } from './shadowdepth';
-import { type BuildingDef, cultureOf, DEFS, FLY_HEIGHT, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
+import { type BuildingDef, cultureOf, DEFS, isGod, isMelee, KIT, LOOK_SCALE, LOOKS, MINOTAURE_ROI, type UnitDef, WEAPONS } from '../data';
 import { armillaries, assemblerFx, floaters } from './life';
 import { materialise, materialiseEnd, materialiseStep } from './materialise';
 import { isLite } from './textures';
@@ -2610,7 +2610,7 @@ export class EntityRenderer {
       const box = solidBounds(v.model, true, new Box3());
       const half = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z) / 2;
       const mid = box.getCenter(new Vector3()).y - v.root.position.y - v.model.position.y;
-      v.cocoon = { egg: new Cocoon(Math.max((e.radius / FP) * 0.95, (half * 0.95) / 0.78), v.model, FLY_HEIGHT), scale: v.model.scale.x, y: v.model.position.y, mid, t: Math.random() * 10 };
+      v.cocoon = { egg: new Cocoon(Math.max((e.radius / FP) * 0.95, (half * 0.95) / 0.78), v.model, flyTop(this.map) - v.root.position.y), scale: v.model.scale.x, y: v.model.position.y, mid, t: Math.random() * 10 };
       v.root.add(v.cocoon.egg.mesh);
     }
     const c = v.cocoon;

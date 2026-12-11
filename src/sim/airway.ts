@@ -42,26 +42,51 @@ export function crosses([x0, y0, x1, y1]: Block, ax: number, ay: number, bx: num
   return true;
 }
 
+/** The points just outside a block's four sides, level with (px, py), in a fixed order (left, right, top, bottom). */
+const exits = ([x0, y0, x1, y1]: Block, px: number, py: number): [number, number][] => [[x0 - 1, py], [x1 + 1, py], [px, y0 - 1], [px, y1 + 1]];
+
+/** Of some points, the first that costs least. */
+function least(pts: [number, number][], cost: (p: [number, number]) => number): [number, number] {
+  let best = pts[0];
+  for (const p of pts) if (cost(p) < cost(best)) best = p;
+  return best;
+}
+
+/**
+ * Where a flyer standing in a gateway's stone (set down or turned into a flyer there) leaves it: just past the widened
+ * block's nearest side. Null when in none.
+ */
+export function airExit(blocks: readonly Block[], r: number, x: number, y: number): [number, number] | null {
+  const b = blocks.find((b) => inside(b, x, y));
+  return b ? least(exits(grown(b, r), x, y), ([px, py]) => dist(x, y, px, py)) : null;
+}
+
 /**
  * A flyer's way from (x, y) to (gx, gy) round the blocks, as a path (x, y pairs, fixed point): straight when nothing is
- * in the way, else by the blocks' corners, the shortest (blocks are few: a sanctuary has two). A block it is already in
- * is left out (it flies out of it); a goal inside one is moved to that block's nearest edge.
+ * in the way, else by the blocks' corners, the shortest (blocks are few: a sanctuary has two). A block whose stone it is
+ * in is left out (it flies straight out); one it only grazes (within its body and margin of the stone) it first leaves
+ * by the nearest side, then goes round: left out too, it went straight at the stone and stuck there (Fable, 12/12). A
+ * goal inside one is moved out by the side that costs the flyer least.
  */
 export function airPath(blocks: readonly Block[], r: number, x: number, y: number, gx: number, gy: number, width: number, height: number): number[] {
-  const all = blocks.map((b) => grown(b, r)).filter((b) => !inside(b, x, y));
+  const all = blocks.filter((b) => !inside(b, x, y)).map((b) => grown(b, r));
   if (!all.length) return [gx, gy];
+  const head: number[] = [];
+  for (const b of all) {
+    if (!inside(b, x, y)) continue;
+    const [sx, sy] = [x, y];
+    [x, y] = least(exits(b, sx, sy), ([px, py]) => dist(sx, sy, px, py));
+    head.push(x, y);
+  }
   for (const b of all) {
     if (!inside(b, gx, gy)) continue;
-    // out by the nearest side; ties in a fixed order (left, right, top, bottom)
-    const sides = [[gx - b[0], b[0] - 1, gy], [b[2] - gx, b[2] + 1, gy], [gy - b[1], gx, b[1] - 1], [b[3] - gy, gx, b[3] + 1]];
-    let best = sides[0];
-    for (const s of sides) if (s[0] < best[0]) best = s;
-    [gx, gy] = [best[1], best[2]];
+    const [tx, ty] = [gx, gy];
+    [gx, gy] = least(exits(b, tx, ty), ([px, py]) => dist(x, y, px, py) + dist(px, py, tx, ty));
   }
   gx = Math.max(0, Math.min(width - 1, gx));
   gy = Math.max(0, Math.min(height - 1, gy));
   const clear = (ax: number, ay: number, bx: number, by: number) => all.every((b) => !crosses(b, ax, ay, bx, by));
-  if (clear(x, y, gx, gy)) return [gx, gy];
+  if (clear(x, y, gx, gy)) return [...head, gx, gy];
   // The corners, just outside each block, on the map and in no other block.
   const nodes: [number, number][] = [[x, y], [gx, gy]];
   for (const [x0, y0, x1, y1] of all)
@@ -85,8 +110,9 @@ export function airPath(blocks: readonly Block[], r: number, x: number, y: numbe
     }
   }
   // No way round (boxed in by the map's edge): straight on, as before; tryMove keeps it out.
-  if (from[1] < 0) return [gx, gy];
-  const way: number[] = [];
-  for (let v = 1; v > 0; v = from[v]) way.unshift(nodes[v][0], nodes[v][1]);
-  return way;
+  if (from[1] < 0) return [...head, gx, gy];
+  const way: number[] = head;
+  const tail: number[] = [];
+  for (let v = 1; v > 0; v = from[v]) tail.unshift(nodes[v][0], nodes[v][1]);
+  return way.concat(tail);
 }

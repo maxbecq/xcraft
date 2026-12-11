@@ -55,4 +55,28 @@ describe('the great gateways flyers go round', () => {
     for (let i = 0; i < ticks(30) && f.order; i++) w.step([]);
     expect(Math.hypot(f.x - 46 * FP, f.y - 30 * FP)).toBeLessThan(FP);
   });
+
+  it('take round one that starts against the stone, within its body of it (it stuck there: Fable, 12/12)', () => {
+    const w = new World(sanctuary());
+    // the arch's stone ends at 44.6: at 44.9 a Coléoptère's body overlaps the widened block
+    const f = w.spawn('coleoptere', 0, 46 * FP, Math.round(44.9 * FP));
+    expect(w.airBlocks.some((b) => inside(b, f.x, f.y))).toBe(false);
+    w.step([{ player: 0, kind: 'move', ids: [f.id], x: 46 * FP, y: 35 * FP }]);
+    for (let i = 0; i < ticks(40) && f.order; i++) {
+      w.step([]);
+      for (const b of w.airBlocks) expect(inside(b, f.x, f.y)).toBe(false);
+    }
+    expect(Math.hypot(f.x - 46 * FP, f.y - 35 * FP)).toBeLessThan(FP);
+  });
+
+  it('take a goal inside a gateway out by the flyer\'s side, and let an idle flyer left in the stone fly out', () => {
+    const w = new World(sanctuary());
+    const r = FP / 2;
+    const path = airPath(w.airBlocks, r, 46 * FP, 50 * FP, 46 * FP, 43 * FP, 96 * FP, 96 * FP);
+    expect(path.length).toBe(2);
+    expect(path[1]).toBeGreaterThan(44.6 * FP); // the south side, the flyer's, not the north one nearer the goal
+    const f = w.spawn('coleoptere', 0, 46 * FP, 42 * FP);
+    for (let i = 0; i < ticks(10); i++) w.step([]);
+    for (const b of w.airBlocks) expect(inside(b, f.x, f.y)).toBe(false);
+  });
 });

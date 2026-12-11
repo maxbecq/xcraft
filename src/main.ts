@@ -1180,10 +1180,11 @@ function start(): void {
     const picked = input.own().filter((u) => u.def.kind === 'unit').map((u) => u.id);
     if (picked.some((id) => !lastPicked.has(id))) answer('ack');
     lastPicked = new Set(picked);
-    // What the camera sees, with a margin (shadows, tall models): off it, skeletons wait (render/units.ts).
+    // What the camera sees, with a margin (shadows, tall models, and flyers: 8.2 up, a body shows about 8.3 tiles from
+    // the ground point it is placed by): off it, skeletons wait (render/units.ts).
     const seen = rig.footprint();
-    const [x0, x1] = [Math.min(...seen.map((p) => p.x)) - 4, Math.max(...seen.map((p) => p.x)) + 4];
-    const [z0, z1] = [Math.min(...seen.map((p) => p.z)) - 4, Math.max(...seen.map((p) => p.z)) + 4];
+    const [x0, x1] = [Math.min(...seen.map((p) => p.x)) - 9, Math.max(...seen.map((p) => p.x)) + 9];
+    const [z0, z1] = [Math.min(...seen.map((p) => p.z)) - 9, Math.max(...seen.map((p) => p.z)) + 9];
     units.inView = (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
     // Round the middle of the view, a third of its narrow side across: kept at full rate in a crowd (units.halfAt).
     const r = (rig.viewHeight * Math.min(1, window.innerWidth / window.innerHeight)) / 6;
@@ -1237,7 +1238,7 @@ function start(): void {
     const far = 140 * reach / 34;
     const deeper = sun.shadow.camera.far !== far;
     sun.shadow.camera.far = far;
-    if (fitShadow(sun.shadow.camera, sun.position, rig.target, seen, TO_CAMERA, 8, 2, reach) || deeper) sun.shadow.camera.updateProjectionMatrix();
+    if (fitShadow(sun.shadow.camera, sun.position, rig.target, seen, TO_CAMERA, 10, 2, reach) || deeper) sun.shadow.camera.updateProjectionMatrix();
     // Thor's hammer blows shake the whole view a moment, as in StarCraft II (the user, 03/12): only a blow on screen,
     // fainter towards its edges, at most one blow's worth however many land, none for players who asked their system
     // for less motion. Moved only for the drawing: picking, aiming and the view's footprint keep the still camera.
