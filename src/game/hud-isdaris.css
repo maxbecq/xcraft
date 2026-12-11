@@ -243,7 +243,7 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd {
   background: none; border: 1px solid rgba(207, 239, 255, 0.55); border-radius: 50%; box-shadow: none; color: #dffaff;
   aspect-ratio: 1; height: 100%; width: auto; justify-self: center;
-  font: 400 11px/1.05 var(--isd-font); text-shadow: 0 0 6px rgba(56, 230, 255, 0.35);
+  font: 400 11px/1.05 var(--isd-font); text-shadow: none;
   transition: filter 0.18s, transform 0.18s, border-color 0.18s, box-shadow 0.18s;
 }
 /* Words, not a picture: they need the cell's width. */
@@ -254,12 +254,9 @@
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd.off { filter: none; opacity: 0.4; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd kbd { top: 2px; left: 50%; transform: translateX(-50%); font: 600 9px var(--isd-font); color: #bff6ff; }
 :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd small { color: #8fe8ff; }
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7) drop-shadow(0 0 3px rgba(56, 230, 255, 0.6)); }
-/* Focus: the command under the cursor stays sharp, the others fall slightly out of focus and apart. */
-:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:has(.cmd:is(:hover, .vhover)) .cmd:not(:hover, .vhover) {
-  filter: blur(1.3px) brightness(0.6) drop-shadow(1.5px 0 0 rgba(255, 70, 70, 0.22)) drop-shadow(-1.5px 0 0 rgba(70, 220, 255, 0.22));
-  transform: translate(1px, 1px) scale(0.97);
-}
+:root body.isdaris.isdaris:not(.mobile, .alt, .attract) .cmd img { filter: grayscale(1) brightness(1.7); }
+/* No focus effect on the commands any more, nor a glow round their pictures and words: every command sharp (the user,
+   11/12: « enlever l'effet de flou sur les boutons de commande Isdaris »). The pane's own glass and the minimap keep theirs. */
 
 /* ---------------------------------------------------------------- phone (maquette v6): smoked glass, no buttresses at the bottom
    Upright: the minimap larger (140 px pane) in the bottom-left corner and the sheet beside it, both flush with the
@@ -318,7 +315,7 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel .bar > div { background: repeating-linear-gradient(90deg, #38e6ff 0 18px, transparent 18px 23px) !important; box-shadow: none; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-panel > .deselect { background: none; border: 1px solid rgba(207, 239, 255, 0.45); border-radius: 50%; color: #dffaff; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd {
-  background: none; border: 1px solid rgba(207, 239, 255, 0.6); color: #dffaff; text-shadow: 0 0 6px rgba(56, 230, 255, 0.35);
+  background: none; border: 1px solid rgba(207, 239, 255, 0.6); color: #dffaff; text-shadow: none;
   font-family: var(--isd-font);
 }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card:not(.bubble, .tree) .cmd:not([aria-label="Construire"]) { border-radius: 50%; }
@@ -326,7 +323,7 @@
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card:not(.bubble, .tree) .cmd[aria-label="Construire"] { border-radius: 28px; }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd:is(:hover, .vhover, :active) { border-color: #38e6ff; box-shadow: 0 0 10px rgba(56, 230, 255, 0.45), inset 0 0 8px rgba(56, 230, 255, 0.2); }
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd.off { filter: none; opacity: 0.4; }
-:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd img { filter: grayscale(1) brightness(1.7) drop-shadow(0 0 3px rgba(56, 230, 255, 0.6)); }
+:root body.isdaris.isdaris.mobile.mobile:not(.attract) .hud-card .cmd img { filter: grayscale(1) brightness(1.7); }
 
 /* What can be produced: the same glass, its tiles edged in light. */
 :root body.isdaris.isdaris.mobile.mobile:not(.attract) .prod-panel { background: var(--isd-fume) !important; border: 1px solid rgba(120, 225, 245, 0.45) !important; border-radius: 10px !important; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55) !important; }
@@ -392,7 +389,6 @@
 @media (prefers-reduced-motion: reduce) {
   :root body.isdaris.isdaris .hud-bar::after, :root body.isdaris.isdaris .console::before, :root body.isdaris.isdaris .console::after, :root body.isdaris.isdaris .console > .map-slot::before, :root body.isdaris.isdaris .console > .map-slot::after,
   :root body.isdaris.isdaris .console > .hud-card::before, :root body.isdaris.isdaris .hud-panel .details.ecrit, :root body.isdaris.isdaris .hud-panel .portrait:has(+ .details.ecrit) { animation: none !important; }
-  :root body.isdaris.isdaris:not(.mobile, .alt, .attract) .hud-card:has(.cmd:is(:hover, .vhover)) .cmd:not(:hover, .vhover) { transform: none; }
 }
 /* The Obélisque's Rappel and Matérialiser at rest (the user, 09/12; a dark sector too faint on the phone, 10/12): the
    button dimmed, a bright cyan ring round its edge filling clockwise from noon as the rest runs (hud-card.ts dial), the
