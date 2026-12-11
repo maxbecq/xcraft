@@ -452,6 +452,7 @@ const toggleBigMap = (open = bigBox.hidden) => {
 // Touch: a finger held on the minimap opens the big one while it stays down, dragging the view frame there.
 if (TOUCH) {
   minimap.relay = bigMap;
+  bigMap.reticle = 44; // its aim a wide reticle the finger does not hide (the user, 11/12)
   minimap.onHold = (open) => {
     bigBox.hidden = !open;
     if (open) updateFog();
