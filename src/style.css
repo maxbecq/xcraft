@@ -862,10 +862,10 @@ body.spectate .hud-card > * { visibility: hidden; } /* the empty screen stays, n
 body.touch .bigmap canvas { width: min(440px, 80vh); height: min(440px, 80vh); }
 .edge-glow { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 .edge-glow::before, .edge-glow::after { content: ''; position: absolute; opacity: 0; transition: opacity 0.12s; }
-.edge-glow.edge-n::before { opacity: 1; inset: 0 0 auto 0; height: 46px; background: linear-gradient(rgba(140, 220, 255, 0.45), transparent); }
-.edge-glow.edge-s::before { opacity: 1; inset: auto 0 0 0; height: 46px; background: linear-gradient(transparent, rgba(140, 220, 255, 0.45)); }
-.edge-glow.edge-w::after { opacity: 1; inset: 0 auto 0 0; width: 46px; background: linear-gradient(90deg, rgba(140, 220, 255, 0.45), transparent); }
-.edge-glow.edge-e::after { opacity: 1; inset: 0 0 0 auto; width: 46px; background: linear-gradient(-90deg, rgba(140, 220, 255, 0.45), transparent); }
+.edge-glow.edge-n::before { opacity: 1; inset: 0 0 auto 0; height: 46px; background: linear-gradient(rgba(232, 182, 74, 0.45), transparent); }
+.edge-glow.edge-s::before { opacity: 1; inset: auto 0 0 0; height: 46px; background: linear-gradient(transparent, rgba(232, 182, 74, 0.45)); }
+.edge-glow.edge-w::after { opacity: 1; inset: 0 auto 0 0; width: 46px; background: linear-gradient(90deg, rgba(232, 182, 74, 0.45), transparent); }
+.edge-glow.edge-e::after { opacity: 1; inset: 0 0 0 auto; width: 46px; background: linear-gradient(-90deg, rgba(232, 182, 74, 0.45), transparent); }
 
 /* ---------------------------------------------------------------- network games */
 
