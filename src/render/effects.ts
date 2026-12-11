@@ -4,7 +4,6 @@ import { Particles, type Picture } from './particles';
 import { Streaks } from './streaks';
 import { vineGeometry, vineGrow } from './vine';
 import { Prisms } from './prism';
-import { glassSample } from './glass';
 import type { Audio, Sfx } from '../audio';
 import { ABILITIES, abilitiesOf, type BuildingDef, DEFS, FLY_HEIGHT, isGod, KIT, type UnitDef } from '../data';
 import BALANCE from '../balance.json';
@@ -691,7 +690,7 @@ export class Effects {
     bit.position.copy(at);
     const charts = humans ? this.charts.samples() : [];
     for (const c of charts) c.position.copy(at);
-    return [sprite, streak, stain, mark, bit, Prisms.sample(), glassSample(), ...charts];
+    return [sprite, streak, stain, mark, bit, Prisms.sample(), ...charts];
   }
 
   /** Collects the effects of the tick that just ran. */
