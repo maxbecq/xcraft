@@ -416,8 +416,21 @@ export class Grid {
     if (ok === undefined) this.lines.set(key, (ok = this.line(ax, ay, bx, by)));
     return ok;
   }
-  private readonly lines = new Map<number, boolean>();
+  private lines = new Map<number, boolean>();
   private linesAt = -1;
+  /**
+   * Runs `f` with lines worked out and kept apart from the grid's own, which it leaves as they were: a detour plans on
+   * tiles counted shut for a while (movement.ts detour), lines no other plan may borrow.
+   */
+  apart<T>(f: () => T): T {
+    const [lines, at] = [this.lines, this.linesAt];
+    [this.lines, this.linesAt] = [new Map(), this.changes];
+    try {
+      return f();
+    } finally {
+      [this.lines, this.linesAt] = [lines, at];
+    }
+  }
 
   private line(ax: number, ay: number, bx: number, by: number, climb = false): boolean {
     // A start on a tile edge lies in the tile ahead along that axis, or, not moving along it, in both (both must do).
