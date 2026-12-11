@@ -625,8 +625,6 @@ export class Input {
     return [...this.world.entities.values()].filter((e) => idleWorker(e, owner));
   }
 
-  private idleTurn = 0;
-
   /** Own finished buildings that train units and have nothing in their queue. */
   idleProducers(owner = this.player): Entity[] {
     // A god that summons units (Thor, Gaïa…) as a building that trains (05/12).
@@ -642,16 +640,6 @@ export class Input {
     const e = idle[this.idleProdTurn++ % idle.length];
     this.selected.clear();
     this.selected.add(e.id);
-    this.hooks.focus(e.x / FP, e.y / FP);
-  }
-
-  /** Selects every idle worker and centres the view on the next one in turn (the idle-workers button). */
-  selectIdleWorkers(owner = this.player): void {
-    const idle = this.idleWorkers(owner);
-    if (!idle.length) return;
-    this.selected.clear();
-    for (const e of idle) this.selected.add(e.id);
-    const e = idle[this.idleTurn++ % idle.length];
     this.hooks.focus(e.x / FP, e.y / FP);
   }
 

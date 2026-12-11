@@ -360,9 +360,6 @@ export class Confirm {
     this.since = -1;
     return waiting;
   }
-  cancel(): void {
-    this.since = -1;
-  }
 }
 
 /**

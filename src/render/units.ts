@@ -1080,10 +1080,6 @@ export class EntityRenderer {
     return v?.flight && { kind: v.flight.kind, age: v.flight.age, height: v.model.position.y };
   }
 
-  saw(id: number): Vector3 | undefined {
-    return this.views.get(id)?.weapon?.saw?.getWorldPosition(new Vector3());
-  }
-
   /** Where a Déchiqueteur's blade bites `toward` (world): the point of its rim on that side, and the way the rim runs
    * there as it spins (world, unit); none if it shows no saw. */
   sawBite(id: number, toward: Vector3): { at: Vector3; dir: Vector3 } | undefined {

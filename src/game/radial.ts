@@ -60,10 +60,6 @@ export class Marking {
     );
   }
 
-  get open(): boolean {
-    return !this.root.hidden;
-  }
-
   /** A long press on `target` at (x, y): false when the option is off or the thing has no command. */
   start(x: number, y: number, target: Entity): boolean {
     if (!document.body.classList.contains('tactile')) return false;
